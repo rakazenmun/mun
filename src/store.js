@@ -1,0 +1,141 @@
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import crypto from "node:crypto";
+
+export const home = process.env.MUN_HOME || path.join(os.homedir(), ".mun");
+const boxes = path.join(home, "sandboxes");
+
+fs.mkdirSync(home, { recursive: true, mode: 0o700 });
+fs.mkdirSync(boxes, { recursive: true });
+fs.chmodSync(home, 0o700);
+
+function load(name, fallback) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(home, name), "utf8"));
+  } catch {
+    return fallback;
+  }
+}
+
+function save(name, data, mode = 0o600) {
+  const file = path.join(home, name);
+  const tmp = file + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), { mode });
+  fs.renameSync(tmp, file);
+  fs.chmodSync(file, mode);
+}
+
+export const newId = () => crypto.randomBytes(6).toString("hex");
+
+const state = {
+  keys: load("keys.json", []),
+  agents: load("agents.json", []),
+  rules: load("rules.json", {}),
+  usage: load("usage.json", {}),
+  chat: load("chat.json", []),
+};
+
+// keys
+export function listKeys() {
+  return state.keys.map(({ secret, ...k }) => ({ ...k, hint: "…" + secret.slice(-4), usage: state.usage[k.id] || { input: 0, output: 0 } }));
+}
+
+export function getKey(id) {
+  return state.keys.find((k) => k.id === id);
+}
+
+export function addKey({ provider, label, secret }) {
+  const key = { id: newId(), provider, label: label || provider, secret: secret.trim(), added: Date.now() };
+  state.keys.push(key);
+  save("keys.json", state.keys);
+  return key.id;
+}
+
+export function removeKey(id) {
+  state.keys = state.keys.filter((k) => k.id !== id);
+  save("keys.json", state.keys);
+}
+
+export function addUsage(keyId, input = 0, output = 0) {
+  const u = (state.usage[keyId] ||= { input: 0, output: 0 });
+  u.input += input;
+  u.output += output;
+  save("usage.json", state.usage);
+}
+
+export function secrets() {
+  return state.keys.map((k) => k.secret);
+}
+
+// agents
+export function listAgents() {
+  return state.agents;
+}
+
+export function getAgentData(id) {
+  return state.agents.find((a) => a.id === id);
+}
+
+function slug(name) {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "agent";
+}
+
+export function addAgent({ keyId, name, model, role }) {
+  const id = newId();
+  let base = slug(name);
+  let folder = path.join(boxes, base);
+  let n = 2;
+  while (fs.existsSync(folder)) folder = path.join(boxes, `${base}-${n++}`);
+  fs.mkdirSync(folder, { recursive: true });
+  const agent = { id, keyId, name: name.trim(), model, role: role || "", folder: fs.realpathSync(folder), added: Date.now() };
+  state.agents.push(agent);
+  save("agents.json", state.agents);
+  return agent;
+}
+
+export function updateAgent(id, patch) {
+  const a = getAgentData(id);
+  Object.assign(a, patch);
+  save("agents.json", state.agents);
+  return a;
+}
+
+export function removeAgent(id) {
+  state.agents = state.agents.filter((a) => a.id !== id);
+  delete state.rules[id];
+  save("agents.json", state.agents);
+  save("rules.json", state.rules);
+}
+
+export function agentDir(id) {
+  const dir = path.join(home, "agents", id);
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+// rules
+export function rulesFor(id) {
+  return state.rules[id] || [];
+}
+
+export function addRule(id, rule) {
+  (state.rules[id] ||= []).push(rule);
+  save("rules.json", state.rules);
+}
+
+export function removeRule(id, index) {
+  state.rules[id]?.splice(index, 1);
+  save("rules.json", state.rules);
+}
+
+// chat
+export function chatLog() {
+  return state.chat;
+}
+
+export function pushChat(msg) {
+  state.chat.push(msg);
+  if (state.chat.length > 2000) state.chat.splice(0, state.chat.length - 2000);
+  save("chat.json", state.chat);
+}
