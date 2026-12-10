@@ -181,9 +181,9 @@ function logHtml(e) {
   if (e.kind === "msg") kind = e.dir === "out" ? `to ${nick(e.to)}` : `from ${nick(e.from)}`;
   if (e.kind === "skip") kind = "stayed quiet";
   if (e.kind === "join") kind = "stepped in";
-  const row = `<span class="when">${esc(when)}</span><span class="kind">${esc(kind)}</span><span class="what ${e.kind === "msg" || e.kind === "note" ? "" : "mono"}">${esc(what)}</span><span class="r">${esc(r)}</span>`;
+  const row = `<span class="when">${esc(when)}</span><span class="kind">${esc(kind)}</span><span class="what ${e.kind === "tool" || e.kind === "ask" ? "mono" : ""}">${esc(what)}</span><span class="r">${esc(r)}</span>`;
   const more = e.output || e.reason;
-  return more ? `<details class="logrow ${e.kind} ${esc(e.status || "")}"><summary>${row}</summary><pre>${esc(e.reason ? `Reason: ${e.reason}` : e.output)}</pre></details>` : `<div class="logrow ${e.kind}">${row}</div>`;
+  return more ? `<details class="logrow k-${e.kind} ${esc(e.status || "")}"><summary>${row}</summary><pre>${esc(e.reason ? `Reason: ${e.reason}` : e.output)}</pre></details>` : `<div class="logrow k-${e.kind}">${row}</div>`;
 }
 
 async function loadLog(id) {

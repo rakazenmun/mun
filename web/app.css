@@ -155,8 +155,8 @@ a.card:hover { transform: translateY(-1px); }
 .logrow .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .logrow[open] .what { white-space: pre-wrap; overflow-wrap: anywhere; }
 .logrow .r { color: var(--ink2); font-size: 12px; }
-.logrow.denied .r, .logrow.failed .r, .logrow.error .kind { color: var(--red); }
-.logrow.skip { color: var(--ink2); }
+.logrow.denied .r, .logrow.failed .r, .logrow.k-error .kind { color: var(--red); }
+.logrow.k-skip { color: var(--ink2); }
 .logrow pre { margin: 0 16px 10px; padding: 8px 10px; background: var(--panel); border-radius: 8px; font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 300px; overflow: auto; }
 
 .composer { position: fixed; bottom: 0; left: 232px; right: 0; padding: 12px 36px 18px; background: linear-gradient(transparent, var(--bg) 35%); }
