@@ -69,6 +69,7 @@ function agentsPage() {
     ${app.agents.length
       ? `<div class="grid">${app.agents.map((a) => `<a class="card" href="#/agent/${a.id}">
           <div class="top"><b>${esc(a.name)}</b>${pill(a.status)}</div>
+          ${a.full ? `<div class="meta"><span class="tag danger">Full access</span></div>` : ""}
           <div class="meta mono">${esc(a.model)}</div>
           <div class="meta">${esc(names[a.provider] || "")} · ${esc(a.keyLabel || "no key")}</div>
           <div class="last">${esc(a.last || a.role || "No activity yet")}</div></a>`).join("")}</div>`
@@ -117,14 +118,14 @@ function livePage(id) {
   const a = agentById(id);
   if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
   return `<div class="page">
-    <div class="head"><div><h1>${esc(a.name)} <span id="live-pill">${pill(a.status)}</span></h1><div class="sub mono">${esc(a.model)} · ${esc(names[a.provider] || "")}</div></div>
+    <div class="head"><div><h1>${esc(a.name)} <span id="live-pill">${pill(a.status)}</span>${a.full ? `<span class="tag danger">Full access</span>` : ""}</h1><div class="sub mono">${esc(a.model)} · ${esc(names[a.provider] || "")}</div></div>
     <div class="tools">${a.status === "working" || a.status === "waiting" ? `<button class="btn" data-act="stop">Stop</button>` : ""}<button class="btn" data-act="edit-agent">Edit</button><button class="btn" data-act="clear">Clear</button><button class="btn red" data-act="del-agent">Delete</button></div></div>
     <div class="live">
       <div class="feed" id="feed"><div class="ev-note">Loading…</div></div>
       <div class="panel">
         ${a.role ? `<div class="box"><h3>Role</h3><div>${esc(a.role)}</div></div>` : ""}
         <div class="box"><h3>Folder</h3><div class="muted mono path">${esc(a.folder)}</div><div class="files" id="files" style="margin-top:8px"></div></div>
-        <div class="box"><h3>Allowed always</h3><div id="rules"></div></div>
+        <div class="box"><h3>Allowed always</h3>${a.full ? `<div class="muted">Everything. This agent has full access.</div>` : `<div id="rules"></div>`}</div>
       </div>
     </div>
     <div class="composer"><form data-form="say"><textarea rows="1" placeholder="Message ${esc(a.name)}" name="text"></textarea><button class="send" title="Send">↑</button></form></div>
@@ -138,7 +139,8 @@ async function loadLive(id) {
   const feed = document.getElementById("feed");
   feed.innerHTML = data.events.length ? data.events.map(eventHtml).join("") : `<div class="ev-note" id="hint">Send a message below to give ${esc(data.agent.name)} its first task.</div>`;
   document.getElementById("files").innerHTML = filesHtml(data.files);
-  document.getElementById("rules").innerHTML = rulesHtml(data.rules);
+  const rules = document.getElementById("rules");
+  if (rules) rules.innerHTML = rulesHtml(data.rules);
   scrollEnd(true);
 }
 
@@ -221,6 +223,8 @@ function agentSheet(keyId, edit) {
     <label>Role</label><textarea name="role" rows="3" placeholder="What this agent is for">${esc(edit?.role || "")}</textarea>
     <label>Folder</label><div class="pick"><input name="folder" autocomplete="off" value="${esc(edit?.folder || "")}" placeholder="New folder in ~/.mun/sandboxes">${window.mun ? `<button type="button" class="btn" data-act="pick-folder">Choose…</button>` : ""}</div>
     <div class="hint">${edit ? "Moving it doesn't copy files over." : "Leave empty and mun makes one. The agent works freely inside it."}</div>
+    <label class="check"><input type="checkbox" name="full" ${edit?.full ? "checked" : ""}>Full access</label>
+    <div class="hint danger">It runs any command and reaches any file or site on this computer without asking. Only turn this on for an agent you trust.</div>
     <div class="err" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">${edit ? "Save" : "Create Agent"}</button></div>
   </form>`);
@@ -362,7 +366,10 @@ function onEvent(p) {
       delete sheet.dataset.req;
       closeSheet();
     }
-    if (app.live) api("GET", `/api/agents/${app.live.id}`).then((d) => app.live && (document.getElementById("rules").innerHTML = rulesHtml(d.rules)));
+    if (app.live) api("GET", `/api/agents/${app.live.id}`).then((d) => {
+      const box = document.getElementById("rules");
+      if (app.live && box) box.innerHTML = rulesHtml(d.rules);
+    });
     return rerender();
   }
 }
@@ -447,6 +454,7 @@ document.addEventListener("submit", async (ev) => {
   const form = ev.target;
   const data = Object.fromEntries(new FormData(form));
   const kind = form.dataset.form;
+  if (form.elements.full) data.full = form.elements.full.checked;
   try {
     if (kind === "key") {
       await api("POST", "/api/keys", data);

@@ -173,3 +173,23 @@ test("an agent can live in a folder you pick", async () => {
   await api("DELETE", `/api/agents/${a.id}`);
   assert.ok(fs.existsSync(moved));
 });
+
+test("a full access agent goes outside its folder without asking", async () => {
+  mock.queue.anthropic.length = 0;
+  const key = (await api("GET", "/api/state")).body.keys[0];
+  const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Root", model: "claude-test", full: true })).body;
+  assert.equal(a.full, true);
+  const outside = path.join(home, "outside.txt");
+  mock.queue.anthropic.push([{ tool: "read_file", input: { path: outside } }], [{ tool: "run_command", input: { command: "echo $MUN_HOME", reason: "check" } }], [{ text: "ok" }]);
+  await api("POST", "/api/chat", { to: "Root", text: "go" });
+  const tools = await until(async () => {
+    const ev = (await api("GET", `/api/agents/${a.id}`)).body.events.filter((e) => e.type === "tool");
+    return ev.length === 2 && ev.every((e) => e.status === "done") && ev;
+  });
+  assert.equal(tools[0].output, "secret stuff");
+  assert.ok(tools[1].output.includes(home));
+  assert.equal((await api("GET", "/api/state")).body.requests.length, 0);
+  assert.ok(mock.seen.filter((s) => s.url.startsWith("/v1/messages")).at(-1).body.system.includes("full access"));
+  await api("PATCH", `/api/agents/${a.id}`, { full: false });
+  assert.equal((await api("GET", `/api/agents/${a.id}`)).body.agent.full, false);
+});

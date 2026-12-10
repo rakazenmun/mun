@@ -143,7 +143,9 @@ function systemPrompt(r) {
   return [
     `You are ${a.name}, an AI agent running inside mun on the user's computer.`,
     a.role ? `Your role: ${a.role}` : "",
-    `Your folder is ${a.folder}. Work inside it. Paths you give are relative to it. Anything outside it (other files, websites, every shell command) needs the user's permission and may be denied, so give a short honest reason and work around a no.`,
+    a.full
+      ? `Your folder is ${a.folder}. Paths you give are relative to it. The user gave you full access, so commands, websites and files outside your folder run without asking. Be careful with anything you can't undo.`
+      : `Your folder is ${a.folder}. Work inside it. Paths you give are relative to it. Anything outside it (other files, websites, every shell command) needs the user's permission and may be denied, so give a short honest reason and work around a no.`,
     `An [agents] line tells you which other agents are around. It comes again whenever that changes.`,
     `Messages reach you as [chat] lines. The person using mun is always 'user'. Use send_message with to 'user' to answer them, an agent's name to reach that agent, or 'everyone'. Your plain text is only shown in your live view, so anything meant for someone must go through send_message.`,
     `The user watches you live. Before each action, say in a sentence what you are about to do and why. Keep messages short. When the work is done, report back with send_message and stop.`,
@@ -185,6 +187,7 @@ export async function wake(r) {
   const ctx = {
     signal,
     ask: async (req) => {
+      if (r.data.full) return "allow";
       const tool = ctx.tool;
       tool.status = "waiting";
       tool.ask = req.kind;
@@ -296,6 +299,7 @@ export function edit(id, patch) {
   if (typeof patch.role === "string") clean.role = patch.role;
   if (patch.keyId && store.getKey(patch.keyId)) clean.keyId = patch.keyId;
   if (patch.folder?.trim()) clean.folder = store.place(patch.folder);
+  if (typeof patch.full === "boolean") clean.full = patch.full;
   store.updateAgent(id, clean);
   send({ op: "agent", agent: summary(r) });
   return summary(r);

@@ -95,10 +95,11 @@ export function tree(folder) {
   return out;
 }
 
-function run(command, cwd, signal) {
+function run(command, cwd, signal, full) {
   return new Promise((done) => {
-    const env = { PATH: process.env.PATH, HOME: cwd, LANG: process.env.LANG || "en_US.UTF-8", TERM: "dumb" };
+    let env = { PATH: process.env.PATH, HOME: cwd, LANG: process.env.LANG || "en_US.UTF-8", TERM: "dumb" };
     if (process.platform === "win32") Object.assign(env, { SystemRoot: process.env.SystemRoot, COMSPEC: process.env.COMSPEC });
+    if (full) env = { ...process.env, TERM: "dumb" };
     const child = spawn(command, { cwd, env, shell: true, signal });
     let text = "";
     const add = (d) => {
@@ -158,7 +159,7 @@ export async function runTool(agent, name, input, ctx) {
   if (name === "run_command") {
     const res = await ctx.ask({ kind: "command", target: input.command, reason: input.reason, detail: "run this command" });
     if (res !== "allow") throw new Error("The user denied this command.");
-    const output = await run(input.command, folder, ctx.signal);
+    const output = await run(input.command, folder, ctx.signal, agent.full);
     return { output, label: input.command, note: output.split("\n")[0], files: true };
   }
 
