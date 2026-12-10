@@ -1,0 +1,136 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import http from "node:http";
+import { mockServer } from "./mock.js";
+
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-test-"));
+process.env.MUN_HOME = home;
+const mock = await mockServer();
+process.env.MUN_ANTHROPIC_URL = mock.url;
+const { start } = await import("../src/server.js");
+const server = await start({ port: 0 });
+const base = `http://localhost:${server.address().port}`;
+const page = await (await fetch(base)).text();
+const token = page.match(/name="mun-token" content="(\w+)"/)[1];
+const SECRET = "sk-ant-test-0123456789-secret";
+
+async function api(method, url, data) {
+  const res = await fetch(base + url, { method, headers: { "x-mun-token": token, "content-type": "application/json" }, body: data ? JSON.stringify(data) : undefined });
+  return { status: res.status, body: await res.json() };
+}
+
+async function until(check, ms = 4000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const out = await check();
+    if (out) return out;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error("timed out");
+}
+
+test.after(() => {
+  server.close();
+  mock.server.close();
+});
+
+test("api needs the page token and localhost", async () => {
+  assert.equal((await fetch(base + "/api/state")).status, 401);
+  const code = await new Promise((done) => {
+    http.get({ host: "127.0.0.1", port: server.address().port, path: "/api/state", headers: { host: "evil.example", "x-mun-token": token } }, (res) => done(res.statusCode));
+  });
+  assert.equal(code, 403);
+});
+
+test("agent runs, stays in its folder, asks to go outside, and chats", async () => {
+  const key = await api("POST", "/api/keys", { provider: "anthropic", label: "mine", secret: SECRET });
+  assert.equal(key.status, 200);
+  const keyFile = path.join(home, "keys.json");
+  assert.equal(fs.statSync(keyFile).mode & 0o777, 0o600);
+
+  const state = await api("GET", "/api/state");
+  assert.ok(!JSON.stringify(state.body).includes(SECRET));
+  assert.equal(state.body.keys[0].hint, "…cret");
+
+  const models = await api("GET", `/api/keys/${key.body.id}/models`);
+  assert.deepEqual(models.body.models, ["claude-test"]);
+
+  const agent = (await api("POST", "/api/agents", { keyId: key.body.id, name: "Coder", model: "claude-test", role: "writes code" })).body;
+  assert.ok(agent.folder.startsWith(fs.realpathSync(home)));
+  const dupe = await api("POST", "/api/agents", { keyId: key.body.id, name: "coder", model: "claude-test" });
+  assert.equal(dupe.status, 400);
+
+  const outside = path.join(home, "outside.txt");
+  fs.writeFileSync(outside, "secret stuff");
+  mock.queue.anthropic.push(
+    [{ thinking: "I'll write the file first." }, { text: "Writing hello.txt." }, { tool: "write_file", input: { path: "notes/hello.txt", content: "hi\nthere" } }],
+    [{ tool: "read_file", input: { path: outside, reason: "check something" } }],
+    [{ tool: "read_file", input: { path: "../../outside.txt" } }],
+    [{ tool: "send_message", input: { to: "user", text: "done" } }],
+    [{ text: "All done." }],
+  );
+
+  await api("POST", "/api/chat", { to: "Coder", text: "make hello" });
+
+  const req = await until(async () => (await api("GET", "/api/state")).body.requests[0]);
+  assert.equal(req.kind, "path");
+  assert.equal(req.target, fs.realpathSync(outside));
+  assert.equal(req.reason, "check something");
+  assert.equal((await api("GET", "/api/state")).body.agents[0].status, "waiting");
+  assert.equal((await api("POST", `/api/requests/${req.id}`, { choice: "deny" })).status, 200);
+
+  const req2 = await until(async () => (await api("GET", "/api/state")).body.requests[0]);
+  assert.equal(req2.target, fs.realpathSync(outside));
+  await api("POST", `/api/requests/${req2.id}`, { choice: "always" });
+
+  await until(async () => (await api("GET", "/api/state")).body.agents[0].status === "idle");
+
+  assert.equal(fs.readFileSync(path.join(agent.folder, "notes/hello.txt"), "utf8"), "hi\nthere");
+
+  const live = (await api("GET", `/api/agents/${agent.id}`)).body;
+  const types = live.events.map((e) => e.type);
+  assert.ok(types.includes("thinking") && types.includes("text"));
+  assert.equal(live.events.find((e) => e.type === "thinking").text, "I'll write the file first.");
+  const toolsRun = live.events.filter((e) => e.type === "tool").map((e) => e.status);
+  assert.deepEqual(toolsRun, ["done", "denied", "done"]);
+  const said = live.events.find((e) => e.type === "msg" && e.dir === "out");
+  assert.deepEqual([said.to, said.text], ["user", "done"]);
+  assert.ok(live.files.includes("notes/hello.txt"));
+  assert.deepEqual(live.rules.map((r) => r.kind), ["path"]);
+
+  const chat = (await api("GET", "/api/state")).body.chat;
+  assert.deepEqual(chat.map((m) => `${m.from}>${m.to}:${m.text}`), ["user>Coder:make hello", "Coder>user:done"]);
+
+  const calls = mock.seen.filter((s) => s.url.startsWith("/v1/messages"));
+  assert.equal(calls.length, 5);
+  assert.ok([calls[0].headers["x-api-key"], calls[0].headers.authorization].some((h) => h && h.includes(SECRET)));
+  assert.deepEqual(calls[0].body.thinking, { type: "adaptive", display: "summarized" });
+  const second = calls[1].body.messages;
+  assert.equal(second[1].content[0].type, "thinking");
+  assert.equal(second[2].content[0].type, "tool_result");
+  const denied = calls[2].body.messages.at(-1).content[0];
+  assert.equal(denied.is_error, true);
+  assert.match(denied.content, /denied/);
+  const allowed = calls[3].body.messages.at(-1).content[0];
+  assert.equal(allowed.content, "secret stuff");
+
+  const keys = (await api("GET", "/api/state")).body.keys;
+  assert.equal(keys[0].usage.input, 500);
+});
+
+test("agents talk to each other without looping forever", async () => {
+  const key = (await api("GET", "/api/state")).body.keys[0];
+  await api("POST", "/api/agents", { keyId: key.id, name: "Tester", model: "claude-test" });
+  for (let i = 0; i < 10; i++) {
+    mock.queue.anthropic.push([{ tool: "send_message", input: { to: i % 2 ? "Coder" : "Tester", text: `ping ${i}` } }], [{ text: "ok" }]);
+  }
+  await api("POST", "/api/chat", { to: "everyone", text: "talk" });
+  await new Promise((r) => setTimeout(r, 800));
+  const state = (await api("GET", "/api/state")).body;
+  assert.ok(state.agents.every((a) => a.status === "idle"));
+  const hops = state.chat.filter((m) => m.from !== "user").map((m) => m.hop);
+  assert.ok(Math.max(...hops) <= 8);
+});
