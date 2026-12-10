@@ -21,7 +21,14 @@ export function mockServer() {
         res.writeHead(200, { "content-type": "application/json" });
         return res.end(JSON.stringify({ data: [{ id: "claude-test", type: "model", display_name: "t", created_at: "2026-01-01T00:00:00Z" }], has_more: false, first_id: "claude-test", last_id: "claude-test" }));
       }
-      if (req.url.startsWith("/v1/messages")) return sse(res, anthropicEvents(queue.anthropic.shift()));
+      if (req.url.startsWith("/v1/messages")) {
+        const next = queue.anthropic.shift();
+        if (next.fail) {
+          res.writeHead(400, { "content-type": "application/json" });
+          return res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: next.fail } }));
+        }
+        return sse(res, anthropicEvents(next));
+      }
       if (req.url.startsWith("/oa/responses")) {
         const next = queue.openai.shift();
         if (next.fail) {

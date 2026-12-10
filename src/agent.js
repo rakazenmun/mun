@@ -120,22 +120,31 @@ export function post({ from, to, text, hop = 0 }) {
   return msg;
 }
 
+function roster(r) {
+  const others = [...runners.values()].filter((x) => x !== r).map((x) => `${x.data.name}${x.data.role ? ` (${x.data.role})` : ""}`);
+  return others.length ? `[agents] Other agents you can message: ${others.join(", ")}.` : "[agents] There are no other agents right now.";
+}
+
 function inboxText(r) {
+  const now = roster(r);
   const lines = r.inbox.map((m) => `[chat] ${m.from === "user" ? "user" : m.from} to ${m.to === r.data.name ? "you" : m.to}: ${m.text}`);
   r.hop = Math.max(...r.inbox.map((m) => m.hop), 0);
   r.inbox = [];
   setStatus(r, r.status);
+  if (now !== r.roster) {
+    r.roster = now;
+    lines.unshift(now);
+  }
   return lines.join("\n");
 }
 
 function systemPrompt(r) {
   const a = r.data;
-  const others = [...runners.values()].filter((x) => x !== r).map((x) => `- ${x.data.name}${x.data.role ? `: ${x.data.role}` : ""}`);
   return [
     `You are ${a.name}, an AI agent running inside mun on the user's computer.`,
     a.role ? `Your role: ${a.role}` : "",
     `Your folder is ${a.folder}. Work inside it. Paths you give are relative to it. Anything outside it (other files, websites, every shell command) needs the user's permission and may be denied, so give a short honest reason and work around a no.`,
-    others.length ? `Other agents you can message:\n${others.join("\n")}` : "There are no other agents right now.",
+    `An [agents] line tells you which other agents are around. It comes again whenever that changes.`,
     `Messages reach you as [chat] lines. The person using mun is always 'user'. Use send_message with to 'user' to answer them, an agent's name to reach that agent, or 'everyone'. Your plain text is only shown in your live view, so anything meant for someone must go through send_message.`,
     `The user watches you live. Before each action, say in a sentence what you are about to do and why. Keep messages short. When the work is done, report back with send_message and stop.`,
   ]
@@ -160,7 +169,10 @@ export async function wake(r) {
 
   const on = (kind, text) => {
     if (kind === "break" || (open && open.type !== kind)) {
-      if (open) updateEvent(r, open);
+      if (open) {
+        open.end = Date.now();
+        updateEvent(r, open);
+      }
       open = null;
       if (kind === "break") return;
     }

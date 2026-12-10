@@ -134,3 +134,30 @@ test("agents talk to each other without looping forever", async () => {
   const hops = state.chat.filter((m) => m.from !== "user").map((m) => m.hop);
   assert.ok(Math.max(...hops) <= 8);
 });
+
+test("a new agent leaves the system prompt alone and old thinking gets dropped if it goes stale", async () => {
+  mock.queue.anthropic.length = 0;
+  const key = (await api("GET", "/api/state")).body.keys[0];
+  const solo = (await api("POST", "/api/agents", { keyId: key.id, name: "Solo", model: "claude-test" })).body;
+  const calls = () => mock.seen.filter((s) => s.url.startsWith("/v1/messages"));
+  const said = async (text) => (await api("GET", `/api/agents/${solo.id}`)).body.events.some((e) => e.type === "text" && e.text === text);
+
+  mock.queue.anthropic.push([{ thinking: "hm" }, { text: "hi" }]);
+  await api("POST", "/api/chat", { to: "Solo", text: "one" });
+  await until(() => said("hi"));
+  const first = calls().at(-1).body;
+  assert.ok(!first.system.includes("Coder"));
+  assert.ok(JSON.stringify(first.messages).includes("[agents]"));
+
+  await api("POST", "/api/agents", { keyId: key.id, name: "Helper", model: "claude-test" });
+  mock.queue.anthropic.push({ fail: "messages.1.content.0: Invalid `signature` in `thinking` block." }, [{ text: "back" }]);
+  await api("POST", "/api/chat", { to: "Solo", text: "two" });
+  await until(() => said("back"));
+  const [bad, good] = calls().slice(-2);
+  assert.equal(bad.body.system, first.system);
+  assert.ok(JSON.stringify(bad.body.messages).includes("Helper"));
+  assert.ok(JSON.stringify(bad.body.messages).includes('"thinking"'));
+  assert.ok(!JSON.stringify(good.body.messages).includes('"thinking"'));
+  assert.ok(good.body.thinking);
+  await until(async () => (await api("GET", "/api/state")).body.agents.find((a) => a.name === "Solo").status === "idle");
+});

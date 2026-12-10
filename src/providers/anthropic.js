@@ -5,7 +5,7 @@ const noThinking = new Set();
 export function anthropic(secret, baseURL) {
   const client = new Anthropic({ apiKey: secret, baseURL: baseURL || "https://api.anthropic.com" });
 
-  async function step({ model, system, history, tools, signal, on }) {
+  async function step({ model, system, history, tools, signal, on }, retried = false) {
     const body = {
       model,
       max_tokens: 32000,
@@ -24,7 +24,10 @@ export function anthropic(secret, baseURL) {
         else if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") on("text", ev.delta.text);
       }
     } catch (err) {
-      // older models reject adaptive thinking so retry once without it
+      if (err instanceof Anthropic.BadRequestError && /signature/i.test(err.message) && !retried) {
+        dropThinking(history);
+        return step({ model, system, history, tools, signal, on }, true);
+      }
       if (err instanceof Anthropic.BadRequestError && body.thinking && /thinking/i.test(err.message)) {
         noThinking.add(model);
         return step({ model, system, history, tools, signal, on });
@@ -41,6 +44,14 @@ export function anthropic(secret, baseURL) {
       stop: msg.stop_reason,
       usage: { input: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0), output: u.output_tokens || 0 },
     };
+  }
+
+  function dropThinking(history) {
+    for (const m of history) {
+      if (m.role !== "assistant" || !Array.isArray(m.content)) continue;
+      m.content = m.content.filter((b) => b.type !== "thinking" && b.type !== "redacted_thinking");
+      if (!m.content.length) m.content = [{ type: "text", text: "..." }];
+    }
   }
 
   function addUser(history, text) {
