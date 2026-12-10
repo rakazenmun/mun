@@ -81,7 +81,10 @@ const verbs = { list_files: "list", read_file: "read", write_file: "write", dele
 const results = { running: "running", waiting: "waiting on you", done: "done", failed: "failed", denied: "denied" };
 
 function eventHtml(e) {
-  if (e.type === "thinking") return `<div class="ev-think" data-n="${e.n}">${esc(e.text)}</div>`;
+  if (e.type === "thinking") {
+    const secs = e.end ? Math.max(1, Math.round((e.end - e.at) / 1000)) : 0;
+    return `<details class="ev-think ${e.end ? "" : "live"}" data-n="${e.n}"><summary>${e.end ? `Thought for ${secs}s` : "Thinking"}</summary><div class="body">${esc(e.text)}</div></details>`;
+  }
   if (e.type === "text") return `<div class="ev-text" data-n="${e.n}">${esc(e.text)}</div>`;
   if (e.type === "tool") {
     const r = e.status === "done" && e.note ? e.note : results[e.status] || e.status;
@@ -324,7 +327,7 @@ function onEvent(p) {
   if (p.op === "delta") {
     if (!app.live || app.live.id !== p.agentId) return;
     const el = $(`[data-n="${p.n}"]`, main);
-    if (el) el.textContent += p.text;
+    if (el) (el.querySelector(".body") || el).textContent += p.text;
     return scrollEnd();
   }
   if (p.op === "files") {

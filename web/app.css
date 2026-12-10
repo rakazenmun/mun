@@ -105,7 +105,13 @@ a.card:hover { transform: translateY(-1px); }
 
 .live { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 26px; align-items: start; }
 .feed { display: flex; flex-direction: column; gap: 10px; padding-bottom: 110px; }
-.ev-think { color: var(--ink2); font-style: italic; border-left: 2px solid var(--line); padding: 2px 0 2px 12px; white-space: pre-wrap; }
+.ev-think summary { list-style: none; cursor: pointer; color: var(--ink2); font-size: 13px; display: inline-flex; align-items: center; gap: 6px; user-select: none; }
+.ev-think summary::-webkit-details-marker { display: none; }
+.ev-think summary::after { content: "›"; font-size: 15px; transition: transform 0.15s; }
+.ev-think[open] summary::after { transform: rotate(90deg); }
+.ev-think.live summary { background: linear-gradient(90deg, var(--ink3) 0%, var(--ink) 50%, var(--ink3) 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 1.6s linear infinite; }
+.ev-think .body { color: var(--ink2); font-size: 13px; border-left: 2px solid var(--line); padding: 2px 0 2px 12px; margin-top: 6px; white-space: pre-wrap; }
+@keyframes shine { to { background-position: -200% 0; } }
 .ev-text { white-space: pre-wrap; }
 .ev-tool { background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
 .ev-tool summary { list-style: none; display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 12px; cursor: pointer; }
