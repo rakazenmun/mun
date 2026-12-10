@@ -1,0 +1,187 @@
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import { spawn } from "node:child_process";
+
+const LIMIT = 60000;
+
+export const tools = [
+  {
+    name: "list_files",
+    description: "List files and folders. Paths are relative to your folder. Anything outside your folder needs the user's permission, so give a reason.",
+    params: { type: "object", properties: { path: { type: "string" }, reason: { type: "string" } } },
+  },
+  {
+    name: "read_file",
+    description: "Read a text file. Paths are relative to your folder. Anything outside your folder needs the user's permission, so give a reason.",
+    params: { type: "object", properties: { path: { type: "string" }, reason: { type: "string" } }, required: ["path"] },
+  },
+  {
+    name: "write_file",
+    description: "Create or replace a text file. Parent folders are made for you. Anything outside your folder needs the user's permission, so give a reason.",
+    params: { type: "object", properties: { path: { type: "string" }, content: { type: "string" }, reason: { type: "string" } }, required: ["path", "content"] },
+  },
+  {
+    name: "delete_file",
+    description: "Delete a file or an empty folder. Anything outside your folder needs the user's permission, so give a reason.",
+    params: { type: "object", properties: { path: { type: "string" }, reason: { type: "string" } }, required: ["path"] },
+  },
+  {
+    name: "run_command",
+    description: "Run a shell command with your folder as the working directory. Every command needs the user's permission because a command can reach outside your folder, so give a reason. Times out after 2 minutes.",
+    params: { type: "object", properties: { command: { type: "string" }, reason: { type: "string" } }, required: ["command", "reason"] },
+  },
+  {
+    name: "fetch_url",
+    description: "GET a web page or API over http or https and return its text. Each website needs the user's permission, so give a reason.",
+    params: { type: "object", properties: { url: { type: "string" }, reason: { type: "string" } }, required: ["url", "reason"] },
+  },
+  {
+    name: "send_message",
+    description: "Post in the agent chat. 'to' is 'user' for the person using mun, another agent's name, or 'everyone'. This is the only way to reach other agents.",
+    params: { type: "object", properties: { to: { type: "string" }, text: { type: "string" } }, required: ["to", "text"] },
+  },
+];
+
+const needed = Object.fromEntries(tools.map((t) => [t.name, t.params.required || []]));
+
+export function resolve(folder, p = ".") {
+  let raw = String(p).trim() || ".";
+  if (raw === "~" || raw.startsWith("~/")) raw = path.join(os.homedir(), raw.slice(1));
+  const full = path.resolve(folder, raw);
+  let real = full;
+  let rest = "";
+  while (!fs.existsSync(real)) {
+    rest = path.join(path.basename(real), rest);
+    const up = path.dirname(real);
+    if (up === real) break;
+    real = up;
+  }
+  real = path.join(fs.realpathSync(real), rest);
+  const rel = path.relative(folder, real);
+  const inside = rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+  return { full: real, inside, show: inside ? rel || "." : real };
+}
+
+async function gate(ctx, spot, reason, what) {
+  if (spot.inside) return;
+  const res = await ctx.ask({ kind: "path", target: spot.full, reason, detail: what });
+  if (res !== "allow") throw new Error(`The user denied access to ${spot.full}.`);
+}
+
+function cut(text) {
+  return text.length > LIMIT ? text.slice(0, LIMIT) + `\n[cut, ${text.length - LIMIT} more characters]` : text;
+}
+
+function walk(dir, base, depth, out) {
+  if (out.length > 400) return;
+  let items;
+  try {
+    items = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const it of items.sort((a, b) => a.name.localeCompare(b.name))) {
+    if (it.name === "node_modules" || it.name === ".git") continue;
+    const rel = path.join(base, it.name);
+    out.push(it.isDirectory() ? rel + "/" : rel);
+    if (it.isDirectory() && depth > 0) walk(path.join(dir, it.name), rel, depth - 1, out);
+  }
+}
+
+export function tree(folder) {
+  const out = [];
+  walk(folder, "", 4, out);
+  return out;
+}
+
+function run(command, cwd, signal) {
+  return new Promise((done) => {
+    const env = { PATH: process.env.PATH, HOME: cwd, LANG: process.env.LANG || "en_US.UTF-8", TERM: "dumb" };
+    if (process.platform === "win32") Object.assign(env, { SystemRoot: process.env.SystemRoot, COMSPEC: process.env.COMSPEC });
+    const child = spawn(command, { cwd, env, shell: true, signal });
+    let text = "";
+    const add = (d) => {
+      if (text.length < LIMIT * 2) text += d;
+    };
+    child.stdout.on("data", add);
+    child.stderr.on("data", add);
+    const timer = setTimeout(() => child.kill("SIGKILL"), 120000);
+    child.on("error", (e) => add(`\n${e.message}`));
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      done(`exit code ${code}\n${cut(text)}`);
+    });
+  });
+}
+
+export async function runTool(agent, name, input, ctx) {
+  if (!needed[name]) throw new Error(`There is no tool called ${name}.`);
+  if (!input || typeof input !== "object") throw new Error("The tool input was not valid JSON.");
+  for (const k of needed[name]) if (typeof input[k] !== "string") throw new Error(`${name} needs '${k}' as text.`);
+  const folder = agent.folder;
+
+  if (name === "list_files") {
+    const spot = resolve(folder, input.path);
+    await gate(ctx, spot, input.reason, "list this folder");
+    const out = [];
+    walk(spot.full, "", 3, out);
+    return { output: out.length ? out.join("\n") : "(empty)", label: spot.show };
+  }
+
+  if (name === "read_file") {
+    const spot = resolve(folder, input.path);
+    await gate(ctx, spot, input.reason, "read this file");
+    return { output: cut(fs.readFileSync(spot.full, "utf8")), label: spot.show };
+  }
+
+  if (name === "write_file") {
+    const spot = resolve(folder, input.path);
+    await gate(ctx, spot, input.reason, "write this file");
+    const had = fs.existsSync(spot.full);
+    fs.mkdirSync(path.dirname(spot.full), { recursive: true });
+    fs.writeFileSync(spot.full, input.content);
+    const lines = input.content.split("\n").length;
+    return { output: `${had ? "Replaced" : "Created"} ${spot.show} (${lines} lines).`, label: spot.show, note: `${had ? "edit" : "new"} · ${lines} lines`, files: true };
+  }
+
+  if (name === "delete_file") {
+    const spot = resolve(folder, input.path);
+    if (spot.inside && spot.show === ".") throw new Error("You can't delete your own folder.");
+    await gate(ctx, spot, input.reason, "delete this");
+    const stat = fs.statSync(spot.full);
+    if (stat.isDirectory()) fs.rmdirSync(spot.full);
+    else fs.unlinkSync(spot.full);
+    return { output: `Deleted ${spot.show}.`, label: spot.show, files: true };
+  }
+
+  if (name === "run_command") {
+    const res = await ctx.ask({ kind: "command", target: input.command, reason: input.reason, detail: "run this command" });
+    if (res !== "allow") throw new Error("The user denied this command.");
+    const output = await run(input.command, folder, ctx.signal);
+    return { output, label: input.command, note: output.split("\n")[0], files: true };
+  }
+
+  if (name === "fetch_url") {
+    let url;
+    try {
+      url = new URL(input.url);
+    } catch {
+      throw new Error("That is not a valid URL.");
+    }
+    if (!/^https?:$/.test(url.protocol)) throw new Error("Only http and https URLs work.");
+    const res = await ctx.ask({ kind: "web", target: url.host, reason: input.reason, detail: url.href });
+    if (res !== "allow") throw new Error(`The user denied access to ${url.host}.`);
+    const reply = await fetch(url, { redirect: "manual", signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(20000)]) });
+    if (reply.status >= 300 && reply.status < 400) {
+      return { output: `Redirected (${reply.status}) to ${reply.headers.get("location")}. Fetch that URL if you still need it.`, label: url.host, note: `${reply.status}` };
+    }
+    const body = await reply.text();
+    return { output: `HTTP ${reply.status}\n${cut(body)}`, label: url.href, note: `${reply.status}` };
+  }
+
+  if (name === "send_message") {
+    const sent = ctx.message(input.to, input.text);
+    return { output: sent, label: `to ${input.to}` };
+  }
+}
