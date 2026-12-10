@@ -219,6 +219,8 @@ function agentSheet(keyId, edit) {
     ${edit ? "" : `<label>Name</label><input name="name" placeholder="planner" autocomplete="off">`}
     <label>Model</label><input name="model" list="models" autocomplete="off" value="${esc(edit?.model || starters[key.provider][0] || "")}" placeholder="Loading models…"><datalist id="models"></datalist>
     <label>Role</label><textarea name="role" rows="3" placeholder="What this agent is for">${esc(edit?.role || "")}</textarea>
+    <label>Folder</label><div class="pick"><input name="folder" autocomplete="off" value="${esc(edit?.folder || "")}" placeholder="New folder in ~/.mun/sandboxes">${window.mun ? `<button type="button" class="btn" data-act="pick-folder">Choose…</button>` : ""}</div>
+    <div class="hint">${edit ? "Moving it doesn't copy files over." : "Leave empty and mun makes one. The agent works freely inside it."}</div>
     <div class="err" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">${edit ? "Save" : "Create Agent"}</button></div>
   </form>`);
@@ -403,6 +405,10 @@ document.addEventListener("click", async (ev) => {
     else if (act === "add-agent") agentSheet(el.dataset.key);
     else if (act === "edit-agent") agentSheet(null, agentById(id));
     else if (act === "close") closeSheet();
+    else if (act === "pick-folder") {
+      const dir = await window.mun.pickFolder();
+      if (dir) $('input[name="folder"]', sheet).value = dir;
+    }
     else if (act === "review") showRequest();
     else if (act === "answer") {
       const rid = el.parentElement.dataset.req;

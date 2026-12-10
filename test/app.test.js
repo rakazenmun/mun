@@ -161,3 +161,15 @@ test("a new agent leaves the system prompt alone and old thinking gets dropped i
   assert.ok(good.body.thinking);
   await until(async () => (await api("GET", "/api/state")).body.agents.find((a) => a.name === "Solo").status === "idle");
 });
+
+test("an agent can live in a folder you pick", async () => {
+  const key = (await api("GET", "/api/state")).body.keys[0];
+  const pick = path.join(home, "picked", "work");
+  const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Picky", model: "claude-test", folder: pick })).body;
+  assert.equal(a.folder, fs.realpathSync(pick));
+  assert.equal((await api("POST", "/api/agents", { keyId: key.id, name: "Bad", model: "claude-test", folder: "relative/dir" })).status, 400);
+  const moved = path.join(home, "picked", "other");
+  assert.equal((await api("PATCH", `/api/agents/${a.id}`, { folder: moved })).body.folder, fs.realpathSync(moved));
+  await api("DELETE", `/api/agents/${a.id}`);
+  assert.ok(fs.existsSync(moved));
+});

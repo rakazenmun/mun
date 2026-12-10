@@ -1,4 +1,4 @@
-import { app, BrowserWindow, nativeImage, nativeTheme, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, shell } from "electron";
 import { fileURLToPath } from "node:url";
 import { start } from "../src/server.js";
 
@@ -20,7 +20,7 @@ function open() {
     icon,
     show: false,
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#1c1c1e" : "#ffffff",
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: fileURLToPath(new URL("preload.cjs", import.meta.url)) },
   });
   win.once("ready-to-show", () => win.show());
   win.on("closed", () => (win = null));
@@ -48,6 +48,11 @@ app.on("activate", () => {
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
+});
+
+ipcMain.handle("pick-folder", async (ev) => {
+  const res = await dialog.showOpenDialog(BrowserWindow.fromWebContents(ev.sender), { title: "Pick the agent's folder", buttonLabel: "Use Folder", properties: ["openDirectory", "createDirectory"] });
+  return res.canceled ? null : res.filePaths[0];
 });
 
 app.whenReady().then(async () => {

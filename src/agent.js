@@ -295,6 +295,7 @@ export function edit(id, patch) {
   if (patch.model) clean.model = String(patch.model);
   if (typeof patch.role === "string") clean.role = patch.role;
   if (patch.keyId && store.getKey(patch.keyId)) clean.keyId = patch.keyId;
+  if (patch.folder?.trim()) clean.folder = store.place(patch.folder);
   store.updateAgent(id, clean);
   send({ op: "agent", agent: summary(r) });
   return summary(r);

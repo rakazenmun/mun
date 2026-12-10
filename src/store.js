@@ -81,14 +81,22 @@ function slug(name) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "agent";
 }
 
-export function addAgent({ keyId, name, model, role }) {
+export function place(folder) {
+  const full = String(folder).trim().replace(/^~(?=$|[\\/])/, os.homedir());
+  if (!path.isAbsolute(full)) throw new Error("Pick a full folder path, like ~/work or /Users/you/work.");
+  fs.mkdirSync(full, { recursive: true });
+  return fs.realpathSync(full);
+}
+
+export function addAgent({ keyId, name, model, role, folder }) {
   const id = newId();
-  let base = slug(name);
-  let folder = path.join(boxes, base);
-  let n = 2;
-  while (fs.existsSync(folder)) folder = path.join(boxes, `${base}-${n++}`);
-  fs.mkdirSync(folder, { recursive: true });
-  const agent = { id, keyId, name: name.trim(), model, role: role || "", folder: fs.realpathSync(folder), added: Date.now() };
+  if (!folder?.trim()) {
+    const base = slug(name);
+    folder = path.join(boxes, base);
+    let n = 2;
+    while (fs.existsSync(folder)) folder = path.join(boxes, `${base}-${n++}`);
+  }
+  const agent = { id, keyId, name: name.trim(), model, role: role || "", folder: place(folder), added: Date.now() };
   state.agents.push(agent);
   save("agents.json", state.agents);
   return agent;
