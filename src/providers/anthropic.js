@@ -69,11 +69,17 @@ export function anthropic(secret, baseURL) {
     });
   }
 
+  async function ask({ model, system, text }) {
+    const msg = await client.messages.create({ model, max_tokens: 16, system, messages: [{ role: "user", content: text }] });
+    const u = msg.usage || {};
+    return { text: msg.content.filter((b) => b.type === "text").map((b) => b.text).join(""), usage: { input: u.input_tokens || 0, output: u.output_tokens || 0 } };
+  }
+
   async function models() {
     const list = [];
     for await (const m of client.models.list()) list.push(m.id);
     return list;
   }
 
-  return { step, addUser, addResults, models };
+  return { step, ask, addUser, addResults, models };
 }

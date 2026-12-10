@@ -63,11 +63,25 @@ export function openai(secret, baseURL) {
     for (const r of results) history.push({ type: "function_call_output", call_id: r.id, output: r.output });
   }
 
+  async function ask({ model, system, text }) {
+    const body = { model, instructions: system, input: text, max_output_tokens: 200 };
+    if (!noReasoning.has(model)) body.reasoning = { effort: "minimal" };
+    let res;
+    try {
+      res = await client.responses.create(body);
+    } catch (err) {
+      if (!(err instanceof OpenAI.BadRequestError) || !body.reasoning) throw err;
+      delete body.reasoning;
+      res = await client.responses.create(body);
+    }
+    return { text: res.output_text || "", usage: { input: res.usage?.input_tokens || 0, output: res.usage?.output_tokens || 0 } };
+  }
+
   async function models() {
     const list = [];
     for await (const m of client.models.list()) list.push(m.id);
     return list.filter((id) => /^(gpt|o\d|chatgpt)/.test(id));
   }
 
-  return { step, addUser, addResults, models };
+  return { step, ask, addUser, addResults, models };
 }

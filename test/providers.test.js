@@ -65,3 +65,22 @@ test("gemini thoughts, function calls and signatures", async () => {
   const call = mock.seen.find((s) => s.url.includes(":streamGenerateContent"));
   assert.ok(call.body.generationConfig?.thinkingConfig?.includeThoughts || call.body.thinkingConfig || JSON.stringify(call.body).includes("includeThoughts"));
 });
+
+test("the short step-in check works on openai and gemini", async () => {
+  const bodies = () => mock.seen.filter((s) => !s.body?.stream && /responses|generateContent/.test(s.url)).map((s) => s.body);
+  mock.queue.check = () => "YES";
+  const oa = openai("sk-test", mock.url + "/oa");
+  assert.deepEqual(await oa.ask({ model: "gpt-x", system: "sys", text: "step in?" }), { text: "YES", usage: { input: 20, output: 1 } });
+  assert.deepEqual(bodies().at(-1).reasoning, { effort: "minimal" });
+  mock.queue.noReasoning = true;
+  assert.equal((await oa.ask({ model: "gpt-old", system: "sys", text: "step in?" })).text, "YES");
+  assert.equal(bodies().at(-1).reasoning, undefined);
+
+  const gm = gemini("g-test", mock.url);
+  mock.queue.check = () => "NO";
+  assert.equal((await gm.ask({ model: "flash", system: "sys", text: "step in?" })).text, "NO");
+  assert.equal(bodies().at(-1).generationConfig.thinkingConfig.thinkingBudget, 0);
+  mock.queue.mustThink = true;
+  assert.equal((await gm.ask({ model: "pro", system: "sys", text: "step in?" })).text, "NO");
+  assert.equal(bodies().at(-1).generationConfig.thinkingConfig.thinkingBudget, 128);
+});

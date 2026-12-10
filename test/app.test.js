@@ -199,3 +199,48 @@ test("a full access agent goes outside its folder without asking", async () => {
   await api("PATCH", `/api/agents/${a.id}`, { full: false });
   assert.equal((await api("GET", `/api/agents/${a.id}`)).body.agent.full, false);
 });
+
+test("everyone goes to the lead and the others step in only when it's their part", async () => {
+  mock.queue.anthropic.length = 0;
+  for (const a of (await api("GET", "/api/state")).body.agents) await api("DELETE", `/api/agents/${a.id}`);
+  const key = (await api("GET", "/api/state")).body.keys[0];
+  const add = async (name, role, lead) => (await api("POST", "/api/agents", { keyId: key.id, name, model: "claude-test", role, lead })).body;
+  await add("Planner", "plans the work");
+  const boss = await add("Boss", "talks to the user", true);
+  const builder = await add("Builder", "writes the code");
+  const quiet = await add("Quiet", "only does taxes");
+  const agents = (await api("GET", "/api/state")).body.agents;
+  assert.deepEqual(agents.filter((a) => a.lead).map((a) => a.name), ["Boss"]);
+
+  const last = (body) => body.messages[0].content.split("\n\n")[0].split("\n").at(-1);
+  mock.queue.check = (body) => {
+    if (body.system.includes("You are Planner,") && last(body).startsWith("Boss")) return "YES";
+    if (body.system.includes("You are Builder,") && last(body).startsWith("Planner")) return "YES";
+    return "NO";
+  };
+  mock.queue.by = {
+    Boss: [[{ tool: "send_message", input: { to: "everyone", text: "Sure, a todo app. Planner, over to you." } }], [{ text: "ok" }]],
+    Planner: [[{ tool: "send_message", input: { to: "everyone", text: "Plan: index.html with a list." } }], [{ text: "ok" }]],
+    Builder: [[{ tool: "write_file", input: { path: "index.html", content: "<ul></ul>" } }], [{ tool: "send_message", input: { to: "everyone", text: "Built index.html." } }], [{ text: "done" }]],
+  };
+  await api("POST", "/api/chat", { to: "everyone", text: "make a todo project" });
+  await until(async () => (await api("GET", "/api/state")).body.chat.some((m) => m.text === "Built index.html."));
+  await until(async () => {
+    const s = (await api("GET", "/api/state")).body;
+    return s.agents.every((a) => a.status === "idle") && (await api("GET", `/api/agents/${quiet.id}/log`)).body.log.length >= 3;
+  });
+  await new Promise((r) => setTimeout(r, 400));
+
+  const chat = (await api("GET", "/api/state")).body.chat.slice(-4);
+  assert.deepEqual(chat.map((m) => `${m.from}>${m.to}`), ["user>everyone", "Boss>everyone", "Planner>everyone", "Builder>everyone"]);
+  assert.ok(fs.existsSync(path.join(builder.folder, "index.html")));
+  const quietLog = (await api("GET", `/api/agents/${quiet.id}/log`)).body.log;
+  assert.ok(quietLog.length >= 3 && quietLog.every((e) => e.kind === "skip"));
+  assert.equal((await api("GET", `/api/agents/${quiet.id}`)).body.events.length, 0);
+  const bossLog = (await api("GET", `/api/agents/${boss.id}/log`)).body.log.map((e) => e.kind);
+  assert.deepEqual(bossLog, ["msg", "msg", "skip", "skip"]);
+  const builderIn = (await api("GET", `/api/agents/${builder.id}`)).body.events.filter((e) => e.type === "msg" && e.dir === "in").map((e) => e.from);
+  assert.deepEqual(builderIn, ["user", "Boss", "Planner"]);
+  assert.deepEqual(Object.values(mock.queue.by).map((q) => q.length), [0, 0, 0]);
+  mock.queue.by = {};
+});

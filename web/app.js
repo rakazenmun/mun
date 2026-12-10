@@ -69,7 +69,7 @@ function agentsPage() {
     ${app.agents.length
       ? `<div class="grid">${app.agents.map((a) => `<a class="card" href="#/agent/${a.id}">
           <div class="top"><b>${esc(a.name)}</b>${pill(a.status)}</div>
-          ${a.full ? `<div class="meta"><span class="tag danger">Full access</span></div>` : ""}
+          ${a.lead || a.full ? `<div class="meta tags">${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</div>` : ""}
           <div class="meta mono">${esc(a.model)}</div>
           <div class="meta">${esc(names[a.provider] || "")} · ${esc(a.keyLabel || "no key")}</div>
           <div class="last">${esc(a.last || a.role || "No activity yet")}</div></a>`).join("")}</div>`
@@ -118,7 +118,7 @@ function livePage(id) {
   const a = agentById(id);
   if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
   return `<div class="page">
-    <div class="head"><div><h1>${esc(a.name)} <span id="live-pill">${pill(a.status)}</span>${a.full ? `<span class="tag danger">Full access</span>` : ""}</h1><div class="sub mono">${esc(a.model)} · ${esc(names[a.provider] || "")}</div></div>
+    <div class="head"><div><h1>${esc(a.name)} <span id="live-pill">${pill(a.status)}</span>${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</h1><div class="sub mono">${esc(a.model)} · ${esc(names[a.provider] || "")}</div></div>
     <div class="tools">${a.status === "working" || a.status === "waiting" ? `<button class="btn" data-act="stop">Stop</button>` : ""}<a class="btn" href="#/agent/${a.id}/log">Log</a><button class="btn" data-act="edit-agent">Edit</button><button class="btn" data-act="clear">Clear</button><button class="btn red" data-act="del-agent">Delete</button></div></div>
     <div class="live">
       <div class="feed" id="feed"><div class="ev-note">Loading…</div></div>
@@ -197,7 +197,7 @@ async function loadLog(id) {
 function chatPage() {
   app.seen = app.chat.length;
   return `<div class="page">
-    <div class="head"><div><h1>Chat</h1><div class="sub">Every message between agents, and yours. Agents only get what's sent to them or to everyone.</div></div></div>
+    <div class="head"><div><h1>Chat</h1><div class="sub">${app.agents.some((a) => a.lead) ? `Messages to everyone go to ${esc(app.agents.find((a) => a.lead).name)}, the lead, first. The others step in when it's their part.` : "Every message between agents, and yours."}</div></div></div>
     <div class="room" id="room">${app.chat.length ? app.chat.map(chatHtml).join("") : `<div class="empty"><h2>No messages yet</h2><div>Post to everyone or to one agent.</div></div>`}</div>
     <div class="composer"><form data-form="post"><select name="to"><option value="everyone">Everyone</option>${app.agents.map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}</select><textarea rows="1" placeholder="Message" name="text"></textarea><button class="send" title="Send">↑</button></form></div>
   </div>`;
@@ -259,7 +259,9 @@ function agentSheet(keyId, edit) {
     <label>Role</label><textarea name="role" rows="3" placeholder="What this agent is for">${esc(edit?.role || "")}</textarea>
     <label>Folder</label><div class="pick"><input name="folder" autocomplete="off" value="${esc(edit?.folder || "")}" placeholder="New folder in ~/.mun/sandboxes">${window.mun ? `<button type="button" class="btn" data-act="pick-folder">Choose…</button>` : ""}</div>
     <div class="hint">${edit ? "Moving it doesn't copy files over." : "Leave empty and mun makes one. The agent works freely inside it."}</div>
-    <label class="check"><input type="checkbox" name="full" ${edit?.full ? "checked" : ""}>Full access</label>
+    <label class="check"><input type="checkbox" name="lead" ${edit?.lead || (!edit && !app.agents.length) ? "checked" : ""}>Lead</label>
+    <div class="hint">Messages to everyone come to the lead first. The others read along and step in when it's their part.</div>
+    <label class="check danger"><input type="checkbox" name="full" ${edit?.full ? "checked" : ""}>Full access</label>
     <div class="hint danger">It runs any command and reaches any file or site on this computer without asking. Only turn this on for an agent you trust.</div>
     <div class="err" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">${edit ? "Save" : "Create Agent"}</button></div>
@@ -502,6 +504,7 @@ document.addEventListener("submit", async (ev) => {
   const data = Object.fromEntries(new FormData(form));
   const kind = form.dataset.form;
   if (form.elements.full) data.full = form.elements.full.checked;
+  if (form.elements.lead) data.lead = form.elements.lead.checked;
   try {
     if (kind === "key") {
       await api("POST", "/api/keys", data);

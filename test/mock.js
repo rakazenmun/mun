@@ -2,7 +2,7 @@ import http from "node:http";
 
 export function mockServer() {
   const seen = [];
-  const queue = { anthropic: [], openai: [], gemini: [] };
+  const queue = { anthropic: [], openai: [], gemini: [], by: {}, check: () => "NO" };
 
   const sse = (res, events) => {
     res.writeHead(200, { "content-type": "text/event-stream" });
@@ -17,17 +17,39 @@ export function mockServer() {
       const body = raw ? JSON.parse(raw) : null;
       seen.push({ url: req.url, headers: req.headers, body });
       if (req.url.includes(":streamGenerateContent")) return sse(res, queue.gemini.shift());
+      if (req.url.includes(":generateContent")) {
+        if (body.generationConfig?.thinkingConfig?.thinkingBudget === 0 && queue.mustThink) {
+          res.writeHead(400, { "content-type": "application/json" });
+          return res.end(JSON.stringify({ error: { code: 400, message: "Budget 0 is invalid. This model only works in thinking mode.", status: "INVALID_ARGUMENT" } }));
+        }
+        res.writeHead(200, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: queue.check(body) }] }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 30, candidatesTokenCount: 1 } }));
+      }
       if (req.url.startsWith("/v1/models")) {
         res.writeHead(200, { "content-type": "application/json" });
         return res.end(JSON.stringify({ data: [{ id: "claude-test", type: "model", display_name: "t", created_at: "2026-01-01T00:00:00Z" }], has_more: false, first_id: "claude-test", last_id: "claude-test" }));
       }
+      if (req.url.startsWith("/v1/messages") && !body.stream) {
+        res.writeHead(200, { "content-type": "application/json" });
+        const text = queue.check(body);
+        return res.end(JSON.stringify({ id: "msg_c", type: "message", role: "assistant", model: body.model, content: [{ type: "text", text }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 50, output_tokens: 1 } }));
+      }
       if (req.url.startsWith("/v1/messages")) {
-        const next = queue.anthropic.shift();
+        const mine = Object.keys(queue.by).find((k) => body.system.includes(`You are ${k},`) && queue.by[k].length);
+        const next = mine ? queue.by[mine].shift() : queue.anthropic.shift();
         if (next.fail) {
           res.writeHead(400, { "content-type": "application/json" });
           return res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: next.fail } }));
         }
         return sse(res, anthropicEvents(next));
+      }
+      if (req.url.startsWith("/oa/responses") && !body.stream) {
+        if (body.reasoning && queue.noReasoning) {
+          res.writeHead(400, { "content-type": "application/json" });
+          return res.end(JSON.stringify({ error: { message: "Unsupported parameter: 'reasoning.effort' is not supported with this model.", type: "invalid_request_error" } }));
+        }
+        res.writeHead(200, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ id: "resp_c", object: "response", status: "completed", output: [{ type: "message", id: "m_1", role: "assistant", status: "completed", content: [{ type: "output_text", text: queue.check(body), annotations: [] }] }], usage: { input_tokens: 20, output_tokens: 1 } }));
       }
       if (req.url.startsWith("/oa/responses")) {
         const next = queue.openai.shift();

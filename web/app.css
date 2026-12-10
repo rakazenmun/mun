@@ -183,7 +183,7 @@ a.card:hover { transform: translateY(-1px); }
 a.row:hover { background: var(--fill); }
 
 .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.28); display: grid; place-items: center; z-index: 10; animation: fade 0.15s; }
-.sheet { width: min(440px, 92vw); background: var(--card); border-radius: 16px; padding: 22px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3); animation: rise 0.18s ease-out; }
+.sheet { max-height: 90vh; overflow: auto; width: min(440px, 92vw); background: var(--card); border-radius: 16px; padding: 22px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3); animation: rise 0.18s ease-out; }
 .sheet h2 { margin: 0 0 4px; font-size: 17px; }
 .sheet p { margin: 0 0 14px; color: var(--ink2); }
 .sheet label { display: block; font-size: 12.5px; font-weight: 500; color: var(--ink2); margin: 12px 0 5px; }
@@ -192,7 +192,9 @@ a.row:hover { background: var(--fill); }
 .sheet .pick .btn { flex: none; }
 .sheet .hint { margin-top: 5px; font-size: 12px; color: var(--ink2); }
 .sheet label.check { display: flex; align-items: center; gap: 8px; margin-top: 16px; color: var(--ink); font-size: 13px; }
-.sheet label.check input { width: auto; margin: 0; accent-color: var(--red); }
+.sheet label.check input { width: auto; margin: 0; accent-color: var(--blue); }
+.sheet label.check.danger input { accent-color: var(--red); }
+.meta.tags { display: flex; gap: 6px; }
 .sheet .hint.danger { color: var(--red); }
 .tag.danger { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); }
 .sheet input:focus, .sheet select:focus, .sheet textarea:focus { border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 25%, transparent); }

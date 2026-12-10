@@ -8,7 +8,9 @@ import { provider } from "./providers/index.js";
 
 const MAX_HOP = 6;
 const MAX_STEPS = 40;
+const MAX_TALK = 12;
 const runners = new Map();
+let talk = 0;
 
 // runner
 function load(file, fallback) {
@@ -35,6 +37,8 @@ function make(data) {
     status: "idle",
     last: events.findLast((e) => e.type === "tool" || e.type === "msg")?.label || "",
     hop: 0,
+    heard: [],
+    judged: 0,
     running: false,
     abort: null,
     seq: events.at(-1)?.n || 0,
@@ -51,9 +55,18 @@ export function get(id) {
   return runners.get(id);
 }
 
+function lead() {
+  const all = [...runners.values()];
+  return all.find((x) => x.data.lead) || all[0];
+}
+
 export function summary(r) {
   const key = store.getKey(r.data.keyId);
-  return { ...r.data, provider: key?.provider, keyLabel: key?.label, status: r.status, last: r.last, queued: r.inbox.length };
+  return { ...r.data, lead: lead() === r, provider: key?.provider, keyLabel: key?.label, status: r.status, last: r.last, queued: r.inbox.length };
+}
+
+function sendAll() {
+  for (const r of runners.values()) send({ op: "agent", agent: summary(r) });
 }
 
 export function all() {
@@ -115,34 +128,99 @@ function who(name) {
   return hit ? hit.data.name : null;
 }
 
-export function post({ from, to, text, hop = 0 }) {
+export function post({ from, to, text, hop = 0, room = false }) {
   const target = who(to);
   if (!target) return null;
-  const msg = { id: store.newId(), from, to: target, text: String(text), hop, at: Date.now() };
+  const msg = { id: store.newId(), from, to: target, text: String(text), hop, at: Date.now(), room: room || target === "everyone" };
   store.pushChat(msg);
   send({ op: "chat", msg });
-  for (const r of runners.values()) {
-    const mine = r.data.name === target || (target === "everyone" && r.data.name !== from);
-    if (!mine) continue;
-    r.inbox.push(msg);
-    addEvent(r, { type: "msg", dir: "in", from, to: target, text: msg.text });
-    log(r, { kind: "msg", dir: "in", from, to: target, text: msg.text });
-    if (hop <= MAX_HOP) wake(r);
-    else {
-      addEvent(r, { type: "note", text: "Agents have passed messages back and forth a lot, so this one waits until you post." });
-      setStatus(r, r.status);
-    }
+  if (target === "everyone" && from === "user") {
+    talk = 0;
+    const head = lead();
+    if (head) deliver(head, msg);
+    for (const r of runners.values()) if (r !== head) hear(r, msg, false);
+    return msg;
+  }
+  const r = [...runners.values()].find((x) => x.data.name === target);
+  if (r) deliver(r, msg);
+  if (msg.room && from !== "user") {
+    talk++;
+    for (const x of runners.values()) if (x.data.name !== from && x !== r) hear(x, msg, true);
   }
   return msg;
 }
 
+function deliver(r, msg, quiet = false) {
+  r.inbox.push(msg);
+  addEvent(r, { type: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text });
+  log(r, { kind: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text });
+  if (quiet) return;
+  if (msg.hop <= MAX_HOP) wake(r);
+  else {
+    addEvent(r, { type: "note", text: "Agents have passed messages back and forth a lot, so this one waits until you post." });
+    setStatus(r, r.status);
+  }
+}
+
+// step in
+function hear(r, msg, now) {
+  r.heard.push(msg);
+  if (r.heard.length > 30) {
+    r.judged = Math.max(0, r.judged - (r.heard.length - 30));
+    r.heard.splice(0, r.heard.length - 30);
+  }
+  if (now) think(r);
+}
+
+function think(r) {
+  if (r.running || r.busy || r.heard.length <= r.judged) return;
+  if (talk > MAX_TALK) {
+    r.judged = r.heard.length;
+    return log(r, { kind: "skip", text: "The agents have talked a lot since your last message, so it waits for you." });
+  }
+  r.busy = true;
+  setTimeout(async () => {
+    await judge(r);
+    r.busy = false;
+    think(r);
+  }, 150);
+}
+
+async function judge(r) {
+  const key = store.getKey(r.data.keyId);
+  if (!key) return;
+  const fresh = r.heard.length - r.judged;
+  r.judged = r.heard.length;
+  const head = lead();
+  const chat = r.heard.map((m) => `${m.from} to ${m.to}: ${m.text}`).join("\n");
+  const system = `You are ${r.data.name}, one of several AI agents in mun.${r.data.role ? ` Your role: ${r.data.role}` : ""} ${head.data.name} is the lead and answers the user. You only step in when the conversation needs your part right now.`;
+  const text = `The shared chat:\n${chat}\n\nDo you step in now? Say YES only if the latest message needs something your role does, no one has done it yet, and it is your turn. If another agent's part has to come first, or someone else is already on it, say NO. Answer with one word, YES or NO.`;
+  try {
+    const res = await provider(key).ask({ model: r.data.model, system, text });
+    store.addUsage(key.id, res.usage.input, res.usage.output);
+    if (!/^\W*yes/i.test(res.text)) return log(r, { kind: "skip", text: `Read ${fresh} new message${fresh === 1 ? "" : "s"} and stayed quiet.` });
+    log(r, { kind: "join", text: "Read the chat and stepped in." });
+    addEvent(r, { type: "note", text: "Read the chat and stepped in." });
+    const all = r.heard;
+    r.heard = [];
+    r.judged = 0;
+    for (const m of all) deliver(r, m, true);
+    wake(r);
+  } catch (err) {
+    log(r, { kind: "error", text: `Couldn't decide whether to step in: ${clean(err.message)}` });
+  }
+}
+
 function roster(r) {
-  const others = [...runners.values()].filter((x) => x !== r).map((x) => `${x.data.name}${x.data.role ? ` (${x.data.role})` : ""}`);
-  return others.length ? `[agents] Other agents you can message: ${others.join(", ")}.` : "[agents] There are no other agents right now.";
+  const head = lead();
+  const others = [...runners.values()].filter((x) => x !== r).map((x) => `${x.data.name}${x === head ? " (lead)" : ""}${x.data.role ? ` (${x.data.role})` : ""}`);
+  if (!others.length) return "[agents] There are no other agents right now.";
+  return `[agents] ${head === r ? "You are the lead. " : ""}Other agents you can message: ${others.join(", ")}.`;
 }
 
 function inboxText(r) {
   const now = roster(r);
+  r.room ||= r.inbox.some((m) => m.room);
   const lines = r.inbox.map((m) => `[chat] ${m.from === "user" ? "user" : m.from} to ${m.to === r.data.name ? "you" : m.to}: ${m.text}`);
   r.hop = Math.max(...r.inbox.map((m) => m.hop), 0);
   r.inbox = [];
@@ -162,7 +240,8 @@ function systemPrompt(r) {
     a.full
       ? `Your folder is ${a.folder}. Paths you give are relative to it. The user gave you full access, so commands, websites and files outside your folder run without asking. Be careful with anything you can't undo.`
       : `Your folder is ${a.folder}. Work inside it. Paths you give are relative to it. Anything outside it (other files, websites, every shell command) needs the user's permission and may be denied, so give a short honest reason and work around a no.`,
-    `An [agents] line tells you which other agents are around. It comes again whenever that changes.`,
+    `An [agents] line tells you which other agents are around and who the lead is. It comes again whenever that changes.`,
+    `When the user writes to everyone, the lead answers first. The other agents read along and step in when their part is needed. If you are the lead, reply to 'everyone' so they see it.`,
     `Messages reach you as [chat] lines. The person using mun is always 'user'. Use send_message with to 'user' to answer them, an agent's name to reach that agent, or 'everyone'. Your plain text is only shown in your live view, so anything meant for someone must go through send_message.`,
     `The user watches you live. Before each action, say in a sentence what you are about to do and why. Keep messages short. When the work is done, report back with send_message and stop.`,
   ]
@@ -180,6 +259,7 @@ export async function wake(r) {
   }
   const api = provider(key);
   r.running = true;
+  r.room = false;
   r.abort = new AbortController();
   const signal = r.abort.signal;
   let open = null;
@@ -228,7 +308,7 @@ export async function wake(r) {
     message: (to, text) => {
       if (!String(text ?? "").trim()) throw new Error("send_message needs some text.");
       if (!who(to)) throw new Error(`No one is called '${to}'. Use 'user', 'everyone' or one of: ${[...runners.values()].map((x) => x.data.name).join(", ")}.`);
-      post({ from: r.data.name, to, text, hop: r.hop + 1 });
+      post({ from: r.data.name, to, text, hop: r.hop + 1, room: r.room && who(to) === "user" });
       return "Sent.";
     },
   };
@@ -300,6 +380,7 @@ export async function wake(r) {
   } finally {
     r.running = false;
     r.abort = null;
+    think(r);
   }
 }
 
@@ -307,6 +388,7 @@ export function stop(id) {
   const r = runners.get(id);
   if (!r) return;
   r.inbox = [];
+  r.judged = r.heard.length;
   r.abort?.abort();
   broker.dropFor(id);
   if (!r.running) setStatus(r, "idle");
@@ -319,7 +401,8 @@ export function create(input) {
   if (!store.getKey(input.keyId)) throw new Error("Pick an API key.");
   if (!input.model) throw new Error("Pick a model.");
   const r = make(store.addAgent({ ...input, name }));
-  send({ op: "agent", agent: summary(r) });
+  if (input.lead === true) edit(r.data.id, { lead: true });
+  sendAll();
   return summary(r);
 }
 
@@ -331,8 +414,10 @@ export function edit(id, patch) {
   if (patch.keyId && store.getKey(patch.keyId)) clean.keyId = patch.keyId;
   if (patch.folder?.trim()) clean.folder = store.place(patch.folder);
   if (typeof patch.full === "boolean") clean.full = patch.full;
+  if (typeof patch.lead === "boolean") clean.lead = patch.lead;
+  if (patch.lead === true) for (const x of runners.values()) if (x !== r && x.data.lead) store.updateAgent(x.data.id, { lead: false });
   store.updateAgent(id, clean);
-  send({ op: "agent", agent: summary(r) });
+  sendAll();
   return summary(r);
 }
 
@@ -341,6 +426,7 @@ export function remove(id) {
   runners.delete(id);
   store.removeAgent(id);
   send({ op: "removed", agentId: id });
+  sendAll();
 }
 
 export function clear(id) {

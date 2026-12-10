@@ -77,6 +77,19 @@ export function gemini(secret, baseURL) {
     });
   }
 
+  async function ask({ model, system, text }) {
+    const config = { systemInstruction: system, maxOutputTokens: 16, thinkingConfig: { thinkingBudget: 0 } };
+    let res;
+    try {
+      res = await ai.models.generateContent({ model, contents: text, config });
+    } catch (err) {
+      if (!/think/i.test(err.message || "")) throw err;
+      res = await ai.models.generateContent({ model, contents: text, config: { ...config, maxOutputTokens: 400, thinkingConfig: { thinkingBudget: 128 } } });
+    }
+    const u = res.usageMetadata || {};
+    return { text: res.text || "", usage: { input: u.promptTokenCount || 0, output: (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0) } };
+  }
+
   async function models() {
     const list = [];
     const pager = await ai.models.list();
@@ -86,5 +99,5 @@ export function gemini(secret, baseURL) {
     return list;
   }
 
-  return { step, addUser, addResults, models };
+  return { step, ask, addUser, addResults, models };
 }
