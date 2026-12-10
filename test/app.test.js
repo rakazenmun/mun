@@ -101,6 +101,12 @@ test("agent runs, stays in its folder, asks to go outside, and chats", async () 
   assert.ok(live.files.includes("notes/hello.txt"));
   assert.deepEqual(live.rules.map((r) => r.kind), ["path"]);
 
+  const { log, file } = (await api("GET", `/api/agents/${agent.id}/log`)).body;
+  assert.ok(file.startsWith(home));
+  assert.deepEqual(log.map((e) => `${e.kind}:${e.tool || e.answer || e.dir}`), ["msg:in", "tool:write_file", "ask:denied", "tool:read_file", "ask:allowed always", "tool:read_file", "msg:out"]);
+  await api("POST", `/api/agents/${agent.id}/clear`);
+  assert.equal((await api("GET", `/api/agents/${agent.id}/log`)).body.log.length, 7);
+
   const chat = (await api("GET", "/api/state")).body.chat;
   assert.deepEqual(chat.map((m) => `${m.from}>${m.to}:${m.text}`), ["user>Coder:make hello", "Coder>user:done"]);
 

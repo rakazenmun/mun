@@ -13,8 +13,11 @@ function covered(rule, kind, target) {
   return rule.target === target;
 }
 
+export function allowed(agent, kind, target) {
+  return store.rulesFor(agent.id).some((r) => covered(r, kind, target));
+}
+
 export function ask(agent, { kind, target, reason, detail }) {
-  if (store.rulesFor(agent.id).some((r) => covered(r, kind, target))) return Promise.resolve("allow");
   const req = { id: store.newId(), agentId: agent.id, agent: agent.name, kind, target, reason: reason || "", detail: detail || "", at: Date.now() };
   return new Promise((resolve) => {
     pending.set(req.id, { req, resolve });
@@ -29,7 +32,7 @@ export function answer(id, choice) {
   const { req, resolve } = item;
   if (choice === "always") store.addRule(req.agentId, { kind: req.kind, target: req.target, at: Date.now() });
   send({ op: "answered", id, choice });
-  resolve(choice === "deny" ? "deny" : "allow");
+  resolve(choice);
   return true;
 }
 

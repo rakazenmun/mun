@@ -87,6 +87,21 @@ function updateEvent(r, ev, done = true) {
   if (done) persist(r, ev);
 }
 
+function log(r, entry) {
+  const line = { at: Date.now(), ...entry };
+  if (line.text?.length > 2000) line.text = line.text.slice(0, 2000) + "…";
+  if (line.output?.length > 600) line.output = line.output.slice(0, 600) + "…";
+  fs.appendFileSync(path.join(r.dir, "log.jsonl"), JSON.stringify(line) + "\n");
+  send({ op: "log", agentId: r.data.id, entry: line });
+}
+
+export function readLog(id) {
+  const r = runners.get(id);
+  const file = path.join(r.dir, "log.jsonl");
+  const lines = load(file, "").split("\n").filter(Boolean).slice(-1000);
+  return { file, log: lines.map((l) => JSON.parse(l)) };
+}
+
 function saveHistory(r) {
   fs.writeFileSync(path.join(r.dir, "history.json"), JSON.stringify(r.history));
 }
@@ -111,6 +126,7 @@ export function post({ from, to, text, hop = 0 }) {
     if (!mine) continue;
     r.inbox.push(msg);
     addEvent(r, { type: "msg", dir: "in", from, to: target, text: msg.text });
+    log(r, { kind: "msg", dir: "in", from, to: target, text: msg.text });
     if (hop <= MAX_HOP) wake(r);
     else {
       addEvent(r, { type: "note", text: "Agents have passed messages back and forth a lot, so this one waits until you post." });
@@ -187,13 +203,23 @@ export async function wake(r) {
   const ctx = {
     signal,
     ask: async (req) => {
-      if (r.data.full) return "allow";
+      const entry = { kind: "ask", what: req.kind, target: req.target, reason: req.reason || "" };
+      if (r.data.full) {
+        log(r, { ...entry, answer: "allowed, full access" });
+        return "allow";
+      }
+      if (broker.allowed(r.data, req.kind, req.target)) {
+        log(r, { ...entry, answer: "allowed always" });
+        return "allow";
+      }
       const tool = ctx.tool;
       tool.status = "waiting";
       tool.ask = req.kind;
       updateEvent(r, tool, false);
       setStatus(r, "waiting");
-      const res = await broker.ask(r.data, req);
+      const choice = await broker.ask(r.data, req);
+      const res = choice === "deny" ? "deny" : "allow";
+      log(r, { ...entry, answer: { once: "allowed once", always: "allowed always", deny: "denied" }[choice] });
       tool.status = res === "allow" ? "running" : "denied";
       updateEvent(r, tool, false);
       setStatus(r, "working");
@@ -223,10 +249,12 @@ export async function wake(r) {
             try {
               const output = ctx.message(call.input?.to, call.input?.text);
               addEvent(r, { type: "msg", dir: "out", from: r.data.name, to: who(call.input.to), text: String(call.input.text ?? "") });
+              log(r, { kind: "msg", dir: "out", from: r.data.name, to: who(call.input.to), text: String(call.input.text ?? "") });
               results.push({ id: call.id, name: call.name, output });
               r.last = `message to ${who(call.input.to) === "user" ? "you" : who(call.input.to)}`;
             } catch (err) {
               addEvent(r, { type: "error", text: clean(err.message) });
+              log(r, { kind: "error", text: clean(err.message) });
               results.push({ id: call.id, name: call.name, output: clean(err.message), isError: true });
             }
             continue;
@@ -244,6 +272,7 @@ export async function wake(r) {
             results.push({ id: call.id, name: call.name, output: text, isError: true });
           }
           updateEvent(r, tool);
+          log(r, { kind: "tool", tool: call.name, target: tool.label, status: tool.status, output: tool.output || "" });
           r.last = `${call.name.replace("_", " ")} ${tool.label}`.trim();
         }
         waiting = [];
@@ -261,9 +290,11 @@ export async function wake(r) {
     saveHistory(r);
     if (signal.aborted) {
       addEvent(r, { type: "note", text: "Stopped." });
+      log(r, { kind: "note", text: "Stopped by the user." });
       setStatus(r, "idle");
     } else {
       addEvent(r, { type: "error", text: clean(err.message) });
+      log(r, { kind: "error", text: clean(err.message) });
       setStatus(r, "error");
     }
   } finally {

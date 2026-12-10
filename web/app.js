@@ -47,7 +47,7 @@ function side() {
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", hash.startsWith("#/" + a.dataset.nav) || (!hash && a.dataset.nav === "agents")));
   const box = document.getElementById("side-agents");
   box.innerHTML = app.agents.length
-    ? app.agents.map((a) => `<a href="#/agent/${a.id}" class="${hash === "#/agent/" + a.id ? "on" : ""}"><span>${esc(a.name)}</span><span class="dot ${a.status}"></span></a>`).join("")
+    ? app.agents.map((a) => `<a href="#/agent/${a.id}" class="${hash.split("/")[2] === a.id ? "on" : ""}"><span>${esc(a.name)}</span><span class="dot ${a.status}"></span></a>`).join("")
     : `<div class="none">None yet</div>`;
   const unread = app.chat.length - app.seen;
   document.getElementById("chat-count").textContent = unread > 0 && !hash.startsWith("#/chat") ? unread : "";
@@ -119,7 +119,7 @@ function livePage(id) {
   if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
   return `<div class="page">
     <div class="head"><div><h1>${esc(a.name)} <span id="live-pill">${pill(a.status)}</span>${a.full ? `<span class="tag danger">Full access</span>` : ""}</h1><div class="sub mono">${esc(a.model)} · ${esc(names[a.provider] || "")}</div></div>
-    <div class="tools">${a.status === "working" || a.status === "waiting" ? `<button class="btn" data-act="stop">Stop</button>` : ""}<button class="btn" data-act="edit-agent">Edit</button><button class="btn" data-act="clear">Clear</button><button class="btn red" data-act="del-agent">Delete</button></div></div>
+    <div class="tools">${a.status === "working" || a.status === "waiting" ? `<button class="btn" data-act="stop">Stop</button>` : ""}<a class="btn" href="#/agent/${a.id}/log">Log</a><button class="btn" data-act="edit-agent">Edit</button><button class="btn" data-act="clear">Clear</button><button class="btn red" data-act="del-agent">Delete</button></div></div>
     <div class="live">
       <div class="feed" id="feed"><div class="ev-note">Loading…</div></div>
       <div class="panel">
@@ -155,6 +155,42 @@ async function refreshFiles(id) {
   const fresh = new Set(data.files.filter((f) => !app.live.prev.has(f)));
   app.live.files = data.files;
   document.getElementById("files").innerHTML = filesHtml(data.files, fresh);
+}
+
+// log page
+function logPage(id) {
+  const a = agentById(id);
+  if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
+  return `<div class="page">
+    <div class="head"><div><h1>${esc(a.name)} Log</h1><div class="sub mono" id="log-file">Everything ${esc(a.name)} did</div></div>
+    <div class="tools"><a class="btn" href="#/agent/${a.id}">Back</a></div></div>
+    <div class="log" id="log"><div class="muted">Loading…</div></div>
+  </div>`;
+}
+
+const asks = { path: "path", web: "site", command: "command" };
+
+function logHtml(e) {
+  const t = new Date(e.at);
+  const when = `${t.toLocaleDateString()} ${t.toLocaleTimeString()}`;
+  let kind = e.kind;
+  let what = e.text || "";
+  let r = "";
+  if (e.kind === "tool") [kind, what, r] = [verbs[e.tool] || e.tool, e.target, e.status];
+  if (e.kind === "ask") [kind, what, r] = [`asked: ${asks[e.what]}`, e.target, e.answer];
+  if (e.kind === "msg") kind = e.dir === "out" ? `to ${nick(e.to)}` : `from ${nick(e.from)}`;
+  if (e.kind === "skip") kind = "stayed quiet";
+  if (e.kind === "join") kind = "stepped in";
+  const row = `<span class="when">${esc(when)}</span><span class="kind">${esc(kind)}</span><span class="what ${e.kind === "msg" || e.kind === "note" ? "" : "mono"}">${esc(what)}</span><span class="r">${esc(r)}</span>`;
+  const more = e.output || e.reason;
+  return more ? `<details class="logrow ${e.kind} ${esc(e.status || "")}"><summary>${row}</summary><pre>${esc(e.reason ? `Reason: ${e.reason}` : e.output)}</pre></details>` : `<div class="logrow ${e.kind}">${row}</div>`;
+}
+
+async function loadLog(id) {
+  const data = await api("GET", `/api/agents/${id}/log`);
+  if (app.view !== `agent/${id}/log`) return;
+  document.getElementById("log-file").textContent = data.file;
+  document.getElementById("log").innerHTML = data.log.length ? data.log.map(logHtml).reverse().join("") : `<div class="muted">Nothing yet.</div>`;
 }
 
 // chat page
@@ -278,7 +314,11 @@ function render() {
   const hash = location.hash.slice(2) || "agents";
   app.view = hash;
   app.live = null;
-  if (hash.startsWith("agent/")) {
+  if (hash.startsWith("agent/") && hash.endsWith("/log")) {
+    const id = hash.split("/")[1];
+    main.innerHTML = logPage(id);
+    if (agentById(id)) loadLog(id).catch((e) => toast(e.message));
+  } else if (hash.startsWith("agent/")) {
     const id = hash.split("/")[1];
     main.innerHTML = livePage(id);
     if (agentById(id)) loadLive(id).catch((e) => toast(e.message));
@@ -335,6 +375,13 @@ function onEvent(p) {
     const el = $(`[data-n="${p.n}"]`, main);
     if (el) (el.querySelector(".body") || el).textContent += p.text;
     return scrollEnd();
+  }
+  if (p.op === "log") {
+    if (app.view !== `agent/${p.agentId}/log`) return;
+    const box = document.getElementById("log");
+    if (!box.querySelector(".logrow")) box.innerHTML = "";
+    box.insertAdjacentHTML("afterbegin", logHtml(p.entry));
+    return;
   }
   if (p.op === "files") {
     if (app.live?.id === p.agentId) refreshFiles(p.agentId);

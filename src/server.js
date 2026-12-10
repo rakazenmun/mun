@@ -69,6 +69,10 @@ export function start({ port = 4747 } = {}) {
       return { agent: agents.summary(r), events: r.events, files: tree(r.data.folder), rules: store.rulesFor(id) };
     }],
     ["PATCH", /^\/api\/agents\/(\w+)$/, (b, id) => agents.edit(id, b)],
+    ["GET", /^\/api\/agents\/(\w+)\/log$/, (b, id) => {
+      if (!agents.get(id)) throw new Error("No such agent.");
+      return agents.readLog(id);
+    }],
     ["DELETE", /^\/api\/agents\/(\w+)$/, (b, id) => (agents.remove(id), {})],
     ["POST", /^\/api\/agents\/(\w+)\/stop$/, (b, id) => (agents.stop(id), {})],
     ["POST", /^\/api\/agents\/(\w+)\/clear$/, (b, id) => (agents.clear(id), {})],
