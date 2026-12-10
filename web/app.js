@@ -1,0 +1,484 @@
+const token = document.querySelector('meta[name="mun-token"]').content;
+const main = document.getElementById("main");
+const sheet = document.getElementById("sheet");
+
+const app = { providers: [], keys: [], agents: [], chat: [], requests: [], view: null, live: null, seen: 0, asked: new Set() };
+const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini" };
+const words = { idle: "Idle", working: "Working", waiting: "Waiting on you", error: "Error" };
+
+// helpers
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const $ = (sel, root = document) => root.querySelector(sel);
+
+async function api(method, url, data) {
+  const res = await fetch(url, {
+    method,
+    headers: { "x-mun-token": token, "content-type": "application/json" },
+    body: data ? JSON.stringify(data) : undefined,
+  });
+  const out = await res.json();
+  if (!res.ok) throw new Error(out.error || "Something went wrong.");
+  return out;
+}
+
+function toast(text) {
+  const t = document.getElementById("toast");
+  t.textContent = text;
+  t.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => (t.hidden = true), 2600);
+}
+
+function ago(at) {
+  const s = Math.round((Date.now() - at) / 1000);
+  if (s < 60) return "now";
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  return new Date(at).toLocaleDateString();
+}
+
+const agentById = (id) => app.agents.find((a) => a.id === id);
+const pill = (s) => `<span class="pill ${s}"><span class="dot ${s}"></span>${words[s] || s}</span>`;
+const nick = (n) => (n === "user" ? "You" : n === "everyone" ? "everyone" : n);
+
+// sidebar
+function side() {
+  const hash = location.hash;
+  document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", hash.startsWith("#/" + a.dataset.nav) || (!hash && a.dataset.nav === "agents")));
+  const box = document.getElementById("side-agents");
+  box.innerHTML = app.agents.length
+    ? app.agents.map((a) => `<a href="#/agent/${a.id}" class="${hash === "#/agent/" + a.id ? "on" : ""}"><span>${esc(a.name)}</span><span class="dot ${a.status}"></span></a>`).join("")
+    : `<div class="none">None yet</div>`;
+  const unread = app.chat.length - app.seen;
+  document.getElementById("chat-count").textContent = unread > 0 && !hash.startsWith("#/chat") ? unread : "";
+  const pillBtn = document.getElementById("req-pill");
+  pillBtn.hidden = !app.requests.length;
+  pillBtn.textContent = `${app.requests.length} request${app.requests.length === 1 ? "" : "s"} waiting`;
+}
+
+// agents page
+function agentsPage() {
+  if (!app.keys.length) {
+    return `<div class="page"><div class="empty"><h2>Add an API key to start</h2><div>Agents think with an Anthropic, OpenAI or Gemini key. Keys stay on this computer.</div><button class="btn blue" data-act="add-key">Add API Key</button></div></div>`;
+  }
+  const req = app.requests[0];
+  return `<div class="page">
+    <div class="head"><div><h1>Agents</h1><div class="sub">${app.agents.length} agent${app.agents.length === 1 ? "" : "s"} on this computer</div></div>
+    <div class="tools"><button class="btn blue" data-act="add-agent">New Agent</button></div></div>
+    ${req ? `<div class="banner"><span><b>${esc(req.agent)}</b> ${esc(askLine(req))}</span><button class="btn blue small" data-act="review">Review</button></div>` : ""}
+    ${app.agents.length
+      ? `<div class="grid">${app.agents.map((a) => `<a class="card" href="#/agent/${a.id}">
+          <div class="top"><b>${esc(a.name)}</b>${pill(a.status)}</div>
+          <div class="meta mono">${esc(a.model)}</div>
+          <div class="meta">${esc(names[a.provider] || "")} · ${esc(a.keyLabel || "no key")}</div>
+          <div class="last">${esc(a.last || a.role || "No activity yet")}</div></a>`).join("")}</div>`
+      : `<div class="empty"><h2>No agents yet</h2><div>Each agent gets its own folder and asks you before going outside it.</div><button class="btn blue" data-act="add-agent">New Agent</button></div>`}
+  </div>`;
+}
+
+// live view
+const verbs = { list_files: "list", read_file: "read", write_file: "write", delete_file: "delete", run_command: "run", fetch_url: "fetch", send_message: "message" };
+const results = { running: "running", waiting: "waiting on you", done: "done", failed: "failed", denied: "denied" };
+
+function eventHtml(e) {
+  if (e.type === "thinking") return `<div class="ev-think" data-n="${e.n}">${esc(e.text)}</div>`;
+  if (e.type === "text") return `<div class="ev-text" data-n="${e.n}">${esc(e.text)}</div>`;
+  if (e.type === "tool") {
+    const r = e.status === "done" && e.note ? e.note : results[e.status] || e.status;
+    return `<details class="ev-tool ${e.status}" data-n="${e.n}"><summary><span class="k">${verbs[e.name] || e.name}</span><span class="what mono">${esc(e.label)}</span><span class="r">${esc(r)}</span></summary>${e.output ? `<pre>${esc(e.output)}</pre>` : ""}</details>`;
+  }
+  if (e.type === "msg") {
+    const out = e.dir === "out";
+    return `<div class="ev-msg ${out ? "out" : ""}" data-n="${e.n}"><div class="who">${out ? `to ${esc(nick(e.to))}` : `from ${esc(nick(e.from))}${e.to === "everyone" ? " to everyone" : ""}`}</div><div class="bubble">${esc(e.text)}</div></div>`;
+  }
+  if (e.type === "error") return `<div class="ev-error" data-n="${e.n}">${esc(e.text)}</div>`;
+  return `<div class="ev-note" data-n="${e.n}">${esc(e.text)}</div>`;
+}
+
+function filesHtml(files, fresh = new Set()) {
+  if (!files.length) return `<div class="muted">Empty</div>`;
+  return files.map((f) => {
+    const depth = f.replace(/\/$/, "").split("/").length - 1;
+    const name = f.replace(/\/$/, "").split("/").pop() + (f.endsWith("/") ? "/" : "");
+    return `<div style="padding-left:${depth * 14}px" class="${fresh.has(f) ? "fresh" : ""}">${esc(name)}</div>`;
+  }).join("");
+}
+
+function rulesHtml(rules) {
+  if (!rules.length) return `<div class="muted">Nothing yet. "Allow always" answers show up here.</div>`;
+  const kinds = { path: "Path", web: "Site", command: "Command" };
+  return rules.map((r, i) => `<div class="rule"><span title="${esc(r.target)}"><b>${kinds[r.kind]}</b> <span class="mono">${esc(r.target)}</span></span><button class="link" data-act="drop-rule" data-i="${i}">Remove</button></div>`).join("");
+}
+
+function livePage(id) {
+  const a = agentById(id);
+  if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
+  return `<div class="page">
+    <div class="head"><div><h1>${esc(a.name)} <span id="live-pill">${pill(a.status)}</span></h1><div class="sub mono">${esc(a.model)} · ${esc(names[a.provider] || "")}</div></div>
+    <div class="tools">${a.status === "working" || a.status === "waiting" ? `<button class="btn" data-act="stop">Stop</button>` : ""}<button class="btn" data-act="edit-agent">Edit</button><button class="btn" data-act="clear">Clear</button><button class="btn red" data-act="del-agent">Delete</button></div></div>
+    <div class="live">
+      <div class="feed" id="feed"><div class="ev-note">Loading…</div></div>
+      <div class="panel">
+        ${a.role ? `<div class="box"><h3>Role</h3><div>${esc(a.role)}</div></div>` : ""}
+        <div class="box"><h3>Folder</h3><div class="muted mono path">${esc(a.folder)}</div><div class="files" id="files" style="margin-top:8px"></div></div>
+        <div class="box"><h3>Allowed always</h3><div id="rules"></div></div>
+      </div>
+    </div>
+    <div class="composer"><form data-form="say"><textarea rows="1" placeholder="Message ${esc(a.name)}" name="text"></textarea><button class="send" title="Send">↑</button></form></div>
+  </div>`;
+}
+
+async function loadLive(id) {
+  const data = await api("GET", `/api/agents/${id}`);
+  if (app.view !== "agent/" + id) return;
+  app.live = { id, events: data.events, files: data.files, rules: data.rules, prev: new Set(data.files) };
+  const feed = document.getElementById("feed");
+  feed.innerHTML = data.events.length ? data.events.map(eventHtml).join("") : `<div class="ev-note" id="hint">Send a message below to give ${esc(data.agent.name)} its first task.</div>`;
+  document.getElementById("files").innerHTML = filesHtml(data.files);
+  document.getElementById("rules").innerHTML = rulesHtml(data.rules);
+  scrollEnd(true);
+}
+
+function scrollEnd(force) {
+  const near = main.scrollHeight - main.scrollTop - main.clientHeight < 240;
+  if (force || near) main.scrollTop = main.scrollHeight;
+}
+
+async function refreshFiles(id) {
+  const data = await api("GET", `/api/agents/${id}`);
+  if (!app.live || app.live.id !== id) return;
+  const fresh = new Set(data.files.filter((f) => !app.live.prev.has(f)));
+  app.live.files = data.files;
+  document.getElementById("files").innerHTML = filesHtml(data.files, fresh);
+}
+
+// chat page
+function chatPage() {
+  app.seen = app.chat.length;
+  return `<div class="page">
+    <div class="head"><div><h1>Chat</h1><div class="sub">Every message between agents, and yours. Agents only get what's sent to them or to everyone.</div></div></div>
+    <div class="room" id="room">${app.chat.length ? app.chat.map(chatHtml).join("") : `<div class="empty"><h2>No messages yet</h2><div>Post to everyone or to one agent.</div></div>`}</div>
+    <div class="composer"><form data-form="post"><select name="to"><option value="everyone">Everyone</option>${app.agents.map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}</select><textarea rows="1" placeholder="Message" name="text"></textarea><button class="send" title="Send">↑</button></form></div>
+  </div>`;
+}
+
+function chatHtml(m) {
+  const mine = m.from === "user";
+  return `<div class="msg ${mine ? "mine" : ""}"><div class="who"><b>${esc(nick(m.from))}</b> to ${esc(nick(m.to))} · ${ago(m.at)}</div><div class="bubble">${esc(m.text)}</div></div>`;
+}
+
+// keys page
+function keysPage() {
+  return `<div class="page">
+    <div class="head"><div><h1>API Keys</h1><div class="sub">Keys are saved only on this computer. Each key can run many agents.</div></div>
+    <div class="tools"><button class="btn blue" data-act="add-key">Add API Key</button></div></div>
+    ${app.keys.length ? app.keys.map((k) => {
+      const mine = app.agents.filter((a) => a.keyId === k.id);
+      return `<section class="group"><div class="group-head"><h2>${esc(k.label)} <span class="tag">${names[k.provider]}</span> <span class="muted mono">${esc(k.hint)}</span></h2>
+        <div class="tools"><span class="muted">${(k.usage.input + k.usage.output).toLocaleString()} tokens used</span><button class="btn small" data-act="add-agent" data-key="${k.id}">Add Agent</button><button class="btn small red" data-act="del-key" data-key="${k.id}">Remove</button></div></div>
+        <div class="list">${mine.length ? mine.map((a) => `<a class="row" href="#/agent/${a.id}"><span class="dot ${a.status}"></span><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span></span><span class="muted">${words[a.status]}</span><span class="chev">›</span></a>`).join("") : `<div class="row muted">No agents on this key yet.</div>`}</div></section>`;
+    }).join("") : `<div class="empty"><h2>No keys yet</h2><div>Add an Anthropic, OpenAI or Gemini API key.</div><button class="btn blue" data-act="add-key">Add API Key</button></div>`}
+  </div>`;
+}
+
+// sheets
+function openSheet(html) {
+  sheet.innerHTML = `<div class="sheet">${html}</div>`;
+  sheet.hidden = false;
+  $("input, textarea, select", sheet)?.focus();
+}
+
+function closeSheet() {
+  sheet.hidden = true;
+  sheet.innerHTML = "";
+  showRequest();
+}
+
+function keySheet() {
+  openSheet(`<h2>Add API Key</h2><p>It's saved in a private file on this computer and never shown again in full.</p>
+  <form data-form="key">
+    <label>Provider</label><div class="seg" data-seg="provider">${app.providers.map((p, i) => `<button type="button" data-v="${p}" class="${i ? "" : "on"}">${names[p]}</button>`).join("")}</div>
+    <input type="hidden" name="provider" value="${app.providers[0]}">
+    <label>Name</label><input name="label" placeholder="Personal">
+    <label>API key</label><input name="secret" type="password" autocomplete="off" placeholder="Paste the key">
+    <div class="err" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Key</button></div>
+  </form>`);
+}
+
+const starters = { anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], openai: [], gemini: [] };
+
+function agentSheet(keyId, edit) {
+  const key = app.keys.find((k) => k.id === (edit?.keyId || keyId)) || app.keys[0];
+  openSheet(`<h2>${edit ? "Edit Agent" : "New Agent"}</h2><p>${edit ? "Changes apply from its next step." : "It gets its own folder and asks you before going outside it."}</p>
+  <form data-form="${edit ? "edit" : "agent"}">
+    <label>API key</label><select name="keyId">${app.keys.map((k) => `<option value="${k.id}" ${k.id === key.id ? "selected" : ""}>${esc(k.label)} · ${names[k.provider]}</option>`).join("")}</select>
+    ${edit ? "" : `<label>Name</label><input name="name" placeholder="planner" autocomplete="off">`}
+    <label>Model</label><input name="model" list="models" autocomplete="off" value="${esc(edit?.model || starters[key.provider][0] || "")}" placeholder="Loading models…"><datalist id="models"></datalist>
+    <label>Role</label><textarea name="role" rows="3" placeholder="What this agent is for">${esc(edit?.role || "")}</textarea>
+    <div class="err" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">${edit ? "Save" : "Create Agent"}</button></div>
+  </form>`);
+  loadModels(key.id);
+}
+
+async function loadModels(keyId) {
+  const list = $("#models", sheet);
+  const input = $('input[name="model"]', sheet);
+  if (!list) return;
+  const key = app.keys.find((k) => k.id === keyId);
+  list.innerHTML = starters[key.provider].map((m) => `<option value="${m}">`).join("");
+  try {
+    const { models } = await api("GET", `/api/keys/${keyId}/models`);
+    if ($("#models", sheet) !== list) return;
+    list.innerHTML = models.map((m) => `<option value="${esc(m)}">`).join("");
+    input.placeholder = "Pick or type a model";
+  } catch (err) {
+    input.placeholder = "Type a model name";
+    showErr(`Couldn't load models: ${err.message}`);
+  }
+}
+
+function showErr(text) {
+  const e = $(".err", sheet);
+  if (!e) return toast(text);
+  e.textContent = text;
+  e.hidden = false;
+}
+
+function askLine(r) {
+  if (r.kind === "web") return `wants to reach ${r.target}`;
+  if (r.kind === "command") return "wants to run a command";
+  return `wants to ${r.detail || "use"} outside its folder`;
+}
+
+function showRequest() {
+  const r = app.requests[0];
+  if (!r || !sheet.hidden) return;
+  const what = { web: "Website", command: "Command", path: "Path" }[r.kind];
+  openSheet(`<h2>${esc(r.agent)} ${esc(askLine(r))}</h2><p>It's paused until you answer.</p>
+  <dl><dt>${what}</dt><dd class="mono">${esc(r.target)}</dd>${r.kind === "web" && r.detail ? `<dt>URL</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd><dt>Agent</dt><dd>${esc(r.agent)}</dd></dl>
+  ${r.kind === "command" ? `<div class="warn">Commands run with your user's access, so they can reach outside the folder.</div>` : ""}
+  ${r.kind === "path" ? `<div class="muted">Allow always covers this path and everything inside it, for ${esc(r.agent)} only.</div>` : ""}
+  <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny">Deny</button><button class="btn" data-act="answer" data-c="always">Allow Always</button><button class="btn blue" data-act="answer" data-c="once">Allow Once</button></div>`);
+  sheet.dataset.req = r.id;
+}
+
+// router
+function render() {
+  const hash = location.hash.slice(2) || "agents";
+  app.view = hash;
+  app.live = null;
+  if (hash.startsWith("agent/")) {
+    const id = hash.split("/")[1];
+    main.innerHTML = livePage(id);
+    if (agentById(id)) loadLive(id).catch((e) => toast(e.message));
+  } else if (hash === "chat") {
+    main.innerHTML = chatPage();
+    scrollEnd(true);
+  } else if (hash === "keys") main.innerHTML = keysPage();
+  else main.innerHTML = agentsPage();
+  side();
+}
+
+function rerender() {
+  if (!app.view?.startsWith("agent/") && app.view !== "chat") render();
+  else side();
+}
+
+// live updates
+function onEvent(p) {
+  if (p.op === "agent") {
+    const i = app.agents.findIndex((a) => a.id === p.agent.id);
+    if (i < 0) app.agents.push(p.agent);
+    else app.agents[i] = p.agent;
+    if (app.view === "agent/" + p.agent.id) {
+      const box = document.getElementById("live-pill");
+      if (box) box.innerHTML = pill(p.agent.status);
+      const tools = $(".head .tools", main);
+      const hasStop = !!$('[data-act="stop"]', main);
+      const busy = p.agent.status === "working" || p.agent.status === "waiting";
+      if (tools && busy !== hasStop) {
+        if (busy) tools.insertAdjacentHTML("afterbegin", `<button class="btn" data-act="stop">Stop</button>`);
+        else $('[data-act="stop"]', main).remove();
+      }
+    }
+    return rerender();
+  }
+  if (p.op === "removed") {
+    app.agents = app.agents.filter((a) => a.id !== p.agentId);
+    return app.view === "agent/" + p.agentId ? (location.hash = "#/agents") : rerender();
+  }
+  if (p.op === "event") {
+    if (!app.live || app.live.id !== p.event.agentId) return;
+    document.getElementById("hint")?.remove();
+    const html = eventHtml(p.event);
+    const old = $(`[data-n="${p.event.n}"]`, main);
+    if (old) {
+      const open = old.open;
+      old.outerHTML = html;
+      if (open) $(`[data-n="${p.event.n}"]`, main).open = true;
+    } else document.getElementById("feed").insertAdjacentHTML("beforeend", html);
+    return scrollEnd();
+  }
+  if (p.op === "delta") {
+    if (!app.live || app.live.id !== p.agentId) return;
+    const el = $(`[data-n="${p.n}"]`, main);
+    if (el) el.textContent += p.text;
+    return scrollEnd();
+  }
+  if (p.op === "files") {
+    if (app.live?.id === p.agentId) refreshFiles(p.agentId);
+    return;
+  }
+  if (p.op === "cleared") {
+    if (app.live?.id === p.agentId) loadLive(p.agentId);
+    return;
+  }
+  if (p.op === "chat") {
+    app.chat.push(p.msg);
+    if (app.view === "chat") {
+      const room = document.getElementById("room");
+      if (app.chat.length === 1) room.innerHTML = "";
+      room.insertAdjacentHTML("beforeend", chatHtml(p.msg));
+      app.seen = app.chat.length;
+      scrollEnd();
+    }
+    return side();
+  }
+  if (p.op === "request") {
+    app.requests.push(p.request);
+    showRequest();
+    return rerender();
+  }
+  if (p.op === "answered") {
+    app.requests = app.requests.filter((r) => r.id !== p.id);
+    if (sheet.dataset.req === p.id) {
+      delete sheet.dataset.req;
+      closeSheet();
+    }
+    if (app.live) api("GET", `/api/agents/${app.live.id}`).then((d) => app.live && (document.getElementById("rules").innerHTML = rulesHtml(d.rules)));
+    return rerender();
+  }
+}
+
+function connect() {
+  const src = new EventSource(`/api/events?token=${token}`);
+  src.onmessage = (m) => onEvent(JSON.parse(m.data));
+  src.onerror = () => {
+    src.close();
+    setTimeout(async () => {
+      await boot().catch(() => {});
+    }, 2000);
+  };
+}
+
+async function boot() {
+  const s = await api("GET", "/api/state");
+  Object.assign(app, s);
+  if (!app.seen) app.seen = app.chat.length;
+  render();
+  showRequest();
+  connect();
+}
+
+// input
+document.addEventListener("click", async (ev) => {
+  const el = ev.target.closest("[data-act]");
+  const seg = ev.target.closest(".seg button");
+  if (seg) {
+    seg.parentElement.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === seg));
+    $(`input[name="${seg.parentElement.dataset.seg}"]`, sheet).value = seg.dataset.v;
+    return;
+  }
+  if (ev.target === sheet && !sheet.dataset.req) return closeSheet();
+  if (!el) return;
+  const act = el.dataset.act;
+  const id = app.live?.id;
+  try {
+    if (act === "add-key") keySheet();
+    else if (act === "add-agent") agentSheet(el.dataset.key);
+    else if (act === "edit-agent") agentSheet(null, agentById(id));
+    else if (act === "close") closeSheet();
+    else if (act === "review") showRequest();
+    else if (act === "answer") {
+      const rid = el.parentElement.dataset.req;
+      await api("POST", `/api/requests/${rid}`, { choice: el.dataset.c });
+    } else if (act === "stop") await api("POST", `/api/agents/${id}/stop`);
+    else if (act === "clear") {
+      if (confirm("Clear this agent's history and live view? Its folder stays.")) await api("POST", `/api/agents/${id}/clear`);
+    } else if (act === "del-agent") {
+      if (confirm("Delete this agent? Its folder stays on disk.")) await api("DELETE", `/api/agents/${id}`);
+    } else if (act === "del-key") {
+      if (confirm("Remove this key from mun?")) {
+        await api("DELETE", `/api/keys/${el.dataset.key}`);
+        Object.assign(app, await api("GET", "/api/state"));
+        render();
+      }
+    } else if (act === "drop-rule") {
+      const d = await api("DELETE", `/api/agents/${id}/rules/${el.dataset.i}`);
+      document.getElementById("rules").innerHTML = rulesHtml(d.rules);
+    }
+  } catch (err) {
+    toast(err.message);
+  }
+});
+
+document.getElementById("req-pill").onclick = showRequest;
+
+document.addEventListener("change", (ev) => {
+  if (ev.target.name === "keyId" && $("#models", sheet)) {
+    $('input[name="model"]', sheet).value = "";
+    loadModels(ev.target.value);
+  }
+});
+
+document.addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const form = ev.target;
+  const data = Object.fromEntries(new FormData(form));
+  const kind = form.dataset.form;
+  try {
+    if (kind === "key") {
+      await api("POST", "/api/keys", data);
+      Object.assign(app, await api("GET", "/api/state"));
+      closeSheet();
+      render();
+      toast("Key added");
+    } else if (kind === "agent") {
+      const a = await api("POST", "/api/agents", data);
+      Object.assign(app, await api("GET", "/api/state"));
+      closeSheet();
+      location.hash = `#/agent/${a.id}`;
+    } else if (kind === "edit") {
+      await api("PATCH", `/api/agents/${app.live.id}`, data);
+      closeSheet();
+      render();
+    } else if (kind === "say" || kind === "post") {
+      if (!data.text.trim()) return;
+      const to = kind === "say" ? agentById(app.live.id).name : data.to;
+      form.querySelector("textarea").value = "";
+      await api("POST", "/api/chat", { to, text: data.text });
+    }
+  } catch (err) {
+    showErr(err.message);
+  }
+});
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter" && !ev.shiftKey && ev.target.matches(".composer textarea")) {
+    ev.preventDefault();
+    ev.target.form.requestSubmit();
+  }
+  if (ev.key === "Escape" && !sheet.hidden && !sheet.dataset.req) closeSheet();
+});
+
+document.addEventListener("input", (ev) => {
+  if (ev.target.matches(".composer textarea")) {
+    ev.target.style.height = "auto";
+    ev.target.style.height = ev.target.scrollHeight + "px";
+  }
+});
+
+window.addEventListener("hashchange", render);
+boot().catch((e) => (main.innerHTML = `<div class="page"><div class="empty"><h2>mun isn't reachable</h2><div>${esc(e.message)}</div></div></div>`));
