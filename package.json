@@ -43,11 +43,28 @@
       "package.json"
     ],
     "mac": {
-      "target": "dmg",
-      "category": "public.app-category.developer-tools"
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.developer-tools",
+      "identity": "-",
+      "hardenedRuntime": false
     },
     "win": {
-      "target": "nsis"
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
     },
     "nsis": {
       "oneClick": false,
@@ -55,6 +72,10 @@
     },
     "linux": {
       "target": "AppImage"
-    }
+    },
+    "dmg": {
+      "title": "mun"
+    },
+    "artifactName": "mun-${version}-${os}-${arch}.${ext}"
   }
 }
