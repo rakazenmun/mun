@@ -370,3 +370,7 @@ img.full { max-width: 100%; max-height: 70vh; border-radius: 10px; display: bloc
 .sub-head:first-child { border-top: 0; }
 .change .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .change .when { flex: none; }
+.pulling { display: flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 12px; }
+#runtime .bad { margin-left: 0; font-size: 13px; }
+.banner .tools { flex-wrap: nowrap; }
+.row select { padding: 4px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--ink); max-width: 240px; }

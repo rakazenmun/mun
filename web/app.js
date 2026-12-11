@@ -136,13 +136,11 @@ function side() {
 
 // agents page
 function agentsPage() {
-  if (!app.keys.length) {
-    return `<div class="page"><div class="empty"><h2>Add an API key to start</h2><div>Agents think with an Anthropic, OpenAI or Gemini key, or with Ollama on this computer. Keys stay on this computer.</div><button class="btn blue" data-act="add-key">Add API Key</button></div></div>`;
-  }
   const req = app.requests[0];
   return `<div class="page">
     <div class="head"><div><h1>Agents</h1><div class="sub">${app.agents.length} agent${app.agents.length === 1 ? "" : "s"} on this computer</div></div>
     <div class="tools"><button class="btn blue" data-act="add-agent">New Agent</button></div></div>
+    <div id="granite"></div>
     ${req ? `<div class="banner"><span><b>${esc(req.agent)}</b> ${esc(askLine(req))}</span><button class="btn blue small" data-act="review">Review</button></div>` : ""}
     ${app.agents.length
       ? `<div class="grid">${app.agents.map((a) => `<a class="card" href="#/agent/${a.id}" data-agent="${a.id}">
@@ -152,7 +150,7 @@ function agentsPage() {
           <div class="meta">${esc(names[a.provider] || "")} · ${esc(a.keyLabel || "no key")}</div>
           <div class="last">${esc(a.last || a.role || "No activity yet")}</div>
           <div class="ctl" data-ctl="${a.id}">${controls(a, true)}</div></a>`).join("")}</div>`
-      : `<div class="empty"><h2>No agents yet</h2><div>Each agent gets its own folder and asks you before going outside it.</div><button class="btn blue" data-act="add-agent">New Agent</button></div>`}
+      : `<div class="empty"><h2>No agents yet</h2><div>Each agent gets its own folder and asks you before going outside it. Agents think with an API key, or with a free model from Local Models.</div><button class="btn blue" data-act="add-agent">New Agent</button></div>`}
     ${app.templates.length ? `<section class="group saved"><div class="group-head"><h2>Templates</h2></div><div class="list">${app.templates.map((t) => `<div class="row"><div class="grow"><b>${esc(t.name)}</b> <span class="muted mono">${esc(t.model)}</span>${t.full ? ` <span class="tag danger">Full access</span>` : ""}<div class="muted">${esc(t.role || "No role")}${t.folder ? ` · ${esc(short(t.folder))}` : ""}</div></div><button class="btn small" data-act="use-tpl" data-id="${t.id}">Use</button><button class="btn small red" data-act="del-tpl" data-id="${t.id}">Remove</button></div>`).join("")}</div></section>` : ""}
   </div>`;
 }
@@ -375,16 +373,16 @@ function usageLine(k) {
   return k.provider === "ollama" ? tokens : `${k.usage.today.toLocaleString()} request${k.usage.today === 1 ? "" : "s"} today · ${tokens}`;
 }
 
-const gbs = (n) => (n / 1e9).toFixed(1) + " GB";
+const gbs = (n) => (n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.round(n / 1e6) + " MB");
 
 function modelsHtml(k, have) {
   const cap = app.settings.cap * 1e9;
   const row = (m, i) => {
     const p = app.pulls[`${k.id} ${m.tag}`];
     const got = have.includes(m.tag);
-    let end = `<button class="btn small" data-act="pull" data-key="${k.id}" data-model="${esc(m.tag)}">Pull</button>`;
+    let end = `<button class="btn small" data-act="pull" data-key="${k.id}" data-model="${esc(m.tag)}">Download</button>`;
     if (got) end = `<span class="muted">Downloaded</span>`;
-    else if (p && !p.finished) end = `<span class="meter small" title="${esc(p.status)}"><span style="width:${p.total ? Math.round((p.done / p.total) * 100) : 0}%"></span></span>`;
+    else if (p && !p.finished) end = `<span class="pulling"><span class="meter small" title="${esc(p.status)}"><span style="width:${p.total ? Math.round((p.done / p.total) * 100) : 0}%"></span></span><span class="muted">${p.total ? `${gbs(p.done)} of ${gbs(p.total)}` : "Waiting…"}</span></span>`;
     else if (p?.error) end = `<span class="bad" title="${esc(p.error)}">Failed</span>${end}`;
     return `<div class="row model"><div class="grow"><b>${esc(m.name)}</b> <span class="muted">${esc(m.note)}</span>
       <div><input class="tag mono" data-tag="${i}" value="${esc(m.tag)}" spellcheck="false"><span class="muted">about ${gbs(m.size)}</span>${m.size * 1.25 > cap ? `<span class="bad">Too big for your ${app.settings.cap} GB memory cap</span>` : ""}</div></div>${end}</div>`;
@@ -398,26 +396,62 @@ function modelsHtml(k, have) {
 async function loadOllama(id) {
   const box = $(`[data-models="${id}"]`, main);
   if (!box) return;
-  const k = app.keys.find((x) => x.id === id);
   try {
     const { models } = await api("GET", `/api/keys/${id}/models`);
-    box.innerHTML = modelsHtml(k, models);
+    box.innerHTML = modelsHtml(app.keys.find((k) => k.id === id), models);
   } catch (err) {
     box.innerHTML = `<div class="row"><span class="grow">${esc(err.message)}</span></div>`;
   }
 }
 
+// local models
+const granite = () => app.settings.models.find((m) => m.name === "Granite");
+
+function runtimeHtml() {
+  const l = app.local;
+  const line = {
+    off: l.installed ? "Ollama starts when an agent needs it." : "Your first download also gets Ollama, the free program that runs these models. mun keeps it in its own folder and starts and stops it for you.",
+    downloading: "Getting Ollama…",
+    unpacking: "Unpacking Ollama…",
+    starting: "Starting Ollama…",
+    running: "Ollama is running inside mun.",
+    outside: "Using the Ollama app that's already running on this computer.",
+    error: l.error,
+  }[l.status];
+  const bar = l.status === "downloading" ? `<div class="meter"><span style="width:${l.total ? Math.round((l.done / l.total) * 100) : 0}%"></span></div>` : "";
+  const size = l.status === "downloading" && l.total ? ` ${gbs(l.done)} of ${gbs(l.total)}` : "";
+  return `<div class="row"><div class="grow">${bar}<span class="${l.status === "error" ? "bad" : "muted"}">${esc(line + size)}</span></div>${l.status === "error" ? `<button class="btn small" data-act="local-start">Try Again</button>` : ""}</div>`;
+}
+
+function localPage() {
+  return `<div class="page">
+    <div class="head"><div><h1>Local Models</h1><div class="sub">Free models that run on this computer. Pick Local as the key when you make an agent.</div></div></div>
+    <section class="group"><div class="list" id="runtime">${runtimeHtml()}</div>
+    <div class="list models" data-models="local"><div class="row muted">Loading models…</div></div></section>
+  </div>`;
+}
+
+async function graniteBanner() {
+  const g = granite();
+  if (!g || app.settings.skipGranite || app.settings.router?.keyId || app.pulls[`local ${g.tag}`]) return;
+  const { models } = await api("GET", "/api/keys/local/models");
+  const box = document.getElementById("granite");
+  if (!box || models.includes(g.tag)) return;
+  box.innerHTML = `<div class="banner"><span>Download Granite (about ${gbs(g.size)}) so mun can pick which agents step in when you write to everyone.</span>
+    <span class="tools"><button class="btn small" data-act="skip-granite">Not Now</button><button class="btn blue small" data-act="pull" data-key="local" data-model="${esc(g.tag)}" data-go="local">Download</button></span></div>`;
+}
+
 function keysPage() {
   return `<div class="page">
-    <div class="head"><div><h1>API Keys</h1><div class="sub">Keys are saved only on this computer. Each key, and Ollama, can run many agents.</div></div>
+    <div class="head"><div><h1>API Keys</h1><div class="sub">Keys are saved only on this computer. Each key can run many agents.</div></div>
     <div class="tools"><button class="btn blue" data-act="add-key">Add API Key</button></div></div>
-    ${app.keys.length ? app.keys.map((k) => {
+    ${app.keys.some((k) => !k.local) ? app.keys.filter((k) => !k.local).map((k) => {
       const mine = app.agents.filter((a) => a.keyId === k.id);
       return `<section class="group"><div class="group-head"><h2>${esc(k.label)} <span class="tag">${names[k.provider]}</span> <span class="muted mono">${esc(k.provider === "ollama" ? k.url : k.hint)}</span></h2>
         <div class="tools"><span class="muted" data-usage="${k.id}">${usageLine(k)}</span><button class="btn small" data-act="add-agent" data-key="${k.id}">Add Agent</button><button class="btn small red" data-act="del-key" data-key="${k.id}">Remove</button></div></div>
         <div class="list">${mine.length ? mine.map((a) => `<a class="row" href="#/agent/${a.id}"><span class="dot ${a.status}"></span><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span></span><span class="muted">${words[a.status]}</span><span class="chev">›</span></a>`).join("") : `<div class="row muted">No agents on this key yet.</div>`}</div>
         ${k.provider === "ollama" ? `<div class="list models" data-models="${k.id}"><div class="row muted">Loading models…</div></div>` : ""}</section>`;
-    }).join("") : `<div class="empty"><h2>No keys yet</h2><div>Add an Anthropic, OpenAI or Gemini API key, or connect Ollama.</div><button class="btn blue" data-act="add-key">Add API Key</button></div>`}
+    }).join("") : `<div class="empty"><h2>No keys yet</h2><div>Add an Anthropic, OpenAI or Gemini API key. Free models that run on this computer are in Local Models.</div><button class="btn blue" data-act="add-key">Add API Key</button></div>`}
   </div>`;
 }
 
@@ -435,49 +469,51 @@ function closeSheet() {
 }
 
 function keySheet() {
+  const list = app.providers.filter((p) => p !== "ollama");
   openSheet(`<h2>Add API Key</h2><p>It's saved in a private file on this computer and never shown again in full.</p>
   <form data-form="key">
-    <label>Provider</label><div class="seg" data-seg="provider">${app.providers.map((p, i) => `<button type="button" data-v="${p}" class="${i ? "" : "on"}">${names[p]}</button>`).join("")}</div>
-    <input type="hidden" name="provider" value="${app.providers[0]}">
+    <label>Provider</label><div class="seg" data-seg="provider">${list.map((p, i) => `<button type="button" data-v="${p}" class="${i ? "" : "on"}">${names[p]}</button>`).join("")}</div>
+    <input type="hidden" name="provider" value="${list[0]}">
     <label>Name</label><input name="label" placeholder="Personal">
-    <div class="for-key"><label>API key</label><input name="secret" type="password" autocomplete="off" placeholder="Paste the key"></div>
-    <div class="for-ollama" hidden><label>Address</label><input name="url" autocomplete="off" value="http://localhost:11434"><div class="hint">Ollama needs no key. Its models run on this computer and cost nothing.</div></div>
+    <label>API key</label><input name="secret" type="password" autocomplete="off" placeholder="Paste the key">
     <div class="err" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Key</button></div>
   </form>`);
-}
-
-function routerSheet() {
-  const r = app.settings.router;
-  openSheet(`<h2>Router</h2><p>One model decides which agents step in when someone writes to the group chat. A small fast model works best.</p>
-  <form data-form="router">
-    <label>API key</label><select name="keyId"><option value="">Default</option>${app.keys.map((k) => `<option value="${k.id}" ${k.id === r?.keyId ? "selected" : ""}>${esc(k.label)} · ${names[k.provider]}</option>`).join("")}</select>
-    <label>Model</label><input name="model" list="models" autocomplete="off" value="${esc(r?.model || "")}" placeholder="Pick or type a model"><datalist id="models"></datalist>
-    <div class="hint">Default is Granite on Ollama once it's downloaded, otherwise the lead's own model.</div>
-    <div class="err" hidden></div>
-    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Save</button></div>
-  </form>`);
-  if (r?.keyId) loadModels(r.keyId);
 }
 
 // settings page
 function routerName() {
   const r = app.settings.router;
   const key = app.keys.find((k) => k.id === r?.keyId);
-  return key ? `${esc(key.label)} · <span class="mono">${esc(r.model)}</span>` : "Default: Granite on Ollama once it's downloaded, otherwise the lead's own model";
+  return key ? `${esc(key.label)} · <span class="mono">${esc(r.model)}</span>` : "Automatic: Granite once it's downloaded in Local Models, otherwise the lead's own model";
 }
 
 function settingsPage() {
   return `<div class="page">
     <div class="head"><div><h1>Settings</h1><div class="sub">Saved on this computer.</div></div></div>
-    <section class="group"><div class="group-head"><h2>Router</h2><div class="tools"><a class="btn small" href="#/router">Log</a><button class="btn small" data-act="router">Change</button></div></div>
-      <div class="list"><div class="row"><span class="grow">${routerName()}</span></div>
-      <div class="row muted">One model reads each new group chat message and decides which agents step in. Every decision goes in the router log.</div></div></section>
+    <section class="group"><div class="group-head"><h2>Router</h2><div class="tools"><a class="btn small" href="#/router">Log</a></div></div>
+      <div class="list"><form class="row" data-form="router"><span class="grow">Model that decides who steps in</span><select name="keyId"><option value="">Automatic</option>${app.keys.map((k) => `<option value="${k.id}" ${k.id === app.settings.router?.keyId ? "selected" : ""}>${esc(k.label)} · ${names[k.provider]}</option>`).join("")}</select><select name="model" hidden></select><button class="btn small">Save</button></form>
+      <div class="row muted" id="router-note">Automatic uses Granite once it's downloaded in Local Models, otherwise the lead's own model. Every decision goes in the router log.</div></div></section>
     <section class="group"><div class="group-head"><h2>Memory cap</h2></div>
       <div class="list"><form class="row" data-form="cap"><span class="grow">Ollama models and mun together stay under</span><input name="cap" type="number" min="1" max="1024" step="1" value="${app.settings.cap}" class="num"><span>GB</span><button class="btn small">Save</button></form>
       <div class="row" id="memory"><span class="muted">Checking…</span></div>
       <div class="row muted">This computer has ${gbs(app.memory)} of memory. mun runs one big Ollama model at a time and won't load one that goes over the cap.</div></div></section>
   </div>`;
+}
+
+async function routerModels(keyId) {
+  const pick = $('form[data-form="router"] select[name="model"]', main);
+  if (!pick) return;
+  pick.hidden = !keyId;
+  if (!keyId) return;
+  pick.innerHTML = `<option value="">Loading…</option>`;
+  const key = app.keys.find((k) => k.id === keyId);
+  const { models } = await api("GET", `/api/keys/${keyId}/models`).catch(() => ({ models: [] }));
+  const list = models.length ? models : starters[key.provider].slice();
+  const r = app.settings.router;
+  if (r?.keyId === keyId && r.model && !list.includes(r.model)) list.unshift(r.model);
+  const want = r?.keyId === keyId ? r.model : list.find((m) => m.includes("granite")) || list[0];
+  pick.innerHTML = list.length ? list.map((m) => `<option ${m === want ? "selected" : ""}>${esc(m)}</option>`).join("") : `<option value="">No models yet</option>`;
 }
 
 async function loadMemory() {
@@ -491,7 +527,7 @@ async function loadMemory() {
 // router page
 function routerPage() {
   return `<div class="page">
-    <div class="head"><div><h1>Router</h1><div class="sub">${routerName()}</div></div><div class="tools"><button class="btn" data-act="router">Change</button></div></div>
+    <div class="head"><div><h1>Router</h1><div class="sub">${routerName()}</div></div><div class="tools"><a class="btn" href="#/settings">Change</a></div></div>
     <div class="routes" id="routes"><div class="muted">Loading…</div></div>
   </div>`;
 }
@@ -601,15 +637,22 @@ function render() {
   } else if (hash === "tasks") main.innerHTML = tasksPage();
   else if (hash === "keys") {
     main.innerHTML = keysPage();
-    for (const k of app.keys) if (k.provider === "ollama") loadOllama(k.id);
+    for (const k of app.keys) if (k.provider === "ollama" && !k.local) loadOllama(k.id);
+  } else if (hash === "local") {
+    main.innerHTML = localPage();
+    loadOllama("local");
   } else if (hash === "settings") {
     main.innerHTML = settingsPage();
+    routerModels(app.settings.router?.keyId);
     loadMemory().catch((e) => toast(e.message));
   } else if (hash === "router") {
     main.innerHTML = routerPage();
     loadRoutes().catch((e) => toast(e.message));
   }
-  else main.innerHTML = agentsPage();
+  else {
+    main.innerHTML = agentsPage();
+    graniteBanner().catch(() => {});
+  }
   side();
 }
 
@@ -643,7 +686,15 @@ function onEvent(p) {
   if (p.op === "pull") {
     app.pulls[`${p.keyId} ${p.model}`] = p;
     if (p.error) toast(p.error);
-    if (app.view === "keys") loadOllama(p.keyId);
+    if (app.view === "keys" || app.view === "local") loadOllama(p.keyId);
+    return;
+  }
+  if (p.op === "local") {
+    const was = app.local.status;
+    app.local = p.local;
+    const box = document.getElementById("runtime");
+    if (box) box.innerHTML = runtimeHtml();
+    if (app.view === "local" && was !== p.local.status && ["running", "outside"].includes(p.local.status)) loadOllama("local");
     return;
   }
   if (p.op === "route") {
@@ -764,11 +815,6 @@ document.addEventListener("click", async (ev) => {
   if (seg) {
     seg.parentElement.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === seg));
     $(`input[name="${seg.parentElement.dataset.seg}"]`, sheet).value = seg.dataset.v;
-    if (seg.parentElement.dataset.seg === "provider") {
-      $(".for-key", sheet).hidden = seg.dataset.v === "ollama";
-      $(".for-ollama", sheet).hidden = seg.dataset.v !== "ollama";
-      $('input[name="label"]', sheet).placeholder = seg.dataset.v === "ollama" ? "Ollama" : "Personal";
-    }
     return;
   }
   if (ev.target === sheet && !sheet.dataset.req) return closeSheet();
@@ -781,7 +827,11 @@ document.addEventListener("click", async (ev) => {
     else if (act === "move-task") await api("PATCH", `/api/tasks/${el.dataset.task}`, { status: el.dataset.to });
     else if (act === "drop-task") await api("DELETE", `/api/tasks/${el.dataset.task}`);
     else if (act === "add-key") keySheet();
-    else if (act === "router") routerSheet();
+    else if (act === "local-start") await api("POST", "/api/local");
+    else if (act === "skip-granite") {
+      Object.assign(app.settings, await api("PATCH", "/api/settings", { skipGranite: true }));
+      document.getElementById("granite").innerHTML = "";
+    }
     else if (act === "more") {
       const k = el.dataset.k;
       app.open.has(k) ? app.open.delete(k) : app.open.add(k);
@@ -797,7 +847,8 @@ document.addEventListener("click", async (ev) => {
     else if (act === "pull") {
       app.pulls[`${el.dataset.key} ${el.dataset.model}`] = { status: "starting", total: 0, done: 0 };
       await api("POST", `/api/keys/${el.dataset.key}/pull`, { model: el.dataset.model });
-      loadOllama(el.dataset.key);
+      if (el.dataset.go) location.hash = "#/" + el.dataset.go;
+      else loadOllama(el.dataset.key);
     }
     else if (act === "add-agent") agentSheet(el.dataset.key);
     else if (act === "undo" || act === "rollback") {
@@ -883,6 +934,7 @@ setInterval(() => {
 document.addEventListener("change", (ev) => {
   if (ev.target.matches(".to select")) ev.target.previousElementSibling.previousElementSibling.textContent = ev.target.selectedOptions[0].text;
   if (ev.target.name === "tpl") return agentSheet(null, null, app.templates.find((t) => t.id === ev.target.value));
+  if (ev.target.name === "keyId" && ev.target.form?.dataset.form === "router") return routerModels(ev.target.value);
   if (ev.target.name === "keyId" && $("#models", sheet)) {
     $('input[name="model"]', sheet).value = "";
     if (ev.target.value) loadModels(ev.target.value);
@@ -910,7 +962,7 @@ document.addEventListener("submit", async (ev) => {
       location.hash = `#/agent/${a.id}`;
     } else if (kind === "router") {
       Object.assign(app.settings, await api("PATCH", "/api/settings", { router: data.keyId ? { keyId: data.keyId, model: data.model } : null }));
-      closeSheet();
+      toast(data.keyId ? `The router now uses ${data.model}` : "The router is back to automatic");
       render();
     } else if (kind === "cap") {
       Object.assign(app.settings, await api("PATCH", "/api/settings", { cap: Number(data.cap) }));
