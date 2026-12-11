@@ -1,4 +1,5 @@
 import http from "node:http";
+import os from "node:os";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -43,6 +44,7 @@ export function start({ port = 4747 } = {}) {
     ["GET", /^\/api\/state$/, () => ({
       providers,
       keys: store.listKeys(),
+      home: os.homedir(),
       agents: agents.all(),
       chat: store.chatLog().slice(-500),
       requests: broker.list(),
