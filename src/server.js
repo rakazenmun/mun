@@ -120,7 +120,11 @@ export function start({ port = 4747 } = {}) {
     ["PATCH", /^\/api\/projects\/(\w+)$/, (b, id) => {
       if (!store.getProject(id)) throw new Error("That project is gone.");
       if (b.current) store.setSettings({ project: id });
-      if (String(b.name || "").trim()) store.renameProject(id, b.name.trim());
+      if (String(b.name || "").trim()) store.setProject(id, { name: b.name.trim() });
+      if (b.cap !== undefined) {
+        store.setProject(id, { cap: Number(b.cap) > 0 ? Number(b.cap) : 0 });
+        agents.unblock(id);
+      }
       send({ op: "projects", projects: store.listProjects(), project: store.current() });
       return {};
     }],

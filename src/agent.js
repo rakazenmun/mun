@@ -143,10 +143,60 @@ function count(key, model, usage, r) {
   send({ op: "usage", keyId: key.id, usage: store.addUsage(key.id, u, !["ollama", "test"].includes(key.provider)) });
   if (!r) return;
   add(r.spend.total, u);
-  add(r.run, u);
-  r.run.steps++;
+  if (r.running) {
+    add(r.run, u);
+    r.run.steps++;
+  }
   fs.writeFileSync(path.join(r.dir, "spend.json"), JSON.stringify(r.spend));
   send({ op: "spend", agentId: r.data.id, spend: r.spend });
+  near(r);
+}
+
+// budgets
+const dollars = (n) => `$${n.toFixed(2)}`;
+
+export function projectSpent(p) {
+  return members(p).reduce((n, x) => n + x.spend.total.cost, 0);
+}
+
+function over(r) {
+  const cap = r.data.cap;
+  if (cap && r.spend.total.cost >= cap) return `${r.data.name} has spent ${dollars(r.spend.total.cost)} of its ${dollars(cap)} budget.`;
+  const p = store.getProject(pid(r));
+  const spent = projectSpent(pid(r));
+  if (p?.cap && spent >= p.cap) return `The ${p.name} project has spent ${dollars(spent)} of its ${dollars(p.cap)} budget.`;
+}
+
+function near(r) {
+  const cap = r.data.cap;
+  const spent = r.spend.total.cost;
+  if (cap && spent >= cap * 0.8 && spent < cap && r.data.warned80 !== cap) {
+    store.updateAgent(r.data.id, { warned80: cap });
+    const text = `${r.data.name} has used ${dollars(spent)} of its ${dollars(cap)} budget. It stops when it reaches the cap.`;
+    addEvent(r, { type: "note", text });
+    send({ op: "budget", text });
+  }
+  const p = store.getProject(pid(r));
+  const all = projectSpent(pid(r));
+  if (p?.cap && all >= p.cap * 0.8 && all < p.cap && p.warned80 !== p.cap) {
+    store.setProject(p.id, { warned80: p.cap });
+    send({ op: "budget", text: `The ${p.name} project has used ${dollars(all)} of its ${dollars(p.cap)} budget. Its agents stop when it reaches the cap.` });
+  }
+}
+
+function block(r, why) {
+  if (r.status !== "budget") {
+    addEvent(r, { type: "note", text: `Stopped: ${why} Raise the budget to keep going.` });
+    log(r, { kind: "note", text: `Stopped by the budget. ${why}` });
+  }
+  setStatus(r, "budget");
+}
+
+export function unblock(p) {
+  for (const r of members(p)) if (r.status === "budget" && !over(r)) {
+    setStatus(r, "idle");
+    if (r.inbox.length || r.again) wake(r);
+  }
 }
 
 function held(key, model) {
@@ -284,13 +334,14 @@ async function decide(msg, list) {
     Object.assign(entry, { model, provider: key.provider, key: key.label });
     if (held(key, model)) return quiet(`${key.label} is waiting for its limit to reset, so no one stepped in.`);
     const head = lead(msg.project);
+    if (over(head)) return quiet("The budget is used up, so no one stepped in.");
     const chat = store.chatLog().filter((m) => m.room && m.id !== msg.id && store.inProject(m, msg.project)).slice(-20).map((m) => `${m.from} to ${m.to}: ${m.text}`).join("\n");
     const system = "You route messages in mun, where several AI agents share a group chat with the user. For each agent listed, decide whether the newest message needs that agent to act right now.";
     const text = `Agents:\n${list.map((r) => `- ${r.data.name}: ${r.data.role || "no role given"}`).join("\n")}\n\n${head.data.name} is the lead and answers the user.\n\nThe chat so far:\n${chat || "(nothing yet)"}\n\nNewest message, from ${msg.from} to ${msg.to}:\n${msg.text}\n\nAn agent steps in only if the newest message needs something its role does, no one has done it yet, and it is its turn. If another agent's part has to come first, or someone else is already on it, it stays quiet.\n\nAnswer with JSON only, one entry per agent: {"agents":[{"name":"...","step_in":true,"reason":"one short line"}]}`;
     const start = Date.now();
     const res = await provider(key).ask({ model, system, text, max: 600 });
     entry.ms = Date.now() - start;
-    count(key, model, res.usage);
+    count(key, model, res.usage, head);
     const got = parse(res.text);
     if (!got) {
       entry.raw = clean(res.text).slice(0, 2000);
@@ -464,6 +515,8 @@ export async function wake(r) {
     r.until = until;
     return setStatus(r, "limit");
   }
+  const why = over(r);
+  if (why) return block(r, why);
   const api = provider(key);
   r.run = { ...blank(), at: Date.now(), model: r.data.model, steps: 0 };
   r.spend.runs.push(r.run);
@@ -531,8 +584,9 @@ export async function wake(r) {
   };
 
   setStatus(r, "working");
+  let capped = null;
   try {
-    while ((r.again || r.inbox.length) && !signal.aborted) {
+    run: while ((r.again || r.inbox.length) && !signal.aborted) {
       if (r.inbox.length) {
         const box = inboxText(r);
         api.addUser(r.history, box.text, box.images);
@@ -541,6 +595,12 @@ export async function wake(r) {
       let told = false;
       for (let i = 0; i < MAX_STEPS; i++) {
         await wait();
+        capped = over(r);
+        if (capped) {
+          r.again = true;
+          saveHistory(r);
+          break run;
+        }
         said = null;
         const res = await api.step({ model: r.data.model, system: systemPrompt(r), history: r.history, tools, signal, on, think: r.data.think || "medium", cacheKey: r.data.id });
         on("break");
@@ -612,7 +672,8 @@ export async function wake(r) {
       }
       saveHistory(r);
     }
-    setStatus(r, "idle");
+    if (capped) block(r, capped);
+    else setStatus(r, "idle");
   } catch (err) {
     if (open) updateEvent(r, Object.assign(open, { end: Date.now(), cut: true }));
     const got = new Set(results.map((x) => x.id));
@@ -681,9 +742,11 @@ export function edit(id, patch) {
   if (typeof patch.full === "boolean") clean.full = patch.full;
   if (levels.includes(patch.think)) clean.think = patch.think;
   if (typeof patch.lead === "boolean") clean.lead = patch.lead;
+  if (patch.cap !== undefined) clean.cap = Number(patch.cap) > 0 ? Number(patch.cap) : 0;
   if (patch.lead === true) for (const x of members(pid(r))) if (x !== r && x.data.lead) store.updateAgent(x.data.id, { lead: false });
   store.updateAgent(id, clean);
   sendAll();
+  if (clean.cap !== undefined) unblock(pid(r));
   return summary(r);
 }
 
