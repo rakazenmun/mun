@@ -1,3 +1,4 @@
+import { md } from "./md.js";
 const token = document.querySelector('meta[name="mun-token"]').content;
 const main = document.getElementById("main");
 const sheet = document.getElementById("sheet");
@@ -92,9 +93,9 @@ const results = { running: "running", waiting: "waiting on you", done: "done", f
 function eventHtml(e) {
   if (e.type === "thinking") {
     const secs = e.end ? Math.max(1, Math.round((e.end - e.at) / 1000)) : 0;
-    return `<details class="ev-think ${e.end ? "" : "live"}" data-n="${e.n}"><summary>${e.end ? `Thought for ${secs}s` : "Thinking"}</summary><div class="body">${esc(e.text)}</div></details>`;
+    return `<details class="ev-think ${e.end ? "" : "live"}" data-n="${e.n}"><summary>${e.end ? `Thought for ${secs}s` : "Thinking"}</summary><div class="body md">${md(e.text)}</div></details>`;
   }
-  if (e.type === "text") return `<div class="ev-text" data-n="${e.n}">${esc(e.text)}</div>`;
+  if (e.type === "text") return `<div class="ev-text md" data-n="${e.n}">${md(e.text)}</div>`;
   if (e.type === "tool") {
     const r = e.status === "done" && e.note ? e.note : results[e.status] || e.status;
     return `<details class="ev-tool ${e.status}" data-n="${e.n}"><summary><span class="k">${verbs[e.name] || e.name}</span><span class="what mono">${esc(e.label)}</span><span class="r">${esc(r)}</span></summary>${e.output ? `<pre>${esc(e.output)}</pre>` : ""}</details>`;
@@ -213,7 +214,7 @@ function chatPage() {
 
 function chatHtml(m) {
   const mine = m.from === "user";
-  return `<div class="msg ${mine ? "mine" : ""}"><div class="who"><b>${esc(nick(m.from))}</b> to ${esc(nick(m.to))} · ${ago(m.at)}</div><div class="bubble">${esc(m.text)}</div></div>`;
+  return `<div class="msg ${mine ? "mine" : ""}"><div class="who"><b>${esc(nick(m.from))}</b> to ${esc(nick(m.to))} · ${ago(m.at)}</div><div class="bubble md">${md(m.text)}</div></div>`;
 }
 
 // keys page
@@ -378,7 +379,10 @@ function onEvent(p) {
   if (p.op === "delta") {
     if (!app.live || app.live.id !== p.agentId) return;
     const el = $(`[data-n="${p.n}"]`, main);
-    if (el) (el.querySelector(".body") || el).textContent += p.text;
+    if (el) {
+      el.dataset.raw = (el.dataset.raw ?? app.live.events.find((e) => e.n === p.n)?.text ?? "") + p.text;
+      (el.querySelector(".body") || el).innerHTML = md(el.dataset.raw);
+    }
     return scrollEnd();
   }
   if (p.op === "log") {
@@ -468,6 +472,11 @@ document.addEventListener("click", async (ev) => {
     else if (act === "pick-folder") {
       const dir = await window.mun.pickFolder();
       if (dir) $('input[name="folder"]', sheet).value = dir;
+    }
+    else if (act === "copy") {
+      await navigator.clipboard.writeText(el.nextElementSibling.textContent);
+      el.textContent = "Copied";
+      setTimeout(() => (el.textContent = "Copy"), 1200);
     }
     else if (act === "review") showRequest();
     else if (act === "answer") {
