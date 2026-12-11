@@ -67,6 +67,7 @@ code, .mono { font-family: var(--mono); font-size: 12.5px; }
 .dot.working { background: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 25%, transparent); }
 .dot.waiting { background: var(--orange); }
 .dot.error { background: var(--red); }
+.dot.paused { background: var(--blue); }
 .side-agents a.on .dot { box-shadow: 0 0 0 2px #fff; }
 
 main { overflow-y: auto; height: 100vh; }
@@ -88,6 +89,9 @@ main { overflow-y: auto; height: 100vh; }
 .pill.working { color: var(--green); }
 .pill.waiting { color: var(--orange); }
 .pill.error { color: var(--red); }
+.pill.paused { color: var(--blue); }
+.ctl { display: flex; gap: 8px; }
+.card .ctl:not(:empty) { margin-top: 10px; }
 
 .banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: color-mix(in srgb, var(--orange) 12%, var(--card)); border-radius: 12px; padding: 12px 16px; margin-bottom: 18px; }
 

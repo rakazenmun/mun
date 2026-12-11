@@ -244,3 +244,34 @@ test("everyone goes to the lead and the others step in only when it's their part
   assert.deepEqual(Object.values(mock.queue.by).map((q) => q.length), [0, 0, 0]);
   mock.queue.by = {};
 });
+
+test("pause holds an agent at its next step and stop kills a running command", async () => {
+  mock.queue.anthropic.length = 0;
+  const key = (await api("GET", "/api/state")).body.keys[0];
+  const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Sleepy", model: "claude-test", full: true })).body;
+  const status = async () => (await api("GET", `/api/agents/${a.id}`)).body.agent.status;
+  mock.queue.anthropic.push([{ tool: "write_file", input: { path: "one.txt", content: "1" } }], [{ tool: "write_file", input: { path: "two.txt", content: "2" } }], [{ text: "done" }]);
+  await api("POST", `/api/agents/${a.id}/pause`);
+  await api("POST", "/api/chat", { to: "Sleepy", text: "go" });
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(await status(), "paused");
+  assert.ok(!fs.existsSync(path.join(a.folder, "one.txt")));
+  await api("POST", `/api/agents/${a.id}/resume`);
+  await until(async () => (await status()) === "idle");
+  assert.ok(fs.existsSync(path.join(a.folder, "two.txt")));
+
+  mock.queue.anthropic.push([{ tool: "run_command", input: { command: "sleep 30; echo late > late.txt", reason: "wait" } }], [{ text: "never" }]);
+  await api("POST", "/api/chat", { to: "Sleepy", text: "wait" });
+  await until(async () => (await api("GET", `/api/agents/${a.id}`)).body.events.some((e) => e.type === "tool" && e.name === "run_command"));
+  await new Promise((r) => setTimeout(r, 200));
+  const t = Date.now();
+  await api("POST", `/api/agents/${a.id}/stop`);
+  await until(async () => (await status()) === "idle");
+  assert.ok(Date.now() - t < 3000);
+  const ev = (await api("GET", `/api/agents/${a.id}`)).body.events;
+  assert.equal(ev.at(-1).text, "Stopped.");
+  assert.equal(mock.queue.anthropic.length, 1);
+  const kinds = (await api("GET", `/api/agents/${a.id}/log`)).body.log.filter((e) => e.kind === "note").map((e) => e.text);
+  assert.deepEqual(kinds, ["Paused by the user.", "Resumed by the user.", "Stopped by the user."]);
+  mock.queue.anthropic.length = 0;
+});

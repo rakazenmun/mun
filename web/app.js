@@ -4,7 +4,7 @@ const sheet = document.getElementById("sheet");
 
 const app = { providers: [], keys: [], agents: [], chat: [], requests: [], view: null, live: null, seen: 0, asked: new Set() };
 const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini" };
-const words = { idle: "Idle", working: "Working", waiting: "Waiting on you", error: "Error" };
+const words = { idle: "Idle", working: "Working", waiting: "Waiting on you", paused: "Paused", error: "Error" };
 
 // helpers
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -38,6 +38,13 @@ function ago(at) {
 }
 
 const agentById = (id) => app.agents.find((a) => a.id === id);
+function controls(a, small) {
+  const busy = ["working", "waiting", "paused"].includes(a.status) || a.paused;
+  if (!busy) return "";
+  const cls = small ? "btn small" : "btn";
+  return `${a.paused ? `<button class="${cls}" data-act="resume" data-id="${a.id}">Resume</button>` : `<button class="${cls}" data-act="pause" data-id="${a.id}">Pause</button>`}<button class="${cls}" data-act="stop" data-id="${a.id}">Stop</button>`;
+}
+
 const pill = (s) => `<span class="pill ${s}"><span class="dot ${s}"></span>${words[s] || s}</span>`;
 const nick = (n) => (n === "user" ? "You" : n === "everyone" ? "everyone" : n);
 
@@ -72,7 +79,8 @@ function agentsPage() {
           ${a.lead || a.full ? `<div class="meta tags">${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</div>` : ""}
           <div class="meta mono">${esc(a.model)}</div>
           <div class="meta">${esc(names[a.provider] || "")} · ${esc(a.keyLabel || "no key")}</div>
-          <div class="last">${esc(a.last || a.role || "No activity yet")}</div></a>`).join("")}</div>`
+          <div class="last">${esc(a.last || a.role || "No activity yet")}</div>
+          <div class="ctl" data-ctl="${a.id}">${controls(a, true)}</div></a>`).join("")}</div>`
       : `<div class="empty"><h2>No agents yet</h2><div>Each agent gets its own folder and asks you before going outside it.</div><button class="btn blue" data-act="add-agent">New Agent</button></div>`}
   </div>`;
 }
@@ -119,7 +127,7 @@ function livePage(id) {
   if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
   return `<div class="page">
     <div class="head"><div><h1>${esc(a.name)} <span id="live-pill">${pill(a.status)}</span>${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</h1><div class="sub mono">${esc(a.model)} · ${esc(names[a.provider] || "")}</div></div>
-    <div class="tools">${a.status === "working" || a.status === "waiting" ? `<button class="btn" data-act="stop">Stop</button>` : ""}<a class="btn" href="#/agent/${a.id}/log">Log</a><button class="btn" data-act="edit-agent">Edit</button><button class="btn" data-act="clear">Clear</button><button class="btn red" data-act="del-agent">Delete</button></div></div>
+    <div class="tools"><span class="ctl" data-ctl="${a.id}">${controls(a)}</span><a class="btn" href="#/agent/${a.id}/log">Log</a><button class="btn" data-act="edit-agent">Edit</button><button class="btn" data-act="clear">Clear</button><button class="btn red" data-act="del-agent">Delete</button></div></div>
     <div class="live">
       <div class="feed" id="feed"><div class="ev-note">Loading…</div></div>
       <div class="panel">
@@ -346,13 +354,8 @@ function onEvent(p) {
     if (app.view === "agent/" + p.agent.id) {
       const box = document.getElementById("live-pill");
       if (box) box.innerHTML = pill(p.agent.status);
-      const tools = $(".head .tools", main);
-      const hasStop = !!$('[data-act="stop"]', main);
-      const busy = p.agent.status === "working" || p.agent.status === "waiting";
-      if (tools && busy !== hasStop) {
-        if (busy) tools.insertAdjacentHTML("afterbegin", `<button class="btn" data-act="stop">Stop</button>`);
-        else $('[data-act="stop"]', main).remove();
-      }
+      const ctl = $(`[data-ctl="${p.agent.id}"]`, main);
+      if (ctl) ctl.innerHTML = controls(p.agent);
     }
     return rerender();
   }
@@ -455,7 +458,8 @@ document.addEventListener("click", async (ev) => {
   if (ev.target === sheet && !sheet.dataset.req) return closeSheet();
   if (!el) return;
   const act = el.dataset.act;
-  const id = app.live?.id;
+  const id = el.dataset.id || app.live?.id;
+  if (el.closest("a")) ev.preventDefault();
   try {
     if (act === "add-key") keySheet();
     else if (act === "add-agent") agentSheet(el.dataset.key);
@@ -469,7 +473,7 @@ document.addEventListener("click", async (ev) => {
     else if (act === "answer") {
       const rid = el.parentElement.dataset.req;
       await api("POST", `/api/requests/${rid}`, { choice: el.dataset.c });
-    } else if (act === "stop") await api("POST", `/api/agents/${id}/stop`);
+    } else if (["stop", "pause", "resume"].includes(act)) await api("POST", `/api/agents/${id}/${act}`);
     else if (act === "clear") {
       if (confirm("Clear this agent's history and live view? Its folder stays.")) await api("POST", `/api/agents/${id}/clear`);
     } else if (act === "del-agent") {

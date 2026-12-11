@@ -62,7 +62,7 @@ function lead() {
 
 export function summary(r) {
   const key = store.getKey(r.data.keyId);
-  return { ...r.data, lead: lead() === r, provider: key?.provider, keyLabel: key?.label, status: r.status, last: r.last, queued: r.inbox.length };
+  return { ...r.data, lead: lead() === r, paused: !!r.paused, provider: key?.provider, keyLabel: key?.label, status: r.status, last: r.last, queued: r.inbox.length };
 }
 
 function sendAll() {
@@ -249,9 +249,42 @@ function systemPrompt(r) {
     .join("\n\n");
 }
 
+// pause
+function hold(r) {
+  if (!r.paused) return;
+  setStatus(r, "paused");
+  return new Promise((done) => (r.release = done));
+}
+
+export function pause(id) {
+  const r = runners.get(id);
+  if (r.paused) return;
+  r.paused = true;
+  addEvent(r, { type: "note", text: r.running ? "Pausing. It stops at its next step." : "Paused." });
+  log(r, { kind: "note", text: "Paused by the user." });
+  setStatus(r, "paused");
+}
+
+export function resume(id) {
+  const r = runners.get(id);
+  if (!r.paused) return;
+  r.paused = false;
+  addEvent(r, { type: "note", text: "Resumed." });
+  log(r, { kind: "note", text: "Resumed by the user." });
+  const go = r.release;
+  r.release = null;
+  if (go) {
+    setStatus(r, "working");
+    go();
+  } else if (r.running) setStatus(r, "working");
+  else if (r.inbox.length) wake(r);
+  else setStatus(r, "idle");
+}
+
 // run
 export async function wake(r) {
   if (r.running) return;
+  if (r.paused) return setStatus(r, "paused");
   const key = store.getKey(r.data.keyId);
   if (!key) {
     addEvent(r, { type: "error", text: "This agent's API key was removed. Pick another key for it." });
@@ -262,8 +295,13 @@ export async function wake(r) {
   r.room = false;
   r.abort = new AbortController();
   const signal = r.abort.signal;
+  const wait = async () => {
+    await hold(r);
+    if (signal.aborted) throw new Error("Stopped.");
+  };
   let open = null;
   let waiting = [];
+  let results = [];
 
   const on = (kind, text) => {
     if (kind === "break" || (open && open.type !== kind)) {
@@ -317,14 +355,16 @@ export async function wake(r) {
   try {
     while (r.inbox.length && !signal.aborted) {
       api.addUser(r.history, inboxText(r));
-      for (let i = 0; i < MAX_STEPS && !signal.aborted; i++) {
+      for (let i = 0; i < MAX_STEPS; i++) {
+        await wait();
         const res = await api.step({ model: r.data.model, system: systemPrompt(r), history: r.history, tools, signal, on });
         on("break");
         store.addUsage(key.id, res.usage.input, res.usage.output);
         if (!res.calls.length) break;
         waiting = res.calls;
-        const results = [];
+        results = [];
         for (const call of res.calls) {
+          await wait();
           if (call.name === "send_message") {
             try {
               const output = ctx.message(call.input?.to, call.input?.text);
@@ -366,11 +406,11 @@ export async function wake(r) {
     setStatus(r, "idle");
   } catch (err) {
     if (open) updateEvent(r, open);
-    if (waiting.length) api.addResults(r.history, waiting.map((c) => ({ id: c.id, name: c.name, output: "Stopped before this ran.", isError: true })));
+    const got = new Set(results.map((x) => x.id));
+    if (waiting.length) api.addResults(r.history, [...results, ...waiting.filter((c) => !got.has(c.id)).map((c) => ({ id: c.id, name: c.name, output: "Stopped before this ran.", isError: true }))]);
     saveHistory(r);
     if (signal.aborted) {
       addEvent(r, { type: "note", text: "Stopped." });
-      log(r, { kind: "note", text: "Stopped by the user." });
       setStatus(r, "idle");
     } else {
       addEvent(r, { type: "error", text: clean(err.message) });
@@ -387,9 +427,13 @@ export async function wake(r) {
 export function stop(id) {
   const r = runners.get(id);
   if (!r) return;
+  if (r.running || r.paused) log(r, { kind: "note", text: "Stopped by the user." });
   r.inbox = [];
   r.judged = r.heard.length;
+  r.paused = false;
   r.abort?.abort();
+  r.release?.();
+  r.release = null;
   broker.dropFor(id);
   if (!r.running) setStatus(r, "idle");
 }

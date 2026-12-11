@@ -100,18 +100,27 @@ function run(command, cwd, signal, full) {
     let env = { PATH: process.env.PATH, HOME: cwd, LANG: process.env.LANG || "en_US.UTF-8", TERM: "dumb" };
     if (process.platform === "win32") Object.assign(env, { SystemRoot: process.env.SystemRoot, COMSPEC: process.env.COMSPEC });
     if (full) env = { ...process.env, TERM: "dumb" };
-    const child = spawn(command, { cwd, env, shell: true, signal });
+    const win = process.platform === "win32";
+    const child = spawn(command, { cwd, env, shell: true, detached: !win, windowsHide: true });
+    const kill = () => {
+      try {
+        if (win) spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"]);
+        else process.kill(-child.pid, "SIGKILL");
+      } catch {}
+    };
     let text = "";
     const add = (d) => {
       if (text.length < LIMIT * 2) text += d;
     };
     child.stdout.on("data", add);
     child.stderr.on("data", add);
-    const timer = setTimeout(() => child.kill("SIGKILL"), 120000);
+    const timer = setTimeout(kill, 120000);
+    signal.addEventListener("abort", kill, { once: true });
     child.on("error", (e) => add(`\n${e.message}`));
     child.on("close", (code) => {
       clearTimeout(timer);
-      done(`exit code ${code}\n${cut(text)}`);
+      signal.removeEventListener("abort", kill);
+      done(`exit code ${code}${signal.aborted ? " (stopped)" : ""}\n${cut(text)}`);
     });
   });
 }

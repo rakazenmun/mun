@@ -75,6 +75,8 @@ export function start({ port = 4747 } = {}) {
     }],
     ["DELETE", /^\/api\/agents\/(\w+)$/, (b, id) => (agents.remove(id), {})],
     ["POST", /^\/api\/agents\/(\w+)\/stop$/, (b, id) => (agents.stop(id), {})],
+    ["POST", /^\/api\/agents\/(\w+)\/pause$/, (b, id) => (agents.pause(id), {})],
+    ["POST", /^\/api\/agents\/(\w+)\/resume$/, (b, id) => (agents.resume(id), {})],
     ["POST", /^\/api\/agents\/(\w+)\/clear$/, (b, id) => (agents.clear(id), {})],
     ["DELETE", /^\/api\/agents\/(\w+)\/rules\/(\d+)$/, (b, id, i) => (store.removeRule(id, Number(i)), { rules: store.rulesFor(id) })],
     ["POST", /^\/api\/chat$/, (b) => {
