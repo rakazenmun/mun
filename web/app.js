@@ -1,4 +1,4 @@
-import { md } from "./md.js";
+import { md as mark, shade } from "./md.js";
 const token = document.querySelector('meta[name="mun-token"]').content;
 const main = document.getElementById("main");
 const sheet = document.getElementById("sheet");
@@ -47,6 +47,8 @@ function controls(a, small) {
 }
 
 const pill = (s) => `<span class="pill ${s}"><span class="dot ${s}"></span>${words[s] || s}</span>`;
+const md = (text) => mark(text, app.agents.map((a) => a.name));
+const tint = (n) => (app.agents.some((a) => a.name === n) ? shade(n) : "");
 const short = (p) => (app.home && String(p).startsWith(app.home) ? "~" + String(p).slice(app.home.length) : p);
 const nick = (n) => (n === "user" ? "You" : n === "everyone" ? "everyone" : n);
 
@@ -144,7 +146,7 @@ function eventHtml(e) {
     const mine = e.dir !== "out" && e.from === "user";
     const by = e.dir === "out" ? me : e.from;
     const to = e.dir === "out" ? e.to : e.to === "everyone" ? "everyone" : me;
-    return `<div class="ev-msg ${mine ? "mine" : e.dir === "out" ? "self" : ""}" data-n="${e.n}"><div class="who">${mine ? `You${to === "everyone" ? " to everyone" : ""}` : `<b>${esc(nick(by))}</b> to ${esc(nick(to))}`}</div><div class="bubble md">${md(e.text)}</div></div>`;
+    return `<div class="ev-msg ${mine ? "mine" : e.dir === "out" ? "self" : ""}" data-n="${e.n}"><div class="who">${mine ? `You${to === "everyone" ? " to everyone" : ""}` : `<b class="${tint(by)}">${esc(nick(by))}</b> to ${esc(nick(to))}`}</div><div class="bubble md">${md(e.text)}</div></div>`;
   }
   if (e.type === "error") return `<div class="ev-error" data-n="${e.n}">${esc(e.text)}</div>`;
   return `<div class="ev-note" data-n="${e.n}">${esc(e.text)}</div>`;
@@ -256,7 +258,7 @@ function chatPage() {
 
 function chatHtml(m) {
   const mine = m.from === "user";
-  return `<div class="msg ${mine ? "mine" : ""}"><div class="who"><b>${esc(nick(m.from))}</b> to ${esc(nick(m.to))} · ${ago(m.at)}</div><div class="bubble md">${md(m.text)}</div></div>`;
+  return `<div class="msg ${mine ? "mine" : ""}"><div class="who"><b class="${tint(m.from)}">${esc(nick(m.from))}</b> to ${esc(nick(m.to))} · ${ago(m.at)}</div><div class="bubble md">${md(m.text)}</div></div>`;
 }
 
 // keys page
