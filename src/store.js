@@ -37,7 +37,47 @@ const state = {
   tasks: load("tasks.json", []),
   templates: load("templates.json", []),
   settings: load("settings.json", {}),
+  projects: load("projects.json", [{ id: "main", name: "Main", added: 0 }]),
 };
+
+export const inProject = (x, id) => (x.project || "main") === id;
+
+// projects
+export function listProjects() {
+  return state.projects;
+}
+
+export function getProject(id) {
+  return state.projects.find((p) => p.id === id);
+}
+
+export function current() {
+  const id = state.settings.project;
+  return getProject(id) ? id : state.projects[0].id;
+}
+
+export function addProject(name) {
+  const p = { id: newId(), name, added: Date.now() };
+  state.projects.push(p);
+  save("projects.json", state.projects);
+  return p;
+}
+
+export function renameProject(id, name) {
+  const p = getProject(id);
+  p.name = name;
+  save("projects.json", state.projects);
+  return p;
+}
+
+export function removeProject(id) {
+  state.projects = state.projects.filter((p) => p.id !== id);
+  state.chat = state.chat.filter((m) => !inProject(m, id));
+  state.tasks = state.tasks.filter((t) => !inProject(t, id));
+  save("projects.json", state.projects);
+  save("chat.json", state.chat);
+  save("tasks.json", state.tasks);
+}
 
 // keys
 const local = { id: "local", provider: "ollama", label: "Local", local: true };
@@ -172,15 +212,16 @@ export function place(folder) {
   return fs.realpathSync(full);
 }
 
-export function addAgent({ keyId, name, model, role, folder, full, think }) {
+export function addAgent({ keyId, name, model, role, folder, full, think, project = "main" }) {
   const id = newId();
   if (!folder?.trim()) {
     const base = slug(name);
-    folder = path.join(boxes, base);
+    const box = project === "main" ? boxes : path.join(boxes, slug(getProject(project).name));
+    folder = path.join(box, base);
     let n = 2;
-    while (fs.existsSync(folder)) folder = path.join(boxes, `${base}-${n++}`);
+    while (fs.existsSync(folder)) folder = path.join(box, `${base}-${n++}`);
   }
-  const agent = { id, keyId, name: name.trim(), model, role: role || "", folder: place(folder), full: full === true, think: ["off", "low", "medium", "high"].includes(think) ? think : "medium", added: Date.now() };
+  const agent = { id, keyId, name: name.trim(), model, role: role || "", folder: place(folder), full: full === true, think: ["off", "low", "medium", "high"].includes(think) ? think : "medium", project, added: Date.now() };
   state.agents.push(agent);
   save("agents.json", state.agents);
   return agent;
@@ -245,7 +286,11 @@ export function chatLog() {
 
 export function pushChat(msg) {
   state.chat.push(msg);
-  if (state.chat.length > 2000) state.chat.splice(0, state.chat.length - 2000);
+  const mine = state.chat.filter((m) => inProject(m, msg.project));
+  if (mine.length > 2000) {
+    const old = new Set(mine.slice(0, mine.length - 2000));
+    state.chat = state.chat.filter((m) => !old.has(m));
+  }
   save("chat.json", state.chat);
 }
 
@@ -254,8 +299,8 @@ export function listTasks() {
   return state.tasks;
 }
 
-export function addTask({ title, notes, to, by }) {
-  const task = { id: newId().slice(0, 6), title, notes: notes || "", to: to || "", by, status: "todo", at: Date.now(), updated: Date.now() };
+export function addTask({ title, notes, to, by, project }) {
+  const task = { id: newId().slice(0, 6), title, notes: notes || "", to: to || "", by, project, status: "todo", at: Date.now(), updated: Date.now() };
   state.tasks.push(task);
   save("tasks.json", state.tasks);
   return task;

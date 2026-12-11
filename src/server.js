@@ -62,7 +62,9 @@ export function start({ port = 4747 } = {}) {
       keys: store.listKeys(),
       home: os.homedir(),
       agents: agents.all(),
-      chat: store.chatLog().slice(-500),
+      chat: store.chatLog(),
+      projects: store.listProjects(),
+      project: store.current(),
       requests: broker.list(),
       tasks: store.listTasks(),
       templates: store.listTemplates(),
@@ -106,7 +108,27 @@ export function start({ port = 4747 } = {}) {
       }
       return store.setSettings({ router: b.router?.keyId ? { keyId: b.router.keyId, model: b.router.model.trim() } : null });
     }],
-    ["POST", /^\/api\/tasks$/, (b) => agents.addTask({ title: b.title, notes: b.notes, to: b.to })],
+    ["POST", /^\/api\/tasks$/, (b) => agents.addTask({ title: b.title, notes: b.notes, to: b.to, project: store.current() })],
+    ["POST", /^\/api\/projects$/, (b) => {
+      const name = String(b.name || "").trim();
+      if (!name) throw new Error("Give the project a name.");
+      const p = store.addProject(name);
+      store.setSettings({ project: p.id });
+      send({ op: "projects", projects: store.listProjects(), project: p.id });
+      return p;
+    }],
+    ["PATCH", /^\/api\/projects\/(\w+)$/, (b, id) => {
+      if (!store.getProject(id)) throw new Error("That project is gone.");
+      if (b.current) store.setSettings({ project: id });
+      if (String(b.name || "").trim()) store.renameProject(id, b.name.trim());
+      send({ op: "projects", projects: store.listProjects(), project: store.current() });
+      return {};
+    }],
+    ["DELETE", /^\/api\/projects\/(\w+)$/, (b, id) => {
+      agents.dropProject(id);
+      send({ op: "projects", projects: store.listProjects(), project: store.current() });
+      return {};
+    }],
     ["PATCH", /^\/api\/tasks\/(\w+)$/, (b, id) => agents.changeTask(id, b)],
     ["DELETE", /^\/api\/tasks\/(\w+)$/, (b, id) => (agents.dropTask(id), {})],
     ["POST", /^\/api\/keys$/, (b) => {
@@ -177,7 +199,7 @@ export function start({ port = 4747 } = {}) {
     ["POST", /^\/api\/chat$/, (b) => {
       const files = (b.files || []).map((id) => store.getUpload(id)).filter(Boolean);
       if (!String(b.text || "").trim() && !files.length) throw new Error("Write a message first.");
-      const msg = agents.post({ from: "user", to: b.to || "everyone", text: String(b.text || "").trim(), hop: 0, files });
+      const msg = agents.post({ from: "user", to: b.to || "everyone", text: String(b.text || "").trim(), hop: 0, files, project: store.getProject(b.project) ? b.project : store.current() });
       if (!msg) throw new Error("No agent has that name.");
       return msg;
     }],

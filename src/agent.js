@@ -15,7 +15,7 @@ const MAX_TALK = 12;
 const levels = ["off", "low", "medium", "high"];
 const runners = new Map();
 const holds = new Map();
-let talk = 0;
+const talk = {};
 
 // runner
 function load(file, fallback) {
@@ -59,14 +59,20 @@ export function get(id) {
   return runners.get(id);
 }
 
-function lead() {
-  const all = [...runners.values()];
+const pid = (r) => r.data.project || "main";
+
+function members(p) {
+  return [...runners.values()].filter((x) => pid(x) === p);
+}
+
+function lead(p) {
+  const all = members(p);
   return all.find((x) => x.data.lead) || all[0];
 }
 
 export function summary(r) {
   const key = store.getKey(r.data.keyId);
-  return { ...r.data, lead: lead() === r, paused: !!r.paused, provider: key?.provider, keyLabel: key?.label, status: r.status, last: r.last, queued: r.inbox.length, until: r.until || 0, spent: r.spend.total };
+  return { ...r.data, lead: lead(pid(r)) === r, paused: !!r.paused, provider: key?.provider, keyLabel: key?.label, status: r.status, last: r.last, queued: r.inbox.length, until: r.until || 0, spent: r.spend.total };
 }
 
 function sendAll() {
@@ -165,35 +171,35 @@ function hold(key, model, until) {
 }
 
 // chat
-function who(name) {
+function who(name, p) {
   const n = String(name || "").trim().toLowerCase();
   if (["user", "you", "human"].includes(n)) return "user";
   if (["everyone", "all", "@everyone"].includes(n)) return "everyone";
-  const hit = [...runners.values()].find((x) => x.data.name.toLowerCase() === n);
+  const hit = members(p).find((x) => x.data.name.toLowerCase() === n);
   return hit ? hit.data.name : null;
 }
 
-export function post({ from, to, text, hop = 0, room = false, files = [] }) {
-  const target = who(to);
+export function post({ from, to, text, hop = 0, room = false, files = [], project = "main" }) {
+  const target = who(to, project);
   if (!target) return null;
-  const msg = { id: store.newId(), from, to: target, text: String(text), hop, at: Date.now(), room: room || target === "everyone" };
+  const msg = { id: store.newId(), from, to: target, text: String(text), hop, at: Date.now(), room: room || target === "everyone", project };
   if (files.length) msg.files = files.map((f) => ({ id: f.id, name: f.name, type: f.type, size: f.size, image: f.image }));
   store.pushChat(msg);
   send({ op: "chat", msg });
   if (target === "everyone" && from === "user") {
-    talk = 0;
-    const head = lead();
+    talk[project] = 0;
+    const head = lead(project);
     if (head) deliver(head, msg);
-    const rest = [...runners.values()].filter((r) => r !== head);
+    const rest = members(project).filter((r) => r !== head);
     for (const r of rest) hear(r, msg);
     route(msg, rest);
     return msg;
   }
-  const r = [...runners.values()].find((x) => x.data.name === target);
+  const r = members(project).find((x) => x.data.name === target);
   if (r) deliver(r, msg);
   if (msg.room && from !== "user") {
-    talk++;
-    const rest = [...runners.values()].filter((x) => x.data.name !== from && x !== r);
+    talk[project] = (talk[project] || 0) + 1;
+    const rest = members(project).filter((x) => x.data.name !== from && x !== r);
     for (const x of rest) hear(x, msg);
     route(msg, rest);
   }
@@ -245,7 +251,7 @@ function route(msg, list) {
   routing = routing.then(() => decide(msg, list)).catch(() => {});
 }
 
-async function routerFor() {
+async function routerFor(p) {
   const set = store.settings().router;
   const key = set?.keyId && store.getKey(set.keyId);
   if (key) return { key, model: set.model };
@@ -254,7 +260,7 @@ async function routerFor() {
     const key = store.getKey(k.id);
     if ((await provider(key).models().catch(() => [])).includes(tag)) return { key, model: tag };
   }
-  const head = lead();
+  const head = lead(p);
   return { key: store.getKey(head.data.keyId), model: head.data.model };
 }
 
@@ -273,12 +279,12 @@ async function decide(msg, list) {
     for (const r of list) log(r, { kind: "skip", text: `Router: stays quiet. ${why}` });
   };
   try {
-    if (talk > MAX_TALK) return quiet("The agents have talked a lot since your last message, so everyone waits for you.");
-    const { key, model } = await routerFor();
+    if (talk[msg.project] > MAX_TALK) return quiet("The agents have talked a lot since your last message, so everyone waits for you.");
+    const { key, model } = await routerFor(msg.project);
     Object.assign(entry, { model, provider: key.provider, key: key.label });
     if (held(key, model)) return quiet(`${key.label} is waiting for its limit to reset, so no one stepped in.`);
-    const head = lead();
-    const chat = store.chatLog().filter((m) => m.room && m.id !== msg.id).slice(-20).map((m) => `${m.from} to ${m.to}: ${m.text}`).join("\n");
+    const head = lead(msg.project);
+    const chat = store.chatLog().filter((m) => m.room && m.id !== msg.id && store.inProject(m, msg.project)).slice(-20).map((m) => `${m.from} to ${m.to}: ${m.text}`).join("\n");
     const system = "You route messages in mun, where several AI agents share a group chat with the user. For each agent listed, decide whether the newest message needs that agent to act right now.";
     const text = `Agents:\n${list.map((r) => `- ${r.data.name}: ${r.data.role || "no role given"}`).join("\n")}\n\n${head.data.name} is the lead and answers the user.\n\nThe chat so far:\n${chat || "(nothing yet)"}\n\nNewest message, from ${msg.from} to ${msg.to}:\n${msg.text}\n\nAn agent steps in only if the newest message needs something its role does, no one has done it yet, and it is its turn. If another agent's part has to come first, or someone else is already on it, it stays quiet.\n\nAnswer with JSON only, one entry per agent: {"agents":[{"name":"...","step_in":true,"reason":"one short line"}]}`;
     const start = Date.now();
@@ -319,8 +325,8 @@ async function decide(msg, list) {
 }
 
 function roster(r) {
-  const head = lead();
-  const others = [...runners.values()].filter((x) => x !== r).map((x) => `${x.data.name}${x === head ? " (lead)" : ""}${x.data.role ? ` (${x.data.role})` : ""}`);
+  const head = lead(pid(r));
+  const others = members(pid(r)).filter((x) => x !== r).map((x) => `${x.data.name}${x === head ? " (lead)" : ""}${x.data.role ? ` (${x.data.role})` : ""}`);
   if (!others.length) return "[agents] There are no other agents right now.";
   return `[agents] ${head === r ? "You are the lead. " : ""}Other agents you can message: ${others.join(", ")}.`;
 }
@@ -363,14 +369,14 @@ function systemPrompt(r) {
 }
 
 // tasks
-export function addTask({ title, notes, to, by = "user", hop = 0 }) {
+export function addTask({ title, notes, to, by = "user", hop = 0, project = "main" }) {
   title = String(title || "").trim();
   if (!title) throw new Error("Give the task a title.");
-  const target = to ? who(to) : "";
+  const target = to ? who(to, project) : "";
   if (target === null) throw new Error(`No one is called '${to}'.`);
-  const task = store.addTask({ title, notes: String(notes || "").trim(), to: target === "user" ? "" : target, by });
+  const task = store.addTask({ title, notes: String(notes || "").trim(), to: target === "user" ? "" : target, by, project });
   send({ op: "task", task });
-  if (task.to) post({ from: by, to: task.to, text: `New task #${task.id}: ${title}${task.notes ? `\n${task.notes}` : ""}`, hop });
+  if (task.to) post({ from: by, to: task.to, text: `New task #${task.id}: ${title}${task.notes ? `\n${task.notes}` : ""}`, hop, project });
   return task;
 }
 
@@ -382,13 +388,13 @@ export function changeTask(id, patch, by = "user", hop = 0) {
   if (["todo", "doing", "done"].includes(patch.status)) clean.status = patch.status;
   if (patch.title?.trim()) clean.title = patch.title.trim();
   if (typeof patch.to === "string") {
-    const target = patch.to ? who(patch.to) : "";
+    const target = patch.to ? who(patch.to, old.project || "main") : "";
     if (target === null) throw new Error(`No one is called '${patch.to}'.`);
     clean.to = target === "user" ? "" : target;
   }
   const task = store.updateTask(old.id, clean);
   send({ op: "task", task });
-  if (task.to && task.to !== was) post({ from: by, to: task.to, text: `Task #${task.id} is yours now: ${task.title}${task.notes ? `\n${task.notes}` : ""}`, hop });
+  if (task.to && task.to !== was) post({ from: by, to: task.to, text: `Task #${task.id} is yours now: ${task.title}${task.notes ? `\n${task.notes}` : ""}`, hop, project: old.project || "main" });
   return task;
 }
 
@@ -397,15 +403,15 @@ export function dropTask(id) {
   send({ op: "task-removed", id });
 }
 
-function board() {
-  const open = store.listTasks().filter((t) => t.status !== "done");
+function board(p) {
+  const open = store.listTasks().filter((t) => t.status !== "done" && store.inProject(t, p));
   return open.length ? open.map((t) => `#${t.id} [${t.status}] ${t.title} (for ${t.to || "no one yet"}, from ${t.by})`).join("\n") : "The board has no open tasks.";
 }
 
 function taskTool(r, name, input) {
-  if (name === "list_tasks") return { output: board(), label: "board" };
+  if (name === "list_tasks") return { output: board(pid(r)), label: "board" };
   if (name === "add_task") {
-    const t = addTask({ title: input.title, notes: input.notes, to: input.to, by: r.data.name, hop: r.hop + 1 });
+    const t = addTask({ title: input.title, notes: input.notes, to: input.to, by: r.data.name, hop: r.hop + 1, project: pid(r) });
     return { output: `Added task #${t.id}${t.to ? ` for ${t.to}` : ""}.`, label: `#${t.id} ${t.title}`, note: t.to ? `for ${t.to}` : "" };
   }
   const t = changeTask(input.id, { status: input.status }, r.data.name, r.hop + 1);
@@ -518,8 +524,8 @@ export async function wake(r) {
     },
     message: (to, text) => {
       if (!String(text ?? "").trim()) throw new Error("send_message needs some text.");
-      if (!who(to)) throw new Error(`No one is called '${to}'. Use 'user', 'everyone' or one of: ${[...runners.values()].map((x) => x.data.name).join(", ")}.`);
-      post({ from: r.data.name, to, text, hop: r.hop + 1, room: r.room && who(to) === "user" });
+      if (!who(to, pid(r))) throw new Error(`No one is called '${to}'. Use 'user', 'everyone' or one of: ${members(pid(r)).map((x) => x.data.name).join(", ")}.`);
+      post({ from: r.data.name, to, text, hop: r.hop + 1, room: r.room && who(to, pid(r)) === "user", project: pid(r) });
       return "Sent.";
     },
   };
@@ -545,17 +551,17 @@ export async function wake(r) {
         }
         if (res.reply) {
           ctx.message(r.back, res.reply);
-          addEvent(r, { type: "msg", dir: "out", from: r.data.name, to: who(r.back), text: res.reply });
-          log(r, { kind: "msg", dir: "out", from: r.data.name, to: who(r.back), text: res.reply });
-          r.last = `message to ${who(r.back) === "user" ? "you" : who(r.back)}`;
+          addEvent(r, { type: "msg", dir: "out", from: r.data.name, to: who(r.back, pid(r)), text: res.reply });
+          log(r, { kind: "msg", dir: "out", from: r.data.name, to: who(r.back, pid(r)), text: res.reply });
+          r.last = `message to ${who(r.back, pid(r)) === "user" ? "you" : who(r.back, pid(r))}`;
         }
         if (!res.calls.length) {
           if (said?.text.trim() && !told && !res.reply && r.asker === "user") {
             ctx.message(r.back, said.text.trim());
-            Object.assign(said, { type: "msg", dir: "out", from: r.data.name, to: who(r.back), text: said.text.trim() });
+            Object.assign(said, { type: "msg", dir: "out", from: r.data.name, to: who(r.back, pid(r)), text: said.text.trim() });
             updateEvent(r, said);
-            log(r, { kind: "msg", dir: "out", from: r.data.name, to: who(r.back), text: said.text });
-            r.last = `message to ${who(r.back) === "user" ? "you" : who(r.back)}`;
+            log(r, { kind: "msg", dir: "out", from: r.data.name, to: who(r.back, pid(r)), text: said.text });
+            r.last = `message to ${who(r.back, pid(r)) === "user" ? "you" : who(r.back, pid(r))}`;
           }
           break;
         }
@@ -566,11 +572,11 @@ export async function wake(r) {
           if (call.name === "send_message") {
             try {
               const output = ctx.message(call.input?.to, call.input?.text);
-              addEvent(r, { type: "msg", dir: "out", from: r.data.name, to: who(call.input.to), text: String(call.input.text ?? "") });
-              log(r, { kind: "msg", dir: "out", from: r.data.name, to: who(call.input.to), text: String(call.input.text ?? "") });
+              addEvent(r, { type: "msg", dir: "out", from: r.data.name, to: who(call.input.to, pid(r)), text: String(call.input.text ?? "") });
+              log(r, { kind: "msg", dir: "out", from: r.data.name, to: who(call.input.to, pid(r)), text: String(call.input.text ?? "") });
               results.push({ id: call.id, name: call.name, output });
               told = true;
-              r.last = `message to ${who(call.input.to) === "user" ? "you" : who(call.input.to)}`;
+              r.last = `message to ${who(call.input.to, pid(r)) === "user" ? "you" : who(call.input.to, pid(r))}`;
             } catch (err) {
               addEvent(r, { type: "error", text: clean(err.message) });
               log(r, { kind: "error", text: clean(err.message) });
@@ -655,10 +661,11 @@ export function stop(id) {
 export function create(input) {
   const name = String(input.name || "").trim();
   if (!name) throw new Error("Give the agent a name.");
-  if (who(name)) throw new Error(`The name '${name}' is taken.`);
+  const project = store.getProject(input.project) ? input.project : store.current();
+  if (who(name, project)) throw new Error(`The name '${name}' is taken.`);
   if (!store.getKey(input.keyId)) throw new Error("Pick an API key.");
   if (!input.model) throw new Error("Pick a model.");
-  const r = make(store.addAgent({ ...input, name }));
+  const r = make(store.addAgent({ ...input, name, project }));
   if (input.lead === true) edit(r.data.id, { lead: true });
   sendAll();
   return summary(r);
@@ -674,7 +681,7 @@ export function edit(id, patch) {
   if (typeof patch.full === "boolean") clean.full = patch.full;
   if (levels.includes(patch.think)) clean.think = patch.think;
   if (typeof patch.lead === "boolean") clean.lead = patch.lead;
-  if (patch.lead === true) for (const x of runners.values()) if (x !== r && x.data.lead) store.updateAgent(x.data.id, { lead: false });
+  if (patch.lead === true) for (const x of members(pid(r))) if (x !== r && x.data.lead) store.updateAgent(x.data.id, { lead: false });
   store.updateAgent(id, clean);
   sendAll();
   return summary(r);
@@ -696,4 +703,12 @@ export function clear(id) {
   saveHistory(r);
   fs.writeFileSync(path.join(r.dir, "events.jsonl"), "");
   send({ op: "cleared", agentId: id });
+}
+
+export function dropProject(id) {
+  if (store.listProjects().length < 2) throw new Error("Keep at least one project.");
+  for (const r of members(id)) remove(r.data.id);
+  store.removeProject(id);
+  delete talk[id];
+  if (store.settings().project === id) store.setSettings({ project: store.listProjects()[0].id });
 }
