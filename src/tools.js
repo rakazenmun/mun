@@ -41,6 +41,21 @@ export const tools = [
     description: "Post in the agent chat. 'to' is 'user' for the person using mun, another agent's name, or 'everyone'. This is the only way to reach other agents.",
     params: { type: "object", properties: { to: { type: "string" }, text: { type: "string" } }, required: ["to", "text"] },
   },
+  {
+    name: "list_tasks",
+    description: "Show the task board: every task that isn't done, with its id, who it's for and its status.",
+    params: { type: "object", properties: {} },
+  },
+  {
+    name: "add_task",
+    description: "Put a task on the board for another agent, 'everyone' or yourself. Whoever it's for gets a chat message about it.",
+    params: { type: "object", properties: { title: { type: "string" }, to: { type: "string" }, notes: { type: "string" } }, required: ["title", "to"] },
+  },
+  {
+    name: "update_task",
+    description: "Move a task on the board. status is 'todo', 'doing' or 'done'. Move yours to doing when you start and done when you finish.",
+    params: { type: "object", properties: { id: { type: "string" }, status: { type: "string", enum: ["todo", "doing", "done"] } }, required: ["id", "status"] },
+  },
 ];
 
 const needed = Object.fromEntries(tools.map((t) => [t.name, t.params.required || []]));

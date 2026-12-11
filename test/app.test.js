@@ -275,3 +275,34 @@ test("pause holds an agent at its next step and stop kills a running command", a
   assert.deepEqual(kinds, ["Paused by the user.", "Resumed by the user.", "Stopped by the user."]);
   mock.queue.anthropic.length = 0;
 });
+
+test("tasks move on the board and agents can hand them on", async () => {
+  const key = (await api("GET", "/api/state")).body.keys[0];
+  await api("POST", "/api/agents", { keyId: key.id, name: "Worker", model: "claude-test" });
+  await api("POST", "/api/agents", { keyId: key.id, name: "Helper", model: "claude-test" });
+  const id = (text) => text.match(/New task #(\w+)/)[1];
+  mock.queue.by.Worker = [
+    (text) => [{ tool: "update_task", input: { id: id(text), status: "doing" } }],
+    [{ tool: "add_task", input: { title: "Write tests", to: "Helper", notes: "for the **parser**" } }],
+    [{ tool: "list_tasks", input: {} }],
+    (text) => [{ tool: "update_task", input: { id: id(text), status: "done" } }],
+    [{ text: "finished" }],
+  ];
+  mock.queue.by.Helper = [[{ text: "on it" }]];
+  const task = (await api("POST", "/api/tasks", { title: "Build the parser", to: "Worker" })).body;
+  assert.equal(task.status, "todo");
+  await until(async () => (await api("GET", "/api/state")).body.tasks.find((t) => t.id === task.id)?.status === "done");
+  const tasks = (await api("GET", "/api/state")).body.tasks;
+  const handed = tasks.find((t) => t.title === "Write tests");
+  assert.equal(handed.to, "Helper");
+  assert.equal(handed.by, "Worker");
+  await until(async () => !mock.queue.by.Helper.length);
+  const worker = (await api("GET", "/api/state")).body.agents.find((a) => a.name === "Worker");
+  const ev = (await api("GET", `/api/agents/${worker.id}`)).body.events;
+  assert.ok(ev.find((e) => e.name === "list_tasks").output.includes("Write tests"));
+  const moved = (await api("PATCH", `/api/tasks/${handed.id}`, { status: "doing" })).body;
+  assert.equal(moved.status, "doing");
+  assert.equal((await api("PATCH", "/api/tasks/nope", { status: "done" })).status, 400);
+  await api("DELETE", `/api/tasks/${handed.id}`);
+  assert.ok(!(await api("GET", "/api/state")).body.tasks.some((t) => t.id === handed.id));
+});

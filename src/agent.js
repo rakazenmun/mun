@@ -243,10 +243,61 @@ function systemPrompt(r) {
     `An [agents] line tells you which other agents are around and who the lead is. It comes again whenever that changes.`,
     `When the user writes to everyone, the lead answers first. The other agents read along and step in when their part is needed. If you are the lead, reply to 'everyone' so they see it.`,
     `Messages reach you as [chat] lines. The person using mun is always 'user'. Use send_message with to 'user' to answer them, an agent's name to reach that agent, or 'everyone'. Your plain text is only shown in your live view, so anything meant for someone must go through send_message.`,
+    `The user keeps a task board. A task for you arrives as a chat message with its id. Move it to doing with update_task when you start and to done when you finish. Use add_task to hand work to another agent and list_tasks to see the board.`,
     `The user watches you live. Before each action, say in a sentence what you are about to do and why. Keep messages short. When the work is done, report back with send_message and stop.`,
   ]
     .filter(Boolean)
     .join("\n\n");
+}
+
+// tasks
+export function addTask({ title, notes, to, by = "user", hop = 0 }) {
+  title = String(title || "").trim();
+  if (!title) throw new Error("Give the task a title.");
+  const target = to ? who(to) : "";
+  if (target === null) throw new Error(`No one is called '${to}'.`);
+  const task = store.addTask({ title, notes: String(notes || "").trim(), to: target === "user" ? "" : target, by });
+  send({ op: "task", task });
+  if (task.to) post({ from: by, to: task.to, text: `New task #${task.id}: ${title}${task.notes ? `\n${task.notes}` : ""}`, hop });
+  return task;
+}
+
+export function changeTask(id, patch, by = "user", hop = 0) {
+  const old = store.listTasks().find((t) => t.id === String(id).replace(/^#/, ""));
+  if (!old) throw new Error(`There is no task #${id}.`);
+  const was = old.to;
+  const clean = {};
+  if (["todo", "doing", "done"].includes(patch.status)) clean.status = patch.status;
+  if (patch.title?.trim()) clean.title = patch.title.trim();
+  if (typeof patch.to === "string") {
+    const target = patch.to ? who(patch.to) : "";
+    if (target === null) throw new Error(`No one is called '${patch.to}'.`);
+    clean.to = target === "user" ? "" : target;
+  }
+  const task = store.updateTask(old.id, clean);
+  send({ op: "task", task });
+  if (task.to && task.to !== was) post({ from: by, to: task.to, text: `Task #${task.id} is yours now: ${task.title}${task.notes ? `\n${task.notes}` : ""}`, hop });
+  return task;
+}
+
+export function dropTask(id) {
+  store.removeTask(id);
+  send({ op: "task-removed", id });
+}
+
+function board() {
+  const open = store.listTasks().filter((t) => t.status !== "done");
+  return open.length ? open.map((t) => `#${t.id} [${t.status}] ${t.title} (for ${t.to || "no one yet"}, from ${t.by})`).join("\n") : "The board has no open tasks.";
+}
+
+function taskTool(r, name, input) {
+  if (name === "list_tasks") return { output: board(), label: "board" };
+  if (name === "add_task") {
+    const t = addTask({ title: input.title, notes: input.notes, to: input.to, by: r.data.name, hop: r.hop + 1 });
+    return { output: `Added task #${t.id}${t.to ? ` for ${t.to}` : ""}.`, label: `#${t.id} ${t.title}`, note: t.to ? `for ${t.to}` : "" };
+  }
+  const t = changeTask(input.id, { status: input.status }, r.data.name, r.hop + 1);
+  return { output: `Task #${t.id} is now ${t.status}.`, label: `#${t.id} ${t.title}`, note: t.status };
 }
 
 // pause
@@ -382,7 +433,7 @@ export async function wake(r) {
           const tool = addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || "", status: "running" }, true);
           ctx.tool = tool;
           try {
-            const out = await runTool(r.data, call.name, call.input, ctx);
+            const out = call.name.endsWith("_tasks") || call.name.endsWith("_task") ? taskTool(r, call.name, call.input) : await runTool(r.data, call.name, call.input, ctx);
             Object.assign(tool, { status: tool.status === "denied" ? "denied" : "done", label: out.label ?? tool.label, note: out.note || "", output: clean(out.output) });
             results.push({ id: call.id, name: call.name, output: out.output });
             if (out.files) send({ op: "files", agentId: r.data.id });

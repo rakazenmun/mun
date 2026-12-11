@@ -3,7 +3,7 @@ const token = document.querySelector('meta[name="mun-token"]').content;
 const main = document.getElementById("main");
 const sheet = document.getElementById("sheet");
 
-const app = { providers: [], keys: [], agents: [], chat: [], requests: [], view: null, live: null, seen: 0, asked: new Set() };
+const app = { providers: [], keys: [], agents: [], chat: [], requests: [], tasks: [], view: null, live: null, seen: 0, asked: new Set() };
 const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini" };
 const words = { idle: "Idle", working: "Working", waiting: "Waiting on you", paused: "Paused", error: "Error" };
 
@@ -59,6 +59,8 @@ function side() {
     : `<div class="none">None yet</div>`;
   const unread = app.chat.length - app.seen;
   document.getElementById("chat-count").textContent = unread > 0 && !hash.startsWith("#/chat") ? unread : "";
+  const open = app.tasks.filter((t) => t.status !== "done").length;
+  document.getElementById("task-count").textContent = open || "";
   const pillBtn = document.getElementById("req-pill");
   pillBtn.hidden = !app.requests.length;
   pillBtn.textContent = `${app.requests.length} request${app.requests.length === 1 ? "" : "s"} waiting`;
@@ -84,6 +86,41 @@ function agentsPage() {
           <div class="ctl" data-ctl="${a.id}">${controls(a, true)}</div></a>`).join("")}</div>`
       : `<div class="empty"><h2>No agents yet</h2><div>Each agent gets its own folder and asks you before going outside it.</div><button class="btn blue" data-act="add-agent">New Agent</button></div>`}
   </div>`;
+}
+
+// tasks
+const cols = { todo: "To do", doing: "Doing", done: "Done" };
+
+function taskHtml(t) {
+  const next = t.status === "todo" ? ["doing", "Start"] : t.status === "doing" ? ["done", "Done"] : ["todo", "Reopen"];
+  return `<div class="task" data-task="${t.id}">
+    <div class="title">${esc(t.title)}</div>
+    ${t.notes ? `<div class="notes md">${md(t.notes)}</div>` : ""}
+    <div class="meta tags"><span class="tag">${t.to === "everyone" ? "Everyone" : t.to ? esc(nick(t.to)) : "Unassigned"}</span><span class="muted">#${t.id} · from ${esc(nick(t.by))}</span></div>
+    <div class="ctl"><button class="btn small" data-act="move-task" data-task="${t.id}" data-to="${next[0]}">${next[1]}</button><button class="link red" data-act="drop-task" data-task="${t.id}">Remove</button></div>
+  </div>`;
+}
+
+function tasksPage() {
+  return `<div class="page">
+    <div class="head"><div><h1>Tasks</h1><div class="sub">Give work to an agent or to everyone and watch it move.</div></div>
+    <div class="tools"><button class="btn blue" data-act="add-task" ${app.agents.length ? "" : "disabled"}>New Task</button></div></div>
+    <div class="board">${Object.entries(cols).map(([k, name]) => {
+      const list = app.tasks.filter((t) => t.status === k);
+      return `<div class="col"><h3>${name}<span>${list.length}</span></h3>${list.map(taskHtml).join("") || `<div class="muted none">Nothing here</div>`}</div>`;
+    }).join("")}</div>
+  </div>`;
+}
+
+function taskSheet() {
+  openSheet(`<h2>New Task</h2><p>Everyone goes to the lead first, and the others step in when it's their part.</p>
+  <form data-form="task">
+    <label>Title</label><input name="title" autocomplete="off" placeholder="Write the parser">
+    <label>Notes</label><textarea name="notes" rows="3" placeholder="Anything they should know"></textarea>
+    <label>Assign to</label><select name="to"><option value="">No one yet</option><option value="everyone">Everyone</option>${app.agents.map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}</select>
+    <div class="err" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Task</button></div>
+  </form>`);
 }
 
 // live view
@@ -336,7 +373,8 @@ function render() {
   } else if (hash === "chat") {
     main.innerHTML = chatPage();
     scrollEnd(true);
-  } else if (hash === "keys") main.innerHTML = keysPage();
+  } else if (hash === "tasks") main.innerHTML = tasksPage();
+  else if (hash === "keys") main.innerHTML = keysPage();
   else main.innerHTML = agentsPage();
   side();
 }
@@ -398,6 +436,13 @@ function onEvent(p) {
   }
   if (p.op === "cleared") {
     if (app.live?.id === p.agentId) loadLive(p.agentId);
+    return;
+  }
+  if (p.op === "task" || p.op === "task-removed") {
+    app.tasks = app.tasks.filter((t) => t.id !== (p.task?.id || p.id));
+    if (p.task) app.tasks.push(p.task);
+    if (app.view === "tasks") render();
+    else side();
     return;
   }
   if (p.op === "chat") {
@@ -465,7 +510,10 @@ document.addEventListener("click", async (ev) => {
   const id = el.dataset.id || app.live?.id;
   if (el.closest("a")) ev.preventDefault();
   try {
-    if (act === "add-key") keySheet();
+    if (act === "add-task") taskSheet();
+    else if (act === "move-task") await api("PATCH", `/api/tasks/${el.dataset.task}`, { status: el.dataset.to });
+    else if (act === "drop-task") await api("DELETE", `/api/tasks/${el.dataset.task}`);
+    else if (act === "add-key") keySheet();
     else if (act === "add-agent") agentSheet(el.dataset.key);
     else if (act === "edit-agent") agentSheet(null, agentById(id));
     else if (act === "close") closeSheet();
@@ -530,6 +578,9 @@ document.addEventListener("submit", async (ev) => {
       Object.assign(app, await api("GET", "/api/state"));
       closeSheet();
       location.hash = `#/agent/${a.id}`;
+    } else if (kind === "task") {
+      await api("POST", "/api/tasks", data);
+      closeSheet();
     } else if (kind === "edit") {
       await api("PATCH", `/api/agents/${app.live.id}`, data);
       closeSheet();

@@ -34,6 +34,7 @@ const state = {
   rules: load("rules.json", {}),
   usage: load("usage.json", {}),
   chat: load("chat.json", []),
+  tasks: load("tasks.json", []),
 };
 
 // keys
@@ -146,4 +147,29 @@ export function pushChat(msg) {
   state.chat.push(msg);
   if (state.chat.length > 2000) state.chat.splice(0, state.chat.length - 2000);
   save("chat.json", state.chat);
+}
+
+// tasks
+export function listTasks() {
+  return state.tasks;
+}
+
+export function addTask({ title, notes, to, by }) {
+  const task = { id: newId().slice(0, 6), title, notes: notes || "", to: to || "", by, status: "todo", at: Date.now(), updated: Date.now() };
+  state.tasks.push(task);
+  save("tasks.json", state.tasks);
+  return task;
+}
+
+export function updateTask(id, patch) {
+  const task = state.tasks.find((t) => t.id === id);
+  if (!task) return null;
+  Object.assign(task, patch, { updated: Date.now() });
+  save("tasks.json", state.tasks);
+  return task;
+}
+
+export function removeTask(id) {
+  state.tasks = state.tasks.filter((t) => t.id !== id);
+  save("tasks.json", state.tasks);
 }

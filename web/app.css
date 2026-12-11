@@ -241,3 +241,16 @@ a.row:hover { background: var(--fill); }
   .live { grid-template-columns: 1fr; }
   .composer { left: 0; }
 }
+.board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.col { background: var(--fill); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; min-height: 120px; }
+.col h3 { margin: 2px 4px 2px; font-size: 13px; font-weight: 600; display: flex; justify-content: space-between; color: var(--ink2); }
+.col h3 span { font-weight: 500; }
+.col .none { padding: 4px; }
+.task { background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); padding: 12px; display: flex; flex-direction: column; gap: 6px; animation: pop 0.2s ease; }
+.task .title { font-weight: 600; }
+.task .notes { color: var(--ink2); font-size: 13px; }
+.task .meta { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.task .ctl { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
+.link.red { color: var(--red); font-size: 12.5px; }
+@keyframes pop { from { opacity: 0; transform: translateY(4px); } }
+@media (max-width: 900px) { .board { grid-template-columns: 1fr; } }

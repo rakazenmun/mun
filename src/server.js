@@ -46,7 +46,11 @@ export function start({ port = 4747 } = {}) {
       agents: agents.all(),
       chat: store.chatLog().slice(-500),
       requests: broker.list(),
+      tasks: store.listTasks(),
     })],
+    ["POST", /^\/api\/tasks$/, (b) => agents.addTask({ title: b.title, notes: b.notes, to: b.to })],
+    ["PATCH", /^\/api\/tasks\/(\w+)$/, (b, id) => agents.changeTask(id, b)],
+    ["DELETE", /^\/api\/tasks\/(\w+)$/, (b, id) => (agents.dropTask(id), {})],
     ["POST", /^\/api\/keys$/, (b) => {
       if (!providers.includes(b.provider)) throw new Error("Pick Anthropic, OpenAI or Gemini.");
       if (!b.secret || b.secret.trim().length < 10) throw new Error("Paste the full API key.");

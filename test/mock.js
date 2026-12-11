@@ -36,7 +36,8 @@ export function mockServer() {
       }
       if (req.url.startsWith("/v1/messages")) {
         const mine = Object.keys(queue.by).find((k) => body.system.includes(`You are ${k},`) && queue.by[k].length);
-        const next = mine ? queue.by[mine].shift() : queue.anthropic.shift();
+        let next = mine ? queue.by[mine].shift() : queue.anthropic.shift();
+        if (typeof next === "function") next = next(JSON.stringify(body.messages));
         if (next.fail) {
           res.writeHead(400, { "content-type": "application/json" });
           return res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: next.fail } }));
