@@ -44,7 +44,7 @@ export function explain(err, key, model) {
   const e = info?.error && typeof info.error === "object" ? info.error : info || {};
   const status = err.status || (typeof e.code === "number" ? e.code : 0);
   const kind = `${e.type || ""} ${e.status || ""} ${typeof e.code === "string" ? e.code : ""}`;
-  const text = String(e.message || err.message || "Something went wrong.");
+  const text = String(e.message || (typeof info?.error === "string" && info.error) || err.message || "Something went wrong.");
   const details = Array.isArray(e.details) ? e.details : [];
   const raw = info ? JSON.stringify(info, null, 2) : String(err.message || err);
   const out = (line, fix = "", until = 0) => ({ line, fix, until, raw });

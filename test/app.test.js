@@ -336,3 +336,61 @@ test("provider errors read as one plain line", async () => {
   const down = Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } });
   assert.equal(explain(down, { provider: "ollama", url: "http://localhost:11434" }, "qwen3").line, "Ollama isn't running at http://localhost:11434.");
 });
+
+test("ollama runs local models with tools, plain chat and downloads", async () => {
+  for (const a of (await api("GET", "/api/state")).body.agents) await api("DELETE", `/api/agents/${a.id}`);
+  const key = (await api("POST", "/api/keys", { provider: "ollama", url: mock.url })).body;
+  const state = (await api("GET", "/api/state")).body;
+  const k = state.keys.find((x) => x.id === key.id);
+  assert.equal(k.label, "Ollama");
+  assert.equal(state.settings.models.length, 6);
+  assert.deepEqual((await api("GET", `/api/keys/${key.id}/models`)).body.models, ["qwen3:8b", "tiny:1b"]);
+
+  const coder = (await api("POST", "/api/agents", { keyId: key.id, name: "Local", model: "qwen3:8b" })).body;
+  mock.queue.ollama.push(
+    [{ thinking: "write it" }, { tool: "write_file", input: { path: "a.txt", content: "local" } }],
+    [{ tool: "send_message", input: { to: "user", text: "wrote a.txt" } }],
+    [{ text: "" }],
+  );
+  await api("POST", "/api/chat", { to: "Local", text: "write a.txt" });
+  await until(async () => (await api("GET", "/api/state")).body.chat.some((m) => m.text === "wrote a.txt"));
+  assert.equal(fs.readFileSync(path.join(coder.folder, "a.txt"), "utf8"), "local");
+  const sent = mock.seen.filter((x) => x.url === "/api/chat").at(-1).body;
+  assert.equal(sent.messages.at(-1).role, "tool");
+  assert.equal(sent.options.num_ctx, 4096);
+
+  const tiny = (await api("POST", "/api/agents", { keyId: key.id, name: "Tiny", model: "tiny:1b" })).body;
+  mock.queue.ollama.push([{ text: "hello there" }]);
+  await api("POST", "/api/chat", { to: "Tiny", text: "hi" });
+  await until(async () => (await api("GET", "/api/state")).body.chat.some((m) => m.from === "Tiny" && m.to === "user" && m.text === "hello there"));
+  const ev = (await api("GET", `/api/agents/${tiny.id}`)).body.events;
+  assert.ok(ev.some((e) => e.type === "note" && e.text.startsWith("tiny:1b can't use tools")));
+  assert.ok(!ev.some((e) => e.type === "text"));
+  assert.ok(!mock.seen.filter((x) => x.url === "/api/chat").at(-1).body.tools);
+  assert.equal((await api("GET", "/api/state")).body.keys.find((x) => x.id === key.id).usage.requests, 0);
+
+  await api("POST", `/api/keys/${key.id}/pull`, { model: "gemma3:4b" });
+  await until(async () => (await api("GET", `/api/keys/${key.id}/models`)).body.models.includes("gemma3:4b"));
+
+  const down = (await api("POST", "/api/keys", { provider: "ollama", label: "Off", url: "http://127.0.0.1:9" })).body;
+  const off = (await api("POST", "/api/agents", { keyId: down.id, name: "Off", model: "qwen3:8b" })).body;
+  await api("POST", "/api/chat", { to: "Off", text: "hi" });
+  const err = await until(async () => (await api("GET", `/api/agents/${off.id}`)).body.events.find((e) => e.type === "error"));
+  assert.equal(err.text, "Ollama isn't running at http://127.0.0.1:9.");
+  assert.match(err.fix, /ollama serve/);
+});
+
+test("the memory cap keeps big ollama models out", async () => {
+  const k = (await api("GET", "/api/state")).body.keys.find((x) => x.provider === "ollama" && x.label === "Ollama");
+  mock.queue.tags.push("huge:70b");
+  mock.queue.sizes = { "huge:70b": 40e9 };
+  assert.equal((await api("PATCH", "/api/settings", { cap: 0 })).status, 400);
+  await api("PATCH", "/api/settings", { cap: 10 });
+  const big = (await api("POST", "/api/agents", { keyId: k.id, name: "Huge", model: "huge:70b" })).body;
+  await api("POST", "/api/chat", { to: "Huge", text: "hi" });
+  const err = await until(async () => (await api("GET", `/api/agents/${big.id}`)).body.events.find((e) => e.type === "error"));
+  assert.match(err.text, /^huge:70b needs about 50\.0 GB, .* more than fits under your 10\.0 GB memory cap\. Try qwen3:8b, or raise the cap in Settings\.$/);
+  const mem = (await api("GET", "/api/memory")).body;
+  assert.equal(mem.cap, 10e9);
+  assert.ok(mem.mun > 0);
+});

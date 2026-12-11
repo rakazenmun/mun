@@ -8,9 +8,11 @@ import { fileURLToPath } from "node:url";
 import * as store from "./store.js";
 import * as agents from "./agent.js";
 import * as broker from "./broker.js";
-import { bus, clean } from "./bus.js";
+import { bus, clean, send } from "./bus.js";
+import { explain } from "./errors.js";
 import { tree } from "./tools.js";
 import { provider, providers } from "./providers/index.js";
+import { picks, setCap } from "./providers/ollama.js";
 
 const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "web");
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -47,6 +49,7 @@ function json(res, code, data) {
 export function start({ port = 4747 } = {}) {
   const token = crypto.randomBytes(24).toString("hex");
   agents.boot();
+  setCap(store.settings().cap || 10);
 
   const routes = [
     ["GET", /^\/api\/state$/, () => ({
@@ -58,20 +61,52 @@ export function start({ port = 4747 } = {}) {
       chat: store.chatLog().slice(-500),
       requests: broker.list(),
       tasks: store.listTasks(),
-      settings: store.settings(),
+      settings: { models: picks, cap: 10, ...store.settings() },
+      memory: os.totalmem(),
     })],
-    ["PATCH", /^\/api\/settings$/, (b) => {
-      if (b.judge?.keyId && !store.getKey(b.judge.keyId)) throw new Error("Pick one of your keys.");
-      if (b.judge?.keyId && !String(b.judge.model || "").trim()) throw new Error("Pick a model for the checks.");
-      return store.setSettings({ judge: b.judge?.keyId ? { keyId: b.judge.keyId, model: b.judge.model.trim() } : null });
+    ["POST", /^\/api\/keys\/(\w+)\/pull$/, (b, id) => {
+      const key = store.getKey(id);
+      if (key?.provider !== "ollama") throw new Error("Only Ollama can download models.");
+      const model = String(b.model || "").trim();
+      if (!model) throw new Error("Give a model tag.");
+      const out = (p) => send({ op: "pull", keyId: id, model, ...p });
+      provider(key)
+        .pull(model, (d) => out({ status: d.status, total: d.total || 0, done: d.completed || 0 }))
+        .then(() => out({ status: "success", finished: true }))
+        .catch((err) => out({ status: "failed", finished: true, error: clean(explain(err, key, model).line) }));
+      return {};
+    }],
+    ["GET", /^\/api\/router$/, () => ({ log: store.listRoutes() })],
+    ["GET", /^\/api\/memory$/, async () => {
+      const list = [];
+      for (const k of store.listKeys().filter((k) => k.provider === "ollama")) list.push(...((await provider(store.getKey(k.id)).memory().catch(() => null))?.models || []));
+      return { mun: process.memoryUsage().rss, models: list, cap: (store.settings().cap || 10) * 1e9 };
+    }],
+    ["PATCH", /^\/api\/settings$/, async (b) => {
+      if (b.router?.keyId && !store.getKey(b.router.keyId)) throw new Error("Pick one of your keys.");
+      if (b.router?.keyId && !String(b.router.model || "").trim()) throw new Error("Pick a model for the router.");
+      if (Array.isArray(b.models)) return store.setSettings({ models: b.models.map((m) => ({ name: String(m.name), tag: String(m.tag).trim(), size: Number(m.size) || 0, note: String(m.note || "") })) });
+      if (b.cap !== undefined) {
+        const cap = Number(b.cap);
+        if (!(cap >= 1 && cap <= 1024)) throw new Error("Give the cap in GB, like 10.");
+        setCap(cap);
+        for (const k of store.listKeys().filter((k) => k.provider === "ollama")) await provider(store.getKey(k.id)).trim().catch(() => {});
+        return store.setSettings({ cap });
+      }
+      return store.setSettings({ router: b.router?.keyId ? { keyId: b.router.keyId, model: b.router.model.trim() } : null });
     }],
     ["POST", /^\/api\/tasks$/, (b) => agents.addTask({ title: b.title, notes: b.notes, to: b.to })],
     ["PATCH", /^\/api\/tasks\/(\w+)$/, (b, id) => agents.changeTask(id, b)],
     ["DELETE", /^\/api\/tasks\/(\w+)$/, (b, id) => (agents.dropTask(id), {})],
     ["POST", /^\/api\/keys$/, (b) => {
-      if (!providers.includes(b.provider)) throw new Error("Pick Anthropic, OpenAI or Gemini.");
+      if (!providers.includes(b.provider)) throw new Error("Pick Anthropic, OpenAI, Gemini or Ollama.");
+      if (b.provider === "ollama") {
+        const url = String(b.url || "").trim() || "http://localhost:11434";
+        if (!/^https?:\/\/[^\s/]+/.test(url)) throw new Error("Give Ollama's address, like http://localhost:11434.");
+        return { id: store.addKey({ provider: "ollama", label: b.label || "Ollama", url: url.replace(/\/+$/, "") }) };
+      }
       if (!b.secret || b.secret.trim().length < 10) throw new Error("Paste the full API key.");
-      return { id: store.addKey(b) };
+      return { id: store.addKey({ provider: b.provider, label: b.label, secret: b.secret }) };
     }],
     ["DELETE", /^\/api\/keys\/(\w+)$/, (b, id) => {
       if (store.listAgents().some((a) => a.keyId === id)) throw new Error("Remove or move this key's agents first.");

@@ -3,8 +3,8 @@ const token = document.querySelector('meta[name="mun-token"]').content;
 const main = document.getElementById("main");
 const sheet = document.getElementById("sheet");
 
-const app = { providers: [], keys: [], agents: [], chat: [], requests: [], tasks: [], view: null, live: null, seen: 0, asked: new Set() };
-const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini" };
+const app = { providers: [], keys: [], agents: [], chat: [], requests: [], tasks: [], view: null, live: null, seen: 0, asked: new Set(), pulls: {}, routes: null };
+const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama" };
 const words = { idle: "Idle", working: "Working", waiting: "Waiting on you", paused: "Paused", error: "Error", limit: "Waiting" };
 
 // helpers
@@ -83,7 +83,7 @@ function side() {
 // agents page
 function agentsPage() {
   if (!app.keys.length) {
-    return `<div class="page"><div class="empty"><h2>Add an API key to start</h2><div>Agents think with an Anthropic, OpenAI or Gemini key. Keys stay on this computer.</div><button class="btn blue" data-act="add-key">Add API Key</button></div></div>`;
+    return `<div class="page"><div class="empty"><h2>Add an API key to start</h2><div>Agents think with an Anthropic, OpenAI or Gemini key, or with Ollama on this computer. Keys stay on this computer.</div><button class="btn blue" data-act="add-key">Add API Key</button></div></div>`;
   }
   const req = app.requests[0];
   return `<div class="page">
@@ -280,24 +280,49 @@ function usageLine(k) {
   return k.provider === "ollama" ? tokens : `${k.usage.today.toLocaleString()} request${k.usage.today === 1 ? "" : "s"} today · ${tokens}`;
 }
 
-function checksHtml() {
-  const j = app.settings.judge;
-  const key = app.keys.find((k) => k.id === j?.keyId);
-  return `<section class="group"><div class="group-head"><h2>Step-in checks</h2><div class="tools"><button class="btn small" data-act="checks">Change</button></div></div>
-    <div class="list"><div class="row"><span class="grow">${key ? `${esc(key.label)} · <span class="mono">${esc(j.model)}</span>` : "Each agent's own key and model"}</span></div>
-    <div class="row muted">When agents read the group chat, each new message costs every other agent one short request to decide whether to step in. Pick a cheaper key or model for these if your limits run out.</div></div></section>`;
+const gbs = (n) => (n / 1e9).toFixed(1) + " GB";
+
+function modelsHtml(k, have) {
+  const cap = app.settings.cap * 1e9;
+  const row = (m, i) => {
+    const p = app.pulls[`${k.id} ${m.tag}`];
+    const got = have.includes(m.tag);
+    let end = `<button class="btn small" data-act="pull" data-key="${k.id}" data-model="${esc(m.tag)}">Pull</button>`;
+    if (got) end = `<span class="muted">Downloaded</span>`;
+    else if (p && !p.finished) end = `<span class="meter small" title="${esc(p.status)}"><span style="width:${p.total ? Math.round((p.done / p.total) * 100) : 0}%"></span></span>`;
+    else if (p?.error) end = `<span class="bad" title="${esc(p.error)}">Failed</span>${end}`;
+    return `<div class="row model"><div class="grow"><b>${esc(m.name)}</b> <span class="muted">${esc(m.note)}</span>
+      <div><input class="tag mono" data-tag="${i}" value="${esc(m.tag)}" spellcheck="false"><span class="muted">about ${gbs(m.size)}</span>${m.size * 1.25 > cap ? `<span class="bad">Too big for your ${app.settings.cap} GB memory cap</span>` : ""}</div></div>${end}</div>`;
+  };
+  const tags = app.settings.models.map((m) => m.tag);
+  const other = have.filter((t) => !tags.includes(t));
+  return `<div class="sub-head">Models</div>${app.settings.models.map(row).join("")}
+    ${other.length ? `<div class="sub-head">Other models</div>${other.map((t) => `<div class="row"><span class="grow mono">${esc(t)}</span><span class="muted">Downloaded</span></div>`).join("")}` : ""}`;
+}
+
+async function loadOllama(id) {
+  const box = $(`[data-models="${id}"]`, main);
+  if (!box) return;
+  const k = app.keys.find((x) => x.id === id);
+  try {
+    const { models } = await api("GET", `/api/keys/${id}/models`);
+    box.innerHTML = modelsHtml(k, models);
+  } catch (err) {
+    box.innerHTML = `<div class="row"><span class="grow">${esc(err.message)}</span></div>`;
+  }
 }
 
 function keysPage() {
   return `<div class="page">
-    <div class="head"><div><h1>API Keys</h1><div class="sub">Keys are saved only on this computer. Each key can run many agents.</div></div>
+    <div class="head"><div><h1>API Keys</h1><div class="sub">Keys are saved only on this computer. Each key, and Ollama, can run many agents.</div></div>
     <div class="tools"><button class="btn blue" data-act="add-key">Add API Key</button></div></div>
     ${app.keys.length ? app.keys.map((k) => {
       const mine = app.agents.filter((a) => a.keyId === k.id);
-      return `<section class="group"><div class="group-head"><h2>${esc(k.label)} <span class="tag">${names[k.provider]}</span> <span class="muted mono">${esc(k.hint)}</span></h2>
+      return `<section class="group"><div class="group-head"><h2>${esc(k.label)} <span class="tag">${names[k.provider]}</span> <span class="muted mono">${esc(k.provider === "ollama" ? k.url : k.hint)}</span></h2>
         <div class="tools"><span class="muted" data-usage="${k.id}">${usageLine(k)}</span><button class="btn small" data-act="add-agent" data-key="${k.id}">Add Agent</button><button class="btn small red" data-act="del-key" data-key="${k.id}">Remove</button></div></div>
+        ${k.provider === "ollama" ? `<div class="list" data-models="${k.id}"><div class="row muted">Loading models…</div></div>` : ""}
         <div class="list">${mine.length ? mine.map((a) => `<a class="row" href="#/agent/${a.id}"><span class="dot ${a.status}"></span><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span></span><span class="muted">${words[a.status]}</span><span class="chev">›</span></a>`).join("") : `<div class="row muted">No agents on this key yet.</div>`}</div></section>`;
-    }).join("") + checksHtml() : `<div class="empty"><h2>No keys yet</h2><div>Add an Anthropic, OpenAI or Gemini API key.</div><button class="btn blue" data-act="add-key">Add API Key</button></div>`}
+    }).join("") : `<div class="empty"><h2>No keys yet</h2><div>Add an Anthropic, OpenAI or Gemini API key, or connect Ollama.</div><button class="btn blue" data-act="add-key">Add API Key</button></div>`}
   </div>`;
 }
 
@@ -320,25 +345,77 @@ function keySheet() {
     <label>Provider</label><div class="seg" data-seg="provider">${app.providers.map((p, i) => `<button type="button" data-v="${p}" class="${i ? "" : "on"}">${names[p]}</button>`).join("")}</div>
     <input type="hidden" name="provider" value="${app.providers[0]}">
     <label>Name</label><input name="label" placeholder="Personal">
-    <label>API key</label><input name="secret" type="password" autocomplete="off" placeholder="Paste the key">
+    <div class="for-key"><label>API key</label><input name="secret" type="password" autocomplete="off" placeholder="Paste the key"></div>
+    <div class="for-ollama" hidden><label>Address</label><input name="url" autocomplete="off" value="http://localhost:11434"><div class="hint">Ollama needs no key. Its models run on this computer and cost nothing.</div></div>
     <div class="err" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Key</button></div>
   </form>`);
 }
 
-function checksSheet() {
-  const j = app.settings.judge;
-  openSheet(`<h2>Step-in checks</h2><p>These short yes-or-no requests decide whether an agent joins the group chat.</p>
-  <form data-form="checks">
-    <label>API key</label><select name="keyId"><option value="">Each agent's own key and model</option>${app.keys.map((k) => `<option value="${k.id}" ${k.id === j?.keyId ? "selected" : ""}>${esc(k.label)} · ${names[k.provider]}</option>`).join("")}</select>
-    <label>Model</label><input name="model" list="models" autocomplete="off" value="${esc(j?.model || "")}" placeholder="Pick or type a model"><datalist id="models"></datalist>
+function routerSheet() {
+  const r = app.settings.router;
+  openSheet(`<h2>Router</h2><p>One model decides which agents step in when someone writes to the group chat. A small fast model works best.</p>
+  <form data-form="router">
+    <label>API key</label><select name="keyId"><option value="">Default</option>${app.keys.map((k) => `<option value="${k.id}" ${k.id === r?.keyId ? "selected" : ""}>${esc(k.label)} · ${names[k.provider]}</option>`).join("")}</select>
+    <label>Model</label><input name="model" list="models" autocomplete="off" value="${esc(r?.model || "")}" placeholder="Pick or type a model"><datalist id="models"></datalist>
+    <div class="hint">Default is Granite on Ollama once it's downloaded, otherwise the lead's own model.</div>
     <div class="err" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Save</button></div>
   </form>`);
-  if (j?.keyId) loadModels(j.keyId);
+  if (r?.keyId) loadModels(r.keyId);
 }
 
-const starters = { anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], openai: [], gemini: [] };
+// settings page
+function routerName() {
+  const r = app.settings.router;
+  const key = app.keys.find((k) => k.id === r?.keyId);
+  return key ? `${esc(key.label)} · <span class="mono">${esc(r.model)}</span>` : "Default: Granite on Ollama once it's downloaded, otherwise the lead's own model";
+}
+
+function settingsPage() {
+  return `<div class="page">
+    <div class="head"><div><h1>Settings</h1><div class="sub">Saved on this computer.</div></div></div>
+    <section class="group"><div class="group-head"><h2>Router</h2><div class="tools"><a class="btn small" href="#/router">Log</a><button class="btn small" data-act="router">Change</button></div></div>
+      <div class="list"><div class="row"><span class="grow">${routerName()}</span></div>
+      <div class="row muted">One model reads each new group chat message and decides which agents step in. Every decision goes in the router log.</div></div></section>
+    <section class="group"><div class="group-head"><h2>Memory cap</h2></div>
+      <div class="list"><form class="row" data-form="cap"><span class="grow">Ollama models and mun together stay under</span><input name="cap" type="number" min="1" max="1024" step="1" value="${app.settings.cap}" class="num"><span>GB</span><button class="btn small">Save</button></form>
+      <div class="row" id="memory"><span class="muted">Checking…</span></div>
+      <div class="row muted">This computer has ${gbs(app.memory)} of memory. mun runs one big Ollama model at a time and won't load one that goes over the cap.</div></div></section>
+  </div>`;
+}
+
+async function loadMemory() {
+  const m = await api("GET", "/api/memory");
+  const box = document.getElementById("memory");
+  if (!box) return;
+  const used = m.mun + m.models.reduce((t, x) => t + x.size, 0);
+  box.innerHTML = `<div class="grow"><div class="meter ${used > m.cap ? "over" : ""}"><span style="width:${Math.min(100, (used / m.cap) * 100)}%"></span></div><div class="muted">${gbs(used)} of ${gbs(m.cap)} · mun ${gbs(m.mun)}${m.models.map((x) => ` · ${esc(x.name)} ${gbs(x.size)}`).join("")}</div></div>`;
+}
+
+// router page
+function routerPage() {
+  return `<div class="page">
+    <div class="head"><div><h1>Router</h1><div class="sub">${routerName()}</div></div><div class="tools"><button class="btn" data-act="router">Change</button></div></div>
+    <div class="routes" id="routes"><div class="muted">Loading…</div></div>
+  </div>`;
+}
+
+function routeHtml(e) {
+  return `<div class="route"><div class="top"><span class="who"><b class="${tint(e.from)}">${esc(nick(e.from))}</b> to ${esc(nick(e.to))}</span><span class="muted">${e.model ? `${esc(e.model)}${e.ms ? ` · ${(e.ms / 1000).toFixed(1)}s` : ""} · ` : ""}${new Date(e.at).toLocaleTimeString()}</span></div>
+    <div class="said">${esc(e.text)}</div>
+    ${e.decisions.map((d) => `<div class="pick ${d.yes ? "yes" : ""}"><span class="mark">${d.yes ? "Steps in" : "Quiet"}</span><b>${esc(d.name)}</b><span class="muted">${esc(d.reason)}</span></div>`).join("")}
+    ${e.error ? `<div class="pick"><span class="mark">No one</span><span class="muted">${esc(e.error)}</span></div>` : ""}
+    ${e.raw ? `<details><summary>Raw answer</summary><pre>${esc(e.raw)}</pre></details>` : ""}</div>`;
+}
+
+async function loadRoutes() {
+  app.routes = (await api("GET", "/api/router")).log;
+  const box = document.getElementById("routes");
+  if (box) box.innerHTML = app.routes.length ? app.routes.slice().reverse().map(routeHtml).join("") : `<div class="empty"><h2>No decisions yet</h2><div>They show up here when someone writes to everyone.</div></div>`;
+}
+
+const starters = { anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], openai: [], gemini: [], ollama: [] };
 
 function agentSheet(keyId, edit) {
   const key = app.keys.find((k) => k.id === (edit?.keyId || keyId)) || app.keys[0];
@@ -419,7 +496,16 @@ function render() {
     main.innerHTML = chatPage();
     scrollEnd(true);
   } else if (hash === "tasks") main.innerHTML = tasksPage();
-  else if (hash === "keys") main.innerHTML = keysPage();
+  else if (hash === "keys") {
+    main.innerHTML = keysPage();
+    for (const k of app.keys) if (k.provider === "ollama") loadOllama(k.id);
+  } else if (hash === "settings") {
+    main.innerHTML = settingsPage();
+    loadMemory().catch((e) => toast(e.message));
+  } else if (hash === "router") {
+    main.innerHTML = routerPage();
+    loadRoutes().catch((e) => toast(e.message));
+  }
   else main.innerHTML = agentsPage();
   side();
 }
@@ -449,6 +535,21 @@ function onEvent(p) {
     k.usage = p.usage;
     const el = $(`[data-usage="${k.id}"]`, main);
     if (el) el.textContent = usageLine(k);
+    return;
+  }
+  if (p.op === "pull") {
+    app.pulls[`${p.keyId} ${p.model}`] = p;
+    if (p.error) toast(p.error);
+    if (app.view === "keys") loadOllama(p.keyId);
+    return;
+  }
+  if (p.op === "route") {
+    if (!app.routes) return;
+    app.routes.push(p.entry);
+    const box = document.getElementById("routes");
+    if (!box) return;
+    if (app.routes.length === 1) box.innerHTML = "";
+    box.insertAdjacentHTML("afterbegin", routeHtml(p.entry));
     return;
   }
   if (p.op === "removed") {
@@ -556,6 +657,11 @@ document.addEventListener("click", async (ev) => {
   if (seg) {
     seg.parentElement.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === seg));
     $(`input[name="${seg.parentElement.dataset.seg}"]`, sheet).value = seg.dataset.v;
+    if (seg.parentElement.dataset.seg === "provider") {
+      $(".for-key", sheet).hidden = seg.dataset.v === "ollama";
+      $(".for-ollama", sheet).hidden = seg.dataset.v !== "ollama";
+      $('input[name="label"]', sheet).placeholder = seg.dataset.v === "ollama" ? "Ollama" : "Personal";
+    }
     return;
   }
   if (ev.target === sheet && !sheet.dataset.req) return closeSheet();
@@ -568,7 +674,12 @@ document.addEventListener("click", async (ev) => {
     else if (act === "move-task") await api("PATCH", `/api/tasks/${el.dataset.task}`, { status: el.dataset.to });
     else if (act === "drop-task") await api("DELETE", `/api/tasks/${el.dataset.task}`);
     else if (act === "add-key") keySheet();
-    else if (act === "checks") checksSheet();
+    else if (act === "router") routerSheet();
+    else if (act === "pull") {
+      app.pulls[`${el.dataset.key} ${el.dataset.model}`] = { status: "starting", total: 0, done: 0 };
+      await api("POST", `/api/keys/${el.dataset.key}/pull`, { model: el.dataset.model });
+      loadOllama(el.dataset.key);
+    }
     else if (act === "add-agent") agentSheet(el.dataset.key);
     else if (act === "edit-agent") agentSheet(null, agentById(id));
     else if (act === "menu") {
@@ -613,6 +724,24 @@ document.addEventListener("click", async (ev) => {
 
 document.getElementById("req-pill").onclick = showRequest;
 
+document.addEventListener("focusout", async (ev) => {
+  const el = ev.target;
+  if (!el.matches("input.tag")) return;
+  const models = app.settings.models.map((m) => ({ ...m }));
+  const m = models[el.dataset.tag];
+  if (!el.value.trim() || el.value.trim() === m.tag) return (el.value = m.tag);
+  m.tag = el.value.trim();
+  try {
+    Object.assign(app.settings, await api("PATCH", "/api/settings", { models }));
+    const id = el.closest("[data-models]").dataset.models;
+    loadOllama(id);
+  } catch (err) {
+    toast(err.message);
+  }
+});
+
+setInterval(() => app.view === "settings" && loadMemory().catch(() => {}), 5000);
+
 setInterval(() => {
   for (const el of document.querySelectorAll("[data-until]")) {
     const ms = el.dataset.until - Date.now();
@@ -647,9 +776,13 @@ document.addEventListener("submit", async (ev) => {
       Object.assign(app, await api("GET", "/api/state"));
       closeSheet();
       location.hash = `#/agent/${a.id}`;
-    } else if (kind === "checks") {
-      app.settings = await api("PATCH", "/api/settings", { judge: data.keyId ? { keyId: data.keyId, model: data.model } : null });
+    } else if (kind === "router") {
+      Object.assign(app.settings, await api("PATCH", "/api/settings", { router: data.keyId ? { keyId: data.keyId, model: data.model } : null }));
       closeSheet();
+      render();
+    } else if (kind === "cap") {
+      Object.assign(app.settings, await api("PATCH", "/api/settings", { cap: Number(data.cap) }));
+      toast(`Memory cap set to ${app.settings.cap} GB`);
       render();
     } else if (kind === "task") {
       await api("POST", "/api/tasks", data);

@@ -2,7 +2,7 @@ import http from "node:http";
 
 export function mockServer() {
   const seen = [];
-  const queue = { anthropic: [], openai: [], gemini: [], by: {}, check: () => "NO" };
+  const queue = { anthropic: [], openai: [], gemini: [], ollama: [], by: {}, check: () => "NO", tags: ["qwen3:8b", "tiny:1b"], caps: { "tiny:1b": ["completion"] } };
 
   const sse = (res, events) => {
     res.writeHead(200, { "content-type": "text/event-stream" });
@@ -24,6 +24,49 @@ export function mockServer() {
         }
         res.writeHead(200, { "content-type": "application/json" });
         return res.end(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: queue.check(body) }] }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 30, candidatesTokenCount: 1 } }));
+      }
+      if (req.url === "/api/tags") {
+        res.writeHead(200, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ models: queue.tags.map((name) => ({ name, size: queue.sizes?.[name] || 1e9 })) }));
+      }
+      if (req.url === "/api/ps") {
+        res.writeHead(200, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ models: [] }));
+      }
+      if (req.url === "/api/generate") {
+        res.writeHead(200, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ done: true }));
+      }
+      if (req.url === "/api/show") {
+        if (!queue.tags.includes(body.model)) {
+          res.writeHead(404, { "content-type": "application/json" });
+          return res.end(JSON.stringify({ error: `model '${body.model}' not found` }));
+        }
+        res.writeHead(200, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ capabilities: queue.caps[body.model] || ["completion", "tools", "thinking"] }));
+      }
+      if (req.url === "/api/pull") {
+        res.writeHead(200, { "content-type": "application/x-ndjson" });
+        for (const n of [0, 500, 1000]) res.write(JSON.stringify({ status: "pulling", total: 1000, completed: n }) + "\n");
+        queue.tags.push(body.model);
+        res.write(JSON.stringify({ status: "success" }) + "\n");
+        return res.end();
+      }
+      if (req.url === "/api/chat" && !body.stream) {
+        res.writeHead(200, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ message: { role: "assistant", content: queue.check(body) }, done: true, prompt_eval_count: 40, eval_count: 3 }));
+      }
+      if (req.url === "/api/chat") {
+        const next = queue.ollama.shift();
+        res.writeHead(200, { "content-type": "application/x-ndjson" });
+        for (const b of next) {
+          const message = { role: "assistant", content: b.text || "" };
+          if (b.thinking) message.thinking = b.thinking;
+          if (b.tool) message.tool_calls = [{ function: { name: b.tool, arguments: b.input } }];
+          res.write(JSON.stringify({ message, done: false }) + "\n");
+        }
+        res.write(JSON.stringify({ message: { role: "assistant", content: "" }, done: true, prompt_eval_count: 80, eval_count: 12 }) + "\n");
+        return res.end();
       }
       if (req.url.startsWith("/v1/models")) {
         res.writeHead(200, { "content-type": "application/json" });

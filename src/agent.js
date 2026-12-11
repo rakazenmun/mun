@@ -259,6 +259,8 @@ function inboxText(r) {
   const now = roster(r);
   r.room ||= r.inbox.some((m) => m.room);
   const lines = r.inbox.map((m) => `[chat] ${m.from === "user" ? "user" : m.from} to ${m.to === r.data.name ? "you" : m.to}: ${m.text}`);
+  const end = r.inbox.at(-1);
+  r.back = end.to === "everyone" ? "everyone" : end.from;
   r.hop = Math.max(...r.inbox.map((m) => m.hop), 0);
   r.inbox = [];
   setStatus(r, r.status);
@@ -455,6 +457,16 @@ export async function wake(r) {
         const res = await api.step({ model: r.data.model, system: systemPrompt(r), history: r.history, tools, signal, on });
         on("break");
         count(key, res.usage);
+        if (res.notools && r.warned !== r.data.model) {
+          r.warned = r.data.model;
+          addEvent(r, { type: "note", text: `${r.data.model} can't use tools, so it can only chat. Its replies go to whoever wrote to it. Pick a model with tool support to let it work with files and commands.` });
+        }
+        if (res.reply) {
+          ctx.message(r.back, res.reply);
+          addEvent(r, { type: "msg", dir: "out", from: r.data.name, to: who(r.back), text: res.reply });
+          log(r, { kind: "msg", dir: "out", from: r.data.name, to: who(r.back), text: res.reply });
+          r.last = `message to ${who(r.back) === "user" ? "you" : who(r.back)}`;
+        }
         if (!res.calls.length) break;
         waiting = res.calls;
         results = [];
