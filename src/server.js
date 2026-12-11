@@ -208,6 +208,12 @@ export function start({ port = 4747 } = {}) {
     ["DELETE", /^\/api\/agents\/(\w+)$/, (b, id) => (agents.remove(id), {})],
     ["POST", /^\/api\/agents\/(\w+)\/stop$/, (b, id) => (agents.stop(id), {})],
     ["POST", /^\/api\/agents\/(\w+)\/pause$/, (b, id) => (agents.pause(id), {})],
+    ["POST", /^\/api\/agents\/(\w+)\/screen\/control$/, (b, id) => (agents.control(id, b.on === true), {})],
+    ["POST", /^\/api\/agents\/(\w+)\/screen\/input$/, async (b, id) => {
+      if (!box.holding(id)) throw new Error("Take control first.");
+      await box.input(store.getAgentData(id), b);
+      return {};
+    }],
     ["POST", /^\/api\/agents\/(\w+)\/resume$/, (b, id) => (agents.resume(id), {})],
     ["POST", /^\/api\/agents\/(\w+)\/clear$/, (b, id) => (agents.clear(id), {})],
     ["DELETE", /^\/api\/agents\/(\w+)\/rules\/(\d+)$/, (b, id, i) => (store.removeRule(id, Number(i)), { rules: store.rulesFor(id) })],
@@ -255,6 +261,14 @@ export function start({ port = 4747 } = {}) {
       if (!f) return json(res, 404, { error: "Not found." });
       res.writeHead(200, { "content-type": f.image ? f.type : "application/octet-stream", "cache-control": "no-store", "content-security-policy": "default-src 'none'", "x-content-type-options": "nosniff" });
       return fs.createReadStream(f.file).pipe(res);
+    }
+
+    const scr = url.pathname.match(/^\/api\/agents\/(\w+)\/screen$/);
+    if (scr && req.method === "GET") {
+      if (url.searchParams.get("token") !== token) return json(res, 401, { error: "Reload the page." });
+      const a = store.getAgentData(scr[1]);
+      if (!a?.screen || !box.on()) return json(res, 404, { error: "This agent has no screen." });
+      return box.watchScreen(a, res).catch((err) => (res.headersSent ? res.end() : json(res, 500, { error: err.message })));
     }
 
     if (url.pathname.startsWith("/api/")) {

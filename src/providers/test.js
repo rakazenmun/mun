@@ -38,6 +38,7 @@ function plan(history) {
   const pal = from === "user" && others(history).find((n) => low.includes(n.toLowerCase()));
   if (pal) return { say: `I'll pass this to ${pal}.`, call: ["send_message", { to: pal, text: `The user asked: ${text}` }] };
   if (url) return { say: `I'll open ${url}.`, call: ["fetch_url", { url }] };
+  if (/\b(screen|click)\b/.test(low)) return { say: "I'll click the middle of my screen.", call: ["computer", { action: "click", x: 640, y: 400 }] };
   if (/\b(run|command)\b/.test(low)) return { say: "I'll run a small command.", call: ["run_command", { command: "echo hello from mun" }] };
   if (/\b(write|create|make|save)\b/.test(low)) return { say: "I'll write notes.md in my folder.", call: ["write_file", { path: "notes.md", content: `# Notes\n\n${text}\n` }] };
   if (/\b(delete|remove)\b/.test(low)) return { say: "I'll delete notes.md.", call: ["delete_file", { path: "notes.md" }] };
@@ -75,6 +76,7 @@ export function test() {
   }
 
   function addUser(history, text) {
+    if (text.startsWith("[screen]")) return;
     const last = history.at(-1);
     if (last?.role === "user") last.content += "\n" + text;
     else history.push({ role: "user", content: text });

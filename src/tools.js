@@ -34,6 +34,11 @@ export const tools = [
     params: { type: "object", properties: { command: { type: "string" }, reason: { type: "string" }, internet: { type: "boolean" } }, required: ["command", "reason"] },
   },
   {
+    name: "computer",
+    description: "Use your screen: a 1280x800 Linux desktop in your box with Firefox and a terminal. action is screenshot, click, double_click, right_click, move, drag (x,y to to_x,to_y), type (text), key (text like Return, ctrl+l, alt+Tab), scroll (x, y, direction up or down, amount) or wait (amount in seconds). x and y are pixels from the top left of the 1280x800 screen. Every action returns a new screenshot. Each screenshot costs tokens, so use files and commands when they can do the job. The user can watch and take control; your next action waits until they hand it back.",
+    params: { type: "object", properties: { action: { type: "string", enum: ["screenshot", "click", "double_click", "right_click", "move", "drag", "type", "key", "scroll", "wait"] }, x: { type: "number" }, y: { type: "number" }, to_x: { type: "number" }, to_y: { type: "number" }, text: { type: "string" }, direction: { type: "string", enum: ["up", "down"] }, amount: { type: "number" } }, required: ["action"] },
+  },
+  {
     name: "fetch_url",
     description: "GET a web page or API over http or https and return its text. Each website needs the user's permission, so give a reason.",
     params: { type: "object", properties: { url: { type: "string" }, reason: { type: "string" } }, required: ["url", "reason"] },
@@ -184,6 +189,14 @@ export async function runTool(agent, name, input, ctx) {
     else fs.unlinkSync(spot.full);
     done();
     return { output: `Deleted ${spot.show}.`, label: spot.show, files: true };
+  }
+
+  if (name === "computer") {
+    if (!box.on() || !agent.screen) throw new Error("This agent has no screen. The user can turn it on in the agent's settings once boxes are on.");
+    const { image, waited } = await box.act(agent, input);
+    if (waited) return { output: `The user took control of your screen and has handed it back, so ${input.action === "screenshot" ? "here is" : "your action was skipped. Here is"} the screen now.`, label: "after the user", image };
+    const what = input.action === "type" ? `type "${String(input.text || "").slice(0, 40)}"` : input.action === "key" ? `key ${input.text}` : ["screenshot", "wait"].includes(input.action) ? input.action : `${input.action.replace("_", " ")} ${Math.round(input.x || 0)},${Math.round(input.y || 0)}`;
+    return { output: `Done: ${what}. The screenshot follows, scaled to 1024x640; give x and y on the 1280x800 screen.`, label: what, image };
   }
 
   if (name === "run_command" && box.on() && !agent.full) {

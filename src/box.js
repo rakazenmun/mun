@@ -23,6 +23,14 @@ function set(patch) {
 }
 
 const image = () => process.env.MUN_BOX_IMAGE || store.settings().boxImage || "docker.io/library/node:22-bookworm-slim";
+const desk = () => process.env.MUN_DESKTOP_IMAGE || "mun-desktop:1";
+const recipe = `FROM docker.io/library/debian:bookworm-slim
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends xvfb openbox xdotool ffmpeg imagemagick firefox-esr xterm fonts-dejavu-core ca-certificates curl git python3 nodejs npm && rm -rf /var/lib/apt/lists/*
+ENV DISPLAY=:1
+`;
+const startDesk = "Xvfb :1 -screen 0 1280x800x24 -nolisten tcp & sleep 1; openbox & xterm & exec sleep infinity";
+export const W = 1280;
+export const H = 800;
 const mem = () => Math.round((Number(store.settings().boxMemory) || 1) * 1024);
 
 function which(name) {
@@ -149,8 +157,22 @@ export function ready() {
   return starting;
 }
 
+async function build() {
+  const has = await sh(["image", "inspect", desk()]);
+  if (has.code === 0) return;
+  const dir = path.join(store.home, "desktop");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "Dockerfile"), recipe);
+  set({ status: "building" });
+  try {
+    await must(["build", "-t", desk(), inside(dir)], { timeout: 1800000 });
+  } finally {
+    set({ status: "ready" });
+  }
+}
+
 function name(agent) {
-  const tag = crypto.createHash("sha1").update(`${agent.folder}|${mem()}|${image()}`).digest("hex").slice(0, 6);
+  const tag = crypto.createHash("sha1").update(`${agent.folder}|${mem()}|${agent.screen ? desk() : image()}`).digest("hex").slice(0, 6);
   return `mun-${agent.id}-${tag}`;
 }
 
@@ -169,7 +191,8 @@ async function up(agent) {
   const rows = now.out.split("\n").map((l) => l.trim().split(/\s+/)).filter((r) => r[0]);
   for (const [n] of rows) if (n !== want) await sh(["rm", "-f", n]);
   const mine = rows.find((r) => r[0] === want);
-  if (!mine) await must(["run", "-d", "--name", want, "--network", "none", ...base(agent), image(), "sleep", "infinity"]);
+  if (!mine && agent.screen) await build();
+  if (!mine) await must(["run", "-d", "--name", want, "--network", "none", ...base(agent), ...(agent.screen ? [desk(), "sh", "-c", startDesk] : [image(), "sleep", "infinity"])]);
   else if (!/running|up/i.test(mine[1] || "")) await must(["start", want]);
   return want;
 }
@@ -180,7 +203,7 @@ export async function run(agent, command, { signal, net = false } = {}) {
     const n = `mun-${agent.id}-net`;
     await ready();
     await sh(["rm", "-f", n]);
-    res = await sh(["run", "--rm", "--name", n, ...base(agent), image(), "sh", "-c", command], { signal, on: () => spawn(engine()[0], [...engine().slice(1), "rm", "-f", n]) });
+    res = await sh(["run", "--rm", "--name", n, ...base(agent), agent.screen ? desk() : image(), "sh", "-c", command], { signal, on: () => spawn(engine()[0], [...engine().slice(1), "rm", "-f", n]) });
   } else {
     const n = await up(agent);
     res = await sh(["exec", "-w", "/work", n, "sh", "-c", command], { signal, on: () => spawn(engine()[0], [...engine().slice(1), "restart", "-t", "0", n]) });
@@ -250,3 +273,102 @@ export function shutdown() {
 }
 
 process.on("exit", shutdown);
+
+// screen
+const held = new Set();
+const streams = new Map();
+
+export const holding = (id) => held.has(id);
+export function hold(id, on) {
+  if (on) held.add(id);
+  else held.delete(id);
+  send({ op: "screen", agentId: id, held: on });
+}
+
+const keyName = (k) => {
+  if (!/^[\w+-]{1,40}$/.test(String(k))) throw new Error("Give key names like Return, ctrl+l or alt+Tab.");
+  return String(k);
+};
+const px = (n, max) => String(Math.max(0, Math.min(max - 1, Math.round(Number(n) || 0))));
+
+function moves(input) {
+  const at = ["mousemove", px(input.x, W), px(input.y, H)];
+  switch (input.action) {
+    case "click": return [...at, "click", "1"];
+    case "double_click": return [...at, "click", "--repeat", "2", "1"];
+    case "right_click": return [...at, "click", "3"];
+    case "move": return at;
+    case "drag": return [...at, "mousedown", "1", "mousemove", px(input.to_x, W), px(input.to_y, H), "mouseup", "1"];
+    case "type": return ["type", "--delay", "20", "--", String(input.text || "")];
+    case "key": return ["key", "--clearmodifiers", keyName(input.text)];
+    case "scroll": return [...at, "click", "--repeat", String(Math.min(20, Number(input.amount) || 3)), input.direction === "up" ? "4" : "5"];
+    default: return null;
+  }
+}
+
+export async function look(agent) {
+  const n = await up(agent);
+  const res = await sh(["exec", n, "sh", "-c", "import -window root -resize 1024x640 -quality 70 jpg:- | base64 | tr -d '\\n'"], { timeout: 30000 });
+  if (res.code !== 0 || !res.out) throw new Error("Couldn't take a screenshot. The screen may still be starting, so wait and try again.");
+  return { type: "image/jpeg", data: res.out.trim() };
+}
+
+export async function act(agent, input) {
+  const waited = held.has(agent.id);
+  while (held.has(agent.id)) await new Promise((r) => setTimeout(r, 500));
+  if (waited && input.action !== "screenshot") return { waited, image: await look(agent) };
+  const n = await up(agent);
+  if (input.action === "wait") await new Promise((r) => setTimeout(r, Math.min(10, Number(input.amount) || 2) * 1000));
+  else if (input.action !== "screenshot") {
+    const args = moves(input);
+    if (!args) throw new Error("action is one of screenshot, click, double_click, right_click, move, drag, type, key, scroll, wait.");
+    const res = await sh(["exec", n, "xdotool", ...args], { timeout: 30000 });
+    if (res.code !== 0) throw new Error(res.out.trim() || "That action failed.");
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  return { waited, image: await look(agent) };
+}
+
+export async function input(agent, ev) {
+  const n = await up(agent);
+  const args = ev.type === "key" ? ["key", "--clearmodifiers", keyName(ev.key)] : moves({ action: ev.button === 2 ? "right_click" : ev.double ? "double_click" : "click", x: ev.x, y: ev.y });
+  await sh(["exec", n, "xdotool", ...args], { timeout: 10000 });
+}
+
+export async function watchScreen(agent, res) {
+  let s = streams.get(agent.id);
+  if (!s) {
+    const n = await up(agent);
+    const cmd = engine();
+    const child = spawn(cmd[0], [...cmd.slice(1), "exec", n, "ffmpeg", "-loglevel", "quiet", "-f", "x11grab", "-framerate", "4", "-video_size", `${W}x${H}`, "-i", ":1", "-vf", "scale=960:600", "-f", "mjpeg", "-q:v", "7", "-"], { windowsHide: true });
+    s = { child, views: new Set(), buf: Buffer.alloc(0) };
+    streams.set(agent.id, s);
+    child.stdout.on("data", (d) => {
+      s.buf = Buffer.concat([s.buf, d]);
+      let end;
+      while ((end = s.buf.indexOf(Buffer.from([0xff, 0xd9]))) !== -1) {
+        const frame = s.buf.subarray(0, end + 2);
+        s.buf = s.buf.subarray(end + 2);
+        const start = frame.indexOf(Buffer.from([0xff, 0xd8]));
+        if (start === -1) continue;
+        const jpg = frame.subarray(start);
+        for (const v of s.views) v.write(`--frame\r\ncontent-type: image/jpeg\r\ncontent-length: ${jpg.length}\r\n\r\n`), v.write(jpg), v.write("\r\n");
+      }
+    });
+    child.on("close", () => {
+      streams.delete(agent.id);
+      for (const v of s.views) v.end();
+    });
+  }
+  res.writeHead(200, { "content-type": "multipart/x-mixed-replace; boundary=frame", "cache-control": "no-store" });
+  s.views.add(res);
+  res.on("close", () => {
+    s.views.delete(res);
+    if (!s.views.size) {
+      try {
+        s.child.kill();
+      } catch {}
+      sh(["exec", (name(agent)), "pkill", "-f", "x11grab"]);
+    }
+  });
+}

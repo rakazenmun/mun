@@ -212,7 +212,7 @@ export function place(folder) {
   return fs.realpathSync(full);
 }
 
-export function addAgent({ keyId, name, model, role, folder, full, think, cap, project = "main" }) {
+export function addAgent({ keyId, name, model, role, folder, full, think, cap, screen, project = "main" }) {
   const id = newId();
   if (!folder?.trim()) {
     const base = slug(name);
@@ -221,7 +221,7 @@ export function addAgent({ keyId, name, model, role, folder, full, think, cap, p
     let n = 2;
     while (fs.existsSync(folder)) folder = path.join(box, `${base}-${n++}`);
   }
-  const agent = { id, keyId, name: name.trim(), model, role: role || "", folder: place(folder), full: full === true, think: ["off", "low", "medium", "high"].includes(think) ? think : "medium", cap: Number(cap) > 0 ? Number(cap) : 0, project, added: Date.now() };
+  const agent = { id, keyId, name: name.trim(), model, role: role || "", folder: place(folder), full: full === true, think: ["off", "low", "medium", "high"].includes(think) ? think : "medium", cap: Number(cap) > 0 ? Number(cap) : 0, screen: screen === true, project, added: Date.now() };
   state.agents.push(agent);
   save("agents.json", state.agents);
   return agent;

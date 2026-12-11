@@ -73,7 +73,7 @@ function lead(p) {
 
 export function summary(r) {
   const key = store.getKey(r.data.keyId);
-  return { ...r.data, lead: lead(pid(r)) === r, paused: !!r.paused, provider: key?.provider, keyLabel: key?.label, status: r.status, last: r.last, queued: r.inbox.length, until: r.until || 0, spent: r.spend.total };
+  return { ...r.data, lead: lead(pid(r)) === r, paused: !!r.paused, provider: key?.provider, keyLabel: key?.label, status: r.status, held: box.holding(r.data.id), last: r.last, queued: r.inbox.length, until: r.until || 0, spent: r.spend.total };
 }
 
 function sendAll() {
@@ -401,6 +401,15 @@ function inboxText(r) {
   return { text: lines.join("\n"), images };
 }
 
+function prune(history) {
+  const shots = history.filter((m) => JSON.stringify(m).includes("[screen] The screenshot"));
+  for (const m of shots.slice(0, -2)) {
+    if (Array.isArray(m.content)) m.content = m.content.filter((p) => p.type !== "image" && p.type !== "input_image");
+    if (Array.isArray(m.parts)) m.parts = m.parts.filter((p) => !p.inlineData);
+    delete m.images;
+  }
+}
+
 function systemPrompt(r) {
   const a = r.data;
   return [
@@ -475,6 +484,14 @@ function halt(r) {
   if (!r.paused) return;
   setStatus(r, "paused");
   return new Promise((done) => (r.release = done));
+}
+
+export function control(id, on) {
+  const r = runners.get(id);
+  box.hold(id, on);
+  send({ op: "agent", agent: summary(r) });
+  addEvent(r, { type: "note", text: on ? "You took control of the screen. Its next screen action waits for you." : "You handed the screen back." });
+  log(r, { kind: "note", text: on ? "The user took control of the screen." : "The user handed the screen back." });
 }
 
 export function pause(id) {
@@ -603,7 +620,7 @@ export async function wake(r) {
           break run;
         }
         said = null;
-        const res = await api.step({ model: r.data.model, system: systemPrompt(r), history: r.history, tools, signal, on, think: r.data.think || "medium", cacheKey: r.data.id });
+        const res = await api.step({ model: r.data.model, system: systemPrompt(r), history: r.history, tools: tools.filter((t) => t.name !== "computer" || (r.data.screen && box.on())), signal, on, think: r.data.think || "medium", cacheKey: r.data.id });
         on("break");
         count(key, r.data.model, res.usage, r);
         if (res.notools && r.warned !== r.data.model) {
@@ -628,6 +645,7 @@ export async function wake(r) {
         }
         waiting = res.calls;
         results = [];
+        const shots = [];
         for (const call of res.calls) {
           await wait();
           if (call.name === "send_message") {
@@ -651,6 +669,7 @@ export async function wake(r) {
             const out = call.name.endsWith("_tasks") || call.name.endsWith("_task") ? taskTool(r, call.name, call.input) : await runTool(r.data, call.name, call.input, ctx);
             Object.assign(tool, { status: tool.status === "denied" ? "denied" : "done", label: out.label ?? tool.label, note: out.note || "", output: clean(out.output) });
             results.push({ id: call.id, name: call.name, output: out.output });
+            if (out.image) shots.push(out.image);
             if (out.files) send({ op: "files", agentId: r.data.id });
           } catch (err) {
             const text = signal.aborted ? "Stopped by the user." : clean(err.message);
@@ -663,6 +682,10 @@ export async function wake(r) {
         }
         waiting = [];
         api.addResults(r.history, results);
+        if (shots.length) {
+          api.addUser(r.history, "[screen] The screenshot from your last action.", shots.slice(-1));
+          prune(r.history);
+        }
         if (!r.inbox.length && res.calls.every((c) => c.name === "send_message") && results.every((x) => !x.isError)) break;
         if (r.inbox.length) {
           const box = inboxText(r);
@@ -748,6 +771,7 @@ export function edit(id, patch) {
   if (patch.keyId && store.getKey(patch.keyId)) clean.keyId = patch.keyId;
   if (patch.folder?.trim()) clean.folder = store.place(patch.folder);
   if (typeof patch.full === "boolean") clean.full = patch.full;
+  if (typeof patch.screen === "boolean") clean.screen = patch.screen;
   if (levels.includes(patch.think)) clean.think = patch.think;
   if (typeof patch.lead === "boolean" && !clean.project) clean.lead = patch.lead;
   if (patch.cap !== undefined) clean.cap = Number(patch.cap) > 0 ? Number(patch.cap) : 0;
