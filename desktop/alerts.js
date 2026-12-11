@@ -5,7 +5,7 @@ import * as store from "../src/store.js";
 const waiting = new Set();
 const was = new Map();
 
-const asks = { web: (r) => `wants to reach ${r.target}`, command: () => "wants to run a command" };
+const asks = { web: (r) => `wants to reach ${r.target}`, command: () => "wants to run a command", net: () => "wants the internet for a command" };
 const cut = (s) => (s.length > 140 ? s.slice(0, 139) + "…" : s);
 
 export function alerts(show) {

@@ -293,7 +293,7 @@ function filesHtml(files, fresh = new Set()) {
 
 function rulesHtml(rules) {
   if (!rules.length) return `<div class="muted">Nothing yet. "Allow always" answers show up here.</div>`;
-  const kinds = { path: "Path", web: "Site", command: "Command" };
+  const kinds = { path: "Path", web: "Site", command: "Command", net: "Internet" };
   return rules.map((r, i) => `<div class="rule"><div class="what"><div class="kind">${kinds[r.kind]}</div><div class="mono val" data-act="expand" title="${esc(short(r.target))}">${esc(short(r.target))}</div></div><button class="link" data-act="drop-rule" data-i="${i}">Remove</button></div>`).join("");
 }
 
@@ -405,7 +405,7 @@ function logPage(id) {
   </div>`;
 }
 
-const asks = { path: "path", web: "site", command: "command" };
+const asks = { path: "path", web: "site", command: "command", net: "internet" };
 
 function logHtml(e) {
   const t = new Date(e.at);
@@ -601,8 +601,12 @@ function settingsPage() {
       <div class="row muted" id="router-note">Automatic uses Granite once it's downloaded in Local Models, otherwise the lead's own model. Every decision goes in the router log.</div></div></section>
     ${window.mun ? `<section class="group"><div class="group-head"><h2>Alerts</h2></div>
       <div class="list"><label class="row check"><span class="grow">Tell me when an agent needs my OK, messages me, hits an error or reaches its budget, while mun is in the background</span><input type="checkbox" data-alerts ${app.settings.alerts === false ? "" : "checked"}></label></div></section>` : ""}
+    <section class="group"><div class="group-head"><h2>Sandbox</h2></div>
+      <div class="list"><form class="row" data-form="box"><span class="grow">Run agent commands in a Linux box that holds only their folder, with no internet</span><label class="check"><input type="checkbox" name="boxes" ${app.settings.boxes ? "checked" : ""}>On</label><input name="boxMemory" type="number" min="0.25" max="16" step="0.25" value="${app.settings.boxMemory || 1}" class="num"><span>GB each</span><button class="btn small">Save</button></form>
+      <div class="row" id="box">${boxHtml()}</div>
+      <div class="row muted">${{ darwin: "On a Mac, mun runs one small Linux VM with Apple's virtualization (through Lima). The first setup downloads about 1 GB.", win32: "On Windows, mun uses WSL2 with Podman. The first setup may ask you to restart.", linux: "On Linux, mun uses Docker or Podman." }[app.box.system] || ""} Agents with full access still run commands on this computer.</div></div></section>
     <section class="group"><div class="group-head"><h2>Memory cap</h2></div>
-      <div class="list"><form class="row" data-form="cap"><span class="grow">Ollama models and mun together stay under</span><input name="cap" type="number" min="1" max="1024" step="1" value="${app.settings.cap}" class="num"><span>GB</span><button class="btn small">Save</button></form>
+      <div class="list"><form class="row" data-form="cap"><span class="grow">Ollama models, boxes and mun together stay under</span><input name="cap" type="number" min="1" max="1024" step="1" value="${app.settings.cap}" class="num"><span>GB</span><button class="btn small">Save</button></form>
       <div class="row" id="memory"><span class="muted">Checking…</span></div>
       <div class="row muted">This computer has ${gbs(app.memory)} of memory. mun runs one big Ollama model at a time and won't load one that goes over the cap.</div></div></section>
   </div>`;
@@ -623,12 +627,27 @@ async function routerModels(keyId) {
   pick.innerHTML = list.length ? list.map((m) => `<option ${m === want ? "selected" : ""}>${esc(m)}</option>`).join("") : `<option value="">No models yet</option>`;
 }
 
+function boxHtml() {
+  const b = app.box;
+  if (!app.settings.boxes) return `<span class="muted">Off. Commands run on this computer and need your OK each time.</span>`;
+  const line = {
+    off: "Starting…",
+    starting: "Starting the Linux VM…",
+    downloading: "Downloading Lima…",
+    pulling: "Downloading the box image…",
+    ready: `Ready. ${b.boxes.length} box${b.boxes.length === 1 ? "" : "es"} running. Commands run without asking; the internet needs your OK.`,
+    error: b.error,
+  }[b.status];
+  return `<span class="grow ${b.status === "error" ? "danger" : ""}">${esc(line || "")}</span>${b.status === "error" ? `<button class="btn small" data-act="box-setup">Try Again</button>` : ""}`;
+}
+
 async function loadMemory() {
   const m = await api("GET", "/api/memory");
   const box = document.getElementById("memory");
   if (!box) return;
-  const used = m.mun + m.models.reduce((t, x) => t + x.size, 0);
-  box.innerHTML = `<div class="grow"><div class="meter ${used > m.cap ? "over" : ""}"><span style="width:${Math.min(100, (used / m.cap) * 100)}%"></span></div><div class="muted">${gbs(used)} of ${gbs(m.cap)} · mun ${gbs(m.mun)}${m.models.map((x) => ` · ${esc(x.name)} ${gbs(x.size)}`).join("")}</div></div>`;
+  const boxes = m.boxes.reduce((t, x) => t + x.size, 0);
+  const used = m.mun + m.models.reduce((t, x) => t + x.size, 0) + m.vm + boxes;
+  box.innerHTML = `<div class="grow"><div class="meter ${used > m.cap ? "over" : ""}"><span style="width:${Math.min(100, (used / m.cap) * 100)}%"></span></div><div class="muted">${gbs(used)} of ${gbs(m.cap)} · mun ${gbs(m.mun)}${m.vm ? ` · Linux VM ${gbs(m.vm)}` : ""}${m.boxes.length ? ` · ${m.boxes.length} box${m.boxes.length === 1 ? "" : "es"} ${gbs(boxes)}` : ""}${m.models.map((x) => ` · ${esc(x.name)} ${gbs(x.size)}`).join("")}</div></div>`;
 }
 
 // router page
@@ -709,16 +728,18 @@ function showErr(text) {
 function askLine(r) {
   if (r.kind === "web") return `wants to reach ${r.target}`;
   if (r.kind === "command") return "wants to run a command";
+  if (r.kind === "net") return "wants the internet for a command";
   return `wants to ${r.detail || "use"} outside its folder`;
 }
 
 function showRequest() {
   const r = app.requests[0];
   if (!r || !sheet.hidden) return;
-  const what = { web: "Website", command: "Command", path: "Path" }[r.kind];
+  const what = { web: "Website", command: "Command", path: "Path", net: "Command" }[r.kind];
   openSheet(`<h2>${esc(r.agent)} ${esc(askLine(r))}</h2><p>It's paused until you answer.</p>
-  <dl><dt>${what}</dt><dd class="mono">${esc(r.target)}</dd>${r.kind === "web" && r.detail ? `<dt>URL</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd><dt>Agent</dt><dd>${esc(r.agent)}</dd></dl>
+  <dl><dt>${what}</dt><dd class="mono">${esc(r.kind === "net" ? r.detail : r.target)}</dd>${r.kind === "web" && r.detail ? `<dt>URL</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd><dt>Agent</dt><dd>${esc(r.agent)}</dd></dl>
   ${r.kind === "command" ? `<div class="warn">Commands run with your user's access, so they can reach outside the folder.</div>` : ""}
+  ${r.kind === "net" ? `<div class="muted">It runs in ${esc(r.agent)}'s box, which only holds its folder. Allow Always lets every command it runs reach the internet.</div>` : ""}
   ${r.kind === "path" ? `<div class="muted">Allow always covers this path and everything inside it, for ${esc(r.agent)} only.</div>` : ""}
   <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny">Deny</button><button class="btn" data-act="answer" data-c="always">Allow Always</button><button class="btn blue" data-act="answer" data-c="once">Allow Once</button></div>`);
   sheet.dataset.req = r.id;
@@ -818,6 +839,12 @@ function onEvent(p) {
     app.pulls[`${p.keyId} ${p.model}`] = p;
     if (p.error) toast(p.error);
     if (app.view === "keys" || app.view === "local") loadOllama(p.keyId);
+    return;
+  }
+  if (p.op === "box") {
+    app.box = p.box;
+    const row = document.getElementById("box");
+    if (row) row.innerHTML = boxHtml();
     return;
   }
   if (p.op === "local") {
@@ -1037,6 +1064,7 @@ document.addEventListener("click", async (ev) => {
       el.textContent = "Copied";
       setTimeout(() => (el.textContent = "Copy"), 1200);
     }
+    else if (act === "box-setup") app.box = await api("POST", "/api/box");
     else if (act === "review") showRequest();
     else if (act === "answer") {
       const rid = el.parentElement.dataset.req;
@@ -1122,6 +1150,10 @@ document.addEventListener("submit", async (ev) => {
     } else if (kind === "router") {
       Object.assign(app.settings, await api("PATCH", "/api/settings", { router: data.keyId ? { keyId: data.keyId, model: data.model } : null }));
       toast(data.keyId ? `The router now uses ${data.model}` : "The router is back to automatic");
+      render();
+    } else if (kind === "box") {
+      Object.assign(app.settings, await api("PATCH", "/api/settings", { boxes: data.boxes === "on", boxMemory: Number(data.boxMemory) }));
+      toast(app.settings.boxes ? `Boxes on, ${app.settings.boxMemory} GB each` : "Boxes off");
       render();
     } else if (kind === "cap") {
       Object.assign(app.settings, await api("PATCH", "/api/settings", { cap: Number(data.cap) }));
