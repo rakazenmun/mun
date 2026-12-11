@@ -7,10 +7,12 @@ import { tools, runTool } from "./tools.js";
 import { provider } from "./providers/index.js";
 import { explain } from "./errors.js";
 import { picks } from "./providers/ollama.js";
+import { cost } from "./prices.js";
 
 const MAX_HOP = 6;
 const MAX_STEPS = 40;
 const MAX_TALK = 12;
+const levels = ["off", "low", "medium", "high"];
 const runners = new Map();
 const holds = new Map();
 let talk = 0;
@@ -43,6 +45,7 @@ function make(data) {
     running: false,
     abort: null,
     seq: all.at(-1)?.n || 0,
+    spend: JSON.parse(load(path.join(dir, "spend.json"), "null")) || { total: blank(), runs: [] },
   };
   runners.set(data.id, r);
   return r;
@@ -63,7 +66,7 @@ function lead() {
 
 export function summary(r) {
   const key = store.getKey(r.data.keyId);
-  return { ...r.data, lead: lead() === r, paused: !!r.paused, provider: key?.provider, keyLabel: key?.label, status: r.status, last: r.last, queued: r.inbox.length, until: r.until || 0 };
+  return { ...r.data, lead: lead() === r, paused: !!r.paused, provider: key?.provider, keyLabel: key?.label, status: r.status, last: r.last, queued: r.inbox.length, until: r.until || 0, spent: r.spend.total };
 }
 
 function sendAll() {
@@ -121,8 +124,23 @@ function saveHistory(r) {
 }
 
 // limits
-function count(key, usage) {
-  send({ op: "usage", keyId: key.id, usage: store.addUsage(key.id, usage.input, usage.output, key.provider !== "ollama") });
+const blank = () => ({ input: 0, cached: 0, written: 0, output: 0, cost: 0, priced: true });
+
+function add(to, u) {
+  for (const k of ["input", "cached", "written", "output"]) to[k] += u[k] || 0;
+  if (u.cost === null) to.priced = false;
+  else to.cost += u.cost;
+}
+
+function count(key, model, usage, r) {
+  const u = { ...usage, cost: cost(key.provider, model, usage) };
+  send({ op: "usage", keyId: key.id, usage: store.addUsage(key.id, u, !["ollama", "test"].includes(key.provider)) });
+  if (!r) return;
+  add(r.spend.total, u);
+  add(r.run, u);
+  r.run.steps++;
+  fs.writeFileSync(path.join(r.dir, "spend.json"), JSON.stringify(r.spend));
+  send({ op: "spend", agentId: r.data.id, spend: r.spend });
 }
 
 function held(key, model) {
@@ -266,7 +284,7 @@ async function decide(msg, list) {
     const start = Date.now();
     const res = await provider(key).ask({ model, system, text, max: 600 });
     entry.ms = Date.now() - start;
-    count(key, res.usage);
+    count(key, model, res.usage);
     const got = parse(res.text);
     if (!got) {
       entry.raw = clean(res.text).slice(0, 2000);
@@ -441,6 +459,9 @@ export async function wake(r) {
     return setStatus(r, "limit");
   }
   const api = provider(key);
+  r.run = { ...blank(), at: Date.now(), model: r.data.model, steps: 0 };
+  r.spend.runs.push(r.run);
+  if (r.spend.runs.length > 50) r.spend.runs.splice(0, r.spend.runs.length - 50);
   r.running = true;
   r.room = false;
   r.abort = new AbortController();
@@ -515,9 +536,9 @@ export async function wake(r) {
       for (let i = 0; i < MAX_STEPS; i++) {
         await wait();
         said = null;
-        const res = await api.step({ model: r.data.model, system: systemPrompt(r), history: r.history, tools, signal, on });
+        const res = await api.step({ model: r.data.model, system: systemPrompt(r), history: r.history, tools, signal, on, think: r.data.think || "medium", cacheKey: r.data.id });
         on("break");
-        count(key, res.usage);
+        count(key, r.data.model, res.usage, r);
         if (res.notools && r.warned !== r.data.model) {
           r.warned = r.data.model;
           addEvent(r, { type: "note", text: `${r.data.model} can't use tools, so it can only chat. Its replies go to whoever wrote to it. Pick a model with tool support to let it work with files and commands.` });
@@ -608,6 +629,10 @@ export async function wake(r) {
   } finally {
     r.running = false;
     r.abort = null;
+    r.run.end = Date.now();
+    if (!r.run.steps) r.spend.runs.pop();
+    fs.writeFileSync(path.join(r.dir, "spend.json"), JSON.stringify(r.spend));
+    send({ op: "spend", agentId: r.data.id, spend: r.spend });
   }
 }
 
@@ -647,6 +672,7 @@ export function edit(id, patch) {
   if (patch.keyId && store.getKey(patch.keyId)) clean.keyId = patch.keyId;
   if (patch.folder?.trim()) clean.folder = store.place(patch.folder);
   if (typeof patch.full === "boolean") clean.full = patch.full;
+  if (levels.includes(patch.think)) clean.think = patch.think;
   if (typeof patch.lead === "boolean") clean.lead = patch.lead;
   if (patch.lead === true) for (const x of runners.values()) if (x !== r && x.data.lead) store.updateAgent(x.data.id, { lead: false });
   store.updateAgent(id, clean);

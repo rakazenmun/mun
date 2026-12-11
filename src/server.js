@@ -141,7 +141,7 @@ export function start({ port = 4747 } = {}) {
     ["GET", /^\/api\/agents\/(\w+)$/, (b, id) => {
       const r = agents.get(id);
       if (!r) throw new Error("No such agent.");
-      return { agent: agents.summary(r), events: r.events, files: tree(r.data.folder), rules: store.rulesFor(id) };
+      return { agent: agents.summary(r), events: r.events, files: tree(r.data.folder), rules: store.rulesFor(id), spend: r.spend };
     }],
     ["PATCH", /^\/api\/agents\/(\w+)$/, (b, id) => agents.edit(id, b)],
     ["GET", /^\/api\/agents\/(\w+)\/changes$/, (b, id) => {

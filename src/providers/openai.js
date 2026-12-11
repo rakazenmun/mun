@@ -1,11 +1,14 @@
 import OpenAI from "openai";
 
 const noReasoning = new Set();
+const noEffort = new Set();
+const levels = { off: "none", low: "low", medium: "medium", high: "high" };
 
 export function openai(secret, baseURL) {
   const client = new OpenAI({ apiKey: secret, baseURL: baseURL || "https://api.openai.com/v1" });
 
-  async function step({ model, system, history, tools, signal, on }) {
+  async function step(args) {
+    const { model, system, history, tools, signal, on, think = "medium", cacheKey, effort = levels[think] } = args;
     const body = {
       model,
       instructions: system,
@@ -13,7 +16,8 @@ export function openai(secret, baseURL) {
       tools: tools.map((t) => ({ type: "function", name: t.name, description: t.description, parameters: t.params, strict: false })),
       stream: true,
     };
-    if (!noReasoning.has(model)) body.reasoning = { summary: "auto" };
+    if (cacheKey) body.prompt_cache_key = cacheKey;
+    if (!noReasoning.has(model)) body.reasoning = noEffort.has(model) ? { summary: "auto" } : { summary: "auto", effort };
 
     let done;
     try {
@@ -27,10 +31,16 @@ export function openai(secret, baseURL) {
         else if (ev.type === "error") throw new Error(ev.message || "OpenAI stream error");
       }
     } catch (err) {
+      if (err instanceof OpenAI.BadRequestError && body.reasoning?.effort && /effort/i.test(err.message)) {
+        if (effort === "none") return step({ ...args, effort: "minimal" });
+        if (effort === "minimal") return step({ ...args, effort: "low" });
+        noEffort.add(model);
+        return step(args);
+      }
       // non reasoning models reject the reasoning field
       if (err instanceof OpenAI.BadRequestError && body.reasoning && /reasoning/i.test(err.message)) {
         noReasoning.add(model);
-        return step({ model, system, history, tools, signal, on });
+        return step(args);
       }
       throw err;
     }
@@ -51,7 +61,7 @@ export function openai(secret, baseURL) {
     return {
       calls,
       stop: done.status,
-      usage: { input: done.usage?.input_tokens || 0, output: done.usage?.output_tokens || 0 },
+      usage: { input: done.usage?.input_tokens || 0, cached: done.usage?.input_tokens_details?.cached_tokens || 0, output: done.usage?.output_tokens || 0 },
     };
   }
 

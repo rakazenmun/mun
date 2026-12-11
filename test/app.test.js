@@ -152,7 +152,7 @@ test("a new agent leaves the system prompt alone and old thinking gets dropped i
   await api("POST", "/api/chat", { to: "Solo", text: "one" });
   await until(() => said("hi"));
   const first = calls().at(-1).body;
-  assert.ok(!first.system.includes("Coder"));
+  assert.ok(!JSON.stringify(first.system).includes("Coder"));
   assert.ok(JSON.stringify(first.messages).includes("[agents]"));
 
   await api("POST", "/api/agents", { keyId: key.id, name: "Helper", model: "claude-test" });
@@ -160,7 +160,7 @@ test("a new agent leaves the system prompt alone and old thinking gets dropped i
   await api("POST", "/api/chat", { to: "Solo", text: "two" });
   await until(() => said("back"));
   const [bad, good] = calls().slice(-2);
-  assert.equal(bad.body.system, first.system);
+  assert.deepEqual(bad.body.system, first.system);
   assert.ok(JSON.stringify(bad.body.messages).includes("Helper"));
   assert.ok(JSON.stringify(bad.body.messages).includes('"thinking"'));
   assert.ok(!JSON.stringify(good.body.messages).includes('"thinking"'));
@@ -195,7 +195,7 @@ test("a full access agent goes outside its folder without asking", async () => {
   assert.equal(tools[0].output, "secret stuff");
   assert.ok(tools[1].output.includes(home));
   assert.equal((await api("GET", "/api/state")).body.requests.length, 0);
-  assert.ok(mock.seen.filter((s) => s.url.startsWith("/v1/messages")).at(-1).body.system.includes("full access"));
+  assert.ok(mock.seen.filter((s) => s.url.startsWith("/v1/messages")).at(-1).body.system[0].text.includes("full access"));
   await api("PATCH", `/api/agents/${a.id}`, { full: false });
   assert.equal((await api("GET", `/api/agents/${a.id}`)).body.agent.full, false);
 });

@@ -70,13 +70,16 @@ const today = () => new Date().toDateString();
 
 function usage(keyId) {
   const u = state.usage[keyId] || { input: 0, output: 0 };
-  return { input: u.input, output: u.output, requests: u.requests || 0, today: u.day === today() ? u.today : 0 };
+  return { input: u.input, cached: u.cached || 0, output: u.output, cost: u.cost || 0, priced: u.priced !== false, requests: u.requests || 0, today: u.day === today() ? u.today : 0 };
 }
 
-export function addUsage(keyId, input = 0, output = 0, count = true) {
+export function addUsage(keyId, add, count = true) {
   const u = (state.usage[keyId] ||= { input: 0, output: 0 });
-  u.input += input;
-  u.output += output;
+  u.input += add.input || 0;
+  u.cached = (u.cached || 0) + (add.cached || 0);
+  u.output += add.output || 0;
+  if (add.cost === null) u.priced = false;
+  else u.cost = (u.cost || 0) + add.cost;
   if (count) {
     if (u.day !== today()) [u.day, u.today] = [today(), 0];
     u.today++;
@@ -160,7 +163,7 @@ export function place(folder) {
   return fs.realpathSync(full);
 }
 
-export function addAgent({ keyId, name, model, role, folder, full }) {
+export function addAgent({ keyId, name, model, role, folder, full, think }) {
   const id = newId();
   if (!folder?.trim()) {
     const base = slug(name);
@@ -168,7 +171,7 @@ export function addAgent({ keyId, name, model, role, folder, full }) {
     let n = 2;
     while (fs.existsSync(folder)) folder = path.join(boxes, `${base}-${n++}`);
   }
-  const agent = { id, keyId, name: name.trim(), model, role: role || "", folder: place(folder), full: full === true, added: Date.now() };
+  const agent = { id, keyId, name: name.trim(), model, role: role || "", folder: place(folder), full: full === true, think: ["off", "low", "medium", "high"].includes(think) ? think : "medium", added: Date.now() };
   state.agents.push(agent);
   save("agents.json", state.agents);
   return agent;
@@ -194,7 +197,7 @@ export function listTemplates() {
 }
 
 export function addTemplate(agent, name) {
-  const t = { id: newId(), name, keyId: agent.keyId, model: agent.model, role: agent.role, full: agent.full, folder: agent.folder.startsWith(boxes + path.sep) ? "" : agent.folder, added: Date.now() };
+  const t = { id: newId(), name, keyId: agent.keyId, model: agent.model, role: agent.role, full: agent.full, think: agent.think, folder: agent.folder.startsWith(boxes + path.sep) ? "" : agent.folder, added: Date.now() };
   state.templates.push(t);
   save("templates.json", state.templates);
   return t;

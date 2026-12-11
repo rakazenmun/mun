@@ -83,7 +83,7 @@ export function mockServer() {
         return res.end(JSON.stringify({ id: "msg_c", type: "message", role: "assistant", model: body.model, content: [{ type: "text", text }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 50, output_tokens: 1 } }));
       }
       if (req.url.startsWith("/v1/messages")) {
-        const mine = Object.keys(queue.by).find((k) => body.system.includes(`You are ${k},`) && queue.by[k].length);
+        const mine = Object.keys(queue.by).find((k) => JSON.stringify(body.system).includes(`You are ${k},`) && queue.by[k].length);
         let next = mine ? queue.by[mine].shift() : queue.anthropic.shift();
         if (typeof next === "function") next = next(JSON.stringify(body.messages));
         if (next.limit) {
@@ -121,7 +121,7 @@ export function mockServer() {
 }
 
 function anthropicEvents(blocks) {
-  const out = [{ type: "message_start", message: { id: "msg_1", type: "message", role: "assistant", model: "claude-test", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 100, output_tokens: 0 } } }];
+  const out = [{ type: "message_start", message: { id: "msg_1", type: "message", role: "assistant", model: "claude-test", content: [], stop_reason: null, stop_sequence: null, usage: blocks.usage || { input_tokens: 100, output_tokens: 0 } } }];
   blocks.forEach((b, index) => {
     if (b.thinking) {
       out.push({ type: "content_block_start", index, content_block: { type: "thinking", thinking: "", signature: "" } });

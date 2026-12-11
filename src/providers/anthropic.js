@@ -1,19 +1,25 @@
 import Anthropic from "@anthropic-ai/sdk";
 
 const noThinking = new Set();
+const noOff = new Set();
+const noEffort = new Set();
 
 export function anthropic(secret, baseURL) {
   const client = new Anthropic({ apiKey: secret, baseURL: baseURL || "https://api.anthropic.com" });
 
-  async function step({ model, system, history, tools, signal, on }, retried = false) {
+  async function step(args, retried = false) {
+    const { model, system, history, tools, signal, on, think = "medium" } = args;
     const body = {
       model,
       max_tokens: 32000,
-      system,
+      cache_control: { type: "ephemeral" },
+      system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
       messages: history,
       tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.params, eager_input_streaming: true })),
     };
-    if (!noThinking.has(model)) body.thinking = { type: "adaptive", display: "summarized" };
+    if (think === "off" && !noOff.has(model)) body.thinking = { type: "disabled" };
+    else if (!noThinking.has(model)) body.thinking = { type: "adaptive", display: "summarized" };
+    if (!noEffort.has(model)) body.output_config = { effort: think === "off" ? "low" : think };
 
     let stream;
     try {
@@ -26,11 +32,19 @@ export function anthropic(secret, baseURL) {
     } catch (err) {
       if (err instanceof Anthropic.BadRequestError && /signature/i.test(err.message) && !retried) {
         dropThinking(history);
-        return step({ model, system, history, tools, signal, on }, true);
+        return step(args, true);
+      }
+      if (err instanceof Anthropic.BadRequestError && body.output_config && /effort|output_config/i.test(err.message)) {
+        noEffort.add(model);
+        return step(args, retried);
+      }
+      if (err instanceof Anthropic.BadRequestError && body.thinking?.type === "disabled" && /thinking|disabled/i.test(err.message)) {
+        noOff.add(model);
+        return step(args, retried);
       }
       if (err instanceof Anthropic.BadRequestError && body.thinking && /thinking/i.test(err.message)) {
         noThinking.add(model);
-        return step({ model, system, history, tools, signal, on });
+        return step(args, retried);
       }
       throw err;
     }
@@ -42,7 +56,7 @@ export function anthropic(secret, baseURL) {
     return {
       calls,
       stop: msg.stop_reason,
-      usage: { input: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0), output: u.output_tokens || 0 },
+      usage: { input: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0), cached: u.cache_read_input_tokens || 0, written: u.cache_creation_input_tokens || 0, output: u.output_tokens || 0 },
     };
   }
 

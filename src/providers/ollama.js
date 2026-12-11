@@ -92,12 +92,13 @@ export function ollama(secret, baseURL) {
     }
   }
 
-  async function run({ model, system, history, tools, signal, on }) {
+  async function run(args) {
+    const { model, system, history, tools, signal, on, think = "medium" } = args;
     const can = await info(model);
     const seen = can.has("vision") ? history : history.map(({ images, ...m }) => (images ? { ...m, content: `${m.content}\n[${images.length} image${images.length === 1 ? "" : "s"} left out: ${model} can't read images]` } : m));
     const body = { model, messages: [{ role: "system", content: system }, ...seen], stream: true, options: { num_ctx: 4096 } };
     if (can.has("tools")) body.tools = tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.params } }));
-    if (can.has("thinking")) body.think = true;
+    if (can.has("thinking")) body.think = think === "off" ? false : /gpt-oss/.test(model) ? think : true;
 
     let res;
     try {
@@ -107,7 +108,7 @@ export function ollama(secret, baseURL) {
       const miss = /does not support (tools|thinking)/i.exec(err.message);
       if (err.status !== 400 || !miss) throw err;
       can.delete(miss[1].toLowerCase());
-      return run({ model, system, history, tools, signal, on });
+      return run(args);
     }
 
     const msg = { role: "assistant", content: "" };

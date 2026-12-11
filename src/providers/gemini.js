@@ -6,13 +6,14 @@ const noThoughts = new Set();
 export function gemini(secret, baseURL) {
   const ai = new GoogleGenAI({ apiKey: secret, httpOptions: baseURL ? { baseUrl: baseURL } : undefined });
 
-  async function step({ model, system, history, tools, signal, on }) {
+  async function step(args) {
+    const { model, system, history, tools, signal, on, think = "medium" } = args;
     const config = {
       systemInstruction: system,
       tools: [{ functionDeclarations: tools.map((t) => ({ name: t.name, description: t.description, parametersJsonSchema: t.params })) }],
       abortSignal: signal,
     };
-    if (!noThoughts.has(model)) config.thinkingConfig = { includeThoughts: true };
+    if (!noThoughts.has(model)) config.thinkingConfig = { includeThoughts: think !== "off", ...level(model, think) };
 
     const parts = [];
     let usage = {};
@@ -45,7 +46,7 @@ export function gemini(secret, baseURL) {
       // models without thinking reject includeThoughts
       if (config.thinkingConfig && !parts.length && /think/i.test(err.message || "")) {
         noThoughts.add(model);
-        return step({ model, system, history, tools, signal, on });
+        return step(args);
       }
       throw err;
     }
@@ -60,8 +61,13 @@ export function gemini(secret, baseURL) {
     return {
       calls,
       stop: calls.length ? "tool_use" : "end_turn",
-      usage: { input: usage.promptTokenCount || 0, output: (usage.candidatesTokenCount || 0) + (usage.thoughtsTokenCount || 0) },
+      usage: { input: usage.promptTokenCount || 0, cached: usage.cachedContentTokenCount || 0, output: (usage.candidatesTokenCount || 0) + (usage.thoughtsTokenCount || 0) },
     };
+  }
+
+  function level(model, think) {
+    if (/gemini-2\./.test(model)) return { thinkingBudget: { off: 0, low: 1024, medium: 8192, high: -1 }[think] };
+    return { thinkingLevel: think === "off" ? "low" : think };
   }
 
   function addUser(history, text, images = []) {
