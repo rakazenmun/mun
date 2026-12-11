@@ -61,7 +61,12 @@ code, .mono { font-family: var(--mono); font-size: 12.5px; }
 .side-agents a { font-weight: 400; justify-content: space-between; }
 .side-agents a span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-agents .none { color: var(--ink3); padding: 4px 10px; font-size: 13px; }
-.req-pill { margin-top: auto; border: 0; background: var(--orange); color: #fff; border-radius: 9px; padding: 9px 12px; font-weight: 600; text-align: left; cursor: pointer; }
+.side-agents { flex: 1; }
+.foot { display: flex; flex-direction: column; gap: 2px; padding: 12px 10px 2px; font-size: 11.5px; color: var(--ink3); }
+.foot a { display: inline-flex; align-items: center; gap: 6px; color: var(--ink2); width: fit-content; border-radius: 6px; transition: color 0.15s; }
+.foot a:hover { color: var(--ink); }
+.foot svg { width: 13px; height: 13px; fill: currentColor; }
+.req-pill { margin-top: 10px; border: 0; background: var(--orange); color: #fff; border-radius: 9px; padding: 9px 12px; font-weight: 600; text-align: left; cursor: pointer; }
 
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink3); flex: none; }
 .dot.working { background: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 25%, transparent); }

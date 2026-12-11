@@ -52,6 +52,7 @@ const nick = (n) => (n === "user" ? "You" : n === "everyone" ? "everyone" : n);
 
 // sidebar
 function side() {
+  document.getElementById("version").textContent = app.version ? `mun ${app.version}` : "";
   const hash = location.hash;
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", hash.startsWith("#/" + a.dataset.nav) || (!hash && a.dataset.nav === "agents")));
   const box = document.getElementById("side-agents");

@@ -3,6 +3,7 @@ import os from "node:os";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import * as store from "./store.js";
 import * as agents from "./agent.js";
@@ -12,6 +13,13 @@ import { tree } from "./tools.js";
 import { provider, providers } from "./providers/index.js";
 
 const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "web");
+const root = fileURLToPath(new URL("..", import.meta.url));
+const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+let version = pkg.version;
+try {
+  version += " · " + execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+} catch {}
+
 const types = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml" };
 
 function body(req) {
@@ -43,6 +51,7 @@ export function start({ port = 4747 } = {}) {
   const routes = [
     ["GET", /^\/api\/state$/, () => ({
       providers,
+      version,
       keys: store.listKeys(),
       home: os.homedir(),
       agents: agents.all(),
