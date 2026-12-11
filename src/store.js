@@ -80,6 +80,19 @@ export function addUsage(keyId, input = 0, output = 0, count = true) {
   return usage(keyId);
 }
 
+// router
+export function addRoute(entry) {
+  fs.appendFileSync(path.join(home, "router.jsonl"), JSON.stringify(entry) + "\n");
+}
+
+export function listRoutes() {
+  try {
+    return fs.readFileSync(path.join(home, "router.jsonl"), "utf8").split("\n").filter(Boolean).slice(-500).map((l) => JSON.parse(l));
+  } catch {
+    return [];
+  }
+}
+
 // settings
 export function settings() {
   return state.settings;

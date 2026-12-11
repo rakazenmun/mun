@@ -6,6 +6,7 @@ import { send, clean } from "./bus.js";
 import { tools, runTool } from "./tools.js";
 import { provider } from "./providers/index.js";
 import { explain } from "./errors.js";
+import { picks } from "./providers/ollama.js";
 
 const MAX_HOP = 6;
 const MAX_STEPS = 40;
@@ -40,7 +41,6 @@ function make(data) {
     last: events.findLast((e) => e.type === "tool" || e.type === "msg")?.label || "",
     hop: 0,
     heard: [],
-    judged: 0,
     running: false,
     abort: null,
     seq: events.at(-1)?.n || 0,
@@ -147,12 +147,6 @@ function hold(key, model, until) {
   }, until - Date.now());
 }
 
-function judgeWith(r) {
-  const j = store.settings().judge;
-  const key = j?.keyId && store.getKey(j.keyId);
-  return key ? { key, model: j.model } : { key: store.getKey(r.data.keyId), model: r.data.model };
-}
-
 // chat
 function who(name) {
   const n = String(name || "").trim().toLowerCase();
@@ -172,14 +166,18 @@ export function post({ from, to, text, hop = 0, room = false }) {
     talk = 0;
     const head = lead();
     if (head) deliver(head, msg);
-    for (const r of runners.values()) if (r !== head) hear(r, msg, false);
+    const rest = [...runners.values()].filter((r) => r !== head);
+    for (const r of rest) hear(r, msg);
+    route(msg, rest);
     return msg;
   }
   const r = [...runners.values()].find((x) => x.data.name === target);
   if (r) deliver(r, msg);
   if (msg.room && from !== "user") {
     talk++;
-    for (const x of runners.values()) if (x.data.name !== from && x !== r) hear(x, msg, true);
+    const rest = [...runners.values()].filter((x) => x.data.name !== from && x !== r);
+    for (const x of rest) hear(x, msg);
+    route(msg, rest);
   }
   return msg;
 }
@@ -196,55 +194,87 @@ function deliver(r, msg, quiet = false) {
   }
 }
 
-// step in
-function hear(r, msg, now) {
+// router
+let routing = Promise.resolve();
+
+function hear(r, msg) {
   r.heard.push(msg);
-  if (r.heard.length > 30) {
-    r.judged = Math.max(0, r.judged - (r.heard.length - 30));
-    r.heard.splice(0, r.heard.length - 30);
-  }
-  if (now) think(r);
+  if (r.heard.length > 30) r.heard.splice(0, r.heard.length - 30);
 }
 
-function think(r) {
-  if (r.running || r.busy || r.heard.length <= r.judged) return;
-  if (talk > MAX_TALK) {
-    r.judged = r.heard.length;
-    return log(r, { kind: "skip", text: "The agents have talked a lot since your last message, so it waits for you." });
-  }
-  r.busy = true;
-  setTimeout(async () => {
-    await judge(r);
-    r.busy = false;
-    think(r);
-  }, 150);
+function route(msg, list) {
+  if (!list.length) return;
+  routing = routing.then(() => decide(msg, list)).catch(() => {});
 }
 
-async function judge(r) {
-  const { key, model } = judgeWith(r);
-  if (!key) return;
-  const fresh = r.heard.length - r.judged;
-  r.judged = r.heard.length;
-  if (held(key, model)) return log(r, { kind: "skip", text: `Didn't check whether to step in: ${key.label} is waiting for its limit to reset.` });
+async function routerFor() {
+  const set = store.settings().router;
+  const key = set?.keyId && store.getKey(set.keyId);
+  if (key) return { key, model: set.model };
+  const local = store.listKeys().find((k) => k.provider === "ollama");
+  const tag = (store.settings().models || picks).find((m) => m.name === "Granite")?.tag;
+  if (local && tag && (await provider(store.getKey(local.id)).models().catch(() => [])).includes(tag)) return { key: store.getKey(local.id), model: tag };
   const head = lead();
-  const chat = r.heard.map((m) => `${m.from} to ${m.to}: ${m.text}`).join("\n");
-  const system = `You are ${r.data.name}, one of several AI agents in mun.${r.data.role ? ` Your role: ${r.data.role}` : ""} ${head.data.name} is the lead and answers the user. You only step in when the conversation needs your part right now.`;
-  const text = `The shared chat:\n${chat}\n\nDo you step in now? Say YES only if the latest message needs something your role does, no one has done it yet, and it is your turn. If another agent's part has to come first, or someone else is already on it, say NO. Answer with one word, YES or NO.`;
+  return { key: store.getKey(head.data.keyId), model: head.data.model };
+}
+
+function parse(text) {
   try {
-    const res = await provider(key).ask({ model, system, text });
+    return JSON.parse(text.match(/\{[\s\S]*\}/)[0]).agents;
+  } catch {
+    return null;
+  }
+}
+
+async function decide(msg, list) {
+  const entry = { id: store.newId(), at: Date.now(), from: msg.from, to: msg.to, text: msg.text.slice(0, 1000), decisions: [] };
+  const quiet = (why) => {
+    entry.error = why;
+    for (const r of list) log(r, { kind: "skip", text: `Router: stays quiet. ${why}` });
+  };
+  try {
+    if (talk > MAX_TALK) return quiet("The agents have talked a lot since your last message, so everyone waits for you.");
+    const { key, model } = await routerFor();
+    Object.assign(entry, { model, provider: key.provider, key: key.label });
+    if (held(key, model)) return quiet(`${key.label} is waiting for its limit to reset, so no one stepped in.`);
+    const head = lead();
+    const chat = store.chatLog().filter((m) => m.room && m.id !== msg.id).slice(-20).map((m) => `${m.from} to ${m.to}: ${m.text}`).join("\n");
+    const system = "You route messages in mun, where several AI agents share a group chat with the user. For each agent listed, decide whether the newest message needs that agent to act right now.";
+    const text = `Agents:\n${list.map((r) => `- ${r.data.name}: ${r.data.role || "no role given"}`).join("\n")}\n\n${head.data.name} is the lead and answers the user.\n\nThe chat so far:\n${chat || "(nothing yet)"}\n\nNewest message, from ${msg.from} to ${msg.to}:\n${msg.text}\n\nAn agent steps in only if the newest message needs something its role does, no one has done it yet, and it is its turn. If another agent's part has to come first, or someone else is already on it, it stays quiet.\n\nAnswer with JSON only, one entry per agent: {"agents":[{"name":"...","step_in":true,"reason":"one short line"}]}`;
+    const start = Date.now();
+    const res = await provider(key).ask({ model, system, text, max: 600 });
+    entry.ms = Date.now() - start;
     count(key, res.usage);
-    if (!/^\W*yes/i.test(res.text)) return log(r, { kind: "skip", text: `Read ${fresh} new message${fresh === 1 ? "" : "s"} and stayed quiet.` });
-    log(r, { kind: "join", text: "Read the chat and stepped in." });
-    addEvent(r, { type: "note", text: "Read the chat and stepped in." });
-    const all = r.heard;
-    r.heard = [];
-    r.judged = 0;
-    for (const m of all) deliver(r, m, true);
-    wake(r);
+    const got = parse(res.text);
+    if (!got) {
+      entry.raw = clean(res.text).slice(0, 2000);
+      return quiet("The router's answer wasn't readable, so no one stepped in.");
+    }
+    for (const r of list) {
+      const d = got.find((x) => String(x.name).toLowerCase() === r.data.name.toLowerCase());
+      const yes = d?.step_in === true;
+      const reason = String(d?.reason || "The router gave no answer for this agent.").slice(0, 300);
+      entry.decisions.push({ name: r.data.name, yes, reason });
+      if (!yes) {
+        log(r, { kind: "skip", text: `Router: stays quiet. ${reason}` });
+        continue;
+      }
+      log(r, { kind: "join", text: `Router: steps in. ${reason}` });
+      addEvent(r, { type: "note", text: `Stepped in: ${reason}` });
+      const all = r.heard;
+      r.heard = [];
+      for (const m of all) deliver(r, m, true);
+      wake(r);
+    }
   } catch (err) {
+    const { key, model } = await routerFor().catch(() => ({ key: { provider: "?" }, model: "" }));
     const why = explain(err, key, model);
     if (why.until) hold(key, model, why.until);
-    log(r, { kind: "error", text: `Couldn't decide whether to step in. ${why.line}`, output: clean(why.raw) });
+    entry.raw = clean(why.raw).slice(0, 2000);
+    quiet(clean(why.line));
+  } finally {
+    store.addRoute(entry);
+    send({ op: "route", entry });
   }
 }
 
@@ -533,7 +563,6 @@ export async function wake(r) {
   } finally {
     r.running = false;
     r.abort = null;
-    think(r);
   }
 }
 
@@ -542,8 +571,8 @@ export function stop(id) {
   if (!r) return;
   if (r.running || r.paused) log(r, { kind: "note", text: "Stopped by the user." });
   r.inbox = [];
-  r.judged = r.heard.length;
   r.paused = false;
+  r.heard = [];
   r.again = false;
   r.until = 0;
   r.abort?.abort();

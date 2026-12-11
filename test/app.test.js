@@ -212,11 +212,12 @@ test("everyone goes to the lead and the others step in only when it's their part
   const agents = (await api("GET", "/api/state")).body.agents;
   assert.deepEqual(agents.filter((a) => a.lead).map((a) => a.name), ["Boss"]);
 
-  const last = (body) => body.messages[0].content.split("\n\n")[0].split("\n").at(-1);
   mock.queue.check = (body) => {
-    if (body.system.includes("You are Planner,") && last(body).startsWith("Boss")) return "YES";
-    if (body.system.includes("You are Builder,") && last(body).startsWith("Planner")) return "YES";
-    return "NO";
+    const text = body.messages[0].content;
+    const names = [...text.matchAll(/^- (\w+):/gm)].map((m) => m[1]);
+    const from = text.match(/Newest message, from (\w+)/)[1];
+    const yes = { Boss: "Planner", Planner: "Builder" }[from];
+    return "Sure.\n" + JSON.stringify({ agents: names.map((name) => ({ name, step_in: name === yes, reason: name === yes ? "their turn" : "not needed" })) });
   };
   mock.queue.by = {
     Boss: [[{ tool: "send_message", input: { to: "everyone", text: "Sure, a todo app. Planner, over to you." } }], [{ text: "ok" }]],
@@ -242,6 +243,11 @@ test("everyone goes to the lead and the others step in only when it's their part
   const builderIn = (await api("GET", `/api/agents/${builder.id}`)).body.events.filter((e) => e.type === "msg" && e.dir === "in").map((e) => e.from);
   assert.deepEqual(builderIn, ["user", "Boss", "Planner"]);
   assert.deepEqual(Object.values(mock.queue.by).map((q) => q.length), [0, 0, 0]);
+  const routes = (await api("GET", "/api/router")).body.log.slice(-4);
+  assert.deepEqual(routes.map((r) => r.decisions.filter((d) => d.yes).map((d) => d.name).join()), ["", "Planner", "Builder", ""]);
+  assert.equal(routes[1].model, "claude-test");
+  assert.ok(routes[1].decisions.find((d) => d.name === "Quiet").reason === "not needed");
+  assert.ok(quietLog.some((e) => e.text === "Router: stays quiet. not needed"));
   mock.queue.by = {};
 });
 
