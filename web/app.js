@@ -3,7 +3,7 @@ const token = document.querySelector('meta[name="mun-token"]').content;
 const main = document.getElementById("main");
 const sheet = document.getElementById("sheet");
 
-const app = { providers: [], keys: [], agents: [], chat: [], requests: [], tasks: [], view: null, live: null, seen: 0, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [] };
+const app = { providers: [], keys: [], agents: [], chat: [], requests: [], tasks: [], projects: [], project: "main", view: null, live: null, seen: {}, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [] };
 const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", test: "Test", chatgpt: "ChatGPT" };
 const thinks = { off: "Off", low: "Low", medium: "Medium", high: "High" };
 
@@ -65,6 +65,9 @@ function ago(at) {
 }
 
 const agentById = (id) => app.agents.find((a) => a.id === id);
+const inHere = (x) => (x.project || "main") === app.project;
+const here = (list) => app[list].filter(inHere);
+const projectName = () => app.projects.find((p) => p.id === app.project)?.name || "";
 function controls(a, small) {
   const busy = ["working", "waiting", "paused"].includes(a.status) || a.paused;
   const cls = small ? "btn small" : "btn";
@@ -74,8 +77,8 @@ function controls(a, small) {
 }
 
 const pill = (s, until) => `<span class="pill ${s}"><span class="dot ${s}"></span>${words[s] || s}${s === "limit" && until ? ` · ${left(until)}` : ""}</span>`;
-const md = (text) => mark(text, app.agents.map((a) => a.name));
-const tint = (n) => (app.agents.some((a) => a.name === n) ? shade(n) : "");
+const md = (text) => mark(text, here("agents").map((a) => a.name));
+const tint = (n) => (here("agents").some((a) => a.name === n) ? shade(n) : "");
 const short = (p) => (app.home && String(p).startsWith(app.home) ? "~" + String(p).slice(app.home.length) : p);
 const long = (t) => String(t).split("\n").length > 12 || String(t).length > 1400;
 
@@ -138,13 +141,17 @@ function side() {
   document.getElementById("version").textContent = app.version ? `mun ${app.version}` : "";
   const hash = location.hash;
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", hash.startsWith("#/" + a.dataset.nav) || (!hash && a.dataset.nav === "agents")));
+  document.getElementById("side-project").textContent = projectName();
   const box = document.getElementById("side-agents");
-  box.innerHTML = app.agents.length
-    ? app.agents.map((a) => `<a href="#/agent/${a.id}" data-agent="${a.id}" class="${hash.split("/")[2] === a.id ? "on" : ""}"><span>${esc(a.name)}</span>${a.status === "limit" && a.until ? `<span class="wait">${left(a.until)}</span>` : ""}<span class="dot ${a.status}"></span></a>`).join("")
+  const list = here("agents");
+  box.innerHTML = list.length
+    ? list.map((a) => `<a href="#/agent/${a.id}" data-agent="${a.id}" class="${hash.split("/")[2] === a.id ? "on" : ""}"><span>${esc(a.name)}</span>${a.status === "limit" && a.until ? `<span class="wait">${left(a.until)}</span>` : ""}<span class="dot ${a.status}"></span></a>`).join("")
     : `<div class="none">None yet</div>`;
-  const unread = app.chat.length - app.seen;
+  const chat = here("chat").length;
+  app.seen[app.project] ??= chat;
+  const unread = chat - app.seen[app.project];
   document.getElementById("chat-count").textContent = unread > 0 && !hash.startsWith("#/chat") ? unread : "";
-  const open = app.tasks.filter((t) => t.status !== "done").length;
+  const open = here("tasks").filter((t) => t.status !== "done").length;
   document.getElementById("task-count").textContent = open || "";
   const pillBtn = document.getElementById("req-pill");
   pillBtn.hidden = !app.requests.length;
@@ -154,13 +161,14 @@ function side() {
 // agents page
 function agentsPage() {
   const req = app.requests[0];
+  const list = here("agents");
   return `<div class="page">
-    <div class="head"><div><h1>Agents</h1><div class="sub">${app.agents.length} agent${app.agents.length === 1 ? "" : "s"} on this computer</div></div>
+    <div class="head"><div><h1>Agents</h1><div class="sub">${list.length} agent${list.length === 1 ? "" : "s"} in ${esc(projectName())}</div></div>
     <div class="tools"><button class="btn blue" data-act="add-agent">New Agent</button></div></div>
     <div id="granite"></div>
     ${req ? `<div class="banner"><span><b>${esc(req.agent)}</b> ${esc(askLine(req))}</span><button class="btn blue small" data-act="review">Review</button></div>` : ""}
-    ${app.agents.length
-      ? `<div class="grid">${app.agents.map((a) => `<a class="card" href="#/agent/${a.id}" data-agent="${a.id}">
+    ${list.length
+      ? `<div class="grid">${list.map((a) => `<a class="card" href="#/agent/${a.id}" data-agent="${a.id}">
           <div class="top"><b>${esc(a.name)}</b><span class="right">${pill(a.status, a.until)}<button class="more" data-act="menu" data-id="${a.id}" title="More">···</button></span></div>
           ${a.lead || a.full ? `<div class="meta tags">${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</div>` : ""}
           <div class="meta mono">${esc(a.model)}</div>
@@ -171,6 +179,35 @@ function agentsPage() {
       : `<div class="empty"><h2>No agents yet</h2><div>Each agent gets its own folder and asks you before going outside it. Agents think with an API key, or with a free model from Local Models.</div><button class="btn blue" data-act="add-agent">New Agent</button></div>`}
     ${app.templates.length ? `<section class="group saved"><div class="group-head"><h2>Templates</h2></div><div class="list">${app.templates.map((t) => `<div class="row"><div class="grow"><b>${esc(t.name)}</b> <span class="muted mono">${esc(t.model)}</span>${t.full ? ` <span class="tag danger">Full access</span>` : ""}<div class="muted">${esc(t.role || "No role")}${t.folder ? ` · ${esc(short(t.folder))}` : ""}</div></div><button class="btn small" data-act="use-tpl" data-id="${t.id}">Use</button><button class="btn small red" data-act="del-tpl" data-id="${t.id}">Remove</button></div>`).join("")}</div></section>` : ""}
   </div>`;
+}
+
+// projects
+function projectsPage() {
+  return `<div class="page">
+    <div class="head"><div><h1>Projects</h1><div class="sub">Each project has its own agents, chat and tasks.</div></div>
+    <div class="tools"><button class="btn blue" data-act="add-project">New Project</button></div></div>
+    <div class="grid">${app.projects.map((p) => {
+      const list = app.agents.filter((a) => (a.project || "main") === p.id);
+      const busy = list.filter((a) => a.status === "working").length;
+      const cost = list.reduce((n, a) => n + (a.spent?.cost || 0), 0);
+      return `<div class="card project ${p.id === app.project ? "on" : ""}" data-act="open-project" data-project="${p.id}">
+        <div class="top"><b>${esc(p.name)}</b>${p.id === app.project ? `<span class="tag">Open</span>` : ""}</div>
+        <div class="meta">${list.length} agent${list.length === 1 ? "" : "s"}${busy ? ` · ${busy} working` : ""}</div>
+        <div class="meta">${money(cost)} spent</div>
+        <div class="last">${list.map((a) => esc(a.name)).join(", ") || "No agents yet"}</div>
+        <div class="ctl"><button class="btn small" data-act="rename-project" data-project="${p.id}">Rename</button>${app.projects.length > 1 ? `<button class="link red" data-act="del-project" data-project="${p.id}">Delete</button>` : ""}</div>
+      </div>`;
+    }).join("")}</div>
+  </div>`;
+}
+
+function projectSheet(p) {
+  openSheet(`<h2>${p ? "Rename Project" : "New Project"}</h2><p>${p ? "" : "Agents you add here only talk to each other, and their chat and tasks stay here."}</p>
+  <form data-form="project">${p ? `<input type="hidden" name="id" value="${p.id}">` : ""}
+    <label>Name</label><input name="name" autocomplete="off" value="${esc(p?.name || "")}" placeholder="Website">
+    <div class="err" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">${p ? "Save" : "Make Project"}</button></div>
+  </form>`);
 }
 
 // tasks
@@ -189,9 +226,9 @@ function taskHtml(t) {
 function tasksPage() {
   return `<div class="page">
     <div class="head"><div><h1>Tasks</h1><div class="sub">Give work to an agent or to everyone and watch it move.</div></div>
-    <div class="tools"><button class="btn blue" data-act="add-task" ${app.agents.length ? "" : "disabled"}>New Task</button></div></div>
+    <div class="tools"><button class="btn blue" data-act="add-task" ${here("agents").length ? "" : "disabled"}>New Task</button></div></div>
     <div class="board">${Object.entries(cols).map(([k, name]) => {
-      const list = app.tasks.filter((t) => t.status === k);
+      const list = here("tasks").filter((t) => t.status === k);
       return `<div class="col"><h3>${name}<span>${list.length}</span></h3>${list.map(taskHtml).join("") || `<div class="muted none">Nothing here</div>`}</div>`;
     }).join("")}</div>
   </div>`;
@@ -202,7 +239,7 @@ function taskSheet() {
   <form data-form="task">
     <label>Title</label><input name="title" autocomplete="off" placeholder="Write the parser">
     <label>Notes</label><textarea name="notes" rows="3" placeholder="Anything they should know"></textarea>
-    <label>Assign to</label><select name="to"><option value="">No one yet</option><option value="everyone">Everyone</option>${app.agents.map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}</select>
+    <label>Assign to</label><select name="to"><option value="">No one yet</option><option value="everyone">Everyone</option>${here("agents").map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}</select>
     <div class="err" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Task</button></div>
   </form>`);
@@ -387,11 +424,13 @@ async function loadLog(id) {
 
 // chat page
 function chatPage() {
-  app.seen = app.chat.length;
+  const chat = here("chat");
+  const head = here("agents").find((a) => a.lead);
+  app.seen[app.project] = chat.length;
   return `<div class="page">
-    <div class="head"><div><h1>Chat</h1><div class="sub">${app.agents.some((a) => a.lead) ? `Messages to everyone go to ${esc(app.agents.find((a) => a.lead).name)}, the lead, first. The others step in when it's their part.` : "Every message between agents, and yours."}</div></div></div>
-    <div class="room" id="room">${app.chat.length ? app.chat.map(chatHtml).join("") : `<div class="empty"><h2>No messages yet</h2><div>Post to everyone or to one agent.</div></div>`}</div>
-    <div class="composer"><form data-form="post"><div class="tray"></div><label class="to"><span>Everyone</span><svg viewBox="0 0 10 6"><path d="M1 1l4 4 4-4"/></svg><select name="to"><option value="everyone">Everyone</option>${app.agents.map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}</select></label>${clip}<textarea rows="1" placeholder="Message" name="text"></textarea><button class="send" title="Send">↑</button></form></div>
+    <div class="head"><div><h1>Chat</h1><div class="sub">${head ? `Messages to everyone go to ${esc(head.name)}, the lead, first. The others step in when it's their part.` : "Every message between agents, and yours."}</div></div></div>
+    <div class="room" id="room">${chat.length ? chat.map(chatHtml).join("") : `<div class="empty"><h2>No messages yet</h2><div>Post to everyone or to one agent.</div></div>`}</div>
+    <div class="composer"><form data-form="post"><div class="tray"></div><label class="to"><span>Everyone</span><svg viewBox="0 0 10 6"><path d="M1 1l4 4 4-4"/></svg><select name="to"><option value="everyone">Everyone</option>${here("agents").map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}</select></label>${clip}<textarea rows="1" placeholder="Message" name="text"></textarea><button class="send" title="Send">↑</button></form></div>
   </div>`;
 }
 
@@ -592,7 +631,7 @@ const starters = { anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-h
 function agentSheet(keyId, edit, tpl) {
   const from = tpl || edit;
   const key = app.keys.find((k) => k.id === (from?.keyId || keyId)) || app.keys[0];
-  const free = tpl && !app.agents.some((a) => a.name.toLowerCase() === tpl.name.toLowerCase()) ? tpl.name : "";
+  const free = tpl && !here("agents").some((a) => a.name.toLowerCase() === tpl.name.toLowerCase()) ? tpl.name : "";
   openSheet(`<h2>${edit ? "Edit Agent" : "New Agent"}</h2><p>${edit ? "Changes apply from its next step." : "It gets its own folder and asks you before going outside it."}</p>
   <form data-form="${edit ? "edit" : "agent"}">
     ${!edit && app.templates.length ? `<label>Start from</label><select name="tpl"><option value="">Blank</option>${app.templates.map((t) => `<option value="${t.id}" ${t.id === tpl?.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select>` : ""}
@@ -604,7 +643,7 @@ function agentSheet(keyId, edit, tpl) {
     <label>Role</label><textarea name="role" rows="3" placeholder="What this agent is for">${esc(from?.role || "")}</textarea>
     <label>Folder</label><div class="pick"><input name="folder" autocomplete="off" value="${esc(from?.folder || "")}" placeholder="New folder in ~/.mun/sandboxes">${window.mun ? `<button type="button" class="btn" data-act="pick-folder">Choose…</button>` : ""}</div>
     <div class="hint">${edit ? "Moving it doesn't copy files over." : "Leave empty and mun makes one. The agent works freely inside it."}</div>
-    <label class="check"><input type="checkbox" name="lead" ${edit?.lead || (!edit && !app.agents.length) ? "checked" : ""}>Lead</label>
+    <label class="check"><input type="checkbox" name="lead" ${edit?.lead || (!edit && !here("agents").length) ? "checked" : ""}>Lead</label>
     <div class="hint">Messages to everyone come to the lead first. The others read along and step in when it's their part.</div>
     <label class="check danger"><input type="checkbox" name="full" ${from?.full ? "checked" : ""}>Full access</label>
     <div class="hint danger">It runs any command and reaches any file or site on this computer without asking. Only turn this on for an agent you trust.</div>
@@ -678,6 +717,7 @@ function render() {
     main.innerHTML = chatPage();
     scrollEnd(true);
   } else if (hash === "tasks") main.innerHTML = tasksPage();
+  else if (hash === "projects") main.innerHTML = projectsPage();
   else if (hash === "keys") {
     main.innerHTML = keysPage();
     for (const k of app.keys) if (k.provider === "ollama" && !k.local) loadOllama(k.id);
@@ -820,14 +860,20 @@ function onEvent(p) {
   }
   if (p.op === "chat") {
     app.chat.push(p.msg);
-    if (app.view === "chat") {
+    if (app.view === "chat" && inHere(p.msg)) {
       const room = document.getElementById("room");
-      if (app.chat.length === 1) room.innerHTML = "";
+      const chat = here("chat").length;
+      if (chat === 1) room.innerHTML = "";
       room.insertAdjacentHTML("beforeend", chatHtml(p.msg));
-      app.seen = app.chat.length;
+      app.seen[app.project] = chat;
       scrollEnd();
     }
     return side();
+  }
+  if (p.op === "projects") {
+    const moved = p.project !== app.project;
+    Object.assign(app, { projects: p.projects, project: p.project });
+    return moved ? render() : rerender();
   }
   if (p.op === "request") {
     app.requests.push(p.request);
@@ -862,7 +908,6 @@ function connect() {
 async function boot() {
   const s = await api("GET", "/api/state");
   Object.assign(app, s);
-  if (!app.seen) app.seen = app.chat.length;
   render();
   showRequest();
   connect();
@@ -885,6 +930,15 @@ document.addEventListener("click", async (ev) => {
   if (el.closest("a")) ev.preventDefault();
   try {
     if (act === "add-task") taskSheet();
+    else if (act === "add-project") projectSheet();
+    else if (act === "open-project") {
+      await api("PATCH", `/api/projects/${el.dataset.project}`, { current: true });
+      location.hash = "#/agents";
+    } else if (act === "rename-project") projectSheet(app.projects.find((p) => p.id === el.dataset.project));
+    else if (act === "del-project") {
+      const n = app.agents.filter((a) => (a.project || "main") === el.dataset.project).length;
+      if (confirm(`Delete this project${n ? ` and its ${n} agent${n === 1 ? "" : "s"}` : ""}? Its chat and tasks go too. Agent folders stay on disk.`)) await api("DELETE", `/api/projects/${el.dataset.project}`);
+    }
     else if (act === "move-task") await api("PATCH", `/api/tasks/${el.dataset.task}`, { status: el.dataset.to });
     else if (act === "drop-task") await api("DELETE", `/api/tasks/${el.dataset.task}`);
     else if (act === "add-key") keySheet();
@@ -1040,6 +1094,11 @@ document.addEventListener("submit", async (ev) => {
       closeSheet();
       render();
       toast(`Saved ${t.name} as a template`);
+    } else if (kind === "project") {
+      if (data.id) await api("PATCH", `/api/projects/${data.id}`, { name: data.name });
+      else await api("POST", "/api/projects", { name: data.name });
+      closeSheet();
+      if (!data.id) location.hash = "#/agents";
     } else if (kind === "task") {
       await api("POST", "/api/tasks", data);
       closeSheet();
@@ -1056,7 +1115,7 @@ document.addEventListener("submit", async (ev) => {
       form.querySelector("textarea").value = "";
       app.tray = [];
       $(".tray", form).innerHTML = "";
-      await api("POST", "/api/chat", { to, text, files });
+      await api("POST", "/api/chat", { to, text, files, project: kind === "say" ? agentById(app.live.id).project : app.project });
     }
   } catch (err) {
     showErr(err.message);
