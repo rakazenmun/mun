@@ -1,0 +1,252 @@
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import crypto from "node:crypto";
+import { spawn, execFileSync } from "node:child_process";
+import * as store from "./store.js";
+import { send } from "./bus.js";
+
+const LIMIT = 60000;
+const lima = path.join(store.home, "lima");
+const distro = "Ubuntu";
+const state = { status: "off", error: "", used: 0, vm: 0, boxes: [] };
+let starting = null;
+let ticker = null;
+
+export const info = () => ({ ...state, on: on(), system: process.platform });
+export const on = () => store.settings().boxes === true;
+export const used = () => state.used + state.vm;
+
+function set(patch) {
+  Object.assign(state, patch);
+  send({ op: "box", box: info() });
+}
+
+const image = () => process.env.MUN_BOX_IMAGE || store.settings().boxImage || "docker.io/library/node:22-bookworm-slim";
+const mem = () => Math.round((Number(store.settings().boxMemory) || 1) * 1024);
+
+function which(name) {
+  for (const dir of (process.env.PATH || "").split(path.delimiter)) {
+    const full = path.join(dir, name);
+    if (fs.existsSync(full)) return full;
+  }
+  return null;
+}
+
+const limactl = () => path.join(lima, "bin", "limactl");
+
+function engine() {
+  if (process.env.MUN_BOX_ENGINE) return process.env.MUN_BOX_ENGINE.split(" ");
+  if (process.platform === "darwin") return [limactl(), "shell", "--workdir", "/", "mun", "nerdctl"];
+  if (process.platform === "win32") return ["wsl.exe", "-d", distro, "-u", "root", "--", "podman"];
+  const bin = which("podman") || which("docker");
+  return bin ? [bin] : null;
+}
+
+const podman = () => (engine() || []).some((x) => /podman/.test(x));
+const docker = () => (engine() || []).some((x) => /docker$/.test(x));
+
+function inside(folder) {
+  if (process.platform !== "win32") return folder;
+  const m = /^([a-zA-Z]):[\\/](.*)$/.exec(folder);
+  return m ? `/mnt/${m[1].toLowerCase()}/${m[2].replace(/\\/g, "/")}` : folder;
+}
+
+function sh(args, { signal, timeout = 120000, on: kill, bin } = {}) {
+  const cmd = bin || engine();
+  return new Promise((done) => {
+    const child = spawn(cmd[0], [...cmd.slice(1), ...args], { windowsHide: true });
+    let out = "";
+    const add = (d) => {
+      if (out.length < LIMIT * 2) out += d;
+    };
+    child.stdout.on("data", add);
+    child.stderr.on("data", add);
+    const stop = () => {
+      kill?.();
+      try {
+        child.kill("SIGKILL");
+      } catch {}
+    };
+    const timer = setTimeout(stop, timeout);
+    signal?.addEventListener("abort", stop, { once: true });
+    child.on("error", (e) => add(`\n${e.message}`));
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", stop);
+      done({ code, out, stopped: !!signal?.aborted });
+    });
+  });
+}
+
+async function must(args, opts) {
+  const res = await sh(args, opts);
+  if (res.code !== 0) throw new Error(res.out.trim().split("\n").slice(-3).join("\n") || `exit code ${res.code}`);
+  return res.out;
+}
+
+// mac vm
+async function getLima() {
+  if (fs.existsSync(limactl())) return;
+  set({ status: "downloading", error: "" });
+  const rel = await (await fetch("https://api.github.com/repos/lima-vm/lima/releases/latest")).json();
+  const arch = process.arch === "arm64" ? "arm64" : "x86_64";
+  const asset = rel.assets?.find((a) => a.name.endsWith(`-Darwin-${arch}.tar.gz`) && a.name.startsWith("lima-"));
+  if (!asset) throw new Error("Couldn't find the Lima download for this Mac.");
+  const res = await fetch(asset.browser_download_url);
+  if (!res.ok) throw new Error(`Couldn't download Lima (${res.status}).`);
+  const file = path.join(os.tmpdir(), asset.name);
+  fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+  fs.mkdirSync(lima, { recursive: true });
+  execFileSync("tar", ["-xzf", file, "-C", lima]);
+  fs.rmSync(file, { force: true });
+}
+
+async function startVm() {
+  await getLima();
+  const list = await sh(["list", "--json"], { bin: [limactl()] });
+  const vm = list.out.split("\n").filter(Boolean).map((l) => JSON.parse(l)).find((v) => v.name === "mun");
+  if (vm?.status === "Running") return;
+  set({ status: "starting", error: "" });
+  const gb = Number(store.settings().vmMemory) || 2;
+  const args = vm ? ["start", "--tty=false", "mun"] : ["start", "--tty=false", "--name=mun", "--vm-type=vz", `--memory=${gb}`, "--cpus=2", "--mount-writable", "template://default"];
+  await must(args, { bin: [limactl()], timeout: 900000 });
+}
+
+// windows wsl
+async function startWsl() {
+  const list = await sh(["-l", "-q"], { bin: ["wsl.exe"] });
+  if (!list.out.replace(/\0/g, "").split(/\r?\n/).map((s) => s.trim()).includes(distro)) {
+    set({ status: "starting", error: "" });
+    const res = await sh(["--install", "-d", distro, "--no-launch"], { bin: ["wsl.exe"], timeout: 900000 });
+    if (res.code !== 0) throw new Error("Windows needs WSL first. Open PowerShell as admin, run wsl --install, restart, then press Set Up again.");
+  }
+  const has = await sh(["-d", distro, "-u", "root", "--", "which", "podman"], { bin: ["wsl.exe"] });
+  if (has.code !== 0) await must(["-d", distro, "-u", "root", "--", "sh", "-c", "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq podman"], { bin: ["wsl.exe"], timeout: 900000 });
+}
+
+export function ready() {
+  if (state.status === "ready") return Promise.resolve();
+  if (starting) return starting;
+  starting = (async () => {
+    set({ status: "starting", error: "" });
+    if (!process.env.MUN_BOX_ENGINE && process.platform === "darwin") await startVm();
+    else if (!process.env.MUN_BOX_ENGINE && process.platform === "win32") await startWsl();
+    else if (!engine()) throw new Error("Install Docker or Podman so mun can make boxes.");
+    const has = await sh(["image", "inspect", image()]);
+    if (has.code !== 0) {
+      set({ status: "pulling" });
+      await must(["pull", image()], { timeout: 900000 });
+    }
+    set({ status: "ready", error: "" });
+    watch();
+  })()
+    .catch((err) => {
+      set({ status: "error", error: err.message });
+      throw err;
+    })
+    .finally(() => (starting = null));
+  return starting;
+}
+
+function name(agent) {
+  const tag = crypto.createHash("sha1").update(`${agent.folder}|${mem()}|${image()}`).digest("hex").slice(0, 6);
+  return `mun-${agent.id}-${tag}`;
+}
+
+function base(agent) {
+  const args = ["--memory", `${mem()}m`, "-v", `${inside(agent.folder)}:/work`, "-w", "/work", "-e", "HOME=/work", "--label", `mun.agent=${agent.id}`];
+  if (process.platform === "linux" && docker()) args.push("--user", `${process.getuid()}:${process.getgid()}`);
+  if (process.platform === "linux" && podman() && process.getuid() !== 0) args.push("--userns=keep-id");
+  return args;
+}
+
+async function up(agent) {
+  if (process.platform === "darwin" && !agent.folder.startsWith(os.homedir())) throw new Error("On a Mac, boxes can only use folders inside your home folder.");
+  await ready();
+  const want = name(agent);
+  const now = await sh(["ps", "-a", "--filter", `label=mun.agent=${agent.id}`, "--format", "{{.Names}} {{.State}}"]);
+  const rows = now.out.split("\n").map((l) => l.trim().split(/\s+/)).filter((r) => r[0]);
+  for (const [n] of rows) if (n !== want) await sh(["rm", "-f", n]);
+  const mine = rows.find((r) => r[0] === want);
+  if (!mine) await must(["run", "-d", "--name", want, "--network", "none", ...base(agent), image(), "sleep", "infinity"]);
+  else if (!/running|up/i.test(mine[1] || "")) await must(["start", want]);
+  return want;
+}
+
+export async function run(agent, command, { signal, net = false } = {}) {
+  let res;
+  if (net) {
+    const n = `mun-${agent.id}-net`;
+    await ready();
+    await sh(["rm", "-f", n]);
+    res = await sh(["run", "--rm", "--name", n, ...base(agent), image(), "sh", "-c", command], { signal, on: () => spawn(engine()[0], [...engine().slice(1), "rm", "-f", n]) });
+  } else {
+    const n = await up(agent);
+    res = await sh(["exec", "-w", "/work", n, "sh", "-c", command], { signal, on: () => spawn(engine()[0], [...engine().slice(1), "restart", "-t", "0", n]) });
+  }
+  measure();
+  const text = res.out.length > LIMIT ? res.out.slice(0, LIMIT) + `\n[cut, ${res.out.length - LIMIT} more characters]` : res.out;
+  return `exit code ${res.code}${res.stopped ? " (stopped)" : ""}\n${text}`;
+}
+
+export async function remove(id) {
+  if (state.status !== "ready") return;
+  const now = await sh(["ps", "-a", "--filter", `label=mun.agent=${id}`, "--format", "{{.Names}}"]);
+  for (const n of now.out.split("\n").map((s) => s.trim()).filter(Boolean)) await sh(["rm", "-f", n]);
+  measure();
+}
+
+function bytes(s) {
+  const m = /([\d.]+)\s*([kmgt]?i?b)/i.exec(s || "");
+  if (!m) return 0;
+  const unit = m[2].toLowerCase();
+  const mult = { b: 1, kb: 1e3, kib: 1024, mb: 1e6, mib: 1024 ** 2, gb: 1e9, gib: 1024 ** 3, tb: 1e12, tib: 1024 ** 4 }[unit] || 1;
+  return Number(m[1]) * mult;
+}
+
+async function vm() {
+  if (process.env.MUN_BOX_ENGINE) return 0;
+  if (process.platform === "darwin") {
+    const res = await sh(["-axo", "rss=,command="], { bin: ["ps"] });
+    return res.out.split("\n").filter((l) => /Virtualization\.VirtualMachine/.test(l)).reduce((t, l) => t + Number(l.trim().split(/\s+/)[0]) * 1024, 0);
+  }
+  if (process.platform === "win32") {
+    const res = await sh(["-d", distro, "--", "free", "-b"], { bin: ["wsl.exe"] });
+    const row = res.out.split("\n").find((l) => l.startsWith("Mem:"));
+    return row ? Number(row.trim().split(/\s+/)[2]) || 0 : 0;
+  }
+  return 0;
+}
+
+export async function measure() {
+  if (state.status !== "ready") return;
+  const res = await sh(["stats", "--no-stream", "--format", "{{.Name}}\t{{.MemUsage}}"], { timeout: 20000 });
+  const boxes = res.out.split("\n").filter((l) => l.startsWith("mun-")).map((l) => {
+    const [n, use] = l.split("\t");
+    return { name: n, size: bytes(use) };
+  });
+  const v = await vm().catch(() => 0);
+  set({ boxes, used: boxes.reduce((t, b) => t + b.size, 0), vm: v });
+}
+
+function watch() {
+  if (ticker) return;
+  ticker = setInterval(() => measure().catch(() => {}), 10000);
+  ticker.unref();
+  measure().catch(() => {});
+}
+
+export function boot() {
+  if (on()) ready().catch(() => {});
+}
+
+export function shutdown() {
+  const cmd = engine();
+  if (state.status !== "ready" || !cmd) return;
+  const go = (bin, args) => spawn(bin, args, { detached: true, stdio: "ignore", windowsHide: true }).unref();
+  if (process.platform === "darwin" && !process.env.MUN_BOX_ENGINE) return go(limactl(), ["stop", "mun"]);
+  for (const b of state.boxes) go(cmd[0], [...cmd.slice(1), "stop", "-t", "0", b.name]);
+}
+
+process.on("exit", shutdown);

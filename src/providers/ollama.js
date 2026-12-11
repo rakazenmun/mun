@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import * as box from "../box.js";
 
 const caps = new Map();
 const sizes = new Map();
@@ -41,7 +42,7 @@ export function ollama(secret, baseURL) {
     const size = sizes.get(base + model);
     if (!size) return;
     const now = (await loaded()).filter((m) => m.name !== model && m.name !== drop);
-    const used = now.reduce((t, m) => t + m.size, 0) + process.memoryUsage().rss;
+    const used = now.reduce((t, m) => t + m.size, 0) + process.memoryUsage().rss + box.used();
     const want = need(size, ctx);
     if (used + want <= cap) return;
     const room = cap - used;
@@ -203,7 +204,7 @@ export function ollama(secret, baseURL) {
 
   async function trim() {
     const list = (await loaded()).sort((a, b) => b.size - a.size);
-    let used = list.reduce((t, m) => t + m.size, 0) + process.memoryUsage().rss;
+    let used = list.reduce((t, m) => t + m.size, 0) + process.memoryUsage().rss + box.used();
     for (const m of list) {
       if (used <= cap) break;
       await call("/api/generate", { model: m.name, keep_alive: 0 });

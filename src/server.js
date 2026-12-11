@@ -10,6 +10,7 @@ import * as agents from "./agent.js";
 import * as broker from "./broker.js";
 import * as undo from "./undo.js";
 import * as local from "./local.js";
+import * as box from "./box.js";
 import { bus, clean, send } from "./bus.js";
 import { explain } from "./errors.js";
 import * as chatgpt from "./chatgpt.js";
@@ -53,6 +54,7 @@ export function start({ port = 4747 } = {}) {
   const token = crypto.randomBytes(24).toString("hex");
   agents.boot();
   local.boot();
+  box.boot();
   setCap(store.settings().cap || 10);
 
   const routes = [
@@ -71,7 +73,12 @@ export function start({ port = 4747 } = {}) {
       settings: { models: picks, cap: 10, ...store.settings() },
       memory: os.totalmem(),
       local: local.info(),
+      box: box.info(),
     })],
+    ["POST", /^\/api\/box$/, () => {
+      box.ready().catch(() => {});
+      return box.info();
+    }],
     ["POST", /^\/api\/keys\/(\w+)\/pull$/, (b, id) => {
       const key = store.getKey(id);
       if (key?.provider !== "ollama") throw new Error("Only Ollama can download models.");
@@ -92,13 +99,19 @@ export function start({ port = 4747 } = {}) {
     ["GET", /^\/api\/memory$/, async () => {
       const list = [];
       for (const k of store.listKeys().filter((k) => k.provider === "ollama")) list.push(...((await provider(store.getKey(k.id)).memory().catch(() => null))?.models || []));
-      return { mun: process.memoryUsage().rss, models: list, cap: (store.settings().cap || 10) * 1e9 };
+      const b = box.info();
+      return { mun: process.memoryUsage().rss, models: list, vm: b.vm, boxes: b.boxes, cap: (store.settings().cap || 10) * 1e9 };
     }],
     ["PATCH", /^\/api\/settings$/, async (b) => {
       if (b.router?.keyId && !store.getKey(b.router.keyId)) throw new Error("Pick one of your keys.");
       if (b.router?.keyId && !String(b.router.model || "").trim()) throw new Error("Pick a model for the router.");
       if (Array.isArray(b.models)) return store.setSettings({ models: b.models.map((m) => ({ name: String(m.name), tag: String(m.tag).trim(), size: Number(m.size) || 0, note: String(m.note || "") })) });
       if (b.alerts !== undefined) return store.setSettings({ alerts: b.alerts === true });
+      if (b.boxes !== undefined) {
+        const s = store.setSettings({ boxes: b.boxes === true, boxMemory: Math.min(16, Math.max(0.25, Number(b.boxMemory) || 1)) });
+        if (s.boxes) box.ready().catch(() => {});
+        return s;
+      }
       if (b.skipGranite !== undefined) return store.setSettings({ skipGranite: b.skipGranite === true });
       if (b.cap !== undefined) {
         const cap = Number(b.cap);

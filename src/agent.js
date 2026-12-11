@@ -8,6 +8,7 @@ import { provider } from "./providers/index.js";
 import { explain } from "./errors.js";
 import { picks } from "./providers/ollama.js";
 import { cost } from "./prices.js";
+import * as box from "./box.js";
 
 const MAX_HOP = 6;
 const MAX_STEPS = 40;
@@ -759,6 +760,7 @@ export function edit(id, patch) {
 
 export function remove(id) {
   stop(id);
+  box.remove(id).catch(() => {});
   runners.delete(id);
   store.removeAgent(id);
   send({ op: "removed", agentId: id });
