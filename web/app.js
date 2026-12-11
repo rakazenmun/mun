@@ -400,7 +400,7 @@ function logPage(id) {
   if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
   return `<div class="page">
     <div class="head"><div><h1>${esc(a.name)} Log</h1><div class="sub mono" id="log-file">Everything ${esc(a.name)} did</div></div>
-    <div class="tools"><a class="btn" href="#/agent/${a.id}">Back</a></div></div>
+    <div class="tools"><input class="search" type="search" data-search="log" placeholder="Search"><a class="btn" href="#/agent/${a.id}">Back</a></div></div>
     <div class="log" id="log"><div class="muted">Loading…</div></div>
   </div>`;
 }
@@ -428,7 +428,22 @@ async function loadLog(id) {
   const data = await api("GET", `/api/agents/${id}/log`);
   if (app.view !== `agent/${id}/log`) return;
   document.getElementById("log-file").textContent = data.file;
-  document.getElementById("log").innerHTML = data.log.length ? data.log.map(logHtml).reverse().join("") : `<div class="muted">Nothing yet.</div>`;
+  app.logs = data.log;
+  showLog();
+}
+
+const found = (x, q) => !q || JSON.stringify(x).toLowerCase().includes(q);
+
+function showLog() {
+  const q = app.find;
+  const list = app.logs.filter((e) => found(e, q));
+  document.getElementById("log").innerHTML = list.length ? list.map(logHtml).reverse().join("") : `<div class="muted">${q ? "Nothing matches." : "Nothing yet."}</div>`;
+}
+
+function showChat() {
+  const q = app.find;
+  const list = here("chat").filter((m) => found([m.from, m.to, m.text, (m.files || []).map((f) => f.name)], q));
+  document.getElementById("room").innerHTML = list.length ? list.map(chatHtml).join("") : q ? `<div class="empty"><h2>Nothing matches</h2></div>` : `<div class="empty"><h2>No messages yet</h2><div>Post to everyone or to one agent.</div></div>`;
 }
 
 // chat page
@@ -437,7 +452,8 @@ function chatPage() {
   const head = here("agents").find((a) => a.lead);
   app.seen[app.project] = chat.length;
   return `<div class="page">
-    <div class="head"><div><h1>Chat</h1><div class="sub">${head ? `Messages to everyone go to ${esc(head.name)}, the lead, first. The others step in when it's their part.` : "Every message between agents, and yours."}</div></div></div>
+    <div class="head"><div><h1>Chat</h1><div class="sub">${head ? `Messages to everyone go to ${esc(head.name)}, the lead, first. The others step in when it's their part.` : "Every message between agents, and yours."}</div></div>
+    <div class="tools"><input class="search" type="search" data-search="chat" placeholder="Search"></div></div>
     <div class="room" id="room">${chat.length ? chat.map(chatHtml).join("") : `<div class="empty"><h2>No messages yet</h2><div>Post to everyone or to one agent.</div></div>`}</div>
     <div class="composer"><form data-form="post"><div class="tray"></div><label class="to"><span>Everyone</span><svg viewBox="0 0 10 6"><path d="M1 1l4 4 4-4"/></svg><select name="to"><option value="everyone">Everyone</option>${here("agents").map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}</select></label>${clip}<textarea rows="1" placeholder="Message" name="text"></textarea><button class="send" title="Send">↑</button></form></div>
   </div>`;
@@ -711,6 +727,7 @@ function render() {
   const hash = location.hash.slice(2) || "agents";
   app.view = hash;
   app.live = null;
+  app.find = "";
   app.tray = [];
   if (hash.startsWith("agent/") && hash.endsWith("/changes")) {
     const id = hash.split("/")[1];
@@ -846,6 +863,8 @@ function onEvent(p) {
   }
   if (p.op === "log") {
     if (app.view !== `agent/${p.agentId}/log`) return;
+    app.logs?.push(p.entry);
+    if (!found(p.entry, app.find)) return;
     const box = document.getElementById("log");
     if (!box.querySelector(".logrow")) box.innerHTML = "";
     box.insertAdjacentHTML("afterbegin", logHtml(p.entry));
@@ -874,10 +893,10 @@ function onEvent(p) {
     app.chat.push(p.msg);
     const id = p.msg.project || "main";
     if (p.msg.from === "user" && app.seen[id] !== undefined) app.seen[id]++;
-    if (app.view === "chat" && inHere(p.msg)) {
+    if (app.view === "chat" && inHere(p.msg) && found([p.msg.from, p.msg.to, p.msg.text], app.find)) {
       const room = document.getElementById("room");
       const chat = here("chat").length;
-      if (chat === 1) room.innerHTML = "";
+      if (room.querySelector(".empty")) room.innerHTML = "";
       room.insertAdjacentHTML("beforeend", chatHtml(p.msg));
       app.seen[app.project] = chat;
       scrollEnd();
@@ -1229,3 +1248,11 @@ document.addEventListener("drop", (ev) => {
 
 window.addEventListener("hashchange", render);
 boot().catch((e) => (main.innerHTML = `<div class="page"><div class="empty"><h2>mun isn't reachable</h2><div>${esc(e.message)}</div></div></div>`));
+
+document.addEventListener("input", (ev) => {
+  const el = ev.target;
+  if (!el.dataset.search) return;
+  app.find = el.value.trim().toLowerCase();
+  if (el.dataset.search === "chat") showChat();
+  else if (app.logs) showLog();
+});

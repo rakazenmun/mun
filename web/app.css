@@ -86,6 +86,8 @@ main { overflow-y: auto; height: 100vh; }
 .head.sticky { position: sticky; top: 0; z-index: 5; margin: -28px -36px 18px; padding: 22px 36px 14px; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); border-bottom: 1px solid var(--line); }
 .head.sticky h1 span[data-agent] { cursor: default; }
 .tools { display: flex; gap: 8px; flex-wrap: wrap; }
+.tools .search { width: 200px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 8px; padding: 6px 10px; outline: none; font: inherit; }
+.tools .search:focus { border-color: var(--blue); }
 
 .btn { border: 0; background: var(--fill); border-radius: 8px; padding: 6px 14px; font-weight: 500; cursor: pointer; white-space: nowrap; }
 .btn:hover { filter: brightness(0.96); }
