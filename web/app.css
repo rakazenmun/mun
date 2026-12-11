@@ -214,7 +214,7 @@ a.card:hover { transform: translateY(-1px); }
 .logrow pre { margin: 0 16px 10px; padding: 8px 10px; background: var(--panel); border-radius: 8px; font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 300px; overflow: auto; }
 
 .composer { position: fixed; bottom: 0; left: 232px; right: 0; padding: 12px 36px 18px; background: linear-gradient(transparent, var(--bg) 35%); }
-.composer form { display: flex; gap: 8px; align-items: flex-end; max-width: 1108px; background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 5px; box-shadow: var(--shadow); }
+.composer form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; max-width: 1108px; background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 5px; box-shadow: var(--shadow); }
 .composer .to { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px 0 9px; border-radius: 15px; background: var(--fill); color: var(--ink); font-weight: 500; cursor: pointer; }
 .composer .to svg { width: 10px; height: 6px; fill: none; stroke: var(--ink2); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .composer .to select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
@@ -325,3 +325,14 @@ form.row .btn { margin-left: 10px; }
 .route details { margin-top: 6px; }
 .route summary { color: var(--ink3); font-size: 12px; cursor: pointer; }
 .route pre { font-size: 11.5px; white-space: pre-wrap; background: var(--bg); border-radius: 8px; padding: 8px 10px; }
+
+.tray { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; padding: 3px 3px 0; }
+.tray:empty { display: none; }
+.tray .paste { display: inline-flex; align-items: center; gap: 2px; background: var(--fill); border-radius: 9px; padding: 5px 6px 5px 10px; font-size: 12.5px; }
+.tray .paste .link { color: var(--ink); font-weight: 500; }
+.tray .x { border: 0; background: none; color: var(--ink3); font-size: 15px; line-height: 1; cursor: pointer; padding: 0 4px; }
+.bubble.long { max-height: 13.5em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 65%, transparent); mask-image: linear-gradient(#000 65%, transparent); }
+.bubble.long.open { max-height: none; -webkit-mask-image: none; mask-image: none; }
+.link.more { font-size: 12.5px; margin-top: 4px; }
+.mine .link.more { display: block; margin-left: auto; }
+pre.peek { max-height: 60vh; overflow: auto; white-space: pre-wrap; font-size: 12.5px; background: var(--bg); border-radius: 10px; padding: 10px 12px; }

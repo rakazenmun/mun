@@ -3,7 +3,7 @@ const token = document.querySelector('meta[name="mun-token"]').content;
 const main = document.getElementById("main");
 const sheet = document.getElementById("sheet");
 
-const app = { providers: [], keys: [], agents: [], chat: [], requests: [], tasks: [], view: null, live: null, seen: 0, asked: new Set(), pulls: {}, routes: null };
+const app = { providers: [], keys: [], agents: [], chat: [], requests: [], tasks: [], view: null, live: null, seen: 0, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [] };
 const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama" };
 const words = { idle: "Idle", working: "Working", waiting: "Waiting on you", paused: "Paused", error: "Error", limit: "Waiting" };
 
@@ -60,6 +60,16 @@ const pill = (s, until) => `<span class="pill ${s}"><span class="dot ${s}"></spa
 const md = (text) => mark(text, app.agents.map((a) => a.name));
 const tint = (n) => (app.agents.some((a) => a.name === n) ? shade(n) : "");
 const short = (p) => (app.home && String(p).startsWith(app.home) ? "~" + String(p).slice(app.home.length) : p);
+const long = (t) => String(t).split("\n").length > 12 || String(t).length > 1400;
+
+function bubble(text, k) {
+  if (!long(text)) return `<div class="bubble md">${md(text)}</div>`;
+  const open = app.open.has(k);
+  return `<div class="bubble md long ${open ? "open" : ""}">${md(text)}</div><button class="link more" data-act="more" data-k="${esc(k)}">${open ? "Show less" : "Show more"}</button>`;
+}
+
+const tray = () => app.tray.map((t, i) => `<span class="paste"><button type="button" class="link" data-act="peek" data-i="${i}">Pasted text · ${t.text.split("\n").length} lines</button><button type="button" class="x" data-act="unpaste" data-i="${i}" title="Remove">×</button></span>`).join("");
+
 const nick = (n) => (n === "user" ? "You" : n === "everyone" ? "everyone" : n);
 
 // sidebar
@@ -156,7 +166,7 @@ function eventHtml(e) {
     const mine = e.dir !== "out" && e.from === "user";
     const by = e.dir === "out" ? me : e.from;
     const to = e.dir === "out" ? e.to : e.to === "everyone" ? "everyone" : me;
-    return `<div class="ev-msg ${mine ? "mine" : e.dir === "out" ? "self" : ""}" data-n="${e.n}"><div class="who">${mine ? `You${to === "everyone" ? " to everyone" : ""}` : `<b class="${tint(by)}">${esc(nick(by))}</b> to ${esc(nick(to))}`}</div><div class="bubble md">${md(e.text)}</div></div>`;
+    return `<div class="ev-msg ${mine ? "mine" : e.dir === "out" ? "self" : ""}" data-n="${e.n}"><div class="who">${mine ? `You${to === "everyone" ? " to everyone" : ""}` : `<b class="${tint(by)}">${esc(nick(by))}</b> to ${esc(nick(to))}`}</div>${bubble(e.text, `${e.agentId}:${e.n}`)}</div>`;
   }
   if (e.type === "error") {
     const wait = e.until > Date.now() ? `<div class="fix">Waiting ${left(e.until)}, then it tries again.${e.fix ? ` ${esc(e.fix)}` : ""}</div>` : e.fix ? `<div class="fix md">${md(e.fix)}</div>` : "";
@@ -194,7 +204,7 @@ function livePage(id) {
         <div class="box"><h3>Allowed always</h3>${a.full ? `<div class="muted">Everything. This agent has full access.</div>` : `<div id="rules"></div>`}</div>
       </div>
     </div>
-    <div class="composer"><form data-form="say"><textarea rows="1" placeholder="Message ${esc(a.name)}" name="text"></textarea><button class="send" title="Send">↑</button></form></div>
+    <div class="composer"><form data-form="say"><div class="tray"></div><textarea rows="1" placeholder="Message ${esc(a.name)}" name="text"></textarea><button class="send" title="Send">↑</button></form></div>
   </div>`;
 }
 
@@ -265,13 +275,13 @@ function chatPage() {
   return `<div class="page">
     <div class="head"><div><h1>Chat</h1><div class="sub">${app.agents.some((a) => a.lead) ? `Messages to everyone go to ${esc(app.agents.find((a) => a.lead).name)}, the lead, first. The others step in when it's their part.` : "Every message between agents, and yours."}</div></div></div>
     <div class="room" id="room">${app.chat.length ? app.chat.map(chatHtml).join("") : `<div class="empty"><h2>No messages yet</h2><div>Post to everyone or to one agent.</div></div>`}</div>
-    <div class="composer"><form data-form="post"><label class="to"><span>Everyone</span><svg viewBox="0 0 10 6"><path d="M1 1l4 4 4-4"/></svg><select name="to"><option value="everyone">Everyone</option>${app.agents.map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}</select></label><textarea rows="1" placeholder="Message" name="text"></textarea><button class="send" title="Send">↑</button></form></div>
+    <div class="composer"><form data-form="post"><div class="tray"></div><label class="to"><span>Everyone</span><svg viewBox="0 0 10 6"><path d="M1 1l4 4 4-4"/></svg><select name="to"><option value="everyone">Everyone</option>${app.agents.map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}</select></label><textarea rows="1" placeholder="Message" name="text"></textarea><button class="send" title="Send">↑</button></form></div>
   </div>`;
 }
 
 function chatHtml(m) {
   const mine = m.from === "user";
-  return `<div class="msg ${mine ? "mine" : ""}"><div class="who"><b class="${tint(m.from)}">${esc(nick(m.from))}</b> to ${esc(nick(m.to))} · ${ago(m.at)}</div><div class="bubble md">${md(m.text)}</div></div>`;
+  return `<div class="msg ${mine ? "mine" : ""}"><div class="who"><b class="${tint(m.from)}">${esc(nick(m.from))}</b> to ${esc(nick(m.to))} · ${ago(m.at)}</div>${bubble(m.text, m.id)}</div>`;
 }
 
 // keys page
@@ -484,6 +494,7 @@ function render() {
   const hash = location.hash.slice(2) || "agents";
   app.view = hash;
   app.live = null;
+  app.tray = [];
   if (hash.startsWith("agent/") && hash.endsWith("/log")) {
     const id = hash.split("/")[1];
     main.innerHTML = logPage(id);
@@ -675,6 +686,16 @@ document.addEventListener("click", async (ev) => {
     else if (act === "drop-task") await api("DELETE", `/api/tasks/${el.dataset.task}`);
     else if (act === "add-key") keySheet();
     else if (act === "router") routerSheet();
+    else if (act === "more") {
+      const k = el.dataset.k;
+      app.open.has(k) ? app.open.delete(k) : app.open.add(k);
+      el.previousElementSibling.classList.toggle("open", app.open.has(k));
+      el.textContent = app.open.has(k) ? "Show less" : "Show more";
+    } else if (act === "peek") openSheet(`<h2>Pasted text</h2><pre class="peek">${esc(app.tray[el.dataset.i].text)}</pre><div class="actions"><button class="btn blue" data-act="close">Done</button></div>`);
+    else if (act === "unpaste") {
+      app.tray.splice(el.dataset.i, 1);
+      $(".composer .tray", main).innerHTML = tray();
+    }
     else if (act === "pull") {
       app.pulls[`${el.dataset.key} ${el.dataset.model}`] = { status: "starting", total: 0, done: 0 };
       await api("POST", `/api/keys/${el.dataset.key}/pull`, { model: el.dataset.model });
@@ -792,10 +813,13 @@ document.addEventListener("submit", async (ev) => {
       closeSheet();
       render();
     } else if (kind === "say" || kind === "post") {
-      if (!data.text.trim()) return;
+      if (!data.text.trim() && !app.tray.length) return;
       const to = kind === "say" ? agentById(app.live.id).name : data.to;
+      const text = [data.text.trim(), ...app.tray.map((t) => t.text)].filter(Boolean).join("\n\n");
       form.querySelector("textarea").value = "";
-      await api("POST", "/api/chat", { to, text: data.text });
+      app.tray = [];
+      $(".tray", form).innerHTML = "";
+      await api("POST", "/api/chat", { to, text });
     }
   } catch (err) {
     showErr(err.message);
@@ -844,6 +868,15 @@ document.addEventListener("input", (ev) => {
     ev.target.style.height = "auto";
     ev.target.style.height = ev.target.scrollHeight + "px";
   }
+});
+
+document.addEventListener("paste", (ev) => {
+  if (!ev.target.matches(".composer textarea")) return;
+  const text = ev.clipboardData.getData("text");
+  if (!long(text)) return;
+  ev.preventDefault();
+  app.tray.push({ kind: "paste", text });
+  $(".tray", ev.target.form).innerHTML = tray();
 });
 
 window.addEventListener("hashchange", render);
