@@ -735,13 +735,20 @@ export function create(input) {
 export function edit(id, patch) {
   const r = runners.get(id);
   const clean = {};
+  if (patch.project && patch.project !== pid(r)) {
+    const to = store.getProject(patch.project);
+    if (!to) throw new Error("That project is gone.");
+    if (who(r.data.name, to.id)) throw new Error(`${to.name} already has an agent called '${r.data.name}'.`);
+    stop(id);
+    Object.assign(clean, { project: to.id, lead: !members(to.id).length });
+  }
   if (patch.model) clean.model = String(patch.model);
   if (typeof patch.role === "string") clean.role = patch.role;
   if (patch.keyId && store.getKey(patch.keyId)) clean.keyId = patch.keyId;
   if (patch.folder?.trim()) clean.folder = store.place(patch.folder);
   if (typeof patch.full === "boolean") clean.full = patch.full;
   if (levels.includes(patch.think)) clean.think = patch.think;
-  if (typeof patch.lead === "boolean") clean.lead = patch.lead;
+  if (typeof patch.lead === "boolean" && !clean.project) clean.lead = patch.lead;
   if (patch.cap !== undefined) clean.cap = Number(patch.cap) > 0 ? Number(patch.cap) : 0;
   if (patch.lead === true) for (const x of members(pid(r))) if (x !== r && x.data.lead) store.updateAgent(x.data.id, { lead: false });
   store.updateAgent(id, clean);

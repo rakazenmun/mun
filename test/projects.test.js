@@ -69,6 +69,19 @@ test("projects keep their own agents, chat and tasks", async () => {
   assert.equal((await api("DELETE", "/api/projects/main")).status, 400);
 });
 
+test("an agent moves to another project and keeps its folder", async () => {
+  const a = (await api("POST", "/api/agents", { name: "Mover", keyId: "test", model: "mun-test" })).body;
+  const other = (await api("POST", "/api/projects", { name: "Other" })).body;
+  await api("POST", "/api/agents", { name: "Mover", keyId: "test", model: "mun-test" });
+  assert.equal((await api("PATCH", `/api/agents/${a.id}`, { project: other.id })).status, 400);
+  const other2 = (await api("POST", "/api/projects", { name: "Empty" })).body;
+  const moved = (await api("PATCH", `/api/agents/${a.id}`, { project: other2.id })).body;
+  assert.equal(moved.project, other2.id);
+  assert.equal(moved.folder, a.folder);
+  assert.equal(moved.lead, true);
+  assert.equal((await api("POST", "/api/chat", { to: "Mover", text: "hi", project: other2.id })).status, 200);
+});
+
 test("stop all and pause all reach every agent in the project", async () => {
   const p = (await api("POST", "/api/projects", { name: "Busy" })).body;
   const ids = [];

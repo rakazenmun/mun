@@ -999,6 +999,9 @@ document.addEventListener("click", async (ev) => {
       <form data-form="tpl"><input type="hidden" name="agentId" value="${id}"><label>Name</label><input name="name" value="${esc(agentById(id).name)}" autocomplete="off"><div class="err" hidden></div>
       <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Save</button></div></form>`);
     else if (act === "edit-agent") agentSheet(null, agentById(id));
+    else if (act === "move-agent") openSheet(`<h2>Move ${esc(agentById(id).name)}</h2><p>It keeps its folder, history and cost. Anything it's doing now stops, and it leaves this project's chat.</p>
+      <form data-form="move"><input type="hidden" name="id" value="${id}"><label>Project</label><select name="project">${app.projects.filter((p) => p.id !== (agentById(id).project || "main")).map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select><div class="err" hidden></div>
+      <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Move</button></div></form>`);
     else if (act === "menu") {
       const box = el.getBoundingClientRect();
       menu(id, box.right - 160, box.bottom + 4);
@@ -1109,6 +1112,11 @@ document.addEventListener("submit", async (ev) => {
       closeSheet();
       render();
       toast(`Saved ${t.name} as a template`);
+    } else if (kind === "move") {
+      await api("PATCH", `/api/agents/${data.id}`, { project: data.project });
+      await api("PATCH", `/api/projects/${data.project}`, { current: true });
+      closeSheet();
+      location.hash = `#/agent/${data.id}`;
     } else if (kind === "project") {
       const p = data.id ? { id: data.id } : await api("POST", "/api/projects", { name: data.name });
       await api("PATCH", `/api/projects/${p.id}`, { name: data.name, cap: Number(data.cap) || 0 });
@@ -1141,7 +1149,7 @@ document.addEventListener("submit", async (ev) => {
 function menu(id, x, y) {
   const a = agentById(id);
   const box = document.getElementById("menu");
-  box.innerHTML = `<a href="#/agent/${id}">Open</a><button data-act="edit-agent" data-id="${id}">Edit…</button><button data-act="save-tpl" data-id="${id}">Save as Template…</button><a href="#/agent/${id}/log">Log</a>${a.paused ? `<button data-act="resume" data-id="${id}">Resume</button>` : a.status === "working" || a.status === "waiting" ? `<button data-act="pause" data-id="${id}">Pause</button>` : ""}<hr><button class="red" data-act="del-agent" data-id="${id}">Delete</button>`;
+  box.innerHTML = `<a href="#/agent/${id}">Open</a><button data-act="edit-agent" data-id="${id}">Edit…</button><button data-act="save-tpl" data-id="${id}">Save as Template…</button>${app.projects.length > 1 ? `<button data-act="move-agent" data-id="${id}">Move to Project…</button>` : ""}<a href="#/agent/${id}/log">Log</a>${a.paused ? `<button data-act="resume" data-id="${id}">Resume</button>` : a.status === "working" || a.status === "waiting" ? `<button data-act="pause" data-id="${id}">Pause</button>` : ""}<hr><button class="red" data-act="del-agent" data-id="${id}">Delete</button>`;
   box.hidden = false;
   box.style.left = Math.min(x, innerWidth - box.offsetWidth - 8) + "px";
   box.style.top = Math.min(y, innerHeight - box.offsetHeight - 8) + "px";
