@@ -64,6 +64,7 @@ export function mockServer() {
         const next = queue.ollama.shift();
         res.writeHead(200, { "content-type": "application/x-ndjson" });
         for (const b of next) {
+          if (b.wait) return;
           const message = { role: "assistant", content: b.text || "" };
           if (b.thinking) message.thinking = b.thinking;
           if (b.tool) message.tool_calls = [{ function: { name: b.tool, arguments: b.input } }];

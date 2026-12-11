@@ -96,7 +96,7 @@ test("local models download and run ollama with no setup", { skip: process.platf
   assert.ok(!fs.existsSync(path.join(home, "ollama", asset)));
 
   const a = (await api("POST", "/api/agents", { keyId: "local", name: "Coder", model: "qwen3:8b" })).body;
-  mock.queue.ollama.push([{ tool: "send_message", input: { to: "user", text: "hi from local" } }], [{ text: "" }]);
+  mock.queue.ollama.push([{ tool: "send_message", input: { to: "user", text: "hi from local" } }]);
   await api("POST", "/api/chat", { to: "Coder", text: "hi" });
   await until(async () => (await api("GET", "/api/state")).body.chat.some((m) => m.text === "hi from local"));
   assert.equal(a.keyId, "local");

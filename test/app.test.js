@@ -71,7 +71,6 @@ test("agent runs, stays in its folder, asks to go outside, and chats", async () 
     [{ tool: "read_file", input: { path: outside, reason: "check something" } }],
     [{ tool: "read_file", input: { path: "../../outside.txt" } }],
     [{ tool: "send_message", input: { to: "user", text: "done" } }],
-    [{ text: "All done." }],
   );
 
   await api("POST", "/api/chat", { to: "Coder", text: "make hello" });
@@ -112,7 +111,7 @@ test("agent runs, stays in its folder, asks to go outside, and chats", async () 
   assert.deepEqual(chat.map((m) => `${m.from}>${m.to}:${m.text}`), ["user>Coder:make hello", "Coder>user:done"]);
 
   const calls = mock.seen.filter((s) => s.url.startsWith("/v1/messages"));
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 4);
   assert.ok([calls[0].headers["x-api-key"], calls[0].headers.authorization].some((h) => h && h.includes(SECRET)));
   assert.deepEqual(calls[0].body.thinking, { type: "adaptive", display: "summarized" });
   const second = calls[1].body.messages;
@@ -125,14 +124,14 @@ test("agent runs, stays in its folder, asks to go outside, and chats", async () 
   assert.equal(allowed.content, "secret stuff");
 
   const keys = (await api("GET", "/api/state")).body.keys;
-  assert.equal(keys.find((k) => !k.local).usage.input, 500);
+  assert.equal(keys.find((k) => !k.local).usage.input, 400);
 });
 
 test("agents talk to each other without looping forever", async () => {
   const key = (await api("GET", "/api/state")).body.keys.find((k) => !k.local);
   await api("POST", "/api/agents", { keyId: key.id, name: "Tester", model: "claude-test" });
   for (let i = 0; i < 10; i++) {
-    mock.queue.anthropic.push([{ tool: "send_message", input: { to: i % 2 ? "Coder" : "Tester", text: `ping ${i}` } }], [{ text: "ok" }]);
+    mock.queue.anthropic.push([{ tool: "send_message", input: { to: i % 2 ? "Coder" : "Tester", text: `ping ${i}` } }]);
   }
   await api("POST", "/api/chat", { to: "everyone", text: "talk" });
   await new Promise((r) => setTimeout(r, 800));
@@ -147,7 +146,7 @@ test("a new agent leaves the system prompt alone and old thinking gets dropped i
   const key = (await api("GET", "/api/state")).body.keys.find((k) => !k.local);
   const solo = (await api("POST", "/api/agents", { keyId: key.id, name: "Solo", model: "claude-test" })).body;
   const calls = () => mock.seen.filter((s) => s.url.startsWith("/v1/messages"));
-  const said = async (text) => (await api("GET", `/api/agents/${solo.id}`)).body.events.some((e) => e.type === "text" && e.text === text);
+  const said = async (text) => (await api("GET", `/api/agents/${solo.id}`)).body.events.some((e) => e.type === "msg" && e.dir === "out" && e.text === text);
 
   mock.queue.anthropic.push([{ thinking: "hm" }, { text: "hi" }]);
   await api("POST", "/api/chat", { to: "Solo", text: "one" });
@@ -221,9 +220,9 @@ test("everyone goes to the lead and the others step in only when it's their part
     return "Sure.\n" + JSON.stringify({ agents: names.map((name) => ({ name, step_in: name === yes, reason: name === yes ? "their turn" : "not needed" })) });
   };
   mock.queue.by = {
-    Boss: [[{ tool: "send_message", input: { to: "everyone", text: "Sure, a todo app. Planner, over to you." } }], [{ text: "ok" }]],
-    Planner: [[{ tool: "send_message", input: { to: "everyone", text: "Plan: index.html with a list." } }], [{ text: "ok" }]],
-    Builder: [[{ tool: "write_file", input: { path: "index.html", content: "<ul></ul>" } }], [{ tool: "send_message", input: { to: "everyone", text: "Built index.html." } }], [{ text: "done" }]],
+    Boss: [[{ tool: "send_message", input: { to: "everyone", text: "Sure, a todo app. Planner, over to you." } }]],
+    Planner: [[{ tool: "send_message", input: { to: "everyone", text: "Plan: index.html with a list." } }]],
+    Builder: [[{ tool: "write_file", input: { path: "index.html", content: "<ul></ul>" } }], [{ tool: "send_message", input: { to: "everyone", text: "Built index.html." } }]],
   };
   await api("POST", "/api/chat", { to: "everyone", text: "make a todo project" });
   await until(async () => (await api("GET", "/api/state")).body.chat.some((m) => m.text === "Built index.html."));
@@ -324,7 +323,7 @@ test("a rate limit shows a plain line, waits, then tries again", async () => {
   const err = (await api("GET", `/api/agents/${a.id}`)).body.events.find((e) => e.type === "error");
   assert.equal(err.text, "Anthropic rate limit reached for claude-slow.");
   assert.match(err.raw, /rate_limit_error/);
-  await until(async () => (await api("GET", `/api/agents/${a.id}`)).body.events.some((e) => e.type === "text" && e.text === "back"), 5000);
+  await until(async () => (await api("GET", `/api/agents/${a.id}`)).body.events.some((e) => e.type === "msg" && e.dir === "out" && e.text === "back"), 5000);
   const after = (await api("GET", "/api/state")).body;
   assert.equal(after.agents.find((x) => x.id === a.id).status, "idle");
   assert.ok(after.keys.find((k) => !k.local).usage.today > 0);
@@ -357,7 +356,6 @@ test("ollama runs local models with tools, plain chat and downloads", async () =
   mock.queue.ollama.push(
     [{ thinking: "write it" }, { tool: "write_file", input: { path: "a.txt", content: "local" } }],
     [{ tool: "send_message", input: { to: "user", text: "wrote a.txt" } }],
-    [{ text: "" }],
   );
   await api("POST", "/api/chat", { to: "Local", text: "write a.txt" });
   await until(async () => (await api("GET", "/api/state")).body.chat.some((m) => m.text === "wrote a.txt"));
@@ -422,7 +420,7 @@ test("images go to the model and files land in the agent's folder", async () => 
   const from = mock.seen.length;
   mock.queue.by.Viewer = [[{ text: "seen" }]];
   await api("POST", "/api/chat", { to: "Viewer", text: "", files: [pic.id, doc.id] });
-  await until(async () => (await api("GET", `/api/agents/${a.id}`)).body.events.some((e) => e.type === "text" && e.text === "seen"));
+  await until(async () => (await api("GET", `/api/agents/${a.id}`)).body.events.some((e) => e.type === "msg" && e.dir === "out" && e.text === "seen"));
 
   assert.equal(fs.readFileSync(path.join(a.folder, "attachments", "notes.txt"), "utf8"), "plan");
   const sent = mock.seen.slice(from).find((s) => s.body?.system?.includes?.("Viewer") || JSON.stringify(s.body?.system || "").includes("Viewer"));
@@ -465,7 +463,7 @@ test("undo puts back file changes one at a time or rolls back to a point", async
     [{ text: "done" }],
   ];
   await api("POST", "/api/chat", { to: "Fixer", text: "go" });
-  await until(async () => (await api("GET", `/api/agents/${a.id}`)).body.events.some((e) => e.type === "text" && e.text === "done"));
+  await until(async () => (await api("GET", `/api/agents/${a.id}`)).body.events.some((e) => e.type === "msg" && e.dir === "out" && e.text === "done"));
   await until(async () => (await api("GET", "/api/state")).body.agents.find((x) => x.id === a.id).status === "idle");
 
   const { changes } = (await api("GET", `/api/agents/${a.id}/changes`)).body;

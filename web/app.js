@@ -197,7 +197,7 @@ const results = { running: "running", waiting: "waiting on you", done: "done", f
 function eventHtml(e) {
   if (e.type === "thinking") {
     const secs = e.end ? Math.max(1, Math.round((e.end - e.at) / 1000)) : 0;
-    return `<details class="ev-think ${e.end ? "" : "live"}" data-n="${e.n}"><summary>${e.end ? `Thought for ${secs}s` : "Thinking"}</summary><div class="body md">${md(e.text)}</div></details>`;
+    return `<details class="ev-think ${e.end ? "" : "live"}" data-n="${e.n}"><summary>${e.cut ? "Stopped thinking" : e.end ? `Thought for ${secs}s` : "Thinking"}</summary><div class="body md">${md(e.text)}</div></details>`;
   }
   if (e.type === "text") return `<div class="ev-text md" data-n="${e.n}">${md(e.text)}</div>`;
   if (e.type === "tool") {

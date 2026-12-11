@@ -26,11 +26,9 @@ function load(file, fallback) {
 
 function make(data) {
   const dir = store.agentDir(data.id);
-  const events = load(path.join(dir, "events.jsonl"), "")
-    .split("\n")
-    .filter(Boolean)
-    .slice(-400)
-    .map((l) => JSON.parse(l));
+  const lines = load(path.join(dir, "events.jsonl"), "").split("\n").filter(Boolean).slice(-500);
+  const events = [...new Map(lines.map((l) => JSON.parse(l)).map((e) => [e.n, e])).values()].slice(-400);
+  for (const e of events) if (e.type === "thinking" && !e.end) Object.assign(e, { end: e.at, cut: true });
   const r = {
     data,
     dir,
@@ -315,6 +313,7 @@ function inboxText(r) {
   const images = r.inbox.flatMap((m) => m.files || []).filter((f) => f.image).map((f) => ({ type: f.type, data: fs.readFileSync(store.getUpload(f.id).file).toString("base64") }));
   const end = r.inbox.at(-1);
   r.back = end.to === "everyone" ? "everyone" : end.from;
+  r.asker = end.from;
   r.hop = Math.max(...r.inbox.map((m) => m.hop), 0);
   r.inbox = [];
   setStatus(r, r.status);
@@ -335,10 +334,10 @@ function systemPrompt(r) {
       : `Your folder is ${a.folder}. Work inside it. Paths you give are relative to it. Anything outside it (other files, websites, every shell command) needs the user's permission and may be denied, so give a short honest reason and work around a no.`,
     `An [agents] line tells you which other agents are around and who the lead is. It comes again whenever that changes.`,
     `When the user writes to everyone, the lead answers first. The other agents read along and step in when their part is needed. If you are the lead, reply to 'everyone' so they see it.`,
-    `Messages reach you as [chat] lines. The person using mun is always 'user'. Use send_message with to 'user' to answer them, an agent's name to reach that agent, or 'everyone'. Your plain text is only shown in your live view, so anything meant for someone must go through send_message. Never repeat a sent message in your plain text.`,
+    `Messages reach you as [chat] lines. Answer with send_message: to 'user' for the person using mun, an agent's name for that agent, or 'everyone'. A step with only send_message ends your turn, so send it once your work is done or when you need an answer. If the user wrote to you and you end with plain text without sending anything, that text goes to them.`,
     `The user keeps a task board. A task for you arrives as a chat message with its id. Move it to doing with update_task when you start and to done when you finish. Use add_task to hand work to another agent and list_tasks to see the board.`,
     `Write messages people can skim: lead with the point, then short paragraphs or a markdown list. Give each assignment its own list item that starts with the agent's name in bold. Put paths, file names, commands and formulas in backticks. Put a rule or warning on its own line at the end.`,
-    `The user watches you live. Before each action, say in a sentence what you are about to do and why. Keep messages short. When the work is done, report back with send_message and end your turn without restating it.`,
+    `The user watches you live. Before each action, say in a sentence what you are about to do and why. Keep messages short.`,
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -450,6 +449,7 @@ export async function wake(r) {
     if (signal.aborted) throw new Error("Stopped.");
   };
   let open = null;
+  let said = null;
   let waiting = [];
   let results = [];
 
@@ -464,6 +464,7 @@ export async function wake(r) {
     }
     if (!text) return;
     if (!open) open = addEvent(r, { type: kind, text: "" }, true);
+    if (kind === "text") said = open;
     open.text += text;
     send({ op: "delta", agentId: r.data.id, n: open.n, text });
   };
@@ -509,8 +510,10 @@ export async function wake(r) {
         api.addUser(r.history, box.text, box.images);
       }
       r.again = false;
+      let told = false;
       for (let i = 0; i < MAX_STEPS; i++) {
         await wait();
+        said = null;
         const res = await api.step({ model: r.data.model, system: systemPrompt(r), history: r.history, tools, signal, on });
         on("break");
         count(key, res.usage);
@@ -524,7 +527,16 @@ export async function wake(r) {
           log(r, { kind: "msg", dir: "out", from: r.data.name, to: who(r.back), text: res.reply });
           r.last = `message to ${who(r.back) === "user" ? "you" : who(r.back)}`;
         }
-        if (!res.calls.length) break;
+        if (!res.calls.length) {
+          if (said?.text.trim() && !told && !res.reply && r.asker === "user") {
+            ctx.message(r.back, said.text.trim());
+            Object.assign(said, { type: "msg", dir: "out", from: r.data.name, to: who(r.back), text: said.text.trim() });
+            updateEvent(r, said);
+            log(r, { kind: "msg", dir: "out", from: r.data.name, to: who(r.back), text: said.text });
+            r.last = `message to ${who(r.back) === "user" ? "you" : who(r.back)}`;
+          }
+          break;
+        }
         waiting = res.calls;
         results = [];
         for (const call of res.calls) {
@@ -535,6 +547,7 @@ export async function wake(r) {
               addEvent(r, { type: "msg", dir: "out", from: r.data.name, to: who(call.input.to), text: String(call.input.text ?? "") });
               log(r, { kind: "msg", dir: "out", from: r.data.name, to: who(call.input.to), text: String(call.input.text ?? "") });
               results.push({ id: call.id, name: call.name, output });
+              told = true;
               r.last = `message to ${who(call.input.to) === "user" ? "you" : who(call.input.to)}`;
             } catch (err) {
               addEvent(r, { type: "error", text: clean(err.message) });
@@ -561,6 +574,7 @@ export async function wake(r) {
         }
         waiting = [];
         api.addResults(r.history, results);
+        if (!r.inbox.length && res.calls.every((c) => c.name === "send_message") && results.every((x) => !x.isError)) break;
         if (r.inbox.length) {
           const box = inboxText(r);
           api.addUser(r.history, box.text, box.images);
@@ -572,7 +586,7 @@ export async function wake(r) {
     }
     setStatus(r, "idle");
   } catch (err) {
-    if (open) updateEvent(r, open);
+    if (open) updateEvent(r, Object.assign(open, { end: Date.now(), cut: true }));
     const got = new Set(results.map((x) => x.id));
     if (waiting.length) api.addResults(r.history, [...results, ...waiting.filter((c) => !got.has(c.id)).map((c) => ({ id: c.id, name: c.name, output: "Stopped before this ran.", isError: true }))]);
     saveHistory(r);
