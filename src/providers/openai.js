@@ -4,8 +4,12 @@ const noReasoning = new Set();
 const noEffort = new Set();
 const levels = { off: "none", low: "low", medium: "medium", high: "high" };
 
-export function openai(secret, baseURL) {
-  const client = new OpenAI({ apiKey: secret, baseURL: baseURL || "https://api.openai.com/v1" });
+const fail = (r) => Object.assign(new Error(r?.error?.message || "OpenAI run failed"), { code: r?.error?.code, status: { subscription_sharing_usage_limit_exceeded: 429, subscription_sharing_usage_unavailable: 503, subscription_sharing_user_unavailable: 503 }[r?.error?.code] });
+
+export function openai(secret, baseURL, plan) {
+  const base = baseURL || "https://api.openai.com/v1";
+  const made = new OpenAI({ apiKey: secret || "none", baseURL: base });
+  const connect = async () => (plan ? new OpenAI({ apiKey: await plan.token(), baseURL: base }) : made);
 
   async function step(args) {
     const { model, system, history, tools, signal, on, think = "medium", cacheKey, effort = levels[think] } = args;
@@ -16,18 +20,20 @@ export function openai(secret, baseURL) {
       tools: tools.map((t) => ({ type: "function", name: t.name, description: t.description, parameters: t.params, strict: false })),
       stream: true,
     };
+    if (plan) Object.assign(body, { store: false, include: ["reasoning.encrypted_content"], tools: [{ type: "namespace", name: "mun", description: "Tools for working in the agent's folder and talking to the others.", tools: body.tools }] });
     if (cacheKey) body.prompt_cache_key = cacheKey;
     if (!noReasoning.has(model)) body.reasoning = noEffort.has(model) ? { summary: "auto" } : { summary: "auto", effort };
 
     let done;
     try {
+      const client = await connect();
       const stream = await client.responses.create(body, { signal });
       for await (const ev of stream) {
         if (ev.type === "response.output_item.added" || ev.type === "response.reasoning_summary_part.added") on("break");
         else if (ev.type === "response.reasoning_summary_text.delta") on("thinking", ev.delta);
         else if (ev.type === "response.output_text.delta") on("text", ev.delta);
         else if (ev.type === "response.completed" || ev.type === "response.incomplete") done = ev.response;
-        else if (ev.type === "response.failed") throw new Error(ev.response?.error?.message || "OpenAI run failed");
+        else if (ev.type === "response.failed") throw fail(ev.response);
         else if (ev.type === "error") throw new Error(ev.message || "OpenAI stream error");
       }
     } catch (err) {
@@ -46,7 +52,7 @@ export function openai(secret, baseURL) {
     }
     if (!done) throw new Error("OpenAI stream ended early");
 
-    history.push(...done.output);
+    history.push(...(plan ? done.output.map(({ id, status, ...o }) => (o.type === "reasoning" ? { id, ...o } : o)) : done.output));
     const calls = done.output
       .filter((o) => o.type === "function_call")
       .map((o) => {
@@ -75,6 +81,19 @@ export function openai(secret, baseURL) {
   }
 
   async function ask({ model, system, text }) {
+    if (plan) {
+      const client = await connect();
+      const stream = await client.responses.create({ model, instructions: system, input: [{ role: "user", content: text }], store: false, stream: true });
+      let out = "";
+      let usage = {};
+      for await (const ev of stream) {
+        if (ev.type === "response.output_text.delta") out += ev.delta;
+        else if (ev.type === "response.completed") usage = ev.response.usage || {};
+        else if (ev.type === "response.failed") throw fail(ev.response);
+      }
+      return { text: out, usage: { input: usage.input_tokens || 0, output: usage.output_tokens || 0 } };
+    }
+    const client = made;
     const body = { model, instructions: system, input: text, max_output_tokens: 200 };
     if (!noReasoning.has(model)) body.reasoning = { effort: "minimal" };
     let res;
@@ -89,6 +108,13 @@ export function openai(secret, baseURL) {
   }
 
   async function models() {
+    if (plan) {
+      const res = await fetch(`${base}/models`, { headers: { authorization: `Bearer ${await plan.token()}` } });
+      if (!res.ok) throw Object.assign(new Error(`ChatGPT models: ${res.status} ${await res.text()}`), { status: res.status });
+      const body = await res.json();
+      return (body.models || []).filter((m) => m.visibility === "list").map((m) => m.slug);
+    }
+    const client = made;
     const list = [];
     for await (const m of client.models.list()) list.push(m.id);
     return list.filter((id) => /^(gpt|o\d|chatgpt)/.test(id));

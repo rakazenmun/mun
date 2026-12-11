@@ -10,7 +10,7 @@ fs.mkdirSync(home, { recursive: true, mode: 0o700 });
 fs.mkdirSync(boxes, { recursive: true });
 fs.chmodSync(home, 0o700);
 
-function load(name, fallback) {
+export function load(name, fallback) {
   try {
     return JSON.parse(fs.readFileSync(path.join(home, name), "utf8"));
   } catch {
@@ -18,7 +18,7 @@ function load(name, fallback) {
   }
 }
 
-function save(name, data, mode = 0o600) {
+export function save(name, data, mode = 0o600) {
   const file = path.join(home, name);
   const tmp = file + ".tmp";
   fs.writeFileSync(tmp, JSON.stringify(data, null, 2), { mode });
@@ -59,6 +59,14 @@ export function addKey({ provider, label, secret, url }) {
   state.keys.push(key);
   save("keys.json", state.keys);
   return key.id;
+}
+
+export function putKey(fields) {
+  let key = state.keys.find((k) => k.provider === fields.provider && k.account === fields.account);
+  if (!key) state.keys.push((key = { id: newId(), added: Date.now() }));
+  Object.assign(key, fields);
+  save("keys.json", state.keys);
+  return key;
 }
 
 export function removeKey(id) {
@@ -140,7 +148,8 @@ export function setSettings(patch) {
 }
 
 export function secrets() {
-  return state.keys.map((k) => k.secret).filter(Boolean);
+  const creds = Object.values(load("chatgpt.json", {}).creds || {});
+  return [...state.keys.map((k) => k.secret), ...creds.flatMap((c) => [c.access, c.refresh, c.idToken])].filter(Boolean);
 }
 
 // agents

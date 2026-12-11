@@ -12,6 +12,7 @@ import * as undo from "./undo.js";
 import * as local from "./local.js";
 import { bus, clean, send } from "./bus.js";
 import { explain } from "./errors.js";
+import * as chatgpt from "./chatgpt.js";
 import { tree } from "./tools.js";
 import { provider, providers } from "./providers/index.js";
 import { picks, setCap } from "./providers/ollama.js";
@@ -118,9 +119,14 @@ export function start({ port = 4747 } = {}) {
       if (!b.secret || b.secret.trim().length < 10) throw new Error("Paste the full API key.");
       return { id: store.addKey({ provider: b.provider, label: b.label, secret: b.secret }) };
     }],
-    ["DELETE", /^\/api\/keys\/(\w+)$/, (b, id) => {
+    ["POST", /^\/api\/chatgpt$/, async (b) => {
+      const url = await chatgpt.signIn(b.keyId, (err, key) => send(err ? { op: "signin", error: err.message } : { op: "signin", key: { id: key.id, label: key.label, plan: key.plan } }));
+      return { url };
+    }],
+    ["DELETE", /^\/api\/keys\/(\w+)$/, async (b, id) => {
       if (id === "local" || id === "test") throw new Error("This one is built in.");
       if (store.listAgents().some((a) => a.keyId === id)) throw new Error("Remove or move this key's agents first.");
+      if (store.getKey(id)?.provider === "chatgpt") await chatgpt.signOut(id);
       store.removeKey(id);
       return {};
     }],

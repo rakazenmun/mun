@@ -30,7 +30,7 @@ const table = {
 };
 
 export function price(provider, model) {
-  if (provider === "ollama" || provider === "test") return [0, 0, 0];
+  if (provider === "ollama" || provider === "test" || provider === "chatgpt") return [0, 0, 0];
   const id = Object.keys(table).filter((k) => model === k || model.startsWith(k + "-") || model.startsWith(k + "@")).sort((a, b) => b.length - a.length)[0];
   return id ? table[id] : null;
 }

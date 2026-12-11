@@ -1,8 +1,18 @@
 import http from "node:http";
+import crypto from "node:crypto";
+
+const pair = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
+const jwk = { ...pair.publicKey.export({ format: "jwk" }), kid: "k1", alg: "RS256", use: "sig" };
+
+function idToken(claims) {
+  const part = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const head = `${part({ alg: "RS256", kid: "k1", typ: "JWT" })}.${part(claims)}`;
+  return `${head}.${crypto.sign("sha256", Buffer.from(head), pair.privateKey).toString("base64url")}`;
+}
 
 export function mockServer() {
   const seen = [];
-  const queue = { anthropic: [], openai: [], gemini: [], ollama: [], by: {}, check: () => "NO", tags: ["qwen3:8b", "tiny:1b"], caps: { "tiny:1b": ["completion"] } };
+  const queue = { chatgpt: [], siwc: {}, anthropic: [], openai: [], gemini: [], ollama: [], by: {}, check: () => "NO", tags: ["qwen3:8b", "tiny:1b"], caps: { "tiny:1b": ["completion"] } };
 
   const sse = (res, events) => {
     res.writeHead(200, { "content-type": "text/event-stream" });
@@ -14,8 +24,25 @@ export function mockServer() {
     let raw = "";
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
-      const body = raw ? JSON.parse(raw) : null;
+      const form = (req.headers["content-type"] || "").includes("form");
+      const body = raw ? (form ? Object.fromEntries(new URLSearchParams(raw)) : JSON.parse(raw)) : null;
       seen.push({ url: req.url, headers: req.headers, body });
+      const url = `http://127.0.0.1:${server.address().port}`;
+      const json = (code, o) => res.writeHead(code, { "content-type": "application/json" }).end(JSON.stringify(o));
+      if (req.url === "/.well-known/openid-configuration") return json(200, { issuer: url, token_endpoint: url + "/api/accounts/oauth/token", jwks_uri: url + "/jwks", revocation_endpoint: url + "/api/accounts/oauth/revoke" });
+      if (req.url === "/jwks") return json(200, { keys: [jwk] });
+      if (req.url === "/api/accounts/oauth/revoke") return res.writeHead(200).end();
+      if (req.url === "/api/accounts/oauth/token") {
+        const s = queue.siwc;
+        if (body.grant_type === "refresh_token") {
+          if (s.refreshError) return json(400, { error: s.refreshError });
+          s.n = (s.n || 0) + 1;
+          return json(200, { access_token: `at-${s.n}`, refresh_token: `rt-${s.n}`, expires_in: 3600, scope: s.scope, token_type: "Bearer" });
+        }
+        return json(200, { access_token: "at-0", refresh_token: "rt-0", expires_in: 3600, scope: s.scope, token_type: "Bearer", id_token: idToken({ iss: url, aud: body.client_id, sub: "user-1", email: "ben@example.com", nonce: s.nonce, exp: Math.floor(Date.now() / 1000) + 3600, iat: Math.floor(Date.now() / 1000) }) });
+      }
+      if (req.url === "/cg/models") return json(200, { models: [{ slug: "gpt-6.2-sol", display_name: "GPT-6.2 Sol", visibility: "list" }, { slug: "hidden", visibility: "hide" }] });
+      if (req.url === "/cg/responses") return sse(res, queue.chatgpt.shift());
       if (req.url.includes(":streamGenerateContent")) return sse(res, queue.gemini.shift());
       if (req.url.includes(":generateContent")) {
         if (body.generationConfig?.thinkingConfig?.thinkingBudget === 0 && queue.mustThink) {

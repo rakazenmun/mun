@@ -1,4 +1,12 @@
-const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama" };
+const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", chatgpt: "ChatGPT" };
+
+const plan = {
+  subscription_sharing_usage_limit_exceeded: ["Your ChatGPT plan's usage limit is reached.", "The limit is shared with ChatGPT and other apps. Check ChatGPT settings → Usage, then send the message again."],
+  subscription_sharing_usage_unavailable: ["ChatGPT plan usage isn't available right now.", "mun tries again in a minute.", 60000],
+  subscription_sharing_user_unavailable: ["ChatGPT plan usage isn't available right now.", "mun tries again in a minute.", 60000],
+  subscription_sharing_user_not_eligible: ["This ChatGPT account can't share its plan with apps.", "Plan usage works with Plus and Pro. You can use an API key instead."],
+  subscription_sharing_invalid_user: ["ChatGPT didn't accept this sign-in.", "Sign in with ChatGPT again on the API Keys page."],
+};
 
 function parse(err) {
   if (err.error && typeof err.error === "object") return err.error;
@@ -48,6 +56,11 @@ export function explain(err, key, model) {
   const details = Array.isArray(e.details) ? e.details : [];
   const raw = info ? JSON.stringify(info, null, 2) : String(err.message || err);
   const out = (line, fix = "", until = 0) => ({ line, fix, until, raw });
+
+  if (err.code === "signin") return out(err.message);
+  if (plan[err.code]) return out(plan[err.code][0], plan[err.code][1], plan[err.code][2] ? Date.now() + plan[err.code][2] : 0);
+  if (key.provider === "chatgpt" && status === 401) return out(plan.subscription_sharing_invalid_user[0], plan.subscription_sharing_invalid_user[1]);
+  if (key.provider === "chatgpt" && /subscription_sharing|chatpass/.test(String(err.code))) return out(`ChatGPT plan usage refused this request (${err.code}).`, e.param || err.param ? `It doesn't support \`${e.param || err.param}\`.` : "");
 
   if (/fetch failed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|Connection error/i.test(`${err.message} ${err.cause?.code || ""}`)) {
     if (key.provider === "ollama") return out(`Ollama isn't running at ${key.url || "http://localhost:11434"}.`, "Open the Ollama app or run `ollama serve`, then send the message again.");
