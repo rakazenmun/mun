@@ -775,3 +775,11 @@ export function dropProject(id) {
   delete talk[id];
   if (store.settings().project === id) store.setSettings({ project: store.listProjects()[0].id });
 }
+
+export function every(p, act) {
+  for (const r of members(p)) {
+    if (act === "pause" && (r.running || r.inbox.length)) pause(r.data.id);
+    if (act === "resume" && r.paused) resume(r.data.id);
+    if (act === "stop") stop(r.data.id);
+  }
+}

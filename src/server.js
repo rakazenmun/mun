@@ -128,6 +128,7 @@ export function start({ port = 4747 } = {}) {
       send({ op: "projects", projects: store.listProjects(), project: store.current() });
       return {};
     }],
+    ["POST", /^\/api\/projects\/(\w+)\/(stop|pause|resume)$/, (b, id, act) => (agents.every(id, act), {})],
     ["DELETE", /^\/api\/projects\/(\w+)$/, (b, id) => {
       agents.dropProject(id);
       send({ op: "projects", projects: store.listProjects(), project: store.current() });

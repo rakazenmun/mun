@@ -76,6 +76,13 @@ function controls(a, small) {
   return `${a.paused ? `<button class="${cls}" data-act="resume" data-id="${a.id}">Resume</button>` : `<button class="${cls}" data-act="pause" data-id="${a.id}">Pause</button>`}<button class="${cls}" data-act="stop" data-id="${a.id}">Stop</button>`;
 }
 
+function allControls(list) {
+  const busy = list.filter((a) => ["working", "waiting", "paused", "limit"].includes(a.status) || a.paused);
+  if (!busy.length) return "";
+  const paused = busy.every((a) => a.paused);
+  return `<button class="btn" data-act="all" data-do="${paused ? "resume" : "pause"}">${paused ? "Resume All" : "Pause All"}</button><button class="btn" data-act="all" data-do="stop">Stop All</button>`;
+}
+
 const pill = (s, until) => `<span class="pill ${s}"><span class="dot ${s}"></span>${words[s] || s}${s === "limit" && until ? ` · ${left(until)}` : ""}</span>`;
 const md = (text) => mark(text, here("agents").map((a) => a.name));
 const tint = (n) => (here("agents").some((a) => a.name === n) ? shade(n) : "");
@@ -164,7 +171,7 @@ function agentsPage() {
   const list = here("agents");
   return `<div class="page">
     <div class="head"><div><h1>Agents</h1><div class="sub">${list.length} agent${list.length === 1 ? "" : "s"} in ${esc(projectName())}</div></div>
-    <div class="tools"><button class="btn blue" data-act="add-agent">New Agent</button></div></div>
+    <div class="tools">${allControls(list)}<button class="btn blue" data-act="add-agent">New Agent</button></div></div>
     <div id="granite"></div>
     ${req ? `<div class="banner"><span><b>${esc(req.agent)}</b> ${esc(askLine(req))}</span><button class="btn blue small" data-act="review">Review</button></div>` : ""}
     ${list.length
@@ -937,6 +944,7 @@ document.addEventListener("click", async (ev) => {
   if (el.closest("a")) ev.preventDefault();
   try {
     if (act === "add-task") taskSheet();
+    else if (act === "all") await api("POST", `/api/projects/${app.project}/${el.dataset.do}`);
     else if (act === "add-project") projectSheet();
     else if (act === "open-project") {
       await api("PATCH", `/api/projects/${el.dataset.project}`, { current: true });

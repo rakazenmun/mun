@@ -68,3 +68,15 @@ test("projects keep their own agents, chat and tasks", async () => {
   assert.equal(s.tasks.length, 0);
   assert.equal((await api("DELETE", "/api/projects/main")).status, 400);
 });
+
+test("stop all and pause all reach every agent in the project", async () => {
+  const p = (await api("POST", "/api/projects", { name: "Busy" })).body;
+  const ids = [];
+  for (const name of ["One", "Two"]) ids.push((await api("POST", "/api/agents", { name, keyId: "test", model: "mun-test" })).body.id);
+  await api("POST", "/api/chat", { to: "One", text: "list your folder" });
+  await api("POST", "/api/chat", { to: "Two", text: "list your folder" });
+  await api("POST", `/api/projects/${p.id}/pause`);
+  await until(async () => (await api("GET", "/api/state")).body.agents.filter((a) => ids.includes(a.id)).every((a) => a.paused));
+  await api("POST", `/api/projects/${p.id}/stop`);
+  await until(async () => (await api("GET", "/api/state")).body.agents.filter((a) => ids.includes(a.id)).every((a) => !a.paused && a.status === "idle"));
+});
