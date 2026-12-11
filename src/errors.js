@@ -1,0 +1,80 @@
+const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama" };
+
+function parse(err) {
+  if (err.error && typeof err.error === "object") return err.error;
+  const s = String(err.message || "");
+  const i = s.indexOf("{");
+  if (i < 0) return null;
+  try {
+    return JSON.parse(s.slice(i));
+  } catch {
+    return null;
+  }
+}
+
+function delay(err, details) {
+  const info = details.find((d) => d.retryDelay);
+  if (info) return parseFloat(info.retryDelay) * 1000;
+  const h = err.headers?.get?.("retry-after") ?? err.headers?.["retry-after"];
+  if (h) return isNaN(h) ? Date.parse(h) - Date.now() : h * 1000;
+  const m = String(err.message).match(/try again in ([\d.]+)\s*(ms|s|m)\b/i);
+  if (m) return parseFloat(m[1]) * { ms: 1, s: 1000, m: 60000 }[m[2].toLowerCase()];
+  return 60000;
+}
+
+export function span(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (h) return `${h}h ${m}m`;
+  if (m) return `${m}m ${s % 60}s`;
+  return `${s}s`;
+}
+
+function per(id = "") {
+  if (/day/i.test(id)) return "a day";
+  if (/minute/i.test(id)) return "a minute";
+  if (/hour/i.test(id)) return "an hour";
+  return "";
+}
+
+export function explain(err, key, model) {
+  const who = names[key.provider] || key.provider;
+  const info = parse(err);
+  const e = info?.error && typeof info.error === "object" ? info.error : info || {};
+  const status = err.status || (typeof e.code === "number" ? e.code : 0);
+  const kind = `${e.type || ""} ${e.status || ""} ${typeof e.code === "string" ? e.code : ""}`;
+  const text = String(e.message || err.message || "Something went wrong.");
+  const details = Array.isArray(e.details) ? e.details : [];
+  const raw = info ? JSON.stringify(info, null, 2) : String(err.message || err);
+  const out = (line, fix = "", until = 0) => ({ line, fix, until, raw });
+
+  if (/fetch failed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|Connection error/i.test(`${err.message} ${err.cause?.code || ""}`)) {
+    if (key.provider === "ollama") return out(`Ollama isn't running at ${key.url || "http://localhost:11434"}.`, "Open the Ollama app or run `ollama serve`, then send the message again.");
+    return out(`Couldn't reach ${who}.`, "Check your internet connection, then send the message again.");
+  }
+  if (status === 401 || status === 403 || /authentication|permission_denied|API_KEY_INVALID|invalid.api.key|incorrect api key/i.test(`${kind} ${text}`)) {
+    return out(`${who} didn't accept this API key.`, "Check the key on the API Keys page, or add a new one.");
+  }
+  if (/insufficient_quota|credit balance|billing/i.test(`${kind} ${text}`)) {
+    return out(`${who} says this key is out of credit.`, "Add credit on the provider's site, or use another key.");
+  }
+  if (status === 429 || /rate_limit|RESOURCE_EXHAUSTED/i.test(kind)) {
+    const until = Date.now() + delay(err, details);
+    const v = details.flatMap((d) => d.violations || []).find((x) => x.quotaValue);
+    if (v) {
+      const free = /free/i.test(`${v.quotaId} ${v.quotaMetric}`);
+      const what = /token/i.test(v.quotaMetric) ? "tokens" : "requests";
+      const name = v.quotaDimensions?.model || model;
+      return out(`${who} ${free ? "free tier " : ""}limit reached: ${Number(v.quotaValue).toLocaleString()} ${what} ${per(v.quotaId)} for ${name}.`.replace("  ", " "), free ? "You can also use a paid key or another model." : "You can also use another model.", until);
+    }
+    return out(`${who} rate limit reached for ${model}.`, "", until);
+  }
+  if (status === 404 || /not_found/i.test(kind)) {
+    if (key.provider === "ollama") return out(`Ollama doesn't have ${model}.`, `Run \`ollama pull ${model}\`, or pick another model.`);
+    return out(`${who} has no model called ${model}.`, "Edit the agent and pick another model.");
+  }
+  if (status === 529 || /overloaded/i.test(kind)) return out(`${who} is overloaded right now.`, "Send the message again in a minute.");
+  if (status >= 500) return out(`${who} had a server error.`, "Send the message again in a moment.");
+  return out(text.split("\n")[0].slice(0, 300));
+}

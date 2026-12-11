@@ -58,7 +58,13 @@ export function start({ port = 4747 } = {}) {
       chat: store.chatLog().slice(-500),
       requests: broker.list(),
       tasks: store.listTasks(),
+      settings: store.settings(),
     })],
+    ["PATCH", /^\/api\/settings$/, (b) => {
+      if (b.judge?.keyId && !store.getKey(b.judge.keyId)) throw new Error("Pick one of your keys.");
+      if (b.judge?.keyId && !String(b.judge.model || "").trim()) throw new Error("Pick a model for the checks.");
+      return store.setSettings({ judge: b.judge?.keyId ? { keyId: b.judge.keyId, model: b.judge.model.trim() } : null });
+    }],
     ["POST", /^\/api\/tasks$/, (b) => agents.addTask({ title: b.title, notes: b.notes, to: b.to })],
     ["PATCH", /^\/api\/tasks\/(\w+)$/, (b, id) => agents.changeTask(id, b)],
     ["DELETE", /^\/api\/tasks\/(\w+)$/, (b, id) => (agents.dropTask(id), {})],

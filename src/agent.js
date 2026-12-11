@@ -5,11 +5,13 @@ import * as broker from "./broker.js";
 import { send, clean } from "./bus.js";
 import { tools, runTool } from "./tools.js";
 import { provider } from "./providers/index.js";
+import { explain } from "./errors.js";
 
 const MAX_HOP = 6;
 const MAX_STEPS = 40;
 const MAX_TALK = 12;
 const runners = new Map();
+const holds = new Map();
 let talk = 0;
 
 // runner
@@ -62,7 +64,7 @@ function lead() {
 
 export function summary(r) {
   const key = store.getKey(r.data.keyId);
-  return { ...r.data, lead: lead() === r, paused: !!r.paused, provider: key?.provider, keyLabel: key?.label, status: r.status, last: r.last, queued: r.inbox.length };
+  return { ...r.data, lead: lead() === r, paused: !!r.paused, provider: key?.provider, keyLabel: key?.label, status: r.status, last: r.last, queued: r.inbox.length, until: r.until || 0 };
 }
 
 function sendAll() {
@@ -117,6 +119,38 @@ export function readLog(id) {
 
 function saveHistory(r) {
   fs.writeFileSync(path.join(r.dir, "history.json"), JSON.stringify(r.history));
+}
+
+// limits
+function count(key, usage) {
+  send({ op: "usage", keyId: key.id, usage: store.addUsage(key.id, usage.input, usage.output, key.provider !== "ollama") });
+}
+
+function held(key, model) {
+  const at = holds.get(`${key.id}/${model}`) || 0;
+  return at > Date.now() ? at : 0;
+}
+
+function hold(key, model, until) {
+  const id = `${key.id}/${model}`;
+  if (holds.get(id) >= until) return;
+  holds.set(id, until);
+  setTimeout(() => {
+    if (holds.get(id) !== until) return;
+    holds.delete(id);
+    for (const r of runners.values()) {
+      if (!r.until || r.data.keyId !== key.id || r.data.model !== model) continue;
+      r.until = 0;
+      addEvent(r, { type: "note", text: "The limit has reset, so it's trying again." });
+      wake(r);
+    }
+  }, until - Date.now());
+}
+
+function judgeWith(r) {
+  const j = store.settings().judge;
+  const key = j?.keyId && store.getKey(j.keyId);
+  return key ? { key, model: j.model } : { key: store.getKey(r.data.keyId), model: r.data.model };
 }
 
 // chat
@@ -187,17 +221,18 @@ function think(r) {
 }
 
 async function judge(r) {
-  const key = store.getKey(r.data.keyId);
+  const { key, model } = judgeWith(r);
   if (!key) return;
   const fresh = r.heard.length - r.judged;
   r.judged = r.heard.length;
+  if (held(key, model)) return log(r, { kind: "skip", text: `Didn't check whether to step in: ${key.label} is waiting for its limit to reset.` });
   const head = lead();
   const chat = r.heard.map((m) => `${m.from} to ${m.to}: ${m.text}`).join("\n");
   const system = `You are ${r.data.name}, one of several AI agents in mun.${r.data.role ? ` Your role: ${r.data.role}` : ""} ${head.data.name} is the lead and answers the user. You only step in when the conversation needs your part right now.`;
   const text = `The shared chat:\n${chat}\n\nDo you step in now? Say YES only if the latest message needs something your role does, no one has done it yet, and it is your turn. If another agent's part has to come first, or someone else is already on it, say NO. Answer with one word, YES or NO.`;
   try {
-    const res = await provider(key).ask({ model: r.data.model, system, text });
-    store.addUsage(key.id, res.usage.input, res.usage.output);
+    const res = await provider(key).ask({ model, system, text });
+    count(key, res.usage);
     if (!/^\W*yes/i.test(res.text)) return log(r, { kind: "skip", text: `Read ${fresh} new message${fresh === 1 ? "" : "s"} and stayed quiet.` });
     log(r, { kind: "join", text: "Read the chat and stepped in." });
     addEvent(r, { type: "note", text: "Read the chat and stepped in." });
@@ -207,7 +242,9 @@ async function judge(r) {
     for (const m of all) deliver(r, m, true);
     wake(r);
   } catch (err) {
-    log(r, { kind: "error", text: `Couldn't decide whether to step in: ${clean(err.message)}` });
+    const why = explain(err, key, model);
+    if (why.until) hold(key, model, why.until);
+    log(r, { kind: "error", text: `Couldn't decide whether to step in. ${why.line}`, output: clean(why.raw) });
   }
 }
 
@@ -302,7 +339,7 @@ function taskTool(r, name, input) {
 }
 
 // pause
-function hold(r) {
+function halt(r) {
   if (!r.paused) return;
   setStatus(r, "paused");
   return new Promise((done) => (r.release = done));
@@ -342,13 +379,18 @@ export async function wake(r) {
     addEvent(r, { type: "error", text: "This agent's API key was removed. Pick another key for it." });
     return setStatus(r, "error");
   }
+  const until = held(key, r.data.model);
+  if (until) {
+    r.until = until;
+    return setStatus(r, "limit");
+  }
   const api = provider(key);
   r.running = true;
   r.room = false;
   r.abort = new AbortController();
   const signal = r.abort.signal;
   const wait = async () => {
-    await hold(r);
+    await halt(r);
     if (signal.aborted) throw new Error("Stopped.");
   };
   let open = null;
@@ -405,13 +447,14 @@ export async function wake(r) {
 
   setStatus(r, "working");
   try {
-    while (r.inbox.length && !signal.aborted) {
-      api.addUser(r.history, inboxText(r));
+    while ((r.again || r.inbox.length) && !signal.aborted) {
+      if (r.inbox.length) api.addUser(r.history, inboxText(r));
+      r.again = false;
       for (let i = 0; i < MAX_STEPS; i++) {
         await wait();
         const res = await api.step({ model: r.data.model, system: systemPrompt(r), history: r.history, tools, signal, on });
         on("break");
-        store.addUsage(key.id, res.usage.input, res.usage.output);
+        count(key, res.usage);
         if (!res.calls.length) break;
         waiting = res.calls;
         results = [];
@@ -465,9 +508,15 @@ export async function wake(r) {
       addEvent(r, { type: "note", text: "Stopped." });
       setStatus(r, "idle");
     } else {
-      addEvent(r, { type: "error", text: clean(err.message) });
-      log(r, { kind: "error", text: clean(err.message) });
-      setStatus(r, "error");
+      const why = explain(err, key, r.data.model);
+      addEvent(r, { type: "error", text: clean(why.line), fix: clean(why.fix), until: why.until, raw: clean(why.raw) });
+      log(r, { kind: "error", text: clean(why.line), output: clean(why.raw) });
+      if (why.until) {
+        hold(key, r.data.model, why.until);
+        r.until = why.until;
+        r.again = true;
+      }
+      setStatus(r, why.until ? "limit" : "error");
     }
   } finally {
     r.running = false;
@@ -483,6 +532,8 @@ export function stop(id) {
   r.inbox = [];
   r.judged = r.heard.length;
   r.paused = false;
+  r.again = false;
+  r.until = 0;
   r.abort?.abort();
   r.release?.();
   r.release = null;

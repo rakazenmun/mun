@@ -306,3 +306,33 @@ test("tasks move on the board and agents can hand them on", async () => {
   await api("DELETE", `/api/tasks/${handed.id}`);
   assert.ok(!(await api("GET", "/api/state")).body.tasks.some((t) => t.id === handed.id));
 });
+
+test("a rate limit shows a plain line, waits, then tries again", async () => {
+  const key = (await api("GET", "/api/state")).body.keys[0];
+  const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Slow", model: "claude-slow" })).body;
+  mock.queue.by.Slow = [{ limit: 1 }, [{ text: "back" }]];
+  await api("POST", "/api/chat", { to: "Slow", text: "go" });
+  const held = await until(async () => (await api("GET", "/api/state")).body.agents.find((x) => x.id === a.id && x.status === "limit"));
+  assert.ok(held.until > Date.now());
+  const err = (await api("GET", `/api/agents/${a.id}`)).body.events.find((e) => e.type === "error");
+  assert.equal(err.text, "Anthropic rate limit reached for claude-slow.");
+  assert.match(err.raw, /rate_limit_error/);
+  await until(async () => (await api("GET", `/api/agents/${a.id}`)).body.events.some((e) => e.type === "text" && e.text === "back"), 5000);
+  const after = (await api("GET", "/api/state")).body;
+  assert.equal(after.agents.find((x) => x.id === a.id).status, "idle");
+  assert.ok(after.keys[0].usage.today > 0);
+});
+
+test("provider errors read as one plain line", async () => {
+  const { explain } = await import("../src/errors.js");
+  const gemini = new Error(`got status: 429 Too Many Requests. ${JSON.stringify({ error: { code: 429, message: "You exceeded your current quota.", status: "RESOURCE_EXHAUSTED", details: [{ "@type": "type.googleapis.com/google.rpc.QuotaFailure", violations: [{ quotaMetric: "generativelanguage.googleapis.com/generate_content_free_tier_requests", quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier", quotaDimensions: { model: "gemini-3.6-flash" }, quotaValue: "20" }] }, { "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "27576s" }] } })}`);
+  gemini.status = 429;
+  const g = explain(gemini, { provider: "gemini" }, "gemini-3.6-flash");
+  assert.equal(g.line, "Gemini free tier limit reached: 20 requests a day for gemini-3.6-flash.");
+  assert.equal(g.fix, "You can also use a paid key or another model.");
+  assert.ok(Math.abs(g.until - Date.now() - 27576000) < 2000);
+  const auth = Object.assign(new Error("401 invalid x-api-key"), { status: 401 });
+  assert.equal(explain(auth, { provider: "anthropic" }, "m").line, "Anthropic didn't accept this API key.");
+  const down = Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } });
+  assert.equal(explain(down, { provider: "ollama", url: "http://localhost:11434" }, "qwen3").line, "Ollama isn't running at http://localhost:11434.");
+});

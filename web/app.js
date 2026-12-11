@@ -5,7 +5,7 @@ const sheet = document.getElementById("sheet");
 
 const app = { providers: [], keys: [], agents: [], chat: [], requests: [], tasks: [], view: null, live: null, seen: 0, asked: new Set() };
 const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini" };
-const words = { idle: "Idle", working: "Working", waiting: "Waiting on you", paused: "Paused", error: "Error" };
+const words = { idle: "Idle", working: "Working", waiting: "Waiting on you", paused: "Paused", error: "Error", limit: "Waiting" };
 
 // helpers
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -30,6 +30,15 @@ function toast(text) {
   toast.timer = setTimeout(() => (t.hidden = true), 2600);
 }
 
+function span(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s}s`;
+}
+
+const left = (until) => `<span data-until="${until}">${span(until - Date.now())}</span>`;
+
 function ago(at) {
   const s = Math.round((Date.now() - at) / 1000);
   if (s < 60) return "now";
@@ -41,12 +50,13 @@ function ago(at) {
 const agentById = (id) => app.agents.find((a) => a.id === id);
 function controls(a, small) {
   const busy = ["working", "waiting", "paused"].includes(a.status) || a.paused;
-  if (!busy) return "";
   const cls = small ? "btn small" : "btn";
+  if (a.status === "limit") return `<button class="${cls}" data-act="stop" data-id="${a.id}">Stop Waiting</button>`;
+  if (!busy) return "";
   return `${a.paused ? `<button class="${cls}" data-act="resume" data-id="${a.id}">Resume</button>` : `<button class="${cls}" data-act="pause" data-id="${a.id}">Pause</button>`}<button class="${cls}" data-act="stop" data-id="${a.id}">Stop</button>`;
 }
 
-const pill = (s) => `<span class="pill ${s}"><span class="dot ${s}"></span>${words[s] || s}</span>`;
+const pill = (s, until) => `<span class="pill ${s}"><span class="dot ${s}"></span>${words[s] || s}${s === "limit" && until ? ` · ${left(until)}` : ""}</span>`;
 const md = (text) => mark(text, app.agents.map((a) => a.name));
 const tint = (n) => (app.agents.some((a) => a.name === n) ? shade(n) : "");
 const short = (p) => (app.home && String(p).startsWith(app.home) ? "~" + String(p).slice(app.home.length) : p);
@@ -59,7 +69,7 @@ function side() {
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", hash.startsWith("#/" + a.dataset.nav) || (!hash && a.dataset.nav === "agents")));
   const box = document.getElementById("side-agents");
   box.innerHTML = app.agents.length
-    ? app.agents.map((a) => `<a href="#/agent/${a.id}" data-agent="${a.id}" class="${hash.split("/")[2] === a.id ? "on" : ""}"><span>${esc(a.name)}</span><span class="dot ${a.status}"></span></a>`).join("")
+    ? app.agents.map((a) => `<a href="#/agent/${a.id}" data-agent="${a.id}" class="${hash.split("/")[2] === a.id ? "on" : ""}"><span>${esc(a.name)}</span>${a.status === "limit" && a.until ? `<span class="wait">${left(a.until)}</span>` : ""}<span class="dot ${a.status}"></span></a>`).join("")
     : `<div class="none">None yet</div>`;
   const unread = app.chat.length - app.seen;
   document.getElementById("chat-count").textContent = unread > 0 && !hash.startsWith("#/chat") ? unread : "";
@@ -82,7 +92,7 @@ function agentsPage() {
     ${req ? `<div class="banner"><span><b>${esc(req.agent)}</b> ${esc(askLine(req))}</span><button class="btn blue small" data-act="review">Review</button></div>` : ""}
     ${app.agents.length
       ? `<div class="grid">${app.agents.map((a) => `<a class="card" href="#/agent/${a.id}" data-agent="${a.id}">
-          <div class="top"><b>${esc(a.name)}</b><span class="right">${pill(a.status)}<button class="more" data-act="menu" data-id="${a.id}" title="More">···</button></span></div>
+          <div class="top"><b>${esc(a.name)}</b><span class="right">${pill(a.status, a.until)}<button class="more" data-act="menu" data-id="${a.id}" title="More">···</button></span></div>
           ${a.lead || a.full ? `<div class="meta tags">${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</div>` : ""}
           <div class="meta mono">${esc(a.model)}</div>
           <div class="meta">${esc(names[a.provider] || "")} · ${esc(a.keyLabel || "no key")}</div>
@@ -148,7 +158,10 @@ function eventHtml(e) {
     const to = e.dir === "out" ? e.to : e.to === "everyone" ? "everyone" : me;
     return `<div class="ev-msg ${mine ? "mine" : e.dir === "out" ? "self" : ""}" data-n="${e.n}"><div class="who">${mine ? `You${to === "everyone" ? " to everyone" : ""}` : `<b class="${tint(by)}">${esc(nick(by))}</b> to ${esc(nick(to))}`}</div><div class="bubble md">${md(e.text)}</div></div>`;
   }
-  if (e.type === "error") return `<div class="ev-error" data-n="${e.n}">${esc(e.text)}</div>`;
+  if (e.type === "error") {
+    const wait = e.until > Date.now() ? `<div class="fix">Waiting ${left(e.until)}, then it tries again.${e.fix ? ` ${esc(e.fix)}` : ""}</div>` : e.fix ? `<div class="fix md">${md(e.fix)}</div>` : "";
+    return `<div class="ev-error" data-n="${e.n}"><b>${esc(e.text)}</b>${wait}${e.raw ? `<details><summary>Details</summary><pre>${esc(e.raw)}</pre></details>` : ""}</div>`;
+  }
   return `<div class="ev-note" data-n="${e.n}">${esc(e.text)}</div>`;
 }
 
@@ -171,7 +184,7 @@ function livePage(id) {
   const a = agentById(id);
   if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
   return `<div class="page">
-    <div class="head sticky"><div><h1><span data-agent="${a.id}" title="Double-click to edit">${esc(a.name)}</span> <span id="live-pill">${pill(a.status)}</span>${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</h1><div class="sub mono">${esc(a.model)} · ${esc(names[a.provider] || "")}</div></div>
+    <div class="head sticky"><div><h1><span data-agent="${a.id}" title="Double-click to edit">${esc(a.name)}</span> <span id="live-pill">${pill(a.status, a.until)}</span>${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</h1><div class="sub mono">${esc(a.model)} · ${esc(names[a.provider] || "")}</div></div>
     <div class="tools"><span class="ctl" data-ctl="${a.id}">${controls(a)}</span><a class="btn" href="#/agent/${a.id}/log">Log</a><button class="btn" data-act="edit-agent">Edit</button><button class="btn" data-act="clear">Clear</button><button class="btn red" data-act="del-agent">Delete</button></div></div>
     <div class="live">
       <div class="feed" id="feed"><div class="ev-note">Loading…</div></div>
@@ -262,6 +275,19 @@ function chatHtml(m) {
 }
 
 // keys page
+function usageLine(k) {
+  const tokens = `${(k.usage.input + k.usage.output).toLocaleString()} tokens`;
+  return k.provider === "ollama" ? tokens : `${k.usage.today.toLocaleString()} request${k.usage.today === 1 ? "" : "s"} today · ${tokens}`;
+}
+
+function checksHtml() {
+  const j = app.settings.judge;
+  const key = app.keys.find((k) => k.id === j?.keyId);
+  return `<section class="group"><div class="group-head"><h2>Step-in checks</h2><div class="tools"><button class="btn small" data-act="checks">Change</button></div></div>
+    <div class="list"><div class="row"><span class="grow">${key ? `${esc(key.label)} · <span class="mono">${esc(j.model)}</span>` : "Each agent's own key and model"}</span></div>
+    <div class="row muted">When agents read the group chat, each new message costs every other agent one short request to decide whether to step in. Pick a cheaper key or model for these if your limits run out.</div></div></section>`;
+}
+
 function keysPage() {
   return `<div class="page">
     <div class="head"><div><h1>API Keys</h1><div class="sub">Keys are saved only on this computer. Each key can run many agents.</div></div>
@@ -269,9 +295,9 @@ function keysPage() {
     ${app.keys.length ? app.keys.map((k) => {
       const mine = app.agents.filter((a) => a.keyId === k.id);
       return `<section class="group"><div class="group-head"><h2>${esc(k.label)} <span class="tag">${names[k.provider]}</span> <span class="muted mono">${esc(k.hint)}</span></h2>
-        <div class="tools"><span class="muted">${(k.usage.input + k.usage.output).toLocaleString()} tokens used</span><button class="btn small" data-act="add-agent" data-key="${k.id}">Add Agent</button><button class="btn small red" data-act="del-key" data-key="${k.id}">Remove</button></div></div>
+        <div class="tools"><span class="muted" data-usage="${k.id}">${usageLine(k)}</span><button class="btn small" data-act="add-agent" data-key="${k.id}">Add Agent</button><button class="btn small red" data-act="del-key" data-key="${k.id}">Remove</button></div></div>
         <div class="list">${mine.length ? mine.map((a) => `<a class="row" href="#/agent/${a.id}"><span class="dot ${a.status}"></span><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span></span><span class="muted">${words[a.status]}</span><span class="chev">›</span></a>`).join("") : `<div class="row muted">No agents on this key yet.</div>`}</div></section>`;
-    }).join("") : `<div class="empty"><h2>No keys yet</h2><div>Add an Anthropic, OpenAI or Gemini API key.</div><button class="btn blue" data-act="add-key">Add API Key</button></div>`}
+    }).join("") + checksHtml() : `<div class="empty"><h2>No keys yet</h2><div>Add an Anthropic, OpenAI or Gemini API key.</div><button class="btn blue" data-act="add-key">Add API Key</button></div>`}
   </div>`;
 }
 
@@ -298,6 +324,18 @@ function keySheet() {
     <div class="err" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Key</button></div>
   </form>`);
+}
+
+function checksSheet() {
+  const j = app.settings.judge;
+  openSheet(`<h2>Step-in checks</h2><p>These short yes-or-no requests decide whether an agent joins the group chat.</p>
+  <form data-form="checks">
+    <label>API key</label><select name="keyId"><option value="">Each agent's own key and model</option>${app.keys.map((k) => `<option value="${k.id}" ${k.id === j?.keyId ? "selected" : ""}>${esc(k.label)} · ${names[k.provider]}</option>`).join("")}</select>
+    <label>Model</label><input name="model" list="models" autocomplete="off" value="${esc(j?.model || "")}" placeholder="Pick or type a model"><datalist id="models"></datalist>
+    <div class="err" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Save</button></div>
+  </form>`);
+  if (j?.keyId) loadModels(j.keyId);
 }
 
 const starters = { anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], openai: [], gemini: [] };
@@ -399,11 +437,19 @@ function onEvent(p) {
     else app.agents[i] = p.agent;
     if (app.view === "agent/" + p.agent.id) {
       const box = document.getElementById("live-pill");
-      if (box) box.innerHTML = pill(p.agent.status);
+      if (box) box.innerHTML = pill(p.agent.status, p.agent.until);
       const ctl = $(`[data-ctl="${p.agent.id}"]`, main);
       if (ctl) ctl.innerHTML = controls(p.agent);
     }
     return rerender();
+  }
+  if (p.op === "usage") {
+    const k = app.keys.find((x) => x.id === p.keyId);
+    if (!k) return;
+    k.usage = p.usage;
+    const el = $(`[data-usage="${k.id}"]`, main);
+    if (el) el.textContent = usageLine(k);
+    return;
   }
   if (p.op === "removed") {
     app.agents = app.agents.filter((a) => a.id !== p.agentId);
@@ -522,6 +568,7 @@ document.addEventListener("click", async (ev) => {
     else if (act === "move-task") await api("PATCH", `/api/tasks/${el.dataset.task}`, { status: el.dataset.to });
     else if (act === "drop-task") await api("DELETE", `/api/tasks/${el.dataset.task}`);
     else if (act === "add-key") keySheet();
+    else if (act === "checks") checksSheet();
     else if (act === "add-agent") agentSheet(el.dataset.key);
     else if (act === "edit-agent") agentSheet(null, agentById(id));
     else if (act === "menu") {
@@ -566,11 +613,18 @@ document.addEventListener("click", async (ev) => {
 
 document.getElementById("req-pill").onclick = showRequest;
 
+setInterval(() => {
+  for (const el of document.querySelectorAll("[data-until]")) {
+    const ms = el.dataset.until - Date.now();
+    el.textContent = ms > 0 ? span(ms) : "now";
+  }
+}, 1000);
+
 document.addEventListener("change", (ev) => {
   if (ev.target.matches(".to select")) ev.target.previousElementSibling.previousElementSibling.textContent = ev.target.selectedOptions[0].text;
   if (ev.target.name === "keyId" && $("#models", sheet)) {
     $('input[name="model"]', sheet).value = "";
-    loadModels(ev.target.value);
+    if (ev.target.value) loadModels(ev.target.value);
   }
 });
 
@@ -593,6 +647,10 @@ document.addEventListener("submit", async (ev) => {
       Object.assign(app, await api("GET", "/api/state"));
       closeSheet();
       location.hash = `#/agent/${a.id}`;
+    } else if (kind === "checks") {
+      app.settings = await api("PATCH", "/api/settings", { judge: data.keyId ? { keyId: data.keyId, model: data.model } : null });
+      closeSheet();
+      render();
     } else if (kind === "task") {
       await api("POST", "/api/tasks", data);
       closeSheet();

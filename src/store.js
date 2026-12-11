@@ -35,19 +35,21 @@ const state = {
   usage: load("usage.json", {}),
   chat: load("chat.json", []),
   tasks: load("tasks.json", []),
+  settings: load("settings.json", {}),
 };
 
 // keys
 export function listKeys() {
-  return state.keys.map(({ secret, ...k }) => ({ ...k, hint: "…" + secret.slice(-4), usage: state.usage[k.id] || { input: 0, output: 0 } }));
+  return state.keys.map(({ secret, ...k }) => ({ ...k, hint: secret ? "…" + secret.slice(-4) : "", usage: usage(k.id) }));
 }
 
 export function getKey(id) {
   return state.keys.find((k) => k.id === id);
 }
 
-export function addKey({ provider, label, secret }) {
-  const key = { id: newId(), provider, label: label || provider, secret: secret.trim(), added: Date.now() };
+export function addKey({ provider, label, secret, url }) {
+  const key = { id: newId(), provider, label: label || provider, secret: String(secret || "").trim(), added: Date.now() };
+  if (url) key.url = url;
   state.keys.push(key);
   save("keys.json", state.keys);
   return key.id;
@@ -58,15 +60,39 @@ export function removeKey(id) {
   save("keys.json", state.keys);
 }
 
-export function addUsage(keyId, input = 0, output = 0) {
+const today = () => new Date().toDateString();
+
+function usage(keyId) {
+  const u = state.usage[keyId] || { input: 0, output: 0 };
+  return { input: u.input, output: u.output, requests: u.requests || 0, today: u.day === today() ? u.today : 0 };
+}
+
+export function addUsage(keyId, input = 0, output = 0, count = true) {
   const u = (state.usage[keyId] ||= { input: 0, output: 0 });
   u.input += input;
   u.output += output;
+  if (count) {
+    if (u.day !== today()) [u.day, u.today] = [today(), 0];
+    u.today++;
+    u.requests = (u.requests || 0) + 1;
+  }
   save("usage.json", state.usage);
+  return usage(keyId);
+}
+
+// settings
+export function settings() {
+  return state.settings;
+}
+
+export function setSettings(patch) {
+  Object.assign(state.settings, patch);
+  save("settings.json", state.settings);
+  return state.settings;
 }
 
 export function secrets() {
-  return state.keys.map((k) => k.secret);
+  return state.keys.map((k) => k.secret).filter(Boolean);
 }
 
 // agents
