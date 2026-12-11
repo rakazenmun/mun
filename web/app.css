@@ -194,6 +194,10 @@ a.card:hover { transform: translateY(-1px); }
 .rule .val.open { white-space: pre-wrap; overflow-wrap: anywhere; }
 .rule .link { font-size: 12.5px; }
 .panel .path { overflow-wrap: anywhere; }
+.spend-total b { font-size: 20px; font-weight: 600; }
+.runs { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.run { display: flex; gap: 8px; font-size: 12px; }
+.run .muted { flex: 1; }
 .muted { color: var(--ink2); font-size: 12.5px; }
 .path { overflow-wrap: anywhere; }
 

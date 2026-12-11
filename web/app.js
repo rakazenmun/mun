@@ -4,7 +4,24 @@ const main = document.getElementById("main");
 const sheet = document.getElementById("sheet");
 
 const app = { providers: [], keys: [], agents: [], chat: [], requests: [], tasks: [], view: null, live: null, seen: 0, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [] };
-const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama" };
+const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", test: "Test" };
+const thinks = { off: "Off", low: "Low", medium: "Medium", high: "High" };
+
+function money(n) {
+  if (!n) return "$0";
+  return n < 0.01 ? "<$0.01" : "$" + n.toFixed(n < 10 ? 2 : 0);
+}
+
+function kilo(n) {
+  return n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n);
+}
+
+function spentLine(a) {
+  const s = a.spent;
+  if (!s || !(s.input + s.output)) return "Nothing spent yet";
+  const free = a.provider === "ollama" || a.provider === "test";
+  return `${free ? "Free" : s.priced ? money(s.cost) : "Price unknown"} · ${kilo(s.input + s.output)} tokens`;
+}
 const words = { idle: "Idle", working: "Working", waiting: "Waiting on you", paused: "Paused", error: "Error", limit: "Waiting" };
 
 // helpers
@@ -148,6 +165,7 @@ function agentsPage() {
           ${a.lead || a.full ? `<div class="meta tags">${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</div>` : ""}
           <div class="meta mono">${esc(a.model)}</div>
           <div class="meta">${esc(names[a.provider] || "")} · ${esc(a.keyLabel || "no key")}</div>
+          <div class="meta" data-spent="${a.id}">${spentLine(a)}</div>
           <div class="last">${esc(a.last || a.role || "No activity yet")}</div>
           <div class="ctl" data-ctl="${a.id}">${controls(a, true)}</div></a>`).join("")}</div>`
       : `<div class="empty"><h2>No agents yet</h2><div>Each agent gets its own folder and asks you before going outside it. Agents think with an API key, or with a free model from Local Models.</div><button class="btn blue" data-act="add-agent">New Agent</button></div>`}
@@ -243,6 +261,7 @@ function livePage(id) {
       <div class="feed" id="feed"><div class="ev-note">Loading…</div></div>
       <div class="panel">
         <div class="box"><h3>Setup<button class="link" data-act="edit-agent">Edit</button></h3><div>${a.role ? esc(a.role) : `<span class="muted">No role yet</span>`}</div></div>
+        <div class="box"><h3>Cost<span class="muted">Thinking: ${thinks[a.think] || "Medium"}</span></h3><div id="spend"><span class="muted">Loading…</span></div></div>
         <div class="box"><h3>Folder</h3><div class="muted mono path" title="${esc(a.folder)}">${esc(short(a.folder))}</div><div class="files" id="files" style="margin-top:8px"></div></div>
         <div class="box"><h3>Changes<a class="link" href="#/agent/${a.id}/changes">See All</a></h3><div id="changes"><span class="muted">Loading…</span></div></div>
         <div class="box"><h3>Allowed always</h3>${a.full ? `<div class="muted">Everything. This agent has full access.</div>` : `<div id="rules"></div>`}</div>
@@ -259,10 +278,24 @@ async function loadLive(id) {
   const feed = document.getElementById("feed");
   feed.innerHTML = data.events.length ? data.events.map(eventHtml).join("") : `<div class="ev-note" id="hint">Send a message below to give ${esc(data.agent.name)} its first task.</div>`;
   document.getElementById("files").innerHTML = filesHtml(data.files);
+  showSpend(data.agent, data.spend);
   const rules = document.getElementById("rules");
   if (rules) rules.innerHTML = rulesHtml(data.rules);
   scrollEnd(true);
   loadChanges(id);
+}
+
+function showSpend(a, spend) {
+  const box = document.getElementById("spend");
+  if (!box) return;
+  const free = a.provider === "ollama" || a.provider === "test";
+  const price = (x) => (free ? "Free" : x.priced ? money(x.cost) : "Price unknown");
+  const t = spend.total;
+  if (!t.input && !t.output) return (box.innerHTML = `<div class="muted">Nothing spent yet.${free ? " This model is free." : ""}</div>`);
+  const runs = spend.runs.slice(-5).reverse();
+  box.innerHTML = `<div class="spend-total"><b>${price(t)}</b> <span class="muted">in total</span></div>
+    <div class="muted">${kilo(t.input)} in${t.cached ? `, ${kilo(t.cached)} from cache` : ""} · ${kilo(t.output)} out</div>
+    <div class="runs">${runs.map((r) => `<div class="run"><span>${r.end ? new Date(r.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "Now"}</span><span class="muted">${r.steps} step${r.steps === 1 ? "" : "s"} · ${kilo(r.input + r.output)}</span><b>${price(r)}</b></div>`).join("")}</div>`;
 }
 
 // changes
@@ -369,8 +402,9 @@ function chatHtml(m) {
 
 // keys page
 function usageLine(k) {
-  const tokens = `${(k.usage.input + k.usage.output).toLocaleString()} tokens`;
-  return k.provider === "ollama" ? tokens : `${k.usage.today.toLocaleString()} request${k.usage.today === 1 ? "" : "s"} today · ${tokens}`;
+  const tokens = `${kilo(k.usage.input + k.usage.output)} tokens`;
+  if (k.provider === "ollama" || k.provider === "test") return `Free · ${tokens}`;
+  return `${k.usage.today.toLocaleString()} request${k.usage.today === 1 ? "" : "s"} today · ${tokens} · ${k.usage.priced ? money(k.usage.cost) : `${money(k.usage.cost)} + price unknown`}`;
 }
 
 const gbs = (n) => (n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.round(n / 1e6) + " MB");
@@ -441,17 +475,22 @@ async function graniteBanner() {
     <span class="tools"><button class="btn small" data-act="skip-granite">Not Now</button><button class="btn blue small" data-act="pull" data-key="local" data-model="${esc(g.tag)}" data-go="local">Download</button></span></div>`;
 }
 
+function keyGroup(k) {
+  const mine = app.agents.filter((a) => a.keyId === k.id);
+  return `<section class="group"><div class="group-head"><h2>${esc(k.label)} <span class="tag">${names[k.provider]}</span> <span class="muted mono">${esc(k.provider === "ollama" ? k.url : k.fixed ? "Free fake model, no key needed" : k.hint)}</span></h2>
+    <div class="tools"><span class="muted" data-usage="${k.id}">${usageLine(k)}</span><button class="btn small" data-act="add-agent" data-key="${k.id}">Add Agent</button>${k.fixed ? "" : `<button class="btn small red" data-act="del-key" data-key="${k.id}">Remove</button>`}</div></div>
+    ${k.fixed ? `<div class="hint">Agents on Test answer with a scripted model. They still think, write files, run commands and message each other, so you can try mun without spending anything.</div>` : ""}
+    <div class="list">${mine.length ? mine.map((a) => `<a class="row" href="#/agent/${a.id}"><span class="dot ${a.status}"></span><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span></span><span class="muted">${spentLine(a)}</span><span class="muted">${words[a.status]}</span><span class="chev">›</span></a>`).join("") : `<div class="row muted">No agents on this key yet.</div>`}</div>
+    ${k.provider === "ollama" ? `<div class="list models" data-models="${k.id}"><div class="row muted">Loading models…</div></div>` : ""}</section>`;
+}
+
 function keysPage() {
+  const mine = app.keys.filter((k) => !k.local && !k.fixed);
   return `<div class="page">
     <div class="head"><div><h1>API Keys</h1><div class="sub">Keys are saved only on this computer. Each key can run many agents.</div></div>
     <div class="tools"><button class="btn blue" data-act="add-key">Add API Key</button></div></div>
-    ${app.keys.some((k) => !k.local) ? app.keys.filter((k) => !k.local).map((k) => {
-      const mine = app.agents.filter((a) => a.keyId === k.id);
-      return `<section class="group"><div class="group-head"><h2>${esc(k.label)} <span class="tag">${names[k.provider]}</span> <span class="muted mono">${esc(k.provider === "ollama" ? k.url : k.hint)}</span></h2>
-        <div class="tools"><span class="muted" data-usage="${k.id}">${usageLine(k)}</span><button class="btn small" data-act="add-agent" data-key="${k.id}">Add Agent</button><button class="btn small red" data-act="del-key" data-key="${k.id}">Remove</button></div></div>
-        <div class="list">${mine.length ? mine.map((a) => `<a class="row" href="#/agent/${a.id}"><span class="dot ${a.status}"></span><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span></span><span class="muted">${words[a.status]}</span><span class="chev">›</span></a>`).join("") : `<div class="row muted">No agents on this key yet.</div>`}</div>
-        ${k.provider === "ollama" ? `<div class="list models" data-models="${k.id}"><div class="row muted">Loading models…</div></div>` : ""}</section>`;
-    }).join("") : `<div class="empty"><h2>No keys yet</h2><div>Add an Anthropic, OpenAI or Gemini API key. Free models that run on this computer are in Local Models.</div><button class="btn blue" data-act="add-key">Add API Key</button></div>`}
+    ${mine.length ? mine.map(keyGroup).join("") : `<div class="empty"><h2>No keys yet</h2><div>Add an Anthropic, OpenAI or Gemini API key. Free models that run on this computer are in Local Models, and the Test key below costs nothing.</div><button class="btn blue" data-act="add-key">Add API Key</button></div>`}
+    ${app.keys.filter((k) => k.fixed).map(keyGroup).join("")}
   </div>`;
 }
 
@@ -469,7 +508,7 @@ function closeSheet() {
 }
 
 function keySheet() {
-  const list = app.providers.filter((p) => p !== "ollama");
+  const list = app.providers.filter((p) => p !== "ollama" && p !== "test");
   openSheet(`<h2>Add API Key</h2><p>It's saved in a private file on this computer and never shown again in full.</p>
   <form data-form="key">
     <label>Provider</label><div class="seg" data-seg="provider">${list.map((p, i) => `<button type="button" data-v="${p}" class="${i ? "" : "on"}">${names[p]}</button>`).join("")}</div>
@@ -546,7 +585,7 @@ async function loadRoutes() {
   if (box) box.innerHTML = app.routes.length ? app.routes.slice().reverse().map(routeHtml).join("") : `<div class="empty"><h2>No decisions yet</h2><div>They show up here when someone writes to everyone.</div></div>`;
 }
 
-const starters = { anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], openai: [], gemini: [], ollama: [] };
+const starters = { anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], openai: [], gemini: [], ollama: [], test: ["mun-test"] };
 
 function agentSheet(keyId, edit, tpl) {
   const from = tpl || edit;
@@ -558,6 +597,8 @@ function agentSheet(keyId, edit, tpl) {
     <label>API key</label><select name="keyId">${app.keys.map((k) => `<option value="${k.id}" ${k.id === key.id ? "selected" : ""}>${esc(k.label)} · ${names[k.provider]}</option>`).join("")}</select>
     ${edit ? "" : `<label>Name</label><input name="name" placeholder="planner" autocomplete="off" value="${esc(free)}">`}
     <label>Model</label><input name="model" list="models" autocomplete="off" value="${esc(from?.model || starters[key.provider][0] || "")}" placeholder="Loading models…"><datalist id="models"></datalist>
+    <label>Thinking</label><select name="think">${Object.entries(thinks).map(([v, t]) => `<option value="${v}" ${v === (from?.think || "medium") ? "selected" : ""}>${t}</option>`).join("")}</select>
+    <div class="hint">Less thinking costs less and answers faster. A model that can't turn thinking off uses its lowest level.</div>
     <label>Role</label><textarea name="role" rows="3" placeholder="What this agent is for">${esc(from?.role || "")}</textarea>
     <label>Folder</label><div class="pick"><input name="folder" autocomplete="off" value="${esc(from?.folder || "")}" placeholder="New folder in ~/.mun/sandboxes">${window.mun ? `<button type="button" class="btn" data-act="pick-folder">Choose…</button>` : ""}</div>
     <div class="hint">${edit ? "Moving it doesn't copy files over." : "Leave empty and mun makes one. The agent works freely inside it."}</div>
@@ -681,6 +722,15 @@ function onEvent(p) {
     k.usage = p.usage;
     const el = $(`[data-usage="${k.id}"]`, main);
     if (el) el.textContent = usageLine(k);
+    return;
+  }
+  if (p.op === "spend") {
+    const a = agentById(p.agentId);
+    if (!a) return;
+    a.spent = p.spend.total;
+    const el = $(`[data-spent="${a.id}"]`, main);
+    if (el) el.textContent = spentLine(a);
+    if (app.view === "agent/" + a.id) showSpend(a, p.spend);
     return;
   }
   if (p.op === "pull") {
