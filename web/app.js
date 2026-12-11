@@ -865,6 +865,7 @@ function onEvent(p) {
   }
   if (p.op === "chat") {
     app.chat.push(p.msg);
+    if (p.msg.from === "user") app.seen[p.msg.project || "main"] = app.chat.filter((m) => (m.project || "main") === (p.msg.project || "main")).length;
     if (app.view === "chat" && inHere(p.msg)) {
       const room = document.getElementById("room");
       const chat = here("chat").length;
