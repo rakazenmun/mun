@@ -599,6 +599,8 @@ function settingsPage() {
     <section class="group"><div class="group-head"><h2>Router</h2><div class="tools"><a class="btn small" href="#/router">Log</a></div></div>
       <div class="list"><form class="row" data-form="router"><span class="grow">Model that decides who steps in</span><select name="keyId"><option value="">Automatic</option>${app.keys.map((k) => `<option value="${k.id}" ${k.id === app.settings.router?.keyId ? "selected" : ""}>${esc(k.label)} · ${names[k.provider]}</option>`).join("")}</select><select name="model" hidden></select><button class="btn small">Save</button></form>
       <div class="row muted" id="router-note">Automatic uses Granite once it's downloaded in Local Models, otherwise the lead's own model. Every decision goes in the router log.</div></div></section>
+    ${window.mun ? `<section class="group"><div class="group-head"><h2>Alerts</h2></div>
+      <div class="list"><label class="row check"><span class="grow">Tell me when an agent needs my OK, messages me, hits an error or reaches its budget, while mun is in the background</span><input type="checkbox" data-alerts ${app.settings.alerts === false ? "" : "checked"}></label></div></section>` : ""}
     <section class="group"><div class="group-head"><h2>Memory cap</h2></div>
       <div class="list"><form class="row" data-form="cap"><span class="grow">Ollama models and mun together stay under</span><input name="cap" type="number" min="1" max="1024" step="1" value="${app.settings.cap}" class="num"><span>GB</span><button class="btn small">Save</button></form>
       <div class="row" id="memory"><span class="muted">Checking…</span></div>
@@ -1221,7 +1223,11 @@ document.addEventListener("paste", (ev) => {
   $(".tray", ev.target.form).innerHTML = tray();
 });
 
-document.addEventListener("change", (ev) => {
+document.addEventListener("change", async (ev) => {
+  if (ev.target.matches("[data-alerts]")) {
+    Object.assign(app.settings, await api("PATCH", "/api/settings", { alerts: ev.target.checked }));
+    return toast(app.settings.alerts ? "Alerts on" : "Alerts off");
+  }
   if (!ev.target.matches(".composer input[type=file]")) return;
   attach(ev.target.form, [...ev.target.files]);
   ev.target.value = "";

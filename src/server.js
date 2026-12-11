@@ -98,6 +98,7 @@ export function start({ port = 4747 } = {}) {
       if (b.router?.keyId && !store.getKey(b.router.keyId)) throw new Error("Pick one of your keys.");
       if (b.router?.keyId && !String(b.router.model || "").trim()) throw new Error("Pick a model for the router.");
       if (Array.isArray(b.models)) return store.setSettings({ models: b.models.map((m) => ({ name: String(m.name), tag: String(m.tag).trim(), size: Number(m.size) || 0, note: String(m.note || "") })) });
+      if (b.alerts !== undefined) return store.setSettings({ alerts: b.alerts === true });
       if (b.skipGranite !== undefined) return store.setSettings({ skipGranite: b.skipGranite === true });
       if (b.cap !== undefined) {
         const cap = Number(b.cap);

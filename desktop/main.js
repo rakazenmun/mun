@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, shell } from "electron";
 import { fileURLToPath } from "node:url";
 import { start } from "../src/server.js";
+import { alerts } from "./alerts.js";
 
 const icon = nativeImage.createFromPath(fileURLToPath(new URL("icon.png", import.meta.url)));
 let url;
@@ -10,7 +11,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 
 app.setName("mun");
 
-function open() {
+function open(hash = "") {
   win = new BrowserWindow({
     width: 1240,
     height: 820,
@@ -33,7 +34,15 @@ function open() {
     if (!link.startsWith(url)) ev.preventDefault();
   });
 
-  win.loadURL(url);
+  win.loadURL(url + hash);
+}
+
+function show(hash) {
+  if (!win) return open(hash);
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+  win.webContents.executeJavaScript(`location.hash = ${JSON.stringify(hash)}`);
 }
 
 app.on("second-instance", () => {
@@ -60,4 +69,5 @@ app.whenReady().then(async () => {
   const server = await start({ port: 0 });
   url = `http://127.0.0.1:${server.address().port}/`;
   open();
+  alerts({ focused: () => !!win?.isFocused(), open: show });
 });
