@@ -714,17 +714,18 @@ function onEvent(p) {
     if (!app.live || app.live.id !== p.event.agentId) return;
     document.getElementById("hint")?.remove();
     const html = eventHtml(p.event);
-    const old = $(`[data-n="${p.event.n}"]`, main);
+    const old = [...main.querySelectorAll(`#feed > [data-n="${p.event.n}"]`)].at(-1);
     if (old) {
       const open = old.open;
-      old.outerHTML = html;
-      if (open) $(`[data-n="${p.event.n}"]`, main).open = true;
+      old.insertAdjacentHTML("afterend", html);
+      old.nextElementSibling.open = open;
+      old.remove();
     } else document.getElementById("feed").insertAdjacentHTML("beforeend", html);
     return scrollEnd();
   }
   if (p.op === "delta") {
     if (!app.live || app.live.id !== p.agentId) return;
-    const el = $(`[data-n="${p.n}"]`, main);
+    const el = [...main.querySelectorAll(`#feed > .ev-think[data-n="${p.n}"], #feed > .ev-text[data-n="${p.n}"]`)].at(-1);
     if (el) {
       el.dataset.raw = (el.dataset.raw ?? app.live.events.find((e) => e.n === p.n)?.text ?? "") + p.text;
       (el.querySelector(".body") || el).innerHTML = md(el.dataset.raw);
