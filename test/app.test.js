@@ -450,3 +450,52 @@ test("an agent's setup saves as a template", async () => {
   await api("DELETE", `/api/templates/${t.id}`);
   assert.equal((await api("GET", "/api/state")).body.templates.length, 1);
 });
+
+test("undo puts back file changes one at a time or rolls back to a point", async () => {
+  const key = (await api("GET", "/api/state")).body.keys[0];
+  const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Fixer", model: "claude-test", full: true })).body;
+  const file = (p) => path.join(a.folder, p);
+  fs.writeFileSync(file("keep.txt"), "old");
+  mock.queue.by.Fixer = [
+    [{ tool: "write_file", input: { path: "plan.txt", content: "one" } }],
+    [{ tool: "write_file", input: { path: "keep.txt", content: "new" } }],
+    [{ tool: "write_file", input: { path: "plan.txt", content: "two" } }],
+    [{ tool: "run_command", input: { command: "mkdir out && echo hi > out/made.txt && rm keep.txt", reason: "test" } }],
+    [{ text: "done" }],
+  ];
+  await api("POST", "/api/chat", { to: "Fixer", text: "go" });
+  await until(async () => (await api("GET", `/api/agents/${a.id}`)).body.events.some((e) => e.type === "text" && e.text === "done"));
+  await until(async () => (await api("GET", "/api/state")).body.agents.find((x) => x.id === a.id).status === "idle");
+
+  const { changes } = (await api("GET", `/api/agents/${a.id}/changes`)).body;
+  assert.equal(changes.length, 4);
+  const cmd = changes[3];
+  assert.deepEqual(cmd.files.map((f) => f.show).sort(), ["keep.txt", "out", path.join("out", "made.txt")].sort());
+
+  const early = await api("POST", `/api/agents/${a.id}/undo`, { change: changes[0].id });
+  assert.equal(early.status, 400);
+  assert.match(early.body.error, /later change touched plan.txt/);
+
+  assert.equal((await api("POST", `/api/agents/${a.id}/undo`, { change: cmd.id })).body.done, 1);
+  assert.equal(fs.readFileSync(file("keep.txt"), "utf8"), "new");
+  assert.ok(!fs.existsSync(file("out")));
+
+  fs.writeFileSync(file("plan.txt"), "mine");
+  const clash = await api("POST", `/api/agents/${a.id}/undo`, { change: changes[1].id, back: true });
+  assert.match(clash.body.error, /plan.txt changed since then/);
+
+  fs.writeFileSync(file("plan.txt"), "two");
+  assert.equal((await api("POST", `/api/agents/${a.id}/undo`, { change: changes[1].id, back: true })).body.done, 2);
+  assert.equal(fs.readFileSync(file("keep.txt"), "utf8"), "old");
+  assert.equal(fs.readFileSync(file("plan.txt"), "utf8"), "one");
+  assert.equal((await api("POST", `/api/agents/${a.id}/undo`, { change: changes[0].id })).body.done, 1);
+  assert.ok(!fs.existsSync(file("plan.txt")));
+  assert.ok((await api("GET", `/api/agents/${a.id}/changes`)).body.changes.every((c) => c.undone));
+
+  mock.queue.by.Fixer = [[{ tool: "run_command", input: { command: "sleep 2", reason: "test" } }], [{ text: "ok" }]];
+  await api("POST", "/api/chat", { to: "Fixer", text: "wait" });
+  await until(async () => (await api("GET", "/api/state")).body.agents.find((x) => x.id === a.id).status === "working");
+  const busy = await api("POST", `/api/agents/${a.id}/undo`, { change: changes[0].id });
+  assert.match(busy.body.error, /Stop Fixer first/);
+  await api("POST", `/api/agents/${a.id}/stop`);
+});

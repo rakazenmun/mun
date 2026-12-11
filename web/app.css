@@ -350,3 +350,17 @@ pre.peek { max-height: 60vh; overflow: auto; white-space: pre-wrap; font-size: 1
 img.full { max-width: 100%; max-height: 70vh; border-radius: 10px; display: block; margin: 0 auto; }
 .saved { margin-top: 28px; }
 .saved .row b { font-weight: 600; }
+.change { padding: 10px 0; border-top: 1px solid var(--line); display: grid; gap: 4px; }
+.change:first-child { border-top: 0; padding-top: 0; }
+.change .top { display: flex; justify-content: space-between; gap: 10px; }
+.change .tools { display: flex; gap: 6px; margin-top: 2px; }
+.change.done > :not(.tools) { opacity: 0.5; }
+.changes.full { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.changes.full .change { padding: 12px 0; }
+.cf { display: flex; gap: 8px; font-size: 12.5px; }
+.cf .sign { width: 12px; text-align: center; font-weight: 600; }
+.cf.add .sign { color: var(--green); }
+.cf.edit .sign { color: var(--orange); }
+.cf.gone .sign { color: var(--red); }
+.banner.plain { display: block; line-height: 1.5; }
+.banner.plain .muted { margin-top: 6px; }

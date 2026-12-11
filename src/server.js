@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import * as store from "./store.js";
 import * as agents from "./agent.js";
 import * as broker from "./broker.js";
+import * as undo from "./undo.js";
 import { bus, clean, send } from "./bus.js";
 import { explain } from "./errors.js";
 import { tree } from "./tools.js";
@@ -132,6 +133,16 @@ export function start({ port = 4747 } = {}) {
       return { agent: agents.summary(r), events: r.events, files: tree(r.data.folder), rules: store.rulesFor(id) };
     }],
     ["PATCH", /^\/api\/agents\/(\w+)$/, (b, id) => agents.edit(id, b)],
+    ["GET", /^\/api\/agents\/(\w+)\/changes$/, (b, id) => {
+      if (!agents.get(id)) throw new Error("No such agent.");
+      return { changes: undo.list(id) };
+    }],
+    ["POST", /^\/api\/agents\/(\w+)\/undo$/, (b, id) => {
+      const r = agents.get(id);
+      if (!r) throw new Error("No such agent.");
+      if (["working", "waiting", "limit", "paused"].includes(r.status) || r.paused) throw new Error(`Stop ${r.data.name} first. Undo only runs while it isn't working.`);
+      return undo.undo(id, b.change, b.back === true);
+    }],
     ["GET", /^\/api\/agents\/(\w+)\/log$/, (b, id) => {
       if (!agents.get(id)) throw new Error("No such agent.");
       return agents.readLog(id);

@@ -246,6 +246,7 @@ function livePage(id) {
       <div class="panel">
         <div class="box"><h3>Setup<button class="link" data-act="edit-agent">Edit</button></h3><div>${a.role ? esc(a.role) : `<span class="muted">No role yet</span>`}</div></div>
         <div class="box"><h3>Folder</h3><div class="muted mono path" title="${esc(a.folder)}">${esc(short(a.folder))}</div><div class="files" id="files" style="margin-top:8px"></div></div>
+        <div class="box"><h3>Changes<a class="link" href="#/agent/${a.id}/changes">See All</a></h3><div id="changes"><span class="muted">Loading…</span></div></div>
         <div class="box"><h3>Allowed always</h3>${a.full ? `<div class="muted">Everything. This agent has full access.</div>` : `<div id="rules"></div>`}</div>
       </div>
     </div>
@@ -263,6 +264,44 @@ async function loadLive(id) {
   const rules = document.getElementById("rules");
   if (rules) rules.innerHTML = rulesHtml(data.rules);
   scrollEnd(true);
+  loadChanges(id);
+}
+
+// changes
+const signs = { add: "+", edit: "~", gone: "−" };
+
+function how(f) {
+  if (f.before === null) return "add";
+  if (f.after === null) return "gone";
+  return "edit";
+}
+
+function changeHtml(c, full) {
+  const files = c.files.map((f) => `<div class="cf ${how(f)}"><span class="sign">${signs[how(f)]}</span><span class="mono">${esc(f.show)}</span>${f.before === "big" ? `<span class="muted"> · over 10 MB, no copy kept</span>` : ""}</div>`).join("");
+  const label = c.tool === "run_command" ? `ran <span class="mono">${esc(c.label)}</span>` : `${c.tool === "write_file" ? (c.files[0].before === null ? "created" : "wrote") : "deleted"} <span class="mono">${esc(c.label)}</span>`;
+  const tools = c.undone ? `<span class="tag">Undone</span>` : `<button class="btn small" data-act="undo" data-id="${c.id}">Undo</button>${full ? `<button class="btn small" data-act="rollback" data-id="${c.id}">Roll Back to Here</button>` : ""}`;
+  return `<div class="change ${c.undone ? "done" : ""}"><div class="top"><span>${label}</span><span class="muted">${new Date(c.at).toLocaleTimeString()}</span></div>${full ? files : `<div class="muted">${c.files.length} file${c.files.length === 1 ? "" : "s"}</div>`}${c.over ? `<div class="muted">The folder has over 2,000 files, so some may be missing here.</div>` : ""}<div class="tools">${tools}</div></div>`;
+}
+
+async function loadChanges(id) {
+  const { changes } = await api("GET", `/api/agents/${id}/changes`);
+  const box = document.getElementById("changes");
+  if (!box) return;
+  const list = changes.slice().reverse();
+  if (app.view.endsWith("/changes")) box.innerHTML = list.length ? list.map((c) => changeHtml(c, true)).join("") : `<div class="muted">No file changes yet.</div>`;
+  else box.innerHTML = list.length ? list.slice(0, 3).map((c) => changeHtml(c)).join("") : `<div class="muted">No file changes yet.</div>`;
+}
+
+function changesPage(id) {
+  const a = agentById(id);
+  if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
+  return `<div class="page">
+    <div class="head"><div><h1>${esc(a.name)} Changes</h1><div class="sub">File changes ${esc(a.name)} made, newest first</div></div>
+    <div class="tools"><a class="btn" href="#/agent/${a.id}">Back</a></div></div>
+    <div class="banner plain"><div><b>Undo</b> puts back one change. <b>Roll Back to Here</b> undoes that change and everything after it. ${esc(a.name)} has to be stopped first.
+    <div class="muted">Covered: files ${esc(a.name)} writes or deletes with its file tools, inside or outside its folder, and files its commands change inside its folder. Not covered: what a command changes outside the folder (installs, other folders, settings), messages and web requests, node_modules and .git, files over 10 MB. If a file changed again since, by you or another agent, mun leaves it alone. Undone changes can't be redone. mun keeps the last 200 changes.</div></div></div>
+    <div class="changes full" id="changes"><div class="muted">Loading…</div></div>
+  </div>`;
 }
 
 function scrollEnd(force) {
@@ -302,6 +341,7 @@ function logHtml(e) {
   if (e.kind === "msg") kind = e.dir === "out" ? `to ${nick(e.to)}` : `from ${nick(e.from)}`;
   if (e.kind === "skip") kind = "stayed quiet";
   if (e.kind === "join") kind = "stepped in";
+  if (e.kind === "file") kind = "attachment";
   const row = `<span class="when">${esc(when)}</span><span class="kind">${esc(kind)}</span><span class="what ${e.kind === "tool" || e.kind === "ask" ? "mono" : ""}">${esc(what)}</span><span class="r">${esc(r)}</span>`;
   const more = e.output || e.reason;
   return more ? `<details class="logrow k-${e.kind} ${esc(e.status || "")}"><summary>${row}</summary><pre>${esc(e.reason ? `Reason: ${e.reason}` : e.output)}</pre></details>` : `<div class="logrow k-${e.kind}">${row}</div>`;
@@ -543,7 +583,11 @@ function render() {
   app.view = hash;
   app.live = null;
   app.tray = [];
-  if (hash.startsWith("agent/") && hash.endsWith("/log")) {
+  if (hash.startsWith("agent/") && hash.endsWith("/changes")) {
+    const id = hash.split("/")[1];
+    main.innerHTML = changesPage(id);
+    if (agentById(id)) loadChanges(id).catch((e) => toast(e.message));
+  } else if (hash.startsWith("agent/") && hash.endsWith("/log")) {
     const id = hash.split("/")[1];
     main.innerHTML = logPage(id);
     if (agentById(id)) loadLog(id).catch((e) => toast(e.message));
@@ -641,6 +685,10 @@ function onEvent(p) {
     const box = document.getElementById("log");
     if (!box.querySelector(".logrow")) box.innerHTML = "";
     box.insertAdjacentHTML("afterbegin", logHtml(p.entry));
+    return;
+  }
+  if (p.op === "changes") {
+    if (app.view === `agent/${p.agentId}` || app.view === `agent/${p.agentId}/changes`) loadChanges(p.agentId);
     return;
   }
   if (p.op === "files") {
@@ -752,7 +800,11 @@ document.addEventListener("click", async (ev) => {
       loadOllama(el.dataset.key);
     }
     else if (act === "add-agent") agentSheet(el.dataset.key);
-    else if (act === "use-tpl") agentSheet(null, null, app.templates.find((t) => t.id === el.dataset.id));
+    else if (act === "undo" || act === "rollback") {
+      const owner = app.view.split("/")[1];
+      const out = await api("POST", `/api/agents/${owner}/undo`, { change: el.dataset.id, back: act === "rollback" });
+      toast(`Undid ${out.done} change${out.done === 1 ? "" : "s"}${out.skipped.length ? `. Left alone: ${out.skipped.join(", ")}` : ""}`);
+    } else if (act === "use-tpl") agentSheet(null, null, app.templates.find((t) => t.id === el.dataset.id));
     else if (act === "del-tpl") {
       await api("DELETE", `/api/templates/${el.dataset.id}`);
       app.templates = app.templates.filter((t) => t.id !== el.dataset.id);

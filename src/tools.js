@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { spawn } from "node:child_process";
+import { track, watch } from "./undo.js";
 
 const LIMIT = 60000;
 
@@ -164,8 +165,10 @@ export async function runTool(agent, name, input, ctx) {
     const spot = resolve(folder, input.path);
     await gate(ctx, spot, input.reason, "write this file");
     const had = fs.existsSync(spot.full);
+    const done = track(agent, "write_file", spot.show, spot.full, spot.show);
     fs.mkdirSync(path.dirname(spot.full), { recursive: true });
     fs.writeFileSync(spot.full, input.content);
+    done();
     const lines = input.content.split("\n").length;
     return { output: `${had ? "Replaced" : "Created"} ${spot.show} (${lines} lines).`, label: spot.show, note: `${had ? "edit" : "new"} · ${lines} lines`, files: true };
   }
@@ -175,15 +178,19 @@ export async function runTool(agent, name, input, ctx) {
     if (spot.inside && spot.show === ".") throw new Error("You can't delete your own folder.");
     await gate(ctx, spot, input.reason, "delete this");
     const stat = fs.statSync(spot.full);
+    const done = track(agent, "delete_file", spot.show, spot.full, spot.show);
     if (stat.isDirectory()) fs.rmdirSync(spot.full);
     else fs.unlinkSync(spot.full);
+    done();
     return { output: `Deleted ${spot.show}.`, label: spot.show, files: true };
   }
 
   if (name === "run_command") {
     const res = await ctx.ask({ kind: "command", target: input.command, reason: input.reason, detail: "run this command" });
     if (res !== "allow") throw new Error("The user denied this command.");
+    const done = watch(agent);
     const output = await run(input.command, folder, ctx.signal, agent.full);
+    done(input.command);
     return { output, label: input.command, note: output.split("\n")[0], files: true };
   }
 
