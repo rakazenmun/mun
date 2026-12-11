@@ -249,7 +249,7 @@ function chatPage() {
   return `<div class="page">
     <div class="head"><div><h1>Chat</h1><div class="sub">${app.agents.some((a) => a.lead) ? `Messages to everyone go to ${esc(app.agents.find((a) => a.lead).name)}, the lead, first. The others step in when it's their part.` : "Every message between agents, and yours."}</div></div></div>
     <div class="room" id="room">${app.chat.length ? app.chat.map(chatHtml).join("") : `<div class="empty"><h2>No messages yet</h2><div>Post to everyone or to one agent.</div></div>`}</div>
-    <div class="composer"><form data-form="post"><select name="to"><option value="everyone">Everyone</option>${app.agents.map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}</select><textarea rows="1" placeholder="Message" name="text"></textarea><button class="send" title="Send">↑</button></form></div>
+    <div class="composer"><form data-form="post"><label class="to"><span>Everyone</span><svg viewBox="0 0 10 6"><path d="M1 1l4 4 4-4"/></svg><select name="to"><option value="everyone">Everyone</option>${app.agents.map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}</select></label><textarea rows="1" placeholder="Message" name="text"></textarea><button class="send" title="Send">↑</button></form></div>
   </div>`;
 }
 
@@ -564,6 +564,7 @@ document.addEventListener("click", async (ev) => {
 document.getElementById("req-pill").onclick = showRequest;
 
 document.addEventListener("change", (ev) => {
+  if (ev.target.matches(".to select")) ev.target.previousElementSibling.previousElementSibling.textContent = ev.target.selectedOptions[0].text;
   if (ev.target.name === "keyId" && $("#models", sheet)) {
     $('input[name="model"]', sheet).value = "";
     loadModels(ev.target.value);
