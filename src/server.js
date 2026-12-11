@@ -61,6 +61,7 @@ export function start({ port = 4747 } = {}) {
       chat: store.chatLog().slice(-500),
       requests: broker.list(),
       tasks: store.listTasks(),
+      templates: store.listTemplates(),
       settings: { models: picks, cap: 10, ...store.settings() },
       memory: os.totalmem(),
     })],
@@ -119,6 +120,12 @@ export function start({ port = 4747 } = {}) {
       return { models: (await provider(key).models()).sort() };
     }],
     ["POST", /^\/api\/agents$/, (b) => agents.create(b)],
+    ["POST", /^\/api\/templates$/, (b) => {
+      const a = store.getAgentData(b.agentId);
+      if (!a) throw new Error("No such agent.");
+      return store.addTemplate(a, String(b.name || "").trim() || a.name);
+    }],
+    ["DELETE", /^\/api\/templates\/(\w+)$/, (b, id) => (store.removeTemplate(id), {})],
     ["GET", /^\/api\/agents\/(\w+)$/, (b, id) => {
       const r = agents.get(id);
       if (!r) throw new Error("No such agent.");

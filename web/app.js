@@ -153,6 +153,7 @@ function agentsPage() {
           <div class="last">${esc(a.last || a.role || "No activity yet")}</div>
           <div class="ctl" data-ctl="${a.id}">${controls(a, true)}</div></a>`).join("")}</div>`
       : `<div class="empty"><h2>No agents yet</h2><div>Each agent gets its own folder and asks you before going outside it.</div><button class="btn blue" data-act="add-agent">New Agent</button></div>`}
+    ${app.templates.length ? `<section class="group saved"><div class="group-head"><h2>Templates</h2></div><div class="list">${app.templates.map((t) => `<div class="row"><div class="grow"><b>${esc(t.name)}</b> <span class="muted mono">${esc(t.model)}</span>${t.full ? ` <span class="tag danger">Full access</span>` : ""}<div class="muted">${esc(t.role || "No role")}${t.folder ? ` · ${esc(short(t.folder))}` : ""}</div></div><button class="btn small" data-act="use-tpl" data-id="${t.id}">Use</button><button class="btn small red" data-act="del-tpl" data-id="${t.id}">Remove</button></div>`).join("")}</div></section>` : ""}
   </div>`;
 }
 
@@ -239,7 +240,7 @@ function livePage(id) {
   if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
   return `<div class="page">
     <div class="head sticky"><div><h1><span data-agent="${a.id}" title="Double-click to edit">${esc(a.name)}</span> <span id="live-pill">${pill(a.status, a.until)}</span>${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</h1><div class="sub mono">${esc(a.model)} · ${esc(names[a.provider] || "")}</div></div>
-    <div class="tools"><span class="ctl" data-ctl="${a.id}">${controls(a)}</span><a class="btn" href="#/agent/${a.id}/log">Log</a><button class="btn" data-act="edit-agent">Edit</button><button class="btn" data-act="clear">Clear</button><button class="btn red" data-act="del-agent">Delete</button></div></div>
+    <div class="tools"><span class="ctl" data-ctl="${a.id}">${controls(a)}</span><a class="btn" href="#/agent/${a.id}/log">Log</a><button class="btn" data-act="edit-agent">Edit</button><button class="btn" data-act="save-tpl">Save as Template</button><button class="btn" data-act="clear">Clear</button><button class="btn red" data-act="del-agent">Delete</button></div></div>
     <div class="live">
       <div class="feed" id="feed"><div class="ev-note">Loading…</div></div>
       <div class="panel">
@@ -471,19 +472,22 @@ async function loadRoutes() {
 
 const starters = { anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], openai: [], gemini: [], ollama: [] };
 
-function agentSheet(keyId, edit) {
-  const key = app.keys.find((k) => k.id === (edit?.keyId || keyId)) || app.keys[0];
+function agentSheet(keyId, edit, tpl) {
+  const from = tpl || edit;
+  const key = app.keys.find((k) => k.id === (from?.keyId || keyId)) || app.keys[0];
+  const free = tpl && !app.agents.some((a) => a.name.toLowerCase() === tpl.name.toLowerCase()) ? tpl.name : "";
   openSheet(`<h2>${edit ? "Edit Agent" : "New Agent"}</h2><p>${edit ? "Changes apply from its next step." : "It gets its own folder and asks you before going outside it."}</p>
   <form data-form="${edit ? "edit" : "agent"}">
+    ${!edit && app.templates.length ? `<label>Start from</label><select name="tpl"><option value="">Blank</option>${app.templates.map((t) => `<option value="${t.id}" ${t.id === tpl?.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select>` : ""}
     <label>API key</label><select name="keyId">${app.keys.map((k) => `<option value="${k.id}" ${k.id === key.id ? "selected" : ""}>${esc(k.label)} · ${names[k.provider]}</option>`).join("")}</select>
-    ${edit ? "" : `<label>Name</label><input name="name" placeholder="planner" autocomplete="off">`}
-    <label>Model</label><input name="model" list="models" autocomplete="off" value="${esc(edit?.model || starters[key.provider][0] || "")}" placeholder="Loading models…"><datalist id="models"></datalist>
-    <label>Role</label><textarea name="role" rows="3" placeholder="What this agent is for">${esc(edit?.role || "")}</textarea>
-    <label>Folder</label><div class="pick"><input name="folder" autocomplete="off" value="${esc(edit?.folder || "")}" placeholder="New folder in ~/.mun/sandboxes">${window.mun ? `<button type="button" class="btn" data-act="pick-folder">Choose…</button>` : ""}</div>
+    ${edit ? "" : `<label>Name</label><input name="name" placeholder="planner" autocomplete="off" value="${esc(free)}">`}
+    <label>Model</label><input name="model" list="models" autocomplete="off" value="${esc(from?.model || starters[key.provider][0] || "")}" placeholder="Loading models…"><datalist id="models"></datalist>
+    <label>Role</label><textarea name="role" rows="3" placeholder="What this agent is for">${esc(from?.role || "")}</textarea>
+    <label>Folder</label><div class="pick"><input name="folder" autocomplete="off" value="${esc(from?.folder || "")}" placeholder="New folder in ~/.mun/sandboxes">${window.mun ? `<button type="button" class="btn" data-act="pick-folder">Choose…</button>` : ""}</div>
     <div class="hint">${edit ? "Moving it doesn't copy files over." : "Leave empty and mun makes one. The agent works freely inside it."}</div>
     <label class="check"><input type="checkbox" name="lead" ${edit?.lead || (!edit && !app.agents.length) ? "checked" : ""}>Lead</label>
     <div class="hint">Messages to everyone come to the lead first. The others read along and step in when it's their part.</div>
-    <label class="check danger"><input type="checkbox" name="full" ${edit?.full ? "checked" : ""}>Full access</label>
+    <label class="check danger"><input type="checkbox" name="full" ${from?.full ? "checked" : ""}>Full access</label>
     <div class="hint danger">It runs any command and reaches any file or site on this computer without asking. Only turn this on for an agent you trust.</div>
     <div class="err" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">${edit ? "Save" : "Create Agent"}</button></div>
@@ -748,6 +752,14 @@ document.addEventListener("click", async (ev) => {
       loadOllama(el.dataset.key);
     }
     else if (act === "add-agent") agentSheet(el.dataset.key);
+    else if (act === "use-tpl") agentSheet(null, null, app.templates.find((t) => t.id === el.dataset.id));
+    else if (act === "del-tpl") {
+      await api("DELETE", `/api/templates/${el.dataset.id}`);
+      app.templates = app.templates.filter((t) => t.id !== el.dataset.id);
+      render();
+    } else if (act === "save-tpl") openSheet(`<h2>Save as Template</h2><p>Keeps the key, model, role, folder and access so you can make agents like this one. Chats and files stay with ${esc(agentById(id).name)}.</p>
+      <form data-form="tpl"><input type="hidden" name="agentId" value="${id}"><label>Name</label><input name="name" value="${esc(agentById(id).name)}" autocomplete="off"><div class="err" hidden></div>
+      <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Save</button></div></form>`);
     else if (act === "edit-agent") agentSheet(null, agentById(id));
     else if (act === "menu") {
       const box = el.getBoundingClientRect();
@@ -818,6 +830,7 @@ setInterval(() => {
 
 document.addEventListener("change", (ev) => {
   if (ev.target.matches(".to select")) ev.target.previousElementSibling.previousElementSibling.textContent = ev.target.selectedOptions[0].text;
+  if (ev.target.name === "tpl") return agentSheet(null, null, app.templates.find((t) => t.id === ev.target.value));
   if (ev.target.name === "keyId" && $("#models", sheet)) {
     $('input[name="model"]', sheet).value = "";
     if (ev.target.value) loadModels(ev.target.value);
@@ -851,6 +864,12 @@ document.addEventListener("submit", async (ev) => {
       Object.assign(app.settings, await api("PATCH", "/api/settings", { cap: Number(data.cap) }));
       toast(`Memory cap set to ${app.settings.cap} GB`);
       render();
+    } else if (kind === "tpl") {
+      const t = await api("POST", "/api/templates", data);
+      app.templates.push(t);
+      closeSheet();
+      render();
+      toast(`Saved ${t.name} as a template`);
     } else if (kind === "task") {
       await api("POST", "/api/tasks", data);
       closeSheet();
@@ -878,7 +897,7 @@ document.addEventListener("submit", async (ev) => {
 function menu(id, x, y) {
   const a = agentById(id);
   const box = document.getElementById("menu");
-  box.innerHTML = `<a href="#/agent/${id}">Open</a><button data-act="edit-agent" data-id="${id}">Edit…</button><a href="#/agent/${id}/log">Log</a>${a.paused ? `<button data-act="resume" data-id="${id}">Resume</button>` : a.status === "working" || a.status === "waiting" ? `<button data-act="pause" data-id="${id}">Pause</button>` : ""}<hr><button class="red" data-act="del-agent" data-id="${id}">Delete</button>`;
+  box.innerHTML = `<a href="#/agent/${id}">Open</a><button data-act="edit-agent" data-id="${id}">Edit…</button><button data-act="save-tpl" data-id="${id}">Save as Template…</button><a href="#/agent/${id}/log">Log</a>${a.paused ? `<button data-act="resume" data-id="${id}">Resume</button>` : a.status === "working" || a.status === "waiting" ? `<button data-act="pause" data-id="${id}">Pause</button>` : ""}<hr><button class="red" data-act="del-agent" data-id="${id}">Delete</button>`;
   box.hidden = false;
   box.style.left = Math.min(x, innerWidth - box.offsetWidth - 8) + "px";
   box.style.top = Math.min(y, innerHeight - box.offsetHeight - 8) + "px";

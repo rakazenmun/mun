@@ -435,3 +435,18 @@ test("images go to the model and files land in the agent's folder", async () => 
   assert.match(lines, /"kind":"file","text":"dot.png/);
   assert.match(lines, /"kind":"file","text":"notes.txt/);
 });
+
+test("an agent's setup saves as a template", async () => {
+  const key = (await api("GET", "/api/state")).body.keys[0];
+  const own = fs.mkdtempSync(path.join(os.tmpdir(), "mun-own-"));
+  const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Writer", model: "claude-test", role: "writes docs", full: true })).body;
+  const b = (await api("POST", "/api/agents", { keyId: key.id, name: "Mover", model: "claude-test", folder: own })).body;
+  const t = (await api("POST", "/api/templates", { agentId: a.id, name: "Docs writer" })).body;
+  assert.deepEqual([t.name, t.model, t.role, t.full, t.folder, t.keyId], ["Docs writer", "claude-test", "writes docs", true, "", key.id]);
+  assert.equal((await api("POST", "/api/templates", { agentId: b.id })).body.folder, fs.realpathSync(own));
+  const state = (await api("GET", "/api/state")).body;
+  assert.equal(state.templates.length, 2);
+  assert.ok(JSON.parse(fs.readFileSync(path.join(home, "templates.json"), "utf8")).some((x) => x.name === "Mover"));
+  await api("DELETE", `/api/templates/${t.id}`);
+  assert.equal((await api("GET", "/api/state")).body.templates.length, 1);
+});

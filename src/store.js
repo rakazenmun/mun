@@ -35,6 +35,7 @@ const state = {
   usage: load("usage.json", {}),
   chat: load("chat.json", []),
   tasks: load("tasks.json", []),
+  templates: load("templates.json", []),
   settings: load("settings.json", {}),
 };
 
@@ -180,6 +181,23 @@ export function removeAgent(id) {
   delete state.rules[id];
   save("agents.json", state.agents);
   save("rules.json", state.rules);
+}
+
+// templates
+export function listTemplates() {
+  return state.templates;
+}
+
+export function addTemplate(agent, name) {
+  const t = { id: newId(), name, keyId: agent.keyId, model: agent.model, role: agent.role, full: agent.full, folder: agent.folder.startsWith(boxes + path.sep) ? "" : agent.folder, added: Date.now() };
+  state.templates.push(t);
+  save("templates.json", state.templates);
+  return t;
+}
+
+export function removeTemplate(id) {
+  state.templates = state.templates.filter((t) => t.id !== id);
+  save("templates.json", state.templates);
 }
 
 export function agentDir(id) {

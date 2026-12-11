@@ -348,3 +348,5 @@ pre.peek { max-height: 60vh; overflow: auto; white-space: pre-wrap; font-size: 1
 .atts .pic { max-width: 220px; max-height: 160px; border-radius: 12px; cursor: zoom-in; display: block; }
 .atts .doc, .tray .doc { display: inline-flex; gap: 6px; align-items: center; background: var(--fill); border-radius: 9px; padding: 6px 10px; font-size: 12.5px; }
 img.full { max-width: 100%; max-height: 70vh; border-radius: 10px; display: block; margin: 0 auto; }
+.saved { margin-top: 28px; }
+.saved .row b { font-weight: 600; }
