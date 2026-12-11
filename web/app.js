@@ -77,7 +77,7 @@ function tray() {
     if (t.kind === "paste") return `<span class="paste"><button type="button" class="link" data-act="peek" data-i="${i}">Pasted text · ${t.text.split("\n").length} lines</button>${x(i)}</span>`;
     if (!t.id) return `<span class="paste muted">Adding ${esc(t.name)}…</span>`;
     if (t.image) return `<span class="thumb"><img src="${src(t.id)}" alt="${esc(t.name)}">${x(i)}</span>`;
-    return `<span class="paste"><span class="doc">${esc(t.name)} <span class="muted">${bytes(t.size)}</span></span>${x(i)}</span>`;
+    return `<span class="paste"><span>${esc(t.name)} <span class="muted">${bytes(t.size)}</span></span>${x(i)}</span>`;
   }).join("");
 }
 
@@ -280,7 +280,7 @@ function changeHtml(c, full) {
   const files = c.files.map((f) => `<div class="cf ${how(f)}"><span class="sign">${signs[how(f)]}</span><span class="mono">${esc(f.show)}</span>${f.before === "big" ? `<span class="muted"> · over 10 MB, no copy kept</span>` : ""}</div>`).join("");
   const label = c.tool === "run_command" ? `ran <span class="mono">${esc(c.label)}</span>` : `${c.tool === "write_file" ? (c.files[0].before === null ? "created" : "wrote") : "deleted"} <span class="mono">${esc(c.label)}</span>`;
   const tools = c.undone ? `<span class="tag">Undone</span>` : `<button class="btn small" data-act="undo" data-id="${c.id}">Undo</button>${full ? `<button class="btn small" data-act="rollback" data-id="${c.id}">Roll Back to Here</button>` : ""}`;
-  return `<div class="change ${c.undone ? "done" : ""}"><div class="top"><span>${label}</span><span class="muted">${new Date(c.at).toLocaleTimeString()}</span></div>${full ? files : `<div class="muted">${c.files.length} file${c.files.length === 1 ? "" : "s"}</div>`}${c.over ? `<div class="muted">The folder has over 2,000 files, so some may be missing here.</div>` : ""}<div class="tools">${tools}</div></div>`;
+  return `<div class="change ${c.undone ? "done" : ""}"><div class="top"><span class="what" title="${esc(c.label)}">${label}</span><span class="muted when">${new Date(c.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span></div>${full ? files : `<div class="muted">${c.files.length} file${c.files.length === 1 ? "" : "s"}</div>`}${c.over ? `<div class="muted">The folder has over 2,000 files, so some may be missing here.</div>` : ""}<div class="tools">${tools}</div></div>`;
 }
 
 async function loadChanges(id) {
@@ -299,7 +299,7 @@ function changesPage(id) {
     <div class="head"><div><h1>${esc(a.name)} Changes</h1><div class="sub">File changes ${esc(a.name)} made, newest first</div></div>
     <div class="tools"><a class="btn" href="#/agent/${a.id}">Back</a></div></div>
     <div class="banner plain"><div><b>Undo</b> puts back one change. <b>Roll Back to Here</b> undoes that change and everything after it. ${esc(a.name)} has to be stopped first.
-    <div class="muted">Covered: files ${esc(a.name)} writes or deletes with its file tools, inside or outside its folder, and files its commands change inside its folder. Not covered: what a command changes outside the folder (installs, other folders, settings), messages and web requests, node_modules and .git, files over 10 MB. If a file changed again since, by you or another agent, mun leaves it alone. Undone changes can't be redone. mun keeps the last 200 changes.</div></div></div>
+    <ul class="muted"><li><b>Covered:</b> files ${esc(a.name)} writes or deletes, anywhere, and files its commands change inside its folder.</li><li><b>Not covered:</b> what a command changes outside the folder (installs, other folders, settings), messages, web requests, node_modules, .git, files over 10 MB.</li><li>A file that changed again since, by you or another agent, is left alone.</li><li>Undone changes can't be redone. mun keeps the last 200.</li></ul></div></div>
     <div class="changes full" id="changes"><div class="muted">Loading…</div></div>
   </div>`;
 }
@@ -415,8 +415,8 @@ function keysPage() {
       const mine = app.agents.filter((a) => a.keyId === k.id);
       return `<section class="group"><div class="group-head"><h2>${esc(k.label)} <span class="tag">${names[k.provider]}</span> <span class="muted mono">${esc(k.provider === "ollama" ? k.url : k.hint)}</span></h2>
         <div class="tools"><span class="muted" data-usage="${k.id}">${usageLine(k)}</span><button class="btn small" data-act="add-agent" data-key="${k.id}">Add Agent</button><button class="btn small red" data-act="del-key" data-key="${k.id}">Remove</button></div></div>
-        ${k.provider === "ollama" ? `<div class="list" data-models="${k.id}"><div class="row muted">Loading models…</div></div>` : ""}
-        <div class="list">${mine.length ? mine.map((a) => `<a class="row" href="#/agent/${a.id}"><span class="dot ${a.status}"></span><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span></span><span class="muted">${words[a.status]}</span><span class="chev">›</span></a>`).join("") : `<div class="row muted">No agents on this key yet.</div>`}</div></section>`;
+        <div class="list">${mine.length ? mine.map((a) => `<a class="row" href="#/agent/${a.id}"><span class="dot ${a.status}"></span><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span></span><span class="muted">${words[a.status]}</span><span class="chev">›</span></a>`).join("") : `<div class="row muted">No agents on this key yet.</div>`}</div>
+        ${k.provider === "ollama" ? `<div class="list models" data-models="${k.id}"><div class="row muted">Loading models…</div></div>` : ""}</section>`;
     }).join("") : `<div class="empty"><h2>No keys yet</h2><div>Add an Anthropic, OpenAI or Gemini API key, or connect Ollama.</div><button class="btn blue" data-act="add-key">Add API Key</button></div>`}
   </div>`;
 }
