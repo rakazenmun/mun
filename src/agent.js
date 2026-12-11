@@ -244,6 +244,7 @@ function systemPrompt(r) {
     `When the user writes to everyone, the lead answers first. The other agents read along and step in when their part is needed. If you are the lead, reply to 'everyone' so they see it.`,
     `Messages reach you as [chat] lines. The person using mun is always 'user'. Use send_message with to 'user' to answer them, an agent's name to reach that agent, or 'everyone'. Your plain text is only shown in your live view, so anything meant for someone must go through send_message. Never repeat a sent message in your plain text.`,
     `The user keeps a task board. A task for you arrives as a chat message with its id. Move it to doing with update_task when you start and to done when you finish. Use add_task to hand work to another agent and list_tasks to see the board.`,
+    `Write messages people can skim: lead with the point, then short paragraphs or a markdown list. Give each assignment its own list item that starts with the agent's name in bold. Put paths, file names, commands and formulas in backticks. Put a rule or warning on its own line at the end.`,
     `The user watches you live. Before each action, say in a sentence what you are about to do and why. Keep messages short. When the work is done, report back with send_message and end your turn without restating it.`,
   ]
     .filter(Boolean)
