@@ -109,7 +109,7 @@ export function start({ port = 4747 } = {}) {
     ["PATCH", /^\/api\/tasks\/(\w+)$/, (b, id) => agents.changeTask(id, b)],
     ["DELETE", /^\/api\/tasks\/(\w+)$/, (b, id) => (agents.dropTask(id), {})],
     ["POST", /^\/api\/keys$/, (b) => {
-      if (!providers.includes(b.provider)) throw new Error("Pick Anthropic, OpenAI, Gemini or Ollama.");
+      if (!providers.includes(b.provider) || b.provider === "test") throw new Error("Pick Anthropic, OpenAI, Gemini or Ollama.");
       if (b.provider === "ollama") {
         const url = String(b.url || "").trim() || "http://localhost:11434";
         if (!/^https?:\/\/[^\s/]+/.test(url)) throw new Error("Give Ollama's address, like http://localhost:11434.");
@@ -119,7 +119,7 @@ export function start({ port = 4747 } = {}) {
       return { id: store.addKey({ provider: b.provider, label: b.label, secret: b.secret }) };
     }],
     ["DELETE", /^\/api\/keys\/(\w+)$/, (b, id) => {
-      if (id === "local") throw new Error("Local models are built in.");
+      if (id === "local" || id === "test") throw new Error("This one is built in.");
       if (store.listAgents().some((a) => a.keyId === id)) throw new Error("Remove or move this key's agents first.");
       store.removeKey(id);
       return {};

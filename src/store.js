@@ -41,13 +41,15 @@ const state = {
 
 // keys
 const local = { id: "local", provider: "ollama", label: "Local", local: true };
+const free = { id: "test", provider: "test", label: "Test", fixed: true };
 
 export function listKeys() {
-  return [local, ...state.keys].map(({ secret, ...k }) => ({ ...k, hint: secret ? "…" + secret.slice(-4) : "", usage: usage(k.id) }));
+  return [local, free, ...state.keys].map(({ secret, ...k }) => ({ ...k, hint: secret ? "…" + secret.slice(-4) : "", usage: usage(k.id) }));
 }
 
 export function getKey(id) {
   if (id === "local") return local;
+  if (id === "test") return free;
   return state.keys.find((k) => k.id === id);
 }
 

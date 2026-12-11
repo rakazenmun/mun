@@ -2,14 +2,16 @@ import { anthropic } from "./anthropic.js";
 import { openai } from "./openai.js";
 import { gemini } from "./gemini.js";
 import { ollama } from "./ollama.js";
+import { test } from "./test.js";
 import { ready } from "../local.js";
 
-const makers = { anthropic, openai, gemini, ollama };
+const makers = { anthropic, openai, gemini, ollama, test };
 
 export const providers = Object.keys(makers);
 
 export function provider(key) {
   if (key.local) return ollama("", () => ready());
+  if (key.provider === "test") return test();
   const base = process.env[`MUN_${key.provider.toUpperCase()}_URL`];
   return makers[key.provider](key.secret, key.url || base);
 }
