@@ -148,7 +148,9 @@ a.card:hover { transform: translateY(-1px); }
 .ev-tool.running .r { color: var(--green); }
 .ev-tool pre { margin: 0; padding: 10px 12px; border-top: 1px solid var(--line); max-height: 280px; overflow: auto; font: 12px/1.5 var(--mono); white-space: pre-wrap; color: var(--ink2); }
 .ev-msg { align-self: flex-start; max-width: 78%; }
-.ev-msg.out { align-self: flex-end; }
+.ev-msg.mine { align-self: flex-end; }
+.ev-msg .who b { font-weight: 600; color: var(--ink); }
+.ev-msg.self .bubble { background: color-mix(in srgb, var(--blue) 14%, var(--fill)); }
 .ev-msg .who, .msg .who { font-size: 12px; color: var(--ink2); margin: 0 4px 3px; }
 .bubble { background: var(--fill); border-radius: 16px; padding: 8px 13px; overflow-wrap: anywhere; }
 .out .bubble, .mine .bubble { background: var(--blue); color: #fff; }

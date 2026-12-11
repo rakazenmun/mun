@@ -139,8 +139,11 @@ function eventHtml(e) {
     return `<details class="ev-tool ${e.status}" data-n="${e.n}"><summary><span class="k">${verbs[e.name] || e.name}</span><span class="what mono">${esc(e.label)}</span><span class="r">${esc(r)}</span></summary>${e.output ? `<pre>${esc(e.output)}</pre>` : ""}</details>`;
   }
   if (e.type === "msg") {
-    const out = e.dir === "out";
-    return `<div class="ev-msg ${out ? "out" : ""}" data-n="${e.n}"><div class="who">${out ? `to ${esc(nick(e.to))}` : `from ${esc(nick(e.from))}${e.to === "everyone" ? " to everyone" : ""}`}</div><div class="bubble">${esc(e.text)}</div></div>`;
+    const me = agentById(app.live?.id)?.name || "";
+    const mine = e.dir !== "out" && e.from === "user";
+    const by = e.dir === "out" ? me : e.from;
+    const to = e.dir === "out" ? e.to : e.to === "everyone" ? "everyone" : me;
+    return `<div class="ev-msg ${mine ? "mine" : e.dir === "out" ? "self" : ""}" data-n="${e.n}"><div class="who">${mine ? `You${to === "everyone" ? " to everyone" : ""}` : `<b>${esc(nick(by))}</b> to ${esc(nick(to))}`}</div><div class="bubble md">${md(e.text)}</div></div>`;
   }
   if (e.type === "error") return `<div class="ev-error" data-n="${e.n}">${esc(e.text)}</div>`;
   return `<div class="ev-note" data-n="${e.n}">${esc(e.text)}</div>`;
