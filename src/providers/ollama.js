@@ -22,10 +22,11 @@ export const picks = [
 export const need = (size, ctx) => size * (1 + ctx / 16384);
 
 export function ollama(secret, baseURL) {
-  const base = (baseURL || "http://localhost:11434").replace(/\/+$/, "");
+  const base = typeof baseURL === "function" ? "local:" : (baseURL || "http://localhost:11434").replace(/\/+$/, "");
+  const root = typeof baseURL === "function" ? baseURL : async () => base;
 
   async function call(path, body, signal) {
-    const res = await fetch(base + path, { method: body ? "POST" : "GET", headers: { "content-type": "application/json" }, body: body && JSON.stringify(body), signal });
+    const res = await fetch((await root()) + path, { method: body ? "POST" : "GET", headers: { "content-type": "application/json" }, body: body && JSON.stringify(body), signal });
     if (!res.ok) throw Object.assign(new Error(`${res.status} ${await res.text()}`), { status: res.status });
     return res;
   }

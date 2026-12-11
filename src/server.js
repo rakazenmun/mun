@@ -9,6 +9,7 @@ import * as store from "./store.js";
 import * as agents from "./agent.js";
 import * as broker from "./broker.js";
 import * as undo from "./undo.js";
+import * as local from "./local.js";
 import { bus, clean, send } from "./bus.js";
 import { explain } from "./errors.js";
 import { tree } from "./tools.js";
@@ -50,6 +51,7 @@ function json(res, code, data) {
 export function start({ port = 4747 } = {}) {
   const token = crypto.randomBytes(24).toString("hex");
   agents.boot();
+  local.boot();
   setCap(store.settings().cap || 10);
 
   const routes = [
@@ -65,6 +67,7 @@ export function start({ port = 4747 } = {}) {
       templates: store.listTemplates(),
       settings: { models: picks, cap: 10, ...store.settings() },
       memory: os.totalmem(),
+      local: local.info(),
     })],
     ["POST", /^\/api\/keys\/(\w+)\/pull$/, (b, id) => {
       const key = store.getKey(id);
@@ -72,10 +75,14 @@ export function start({ port = 4747 } = {}) {
       const model = String(b.model || "").trim();
       if (!model) throw new Error("Give a model tag.");
       const out = (p) => send({ op: "pull", keyId: id, model, ...p });
-      provider(key)
-        .pull(model, (d) => out({ status: d.status, total: d.total || 0, done: d.completed || 0 }))
-        .then(() => out({ status: "success", finished: true }))
-        .catch((err) => out({ status: "failed", finished: true, error: clean(explain(err, key, model).line) }));
+      (key.local ? local.ready({ install: true }) : Promise.resolve())
+        .then(() => provider(key).pull(model, (d) => out({ status: d.status, total: d.total || 0, done: d.completed || 0 }))
+        .then(() => out({ status: "success", finished: true })))
+        .catch((err) => out({ status: "failed", finished: true, error: clean(key.local && !local.info().url ? err.message : explain(err, key, model).line) }));
+      return {};
+    }],
+    ["POST", /^\/api\/local$/, () => {
+      local.ready({ install: true }).catch(() => {});
       return {};
     }],
     ["GET", /^\/api\/router$/, () => ({ log: store.listRoutes() })],
@@ -88,6 +95,7 @@ export function start({ port = 4747 } = {}) {
       if (b.router?.keyId && !store.getKey(b.router.keyId)) throw new Error("Pick one of your keys.");
       if (b.router?.keyId && !String(b.router.model || "").trim()) throw new Error("Pick a model for the router.");
       if (Array.isArray(b.models)) return store.setSettings({ models: b.models.map((m) => ({ name: String(m.name), tag: String(m.tag).trim(), size: Number(m.size) || 0, note: String(m.note || "") })) });
+      if (b.skipGranite !== undefined) return store.setSettings({ skipGranite: b.skipGranite === true });
       if (b.cap !== undefined) {
         const cap = Number(b.cap);
         if (!(cap >= 1 && cap <= 1024)) throw new Error("Give the cap in GB, like 10.");
@@ -111,6 +119,7 @@ export function start({ port = 4747 } = {}) {
       return { id: store.addKey({ provider: b.provider, label: b.label, secret: b.secret }) };
     }],
     ["DELETE", /^\/api\/keys\/(\w+)$/, (b, id) => {
+      if (id === "local") throw new Error("Local models are built in.");
       if (store.listAgents().some((a) => a.keyId === id)) throw new Error("Remove or move this key's agents first.");
       store.removeKey(id);
       return {};
@@ -118,6 +127,8 @@ export function start({ port = 4747 } = {}) {
     ["GET", /^\/api\/keys\/(\w+)\/models$/, async (b, id) => {
       const key = store.getKey(id);
       if (!key) throw new Error("No such key.");
+      if (key.local && ["downloading", "unpacking", "starting"].includes(local.info().status)) return { models: [] };
+      if (key.local && !local.info().installed && !(await local.ready().catch(() => null))) return { models: [] };
       return { models: (await provider(key).models()).sort() };
     }],
     ["POST", /^\/api\/agents$/, (b) => agents.create(b)],

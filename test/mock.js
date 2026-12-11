@@ -25,6 +25,10 @@ export function mockServer() {
         res.writeHead(200, { "content-type": "application/json" });
         return res.end(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: queue.check(body) }] }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 30, candidatesTokenCount: 1 } }));
       }
+      if (req.url === "/api/version") {
+        res.writeHead(200, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ version: "0.0.0" }));
+      }
       if (req.url === "/api/tags") {
         res.writeHead(200, { "content-type": "application/json" });
         return res.end(JSON.stringify({ models: queue.tags.map((name) => ({ name, size: queue.sizes?.[name] || 1e9 })) }));

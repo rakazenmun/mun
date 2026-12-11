@@ -8,6 +8,7 @@ import { mockServer } from "./mock.js";
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-test-"));
 process.env.MUN_HOME = home;
+process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
 const mock = await mockServer();
 process.env.MUN_ANTHROPIC_URL = mock.url;
 const { start } = await import("../src/server.js");
@@ -53,7 +54,7 @@ test("agent runs, stays in its folder, asks to go outside, and chats", async () 
 
   const state = await api("GET", "/api/state");
   assert.ok(!JSON.stringify(state.body).includes(SECRET));
-  assert.equal(state.body.keys[0].hint, "…cret");
+  assert.equal(state.body.keys.find((k) => !k.local).hint, "…cret");
 
   const models = await api("GET", `/api/keys/${key.body.id}/models`);
   assert.deepEqual(models.body.models, ["claude-test"]);
@@ -124,11 +125,11 @@ test("agent runs, stays in its folder, asks to go outside, and chats", async () 
   assert.equal(allowed.content, "secret stuff");
 
   const keys = (await api("GET", "/api/state")).body.keys;
-  assert.equal(keys[0].usage.input, 500);
+  assert.equal(keys.find((k) => !k.local).usage.input, 500);
 });
 
 test("agents talk to each other without looping forever", async () => {
-  const key = (await api("GET", "/api/state")).body.keys[0];
+  const key = (await api("GET", "/api/state")).body.keys.find((k) => !k.local);
   await api("POST", "/api/agents", { keyId: key.id, name: "Tester", model: "claude-test" });
   for (let i = 0; i < 10; i++) {
     mock.queue.anthropic.push([{ tool: "send_message", input: { to: i % 2 ? "Coder" : "Tester", text: `ping ${i}` } }], [{ text: "ok" }]);
@@ -143,7 +144,7 @@ test("agents talk to each other without looping forever", async () => {
 
 test("a new agent leaves the system prompt alone and old thinking gets dropped if it goes stale", async () => {
   mock.queue.anthropic.length = 0;
-  const key = (await api("GET", "/api/state")).body.keys[0];
+  const key = (await api("GET", "/api/state")).body.keys.find((k) => !k.local);
   const solo = (await api("POST", "/api/agents", { keyId: key.id, name: "Solo", model: "claude-test" })).body;
   const calls = () => mock.seen.filter((s) => s.url.startsWith("/v1/messages"));
   const said = async (text) => (await api("GET", `/api/agents/${solo.id}`)).body.events.some((e) => e.type === "text" && e.text === text);
@@ -169,7 +170,7 @@ test("a new agent leaves the system prompt alone and old thinking gets dropped i
 });
 
 test("an agent can live in a folder you pick", async () => {
-  const key = (await api("GET", "/api/state")).body.keys[0];
+  const key = (await api("GET", "/api/state")).body.keys.find((k) => !k.local);
   const pick = path.join(home, "picked", "work");
   const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Picky", model: "claude-test", folder: pick })).body;
   assert.equal(a.folder, fs.realpathSync(pick));
@@ -182,7 +183,7 @@ test("an agent can live in a folder you pick", async () => {
 
 test("a full access agent goes outside its folder without asking", async () => {
   mock.queue.anthropic.length = 0;
-  const key = (await api("GET", "/api/state")).body.keys[0];
+  const key = (await api("GET", "/api/state")).body.keys.find((k) => !k.local);
   const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Root", model: "claude-test", full: true })).body;
   assert.equal(a.full, true);
   const outside = path.join(home, "outside.txt");
@@ -203,7 +204,7 @@ test("a full access agent goes outside its folder without asking", async () => {
 test("everyone goes to the lead and the others step in only when it's their part", async () => {
   mock.queue.anthropic.length = 0;
   for (const a of (await api("GET", "/api/state")).body.agents) await api("DELETE", `/api/agents/${a.id}`);
-  const key = (await api("GET", "/api/state")).body.keys[0];
+  const key = (await api("GET", "/api/state")).body.keys.find((k) => !k.local);
   const add = async (name, role, lead) => (await api("POST", "/api/agents", { keyId: key.id, name, model: "claude-test", role, lead })).body;
   await add("Planner", "plans the work");
   const boss = await add("Boss", "talks to the user", true);
@@ -253,7 +254,7 @@ test("everyone goes to the lead and the others step in only when it's their part
 
 test("pause holds an agent at its next step and stop kills a running command", async () => {
   mock.queue.anthropic.length = 0;
-  const key = (await api("GET", "/api/state")).body.keys[0];
+  const key = (await api("GET", "/api/state")).body.keys.find((k) => !k.local);
   const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Sleepy", model: "claude-test", full: true })).body;
   const status = async () => (await api("GET", `/api/agents/${a.id}`)).body.agent.status;
   mock.queue.anthropic.push([{ tool: "write_file", input: { path: "one.txt", content: "1" } }], [{ tool: "write_file", input: { path: "two.txt", content: "2" } }], [{ text: "done" }]);
@@ -283,7 +284,7 @@ test("pause holds an agent at its next step and stop kills a running command", a
 });
 
 test("tasks move on the board and agents can hand them on", async () => {
-  const key = (await api("GET", "/api/state")).body.keys[0];
+  const key = (await api("GET", "/api/state")).body.keys.find((k) => !k.local);
   await api("POST", "/api/agents", { keyId: key.id, name: "Worker", model: "claude-test" });
   await api("POST", "/api/agents", { keyId: key.id, name: "Helper", model: "claude-test" });
   const id = (text) => text.match(/New task #(\w+)/)[1];
@@ -314,7 +315,7 @@ test("tasks move on the board and agents can hand them on", async () => {
 });
 
 test("a rate limit shows a plain line, waits, then tries again", async () => {
-  const key = (await api("GET", "/api/state")).body.keys[0];
+  const key = (await api("GET", "/api/state")).body.keys.find((k) => !k.local);
   const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Slow", model: "claude-slow" })).body;
   mock.queue.by.Slow = [{ limit: 1 }, [{ text: "back" }]];
   await api("POST", "/api/chat", { to: "Slow", text: "go" });
@@ -326,7 +327,7 @@ test("a rate limit shows a plain line, waits, then tries again", async () => {
   await until(async () => (await api("GET", `/api/agents/${a.id}`)).body.events.some((e) => e.type === "text" && e.text === "back"), 5000);
   const after = (await api("GET", "/api/state")).body;
   assert.equal(after.agents.find((x) => x.id === a.id).status, "idle");
-  assert.ok(after.keys[0].usage.today > 0);
+  assert.ok(after.keys.find((k) => !k.local).usage.today > 0);
 });
 
 test("provider errors read as one plain line", async () => {
@@ -402,7 +403,7 @@ test("the memory cap keeps big ollama models out", async () => {
 });
 
 test("images go to the model and files land in the agent's folder", async () => {
-  const key = (await api("GET", "/api/state")).body.keys[0];
+  const key = (await api("GET", "/api/state")).body.keys.find((k) => !k.local);
   const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Viewer", model: "claude-test" })).body;
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
   const pic = (await api("POST", "/api/uploads", { name: "dot.png", type: "image/png", data: png.toString("base64") })).body;
@@ -437,7 +438,7 @@ test("images go to the model and files land in the agent's folder", async () => 
 });
 
 test("an agent's setup saves as a template", async () => {
-  const key = (await api("GET", "/api/state")).body.keys[0];
+  const key = (await api("GET", "/api/state")).body.keys.find((k) => !k.local);
   const own = fs.mkdtempSync(path.join(os.tmpdir(), "mun-own-"));
   const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Writer", model: "claude-test", role: "writes docs", full: true })).body;
   const b = (await api("POST", "/api/agents", { keyId: key.id, name: "Mover", model: "claude-test", folder: own })).body;
@@ -452,7 +453,7 @@ test("an agent's setup saves as a template", async () => {
 });
 
 test("undo puts back file changes one at a time or rolls back to a point", async () => {
-  const key = (await api("GET", "/api/state")).body.keys[0];
+  const key = (await api("GET", "/api/state")).body.keys.find((k) => !k.local);
   const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Fixer", model: "claude-test", full: true })).body;
   const file = (p) => path.join(a.folder, p);
   fs.writeFileSync(file("keep.txt"), "old");

@@ -1,0 +1,110 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import http from "node:http";
+import crypto from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { mockServer } from "./mock.js";
+
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-local-"));
+const mock = await mockServer();
+
+const fake = `#!/usr/bin/env node
+const http = require("node:http");
+const fs = require("node:fs");
+const [host, port] = process.env.OLLAMA_HOST.split(":");
+fs.mkdirSync(process.env.OLLAMA_MODELS, { recursive: true });
+fs.writeFileSync(process.env.OLLAMA_MODELS + "/seen", process.env.OLLAMA_HOST);
+http.createServer((req, res) => {
+  const up = http.request(process.env.MUN_FAKE_UPSTREAM + req.url, { method: req.method, headers: req.headers }, (r) => {
+    res.writeHead(r.statusCode, r.headers);
+    r.pipe(res);
+  });
+  req.pipe(up);
+}).listen(Number(port), host);
+`;
+const pack = fs.mkdtempSync(path.join(os.tmpdir(), "mun-pack-"));
+fs.mkdirSync(path.join(pack, "src", "bin"), { recursive: true });
+fs.writeFileSync(path.join(pack, "src", "bin", "ollama"), fake);
+const asset = process.platform === "darwin" ? "ollama-darwin.tgz" : process.arch === "arm64" ? "ollama-linux-arm64.tgz" : "ollama-linux-amd64.tgz";
+execFileSync("tar", ["-czf", path.join(pack, asset), "-C", path.join(pack, "src"), "bin"]);
+const tgz = fs.readFileSync(path.join(pack, asset));
+const sum = crypto.createHash("sha256").update(tgz).digest("hex");
+const hits = [];
+const release = http.createServer((req, res) => {
+  hits.push(req.url);
+  if (req.url === "/" + asset) {
+    res.writeHead(200, { "content-length": tgz.length });
+    return res.end(tgz);
+  }
+  if (req.url === "/sha256sum.txt") return res.end(`${sum}  ./${asset}\n`);
+  res.writeHead(404);
+  res.end();
+});
+await new Promise((r) => release.listen(0, "127.0.0.1", r));
+
+process.env.MUN_HOME = home;
+process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
+process.env.MUN_OLLAMA_RELEASE = `http://127.0.0.1:${release.address().port}`;
+process.env.MUN_FAKE_UPSTREAM = mock.url;
+const { start } = await import("../src/server.js");
+const { stop } = await import("../src/local.js");
+const server = await start({ port: 0 });
+const base = `http://localhost:${server.address().port}`;
+const token = (await (await fetch(base)).text()).match(/name="mun-token" content="(\w+)"/)[1];
+
+async function api(method, url, data) {
+  const res = await fetch(base + url, { method, headers: { "x-mun-token": token, "content-type": "application/json" }, body: data ? JSON.stringify(data) : undefined });
+  return { status: res.status, body: await res.json() };
+}
+
+async function until(check, ms = 8000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const out = await check();
+    if (out) return out;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error("timed out");
+}
+
+test.after(() => {
+  stop();
+  server.close();
+  release.close();
+  mock.server.close();
+});
+
+test("local models download and run ollama with no setup", { skip: process.platform === "win32" }, async () => {
+  const state = (await api("GET", "/api/state")).body;
+  const key = state.keys.find((k) => k.local);
+  assert.equal(key.label, "Local");
+  assert.equal(state.local.installed, false);
+  assert.deepEqual((await api("GET", "/api/keys/local/models")).body.models, []);
+  assert.equal((await api("DELETE", "/api/keys/local")).status, 400);
+
+  await api("POST", "/api/keys/local/pull", { model: "granite4:3b" });
+  await until(async () => (await api("GET", "/api/keys/local/models")).body.models.includes("granite4:3b"));
+  const local = (await api("GET", "/api/state")).body.local;
+  assert.equal(local.status, "running");
+  assert.equal(local.installed, true);
+  assert.ok(hits.includes("/" + asset));
+  assert.ok(!local.url.endsWith(":11434"));
+  assert.equal(fs.readFileSync(path.join(home, "models", "seen"), "utf8"), local.url.replace("http://", ""));
+  assert.ok(!fs.existsSync(path.join(home, "ollama", asset)));
+
+  const a = (await api("POST", "/api/agents", { keyId: "local", name: "Coder", model: "qwen3:8b" })).body;
+  mock.queue.ollama.push([{ tool: "send_message", input: { to: "user", text: "hi from local" } }], [{ text: "" }]);
+  await api("POST", "/api/chat", { to: "Coder", text: "hi" });
+  await until(async () => (await api("GET", "/api/state")).body.chat.some((m) => m.text === "hi from local"));
+  assert.equal(a.keyId, "local");
+
+  await api("POST", "/api/agents", { keyId: "local", name: "Writer", model: "qwen3:8b" });
+  mock.queue.ollama.push(...Array.from({ length: 6 }, () => [{ text: "" }]));
+  mock.queue.check = () => '{"agents":[{"name":"Coder","step_in":false,"reason":"no"},{"name":"Writer","step_in":false,"reason":"no"}]}';
+  await api("POST", "/api/chat", { to: "everyone", text: "anyone there?" });
+  const route = await until(async () => (await api("GET", "/api/router")).body.log.at(-1));
+  assert.equal(route.model, "granite4:3b");
+});

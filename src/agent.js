@@ -232,9 +232,11 @@ async function routerFor() {
   const set = store.settings().router;
   const key = set?.keyId && store.getKey(set.keyId);
   if (key) return { key, model: set.model };
-  const local = store.listKeys().find((k) => k.provider === "ollama");
   const tag = (store.settings().models || picks).find((m) => m.name === "Granite")?.tag;
-  if (local && tag && (await provider(store.getKey(local.id)).models().catch(() => [])).includes(tag)) return { key: store.getKey(local.id), model: tag };
+  for (const k of store.listKeys().filter((k) => k.provider === "ollama")) {
+    const key = store.getKey(k.id);
+    if ((await provider(key).models().catch(() => [])).includes(tag)) return { key, model: tag };
+  }
   const head = lead();
   return { key: store.getKey(head.data.keyId), model: head.data.model };
 }

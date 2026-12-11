@@ -40,11 +40,14 @@ const state = {
 };
 
 // keys
+const local = { id: "local", provider: "ollama", label: "Local", local: true };
+
 export function listKeys() {
-  return state.keys.map(({ secret, ...k }) => ({ ...k, hint: secret ? "…" + secret.slice(-4) : "", usage: usage(k.id) }));
+  return [local, ...state.keys].map(({ secret, ...k }) => ({ ...k, hint: secret ? "…" + secret.slice(-4) : "", usage: usage(k.id) }));
 }
 
 export function getKey(id) {
+  if (id === "local") return local;
   return state.keys.find((k) => k.id === id);
 }
 
