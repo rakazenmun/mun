@@ -254,6 +254,11 @@ a.row:hover { background: var(--fill); }
 .sheet input, .sheet select, .sheet textarea { width: 100%; border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 7px 10px; outline: none; }
 .sheet .pick { display: flex; gap: 8px; }
 .sheet .pick .btn { flex: none; }
+.sheet .money { position: relative; }
+.sheet .money span { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--ink2); }
+.sheet .money input { padding-left: 22px; }
+.pill.budget { color: var(--red); }
+.dot.budget { background: var(--red); }
 .sheet .hint { margin-top: 5px; font-size: 12px; color: var(--ink2); }
 .sheet label.check { display: flex; align-items: center; gap: 8px; margin-top: 16px; color: var(--ink); font-size: 13px; }
 .sheet label.check input { width: auto; margin: 0; accent-color: var(--blue); }

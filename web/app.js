@@ -20,9 +20,9 @@ function spentLine(a) {
   const s = a.spent;
   if (!s || !(s.input + s.output)) return "Nothing spent yet";
   const free = a.provider === "ollama" || a.provider === "test";
-  return `${a.provider === "chatgpt" ? "In your plan" : free ? "Free" : s.priced ? money(s.cost) : "Price unknown"} · ${kilo(s.input + s.output)} tokens`;
+  return `${a.provider === "chatgpt" ? "In your plan" : free ? "Free" : s.priced ? money(s.cost) + (a.cap ? ` of ${money(a.cap)}` : "") : "Price unknown"} · ${kilo(s.input + s.output)} tokens`;
 }
-const words = { idle: "Idle", working: "Working", waiting: "Waiting on you", paused: "Paused", error: "Error", limit: "Waiting" };
+const words = { idle: "Idle", working: "Working", waiting: "Waiting on you", paused: "Paused", error: "Error", limit: "Waiting", budget: "Over budget" };
 
 // helpers
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -193,18 +193,20 @@ function projectsPage() {
       return `<div class="card project ${p.id === app.project ? "on" : ""}" data-act="open-project" data-project="${p.id}">
         <div class="top"><b>${esc(p.name)}</b>${p.id === app.project ? `<span class="tag">Open</span>` : ""}</div>
         <div class="meta">${list.length} agent${list.length === 1 ? "" : "s"}${busy ? ` · ${busy} working` : ""}</div>
-        <div class="meta">${money(cost)} spent</div>
+        <div class="meta">${money(cost)}${p.cap ? ` of ${money(p.cap)}` : ""} spent</div>
         <div class="last">${list.map((a) => esc(a.name)).join(", ") || "No agents yet"}</div>
-        <div class="ctl"><button class="btn small" data-act="rename-project" data-project="${p.id}">Rename</button>${app.projects.length > 1 ? `<button class="link red" data-act="del-project" data-project="${p.id}">Delete</button>` : ""}</div>
+        <div class="ctl"><button class="btn small" data-act="rename-project" data-project="${p.id}">Edit</button>${app.projects.length > 1 ? `<button class="link red" data-act="del-project" data-project="${p.id}">Delete</button>` : ""}</div>
       </div>`;
     }).join("")}</div>
   </div>`;
 }
 
 function projectSheet(p) {
-  openSheet(`<h2>${p ? "Rename Project" : "New Project"}</h2><p>${p ? "" : "Agents you add here only talk to each other, and their chat and tasks stay here."}</p>
+  openSheet(`<h2>${p ? "Edit Project" : "New Project"}</h2><p>${p ? "" : "Agents you add here only talk to each other, and their chat and tasks stay here."}</p>
   <form data-form="project">${p ? `<input type="hidden" name="id" value="${p.id}">` : ""}
     <label>Name</label><input name="name" autocomplete="off" value="${esc(p?.name || "")}" placeholder="Website">
+    <label>Budget</label><div class="money"><span>$</span><input name="cap" type="number" min="0" step="1" value="${p?.cap || ""}" placeholder="No cap"></div>
+    <div class="hint">Every agent here stops when the project has spent this much in total, and you get a warning at 80%.</div>
     <div class="err" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">${p ? "Save" : "Make Project"}</button></div>
   </form>`);
@@ -330,7 +332,7 @@ function showSpend(a, spend) {
   const t = spend.total;
   if (!t.input && !t.output) return (box.innerHTML = `<div class="muted">Nothing spent yet.${free ? " This model is free." : ""}</div>`);
   const runs = spend.runs.slice(-5).reverse();
-  box.innerHTML = `<div class="spend-total"><b>${price(t)}</b> <span class="muted">in total</span></div>
+  box.innerHTML = `<div class="spend-total"><b>${price(t)}</b> <span class="muted">${a.cap ? `of ${money(a.cap)} budget` : "in total"}</span></div>
     <div class="muted">${kilo(t.input)} in${t.cached ? `, ${kilo(t.cached)} from cache` : ""} · ${kilo(t.output)} out</div>
     <div class="runs">${runs.map((r) => `<div class="run"><span>${r.end ? new Date(r.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "Now"}</span><span class="muted">${r.steps} step${r.steps === 1 ? "" : "s"} · ${kilo(r.input + r.output)}</span><b>${price(r)}</b></div>`).join("")}</div>`;
 }
@@ -640,6 +642,8 @@ function agentSheet(keyId, edit, tpl) {
     <label>Model</label><input name="model" list="models" autocomplete="off" value="${esc(from?.model || starters[key.provider][0] || "")}" placeholder="Loading models…"><datalist id="models"></datalist>
     <label>Thinking</label><select name="think">${Object.entries(thinks).map(([v, t]) => `<option value="${v}" ${v === (from?.think || "medium") ? "selected" : ""}>${t}</option>`).join("")}</select>
     <div class="hint">Less thinking costs less and answers faster. A model that can't turn thinking off uses its lowest level.</div>
+    <label>Budget</label><div class="money"><span>$</span><input name="cap" type="number" min="0" step="0.5" value="${from?.cap || ""}" placeholder="No cap"></div>
+    <div class="hint">It stops when it has spent this much in total, and warns you at 80%. Free and local models cost $0.</div>
     <label>Role</label><textarea name="role" rows="3" placeholder="What this agent is for">${esc(from?.role || "")}</textarea>
     <label>Folder</label><div class="pick"><input name="folder" autocomplete="off" value="${esc(from?.folder || "")}" placeholder="New folder in ~/.mun/sandboxes">${window.mun ? `<button type="button" class="btn" data-act="pick-folder">Choose…</button>` : ""}</div>
     <div class="hint">${edit ? "Moving it doesn't copy files over." : "Leave empty and mun makes one. The agent works freely inside it."}</div>
@@ -774,6 +778,7 @@ function onEvent(p) {
     });
     return toast(p.key.plan ? `Signed in to ChatGPT as ${p.key.label}` : "Signed in, but plan usage wasn't shared");
   }
+  if (p.op === "budget") return toast(p.text);
   if (p.op === "spend") {
     const a = agentById(p.agentId);
     if (!a) return;
@@ -1095,8 +1100,8 @@ document.addEventListener("submit", async (ev) => {
       render();
       toast(`Saved ${t.name} as a template`);
     } else if (kind === "project") {
-      if (data.id) await api("PATCH", `/api/projects/${data.id}`, { name: data.name });
-      else await api("POST", "/api/projects", { name: data.name });
+      const p = data.id ? { id: data.id } : await api("POST", "/api/projects", { name: data.name });
+      await api("PATCH", `/api/projects/${p.id}`, { name: data.name, cap: Number(data.cap) || 0 });
       closeSheet();
       if (!data.id) location.hash = "#/agents";
     } else if (kind === "task") {
