@@ -27,7 +27,8 @@ function load(file, fallback) {
 function make(data) {
   const dir = store.agentDir(data.id);
   const lines = load(path.join(dir, "events.jsonl"), "").split("\n").filter(Boolean).slice(-500);
-  const events = [...new Map(lines.map((l) => JSON.parse(l)).map((e) => [e.n, e])).values()].slice(-400);
+  const all = [...new Map(lines.map((l) => JSON.parse(l)).map((e) => [e.n, e])).values()].sort((a, b) => a.n - b.n);
+  const events = all.slice(-400);
   for (const e of events) if (e.type === "thinking" && !e.end) Object.assign(e, { end: e.at, cut: true });
   const r = {
     data,
@@ -41,7 +42,7 @@ function make(data) {
     heard: [],
     running: false,
     abort: null,
-    seq: events.at(-1)?.n || 0,
+    seq: all.at(-1)?.n || 0,
   };
   runners.set(data.id, r);
   return r;
