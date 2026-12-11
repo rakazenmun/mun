@@ -303,9 +303,10 @@ function livePage(id) {
   return `<div class="page">
     <div class="head sticky"><div><h1><span data-agent="${a.id}" title="Double-click to edit">${esc(a.name)}</span> <span id="live-pill">${pill(a.status, a.until)}</span>${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</h1><div class="sub mono">${esc(a.model)} · ${esc(names[a.provider] || "")}</div></div>
     <div class="tools"><span class="ctl" data-ctl="${a.id}">${controls(a)}</span><a class="btn" href="#/agent/${a.id}/log">Log</a><button class="btn" data-act="edit-agent">Edit</button><button class="btn" data-act="save-tpl">Save as Template</button><button class="btn" data-act="clear">Clear</button><button class="btn red" data-act="del-agent">Delete</button></div></div>
-    <div class="live">
+    <div class="live ${a.screen && app.settings.boxes ? "has-screen" : ""}">
       <div class="feed" id="feed"><div class="ev-note">Loading…</div></div>
       <div class="panel">
+        ${a.screen && app.settings.boxes ? `<div class="box"><h3>Screen<span class="screen-ctl">${screenCtl(a)}</span></h3><div class="screen ${a.held ? "held" : ""}" tabindex="0"><img alt="" src="/api/agents/${a.id}/screen?token=${token}"></div><div class="muted" id="screen-note">${screenNote(a)}</div></div>` : ""}
         <div class="box"><h3>Setup<button class="link" data-act="edit-agent">Edit</button></h3><div>${a.role ? esc(a.role) : `<span class="muted">No role yet</span>`}</div></div>
         <div class="box"><h3>Cost<span class="muted">Thinking: ${thinks[a.think] || "Medium"}</span></h3><div id="spend"><span class="muted">Loading…</span></div></div>
         <div class="box"><h3>Folder</h3><div class="muted mono path" title="${esc(a.folder)}">${esc(short(a.folder))}</div><div class="files" id="files" style="margin-top:8px"></div></div>
@@ -330,6 +331,12 @@ async function loadLive(id) {
   scrollEnd(true);
   loadChanges(id);
 }
+
+function screenCtl(a) {
+  return a.held ? `<button class="btn small blue" data-act="screen" data-on="0">Hand Back</button>` : `<button class="btn small" data-act="screen" data-on="1">Take Control</button>`;
+}
+
+const screenNote = (a) => (a.held ? `You have control. ${esc(a.name)} waits until you hand it back.` : `${esc(a.name)}'s own desktop in its box. Not your screen.`);
 
 function showSpend(a, spend) {
   const box = document.getElementById("spend");
@@ -693,6 +700,8 @@ function agentSheet(keyId, edit, tpl) {
     <div class="hint">${edit ? "Moving it doesn't copy files over." : "Leave empty and mun makes one. The agent works freely inside it."}</div>
     <label class="check"><input type="checkbox" name="lead" ${edit?.lead || (!edit && !here("agents").length) ? "checked" : ""}>Lead</label>
     <div class="hint">Messages to everyone come to the lead first. The others read along and step in when it's their part.</div>
+    <label class="check"><input type="checkbox" name="screen" ${from?.screen ? "checked" : ""}>Screen</label>
+    <div class="hint">Gives it a Linux desktop in its box that you can watch and take over. ${app.settings.boxes ? "" : "Turn on boxes in Settings first. "}It needs a model that reads images, like Claude, GPT or Gemini. Each screenshot it reads costs about 900 tokens, so screen work costs more than files and commands.</div>
     <label class="check danger"><input type="checkbox" name="full" ${from?.full ? "checked" : ""}>Full access</label>
     <div class="hint danger">It runs any command and reaches any file or site on this computer without asking. Only turn this on for an agent you trust.</div>
     <div class="err" hidden></div>
@@ -806,6 +815,12 @@ function onEvent(p) {
       if (box) box.innerHTML = pill(p.agent.status, p.agent.until);
       const ctl = $(`[data-ctl="${p.agent.id}"]`, main);
       if (ctl) ctl.innerHTML = controls(p.agent);
+      const sc = $(".screen-ctl", main);
+      if (sc) {
+        sc.innerHTML = screenCtl(p.agent);
+        $(".screen", main).classList.toggle("held", p.agent.held);
+        document.getElementById("screen-note").innerHTML = screenNote(p.agent);
+      }
     }
     return rerender();
   }
@@ -1064,6 +1079,7 @@ document.addEventListener("click", async (ev) => {
       el.textContent = "Copied";
       setTimeout(() => (el.textContent = "Copy"), 1200);
     }
+    else if (act === "screen") await api("POST", `/api/agents/${app.view.split("/")[1]}/screen/control`, { on: el.dataset.on === "1" });
     else if (act === "box-setup") app.box = await api("POST", "/api/box");
     else if (act === "review") showRequest();
     else if (act === "answer") {
@@ -1134,6 +1150,7 @@ document.addEventListener("submit", async (ev) => {
   const data = Object.fromEntries(new FormData(form));
   const kind = form.dataset.form;
   if (form.elements.full) data.full = form.elements.full.checked;
+  if (form.elements.screen) data.screen = form.elements.screen.checked;
   if (form.elements.lead) data.lead = form.elements.lead.checked;
   try {
     if (kind === "key") {
@@ -1263,6 +1280,37 @@ document.addEventListener("change", async (ev) => {
   if (!ev.target.matches(".composer input[type=file]")) return;
   attach(ev.target.form, [...ev.target.files]);
   ev.target.value = "";
+});
+
+const screenAt = (ev) => {
+  const img = ev.target.closest(".screen.held img");
+  if (!img) return null;
+  const r = img.getBoundingClientRect();
+  return { x: Math.round(((ev.clientX - r.left) / r.width) * 1280), y: Math.round(((ev.clientY - r.top) / r.height) * 800) };
+};
+const sendScreen = (b) => api("POST", `/api/agents/${app.view.split("/")[1]}/screen/input`, b).catch((e) => toast(e.message));
+const keysyms = { Enter: "Return", Backspace: "BackSpace", Escape: "Escape", Tab: "Tab", ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right", Delete: "Delete", Home: "Home", End: "End", PageUp: "Prior", PageDown: "Next", " ": "space" };
+
+document.addEventListener("mousedown", (ev) => {
+  const at = screenAt(ev);
+  if (!at) return;
+  ev.preventDefault();
+  ev.target.closest(".screen").focus();
+  sendScreen({ type: "click", ...at, button: ev.button, double: ev.detail === 2 });
+});
+
+document.addEventListener("contextmenu", (ev) => {
+  if (screenAt(ev)) ev.preventDefault();
+});
+
+document.addEventListener("keydown", (ev) => {
+  if (!ev.target.matches?.(".screen.held")) return;
+  ev.preventDefault();
+  let k = keysyms[ev.key] || (ev.key.length === 1 ? ev.key : null);
+  if (!k) return;
+  if (ev.key.length === 1 && !/^\w$/.test(ev.key)) k = `0x${ev.key.codePointAt(0).toString(16)}`;
+  const mods = [ev.ctrlKey && "ctrl", ev.altKey && "alt", ev.metaKey && "super"].filter(Boolean);
+  sendScreen({ type: "key", key: [...mods, k].join("+") });
 });
 
 document.addEventListener("dragover", (ev) => {
