@@ -75,6 +75,8 @@ main { overflow-y: auto; height: 100vh; }
 .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
 .head h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; display: flex; align-items: center; gap: 12px; }
 .head .sub { color: var(--ink2); margin-top: 3px; }
+.head.sticky { position: sticky; top: 0; z-index: 5; margin: -28px -36px 18px; padding: 22px 36px 14px; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); border-bottom: 1px solid var(--line); }
+.head.sticky h1 span[data-agent] { cursor: default; }
 .tools { display: flex; gap: 8px; flex-wrap: wrap; }
 
 .btn { border: 0; background: var(--fill); border-radius: 8px; padding: 6px 14px; font-weight: 500; cursor: pointer; white-space: nowrap; }
@@ -101,6 +103,9 @@ a.card:hover { transform: translateY(-1px); }
 .card .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .card b { font-size: 15px; font-weight: 600; }
 .card .meta { color: var(--ink2); font-size: 12.5px; }
+.card .top .right { display: flex; align-items: center; gap: 6px; }
+.card .more { border: 0; background: none; color: var(--ink2); font-size: 15px; line-height: 1; padding: 2px 4px; border-radius: 6px; cursor: pointer; letter-spacing: 1px; }
+.card .more:hover { background: var(--fill); color: var(--ink); }
 .card .last { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 8px; color: var(--ink2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .empty { text-align: center; padding: 70px 20px; color: var(--ink2); }
@@ -157,9 +162,11 @@ a.card:hover { transform: translateY(-1px); }
 .ev-note { text-align: center; color: var(--ink2); font-size: 12.5px; }
 .ev-error { color: var(--red); background: color-mix(in srgb, var(--red) 9%, var(--card)); border-radius: 10px; padding: 9px 12px; overflow-wrap: anywhere; }
 
-.panel { position: sticky; top: 20px; display: flex; flex-direction: column; gap: 14px; }
+.panel { position: sticky; top: 104px; display: flex; flex-direction: column; gap: 14px; }
 .box { background: var(--panel); border-radius: 12px; padding: 12px 14px; }
 .box h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--ink2); }
+.box h3 { display: flex; justify-content: space-between; align-items: center; }
+.box h3 .link { font-size: 12px; font-weight: 500; }
 .files { max-height: 340px; overflow: auto; font: 12.5px/1.7 var(--mono); }
 .files div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .files .fresh { color: var(--blue); }
@@ -239,6 +246,12 @@ a.row:hover { background: var(--fill); }
 .err { color: var(--red); font-size: 12.5px; margin-top: 10px; }
 
 .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 9px 16px; border-radius: 10px; z-index: 20; }
+.menu { position: fixed; z-index: 50; min-width: 160px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 5px; display: flex; flex-direction: column; backdrop-filter: blur(20px); }
+.menu[hidden] { display: none; }
+.menu a, .menu button { border: 0; background: none; text-align: left; padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 13px; color: var(--ink); }
+.menu a:hover, .menu button:hover { background: var(--blue); color: #fff; }
+.menu .red { color: var(--red); }
+.menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; }
 
 @keyframes fade { from { opacity: 0; } }
 @keyframes rise { from { transform: translateY(12px) scale(0.98); opacity: 0; } }

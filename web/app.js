@@ -56,7 +56,7 @@ function side() {
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", hash.startsWith("#/" + a.dataset.nav) || (!hash && a.dataset.nav === "agents")));
   const box = document.getElementById("side-agents");
   box.innerHTML = app.agents.length
-    ? app.agents.map((a) => `<a href="#/agent/${a.id}" class="${hash.split("/")[2] === a.id ? "on" : ""}"><span>${esc(a.name)}</span><span class="dot ${a.status}"></span></a>`).join("")
+    ? app.agents.map((a) => `<a href="#/agent/${a.id}" data-agent="${a.id}" class="${hash.split("/")[2] === a.id ? "on" : ""}"><span>${esc(a.name)}</span><span class="dot ${a.status}"></span></a>`).join("")
     : `<div class="none">None yet</div>`;
   const unread = app.chat.length - app.seen;
   document.getElementById("chat-count").textContent = unread > 0 && !hash.startsWith("#/chat") ? unread : "";
@@ -78,8 +78,8 @@ function agentsPage() {
     <div class="tools"><button class="btn blue" data-act="add-agent">New Agent</button></div></div>
     ${req ? `<div class="banner"><span><b>${esc(req.agent)}</b> ${esc(askLine(req))}</span><button class="btn blue small" data-act="review">Review</button></div>` : ""}
     ${app.agents.length
-      ? `<div class="grid">${app.agents.map((a) => `<a class="card" href="#/agent/${a.id}">
-          <div class="top"><b>${esc(a.name)}</b>${pill(a.status)}</div>
+      ? `<div class="grid">${app.agents.map((a) => `<a class="card" href="#/agent/${a.id}" data-agent="${a.id}">
+          <div class="top"><b>${esc(a.name)}</b><span class="right">${pill(a.status)}<button class="more" data-act="menu" data-id="${a.id}" title="More">···</button></span></div>
           ${a.lead || a.full ? `<div class="meta tags">${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</div>` : ""}
           <div class="meta mono">${esc(a.model)}</div>
           <div class="meta">${esc(names[a.provider] || "")} · ${esc(a.keyLabel || "no key")}</div>
@@ -168,13 +168,13 @@ function livePage(id) {
   const a = agentById(id);
   if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
   return `<div class="page">
-    <div class="head"><div><h1>${esc(a.name)} <span id="live-pill">${pill(a.status)}</span>${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</h1><div class="sub mono">${esc(a.model)} · ${esc(names[a.provider] || "")}</div></div>
+    <div class="head sticky"><div><h1><span data-agent="${a.id}" title="Double-click to edit">${esc(a.name)}</span> <span id="live-pill">${pill(a.status)}</span>${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</h1><div class="sub mono">${esc(a.model)} · ${esc(names[a.provider] || "")}</div></div>
     <div class="tools"><span class="ctl" data-ctl="${a.id}">${controls(a)}</span><a class="btn" href="#/agent/${a.id}/log">Log</a><button class="btn" data-act="edit-agent">Edit</button><button class="btn" data-act="clear">Clear</button><button class="btn red" data-act="del-agent">Delete</button></div></div>
     <div class="live">
       <div class="feed" id="feed"><div class="ev-note">Loading…</div></div>
       <div class="panel">
-        ${a.role ? `<div class="box"><h3>Role</h3><div>${esc(a.role)}</div></div>` : ""}
-        <div class="box"><h3>Folder</h3><div class="muted mono path">${esc(a.folder)}</div><div class="files" id="files" style="margin-top:8px"></div></div>
+        <div class="box"><h3>Setup<button class="link" data-act="edit-agent">Edit</button></h3><div>${a.role ? esc(a.role) : `<span class="muted">No role yet</span>`}</div></div>
+        <div class="box"><h3>Folder</h3><div class="muted mono path" title="${esc(a.folder)}">${esc(short(a.folder))}</div><div class="files" id="files" style="margin-top:8px"></div></div>
         <div class="box"><h3>Allowed always</h3>${a.full ? `<div class="muted">Everything. This agent has full access.</div>` : `<div id="rules"></div>`}</div>
       </div>
     </div>
@@ -502,6 +502,7 @@ async function boot() {
 // input
 document.addEventListener("click", async (ev) => {
   const el = ev.target.closest("[data-act]");
+  if (ev.target.closest("#menu")) document.getElementById("menu").hidden = true;
   const seg = ev.target.closest(".seg button");
   if (seg) {
     seg.parentElement.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === seg));
@@ -520,6 +521,10 @@ document.addEventListener("click", async (ev) => {
     else if (act === "add-key") keySheet();
     else if (act === "add-agent") agentSheet(el.dataset.key);
     else if (act === "edit-agent") agentSheet(null, agentById(id));
+    else if (act === "menu") {
+      const box = el.getBoundingClientRect();
+      menu(id, box.right - 160, box.bottom + 4);
+    }
     else if (act === "close") closeSheet();
     else if (act === "pick-folder") {
       const dir = await window.mun.pickFolder();
@@ -600,6 +605,35 @@ document.addEventListener("submit", async (ev) => {
   } catch (err) {
     showErr(err.message);
   }
+});
+
+// menu
+function menu(id, x, y) {
+  const a = agentById(id);
+  const box = document.getElementById("menu");
+  box.innerHTML = `<a href="#/agent/${id}">Open</a><button data-act="edit-agent" data-id="${id}">Edit…</button><a href="#/agent/${id}/log">Log</a>${a.paused ? `<button data-act="resume" data-id="${id}">Resume</button>` : a.status === "working" || a.status === "waiting" ? `<button data-act="pause" data-id="${id}">Pause</button>` : ""}<hr><button class="red" data-act="del-agent" data-id="${id}">Delete</button>`;
+  box.hidden = false;
+  box.style.left = Math.min(x, innerWidth - box.offsetWidth - 8) + "px";
+  box.style.top = Math.min(y, innerHeight - box.offsetHeight - 8) + "px";
+}
+
+document.addEventListener("contextmenu", (ev) => {
+  const el = ev.target.closest("[data-agent]");
+  if (!el) return;
+  ev.preventDefault();
+  menu(el.dataset.agent, ev.clientX, ev.clientY);
+});
+
+document.addEventListener("dblclick", (ev) => {
+  const el = ev.target.closest("[data-agent]");
+  if (!el || ev.target.closest("button")) return;
+  getSelection().removeAllRanges();
+  agentSheet(null, agentById(el.dataset.agent));
+});
+
+document.addEventListener("mousedown", (ev) => {
+  const box = document.getElementById("menu");
+  if (!box.hidden && !ev.target.closest("#menu")) box.hidden = true;
 });
 
 document.addEventListener("keydown", (ev) => {
