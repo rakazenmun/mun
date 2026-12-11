@@ -80,6 +80,32 @@ export function addUsage(keyId, input = 0, output = 0, count = true) {
   return usage(keyId);
 }
 
+// uploads
+const uploads = path.join(home, "uploads");
+fs.mkdirSync(uploads, { recursive: true });
+export const pics = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+
+export function addUpload({ name, type, data }) {
+  const bytes = Buffer.from(String(data || ""), "base64");
+  const file = { id: newId(), name: path.basename(String(name || "file")).slice(0, 120) || "file", type: String(type || "application/octet-stream"), size: bytes.length };
+  file.image = pics.includes(file.type);
+  if (!bytes.length) throw new Error(`${file.name} is empty.`);
+  if (file.image && bytes.length > 5e6) throw new Error(`${file.name} is ${(bytes.length / 1e6).toFixed(1)} MB. Images can be up to 5 MB.`);
+  if (bytes.length > 20e6) throw new Error(`${file.name} is ${(bytes.length / 1e6).toFixed(1)} MB. Files can be up to 20 MB.`);
+  fs.writeFileSync(path.join(uploads, file.id), bytes, { mode: 0o600 });
+  fs.writeFileSync(path.join(uploads, file.id + ".json"), JSON.stringify(file), { mode: 0o600 });
+  return file;
+}
+
+export function getUpload(id) {
+  if (!/^\w+$/.test(id)) return null;
+  try {
+    return { ...JSON.parse(fs.readFileSync(path.join(uploads, id + ".json"), "utf8")), file: path.join(uploads, id) };
+  } catch {
+    return null;
+  }
+}
+
 // router
 export function addRoute(entry) {
   fs.appendFileSync(path.join(home, "router.jsonl"), JSON.stringify(entry) + "\n");

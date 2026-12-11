@@ -93,7 +93,8 @@ export function ollama(secret, baseURL) {
 
   async function run({ model, system, history, tools, signal, on }) {
     const can = await info(model);
-    const body = { model, messages: [{ role: "system", content: system }, ...history], stream: true, options: { num_ctx: 4096 } };
+    const seen = can.has("vision") ? history : history.map(({ images, ...m }) => (images ? { ...m, content: `${m.content}\n[${images.length} image${images.length === 1 ? "" : "s"} left out: ${model} can't read images]` } : m));
+    const body = { model, messages: [{ role: "system", content: system }, ...seen], stream: true, options: { num_ctx: 4096 } };
     if (can.has("tools")) body.tools = tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.params } }));
     if (can.has("thinking")) body.think = true;
 

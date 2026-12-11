@@ -54,12 +54,13 @@ export function anthropic(secret, baseURL) {
     }
   }
 
-  function addUser(history, text) {
+  function addUser(history, text, images = []) {
+    const parts = [...images.map((i) => ({ type: "image", source: { type: "base64", media_type: i.type, data: i.data } })), { type: "text", text }];
     const last = history.at(-1);
     if (last?.role === "user") {
       if (typeof last.content === "string") last.content = [{ type: "text", text: last.content }];
-      last.content.push({ type: "text", text });
-    } else history.push({ role: "user", content: [{ type: "text", text }] });
+      last.content.push(...parts);
+    } else history.push({ role: "user", content: parts });
   }
 
   function addResults(history, results) {

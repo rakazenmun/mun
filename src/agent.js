@@ -156,10 +156,11 @@ function who(name) {
   return hit ? hit.data.name : null;
 }
 
-export function post({ from, to, text, hop = 0, room = false }) {
+export function post({ from, to, text, hop = 0, room = false, files = [] }) {
   const target = who(to);
   if (!target) return null;
   const msg = { id: store.newId(), from, to: target, text: String(text), hop, at: Date.now(), room: room || target === "everyone" };
+  if (files.length) msg.files = files.map((f) => ({ id: f.id, name: f.name, type: f.type, size: f.size, image: f.image }));
   store.pushChat(msg);
   send({ op: "chat", msg });
   if (target === "everyone" && from === "user") {
@@ -182,10 +183,30 @@ export function post({ from, to, text, hop = 0, room = false }) {
   return msg;
 }
 
+function size(n) {
+  return n < 1e3 ? `${n} B` : n < 1e6 ? `${Math.round(n / 1e3)} KB` : `${(n / 1e6).toFixed(1)} MB`;
+}
+
+function save(r, msg) {
+  return (msg.files || []).map((f) => {
+    if (f.image) return f;
+    const dir = path.join(r.data.folder, "attachments");
+    fs.mkdirSync(dir, { recursive: true });
+    const ext = path.extname(f.name);
+    let name = f.name;
+    for (let n = 2; fs.existsSync(path.join(dir, name)); n++) name = `${path.basename(f.name, ext)}-${n}${ext}`;
+    fs.copyFileSync(store.getUpload(f.id).file, path.join(dir, name));
+    return { ...f, path: `attachments/${name}` };
+  });
+}
+
 function deliver(r, msg, quiet = false) {
-  r.inbox.push(msg);
-  addEvent(r, { type: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text });
+  const files = save(r, msg);
+  r.inbox.push({ ...msg, files });
+  addEvent(r, { type: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text, files });
   log(r, { kind: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text });
+  for (const f of files) log(r, { kind: "file", text: `${f.name} (${size(f.size)}) from ${msg.from === "user" ? "you" : msg.from}`, output: f.path ? `Saved at ${path.join(r.data.folder, f.path)}` : "Shown to the model as an image." });
+  if (files.length) send({ op: "files", agentId: r.data.id });
   if (quiet) return;
   if (msg.hop <= MAX_HOP) wake(r);
   else {
@@ -288,7 +309,8 @@ function roster(r) {
 function inboxText(r) {
   const now = roster(r);
   r.room ||= r.inbox.some((m) => m.room);
-  const lines = r.inbox.map((m) => `[chat] ${m.from === "user" ? "user" : m.from} to ${m.to === r.data.name ? "you" : m.to}: ${m.text}`);
+  const lines = r.inbox.map((m) => [`[chat] ${m.from === "user" ? "user" : m.from} to ${m.to === r.data.name ? "you" : m.to}: ${m.text}`, ...(m.files || []).map((f) => `[attached] ${f.name} (${size(f.size)}) ${f.path ? `saved at ${f.path}` : "image, shown to you"}`)].join("\n"));
+  const images = r.inbox.flatMap((m) => m.files || []).filter((f) => f.image).map((f) => ({ type: f.type, data: fs.readFileSync(store.getUpload(f.id).file).toString("base64") }));
   const end = r.inbox.at(-1);
   r.back = end.to === "everyone" ? "everyone" : end.from;
   r.hop = Math.max(...r.inbox.map((m) => m.hop), 0);
@@ -298,7 +320,7 @@ function inboxText(r) {
     r.roster = now;
     lines.unshift(now);
   }
-  return lines.join("\n");
+  return { text: lines.join("\n"), images };
 }
 
 function systemPrompt(r) {
@@ -480,7 +502,10 @@ export async function wake(r) {
   setStatus(r, "working");
   try {
     while ((r.again || r.inbox.length) && !signal.aborted) {
-      if (r.inbox.length) api.addUser(r.history, inboxText(r));
+      if (r.inbox.length) {
+        const box = inboxText(r);
+        api.addUser(r.history, box.text, box.images);
+      }
       r.again = false;
       for (let i = 0; i < MAX_STEPS; i++) {
         await wait();
@@ -534,7 +559,10 @@ export async function wake(r) {
         }
         waiting = [];
         api.addResults(r.history, results);
-        if (r.inbox.length) api.addUser(r.history, inboxText(r));
+        if (r.inbox.length) {
+          const box = inboxText(r);
+          api.addUser(r.history, box.text, box.images);
+        }
         saveHistory(r);
         if (i === MAX_STEPS - 1) addEvent(r, { type: "note", text: `Paused after ${MAX_STEPS} steps. Post a message to keep it going.` });
       }

@@ -400,3 +400,38 @@ test("the memory cap keeps big ollama models out", async () => {
   assert.equal(mem.cap, 10e9);
   assert.ok(mem.mun > 0);
 });
+
+test("images go to the model and files land in the agent's folder", async () => {
+  const key = (await api("GET", "/api/state")).body.keys[0];
+  const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Viewer", model: "claude-test" })).body;
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  const pic = (await api("POST", "/api/uploads", { name: "dot.png", type: "image/png", data: png.toString("base64") })).body;
+  const doc = (await api("POST", "/api/uploads", { name: "notes.txt", type: "text/plain", data: Buffer.from("plan").toString("base64") })).body;
+  assert.equal(pic.image, true);
+  assert.equal(doc.image, false);
+
+  const big = await api("POST", "/api/uploads", { name: "big.png", type: "image/png", data: Buffer.alloc(5.1e6).toString("base64") });
+  assert.equal(big.status, 400);
+  assert.match(big.body.error, /Images can be up to 5 MB/);
+
+  assert.equal((await fetch(`${base}/api/uploads/${pic.id}`)).status, 401);
+  const got = await fetch(`${base}/api/uploads/${pic.id}?token=${token}`);
+  assert.equal(got.headers.get("content-type"), "image/png");
+
+  const from = mock.seen.length;
+  mock.queue.by.Viewer = [[{ text: "seen" }]];
+  await api("POST", "/api/chat", { to: "Viewer", text: "", files: [pic.id, doc.id] });
+  await until(async () => (await api("GET", `/api/agents/${a.id}`)).body.events.some((e) => e.type === "text" && e.text === "seen"));
+
+  assert.equal(fs.readFileSync(path.join(a.folder, "attachments", "notes.txt"), "utf8"), "plan");
+  const sent = mock.seen.slice(from).find((s) => s.body?.system?.includes?.("Viewer") || JSON.stringify(s.body?.system || "").includes("Viewer"));
+  const user = sent.body.messages.find((m) => m.role === "user");
+  assert.ok(user.content.some((c) => c.type === "image" && c.source.data === png.toString("base64")));
+  assert.match(JSON.stringify(user.content), /attachments\/notes.txt/);
+
+  const view = (await api("GET", `/api/agents/${a.id}`)).body;
+  assert.ok(view.events.find((e) => e.type === "msg" && e.files?.length === 2));
+  const lines = fs.readFileSync(path.join(home, "agents", a.id, "log.jsonl"), "utf8");
+  assert.match(lines, /"kind":"file","text":"dot.png/);
+  assert.match(lines, /"kind":"file","text":"notes.txt/);
+});

@@ -68,7 +68,51 @@ function bubble(text, k) {
   return `<div class="bubble md long ${open ? "open" : ""}">${md(text)}</div><button class="link more" data-act="more" data-k="${esc(k)}">${open ? "Show less" : "Show more"}</button>`;
 }
 
-const tray = () => app.tray.map((t, i) => `<span class="paste"><button type="button" class="link" data-act="peek" data-i="${i}">Pasted text · ${t.text.split("\n").length} lines</button><button type="button" class="x" data-act="unpaste" data-i="${i}" title="Remove">×</button></span>`).join("");
+const src = (id) => `/api/uploads/${id}?token=${token}`;
+const bytes = (n) => (n < 1e3 ? `${n} B` : n < 1e6 ? `${Math.round(n / 1e3)} KB` : `${(n / 1e6).toFixed(1)} MB`);
+const x = (i) => `<button type="button" class="x" data-act="unpaste" data-i="${i}" title="Remove">×</button>`;
+
+function tray() {
+  return app.tray.map((t, i) => {
+    if (t.kind === "paste") return `<span class="paste"><button type="button" class="link" data-act="peek" data-i="${i}">Pasted text · ${t.text.split("\n").length} lines</button>${x(i)}</span>`;
+    if (!t.id) return `<span class="paste muted">Adding ${esc(t.name)}…</span>`;
+    if (t.image) return `<span class="thumb"><img src="${src(t.id)}" alt="${esc(t.name)}">${x(i)}</span>`;
+    return `<span class="paste"><span class="doc">${esc(t.name)} <span class="muted">${bytes(t.size)}</span></span>${x(i)}</span>`;
+  }).join("");
+}
+
+function filesOf(list = []) {
+  if (!list.length) return "";
+  return `<div class="atts">${list.map((f) => (f.image ? `<img class="pic" src="${src(f.id)}" alt="${esc(f.name)}" data-act="view" data-id="${f.id}">` : `<span class="doc" title="${esc(f.path || "")}">${esc(f.name)} <span class="muted">${bytes(f.size)}</span></span>`)).join("")}</div>`;
+}
+
+const clip = `<button type="button" class="clip" data-act="attach" title="Attach files"><svg viewBox="0 0 20 20"><path d="M15.5 9.5l-5.8 5.8a3.6 3.6 0 0 1-5.1-5.1l6.4-6.4a2.4 2.4 0 0 1 3.4 3.4l-6.2 6.2a1.2 1.2 0 0 1-1.7-1.7l5.6-5.6"/></svg></button><input type="file" multiple hidden>`;
+
+async function attach(form, files) {
+  for (const f of files) {
+    const limit = ["image/png", "image/jpeg", "image/gif", "image/webp"].includes(f.type) ? 5e6 : 20e6;
+    if (f.size > limit) {
+      toast(`${f.name} is ${bytes(f.size)}. ${limit === 5e6 ? "Images can be up to 5 MB." : "Files can be up to 20 MB."}`);
+      continue;
+    }
+    const t = { kind: "file", name: f.name };
+    app.tray.push(t);
+    $(".tray", form).innerHTML = tray();
+    try {
+      const data = await new Promise((done, fail) => {
+        const r = new FileReader();
+        r.onload = () => done(r.result.split(",")[1]);
+        r.onerror = fail;
+        r.readAsDataURL(f);
+      });
+      Object.assign(t, await api("POST", "/api/uploads", { name: f.name, type: f.type, data }));
+    } catch (err) {
+      app.tray.splice(app.tray.indexOf(t), 1);
+      toast(err.message);
+    }
+    $(".tray", form).innerHTML = tray();
+  }
+}
 
 const nick = (n) => (n === "user" ? "You" : n === "everyone" ? "everyone" : n);
 
@@ -166,7 +210,7 @@ function eventHtml(e) {
     const mine = e.dir !== "out" && e.from === "user";
     const by = e.dir === "out" ? me : e.from;
     const to = e.dir === "out" ? e.to : e.to === "everyone" ? "everyone" : me;
-    return `<div class="ev-msg ${mine ? "mine" : e.dir === "out" ? "self" : ""}" data-n="${e.n}"><div class="who">${mine ? `You${to === "everyone" ? " to everyone" : ""}` : `<b class="${tint(by)}">${esc(nick(by))}</b> to ${esc(nick(to))}`}</div>${bubble(e.text, `${e.agentId}:${e.n}`)}</div>`;
+    return `<div class="ev-msg ${mine ? "mine" : e.dir === "out" ? "self" : ""}" data-n="${e.n}"><div class="who">${mine ? `You${to === "everyone" ? " to everyone" : ""}` : `<b class="${tint(by)}">${esc(nick(by))}</b> to ${esc(nick(to))}`}</div>${e.text ? bubble(e.text, `${e.agentId}:${e.n}`) : ""}${filesOf(e.files)}</div>`;
   }
   if (e.type === "error") {
     const wait = e.until > Date.now() ? `<div class="fix">Waiting ${left(e.until)}, then it tries again.${e.fix ? ` ${esc(e.fix)}` : ""}</div>` : e.fix ? `<div class="fix md">${md(e.fix)}</div>` : "";
@@ -204,7 +248,7 @@ function livePage(id) {
         <div class="box"><h3>Allowed always</h3>${a.full ? `<div class="muted">Everything. This agent has full access.</div>` : `<div id="rules"></div>`}</div>
       </div>
     </div>
-    <div class="composer"><form data-form="say"><div class="tray"></div><textarea rows="1" placeholder="Message ${esc(a.name)}" name="text"></textarea><button class="send" title="Send">↑</button></form></div>
+    <div class="composer"><form data-form="say"><div class="tray"></div>${clip}<textarea rows="1" placeholder="Message ${esc(a.name)}" name="text"></textarea><button class="send" title="Send">↑</button></form></div>
   </div>`;
 }
 
@@ -275,13 +319,13 @@ function chatPage() {
   return `<div class="page">
     <div class="head"><div><h1>Chat</h1><div class="sub">${app.agents.some((a) => a.lead) ? `Messages to everyone go to ${esc(app.agents.find((a) => a.lead).name)}, the lead, first. The others step in when it's their part.` : "Every message between agents, and yours."}</div></div></div>
     <div class="room" id="room">${app.chat.length ? app.chat.map(chatHtml).join("") : `<div class="empty"><h2>No messages yet</h2><div>Post to everyone or to one agent.</div></div>`}</div>
-    <div class="composer"><form data-form="post"><div class="tray"></div><label class="to"><span>Everyone</span><svg viewBox="0 0 10 6"><path d="M1 1l4 4 4-4"/></svg><select name="to"><option value="everyone">Everyone</option>${app.agents.map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}</select></label><textarea rows="1" placeholder="Message" name="text"></textarea><button class="send" title="Send">↑</button></form></div>
+    <div class="composer"><form data-form="post"><div class="tray"></div><label class="to"><span>Everyone</span><svg viewBox="0 0 10 6"><path d="M1 1l4 4 4-4"/></svg><select name="to"><option value="everyone">Everyone</option>${app.agents.map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}</select></label>${clip}<textarea rows="1" placeholder="Message" name="text"></textarea><button class="send" title="Send">↑</button></form></div>
   </div>`;
 }
 
 function chatHtml(m) {
   const mine = m.from === "user";
-  return `<div class="msg ${mine ? "mine" : ""}"><div class="who"><b class="${tint(m.from)}">${esc(nick(m.from))}</b> to ${esc(nick(m.to))} · ${ago(m.at)}</div>${bubble(m.text, m.id)}</div>`;
+  return `<div class="msg ${mine ? "mine" : ""}"><div class="who"><b class="${tint(m.from)}">${esc(nick(m.from))}</b> to ${esc(nick(m.to))} · ${ago(m.at)}</div>${m.text ? bubble(m.text, m.id) : ""}${filesOf(m.files)}</div>`;
 }
 
 // keys page
@@ -691,7 +735,9 @@ document.addEventListener("click", async (ev) => {
       app.open.has(k) ? app.open.delete(k) : app.open.add(k);
       el.previousElementSibling.classList.toggle("open", app.open.has(k));
       el.textContent = app.open.has(k) ? "Show less" : "Show more";
-    } else if (act === "peek") openSheet(`<h2>Pasted text</h2><pre class="peek">${esc(app.tray[el.dataset.i].text)}</pre><div class="actions"><button class="btn blue" data-act="close">Done</button></div>`);
+    } else if (act === "attach") el.nextElementSibling.click();
+    else if (act === "view") openSheet(`<img class="full" src="${src(el.dataset.id)}" alt=""><div class="actions"><button class="btn blue" data-act="close">Done</button></div>`);
+    else if (act === "peek") openSheet(`<h2>Pasted text</h2><pre class="peek">${esc(app.tray[el.dataset.i].text)}</pre><div class="actions"><button class="btn blue" data-act="close">Done</button></div>`);
     else if (act === "unpaste") {
       app.tray.splice(el.dataset.i, 1);
       $(".composer .tray", main).innerHTML = tray();
@@ -815,11 +861,13 @@ document.addEventListener("submit", async (ev) => {
     } else if (kind === "say" || kind === "post") {
       if (!data.text.trim() && !app.tray.length) return;
       const to = kind === "say" ? agentById(app.live.id).name : data.to;
-      const text = [data.text.trim(), ...app.tray.map((t) => t.text)].filter(Boolean).join("\n\n");
+      if (app.tray.some((t) => t.kind === "file" && !t.id)) return toast("Wait for the files to finish adding.");
+      const text = [data.text.trim(), ...app.tray.filter((t) => t.kind === "paste").map((t) => t.text)].filter(Boolean).join("\n\n");
+      const files = app.tray.filter((t) => t.id).map((t) => t.id);
       form.querySelector("textarea").value = "";
       app.tray = [];
       $(".tray", form).innerHTML = "";
-      await api("POST", "/api/chat", { to, text });
+      await api("POST", "/api/chat", { to, text, files });
     }
   } catch (err) {
     showErr(err.message);
@@ -872,11 +920,40 @@ document.addEventListener("input", (ev) => {
 
 document.addEventListener("paste", (ev) => {
   if (!ev.target.matches(".composer textarea")) return;
+  if (ev.clipboardData.files.length) {
+    ev.preventDefault();
+    return attach(ev.target.form, [...ev.clipboardData.files]);
+  }
   const text = ev.clipboardData.getData("text");
   if (!long(text)) return;
   ev.preventDefault();
   app.tray.push({ kind: "paste", text });
   $(".tray", ev.target.form).innerHTML = tray();
+});
+
+document.addEventListener("change", (ev) => {
+  if (!ev.target.matches(".composer input[type=file]")) return;
+  attach(ev.target.form, [...ev.target.files]);
+  ev.target.value = "";
+});
+
+document.addEventListener("dragover", (ev) => {
+  const form = $(".composer form", main);
+  if (!form || !ev.dataTransfer.types.includes("Files")) return;
+  ev.preventDefault();
+  form.classList.add("drop");
+});
+
+document.addEventListener("dragleave", (ev) => {
+  if (!ev.relatedTarget) $(".composer form", main)?.classList.remove("drop");
+});
+
+document.addEventListener("drop", (ev) => {
+  const form = $(".composer form", main);
+  if (!form || !ev.dataTransfer.files.length) return;
+  ev.preventDefault();
+  form.classList.remove("drop");
+  attach(form, [...ev.dataTransfer.files]);
 });
 
 window.addEventListener("hashchange", render);

@@ -55,8 +55,9 @@ export function openai(secret, baseURL) {
     };
   }
 
-  function addUser(history, text) {
-    history.push({ role: "user", content: text });
+  function addUser(history, text, images = []) {
+    if (!images.length) return history.push({ role: "user", content: text });
+    history.push({ role: "user", content: [{ type: "input_text", text }, ...images.map((i) => ({ type: "input_image", image_url: `data:${i.type};base64,${i.data}` }))] });
   }
 
   function addResults(history, results) {

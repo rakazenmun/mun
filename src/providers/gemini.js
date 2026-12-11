@@ -64,10 +64,11 @@ export function gemini(secret, baseURL) {
     };
   }
 
-  function addUser(history, text) {
+  function addUser(history, text, images = []) {
+    const parts = [...images.map((i) => ({ inlineData: { mimeType: i.type, data: i.data } })), { text }];
     const last = history.at(-1);
-    if (last?.role === "user") last.parts.push({ text });
-    else history.push({ role: "user", parts: [{ text }] });
+    if (last?.role === "user") last.parts.push(...parts);
+    else history.push({ role: "user", parts });
   }
 
   function addResults(history, results) {

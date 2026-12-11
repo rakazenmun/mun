@@ -24,12 +24,12 @@ try {
 
 const types = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml" };
 
-function body(req) {
+function body(req, max = 2e6) {
   return new Promise((done, fail) => {
     let data = "";
     req.on("data", (c) => {
       data += c;
-      if (data.length > 2e6) req.destroy();
+      if (data.length > max) req.destroy();
     });
     req.on("end", () => {
       try {
@@ -135,9 +135,14 @@ export function start({ port = 4747 } = {}) {
     ["POST", /^\/api\/agents\/(\w+)\/resume$/, (b, id) => (agents.resume(id), {})],
     ["POST", /^\/api\/agents\/(\w+)\/clear$/, (b, id) => (agents.clear(id), {})],
     ["DELETE", /^\/api\/agents\/(\w+)\/rules\/(\d+)$/, (b, id, i) => (store.removeRule(id, Number(i)), { rules: store.rulesFor(id) })],
+    ["POST", /^\/api\/uploads$/, (b) => {
+      const { file, ...meta } = store.addUpload(b);
+      return meta;
+    }],
     ["POST", /^\/api\/chat$/, (b) => {
-      if (!String(b.text || "").trim()) throw new Error("Write a message first.");
-      const msg = agents.post({ from: "user", to: b.to || "everyone", text: b.text.trim(), hop: 0 });
+      const files = (b.files || []).map((id) => store.getUpload(id)).filter(Boolean);
+      if (!String(b.text || "").trim() && !files.length) throw new Error("Write a message first.");
+      const msg = agents.post({ from: "user", to: b.to || "everyone", text: String(b.text || "").trim(), hop: 0, files });
       if (!msg) throw new Error("No agent has that name.");
       return msg;
     }],
@@ -167,12 +172,21 @@ export function start({ port = 4747 } = {}) {
       return;
     }
 
+    const up = url.pathname.match(/^\/api\/uploads\/(\w+)$/);
+    if (up && req.method === "GET") {
+      if (url.searchParams.get("token") !== token) return json(res, 401, { error: "Reload the page." });
+      const f = store.getUpload(up[1]);
+      if (!f) return json(res, 404, { error: "Not found." });
+      res.writeHead(200, { "content-type": f.image ? f.type : "application/octet-stream", "cache-control": "no-store", "content-security-policy": "default-src 'none'", "x-content-type-options": "nosniff" });
+      return fs.createReadStream(f.file).pipe(res);
+    }
+
     if (url.pathname.startsWith("/api/")) {
       if (req.headers["x-mun-token"] !== token) return json(res, 401, { error: "Reload the page." });
       const route = routes.find(([m, re]) => m === req.method && re.test(url.pathname));
       if (!route) return json(res, 404, { error: "Not found." });
       try {
-        const b = ["POST", "PATCH", "DELETE"].includes(req.method) ? await body(req) : {};
+        const b = ["POST", "PATCH", "DELETE"].includes(req.method) ? await body(req, url.pathname === "/api/uploads" ? 3e7 : 2e6) : {};
         const out = await route[2](b, ...url.pathname.match(route[1]).slice(1));
         return json(res, 200, out ?? {});
       } catch (err) {
