@@ -12,6 +12,7 @@ const distro = "Ubuntu";
 const state = { status: "off", error: "", used: 0, vm: 0, boxes: [] };
 let starting = null;
 let ticker = null;
+let step = "";
 
 export const info = () => ({ ...state, on: on(), system: process.platform });
 export const on = () => store.settings().boxes === true;
@@ -65,11 +66,15 @@ function sh(args, { signal, timeout = 120000, on: kill, bin } = {}) {
   return new Promise((done) => {
     const child = spawn(cmd[0], [...cmd.slice(1), ...args], { windowsHide: true });
     let out = "";
-    const add = (d) => {
-      if (out.length < LIMIT * 2) out += d;
+    let err = "";
+    let both = "";
+    const add = (d, to) => {
+      if (both.length < LIMIT * 2) both += d;
+      if (to === "out" && out.length < LIMIT * 2) out += d;
+      if (to === "err" && err.length < LIMIT * 2) err += d;
     };
-    child.stdout.on("data", add);
-    child.stderr.on("data", add);
+    child.stdout.on("data", (d) => add(d, "out"));
+    child.stderr.on("data", (d) => add(d, "err"));
     const stop = () => {
       kill?.();
       try {
@@ -78,24 +83,25 @@ function sh(args, { signal, timeout = 120000, on: kill, bin } = {}) {
     };
     const timer = setTimeout(stop, timeout);
     signal?.addEventListener("abort", stop, { once: true });
-    child.on("error", (e) => add(`\n${e.message}`));
+    child.on("error", (e) => add(`\n${e.message}`, "err"));
     child.on("close", (code) => {
       clearTimeout(timer);
       signal?.removeEventListener("abort", stop);
-      done({ code, out, stopped: !!signal?.aborted });
+      done({ code, out, err, both, stopped: !!signal?.aborted });
     });
   });
 }
 
 async function must(args, opts) {
   const res = await sh(args, opts);
-  if (res.code !== 0) throw new Error(res.out.trim().split("\n").slice(-3).join("\n") || `exit code ${res.code}`);
+  if (res.code !== 0) throw new Error(res.both.trim().split("\n").slice(-3).join("\n") || `exit code ${res.code}`);
   return res.out;
 }
 
 // mac vm
 async function getLima() {
   if (fs.existsSync(limactl())) return;
+  step = "downloading Lima, the tool that runs the Linux VM";
   set({ status: "downloading", error: "" });
   const rel = await (await fetch("https://api.github.com/repos/lima-vm/lima/releases/latest")).json();
   const arch = process.arch === "arm64" ? "arm64" : "x86_64";
@@ -112,8 +118,9 @@ async function getLima() {
 
 async function startVm() {
   await getLima();
+  step = "starting the Linux VM";
   const list = await sh(["list", "--json"], { bin: [limactl()] });
-  const vm = list.out.split("\n").filter(Boolean).map((l) => JSON.parse(l)).find((v) => v.name === "mun");
+  const vm = list.out.split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l)).find((v) => v.name === "mun");
   if (vm?.status === "Running") return;
   set({ status: "starting", error: "" });
   const gb = Number(store.settings().vmMemory) || 2;
@@ -138,11 +145,13 @@ export function ready() {
   if (starting) return starting;
   starting = (async () => {
     set({ status: "starting", error: "" });
+    step = "starting the box engine";
     if (!process.env.MUN_BOX_ENGINE && process.platform === "darwin") await startVm();
     else if (!process.env.MUN_BOX_ENGINE && process.platform === "win32") await startWsl();
     else if (!engine()) throw new Error("Install Docker or Podman so mun can make boxes.");
     const has = await sh(["image", "inspect", image()]);
     if (has.code !== 0) {
+      step = "downloading the box image";
       set({ status: "pulling" });
       await must(["pull", image()], { timeout: 900000 });
     }
@@ -150,8 +159,9 @@ export function ready() {
     watch();
   })()
     .catch((err) => {
-      set({ status: "error", error: err.message });
-      throw err;
+      const why = `Boxes aren't ready. mun couldn't finish ${step}: ${err.message}`;
+      set({ status: "error", error: why });
+      throw new Error(why);
     })
     .finally(() => (starting = null));
   return starting;
@@ -166,6 +176,8 @@ async function build() {
   set({ status: "building" });
   try {
     await must(["build", "-t", desk(), inside(dir)], { timeout: 1800000 });
+  } catch (err) {
+    throw new Error(`mun couldn't build the screen image: ${err.message}`);
   } finally {
     set({ status: "ready" });
   }
@@ -209,7 +221,7 @@ export async function run(agent, command, { signal, net = false } = {}) {
     res = await sh(["exec", "-w", "/work", n, "sh", "-c", command], { signal, on: () => spawn(engine()[0], [...engine().slice(1), "restart", "-t", "0", n]) });
   }
   measure();
-  const text = res.out.length > LIMIT ? res.out.slice(0, LIMIT) + `\n[cut, ${res.out.length - LIMIT} more characters]` : res.out;
+  const text = res.both.length > LIMIT ? res.both.slice(0, LIMIT) + `\n[cut, ${res.both.length - LIMIT} more characters]` : res.both;
   return `exit code ${res.code}${res.stopped ? " (stopped)" : ""}\n${text}`;
 }
 
@@ -309,7 +321,7 @@ function moves(input) {
 export async function look(agent) {
   const n = await up(agent);
   const res = await sh(["exec", n, "sh", "-c", "import -window root -resize 1024x640 -quality 70 jpg:- | base64 | tr -d '\\n'"], { timeout: 30000 });
-  if (res.code !== 0 || !res.out) throw new Error("Couldn't take a screenshot. The screen may still be starting, so wait and try again.");
+  if (res.code !== 0 || !res.out) throw new Error(`Couldn't take a screenshot. ${res.err.trim().split("\n").at(-1) || "The screen may still be starting, so wait and try again."}`);
   return { type: "image/jpeg", data: res.out.trim() };
 }
 
@@ -323,7 +335,7 @@ export async function act(agent, input) {
     const args = moves(input);
     if (!args) throw new Error("action is one of screenshot, click, double_click, right_click, move, drag, type, key, scroll, wait.");
     const res = await sh(["exec", n, "xdotool", ...args], { timeout: 30000 });
-    if (res.code !== 0) throw new Error(res.out.trim() || "That action failed.");
+    if (res.code !== 0) throw new Error(res.both.trim() || "That action failed.");
     await new Promise((r) => setTimeout(r, 400));
   }
   return { waited, image: await look(agent) };
