@@ -436,7 +436,7 @@ function logPage(id) {
   </div>`;
 }
 
-const asks = { path: "path", web: "site", command: "command", net: "internet" };
+const asks = { path: "path", web: "site", command: "command" };
 
 function logHtml(e) {
   const t = new Date(e.at);
@@ -633,7 +633,7 @@ function settingsPage() {
     ${window.mun ? `<section class="group"><div class="group-head"><h2>Alerts</h2></div>
       <div class="list"><label class="row check"><span class="grow">Tell me when an agent needs my OK, messages me, hits an error or reaches its budget, while mun is in the background</span><input type="checkbox" data-alerts ${app.settings.alerts === false ? "" : "checked"}></label></div></section>` : ""}
     <section class="group"><div class="group-head"><h2>Sandbox</h2></div>
-      <div class="list"><form class="row" data-form="box"><span class="grow">Run agent commands in a Linux box that holds only their folder, with no internet</span><label class="check"><input type="checkbox" name="boxes" ${app.settings.boxes ? "checked" : ""}>On</label><input name="boxMemory" type="number" min="0.25" max="16" step="0.25" value="${app.settings.boxMemory || 1}" class="num"><span>GB each</span><button class="btn small">Save</button></form>
+      <div class="list"><form class="row" data-form="box"><span class="grow">Run agent commands in a Linux box that holds only their folder</span><label class="check"><input type="checkbox" name="boxes" ${app.settings.boxes ? "checked" : ""}>On</label><input name="boxMemory" type="number" min="0.25" max="16" step="0.25" value="${app.settings.boxMemory || 1}" class="num"><span>GB each</span><button class="btn small">Save</button></form>
       <div class="row" id="box">${boxHtml()}</div>
       <div class="row muted">${{ darwin: "On a Mac, mun runs one small Linux VM with Apple's virtualization (through Lima). The first setup downloads about 1 GB.", win32: "On Windows, mun uses WSL2 with Podman. The first setup may ask you to restart.", linux: "On Linux, mun uses Docker or Podman." }[app.box.system] || ""} Agents with full access still run commands on this computer.</div></div></section>
     <section class="group"><div class="group-head"><h2>Memory cap</h2></div>
@@ -678,7 +678,7 @@ function boxHtml() {
   const b = app.box;
   if (!app.settings.boxes) return `<span class="muted">Off. Commands run on this computer and need your OK each time.</span>`;
   if (setting(b)) return `<div class="grow">${boxBar(b)}</div><button class="btn small" data-act="box-cancel">Cancel</button>`;
-  const line = b.status === "ready" ? `Ready. ${b.boxes.length} box${b.boxes.length === 1 ? "" : "es"} running. Commands run without asking; the internet needs your OK.` : b.status === "error" ? b.error : boxStep(b);
+  const line = b.status === "ready" ? `Ready. ${b.boxes.length} box${b.boxes.length === 1 ? "" : "es"} running. Commands run without asking.` : b.status === "error" ? b.error : boxStep(b);
   return `<span class="grow ${b.status === "error" ? "danger" : ""}">${esc(line || "")}</span>${b.status === "error" ? `<button class="btn small" data-act="box-setup">Try Again</button>` : ""}<a class="btn small" href="#/boxlog">Log</a>`;
 }
 
@@ -796,7 +796,6 @@ function showErr(text) {
 function askLine(r) {
   if (r.kind === "web") return `wants to reach ${r.target}`;
   if (r.kind === "command") return "wants to run a command";
-  if (r.kind === "net") return "wants the internet for a command";
   return `wants to ${r.detail || "use"} outside its folder`;
 }
 
@@ -805,9 +804,8 @@ function showRequest() {
   if (!r || !sheet.hidden) return;
   const what = { web: "Website", command: "Command", path: "Path", net: "Command" }[r.kind];
   openSheet(`<h2>${esc(r.agent)} ${esc(askLine(r))}</h2><p>It's paused until you answer.</p>
-  <dl><dt>${what}</dt><dd class="mono">${esc(r.kind === "net" ? r.detail : r.target)}</dd>${r.kind === "web" && r.detail ? `<dt>URL</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd><dt>Agent</dt><dd>${esc(r.agent)}</dd></dl>
+  <dl><dt>${what}</dt><dd class="mono">${esc(r.target)}</dd>${r.kind === "web" && r.detail ? `<dt>URL</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd><dt>Agent</dt><dd>${esc(r.agent)}</dd></dl>
   ${r.kind === "command" ? `<div class="warn">Commands run with your user's access, so they can reach outside the folder.</div>` : ""}
-  ${r.kind === "net" ? `<div class="muted">It runs in ${esc(r.agent)}'s box, which only holds its folder. Allow Always lets every command it runs reach the internet.</div>` : ""}
   ${r.kind === "path" ? `<div class="muted">Allow always covers this path and everything inside it, for ${esc(r.agent)} only.</div>` : ""}
   <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny">Deny</button><button class="btn" data-act="answer" data-c="always">Allow Always</button><button class="btn blue" data-act="answer" data-c="once">Allow Once</button></div>`);
   sheet.dataset.req = r.id;

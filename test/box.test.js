@@ -21,7 +21,7 @@ const store = await import("../src/store.js");
 const box = await import("../src/box.js");
 const { runTool } = await import("../src/tools.js");
 
-test("a boxed command sees only its folder and no internet", { skip }, async () => {
+test("a boxed command sees only its folder and has internet", { skip }, async () => {
   store.setSettings({ boxes: true, boxMemory: 0.25 });
   const folder = fs.mkdtempSync(path.join(home, "work-"));
   fs.writeFileSync(path.join(folder, "note.txt"), "hello");
@@ -35,11 +35,8 @@ test("a boxed command sees only its folder and no internet", { skip }, async () 
   assert.equal(asked.length, 0);
   assert.equal(fs.readFileSync(path.join(folder, "out.txt"), "utf8").trim(), "made");
 
-  res = await runTool(agent, "run_command", { command: "wget -q -T 3 -O- http://example.com >/dev/null 2>&1 && echo NET || echo NONET", reason: "test" }, ctx);
-  assert.match(res.output, /NONET/);
-
-  await assert.rejects(runTool(agent, "run_command", { command: "echo hi", reason: "needs npm", internet: true }, ctx), /denied internet/);
-  assert.equal(asked[0].kind, "net");
+  res = await runTool(agent, "run_command", { command: "cat /proc/net/route | wc -l", reason: "test" }, ctx);
+  assert.ok(Number(res.output.trim().split("\n").pop()) > 1, res.output);
 
   res = await runTool(agent, "run_command", { command: "cat /sys/fs/cgroup/memory/memory.limit_in_bytes 2>/dev/null || cat /sys/fs/cgroup/memory.max", reason: "test" }, ctx);
   assert.match(res.output, /268435456/);

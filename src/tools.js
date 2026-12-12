@@ -30,8 +30,8 @@ export const tools = [
   },
   {
     name: "run_command",
-    description: "Run a shell command with your folder as the working directory. Times out after 2 minutes. Give a reason. If the output starts with [box], the command ran in a Linux box that holds only your folder, mounted at /work, with no internet: set internet to true when a command needs the network, and the user has to allow it. Otherwise every command needs the user's permission, because it can reach outside your folder.",
-    params: { type: "object", properties: { command: { type: "string" }, reason: { type: "string" }, internet: { type: "boolean" } }, required: ["command", "reason"] },
+    description: "Run a shell command with your folder as the working directory. Times out after 2 minutes. Give a reason. If the output starts with [box], the command ran in a Linux box that holds only your folder, mounted at /work, and has internet. Otherwise every command needs the user's permission, because it can reach outside your folder.",
+    params: { type: "object", properties: { command: { type: "string" }, reason: { type: "string" } }, required: ["command", "reason"] },
   },
   {
     name: "computer",
@@ -200,14 +200,10 @@ export async function runTool(agent, name, input, ctx) {
   }
 
   if (name === "run_command" && box.on() && !agent.full) {
-    if (input.internet === true) {
-      const res = await ctx.ask({ kind: "net", target: "internet", reason: input.reason, detail: input.command });
-      if (res !== "allow") throw new Error("The user denied internet for this command. It can still run without internet.");
-    }
     const done = watch(agent);
-    const output = await box.run(agent, input.command, { signal: ctx.signal, net: input.internet === true });
+    const output = await box.run(agent, input.command, { signal: ctx.signal });
     done(input.command);
-    return { output: `[box${input.internet === true ? ", internet on" : ""}]\n${output}`, label: input.command, note: output.split("\n")[0], files: true };
+    return { output: `[box]\n${output}`, label: input.command, note: output.split("\n")[0], files: true };
   }
 
   if (name === "run_command") {

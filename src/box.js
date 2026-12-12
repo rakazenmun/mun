@@ -238,7 +238,7 @@ async function build() {
 }
 
 function name(agent) {
-  const tag = crypto.createHash("sha1").update(`${agent.folder}|${mem()}|${agent.screen ? desk() + startDesk : image()}`).digest("hex").slice(0, 6);
+  const tag = crypto.createHash("sha1").update(`${agent.folder}|${mem()}|net|${agent.screen ? desk() + startDesk : image()}`).digest("hex").slice(0, 6);
   return `mun-${agent.id}-${tag}`;
 }
 
@@ -274,7 +274,7 @@ async function start(agent) {
   if (agent.screen && !/running|up/i.test(mine?.[1] || "")) stage(agent.id, "starting");
   if (!mine && agent.screen) await build();
   if (!mine) {
-    const args = ["run", "-d", "--name", want, "--network", "none", ...base(agent), ...(agent.screen ? [desk(), "sh", "-c", startDesk] : [image(), "sleep", "infinity"])];
+    const args = ["run", "-d", "--name", want, ...base(agent), ...(agent.screen ? [desk(), "sh", "-c", startDesk] : [image(), "sleep", "infinity"])];
     await sh(["rm", "-f", want]);
     const res = await sh(args, { timeout: 120000 });
     if (res.code !== 0) {
@@ -290,17 +290,9 @@ async function start(agent) {
   return want;
 }
 
-export async function run(agent, command, { signal, net = false } = {}) {
-  let res;
-  if (net) {
-    const n = `mun-${agent.id}-net`;
-    await ready();
-    await sh(["rm", "-f", n]);
-    res = await sh(["run", "--rm", "--name", n, ...base(agent), agent.screen ? desk() : image(), "sh", "-c", command], { signal, on: () => spawn(engine()[0], [...engine().slice(1), "rm", "-f", n]) });
-  } else {
-    const n = await up(agent);
-    res = await sh(["exec", "-w", "/work", n, "sh", "-c", command], { signal, on: () => spawn(engine()[0], [...engine().slice(1), "restart", "-t", "0", n]) });
-  }
+export async function run(agent, command, { signal } = {}) {
+  const n = await up(agent);
+  const res = await sh(["exec", "-w", "/work", n, "sh", "-c", command], { signal, on: () => spawn(engine()[0], [...engine().slice(1), "restart", "-t", "0", n]) });
   measure();
   const text = res.both.length > LIMIT ? res.both.slice(0, LIMIT) + `\n[cut, ${res.both.length - LIMIT} more characters]` : res.both;
   return `exit code ${res.code}${res.stopped ? " (stopped)" : ""}\n${text}`;
