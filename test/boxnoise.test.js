@@ -14,7 +14,7 @@ case "$1 $2" in
   "pull "*) echo "pull access denied" >&2; exit 1 ;;
   "run -d") [ -f "${home}/broken" ] && printf '%s\\n' 'time="2026-12-12" level=fatal msg="disk is \\"full\\"\\ntry later"' >&2 && exit 1; [ -f "${home}/taken" ] && rm "${home}/taken" && printf '%s\\n' 'time="2026-12-12" level=fatal msg="name-store error\\nname \\"'"$4"'\\" is already used by ID \\"a45578a65a0d1234\\""' >&2 && exit 1; echo "$4" > "${home}/made" ;;
   "rm -f") echo "$3" >> "${home}/removed" ;;
-  "ps -a") [ -f "${home}/made" ] && echo "$(cat "${home}/made") running" ;;
+  "ps -a") [ -f "${home}/psfails" ] && printf '%s\\n' 'time="2026-12-12" level=fatal msg="template: cannot evaluate field State"' >&2 && exit 1; [ -f "${home}/made" ] && echo "$(cat "${home}/made") running" ;;
   "exec "*) case "$*" in *x11grab*) [ -f "${home}/nostream" ] && echo "[x11grab @ 0x1] Cannot open display :1, error 1." >&2 && exit 1; printf '\\377\\330ab\\377\\331'; exec sleep 5 ;; esac; printf QUJD ;;
 esac
 exit 0
@@ -24,7 +24,7 @@ process.env.MUN_BOX_ENGINE = fake;
 const store = await import("../src/store.js");
 const box = await import("../src/box.js");
 store.setSettings({ boxes: true });
-const agent = { id: "a1", folder: home, screen: true };
+const agent = { id: "a1", name: "Planner", folder: home, screen: true };
 
 test("warnings on stderr don't end up in a screenshot", async () => {
   const shot = await box.look(agent);
@@ -108,4 +108,17 @@ test("a stream that dies shows a red error with the reason", async () => {
   assert.equal(now.stage, "error");
   assert.match(now.error, /stopped before it showed anything. \[x11grab @ 0x1\] Cannot open display :1/);
   fs.rmSync(path.join(home, "nostream"));
+});
+
+test("the panel says so when the desktop stops or boxes can't be listed", async () => {
+  fs.rmSync(path.join(home, "made"), { force: true });
+  const fresh = await import("../src/box.js?gone");
+  await fresh.run(agent, "true");
+  fs.rmSync(path.join(home, "made"));
+  await assert.rejects(fresh.watchScreen(agent, {}), /isn't running yet/);
+  assert.match(fresh.info().screens.a1.error, /Planner's desktop isn't running/);
+  fs.writeFileSync(path.join(home, "psfails"), "");
+  await assert.rejects(fresh.watchScreen(agent, {}), /couldn't list its boxes/);
+  assert.equal(fresh.info().screens.a1.error, "mun couldn't list its boxes. template: cannot evaluate field State");
+  fs.rmSync(path.join(home, "psfails"));
 });

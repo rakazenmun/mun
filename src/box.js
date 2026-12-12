@@ -245,7 +245,8 @@ function up(agent) {
 }
 
 async function rows(agent) {
-  const now = await sh(["ps", "-a", "--filter", `label=mun.agent=${agent.id}`, "--format", "{{.Names}} {{.State}}"], { timeout: 20000 });
+  const now = await sh(["ps", "-a", "--filter", `label=mun.agent=${agent.id}`, "--format", "{{.Names}} {{.Status}}"], { timeout: 20000 });
+  if (now.code !== 0) throw new Error(`mun couldn't list its boxes. ${tidy(now.both) || `exit code ${now.code}`}`);
   return now.out.split("\n").map((l) => l.trim().split(/\s+/)).filter((r) => r[0]);
 }
 
@@ -425,7 +426,15 @@ export async function watchScreen(agent, res) {
   let s = streams.get(agent.id);
   if (!s) {
     const n = name(agent);
-    if (state.status !== "ready" || !(await rows(agent)).some((r) => r[0] === n && /running|up/i.test(r[1] || ""))) throw new Error("The screen isn't running yet.");
+    const was = state.screens[agent.id]?.stage;
+    const live = state.status === "ready" && (await rows(agent).catch((err) => {
+      stage(agent.id, "error", err.message);
+      throw err;
+    })).some((r) => r[0] === n && /running|up/i.test(r[1] || ""));
+    if (!live) {
+      if (["ready", "connecting", "live"].includes(was)) stage(agent.id, "error", `${agent.name}'s desktop isn't running. It starts again the next time it uses its screen.`);
+      throw new Error("The screen isn't running yet.");
+    }
     const cmd = engine();
     const tag = `mun${Date.now()}`;
     const child = spawn(cmd[0], [...cmd.slice(1), "exec", n, "ffmpeg", "-loglevel", "error", "-metadata", `comment=${tag}`, "-f", "x11grab", "-framerate", "4", "-video_size", `${W}x${H}`, "-i", ":1", "-vf", "scale=960:600", "-f", "mjpeg", "-q:v", "7", "-"], { windowsHide: true });
