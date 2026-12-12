@@ -211,7 +211,7 @@ test("the edit sheet saves screen and full access together", async () => {
   await api("DELETE", `/api/agents/${a.id}`);
 });
 
-test("the router wakes the lead only when it's unclear and the others only for their part", async () => {
+test("named agents wake on their own, the lead only when it's unclear, the others only for their part", async () => {
   mock.queue.anthropic.length = 0;
   for (const a of (await api("GET", "/api/state")).body.agents) await api("DELETE", `/api/agents/${a.id}`);
   const key = (await api("GET", "/api/state")).body.keys.find((k) => !k.local && !k.fixed);
@@ -254,8 +254,8 @@ test("the router wakes the lead only when it's unclear and the others only for t
   const builderIn = (await api("GET", `/api/agents/${builder.id}`)).body.events.filter((e) => e.type === "msg" && e.dir === "in").map((e) => e.from);
   assert.deepEqual(builderIn, ["user", "Boss", "Planner"]);
   assert.deepEqual(Object.values(mock.queue.by).map((q) => q.length), [0, 0, 0]);
-  const routes = (await api("GET", "/api/router")).body.log.slice(-4);
-  assert.deepEqual(routes.map((r) => r.decisions.filter((d) => d.yes).map((d) => d.name).join()), ["Boss", "Planner", "Builder", ""]);
+  const routes = (await api("GET", "/api/router")).body.log.slice(-3);
+  assert.deepEqual(routes.map((r) => r.decisions.filter((d) => d.yes).map((d) => d.name).join()), ["Boss", "Builder", ""]);
   assert.equal(routes[1].model, "claude-test");
   assert.ok(routes[1].decisions.find((d) => d.name === "Quiet").reason === "not needed");
   assert.ok(quietLog.some((e) => e.text === "Router: stays quiet. not needed"));
@@ -276,6 +276,17 @@ test("the router wakes the lead only when it's unclear and the others only for t
   assert.match(asked[0], /- Boss \(lead\): talks to the user/);
   assert.match(asked[0], /No one stepping in is a fine answer/);
   assert.match(asked[0], /unclear whose part it is, Boss, the lead, steps in/);
+
+  mock.queue.by = { Planner: [[{ tool: "send_message", input: { to: "everyone", text: "hi" } }]] };
+  const before = (await api("GET", "/api/router")).body.log.length;
+  const bossSeen = (await api("GET", `/api/agents/${boss.id}`)).body.events.length;
+  await api("POST", "/api/chat", { to: "everyone", text: "hey planner, say hi" });
+  await until(async () => (await api("GET", "/api/state")).body.chat.some((m) => m.from === "Planner" && m.text === "hi"));
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal((await api("GET", "/api/router")).body.log.length, before + 1);
+  assert.equal((await api("GET", "/api/router")).body.log.at(-1).from, "Planner");
+  assert.equal((await api("GET", `/api/agents/${boss.id}`)).body.events.length, bossSeen);
+  mock.queue.by = {};
 });
 
 test("pause holds an agent at its next step and stop kills a running command", async () => {

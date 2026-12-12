@@ -81,8 +81,8 @@ test("a message that names an agent goes straight to it", async () => {
   mock.queue.ollama.push([{ tool: "send_message", input: { to: "user", text: "here" } }]);
   await api("POST", "/api/chat", { to: "everyone", text: "coder, why werent you replying" });
   await until(async () => (await state()).chat.some((m) => m.from === "Coder" && m.text === "here") && (await idle(coder)));
-  const entry = await until(async () => (await api("GET", "/api/router")).log.slice(before).find((e) => e.text.startsWith("coder, why")));
-  assert.deepEqual(entry.decisions.map((d) => d.name), ["Doall"]);
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal((await api("GET", "/api/router")).log.slice(before).find((e) => e.text.startsWith("coder, why")), undefined);
   assert.equal(mock.queue.ollama.length, 0);
 });
 
@@ -100,8 +100,7 @@ test("the router reads a bare list, uses a schema and falls back when it can't r
   mock.queue.ollama.push([{ tool: "send_message", input: { to: "everyone", text: "Coder, your turn" } }], [{ tool: "send_message", input: { to: "user", text: "on my turn" } }]);
   await api("POST", "/api/chat", { to: "Doall", text: "hand it on" });
   await until(async () => (await state()).chat.some((m) => m.text === "on my turn"));
-  const entry = (await api("GET", "/api/router")).log.find((e) => e.text === "Coder, your turn");
-  assert.match(entry.error, /named in the message steps in/);
+  assert.equal((await api("GET", "/api/router")).log.find((e) => e.text === "Coder, your turn"), undefined);
   await until(async () => (await idle(coder)) && (await idle(lead)));
 
   mock.queue.ollama.push([{ tool: "send_message", input: { to: "user", text: "lead here" } }]);
