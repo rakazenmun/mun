@@ -160,6 +160,8 @@ function side() {
   document.getElementById("chat-count").textContent = unread > 0 && !hash.startsWith("#/chat") ? unread : "";
   const open = here("tasks").filter((t) => t.status !== "done").length;
   document.getElementById("task-count").textContent = open || "";
+  const need = app.requests.length + here("agents").filter((a) => ["error", "budget"].includes(a.status)).length + unanswered().length;
+  document.getElementById("need-count").textContent = need && !hash.startsWith("#/dashboard") ? need : "";
   const pillBtn = document.getElementById("req-pill");
   pillBtn.hidden = !app.requests.length;
   pillBtn.textContent = `${app.requests.length} request${app.requests.length === 1 ? "" : "s"} waiting`;
@@ -353,11 +355,12 @@ function screenState(a) {
 }
 
 function paintScreen() {
-  const el = $(".screen[data-id]", main);
-  const a = el && agentById(el.dataset.id);
-  if (!a) return;
-  el.classList.toggle("on", shown(a));
-  $(".screen-state", el).innerHTML = screenState(a);
+  for (const el of main.querySelectorAll(".screen[data-id]")) {
+    const a = agentById(el.dataset.id);
+    if (!a) continue;
+    el.classList.toggle("on", shown(a));
+    $(".screen-state", el).innerHTML = screenState(a);
+  }
 }
 
 const screenNote = (a) => (a.held ? `You have control. ${esc(a.name)} waits until you hand it back.` : `${esc(a.name)}'s own desktop in its box. Not your screen.`);
@@ -682,6 +685,83 @@ function boxHtml() {
   return `<span class="grow ${b.status === "error" ? "danger" : ""}">${esc(line || "")}</span>${b.status === "error" ? `<button class="btn small" data-act="box-setup">Try Again</button>` : ""}<a class="btn small" href="#/boxlog">Log</a>`;
 }
 
+// dashboard
+function dashPage() {
+  return `<div class="page">
+    <div class="head"><div><h1>Dashboard</h1><div class="sub">Everything in ${esc(projectName())}, and what needs you.</div></div></div>
+    <div id="dash-needs"></div>
+    <div class="stats" id="dash-stats"></div>
+    <section class="group"><div class="group-head"><h2>Agents</h2></div><div class="list" id="dash-agents"></div></section>
+    <section class="group" id="dash-screens-box"><div class="group-head"><h2>Screens</h2></div><div class="grid" id="dash-screens"></div></section>
+    <section class="group"><div class="group-head"><h2>Chat</h2><a class="link" href="#/chat">Open Chat</a></div><div class="room dash-chat" id="dash-chat"></div></section>
+  </div>`;
+}
+
+function unanswered() {
+  const chat = here("chat");
+  return chat.filter((m, i) => m.to === "user" && !chat.slice(i + 1).some((n) => n.from === "user" && (n.to === m.from || n.to === "everyone")));
+}
+
+function needs() {
+  const b = app.box;
+  const out = app.requests.map((r) => `<div class="row"><span class="grow"><b>${esc(r.agent)}</b> ${esc(askLine(r))}</span><button class="btn blue small" data-act="review">Review</button></div>`);
+  for (const a of here("agents")) {
+    const go = (text) => out.push(`<a class="row" href="#/agent/${a.id}"><span class="grow"><b>${esc(a.name)}</b> ${esc(text)}</span><span class="chev">›</span></a>`);
+    if (a.status === "error") go(a.last ? `stopped with an error: ${a.last}` : "stopped with an error");
+    if (a.status === "budget") go("is over its budget");
+    if (a.held) go("is waiting for you to hand its screen back");
+    const s = b.screens?.[a.id];
+    if (a.screen && s?.stage === "error") go(`has a screen error: ${s.error}`);
+  }
+  for (const m of unanswered()) out.push(`<a class="row" href="#/chat"><span class="grow"><b>${esc(m.from)}</b> wrote to you: ${esc(m.text.slice(0, 140))}</span><span class="chev">›</span></a>`);
+  if (app.settings.boxes && b.status === "error") out.push(`<a class="row" href="#/boxlog"><span class="grow"><b>Boxes</b> ${esc(b.error)}</span><span class="chev">›</span></a>`);
+  return out.length ? `<section class="group"><div class="group-head"><h2>Needs You<span class="count">${out.length}</span></h2></div><div class="list needs">${out.join("")}</div></section>` : `<div class="banner calm"><span>Nothing needs you right now.</span></div>`;
+}
+
+const ramOf = (a) => app.box.boxes?.find((x) => x.name.startsWith(`mun-${a.id}-`))?.size;
+
+function dashStats() {
+  const list = here("agents");
+  const b = app.box;
+  const cost = list.reduce((n, a) => n + (a.spent?.cost || 0), 0);
+  const tokens = list.reduce((n, a) => n + (a.spent ? a.spent.input + a.spent.output : 0), 0);
+  const tile = (n, label) => `<div class="stat"><b>${n}</b><span>${label}</span></div>`;
+  return [
+    tile(`${list.filter((a) => a.status === "working").length} of ${list.length}`, "Agents working"),
+    tile(list.filter((a) => ["idle", "paused"].includes(a.status) || a.paused).length, "Idle or paused"),
+    tile(money(cost), `Spent · ${kilo(tokens)} tokens`),
+    app.settings.boxes ? tile(gbs(b.used || 0), `RAM in ${b.boxes?.length || 0} box${b.boxes?.length === 1 ? "" : "es"}${b.vm ? ` · Linux VM ${gbs(b.vm)}` : ""}`) : tile("Off", "Boxes"),
+  ].join("");
+}
+
+function dashAgent(a) {
+  const ram = ramOf(a);
+  return `<a class="row" href="#/agent/${a.id}"><span class="dot ${a.status}"></span><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span><div class="muted one">${esc(a.last || a.role || "No activity yet")}</div></span><span class="muted">${ram ? `${gbs(ram)} RAM` : ""}</span><span class="muted">${spentLine(a)}</span>${pill(a.status, a.until)}<span class="chev">›</span></a>`;
+}
+
+function dashScreens() {
+  const list = here("agents").filter((a) => a.screen && app.settings.boxes);
+  $("#dash-screens-box", main).hidden = !list.length;
+  const box = $("#dash-screens", main);
+  const ids = list.map((a) => a.id).join();
+  if (box.dataset.ids !== ids) {
+    box.dataset.ids = ids;
+    box.innerHTML = list.map((a) => `<a class="card mini" href="#/agent/${a.id}"><div class="top"><b>${esc(a.name)}</b>${pill(a.status, a.until)}</div><div class="screen ${shown(a) ? "on" : ""}" data-id="${a.id}"><img alt="" src="/api/agents/${a.id}/screen?token=${token}"><div class="screen-state">${screenState(a)}</div><span class="screen-live">Live</span></div></a>`).join("");
+  }
+  paintScreen();
+}
+
+function paintDash() {
+  if (app.view !== "dashboard") return;
+  $("#dash-needs", main).innerHTML = needs();
+  $("#dash-stats", main).innerHTML = dashStats();
+  const list = here("agents");
+  $("#dash-agents", main).innerHTML = list.length ? list.map(dashAgent).join("") : `<div class="row muted">No agents yet.</div>`;
+  dashScreens();
+  const chat = here("chat").slice(-8);
+  $("#dash-chat", main).innerHTML = chat.length ? chat.map(chatHtml).join("") : `<div class="muted">No messages yet.</div>`;
+}
+
 // box log
 function boxLogPage() {
   return `<div class="page">
@@ -833,6 +913,9 @@ function render() {
   } else if (hash === "chat") {
     main.innerHTML = chatPage();
     scrollEnd(true);
+  } else if (hash === "dashboard") {
+    main.innerHTML = dashPage();
+    paintDash();
   } else if (hash === "tasks") main.innerHTML = tasksPage();
   else if (hash === "projects") main.innerHTML = projectsPage();
   else if (hash === "keys") {
@@ -860,7 +943,8 @@ function render() {
 }
 
 function rerender() {
-  if (!app.view?.startsWith("agent/") && app.view !== "chat") render();
+  if (app.view === "dashboard") paintDash(), side();
+  else if (!app.view?.startsWith("agent/") && app.view !== "chat") render();
   else side();
 }
 
@@ -908,7 +992,7 @@ function onEvent(p) {
     const el = $(`[data-spent="${a.id}"]`, main);
     if (el) el.textContent = spentLine(a);
     if (app.view === "agent/" + a.id) showSpend(a, p.spend);
-    return;
+    return paintDash();
   }
   if (p.op === "pull") {
     app.pulls[`${p.keyId} ${p.model}`] = p;
@@ -928,6 +1012,7 @@ function onEvent(p) {
     if (row) row.innerHTML = boxHtml();
     for (const w of document.querySelectorAll(".box-wait")) w.innerHTML = setting(p.box) ? boxBar(p.box) : "";
     paintScreen();
+    paintDash();
     if (p.box.status === "ready") retryScreen();
     return;
   }
@@ -1014,6 +1099,7 @@ function onEvent(p) {
       app.seen[app.project] = chat;
       scrollEnd();
     }
+    paintDash();
     return side();
   }
   if (p.op === "projects") {
@@ -1362,10 +1448,10 @@ document.addEventListener("change", async (ev) => {
 });
 
 function retryScreen() {
-  const img = $(".screen img");
-  if (!img?.closest(".off")) return;
-  img.closest(".screen").classList.remove("off");
-  img.src = img.src.replace(/&t=\d+$/, "") + `&t=${Date.now()}`;
+  for (const img of document.querySelectorAll(".screen.off img")) {
+    img.closest(".screen").classList.remove("off");
+    img.src = img.src.replace(/&t=\d+$/, "") + `&t=${Date.now()}`;
+  }
 }
 
 document.addEventListener("error", (ev) => {

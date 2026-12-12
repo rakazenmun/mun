@@ -411,3 +411,13 @@ img.full { max-width: 100%; max-height: 70vh; border-radius: 10px; display: bloc
 .screen:fullscreen img { width: min(100vw, 160vh); }
 .screen:fullscreen .screen-bar { display: flex; gap: 6px; position: absolute; top: 12px; right: 12px; }
 .screen-bar .btn:not(.blue) { background: #ffffff2e; color: #fff; }
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; margin-bottom: 26px; }
+.stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
+.stat b { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stat span { font-size: 12px; color: var(--ink2); }
+.group-head .count { font-size: 12px; font-weight: 600; color: #fff; background: var(--orange); border-radius: 10px; padding: 1px 8px; }
+.banner.calm { background: var(--fill); }
+.list .one { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 520px; }
+.card.mini .screen { margin: 4px 0 0; }
+.dash-chat { padding-bottom: 0; }
+.list .grow { min-width: 0; }
