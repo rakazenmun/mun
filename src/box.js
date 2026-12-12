@@ -108,7 +108,7 @@ export function cancel() {
 }
 
 function tidy(text) {
-  const lines = text.trim().split("\n");
+  const lines = text.trim().split("\n").filter((l) => !/level=(debug|info|warn)/.test(l));
   const bad = lines.filter((l) => /level=(fatal|error)/.test(l));
   return (bad.length ? bad : lines.slice(-3)).map((l) => {
     const m = /msg="((?:[^"\\]|\\.)*)"/.exec(l);
@@ -414,16 +414,29 @@ export async function input(agent, ev) {
   await sh(["exec", n, "xdotool", ...args], { timeout: 10000 });
 }
 
+function stop(agent, s) {
+  try {
+    s.child.kill();
+  } catch {}
+  sh(["exec", name(agent), "pkill", "-f", s.tag]);
+}
+
 export async function watchScreen(agent, res) {
   let s = streams.get(agent.id);
   if (!s) {
     const n = name(agent);
     if (state.status !== "ready" || !(await rows(agent)).some((r) => r[0] === n && /running|up/i.test(r[1] || ""))) throw new Error("The screen isn't running yet.");
     const cmd = engine();
-    const child = spawn(cmd[0], [...cmd.slice(1), "exec", n, "ffmpeg", "-loglevel", "quiet", "-f", "x11grab", "-framerate", "4", "-video_size", `${W}x${H}`, "-i", ":1", "-vf", "scale=960:600", "-f", "mjpeg", "-q:v", "7", "-"], { windowsHide: true });
-    s = { child, views: new Set(), buf: Buffer.alloc(0) };
+    const tag = `mun${Date.now()}`;
+    const child = spawn(cmd[0], [...cmd.slice(1), "exec", n, "ffmpeg", "-loglevel", "error", "-metadata", `comment=${tag}`, "-f", "x11grab", "-framerate", "4", "-video_size", `${W}x${H}`, "-i", ":1", "-vf", "scale=960:600", "-f", "mjpeg", "-q:v", "7", "-"], { windowsHide: true });
+    s = { child, tag, views: new Set(), buf: Buffer.alloc(0), err: "", seen: false };
     streams.set(agent.id, s);
-    stage(agent.id, "connecting");
+    if (state.screens[agent.id]?.stage !== "error") stage(agent.id, "connecting");
+    const late = setTimeout(() => {
+      s.late = true;
+      stop(agent, s);
+    }, 20000);
+    child.stderr.on("data", (d) => (s.err = (s.err + d).slice(-4000)));
     child.stdout.on("data", (d) => {
       s.buf = Buffer.concat([s.buf, d]);
       let end;
@@ -433,13 +446,19 @@ export async function watchScreen(agent, res) {
         const start = frame.indexOf(Buffer.from([0xff, 0xd8]));
         if (start === -1) continue;
         const jpg = frame.subarray(start);
+        s.seen = true;
+        clearTimeout(late);
         if (state.screens[agent.id]?.stage !== "live") stage(agent.id, "live");
         for (const v of s.views) v.write(`--frame\r\ncontent-type: image/jpeg\r\ncontent-length: ${jpg.length}\r\n\r\n`), v.write(jpg), v.write("\r\n");
       }
     });
     child.on("close", () => {
+      clearTimeout(late);
       streams.delete(agent.id);
-      stage(agent.id, "ready");
+      const why = tidy(s.err);
+      if (s.seen || s.quit) stage(agent.id, "ready");
+      else if (s.late) stage(agent.id, "error", `The screen didn't show a picture in 20 seconds.${why ? ` ${why}` : ""}`);
+      else stage(agent.id, "error", `The screen stream stopped before it showed anything. ${why || "It gave no reason."}`);
       for (const v of s.views) v.end();
     });
   }
@@ -448,10 +467,8 @@ export async function watchScreen(agent, res) {
   res.on("close", () => {
     s.views.delete(res);
     if (!s.views.size) {
-      try {
-        s.child.kill();
-      } catch {}
-      sh(["exec", (name(agent)), "pkill", "-f", "x11grab"]);
+      s.quit = true;
+      stop(agent, s);
     }
   });
 }

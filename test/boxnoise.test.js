@@ -15,7 +15,7 @@ case "$1 $2" in
   "run -d") [ -f "${home}/broken" ] && printf '%s\\n' 'time="2026-12-12" level=fatal msg="disk is \\"full\\"\\ntry later"' >&2 && exit 1; [ -f "${home}/taken" ] && rm "${home}/taken" && printf '%s\\n' 'time="2026-12-12" level=fatal msg="name-store error\\nname \\"'"$4"'\\" is already used by ID \\"a45578a65a0d1234\\""' >&2 && exit 1; echo "$4" > "${home}/made" ;;
   "rm -f") echo "$3" >> "${home}/removed" ;;
   "ps -a") [ -f "${home}/made" ] && echo "$(cat "${home}/made") running" ;;
-  "exec "*) case "$*" in *x11grab*) printf '\\377\\330ab\\377\\331'; exec sleep 5 ;; esac; printf QUJD ;;
+  "exec "*) case "$*" in *x11grab*) [ -f "${home}/nostream" ] && echo "[x11grab @ 0x1] Cannot open display :1, error 1." >&2 && exit 1; printf '\\377\\330ab\\377\\331'; exec sleep 5 ;; esac; printf QUJD ;;
 esac
 exit 0
 `, { mode: 0o755 });
@@ -95,4 +95,17 @@ test("a real engine error stays an error and reads as plain text", async () => {
   });
   assert.equal(fresh.info().screens.a1.stage, "error");
   fs.rmSync(path.join(home, "broken"));
+});
+
+test("a stream that dies shows a red error with the reason", async () => {
+  fs.writeFileSync(path.join(home, "nostream"), "");
+  const fresh = await import("../src/box.js?nostream");
+  await fresh.run(agent, "true");
+  const res = Object.assign(new EventEmitter(), { writeHead() {}, write() {}, end() {} });
+  await fresh.watchScreen(agent, res);
+  await new Promise((r) => setTimeout(r, 500));
+  const now = fresh.info().screens.a1;
+  assert.equal(now.stage, "error");
+  assert.match(now.error, /stopped before it showed anything. \[x11grab @ 0x1\] Cannot open display :1/);
+  fs.rmSync(path.join(home, "nostream"));
 });
