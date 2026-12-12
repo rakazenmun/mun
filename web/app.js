@@ -307,7 +307,7 @@ function livePage(id) {
     <div class="live ${a.screen && app.settings.boxes ? "has-screen" : ""}">
       <div class="feed" id="feed"><div class="ev-note">Loading…</div></div>
       <div class="panel">
-        ${a.screen && app.settings.boxes ? `<div class="box"><h3>Screen<span class="screen-ctl">${screenCtl(a)}</span></h3><div class="screen ${a.held ? "held" : ""} ${shown(a) ? "on" : ""}" tabindex="0" data-id="${a.id}"><img alt="" src="/api/agents/${a.id}/screen?token=${token}"><div class="screen-state">${screenState(a)}</div><span class="screen-live">Live</span></div><div class="muted" id="screen-note">${screenNote(a)}</div></div>` : ""}
+        ${a.screen && app.settings.boxes ? `<div class="box"><h3>Screen<span class="screen-tools"><button class="btn small" data-act="full">Fullscreen</button><span class="screen-ctl">${screenCtl(a)}</span></span></h3><div class="screen ${a.held ? "held" : ""} ${shown(a) ? "on" : ""}" tabindex="0" data-id="${a.id}"><img alt="" src="/api/agents/${a.id}/screen?token=${token}"><div class="screen-state">${screenState(a)}</div><span class="screen-live">Live</span><div class="screen-bar"><span class="screen-ctl">${screenCtl(a)}</span><button class="btn small" data-act="unfull">Exit Fullscreen</button></div></div><div class="muted" id="screen-note">${screenNote(a)}</div></div>` : ""}
         <div class="box"><h3>Setup<button class="link" data-act="edit-agent">Edit</button></h3><div>${a.role ? esc(a.role) : `<span class="muted">No role yet</span>`}</div></div>
         <div class="box"><h3>Cost<span class="muted">Thinking: ${thinks[a.think] || "Medium"}</span></h3><div id="spend"><span class="muted">Loading…</span></div></div>
         <div class="box"><h3>Folder</h3><div class="muted mono path" title="${esc(a.folder)}">${esc(short(a.folder))}</div><div class="files" id="files" style="margin-top:8px"></div></div>
@@ -875,9 +875,9 @@ function onEvent(p) {
       if (box) box.innerHTML = pill(p.agent.status, p.agent.until);
       const ctl = $(`[data-ctl="${p.agent.id}"]`, main);
       if (ctl) ctl.innerHTML = controls(p.agent);
-      const sc = $(".screen-ctl", main);
-      if (sc) {
-        sc.innerHTML = screenCtl(p.agent);
+      const sc = main.querySelectorAll(".screen-ctl");
+      if (sc.length) {
+        for (const el of sc) el.innerHTML = screenCtl(p.agent);
         $(".screen", main).classList.toggle("held", p.agent.held);
         document.getElementById("screen-note").innerHTML = screenNote(p.agent);
       }
@@ -1149,6 +1149,11 @@ document.addEventListener("click", async (ev) => {
       setTimeout(() => (el.textContent = "Copy"), 1200);
     }
     else if (act === "screen") await api("POST", `/api/agents/${app.view.split("/")[1]}/screen/control`, { on: el.dataset.on === "1" });
+    else if (act === "full") {
+      const el = $(".screen[data-id]", main);
+      await el.requestFullscreen();
+      el.focus();
+    } else if (act === "unfull") await document.exitFullscreen();
     else if (act === "box-setup") app.box = await api("POST", "/api/box");
     else if (act === "box-cancel") app.box = await api("POST", "/api/box/cancel");
     else if (act === "copy-boxlog") {
