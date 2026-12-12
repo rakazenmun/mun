@@ -124,8 +124,7 @@ export function cancel() {
 
 function tidy(text) {
   const lines = text.trim().split("\n").filter((l) => !/level=(debug|info|warn)/.test(l));
-  const bad = lines.filter((l) => /level=(fatal|error)/.test(l));
-  return (bad.length ? bad : lines.slice(-3)).map((l) => {
+  return lines.slice(-3).map((l) => {
     const m = /msg="((?:[^"\\]|\\.)*)"/.exec(l);
     return m ? m[1].replace(/\\n/g, " ").replace(/\\"/g, '"').replace(/\\\\/g, "\\") : l;
   }).join("\n");
