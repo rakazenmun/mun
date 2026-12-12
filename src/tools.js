@@ -40,8 +40,8 @@ export const tools = [
   },
   {
     name: "fetch_url",
-    description: "GET a web page or API over http or https and return its text. Each website needs the user's permission, so give a reason.",
-    params: { type: "object", properties: { url: { type: "string" }, reason: { type: "string" } }, required: ["url", "reason"] },
+    description: "GET a web page or API over http or https. Web pages come back as readable text without scripts, styles or tags; set raw to true for the HTML. max caps how many characters come back. Each website needs the user's permission, so give a reason.",
+    params: { type: "object", properties: { url: { type: "string" }, reason: { type: "string" }, raw: { type: "boolean" }, max: { type: "number" } }, required: ["url", "reason"] },
   },
   {
     name: "send_message",
@@ -147,6 +147,31 @@ function run(command, cwd, signal, full) {
   });
 }
 
+const marks = { nbsp: " ", lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" };
+
+function decode(text) {
+  return text.replace(/&(#x?[0-9a-f]+|\w+);/gi, (m, e) => {
+    if (e[0] !== "#") return marks[e.toLowerCase()] ?? m;
+    const hex = /x/i.test(e[1]);
+    return String.fromCodePoint(parseInt(e.slice(hex ? 2 : 1), hex ? 16 : 10));
+  });
+}
+
+export function readable(html) {
+  const title = decode(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1].trim() || "");
+  const text = decode(html
+    .replace(/<(script|style|noscript|svg|template|head)\b[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<li\b[^>]*>/gi, "\n- ")
+    .replace(/<(br|hr|\/?(p|div|h\d|tr|ul|ol|section|article|header|footer|main|nav|pre|blockquote|table))\b[^>]*>/gi, "\n")
+    .replace(/<[^>]+>/g, " "))
+    .replace(/[ \t\f\r\v]+/g, " ")
+    .replace(/ *\n */g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return title ? `${title}\n\n${text}` : text;
+}
+
 export async function runTool(agent, name, input, ctx) {
   if (!needed[name]) throw new Error(`There is no tool called ${name}.`);
   if (!input || typeof input !== "object") throw new Error("The tool input was not valid JSON.");
@@ -229,7 +254,9 @@ export async function runTool(agent, name, input, ctx) {
     if (reply.status >= 300 && reply.status < 400) {
       return { output: `Redirected (${reply.status}) to ${reply.headers.get("location")}. Fetch that URL if you still need it.`, label: url.host, note: `${reply.status}` };
     }
-    const body = await reply.text();
+    let body = await reply.text();
+    if (!input.raw && /html/i.test(reply.headers.get("content-type") || "")) body = readable(body);
+    if (input.max > 0 && body.length > input.max) body = `${body.slice(0, input.max)}\n[cut, ${body.length - input.max} more characters]`;
     return { output: `HTTP ${reply.status}\n${cut(body)}`, label: url.href, note: `${reply.status}` };
   }
 
