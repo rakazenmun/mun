@@ -434,8 +434,10 @@ function stop(agent, s) {
   try {
     s.child.kill();
   } catch {}
-  sh(["exec", name(agent), "pkill", "-f", s.tag]);
+  sh(["exec", name(agent), "sh", "-c", `pkill -f '[${s.tag[0]}]${s.tag.slice(1)}'; true`], { quiet: true });
 }
+
+export const grab = (tag, display = ":1") => ["ffmpeg", "-loglevel", "error", "-f", "x11grab", "-framerate", "4", "-video_size", `${W}x${H}`, "-i", display, "-vf", "scale=960:600", "-metadata", `comment=${tag}`, "-f", "mjpeg", "-q:v", "7", "-"];
 
 export async function watchScreen(agent, res) {
   let s = streams.get(agent.id);
@@ -452,7 +454,7 @@ export async function watchScreen(agent, res) {
     }
     const cmd = engine();
     const tag = `mun${Date.now()}`;
-    const args = [...cmd.slice(1), "exec", n, "ffmpeg", "-loglevel", "error", "-metadata", `comment=${tag}`, "-f", "x11grab", "-framerate", "4", "-video_size", `${W}x${H}`, "-i", ":1", "-vf", "scale=960:600", "-f", "mjpeg", "-q:v", "7", "-"];
+    const args = [...cmd.slice(1), "exec", n, ...grab(tag)];
     note("stream", `Stream started: ${[cmd[0], ...args].join(" ")}`);
     const child = spawn(cmd[0], args, { windowsHide: true });
     s = { child, tag, views: new Set(), buf: Buffer.alloc(0), err: "", seen: false };

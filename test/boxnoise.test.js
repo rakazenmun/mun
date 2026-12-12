@@ -15,7 +15,7 @@ case "$1 $2" in
   "run -d") [ -f "${home}/broken" ] && printf '%s\\n' 'time="2026-12-12" level=fatal msg="disk is \\"full\\"\\ntry later"' >&2 && exit 1; [ -f "${home}/taken" ] && rm "${home}/taken" && printf '%s\\n' 'time="2026-12-12" level=fatal msg="name-store error\\nname \\"'"$4"'\\" is already used by ID \\"a45578a65a0d1234\\""' >&2 && exit 1; echo "$4" > "${home}/made" ;;
   "rm -f") echo "$3" >> "${home}/removed" ;;
   "ps -a") [ -f "${home}/psfails" ] && printf '%s\\n' 'time="2026-12-12" level=fatal msg="template: cannot evaluate field State"' >&2 && exit 1; [ -f "${home}/made" ] && echo "$(cat "${home}/made") running" ;;
-  "exec "*) case "$*" in *x11grab*) [ -f "${home}/nostream" ] && echo "[x11grab @ 0x1] Cannot open display :1, error 1." >&2 && echo 'time="2026-12-12" level=fatal msg="exec failed with exit code 1"' >&2 && exit 1; printf '\\377\\330ab\\377\\331'; exec sleep 5 ;; esac; printf QUJD ;;
+  "exec "*) case "$*" in *-metadata*-i?:1*) echo "Option metadata (add metadata) cannot be applied to input url :1" >&2; exit 1 ;; *x11grab*) [ -f "${home}/nostream" ] && echo "[x11grab @ 0x1] Cannot open display :1, error 1." >&2 && echo 'time="2026-12-12" level=fatal msg="exec failed with exit code 1"' >&2 && exit 1; printf '\\377\\330ab\\377\\331'; exec sleep 5 ;; esac; printf QUJD ;;
 esac
 exit 0
 `, { mode: 0o755 });
@@ -130,3 +130,25 @@ test("the panel says so when the desktop stops or boxes can't be listed", async 
   assert.equal(fresh.info().screens.a1.error, "mun couldn't list its boxes. template: cannot evaluate field State");
   fs.rmSync(path.join(home, "psfails"));
 });
+
+test("the stream command runs on a real ffmpeg", { skip: !hasBin("ffmpeg") || !hasBin("Xvfb") }, async () => {
+  const { spawn } = await import("node:child_process");
+  const x = spawn("Xvfb", [":93", "-screen", "0", "1280x800x24"]);
+  await new Promise((r) => setTimeout(r, 800));
+  const [bin, ...args] = box.grab("mun93", ":93");
+  const run = spawn(bin, args);
+  let err = "";
+  run.stderr.on("data", (d) => (err += d));
+  const got = await new Promise((r) => {
+    run.stdout.once("data", (d) => r(d));
+    run.on("close", () => r(null));
+  });
+  run.kill();
+  x.kill();
+  assert.ok(got, err);
+  assert.equal(got[0], 0xff);
+});
+
+function hasBin(b) {
+  return (process.env.PATH || "").split(path.delimiter).some((d) => fs.existsSync(path.join(d, b)));
+}
