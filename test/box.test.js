@@ -35,6 +35,9 @@ test("a boxed command sees only its folder and has internet", { skip }, async ()
   assert.equal(asked.length, 0);
   assert.equal(fs.readFileSync(path.join(folder, "out.txt"), "utf8").trim(), "made");
 
+  res = await runTool({ ...agent, full: true }, "run_command", { command: "pwd", reason: "test", where: "box" }, ctx);
+  assert.match(res.output, /^\[box\]\nexit code 0\n\/work/);
+
   res = await runTool(agent, "run_command", { command: "cat /proc/net/route | wc -l", reason: "test" }, ctx);
   assert.ok(Number(res.output.trim().split("\n").pop()) > 1, res.output);
 

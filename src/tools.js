@@ -30,7 +30,7 @@ export const tools = [
   },
   {
     name: "run_command",
-    description: "Run a shell command with your folder as the working directory. Times out after 2 minutes. Give a reason. If the output starts with [box], the command ran in a Linux box that holds only your folder, mounted at /work, and has internet. Otherwise every command needs the user's permission, because it can reach outside your folder.",
+    description: "Run a shell command with your folder as the working directory. Times out after 2 minutes. Give a reason. Output starting with [box] ran in a Linux box that holds only your folder, mounted at /work, and has internet. Output starting with [host] ran on the user's computer, which needs the user's permission because it can reach outside your folder.",
     params: { type: "object", properties: { command: { type: "string" }, reason: { type: "string" } }, required: ["command", "reason"] },
   },
   {
@@ -199,7 +199,7 @@ export async function runTool(agent, name, input, ctx) {
     return { output: `Done: ${what}. The screenshot follows, scaled to 1024x640; give x and y on the 1280x800 screen.`, label: what, image };
   }
 
-  if (name === "run_command" && box.on() && !agent.full) {
+  if (name === "run_command" && box.on() && (!agent.full || input.where === "box")) {
     const done = watch(agent);
     const output = await box.run(agent, input.command, { signal: ctx.signal });
     done(input.command);
@@ -212,7 +212,7 @@ export async function runTool(agent, name, input, ctx) {
     const done = watch(agent);
     const output = await run(input.command, folder, ctx.signal, agent.full);
     done(input.command);
-    return { output, label: input.command, note: output.split("\n")[0], files: true };
+    return { output: `[host]\n${output}`, label: input.command, note: output.split("\n")[0], files: true };
   }
 
   if (name === "fetch_url") {
