@@ -200,6 +200,17 @@ test("a full access agent goes outside its folder without asking", async () => {
   assert.equal((await api("GET", `/api/agents/${a.id}`)).body.agent.full, false);
 });
 
+test("the edit sheet saves screen and full access together", async () => {
+  const key = (await api("GET", "/api/state")).body.keys.find((k) => !k.local && !k.fixed);
+  const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Editme", model: "claude-test" })).body;
+  const res = await api("PATCH", `/api/agents/${a.id}`, { id: a.id, keyId: key.id, model: "claude-test", think: "medium", cap: "", role: "", folder: a.folder, lead: false, screen: true, full: true });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.screen, true);
+  assert.equal(res.body.full, true);
+  assert.equal(res.body.lead, false);
+  await api("DELETE", `/api/agents/${a.id}`);
+});
+
 test("everyone goes to the lead and the others step in only when it's their part", async () => {
   mock.queue.anthropic.length = 0;
   for (const a of (await api("GET", "/api/state")).body.agents) await api("DELETE", `/api/agents/${a.id}`);
