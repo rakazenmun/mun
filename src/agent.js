@@ -402,7 +402,7 @@ async function decide(msg, list) {
       join(r, reason);
     }
   } catch (err) {
-    const { key, model } = await routerFor().catch(() => ({ key: { provider: "?" }, model: "" }));
+    const { key, model } = await routerFor(msg.project).catch(() => ({ key: { provider: "?" }, model: "" }));
     const why = explain(err, key, model);
     if (why.until) hold(key, model, why.until);
     entry.raw = clean(why.raw).slice(0, 2000);
