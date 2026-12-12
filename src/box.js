@@ -35,7 +35,7 @@ const recipe = `FROM docker.io/library/debian:bookworm-slim
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends xvfb openbox xdotool ffmpeg imagemagick firefox-esr xterm fonts-dejavu-core ca-certificates curl git python3 nodejs npm && rm -rf /var/lib/apt/lists/*
 ENV DISPLAY=:1
 `;
-const startDesk = "Xvfb :1 -screen 0 1280x800x24 -nolisten tcp & sleep 1; openbox & xterm & exec sleep infinity";
+const startDesk = "rm -f /tmp/.X1-lock /tmp/.X11-unix/X1; Xvfb :1 -screen 0 1280x800x24 -nolisten tcp & for i in $(seq 150); do xdotool getdisplaygeometry >/dev/null 2>&1 && break; sleep 0.2; done; openbox & xterm & exec sleep infinity";
 export const W = 1280;
 export const H = 800;
 const mem = () => Math.round((Number(store.settings().boxMemory) || 1) * 1024);
@@ -224,7 +224,7 @@ async function build() {
 }
 
 function name(agent) {
-  const tag = crypto.createHash("sha1").update(`${agent.folder}|${mem()}|${agent.screen ? desk() : image()}`).digest("hex").slice(0, 6);
+  const tag = crypto.createHash("sha1").update(`${agent.folder}|${mem()}|${agent.screen ? desk() + startDesk : image()}`).digest("hex").slice(0, 6);
   return `mun-${agent.id}-${tag}`;
 }
 
