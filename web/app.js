@@ -588,7 +588,7 @@ function keysPage() {
   const mine = app.keys.filter((k) => !k.local && !k.fixed);
   return `<div class="page">
     <div class="head"><div><h1>API Keys</h1><div class="sub">Keys are saved only on this computer. Each key can run many agents.</div></div>
-    <div class="tools"><button class="btn" data-act="chatgpt">Sign in with ChatGPT</button><button class="btn blue" data-act="add-key">Add API Key</button></div></div>
+    <div class="tools"><button class="btn" data-act="sign-in">Sign in <span class="caret">▾</span></button><button class="btn blue" data-act="add-key">Add API Key</button></div></div>
     ${mine.length ? mine.map(keyGroup).join("") : `<div class="empty"><h2>No keys yet</h2><div>Add an Anthropic, OpenAI or Gemini API key, or sign in with ChatGPT to use your Plus or Pro plan. Free models that run on this computer are in Local Models, and the Test key below costs nothing.</div><button class="btn blue" data-act="add-key">Add API Key</button></div>`}
     ${app.keys.filter((k) => k.fixed).map(keyGroup).join("")}
   </div>`;
@@ -1176,6 +1176,10 @@ document.addEventListener("click", async (ev) => {
     else if (act === "move-task") await api("PATCH", `/api/tasks/${el.dataset.task}`, { status: el.dataset.to });
     else if (act === "drop-task") await api("DELETE", `/api/tasks/${el.dataset.task}`);
     else if (act === "add-key") keySheet();
+    else if (act === "sign-in") {
+      const box = el.getBoundingClientRect();
+      signIn(box.right - 260, box.bottom + 4);
+    }
     else if (act === "chatgpt") {
       const { url } = await api("POST", "/api/chatgpt", { keyId: el.dataset.key });
       window.open(url, "_blank");
@@ -1386,6 +1390,14 @@ document.addEventListener("submit", async (ev) => {
 });
 
 // menu
+function signIn(x, y) {
+  const box = document.getElementById("menu");
+  box.innerHTML = `<button data-act="chatgpt">ChatGPT<span class="note">Plus or Pro plan</span></button><button disabled>Claude<span class="note">Anthropic doesn't allow plan sign-in in other apps. Use an API key.</span></button><button disabled>Gemini<span class="note">Google doesn't allow plan sign-in in other apps. Use an API key.</span></button>`;
+  box.hidden = false;
+  box.style.left = Math.min(x, innerWidth - box.offsetWidth - 8) + "px";
+  box.style.top = Math.min(y, innerHeight - box.offsetHeight - 8) + "px";
+}
+
 function actions(id, x, y) {
   const box = document.getElementById("menu");
   box.innerHTML = `<button data-act="edit-agent" data-id="${id}">Edit…</button><button data-act="save-tpl" data-id="${id}">Save as Template…</button><button data-act="clear" data-id="${id}">Clear</button><hr><button class="red" data-act="del-agent" data-id="${id}">Delete</button>`;
