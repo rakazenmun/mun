@@ -1,0 +1,102 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { mockServer } from "./mock.js";
+
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-weak-"));
+const mock = await mockServer();
+process.env.MUN_HOME = home;
+process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
+const { start } = await import("../src/server.js");
+const server = await start({ port: 0 });
+const base = `http://localhost:${server.address().port}`;
+const token = (await (await fetch(base)).text()).match(/name="mun-token" content="(\w+)"/)[1];
+
+async function api(method, url, data) {
+  const res = await fetch(base + url, { method, headers: { "x-mun-token": token, "content-type": "application/json" }, body: data ? JSON.stringify(data) : undefined });
+  return res.json();
+}
+
+async function until(check, ms = 5000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const out = await check();
+    if (out) return out;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error("timed out");
+}
+
+test.after(() => {
+  server.close();
+  mock.server.close();
+});
+
+const key = await api("POST", "/api/keys", { label: "local", provider: "ollama", url: mock.url });
+const lead = await api("POST", "/api/agents", { keyId: key.id, name: "Doall", model: "qwen3:8b" });
+const coder = await api("POST", "/api/agents", { keyId: key.id, name: "Coder", model: "qwen3:8b" });
+await api("PATCH", "/api/settings", { router: { keyId: key.id, model: "qwen3:8b" } });
+const state = () => api("GET", "/api/state");
+const events = async (a) => (await api("GET", `/api/agents/${a.id}`)).events;
+const idle = async (a) => (await state()).agents.find((x) => x.id === a.id).status === "idle";
+
+test("a message with no 'to' goes back to whoever wrote", async () => {
+  mock.queue.ollama.push([{ tool: "send_message", input: { text: "hi Ben" } }]);
+  await api("POST", "/api/chat", { to: "Doall", text: "hello doall" });
+  await until(async () => (await state()).chat.some((m) => m.from === "Doall" && m.text === "hi Ben"));
+  const sent = (await state()).chat.find((m) => m.text === "hi Ben");
+  assert.equal(sent.to, "user");
+  assert.ok(!(await events(lead)).some((e) => e.type === "error"));
+  const body = mock.seen.filter((s) => s.url === "/api/chat" && s.body.stream).at(-1).body;
+  const to = body.tools.find((t) => t.function.name === "send_message").function.parameters.properties.to;
+  assert.deepEqual(to.enum, ["user", "everyone", "Coder"]);
+  await until(() => idle(lead));
+});
+
+test("after a failed tool and an empty answer the agent gets one more try", async () => {
+  mock.queue.ollama.push([{ tool: "send_message", input: { to: "Nobody", text: "hey" } }], [], [{ tool: "send_message", input: { to: "user", text: "second try" } }]);
+  await api("POST", "/api/chat", { to: "Doall", text: "you there" });
+  await until(async () => (await state()).chat.some((m) => m.from === "Doall" && m.text === "second try"));
+  const last = mock.seen.filter((s) => s.url === "/api/chat" && s.body.stream).at(-1).body;
+  assert.match(JSON.stringify(last.messages), /try once more/);
+  await until(() => idle(lead));
+  assert.equal(mock.queue.ollama.length, 0);
+});
+
+test("an agent that keeps failing to send stops after one retry", async () => {
+  const bad = [{ tool: "send_message", input: { to: "Nobody", text: "hey" } }];
+  mock.queue.ollama.push(bad, bad, bad);
+  await api("POST", "/api/chat", { to: "Doall", text: "hello doall." });
+  await until(async () => (await events(lead)).some((e) => e.type === "error" && /twice in a row/.test(e.text)));
+  await until(() => idle(lead));
+  assert.equal(mock.queue.ollama.length, 1);
+  mock.queue.ollama.length = 0;
+});
+
+test("a message that names an agent goes straight to it", async () => {
+  const before = (await api("GET", "/api/router")).log.length;
+  mock.queue.ollama.push([{ tool: "send_message", input: { to: "user", text: "here" } }], [{ tool: "send_message", input: { to: "user", text: "here" } }]);
+  await api("POST", "/api/chat", { to: "everyone", text: "coder, why werent you replying" });
+  await until(async () => (await state()).chat.some((m) => m.from === "Coder" && m.text === "here") && (await idle(coder)) && (await idle(lead)));
+  assert.ok(!(await api("GET", "/api/router")).log.slice(before).some((e) => e.text.startsWith("coder, why")));
+});
+
+test("the router reads a bare list, uses a schema and falls back when it can't read", async () => {
+  mock.queue.check = () => '<think>hmm</think>```json\n[{"name":"Coder","step_in":true,"reason":"Code work."}]\n```';
+  mock.queue.ollama.push([{ tool: "send_message", input: { to: "user", text: "lead again" } }], [{ tool: "send_message", input: { to: "user", text: "coder again" } }]);
+  await api("POST", "/api/chat", { to: "everyone", text: "fix the bug" });
+  await until(async () => (await state()).chat.some((m) => m.text === "coder again") && (await idle(coder)) && (await idle(lead)));
+  const ask = mock.seen.find((s) => s.url === "/api/chat" && !s.body.stream && JSON.stringify(s.body.messages).includes("everyone:\\nfix the bug")).body;
+  assert.deepEqual(ask.format.properties.agents.items.properties.name.enum, ["Coder"]);
+  assert.equal((await api("GET", "/api/router")).log.find((e) => e.text === "fix the bug").decisions[0].yes, true);
+
+  mock.queue.check = () => "no idea";
+  mock.queue.ollama.push([{ tool: "send_message", input: { to: "everyone", text: "Coder, your turn" } }], [{ tool: "send_message", input: { to: "user", text: "on my turn" } }]);
+  await api("POST", "/api/chat", { to: "Doall", text: "hand it on" });
+  await until(async () => (await state()).chat.some((m) => m.text === "on my turn"));
+  const entry = (await api("GET", "/api/router")).log.find((e) => e.text === "Coder, your turn");
+  assert.match(entry.error, /named in the message steps in/);
+  mock.queue.check = () => "NO";
+});

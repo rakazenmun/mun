@@ -80,7 +80,7 @@ export function openai(secret, baseURL, plan) {
     for (const r of results) history.push({ type: "function_call_output", call_id: r.id, output: r.output });
   }
 
-  async function ask({ model, system, text }) {
+  async function ask({ model, system, text, max = 16, schema }) {
     if (plan) {
       const client = await connect();
       const stream = await client.responses.create({ model, instructions: system, input: [{ role: "user", content: text }], store: false, stream: true });
@@ -94,7 +94,8 @@ export function openai(secret, baseURL, plan) {
       return { text: out, usage: { input: usage.input_tokens || 0, output: usage.output_tokens || 0 } };
     }
     const client = made;
-    const body = { model, instructions: system, input: text, max_output_tokens: 200 };
+    const body = { model, instructions: system, input: text, max_output_tokens: Math.max(200, max) };
+    if (schema) body.text = { format: { type: "json_schema", name: "answer", schema, strict: true } };
     if (!noReasoning.has(model)) body.reasoning = { effort: "minimal" };
     let res;
     try {

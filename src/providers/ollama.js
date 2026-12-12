@@ -167,10 +167,11 @@ export function ollama(secret, baseURL) {
     for (const r of results) history.push({ role: "tool", content: r.output, tool_name: r.name });
   }
 
-  async function ask({ model, system, text, max = 16 }) {
+  async function ask({ model, system, text, max = 16, schema }) {
     const can = await info(model);
     const body = { model, messages: [{ role: "system", content: system }, { role: "user", content: text }], stream: false, keep_alive: -1, options: { num_ctx: 4096, num_predict: max } };
     if (can.has("thinking")) body.think = false;
+    if (schema) body.format = schema;
     if (!(await loaded()).some((m) => m.name === model)) await fits(model, 4096);
     const d = await (await call("/api/chat", body)).json();
     return { text: d.message?.content || "", usage: { input: d.prompt_eval_count || 0, output: d.eval_count || 0 } };

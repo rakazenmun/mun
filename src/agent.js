@@ -249,8 +249,14 @@ export function post({ from, to, text, hop = 0, room = false, files = [], projec
     const head = lead(project);
     if (head) deliver(head, msg);
     const rest = members(project).filter((r) => r !== head);
-    for (const r of rest) hear(r, msg);
-    route(msg, rest);
+    const called = named(msg.text, rest);
+    for (const r of called) {
+      for (const m of r.heard.splice(0)) deliver(r, m, true);
+      deliver(r, msg);
+    }
+    const others = rest.filter((r) => !called.includes(r));
+    for (const r of others) hear(r, msg);
+    route(msg, others);
     return msg;
   }
   const r = members(project).find((x) => x.data.name === target);
@@ -322,12 +328,27 @@ async function routerFor(p) {
   return { key: store.getKey(head.data.keyId), model: head.data.model };
 }
 
+function named(text, list) {
+  return list.filter((r) => new RegExp(`\\b${r.data.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(text));
+}
+
 function parse(text) {
-  try {
-    return JSON.parse(text.match(/\{[\s\S]*\}/)[0]).agents;
-  } catch {
-    return null;
+  const s = String(text).replace(/<think>[\s\S]*?<\/think>/g, "").replace(/```(json)?/g, "");
+  for (const m of [s.match(/\{[\s\S]*\}/), s.match(/\[[\s\S]*\]/)]) {
+    try {
+      const d = JSON.parse(m[0]);
+      const list = Array.isArray(d) ? d : d.agents;
+      if (Array.isArray(list)) return list;
+    } catch {}
   }
+  return null;
+}
+
+function join(r, reason) {
+  log(r, { kind: "join", text: `Router: steps in. ${reason}` });
+  addEvent(r, { type: "note", text: `Stepped in: ${reason}` });
+  for (const m of r.heard.splice(0)) deliver(r, m, true);
+  wake(r);
 }
 
 async function decide(msg, list) {
@@ -347,13 +368,24 @@ async function decide(msg, list) {
     const system = "You route messages in mun, where several AI agents share a group chat with the user. For each agent listed, decide whether the newest message needs that agent to act right now.";
     const text = `Agents:\n${list.map((r) => `- ${r.data.name}: ${r.data.role || "no role given"}`).join("\n")}\n\n${head.data.name} is the lead and answers the user.\n\nThe chat so far:\n${chat || "(nothing yet)"}\n\nNewest message, from ${msg.from} to ${msg.to}:\n${msg.text}\n\nAn agent steps in only if the newest message needs something its role does, no one has done it yet, and it is its turn. If another agent's part has to come first, or someone else is already on it, it stays quiet.\n\nAnswer with JSON only, one entry per agent: {"agents":[{"name":"...","step_in":true,"reason":"one short line"}]}`;
     const start = Date.now();
-    const res = await provider(key).ask({ model, system, text, max: 600 });
+    const names = list.map((r) => r.data.name);
+    const schema = { type: "object", properties: { agents: { type: "array", items: { type: "object", properties: { name: { type: "string", enum: names }, step_in: { type: "boolean" }, reason: { type: "string" } }, required: ["name", "step_in", "reason"], additionalProperties: false } } }, required: ["agents"], additionalProperties: false };
+    const res = await provider(key).ask({ model, system, text, max: 600, schema });
     entry.ms = Date.now() - start;
     count(key, model, res.usage, head);
     const got = parse(res.text);
     if (!got) {
       entry.raw = clean(res.text).slice(0, 2000);
-      return quiet("The router's answer wasn't readable, so no one stepped in.");
+      const pick = named(msg.text, list);
+      const go = pick.length ? pick : list.filter((r) => r === head && msg.to === "everyone");
+      if (!go.length) return quiet("The router's answer wasn't readable, so no one stepped in.");
+      const why = pick.length ? "The router's answer wasn't readable, so the agent named in the message steps in." : "The router's answer wasn't readable, so the lead steps in.";
+      entry.error = why;
+      for (const r of list) {
+        entry.decisions.push({ name: r.data.name, yes: go.includes(r), reason: go.includes(r) ? why : "The router's answer wasn't readable." });
+        if (go.includes(r)) join(r, why);
+      }
+      return;
     }
     for (const r of list) {
       const d = got.find((x) => String(x.name).toLowerCase() === r.data.name.toLowerCase());
@@ -364,12 +396,7 @@ async function decide(msg, list) {
         log(r, { kind: "skip", text: `Router: stays quiet. ${reason}` });
         continue;
       }
-      log(r, { kind: "join", text: `Router: steps in. ${reason}` });
-      addEvent(r, { type: "note", text: `Stepped in: ${reason}` });
-      const all = r.heard;
-      r.heard = [];
-      for (const m of all) deliver(r, m, true);
-      wake(r);
+      join(r, reason);
     }
   } catch (err) {
     const { key, model } = await routerFor().catch(() => ({ key: { provider: "?" }, model: "" }));
