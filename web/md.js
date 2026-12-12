@@ -38,11 +38,36 @@ function list(lines, ordered, names) {
   return `<${tag}>${items.map((i) => `<li>${inline(i, names)}</li>`).join("")}</${tag}>`;
 }
 
+const sep = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+
+function cells(line) {
+  const out = [""];
+  let tick = false;
+  const row = line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "");
+  for (let i = 0; i < row.length; i++) {
+    const c = row[i];
+    if (c === "\\" && row[i + 1] === "|") { out[out.length - 1] += "|"; i++; continue; }
+    if (c === "`") tick = !tick;
+    if (c === "|" && !tick) out.push("");
+    else out[out.length - 1] += c;
+  }
+  return out.map((c) => c.trim());
+}
+
+function table(lines, names) {
+  const align = cells(lines[1]).map((c) => (c.endsWith(":") ? (c.startsWith(":") ? "center" : "right") : c.startsWith(":") ? "left" : ""));
+  const td = (tag, c, i) => `<${tag}${align[i] ? ` style="text-align:${align[i]}"` : ""}>${inline(c, names)}</${tag}>`;
+  const head = cells(lines[0]);
+  const body = lines.slice(2).map((l) => cells(l));
+  return `<div class="table"><table><thead><tr>${head.map((c, i) => td("th", c, i)).join("")}</tr></thead><tbody>${body.map((r) => `<tr>${head.map((_, i) => td("td", r[i] ?? "", i)).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+
 function blocks(text, names) {
   const out = [];
   const lines = text.split("\n");
   let i = 0;
   const isList = (l) => /^\s*([-*+]|\d+[.)])\s+/.test(l);
+  const isTable = (n) => lines[n].includes("|") && sep.test(lines[n + 1] || "") && lines[n + 1].includes("-");
   while (i < lines.length) {
     const line = lines[i];
     if (!line.trim()) { i++; continue; }
@@ -55,6 +80,13 @@ function blocks(text, names) {
       out.push(`<blockquote>${blocks(q.join("\n"), names)}</blockquote>`);
       continue;
     }
+    if (isTable(i)) {
+      const t = [lines[i], lines[i + 1]];
+      i += 2;
+      while (i < lines.length && lines[i].includes("|") && lines[i].trim()) t.push(lines[i++]);
+      out.push(table(t, names));
+      continue;
+    }
     if (isList(line)) {
       const ordered = /^\s*\d/.test(line);
       const l = [];
@@ -63,7 +95,7 @@ function blocks(text, names) {
       continue;
     }
     const p = [];
-    while (i < lines.length && lines[i].trim() && !isList(lines[i]) && !/^(#{1,6}\s|>)/.test(lines[i])) p.push(lines[i++]);
+    while (i < lines.length && lines[i].trim() && !isList(lines[i]) && !isTable(i) && !/^(#{1,6}\s|>)/.test(lines[i])) p.push(lines[i++]);
     out.push(`<p>${p.map((l) => inline(l, names)).join("<br>")}</p>`);
   }
   return out.join("");
