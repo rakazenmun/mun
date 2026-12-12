@@ -9,8 +9,10 @@ import { send } from "./bus.js";
 const LIMIT = 60000;
 const lima = path.join(store.home, "lima");
 const distro = "Ubuntu";
-const state = { status: "off", error: "", used: 0, vm: 0, boxes: [] };
+const state = { status: "off", error: "", pct: null, used: 0, vm: 0, boxes: [] };
+const ups = new Map();
 let starting = null;
+let stopper = null;
 let ticker = null;
 let step = "";
 
@@ -92,8 +94,18 @@ function sh(args, { signal, timeout = 120000, on: kill, bin } = {}) {
   });
 }
 
+function guard() {
+  stopper ||= new AbortController();
+  return AbortSignal.any([stopper.signal, AbortSignal.timeout(1800000)]);
+}
+
+export function cancel() {
+  stopper?.abort();
+}
+
 async function must(args, opts) {
   const res = await sh(args, opts);
+  if (res.stopped) throw new Error("stopped");
   if (res.code !== 0) throw new Error(res.both.trim().split("\n").slice(-3).join("\n") || `exit code ${res.code}`);
   return res.out;
 }
@@ -102,15 +114,24 @@ async function must(args, opts) {
 async function getLima() {
   if (fs.existsSync(limactl())) return;
   step = "downloading Lima, the tool that runs the Linux VM";
-  set({ status: "downloading", error: "" });
-  const rel = await (await fetch("https://api.github.com/repos/lima-vm/lima/releases/latest")).json();
+  set({ status: "downloading", error: "", pct: 0 });
+  const rel = await (await fetch("https://api.github.com/repos/lima-vm/lima/releases/latest", { signal: guard() })).json();
   const arch = process.arch === "arm64" ? "arm64" : "x86_64";
   const asset = rel.assets?.find((a) => a.name.endsWith(`-Darwin-${arch}.tar.gz`) && a.name.startsWith("lima-"));
   if (!asset) throw new Error("Couldn't find the Lima download for this Mac.");
-  const res = await fetch(asset.browser_download_url);
+  const res = await fetch(asset.browser_download_url, { signal: guard() });
   if (!res.ok) throw new Error(`Couldn't download Lima (${res.status}).`);
+  const total = Number(res.headers.get("content-length")) || 0;
+  const parts = [];
+  let got = 0;
+  for await (const c of res.body) {
+    parts.push(c);
+    got += c.length;
+    const pct = total ? Math.floor((got / total) * 100) : null;
+    if (pct !== state.pct) set({ pct });
+  }
   const file = path.join(os.tmpdir(), asset.name);
-  fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+  fs.writeFileSync(file, Buffer.concat(parts));
   fs.mkdirSync(lima, { recursive: true });
   execFileSync("tar", ["-xzf", file, "-C", lima]);
   fs.rmSync(file, { force: true });
@@ -122,10 +143,10 @@ async function startVm() {
   const list = await sh(["list", "--json"], { bin: [limactl()] });
   const vm = list.out.split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l)).find((v) => v.name === "mun");
   if (vm?.status === "Running") return;
-  set({ status: "starting", error: "" });
+  set({ status: "starting", error: "", pct: null });
   const gb = Number(store.settings().vmMemory) || 2;
   const args = vm ? ["start", "--tty=false", "mun"] : ["start", "--tty=false", "--name=mun", "--vm-type=vz", `--memory=${gb}`, "--cpus=2", "--mount-writable", "template://default"];
-  await must(args, { bin: [limactl()], timeout: 900000 });
+  await must(args, { bin: [limactl()], timeout: 900000, signal: guard() });
 }
 
 // windows wsl
@@ -133,37 +154,42 @@ async function startWsl() {
   const list = await sh(["-l", "-q"], { bin: ["wsl.exe"] });
   if (!list.out.replace(/\0/g, "").split(/\r?\n/).map((s) => s.trim()).includes(distro)) {
     set({ status: "starting", error: "" });
-    const res = await sh(["--install", "-d", distro, "--no-launch"], { bin: ["wsl.exe"], timeout: 900000 });
+    const res = await sh(["--install", "-d", distro, "--no-launch"], { bin: ["wsl.exe"], timeout: 900000, signal: guard() });
     if (res.code !== 0) throw new Error("Windows needs WSL first. Open PowerShell as admin, run wsl --install, restart, then press Set Up again.");
   }
   const has = await sh(["-d", distro, "-u", "root", "--", "which", "podman"], { bin: ["wsl.exe"] });
-  if (has.code !== 0) await must(["-d", distro, "-u", "root", "--", "sh", "-c", "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq podman"], { bin: ["wsl.exe"], timeout: 900000 });
+  if (has.code !== 0) await must(["-d", distro, "-u", "root", "--", "sh", "-c", "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq podman"], { bin: ["wsl.exe"], timeout: 900000, signal: guard() });
 }
 
 export function ready() {
   if (state.status === "ready") return Promise.resolve();
   if (starting) return starting;
   starting = (async () => {
-    set({ status: "starting", error: "" });
+    stopper = new AbortController();
+    set({ status: "starting", error: "", pct: null });
     step = "starting the box engine";
     if (!process.env.MUN_BOX_ENGINE && process.platform === "darwin") await startVm();
     else if (!process.env.MUN_BOX_ENGINE && process.platform === "win32") await startWsl();
     else if (!engine()) throw new Error("Install Docker or Podman so mun can make boxes.");
-    const has = await sh(["image", "inspect", image()]);
+    const has = await sh(["image", "inspect", image()], { signal: guard() });
+    if (has.stopped) throw new Error("stopped");
     if (has.code !== 0) {
       step = "downloading the box image";
       set({ status: "pulling" });
-      await must(["pull", image()], { timeout: 900000 });
+      await must(["pull", image()], { timeout: 900000, signal: guard() });
     }
-    set({ status: "ready", error: "" });
+    set({ status: "ready", error: "", pct: null });
     watch();
   })()
     .catch((err) => {
-      const why = `Boxes aren't ready. mun couldn't finish ${step}: ${err.message}`;
-      set({ status: "error", error: why });
+      const why = stopper?.signal.aborted ? "You cancelled the box setup." : err.name === "TimeoutError" || err.message === "stopped" ? `Boxes aren't ready. ${step} took over 30 minutes, so mun stopped it.` : `Boxes aren't ready. mun couldn't finish ${step}: ${err.message}`;
+      set({ status: "error", error: why, pct: null });
       throw new Error(why);
     })
-    .finally(() => (starting = null));
+    .finally(() => {
+      starting = null;
+      stopper = null;
+    });
   return starting;
 }
 
@@ -173,12 +199,13 @@ async function build() {
   const dir = path.join(store.home, "desktop");
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, "Dockerfile"), recipe);
-  set({ status: "building" });
+  set({ status: "building", pct: null });
   try {
-    await must(["build", "-t", desk(), inside(dir)], { timeout: 1800000 });
+    await must(["build", "-t", desk(), inside(dir)], { timeout: 1800000, signal: guard() });
   } catch (err) {
-    throw new Error(`mun couldn't build the screen image: ${err.message}`);
+    throw new Error(stopper?.signal.aborted ? "You cancelled building the screen." : `mun couldn't build the screen image: ${err.message}`);
   } finally {
+    stopper = null;
     set({ status: "ready" });
   }
 }
@@ -195,14 +222,23 @@ function base(agent) {
   return args;
 }
 
-async function up(agent) {
+function up(agent) {
+  if (!ups.has(agent.id)) ups.set(agent.id, start(agent).finally(() => ups.delete(agent.id)));
+  return ups.get(agent.id);
+}
+
+async function rows(agent) {
+  const now = await sh(["ps", "-a", "--filter", `label=mun.agent=${agent.id}`, "--format", "{{.Names}} {{.State}}"], { timeout: 20000 });
+  return now.out.split("\n").map((l) => l.trim().split(/\s+/)).filter((r) => r[0]);
+}
+
+async function start(agent) {
   if (process.platform === "darwin" && !agent.folder.startsWith(os.homedir())) throw new Error("On a Mac, boxes can only use folders inside your home folder.");
   await ready();
   const want = name(agent);
-  const now = await sh(["ps", "-a", "--filter", `label=mun.agent=${agent.id}`, "--format", "{{.Names}} {{.State}}"]);
-  const rows = now.out.split("\n").map((l) => l.trim().split(/\s+/)).filter((r) => r[0]);
-  for (const [n] of rows) if (n !== want) await sh(["rm", "-f", n]);
-  const mine = rows.find((r) => r[0] === want);
+  const all = await rows(agent);
+  for (const [n] of all) if (n !== want) await sh(["rm", "-f", n]);
+  const mine = all.find((r) => r[0] === want);
   if (!mine && agent.screen) await build();
   if (!mine) await must(["run", "-d", "--name", want, "--network", "none", ...base(agent), ...(agent.screen ? [desk(), "sh", "-c", startDesk] : [image(), "sleep", "infinity"])]);
   else if (!/running|up/i.test(mine[1] || "")) await must(["start", want]);
@@ -350,7 +386,8 @@ export async function input(agent, ev) {
 export async function watchScreen(agent, res) {
   let s = streams.get(agent.id);
   if (!s) {
-    const n = await up(agent);
+    const n = name(agent);
+    if (state.status !== "ready" || !(await rows(agent)).some((r) => r[0] === n && /running|up/i.test(r[1] || ""))) throw new Error("The screen isn't running yet.");
     const cmd = engine();
     const child = spawn(cmd[0], [...cmd.slice(1), "exec", n, "ffmpeg", "-loglevel", "quiet", "-f", "x11grab", "-framerate", "4", "-video_size", `${W}x${H}`, "-i", ":1", "-vf", "scale=960:600", "-f", "mjpeg", "-q:v", "7", "-"], { windowsHide: true });
     s = { child, views: new Set(), buf: Buffer.alloc(0) };

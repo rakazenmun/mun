@@ -75,6 +75,7 @@ export function start({ port = 4747 } = {}) {
       local: local.info(),
       box: box.info(),
     })],
+    ["POST", /^\/api\/box\/cancel$/, () => (box.cancel(), box.info())],
     ["POST", /^\/api\/box$/, () => {
       box.ready().catch(() => {});
       return box.info();
@@ -268,7 +269,7 @@ export function start({ port = 4747 } = {}) {
       if (url.searchParams.get("token") !== token) return json(res, 401, { error: "Reload the page." });
       const a = store.getAgentData(scr[1]);
       if (!a?.screen || !box.on()) return json(res, 404, { error: "This agent has no screen." });
-      return box.watchScreen(a, res).catch((err) => (res.headersSent ? res.end() : json(res, 500, { error: err.message })));
+      return box.watchScreen(a, res).catch((err) => (res.headersSent ? res.end() : json(res, 503, { error: err.message })));
     }
 
     if (url.pathname.startsWith("/api/")) {

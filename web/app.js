@@ -266,7 +266,8 @@ function eventHtml(e) {
   if (e.type === "text") return `<div class="ev-text md" data-n="${e.n}">${md(e.text)}</div>`;
   if (e.type === "tool") {
     const r = e.status === "done" && e.note ? e.note : results[e.status] || e.status;
-    return `<details class="ev-tool ${e.status}" data-n="${e.n}"><summary><span class="k">${verbs[e.name] || e.name}</span><span class="what mono">${esc(e.label)}</span><span class="r">${esc(r)}</span></summary>${e.output ? `<pre>${esc(e.output)}</pre>` : ""}</details>`;
+    const wait = e.status === "running" && ["computer", "run_command"].includes(e.name) && app.settings.boxes ? `<div class="box-wait">${setting(app.box) ? boxBar(app.box) : ""}</div>` : "";
+    return `<details class="ev-tool ${e.status}" data-n="${e.n}"><summary><span class="k">${verbs[e.name] || e.name}</span><span class="what mono">${esc(e.label)}</span><span class="r">${esc(r)}</span></summary>${e.output ? `<pre>${esc(e.output)}</pre>` : ""}</details>${wait}`;
   }
   if (e.type === "msg") {
     const me = agentById(app.live?.id)?.name || "";
@@ -306,7 +307,7 @@ function livePage(id) {
     <div class="live ${a.screen && app.settings.boxes ? "has-screen" : ""}">
       <div class="feed" id="feed"><div class="ev-note">Loading…</div></div>
       <div class="panel">
-        ${a.screen && app.settings.boxes ? `<div class="box"><h3>Screen<span class="screen-ctl">${screenCtl(a)}</span></h3><div class="screen ${a.held ? "held" : ""}" tabindex="0"><img alt="" src="/api/agents/${a.id}/screen?token=${token}"></div><div class="muted" id="screen-note">${screenNote(a)}</div></div>` : ""}
+        ${a.screen && app.settings.boxes ? `<div class="box"><h3>Screen<span class="screen-ctl">${screenCtl(a)}</span></h3><div class="screen ${a.held ? "held" : ""}" tabindex="0" data-off="${esc(a.name)}'s screen starts the first time it uses it."><img alt="" src="/api/agents/${a.id}/screen?token=${token}"></div><div class="muted" id="screen-note">${screenNote(a)}</div></div>` : ""}
         <div class="box"><h3>Setup<button class="link" data-act="edit-agent">Edit</button></h3><div>${a.role ? esc(a.role) : `<span class="muted">No role yet</span>`}</div></div>
         <div class="box"><h3>Cost<span class="muted">Thinking: ${thinks[a.think] || "Medium"}</span></h3><div id="spend"><span class="muted">Loading…</span></div></div>
         <div class="box"><h3>Folder</h3><div class="muted mono path" title="${esc(a.folder)}">${esc(short(a.folder))}</div><div class="files" id="files" style="margin-top:8px"></div></div>
@@ -634,17 +635,27 @@ async function routerModels(keyId) {
   pick.innerHTML = list.length ? list.map((m) => `<option ${m === want ? "selected" : ""}>${esc(m)}</option>`).join("") : `<option value="">No models yet</option>`;
 }
 
+const setting = (b) => ["starting", "downloading", "pulling", "building"].includes(b.status);
+
+function boxStep(b) {
+  return {
+    off: "Starting…",
+    starting: app.box.system === "darwin" ? "Starting the Linux VM. The first time, this downloads about 1 GB…" : "Starting the box engine…",
+    downloading: `Downloading Lima${b.pct == null ? "" : ` ${b.pct}%`}…`,
+    pulling: "Downloading the box image…",
+    building: "Building the screen. The first time takes a few minutes…",
+  }[b.status];
+}
+
+function boxBar(b) {
+  return `<div class="meter ${b.pct == null ? "busy" : ""}"><span style="width:${b.pct ?? 30}%"></span></div><div class="muted">${esc(boxStep(b) || "")}</div>`;
+}
+
 function boxHtml() {
   const b = app.box;
   if (!app.settings.boxes) return `<span class="muted">Off. Commands run on this computer and need your OK each time.</span>`;
-  const line = {
-    off: "Starting…",
-    starting: "Starting the Linux VM…",
-    downloading: "Downloading Lima…",
-    pulling: "Downloading the box image…",
-    ready: `Ready. ${b.boxes.length} box${b.boxes.length === 1 ? "" : "es"} running. Commands run without asking; the internet needs your OK.`,
-    error: b.error,
-  }[b.status];
+  if (setting(b)) return `<div class="grow">${boxBar(b)}</div><button class="btn small" data-act="box-cancel">Cancel</button>`;
+  const line = b.status === "ready" ? `Ready. ${b.boxes.length} box${b.boxes.length === 1 ? "" : "es"} running. Commands run without asking; the internet needs your OK.` : b.status === "error" ? b.error : boxStep(b);
   return `<span class="grow ${b.status === "error" ? "danger" : ""}">${esc(line || "")}</span>${b.status === "error" ? `<button class="btn small" data-act="box-setup">Try Again</button>` : ""}`;
 }
 
@@ -860,6 +871,8 @@ function onEvent(p) {
     app.box = p.box;
     const row = document.getElementById("box");
     if (row) row.innerHTML = boxHtml();
+    for (const w of document.querySelectorAll(".box-wait")) w.innerHTML = setting(p.box) ? boxBar(p.box) : "";
+    if (p.box.status === "ready") retryScreen();
     return;
   }
   if (p.op === "local") {
@@ -1081,6 +1094,7 @@ document.addEventListener("click", async (ev) => {
     }
     else if (act === "screen") await api("POST", `/api/agents/${app.view.split("/")[1]}/screen/control`, { on: el.dataset.on === "1" });
     else if (act === "box-setup") app.box = await api("POST", "/api/box");
+    else if (act === "box-cancel") app.box = await api("POST", "/api/box/cancel");
     else if (act === "review") showRequest();
     else if (act === "answer") {
       const rid = el.parentElement.dataset.req;
@@ -1281,6 +1295,16 @@ document.addEventListener("change", async (ev) => {
   attach(ev.target.form, [...ev.target.files]);
   ev.target.value = "";
 });
+
+function retryScreen() {
+  const img = $(".screen img");
+  if (!img?.closest(".off")) return;
+  img.closest(".screen").classList.remove("off");
+  img.src = img.src.replace(/&t=\d+$/, "") + `&t=${Date.now()}`;
+}
+
+document.addEventListener("error", (ev) => ev.target.matches?.(".screen img") && ev.target.closest(".screen").classList.add("off"), true);
+setInterval(retryScreen, 5000);
 
 const screenAt = (ev) => {
   const img = ev.target.closest(".screen.held img");
