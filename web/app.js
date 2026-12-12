@@ -1375,6 +1375,7 @@ document.addEventListener("submit", async (ev) => {
       const text = [data.text.trim(), ...app.tray.filter((t) => t.kind === "paste").map((t) => t.text)].filter(Boolean).join("\n\n");
       const files = app.tray.filter((t) => t.id).map((t) => t.id);
       form.querySelector("textarea").value = "";
+      fit(form.querySelector("textarea"));
       app.tray = [];
       $(".tray", form).innerHTML = "";
       await api("POST", "/api/chat", { to, text, files, project: kind === "say" ? agentById(app.live.id).project : app.project });
@@ -1429,12 +1430,17 @@ document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && !sheet.hidden && !sheet.dataset.req) closeSheet();
 });
 
+function fit(box = $(".composer textarea", main)) {
+  if (!box) return;
+  box.style.height = "";
+  if (box.value) box.style.height = box.scrollHeight + "px";
+}
+
 document.addEventListener("input", (ev) => {
-  if (ev.target.matches(".composer textarea")) {
-    ev.target.style.height = "auto";
-    ev.target.style.height = ev.target.scrollHeight + "px";
-  }
+  if (ev.target.matches(".composer textarea")) fit(ev.target);
 });
+
+addEventListener("resize", () => fit());
 
 document.addEventListener("paste", (ev) => {
   if (!ev.target.matches(".composer textarea")) return;
