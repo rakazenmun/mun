@@ -48,7 +48,7 @@ const recipe = `FROM docker.io/library/debian:bookworm-slim
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends xvfb openbox xdotool ffmpeg imagemagick firefox-esr xterm fonts-dejavu-core ca-certificates curl git python3 nodejs npm && rm -rf /var/lib/apt/lists/*
 ENV DISPLAY=:1
 `;
-const startDesk = "rm -f /tmp/.X1-lock /tmp/.X11-unix/X1; Xvfb :1 -screen 0 1280x800x24 -nolisten tcp -s 0 -dpms & for i in $(seq 150); do xdotool getdisplaygeometry >/dev/null 2>&1 && break; sleep 0.2; done; openbox & xterm & exec sleep infinity";
+const startDesk = "rm -f /tmp/.X1-lock /tmp/.X11-unix/X1; Xvfb :1 -screen 0 1280x800x24 -nolisten tcp -s 0 -dpms & for i in $(seq 150); do xdotool getdisplaygeometry >/dev/null 2>&1 && break; sleep 0.2; done; openbox & while true; do xterm; sleep 1; done";
 export const W = 1280;
 export const H = 800;
 const mem = () => Math.round((Number(store.settings().boxMemory) || 1) * 1024);
