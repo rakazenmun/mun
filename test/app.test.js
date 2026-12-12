@@ -211,7 +211,7 @@ test("the edit sheet saves screen and full access together", async () => {
   await api("DELETE", `/api/agents/${a.id}`);
 });
 
-test("everyone goes to the lead and the others step in only when it's their part", async () => {
+test("the router wakes the lead only when it's unclear and the others only for their part", async () => {
   mock.queue.anthropic.length = 0;
   for (const a of (await api("GET", "/api/state")).body.agents) await api("DELETE", `/api/agents/${a.id}`);
   const key = (await api("GET", "/api/state")).body.keys.find((k) => !k.local && !k.fixed);
@@ -225,9 +225,9 @@ test("everyone goes to the lead and the others step in only when it's their part
 
   mock.queue.check = (body) => {
     const text = body.messages[0].content;
-    const names = [...text.matchAll(/^- (\w+):/gm)].map((m) => m[1]);
+    const names = [...text.matchAll(/^- (\w+)/gm)].map((m) => m[1]);
     const from = text.match(/Newest message, from (\w+)/)[1];
-    const yes = { Boss: "Planner", Planner: "Builder" }[from];
+    const yes = { user: "Boss", Boss: "Planner", Planner: "Builder" }[from];
     return "Sure.\n" + JSON.stringify({ agents: names.map((name) => ({ name, step_in: name === yes, reason: name === yes ? "their turn" : "not needed" })) });
   };
   mock.queue.by = {
@@ -250,16 +250,32 @@ test("everyone goes to the lead and the others step in only when it's their part
   assert.ok(quietLog.length >= 3 && quietLog.every((e) => e.kind === "skip"));
   assert.equal((await api("GET", `/api/agents/${quiet.id}`)).body.events.length, 0);
   const bossLog = (await api("GET", `/api/agents/${boss.id}/log`)).body.log.map((e) => e.kind);
-  assert.deepEqual(bossLog, ["msg", "msg", "skip", "skip"]);
+  assert.deepEqual(bossLog, ["join", "msg", "msg", "skip", "skip"]);
   const builderIn = (await api("GET", `/api/agents/${builder.id}`)).body.events.filter((e) => e.type === "msg" && e.dir === "in").map((e) => e.from);
   assert.deepEqual(builderIn, ["user", "Boss", "Planner"]);
   assert.deepEqual(Object.values(mock.queue.by).map((q) => q.length), [0, 0, 0]);
   const routes = (await api("GET", "/api/router")).body.log.slice(-4);
-  assert.deepEqual(routes.map((r) => r.decisions.filter((d) => d.yes).map((d) => d.name).join()), ["", "Planner", "Builder", ""]);
+  assert.deepEqual(routes.map((r) => r.decisions.filter((d) => d.yes).map((d) => d.name).join()), ["Boss", "Planner", "Builder", ""]);
   assert.equal(routes[1].model, "claude-test");
   assert.ok(routes[1].decisions.find((d) => d.name === "Quiet").reason === "not needed");
   assert.ok(quietLog.some((e) => e.text === "Router: stays quiet. not needed"));
   mock.queue.by = {};
+
+  const asked = [];
+  mock.queue.check = (body) => {
+    const text = body.messages[0].content;
+    asked.push(text);
+    const names = [...text.matchAll(/^- (\w+)/gm)].map((m) => m[1]);
+    return JSON.stringify({ agents: names.map((name) => ({ name, step_in: false, reason: "nothing to do" })) });
+  };
+  const seen = (await api("GET", `/api/agents/${boss.id}`)).body.events.length;
+  const count = (await api("GET", "/api/router")).body.log.length;
+  await api("POST", "/api/chat", { to: "everyone", text: "thanks all" });
+  await until(async () => (await api("GET", "/api/router")).body.log.length > count);
+  assert.equal((await api("GET", `/api/agents/${boss.id}`)).body.events.length, seen);
+  assert.match(asked[0], /- Boss \(lead\): talks to the user/);
+  assert.match(asked[0], /No one stepping in is a fine answer/);
+  assert.match(asked[0], /unclear whose part it is, Boss, the lead, steps in/);
 });
 
 test("pause holds an agent at its next step and stop kills a running command", async () => {

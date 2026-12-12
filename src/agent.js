@@ -246,15 +246,13 @@ export function post({ from, to, text, hop = 0, room = false, files = [], projec
   send({ op: "chat", msg });
   if (target === "everyone" && from === "user") {
     talk[project] = 0;
-    const head = lead(project);
-    if (head) deliver(head, msg);
-    const rest = members(project).filter((r) => r !== head);
-    const called = named(msg.text, rest);
+    const all = members(project);
+    const called = all.length === 1 ? all : named(msg.text, all);
     for (const r of called) {
       for (const m of r.heard.splice(0)) deliver(r, m, true);
       deliver(r, msg);
     }
-    const others = rest.filter((r) => !called.includes(r));
+    const others = all.filter((r) => !called.includes(r));
     for (const r of others) hear(r, msg);
     route(msg, others);
     return msg;
@@ -366,7 +364,7 @@ async function decide(msg, list) {
     if (over(head)) return quiet("The budget is used up, so no one stepped in.");
     const chat = store.chatLog().filter((m) => m.room && m.id !== msg.id && store.inProject(m, msg.project)).slice(-20).map((m) => `${m.from} to ${m.to}: ${m.text}`).join("\n");
     const system = "You route messages in mun, where several AI agents share a group chat with the user. For each agent listed, decide whether the newest message needs that agent to act right now.";
-    const text = `Agents:\n${list.map((r) => `- ${r.data.name}: ${r.data.role || "no role given"}`).join("\n")}\n\n${head.data.name} is the lead and answers the user.\n\nThe chat so far:\n${chat || "(nothing yet)"}\n\nNewest message, from ${msg.from} to ${msg.to}:\n${msg.text}\n\nAn agent steps in only if the newest message needs something its role does, no one has done it yet, and it is its turn. If another agent's part has to come first, or someone else is already on it, it stays quiet.\n\nAnswer with JSON only, one entry per agent: {"agents":[{"name":"...","step_in":true,"reason":"one short line"}]}`;
+    const text = `Agents:\n${list.map((r) => `- ${r.data.name}${r === head ? " (lead)" : ""}: ${r.data.role || "no role given"}`).join("\n")}\n\nThe chat so far:\n${chat || "(nothing yet)"}\n\nNewest message, from ${msg.from} to ${msg.to}:\n${msg.text}\n\nAn agent steps in only if the newest message needs something its role does, no one has done it yet, and it is its turn. If another agent's part has to come first, or someone else is already on it, it stays quiet. No one stepping in is a fine answer when nothing needs doing.${list.includes(head) ? ` If the message needs an answer but it's unclear whose part it is, ${head.data.name}, the lead, steps in. Otherwise the lead stays quiet like everyone else.` : ""}\n\nAnswer with JSON only, one entry per agent: {"agents":[{"name":"...","step_in":true,"reason":"one short line"}]}`;
     const start = Date.now();
     const names = list.map((r) => r.data.name);
     const schema = { type: "object", properties: { agents: { type: "array", items: { type: "object", properties: { name: { type: "string", enum: names }, step_in: { type: "boolean" }, reason: { type: "string" } }, required: ["name", "step_in", "reason"], additionalProperties: false } } }, required: ["agents"], additionalProperties: false };
@@ -453,7 +451,7 @@ function systemPrompt(r) {
       ? `Your folder is ${a.folder}. Paths you give are relative to it. The user gave you full access, so commands, websites and files outside your folder run without asking. Be careful with anything you can't undo.`
       : `Your folder is ${a.folder}. Work inside it. Paths you give are relative to it. Anything outside it (other files, websites, every shell command) needs the user's permission and may be denied, so give a short honest reason and work around a no.`,
     `An [agents] line tells you which other agents are around and who the lead is. It comes again whenever that changes.`,
-    `When the user writes to everyone, the lead answers first. The other agents read along and step in when their part is needed. If you are the lead, reply to 'everyone' so they see it.`,
+    `When the user writes to everyone, a router picks who steps in. The lead steps in when it's unclear whose part it is. Everyone else reads along. Reply to 'everyone' when the others should see it.`,
     `Messages reach you as [chat] lines. Answer with send_message: to 'user' for the person using mun, an agent's name for that agent, or 'everyone'. A step with only send_message ends your turn, so send it once your work is done or when you need an answer. If the user wrote to you and you end with plain text without sending anything, that text goes to them.`,
     `The user keeps a task board. A task for you arrives as a chat message with its id. Move it to doing with update_task when you start and to done when you finish. Use add_task to hand work to another agent and list_tasks to see the board.`,
     `Write messages people can skim: lead with the point, then short paragraphs or a markdown list. Give each assignment its own list item that starts with the agent's name in bold. Put paths, file names, commands and formulas in backticks. Put a rule or warning on its own line at the end.`,

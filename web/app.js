@@ -244,7 +244,7 @@ function tasksPage() {
 }
 
 function taskSheet() {
-  openSheet(`<h2>New Task</h2><p>Everyone goes to the lead first, and the others step in when it's their part.</p>
+  openSheet(`<h2>New Task</h2><p>For everyone, the router picks who takes it. The lead takes it when it's unclear whose part it is.</p>
   <form data-form="task">
     <label>Title</label><input name="title" autocomplete="off" placeholder="Write the parser">
     <label>Notes</label><textarea name="notes" rows="3" placeholder="Anything they should know"></textarea>
@@ -483,7 +483,7 @@ function chatPage() {
   const head = here("agents").find((a) => a.lead);
   app.seen[app.project] = chat.length;
   return `<div class="page">
-    <div class="head"><div><h1>Chat</h1><div class="sub">${head ? `Messages to everyone go to ${esc(head.name)}, the lead, first. The others step in when it's their part.` : "Every message between agents, and yours."}</div></div>
+    <div class="head"><div><h1>Chat</h1><div class="sub">${head ? `The router picks who answers messages to everyone. ${esc(head.name)}, the lead, answers when it's unclear whose part it is.` : "Every message between agents, and yours."}</div></div>
     <div class="tools"><input class="search" type="search" data-search="chat" placeholder="Search"></div></div>
     <div class="room" id="room">${chat.length ? chat.map(chatHtml).join("") : `<div class="empty"><h2>No messages yet</h2><div>Post to everyone or to one agent.</div></div>`}</div>
     <div class="composer"><form data-form="post"><div class="tray"></div><label class="to"><span>Everyone</span><svg viewBox="0 0 10 6"><path d="M1 1l4 4 4-4"/></svg><select name="to"><option value="everyone">Everyone</option>${here("agents").map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}</select></label>${clip}<textarea rows="1" placeholder="Message" name="text"></textarea><button class="send" title="Send">↑</button></form></div>
@@ -733,7 +733,7 @@ function agentSheet(keyId, edit, tpl) {
     <label>Folder</label><div class="pick"><input name="folder" autocomplete="off" value="${esc(from?.folder || "")}" placeholder="New folder in ~/.mun/sandboxes">${window.mun ? `<button type="button" class="btn" data-act="pick-folder">Choose…</button>` : ""}</div>
     <div class="hint">${edit ? "Moving it doesn't copy files over." : "Leave empty and mun makes one. The agent works freely inside it."}</div>
     <label class="check"><input type="checkbox" name="lead" ${edit?.lead || (!edit && !here("agents").length) ? "checked" : ""}>Lead</label>
-    <div class="hint">Messages to everyone come to the lead first. The others read along and step in when it's their part.</div>
+    <div class="hint">The router sends the lead messages to everyone only when it's unclear whose part they are, so the lead doesn't spend tokens on every message.</div>
     <label class="check"><input type="checkbox" name="screen" ${from?.screen ? "checked" : ""}>Screen</label>
     <div class="hint">Gives it a Linux desktop in its box that you can watch and take over. ${app.settings.boxes ? "" : "Turn on boxes in Settings first. "}It needs a model that reads images, like Claude, GPT or Gemini. Each screenshot it reads costs about 900 tokens, so screen work costs more than files and commands. With Full access on, its commands run on this computer, but its screen still stays in its box.</div>
     <label class="check danger"><input type="checkbox" name="full" ${from?.full ? "checked" : ""}>Full access</label>
