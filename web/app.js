@@ -305,7 +305,7 @@ function livePage(id) {
   if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
   return `<div class="page">
     <div class="head sticky"><div><h1><span data-agent="${a.id}" title="Double-click to edit">${esc(a.name)}</span> <span id="live-pill">${pill(a.status, a.until)}</span>${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</h1><div class="sub mono">${esc(a.model)} · ${esc(names[a.provider] || "")}</div></div>
-    <div class="tools"><span class="ctl" data-ctl="${a.id}">${controls(a)}</span><a class="btn" href="#/agent/${a.id}/log">Log</a><button class="btn" data-act="edit-agent">Edit</button><button class="btn" data-act="save-tpl">Save as Template</button><button class="btn" data-act="clear">Clear</button><button class="btn red" data-act="del-agent">Delete</button></div></div>
+    <div class="tools"><span class="ctl" data-ctl="${a.id}">${controls(a)}</span><a class="btn" href="#/agent/${a.id}/log">Log</a><button class="btn" data-act="actions">Actions <span class="caret">▾</span></button></div></div>
     <div class="split ${a.screen && app.settings.boxes ? "has-screen" : ""}">
       <div class="feed" id="feed"><div class="ev-note">Loading…</div></div>
       <div class="panel">
@@ -1224,6 +1224,9 @@ document.addEventListener("click", async (ev) => {
     else if (act === "menu") {
       const box = el.getBoundingClientRect();
       menu(id, box.right - 160, box.bottom + 4);
+    } else if (act === "actions") {
+      const box = el.getBoundingClientRect();
+      actions(id, box.right - 180, box.bottom + 4);
     }
     else if (act === "close") closeSheet();
     else if (act === "pick-folder") {
@@ -1382,6 +1385,14 @@ document.addEventListener("submit", async (ev) => {
 });
 
 // menu
+function actions(id, x, y) {
+  const box = document.getElementById("menu");
+  box.innerHTML = `<button data-act="edit-agent" data-id="${id}">Edit…</button><button data-act="save-tpl" data-id="${id}">Save as Template…</button><button data-act="clear" data-id="${id}">Clear</button><hr><button class="red" data-act="del-agent" data-id="${id}">Delete</button>`;
+  box.hidden = false;
+  box.style.left = Math.min(x, innerWidth - box.offsetWidth - 8) + "px";
+  box.style.top = Math.min(y, innerHeight - box.offsetHeight - 8) + "px";
+}
+
 function menu(id, x, y) {
   const a = agentById(id);
   const box = document.getElementById("menu");
