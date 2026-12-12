@@ -271,7 +271,8 @@ async function start(agent) {
     }
   }
   else if (!/running|up/i.test(mine[1] || "")) await must(["start", want]);
-  if (agent.screen && state.screens[agent.id]?.stage !== "live") stage(agent.id, "ready");
+  const fresh = !/running|up/i.test(mine?.[1] || "");
+  if (agent.screen && (fresh || !["live", "error"].includes(state.screens[agent.id]?.stage))) stage(agent.id, "ready");
   return want;
 }
 
@@ -461,13 +462,13 @@ export async function watchScreen(agent, res) {
         for (const v of s.views) v.write(`--frame\r\ncontent-type: image/jpeg\r\ncontent-length: ${jpg.length}\r\n\r\n`), v.write(jpg), v.write("\r\n");
       }
     });
-    child.on("close", () => {
+    child.on("close", (code, sig) => {
       clearTimeout(late);
       streams.delete(agent.id);
       const why = tidy(s.err);
       if (s.seen || s.quit) stage(agent.id, "ready");
       else if (s.late) stage(agent.id, "error", `The screen didn't show a picture in 20 seconds.${why ? ` ${why}` : ""}`);
-      else stage(agent.id, "error", `The screen stream stopped before it showed anything. ${why || "It gave no reason."}`);
+      else stage(agent.id, "error", `The screen stream stopped before it showed anything (exit ${code ?? sig}). ${why || "It gave no reason."}`);
       for (const v of s.views) v.end();
     });
   }
