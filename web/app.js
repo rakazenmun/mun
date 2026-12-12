@@ -307,7 +307,7 @@ function livePage(id) {
     <div class="live ${a.screen && app.settings.boxes ? "has-screen" : ""}">
       <div class="feed" id="feed"><div class="ev-note">Loading…</div></div>
       <div class="panel">
-        ${a.screen && app.settings.boxes ? `<div class="box"><h3>Screen<span class="screen-ctl">${screenCtl(a)}</span></h3><div class="screen ${a.held ? "held" : ""} ${shown(a) ? "live" : ""}" tabindex="0" data-id="${a.id}"><img alt="" src="/api/agents/${a.id}/screen?token=${token}"><div class="screen-state">${screenState(a)}</div><span class="screen-live">Live</span></div><div class="muted" id="screen-note">${screenNote(a)}</div></div>` : ""}
+        ${a.screen && app.settings.boxes ? `<div class="box"><h3>Screen<span class="screen-ctl">${screenCtl(a)}</span></h3><div class="screen ${a.held ? "held" : ""} ${shown(a) ? "on" : ""}" tabindex="0" data-id="${a.id}"><img alt="" src="/api/agents/${a.id}/screen?token=${token}"><div class="screen-state">${screenState(a)}</div><span class="screen-live">Live</span></div><div class="muted" id="screen-note">${screenNote(a)}</div></div>` : ""}
         <div class="box"><h3>Setup<button class="link" data-act="edit-agent">Edit</button></h3><div>${a.role ? esc(a.role) : `<span class="muted">No role yet</span>`}</div></div>
         <div class="box"><h3>Cost<span class="muted">Thinking: ${thinks[a.think] || "Medium"}</span></h3><div id="spend"><span class="muted">Loading…</span></div></div>
         <div class="box"><h3>Folder</h3><div class="muted mono path" title="${esc(a.folder)}">${esc(short(a.folder))}</div><div class="files" id="files" style="margin-top:8px"></div></div>
@@ -356,7 +356,7 @@ function paintScreen() {
   const el = $(".screen[data-id]", main);
   const a = el && agentById(el.dataset.id);
   if (!a) return;
-  el.classList.toggle("live", shown(a));
+  el.classList.toggle("on", shown(a));
   $(".screen-state", el).innerHTML = screenState(a);
 }
 
@@ -1368,9 +1368,9 @@ function retryScreen() {
 document.addEventListener("error", (ev) => {
   if (!ev.target.matches?.(".screen img")) return;
   ev.target.closest(".screen").classList.add("off");
-  ev.target.closest(".screen").classList.remove("live");
+  ev.target.closest(".screen").classList.remove("on");
 }, true);
-document.addEventListener("load", (ev) => ev.target.matches?.(".screen img") && ev.target.closest(".screen").classList.add("live"), true);
+document.addEventListener("load", (ev) => ev.target.matches?.(".screen img") && ev.target.closest(".screen").classList.add("on"), true);
 setInterval(retryScreen, 5000);
 
 const screenAt = (ev) => {
