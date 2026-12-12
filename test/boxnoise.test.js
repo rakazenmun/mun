@@ -106,7 +106,15 @@ test("a stream that dies shows a red error with the reason", async () => {
   await new Promise((r) => setTimeout(r, 500));
   const now = fresh.info().screens.a1;
   assert.equal(now.stage, "error");
-  assert.match(now.error, /stopped before it showed anything. \[x11grab @ 0x1\] Cannot open display :1/);
+  assert.match(now.error, /stopped before it showed anything \(exit 1\). \[x11grab @ 0x1\] Cannot open display :1/);
+  const log = fresh.history();
+  assert.ok(log.some((e) => e.kind === "stream" && /^Stream started: .* exec mun-a1-\w+ ffmpeg/.test(e.text)));
+  const end = log.find((e) => e.text.startsWith("Stream ended"));
+  assert.equal(end.text, "Stream ended: exit 1, no picture");
+  assert.match(end.out, /Cannot open display :1, error 1/);
+  assert.ok(log.some((e) => e.kind === "cmd" && /run -d --name mun-a1/.test(e.text)));
+  await fresh.run(agent, "true");
+  assert.equal(fresh.info().screens.a1.stage, "error");
   fs.rmSync(path.join(home, "nostream"));
 });
 

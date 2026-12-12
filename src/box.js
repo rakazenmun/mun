@@ -20,12 +20,25 @@ export const info = () => ({ ...state, on: on(), system: process.platform });
 export const on = () => store.settings().boxes === true;
 export const used = () => state.used + state.vm;
 
+const journal = [];
+
+function note(kind, text, out = "") {
+  const entry = { at: Date.now(), kind, text: text.slice(0, 600), out: out.trim().slice(-4000) };
+  journal.push(entry);
+  if (journal.length > 400) journal.shift();
+  send({ op: "boxlog", entry });
+}
+
+export const history = () => journal;
+
 function set(patch) {
+  if (patch.status && patch.status !== state.status) note("step", `Boxes: ${patch.status}${patch.error ? `. ${patch.error}` : ""}`);
   Object.assign(state, patch);
   send({ op: "box", box: info() });
 }
 
 function stage(id, now, error = "") {
+  if (state.screens[id]?.stage !== now || error) note("screen", `Screen ${id}: ${now}${error ? `. ${error}` : ""}`);
   set({ screens: { ...state.screens, [id]: { stage: now, error } } });
 }
 
@@ -67,7 +80,7 @@ function inside(folder) {
   return m ? `/mnt/${m[1].toLowerCase()}/${m[2].replace(/\\/g, "/")}` : folder;
 }
 
-function sh(args, { signal, timeout = 120000, on: kill, bin } = {}) {
+function sh(args, { signal, timeout = 120000, on: kill, bin, quiet } = {}) {
   const cmd = bin || engine();
   return new Promise((done) => {
     const child = spawn(cmd[0], [...cmd.slice(1), ...args], { windowsHide: true });
@@ -90,9 +103,11 @@ function sh(args, { signal, timeout = 120000, on: kill, bin } = {}) {
     const timer = setTimeout(stop, timeout);
     signal?.addEventListener("abort", stop, { once: true });
     child.on("error", (e) => add(`\n${e.message}`, "err"));
+    const at = Date.now();
     child.on("close", (code) => {
       clearTimeout(timer);
       signal?.removeEventListener("abort", stop);
+      if (!quiet || code !== 0) note("cmd", `${[...cmd, ...args].join(" ")}  →  exit ${code ?? "killed"} in ${((Date.now() - at) / 1000).toFixed(1)}s`, code === 0 ? err : both);
       done({ code, out, err, both, stopped: !!signal?.aborted });
     });
   });
@@ -312,11 +327,11 @@ function bytes(s) {
 async function vm() {
   if (process.env.MUN_BOX_ENGINE) return 0;
   if (process.platform === "darwin") {
-    const res = await sh(["-axo", "rss=,command="], { bin: ["ps"] });
+    const res = await sh(["-axo", "rss=,command="], { bin: ["ps"], quiet: true });
     return res.out.split("\n").filter((l) => /Virtualization\.VirtualMachine/.test(l)).reduce((t, l) => t + Number(l.trim().split(/\s+/)[0]) * 1024, 0);
   }
   if (process.platform === "win32") {
-    const res = await sh(["-d", distro, "--", "free", "-b"], { bin: ["wsl.exe"] });
+    const res = await sh(["-d", distro, "--", "free", "-b"], { bin: ["wsl.exe"], quiet: true });
     const row = res.out.split("\n").find((l) => l.startsWith("Mem:"));
     return row ? Number(row.trim().split(/\s+/)[2]) || 0 : 0;
   }
@@ -325,7 +340,7 @@ async function vm() {
 
 export async function measure() {
   if (state.status !== "ready") return;
-  const res = await sh(["stats", "--no-stream", "--format", "{{.Name}}\t{{.MemUsage}}"], { timeout: 20000 });
+  const res = await sh(["stats", "--no-stream", "--format", "{{.Name}}\t{{.MemUsage}}"], { timeout: 20000, quiet: true });
   const boxes = res.out.split("\n").filter((l) => l.startsWith("mun-")).map((l) => {
     const [n, use] = l.split("\t");
     return { name: n, size: bytes(use) };
@@ -389,7 +404,7 @@ function moves(input) {
 
 export async function look(agent) {
   const n = await up(agent);
-  const res = await sh(["exec", n, "sh", "-c", "import -window root -resize 1024x640 -quality 70 jpg:- | base64 | tr -d '\\n'"], { timeout: 30000 });
+  const res = await sh(["exec", n, "sh", "-c", "import -window root -resize 1024x640 -quality 70 jpg:- | base64 | tr -d '\\n'"], { timeout: 30000, quiet: true });
   if (res.code !== 0 || !res.out) throw new Error(`Couldn't take a screenshot. ${res.err.trim().split("\n").at(-1) || "The screen may still be starting, so wait and try again."}`);
   return { type: "image/jpeg", data: res.out.trim() };
 }
@@ -438,7 +453,9 @@ export async function watchScreen(agent, res) {
     }
     const cmd = engine();
     const tag = `mun${Date.now()}`;
-    const child = spawn(cmd[0], [...cmd.slice(1), "exec", n, "ffmpeg", "-loglevel", "error", "-metadata", `comment=${tag}`, "-f", "x11grab", "-framerate", "4", "-video_size", `${W}x${H}`, "-i", ":1", "-vf", "scale=960:600", "-f", "mjpeg", "-q:v", "7", "-"], { windowsHide: true });
+    const args = [...cmd.slice(1), "exec", n, "ffmpeg", "-loglevel", "error", "-metadata", `comment=${tag}`, "-f", "x11grab", "-framerate", "4", "-video_size", `${W}x${H}`, "-i", ":1", "-vf", "scale=960:600", "-f", "mjpeg", "-q:v", "7", "-"];
+    note("stream", `Stream started: ${[cmd[0], ...args].join(" ")}`);
+    const child = spawn(cmd[0], args, { windowsHide: true });
     s = { child, tag, views: new Set(), buf: Buffer.alloc(0), err: "", seen: false };
     streams.set(agent.id, s);
     if (state.screens[agent.id]?.stage !== "error") stage(agent.id, "connecting");
@@ -462,7 +479,9 @@ export async function watchScreen(agent, res) {
         for (const v of s.views) v.write(`--frame\r\ncontent-type: image/jpeg\r\ncontent-length: ${jpg.length}\r\n\r\n`), v.write(jpg), v.write("\r\n");
       }
     });
+    child.on("error", (e) => (s.err += `\n${e.message}`));
     child.on("close", (code, sig) => {
+      note("stream", `Stream ended: exit ${code ?? sig}${s.seen ? "" : ", no picture"}${s.late ? ", stopped after 20 seconds" : ""}${s.quit ? ", nobody watching" : ""}`, s.err);
       clearTimeout(late);
       streams.delete(agent.id);
       const why = tidy(s.err);

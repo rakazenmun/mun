@@ -76,6 +76,7 @@ export function start({ port = 4747 } = {}) {
       box: box.info(),
     })],
     ["POST", /^\/api\/box\/cancel$/, () => (box.cancel(), box.info())],
+    ["GET", /^\/api\/box\/log$/, () => ({ log: box.history() })],
     ["POST", /^\/api\/box$/, () => {
       box.ready().catch(() => {});
       return box.info();

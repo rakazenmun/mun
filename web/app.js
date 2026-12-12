@@ -345,7 +345,7 @@ function screenState(a) {
   const wait = (text) => `<div class="meter busy"><span style="width:30%"></span></div><div>${esc(text)}</div>`;
   if (b.status === "error") return `<div class="danger">${esc(b.error)}</div><button class="btn small" data-act="box-setup">Try Again</button>`;
   if (setting(b)) return boxBar(b);
-  if (s.stage === "error") return `<div class="danger">${esc(s.error)}</div>`;
+  if (s.stage === "error") return `<div class="danger">${esc(s.error)}</div><a class="btn small" href="#/boxlog">Show Log</a>`;
   if (s.stage === "starting") return wait(`Starting ${a.name}'s desktop…`);
   if (s.stage === "ready" || s.stage === "connecting") return wait("Connecting to the screen…");
   if (s.stage === "live") return "";
@@ -679,7 +679,32 @@ function boxHtml() {
   if (!app.settings.boxes) return `<span class="muted">Off. Commands run on this computer and need your OK each time.</span>`;
   if (setting(b)) return `<div class="grow">${boxBar(b)}</div><button class="btn small" data-act="box-cancel">Cancel</button>`;
   const line = b.status === "ready" ? `Ready. ${b.boxes.length} box${b.boxes.length === 1 ? "" : "es"} running. Commands run without asking; the internet needs your OK.` : b.status === "error" ? b.error : boxStep(b);
-  return `<span class="grow ${b.status === "error" ? "danger" : ""}">${esc(line || "")}</span>${b.status === "error" ? `<button class="btn small" data-act="box-setup">Try Again</button>` : ""}`;
+  return `<span class="grow ${b.status === "error" ? "danger" : ""}">${esc(line || "")}</span>${b.status === "error" ? `<button class="btn small" data-act="box-setup">Try Again</button>` : ""}<a class="btn small" href="#/boxlog">Log</a>`;
+}
+
+// box log
+function boxLogPage() {
+  return `<div class="page">
+    <div class="head"><div><h1>Box Log</h1><div class="sub">Setup steps, box commands and their output, and every try to connect a screen.</div></div><div class="tools"><button class="btn" data-act="copy-boxlog">Copy All</button></div></div>
+    <div class="routes" id="boxlog"><div class="muted">Loading…</div></div>
+  </div>`;
+}
+
+function boxLogHtml(e) {
+  return `<div class="route"><div class="top"><span class="who"><b>${esc(e.kind)}</b></span><span class="muted">${new Date(e.at).toLocaleTimeString()}</span></div>
+    <div class="said mono">${esc(e.text)}</div>${e.out ? `<pre>${esc(e.out)}</pre>` : ""}</div>`;
+}
+
+const boxLogText = () => app.boxlog.map((e) => `[${new Date(e.at).toLocaleTimeString()}] ${e.kind}: ${e.text}${e.out ? `\n${e.out}` : ""}`).join("\n\n");
+
+function paintBoxLog() {
+  const box = document.getElementById("boxlog");
+  if (box) box.innerHTML = app.boxlog.length ? app.boxlog.slice().reverse().map(boxLogHtml).join("") : `<div class="empty"><h2>Nothing yet</h2><div>Box steps and commands show up here as they happen.</div></div>`;
+}
+
+async function loadBoxLog() {
+  app.boxlog = (await api("GET", "/api/box/log")).log;
+  paintBoxLog();
 }
 
 async function loadMemory() {
@@ -825,6 +850,9 @@ function render() {
   } else if (hash === "router") {
     main.innerHTML = routerPage();
     loadRoutes().catch((e) => toast(e.message));
+  } else if (hash === "boxlog") {
+    main.innerHTML = boxLogPage();
+    loadBoxLog().catch((e) => toast(e.message));
   }
   else {
     main.innerHTML = agentsPage();
@@ -889,6 +917,12 @@ function onEvent(p) {
     if (p.error) toast(p.error);
     if (app.view === "keys" || app.view === "local") loadOllama(p.keyId);
     return;
+  }
+  if (p.op === "boxlog") {
+    if (app.view !== "boxlog" || !app.boxlog) return;
+    app.boxlog.push(p.entry);
+    if (app.boxlog.length > 400) app.boxlog.shift();
+    return paintBoxLog();
   }
   if (p.op === "box") {
     app.box = p.box;
@@ -1119,6 +1153,10 @@ document.addEventListener("click", async (ev) => {
     else if (act === "screen") await api("POST", `/api/agents/${app.view.split("/")[1]}/screen/control`, { on: el.dataset.on === "1" });
     else if (act === "box-setup") app.box = await api("POST", "/api/box");
     else if (act === "box-cancel") app.box = await api("POST", "/api/box/cancel");
+    else if (act === "copy-boxlog") {
+      await navigator.clipboard.writeText(boxLogText());
+      toast("Copied the box log");
+    }
     else if (act === "review") showRequest();
     else if (act === "answer") {
       const rid = el.parentElement.dataset.req;
