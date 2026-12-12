@@ -221,6 +221,13 @@ function hold(key, model, until) {
   }, until - Date.now());
 }
 
+function toolsFor(r) {
+  const names = ["user", "everyone", ...members(pid(r)).filter((x) => x !== r).map((x) => x.data.name)];
+  return tools
+    .filter((t) => t.name !== "computer" || (r.data.screen && box.on()))
+    .map((t) => (t.name === "send_message" ? { ...t, params: { ...t.params, properties: { ...t.params.properties, to: { type: "string", enum: names } } } } : t));
+}
+
 // chat
 function who(name, p) {
   const n = String(name || "").trim().toLowerCase();
@@ -593,7 +600,8 @@ export async function wake(r) {
       setStatus(r, "working");
       return res;
     },
-    message: (to, text) => {
+    message: (name, text) => {
+      const to = String(name ?? "").trim() || r.back;
       if (!String(text ?? "").trim()) throw new Error("send_message needs some text.");
       if (!who(to, pid(r))) throw new Error(`No one is called '${to}'. Use 'user', 'everyone' or one of: ${members(pid(r)).map((x) => x.data.name).join(", ")}.`);
       post({ from: r.data.name, to, text, hop: r.hop + 1, room: r.room && who(to, pid(r)) === "user", project: pid(r) });
@@ -611,6 +619,9 @@ export async function wake(r) {
       }
       r.again = false;
       let told = false;
+      let failed = false;
+      let nudged = false;
+      let misses = 0;
       for (let i = 0; i < MAX_STEPS; i++) {
         await wait();
         capped = over(r);
@@ -620,7 +631,7 @@ export async function wake(r) {
           break run;
         }
         said = null;
-        const res = await api.step({ model: r.data.model, system: systemPrompt(r), history: r.history, tools: tools.filter((t) => t.name !== "computer" || (r.data.screen && box.on())), signal, on, think: r.data.think || "medium", cacheKey: r.data.id });
+        const res = await api.step({ model: r.data.model, system: systemPrompt(r), history: r.history, tools: toolsFor(r), signal, on, think: r.data.think || "medium", cacheKey: r.data.id });
         on("break");
         count(key, r.data.model, res.usage, r);
         if (res.notools && r.warned !== r.data.model) {
@@ -640,6 +651,10 @@ export async function wake(r) {
             updateEvent(r, said);
             log(r, { kind: "msg", dir: "out", from: r.data.name, to: who(r.back, pid(r)), text: said.text });
             r.last = `message to ${who(r.back, pid(r)) === "user" ? "you" : who(r.back, pid(r))}`;
+          } else if (failed && !told && !res.reply && !nudged) {
+            nudged = true;
+            api.addUser(r.history, "[mun] Your last tool call failed and nothing was sent. Fix it and try once more.");
+            continue;
           }
           break;
         }
@@ -650,12 +665,13 @@ export async function wake(r) {
           await wait();
           if (call.name === "send_message") {
             try {
-              const output = ctx.message(call.input?.to, call.input?.text);
-              addEvent(r, { type: "msg", dir: "out", from: r.data.name, to: who(call.input.to, pid(r)), text: String(call.input.text ?? "") });
-              log(r, { kind: "msg", dir: "out", from: r.data.name, to: who(call.input.to, pid(r)), text: String(call.input.text ?? "") });
+              const to = String(call.input?.to ?? "").trim() || r.back;
+              const output = ctx.message(to, call.input?.text);
+              addEvent(r, { type: "msg", dir: "out", from: r.data.name, to: who(to, pid(r)), text: String(call.input.text ?? "") });
+              log(r, { kind: "msg", dir: "out", from: r.data.name, to: who(to, pid(r)), text: String(call.input.text ?? "") });
               results.push({ id: call.id, name: call.name, output });
               told = true;
-              r.last = `message to ${who(call.input.to, pid(r)) === "user" ? "you" : who(call.input.to, pid(r))}`;
+              r.last = `message to ${who(to, pid(r)) === "user" ? "you" : who(to, pid(r))}`;
             } catch (err) {
               addEvent(r, { type: "error", text: clean(err.message) });
               log(r, { kind: "error", text: clean(err.message) });
@@ -681,7 +697,13 @@ export async function wake(r) {
           r.last = `${call.name.replace("_", " ")} ${tool.label}`.trim();
         }
         waiting = [];
+        failed = results.some((x) => x.isError);
+        misses = results.some((x) => x.isError && x.name === "send_message") ? misses + 1 : 0;
         api.addResults(r.history, results);
+        if (misses > 1) {
+          addEvent(r, { type: "error", text: `${r.data.name} failed to send a message twice in a row, so it stopped. Try again or pick a stronger model.` });
+          break;
+        }
         if (shots.length) {
           api.addUser(r.history, "[screen] The screenshot from your last action.", shots.slice(-1));
           prune(r.history);

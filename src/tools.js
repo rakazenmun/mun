@@ -45,8 +45,8 @@ export const tools = [
   },
   {
     name: "send_message",
-    description: "Post in the agent chat. 'to' is 'user' for the person using mun, another agent's name, or 'everyone'. This is the only way to reach other agents.",
-    params: { type: "object", properties: { to: { type: "string" }, text: { type: "string" } }, required: ["to", "text"] },
+    description: "Post in the agent chat. 'to' is 'user' for the person using mun, another agent's name, or 'everyone'. Leave 'to' out to answer whoever wrote to you. This is the only way to reach other agents.",
+    params: { type: "object", properties: { to: { type: "string" }, text: { type: "string" } }, required: ["text"] },
   },
   {
     name: "list_tasks",
