@@ -97,6 +97,7 @@ main { overflow-y: auto; height: 100vh; }
 .btn:disabled { opacity: 0.45; cursor: default; }
 .link { border: 0; background: none; color: var(--blue); cursor: pointer; padding: 0; }
 
+#live-pill { display: inline-flex; }
 .pill { font-size: 12px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; color: var(--ink2); }
 .pill.working { color: var(--green); }
 .pill.waiting { color: var(--orange); }
