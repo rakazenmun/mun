@@ -333,8 +333,15 @@ a.row:hover { background: var(--fill); }
 .meter.busy span { animation: busy 1.2s ease-in-out infinite; }
 @keyframes busy { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 .box-wait:not(:empty) { margin: 6px 2px 10px; }
-.screen.off img { visibility: hidden; }
-.screen.off::after { content: attr(data-off); position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink3); font-size: 13px; text-align: center; padding: 20px; }
+.screen:not(.live) img { visibility: hidden; }
+.screen-state { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; padding: 24px 40px; color: #ebebf5cc; font-size: 13px; text-align: center; }
+.screen-state .meter { width: 70%; background: #ffffff26; }
+.screen-state .muted { color: #ebebf599; }
+.screen-state .danger { color: #ff6961; overflow-wrap: anywhere; max-height: 100%; overflow: auto; }
+.screen.live .screen-state { display: none; }
+.screen-live { display: none; position: absolute; top: 8px; left: 8px; padding: 2px 8px 2px 18px; border-radius: 10px; background: #00000099; color: #fff; font-size: 11px; font-weight: 600; pointer-events: none; }
+.screen-live::before { content: ""; position: absolute; left: 7px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: #30d158; }
+.screen.live .screen-live { display: block; }
 .meter.small { display: inline-block; width: 90px; margin: 0; }
 input.num { width: 64px; margin: 0 6px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--ink); font: inherit; }
 form.row .btn { margin-left: 10px; }

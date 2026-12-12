@@ -307,7 +307,7 @@ function livePage(id) {
     <div class="live ${a.screen && app.settings.boxes ? "has-screen" : ""}">
       <div class="feed" id="feed"><div class="ev-note">Loading…</div></div>
       <div class="panel">
-        ${a.screen && app.settings.boxes ? `<div class="box"><h3>Screen<span class="screen-ctl">${screenCtl(a)}</span></h3><div class="screen ${a.held ? "held" : ""}" tabindex="0" data-off="${esc(a.name)}'s screen starts the first time it uses it."><img alt="" src="/api/agents/${a.id}/screen?token=${token}"></div><div class="muted" id="screen-note">${screenNote(a)}</div></div>` : ""}
+        ${a.screen && app.settings.boxes ? `<div class="box"><h3>Screen<span class="screen-ctl">${screenCtl(a)}</span></h3><div class="screen ${a.held ? "held" : ""} ${shown(a) ? "live" : ""}" tabindex="0" data-id="${a.id}"><img alt="" src="/api/agents/${a.id}/screen?token=${token}"><div class="screen-state">${screenState(a)}</div><span class="screen-live">Live</span></div><div class="muted" id="screen-note">${screenNote(a)}</div></div>` : ""}
         <div class="box"><h3>Setup<button class="link" data-act="edit-agent">Edit</button></h3><div>${a.role ? esc(a.role) : `<span class="muted">No role yet</span>`}</div></div>
         <div class="box"><h3>Cost<span class="muted">Thinking: ${thinks[a.think] || "Medium"}</span></h3><div id="spend"><span class="muted">Loading…</span></div></div>
         <div class="box"><h3>Folder</h3><div class="muted mono path" title="${esc(a.folder)}">${esc(short(a.folder))}</div><div class="files" id="files" style="margin-top:8px"></div></div>
@@ -335,6 +335,29 @@ async function loadLive(id) {
 
 function screenCtl(a) {
   return a.held ? `<button class="btn small blue" data-act="screen" data-on="0">Hand Back</button>` : `<button class="btn small" data-act="screen" data-on="1">Take Control</button>`;
+}
+
+const shown = (a) => app.box.screens?.[a.id]?.stage === "live";
+
+function screenState(a) {
+  const b = app.box;
+  const s = b.screens?.[a.id] || {};
+  const wait = (text) => `<div class="meter busy"><span style="width:30%"></span></div><div>${esc(text)}</div>`;
+  if (b.status === "error") return `<div class="danger">${esc(b.error)}</div><button class="btn small" data-act="box-setup">Try Again</button>`;
+  if (setting(b)) return boxBar(b);
+  if (s.stage === "error") return `<div class="danger">${esc(s.error)}</div>`;
+  if (s.stage === "starting") return wait(`Starting ${a.name}'s desktop…`);
+  if (s.stage === "ready" || s.stage === "connecting") return wait("Connecting to the screen…");
+  if (s.stage === "live") return "";
+  return `<div>${esc(a.name)}'s screen starts the first time it uses it.</div>`;
+}
+
+function paintScreen() {
+  const el = $(".screen[data-id]", main);
+  const a = el && agentById(el.dataset.id);
+  if (!a) return;
+  el.classList.toggle("live", shown(a));
+  $(".screen-state", el).innerHTML = screenState(a);
 }
 
 const screenNote = (a) => (a.held ? `You have control. ${esc(a.name)} waits until you hand it back.` : `${esc(a.name)}'s own desktop in its box. Not your screen.`);
@@ -872,6 +895,7 @@ function onEvent(p) {
     const row = document.getElementById("box");
     if (row) row.innerHTML = boxHtml();
     for (const w of document.querySelectorAll(".box-wait")) w.innerHTML = setting(p.box) ? boxBar(p.box) : "";
+    paintScreen();
     if (p.box.status === "ready") retryScreen();
     return;
   }
@@ -1303,7 +1327,12 @@ function retryScreen() {
   img.src = img.src.replace(/&t=\d+$/, "") + `&t=${Date.now()}`;
 }
 
-document.addEventListener("error", (ev) => ev.target.matches?.(".screen img") && ev.target.closest(".screen").classList.add("off"), true);
+document.addEventListener("error", (ev) => {
+  if (!ev.target.matches?.(".screen img")) return;
+  ev.target.closest(".screen").classList.add("off");
+  ev.target.closest(".screen").classList.remove("live");
+}, true);
+document.addEventListener("load", (ev) => ev.target.matches?.(".screen img") && ev.target.closest(".screen").classList.add("live"), true);
 setInterval(retryScreen, 5000);
 
 const screenAt = (ev) => {

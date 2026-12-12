@@ -9,7 +9,7 @@ import { send } from "./bus.js";
 const LIMIT = 60000;
 const lima = path.join(store.home, "lima");
 const distro = "Ubuntu";
-const state = { status: "off", error: "", pct: null, used: 0, vm: 0, boxes: [] };
+const state = { status: "off", error: "", pct: null, used: 0, vm: 0, boxes: [], screens: {} };
 const ups = new Map();
 let starting = null;
 let stopper = null;
@@ -23,6 +23,10 @@ export const used = () => state.used + state.vm;
 function set(patch) {
   Object.assign(state, patch);
   send({ op: "box", box: info() });
+}
+
+function stage(id, now, error = "") {
+  set({ screens: { ...state.screens, [id]: { stage: now, error } } });
 }
 
 const image = () => process.env.MUN_BOX_IMAGE || store.settings().boxImage || "docker.io/library/node:22-bookworm-slim";
@@ -223,7 +227,11 @@ function base(agent) {
 }
 
 function up(agent) {
-  if (!ups.has(agent.id)) ups.set(agent.id, start(agent).finally(() => ups.delete(agent.id)));
+  const fail = (err) => {
+    if (agent.screen) stage(agent.id, "error", err.message);
+    throw err;
+  };
+  if (!ups.has(agent.id)) ups.set(agent.id, start(agent).catch(fail).finally(() => ups.delete(agent.id)));
   return ups.get(agent.id);
 }
 
@@ -239,9 +247,11 @@ async function start(agent) {
   const all = await rows(agent);
   for (const [n] of all) if (n !== want) await sh(["rm", "-f", n]);
   const mine = all.find((r) => r[0] === want);
+  if (agent.screen && !/running|up/i.test(mine?.[1] || "")) stage(agent.id, "starting");
   if (!mine && agent.screen) await build();
   if (!mine) await must(["run", "-d", "--name", want, "--network", "none", ...base(agent), ...(agent.screen ? [desk(), "sh", "-c", startDesk] : [image(), "sleep", "infinity"])]);
   else if (!/running|up/i.test(mine[1] || "")) await must(["start", want]);
+  if (agent.screen && state.screens[agent.id]?.stage !== "live") stage(agent.id, "ready");
   return want;
 }
 
@@ -262,6 +272,8 @@ export async function run(agent, command, { signal, net = false } = {}) {
 }
 
 export async function remove(id) {
+  const { [id]: gone, ...rest } = state.screens;
+  set({ screens: rest });
   if (state.status !== "ready") return;
   const now = await sh(["ps", "-a", "--filter", `label=mun.agent=${id}`, "--format", "{{.Names}}"]);
   for (const n of now.out.split("\n").map((s) => s.trim()).filter(Boolean)) await sh(["rm", "-f", n]);
@@ -392,6 +404,7 @@ export async function watchScreen(agent, res) {
     const child = spawn(cmd[0], [...cmd.slice(1), "exec", n, "ffmpeg", "-loglevel", "quiet", "-f", "x11grab", "-framerate", "4", "-video_size", `${W}x${H}`, "-i", ":1", "-vf", "scale=960:600", "-f", "mjpeg", "-q:v", "7", "-"], { windowsHide: true });
     s = { child, views: new Set(), buf: Buffer.alloc(0) };
     streams.set(agent.id, s);
+    stage(agent.id, "connecting");
     child.stdout.on("data", (d) => {
       s.buf = Buffer.concat([s.buf, d]);
       let end;
@@ -401,11 +414,13 @@ export async function watchScreen(agent, res) {
         const start = frame.indexOf(Buffer.from([0xff, 0xd8]));
         if (start === -1) continue;
         const jpg = frame.subarray(start);
+        if (state.screens[agent.id]?.stage !== "live") stage(agent.id, "live");
         for (const v of s.views) v.write(`--frame\r\ncontent-type: image/jpeg\r\ncontent-length: ${jpg.length}\r\n\r\n`), v.write(jpg), v.write("\r\n");
       }
     });
     child.on("close", () => {
       streams.delete(agent.id);
+      stage(agent.id, "ready");
       for (const v of s.views) v.end();
     });
   }
