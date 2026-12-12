@@ -12,7 +12,8 @@ echo 'time="2026-12-12" level=warning msg="noise"' >&2
 case "$1 $2" in
   "image inspect") [ -f "${home}/slow" ] && exec sleep 30; [ -f "${home}/pull-fails" ] && exit 1; exit 0 ;;
   "pull "*) echo "pull access denied" >&2; exit 1 ;;
-  "run -d") echo "$4" > "${home}/made" ;;
+  "run -d") [ -f "${home}/broken" ] && printf '%s\\n' 'time="2026-12-12" level=fatal msg="disk is \\"full\\"\\ntry later"' >&2 && exit 1; [ -f "${home}/taken" ] && rm "${home}/taken" && printf '%s\\n' 'time="2026-12-12" level=fatal msg="name-store error\\nname \\"'"$4"'\\" is already used by ID \\"a45578a65a0d1234\\""' >&2 && exit 1; echo "$4" > "${home}/made" ;;
+  "rm -f") echo "$3" >> "${home}/removed" ;;
   "ps -a") [ -f "${home}/made" ] && echo "$(cat "${home}/made") running" ;;
   "exec "*) case "$*" in *x11grab*) printf '\\377\\330ab\\377\\331'; exec sleep 5 ;; esac; printf QUJD ;;
 esac
@@ -70,4 +71,28 @@ test("the screen reports each stage until it's live", async () => {
   res.emit("close");
   bus.off("out", note);
   assert.deepEqual(seen, ["starting", "ready", "connecting", "live"]);
+});
+
+test("a leftover box with the same name gets cleared and the screen still starts", async () => {
+  fs.rmSync(path.join(home, "made"), { force: true });
+  fs.rmSync(path.join(home, "removed"), { force: true });
+  fs.writeFileSync(path.join(home, "taken"), "");
+  const fresh = await import("../src/box.js?taken");
+  await fresh.run(agent, "true");
+  const removed = fs.readFileSync(path.join(home, "removed"), "utf8").trim().split("\n");
+  assert.equal(removed.at(-1), "a45578a65a0d1234");
+  assert.ok(fs.existsSync(path.join(home, "made")));
+  assert.notEqual(fresh.info().screens.a1?.stage, "error");
+});
+
+test("a real engine error stays an error and reads as plain text", async () => {
+  fs.rmSync(path.join(home, "made"), { force: true });
+  fs.writeFileSync(path.join(home, "broken"), "");
+  const fresh = await import("../src/box.js?broken");
+  await assert.rejects(fresh.run(agent, "true"), (err) => {
+    assert.equal(err.message, 'disk is "full" try later');
+    return true;
+  });
+  assert.equal(fresh.info().screens.a1.stage, "error");
+  fs.rmSync(path.join(home, "broken"));
 });

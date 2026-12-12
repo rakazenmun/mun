@@ -107,10 +107,19 @@ export function cancel() {
   stopper?.abort();
 }
 
+function tidy(text) {
+  const lines = text.trim().split("\n");
+  const bad = lines.filter((l) => /level=(fatal|error)/.test(l));
+  return (bad.length ? bad : lines.slice(-3)).map((l) => {
+    const m = /msg="((?:[^"\\]|\\.)*)"/.exec(l);
+    return m ? m[1].replace(/\\n/g, " ").replace(/\\"/g, '"').replace(/\\\\/g, "\\") : l;
+  }).join("\n");
+}
+
 async function must(args, opts) {
   const res = await sh(args, opts);
   if (res.stopped) throw new Error("stopped");
-  if (res.code !== 0) throw new Error(res.both.trim().split("\n").slice(-3).join("\n") || `exit code ${res.code}`);
+  if (res.code !== 0) throw new Error(tidy(res.both) || `exit code ${res.code}`);
   return res.out;
 }
 
@@ -249,7 +258,17 @@ async function start(agent) {
   const mine = all.find((r) => r[0] === want);
   if (agent.screen && !/running|up/i.test(mine?.[1] || "")) stage(agent.id, "starting");
   if (!mine && agent.screen) await build();
-  if (!mine) await must(["run", "-d", "--name", want, "--network", "none", ...base(agent), ...(agent.screen ? [desk(), "sh", "-c", startDesk] : [image(), "sleep", "infinity"])]);
+  if (!mine) {
+    const args = ["run", "-d", "--name", want, "--network", "none", ...base(agent), ...(agent.screen ? [desk(), "sh", "-c", startDesk] : [image(), "sleep", "infinity"])];
+    await sh(["rm", "-f", want]);
+    const res = await sh(args, { timeout: 120000 });
+    if (res.code !== 0) {
+      const old = /already used by ID \\?"?([0-9a-f]{12,})/.exec(res.both)?.[1];
+      if (!old) throw new Error(tidy(res.both) || `exit code ${res.code}`);
+      await sh(["rm", "-f", old]);
+      await must(args);
+    }
+  }
   else if (!/running|up/i.test(mine[1] || "")) await must(["start", want]);
   if (agent.screen && state.screens[agent.id]?.stage !== "live") stage(agent.id, "ready");
   return want;
