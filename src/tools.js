@@ -44,6 +44,11 @@ export const tools = [
     params: { type: "object", properties: { url: { type: "string" }, reason: { type: "string" }, raw: { type: "boolean" }, max: { type: "number" } }, required: ["url", "reason"] },
   },
   {
+    name: "open_url",
+    description: "Open http or https links in the user's own web browser on their computer, for pages they should see themselves. This needs the user's permission, so give a reason.",
+    params: { type: "object", properties: { urls: { type: "array", items: { type: "string" } }, reason: { type: "string" } }, required: ["urls", "reason"] },
+  },
+  {
     name: "send_message",
     description: "Post in the agent chat. 'to' is 'user' for the person using mun, another agent's name, or 'everyone'. Leave 'to' out to answer whoever wrote to you. This is the only way to reach other agents.",
     params: { type: "object", properties: { to: { type: "string" }, text: { type: "string" } }, required: ["text"] },
@@ -65,7 +70,7 @@ export const tools = [
   },
 ];
 
-const needed = Object.fromEntries(tools.map((t) => [t.name, t.params.required || []]));
+const needed = Object.fromEntries(tools.map((t) => [t.name, (t.params.required || []).filter((k) => t.params.properties[k].type === "string")]));
 
 export function resolve(folder, p = ".") {
   let raw = String(p).trim() || ".";
@@ -145,6 +150,11 @@ function run(command, cwd, signal, full) {
       done(`exit code ${code}${signal.aborted ? " (stopped)" : ""}\n${cut(text)}`);
     });
   });
+}
+
+function browse(url) {
+  const [cmd, args] = process.platform === "darwin" ? ["open", [url]] : process.platform === "win32" ? ["rundll32", ["url.dll,FileProtocolHandler", url]] : ["xdg-open", [url]];
+  spawn(cmd, args, { detached: true, stdio: "ignore" }).on("error", () => {}).unref();
 }
 
 const marks = { nbsp: " ", lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" };
@@ -238,6 +248,20 @@ export async function runTool(agent, name, input, ctx) {
     const output = await run(input.command, folder, ctx.signal, agent.full);
     done(input.command);
     return { output: `[host]\n${output}`, label: input.command, note: output.split("\n")[0], files: true };
+  }
+
+  if (name === "open_url") {
+    if (!input.urls?.length) throw new Error("open_url needs 'urls', a list of links.");
+    const urls = [].concat(input.urls).map((u) => {
+      const url = URL.canParse(u) && new URL(u);
+      if (!/^https?:$/.test(url?.protocol)) throw new Error(`${u} is not an http or https URL.`);
+      return url;
+    });
+    const hosts = [...new Set(urls.map((u) => u.host))].join(", ");
+    const res = await ctx.ask({ kind: "open", target: hosts, reason: input.reason, detail: urls.map((u) => u.href).join("\n") });
+    if (res !== "allow") throw new Error("The user denied opening these links.");
+    for (const url of urls) browse(url.href);
+    return { output: `Opened ${urls.length} link${urls.length === 1 ? "" : "s"} in the user's browser.`, label: hosts };
   }
 
   if (name === "fetch_url") {

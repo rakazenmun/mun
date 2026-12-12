@@ -257,7 +257,7 @@ function taskSheet() {
 }
 
 // live view
-const verbs = { list_files: "list", read_file: "read", write_file: "write", delete_file: "delete", run_command: "run", fetch_url: "fetch", send_message: "message" };
+const verbs = { list_files: "list", read_file: "read", write_file: "write", delete_file: "delete", run_command: "run", fetch_url: "fetch", open_url: "open", send_message: "message" };
 const results = { running: "running", waiting: "waiting on you", done: "done", failed: "failed", denied: "denied" };
 
 function eventHtml(e) {
@@ -296,7 +296,7 @@ function filesHtml(files, fresh = new Set()) {
 
 function rulesHtml(rules) {
   if (!rules.length) return `<div class="muted">Nothing yet. "Allow always" answers show up here.</div>`;
-  const kinds = { path: "Path", web: "Site", command: "Command", net: "Internet" };
+  const kinds = { path: "Path", web: "Site", command: "Command", open: "Open links" };
   return rules.map((r, i) => `<div class="rule"><div class="what"><div class="kind">${kinds[r.kind]}</div><div class="mono val" data-act="expand" title="${esc(short(r.target))}">${esc(short(r.target))}</div></div><button class="link" data-act="drop-rule" data-i="${i}">Remove</button></div>`).join("");
 }
 
@@ -439,7 +439,7 @@ function logPage(id) {
   </div>`;
 }
 
-const asks = { path: "path", web: "site", command: "command" };
+const asks = { path: "path", web: "site", command: "command", open: "open links" };
 
 function logHtml(e) {
   const t = new Date(e.at);
@@ -876,15 +876,16 @@ function showErr(text) {
 function askLine(r) {
   if (r.kind === "web") return `wants to reach ${r.target}`;
   if (r.kind === "command") return "wants to run a command";
+  if (r.kind === "open") return `wants to open ${r.detail.split("\n").length === 1 ? "a link" : "links"} in your browser`;
   return `wants to ${r.detail || "use"} outside its folder`;
 }
 
 function showRequest() {
   const r = app.requests[0];
   if (!r || !sheet.hidden) return;
-  const what = { web: "Website", command: "Command", path: "Path", net: "Command" }[r.kind];
+  const what = { web: "Website", command: "Command", path: "Path", open: "Sites" }[r.kind];
   openSheet(`<h2>${esc(r.agent)} ${esc(askLine(r))}</h2><p>It's paused until you answer.</p>
-  <dl><dt>${what}</dt><dd class="mono">${esc(r.target)}</dd>${r.kind === "web" && r.detail ? `<dt>URL</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd><dt>Agent</dt><dd>${esc(r.agent)}</dd></dl>
+  <dl><dt>${what}</dt><dd class="mono">${esc(r.target)}</dd>${r.kind === "web" && r.detail ? `<dt>URL</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${r.kind === "open" ? `<dt>Links</dt><dd class="mono">${r.detail.split("\n").map(esc).join("<br>")}</dd>` : ""}<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd><dt>Agent</dt><dd>${esc(r.agent)}</dd></dl>
   ${r.kind === "command" ? `<div class="warn">Commands run with your user's access, so they can reach outside the folder.</div>` : ""}
   ${r.kind === "path" ? `<div class="muted">Allow always covers this path and everything inside it, for ${esc(r.agent)} only.</div>` : ""}
   <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny">Deny</button><button class="btn" data-act="answer" data-c="always">Allow Always</button><button class="btn blue" data-act="answer" data-c="once">Allow Once</button></div>`);
