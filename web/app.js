@@ -333,6 +333,32 @@ function scheduleSheet() {
   </form>`);
 }
 
+function triggersHtml(list) {
+  if (!list.length) return `<div class="muted">Nothing set. A push or a new issue on a GitHub repo can start this agent.</div>`;
+  return list.map((t) => {
+    const what = t.on.length === 2 ? "Pushes and new issues" : t.on[0] === "push" ? "Pushes" : "New issues";
+    const how = t.how === "hook"
+      ? `<div class="kind">Webhook URL</div><div class="mono val">${esc(location.origin)}/hook/${t.id}</div><div class="kind">Secret <button class="link" data-act="copy">Copy</button></div><div class="mono val">${esc(t.secret)}</div>`
+      : `<div class="kind ${t.error ? "danger" : ""}">${t.error ? esc(t.error) : `Checks every minute${t.last ? ` · last started ${ago(t.last)}` : ""}`}</div>`;
+    return `<div class="rule"><div><div class="kind">${what} on ${esc(t.repo)}${t.branch ? ` (${esc(t.branch)})` : ""}</div><div class="what">${esc(t.text)}</div>${how}</div><button class="link" data-act="drop-trigger" data-id="${t.id}">Remove</button></div>`;
+  }).join("");
+}
+
+function triggerSheet() {
+  openSheet(`<h2>Start From GitHub</h2><p>${esc(agentById(app.live.id).name)} gets this message, with the commits or the issue added, and starts work.</p>
+  <form data-form="trigger">
+    <label>Repo</label><input name="repo" placeholder="owner/name" required autocomplete="off" spellcheck="false">
+    <label>When</label><div class="checks"><label class="check"><input type="checkbox" name="on" value="push" checked> Someone pushes</label><label class="check"><input type="checkbox" name="on" value="issue"> Someone opens an issue</label></div>
+    <label>Branch</label><input name="branch" placeholder="The main branch" autocomplete="off" spellcheck="false">
+    <label>Message</label><textarea name="text" rows="3" placeholder="Pull the new commits, run the tests and tell me if anything broke" required></textarea>
+    <label>How mun hears about it</label><select name="how"><option value="poll">Check GitHub every minute</option><option value="hook">Webhook (needs a tunnel to this computer)</option></select>
+    <div class="trg trg-poll"><label>GitHub token</label><input name="token" type="password" placeholder="Only for private repos" autocomplete="off"><div class="muted small">Saved only on this computer. A token with read access to the repo is enough, and it raises GitHub's limit too.</div></div>
+    <div class="trg trg-hook muted small" hidden>mun gives you a URL and a secret. Point a tunnel like ngrok or Cloudflare Tunnel at mun, then add a webhook in the repo's settings with the tunnel's address plus /hook/…, content type application/json, and the secret.</div>
+    <div class="err" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Trigger</button></div>
+  </form>`);
+}
+
 async function loadGit(id) {
   const g = await api("GET", `/api/agents/${id}/git`).catch((err) => ({ error: err.message }));
   const box = document.getElementById("git");
@@ -366,6 +392,7 @@ function livePage(id) {
         <div class="box"><h3>Changes<a class="link" href="#/agent/${a.id}/changes">See All</a></h3><div id="changes"><span class="muted">Loading…</span></div></div>
         ${a.git ? `<div class="box"><h3>Git</h3><div id="git"><span class="muted">Loading…</span></div></div>` : ""}
         <div class="box"><h3>Schedules<button class="link" data-act="add-schedule">Add</button></h3><div id="schedules"></div></div>
+        <div class="box"><h3>GitHub Triggers<button class="link" data-act="add-trigger">Add</button></h3><div id="triggers"></div></div>
         <div class="box"><h3>Memory</h3><div id="notes"></div><form class="note-add" data-form="note"><input name="note" placeholder="Add a note" autocomplete="off"><button class="btn small">Add</button></form></div>
         <div class="box"><h3>Allowed always</h3>${a.full ? `<div class="muted">Everything. This agent has full access.</div>` : `<div id="rules"></div>`}</div>
       </div>
@@ -386,6 +413,7 @@ async function loadLive(id) {
   if (rules) rules.innerHTML = rulesHtml(data.rules);
   document.getElementById("notes").innerHTML = notesHtml(data.notes);
   document.getElementById("schedules").innerHTML = schedulesHtml(data.schedules);
+  document.getElementById("triggers").innerHTML = triggersHtml(data.triggers);
   if (data.agent.git) loadGit(id);
   scrollEnd(true);
   loadChanges(id);
@@ -1400,6 +1428,10 @@ function onEvent(p) {
     if (box) box.innerHTML = mcpHtml();
     return;
   }
+  if (p.op === "triggers") {
+    if (app.live?.id === p.agentId) document.getElementById("triggers").innerHTML = triggersHtml(p.triggers);
+    return;
+  }
   if (p.op === "schedules") {
     if (app.live?.id === p.agentId) document.getElementById("schedules").innerHTML = schedulesHtml(p.schedules);
     return;
@@ -1655,6 +1687,10 @@ document.addEventListener("click", async (ev) => {
       signIn(app.mcp.find((s) => s.id === el.dataset.id));
     } else if (act === "signin-mcp") {
       window.open(el.dataset.url);
+    } else if (act === "add-trigger") {
+      triggerSheet();
+    } else if (act === "drop-trigger") {
+      await api("DELETE", `/api/agents/${app.live.id}/triggers/${el.dataset.id}`);
     } else if (act === "add-schedule") {
       scheduleSheet();
     } else if (act === "drop-schedule") {
@@ -1699,6 +1735,11 @@ setInterval(() => {
 
 document.addEventListener("change", (ev) => {
   if (ev.target.matches(".to select")) ev.target.previousElementSibling.previousElementSibling.textContent = ev.target.selectedOptions[0].text;
+  if (ev.target.name === "how" && ev.target.form?.dataset.form === "trigger") {
+    $(".trg-poll", sheet).hidden = ev.target.value !== "poll";
+    $(".trg-hook", sheet).hidden = ev.target.value !== "hook";
+    return;
+  }
   if (ev.target.name === "repeat" && ev.target.form?.dataset.form === "schedule") {
     const v = ev.target.value;
     $(".sch-time", sheet).hidden = v === "once";
@@ -1767,6 +1808,10 @@ document.addEventListener("submit", async (ev) => {
       app.mcp = (await api("POST", "/api/mcp", data)).servers;
       closeSheet();
       signIn(app.mcp.find((s) => s.name === data.name.trim()));
+    } else if (kind === "trigger") {
+      data.on = [...form.querySelectorAll('input[name="on"]:checked')].map((i) => i.value);
+      await api("POST", `/api/agents/${app.live.id}/triggers`, data);
+      closeSheet();
     } else if (kind === "schedule") {
       if (data.at) data.at = new Date(data.at).toISOString();
       await api("POST", `/api/agents/${app.live.id}/schedules`, data);

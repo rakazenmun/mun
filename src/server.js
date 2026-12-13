@@ -10,6 +10,7 @@ import * as agents from "./agent.js";
 import * as broker from "./broker.js";
 import * as undo from "./undo.js";
 import * as schedule from "./schedule.js";
+import * as trigger from "./trigger.js";
 import * as mcp from "./mcp.js";
 import * as team from "./team.js";
 import * as local from "./local.js";
@@ -48,6 +49,19 @@ function body(req, max = 2e6) {
   });
 }
 
+function raw(req, max = 5e6) {
+  return new Promise((done) => {
+    const parts = [];
+    let size = 0;
+    req.on("data", (c) => {
+      size += c.length;
+      if (size > max) return req.destroy();
+      parts.push(c);
+    });
+    req.on("end", () => done(Buffer.concat(parts)));
+  });
+}
+
 function json(res, code, data) {
   res.writeHead(code, { "content-type": "application/json", "cache-control": "no-store" });
   res.end(JSON.stringify(data));
@@ -67,6 +81,15 @@ export function start({ port = 4747 } = {}) {
   });
   due();
   setInterval(due, 15000).unref();
+  const fire = (t, text) => {
+    const r = agents.get(t.agentId);
+    if (!r) return;
+    agents.post({ from: "user", to: r.data.name, text, project: r.data.project || "main" });
+    t.last = Date.now();
+  };
+  const watch = () => trigger.tick(fire);
+  setTimeout(watch, 3000).unref();
+  setInterval(watch, 60000).unref();
 
   const routes = [
     ["GET", /^\/api\/state$/, () => ({
@@ -218,7 +241,7 @@ export function start({ port = 4747 } = {}) {
     ["GET", /^\/api\/agents\/(\w+)$/, (b, id) => {
       const r = agents.get(id);
       if (!r) throw new Error("No such agent.");
-      return { agent: agents.summary(r), events: r.events, files: tree(r.data.folder), rules: store.rulesFor(id), spend: r.spend, notes: agents.notes(r), schedules: schedule.forAgent(id) };
+      return { agent: agents.summary(r), events: r.events, files: tree(r.data.folder), rules: store.rulesFor(id), spend: r.spend, notes: agents.notes(r), schedules: schedule.forAgent(id), triggers: trigger.forAgent(id) };
     }],
     ["GET", /^\/api\/agents\/(\w+)\/runs$/, (b, id) => {
       if (!agents.get(id)) throw new Error("No such agent.");
@@ -241,6 +264,8 @@ export function start({ port = 4747 } = {}) {
     }],
     ["POST", /^\/api\/agents\/(\w+)\/schedules$/, (b, id) => ({ schedules: schedule.add(id, b) })],
     ["DELETE", /^\/api\/agents\/(\w+)\/schedules\/(\w+)$/, (b, id, sid) => ({ schedules: schedule.remove(id, sid) })],
+    ["POST", /^\/api\/agents\/(\w+)\/triggers$/, (b, id) => ({ triggers: trigger.add(id, b) })],
+    ["DELETE", /^\/api\/agents\/(\w+)\/triggers\/(\w+)$/, (b, id, tid) => ({ triggers: trigger.remove(id, tid) })],
     ["POST", /^\/api\/agents\/(\w+)\/memory$/, (b, id) => ({ notes: agents.remember(id, b.note) })],
     ["DELETE", /^\/api\/agents\/(\w+)\/memory\/(\d+)$/, (b, id, n) => ({ notes: agents.forget(id, Number(n)) })],
     ["GET", /^\/api\/agents\/(\w+)\/export$/, (b, id) => agents.exportChat(id)],
@@ -281,6 +306,16 @@ export function start({ port = 4747 } = {}) {
   ];
 
   const server = http.createServer(async (req, res) => {
+    const hk = req.url.match(/^\/hook\/(\w+)$/);
+    if (hk && req.method === "POST") {
+      const data = await raw(req);
+      try {
+        const code = trigger.hook(hk[1], req.headers, data, fire);
+        return json(res, code, code === 200 ? { ok: true } : { error: code === 404 ? "No trigger here." : "Bad signature." });
+      } catch {
+        return json(res, 400, { error: "Bad payload." });
+      }
+    }
     const host = (req.headers.host || "").replace(/:\d+$/, "");
     if (!["localhost", "127.0.0.1", "[::1]"].includes(host)) return json(res, 403, { error: "mun only answers on localhost." });
     const url = new URL(req.url, "http://localhost");

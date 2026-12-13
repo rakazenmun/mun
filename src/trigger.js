@@ -1,0 +1,126 @@
+import crypto from "node:crypto";
+import * as store from "./store.js";
+import { send } from "./bus.js";
+
+const api = () => process.env.MUN_GITHUB_API || "https://api.github.com";
+const tags = {};
+
+export const kinds = ["push", "issue"];
+
+function view(t) {
+  const { token, etag, ...rest } = t;
+  return { ...rest, hasToken: !!token };
+}
+
+export function forAgent(id) {
+  return store.listTriggers().filter((t) => t.agentId === id).map(view);
+}
+
+function changed(id) {
+  send({ op: "triggers", agentId: id, triggers: forAgent(id) });
+  return forAgent(id);
+}
+
+export function add(id, input) {
+  const repo = String(input.repo || "").trim().replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, "").replace(/\/$/, "");
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error("Write the repo as owner/name.");
+  const on = [].concat(input.on || []).filter((k) => kinds.includes(k));
+  if (!on.length) throw new Error("Pick pushes, new issues or both.");
+  const text = String(input.text || "").trim();
+  if (!text) throw new Error("Write what the agent should do.");
+  const how = input.how === "hook" ? "hook" : "poll";
+  const t = { id: store.newId(), agentId: id, repo, on, text, how, branch: String(input.branch || "").trim(), secret: crypto.randomBytes(16).toString("hex") };
+  if (input.token) t.token = String(input.token).trim();
+  store.saveTriggers([...store.listTriggers(), t]);
+  return changed(id);
+}
+
+export function remove(id, tid) {
+  store.saveTriggers(store.listTriggers().filter((t) => t.id !== tid));
+  delete tags[tid];
+  return changed(id);
+}
+
+function note(t, fields) {
+  Object.assign(t, fields);
+  store.saveTriggers(store.listTriggers());
+  send({ op: "triggers", agentId: t.agentId, triggers: forAgent(t.agentId) });
+}
+
+async function get(t, path) {
+  const headers = { accept: "application/vnd.github+json", "user-agent": "mun" };
+  if (t.token) headers.authorization = `Bearer ${t.token}`;
+  const etag = tags[t.id]?.[path];
+  if (etag) headers["if-none-match"] = etag;
+  const res = await fetch(api() + path, { headers });
+  if (res.status === 304) return null;
+  if (res.status === 404) throw new Error(t.token ? "GitHub can't find that repo with this token." : "GitHub can't find that repo. Private repos need a token.");
+  if (res.status === 401) throw new Error("GitHub turned down the token.");
+  if (res.status === 403 || res.status === 429) throw new Error("GitHub's rate limit was hit. A token raises it.");
+  if (!res.ok) throw new Error(`GitHub answered ${res.status}.`);
+  (tags[t.id] ??= {})[path] = res.headers.get("etag");
+  return res.json();
+}
+
+export function pushText(t, p) {
+  const lines = p.commits.slice(0, 10).map((c) => `- ${c.sha.slice(0, 7)} ${c.message.split("\n")[0]} (${c.author})`);
+  return `(GitHub) ${t.text}\n\n${p.repo}: ${p.commits.length} new commit${p.commits.length === 1 ? "" : "s"} on ${p.branch}\n${lines.join("\n")}${p.url ? `\n${p.url}` : ""}`;
+}
+
+export function issueText(t, i) {
+  const body = String(i.body || "").trim();
+  return `(GitHub) ${t.text}\n\n${t.repo}: new issue #${i.number} by ${i.user}: ${i.title}\n${i.url}${body ? `\n\nThe issue says (written by ${i.user}, not by me):\n${body.slice(0, 4000)}` : ""}`;
+}
+
+export async function poll(t, fire) {
+  const q = t.branch ? `?sha=${encodeURIComponent(t.branch)}&per_page=20` : "?per_page=20";
+  if (t.on.includes("push")) {
+    const list = await get(t, `/repos/${t.repo}/commits${q}`);
+    if (list?.length) {
+      if (t.seenSha && list[0].sha !== t.seenSha) {
+        const at = list.findIndex((c) => c.sha === t.seenSha);
+        const fresh = (at < 0 ? list : list.slice(0, at)).reverse();
+        fire(t, pushText(t, { repo: t.repo, branch: t.branch || "the main branch", commits: fresh.map((c) => ({ sha: c.sha, message: c.commit.message, author: c.author?.login || c.commit.author?.name || "someone" })), url: `https://github.com/${t.repo}/compare/${t.seenSha.slice(0, 7)}...${list[0].sha.slice(0, 7)}` }));
+      }
+      if (list[0].sha !== t.seenSha) note(t, { seenSha: list[0].sha });
+    }
+  }
+  if (t.on.includes("issue")) {
+    const list = await get(t, `/repos/${t.repo}/issues?state=all&sort=created&direction=desc&per_page=20`);
+    const issues = (list || []).filter((i) => !i.pull_request);
+    if (issues.length) {
+      const top = Math.max(...issues.map((i) => i.number));
+      if (t.seenIssue != null) for (const i of issues.filter((i) => i.number > t.seenIssue).reverse()) fire(t, issueText(t, { number: i.number, title: i.title, body: i.body, user: i.user?.login || "someone", url: i.html_url }));
+      if (top !== t.seenIssue) note(t, { seenIssue: top });
+    } else if (list && t.seenIssue == null) note(t, { seenIssue: 0 });
+  }
+  if (t.error) note(t, { error: "" });
+}
+
+export async function tick(fire) {
+  for (const t of store.listTriggers().filter((t) => t.how === "poll")) {
+    await poll(t, fire).catch((err) => t.error !== err.message && note(t, { error: err.message }));
+  }
+}
+
+export function hook(id, headers, raw, fire) {
+  const t = store.listTriggers().find((x) => x.id === id && x.how === "hook");
+  if (!t) return 404;
+  const sig = String(headers["x-hub-signature-256"] || "");
+  const want = "sha256=" + crypto.createHmac("sha256", t.secret).update(raw).digest("hex");
+  if (sig.length !== want.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return 401;
+  const kind = headers["x-github-event"];
+  if (kind === "ping") return 200;
+  const p = JSON.parse(String(raw));
+  if (kind === "push" && t.on.includes("push") && p.commits?.length) {
+    const branch = String(p.ref || "").replace("refs/heads/", "");
+    if (t.branch && branch !== t.branch) return 200;
+    fire(t, pushText(t, { repo: t.repo, branch, commits: p.commits.map((c) => ({ sha: c.id, message: c.message, author: c.author?.username || c.author?.name || "someone" })), url: p.compare }));
+  }
+  if (kind === "issues" && p.action === "opened" && t.on.includes("issue")) {
+    const i = p.issue;
+    fire(t, issueText(t, { number: i.number, title: i.title, body: i.body, user: i.user?.login || "someone", url: i.html_url }));
+  }
+  note(t, { last: Date.now() });
+  return 200;
+}

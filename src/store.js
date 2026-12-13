@@ -33,6 +33,7 @@ const state = {
   agents: load("agents.json", []),
   rules: load("rules.json", {}),
   schedules: load("schedules.json", []),
+  triggers: load("triggers.json", []),
   usage: load("usage.json", {}),
   chat: load("chat.json", []),
   tasks: load("tasks.json", []),
@@ -240,6 +241,8 @@ export function removeAgent(id) {
   delete state.rules[id];
   state.schedules = state.schedules.filter((s) => s.agentId !== id);
   save("schedules.json", state.schedules);
+  state.triggers = state.triggers.filter((t) => t.agentId !== id);
+  save("triggers.json", state.triggers);
   save("agents.json", state.agents);
   save("rules.json", state.rules);
 }
@@ -280,6 +283,16 @@ export function addRule(id, rule) {
 export function removeRule(id, index) {
   state.rules[id]?.splice(index, 1);
   save("rules.json", state.rules);
+}
+
+// triggers
+export function listTriggers() {
+  return state.triggers;
+}
+
+export function saveTriggers(list) {
+  state.triggers = list;
+  save("triggers.json", list);
 }
 
 // schedules
