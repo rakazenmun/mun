@@ -261,7 +261,7 @@ function taskSheet() {
 const verbs = { list_files: "list", read_file: "read", write_file: "write", edit_file: "edit", delete_file: "delete", run_command: "run", fetch_url: "fetch", web_search: "search", make_agent: "make", open_url: "open", send_message: "message", remember: "remember", forget: "forget", show_plan: "plan" };
 const results = { running: "running", waiting: "waiting on you", done: "done", failed: "failed", denied: "denied" };
 
-function eventHtml(e) {
+function eventHtml(e, me = agentById(app.live?.id)?.name || "") {
   if (e.type === "thinking") {
     const secs = e.end ? Math.max(1, Math.round((e.end - e.at) / 1000)) : 0;
     return `<details class="ev-think ${e.end ? "" : "live"}" data-n="${e.n}"><summary>${e.cut ? "Stopped thinking" : e.end ? `Thought for ${secs}s` : "Thinking"}</summary><div class="body md">${md(e.text)}</div></details>`;
@@ -273,7 +273,6 @@ function eventHtml(e) {
     return `<details class="ev-tool ${e.status}" data-n="${e.n}"><summary><span class="k">${verbs[e.name] || e.name}</span><span class="what mono">${esc(e.label)}</span><span class="r">${esc(r)}</span></summary>${e.output ? `<pre>${esc(e.output)}</pre>` : ""}</details>${wait}`;
   }
   if (e.type === "msg") {
-    const me = agentById(app.live?.id)?.name || "";
     const mine = e.dir !== "out" && e.from === "user";
     const by = e.dir === "out" ? me : e.from;
     const to = e.dir === "out" ? e.to : e.to === "everyone" ? "everyone" : me;
@@ -356,7 +355,7 @@ function livePage(id) {
   if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
   return `<div class="page">
     <div class="head sticky"><div><h1><span data-agent="${a.id}" title="Double-click to edit">${esc(a.name)}</span> <span id="live-pill">${pill(a.status, a.until)}</span>${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</h1><div class="sub mono">${esc(a.model)} · ${esc(names[a.provider] || "")}</div></div>
-    <div class="tools"><span class="ctl" data-ctl="${a.id}">${controls(a)}</span><a class="btn" href="#/agent/${a.id}/log">Log</a><button class="btn" data-act="actions">Actions <span class="caret">▾</span></button></div></div>
+    <div class="tools"><span class="ctl" data-ctl="${a.id}">${controls(a)}</span><a class="btn" href="#/agent/${a.id}/log">Log</a><a class="btn" href="#/agent/${a.id}/replay">Replay</a><button class="btn" data-act="actions">Actions <span class="caret">▾</span></button></div></div>
     <div class="split ${a.screen && app.settings.boxes ? "has-screen" : ""}">
       <div class="feed" id="feed"><div class="ev-note">Loading…</div></div>
       <div class="panel">
@@ -501,6 +500,67 @@ function logPage(id) {
     <div class="tools"><input class="search" type="search" data-search="log" placeholder="Search"><a class="btn" href="#/agent/${a.id}">Back</a></div></div>
     <div class="log" id="log"><div class="muted">Loading…</div></div>
   </div>`;
+}
+
+// replay
+function replayPage(id) {
+  const a = agentById(id);
+  if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
+  return `<div class="page">
+    <div class="head sticky replay-head"><div><h1>${esc(a.name)} Replay</h1><div class="sub">Step through a run in order, with its thinking and each tool call.</div></div>
+    <div class="tools"><select id="run" class="pick"></select><a class="btn" href="#/agent/${a.id}">Done</a></div>
+    <div class="player" hidden><button class="btn small" data-act="step" data-by="-1">Back</button><button class="btn small blue" data-act="play">Play</button><button class="btn small" data-act="step" data-by="1">Next</button><input type="range" id="step" min="0" value="0"><span class="muted" id="step-line"></span></div></div>
+    <div class="feed replay" id="replay"><div class="muted">Loading…</div></div>
+  </div>`;
+}
+
+async function loadReplay(id) {
+  const { runs } = await api("GET", `/api/agents/${id}/runs`);
+  app.replay = { id, runs, run: runs.length - 1, step: 0, timer: null };
+  const pick = $("#run", main);
+  if (!runs.length) return ($("#replay", main).innerHTML = `<div class="empty"><h2>Nothing to replay yet</h2><div>Runs show up here once the agent has worked.</div></div>`);
+  pick.innerHTML = runs.map((r, i) => {
+    const first = r.events.find((e) => e.type === "msg") || r.events[0];
+    const what = first.type === "msg" ? `${first.from === "user" ? "You" : nick(first.from)}: ${first.text}` : first.text || first.type;
+    return `<option value="${i}">${esc(new Date(r.start).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))} · ${esc(String(what).slice(0, 60))}</option>`;
+  }).reverse().join("");
+  pick.value = app.replay.run;
+  $(".player", main).hidden = false;
+  showRun(app.replay.run);
+}
+
+function showRun(i) {
+  stopPlay();
+  const p = app.replay;
+  p.run = i;
+  p.step = 0;
+  $("#step", main).max = p.runs[i].events.length - 1;
+  showStep(0);
+}
+
+function showStep(n) {
+  const p = app.replay;
+  const run = p.runs[p.run];
+  p.step = Math.max(0, Math.min(run.events.length - 1, n));
+  const me = agentById(p.id)?.name || "";
+  const box = $("#replay", main);
+  box.innerHTML = run.events.slice(0, p.step + 1).map((e) => eventHtml(e, me)).join("");
+  box.querySelectorAll(".edit, .retry").forEach((b) => b.remove());
+  const now = box.lastElementChild;
+  now?.classList.add("now");
+  if (now?.tagName === "DETAILS") now.open = true;
+  now?.scrollIntoView({ block: "nearest" });
+  $("#step", main).value = p.step;
+  const at = run.events[p.step].at - run.start;
+  $("#step-line", main).textContent = `Step ${p.step + 1} of ${run.events.length} · ${Math.floor(at / 60000)}:${String(Math.floor(at / 1000) % 60).padStart(2, "0")}`;
+  if (p.step === run.events.length - 1) stopPlay();
+}
+
+function stopPlay() {
+  clearInterval(app.replay?.timer);
+  if (app.replay) app.replay.timer = null;
+  const b = $('[data-act="play"]', main);
+  if (b) b.textContent = "Play";
 }
 
 const asks = { path: "path", web: "site", command: "command", open: "open links" };
@@ -1042,6 +1102,7 @@ function showRequest() {
 // router
 function render() {
   const hash = location.hash.slice(2) || "agents";
+  stopPlay();
   app.view = hash;
   app.live = null;
   app.find = "";
@@ -1050,6 +1111,10 @@ function render() {
     const id = hash.split("/")[1];
     main.innerHTML = changesPage(id);
     if (agentById(id)) loadChanges(id).catch((e) => toast(e.message));
+  } else if (hash.startsWith("agent/") && hash.endsWith("/replay")) {
+    const id = hash.split("/")[1];
+    main.innerHTML = replayPage(id);
+    if (agentById(id)) loadReplay(id).catch((e) => toast(e.message));
   } else if (hash.startsWith("agent/") && hash.endsWith("/log")) {
     const id = hash.split("/")[1];
     main.innerHTML = logPage(id);
@@ -1460,6 +1525,14 @@ document.addEventListener("click", async (ev) => {
       const g = await api("POST", `/api/agents/${app.live.id}/git/merge`);
       toast(`Merged into ${g.base}`);
       loadGit(app.live.id);
+    } else if (act === "step") {
+      stopPlay();
+      showStep(app.replay.step + Number(el.dataset.by));
+    } else if (act === "play") {
+      if (app.replay.timer) return stopPlay();
+      if (app.replay.step === app.replay.runs[app.replay.run].events.length - 1) showStep(0);
+      el.textContent = "Pause";
+      app.replay.timer = setInterval(() => showStep(app.replay.step + 1), 1000);
     } else if (act === "team") {
       teamSheet(app.teams.find((t) => t.id === el.dataset.id));
     } else if (act === "import-team") {
@@ -1533,6 +1606,7 @@ document.addEventListener("change", (ev) => {
   }
   if (ev.target.name === "tpl") return agentSheet(null, null, app.templates.find((t) => t.id === ev.target.value));
   if (ev.target.name === "keyId" && ev.target.form?.dataset.form === "router") return routerModels(ev.target.value);
+  if (ev.target.id === "run") return showRun(Number(ev.target.value));
   if (ev.target.name === "keyId" && ev.target.form?.dataset.form === "team") return teamModel(ev.target.value);
   if (ev.target.name === "file" && ev.target.form?.dataset.form === "import") {
     const file = ev.target.files[0];
@@ -1684,6 +1758,10 @@ document.addEventListener("keydown", (ev) => {
     ev.target.form.requestSubmit();
   }
   if (ev.key === "Escape" && !sheet.hidden && !sheet.dataset.req) closeSheet();
+  if (app.replay && app.view?.endsWith("/replay") && sheet.hidden && ["ArrowLeft", "ArrowRight"].includes(ev.key) && !ev.target.matches("input, select, textarea")) {
+    stopPlay();
+    showStep(app.replay.step + (ev.key === "ArrowRight" ? 1 : -1));
+  }
 });
 
 function fit(box = $(".composer textarea", main)) {
@@ -1693,6 +1771,10 @@ function fit(box = $(".composer textarea", main)) {
 }
 
 document.addEventListener("input", (ev) => {
+  if (ev.target.id === "step") {
+    stopPlay();
+    showStep(Number(ev.target.value));
+  }
   if (ev.target.matches(".composer textarea")) fit(ev.target);
 });
 

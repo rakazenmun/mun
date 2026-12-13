@@ -123,6 +123,20 @@ function log(r, entry) {
   send({ op: "log", agentId: r.data.id, entry: line });
 }
 
+export function runs(id) {
+  const r = runners.get(id);
+  const lines = load(path.join(r.dir, "events.jsonl"), "").split("\n").filter(Boolean).slice(-3000);
+  const all = [...new Map(lines.map((l) => JSON.parse(l)).map((e) => [e.n, e])).values()].sort((a, b) => a.n - b.n);
+  const out = [];
+  let prev;
+  for (const e of all) {
+    if (!out.length || (e.type === "msg" && e.dir === "in" && !(prev?.type === "msg" && prev.dir === "in"))) out.push([]);
+    out.at(-1).push(e);
+    prev = e;
+  }
+  return out.slice(-30).map((events) => ({ start: events[0].at, end: events.at(-1).end || events.at(-1).at, events }));
+}
+
 export function readLog(id) {
   const r = runners.get(id);
   const file = path.join(r.dir, "log.jsonl");

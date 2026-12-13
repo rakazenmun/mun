@@ -220,6 +220,10 @@ export function start({ port = 4747 } = {}) {
       if (!r) throw new Error("No such agent.");
       return { agent: agents.summary(r), events: r.events, files: tree(r.data.folder), rules: store.rulesFor(id), spend: r.spend, notes: agents.notes(r), schedules: schedule.forAgent(id) };
     }],
+    ["GET", /^\/api\/agents\/(\w+)\/runs$/, (b, id) => {
+      if (!agents.get(id)) throw new Error("No such agent.");
+      return { runs: agents.runs(id) };
+    }],
     ["PATCH", /^\/api\/agents\/(\w+)$/, async (b, id) => {
       const a = agents.edit(id, b);
       return b.repo?.trim() && !a.git ? agents.useGit(id, b.repo) : a;

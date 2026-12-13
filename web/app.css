@@ -483,3 +483,14 @@ img.full { max-width: 100%; max-height: 70vh; border-radius: 10px; display: bloc
 .grid.teams { margin-top: 18px; }
 .card.team { font: inherit; color: inherit; text-align: left; border: none; cursor: pointer; width: 100%; }
 .team-model[hidden] { display: none; }
+.replay-head { flex-wrap: wrap; align-items: center; }
+.replay-head .tools { align-items: center; }
+.pick { padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; max-width: 360px; }
+.player { display: flex; align-items: center; gap: 8px; flex-basis: 100%; }
+.player #step-line { white-space: nowrap; min-width: 120px; text-align: right; }
+.player[hidden] { display: none; }
+.player input[type=range] { flex: 1; accent-color: var(--blue); }
+.feed.replay { padding-bottom: 40px; }
+.feed.replay > * { opacity: 0.55; transition: opacity 0.2s; }
+.feed.replay > .now { opacity: 1; }
+.feed.replay > .ev-msg.now, .feed.replay > .ev-tool.now, .feed.replay > .ev-think.now { outline: 2px solid color-mix(in srgb, var(--blue) 45%, transparent); outline-offset: 3px; border-radius: 10px; }
