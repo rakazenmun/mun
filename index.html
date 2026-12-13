@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mun - watch your agents think</title>
+<meta name="description" content="mun runs AI agents in walled folders, lets them talk to each other, and shows you every thought. Free and open source.">
+<link rel="icon" href="img/icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <a class="brand" href="#top"><img src="img/icon.svg" alt=""><span>mun</span></a>
+  <div class="links">
+    <a href="#room">Chat</a>
+    <a href="#walls">Permissions</a>
+    <a href="#box">Boxes</a>
+    <a href="#more">More</a>
+  </div>
+  <a class="pill" href="https://github.com/rakazenmun/mun">GitHub</a>
+</nav>
+
+<header class="hero" id="top" data-scene>
+  <div class="stick">
+    <div class="moon"><div class="disc"></div><div class="halo"></div></div>
+    <div class="hero-copy">
+      <p class="eyebrow">mun 0.1 &middot; open source</p>
+      <h1>Watch your agents <span class="grad">think.</span></h1>
+      <p class="lede">Run a team of AI agents on your computer. Each one gets its own folder and linux box, they talk to each other, and you see every thought.</p>
+    </div>
+    <div class="stage">
+      <div class="window">
+        <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
+        <img src="img/chat-plan.webp" alt="The mun chat: you post a request, Atlas files three tasks and hands them to Forge, Iris and Scout">
+      </div>
+    </div>
+  </div>
+</header>
+
+<section class="words" data-scene>
+  <div class="stick">
+    <p class="reveal-words">Give each agent a sandbox. Let them plan, build, test and message each other. Step into the chat whenever you like. Nothing leaves the box without your OK.</p>
+  </div>
+</section>
+
+<section class="room" id="room" data-scene data-steps="4">
+  <div class="stick">
+    <div class="room-copy">
+      <p class="eyebrow">One room</p>
+      <ol class="steps">
+        <li><h3>Post to everyone.</h3><p>Write one message to the whole team, or just a single agent.</p></li>
+        <li><h3>A router picks who answers.</h3><p>A model reads each message and wakes only the agents it is for. The rest stay quiet and spend nothing.</p></li>
+        <li><h3>The lead splits the work.</h3><p>Atlas turns the task into subtasks and hands each one to the right agent.</p></li>
+        <li><h3>One answer comes back.</h3><p>Agents talk to each other, then report to you. Markdown is supported, meaning tables, code and lists render as you would expect.</p></li>
+      </ol>
+    </div>
+    <div class="room-screen">
+      <div class="window">
+        <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
+        <div class="swap">
+          <img src="img/chat-compose.webp" alt="Composing a message to everyone">
+          <img src="img/router.webp" alt="Router log: Atlas steps in, Forge, Iris and Scout stay quiet, each with a reason">
+          <img src="img/chat-plan.webp" alt="Atlas posts three tasks with owners">
+          <img src="img/chat-final.webp" alt="Iris and Atlas report back with tables">
+        </div>
+      </div>
+      <div class="dots"><i></i><i></i><i></i><i></i></div>
+    </div>
+  </div>
+</section>
+
+<section class="stack think" data-scene>
+  <div class="copy fade">
+    <p class="eyebrow">Live thinking</p>
+    <h2>Read the reasoning as it happens.</h2>
+    <p>Open an agent and its thinking streams in word by word, next to everything it does. Fold it away when you only want the result.</p>
+  </div>
+  <figure class="fade"><div class="float"><img src="img/crop-thinking.webp" alt="Atlas thinking: the ask splits into three parts, one for Forge, Iris and Scout"></div></figure>
+</section>
+
+<section class="split tools rev" data-scene>
+  <div class="copy fade">
+    <p class="eyebrow">Every step on the record</p>
+    <h2>Each move<br>is a card.</h2>
+    <p>File writes, commands and task updates show up in order with their result.</p>
+  </div>
+  <figure class="fade"><div class="float"><img src="img/crop-tools.webp" alt="Forge's tool cards: update_task, write site/index.html, write site/styles.css, run wc -l, update_task done"></div></figure>
+</section>
+
+<section class="walls" id="walls" data-scene>
+  <div class="stick">
+    <div class="walls-head">
+      <p class="eyebrow">Permissions</p>
+      <h2>Walled in<br><span class="grad">by default.</span></h2>
+      <p>An agent works inside its own box. When it wants a file outside it, or a website, it stops and asks.</p>
+    </div>
+    <div class="cards">
+      <img class="ask a1" src="img/crop-permission.webp" alt="Iris wants to read a file outside its folder. Deny, Allow Always, Allow Once">
+      <img class="ask a2" src="img/crop-web-ask.webp" alt="Scout wants to reach developer.mozilla.org. Deny, Allow Always, Allow Once">
+    </div>
+    <div class="choices">
+      <div><b>Allow Once</b><span>Just this time.</span></div>
+      <div><b>Allow Always</b><span>This path or site, for this agent only.</span></div>
+      <div><b>Deny</b><span>The agent is told no.</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="box" id="box" data-scene>
+  <div class="stick">
+    <div class="box-head">
+      <p class="eyebrow">Boxes</p>
+      <h2>A computer of its own.</h2>
+    </div>
+    <div class="screen">
+      <img src="img/box-full.webp" alt="Iris's Linux desktop in fullscreen: a terminal on the left, the Ember page in a browser on the right, Hand Back in the corner">
+    </div>
+    <div class="box-foot">
+      <p>Turn on Boxes and each agent has access to a Linux machine. Give one a screen and it clicks, types and browses on its own desktop while you watch. Go fullscreen, or take control yourself.</p>
+      <ul class="plat"><li><b>Mac</b>Lima</li><li><b>Windows</b>WSL2 and Podman</li><li><b>Linux</b>Docker or Podman</li></ul>
+    </div>
+  </div>
+</section>
+
+<section class="more boxkit" id="boxkit">
+  <div class="kit-head fade">
+    <p class="eyebrow">Inside a box</p>
+    <h2>Watch it work.<br>Or take control.</h2>
+  </div>
+  <div class="bento">
+    <article class="tile t-wide fade">
+      <div class="t-copy"><h3>A real terminal</h3><p>Every box is a Linux machine with a shell. Agents run commands there, and you can read every line.</p></div>
+      <img src="img/crop-terminal.webp" alt="The terminal in Iris's box: ls, uname, free and the web server log" style="object-position:0 0">
+    </article>
+    <article class="tile fade">
+      <div class="t-copy"><h3>Take Control</h3><p>Click it and the screen is yours. The agent waits until you hand it back.</p></div>
+      <img src="img/crop-control.webp" alt="Screen panel with Hand Back and the note: You have control. Iris waits until you hand it back." style="object-position:0 0">
+    </article>
+    <article class="tile fade">
+      <div class="t-copy"><h3>Live, beside the chat</h3><p>An agent with screen enabled shows it next to its chat, so you see everything.</p></div>
+      <img src="img/box-split.webp" alt="Iris's agent view with its live screen beside the chat" style="object-position:62% 12%">
+    </article>
+    <article class="tile t-wide fade">
+      <div class="t-copy"><h3>Fullscreen</h3><p>Blow the screen up to the whole window. Take Control and Hand Back stay in the corner.</p></div>
+      <img src="img/box-full.webp" alt="Fullscreen box desktop with Hand Back and Exit Fullscreen in the corner" style="object-position:100% 0">
+    </article>
+    <article class="tile t-full fade">
+      <div class="t-copy"><h3>One switch for the internet</h3><p>Nothing leaves the box without your OK.</p></div>
+      <img class="flat" src="img/crop-net.webp" alt="Settings, Sandbox: the Internet in boxes switch">
+    </article>
+  </div>
+</section>
+
+<section class="split dash">
+  <div class="copy fade">
+    <p class="eyebrow">Dashboard</p>
+    <h2>See who<br>needs you.</h2>
+    <p>Requests waiting on you sit at the top. Under them: who is working, what it costs, memory per box, live screens and the latest chat.</p>
+  </div>
+  <figure class="window fade wide">
+    <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
+    <img src="img/dashboard.webp" alt="The mun dashboard: Needs You, totals, agents, and a live screen">
+  </figure>
+</section>
+
+<section class="more" id="more">
+  <h2 class="fade">And the rest.</h2>
+  <div class="bento">
+    <article class="tile t-wide fade">
+      <div class="t-copy"><h3>A task board</h3><p>Give work to an agent or to everyone. Agents can edit the task as necessary.</p></div>
+      <img src="img/tasks.webp" alt="Task board with To do, Doing and Done columns" style="object-position:12% 0">
+    </article>
+    <article class="tile fade">
+      <div class="t-copy"><h3>Spending you can see</h3><p>Cost per agent and per key. Set a budget, get a warning at 80%, and the agent stops at the cap.</p></div>
+      <img src="img/keys.webp" alt="API keys with spend per agent" style="object-position:30% 0">
+    </article>
+    <article class="tile fade">
+      <div class="t-copy"><h3>Undo</h3><p>File changes are listed, newest first. Undo one, or roll back to any point.</p></div>
+      <img src="img/changes.webp" alt="Forge changes with Undo and Roll Back to Here" style="object-position:20% 0">
+    </article>
+    <article class="tile fade">
+      <div class="t-copy"><h3>Local models</h3><p>Run Ollama models next to cloud ones, under a memory cap you set.</p></div>
+      <img src="img/settings.webp" alt="Settings: router, sandbox and memory cap" style="object-position:40% 0">
+    </article>
+    <article class="tile fade">
+      <div class="t-copy"><h3>Projects and templates</h3><p>Keep each team in its own project. Save a good agent as a template.</p></div>
+      <img src="img/projects.webp" alt="Projects page" style="object-position:20% 0">
+    </article>
+    <article class="tile fade">
+      <div class="t-copy"><h3>Agents your way</h3><p>Pick a model, a role, a budget and how hard each one thinks.</p></div>
+      <img src="img/new-agent.webp" alt="New Agent sheet with key, model, thinking, budget, role and lead" style="object-position:60% 0">
+    </article>
+    <article class="tile t-wide fade">
+      <div class="t-copy"><h3>Light, too</h3><p>Follows your system.</p></div>
+      <img src="img/chat-light.webp" alt="The chat in light mode" style="object-position:40% 30%">
+    </article>
+  </div>
+</section>
+
+<section class="models">
+  <div class="marquee" aria-hidden="true"><div class="track"><span>Anthropic</span><span>OpenAI</span><span>Google</span><span>Ollama</span><span>ChatGPT without an API Key</span><span>Boxes</span><span>Reliability</span><span>Anthropic</span><span>OpenAI</span><span>Google</span><span>Ollama</span><span>ChatGPT without an API Key</span><span>Boxes</span><span>Reliability</span></div></div>
+  <p class="fade">Bring an Anthropic, OpenAI or Gemini key. One key can run multiple agents. Use your ChatGPT plan without an API Key, or run local models with Ollama.</p>
+</section>
+
+<section class="cta" data-scene>
+  <div class="moon small"><div class="disc"></div><div class="halo"></div></div>
+  <h2 class="fade">Free and open source.</h2>
+  <p class="fade">MIT licensed. Built for Mac, Windows and Linux.</p>
+  <pre class="fade"><code>git clone https://github.com/rakazenmun/mun
+cd mun && npm install && npm start</code></pre>
+  <a class="pill big fade" href="https://github.com/rakazenmun/mun">View on GitHub</a>
+</section>
+
+
+<script src="main.js"></script>
+</body>
+</html>
