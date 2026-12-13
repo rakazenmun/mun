@@ -257,7 +257,7 @@ function taskSheet() {
 }
 
 // live view
-const verbs = { list_files: "list", read_file: "read", write_file: "write", edit_file: "edit", delete_file: "delete", run_command: "run", fetch_url: "fetch", open_url: "open", send_message: "message" };
+const verbs = { list_files: "list", read_file: "read", write_file: "write", edit_file: "edit", delete_file: "delete", run_command: "run", fetch_url: "fetch", open_url: "open", send_message: "message", remember: "remember", forget: "forget" };
 const results = { running: "running", waiting: "waiting on you", done: "done", failed: "failed", denied: "denied" };
 
 function eventHtml(e) {
@@ -300,6 +300,11 @@ function rulesHtml(rules) {
   return rules.map((r, i) => `<div class="rule"><div class="what"><div class="kind">${kinds[r.kind]}</div><div class="mono val" data-act="expand" title="${esc(short(r.target))}">${esc(short(r.target))}</div></div><button class="link" data-act="drop-rule" data-i="${i}">Remove</button></div>`).join("");
 }
 
+function notesHtml(notes) {
+  if (!notes.length) return `<div class="muted">Nothing yet. Notes stay when you clear the chat.</div>`;
+  return notes.map((n, i) => `<div class="rule"><div class="what">${esc(n)}</div><button class="link" data-act="forget" data-i="${i + 1}">Remove</button></div>`).join("");
+}
+
 function livePage(id) {
   const a = agentById(id);
   if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
@@ -314,6 +319,7 @@ function livePage(id) {
         <div class="box"><h3>Cost<span class="muted">Thinking: ${thinks[a.think] || "Medium"}</span></h3><div id="spend"><span class="muted">Loading…</span></div></div>
         <div class="box"><h3>Folder</h3><div class="muted mono path" title="${esc(a.folder)}">${esc(short(a.folder))}</div><div class="files" id="files" style="margin-top:8px"></div></div>
         <div class="box"><h3>Changes<a class="link" href="#/agent/${a.id}/changes">See All</a></h3><div id="changes"><span class="muted">Loading…</span></div></div>
+        <div class="box"><h3>Memory</h3><div id="notes"></div><form class="note-add" data-form="note"><input name="note" placeholder="Add a note" autocomplete="off"><button class="btn small">Add</button></form></div>
         <div class="box"><h3>Allowed always</h3>${a.full ? `<div class="muted">Everything. This agent has full access.</div>` : `<div id="rules"></div>`}</div>
       </div>
     </div>
@@ -331,6 +337,7 @@ async function loadLive(id) {
   showSpend(data.agent, data.spend);
   const rules = document.getElementById("rules");
   if (rules) rules.innerHTML = rulesHtml(data.rules);
+  document.getElementById("notes").innerHTML = notesHtml(data.notes);
   scrollEnd(true);
   loadChanges(id);
 }
@@ -1078,6 +1085,10 @@ function onEvent(p) {
     if (app.live?.id === p.agentId) refreshFiles(p.agentId);
     return;
   }
+  if (p.op === "memory") {
+    if (app.live?.id === p.agentId) document.getElementById("notes").innerHTML = notesHtml(p.notes);
+    return;
+  }
   if (p.op === "cleared") {
     if (app.live?.id === p.agentId) loadLive(p.agentId);
     return;
@@ -1280,6 +1291,8 @@ document.addEventListener("click", async (ev) => {
       }
     } else if (act === "expand") {
       el.classList.toggle("open");
+    } else if (act === "forget") {
+      await api("DELETE", `/api/agents/${app.live.id}/memory/${el.dataset.i}`);
     } else if (act === "drop-rule") {
       const d = await api("DELETE", `/api/agents/${id}/rules/${el.dataset.i}`);
       document.getElementById("rules").innerHTML = rulesHtml(d.rules);
@@ -1358,6 +1371,9 @@ document.addEventListener("submit", async (ev) => {
       Object.assign(app.settings, await api("PATCH", "/api/settings", { cap: Number(data.cap) }));
       toast(`Memory cap set to ${app.settings.cap} GB`);
       render();
+    } else if (kind === "note") {
+      await api("POST", `/api/agents/${app.live.id}/memory`, { note: data.note });
+      form.reset();
     } else if (kind === "rewind") {
       await api("POST", `/api/agents/${app.live.id}/rewind`, { n: Number(data.n), text: data.text });
       closeSheet();

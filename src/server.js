@@ -191,7 +191,7 @@ export function start({ port = 4747 } = {}) {
     ["GET", /^\/api\/agents\/(\w+)$/, (b, id) => {
       const r = agents.get(id);
       if (!r) throw new Error("No such agent.");
-      return { agent: agents.summary(r), events: r.events, files: tree(r.data.folder), rules: store.rulesFor(id), spend: r.spend };
+      return { agent: agents.summary(r), events: r.events, files: tree(r.data.folder), rules: store.rulesFor(id), spend: r.spend, notes: agents.notes(r) };
     }],
     ["PATCH", /^\/api\/agents\/(\w+)$/, (b, id) => agents.edit(id, b)],
     ["GET", /^\/api\/agents\/(\w+)\/changes$/, (b, id) => {
@@ -204,6 +204,8 @@ export function start({ port = 4747 } = {}) {
       if (["working", "waiting", "limit", "paused"].includes(r.status) || r.paused) throw new Error(`Stop ${r.data.name} first. Undo only runs while it isn't working.`);
       return undo.undo(id, b.change, b.back === true);
     }],
+    ["POST", /^\/api\/agents\/(\w+)\/memory$/, (b, id) => ({ notes: agents.remember(id, b.note) })],
+    ["DELETE", /^\/api\/agents\/(\w+)\/memory\/(\d+)$/, (b, id, n) => ({ notes: agents.forget(id, Number(n)) })],
     ["GET", /^\/api\/agents\/(\w+)\/export$/, (b, id) => agents.exportChat(id)],
     ["GET", /^\/api\/agents\/(\w+)\/log$/, (b, id) => {
       if (!agents.get(id)) throw new Error("No such agent.");

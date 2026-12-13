@@ -510,7 +510,13 @@ export async function compact(r, api, key, long = LONG, keep = KEEP) {
   return true;
 }
 
-function systemPrompt(r) {
+function memo(r) {
+  const list = notes(r);
+  if (!list.length) return "Your memory is empty. Use remember to keep a short note that should outlast this chat, like the user's preferences or where things are.";
+  return `Your memory notes, kept even when the chat is cleared. Use remember to add one and forget to drop one by number.\n${list.map((n, i) => `${i + 1}. ${n}`).join("\n")}`;
+}
+
+export function systemPrompt(r) {
   const a = r.data;
   return [
     `You are ${a.name}, an AI agent running inside mun on the user's computer.`,
@@ -524,6 +530,7 @@ function systemPrompt(r) {
     `The user keeps a task board. A task for you arrives as a chat message with its id. Move it to doing with update_task when you start and to done when you finish. Use add_task to hand work to another agent and list_tasks to see the board.`,
     `Write messages people can skim: lead with the point, then short paragraphs or a markdown list. Give each assignment its own list item that starts with the agent's name in bold. Put paths, file names, commands and formulas in backticks. Put a rule or warning on its own line at the end.`,
     `The user watches you live. Before each action, say in a sentence what you are about to do and why. Keep messages short.`,
+    memo(r),
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -567,6 +574,42 @@ export function dropTask(id) {
 function board(p) {
   const open = store.listTasks().filter((t) => t.status !== "done" && store.inProject(t, p));
   return open.length ? open.map((t) => `#${t.id} [${t.status}] ${t.title} (for ${t.to || "no one yet"}, from ${t.by})`).join("\n") : "The board has no open tasks.";
+}
+
+// memory
+export function notes(r) {
+  return JSON.parse(load(path.join(r.dir, "memory.json"), "[]"));
+}
+
+function setNotes(r, list) {
+  fs.writeFileSync(path.join(r.dir, "memory.json"), JSON.stringify(list));
+  send({ op: "memory", agentId: r.data.id, notes: list });
+  return list;
+}
+
+export function remember(id, note) {
+  const r = runners.get(id);
+  const text = String(note || "").trim();
+  if (!text) throw new Error("Write the note first.");
+  return setNotes(r, [...notes(r), text.slice(0, 500)]);
+}
+
+export function forget(id, n) {
+  const r = runners.get(id);
+  const list = notes(r);
+  if (!list[n - 1]) throw new Error(`There is no note ${n}. You have ${list.length}.`);
+  list.splice(n - 1, 1);
+  return setNotes(r, list);
+}
+
+function memoryTool(r, name, input) {
+  if (name === "remember") {
+    const list = remember(r.data.id, input.note);
+    return { output: `Saved as note ${list.length}.`, label: list.at(-1) };
+  }
+  const gone = notes(r)[Number(input.n) - 1];
+  forget(r.data.id, Number(input.n));
+  return { output: `Removed note ${input.n}. The others moved up.`, label: gone };
 }
 
 function taskTool(r, name, input) {
@@ -773,7 +816,7 @@ export async function wake(r) {
           const tool = addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || "", status: "running" }, true);
           ctx.tool = tool;
           try {
-            const out = call.name.endsWith("_tasks") || call.name.endsWith("_task") ? taskTool(r, call.name, call.input) : await runTool(r.data, call.name, call.input, ctx);
+            const out = call.name.endsWith("_tasks") || call.name.endsWith("_task") ? taskTool(r, call.name, call.input) : ["remember", "forget"].includes(call.name) ? memoryTool(r, call.name, call.input) : await runTool(r.data, call.name, call.input, ctx);
             Object.assign(tool, { status: tool.status === "denied" ? "denied" : "done", label: out.label ?? tool.label, note: out.note || "", output: clean(out.output) });
             results.push({ id: call.id, name: call.name, output: out.output });
             if (out.image) shots.push(out.image);

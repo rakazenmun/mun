@@ -105,3 +105,18 @@ test("a chat exports as Markdown", async () => {
   assert.match(text, /> list files `\.` · done/);
   assert.match(text, /\*\*Out\*\* to You · .*\n\nDone\. list_files gave back/);
 });
+
+test("memory notes stay when the chat is cleared", async () => {
+  const a = await api("POST", "/api/agents", { keyId: "test", name: "Keeper", model: "mun-test" });
+  const r = agents.get(a.id);
+  assert.match(agents.systemPrompt(r), /Your memory is empty/);
+  await api("POST", `/api/agents/${a.id}/memory`, { note: "Ben likes short replies" });
+  assert.deepEqual((await api("POST", `/api/agents/${a.id}/memory`, { note: "Repo is in ./mun" })).notes, ["Ben likes short replies", "Repo is in ./mun"]);
+  assert.match((await api("POST", `/api/agents/${a.id}/memory`, { note: " " })).error, /Write the note first/);
+  await api("POST", `/api/agents/${a.id}/clear`);
+  const got = await api("GET", `/api/agents/${a.id}`);
+  assert.equal(got.notes.length, 2);
+  assert.match(agents.systemPrompt(r), /1\. Ben likes short replies\n2\. Repo is in \.\/mun/);
+  assert.deepEqual((await api("DELETE", `/api/agents/${a.id}/memory/1`)).notes, ["Repo is in ./mun"]);
+  assert.match((await api("DELETE", `/api/agents/${a.id}/memory/5`)).error, /There is no note 5/);
+});

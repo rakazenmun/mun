@@ -60,6 +60,16 @@ export const tools = [
     params: { type: "object", properties: { to: { type: "string" }, text: { type: "string" } }, required: ["text"] },
   },
   {
+    name: "remember",
+    description: "Save a short note to your memory. Notes stay when the chat is cleared, so keep things like the user's preferences, where things are and what you learned. One fact per note.",
+    params: { type: "object", properties: { note: { type: "string" } }, required: ["note"] },
+  },
+  {
+    name: "forget",
+    description: "Remove a note from your memory by its number, when it's wrong or no longer needed.",
+    params: { type: "object", properties: { n: { type: "number" } }, required: ["n"] },
+  },
+  {
     name: "list_tasks",
     description: "Show the task board: every task that isn't done, with its id, who it's for and its status.",
     params: { type: "object", properties: {} },

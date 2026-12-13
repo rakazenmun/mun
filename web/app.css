@@ -234,6 +234,8 @@ a.card:hover { transform: translateY(-1px); }
 .rule .val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .rule .val.open { white-space: pre-wrap; overflow-wrap: anywhere; }
 .rule .link { font-size: 12.5px; }
+.note-add { display: flex; gap: 6px; margin-top: 8px; }
+.note-add input { flex: 1; border: 1px solid var(--line); background: var(--bg); border-radius: 7px; padding: 4px 8px; outline: none; font-size: 13px; }
 .panel .path { overflow-wrap: anywhere; }
 .spend-total b { font-size: 20px; font-weight: 600; }
 .runs { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
