@@ -454,6 +454,48 @@ function prune(history) {
   }
 }
 
+// summary
+const LONG = 400000;
+const KEEP = 100000;
+const skip = (k, v) => (["data", "image_url", "signature", "encrypted_content", "inlineData", "images"].includes(k) ? undefined : v);
+const weigh = (list) => JSON.stringify(list, skip).length;
+const mine = (m) => m.role === "assistant" || m.role === "model" || (m.type && m.type !== "function_call_output");
+
+export async function compact(r, api, key, long = LONG, keep = KEEP) {
+  const h = r.history;
+  if (["ollama", "test"].includes(key.provider) || weigh(h) < long) return false;
+  let cut = 0;
+  for (let j = 1; j < h.length; j++) {
+    if (!mine(h[j]) || mine(h[j - 1])) continue;
+    cut = j;
+    if (weigh(h.slice(j)) <= keep) break;
+  }
+  if (!cut) return false;
+  const old = h.slice(0, cut).map((m) => JSON.stringify(m, skip)).join("\n").slice(-200000);
+  const res = await api.ask({
+    model: r.data.model,
+    system: "You are summarizing the start of your own long chat so you can keep working after it is cut. Write it for yourself. Keep what the user asked for and every decision, the names of files, commands and people, what is done, what is left, and anything you promised. Quote the newest request word for word. Plain text, no preamble.",
+    text: old,
+    max: 8000,
+  });
+  count(key, r.data.model, res.usage, r);
+  if (!res.text.trim()) return false;
+  const head = [];
+  api.addUser(head, `[summary] Older messages were cut to keep this chat under your limit. Your summary of them:\n\n${res.text.trim()}`);
+  h.splice(0, cut, ...head);
+  const last = h.findLastIndex((m) => m.role === "assistant");
+  h.forEach((m, i) => {
+    if (m.role !== "assistant" || i === last || !Array.isArray(m.content)) return;
+    m.content = m.content.filter((b) => b.type !== "thinking" && b.type !== "redacted_thinking");
+    if (!m.content.length) m.content = [{ type: "text", text: "..." }];
+  });
+  r.roster = null;
+  addEvent(r, { type: "note", text: "Summarized older messages so this chat stays under the model's limit." });
+  log(r, { kind: "note", text: `Summarized ${cut} older messages.` });
+  saveHistory(r);
+  return true;
+}
+
 function systemPrompt(r) {
   const a = r.data;
   return [
@@ -668,6 +710,7 @@ export async function wake(r) {
           break run;
         }
         said = null;
+        await compact(r, api, key).catch(() => false);
         const res = await api.step({ model: r.data.model, system: systemPrompt(r), history: r.history, tools: toolsFor(r), signal, on, think: r.data.think || "medium", cacheKey: r.data.id });
         on("break");
         count(key, r.data.model, res.usage, r);
