@@ -22,6 +22,7 @@
     "@anthropic-ai/sdk": "^1.20.0",
     "@google/genai": "^3.9.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "electron-updater": "^6.8.11",
     "openai": "^7.72.0",
     "unpdf": "^3.1.0"
   },
@@ -79,6 +80,13 @@
     "dmg": {
       "title": "mun"
     },
-    "artifactName": "mun-${version}-${os}-${arch}.${ext}"
+    "artifactName": "mun-${version}-${os}-${arch}.${ext}",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "rakazenmun",
+        "repo": "mun"
+      }
+    ]
   }
 }

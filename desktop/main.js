@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, shell } 
 import { fileURLToPath } from "node:url";
 import { start } from "../src/server.js";
 import { alerts } from "./alerts.js";
+import { updates } from "./update.js";
 
 const icon = nativeImage.createFromPath(fileURLToPath(new URL("icon.png", import.meta.url)));
 let url;
@@ -70,4 +71,5 @@ app.whenReady().then(async () => {
   url = `http://127.0.0.1:${server.address().port}/`;
   open();
   alerts({ focused: () => !!win?.isFocused(), open: show });
+  updates(() => win);
 });
