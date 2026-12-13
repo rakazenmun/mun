@@ -280,7 +280,7 @@ function eventHtml(e) {
   }
   if (e.type === "error") {
     const wait = e.until > Date.now() ? `<div class="fix">Waiting ${left(e.until)}, then it tries again.${e.fix ? ` ${esc(e.fix)}` : ""}</div>` : e.fix ? `<div class="fix md">${md(e.fix)}</div>` : "";
-    return `<div class="ev-error" data-n="${e.n}"><b>${esc(e.text)}</b>${wait}${e.raw ? `<details><summary>Details</summary><pre>${esc(e.raw)}</pre></details>` : ""}</div>`;
+    return `<div class="ev-error" data-n="${e.n}"><b>${esc(e.text)}</b>${wait}${e.raw ? `<details><summary>Details</summary><pre>${esc(e.raw)}</pre></details>` : ""}${e.until > Date.now() ? "" : `<button class="btn small retry" data-act="retry">Retry</button>`}</div>`;
   }
   return `<div class="ev-note" data-n="${e.n}">${esc(e.text)}</div>`;
 }
@@ -1229,6 +1229,7 @@ document.addEventListener("click", async (ev) => {
       const box = el.getBoundingClientRect();
       actions(id, box.right - 180, box.bottom + 4);
     }
+    else if (act === "retry") await api("POST", `/api/agents/${app.live.id}/retry`);
     else if (act === "close") closeSheet();
     else if (act === "pick-folder") {
       const dir = await window.mun.pickFolder();

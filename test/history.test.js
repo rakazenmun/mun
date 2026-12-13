@@ -59,3 +59,15 @@ test("long chats get summarized", async () => {
   assert.equal(JSON.parse(fs.readFileSync(path.join(r.dir, "history.json"))).length, r.history.length);
   assert.equal(await agents.compact(r, fake, { id: "test", provider: "test" }, 10, 5), false);
 });
+
+test("retry picks a failed reply back up", async () => {
+  const a = await api("POST", "/api/agents", { keyId: "test", name: "Again", model: "mun-test" });
+  const r = agents.get(a.id);
+  agents.retry(a.id);
+  await until(() => r.status === "error");
+  assert.equal(r.events.at(-1).type, "error");
+  r.history.push({ role: "user", content: "[chat] user to you: hi" });
+  await api("POST", `/api/agents/${a.id}/retry`);
+  await until(() => r.status === "idle" && r.events.some((e) => e.type === "msg" && e.dir === "out"));
+  assert.match(r.events.findLast((e) => e.type === "msg").text, /Test reply to "hi"/);
+});

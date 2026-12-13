@@ -829,6 +829,13 @@ export async function wake(r) {
   }
 }
 
+export function retry(id) {
+  const r = runners.get(id);
+  if (r.running) return;
+  r.again = true;
+  wake(r);
+}
+
 export function stop(id) {
   const r = runners.get(id);
   if (!r) return;
