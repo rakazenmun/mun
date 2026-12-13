@@ -81,6 +81,7 @@ export function start({ port = 4747 } = {}) {
       requests: broker.list(),
       tasks: store.listTasks(),
       templates: store.listTemplates(),
+      teams: team.builtin(),
       settings: { models: picks, cap: 10, ...store.settings() },
       memory: os.totalmem(),
       local: local.info(),

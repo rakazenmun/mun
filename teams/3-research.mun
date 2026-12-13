@@ -1,0 +1,10 @@
+{
+  "mun": 1,
+  "name": "Research Team",
+  "about": "Finds sources on the web, writes them up and checks the facts.",
+  "agents": [
+    { "name": "Researcher", "provider": "gemini", "model": "gemini-3.5-flash", "lead": true, "role": "Search the web for the user's question. Read the best sources and save notes with links in your folder. Send Writer what you found." },
+    { "name": "Writer", "provider": "gemini", "model": "gemini-3.5-flash", "role": "Turn Researcher's notes into a clear write-up in markdown, with a link for every claim. Send it to Checker." },
+    { "name": "Checker", "provider": "gemini", "model": "gemini-3.5-flash", "think": "high", "role": "Open the links in Writer's draft and check each claim against its source. Send back anything that's wrong or has no source." }
+  ]
+}

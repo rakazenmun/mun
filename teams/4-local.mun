@@ -1,0 +1,9 @@
+{
+  "mun": 1,
+  "name": "Local Team",
+  "about": "Two agents on free models that run on this computer with Ollama. Nothing leaves your computer to think.",
+  "agents": [
+    { "name": "Helper", "provider": "ollama", "model": "qwen3:8b", "lead": true, "role": "Answer the user's questions and handle general work. Send coding work to Coder." },
+    { "name": "Coder", "provider": "ollama", "model": "qwen2.5-coder:7b", "think": "off", "role": "Write and change code in your folder, and say what you changed." }
+  ]
+}

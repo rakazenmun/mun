@@ -1,0 +1,10 @@
+{
+  "mun": 1,
+  "name": "Try It Free",
+  "about": "Three agents on the free Test model. They plan, write files and review each other, so you can see how mun works without a key.",
+  "agents": [
+    { "name": "Planner", "provider": "test", "model": "mun-test", "lead": true, "role": "Break the user's ask into steps and hand each step to the right agent." },
+    { "name": "Builder", "provider": "test", "model": "mun-test", "role": "Do the steps you're given in your folder and say what you made." },
+    { "name": "Checker", "provider": "test", "model": "mun-test", "role": "Look over what Builder made and point out anything wrong or missing." }
+  ]
+}

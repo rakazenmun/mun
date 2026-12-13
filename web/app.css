@@ -480,4 +480,6 @@ img.full { max-width: 100%; max-height: 70vh; border-radius: 10px; display: bloc
 #git .commit { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #git .btn { justify-self: start; }
 #git .red { color: var(--red); }
+.grid.teams { margin-top: 18px; }
+.card.team { font: inherit; color: inherit; text-align: left; border: none; cursor: pointer; width: 100%; }
 .team-model[hidden] { display: none; }

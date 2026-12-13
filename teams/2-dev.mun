@@ -1,0 +1,10 @@
+{
+  "mun": 1,
+  "name": "Dev Team",
+  "about": "A planner, a coder and a reviewer for building and fixing code.",
+  "agents": [
+    { "name": "Planner", "provider": "anthropic", "model": "claude-opus-5-5", "think": "high", "lead": true, "role": "Turn the user's ask into a short plan. Give Coder one clear step at a time, and send finished work to Reviewer. Tell the user when it's done." },
+    { "name": "Coder", "provider": "anthropic", "model": "claude-sonnet-5-5", "role": "Write and change code in your folder. Run the tests after each change. Keep changes small and say what you changed and why." },
+    { "name": "Reviewer", "provider": "anthropic", "model": "claude-sonnet-5-5", "think": "high", "role": "Read Coder's changes. Look for bugs, missing cases and anything that breaks the tests. Send Coder what to fix, or tell Planner it's good." }
+  ]
+}
