@@ -718,6 +718,107 @@ function keysPage() {
   </div>`;
 }
 
+// palette
+const pal = { items: [], at: 0 };
+
+function palItems() {
+  const out = [];
+  for (const a of app.agents) {
+    const p = app.projects.find((x) => x.id === (a.project || "main"));
+    out.push({ label: a.name, hint: p ? p.name : "Agent", run: async () => {
+      if ((a.project || "main") !== app.project) await api("PATCH", `/api/projects/${a.project || "main"}`, { current: true });
+      location.hash = `#/agent/${a.id}`;
+    } });
+  }
+  for (const p of app.projects) if (p.id !== app.project) out.push({ label: `Switch to ${p.name}`, hint: "Project", run: async () => {
+    await api("PATCH", `/api/projects/${p.id}`, { current: true });
+    location.hash = "#/agents";
+  } });
+  const busy = here("agents").filter((a) => a.status === "working" || a.status === "waiting" || a.paused);
+  if (busy.length) {
+    const paused = busy.every((a) => a.paused);
+    out.push({ label: paused ? "Resume All" : "Pause All", hint: "Action", run: () => api("POST", `/api/projects/${app.project}/${paused ? "resume" : "pause"}`) });
+    out.push({ label: "Stop All", hint: "Action", run: () => api("POST", `/api/projects/${app.project}/stop`) });
+  }
+  out.push({ label: "Add Agent", hint: "Action", run: () => agentSheet() });
+  out.push({ label: "Add API Key", hint: "Action", run: () => keySheet() });
+  out.push({ label: "New Project", hint: "Action", run: () => projectSheet() });
+  out.push({ label: "Import Team", hint: "Action", run: () => importSheet() });
+  if (here("agents").length) out.push({ label: "Export Team", hint: "Action", run: exportTeam });
+  document.querySelectorAll("[data-nav]").forEach((a) => out.push({ label: a.textContent.trim(), hint: "Page", run: () => (location.hash = a.getAttribute("href")) }));
+  for (const h of ["Router", "Alerts", "Sandbox", "MCP Servers", "Memory cap"]) out.push({ label: `${h} Settings`, hint: "Settings", run: () => openSettings(h) });
+  return out;
+}
+
+async function exportTeam() {
+  const t = await api("GET", `/api/projects/${app.project}/team`);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(t, null, 2)], { type: "application/json" }));
+  a.download = `${t.name}.mun`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function openSettings(h) {
+  location.hash = "#/settings";
+  setTimeout(() => [...main.querySelectorAll(".group-head h2")].find((x) => x.textContent.trim().startsWith(h))?.scrollIntoView({ block: "start", behavior: "smooth" }), 50);
+}
+
+function openPalette() {
+  pal.items = palItems();
+  pal.at = 0;
+  delete sheet.dataset.req;
+  sheet.innerHTML = `<div class="pal"><input id="pal-q" placeholder="Search agents, projects, pages and actions" autocomplete="off" spellcheck="false"><div class="pal-list" id="pal-list"></div></div>`;
+  sheet.hidden = false;
+  sheet.dataset.pal = "1";
+  drawPalette();
+  $("#pal-q", sheet).focus();
+}
+
+function closePalette() {
+  delete sheet.dataset.pal;
+  closeSheet();
+}
+
+function palFound() {
+  const q = ($("#pal-q", sheet)?.value || "").toLowerCase().trim();
+  if (!q) return pal.items;
+  return pal.items
+    .map((it) => {
+      const t = `${it.label} ${it.hint}`.toLowerCase();
+      let i = 0;
+      for (const c of q) {
+        i = t.indexOf(c, i);
+        if (i < 0) return null;
+        i++;
+      }
+      return { it, score: t.startsWith(q) ? 0 : t.includes(q) ? 1 : 2 };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.score - b.score)
+    .map((x) => x.it);
+}
+
+function drawPalette() {
+  const list = palFound();
+  pal.at = Math.max(0, Math.min(pal.at, list.length - 1));
+  $("#pal-list", sheet).innerHTML = list.length
+    ? list.map((it, i) => `<button class="pal-row ${i === pal.at ? "on" : ""}" data-pal="${i}"><span>${esc(it.label)}</span><span class="muted">${esc(it.hint)}</span></button>`).join("")
+    : `<div class="pal-none muted">Nothing matches</div>`;
+  $(".pal-row.on", sheet)?.scrollIntoView({ block: "nearest" });
+}
+
+async function runPalette(i) {
+  const it = palFound()[i];
+  if (!it) return;
+  closePalette();
+  try {
+    await it.run();
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
 // sheets
 function openSheet(html) {
   sheet.innerHTML = `<div class="sheet">${html}</div>`;
@@ -1378,6 +1479,12 @@ async function boot() {
 
 // input
 document.addEventListener("click", async (ev) => {
+  if (sheet.dataset.pal) {
+    const row = ev.target.closest("[data-pal]");
+    if (row) return runPalette(+row.dataset.pal);
+    if (ev.target === sheet) return closePalette();
+    return;
+  }
   const el = ev.target.closest("[data-act]");
   if (ev.target.closest("#menu")) document.getElementById("menu").hidden = true;
   const seg = ev.target.closest(".seg button");
@@ -1538,12 +1645,7 @@ document.addEventListener("click", async (ev) => {
     } else if (act === "import-team") {
       importSheet();
     } else if (act === "export-team") {
-      const t = await api("GET", `/api/projects/${app.project}/team`);
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob([JSON.stringify(t, null, 2)], { type: "application/json" }));
-      a.download = `${t.name}.mun`;
-      a.click();
-      URL.revokeObjectURL(a.href);
+      await exportTeam();
     } else if (act === "add-mcp") {
       mcpSheet();
     } else if (act === "drop-mcp") {
@@ -1753,6 +1855,23 @@ document.addEventListener("mousedown", (ev) => {
 });
 
 document.addEventListener("keydown", (ev) => {
+  if (ev.key.toLowerCase() === "k" && (ev.metaKey || ev.ctrlKey) && !ev.shiftKey && !ev.altKey) {
+    ev.preventDefault();
+    return sheet.dataset.pal ? closePalette() : openPalette();
+  }
+  if (sheet.dataset.pal) {
+    if (ev.key === "Escape") return closePalette();
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+      ev.preventDefault();
+      pal.at += ev.key === "ArrowDown" ? 1 : -1;
+      return drawPalette();
+    }
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      return runPalette(pal.at);
+    }
+    return;
+  }
   if (ev.key === "Enter" && !ev.shiftKey && ev.target.matches(".composer textarea")) {
     ev.preventDefault();
     ev.target.form.requestSubmit();
@@ -1771,6 +1890,10 @@ function fit(box = $(".composer textarea", main)) {
 }
 
 document.addEventListener("input", (ev) => {
+  if (ev.target.id === "pal-q") {
+    pal.at = 0;
+    return drawPalette();
+  }
   if (ev.target.id === "step") {
     stopPlay();
     showStep(Number(ev.target.value));

@@ -494,3 +494,11 @@ img.full { max-width: 100%; max-height: 70vh; border-radius: 10px; display: bloc
 .feed.replay > * { opacity: 0.55; transition: opacity 0.2s; }
 .feed.replay > .now { opacity: 1; }
 .feed.replay > .ev-msg.now, .feed.replay > .ev-tool.now, .feed.replay > .ev-think.now { outline: 2px solid color-mix(in srgb, var(--blue) 45%, transparent); outline-offset: 3px; border-radius: 10px; }
+.veil[data-pal] { place-items: start center; padding-top: 14vh; background: rgba(0, 0, 0, 0.18); }
+.pal { width: min(560px, 92vw); background: color-mix(in srgb, var(--card) 92%, transparent); backdrop-filter: saturate(180%) blur(24px); -webkit-backdrop-filter: saturate(180%) blur(24px); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 24px 70px rgba(0, 0, 0, 0.28); overflow: hidden; animation: rise 0.16s ease-out; }
+.pal input { width: 100%; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; font-size: 17px; padding: 15px 18px; outline: none; }
+.pal-list { max-height: 50vh; overflow: auto; padding: 6px; }
+.pal-row { display: flex; width: 100%; justify-content: space-between; gap: 12px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; padding: 8px 12px; border-radius: 8px; cursor: pointer; }
+.pal-row.on { background: var(--blue); color: #fff; }
+.pal-row.on .muted { color: rgba(255, 255, 255, 0.8); }
+.pal-none { padding: 14px 12px; }
