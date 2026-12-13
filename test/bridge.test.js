@@ -1,0 +1,119 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import http from "node:http";
+
+process.env.MUN_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "mun-bridge-"));
+process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
+process.env.MUN_BRIDGE_WAIT = "0";
+
+const calls = [];
+const tgQueue = [];
+const dcQueue = [];
+let mid = 100;
+const fake = http.createServer((req, res) => {
+  let data = "";
+  req.on("data", (c) => (data += c));
+  req.on("end", () => {
+    const body = data ? JSON.parse(data) : {};
+    calls.push({ method: req.method, url: req.url, body, auth: req.headers.authorization });
+    const ok = (result) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(result));
+    if (req.url.startsWith("/tg/botBAD/")) return res.writeHead(401).end(JSON.stringify({ ok: false, description: "Unauthorized" }));
+    if (req.url.startsWith("/tg/")) {
+      const m = req.url.split("/").pop();
+      if (m === "getMe") return ok({ ok: true, result: { username: "mun_bot" } });
+      if (m === "getUpdates") return ok({ ok: true, result: tgQueue.splice(0) });
+      if (m === "sendMessage") return ok({ ok: true, result: { message_id: ++mid } });
+      return ok({ ok: true, result: true });
+    }
+    if (req.url === "/dc/users/@me") return ok({ id: "1", username: "munbot" });
+    if (req.url === "/dc/users/111111111111111111") return ok({ id: "111111111111111111", username: "ben" });
+    if (req.url === "/dc/users/@me/channels") return ok({ id: "555" });
+    if (req.url.startsWith("/dc/channels/555/messages?limit=1")) return ok([{ id: "10" }]);
+    if (req.url.startsWith("/dc/channels/555/messages?after=")) return ok(dcQueue.splice(0));
+    if (req.url === "/dc/channels/555/messages") return ok({ id: String(++mid) });
+    return ok({});
+  });
+});
+await new Promise((r) => fake.listen(0, "127.0.0.1", r));
+const host = `http://127.0.0.1:${fake.address().port}`;
+process.env.MUN_TELEGRAM_API = host + "/tg";
+process.env.MUN_DISCORD_API = host + "/dc";
+
+const { start } = await import("../src/server.js");
+const store = await import("../src/store.js");
+const agents = await import("../src/agent.js");
+const broker = await import("../src/broker.js");
+const { send } = await import("../src/bus.js");
+const server = await start({ port: 0 });
+const base = `http://localhost:${server.address().port}`;
+const token = (await (await fetch(base)).text()).match(/name="mun-token" content="(\w+)"/)[1];
+const api = async (method, url, data) => (await fetch(base + url, { method, headers: { "x-mun-token": token, "content-type": "application/json" }, body: data ? JSON.stringify(data) : undefined })).json();
+const until = async (fn) => {
+  for (let i = 0; i < 200 && !fn(); i++) await new Promise((r) => setTimeout(r, 10));
+  assert.ok(fn());
+};
+const sent = (pre, text) => calls.filter((c) => c.url.startsWith(pre) && (c.url.endsWith("sendMessage") || c.url.endsWith("/messages")) && c.method === "POST").some((c) => JSON.stringify(c.body).includes(text));
+
+const builder = agents.create({ name: "Builder", keyId: "test", model: "mun-test" });
+
+test.after(() => {
+  server.close();
+  fake.close();
+});
+
+test("telegram pairs by code, routes messages and answers asks", async () => {
+  assert.match((await api("POST", "/api/bridge/telegram", { token: "BAD" })).error, /turned down/);
+  const { bridge } = await api("POST", "/api/bridge/telegram", { token: "123:abc" });
+  assert.equal(bridge.telegram.bot, "@mun_bot");
+  assert.equal(bridge.telegram.paired, false);
+  assert.equal(JSON.stringify(await api("GET", "/api/state")).includes("123:abc"), false);
+  const code = bridge.telegram.code;
+
+  tgQueue.push({ update_id: 1, message: { text: "/start 000000", from: { id: 9 }, chat: { id: 9 } } });
+  tgQueue.push({ update_id: 2, message: { text: `/start ${code}`, from: { id: 7, username: "ben" }, chat: { id: 70 } } });
+  await until(() => sent("/tg/", "Paired with mun"));
+  assert.equal((await api("GET", "/api/bridge")).bridge.telegram.owner, "@ben");
+
+  tgQueue.push({ update_id: 3, message: { text: "@Builder hi from my phone", from: { id: 9 }, chat: { id: 9 } } });
+  tgQueue.push({ update_id: 4, message: { text: "@builder make the tests pass", from: { id: 7 }, chat: { id: 70 } } });
+  await until(() => store.chatLog().some((m) => m.text === "make the tests pass"));
+  assert.equal(store.chatLog().some((m) => m.text.includes("hi from my phone")), false);
+  assert.equal(store.chatLog().find((m) => m.text === "make the tests pass").to, "Builder");
+
+  send({ op: "chat", msg: { from: "Builder", to: "user", text: "All green", project: "main" } });
+  await until(() => sent("/tg/", "Builder: All green"));
+
+  const answer = broker.ask(builder, { kind: "command", target: "rm -rf build", reason: "clean up" });
+  await until(() => calls.some((c) => c.url.endsWith("sendMessage") && c.body.reply_markup && c.body.text.includes("rm -rf build")));
+  const ask = calls.find((c) => c.body.reply_markup);
+  const [, cb] = ask.body.reply_markup.inline_keyboard[0];
+  tgQueue.push({ update_id: 5, callback_query: { id: "q", from: { id: 7 }, data: cb.callback_data } });
+  assert.equal(await answer, "always");
+  await until(() => calls.some((c) => c.url.endsWith("editMessageText") && c.body.text.includes("Allowed always")));
+  assert.equal(store.rulesFor(builder.id).some((r) => r.target === "rm -rf build"), true);
+
+  tgQueue.push({ update_id: 6, message: { text: "/agents", from: { id: 7 }, chat: { id: 70 } } });
+  await until(() => sent("/tg/", "Builder: "));
+  await api("DELETE", "/api/bridge/telegram");
+});
+
+test("discord talks only to the owner by DM and takes typed answers", async () => {
+  assert.match((await api("POST", "/api/bridge/discord", { token: "x", owner: "ben" })).error, /user ID/);
+  const { bridge } = await api("POST", "/api/bridge/discord", { token: "dtok", owner: "111111111111111111" });
+  assert.equal(bridge.discord.paired, true);
+  assert.equal(bridge.discord.owner, "ben");
+  await until(() => sent("/dc/", "mun is connected"));
+  assert.equal(calls.find((c) => c.url === "/dc/users/@me").auth, "Bot dtok");
+
+  const answer = broker.ask(builder, { kind: "web", target: "example.com" });
+  await until(() => sent("/dc/", "wants to reach example.com"));
+  dcQueue.push({ id: "20", content: "allow", author: { id: "222" } });
+  dcQueue.push({ id: "21", content: "deny", author: { id: "111111111111111111" } });
+  assert.equal(await answer, "deny");
+  await until(() => calls.some((c) => c.method === "PATCH" && c.body.content.includes("Denied")));
+  await until(() => sent("/dc/", "Denied: Builder"));
+  await api("DELETE", "/api/bridge/discord");
+});

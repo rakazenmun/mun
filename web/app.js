@@ -3,7 +3,7 @@ const token = document.querySelector('meta[name="mun-token"]').content;
 const main = document.getElementById("main");
 const sheet = document.getElementById("sheet");
 
-const app = { providers: [], keys: [], agents: [], teams: [], chat: [], requests: [], tasks: [], projects: [], project: "main", view: null, live: null, seen: {}, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [], diffs: new Map(), mcp: [] };
+const app = { providers: [], keys: [], agents: [], teams: [], chat: [], requests: [], tasks: [], projects: [], project: "main", view: null, live: null, seen: {}, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [], diffs: new Map(), mcp: [], bridge: {} };
 const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", test: "Test", chatgpt: "ChatGPT" };
 const thinks = { off: "Off", low: "Low", medium: "Medium", high: "High" };
 
@@ -893,6 +893,7 @@ function settingsPage() {
       <label class="row check"><span class="grow">Internet in boxes<span class="muted"> · Nothing leaves the box without your OK. Turn this on to give that OK for every box.</span></span><input type="checkbox" data-boxnet ${app.settings.boxNet === false ? "" : "checked"}></label>
       <div class="row" id="box">${boxHtml()}</div>
       <div class="row muted">${{ darwin: "On a Mac, mun runs one small Linux VM with Apple's virtualization (through Lima). The first setup downloads about 1 GB.", win32: "On Windows, mun uses WSL2 with Podman. The first setup may ask you to restart.", linux: "On Linux, mun uses Docker or Podman." }[app.box.system] || ""} Agents with full access still run commands on this computer.</div></div></section>
+    <section class="group"><div class="group-head"><h2>Phone</h2></div><div id="bridge">${bridgeHtml()}</div></section>
     <section class="group"><div class="group-head"><h2>MCP Servers</h2><div class="tools"><button class="btn small" data-act="add-mcp">Add Server</button></div></div>
       <div class="list"><div id="mcp">${mcpHtml()}</div>
       <div class="row muted">MCP servers give agents more tools, like GitHub, a database or a browser. A command runs on this computer, outside the box. Turn a server on for an agent in its Edit sheet. Each tool asks before its first use.</div></div></section>
@@ -913,6 +914,31 @@ function mcpHtml() {
 
 function signIn(s) {
   if (s?.status === "signin") window.open(s.signin);
+}
+
+// phone
+function bridgeHtml() {
+  const row = (kind, name, how) => {
+    const b = app.bridge[kind];
+    if (!b) return `<div class="row"><span class="grow"><b>${name}</b> <span class="muted">${how}</span></span><button class="btn small" data-act="bridge" data-kind="${kind}">Connect</button></div>`;
+    const line = b.error ? `<span class="danger">${esc(b.error)}</span>` : b.paired ? `Talking to ${esc(b.owner)} through ${esc(b.bot)}` : `Send <b class="mono">/start ${esc(b.code)}</b> to ${esc(b.bot)} from your phone to pair it`;
+    return `<div class="row"><span class="grow"><b>${name}</b> <span class="muted">${line}</span></span><button class="btn small red" data-act="unbridge" data-kind="${kind}">Disconnect</button></div>`;
+  };
+  return `<div class="list">${row("telegram", "Telegram", "Use your own bot from BotFather")}${row("discord", "Discord", "Use your own bot from the Developer Portal")}
+  <div class="row muted">Message your agents and answer their asks from your phone. Only your own account can use the bot. Start a message with @Name to send it to one agent.</div></div>`;
+}
+
+function bridgeSheet(kind) {
+  const tg = kind === "telegram";
+  openSheet(`<h2>Connect ${tg ? "Telegram" : "Discord"}</h2>
+  <p>${tg ? "In Telegram, message @BotFather, send /newbot and copy the token it gives you. After you save, mun shows a code to send to your bot so it knows it's you." : "In the Discord Developer Portal, make an application, add a bot and copy its token. Invite it to a server you're in so it can DM you. Turn on Developer Mode in Discord's settings, then right-click your name and Copy User ID."}</p>
+  <form data-form="bridge" data-kind="${kind}">
+    <label>Bot token</label><input name="token" type="password" required autocomplete="off">
+    ${tg ? "" : `<label>Your user ID</label><input name="owner" inputmode="numeric" required autocomplete="off" placeholder="123456789012345678">`}
+    <div class="muted small">The token is saved only on this computer. Anyone else who messages the bot is ignored.</div>
+    <div class="err" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Connect</button></div>
+  </form>`);
 }
 
 // teams
@@ -1428,6 +1454,12 @@ function onEvent(p) {
     if (box) box.innerHTML = mcpHtml();
     return;
   }
+  if (p.op === "bridge") {
+    app.bridge = p.bridge;
+    const box = document.getElementById("bridge");
+    if (box) box.innerHTML = bridgeHtml();
+    return;
+  }
   if (p.op === "triggers") {
     if (app.live?.id === p.agentId) document.getElementById("triggers").innerHTML = triggersHtml(p.triggers);
     return;
@@ -1687,6 +1719,11 @@ document.addEventListener("click", async (ev) => {
       signIn(app.mcp.find((s) => s.id === el.dataset.id));
     } else if (act === "signin-mcp") {
       window.open(el.dataset.url);
+    } else if (act === "bridge") {
+      bridgeSheet(el.dataset.kind);
+    } else if (act === "unbridge") {
+      app.bridge = (await api("DELETE", `/api/bridge/${el.dataset.kind}`)).bridge;
+      render();
     } else if (act === "add-trigger") {
       triggerSheet();
     } else if (act === "drop-trigger") {
@@ -1808,6 +1845,10 @@ document.addEventListener("submit", async (ev) => {
       app.mcp = (await api("POST", "/api/mcp", data)).servers;
       closeSheet();
       signIn(app.mcp.find((s) => s.name === data.name.trim()));
+    } else if (kind === "bridge") {
+      app.bridge = (await api("POST", `/api/bridge/${form.dataset.kind}`, data)).bridge;
+      closeSheet();
+      render();
     } else if (kind === "trigger") {
       data.on = [...form.querySelectorAll('input[name="on"]:checked')].map((i) => i.value);
       await api("POST", `/api/agents/${app.live.id}/triggers`, data);

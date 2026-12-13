@@ -1,0 +1,309 @@
+import crypto from "node:crypto";
+import * as store from "./store.js";
+import * as agents from "./agent.js";
+import * as broker from "./broker.js";
+import { bus, send, clean } from "./bus.js";
+
+const tgApi = () => process.env.MUN_TELEGRAM_API || "https://api.telegram.org";
+const dcApi = () => process.env.MUN_DISCORD_API || "https://discord.com/api/v10";
+const wait = () => Number(process.env.MUN_BRIDGE_WAIT ?? 25);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let conf = store.load("bridge.json", {});
+const live = {};
+const asks = new Map();
+
+function keep() {
+  store.save("bridge.json", conf);
+  send({ op: "bridge", bridge: view() });
+}
+
+export function view() {
+  const out = {};
+  for (const kind of ["telegram", "discord"]) {
+    const c = conf[kind];
+    if (!c) continue;
+    out[kind] = { bot: c.bot || "", owner: c.ownerName || "", paired: !!c.owner, code: c.owner ? "" : c.code || "", error: c.error || "" };
+  }
+  return out;
+}
+
+// words
+const words = { once: "Allowed once", always: "Allowed always", deny: "Denied" };
+
+function askText(r) {
+  if (r.kind === "plan") return `${r.agent} has a plan and waits for you:\n\n${r.detail}\n\nReply go ahead or not yet.`;
+  const what = {
+    web: `wants to reach ${r.target}`,
+    command: `wants to run a command:\n${r.target}`,
+    mcp: `wants to use ${r.target}:\n${r.detail}`,
+    helper: `wants to make a helper called ${r.detail}`,
+    open: `wants to open in your browser:\n${r.detail}`,
+  }[r.kind] || `wants to ${r.detail || "use"} outside its folder:\n${r.target}`;
+  return `${r.agent} ${what}${r.reason ? `\n\nReason: ${r.reason}` : ""}\n\nReply allow, always or deny.`;
+}
+
+function choiceOf(text) {
+  const t = text.trim().toLowerCase().replace(/[.!]$/, "");
+  if (/^(allow|allow once|once|yes|y|ok|go ahead|go)$/.test(t)) return "once";
+  if (/^(always|allow always)$/.test(t)) return "always";
+  if (/^(deny|no|n|not yet|stop it)$/.test(t)) return "deny";
+  return null;
+}
+
+function help() {
+  return "Write a message and the router picks who gets it. Start with @Name to send it to one agent.\n\n/agents lists the agents\n/stop stops every agent\n\nWhen an agent asks for something, reply allow, always or deny.";
+}
+
+function agentList() {
+  const p = store.current();
+  const list = agents.all().filter((a) => (a.project || "main") === p);
+  if (!list.length) return "No agents in this project yet.";
+  return list.map((a) => `${a.name}: ${a.paused ? "paused" : a.status}${a.last ? ` · ${a.last.slice(0, 80)}` : ""}`).join("\n");
+}
+
+export function handle(text, ref) {
+  const body = String(text || "").trim();
+  if (!body) return null;
+  const open = broker.list();
+  const choice = choiceOf(body);
+  if (choice && open.length) {
+    const req = open.find((r) => r.id === ref) || open[0];
+    if (req.kind === "plan" && choice === "always") return "Plans take go ahead or not yet.";
+    broker.answer(req.id, choice);
+    return `${words[choice]}: ${req.agent}.`;
+  }
+  if (/^\/(start|help)\b/.test(body)) return help();
+  if (/^\/agents\b/.test(body)) return agentList();
+  if (/^\/stop\b/.test(body)) {
+    agents.every(store.current(), "stop");
+    return "Stopped every agent in this project.";
+  }
+  const p = store.current();
+  const names = agents.all().filter((a) => (a.project || "main") === p).map((a) => a.name);
+  const m = body.match(/^@?([\w-]+)[:,]?\s+([\s\S]+)$/);
+  const to = m && (body.startsWith("@") || /^[\w-]+:/.test(body)) ? names.find((n) => n.toLowerCase() === m[1].toLowerCase()) : null;
+  if (body.startsWith("@") && !to) return `No agent called ${m ? m[1] : body.slice(1)}. ${names.length ? `Try ${names.join(", ")}.` : ""}`.trim();
+  const msg = agents.post({ from: "user", to: to || "everyone", text: to ? m[2] : body, hop: 0, project: p });
+  if (!msg) return "No agents in this project yet.";
+  return null;
+}
+
+// telegram
+async function tg(c, method, body) {
+  const res = await fetch(`${tgApi()}/bot${c.token}/${method}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) }).catch(() => {
+    throw new Error("Can't reach Telegram. Check your internet.");
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!data.ok) throw new Error(res.status === 401 || res.status === 404 ? "Telegram turned down that bot token." : data.description || `Telegram answered ${res.status}.`);
+  return data.result;
+}
+
+const telegram = {
+  async start(c) {
+    const me = await tg(c, "getMe");
+    c.bot = me.username ? "@" + me.username : me.first_name;
+  },
+  async loop(c, run) {
+    let offset = 0;
+    while (run.on) {
+      const list = await tg(c, "getUpdates", { offset, timeout: wait(), allowed_updates: ["message", "callback_query"] }).catch((err) => {
+        if (run.on) note("telegram", err.message);
+        return null;
+      });
+      if (!list) {
+        await sleep(wait() ? 5000 : 50);
+        continue;
+      }
+      if (!wait() && !list.length) await sleep(20);
+      for (const u of list) {
+        offset = u.update_id + 1;
+        await this.take(c, u).catch(() => {});
+      }
+    }
+  },
+  async take(c, u) {
+    if (u.callback_query) {
+      const q = u.callback_query;
+      if (String(q.from.id) !== c.owner) return tg(c, "answerCallbackQuery", { callback_query_id: q.id });
+      const [id, choice] = String(q.data).split(":");
+      const ok = broker.answer(id, choice);
+      return tg(c, "answerCallbackQuery", { callback_query_id: q.id, text: ok ? words[choice] : "That ask already ended." });
+    }
+    const m = u.message;
+    if (!m?.text) return;
+    if (!c.owner) {
+      if (m.text.trim().replace(/^\/start\s*/, "") !== c.code) return;
+      Object.assign(c, { owner: String(m.from.id), chat: m.chat.id, ownerName: m.from.username ? "@" + m.from.username : m.from.first_name || "you" });
+      delete c.code;
+      keep();
+      return tg(c, "sendMessage", { chat_id: c.chat, text: `Paired with mun. ${help()}` });
+    }
+    if (String(m.from.id) !== c.owner) return;
+    const ref = [...asks.entries()].find(([, a]) => a.telegram === m.reply_to_message?.message_id)?.[0];
+    const out = handle(m.text, ref);
+    if (out) await this.say(c, out);
+  },
+  async say(c, text, req) {
+    const body = { chat_id: c.chat, text: clean(text).slice(0, 4000) };
+    if (req) body.reply_markup = { inline_keyboard: [req.kind === "plan" ? [{ text: "Go Ahead", callback_data: `${req.id}:once` }, { text: "Not Yet", callback_data: `${req.id}:deny` }] : [{ text: "Allow Once", callback_data: `${req.id}:once` }, { text: "Always", callback_data: `${req.id}:always` }, { text: "Deny", callback_data: `${req.id}:deny` }]] };
+    const sent = await tg(c, "sendMessage", body);
+    return sent.message_id;
+  },
+  async ended(c, id, text) {
+    await tg(c, "editMessageText", { chat_id: c.chat, message_id: id, text: clean(text).slice(0, 4000) });
+  },
+};
+
+// discord
+async function dc(c, method, url, body) {
+  const res = await fetch(dcApi() + url, { method, headers: { authorization: `Bot ${c.token}`, "content-type": "application/json", "user-agent": "DiscordBot (https://github.com/rakazenmun/mun, 1)" }, body: body ? JSON.stringify(body) : undefined }).catch(() => {
+    throw new Error("Can't reach Discord. Check your internet.");
+  });
+  if (res.status === 429) {
+    const data = await res.json().catch(() => ({}));
+    await sleep((data.retry_after || 1) * 1000);
+    return dc(c, method, url, body);
+  }
+  if (res.status === 401) throw new Error("Discord turned down that bot token.");
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(res.status === 403 || data.code === 50007 ? "The bot can't message you. Share a server with it and allow DMs from server members." : data.message || `Discord answered ${res.status}.`);
+  }
+  return res.status === 204 ? {} : res.json();
+}
+
+const discord = {
+  async start(c) {
+    const me = await dc(c, "GET", "/users/@me");
+    c.bot = me.username;
+    const user = await dc(c, "GET", `/users/${c.owner}`).catch(() => null);
+    if (!user) throw new Error("Discord can't find that user ID.");
+    c.ownerName = user.global_name || user.username;
+    const ch = await dc(c, "POST", "/users/@me/channels", { recipient_id: c.owner });
+    c.chat = ch.id;
+    const top = await dc(c, "GET", `/channels/${c.chat}/messages?limit=1`);
+    c.after = top[0]?.id || "0";
+    if (!c.greeted) {
+      await this.say(c, `mun is connected. ${help()}`);
+      c.greeted = true;
+    }
+  },
+  async loop(c, run) {
+    while (run.on) {
+      const list = await dc(c, "GET", `/channels/${c.chat}/messages?after=${c.after}&limit=50`).catch((err) => {
+        if (run.on) note("discord", err.message);
+        return null;
+      });
+      for (const m of (list || []).sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1))) {
+        c.after = m.id;
+        if (m.author?.id !== c.owner) continue;
+        const ref = [...asks.entries()].find(([, a]) => a.discord === m.message_reference?.message_id)?.[0];
+        const out = handle(m.content, ref);
+        if (out) await this.say(c, out).catch(() => {});
+      }
+      await sleep(wait() ? 3000 : 20);
+    }
+  },
+  async say(c, text) {
+    const sent = await dc(c, "POST", `/channels/${c.chat}/messages`, { content: clean(text).slice(0, 1990), allowed_mentions: { parse: [] } });
+    return sent.id;
+  },
+  async ended(c, id, text) {
+    await dc(c, "PATCH", `/channels/${c.chat}/messages/${id}`, { content: clean(text).slice(0, 1990) });
+  },
+};
+
+const drivers = { telegram, discord };
+
+function note(kind, error) {
+  if (conf[kind] && conf[kind].error !== error) {
+    conf[kind].error = error;
+    keep();
+  }
+}
+
+function halt(kind) {
+  if (live[kind]) live[kind].on = false;
+  delete live[kind];
+}
+
+async function run(kind) {
+  halt(kind);
+  const c = conf[kind];
+  if (!c) return;
+  const r = { on: true };
+  live[kind] = r;
+  try {
+    await drivers[kind].start(c);
+    c.error = "";
+    keep();
+  } catch (err) {
+    note(kind, err.message);
+    throw err;
+  }
+  drivers[kind].loop(c, r).catch((err) => note(kind, err.message));
+}
+
+export async function connect(kind, input) {
+  if (!drivers[kind]) throw new Error("Pick Telegram or Discord.");
+  const token = String(input.token || "").trim();
+  if (!token) throw new Error("Paste the bot token.");
+  const c = { token };
+  if (kind === "telegram") c.code = String(crypto.randomInt(100000, 1000000));
+  if (kind === "discord") {
+    c.owner = String(input.owner || "").trim();
+    if (!/^\d{15,22}$/.test(c.owner)) throw new Error("Paste your Discord user ID. It's a long number.");
+  }
+  conf[kind] = c;
+  try {
+    await run(kind);
+  } catch (err) {
+    delete conf[kind];
+    halt(kind);
+    store.save("bridge.json", conf);
+    throw err;
+  }
+  return view();
+}
+
+export function disconnect(kind) {
+  halt(kind);
+  delete conf[kind];
+  keep();
+  return view();
+}
+
+async function out(p) {
+  for (const kind of Object.keys(live)) {
+    const c = conf[kind];
+    if (!c?.owner || !c.chat) continue;
+    const d = drivers[kind];
+    try {
+      if (p.op === "chat" && p.msg.to === "user" && p.msg.from !== "user") {
+        const many = store.listProjects().length > 1;
+        const where = many ? ` (${store.getProject(p.msg.project)?.name || p.msg.project})` : "";
+        await d.say(c, `${p.msg.from}${where}: ${p.msg.text}`);
+      }
+      if (p.op === "request") {
+        const id = await d.say(c, askText(p.request), p.request);
+        (asks.get(p.request.id) || asks.set(p.request.id, { req: p.request }).get(p.request.id))[kind] = id;
+      }
+      if (p.op === "answered" && asks.get(p.id)?.[kind]) {
+        const a = asks.get(p.id);
+        await d.ended(c, a[kind], `${askText(a.req).replace(/\n\nReply [^\n]+$/, "")}\n\n${a.req.kind === "plan" ? (p.choice === "deny" ? "Not yet" : "Go ahead") : words[p.choice]}.`);
+      }
+    } catch {}
+  }
+  if (p.op === "answered") setTimeout(() => asks.delete(p.id), 1000).unref();
+}
+
+export function boot() {
+  bus.on("out", (p) => out(p));
+  const again = (kind) => run(kind).catch(() => conf[kind] && setTimeout(() => again(kind), 30000).unref());
+  for (const kind of Object.keys(conf)) again(kind);
+}
+
+export function shutdown() {
+  for (const kind of Object.keys(live)) halt(kind);
+}

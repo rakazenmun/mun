@@ -11,6 +11,7 @@ import * as broker from "./broker.js";
 import * as undo from "./undo.js";
 import * as schedule from "./schedule.js";
 import * as trigger from "./trigger.js";
+import * as bridge from "./bridge.js";
 import * as mcp from "./mcp.js";
 import * as team from "./team.js";
 import * as local from "./local.js";
@@ -74,6 +75,7 @@ export function start({ port = 4747 } = {}) {
   agents.boot();
   local.boot();
   box.boot();
+  bridge.boot();
   setCap(store.settings().cap || 10);
   const due = () => schedule.tick((s) => {
     const r = agents.get(s.agentId);
@@ -100,6 +102,7 @@ export function start({ port = 4747 } = {}) {
       agents: agents.all(),
       chat: store.chatLog(),
       projects: store.listProjects(),
+      bridge: bridge.view(),
       project: store.current(),
       requests: broker.list(),
       tasks: store.listTasks(),
@@ -264,6 +267,9 @@ export function start({ port = 4747 } = {}) {
     }],
     ["POST", /^\/api\/agents\/(\w+)\/schedules$/, (b, id) => ({ schedules: schedule.add(id, b) })],
     ["DELETE", /^\/api\/agents\/(\w+)\/schedules\/(\w+)$/, (b, id, sid) => ({ schedules: schedule.remove(id, sid) })],
+    ["GET", /^\/api\/bridge$/, () => ({ bridge: bridge.view() })],
+    ["POST", /^\/api\/bridge\/(telegram|discord)$/, async (b, kind) => ({ bridge: await bridge.connect(kind, b) })],
+    ["DELETE", /^\/api\/bridge\/(telegram|discord)$/, (b, kind) => ({ bridge: bridge.disconnect(kind) })],
     ["POST", /^\/api\/agents\/(\w+)\/triggers$/, (b, id) => ({ triggers: trigger.add(id, b) })],
     ["DELETE", /^\/api\/agents\/(\w+)\/triggers\/(\w+)$/, (b, id, tid) => ({ triggers: trigger.remove(id, tid) })],
     ["POST", /^\/api\/agents\/(\w+)\/memory$/, (b, id) => ({ notes: agents.remember(id, b.note) })],
