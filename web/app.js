@@ -716,13 +716,17 @@ function settingsPage() {
 function mcpHtml() {
   if (!app.mcp.length) return `<div class="row muted">No servers yet.</div>`;
   return app.mcp.map((s) => {
-    const state = s.status === "on" ? `<span class="dot on"></span>${s.tools.length} tool${s.tools.length === 1 ? "" : "s"}` : s.status === "error" ? `<span class="dot err"></span><span class="red">${esc(s.error)}</span>` : `<span class="dot"></span>Connecting…`;
-    return `<div class="row"><span class="grow"><b>${esc(s.name)}</b> <span class="mono muted">${esc(s.url || s.command)}</span><br><span class="muted small">${state}${s.env.length ? ` · sets ${esc(s.env.join(", "))}` : ""}${s.headers?.length ? ` · sends ${esc(s.headers.join(", "))}` : ""}</span></span><button class="btn small" data-act="retry-mcp" data-id="${s.id}">Reconnect</button><button class="btn small" data-act="drop-mcp" data-id="${s.id}">Remove</button></div>`;
+    const state = s.status === "on" ? `<span class="dot on"></span>${s.tools.length} tool${s.tools.length === 1 ? "" : "s"}` : s.status === "error" ? `<span class="dot err"></span><span class="red">${esc(s.error)}</span>` : s.status === "signin" ? `<span class="dot waiting"></span>Sign in to connect` : `<span class="dot"></span>Connecting…`;
+    return `<div class="row"><span class="grow"><b>${esc(s.name)}</b> <span class="mono muted">${esc(s.url || s.command)}</span><br><span class="muted small">${state}${s.env.length ? ` · sets ${esc(s.env.join(", "))}` : ""}${s.headers?.length ? ` · sends ${esc(s.headers.join(", "))}` : ""}</span></span>${s.status === "signin" ? `<button class="btn small blue" data-act="signin-mcp" data-url="${esc(s.signin)}">Sign In</button>` : ""}<button class="btn small" data-act="retry-mcp" data-id="${s.id}">Reconnect</button><button class="btn small" data-act="drop-mcp" data-id="${s.id}">Remove</button></div>`;
   }).join("");
 }
 
+function signIn(s) {
+  if (s?.status === "signin") window.open(s.signin);
+}
+
 function mcpSheet() {
-  openSheet(`<h2>Add an MCP Server</h2><p>Give the command that starts the server, or its URL.</p>
+  openSheet(`<h2>Add an MCP Server</h2><p>Give the command that starts the server, or its URL. If a URL server needs you to sign in, mun opens your browser.</p>
   <form data-form="mcp">
     <label>Name</label><input name="name" placeholder="github" autocomplete="off" required>
     <label>Command or URL</label><input name="where" class="mono" placeholder="npx -y @modelcontextprotocol/server-github" autocomplete="off" required>
@@ -1423,6 +1427,9 @@ document.addEventListener("click", async (ev) => {
       app.mcp = (await api("DELETE", `/api/mcp/${el.dataset.id}`)).servers;
     } else if (act === "retry-mcp") {
       app.mcp = (await api("POST", `/api/mcp/${el.dataset.id}/retry`)).servers;
+      signIn(app.mcp.find((s) => s.id === el.dataset.id));
+    } else if (act === "signin-mcp") {
+      window.open(el.dataset.url);
     } else if (act === "add-schedule") {
       scheduleSheet();
     } else if (act === "drop-schedule") {
@@ -1519,6 +1526,7 @@ document.addEventListener("submit", async (ev) => {
     } else if (kind === "mcp") {
       app.mcp = (await api("POST", "/api/mcp", data)).servers;
       closeSheet();
+      signIn(app.mcp.find((s) => s.name === data.name.trim()));
     } else if (kind === "schedule") {
       if (data.at) data.at = new Date(data.at).toISOString();
       await api("POST", `/api/agents/${app.live.id}/schedules`, data);

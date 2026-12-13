@@ -87,3 +87,36 @@ test("a URL server gets the headers you give it", async () => {
     web.server.close();
   }
 });
+
+test("a URL server that needs sign-in opens the browser, then keeps and refreshes its token", async () => {
+  const web = await serve({ oauth: true });
+  try {
+    let { servers } = await api("POST", "/api/mcp", { name: "Linear", where: web.url });
+    let s = servers.find((s) => s.name === "Linear");
+    assert.equal(s.status, "signin");
+    const link = new URL(s.signin);
+    assert.equal(link.pathname, "/authorize");
+    assert.equal(link.searchParams.get("client_id"), "client-1");
+    assert.equal(link.searchParams.get("redirect_uri"), `http://127.0.0.1:${server.address().port}/mcp/callback`);
+    const state = link.searchParams.get("state");
+    assert.match(await (await fetch(`${base}/mcp/callback?state=wrong&code=good`)).text(), /old/);
+    const page = await (await fetch(`${base}/mcp/callback?state=${state}&code=good`)).text();
+    assert.match(page, /Signed in to Linear/);
+    s = (await api("GET", "/api/state")).mcp.find((s) => s.name === "Linear");
+    assert.deepEqual([s.status, s.tools], ["on", ["ping"]]);
+    assert.ok(web.seen.auth.includes("Bearer tok-1"));
+    assert.equal(JSON.stringify(s).includes("tok-1"), false);
+    const saved = JSON.parse(fs.readFileSync(path.join(home, "mcp-auth.json"), "utf8"));
+    assert.equal(saved[s.id].tokens.access_token, "tok-1");
+    assert.equal(fs.statSync(path.join(home, "mcp-auth.json")).mode & 0o777, 0o600);
+    web.expire();
+    s = (await api("POST", `/api/mcp/${s.id}/retry`)).servers.find((s) => s.name === "Linear");
+    assert.equal(s.status, "on");
+    assert.equal(web.seen.tokens, 2);
+    assert.ok(web.seen.auth.includes("Bearer tok-2"));
+    await api("DELETE", `/api/mcp/${s.id}`);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(home, "mcp-auth.json"), "utf8"))[s.id], undefined);
+  } finally {
+    web.server.close();
+  }
+});

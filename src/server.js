@@ -52,12 +52,13 @@ function json(res, code, data) {
   res.end(JSON.stringify(data));
 }
 
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
 export function start({ port = 4747 } = {}) {
   const token = crypto.randomBytes(24).toString("hex");
   agents.boot();
   local.boot();
   box.boot();
-  mcp.boot();
   setCap(store.settings().cap || 10);
   const due = () => schedule.tick((s) => {
     const r = agents.get(s.agentId);
@@ -307,6 +308,18 @@ export function start({ port = 4747 } = {}) {
       return box.watchScreen(a, res).catch((err) => (res.headersSent ? res.end() : json(res, 503, { error: err.message })));
     }
 
+    if (url.pathname === "/mcp/callback" && req.method === "GET") {
+      const page = (title, text) => {
+        res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'" });
+        res.end(`<!doctype html><meta charset="utf-8"><title>mun</title><body style="font:15px -apple-system,system-ui,sans-serif;max-width:420px;margin:80px auto;text-align:center;color:#333"><h2>${esc(title)}</h2><p>${esc(text)}</p></body>`);
+      };
+      if (url.searchParams.get("error")) return page("Sign-in cancelled", "Nothing was connected. You can try again from Settings in mun.");
+      return mcp.finish(url.searchParams.get("state"), url.searchParams.get("code")).then(
+        (name) => page(`Signed in to ${name}`, "You can close this tab and go back to mun."),
+        (err) => page("Couldn't sign in", err.message),
+      );
+    }
+
     if (url.pathname.startsWith("/api/")) {
       if (req.headers["x-mun-token"] !== token) return json(res, 401, { error: "Reload the page." });
       const route = routes.find(([m, re]) => m === req.method && re.test(url.pathname));
@@ -329,5 +342,9 @@ export function start({ port = 4747 } = {}) {
     res.end(data);
   });
 
-  return new Promise((done) => server.listen(port, "127.0.0.1", () => done(server)));
+  return new Promise((done) => server.listen(port, "127.0.0.1", () => {
+    mcp.setHome(`http://127.0.0.1:${server.address().port}`);
+    mcp.boot();
+    done(server);
+  }));
 }

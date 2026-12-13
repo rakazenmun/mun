@@ -1,11 +1,17 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
+import crypto from "node:crypto";
 import * as store from "./store.js";
 import { send } from "./bus.js";
 
 let servers = store.load("mcp.json", []);
+let auth = store.load("mcp-auth.json", {});
+let home = "";
 const live = new Map();
+const waiting = new Map();
+const verifiers = new Map();
 
 export function words(line) {
   return (String(line).match(/"[^"]*"|'[^']*'|\S+/g) || []).map((w) => w.replace(/^(["'])(.*)\1$/, "$2"));
@@ -16,7 +22,7 @@ const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g
 export function list() {
   return servers.map((s) => {
     const l = live.get(s.id) || {};
-    return { id: s.id, name: s.name, command: s.command, url: s.url, env: Object.keys(s.env || {}), headers: Object.keys(s.headers || {}), status: l.status || "off", error: l.error || "", tools: (l.tools || []).map((t) => t.name) };
+    return { id: s.id, name: s.name, command: s.command, url: s.url, env: Object.keys(s.env || {}), headers: Object.keys(s.headers || {}), status: l.status || "off", error: l.error || "", signin: l.signin || "", tools: (l.tools || []).map((t) => t.name) };
   });
 }
 
@@ -24,14 +30,71 @@ function changed() {
   send({ op: "mcp", servers: list() });
 }
 
-export async function connect(s) {
+// sign in
+export function setHome(url) {
+  home = url;
+}
+
+function keep(id, patch) {
+  auth = { ...auth, [id]: { ...auth[id], ...patch } };
+  store.save("mcp-auth.json", auth);
+}
+
+function signer(s, link, transport) {
+  const redirect = `${home}/mcp/callback`;
+  const mine = () => auth[s.id] || {};
+  return {
+    get redirectUrl() {
+      return redirect;
+    },
+    get clientMetadata() {
+      return { client_name: "mun", redirect_uris: [redirect], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" };
+    },
+    state() {
+      const state = crypto.randomBytes(16).toString("hex");
+      waiting.set(state, { id: s.id, transport: transport() });
+      return state;
+    },
+    clientInformation: () => mine().client,
+    saveClientInformation: (client) => keep(s.id, { client, redirect }),
+    tokens: () => mine().tokens,
+    saveTokens: (tokens) => keep(s.id, { tokens }),
+    redirectToAuthorization: (url) => link(url.href),
+    saveCodeVerifier: (v) => verifiers.set(s.id, v),
+    codeVerifier: () => verifiers.get(s.id),
+    invalidateCredentials(scope) {
+      if (scope === "all") keep(s.id, { client: undefined, tokens: undefined });
+      if (scope === "client") keep(s.id, { client: undefined });
+      if (scope === "tokens") keep(s.id, { tokens: undefined });
+      if (scope === "verifier") verifiers.delete(s.id);
+    },
+  };
+}
+
+export async function finish(state, code) {
+  const w = waiting.get(state);
+  if (!w) throw new Error("This sign-in link is old. Start it again from Settings in mun.");
+  waiting.delete(state);
+  await w.transport.finishAuth(code);
+  const s = servers.find((s) => s.id === w.id);
+  await connect(s);
+  return s.name;
+}
+
+// connect
+export async function connect(s, again) {
   await live.get(s.id)?.client?.close().catch(() => {});
   live.set(s.id, { status: "starting" });
   changed();
   const client = new Client({ name: "mun", version: "0.1.0" });
+  let signin = "";
+  let transport;
   try {
-    if (s.url) await client.connect(new StreamableHTTPClientTransport(new URL(s.url), { requestInit: { headers: s.headers || {} } }));
-    else {
+    if (s.url) {
+      const oauth = !Object.keys(s.headers || {}).length;
+      transport = new StreamableHTTPClientTransport(new URL(s.url), { requestInit: { headers: s.headers || {} }, ...(oauth ? { authProvider: signer(s, (u) => (signin = u), () => transport) } : {}) });
+      await client.connect(transport);
+    } else {
       const [command, ...args] = words(s.command);
       const env = getDefaultEnvironment();
       if (process.platform === "darwin") env.PATH = `${env.PATH}:/opt/homebrew/bin:/usr/local/bin`;
@@ -41,7 +104,13 @@ export async function connect(s) {
     live.set(s.id, { status: "on", client, tools });
   } catch (err) {
     client.close().catch(() => {});
-    live.set(s.id, { status: "error", error: err.code === "ENOENT" ? `Couldn't find ${words(s.command)[0]}. Check that it's installed and on your PATH.` : err.message });
+    const mine = auth[s.id];
+    if (err instanceof UnauthorizedError && !again && mine?.client && mine.redirect !== `${home}/mcp/callback`) {
+      keep(s.id, { client: undefined, tokens: undefined });
+      return connect(s, true);
+    }
+    if (err instanceof UnauthorizedError && signin) live.set(s.id, { status: "signin", signin });
+    else live.set(s.id, { status: "error", error: err.code === "ENOENT" ? `Couldn't find ${words(s.command)[0]}. Check that it's installed and on your PATH.` : err.message });
   }
   changed();
 }
@@ -78,6 +147,8 @@ export function remove(id) {
   live.delete(id);
   servers = servers.filter((s) => s.id !== id);
   store.save("mcp.json", servers);
+  delete auth[id];
+  store.save("mcp-auth.json", auth);
   changed();
   return list();
 }
