@@ -71,3 +71,24 @@ test("retry picks a failed reply back up", async () => {
   await until(() => r.status === "idle" && r.events.some((e) => e.type === "msg" && e.dir === "out"));
   assert.match(r.events.findLast((e) => e.type === "msg").text, /Test reply to "hi"/);
 });
+
+test("editing a sent message reruns from there", async () => {
+  const a = await api("POST", "/api/agents", { keyId: "test", name: "Edit", model: "mun-test" });
+  const r = agents.get(a.id);
+  const replies = () => r.events.filter((e) => e.type === "msg" && e.dir === "out").length;
+  await api("POST", "/api/chat", { to: "Edit", text: "first" });
+  await until(() => r.status === "idle" && replies() === 1);
+  await api("POST", "/api/chat", { to: "Edit", text: "second" });
+  await until(() => r.status === "idle" && replies() === 2);
+  const first = r.events.find((e) => e.text === "first");
+  const out = await api("POST", `/api/agents/${a.id}/rewind`, { n: first.n, text: "changed" });
+  assert.deepEqual(out, {});
+  await until(() => r.status === "idle" && replies() === 1);
+  const text = JSON.stringify(r.history);
+  assert.match(text, /user to you: changed/);
+  assert.doesNotMatch(text, /first|second/);
+  assert.ok(!r.events.some((e) => e.text === "second" || e.text === "first"));
+  assert.match(r.events.findLast((e) => e.type === "msg").text, /Test reply to "changed"/);
+  const bad = await api("POST", `/api/agents/${a.id}/rewind`, { n: r.events.findLast((e) => e.type === "msg").n, text: "x" });
+  assert.match(bad.error, /can't be edited/);
+});

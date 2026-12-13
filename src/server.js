@@ -210,6 +210,7 @@ export function start({ port = 4747 } = {}) {
     }],
     ["DELETE", /^\/api\/agents\/(\w+)$/, (b, id) => (agents.remove(id), {})],
     ["POST", /^\/api\/agents\/(\w+)\/stop$/, (b, id) => (agents.stop(id), {})],
+    ["POST", /^\/api\/agents\/(\w+)\/rewind$/, (b, id) => agents.rewind(id, Number(b.n), b.text)],
     ["POST", /^\/api\/agents\/(\w+)\/retry$/, (b, id) => (agents.retry(id), {})],
     ["POST", /^\/api\/agents\/(\w+)\/pause$/, (b, id) => (agents.pause(id), {})],
     ["POST", /^\/api\/agents\/(\w+)\/screen\/control$/, (b, id) => (agents.control(id, b.on === true), {})],

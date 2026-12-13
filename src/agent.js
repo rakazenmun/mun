@@ -38,6 +38,7 @@ function make(data) {
     dir,
     events,
     history: JSON.parse(load(path.join(dir, "history.json"), "[]")),
+    marks: JSON.parse(load(path.join(dir, "marks.json"), "[]")),
     inbox: [],
     status: "idle",
     last: events.findLast((e) => e.type === "tool" || e.type === "msg")?.label || "",
@@ -128,6 +129,7 @@ export function readLog(id) {
 
 function saveHistory(r) {
   fs.writeFileSync(path.join(r.dir, "history.json"), JSON.stringify(r.history));
+  fs.writeFileSync(path.join(r.dir, "marks.json"), JSON.stringify(r.marks));
 }
 
 // limits
@@ -287,7 +289,7 @@ function size(n) {
 
 function save(r, msg) {
   return (msg.files || []).map((f) => {
-    if (f.image) return f;
+    if (f.image || f.path) return f;
     const dir = path.join(r.data.folder, "attachments");
     fs.mkdirSync(dir, { recursive: true });
     const ext = path.extname(f.name);
@@ -301,7 +303,7 @@ function save(r, msg) {
 function deliver(r, msg, quiet = false) {
   const files = save(r, msg);
   r.inbox.push({ ...msg, files });
-  addEvent(r, { type: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text, files });
+  addEvent(r, { type: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text, files, msg: msg.id });
   log(r, { kind: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text });
   for (const f of files) log(r, { kind: "file", text: `${f.name} (${size(f.size)}) from ${msg.from === "user" ? "you" : msg.from}`, output: f.path ? `Saved at ${path.join(r.data.folder, f.path)}` : "Shown to the model as an image." });
   if (files.length) send({ op: "files", agentId: r.data.id });
@@ -445,6 +447,15 @@ function inboxText(r) {
   return { text: lines.join("\n"), images };
 }
 
+function take(r, api) {
+  const msgs = r.inbox.slice();
+  const at = r.history.length;
+  const last = at ? JSON.parse(JSON.stringify(r.history[at - 1])) : null;
+  const box = inboxText(r);
+  api.addUser(r.history, box.text, box.images);
+  r.marks.push({ at, msgs, last: r.history.length === at ? last : null });
+}
+
 function prune(history) {
   const shots = history.filter((m) => JSON.stringify(m).includes("[screen] The screenshot"));
   for (const m of shots.slice(0, -2)) {
@@ -483,6 +494,7 @@ export async function compact(r, api, key, long = LONG, keep = KEEP) {
   const head = [];
   api.addUser(head, `[summary] Older messages were cut to keep this chat under your limit. Your summary of them:\n\n${res.text.trim()}`);
   h.splice(0, cut, ...head);
+  r.marks = r.marks.filter((x) => x.at > cut).map((x) => ({ ...x, at: x.at - cut + head.length }));
   const last = h.findLastIndex((m) => m.role === "assistant");
   h.forEach((m, i) => {
     if (m.role !== "assistant" || i === last || !Array.isArray(m.content)) return;
@@ -692,10 +704,7 @@ export async function wake(r) {
   let capped = null;
   try {
     run: while ((r.again || r.inbox.length) && !signal.aborted) {
-      if (r.inbox.length) {
-        const box = inboxText(r);
-        api.addUser(r.history, box.text, box.images);
-      }
+      if (r.inbox.length) take(r, api);
       r.again = false;
       let told = false;
       let failed = false;
@@ -789,10 +798,7 @@ export async function wake(r) {
           prune(r.history);
         }
         if (!r.inbox.length && res.calls.every((c) => c.name === "send_message") && results.every((x) => !x.isError)) break;
-        if (r.inbox.length) {
-          const box = inboxText(r);
-          api.addUser(r.history, box.text, box.images);
-        }
+        if (r.inbox.length) take(r, api);
         saveHistory(r);
         if (i === MAX_STEPS - 1) addEvent(r, { type: "note", text: `Paused after ${MAX_STEPS} steps. Post a message to keep it going.` });
       }
@@ -834,6 +840,32 @@ export function retry(id) {
   if (r.running) return;
   r.again = true;
   wake(r);
+}
+
+export async function rewind(id, n, text) {
+  const r = runners.get(id);
+  const ev = r.events.find((e) => e.n === n);
+  if (!ev?.msg || ev.from !== "user") throw new Error("That message can't be edited.");
+  const mark = r.marks.find((x) => x.msgs.some((m) => m.id === ev.msg));
+  if (!mark) throw new Error("That message is too old to edit. Older messages were summarized.");
+  if (!String(text || "").trim()) throw new Error("Write a message first.");
+  stop(id);
+  while (r.running) await new Promise((done) => setTimeout(done, 20));
+  r.history.splice(mark.at);
+  if (mark.last) r.history[mark.at - 1] = mark.last;
+  r.marks = r.marks.filter((x) => x.at < mark.at);
+  r.events = r.events.filter((e) => e.n < n);
+  fs.writeFileSync(path.join(r.dir, "events.jsonl"), r.events.map((e) => JSON.stringify(e) + "\n").join(""));
+  r.roster = null;
+  saveHistory(r);
+  log(r, { kind: "note", text: "You edited a message, so the chat went back to it." });
+  send({ op: "cleared", agentId: id });
+  r.inbox = mark.msgs.slice(0, mark.msgs.findIndex((m) => m.id === ev.msg));
+  const msg = { id: store.newId(), from: "user", to: ev.to, text: String(text).trim(), hop: 0, at: Date.now(), room: ev.to === "everyone", project: pid(r), files: ev.files || [] };
+  store.pushChat(msg);
+  send({ op: "chat", msg });
+  deliver(r, msg);
+  return {};
 }
 
 export function stop(id) {
@@ -904,6 +936,7 @@ export function clear(id) {
   const r = runners.get(id);
   stop(id);
   r.history = [];
+  r.marks = [];
   r.events = [];
   saveHistory(r);
   fs.writeFileSync(path.join(r.dir, "events.jsonl"), "");

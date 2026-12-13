@@ -276,7 +276,7 @@ function eventHtml(e) {
     const mine = e.dir !== "out" && e.from === "user";
     const by = e.dir === "out" ? me : e.from;
     const to = e.dir === "out" ? e.to : e.to === "everyone" ? "everyone" : me;
-    return `<div class="ev-msg ${mine ? "mine" : e.dir === "out" ? "self" : ""}" data-n="${e.n}"><div class="who">${mine ? `You${to === "everyone" ? " to everyone" : ""}` : `<b class="${tint(by)}">${esc(nick(by))}</b> to ${esc(nick(to))}`}</div>${e.text ? bubble(e.text, `${e.agentId}:${e.n}`) : ""}${filesOf(e.files)}</div>`;
+    return `<div class="ev-msg ${mine ? "mine" : e.dir === "out" ? "self" : ""}" data-n="${e.n}"><div class="who">${mine ? `You${to === "everyone" ? " to everyone" : ""}${e.msg ? ` <button class="link edit" data-act="edit-msg" data-n="${e.n}" data-text="${esc(e.text)}">Edit</button>` : ""}` : `<b class="${tint(by)}">${esc(nick(by))}</b> to ${esc(nick(to))}`}</div>${e.text ? bubble(e.text, `${e.agentId}:${e.n}`) : ""}${filesOf(e.files)}</div>`;
   }
   if (e.type === "error") {
     const wait = e.until > Date.now() ? `<div class="fix">Waiting ${left(e.until)}, then it tries again.${e.fix ? ` ${esc(e.fix)}` : ""}</div>` : e.fix ? `<div class="fix md">${md(e.fix)}</div>` : "";
@@ -1229,6 +1229,9 @@ document.addEventListener("click", async (ev) => {
       const box = el.getBoundingClientRect();
       actions(id, box.right - 180, box.bottom + 4);
     }
+    else if (act === "edit-msg") openSheet(`<h2>Edit Message</h2><p>${esc(agentById(app.live.id).name)} goes back to this message and runs again from there. Files it changed since then stay as they are.</p>
+      <form data-form="rewind"><input type="hidden" name="n" value="${el.dataset.n}"><textarea name="text" rows="5">${esc(el.dataset.text)}</textarea><div class="err" hidden></div>
+      <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Save and Rerun</button></div></form>`);
     else if (act === "retry") await api("POST", `/api/agents/${app.live.id}/retry`);
     else if (act === "close") closeSheet();
     else if (act === "pick-folder") {
@@ -1347,6 +1350,9 @@ document.addEventListener("submit", async (ev) => {
       Object.assign(app.settings, await api("PATCH", "/api/settings", { cap: Number(data.cap) }));
       toast(`Memory cap set to ${app.settings.cap} GB`);
       render();
+    } else if (kind === "rewind") {
+      await api("POST", `/api/agents/${app.live.id}/rewind`, { n: Number(data.n), text: data.text });
+      closeSheet();
     } else if (kind === "tpl") {
       const t = await api("POST", "/api/templates", data);
       app.templates.push(t);
