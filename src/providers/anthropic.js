@@ -69,7 +69,7 @@ export function anthropic(secret, baseURL) {
   }
 
   function addUser(history, text, images = []) {
-    const parts = [...images.map((i) => ({ type: "image", source: { type: "base64", media_type: i.type, data: i.data } })), { type: "text", text }];
+    const parts = [...images.map((i) => ({ type: i.type === "application/pdf" ? "document" : "image", source: { type: "base64", media_type: i.type, data: i.data } })), { type: "text", text }];
     const last = history.at(-1);
     if (last?.role === "user") {
       if (typeof last.content === "string") last.content = [{ type: "text", text: last.content }];

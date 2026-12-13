@@ -9,6 +9,7 @@ import { explain } from "./errors.js";
 import { picks } from "./providers/ollama.js";
 import { cost } from "./prices.js";
 import * as box from "./box.js";
+import * as docs from "./docs.js";
 
 const MAX_HOP = 6;
 const MAX_STEPS = 40;
@@ -432,8 +433,9 @@ function roster(r) {
 function inboxText(r) {
   const now = roster(r);
   r.room ||= r.inbox.some((m) => m.room);
-  const lines = r.inbox.map((m) => [`[chat] ${m.from === "user" ? "user" : m.from} to ${m.to === r.data.name ? "you" : m.to}: ${m.text}`, ...(m.files || []).map((f) => `[attached] ${f.name} (${size(f.size)}) ${f.path ? `saved at ${f.path}` : "image, shown to you"}`)].join("\n"));
-  const images = r.inbox.flatMap((m) => m.files || []).filter((f) => f.image).map((f) => ({ type: f.type, data: fs.readFileSync(store.getUpload(f.id).file).toString("base64") }));
+  const local = ["ollama", "test"].includes(store.getKey(r.data.keyId)?.provider);
+  const lines = r.inbox.map((m) => [`[chat] ${m.from === "user" ? "user" : m.from} to ${m.to === r.data.name ? "you" : m.to}: ${m.text}`, ...(m.files || []).map((f) => `[attached] ${f.name} (${size(f.size)}) ${f.path ? `saved at ${f.path}${f.type === "application/pdf" && !local ? ", also shown to you" : docs.isDoc(f.name) ? ", read_file gives its text" : ""}` : "image, shown to you"}`)].join("\n"));
+  const images = r.inbox.flatMap((m) => m.files || []).filter((f) => f.image || (f.type === "application/pdf" && !local)).map((f) => ({ type: f.type, name: f.name, data: fs.readFileSync(store.getUpload(f.id).file).toString("base64") }));
   const end = r.inbox.at(-1);
   r.back = end.to === "everyone" ? "everyone" : end.from;
   r.asker = end.from;
@@ -468,7 +470,7 @@ function prune(history) {
 // summary
 const LONG = 400000;
 const KEEP = 100000;
-const skip = (k, v) => (["data", "image_url", "signature", "encrypted_content", "inlineData", "images"].includes(k) ? undefined : v);
+const skip = (k, v) => (["data", "image_url", "file_data", "signature", "encrypted_content", "inlineData", "images"].includes(k) ? undefined : v);
 const weigh = (list) => JSON.stringify(list, skip).length;
 const mine = (m) => m.role === "assistant" || m.role === "model" || (m.type && m.type !== "function_call_output");
 

@@ -4,6 +4,7 @@ import os from "node:os";
 import { spawn } from "node:child_process";
 import { track, watch } from "./undo.js";
 import * as box from "./box.js";
+import * as docs from "./docs.js";
 
 const LIMIT = 60000;
 
@@ -15,7 +16,7 @@ export const tools = [
   },
   {
     name: "read_file",
-    description: "Read a text file. Paths are relative to your folder. Anything outside your folder needs the user's permission, so give a reason.",
+    description: "Read a text file. PDF, Word, PowerPoint and Excel files come back as their text. Paths are relative to your folder. Anything outside your folder needs the user's permission, so give a reason.",
     params: { type: "object", properties: { path: { type: "string" }, reason: { type: "string" } }, required: ["path"] },
   },
   {
@@ -199,7 +200,7 @@ export async function runTool(agent, name, input, ctx) {
   if (name === "read_file") {
     const spot = resolve(folder, input.path);
     await gate(ctx, spot, input.reason, "read this file");
-    return { output: cut(fs.readFileSync(spot.full, "utf8")), label: spot.show };
+    return { output: cut(docs.isDoc(spot.full) ? await docs.text(spot.full) : fs.readFileSync(spot.full, "utf8")), label: spot.show };
   }
 
   if (name === "write_file") {

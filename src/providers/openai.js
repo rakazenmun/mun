@@ -73,7 +73,7 @@ export function openai(secret, baseURL, plan) {
 
   function addUser(history, text, images = []) {
     if (!images.length) return history.push({ role: "user", content: text });
-    history.push({ role: "user", content: [{ type: "input_text", text }, ...images.map((i) => ({ type: "input_image", image_url: `data:${i.type};base64,${i.data}` }))] });
+    history.push({ role: "user", content: [{ type: "input_text", text }, ...images.map((i) => (i.type === "application/pdf" ? { type: "input_file", filename: i.name, file_data: `data:${i.type};base64,${i.data}` } : { type: "input_image", image_url: `data:${i.type};base64,${i.data}` }))] });
   }
 
   function addResults(history, results) {
