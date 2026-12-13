@@ -466,3 +466,10 @@ img.full { max-width: 100%; max-height: 70vh; border-radius: 10px; display: bloc
 .dash-chat { padding-bottom: 0; }
 .list .grow { min-width: 0; }
 .sheet .plan { background: var(--bg); border-radius: 10px; padding: 4px 14px; max-height: 50vh; overflow: auto; margin: 10px 0 4px; font-size: 13.5px; }
+#mcp .dot { display: inline-block; margin-right: 6px; vertical-align: 1px; }
+#mcp .dot.on { background: var(--green); }
+#mcp .dot.err { background: var(--red); }
+#mcp .red { color: var(--red); }
+#mcp .small { font-size: 12px; }
+#mcp .row { gap: 8px; }
+.checks { display: flex; flex-wrap: wrap; gap: 4px 16px; }

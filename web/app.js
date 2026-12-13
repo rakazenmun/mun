@@ -3,7 +3,7 @@ const token = document.querySelector('meta[name="mun-token"]').content;
 const main = document.getElementById("main");
 const sheet = document.getElementById("sheet");
 
-const app = { providers: [], keys: [], agents: [], chat: [], requests: [], tasks: [], projects: [], project: "main", view: null, live: null, seen: {}, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [], diffs: new Map() };
+const app = { providers: [], keys: [], agents: [], chat: [], requests: [], tasks: [], projects: [], project: "main", view: null, live: null, seen: {}, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [], diffs: new Map(), mcp: [] };
 const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", test: "Test", chatgpt: "ChatGPT" };
 const thinks = { off: "Off", low: "Low", medium: "Medium", high: "High" };
 
@@ -689,11 +689,34 @@ function settingsPage() {
       <label class="row check"><span class="grow">Internet in boxes<span class="muted"> · Nothing leaves the box without your OK. Turn this on to give that OK for every box.</span></span><input type="checkbox" data-boxnet ${app.settings.boxNet === false ? "" : "checked"}></label>
       <div class="row" id="box">${boxHtml()}</div>
       <div class="row muted">${{ darwin: "On a Mac, mun runs one small Linux VM with Apple's virtualization (through Lima). The first setup downloads about 1 GB.", win32: "On Windows, mun uses WSL2 with Podman. The first setup may ask you to restart.", linux: "On Linux, mun uses Docker or Podman." }[app.box.system] || ""} Agents with full access still run commands on this computer.</div></div></section>
+    <section class="group"><div class="group-head"><h2>MCP Servers</h2><div class="tools"><button class="btn small" data-act="add-mcp">Add Server</button></div></div>
+      <div class="list"><div id="mcp">${mcpHtml()}</div>
+      <div class="row muted">MCP servers give agents more tools, like GitHub, a database or a browser. A command runs on this computer, outside the box. Turn a server on for an agent in its Edit sheet. Each tool asks before its first use.</div></div></section>
     <section class="group"><div class="group-head"><h2>Memory cap</h2></div>
       <div class="list"><form class="row" data-form="cap"><span class="grow">Ollama models, boxes and mun together stay under</span><input name="cap" type="number" min="1" max="1024" step="1" value="${app.settings.cap}" class="num"><span>GB</span><button class="btn small">Save</button></form>
       <div class="row" id="memory"><span class="muted">Checking…</span></div>
       <div class="row muted">This computer has ${gbs(app.memory)} of memory. mun runs one big Ollama model at a time and won't load one that goes over the cap.</div></div></section>
   </div>`;
+}
+
+function mcpHtml() {
+  if (!app.mcp.length) return `<div class="row muted">No servers yet.</div>`;
+  return app.mcp.map((s) => {
+    const state = s.status === "on" ? `<span class="dot on"></span>${s.tools.length} tool${s.tools.length === 1 ? "" : "s"}` : s.status === "error" ? `<span class="dot err"></span><span class="red">${esc(s.error)}</span>` : `<span class="dot"></span>Connecting…`;
+    return `<div class="row"><span class="grow"><b>${esc(s.name)}</b> <span class="mono muted">${esc(s.url || s.command)}</span><br><span class="muted small">${state}${s.env.length ? ` · sets ${esc(s.env.join(", "))}` : ""}</span></span><button class="btn small" data-act="retry-mcp" data-id="${s.id}">Reconnect</button><button class="btn small" data-act="drop-mcp" data-id="${s.id}">Remove</button></div>`;
+  }).join("");
+}
+
+function mcpSheet() {
+  openSheet(`<h2>Add an MCP Server</h2><p>Give the command that starts the server, or its URL.</p>
+  <form data-form="mcp">
+    <label>Name</label><input name="name" placeholder="github" autocomplete="off" required>
+    <label>Command or URL</label><input name="where" class="mono" placeholder="npx -y @modelcontextprotocol/server-github" autocomplete="off" required>
+    <label>Settings</label><textarea name="env" rows="2" class="mono" placeholder="GITHUB_TOKEN=..."></textarea>
+    <div class="hint">One NAME=value per line, passed to a command as environment variables. They stay on this computer in ~/.mun.</div>
+    <div class="err" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Server</button></div>
+  </form>`);
 }
 
 async function routerModels(keyId) {
@@ -891,6 +914,7 @@ function agentSheet(keyId, edit, tpl) {
     <div class="hint">The router sends the lead messages to everyone only when it's unclear whose part they are, so the lead doesn't spend tokens on every message.</div>
     <label class="check"><input type="checkbox" name="screen" ${from?.screen ? "checked" : ""}>Screen</label>
     <div class="hint">Gives it a Linux desktop in its box that you can watch and take over. ${app.settings.boxes ? "" : "Turn on boxes in Settings first. "}It needs a model that reads images, like Claude, GPT or Gemini. Each screenshot it reads costs about 900 tokens, so screen work costs more than files and commands. With Full access on, its commands run on this computer, but its screen still stays in its box.</div>
+    ${app.mcp.length ? `<label>MCP servers</label><div class="checks">${app.mcp.map((s) => `<label class="check"><input type="checkbox" name="mcp" value="${s.id}" ${from?.mcp?.includes(s.id) ? "checked" : ""}>${esc(s.name)}</label>`).join("")}</div>` : ""}
     <label class="check"><input type="checkbox" name="plan" ${from?.plan ? "checked" : ""}>Plan first</label>
     <div class="hint">Before it changes anything, it shows you its plan and waits for your OK.</div>
     <label class="check danger"><input type="checkbox" name="full" ${from?.full ? "checked" : ""}>Full access</label>
@@ -929,6 +953,7 @@ function askLine(r) {
   if (r.kind === "web") return `wants to reach ${r.target}`;
   if (r.kind === "command") return "wants to run a command";
   if (r.kind === "plan") return "has a plan for you to check";
+  if (r.kind === "mcp") return `wants to use ${r.target}`;
   if (r.kind === "helper") return `wants to make a helper called ${r.detail}`;
   if (r.kind === "open") return `wants to open ${r.detail.split("\n").length === 1 ? "a link" : "links"} in your browser`;
   return `wants to ${r.detail || "use"} outside its folder`;
@@ -943,9 +968,9 @@ function showRequest() {
     sheet.dataset.req = r.id;
     return;
   }
-  const what = { web: "Website", command: "Command", path: "Path", open: "Sites", helper: "Covers" }[r.kind];
+  const what = { web: "Website", command: "Command", path: "Path", open: "Sites", helper: "Covers", mcp: "Tool" }[r.kind];
   openSheet(`<h2>${esc(r.agent)} ${esc(askLine(r))}</h2><p>It's paused until you answer.</p>
-  <dl><dt>${what}</dt><dd class="mono">${esc(r.target)}</dd>${r.kind === "web" && r.detail ? `<dt>URL</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${r.kind === "open" ? `<dt>Links</dt><dd class="mono">${r.detail.split("\n").map(esc).join("<br>")}</dd>` : ""}<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd><dt>Agent</dt><dd>${esc(r.agent)}</dd></dl>
+  <dl><dt>${what}</dt><dd class="mono">${esc(r.target)}</dd>${r.kind === "web" && r.detail ? `<dt>URL</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${r.kind === "mcp" ? `<dt>Input</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${r.kind === "open" ? `<dt>Links</dt><dd class="mono">${r.detail.split("\n").map(esc).join("<br>")}</dd>` : ""}<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd><dt>Agent</dt><dd>${esc(r.agent)}</dd></dl>
   ${r.kind === "command" ? `<div class="warn">Commands run with your user's access, so they can reach outside the folder.</div>` : ""}
   ${r.kind === "helper" ? `<div class="muted">The helper uses the same API key and model, so it spends from the same account. Allow Always lets ${esc(r.agent)} make more without asking.</div>` : ""}
   ${r.kind === "path" ? `<div class="muted">Allow always covers this path and everything inside it, for ${esc(r.agent)} only.</div>` : ""}
@@ -1136,6 +1161,12 @@ function onEvent(p) {
   }
   if (p.op === "files") {
     if (app.live?.id === p.agentId) refreshFiles(p.agentId);
+    return;
+  }
+  if (p.op === "mcp") {
+    app.mcp = p.servers;
+    const box = document.getElementById("mcp");
+    if (box) box.innerHTML = mcpHtml();
     return;
   }
   if (p.op === "schedules") {
@@ -1360,6 +1391,12 @@ document.addEventListener("click", async (ev) => {
       }
     } else if (act === "expand") {
       el.classList.toggle("open");
+    } else if (act === "add-mcp") {
+      mcpSheet();
+    } else if (act === "drop-mcp") {
+      app.mcp = (await api("DELETE", `/api/mcp/${el.dataset.id}`)).servers;
+    } else if (act === "retry-mcp") {
+      app.mcp = (await api("POST", `/api/mcp/${el.dataset.id}/retry`)).servers;
     } else if (act === "add-schedule") {
       scheduleSheet();
     } else if (act === "drop-schedule") {
@@ -1427,6 +1464,7 @@ document.addEventListener("submit", async (ev) => {
   if (form.elements.full) data.full = form.elements.full.checked;
   if (form.elements.screen) data.screen = form.elements.screen.checked;
   if (form.elements.plan) data.plan = form.elements.plan.checked;
+  if (form.dataset.form === "agent" || form.dataset.form === "edit") data.mcp = [...form.querySelectorAll('input[name="mcp"]:checked')].map((i) => i.value);
   if (form.elements.lead) data.lead = form.elements.lead.checked;
   try {
     if (kind === "key") {
@@ -1452,6 +1490,9 @@ document.addEventListener("submit", async (ev) => {
       Object.assign(app.settings, await api("PATCH", "/api/settings", { cap: Number(data.cap) }));
       toast(`Memory cap set to ${app.settings.cap} GB`);
       render();
+    } else if (kind === "mcp") {
+      app.mcp = (await api("POST", "/api/mcp", data)).servers;
+      closeSheet();
     } else if (kind === "schedule") {
       if (data.at) data.at = new Date(data.at).toISOString();
       await api("POST", `/api/agents/${app.live.id}/schedules`, data);

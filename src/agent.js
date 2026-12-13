@@ -10,6 +10,7 @@ import { picks } from "./providers/ollama.js";
 import { cost } from "./prices.js";
 import * as box from "./box.js";
 import * as docs from "./docs.js";
+import * as mcp from "./mcp.js";
 
 const MAX_HOP = 6;
 const MAX_STEPS = 40;
@@ -231,7 +232,8 @@ function toolsFor(r) {
     .filter((t) => t.name !== "show_plan" || r.data.plan)
     .filter((t) => t.name !== "make_agent" || lead(pid(r)) === r)
     .map((t) => (t.name === "send_message" ? { ...t, params: { ...t.params, properties: { ...t.params.properties, to: { type: "string", enum: names } } } } : t))
-    .map((t) => (t.name === "run_command" ? command(r, t) : t));
+    .map((t) => (t.name === "run_command" ? command(r, t) : t))
+    .concat(mcp.toolsFor(r.data.mcp));
 }
 
 function command(r, t) {
@@ -616,6 +618,15 @@ function memoryTool(r, name, input) {
   return { output: `Removed note ${input.n}. The others moved up.`, label: gone };
 }
 
+// mcp
+async function mcpTool(r, call, ctx) {
+  const t = mcp.toolsFor(r.data.mcp).find((t) => t.name === call.name);
+  if (!t) throw new Error(`${call.name} isn't available. Its MCP server may be off.`);
+  const res = await ctx.ask({ kind: "mcp", target: `${t.mcp.server} · ${t.mcp.tool}`, reason: "", detail: JSON.stringify(call.input) });
+  if (res !== "allow") throw new Error(`The user denied ${t.mcp.tool}.`);
+  return { output: await mcp.call(t.mcp.id, t.mcp.tool, call.input, ctx.signal), label: `${t.mcp.server} · ${t.mcp.tool}` };
+}
+
 // helpers
 const MOST = 8;
 
@@ -857,7 +868,7 @@ export async function wake(r) {
           const tool = addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || "", status: "running" }, true);
           ctx.tool = tool;
           try {
-            const out = call.name === "make_agent" ? await helperTool(r, call.input, ctx) : call.name === "show_plan" ? await planTool(r, call.input, tool) : call.name.endsWith("_tasks") || call.name.endsWith("_task") ? taskTool(r, call.name, call.input) : ["remember", "forget"].includes(call.name) ? memoryTool(r, call.name, call.input) : await runTool(r.data, call.name, call.input, ctx);
+            const out = call.name.startsWith("mcp_") ? await mcpTool(r, call, ctx) : call.name === "make_agent" ? await helperTool(r, call.input, ctx) : call.name === "show_plan" ? await planTool(r, call.input, tool) : call.name.endsWith("_tasks") || call.name.endsWith("_task") ? taskTool(r, call.name, call.input) : ["remember", "forget"].includes(call.name) ? memoryTool(r, call.name, call.input) : await runTool(r.data, call.name, call.input, ctx);
             Object.assign(tool, { status: tool.status === "denied" ? "denied" : "done", label: out.label ?? tool.label, note: out.note || "", output: clean(out.output) });
             results.push({ id: call.id, name: call.name, output: out.output });
             if (out.image) shots.push(out.image);
@@ -1000,6 +1011,7 @@ export function edit(id, patch) {
   if (typeof patch.full === "boolean") clean.full = patch.full;
   if (typeof patch.screen === "boolean") clean.screen = patch.screen;
   if (typeof patch.plan === "boolean") clean.plan = patch.plan;
+  if (Array.isArray(patch.mcp)) clean.mcp = patch.mcp.map(String);
   if (levels.includes(patch.think)) clean.think = patch.think;
   if (typeof patch.lead === "boolean" && !clean.project) clean.lead = patch.lead;
   if (patch.cap !== undefined) clean.cap = Number(patch.cap) > 0 ? Number(patch.cap) : 0;

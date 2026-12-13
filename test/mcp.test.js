@@ -1,0 +1,74 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { mockServer } from "./mock.js";
+
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-mcp-"));
+const mock = await mockServer();
+process.env.MUN_HOME = home;
+process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
+process.env.MUN_ANTHROPIC_URL = mock.url;
+const mcp = await import("../src/mcp.js");
+const { start } = await import("../src/server.js");
+const server = await start({ port: 0 });
+const base = `http://localhost:${server.address().port}`;
+const token = (await (await fetch(base)).text()).match(/name="mun-token" content="(\w+)"/)[1];
+
+async function api(method, url, data) {
+  const res = await fetch(base + url, { method, headers: { "x-mun-token": token, "content-type": "application/json" }, body: data ? JSON.stringify(data) : undefined });
+  return res.json();
+}
+
+async function until(check, ms = 8000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const out = await check();
+    if (out) return out;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error("timed out");
+}
+
+test.after(() => {
+  for (const s of mcp.list()) mcp.remove(s.id);
+  server.close();
+  mock.server.close();
+});
+
+test("command lines split like a shell", () => {
+  assert.deepEqual(mcp.words(`npx -y "my server" 'a b' c`), ["npx", "-y", "my server", "a b", "c"]);
+});
+
+test("an agent uses tools from an MCP server", async () => {
+  const script = path.resolve("test/files/echo-mcp.js");
+  assert.match((await api("POST", "/api/mcp", { name: "x", where: "node a.js", env: "BAD" })).error, /NAME=value/);
+  const { servers } = await api("POST", "/api/mcp", { name: "Echo", where: `${process.execPath} "${script}"`, env: "END=!" });
+  assert.deepEqual([servers[0].status, servers[0].tools, servers[0].env], ["on", ["shout", "fail"], ["END"]]);
+  assert.equal(JSON.stringify(servers).includes("END=!"), false);
+  const bad = (await api("POST", "/api/mcp", { name: "Broken", where: "no-such-command-here" })).servers.find((s) => s.name === "Broken");
+  assert.equal(bad.status, "error");
+  const key = await api("POST", "/api/keys", { provider: "anthropic", label: "mine", secret: "sk-ant-test-123456" });
+  const agent = await api("POST", "/api/agents", { keyId: key.id, name: "Caller", model: "claude-test", mcp: [servers[0].id] });
+  mock.queue.by.Caller = [
+    [{ tool: "mcp_echo_shout", input: { text: "hi" } }],
+    [{ tool: "mcp_echo_fail", input: {} }],
+    [{ text: "done" }],
+  ];
+  await api("POST", "/api/chat", { to: "Caller", text: "shout hi" });
+  const req = await until(async () => (await api("GET", "/api/state")).requests[0]);
+  assert.deepEqual([req.kind, req.target, req.detail], ["mcp", "Echo · shout", '{"text":"hi"}']);
+  await api("POST", `/api/requests/${req.id}`, { choice: "once" });
+  const req2 = await until(async () => (await api("GET", "/api/state")).requests[0]);
+  await api("POST", `/api/requests/${req2.id}`, { choice: "always" });
+  await until(async () => !mock.queue.by.Caller.length && (await api("GET", `/api/agents/${agent.id}`)).agent.status === "idle");
+  const sent = mock.seen.filter((s) => s.body?.tools).at(-1).body;
+  assert.ok(sent.tools.some((t) => t.name === "mcp_echo_shout" && t.input_schema.properties.text));
+  const results = sent.messages.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).filter((b) => b.type === "tool_result");
+  assert.match(JSON.stringify(results[0]), /HI!/);
+  assert.equal(results[1].is_error, true);
+  assert.match(JSON.stringify(results[1]), /nope/);
+  const other = await api("POST", "/api/agents", { keyId: key.id, name: "Plain", model: "claude-test" });
+  assert.deepEqual(other.mcp, []);
+});

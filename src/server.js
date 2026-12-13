@@ -10,6 +10,7 @@ import * as agents from "./agent.js";
 import * as broker from "./broker.js";
 import * as undo from "./undo.js";
 import * as schedule from "./schedule.js";
+import * as mcp from "./mcp.js";
 import * as local from "./local.js";
 import * as box from "./box.js";
 import { bus, clean, send } from "./bus.js";
@@ -56,6 +57,7 @@ export function start({ port = 4747 } = {}) {
   agents.boot();
   local.boot();
   box.boot();
+  mcp.boot();
   setCap(store.settings().cap || 10);
   const due = () => schedule.tick((s) => {
     const r = agents.get(s.agentId);
@@ -81,7 +83,11 @@ export function start({ port = 4747 } = {}) {
       memory: os.totalmem(),
       local: local.info(),
       box: box.info(),
+      mcp: mcp.list(),
     })],
+    ["POST", /^\/api\/mcp$/, async (b) => ({ servers: await mcp.add(b) })],
+    ["DELETE", /^\/api\/mcp\/(\w+)$/, (b, id) => ({ servers: mcp.remove(id) })],
+    ["POST", /^\/api\/mcp\/(\w+)\/retry$/, async (b, id) => ({ servers: await mcp.retry(id) })],
     ["POST", /^\/api\/box\/cancel$/, () => (box.cancel(), box.info())],
     ["GET", /^\/api\/box\/log$/, () => ({ log: box.history() })],
     ["POST", /^\/api\/box$/, () => {
