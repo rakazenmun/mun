@@ -945,6 +945,24 @@ export function clear(id) {
   send({ op: "cleared", agentId: id });
 }
 
+export function exportChat(id) {
+  const r = runners.get(id);
+  const me = r.data.name;
+  const when = (t) => new Date(t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+  const name = (n) => (n === "user" ? "You" : n);
+  const out = [`# Chat with ${me}`, "", `Model: ${r.data.model} · Exported ${when(Date.now())}`];
+  for (const e of r.events) {
+    if (e.type === "msg") {
+      const from = e.dir === "out" ? me : e.from;
+      const to = e.dir === "out" ? e.to : e.to === "everyone" ? "everyone" : me;
+      out.push("", `**${name(from)}** to ${name(to)} · ${when(e.at)}`, "", e.text, ...(e.files || []).map((f) => `- Attached ${f.name}`));
+    } else if (e.type === "text" && e.text.trim()) out.push("", e.text.trim());
+    else if (e.type === "tool") out.push("", `> ${e.name.replace("_", " ")} \`${e.label}\` · ${e.status}`);
+    else if (e.type === "error" || e.type === "note") out.push("", `*${e.text}*`);
+  }
+  return { name: me, text: out.join("\n") + "\n" };
+}
+
 export function dropProject(id) {
   if (store.listProjects().length < 2) throw new Error("Keep at least one project.");
   for (const r of members(id)) remove(r.data.id);

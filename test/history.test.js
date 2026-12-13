@@ -92,3 +92,16 @@ test("editing a sent message reruns from there", async () => {
   const bad = await api("POST", `/api/agents/${a.id}/rewind`, { n: r.events.findLast((e) => e.type === "msg").n, text: "x" });
   assert.match(bad.error, /can't be edited/);
 });
+
+test("a chat exports as Markdown", async () => {
+  const a = await api("POST", "/api/agents", { keyId: "test", name: "Out", model: "mun-test" });
+  const r = agents.get(a.id);
+  await api("POST", "/api/chat", { to: "Out", text: "list my files" });
+  await until(() => r.status === "idle" && r.events.some((e) => e.type === "msg" && e.dir === "out"));
+  const { name, text } = await api("GET", `/api/agents/${a.id}/export`);
+  assert.equal(name, "Out");
+  assert.match(text, /^# Chat with Out\n\nModel: mun-test/);
+  assert.match(text, /\*\*You\*\* to Out · .*\n\nlist my files/);
+  assert.match(text, /> list files `\.` · done/);
+  assert.match(text, /\*\*Out\*\* to You · .*\n\nDone\. list_files gave back/);
+});

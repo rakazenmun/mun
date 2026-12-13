@@ -204,6 +204,7 @@ export function start({ port = 4747 } = {}) {
       if (["working", "waiting", "limit", "paused"].includes(r.status) || r.paused) throw new Error(`Stop ${r.data.name} first. Undo only runs while it isn't working.`);
       return undo.undo(id, b.change, b.back === true);
     }],
+    ["GET", /^\/api\/agents\/(\w+)\/export$/, (b, id) => agents.exportChat(id)],
     ["GET", /^\/api\/agents\/(\w+)\/log$/, (b, id) => {
       if (!agents.get(id)) throw new Error("No such agent.");
       return agents.readLog(id);

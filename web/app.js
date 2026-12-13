@@ -1260,6 +1260,14 @@ document.addEventListener("click", async (ev) => {
       const rid = el.parentElement.dataset.req;
       await api("POST", `/api/requests/${rid}`, { choice: el.dataset.c });
     } else if (["stop", "pause", "resume"].includes(act)) await api("POST", `/api/agents/${id}/${act}`);
+    else if (act === "export") {
+      const { name, text } = await api("GET", `/api/agents/${id}/export`);
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([text], { type: "text/markdown" }));
+      a.download = `${name} chat ${new Date().toISOString().slice(0, 10)}.md`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
     else if (act === "clear") {
       if (confirm("Clear this agent's history and live view? Its folder stays.")) await api("POST", `/api/agents/${id}/clear`);
     } else if (act === "del-agent") {
@@ -1396,7 +1404,7 @@ document.addEventListener("submit", async (ev) => {
 // menu
 function actions(id, x, y) {
   const box = document.getElementById("menu");
-  box.innerHTML = `<button data-act="edit-agent" data-id="${id}">Edit…</button><button data-act="save-tpl" data-id="${id}">Save as Template…</button><button data-act="clear" data-id="${id}">Clear</button><hr><button class="red" data-act="del-agent" data-id="${id}">Delete</button>`;
+  box.innerHTML = `<button data-act="edit-agent" data-id="${id}">Edit…</button><button data-act="save-tpl" data-id="${id}">Save as Template…</button><button data-act="export" data-id="${id}">Export Chat</button><button data-act="clear" data-id="${id}">Clear</button><hr><button class="red" data-act="del-agent" data-id="${id}">Delete</button>`;
   box.hidden = false;
   box.style.left = Math.min(x, innerWidth - box.offsetWidth - 8) + "px";
   box.style.top = Math.min(y, innerHeight - box.offsetHeight - 8) + "px";
