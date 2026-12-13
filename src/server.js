@@ -11,6 +11,7 @@ import * as broker from "./broker.js";
 import * as undo from "./undo.js";
 import * as schedule from "./schedule.js";
 import * as mcp from "./mcp.js";
+import * as team from "./team.js";
 import * as local from "./local.js";
 import * as box from "./box.js";
 import { bus, clean, send } from "./bus.js";
@@ -210,6 +211,8 @@ export function start({ port = 4747 } = {}) {
       if (!a) throw new Error("No such agent.");
       return store.addTemplate(a, String(b.name || "").trim() || a.name);
     }],
+    ["POST", /^\/api\/teams$/, (b) => (b.check ? team.read(b.team) : team.unpack(b.team, { keyId: b.keyId, model: b.model }))],
+    ["GET", /^\/api\/projects\/(\w+)\/team$/, (b, id) => team.pack(id)],
     ["DELETE", /^\/api\/templates\/(\w+)$/, (b, id) => (store.removeTemplate(id), {})],
     ["GET", /^\/api\/agents\/(\w+)$/, (b, id) => {
       const r = agents.get(id);

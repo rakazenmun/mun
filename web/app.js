@@ -3,7 +3,7 @@ const token = document.querySelector('meta[name="mun-token"]').content;
 const main = document.getElementById("main");
 const sheet = document.getElementById("sheet");
 
-const app = { providers: [], keys: [], agents: [], chat: [], requests: [], tasks: [], projects: [], project: "main", view: null, live: null, seen: {}, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [], diffs: new Map(), mcp: [] };
+const app = { providers: [], keys: [], agents: [], teams: [], chat: [], requests: [], tasks: [], projects: [], project: "main", view: null, live: null, seen: {}, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [], diffs: new Map(), mcp: [] };
 const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", test: "Test", chatgpt: "ChatGPT" };
 const thinks = { off: "Off", low: "Low", medium: "Medium", high: "High" };
 
@@ -173,7 +173,7 @@ function agentsPage() {
   const list = here("agents");
   return `<div class="page">
     <div class="head"><div><h1>Agents</h1><div class="sub">${list.length} agent${list.length === 1 ? "" : "s"} in ${esc(projectName())}</div></div>
-    <div class="tools">${allControls(list)}<button class="btn blue" data-act="add-agent">New Agent</button></div></div>
+    <div class="tools">${allControls(list)}${list.length ? `<button class="btn" data-act="export-team">Export Team</button>` : ""}<button class="btn" data-act="import-team">Import Team</button><button class="btn blue" data-act="add-agent">New Agent</button></div></div>
     <div id="granite"></div>
     ${req ? `<div class="banner"><span><b>${esc(req.agent)}</b> ${esc(askLine(req))}</span><button class="btn blue small" data-act="review">Review</button></div>` : ""}
     ${list.length
@@ -723,6 +723,44 @@ function mcpHtml() {
 
 function signIn(s) {
   if (s?.status === "signin") window.open(s.signin);
+}
+
+// teams
+function teamKey(t) {
+  const count = (k) => t.agents.filter((a) => a.provider === k.provider).length;
+  return app.keys.filter((k) => k.provider !== "test" || t.agents.every((a) => a.provider === "test")).sort((a, b) => count(b) - count(a))[0] || app.keys[0];
+}
+
+function teamSheet(t) {
+  app.team = t;
+  const key = teamKey(t);
+  const allow = (a) => a.allow.map((r) => `${r.kind} ${r.target}`).join(", ");
+  openSheet(`<h2>${esc(t.name)}</h2><p>${esc(t.about || `${t.agents.length} agents`)}</p>
+  <form data-form="team">
+    <div class="list">${t.agents.map((a) => `<div class="row"><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span>${a.lead ? ` <span class="tag">Lead</span>` : ""}${a.plan ? ` <span class="tag">Plan first</span>` : ""}${a.full ? ` <span class="tag danger">Full access</span>` : ""}<br><span class="muted small">${esc(a.role.split("\n")[0])}</span>${a.allow.length ? `<br><span class="muted small">Allowed without asking: ${esc(allow(a))}</span>` : ""}</span></div>`).join("")}</div>
+    ${t.agents.some((a) => a.full) ? `<div class="hint danger">Agents with full access run any command and reach any file or site on this computer without asking.</div>` : ""}
+    <label>API key</label><select name="keyId">${app.keys.map((k) => `<option value="${k.id}" ${k.id === key.id ? "selected" : ""}>${esc(k.label)} · ${names[k.provider]}</option>`).join("")}</select>
+    <div class="team-model"><label>Model</label><input name="model" list="models" autocomplete="off" placeholder="Loading models…"><datalist id="models"></datalist>
+    <div class="hint">For the agents made for another provider. The rest keep their own model.</div></div>
+    <div class="hint">${here("agents").length ? "The team goes in a new project." : `The team goes in ${esc(projectName())}.`} No keys are in a team file.</div>
+    <div class="err" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Team</button></div>
+  </form>`);
+  teamModel(key.id);
+}
+
+function teamModel(keyId) {
+  const key = app.keys.find((k) => k.id === keyId);
+  const box = $(".team-model", sheet);
+  box.hidden = app.team.agents.every((a) => a.provider === key.provider);
+  $('input[name="model"]', sheet).value = starters[key.provider][0] || "";
+  if (!box.hidden) loadModels(keyId);
+}
+
+function importSheet() {
+  openSheet(`<h2>Import a Team</h2><p>Pick a .mun file someone shared with you. You see its agents before anything is added.</p>
+  <form data-form="import"><input type="file" name="file" accept=".mun,application/json"><div class="err" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button></div></form>`);
 }
 
 function mcpSheet() {
@@ -1421,6 +1459,17 @@ document.addEventListener("click", async (ev) => {
       const g = await api("POST", `/api/agents/${app.live.id}/git/merge`);
       toast(`Merged into ${g.base}`);
       loadGit(app.live.id);
+    } else if (act === "team") {
+      teamSheet(app.teams.find((t) => t.id === el.dataset.id));
+    } else if (act === "import-team") {
+      importSheet();
+    } else if (act === "export-team") {
+      const t = await api("GET", `/api/projects/${app.project}/team`);
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(t, null, 2)], { type: "application/json" }));
+      a.download = `${t.name}.mun`;
+      a.click();
+      URL.revokeObjectURL(a.href);
     } else if (act === "add-mcp") {
       mcpSheet();
     } else if (act === "drop-mcp") {
@@ -1483,6 +1532,13 @@ document.addEventListener("change", (ev) => {
   }
   if (ev.target.name === "tpl") return agentSheet(null, null, app.templates.find((t) => t.id === ev.target.value));
   if (ev.target.name === "keyId" && ev.target.form?.dataset.form === "router") return routerModels(ev.target.value);
+  if (ev.target.name === "keyId" && ev.target.form?.dataset.form === "team") return teamModel(ev.target.value);
+  if (ev.target.name === "file" && ev.target.form?.dataset.form === "import") {
+    const file = ev.target.files[0];
+    if (!file) return;
+    file.text().then((text) => api("POST", "/api/teams", { check: true, team: text })).then(teamSheet, (err) => showErr(err.message));
+    return;
+  }
   if (ev.target.name === "keyId" && $("#models", sheet)) {
     $('input[name="model"]', sheet).value = "";
     if (ev.target.value) loadModels(ev.target.value);
@@ -1506,6 +1562,13 @@ document.addEventListener("submit", async (ev) => {
       closeSheet();
       render();
       toast("Key added");
+    } else if (kind === "team") {
+      const { agents } = await api("POST", "/api/teams", { team: app.team, keyId: data.keyId, model: data.model });
+      Object.assign(app, await api("GET", "/api/state"));
+      closeSheet();
+      toast(`Added ${agents.length} agents`);
+      location.hash = "#/agents";
+      render();
     } else if (kind === "agent") {
       const a = await api("POST", "/api/agents", data);
       Object.assign(app, await api("GET", "/api/state"));

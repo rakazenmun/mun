@@ -1,0 +1,82 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import * as store from "./store.js";
+import * as agents from "./agent.js";
+import { providers } from "./providers/index.js";
+import { send } from "./bus.js";
+
+const shipped = fileURLToPath(new URL("../teams/", import.meta.url));
+const levels = ["off", "low", "medium", "high"];
+const MOST = 20;
+
+export function pack(projectId) {
+  const p = store.getProject(projectId);
+  if (!p) throw new Error("That project is gone.");
+  const list = agents.all().filter((a) => store.inProject(a, projectId));
+  if (!list.length) throw new Error("This project has no agents to share.");
+  return {
+    mun: 1,
+    name: p.name,
+    agents: list.map((a) => ({
+      name: a.name, role: a.role, provider: a.provider, model: a.model, think: a.think, lead: a.lead,
+      full: a.full, plan: a.plan, screen: a.screen, cap: a.cap,
+      allow: store.rulesFor(a.id).map(({ kind, target }) => ({ kind, target })),
+    })),
+  };
+}
+
+export function read(team) {
+  if (typeof team === "string") {
+    try {
+      team = JSON.parse(team);
+    } catch {
+      throw new Error("That file isn't a mun team file.");
+    }
+  }
+  if (team?.mun !== 1 || !Array.isArray(team.agents)) throw new Error("That file isn't a mun team file.");
+  if (!team.agents.length || team.agents.length > MOST) throw new Error(`A team needs 1 to ${MOST} agents.`);
+  const names = new Set();
+  const list = team.agents.map((a) => {
+    const name = String(a.name || "").trim().slice(0, 40);
+    if (!name) throw new Error("Every agent in the file needs a name.");
+    if (names.has(name.toLowerCase())) throw new Error(`The file has two agents called ${name}.`);
+    names.add(name.toLowerCase());
+    return {
+      name, role: String(a.role || "").slice(0, 4000), provider: providers.includes(a.provider) ? a.provider : "", model: String(a.model || ""),
+      think: levels.includes(a.think) ? a.think : "medium", lead: a.lead === true, full: a.full === true, plan: a.plan === true, screen: a.screen === true,
+      cap: Number(a.cap) > 0 ? Number(a.cap) : 0,
+      allow: (Array.isArray(a.allow) ? a.allow : []).filter((r) => typeof r?.kind === "string" && typeof r?.target === "string").map((r) => ({ kind: r.kind, target: r.target })),
+    };
+  });
+  return { mun: 1, name: String(team.name || "Team").trim().slice(0, 60) || "Team", about: String(team.about || "").slice(0, 400), agents: list };
+}
+
+export function builtin() {
+  if (!fs.existsSync(shipped)) return [];
+  return fs.readdirSync(shipped).filter((f) => f.endsWith(".mun")).sort().map((f) => ({ id: path.basename(f, ".mun"), ...read(fs.readFileSync(path.join(shipped, f), "utf8")) }));
+}
+
+export function unpack(input, { keyId, model }) {
+  const t = read(input);
+  const key = store.getKey(keyId);
+  if (!key) throw new Error("Pick a key for the team.");
+  const other = t.agents.some((a) => a.provider !== key.provider);
+  if (other && !String(model || "").trim()) throw new Error("Pick a model for the agents made for another provider.");
+  let project = store.current();
+  if (agents.all().some((a) => store.inProject(a, project))) {
+    const taken = new Set(store.listProjects().map((p) => p.name.toLowerCase()));
+    let name = t.name;
+    for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${t.name} ${n}`;
+    project = store.addProject(name).id;
+    store.setSettings({ project });
+  }
+  const made = t.agents.map((a) => {
+    const { allow, provider, ...rest } = a;
+    const r = agents.create({ ...rest, keyId: key.id, model: provider === key.provider && a.model ? a.model : model.trim(), project });
+    for (const rule of allow) store.addRule(r.id, { ...rule, at: Date.now() });
+    return r;
+  });
+  send({ op: "projects", projects: store.listProjects(), project });
+  return { project, agents: made };
+}
