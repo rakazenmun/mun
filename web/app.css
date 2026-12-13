@@ -465,3 +465,4 @@ img.full { max-width: 100%; max-height: 70vh; border-radius: 10px; display: bloc
 .card.mini .screen { margin: 4px 0 0; }
 .dash-chat { padding-bottom: 0; }
 .list .grow { min-width: 0; }
+.sheet .plan { background: var(--bg); border-radius: 10px; padding: 4px 14px; max-height: 50vh; overflow: auto; margin: 10px 0 4px; font-size: 13.5px; }

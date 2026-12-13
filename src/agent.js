@@ -228,6 +228,7 @@ function toolsFor(r) {
   const names = ["user", "everyone", ...members(pid(r)).filter((x) => x !== r).map((x) => x.data.name)];
   return tools
     .filter((t) => t.name !== "computer" || (r.data.screen && box.on()))
+    .filter((t) => t.name !== "show_plan" || r.data.plan)
     .map((t) => (t.name === "send_message" ? { ...t, params: { ...t.params, properties: { ...t.params.properties, to: { type: "string", enum: names } } } } : t))
     .map((t) => (t.name === "run_command" ? command(r, t) : t));
 }
@@ -303,6 +304,7 @@ function save(r, msg) {
 
 function deliver(r, msg, quiet = false) {
   const files = save(r, msg);
+  if (msg.from === "user") r.planned = false;
   r.inbox.push({ ...msg, files });
   addEvent(r, { type: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text, files, msg: msg.id });
   log(r, { kind: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text });
@@ -530,6 +532,7 @@ export function systemPrompt(r) {
     `The user keeps a task board. A task for you arrives as a chat message with its id. Move it to doing with update_task when you start and to done when you finish. Use add_task to hand work to another agent and list_tasks to see the board.`,
     `Write messages people can skim: lead with the point, then short paragraphs or a markdown list. Give each assignment its own list item that starts with the agent's name in bold. Put paths, file names, commands and formulas in backticks. Put a rule or warning on its own line at the end.`,
     `The user watches you live. Before each action, say in a sentence what you are about to do and why. Keep messages short.`,
+    a.plan && "Plan first is on. Before you change a file, run a command or use the screen, call show_plan with a short numbered plan and wait for the user's OK. Reading, listing and fetching are fine before that. Each new message from the user needs a new plan.",
     memo(r),
   ]
     .filter(Boolean)
@@ -610,6 +613,22 @@ function memoryTool(r, name, input) {
   const gone = notes(r)[Number(input.n) - 1];
   forget(r.data.id, Number(input.n));
   return { output: `Removed note ${input.n}. The others moved up.`, label: gone };
+}
+
+// plan
+const looks = new Set(["show_plan", "list_files", "read_file", "fetch_url", "remember", "forget", "list_tasks"]);
+
+async function planTool(r, input, tool) {
+  const plan = String(input.plan || "").trim();
+  if (!plan) throw new Error("Write the plan first.");
+  tool.status = "waiting";
+  tool.ask = "plan";
+  updateEvent(r, tool, false);
+  setStatus(r, "waiting");
+  const choice = await broker.ask(r.data, { kind: "plan", target: plan.split("\n")[0].slice(0, 120), detail: plan });
+  setStatus(r, "working");
+  r.planned = choice === "once";
+  return { output: r.planned ? "The user said go ahead. Follow the plan." : "The user said not yet. Don't start. Ask them what to change.", label: "plan", note: r.planned ? "approved" : "not yet" };
 }
 
 function taskTool(r, name, input) {
@@ -813,10 +832,16 @@ export async function wake(r) {
             }
             continue;
           }
+          if (r.data.plan && !r.planned && !looks.has(call.name)) {
+            const text = "Show your plan with show_plan and wait for the user's OK before you change anything.";
+            addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || "", status: "denied", output: text });
+            results.push({ id: call.id, name: call.name, output: text, isError: true });
+            continue;
+          }
           const tool = addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || "", status: "running" }, true);
           ctx.tool = tool;
           try {
-            const out = call.name.endsWith("_tasks") || call.name.endsWith("_task") ? taskTool(r, call.name, call.input) : ["remember", "forget"].includes(call.name) ? memoryTool(r, call.name, call.input) : await runTool(r.data, call.name, call.input, ctx);
+            const out = call.name === "show_plan" ? await planTool(r, call.input, tool) : call.name.endsWith("_tasks") || call.name.endsWith("_task") ? taskTool(r, call.name, call.input) : ["remember", "forget"].includes(call.name) ? memoryTool(r, call.name, call.input) : await runTool(r.data, call.name, call.input, ctx);
             Object.assign(tool, { status: tool.status === "denied" ? "denied" : "done", label: out.label ?? tool.label, note: out.note || "", output: clean(out.output) });
             results.push({ id: call.id, name: call.name, output: out.output });
             if (out.image) shots.push(out.image);
@@ -958,6 +983,7 @@ export function edit(id, patch) {
   if (patch.folder?.trim()) clean.folder = store.place(patch.folder);
   if (typeof patch.full === "boolean") clean.full = patch.full;
   if (typeof patch.screen === "boolean") clean.screen = patch.screen;
+  if (typeof patch.plan === "boolean") clean.plan = patch.plan;
   if (levels.includes(patch.think)) clean.think = patch.think;
   if (typeof patch.lead === "boolean" && !clean.project) clean.lead = patch.lead;
   if (patch.cap !== undefined) clean.cap = Number(patch.cap) > 0 ? Number(patch.cap) : 0;

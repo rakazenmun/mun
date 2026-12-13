@@ -257,7 +257,7 @@ function taskSheet() {
 }
 
 // live view
-const verbs = { list_files: "list", read_file: "read", write_file: "write", edit_file: "edit", delete_file: "delete", run_command: "run", fetch_url: "fetch", open_url: "open", send_message: "message", remember: "remember", forget: "forget" };
+const verbs = { list_files: "list", read_file: "read", write_file: "write", edit_file: "edit", delete_file: "delete", run_command: "run", fetch_url: "fetch", open_url: "open", send_message: "message", remember: "remember", forget: "forget", show_plan: "plan" };
 const results = { running: "running", waiting: "waiting on you", done: "done", failed: "failed", denied: "denied" };
 
 function eventHtml(e) {
@@ -856,6 +856,8 @@ function agentSheet(keyId, edit, tpl) {
     <div class="hint">The router sends the lead messages to everyone only when it's unclear whose part they are, so the lead doesn't spend tokens on every message.</div>
     <label class="check"><input type="checkbox" name="screen" ${from?.screen ? "checked" : ""}>Screen</label>
     <div class="hint">Gives it a Linux desktop in its box that you can watch and take over. ${app.settings.boxes ? "" : "Turn on boxes in Settings first. "}It needs a model that reads images, like Claude, GPT or Gemini. Each screenshot it reads costs about 900 tokens, so screen work costs more than files and commands. With Full access on, its commands run on this computer, but its screen still stays in its box.</div>
+    <label class="check"><input type="checkbox" name="plan" ${from?.plan ? "checked" : ""}>Plan first</label>
+    <div class="hint">Before it changes anything, it shows you its plan and waits for your OK.</div>
     <label class="check danger"><input type="checkbox" name="full" ${from?.full ? "checked" : ""}>Full access</label>
     <div class="hint danger">It runs any command and reaches any file or site on this computer without asking. Only turn this on for an agent you trust.</div>
     <div class="err" hidden></div>
@@ -891,6 +893,7 @@ function showErr(text) {
 function askLine(r) {
   if (r.kind === "web") return `wants to reach ${r.target}`;
   if (r.kind === "command") return "wants to run a command";
+  if (r.kind === "plan") return "has a plan for you to check";
   if (r.kind === "open") return `wants to open ${r.detail.split("\n").length === 1 ? "a link" : "links"} in your browser`;
   return `wants to ${r.detail || "use"} outside its folder`;
 }
@@ -898,6 +901,12 @@ function askLine(r) {
 function showRequest() {
   const r = app.requests[0];
   if (!r || !sheet.hidden) return;
+  if (r.kind === "plan") {
+    openSheet(`<h2>${esc(r.agent)} has a plan</h2><p>It waits until you say go ahead.</p><div class="plan md">${md(r.detail)}</div>
+    <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny">Not Yet</button><button class="btn blue" data-act="answer" data-c="once">Go Ahead</button></div>`);
+    sheet.dataset.req = r.id;
+    return;
+  }
   const what = { web: "Website", command: "Command", path: "Path", open: "Sites" }[r.kind];
   openSheet(`<h2>${esc(r.agent)} ${esc(askLine(r))}</h2><p>It's paused until you answer.</p>
   <dl><dt>${what}</dt><dd class="mono">${esc(r.target)}</dd>${r.kind === "web" && r.detail ? `<dt>URL</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${r.kind === "open" ? `<dt>Links</dt><dd class="mono">${r.detail.split("\n").map(esc).join("<br>")}</dd>` : ""}<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd><dt>Agent</dt><dd>${esc(r.agent)}</dd></dl>
@@ -1365,6 +1374,7 @@ document.addEventListener("submit", async (ev) => {
   const kind = form.dataset.form;
   if (form.elements.full) data.full = form.elements.full.checked;
   if (form.elements.screen) data.screen = form.elements.screen.checked;
+  if (form.elements.plan) data.plan = form.elements.plan.checked;
   if (form.elements.lead) data.lead = form.elements.lead.checked;
   try {
     if (kind === "key") {

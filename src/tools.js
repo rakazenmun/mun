@@ -60,6 +60,11 @@ export const tools = [
     params: { type: "object", properties: { to: { type: "string" }, text: { type: "string" } }, required: ["text"] },
   },
   {
+    name: "show_plan",
+    description: "Show the user your plan and wait for their OK. Write a short numbered list of the steps you'll take. You can't change files, run commands or use the screen until they say go ahead.",
+    params: { type: "object", properties: { plan: { type: "string" } }, required: ["plan"] },
+  },
+  {
     name: "remember",
     description: "Save a short note to your memory. Notes stay when the chat is cleared, so keep things like the user's preferences, where things are and what you learned. One fact per note.",
     params: { type: "object", properties: { note: { type: "string" } }, required: ["note"] },
