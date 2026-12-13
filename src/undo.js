@@ -3,6 +3,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { agentDir, newId } from "./store.js";
 import { send } from "./bus.js";
+import { diff } from "./diff.js";
 
 export const KEEP = 200;
 export const BIG = 10e6;
@@ -48,7 +49,7 @@ function add(id, change) {
   const gone = all.splice(0, Math.max(0, all.length - KEEP));
   save(id, all);
   if (gone.length) {
-    const used = new Set(all.flatMap((c) => c.files.map((f) => f.before)));
+    const used = new Set(all.flatMap((c) => c.files.flatMap((f) => [f.before, f.after])));
     const blobs = path.join(where(id), "blobs");
     for (const b of fs.readdirSync(blobs)) if (!used.has(b)) fs.rmSync(path.join(blobs, b));
   }
@@ -58,7 +59,7 @@ function add(id, change) {
 export function track(agent, tool, label, full, show) {
   const before = look(full, agent.id);
   return () => {
-    const after = look(full);
+    const after = look(full, agent.id);
     add(agent.id, { tool, label, files: before === after ? [] : [{ path: full, show, before, after }] });
   };
 }
@@ -87,11 +88,36 @@ export function watch(agent) {
     const now = scan(folder);
     for (const f of new Set([...first, ...now])) {
       const was = before.get(f) ?? null;
-      const is = look(f);
+      let is = look(f);
+      if (was !== is && is && is.length === 64) is = look(f, agent.id);
       if (was !== is && !(was === "big" && is === "big")) files.push({ path: f, show: path.relative(folder, f), before: was, after: is });
     }
     add(agent.id, { tool: "run_command", label, files, over: first.length >= MANY || now.length >= MANY });
   };
+}
+
+function blob(id, sha, full) {
+  if (!sha || sha === "dir") return "";
+  const file = path.join(where(id), "blobs", sha);
+  if (fs.existsSync(file)) return fs.readFileSync(file);
+  if (look(full) === sha) return fs.readFileSync(full);
+  return null;
+}
+
+export function lines(id, changeId, n) {
+  const c = list(id).find((c) => c.id === changeId);
+  if (!c) throw new Error("That change is gone.");
+  const f = c.files[n];
+  if (!f) throw new Error("That file isn't in this change.");
+  if (f.before === "dir" || f.after === "dir") return { note: "This is a folder." };
+  if (f.before === "big" || f.after === "big") return { note: "This file is over 10 MB, so mun didn't keep a copy." };
+  const a = blob(id, f.before, f.path);
+  const b = blob(id, f.after, f.path);
+  if (a === null || b === null) return { note: "mun didn't keep a copy of this version. Changes made from now on show their lines." };
+  if (a.includes(0) || b.includes(0)) return { note: "This isn't a text file." };
+  const out = diff(a.toString("utf8"), b.toString("utf8"));
+  if (!out) return { note: "This file is too big to compare line by line." };
+  return { lines: out };
 }
 
 function undoOne(id, c) {

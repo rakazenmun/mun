@@ -194,6 +194,7 @@ export function start({ port = 4747 } = {}) {
       return { agent: agents.summary(r), events: r.events, files: tree(r.data.folder), rules: store.rulesFor(id), spend: r.spend, notes: agents.notes(r) };
     }],
     ["PATCH", /^\/api\/agents\/(\w+)$/, (b, id) => agents.edit(id, b)],
+    ["GET", /^\/api\/agents\/(\w+)\/changes\/(\w+)\/(\d+)$/, (b, id, c, n) => undo.lines(id, c, Number(n))],
     ["GET", /^\/api\/agents\/(\w+)\/changes$/, (b, id) => {
       if (!agents.get(id)) throw new Error("No such agent.");
       return { changes: undo.list(id) };
