@@ -120,3 +120,28 @@ test("memory notes stay when the chat is cleared", async () => {
   assert.deepEqual((await api("DELETE", `/api/agents/${a.id}/memory/1`)).notes, ["Repo is in ./mun"]);
   assert.match((await api("DELETE", `/api/agents/${a.id}/memory/5`)).error, /There is no note 5/);
 });
+
+test("schedules pick the next time and send their message", async () => {
+  const schedule = await import("../src/schedule.js");
+  const at = (d, h, m) => new Date(2026, 11, d, h, m).getTime();
+  assert.equal(schedule.next({ repeat: "day", time: "09:00" }, at(14, 8, 0)), at(14, 9, 0));
+  assert.equal(schedule.next({ repeat: "day", time: "09:00" }, at(14, 9, 0)), at(15, 9, 0));
+  assert.equal(schedule.next({ repeat: "weekday", time: "09:00" }, at(12, 10, 0)), at(14, 9, 0));
+  assert.equal(schedule.next({ repeat: "week", time: "18:30", day: 3 }, at(14, 10, 0)), at(16, 18, 30));
+  assert.equal(schedule.next({ repeat: "hour", time: "00:15" }, at(14, 10, 20)), at(14, 11, 15));
+  assert.equal(schedule.next({ repeat: "once", at: at(14, 10, 0) }, at(14, 9, 0)), at(14, 10, 0));
+  assert.equal(schedule.next({ repeat: "once", at: at(14, 10, 0), last: 1 }, at(14, 9, 0)), null);
+  const a = await api("POST", "/api/agents", { keyId: "test", name: "Timer", model: "mun-test" });
+  assert.match((await api("POST", `/api/agents/${a.id}/schedules`, { text: "x", repeat: "once", at: "2001-01-01T00:00:00Z" })).error, /already passed/);
+  const { schedules } = await api("POST", `/api/agents/${a.id}/schedules`, { text: "check the build", repeat: "day", time: "07:00" });
+  assert.equal(schedules.length, 1);
+  assert.equal((await api("GET", `/api/agents/${a.id}`)).schedules[0].text, "check the build");
+  const ran = [];
+  schedule.tick((s) => ran.push(s.text), schedules[0].next);
+  assert.deepEqual(ran, ["check the build"]);
+  assert.ok(schedule.forAgent(a.id)[0].next > schedules[0].next);
+  await api("POST", `/api/agents/${a.id}/schedules`, { text: "once", repeat: "once", at: new Date(Date.now() + 60000).toISOString() });
+  schedule.tick(() => {}, Date.now() + 120000);
+  assert.deepEqual(schedule.forAgent(a.id).map((s) => s.text), ["check the build"]);
+  assert.deepEqual((await api("DELETE", `/api/agents/${a.id}/schedules/${schedules[0].id}`)).schedules, []);
+});

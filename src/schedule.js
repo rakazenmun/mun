@@ -1,0 +1,60 @@
+import * as store from "./store.js";
+import { send } from "./bus.js";
+
+export const repeats = ["once", "hour", "day", "weekday", "week"];
+
+export function next(s, now = Date.now()) {
+  if (s.repeat === "once") return s.at > now && !s.last ? s.at : null;
+  const [h, m] = String(s.time || "09:00").split(":").map(Number);
+  const d = new Date(now);
+  if (s.repeat === "hour") {
+    d.setMinutes(m, 0, 0);
+    if (d.getTime() <= now) d.setHours(d.getHours() + 1);
+    return d.getTime();
+  }
+  d.setHours(h, m, 0, 0);
+  for (let i = 0; i < 9; i++) {
+    const day = d.getDay();
+    const fits = s.repeat === "day" || (s.repeat === "weekday" && day > 0 && day < 6) || (s.repeat === "week" && day === Number(s.day));
+    if (fits && d.getTime() > now) return d.getTime();
+    d.setDate(d.getDate() + 1);
+  }
+  return null;
+}
+
+export function forAgent(id) {
+  return store.listSchedules().filter((s) => s.agentId === id);
+}
+
+function changed(id) {
+  send({ op: "schedules", agentId: id, schedules: forAgent(id) });
+  return forAgent(id);
+}
+
+export function add(id, input) {
+  const text = String(input.text || "").trim();
+  if (!text) throw new Error("Write what the agent should do.");
+  if (!repeats.includes(input.repeat)) throw new Error("Pick how often it runs.");
+  const s = { id: store.newId(), agentId: id, text, repeat: input.repeat, time: input.time || "09:00", day: Number(input.day) || 0, at: input.at ? new Date(input.at).getTime() : 0 };
+  s.next = next(s);
+  if (!s.next) throw new Error("That time has already passed.");
+  store.saveSchedules([...store.listSchedules(), s]);
+  return changed(id);
+}
+
+export function remove(id, sid) {
+  store.saveSchedules(store.listSchedules().filter((s) => s.id !== sid));
+  return changed(id);
+}
+
+export function tick(run, now = Date.now()) {
+  const due = store.listSchedules().filter((s) => s.next && s.next <= now);
+  if (!due.length) return;
+  for (const s of due) {
+    run(s);
+    s.last = now;
+    s.next = next(s, now);
+  }
+  store.saveSchedules(store.listSchedules().filter((s) => s.next));
+  for (const id of new Set(due.map((s) => s.agentId))) changed(id);
+}

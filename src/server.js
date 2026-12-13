@@ -9,6 +9,7 @@ import * as store from "./store.js";
 import * as agents from "./agent.js";
 import * as broker from "./broker.js";
 import * as undo from "./undo.js";
+import * as schedule from "./schedule.js";
 import * as local from "./local.js";
 import * as box from "./box.js";
 import { bus, clean, send } from "./bus.js";
@@ -56,6 +57,12 @@ export function start({ port = 4747 } = {}) {
   local.boot();
   box.boot();
   setCap(store.settings().cap || 10);
+  const due = () => schedule.tick((s) => {
+    const r = agents.get(s.agentId);
+    if (r) agents.post({ from: "user", to: r.data.name, text: `(Scheduled) ${s.text}`, project: r.data.project || "main" });
+  });
+  due();
+  setInterval(due, 15000).unref();
 
   const routes = [
     ["GET", /^\/api\/state$/, () => ({
@@ -191,7 +198,7 @@ export function start({ port = 4747 } = {}) {
     ["GET", /^\/api\/agents\/(\w+)$/, (b, id) => {
       const r = agents.get(id);
       if (!r) throw new Error("No such agent.");
-      return { agent: agents.summary(r), events: r.events, files: tree(r.data.folder), rules: store.rulesFor(id), spend: r.spend, notes: agents.notes(r) };
+      return { agent: agents.summary(r), events: r.events, files: tree(r.data.folder), rules: store.rulesFor(id), spend: r.spend, notes: agents.notes(r), schedules: schedule.forAgent(id) };
     }],
     ["PATCH", /^\/api\/agents\/(\w+)$/, (b, id) => agents.edit(id, b)],
     ["GET", /^\/api\/agents\/(\w+)\/changes\/(\w+)\/(\d+)$/, (b, id, c, n) => undo.lines(id, c, Number(n))],
@@ -205,6 +212,8 @@ export function start({ port = 4747 } = {}) {
       if (["working", "waiting", "limit", "paused"].includes(r.status) || r.paused) throw new Error(`Stop ${r.data.name} first. Undo only runs while it isn't working.`);
       return undo.undo(id, b.change, b.back === true);
     }],
+    ["POST", /^\/api\/agents\/(\w+)\/schedules$/, (b, id) => ({ schedules: schedule.add(id, b) })],
+    ["DELETE", /^\/api\/agents\/(\w+)\/schedules\/(\w+)$/, (b, id, sid) => ({ schedules: schedule.remove(id, sid) })],
     ["POST", /^\/api\/agents\/(\w+)\/memory$/, (b, id) => ({ notes: agents.remember(id, b.note) })],
     ["DELETE", /^\/api\/agents\/(\w+)\/memory\/(\d+)$/, (b, id, n) => ({ notes: agents.forget(id, Number(n)) })],
     ["GET", /^\/api\/agents\/(\w+)\/export$/, (b, id) => agents.exportChat(id)],

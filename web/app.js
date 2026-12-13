@@ -300,6 +300,39 @@ function rulesHtml(rules) {
   return rules.map((r, i) => `<div class="rule"><div class="what"><div class="kind">${kinds[r.kind]}</div><div class="mono val" data-act="expand" title="${esc(short(r.target))}">${esc(short(r.target))}</div></div><button class="link" data-act="drop-rule" data-i="${i}">Remove</button></div>`).join("");
 }
 
+const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+function clock(time) {
+  const [h, m] = time.split(":").map(Number);
+  return new Date(2000, 0, 1, h, m).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+function when(s) {
+  if (s.repeat === "once") return new Date(s.at).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  if (s.repeat === "hour") return `Every hour at :${s.time.split(":")[1]}`;
+  if (s.repeat === "day") return `Every day at ${clock(s.time)}`;
+  if (s.repeat === "weekday") return `Weekdays at ${clock(s.time)}`;
+  return `${dayNames[s.day]}s at ${clock(s.time)}`;
+}
+
+function schedulesHtml(list) {
+  if (!list.length) return `<div class="muted">Nothing scheduled. Add a message the agent gets on a timer, like a daily check.</div>`;
+  return list.map((s) => `<div class="rule"><div><div class="kind">${esc(when(s))}</div><div class="what">${esc(s.text)}</div></div><button class="link" data-act="drop-schedule" data-id="${s.id}">Remove</button></div>`).join("");
+}
+
+function scheduleSheet() {
+  openSheet(`<h2>Schedule a Message</h2><p>${esc(agentById(app.live.id).name)} gets this message on a timer and starts work. mun has to be open at that time. A run it missed happens when mun opens.</p>
+  <form data-form="schedule">
+    <label>Message</label><textarea name="text" rows="3" placeholder="Check the build and tell me if anything broke" required></textarea>
+    <label>Repeat</label><select name="repeat"><option value="day">Every day</option><option value="weekday">Every weekday</option><option value="week">Every week</option><option value="hour">Every hour</option><option value="once">Once</option></select>
+    <div class="sch sch-time"><label>Time</label><input name="time" type="time" value="09:00"></div>
+    <div class="sch sch-day" hidden><label>Day</label><select name="day">${dayNames.map((d, i) => `<option value="${i}" ${i === 1 ? "selected" : ""}>${d}</option>`).join("")}</select></div>
+    <div class="sch sch-at" hidden><label>Date and time</label><input name="at" type="datetime-local"></div>
+    <div class="err" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Schedule</button></div>
+  </form>`);
+}
+
 function notesHtml(notes) {
   if (!notes.length) return `<div class="muted">Nothing yet. Notes stay when you clear the chat.</div>`;
   return notes.map((n, i) => `<div class="rule"><div class="what">${esc(n)}</div><button class="link" data-act="forget" data-i="${i + 1}">Remove</button></div>`).join("");
@@ -319,6 +352,7 @@ function livePage(id) {
         <div class="box"><h3>Cost<span class="muted">Thinking: ${thinks[a.think] || "Medium"}</span></h3><div id="spend"><span class="muted">Loading…</span></div></div>
         <div class="box"><h3>Folder</h3><div class="muted mono path" title="${esc(a.folder)}">${esc(short(a.folder))}</div><div class="files" id="files" style="margin-top:8px"></div></div>
         <div class="box"><h3>Changes<a class="link" href="#/agent/${a.id}/changes">See All</a></h3><div id="changes"><span class="muted">Loading…</span></div></div>
+        <div class="box"><h3>Schedules<button class="link" data-act="add-schedule">Add</button></h3><div id="schedules"></div></div>
         <div class="box"><h3>Memory</h3><div id="notes"></div><form class="note-add" data-form="note"><input name="note" placeholder="Add a note" autocomplete="off"><button class="btn small">Add</button></form></div>
         <div class="box"><h3>Allowed always</h3>${a.full ? `<div class="muted">Everything. This agent has full access.</div>` : `<div id="rules"></div>`}</div>
       </div>
@@ -338,6 +372,7 @@ async function loadLive(id) {
   const rules = document.getElementById("rules");
   if (rules) rules.innerHTML = rulesHtml(data.rules);
   document.getElementById("notes").innerHTML = notesHtml(data.notes);
+  document.getElementById("schedules").innerHTML = schedulesHtml(data.schedules);
   scrollEnd(true);
   loadChanges(id);
 }
@@ -1103,6 +1138,10 @@ function onEvent(p) {
     if (app.live?.id === p.agentId) refreshFiles(p.agentId);
     return;
   }
+  if (p.op === "schedules") {
+    if (app.live?.id === p.agentId) document.getElementById("schedules").innerHTML = schedulesHtml(p.schedules);
+    return;
+  }
   if (p.op === "memory") {
     if (app.live?.id === p.agentId) document.getElementById("notes").innerHTML = notesHtml(p.notes);
     return;
@@ -1321,6 +1360,10 @@ document.addEventListener("click", async (ev) => {
       }
     } else if (act === "expand") {
       el.classList.toggle("open");
+    } else if (act === "add-schedule") {
+      scheduleSheet();
+    } else if (act === "drop-schedule") {
+      await api("DELETE", `/api/agents/${app.live.id}/schedules/${el.dataset.id}`);
     } else if (act === "forget") {
       await api("DELETE", `/api/agents/${app.live.id}/memory/${el.dataset.i}`);
     } else if (act === "drop-rule") {
@@ -1361,6 +1404,13 @@ setInterval(() => {
 
 document.addEventListener("change", (ev) => {
   if (ev.target.matches(".to select")) ev.target.previousElementSibling.previousElementSibling.textContent = ev.target.selectedOptions[0].text;
+  if (ev.target.name === "repeat" && ev.target.form?.dataset.form === "schedule") {
+    const v = ev.target.value;
+    $(".sch-time", sheet).hidden = v === "once";
+    $(".sch-day", sheet).hidden = v !== "week";
+    $(".sch-at", sheet).hidden = v !== "once";
+    return;
+  }
   if (ev.target.name === "tpl") return agentSheet(null, null, app.templates.find((t) => t.id === ev.target.value));
   if (ev.target.name === "keyId" && ev.target.form?.dataset.form === "router") return routerModels(ev.target.value);
   if (ev.target.name === "keyId" && $("#models", sheet)) {
@@ -1402,6 +1452,10 @@ document.addEventListener("submit", async (ev) => {
       Object.assign(app.settings, await api("PATCH", "/api/settings", { cap: Number(data.cap) }));
       toast(`Memory cap set to ${app.settings.cap} GB`);
       render();
+    } else if (kind === "schedule") {
+      if (data.at) data.at = new Date(data.at).toISOString();
+      await api("POST", `/api/agents/${app.live.id}/schedules`, data);
+      closeSheet();
     } else if (kind === "note") {
       await api("POST", `/api/agents/${app.live.id}/memory`, { note: data.note });
       form.reset();
