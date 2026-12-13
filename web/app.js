@@ -333,6 +333,18 @@ function scheduleSheet() {
   </form>`);
 }
 
+async function loadGit(id) {
+  const g = await api("GET", `/api/agents/${id}/git`).catch((err) => ({ error: err.message }));
+  const box = document.getElementById("git");
+  if (!box || app.live?.id !== id) return;
+  if (g.error) return (box.innerHTML = `<div class="red">${esc(g.error)}</div>`);
+  const lines = g.commits.map((c) => `<div class="commit"><span class="mono muted">${esc(c.sha)}</span> ${esc(c.text)}</div>`).join("");
+  box.innerHTML = `<div><span class="mono">${esc(g.branch)}</span> · ${g.ahead ? `${g.ahead} commit${g.ahead === 1 ? "" : "s"} ahead of ${esc(g.base)}` : `nothing new since ${esc(g.base)}`}</div>
+  ${g.behind ? `<div class="muted">${esc(g.base)} has ${g.behind} newer commit${g.behind === 1 ? "" : "s"}.</div>` : ""}
+  ${lines ? `<div class="commits">${lines}</div>` : ""}
+  ${g.ahead ? `<button class="btn small" data-act="merge">Merge into ${esc(g.base)}</button>` : ""}`;
+}
+
 function notesHtml(notes) {
   if (!notes.length) return `<div class="muted">Nothing yet. Notes stay when you clear the chat.</div>`;
   return notes.map((n, i) => `<div class="rule"><div class="what">${esc(n)}</div><button class="link" data-act="forget" data-i="${i + 1}">Remove</button></div>`).join("");
@@ -352,6 +364,7 @@ function livePage(id) {
         <div class="box"><h3>Cost<span class="muted">Thinking: ${thinks[a.think] || "Medium"}</span></h3><div id="spend"><span class="muted">Loading…</span></div></div>
         <div class="box"><h3>Folder</h3><div class="muted mono path" title="${esc(a.folder)}">${esc(short(a.folder))}</div><div class="files" id="files" style="margin-top:8px"></div></div>
         <div class="box"><h3>Changes<a class="link" href="#/agent/${a.id}/changes">See All</a></h3><div id="changes"><span class="muted">Loading…</span></div></div>
+        ${a.git ? `<div class="box"><h3>Git</h3><div id="git"><span class="muted">Loading…</span></div></div>` : ""}
         <div class="box"><h3>Schedules<button class="link" data-act="add-schedule">Add</button></h3><div id="schedules"></div></div>
         <div class="box"><h3>Memory</h3><div id="notes"></div><form class="note-add" data-form="note"><input name="note" placeholder="Add a note" autocomplete="off"><button class="btn small">Add</button></form></div>
         <div class="box"><h3>Allowed always</h3>${a.full ? `<div class="muted">Everything. This agent has full access.</div>` : `<div id="rules"></div>`}</div>
@@ -373,6 +386,7 @@ async function loadLive(id) {
   if (rules) rules.innerHTML = rulesHtml(data.rules);
   document.getElementById("notes").innerHTML = notesHtml(data.notes);
   document.getElementById("schedules").innerHTML = schedulesHtml(data.schedules);
+  if (data.agent.git) loadGit(id);
   scrollEnd(true);
   loadChanges(id);
 }
@@ -910,6 +924,8 @@ function agentSheet(keyId, edit, tpl) {
     <label>Role</label><textarea name="role" rows="3" placeholder="What this agent is for">${esc(from?.role || "")}</textarea>
     <label>Folder</label><div class="pick"><input name="folder" autocomplete="off" value="${esc(from?.folder || "")}" placeholder="New folder in ~/.mun/sandboxes">${window.mun ? `<button type="button" class="btn" data-act="pick-folder">Choose…</button>` : ""}</div>
     <div class="hint">${edit ? "Moving it doesn't copy files over." : "Leave empty and mun makes one. The agent works freely inside it."}</div>
+    ${edit?.git ? `<div class="hint">Works on the branch <span class="mono">${esc(edit.git.branch)}</span> of <span class="mono">${esc(edit.git.repo)}</span>.</div>` : `<label>Git repo</label><input name="repo" autocomplete="off" placeholder="Optional, like ~/code/myapp">
+    <div class="hint">mun gives the agent its own branch, mun/name, in a separate copy of the repo, and commits after each change. You merge it from its side panel. This replaces the folder above.</div>`}
     <label class="check"><input type="checkbox" name="lead" ${edit?.lead || (!edit && !here("agents").length) ? "checked" : ""}>Lead</label>
     <div class="hint">The router sends the lead messages to everyone only when it's unclear whose part they are, so the lead doesn't spend tokens on every message.</div>
     <label class="check"><input type="checkbox" name="screen" ${from?.screen ? "checked" : ""}>Screen</label>
@@ -1163,6 +1179,10 @@ function onEvent(p) {
     if (app.live?.id === p.agentId) refreshFiles(p.agentId);
     return;
   }
+  if (p.op === "git") {
+    if (app.live?.id === p.agentId) loadGit(p.agentId);
+    return;
+  }
   if (p.op === "mcp") {
     app.mcp = p.servers;
     const box = document.getElementById("mcp");
@@ -1391,6 +1411,10 @@ document.addEventListener("click", async (ev) => {
       }
     } else if (act === "expand") {
       el.classList.toggle("open");
+    } else if (act === "merge") {
+      const g = await api("POST", `/api/agents/${app.live.id}/git/merge`);
+      toast(`Merged into ${g.base}`);
+      loadGit(app.live.id);
     } else if (act === "add-mcp") {
       mcpSheet();
     } else if (act === "drop-mcp") {

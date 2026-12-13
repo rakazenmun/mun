@@ -194,7 +194,16 @@ export function start({ port = 4747 } = {}) {
       if (key.local && !local.info().installed && !(await local.ready().catch(() => null))) return { models: [] };
       return { models: (await provider(key).models()).sort() };
     }],
-    ["POST", /^\/api\/agents$/, (b) => agents.create(b)],
+    ["POST", /^\/api\/agents$/, async (b) => {
+      const a = agents.create(b);
+      if (!b.repo?.trim()) return a;
+      return agents.useGit(a.id, b.repo).catch((err) => {
+        agents.remove(a.id);
+        throw err;
+      });
+    }],
+    ["GET", /^\/api\/agents\/(\w+)\/git$/, (b, id) => agents.gitInfo(id)],
+    ["POST", /^\/api\/agents\/(\w+)\/git\/merge$/, (b, id) => agents.merge(id)],
     ["POST", /^\/api\/templates$/, (b) => {
       const a = store.getAgentData(b.agentId);
       if (!a) throw new Error("No such agent.");
@@ -206,7 +215,10 @@ export function start({ port = 4747 } = {}) {
       if (!r) throw new Error("No such agent.");
       return { agent: agents.summary(r), events: r.events, files: tree(r.data.folder), rules: store.rulesFor(id), spend: r.spend, notes: agents.notes(r), schedules: schedule.forAgent(id) };
     }],
-    ["PATCH", /^\/api\/agents\/(\w+)$/, (b, id) => agents.edit(id, b)],
+    ["PATCH", /^\/api\/agents\/(\w+)$/, async (b, id) => {
+      const a = agents.edit(id, b);
+      return b.repo?.trim() && !a.git ? agents.useGit(id, b.repo) : a;
+    }],
     ["GET", /^\/api\/agents\/(\w+)\/changes\/(\w+)\/(\d+)$/, (b, id, c, n) => undo.lines(id, c, Number(n))],
     ["GET", /^\/api\/agents\/(\w+)\/changes$/, (b, id) => {
       if (!agents.get(id)) throw new Error("No such agent.");

@@ -473,3 +473,8 @@ img.full { max-width: 100%; max-height: 70vh; border-radius: 10px; display: bloc
 #mcp .small { font-size: 12px; }
 #mcp .row { gap: 8px; }
 .checks { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+#git { display: grid; gap: 6px; font-size: 12.5px; }
+#git .commits { display: grid; gap: 2px; max-height: 160px; overflow: auto; }
+#git .commit { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#git .btn { justify-self: start; }
+#git .red { color: var(--red); }

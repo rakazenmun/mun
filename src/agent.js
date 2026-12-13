@@ -11,6 +11,7 @@ import { cost } from "./prices.js";
 import * as box from "./box.js";
 import * as docs from "./docs.js";
 import * as mcp from "./mcp.js";
+import * as git from "./git.js";
 
 const MAX_HOP = 6;
 const MAX_STEPS = 40;
@@ -535,6 +536,7 @@ export function systemPrompt(r) {
     `The user keeps a task board. A task for you arrives as a chat message with its id. Move it to doing with update_task when you start and to done when you finish. Use add_task to hand work to another agent and list_tasks to see the board.`,
     `Write messages people can skim: lead with the point, then short paragraphs or a markdown list. Give each assignment its own list item that starts with the agent's name in bold. Put paths, file names, commands and formulas in backticks. Put a rule or warning on its own line at the end.`,
     `The user watches you live. Before each action, say in a sentence what you are about to do and why. Keep messages short.`,
+    a.git && `Your folder is your own copy of a git repo, on the branch ${a.git.branch}. mun commits your changes after each step, so don't commit, switch branches or push yourself. The user merges your branch into ${a.git.base} when they're happy with it.`,
     a.plan && "Plan first is on. Before you change a file, run a command or use the screen, call show_plan with a short numbered plan and wait for the user's OK. Reading, listing and fetching are fine before that. Each new message from the user needs a new plan.",
     memo(r),
   ]
@@ -616,6 +618,35 @@ function memoryTool(r, name, input) {
   const gone = notes(r)[Number(input.n) - 1];
   forget(r.data.id, Number(input.n));
   return { output: `Removed note ${input.n}. The others moved up.`, label: gone };
+}
+
+// git
+const saves = new Map([["write_file", "write"], ["edit_file", "edit"], ["delete_file", "delete"], ["run_command", "run:"]]);
+
+async function snap(r, message) {
+  if (await git.commit(r.data, message).catch(() => false)) send({ op: "git", agentId: r.data.id });
+}
+
+export async function useGit(id, repo) {
+  const r = runners.get(id);
+  if (r.data.git) throw new Error(`${r.data.name} already works on ${r.data.git.branch}.`);
+  stop(id);
+  const g = await git.setup(r.data, repo);
+  store.updateAgent(id, { folder: g.dir, git: { repo: g.repo, base: g.base, branch: g.branch } });
+  sendAll();
+  return summary(r);
+}
+
+export function gitInfo(id) {
+  const r = runners.get(id);
+  if (!r.data.git) throw new Error(`${r.data.name} doesn't use a git branch.`);
+  return git.info(r.data);
+}
+
+export function merge(id) {
+  const r = runners.get(id);
+  if (r.running) throw new Error(`Stop ${r.data.name} first, so it doesn't change files during the merge.`);
+  return git.merge(r.data);
 }
 
 // mcp
@@ -880,6 +911,7 @@ export async function wake(r) {
           }
           updateEvent(r, tool);
           log(r, { kind: "tool", tool: call.name, target: tool.label, status: tool.status, output: tool.output || "" });
+          if (r.data.git && tool.status === "done" && saves.has(call.name)) await snap(r, `${saves.get(call.name)} ${tool.label}`);
           r.last = `${call.name.replace("_", " ")} ${tool.label}`.trim();
         }
         waiting = [];
@@ -1024,6 +1056,7 @@ export function edit(id, patch) {
 
 export function remove(id) {
   stop(id);
+  if (runners.get(id)?.data.git) git.drop(runners.get(id).data);
   box.remove(id).catch(() => {});
   runners.delete(id);
   store.removeAgent(id);
