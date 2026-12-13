@@ -276,8 +276,10 @@ a.card:hover { transform: translateY(-1px); }
 .msg .who b:not([class*="c"]) { color: var(--ink); }
 
 .group { margin-bottom: 26px; }
-.group-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
-.group-head h2 { margin: 0; font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+.group-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 10px; }
+.group-head h2 { margin: 0; font-size: 17px; font-weight: 600; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-width: 0; }
+.group-head h2 > span { white-space: nowrap; }
+.group-head .tools { justify-content: flex-end; }
 .tag { font-size: 11.5px; font-weight: 500; background: var(--fill); color: var(--ink2); border-radius: 6px; padding: 2px 7px; }
 .list { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .row { display: flex; align-items: center; gap: 12px; padding: 11px 16px; border-top: 1px solid var(--line); }
