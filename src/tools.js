@@ -30,7 +30,7 @@ export const tools = [
   },
   {
     name: "run_command",
-    description: "Run a shell command with your folder as the working directory. Times out after 2 minutes. Give a reason. Output starting with [box] ran in a Linux box that holds only your folder, mounted at /work, and has internet. Output starting with [host] ran on the user's computer, which needs the user's permission because it can reach outside your folder.",
+    description: "Run a shell command with your folder as the working directory. Times out after 2 minutes. Give a reason. Output starting with [box] ran in a Linux box that holds only your folder, mounted at /work, and has internet unless the user turned it off. Output starting with [host] ran on the user's computer, which needs the user's permission because it can reach outside your folder.",
     params: { type: "object", properties: { command: { type: "string" }, reason: { type: "string" } }, required: ["command", "reason"] },
   },
   {

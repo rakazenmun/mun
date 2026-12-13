@@ -637,6 +637,7 @@ function settingsPage() {
       <div class="list"><label class="row check"><span class="grow">Tell me when an agent needs my OK, messages me, hits an error or reaches its budget, while mun is in the background</span><input type="checkbox" data-alerts ${app.settings.alerts === false ? "" : "checked"}></label></div></section>` : ""}
     <section class="group"><div class="group-head"><h2>Sandbox</h2></div>
       <div class="list"><form class="row" data-form="box"><span class="grow">Run agent commands in a Linux box that holds only their folder</span><label class="check"><input type="checkbox" name="boxes" ${app.settings.boxes ? "checked" : ""}>On</label><input name="boxMemory" type="number" min="0.25" max="16" step="0.25" value="${app.settings.boxMemory || 1}" class="num"><span>GB each</span><button class="btn small">Save</button></form>
+      <label class="row check"><span class="grow">Internet in boxes<span class="muted"> · Nothing leaves the box without your OK. Turn this on to give that OK for every box.</span></span><input type="checkbox" data-boxnet ${app.settings.boxNet === false ? "" : "checked"}></label>
       <div class="row" id="box">${boxHtml()}</div>
       <div class="row muted">${{ darwin: "On a Mac, mun runs one small Linux VM with Apple's virtualization (through Lima). The first setup downloads about 1 GB.", win32: "On Windows, mun uses WSL2 with Podman. The first setup may ask you to restart.", linux: "On Linux, mun uses Docker or Podman." }[app.box.system] || ""} Agents with full access still run commands on this computer.</div></div></section>
     <section class="group"><div class="group-head"><h2>Memory cap</h2></div>
@@ -1459,6 +1460,10 @@ document.addEventListener("change", async (ev) => {
   if (ev.target.matches("[data-alerts]")) {
     Object.assign(app.settings, await api("PATCH", "/api/settings", { alerts: ev.target.checked }));
     return toast(app.settings.alerts ? "Alerts on" : "Alerts off");
+  }
+  if (ev.target.matches("[data-boxnet]")) {
+    Object.assign(app.settings, await api("PATCH", "/api/settings", { boxNet: ev.target.checked }));
+    return toast(app.settings.boxNet === false ? "Boxes are offline. Running boxes restart offline next time they're used." : "Boxes have internet. Running boxes restart online next time they're used.");
   }
   if (!ev.target.matches(".composer input[type=file]")) return;
   attach(ev.target.form, [...ev.target.files]);

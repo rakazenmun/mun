@@ -109,6 +109,7 @@ export function start({ port = 4747 } = {}) {
       if (b.router?.keyId && !String(b.router.model || "").trim()) throw new Error("Pick a model for the router.");
       if (Array.isArray(b.models)) return store.setSettings({ models: b.models.map((m) => ({ name: String(m.name), tag: String(m.tag).trim(), size: Number(m.size) || 0, note: String(m.note || "") })) });
       if (b.alerts !== undefined) return store.setSettings({ alerts: b.alerts === true });
+      if (b.boxNet !== undefined) return store.setSettings({ boxNet: b.boxNet === true });
       if (b.boxes !== undefined) {
         const s = store.setSettings({ boxes: b.boxes === true, boxMemory: Math.min(16, Math.max(0.25, Number(b.boxMemory) || 1)) });
         if (s.boxes) box.ready().catch(() => {});

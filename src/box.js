@@ -51,6 +51,7 @@ ENV DISPLAY=:1
 const startDesk = "rm -f /tmp/.X1-lock /tmp/.X11-unix/X1; Xvfb :1 -screen 0 1280x800x24 -nolisten tcp -s 0 -dpms & for i in $(seq 150); do xdotool getdisplaygeometry >/dev/null 2>&1 && break; sleep 0.2; done; openbox & while true; do xterm; sleep 1; done";
 export const W = 1280;
 export const H = 800;
+export const online = () => store.settings().boxNet !== false;
 const mem = () => Math.round((Number(store.settings().boxMemory) || 1) * 1024);
 
 function which(name) {
@@ -238,12 +239,12 @@ async function build() {
 }
 
 function name(agent) {
-  const tag = crypto.createHash("sha1").update(`${agent.folder}|${mem()}|net|${agent.screen ? desk() + startDesk : image()}`).digest("hex").slice(0, 6);
+  const tag = crypto.createHash("sha1").update(`${agent.folder}|${mem()}|${online() ? "net" : "off"}|${agent.screen ? desk() + startDesk : image()}`).digest("hex").slice(0, 6);
   return `mun-${agent.id}-${tag}`;
 }
 
 function base(agent) {
-  const args = ["--memory", `${mem()}m`, "-v", `${inside(agent.folder)}:/work`, "-w", "/work", "-e", "HOME=/work", "--label", `mun.agent=${agent.id}`];
+  const args = ["--memory", `${mem()}m`, "-v", `${inside(agent.folder)}:/work`, "-w", "/work", "-e", "HOME=/work", "--label", `mun.agent=${agent.id}`, ...(online() ? [] : ["--network", "none"])];
   if (process.platform === "linux" && docker()) args.push("--user", `${process.getuid()}:${process.getgid()}`);
   if (process.platform === "linux" && podman() && process.getuid() !== 0) args.push("--userns=keep-id");
   return args;
