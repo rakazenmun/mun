@@ -70,6 +70,11 @@ export const tools = [
     params: { type: "object", properties: { plan: { type: "string" } }, required: ["plan"] },
   },
   {
+    name: "make_agent",
+    description: "Make a helper agent for a job, as the lead. It gets your API key, model and its own folder, and the job as its first message from you. Give it a short name, a role in a sentence, and the job. It stays until the user deletes it, so reuse a helper you already made for similar work. This needs the user's permission.",
+    params: { type: "object", properties: { name: { type: "string" }, role: { type: "string" }, job: { type: "string" } }, required: ["name", "role", "job"] },
+  },
+  {
     name: "remember",
     description: "Save a short note to your memory. Notes stay when the chat is cleared, so keep things like the user's preferences, where things are and what you learned. One fact per note.",
     params: { type: "object", properties: { note: { type: "string" } }, required: ["note"] },

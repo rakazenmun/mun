@@ -229,6 +229,7 @@ function toolsFor(r) {
   return tools
     .filter((t) => t.name !== "computer" || (r.data.screen && box.on()))
     .filter((t) => t.name !== "show_plan" || r.data.plan)
+    .filter((t) => t.name !== "make_agent" || lead(pid(r)) === r)
     .map((t) => (t.name === "send_message" ? { ...t, params: { ...t.params, properties: { ...t.params.properties, to: { type: "string", enum: names } } } } : t))
     .map((t) => (t.name === "run_command" ? command(r, t) : t));
 }
@@ -615,6 +616,21 @@ function memoryTool(r, name, input) {
   return { output: `Removed note ${input.n}. The others moved up.`, label: gone };
 }
 
+// helpers
+const MOST = 8;
+
+async function helperTool(r, input, ctx) {
+  const name = String(input.name || "").trim();
+  if (lead(pid(r)) !== r) throw new Error("Only the lead can make helper agents.");
+  if (members(pid(r)).length >= MOST) throw new Error(`This project already has ${MOST} agents. Give the job to one of them with send_message.`);
+  if (who(name, pid(r))) throw new Error(`The name '${name}' is taken.`);
+  const res = await ctx.ask({ kind: "helper", target: "new agents", reason: input.role, detail: name });
+  if (res !== "allow") throw new Error("The user said no to a new agent.");
+  const a = create({ name, keyId: r.data.keyId, model: r.data.model, think: r.data.think, role: `${input.role}\n${r.data.name} made you for a job. Message ${r.data.name} when it's done.`, project: pid(r) });
+  post({ from: r.data.name, to: a.name, text: input.job, hop: r.hop + 1, project: pid(r) });
+  return { output: `Made ${a.name} and sent it the job. It messages you when it's done.`, label: a.name };
+}
+
 // plan
 const looks = new Set(["show_plan", "list_files", "read_file", "fetch_url", "web_search", "remember", "forget", "list_tasks"]);
 
@@ -841,7 +857,7 @@ export async function wake(r) {
           const tool = addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || "", status: "running" }, true);
           ctx.tool = tool;
           try {
-            const out = call.name === "show_plan" ? await planTool(r, call.input, tool) : call.name.endsWith("_tasks") || call.name.endsWith("_task") ? taskTool(r, call.name, call.input) : ["remember", "forget"].includes(call.name) ? memoryTool(r, call.name, call.input) : await runTool(r.data, call.name, call.input, ctx);
+            const out = call.name === "make_agent" ? await helperTool(r, call.input, ctx) : call.name === "show_plan" ? await planTool(r, call.input, tool) : call.name.endsWith("_tasks") || call.name.endsWith("_task") ? taskTool(r, call.name, call.input) : ["remember", "forget"].includes(call.name) ? memoryTool(r, call.name, call.input) : await runTool(r.data, call.name, call.input, ctx);
             Object.assign(tool, { status: tool.status === "denied" ? "denied" : "done", label: out.label ?? tool.label, note: out.note || "", output: clean(out.output) });
             results.push({ id: call.id, name: call.name, output: out.output });
             if (out.image) shots.push(out.image);

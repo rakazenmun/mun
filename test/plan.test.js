@@ -61,3 +61,25 @@ test("plan first holds changes until the user says go ahead", async () => {
   assert.deepEqual(events.map((e) => `${e.name}:${e.status}`), ["write_file:denied", "show_plan:done", "write_file:done"]);
   assert.match(events[0].output, /show_plan/);
 });
+
+test("the lead can make a helper agent for a job", async () => {
+  const key = await api("POST", "/api/keys", { provider: "anthropic", label: "two", secret: "sk-ant-test-654321" });
+  const proj = await api("POST", "/api/projects", { name: "Helpers" });
+  const boss = await api("POST", "/api/agents", { keyId: key.id, name: "Boss", model: "claude-test", project: proj.id });
+  await api("POST", "/api/agents", { keyId: key.id, name: "Other", model: "claude-test", project: proj.id });
+  mock.queue.by.Boss = [[{ tool: "make_agent", input: { name: "Scout", role: "Finds docs.", job: "Find the Node docs." } }], [{ text: "ok" }], [{ text: "thanks" }]];
+  mock.queue.by.Scout = [[{ tool: "send_message", input: { to: "Boss", text: "Found them." } }]];
+  await api("POST", "/api/chat", { to: "Boss", text: "get help", project: proj.id });
+  const req = await until(async () => (await api("GET", "/api/state")).requests[0]);
+  assert.deepEqual([req.kind, req.detail, req.reason], ["helper", "Scout", "Finds docs."]);
+  await api("POST", `/api/requests/${req.id}`, { choice: "once" });
+  await until(() => !mock.queue.by.Scout.length && mock.queue.by.Boss.length === 0);
+  const scout = (await api("GET", "/api/state")).agents.find((a) => a.name === "Scout");
+  assert.deepEqual([scout.keyId, scout.model, scout.project], [key.id, "claude-test", proj.id]);
+  assert.match(scout.role, /Boss made you for a job/);
+  const chat = (await api("GET", "/api/state")).chat.filter((m) => m.project === proj.id).map((m) => `${m.from}>${m.to}: ${m.text}`);
+  assert.ok(chat.includes("Boss>Scout: Find the Node docs."));
+  assert.ok(chat.includes("Scout>Boss: Found them."));
+  const tools = mock.seen.filter((s) => s.body?.tools).map((s) => s.body.tools.map((t) => t.name));
+  assert.ok(tools.some((t) => t.includes("make_agent")));
+});
