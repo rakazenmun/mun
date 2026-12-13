@@ -257,7 +257,7 @@ function taskSheet() {
 }
 
 // live view
-const verbs = { list_files: "list", read_file: "read", write_file: "write", delete_file: "delete", run_command: "run", fetch_url: "fetch", open_url: "open", send_message: "message" };
+const verbs = { list_files: "list", read_file: "read", write_file: "write", edit_file: "edit", delete_file: "delete", run_command: "run", fetch_url: "fetch", open_url: "open", send_message: "message" };
 const results = { running: "running", waiting: "waiting on you", done: "done", failed: "failed", denied: "denied" };
 
 function eventHtml(e) {
@@ -389,7 +389,7 @@ function how(f) {
 
 function changeHtml(c, full) {
   const files = c.files.map((f) => `<div class="cf ${how(f)}"><span class="sign">${signs[how(f)]}</span><span class="mono">${esc(f.show)}</span>${f.before === "big" ? `<span class="muted"> · over 10 MB, no copy kept</span>` : ""}</div>`).join("");
-  const label = c.tool === "run_command" ? `ran <span class="mono">${esc(c.label)}</span>` : `${c.tool === "write_file" ? (c.files[0].before === null ? "created" : "wrote") : "deleted"} <span class="mono">${esc(c.label)}</span>`;
+  const label = c.tool === "run_command" ? `ran <span class="mono">${esc(c.label)}</span>` : `${c.tool === "edit_file" ? "edited" : c.tool === "write_file" ? (c.files[0].before === null ? "created" : "wrote") : "deleted"} <span class="mono">${esc(c.label)}</span>`;
   const tools = c.undone ? `<span class="tag">Undone</span>` : `<button class="btn small" data-act="undo" data-id="${c.id}">Undo</button>${full ? `<button class="btn small" data-act="rollback" data-id="${c.id}">Roll Back to Here</button>` : ""}`;
   return `<div class="change ${c.undone ? "done" : ""}"><div class="top"><span class="what" title="${esc(c.label)}">${label}</span><span class="muted when">${new Date(c.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span></div>${full ? files : `<div class="muted">${c.files.length} file${c.files.length === 1 ? "" : "s"}</div>`}${c.over ? `<div class="muted">The folder has over 2,000 files, so some may be missing here.</div>` : ""}<div class="tools">${tools}</div></div>`;
 }

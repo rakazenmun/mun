@@ -25,6 +25,11 @@ export const tools = [
     params: { type: "object", properties: { path: { type: "string" }, content: { type: "string" }, reason: { type: "string" } }, required: ["path", "content"] },
   },
   {
+    name: "edit_file",
+    description: "Change part of a text file without rewriting it. old is the exact text to find, copied from the file with its spaces and line breaks, and new replaces it. old must appear once unless all is true, which replaces every copy. Use this for small changes and write_file for new files or full rewrites. Anything outside your folder needs the user's permission, so give a reason.",
+    params: { type: "object", properties: { path: { type: "string" }, old: { type: "string" }, new: { type: "string" }, all: { type: "boolean" }, reason: { type: "string" } }, required: ["path", "old", "new"] },
+  },
+  {
     name: "delete_file",
     description: "Delete a file or an empty folder. Anything outside your folder needs the user's permission, so give a reason.",
     params: { type: "object", properties: { path: { type: "string" }, reason: { type: "string" } }, required: ["path"] },
@@ -213,6 +218,20 @@ export async function runTool(agent, name, input, ctx) {
     done();
     const lines = input.content.split("\n").length;
     return { output: `${had ? "Replaced" : "Created"} ${spot.show} (${lines} lines).`, label: spot.show, note: `${had ? "edit" : "new"} · ${lines} lines`, files: true };
+  }
+
+  if (name === "edit_file") {
+    const spot = resolve(folder, input.path);
+    await gate(ctx, spot, input.reason, "edit this file");
+    const text = fs.readFileSync(spot.full, "utf8");
+    if (!input.old) throw new Error("old is empty. Copy the exact text to replace from the file.");
+    const hits = text.split(input.old).length - 1;
+    if (!hits) throw new Error(`Couldn't find old in ${spot.show}. Read the file again and copy the text exactly, spaces and line breaks included.`);
+    if (hits > 1 && !input.all) throw new Error(`old appears ${hits} times in ${spot.show}. Add nearby lines so it appears once, or set all to true.`);
+    const done = track(agent, "edit_file", spot.show, spot.full, spot.show);
+    fs.writeFileSync(spot.full, input.all ? text.split(input.old).join(input.new) : text.replace(input.old, () => input.new));
+    done();
+    return { output: `Changed ${hits > 1 ? `${hits} places` : "1 place"} in ${spot.show}.`, label: spot.show, note: `edit · ${hits > 1 ? `${hits} places` : "1 place"}`, files: true };
   }
 
   if (name === "delete_file") {
