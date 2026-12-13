@@ -101,11 +101,39 @@ function blocks(text, names) {
   return out.join("");
 }
 
+// colors
+const words = new Set("if else elif for while do return function const let var class new this import export from default async await try catch except finally throw raise typeof instanceof in of switch case break continue def lambda pass yield with as not and or is none true false null undefined nil self fn pub mut impl struct enum match use mod trait where type interface extends implements package func defer chan range static void int float double char bool boolean string public private protected final abstract super echo then fi done esac local begin end require include select insert update delete into values create table join on set".split(" "));
+const hash = new Set(["py", "python", "sh", "bash", "zsh", "shell", "console", "yaml", "yml", "toml", "rb", "ruby", "r", "perl", "makefile", "dockerfile", "ini", "conf"]);
+const dash = new Set(["sql", "lua", "haskell", "hs"]);
+const plain = new Set(["", "text", "txt", "plain", "output", "log", "md", "markdown"]);
+
+function paint(code, lang) {
+  if (lang === "diff") return code.split("\n").map((l) => `<span class="${/^\+/.test(l) ? "t-add" : /^-/.test(l) ? "t-del" : /^@@/.test(l) ? "t-com" : ""}">${esc(l)}</span>`).join("\n");
+  if (plain.has(lang)) return esc(code);
+  const note = hash.has(lang) ? "#.*" : dash.has(lang) ? "--.*" : "\\/\\/.*|\\/\\*[\\s\\S]*?\\*\\/";
+  const re = new RegExp(`(${note})|("(?:\\\\.|[^"\\\\\\n])*"|'(?:\\\\.|[^'\\\\\\n])*'|\`(?:\\\\.|[^\`\\\\])*\`)|\\b(0x[\\da-f]+|\\d[\\d_]*(?:\\.\\d+)?(?:e[+-]?\\d+)?)\\b|([A-Za-z_$][\\w$]*)(\\s*\\()?`, "gi");
+  let out = "";
+  let at = 0;
+  code.replace(re, (m, com, str, num, word, call, i) => {
+    out += esc(code.slice(at, i));
+    at = i + m.length;
+    if (com) out += `<span class="t-com">${esc(com)}</span>`;
+    else if (str) out += `<span class="t-str">${esc(str)}</span>`;
+    else if (num) out += `<span class="t-num">${num}</span>`;
+    else if (words.has(word.toLowerCase())) out += `<span class="t-key">${word}</span>${call || ""}`;
+    else if (call) out += `<span class="t-fn">${word}</span>${call}`;
+    else out += word;
+    return m;
+  });
+  return out + esc(code.slice(at));
+}
+
 export function md(text, names) {
-  const parts = String(text ?? "").split(/^```[^\n]*\n?/m);
+  const parts = String(text ?? "").split(/^```([^\n]*)\n?/m);
   return parts.map((part, n) => {
-    if (n % 2 === 0) return blocks(part, names);
+    if (n % 4 === 0) return blocks(part, names);
+    if (n % 4 !== 2) return "";
     const code = part.replace(/\n$/, "");
-    return `<div class="code"><button class="link copy" data-act="copy">Copy</button><pre><code>${esc(code)}</code></pre></div>`;
+    return `<div class="code"><button class="link copy" data-act="copy">Copy</button><pre><code>${paint(code, parts[n - 1].trim().split(/\s/)[0].toLowerCase())}</code></pre></div>`;
   }).join("");
 }
