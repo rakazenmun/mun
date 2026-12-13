@@ -50,6 +50,11 @@ export const tools = [
     params: { type: "object", properties: { url: { type: "string" }, reason: { type: "string" }, raw: { type: "boolean" }, max: { type: "number" } }, required: ["url", "reason"] },
   },
   {
+    name: "web_search",
+    description: "Search the web with DuckDuckGo. Returns up to 8 results with title, link and a short snippet. Use fetch_url to read a result. The first search needs the user's permission.",
+    params: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+  },
+  {
     name: "open_url",
     description: "Open http or https links in the user's own web browser on their computer, for pages they should see themselves. This needs the user's permission, so give a reason.",
     params: { type: "object", properties: { urls: { type: "array", items: { type: "string" } }, reason: { type: "string" } }, required: ["urls", "reason"] },
@@ -203,6 +208,26 @@ export function readable(html) {
   return title ? `${title}\n\n${text}` : text;
 }
 
+// search
+const SEARCH = process.env.MUN_SEARCH_URL || "https://html.duckduckgo.com/html/";
+
+export function results(html) {
+  const out = [];
+  for (const part of html.split(/(?=<div[^>]+class="[^"]*\bresult\b)/).slice(1)) {
+    if (/^<div[^>]*result--ad/.test(part)) continue;
+    const a = /<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/.exec(part);
+    if (!a) continue;
+    let link = decode(a[1]);
+    const real = /[?&]uddg=([^&]+)/.exec(link);
+    if (real) link = decodeURIComponent(real[1]);
+    if (link.startsWith("//")) link = "https:" + link;
+    const snip = /class="result__snippet"[^>]*>([\s\S]*?)<\/(a|div)>/.exec(part);
+    out.push({ title: decode(a[2].replace(/<[^>]+>/g, "")).trim(), link, text: snip ? decode(snip[1].replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim() : "" });
+    if (out.length === 8) break;
+  }
+  return out;
+}
+
 export async function runTool(agent, name, input, ctx) {
   if (!needed[name]) throw new Error(`There is no tool called ${name}.`);
   if (!input || typeof input !== "object") throw new Error("The tool input was not valid JSON.");
@@ -297,6 +322,17 @@ export async function runTool(agent, name, input, ctx) {
     if (res !== "allow") throw new Error("The user denied opening these links.");
     for (const url of urls) browse(url.href);
     return { output: `Opened ${urls.length} link${urls.length === 1 ? "" : "s"} in the user's browser.`, label: hosts };
+  }
+
+  if (name === "web_search") {
+    const host = new URL(SEARCH).host;
+    const res = await ctx.ask({ kind: "web", target: host, reason: `Search the web for "${input.query}"`, detail: SEARCH });
+    if (res !== "allow") throw new Error(`The user denied access to ${host}.`);
+    const reply = await fetch(SEARCH, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "user-agent": "Mozilla/5.0 mun" }, body: new URLSearchParams({ q: input.query }), signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(20000)]) });
+    if (!reply.ok) throw new Error(`The search failed with HTTP ${reply.status}.`);
+    const list = results(await reply.text());
+    const output = list.length ? list.map((r, i) => `${i + 1}. ${r.title}\n${r.link}${r.text ? `\n${r.text}` : ""}`).join("\n\n") : "No results.";
+    return { output, label: input.query, note: `${list.length} result${list.length === 1 ? "" : "s"}` };
   }
 
   if (name === "fetch_url") {

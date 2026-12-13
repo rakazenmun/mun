@@ -257,7 +257,7 @@ function taskSheet() {
 }
 
 // live view
-const verbs = { list_files: "list", read_file: "read", write_file: "write", edit_file: "edit", delete_file: "delete", run_command: "run", fetch_url: "fetch", open_url: "open", send_message: "message", remember: "remember", forget: "forget", show_plan: "plan" };
+const verbs = { list_files: "list", read_file: "read", write_file: "write", edit_file: "edit", delete_file: "delete", run_command: "run", fetch_url: "fetch", web_search: "search", open_url: "open", send_message: "message", remember: "remember", forget: "forget", show_plan: "plan" };
 const results = { running: "running", waiting: "waiting on you", done: "done", failed: "failed", denied: "denied" };
 
 function eventHtml(e) {

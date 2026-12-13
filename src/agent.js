@@ -616,7 +616,7 @@ function memoryTool(r, name, input) {
 }
 
 // plan
-const looks = new Set(["show_plan", "list_files", "read_file", "fetch_url", "remember", "forget", "list_tasks"]);
+const looks = new Set(["show_plan", "list_files", "read_file", "fetch_url", "web_search", "remember", "forget", "list_tasks"]);
 
 async function planTool(r, input, tool) {
   const plan = String(input.plan || "").trim();
