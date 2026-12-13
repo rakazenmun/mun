@@ -16,7 +16,7 @@ const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g
 export function list() {
   return servers.map((s) => {
     const l = live.get(s.id) || {};
-    return { id: s.id, name: s.name, command: s.command, url: s.url, env: Object.keys(s.env || {}), status: l.status || "off", error: l.error || "", tools: (l.tools || []).map((t) => t.name) };
+    return { id: s.id, name: s.name, command: s.command, url: s.url, env: Object.keys(s.env || {}), headers: Object.keys(s.headers || {}), status: l.status || "off", error: l.error || "", tools: (l.tools || []).map((t) => t.name) };
   });
 }
 
@@ -30,7 +30,7 @@ export async function connect(s) {
   changed();
   const client = new Client({ name: "mun", version: "0.1.0" });
   try {
-    if (s.url) await client.connect(new StreamableHTTPClientTransport(new URL(s.url)));
+    if (s.url) await client.connect(new StreamableHTTPClientTransport(new URL(s.url), { requestInit: { headers: s.headers || {} } }));
     else {
       const [command, ...args] = words(s.command);
       const env = getDefaultEnvironment();
@@ -61,7 +61,12 @@ export async function add(input) {
     if (at < 1) throw new Error(`Write each setting as NAME=value. "${l}" has no =.`);
     return [l.slice(0, at).trim(), l.slice(at + 1).trim()];
   }));
-  const s = { id: store.newId(), name, env, ...(/^https?:\/\//.test(where) ? { url: where } : { command: where }) };
+  const headers = Object.fromEntries(String(input.headers || "").split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+    const at = l.indexOf(":");
+    if (at < 1) throw new Error(`Write each header as Name: value. "${l}" has no colon.`);
+    return [l.slice(0, at).trim(), l.slice(at + 1).trim()];
+  }));
+  const s = { id: store.newId(), name, env, headers, ...(/^https?:\/\//.test(where) ? { url: where } : { command: where }) };
   servers = [...servers, s];
   store.save("mcp.json", servers);
   await connect(s);

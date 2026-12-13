@@ -717,7 +717,7 @@ function mcpHtml() {
   if (!app.mcp.length) return `<div class="row muted">No servers yet.</div>`;
   return app.mcp.map((s) => {
     const state = s.status === "on" ? `<span class="dot on"></span>${s.tools.length} tool${s.tools.length === 1 ? "" : "s"}` : s.status === "error" ? `<span class="dot err"></span><span class="red">${esc(s.error)}</span>` : `<span class="dot"></span>Connecting…`;
-    return `<div class="row"><span class="grow"><b>${esc(s.name)}</b> <span class="mono muted">${esc(s.url || s.command)}</span><br><span class="muted small">${state}${s.env.length ? ` · sets ${esc(s.env.join(", "))}` : ""}</span></span><button class="btn small" data-act="retry-mcp" data-id="${s.id}">Reconnect</button><button class="btn small" data-act="drop-mcp" data-id="${s.id}">Remove</button></div>`;
+    return `<div class="row"><span class="grow"><b>${esc(s.name)}</b> <span class="mono muted">${esc(s.url || s.command)}</span><br><span class="muted small">${state}${s.env.length ? ` · sets ${esc(s.env.join(", "))}` : ""}${s.headers?.length ? ` · sends ${esc(s.headers.join(", "))}` : ""}</span></span><button class="btn small" data-act="retry-mcp" data-id="${s.id}">Reconnect</button><button class="btn small" data-act="drop-mcp" data-id="${s.id}">Remove</button></div>`;
   }).join("");
 }
 
@@ -728,6 +728,8 @@ function mcpSheet() {
     <label>Command or URL</label><input name="where" class="mono" placeholder="npx -y @modelcontextprotocol/server-github" autocomplete="off" required>
     <label>Settings</label><textarea name="env" rows="2" class="mono" placeholder="GITHUB_TOKEN=..."></textarea>
     <div class="hint">One NAME=value per line, passed to a command as environment variables. They stay on this computer in ~/.mun.</div>
+    <label>Headers</label><textarea name="headers" rows="2" class="mono" placeholder="Authorization: Bearer ..."></textarea>
+    <div class="hint">One Name: value per line, sent with every request to a URL server. Use this for servers that take an API key.</div>
     <div class="err" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Server</button></div>
   </form>`);

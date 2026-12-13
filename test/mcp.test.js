@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { mockServer } from "./mock.js";
+import { serve } from "./files/http-mcp.js";
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-mcp-"));
 const mock = await mockServer();
@@ -71,4 +72,18 @@ test("an agent uses tools from an MCP server", async () => {
   assert.match(JSON.stringify(results[1]), /nope/);
   const other = await api("POST", "/api/agents", { keyId: key.id, name: "Plain", model: "claude-test" });
   assert.deepEqual(other.mcp, []);
+});
+
+test("a URL server gets the headers you give it", async () => {
+  const web = await serve({ key: "abc123" });
+  try {
+    const bad = (await api("POST", "/api/mcp", { name: "Keyed", where: web.url, headers: "x-api-key abc" })).error;
+    assert.match(bad, /Name: value/);
+    const { servers } = await api("POST", "/api/mcp", { name: "Keyed", where: web.url, headers: "x-api-key: abc123" });
+    const s = servers.find((s) => s.name === "Keyed");
+    assert.deepEqual([s.status, s.tools, s.headers], ["on", ["ping"], ["x-api-key"]]);
+    assert.equal(JSON.stringify(servers).includes("abc123"), false);
+  } finally {
+    web.server.close();
+  }
 });
