@@ -140,6 +140,12 @@ const nums = (v) => v.split(/[,:]/).map(Number);
 for (const el of tls) {
   el.marks = [...el.querySelectorAll("[data-at],[data-off]")].map((m) => ({ m, at: m.dataset.at ? +m.dataset.at : -1, off: m.dataset.off ? +m.dataset.off : 2 }));
   el.keys = [...el.querySelectorAll("[data-press]")].map((m) => ({ m, ts: nums(m.dataset.press) }));
+  el.texts = [...el.querySelectorAll("[data-chars],[data-type]")].map((m) => {
+    const words = !!m.dataset.type;
+    const [a, b] = nums(m.dataset.chars || m.dataset.type);
+    const full = m.textContent;
+    return { m, a, b, full, parts: words ? full.split(/(?<= )/) : [...full], last: -1 };
+  });
   el.qs = [...el.querySelectorAll("[data-q]")].map((m) => {
     const [, start, end, text] = m.dataset.q.split(":");
     return { m, list: m.nextElementSibling, start: +start, end: +end, text, last: null };
@@ -172,6 +178,16 @@ function tlFrame(el, p) {
   }
   el.style.setProperty("--flash", clamp(flash).toFixed(3));
   for (const q of el.qs) palRender(q, p);
+  for (const t of el.texts) {
+    const n = Math.round(clamp((p - t.a) / (t.b - t.a)) * t.parts.length);
+    const live = p >= t.a && p < t.b + .02;
+    const key = n * 2 + live;
+    if (key === t.last) continue;
+    t.last = key;
+    t.m.textContent = t.parts.slice(0, n).join("");
+    if (live) t.m.insertAdjacentHTML("beforeend", '<i class="car"></i>');
+    t.m.classList.toggle("typing", live);
+  }
 }
 
 function stage() {
@@ -179,7 +195,7 @@ function stage() {
     const win = st.querySelector(".win");
     const cs = getComputedStyle(win);
     const cap = st.querySelector(".f-cap");
-    const room = st.clientHeight - (cap ? cap.offsetHeight + 16 : 0);
+    const room = st.clientHeight - (cap ? cap.offsetHeight + 16 : 0) - 24;
     const s = Math.min(1, st.clientWidth / parseFloat(cs.getPropertyValue("--W")), room / parseFloat(cs.getPropertyValue("--H")));
     st.style.setProperty("--s", s.toFixed(4));
   }

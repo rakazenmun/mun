@@ -258,6 +258,166 @@
   </div>
 </section>
 
+<section class="feat f-mcp" data-scene data-tl>
+  <div class="stick">
+    <div class="f-copy">
+      <p class="eyebrow">MCP servers</p>
+      <h2>Bring your <br>own tools.</h2>
+      <p>Give agents more tools, like GitHub, a database or a browser. Give the command that starts a server, or its URL. A URL server can sign you in through your browser, or take headers for an API key.</p>
+      <p class="f-small">Each tool asks before its first use.</p>
+    </div>
+    <div class="f-stage">
+      <div class="win">
+        <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
+        <div class="win-body pane">
+          <div class="set">
+            <h4>MCP Servers <button class="btn" data-press=".05">Add Server</button></h4>
+            <div class="list">
+              <div class="row" data-at=".42"><span class="grow"><b>playwright</b> <span class="mono muted">npx @playwright/mcp@latest</span><br><span class="small muted"><span class="dot" data-off=".52"></span><span class="dot on" data-at=".52"></span><span data-off=".52">Connecting…</span></span></span><button class="btn">Reconnect</button><button class="btn">Remove</button></div>
+              <div class="row muted" data-at="0" data-off=".42">No servers yet.</div>
+              <div class="row muted">MCP servers give agents more tools, like GitHub, a database or a browser. A command runs on this computer, outside the box.</div>
+            </div>
+          </div>
+          <div class="ev-tool" data-at=".82"><span class="k">mcp_playwright_browser_navigate</span><span class="what">playwright · browser_navigate</span><span class="r">done</span></div>
+          <div class="dim" data-at=".08" data-off=".4"></div>
+          <div class="sheet" data-at=".08" data-off=".4">
+            <h3>Add an MCP Server</h3>
+            <p>Give the command that starts the server, or its URL. If a URL server needs you to sign in, mun opens your browser.</p>
+            <label>Name</label><div class="in mono" data-chars=".12:.2">playwright</div>
+            <label>Command or URL</label><div class="in mono" data-chars=".2:.32">npx @playwright/mcp@latest</div>
+            <label>Headers</label><div class="in mono ph">Authorization: Bearer ...</div>
+            <div class="hint">One Name: value per line, sent with every request to a URL server. Use this for servers that take an API key.</div>
+            <div class="acts"><button class="btn">Cancel</button><button class="btn blue" data-press=".36">Add Server</button></div>
+          </div>
+          <div class="dim" data-at=".56" data-off=".8"></div>
+          <div class="sheet ask" data-at=".56" data-off=".8">
+            <h3>Iris wants to use playwright · browser_navigate</h3>
+            <p>It's paused until you answer.</p>
+            <dl><dt>Tool</dt><dd class="mono">playwright · browser_navigate</dd><dt>Input</dt><dd class="mono">{"url":"file:///home/dev/.mun/sandboxes/forge/site/index.html"}</dd><dt>Agent</dt><dd>Iris</dd></dl>
+            <div class="acts"><button class="btn">Deny</button><button class="btn">Allow Always</button><button class="btn blue" data-press=".74">Allow Once</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="feat f-plug" data-scene data-tl>
+  <div class="stick">
+    <div class="f-copy">
+      <p class="eyebrow">Plugins</p>
+      <h2>Make it do <br>more.</h2>
+      <p>Plugins add tools, pages, panels, commands and themes. Before you add one, mun shows what it can do in plain words. Theme Studio comes installed.</p>
+    </div>
+    <div class="f-stage">
+      <div class="win">
+        <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
+        <div class="win-body cols">
+          <nav class="side">
+            <b>mun</b>
+            <span>Projects</span><span>Dashboard</span><span>Agents</span><span>Chat</span><span>Tasks</span><span>API Keys</span><span>Local Models</span><span>Router</span><span class="on">Settings</span><span>Theme Studio</span>
+            <span class="new" data-at=".62">Chat Log</span>
+          </nav>
+          <div class="pane">
+            <div class="set">
+              <h4>Plugins <button class="btn" data-press=".05">Add Plugin</button></h4>
+              <div class="list">
+                <div class="row plug"><span class="grow"><b>Theme Studio</b> <span class="muted">1.0.0 · mun</span><br><span class="small">Change every part of how mun looks, with live preview, presets, saved themes and theme files you can share.</span><span class="access"><span>Add pages, panels, commands and settings to mun</span><span>Change how mun looks</span></span></span><span class="on-sw"><i></i>On</span><button class="btn">Remove</button></div>
+                <div class="row plug" data-at=".44"><span class="grow"><b>Chat Log</b> <span class="muted">1.0.0 · mun</span><br><span class="small">Saves every chat message to a markdown file per day, and adds a page to read them.</span><span class="access"><span data-at=".48">Read your agents, projects and chats</span><span data-at=".52">Read and write files on your computer</span><span data-at=".56">Add pages, panels, commands and settings to mun</span></span></span><button class="btn">Settings</button><span class="on-sw"><i></i>On</span><button class="btn">Remove</button></div>
+              </div>
+            </div>
+            <div class="dim" data-at=".08" data-off=".4"></div>
+            <div class="sheet" data-at=".08" data-off=".4">
+              <h3>Add Chat Log?</h3>
+              <p>Version 1.0.0 · by mun<br>Saves every chat message to a markdown file per day, and adds a page to read them.</p>
+              <label>It can</label>
+              <div class="can"><div data-at=".14">Read your agents, projects and chats</div><div data-at=".19">Read and write files on your computer</div><div data-at=".24">Add pages, panels, commands and settings to mun</div></div>
+              <div class="hint">Plugins run on this computer with full access, like any app you install. Only add ones you trust.</div>
+              <div class="acts"><button class="btn">Cancel</button><button class="btn blue" data-press=".36">Add Plugin</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="feat f-sched" data-scene data-tl>
+  <div class="stick">
+    <div class="f-copy">
+      <p class="eyebrow">Schedules</p>
+      <h2>Work that starts <br>on its own.</h2>
+      <p>Give an agent a message on a timer, like a daily check. Every day, every weekday, every week, every hour or once. A run it missed happens when mun opens.</p>
+    </div>
+    <div class="f-stage">
+      <div class="win">
+        <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
+        <div class="win-body agent">
+          <div class="a-head"><b>Forge</b> <span class="pill"><span class="dot" data-off=".7"></span><span class="dot working" data-at=".7"></span><span data-off=".7">Idle</span><span class="go" data-at=".7">Working</span></span><span class="sub mono">claude-sonnet-5-5</span></div>
+          <div class="a-split">
+            <div class="feed">
+              <div class="ev-msg mine" data-at=".66"><div class="who">You</div><div class="bubble">(Scheduled) Check the build and tell me if anything broke</div></div>
+            </div>
+            <div class="panel">
+              <div class="box"><h5>Schedules<button class="link" data-press=".05">Add</button></h5>
+                <div class="muted" data-off=".46">Nothing scheduled. Add a message the agent gets on a timer, like a daily check.</div>
+                <div class="rule glow" data-at=".46"><div class="kind">Weekdays at 9:00 AM</div><div class="what">Check the build and tell me if anything broke</div></div>
+              </div>
+            </div>
+          </div>
+          <div class="dim" data-at=".08" data-off=".44"></div>
+          <div class="sheet" data-at=".08" data-off=".44">
+            <h3>Schedule a Message</h3>
+            <p>Forge gets this message on a timer and starts work. mun has to be open at that time. A run it missed happens when mun opens.</p>
+            <label>Message</label><div class="in tall" data-chars=".12:.28">Check the build and tell me if anything broke</div>
+            <label>Repeat</label><div class="in sel"><span data-off=".32">Every day</span><span class="swap" data-at=".32">Every weekday</span></div>
+            <label>Time</label><div class="in">09:00 AM</div>
+            <div class="acts"><button class="btn">Cancel</button><button class="btn blue" data-press=".4">Add Schedule</button></div>
+          </div>
+        </div>
+      </div>
+      <p class="f-cap"><span data-off=".48">Pick a message and a time.</span><span data-at=".48" data-off=".62">Monday, <b class="clk">8:59 AM</b></span><span data-at=".62"><b class="clk tick">9:00 AM.</b> Forge starts on its own.</span></p>
+    </div>
+  </div>
+</section>
+
+<section class="feat f-mem" data-scene data-tl>
+  <div class="stick">
+    <div class="f-copy">
+      <p class="eyebrow">Memory</p>
+      <h2>It remembers <br>what matters.</h2>
+      <p>Agents keep short notes, like what you prefer and where things are. Notes stay when you clear the chat, and you can add or remove them yourself.</p>
+    </div>
+    <div class="f-stage">
+      <div class="win">
+        <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
+        <div class="win-body agent">
+          <div class="a-head"><b>Forge</b> <span class="sub mono">claude-sonnet-5-5</span><span class="acts-btn" data-press=".44">Actions ▾</span></div>
+          <div class="menu" data-at=".44" data-off=".52"><span>Edit…</span><span>Save as Template…</span><span>Export Chat</span><span class="hi" data-press=".48">Clear</span></div>
+          <div class="a-split">
+            <div class="feed">
+              <div class="gone" data-off=".52">
+                <div class="ev-msg mine" data-at=".04"><div class="who">You</div><div class="bubble">Use tabs, not spaces, in this repo. Remember that.</div></div>
+                <div class="ev-tool" data-at=".18"><span class="k">remember</span><span class="what">This repo uses tabs, not spaces.</span><span class="r">done</span></div>
+                <p class="ev-text" data-type=".22:.32">Saved. I'll use tabs here from now on.</p>
+              </div>
+              <div class="ev-msg mine" data-at=".66"><div class="who">You</div><div class="bubble">Add a footer to the page.</div></div>
+              <div class="ev-think" data-at=".72"><span class="sum">Thinking</span><p data-type=".74:.9">My notes say this repo uses tabs, so I'll indent the footer with tabs.</p></div>
+            </div>
+            <div class="panel">
+              <div class="box mem"><h5>Memory</h5>
+                <div class="muted" data-off=".26">Nothing yet. Notes stay when you clear the chat.</div>
+                <div class="rule glow" data-at=".26"><div class="what">This repo uses tabs, not spaces.</div><button class="link">Remove</button></div>
+                <div class="note-add"><span>Add a note</span><button class="btn">Add</button></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
 <section class="hgal" id="plug" data-scene>
   <div class="stick">
     <div class="hg-head">
@@ -265,11 +425,8 @@
       <h2>Reach further.</h2>
     </div>
     <div class="hg-track">
-      <article class="hcard"><div class="hc-img"><img loading="lazy" decoding="async" src="img/k-mcp.webp" width="444" height="578" alt="Add an MCP Server: name, command or URL, settings and headers"></div><h3>MCP servers</h3><p>Give agents more tools, like GitHub, a database or a browser. A URL server can sign you in through your browser, or take headers for an API key.</p></article>
-      <article class="hcard"><div class="hc-img"><img loading="lazy" decoding="async" src="img/k-plugins.webp" width="437" height="369" alt="Add Chat Log? It can read your agents, projects and chats, read and write files, and add pages to mun"></div><h3>Plugins</h3><p>Plugins add tools, pages and more. Before you add one, mun shows what it can do. Theme Studio comes installed.</p></article>
       <article class="hcard"><div class="hc-img"><img loading="lazy" decoding="async" src="img/k-phone.webp" width="437" height="293" alt="Connect Telegram: paste the token from BotFather"></div><h3>From your phone</h3><p>Message your agents on Telegram or Discord and answer their asks there. Only your own account can use the bot.</p></article>
       <article class="hcard"><div class="hc-img"><img loading="lazy" decoding="async" src="img/k-trigger.webp" width="280" height="126" alt="GitHub Triggers: pushes on ember-coffee/site start Forge"></div><h3>GitHub triggers</h3><p>A push or a new issue on a GitHub repo can start an agent.</p></article>
-      <article class="hcard"><div class="hc-img"><img loading="lazy" decoding="async" src="img/k-sched.webp" width="285" height="410" alt="Schedules: weekdays at 9:00 AM. Memory: a saved note"></div><h3>Schedules and memory</h3><p>Give an agent a message on a timer, like a daily check. It keeps notes and remembers them next time.</p></article>
       <article class="hcard"><div class="hc-img"><img loading="lazy" decoding="async" src="img/k-teams.webp" width="830" height="164" alt="Ready-made teams: Dev Team, Research Team, Local Team"></div><h3>Ready-made teams</h3><p>Start a project with a team that is set up already, or share yours as a .mun file.</p></article>
       <article class="hcard"><div class="hc-img"><img loading="lazy" decoding="async" src="img/k-diff.webp" width="590" height="312" alt="A change opened to show the lines it touched"></div><h3>Every line it touched</h3><p>Open any change to see the lines it touched, side by side with the ones it replaced.</p></article>
     </div>
