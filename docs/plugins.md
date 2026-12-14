@@ -2,12 +2,13 @@
 
 A plugin is a folder with a `mun-plugin.json` file. It can give agents new tools, listen to everything that happens, answer permission asks, add model providers, add pages, panels, commands and settings to the app, change how mun looks, and read and drive your agents.
 
-There are four examples in [`examples/plugins`](../examples/plugins):
+There are three small examples in [`examples/plugins`](../examples/plugins):
 
 - **clock**: a `current_time` tool for agents and a Cmd+K command.
 - **chat-log**: saves every chat message to a markdown file per day, with a settings sheet, a route and a page to read the files.
 - **midnight**: a dark theme and nothing else.
-- **theme-studio**: an editor for every part of mun's look, with nine presets, saved themes, theme files you can share and a custom CSS box.
+
+mun also comes with one plugin already added, **Theme Studio** in [`plugins/theme-studio`](../plugins/theme-studio): an editor for every part of mun's look, with nine presets, saved themes, theme files you can share and a custom CSS box. It can be turned off or removed like any other plugin, and it doesn't come back once removed.
 
 ## Installing
 
@@ -279,4 +280,4 @@ Every part of mun's look is a variable, so a theme can change anything:
 
 For what the variables don't cover, a theme file can hold any CSS.
 
-`examples/plugins/theme-studio` builds on this. It's an editor for every variable with presets, saved themes, theme files and a custom CSS box, all applied live.
+Theme Studio builds on this. It's an editor for every variable with presets, saved themes, theme files and a custom CSS box, all applied live.

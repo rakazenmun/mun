@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import * as store from "./store.js";
 import * as broker from "./broker.js";
 import * as agents from "./agent.js";
@@ -30,6 +31,7 @@ const data = path.join(store.home, "plugin-data");
 const live = new Map();
 const stages = new Map();
 let conf = store.load("plugins.json", {});
+const shipped = fileURLToPath(new URL("../plugins/", import.meta.url));
 
 fs.mkdirSync(dir, { recursive: true });
 fs.rmSync(path.join(dir, ".stage"), { recursive: true, force: true });
@@ -283,7 +285,28 @@ async function deactivate(id) {
   live.delete(id);
 }
 
+function seed() {
+  if (!fs.existsSync(shipped)) return;
+  const given = store.load("plugins-given.json", []);
+  for (const id of fs.readdirSync(shipped)) {
+    const src = path.join(shipped, id);
+    const target = path.join(dir, id);
+    const fresh = !given.includes(id) && !fs.existsSync(target);
+    const old = conf[id]?.from === "built in" && fs.existsSync(target) && read(src).version !== read(target).version;
+    if (fresh || old) {
+      fs.rmSync(target, { recursive: true, force: true });
+      fs.mkdirSync(target, { recursive: true });
+      for (const f of fs.readdirSync(src)) fs.writeFileSync(path.join(target, f), fs.readFileSync(path.join(src, f)));
+    }
+    if (fresh) conf[id] = { on: true, from: "built in" };
+    if (!given.includes(id)) given.push(id);
+  }
+  store.save("plugins.json", conf);
+  store.save("plugins-given.json", given);
+}
+
 export async function boot() {
+  seed();
   hide();
   for (const { m } of installed()) if (conf[m.id]?.on) await activate(m.id);
   changed();

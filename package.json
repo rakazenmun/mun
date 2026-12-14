@@ -45,6 +45,7 @@
       "web/**",
       "bin/**",
       "teams/**",
+      "plugins/**",
       "package.json"
     ],
     "mac": {

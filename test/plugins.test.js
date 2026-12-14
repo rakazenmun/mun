@@ -220,11 +220,10 @@ test("the example plugins install and work", async () => {
   assert.match(text, /what time is it/);
 });
 
-test("theme studio keeps the theme in use and saved themes", async () => {
-  const look = await api("POST", "/api/plugins/inspect", { from: path.resolve("examples/plugins/theme-studio") });
-  assert.equal(look.status, 200, look.body.error);
-  assert.deepEqual(look.body.plugin.access.map((a) => a.id), ["ui", "theme"]);
-  assert.equal((await api("POST", "/api/plugins/install", { stage: look.body.stage })).body.error, "");
+test("theme studio comes installed, keeps themes and stays gone once removed", async () => {
+  const ts = (await api("GET", "/api/plugins")).body.plugins.find((p) => p.id === "theme-studio");
+  assert.equal(ts.on, true);
+  assert.deepEqual(ts.access.map((a) => a.id), ["ui", "theme"]);
   for (const f of ["web.js", "presets.js", "style.css"]) assert.equal((await fetch(`${base}/plugins/theme-studio/${f}`)).status, 200, f);
 
   assert.deepEqual((await api("GET", "/api/p/theme-studio/state")).body, { themes: [], active: null });
@@ -239,4 +238,8 @@ test("theme studio keeps the theme in use and saved themes", async () => {
   await api("POST", "/api/p/theme-studio/use", { theme: null });
   st = (await api("GET", "/api/p/theme-studio/state")).body;
   assert.deepEqual(st, { themes: [], active: null });
+
+  await api("DELETE", "/api/plugins/theme-studio");
+  assert.ok(!fs.existsSync(path.join(home, "plugins", "theme-studio")));
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(home, "plugins-given.json"), "utf8")), ["theme-studio"]);
 });
