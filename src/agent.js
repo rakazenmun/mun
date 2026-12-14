@@ -8,7 +8,7 @@ import { provider } from "./providers/index.js";
 import * as plugins from "./plugins.js";
 import { explain } from "./errors.js";
 import { picks } from "./providers/ollama.js";
-import { cost } from "./prices.js";
+import { cost, price } from "./prices.js";
 import * as box from "./box.js";
 import * as docs from "./docs.js";
 import * as mcp from "./mcp.js";
@@ -52,6 +52,7 @@ function make(data) {
     abort: null,
     seq: all.at(-1)?.n || 0,
     spend: JSON.parse(load(path.join(dir, "spend.json"), "null")) || { total: blank(), runs: [] },
+    calls: JSON.parse(load(path.join(dir, "calls.json"), "[]")),
   };
   runners.set(data.id, r);
   return r;
@@ -124,6 +125,10 @@ function log(r, entry) {
   send({ op: "log", agentId: r.data.id, entry: line });
 }
 
+export function calls(id) {
+  return runners.get(id).calls;
+}
+
 export function runs(id) {
   const r = runners.get(id);
   const lines = load(path.join(r.dir, "events.jsonl"), "").split("\n").filter(Boolean).slice(-3000);
@@ -161,7 +166,44 @@ function add(to, u) {
   if (u.main) to.cheap = (to.cheap || 0) + 1;
 }
 
-function count(key, model, usage, r, main) {
+// calls
+const shot = 3240;
+const hide = ["signature", "encrypted_content", "id", "type", "role", "tool_use_id", "call_id", "images", "cache_control"];
+
+function sizes(history) {
+  const s = { chat: 0, results: 0, shots: 0, past: 0 };
+  const walk = (v, into) => {
+    if (typeof v === "string") return (s[into] += v.length);
+    if (!v || typeof v !== "object") return;
+    if (Array.isArray(v)) return v.forEach((x) => walk(x, into));
+    if (["image", "input_image", "document", "input_file"].includes(v.type) || v.inlineData || v.image_url || v.file_data) return (s.shots += shot);
+    if (v.type === "thinking" || v.type === "redacted_thinking" || v.type === "reasoning" || v.thought) into = "past";
+    if (v.type === "tool_result" || v.type === "function_call_output" || v.functionResponse || v.role === "tool") into = "results";
+    for (const [k, x] of Object.entries(v)) if (!hide.includes(k)) walk(x, into);
+  };
+  for (const m of history) {
+    walk(m, "chat");
+    s.shots += (m.images?.length || 0) * shot;
+  }
+  return s;
+}
+
+function note(r, key, model, u, kind, sent, said = 0) {
+  const all = Object.values(sent).reduce((a, b) => a + b, 0) || 1;
+  const parts = Object.fromEntries(Object.entries(sent).map(([k, v]) => [k, Math.round((u.input * v) / all)]));
+  const reply = Math.min(u.output, Math.round(said / 3.6));
+  Object.assign(parts, { think: u.output - reply, reply });
+  const p = price(key.provider, model);
+  const ins = cost(key.provider, model, { ...u, output: 0 });
+  const costs = {};
+  for (const k of Object.keys(parts)) costs[k] = !p ? null : ["think", "reply"].includes(k) ? (parts[k] * p[2]) / 1e6 : u.input ? (ins * parts[k]) / u.input : 0;
+  r.calls.push({ at: Date.now(), kind, model, input: u.input, cached: u.cached || 0, output: u.output, cost: u.cost, parts, costs });
+  if (r.calls.length > 200) r.calls.splice(0, r.calls.length - 200);
+  fs.writeFileSync(path.join(r.dir, "calls.json"), JSON.stringify(r.calls));
+  send({ op: "call", agentId: r.data.id, call: r.calls.at(-1) });
+}
+
+function count(key, model, usage, r, main, kind, sent, said) {
   const u = { ...usage, cost: cost(key.provider, model, usage) };
   if (main) {
     const full = cost(key.provider, main, usage);
@@ -169,6 +211,7 @@ function count(key, model, usage, r, main) {
   }
   send({ op: "usage", keyId: key.id, usage: store.addUsage(key.id, u, !["ollama", "test"].includes(key.provider)) });
   if (!r) return;
+  if (kind) note(r, key, model, u, kind, sent, said);
   add(r.spend.total, u);
   if (r.running) {
     add(r.run, u);
@@ -413,7 +456,7 @@ async function decide(msg, list) {
     const schema = { type: "object", properties: { agents: { type: "array", items: { type: "object", properties: { name: { type: "string", enum: names }, step_in: { type: "boolean" }, reason: { type: "string" } }, required: ["name", "step_in", "reason"], additionalProperties: false } } }, required: ["agents"], additionalProperties: false };
     const res = await provider(key).ask({ model, system, text, max: 600, schema });
     entry.ms = Date.now() - start;
-    count(key, model, res.usage, head);
+    count(key, model, res.usage, head, null, "router", { system: system.length, chat: text.length }, res.text.length);
     const got = parse(res.text);
     if (!got) {
       entry.raw = clean(res.text).slice(0, 2000);
@@ -518,7 +561,7 @@ export async function compact(r, api, key, long = LONG, keep = KEEP) {
     text: old,
     max: 8000,
   });
-  count(key, r.data.model, res.usage, r);
+  count(key, r.data.model, res.usage, r, null, "summary", { system: 330, chat: old.length }, res.text.length);
   if (!res.text.trim()) return false;
   const head = [];
   api.addUser(head, `[summary] Older messages were cut to keep this chat under your limit. Your summary of them:\n\n${res.text.trim()}`);
@@ -790,6 +833,7 @@ export async function wake(r) {
   };
   let open = null;
   let said = null;
+  let out = 0;
   let waiting = [];
   let results = [];
 
@@ -803,6 +847,7 @@ export async function wake(r) {
       if (kind === "break") return;
     }
     if (!text) return;
+    if (kind !== "thinking") out += text.length;
     if (!open) open = addEvent(r, { type: kind, text: "" }, true);
     if (kind === "text") said = open;
     open.text += text;
@@ -862,7 +907,9 @@ export async function wake(r) {
           break run;
         }
         said = null;
+        out = 0;
         await compact(r, api, key).catch(() => false);
+        const sent = { system: systemPrompt(r).length, tools: JSON.stringify(toolsFor(r)).length, ...sizes(r.history) };
         let easy = !!r.data.cheap && r.data.cheap !== r.data.model && i > 0 && !failed && r.cheapOff !== r.data.cheap;
         const ask = (cheap) => api.step({ model: cheap ? r.data.cheap : r.data.model, system: systemPrompt(r), history: r.history, tools: toolsFor(r), signal, on, think: cheap ? "low" : r.data.think || "medium", cacheKey: cheap ? `${r.data.id}-cheap` : r.data.id });
         let res;
@@ -877,7 +924,7 @@ export async function wake(r) {
           res = await ask(false);
         }
         on("break");
-        count(key, easy ? r.data.cheap : r.data.model, res.usage, r, easy && r.data.model);
+        count(key, easy ? r.data.cheap : r.data.model, res.usage, r, easy && r.data.model, "step", sent, out + JSON.stringify(res.calls || []).length);
         if (res.notools && r.warned !== r.data.model) {
           r.warned = r.data.model;
           addEvent(r, { type: "note", text: `${r.data.model} can't use tools, so it can only chat. Its replies go to whoever wrote to it. Pick a model with tool support to let it work with files and commands.` });

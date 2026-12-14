@@ -530,3 +530,22 @@ img.full { max-width: 100%; max-height: 70vh; border-radius: calc(10px * var(--r
 .sheet .list.can .row { font-size: calc(13.5px * var(--text)); }
 .sheet .list.can { margin-bottom: 10px; }
 .plug-page { max-width: 900px; }
+#spend > .link { margin-top: 8px; font-size: calc(12px * var(--text)); }
+.cbar { display: flex; height: 10px; border-radius: calc(5px * var(--round)); overflow: hidden; background: var(--fill); margin: 10px 0; }
+.cbar span { min-width: 2px; }
+.crow { display: flex; align-items: center; gap: 8px; padding: 5px 0; font-size: calc(13px * var(--text)); }
+.crow .grow { flex: 1; }
+.crow .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.c-system { background: color-mix(in srgb, var(--ink) 45%, transparent); }
+.c-tools { background: var(--orange); }
+.c-chat { background: var(--blue); }
+.c-results { background: var(--green); }
+.c-shots { background: var(--red); }
+.c-past { background: color-mix(in srgb, var(--ink) 22%, transparent); }
+.c-think { background: color-mix(in srgb, var(--red) 45%, var(--blue)); }
+.c-reply { background: color-mix(in srgb, var(--green) 50%, var(--blue)); }
+.sheet .calls { display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow: auto; }
+.call summary { display: flex; gap: 8px; align-items: center; cursor: pointer; padding: 6px 0; font-size: calc(12.5px * var(--text)); list-style: none; }
+.call summary::-webkit-details-marker { display: none; }
+.call summary .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.call[open] { padding-bottom: 6px; border-bottom: var(--border-w) solid var(--line); }
