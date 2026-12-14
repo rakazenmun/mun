@@ -6,6 +6,7 @@ import path from "node:path";
 import { mockServer } from "./mock.js";
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-budget-"));
+process.env.MUN_TEST_MODEL = "1";
 process.env.MUN_HOME = home;
 process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
 const mock = await mockServer();

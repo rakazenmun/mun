@@ -6,6 +6,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-box-"));
+process.env.MUN_TEST_MODEL = "1";
 process.env.MUN_HOME = home;
 process.env.MUN_BOX_ENGINE ||= "docker";
 process.env.MUN_BOX_IMAGE ||= "mirror.gcr.io/library/alpine:3.20";

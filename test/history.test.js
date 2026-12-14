@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-history-"));
+process.env.MUN_TEST_MODEL = "1";
 process.env.MUN_HOME = home;
 process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
 const { start } = await import("../src/server.js");

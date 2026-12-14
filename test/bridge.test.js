@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import http from "node:http";
 
+process.env.MUN_TEST_MODEL = "1";
 process.env.MUN_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "mun-bridge-"));
 process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
 process.env.MUN_BRIDGE_WAIT = "0";

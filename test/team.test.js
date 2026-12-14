@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-team-"));
+process.env.MUN_TEST_MODEL = "1";
 process.env.MUN_HOME = home;
 process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
 const { start } = await import("../src/server.js");
@@ -22,18 +23,18 @@ test.after(() => server.close());
 
 test("ready-made teams ship with the app", async () => {
   const { teams } = await api("GET", "/api/state");
-  assert.deepEqual(teams.map((t) => t.name), ["Try It Free", "Dev Team", "Research Team", "Local Team"]);
+  assert.deepEqual(teams.map((t) => t.name), ["Dev Team", "Research Team", "Local Team"]);
   assert.ok(teams.every((t) => t.agents.length && t.agents.every((a) => a.provider && a.model && a.role)));
 });
 
 test("a team goes in the empty project, then a new one, with its rules and no keys", async () => {
   const { teams } = await api("GET", "/api/state");
-  const free = teams.find((t) => t.name === "Try It Free");
-  const first = await api("POST", "/api/teams", { team: free, keyId: "test" });
+  const key = await api("POST", "/api/keys", { provider: "anthropic", label: "mine", secret: "sk-ant-secret-123456" });
+  const dev = teams.find((t) => t.name === "Dev Team");
+  const first = await api("POST", "/api/teams", { team: { ...dev, agents: [{ ...dev.agents[0], name: "Planner" }, { ...dev.agents[1], name: "Builder" }, { ...dev.agents[2], name: "Checker" }] }, keyId: key.id });
   assert.deepEqual([first.project, first.agents.map((a) => a.name)], ["main", ["Planner", "Builder", "Checker"]]);
   assert.equal(first.agents[0].lead, true);
 
-  const key = await api("POST", "/api/keys", { provider: "anthropic", label: "mine", secret: "sk-ant-secret-123456" });
   await api("PATCH", `/api/agents/${first.agents[1].id}`, { full: true, plan: true, keyId: key.id, model: "claude-sonnet-5-5" });
   store.addRule(first.agents[0].id, { kind: "command", target: "npm test", at: 1 });
   const file = await api("GET", "/api/projects/main/team");
@@ -45,12 +46,13 @@ test("a team goes in the empty project, then a new one, with its rules and no ke
 
   assert.match((await api("POST", "/api/teams", { team: "not json", keyId: "test" })).error, /isn't a mun team file/);
   assert.match((await api("POST", "/api/teams", { team: { ...file, agents: [file.agents[0], file.agents[0]] }, keyId: "test" })).error, /two agents called Planner/);
-  assert.match((await api("POST", "/api/teams", { team: file, keyId: key.id })).error, /Pick a model/);
+  const other = { ...file, agents: file.agents.map((a) => (a.name === "Builder" ? a : { ...a, provider: "openai", model: "gpt-5" })) };
+  assert.match((await api("POST", "/api/teams", { team: other, keyId: key.id })).error, /Pick a model/);
   const checked = await api("POST", "/api/teams", { check: true, team: JSON.stringify(file) });
   assert.equal(checked.agents.length, 3);
   assert.equal((await api("GET", "/api/state")).projects.length, 1);
 
-  const again = await api("POST", "/api/teams", { team: JSON.stringify(file), keyId: key.id, model: "claude-haiku-5-5" });
+  const again = await api("POST", "/api/teams", { team: JSON.stringify(other), keyId: key.id, model: "claude-haiku-5-5" });
   const { projects, agents } = await api("GET", "/api/state");
   assert.equal(projects.find((p) => p.id === again.project).name, "Main 2");
   const mine = agents.filter((a) => a.project === again.project);

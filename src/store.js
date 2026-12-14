@@ -86,12 +86,12 @@ const local = { id: "local", provider: "ollama", label: "Local", local: true };
 const free = { id: "test", provider: "test", label: "Test", fixed: true };
 
 export function listKeys() {
-  return [local, free, ...state.keys].map(({ secret, ...k }) => ({ ...k, hint: secret ? "…" + secret.slice(-4) : "", usage: usage(k.id) }));
+  return [local, ...(process.env.MUN_TEST_MODEL ? [free] : []), ...state.keys].map(({ secret, ...k }) => ({ ...k, hint: secret ? "…" + secret.slice(-4) : "", usage: usage(k.id) }));
 }
 
 export function getKey(id) {
   if (id === "local") return local;
-  if (id === "test") return free;
+  if (id === "test" && process.env.MUN_TEST_MODEL) return free;
   return state.keys.find((k) => k.id === id);
 }
 

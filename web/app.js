@@ -4,7 +4,7 @@ const main = document.getElementById("main");
 const sheet = document.getElementById("sheet");
 
 const app = { providers: [], keys: [], agents: [], teams: [], chat: [], requests: [], tasks: [], projects: [], project: "main", view: null, live: null, seen: {}, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [], diffs: new Map(), mcp: [], bridge: {}, plugins: [] };
-const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", test: "Test", chatgpt: "ChatGPT" };
+const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", chatgpt: "ChatGPT" };
 const thinks = { off: "Off", low: "Low", medium: "Medium", high: "High" };
 
 function money(n) {
@@ -19,7 +19,7 @@ function kilo(n) {
 function spentLine(a) {
   const s = a.spent;
   if (!s || !(s.input + s.output)) return "Nothing spent yet";
-  const free = a.provider === "ollama" || a.provider === "test";
+  const free = a.provider === "ollama";
   return `${a.provider === "chatgpt" ? "In your plan" : free ? "Free" : s.priced ? money(s.cost) + (a.cap ? ` of ${money(a.cap)}` : "") : "Price unknown"} · ${kilo(s.input + s.output)} tokens`;
 }
 const words = { idle: "Idle", working: "Working", waiting: "Waiting on you", paused: "Paused", error: "Error", limit: "Waiting", budget: "Over budget" };
@@ -453,7 +453,7 @@ const screenNote = (a) => (a.held ? `You have control. ${esc(a.name)} waits unti
 function showSpend(a, spend) {
   const box = document.getElementById("spend");
   if (!box) return;
-  const free = a.provider === "ollama" || a.provider === "test";
+  const free = a.provider === "ollama";
   const price = (x) => (a.provider === "chatgpt" ? "Plan" : free ? "Free" : x.priced ? money(x.cost) : "Price unknown");
   const t = spend.total;
   if (!t.input && !t.output) return (box.innerHTML = `<div class="muted">Nothing spent yet.${free ? " This model is free." : ""}</div>`);
@@ -655,7 +655,7 @@ function chatHtml(m) {
 // keys page
 function usageLine(k) {
   const tokens = `${kilo(k.usage.input + k.usage.output)} tokens`;
-  if (k.provider === "ollama" || k.provider === "test") return `Free · ${tokens}`;
+  if (k.provider === "ollama") return `Free · ${tokens}`;
   if (k.provider === "chatgpt") return `${k.usage.today.toLocaleString()} request${k.usage.today === 1 ? "" : "s"} today · ${tokens} · In your plan`;
   return `${k.usage.today.toLocaleString()} request${k.usage.today === 1 ? "" : "s"} today · ${tokens} · ${k.usage.priced ? money(k.usage.cost) : `${money(k.usage.cost)} + price unknown`}`;
 }
@@ -730,21 +730,19 @@ async function graniteBanner() {
 
 function keyGroup(k) {
   const mine = app.agents.filter((a) => a.keyId === k.id);
-  return `<section class="group"><div class="group-head"><h2>${esc(k.label)} <span class="tag">${names[k.provider]}</span> <span class="muted mono">${esc(k.provider === "ollama" ? k.url : k.fixed ? "Free fake model, no key needed" : k.provider === "chatgpt" ? (k.plan ? "Uses your ChatGPT plan" : "Plan usage not shared") : k.hint)}</span></h2>
-    <div class="tools"><span class="muted" data-usage="${k.id}">${usageLine(k)}</span>${k.provider === "chatgpt" ? `<button class="btn small" data-act="chatgpt" data-key="${k.id}">Sign In Again</button>` : ""}<button class="btn small" data-act="add-agent" data-key="${k.id}">Add Agent</button>${k.fixed ? "" : `<button class="btn small red" data-act="del-key" data-key="${k.id}">Remove</button>`}</div></div>
+  return `<section class="group"><div class="group-head"><h2>${esc(k.label)} <span class="tag">${names[k.provider]}</span> <span class="muted mono">${esc(k.provider === "ollama" ? k.url : k.provider === "chatgpt" ? (k.plan ? "Uses your ChatGPT plan" : "Plan usage not shared") : k.hint)}</span></h2>
+    <div class="tools"><span class="muted" data-usage="${k.id}">${usageLine(k)}</span>${k.provider === "chatgpt" ? `<button class="btn small" data-act="chatgpt" data-key="${k.id}">Sign In Again</button>` : ""}<button class="btn small" data-act="add-agent" data-key="${k.id}">Add Agent</button><button class="btn small red" data-act="del-key" data-key="${k.id}">Remove</button></div></div>
     ${k.provider === "chatgpt" && !k.plan ? `<div class="hint danger">This sign-in didn't share plan usage, so its agents can't run. Sign in again and allow it. Plan usage works with ChatGPT Plus and Pro.</div>` : ""}
-    ${k.fixed ? `<div class="hint">Agents on Test answer with a scripted model. They still think, write files, run commands and message each other, so you can try mun without spending anything.</div>` : ""}
     <div class="list">${mine.length ? mine.map((a) => `<a class="row" href="#/agent/${a.id}"><span class="dot ${a.status}"></span><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span></span><span class="muted">${spentLine(a)}</span><span class="muted">${words[a.status]}</span><span class="chev">›</span></a>`).join("") : `<div class="row muted">No agents on this key yet.</div>`}</div>
     ${k.provider === "ollama" ? `<div class="list models" data-models="${k.id}"><div class="row muted">Loading models…</div></div>` : ""}</section>`;
 }
 
 function keysPage() {
-  const mine = app.keys.filter((k) => !k.local && !k.fixed);
+  const mine = app.keys.filter((k) => !k.local);
   return `<div class="page">
     <div class="head"><div><h1>API Keys</h1><div class="sub">Keys are saved only on this computer. Each key can run many agents.</div></div>
     <div class="tools"><button class="btn" data-act="chatgpt">Sign in with ChatGPT</button><button class="btn blue" data-act="add-key">Add API Key</button></div></div>
-    ${mine.length ? mine.map(keyGroup).join("") : `<div class="empty"><h2>No keys yet</h2><div>Add an Anthropic, OpenAI or Gemini API key, or sign in with ChatGPT to use your Plus or Pro plan. Free models that run on this computer are in Local Models, and the Test key below costs nothing.</div><button class="btn blue" data-act="add-key">Add API Key</button></div>`}
-    ${app.keys.filter((k) => k.fixed).map(keyGroup).join("")}
+    ${mine.length ? mine.map(keyGroup).join("") : `<div class="empty"><h2>No keys yet</h2><div>Add an Anthropic, OpenAI or Gemini API key, or sign in with ChatGPT to use your Plus or Pro plan. Free models that run on this computer are in Local Models.</div><button class="btn blue" data-act="add-key">Add API Key</button></div>`}
   </div>`;
 }
 
@@ -865,7 +863,7 @@ function closeSheet() {
 }
 
 function keySheet() {
-  const list = app.providers.filter((p) => p !== "ollama" && p !== "test");
+  const list = app.providers.filter((p) => p !== "ollama");
   openSheet(`<h2>Add API Key</h2><p>It's saved in a private file on this computer and never shown again in full.</p>
   <form data-form="key">
     <label>Provider</label><div class="seg" data-seg="provider">${list.map((p, i) => `<button type="button" data-v="${p}" class="${i ? "" : "on"}">${names[p]}</button>`).join("")}</div>
@@ -1101,7 +1099,7 @@ function plugSetSheet(p) {
 // teams
 function teamKey(t) {
   const count = (k) => t.agents.filter((a) => a.provider === k.provider).length;
-  return app.keys.filter((k) => k.provider !== "test" || t.agents.every((a) => a.provider === "test")).sort((a, b) => count(b) - count(a))[0] || app.keys[0];
+  return app.keys.slice().sort((a, b) => count(b) - count(a))[0] || app.keys[0];
 }
 
 function teamSheet(t) {
@@ -1323,7 +1321,7 @@ async function loadRoutes() {
   if (box) box.innerHTML = app.routes.length ? app.routes.slice().reverse().map(routeHtml).join("") : `<div class="empty"><h2>No decisions yet</h2><div>They show up here when someone writes to everyone.</div></div>`;
 }
 
-const starters = { anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], openai: [], gemini: [], ollama: [], test: ["mun-test"], chatgpt: [] };
+const starters = { anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], openai: [], gemini: [], ollama: [], chatgpt: [] };
 
 function agentSheet(keyId, edit, tpl) {
   const from = tpl || edit;
