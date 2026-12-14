@@ -219,3 +219,24 @@ test("the example plugins install and work", async () => {
   assert.match(text, /\*\*user → Tick\*\*/);
   assert.match(text, /what time is it/);
 });
+
+test("theme studio keeps the theme in use and saved themes", async () => {
+  const look = await api("POST", "/api/plugins/inspect", { from: path.resolve("examples/plugins/theme-studio") });
+  assert.equal(look.status, 200, look.body.error);
+  assert.deepEqual(look.body.plugin.access.map((a) => a.id), ["ui", "theme"]);
+  assert.equal((await api("POST", "/api/plugins/install", { stage: look.body.stage })).body.error, "");
+  for (const f of ["web.js", "presets.js", "style.css"]) assert.equal((await fetch(`${base}/plugins/theme-studio/${f}`)).status, 200, f);
+
+  assert.deepEqual((await api("GET", "/api/p/theme-studio/state")).body, { themes: [], active: null });
+  const t = { name: "Mine", scheme: "dark", vars: { "--bg": "#000000", "--round": "2" }, css: ".side { border: 0; }" };
+  await api("POST", "/api/p/theme-studio/use", { theme: t });
+  await api("POST", "/api/p/theme-studio/save", { theme: t });
+  await api("POST", "/api/p/theme-studio/save", { theme: { ...t, vars: { "--bg": "#111111" } } });
+  let st = (await api("GET", "/api/p/theme-studio/state")).body;
+  assert.deepEqual(st.active, t);
+  assert.deepEqual(st.themes.map((x) => x.vars["--bg"]), ["#111111"]);
+  await api("POST", "/api/p/theme-studio/remove", { name: "Mine" });
+  await api("POST", "/api/p/theme-studio/use", { theme: null });
+  st = (await api("GET", "/api/p/theme-studio/state")).body;
+  assert.deepEqual(st, { themes: [], active: null });
+});
