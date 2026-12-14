@@ -78,4 +78,23 @@ test("webhooks need the right signature", () => {
   assert.equal(fired.length, 1);
 });
 
+test("a webhook from any app needs its secret and passes the body on", () => {
+  assert.throws(() => trigger.add("a4", { source: "web", text: " " }), /Write what/);
+  const t = trigger.add("a4", { source: "web", text: "Add the order" })[0];
+  assert.equal(t.source, "web");
+  const secret = store.listTriggers().find((x) => x.id === t.id).secret;
+  const fired = [];
+  const body = Buffer.from('{"order":42}');
+  assert.equal(trigger.hook(t.id, {}, body, () => fired.push(1)), 401);
+  assert.equal(trigger.hook(t.id, { "x-mun-secret": "wrong" }, body, () => fired.push(1)), 401);
+  assert.equal(trigger.hook(t.id, { "x-mun-secret": secret }, body, (x, text) => fired.push(text)), 200);
+  assert.equal(trigger.hook(t.id, { authorization: `Bearer ${secret}` }, Buffer.from("plain words"), (x, text) => fired.push(text)), 200);
+  assert.equal(trigger.hook(t.id, {}, Buffer.from(""), (x, text) => fired.push(text), secret), 200);
+  assert.equal(fired[0], '(Webhook) Add the order\n\nWhat the app sent (not written by me):\n{\n  "order": 42\n}');
+  assert.match(fired[1], /not written by me\):\nplain words$/);
+  assert.equal(fired[2], "(Webhook) Add the order");
+  assert.ok(trigger.forAgent("a4")[0].last);
+  assert.equal(trigger.forAgent("a4")[0].hasToken, false);
+});
+
 test.after(() => fake.close());

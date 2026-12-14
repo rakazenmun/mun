@@ -349,12 +349,12 @@ export function start({ port = 4747 } = {}) {
   ];
 
   const server = http.createServer(async (req, res) => {
-    const hk = req.url.match(/^\/hook\/(\w+)$/);
+    const hk = req.url.match(/^\/hook\/(\w+)(?:\?key=(\w+))?$/);
     if (hk && req.method === "POST") {
-      const data = await raw(req);
+      const data = await raw(req, 1e6);
       try {
-        const code = trigger.hook(hk[1], req.headers, data, fire);
-        return json(res, code, code === 200 ? { ok: true } : { error: code === 404 ? "No trigger here." : "Bad signature." });
+        const code = trigger.hook(hk[1], req.headers, data, fire, hk[2]);
+        return json(res, code, code === 200 ? { ok: true } : { error: code === 404 ? "No trigger here." : "Wrong secret or signature." });
       } catch {
         return json(res, 400, { error: "Bad payload." });
       }

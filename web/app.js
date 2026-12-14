@@ -346,11 +346,16 @@ function scheduleSheet() {
 }
 
 function triggersHtml(list) {
-  if (!list.length) return `<div class="muted">Nothing set. A push or a new issue on a GitHub repo can start this agent.</div>`;
+  if (!list.length) return `<div class="muted">Nothing set. A push or a new issue on a GitHub repo, or a webhook from any app, can start this agent.</div>`;
   return list.map((t) => {
+    if (t.source === "web") {
+      const url = `${location.origin}/hook/${t.id}`;
+      const example = `curl -X POST ${url} -H "x-mun-secret: ${t.secret}" -H "content-type: application/json" -d '{"note":"hello"}'`;
+      return `<div class="rule"><div><div class="kind">Webhook from any app</div><div class="what">${esc(t.text)}</div><div class="kind">URL <button class="link" data-act="copy" data-text="${esc(url)}">Copy</button></div><div class="mono val">${esc(url)}</div><div class="kind">Secret <button class="link" data-act="copy" data-text="${esc(t.secret)}">Copy</button> · <button class="link" data-act="copy" data-text="${esc(example)}">Copy example</button></div><div class="mono val">${esc(t.secret)}</div><div class="kind">${t.last ? `Last started ${ago(t.last)}` : "Not called yet"}</div></div><button class="link" data-act="drop-trigger" data-id="${t.id}">Remove</button></div>`;
+    }
     const what = t.on.length === 2 ? "Pushes and new issues" : t.on[0] === "push" ? "Pushes" : "New issues";
     const how = t.how === "hook"
-      ? `<div class="kind">Webhook URL</div><div class="mono val">${esc(location.origin)}/hook/${t.id}</div><div class="kind">Secret <button class="link" data-act="copy">Copy</button></div><div class="mono val">${esc(t.secret)}</div>`
+      ? `<div class="kind">Webhook URL</div><div class="mono val">${esc(location.origin)}/hook/${t.id}</div><div class="kind">Secret <button class="link" data-act="copy" data-text="${esc(t.secret)}">Copy</button></div><div class="mono val">${esc(t.secret)}</div>`
       : `<div class="kind ${t.error ? "danger" : ""}">${t.error ? esc(t.error) : `Checks every minute${t.last ? ` · last started ${ago(t.last)}` : ""}`}</div>`;
     return `<div class="rule"><div><div class="kind">${what} on ${esc(t.repo)}${t.branch ? ` (${esc(t.branch)})` : ""}</div><div class="what">${esc(t.text)}</div>${how}</div><button class="link" data-act="drop-trigger" data-id="${t.id}">Remove</button></div>`;
   }).join("");
@@ -368,6 +373,16 @@ function triggerSheet() {
     <div class="trg trg-hook muted small" hidden>mun gives you a URL and a secret. Point a tunnel like ngrok or Cloudflare Tunnel at mun, then add a webhook in the repo's settings with the tunnel's address plus /hook/…, content type application/json, and the secret.</div>
     <div class="err" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Trigger</button></div>
+  </form>`);
+}
+
+function hookSheet() {
+  openSheet(`<h2>Start From Any App</h2><p>mun gives ${esc(agentById(app.live.id).name)} a URL and a secret. When an app sends a POST to the URL, ${esc(agentById(app.live.id).name)} gets this message with what the app sent added, and starts work.</p>
+  <form data-form="hook">
+    <label>Message</label><textarea name="text" rows="3" placeholder="A new order came in. Check it and add it to orders.csv" required></textarea>
+    <div class="hint">The app sends the secret in an x-mun-secret header, as a Bearer token, or as ?key= at the end of the URL. Apps on this computer can use the URL as it is. Apps on the internet need a tunnel like ngrok or Cloudflare Tunnel pointed at mun.</div>
+    <div class="err" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Webhook</button></div>
   </form>`);
 }
 
@@ -404,7 +419,7 @@ function livePage(id) {
         <div class="box"><h3>Changes<a class="link" href="#/agent/${a.id}/changes">See All</a></h3><div id="changes"><span class="muted">Loading…</span></div></div>
         ${a.git ? `<div class="box"><h3>Git</h3><div id="git"><span class="muted">Loading…</span></div></div>` : ""}
         <div class="box"><h3>Schedules<button class="link" data-act="add-schedule">Add</button></h3><div id="schedules"></div></div>
-        <div class="box"><h3>GitHub Triggers<button class="link" data-act="add-trigger">Add</button></h3><div id="triggers"></div></div>
+        <div class="box"><h3>Triggers<span><button class="link" data-act="add-hook">Webhook</button> · <button class="link" data-act="add-trigger">GitHub</button></span></h3><div id="triggers"></div></div>
         <div class="box"><h3>Memory</h3><div id="notes"></div><form class="note-add" data-form="note"><input name="note" placeholder="Add a note" autocomplete="off"><button class="btn small">Add</button></form></div>
         <div class="box"><h3>Allowed always</h3>${a.full ? `<div class="muted">Everything. This agent has full access.</div>` : `<div id="rules"></div>`}</div>
         <div id="plug-panels"></div>
@@ -1891,9 +1906,10 @@ document.addEventListener("click", async (ev) => {
       if (dir) $(`input[name="${el.dataset.into || "folder"}"]`, sheet).value = dir;
     }
     else if (act === "copy") {
-      await navigator.clipboard.writeText(el.nextElementSibling.textContent);
+      const was = el.textContent;
+      await navigator.clipboard.writeText(el.dataset.text);
       el.textContent = "Copied";
-      setTimeout(() => (el.textContent = "Copy"), 1200);
+      setTimeout(() => (el.textContent = was), 1200);
     }
     else if (act === "screen") await api("POST", `/api/agents/${app.view.split("/")[1]}/screen/control`, { on: el.dataset.on === "1" });
     else if (act === "full") {
@@ -1991,6 +2007,8 @@ document.addEventListener("click", async (ev) => {
       render();
     } else if (act === "add-trigger") {
       triggerSheet();
+    } else if (act === "add-hook") {
+      hookSheet();
     } else if (act === "drop-trigger") {
       await api("DELETE", `/api/agents/${app.live.id}/triggers/${el.dataset.id}`);
     } else if (act === "add-schedule") {
@@ -2128,6 +2146,9 @@ document.addEventListener("submit", async (ev) => {
       app.bridge = (await api("POST", `/api/bridge/${form.dataset.kind}`, data)).bridge;
       closeSheet();
       render();
+    } else if (kind === "hook") {
+      await api("POST", `/api/agents/${app.live.id}/triggers`, { source: "web", text: data.text });
+      closeSheet();
     } else if (kind === "trigger") {
       data.on = [...form.querySelectorAll('input[name="on"]:checked')].map((i) => i.value);
       await api("POST", `/api/agents/${app.live.id}/triggers`, data);

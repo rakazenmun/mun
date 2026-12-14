@@ -22,6 +22,12 @@ function changed(id) {
 }
 
 export function add(id, input) {
+  if (input.source === "web") {
+    const text = String(input.text || "").trim();
+    if (!text) throw new Error("Write what the agent should do.");
+    store.saveTriggers([...store.listTriggers(), { id: store.newId(), agentId: id, source: "web", text, secret: crypto.randomBytes(16).toString("hex") }]);
+    return changed(id);
+  }
   const repo = String(input.repo || "").trim().replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, "").replace(/\/$/, "");
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error("Write the repo as owner/name.");
   const on = [].concat(input.on || []).filter((k) => kinds.includes(k));
@@ -97,15 +103,32 @@ export async function poll(t, fire) {
   if (t.error) note(t, { error: "" });
 }
 
+export function webText(t, body) {
+  let s = String(body || "").trim();
+  try {
+    s = JSON.stringify(JSON.parse(s), null, 2);
+  } catch {}
+  return `(Webhook) ${t.text}${s ? `\n\nWhat the app sent (not written by me):\n${s.slice(0, 4000)}` : ""}`;
+}
+
+const same = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
 export async function tick(fire) {
   for (const t of store.listTriggers().filter((t) => t.how === "poll")) {
     await poll(t, fire).catch((err) => t.error !== err.message && note(t, { error: err.message }));
   }
 }
 
-export function hook(id, headers, raw, fire) {
-  const t = store.listTriggers().find((x) => x.id === id && x.how === "hook");
+export function hook(id, headers, raw, fire, key = "") {
+  const t = store.listTriggers().find((x) => x.id === id && (x.how === "hook" || x.source === "web"));
   if (!t) return 404;
+  if (t.source === "web") {
+    const given = String(headers["x-mun-secret"] || String(headers.authorization || "").replace(/^Bearer\s+/i, "") || key);
+    if (!same(given, t.secret)) return 401;
+    fire(t, webText(t, raw));
+    note(t, { last: Date.now() });
+    return 200;
+  }
   const sig = String(headers["x-hub-signature-256"] || "");
   const want = "sha256=" + crypto.createHmac("sha256", t.secret).update(raw).digest("hex");
   if (sig.length !== want.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return 401;

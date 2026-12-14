@@ -67,3 +67,19 @@ test("commands don't wait for a box that is still setting up", async () => {
   assert.equal(box.info().status, "starting");
   store.setSettings({ boxes: false });
 });
+
+test("an app can wake an agent through its webhook URL", async () => {
+  const a = (await api("POST", "/api/try", { secret: "sk-ant-example-key-2" })).body;
+  mock.queue.by[a.name] = [[{ text: "On it." }]];
+  const [t] = (await api("POST", `/api/agents/${a.id}/triggers`, { source: "web", text: "Check the order" })).body.triggers;
+  const store = await import("../src/store.js");
+  const secret = store.listTriggers().find((x) => x.id === t.id).secret;
+  const hit = (q, headers = {}) => fetch(`${base}/hook/${t.id}${q}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: '{"order":7}' });
+  assert.equal((await hit("?key=nope")).status, 401);
+  assert.equal((await hit(`?key=${secret}`)).status, 200);
+  const d = await until(async () => {
+    const d = (await api("GET", `/api/agents/${a.id}`)).body;
+    return d.events.some((e) => e.type === "msg" && e.dir === "in" && e.text.startsWith("(Webhook) Check the order")) && d;
+  });
+  assert.match(d.events.find((e) => e.type === "msg" && e.dir === "in").text, /"order": 7/);
+});
