@@ -310,7 +310,7 @@ a.row:hover { background: var(--fill); }
 .sheet h2 { margin: 0 0 4px; font-size: calc(17px * var(--text)); }
 .sheet p { margin: 0 0 14px; color: var(--ink2); }
 .sheet label { display: block; font-size: calc(12.5px * var(--text)); font-weight: 500; color: var(--ink2); margin: 12px 0 5px; }
-.sheet input, .sheet select, .sheet textarea { width: 100%; border: var(--border-w) solid var(--line); background: var(--bg); border-radius: calc(8px * var(--round)); padding: 7px 10px; outline: none; }
+.sheet input, .sheet select, .sheet textarea, .quick input, .quick select { width: 100%; border: var(--border-w) solid var(--line); background: var(--bg); border-radius: calc(8px * var(--round)); padding: 7px 10px; outline: none; }
 .sheet .pick { display: flex; gap: 8px; }
 .sheet .pick .btn { flex: none; }
 .sheet .money { position: relative; }
@@ -325,7 +325,7 @@ a.row:hover { background: var(--fill); }
 .meta.tags { display: flex; gap: 6px; }
 .sheet .hint.danger { color: var(--red); }
 .tag.danger { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); }
-.sheet input:focus, .sheet select:focus, .sheet textarea:focus { border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 25%, transparent); }
+.sheet input:focus, .sheet select:focus, .sheet textarea:focus, .quick input:focus, .quick select:focus { border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 25%, transparent); }
 .sheet .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; flex-wrap: wrap; }
 .sheet dl { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px 12px; margin: 14px 0; }
 .sheet dt { color: var(--ink2); }
@@ -551,5 +551,5 @@ img.full { max-width: 100%; max-height: 70vh; border-radius: calc(10px * var(--r
 .call[open] { padding-bottom: 6px; border-bottom: var(--border-w) solid var(--line); }
 .quick { max-width: 460px; margin: -40px auto 30px; padding: calc(16px * var(--space)); background: var(--card); border: var(--border-w) solid var(--line); border-radius: calc(12px * var(--round)); display: flex; flex-direction: column; gap: 6px; text-align: left; }
 .quick .muted { font-size: calc(12.5px * var(--text)); }
-.quick .pick { display: flex; gap: 8px; margin-top: 6px; }
-.quick .pick input, .quick .pick select { flex: 1; min-width: 0; }
+.quick .go { display: flex; gap: 8px; margin-top: 6px; }
+.quick .go input, .quick .go select { flex: 1; min-width: 0; }
