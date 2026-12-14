@@ -299,8 +299,11 @@ export async function runTool(agent, name, input, ctx) {
     return { output: `Done: ${what}. The screenshot follows, scaled to 1024x640; give x and y on the 1280x800 screen.`, label: what, image };
   }
 
-  const early = box.on() && !["ready", "building"].includes(box.info().status);
-  if (name === "run_command" && early) box.ready().catch(() => {});
+  let early = false;
+  if (name === "run_command" && box.on() && !["ready", "building"].includes(box.info().status)) {
+    const wait = box.ready().then(() => false, () => true);
+    early = await Promise.race([wait, new Promise((r) => setTimeout(r, 4000, true))]);
+  }
 
   if (name === "run_command" && box.on() && !early && (!agent.full || input.where === "box")) {
     const done = watch(agent);
