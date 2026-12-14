@@ -2,11 +2,12 @@
 
 A plugin is a folder with a `mun-plugin.json` file. It can give agents new tools, listen to everything that happens, answer permission asks, add model providers, add pages, panels, commands and settings to the app, change how mun looks, and read and drive your agents.
 
-There are three small examples in [`examples/plugins`](../examples/plugins):
+There are four examples in [`examples/plugins`](../examples/plugins):
 
 - **clock**: a `current_time` tool for agents and a Cmd+K command.
 - **chat-log**: saves every chat message to a markdown file per day, with a settings sheet, a route and a page to read the files.
 - **midnight**: a dark theme and nothing else.
+- **theme-studio**: an editor for every part of mun's look, with nine presets, saved themes, theme files you can share and a custom CSS box.
 
 ## Installing
 
@@ -237,7 +238,9 @@ export default function (mun) {
 | `mun.esc(text)` | Escapes text for HTML. |
 | `mun.md(text)` | Turns markdown into HTML the way chat does. |
 
-Each of `page`, `panel`, `command`, `settings` and `on` returns a function that removes it. Everything is removed when the plugin is turned off.
+Each of `page`, `panel`, `command`, `settings` and `on` returns a function that removes it. Everything is removed when the plugin is turned off. The default function can also return a function, which runs when the plugin is turned off, for anything else it added to the window.
+
+A page is drawn when someone opens it, not on every update, so typing in it is never cut off. Use `mun.on` to keep it live.
 
 Use mun's own CSS variables so your page fits both light and dark: `--bg`, `--card`, `--panel`, `--ink`, `--ink2`, `--ink3`, `--line`, `--fill`, `--blue`, `--green`, `--orange`, `--red`, `--shadow`. Classes like `head`, `group`, `group-head`, `list`, `row`, `btn` and `btn small` work too.
 
@@ -255,3 +258,25 @@ A theme is a CSS file that sets mun's variables. People pick it in Settings > Ap
 ```
 
 See `examples/plugins/midnight` for a full one.
+
+Every part of mun's look is a variable, so a theme can change anything:
+
+| Variable | What it sets |
+| --- | --- |
+| `--bg`, `--side`, `--panel`, `--card` | Background, sidebar, panels and cards |
+| `--ink`, `--ink2`, `--ink3` | Text, soft text and faint text |
+| `--line`, `--fill` | Lines and light fills |
+| `--blue`, `--on-blue` | The accent color and text on it |
+| `--green`, `--orange`, `--red` | Status colors |
+| `--bubble`, `--bubble-me`, `--bubble-me-ink` | Chat bubbles, yours and theirs |
+| `--code-bg`, `--t-key`, `--t-str`, `--t-num`, `--t-com`, `--t-fn` | Code blocks and code colors |
+| `--side-on`, `--side-w` | The selected sidebar item and the sidebar's width |
+| `--font`, `--mono` | Fonts |
+| `--text`, `--leading`, `--tracking` | Text size (a scale, 1 is normal), line height and letter spacing |
+| `--round`, `--space`, `--border-w` | Corners and spacing (scales, 1 is normal) and border width |
+| `--shadow`, `--shadow-lg`, `--blur`, `--wall` | Shadows, glass blur and a wallpaper (any CSS background image) |
+| `--speed` | Animation speed (a scale, 0 turns motion off) |
+
+For what the variables don't cover, a theme file can hold any CSS.
+
+`examples/plugins/theme-studio` builds on this. It's an editor for every variable with presets, saved themes, theme files and a custom CSS box, all applied live.
