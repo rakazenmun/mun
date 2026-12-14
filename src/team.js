@@ -19,7 +19,7 @@ export function pack(projectId) {
     mun: 1,
     name: p.name,
     agents: list.map((a) => ({
-      name: a.name, role: a.role, provider: a.provider, model: a.model, think: a.think, lead: a.lead,
+      name: a.name, role: a.role, provider: a.provider, model: a.model, cheap: a.cheap || "", think: a.think, lead: a.lead,
       full: a.full, plan: a.plan, screen: a.screen, cap: a.cap,
       allow: store.rulesFor(a.id).map(({ kind, target }) => ({ kind, target })),
     })),
@@ -43,7 +43,7 @@ export function read(team) {
     if (names.has(name.toLowerCase())) throw new Error(`The file has two agents called ${name}.`);
     names.add(name.toLowerCase());
     return {
-      name, role: String(a.role || "").slice(0, 4000), provider: providers.includes(a.provider) ? a.provider : "", model: String(a.model || ""),
+      name, role: String(a.role || "").slice(0, 4000), provider: providers.includes(a.provider) ? a.provider : "", model: String(a.model || ""), cheap: String(a.cheap || ""),
       think: levels.includes(a.think) ? a.think : "medium", lead: a.lead === true, full: a.full === true, plan: a.plan === true, screen: a.screen === true,
       cap: Number(a.cap) > 0 ? Number(a.cap) : 0,
       allow: (Array.isArray(a.allow) ? a.allow : []).filter((r) => typeof r?.kind === "string" && typeof r?.target === "string").map((r) => ({ kind: r.kind, target: r.target })),
@@ -73,7 +73,8 @@ export function unpack(input, { keyId, model }) {
   }
   const made = t.agents.map((a) => {
     const { allow, provider, ...rest } = a;
-    const r = agents.create({ ...rest, keyId: key.id, model: provider === key.provider && a.model ? a.model : model.trim(), project });
+    const same = provider === key.provider;
+    const r = agents.create({ ...rest, keyId: key.id, model: same && a.model ? a.model : model.trim(), cheap: same ? a.cheap : "", project });
     for (const rule of allow) store.addRule(r.id, { ...rule, at: Date.now() });
     return r;
   });

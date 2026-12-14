@@ -150,16 +150,22 @@ function saveHistory(r) {
 }
 
 // limits
-const blank = () => ({ input: 0, cached: 0, written: 0, output: 0, cost: 0, priced: true });
+const blank = () => ({ input: 0, cached: 0, written: 0, output: 0, cost: 0, priced: true, saved: 0, cheap: 0 });
 
 function add(to, u) {
   for (const k of ["input", "cached", "written", "output"]) to[k] += u[k] || 0;
   if (u.cost === null) to.priced = false;
   else to.cost += u.cost;
+  if (u.saved) to.saved = (to.saved || 0) + u.saved;
+  if (u.main) to.cheap = (to.cheap || 0) + 1;
 }
 
-function count(key, model, usage, r) {
+function count(key, model, usage, r, main) {
   const u = { ...usage, cost: cost(key.provider, model, usage) };
+  if (main) {
+    const full = cost(key.provider, main, usage);
+    Object.assign(u, { main, saved: full !== null && u.cost !== null ? Math.max(0, full - u.cost) : 0 });
+  }
   send({ op: "usage", keyId: key.id, usage: store.addUsage(key.id, u, !["ollama", "test"].includes(key.provider)) });
   if (!r) return;
   add(r.spend.total, u);
@@ -856,9 +862,21 @@ export async function wake(r) {
         }
         said = null;
         await compact(r, api, key).catch(() => false);
-        const res = await api.step({ model: r.data.model, system: systemPrompt(r), history: r.history, tools: toolsFor(r), signal, on, think: r.data.think || "medium", cacheKey: r.data.id });
+        let easy = !!r.data.cheap && r.data.cheap !== r.data.model && i > 0 && !failed && r.cheapOff !== r.data.cheap;
+        const ask = (cheap) => api.step({ model: cheap ? r.data.cheap : r.data.model, system: systemPrompt(r), history: r.history, tools: toolsFor(r), signal, on, think: cheap ? "low" : r.data.think || "medium", cacheKey: cheap ? `${r.data.id}-cheap` : r.data.id });
+        let res;
+        try {
+          res = await ask(easy);
+        } catch (err) {
+          if (!easy || signal.aborted) throw err;
+          on("break");
+          r.cheapOff = r.data.cheap;
+          addEvent(r, { type: "note", text: `The cheap model ${r.data.cheap} failed (${clean(err.message)}), so ${r.data.name} uses ${r.data.model} for every step until you change it.` });
+          easy = false;
+          res = await ask(false);
+        }
         on("break");
-        count(key, r.data.model, res.usage, r);
+        count(key, easy ? r.data.cheap : r.data.model, res.usage, r, easy && r.data.model);
         if (res.notools && r.warned !== r.data.model) {
           r.warned = r.data.model;
           addEvent(r, { type: "note", text: `${r.data.model} can't use tools, so it can only chat. Its replies go to whoever wrote to it. Pick a model with tool support to let it work with files and commands.` });
@@ -1051,6 +1069,7 @@ export function edit(id, patch) {
     Object.assign(clean, { project: to.id, lead: !members(to.id).length });
   }
   if (patch.model) clean.model = String(patch.model);
+  if (typeof patch.cheap === "string") clean.cheap = patch.cheap.trim();
   if (typeof patch.role === "string") clean.role = patch.role;
   if (patch.keyId && store.getKey(patch.keyId)) clean.keyId = patch.keyId;
   if (patch.folder?.trim()) clean.folder = store.place(patch.folder);
