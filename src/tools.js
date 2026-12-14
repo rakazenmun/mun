@@ -299,7 +299,10 @@ export async function runTool(agent, name, input, ctx) {
     return { output: `Done: ${what}. The screenshot follows, scaled to 1024x640; give x and y on the 1280x800 screen.`, label: what, image };
   }
 
-  if (name === "run_command" && box.on() && (!agent.full || input.where === "box")) {
+  const early = box.on() && !["ready", "building"].includes(box.info().status);
+  if (name === "run_command" && early) box.ready().catch(() => {});
+
+  if (name === "run_command" && box.on() && !early && (!agent.full || input.where === "box")) {
     const done = watch(agent);
     const output = await box.run(agent, input.command, { signal: ctx.signal });
     done(input.command);
@@ -307,12 +310,12 @@ export async function runTool(agent, name, input, ctx) {
   }
 
   if (name === "run_command") {
-    const res = await ctx.ask({ kind: "command", target: input.command, reason: input.reason, detail: "run this command" });
+    const res = await ctx.ask({ kind: "command", target: input.command, reason: input.reason, detail: early ? "run this command on this computer while its box sets up" : "run this command" });
     if (res !== "allow") throw new Error("The user denied this command.");
     const done = watch(agent);
     const output = await run(input.command, folder, ctx.signal, agent.full);
     done(input.command);
-    return { output: `[host]\n${output}`, label: input.command, note: output.split("\n")[0], files: true };
+    return { output: `[host${early ? ", the box is still setting up" : ""}]\n${output}`, label: input.command, note: output.split("\n")[0], files: true };
   }
 
   if (name === "open_url") {
