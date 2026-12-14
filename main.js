@@ -25,6 +25,74 @@ const frames = [...replay.querySelectorAll(".rp-frames img")];
 const stepText = replay.querySelector(".rp-step");
 let lastFrame = -1;
 
+function split(root, out) {
+  for (const node of [...root.childNodes]) {
+    if (node.nodeType === 3) {
+      const bits = node.textContent.split(/(\s+)/);
+      const frag = document.createDocumentFragment();
+      for (const b of bits) {
+        if (!b) continue;
+        if (/^\s+$/.test(b)) { frag.append(b); continue; }
+        const w = document.createElement("span");
+        w.className = "w";
+        w.textContent = b;
+        frag.append(w);
+        out.push(w);
+      }
+      node.replaceWith(frag);
+    } else if (node.matches(".chip, code")) {
+      node.classList.add("w");
+      out.push(node);
+    } else {
+      split(node, out);
+    }
+  }
+  return out;
+}
+
+const thinkEl = document.querySelector(".think2");
+const thinkWords = split(thinkEl.querySelector(".type"), []);
+
+const runEl = document.querySelector(".cards2");
+const plan = [];
+let units = 0;
+for (const step of runEl.querySelectorAll(".step")) {
+  const who = step.querySelector(".who");
+  if (who) plan.push({ el: who, at: units, kind: "who" });
+  const typed = step.matches(".type") ? step : step.querySelector(".type");
+  if (typed) for (const w of split(typed, [])) plan.push({ el: w, at: units++, kind: "w" });
+  else { plan.push({ el: step, at: units, kind: "tool" }); units += 5; }
+}
+
+function type(list, n) {
+  let tip = null;
+  list.forEach((w, i) => {
+    const on = i < n;
+    w.classList.toggle("on", on);
+    if (on) tip = w;
+    w.classList.remove("tip");
+  });
+  if (tip && n < list.length) tip.classList.add("tip");
+}
+
+const boxes = [thinkEl.querySelector(".ui"), runEl.querySelector(".ui")];
+function fit() {
+  for (const b of boxes) {
+    b.style.minHeight = "";
+    b.classList.add("all");
+    b.style.minHeight = b.offsetHeight + "px";
+    b.classList.remove("all");
+  }
+}
+
+function pinned(el) {
+  return getComputedStyle(el.querySelector(":scope > .stick")).position === "sticky";
+}
+
+function span(p, el) {
+  return pinned(el) ? clamp((p - .08) / .8) : clamp((p - .12) / .4);
+}
+
 const gal = document.querySelector(".hgal");
 const track = gal.querySelector(".hg-track");
 
@@ -55,6 +123,23 @@ function frame() {
 
   const lit = Math.round(ps.get(words.closest("[data-scene]")) * 1.25 * wordEls.length);
   wordEls.forEach((w, i) => w.classList.toggle("on", i < lit));
+
+  type(thinkWords, Math.round(span(ps.get(thinkEl), thinkEl) * thinkWords.length));
+
+  const at = span(ps.get(runEl), runEl) * units;
+  const typedWords = [];
+  let fresh = null;
+  for (const item of plan) {
+    if (item.kind === "w") { typedWords.push(item.el); continue; }
+    const on = at > item.at;
+    item.el.classList.toggle("on", on);
+    if (item.kind === "tool") {
+      item.el.classList.remove("fresh");
+      if (on && at < item.at + 5) fresh = item.el;
+    }
+  }
+  if (fresh) fresh.classList.add("fresh");
+  type(typedWords, plan.filter((i) => i.kind === "w" && at > i.at).length);
 
   for (const room of rooms) {
     const n = room.sets[0].length;
@@ -95,8 +180,9 @@ const ask = () => {
   requestAnimationFrame(() => { frame(); ticking = false; });
 };
 addEventListener("scroll", ask, { passive: true });
-addEventListener("resize", () => { size(); ask(); });
-addEventListener("load", () => { size(); ask(); });
+addEventListener("resize", () => { fit(); size(); ask(); });
+addEventListener("load", () => { fit(); size(); ask(); });
+fit();
 size();
 frame();
 
@@ -104,3 +190,15 @@ const seen = new IntersectionObserver((list) => {
   for (const e of list) if (e.isIntersecting) { e.target.classList.add("in"); seen.unobserve(e.target); }
 }, { rootMargin: "0px 0px -12% 0px" });
 document.querySelectorAll(".fade").forEach((el) => seen.observe(el));
+
+document.querySelectorAll("img").forEach((img) => {
+  let tries = 0;
+  const again = () => {
+    if (tries >= 5) return;
+    tries++;
+    const url = img.getAttribute("src").split("?")[0];
+    setTimeout(() => { img.src = url + "?r=" + tries; }, 400 * tries * tries);
+  };
+  img.addEventListener("error", again);
+  if (img.complete && !img.naturalWidth) again();
+});
