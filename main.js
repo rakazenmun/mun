@@ -113,6 +113,78 @@ function size() {
   gal.style.height = pinned ? dist + vh() * 1.4 + "px" : "";
 }
 
+const tls = [...document.querySelectorAll("[data-tl]")];
+const palItems = [];
+for (const n of ["Atlas", "Forge", "Iris", "Scout"]) palItems.push([n, "Ember launch"]);
+for (const n of ["Add Agent", "Add API Key", "New Project", "Import Team", "Export Team"]) palItems.push([n, "Action"]);
+for (const n of ["Projects", "Dashboard", "Agents", "Chat", "Tasks", "API Keys", "Local Models", "Router", "Settings", "Theme Studio"]) palItems.push([n, "Page"]);
+for (const n of ["Router", "Alerts", "Sandbox", "Phone", "Plugins", "MCP Servers", "Memory cap"]) palItems.push([n + " Settings", "Settings"]);
+palItems.push(["Add Plugin", "Action"], ["Theme: mun", "Theme Studio"]);
+for (const n of ["Pastel", "Neon", "OLED", "Paper", "Terminal", "Arctic", "Sunset", "Candy", "High Contrast"]) palItems.push(["Theme: " + n, "Theme Studio"]);
+
+function found(q) {
+  if (!q) return palItems;
+  return palItems.map((it) => {
+    const t = (it[0] + " " + it[1]).toLowerCase();
+    let i = 0;
+    for (const c of q) {
+      i = t.indexOf(c, i);
+      if (i < 0) return null;
+      i++;
+    }
+    return [it, t.startsWith(q) ? 0 : t.includes(q) ? 1 : 2];
+  }).filter(Boolean).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
+}
+
+const nums = (v) => v.split(/[,:]/).map(Number);
+for (const el of tls) {
+  el.marks = [...el.querySelectorAll("[data-at],[data-off]")].map((m) => ({ m, at: m.dataset.at ? +m.dataset.at : -1, off: m.dataset.off ? +m.dataset.off : 2 }));
+  el.keys = [...el.querySelectorAll("[data-press]")].map((m) => ({ m, ts: nums(m.dataset.press) }));
+  el.qs = [...el.querySelectorAll("[data-q]")].map((m) => {
+    const [, start, end, text] = m.dataset.q.split(":");
+    return { m, list: m.nextElementSibling, start: +start, end: +end, text, last: null };
+  });
+}
+
+function palRender(q, p) {
+  const n = Math.round(clamp((p - q.start) / (q.end - q.start)) * q.text.length);
+  const typed = q.text.slice(0, n);
+  const go = p >= q.end + .06;
+  const key = typed + go;
+  if (key === q.last) return;
+  q.last = key;
+  q.m.classList.toggle("empty", !typed);
+  q.m.innerHTML = (typed || "Search agents, projects, pages and actions") + (go ? "" : '<i class="car"></i>');
+  if (!typed) q.m.insertBefore(q.m.lastChild, q.m.firstChild);
+  q.list.innerHTML = found(typed).slice(0, 7).map((it, i) => `<div class="k-row${i ? "" : " sel"}${!i && go ? " go" : ""}">${it[0]}<span>${it[1]}</span></div>`).join("");
+}
+
+function tlFrame(el, p) {
+  for (const { m, at, off } of el.marks) m.classList.toggle("hide", !(p >= at && p < off));
+  let flash = 0;
+  for (const { m, ts } of el.keys) {
+    let on = false;
+    for (const t of ts) {
+      if (p >= t && p < t + .035) on = true;
+      if (p >= t) flash = Math.max(flash, 1 - (p - t) / .07);
+    }
+    m.classList.toggle("press", on);
+  }
+  el.style.setProperty("--flash", clamp(flash).toFixed(3));
+  for (const q of el.qs) palRender(q, p);
+}
+
+function stage() {
+  for (const st of document.querySelectorAll(".f-stage")) {
+    const win = st.querySelector(".win");
+    const cs = getComputedStyle(win);
+    const cap = st.querySelector(".f-cap");
+    const room = st.clientHeight - (cap ? cap.offsetHeight + 16 : 0);
+    const s = Math.min(1, st.clientWidth / parseFloat(cs.getPropertyValue("--W")), room / parseFloat(cs.getPropertyValue("--H")));
+    st.style.setProperty("--s", s.toFixed(4));
+  }
+}
+
 function frame() {
   const ps = new Map();
   for (const el of scenes) {
@@ -120,6 +192,8 @@ function frame() {
     ps.set(el, p);
     el.style.setProperty("--p", p.toFixed(4));
   }
+
+  for (const el of tls) tlFrame(el, ps.get(el));
 
   const lit = Math.round(ps.get(words.closest("[data-scene]")) * 1.25 * wordEls.length);
   wordEls.forEach((w, i) => w.classList.toggle("on", i < lit));
@@ -180,10 +254,11 @@ const ask = () => {
   requestAnimationFrame(() => { frame(); ticking = false; });
 };
 addEventListener("scroll", ask, { passive: true });
-addEventListener("resize", () => { fit(); size(); ask(); });
-addEventListener("load", () => { fit(); size(); ask(); });
+addEventListener("resize", () => { fit(); size(); stage(); ask(); });
+addEventListener("load", () => { fit(); size(); stage(); ask(); });
 fit();
 size();
+stage();
 frame();
 
 const seen = new IntersectionObserver((list) => {
