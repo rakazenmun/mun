@@ -549,3 +549,7 @@ img.full { max-width: 100%; max-height: 70vh; border-radius: calc(10px * var(--r
 .call summary::-webkit-details-marker { display: none; }
 .call summary .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .call[open] { padding-bottom: 6px; border-bottom: var(--border-w) solid var(--line); }
+.quick { max-width: 460px; margin: -40px auto 30px; padding: calc(16px * var(--space)); background: var(--card); border: var(--border-w) solid var(--line); border-radius: calc(12px * var(--round)); display: flex; flex-direction: column; gap: 6px; text-align: left; }
+.quick .muted { font-size: calc(12.5px * var(--text)); }
+.quick .pick { display: flex; gap: 8px; margin-top: 6px; }
+.quick .pick input, .quick .pick select { flex: 1; min-width: 0; }

@@ -228,6 +228,24 @@ export function start({ port = 4747 } = {}) {
       if (key.local && !local.info().installed && !(await local.ready().catch(() => null))) return { models: [] };
       return { models: (await provider(key).models()).sort() };
     }],
+    ["POST", /^\/api\/try$/, async (b) => {
+      const secret = String(b.secret || "").trim();
+      const kind = secret.startsWith("sk-ant-") ? "anthropic" : secret.startsWith("AIza") ? "gemini" : secret.startsWith("sk-") ? "openai" : "";
+      if (!b.keyId && !kind) throw new Error("mun can't tell which company this key is from. Add it in API Keys and pick the company there.");
+      const keyId = b.keyId || store.addKey({ provider: kind, label: { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini" }[kind], secret });
+      const key = store.getKey(keyId);
+      if (!key) throw new Error("No such key.");
+      const list = await provider(key).models().catch((err) => {
+        if (!b.keyId) store.removeKey(keyId);
+        throw new Error(`This key didn't work. ${explain(err, key).line}`);
+      });
+      const model = ["claude-sonnet-5-5", "gpt-6.2-sol", "gemini-4-neon"].find((m) => list.includes(m)) || list.sort()[0];
+      if (!model) throw new Error("This key has no models mun can use.");
+      const taken = new Set(store.listAgents().map((a) => a.name.toLowerCase()));
+      let name = "Ada";
+      for (let n = 2; taken.has(name.toLowerCase()); n++) name = `Ada ${n}`;
+      return agents.create({ keyId, name, model, role: "A general helper. Works in its own folder and asks before going outside it." });
+    }],
     ["POST", /^\/api\/agents$/, async (b) => {
       const a = agents.create(b);
       if (!b.repo?.trim()) return a;
