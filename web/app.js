@@ -85,6 +85,16 @@ function allControls(list) {
 
 const pill = (s, until) => `<span class="pill ${s}"><span class="dot ${s}"></span>${words[s] || s}${s === "limit" && until ? ` · ${left(until)}` : ""}</span>`;
 const md = (text) => mark(text, here("agents").map((a) => a.name));
+const plain = (text) => String(text || "")
+  .replace(/```[\w-]*\n?/g, "")
+  .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+  .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
+  .replace(/^\s*\|?[\s:|-]+\|[\s:|-]*$/gm, "")
+  .replace(/\|/g, " ")
+  .replace(/(\*\*|__|~~|`)/g, "")
+  .replace(/(^|\W)[*_]([^*_\n]+)[*_](?=\W|$)/g, "$1$2")
+  .replace(/\s+/g, " ")
+  .trim();
 const tint = (n) => (here("agents").some((a) => a.name === n) ? shade(n) : "");
 const short = (p) => (app.home && String(p).startsWith(app.home) ? "~" + String(p).slice(app.home.length) : p);
 const long = (t) => String(t).split("\n").length > 12 || String(t).length > 1400;
@@ -1221,7 +1231,7 @@ function needs() {
     const s = b.screens?.[a.id];
     if (a.screen && s?.stage === "error") go(`has a screen error: ${s.error}`);
   }
-  for (const m of unanswered()) out.push(`<a class="row" href="#/chat"><span class="grow"><b>${esc(m.from)}</b> wrote to you: ${esc(m.text.slice(0, 140))}</span><span class="chev">›</span></a>`);
+  for (const m of unanswered()) out.push(`<a class="row" href="#/chat"><span class="grow"><b>${esc(m.from)}</b> wrote to you: ${esc(plain(m.text).slice(0, 140))}</span><span class="chev">›</span></a>`);
   if (app.settings.boxes && b.status === "error") out.push(`<a class="row" href="#/boxlog"><span class="grow"><b>Boxes</b> ${esc(b.error)}</span><span class="chev">›</span></a>`);
   return out.length ? `<section class="group"><div class="group-head"><h2>Needs You<span class="count">${out.length}</span></h2></div><div class="list needs">${out.join("")}</div></section>` : `<div class="banner calm"><span>Nothing needs you right now.</span></div>`;
 }
