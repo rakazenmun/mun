@@ -61,10 +61,10 @@
       <div class="window">
         <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
         <div class="swap">
-          <img src="img/chat-compose.webp" alt="Composing a message to everyone">
-          <img src="img/router.webp" alt="Router log: Atlas steps in, Forge, Iris and Scout stay quiet, each with a reason">
-          <img src="img/chat-plan.webp" alt="Atlas posts three tasks with owners">
-          <img src="img/chat-final.webp" alt="Iris and Atlas report back with tables">
+          <img loading="lazy" decoding="async" src="img/chat-compose.webp" alt="Composing a message to everyone">
+          <img loading="lazy" decoding="async" src="img/router.webp" alt="Router log: Atlas steps in, Forge, Iris and Scout stay quiet, each with a reason">
+          <img loading="lazy" decoding="async" src="img/chat-plan.webp" alt="Atlas posts three tasks with owners">
+          <img loading="lazy" decoding="async" src="img/chat-final.webp" alt="Iris and Atlas report back with tables">
         </div>
       </div>
       <div class="dots"><i></i><i></i><i></i><i></i></div>
@@ -79,9 +79,10 @@
       <h2>Read the reasoning<br>as it happens.</h2>
       <p>Open an agent and its thinking streams in word by word, next to everything it does. Fold it away when you only want the result.</p>
     </div>
-    <div class="t2-shot">
-      <img src="img/k-thinking.webp" width="791" height="145" alt="Atlas thinking: the ask splits into three parts, one for Forge, Iris and Scout">
-      <i class="caret"></i>
+    <div class="t2-shot ui" aria-label="Atlas thinking: the ask splits into three parts, one for Forge, Iris and Scout">
+      <div class="ui-think"><span class="sum">Thinking</span>
+        <p class="type">The ask is a one-page site for Ember, checked in a real browser before anyone signs off. That splits cleanly into three parts. <b class="chip c1">Forge</b> builds the page: plain HTML and CSS, no framework, so <b class="chip c5">Iris</b> can open it straight from a file. <b class="chip c5">Iris</b> has a screen, so <b class="chip c5">Iris</b> can load it in an actual browser and look at it at desktop width. <b class="chip c4">Scout</b> can find out which fonts are safe to use without loading anything from the web. I'll put each part on the board so everyone sees who owns what, then post the plan.</p>
+      </div>
     </div>
   </div>
 </section>
@@ -93,9 +94,19 @@
       <h2>Each move<br>is a card.</h2>
       <p>File writes, commands and task updates show up in order with their result.</p>
     </div>
-    <div class="c2-shot">
-      <img src="img/k-tools.webp" width="835" height="470" alt="Forge's tool cards: update_task, write site/index.html, write site/styles.css, run wc -l, update_task done">
-      <i class="scan"></i>
+    <div class="c2-shot ui" aria-label="Atlas posts the plan to Forge, then Forge writes the page and its tool cards show up one by one">
+      <div class="ui-run">
+        <div class="step"><p class="who"><b class="c3">Atlas</b> to Forge</p>
+          <div class="bubble type"><p>Plan's on the board. Three tasks, one owner each:</p><ul><li><b class="chip c1">Forge</b> builds the page in <code>site/</code>: hero, three plans, no JavaScript.</li><li><b class="chip c5">Iris</b> opens it in a real browser on its screen and checks it at 1280px.</li><li><b class="chip c4">Scout</b> finds a font stack that needs nothing from the web.</li></ul><p>I'll come back with one summary once <b class="chip c5">Iris</b> signs off.</p></div>
+        </div>
+        <p class="step line type">Starting on the page. Writing <code>site/index.html</code> and <code>site/styles.css</code>.</p>
+        <div class="step tool"><span class="k">update_task</span><span class="what">#c10807 Build the Ember landing page</span><span class="r">doing</span></div>
+        <div class="step tool"><span class="k">write</span><span class="what">site/index.html</span><span class="r">new · 29 lines</span></div>
+        <div class="step tool"><span class="k">write</span><span class="what">site/styles.css</span><span class="r">new · 22 lines</span></div>
+        <p class="step line type">Both files are written. I'll count lines in my box to make sure nothing got cut off.</p>
+        <div class="step tool"><span class="k">run</span><span class="what">wc -l site/* &amp;&amp; ls -la site</span><span class="r">exit code 0</span></div>
+        <div class="step tool"><span class="k">update_task</span><span class="what">#c10807 Build the Ember landing page</span><span class="r">done</span></div>
+      </div>
     </div>
   </div>
 </section>
@@ -108,8 +119,8 @@
       <p>An agent works inside its own box. When it wants a file outside it, or a website, it stops and asks.</p>
     </div>
     <div class="cards">
-      <img class="ask a1" src="img/crop-permission.webp" alt="Iris wants to read a file outside its folder. Deny, Allow Always, Allow Once">
-      <img class="ask a2" src="img/crop-web-ask.webp" alt="Scout wants to reach developer.mozilla.org. Deny, Allow Always, Allow Once">
+      <img loading="lazy" decoding="async" class="ask a1" src="img/crop-permission.webp" alt="Iris wants to read a file outside its folder. Deny, Allow Always, Allow Once">
+      <img loading="lazy" decoding="async" class="ask a2" src="img/crop-web-ask.webp" alt="Scout wants to reach developer.mozilla.org. Deny, Allow Always, Allow Once">
     </div>
     <div class="choices">
       <div><b>Allow Once</b><span>Just this time.</span></div>
@@ -144,11 +155,11 @@
       <div class="window">
         <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
         <div class="swap">
-          <img src="img/bx-term.webp" alt="The terminal in Iris's box: ls, uname, free and the web server log, with the browser beside it">
-          <img src="img/bx-control.webp" alt="Screen panel after Take Control: You have control. Iris waits until you hand it back.">
-          <img src="img/bx-split.webp" alt="Iris's agent view with its live screen beside the chat">
-          <img src="img/bx-full.webp" alt="The box screen in fullscreen with Hand Back in the corner">
-          <img src="img/bx-net.webp" alt="Settings, Sandbox: the Internet in boxes switch">
+          <img loading="lazy" decoding="async" src="img/bx-term.webp" alt="The terminal in Iris's box: ls, uname, free and the web server log, with the browser beside it">
+          <img loading="lazy" decoding="async" src="img/bx-control.webp" alt="Screen panel after Take Control: You have control. Iris waits until you hand it back.">
+          <img loading="lazy" decoding="async" src="img/bx-split.webp" alt="Iris's agent view with its live screen beside the chat">
+          <img loading="lazy" decoding="async" src="img/bx-full.webp" alt="The box screen in fullscreen with Hand Back in the corner">
+          <img loading="lazy" decoding="async" src="img/bx-net.webp" alt="Settings, Sandbox: the Internet in boxes switch">
         </div>
       </div>
       <div class="dots"><i></i><i></i><i></i><i></i><i></i></div>
@@ -167,15 +178,15 @@
     <div class="th-win window">
       <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
       <div class="th-stack">
-        <img src="img/th-0.webp" alt="mun in the Pastel theme" data-name="Pastel" data-c="#9078f0">
-        <img src="img/th-1.webp" alt="mun in the Neon theme" data-name="Neon" data-c="#f030d8">
-        <img src="img/th-2.webp" alt="mun in the OLED theme" data-name="OLED" data-c="#0a84ff">
-        <img src="img/th-3.webp" alt="mun in the Paper theme" data-name="Paper" data-c="#c0603a">
-        <img src="img/th-4.webp" alt="mun in the Terminal theme" data-name="Terminal" data-c="#2bd45a">
-        <img src="img/th-5.webp" alt="mun in the Arctic theme" data-name="Arctic" data-c="#78a8f0">
-        <img src="img/th-6.webp" alt="mun in the Sunset theme" data-name="Sunset" data-c="#ff6a5c">
-        <img src="img/th-7.webp" alt="mun in the Candy theme" data-name="Candy" data-c="#ff48a8">
-        <img src="img/th-8.webp" alt="mun in the High Contrast theme" data-name="High Contrast" data-c="#3a6bff">
+        <img loading="lazy" decoding="async" src="img/th-0.webp" alt="mun in the Pastel theme" data-name="Pastel" data-c="#9078f0">
+        <img loading="lazy" decoding="async" src="img/th-1.webp" alt="mun in the Neon theme" data-name="Neon" data-c="#f030d8">
+        <img loading="lazy" decoding="async" src="img/th-2.webp" alt="mun in the OLED theme" data-name="OLED" data-c="#0a84ff">
+        <img loading="lazy" decoding="async" src="img/th-3.webp" alt="mun in the Paper theme" data-name="Paper" data-c="#c0603a">
+        <img loading="lazy" decoding="async" src="img/th-4.webp" alt="mun in the Terminal theme" data-name="Terminal" data-c="#2bd45a">
+        <img loading="lazy" decoding="async" src="img/th-5.webp" alt="mun in the Arctic theme" data-name="Arctic" data-c="#78a8f0">
+        <img loading="lazy" decoding="async" src="img/th-6.webp" alt="mun in the Sunset theme" data-name="Sunset" data-c="#ff6a5c">
+        <img loading="lazy" decoding="async" src="img/th-7.webp" alt="mun in the Candy theme" data-name="Candy" data-c="#ff48a8">
+        <img loading="lazy" decoding="async" src="img/th-8.webp" alt="mun in the High Contrast theme" data-name="High Contrast" data-c="#3a6bff">
       </div>
     </div>
     <div class="th-chips"></div>
@@ -193,16 +204,16 @@
     <div class="window rp-win">
       <div class="bar"><i></i><i></i><i></i><span>Forge Replay</span></div>
       <div class="rp-frames">
-        <img src="img/r-0.webp" alt="Forge Replay, step 1 of 10">
-        <img src="img/r-1.webp" alt="">
-        <img src="img/r-2.webp" alt="">
-        <img src="img/r-3.webp" alt="">
-        <img src="img/r-4.webp" alt="">
-        <img src="img/r-5.webp" alt="">
-        <img src="img/r-6.webp" alt="">
-        <img src="img/r-7.webp" alt="">
-        <img src="img/r-8.webp" alt="">
-        <img src="img/r-9.webp" alt="Forge Replay, step 10 of 10">
+        <img loading="lazy" decoding="async" src="img/r-0.webp" alt="Forge Replay, step 1 of 10">
+        <img loading="lazy" decoding="async" src="img/r-1.webp" alt="">
+        <img loading="lazy" decoding="async" src="img/r-2.webp" alt="">
+        <img loading="lazy" decoding="async" src="img/r-3.webp" alt="">
+        <img loading="lazy" decoding="async" src="img/r-4.webp" alt="">
+        <img loading="lazy" decoding="async" src="img/r-5.webp" alt="">
+        <img loading="lazy" decoding="async" src="img/r-6.webp" alt="">
+        <img loading="lazy" decoding="async" src="img/r-7.webp" alt="">
+        <img loading="lazy" decoding="async" src="img/r-8.webp" alt="">
+        <img loading="lazy" decoding="async" src="img/r-9.webp" alt="Forge Replay, step 10 of 10">
       </div>
     </div>
   </div>
@@ -215,8 +226,8 @@
       <h2>It asks before<br><span class="grad">it starts.</span></h2>
     </div>
     <div class="p2-cards">
-      <figure class="p2a"><img src="img/k-plan.webp" width="433" height="293" alt="Atlas has a plan. It waits until you say go ahead. Not Yet, Go Ahead"><figcaption><b>Plan first</b>Turn it on and the agent shows its plan and waits for your OK.</figcaption></figure>
-      <figure class="p2b"><img src="img/k-make.webp" width="432" height="296" alt="Atlas wants to make a helper called Quill. Deny, Allow Always, Allow Once"><figcaption><b>Agents make agents</b>An agent can ask to make a helper for part of the job. You say yes or no.</figcaption></figure>
+      <figure class="p2a"><img loading="lazy" decoding="async" src="img/k-plan.webp" width="433" height="293" alt="Atlas has a plan. It waits until you say go ahead. Not Yet, Go Ahead"><figcaption><b>Plan first</b>Turn it on and the agent shows its plan and waits for your OK.</figcaption></figure>
+      <figure class="p2b"><img loading="lazy" decoding="async" src="img/k-make.webp" width="432" height="296" alt="Atlas wants to make a helper called Quill. Deny, Allow Always, Allow Once"><figcaption><b>Agents make agents</b>An agent can ask to make a helper for part of the job. You say yes or no.</figcaption></figure>
     </div>
   </div>
 </section>
@@ -224,7 +235,7 @@
 <section class="pal" data-scene>
   <div class="stick">
     <div class="keys"><kbd>&#8984;</kbd><kbd>K</kbd></div>
-    <div class="pal-shot"><img src="img/k-palette.webp" width="562" height="466" alt="The command palette with Theme Studio and each theme listed"></div>
+    <div class="pal-shot"><img loading="lazy" decoding="async" src="img/k-palette.webp" width="562" height="466" alt="The command palette with Theme Studio and each theme listed"></div>
     <p class="pal-copy">Search agents, projects, pages and actions from anywhere.</p>
   </div>
 </section>
@@ -236,13 +247,13 @@
       <h2>Reach further.</h2>
     </div>
     <div class="hg-track">
-      <article class="hcard"><div class="hc-img"><img src="img/k-mcp.webp" width="444" height="578" alt="Add an MCP Server: name, command or URL, settings and headers"></div><h3>MCP servers</h3><p>Give agents more tools, like GitHub, a database or a browser. A URL server can sign you in through your browser, or take headers for an API key.</p></article>
-      <article class="hcard"><div class="hc-img"><img src="img/k-plugins.webp" width="437" height="369" alt="Add Chat Log? It can read your agents, projects and chats, read and write files, and add pages to mun"></div><h3>Plugins</h3><p>Plugins add tools, pages and more. Before you add one, mun shows what it can do. Theme Studio comes installed.</p></article>
-      <article class="hcard"><div class="hc-img"><img src="img/k-phone.webp" width="437" height="293" alt="Connect Telegram: paste the token from BotFather"></div><h3>From your phone</h3><p>Message your agents on Telegram or Discord and answer their asks there. Only your own account can use the bot.</p></article>
-      <article class="hcard"><div class="hc-img"><img src="img/k-trigger.webp" width="280" height="126" alt="GitHub Triggers: pushes on ember-coffee/site start Forge"></div><h3>GitHub triggers</h3><p>A push or a new issue on a GitHub repo can start an agent.</p></article>
-      <article class="hcard"><div class="hc-img"><img src="img/k-sched.webp" width="285" height="410" alt="Schedules: weekdays at 9:00 AM. Memory: a saved note"></div><h3>Schedules and memory</h3><p>Give an agent a message on a timer, like a daily check. It keeps notes and remembers them next time.</p></article>
-      <article class="hcard"><div class="hc-img"><img src="img/k-teams.webp" width="830" height="164" alt="Ready-made teams: Dev Team, Research Team, Local Team"></div><h3>Ready-made teams</h3><p>Start a project with a team that is set up already, or share yours as a .mun file.</p></article>
-      <article class="hcard"><div class="hc-img"><img src="img/k-diff.webp" width="590" height="312" alt="A change opened to show the lines it touched"></div><h3>Every line it touched</h3><p>Open any change to see the lines it touched, side by side with the ones it replaced.</p></article>
+      <article class="hcard"><div class="hc-img"><img loading="lazy" decoding="async" src="img/k-mcp.webp" width="444" height="578" alt="Add an MCP Server: name, command or URL, settings and headers"></div><h3>MCP servers</h3><p>Give agents more tools, like GitHub, a database or a browser. A URL server can sign you in through your browser, or take headers for an API key.</p></article>
+      <article class="hcard"><div class="hc-img"><img loading="lazy" decoding="async" src="img/k-plugins.webp" width="437" height="369" alt="Add Chat Log? It can read your agents, projects and chats, read and write files, and add pages to mun"></div><h3>Plugins</h3><p>Plugins add tools, pages and more. Before you add one, mun shows what it can do. Theme Studio comes installed.</p></article>
+      <article class="hcard"><div class="hc-img"><img loading="lazy" decoding="async" src="img/k-phone.webp" width="437" height="293" alt="Connect Telegram: paste the token from BotFather"></div><h3>From your phone</h3><p>Message your agents on Telegram or Discord and answer their asks there. Only your own account can use the bot.</p></article>
+      <article class="hcard"><div class="hc-img"><img loading="lazy" decoding="async" src="img/k-trigger.webp" width="280" height="126" alt="GitHub Triggers: pushes on ember-coffee/site start Forge"></div><h3>GitHub triggers</h3><p>A push or a new issue on a GitHub repo can start an agent.</p></article>
+      <article class="hcard"><div class="hc-img"><img loading="lazy" decoding="async" src="img/k-sched.webp" width="285" height="410" alt="Schedules: weekdays at 9:00 AM. Memory: a saved note"></div><h3>Schedules and memory</h3><p>Give an agent a message on a timer, like a daily check. It keeps notes and remembers them next time.</p></article>
+      <article class="hcard"><div class="hc-img"><img loading="lazy" decoding="async" src="img/k-teams.webp" width="830" height="164" alt="Ready-made teams: Dev Team, Research Team, Local Team"></div><h3>Ready-made teams</h3><p>Start a project with a team that is set up already, or share yours as a .mun file.</p></article>
+      <article class="hcard"><div class="hc-img"><img loading="lazy" decoding="async" src="img/k-diff.webp" width="590" height="312" alt="A change opened to show the lines it touched"></div><h3>Every line it touched</h3><p>Open any change to see the lines it touched, side by side with the ones it replaced.</p></article>
     </div>
   </div>
 </section>
@@ -268,7 +279,7 @@
   <div class="tilt">
     <figure class="window wide">
       <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
-      <img src="img/dashboard.webp" alt="The mun dashboard: Needs You, totals, agents, and a live screen">
+      <img loading="lazy" decoding="async" src="img/dashboard.webp" alt="The mun dashboard: Needs You, totals, agents, and a live screen">
     </figure>
   </div>
 </section>
@@ -278,31 +289,31 @@
   <div class="bento">
     <article class="tile t-wide fade">
       <div class="t-copy"><h3>A task board</h3><p>Give work to an agent or to everyone. Agents can edit the task as necessary.</p></div>
-      <img src="img/tasks.webp" alt="Task board with To do, Doing and Done columns" style="object-position:12% 0">
+      <img loading="lazy" decoding="async" src="img/tasks.webp" alt="Task board with To do, Doing and Done columns" style="object-position:12% 0">
     </article>
     <article class="tile fade">
       <div class="t-copy"><h3>Spending you can see</h3><p>Cost per agent and per key. Set a budget, get a warning at 80%, and the agent stops at the cap.</p></div>
-      <img src="img/keys.webp" alt="API keys with spend per agent" style="object-position:30% 0">
+      <img loading="lazy" decoding="async" src="img/keys.webp" alt="API keys with spend per agent" style="object-position:30% 0">
     </article>
     <article class="tile fade">
       <div class="t-copy"><h3>Undo</h3><p>File changes are listed, newest first. Undo one, or roll back to any point.</p></div>
-      <img src="img/changes.webp" alt="Forge changes with Undo and Roll Back to Here" style="object-position:20% 0">
+      <img loading="lazy" decoding="async" src="img/changes.webp" alt="Forge changes with Undo and Roll Back to Here" style="object-position:20% 0">
     </article>
     <article class="tile fade">
       <div class="t-copy"><h3>Local models</h3><p>Run Ollama models next to cloud ones, under a memory cap you set.</p></div>
-      <img src="img/settings.webp" alt="Settings: router, sandbox and memory cap" style="object-position:40% 0">
+      <img loading="lazy" decoding="async" src="img/settings.webp" alt="Settings: router, sandbox and memory cap" style="object-position:40% 0">
     </article>
     <article class="tile fade">
       <div class="t-copy"><h3>Projects and templates</h3><p>Keep each team in its own project. Save a good agent as a template.</p></div>
-      <img src="img/projects.webp" alt="Projects page" style="object-position:20% 0">
+      <img loading="lazy" decoding="async" src="img/projects.webp" alt="Projects page" style="object-position:20% 0">
     </article>
     <article class="tile fade">
       <div class="t-copy"><h3>Agents your way</h3><p>Pick a model, a role, a budget and how hard each one thinks.</p></div>
-      <img src="img/new-agent.webp" alt="New Agent sheet with key, model, thinking, budget, role and lead" style="object-position:60% 0">
+      <img loading="lazy" decoding="async" src="img/new-agent.webp" alt="New Agent sheet with key, model, thinking, budget, role and lead" style="object-position:60% 0">
     </article>
     <article class="tile t-wide fade">
       <div class="t-copy"><h3>Light, too</h3><p>Follows your system.</p></div>
-      <img src="img/chat-light.webp" alt="The chat in light mode" style="object-position:40% 30%">
+      <img loading="lazy" decoding="async" src="img/chat-light.webp" alt="The chat in light mode" style="object-position:40% 30%">
     </article>
   </div>
 </section>
