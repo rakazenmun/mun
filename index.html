@@ -16,7 +16,9 @@
     <a href="#room">Chat</a>
     <a href="#walls">Permissions</a>
     <a href="#box">Boxes</a>
-    <a href="#more">More</a>
+    <a href="#themes">Themes</a>
+    <a href="#plug">More</a>
+    <a href="#download">Download</a>
   </div>
   <a class="pill" href="https://github.com/rakazenmun/mun">GitHub</a>
 </nav>
@@ -70,22 +72,32 @@
   </div>
 </section>
 
-<section class="stack think" data-scene>
-  <div class="copy fade">
-    <p class="eyebrow">Live thinking</p>
-    <h2>Read the reasoning as it happens.</h2>
-    <p>Open an agent and its thinking streams in word by word, next to everything it does. Fold it away when you only want the result.</p>
+<section class="think2" data-scene>
+  <div class="stick">
+    <div class="t2-head">
+      <p class="eyebrow">Live thinking</p>
+      <h2>Read the reasoning<br>as it happens.</h2>
+      <p>Open an agent and its thinking streams in word by word, next to everything it does. Fold it away when you only want the result.</p>
+    </div>
+    <div class="t2-shot">
+      <img src="img/k-thinking.webp" width="791" height="145" alt="Atlas thinking: the ask splits into three parts, one for Forge, Iris and Scout">
+      <i class="caret"></i>
+    </div>
   </div>
-  <figure class="fade"><div class="float"><img src="img/crop-thinking.webp" alt="Atlas thinking: the ask splits into three parts, one for Forge, Iris and Scout"></div></figure>
 </section>
 
-<section class="split tools rev" data-scene>
-  <div class="copy fade">
-    <p class="eyebrow">Every step on the record</p>
-    <h2>Each move<br>is a card.</h2>
-    <p>File writes, commands and task updates show up in order with their result.</p>
+<section class="cards2" data-scene>
+  <div class="stick">
+    <div class="c2-copy">
+      <p class="eyebrow">Every step on the record</p>
+      <h2>Each move<br>is a card.</h2>
+      <p>File writes, commands and task updates show up in order with their result.</p>
+    </div>
+    <div class="c2-shot">
+      <img src="img/k-tools.webp" width="835" height="470" alt="Forge's tool cards: update_task, write site/index.html, write site/styles.css, run wc -l, update_task done">
+      <i class="scan"></i>
+    </div>
   </div>
-  <figure class="fade"><div class="float"><img src="img/crop-tools.webp" alt="Forge's tool cards: update_task, write site/index.html, write site/styles.css, run wc -l, update_task done"></div></figure>
 </section>
 
 <section class="walls" id="walls" data-scene>
@@ -107,61 +119,158 @@
   </div>
 </section>
 
-<section class="box" id="box" data-scene>
+<section class="box-intro" id="box">
+  <div class="bi-glow"></div>
+  <p class="eyebrow fade">Boxes</p>
+  <h2 class="fade">A computer<br><span class="grad warm">of its own.</span></h2>
+  <p class="fade">Turn on Boxes and each agent has access to a Linux machine. Give one a screen and it clicks, types and browses on its own desktop while you watch. Go fullscreen, or take control yourself.</p>
+  <ul class="plat fade"><li><b>Mac</b>Lima</li><li><b>Windows</b>WSL2 and Podman</li><li><b>Linux</b>Docker or Podman</li></ul>
+</section>
+
+<section class="room boxroom" data-scene data-steps="5">
   <div class="stick">
-    <div class="box-head">
-      <p class="eyebrow">Boxes</p>
-      <h2>A computer of its own.</h2>
+    <div class="room-copy">
+      <p class="eyebrow">Inside a box</p>
+      <h3 class="room-title">Watch it work.<br>Or take control.</h3>
+      <ol class="steps">
+        <li><h3>A real terminal</h3><p>Every box is a Linux machine with a shell. Agents run commands there, and you can read every line.</p></li>
+        <li><h3>Take Control</h3><p>Click it and the screen is yours. The agent waits until you hand it back.</p></li>
+        <li><h3>Live, beside the chat</h3><p>An agent with screen enabled shows it next to its chat, so you see everything.</p></li>
+        <li><h3>Fullscreen</h3><p>Blow the screen up to the whole window. Take Control and Hand Back stay in the corner.</p></li>
+        <li><h3>One switch for the internet</h3><p>Nothing leaves the box without your OK.</p></li>
+      </ol>
     </div>
-    <div class="screen">
-      <img src="img/box-full.webp" alt="Iris's Linux desktop in fullscreen: a terminal on the left, the Ember page in a browser on the right, Hand Back in the corner">
-    </div>
-    <div class="box-foot">
-      <p>Turn on Boxes and each agent has access to a Linux machine. Give one a screen and it clicks, types and browses on its own desktop while you watch. Go fullscreen, or take control yourself.</p>
-      <ul class="plat"><li><b>Mac</b>Lima</li><li><b>Windows</b>WSL2 and Podman</li><li><b>Linux</b>Docker or Podman</li></ul>
+    <div class="room-screen">
+      <div class="window">
+        <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
+        <div class="swap">
+          <img src="img/bx-term.webp" alt="The terminal in Iris's box: ls, uname, free and the web server log, with the browser beside it">
+          <img src="img/bx-control.webp" alt="Screen panel after Take Control: You have control. Iris waits until you hand it back.">
+          <img src="img/bx-split.webp" alt="Iris's agent view with its live screen beside the chat">
+          <img src="img/bx-full.webp" alt="The box screen in fullscreen with Hand Back in the corner">
+          <img src="img/bx-net.webp" alt="Settings, Sandbox: the Internet in boxes switch">
+        </div>
+      </div>
+      <div class="dots"><i></i><i></i><i></i><i></i><i></i></div>
     </div>
   </div>
 </section>
 
-<section class="more boxkit" id="boxkit">
-  <div class="kit-head fade">
-    <p class="eyebrow">Inside a box</p>
-    <h2>Watch it work.<br>Or take control.</h2>
-  </div>
-  <div class="bento">
-    <article class="tile t-wide fade">
-      <div class="t-copy"><h3>A real terminal</h3><p>Every box is a Linux machine with a shell. Agents run commands there, and you can read every line.</p></div>
-      <img src="img/crop-terminal.webp" alt="The terminal in Iris's box: ls, uname, free and the web server log" style="object-position:0 0">
-    </article>
-    <article class="tile fade">
-      <div class="t-copy"><h3>Take Control</h3><p>Click it and the screen is yours. The agent waits until you hand it back.</p></div>
-      <img src="img/crop-control.webp" alt="Screen panel with Hand Back and the note: You have control. Iris waits until you hand it back." style="object-position:0 0">
-    </article>
-    <article class="tile fade">
-      <div class="t-copy"><h3>Live, beside the chat</h3><p>An agent with screen enabled shows it next to its chat, so you see everything.</p></div>
-      <img src="img/box-split.webp" alt="Iris's agent view with its live screen beside the chat" style="object-position:62% 12%">
-    </article>
-    <article class="tile t-wide fade">
-      <div class="t-copy"><h3>Fullscreen</h3><p>Blow the screen up to the whole window. Take Control and Hand Back stay in the corner.</p></div>
-      <img src="img/box-full.webp" alt="Fullscreen box desktop with Hand Back and Exit Fullscreen in the corner" style="object-position:100% 0">
-    </article>
-    <article class="tile t-full fade">
-      <div class="t-copy"><h3>One switch for the internet</h3><p>Nothing leaves the box without your OK.</p></div>
-      <img class="flat" src="img/crop-net.webp" alt="Settings, Sandbox: the Internet in boxes switch">
-    </article>
+<section class="themes" id="themes" data-scene>
+  <div class="stick">
+    <div class="aura"></div>
+    <div class="th-head">
+      <p class="eyebrow">Theme Studio</p>
+      <h2>Make it <span class="th-name">yours.</span></h2>
+      <p>Theme Studio comes installed. Start from a preset, then change colors, fonts, shape, depth, wallpaper and motion. Every change shows right away.</p>
+    </div>
+    <div class="th-win window">
+      <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
+      <div class="th-stack">
+        <img src="img/th-0.webp" alt="mun in the Pastel theme" data-name="Pastel" data-c="#9078f0">
+        <img src="img/th-1.webp" alt="mun in the Neon theme" data-name="Neon" data-c="#f030d8">
+        <img src="img/th-2.webp" alt="mun in the OLED theme" data-name="OLED" data-c="#0a84ff">
+        <img src="img/th-3.webp" alt="mun in the Paper theme" data-name="Paper" data-c="#c0603a">
+        <img src="img/th-4.webp" alt="mun in the Terminal theme" data-name="Terminal" data-c="#2bd45a">
+        <img src="img/th-5.webp" alt="mun in the Arctic theme" data-name="Arctic" data-c="#78a8f0">
+        <img src="img/th-6.webp" alt="mun in the Sunset theme" data-name="Sunset" data-c="#ff6a5c">
+        <img src="img/th-7.webp" alt="mun in the Candy theme" data-name="Candy" data-c="#ff48a8">
+        <img src="img/th-8.webp" alt="mun in the High Contrast theme" data-name="High Contrast" data-c="#3a6bff">
+      </div>
+    </div>
+    <div class="th-chips"></div>
   </div>
 </section>
 
-<section class="split dash">
+<section class="replay" data-scene>
+  <div class="stick">
+    <div class="rp-copy">
+      <p class="eyebrow">Replay</p>
+      <h2>Rewind <br>any run.</h2>
+      <p>Step through what an agent did, in order, with its thinking and each tool call.</p>
+      <div class="rp-meter"><span class="rp-step">Step 1 of 10</span><div class="rp-bar"><i></i></div></div>
+    </div>
+    <div class="window rp-win">
+      <div class="bar"><i></i><i></i><i></i><span>Forge Replay</span></div>
+      <div class="rp-frames">
+        <img src="img/r-0.webp" alt="Forge Replay, step 1 of 10">
+        <img src="img/r-1.webp" alt="">
+        <img src="img/r-2.webp" alt="">
+        <img src="img/r-3.webp" alt="">
+        <img src="img/r-4.webp" alt="">
+        <img src="img/r-5.webp" alt="">
+        <img src="img/r-6.webp" alt="">
+        <img src="img/r-7.webp" alt="">
+        <img src="img/r-8.webp" alt="">
+        <img src="img/r-9.webp" alt="Forge Replay, step 10 of 10">
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="plan2" data-scene>
+  <div class="stick">
+    <div class="p2-head">
+      <p class="eyebrow">Plan first</p>
+      <h2>It asks before<br><span class="grad">it starts.</span></h2>
+    </div>
+    <div class="p2-cards">
+      <figure class="p2a"><img src="img/k-plan.webp" width="433" height="293" alt="Atlas has a plan. It waits until you say go ahead. Not Yet, Go Ahead"><figcaption><b>Plan first</b>Turn it on and the agent shows its plan and waits for your OK.</figcaption></figure>
+      <figure class="p2b"><img src="img/k-make.webp" width="432" height="296" alt="Atlas wants to make a helper called Quill. Deny, Allow Always, Allow Once"><figcaption><b>Agents make agents</b>An agent can ask to make a helper for part of the job. You say yes or no.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="pal" data-scene>
+  <div class="stick">
+    <div class="keys"><kbd>&#8984;</kbd><kbd>K</kbd></div>
+    <div class="pal-shot"><img src="img/k-palette.webp" width="562" height="466" alt="The command palette with Theme Studio and each theme listed"></div>
+    <p class="pal-copy">Search agents, projects, pages and actions from anywhere.</p>
+  </div>
+</section>
+
+<section class="hgal" id="plug" data-scene>
+  <div class="stick">
+    <div class="hg-head">
+      <p class="eyebrow">Plug it in</p>
+      <h2>Reach further.</h2>
+    </div>
+    <div class="hg-track">
+      <article class="hcard"><div class="hc-img"><img src="img/k-mcp.webp" width="444" height="578" alt="Add an MCP Server: name, command or URL, settings and headers"></div><h3>MCP servers</h3><p>Give agents more tools, like GitHub, a database or a browser. A URL server can sign you in through your browser, or take headers for an API key.</p></article>
+      <article class="hcard"><div class="hc-img"><img src="img/k-plugins.webp" width="437" height="369" alt="Add Chat Log? It can read your agents, projects and chats, read and write files, and add pages to mun"></div><h3>Plugins</h3><p>Plugins add tools, pages and more. Before you add one, mun shows what it can do. Theme Studio comes installed.</p></article>
+      <article class="hcard"><div class="hc-img"><img src="img/k-phone.webp" width="437" height="293" alt="Connect Telegram: paste the token from BotFather"></div><h3>From your phone</h3><p>Message your agents on Telegram or Discord and answer their asks there. Only your own account can use the bot.</p></article>
+      <article class="hcard"><div class="hc-img"><img src="img/k-trigger.webp" width="280" height="126" alt="GitHub Triggers: pushes on ember-coffee/site start Forge"></div><h3>GitHub triggers</h3><p>A push or a new issue on a GitHub repo can start an agent.</p></article>
+      <article class="hcard"><div class="hc-img"><img src="img/k-sched.webp" width="285" height="410" alt="Schedules: weekdays at 9:00 AM. Memory: a saved note"></div><h3>Schedules and memory</h3><p>Give an agent a message on a timer, like a daily check. It keeps notes and remembers them next time.</p></article>
+      <article class="hcard"><div class="hc-img"><img src="img/k-teams.webp" width="830" height="164" alt="Ready-made teams: Dev Team, Research Team, Local Team"></div><h3>Ready-made teams</h3><p>Start a project with a team that is set up already, or share yours as a .mun file.</p></article>
+      <article class="hcard"><div class="hc-img"><img src="img/k-diff.webp" width="590" height="312" alt="A change opened to show the lines it touched"></div><h3>Every line it touched</h3><p>Open any change to see the lines it touched, side by side with the ones it replaced.</p></article>
+    </div>
+  </div>
+</section>
+
+<section class="also">
+  <h2 class="fade">Also in the box.</h2>
+  <div class="also-grid">
+    <div class="fade"><b>A branch per agent</b><span>Point an agent at a git repo. It works on its own branch, mun/name, and commits after each change. You merge from its side panel.</span></div>
+    <div class="fade"><b>A cheap model for easy steps</b><span>Set a second, cheaper model for simple steps and see how much it saved.</span></div>
+    <div class="fade"><b>Web search</b><span>Agents search the web and read the pages they find.</span></div>
+    <div class="fade"><b>Files in the chat</b><span>Attach images, PDFs, Word, PowerPoint and Excel files.</span></div>
+    <div class="fade"><b>Long chats keep going</b><span>Older turns are summarized when a chat gets long.</span></div>
+    <div class="fade"><b>Edit and retry</b><span>Edit a message and rerun it, or retry a step that failed.</span></div>
+  </div>
+</section>
+
+<section class="split dash" data-scene>
   <div class="copy fade">
     <p class="eyebrow">Dashboard</p>
     <h2>See who<br>needs you.</h2>
     <p>Requests waiting on you sit at the top. Under them: who is working, what it costs, memory per box, live screens and the latest chat.</p>
   </div>
-  <figure class="window fade wide">
-    <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
-    <img src="img/dashboard.webp" alt="The mun dashboard: Needs You, totals, agents, and a live screen">
-  </figure>
+  <div class="tilt">
+    <figure class="window wide">
+      <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
+      <img src="img/dashboard.webp" alt="The mun dashboard: Needs You, totals, agents, and a live screen">
+    </figure>
+  </div>
 </section>
 
 <section class="more" id="more">
@@ -203,12 +312,27 @@
   <p class="fade">Bring an Anthropic, OpenAI or Gemini key. One key can run multiple agents. Use your ChatGPT plan without an API Key, or run local models with Ollama.</p>
 </section>
 
-<section class="cta" data-scene>
+<section class="cta" id="download" data-scene>
   <div class="moon small"><div class="disc"></div><div class="halo"></div></div>
   <h2 class="fade">Free and open source.</h2>
   <p class="fade">MIT licensed. Built for Mac, Windows and Linux.</p>
-  <pre class="fade"><code>git clone https://github.com/rakazenmun/mun
-cd mun && npm install && npm start</code></pre>
+  <div class="dl fade">
+    <a class="dl-btn" href="https://github.com/rakazenmun/mun/releases/latest">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.4 12.6c0-2.5 2-3.6 2.1-3.7-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.8.9s-2-.9-3.3-.9c-1.7 0-3.3 1-4.2 2.5-1.8 3.1-.5 7.7 1.3 10.2.8 1.2 1.8 2.6 3.1 2.5 1.3-.1 1.7-.8 3.2-.8s1.9.8 3.2.8c1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8 0 0-2.4-1-2.3-4.3zM14 5.2c.7-.8 1.2-2 1-3.2-1 0-2.2.7-3 1.5-.6.7-1.2 1.9-1 3.1 1.1.1 2.3-.6 3-1.4z"/></svg>
+      <span><b>Download for Mac</b><small>.dmg &middot; Apple silicon or Intel</small></span>
+    </a>
+    <a class="dl-btn" href="https://github.com/rakazenmun/mun/releases/latest">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4.3l8.2-1.1v7.9H2zm9.2-1.3L22 1.5v9.6H11.2zM2 12h8.2v7.9L2 18.8zm9.2 0H22v9.6l-10.8-1.5z"/></svg>
+      <span><b>Download for Windows</b><small>.exe &middot; 64-bit</small></span>
+    </a>
+  </div>
+  <p class="dl-note fade">The Mac app isn't signed yet. The first time you open it, go to System Settings, Privacy &amp; Security, and click Open Anyway.</p>
+  <div class="alt fade">
+    <div><span class="alt-k">Homebrew</span><pre><code>brew tap rakazenmun/mun https://github.com/rakazenmun/mun
+brew install --cask rakazenmun/mun/mun</code></pre></div>
+    <div><span class="alt-k">From source</span><pre><code>git clone https://github.com/rakazenmun/mun
+cd mun &amp;&amp; npm install &amp;&amp; npm start</code></pre></div>
+  </div>
   <a class="pill big fade" href="https://github.com/rakazenmun/mun">View on GitHub</a>
 </section>
 
