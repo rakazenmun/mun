@@ -12,6 +12,7 @@ import * as undo from "./undo.js";
 import * as schedule from "./schedule.js";
 import * as trigger from "./trigger.js";
 import * as bridge from "./bridge.js";
+import * as plugins from "./plugins.js";
 import * as mcp from "./mcp.js";
 import * as team from "./team.js";
 import * as local from "./local.js";
@@ -20,7 +21,7 @@ import { bus, clean, send } from "./bus.js";
 import { explain } from "./errors.js";
 import * as chatgpt from "./chatgpt.js";
 import { tree } from "./tools.js";
-import { provider, providers } from "./providers/index.js";
+import { provider, providers, extraNames } from "./providers/index.js";
 import { picks, setCap } from "./providers/ollama.js";
 
 const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "web");
@@ -31,7 +32,7 @@ try {
   version += " · " + execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
 } catch {}
 
-const types = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml" };
+const types = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".svg": "image/svg+xml", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".woff2": "font/woff2" };
 
 function body(req, max = 2e6) {
   return new Promise((done, fail) => {
@@ -76,6 +77,7 @@ export function start({ port = 4747 } = {}) {
   local.boot();
   box.boot();
   bridge.boot();
+  const ready = plugins.boot().catch(() => {});
   setCap(store.settings().cap || 10);
   const due = () => schedule.tick((s) => {
     const r = agents.get(s.agentId);
@@ -96,6 +98,8 @@ export function start({ port = 4747 } = {}) {
   const routes = [
     ["GET", /^\/api\/state$/, () => ({
       providers,
+      names: extraNames(),
+      plugins: plugins.list(),
       version,
       keys: store.listKeys(),
       home: os.homedir(),
@@ -157,6 +161,7 @@ export function start({ port = 4747 } = {}) {
         if (s.boxes) box.ready().catch(() => {});
         return s;
       }
+      if (b.theme !== undefined) return store.setSettings({ theme: String(b.theme || "") });
       if (b.skipGranite !== undefined) return store.setSettings({ skipGranite: b.skipGranite === true });
       if (b.cap !== undefined) {
         const cap = Number(b.cap);
@@ -304,6 +309,16 @@ export function start({ port = 4747 } = {}) {
       if (!msg) throw new Error("No agent has that name.");
       return msg;
     }],
+    ["GET", /^\/api\/plugins$/, () => ({ plugins: plugins.list() })],
+    ["POST", /^\/api\/plugins\/inspect$/, (b) => plugins.inspect(b.from)],
+    ["POST", /^\/api\/plugins\/install$/, (b) => plugins.install(b.stage)],
+    ["DELETE", /^\/api\/plugins\/stage\/(\w+)$/, (b, id) => (plugins.cancel(id), {})],
+    ["PATCH", /^\/api\/plugins\/([\w-]+)$/, async (b, id) => {
+      if (b.settings) plugins.setValues(id, b.settings);
+      if (typeof b.on === "boolean") await plugins.toggle(id, b.on);
+      return { plugins: plugins.list() };
+    }],
+    ["DELETE", /^\/api\/plugins\/([\w-]+)$/, async (b, id) => (await plugins.remove(id), { plugins: plugins.list() })],
     ["POST", /^\/api\/requests\/(\w+)$/, (b, id) => {
       if (!["once", "always", "deny"].includes(b.choice)) throw new Error("Bad choice.");
       if (!broker.answer(id, b.choice)) throw new Error("That request already ended.");
@@ -369,6 +384,25 @@ export function start({ port = 4747 } = {}) {
       );
     }
 
+    const pf = url.pathname.match(/^\/plugins\/([\w-]+)\/(.+)$/);
+    if (pf && req.method === "GET") {
+      const full = plugins.file(pf[1], decodeURIComponent(pf[2]));
+      if (!full) return json(res, 404, { error: "Not found." });
+      res.writeHead(200, { "content-type": types[path.extname(full)] || "application/octet-stream", "cache-control": "no-store" });
+      return fs.createReadStream(full).pipe(res);
+    }
+
+    const pr = url.pathname.match(/^\/api\/p\/([\w-]+)\/(.*)$/);
+    if (pr) {
+      if (req.headers["x-mun-token"] !== token) return json(res, 401, { error: "Reload the page." });
+      try {
+        const b = req.method === "GET" ? {} : await body(req);
+        return json(res, 200, (await plugins.route(pr[1], req.method, pr[2], b, Object.fromEntries(url.searchParams))) ?? {});
+      } catch (err) {
+        return json(res, err.status || 400, { error: clean(err.message) });
+      }
+    }
+
     if (url.pathname.startsWith("/api/")) {
       if (req.headers["x-mun-token"] !== token) return json(res, 401, { error: "Reload the page." });
       const route = routes.find(([m, re]) => m === req.method && re.test(url.pathname));
@@ -394,6 +428,6 @@ export function start({ port = 4747 } = {}) {
   return new Promise((done) => server.listen(port, "127.0.0.1", () => {
     mcp.setHome(`http://127.0.0.1:${server.address().port}`);
     mcp.boot();
-    done(server);
+    ready.then(() => done(server));
   }));
 }

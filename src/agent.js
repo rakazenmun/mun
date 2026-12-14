@@ -5,6 +5,7 @@ import * as broker from "./broker.js";
 import { send, clean } from "./bus.js";
 import { tools, runTool } from "./tools.js";
 import { provider } from "./providers/index.js";
+import * as plugins from "./plugins.js";
 import { explain } from "./errors.js";
 import { picks } from "./providers/ollama.js";
 import { cost } from "./prices.js";
@@ -254,7 +255,7 @@ function toolsFor(r) {
     .filter((t) => t.name !== "make_agent" || lead(pid(r)) === r)
     .map((t) => (t.name === "send_message" ? { ...t, params: { ...t.params, properties: { ...t.params.properties, to: { type: "string", enum: names } } } } : t))
     .map((t) => (t.name === "run_command" ? command(r, t) : t))
-    .concat(mcp.toolsFor(r.data.mcp));
+    .concat(mcp.toolsFor(r.data.mcp), plugins.tools(r.data));
 }
 
 function command(r, t) {
@@ -928,10 +929,17 @@ export async function wake(r) {
             results.push({ id: call.id, name: call.name, output: text, isError: true });
             continue;
           }
+          const blocked = await plugins.check(r.data, call);
+          if (blocked) {
+            addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || "", status: "denied", output: blocked });
+            log(r, { kind: "tool", tool: call.name, target: "", status: "denied", output: blocked });
+            results.push({ id: call.id, name: call.name, output: blocked, isError: true });
+            continue;
+          }
           const tool = addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || "", status: "running" }, true);
           ctx.tool = tool;
           try {
-            const out = call.name.startsWith("mcp_") ? await mcpTool(r, call, ctx) : call.name === "make_agent" ? await helperTool(r, call.input, ctx) : call.name === "show_plan" ? await planTool(r, call.input, tool) : call.name.endsWith("_tasks") || call.name.endsWith("_task") ? taskTool(r, call.name, call.input) : ["remember", "forget"].includes(call.name) ? memoryTool(r, call.name, call.input) : await runTool(r.data, call.name, call.input, ctx);
+            const out = call.name.startsWith("mcp_") ? await mcpTool(r, call, ctx) : plugins.has(call.name) ? await plugins.call(r.data, call, ctx) : call.name === "make_agent" ? await helperTool(r, call.input, ctx) : call.name === "show_plan" ? await planTool(r, call.input, tool) : call.name.endsWith("_tasks") || call.name.endsWith("_task") ? taskTool(r, call.name, call.input) : ["remember", "forget"].includes(call.name) ? memoryTool(r, call.name, call.input) : await runTool(r.data, call.name, call.input, ctx);
             Object.assign(tool, { status: tool.status === "denied" ? "denied" : "done", label: out.label ?? tool.label, note: out.note || "", output: clean(out.output) });
             results.push({ id: call.id, name: call.name, output: out.output });
             if (out.image) shots.push(out.image);

@@ -29,8 +29,11 @@ const table = {
   "gemini-2.5-flash-lite": [0.1, 0.01, 0.4],
 };
 
+export const more = new Map();
+
 export function price(provider, model) {
   if (provider === "ollama" || provider === "test" || provider === "chatgpt") return [0, 0, 0];
+  if (more.has(provider)) return more.get(provider)[model] || null;
   const id = Object.keys(table).filter((k) => model === k || model.startsWith(k + "-") || model.startsWith(k + "@")).sort((a, b) => b.length - a.length)[0];
   return id ? table[id] : null;
 }

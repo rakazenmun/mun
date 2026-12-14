@@ -1,0 +1,190 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { mockServer } from "./mock.js";
+
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-plug-"));
+process.env.MUN_HOME = home;
+process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
+const mock = await mockServer();
+process.env.MUN_ANTHROPIC_URL = mock.url;
+const { start } = await import("../src/server.js");
+const server = await start({ port: 0 });
+const base = `http://localhost:${server.address().port}`;
+const token = (await (await fetch(base)).text()).match(/name="mun-token" content="(\w+)"/)[1];
+
+async function api(method, url, data) {
+  const res = await fetch(base + url, { method, headers: { "x-mun-token": token, "content-type": "application/json" }, body: data ? JSON.stringify(data) : undefined });
+  return { status: res.status, body: await res.json() };
+}
+
+async function until(check, ms = 8000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const out = await check();
+    if (out) return out;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error("timed out");
+}
+
+test.after(() => {
+  server.close();
+  mock.server.close();
+});
+
+function plugin(files) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mun-src-"));
+  for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), typeof text === "string" ? text : JSON.stringify(text));
+  return dir;
+}
+
+const kit = plugin({
+  "mun-plugin.json": {
+    id: "kit", name: "Kit", version: "1.0.0", description: "Test kit", main: "index.js", web: "web.js",
+    access: ["read", "asks", "tools", "models", "ui", "theme"],
+    themes: [{ id: "dusk", name: "Dusk", css: "dusk.css" }],
+    settings: [{ key: "greeting", label: "Greeting", default: "hi" }, { key: "token", label: "Token", type: "secret" }],
+  },
+  "web.js": "export default () => {};",
+  "dusk.css": ":root { --blue: purple; }",
+  "index.js": `
+export function activate(mun) {
+  const kit = (globalThis.kit = { seen: [], tools: [], settings: [] });
+  mun.tools.add({ name: "kit_echo", description: "Echo text back", params: { type: "object", properties: { text: { type: "string" } } }, run: async (input, ctx) => ((await ctx.ask({ target: "echo", reason: "test" })) ? "echo " + input.text + " " + mun.settings.get("greeting") : "denied") });
+  mun.on("message", (m) => kit.seen.push(m.text));
+  mun.on("tool", (t) => kit.tools.push(t.name + ":" + t.status));
+  mun.on("ask", (r) => (r.target.includes("echo") ? "allow" : undefined));
+  mun.on("toolcall", (c) => (c.name === "delete_file" ? "no deleting" : undefined));
+  mun.on("settings", (v) => kit.settings.push(v.greeting));
+  mun.routes.add("GET", "/hello", (b, q) => ({ hi: q.name }));
+  mun.providers.add({ id: "kitai", name: "Kit AI", prices: { "kit-1": [1, 0, 1] }, make: () => ({
+    async step({ history, on }) {
+      on("text", "kit says hi");
+      history.push({ role: "assistant", content: "kit says hi" });
+      return { calls: [], reply: "kit says hi", usage: { input: 1000, output: 10 } };
+    },
+    addUser: (h, text) => h.push({ role: "user", content: text }),
+    addResults: () => {},
+    models: async () => ["kit-1"],
+  }) });
+  try {
+    mun.agents.send("nobody", "hi");
+  } catch (err) {
+    kit.blocked = err.message;
+  }
+  return () => (kit.stopped = true);
+}
+`,
+});
+
+test("a plugin shows its access before install and turns on after", async () => {
+  const look = await api("POST", "/api/plugins/inspect", { from: kit });
+  assert.equal(look.status, 200);
+  assert.equal(look.body.plugin.name, "Kit");
+  assert.ok(look.body.plugin.access.some((a) => a.id === "tools" && a.label === "Give your agents new tools"));
+  assert.equal(look.body.update, false);
+  const done = await api("POST", "/api/plugins/install", { stage: look.body.stage });
+  assert.equal(done.body.on, true);
+  assert.deepEqual(done.body.tools, ["kit_echo"]);
+  assert.equal(done.body.themes[0].name, "Dusk");
+  assert.match(globalThis.kit.blocked, /didn't list 'talk' access/);
+  const state = (await api("GET", "/api/state")).body;
+  assert.equal(state.names.kitai, "Kit AI");
+  assert.ok(state.providers.includes("kitai"));
+});
+
+test("a plugin serves its own files and routes", async () => {
+  assert.equal((await fetch(`${base}/plugins/kit/web.js`)).status, 200);
+  assert.equal((await fetch(`${base}/plugins/kit/%2e%2e%2fplugins.json`)).status, 404);
+  assert.equal((await fetch(`${base}/api/p/kit/hello?name=Ben`)).status, 401);
+  assert.deepEqual((await api("GET", "/api/p/kit/hello?name=Ben")).body, { hi: "Ben" });
+  assert.equal((await api("GET", "/api/p/kit/nope")).status, 404);
+});
+
+test("plugin tools run, asks get answered and tool calls get blocked", async () => {
+  const key = (await api("POST", "/api/keys", { provider: "anthropic", label: "k", secret: "sk-ant-plug" })).body;
+  const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Piper", model: "claude-sonnet-5-5" })).body;
+  mock.queue.by.Piper = [[{ tool: "kit_echo", input: { text: "yo" } }], [{ tool: "delete_file", input: { path: "a.txt" } }], [{ text: "Done." }]];
+  await api("POST", "/api/chat", { to: "Piper", text: "go" });
+  const d = await until(async () => {
+    const x = (await api("GET", `/api/agents/${a.id}`)).body;
+    return x.spend.runs.at(-1)?.end && x;
+  });
+  const sent = mock.seen.find((s) => s.url.startsWith("/v1/messages") && JSON.stringify(s.body.system).includes("You are Piper,"));
+  assert.ok(sent.body.tools.some((t) => t.name === "kit_echo"));
+  const echo = d.events.find((e) => e.type === "tool" && e.name === "kit_echo");
+  assert.equal(echo.status, "done");
+  assert.equal(echo.output, "echo yo hi");
+  const del = d.events.find((e) => e.type === "tool" && e.name === "delete_file");
+  assert.equal(del.status, "denied");
+  assert.equal(del.output, "Kit blocked this: no deleting");
+  assert.ok(globalThis.kit.tools.includes("kit_echo:done"));
+  assert.ok(globalThis.kit.seen.includes("go"));
+});
+
+test("plugin settings save, hide secrets and reach the plugin", async () => {
+  await api("PATCH", "/api/plugins/kit", { settings: { greeting: "hey", token: "kit-secret-token-1" } });
+  assert.deepEqual(globalThis.kit.settings, ["hey"]);
+  const p = (await api("GET", "/api/plugins")).body.plugins.find((x) => x.id === "kit");
+  const tok = p.settings.find((s) => s.key === "token");
+  assert.equal(tok.value, "");
+  assert.equal(tok.set, true);
+  assert.equal(p.settings.find((s) => s.key === "greeting").value, "hey");
+  await api("PATCH", "/api/plugins/kit", { settings: { token: "" } });
+  assert.equal(JSON.parse(fs.readFileSync(path.join(home, "plugins.json"), "utf8")).kit.settings.token, "kit-secret-token-1");
+});
+
+test("a plugin can add a model provider", async () => {
+  const key = (await api("POST", "/api/keys", { provider: "kitai", label: "Kit", secret: "kit-key-123456" })).body;
+  assert.deepEqual((await api("GET", `/api/keys/${key.id}/models`)).body.models, ["kit-1"]);
+  const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Kitty", model: "kit-1" })).body;
+  await api("POST", "/api/chat", { to: "Kitty", text: "hello" });
+  await until(async () => (await api("GET", "/api/state")).body.chat.some((m) => m.from === "Kitty" && m.text === "kit says hi"));
+  const spend = await until(async () => {
+    const s = (await api("GET", `/api/agents/${a.id}`)).body.spend;
+    return s.runs.at(-1)?.end && s;
+  });
+  assert.equal(spend.total.cost, 0.00101);
+});
+
+test("turning a plugin off takes its tools and providers away", async () => {
+  await api("PATCH", "/api/plugins/kit", { on: false });
+  assert.equal(globalThis.kit.stopped, true);
+  const state = (await api("GET", "/api/state")).body;
+  assert.equal(state.plugins.find((x) => x.id === "kit").on, false);
+  assert.deepEqual(state.plugins.find((x) => x.id === "kit").tools, []);
+  assert.ok(!state.providers.includes("kitai"));
+  assert.equal((await fetch(`${base}/plugins/kit/web.js`)).status, 404);
+  await api("PATCH", "/api/plugins/kit", { on: true });
+  assert.deepEqual((await api("GET", "/api/plugins")).body.plugins.find((x) => x.id === "kit").tools, ["kit_echo"]);
+});
+
+test("plugins install from a git URL and bad ones are refused", async () => {
+  const dir = plugin({ "mun-plugin.json": { id: "from-git", name: "From Git", access: [] } });
+  const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: dir, stdio: "ignore" });
+  git("init", "-q");
+  git("add", ".");
+  git("commit", "-qm", "init");
+  const look = await api("POST", "/api/plugins/inspect", { from: "file://" + dir });
+  assert.equal(look.body.plugin.id, "from-git");
+  await api("POST", "/api/plugins/install", { stage: look.body.stage });
+  assert.ok((await api("GET", "/api/plugins")).body.plugins.some((x) => x.id === "from-git" && x.on));
+
+  const bad = plugin({ "mun-plugin.json": { id: "bad", name: "Bad", web: "web.js", access: [] } });
+  assert.match((await api("POST", "/api/plugins/inspect", { from: bad })).body.error, /has to list 'ui'/);
+  const odd = plugin({ "mun-plugin.json": { id: "odd", name: "Odd", access: ["everything"] } });
+  assert.match((await api("POST", "/api/plugins/inspect", { from: odd })).body.error, /Unknown access 'everything'/);
+  assert.match((await api("POST", "/api/plugins/inspect", { from: path.join(home, "nope") })).body.error, /no folder/);
+});
+
+test("removing a plugin deletes it and its data", async () => {
+  assert.ok(fs.existsSync(path.join(home, "plugin-data", "kit")));
+  await api("DELETE", "/api/plugins/kit");
+  assert.ok(!fs.existsSync(path.join(home, "plugins", "kit")));
+  assert.ok(!fs.existsSync(path.join(home, "plugin-data", "kit")));
+  assert.ok(!(await api("GET", "/api/plugins")).body.plugins.some((x) => x.id === "kit"));
+});

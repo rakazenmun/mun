@@ -1,0 +1,510 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFile } from "node:child_process";
+import { pathToFileURL } from "node:url";
+import * as store from "./store.js";
+import * as broker from "./broker.js";
+import * as agents from "./agent.js";
+import { bus, send, clean } from "./bus.js";
+import { addMaker, dropMaker } from "./providers/index.js";
+import { tools as core } from "./tools.js";
+
+export const access = {
+  read: "Read your agents, projects and chats",
+  talk: "Send messages to your agents as you",
+  control: "Create, change and stop your agents",
+  asks: "Answer permission asks and block tool calls",
+  tools: "Give your agents new tools",
+  models: "Add new model providers",
+  ui: "Add pages, panels, commands and settings to mun",
+  theme: "Change how mun looks",
+  network: "Use the internet",
+  files: "Read and write files on your computer",
+  commands: "Run programs on your computer",
+};
+
+const kinds = ["text", "secret", "number", "switch", "select"];
+const dir = path.join(store.home, "plugins");
+const data = path.join(store.home, "plugin-data");
+const live = new Map();
+const stages = new Map();
+let conf = store.load("plugins.json", {});
+
+fs.mkdirSync(dir, { recursive: true });
+fs.rmSync(path.join(dir, ".stage"), { recursive: true, force: true });
+
+function run(cmd, args, cwd) {
+  return new Promise((done, fail) => {
+    execFile(cmd, args, { cwd, timeout: 300000, shell: process.platform === "win32" }, (err, out, errs) => (err ? fail(new Error(String(errs || err.message).trim().split("\n").slice(-3).join(" "))) : done(out)));
+  });
+}
+
+function inside(base, file) {
+  const full = path.resolve(base, String(file));
+  const rel = path.relative(base, full);
+  return rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? full : null;
+}
+
+function read(folder) {
+  let m;
+  try {
+    m = JSON.parse(fs.readFileSync(path.join(folder, "mun-plugin.json"), "utf8"));
+  } catch (err) {
+    throw new Error(fs.existsSync(path.join(folder, "mun-plugin.json")) ? `mun-plugin.json isn't valid JSON: ${err.message}` : "There's no mun-plugin.json in that folder.");
+  }
+  if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(m.id || "")) throw new Error("The plugin id must be lowercase letters, numbers and dashes, like my-plugin.");
+  if (!String(m.name || "").trim()) throw new Error("The plugin needs a name.");
+  m.access = Array.isArray(m.access) ? m.access.map(String) : [];
+  const odd = m.access.find((a) => !access[a]);
+  if (odd) throw new Error(`Unknown access '${odd}'. Use: ${Object.keys(access).join(", ")}.`);
+  for (const k of ["main", "web", "style"]) if (m[k] && !inside(folder, m[k])) throw new Error(`${k} has to be a file inside the plugin folder.`);
+  if (m.web && !m.access.includes("ui")) throw new Error("A plugin with a web file has to list 'ui' access.");
+  m.themes = Array.isArray(m.themes) ? m.themes.filter((t) => t?.id && t.name && inside(folder, t.css)) : [];
+  if (m.themes.length && !m.access.includes("theme")) throw new Error("A plugin with themes has to list 'theme' access.");
+  m.settings = Array.isArray(m.settings) ? m.settings.filter((s) => s?.key && kinds.includes(s.type || "text")) : [];
+  return m;
+}
+
+function shown(m) {
+  return { id: m.id, name: m.name, version: String(m.version || ""), description: String(m.description || ""), author: String(m.author || ""), homepage: String(m.homepage || ""), access: m.access.map((a) => ({ id: a, label: access[a] })) };
+}
+
+function installed() {
+  const out = [];
+  for (const name of fs.readdirSync(dir)) {
+    if (name.startsWith(".")) continue;
+    const folder = path.join(dir, name);
+    if (!fs.statSync(folder).isDirectory()) continue;
+    try {
+      out.push({ folder, m: read(folder) });
+    } catch (err) {
+      out.push({ folder, m: { id: name, name, access: [], themes: [], settings: [] }, broken: err.message });
+    }
+  }
+  return out.sort((a, b) => a.m.name.localeCompare(b.m.name));
+}
+
+function values(m) {
+  const saved = conf[m.id]?.settings || {};
+  return Object.fromEntries(m.settings.map((s) => [s.key, saved[s.key] ?? s.default ?? (s.type === "switch" ? false : s.type === "number" ? 0 : "")]));
+}
+
+function hide() {
+  const out = [];
+  for (const { m } of installed()) for (const s of m.settings) if (s.type === "secret" && conf[m.id]?.settings?.[s.key]) out.push(conf[m.id].settings[s.key]);
+  store.hide("plugins", out);
+}
+
+export function list() {
+  return installed().map(({ m, broken }) => {
+    const p = live.get(m.id);
+    const vals = values(m);
+    return {
+      ...shown(m),
+      on: !!conf[m.id]?.on,
+      from: conf[m.id]?.from || "",
+      error: broken || p?.error || "",
+      log: p?.log.slice(-20) || [],
+      web: m.web || "",
+      style: m.style || "",
+      themes: m.themes.map((t) => ({ id: t.id, name: t.name, css: t.css })),
+      settings: m.settings.map((s) => ({ key: s.key, label: s.label || s.key, type: s.type || "text", hint: s.hint || "", options: s.options || [], value: s.type === "secret" ? "" : vals[s.key], set: s.type === "secret" ? !!vals[s.key] : undefined })),
+      tools: p ? [...p.tools.keys()] : [],
+    };
+  });
+}
+
+function changed() {
+  send({ op: "plugins", plugins: list() });
+}
+
+function note(p, ...args) {
+  const line = clean(args.map((a) => (typeof a === "string" ? a : a instanceof Error ? a.message : JSON.stringify(a))).join(" "));
+  p.log.push({ at: Date.now(), text: line.slice(0, 1000) });
+  if (p.log.length > 200) p.log.splice(0, p.log.length - 200);
+}
+
+function need(p, a) {
+  if (!p.m.access.includes(a)) throw new Error(`${p.m.name} didn't list '${a}' access in mun-plugin.json.`);
+}
+
+const pub = (a) => a && { id: a.id, name: a.name, role: a.role || "", model: a.model, project: a.project || "main", folder: a.folder, status: a.status, provider: a.provider, full: !!a.full };
+
+function find(x) {
+  const all = agents.all();
+  return all.find((a) => a.id === x) || all.find((a) => a.name.toLowerCase() === String(x).toLowerCase());
+}
+
+function sure(x) {
+  const a = find(x);
+  if (!a) throw new Error(`No agent called '${x}'.`);
+  return a;
+}
+
+const events = ["message", "tool", "toolcall", "ask", "answered", "start", "stop", "status", "settings", "op"];
+const reads = ["message", "tool", "ask", "answered", "start", "stop", "status", "op"];
+
+function makeApi(p) {
+  const own = path.join(data, p.m.id);
+  fs.mkdirSync(own, { recursive: true });
+  const box = path.join(own, "store.json");
+  const saved = () => {
+    try {
+      return JSON.parse(fs.readFileSync(box, "utf8"));
+    } catch {
+      return {};
+    }
+  };
+  return {
+    id: p.m.id,
+    name: p.m.name,
+    dir: p.dir,
+    dataDir: own,
+    log: (...args) => note(p, ...args),
+    notify: (text) => send({ op: "toast", text: `${p.m.name}: ${clean(text)}` }),
+    on(event, fn) {
+      if (!events.includes(event)) throw new Error(`Unknown event '${event}'. Use: ${events.join(", ")}.`);
+      if (reads.includes(event)) need(p, "read");
+      if (event === "toolcall") need(p, "asks");
+      (p.hooks[event] ||= []).push(fn);
+      return () => (p.hooks[event] = p.hooks[event].filter((f) => f !== fn));
+    },
+    store: {
+      get: (k) => saved()[k],
+      set: (k, v) => fs.writeFileSync(box, JSON.stringify({ ...saved(), [k]: v }, null, 2)),
+      all: saved,
+    },
+    settings: {
+      get: (k) => values(p.m)[k],
+      all: () => values(p.m),
+    },
+    tools: {
+      add(t) {
+        need(p, "tools");
+        if (!/^[a-zA-Z0-9_-]{1,64}$/.test(t?.name || "")) throw new Error("A tool name can use letters, numbers, _ and -, up to 64.");
+        if (typeof t.run !== "function") throw new Error(`Tool ${t.name} needs a run function.`);
+        if (core.some((c) => c.name === t.name) || t.name.startsWith("mcp_") || owner(t.name)) throw new Error(`There's already a tool called ${t.name}.`);
+        p.tools.set(t.name, { name: t.name, description: String(t.description || ""), params: t.params || { type: "object", properties: {} }, run: t.run, when: t.when });
+        return () => p.tools.delete(t.name);
+      },
+    },
+    providers: {
+      add(def) {
+        need(p, "models");
+        if (!/^[a-z0-9-]{1,40}$/.test(def?.id || "")) throw new Error("A provider id must be lowercase letters, numbers and dashes.");
+        if (typeof def.make !== "function") throw new Error(`Provider ${def.id} needs a make function.`);
+        addMaker(def.id, { name: def.name || def.id, make: def.make, prices: def.prices || {}, plugin: p.m.id });
+        p.providers.push(def.id);
+        return () => dropMaker(def.id);
+      },
+    },
+    routes: {
+      add(method, route, fn) {
+        p.routes.set(`${String(method).toUpperCase()} ${("/" + route).replace(/^\/+/, "/")}`, fn);
+      },
+    },
+    agents: {
+      list: () => (need(p, "read"), agents.all().map(pub)),
+      get: (x) => (need(p, "read"), pub(find(x)) || null),
+      events: (x) => (need(p, "read"), (agents.get(sure(x).id)?.events || []).map((e) => ({ ...e }))),
+      send(to, text, opts = {}) {
+        need(p, "talk");
+        const a = to === "everyone" ? null : sure(to);
+        const msg = agents.post({ from: "user", to: a ? a.name : "everyone", text: String(text), project: opts.project || a?.project || store.current() });
+        if (!msg) throw new Error(`Couldn't send to ${to}.`);
+        return msg;
+      },
+      create: (a) => (need(p, "control"), pub(agents.create(a))),
+      edit: (x, patch) => (need(p, "control"), pub(agents.edit(sure(x).id, patch))),
+      stop: (x) => (need(p, "control"), agents.stop(sure(x).id)),
+      pause: (x) => (need(p, "control"), agents.pause(sure(x).id)),
+      resume: (x) => (need(p, "control"), agents.resume(sure(x).id)),
+      remove: (x) => (need(p, "control"), agents.remove(sure(x).id)),
+    },
+    projects: {
+      list: () => (need(p, "read"), store.listProjects()),
+      get: (id) => (need(p, "read"), store.getProject(id) || null),
+      current: () => (need(p, "read"), store.current()),
+    },
+    chats: {
+      list: (project) => (need(p, "read"), store.chatLog().filter((m) => !project || (m.project || "main") === project)),
+    },
+    tasks: {
+      list: (project) => (need(p, "read"), store.listTasks().filter((t) => !project || (t.project || "main") === project)),
+    },
+    asks: {
+      list: () => (need(p, "read"), broker.list()),
+      answer: (id, choice) => (need(p, "asks"), broker.answer(id, choice === "allow" ? "once" : choice)),
+    },
+  };
+}
+
+function owner(name) {
+  for (const p of live.values()) if (p.tools.has(name)) return p;
+  return null;
+}
+
+async function activate(id) {
+  const hit = installed().find((x) => x.m.id === id);
+  if (!hit || hit.broken) return;
+  const p = { m: hit.m, dir: hit.folder, tools: new Map(), hooks: {}, routes: new Map(), providers: [], stops: [], log: [], error: "" };
+  live.set(id, p);
+  if (hit.m.main) {
+    try {
+      const mod = await import(pathToFileURL(path.join(hit.folder, hit.m.main)).href + "?v=" + Date.now());
+      const start = mod.activate || mod.default;
+      if (typeof start === "function") {
+        const out = await start(makeApi(p));
+        if (typeof out === "function") p.stops.push(out);
+      }
+      if (typeof mod.deactivate === "function") p.stops.push(mod.deactivate);
+    } catch (err) {
+      p.error = clean(err.message);
+      note(p, "Failed to start:", err.message);
+      await unwind(p);
+    }
+  }
+}
+
+async function unwind(p) {
+  for (const stop of p.stops.splice(0).reverse()) await Promise.resolve().then(stop).catch((err) => note(p, "Failed to stop:", err.message));
+  for (const id of p.providers.splice(0)) dropMaker(id);
+  p.tools.clear();
+  p.hooks = {};
+  p.routes.clear();
+}
+
+async function deactivate(id) {
+  const p = live.get(id);
+  if (!p) return;
+  await unwind(p);
+  live.delete(id);
+}
+
+export async function boot() {
+  hide();
+  for (const { m } of installed()) if (conf[m.id]?.on) await activate(m.id);
+  changed();
+}
+
+export async function shutdown() {
+  for (const id of [...live.keys()]) await deactivate(id);
+}
+
+// install
+export async function inspect(from) {
+  from = String(from || "").trim();
+  if (!from) throw new Error("Give a folder or a git URL.");
+  const stage = path.join(dir, ".stage", store.newId());
+  fs.mkdirSync(path.dirname(stage), { recursive: true });
+  try {
+    if (/^(https?:\/\/|git@|ssh:\/\/|file:\/\/)/.test(from) || from.endsWith(".git")) {
+      await run("git", ["clone", "--depth", "1", from, stage]).catch((err) => {
+        throw new Error(`Couldn't clone it: ${err.message}`);
+      });
+    } else {
+      const src = path.resolve(from.replace(/^~(?=$|[\\/])/, os.homedir()));
+      if (!fs.existsSync(src) || !fs.statSync(src).isDirectory()) throw new Error(`There's no folder at ${src}.`);
+      fs.cpSync(src, stage, { recursive: true, filter: (f) => path.basename(f) !== ".git" });
+    }
+    const m = read(stage);
+    const token = store.newId();
+    stages.set(token, { stage, m, from });
+    return { stage: token, plugin: { ...shown(m), themes: m.themes.length, settings: m.settings.length }, update: installed().some((x) => x.m.id === m.id) };
+  } catch (err) {
+    fs.rmSync(stage, { recursive: true, force: true });
+    throw err;
+  }
+}
+
+export function cancel(token) {
+  const s = stages.get(token);
+  if (s) fs.rmSync(s.stage, { recursive: true, force: true });
+  stages.delete(token);
+}
+
+export async function install(token) {
+  const s = stages.get(token);
+  if (!s) throw new Error("That install timed out. Add the plugin again.");
+  stages.delete(token);
+  const target = path.join(dir, s.m.id);
+  await deactivate(s.m.id);
+  fs.rmSync(target, { recursive: true, force: true });
+  fs.renameSync(s.stage, target);
+  const pkg = path.join(target, "package.json");
+  if (fs.existsSync(pkg) && !fs.existsSync(path.join(target, "node_modules"))) {
+    const deps = JSON.parse(fs.readFileSync(pkg, "utf8")).dependencies || {};
+    if (Object.keys(deps).length) await run("npm", ["install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], target).catch((err) => {
+      throw new Error(`Couldn't install its packages: ${err.message}`);
+    });
+  }
+  conf[s.m.id] = { ...conf[s.m.id], on: true, from: s.from };
+  store.save("plugins.json", conf);
+  await activate(s.m.id);
+  changed();
+  return list().find((x) => x.id === s.m.id);
+}
+
+export async function toggle(id, on) {
+  if (!installed().some((x) => x.m.id === id)) throw new Error("No such plugin.");
+  conf[id] = { ...conf[id], on: !!on };
+  store.save("plugins.json", conf);
+  await deactivate(id);
+  if (on) await activate(id);
+  changed();
+}
+
+export function setValues(id, input) {
+  const hit = installed().find((x) => x.m.id === id);
+  if (!hit) throw new Error("No such plugin.");
+  const next = { ...conf[id]?.settings };
+  for (const s of hit.m.settings) {
+    if (!(s.key in input)) continue;
+    const v = input[s.key];
+    if (s.type === "secret" && !String(v ?? "").trim()) continue;
+    if (s.type === "number") next[s.key] = Number(v) || 0;
+    else if (s.type === "switch") next[s.key] = v === true || v === "on" || v === "true";
+    else if (s.type === "select" && s.options?.length && !s.options.includes(v)) throw new Error(`${s.label || s.key} has to be one of: ${s.options.join(", ")}.`);
+    else next[s.key] = String(v ?? "");
+  }
+  conf[id] = { ...conf[id], settings: next };
+  store.save("plugins.json", conf);
+  hide();
+  const p = live.get(id);
+  if (p) emit(p, "settings", values(hit.m));
+  changed();
+}
+
+export async function remove(id) {
+  await deactivate(id);
+  fs.rmSync(path.join(dir, id), { recursive: true, force: true });
+  fs.rmSync(path.join(data, id), { recursive: true, force: true });
+  delete conf[id];
+  store.save("plugins.json", conf);
+  hide();
+  changed();
+}
+
+export function file(id, rel) {
+  const p = live.get(id);
+  if (!p || !(p.m.access.includes("ui") || p.m.access.includes("theme"))) return null;
+  const full = inside(p.dir, rel);
+  return full && fs.existsSync(full) && fs.statSync(full).isFile() ? full : null;
+}
+
+export async function route(id, method, sub, body, query) {
+  const p = live.get(id);
+  const fn = p?.routes.get(`${method} /${sub}`);
+  if (!fn) throw Object.assign(new Error("Not found."), { status: 404 });
+  return fn(body, query);
+}
+
+// agents
+export function tools(agent) {
+  const out = [];
+  for (const p of live.values()) for (const t of p.tools.values()) {
+    try {
+      if (t.when && !t.when(pub(agent))) continue;
+    } catch {
+      continue;
+    }
+    out.push({ name: t.name, description: t.description, params: t.params });
+  }
+  return out;
+}
+
+export const has = (name) => !!owner(name);
+
+export async function call(agent, c, ctx) {
+  const p = owner(c.name);
+  if (!p) throw new Error(`${c.name} isn't available. Its plugin may be off.`);
+  const t = p.tools.get(c.name);
+  const res = await t.run(c.input || {}, {
+    agent: pub(agent),
+    signal: ctx.signal,
+    ask: async ({ target, reason, detail } = {}) => (await ctx.ask({ kind: "plugin", target: `${p.m.name} · ${target || t.name}`, reason, detail: detail || "" })) === "allow",
+  });
+  if (typeof res === "string") return { output: res, label: t.name };
+  if (res && typeof res === "object" && "output" in res) return { output: String(res.output ?? ""), label: res.label ?? t.name, note: res.note || "", files: !!res.files };
+  return { output: res === undefined ? "Done." : JSON.stringify(res), label: t.name };
+}
+
+export async function check(agent, c) {
+  for (const p of live.values()) for (const fn of p.hooks.toolcall || []) {
+    try {
+      const out = await fn({ agent: pub(agent), name: c.name, input: c.input || {} });
+      if (typeof out === "string" && out.trim()) return `${p.m.name} blocked this: ${out.trim()}`;
+    } catch (err) {
+      note(p, "toolcall hook failed:", err.message);
+    }
+  }
+  return null;
+}
+
+// events
+function emit(p, event, payload) {
+  const out = [];
+  for (const fn of p.hooks[event] || []) {
+    try {
+      out.push(Promise.resolve(fn(payload)).catch((err) => note(p, `${event} hook failed:`, err.message)));
+    } catch (err) {
+      note(p, `${event} hook failed:`, err.message);
+    }
+  }
+  return out;
+}
+
+function all(event, payload) {
+  for (const p of live.values()) emit(p, event, payload);
+}
+
+const seen = new Set();
+const status = new Map();
+const busy = ["working", "waiting"];
+
+bus.on("out", (o) => {
+  if (!live.size) return;
+  if (o.op === "chat") all("message", { ...o.msg });
+  else if (o.op === "event" && o.event.type === "tool" && ["done", "failed", "denied"].includes(o.event.status)) {
+    const k = `${o.event.agentId}:${o.event.n}`;
+    if (!seen.has(k)) {
+      seen.add(k);
+      if (seen.size > 2000) seen.delete(seen.values().next().value);
+      all("tool", { agentId: o.event.agentId, agent: agents.get(o.event.agentId)?.data.name, name: o.event.name, label: o.event.label, status: o.event.status, output: o.event.output || "" });
+    }
+  } else if (o.op === "request") ask(o.request);
+  else if (o.op === "answered") all("answered", { id: o.id, choice: o.choice });
+  else if (o.op === "agent") {
+    const was = status.get(o.agent.id);
+    status.set(o.agent.id, o.agent.status);
+    if (was !== o.agent.status) {
+      const a = pub(o.agent);
+      all("status", { ...a, was: was || "" });
+      if (busy.includes(o.agent.status) && !busy.includes(was)) all("start", a);
+      if (!busy.includes(o.agent.status) && busy.includes(was)) all("stop", a);
+    }
+  }
+  all("op", o);
+});
+
+async function ask(req) {
+  for (const p of live.values()) {
+    for (const fn of p.hooks.ask || []) {
+      let out;
+      try {
+        out = await fn({ ...req });
+      } catch (err) {
+        note(p, "ask hook failed:", err.message);
+        continue;
+      }
+      if (!["allow", "once", "always", "deny"].includes(out)) continue;
+      if (!p.m.access.includes("asks")) {
+        note(p, "Tried to answer an ask without 'asks' access.");
+        continue;
+      }
+      if (broker.answer(req.id, out === "allow" ? "once" : out)) note(p, `Answered ${req.agent}'s ask about ${req.target}: ${out}`);
+      return;
+    }
+  }
+}

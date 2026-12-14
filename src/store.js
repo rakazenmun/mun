@@ -189,10 +189,16 @@ export function setSettings(patch) {
   return state.settings;
 }
 
+const more = {};
+
+export function hide(kind, list) {
+  more[kind] = list;
+}
+
 export function secrets() {
   const creds = Object.values(load("chatgpt.json", {}).creds || {});
   const bridge = Object.values(load("bridge.json", {})).map((b) => b.token);
-  return [...state.keys.map((k) => k.secret), ...creds.flatMap((c) => [c.access, c.refresh, c.idToken]), ...bridge, ...state.triggers.map((t) => t.token)].filter(Boolean);
+  return [...state.keys.map((k) => k.secret), ...creds.flatMap((c) => [c.access, c.refresh, c.idToken]), ...bridge, ...state.triggers.map((t) => t.token), ...Object.values(more).flat()].filter(Boolean);
 }
 
 // agents
