@@ -1,0 +1,5 @@
+.chat-log { display: grid; grid-template-columns: 150px 1fr; gap: 18px; }
+.chat-log .days { display: flex; flex-direction: column; gap: 4px; }
+.chat-log .days button { text-align: left; border: 0; background: none; color: var(--ink); padding: 6px 10px; border-radius: 8px; font: inherit; cursor: pointer; }
+.chat-log .days button.on { background: var(--fill); }
+.chat-log .day { background: var(--card); border-radius: 12px; padding: 14px 18px; box-shadow: var(--shadow); min-height: 200px; }

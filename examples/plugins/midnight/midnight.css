@@ -1,0 +1,14 @@
+:root {
+  color-scheme: dark;
+  --bg: #0b1020;
+  --side: rgba(14, 20, 40, 0.85);
+  --panel: #111833;
+  --card: #151d3b;
+  --ink: #e6e9f5;
+  --ink2: #9aa3c7;
+  --ink3: #5d6690;
+  --line: rgba(150, 165, 230, 0.16);
+  --fill: rgba(150, 165, 230, 0.14);
+  --blue: #6c8cff;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 16px rgba(0, 0, 0, 0.35);
+}

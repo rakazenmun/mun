@@ -188,3 +188,33 @@ test("removing a plugin deletes it and its data", async () => {
   assert.ok(!fs.existsSync(path.join(home, "plugin-data", "kit")));
   assert.ok(!(await api("GET", "/api/plugins")).body.plugins.some((x) => x.id === "kit"));
 });
+
+test("the example plugins install and work", async () => {
+  const ex = path.resolve("examples/plugins");
+  for (const name of ["clock", "chat-log", "midnight"]) {
+    const look = await api("POST", "/api/plugins/inspect", { from: path.join(ex, name) });
+    assert.equal(look.status, 200, look.body.error);
+    const done = await api("POST", "/api/plugins/install", { stage: look.body.stage });
+    assert.equal(done.body.error, "", name);
+  }
+  const list = (await api("GET", "/api/plugins")).body.plugins;
+  assert.deepEqual(list.find((p) => p.id === "midnight").themes, [{ id: "midnight", name: "Midnight", css: "midnight.css" }]);
+  assert.equal((await fetch(`${base}/plugins/midnight/midnight.css`)).status, 200);
+
+  const key = (await api("POST", "/api/keys", { provider: "anthropic", label: "k2", secret: "sk-ant-example-key" })).body;
+  const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Tick", model: "claude-sonnet-5-5" })).body;
+  mock.queue.by.Tick = [[{ tool: "current_time", input: { zone: "UTC" } }], [{ text: "Done." }]];
+  await api("POST", "/api/chat", { to: "Tick", text: "what time is it" });
+  const d = await until(async () => {
+    const x = (await api("GET", `/api/agents/${a.id}`)).body;
+    return x.spend.runs.at(-1)?.end && x;
+  });
+  const tick = d.events.find((e) => e.type === "tool" && e.name === "current_time");
+  assert.equal(tick.status, "done");
+  assert.match(tick.output, /\d{4}-\d{2}-\d{2}T/);
+
+  const days = await until(async () => (await api("GET", "/api/p/chat-log/days")).body.days[0]);
+  const { text } = (await api("GET", `/api/p/chat-log/day?d=${days}`)).body;
+  assert.match(text, /\*\*user → Tick\*\*/);
+  assert.match(text, /what time is it/);
+});

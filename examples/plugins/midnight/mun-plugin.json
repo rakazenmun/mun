@@ -1,0 +1,9 @@
+{
+  "id": "midnight",
+  "name": "Midnight",
+  "version": "1.0.0",
+  "description": "A deep blue dark theme.",
+  "author": "mun",
+  "access": ["theme"],
+  "themes": [{ "id": "midnight", "name": "Midnight", "css": "midnight.css" }]
+}

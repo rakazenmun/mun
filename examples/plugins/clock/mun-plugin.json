@@ -1,0 +1,13 @@
+{
+  "id": "clock",
+  "name": "Clock",
+  "version": "1.0.0",
+  "description": "Gives agents the current date and time, and adds a Cmd+K command that shows it.",
+  "author": "mun",
+  "access": ["tools", "ui"],
+  "main": "main.js",
+  "web": "web.js",
+  "settings": [
+    { "key": "zone", "label": "Time zone", "type": "text", "hint": "Like Europe/London. Leave empty to use this computer's zone." }
+  ]
+}

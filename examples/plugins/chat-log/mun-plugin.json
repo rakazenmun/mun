@@ -1,0 +1,15 @@
+{
+  "id": "chat-log",
+  "name": "Chat Log",
+  "version": "1.0.0",
+  "description": "Saves every chat message to a markdown file per day, and adds a page to read them.",
+  "author": "mun",
+  "access": ["read", "files", "ui"],
+  "main": "main.js",
+  "web": "web.js",
+  "style": "style.css",
+  "settings": [
+    { "key": "folder", "label": "Folder", "type": "text", "hint": "Where the files go. Leave empty for the plugin's own folder." },
+    { "key": "agents", "label": "Save agent-to-agent messages", "type": "switch", "default": true }
+  ]
+}
