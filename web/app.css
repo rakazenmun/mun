@@ -505,3 +505,11 @@ img.full { max-width: 100%; max-height: 70vh; border-radius: 10px; display: bloc
 .sheet .small { font-size: 12px; margin-top: 5px; }
 .trg[hidden] { display: none; }
 .saved { color: var(--green, #1f9d55); font-size: 12.5px; margin-top: 2px; }
+.row.plug { align-items: flex-start; flex-wrap: wrap; }
+.row.plug .grow { min-width: 220px; }
+.access { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.access span { font-size: 11.5px; padding: 2px 8px; border-radius: 99px; background: var(--fill); color: var(--ink); }
+.row.plug .danger { display: block; margin-top: 6px; }
+.sheet .list.can .row { font-size: 13.5px; }
+.sheet .list.can { margin-bottom: 10px; }
+.plug-page { max-width: 900px; }

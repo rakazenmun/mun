@@ -59,7 +59,7 @@ function read(folder) {
   const odd = m.access.find((a) => !access[a]);
   if (odd) throw new Error(`Unknown access '${odd}'. Use: ${Object.keys(access).join(", ")}.`);
   for (const k of ["main", "web", "style"]) if (m[k] && !inside(folder, m[k])) throw new Error(`${k} has to be a file inside the plugin folder.`);
-  if (m.web && !m.access.includes("ui")) throw new Error("A plugin with a web file has to list 'ui' access.");
+  if ((m.web || m.style) && !m.access.includes("ui")) throw new Error(`A plugin with a ${m.web ? "web" : "style"} file has to list 'ui' access.`);
   m.themes = Array.isArray(m.themes) ? m.themes.filter((t) => t?.id && t.name && inside(folder, t.css)) : [];
   if (m.themes.length && !m.access.includes("theme")) throw new Error("A plugin with themes has to list 'theme' access.");
   m.settings = Array.isArray(m.settings) ? m.settings.filter((s) => s?.key && kinds.includes(s.type || "text")) : [];
@@ -111,6 +111,7 @@ export function list() {
       themes: m.themes.map((t) => ({ id: t.id, name: t.name, css: t.css })),
       settings: m.settings.map((s) => ({ key: s.key, label: s.label || s.key, type: s.type || "text", hint: s.hint || "", options: s.options || [], value: s.type === "secret" ? "" : vals[s.key], set: s.type === "secret" ? !!vals[s.key] : undefined })),
       tools: p ? [...p.tools.keys()] : [],
+      at: p?.at || 0,
     };
   });
 }
@@ -248,7 +249,7 @@ function owner(name) {
 async function activate(id) {
   const hit = installed().find((x) => x.m.id === id);
   if (!hit || hit.broken) return;
-  const p = { m: hit.m, dir: hit.folder, tools: new Map(), hooks: {}, routes: new Map(), providers: [], stops: [], log: [], error: "" };
+  const p = { m: hit.m, dir: hit.folder, tools: new Map(), hooks: {}, routes: new Map(), providers: [], stops: [], log: [], error: "", at: Date.now() };
   live.set(id, p);
   if (hit.m.main) {
     try {

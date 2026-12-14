@@ -3,7 +3,7 @@ const token = document.querySelector('meta[name="mun-token"]').content;
 const main = document.getElementById("main");
 const sheet = document.getElementById("sheet");
 
-const app = { providers: [], keys: [], agents: [], teams: [], chat: [], requests: [], tasks: [], projects: [], project: "main", view: null, live: null, seen: {}, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [], diffs: new Map(), mcp: [], bridge: {} };
+const app = { providers: [], keys: [], agents: [], teams: [], chat: [], requests: [], tasks: [], projects: [], project: "main", view: null, live: null, seen: {}, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [], diffs: new Map(), mcp: [], bridge: {}, plugins: [] };
 const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", test: "Test", chatgpt: "ChatGPT" };
 const thinks = { off: "Off", low: "Low", medium: "Medium", high: "High" };
 
@@ -395,6 +395,7 @@ function livePage(id) {
         <div class="box"><h3>GitHub Triggers<button class="link" data-act="add-trigger">Add</button></h3><div id="triggers"></div></div>
         <div class="box"><h3>Memory</h3><div id="notes"></div><form class="note-add" data-form="note"><input name="note" placeholder="Add a note" autocomplete="off"><button class="btn small">Add</button></form></div>
         <div class="box"><h3>Allowed always</h3>${a.full ? `<div class="muted">Everything. This agent has full access.</div>` : `<div id="rules"></div>`}</div>
+        <div id="plug-panels"></div>
       </div>
     </div>
     <div class="composer"><form data-form="say"><div class="tray"></div>${clip}<textarea rows="1" placeholder="Message ${esc(a.name)}" name="text"></textarea><button class="send" title="Send">↑</button></form></div>
@@ -775,7 +776,9 @@ function palItems() {
   out.push({ label: "Import Team", hint: "Action", run: () => importSheet() });
   if (here("agents").length) out.push({ label: "Export Team", hint: "Action", run: exportTeam });
   document.querySelectorAll("[data-nav]").forEach((a) => out.push({ label: a.textContent.trim(), hint: "Page", run: () => (location.hash = a.getAttribute("href")) }));
-  for (const h of ["Router", "Alerts", "Sandbox", "MCP Servers", "Memory cap"]) out.push({ label: `${h} Settings`, hint: "Settings", run: () => openSettings(h) });
+  for (const h of ["Router", "Alerts", "Sandbox", "Phone", "Plugins", "MCP Servers", "Memory cap"]) out.push({ label: `${h} Settings`, hint: "Settings", run: () => openSettings(h) });
+  out.push({ label: "Add Plugin", hint: "Action", run: plugAddSheet });
+  for (const c of plug.commands) out.push({ label: c.title, hint: c.hint || c.name, run: c.run });
   return out;
 }
 
@@ -895,6 +898,9 @@ function settingsPage() {
       <div class="row" id="box">${boxHtml()}</div>
       <div class="row muted">${{ darwin: "On a Mac, mun runs one small Linux VM with Apple's virtualization (through Lima). The first setup downloads about 1 GB.", win32: "On Windows, mun uses WSL2 with Podman. The first setup may ask you to restart.", linux: "On Linux, mun uses Docker or Podman." }[app.box.system] || ""} Agents with full access still run commands on this computer.</div></div></section>
     <section class="group"><div class="group-head"><h2>Phone</h2></div><div id="bridge">${bridgeHtml()}</div></section>
+    <section class="group"><div class="group-head"><h2>Plugins</h2><div class="tools"><button class="btn small" data-act="plug-add">Add Plugin</button></div></div><div class="list" id="plugins">${pluginsHtml()}</div></section>
+    ${themeHtml()}
+    <div id="plug-sections"></div>
     <section class="group"><div class="group-head"><h2>MCP Servers</h2><div class="tools"><button class="btn small" data-act="add-mcp">Add Server</button></div></div>
       <div class="list"><div id="mcp">${mcpHtml()}</div>
       <div class="row muted">MCP servers give agents more tools, like GitHub, a database or a browser. A command runs on this computer, outside the box. Turn a server on for an agent in its Edit sheet. Each tool asks before its first use.</div></div></section>
@@ -942,6 +948,156 @@ function bridgeSheet(kind) {
   </form>`);
 }
 
+// plugins
+const puzzle = `<path d="M8 3.5a1.5 1.5 0 0 1 3 0V5h3.5v3.5H16a1.5 1.5 0 0 1 0 3h-1.5V15H11v-1.5a1.5 1.5 0 0 0-3 0V15H4.5v-3.5H6a1.5 1.5 0 0 0 0-3H4.5V5H8z"/>`;
+const plug = { mods: new Map(), pages: [], panels: [], commands: [], sections: [], hears: [] };
+
+function plugApi(p) {
+  const add = (list) => (o) => {
+    const item = { ...o, plugin: p.id, name: p.name };
+    list.push(item);
+    return () => list.includes(item) && list.splice(list.indexOf(item), 1);
+  };
+  return {
+    id: p.id,
+    name: p.name,
+    page: add(plug.pages),
+    panel: add(plug.panels),
+    command: add(plug.commands),
+    settings: add(plug.sections),
+    on: (op, fn) => add(plug.hears)({ op, fn }),
+    api,
+    call: (method, sub, data) => api(method, `/api/p/${p.id}/${String(sub).replace(/^\/+/, "")}`, data),
+    toast,
+    go: (h) => (location.hash = "#/" + String(h).replace(/^#?\/?/, "")),
+    state: () => ({ agents: app.agents, projects: app.projects, project: app.project, chat: app.chat, tasks: app.tasks, requests: app.requests, settings: app.settings }),
+    esc,
+    md,
+  };
+}
+
+function css(id, href) {
+  let link = document.getElementById(id);
+  if (!href) return link?.remove();
+  if (!link) {
+    link = Object.assign(document.createElement("link"), { id, rel: "stylesheet" });
+    document.head.append(link);
+  }
+  if (link.getAttribute("href") !== href) link.setAttribute("href", href);
+}
+
+function unload(id) {
+  for (const list of [plug.pages, plug.panels, plug.commands, plug.sections, plug.hears]) for (let i = list.length - 1; i >= 0; i--) if (list[i].plugin === id) list.splice(i, 1);
+  css(`plug-${id}`, null);
+  plug.mods.delete(id);
+}
+
+async function loadPlugins() {
+  const want = new Map(app.plugins.filter((p) => p.on && !p.error).map((p) => [p.id, p]));
+  for (const [id, at] of plug.mods) if (want.get(id)?.at !== at) unload(id);
+  for (const p of want.values()) {
+    if (plug.mods.has(p.id)) continue;
+    plug.mods.set(p.id, p.at);
+    if (p.style) css(`plug-${p.id}`, `/plugins/${p.id}/${p.style}?v=${p.at}`);
+    if (!p.web) continue;
+    try {
+      const mod = await import(`/plugins/${p.id}/${p.web}?v=${p.at}`);
+      await (mod.default || mod.activate)?.(plugApi(p));
+    } catch (err) {
+      toast(`${p.name}: ${err.message}`);
+    }
+  }
+  theme();
+  const nav = document.querySelector(".side nav");
+  nav.querySelectorAll("[data-plug-nav]").forEach((a) => a.remove());
+  for (const pg of plug.pages) nav.insertAdjacentHTML("beforeend", `<a href="#/p/${pg.plugin}/${esc(pg.id)}" data-nav="p/${pg.plugin}/${esc(pg.id)}" data-plug-nav><svg viewBox="0 0 20 20">${pg.icon || puzzle}</svg>${esc(pg.title)}</a>`);
+}
+
+function theme() {
+  const [pid, tid] = String(app.settings.theme || "").split("/");
+  const p = app.plugins.find((x) => x.id === pid && x.on);
+  const t = p?.themes.find((x) => x.id === tid);
+  css("theme", t ? `/plugins/${pid}/${t.css}?v=${p.at}` : null);
+}
+
+function draw(el, fn, ctx) {
+  try {
+    fn(el, ctx);
+  } catch (err) {
+    el.innerHTML = `<div class="danger small">${esc(err.message)}</div>`;
+  }
+}
+
+function plugPage(hash) {
+  const [, pid, id] = hash.split("/");
+  const pg = plug.pages.find((x) => x.plugin === pid && x.id === id);
+  if (!pg) return (main.innerHTML = `<div class="page"><div class="empty"><h2>This page is gone</h2><p>Its plugin may be off. Turn it on in Settings.</p></div></div>`);
+  main.innerHTML = `<div class="page plug-page"></div>`;
+  draw(main.firstElementChild, pg.render);
+}
+
+function paintPanels(hash) {
+  const box = document.getElementById("plug-panels");
+  if (box) {
+    const where = hash === "dashboard" ? "dashboard" : "agent";
+    const a = where === "agent" ? agentById(hash.split("/")[1]) : null;
+    for (const pn of plug.panels.filter((x) => (x.where || "agent") === where)) {
+      box.insertAdjacentHTML("beforeend", where === "agent" ? `<div class="box"><h3>${esc(pn.title)}</h3><div></div></div>` : `<section class="group"><div class="group-head"><h2>${esc(pn.title)}</h2></div><div></div></section>`);
+      draw(box.lastElementChild.lastElementChild, pn.render, { agent: a });
+    }
+  }
+  const secs = document.getElementById("plug-sections");
+  if (secs) for (const sc of plug.sections) {
+    secs.insertAdjacentHTML("beforeend", `<section class="group"><div class="group-head"><h2>${esc(sc.title)}</h2></div><div></div></section>`);
+    draw(secs.lastElementChild.lastElementChild, sc.render);
+  }
+}
+
+function pluginsHtml() {
+  if (!app.plugins.length) return `<div class="row muted">No plugins yet.</div>`;
+  return app.plugins.map((p) => `<div class="row plug"><span class="grow"><b>${esc(p.name)}</b> <span class="muted">${esc(p.version)}${p.author ? ` · ${esc(p.author)}` : ""}</span>${p.description ? `<br><span class="small">${esc(p.description)}</span>` : ""}
+    <span class="access">${p.access.length ? p.access.map((a) => `<span title="${esc(a.id)}">${esc(a.label)}</span>`).join("") : `<span>Needs no access</span>`}</span>${p.error ? `<span class="danger small">${esc(p.error)}</span>` : ""}</span>
+    ${p.settings.length ? `<button class="btn small" data-act="plug-set" data-id="${p.id}">Settings</button>` : ""}${p.log.length ? `<button class="btn small" data-act="plug-log" data-id="${p.id}">Log</button>` : ""}<label class="check"><input type="checkbox" data-plug="${p.id}" ${p.on ? "checked" : ""}>On</label><button class="btn small" data-act="plug-drop" data-id="${p.id}">Remove</button></div>`).join("");
+}
+
+function themeHtml() {
+  const list = app.plugins.filter((p) => p.on).flatMap((p) => p.themes.map((t) => ({ id: `${p.id}/${t.id}`, name: t.name, from: p.name })));
+  if (!list.length) return "";
+  return `<section class="group"><div class="group-head"><h2>Appearance</h2></div><div class="list"><label class="row"><span class="grow">Theme</span><select data-theme><option value="">mun</option>${list.map((t) => `<option value="${esc(t.id)}" ${t.id === app.settings.theme ? "selected" : ""}>${esc(t.name)} · ${esc(t.from)}</option>`).join("")}</select></label></div></section>`;
+}
+
+function plugAddSheet() {
+  openSheet(`<h2>Add Plugin</h2><p>Plugins add tools, pages and more to mun. Give the plugin's folder or its git URL.</p>
+  <form data-form="plug-look">
+    <label>Folder or git URL</label><div class="pick"><input name="from" required autocomplete="off" placeholder="~/code/my-plugin or https://github.com/you/plugin">${window.mun ? `<button type="button" class="btn" data-act="pick-folder" data-into="from">Choose…</button>` : ""}</div>
+    <div class="err" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Next</button></div>
+  </form>`);
+}
+
+function plugReviewSheet(look) {
+  const p = look.plugin;
+  openSheet(`<h2>${look.update ? "Update" : "Add"} ${esc(p.name)}?</h2><p>${p.version ? `Version ${esc(p.version)}` : ""}${p.author ? ` · by ${esc(p.author)}` : ""}${p.description ? `<br>${esc(p.description)}` : ""}</p>
+  <label>It can</label><div class="list can">${p.access.length ? p.access.map((a) => `<div class="row">${esc(a.label)}</div>`).join("") : `<div class="row muted">Nothing beyond its own folder.</div>`}</div>
+  <div class="muted small">Plugins run on this computer with full access, like any app you install. Only add ones you trust.</div>
+  <div class="err" hidden></div>
+  <div class="actions"><button type="button" class="btn" data-act="plug-cancel" data-stage="${look.stage}">Cancel</button><button class="btn blue" data-act="plug-install" data-stage="${look.stage}">${look.update ? "Update" : "Add Plugin"}</button></div>`);
+}
+
+function plugSetSheet(p) {
+  const field = (x) => {
+    const name = `name="${esc(x.key)}"`;
+    if (x.type === "switch") return `<label class="check"><input type="checkbox" ${name} ${x.value ? "checked" : ""}>${esc(x.label)}</label>`;
+    const input = x.type === "select" ? `<select ${name}>${x.options.map((o) => `<option ${o === x.value ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>` : x.type === "secret" ? `<input type="password" ${name} autocomplete="off" placeholder="${x.set ? "Saved. Leave empty to keep it." : ""}">` : `<input ${x.type === "number" ? `type="number" step="any"` : ""} ${name} value="${esc(x.value)}" autocomplete="off">`;
+    return `<label>${esc(x.label)}</label>${input}`;
+  };
+  openSheet(`<h2>${esc(p.name)} Settings</h2><form data-form="plug-set" data-id="${p.id}">
+    ${p.settings.map((x) => field(x) + (x.hint ? `<div class="muted small">${esc(x.hint)}</div>` : "")).join("")}
+    <div class="err" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Save</button></div>
+  </form>`);
+}
+
 // teams
 function teamKey(t) {
   const count = (k) => t.agents.filter((a) => a.provider === k.provider).length;
@@ -970,7 +1126,7 @@ function teamModel(keyId) {
   const key = app.keys.find((k) => k.id === keyId);
   const box = $(".team-model", sheet);
   box.hidden = app.team.agents.every((a) => a.provider === key.provider);
-  $('input[name="model"]', sheet).value = starters[key.provider][0] || "";
+  $('input[name="model"]', sheet).value = (starters[key.provider] || [])[0] || "";
   if (!box.hidden) loadModels(keyId);
 }
 
@@ -1002,7 +1158,7 @@ async function routerModels(keyId) {
   pick.innerHTML = `<option value="">Loading…</option>`;
   const key = app.keys.find((k) => k.id === keyId);
   const { models } = await api("GET", `/api/keys/${keyId}/models`).catch(() => ({ models: [] }));
-  const list = models.length ? models : starters[key.provider].slice();
+  const list = models.length ? models : (starters[key.provider] || []).slice();
   const r = app.settings.router;
   if (r?.keyId === keyId && r.model && !list.includes(r.model)) list.unshift(r.model);
   const want = r?.keyId === keyId ? r.model : list.find((m) => m.includes("granite")) || list[0];
@@ -1042,6 +1198,7 @@ function dashPage() {
     <section class="group"><div class="group-head"><h2>Agents</h2></div><div class="list" id="dash-agents"></div></section>
     <section class="group" id="dash-screens-box"><div class="group-head"><h2>Screens</h2></div><div class="grid" id="dash-screens"></div></section>
     <section class="group"><div class="group-head"><h2>Chat</h2><a class="link" href="#/chat">Open Chat</a></div><div class="room dash-chat" id="dash-chat"></div></section>
+    <div id="plug-panels"></div>
   </div>`;
 }
 
@@ -1177,7 +1334,7 @@ function agentSheet(keyId, edit, tpl) {
     ${!edit && app.templates.length ? `<label>Start from</label><select name="tpl"><option value="">Blank</option>${app.templates.map((t) => `<option value="${t.id}" ${t.id === tpl?.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select>` : ""}
     <label>API key</label><select name="keyId">${app.keys.map((k) => `<option value="${k.id}" ${k.id === key.id ? "selected" : ""}>${esc(k.label)} · ${names[k.provider]}</option>`).join("")}</select>
     ${edit ? "" : `<label>Name</label><input name="name" placeholder="planner" autocomplete="off" value="${esc(free)}">`}
-    <label>Model</label><input name="model" list="models" autocomplete="off" value="${esc(from?.model || starters[key.provider][0] || "")}" placeholder="Loading models…"><datalist id="models"></datalist>
+    <label>Model</label><input name="model" list="models" autocomplete="off" value="${esc(from?.model || (starters[key.provider] || [])[0] || "")}" placeholder="Loading models…"><datalist id="models"></datalist>
     <label>Thinking</label><select name="think">${Object.entries(thinks).map(([v, t]) => `<option value="${v}" ${v === (from?.think || "medium") ? "selected" : ""}>${t}</option>`).join("")}</select>
     <div class="hint">Less thinking costs less and answers faster. A model that can't turn thinking off uses its lowest level.</div>
     <label>Cheap model for easy steps</label><input name="cheap" list="models" autocomplete="off" value="${esc(from?.cheap || "")}" placeholder="Off">
@@ -1209,7 +1366,7 @@ async function loadModels(keyId) {
   const input = $('input[name="model"]', sheet);
   if (!list) return;
   const key = app.keys.find((k) => k.id === keyId);
-  list.innerHTML = starters[key.provider].map((m) => `<option value="${m}">`).join("");
+  list.innerHTML = (starters[key.provider] || []).map((m) => `<option value="${m}">`).join("");
   try {
     const { models } = await api("GET", `/api/keys/${keyId}/models`);
     if ($("#models", sheet) !== list) return;
@@ -1302,7 +1459,8 @@ function render() {
   } else if (hash === "router") {
     main.innerHTML = routerPage();
     loadRoutes().catch((e) => toast(e.message));
-  } else if (hash === "boxlog") {
+  } else if (hash.startsWith("p/")) plugPage(hash);
+  else if (hash === "boxlog") {
     main.innerHTML = boxLogPage();
     loadBoxLog().catch((e) => toast(e.message));
   }
@@ -1310,6 +1468,7 @@ function render() {
     main.innerHTML = agentsPage();
     graniteBanner().catch(() => {});
   }
+  paintPanels(hash);
   side();
 }
 
@@ -1321,6 +1480,19 @@ function rerender() {
 
 // live updates
 function onEvent(p) {
+  for (const h of [...plug.hears]) if (h.op === p.op || h.op === "*") try {
+    h.fn(p);
+  } catch {}
+  if (p.op === "toast") return toast(p.text);
+  if (p.op === "plugins") {
+    app.plugins = p.plugins;
+    return api("GET", "/api/state").then(async (s) => {
+      Object.assign(names, s.names);
+      app.providers = s.providers;
+      await loadPlugins();
+      if (["settings", "dashboard"].includes(app.view) || /^(p\/|agent\/\w+$)/.test(app.view || "")) render();
+    });
+  }
   if (p.op === "agent") {
     const i = app.agents.findIndex((a) => a.id === p.agent.id);
     if (i < 0) app.agents.push(p.agent);
@@ -1539,6 +1711,8 @@ function connect() {
 async function boot() {
   const s = await api("GET", "/api/state");
   Object.assign(app, s);
+  Object.assign(names, s.names);
+  await loadPlugins();
   render();
   showRequest();
   connect();
@@ -1651,7 +1825,7 @@ document.addEventListener("click", async (ev) => {
     else if (act === "close") closeSheet();
     else if (act === "pick-folder") {
       const dir = await window.mun.pickFolder();
-      if (dir) $('input[name="folder"]', sheet).value = dir;
+      if (dir) $(`input[name="${el.dataset.into || "folder"}"]`, sheet).value = dir;
     }
     else if (act === "copy") {
       await navigator.clipboard.writeText(el.nextElementSibling.textContent);
@@ -1724,6 +1898,31 @@ document.addEventListener("click", async (ev) => {
       window.open(el.dataset.url);
     } else if (act === "bridge") {
       bridgeSheet(el.dataset.kind);
+    } else if (act === "plug-add") plugAddSheet();
+    else if (act === "plug-cancel") {
+      closeSheet();
+      await api("DELETE", `/api/plugins/stage/${el.dataset.stage}`);
+    } else if (act === "plug-install") {
+      el.disabled = true;
+      el.textContent = "Adding…";
+      try {
+        const p = await api("POST", "/api/plugins/install", { stage: el.dataset.stage });
+        closeSheet();
+        toast(p.error ? `${p.name} was added but didn't start` : `${p.name} is on`);
+      } catch (err) {
+        el.disabled = false;
+        el.textContent = "Add Plugin";
+        const box = $(".err", sheet);
+        box.textContent = err.message;
+        box.hidden = false;
+      }
+    } else if (act === "plug-set") plugSetSheet(app.plugins.find((p) => p.id === el.dataset.id));
+    else if (act === "plug-log") {
+      const p = app.plugins.find((x) => x.id === el.dataset.id);
+      openSheet(`<h2>${esc(p.name)} Log</h2><pre class="peek">${p.log.map((l) => `${new Date(l.at).toLocaleTimeString()}  ${esc(l.text)}`).join("\n")}</pre><div class="actions"><button class="btn blue" data-act="close">Done</button></div>`);
+    } else if (act === "plug-drop") {
+      const p = app.plugins.find((x) => x.id === el.dataset.id);
+      if (confirm(`Remove ${p.name}? Its settings and saved data go too.`)) await api("DELETE", `/api/plugins/${p.id}`);
     } else if (act === "unbridge") {
       app.bridge = (await api("DELETE", `/api/bridge/${el.dataset.kind}`)).bridge;
       render();
@@ -1848,6 +2047,14 @@ document.addEventListener("submit", async (ev) => {
       app.mcp = (await api("POST", "/api/mcp", data)).servers;
       closeSheet();
       signIn(app.mcp.find((s) => s.name === data.name.trim()));
+    } else if (kind === "plug-look") {
+      plugReviewSheet(await api("POST", "/api/plugins/inspect", { from: data.from }));
+    } else if (kind === "plug-set") {
+      const p = app.plugins.find((x) => x.id === form.dataset.id);
+      for (const x of p.settings) if (x.type === "switch") data[x.key] = form.elements[x.key].checked;
+      await api("PATCH", `/api/plugins/${p.id}`, { settings: data });
+      closeSheet();
+      toast("Saved");
     } else if (kind === "bridge") {
       app.bridge = (await api("POST", `/api/bridge/${form.dataset.kind}`, data)).bridge;
       closeSheet();
@@ -2006,6 +2213,14 @@ document.addEventListener("paste", (ev) => {
 });
 
 document.addEventListener("change", async (ev) => {
+  if (ev.target.matches("[data-plug]")) {
+    await api("PATCH", `/api/plugins/${ev.target.dataset.plug}`, { on: ev.target.checked }).catch((err) => toast(err.message));
+    return;
+  }
+  if (ev.target.matches("[data-theme]")) {
+    Object.assign(app.settings, await api("PATCH", "/api/settings", { theme: ev.target.value }));
+    return theme();
+  }
   if (ev.target.matches("[data-alerts]")) {
     Object.assign(app.settings, await api("PATCH", "/api/settings", { alerts: ev.target.checked }));
     return toast(app.settings.alerts ? "Alerts on" : "Alerts off");
