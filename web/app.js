@@ -272,6 +272,7 @@ function taskSheet() {
 }
 
 // live view
+const verb = (name) => verbs[name] || (/^mcp_/.test(name) ? "tool" : name);
 const verbs = { list_files: "list", read_file: "read", write_file: "write", edit_file: "edit", delete_file: "delete", run_command: "run", fetch_url: "fetch", web_search: "search", make_agent: "make", open_url: "open", send_message: "message", remember: "remember", forget: "forget", show_plan: "plan" };
 const results = { running: "running", waiting: "waiting on you", done: "done", failed: "failed", denied: "denied" };
 
@@ -284,7 +285,7 @@ function eventHtml(e, me = agentById(app.live?.id)?.name || "") {
   if (e.type === "tool") {
     const r = e.status === "done" && e.note ? e.note : results[e.status] || e.status;
     const wait = e.status === "running" && ["computer", "run_command"].includes(e.name) && app.settings.boxes ? `<div class="box-wait">${setting(app.box) ? boxBar(app.box) : ""}</div>` : "";
-    return `<details class="ev-tool ${e.status}" data-n="${e.n}"><summary><span class="k">${verbs[e.name] || e.name}</span><span class="what mono">${esc(e.label)}</span><span class="r">${esc(r)}</span></summary>${e.output ? `<pre>${esc(e.output)}</pre>` : ""}</details>${wait}`;
+    return `<details class="ev-tool ${e.status}" data-n="${e.n}"><summary><span class="k">${esc(verb(e.name))}</span><span class="what mono">${esc(e.label)}</span><span class="r">${esc(r)}</span></summary>${e.output ? `<pre>${esc(e.output)}</pre>` : ""}</details>${wait}`;
   }
   if (e.type === "msg") {
     const mine = e.dir !== "out" && e.from === "user";
@@ -717,7 +718,7 @@ function logHtml(e) {
   let kind = e.kind;
   let what = e.text || "";
   let r = "";
-  if (e.kind === "tool") [kind, what, r] = [verbs[e.tool] || e.tool, e.target, e.status];
+  if (e.kind === "tool") [kind, what, r] = [verb(e.tool), e.target, e.status];
   if (e.kind === "ask") [kind, what, r] = [`asked: ${asks[e.what]}`, e.target, e.answer];
   if (e.kind === "msg") kind = e.dir === "out" ? `to ${nick(e.to)}` : `from ${nick(e.from)}`;
   if (e.kind === "skip") kind = "stayed quiet";
