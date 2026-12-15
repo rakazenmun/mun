@@ -98,6 +98,7 @@ export async function connect(s, again) {
       const [command, ...args] = words(s.command);
       const env = getDefaultEnvironment();
       if (process.platform === "darwin") env.PATH = `${env.PATH}:/opt/homebrew/bin:/usr/local/bin`;
+      for (const k of ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE"]) if (process.env[k]) env[k] = process.env[k];
       await client.connect(new StdioClientTransport({ command, args, env: { ...env, ...s.env }, stderr: "ignore" }));
     }
     const { tools } = await client.listTools();
