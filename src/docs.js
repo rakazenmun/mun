@@ -54,9 +54,8 @@ function sheets(zip) {
   }).join("\n\n");
 }
 
-export async function text(file) {
+export async function text(file, buf = fs.readFileSync(file)) {
   const ext = path.extname(file).toLowerCase();
-  const buf = fs.readFileSync(file);
   if (ext === ".pdf") {
     const { extractText } = await import("unpdf");
     const { text: pages } = await extractText(new Uint8Array(buf), { mergePages: false });

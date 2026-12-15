@@ -137,6 +137,36 @@ export function resolve(folder, p = ".") {
   return { full, inside, show: inside ? path.relative(base, full) || "." : full };
 }
 
+const { O_RDONLY, O_WRONLY, O_CREAT, O_TRUNC, O_NOFOLLOW = 0, O_NONBLOCK = 0 } = fs.constants;
+
+function still(spot) {
+  const dir = path.dirname(spot.full);
+  if (fs.realpathSync(dir) !== dir || fs.lstatSync(spot.full, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${spot.show} changed into a link while mun was using it, so mun stopped.`);
+}
+
+function grab(spot) {
+  still(spot);
+  const fd = fs.openSync(spot.full, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+  try {
+    if (!fs.fstatSync(fd).isFile()) throw new Error(`${spot.show} isn't a file.`);
+    return fs.readFileSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function put(spot, data) {
+  fs.mkdirSync(path.dirname(spot.full), { recursive: true });
+  still(spot);
+  const fd = fs.openSync(spot.full, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_NONBLOCK, 0o666);
+  try {
+    if (!fs.fstatSync(fd).isFile()) throw new Error(`${spot.show} isn't a file.`);
+    fs.writeFileSync(fd, data);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 async function gate(ctx, spot, reason, what) {
   if (spot.inside) return;
   const res = await ctx.ask({ kind: "path", target: spot.full, reason, detail: what });
@@ -258,6 +288,7 @@ export async function runTool(agent, name, input, ctx) {
   if (name === "list_files") {
     const spot = resolve(folder, input.path);
     await gate(ctx, spot, input.reason, "list this folder");
+    still(spot);
     const out = [];
     walk(spot.full, "", 3, out);
     return { output: out.length ? out.join("\n") : "(empty)", label: spot.show };
@@ -266,7 +297,7 @@ export async function runTool(agent, name, input, ctx) {
   if (name === "read_file") {
     const spot = resolve(folder, input.path);
     await gate(ctx, spot, input.reason, "read this file");
-    return { output: cut(docs.isDoc(spot.full) ? await docs.text(spot.full) : fs.readFileSync(spot.full, "utf8")), label: spot.show };
+    return { output: cut(docs.isDoc(spot.full) ? await docs.text(spot.full, grab(spot)) : grab(spot).toString("utf8")), label: spot.show };
   }
 
   if (name === "write_file") {
@@ -274,8 +305,7 @@ export async function runTool(agent, name, input, ctx) {
     await gate(ctx, spot, input.reason, "write this file");
     const had = fs.existsSync(spot.full);
     const done = track(agent, "write_file", spot.show, spot.full, spot.show);
-    fs.mkdirSync(path.dirname(spot.full), { recursive: true });
-    fs.writeFileSync(spot.full, input.content);
+    put(spot, input.content);
     done();
     const lines = input.content.split("\n").length;
     return { output: `${had ? "Replaced" : "Created"} ${spot.show} (${lines} lines).`, label: spot.show, note: `${had ? "edit" : "new"} · ${lines} lines`, files: true };
@@ -284,13 +314,13 @@ export async function runTool(agent, name, input, ctx) {
   if (name === "edit_file") {
     const spot = resolve(folder, input.path);
     await gate(ctx, spot, input.reason, "edit this file");
-    const text = fs.readFileSync(spot.full, "utf8");
+    const text = grab(spot).toString("utf8");
     if (!input.old) throw new Error("old is empty. Copy the exact text to replace from the file.");
     const hits = text.split(input.old).length - 1;
     if (!hits) throw new Error(`Couldn't find old in ${spot.show}. Read the file again and copy the text exactly, spaces and line breaks included.`);
     if (hits > 1 && !input.all) throw new Error(`old appears ${hits} times in ${spot.show}. Add nearby lines so it appears once, or set all to true.`);
     const done = track(agent, "edit_file", spot.show, spot.full, spot.show);
-    fs.writeFileSync(spot.full, input.all ? text.split(input.old).join(input.new) : text.replace(input.old, () => input.new));
+    put(spot, input.all ? text.split(input.old).join(input.new) : text.replace(input.old, () => input.new));
     done();
     return { output: `Changed ${hits > 1 ? `${hits} places` : "1 place"} in ${spot.show}.`, label: spot.show, note: `edit · ${hits > 1 ? `${hits} places` : "1 place"}`, files: true };
   }
@@ -299,6 +329,7 @@ export async function runTool(agent, name, input, ctx) {
     const spot = resolve(folder, input.path);
     if (spot.inside && spot.show === ".") throw new Error("You can't delete your own folder.");
     await gate(ctx, spot, input.reason, "delete this");
+    still(spot);
     const stat = fs.statSync(spot.full);
     const done = track(agent, "delete_file", spot.show, spot.full, spot.show);
     if (stat.isDirectory()) fs.rmdirSync(spot.full);

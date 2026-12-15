@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 
 const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-paths-")));
 process.env.MUN_HOME = path.join(home, ".mun");
@@ -96,4 +97,31 @@ test("network paths are refused before mun touches them", async () => {
   await assert.rejects(tool(s, "read_file", { path: "//attacker.example/share/x" }), /Network/);
   await assert.rejects(tool(s, "read_file", { path: "\\\\attacker.example\\share\\x" }), /Network/);
   assert.equal(s.asks.length, 0);
+});
+
+test("a folder swapped for a link mid-write doesn't write outside", async () => {
+  const s = setup();
+  fs.mkdirSync(path.join(s.folder, "sub"));
+  const mkdir = fs.mkdirSync;
+  fs.mkdirSync = (p, o) => {
+    if (String(p) === path.join(s.folder, "sub")) {
+      fs.renameSync(p, path.join(s.folder, "sub2"));
+      fs.symlinkSync(s.outside, p);
+    }
+    return mkdir(p, o);
+  };
+  try {
+    await assert.rejects(tool(s, "write_file", { path: "sub/x.txt", content: "x" }), /changed into a link/);
+  } finally {
+    fs.mkdirSync = mkdir;
+  }
+  assert.ok(!fs.existsSync(path.join(s.outside, "x.txt")));
+});
+
+test("a pipe in the folder gives an error, not a hang", { skip: process.platform === "win32" }, async () => {
+  const s = setup();
+  execFileSync("mkfifo", [path.join(s.folder, "pipe")]);
+  await assert.rejects(tool(s, "read_file", { path: "pipe" }), /isn't a file/);
+  await assert.rejects(tool(s, "edit_file", { path: "pipe", old: "a", new: "b" }), /isn't a file/);
+  await assert.rejects(tool(s, "write_file", { path: "pipe", content: "b" }));
 });
