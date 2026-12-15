@@ -5,7 +5,7 @@ import { home } from "../src/store.js";
 
 const port = Number(process.env.PORT || 4747);
 const server = await start({ port });
-const url = `http://localhost:${server.address().port}`;
+const url = `http://localhost:${server.address().port}/?k=${server.token}`;
 console.log(`mun is running at ${url}`);
 console.log(`data lives in ${home}`);
 

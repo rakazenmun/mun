@@ -15,8 +15,7 @@ process.env.MUN_ANTHROPIC_URL = mock.url;
 const { start } = await import("../src/server.js");
 const server = await start({ port: 0 });
 const base = `http://localhost:${server.address().port}`;
-const page = await (await fetch(base)).text();
-const token = page.match(/name="mun-token" content="(\w+)"/)[1];
+const token = server.token;
 const SECRET = "sk-ant-test-0123456789-secret";
 
 async function api(method, url, data) {
@@ -45,6 +44,21 @@ test("api needs the page token and localhost", async () => {
     http.get({ host: "127.0.0.1", port: server.address().port, path: "/api/state", headers: { host: "evil.example", "x-mun-token": token } }, (res) => done(res.statusCode));
   });
   assert.equal(code, 403);
+});
+
+test("the page only hands out its token with mun's own link", async () => {
+  const bare = await fetch(base);
+  assert.equal(bare.status, 401);
+  assert.ok(!(await bare.text()).includes(token));
+  const res = await fetch(`${base}/?k=${token}`);
+  assert.equal(res.status, 200);
+  assert.ok((await res.text()).includes(token));
+  const cookie = res.headers.get("set-cookie");
+  assert.match(cookie, /HttpOnly/);
+  assert.match(cookie, /SameSite=Strict/);
+  const again = await fetch(base, { headers: { cookie: cookie.split(";")[0] } });
+  assert.equal(again.status, 200);
+  assert.equal((await fetch(`${base}/?k=wrong`)).status, 401);
 });
 
 test("agent runs, stays in its folder, asks to go outside, and chats", async () => {

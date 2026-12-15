@@ -50,7 +50,7 @@ const broker = await import("../src/broker.js");
 const { send } = await import("../src/bus.js");
 const server = await start({ port: 0 });
 const base = `http://localhost:${server.address().port}`;
-const token = (await (await fetch(base)).text()).match(/name="mun-token" content="(\w+)"/)[1];
+const token = server.token;
 const api = async (method, url, data) => (await fetch(base + url, { method, headers: { "x-mun-token": token, "content-type": "application/json" }, body: data ? JSON.stringify(data) : undefined })).json();
 const until = async (fn) => {
   for (let i = 0; i < 200 && !fn(); i++) await new Promise((r) => setTimeout(r, 10));

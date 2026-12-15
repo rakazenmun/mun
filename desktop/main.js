@@ -6,6 +6,7 @@ import { updates } from "./update.js";
 
 const icon = nativeImage.createFromPath(fileURLToPath(new URL("icon.png", import.meta.url)));
 let url;
+let key;
 let win;
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -35,7 +36,7 @@ function open(hash = "") {
     if (!link.startsWith(url)) ev.preventDefault();
   });
 
-  win.loadURL(url + hash);
+  win.loadURL(url + key + hash);
 }
 
 function show(hash) {
@@ -69,6 +70,7 @@ app.whenReady().then(async () => {
   if (process.platform === "darwin") app.dock.setIcon(icon);
   const server = await start({ port: 0 });
   url = `http://127.0.0.1:${server.address().port}/`;
+  key = `?k=${server.token}`;
   open();
   alerts({ focused: () => !!win?.isFocused(), open: show });
   updates(() => win);

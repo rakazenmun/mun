@@ -14,7 +14,7 @@ const { start } = await import("../src/server.js");
 const docs = await import("../src/docs.js");
 const server = await start({ port: 0 });
 const base = `http://localhost:${server.address().port}`;
-const token = (await (await fetch(base)).text()).match(/name="mun-token" content="(\w+)"/)[1];
+const token = server.token;
 const files = path.join(import.meta.dirname, "files");
 
 async function api(method, url, data) {

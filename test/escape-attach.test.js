@@ -13,7 +13,7 @@ process.env.MUN_ANTHROPIC_URL = mock.url;
 const { start } = await import("../src/server.js");
 const server = await start({ port: 0 });
 const base = `http://localhost:${server.address().port}`;
-const token = (await (await fetch(base)).text()).match(/name="mun-token" content="(\w+)"/)?.[1] || server.token;
+const token = server.token;
 
 test.after(() => {
   server.close();

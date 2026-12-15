@@ -451,14 +451,25 @@ export function start({ port = 4747 } = {}) {
     const full = path.join(web, path.normalize(file));
     if (!full.startsWith(web) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) return json(res, 404, { error: "Not found." });
     let data = fs.readFileSync(full);
-    if (file === "index.html") data = String(data).replace("__TOKEN__", token);
-    res.writeHead(200, { "content-type": types[path.extname(full)] || "application/octet-stream", "cache-control": "no-store" });
+    const head = { "content-type": types[path.extname(full)] || "application/octet-stream", "cache-control": "no-store" };
+    if (file === "index.html") {
+      const cookie = (req.headers.cookie || "").split(/;\s*/).includes(`mun=${token}`);
+      const key = url.searchParams.get("k") === token;
+      if (!cookie && !key) {
+        res.writeHead(401, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+        return res.end(`<!doctype html><meta charset="utf-8"><title>mun</title><body style="font:15px -apple-system,system-ui,sans-serif;max-width:420px;margin:80px auto;text-align:center;color:#333"><h2>Open mun from its own link</h2><p>Use the link mun printed when it started, or open the mun app.</p></body>`);
+      }
+      if (key) head["set-cookie"] = `mun=${token}; HttpOnly; SameSite=Strict; Path=/`;
+      data = String(data).replace("__TOKEN__", token);
+    }
+    res.writeHead(200, head);
     res.end(data);
   });
 
   return new Promise((done) => server.listen(port, "127.0.0.1", () => {
     mcp.setHome(`http://127.0.0.1:${server.address().port}`);
     mcp.boot();
+    server.token = token;
     ready.then(() => done(server));
   }));
 }

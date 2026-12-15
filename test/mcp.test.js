@@ -15,7 +15,7 @@ const mcp = await import("../src/mcp.js");
 const { start } = await import("../src/server.js");
 const server = await start({ port: 0 });
 const base = `http://localhost:${server.address().port}`;
-const token = (await (await fetch(base)).text()).match(/name="mun-token" content="(\w+)"/)[1];
+const token = server.token;
 
 async function api(method, url, data) {
   const res = await fetch(base + url, { method, headers: { "x-mun-token": token, "content-type": "application/json" }, body: data ? JSON.stringify(data) : undefined });
