@@ -129,6 +129,7 @@ export function real(p) {
 
 export function resolve(folder, p = ".") {
   let raw = String(p).trim() || ".";
+  if (/^[\\/]{2}/.test(raw)) throw new Error("Network and device paths like //server/share don't work. Use a path in your folder.");
   if (raw === "~" || raw.startsWith("~/")) raw = path.join(os.homedir(), raw.slice(1));
   const base = real(folder);
   const full = real(path.resolve(base, raw));

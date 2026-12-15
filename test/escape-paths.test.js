@@ -90,3 +90,10 @@ test("lookalike names stay inside", async () => {
   }
   assert.equal(s.asks.length, 0);
 });
+
+test("network paths are refused before mun touches them", async () => {
+  const s = setup();
+  await assert.rejects(tool(s, "read_file", { path: "//attacker.example/share/x" }), /Network/);
+  await assert.rejects(tool(s, "read_file", { path: "\\\\attacker.example\\share\\x" }), /Network/);
+  assert.equal(s.asks.length, 0);
+});
