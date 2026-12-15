@@ -15,6 +15,7 @@ import * as bridge from "./bridge.js";
 import * as plugins from "./plugins.js";
 import * as mcp from "./mcp.js";
 import * as team from "./team.js";
+import * as share from "./share.js";
 import * as local from "./local.js";
 import * as box from "./box.js";
 import { bus, clean, send } from "./bus.js";
@@ -302,6 +303,14 @@ export function start({ port = 4747 } = {}) {
     ["POST", /^\/api\/agents\/(\w+)\/memory$/, (b, id) => ({ notes: agents.remember(id, b.note) })],
     ["DELETE", /^\/api\/agents\/(\w+)\/memory\/(\d+)$/, (b, id, n) => ({ notes: agents.forget(id, Number(n)) })],
     ["GET", /^\/api\/agents\/(\w+)\/export$/, (b, id) => agents.exportChat(id)],
+    ["POST", /^\/api\/agents\/(\w+)\/share$/, (b, id) => {
+      const r = agents.get(id);
+      if (!r) throw new Error("No such agent.");
+      const runs = agents.runs(id);
+      const events = b.run === "all" ? runs.flatMap((x) => x.events) : runs.at(Number(b.run ?? -1))?.events;
+      if (!events?.length) throw new Error("Nothing to share yet.");
+      return share.page(r.data, events, { thinking: b.thinking, output: b.output });
+    }],
     ["GET", /^\/api\/agents\/(\w+)\/log$/, (b, id) => {
       if (!agents.get(id)) throw new Error("No such agent.");
       return agents.readLog(id);
