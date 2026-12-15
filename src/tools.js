@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { track, watch } from "./undo.js";
 import * as box from "./box.js";
 import * as docs from "./docs.js";
-import { within } from "./store.js";
+import { within, home } from "./store.js";
 
 const LIMIT = 60000;
 
@@ -133,7 +133,8 @@ export function resolve(folder, p = ".") {
   if (raw === "~" || raw.startsWith("~/")) raw = path.join(os.homedir(), raw.slice(1));
   const base = real(folder);
   const full = real(path.resolve(base, raw));
-  const inside = within(base, full);
+  const mine = real(home);
+  const inside = within(base, full) && (within(mine, base) || !within(mine, full));
   return { full, inside, show: inside ? path.relative(base, full) || "." : full };
 }
 

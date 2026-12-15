@@ -7,6 +7,7 @@ const reads = ["list", "read"];
 
 function covered(rule, kind, target, act) {
   if (rule.kind !== kind) return false;
+  if (kind === "path" && store.within(store.home, target)) return false;
   if (kind === "path") return (rule.act ? rule.act === act : reads.includes(act)) && store.within(rule.target, target);
   return rule.target === target;
 }

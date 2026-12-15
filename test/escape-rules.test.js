@@ -54,3 +54,23 @@ test("tools tell the broker what they want to do", async () => {
 });
 
 const tool = (s, name, input) => runTool(s.agent, name, input, s.ctx);
+
+test("allow always never covers mun's own data", () => {
+  const s = setup();
+  store.addRule(s.agent.id, { kind: "path", target: home, act: "read" });
+  assert.equal(broker.allowed(s.agent, "path", path.join(s.outside, "secret.txt"), "read"), true);
+  assert.equal(broker.allowed(s.agent, "path", path.join(store.home, "keys.json"), "read"), false);
+  assert.equal(broker.allowed(s.agent, "path", path.join(store.home, "plugins", "x", "main.js"), "write"), false);
+});
+
+test("a folder that holds mun's data still asks before touching it", async () => {
+  const s = setup();
+  fs.writeFileSync(path.join(store.home, "keys.json"), "[]");
+  const agent = { ...s.agent, folder: home };
+  await assert.rejects(runTool(agent, "read_file", { path: ".mun/keys.json" }, s.ctx), /denied/);
+  assert.equal(s.asks.length, 1);
+  const inMun = { ...s.agent, folder: path.join(store.home, "sandboxes", "eve") };
+  fs.mkdirSync(inMun.folder, { recursive: true });
+  await runTool(inMun, "write_file", { path: "a.txt", content: "a" }, s.ctx);
+  assert.equal(s.asks.length, 1);
+});
