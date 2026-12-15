@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { track, watch } from "./undo.js";
 import * as box from "./box.js";
 import * as docs from "./docs.js";
+import { within } from "./store.js";
 
 const LIMIT = 60000;
 
@@ -103,22 +104,36 @@ export const tools = [
 
 const needed = Object.fromEntries(tools.map((t) => [t.name, (t.params.required || []).filter((k) => t.params.properties[k].type === "string")]));
 
+export function real(p) {
+  const rest = [];
+  let hops = 0;
+  while (true) {
+    const stat = fs.lstatSync(p, { throwIfNoEntry: false });
+    if (!stat) {
+      const up = path.dirname(p);
+      if (up === p) break;
+      rest.unshift(path.basename(p));
+      p = up;
+      continue;
+    }
+    if (!stat.isSymbolicLink()) break;
+    try {
+      return path.join(fs.realpathSync(p), ...rest);
+    } catch {
+      if (++hops > 40) throw new Error("This path has too many links in it.");
+      p = path.resolve(fs.realpathSync(path.dirname(p)), fs.readlinkSync(p));
+    }
+  }
+  return path.join(fs.realpathSync(p), ...rest);
+}
+
 export function resolve(folder, p = ".") {
   let raw = String(p).trim() || ".";
   if (raw === "~" || raw.startsWith("~/")) raw = path.join(os.homedir(), raw.slice(1));
-  const full = path.resolve(folder, raw);
-  let real = full;
-  let rest = "";
-  while (!fs.existsSync(real)) {
-    rest = path.join(path.basename(real), rest);
-    const up = path.dirname(real);
-    if (up === real) break;
-    real = up;
-  }
-  real = path.join(fs.realpathSync(real), rest);
-  const rel = path.relative(folder, real);
-  const inside = rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
-  return { full: real, inside, show: inside ? rel || "." : real };
+  const base = real(folder);
+  const full = real(path.resolve(base, raw));
+  const inside = within(base, full);
+  return { full, inside, show: inside ? path.relative(base, full) || "." : full };
 }
 
 async function gate(ctx, spot, reason, what) {

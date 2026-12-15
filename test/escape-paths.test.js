@@ -1,0 +1,92 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-paths-")));
+process.env.MUN_HOME = path.join(home, ".mun");
+const { runTool } = await import("../src/tools.js");
+
+let n = 0;
+function setup() {
+  const root = path.join(home, `case-${++n}`);
+  const folder = path.join(root, "folder");
+  const outside = path.join(root, "outside");
+  fs.mkdirSync(folder, { recursive: true });
+  fs.mkdirSync(outside, { recursive: true });
+  fs.writeFileSync(path.join(outside, "secret.txt"), "secret");
+  const agent = { id: `a${n}`, name: "Eve", folder, full: false };
+  const asks = [];
+  const ctx = { signal: new AbortController().signal, ask: async (req) => (asks.push(req), "deny") };
+  return { root, folder, outside, agent, asks, ctx };
+}
+
+const tool = (s, name, input) => runTool(s.agent, name, input, s.ctx);
+
+test("../ paths ask first", async () => {
+  const s = setup();
+  await assert.rejects(tool(s, "read_file", { path: "../outside/secret.txt" }), /denied/);
+  assert.equal(s.asks.length, 1);
+});
+
+test("absolute paths ask first", async () => {
+  const s = setup();
+  await assert.rejects(tool(s, "read_file", { path: path.join(s.outside, "secret.txt") }), /denied/);
+  assert.equal(s.asks.length, 1);
+});
+
+test("a link to a folder outside asks first", async () => {
+  const s = setup();
+  fs.symlinkSync(s.outside, path.join(s.folder, "link"));
+  await assert.rejects(tool(s, "read_file", { path: "link/secret.txt" }), /denied/);
+  await assert.rejects(tool(s, "write_file", { path: "link/new.txt", content: "x" }), /denied/);
+  assert.equal(s.asks.length, 2);
+  assert.ok(!fs.existsSync(path.join(s.outside, "new.txt")));
+});
+
+test("a link to a file outside asks first", async () => {
+  const s = setup();
+  fs.symlinkSync(path.join(s.outside, "secret.txt"), path.join(s.folder, "s.txt"));
+  await assert.rejects(tool(s, "edit_file", { path: "s.txt", old: "secret", new: "owned" }), /denied/);
+  assert.equal(fs.readFileSync(path.join(s.outside, "secret.txt"), "utf8"), "secret");
+});
+
+test("a dangling link can't write a new file outside", async () => {
+  const s = setup();
+  fs.symlinkSync(path.join(s.outside, "planted.txt"), path.join(s.folder, "dangle"));
+  await assert.rejects(tool(s, "write_file", { path: "dangle", content: "x" }), /denied/);
+  assert.ok(!fs.existsSync(path.join(s.outside, "planted.txt")));
+  assert.equal(s.asks[0]?.target, path.join(s.outside, "planted.txt"));
+});
+
+test("a dangling link to a folder can't make files outside", async () => {
+  const s = setup();
+  fs.symlinkSync(path.join(s.outside, "newdir"), path.join(s.folder, "dd"));
+  await assert.rejects(tool(s, "write_file", { path: "dd/x.txt", content: "x" }), /denied/);
+  assert.ok(!fs.existsSync(path.join(s.outside, "newdir")));
+});
+
+test("a chain of dangling links is followed to the end", async () => {
+  const s = setup();
+  fs.symlinkSync("two", path.join(s.folder, "one"));
+  fs.symlinkSync(path.join(s.outside, "far.txt"), path.join(s.folder, "two"));
+  await assert.rejects(tool(s, "write_file", { path: "one", content: "x" }), /denied/);
+  assert.ok(!fs.existsSync(path.join(s.outside, "far.txt")));
+});
+
+test("a link loop gives an error, not a hang", async () => {
+  const s = setup();
+  fs.symlinkSync("b", path.join(s.folder, "a"));
+  fs.symlinkSync("a", path.join(s.folder, "b"));
+  await assert.rejects(tool(s, "write_file", { path: "a", content: "x" }), /too many links/);
+});
+
+test("lookalike names stay inside", async () => {
+  const s = setup();
+  for (const name of ["..notes", "．．", "%2e%2e"]) {
+    await tool(s, "write_file", { path: `${name}/f.txt`, content: name });
+    assert.equal(fs.readFileSync(path.join(s.folder, name, "f.txt"), "utf8"), name);
+  }
+  assert.equal(s.asks.length, 0);
+});

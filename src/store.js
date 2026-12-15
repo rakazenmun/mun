@@ -26,6 +26,11 @@ export function save(name, data, mode = 0o600) {
   fs.chmodSync(file, mode);
 }
 
+export function within(base, p) {
+  const rel = path.relative(base, p);
+  return rel === "" || (rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel));
+}
+
 export const newId = () => crypto.randomBytes(6).toString("hex");
 
 const state = {
