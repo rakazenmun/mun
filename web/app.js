@@ -2363,6 +2363,9 @@ document.addEventListener("change", async (ev) => {
   }
   if (ev.target.matches("[data-theme]")) {
     Object.assign(app.settings, await api("PATCH", "/api/settings", { theme: ev.target.value }));
+    for (const h of [...plug.hears]) if (h.op === "theme") try {
+      h.fn({ op: "theme", theme: ev.target.value });
+    } catch {}
     return theme();
   }
   if (ev.target.matches("[data-alerts]")) {

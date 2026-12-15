@@ -210,6 +210,7 @@ export default async function (mun) {
     icon: `<circle cx="10" cy="10" r="7"/><circle cx="7.5" cy="8" r="1"/><circle cx="11" cy="6.5" r="1"/><circle cx="13.5" cy="9.5" r="1"/><path d="M10 17a2 2 0 0 1 0-4h1.5"/>`,
     render,
   });
+  mun.on("theme", (p) => p.theme && theme && use(null));
   mun.command({ title: "Theme: mun", hint: "Theme Studio", run: () => use(null) });
   for (const p of presets) mun.command({ title: `Theme: ${p.name}`, hint: "Theme Studio", run: () => use(p) });
   mun.settings({

@@ -1,7 +1,7 @@
 {
   "id": "theme-studio",
   "name": "Theme Studio",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Change every part of how mun looks, with live preview, presets, saved themes and theme files you can share.",
   "author": "mun",
   "access": ["ui", "theme"],
