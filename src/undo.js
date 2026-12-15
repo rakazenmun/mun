@@ -120,8 +120,16 @@ export function lines(id, changeId, n) {
   return { lines: out };
 }
 
+function straight(p) {
+  if (fs.lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink()) return false;
+  let dir = path.dirname(p);
+  while (!fs.existsSync(dir) && path.dirname(dir) !== dir) dir = path.dirname(dir);
+  return fs.realpathSync(dir) === dir;
+}
+
 function undoOne(id, c) {
   for (const f of c.files) {
+    if (!straight(f.path)) throw new Error(`${f.show} is behind a link now, so mun left it alone. Nothing from this change was undone.`);
     if (look(f.path) !== f.after) throw new Error(`${f.show} changed since then, so mun left it alone. Nothing from this change was undone.`);
   }
   const skipped = [];
@@ -131,7 +139,9 @@ function undoOne(id, c) {
     if (f.before === "big") skipped.push(f.show);
     else if (f.before && f.before !== "dir") {
       fs.mkdirSync(path.dirname(f.path), { recursive: true });
-      fs.copyFileSync(path.join(where(id), "blobs", f.before), f.path);
+      if (!straight(f.path)) throw new Error(`${f.show} is behind a link now, so mun stopped.`);
+      fs.rmSync(f.path, { force: true });
+      fs.copyFileSync(path.join(where(id), "blobs", f.before), f.path, fs.constants.COPYFILE_EXCL);
     } else if (f.before === null && f.after !== "dir") fs.rmSync(f.path, { force: true });
   }
   for (const f of order.reverse().filter((f) => f.before === null && f.after === "dir")) {
