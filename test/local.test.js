@@ -28,8 +28,8 @@ http.createServer((req, res) => {
 const pack = fs.mkdtempSync(path.join(os.tmpdir(), "mun-pack-"));
 fs.mkdirSync(path.join(pack, "src", "bin"), { recursive: true });
 fs.writeFileSync(path.join(pack, "src", "bin", "ollama"), fake);
-const asset = process.platform === "darwin" ? "ollama-darwin.tgz" : process.arch === "arm64" ? "ollama-linux-arm64.tgz" : "ollama-linux-amd64.tgz";
-execFileSync("tar", ["-czf", path.join(pack, asset), "-C", path.join(pack, "src"), "bin"]);
+const asset = process.platform === "darwin" ? "ollama-darwin.tgz" : process.arch === "arm64" ? "ollama-linux-arm64.tar.zst" : "ollama-linux-amd64.tar.zst";
+execFileSync("tar", ["-caf", path.join(pack, asset), "-C", path.join(pack, "src"), "bin"]);
 const tgz = fs.readFileSync(path.join(pack, asset));
 const sum = crypto.createHash("sha256").update(tgz).digest("hex");
 const hits = [];

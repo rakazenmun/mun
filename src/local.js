@@ -13,7 +13,7 @@ const release = process.env.MUN_OLLAMA_RELEASE || "https://github.com/ollama/oll
 
 const assets = {
   darwin: "ollama-darwin.tgz",
-  linux: process.arch === "arm64" ? "ollama-linux-arm64.tgz" : "ollama-linux-amd64.tgz",
+  linux: process.arch === "arm64" ? "ollama-linux-arm64.tar.zst" : "ollama-linux-amd64.tar.zst",
   win32: "ollama-windows-amd64.zip",
 };
 
@@ -112,7 +112,12 @@ async function download() {
   fs.rmSync(app, { recursive: true, force: true });
   fs.mkdirSync(app, { recursive: true });
   set({ status: "unpacking" });
-  execFileSync("tar", ["-xf", file, "-C", app]);
+  try {
+    execFileSync("tar", ["-xf", file, "-C", app], { stdio: "pipe" });
+  } catch (err) {
+    fs.rmSync(file, { force: true });
+    throw new Error(asset.endsWith(".zst") ? "Couldn't unpack Ollama. Install zstd (like sudo apt install zstd) and try again." : `Couldn't unpack Ollama. ${String(err.stderr || err.message).trim()}`);
+  }
   fs.rmSync(file, { force: true });
   const bin = installed();
   if (!bin) throw new Error("The Ollama download had no program in it.");
