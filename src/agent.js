@@ -919,7 +919,7 @@ export async function wake(r) {
           if (!easy || signal.aborted) throw err;
           on("break");
           r.cheapOff = r.data.cheap;
-          addEvent(r, { type: "note", text: `The cheap model ${r.data.cheap} failed (${clean(err.message)}), so ${r.data.name} uses ${r.data.model} for every step until you change it.` });
+          addEvent(r, { type: "note", text: `The cheap model ${r.data.cheap} failed, so ${r.data.name} uses ${r.data.model} for every step until you change it. ${clean(explain(err, key, r.data.cheap).line)}` });
           easy = false;
           res = await ask(false);
         }
