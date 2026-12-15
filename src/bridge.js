@@ -30,6 +30,7 @@ export function view() {
 
 // words
 const words = { once: "Allowed once", always: "Allowed always", deny: "Denied" };
+const said = (req, choice) => (req?.kind === "plan" ? (choice === "deny" ? "Not yet" : "Go ahead") : words[choice]);
 
 function askText(r) {
   if (r.kind === "plan") return `${r.agent} has a plan and waits for you:\n\n${r.detail}\n\nReply go ahead or not yet.`;
@@ -71,7 +72,7 @@ export function handle(text, ref) {
     const req = open.find((r) => r.id === ref) || open[0];
     if (req.kind === "plan" && choice === "always") return "Plans take go ahead or not yet.";
     broker.answer(req.id, choice);
-    return `${words[choice]}: ${req.agent}.`;
+    return `${said(req, choice)}: ${req.agent}.`;
   }
   if (/^\/(start|help)\b/.test(body)) return help();
   if (/^\/agents\b/.test(body)) return agentList();
@@ -128,8 +129,9 @@ const telegram = {
       const q = u.callback_query;
       if (String(q.from.id) !== c.owner) return tg(c, "answerCallbackQuery", { callback_query_id: q.id });
       const [id, choice] = String(q.data).split(":");
+      const req = broker.list().find((r) => r.id === id);
       const ok = broker.answer(id, choice);
-      return tg(c, "answerCallbackQuery", { callback_query_id: q.id, text: ok ? words[choice] : "That ask already ended." });
+      return tg(c, "answerCallbackQuery", { callback_query_id: q.id, text: ok ? said(req, choice) : "That ask already ended." });
     }
     const m = u.message;
     if (!m?.text) return;
@@ -293,7 +295,7 @@ async function out(p) {
       }
       if (p.op === "answered" && asks.get(p.id)?.[kind]) {
         const a = asks.get(p.id);
-        await d.ended(c, a[kind], `${askText(a.req).replace(/\n\nReply [^\n]+$/, "")}\n\n${a.req.kind === "plan" ? (p.choice === "deny" ? "Not yet" : "Go ahead") : words[p.choice]}.`);
+        await d.ended(c, a[kind], `${askText(a.req).replace(/\n\nReply [^\n]+$/, "")}\n\n${said(a.req, p.choice)}.`);
       }
     } catch {}
   }

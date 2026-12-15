@@ -125,5 +125,11 @@ test("discord talks only to the owner by DM and takes typed answers", async () =
   assert.equal(await answer, "deny");
   await until(() => calls.some((c) => c.method === "PATCH" && c.body.content.includes("Denied")));
   await until(() => sent("/dc/", "Denied: Builder"));
+
+  const plan = broker.ask(builder, { kind: "plan", target: "1. Fix it", detail: "1. Fix it" });
+  await until(() => sent("/dc/", "has a plan"));
+  dcQueue.push({ id: "22", content: "go ahead", author: { id: "111111111111111111" } });
+  assert.equal(await plan, "once");
+  await until(() => sent("/dc/", "Go ahead: Builder"));
   await api("DELETE", "/api/bridge/discord");
 });
