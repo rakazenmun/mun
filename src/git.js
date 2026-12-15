@@ -30,15 +30,28 @@ export async function setup(agent, repo) {
   const has = await git(top, "branch", "--list", branch);
   if (has) await git(top, "worktree", "add", dir, branch);
   else await git(top, "worktree", "add", "-b", branch, dir);
-  return { repo: top, base, branch, dir };
+  return { repo: top, base, branch, dir: fs.realpathSync(dir) };
+}
+
+const hooks = path.join(home, "no-hooks");
+const safe = () => (fs.mkdirSync(hooks, { recursive: true }), ["-c", "core.fsmonitor=false", "-c", `core.hooksPath=${hooks}`]);
+
+async function genuine(agent) {
+  const dot = path.join(agent.folder, ".git");
+  const stat = fs.lstatSync(dot, { throwIfNoEntry: false });
+  const to = stat?.isFile() && /^gitdir: (.+)$/m.exec(fs.readFileSync(dot, "utf8"))?.[1].trim();
+  const common = await git(agent.git.repo, "rev-parse", "--path-format=absolute", "--git-common-dir");
+  const rel = to && fs.existsSync(to) ? path.relative(fs.realpathSync(path.join(common, "worktrees")), fs.realpathSync(to)) : "..";
+  if (!rel || rel.startsWith("..") || path.isAbsolute(rel) || rel.includes(path.sep)) throw new Error(`${agent.name}'s .git file was changed, so mun didn't commit. Put the branch back with git worktree repair in your repo.`);
 }
 
 export async function commit(agent, message) {
   const dir = agent.folder;
-  await git(dir, "add", "-A");
-  const changed = await git(dir, "diff", "--cached", "--quiet").then(() => false, () => true);
+  await genuine(agent);
+  await git(dir, ...safe(), "add", "-A");
+  const changed = await git(dir, ...safe(), "diff", "--cached", "--quiet").then(() => false, () => true);
   if (!changed) return false;
-  await git(dir, "-c", `user.name=${agent.name} (mun)`, "-c", "user.email=agent@mun.local", "commit", "-q", "--no-verify", "-m", message);
+  await git(dir, ...safe(), "-c", `user.name=${agent.name} (mun)`, "-c", "user.email=agent@mun.local", "commit", "-q", "--no-verify", "-m", message);
   return true;
 }
 
