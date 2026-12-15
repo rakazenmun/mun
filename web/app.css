@@ -322,6 +322,8 @@ a.row:hover { background: var(--fill); }
 .sheet label.check { display: flex; align-items: center; gap: 8px; margin-top: 16px; color: var(--ink); font-size: calc(13px * var(--text)); }
 .sheet label.check input { width: auto; margin: 0; accent-color: var(--blue); }
 .sheet label.check.danger input { accent-color: var(--red); }
+.sheet:has(.share-view) { width: min(760px, 94vw); }
+.share-view { display: block; width: 100%; height: min(44vh, 420px); border: var(--border-w) solid var(--line); border-radius: calc(10px * var(--round)); background: var(--bg); }
 .meta.tags { display: flex; gap: 6px; }
 .sheet .hint.danger { color: var(--red); }
 .tag.danger { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); }

@@ -614,7 +614,7 @@ function replayPage(id) {
   if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
   return `<div class="page">
     <div class="head sticky replay-head"><div><h1>${esc(a.name)} Replay</h1><div class="sub">Step through a run in order, with its thinking and each tool call.</div></div>
-    <div class="tools"><select id="run" class="pick"></select><a class="btn" href="#/agent/${a.id}">Done</a></div>
+    <div class="tools"><select id="run" class="pick"></select><button class="btn" data-act="share-run" data-id="${a.id}">Share</button><a class="btn" href="#/agent/${a.id}">Done</a></div>
     <div class="player" hidden><button class="btn small" data-act="step" data-by="-1">Back</button><button class="btn small blue" data-act="play">Play</button><button class="btn small" data-act="step" data-by="1">Next</button><input type="range" id="step" min="0" value="0"><span class="muted" id="step-line"></span></div></div>
     <div class="feed replay" id="replay"><div class="muted">Loading…</div></div>
   </div>`;
@@ -625,14 +625,54 @@ async function loadReplay(id) {
   app.replay = { id, runs, run: runs.length - 1, step: 0, timer: null };
   const pick = $("#run", main);
   if (!runs.length) return ($("#replay", main).innerHTML = `<div class="empty"><h2>Nothing to replay yet</h2><div>Runs show up here once the agent has worked.</div></div>`);
-  pick.innerHTML = runs.map((r, i) => {
+  pick.innerHTML = runOptions(runs);
+  pick.value = app.replay.run;
+  $(".player", main).hidden = false;
+  showRun(app.replay.run);
+}
+
+function runOptions(runs) {
+  return runs.map((r, i) => {
     const first = r.events.find((e) => e.type === "msg") || r.events[0];
     const what = first.type === "msg" ? `${first.from === "user" ? "You" : nick(first.from)}: ${first.text}` : first.text || first.type;
     return `<option value="${i}">${esc(new Date(r.start).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))} · ${esc(String(what).slice(0, 60))}</option>`;
   }).reverse().join("");
-  pick.value = app.replay.run;
-  $(".player", main).hidden = false;
-  showRun(app.replay.run);
+}
+
+// share
+async function shareSheet(id, run) {
+  const { runs } = await api("GET", `/api/agents/${id}/runs`);
+  if (!runs.length) return toast("Nothing to share yet");
+  app.share = { id, n: 0 };
+  openSheet(`<h2>Share a Run</h2><p>One HTML file anyone can open. Keys and paths outside the folder are taken out.</p>
+  <form data-form="share">
+    <label>Run</label><select name="run">${runOptions(runs)}<option value="all">All recent runs</option></select>
+    <label class="check"><input type="checkbox" name="thinking" checked>Thinking</label>
+    <label class="check"><input type="checkbox" name="output" checked>Tool output</label>
+    <label>Preview</label><iframe class="share-view" sandbox title="Preview"></iframe>
+    <div class="hint share-hid"></div>
+    <div class="err" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue" disabled>Save</button></div>
+  </form>`);
+  $('select[name="run"]', sheet).value = String(run ?? runs.length - 1);
+  sharePreview();
+}
+
+async function sharePreview() {
+  const form = $('form[data-form="share"]', sheet);
+  if (!form) return;
+  const n = ++app.share.n;
+  const save = $("button.blue", form);
+  save.disabled = true;
+  const run = form.elements.run.value;
+  const out = await api("POST", `/api/agents/${app.share.id}/share`, { run: run === "all" ? "all" : Number(run), thinking: form.elements.thinking.checked, output: form.elements.output.checked });
+  if (n !== app.share.n || !form.isConnected) return;
+  app.share.out = out;
+  $(".share-view", form).srcdoc = out.html;
+  const { keys, paths } = out.hidden;
+  const parts = [keys && `${keys} ${keys === 1 ? "key" : "keys"}`, paths && `${paths} ${paths === 1 ? "path" : "paths"}`].filter(Boolean);
+  $(".share-hid", form).textContent = parts.length ? `Taken out: ${parts.join(", ")}` : "";
+  save.disabled = false;
 }
 
 function showRun(i) {
@@ -1938,6 +1978,7 @@ document.addEventListener("click", async (ev) => {
       a.click();
       URL.revokeObjectURL(a.href);
     }
+    else if (act === "share-run") await shareSheet(id, app.view?.endsWith("/replay") && app.replay?.id === id ? app.replay.run : undefined);
     else if (act === "clear") {
       if (confirm("Clear this agent's history and live view? Its folder stays.")) await api("POST", `/api/agents/${id}/clear`);
     } else if (act === "del-agent") {
@@ -2072,6 +2113,7 @@ document.addEventListener("change", (ev) => {
   if (ev.target.name === "tpl") return agentSheet(null, null, app.templates.find((t) => t.id === ev.target.value));
   if (ev.target.name === "keyId" && ev.target.form?.dataset.form === "router") return routerModels(ev.target.value);
   if (ev.target.id === "run") return showRun(Number(ev.target.value));
+  if (ev.target.form?.dataset.form === "share") return sharePreview().catch((e) => showErr(e.message));
   if (ev.target.name === "keyId" && ev.target.form?.dataset.form === "team") return teamModel(ev.target.value);
   if (ev.target.name === "file" && ev.target.form?.dataset.form === "import") {
     const file = ev.target.files[0];
@@ -2159,6 +2201,15 @@ document.addEventListener("submit", async (ev) => {
       if (data.at) data.at = new Date(data.at).toISOString();
       await api("POST", `/api/agents/${app.live.id}/schedules`, data);
       closeSheet();
+    } else if (kind === "share") {
+      const { name, html, at } = app.share.out;
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+      a.download = `${name} run ${new Date(at).toISOString().slice(0, 10)}.html`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      closeSheet();
+      toast("Saved");
     } else if (kind === "note") {
       await api("POST", `/api/agents/${app.live.id}/memory`, { note: data.note });
       form.reset();
@@ -2208,7 +2259,7 @@ document.addEventListener("submit", async (ev) => {
 // menu
 function actions(id, x, y) {
   const box = document.getElementById("menu");
-  box.innerHTML = `<button data-act="edit-agent" data-id="${id}">Edit…</button><button data-act="save-tpl" data-id="${id}">Save as Template…</button><button data-act="export" data-id="${id}">Export Chat</button><button data-act="clear" data-id="${id}">Clear</button><hr><button class="red" data-act="del-agent" data-id="${id}">Delete</button>`;
+  box.innerHTML = `<button data-act="edit-agent" data-id="${id}">Edit…</button><button data-act="save-tpl" data-id="${id}">Save as Template…</button><button data-act="export" data-id="${id}">Export Chat</button><button data-act="share-run" data-id="${id}">Share Run…</button><button data-act="clear" data-id="${id}">Clear</button><hr><button class="red" data-act="del-agent" data-id="${id}">Delete</button>`;
   box.hidden = false;
   box.style.left = Math.min(x, innerWidth - box.offsetWidth - 8) + "px";
   box.style.top = Math.min(y, innerHeight - box.offsetHeight - 8) + "px";
