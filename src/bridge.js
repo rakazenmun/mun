@@ -280,7 +280,7 @@ async function out(p) {
     if (!c?.owner || !c.chat) continue;
     const d = drivers[kind];
     try {
-      if (p.op === "chat" && p.msg.to === "user" && p.msg.from !== "user") {
+      if (p.op === "chat" && (p.msg.to === "user" || p.msg.to === "everyone") && p.msg.from !== "user") {
         const many = store.listProjects().length > 1;
         const where = many ? ` (${store.getProject(p.msg.project)?.name || p.msg.project})` : "";
         await d.say(c, `${p.msg.from}${where}: ${p.msg.text}`);

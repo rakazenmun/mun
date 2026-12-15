@@ -86,6 +86,8 @@ test("telegram pairs by code, routes messages and answers asks", async () => {
 
   send({ op: "chat", msg: { from: "Builder", to: "user", text: "All green", project: "main" } });
   await until(() => sent("/tg/", "Builder: All green"));
+  send({ op: "chat", msg: { from: "Builder", to: "everyone", text: "Done for the room", project: "main" } });
+  await until(() => sent("/tg/", "Builder: Done for the room"));
 
   const answer = broker.ask(builder, { kind: "command", target: "rm -rf build", reason: "clean up" });
   await until(() => calls.some((c) => c.url.endsWith("sendMessage") && c.body.reply_markup && c.body.text.includes("rm -rf build")));
