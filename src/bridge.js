@@ -115,6 +115,7 @@ const telegram = {
         await sleep(wait() ? 5000 : 50);
         continue;
       }
+      if (c.error) note("telegram", "");
       if (!wait() && !list.length) await sleep(20);
       for (const u of list) {
         offset = u.update_id + 1;
@@ -195,6 +196,7 @@ const discord = {
         if (run.on) note("discord", err.message);
         return null;
       });
+      if (list && c.error) note("discord", "");
       for (const m of (list || []).sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1))) {
         c.after = m.id;
         if (m.author?.id !== c.owner) continue;

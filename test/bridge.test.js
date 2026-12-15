@@ -14,6 +14,7 @@ const calls = [];
 const tgQueue = [];
 const dcQueue = [];
 let mid = 100;
+let tgDown = false;
 const fake = http.createServer((req, res) => {
   let data = "";
   req.on("data", (c) => (data += c));
@@ -25,6 +26,7 @@ const fake = http.createServer((req, res) => {
     if (req.url.startsWith("/tg/")) {
       const m = req.url.split("/").pop();
       if (m === "getMe") return ok({ ok: true, result: { username: "mun_bot" } });
+      if (m === "getUpdates" && tgDown) return res.writeHead(502).end(JSON.stringify({ ok: false, description: "Bad Gateway" }));
       if (m === "getUpdates") return ok({ ok: true, result: tgQueue.splice(0) });
       if (m === "sendMessage") return ok({ ok: true, result: { message_id: ++mid } });
       return ok({ ok: true, result: true });
@@ -100,6 +102,11 @@ test("telegram pairs by code, routes messages and answers asks", async () => {
 
   tgQueue.push({ update_id: 6, message: { text: "/agents", from: { id: 7 }, chat: { id: 70 } } });
   await until(() => sent("/tg/", "Builder: "));
+
+  tgDown = true;
+  await until(() => store.load("bridge.json", {}).telegram?.error === "Bad Gateway");
+  tgDown = false;
+  await until(() => store.load("bridge.json", {}).telegram?.error === "");
   await api("DELETE", "/api/bridge/telegram");
 });
 
