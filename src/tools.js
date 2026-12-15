@@ -167,9 +167,9 @@ function put(spot, data) {
   }
 }
 
-async function gate(ctx, spot, reason, what) {
+async function gate(ctx, spot, reason, act, what) {
   if (spot.inside) return;
-  const res = await ctx.ask({ kind: "path", target: spot.full, reason, detail: what });
+  const res = await ctx.ask({ kind: "path", target: spot.full, act, reason, detail: what });
   if (res !== "allow") throw new Error(`The user denied access to ${spot.full}.`);
 }
 
@@ -287,7 +287,7 @@ export async function runTool(agent, name, input, ctx) {
 
   if (name === "list_files") {
     const spot = resolve(folder, input.path);
-    await gate(ctx, spot, input.reason, "list this folder");
+    await gate(ctx, spot, input.reason, "list", "list this folder");
     still(spot);
     const out = [];
     walk(spot.full, "", 3, out);
@@ -296,13 +296,13 @@ export async function runTool(agent, name, input, ctx) {
 
   if (name === "read_file") {
     const spot = resolve(folder, input.path);
-    await gate(ctx, spot, input.reason, "read this file");
+    await gate(ctx, spot, input.reason, "read", "read this file");
     return { output: cut(docs.isDoc(spot.full) ? await docs.text(spot.full, grab(spot)) : grab(spot).toString("utf8")), label: spot.show };
   }
 
   if (name === "write_file") {
     const spot = resolve(folder, input.path);
-    await gate(ctx, spot, input.reason, "write this file");
+    await gate(ctx, spot, input.reason, "write", "write this file");
     const had = fs.existsSync(spot.full);
     const done = track(agent, "write_file", spot.show, spot.full, spot.show);
     put(spot, input.content);
@@ -313,7 +313,7 @@ export async function runTool(agent, name, input, ctx) {
 
   if (name === "edit_file") {
     const spot = resolve(folder, input.path);
-    await gate(ctx, spot, input.reason, "edit this file");
+    await gate(ctx, spot, input.reason, "write", "edit this file");
     const text = grab(spot).toString("utf8");
     if (!input.old) throw new Error("old is empty. Copy the exact text to replace from the file.");
     const hits = text.split(input.old).length - 1;
@@ -328,7 +328,7 @@ export async function runTool(agent, name, input, ctx) {
   if (name === "delete_file") {
     const spot = resolve(folder, input.path);
     if (spot.inside && spot.show === ".") throw new Error("You can't delete your own folder.");
-    await gate(ctx, spot, input.reason, "delete this");
+    await gate(ctx, spot, input.reason, "delete", "delete this");
     still(spot);
     const stat = fs.statSync(spot.full);
     const done = track(agent, "delete_file", spot.show, spot.full, spot.show);

@@ -862,7 +862,7 @@ export async function wake(r) {
         log(r, { ...entry, answer: "allowed, full access" });
         return "allow";
       }
-      if (broker.allowed(r.data, req.kind, req.target)) {
+      if (broker.allowed(r.data, req.kind, req.target, req.act)) {
         log(r, { ...entry, answer: "allowed always" });
         return "allow";
       }

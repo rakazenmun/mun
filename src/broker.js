@@ -1,24 +1,22 @@
-import path from "node:path";
 import * as store from "./store.js";
 import { send } from "./bus.js";
 
 const pending = new Map();
 
-function covered(rule, kind, target) {
+const reads = ["list", "read"];
+
+function covered(rule, kind, target, act) {
   if (rule.kind !== kind) return false;
-  if (kind === "path") {
-    const rel = path.relative(rule.target, target);
-    return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
-  }
+  if (kind === "path") return (rule.act ? rule.act === act : reads.includes(act)) && store.within(rule.target, target);
   return rule.target === target;
 }
 
-export function allowed(agent, kind, target) {
-  return store.rulesFor(agent.id).some((r) => covered(r, kind, target));
+export function allowed(agent, kind, target, act) {
+  return store.rulesFor(agent.id).some((r) => covered(r, kind, target, act));
 }
 
-export function ask(agent, { kind, target, reason, detail }) {
-  const req = { id: store.newId(), agentId: agent.id, agent: agent.name, kind, target, reason: reason || "", detail: detail || "", at: Date.now() };
+export function ask(agent, { kind, target, act, reason, detail }) {
+  const req = { id: store.newId(), agentId: agent.id, agent: agent.name, kind, target, act, reason: reason || "", detail: detail || "", at: Date.now() };
   return new Promise((resolve) => {
     pending.set(req.id, { req, resolve });
     send({ op: "request", request: req });
@@ -30,7 +28,7 @@ export function answer(id, choice) {
   if (!item) return false;
   pending.delete(id);
   const { req, resolve } = item;
-  if (choice === "always") store.addRule(req.agentId, { kind: req.kind, target: req.target, at: Date.now() });
+  if (choice === "always") store.addRule(req.agentId, { kind: req.kind, target: req.target, ...(req.act && { act: req.act }), at: Date.now() });
   send({ op: "answered", id, choice });
   resolve(choice);
   return true;

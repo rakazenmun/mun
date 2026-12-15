@@ -311,7 +311,7 @@ function filesHtml(files, fresh = new Set()) {
 function rulesHtml(rules) {
   if (!rules.length) return `<div class="muted">Nothing yet. "Allow always" answers show up here.</div>`;
   const kinds = { path: "Path", web: "Site", command: "Command", open: "Open links" };
-  return rules.map((r, i) => `<div class="rule"><div class="what"><div class="kind">${kinds[r.kind]}</div><div class="mono val" data-act="expand" title="${esc(short(r.target))}">${esc(short(r.target))}</div></div><button class="link" data-act="drop-rule" data-i="${i}">Remove</button></div>`).join("");
+  return rules.map((r, i) => `<div class="rule"><div class="what"><div class="kind">${kinds[r.kind]}${r.act ? ` · ${r.act}` : ""}</div><div class="mono val" data-act="expand" title="${esc(short(r.target))}">${esc(short(r.target))}</div></div><button class="link" data-act="drop-rule" data-i="${i}">Remove</button></div>`).join("");
 }
 
 const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
