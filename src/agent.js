@@ -360,13 +360,21 @@ function size(n) {
 function save(r, msg) {
   return (msg.files || []).map((f) => {
     if (f.image || f.path) return f;
-    const dir = path.join(r.data.folder, "attachments");
+    const top = fs.realpathSync(r.data.folder);
+    const plain = (d) => {
+      const stat = fs.lstatSync(d, { throwIfNoEntry: false });
+      return !stat || (stat.isDirectory() && !stat.isSymbolicLink());
+    };
+    let sub = "attachments";
+    for (let n = 2; !plain(path.join(top, sub)); n++) sub = `attachments-${n}`;
+    const dir = path.join(top, sub);
     fs.mkdirSync(dir, { recursive: true });
+    if (fs.realpathSync(dir) !== dir) throw new Error("The attachments folder moved while mun was saving into it.");
     const ext = path.extname(f.name);
     let name = f.name;
-    for (let n = 2; fs.existsSync(path.join(dir, name)); n++) name = `${path.basename(f.name, ext)}-${n}${ext}`;
-    fs.copyFileSync(store.getUpload(f.id).file, path.join(dir, name));
-    return { ...f, path: `attachments/${name}` };
+    for (let n = 2; fs.lstatSync(path.join(dir, name), { throwIfNoEntry: false }); n++) name = `${path.basename(f.name, ext)}-${n}${ext}`;
+    fs.copyFileSync(store.getUpload(f.id).file, path.join(dir, name), fs.constants.COPYFILE_EXCL);
+    return { ...f, path: `${sub}/${name}` };
   });
 }
 
