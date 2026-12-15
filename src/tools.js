@@ -307,8 +307,9 @@ export async function runTool(agent, name, input, ctx) {
     const done = track(agent, "write_file", spot.show, spot.full, spot.show);
     put(spot, input.content);
     done();
-    const lines = input.content.split("\n").length;
-    return { output: `${had ? "Replaced" : "Created"} ${spot.show} (${lines} lines).`, label: spot.show, note: `${had ? "edit" : "new"} · ${lines} lines`, files: true };
+    const n = input.content.split("\n").length;
+    const lines = `${n} line${n === 1 ? "" : "s"}`;
+    return { output: `${had ? "Replaced" : "Created"} ${spot.show} (${lines}).`, label: spot.show, note: `${had ? "edit" : "new"} · ${lines}`, files: true };
   }
 
   if (name === "edit_file") {
