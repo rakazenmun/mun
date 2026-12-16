@@ -23,6 +23,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: git config --global user.name ci && git config --global user.email ci@localhost
       - run: npm test
 
   app:
@@ -42,7 +43,7 @@ jobs:
           cache: npm
       - run: npm ci
       - if: runner.os == 'Linux'
-        run: xvfb-run -a npm run test:app
+        run: xvfb-run -a -s "-screen 0 1440x900x24" npm run test:app
       - if: runner.os != 'Linux'
         run: npm run test:app
       - if: failure()
