@@ -35,6 +35,12 @@ const extra = `
 .atts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .atts span { font-size: calc(12px * var(--text)); color: var(--ink2); background: var(--fill); border-radius: calc(8px * var(--round)); padding: 3px 8px; }
 .copy { display: none; }
+.turn { display: flex; flex-direction: column; gap: 6px; }
+.turn .steps { display: flex; flex-direction: column; gap: 6px; }
+.turn.side-1 { align-items: flex-end; }
+.turn.side-1 .ev-msg, .turn.side-1 .steps { align-self: flex-end; }
+.turn.side-1 .bubble { background: color-mix(in srgb, var(--blue) 14%, var(--fill)); }
+.feed.debate { gap: 16px; }
 .mine .bubble { background: var(--bubble-me); color: var(--bubble-me-ink); }
 .foot { margin-top: 36px; padding-top: 14px; border-top: var(--border-w) solid var(--line); text-align: center; font-size: calc(12.5px * var(--text)); color: var(--ink2); }
 .foot a { color: var(--blue); text-decoration: none; font-weight: 600; }
@@ -45,11 +51,10 @@ function icon() {
   return `data:image/svg+xml;base64,${fs.readFileSync(path.join(web, "icon.svg")).toString("base64")}`;
 }
 
-function cleaner(folder) {
+function cleaner(folders) {
   const hid = { keys: 0, paths: 0 };
   const secrets = store.secrets().filter((s) => s.length > 6).sort((a, b) => b.length - a.length);
   const places = [...new Set([store.home, os.homedir()])].filter((p) => p && p.length > 1).sort((a, b) => b.length - a.length);
-  const base = path.basename(folder);
   const swap = (s, from, to, kind) => {
     const parts = s.split(from);
     hid[kind] += parts.length - 1;
@@ -59,7 +64,7 @@ function cleaner(folder) {
     let s = String(text ?? "");
     for (const k of secrets) s = swap(s, k, "[key hidden]", "keys");
     for (const re of keyish) s = s.replace(re, () => (hid.keys++, "[key hidden]"));
-    for (const f of [folder, folder.replaceAll("\\", "/")]) s = swap(s, f, base, "paths");
+    for (const folder of folders) for (const f of [folder, folder.replaceAll("\\", "/")]) s = swap(s, f, path.basename(folder), "paths");
     for (const p of places) {
       for (const f of [p, p.replaceAll("\\", "/")]) {
         s = s.replace(new RegExp(f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[^\\s\"'`<>()\\]]*", "g"), () => (hid.paths++, "[path hidden]"));
@@ -97,12 +102,20 @@ function item(e, me, hide, opts) {
 
 export function page(agent, events, opts = {}) {
   opts = { thinking: opts.thinking !== false, output: opts.output !== false };
-  const { hide, hid } = cleaner(agent.folder);
+  const { hide, hid } = cleaner([agent.folder]);
   const body = events.map((e) => item(e, agent.name, hide, opts)).filter(Boolean).join("\n");
   const start = events[0]?.at || Date.now();
   const when = new Date(start).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
   const title = `${agent.name} · ${when}`;
-  const html = `<!doctype html>
+  const html = shell(title, `<div class="top"><img src="${icon()}" alt=""><div><h1>${esc(agent.name)}</h1><div class="sub">${esc(hide(agent.model))} · ${esc(when)}</div></div></div>
+<div class="feed">
+${body}
+</div>`);
+  return { name: agent.name, html, hidden: hid, at: start };
+}
+
+function shell(title, inner) {
+  return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -116,14 +129,29 @@ ${css()}
 </head>
 <body>
 <div class="wrap">
-<div class="top"><img src="${icon()}" alt=""><div><h1>${esc(agent.name)}</h1><div class="sub">${esc(hide(agent.model))} · ${esc(when)}</div></div></div>
-<div class="feed">
-${body}
-</div>
+${inner}
 <div class="foot">Made with <a href="${repo}">mun</a></div>
 </div>
 </body>
 </html>
 `;
-  return { name: agent.name, html, hidden: hid, at: start };
+}
+
+export function debate(d, opts = {}) {
+  opts = { thinking: opts.thinking !== false, output: opts.output !== false };
+  const { hide, hid } = cleaner(d.sides.map((s) => s.folder).filter(Boolean));
+  const names = Object.fromEntries(d.sides.map((s) => [s.id, s.name]));
+  const body = d.entries.map((e) => {
+    if (e.kind === "user") return `<div class="ev-msg mine"><div class="who">You</div><div class="bubble md">${md(hide(e.text))}</div></div>`;
+    const i = d.sides.findIndex((s) => s.id === e.agentId);
+    const steps = e.steps.map((x) => item(x, names[e.agentId], hide, opts)).filter(Boolean).join("\n");
+    return `<div class="turn side-${i}">${steps ? `<div class="steps">${steps}</div>` : ""}<div class="ev-msg"><div class="who"><b>${esc(e.by)}</b> · Round ${e.round}</div><div class="bubble md">${md(hide(e.text))}</div></div></div>`;
+  }).join("\n");
+  const when = new Date(d.at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
+  const vs = d.sides.map((s) => `<b>${esc(s.name)}</b> ${esc(hide(s.side))}`).join(" vs ");
+  const html = shell(`Debate · ${hide(d.question).slice(0, 80)}`, `<div class="top"><img src="${icon()}" alt=""><div><h1>${esc(hide(d.question))}</h1><div class="sub">${vs} · ${esc(when)}</div></div></div>
+<div class="feed debate">
+${body}
+</div>${d.why ? `\n<div class="ev-note">${esc(hide(d.why))}</div>` : ""}`);
+  return { name: "Debate", html, hidden: hid, at: d.at };
 }

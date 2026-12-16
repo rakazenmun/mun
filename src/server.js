@@ -315,6 +315,7 @@ export function start({ port = 4747 } = {}) {
     }],
     ["POST", /^\/api\/debates$/, (b) => debate.start({ ...b, project: store.getProject(b.project) ? b.project : store.current() })],
     ["POST", /^\/api\/debates\/(\w+)\/stop$/, (b, id) => debate.stop(id)],
+    ["POST", /^\/api\/debates\/(\w+)\/share$/, (b, id) => share.debate(debate.get(id), { thinking: b.thinking, output: b.output })],
     ["GET", /^\/api\/agents\/(\w+)\/log$/, (b, id) => {
       if (!agents.get(id)) throw new Error("No such agent.");
       return agents.readLog(id);
