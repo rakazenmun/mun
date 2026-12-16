@@ -56,13 +56,15 @@ function span(ms) {
 
 const left = (until) => `<span data-until="${until}">${span(until - Date.now())}</span>`;
 
-function ago(at) {
+function since(at) {
   const s = Math.round((Date.now() - at) / 1000);
   if (s < 60) return "now";
   if (s < 3600) return `${Math.floor(s / 60)}m`;
   if (s < 86400) return `${Math.floor(s / 3600)}h`;
   return new Date(at).toLocaleDateString();
 }
+
+const ago = (at) => `<span data-at="${at}">${since(at)}</span>`;
 
 const agentById = (id) => app.agents.find((a) => a.id === id);
 const inHere = (x) => (x.project || "main") === app.project;
@@ -2236,6 +2238,10 @@ setInterval(() => {
   for (const el of document.querySelectorAll("[data-until]")) {
     const ms = el.dataset.until - Date.now();
     el.textContent = ms > 0 ? span(ms) : "now";
+  }
+  for (const el of document.querySelectorAll("[data-at]")) {
+    const text = since(Number(el.dataset.at));
+    if (el.textContent !== text) el.textContent = text;
   }
 }, 1000);
 
