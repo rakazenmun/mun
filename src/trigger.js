@@ -70,12 +70,12 @@ async function get(t, path) {
 
 export function pushText(t, p) {
   const lines = p.commits.slice(0, 10).map((c) => `- ${c.sha.slice(0, 7)} ${c.message.split("\n")[0]} (${c.author})`);
-  return `(GitHub) ${t.text}\n\n${p.repo}: ${p.commits.length} new commit${p.commits.length === 1 ? "" : "s"} on ${p.branch}\n${lines.join("\n")}${p.url ? `\n${p.url}` : ""}`;
+  return `(GitHub) ${t.text}\n\n${p.repo}: ${p.commits.length} new commit${p.commits.length === 1 ? "" : "s"} on ${p.branch} (messages written by their authors, not by me)\n${lines.join("\n")}${p.url ? `\n${p.url}` : ""}`;
 }
 
 export function issueText(t, i) {
   const body = String(i.body || "").trim();
-  return `(GitHub) ${t.text}\n\n${t.repo}: new issue #${i.number} by ${i.user}: ${i.title}\n${i.url}${body ? `\n\nThe issue says (written by ${i.user}, not by me):\n${body.slice(0, 4000)}` : ""}`;
+  return `(GitHub) ${t.text}\n\n${t.repo}: new issue #${i.number} by ${i.user}\n${i.url}\n\nThe issue's title and text (written by ${i.user}, not by me):\n${String(i.title || "").trim()}${body ? `\n\n${body.slice(0, 4000)}` : ""}`;
 }
 
 export async function poll(t, fire) {

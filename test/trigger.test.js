@@ -50,8 +50,8 @@ test("polling fires on new commits and issues, not on the first look", async () 
   await trigger.tick(fire);
   assert.equal(fired.length, 2);
   assert.match(fired[0], /^\(GitHub\) Run the tests/);
-  assert.match(fired[0], /2 new commits on the main branch\n- ccc1111 third \(ann\)\n- ddd1111 fourth \(ann\)/);
-  assert.match(fired[1], /new issue #5 by bob: Crash on start/);
+  assert.match(fired[0], /2 new commits on the main branch \(messages written by their authors, not by me\)\n- ccc1111 third \(ann\)\n- ddd1111 fourth \(ann\)/);
+  assert.match(fired[1], /new issue #5 by bob\n[^\n]*\n\nThe issue's title and text \(written by bob, not by me\):\nCrash on start/);
   assert.match(fired[1], /written by bob, not by me/);
   assert.equal(store.listTriggers()[0].seenSha, "ddd1111");
 });
@@ -73,7 +73,7 @@ test("webhooks need the right signature", () => {
   assert.equal(trigger.hook(t.id, { "x-hub-signature-256": "sha256=bad", "x-github-event": "issues" }, body, () => fired.push(1)), 401);
   assert.equal(trigger.hook("nope", {}, body, () => {}), 404);
   assert.equal(trigger.hook(t.id, { "x-hub-signature-256": sig, "x-github-event": "issues" }, body, (x, text) => fired.push(text)), 200);
-  assert.match(fired[0], /new issue #9 by z: Hi/);
+  assert.match(fired[0], /new issue #9 by z\n[^\n]*\n\nThe issue's title and text \(written by z, not by me\):\nHi/);
   assert.equal(trigger.hook(t.id, { "x-hub-signature-256": sig, "x-github-event": "push" }, body, () => fired.push(2)), 200);
   assert.equal(fired.length, 1);
 });
