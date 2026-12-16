@@ -97,6 +97,9 @@
       "synopsis": "AI agents in walled folders",
       "syncDesktopName": true
     },
+    "deb": {
+      "appArmorProfile": "build/apparmor-profile.tpl"
+    },
     "dmg": {
       "title": "mun"
     },
@@ -107,6 +110,7 @@
         "owner": "rakazenmun",
         "repo": "mun"
       }
-    ]
+    ],
+    "afterPack": "build/after-pack.cjs"
   }
 }
