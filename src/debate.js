@@ -44,10 +44,10 @@ function ask(d, again = false) {
     ? `[debate] It's still your turn. Send ${part} with send_message to user.`
     : [
         `[debate] The user started a debate. Question: ${d.question}`,
-        `You argue: ${me.side}. ${nameOf(them)} argues: ${them.side}.`,
+        `You argue: ${me.side}. ${nameOf(them)} argues: ${them.side}. Argue only for your side, even if you'd pick the other one, and never switch sides.`,
         `Round ${round} of ${d.rounds}. Give ${part}.`,
         ...fresh,
-        `Send it with send_message to user, and mun passes it to ${nameOf(them)}. Stay on your side even if you'd pick the other one. Answer their points directly and keep it under 200 words.`,
+        `Send it with send_message to user, and mun passes it to ${nameOf(them)}. Answer their points directly and keep it under 200 words. Remember, you argue: ${me.side}.`,
       ].join("\n\n");
   const at = agents.tell(me.id, text, { debate: d.id });
   if (!again) d.from = at;
