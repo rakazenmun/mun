@@ -310,6 +310,16 @@ test("named agents wake on their own, the lead only when it's unclear, the other
   assert.equal(back.to, "user");
   assert.equal(back.room, true);
   assert.equal((await api("GET", "/api/router")).body.log.length, routed);
+
+  mock.queue.check = (body) => {
+    const names = [...body.messages[0].content.matchAll(/^- (\w+)/gm)].map((m) => m[1]);
+    return JSON.stringify(Object.fromEntries(names.map((n) => [n, { step_in: n === "Builder", reason: n === "Builder" ? "code" : "no" }])));
+  };
+  mock.queue.by = { Builder: [[{ tool: "send_message", input: { to: "user", text: "on it" } }]], Planner: [[{ tool: "send_message", input: { to: "user", text: "mine" } }]] };
+  const job = (await api("POST", "/api/tasks", { title: "fix the build", to: "everyone" })).body;
+  await until(async () => (await api("GET", "/api/state")).body.tasks.find((t) => t.id === job.id).to === "Builder");
+  const named = (await api("POST", "/api/tasks", { title: "planner, write the plan", to: "everyone" })).body;
+  await until(async () => (await api("GET", "/api/state")).body.tasks.find((t) => t.id === named.id).to === "Planner");
   mock.queue.by = {};
 });
 

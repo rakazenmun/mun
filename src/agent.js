@@ -331,13 +331,14 @@ export function tell(id, text, extra = {}) {
   return at;
 }
 
-export function post({ from, to, text, hop = 0, room = false, files = [], project = "main" }) {
+export function post({ from, to, text, hop = 0, room = false, files = [], project = "main", task }) {
   const target = who(to, project);
   if (!target) return null;
   const took = hook?.({ from, to: target, text: String(text), files, project });
   if (took) return took;
   const msg = { id: store.newId(), from, to: target, text: String(text), hop, at: Date.now(), room: room || target === "everyone", project };
   if (files.length) msg.files = files.map((f) => ({ id: f.id, name: f.name, type: f.type, size: f.size, image: f.image }));
+  if (task) msg.task = task;
   store.pushChat(msg);
   send({ op: "chat", msg });
   if (target === "everyone" && from === "user") {
@@ -348,6 +349,7 @@ export function post({ from, to, text, hop = 0, room = false, files = [], projec
       for (const m of r.heard.splice(0)) deliver(r, m, true);
       deliver(r, msg);
     }
+    if (called.length === 1) claim(msg, called[0]);
     const others = all.filter((r) => !called.includes(r));
     for (const r of others) hear(r, msg);
     if (!called.length) route(msg, others);
@@ -462,6 +464,11 @@ function parse(text) {
   return null;
 }
 
+function claim(msg, r) {
+  if (!msg.task || !store.listTasks().some((t) => t.id === msg.task && t.to === "everyone")) return;
+  send({ op: "task", task: store.updateTask(msg.task, { to: r.data.name }) });
+}
+
 function join(r, reason) {
   log(r, { kind: "join", text: `Router: steps in. ${reason}` });
   addEvent(r, { type: "note", text: `Stepped in: ${reason}` });
@@ -505,6 +512,7 @@ async function decide(msg, list) {
         entry.decisions.push({ name: r.data.name, yes: go.includes(r), reason: go.includes(r) ? why : "The router's answer wasn't readable." });
         if (go.includes(r)) join(r, why);
       }
+      if (go.length === 1) claim(msg, go[0]);
       return;
     }
     for (const r of list) {
@@ -518,6 +526,8 @@ async function decide(msg, list) {
       }
       join(r, reason);
     }
+    const picked = list.filter((r) => entry.decisions.find((d) => d.name === r.data.name)?.yes);
+    if (picked.length === 1) claim(msg, picked[0]);
   } catch (err) {
     const { key, model } = await routerFor(msg.project).catch(() => ({ key: { provider: "?" }, model: "" }));
     const why = explain(err, key, model);
@@ -672,7 +682,7 @@ export function addTask({ title, notes, to, by = "user", hop = 0, project = "mai
   if (target === null) throw new Error(`No one is called '${to}'.`);
   const task = store.addTask({ title, notes: String(notes || "").trim(), to: target === "user" ? "" : target, by, project });
   send({ op: "task", task });
-  if (task.to) post({ from: by, to: task.to, text: `New task #${task.id}: ${title}${task.notes ? `\n${task.notes}` : ""}`, hop, project });
+  if (task.to) post({ from: by, to: task.to, text: `New task #${task.id}: ${title}${task.notes ? `\n${task.notes}` : ""}`, hop, project, task: task.id });
   return task;
 }
 
@@ -690,7 +700,7 @@ export function changeTask(id, patch, by = "user", hop = 0) {
   }
   const task = store.updateTask(old.id, clean);
   send({ op: "task", task });
-  if (task.to && task.to !== was) post({ from: by, to: task.to, text: `Task #${task.id} is yours now: ${task.title}${task.notes ? `\n${task.notes}` : ""}`, hop, project: old.project || "main" });
+  if (task.to && task.to !== was) post({ from: by, to: task.to, text: `Task #${task.id} is yours now: ${task.title}${task.notes ? `\n${task.notes}` : ""}`, hop, project: old.project || "main", task: task.id });
   return task;
 }
 
