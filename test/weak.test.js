@@ -92,7 +92,7 @@ test("the router reads a bare list, uses a schema and falls back when it can't r
   await api("POST", "/api/chat", { to: "everyone", text: "fix the bug" });
   await until(async () => (await state()).chat.some((m) => m.text === "coder again") && (await idle(coder)) && (await idle(lead)));
   const ask = mock.seen.find((s) => s.url === "/api/chat" && !s.body.stream && JSON.stringify(s.body.messages).includes("everyone:\\nfix the bug")).body;
-  assert.deepEqual(ask.format.properties.agents.items.properties.name.enum, ["Doall", "Coder"]);
+  assert.deepEqual(ask.format.required, ["Doall", "Coder"]);
   const fixed = (await api("GET", "/api/router")).log.find((e) => e.text === "fix the bug").decisions;
   assert.deepEqual(fixed.map((d) => d.yes), [false, true]);
 
@@ -108,6 +108,16 @@ test("the router reads a bare list, uses a schema and falls back when it can't r
   await until(async () => (await state()).chat.some((m) => m.from === "Doall" && m.text === "lead here"));
   assert.match((await api("GET", "/api/router")).log.find((e) => e.text === "anyone around?").error, /so the lead steps in/);
   await until(() => idle(lead));
+  mock.queue.check = () => "NO";
+});
+
+test("the router reads an answer keyed by agent name", async () => {
+  mock.queue.check = () => '{"Doall":{"step_in":false,"reason":"Not mine."},"Coder":{"step_in":true,"reason":"Code."}}';
+  mock.queue.ollama.push([{ tool: "send_message", input: { to: "user", text: "keyed" } }]);
+  await api("POST", "/api/chat", { to: "everyone", text: "patch the parser" });
+  await until(async () => (await state()).chat.some((m) => m.text === "keyed") && (await idle(coder)) && (await idle(lead)));
+  const got = (await api("GET", "/api/router")).log.find((e) => e.text === "patch the parser").decisions;
+  assert.deepEqual(got.map((d) => [d.name, d.yes]), [["Doall", false], ["Coder", true]]);
   mock.queue.check = () => "NO";
 });
 

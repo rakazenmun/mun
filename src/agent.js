@@ -445,6 +445,8 @@ function parse(text) {
       const d = JSON.parse(m[0]);
       const list = Array.isArray(d) ? d : d.agents;
       if (Array.isArray(list)) return list;
+      const keyed = Object.entries(d.agents || d).filter(([, v]) => v && typeof v === "object" && "step_in" in v);
+      if (keyed.length) return keyed.map(([name, v]) => ({ name, ...v }));
     } catch {}
   }
   return null;
@@ -472,10 +474,12 @@ async function decide(msg, list) {
     if (over(head)) return quiet("The budget is used up, so no one stepped in.");
     const chat = store.chatLog().filter((m) => m.room && m.id !== msg.id && store.inProject(m, msg.project)).slice(-20).map((m) => `${m.from} to ${m.to}: ${m.text}`).join("\n");
     const system = "You route messages in mun, where several AI agents share a group chat with the user. For each agent listed, decide whether the newest message needs that agent to act right now.";
-    const text = `Agents:\n${list.map((r) => `- ${r.data.name}${r === head ? " (lead)" : ""}: ${r.data.role || "no role given"}`).join("\n")}\n\nThe chat so far:\n${chat || "(nothing yet)"}\n\nNewest message, from ${msg.from} to ${msg.to}:\n${msg.text}\n\nAn agent steps in only if the newest message needs something its role does, no one has done it yet, and it is its turn. If another agent's part has to come first, or someone else is already on it, it stays quiet. No one stepping in is a fine answer when nothing needs doing.${list.includes(head) ? ` If the message needs an answer but it's unclear whose part it is, ${head.data.name}, the lead, steps in. Otherwise the lead stays quiet like everyone else.` : ""}\n\nAnswer with JSON only, one entry per agent: {"agents":[{"name":"...","step_in":true,"reason":"one short line"}]}`;
+    const text = `Agents:\n${list.map((r) => `- ${r.data.name}${r === head ? " (lead)" : ""}: ${r.data.role || "no role given"}`).join("\n")}\n\nThe chat so far:\n${chat || "(nothing yet)"}\n\nNewest message, from ${msg.from} to ${msg.to}:\n${msg.text}\n\nAn agent steps in only if the newest message needs something its role does, no one has done it yet, and it is its turn. If another agent's part has to come first, or someone else is already on it, it stays quiet. No one stepping in is a fine answer when nothing needs doing.${list.includes(head) ? ` If the message needs an answer but it's unclear whose part it is, ${head.data.name}, the lead, steps in. Otherwise the lead stays quiet like everyone else.` : ""}\n\nAnswer with JSON only, with an entry for every agent: {${list.map((r) => `${JSON.stringify(r.data.name)}:{"step_in":true or false,"reason":"why, in a few words"}`).join(",")}}`;
     const start = Date.now();
+    // a list let small models answer for one agent and stop, so each agent gets its own key
     const names = list.map((r) => r.data.name);
-    const schema = { type: "object", properties: { agents: { type: "array", items: { type: "object", properties: { name: { type: "string", enum: names }, step_in: { type: "boolean" }, reason: { type: "string" } }, required: ["name", "step_in", "reason"], additionalProperties: false } } }, required: ["agents"], additionalProperties: false };
+    const one = { type: "object", properties: { step_in: { type: "boolean" }, reason: { type: "string" } }, required: ["step_in", "reason"], additionalProperties: false };
+    const schema = { type: "object", properties: Object.fromEntries(names.map((n) => [n, one])), required: names, additionalProperties: false };
     const res = await provider(key).ask({ model, system, text, max: 600, schema });
     entry.ms = Date.now() - start;
     count(key, model, res.usage, head, null, "router", { system: system.length, chat: text.length }, res.text.length);
