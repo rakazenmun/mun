@@ -291,6 +291,11 @@ a.card:hover { transform: translateY(-1px); }
 .msg.mine { align-self: flex-end; }
 .msg.sys .bubble { background: color-mix(in srgb, var(--red) 10%, var(--fill)); }
 .msg .who b { font-weight: 600; }
+.cmp { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(240px, 1fr); gap: 10px; overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 2px; }
+.cmp .col { min-width: 0; background: var(--panel); border-radius: calc(12px * var(--round)); padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.cmp .col .who { font-size: calc(12px * var(--text)); color: var(--ink2); margin: 0 4px; }
+.cmp .col .who b { font-weight: 600; }
+.cmp .col .muted { padding: 0 4px; }
 .msg .who b:not([class*="c"]) { color: var(--ink); }
 
 .group { margin-bottom: 26px; }

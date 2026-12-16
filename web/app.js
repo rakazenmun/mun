@@ -751,7 +751,7 @@ function showLog() {
 function showChat() {
   const q = app.find;
   const list = here("chat").filter((m) => found([m.from, m.to, m.text, (m.files || []).map((f) => f.name)], q));
-  document.getElementById("room").innerHTML = list.length ? list.map(chatHtml).join("") : q ? `<div class="empty"><h2>Nothing matches</h2></div>` : `<div class="empty"><h2>No messages yet</h2><div>Post to everyone or to one agent.</div></div>`;
+  document.getElementById("room").innerHTML = list.length ? chatRows(list) : q ? `<div class="empty"><h2>Nothing matches</h2></div>` : `<div class="empty"><h2>No messages yet</h2><div>Post to everyone or to one agent.</div></div>`;
 }
 
 // chat page
@@ -762,15 +762,40 @@ function chatPage() {
   return `<div class="page">
     <div class="head"><div><h1>Chat</h1><div class="sub">${head ? `The router picks who answers messages to everyone. ${esc(head.name)}, the lead, answers when it's unclear whose part it is.` : "Every message between agents, and yours."}</div></div>
     <div class="tools"><input class="search" type="search" data-search="chat" placeholder="Search"></div></div>
-    <div class="room" id="room">${chat.length ? chat.map(chatHtml).join("") : `<div class="empty"><h2>No messages yet</h2><div>Post to everyone or to one agent.</div></div>`}</div>
-    <div class="composer"><form data-form="post"><div class="tray"></div><label class="to"><span>Everyone</span><svg viewBox="0 0 10 6"><path d="M1 1l4 4 4-4"/></svg><select name="to"><option value="everyone">Everyone</option>${here("agents").map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}</select></label>${clip}<textarea rows="1" placeholder="Message" name="text"></textarea><button class="send" title="Send">↑</button></form></div>
+    <div class="room" id="room">${chat.length ? chatRows(chat) : `<div class="empty"><h2>No messages yet</h2><div>Post to everyone or to one agent.</div></div>`}</div>
+    <div class="composer"><form data-form="post"><div class="tray"></div><label class="to"><span>Everyone</span><svg viewBox="0 0 10 6"><path d="M1 1l4 4 4-4"/></svg><select name="to"><option value="everyone">Everyone</option>${here("agents").length > 1 ? `<option value="all">Each agent</option>` : ""}${here("agents").map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}</select></label>${clip}<textarea rows="1" placeholder="Message" name="text"></textarea><button class="send" title="Send">↑</button></form></div>
   </div>`;
 }
 
-function chatHtml(m) {
+function chatRows(list) {
+  const asks = new Set(list.filter((m) => m.all).map((m) => m.id));
+  return list.filter((m) => !asks.has(m.re)).map((m) => chatHtml(m, list)).join("");
+}
+
+function chatHtml(m, list = here("chat")) {
   if (m.from === "mun") return `<div class="msg sys"><div class="who"><b>mun</b> · ${ago(m.at)}</div><div class="bubble">${esc(m.text)}</div></div>`;
   const mine = m.from === "user";
-  return `<div class="msg ${mine ? "mine" : ""}"><div class="who"><b class="${tint(m.from)}">${esc(nick(m.from))}</b> to ${esc(nick(m.to))} · ${ago(m.at)}</div>${m.text ? bubble(m.text, m.id) : ""}${filesOf(m.files)}</div>`;
+  return `<div class="msg ${mine ? "mine" : ""}"><div class="who"><b class="${tint(m.from)}">${esc(nick(m.from))}</b> to ${m.all ? "each agent" : esc(nick(m.to))} · ${ago(m.at)}</div>${m.text ? bubble(m.text, m.id) : ""}${filesOf(m.files)}</div>${m.all ? cmpHtml(m, list) : ""}`;
+}
+
+function cmpHtml(m, list = here("chat")) {
+  const got = list.filter((x) => x.re === m.id);
+  const cols = (m.ask || []).map((name) => {
+    const a = here("agents").find((x) => x.name === name);
+    const mine = got.filter((x) => x.from === name);
+    const body = mine.length ? mine.map((x) => `${x.text ? bubble(x.text, x.id) : ""}${filesOf(x.files)}`).join("") : `<div class="muted">${a?.status === "working" ? "Working…" : "No answer yet"}</div>`;
+    return `<section class="col" data-col="${esc(name)}"><div class="who"><b class="${tint(name)}">${esc(name)}</b>${a ? ` · ${esc(a.model)}` : ""}</div>${body}</section>`;
+  });
+  return `<div class="cmp" data-cmp="${m.id}">${cols.join("")}</div>`;
+}
+
+function paintCmp() {
+  if (app.view !== "chat") return;
+  for (const el of document.querySelectorAll("#room .cmp")) {
+    if (!el.querySelector(":scope > .col > .muted")) continue;
+    const m = app.chat.find((x) => x.id === el.dataset.cmp);
+    if (m) el.outerHTML = cmpHtml(m);
+  }
 }
 
 // debate
@@ -1778,6 +1803,7 @@ function onEvent(p) {
         document.getElementById("screen-note").innerHTML = screenNote(p.agent);
       }
     }
+    paintCmp();
     return rerender();
   }
   if (p.op === "usage") {
@@ -1934,7 +1960,11 @@ function onEvent(p) {
     app.chat.push(p.msg);
     const id = p.msg.project || "main";
     if (p.msg.from === "user" && app.seen[id] !== undefined) app.seen[id]++;
-    if (app.view === "chat" && inHere(p.msg) && found([p.msg.from, p.msg.to, p.msg.text], app.find)) {
+    const grid = p.msg.re && document.querySelector(`#room .cmp[data-cmp="${p.msg.re}"]`);
+    if (app.view === "chat" && grid) {
+      grid.outerHTML = cmpHtml(app.chat.find((x) => x.id === p.msg.re));
+      scrollEnd();
+    } else if (app.view === "chat" && inHere(p.msg) && found([p.msg.from, p.msg.to, p.msg.text], app.find)) {
       const room = document.getElementById("room");
       const chat = here("chat").length;
       if (room.querySelector(".empty")) room.innerHTML = "";
@@ -2439,7 +2469,7 @@ document.addEventListener("submit", async (ev) => {
       fit(form.querySelector("textarea"));
       app.tray = [];
       $(".tray", form).innerHTML = "";
-      await api("POST", "/api/chat", { to, text, files, project: kind === "say" ? agentById(app.live.id).project : app.project });
+      await api("POST", "/api/chat", { to: to === "all" ? "everyone" : to, all: to === "all", text, files, project: kind === "say" ? agentById(app.live.id).project : app.project });
     }
   } catch (err) {
     showErr(err.message, form);
