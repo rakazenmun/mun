@@ -110,3 +110,21 @@ test("the router reads a bare list, uses a schema and falls back when it can't r
   await until(() => idle(lead));
   mock.queue.check = () => "NO";
 });
+
+test("a tool call written as text still runs", async () => {
+  mock.queue.ollama.push([{ text: '{"name": "send_message", ' }, { text: '"arguments": {"to": "user", "text": "from text"}}' }]);
+  await api("POST", "/api/chat", { to: "Doall", text: "say it as text" });
+  await until(async () => (await state()).chat.some((m) => m.from === "Doall" && m.text === "from text"));
+  await until(() => idle(lead));
+  assert.ok(!(await events(lead)).some((e) => e.type === "text" && e.text.includes("arguments")));
+
+  mock.queue.ollama.push([{ text: "I'll send it.\n```json\n" }, { text: '[{"name":"send_message","arguments":"{\\"to\\":\\"user\\",\\"text\\":\\"in a block\\"}"}]\n```' }]);
+  await api("POST", "/api/chat", { to: "Doall", text: "now in a block" });
+  await until(async () => (await state()).chat.some((m) => m.from === "Doall" && m.text === "in a block"));
+  await until(() => idle(lead));
+
+  mock.queue.ollama.push([{ text: "{not a call} just words" }]);
+  await api("POST", "/api/chat", { to: "Doall", text: "plain words" });
+  await until(async () => (await state()).chat.some((m) => m.from === "Doall" && m.text === "{not a call} just words"));
+  await until(() => idle(lead));
+});

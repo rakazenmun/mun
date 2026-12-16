@@ -19,6 +19,60 @@ export const picks = [
   { name: "Gemma 3", tag: "gemma3:4b", size: 3.3e9, note: "Reads images" },
 ];
 
+// some models write their tool call as text so ollama never parses it
+const marks = ["{", "[", "```", "<tool_call>"];
+
+function blocks(s) {
+  const out = [];
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] !== "{" && s[i] !== "[") continue;
+    let depth = 0;
+    let str = false;
+    for (let j = i; j < s.length; j++) {
+      const c = s[j];
+      if (str) {
+        if (c === "\\") j++;
+        else if (c === '"') str = false;
+      } else if (c === '"') str = true;
+      else if (c === "{" || c === "[") depth++;
+      else if (c === "}" || c === "]") {
+        if (--depth) continue;
+        try {
+          out.push({ at: i, end: j + 1, value: JSON.parse(s.slice(i, j + 1)) });
+          i = j;
+        } catch {}
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+export function textCalls(text, names) {
+  const found = [];
+  let rest = String(text);
+  for (const b of blocks(rest).reverse()) {
+    const list = (Array.isArray(b.value) ? b.value : [b.value]).map((v) => v?.function || v);
+    if (!list.length || !list.every((v) => names.has(v?.name))) continue;
+    const got = list.map((v) => {
+      let input = v.arguments ?? v.parameters ?? {};
+      if (typeof input === "string") {
+        try {
+          input = JSON.parse(input);
+        } catch {
+          input = {};
+        }
+      }
+      return { id: "call_" + crypto.randomBytes(4).toString("hex"), name: v.name, input };
+    });
+    found.unshift(...got);
+    rest = rest.slice(0, b.at) + rest.slice(b.end);
+  }
+  if (!found.length) return null;
+  rest = rest.replace(/<\/?tool_call>/g, "").replace(/```(json)?\s*```/g, "").trim();
+  return { calls: found, rest };
+}
+
 // working memory grows with the context window
 export const need = (size, ctx) => size * (1 + ctx / 16384);
 
@@ -114,6 +168,8 @@ export function ollama(secret, baseURL) {
 
     const msg = { role: "assistant", content: "" };
     const calls = [];
+    let held = "";
+    let shown = 0;
     let usage = {};
     let last = null;
     let buf = "";
@@ -132,10 +188,16 @@ export function ollama(secret, baseURL) {
           last = "thinking";
         }
         if (m.content) {
-          if (body.tools && last !== "text") on("break");
-          if (body.tools) on("text", m.content);
           msg.content += m.content;
-          last = "text";
+          const lead = msg.content.trimStart();
+          if (body.tools && held !== null && (!lead || marks.some((x) => lead.startsWith(x) || x.startsWith(lead)))) held = msg.content;
+          else {
+            held = null;
+            if (body.tools && last !== "text") on("break");
+            if (body.tools) on("text", msg.content.slice(shown));
+            shown = msg.content.length;
+            last = "text";
+          }
         }
         for (const c of m.tool_calls || []) {
           on("break");
@@ -146,6 +208,20 @@ export function ollama(secret, baseURL) {
       }
     }
 
+    if (body.tools && !calls.length) {
+      const got = textCalls(msg.content, new Set(tools.map((t) => t.name)));
+      if (got) {
+        calls.push(...got.calls);
+        msg.content = got.rest;
+        if (held && got.rest) {
+          on("break");
+          on("text", got.rest);
+        }
+      } else if (held) {
+        on("break");
+        on("text", held);
+      }
+    }
     if (calls.length) msg.tool_calls = calls.map((c) => ({ function: { name: c.name, arguments: c.input } }));
     history.push(msg);
     return {
