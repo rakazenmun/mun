@@ -9,7 +9,7 @@
     "mun": "bin/mun.js"
   },
   "scripts": {
-    "start": "electron .",
+    "start": "node scripts/start.js",
     "web": "node bin/mun.js",
     "test": "node --test test/*.test.js",
     "app": "electron-builder --dir",
