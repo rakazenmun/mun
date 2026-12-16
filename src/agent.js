@@ -798,6 +798,7 @@ const MOST = 8;
 
 async function helperTool(r, input, ctx) {
   const name = String(input.name || "").trim();
+  for (const k of ["name", "role", "job"]) if (!String(input[k] || "").trim()) throw new Error(`make_agent needs '${k}' as text.`);
   if (lead(pid(r)) !== r) throw new Error("Only the lead can make helper agents.");
   if (members(pid(r)).length >= MOST) throw new Error(`This project already has ${MOST} agents. Give the job to one of them with send_message.`);
   if (taken(name, pid(r))) throw new Error(`The name '${name}' is taken.`);

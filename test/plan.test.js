@@ -68,7 +68,7 @@ test("the lead can make a helper agent for a job", async () => {
   const proj = await api("POST", "/api/projects", { name: "Helpers" });
   const boss = await api("POST", "/api/agents", { keyId: key.id, name: "Boss", model: "claude-test", project: proj.id });
   await api("POST", "/api/agents", { keyId: key.id, name: "Other", model: "claude-test", project: proj.id });
-  mock.queue.by.Boss = [[{ tool: "make_agent", input: { name: "Scout", role: "Finds docs.", job: "Find the Node docs." } }], [{ text: "ok" }], [{ text: "thanks" }]];
+  mock.queue.by.Boss = [[{ tool: "make_agent", input: { name: "Scout", role: "Finds docs." } }], [{ tool: "make_agent", input: { name: "Scout", role: "Finds docs.", job: "Find the Node docs." } }], [{ text: "ok" }], [{ text: "thanks" }]];
   mock.queue.by.Scout = [[{ tool: "send_message", input: { to: "Boss", text: "Found them." } }]];
   await api("POST", "/api/chat", { to: "Boss", text: "get help", project: proj.id });
   const req = await until(async () => (await api("GET", "/api/state")).requests[0]);
@@ -81,6 +81,10 @@ test("the lead can make a helper agent for a job", async () => {
   const chat = (await api("GET", "/api/state")).chat.filter((m) => m.project === proj.id).map((m) => `${m.from}>${m.to}: ${m.text}`);
   assert.ok(chat.includes("Boss>Scout: Find the Node docs."));
   assert.ok(chat.includes("Scout>Boss: Found them."));
+  assert.ok(!chat.some((m) => m.endsWith("undefined")));
+  const first = (await api("GET", `/api/agents/${boss.id}`)).events.find((e) => e.type === "tool");
+  assert.equal(first.status, "failed");
+  assert.match(first.output, /needs 'job'/);
   const tools = mock.seen.filter((s) => s.body?.tools).map((s) => s.body.tools.map((t) => t.name));
   assert.ok(tools.some((t) => t.includes("make_agent")));
 });
