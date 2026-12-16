@@ -412,6 +412,12 @@ function deliver(r, msg, quiet = false) {
 // router
 let routing = Promise.resolve();
 
+function warn(project, text) {
+  const msg = { id: store.newId(), from: "mun", to: "user", text, hop: 0, at: Date.now(), room: false, project };
+  store.pushChat(msg);
+  send({ op: "chat", msg });
+}
+
 function hear(r, msg) {
   r.heard.push(msg);
   if (r.heard.length > 30) r.heard.splice(0, r.heard.length - 30);
@@ -462,9 +468,10 @@ function join(r, reason) {
 
 async function decide(msg, list) {
   const entry = { id: store.newId(), at: Date.now(), from: msg.from, to: msg.to, text: msg.text.slice(0, 1000), decisions: [] };
-  const quiet = (why) => {
+  const quiet = (why, fix = "") => {
     entry.error = why;
     for (const r of list) log(r, { kind: "skip", text: `Router: stays quiet. ${why}` });
+    if (msg.from === "user") warn(msg.project, `No one answered. ${why}${fix ? ` ${fix}` : ""}`);
   };
   try {
     if (talk[msg.project] > MAX_TALK) return quiet("The agents have talked a lot since your last message, so everyone waits for you.");
@@ -513,7 +520,7 @@ async function decide(msg, list) {
     const why = explain(err, key, model);
     if (why.until) hold(key, model, why.until);
     entry.raw = clean(why.raw).slice(0, 2000);
-    quiet(clean(why.line));
+    quiet(clean(why.line), clean(why.fix));
   } finally {
     store.addRoute(entry);
     send({ op: "route", entry });
@@ -1061,6 +1068,7 @@ export async function wake(r) {
       const why = explain(err, key, r.data.model);
       addEvent(r, { type: "error", text: clean(why.line), fix: clean(why.fix), until: why.until, raw: clean(why.raw) });
       log(r, { kind: "error", text: clean(why.line), output: clean(why.raw) });
+      if (r.asker === "user" && !why.until) warn(pid(r), `${r.data.name} stopped. ${clean(why.line)}${why.fix ? ` ${clean(why.fix)}` : ""}`);
       if (why.until) {
         hold(key, r.data.model, why.until);
         r.until = why.until;

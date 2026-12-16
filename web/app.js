@@ -768,6 +768,7 @@ function chatPage() {
 }
 
 function chatHtml(m) {
+  if (m.from === "mun") return `<div class="msg sys"><div class="who"><b>mun</b> · ${ago(m.at)}</div><div class="bubble">${esc(m.text)}</div></div>`;
   const mine = m.from === "user";
   return `<div class="msg ${mine ? "mine" : ""}"><div class="who"><b class="${tint(m.from)}">${esc(nick(m.from))}</b> to ${esc(nick(m.to))} · ${ago(m.at)}</div>${m.text ? bubble(m.text, m.id) : ""}${filesOf(m.files)}</div>`;
 }

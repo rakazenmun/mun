@@ -289,6 +289,7 @@ a.card:hover { transform: translateY(-1px); }
 .room { display: flex; flex-direction: column; gap: 12px; padding-bottom: 110px; max-width: 760px; }
 .msg { align-self: flex-start; max-width: min(80%, 680px); }
 .msg.mine { align-self: flex-end; }
+.msg.sys .bubble { background: color-mix(in srgb, var(--red) 10%, var(--fill)); }
 .msg .who b { font-weight: 600; }
 .msg .who b:not([class*="c"]) { color: var(--ink); }
 

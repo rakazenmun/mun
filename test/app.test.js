@@ -304,6 +304,20 @@ test("named agents wake on their own, the lead only when it's unclear, the other
   mock.queue.by = {};
 });
 
+test("the chat says why an agent stopped", async () => {
+  mock.queue.anthropic.length = 0;
+  const key = (await api("GET", "/api/state")).body.keys.find((k) => !k.local && !k.fixed);
+  const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Broke", model: "claude-test" })).body;
+  mock.queue.anthropic.push({ fail: "something broke" });
+  await api("POST", "/api/chat", { to: "Broke", text: "hi" });
+  await until(async () => (await api("GET", "/api/state")).body.chat.some((m) => m.from === "mun"));
+  const m = (await api("GET", "/api/state")).body.chat.find((m) => m.from === "mun");
+  assert.equal(m.to, "user");
+  assert.equal(m.room, false);
+  assert.match(m.text, /^Broke stopped\. something broke/);
+  await api("DELETE", `/api/agents/${a.id}`);
+});
+
 test("pause holds an agent at its next step and stop kills a running command", async () => {
   mock.queue.anthropic.length = 0;
   const key = (await api("GET", "/api/state")).body.keys.find((k) => !k.local && !k.fixed);
