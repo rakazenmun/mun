@@ -1358,10 +1358,31 @@ function teamSheet(t) {
     <div class="team-model"><label>Model</label><input name="model" list="models" autocomplete="off" placeholder="Loading models…"><datalist id="models"></datalist>
     <div class="hint">For the agents made for another provider. The rest keep their own model.</div></div>
     <div class="hint">${here("agents").length ? "The team goes in a new project." : `The team goes in ${esc(projectName())}.`} No keys are in a team file.</div>
+    <div class="hint" id="team-needs" hidden></div>
     <div class="err" hidden></div>
-    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Team</button></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue" id="team-add">Add Team</button></div>
   </form>`);
   teamModel(key.id);
+}
+
+async function teamNeeds(keyId, model) {
+  const key = app.keys.find((k) => k.id === keyId);
+  if (key?.provider !== "ollama") return [];
+  const { models } = await api("GET", `/api/keys/${keyId}/models`).catch(() => ({ models: [] }));
+  const want = new Set(app.team.agents.map((a) => (a.provider === key.provider ? a.model : model)).filter(Boolean));
+  return [...want].filter((m) => !models.includes(m));
+}
+
+async function showNeeds(keyId) {
+  const box = document.getElementById("team-needs");
+  const add = document.getElementById("team-add");
+  if (!box) return;
+  const need = await teamNeeds(keyId, $('input[name="model"]', sheet)?.value.trim());
+  if ($('select[name="keyId"]', sheet)?.value !== keyId) return;
+  const size = need.reduce((n, m) => n + (app.settings.models.find((x) => x.tag === m)?.size || 0), 0);
+  box.hidden = !need.length;
+  box.textContent = need.length ? `Needs ${need.join(" and ")} on this computer${size ? `, about ${gbs(size)}` : ""}${app.keys.find((k) => k.id === keyId)?.local && !app.local.installed && app.local.status !== "outside" ? ", plus Ollama" : ""}. The download starts when you add the team.` : "";
+  add.textContent = need.length ? "Add Team and Download" : "Add Team";
 }
 
 function teamModel(keyId) {
@@ -1370,6 +1391,7 @@ function teamModel(keyId) {
   box.hidden = app.team.agents.every((a) => a.provider === key.provider);
   $('input[name="model"]', sheet).value = (starters[key.provider] || [])[0] || "";
   if (!box.hidden) loadModels(keyId);
+  showNeeds(keyId);
 }
 
 function importSheet() {
@@ -2264,6 +2286,7 @@ document.addEventListener("change", (ev) => {
   if (ev.target.id === "run") return showRun(Number(ev.target.value));
   if (ev.target.form?.dataset.form === "share") return sharePreview().catch((e) => showErr(e.message));
   if (ev.target.name === "keyId" && ev.target.form?.dataset.form === "team") return teamModel(ev.target.value);
+  if (ev.target.name === "model" && ev.target.form?.dataset.form === "team") return showNeeds(ev.target.form.elements.keyId.value);
   if (ev.target.name === "file" && ev.target.form?.dataset.form === "import") {
     const file = ev.target.files[0];
     if (!file) return;
@@ -2301,10 +2324,15 @@ document.addEventListener("submit", async (ev) => {
       render();
       toast("Key added");
     } else if (kind === "team") {
+      const need = await teamNeeds(data.keyId, data.model);
       const { agents } = await api("POST", "/api/teams", { team: app.team, keyId: data.keyId, model: data.model });
+      for (const m of need) {
+        app.pulls[`${data.keyId} ${m}`] = { status: "starting", total: 0, done: 0 };
+        await api("POST", `/api/keys/${data.keyId}/pull`, { model: m });
+      }
       Object.assign(app, await api("GET", "/api/state"));
       closeSheet();
-      toast(`Added ${agents.length} agents`);
+      toast(need.length ? `Added ${agents.length} agents. Their models are downloading in Local Models.` : `Added ${agents.length} agents`);
       location.hash = "#/agents";
       render();
     } else if (kind === "agent") {
