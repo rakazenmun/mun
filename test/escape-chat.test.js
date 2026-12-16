@@ -85,3 +85,8 @@ test("an agent can't call a plugin tool that wasn't offered to it", async () => 
   await api("DELETE", `/api/agents/${eve.id}`);
   await api("DELETE", "/api/plugins/gate");
 });
+
+test("an agent can't be called mun", async () => {
+  const res = await api("POST", "/api/agents", { keyId: key.id, name: "MUN", model: "claude-test" });
+  assert.match(res.error || "", /taken/);
+});

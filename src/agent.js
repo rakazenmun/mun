@@ -317,6 +317,9 @@ function who(name, p) {
   return hit ? hit.data.name : null;
 }
 
+// mun's own notices show as from mun
+const taken = (name, p) => who(name, p) || String(name).trim().toLowerCase() === "mun";
+
 export function onPost(fn) {
   hook = fn;
 }
@@ -782,7 +785,7 @@ async function helperTool(r, input, ctx) {
   const name = String(input.name || "").trim();
   if (lead(pid(r)) !== r) throw new Error("Only the lead can make helper agents.");
   if (members(pid(r)).length >= MOST) throw new Error(`This project already has ${MOST} agents. Give the job to one of them with send_message.`);
-  if (who(name, pid(r))) throw new Error(`The name '${name}' is taken.`);
+  if (taken(name, pid(r))) throw new Error(`The name '${name}' is taken.`);
   const res = await ctx.ask({ kind: "helper", target: "new agents", reason: input.role, detail: name });
   if (res !== "allow") throw new Error("The user said no to a new agent.");
   const a = create({ name, keyId: r.data.keyId, model: r.data.model, think: r.data.think, role: `${input.role}\n${r.data.name} made you for a job. Message ${r.data.name} when it's done.`, project: pid(r) });
@@ -1168,7 +1171,7 @@ export function create(input) {
   const name = String(input.name || "").trim();
   if (!name) throw new Error("Give the agent a name.");
   const project = store.getProject(input.project) ? input.project : store.current();
-  if (who(name, project)) throw new Error(`The name '${name}' is taken.`);
+  if (taken(name, project)) throw new Error(`The name '${name}' is taken.`);
   if (!store.getKey(input.keyId)) throw new Error("Pick an API key.");
   if (!input.model) throw new Error("Pick a model.");
   const r = make(store.addAgent({ ...input, name, project }));
