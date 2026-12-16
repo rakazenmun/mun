@@ -571,6 +571,22 @@ function prune(history) {
   }
 }
 
+// trim
+// cloud keeps old results since cutting them rewrites the prompt cache and costs more than it saves
+const OLD = 4000;
+const KEPT = 1500;
+
+export function shorten(history, upto) {
+  const cut = (s) => (typeof s === "string" && s.length > OLD ? `${s.slice(0, KEPT)}\n[mun cut this old result from ${s.length} characters. Run the tool again if you need all of it.]` : s);
+  for (const m of history.slice(0, upto)) {
+    if (m.type === "function_call_output") m.output = cut(m.output);
+    if (m.role === "tool" && typeof m.content === "string") m.content = cut(m.content);
+    for (const x of m.results || []) x.output = cut(x.output);
+    if (Array.isArray(m.content)) for (const b of m.content) if (b.type === "tool_result") b.content = cut(b.content);
+    for (const p of m.parts || []) for (const k of ["output", "error"]) if (p.functionResponse?.response?.[k]) p.functionResponse.response[k] = cut(p.functionResponse.response[k]);
+  }
+}
+
 // summary
 const LONG = 400000;
 const KEEP = 100000;
@@ -925,7 +941,10 @@ export async function wake(r) {
   let capped = null;
   try {
     run: while ((r.again || r.inbox.length) && !signal.aborted) {
-      if (r.inbox.length) take(r, api);
+      if (r.inbox.length) {
+        if (key.provider === "ollama") shorten(r.history, r.marks.at(-1)?.at || 0);
+        take(r, api);
+      }
       r.again = false;
       let told = false;
       let failed = false;

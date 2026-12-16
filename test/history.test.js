@@ -147,6 +147,27 @@ test("schedules pick the next time and send their message", async () => {
   assert.deepEqual((await api("DELETE", `/api/agents/${a.id}/schedules/${schedules[0].id}`)).schedules, []);
 });
 
+test("old big tool results get cut for local models", () => {
+  const big = "x".repeat(9000);
+  const history = [
+    { role: "user", content: "read it" },
+    { role: "tool", content: big, tool_name: "read_file" },
+    { type: "function_call_output", call_id: "c1", output: big },
+    { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: big }] },
+    { role: "user", parts: [{ functionResponse: { name: "read_file", response: { output: big } } }] },
+    { role: "tool", content: "small" },
+    { role: "tool", content: big, tool_name: "read_file" },
+  ];
+  agents.shorten(history, 6);
+  const cut = [history[1].content, history[2].output, history[3].content[0].content, history[4].parts[0].functionResponse.response.output];
+  for (const s of cut) {
+    assert.ok(s.length < 1700);
+    assert.match(s, /cut this old result from 9000 characters/);
+  }
+  assert.equal(history[5].content, "small");
+  assert.equal(history[6].content, big);
+});
+
 test("a lone agent's prompt leaves out the team rules", async () => {
   const a = await api("POST", "/api/projects", { name: "Lone" });
   const one = await api("POST", "/api/agents", { keyId: "test", name: "Lone1", model: "mun-test", project: a.id });
