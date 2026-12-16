@@ -1,0 +1,143 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { _electron } from "playwright-core";
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-"));
+const shots = process.env.MUN_E2E_SHOTS;
+const errors = [];
+let app;
+let page;
+let ada;
+
+async function snap(name) {
+  if (!shots) return;
+  fs.mkdirSync(shots, { recursive: true });
+  await page.screenshot({ path: path.join(shots, `${name}.png`) });
+}
+
+async function go(hash) {
+  await page.evaluate((h) => (location.hash = h), hash);
+}
+
+async function newAgent(name) {
+  await go("#/agents");
+  await page.locator('[data-act="add-agent"]').first().click();
+  const form = page.locator('#sheet form[data-form="agent"]');
+  await form.locator('select[name="keyId"]').selectOption("test");
+  await form.locator('input[name="name"]').fill(name);
+  await form.locator('input[name="model"]').fill("mun-test");
+  await form.locator("button.blue").click();
+  await page.locator("#sheet").waitFor({ state: "hidden" });
+  await page.locator(".side-agents", { hasText: name }).waitFor();
+}
+
+test.before(async () => {
+  app = await _electron.launch({
+    cwd: root,
+    args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
+    env: { ...process.env, MUN_HOME: home, MUN_TEST_MODEL: "1", MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" },
+    timeout: 60000,
+  });
+  page = await app.firstWindow();
+  page.setDefaultTimeout(15000);
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  await page.waitForLoadState("domcontentloaded");
+});
+
+test.afterEach(async (t) => {
+  if (!t.passed && page) await snap(`failed-${t.name.replace(/\W+/g, "-")}`).catch(() => {});
+});
+
+test.after(async () => {
+  await app?.close();
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
+test("first run starts a free agent from the empty Agents page", async () => {
+  const quick = page.locator('form.quick[data-form="try"]');
+  await quick.waitFor();
+  await quick.locator('select[name="keyId"] option[value="test"]').waitFor({ state: "attached" });
+  await snap("1-first-run");
+  await quick.locator("button").click();
+  await page.waitForURL(/#\/agent\/\w+$/);
+  ada = page.url().split("/").at(-1);
+  await page.locator("main h1", { hasText: "Ada" }).waitFor();
+  assert.match(await page.locator(".side-agents").innerText(), /Ada/);
+});
+
+test("a message to everyone reaches each agent and they talk to each other", async () => {
+  await newAgent("Bo");
+  await go("#/chat");
+  const form = page.locator('form[data-form="post"]');
+  await form.locator('select[name="to"]').selectOption("everyone");
+  await form.locator("textarea").fill("Hi Ada and Bo, say hello");
+  await form.locator(".send").click();
+  const room = page.locator("#room");
+  await room.locator(".msg.mine", { hasText: "say hello" }).waitFor();
+  for (const line of ["Ada to Bo", "Bo to Ada", "Ada to You", "Bo to You"]) await room.locator(".msg", { hasText: line }).waitFor();
+  await snap("2-chat-everyone");
+});
+
+test("a tool call outside the folder waits for the permission prompt", async () => {
+  await go(`#/agent/${ada}`);
+  await page.locator(".composer textarea").fill("run a command please");
+  await page.locator(".composer .send").click();
+  const sheet = page.locator("#sheet");
+  await sheet.locator("h2", { hasText: "Ada wants to run a command" }).waitFor();
+  assert.match(await sheet.innerText(), /echo hello from mun/);
+  assert.match(await sheet.innerText(), /Reason/);
+  await snap("3-permission");
+  await sheet.locator('[data-act="answer"][data-c="once"]').click();
+  await sheet.waitFor({ state: "hidden" });
+  await page.locator("main", { hasText: "Done. run_command gave back" }).waitFor();
+});
+
+test("a denied tool call tells the user it didn't run", async () => {
+  await page.locator(".composer textarea").fill("run a command again");
+  await page.locator(".composer .send").click();
+  const sheet = page.locator("#sheet");
+  await sheet.locator("h2", { hasText: "wants to run a command" }).waitFor();
+  await sheet.locator('[data-act="answer"][data-c="deny"]').click();
+  await sheet.waitFor({ state: "hidden" });
+  await page.locator("main", { hasText: "That didn't work" }).waitFor();
+});
+
+test("settings save and stay after a reload", async () => {
+  await go("#/settings");
+  const form = page.locator('form[data-form="cap"]');
+  await form.locator('input[name="cap"]').fill("12");
+  await form.locator("button").click();
+  await page.locator("#toast", { hasText: "Memory cap set to 12 GB" }).waitFor();
+  await snap("4-settings");
+  await page.reload();
+  await page.waitForLoadState("domcontentloaded");
+  await go("#/settings");
+  assert.equal(await page.locator('form[data-form="cap"] input[name="cap"]').inputValue(), "12");
+});
+
+test("replay steps through the agent's last run", async () => {
+  await go(`#/agent/${ada}/replay`);
+  const player = page.locator(".player");
+  await player.waitFor();
+  assert.ok((await page.locator("#run option").count()) >= 2);
+  const line = page.locator("#step-line");
+  const first = await line.innerText();
+  await player.locator('[data-act="step"][data-by="1"]').click();
+  await page.waitForFunction((t) => document.getElementById("step-line").textContent !== t, first);
+  const run = await page.locator("#run option", { hasText: "run a command please" }).getAttribute("value");
+  await page.locator("#run").selectOption(run);
+  await player.locator('[data-act="play"]').click();
+  await page.locator("#replay", { hasText: "echo hello from mun" }).waitFor({ timeout: 30000 });
+  await page.locator("#replay", { hasText: "Done. run_command gave back" }).waitFor({ timeout: 30000 });
+  await snap("5-replay");
+});
+
+test("the page threw no errors", () => {
+  assert.deepEqual(errors, []);
+});
