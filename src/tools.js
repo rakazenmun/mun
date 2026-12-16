@@ -12,27 +12,27 @@ const LIMIT = 60000;
 export const tools = [
   {
     name: "list_files",
-    description: "List files and folders. Paths are relative to your folder. Anything outside your folder needs the user's permission, so give a reason.",
+    description: "List files and folders.",
     params: { type: "object", properties: { path: { type: "string" }, reason: { type: "string" } } },
   },
   {
     name: "read_file",
-    description: "Read a text file. PDF, Word, PowerPoint and Excel files come back as their text. Paths are relative to your folder. Anything outside your folder needs the user's permission, so give a reason.",
+    description: "Read a text file. PDF, Word, PowerPoint and Excel files come back as their text.",
     params: { type: "object", properties: { path: { type: "string" }, reason: { type: "string" } }, required: ["path"] },
   },
   {
     name: "write_file",
-    description: "Create or replace a text file. Parent folders are made for you. Anything outside your folder needs the user's permission, so give a reason.",
+    description: "Create or replace a text file. Parent folders are made for you.",
     params: { type: "object", properties: { path: { type: "string" }, content: { type: "string" }, reason: { type: "string" } }, required: ["path", "content"] },
   },
   {
     name: "edit_file",
-    description: "Change part of a text file without rewriting it. old is the exact text to find, copied from the file with its spaces and line breaks, and new replaces it. old must appear once unless all is true, which replaces every copy. Use this for small changes and write_file for new files or full rewrites. Anything outside your folder needs the user's permission, so give a reason.",
+    description: "Change part of a text file. old is the exact text from the file, spaces and line breaks included, and new replaces it. old must appear once unless all is true, which replaces every copy. Use write_file for new files or full rewrites.",
     params: { type: "object", properties: { path: { type: "string" }, old: { type: "string" }, new: { type: "string" }, all: { type: "boolean" }, reason: { type: "string" } }, required: ["path", "old", "new"] },
   },
   {
     name: "delete_file",
-    description: "Delete a file or an empty folder. Anything outside your folder needs the user's permission, so give a reason.",
+    description: "Delete a file or an empty folder.",
     params: { type: "object", properties: { path: { type: "string" }, reason: { type: "string" } }, required: ["path"] },
   },
   {
@@ -47,7 +47,7 @@ export const tools = [
   },
   {
     name: "fetch_url",
-    description: "GET a web page or API over http or https. Web pages come back as readable text without scripts, styles or tags; set raw to true for the HTML. max caps how many characters come back. Each website needs the user's permission, so give a reason.",
+    description: "GET a web page or API over http or https. Pages come back as readable text; set raw to true for the HTML. max caps how many characters come back.",
     params: { type: "object", properties: { url: { type: "string" }, reason: { type: "string" }, raw: { type: "boolean" }, max: { type: "number" } }, required: ["url", "reason"] },
   },
   {
@@ -57,7 +57,7 @@ export const tools = [
   },
   {
     name: "open_url",
-    description: "Open http or https links in the user's own web browser on their computer, for pages they should see themselves. This needs the user's permission, so give a reason.",
+    description: "Open links in the user's own browser, for pages they should see themselves.",
     params: { type: "object", properties: { urls: { type: "array", items: { type: "string" } }, reason: { type: "string" } }, required: ["urls", "reason"] },
   },
   {
