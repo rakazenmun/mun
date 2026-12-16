@@ -34,10 +34,19 @@ const raw = execFileSync("tar", [asset.endsWith(".zst") ? "-cf" : "-czf", "-", "
 const tgz = asset.endsWith(".zst") ? zlib.zstdCompressSync(raw) : raw;
 const sum = crypto.createHash("sha256").update(tgz).digest("hex");
 const hits = [];
+const ranges = [];
+let cuts = 1;
 const release = http.createServer((req, res) => {
   hits.push(req.url);
+  if (req.url === "/" + asset && req.headers.range) {
+    ranges.push(req.headers.range);
+    const from = Number(req.headers.range.match(/bytes=(\d+)-/)[1]);
+    res.writeHead(206, { "content-length": tgz.length - from, "content-range": `bytes ${from}-${tgz.length - 1}/${tgz.length}`, etag: '"v1"' });
+    return res.end(tgz.subarray(from));
+  }
   if (req.url === "/" + asset) {
-    res.writeHead(200, { "content-length": tgz.length });
+    res.writeHead(200, { "content-length": tgz.length, etag: '"v1"' });
+    if (req.method === "GET" && cuts-- > 0) return res.write(tgz.subarray(0, tgz.length >> 1), () => setTimeout(() => res.destroy(), 100));
     return res.end(tgz);
   }
   if (req.url === "/sha256sum.txt") return res.end(`${sum}  ./${asset}\n`);
@@ -95,6 +104,8 @@ test("local models download and run ollama with no setup", { skip: process.platf
   assert.ok(!local.url.endsWith(":11434"));
   assert.equal(fs.readFileSync(path.join(home, "models", "seen"), "utf8"), local.url.replace("http://", ""));
   assert.ok(!fs.existsSync(path.join(home, "ollama", asset)));
+  assert.deepEqual(ranges, [`bytes=${tgz.length >> 1}-`]);
+  assert.deepEqual(fs.readdirSync(path.join(home, "ollama")), ["app"]);
 
   const a = (await api("POST", "/api/agents", { keyId: "local", name: "Coder", model: "qwen3:8b" })).body;
   mock.queue.ollama.push([{ tool: "send_message", input: { to: "user", text: "hi from local" } }]);

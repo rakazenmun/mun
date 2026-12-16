@@ -81,33 +81,109 @@ async function launch(bin) {
   throw new Error("Local models couldn't start. Try again, or restart mun.");
 }
 
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// github latest redirects to a tag so pin it or a new release mid download mixes two files
+async function pin(asset) {
+  try {
+    const res = await fetch(`${release}/${asset}`, { method: "HEAD", redirect: "manual" });
+    const to = res.headers.get("location") || "";
+    const m = to.match(/^(https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/download\/[^/]+)\//);
+    if (m) return m[1];
+  } catch {}
+  return release;
+}
+
+async function grab(url, file, meta) {
+  const part = file + ".part";
+  let done = fs.existsSync(part) ? fs.statSync(part).size : 0;
+  const stop = new AbortController();
+  let idle = setTimeout(() => stop.abort(), 30000);
+  try {
+    const headers = done ? { range: `bytes=${done}-`, ...(meta.tag ? { "if-range": meta.tag } : {}) } : {};
+    const res = await fetch(url, { headers, signal: stop.signal });
+    if (res.status === 416) {
+      if (done && done === meta.total) return true;
+      fs.rmSync(part, { force: true });
+      throw new Error("range");
+    }
+    if (!res.ok) throw Object.assign(new Error(`Couldn't download the Ollama runtime (${res.status}).`), { fatal: res.status < 500 && ![408, 429].includes(res.status) });
+    if (res.status !== 206) done = 0;
+    meta.tag = res.headers.get("etag") || res.headers.get("last-modified") || "";
+    meta.total = res.status === 206 ? Number((res.headers.get("content-range") || "").split("/")[1]) || 0 : Number(res.headers.get("content-length")) || 0;
+    save(file, meta);
+    // sync writes on purpose, awaiting drain pauses undici and it can crash on a closed socket
+    const out = fs.openSync(part, done ? "a" : "w");
+    let last = 0;
+    try {
+      for await (const chunk of res.body) {
+        clearTimeout(idle);
+        idle = setTimeout(() => stop.abort(), 30000);
+        fs.writeSync(out, chunk);
+        done += chunk.length;
+        if (Date.now() - last > 250) {
+          last = Date.now();
+          set({ done, total: meta.total });
+        }
+      }
+    } finally {
+      fs.closeSync(out);
+    }
+    set({ done, total: meta.total });
+    return !meta.total || done >= meta.total;
+  } finally {
+    clearTimeout(idle);
+  }
+}
+
+function save(file, meta) {
+  fs.writeFileSync(file + ".json", JSON.stringify(meta));
+}
+
+function load(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file + ".json", "utf8"));
+  } catch {
+    return {};
+  }
+}
+
+async function sha(file) {
+  const hash = crypto.createHash("sha256");
+  for await (const chunk of fs.createReadStream(file)) hash.update(chunk);
+  return hash.digest("hex");
+}
+
+function forget(file) {
+  for (const f of [file, file + ".part", file + ".json"]) fs.rmSync(f, { force: true });
+}
+
 async function download() {
   const asset = assets[process.platform];
   if (!asset) throw new Error("Local models don't run on this system yet.");
-  set({ status: "downloading", done: 0, total: 0, error: "" });
-  const res = await fetch(`${release}/${asset}`);
-  if (!res.ok) throw new Error(`Couldn't download the Ollama runtime (${res.status}).`);
-  const total = Number(res.headers.get("content-length")) || 0;
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, asset);
-  const out = fs.createWriteStream(file);
-  const hash = crypto.createHash("sha256");
-  let done = 0;
-  let last = 0;
-  for await (const chunk of res.body) {
-    out.write(chunk);
-    hash.update(chunk);
-    done += chunk.length;
-    if (Date.now() - last > 250) {
-      last = Date.now();
-      set({ done, total });
+  let meta = load(file);
+  if (!meta.base || !fs.existsSync(file + ".part")) meta = { base: await pin(asset) };
+  set({ status: "downloading", done: fs.existsSync(file + ".part") ? fs.statSync(file + ".part").size : 0, total: meta.total || 0, error: "" });
+  let misses = 0;
+  for (;;) {
+    const had = fs.existsSync(file + ".part") ? fs.statSync(file + ".part").size : 0;
+    try {
+      if (await grab(`${meta.base}/${asset}`, file, meta)) break;
+    } catch (err) {
+      if (err.fatal) throw err;
     }
+    const now = fs.existsSync(file + ".part") ? fs.statSync(file + ".part").size : 0;
+    misses = now > had ? 0 : misses + 1;
+    if (misses >= 8) throw new Error("The Ollama download keeps dropping. Check your internet and try again, it will pick up where it stopped.");
+    await wait(Math.min(30000, 1000 * 2 ** misses));
   }
-  await new Promise((r) => out.end(r));
-  const sums = await fetch(`${release}/sha256sum.txt`).then((r) => (r.ok ? r.text() : "")).catch(() => "");
+  fs.renameSync(file + ".part", file);
+  const sums = await fetch(`${meta.base}/sha256sum.txt`).then((r) => (r.ok ? r.text() : "")).catch(() => "");
   const line = sums.split("\n").find((l) => l.trim().endsWith(asset));
-  if (line && line.split(/\s+/)[0] !== hash.digest("hex")) {
-    fs.rmSync(file, { force: true });
+  if (line && line.split(/\s+/)[0] !== (await sha(file))) {
+    forget(file);
     throw new Error("The Ollama download didn't match its checksum, so mun deleted it. Try again.");
   }
   const app = path.join(dir, "app");
@@ -118,10 +194,10 @@ async function download() {
     if (asset.endsWith(".zst") && zlib.createZstdDecompress) await untar(file, app);
     else execFileSync("tar", ["-xf", file, "-C", app], { stdio: "pipe" });
   } catch (err) {
-    fs.rmSync(file, { force: true });
+    forget(file);
     throw new Error(asset.endsWith(".zst") && !zlib.createZstdDecompress ? "Couldn't unpack Ollama. Install zstd (like sudo apt install zstd) and try again." : `Couldn't unpack Ollama. ${String(err.stderr || err.message).trim()}`);
   }
-  fs.rmSync(file, { force: true });
+  forget(file);
   const bin = installed();
   if (!bin) throw new Error("The Ollama download had no program in it.");
   if (process.platform !== "win32") fs.chmodSync(bin, 0o755);
