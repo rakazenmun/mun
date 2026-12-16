@@ -31,6 +31,7 @@
     "electron-builder": "^26.18.0"
   },
   "main": "desktop/main.js",
+  "desktopName": "mun.desktop",
   "author": "William Nguyen",
   "build": {
     "appId": "dev.mun.app",
@@ -77,7 +78,24 @@
       "allowToChangeInstallationDirectory": true
     },
     "linux": {
-      "target": "AppImage"
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Development",
+      "maintainer": "William Nguyen <wtdmwtdmwtdm@gmail.com>",
+      "synopsis": "AI agents in walled folders",
+      "syncDesktopName": true
     },
     "dmg": {
       "title": "mun"
