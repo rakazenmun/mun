@@ -84,6 +84,7 @@ export function explain(err, key, model) {
     return out(`${who} rate limit reached for ${model}.`, "", until);
   }
   if (status === 404 || /not_found/i.test(kind)) {
+    if (key.local) return out(`${model} isn't downloaded yet.`, "Download it in Local Models, then press Retry.");
     if (key.provider === "ollama") return out(`Ollama doesn't have ${model}.`, `Run \`ollama pull ${model}\`, or pick another model.`);
     return out(`${who} has no model called ${model}.`, "Edit the agent and pick another model.");
   }
