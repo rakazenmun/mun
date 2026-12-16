@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import * as box from "../box.js";
 
 const caps = new Map();
+const ctxs = new Map();
 const sizes = new Map();
 const gates = new Map();
 const gb = (n) => (n / 1e9).toFixed(1) + " GB";
@@ -74,7 +75,15 @@ export function textCalls(text, names) {
 }
 
 // working memory grows with the context window
-export const need = (size, ctx) => size * (1 + ctx / 16384);
+export const need = (size, ctx, kv) => (kv ? size + kv * ctx + 3e8 : size * (1 + ctx / 16384));
+
+// context sizes come in a few steps because ollama reloads the model when num_ctx changes
+const steps = [8192, 16384, 32768];
+
+export function room(chars, most = 32768) {
+  const want = Math.ceil(chars / 3) + 4096;
+  return Math.min(steps.find((n) => n >= want) || steps.at(-1), most);
+}
 
 export function ollama(secret, baseURL) {
   const base = typeof baseURL === "function" ? "local:" : (baseURL || "http://localhost:11434").replace(/\/+$/, "");
@@ -94,20 +103,21 @@ export function ollama(secret, baseURL) {
   async function fits(model, ctx, drop) {
     if (!sizes.has(base + model)) await models();
     const size = sizes.get(base + model);
-    if (!size) return;
+    if (!size) return ctx;
+    const kv = (await info(model)).kv;
     const now = (await loaded()).filter((m) => m.name !== model && m.name !== drop);
     const used = now.reduce((t, m) => t + m.size, 0) + process.memoryUsage().rss + box.used();
-    const want = need(size, ctx);
-    if (used + want <= cap) return;
-    const room = cap - used;
-    const fit = [...sizes].filter(([id, n]) => id.startsWith(base) && need(n, ctx) <= room).map(([id, n]) => [id.slice(base.length), n]);
+    for (let c = ctx; c >= 4096; c /= 2) if (used + need(size, c, kv) <= cap) return c;
+    const want = need(size, 4096, kv);
+    const left = cap - used;
+    const fit = [...sizes].filter(([id, n]) => id.startsWith(base) && need(n, 4096) <= left).map(([id, n]) => [id.slice(base.length), n]);
     const same = fit.filter(([id]) => id.split(":")[0] === model.split(":")[0]);
     const best = (same.length ? same : fit).sort((a, b) => b[1] - a[1])[0];
     const with_ = now.length ? ` with ${now.map((m) => m.name).join(" and ")} loaded` : "";
     throw new Error(`${model} needs about ${gb(want)}, ${gb(used + want - cap)} more than fits under your ${gb(cap)} memory cap${with_}. ${best ? `Try ${best[0]}, or raise the cap in Settings.` : "Pick a smaller size of it, or raise the cap in Settings."}`);
   }
 
-  async function enter(model) {
+  async function enter(model, ctx) {
     if (!gates.has(base)) gates.set(base, { model: null, loaded: null, count: 0, queue: [] });
     const g = gates.get(base);
     while (g.model && g.model !== model) await new Promise((go) => g.queue.push(go));
@@ -119,39 +129,57 @@ export function ollama(secret, baseURL) {
       for (const go of g.queue.splice(0)) go();
     };
     try {
-      await fits(model, 4096, g.loaded);
+      ctx = await fits(model, ctx, g.loaded);
       if (g.loaded && g.loaded !== model) await call("/api/generate", { model: g.loaded, keep_alive: 0 });
       g.loaded = model;
     } catch (err) {
       leave();
       throw err;
     }
-    return leave;
+    return { leave, ctx };
+  }
+
+  // never shrink a model's window so it isn't reloaded back and forth
+  function size(model, chars, most) {
+    const id = `${base} ${model}`;
+    const n = Math.max(room(chars, most), ctxs.get(id) || 0);
+    ctxs.set(id, n);
+    return n;
   }
 
   async function info(model) {
     const id = `${base} ${model}`;
     if (!caps.has(id)) {
       const data = await (await call("/api/show", { model })).json();
-      caps.set(id, new Set(data.capabilities || ["completion", "tools"]));
+      const can = new Set(data.capabilities || ["completion", "tools"]);
+      const mi = data.model_info || {};
+      const arch = mi["general.architecture"];
+      const kvHeads = [mi[`${arch}.attention.head_count_kv`]].flat();
+      const keyLen = mi[`${arch}.attention.key_length`] || mi[`${arch}.embedding_length`] / [mi[`${arch}.attention.head_count`]].flat()[0];
+      const kv = kvHeads.reduce((t, n) => t + (n || 0), 0) * (kvHeads.length > 1 ? 1 : mi[`${arch}.block_count`] || 0) * keyLen * 4;
+      can.most = mi[`${arch}.context_length`] || 32768;
+      can.kv = Number.isFinite(kv) && kv > 0 ? kv : 0;
+      caps.set(id, can);
     }
     return caps.get(id);
   }
 
   async function step(args) {
-    const leave = await enter(args.model);
+    const can = await info(args.model);
+    const chars = args.system.length + JSON.stringify(args.history).length + JSON.stringify(args.tools).length;
+    const { leave, ctx } = await enter(args.model, size(args.model, chars, can.most));
     try {
-      return await run(args);
+      return await run({ ...args, ctx });
     } finally {
       leave();
     }
   }
 
   async function run(args) {
-    const { model, system, history, tools, signal, on, think = "medium" } = args;
+    const { model, system, history, tools, signal, on, think = "medium", ctx = 8192 } = args;
     const can = await info(model);
     const seen = can.has("vision") ? history : history.map(({ images, ...m }) => (images ? { ...m, content: `${m.content}\n[${images.length} image${images.length === 1 ? "" : "s"} left out: ${model} can't read images]` } : m));
-    const body = { model, messages: [{ role: "system", content: system }, ...seen], stream: true, options: { num_ctx: 4096 } };
+    const body = { model, messages: [{ role: "system", content: system }, ...seen], stream: true, options: { num_ctx: ctx } };
     if (can.has("tools")) body.tools = tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.params } }));
     if (can.has("thinking")) body.think = think === "off" ? false : /gpt-oss/.test(model) ? think : true;
 
@@ -245,10 +273,11 @@ export function ollama(secret, baseURL) {
 
   async function ask({ model, system, text, max = 16, schema }) {
     const can = await info(model);
-    const body = { model, messages: [{ role: "system", content: system }, { role: "user", content: text }], stream: false, keep_alive: -1, options: { num_ctx: 4096, num_predict: max } };
+    let ctx = size(model, system.length + text.length + JSON.stringify(schema || "").length + max * 3, can.most);
+    if (!(await loaded()).some((m) => m.name === model)) ctx = await fits(model, ctx);
+    const body = { model, messages: [{ role: "system", content: system }, { role: "user", content: text }], stream: false, keep_alive: -1, options: { num_ctx: ctx, num_predict: max } };
     if (can.has("thinking")) body.think = false;
     if (schema) body.format = schema;
-    if (!(await loaded()).some((m) => m.name === model)) await fits(model, 4096);
     const d = await (await call("/api/chat", body)).json();
     return { text: d.message?.content || "", usage: { input: d.prompt_eval_count || 0, output: d.eval_count || 0 } };
   }

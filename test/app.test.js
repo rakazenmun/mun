@@ -415,7 +415,7 @@ test("ollama runs local models with tools, plain chat and downloads", async () =
   assert.equal(fs.readFileSync(path.join(coder.folder, "a.txt"), "utf8"), "local");
   const sent = mock.seen.filter((x) => x.url === "/api/chat").at(-1).body;
   assert.equal(sent.messages.at(-1).role, "tool");
-  assert.equal(sent.options.num_ctx, 4096);
+  assert.equal(sent.options.num_ctx, 8192);
 
   const tiny = (await api("POST", "/api/agents", { keyId: key.id, name: "Tiny", model: "tiny:1b" })).body;
   mock.queue.ollama.push([{ text: "hello there" }]);
