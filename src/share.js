@@ -75,11 +75,15 @@ function cleaner(folders) {
   return { hide, hid };
 }
 
+function thought(e) {
+  const secs = e.end ? Math.max(1, Math.round((e.end - e.at) / 1000)) : 0;
+  return e.cut ? "Stopped thinking" : secs ? `Thought for ${secs}s` : "Thinking";
+}
+
 function item(e, me, hide, opts) {
   if (e.type === "thinking") {
     if (!opts.thinking || !e.text?.trim()) return "";
-    const secs = e.end ? Math.max(1, Math.round((e.end - e.at) / 1000)) : 0;
-    return `<details class="ev-think"><summary>${e.cut ? "Stopped thinking" : secs ? `Thought for ${secs}s` : "Thinking"}</summary><div class="body md">${md(hide(e.text))}</div></details>`;
+    return `<details class="ev-think"><summary>${thought(e)}</summary><div class="body md">${md(hide(e.text))}</div></details>`;
   }
   if (e.type === "text") return e.text?.trim() ? `<div class="ev-text md">${md(hide(e.text))}</div>` : "";
   if (e.type === "tool") {
@@ -154,4 +158,46 @@ export function debate(d, opts = {}) {
 ${body}
 </div>${d.why ? `\n<div class="ev-note">${esc(hide(d.why))}</div>` : ""}`);
   return { name: "Debate", html, hidden: hid, at: d.at };
+}
+
+export function plain(text) {
+  return String(text ?? "")
+    .replace(/```[\w-]*\n?/g, "")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/`([^`\n]*)`/g, "$1")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/^>\s?/gm, "")
+    .replace(/^(\s*)[-*+]\s+/gm, "$1• ")
+    .replace(/(\*\*|__)(.+?)\1/g, "$2")
+    .replace(/(^|[\s(])[*_]([^*_\n]+)[*_](?=[\s).,!?:;]|$)/gm, "$1$2")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+export function reel(agent, events, opts = {}) {
+  opts = { thinking: opts.thinking !== false, output: opts.output !== false };
+  const { hide, hid } = cleaner([agent.folder]);
+  const name = (n) => (n === "user" ? "You" : n);
+  const files = (e) => (e.files || []).map((f) => hide(f.name));
+  const items = [];
+  for (const e of events) {
+    if (e.type === "thinking") {
+      if (opts.thinking && e.text?.trim()) items.push({ k: "think", head: thought(e), text: plain(hide(e.text)) });
+    } else if (e.type === "text") {
+      if (e.text?.trim()) items.push({ k: "text", text: plain(hide(e.text)) });
+    } else if (e.type === "tool") {
+      const r = e.status === "done" && e.note ? hide(e.note) : results[e.status] || e.status;
+      items.push({ k: "tool", verb: verbs[e.name] || e.name, label: hide(e.label), status: e.status, result: r, out: opts.output && e.output ? hide(e.output) : "" });
+    } else if (e.type === "msg") {
+      const mine = e.dir !== "out" && e.from === "user";
+      if (mine) items.push({ k: "me", text: plain(hide(e.text)), files: files(e) });
+      else items.push({ k: "msg", by: name(e.dir === "out" ? agent.name : e.from), to: name(e.dir === "out" ? e.to : e.to === "everyone" ? "everyone" : agent.name), self: e.dir === "out", text: plain(hide(e.text)), files: files(e) });
+    } else if (e.type === "error") {
+      items.push({ k: "error", text: hide(e.text) });
+    } else if (e.text) {
+      items.push({ k: "note", text: hide(e.text) });
+    }
+  }
+  return { name: agent.name, model: hide(agent.model), at: events[0]?.at || Date.now(), items, hidden: hid };
 }

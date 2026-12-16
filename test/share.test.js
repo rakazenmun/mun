@@ -90,3 +90,26 @@ test("thinking and tool output can be left out", async () => {
   const all = await api("POST", `/api/agents/${agent.id}/share`, { run: "all" });
   assert.ok(all.html.includes("Done looking."));
 });
+
+test("a gif run is plain steps with keys and outside paths taken out", async () => {
+  const out = await api("POST", `/api/agents/${agent.id}/reel`, { run: 0 });
+  const kinds = out.items.map((i) => i.k);
+  assert.equal(out.name, "Writer");
+  assert.equal(kinds[0], "me");
+  assert.ok(kinds.includes("think"));
+  assert.ok(kinds.includes("tool"));
+  const all = JSON.stringify(out);
+  assert.ok(!all.includes(secret));
+  assert.ok(!all.includes(folder));
+  assert.ok(!all.includes(os.homedir() + path.sep));
+  assert.ok(all.includes("[key hidden]"));
+  assert.ok(out.hidden.keys >= 2);
+  const text = out.items.findLast((i) => i.k === "msg").text;
+  assert.ok(!text.includes("```"));
+  assert.ok(text.includes(`${path.basename(folder)}/a.txt`));
+  const bare = await api("POST", `/api/agents/${agent.id}/reel`, { run: 0, thinking: false, output: false });
+  assert.ok(!bare.items.some((i) => i.k === "think"));
+  assert.ok(bare.items.filter((i) => i.k === "tool").every((i) => !i.out));
+  const none = await api("POST", `/api/agents/${agent.id}/reel`, { run: 9 });
+  assert.match(none.error, /Nothing to share/);
+});

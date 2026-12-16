@@ -313,6 +313,14 @@ export function start({ port = 4747 } = {}) {
       if (!events?.length) throw new Error("Nothing to share yet.");
       return share.page(r.data, events, { thinking: b.thinking, output: b.output });
     }],
+    ["POST", /^\/api\/agents\/(\w+)\/reel$/, (b, id) => {
+      const r = agents.get(id);
+      if (!r) throw new Error("No such agent.");
+      const runs = agents.runs(id);
+      const events = b.run === "all" ? runs.flatMap((x) => x.events) : runs.at(Number(b.run ?? -1))?.events;
+      if (!events?.length) throw new Error("Nothing to share yet.");
+      return share.reel(r.data, events, { thinking: b.thinking, output: b.output });
+    }],
     ["POST", /^\/api\/debates$/, (b) => debate.start({ ...b, project: store.getProject(b.project) ? b.project : store.current() })],
     ["POST", /^\/api\/debates\/(\w+)\/stop$/, (b, id) => debate.stop(id)],
     ["POST", /^\/api\/debates\/(\w+)\/share$/, (b, id) => share.debate(debate.get(id), { thinking: b.thinking, output: b.output })],
