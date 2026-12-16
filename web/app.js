@@ -1,4 +1,5 @@
 import { md as mark, shade } from "./md.js";
+import { makeGif } from "./reel.js";
 const token = document.querySelector('meta[name="mun-token"]').content;
 const main = document.getElementById("main");
 const sheet = document.getElementById("sheet");
@@ -617,7 +618,7 @@ function replayPage(id) {
   if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
   return `<div class="page">
     <div class="head sticky replay-head"><div><h1>${esc(a.name)} Replay</h1><div class="sub">Step through a run in order, with its thinking and each tool call.</div></div>
-    <div class="tools"><select id="run" class="pick"></select><button class="btn" data-act="share-run" data-id="${a.id}">Share</button><a class="btn" href="#/agent/${a.id}">Done</a></div>
+    <div class="tools"><select id="run" class="pick"></select><button class="btn" data-act="share-run" data-id="${a.id}">Share</button><button class="btn" data-act="gif-run" data-id="${a.id}">GIF</button><a class="btn" href="#/agent/${a.id}">Done</a></div>
     <div class="player" hidden><button class="btn small" data-act="step" data-by="-1">Back</button><button class="btn small blue" data-act="play">Play</button><button class="btn small" data-act="step" data-by="1">Next</button><input type="range" id="step" min="0" value="0"><span class="muted" id="step-line"></span></div></div>
     <div class="feed replay" id="replay"><div class="muted">Loading…</div></div>
   </div>`;
@@ -676,6 +677,55 @@ async function sharePreview() {
   const { keys, paths } = out.hidden;
   const parts = [keys && `${keys} ${keys === 1 ? "key" : "keys"}`, paths && `${paths} ${paths === 1 ? "path" : "paths"}`].filter(Boolean);
   $(".share-hid", form).textContent = parts.length ? `Taken out: ${parts.join(", ")}` : "";
+  save.disabled = false;
+}
+
+// gif
+async function gifSheet(id, run) {
+  const { runs } = await api("GET", `/api/agents/${id}/runs`);
+  if (!runs.length) return toast("Nothing to share yet");
+  app.gif = { id, n: 0 };
+  openSheet(`<h2>Save as GIF</h2>
+  <form data-form="gif">
+    <label>Run</label><select name="run">${runOptions(runs)}</select>
+    <label>Size</label><select name="size"><option value="tall">720 × 900</option><option value="square">720 × 720</option><option value="wide">960 × 540</option></select>
+    <label class="check"><input type="checkbox" name="thinking" checked>Thinking</label>
+    <label class="check"><input type="checkbox" name="output">Tool output</label>
+    <label>Preview</label><div class="gif-view"><img alt="" hidden><span class="muted"></span></div>
+    <div class="hint gif-hid"></div>
+    <div class="err" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue" disabled>Save</button></div>
+  </form>`);
+  $('select[name="run"]', sheet).value = String(run ?? runs.length - 1);
+  gifPreview().catch((e) => showErr(e.message));
+}
+
+async function gifPreview() {
+  const form = $('form[data-form="gif"]', sheet);
+  if (!form) return;
+  const n = ++app.gif.n;
+  const stale = () => n !== app.gif.n || !form.isConnected;
+  const save = $("button.blue", form);
+  const img = $(".gif-view img", form);
+  const line = $(".gif-view span", form);
+  save.disabled = true;
+  img.hidden = true;
+  line.textContent = "Making…";
+  $(".gif-hid", form).textContent = "";
+  const out = await api("POST", `/api/agents/${app.gif.id}/reel`, { run: Number(form.elements.run.value), thinking: form.elements.thinking.checked, output: form.elements.output.checked });
+  if (stale()) return;
+  const blob = await makeGif(out, { size: form.elements.size.value, stop: stale }, (p) => !stale() && (line.textContent = `Making… ${Math.round(p * 100)}%`));
+  if (!blob || stale()) return;
+  if (app.gif.url) URL.revokeObjectURL(app.gif.url);
+  app.gif.url = URL.createObjectURL(blob);
+  app.gif.out = out;
+  img.src = app.gif.url;
+  img.hidden = false;
+  line.textContent = "";
+  const { keys, paths } = out.hidden;
+  const parts = [keys && `${keys} ${keys === 1 ? "key" : "keys"}`, paths && `${paths} ${paths === 1 ? "path" : "paths"}`].filter(Boolean);
+  const mb = `${(blob.size / 1048576).toFixed(1)} MB`;
+  $(".gif-hid", form).textContent = parts.length ? `${mb} · Taken out: ${parts.join(", ")}` : mb;
   save.disabled = false;
 }
 
@@ -2176,6 +2226,7 @@ document.addEventListener("click", async (ev) => {
       app.newDebate = act === "debate-new";
       render();
     }
+    else if (act === "gif-run") await gifSheet(id, app.view?.endsWith("/replay") && app.replay?.id === id ? app.replay.run : undefined);
     else if (act === "share-run") await shareSheet(id, app.view?.endsWith("/replay") && app.replay?.id === id ? app.replay.run : undefined);
     else if (act === "clear") {
       if (confirm("Clear this agent's history and live view? Its folder stays.")) await api("POST", `/api/agents/${id}/clear`);
@@ -2316,6 +2367,7 @@ document.addEventListener("change", (ev) => {
   if (ev.target.name === "keyId" && ev.target.form?.dataset.form === "router") return routerModels(ev.target.value);
   if (ev.target.id === "run") return showRun(Number(ev.target.value));
   if (ev.target.form?.dataset.form === "share") return sharePreview().catch((e) => showErr(e.message));
+  if (ev.target.form?.dataset.form === "gif") return gifPreview().catch((e) => showErr(e.message));
   if (ev.target.name === "keyId" && ev.target.form?.dataset.form === "team") return teamModel(ev.target.value);
   if (ev.target.name === "model" && ev.target.form?.dataset.form === "team") return showNeeds(ev.target.form.elements.keyId.value);
   if (ev.target.name === "file" && ev.target.form?.dataset.form === "import") {
@@ -2419,6 +2471,13 @@ document.addEventListener("submit", async (ev) => {
       URL.revokeObjectURL(a.href);
       closeSheet();
       toast("Saved");
+    } else if (kind === "gif") {
+      const a = document.createElement("a");
+      a.href = app.gif.url;
+      a.download = `${app.gif.out.name} run ${new Date(app.gif.out.at).toISOString().slice(0, 10)}.gif`;
+      a.click();
+      closeSheet();
+      toast("Saved");
     } else if (kind === "note") {
       await api("POST", `/api/agents/${app.live.id}/memory`, { note: data.note });
       form.reset();
@@ -2479,7 +2538,7 @@ document.addEventListener("submit", async (ev) => {
 // menu
 function actions(id, x, y) {
   const box = document.getElementById("menu");
-  box.innerHTML = `<button data-act="edit-agent" data-id="${id}">Edit…</button><button data-act="save-tpl" data-id="${id}">Save as Template…</button><button data-act="export" data-id="${id}">Export Chat</button><button data-act="share-run" data-id="${id}">Share Run…</button><button data-act="clear" data-id="${id}">Clear</button><hr><button class="red" data-act="del-agent" data-id="${id}">Delete</button>`;
+  box.innerHTML = `<button data-act="edit-agent" data-id="${id}">Edit…</button><button data-act="save-tpl" data-id="${id}">Save as Template…</button><button data-act="export" data-id="${id}">Export Chat</button><button data-act="share-run" data-id="${id}">Share Run…</button><button data-act="gif-run" data-id="${id}">Save as GIF…</button><button data-act="clear" data-id="${id}">Clear</button><hr><button class="red" data-act="del-agent" data-id="${id}">Delete</button>`;
   box.hidden = false;
   box.style.left = Math.min(x, innerWidth - box.offsetWidth - 8) + "px";
   box.style.top = Math.min(y, innerHeight - box.offsetHeight - 8) + "px";
