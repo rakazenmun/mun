@@ -11,6 +11,7 @@ const levels = ["off", "low", "medium", "high"];
 const acts = ["list", "read", "write", "delete"];
 const MOST = 20;
 
+// path rules point at the sharer's own folders
 export function pack(projectId) {
   const p = store.getProject(projectId);
   if (!p) throw new Error("That project is gone.");
@@ -22,7 +23,7 @@ export function pack(projectId) {
     agents: list.map((a) => ({
       name: a.name, role: a.role, provider: a.provider, model: a.model, cheap: a.cheap || "", think: a.think, lead: a.lead,
       full: a.full, plan: a.plan, screen: a.screen, cap: a.cap,
-      allow: store.rulesFor(a.id).map(({ kind, target, act }) => ({ kind, target, ...(act && { act }) })),
+      allow: store.rulesFor(a.id).filter((r) => r.kind !== "path").map(({ kind, target, act }) => ({ kind, target, ...(act && { act }) })),
     })),
   };
 }
@@ -47,7 +48,7 @@ export function read(team) {
       name, role: String(a.role || "").slice(0, 4000), provider: providers.includes(a.provider) ? a.provider : "", model: String(a.model || ""), cheap: String(a.cheap || ""),
       think: levels.includes(a.think) ? a.think : "medium", lead: a.lead === true, full: a.full === true, plan: a.plan === true, screen: a.screen === true,
       cap: Number(a.cap) > 0 ? Number(a.cap) : 0,
-      allow: (Array.isArray(a.allow) ? a.allow : []).filter((r) => typeof r?.kind === "string" && typeof r?.target === "string").map((r) => ({ kind: r.kind, target: r.target, ...(acts.includes(r.act) && { act: r.act }) })),
+      allow: (Array.isArray(a.allow) ? a.allow : []).filter((r) => typeof r?.kind === "string" && typeof r?.target === "string" && r.kind !== "path").map((r) => ({ kind: r.kind, target: r.target, ...(acts.includes(r.act) && { act: r.act }) })),
     };
   });
   return { mun: 1, name: String(team.name || "Team").trim().slice(0, 60) || "Team", about: String(team.about || "").slice(0, 400), agents: list };

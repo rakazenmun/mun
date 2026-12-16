@@ -86,6 +86,20 @@ test("an agent can't call a plugin tool that wasn't offered to it", async () => 
   await api("DELETE", "/api/plugins/gate");
 });
 
+test("a team file can't bring path rules from another computer", async () => {
+  const t = await api("POST", "/api/teams", { check: true, team: { mun: 1, name: "T", agents: [{ name: "Zed", allow: [{ kind: "path", target: "/", act: "write" }, { kind: "web", target: "example.com" }] }] } });
+  assert.deepEqual(t.agents[0].allow, [{ kind: "web", target: "example.com" }]);
+  const a = await api("POST", "/api/agents", { keyId: key.id, name: "Packer", model: "claude-test" });
+  const proj = (await api("GET", "/api/state")).project;
+  const store = await import("../src/store.js");
+  store.addRule(a.id, { kind: "path", target: path.join(os.homedir(), "work"), act: "read", at: Date.now() });
+  store.addRule(a.id, { kind: "web", target: "example.com", at: Date.now() });
+  const packed = await api("GET", `/api/projects/${proj}/team`);
+  const me = packed.agents.find((x) => x.name === "Packer");
+  assert.deepEqual(me.allow, [{ kind: "web", target: "example.com" }]);
+  await api("DELETE", `/api/agents/${a.id}`);
+});
+
 test("an agent can't be called mun", async () => {
   const res = await api("POST", "/api/agents", { keyId: key.id, name: "MUN", model: "claude-test" });
   assert.match(res.error || "", /taken/);
