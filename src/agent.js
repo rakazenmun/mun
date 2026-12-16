@@ -331,12 +331,15 @@ export function tell(id, text, extra = {}) {
   return at;
 }
 
-export function post({ from, to, text, hop = 0, room = false, files = [], project = "main", task }) {
+export function post({ from, to, text, hop = 0, room = false, files = [], project = "main", task, all: each = false, re }) {
   const target = who(to, project);
   if (!target) return null;
-  const took = hook?.({ from, to: target, text: String(text), files, project });
+  each = each && from === "user" && target === "everyone";
+  const took = hook?.({ from, to: target, text: String(text), files, project, all: each });
   if (took) return took;
   const msg = { id: store.newId(), from, to: target, text: String(text), hop, at: Date.now(), room: room || target === "everyone", project };
+  if (each) Object.assign(msg, { all: true, ask: members(project).map((r) => r.data.name) });
+  if (re) msg.re = re;
   if (files.length) msg.files = files.map((f) => ({ id: f.id, name: f.name, type: f.type, size: f.size, image: f.image }));
   if (task) msg.task = task;
   store.pushChat(msg);
@@ -344,7 +347,7 @@ export function post({ from, to, text, hop = 0, room = false, files = [], projec
   if (target === "everyone" && from === "user") {
     talk[project] = 0;
     const all = members(project);
-    const called = all.length === 1 ? all : named(msg.text, all);
+    const called = all.length === 1 || each ? all : named(msg.text, all);
     for (const r of called) {
       for (const m of r.heard.splice(0)) deliver(r, m, true);
       deliver(r, msg);
@@ -357,7 +360,8 @@ export function post({ from, to, text, hop = 0, room = false, files = [], projec
   }
   const r = members(project).find((x) => x.data.name === target);
   if (r) deliver(r, msg);
-  if (msg.room && from !== "user") {
+  // answers to an ask-all stay apart so no agent copies another
+  if (msg.room && from !== "user" && !re) {
     talk[project] = (talk[project] || 0) + 1;
     const rest = members(project).filter((x) => x.data.name !== from && x !== r);
     // a message to the user waits for the user even when it names another agent
@@ -554,12 +558,13 @@ function inboxText(r) {
   const now = roster(r);
   r.room ||= r.inbox.some((m) => m.room);
   const local = ["ollama", "test"].includes(store.getKey(r.data.keyId)?.provider);
-  const lines = r.inbox.map((m) => [`[chat] ${m.from === "user" ? "user" : m.from} to ${m.to === r.data.name ? "you" : m.to}: ${indent(m.text)}`, ...(m.files || []).map((f) => `[attached] ${f.name} (${size(f.size)}) ${f.path ? `saved at ${f.path}${f.type === "application/pdf" && !local ? ", also shown to you" : docs.isDoc(f.name) ? ", read_file gives its text" : ""}` : "image, shown to you"}`)].join("\n"));
+  const lines = r.inbox.map((m) => [`[chat] ${m.from === "user" ? "user" : m.from} to ${m.all || m.to === r.data.name ? "you" : m.to}: ${indent(m.text)}`, ...(m.files || []).map((f) => `[attached] ${f.name} (${size(f.size)}) ${f.path ? `saved at ${f.path}${f.type === "application/pdf" && !local ? ", also shown to you" : docs.isDoc(f.name) ? ", read_file gives its text" : ""}` : "image, shown to you"}`)].join("\n"));
   const images = r.inbox.flatMap((m) => m.files || []).filter((f) => f.image || (f.type === "application/pdf" && !local)).map((f) => ({ type: f.type, name: f.name, data: fs.readFileSync(store.getUpload(f.id).file).toString("base64") }));
   const end = r.inbox.at(-1);
   // the others still see a reply to the user after an everyone message and it skips a router call that mostly picks no one
   r.back = end.to === "everyone" && end.from !== "user" ? "everyone" : end.from;
   r.asker = end.from;
+  r.ask = end.all ? end.id : null;
   r.hop = Math.max(...r.inbox.map((m) => m.hop), 0);
   r.inbox = [];
   setStatus(r, r.status);
@@ -947,10 +952,12 @@ export async function wake(r) {
       return res;
     },
     message: (name, text) => {
-      const to = String(name ?? "").trim() || r.back;
+      let to = String(name ?? "").trim() || r.back;
       if (!String(text ?? "").trim()) throw new Error("send_message needs some text.");
       if (!who(to, pid(r))) throw new Error(`No one is called '${to}'. Use 'user', 'everyone' or one of: ${members(pid(r)).map((x) => x.data.name).join(", ")}.`);
-      post({ from: r.data.name, to, text, hop: r.hop + 1, room: r.room && who(to, pid(r)) === "user", project: pid(r) });
+      if (r.ask && who(to, pid(r)) === "everyone") to = "user";
+      const re = r.ask && who(to, pid(r)) === "user" ? r.ask : undefined;
+      post({ from: r.data.name, to, text, hop: r.hop + 1, room: r.room && who(to, pid(r)) === "user", project: pid(r), re });
       return "Sent.";
     },
   };

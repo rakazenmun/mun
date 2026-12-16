@@ -341,7 +341,7 @@ export function start({ port = 4747 } = {}) {
     ["POST", /^\/api\/chat$/, (b) => {
       const files = (b.files || []).map((id) => store.getUpload(id)).filter(Boolean);
       if (!String(b.text || "").trim() && !files.length) throw new Error("Write a message first.");
-      const msg = agents.post({ from: "user", to: b.to || "everyone", text: String(b.text || "").trim(), hop: 0, files, project: store.getProject(b.project) ? b.project : store.current() });
+      const msg = agents.post({ from: "user", to: b.to || "everyone", text: String(b.text || "").trim(), hop: 0, files, all: !!b.all, project: store.getProject(b.project) ? b.project : store.current() });
       if (!msg) throw new Error("No agent has that name.");
       return msg;
     }],

@@ -320,6 +320,38 @@ test("named agents wake on their own, the lead only when it's unclear, the other
   await until(async () => (await api("GET", "/api/state")).body.tasks.find((t) => t.id === job.id).to === "Builder");
   const named = (await api("POST", "/api/tasks", { title: "planner, write the plan", to: "everyone" })).body;
   await until(async () => (await api("GET", "/api/state")).body.tasks.find((t) => t.id === named.id).to === "Planner");
+  await until(async () => (await api("GET", "/api/state")).body.agents.every((a) => a.status === "idle"));
+
+  let prompt = "";
+  mock.queue.by = {
+    Boss: [[{ tool: "send_message", input: { to: "everyone", text: "boss pick" } }]],
+    Planner: [[{ tool: "send_message", input: { to: "user", text: "planner pick" } }]],
+    Builder: [[{ text: "builder pick" }]],
+    Quiet: [(msgs) => ((prompt = msgs), [{ tool: "send_message", input: { text: "quiet pick" } }])],
+  };
+  const routes2 = (await api("GET", "/api/router")).body.log.length;
+  const ask = (await api("POST", "/api/chat", { to: "everyone", all: true, text: "which framework?" })).body;
+  assert.equal(ask.all, true);
+  assert.deepEqual(ask.ask.sort(), ["Boss", "Builder", "Planner", "Quiet"]);
+  const picks = await until(async () => {
+    const got = (await api("GET", "/api/state")).body.chat.filter((m) => m.re === ask.id);
+    return got.length === 4 && got;
+  });
+  await new Promise((r) => setTimeout(r, 300));
+  assert.deepEqual(picks.map((m) => `${m.from}>${m.to}:${m.text}`).sort(), ["Boss>user:boss pick", "Builder>user:builder pick", "Planner>user:planner pick", "Quiet>user:quiet pick"]);
+  assert.equal((await api("GET", "/api/router")).body.log.length, routes2);
+  assert.match(prompt, /user to you: which framework\?/);
+  for (const a of [boss, builder, quiet]) {
+    const ins = (await api("GET", `/api/agents/${a.id}`)).body.events.filter((e) => e.type === "msg" && e.dir === "in");
+    assert.equal(ins.at(-1).text, "which framework?");
+  }
+
+  mock.queue.by = { Planner: [[{ tool: "send_message", input: { text: "plain again" } }]] };
+  await api("POST", "/api/chat", { to: "everyone", text: "planner, again" });
+  const plain = await until(async () => (await api("GET", "/api/state")).body.chat.find((m) => m.text === "plain again"));
+  assert.equal(plain.re, undefined);
+  const heard = (await api("GET", `/api/agents/${(await api("GET", "/api/state")).body.agents.find((a) => a.name === "Planner").id}`)).body.events.filter((e) => e.type === "msg" && e.dir === "in").map((e) => e.text);
+  assert.ok(!heard.some((t) => /pick$/.test(t)));
   mock.queue.by = {};
 });
 

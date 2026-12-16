@@ -95,12 +95,13 @@ export function stop(id) {
   return d;
 }
 
-function claim({ from, to, text, files, project }) {
+function claim({ from, to, text, files, project, all }) {
   const d = live(project);
   if (!d) return null;
   const names = d.sides.map(nameOf);
   if (from === "user") {
     if (to !== "everyone" && !names.includes(to)) return null;
+    if (all) throw new Error("A debate is running here. Stop it to ask every agent.");
     if (files.length) throw new Error("Files can't go into a debate.");
     const msg = chat(d, "user", "everyone", text);
     d.entries.push({ kind: "user", text, at: msg.at });
