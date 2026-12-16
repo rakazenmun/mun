@@ -541,7 +541,8 @@ function inboxText(r) {
   const lines = r.inbox.map((m) => [`[chat] ${m.from === "user" ? "user" : m.from} to ${m.to === r.data.name ? "you" : m.to}: ${m.text}`, ...(m.files || []).map((f) => `[attached] ${f.name} (${size(f.size)}) ${f.path ? `saved at ${f.path}${f.type === "application/pdf" && !local ? ", also shown to you" : docs.isDoc(f.name) ? ", read_file gives its text" : ""}` : "image, shown to you"}`)].join("\n"));
   const images = r.inbox.flatMap((m) => m.files || []).filter((f) => f.image || (f.type === "application/pdf" && !local)).map((f) => ({ type: f.type, name: f.name, data: fs.readFileSync(store.getUpload(f.id).file).toString("base64") }));
   const end = r.inbox.at(-1);
-  r.back = end.to === "everyone" ? "everyone" : end.from;
+  // the others still see a reply to the user after an everyone message and it skips a router call that mostly picks no one
+  r.back = end.to === "everyone" && end.from !== "user" ? "everyone" : end.from;
   r.asker = end.from;
   r.hop = Math.max(...r.inbox.map((m) => m.hop), 0);
   r.inbox = [];
@@ -644,7 +645,7 @@ export function systemPrompt(r) {
     a.full
       ? `Your folder is ${a.folder}. Paths you give are relative to it. The user gave you full access, so commands, websites and files outside your folder run without asking. Be careful with anything you can't undo.`
       : `Your folder is ${a.folder}. Work inside it. Paths you give are relative to it. Anything outside it (other files, websites, every shell command) needs the user's permission and may be denied, so give a short honest reason and work around a no.`,
-    members(pid(r)).length > 1 && `An [agents] line lists the other agents and the lead, and comes again when that changes. When the user writes to everyone, only the agents it names act. If it names no one, a router picks who steps in, and the lead steps in only when it's unclear whose part it is. Everyone else reads along. Reply to 'everyone' when the others should see it.`,
+    members(pid(r)).length > 1 && `An [agents] line lists the other agents and the lead, and comes again when that changes. When the user writes to everyone, only the agents it names act. If it names no one, a router picks who steps in, and the lead steps in only when it's unclear whose part it is. Everyone else reads along. When you answer the user after they write to everyone, the others see it too, so write to 'everyone' only when another agent has to act on it.`,
     `Messages reach you as [chat] lines. Answer with send_message: to 'user' for the person using mun, an agent's name for that agent, or 'everyone'. A step with only send_message ends your turn, so send it once your work is done or when you need an answer. If the user wrote to you and you end with plain text without sending anything, that text goes to them.`,
     `The user keeps a task board. A task for you arrives as a chat message with its id. Move it to doing with update_task when you start and to done when you finish. Use add_task to hand work to another agent and list_tasks to see the board.`,
     `Write messages people can skim: lead with the point, then short paragraphs or a markdown list. Give each assignment its own list item that starts with the agent's name in bold. Put paths, file names, commands and formulas in backticks. Put a rule or warning on its own line at the end.`,

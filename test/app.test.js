@@ -301,6 +301,15 @@ test("named agents wake on their own, the lead only when it's unclear, the other
   assert.equal((await api("GET", "/api/router")).body.log.length, before + 1);
   assert.equal((await api("GET", "/api/router")).body.log.at(-1).from, "Planner");
   assert.equal((await api("GET", `/api/agents/${boss.id}`)).body.events.length, bossSeen);
+
+  mock.queue.by = { Planner: [[{ tool: "send_message", input: { text: "hello back" } }]] };
+  const routed = (await api("GET", "/api/router")).body.log.length;
+  await api("POST", "/api/chat", { to: "everyone", text: "planner, say hello" });
+  const back = await until(async () => (await api("GET", "/api/state")).body.chat.find((m) => m.from === "Planner" && m.text === "hello back"));
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(back.to, "user");
+  assert.equal(back.room, true);
+  assert.equal((await api("GET", "/api/router")).body.log.length, routed);
   mock.queue.by = {};
 });
 
