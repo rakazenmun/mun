@@ -409,7 +409,7 @@ test("provider errors read as one plain line", async () => {
   const down = Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } });
   assert.equal(explain(down, { provider: "ollama", url: "http://localhost:11434" }, "qwen3").line, "Ollama isn't running at http://localhost:11434.");
   const missing = Object.assign(new Error("model 'qwen3:8b' not found"), { status: 404 });
-  assert.equal(explain(missing, { provider: "ollama", local: true }, "qwen3:8b").fix, "Download it in Local Models, then press Retry.");
+  assert.equal(explain(missing, { provider: "ollama", local: true }, "qwen3:8b").fix, "Download it in Local Models, then send the message again.");
   assert.match(explain(missing, { provider: "ollama", url: "http://localhost:11434" }, "qwen3:8b").fix, /ollama pull qwen3:8b/);
 });
 
