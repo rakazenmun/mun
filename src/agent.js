@@ -21,6 +21,7 @@ const levels = ["off", "low", "medium", "high"];
 const runners = new Map();
 const holds = new Map();
 const talk = {};
+let hook = null;
 
 // runner
 function load(file, fallback) {
@@ -316,9 +317,22 @@ function who(name, p) {
   return hit ? hit.data.name : null;
 }
 
+export function onPost(fn) {
+  hook = fn;
+}
+
+export function tell(id, text, extra = {}) {
+  const r = runners.get(id);
+  const at = r.seq + 1;
+  deliver(r, { id: store.newId(), from: "user", to: r.data.name, text, hop: 0, at: Date.now(), room: false, project: pid(r), ...extra });
+  return at;
+}
+
 export function post({ from, to, text, hop = 0, room = false, files = [], project = "main" }) {
   const target = who(to, project);
   if (!target) return null;
+  const took = hook?.({ from, to: target, text: String(text), files, project });
+  if (took) return took;
   const msg = { id: store.newId(), from, to: target, text: String(text), hop, at: Date.now(), room: room || target === "everyone", project };
   if (files.length) msg.files = files.map((f) => ({ id: f.id, name: f.name, type: f.type, size: f.size, image: f.image }));
   store.pushChat(msg);
@@ -382,7 +396,7 @@ function deliver(r, msg, quiet = false) {
   const files = save(r, msg);
   if (msg.from === "user") r.planned = false;
   r.inbox.push({ ...msg, files });
-  addEvent(r, { type: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text, files, msg: msg.id });
+  addEvent(r, { type: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text, files, msg: msg.id, ...(msg.debate && { debate: msg.debate }) });
   log(r, { kind: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text });
   for (const f of files) log(r, { kind: "file", text: `${f.name} (${size(f.size)}) from ${msg.from === "user" ? "you" : msg.from}`, output: f.path ? `Saved at ${path.join(r.data.folder, f.path)}` : "Shown to the model as an image." });
   if (files.length) send({ op: "files", agentId: r.data.id });

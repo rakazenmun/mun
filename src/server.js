@@ -16,6 +16,7 @@ import * as plugins from "./plugins.js";
 import * as mcp from "./mcp.js";
 import * as team from "./team.js";
 import * as share from "./share.js";
+import * as debate from "./debate.js";
 import * as local from "./local.js";
 import * as box from "./box.js";
 import { bus, clean, send } from "./bus.js";
@@ -118,6 +119,7 @@ export function start({ port = 4747 } = {}) {
       local: local.info(),
       box: box.info(),
       mcp: mcp.list(),
+      debates: debate.all(),
     })],
     ["POST", /^\/api\/mcp$/, async (b) => ({ servers: await mcp.add(b) })],
     ["DELETE", /^\/api\/mcp\/(\w+)$/, (b, id) => ({ servers: mcp.remove(id) })],
@@ -311,6 +313,8 @@ export function start({ port = 4747 } = {}) {
       if (!events?.length) throw new Error("Nothing to share yet.");
       return share.page(r.data, events, { thinking: b.thinking, output: b.output });
     }],
+    ["POST", /^\/api\/debates$/, (b) => debate.start({ ...b, project: store.getProject(b.project) ? b.project : store.current() })],
+    ["POST", /^\/api\/debates\/(\w+)\/stop$/, (b, id) => debate.stop(id)],
     ["GET", /^\/api\/agents\/(\w+)\/log$/, (b, id) => {
       if (!agents.get(id)) throw new Error("No such agent.");
       return agents.readLog(id);
