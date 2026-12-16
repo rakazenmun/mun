@@ -959,11 +959,11 @@ function localPage() {
 
 async function graniteBanner() {
   const g = granite();
-  if (!g || app.settings.skipGranite || app.settings.router?.keyId || app.pulls[`local ${g.tag}`]) return;
+  if (!g || here("agents").length < 2 || app.settings.skipGranite || app.settings.router?.keyId || app.pulls[`local ${g.tag}`]) return;
   const { models } = await api("GET", "/api/keys/local/models");
   const box = document.getElementById("granite");
   if (!box || models.includes(g.tag)) return;
-  box.innerHTML = `<div class="banner"><span>Download Granite (about ${gbs(g.size)}) so mun can pick which agents step in when you write to everyone.</span>
+  box.innerHTML = `<div class="banner"><span>Download Granite (about ${gbs(g.size)}${app.local.installed || app.local.status === "outside" ? "" : ", plus Ollama the first time"}) so mun can pick which agents step in when you write to everyone.</span>
     <span class="tools"><button class="btn small" data-act="skip-granite">Not Now</button><button class="btn blue small" data-act="pull" data-key="local" data-model="${esc(g.tag)}" data-go="local">Download</button></span></div>`;
 }
 
