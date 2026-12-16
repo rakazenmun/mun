@@ -471,7 +471,7 @@ export function start({ port = 4747 } = {}) {
     res.end(data);
   });
 
-  return new Promise((done) => server.listen(port, "127.0.0.1", () => {
+  return new Promise((done, fail) => server.once("error", fail).listen(port, "127.0.0.1", () => {
     mcp.setHome(`http://127.0.0.1:${server.address().port}`);
     mcp.boot();
     server.token = token;
