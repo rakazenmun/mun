@@ -1,0 +1,86 @@
+name: windows install
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "bucket/**"
+      - "winget/**"
+      - ".github/workflows/windows-install.yml"
+  workflow_dispatch:
+
+jobs:
+  scoop:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install Scoop
+        shell: pwsh
+        run: |
+          Invoke-RestMethod get.scoop.sh -OutFile install.ps1
+          .\install.ps1 -RunAsAdmin
+          Join-Path $env:USERPROFILE scoop\shims | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+      - name: Check checkver
+        shell: pwsh
+        run: '& "$env:USERPROFILE\scoop\apps\scoop\current\bin\checkver.ps1" -App mun -Dir bucket'
+      - name: Install from the bucket
+        shell: pwsh
+        run: |
+          scoop bucket add mun "file:///$($env:GITHUB_WORKSPACE -replace '\\', '/')"
+          scoop install mun/mun
+          if ($LASTEXITCODE) { throw "scoop install failed" }
+      - name: Check the install
+        shell: pwsh
+        run: |
+          $app = "$env:USERPROFILE\scoop\apps\mun\current"
+          if (!(Test-Path "$app\mun.exe")) { throw "mun.exe missing" }
+          if (Test-Path "$app\resources\app-update.yml") { throw "app-update.yml still there" }
+          if (Test-Path "$app\`$PLUGINSDIR") { throw "installer files still there" }
+          if (!(Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Scoop Apps\mun.lnk")) { throw "shortcut missing" }
+          $p = Start-Process "$app\mun.exe" -PassThru
+          Start-Sleep 20
+          if ($p.HasExited) { throw "mun quit with $($p.ExitCode)" }
+          Get-Process mun -ErrorAction SilentlyContinue | Stop-Process -Force
+      - name: Uninstall
+        shell: pwsh
+        run: |
+          Start-Sleep 3
+          scoop uninstall mun
+          if ($LASTEXITCODE) { throw "scoop uninstall failed" }
+
+  winget:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate the manifests
+        shell: pwsh
+        run: |
+          Get-ChildItem winget\manifests -Recurse -Filter *.installer.yaml | ForEach-Object {
+            winget validate --manifest $_.DirectoryName
+            if ($LASTEXITCODE) { throw "bad manifest in $($_.DirectoryName)" }
+          }
+      - name: Run the installer with the manifest switches
+        shell: pwsh
+        run: |
+          $f = Get-ChildItem winget\manifests -Recurse -Filter *.installer.yaml | Sort-Object { [version]$_.Directory.Name } | Select-Object -Last 1
+          $text = Get-Content $f.FullName -Raw
+          $version = $f.Directory.Name
+          $url = [regex]::Match($text, 'InstallerUrl: "?([^"\r\n]+)').Groups[1].Value
+          $hash = [regex]::Match($text, 'InstallerSha256: (\w+)').Groups[1].Value
+          $guid = [regex]::Match($text, 'ProductCode: (\S+)').Groups[1].Value
+          Invoke-WebRequest $url -OutFile mun-setup.exe
+          if ((Get-FileHash mun-setup.exe).Hash -ne $hash) { throw "hash does not match" }
+          foreach ($t in @(@("/currentuser", "HKCU"), @("/allusers", "HKLM"))) {
+            Start-Process .\mun-setup.exe -ArgumentList "/S", $t[0] -Wait
+            $key = "$($t[1]):\Software\Microsoft\Windows\CurrentVersion\Uninstall\$guid"
+            $info = Get-ItemProperty $key
+            if ($info.DisplayVersion -ne $version) { throw "$($t[0]) got version $($info.DisplayVersion) at $key" }
+            $dir = (Get-ItemProperty "$($t[1]):\Software\$guid").InstallLocation
+            if (!(Test-Path "$dir\mun.exe")) { throw "$($t[0]) has no mun.exe in $dir" }
+            Write-Host "$($t[0]) ok: $dir"
+            Start-Process cmd -ArgumentList "/c", $info.QuietUninstallString -Wait
+            for ($i = 0; $i -lt 30 -and (Test-Path $key); $i++) { Start-Sleep 2 }
+            if (Test-Path $key) { throw "$($t[0]) did not uninstall" }
+          }
