@@ -355,14 +355,15 @@ export function post({ from, to, text, hop = 0, room = false, files = [], projec
   if (msg.room && from !== "user") {
     talk[project] = (talk[project] || 0) + 1;
     const rest = members(project).filter((x) => x.data.name !== from && x !== r);
-    const called = r ? [] : named(msg.text, rest);
+    // a message to the user waits for the user even when it names another agent
+    const called = r || target === "user" ? [] : named(msg.text, rest);
     for (const x of called) {
       for (const m of x.heard.splice(0)) deliver(x, m, true);
       deliver(x, msg);
     }
     const others = rest.filter((x) => !called.includes(x));
     for (const x of others) hear(x, msg);
-    if (!r && !called.length) route(msg, others);
+    if (!r && target !== "user" && !called.length) route(msg, others);
   }
   return msg;
 }

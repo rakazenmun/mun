@@ -138,3 +138,16 @@ test("a tool call written as text still runs", async () => {
   await until(async () => (await state()).chat.some((m) => m.from === "Doall" && m.text === "{not a call} just words"));
   await until(() => idle(lead));
 });
+
+test("an agent that names another in a message to the user doesn't wake it", async () => {
+  const before = (await api("GET", "/api/router")).log.length;
+  const seen = mock.seen.length;
+  mock.queue.ollama.push([{ tool: "send_message", input: { to: "user", text: "Should I ask Coder to build it?" } }]);
+  await api("POST", "/api/chat", { to: "everyone", text: "Doall, plan the page" });
+  await until(async () => (await state()).chat.some((m) => m.text === "Should I ask Coder to build it?"));
+  await until(() => idle(lead));
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(mock.seen.slice(seen).filter((s) => s.url === "/api/chat").length, 1);
+  assert.equal((await api("GET", "/api/router")).log.length, before);
+  assert.ok(await idle(coder));
+});
