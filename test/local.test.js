@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import http from "node:http";
 import crypto from "node:crypto";
+import zlib from "node:zlib";
 import { execFileSync } from "node:child_process";
 import { mockServer } from "./mock.js";
 
@@ -29,8 +30,8 @@ const pack = fs.mkdtempSync(path.join(os.tmpdir(), "mun-pack-"));
 fs.mkdirSync(path.join(pack, "src", "bin"), { recursive: true });
 fs.writeFileSync(path.join(pack, "src", "bin", "ollama"), fake);
 const asset = process.platform === "darwin" ? "ollama-darwin.tgz" : process.arch === "arm64" ? "ollama-linux-arm64.tar.zst" : "ollama-linux-amd64.tar.zst";
-execFileSync("tar", ["-caf", path.join(pack, asset), "-C", path.join(pack, "src"), "bin"]);
-const tgz = fs.readFileSync(path.join(pack, asset));
+const raw = execFileSync("tar", [asset.endsWith(".zst") ? "-cf" : "-czf", "-", "-C", path.join(pack, "src"), "bin"]);
+const tgz = asset.endsWith(".zst") ? zlib.zstdCompressSync(raw) : raw;
 const sum = crypto.createHash("sha256").update(tgz).digest("hex");
 const hits = [];
 const release = http.createServer((req, res) => {

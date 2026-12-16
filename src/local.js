@@ -2,6 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import net from "node:net";
 import crypto from "node:crypto";
+import zlib from "node:zlib";
+import { pipeline } from "node:stream/promises";
 import { spawn, execFileSync } from "node:child_process";
 import { home } from "./store.js";
 import { send } from "./bus.js";
@@ -113,16 +115,27 @@ async function download() {
   fs.mkdirSync(app, { recursive: true });
   set({ status: "unpacking" });
   try {
-    execFileSync("tar", ["-xf", file, "-C", app], { stdio: "pipe" });
+    if (asset.endsWith(".zst") && zlib.createZstdDecompress) await untar(file, app);
+    else execFileSync("tar", ["-xf", file, "-C", app], { stdio: "pipe" });
   } catch (err) {
     fs.rmSync(file, { force: true });
-    throw new Error(asset.endsWith(".zst") ? "Couldn't unpack Ollama. Install zstd (like sudo apt install zstd) and try again." : `Couldn't unpack Ollama. ${String(err.stderr || err.message).trim()}`);
+    throw new Error(asset.endsWith(".zst") && !zlib.createZstdDecompress ? "Couldn't unpack Ollama. Install zstd (like sudo apt install zstd) and try again." : `Couldn't unpack Ollama. ${String(err.stderr || err.message).trim()}`);
   }
   fs.rmSync(file, { force: true });
   const bin = installed();
   if (!bin) throw new Error("The Ollama download had no program in it.");
   if (process.platform !== "win32") fs.chmodSync(bin, 0o755);
   return bin;
+}
+
+// most linux boxes have no zstd program so node unpacks it
+async function untar(file, app) {
+  const tar = spawn("tar", ["-xf", "-", "-C", app], { stdio: ["pipe", "ignore", "pipe"] });
+  let err = "";
+  tar.stderr.on("data", (d) => (err += d));
+  const done = new Promise((ok, no) => tar.on("close", (code) => (code ? no(Object.assign(new Error(err), { stderr: err })) : ok())));
+  await pipeline(fs.createReadStream(file), zlib.createZstdDecompress(), tar.stdin);
+  await done;
 }
 
 export function ready({ install = false } = {}) {
