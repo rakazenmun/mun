@@ -555,3 +555,24 @@ img.full { max-width: 100%; max-height: 70vh; border-radius: calc(10px * var(--r
 .quick .muted { font-size: calc(12.5px * var(--text)); }
 .quick .go { display: flex; gap: 8px; margin-top: 6px; }
 .quick .go input, .quick .go select { flex: 1; min-width: 0; }
+.page.wide { max-width: none; }
+.head h1.question { display: block; font-size: calc(22px * var(--text)); }
+.debate-new { max-width: 640px; display: flex; flex-direction: column; gap: 6px; }
+.debate-new label { font-size: calc(12.5px * var(--text)); font-weight: 500; color: var(--ink2); margin-top: 8px; }
+.debate-new input, .debate-new select, .debate-new textarea { width: 100%; border: var(--border-w) solid var(--line); background: var(--card); border-radius: calc(8px * var(--round)); padding: 7px 10px; outline: none; resize: vertical; }
+.debate-new input:focus, .debate-new select:focus, .debate-new textarea:focus { border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 25%, transparent); }
+.debate-new .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.debate-new .pair > div { display: flex; flex-direction: column; gap: 6px; }
+.debate-new .actions { margin-top: 10px; }
+.arena { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr); gap: 20px; align-items: start; padding-bottom: 110px; }
+.think-col { position: sticky; top: 104px; max-height: calc(100vh - 220px); overflow-y: auto; overscroll-behavior: contain; background: var(--panel); border-radius: calc(12px * var(--round)); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.think-col h3 { margin: 0; font-size: calc(12px * var(--text)); font-weight: 600; color: var(--ink2); }
+.think-col > div, .think-col .live-steps { display: flex; flex-direction: column; gap: 8px; }
+.think-col .round { font-size: calc(11px * var(--text)); font-weight: 600; color: var(--ink3); margin-top: 6px; }
+.talk { display: flex; flex-direction: column; gap: 12px; }
+.talk .msg { max-width: 92%; }
+.talk .msg.side-1 { align-self: flex-end; }
+.talk .msg.side-1 .bubble { background: color-mix(in srgb, var(--blue) 14%, var(--fill)); }
+.talk .msg.mine { align-self: center; }
+.talk .ev-note { align-self: center; }
+@media (max-width: 1100px) { .arena { grid-template-columns: minmax(0, 1fr); } .think-col { position: static; max-height: 320px; } .talk { order: -1; } }

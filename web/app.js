@@ -291,7 +291,7 @@ function eventHtml(e, me = agentById(app.live?.id)?.name || "") {
     const mine = e.dir !== "out" && e.from === "user";
     const by = e.dir === "out" ? me : e.from;
     const to = e.dir === "out" ? e.to : e.to === "everyone" ? "everyone" : me;
-    return `<div class="ev-msg ${mine ? "mine" : e.dir === "out" ? "self" : ""}" data-n="${e.n}"><div class="who">${mine ? `You${to === "everyone" ? " to everyone" : ""}${e.msg ? ` <button class="link edit" data-act="edit-msg" data-n="${e.n}" data-text="${esc(e.text)}">Edit</button>` : ""}` : `<b class="${tint(by)}">${esc(nick(by))}</b> to ${esc(nick(to))}`}</div>${e.text ? bubble(e.text, `${e.agentId}:${e.n}`) : ""}${filesOf(e.files)}</div>`;
+    return `<div class="ev-msg ${mine ? "mine" : e.dir === "out" ? "self" : ""}" data-n="${e.n}"><div class="who">${mine && e.debate ? "Debate" : mine ? `You${to === "everyone" ? " to everyone" : ""}${e.msg ? ` <button class="link edit" data-act="edit-msg" data-n="${e.n}" data-text="${esc(e.text)}">Edit</button>` : ""}` : `<b class="${tint(by)}">${esc(nick(by))}</b> to ${esc(nick(to))}`}</div>${e.text ? bubble(e.text, `${e.agentId}:${e.n}`) : ""}${filesOf(e.files)}</div>`;
   }
   if (e.type === "error") {
     const wait = e.until > Date.now() ? `<div class="fix">Waiting ${left(e.until)}, then it tries again.${e.fix ? ` ${esc(e.fix)}` : ""}</div>` : e.fix ? `<div class="fix md">${md(e.fix)}</div>` : "";
@@ -641,13 +641,13 @@ function runOptions(runs) {
 }
 
 // share
-async function shareSheet(id, run) {
-  const { runs } = await api("GET", `/api/agents/${id}/runs`);
-  if (!runs.length) return toast("Nothing to share yet");
-  app.share = { id, n: 0 };
-  openSheet(`<h2>Share a Run</h2><p>One HTML file anyone can open. Keys and paths outside the folder are taken out.</p>
+async function shareSheet(id, run, debate = false) {
+  const { runs } = debate ? { runs: [] } : await api("GET", `/api/agents/${id}/runs`);
+  if (!debate && !runs.length) return toast("Nothing to share yet");
+  app.share = { id, n: 0, debate };
+  openSheet(`<h2>${debate ? "Share the Debate" : "Share a Run"}</h2><p>One HTML file anyone can open. Keys and paths outside the folder are taken out.</p>
   <form data-form="share">
-    <label>Run</label><select name="run">${runOptions(runs)}<option value="all">All recent runs</option></select>
+    ${debate ? "" : `<label>Run</label><select name="run">${runOptions(runs)}<option value="all">All recent runs</option></select>`}
     <label class="check"><input type="checkbox" name="thinking" checked>Thinking</label>
     <label class="check"><input type="checkbox" name="output" checked>Tool output</label>
     <label>Preview</label><iframe class="share-view" sandbox title="Preview"></iframe>
@@ -655,7 +655,7 @@ async function shareSheet(id, run) {
     <div class="err" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue" disabled>Save</button></div>
   </form>`);
-  $('select[name="run"]', sheet).value = String(run ?? runs.length - 1);
+  if (!debate) $('select[name="run"]', sheet).value = String(run ?? runs.length - 1);
   sharePreview();
 }
 
@@ -665,8 +665,9 @@ async function sharePreview() {
   const n = ++app.share.n;
   const save = $("button.blue", form);
   save.disabled = true;
-  const run = form.elements.run.value;
-  const out = await api("POST", `/api/agents/${app.share.id}/share`, { run: run === "all" ? "all" : Number(run), thinking: form.elements.thinking.checked, output: form.elements.output.checked });
+  const run = form.elements.run?.value;
+  const opts = { thinking: form.elements.thinking.checked, output: form.elements.output.checked };
+  const out = app.share.debate ? await api("POST", `/api/debates/${app.share.id}/share`, opts) : await api("POST", `/api/agents/${app.share.id}/share`, { run: run === "all" ? "all" : Number(run), ...opts });
   if (n !== app.share.n || !form.isConnected) return;
   app.share.out = out;
   $(".share-view", form).srcdoc = out.html;
@@ -767,6 +768,125 @@ function chatPage() {
 function chatHtml(m) {
   const mine = m.from === "user";
   return `<div class="msg ${mine ? "mine" : ""}"><div class="who"><b class="${tint(m.from)}">${esc(nick(m.from))}</b> to ${esc(nick(m.to))} · ${ago(m.at)}</div>${m.text ? bubble(m.text, m.id) : ""}${filesOf(m.files)}</div>`;
+}
+
+// debate
+const steps = ["thinking", "text", "tool"];
+const debateNow = () => here("debates").at(-1);
+const sideName = (d, i) => agentById(d.sides[i].id)?.name || d.sides[i].name;
+
+function debateForm() {
+  const list = here("agents");
+  if (list.length < 2) return `<div class="empty"><h2>Add two agents first</h2><div>A debate needs two agents in this project.</div><a class="btn blue" href="#/agents">Agents</a></div>`;
+  const opts = (pick) => list.map((a, i) => `<option value="${a.id}" ${i === pick ? "selected" : ""}>${esc(a.name)}</option>`).join("");
+  return `<form class="debate-new" data-form="debate">
+    <label>Question</label><textarea name="question" rows="2" placeholder="Should we rewrite the app in Rust?" required></textarea>
+    <div class="pair">
+      <div><label>First side</label><select name="a">${opts(0)}</select><input name="sideA" value="For" maxlength="200"></div>
+      <div><label>Second side</label><select name="b">${opts(1)}</select><input name="sideB" value="Against" maxlength="200"></div>
+    </div>
+    <label>Rounds</label><select name="rounds">${[1, 2, 3, 4, 5].map((n) => `<option ${n === 3 ? "selected" : ""}>${n}</option>`).join("")}</select>
+    <div class="actions"><button class="btn blue">Start</button></div>
+  </form>`;
+}
+
+function debateTalk(d) {
+  const rows = d.entries.map((e) => {
+    if (e.kind === "user") return `<div class="msg mine"><div class="who">You · ${ago(e.at)}</div>${bubble(e.text, `${d.id}:${e.at}`)}</div>`;
+    const i = d.sides.findIndex((s) => s.id === e.agentId);
+    return `<div class="msg side-${i}"><div class="who"><b class="${tint(e.by)}">${esc(e.by)}</b> · Round ${e.round}</div>${bubble(e.text, `${d.id}:${e.at}`)}</div>`;
+  });
+  if (d.status === "running") rows.push(`<div class="ev-note">${esc(sideName(d, d.turn % 2))} is up. Round ${Math.floor(d.turn / 2) + 1} of ${d.rounds}.</div>`);
+  else rows.push(`<div class="ev-note">${d.status === "done" ? "Debate over." : esc(d.why || "Stopped.")}</div>`);
+  return rows.join("");
+}
+
+function debateSide(d, i) {
+  const me = d.sides[i].id;
+  const name = sideName(d, i);
+  const past = d.entries.filter((e) => e.kind === "turn" && e.agentId === me).map((e) => `<div class="round">Round ${e.round}</div>${e.steps.map((x, k) => eventHtml({ ...x, n: `${e.at}-${k}` }, name)).join("")}`).join("");
+  const now = d.status === "running" && d.turn % 2 === i ? `<div class="round">Round ${Math.floor(d.turn / 2) + 1}</div><div class="live-steps" id="live-${i}">${(app.dlive?.[me] || []).map((e) => eventHtml(e, name)).join("")}</div>` : "";
+  return past + now || `<div class="muted">Nothing yet.</div>`;
+}
+
+function debatePage() {
+  const d = debateNow();
+  if (!d || app.newDebate) return `<div class="page">
+    <div class="head"><div><h1>Debate</h1><div class="sub">Two agents argue a question in turns. You watch both sides think.</div></div>${d ? `<div class="tools"><button class="btn" data-act="debate-back">Back</button></div>` : ""}</div>
+    ${debateForm()}
+  </div>`;
+  const run = d.status === "running";
+  return `<div class="page wide">
+    <div class="head sticky"><div><h1 class="question">${esc(d.question)}</h1><div class="sub">${d.sides.map((s, i) => `<b class="${tint(sideName(d, i))}">${esc(sideName(d, i))}</b> ${esc(s.side)}`).join(" vs ")} · ${d.rounds} ${d.rounds === 1 ? "round" : "rounds"}</div></div>
+    <div class="tools">${run ? `<button class="btn" data-act="debate-stop" data-id="${d.id}">Stop</button>` : `<button class="btn" data-act="debate-share" data-id="${d.id}">Share</button><button class="btn blue" data-act="debate-new">New Debate</button>`}</div></div>
+    <div class="arena">
+      <section class="think-col"><h3>${esc(sideName(d, 0))}</h3><div id="side-0">${debateSide(d, 0)}</div></section>
+      <section class="talk" id="talk">${debateTalk(d)}</section>
+      <section class="think-col"><h3>${esc(sideName(d, 1))}</h3><div id="side-1">${debateSide(d, 1)}</div></section>
+    </div>
+    ${run ? `<div class="composer"><form data-form="debate-say"><textarea rows="1" placeholder="Add to the debate" name="text"></textarea><button class="send" title="Send">↑</button></form></div>` : ""}
+  </div>`;
+}
+
+async function loadDebate() {
+  const d = debateNow();
+  if (!d || d.status !== "running" || app.newDebate) return;
+  const id = d.sides[d.turn % 2].id;
+  const { events } = await api("GET", `/api/agents/${id}`);
+  if (app.view !== "debate" || debateNow() !== d) return;
+  app.dlive = { [id]: events.filter((e) => e.n > d.from && steps.includes(e.type) && e.name !== "send_message") };
+  paintDebate();
+}
+
+function paintDebate() {
+  const d = debateNow();
+  if (app.view !== "debate" || !d || app.newDebate || !$("#talk", main)) return render();
+  const keep = [...main.querySelectorAll(".think-col details[open]")].map((x) => x.dataset.n);
+  $("#talk", main).innerHTML = debateTalk(d);
+  for (const i of [0, 1]) {
+    const box = $(`#side-${i}`, main);
+    box.innerHTML = debateSide(d, i);
+    box.querySelectorAll("details").forEach((x) => (x.open = keep.includes(x.dataset.n) || (x.classList.contains("live") && x.closest(".live-steps"))));
+  }
+  scrollEnd();
+}
+
+function debateLive(p) {
+  const d = debateNow();
+  if (!d || d.status !== "running") return;
+  const id = p.event?.agentId || p.agentId;
+  const i = d.sides.findIndex((s) => s.id === id);
+  if (i < 0 || i !== d.turn % 2) return;
+  const list = ((app.dlive ||= {})[id] ||= []);
+  if (p.op === "event") {
+    const e = p.event;
+    if (e.n <= d.from || !steps.includes(e.type) || e.name === "send_message") return;
+    const at = list.findIndex((x) => x.n === e.n);
+    if (at < 0) list.push({ ...e });
+    else list[at] = { ...e };
+  } else {
+    const e = list.find((x) => x.n === p.n);
+    if (!e) return;
+    e.text += p.text;
+  }
+  const box = $(`#live-${i}`, main);
+  if (!box) return;
+  const e = list.find((x) => x.n === (p.event?.n ?? p.n));
+  const old = box.querySelector(`[data-n="${e.n}"]`);
+  if (p.op === "delta" && old) {
+    (old.querySelector(".body") || old).innerHTML = md(e.text);
+  } else {
+    const open = old ? old.open : true;
+    const html = eventHtml(e, sideName(d, i));
+    if (old) {
+      old.insertAdjacentHTML("afterend", html);
+      old.remove();
+    } else box.insertAdjacentHTML("beforeend", html);
+    const now = box.querySelector(`[data-n="${e.n}"]`);
+    if (now.tagName === "DETAILS") now.open = open;
+  }
+  const col = box.closest(".think-col");
+  col.scrollTop = col.scrollHeight;
 }
 
 // keys page
@@ -1561,6 +1681,10 @@ function render() {
   } else if (hash === "chat") {
     main.innerHTML = chatPage();
     scrollEnd(true);
+  } else if (hash === "debate") {
+    main.innerHTML = debatePage();
+    scrollEnd(true);
+    loadDebate().catch((e) => toast(e.message));
   } else if (hash === "dashboard") {
     main.innerHTML = dashPage();
     paintDash();
@@ -1594,7 +1718,7 @@ function render() {
 
 function rerender() {
   if (app.view === "dashboard") paintDash(), side();
-  else if (!/^(agent\/|p\/)/.test(app.view || "") && app.view !== "chat") render();
+  else if (!/^(agent\/|p\/)/.test(app.view || "") && !["chat", "debate"].includes(app.view)) render();
   else side();
 }
 
@@ -1700,6 +1824,9 @@ function onEvent(p) {
     app.agents = app.agents.filter((a) => a.id !== p.agentId);
     return app.view === "agent/" + p.agentId ? (location.hash = "#/agents") : rerender();
   }
+  if (p.op === "event" || p.op === "delta") {
+    if (app.view === "debate") return debateLive(p);
+  }
   if (p.op === "event") {
     if (!app.live || app.live.id !== p.event.agentId) return;
     document.getElementById("hint")?.remove();
@@ -1792,6 +1919,15 @@ function onEvent(p) {
     }
     paintDash();
     return side();
+  }
+  if (p.op === "debate") {
+    const d = debateNow();
+    const turn = d?.id === p.debate.id && d.turn !== p.debate.turn;
+    app.debates = app.debates.filter((x) => x.id !== p.debate.id).concat(p.debate);
+    if (app.view !== "debate" || !inHere(p.debate)) return;
+    if (turn || !d || d.status !== p.debate.status) app.dlive = {};
+    if (!d || d.status !== p.debate.status) return render();
+    return paintDebate();
   }
   if (p.op === "projects") {
     const moved = p.project !== app.project;
@@ -1978,6 +2114,12 @@ document.addEventListener("click", async (ev) => {
       a.download = `${name} chat ${new Date().toISOString().slice(0, 10)}.md`;
       a.click();
       URL.revokeObjectURL(a.href);
+    }
+    else if (act === "debate-stop") await api("POST", `/api/debates/${id}/stop`);
+    else if (act === "debate-share") await shareSheet(id, undefined, true);
+    else if (act === "debate-new" || act === "debate-back") {
+      app.newDebate = act === "debate-new";
+      render();
     }
     else if (act === "share-run") await shareSheet(id, app.view?.endsWith("/replay") && app.replay?.id === id ? app.replay.run : undefined);
     else if (act === "clear") {
@@ -2206,7 +2348,7 @@ document.addEventListener("submit", async (ev) => {
       const { name, html, at } = app.share.out;
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-      a.download = `${name} run ${new Date(at).toISOString().slice(0, 10)}.html`;
+      a.download = `${name}${app.share.debate ? "" : " run"} ${new Date(at).toISOString().slice(0, 10)}.html`;
       a.click();
       URL.revokeObjectURL(a.href);
       closeSheet();
@@ -2240,6 +2382,17 @@ document.addEventListener("submit", async (ev) => {
       await api("PATCH", `/api/agents/${data.id}`, data);
       closeSheet();
       render();
+    } else if (kind === "debate") {
+      await api("POST", "/api/debates", { ...data, project: app.project });
+      app.newDebate = false;
+      app.dlive = {};
+      render();
+    } else if (kind === "debate-say") {
+      const text = data.text.trim();
+      if (!text) return;
+      form.querySelector("textarea").value = "";
+      fit(form.querySelector("textarea"));
+      await api("POST", "/api/chat", { to: "everyone", text, project: app.project });
     } else if (kind === "say" || kind === "post") {
       if (!data.text.trim() && !app.tray.length) return;
       const to = kind === "say" ? agentById(app.live.id).name : data.to;
