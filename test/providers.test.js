@@ -100,3 +100,16 @@ test("an agent's local model gets the router model unloaded instead of a small w
   assert.ok(mock.seen.some((x) => x.url === "/api/generate" && x.body.model === "granite4:3b" && x.body.keep_alive === 0));
   assert.deepEqual(mock.queue.ps, []);
 });
+
+test("the free test model fills every required field of the tool it picks", async () => {
+  const { test: free } = await import("../src/providers/test.js");
+  const api = free();
+  const asks = ["run a command", "read https://example.com", "click my screen", "write a file", "delete it", "read the notes", "list my folder", "check tasks", "hi"];
+  for (const text of asks) {
+    const history = [];
+    api.addUser(history, `[chat] user to you: ${text}`);
+    const { calls } = await api.step({ system: "", history, on: () => {} });
+    const tool = tools.find((t) => t.name === calls[0].name);
+    for (const k of tool.params.required || []) assert.ok(k in calls[0].input, `${text}: ${tool.name} has no ${k}`);
+  }
+});
