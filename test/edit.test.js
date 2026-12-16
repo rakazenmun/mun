@@ -26,3 +26,11 @@ test("edit_file swaps exact text and can be undone", async () => {
   undo.undo("e1", changes[1].id, false);
   assert.equal(fs.readFileSync(file, "utf8"), "let a = $&2;\nlet b = 1;\n");
 });
+
+test("write_file counts lines without the last line break", async () => {
+  const agent = { id: "e2", folder: fs.mkdtempSync(path.join(os.tmpdir(), "mun-edit-f-")) };
+  const write = (content) => runTool(agent, "write_file", { path: "b.css", content }, {});
+  assert.equal((await write("a{}\nb{}\n")).note, "new · 2 lines");
+  assert.equal((await write("a{}")).note, "edit · 1 line");
+  assert.equal((await write("a{}\nb{}")).output, "Replaced b.css (2 lines).");
+});
