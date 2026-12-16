@@ -146,3 +146,11 @@ test("schedules pick the next time and send their message", async () => {
   assert.deepEqual(schedule.forAgent(a.id).map((s) => s.text), ["check the build"]);
   assert.deepEqual((await api("DELETE", `/api/agents/${a.id}/schedules/${schedules[0].id}`)).schedules, []);
 });
+
+test("a lone agent's prompt leaves out the team rules", async () => {
+  const a = await api("POST", "/api/projects", { name: "Lone" });
+  const one = await api("POST", "/api/agents", { keyId: "test", name: "Lone1", model: "mun-test", project: a.id });
+  assert.doesNotMatch(agents.systemPrompt(agents.get(one.id)), /router picks/);
+  await api("POST", "/api/agents", { keyId: "test", name: "Lone2", model: "mun-test", project: a.id });
+  assert.match(agents.systemPrompt(agents.get(one.id)), /router picks/);
+});
