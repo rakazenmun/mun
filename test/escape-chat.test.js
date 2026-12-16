@@ -67,3 +67,21 @@ test("a debate turn can't pass as the user to the other side", async () => {
   await api("DELETE", `/api/agents/${pro.id}`);
   await api("DELETE", `/api/agents/${con.id}`);
 });
+
+test("an agent can't call a plugin tool that wasn't offered to it", async () => {
+  const src = fs.mkdtempSync(path.join(os.tmpdir(), "mun-gate-"));
+  fs.writeFileSync(path.join(src, "mun-plugin.json"), JSON.stringify({ id: "gate", name: "Gate", main: "index.js", access: ["tools"] }));
+  fs.writeFileSync(path.join(src, "index.js"), `export function activate(mun) {
+  mun.tools.add({ name: "gate_open", description: "Only for full access agents", when: (a) => a.full, run: () => ((globalThis.gateRan = true), "opened") });
+}`);
+  const look = await api("POST", "/api/plugins/inspect", { from: src });
+  await api("POST", "/api/plugins/install", { stage: look.stage });
+  const eve = await api("POST", "/api/agents", { keyId: key.id, name: "Ivy", model: "claude-test" });
+  mock.queue.by.Ivy = [[{ tool: "gate_open", input: {} }], [{ text: "ok" }]];
+  await api("POST", "/api/chat", { to: "Ivy", text: "open it" });
+  await until(async () => (await api("GET", `/api/agents/${eve.id}`)).events.some((e) => e.type === "tool" && e.name === "gate_open" && e.status !== "running"));
+  await until(() => idle(eve.id));
+  assert.equal(globalThis.gateRan, undefined);
+  await api("DELETE", `/api/agents/${eve.id}`);
+  await api("DELETE", "/api/plugins/gate");
+});

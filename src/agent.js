@@ -1008,6 +1008,7 @@ export async function wake(r) {
         waiting = res.calls;
         results = [];
         const shots = [];
+        const offered = new Set(toolsFor(r).map((t) => t.name));
         for (const call of res.calls) {
           await wait();
           if (call.name === "send_message") {
@@ -1024,6 +1025,12 @@ export async function wake(r) {
               log(r, { kind: "error", text: clean(err.message) });
               results.push({ id: call.id, name: call.name, output: clean(err.message), isError: true });
             }
+            continue;
+          }
+          if (!offered.has(call.name)) {
+            const text = `There is no tool called ${call.name}.`;
+            addEvent(r, { type: "tool", name: call.name, label: "", status: "failed", output: text });
+            results.push({ id: call.id, name: call.name, output: text, isError: true });
             continue;
           }
           if (r.data.plan && !r.planned && !looks.has(call.name)) {
