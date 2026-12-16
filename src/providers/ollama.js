@@ -21,6 +21,8 @@ export const picks = [
   { name: "Gemma 3", tag: "gemma3:4b", size: 3.3e9, note: "Reads images" },
 ];
 
+const dropped = (err) => /max retries|reset|eof|timeout|timed out|no such host|unreachable|refused|deadline|broken pipe|terminated|fetch failed|network|temporar|stalled/i.test(String(err?.message || err) + String(err?.cause?.message || ""));
+
 // some models write their tool call as text so ollama never parses it
 const marks = ["{", "[", "```", "<tool_call>"];
 
@@ -292,7 +294,7 @@ export function ollama(secret, baseURL) {
     return { text: d.message?.content || "", usage: { input: d.prompt_eval_count || 0, output: d.eval_count || 0 } };
   }
 
-  async function pull(model, on) {
+  async function pullOnce(model, on) {
     const res = await call("/api/pull", { model, stream: true });
     let buf = "";
     for await (const part of res.body.pipeThrough(new TextDecoderStream())) {
@@ -303,6 +305,27 @@ export function ollama(secret, baseURL) {
         const d = JSON.parse(line);
         if (d.error) throw new Error(d.error);
         on(d);
+      }
+    }
+  }
+
+  // ollama keeps the partial blobs so pulling again carries on from where it stopped
+  async function pull(model, on) {
+    const seen = new Map();
+    const sum = () => [...seen.values()].reduce((t, n) => t + n, 0);
+    let misses = 0;
+    for (;;) {
+      const had = sum();
+      try {
+        return await pullOnce(model, (d) => {
+          if (d.digest) seen.set(d.digest, Math.max(seen.get(d.digest) || 0, d.completed || 0));
+          on(d);
+        });
+      } catch (err) {
+        if (!dropped(err)) throw err;
+        misses = sum() > had ? 0 : misses + 1;
+        if (misses >= 8) throw err;
+        await new Promise((r) => setTimeout(r, Math.min(30000, 1000 * 2 ** misses)));
       }
     }
   }

@@ -79,6 +79,12 @@ export function mockServer() {
       }
       if (req.url === "/api/pull") {
         res.writeHead(200, { "content-type": "application/x-ndjson" });
+        if (queue.pullDrops > 0) {
+          queue.pullDrops--;
+          queue.pulls = (queue.pulls || 0) + 1;
+          res.write(JSON.stringify({ status: "pulling", digest: "sha256:aa", total: 1000, completed: 200 * queue.pulls }) + "\n");
+          return res.end(JSON.stringify({ error: "max retries exceeded: unexpected EOF" }) + "\n");
+        }
         for (const n of [0, 500, 1000]) res.write(JSON.stringify({ status: "pulling", total: 1000, completed: n }) + "\n");
         queue.tags.push(body.model);
         res.write(JSON.stringify({ status: "success" }) + "\n");

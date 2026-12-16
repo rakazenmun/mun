@@ -453,8 +453,10 @@ test("ollama runs local models with tools, plain chat and downloads", async () =
   assert.ok(!mock.seen.filter((x) => x.url === "/api/chat").at(-1).body.tools);
   assert.equal((await api("GET", "/api/state")).body.keys.find((x) => x.id === key.id).usage.requests, 0);
 
+  mock.queue.pullDrops = 2;
   await api("POST", `/api/keys/${key.id}/pull`, { model: "gemma3:4b" });
   await until(async () => (await api("GET", `/api/keys/${key.id}/models`)).body.models.includes("gemma3:4b"));
+  assert.equal(mock.seen.filter((x) => x.url === "/api/pull" && x.body.model === "gemma3:4b").length, 3);
 
   const down = (await api("POST", "/api/keys", { provider: "ollama", label: "Off", url: "http://127.0.0.1:9" })).body;
   const off = (await api("POST", "/api/agents", { keyId: down.id, name: "Off", model: "qwen3:8b" })).body;
