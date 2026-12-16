@@ -111,6 +111,7 @@ function claim({ from, to, text, files, project }) {
   if (i < 0) return null;
   if (i !== d.turn % 2) throw new Error(`It's ${names[d.turn % 2]}'s turn in the debate. Wait for mun to send you the next prompt.`);
   const r = agents.get(d.sides[i].id);
+  text = String(text).replace(/\n+\W*send_message[^\n]*\W*$/i, "").trim() || text;
   const steps = r.events.filter((e) => e.n > d.from && keep.includes(e.type) && !(e.type === "tool" && e.name === "send_message")).map(({ type, text, name, label, status, note, output, at, end, cut }) => ({ type, text, name, label, status, note, output: output?.slice(0, 4000), at, end, cut }));
   const msg = chat(d, from, names[1 - i], text);
   d.entries.push({ kind: "turn", agentId: r.data.id, by: from, round: Math.floor(d.turn / 2) + 1, text, at: msg.at, steps });

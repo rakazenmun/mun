@@ -60,7 +60,7 @@ test("two agents argue in turns, each sees the other's points and the user's", a
   ];
   mock.queue.by.Con = [
     [{ thinking: "Spaces look the same everywhere." }, { tool: "send_message", input: { to: "Pro", text: "Spaces look the same in every diff." } }],
-    [{ thinking: "Close strong." }, { tool: "send_message", input: { to: "everyone", text: "Consistency beats choice." } }],
+    [{ thinking: "Close strong." }, { tool: "send_message", input: { to: "everyone", text: "Consistency beats choice.\n\nsend_message to user" } }],
   ];
   await api("POST", `/api/agents/${con.id}/pause`);
   const d = await api("POST", "/api/debates", { question: "Tabs or spaces?", a: pro.id, b: con.id, rounds: 2 });
@@ -80,6 +80,7 @@ test("two agents argue in turns, each sees the other's points and the user's", a
   assert.deepEqual(done.entries.map((e) => (e.kind === "user" ? "user" : `${e.by} ${e.round}`)), ["Pro 1", "user", "Con 1", "Pro 2", "Con 2"]);
   assert.equal(done.entries[0].text, "Tabs respect every reader's setting.");
   assert.equal(done.entries[3].text, "Diffs look fine with tabs in any modern tool.");
+  assert.equal(done.entries[4].text, "Consistency beats choice.");
   assert.ok(done.entries[0].steps.some((s) => s.type === "thinking" && s.text.includes("pick their width")));
 
   const conFirst = asked("Con")[0];
