@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mockServer } from "./mock.js";
 import { openai } from "../src/providers/openai.js";
 import { gemini } from "../src/providers/gemini.js";
+import { ollama, setCap } from "../src/providers/ollama.js";
 import { tools } from "../src/tools.js";
 
 const mock = await mockServer();
@@ -83,4 +84,19 @@ test("the short step-in check works on openai and gemini", async () => {
   mock.queue.mustThink = true;
   assert.equal((await gm.ask({ model: "pro", system: "sys", text: "step in?" })).text, "NO");
   assert.equal(bodies().at(-1).generationConfig.thinkingConfig.thinkingBudget, 128);
+});
+
+test("an agent's local model gets the router model unloaded instead of a small window", async () => {
+  Object.assign(mock.queue, { tags: ["qwen3:8b", "granite4:3b"], sizes: { "qwen3:8b": 5.2e9, "granite4:3b": 2.1e9 }, check: () => "{}" });
+  setCap(10);
+  const p = ollama("", mock.url);
+  await p.ask({ model: "granite4:3b", system: "route", text: "who?" });
+  mock.queue.ps = [{ name: "granite4:3b", size: 3.2e9 }];
+  mock.queue.ollama.push([{ text: "hi" }]);
+  const history = [];
+  p.addUser(history, "hi");
+  await p.step({ model: "qwen3:8b", system: "sys", history, tools: [], on: () => {} });
+  assert.equal(mock.seen.filter((x) => x.url === "/api/chat").at(-1).body.options.num_ctx, 8192);
+  assert.ok(mock.seen.some((x) => x.url === "/api/generate" && x.body.model === "granite4:3b" && x.body.keep_alive === 0));
+  assert.deepEqual(mock.queue.ps, []);
 });

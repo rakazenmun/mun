@@ -62,9 +62,10 @@ export function mockServer() {
       }
       if (req.url === "/api/ps") {
         res.writeHead(200, { "content-type": "application/json" });
-        return res.end(JSON.stringify({ models: [] }));
+        return res.end(JSON.stringify({ models: queue.ps || [] }));
       }
       if (req.url === "/api/generate") {
+        if (body.keep_alive === 0 && queue.ps) queue.ps = queue.ps.filter((m) => m.name !== body.model);
         res.writeHead(200, { "content-type": "application/json" });
         return res.end(JSON.stringify({ done: true }));
       }

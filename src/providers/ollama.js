@@ -5,6 +5,7 @@ const caps = new Map();
 const ctxs = new Map();
 const sizes = new Map();
 const gates = new Map();
+const pinned = new Map();
 const gb = (n) => (n / 1e9).toFixed(1) + " GB";
 
 let cap = 10e9;
@@ -129,7 +130,14 @@ export function ollama(secret, baseURL) {
       for (const go of g.queue.splice(0)) go();
     };
     try {
-      ctx = await fits(model, ctx, g.loaded);
+      const want = ctx;
+      ctx = await fits(model, want, g.loaded);
+      // the router model stays loaded and squeezed agents down to a 4096 window so it makes room now and loads again when asked
+      const pins = (await loaded()).filter((m) => m.name !== model && pinned.get(base)?.has(m.name));
+      if (ctx < want && pins.length) {
+        for (const m of pins) await call("/api/generate", { model: m.name, keep_alive: 0 });
+        ctx = await fits(model, want, g.loaded);
+      }
       if (g.loaded && g.loaded !== model) await call("/api/generate", { model: g.loaded, keep_alive: 0 });
       g.loaded = model;
     } catch (err) {
@@ -279,6 +287,8 @@ export function ollama(secret, baseURL) {
     if (can.has("thinking")) body.think = false;
     if (schema) body.format = schema;
     const d = await (await call("/api/chat", body)).json();
+    if (!pinned.has(base)) pinned.set(base, new Set());
+    pinned.get(base).add(model);
     return { text: d.message?.content || "", usage: { input: d.prompt_eval_count || 0, output: d.eval_count || 0 } };
   }
 
