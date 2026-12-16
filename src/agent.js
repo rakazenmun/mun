@@ -197,7 +197,7 @@ function note(r, key, model, u, kind, sent, said = 0) {
   const p = price(key.provider, model);
   const ins = cost(key.provider, model, { ...u, output: 0 });
   const costs = {};
-  for (const k of Object.keys(parts)) costs[k] = !p ? null : ["think", "reply"].includes(k) ? (parts[k] * p[2]) / 1e6 : u.input ? (ins * parts[k]) / u.input : 0;
+  for (const k of Object.keys(parts)) costs[k] = !p ? null : ["think", "reply"].includes(k) ? (parts[k] * p[2]) / 1e6 : u.input ? (ins * sent[k]) / all : 0;
   r.calls.push({ at: Date.now(), kind, model, input: u.input, cached: u.cached || 0, output: u.output, cost: u.cost, parts, costs });
   if (r.calls.length > 200) r.calls.splice(0, r.calls.length - 200);
   fs.writeFileSync(path.join(r.dir, "calls.json"), JSON.stringify(r.calls));
