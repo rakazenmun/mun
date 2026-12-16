@@ -199,7 +199,7 @@ function agentsPage() {
           <div class="ctl" data-ctl="${a.id}">${controls(a, true)}</div></a>`).join("")}</div>`
       : `<div class="empty"><h2>No agents yet</h2><div>Each agent gets its own folder and asks you before going outside it. Start with a ready-made team, or make your own agent.</div><button class="btn blue" data-act="add-agent">New Agent</button></div>
         <form class="quick" data-form="try"><b>Try one agent now</b><span class="muted">${cloud().length ? "Pick a key and start chatting. No box or download needed." : "Paste an API key from Anthropic, OpenAI or Google and start chatting. No box or download needed."}</span>
-          <div class="go">${cloud().length ? `<select name="keyId">${cloud().map((k) => `<option value="${k.id}">${esc(k.label)} · ${names[k.provider]}</option>`).join("")}</select>` : `<input name="secret" type="password" autocomplete="off" placeholder="sk-ant-…, sk-… or AIza…">`}<button class="btn blue">Start</button></div></form>
+          <div class="go">${cloud().length ? `<select name="keyId">${cloud().map((k) => `<option value="${k.id}">${esc(k.label)} · ${names[k.provider]}</option>`).join("")}</select>` : `<input name="secret" type="password" autocomplete="off" placeholder="sk-ant-…, sk-… or AIza…">`}<button class="btn blue">Start</button></div><div class="err" hidden></div></form>
         ${app.teams.length ? `<div class="grid teams">${app.teams.map((t) => `<button class="card team" data-act="team" data-id="${esc(t.id)}"><div class="top"><b>${esc(t.name)}</b><span class="muted">${t.agents.length} agents</span></div><div class="meta">${esc(t.about)}</div><div class="last">${t.agents.map((a) => esc(a.name)).join(", ")}</div></button>`).join("")}</div>` : ""}`}
     ${app.templates.length ? `<section class="group saved"><div class="group-head"><h2>Templates</h2></div><div class="list">${app.templates.map((t) => `<div class="row"><div class="grow"><b>${esc(t.name)}</b> <span class="muted mono">${esc(t.model)}</span>${t.full ? ` <span class="tag danger">Full access</span>` : ""}<div class="muted">${esc(t.role || "No role")}${t.folder ? ` · ${esc(short(t.folder))}` : ""}</div></div><button class="btn small" data-act="use-tpl" data-id="${t.id}">Use</button><button class="btn small red" data-act="del-tpl" data-id="${t.id}">Remove</button></div>`).join("")}</div></section>` : ""}
   </div>`;
@@ -1620,8 +1620,8 @@ async function loadModels(keyId) {
   }
 }
 
-function showErr(text) {
-  const e = $(".err", sheet);
+function showErr(text, form) {
+  const e = (form && $(".err", form)) || $(".err", sheet);
   if (!e) return toast(text);
   e.textContent = text;
   e.hidden = false;
@@ -2288,6 +2288,7 @@ document.addEventListener("submit", async (ev) => {
   if (form.elements.lead) data.lead = form.elements.lead.checked;
   try {
     if (kind === "try") {
+      $(".err", form).hidden = true;
       form.querySelector("button").disabled = true;
       const a = await api("POST", "/api/try", data).finally(() => (form.querySelector("button").disabled = false));
       Object.assign(app, await api("GET", "/api/state"));
@@ -2412,7 +2413,7 @@ document.addEventListener("submit", async (ev) => {
       await api("POST", "/api/chat", { to, text, files, project: kind === "say" ? agentById(app.live.id).project : app.project });
     }
   } catch (err) {
-    showErr(err.message);
+    showErr(err.message, form);
   }
 });
 
