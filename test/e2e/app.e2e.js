@@ -17,7 +17,7 @@ let ada;
 async function snap(name) {
   if (!shots) return;
   fs.mkdirSync(shots, { recursive: true });
-  await page.screenshot({ path: path.join(shots, `${name}.png`) });
+  await page.screenshot({ path: path.join(shots, `${name}.png`) }).catch((e) => console.log(`no screenshot for ${name}: ${e.message}`));
 }
 
 async function go(hash) {
@@ -51,7 +51,7 @@ test.before(async () => {
 });
 
 test.afterEach(async (t) => {
-  if (!t.passed && page) await snap(`failed-${t.name.replace(/\W+/g, "-")}`).catch(() => {});
+  if (!t.passed && page) await snap(`failed-${t.name.replace(/\W+/g, "-")}`);
 });
 
 test.after(async () => {
