@@ -806,7 +806,8 @@ async function planTool(r, input, tool) {
   const choice = await broker.ask(r.data, { kind: "plan", target: plan.split("\n")[0].slice(0, 120), detail: plan });
   setStatus(r, "working");
   r.planned = choice === "once";
-  return { output: r.planned ? "The user said go ahead. Follow the plan." : "The user said not yet. Don't start. Ask them what to change.", label: "plan", note: r.planned ? "approved" : "not yet" };
+  const n = plan.split("\n").filter((l) => l.trim()).length;
+  return { output: r.planned ? "The user said go ahead. Follow the plan." : "The user said not yet. Don't start. Ask them what to change.", label: `${n} step${n === 1 ? "" : "s"}`, note: r.planned ? "approved" : "not yet" };
 }
 
 function taskTool(r, name, input) {

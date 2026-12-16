@@ -60,6 +60,7 @@ test("plan first holds changes until the user says go ahead", async () => {
   const events = (await api("GET", `/api/agents/${agent.id}`)).events.filter((e) => e.type === "tool");
   assert.deepEqual(events.map((e) => `${e.name}:${e.status}`), ["write_file:denied", "show_plan:done", "write_file:done"]);
   assert.match(events[0].output, /show_plan/);
+  assert.equal(events[1].label, "2 steps");
 });
 
 test("the lead can make a helper agent for a job", async () => {
