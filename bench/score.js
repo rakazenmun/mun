@@ -53,6 +53,7 @@ async function drop(list) {
 }
 
 // waits until every agent rests, saying yes once to each permission ask like a user would
+// no task needs files outside the folder, and a yes there let small models list / and fill their context
 async function settle(list) {
   const end = Date.now() + limit;
   let calm = 0;
@@ -61,7 +62,7 @@ async function settle(list) {
     const s = await api("GET", "/api/state");
     for (const q of s.requests) {
       asks++;
-      await api("POST", `/api/requests/${q.id}`, { choice: "once" }).catch(() => {});
+      await api("POST", `/api/requests/${q.id}`, { choice: ["path", "open"].includes(q.kind) ? "deny" : "once" }).catch(() => {});
     }
     const mine = s.agents.filter((a) => list.some((x) => x.id === a.id));
     calm = mine.every((a) => ["idle", "error", "budget", "limit", "paused"].includes(a.status) && !a.queued) ? calm + 1 : 0;
@@ -89,6 +90,7 @@ function trace(list, since, owner, chat) {
       }
     }
     for (const c of a.calls || []) {
+      if (a.name === owner) usage.mine = (usage.mine || 0) + 1;
       usage.steps++;
       usage.input += c.input || 0;
       usage.output += c.output || 0;
@@ -136,7 +138,8 @@ async function tool(task, model) {
   for (const a of list) a.calls = (await api("GET", `/api/agents/${a.id}/calls`)).calls;
   const chat = (await api("GET", "/api/state")).chat;
   const t = trace(list, since, owner, chat);
-  const checks = task.check(t).map(([name, ok]) => ({ name, ok: !!ok }));
+  // a model that never ends its turn runs up to 40 steps, which reads to the user as stuck
+  const checks = [...task.check(t), ["ended its turn within 12 steps", (t.usage.mine || 0) <= 12]].map(([name, ok]) => ({ name, ok: !!ok }));
   const pass = !timeout && checks.every((c) => c.ok);
   await drop(list);
   return { task: task.id, tool: task.tool, model, pass, checks, note: pass ? "" : why(t, timeout), ms, asks, ...t.usage, calls: t.all, said: t.said.map((m) => ({ from: m.from, to: m.to, text: m.text })), history: Object.fromEntries(list.map((a) => [a.name, a.history])) };
