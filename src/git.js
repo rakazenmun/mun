@@ -70,8 +70,11 @@ export async function merge(agent) {
   if (await git(repo, "status", "--porcelain", "--untracked-files=no")) throw new Error(`${base} has changes that aren't committed. Commit or stash them first.`);
   try {
     await git(repo, "merge", "--no-ff", "-m", `Merge ${branch}`, branch);
-  } catch {
+  } catch (err) {
+    const clash = await git(repo, "diff", "--name-only", "--diff-filter=U").catch(() => "");
     await git(repo, "merge", "--abort").catch(() => {});
+    if (/auto-detect|empty ident|no (name|email) was given/i.test(err.message)) throw new Error(`Git doesn't know your name and email in ${repo}, so nothing was merged. Run git config user.name "Your Name" and git config user.email you@example.com there, then try again.`);
+    if (!clash) throw new Error(`Git couldn't merge ${branch} into ${base}, so nothing was merged: ${err.message}`);
     throw new Error(`${branch} conflicts with ${base}, so nothing was merged. Merge it yourself in a terminal, or ask ${agent.name} to fix it.`);
   }
   return info(agent);
