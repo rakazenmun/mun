@@ -283,15 +283,15 @@ function plan(items, boxes, view) {
   const steps = items.map((it, i) => ({ i, scroll: Math.max(0, at[i] + boxes[i].h - view), hold: hold(it, Math.round(boxes[i].h / 21)) }));
   const total = steps.reduce((n, s) => n + s.hold + 9, 0);
   const fit = total > 4500 ? Math.max(0.3, 4500 / total) : 1;
-  const frames = [{ upto: -1, scroll: 0, delay: 60 }];
+  const frames = [];
   const slide = fit < 1 ? [1] : [0.45, 0.8, 1];
   let last = 0;
   for (const s of steps) {
     s.scroll = Math.max(s.scroll, last);
     if (fit < 1 && s.scroll > last) s.scroll = Math.max(s.scroll, Math.min(at[s.i] - 40, at.at(-1) + boxes.at(-1).h - view));
-    slide.forEach((t, n) => {
+    (s.i ? slide : [1]).forEach((t, n, all) => {
       const e = 1 - (1 - t) ** 3;
-      frames.push({ upto: s.i, scroll: last + (s.scroll - last) * e, lift: (1 - e) * 18, delay: n === slide.length - 1 ? Math.max(20, s.hold * fit) : 3 });
+      frames.push({ upto: s.i, scroll: last + (s.scroll - last) * e, lift: (1 - e) * 18, delay: n === all.length - 1 ? Math.max(20, s.hold * fit) : 3 });
     });
     last = s.scroll;
   }
