@@ -9,6 +9,16 @@ export function shade(name) {
   return `c${h % shades}`;
 }
 
+const common = new Set("the yes and but you she they this that then now here there our all one two not any new".split(" "));
+
+export function called(name, before, after) {
+  if (name.length > 2 && !common.has(name.toLowerCase())) return true;
+  if (/@$/.test(before)) return true;
+  if (/(^|[.!?]\s+)$/.test(before) && /^[,:]/.test(after)) return true;
+  if (/,\s*$/.test(before) && /^\s*([.!?]|$)/.test(after)) return true;
+  return /\b(ask|tell|thanks|thank you|hey|hi|hello|ping|cc)\s+$/i.test(before);
+}
+
 function inline(s, names) {
   const keep = [];
   const hold = (html) => `\u0000${keep.push(html) - 1}\u0000`;
@@ -19,7 +29,7 @@ function inline(s, names) {
   s = esc(s);
   if (names?.length) {
     const re = new RegExp(`\\b(${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})\\b`, "g");
-    s = s.replace(re, (n) => `<span class="chip ${shade(n)}">${n}</span>`);
+    s = s.replace(re, (n, _, at, all) => (called(n, all.slice(0, at), all.slice(at + n.length)) ? `<span class="chip ${shade(n)}">${n}</span>` : n));
   }
   s = s.replace(/\*\*(.+?)\*\*|__(.+?)__/g, (_, a, b) => `<b>${a ?? b}</b>`);
   s = s.replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?!\w)|(^|\W)_(?!\s)(.+?)_(?!\w)/g, (m, p1, a, p2, b) => `${p1 ?? p2}<i>${a ?? b}</i>`);
