@@ -1244,7 +1244,7 @@ function bridgeHtml() {
   const row = (kind, name, how) => {
     const b = app.bridge[kind];
     if (!b) return `<div class="row"><span class="grow"><b>${name}</b> <span class="muted">${how}</span></span><button class="btn small" data-act="bridge" data-kind="${kind}">Connect</button></div>`;
-    const line = b.error ? `<span class="danger">${esc(b.error)}</span>` : b.paired ? `Talking to ${esc(b.owner)} through ${esc(b.bot)}` : `Send <b class="mono">/start ${esc(b.code)}</b> to ${esc(b.bot)} from your phone to pair it`;
+    const line = b.error ? `<span class="danger">${esc(b.error)}</span>` : b.paired ? `Talking to ${esc(b.owner)} through ${esc(b.bot)}` : b.locked ? `<span class="danger">Too many wrong codes. Disconnect and connect again for a new code.</span>` : `Send <b class="mono">/start ${esc(b.code)}</b> to ${esc(b.bot)} from your phone to pair it`;
     return `<div class="row"><span class="grow"><b>${name}</b> <span class="muted">${line}</span></span><button class="btn small red" data-act="unbridge" data-kind="${kind}">Disconnect</button></div>`;
   };
   return `<div class="list">${row("telegram", "Telegram", "Use your own bot from BotFather")}${row("discord", "Discord", "Use your own bot from the Developer Portal")}

@@ -110,6 +110,28 @@ test("telegram pairs by code, routes messages and answers asks", async () => {
   await api("DELETE", "/api/bridge/telegram");
 });
 
+test("telegram drops the pairing code after five wrong guesses", async () => {
+  const { bridge } = await api("POST", "/api/bridge/telegram", { token: "123:abc" });
+  const code = bridge.telegram.code;
+  const wrong = code === "123456" ? "654321" : "123456";
+  tgQueue.push({ update_id: 20, message: { text: "/start", from: { id: 9 }, chat: { id: 9 } } });
+  for (let i = 0; i < 5; i++) tgQueue.push({ update_id: 21 + i, message: { text: `/start ${wrong}`, from: { id: 9 }, chat: { id: 9 } } });
+  await until(() => store.load("bridge.json", {}).telegram?.locked === true);
+  tgQueue.push({ update_id: 30, message: { text: `/start ${code}`, from: { id: 7, username: "ben" }, chat: { id: 70 } } });
+  await until(() => calls.some((c) => c.url.endsWith("getUpdates") && c.body.offset === 31));
+  const after = (await api("GET", "/api/bridge")).bridge.telegram;
+  assert.equal(after.paired, false);
+  assert.equal(after.locked, true);
+  assert.equal(after.code, "");
+
+  const again = (await api("POST", "/api/bridge/telegram", { token: "123:abc" })).bridge.telegram;
+  assert.equal(again.locked, false);
+  assert.ok(again.code);
+  tgQueue.push({ update_id: 31, message: { text: `/start ${again.code}`, from: { id: 7, username: "ben" }, chat: { id: 70 } } });
+  await until(() => store.load("bridge.json", {}).telegram?.owner === "7");
+  await api("DELETE", "/api/bridge/telegram");
+});
+
 test("discord talks only to the owner by DM and takes typed answers", async () => {
   assert.match((await api("POST", "/api/bridge/discord", { token: "x", owner: "ben" })).error, /user ID/);
   const { bridge } = await api("POST", "/api/bridge/discord", { token: "dtok", owner: "111111111111111111" });

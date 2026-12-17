@@ -12,6 +12,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let conf = store.load("bridge.json", {});
 const live = {};
 const asks = new Map();
+const TRIES = 5;
 
 function keep() {
   store.save("bridge.json", conf);
@@ -23,7 +24,7 @@ export function view() {
   for (const kind of ["telegram", "discord"]) {
     const c = conf[kind];
     if (!c) continue;
-    out[kind] = { bot: c.bot || "", owner: c.ownerName || "", paired: !!c.owner, code: c.owner ? "" : c.code || "", error: c.error || "" };
+    out[kind] = { bot: c.bot || "", owner: c.ownerName || "", paired: !!c.owner, code: c.owner ? "" : c.code || "", locked: !c.owner && !!c.locked, error: c.error || "" };
   }
   return out;
 }
@@ -137,9 +138,19 @@ const telegram = {
     const m = u.message;
     if (!m?.text) return;
     if (!c.owner) {
-      if (m.text.trim().replace(/^\/start\s*/, "") !== c.code) return;
+      const guess = m.text.trim().replace(/^\/start\s*/, "");
+      if (!guess || c.locked) return;
+      if (guess !== c.code) {
+        c.misses = (c.misses || 0) + 1;
+        if (c.misses >= TRIES) {
+          c.locked = true;
+          delete c.code;
+        }
+        return keep();
+      }
       Object.assign(c, { owner: String(m.from.id), chat: m.chat.id, ownerName: m.from.username ? "@" + m.from.username : m.from.first_name || "you" });
       delete c.code;
+      delete c.misses;
       keep();
       return tg(c, "sendMessage", { chat_id: c.chat, text: `Paired with mun. ${help()}` });
     }
