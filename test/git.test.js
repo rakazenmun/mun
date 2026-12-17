@@ -79,3 +79,29 @@ test("an agent works on its own branch and the user merges it", async () => {
   await api("DELETE", `/api/agents/${agent.id}`);
   await until(() => !fs.existsSync(agent.folder));
 });
+
+test("a merge with no git name and email says so instead of conflicts", async () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "mun-repo-"));
+  sh(repo, "init", "-q", "-b", "main");
+  sh(repo, "config", "user.useConfigOnly", "true");
+  fs.writeFileSync(path.join(repo, "a.txt"), "one\n");
+  sh(repo, "add", "-A");
+  sh(repo, "commit", "-qm", "first");
+  const key = await api("POST", "/api/keys", { provider: "anthropic", label: "noname", secret: "sk-ant-test-654321" });
+  const agent = await api("POST", "/api/agents", { keyId: key.id, name: "Nameless", model: "claude-test", repo });
+  mock.queue.by["Nameless"] = [[{ tool: "write_file", input: { path: "b.txt", content: "new" } }], [{ text: "done" }]];
+  await api("POST", "/api/chat", { to: "Nameless", text: "go" });
+  await until(async () => !mock.queue.by["Nameless"].length && (await api("GET", `/api/agents/${agent.id}`)).agent.status === "idle");
+  const blank = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mun-gitcfg-")), "config");
+  fs.writeFileSync(blank, "");
+  process.env.GIT_CONFIG_GLOBAL = blank;
+  process.env.GIT_CONFIG_NOSYSTEM = "1";
+  const out = await api("POST", `/api/agents/${agent.id}/git/merge`);
+  delete process.env.GIT_CONFIG_GLOBAL;
+  delete process.env.GIT_CONFIG_NOSYSTEM;
+  assert.match(out.error, /doesn't know your name and email/);
+  assert.equal(sh(repo, "status", "--porcelain"), "");
+  assert.equal(fs.existsSync(path.join(repo, "b.txt")), false);
+  await api("DELETE", `/api/agents/${agent.id}`);
+  await until(() => !fs.existsSync(agent.folder));
+});
