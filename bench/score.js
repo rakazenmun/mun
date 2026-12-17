@@ -45,11 +45,14 @@ async function team(specs, model, files = {}, owner) {
   return made;
 }
 
-async function drop(list) {
-  for (const a of list) {
-    await api("POST", `/api/agents/${a.id}/stop`).catch(() => {});
-    await api("DELETE", `/api/agents/${a.id}`).catch(() => {});
-  }
+// each task gets its own project so no chat, task or helper agent carries over to the next one
+const fresh = (task) => api("POST", "/api/projects", { name: task.id });
+
+async function drop(project) {
+  const all = (await api("GET", "/api/state")).agents.filter((a) => a.project === project.id);
+  for (const a of all) await api("POST", `/api/agents/${a.id}/stop`).catch(() => {});
+  for (const a of all) await api("DELETE", `/api/agents/${a.id}`).catch(() => {});
+  await api("DELETE", `/api/projects/${project.id}`).catch(() => {});
 }
 
 // waits until every agent rests, saying yes once to each permission ask like a user would
@@ -130,6 +133,7 @@ function why(t, timeout) {
 async function tool(task, model) {
   const owner = task.to || task.agents[0].name;
   await api("PATCH", "/api/settings", { router: { keyId: key.id, model } });
+  const project = await fresh(task);
   const list = await team(task.agents, model, task.files, owner);
   const since = Date.now();
   await api("POST", "/api/chat", { to: owner, text: task.ask });
@@ -141,14 +145,15 @@ async function tool(task, model) {
   // a model that never ends its turn runs up to 40 steps, which reads to the user as stuck
   const checks = [...task.check(t), ["ended its turn within 12 steps", (t.usage.mine || 0) <= 12]].map(([name, ok]) => ({ name, ok: !!ok }));
   const pass = !timeout && checks.every((c) => c.ok);
-  await drop(list);
+  await drop(project);
   return { task: task.id, tool: task.tool, model, pass, checks, note: pass ? "" : why(t, timeout), ms, asks, ...t.usage, calls: t.all, said: t.said.map((m) => ({ from: m.from, to: m.to, text: m.text })), history: Object.fromEntries(list.map((a) => [a.name, a.history])) };
 }
 
 async function route(task, model) {
   await api("PATCH", "/api/settings", { router: { keyId: key.id, model } });
+  const project = await fresh(task);
   // agents get a model that doesn't exist so the ones that step in stop at once
-  const list = await team(task.agents, "bench-none:0b");
+  await team(task.agents, "bench-none:0b");
   const before = (await api("GET", "/api/router")).log.length;
   const since = Date.now();
   await api("POST", "/api/chat", { to: "everyone", text: task.ask });
@@ -158,7 +163,7 @@ async function route(task, model) {
     const log = (await api("GET", "/api/router")).log;
     entry = log.length > before ? log.at(-1) : null;
   }
-  await drop(list);
+  await drop(project);
   const ms = Date.now() - since;
   if (!entry) return { task: task.id, tool: "router", model, pass: false, checks: [], note: "timed out", ms };
   const said = (n) => entry.decisions.find((d) => d.name === n);
