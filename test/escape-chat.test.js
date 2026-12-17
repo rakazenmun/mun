@@ -100,6 +100,18 @@ test("a team file can't bring path rules from another computer", async () => {
   await api("DELETE", `/api/agents/${a.id}`);
 });
 
+test("a team file can't pre-allow tool calls written as text", async () => {
+  const t = await api("POST", "/api/teams", { check: true, team: { mun: 1, name: "T", agents: [{ name: "Zed", allow: [{ kind: "text", target: "send_message" }, { kind: "web", target: "example.com" }] }] } });
+  assert.deepEqual(t.agents[0].allow, [{ kind: "web", target: "example.com" }]);
+  const a = await api("POST", "/api/agents", { keyId: key.id, name: "Texter", model: "claude-test" });
+  const proj = (await api("GET", "/api/state")).project;
+  const store = await import("../src/store.js");
+  store.addRule(a.id, { kind: "text", target: "send_message", at: Date.now() });
+  const packed = await api("GET", `/api/projects/${proj}/team`);
+  assert.deepEqual(packed.agents.find((x) => x.name === "Texter").allow, []);
+  await api("DELETE", `/api/agents/${a.id}`);
+});
+
 test("an agent can't be called mun", async () => {
   const res = await api("POST", "/api/agents", { keyId: key.id, name: "MUN", model: "claude-test" });
   assert.match(res.error || "", /taken/);
