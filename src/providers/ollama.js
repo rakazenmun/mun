@@ -56,6 +56,14 @@ export function textCalls(text, names) {
   const found = [];
   let rest = String(text);
   for (const b of blocks(rest).reverse()) {
+    // some write the tool name first, like write_file: {"path": ...}
+    const before = rest.slice(0, b.at).match(/([A-Za-z_]\w*)\s*[:(]?\s*$/);
+    if (before && names.has(before[1]) && b.value && typeof b.value === "object" && !Array.isArray(b.value) && !names.has(b.value.name)) {
+      const end = rest.slice(b.end).match(/^\s*\)/)?.[0].length || 0;
+      found.unshift({ id: "call_" + crypto.randomBytes(4).toString("hex"), name: before[1], input: b.value });
+      rest = rest.slice(0, b.at - before[0].length) + rest.slice(b.end + end);
+      continue;
+    }
     const list = (Array.isArray(b.value) ? b.value : [b.value]).map((v) => v?.function || v);
     if (!list.length || !list.every((v) => names.has(v?.name))) continue;
     const got = list.map((v) => {
@@ -73,7 +81,7 @@ export function textCalls(text, names) {
     rest = rest.slice(0, b.at) + rest.slice(b.end);
   }
   if (!found.length) return null;
-  rest = rest.replace(/<\/?tool_call>/g, "").replace(/```(json)?\s*```/g, "").trim();
+  rest = rest.replace(/<\/?tool_call>/g, "").replace(/```\w*\s*```/g, "").trim();
   return { calls: found, rest };
 }
 

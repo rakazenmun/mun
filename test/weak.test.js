@@ -133,6 +133,11 @@ test("a tool call written as text still runs", async () => {
   await until(async () => (await state()).chat.some((m) => m.from === "Doall" && m.text === "in a block"));
   await until(() => idle(lead));
 
+  mock.queue.ollama.push([{ text: "Sending it now.\n```python\nsend_message: " }, { text: '{"to": "user", "text": "after its name"}\n```' }]);
+  await api("POST", "/api/chat", { to: "Doall", text: "name first" });
+  await until(async () => (await state()).chat.some((m) => m.from === "Doall" && m.text === "after its name"));
+  await until(() => idle(lead));
+
   mock.queue.ollama.push([{ text: "{not a call} just words" }]);
   await api("POST", "/api/chat", { to: "Doall", text: "plain words" });
   await until(async () => (await state()).chat.some((m) => m.from === "Doall" && m.text === "{not a call} just words"));
