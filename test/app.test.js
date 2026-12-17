@@ -490,9 +490,19 @@ test("ollama runs local models with tools, plain chat and downloads", async () =
   await api("POST", "/api/chat", { to: "Tiny", text: "hi" });
   await until(async () => (await api("GET", "/api/state")).body.chat.some((m) => m.from === "Tiny" && m.to === "user" && m.text === "hello there"));
   const ev = (await api("GET", `/api/agents/${tiny.id}`)).body.events;
-  assert.ok(ev.some((e) => e.type === "note" && e.text.startsWith("tiny:1b can't use tools")));
-  assert.ok(!ev.some((e) => e.type === "text"));
-  assert.ok(!mock.seen.filter((x) => x.url === "/api/chat").at(-1).body.tools);
+  assert.ok(!ev.some((e) => e.type === "note" && e.text.startsWith("tiny:1b can't use tools")));
+  const plain = mock.seen.filter((x) => x.url === "/api/chat").at(-1).body;
+  assert.ok(!plain.tools);
+  assert.match(plain.messages[0].content, /You can use these tools[\s\S]*- write_file\(path, content, reason\?\)/);
+
+  mock.queue.ollama.push([{ text: '{"name": "write_file", "arguments": {"path": "t.txt", "content": "tiny"}}' }], [{ text: "wrote t.txt" }]);
+  await api("POST", "/api/chat", { to: "Tiny", text: "write t.txt" });
+  await until(async () => (await api("GET", "/api/state")).body.chat.some((m) => m.from === "Tiny" && m.text === "wrote t.txt"));
+  assert.equal(fs.readFileSync(path.join(tiny.folder, "t.txt"), "utf8"), "tiny");
+  const back = mock.seen.filter((x) => x.url === "/api/chat").at(-1).body.messages;
+  assert.ok(!back.some((m) => m.role === "tool" || m.tool_calls));
+  assert.match(back.at(-2).content, /"name":"write_file"/);
+  assert.match(back.at(-1).content, /^\[result\] write_file:/);
   assert.equal((await api("GET", "/api/state")).body.keys.find((x) => x.id === key.id).usage.requests, 0);
 
   mock.queue.pullDrops = 2;

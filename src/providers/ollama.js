@@ -85,6 +85,32 @@ export function textCalls(text, names) {
   return { calls: found, rest };
 }
 
+// a model with no tool support gets the tools in words and answers with json that textCalls reads
+function spell(tools) {
+  const list = tools.map((t) => {
+    const need = new Set(t.params?.required || []);
+    const args = Object.keys(t.params?.properties || {}).map((k) => (need.has(k) ? k : `${k}?`));
+    return `- ${t.name}(${args.join(", ")}): ${t.description}`;
+  });
+  return `You can use these tools. To use one, reply with only a JSON object like {"name": "read_file", "arguments": {"path": "notes.txt"}} and nothing else. mun runs it and sends back what happened as a [result] message. Use one tool per reply. Arguments with ? can be left out.\n${list.join("\n")}`;
+}
+
+// its chat template has no place for tool calls or results, so they go in as plain turns
+function flat(history) {
+  const out = [];
+  for (const m of history) {
+    if (m.role === "assistant" && m.tool_calls?.length) {
+      const calls = m.tool_calls.map((c) => JSON.stringify({ name: c.function.name, arguments: c.function.arguments }));
+      out.push({ role: "assistant", content: [m.content, ...calls].filter(Boolean).join("\n") });
+    } else if (m.role === "tool") {
+      const text = `[result] ${m.tool_name}:\n${m.content}`;
+      if (out.at(-1)?.role === "user" && out.at(-1).tool) out.at(-1).content += `\n\n${text}`;
+      else out.push({ role: "user", content: text, tool: true });
+    } else out.push(m);
+  }
+  return out.map(({ tool, ...m }) => m);
+}
+
 // working memory grows with the context window
 export const need = (size, ctx, kv) => (kv ? size + kv * ctx + 3e8 : size * (1 + ctx / 16384));
 
@@ -196,9 +222,12 @@ export function ollama(secret, baseURL) {
   async function run(args) {
     const { model, system, history, tools, signal, on, think = "medium", ctx = 8192 } = args;
     const can = await info(model);
-    const seen = can.has("vision") ? history : history.map(({ images, ...m }) => (images ? { ...m, content: `${m.content}\n[${images.length} image${images.length === 1 ? "" : "s"} left out: ${model} can't read images]` } : m));
-    const body = { model, messages: [{ role: "system", content: system }, ...seen], stream: true, options: { num_ctx: ctx } };
+    const words = !can.has("tools") && tools.length > 0;
+    const pics = can.has("vision") ? history : history.map(({ images, ...m }) => (images ? { ...m, content: `${m.content}\n[${images.length} image${images.length === 1 ? "" : "s"} left out: ${model} can't read images]` } : m));
+    const seen = words ? flat(pics) : pics;
+    const body = { model, messages: [{ role: "system", content: words ? `${system}\n\n${spell(tools)}` : system }, ...seen], stream: true, options: { num_ctx: ctx } };
     if (can.has("tools")) body.tools = tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.params } }));
+    const using = !!body.tools || words;
     if (can.has("thinking")) body.think = think === "off" ? false : /gpt-oss/.test(model) ? think : true;
 
     let res;
@@ -236,11 +265,11 @@ export function ollama(secret, baseURL) {
         if (m.content) {
           msg.content += m.content;
           const lead = msg.content.trimStart();
-          if (body.tools && held !== null && (!lead || marks.some((x) => lead.startsWith(x) || x.startsWith(lead)))) held = msg.content;
+          if (using && held !== null && (!lead || marks.some((x) => lead.startsWith(x) || x.startsWith(lead)))) held = msg.content;
           else {
             held = null;
-            if (body.tools && last !== "text") on("break");
-            if (body.tools) on("text", msg.content.slice(shown));
+            if (using && last !== "text") on("break");
+            if (using) on("text", msg.content.slice(shown));
             shown = msg.content.length;
             last = "text";
           }
@@ -254,7 +283,7 @@ export function ollama(secret, baseURL) {
       }
     }
 
-    if (body.tools && !calls.length) {
+    if (using && !calls.length) {
       const got = textCalls(msg.content, new Set(tools.map((t) => t.name)));
       if (got) {
         calls.push(...got.calls);
@@ -273,8 +302,8 @@ export function ollama(secret, baseURL) {
     return {
       calls,
       stop: calls.length ? "tool_use" : "end_turn",
-      reply: body.tools ? "" : msg.content.trim(),
-      notools: !body.tools,
+      reply: using ? "" : msg.content.trim(),
+      notools: !using,
       usage: { input: usage.prompt_eval_count || 0, output: usage.eval_count || 0 },
     };
   }
