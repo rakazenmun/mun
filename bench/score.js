@@ -180,6 +180,7 @@ function card(results) {
   const cell = (m, id) => {
     const got = results.filter((r) => r.model === m && r.task === id);
     const ok = got.filter((r) => r.pass).length;
+    if (!got.length) return "–";
     return runs > 1 ? `${ok}/${got.length}` : ok ? "pass" : "fail";
   };
   const total = (m, router) => {
