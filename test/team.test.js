@@ -23,7 +23,7 @@ test.after(() => server.close());
 
 test("ready-made teams ship with the app", async () => {
   const { teams } = await api("GET", "/api/state");
-  assert.deepEqual(teams.map((t) => t.name), ["Dev Team", "Research Team", "Local Team"]);
+  assert.deepEqual(teams.map((t) => t.name), ["Dev Team", "Research Team", "Local Team", "Writing Team", "Local Writing Team"]);
   assert.ok(teams.every((t) => t.agents.length && t.agents.every((a) => a.provider && a.model && a.role)));
 });
 
