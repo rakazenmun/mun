@@ -497,6 +497,9 @@ test("ollama runs local models with tools, plain chat and downloads", async () =
 
   mock.queue.ollama.push([{ text: '{"name": "write_file", "arguments": {"path": "t.txt", "content": "tiny"}}' }], [{ text: "wrote t.txt" }]);
   await api("POST", "/api/chat", { to: "Tiny", text: "write t.txt" });
+  const ask = await until(async () => (await api("GET", "/api/state")).body.requests[0]);
+  assert.equal(ask.kind, "text");
+  await api("POST", `/api/requests/${ask.id}`, { choice: "once" });
   await until(async () => (await api("GET", "/api/state")).body.chat.some((m) => m.from === "Tiny" && m.text === "wrote t.txt"));
   assert.equal(fs.readFileSync(path.join(tiny.folder, "t.txt"), "utf8"), "tiny");
   const back = mock.seen.filter((x) => x.url === "/api/chat").at(-1).body.messages;

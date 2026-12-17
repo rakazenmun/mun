@@ -314,7 +314,7 @@ function filesHtml(files, fresh = new Set()) {
 
 function rulesHtml(rules) {
   if (!rules.length) return `<div class="muted">Nothing yet. "Allow always" answers show up here.</div>`;
-  const kinds = { path: "Path", web: "Site", command: "Command", open: "Open links" };
+  const kinds = { path: "Path", web: "Site", command: "Command", open: "Open links", text: "Tool in text" };
   return rules.map((r, i) => `<div class="rule"><div class="what"><div class="kind">${kinds[r.kind]}${r.act ? ` · ${r.act}` : ""}</div><div class="mono val" data-act="expand" title="${esc(short(r.target))}">${esc(short(r.target))}</div></div><button class="link" data-act="drop-rule" data-i="${i}">Remove</button></div>`).join("");
 }
 
@@ -1733,6 +1733,7 @@ function askLine(r) {
   if (r.kind === "command") return "wants to run a command";
   if (r.kind === "plan") return "has a plan for you to check";
   if (r.kind === "mcp") return `wants to use ${r.target}`;
+  if (r.kind === "text") return `wrote a ${r.target} call in its text`;
   if (r.kind === "helper") return `wants to make a helper called ${r.detail}`;
   if (r.kind === "open") return `wants to open ${r.detail.split("\n").length === 1 ? "a link" : "links"} in your browser`;
   return `wants to ${r.detail || "use"} outside its folder`;
@@ -1747,11 +1748,12 @@ function showRequest() {
     sheet.dataset.req = r.id;
     return;
   }
-  const what = { web: "Website", command: "Command", path: "Path", open: "Sites", helper: "Covers", mcp: "Tool" }[r.kind];
+  const what = { web: "Website", command: "Command", path: "Path", open: "Sites", helper: "Covers", mcp: "Tool", text: "Tool" }[r.kind];
   openSheet(`<h2>${esc(r.agent)} ${esc(askLine(r))}</h2><p>It's paused until you answer.</p>
-  <dl><dt>${what}</dt><dd class="mono">${esc(r.target)}</dd>${r.kind === "web" && r.detail ? `<dt>URL</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${r.kind === "mcp" ? `<dt>Input</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${r.kind === "open" ? `<dt>Links</dt><dd class="mono">${r.detail.split("\n").map(esc).join("<br>")}</dd>` : ""}<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd><dt>Agent</dt><dd>${esc(r.agent)}</dd></dl>
+  <dl><dt>${what}</dt><dd class="mono">${esc(r.target)}</dd>${r.kind === "web" && r.detail ? `<dt>URL</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${["mcp", "text"].includes(r.kind) ? `<dt>Input</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${r.kind === "open" ? `<dt>Links</dt><dd class="mono">${r.detail.split("\n").map(esc).join("<br>")}</dd>` : ""}<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd><dt>Agent</dt><dd>${esc(r.agent)}</dd></dl>
   ${r.kind === "command" ? `<div class="warn">Commands run with your user's access, so they can reach outside the folder.</div>` : ""}
   ${r.kind === "helper" ? `<div class="muted">The helper uses the same API key and model, so it spends from the same account. Allow Always lets ${esc(r.agent)} make more without asking.</div>` : ""}
+  ${r.kind === "text" ? `<div class="warn">Local models can copy a tool call from a page or file they read. Check that you expected this one.</div>` : ""}
   ${r.kind === "path" ? `<div class="muted">Allow always covers this path and everything inside it, for ${esc(r.agent)} only.</div>` : ""}
   <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny">Deny</button><button class="btn" data-act="answer" data-c="always">Allow Always</button><button class="btn blue" data-act="answer" data-c="once">Allow Once</button></div>`);
   sheet.dataset.req = r.id;

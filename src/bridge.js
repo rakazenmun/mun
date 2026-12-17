@@ -38,6 +38,7 @@ function askText(r) {
     web: `wants to reach ${r.target}`,
     command: `wants to run a command:\n${r.target}`,
     mcp: `wants to use ${r.target}:\n${r.detail}`,
+    text: `wrote a ${r.target} call in its text:\n${r.detail}`,
     helper: `wants to make a helper called ${r.detail}`,
     open: `wants to open in your browser:\n${r.detail}`,
   }[r.kind] || `wants to ${r.detail || "use"} outside its folder:\n${r.target}`;

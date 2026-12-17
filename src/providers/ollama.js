@@ -286,7 +286,7 @@ export function ollama(secret, baseURL) {
     if (using && !calls.length) {
       const got = textCalls(msg.content, new Set(tools.map((t) => t.name)));
       if (got) {
-        calls.push(...got.calls);
+        calls.push(...got.calls.map((c) => ({ ...c, text: true })));
         msg.content = got.rest;
         if (held && got.rest) {
           on("break");

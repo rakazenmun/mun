@@ -942,15 +942,19 @@ export async function wake(r) {
         return "allow";
       }
       const tool = ctx.tool;
-      tool.status = "waiting";
-      tool.ask = req.kind;
-      updateEvent(r, tool, false);
+      if (tool) {
+        tool.status = "waiting";
+        tool.ask = req.kind;
+        updateEvent(r, tool, false);
+      }
       setStatus(r, "waiting");
       const choice = await broker.ask(r.data, req);
       const res = choice === "deny" ? "deny" : "allow";
       log(r, { ...entry, answer: { once: "allowed once", always: "allowed always", deny: "denied" }[choice] });
-      tool.status = res === "allow" ? "running" : "denied";
-      updateEvent(r, tool, false);
+      if (tool) {
+        tool.status = res === "allow" ? "running" : "denied";
+        updateEvent(r, tool, false);
+      }
       setStatus(r, "working");
       return res;
     },
@@ -1035,6 +1039,16 @@ export async function wake(r) {
         const offered = new Set(toolsFor(r).map((t) => t.name));
         for (const call of res.calls) {
           await wait();
+          if (call.text) {
+            ctx.tool = null;
+            if ((await ctx.ask({ kind: "text", target: call.name, detail: JSON.stringify(call.input) })) !== "allow") {
+              const text = `The user denied ${call.name}.`;
+              addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || call.input?.to || "", status: "denied", output: text });
+              log(r, { kind: "tool", tool: call.name, target: "", status: "denied", output: text });
+              results.push({ id: call.id, name: call.name, output: text, isError: true });
+              continue;
+            }
+          }
           if (call.name === "send_message") {
             try {
               const to = String(call.input?.to ?? "").trim() || r.back;
