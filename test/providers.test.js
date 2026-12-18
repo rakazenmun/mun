@@ -180,6 +180,35 @@ test("mun's own stop words are cut from the answer and held back while they coul
   assert.deepEqual(cut("a [chat] b"), { text: "a [chat] b", done: false, safe: 10 });
 });
 
+test("a local model whose thinking fills the window tries again with a bigger one", async () => {
+  mock.queue.tags.push("qwen3:full");
+  const p = ollama("", mock.url);
+  mock.queue.ollama.push([{ thinking: "long thinking" }, { full: true }], [{ thinking: "short" }, { text: "Done." }]);
+  const history = [];
+  p.addUser(history, "hi");
+  const res = await p.step({ model: "qwen3:full", system: "sys", history, tools: [], on: () => {} });
+  const sent = mock.seen.filter((x) => x.url === "/api/chat" && x.body.model === "qwen3:full").map((x) => x.body);
+  assert.deepEqual(sent.map((b) => b.options.num_ctx), [8192, 16384]);
+  assert.ok(sent.every((b) => b.shift === false && b.think === true && !b.options.stop.includes("\n[chat]")));
+  assert.equal(history[1].content, "Done.");
+  assert.equal(res.full, false);
+  assert.deepEqual(history.map((m) => m.role), ["user", "assistant"]);
+});
+
+test("a local model whose window can't grow tries again without thinking, then says the window was full", async () => {
+  mock.queue.tags.push("qwen3:tiny");
+  mock.queue.window = { "qwen3:tiny": 8192 };
+  const p = ollama("", mock.url);
+  mock.queue.ollama.push([{ thinking: "long" }, { full: true }], [{ full: true }]);
+  const history = [];
+  p.addUser(history, "hi");
+  const res = await p.step({ model: "qwen3:tiny", system: "sys", history, tools: [], on: () => {} });
+  const sent = mock.seen.filter((x) => x.url === "/api/chat" && x.body.model === "qwen3:tiny").map((x) => x.body);
+  assert.deepEqual(sent.map((b) => [b.options.num_ctx, b.think]), [[8192, true], [8192, false]]);
+  assert.equal(res.full, true);
+  assert.equal(history.length, 2);
+});
+
 test("the free test model fills every required field of the tool it picks", async () => {
   const { test: free } = await import("../src/providers/test.js");
   const api = free();

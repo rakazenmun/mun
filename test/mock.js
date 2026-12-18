@@ -75,7 +75,8 @@ export function mockServer() {
           return res.end(JSON.stringify({ error: `model '${body.model}' not found` }));
         }
         res.writeHead(200, { "content-type": "application/json" });
-        return res.end(JSON.stringify({ capabilities: queue.caps[body.model] || ["completion", "tools", "thinking"] }));
+        const window = queue.window?.[body.model];
+        return res.end(JSON.stringify({ capabilities: queue.caps[body.model] || ["completion", "tools", "thinking"], ...(window && { model_info: { "general.architecture": "t", "t.context_length": window } }) }));
       }
       if (req.url === "/api/pull") {
         res.writeHead(200, { "content-type": "application/x-ndjson" });
@@ -110,7 +111,7 @@ export function mockServer() {
             if (b.tool) message.tool_calls = [{ function: { name: b.tool, arguments: b.input } }];
             res.write(JSON.stringify({ message, done: false }) + "\n");
           }
-          res.write(JSON.stringify({ message: { role: "assistant", content: "" }, done: true, prompt_eval_count: 80, eval_count: 12 }) + "\n");
+          res.write(JSON.stringify({ message: { role: "assistant", content: "" }, done: true, done_reason: next.some((b) => b.full) ? "length" : "stop", prompt_eval_count: 80, eval_count: 12 }) + "\n");
           res.end();
         };
         return next[0]?.slow ? setTimeout(send, next[0].slow) : send();

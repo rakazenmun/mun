@@ -288,15 +288,29 @@ export function ollama(secret, baseURL) {
   async function step(args) {
     const can = await info(args.model);
     const chars = args.system.length + JSON.stringify(args.history).length + JSON.stringify(args.tools).length;
-    const { leave, ctx } = await enter(args.model, size(args.model, chars, can.most), args.signal);
-    try {
-      return await run({ ...args, ctx });
-    } catch (err) {
-      if (err.code || args.signal?.aborted || !dropped(err)) throw err;
-      if (!(await up())) throw err;
-      throw Object.assign(new Error(`Ollama stopped answering ${args.model}: ${err.cause?.message || err.message}`), { code: "dropped", cause: err });
-    } finally {
-      leave();
+    let want = size(args.model, chars, can.most);
+    let last = 0;
+    for (;;) {
+      const { leave, ctx } = await enter(args.model, want, args.signal);
+      let res;
+      try {
+        if (last && ctx <= last) args = { ...args, think: "off" };
+        res = await run({ ...args, ctx });
+      } catch (err) {
+        if (err.code || args.signal?.aborted || !dropped(err)) throw err;
+        if (!(await up())) throw err;
+        throw Object.assign(new Error(`Ollama stopped answering ${args.model}: ${err.cause?.message || err.message}`), { code: "dropped", cause: err });
+      } finally {
+        leave();
+      }
+      if (!res.full || last) return res;
+      // the thinking filled the window before any answer so it gets a bigger one, or no thinking when that won't fit
+      args.history.pop();
+      args.on("break");
+      last = ctx;
+      want = Math.min(ctx * 2, can.most);
+      if (want <= ctx) args = { ...args, think: "off" };
+      else ctxs.set(`${base} ${args.model}`, want);
     }
   }
 
@@ -306,7 +320,7 @@ export function ollama(secret, baseURL) {
     const words = !can.has("tools") && tools.length > 0;
     const pics = can.has("vision") ? history : history.map(({ images, ...m }) => (images ? { ...m, content: `${m.content}\n[${images.length} image${images.length === 1 ? "" : "s"} left out: ${model} can't read images]` } : m));
     const seen = words ? flat(pics) : pics;
-    const body = { model, messages: [{ role: "system", content: words ? `${system}\n\n${spell(tools)}` : system }, ...seen], stream: true, options: { num_ctx: ctx, stop: can.stop || [] } };
+    const body = { model, messages: [{ role: "system", content: words ? `${system}\n\n${spell(tools)}` : system }, ...seen], stream: true, shift: false, options: { num_ctx: ctx, stop: can.stop || [] } };
     if (can.has("tools")) body.tools = tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.params } }));
     const using = !!body.tools || words;
     if (can.has("thinking")) body.think = think === "off" ? false : /gpt-oss/.test(model) ? think : true;
@@ -406,6 +420,7 @@ export function ollama(secret, baseURL) {
       stop: calls.length ? "tool_use" : "end_turn",
       reply: using ? "" : msg.content.trim(),
       notools: !using,
+      full: usage.done_reason === "length" && !calls.length && !msg.content.trim(),
       usage: { input: usage.prompt_eval_count || 0, output: usage.eval_count || 0 },
     };
   }
