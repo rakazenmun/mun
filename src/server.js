@@ -19,6 +19,8 @@ import * as share from "./share.js";
 import * as debate from "./debate.js";
 import * as local from "./local.js";
 import * as box from "./box.js";
+import * as demo from "./demo.js";
+import { pull } from "./pull.js";
 import { bus, clean, send } from "./bus.js";
 import { explain } from "./errors.js";
 import * as chatgpt from "./chatgpt.js";
@@ -77,6 +79,7 @@ export function start({ port = 4747 } = {}) {
   const token = crypto.randomBytes(24).toString("hex");
   agents.boot();
   local.boot();
+  demo.boot();
   box.boot();
   bridge.boot();
   const ready = plugins.boot().catch(() => {});
@@ -117,6 +120,7 @@ export function start({ port = 4747 } = {}) {
       settings: { models: picks, cap: 10, ...store.settings() },
       memory: os.totalmem(),
       local: local.info(),
+      demo: demo.info(),
       box: box.info(),
       mcp: mcp.list(),
       debates: debate.all(),
@@ -135,13 +139,11 @@ export function start({ port = 4747 } = {}) {
       if (key?.provider !== "ollama") throw new Error("Only Ollama can download models.");
       const model = String(b.model || "").trim();
       if (!model) throw new Error("Give a model tag.");
-      const out = (p) => send({ op: "pull", keyId: id, model, ...p });
-      (key.local ? local.ready({ install: true }) : Promise.resolve())
-        .then(() => provider(key).pull(model, (d) => out({ status: d.status, total: d.total || 0, done: d.completed || 0 }))
-        .then(() => out({ status: "success", finished: true })))
-        .catch((err) => out({ status: "failed", finished: true, error: clean(key.local && !local.info().url ? err.message : explain(err, key, model).line) }));
+      pull(id, model).catch(() => {});
       return {};
     }],
+    ["POST", /^\/api\/demo$/, () => demo.start()],
+    ["POST", /^\/api\/demo\/retry$/, () => ({ demo: demo.retry() })],
     ["POST", /^\/api\/local$/, () => {
       local.ready({ install: true }).catch(() => {});
       return {};
