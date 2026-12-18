@@ -963,6 +963,7 @@ export async function wake(r) {
       let to = String(name ?? "").trim() || r.back;
       if (!String(text ?? "").trim()) throw new Error("send_message needs some text.");
       if (!who(to, pid(r))) throw new Error(`No one is called '${to}'. Use 'user', 'everyone' or one of: ${members(pid(r)).map((x) => x.data.name).join(", ")}.`);
+      if (who(to, pid(r)) === r.data.name) throw new Error(`You can't send a message to yourself. Use 'user', 'everyone' or another agent${members(pid(r)).length > 1 ? `: ${members(pid(r)).filter((x) => x !== r).map((x) => x.data.name).join(", ")}` : ""}.`);
       if (r.ask && who(to, pid(r)) === "everyone") to = "user";
       const re = r.ask && who(to, pid(r)) === "user" ? r.ask : undefined;
       post({ from: r.data.name, to, text, hop: r.hop + 1, room: r.room && who(to, pid(r)) === "user", project: pid(r), re });
