@@ -21,6 +21,13 @@ export const picks = [
   { name: "Gemma 3", tag: "gemma3:4b", size: 3.3e9, note: "Reads images" },
 ];
 
+// fetch gives up after 5 minutes with no headers or no new bytes
+function slow(err) {
+  const code = err?.cause?.code || err?.code || "";
+  if (!/UND_ERR_(HEADERS|BODY)_TIMEOUT/.test(code)) return err;
+  return Object.assign(new Error(`Ollama sent nothing for 5 minutes (${code})`), { code: "timeout", cause: err });
+}
+
 function line(g, model, signal) {
   return new Promise((go, fail) => {
     const me = { model };
@@ -178,9 +185,22 @@ export function ollama(secret, baseURL) {
   const root = typeof baseURL === "function" ? baseURL : async () => base;
 
   async function call(path, body, signal) {
-    const res = await fetch((await root()) + path, { method: body ? "POST" : "GET", headers: { "content-type": "application/json" }, body: body && JSON.stringify(body), signal });
+    let res;
+    try {
+      res = await fetch((await root()) + path, { method: body ? "POST" : "GET", headers: { "content-type": "application/json" }, body: body && JSON.stringify(body), signal });
+    } catch (err) {
+      throw slow(err);
+    }
     if (!res.ok) throw Object.assign(new Error(`${res.status} ${await res.text()}`), { status: res.status });
     return res;
+  }
+
+  async function up() {
+    try {
+      return (await fetch((await root()) + "/api/version", { signal: AbortSignal.timeout(2000) })).ok;
+    } catch {
+      return false;
+    }
   }
 
   async function loaded() {
@@ -262,6 +282,10 @@ export function ollama(secret, baseURL) {
     const { leave, ctx } = await enter(args.model, size(args.model, chars, can.most), args.signal);
     try {
       return await run({ ...args, ctx });
+    } catch (err) {
+      if (err.code || args.signal?.aborted || !dropped(err)) throw err;
+      if (!(await up())) throw err;
+      throw Object.assign(new Error(`Ollama stopped answering ${args.model}: ${err.cause?.message || err.message}`), { code: "dropped", cause: err });
     } finally {
       leave();
     }
@@ -296,7 +320,14 @@ export function ollama(secret, baseURL) {
     let usage = {};
     let last = null;
     let buf = "";
-    for await (const part of res.body.pipeThrough(new TextDecoderStream())) {
+    const read = async function* () {
+      try {
+        yield* res.body.pipeThrough(new TextDecoderStream());
+      } catch (err) {
+        throw slow(err);
+      }
+    };
+    for await (const part of read()) {
       buf += part;
       const lines = buf.split("\n");
       buf = lines.pop();

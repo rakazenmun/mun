@@ -62,6 +62,8 @@ export function explain(err, key, model) {
   if (key.provider === "chatgpt" && status === 401) return out(plan.subscription_sharing_invalid_user[0], plan.subscription_sharing_invalid_user[1]);
   if (key.provider === "chatgpt" && /subscription_sharing|chatpass/.test(String(err.code))) return out(`ChatGPT plan usage refused this request (${err.code}).`, e.param || err.param ? `It doesn't support \`${e.param || err.param}\`.` : "");
 
+  if (err.code === "timeout") return out(`${model} sent nothing for 5 minutes, so mun stopped waiting.`, `${who} is running but busy or slow. Send the message again, or pick a smaller model.`);
+  if (err.code === "dropped") return out(`${who} stopped partway through ${model}'s reply.`, "It may have run out of memory. Send the message again, or pick a smaller model.");
   if (/fetch failed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|Connection error/i.test(`${err.message} ${err.cause?.code || ""}`)) {
     if (key.provider === "ollama") return out(`Ollama isn't running at ${key.url || "http://localhost:11434"}.`, "Open the Ollama app or run `ollama serve`, then send the message again.");
     return out(`Couldn't reach ${who}.`, "Check your internet connection, then send the message again.");
