@@ -1,9 +1,9 @@
 cask "mun" do
   arch arm: "arm64", intel: "x64"
 
-  version "0.2.1"
-  sha256 arm:   "52df6b84db09f61fa2b019cfbb258e6838e91997fd09a9032609c3a204b8e69e",
-         intel: "501d63c21395f2d95310ab12b369a1bb532a4953b573f04eccf76789910b76e4"
+  version "0.2.2"
+  sha256 arm:   "5c2fe4dacb58489eb1ebd4b5716548bfc092d4560770195c3a9aad7bdf414a8e",
+         intel: "2163f9f2934be9b3000ae5fdecc3abefb4cb48c76c21598dc0b5c23923226f10"
 
   url "https://github.com/rakazenmun/mun/releases/download/v#{version}/mun-#{version}-mac-#{arch}.dmg"
   name "mun"
