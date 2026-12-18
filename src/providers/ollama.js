@@ -52,6 +52,14 @@ function blocks(s) {
   return out;
 }
 
+// llama 3.2 1b once wrote " Parameters" so its message went out empty
+function args(v) {
+  const k = Object.keys(v).find((k) => /^(arguments|parameters|args|input)$/i.test(k.trim()));
+  if (k) return v[k];
+  const { name, type, ...rest } = v;
+  return rest;
+}
+
 export function textCalls(text, names) {
   const found = [];
   let rest = String(text);
@@ -67,7 +75,7 @@ export function textCalls(text, names) {
     const list = (Array.isArray(b.value) ? b.value : [b.value]).map((v) => v?.function || v);
     if (!list.length || !list.every((v) => names.has(v?.name))) continue;
     const got = list.map((v) => {
-      let input = v.arguments ?? v.parameters ?? {};
+      let input = args(v) ?? {};
       if (typeof input === "string") {
         try {
           input = JSON.parse(input);
