@@ -1,0 +1,90 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { mockServer } from "./mock.js";
+
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-demo-"));
+const mock = await mockServer();
+process.env.MUN_HOME = home;
+process.env.MUN_OLLAMA_HOST = mock.url;
+const { start } = await import("../src/server.js");
+const store = await import("../src/store.js");
+const demo = await import("../src/demo.js");
+const server = await start({ port: 0 });
+const base = `http://localhost:${server.address().port}`;
+
+async function api(method, url, data) {
+  const res = await fetch(base + url, { method, headers: { "x-mun-token": server.token, "content-type": "application/json" }, body: data ? JSON.stringify(data) : undefined });
+  return res.json();
+}
+
+async function until(fn, ms = 10000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = await fn();
+    if (v) return v;
+    if (Date.now() > end) throw new Error("timed out");
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
+const pulls = () => mock.seen.filter((x) => x.url === "/api/pull" && x.body.model === "granite4:3b").length;
+const drop = () => (mock.queue.tags = mock.queue.tags.filter((t) => t !== "granite4:3b"));
+
+test.after(() => {
+  server.close();
+  mock.server.close();
+});
+
+test("with no key the demo team starts on the local model and downloads it", async () => {
+  const before = await api("GET", "/api/state");
+  assert.deepEqual(before.keys.map((k) => k.id), ["local"]);
+  assert.equal(before.demo, null);
+  assert.ok(!before.teams.some((t) => t.name === "Demo Team"));
+
+  const made = await api("POST", "/api/demo");
+  assert.equal(made.project, "main");
+  assert.deepEqual(made.agents.map((a) => [a.name, a.keyId, a.model, a.lead]), [["Helper", "local", "granite4:3b", true], ["Coder", "local", "granite4:3b", false]]);
+  assert.deepEqual(made.demo, { project: "main", model: "granite4:3b", status: "downloading" });
+
+  await until(async () => (await api("GET", "/api/state")).demo === null);
+  assert.equal(pulls(), 1);
+  assert.ok((await api("GET", "/api/keys/local/models")).models.includes("granite4:3b"));
+});
+
+test("a second demo goes in its own project and skips a model it already has", async () => {
+  const made = await api("POST", "/api/demo");
+  const { projects } = await api("GET", "/api/state");
+  assert.equal(projects.find((p) => p.id === made.project).name, "Demo Team");
+  await until(async () => (await api("GET", "/api/state")).demo === null);
+  assert.equal(pulls(), 1);
+});
+
+test("a failed download says why and tries again", async () => {
+  drop();
+  mock.queue.pullFail = "pull model manifest: file does not exist";
+  const made = await api("POST", "/api/demo");
+  const failed = await until(async () => (await api("GET", "/api/state")).demo?.status === "failed" && (await api("GET", "/api/state")).demo);
+  assert.equal(failed.project, made.project);
+  assert.ok(failed.error);
+  mock.queue.pullFail = null;
+  assert.equal((await api("POST", "/api/demo/retry")).demo.status, "downloading");
+  await until(async () => (await api("GET", "/api/state")).demo === null);
+  assert.ok(mock.queue.tags.includes("granite4:3b"));
+});
+
+test("a restart picks up a demo download and forgets one whose project is gone", async () => {
+  drop();
+  const had = pulls();
+  store.setSettings({ demo: { project: "main", model: "granite4:3b", status: "downloading" } });
+  demo.boot();
+  await until(() => demo.info() === null);
+  assert.equal(pulls(), had + 1);
+
+  store.setSettings({ demo: { project: "gone", model: "granite4:3b", status: "downloading" } });
+  demo.boot();
+  assert.equal(demo.info(), null);
+  assert.equal(pulls(), had + 1);
+});

@@ -84,6 +84,10 @@ export function mockServer() {
         return res.end(JSON.stringify({ capabilities: queue.caps[body.model] || ["completion", "tools", "thinking"], ...(window && { model_info: { "general.architecture": "t", "t.context_length": window } }) }));
       }
       if (req.url === "/api/pull") {
+        if (queue.pullFail) {
+          res.writeHead(500, { "content-type": "application/json" });
+          return res.end(JSON.stringify({ error: queue.pullFail }));
+        }
         res.writeHead(200, { "content-type": "application/x-ndjson" });
         if (queue.pullDrops > 0) {
           queue.pullDrops--;
@@ -91,10 +95,14 @@ export function mockServer() {
           res.write(JSON.stringify({ status: "pulling", digest: "sha256:aa", total: 1000, completed: 200 * queue.pulls }) + "\n");
           return res.end(JSON.stringify({ error: "max retries exceeded: unexpected EOF" }) + "\n");
         }
-        for (const n of [0, 500, 1000]) res.write(JSON.stringify({ status: "pulling", total: 1000, completed: n }) + "\n");
-        queue.tags.push(body.model);
-        res.write(JSON.stringify({ status: "success" }) + "\n");
-        return res.end();
+        const finish = () => {
+          for (const n of [500, 1000]) res.write(JSON.stringify({ status: "pulling", total: 1000, completed: n }) + "\n");
+          queue.tags.push(body.model);
+          res.write(JSON.stringify({ status: "success" }) + "\n");
+          res.end();
+        };
+        res.write(JSON.stringify({ status: "pulling", total: 1000, completed: 0 }) + "\n");
+        return queue.pullWait ? new Promise((r) => (queue.release = r)).then(finish) : finish();
       }
       if (req.url === "/api/chat" && !body.stream) {
         res.writeHead(200, { "content-type": "application/json" });

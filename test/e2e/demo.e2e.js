@@ -1,0 +1,72 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { _electron } from "playwright-core";
+import { mockServer } from "../mock.js";
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-demo-"));
+const shots = process.env.MUN_E2E_SHOTS;
+const errors = [];
+let mock;
+let app;
+let page;
+
+async function snap(name) {
+  if (!shots) return;
+  fs.mkdirSync(shots, { recursive: true });
+  await page.screenshot({ path: path.join(shots, `${name}.png`) }).catch((e) => console.log(`no screenshot for ${name}: ${e.message}`));
+}
+
+test.before(async () => {
+  mock = await mockServer();
+  mock.queue.pullWait = true;
+  app = await _electron.launch({
+    cwd: root,
+    args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
+    env: { ...process.env, MUN_HOME: home, MUN_OLLAMA_HOST: mock.url, MUN_RELEASES_URL: "http://127.0.0.1:9" },
+    timeout: 60000,
+  });
+  page = await app.firstWindow();
+  page.setDefaultTimeout(15000);
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  await page.waitForLoadState("domcontentloaded");
+});
+
+test.afterEach(async (t) => {
+  if (!t.passed && page) await snap(`failed-${t.name.replace(/\W+/g, "-")}`);
+});
+
+test.after(async () => {
+  await app?.close();
+  mock?.server.close();
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
+test("with no key one button starts a demo team on a local model", async () => {
+  const offer = page.locator('form.quick[data-form="try"] [data-act="demo"]');
+  await offer.waitFor();
+  await snap("demo-1-offer");
+  await offer.click();
+  await page.waitForURL(/#\/chat$/);
+  await page.locator("#demo .demo-wait").waitFor();
+  assert.equal(await page.locator('form[data-form="post"] textarea').isDisabled(), true);
+  assert.match(await page.locator(".side-agents").innerText(), /Helper[\s\S]*Coder/);
+  await snap("demo-2-downloading");
+
+  while (!mock.queue.release) await new Promise((r) => setTimeout(r, 50));
+  mock.queue.release();
+  const box = page.locator('form[data-form="post"] textarea');
+  await page.waitForFunction(() => !document.querySelector('form[data-form="post"] textarea').disabled);
+  await page.locator("#demo .demo-wait").waitFor({ state: "detached" });
+  assert.match(await box.inputValue(), /hello\.py/);
+  await snap("demo-3-ready");
+});
+
+test("the page threw no errors", () => {
+  assert.deepEqual(errors, []);
+});
