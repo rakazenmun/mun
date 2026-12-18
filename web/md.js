@@ -18,7 +18,7 @@ export function called(name, before, after, exact = true) {
   if (/@$/.test(before)) return true;
   if (/(^|[.!?]\s+)$/.test(before) && /^[,:]/.test(after)) return true;
   if (/,\s*$/.test(before) && /^\s*([.!?]|$)/.test(after)) return true;
-  return exact && /\b(ask|tell|thanks|thank you|hey|hi|hello|ping|cc)\s+$/i.test(before);
+  return exact && /\b(ask|tell|thanks|thank you|hey|hi|hello|ping|cc)\s+(\w+(,\s*|\s+and\s+))*$/i.test(before.slice(-80));
 }
 
 export function calls(text, name) {

@@ -37,6 +37,8 @@ test("a short agent name only wakes when someone talks to it", () => {
   assert.equal(calls("a, check this", "A"), true);
   assert.equal(calls("thanks, A.", "A"), true);
   assert.equal(calls("ask A to review it", "A"), true);
+  assert.equal(calls("Hi Ada and Bo, say hello", "Bo"), true);
+  assert.equal(calls("hey Ada, Bo and A, look", "A"), true);
   assert.equal(calls("@a look", "A"), true);
   assert.equal(calls("planner, write the plan", "Planner"), true);
   assert.equal(calls("the plan is done", "Planner"), false);
