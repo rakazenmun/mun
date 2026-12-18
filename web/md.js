@@ -26,6 +26,23 @@ export function calls(text, name) {
   return [...text.matchAll(re)].some((m) => called(name, text.slice(0, m.index), text.slice(m.index + m[0].length), m[0] === name));
 }
 
+export function mentionAt(text, caret) {
+  const m = text.slice(0, caret).match(/(^|[\s(])@([\w.-]*)$/);
+  return m ? { start: caret - m[2].length - 1, query: m[2] } : null;
+}
+
+export function mentionList(names, query) {
+  const q = query.toLowerCase();
+  const hit = names.filter((n) => n.toLowerCase().includes(q));
+  return [...hit.filter((n) => n.toLowerCase().startsWith(q)), ...hit.filter((n) => !n.toLowerCase().startsWith(q))];
+}
+
+export function putMention(text, start, caret, name) {
+  const after = text.slice(caret).replace(/^[\w.-]+/, "");
+  const add = `@${name}${/^\s/.test(after) ? "" : " "}`;
+  return { text: text.slice(0, start) + add + after, caret: start + add.length };
+}
+
 function inline(s, names) {
   const keep = [];
   const hold = (html) => `\u0000${keep.push(html) - 1}\u0000`;

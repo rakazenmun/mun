@@ -1,4 +1,4 @@
-import { md as mark, shade } from "./md.js";
+import { md as mark, shade, mentionAt, mentionList, putMention } from "./md.js";
 import { makeGif } from "./reel.js";
 const token = document.querySelector('meta[name="mun-token"]').content;
 const main = document.getElementById("main");
@@ -2595,6 +2595,21 @@ document.addEventListener("keydown", (ev) => {
     }
     return;
   }
+  if (ment.box === ev.target && $(".mention", ev.target.form) && !ev.isComposing) {
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+      ev.preventDefault();
+      ment.at = (ment.at + (ev.key === "ArrowDown" ? 1 : -1) + ment.list.length) % ment.list.length;
+      return showMention(ev.target, true);
+    }
+    if ((ev.key === "Enter" && !ev.shiftKey) || ev.key === "Tab") {
+      ev.preventDefault();
+      return pickMention(ment.at);
+    }
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      return hideMention(ev.target.form);
+    }
+  }
   if (ev.key === "Enter" && !ev.shiftKey && ev.target.matches(".composer textarea")) {
     ev.preventDefault();
     ev.target.form.requestSubmit();
@@ -2621,8 +2636,55 @@ document.addEventListener("input", (ev) => {
     stopPlay();
     showStep(Number(ev.target.value));
   }
-  if (ev.target.matches(".composer textarea")) fit(ev.target);
+  if (ev.target.matches(".composer textarea")) {
+    fit(ev.target);
+    showMention(ev.target);
+  }
 });
+
+// mentions
+const ment = { list: [], at: 0, start: 0, box: null };
+
+function showMention(box, keep) {
+  const hit = box.selectionStart === box.selectionEnd && mentionAt(box.value, box.selectionStart);
+  const list = hit ? mentionList(here("agents").map((a) => a.name), hit.query) : [];
+  if (!list.length) return hideMention(box.form);
+  let pop = $(".mention", box.form);
+  if (!pop) {
+    pop = document.createElement("div");
+    pop.className = "mention";
+    box.form.append(pop);
+  }
+  ment.at = keep && ment.box === box ? Math.min(ment.at, list.length - 1) : 0;
+  Object.assign(ment, { list, start: hit.start, box });
+  pop.innerHTML = list.map((n, i) => `<button type="button" class="mention-row ${i === ment.at ? "on" : ""}" data-mention="${i}"><span class="mention-dot ${shade(n)}">${esc(n[0].toUpperCase())}</span><span>${esc(n)}</span></button>`).join("");
+  $(".mention-row.on", pop).scrollIntoView({ block: "nearest" });
+}
+
+function hideMention(form) {
+  $(".mention", form)?.remove();
+  ment.box = null;
+}
+
+function pickMention(i) {
+  const box = ment.box;
+  const r = putMention(box.value, ment.start, box.selectionStart, ment.list[i]);
+  box.value = r.text;
+  box.setSelectionRange(r.caret, r.caret);
+  box.focus();
+  fit(box);
+  hideMention(box.form);
+}
+
+document.addEventListener("mousedown", (ev) => {
+  const row = ev.target.closest(".mention-row");
+  if (!row) return;
+  ev.preventDefault();
+  pickMention(Number(row.dataset.mention));
+});
+document.addEventListener("click", (ev) => ev.target.matches?.(".composer textarea") && showMention(ev.target, true));
+document.addEventListener("keyup", (ev) => ["ArrowLeft", "ArrowRight", "Home", "End"].includes(ev.key) && ev.target.matches?.(".composer textarea") && showMention(ev.target, true));
+document.addEventListener("focusout", (ev) => ev.target.matches?.(".composer textarea") && hideMention(ev.target.form));
 
 addEventListener("resize", () => fit());
 
