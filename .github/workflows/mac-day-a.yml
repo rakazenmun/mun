@@ -1,0 +1,66 @@
+name: mac day a
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to install, like v0.2.2. Leave empty to build main.
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-day-a-${{ github.ref }}-${{ inputs.tag }}
+  cancel-in-progress: true
+
+jobs:
+  day-a:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      MUN_E2E_SHOTS: ${{ github.workspace }}/e2e-shots
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Get the dmg
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: |
+          mkdir dmg
+          if [ -n "$TAG" ]; then
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "mun-*-mac-arm64.dmg" --dir dmg
+            echo "MUN_VERSION=${TAG#v}" >> "$GITHUB_ENV"
+          else
+            npx electron-builder --mac dmg --arm64 --publish never
+            cp dist/*-mac-arm64.dmg dmg/
+          fi
+          ls -la dmg
+      - name: Install it like a user
+        run: |
+          dmg=$(ls dmg/*.dmg)
+          mnt=$(hdiutil attach "$dmg" -nobrowse -readonly | awk -F'\t' '/\/Volumes\//{print $NF}')
+          ls -la "$mnt"
+          test -d "$mnt/mun.app"
+          test -L "$mnt/Applications"
+          ditto "$mnt/mun.app" /Applications/mun.app
+          hdiutil detach "$mnt"
+          codesign --verify --deep --strict /Applications/mun.app
+          lipo -archs /Applications/mun.app/Contents/MacOS/mun | grep arm64
+      - run: npm run test:day-a
+        env:
+          MUN_APP: /Applications/mun.app/Contents/MacOS/mun
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-day-a-shots
+          path: e2e-shots
+          if-no-files-found: ignore
