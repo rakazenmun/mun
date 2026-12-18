@@ -13,6 +13,7 @@
     "web": "node bin/mun.js",
     "test": "node --test test/*.test.js",
     "test:app": "node --test \"test/e2e/*.e2e.js\"",
+    "test:day-a": "node --test test/mac/day-a.e2e.js",
     "app": "electron-builder --dir",
     "dist": "electron-builder"
   },
