@@ -217,13 +217,26 @@ export function ollama(secret, baseURL) {
     return (d.models || []).map((m) => ({ name: m.name, size: m.size }));
   }
 
-  async function fits(model, ctx, drop) {
+  async function unload(name) {
+    await call("/api/generate", { model: name, keep_alive: 0 });
+    if (gates.get(base)?.loaded === name) gates.get(base).loaded = null;
+  }
+
+  async function fits(model, ctx, keep = []) {
     if (!sizes.has(base + model)) await models();
     const size = sizes.get(base + model);
     if (!size) return ctx;
     const kv = (await info(model)).kv;
-    const now = (await loaded()).filter((m) => m.name !== model && m.name !== drop);
-    const used = now.reduce((t, m) => t + m.size, 0) + process.memoryUsage().rss + box.used();
+    let now = (await loaded()).filter((m) => m.name !== model);
+    const total = () => now.reduce((t, m) => t + m.size, 0) + process.memoryUsage().rss + box.used();
+    const pin = (m) => (pinned.get(base)?.has(m.name) ? 1 : 0);
+    const idle = now.filter((m) => !keep.includes(m.name)).sort((a, b) => pin(a) - pin(b) || b.size - a.size);
+    while (idle.length && total() + need(size, ctx, kv) > cap) {
+      const m = idle.shift();
+      await unload(m.name);
+      now = now.filter((x) => x !== m);
+    }
+    const used = total();
     for (let c = ctx; c >= 4096; c /= 2) if (used + need(size, c, kv) <= cap) return c;
     const want = need(size, 4096, kv);
     const left = cap - used;
@@ -242,15 +255,8 @@ export function ollama(secret, baseURL) {
     else g.busy = true;
     const leave = () => next(g);
     try {
-      const want = ctx;
-      ctx = await fits(model, want, g.loaded);
-      // the router model stays loaded and squeezed agents down to a 4096 window so it makes room now and loads again when asked
-      const pins = (await loaded()).filter((m) => m.name !== model && pinned.get(base)?.has(m.name));
-      if (ctx < want && pins.length) {
-        for (const m of pins) await call("/api/generate", { model: m.name, keep_alive: 0 });
-        ctx = await fits(model, want, g.loaded);
-      }
-      if (g.loaded && g.loaded !== model) await call("/api/generate", { model: g.loaded, keep_alive: 0 });
+      if (g.loaded && g.loaded !== model) await unload(g.loaded);
+      ctx = await fits(model, ctx);
       g.loaded = model;
     } catch (err) {
       leave();
@@ -438,7 +444,8 @@ export function ollama(secret, baseURL) {
   async function ask({ model, system, text, max = 16, schema }) {
     const can = await info(model);
     let ctx = size(model, system.length + text.length + JSON.stringify(schema || "").length + max * 3, can.most);
-    if (!(await loaded()).some((m) => m.name === model)) ctx = await fits(model, ctx);
+    const g = gates.get(base);
+    if (!(await loaded()).some((m) => m.name === model)) ctx = await fits(model, ctx, g?.busy && g.loaded ? [g.loaded] : []);
     const body = { model, messages: [{ role: "system", content: system }, { role: "user", content: text }], stream: false, keep_alive: -1, options: { num_ctx: ctx, num_predict: max } };
     if (can.has("thinking")) body.think = false;
     if (schema) body.format = schema;
@@ -500,8 +507,7 @@ export function ollama(secret, baseURL) {
     let used = list.reduce((t, m) => t + m.size, 0) + process.memoryUsage().rss + box.used();
     for (const m of list) {
       if (used <= cap) break;
-      await call("/api/generate", { model: m.name, keep_alive: 0 });
-      if (gates.get(base)?.loaded === m.name) gates.get(base).loaded = null;
+      await unload(m.name);
       used -= m.size;
     }
   }
