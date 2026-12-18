@@ -1,0 +1,63 @@
+name: release check
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to install, like 0.2.2
+        required: true
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    env:
+      VERSION: ${{ inputs.version }}
+      BASE: https://github.com/rakazenmun/mun/releases/download/v${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --ignore-scripts playwright-core@1.66
+      - name: Install on Mac
+        if: runner.os == 'macOS'
+        run: |
+          curl -fsSL -o mun.dmg "$BASE/mun-$VERSION-mac-arm64.dmg"
+          hdiutil attach mun.dmg -nobrowse -mountpoint /Volumes/mun
+          cp -R /Volumes/mun/mun.app /Applications/
+          hdiutil detach /Volumes/mun
+          echo "MUN_EXE=/Applications/mun.app/Contents/MacOS/mun" >> $GITHUB_ENV
+      - name: Install on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "$env:BASE/mun-$env:VERSION-win-x64.exe" -OutFile mun-setup.exe
+          Start-Process .\mun-setup.exe -ArgumentList "/S", "/currentuser" -Wait
+          $dir = (Get-ItemProperty "HKCU:\Software\4b90f144-3953-594c-8802-a3d4f2dc138a").InstallLocation
+          if (!(Test-Path "$dir\mun.exe")) { throw "no mun.exe in $dir" }
+          "MUN_EXE=$dir\mun.exe" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Install on Linux
+        if: runner.os == 'Linux'
+        run: |
+          curl -fsSL -o mun.deb "$BASE/mun-$VERSION-linux-amd64.deb"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ./mun.deb xvfb
+          exe=$(dpkg -L mun | grep -E '/mun$' | head -1)
+          echo "MUN_EXE=$exe" >> $GITHUB_ENV
+      - name: Run one local agent
+        if: runner.os != 'Linux'
+        run: node .github/release-check/run.mjs "${{ env.MUN_EXE }}"
+      - name: Run one local agent
+        if: runner.os == 'Linux'
+        run: xvfb-run -a node .github/release-check/run.mjs "$MUN_EXE"
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-check-${{ matrix.os }}
+          path: release-check.png
+          if-no-files-found: ignore
