@@ -334,6 +334,7 @@ export function tell(id, text, extra = {}) {
 export function post({ from, to, text, hop = 0, room = false, files = [], project = "main", task, all: each = false, re }) {
   const target = who(to, project);
   if (!target) return null;
+  if (target === from && !["user", "everyone"].includes(target)) return null;
   each = each && from === "user" && target === "everyone";
   const took = hook?.({ from, to: target, text: String(text), files, project, all: each });
   if (took) return took;
