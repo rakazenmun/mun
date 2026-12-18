@@ -207,7 +207,14 @@ function card(results) {
 fs.mkdirSync(out, { recursive: true });
 const results = read(path.join(out, "results.json"), []);
 const left = (r, m, n) => results.filter((x) => x.model === m && x.task === r.id).length < n;
+async function unload(keep) {
+  const { models: loaded = [] } = await (await fetch(url + "/api/ps")).json();
+  for (const m of loaded.filter((m) => m.name !== keep)) await fetch(url + "/api/generate", { method: "POST", body: JSON.stringify({ model: m.name, keep_alive: 0 }) });
+}
+
 for (const model of models) {
+  // mun keeps local models loaded, so an 8B model hits the memory cap after the small ones
+  await unload(model);
   for (let n = 1; n <= runs; n++) {
     for (const t of tasks.filter((t) => !only || only.has(t.id)).filter((t) => left(t, model, n))) {
       const r = await tool(t, model).catch((err) => ({ task: t.id, tool: t.tool, model, pass: false, checks: [], note: err.message, ms: 0 }));
