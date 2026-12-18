@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { md } from "../web/md.js";
+import { md, calls } from "../web/md.js";
 
 test("code blocks get colors from their language", () => {
   const js = md("```js\nconst a = f('x', 2); // hi\n```");
@@ -27,4 +27,17 @@ test("a short agent name only gets a tag when someone talks to it", () => {
   assert.equal(tag("@A look at this"), true);
   assert.equal(tag("so Atlas wrote it"), true);
   assert.equal(tag("the atlas is old"), false);
+});
+
+test("a short agent name only wakes when someone talks to it", () => {
+  assert.equal(calls("make a plan for the app", "A"), false);
+  assert.equal(calls("A good plan is to wait.", "A"), false);
+  assert.equal(calls("ask a question first", "A"), false);
+  assert.equal(calls("A, check this", "A"), true);
+  assert.equal(calls("a, check this", "A"), true);
+  assert.equal(calls("thanks, A.", "A"), true);
+  assert.equal(calls("ask A to review it", "A"), true);
+  assert.equal(calls("@a look", "A"), true);
+  assert.equal(calls("planner, write the plan", "Planner"), true);
+  assert.equal(calls("the plan is done", "Planner"), false);
 });

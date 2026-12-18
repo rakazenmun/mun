@@ -11,12 +11,19 @@ export function shade(name) {
 
 const common = new Set("the yes and but you she they this that then now here there our all one two not any new".split(" "));
 
-export function called(name, before, after) {
-  if (name.length > 2 && !common.has(name.toLowerCase())) return true;
+const short = (name) => name.length <= 2 || common.has(name.toLowerCase());
+
+export function called(name, before, after, exact = true) {
+  if (!short(name)) return true;
   if (/@$/.test(before)) return true;
   if (/(^|[.!?]\s+)$/.test(before) && /^[,:]/.test(after)) return true;
   if (/,\s*$/.test(before) && /^\s*([.!?]|$)/.test(after)) return true;
-  return /\b(ask|tell|thanks|thank you|hey|hi|hello|ping|cc)\s+$/i.test(before);
+  return exact && /\b(ask|tell|thanks|thank you|hey|hi|hello|ping|cc)\s+$/i.test(before);
+}
+
+export function calls(text, name) {
+  const re = new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi");
+  return [...text.matchAll(re)].some((m) => called(name, text.slice(0, m.index), text.slice(m.index + m[0].length), m[0] === name));
 }
 
 function inline(s, names) {

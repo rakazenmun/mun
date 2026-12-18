@@ -8,6 +8,7 @@ import { provider } from "./providers/index.js";
 import * as plugins from "./plugins.js";
 import { explain } from "./errors.js";
 import { picks } from "./providers/ollama.js";
+import { calls as talksTo } from "../web/md.js";
 import { cost, price } from "./prices.js";
 import * as box from "./box.js";
 import * as docs from "./docs.js";
@@ -452,7 +453,7 @@ async function routerFor(p) {
 }
 
 function named(text, list) {
-  return list.filter((r) => new RegExp(`\\b${r.data.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(text));
+  return list.filter((r) => talksTo(text, r.data.name));
 }
 
 function parse(text) {
