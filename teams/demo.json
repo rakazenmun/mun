@@ -1,0 +1,9 @@
+{
+  "mun": 1,
+  "name": "Demo Team",
+  "about": "Two agents on a small free model that runs on this computer.",
+  "agents": [
+    { "name": "Helper", "provider": "ollama", "model": "granite4:3b", "lead": true, "think": "off", "role": "Answer the user's questions and handle general work. Send coding work to Coder." },
+    { "name": "Coder", "provider": "ollama", "model": "granite4:3b", "think": "off", "role": "Write and change code in your folder, and say what you changed." }
+  ]
+}
