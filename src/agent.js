@@ -566,6 +566,7 @@ function inboxText(r) {
   // the others still see a reply to the user after an everyone message and it skips a router call that mostly picks no one
   r.back = end.to === "everyone" && end.from !== "user" ? "everyone" : end.from;
   r.asker = end.from;
+  r.debating = !!end.debate;
   r.ask = end.all ? end.id : null;
   r.hop = Math.max(...r.inbox.map((m) => m.hop), 0);
   r.inbox = [];
@@ -984,6 +985,7 @@ export async function wake(r) {
       let told = false;
       let failed = false;
       let nudged = false;
+      let blank = false;
       let misses = 0;
       for (let i = 0; i < MAX_STEPS; i++) {
         await wait();
@@ -1033,6 +1035,15 @@ export async function wake(r) {
             nudged = true;
             api.addUser(r.history, "[mun] Your last tool call failed and nothing was sent. Fix it and try once more.");
             continue;
+          } else if (!said?.text.trim() && !told && !res.reply && !r.debating) {
+            if (!blank && !nudged) {
+              blank = true;
+              api.addUser(r.history, "[mun] You ended your turn with no reply and no tool call. Answer now with send_message, or use a tool.");
+              continue;
+            }
+            const why = res.full ? " Its thinking filled the whole context window." : "";
+            addEvent(r, { type: "note", text: `${r.data.name} finished without a reply.${why}` });
+            log(r, { kind: "error", text: `${r.data.name} finished without a reply.${why}` });
           }
           break;
         }

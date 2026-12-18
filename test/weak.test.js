@@ -217,6 +217,26 @@ test("a local model's reply loses a tool tag at its start", async () => {
   await until(() => idle(lead));
 });
 
+test("a local model that thinks and then says nothing gets one nudge, then a note in chat", async () => {
+  const from = (await events(lead)).at(-1).n;
+  mock.queue.ollama.push([{ thinking: "Let me think about this for a long time." }], [{ thinking: "Still thinking." }]);
+  await api("POST", "/api/chat", { to: "Doall", text: "count the rows" });
+  await until(async () => (await events(lead)).some((e) => e.n > from && e.type === "note" && e.text === "Doall finished without a reply."));
+  await until(() => idle(lead));
+  const last = mock.seen.filter((s) => s.url === "/api/chat" && s.body.stream).at(-1).body.messages.at(-1);
+  assert.match(last.content, /no reply and no tool call/);
+  assert.equal(mock.queue.ollama.length, 0);
+});
+
+test("a local model that answers after the nudge shows no note", async () => {
+  const from = (await events(lead)).at(-1).n;
+  mock.queue.ollama.push([{ thinking: "Hmm." }], [{ tool: "send_message", input: { to: "user", text: "There are 4 rows." } }]);
+  await api("POST", "/api/chat", { to: "Doall", text: "count them again" });
+  await until(async () => (await state()).chat.some((m) => m.from === "Doall" && m.text === "There are 4 rows."));
+  await until(() => idle(lead));
+  assert.ok(!(await events(lead)).some((e) => e.n > from && e.type === "note"));
+});
+
 test("a local reply that goes on to write the next [chat] turn is cut there", async () => {
   mock.queue.ollama.push([{ thinking: "The user wrote:\n[chat] user to you: hi" }, { text: "Hello!\n[ch" }, { text: "at] user to you: thanks" }]);
   await api("POST", "/api/chat", { to: "Doall", text: "hi" });
