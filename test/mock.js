@@ -96,16 +96,24 @@ export function mockServer() {
       }
       if (req.url === "/api/chat") {
         const next = queue.ollama.shift();
-        res.writeHead(200, { "content-type": "application/x-ndjson" });
-        for (const b of next) {
-          if (b.wait) return;
-          const message = { role: "assistant", content: b.text || "" };
-          if (b.thinking) message.thinking = b.thinking;
-          if (b.tool) message.tool_calls = [{ function: { name: b.tool, arguments: b.input } }];
-          res.write(JSON.stringify({ message, done: false }) + "\n");
-        }
-        res.write(JSON.stringify({ message: { role: "assistant", content: "" }, done: true, prompt_eval_count: 80, eval_count: 12 }) + "\n");
-        return res.end();
+        queue.live = (queue.live || 0) + 1;
+        queue.most = Math.max(queue.most || 0, queue.live);
+        res.on("close", () => queue.live--);
+        if (next[0]?.hold) return;
+        const send = () => {
+          res.writeHead(200, { "content-type": "application/x-ndjson" });
+          for (const b of next) {
+            if (b.slow) continue;
+            if (b.wait) return;
+            const message = { role: "assistant", content: b.text || "" };
+            if (b.thinking) message.thinking = b.thinking;
+            if (b.tool) message.tool_calls = [{ function: { name: b.tool, arguments: b.input } }];
+            res.write(JSON.stringify({ message, done: false }) + "\n");
+          }
+          res.write(JSON.stringify({ message: { role: "assistant", content: "" }, done: true, prompt_eval_count: 80, eval_count: 12 }) + "\n");
+          res.end();
+        };
+        return next[0]?.slow ? setTimeout(send, next[0].slow) : send();
       }
       if (req.url.startsWith("/v1/models")) {
         res.writeHead(200, { "content-type": "application/json" });

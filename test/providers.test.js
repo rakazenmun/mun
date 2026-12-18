@@ -5,6 +5,7 @@ import { openai } from "../src/providers/openai.js";
 import { gemini } from "../src/providers/gemini.js";
 import { ollama, setCap } from "../src/providers/ollama.js";
 import { tools } from "../src/tools.js";
+import { explain } from "../src/errors.js";
 
 const mock = await mockServer();
 test.after(() => mock.server.close());
@@ -99,6 +100,78 @@ test("an agent's local model gets the router model unloaded instead of a small w
   assert.equal(mock.seen.filter((x) => x.url === "/api/chat").at(-1).body.options.num_ctx, 8192);
   assert.ok(mock.seen.some((x) => x.url === "/api/generate" && x.body.model === "granite4:3b" && x.body.keep_alive === 0));
   assert.deepEqual(mock.queue.ps, []);
+});
+
+test("several agents on one local model take turns instead of piling up in ollama", async () => {
+  Object.assign(mock.queue, { tags: ["qwen3:8b", "tiny:1b"], sizes: {}, ps: [], most: 0, live: 0 });
+  setCap(10);
+  const p = ollama("", mock.url);
+  mock.queue.ollama.push(...[0, 1, 2, 3].map((i) => [{ slow: 80 }, { text: `reply ${i}` }]));
+  const said = await Promise.all(
+    [0, 1, 2, 3].map(async () => {
+      const history = [];
+      p.addUser(history, "go");
+      await p.step({ model: "qwen3:8b", system: "sys", history, tools: [], on: () => {} });
+      return history.at(-1).content;
+    }),
+  );
+  assert.equal(mock.queue.most, 1);
+  assert.deepEqual(said.sort(), ["reply 0", "reply 1", "reply 2", "reply 3"]);
+});
+
+test("a stopped agent leaves the local queue without waiting its turn", async () => {
+  Object.assign(mock.queue, { tags: ["qwen3:8b"], sizes: {}, ps: [] });
+  const p = ollama("", mock.url);
+  mock.queue.ollama.push([{ slow: 300 }, { text: "first" }], [{ text: "third" }]);
+  const run = (signal) => {
+    const history = [];
+    p.addUser(history, "go");
+    return p.step({ model: "qwen3:8b", system: "sys", history, tools: [], on: () => {}, signal }).then(() => history.at(-1).content);
+  };
+  const first = run();
+  const stop = new AbortController();
+  const second = run(stop.signal);
+  const third = run();
+  await new Promise((r) => setTimeout(r, 50));
+  stop.abort();
+  await assert.rejects(second, { name: "AbortError" });
+  assert.equal(await first, "first");
+  assert.equal(await third, "third");
+});
+
+test("a local model that sends nothing for too long reads as a timeout and not as ollama being down", async () => {
+  Object.assign(mock.queue, { tags: ["qwen3:8b"], sizes: {}, ps: [] });
+  const slot = Symbol.for("undici.globalDispatcher.1");
+  await fetch(mock.url + "/api/version");
+  const was = globalThis[slot];
+  globalThis[slot] = new was.constructor({ headersTimeout: 300, bodyTimeout: 300 });
+  try {
+    const p = ollama("", mock.url);
+    mock.queue.ollama.push([{ hold: true }]);
+    const history = [];
+    p.addUser(history, "go");
+    const err = await p.step({ model: "qwen3:8b", system: "sys", history, tools: [], on: () => {} }).catch((e) => e);
+    assert.equal(err.code, "timeout");
+    const why = explain(err, { provider: "ollama", url: mock.url }, "qwen3:8b");
+    assert.equal(why.line, "qwen3:8b sent nothing for 5 minutes, so mun stopped waiting.");
+    assert.doesNotMatch(why.line, /isn't running/);
+  } finally {
+    globalThis[slot] = was;
+  }
+});
+
+test("a local reply that breaks off while ollama is still up says it stopped and not that ollama is down", async () => {
+  Object.assign(mock.queue, { tags: ["qwen3:8b"], sizes: {}, ps: [] });
+  const p = ollama("", mock.url);
+  mock.queue.ollama.push([{ text: "half a rep" }, { wait: true }]);
+  const history = [];
+  p.addUser(history, "go");
+  const going = p.step({ model: "qwen3:8b", system: "sys", history, tools: [], on: () => {} }).catch((e) => e);
+  await new Promise((r) => setTimeout(r, 100));
+  mock.server.closeAllConnections();
+  const err = await going;
+  assert.equal(err.code, "dropped");
+  assert.equal(explain(err, { provider: "ollama", url: mock.url }, "qwen3:8b").line, "Ollama stopped partway through qwen3:8b's reply.");
 });
 
 test("the free test model fills every required field of the tool it picks", async () => {
