@@ -1,12 +1,12 @@
 {
-    "version": "0.2.1",
+    "version": "0.2.2",
     "description": "Run AI agents in walled folders and watch them think",
     "homepage": "https://github.com/rakazenmun/mun",
     "license": "MIT",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/rakazenmun/mun/releases/download/v0.2.1/mun-0.2.1-win-x64.exe#/dl.7z",
-            "hash": "16bb95e4b1698f25e55cec5a3232c8b1bbeba4fe38a7e2286d23603306c80e5d"
+            "url": "https://github.com/rakazenmun/mun/releases/download/v0.2.2/mun-0.2.2-win-x64.exe#/dl.7z",
+            "hash": "da663c36826d5a1d460a28dea16bd668d51c9238d17172ae88ad8206d1f4ccd9"
         }
     },
     "pre_install": [
