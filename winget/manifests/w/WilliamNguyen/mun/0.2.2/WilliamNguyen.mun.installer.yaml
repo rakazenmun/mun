@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+
+PackageIdentifier: WilliamNguyen.mun
+PackageVersion: 0.2.2
+InstallerType: nullsoft
+InstallerSwitches:
+  Upgrade: --updated
+UpgradeBehavior: install
+ProductCode: 4b90f144-3953-594c-8802-a3d4f2dc138a
+ReleaseDate: 2026-12-18
+Installers:
+- Architecture: x64
+  Scope: user
+  InstallerUrl: "https://github.com/rakazenmun/mun/releases/download/v0.2.2/mun-0.2.2-win-x64.exe"
+  InstallerSha256: DA663C36826D5A1D460A28DEA16BD668D51C9238D17172AE88AD8206D1F4CCD9
+  InstallerSwitches:
+    Custom: /currentuser
+- Architecture: x64
+  Scope: machine
+  InstallerUrl: "https://github.com/rakazenmun/mun/releases/download/v0.2.2/mun-0.2.2-win-x64.exe"
+  InstallerSha256: DA663C36826D5A1D460A28DEA16BD668D51C9238D17172AE88AD8206D1F4CCD9
+  InstallerSwitches:
+    Custom: /allusers
+  ElevationRequirement: elevatesSelf
+ManifestType: installer
+ManifestVersion: 1.10.0
