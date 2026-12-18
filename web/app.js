@@ -200,13 +200,55 @@ function agentsPage() {
           <div class="ctl" data-ctl="${a.id}">${controls(a, true)}</div></a>`).join("")}</div>`
       : `<div class="empty"><h2>No agents yet</h2><div>Each agent gets its own folder and asks you before going outside it. Start with a ready-made team, or make your own agent.</div><button class="btn blue" data-act="add-agent">New Agent</button></div>
         <form class="quick" data-form="try"><b>Try one agent now</b><span class="muted">${cloud().length ? "Pick a key and start chatting. No box or download needed." : "Paste an API key from Anthropic, OpenAI or Google and start chatting. No box or download needed."}</span>
-          <div class="go">${cloud().length ? `<select name="keyId">${cloud().map((k) => `<option value="${k.id}">${esc(k.label)} · ${names[k.provider]}</option>`).join("")}</select>` : `<input name="secret" type="password" autocomplete="off" placeholder="sk-ant-…, sk-… or AIza…">`}<button class="btn blue">Start</button></div><div class="err" hidden></div></form>
+          <div class="go">${cloud().length ? `<select name="keyId">${cloud().map((k) => `<option value="${k.id}">${esc(k.label)} · ${names[k.provider]}</option>`).join("")}</select>` : `<input name="secret" type="password" autocomplete="off" placeholder="sk-ant-…, sk-… or AIza…">`}<button class="btn blue">Start</button></div>${cloud().length ? "" : demoOffer()}<div class="err" hidden></div></form>
         ${app.teams.length ? `<div class="grid teams">${app.teams.map((t) => `<button class="card team" data-act="team" data-id="${esc(t.id)}"><div class="top"><b>${esc(t.name)}</b><span class="muted">${t.agents.length} agents</span></div><div class="meta">${esc(t.about)}</div><div class="last">${t.agents.map((a) => esc(a.name)).join(", ")}</div></button>`).join("")}</div>` : ""}`}
     ${app.templates.length ? `<section class="group saved"><div class="group-head"><h2>Templates</h2></div><div class="list">${app.templates.map((t) => `<div class="row"><div class="grow"><b>${esc(t.name)}</b> <span class="muted mono">${esc(t.model)}</span>${t.full ? ` <span class="tag danger">Full access</span>` : ""}<div class="muted">${esc(t.role || "No role")}${t.folder ? ` · ${esc(short(t.folder))}` : ""}</div></div><button class="btn small" data-act="use-tpl" data-id="${t.id}">Use</button><button class="btn small red" data-act="del-tpl" data-id="${t.id}">Remove</button></div>`).join("")}</div></section>` : ""}
   </div>`;
 }
 
 const cloud = () => app.keys.filter((k) => k.provider !== "ollama");
+
+function demoOffer() {
+  const g = granite();
+  const runtime = app.local.installed || app.local.status === "outside" ? "" : ", plus Ollama";
+  return `<div class="demo"><span class="muted">No key? Try two agents on a free model that runs on this computer${g ? `, about ${gbs(g.size)}${runtime}` : ""}.</span><button type="button" class="btn" data-act="demo">Try Without a Key</button></div>`;
+}
+
+// demo team
+const starter = "Write hello.py that prints today's date, then run it.";
+
+function demoHtml() {
+  const d = app.demo;
+  if (!d || d.project !== app.project) return "";
+  if (d.status === "failed") return `<div class="banner"><span class="bad">${esc(d.error || "The download stopped.")}</span><button class="btn small" data-act="demo-retry">Try Again</button></div>`;
+  const l = app.local;
+  const p = app.pulls[`local ${d.model}`];
+  let line = "Getting the demo team's model ready…";
+  let done = 0;
+  let total = 0;
+  if (["downloading", "unpacking", "starting"].includes(l.status)) {
+    line = { downloading: "Getting Ollama…", unpacking: "Unpacking Ollama…", starting: "Starting Ollama…" }[l.status];
+    if (l.status === "downloading") [done, total] = [l.done, l.total];
+  } else if (p?.total) {
+    line = `Downloading ${app.settings.models.find((m) => m.tag === d.model)?.name || d.model}…`;
+    [done, total] = [p.done, p.total];
+  }
+  const bar = `<div class="meter"><span style="width:${total ? Math.round((done / total) * 100) : 0}%"></span></div>`;
+  return `<div class="banner calm demo-wait"><div class="grow">${bar}<span class="muted">${esc(line)}${total ? ` ${gbs(done)} of ${gbs(total)}` : ""}</span></div></div>`;
+}
+
+function fillStarter() {
+  const box = app.view === "chat" && app.starter === app.project && $('form[data-form="post"] textarea', main);
+  if (box && !box.value) box.value = starter;
+}
+
+function paintDemo() {
+  const box = document.getElementById("demo");
+  if (!box) return;
+  box.innerHTML = demoHtml();
+  const wait = app.demo?.status === "downloading" && app.demo.project === app.project;
+  for (const el of main.querySelectorAll('form[data-form="post"] textarea, form[data-form="post"] .send')) el.disabled = wait;
+}
 
 // projects
 function projectsPage() {
@@ -812,6 +854,7 @@ function chatPage() {
   return `<div class="page">
     <div class="head"><div><h1>Chat</h1><div class="sub">${head ? `The router picks who answers messages to everyone. ${esc(head.name)}, the lead, answers when it's unclear whose part it is.` : "Every message between agents, and yours."}</div></div>
     <div class="tools"><input class="search" type="search" data-search="chat" placeholder="Search"></div></div>
+    <div id="demo"></div>
     <div class="room" id="room">${chat.length ? chatRows(chat) : `<div class="empty"><h2>No messages yet</h2><div>Post to everyone or to one agent.</div></div>`}</div>
     <div class="composer"><form data-form="post"><div class="tray"></div><label class="to"><span>Everyone</span><svg viewBox="0 0 10 6"><path d="M1 1l4 4 4-4"/></svg><select name="to"><option value="everyone">Everyone</option>${here("agents").length > 1 ? `<option value="all">Each agent</option>` : ""}${here("agents").map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}</select></label>${clip}<textarea rows="1" placeholder="Message" name="text"></textarea><button class="send" title="Send">↑</button></form></div>
   </div>`;
@@ -1785,6 +1828,8 @@ function render() {
     if (agentById(id)) loadLive(id).catch((e) => toast(e.message));
   } else if (hash === "chat") {
     main.innerHTML = chatPage();
+    paintDemo();
+    fillStarter();
     scrollEnd(true);
   } else if (hash === "debate") {
     main.innerHTML = debatePage();
@@ -1887,8 +1932,17 @@ function onEvent(p) {
     if (app.view === "agent/" + a.id) showSpend(a, p.spend);
     return paintDash();
   }
+  if (p.op === "demo") {
+    app.demo = p.demo?.status === "ready" ? null : p.demo;
+    paintDemo();
+    if (p.demo?.status !== "ready") return;
+    app.starter = p.demo.project;
+    fillStarter();
+    return toast("The demo team is ready");
+  }
   if (p.op === "pull") {
     app.pulls[`${p.keyId} ${p.model}`] = p;
+    if (p.keyId === "local" && p.model === app.demo?.model) paintDemo();
     if (p.error) toast(p.error);
     if (app.view === "keys" || app.view === "local") loadOllama(p.keyId);
     return;
@@ -1915,6 +1969,7 @@ function onEvent(p) {
     const box = document.getElementById("runtime");
     if (box) box.innerHTML = runtimeHtml();
     if (app.view === "local" && was !== p.local.status && ["running", "outside"].includes(p.local.status)) loadOllama("local");
+    if (app.demo) paintDemo();
     return;
   }
   if (p.op === "route") {
@@ -2150,6 +2205,26 @@ document.addEventListener("click", async (ev) => {
       else loadOllama(el.dataset.key);
     }
     else if (act === "add-agent") agentSheet(el.dataset.key);
+    else if (act === "demo") {
+      const form = el.closest("form");
+      $(".err", form).hidden = true;
+      el.disabled = true;
+      try {
+        await api("POST", "/api/demo");
+        Object.assign(app, await api("GET", "/api/state"));
+        location.hash = "#/chat";
+        if (!app.demo) app.starter = app.project;
+        render();
+      } catch (err) {
+        el.disabled = false;
+        $(".err", form).textContent = err.message;
+        $(".err", form).hidden = false;
+      }
+    }
+    else if (act === "demo-retry") {
+      app.demo = (await api("POST", "/api/demo/retry")).demo;
+      paintDemo();
+    }
     else if (act === "diff") {
       const k = `${el.dataset.id}/${el.dataset.n}`;
       if (app.diffs.has(k)) {
@@ -2532,6 +2607,7 @@ document.addEventListener("submit", async (ev) => {
       form.querySelector("textarea").value = "";
       fit(form.querySelector("textarea"));
       app.tray = [];
+      app.starter = null;
       $(".tray", form).innerHTML = "";
       await api("POST", "/api/chat", { to: to === "all" ? "everyone" : to, all: to === "all", text, files, project: kind === "say" ? agentById(app.live.id).project : app.project });
     }
