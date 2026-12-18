@@ -12,7 +12,7 @@ function idToken(claims) {
 
 export function mockServer() {
   const seen = [];
-  const queue = { chatgpt: [], siwc: {}, anthropic: [], openai: [], gemini: [], ollama: [], by: {}, check: () => "NO", tags: ["qwen3:8b", "tiny:1b"], caps: { "tiny:1b": ["completion"] } };
+  const queue = { chatgpt: [], cgBy: {}, siwc: {}, anthropic: [], openai: [], gemini: [], ollama: [], by: {}, check: () => "NO", tags: ["qwen3:8b", "tiny:1b"], caps: { "tiny:1b": ["completion"] } };
 
   const sse = (res, events) => {
     res.writeHead(200, { "content-type": "text/event-stream" });
@@ -42,7 +42,12 @@ export function mockServer() {
         return json(200, { access_token: "at-0", refresh_token: "rt-0", expires_in: 3600, scope: s.scope, token_type: "Bearer", id_token: idToken({ iss: url, aud: body.client_id, sub: "user-1", email: "ben@example.com", nonce: s.nonce, exp: Math.floor(Date.now() / 1000) + 3600, iat: Math.floor(Date.now() / 1000) }) });
       }
       if (req.url === "/cg/models") return json(200, { models: [{ slug: "gpt-6.2-sol", display_name: "GPT-6.2 Sol", visibility: "list" }, { slug: "hidden", visibility: "hide" }] });
-      if (req.url === "/cg/responses") return sse(res, queue.chatgpt.shift());
+      if (req.url === "/cg/responses") {
+        const mine = Object.keys(queue.cgBy).find((k) => String(body.instructions).includes(`You are ${k},`) && queue.cgBy[k].length);
+        const next = mine ? queue.cgBy[mine].shift() : queue.chatgpt.shift();
+        if (!next) return json(500, { error: { message: "no reply queued" } });
+        return sse(res, next);
+      }
       if (req.url.includes(":streamGenerateContent")) return sse(res, queue.gemini.shift());
       if (req.url.includes(":generateContent")) {
         if (body.generationConfig?.thinkingConfig?.thinkingBudget === 0 && queue.mustThink) {
