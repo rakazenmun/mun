@@ -221,6 +221,7 @@ test("a tool call with a misspelled arguments key still carries its text", async
   const from = (await events(lead)).at(-1).n;
   mock.queue.ollama.push([{ text: '{"type":"function","function":{"name":"send_message"," Parameters": {"text": "Edmonton.", "to": "user"}}}' }]);
   await api("POST", "/api/chat", { to: "Doall", text: "capital of alberta" });
+  await answer("once");
   await until(async () => (await state()).chat.some((m) => m.from === "Doall" && m.text === "Edmonton."));
   await until(() => idle(lead));
   assert.ok(!(await events(lead)).some((e) => e.n > from && e.type === "error"));
