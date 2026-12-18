@@ -84,6 +84,31 @@ test("a message to everyone reaches each agent and they talk to each other", asy
   await snap("2-chat-everyone");
 });
 
+test("typing @ in chat lists the agents and picks one", async () => {
+  await go("#/chat");
+  const form = page.locator('form[data-form="post"]');
+  const box = form.locator("textarea");
+  await box.click();
+  await box.pressSequentially("hey @");
+  const pop = form.locator(".mention");
+  await pop.waitFor();
+  assert.deepEqual(await pop.locator(".mention-row > span:last-child").allInnerTexts(), ["Ada", "Bo"]);
+  await snap("2b-mention");
+  await box.pressSequentially("b");
+  assert.equal(await pop.locator(".mention-row").count(), 1);
+  await box.press("Enter");
+  await pop.waitFor({ state: "detached" });
+  assert.equal(await box.inputValue(), "hey @Bo ");
+  await box.pressSequentially("and @");
+  await box.press("ArrowDown");
+  await box.press("Escape");
+  await pop.waitFor({ state: "detached" });
+  await box.pressSequentially("A");
+  await pop.locator(".mention-row", { hasText: "Ada" }).click();
+  assert.equal(await box.inputValue(), "hey @Bo and @Ada ");
+  await box.fill("");
+});
+
 test("a tool call outside the folder waits for the permission prompt", async () => {
   await go(`#/agent/${ada}`);
   await page.locator(".composer textarea").fill("run a command please");

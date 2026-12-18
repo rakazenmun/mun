@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { md, calls } from "../web/md.js";
+import { md, calls, mentionAt, mentionList, putMention } from "../web/md.js";
 
 test("code blocks get colors from their language", () => {
   const js = md("```js\nconst a = f('x', 2); // hi\n```");
@@ -42,4 +42,29 @@ test("a short agent name only wakes when someone talks to it", () => {
   assert.equal(calls("@a look", "A"), true);
   assert.equal(calls("planner, write the plan", "Planner"), true);
   assert.equal(calls("the plan is done", "Planner"), false);
+});
+
+test("typing @ finds the word being typed", () => {
+  assert.deepEqual(mentionAt("@", 1), { start: 0, query: "" });
+  assert.deepEqual(mentionAt("hi @Ad", 6), { start: 3, query: "Ad" });
+  assert.deepEqual(mentionAt("(@b", 3), { start: 1, query: "b" });
+  assert.deepEqual(mentionAt("hi @Ad look", 6), { start: 3, query: "Ad" });
+  assert.equal(mentionAt("me@mail.com", 11), null);
+  assert.equal(mentionAt("@Ada look", 9), null);
+  assert.equal(mentionAt("hi there", 8), null);
+});
+
+test("@ suggestions put names that start with what you typed first", () => {
+  const names = ["Lead", "Ada", "Bo", "Abe"];
+  assert.deepEqual(mentionList(names, ""), names);
+  assert.deepEqual(mentionList(names, "a"), ["Ada", "Abe", "Lead"]);
+  assert.deepEqual(mentionList(names, "BO"), ["Bo"]);
+  assert.deepEqual(mentionList(names, "zz"), []);
+});
+
+test("picking a name puts @name and a space where the caret was", () => {
+  assert.deepEqual(putMention("@", 0, 1, "Bo"), { text: "@Bo ", caret: 4 });
+  assert.deepEqual(putMention("hi @A look", 3, 5, "Ada"), { text: "hi @Ada look", caret: 7 });
+  assert.deepEqual(putMention("hi @Adx, go", 3, 5, "Ada"), { text: "hi @Ada , go", caret: 8 });
+  assert.equal(calls(putMention("hi @", 3, 4, "A").text + "check this", "A"), true);
 });
