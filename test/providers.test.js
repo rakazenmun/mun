@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mockServer } from "./mock.js";
 import { openai } from "../src/providers/openai.js";
 import { gemini } from "../src/providers/gemini.js";
-import { ollama, setCap } from "../src/providers/ollama.js";
+import { ollama, setCap, cut } from "../src/providers/ollama.js";
 import { tools } from "../src/tools.js";
 import { explain } from "../src/errors.js";
 
@@ -172,6 +172,12 @@ test("a local reply that breaks off while ollama is still up says it stopped and
   const err = await going;
   assert.equal(err.code, "dropped");
   assert.equal(explain(err, { provider: "ollama", url: mock.url }, "qwen3:8b").line, "Ollama stopped partway through qwen3:8b's reply.");
+});
+
+test("mun's own stop words are cut from the answer and held back while they could still be one", () => {
+  assert.deepEqual(cut("Done.\n[chat] user to you: ok"), { text: "Done.", done: true, safe: 5 });
+  assert.deepEqual(cut("Done.\n[ch"), { text: "Done.\n[ch", done: false, safe: 5 });
+  assert.deepEqual(cut("a [chat] b"), { text: "a [chat] b", done: false, safe: 10 });
 });
 
 test("the free test model fills every required field of the tool it picks", async () => {

@@ -209,12 +209,20 @@ test("a local model's reply loses a tool tag at its start", async () => {
   await until(async () => (await state()).chat.some((m) => m.from === "Doall" && m.text === "Hi there!"));
   await until(() => idle(lead));
   assert.ok(!(await events(lead)).some((e) => e.n > from && /send_message/.test(e.text || "")));
-  assert.ok(mock.seen.filter((s) => s.url === "/api/chat" && s.body.stream).at(-1).body.options.stop.includes("\n[chat]"));
+  assert.ok(!mock.seen.filter((s) => s.url === "/api/chat" && s.body.stream).at(-1).body.options.stop.includes("\n[chat]"));
 
   mock.queue.ollama.push([{ text: "[remember] fruits: apples, pears" }]);
   await api("POST", "/api/chat", { to: "Doall", text: "fruits" });
   await until(async () => (await state()).chat.some((m) => m.from === "Doall" && m.text === "fruits: apples, pears"));
   await until(() => idle(lead));
+});
+
+test("a local reply that goes on to write the next [chat] turn is cut there", async () => {
+  mock.queue.ollama.push([{ thinking: "The user wrote:\n[chat] user to you: hi" }, { text: "Hello!\n[ch" }, { text: "at] user to you: thanks" }]);
+  await api("POST", "/api/chat", { to: "Doall", text: "hi" });
+  await until(async () => (await state()).chat.some((m) => m.from === "Doall" && m.text === "Hello!"));
+  await until(() => idle(lead));
+  assert.ok(!(await state()).chat.some((m) => m.from === "Doall" && /thanks/.test(m.text)));
 });
 
 test("a tool call with a misspelled arguments key still carries its text", async () => {

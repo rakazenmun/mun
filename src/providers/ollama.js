@@ -98,6 +98,15 @@ function args(v) {
 // small models go on to write the next chat turn themselves
 const ends = ["\n[chat]", "\n[user]", "\n[agents]", "\n[result]"];
 
+// ollama checks stop words inside the thinking too so a qwen3 that quoted a [chat] line ended with nothing. mun cuts the answer itself
+export function cut(s) {
+  const at = Math.min(...ends.map((e) => s.indexOf(e)).filter((i) => i >= 0));
+  if (Number.isFinite(at)) return { text: s.slice(0, at), done: true, safe: at };
+  let safe = s.length;
+  for (const e of ends) for (let n = Math.min(e.length - 1, s.length); n > 0; n--) if (s.endsWith(e.slice(0, n))) { safe = Math.min(safe, s.length - n); break; }
+  return { text: s, done: false, safe };
+}
+
 const said = new Set(["user", "chat", "agents", "result", "assistant", "you"]);
 
 export function untag(text, names) {
@@ -297,7 +306,7 @@ export function ollama(secret, baseURL) {
     const words = !can.has("tools") && tools.length > 0;
     const pics = can.has("vision") ? history : history.map(({ images, ...m }) => (images ? { ...m, content: `${m.content}\n[${images.length} image${images.length === 1 ? "" : "s"} left out: ${model} can't read images]` } : m));
     const seen = words ? flat(pics) : pics;
-    const body = { model, messages: [{ role: "system", content: words ? `${system}\n\n${spell(tools)}` : system }, ...seen], stream: true, options: { num_ctx: ctx, stop: [...(can.stop || []), ...ends] } };
+    const body = { model, messages: [{ role: "system", content: words ? `${system}\n\n${spell(tools)}` : system }, ...seen], stream: true, options: { num_ctx: ctx, stop: can.stop || [] } };
     if (can.has("tools")) body.tools = tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.params } }));
     const using = !!body.tools || words;
     if (can.has("thinking")) body.think = think === "off" ? false : /gpt-oss/.test(model) ? think : true;
@@ -327,7 +336,8 @@ export function ollama(secret, baseURL) {
         throw slow(err);
       }
     };
-    for await (const part of read()) {
+    let raw = "";
+    stream: for await (const part of read()) {
       buf += part;
       const lines = buf.split("\n");
       buf = lines.pop();
@@ -341,16 +351,22 @@ export function ollama(secret, baseURL) {
           msg.thinking = (msg.thinking || "") + m.thinking;
           last = "thinking";
         }
+        let stop = false;
         if (m.content) {
-          msg.content += m.content;
+          raw += m.content;
+          const c = cut(raw);
+          msg.content = c.text;
+          stop = c.done;
           const lead = msg.content.trimStart();
           if (using && held !== null && (!lead || marks.some((x) => lead.startsWith(x) || x.startsWith(lead)))) held = msg.content;
           else {
             held = null;
-            if (using && last !== "text") on("break");
-            if (using) on("text", msg.content.slice(shown));
-            shown = msg.content.length;
-            last = "text";
+            if (c.safe > shown) {
+              if (using && last !== "text") on("break");
+              if (using) on("text", msg.content.slice(shown, c.safe));
+              shown = c.safe;
+              last = "text";
+            }
           }
         }
         for (const c of m.tool_calls || []) {
@@ -359,7 +375,12 @@ export function ollama(secret, baseURL) {
           calls.push({ id: c.id || "call_" + crypto.randomBytes(4).toString("hex"), name: c.function.name, input: c.function.arguments || {} });
         }
         if (d.done) usage = d;
+        if (stop) break stream;
       }
+    }
+    if (held === null && using && shown < msg.content.length) {
+      if (last !== "text") on("break");
+      on("text", msg.content.slice(shown));
     }
 
     const tags = new Set(tools.map((t) => t.name));
