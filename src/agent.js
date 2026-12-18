@@ -3,7 +3,7 @@ import path from "node:path";
 import * as store from "./store.js";
 import * as broker from "./broker.js";
 import { send, clean } from "./bus.js";
-import { tools, runTool } from "./tools.js";
+import { tools, runTool, pack } from "./tools.js";
 import { provider } from "./providers/index.js";
 import * as plugins from "./plugins.js";
 import { explain } from "./errors.js";
@@ -384,7 +384,7 @@ function size(n) {
 
 function save(r, msg) {
   return (msg.files || []).map((f) => {
-    if (f.image || f.path) return f;
+    if (f.path || (f.image && msg.from === "user")) return f;
     const top = fs.realpathSync(r.data.folder);
     const plain = (d) => {
       const stat = fs.lstatSync(d, { throwIfNoEntry: false });
@@ -959,15 +959,16 @@ export async function wake(r) {
       setStatus(r, "working");
       return res;
     },
-    message: (name, text) => {
+    message: (name, text, list) => {
       let to = String(name ?? "").trim() || r.back;
       if (!String(text ?? "").trim()) throw new Error("send_message needs some text.");
       if (!who(to, pid(r))) throw new Error(`No one is called '${to}'. Use 'user', 'everyone' or one of: ${members(pid(r)).map((x) => x.data.name).join(", ")}.`);
       if (who(to, pid(r)) === r.data.name) throw new Error(`You can't send a message to yourself. Use 'user', 'everyone' or another agent${members(pid(r)).length > 1 ? `: ${members(pid(r)).filter((x) => x !== r).map((x) => x.data.name).join(", ")}` : ""}.`);
       if (r.ask && who(to, pid(r)) === "everyone") to = "user";
       const re = r.ask && who(to, pid(r)) === "user" ? r.ask : undefined;
-      post({ from: r.data.name, to, text, hop: r.hop + 1, room: r.room && who(to, pid(r)) === "user", project: pid(r), re });
-      return "Sent.";
+      const files = pack(r.data.folder, list);
+      post({ from: r.data.name, to, text, hop: r.hop + 1, room: r.room && who(to, pid(r)) === "user", project: pid(r), re, files });
+      return { text: files.length ? `Sent with ${files.map((f) => f.name).join(", ")}.` : "Sent.", files };
     },
   };
 
@@ -1054,8 +1055,10 @@ export async function wake(r) {
           if (call.name === "send_message") {
             try {
               const to = String(call.input?.to ?? "").trim() || r.back;
-              const output = ctx.message(to, call.input?.text);
-              addEvent(r, { type: "msg", dir: "out", from: r.data.name, to: who(to, pid(r)), text: String(call.input.text ?? "") });
+              const sent = ctx.message(to, call.input?.text, call.input?.files);
+              const output = sent.text;
+              const files = sent.files.map((f) => ({ id: f.id, name: f.name, type: f.type, size: f.size, image: f.image }));
+              addEvent(r, { type: "msg", dir: "out", from: r.data.name, to: who(to, pid(r)), text: String(call.input.text ?? ""), ...(files.length && { files }) });
               log(r, { kind: "msg", dir: "out", from: r.data.name, to: who(to, pid(r)), text: String(call.input.text ?? "") });
               results.push({ id: call.id, name: call.name, output });
               told = true;

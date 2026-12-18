@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { track, watch } from "./undo.js";
 import * as box from "./box.js";
 import * as docs from "./docs.js";
-import { within, home } from "./store.js";
+import { within, home, addUpload } from "./store.js";
 
 const LIMIT = 60000;
 
@@ -62,8 +62,8 @@ export const tools = [
   },
   {
     name: "send_message",
-    description: "Post in the agent chat. 'to' is 'user' for the person using mun, another agent's name, or 'everyone'. Leave 'to' out to answer whoever wrote to you. This is the only way to reach other agents.",
-    params: { type: "object", properties: { to: { type: "string" }, text: { type: "string" } }, required: ["text"] },
+    description: "Post in the agent chat. 'to' is 'user' for the person using mun, another agent's name, or 'everyone'. Leave 'to' out to answer whoever wrote to you. This is the only way to reach other agents. files lists paths of files in your folder to send with it, up to 10. Each one is copied into the receiver's attachments folder and the message says where.",
+    params: { type: "object", properties: { to: { type: "string" }, text: { type: "string" }, files: { type: "array", items: { type: "string" } } }, required: ["text"] },
   },
   {
     name: "show_plan",
@@ -172,6 +172,30 @@ async function gate(ctx, spot, reason, act, what) {
   if (spot.inside) return;
   const res = await ctx.ask({ kind: "path", target: spot.full, act, reason, detail: what });
   if (res !== "allow") throw new Error(`The user denied access to ${spot.full}.`);
+}
+
+export function pack(folder, list) {
+  if (list == null || list === "") return [];
+  if (typeof list === "string" && list.trim().startsWith("[")) {
+    try {
+      list = JSON.parse(list);
+    } catch {}
+  }
+  const paths = (Array.isArray(list) ? list : [list]).map((p) => String(p ?? "").trim()).filter(Boolean);
+  if (paths.length > 10) throw new Error("send_message can carry up to 10 files. Send the rest in another message.");
+  return paths.map((p) => {
+    const spot = resolve(folder, p);
+    if (!spot.inside) throw new Error(`${p} is outside your folder. You can only send files from your own folder, so copy it in first.`);
+    if (!fs.lstatSync(spot.full, { throwIfNoEntry: false })) throw new Error(`There is no ${spot.show} in your folder.`);
+    const data = grab(spot);
+    return addUpload({ name: path.basename(spot.full), type: kind(spot.full), data: data.toString("base64") });
+  });
+}
+
+const kinds = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".pdf": "application/pdf", ".txt": "text/plain", ".md": "text/markdown", ".csv": "text/csv", ".json": "application/json", ".html": "text/html" };
+
+function kind(file) {
+  return kinds[path.extname(file).toLowerCase()] || "application/octet-stream";
 }
 
 function cut(text) {
@@ -416,7 +440,7 @@ export async function runTool(agent, name, input, ctx) {
   }
 
   if (name === "send_message") {
-    const sent = ctx.message(input.to, input.text);
-    return { output: sent, label: `to ${input.to}` };
+    const sent = ctx.message(input.to, input.text, input.files);
+    return { output: sent.text, label: `to ${input.to}` };
   }
 }
