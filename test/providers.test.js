@@ -102,6 +102,45 @@ test("an agent's local model gets the router model unloaded instead of a small w
   assert.deepEqual(mock.queue.ps, []);
 });
 
+test("an idle model from before goes first so the router stays loaded next to an 8b", async () => {
+  Object.assign(mock.queue, { tags: ["qwen3:8b", "granite4:3b", "tiny:1b"], sizes: { "qwen3:8b": 5.2e9, "granite4:3b": 2.1e9, "tiny:1b": 1e9 }, check: () => "{}" });
+  setCap(12);
+  const p = ollama("", mock.url);
+  await p.ask({ model: "granite4:3b", system: "route", text: "who?" });
+  mock.queue.ps = [{ name: "granite4:3b", size: 3.2e9 }, { name: "tiny:1b", size: 1e9 }];
+  mock.queue.ollama.push([{ text: "hi" }]);
+  const history = [];
+  p.addUser(history, "hi");
+  await p.step({ model: "qwen3:8b", system: "sys", history, tools: [], on: () => {} });
+  assert.equal(mock.seen.filter((x) => x.url === "/api/chat").at(-1).body.options.num_ctx, 8192);
+  assert.deepEqual(mock.queue.ps.map((m) => m.name), ["granite4:3b"]);
+});
+
+test("the router unloads an agent's idle model instead of hitting the memory cap", async () => {
+  Object.assign(mock.queue, { tags: ["qwen3:8b", "granite4:3b"], sizes: { "qwen3:8b": 5.2e9, "granite4:3b": 2.1e9 }, check: () => "{}" });
+  setCap(10);
+  const p = ollama("", mock.url);
+  mock.queue.ps = [{ name: "qwen3:8b", size: 7.8e9 }];
+  assert.equal((await p.ask({ model: "granite4:3b", system: "route", text: "who?" })).text, "{}");
+  assert.deepEqual(mock.queue.ps, []);
+});
+
+test("the router never unloads the model an agent is using right now", async () => {
+  Object.assign(mock.queue, { tags: ["qwen3:8b", "granite4:3b"], sizes: { "qwen3:8b": 5.2e9, "granite4:3b": 2.1e9 }, check: () => "{}", ps: [], live: 0 });
+  setCap(10);
+  const p = ollama("", mock.url);
+  mock.queue.ollama.push([{ slow: 200 }, { text: "busy" }]);
+  const history = [];
+  p.addUser(history, "go");
+  const turn = p.step({ model: "qwen3:8b", system: "sys", history, tools: [], on: () => {} });
+  while (!mock.queue.live) await new Promise((r) => setTimeout(r, 5));
+  mock.queue.ps = [{ name: "qwen3:8b", size: 7.8e9 }];
+  await assert.rejects(p.ask({ model: "granite4:3b", system: "route", text: "who?" }), /memory cap with qwen3:8b loaded/);
+  assert.deepEqual(mock.queue.ps.map((m) => m.name), ["qwen3:8b"]);
+  await turn;
+  assert.equal(history.at(-1).content, "busy");
+});
+
 test("several agents on one local model take turns instead of piling up in ollama", async () => {
   Object.assign(mock.queue, { tags: ["qwen3:8b", "tiny:1b"], sizes: {}, ps: [], most: 0, live: 0 });
   setCap(10);
