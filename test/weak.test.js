@@ -202,6 +202,21 @@ test("an agent that names another in a message to the user doesn't wake it", asy
   assert.ok(await idle(coder));
 });
 
+test("a local model's reply loses a tool tag at its start", async () => {
+  const from = (await events(lead)).at(-1).n;
+  mock.queue.ollama.push([{ text: "[send_message: to 'user'] " }, { text: "Hi there!" }]);
+  await api("POST", "/api/chat", { to: "Doall", text: "say hi" });
+  await until(async () => (await state()).chat.some((m) => m.from === "Doall" && m.text === "Hi there!"));
+  await until(() => idle(lead));
+  assert.ok(!(await events(lead)).some((e) => e.n > from && /send_message/.test(e.text || "")));
+  assert.ok(mock.seen.filter((s) => s.url === "/api/chat" && s.body.stream).at(-1).body.options.stop.includes("\n[chat]"));
+
+  mock.queue.ollama.push([{ text: "[remember] fruits: apples, pears" }]);
+  await api("POST", "/api/chat", { to: "Doall", text: "fruits" });
+  await until(async () => (await state()).chat.some((m) => m.from === "Doall" && m.text === "fruits: apples, pears"));
+  await until(() => idle(lead));
+});
+
 test("a tool call with a misspelled arguments key still carries its text", async () => {
   const from = (await events(lead)).at(-1).n;
   mock.queue.ollama.push([{ text: '{"type":"function","function":{"name":"send_message"," Parameters": {"text": "Edmonton.", "to": "user"}}}' }]);

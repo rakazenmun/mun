@@ -60,6 +60,21 @@ function args(v) {
   return rest;
 }
 
+// small models go on to write the next chat turn themselves
+const ends = ["\n[chat]", "\n[user]", "\n[agents]", "\n[result]"];
+
+const said = new Set(["user", "chat", "agents", "result", "assistant", "you"]);
+
+export function untag(text, names) {
+  let s = String(text);
+  for (;;) {
+    const m = s.match(/^\s*\[([A-Za-z_]\w*)\b[^\]\n]*\]\s*/);
+    if (!m || !(names.has(m[1]) || said.has(m[1].toLowerCase()))) return s;
+    s = s.slice(m[0].length);
+    if (m[1].toLowerCase() === "chat") s = s.replace(/^[\w .-]+ to [\w .-]+:\s*/, "");
+  }
+}
+
 export function textCalls(text, names) {
   const found = [];
   let rest = String(text);
@@ -209,6 +224,7 @@ export function ollama(secret, baseURL) {
       const kvHeads = [mi[`${arch}.attention.head_count_kv`]].flat();
       const keyLen = mi[`${arch}.attention.key_length`] || mi[`${arch}.embedding_length`] / [mi[`${arch}.attention.head_count`]].flat()[0];
       const kv = kvHeads.reduce((t, n) => t + (n || 0), 0) * (kvHeads.length > 1 ? 1 : mi[`${arch}.block_count`] || 0) * keyLen * 4;
+      can.stop = [...String(data.parameters || "").matchAll(/^stop\s+"(.*)"\s*$/gm)].map((m) => m[1]);
       can.most = mi[`${arch}.context_length`] || 32768;
       can.kv = Number.isFinite(kv) && kv > 0 ? kv : 0;
       caps.set(id, can);
@@ -233,7 +249,7 @@ export function ollama(secret, baseURL) {
     const words = !can.has("tools") && tools.length > 0;
     const pics = can.has("vision") ? history : history.map(({ images, ...m }) => (images ? { ...m, content: `${m.content}\n[${images.length} image${images.length === 1 ? "" : "s"} left out: ${model} can't read images]` } : m));
     const seen = words ? flat(pics) : pics;
-    const body = { model, messages: [{ role: "system", content: words ? `${system}\n\n${spell(tools)}` : system }, ...seen], stream: true, options: { num_ctx: ctx } };
+    const body = { model, messages: [{ role: "system", content: words ? `${system}\n\n${spell(tools)}` : system }, ...seen], stream: true, options: { num_ctx: ctx, stop: [...(can.stop || []), ...ends] } };
     if (can.has("tools")) body.tools = tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.params } }));
     const using = !!body.tools || words;
     if (can.has("thinking")) body.think = think === "off" ? false : /gpt-oss/.test(model) ? think : true;
@@ -291,20 +307,22 @@ export function ollama(secret, baseURL) {
       }
     }
 
+    const tags = new Set(tools.map((t) => t.name));
     if (using && !calls.length) {
-      const got = textCalls(msg.content, new Set(tools.map((t) => t.name)));
+      const got = textCalls(msg.content, tags);
       if (got) {
         calls.push(...got.calls.map((c) => ({ ...c, text: true })));
-        msg.content = got.rest;
-        if (held && got.rest) {
+        msg.content = untag(got.rest, tags);
+        if (held && msg.content) {
           on("break");
-          on("text", got.rest);
+          on("text", msg.content);
         }
       } else if (held) {
+        msg.content = untag(msg.content, tags);
         on("break");
-        on("text", held);
+        on("text", msg.content);
       }
-    }
+    } else msg.content = untag(msg.content, tags);
     if (calls.length) msg.tool_calls = calls.map((c) => ({ function: { name: c.name, arguments: c.input } }));
     history.push(msg);
     return {
