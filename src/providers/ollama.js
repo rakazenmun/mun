@@ -21,6 +21,34 @@ export const picks = [
   { name: "Gemma 3", tag: "gemma3:4b", size: 3.3e9, note: "Reads images" },
 ];
 
+function line(g, model, signal) {
+  return new Promise((go, fail) => {
+    const me = { model };
+    const quit = () => {
+      const i = g.queue.indexOf(me);
+      if (i < 0) return;
+      g.queue.splice(i, 1);
+      fail(signal.reason);
+    };
+    me.go = () => {
+      signal?.removeEventListener("abort", quit);
+      go();
+    };
+    if (signal?.aborted) return fail(signal.reason);
+    signal?.addEventListener("abort", quit, { once: true });
+    g.queue.push(me);
+  });
+}
+
+// the loaded model goes again before a swap but only 3 times past someone older so nobody waits forever
+function next(g) {
+  if (!g.queue.length) return (g.busy = false);
+  const j = g.skips < 3 ? g.queue.findIndex((w) => w.model === g.loaded) : -1;
+  const i = j > 0 ? j : 0;
+  g.skips = i ? g.skips + 1 : 0;
+  g.queue.splice(i, 1)[0].go();
+}
+
 const dropped = (err) => /max retries|reset|eof|timeout|timed out|no such host|unreachable|refused|deadline|broken pipe|terminated|fetch failed|network|temporar|stalled/i.test(String(err?.message || err) + String(err?.cause?.message || ""));
 
 // some models write their tool call as text so ollama never parses it
@@ -177,17 +205,13 @@ export function ollama(secret, baseURL) {
     throw new Error(`${model} needs about ${gb(want)}, ${gb(used + want - cap)} more than fits under your ${gb(cap)} memory cap${with_}. ${best ? `Try ${best[0]}, or raise the cap in Settings.` : "Pick a smaller size of it, or raise the cap in Settings."}`);
   }
 
-  async function enter(model, ctx) {
-    if (!gates.has(base)) gates.set(base, { model: null, loaded: null, count: 0, queue: [] });
+  // ollama runs one chat at a time and sends no headers to the ones it holds back so a long wait there hit the 5 minute fetch limit and read as ollama being down
+  async function enter(model, ctx, signal) {
+    if (!gates.has(base)) gates.set(base, { busy: false, loaded: null, queue: [], skips: 0 });
     const g = gates.get(base);
-    while (g.model && g.model !== model) await new Promise((go) => g.queue.push(go));
-    g.model = model;
-    g.count++;
-    const leave = () => {
-      if (--g.count) return;
-      g.model = null;
-      for (const go of g.queue.splice(0)) go();
-    };
+    if (g.busy) await line(g, model, signal);
+    else g.busy = true;
+    const leave = () => next(g);
     try {
       const want = ctx;
       ctx = await fits(model, want, g.loaded);
@@ -235,7 +259,7 @@ export function ollama(secret, baseURL) {
   async function step(args) {
     const can = await info(args.model);
     const chars = args.system.length + JSON.stringify(args.history).length + JSON.stringify(args.tools).length;
-    const { leave, ctx } = await enter(args.model, size(args.model, chars, can.most));
+    const { leave, ctx } = await enter(args.model, size(args.model, chars, can.most), args.signal);
     try {
       return await run({ ...args, ctx });
     } finally {
