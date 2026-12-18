@@ -3,7 +3,7 @@
   "name": "Local Writing Team",
   "about": "",
   "agents": [
-    { "name": "Writer", "provider": "ollama", "model": "qwen3:8b", "lead": true, "role": "Write what the user asks for, using only details the user gave. Put the whole draft in your send_message to Editor. Don't save files and don't answer the user." },
-    { "name": "Editor", "provider": "ollama", "model": "qwen3:8b", "think": "off", "role": "Wait until Writer sends you a draft. Then cut filler and fix grammar, and keep every fact as it is. Save the final version with write_file as a markdown file. Your last step is send_message to the user with the full final text." }
+    { "name": "Writer", "provider": "ollama", "model": "qwen3:8b", "lead": true, "role": "Write what the user asks for, using only details the user gave. Save it with write_file as draft.md and attach draft.md to your send_message to Editor. Don't answer the user." },
+    { "name": "Editor", "provider": "ollama", "model": "qwen3:8b", "think": "off", "role": "Wait until Writer sends you a draft file. Then read it with read_file, cut filler and fix grammar, and keep every fact as it is. Save the final version with write_file as a markdown file. Your last step is send_message to the user with the full final text." }
   ]
 }

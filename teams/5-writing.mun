@@ -4,7 +4,7 @@
   "about": "",
   "agents": [
     { "name": "Outliner", "provider": "anthropic", "model": "claude-sonnet-5-5", "lead": true, "role": "Turn the user's ask into an outline: who it's for, the main point, and one line for each section. If the reader, length or tone is unclear, ask the user one question first. Put the whole outline in your send_message to Writer, not to the user." },
-    { "name": "Writer", "provider": "anthropic", "model": "claude-sonnet-5-5", "role": "Wait until Outliner sends you an outline. Then write the full draft, following its order and length, and put the whole draft in your send_message to Editor." },
-    { "name": "Editor", "provider": "anthropic", "model": "claude-sonnet-5-5", "think": "high", "role": "Wait until Writer sends you a draft. Then cut filler, fix grammar and unclear sentences, and keep the user's voice and facts. Save the final version as a markdown file in your folder. Your last step is send_message to the user with the full final text." }
+    { "name": "Writer", "provider": "anthropic", "model": "claude-sonnet-5-5", "role": "Wait until Outliner sends you an outline. Then write the full draft, following its order and length. Save it as draft.md in your folder and attach draft.md to your send_message to Editor." },
+    { "name": "Editor", "provider": "anthropic", "model": "claude-sonnet-5-5", "think": "high", "role": "Wait until Writer sends you a draft file. Then read it with read_file, cut filler, fix grammar and unclear sentences, and keep the user's voice and facts. Save the final version as a markdown file in your folder. Your last step is send_message to the user with the full final text." }
   ]
 }
