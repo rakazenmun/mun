@@ -172,7 +172,9 @@ test("pages fill a wide window and the chat scrolls after a long message opens",
     await page.locator(".composer .send").click();
     const more = page.locator('[data-act="more"]').last();
     await more.waitFor();
-    const box = await page.evaluate(() => {
+    await more.click();
+    const box = await page.evaluate(async () => {
+      for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
       const r = (q) => document.querySelector(q).getBoundingClientRect();
       const m = document.querySelector("main");
       return { main: r("main"), inner: m.clientWidth, page: r(".page"), form: r(".composer form") };
@@ -181,9 +183,9 @@ test("pages fill a wide window and the chat scrolls after a long message opens",
     const right = box.main.left + box.inner - box.page.right;
     assert.ok(box.page.width > 1700, `page is ${box.page.width}px wide`);
     assert.ok(Math.abs(left - right) < 2, `page sits ${left}px from the left and ${right}px from the right`);
-    assert.ok(Math.abs(box.form.left - (box.page.left + 36)) < 2, "composer lines up with the page");
+    assert.ok(Math.abs(box.form.left - (box.page.left + 36)) < 2, `composer starts at ${box.form.left}, page text at ${box.page.left + 36}`);
+    assert.ok(Math.abs(box.form.right - (box.page.right - 36)) < 2, `composer ends at ${box.form.right}, page text at ${box.page.right - 36}`);
     await snap("6-wide");
-    await more.click();
     const top = () => page.evaluate(() => (document.querySelector("main").scrollTop = 0));
     const moved = () => page.waitForFunction(() => document.querySelector("main").scrollTop > 0, null, { timeout: 5000 });
     for (const spot of [page.locator(".bubble.long.open").last(), page.locator(".panel")]) {
