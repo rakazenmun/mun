@@ -320,6 +320,6 @@
   .v-ring, .v-dot, .v-spark, .vault::before { animation: none; }
 }
 
-.sb .cta { min-height: max(100vh, 1040px); display: flex; flex-direction: column; justify-content: center; align-items: center; }
+.sb .cta { -webkit-mask: linear-gradient(transparent, #000 200px); mask: linear-gradient(transparent, #000 200px); min-height: max(100vh, 1040px); display: flex; flex-direction: column; justify-content: center; align-items: center; }
 .sb .cta .sb-acts { margin-top: 36px; }
 .sb .cta .pill.big { margin-top: 0; }
