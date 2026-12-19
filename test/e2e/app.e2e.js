@@ -163,6 +163,41 @@ test("replay steps through the agent's last run", async () => {
   await snap("5-replay");
 });
 
+test("pages fill a wide window and the chat scrolls after a long message opens", async () => {
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(0.5));
+  try {
+    await go(`#/agent/${ada}`);
+    const text = Array.from({ length: 80 }, (_, i) => `- line ${i} of a long message`).join("\n");
+    await page.locator(".composer textarea").fill(text);
+    await page.locator(".composer .send").click();
+    const more = page.locator('[data-act="more"]').last();
+    await more.waitFor();
+    const box = await page.evaluate(() => {
+      const r = (q) => document.querySelector(q).getBoundingClientRect();
+      const m = document.querySelector("main");
+      return { main: r("main"), inner: m.clientWidth, page: r(".page"), form: r(".composer form") };
+    });
+    const left = box.page.left - box.main.left;
+    const right = box.main.left + box.inner - box.page.right;
+    assert.ok(box.page.width > 1700, `page is ${box.page.width}px wide`);
+    assert.ok(Math.abs(left - right) < 2, `page sits ${left}px from the left and ${right}px from the right`);
+    assert.ok(Math.abs(box.form.left - (box.page.left + 36)) < 2, "composer lines up with the page");
+    await snap("6-wide");
+    await more.click();
+    const top = () => page.evaluate(() => (document.querySelector("main").scrollTop = 0));
+    const moved = () => page.waitForFunction(() => document.querySelector("main").scrollTop > 0, null, { timeout: 5000 });
+    for (const spot of [page.locator(".bubble.long.open").last(), page.locator(".panel")]) {
+      await top();
+      const r = await spot.boundingBox();
+      await page.mouse.move(r.x + r.width / 2, Math.min(r.y + 100, r.y + r.height / 2));
+      await page.mouse.wheel(0, 800);
+      await moved();
+    }
+  } finally {
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(1));
+  }
+});
+
 test("the page threw no errors", () => {
   assert.deepEqual(errors, []);
 });
