@@ -298,11 +298,11 @@
   .three { height: 380vh; }
   .three .stick { gap: 3vh; padding: 64px 20px 0; }
   .three-head h2 { font-size: 36px; }
-  .tri-row { display: block; position: relative; height: min(440px, 62vh); }
+  .tri-row { display: block; position: relative; height: min(400px, 60vh); }
   .tri { position: absolute; inset: 0; opacity: 0; transform: translateY(24px) scale(.97); pointer-events: none; }
   .tri.cur { opacity: 1; transform: none; pointer-events: auto; }
   .tri.done { opacity: 0; }
-  .scope { grid-template-columns: 1fr; grid-template-rows: auto auto; gap: 14px; padding: 16px; }
+  .scope { grid-template-columns: 1fr; grid-template-rows: auto auto; align-content: start; gap: 18px; padding: 16px; }
   .tree.small .tr { height: 28px; }
   .shield { bottom: -27px; }
   .rules { flex-direction: row; flex-wrap: wrap; align-items: center; padding: 10px; gap: 6px; }
@@ -319,3 +319,7 @@
   .tl .pk:not(.hide) { animation: none; opacity: 1; }
   .v-ring, .v-dot, .v-spark, .vault::before { animation: none; }
 }
+
+.sb .cta { min-height: max(100vh, 1040px); display: flex; flex-direction: column; justify-content: center; align-items: center; }
+.sb .cta .sb-acts { margin-top: 36px; }
+.sb .cta .pill.big { margin-top: 0; }
