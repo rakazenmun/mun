@@ -601,7 +601,8 @@ function prune(history) {
 }
 
 // trim
-// cloud keeps old results since cutting them rewrites the prompt cache and costs more than it saves
+// cloud kept every old result and one big command output rode along on every later call
+// cutting once when a new message comes in costs one cache rewrite since cut results stay short
 const OLD = 4000;
 const KEPT = 1500;
 
@@ -982,7 +983,7 @@ export async function wake(r) {
   try {
     run: while ((r.again || due(r)) && !signal.aborted) {
       if (due(r)) {
-        if (key.provider === "ollama") shorten(r.history, r.marks.at(-1)?.at || 0);
+        shorten(r.history, key.provider === "ollama" ? r.marks.at(-1)?.at || 0 : r.history.length);
         take(r, api);
       }
       r.again = false;

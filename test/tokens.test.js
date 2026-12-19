@@ -81,3 +81,22 @@ test("router picks on a chatgpt plan ask for the least reasoning the model takes
   assert.deepEqual(efforts, ["none", "minimal", "minimal"]);
   mock.queue.cgNoEffort = [];
 });
+
+test("one agent sends a long old result in full only during the turn that made it", async () => {
+  const key = await api("POST", "/api/keys", { provider: "anthropic", label: "solo", secret: "sk-ant-example-key" });
+  const a = await api("POST", "/api/agents", { keyId: key.id, name: "Solo", model: "claude-sonnet-5-5", full: true });
+  fs.writeFileSync(path.join(a.folder, "big.txt"), "line of text\n".repeat(2500));
+  const sizes = (sent) => JSON.parse(sent).flatMap((m) => (Array.isArray(m.content) ? m.content : [])).filter((b) => b.type === "tool_result").map((b) => JSON.stringify(b.content).length);
+  const seen = [];
+  mock.queue.by.Solo = [
+    [{ tool: "read_file", input: { path: "big.txt" } }],
+    (sent) => (seen.push(sizes(sent)), [{ tool: "send_message", input: { to: "user", text: "Read it." } }]),
+    (sent) => (seen.push(sizes(sent)), [{ tool: "send_message", input: { to: "user", text: "You're welcome." } }]),
+  ];
+  await api("POST", "/api/chat", { to: "Solo", text: "read big.txt" });
+  await settle();
+  await api("POST", "/api/chat", { to: "Solo", text: "thanks" });
+  await settle();
+  assert.ok(seen[0][0] > 30000, `same turn ${seen[0][0]}`);
+  assert.ok(Math.max(...seen[1]) < 2000, `next turn ${seen[1]}`);
+});
