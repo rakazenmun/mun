@@ -100,3 +100,14 @@ test("one agent sends a long old result in full only during the turn that made i
   assert.ok(seen[0][0] > 30000, `same turn ${seen[0][0]}`);
   assert.ok(Math.max(...seen[1]) < 2000, `next turn ${seen[1]}`);
 });
+
+test("long command output keeps its start and its end", async () => {
+  const { ends } = await import("../src/output.js");
+  const text = Array.from({ length: 20000 }, (_, i) => `line ${i}`).join("\n") + "\nError: the build failed";
+  const out = ends(text);
+  assert.ok(out.length < 16200);
+  assert.ok(out.startsWith("line 0\nline 1\n"));
+  assert.ok(out.endsWith("Error: the build failed"));
+  assert.match(out, /\[mun cut \d+ characters from the middle of this output\]/);
+  assert.equal(ends("short"), "short");
+});

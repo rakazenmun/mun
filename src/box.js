@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 import { spawn, execFileSync } from "node:child_process";
 import * as store from "./store.js";
 import { send } from "./bus.js";
+import { ends } from "./output.js";
 
 const LIMIT = 60000;
 const lima = path.join(store.home, "lima");
@@ -295,7 +296,7 @@ export async function run(agent, command, { signal } = {}) {
   const n = await up(agent);
   const res = await sh(["exec", "-w", "/work", n, "sh", "-c", command], { signal, on: () => spawn(engine()[0], [...engine().slice(1), "restart", "-t", "0", n]) });
   measure();
-  const text = res.both.length > LIMIT ? res.both.slice(0, LIMIT) + `\n[cut, ${res.both.length - LIMIT} more characters]` : res.both;
+  const text = ends(res.both);
   return `exit code ${res.code}${res.stopped ? " (stopped)" : ""}\n${text}`;
 }
 

@@ -6,6 +6,7 @@ import { track, watch } from "./undo.js";
 import * as box from "./box.js";
 import * as docs from "./docs.js";
 import { within, home, addUpload } from "./store.js";
+import { keeper } from "./output.js";
 
 const LIMIT = 60000;
 
@@ -237,10 +238,8 @@ function run(command, cwd, signal, full) {
         else process.kill(-child.pid, "SIGKILL");
       } catch {}
     };
-    let text = "";
-    const add = (d) => {
-      if (text.length < LIMIT * 2) text += d;
-    };
+    const out = keeper();
+    const add = (d) => out.add(d);
     child.stdout.on("data", add);
     child.stderr.on("data", add);
     const timer = setTimeout(kill, 120000);
@@ -249,7 +248,7 @@ function run(command, cwd, signal, full) {
     child.on("close", (code) => {
       clearTimeout(timer);
       signal.removeEventListener("abort", kill);
-      done(`exit code ${code}${signal.aborted ? " (stopped)" : ""}\n${cut(text)}`);
+      done(`exit code ${code}${signal.aborted ? " (stopped)" : ""}\n${out.text()}`);
     });
   });
 }
