@@ -43,6 +43,7 @@ export function mockServer() {
       }
       if (req.url === "/cg/models") return json(200, { models: [{ slug: "gpt-6.2-sol", display_name: "GPT-6.2 Sol", visibility: "list" }, { slug: "hidden", visibility: "hide" }] });
       if (req.url === "/cg/responses") {
+        if (body.reasoning && (queue.cgNoEffort || []).includes(body.reasoning.effort)) return json(400, { error: { message: `Unsupported value: 'reasoning.effort' does not support '${body.reasoning.effort}' with this model.`, type: "invalid_request_error" } });
         const mine = Object.keys(queue.cgBy).find((k) => String(body.instructions).includes(`You are ${k},`) && queue.cgBy[k].length);
         const next = mine ? queue.cgBy[mine].shift() : queue.chatgpt.shift();
         if (!next) return json(500, { error: { message: "no reply queued" } });

@@ -2,6 +2,7 @@ import OpenAI from "openai";
 
 const noReasoning = new Set();
 const noEffort = new Set();
+const quick = new Map();
 const levels = { off: "none", low: "low", medium: "medium", high: "high" };
 
 const fail = (r) => Object.assign(new Error(r?.error?.message || "OpenAI run failed"), { code: r?.error?.code, status: { subscription_sharing_usage_limit_exceeded: 429, subscription_sharing_usage_unavailable: 503, subscription_sharing_user_unavailable: 503 }[r?.error?.code] });
@@ -83,7 +84,17 @@ export function openai(secret, baseURL, plan) {
   async function ask({ model, system, text, max = 16, schema }) {
     if (plan) {
       const client = await connect();
-      const stream = await client.responses.create({ model, instructions: system, input: [{ role: "user", content: text }], store: false, stream: true });
+      const body = { model, instructions: system, input: [{ role: "user", content: text }], store: false, stream: true };
+      // the plan's default reasoning spent hundreds of tokens on each router pick
+      if (quick.get(model) !== "off") body.reasoning = { effort: quick.get(model) || "none" };
+      let stream;
+      try {
+        stream = await client.responses.create(body);
+      } catch (err) {
+        if (!(err instanceof OpenAI.BadRequestError) || !body.reasoning || !/reasoning|effort/i.test(err.message)) throw err;
+        quick.set(model, { none: "minimal", minimal: "low" }[body.reasoning.effort] || "off");
+        return ask({ model, system, text, max, schema });
+      }
       let out = "";
       let usage = {};
       for await (const ev of stream) {

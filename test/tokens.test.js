@@ -11,6 +11,7 @@ process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
 const mock = await mockServer();
 process.env.MUN_ANTHROPIC_URL = mock.url;
 const { start } = await import("../src/server.js");
+const { openai } = await import("../src/providers/openai.js");
 const server = await start({ port: 0 });
 const base = `http://localhost:${server.address().port}`;
 
@@ -66,4 +67,17 @@ test("a user message still wakes an agent after the limits and clears its queue"
   await settle();
   assert.equal(steps().length - before, 1);
   assert.equal((await api("GET", "/api/state")).agents.find((a) => a.id === coder.id).queued, 0);
+});
+
+test("router picks on a chatgpt plan ask for the least reasoning the model takes", async () => {
+  const api2 = openai("", mock.url + "/cg", { token: async () => "at" });
+  const done = (text) => [{ type: "response.output_text.delta", delta: text }, { type: "response.completed", response: { id: "r", status: "completed", output: [], usage: { input_tokens: 40, output_tokens: 3 } } }];
+  mock.queue.cgNoEffort = ["none"];
+  mock.queue.chatgpt.push(done("{}"), done("{}"));
+  const before = mock.seen.length;
+  assert.equal((await api2.ask({ model: "gpt-6.2-sol", system: "s", text: "t" })).text, "{}");
+  assert.equal((await api2.ask({ model: "gpt-6.2-sol", system: "s", text: "t" })).text, "{}");
+  const efforts = mock.seen.slice(before).filter((s) => s.url === "/cg/responses").map((s) => s.body.reasoning?.effort);
+  assert.deepEqual(efforts, ["none", "minimal", "minimal"]);
+  mock.queue.cgNoEffort = [];
 });
