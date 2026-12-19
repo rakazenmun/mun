@@ -1,0 +1,69 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { mockServer } from "./mock.js";
+
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-tokens-"));
+process.env.MUN_HOME = home;
+process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
+const mock = await mockServer();
+process.env.MUN_ANTHROPIC_URL = mock.url;
+const { start } = await import("../src/server.js");
+const server = await start({ port: 0 });
+const base = `http://localhost:${server.address().port}`;
+
+async function api(method, url, data) {
+  const res = await fetch(base + url, { method, headers: { "x-mun-token": server.token, "content-type": "application/json" }, body: data ? JSON.stringify(data) : undefined });
+  return res.json();
+}
+
+const steps = () => mock.seen.filter((s) => s.url.startsWith("/v1/messages") && s.body?.stream);
+
+async function settle() {
+  let last = -1;
+  for (let quiet = 0; quiet < 12; ) {
+    await new Promise((r) => setTimeout(r, 100));
+    const busy = (await api("GET", "/api/state")).agents.some((a) => a.status === "working");
+    const n = steps().length;
+    quiet = busy || n !== last ? 0 : quiet + 1;
+    last = n;
+  }
+}
+
+test.after(() => {
+  server.close();
+  mock.server.close();
+});
+
+test("agents that keep naming each other stop at the hop and talk limits", async () => {
+  const key = await api("POST", "/api/keys", { provider: "anthropic", label: "k", secret: "sk-ant-example-key" });
+  await api("POST", "/api/teams", { team: fs.readFileSync(new URL("../teams/2-dev.mun", import.meta.url), "utf8"), keyId: key.id, model: "claude-sonnet-5-5" });
+  mock.queue.check = () => JSON.stringify({ Planner: { reason: "plan", step_in: true }, Coder: { reason: "later", step_in: false }, Reviewer: { reason: "later", step_in: false } });
+  const say = { Planner: "- **Coder**: build index.html\n- **Reviewer**: check it after", Coder: "Built it. Reviewer, can you check? Planner, done.", Reviewer: "Looks good. Coder, nice work. Planner, it's ready." };
+  for (const n of Object.keys(say)) mock.queue.by[n] = Array.from({ length: 80 }, () => [{ tool: "send_message", input: { text: say[n] } }]);
+  mock.queue.by.Planner[0] = [{ tool: "send_message", input: { to: "everyone", text: say.Planner } }];
+  const before = steps().length;
+  await api("POST", "/api/chat", { to: "everyone", text: "make a todo app in index.html" });
+  await settle();
+  const made = steps().length - before;
+  assert.ok(made > 3, `only ${made} calls`);
+  assert.ok(made <= 20, `${made} calls for one message`);
+  const chat = (await api("GET", "/api/state")).chat.filter((m) => m.from !== "user");
+  assert.ok(chat.every((m) => m.hop <= 7), `hop ${Math.max(...chat.map((m) => m.hop))}`);
+});
+
+test("a user message still wakes an agent after the limits and clears its queue", async () => {
+  const state = await api("GET", "/api/state");
+  const coder = state.agents.find((a) => a.name === "Coder");
+  mock.queue.by.Coder = [(sent) => {
+    assert.ok(sent.includes("go again"));
+    return [{ tool: "send_message", input: { to: "user", text: "On it." } }];
+  }];
+  const before = steps().length;
+  await api("POST", "/api/chat", { to: "Coder", text: "go again" });
+  await settle();
+  assert.equal(steps().length - before, 1);
+  assert.equal((await api("GET", "/api/state")).agents.find((a) => a.id === coder.id).queued, 0);
+});

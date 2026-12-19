@@ -19,6 +19,8 @@ const MAX_HOP = 6;
 const MAX_STEPS = 40;
 const MAX_TALK = 12;
 const levels = ["off", "low", "medium", "high"];
+// a running agent took every message, so over-hop chatter kept it going forever
+const due = (r) => r.inbox.some((m) => m.from === "user" || m.hop <= MAX_HOP);
 const runners = new Map();
 const holds = new Map();
 const talk = {};
@@ -267,7 +269,7 @@ function block(r, why) {
 export function unblock(p) {
   for (const r of members(p)) if (r.status === "budget" && !over(r)) {
     setStatus(r, "idle");
-    if (r.inbox.length || r.again) wake(r);
+    if (due(r) || r.again) wake(r);
   }
 }
 
@@ -337,6 +339,7 @@ export function post({ from, to, text, hop = 0, room = false, files = [], projec
   if (!target) return null;
   if (target === from && !["user", "everyone"].includes(target)) return null;
   each = each && from === "user" && target === "everyone";
+  if (from === "user") talk[project] = 0;
   const took = hook?.({ from, to: target, text: String(text), files, project, all: each });
   if (took) return took;
   const msg = { id: store.newId(), from, to: target, text: String(text), hop, at: Date.now(), room: room || target === "everyone", project };
@@ -347,7 +350,6 @@ export function post({ from, to, text, hop = 0, room = false, files = [], projec
   store.pushChat(msg);
   send({ op: "chat", msg });
   if (target === "everyone" && from === "user") {
-    talk[project] = 0;
     const all = members(project);
     const called = all.length === 1 || each ? all : named(msg.text, all);
     for (const r of called) {
@@ -367,7 +369,8 @@ export function post({ from, to, text, hop = 0, room = false, files = [], projec
     talk[project] = (talk[project] || 0) + 1;
     const rest = members(project).filter((x) => x.data.name !== from && x !== r);
     // a message to the user waits for the user even when it names another agent
-    const called = r || target === "user" ? [] : named(msg.text, rest);
+    // naming an agent skipped the talk limit so agents could keep waking each other
+    const called = r || target === "user" || talk[project] > MAX_TALK ? [] : named(msg.text, rest);
     for (const x of called) {
       for (const m of x.heard.splice(0)) deliver(x, m, true);
       deliver(x, msg);
@@ -877,7 +880,7 @@ export function resume(id) {
     setStatus(r, "working");
     go();
   } else if (r.running) setStatus(r, "working");
-  else if (r.inbox.length) wake(r);
+  else if (due(r)) wake(r);
   else setStatus(r, "idle");
 }
 
@@ -977,8 +980,8 @@ export async function wake(r) {
   setStatus(r, "working");
   let capped = null;
   try {
-    run: while ((r.again || r.inbox.length) && !signal.aborted) {
-      if (r.inbox.length) {
+    run: while ((r.again || due(r)) && !signal.aborted) {
+      if (due(r)) {
         if (key.provider === "ollama") shorten(r.history, r.marks.at(-1)?.at || 0);
         take(r, api);
       }
@@ -1131,8 +1134,8 @@ export async function wake(r) {
           api.addUser(r.history, "[screen] The screenshot from your last action.", shots.slice(-1));
           prune(r.history);
         }
-        if (!r.inbox.length && res.calls.every((c) => c.name === "send_message") && results.every((x) => !x.isError)) break;
-        if (r.inbox.length) take(r, api);
+        if (!due(r) && res.calls.every((c) => c.name === "send_message") && results.every((x) => !x.isError)) break;
+        if (due(r)) take(r, api);
         saveHistory(r);
         if (i === MAX_STEPS - 1) addEvent(r, { type: "note", text: `Paused after ${MAX_STEPS} steps. Post a message to keep it going.` });
       }
