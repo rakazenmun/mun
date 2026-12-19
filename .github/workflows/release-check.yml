@@ -47,7 +47,8 @@ jobs:
           curl -fsSL -o mun.deb "$BASE/mun-$VERSION-linux-amd64.deb"
           sudo apt-get update -qq
           sudo apt-get install -y -qq ./mun.deb xvfb
-          exe=$(dpkg -L mun | grep -E '/mun$' | head -1)
+          exe=$(for f in $(dpkg -L mun | grep -E '/mun$'); do [ -f "$f" ] && [ -x "$f" ] && echo "$f" && break; done)
+          [ -n "$exe" ] || { echo "no mun binary in the deb"; exit 1; }
           echo "MUN_EXE=$exe" >> $GITHUB_ENV
       - name: Run one local agent
         if: runner.os != 'Linux'
