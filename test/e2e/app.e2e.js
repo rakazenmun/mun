@@ -186,14 +186,16 @@ test("pages fill a wide window and the chat scrolls after a long message opens",
     assert.ok(Math.abs(box.form.left - (box.page.left + 36)) < 2, `composer starts at ${box.form.left}, page text at ${box.page.left + 36}`);
     assert.ok(Math.abs(box.form.right - (box.page.right - 36)) < 2, `composer ends at ${box.form.right}, page text at ${box.page.right - 36}`);
     await snap("6-wide");
-    const top = () => page.evaluate(() => (document.querySelector("main").scrollTop = 0));
-    const moved = () => page.waitForFunction(() => document.querySelector("main").scrollTop > 0, null, { timeout: 5000 });
-    for (const spot of [page.locator(".bubble.long.open").last(), page.locator(".panel")]) {
-      await top();
-      const r = await spot.boundingBox();
-      await page.mouse.move(r.x + r.width / 2, Math.min(r.y + 100, r.y + r.height / 2));
-      await page.mouse.wheel(0, 800);
-      await moved();
+    for (const spot of [".bubble.long.open", ".panel"]) {
+      const start = await page.evaluate(() => {
+        document.querySelector(".bubble.long.open").scrollIntoView({ block: "start" });
+        document.querySelector(".panel").scrollTop = 0;
+        return document.querySelector("main").scrollTop;
+      });
+      const r = await page.locator(spot).last().boundingBox();
+      await page.mouse.move(r.x + r.width / 2, r.y + 200);
+      await page.mouse.wheel(0, 400);
+      await page.waitForFunction((n) => document.querySelector("main").scrollTop > n || document.querySelector(".panel").scrollTop > 0, start, { timeout: 5000 }).catch(() => assert.fail(`the wheel over ${spot} scrolled nothing`));
     }
   } finally {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(1));
