@@ -2763,6 +2763,7 @@ document.addEventListener("keyup", (ev) => ["ArrowLeft", "ArrowRight", "Home", "
 document.addEventListener("focusout", (ev) => ev.target.matches?.(".composer textarea") && hideMention(ev.target.form));
 
 addEventListener("resize", () => fit());
+new ResizeObserver(() => document.body.style.setProperty("--bar", `${main.offsetWidth - main.clientWidth}px`)).observe(main);
 
 document.addEventListener("paste", (ev) => {
   if (!ev.target.matches(".composer textarea")) return;
