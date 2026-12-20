@@ -202,6 +202,29 @@ test("pages fill a wide window and the chat scrolls after a long message opens",
   }
 });
 
+test("the chat and the agent page keep up after you send a long message", async () => {
+  const text = Array.from({ length: 80 }, (_, i) => `- row ${i} of another long message`).join("\n");
+  const gap = () => page.evaluate(() => {
+    const m = document.querySelector("main");
+    return m.scrollHeight - m.scrollTop - m.clientHeight;
+  });
+  for (const [hash, box, list] of [["#/chat", 'form[data-form="post"]', "#room .msg"], [`#/agent/${ada}`, ".composer form", "#feed .ev-msg"]]) {
+    await go(hash);
+    const form = page.locator(box);
+    await form.waitFor();
+    if (hash === "#/chat") await form.locator('select[name="to"]').selectOption("Ada");
+    await page.evaluate(() => (document.querySelector("main").scrollTop = 1e9));
+    for (const say of ["first short one", "second short one", "third short one", text, "a short one after it"]) {
+      const before = await page.locator(list).count();
+      await form.locator("textarea").fill(say);
+      await form.locator(".send").click();
+      await page.waitForFunction(({ list, before }) => [...document.querySelectorAll(list)].slice(before).some((el) => /Ada<\/b> to|Ada to You/.test(el.querySelector(".who").innerHTML + el.querySelector(".who").innerText)), { list, before });
+      await page.waitForTimeout(200);
+      assert.ok((await gap()) < 240, `${hash} stopped ${await gap()}px above the newest message`);
+    }
+  }
+});
+
 test("the page threw no errors", () => {
   assert.deepEqual(errors, []);
 });
