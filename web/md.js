@@ -69,7 +69,8 @@ function list(lines, ordered, names) {
     else items[items.length - 1] += " " + line.trim();
   }
   const tag = ordered ? "ol" : "ul";
-  return `<${tag}>${items.map((i) => `<li>${inline(i, names)}</li>`).join("")}</${tag}>`;
+  const start = ordered ? parseInt(lines[0], 10) : 1;
+  return `<${tag}${start !== 1 ? ` start="${start}"` : ""}>${items.map((i) => `<li>${inline(i, names)}</li>`).join("")}</${tag}>`;
 }
 
 const sep = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;

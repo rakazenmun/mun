@@ -68,3 +68,8 @@ test("picking a name puts @name and a space where the caret was", () => {
   assert.deepEqual(putMention("hi @Adx, go", 3, 5, "Ada"), { text: "hi @Ada , go", caret: 8 });
   assert.equal(calls(putMention("hi @", 3, 4, "A").text + "check this", "A"), true);
 });
+
+test("a numbered list keeps the number it starts from", () => {
+  assert.equal(md("13. Name three colors."), `<ol start="13"><li>Name three colors.</li></ol>`);
+  assert.equal(md("1. a\n2. b"), `<ol><li>a</li><li>b</li></ol>`);
+});
