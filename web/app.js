@@ -668,6 +668,7 @@ function replayPage(id) {
 
 async function loadReplay(id) {
   const { runs } = await api("GET", `/api/agents/${id}/runs`);
+  if (app.view !== `agent/${id}/replay`) return;
   app.replay = { id, runs, run: runs.length - 1, step: 0, timer: null };
   const pick = $("#run", main);
   if (!runs.length) return ($("#replay", main).innerHTML = `<div class="empty"><h2>Nothing to replay yet</h2><div>Runs show up here once the agent has worked.</div></div>`);
