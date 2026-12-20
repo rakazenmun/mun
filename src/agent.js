@@ -603,11 +603,14 @@ function prune(history) {
 // trim
 // cloud kept every old result and one big command output rode along on every later call
 // cutting once when a new message comes in costs one cache rewrite since cut results stay short
+// a note at the end got skipped and a small model said a line past the cut wasn't in the file
+// errors land at the end of command output so keep both ends
 const OLD = 4000;
-const KEPT = 1500;
+const HEAD = 600;
+const TAIL = 900;
 
 export function shorten(history, upto) {
-  const cut = (s) => (typeof s === "string" && s.length > OLD ? `${s.slice(0, KEPT)}\n[mun cut this old result from ${s.length} characters. Run the tool again if you need all of it.]` : s);
+  const cut = (s) => (typeof s === "string" && s.length > OLD ? `[mun cut this old result from ${s.length} characters to its start and end. The middle is gone, so run the tool again before you answer from it.]\n${s.slice(0, HEAD)}\n[...]\n${s.slice(-TAIL)}` : s);
   for (const m of history.slice(0, upto)) {
     if (m.type === "function_call_output") m.output = cut(m.output);
     if (m.role === "tool" && typeof m.content === "string") m.content = cut(m.content);
