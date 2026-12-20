@@ -173,6 +173,7 @@ a.card:hover { transform: translateY(-1px); }
 .md > :last-child { margin-bottom: 0; }
 .md p, .md ul, .md ol, .md blockquote, .md .code { margin: 0 0 10px; }
 .md ul, .md ol { padding-left: 22px; }
+.md ol[start] { padding-left: 2.4em; }
 .md li::marker { color: var(--ink2); }
 .md li + li { margin-top: 6px; }
 .md h3, .md h4, .md h5, .md h6 { margin: 12px 0 6px; font-size: 1em; font-weight: 600; }
@@ -205,6 +206,7 @@ a.card:hover { transform: translateY(-1px); }
 .mine .bubble.md th { background: rgba(255, 255, 255, 0.15); }
 .mine .bubble.md a { color: var(--on-blue); text-decoration: underline; }
 .mine .bubble.md code { background: rgba(255, 255, 255, 0.2); }
+.mine .bubble.md li::marker { color: inherit; }
 .ev-tool { background: var(--card); border: var(--border-w) solid var(--line); border-radius: calc(10px * var(--round)); }
 .ev-tool summary { list-style: none; display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 12px; cursor: pointer; }
 .ev-tool summary::-webkit-details-marker { display: none; }
