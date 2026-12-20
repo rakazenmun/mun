@@ -9,6 +9,7 @@ import { within, home, addUpload } from "./store.js";
 import { keeper } from "./output.js";
 
 const LIMIT = 60000;
+const host = { darwin: "Host commands run in sh on macOS, where Python is python3, not python.", win32: "Host commands run in cmd.exe on Windows, so use Windows commands." }[process.platform] || "Host commands run in sh on Linux.";
 
 export const tools = [
   {
@@ -38,7 +39,7 @@ export const tools = [
   },
   {
     name: "run_command",
-    description: "Run a shell command with your folder as the working directory. Times out after 2 minutes. Give a reason. Output starting with [box] ran in a Linux box that holds only your folder, mounted at /work, and has internet unless the user turned it off. Output starting with [host] ran on the user's computer, which needs the user's permission because it can reach outside your folder.",
+    description: `Run a shell command with your folder as the working directory. Times out after 2 minutes. Give a reason. Output starting with [box] ran in a Linux box that holds only your folder, mounted at /work, and has internet unless the user turned it off. Output starting with [host] ran on the user's computer, which needs the user's permission because it can reach outside your folder. ${host}`,
     params: { type: "object", properties: { command: { type: "string" }, reason: { type: "string" } }, required: ["command", "reason"] },
   },
   {
