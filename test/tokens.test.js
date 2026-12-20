@@ -111,3 +111,16 @@ test("long command output keeps its start and its end", async () => {
   assert.match(out, /\[mun cut \d+ characters from the middle of this output\]/);
   assert.equal(ends("short"), "short");
 });
+
+test("a cut old result says so first and keeps its start and end", async () => {
+  const { shorten } = await import("../src/agent.js");
+  const text = Array.from({ length: 600 }, (_, i) => `row ${i}`).join("\n") + "\nError: step 588 failed";
+  const h = [{ role: "user", content: [{ type: "tool_result", tool_use_id: "t", content: text }] }];
+  shorten(h, 1);
+  const out = h[0].content[0].content;
+  assert.ok(out.length < 1800, `${out.length}`);
+  assert.match(out, /^\[mun cut this old result from \d+ characters/);
+  assert.ok(out.includes("row 0\nrow 1\n"));
+  assert.ok(out.endsWith("Error: step 588 failed"));
+  assert.ok(!out.includes("row 300\n"));
+});
