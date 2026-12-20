@@ -47,6 +47,18 @@ test.after(async () => {
   fs.rmSync(home, { recursive: true, force: true });
 });
 
+test("start with an empty key field sends nothing", async () => {
+  const quick = page.locator('form.quick[data-form="try"]');
+  await quick.locator('input[name="secret"]').waitFor();
+  let sent = false;
+  page.on("request", (r) => r.url().includes("/api/try") && (sent = true));
+  await quick.locator("button.blue").click();
+  await page.waitForTimeout(500);
+  assert.equal(sent, false);
+  assert.equal(await quick.locator(".err").isVisible(), false);
+  assert.equal(await quick.locator('input[name="secret"]').evaluate((i) => i.validity.valueMissing), true);
+});
+
 test("with no key one button starts a demo team on a local model", async () => {
   const offer = page.locator('form.quick[data-form="try"] [data-act="demo"]');
   await offer.waitFor();
