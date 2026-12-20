@@ -2150,7 +2150,7 @@ document.addEventListener("click", async (ev) => {
   }
   const el = ev.target.closest("[data-act]");
   if (ev.target.closest("#menu")) document.getElementById("menu").hidden = true;
-  const seg = ev.target.closest(".seg button");
+  const seg = ev.target.closest(".seg[data-seg] button");
   if (seg) {
     seg.parentElement.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === seg));
     $(`input[name="${seg.parentElement.dataset.seg}"]`, sheet).value = seg.dataset.v;
