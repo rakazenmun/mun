@@ -630,9 +630,10 @@ function changesPage(id) {
   </div>`;
 }
 
+const atEnd = () => main.scrollHeight - main.scrollTop - main.clientHeight < 240;
+
 function scrollEnd(force) {
-  const near = main.scrollHeight - main.scrollTop - main.clientHeight < 240;
-  if (force || near) main.scrollTop = main.scrollHeight;
+  if (force || atEnd()) main.scrollTop = main.scrollHeight;
 }
 
 async function refreshFiles(id) {
@@ -1994,22 +1995,24 @@ function onEvent(p) {
     document.getElementById("hint")?.remove();
     const html = eventHtml(p.event);
     const old = [...main.querySelectorAll(`#feed > [data-n="${p.event.n}"]`)].at(-1);
+    const stick = atEnd() || (!old && p.event.type === "msg" && p.event.from === "user" && p.event.dir !== "out");
     if (old) {
       const open = old.open;
       old.insertAdjacentHTML("afterend", html);
       old.nextElementSibling.open = open;
       old.remove();
     } else document.getElementById("feed").insertAdjacentHTML("beforeend", html);
-    return scrollEnd();
+    return scrollEnd(stick);
   }
   if (p.op === "delta") {
     if (!app.live || app.live.id !== p.agentId) return;
     const el = [...main.querySelectorAll(`#feed > .ev-think[data-n="${p.n}"], #feed > .ev-text[data-n="${p.n}"]`)].at(-1);
+    const stick = atEnd();
     if (el) {
       el.dataset.raw = (el.dataset.raw ?? app.live.events.find((e) => e.n === p.n)?.text ?? "") + p.text;
       (el.querySelector(".body") || el).innerHTML = md(el.dataset.raw);
     }
-    return scrollEnd();
+    return scrollEnd(stick);
   }
   if (p.op === "log") {
     if (app.view !== `agent/${p.agentId}/log`) return;
@@ -2072,16 +2075,17 @@ function onEvent(p) {
     const id = p.msg.project || "main";
     if (p.msg.from === "user" && app.seen[id] !== undefined) app.seen[id]++;
     const grid = p.msg.re && document.querySelector(`#room .cmp[data-cmp="${p.msg.re}"]`);
+    const stick = app.view === "chat" && (atEnd() || p.msg.from === "user");
     if (app.view === "chat" && grid) {
       grid.outerHTML = cmpHtml(app.chat.find((x) => x.id === p.msg.re));
-      scrollEnd();
+      scrollEnd(stick);
     } else if (app.view === "chat" && inHere(p.msg) && found([p.msg.from, p.msg.to, p.msg.text], app.find)) {
       const room = document.getElementById("room");
       const chat = here("chat").length;
       if (room.querySelector(".empty")) room.innerHTML = "";
       room.insertAdjacentHTML("beforeend", chatHtml(p.msg));
       app.seen[app.project] = chat;
-      scrollEnd();
+      scrollEnd(stick);
     }
     paintDash();
     return side();
