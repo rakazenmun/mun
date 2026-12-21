@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: windows-day-12-${{ github.ref }}-${{ inputs.tag }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   dev:

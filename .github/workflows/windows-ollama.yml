@@ -16,7 +16,7 @@ permissions:
 
 concurrency:
   group: windows-ollama-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   granite:
