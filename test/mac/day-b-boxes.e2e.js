@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { open, until, call, say, signIn, newAgent, send } from "./app.js";
 
 const chatgpt = "ben@example.com · ChatGPT";
@@ -11,6 +13,10 @@ let sky;
 
 const state = () => it.api("GET", "/api/state");
 const app = () => it.app;
+const vmLook = () => {
+  const res = spawnSync(path.join(it.home, "lima", "bin", "limactl"), ["shell", "--workdir", "/", "mun", "sh", "-c", "free -m; uptime; sudo dmesg | grep -iE 'oom|killed|out of memory|panic' | tail -20; systemctl --user status buildkit --no-pager 2>&1 | tail -15"], { encoding: "utf8", timeout: 60000 });
+  return `${res.stdout}${res.stderr}`;
+};
 const plain = (text) => {
   assert.ok(text.length < 600, `too long: ${text}`);
   assert.doesNotMatch(text, /level=|time="|\{"|at [\w.]+ \(|undefined|\[object/);
@@ -110,6 +116,7 @@ test("5.4 a screen agent shows its screen, or the box error, not a spinner", { t
   const out = String(mock.seen.filter((s) => s.url === "/cg/responses").at(-1).body.input.map((x) => x.output).filter(Boolean).at(-1));
   it.note(`screenshot tool said: ${out.slice(0, 300)}`);
   if (box.status === "ready") {
+    if (process.platform === "darwin" && !/screenshot/i.test(out)) it.note(`vm: ${vmLook()}`);
     assert.match(out, /screenshot/i);
     await page.locator("main .screen.on .screen-live", { hasText: "Live" }).waitFor({ timeout: 120000 });
     await it.snap("5.4-live");
