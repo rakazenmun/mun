@@ -1,0 +1,77 @@
+name: mac days 2 to 11
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to install, like v0.2.2. Leave empty to build main.
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-days-${{ github.ref }}-${{ inputs.tag }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: git config --global user.name ci && git config --global user.email ci@localhost
+      - run: npm test
+
+  days:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      MUN_E2E_SHOTS: ${{ github.workspace }}/e2e-shots
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: git config --global user.name ci && git config --global user.email ci@localhost
+      - name: Get the dmg
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: |
+          mkdir dmg
+          if [ -n "$TAG" ]; then
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "mun-*-mac-arm64.dmg" --dir dmg
+            echo "MUN_VERSION=${TAG#v}" >> "$GITHUB_ENV"
+          else
+            npx electron-builder --mac dmg --arm64 --publish never
+            cp dist/*-mac-arm64.dmg dmg/
+          fi
+      - name: Install it like a user
+        run: |
+          mnt=$(hdiutil attach dmg/*.dmg -nobrowse -readonly | awk -F'\t' '/\/Volumes\//{print $NF}')
+          ditto "$mnt/mun.app" /Applications/mun.app
+          hdiutil detach "$mnt"
+      - name: Put node on the login shell path like nvm does
+        run: |
+          echo "export PATH=\"$(dirname "$(command -v node)"):\$PATH\"" >> ~/.zshrc
+          zsh -ilc 'command -v npx'
+      - run: npm run test:days
+        env:
+          MUN_APP: /Applications/mun.app/Contents/MacOS/mun
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-days-shots
+          path: e2e-shots
+          if-no-files-found: ignore
