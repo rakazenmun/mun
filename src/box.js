@@ -70,7 +70,8 @@ const limactl = () => path.join(lima, "bin", "limactl");
 function engine() {
   if (process.env.MUN_BOX_ENGINE) return process.env.MUN_BOX_ENGINE.split(" ");
   if (process.platform === "darwin") return [limactl(), "shell", "--workdir", "/", "mun", "nerdctl"];
-  if (process.platform === "win32") return ["wsl.exe", "-d", distro, "-u", "root", "--", "podman"];
+  // without --exec wsl runs the line through bash first so $() and $VARS ran outside the box
+  if (process.platform === "win32") return ["wsl.exe", "-d", distro, "-u", "root", "--exec", "podman"];
   const bin = which("podman") || which("docker");
   return bin ? [bin] : null;
 }
@@ -208,8 +209,8 @@ async function startWsl() {
     const res = await sh(["--install", "-d", distro, "--no-launch"], { bin: ["wsl.exe"], timeout: 900000, signal: guard() });
     if (res.code !== 0) throw new Error("Windows needs WSL first. Open PowerShell as admin, run wsl --install, restart, then press Set Up again.");
   }
-  const has = await sh(["-d", distro, "-u", "root", "--", "which", "podman"], { bin: ["wsl.exe"] });
-  if (has.code !== 0) await must(["-d", distro, "-u", "root", "--", "sh", "-c", "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq podman"], { bin: ["wsl.exe"], timeout: 900000, signal: guard() });
+  const has = await sh(["-d", distro, "-u", "root", "--exec", "which", "podman"], { bin: ["wsl.exe"] });
+  if (has.code !== 0) await must(["-d", distro, "-u", "root", "--exec", "sh", "-c", "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq podman"], { bin: ["wsl.exe"], timeout: 900000, signal: guard() });
 }
 
 export function ready() {
@@ -364,7 +365,7 @@ async function vm() {
     return res.out.split("\n").filter((l) => /Virtualization\.VirtualMachine/.test(l)).reduce((t, l) => t + Number(l.trim().split(/\s+/)[0]) * 1024, 0);
   }
   if (process.platform === "win32") {
-    const res = await sh(["-d", distro, "--", "free", "-b"], { bin: ["wsl.exe"], quiet: true });
+    const res = await sh(["-d", distro, "--exec", "free", "-b"], { bin: ["wsl.exe"], quiet: true });
     const row = res.out.split("\n").find((l) => l.startsWith("Mem:"));
     return row ? Number(row.trim().split(/\s+/)[2]) || 0 : 0;
   }
