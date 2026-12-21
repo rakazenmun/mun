@@ -191,7 +191,7 @@ async function startWsl() {
 }
 
 export function ready() {
-  if (state.status === "ready") return Promise.resolve();
+  if (["ready", "building"].includes(state.status)) return Promise.resolve();
   if (starting) return starting;
   starting = (async () => {
     stopper = new AbortController();
