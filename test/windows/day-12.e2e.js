@@ -279,10 +279,10 @@ test("12.11 Telegram pairs, and a phone message reaches Ada and her answer comes
   await page.locator("#sheet").waitFor({ state: "hidden" });
   const row = page.locator("#bridge .row", { hasText: "Telegram" });
   const code = (await row.locator("b.mono").innerText()).replace("/start ", "").trim();
-  tgQueue.push({ update_id: 1, message: { text: `/start ${code}`, from: { id: 7, username: "ben" }, chat: { id: 70 } } });
+  tgQueue.push({ update_id: 1, message: { text: `/start ${code}`, from: { id: 7, username: "ben" }, chat: { id: 70, type: "private" } } });
   await row.locator(".muted", { hasText: "Talking to @ben through @mun_bot" }).waitFor();
   mock.queue.cgBy.Ada = [say("user", "Hello from Ada on Windows.")];
-  tgQueue.push({ update_id: 2, message: { text: "hi from my phone", from: { id: 7, username: "ben" }, chat: { id: 70 } } });
+  tgQueue.push({ update_id: 2, message: { text: "hi from my phone", from: { id: 7, username: "ben" }, chat: { id: 70, type: "private" } } });
   await until(() => tgSent.some((t) => t.includes("Ada: Hello from Ada on Windows.")), 30000);
   await snap("12.11-telegram");
 });
