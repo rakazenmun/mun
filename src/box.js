@@ -9,6 +9,7 @@ import { ends } from "./output.js";
 
 const LIMIT = 60000;
 const lima = path.join(store.home, "lima");
+const limaSite = process.env.MUN_LIMA_RELEASE || "https://github.com/lima-vm/lima/releases";
 const distro = "Ubuntu";
 const state = { status: "off", error: "", pct: null, used: 0, vm: 0, boxes: [], screens: {} };
 const ups = new Map();
@@ -147,11 +148,12 @@ async function getLima() {
   if (fs.existsSync(limactl())) return;
   step = "downloading Lima, the tool that runs the Linux VM";
   set({ status: "downloading", error: "", pct: 0 });
-  const rel = await (await fetch("https://api.github.com/repos/lima-vm/lima/releases/latest", { signal: guard() })).json();
   const arch = process.arch === "arm64" ? "arm64" : "x86_64";
-  const asset = rel.assets?.find((a) => a.name.endsWith(`-Darwin-${arch}.tar.gz`) && a.name.startsWith("lima-"));
-  if (!asset) throw new Error("Couldn't find the Lima download for this Mac.");
-  const res = await fetch(asset.browser_download_url, { signal: guard() });
+  const latest = await fetch(`${limaSite}/latest`, { method: "HEAD", redirect: "manual", signal: guard() }).catch(() => null);
+  const tag = /\/tag\/(v?(\d[^/]*))$/.exec(latest?.headers.get("location") || "");
+  if (!tag) throw new Error(`Couldn't reach GitHub to find the newest Lima${latest ? ` (${latest.status})` : ""}. Check your internet and press Try Again.`);
+  const asset = `lima-${tag[2]}-Darwin-${arch}.tar.gz`;
+  const res = await fetch(`${limaSite}/download/${tag[1]}/${asset}`, { signal: guard() });
   if (!res.ok) throw new Error(`Couldn't download Lima (${res.status}).`);
   const total = Number(res.headers.get("content-length")) || 0;
   const parts = [];
@@ -162,7 +164,7 @@ async function getLima() {
     const pct = total ? Math.floor((got / total) * 100) : null;
     if (pct !== state.pct) set({ pct });
   }
-  const file = path.join(os.tmpdir(), asset.name);
+  const file = path.join(os.tmpdir(), asset);
   fs.writeFileSync(file, Buffer.concat(parts));
   // a crash mid unpack left a limactl that looked installed but couldn't start the vm
   const next = lima + ".new";
