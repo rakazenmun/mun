@@ -1,0 +1,140 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawn, execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { mockServer } from "./mock.js";
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const mock = await mockServer();
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-crash-"));
+const folder = fs.mkdtempSync(path.join(os.tmpdir(), "mun-crash-box-"));
+fs.writeFileSync(path.join(home, "keys.json"), JSON.stringify([{ id: "k1", provider: "ollama", label: "Ollama", secret: "", url: mock.url, added: 1 }]));
+fs.writeFileSync(path.join(home, "agents.json"), JSON.stringify([{ id: "a1", keyId: "k1", name: "Doall", model: "qwen3:8b", role: "", folder, full: true, added: 1 }]));
+
+let mun = null;
+
+function open() {
+  return new Promise((done, fail) => {
+    const child = spawn(process.execPath, [path.join(root, "bin", "mun.js")], { env: { ...process.env, MUN_HOME: home, PORT: "0", MUN_NO_OPEN: "1", MUN_OLLAMA_HOST: "http://127.0.0.1:9" }, stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    let err = "";
+    child.stdout.on("data", (d) => {
+      out += d;
+      const m = /localhost:(\d+)\/\?k=(\w+)/.exec(out);
+      if (m) done((mun = { child, base: `http://localhost:${m[1]}`, token: m[2] }));
+    });
+    child.stderr.on("data", (d) => (err += d));
+    child.on("exit", (code) => fail(new Error(`mun quit with ${code}\n${err}`)));
+  });
+}
+
+function crash() {
+  const { child } = mun;
+  mun = null;
+  return new Promise((done) => {
+    child.removeAllListeners("exit");
+    child.on("exit", done);
+    child.kill("SIGKILL");
+  });
+}
+
+async function api(method, url, data) {
+  const res = await fetch(mun.base + url, { method, headers: { "x-mun-token": mun.token, "content-type": "application/json" }, body: data ? JSON.stringify(data) : undefined });
+  return res.json();
+}
+
+async function until(check, ms = 8000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const out = await check();
+    if (out) return out;
+    await new Promise((r) => setTimeout(r, 30));
+  }
+  throw new Error("timed out");
+}
+
+const agent = () => api("GET", "/api/agents/a1");
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+test.after(async () => {
+  if (mun) await crash();
+  mock.server.close();
+});
+
+test("a crash mid reply leaves a note and the next message still works", async () => {
+  await open();
+  mock.queue.ollama.push([{ thinking: "let me think" }, { text: "half a rep" }, { wait: true }]);
+  await api("POST", "/api/chat", { to: "Doall", text: "first ask" });
+  await until(() => mock.queue.live === 1);
+  await until(async () => (await agent()).agent.status === "working");
+  await new Promise((r) => setTimeout(r, 200));
+  await crash();
+  assert.match(fs.readFileSync(path.join(home, "agents", "a1", "history.json"), "utf8"), /first ask/);
+  await open();
+  const a = await agent();
+  assert.equal(a.agent.status, "idle");
+  const ins = a.events.filter((e) => e.type === "msg" && e.dir === "in");
+  assert.deepEqual(ins.map((e) => e.text), ["first ask"]);
+  assert.ok(a.events.some((e) => e.type === "error" && /closed while/.test(e.text)), JSON.stringify(a.events));
+  mock.queue.ollama.push([{ tool: "send_message", input: { to: "user", text: "all good" } }], [{ text: "" }]);
+  await api("POST", "/api/chat", { to: "Doall", text: "second ask" });
+  const done = await until(async () => {
+    const x = await agent();
+    return x.events.some((e) => e.type === "msg" && e.dir === "out" && e.text === "all good") && x.agent.status === "idle" && x;
+  });
+  assert.equal(done.events.filter((e) => e.type === "msg" && e.dir === "out").length, 1);
+  const { chat } = await api("GET", "/api/state");
+  assert.equal(chat.filter((m) => m.text === "first ask").length, 1);
+});
+
+test("a crash mid command kills the command when mun opens again", async () => {
+  const mark = path.join(folder, "still-running");
+  mock.queue.ollama.push([{ tool: "run_command", input: { command: `sleep 0.3; while true; do date > "${mark}"; sleep 0.2; done`, reason: "test" } }]);
+  await api("POST", "/api/chat", { to: "Doall", text: "run it" });
+  await until(() => fs.existsSync(mark));
+  await crash();
+  const pids = () => execFileSync("ps", ["-eo", "pid=,args="]).toString().split("\n").filter((l) => l.includes(mark) && !l.includes("ps -eo")).map((l) => Number(l.trim().split(/\s+/)[0]));
+  assert.ok(pids().length, "the command should outlive the crash");
+  await open();
+  await until(() => pids().every((p) => !alive(p)));
+  fs.rmSync(mark, { force: true });
+  await new Promise((r) => setTimeout(r, 500));
+  assert.ok(!fs.existsSync(mark));
+  const a = await agent();
+  assert.equal(a.agent.status, "idle");
+  const cut = a.events.findLast((e) => e.type === "tool");
+  assert.equal(cut.status, "failed");
+  assert.match(cut.output, /closed before this finished/);
+});
+
+test("half written files don't stop mun from opening", async () => {
+  await crash();
+  const dir = path.join(home, "agents", "a1");
+  fs.writeFileSync(path.join(dir, "history.json"), '[{"role":"user","con');
+  fs.writeFileSync(path.join(dir, "spend.json"), "");
+  fs.writeFileSync(path.join(dir, "calls.json"), "[{");
+  fs.writeFileSync(path.join(dir, "memory.json"), "");
+  fs.writeFileSync(path.join(dir, "marks.json"), "");
+  fs.appendFileSync(path.join(dir, "events.jsonl"), '{"type":"msg","dir":"in","te');
+  fs.appendFileSync(path.join(dir, "log.jsonl"), '{"kind":"msg","te');
+  fs.writeFileSync(path.join(home, "settings.json"), '{"boxes":');
+  await open();
+  const a = await agent();
+  assert.equal(a.agent.name, "Doall");
+  assert.ok(fs.readdirSync(home).some((f) => f.startsWith("settings.json.broken")), "the broken file is kept to the side");
+  mock.queue.ollama.push([{ tool: "send_message", input: { to: "user", text: "back again" } }], [{ text: "" }]);
+  await api("POST", "/api/chat", { to: "Doall", text: "you there" });
+  await until(async () => (await agent()).events.some((e) => e.text === "back again"));
+  await api("GET", "/api/agents/a1/log");
+  await api("GET", "/api/agents/a1/runs");
+});
