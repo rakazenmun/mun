@@ -28,7 +28,7 @@ const fake = http.createServer((req, res) => {
       if (m === "getMe") return ok({ ok: true, result: { username: "mun_bot" } });
       if (m === "getUpdates" && tgDown) return res.writeHead(502).end(JSON.stringify({ ok: false, description: "Bad Gateway" }));
       if (m === "getUpdates") return ok({ ok: true, result: tgQueue.splice(0) });
-      if (m === "sendMessage") return ok({ ok: true, result: { message_id: ++mid } });
+      if (m === "sendMessage") return ok({ ok: true, result: { message_id: (calls.at(-1).id = ++mid) } });
       return ok({ ok: true, result: true });
     }
     if (req.url === "/dc/users/@me") return ok({ id: "1", username: "munbot" });
@@ -75,13 +75,13 @@ test("telegram pairs by code, routes messages and answers asks", async () => {
   assert.equal(JSON.stringify(await api("GET", "/api/state")).includes("123:abc"), false);
   const code = bridge.telegram.code;
 
-  tgQueue.push({ update_id: 1, message: { text: "/start 000000", from: { id: 9 }, chat: { id: 9 } } });
-  tgQueue.push({ update_id: 2, message: { text: `/start ${code}`, from: { id: 7, username: "ben" }, chat: { id: 70 } } });
+  tgQueue.push({ update_id: 1, message: { text: "/start 000000", from: { id: 9 }, chat: { id: 9, type: "private" } } });
+  tgQueue.push({ update_id: 2, message: { text: `/start ${code}`, from: { id: 7, username: "ben" }, chat: { id: 70, type: "private" } } });
   await until(() => sent("/tg/", "Paired with mun"));
   assert.equal((await api("GET", "/api/bridge")).bridge.telegram.owner, "@ben");
 
-  tgQueue.push({ update_id: 3, message: { text: "@Builder hi from my phone", from: { id: 9 }, chat: { id: 9 } } });
-  tgQueue.push({ update_id: 4, message: { text: "@builder make the tests pass", from: { id: 7 }, chat: { id: 70 } } });
+  tgQueue.push({ update_id: 3, message: { text: "@Builder hi from my phone", from: { id: 9 }, chat: { id: 9, type: "private" } } });
+  tgQueue.push({ update_id: 4, message: { text: "@builder make the tests pass", from: { id: 7 }, chat: { id: 70, type: "private" } } });
   await until(() => store.chatLog().some((m) => m.text === "make the tests pass"));
   assert.equal(store.chatLog().some((m) => m.text.includes("hi from my phone")), false);
   assert.equal(store.chatLog().find((m) => m.text === "make the tests pass").to, "Builder");
@@ -101,7 +101,7 @@ test("telegram pairs by code, routes messages and answers asks", async () => {
   await until(() => calls.some((c) => c.url.endsWith("editMessageText") && c.body.text.includes("Allowed always")));
   assert.equal(store.rulesFor(builder.id).some((r) => r.target === "rm -rf build"), true);
 
-  tgQueue.push({ update_id: 6, message: { text: "/agents", from: { id: 7 }, chat: { id: 70 } } });
+  tgQueue.push({ update_id: 6, message: { text: "/agents", from: { id: 7 }, chat: { id: 70, type: "private" } } });
   await until(() => sent("/tg/", "Builder: "));
 
   tgDown = true;
@@ -115,10 +115,10 @@ test("telegram drops the pairing code after five wrong guesses", async () => {
   const { bridge } = await api("POST", "/api/bridge/telegram", { token: "123:abc" });
   const code = bridge.telegram.code;
   const wrong = code === "123456" ? "654321" : "123456";
-  tgQueue.push({ update_id: 20, message: { text: "/start", from: { id: 9 }, chat: { id: 9 } } });
-  for (let i = 0; i < 5; i++) tgQueue.push({ update_id: 21 + i, message: { text: `/start ${wrong}`, from: { id: 9 }, chat: { id: 9 } } });
+  tgQueue.push({ update_id: 20, message: { text: "/start", from: { id: 9 }, chat: { id: 9, type: "private" } } });
+  for (let i = 0; i < 5; i++) tgQueue.push({ update_id: 21 + i, message: { text: `/start ${wrong}`, from: { id: 9 }, chat: { id: 9, type: "private" } } });
   await until(() => store.load("bridge.json", {}).telegram?.locked === true);
-  tgQueue.push({ update_id: 30, message: { text: `/start ${code}`, from: { id: 7, username: "ben" }, chat: { id: 70 } } });
+  tgQueue.push({ update_id: 30, message: { text: `/start ${code}`, from: { id: 7, username: "ben" }, chat: { id: 70, type: "private" } } });
   await until(() => calls.some((c) => c.url.endsWith("getUpdates") && c.body.offset === 31));
   const after = (await api("GET", "/api/bridge")).bridge.telegram;
   assert.equal(after.paired, false);
@@ -128,7 +128,7 @@ test("telegram drops the pairing code after five wrong guesses", async () => {
   const again = (await api("POST", "/api/bridge/telegram", { token: "123:abc" })).bridge.telegram;
   assert.equal(again.locked, false);
   assert.ok(again.code);
-  tgQueue.push({ update_id: 31, message: { text: `/start ${again.code}`, from: { id: 7, username: "ben" }, chat: { id: 70 } } });
+  tgQueue.push({ update_id: 31, message: { text: `/start ${again.code}`, from: { id: 7, username: "ben" }, chat: { id: 70, type: "private" } } });
   await until(() => store.load("bridge.json", {}).telegram?.owner === "7");
   await api("DELETE", "/api/bridge/telegram");
 });
@@ -156,4 +156,39 @@ test("discord talks only to the owner by DM and takes typed answers", async () =
   assert.equal(await plan, "once");
   await until(() => sent("/dc/", "Go ahead: Builder"));
   await api("DELETE", "/api/bridge/discord");
+});
+
+test("telegram pairs only in a private chat and phone answers need the ask they mean", async () => {
+  const { bridge } = await api("POST", "/api/bridge/telegram", { token: "123:abc" });
+  tgQueue.push({ update_id: 40, message: { text: `/start ${bridge.telegram.code}`, from: { id: 7, username: "ben" }, chat: { id: -5, type: "group" } } });
+  await until(() => calls.some((c) => c.url.endsWith("getUpdates") && c.body.offset === 41));
+  assert.equal((await api("GET", "/api/bridge")).bridge.telegram.paired, false);
+  tgQueue.push({ update_id: 41, message: { text: `/start ${bridge.telegram.code}`, from: { id: 7, username: "ben" }, chat: { id: 70, type: "private" } } });
+  await until(() => store.load("bridge.json", {}).telegram?.owner === "7");
+
+  const first = broker.ask(builder, { kind: "web", target: "one.example" });
+  const second = broker.ask(builder, { kind: "command", target: "rm -rf two" });
+  await until(() => sent("/tg/", "rm -rf two"));
+  tgQueue.push({ update_id: 42, message: { text: "allow", from: { id: 7 }, chat: { id: 70, type: "private" } } });
+  await until(() => sent("/tg/", "2 asks are waiting"));
+  assert.equal(broker.list().length, 2);
+
+  tgQueue.push({ update_id: 43, message: { text: "deny", from: { id: 7 }, chat: { id: 70, type: "private" }, reply_to_message: { message_id: 1 } } });
+  await until(() => calls.some((c) => c.url.endsWith("getUpdates") && c.body.offset === 44));
+  assert.equal(broker.list().length, 2);
+
+  const cb = calls.find((c) => c.body.reply_markup && c.body.text.includes("rm -rf two")).body.reply_markup.inline_keyboard[0][0].callback_data;
+  tgQueue.push({ update_id: 44, callback_query: { id: "q2", from: { id: 7 }, data: cb.replace(":once", ":junk") } });
+  await until(() => calls.some((c) => c.url.endsWith("getUpdates") && c.body.offset === 45));
+  assert.equal(broker.list().length, 2);
+  const askMsg = calls.find((c) => c.body.reply_markup && c.body.text.includes("rm -rf two")).id;
+  tgQueue.push({ update_id: 45, message: { text: "deny", from: { id: 7 }, chat: { id: 70, type: "private" }, reply_to_message: { message_id: askMsg } } });
+  assert.equal(await second, "deny");
+  assert.equal(broker.list().length, 1);
+  tgQueue.push({ update_id: 46, message: { text: "allow", from: { id: 7 }, chat: { id: 70, type: "private" }, reply_to_message: { message_id: askMsg } } });
+  await until(() => sent("/tg/", "That ask already ended"));
+  assert.equal(broker.list().length, 1);
+  tgQueue.push({ update_id: 47, message: { text: "allow", from: { id: 7 }, chat: { id: 70, type: "private" } } });
+  assert.equal(await first, "once");
+  await api("DELETE", "/api/bridge/telegram");
 });

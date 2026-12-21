@@ -72,8 +72,10 @@ export function handle(text, ref) {
   if (!body) return null;
   const open = broker.list();
   const choice = choiceOf(body);
-  if (choice && open.length) {
-    const req = open.find((r) => r.id === ref) || open[0];
+  if (choice && (ref || (ref === undefined && open.length))) {
+    if (!ref && open.length > 1) return `${open.length} asks are waiting. Reply to the one you mean.`;
+    const req = ref ? open.find((r) => r.id === ref) : open[0];
+    if (!req) return "That ask already ended.";
     if (req.kind === "plan" && choice === "always") return "Plans take go ahead or not yet.";
     broker.answer(req.id, choice);
     return `${said(req, choice)}: ${req.agent}.`;
@@ -135,12 +137,13 @@ const telegram = {
       if (String(q.from.id) !== c.owner) return tg(c, "answerCallbackQuery", { callback_query_id: q.id });
       const [id, choice] = String(q.data).split(":");
       const req = broker.list().find((r) => r.id === id);
-      const ok = broker.answer(id, choice);
+      const ok = !(req?.kind === "plan" && choice === "always") && broker.answer(id, choice);
       return tg(c, "answerCallbackQuery", { callback_query_id: q.id, text: ok ? said(req, choice) : "That ask already ended." });
     }
     const m = u.message;
     if (!m?.text) return;
     if (!c.owner) {
+      if (m.chat?.type !== "private") return;
       const guess = m.text.trim().replace(/^\/start\s*/, "");
       if (!guess || c.locked) return;
       if (guess !== c.code) {
@@ -158,7 +161,8 @@ const telegram = {
       return tg(c, "sendMessage", { chat_id: c.chat, text: `Paired with mun. ${help()}` });
     }
     if (String(m.from.id) !== c.owner) return;
-    const ref = [...asks.entries()].find(([, a]) => a.telegram === m.reply_to_message?.message_id)?.[0];
+    const to = m.reply_to_message?.message_id;
+    const ref = to === undefined ? undefined : [...asks.entries()].find(([, a]) => a.telegram === to)?.[0] || "";
     const out = handle(m.text, ref);
     if (out) await this.say(c, out);
   },
@@ -217,7 +221,8 @@ const discord = {
       for (const m of (list || []).sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1))) {
         c.after = m.id;
         if (m.author?.id !== c.owner) continue;
-        const ref = [...asks.entries()].find(([, a]) => a.discord === m.message_reference?.message_id)?.[0];
+        const to = m.message_reference?.message_id;
+        const ref = to === undefined ? undefined : [...asks.entries()].find(([, a]) => a.discord === to)?.[0] || "";
         const out = handle(m.content, ref);
         if (out) await this.say(c, out).catch(() => {});
       }
@@ -314,7 +319,7 @@ async function out(p) {
       }
     } catch {}
   }
-  if (p.op === "answered") setTimeout(() => asks.delete(p.id), 1000).unref();
+  if (asks.size > 200) asks.delete(asks.keys().next().value);
 }
 
 export function boot() {
