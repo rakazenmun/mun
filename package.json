@@ -14,6 +14,7 @@
     "test": "node --test test/*.test.js",
     "test:app": "node --test --test-concurrency=1 \"test/e2e/*.e2e.js\"",
     "test:day-a": "node --test test/mac/day-a.e2e.js",
+    "test:day-12": "node --test test/windows/day-12.e2e.js",
     "app": "electron-builder --dir",
     "dist": "electron-builder"
   },
