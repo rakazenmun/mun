@@ -182,6 +182,15 @@ test("plugins install from a git URL and bad ones are refused", async () => {
   assert.match((await api("POST", "/api/plugins/inspect", { from: path.join(home, "nope") })).body.error, /no folder/);
 });
 
+test("a git URL can't pass options to git or commands to a shell", async () => {
+  const mark = path.join(home, "pwned");
+  assert.match((await api("POST", "/api/plugins/inspect", { from: `--upload-pack=touch ${mark} .git` })).body.error, /doesn't look like a git URL/);
+  assert.match((await api("POST", "/api/plugins/inspect", { from: "-uevil.git" })).body.error, /doesn't look like a git URL/);
+  assert.match((await api("POST", "/api/plugins/inspect", { from: "https://example.invalid/a b.git" })).body.error, /doesn't look like a git URL/);
+  assert.match((await api("POST", "/api/plugins/inspect", { from: `file://${home}&echo>${mark}` })).body.error, /Couldn't clone/);
+  assert.equal(fs.existsSync(mark), false);
+});
+
 test("removing a plugin deletes it and its data", async () => {
   assert.ok(fs.existsSync(path.join(home, "plugin-data", "kit")));
   await api("DELETE", "/api/plugins/kit");

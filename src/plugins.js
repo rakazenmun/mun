@@ -36,9 +36,10 @@ const shipped = fileURLToPath(new URL("../plugins/", import.meta.url));
 fs.mkdirSync(dir, { recursive: true });
 fs.rmSync(path.join(dir, ".stage"), { recursive: true, force: true });
 
+// only npm needs a shell on windows and its args are fixed
 function run(cmd, args, cwd) {
   return new Promise((done, fail) => {
-    execFile(cmd, args, { cwd, timeout: 300000, shell: process.platform === "win32" }, (err, out, errs) => (err ? fail(new Error(String(errs || err.message).trim().split("\n").slice(-3).join(" "))) : done(out)));
+    execFile(cmd, args, { cwd, timeout: 300000, shell: cmd === "npm" && process.platform === "win32" }, (err, out, errs) => (err ? fail(new Error(String(errs || err.message).trim().split("\n").slice(-3).join(" "))) : done(out)));
   });
 }
 
@@ -324,7 +325,8 @@ export async function inspect(from) {
   fs.mkdirSync(path.dirname(stage), { recursive: true });
   try {
     if (/^(https?:\/\/|git@|ssh:\/\/|file:\/\/)/.test(from) || from.endsWith(".git")) {
-      await run("git", ["clone", "--depth", "1", from, stage]).catch((err) => {
+      if (from.startsWith("-") || /\s/.test(from)) throw new Error("That doesn't look like a git URL.");
+      await run("git", ["-c", "protocol.ext.allow=never", "clone", "--depth", "1", "--", from, stage]).catch((err) => {
         throw new Error(`Couldn't clone it: ${err.message}`);
       });
     } else {
