@@ -375,6 +375,7 @@ export function post({ from, to, text, hop = 0, room = false, files = [], projec
       for (const m of x.heard.splice(0)) deliver(x, m, true);
       deliver(x, msg);
     }
+    if (called.length === 1) claim(msg, called[0]);
     const others = rest.filter((x) => !called.includes(x));
     for (const x of others) hear(x, msg);
     if (!r && target !== "user" && !called.length) route(msg, others);

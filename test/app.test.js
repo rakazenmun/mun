@@ -322,6 +322,12 @@ test("named agents wake on their own, the lead only when it's unclear, the other
   await until(async () => (await api("GET", "/api/state")).body.tasks.find((t) => t.id === named.id).to === "Planner");
   await until(async () => (await api("GET", "/api/state")).body.agents.every((a) => a.status === "idle"));
 
+  mock.queue.by = { Planner: [[{ tool: "add_task", input: { title: "builder, run the tests", to: "everyone" } }], [{ tool: "send_message", input: { to: "user", text: "added" } }]], Builder: [[{ tool: "send_message", input: { to: "user", text: "running them" } }]] };
+  await api("POST", "/api/chat", { to: "Planner", text: "add a task for the tests" });
+  const made = await until(async () => (await api("GET", "/api/state")).body.tasks.find((t) => t.title === "builder, run the tests"));
+  await until(async () => (await api("GET", "/api/state")).body.tasks.find((t) => t.id === made.id).to === "Builder");
+  await until(async () => (await api("GET", "/api/state")).body.agents.every((a) => a.status === "idle"));
+
   let prompt = "";
   mock.queue.by = {
     Boss: [[{ tool: "send_message", input: { to: "everyone", text: "boss pick" } }]],
