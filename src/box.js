@@ -176,7 +176,16 @@ async function getLima() {
   fs.renameSync(next, lima);
 }
 
+function limaWhy(since) {
+  const file = path.join(process.env.LIMA_HOME || path.join(os.homedir(), ".lima"), "mun", "ha.stderr.log");
+  const lines = fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n") : [];
+  const bad = lines.filter((l) => /"level":"(fatal|error)"/.test(l)).map((l) => JSON.parse(l)).filter((l) => Date.parse(l.time) >= since).at(-1);
+  return bad ? /Description="([^"]+)"/.exec(bad.msg)?.[1] || bad.msg : "";
+}
+
 async function startVm() {
+  step = "starting the Linux VM";
+  if (execFileSync("sysctl", ["-n", "kern.hv_support"], { encoding: "utf8" }).trim() === "0") throw new Error("This Mac can't run virtual machines, which boxes need. That happens when mun itself runs inside a virtual machine.");
   await getLima();
   step = "starting the Linux VM";
   const list = await sh(["list", "--json"], { bin: [limactl()] });
@@ -185,7 +194,10 @@ async function startVm() {
   set({ status: "starting", error: "", pct: null });
   const gb = Number(store.settings().vmMemory) || 2;
   const args = vm ? ["start", "--tty=false", "mun"] : ["start", "--tty=false", "--name=mun", "--vm-type=vz", `--memory=${gb}`, "--cpus=2", "--mount-writable", "template://default"];
-  await must(args, { bin: [limactl()], timeout: 900000, signal: guard() });
+  const at = Date.now() - 1000;
+  await must(args, { bin: [limactl()], timeout: 900000, signal: guard() }).catch((err) => {
+    throw err.message === "stopped" ? err : new Error(limaWhy(at) || err.message);
+  });
 }
 
 // windows wsl
