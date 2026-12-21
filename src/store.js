@@ -282,7 +282,7 @@ export function listTemplates() {
 }
 
 export function addTemplate(agent, name) {
-  const t = { id: newId(), name, keyId: agent.keyId, model: agent.model, role: agent.role, full: agent.full, think: agent.think, folder: agent.folder.startsWith(boxes + path.sep) ? "" : agent.folder, added: Date.now() };
+  const t = { id: newId(), name, keyId: agent.keyId, model: agent.model, role: agent.role, full: agent.full, think: agent.think, folder: [boxes, fs.realpathSync(boxes)].some((b) => agent.folder.startsWith(b + path.sep)) ? "" : agent.folder, added: Date.now() };
   state.templates.push(t);
   save("templates.json", state.templates);
   return t;
