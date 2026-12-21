@@ -791,13 +791,13 @@ test("10.1 to 10.3 and 10.10 Telegram pairs, routes a phone message and disconne
   await page.locator('#sheet form[data-form="bridge"] button.blue').click();
   const row = page.locator("#bridge .row", { hasText: "Telegram" });
   const code = (await row.locator("b.mono").innerText()).replace("/start ", "");
-  fake.tg.push({ update_id: 1, message: { text: `/start ${code}`, from: { id: 7, username: "ben" }, chat: { id: 70 } } });
+  fake.tg.push({ update_id: 1, message: { text: `/start ${code}`, from: { id: 7, username: "ben" }, chat: { id: 70, type: "private" } } });
   await row.locator("span.muted", { hasText: "Talking to @ben through @mun_bot" }).waitFor().catch(async (err) => {
     console.log("telegram row:", await row.innerText(), "code:", code, "calls:", JSON.stringify(fake.calls.slice(-6)));
     throw err;
   });
   mock.queue.by.Bo = [said("Hi from Bo to your phone.")];
-  fake.tg.push({ update_id: 2, message: { text: "@Bo hi from my phone", from: { id: 7 }, chat: { id: 70 } } });
+  fake.tg.push({ update_id: 2, message: { text: "@Bo hi from my phone", from: { id: 7 }, chat: { id: 70, type: "private" } } });
   await until(() => fake.calls.some((c) => c.url.endsWith("sendMessage") && JSON.stringify(c.body).includes("Hi from Bo to your phone.")), 20000);
   await row.locator('[data-act="unbridge"]').click();
   await page.locator('#bridge [data-act="bridge"][data-kind="telegram"]').waitFor();
