@@ -3,7 +3,10 @@ import OpenAI from "openai";
 const noReasoning = new Set();
 const noEffort = new Set();
 const quick = new Map();
+const lower = new Map();
 const levels = { off: "none", low: "low", medium: "medium", high: "high" };
+// the real message is like Unsupported value: 'none' is not supported with the 'gpt-6.2-sol' model and never says effort
+const badEffort = (err) => err instanceof OpenAI.BadRequestError && (err.param === "reasoning.effort" || /effort|unsupported value: '(none|minimal|low|medium|high|xhigh)'/i.test(err.message));
 
 const fail = (r) => Object.assign(new Error(r?.error?.message || "OpenAI run failed"), { code: r?.error?.code, status: { subscription_sharing_usage_limit_exceeded: 429, subscription_sharing_usage_unavailable: 503, subscription_sharing_user_unavailable: 503 }[r?.error?.code] });
 
@@ -13,7 +16,8 @@ export function openai(secret, baseURL, plan) {
   const connect = async () => (plan ? new OpenAI({ apiKey: await plan.token(), baseURL: base }) : made);
 
   async function step(args) {
-    const { model, system, history, tools, signal, on, think = "medium", cacheKey, effort = levels[think] } = args;
+    const { model, system, history, tools, signal, on, think = "medium", cacheKey } = args;
+    const effort = args.effort || lower.get(`${model}/${levels[think]}`) || levels[think];
     const body = {
       model,
       instructions: system,
@@ -38,9 +42,13 @@ export function openai(secret, baseURL, plan) {
         else if (ev.type === "error") throw new Error(ev.message || "OpenAI stream error");
       }
     } catch (err) {
-      if (err instanceof OpenAI.BadRequestError && body.reasoning?.effort && /effort/i.test(err.message)) {
-        if (effort === "none") return step({ ...args, effort: "minimal" });
-        if (effort === "minimal") return step({ ...args, effort: "low" });
+      if (body.reasoning?.effort && badEffort(err)) {
+        // gpt-6.2 rejects none and gpt-6.1 sol rejects minimal too so the step down is kept for the next step
+        const next = { none: "minimal", minimal: "low" }[effort];
+        if (next) {
+          lower.set(`${model}/${levels[think]}`, next);
+          return step({ ...args, effort: next });
+        }
         noEffort.add(model);
         return step(args);
       }
@@ -91,7 +99,7 @@ export function openai(secret, baseURL, plan) {
       try {
         stream = await client.responses.create(body);
       } catch (err) {
-        if (!(err instanceof OpenAI.BadRequestError) || !body.reasoning || !/reasoning|effort/i.test(err.message)) throw err;
+        if (!body.reasoning || !(badEffort(err) || (err instanceof OpenAI.BadRequestError && /reasoning/i.test(err.message)))) throw err;
         quick.set(model, { none: "minimal", minimal: "low" }[body.reasoning.effort] || "off");
         return ask({ model, system, text, max, schema });
       }
@@ -104,17 +112,17 @@ export function openai(secret, baseURL, plan) {
       }
       return { text: out, usage: { input: usage.input_tokens || 0, output: usage.output_tokens || 0 } };
     }
-    const client = made;
     const body = { model, instructions: system, input: text, max_output_tokens: Math.max(200, max) };
     if (schema) body.text = { format: { type: "json_schema", name: "answer", schema, strict: true } };
-    if (!noReasoning.has(model)) body.reasoning = { effort: "minimal" };
+    if (!noReasoning.has(model) && quick.get(model) !== "off") body.reasoning = { effort: quick.get(model) || "minimal" };
     let res;
     try {
-      res = await client.responses.create(body);
+      res = await made.responses.create(body);
     } catch (err) {
       if (!(err instanceof OpenAI.BadRequestError) || !body.reasoning) throw err;
-      delete body.reasoning;
-      res = await client.responses.create(body);
+      // dropping reasoning left the model on medium and the router's answer could run out of tokens
+      quick.set(model, (badEffort(err) && !/unsupported parameter/i.test(err.message) && { none: "minimal", minimal: "low" }[body.reasoning.effort]) || "off");
+      return ask({ model, system, text, max, schema });
     }
     return { text: res.output_text || "", usage: { input: res.usage?.input_tokens || 0, output: res.usage?.output_tokens || 0 } };
   }
