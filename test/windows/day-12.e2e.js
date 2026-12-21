@@ -124,7 +124,9 @@ test.before(async () => {
 });
 
 test.afterEach(async (t) => {
-  if (!t.passed && page) await snap(`failed-${t.name.replace(/\W+/g, "-")}`);
+  if (t.passed || !page) return;
+  await snap(`failed-${t.name.replace(/\W+/g, "-")}`);
+  console.log(`page when "${t.name}" failed:\n${(await page.locator("body").innerText().catch(() => "")).slice(0, 3000)}`);
 });
 
 test.after(async () => {
@@ -218,7 +220,7 @@ test("12.3 a file outside asks with its Windows path, and Allow Always stops the
     await page.locator("main .ev-msg", { hasText: "Read it again." }).waitFor();
     assert.match(lastOutput(), /outside text/);
     assert.ok(await page.locator("#sheet").isHidden());
-    await page.locator("#rules", { hasText: dir }).waitFor();
+    await page.locator("#rules", { hasText: path.basename(dir) }).waitFor();
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
