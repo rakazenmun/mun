@@ -198,6 +198,14 @@ test("plugins install from a git URL and bad ones are refused", async () => {
   assert.deepEqual([swap.body.update, swap.body.was], [true, "file://" + dir]);
   await api("DELETE", `/api/plugins/stage/${swap.body.stage}`);
 
+  const look2 = plugin({ "mun-plugin.json": { id: "only-looks", name: "Only Looks", access: ["theme"], themes: [{ id: "t", name: "T", css: "t.css" }] }, "t.css": "", "package.json": { dependencies: { nope: "file:./missing" } }, ".npmrc": "git=./run-me.sh\n" });
+  const shown = await api("POST", "/api/plugins/inspect", { from: look2 });
+  assert.equal(shown.body.plugin.code, false);
+  const put = await api("POST", "/api/plugins/install", { stage: shown.body.stage });
+  assert.equal(put.status, 200);
+  assert.equal(fs.existsSync(path.join(home, "plugins", "only-looks", "node_modules")), false);
+  await api("DELETE", "/api/plugins/only-looks");
+
   const bad = plugin({ "mun-plugin.json": { id: "bad", name: "Bad", web: "web.js", access: [] } });
   assert.match((await api("POST", "/api/plugins/inspect", { from: bad })).body.error, /has to list 'ui'/);
   const odd = plugin({ "mun-plugin.json": { id: "odd", name: "Odd", access: ["everything"] } });

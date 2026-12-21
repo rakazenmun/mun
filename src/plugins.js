@@ -361,7 +361,7 @@ export async function install(token) {
   fs.rmSync(target, { recursive: true, force: true });
   fs.renameSync(s.stage, target);
   const pkg = path.join(target, "package.json");
-  if (fs.existsSync(pkg) && !fs.existsSync(path.join(target, "node_modules"))) {
+  if (s.m.main && fs.existsSync(pkg) && !fs.existsSync(path.join(target, "node_modules"))) {
     const deps = JSON.parse(fs.readFileSync(pkg, "utf8")).dependencies || {};
     if (Object.keys(deps).length) await run("npm", ["install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], target).catch((err) => {
       throw new Error(`Couldn't install its packages: ${err.message}`);
