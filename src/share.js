@@ -54,7 +54,14 @@ function icon() {
 function cleaner(folders) {
   const hid = { keys: 0, paths: 0 };
   const secrets = store.secrets().filter((s) => s.length > 6).sort((a, b) => b.length - a.length);
-  const places = [...new Set([store.home, os.homedir()])].filter((p) => p && p.length > 1).sort((a, b) => b.length - a.length);
+  const real = (p) => {
+    try {
+      return fs.realpathSync(p);
+    } catch {
+      return p;
+    }
+  };
+  const places = [...new Set([store.home, os.homedir()].flatMap((p) => [p, real(p)]))].filter((p) => p && p.length > 1).sort((a, b) => b.length - a.length);
   const swap = (s, from, to, kind) => {
     const parts = s.split(from);
     hid[kind] += parts.length - 1;
