@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: mac-days-${{ github.ref }}-${{ inputs.tag }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   unit:
