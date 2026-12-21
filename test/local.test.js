@@ -96,7 +96,7 @@ test("local models download and run ollama with no setup", { skip: process.platf
   assert.equal((await api("DELETE", "/api/keys/local")).status, 400);
 
   await api("POST", "/api/keys/local/pull", { model: "granite4:3b" });
-  await until(async () => (await api("GET", "/api/keys/local/models")).body.models.includes("granite4:3b"));
+  await until(async () => (await api("GET", "/api/keys/local/models")).body.models.includes("granite4:3b"), 20000);
   const local = (await api("GET", "/api/state")).body.local;
   assert.equal(local.status, "running");
   assert.equal(local.installed, true);
