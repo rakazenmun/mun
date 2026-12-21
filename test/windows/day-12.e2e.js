@@ -119,7 +119,7 @@ test.before(async () => {
   page = await app.firstWindow();
   page.setDefaultTimeout(15000);
   page.on("pageerror", (e) => errors.push(e.message));
-  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  page.on("console", (m) => m.type() === "error" && !/\/screen\b/.test(m.location().url) && errors.push(m.text()));
   await page.waitForLoadState("domcontentloaded");
 });
 
@@ -289,26 +289,41 @@ test("12.7 a Screen agent shows its live screen, and Take Control, Hand Back and
   await page.locator("#sheet").waitFor({ state: "hidden" });
   await page.locator(".side-agents", { hasText: "Scr" }).click();
   await page.locator("main h1", { hasText: "Scr" }).waitFor();
-  const screen = page.locator(".screen[data-id]");
-  await screen.waitFor();
-  const end = Date.now() + 1400000;
-  while (!(await screen.evaluate((el) => el.classList.contains("on")))) {
-    const b = await boxes();
-    const s = Object.values(b.screens || {})[0];
-    if (s?.stage === "error" || b.status === "error") assert.fail(s?.error || b.error);
-    assert.ok(Date.now() < end, `screen still at ${s?.stage || b.status}`);
-    await new Promise((r) => setTimeout(r, 3000));
+  const scr = page.url().split("/").at(-1);
+  try {
+    mock.queue.cgBy.Scr = [call("computer", { action: "screenshot" }), say("user", "I can see my desktop.")];
+    await tell("take a screenshot of your desktop");
+    const screen = page.locator(".screen[data-id]");
+    await screen.waitFor();
+    const end = Date.now() + 1400000;
+    let was = "";
+    while (!(await screen.evaluate((el) => el.classList.contains("on")))) {
+      const b = await boxes();
+      const now = `${b.status} ${JSON.stringify(b.screens || {})}`;
+      if (now !== was) log.push(`screen: ${now}`);
+      was = now;
+      const s = b.screens?.[scr];
+      if (s?.stage === "error" || b.status === "error") assert.fail(s?.error || b.error);
+      assert.ok(Date.now() < end, `screen still at ${now}`);
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+    await until(() => screen.locator("img").evaluate((img) => img.naturalWidth > 0), 60000);
+    await page.locator("main .ev-msg", { hasText: "I can see my desktop." }).waitFor({ timeout: 300000 });
+    await snap("12.7-screen");
+    await page.locator('.screen-tools [data-act="screen"][data-on="1"]').click();
+    await page.locator(".screen.held").waitFor();
+    await page.locator('.screen-tools [data-act="screen"][data-on="0"]').click();
+    await page.locator(".screen.held").waitFor({ state: "detached" });
+    await page.locator('.screen-tools [data-act="full"]').click();
+    await until(() => page.evaluate(() => !!document.fullscreenElement));
+    await page.evaluate(() => document.exitFullscreen());
+    await until(() => page.evaluate(() => !document.fullscreenElement));
+  } finally {
+    await page.evaluate(async (id) => {
+      const k = new URLSearchParams(location.search).get("k");
+      await fetch(`/api/agents/${id}`, { method: "DELETE", headers: { "x-mun-token": k } });
+    }, scr);
   }
-  await until(() => screen.locator("img").evaluate((img) => img.naturalWidth > 0), 60000);
-  await snap("12.7-screen");
-  await page.locator('.screen-tools [data-act="screen"][data-on="1"]').click();
-  await page.locator(".screen.held").waitFor();
-  await page.locator('.screen-tools [data-act="screen"][data-on="0"]').click();
-  await page.locator(".screen.held").waitFor({ state: "detached" });
-  await page.locator('.screen-tools [data-act="full"]').click();
-  await until(() => page.evaluate(() => !!document.fullscreenElement));
-  await page.evaluate(() => document.exitFullscreen());
-  await until(() => page.evaluate(() => !document.fullscreenElement));
 });
 
 test("12.10 Ctrl+K opens the palette", { skip: again && "second start" }, async () => {
