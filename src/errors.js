@@ -46,6 +46,14 @@ function per(id = "") {
   return "";
 }
 
+export function disk(err) {
+  if (/^(ENOSPC|EDQUOT)$/.test(err?.code)) return "Your disk is full, so mun couldn't save. Free up some space, then try again.";
+  return "";
+}
+
+const codes = (err) => [err?.code, err?.cause?.code, err?.cause?.cause?.code].join(" ");
+const said = (err) => [err?.message, err?.cause?.message, err?.cause?.cause?.message].join(" ");
+
 export function explain(err, key, model) {
   const who = names[key.provider] || key.provider;
   const info = parse(err);
@@ -63,13 +71,24 @@ export function explain(err, key, model) {
   if (key.provider === "chatgpt" && /subscription_sharing|chatpass/.test(String(err.code))) return out(`ChatGPT plan usage refused this request (${err.code}).`, e.param || err.param ? `It doesn't support \`${e.param || err.param}\`.` : "");
 
   if (err.code === "timeout") return out(`${model} sent nothing for 5 minutes, so mun stopped waiting.`, `${who} is running but busy or slow. Send the message again, or pick a smaller model.`);
+  if (disk(err)) return out(disk(err));
+  if (/UND_ERR_(HEADERS|BODY)_TIMEOUT/.test(codes(err)) || err.name === "APIConnectionTimeoutError" || /^Request timed out/i.test(err.message)) return out(`${who} took too long to answer, so mun stopped waiting.`, "Send the message again, or pick a smaller model.");
   if (err.code === "dropped") return out(`${who} stopped partway through ${model}'s reply.`, "It may have run out of memory. Send the message again, or pick a smaller model.");
+  if (!status && (/\bterminated\b|other side closed/i.test(said(err)) || /UND_ERR_SOCKET/.test(codes(err)))) return out(`${who} stopped partway through ${model}'s reply.`, "The connection dropped. Send the message again.");
+  if (!status && /without sending any chunks|stream ended early|Incomplete JSON|Unexpected token|is not valid JSON|Unexpected end of JSON/i.test(err.message)) return out(`${who} sent a reply mun couldn't read.`, "Send the message again. If it keeps happening, the provider may be having problems.");
   if (/fetch failed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|Connection error/i.test(`${err.message} ${err.cause?.code || ""}`)) {
     if (key.provider === "ollama") return out(`Ollama isn't running at ${key.url || "http://localhost:11434"}.`, "Open the Ollama app or run `ollama serve`, then send the message again.");
     return out(`Couldn't reach ${who}.`, "Check your internet connection, then send the message again.");
   }
   if (status === 401 || status === 403 || /authentication|permission_denied|API_KEY_INVALID|invalid.api.key|incorrect api key/i.test(`${kind} ${text}`)) {
     return out(`${who} didn't accept this API key.`, "Check the key on the API Keys page, or add a new one.");
+  }
+  if (status === 413 || /prompt is too long|context.length|context window|input token count|maximum context|too many tokens/i.test(`${kind} ${text}`)) {
+    return out(`This chat is too long for ${model}.`, "Clear the chat from the agent's ··· menu, or pick a model with a bigger context window.");
+  }
+  if (status !== 404 && (/model_not_found/i.test(kind) || /\bmodels?\b.*(does not exist|not found)/i.test(text))) {
+    if (key.provider === "ollama") return out(`Ollama doesn't have ${model}.`, `Run \`ollama pull ${model}\`, or pick another model.`);
+    return out(`${who} has no model called ${model}.`, "Edit the agent and pick another model.");
   }
   if (/insufficient_quota|credit balance|billing/i.test(`${kind} ${text}`)) {
     return out(`${who} says this key is out of credit.`, "Add credit on the provider's site, or use another key.");
