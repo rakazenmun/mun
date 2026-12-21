@@ -1,0 +1,133 @@
+name: windows day 12
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to install, like v0.2.2. Leave empty to build main.
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-day-12-${{ github.ref }}-${{ inputs.tag }}
+  cancel-in-progress: true
+
+jobs:
+  dev:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      MUN_E2E_SHOTS: ${{ github.workspace }}\e2e-shots
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: npm start opens mun
+        shell: pwsh
+        run: |
+          $env:MUN_HOME = Join-Path $env:RUNNER_TEMP "start-home"
+          $p = Start-Process cmd -ArgumentList "/c", "npm start" -PassThru -WindowStyle Hidden
+          $up = $false
+          for ($i = 0; $i -lt 60 -and !$up; $i++) {
+            Start-Sleep 1
+            $up = [bool](Get-Process electron -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq "mun" })
+          }
+          Get-Process electron -ErrorAction SilentlyContinue | Stop-Process -Force
+          if (!$up) { throw "no mun window after npm start" }
+      - run: npm run test:day-12
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-day-12-dev
+          path: e2e-shots
+          if-no-files-found: ignore
+
+  exe:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      MUN_E2E_SHOTS: ${{ github.workspace }}\e2e-shots
+      MUN_DAY12_HOME: ${{ github.workspace }}\day12-home
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Get the exe
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: |
+          New-Item -ItemType Directory exe | Out-Null
+          if ($env:TAG) {
+            gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --pattern "mun-*-win-x64.exe" --dir exe
+            "MUN_VERSION=$($env:TAG -replace '^v', '')" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          } else {
+            npx electron-builder --win nsis --x64 --publish never
+            if ($LASTEXITCODE) { throw "build failed" }
+            Copy-Item dist\*-win-x64.exe exe\
+          }
+          Get-ChildItem exe
+      - name: Install it like a user
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem exe\*.exe).FullName
+          Start-Process $exe -ArgumentList "/S", "/currentuser" -Wait
+          $app = Join-Path $env:LOCALAPPDATA "Programs\mun\mun.exe"
+          if (!(Test-Path $app)) { throw "no mun.exe at $app" }
+          (Get-Item $app).VersionInfo | Format-List ProductVersion, FileVersion
+          "MUN_APP=$app" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - run: npm run test:day-12
+      - name: Install it again over the top
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem exe\*.exe).FullName
+          Start-Process $exe -ArgumentList "/S", "/currentuser" -Wait
+          if (!(Test-Path $env:MUN_APP)) { throw "no mun.exe after the second install" }
+      - name: The data is still there after the second install
+        run: npm run test:day-12
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-day-12-exe
+          path: e2e-shots
+          if-no-files-found: ignore
+
+  boxes:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      MUN_E2E_SHOTS: ${{ github.workspace }}\e2e-shots
+      MUN_DAY12_BOXES: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: What WSL looks like on this runner
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $j = Start-Job { wsl.exe --status 2>&1 | Out-String; wsl.exe -l -v 2>&1 | Out-String }
+          if (Wait-Job $j -Timeout 60) { (Receive-Job $j) -replace "`0", "" } else { "wsl did not answer in 60s" }
+          Get-WindowsOptionalFeature -Online -FeatureName Microsoft-Windows-Subsystem-Linux, VirtualMachinePlatform | Format-Table FeatureName, State
+      - run: npm run test:day-12
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-day-12-boxes
+          path: e2e-shots
+          if-no-files-found: ignore
