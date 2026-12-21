@@ -374,10 +374,12 @@ async function vm() {
 
 export async function measure() {
   if (state.status !== "ready") return;
-  const res = await sh(["stats", "--no-stream", "--format", "{{.Name}}\t{{.MemUsage}}"], { timeout: 20000, quiet: true });
-  const boxes = res.out.split("\n").filter((l) => l.startsWith("mun-")).map((l) => {
-    const [n, use] = l.split("\t");
-    return { name: n, size: bytes(use) };
+  const res = await sh(["stats", "--no-stream", "--format", "{{.ID}}\t{{.MemUsage}}"], { timeout: 20000, quiet: true });
+  const ps = await sh(["ps", "--format", "{{.ID}}\t{{.Names}}"], { timeout: 20000, quiet: true });
+  const names = ps.out.split("\n").map((l) => l.trim().split("\t")).filter((r) => r[1]?.startsWith("mun-"));
+  const boxes = res.out.split("\n").map((l) => l.trim().split("\t")).flatMap(([id, use]) => {
+    const n = id && names.find(([i]) => i.startsWith(id) || id.startsWith(i))?.[1];
+    return n ? [{ name: n, size: bytes(use) }] : [];
   });
   const v = await vm().catch(() => 0);
   set({ boxes, used: boxes.reduce((t, b) => t + b.size, 0), vm: v });
