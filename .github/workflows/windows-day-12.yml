@@ -45,9 +45,6 @@ jobs:
           }
           Get-Process electron -ErrorAction SilentlyContinue | Stop-Process -Force
           if (!$up) { throw "no mun window after npm start" }
-      - name: Which env vars Windows commands need
-        continue-on-error: true
-        run: node test/windows/env-probe.mjs
       - run: npm run test:day-12
       - if: always()
         uses: actions/upload-artifact@v4
