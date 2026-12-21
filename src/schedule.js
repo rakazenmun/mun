@@ -51,10 +51,11 @@ export function tick(run, now = Date.now()) {
   const due = store.listSchedules().filter((s) => s.next && s.next <= now);
   if (!due.length) return;
   for (const s of due) {
-    run(s);
     s.last = now;
     s.next = next(s, now);
   }
+  // saved before it runs so a crash right after can't run it twice
   store.saveSchedules(store.listSchedules().filter((s) => s.next));
+  for (const s of due) run(s);
   for (const id of new Set(due.map((s) => s.agentId))) changed(id);
 }
