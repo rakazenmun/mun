@@ -26,6 +26,7 @@ export function ask(agent, { kind, target, act, reason, detail }) {
 }
 
 export function answer(id, choice) {
+  if (!["once", "always", "deny"].includes(choice)) return false;
   const item = pending.get(id);
   if (!item) return false;
   pending.delete(id);
