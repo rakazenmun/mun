@@ -176,7 +176,7 @@ function makeApi(p) {
     },
     store: {
       get: (k) => saved()[k],
-      set: (k, v) => fs.writeFileSync(box, JSON.stringify({ ...saved(), [k]: v }, null, 2)),
+      set: (k, v) => store.write(box, JSON.stringify({ ...saved(), [k]: v }, null, 2), 0o644),
       all: saved,
     },
     settings: {
