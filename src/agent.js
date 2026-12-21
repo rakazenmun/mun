@@ -201,7 +201,7 @@ function saveHistory(r) {
 }
 
 function saveInbox(r) {
-  if (r.inbox.length) keep(r, "inbox.json", r.inbox);
+  if (r.inbox.length) safe(() => keep(r, "inbox.json", r.inbox));
   else fs.rmSync(path.join(r.dir, "inbox.json"), { force: true });
 }
 
@@ -961,7 +961,7 @@ export async function wake(r) {
   r.spend.runs.push(r.run);
   if (r.spend.runs.length > 50) r.spend.runs.splice(0, r.spend.runs.length - 50);
   r.running = true;
-  fs.writeFileSync(path.join(r.dir, "working"), "");
+  safe(() => fs.writeFileSync(path.join(r.dir, "working"), ""));
   r.room = false;
   r.abort = new AbortController();
   const signal = r.abort.signal;
