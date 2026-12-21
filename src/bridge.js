@@ -37,7 +37,7 @@ function askText(r) {
   if (r.kind === "plan") return `${r.agent} has a plan and waits for you:\n\n${r.detail}\n\nReply go ahead or not yet.`;
   const what = {
     web: `wants to reach ${r.target}`,
-    command: `wants to run a command:\n${r.target}`,
+    command: `wants to run a command${r.act ? " on this computer, because its box is still setting up" : ""}:\n${r.target}`,
     mcp: `wants to use ${r.target}:\n${r.detail}`,
     text: `wrote a ${r.target} call in its text:\n${r.detail}`,
     helper: `wants to make a helper called ${r.detail}`,
