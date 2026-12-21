@@ -17,6 +17,7 @@ import * as git from "./git.js";
 
 const MAX_HOP = 10;
 const MAX_STEPS = 40;
+const MAX_WAITS = 3;
 const MAX_TALK = 12;
 const levels = ["off", "low", "medium", "high"];
 // a running agent took every message, so over-hop chatter kept it going forever
@@ -67,6 +68,7 @@ function make(data) {
     status: "idle",
     last: shown.findLast((e) => e.type === "tool" || e.type === "msg")?.label || "",
     hop: 0,
+    waits: 0,
     heard: [],
     running: false,
     abort: null,
@@ -335,7 +337,7 @@ function hold(key, model, until) {
       addEvent(r, { type: "note", text: "The limit has reset, so it's trying again." });
       wake(r);
     }
-  }, until - Date.now());
+  }, until - Date.now()).unref();
 }
 
 function toolsFor(r) {
@@ -454,7 +456,10 @@ function save(r, msg) {
 
 function deliver(r, msg, quiet = false) {
   const files = save(r, msg);
-  if (msg.from === "user") r.planned = false;
+  if (msg.from === "user") {
+    r.planned = false;
+    r.waits = 0;
+  }
   r.inbox.push({ ...msg, files });
   saveInbox(r);
   addEvent(r, { type: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text, files, msg: msg.id, ...(msg.debate && { debate: msg.debate }) });
@@ -1070,6 +1075,7 @@ export async function wake(r) {
           res = await ask(false);
         }
         on("break");
+        r.waits = 0;
         count(key, easy ? r.data.cheap : r.data.model, res.usage, r, easy && r.data.model, "step", sent, out + JSON.stringify(res.calls || []).length);
         if (res.notools && r.warned !== r.data.model) {
           r.warned = r.data.model;
@@ -1206,6 +1212,10 @@ export async function wake(r) {
       setStatus(r, "idle");
     } else {
       const why = explain(err, key, r.data.model);
+      if (why.until && ++r.waits > MAX_WAITS) {
+        why.until = 0;
+        why.fix = `It waited for the limit ${MAX_WAITS} times and it's still there, so it stopped. Press Retry or send a message to try again.`;
+      }
       addEvent(r, { type: "error", text: clean(why.line), fix: clean(why.fix), until: why.until, raw: clean(why.raw) });
       log(r, { kind: "error", text: clean(why.line), output: clean(why.raw) });
       if (r.asker === "user" && !why.until) warn(pid(r), `${r.data.name} stopped. ${clean(why.line)}${why.fix ? ` ${clean(why.fix)}` : ""}`);
@@ -1230,6 +1240,7 @@ export async function wake(r) {
 export function retry(id) {
   const r = runners.get(id);
   if (r.running) return;
+  r.waits = 0;
   r.again = true;
   wake(r);
 }
