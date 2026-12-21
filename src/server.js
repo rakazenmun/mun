@@ -24,7 +24,7 @@ import { pull } from "./pull.js";
 import { bus, clean, send } from "./bus.js";
 import { explain } from "./errors.js";
 import * as chatgpt from "./chatgpt.js";
-import { tree } from "./tools.js";
+import { tree, sweep } from "./tools.js";
 import { provider, providers, extraNames } from "./providers/index.js";
 import { picks, setCap } from "./providers/ollama.js";
 
@@ -77,6 +77,7 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 
 export function start({ port = 4747 } = {}) {
   const token = crypto.randomBytes(24).toString("hex");
+  sweep();
   agents.boot();
   local.boot();
   demo.boot();

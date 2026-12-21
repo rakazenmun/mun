@@ -1,11 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import { track, watch } from "./undo.js";
 import * as box from "./box.js";
 import * as docs from "./docs.js";
-import { within, home, addUpload } from "./store.js";
+import { within, home, addUpload, load, save } from "./store.js";
 import { keeper } from "./output.js";
 
 const LIMIT = 60000;
@@ -226,6 +226,34 @@ export function tree(folder) {
   return out;
 }
 
+// commands outlive a crash because they run in their own group so mun kills them next time it opens
+const jobs = new Map();
+
+function note(child, on) {
+  if (on) jobs.set(child.pid, { pid: child.pid, at: Date.now() });
+  else jobs.delete(child.pid);
+  save("commands.json", [...jobs.values()]);
+}
+
+function startedAt(pid) {
+  if (process.platform === "win32") return Date.parse(execFileSync("powershell.exe", ["-NoProfile", "-Command", `(Get-Process -Id ${pid}).StartTime.ToUniversalTime().ToString('o')`], { windowsHide: true, timeout: 10000 }).toString().trim());
+  return Date.parse(execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], { env: { ...process.env, LC_ALL: "C" }, timeout: 10000 }).toString().trim());
+}
+
+export function sweep() {
+  const left = load("commands.json", []);
+  if (!left.length) return;
+  for (const j of left) {
+    try {
+      // a pid can be reused so only kill it if it started when mun ran the command
+      if (Math.abs(startedAt(j.pid) - j.at) > 3000) continue;
+      if (process.platform === "win32") execFileSync("taskkill", ["/pid", String(j.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+      else process.kill(-j.pid, "SIGKILL");
+    } catch {}
+  }
+  save("commands.json", [...jobs.values()]);
+}
+
 function run(command, cwd, signal, full) {
   return new Promise((done) => {
     let env = { PATH: process.env.PATH, HOME: cwd, LANG: process.env.LANG || "en_US.UTF-8", TERM: "dumb" };
@@ -233,6 +261,7 @@ function run(command, cwd, signal, full) {
     if (full) env = { ...process.env, TERM: "dumb" };
     const win = process.platform === "win32";
     const child = spawn(command, { cwd, env, shell: true, detached: !win, windowsHide: true });
+    if (child.pid) note(child, true);
     const kill = () => {
       try {
         if (win) spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"]);
@@ -247,6 +276,7 @@ function run(command, cwd, signal, full) {
     signal.addEventListener("abort", kill, { once: true });
     child.on("error", (e) => add(`\n${e.message}`));
     child.on("close", (code) => {
+      if (child.pid) note(child, false);
       clearTimeout(timer);
       signal.removeEventListener("abort", kill);
       done(`exit code ${code}${signal.aborted ? " (stopped)" : ""}\n${out.text()}`);
