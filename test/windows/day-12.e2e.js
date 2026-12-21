@@ -128,7 +128,7 @@ test.afterEach(async (t) => {
 });
 
 test.after(async () => {
-  if (shots && log.length) fs.writeFileSync(path.join(shots, "day-12-commands.txt"), log.join("\n\n---\n\n"));
+  if (log.length) console.log(log.join("\n\n---\n\n"));
   await app?.close();
   mock?.server.close();
   tg?.close();

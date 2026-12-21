@@ -45,7 +45,7 @@ test.afterEach(async (t) => {
 });
 
 test.after(async () => {
-  if (shots) fs.writeFileSync(path.join(shots, "ollama-steps.txt"), steps.join("\n"));
+  console.log(steps.join("\n"));
   await app?.close();
   fs.rmSync(home, { recursive: true, force: true });
 });
