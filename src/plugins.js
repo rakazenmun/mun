@@ -337,7 +337,9 @@ export async function inspect(from) {
     const m = read(stage);
     const token = store.newId();
     stages.set(token, { stage, m, from });
-    return { stage: token, plugin: { ...shown(m), themes: m.themes.length, settings: m.settings.length }, update: installed().some((x) => x.m.id === m.id) };
+    const update = installed().some((x) => x.m.id === m.id);
+    const was = update && conf[m.id]?.from !== from ? conf[m.id]?.from || "somewhere else" : "";
+    return { stage: token, plugin: { ...shown(m), themes: m.themes.length, settings: m.settings.length }, update, was };
   } catch (err) {
     fs.rmSync(stage, { recursive: true, force: true });
     throw err;

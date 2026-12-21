@@ -190,6 +190,13 @@ test("plugins install from a git URL and bad ones are refused", async () => {
 
   assert.equal(look.body.plugin.code, false);
   assert.equal(look.body.plugin.page, false);
+  const again = await api("POST", "/api/plugins/inspect", { from: "file://" + dir });
+  assert.deepEqual([again.body.update, again.body.was], [true, ""]);
+  await api("DELETE", `/api/plugins/stage/${again.body.stage}`);
+  const twin = plugin({ "mun-plugin.json": { id: "from-git", name: "From Git", access: [] } });
+  const swap = await api("POST", "/api/plugins/inspect", { from: twin });
+  assert.deepEqual([swap.body.update, swap.body.was], [true, "file://" + dir]);
+  await api("DELETE", `/api/plugins/stage/${swap.body.stage}`);
 
   const bad = plugin({ "mun-plugin.json": { id: "bad", name: "Bad", web: "web.js", access: [] } });
   assert.match((await api("POST", "/api/plugins/inspect", { from: bad })).body.error, /has to list 'ui'/);
