@@ -10,19 +10,36 @@ fs.mkdirSync(home, { recursive: true, mode: 0o700 });
 fs.mkdirSync(boxes, { recursive: true });
 fs.chmodSync(home, 0o700);
 
-export function load(name, fallback) {
+// a crash mid write left half a file and the next save wiped what was in it
+export function read(file, fallback) {
+  let text;
   try {
-    return JSON.parse(fs.readFileSync(path.join(home, name), "utf8"));
+    text = fs.readFileSync(file, "utf8");
   } catch {
+    return fallback;
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    if (text.trim()) fs.renameSync(file, `${file}.broken-${Date.now()}`);
+    else fs.rmSync(file, { force: true });
     return fallback;
   }
 }
 
+export function write(file, text, mode = 0o600) {
+  const tmp = file + ".tmp";
+  fs.writeFileSync(tmp, text, { mode });
+  fs.renameSync(tmp, file);
+}
+
+export function load(name, fallback) {
+  return read(path.join(home, name), fallback);
+}
+
 export function save(name, data, mode = 0o600) {
   const file = path.join(home, name);
-  const tmp = file + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), { mode });
-  fs.renameSync(tmp, file);
+  write(file, JSON.stringify(data, null, 2), mode);
   fs.chmodSync(file, mode);
 }
 
