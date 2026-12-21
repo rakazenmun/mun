@@ -5,7 +5,8 @@ import crypto from "node:crypto";
 import zlib from "node:zlib";
 import { pipeline } from "node:stream/promises";
 import { spawn, execFileSync } from "node:child_process";
-import { home } from "./store.js";
+import { home, load as loadJson, save as saveJson, write } from "./store.js";
+import { same } from "./procs.js";
 import { send } from "./bus.js";
 
 const dir = path.join(home, "ollama");
@@ -21,6 +22,7 @@ const assets = {
 
 const state = { status: "off", url: null, done: 0, total: 0, error: "" };
 let child = null;
+let kept = 0;
 let starting = null;
 
 export const info = () => ({ ...state, installed: !!installed() });
@@ -63,12 +65,29 @@ function port() {
   });
 }
 
+// a crash leaves ollama serve running with a model in memory so mun picks it back up
+async function adopt() {
+  const left = loadJson("ollama-serve.json", null);
+  if (!left) return false;
+  const url = `http://127.0.0.1:${left.port}`;
+  if (left.pid && same(left.pid, left.at) && (await alive(url))) {
+    kept = left.pid;
+    set({ status: "running", url, error: "" });
+    return true;
+  }
+  fs.rmSync(path.join(home, "ollama-serve.json"), { force: true });
+  return false;
+}
+
 async function launch(bin) {
+  if (await adopt()) return;
   const p = await port();
   const url = `http://127.0.0.1:${p}`;
   fs.mkdirSync(models, { recursive: true });
   child = spawn(bin, ["serve"], { env: { ...process.env, OLLAMA_HOST: `127.0.0.1:${p}`, OLLAMA_MODELS: models }, stdio: "ignore", windowsHide: true });
+  if (child.pid) saveJson("ollama-serve.json", { pid: child.pid, port: p, at: Date.now() });
   child.on("exit", () => {
+    fs.rmSync(path.join(home, "ollama-serve.json"), { force: true });
     child = null;
     if (state.status === "running" && state.url === url) set({ status: "off", url: null });
   });
@@ -137,7 +156,7 @@ async function grab(url, file, meta) {
 }
 
 function save(file, meta) {
-  fs.writeFileSync(file + ".json", JSON.stringify(meta));
+  write(file + ".json", JSON.stringify(meta));
 }
 
 function load(file) {
@@ -164,10 +183,12 @@ async function download() {
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, asset);
   let meta = load(file);
-  if (!meta.base || !fs.existsSync(file + ".part")) meta = { base: await pin(asset) };
+  const whole = meta.base && meta.total && fs.statSync(file, { throwIfNoEntry: false })?.size === meta.total;
+  if (!whole && (!meta.base || !fs.existsSync(file + ".part"))) meta = { base: await pin(asset) };
   set({ status: "downloading", done: fs.existsSync(file + ".part") ? fs.statSync(file + ".part").size : 0, total: meta.total || 0, error: "" });
   let misses = 0;
   for (;;) {
+    if (whole) break;
     const had = fs.existsSync(file + ".part") ? fs.statSync(file + ".part").size : 0;
     try {
       if (await grab(`${meta.base}/${asset}`, file, meta)) break;
@@ -179,7 +200,7 @@ async function download() {
     if (misses >= 8) throw new Error("The Ollama download keeps dropping. Check your internet and try again, it will pick up where it stopped.");
     await wait(Math.min(30000, 1000 * 2 ** misses));
   }
-  fs.renameSync(file + ".part", file);
+  if (!whole) fs.renameSync(file + ".part", file);
   const sums = await fetch(`${meta.base}/sha256sum.txt`).then((r) => (r.ok ? r.text() : "")).catch(() => "");
   const line = sums.split("\n").find((l) => l.trim().endsWith(asset));
   if (line && line.split(/\s+/)[0] !== (await sha(file))) {
@@ -187,16 +208,21 @@ async function download() {
     throw new Error("The Ollama download didn't match its checksum, so mun deleted it. Try again.");
   }
   const app = path.join(dir, "app");
-  fs.rmSync(app, { recursive: true, force: true });
-  fs.mkdirSync(app, { recursive: true });
+  // unpack beside it so a crash mid unpack can't leave half a program that looks installed
+  const next = app + ".new";
+  fs.rmSync(next, { recursive: true, force: true });
+  fs.mkdirSync(next, { recursive: true });
   set({ status: "unpacking" });
   try {
-    if (asset.endsWith(".zst") && zlib.createZstdDecompress) await untar(file, app);
-    else execFileSync("tar", ["-xf", file, "-C", app], { stdio: "pipe" });
+    if (asset.endsWith(".zst") && zlib.createZstdDecompress) await untar(file, next);
+    else execFileSync("tar", ["-xf", file, "-C", next], { stdio: "pipe" });
   } catch (err) {
     forget(file);
+    fs.rmSync(next, { recursive: true, force: true });
     throw new Error(asset.endsWith(".zst") && !zlib.createZstdDecompress ? "Couldn't unpack Ollama. Install zstd (like sudo apt install zstd) and try again." : `Couldn't unpack Ollama. ${String(err.stderr || err.message).trim()}`);
   }
+  fs.rmSync(app, { recursive: true, force: true });
+  fs.renameSync(next, app);
   forget(file);
   const bin = installed();
   if (!bin) throw new Error("The Ollama download had no program in it.");
@@ -243,10 +269,18 @@ export function boot() {
 }
 
 export function stop() {
+  if (kept) {
+    try {
+      process.kill(kept);
+    } catch {}
+    kept = 0;
+    fs.rmSync(path.join(home, "ollama-serve.json"), { force: true });
+  }
   if (!child) return;
   try {
     child.kill();
   } catch {}
+  fs.rmSync(path.join(home, "ollama-serve.json"), { force: true });
   child = null;
 }
 
