@@ -303,9 +303,24 @@ async function start(agent) {
   return want;
 }
 
+// a crash leaves box commands running inside the box so mun restarts those boxes next time
+const busy = new Map();
+
+function mark(n, by) {
+  busy.set(n, (busy.get(n) || 0) + by);
+  if (!busy.get(n)) busy.delete(n);
+  store.save("box-jobs.json", [...busy.keys()]);
+}
+
 export async function run(agent, command, { signal } = {}) {
   const n = await up(agent);
-  const res = await sh(["exec", "-w", "/work", n, "sh", "-c", command], { signal, on: () => spawn(engine()[0], [...engine().slice(1), "restart", "-t", "0", n]) });
+  mark(n, 1);
+  let res;
+  try {
+    res = await sh(["exec", "-w", "/work", n, "sh", "-c", command], { signal, on: () => spawn(engine()[0], [...engine().slice(1), "restart", "-t", "0", n]) });
+  } finally {
+    mark(n, -1);
+  }
   measure();
   const text = ends(res.both);
   return `exit code ${res.code}${res.stopped ? " (stopped)" : ""}\n${text}`;
@@ -361,7 +376,14 @@ function watch() {
 }
 
 export function boot() {
-  if (on()) ready().catch(() => {});
+  if (!on()) return;
+  const left = store.load("box-jobs.json", []);
+  ready()
+    .then(async () => {
+      for (const n of left) if (!busy.has(n)) await sh(["restart", "-t", "0", n], { quiet: true });
+      if (left.length) store.save("box-jobs.json", [...busy.keys()]);
+    })
+    .catch(() => {});
 }
 
 export function shutdown() {
