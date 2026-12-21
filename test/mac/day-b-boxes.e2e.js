@@ -10,6 +10,7 @@ let box;
 let sky;
 
 const state = () => it.api("GET", "/api/state");
+const app = () => it.app;
 const plain = (text) => {
   assert.ok(text.length < 600, `too long: ${text}`);
   assert.doesNotMatch(text, /level=|time="|\{"|at [\w.]+ \(|undefined|\[object/);
@@ -151,17 +152,26 @@ test("5.8 while you hold control, Dashboard says it waits for you to hand back",
   assert.doesNotMatch(await page.locator("#dash-needs").innerText(), /hand its screen back/);
 });
 
-test("5.6 Fullscreen, then Esc and Exit Fullscreen leave it", async () => {
+test("5.6 Fullscreen, then Esc and Exit Fullscreen leave it", { timeout: 60000 }, async () => {
   await page.locator(".side-agents a", { hasText: "Sky" }).click();
   const full = () => page.evaluate(() => !!document.fullscreenElement);
+  const win = () => app().evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isFullScreen());
+  await page.evaluate(() => document.addEventListener("keydown", (e) => (window.keys = [...(window.keys || []), e.key])));
   await page.locator('main [data-act="full"]').click();
   await until(full);
+  await page.waitForTimeout(1500);
+  it.note(`fullscreen on: page ${await full()} window ${await win()}`);
   await page.keyboard.press("Escape");
-  await until(async () => !(await full()), 5000);
+  const left = await until(async () => !(await full()), 10000).catch(() => false);
+  it.note(`after Esc: page ${await full()} window ${await win()} keys ${await page.evaluate(() => window.keys)}`);
+  assert.ok(left);
+  await until(async () => !(await win()), 10000);
   await page.locator('main [data-act="full"]').click();
   await until(full);
+  await page.waitForTimeout(1500);
   await page.locator('main .screen-bar [data-act="unfull"]').click();
-  await until(async () => !(await full()), 5000);
+  await until(async () => !(await full()), 10000);
+  await until(async () => !(await win()), 10000);
 });
 
 test("5.7 Dashboard lists the screen", async () => {

@@ -26,7 +26,7 @@ test(`4.3 Local Models gets Ollama and ${model}`, { timeout: 40 * 60000 }, async
   const tag = row.locator("input.tag");
   await tag.fill(model);
   await tag.blur();
-  const mine = page.locator('[data-models="local"] .row.model', { has: page.locator(`[data-model="${model}"]`) });
+  const mine = page.locator('[data-models="local"] .row.model', { has: page.locator(`input.tag[value="${model}"]`) });
   await mine.locator('button[data-act="pull"]').click();
   const at = Date.now();
   let last = "";
