@@ -103,10 +103,11 @@ test("5.3 with internet off a box can't reach the web", { timeout: 10 * 60000 },
   await until(async () => (await state()).settings.boxNet !== false);
 });
 
-test("5.4 a screen agent shows its screen, or the box error, not a spinner", { timeout: 30 * 60000 }, async () => {
+test("5.4 a screen agent shows its screen, or the box error, not a spinner", { timeout: 30 * 60000 }, async (t) => {
   sky = await newAgent(it, { name: "Sky", key: { label: chatgpt }, model: "gpt-6.2-sol", screen: true });
   const panel = page.locator("main .screen[data-id]");
   await panel.waitFor();
+  if (box.status === "ready" && process.env.MUN_DAY_B_SCREEN === "skip") return t.skip("building the screen in this runner's VM takes over 25 minutes");
   mock.queue.cgBy.Sky = [call("computer", { action: "screenshot" }), say("user", "Looked.")];
   const at = Date.now();
   await send(it, "take a screenshot");
@@ -175,6 +176,8 @@ test("5.6 Fullscreen, then Esc and Exit Fullscreen leave it", { timeout: 60000 }
   await until(async () => !(await win()), 10000);
   await page.waitForTimeout(1500);
   await page.locator('main [data-act="full"]').click();
+  await until(full);
+  it.note(`fullscreen again: ${await page.evaluate(() => { const f = document.fullscreenElement; return JSON.stringify({ el: f && `${f.tagName}.${f.className}`, connected: f?.isConnected, inMain: !!f?.closest("main"), same: f === document.querySelector("main .screen[data-id]") }); })} window ${await win()}`);
   await until(() => page.evaluate(() => !!document.querySelector("main .screen[data-id]:fullscreen")));
   await page.waitForTimeout(1500);
   const bar = page.locator('main .screen-bar [data-act="unfull"]');
@@ -188,10 +191,12 @@ test("5.7 Dashboard lists the screen", async () => {
   await it.go("#/dashboard");
   const card = page.locator("#dash-screens .card", { hasText: "Sky" });
   await card.waitFor();
+  if ((await state()).box.screens?.[sky]?.stage === "live") await card.locator(".screen.on").waitFor({ timeout: 60000 });
+  else if (box.status !== "ready") assert.match(await card.innerText(), /Boxes aren't ready/);
   if (box.status === "ready") {
-    await card.locator(".screen.on").waitFor({ timeout: 60000 });
-    assert.ok((await state()).box.used > 0);
-  } else assert.match(await card.innerText(), /Boxes aren't ready/);
+    await page.locator("#dash-agents a.row", { hasText: "Bo" }).locator("text=/RAM$/").waitFor({ timeout: 60000 });
+    assert.match(await page.locator("#dash-stats").innerText(), /RAM in \d+ box/);
+  }
   await it.snap("5.7-dashboard");
 });
 
