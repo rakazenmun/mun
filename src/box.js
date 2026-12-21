@@ -164,9 +164,14 @@ async function getLima() {
   }
   const file = path.join(os.tmpdir(), asset.name);
   fs.writeFileSync(file, Buffer.concat(parts));
-  fs.mkdirSync(lima, { recursive: true });
-  execFileSync("tar", ["-xzf", file, "-C", lima]);
+  // a crash mid unpack left a limactl that looked installed but couldn't start the vm
+  const next = lima + ".new";
+  fs.rmSync(next, { recursive: true, force: true });
+  fs.mkdirSync(next, { recursive: true });
+  execFileSync("tar", ["-xzf", file, "-C", next]);
   fs.rmSync(file, { force: true });
+  fs.rmSync(lima, { recursive: true, force: true });
+  fs.renameSync(next, lima);
 }
 
 async function startVm() {
