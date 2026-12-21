@@ -2,6 +2,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
+import { ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import crypto from "node:crypto";
 import * as store from "./store.js";
 import { send } from "./bus.js";
@@ -16,6 +17,8 @@ const verifiers = new Map();
 export function words(line) {
   return (String(line).match(/"[^"]*"|'[^']*'|\S+/g) || []).map((w) => w.replace(/^(["'])(.*)\1$/, "$2"));
 }
+
+const wait = () => Number(process.env.MUN_MCP_WAIT_MS) || 300000;
 
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
 
@@ -93,15 +96,15 @@ export async function connect(s, again) {
     if (s.url) {
       const oauth = !Object.keys(s.headers || {}).length;
       transport = new StreamableHTTPClientTransport(new URL(s.url), { requestInit: { headers: s.headers || {} }, ...(oauth ? { authProvider: signer(s, (u) => (signin = u), () => transport) } : {}) });
-      await client.connect(transport);
+      await client.connect(transport, { timeout: wait() });
     } else {
       const [command, ...args] = words(s.command);
       const env = getDefaultEnvironment();
       if (process.platform === "darwin") env.PATH = `${env.PATH}:/opt/homebrew/bin:/usr/local/bin`;
       for (const k of ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE"]) if (process.env[k]) env[k] = process.env[k];
-      await client.connect(new StdioClientTransport({ command, args, env: { ...env, ...s.env }, stderr: "ignore" }));
+      await client.connect(new StdioClientTransport({ command, args, env: { ...env, ...s.env }, stderr: "ignore" }), { timeout: wait() });
     }
-    const { tools } = await client.listTools();
+    const { tools } = await client.listTools(undefined, { timeout: wait() });
     live.set(s.id, { status: "on", client, tools });
   } catch (err) {
     client.close().catch(() => {});
@@ -111,9 +114,16 @@ export async function connect(s, again) {
       return connect(s, true);
     }
     if (err instanceof UnauthorizedError && signin) live.set(s.id, { status: "signin", signin });
-    else live.set(s.id, { status: "error", error: err.code === "ENOENT" ? `Couldn't find ${words(s.command)[0]}. Check that it's installed and on your PATH.` : err.message });
+    else live.set(s.id, { status: "error", error: plain(err, s) });
   }
   changed();
+}
+
+function plain(err, s) {
+  if (err.code === "ENOENT") return `Couldn't find ${words(s.command)[0]}. Check that it's installed and on your PATH.`;
+  if (err.code === ErrorCode.RequestTimeout) return `${s.name} took too long to start. Press Reconnect to try again.`;
+  if (err.code === ErrorCode.ConnectionClosed) return `${s.name} stopped before it was ready. Check the command and its settings, then press Reconnect.`;
+  return String(err.message).replace(/^MCP error -?\d+: /, "");
 }
 
 export function boot() {

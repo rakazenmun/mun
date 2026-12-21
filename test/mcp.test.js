@@ -120,3 +120,22 @@ test("a URL server that needs sign-in opens the browser, then keeps and refreshe
     web.server.close();
   }
 });
+
+test("a server that starts slowly gets a plain error and connects on Reconnect", async () => {
+  const script = path.resolve("test/files/slow-mcp.js");
+  process.env.MUN_MCP_WAIT_MS = "300";
+  try {
+    let s = (await api("POST", "/api/mcp", { name: "Slow", where: `${process.execPath} "${script}"`, env: "DELAY=3000" })).servers.find((s) => s.name === "Slow");
+    assert.equal(s.status, "error");
+    assert.match(s.error, /Slow took too long to start\. Press Reconnect/);
+    assert.doesNotMatch(s.error, /-32001|MCP error/);
+    process.env.MUN_MCP_WAIT_MS = "20000";
+    s = (await api("POST", `/api/mcp/${s.id}/retry`)).servers.find((s) => s.name === "Slow");
+    assert.deepEqual([s.status, s.tools], ["on", ["shout", "fail"]]);
+    const gone = (await api("POST", "/api/mcp", { name: "Quits", where: `${process.execPath} -e "process.exit(1)"` })).servers.find((s) => s.name === "Quits");
+    assert.equal(gone.status, "error");
+    assert.match(gone.error, /Quits stopped before it was ready/);
+  } finally {
+    delete process.env.MUN_MCP_WAIT_MS;
+  }
+});
