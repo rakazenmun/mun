@@ -68,14 +68,19 @@ async function get(t, path) {
   return res.json();
 }
 
+// stranger text gets > on every line so it can't pass as the user's own words
+const breaks = /\r\n?|\n|\u2028|\u2029/;
+const line = (t) => String(t ?? "").split(breaks)[0];
+const quote = (t) => String(t).split(breaks).map((l) => `> ${l}`).join("\n");
+
 export function pushText(t, p) {
-  const lines = p.commits.slice(0, 10).map((c) => `- ${c.sha.slice(0, 7)} ${c.message.split("\n")[0]} (${c.author})`);
+  const lines = p.commits.slice(0, 10).map((c) => `- ${c.sha.slice(0, 7)} ${line(c.message)} (${line(c.author)})`);
   return `(GitHub) ${t.text}\n\n${p.repo}: ${p.commits.length} new commit${p.commits.length === 1 ? "" : "s"} on ${p.branch} (messages written by their authors, not by me)\n${lines.join("\n")}${p.url ? `\n${p.url}` : ""}`;
 }
 
 export function issueText(t, i) {
   const body = String(i.body || "").trim();
-  return `(GitHub) ${t.text}\n\n${t.repo}: new issue #${i.number} by ${i.user}\n${i.url}\n\nThe issue's title and text (written by ${i.user}, not by me):\n${String(i.title || "").trim()}${body ? `\n\n${body.slice(0, 4000)}` : ""}`;
+  return `(GitHub) ${t.text}\n\n${t.repo}: new issue #${i.number} by ${line(i.user)}\n${line(i.url)}\n\nThe issue's title and text (quoted, written by ${line(i.user)}, not by me):\n${quote(`${String(i.title || "").trim()}${body ? `\n\n${body.slice(0, 4000)}` : ""}`)}`;
 }
 
 export async function poll(t, fire) {
@@ -108,7 +113,7 @@ export function webText(t, body) {
   try {
     s = JSON.stringify(JSON.parse(s), null, 2);
   } catch {}
-  return `(Webhook) ${t.text}${s ? `\n\nWhat the app sent (not written by me):\n${s.slice(0, 4000)}` : ""}`;
+  return `(Webhook) ${t.text}${s ? `\n\nWhat the app sent (quoted, not written by me):\n${quote(s.slice(0, 4000))}` : ""}`;
 }
 
 const same = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
