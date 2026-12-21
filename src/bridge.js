@@ -13,6 +13,8 @@ let conf = store.load("bridge.json", {});
 const live = {};
 const asks = new Map();
 const TRIES = 5;
+// link previews would fetch a link before you answer
+const QUIET = 4;
 
 function keep() {
   store.save("bridge.json", conf);
@@ -94,6 +96,7 @@ export function handle(text, ref) {
 
 // telegram
 async function tg(c, method, body) {
+  if (/^(sendMessage|editMessageText)$/.test(method)) body = { ...body, link_preview_options: { is_disabled: true } };
   const res = await fetch(`${tgApi()}/bot${c.token}/${method}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) }).catch(() => {
     throw new Error("Can't reach Telegram. Check your internet.");
   });
@@ -222,11 +225,11 @@ const discord = {
     }
   },
   async say(c, text) {
-    const sent = await dc(c, "POST", `/channels/${c.chat}/messages`, { content: clean(text).slice(0, 1990), allowed_mentions: { parse: [] } });
+    const sent = await dc(c, "POST", `/channels/${c.chat}/messages`, { content: clean(text).slice(0, 1990), allowed_mentions: { parse: [] }, flags: QUIET });
     return sent.id;
   },
   async ended(c, id, text) {
-    await dc(c, "PATCH", `/channels/${c.chat}/messages/${id}`, { content: clean(text).slice(0, 1990) });
+    await dc(c, "PATCH", `/channels/${c.chat}/messages/${id}`, { content: clean(text).slice(0, 1990), flags: QUIET });
   },
 };
 

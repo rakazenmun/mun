@@ -90,6 +90,7 @@ test("telegram pairs by code, routes messages and answers asks", async () => {
   await until(() => sent("/tg/", "Builder: All green"));
   send({ op: "chat", msg: { from: "Builder", to: "everyone", text: "Done for the room", project: "main" } });
   await until(() => sent("/tg/", "Builder: Done for the room"));
+  assert.equal(calls.filter((c) => c.url.endsWith("sendMessage")).every((c) => c.body.link_preview_options?.is_disabled === true), true);
 
   const answer = broker.ask(builder, { kind: "command", target: "rm -rf build", reason: "clean up" });
   await until(() => calls.some((c) => c.url.endsWith("sendMessage") && c.body.reply_markup && c.body.text.includes("rm -rf build")));
@@ -146,6 +147,7 @@ test("discord talks only to the owner by DM and takes typed answers", async () =
   dcQueue.push({ id: "21", content: "deny", author: { id: "111111111111111111" } });
   assert.equal(await answer, "deny");
   await until(() => calls.some((c) => c.method === "PATCH" && c.body.content.includes("Denied")));
+  assert.equal(calls.filter((c) => c.url.startsWith("/dc/channels/555/messages") && ["POST", "PATCH"].includes(c.method)).every((c) => c.body.flags === 4), true);
   await until(() => sent("/dc/", "Denied: Builder"));
 
   const plan = broker.ask(builder, { kind: "plan", target: "1. Fix it", detail: "1. Fix it" });
