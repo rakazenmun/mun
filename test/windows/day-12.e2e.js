@@ -318,6 +318,13 @@ test("12.7 a Screen agent shows its live screen, and Take Control, Hand Back and
     await until(() => page.evaluate(() => !!document.fullscreenElement));
     await page.evaluate(() => document.exitFullscreen());
     await until(() => page.evaluate(() => !document.fullscreenElement));
+  } catch (err) {
+    const journal = await page.evaluate(async () => {
+      const k = new URLSearchParams(location.search).get("k");
+      return (await (await fetch("/api/box/log", { headers: { "x-mun-token": k } })).json()).log;
+    });
+    console.log(journal.slice(-25).map((e) => `${e.kind}: ${e.text}\n${e.out}`).join("\n\n"));
+    throw err;
   } finally {
     await page.evaluate(async (id) => {
       const k = new URLSearchParams(location.search).get("k");

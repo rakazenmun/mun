@@ -34,6 +34,12 @@ jobs:
           if (Wait-Job $j -Timeout 60) { (Receive-Job $j) -replace "`0", "" } else { "wsl did not answer in 60s" }
           foreach ($f in "Microsoft-Windows-Subsystem-Linux", "VirtualMachinePlatform") { Get-WindowsOptionalFeature -Online -FeatureName $f | Format-Table FeatureName, State }
       - run: npm run test:day-12
+      - name: What the boxes said
+        if: failure()
+        shell: pwsh
+        run: |
+          wsl.exe -d Ubuntu -u root -- podman ps -a
+          foreach ($n in (wsl.exe -d Ubuntu -u root -- podman ps -a --format "{{.Names}}")) { "== $n"; wsl.exe -d Ubuntu -u root -- podman logs --tail 60 $n; wsl.exe -d Ubuntu -u root -- podman inspect --format "{{.State.ExitCode}} {{.State.OOMKilled}} {{.State.Error}}" $n }
       - if: always()
         uses: actions/upload-artifact@v4
         with:
