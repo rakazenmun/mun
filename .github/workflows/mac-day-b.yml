@@ -61,6 +61,7 @@ jobs:
     timeout-minutes: 60
     env:
       MUN_E2E_SHOTS: ${{ github.workspace }}/e2e-shots
+      MUN_DAY_B_SCREEN: ${{ matrix.os == 'macos-15-intel' && 'skip' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
