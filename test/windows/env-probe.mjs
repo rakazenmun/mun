@@ -4,38 +4,31 @@ import os from "node:os";
 import path from "node:path";
 
 const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "probe-"));
-const e = process.env;
-const pick = (...k) => Object.fromEntries(k.filter((x) => e[x] !== undefined).map((x) => [x, e[x]]));
-const now = { PATH: e.PATH, HOME: cwd, LANG: e.LANG || "en_US.UTF-8", TERM: "dumb", SystemRoot: e.SystemRoot, COMSPEC: e.COMSPEC };
-const sys = { ...now, ...pick("windir", "SystemDrive", "PATHEXT", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData", "CommonProgramFiles", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "OS") };
-const sets = {
-  now,
-  sys,
-  "sys+temp": { ...sys, ...pick("TEMP", "TMP") },
-  "sys+home": { ...sys, USERPROFILE: cwd, APPDATA: path.join(cwd, "AppData", "Roaming"), LOCALAPPDATA: path.join(cwd, "AppData", "Local"), TEMP: path.join(cwd, "AppData", "Local", "Temp"), TMP: path.join(cwd, "AppData", "Local", "Temp") },
-  "sys+realhome": { ...sys, ...pick("USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP") },
-  full: { ...e },
-};
-fs.mkdirSync(path.join(cwd, "AppData", "Local", "Temp"), { recursive: true });
-fs.mkdirSync(path.join(cwd, "AppData", "Roaming"), { recursive: true });
-const cmds = ['powershell -NoProfile -Command "Write-Output ok"', 'pwsh -NoProfile -Command "Write-Output ok"', "npm -v", "git --version", 'python -c "import tempfile;print(tempfile.gettempdir())"', 'node -e "console.log(require(\'os\').tmpdir())"'];
+const cmd = 'powershell -NoProfile -Command "Write-Output ok"';
 
-function run(cmd, env) {
+function time(env) {
   return new Promise((done) => {
     const t = Date.now();
     const c = spawn(cmd, { cwd, env, shell: true, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
-    let out = "";
-    c.stdout.on("data", (d) => (out += d));
-    c.stderr.on("data", (d) => (out += d));
     const timer = setTimeout(() => spawn("taskkill", ["/pid", String(c.pid), "/T", "/F"]), 45000);
-    c.on("close", (code) => {
+    c.on("close", () => {
       clearTimeout(timer);
-      done(`${String(Date.now() - t).padStart(6)}ms exit ${code} ${out.trim().replace(/\s+/g, " ").slice(0, 160)}`);
+      done(Date.now() - t);
     });
   });
 }
 
-for (const cmd of cmds) {
-  console.log(`\n${cmd}`);
-  for (const [name, env] of Object.entries(sets)) console.log(`  ${name.padEnd(13)} ${await run(cmd, env)}`);
+const full = { ...process.env };
+console.log(`full: ${await time(full)}ms`);
+const slow = [];
+for (const k of Object.keys(full).filter((k) => !/^(PATH|SystemRoot|COMSPEC)$/i.test(k))) {
+  const env = { ...full };
+  delete env[k];
+  const ms = await time(env);
+  if (ms > 3000) slow.push(k);
+  console.log(`without ${k}: ${ms}ms`);
 }
+const base = { PATH: full.PATH, HOME: cwd, LANG: "en_US.UTF-8", TERM: "dumb", SystemRoot: full.SystemRoot, COMSPEC: full.COMSPEC };
+console.log(`slow without: ${slow.join(", ")}`);
+console.log(`mun's env: ${await time(base)}ms`);
+console.log(`mun's env plus those: ${await time({ ...base, ...Object.fromEntries(slow.map((k) => [k, full[k]])) })}ms`);
