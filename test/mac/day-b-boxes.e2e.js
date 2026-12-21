@@ -194,7 +194,14 @@ test("5.7 Dashboard lists the screen", async () => {
   if ((await state()).box.screens?.[sky]?.stage === "live") await card.locator(".screen.on").waitFor({ timeout: 60000 });
   else if (box.status !== "ready") assert.match(await card.innerText(), /Boxes aren't ready/);
   if (box.status === "ready") {
-    await page.locator("#dash-agents a.row", { hasText: "Bo" }).locator("text=/RAM$/").waitFor({ timeout: 60000 });
+    const ram = page.locator("#dash-agents a.row", { hasText: "Bo" }).locator("text=/RAM$/");
+    await ram.waitFor({ timeout: 60000 }).catch(async () => {
+      const b = (await state()).box;
+      const log = (await it.api("GET", "/api/box/log")).log.filter((e) => /stats|ps /.test(e.text)).slice(-4);
+      it.note(`no box RAM: boxes ${JSON.stringify(b.boxes)} used ${b.used} vm ${b.vm}; log ${JSON.stringify(log)}`);
+      if (process.platform === "darwin") it.note(`stats: ${spawnSync(path.join(it.home, "lima", "bin", "limactl"), ["shell", "--workdir", "/", "mun", "nerdctl", "stats", "--no-stream", "--format", "{{.Name}}\t{{.MemUsage}}"], { encoding: "utf8", timeout: 60000 }).output.join(" ")}`);
+    });
+    await ram.waitFor({ timeout: 1000 });
     assert.match(await page.locator("#dash-stats").innerText(), /RAM in \d+ box/);
   }
   await it.snap("5.7-dashboard");
