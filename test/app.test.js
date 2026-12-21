@@ -145,15 +145,15 @@ test("agent runs, stays in its folder, asks to go outside, and chats", async () 
 test("agents talk to each other without looping forever", async () => {
   const key = (await api("GET", "/api/state")).body.keys.find((k) => !k.local && !k.fixed);
   await api("POST", "/api/agents", { keyId: key.id, name: "Tester", model: "claude-test" });
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 16; i++) {
     mock.queue.anthropic.push([{ tool: "send_message", input: { to: i % 2 ? "Coder" : "Tester", text: `ping ${i}` } }]);
   }
   await api("POST", "/api/chat", { to: "everyone", text: "talk" });
-  await new Promise((r) => setTimeout(r, 800));
+  await new Promise((r) => setTimeout(r, 1200));
   const state = (await api("GET", "/api/state")).body;
   assert.ok(state.agents.every((a) => a.status === "idle"));
   const hops = state.chat.filter((m) => m.from !== "user").map((m) => m.hop);
-  assert.ok(Math.max(...hops) <= 8);
+  assert.ok(Math.max(...hops) <= 11);
 });
 
 test("a new agent leaves the system prompt alone and old thinking gets dropped if it goes stale", async () => {

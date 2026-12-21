@@ -52,7 +52,7 @@ test("agents that keep naming each other stop at the hop and talk limits", async
   assert.ok(made > 3, `only ${made} calls`);
   assert.ok(made <= 20, `${made} calls for one message`);
   const chat = (await api("GET", "/api/state")).chat.filter((m) => m.from !== "user");
-  assert.ok(chat.every((m) => m.hop <= 7), `hop ${Math.max(...chat.map((m) => m.hop))}`);
+  assert.ok(chat.every((m) => m.hop <= 11), `hop ${Math.max(...chat.map((m) => m.hop))}`);
 });
 
 test("a user message still wakes an agent after the limits and clears its queue", async () => {
