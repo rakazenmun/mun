@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const real = fs.mkdtempSync(path.join(os.tmpdir(), "mun-real-"));
+const real = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-real-")));
 const link = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mun-link-")), "home");
 fs.symlinkSync(real, link);
 process.env.MUN_HOME = link;

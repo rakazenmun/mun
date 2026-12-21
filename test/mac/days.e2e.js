@@ -747,7 +747,7 @@ test("9.10 a repo that doesn't exist gets a trigger row", async () => {
 });
 
 test("9.4 and 9.5 a schedule runs on time, and a missed one runs when mun opens again", async () => {
-  const at = new Date(Date.now() + 60000);
+  const at = new Date(Date.now() + 90000);
   at.setSeconds(0, 0);
   const local = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   const hh = (d) => d.toTimeString().slice(0, 5);
@@ -758,8 +758,11 @@ test("9.4 and 9.5 a schedule runs on time, and a missed one runs when mun opens 
   await form.locator('input[name="at"]').fill(local(at));
   await form.locator('textarea[name="text"]').fill("say hi");
   await form.locator("button.blue").click();
-  await page.locator("#sheet").waitFor({ state: "hidden" });
-  await page.locator("main .ev-msg", { hasText: "Hi on time." }).waitFor({ timeout: 100000 });
+  await page.locator("#sheet").waitFor({ state: "hidden" }).catch(async (err) => {
+    console.log("schedule sheet:", await page.locator("#sheet").innerText(), await form.locator('input[name="at"]').inputValue(), local(at));
+    throw err;
+  });
+  await page.locator("main .ev-msg", { hasText: "Hi on time." }).waitFor({ timeout: 130000 });
   assert.match(await page.locator("main .ev-msg.mine").last().innerText(), /\(Scheduled\) say hi/);
   const soon = new Date(Date.now() + 60000);
   await page.locator('[data-act="add-schedule"]').click();
