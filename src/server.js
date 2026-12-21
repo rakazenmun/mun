@@ -87,10 +87,17 @@ export function start({ port = 4747 } = {}) {
   bridge.boot();
   const ready = plugins.boot().catch(() => {});
   setCap(store.settings().cap || 10);
-  const due = () => schedule.tick((s) => {
-    const r = agents.get(s.agentId);
-    if (r) agents.post({ from: "user", to: r.data.name, text: `(Scheduled) ${s.text}`, project: r.data.project || "main" });
-  });
+  const told = (err) => send({ op: "toast", text: clean(disk(err) || `A scheduled run or trigger couldn't start. ${err.message}`) });
+  const due = () => {
+    try {
+      schedule.tick((s) => {
+        const r = agents.get(s.agentId);
+        if (r) agents.post({ from: "user", to: r.data.name, text: `(Scheduled) ${s.text}`, project: r.data.project || "main" });
+      });
+    } catch (err) {
+      told(err);
+    }
+  };
   due();
   setInterval(due, 15000).unref();
   const fire = (t, text) => {
@@ -99,7 +106,7 @@ export function start({ port = 4747 } = {}) {
     agents.post({ from: "user", to: r.data.name, text, project: r.data.project || "main" });
     t.last = Date.now();
   };
-  const watch = () => trigger.tick(fire);
+  const watch = () => trigger.tick(fire).catch(told);
   setTimeout(watch, 3000).unref();
   setInterval(watch, 60000).unref();
 
