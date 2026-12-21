@@ -20,15 +20,16 @@ function time(env) {
 
 const full = { ...process.env };
 console.log(`full: ${await time(full)}ms`);
-const slow = [];
+const env = { ...full };
 for (const k of Object.keys(full).filter((k) => !/^(PATH|SystemRoot|COMSPEC)$/i.test(k))) {
-  const env = { ...full };
+  const v = env[k];
   delete env[k];
   const ms = await time(env);
-  if (ms > 3000) slow.push(k);
-  console.log(`without ${k}: ${ms}ms`);
+  if (ms > 3000) env[k] = v;
+  console.log(`${ms > 3000 ? "needs" : "drop "} ${k}: ${ms}ms`);
 }
 const base = { PATH: full.PATH, HOME: cwd, LANG: "en_US.UTF-8", TERM: "dumb", SystemRoot: full.SystemRoot, COMSPEC: full.COMSPEC };
-console.log(`slow without: ${slow.join(", ")}`);
+const kept = Object.keys(env).filter((k) => !(k in base));
+console.log(`kept: ${kept.join(", ")}`);
 console.log(`mun's env: ${await time(base)}ms`);
-console.log(`mun's env plus those: ${await time({ ...base, ...Object.fromEntries(slow.map((k) => [k, full[k]])) })}ms`);
+console.log(`mun's env plus kept: ${await time({ ...base, ...Object.fromEntries(kept.map((k) => [k, full[k]])) })}ms`);
