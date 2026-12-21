@@ -59,13 +59,11 @@ test(`4.3 a ${model} agent on the Local key writes a file with tools and costs $
   assert.equal(agent.provider, "ollama");
   assert.ok(agent.spent.input + agent.spent.output > 0);
   assert.equal(agent.spent.cost || 0, 0);
-  await it.go("#/keys");
-  const usage = page.locator('[data-usage="local"]');
-  await usage.waitFor();
-  assert.match(await usage.innerText(), /^Free · /);
-  const line = page.locator('section.group a.row', { hasText: "Qwen" });
-  assert.match(await line.innerText(), /Free · /);
-  assert.doesNotMatch(await line.innerText(), /\$/);
+  await it.go("#/agents");
+  const spent = page.locator(`[data-spent="${id}"]`);
+  await spent.waitFor();
+  assert.match(await spent.innerText(), /^Free · /);
+  assert.doesNotMatch(await spent.innerText(), /\$/);
 });
 
 test("the page threw no errors", () => {
