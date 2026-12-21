@@ -138,7 +138,8 @@ test("schedules pick the next time and send their message", async () => {
   assert.equal(schedules.length, 1);
   assert.equal((await api("GET", `/api/agents/${a.id}`)).schedules[0].text, "check the build");
   const ran = [];
-  schedule.tick((s) => ran.push(s.text), schedules[0].next);
+  const onDisk = () => JSON.parse(fs.readFileSync(path.join(home, "schedules.json"), "utf8")).find((s) => s.agentId === a.id).next;
+  schedule.tick((s) => ran.push(s.text) && assert.ok(onDisk() > schedules[0].next, "saved before it runs"), schedules[0].next);
   assert.deepEqual(ran, ["check the build"]);
   assert.ok(schedule.forAgent(a.id)[0].next > schedules[0].next);
   await api("POST", `/api/agents/${a.id}/schedules`, { text: "once", repeat: "once", at: new Date(Date.now() + 60000).toISOString() });

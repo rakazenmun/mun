@@ -28,7 +28,12 @@ const commit = (sha, message) => ({ sha, commit: { message, author: { name: "Ann
 
 test("polling fires on new commits and issues, not on the first look", async () => {
   const fired = [];
-  const fire = (t, text) => fired.push(text);
+  const fire = (t, text) => {
+    const saved = JSON.parse(fs.readFileSync(path.join(store.home, "triggers.json"), "utf8"))[0];
+    assert.equal(saved.seenSha, gh.commits[0].sha, "saved before it fires");
+    if (/new issue/.test(text)) assert.equal(saved.seenIssue, 5);
+    fired.push(text);
+  };
   trigger.add("a1", { repo: "https://github.com/me/app.git", on: ["push", "issue"], text: "Run the tests", token: "ghp_x" });
   const [t] = store.listTriggers();
   assert.equal(t.repo, "me/app");

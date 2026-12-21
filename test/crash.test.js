@@ -66,10 +66,17 @@ const alive = (pid) => {
   }
 };
 
+if (process.platform === "win32") process.exit(0);
+
 test.after(async () => {
   if (mun) await crash();
   mock.server.close();
 });
+
+const fake = `#!/usr/bin/env node
+const [host, port] = process.env.OLLAMA_HOST.split(":");
+require("http").createServer((q, s) => s.end(q.url === "/api/tags" ? '{"models":[]}' : '{"version":"0.0.1"}')).listen(Number(port), host);
+`;
 
 test("a crash mid reply leaves a note and the next message still works", async () => {
   await open();
@@ -117,6 +124,45 @@ test("a crash mid command kills the command when mun opens again", async () => {
   assert.match(cut.output, /closed before this finished/);
 });
 
+test("a crash while an ask is open drops the ask and marks the tool cut", async () => {
+  await api("PATCH", "/api/agents/a1", { full: false });
+  const outside = path.join(os.tmpdir(), `mun-crash-outside-${process.pid}.txt`);
+  mock.queue.ollama.push([{ tool: "write_file", input: { path: outside, content: "x", reason: "test" } }]);
+  await api("POST", "/api/chat", { to: "Doall", text: "write outside" });
+  await until(async () => (await api("GET", "/api/state")).requests.length === 1);
+  await crash();
+  await open();
+  const state = await api("GET", "/api/state");
+  assert.deepEqual(state.requests, []);
+  const a = await agent();
+  assert.equal(a.agent.status, "idle");
+  const cut = a.events.findLast((e) => e.type === "tool");
+  assert.equal(cut.name, "write_file");
+  assert.equal(cut.status, "failed");
+  assert.ok(a.events.at(-1).type === "error" && /closed while/.test(a.events.at(-1).text));
+  assert.ok(!fs.existsSync(outside));
+  await api("PATCH", "/api/agents/a1", { full: true });
+});
+
+test("a message queued while the agent worked comes back after a crash", async () => {
+  mock.queue.ollama.push([{ text: "busy" }, { wait: true }]);
+  await api("POST", "/api/chat", { to: "Doall", text: "long job" });
+  await until(() => mock.queue.live === 1);
+  await api("POST", "/api/chat", { to: "Doall", text: "also check the tests" });
+  await until(async () => (await agent()).agent.queued === 1);
+  await crash();
+  await open();
+  assert.equal((await agent()).agent.queued, 1);
+  const before = mock.seen.length;
+  mock.queue.ollama.push([{ tool: "send_message", input: { to: "user", text: "on it" } }], [{ text: "" }]);
+  await api("POST", "/api/agents/a1/retry");
+  await until(async () => (await agent()).events.some((e) => e.text === "on it"));
+  const sent = JSON.stringify(mock.seen.slice(before).find((x) => x.url === "/api/chat")?.body);
+  assert.match(sent, /long job/);
+  assert.match(sent, /also check the tests/);
+  assert.equal((await agent()).agent.queued, 0);
+});
+
 test("half written files don't stop mun from opening", async () => {
   await crash();
   const dir = path.join(home, "agents", "a1");
@@ -137,4 +183,29 @@ test("half written files don't stop mun from opening", async () => {
   await until(async () => (await agent()).events.some((e) => e.text === "back again"));
   await api("GET", "/api/agents/a1/log");
   await api("GET", "/api/agents/a1/runs");
+});
+
+test("ollama left running by a crash is picked up, not started twice", async () => {
+  await crash();
+  const bin = path.join(home, "ollama", "app", "ollama");
+  fs.mkdirSync(path.dirname(bin), { recursive: true });
+  fs.writeFileSync(bin, fake, { mode: 0o755 });
+  await open();
+  const first = await until(async () => {
+    const { local } = await api("GET", "/api/state");
+    return local.status === "running" && local.url;
+  });
+  const { pid } = JSON.parse(fs.readFileSync(path.join(home, "ollama-serve.json"), "utf8"));
+  await crash();
+  assert.ok(alive(pid), "ollama outlives the crash");
+  await open();
+  const again = await until(async () => {
+    const { local } = await api("GET", "/api/state");
+    return local.status === "running" && local.url;
+  });
+  assert.equal(again, first);
+  const serves = execFileSync("ps", ["-eo", "pid=,args="]).toString().split("\n").filter((l) => l.includes(bin) && !l.includes("ps -eo"));
+  assert.equal(serves.length, 1, serves.join("\n"));
+  await crash();
+  process.kill(pid);
 });

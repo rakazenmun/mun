@@ -120,3 +120,20 @@ test("local models download and run ollama with no setup", { skip: process.platf
   const route = await until(async () => (await api("GET", "/api/router")).body.log.at(-1));
   assert.equal(route.model, "granite4:3b");
 });
+
+test("a download a crash left whole unpacks without fetching it again", { skip: process.platform === "win32" }, async () => {
+  stop();
+  await until(async () => (await api("GET", "/api/state")).body.local.status === "off");
+  const dir = path.join(home, "ollama");
+  fs.rmSync(path.join(dir, "app"), { recursive: true, force: true });
+  fs.mkdirSync(path.join(dir, "app.new", "bin"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "app.new", "bin", "ollama"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, asset), tgz);
+  fs.writeFileSync(path.join(dir, asset + ".json"), JSON.stringify({ base: process.env.MUN_OLLAMA_RELEASE, tag: '"v1"', total: tgz.length }));
+  assert.equal((await api("GET", "/api/state")).body.local.installed, false);
+  const before = hits.filter((h) => h === "/" + asset).length;
+  await api("POST", "/api/keys/local/pull", { model: "tiny:1b" });
+  await until(async () => (await api("GET", "/api/state")).body.local.status === "running");
+  assert.equal(hits.filter((h) => h === "/" + asset).length, before);
+  assert.deepEqual(fs.readdirSync(dir), ["app"]);
+});
