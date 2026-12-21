@@ -58,14 +58,19 @@ async function get(t, path) {
   if (t.token) headers.authorization = `Bearer ${t.token}`;
   const etag = tags[t.id]?.[path];
   if (etag) headers["if-none-match"] = etag;
-  const res = await fetch(api() + path, { headers });
+  const res = await fetch(api() + path, { headers }).catch(() => {
+    throw new Error("Couldn't reach GitHub. mun tries again in a minute.");
+  });
   if (res.status === 304) return null;
   if (res.status === 404) throw new Error(t.token ? "GitHub can't find that repo with this token." : "GitHub can't find that repo. Private repos need a token.");
   if (res.status === 401) throw new Error("GitHub turned down the token.");
   if (res.status === 403 || res.status === 429) throw new Error("GitHub's rate limit was hit. A token raises it.");
   if (!res.ok) throw new Error(`GitHub answered ${res.status}.`);
+  const data = await res.json().catch(() => {
+    throw new Error("GitHub sent back something mun couldn't read. mun tries again in a minute.");
+  });
   (tags[t.id] ??= {})[path] = res.headers.get("etag");
-  return res.json();
+  return data;
 }
 
 // stranger text gets > on every line so it can't pass as the user's own words
