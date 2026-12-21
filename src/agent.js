@@ -35,31 +35,60 @@ function load(file, fallback) {
   }
 }
 
+// the last line is half there if mun was killed while adding it
+function lines(file, n) {
+  return load(file, "").split("\n").filter(Boolean).slice(-n).flatMap((l) => {
+    try {
+      return [JSON.parse(l)];
+    } catch {
+      return [];
+    }
+  });
+}
+
+function events(file, n) {
+  return [...new Map(lines(file, n).map((e) => [e.n, e])).values()].sort((a, b) => a.n - b.n);
+}
+
+const keep = (r, name, data) => store.write(path.join(r.dir, name), JSON.stringify(data));
+
 function make(data) {
   const dir = store.agentDir(data.id);
-  const lines = load(path.join(dir, "events.jsonl"), "").split("\n").filter(Boolean).slice(-500);
-  const all = [...new Map(lines.map((l) => JSON.parse(l)).map((e) => [e.n, e])).values()].sort((a, b) => a.n - b.n);
-  const events = all.slice(-400);
-  for (const e of events) if (e.type === "thinking" && !e.end) Object.assign(e, { end: e.at, cut: true });
+  const all = events(path.join(dir, "events.jsonl"), 500);
+  const shown = all.slice(-400);
+  for (const e of shown) if (e.type === "thinking" && !e.end) Object.assign(e, { end: e.at, cut: true });
   const r = {
     data,
     dir,
-    events,
-    history: JSON.parse(load(path.join(dir, "history.json"), "[]")),
-    marks: JSON.parse(load(path.join(dir, "marks.json"), "[]")),
-    inbox: [],
+    events: shown,
+    history: store.read(path.join(dir, "history.json"), []),
+    marks: store.read(path.join(dir, "marks.json"), []),
+    inbox: store.read(path.join(dir, "inbox.json"), []),
     status: "idle",
-    last: events.findLast((e) => e.type === "tool" || e.type === "msg")?.label || "",
+    last: shown.findLast((e) => e.type === "tool" || e.type === "msg")?.label || "",
     hop: 0,
     heard: [],
     running: false,
     abort: null,
     seq: all.at(-1)?.n || 0,
-    spend: JSON.parse(load(path.join(dir, "spend.json"), "null")) || { total: blank(), runs: [] },
-    calls: JSON.parse(load(path.join(dir, "calls.json"), "[]")),
+    spend: store.read(path.join(dir, "spend.json"), null) || { total: blank(), runs: [] },
+    calls: store.read(path.join(dir, "calls.json"), []),
   };
   runners.set(data.id, r);
+  recover(r);
   return r;
+}
+
+function recover(r) {
+  const cut = r.events.filter((e) => e.type === "tool" && ["running", "waiting"].includes(e.status));
+  for (const e of cut) {
+    Object.assign(e, { status: "failed", output: "mun closed before this finished." });
+    persist(r, e);
+  }
+  const mark = path.join(r.dir, "working");
+  if (!fs.existsSync(mark) && !cut.length) return;
+  fs.rmSync(mark, { force: true });
+  addEvent(r, { type: "error", text: `mun closed while ${r.data.name} was working. Press Retry to pick up where it stopped.` });
 }
 
 export function boot() {
@@ -135,8 +164,7 @@ export function calls(id) {
 
 export function runs(id) {
   const r = runners.get(id);
-  const lines = load(path.join(r.dir, "events.jsonl"), "").split("\n").filter(Boolean).slice(-3000);
-  const all = [...new Map(lines.map((l) => JSON.parse(l)).map((e) => [e.n, e])).values()].sort((a, b) => a.n - b.n);
+  const all = events(path.join(r.dir, "events.jsonl"), 3000);
   const out = [];
   let prev;
   for (const e of all) {
@@ -150,13 +178,17 @@ export function runs(id) {
 export function readLog(id) {
   const r = runners.get(id);
   const file = path.join(r.dir, "log.jsonl");
-  const lines = load(file, "").split("\n").filter(Boolean).slice(-1000);
-  return { file, log: lines.map((l) => JSON.parse(l)) };
+  return { file, log: lines(file, 1000) };
 }
 
 function saveHistory(r) {
-  fs.writeFileSync(path.join(r.dir, "history.json"), JSON.stringify(r.history));
-  fs.writeFileSync(path.join(r.dir, "marks.json"), JSON.stringify(r.marks));
+  keep(r, "history.json", r.history);
+  keep(r, "marks.json", r.marks);
+}
+
+function saveInbox(r) {
+  if (r.inbox.length) keep(r, "inbox.json", r.inbox);
+  else fs.rmSync(path.join(r.dir, "inbox.json"), { force: true });
 }
 
 // limits
@@ -203,7 +235,7 @@ function note(r, key, model, u, kind, sent, said = 0) {
   for (const k of Object.keys(parts)) costs[k] = !p ? null : ["think", "reply"].includes(k) ? (parts[k] * p[2]) / 1e6 : u.input ? (ins * sent[k]) / all : 0;
   r.calls.push({ at: Date.now(), kind, model, input: u.input, cached: u.cached || 0, output: u.output, cost: u.cost, parts, costs });
   if (r.calls.length > 200) r.calls.splice(0, r.calls.length - 200);
-  fs.writeFileSync(path.join(r.dir, "calls.json"), JSON.stringify(r.calls));
+  keep(r, "calls.json", r.calls);
   send({ op: "call", agentId: r.data.id, call: r.calls.at(-1) });
 }
 
@@ -221,7 +253,7 @@ function count(key, model, usage, r, main, kind, sent, said) {
     add(r.run, u);
     r.run.steps++;
   }
-  fs.writeFileSync(path.join(r.dir, "spend.json"), JSON.stringify(r.spend));
+  keep(r, "spend.json", r.spend);
   send({ op: "spend", agentId: r.data.id, spend: r.spend });
   near(r);
 }
@@ -412,6 +444,7 @@ function deliver(r, msg, quiet = false) {
   const files = save(r, msg);
   if (msg.from === "user") r.planned = false;
   r.inbox.push({ ...msg, files });
+  saveInbox(r);
   addEvent(r, { type: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text, files, msg: msg.id, ...(msg.debate && { debate: msg.debate }) });
   log(r, { kind: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text });
   for (const f of files) log(r, { kind: "file", text: `${f.name} (${size(f.size)}) from ${msg.from === "user" ? "you" : msg.from}`, output: f.path ? `Saved at ${path.join(r.data.folder, f.path)}` : "Shown to the model as an image." });
@@ -575,6 +608,7 @@ function inboxText(r) {
   r.ask = end.all ? end.id : null;
   r.hop = Math.max(...r.inbox.map((m) => m.hop), 0);
   r.inbox = [];
+  saveInbox(r);
   setStatus(r, r.status);
   if (now !== r.roster) {
     r.roster = now;
@@ -734,11 +768,11 @@ function board(p) {
 
 // memory
 export function notes(r) {
-  return JSON.parse(load(path.join(r.dir, "memory.json"), "[]"));
+  return store.read(path.join(r.dir, "memory.json"), []);
 }
 
 function setNotes(r, list) {
-  fs.writeFileSync(path.join(r.dir, "memory.json"), JSON.stringify(list));
+  keep(r, "memory.json", list);
   send({ op: "memory", agentId: r.data.id, notes: list });
   return list;
 }
@@ -910,6 +944,7 @@ export async function wake(r) {
   r.spend.runs.push(r.run);
   if (r.spend.runs.length > 50) r.spend.runs.splice(0, r.spend.runs.length - 50);
   r.running = true;
+  fs.writeFileSync(path.join(r.dir, "working"), "");
   r.room = false;
   r.abort = new AbortController();
   const signal = r.abort.signal;
@@ -989,6 +1024,7 @@ export async function wake(r) {
       if (due(r)) {
         shorten(r.history, key.provider === "ollama" ? r.marks.at(-1)?.at || 0 : r.history.length);
         take(r, api);
+        saveHistory(r);
       }
       r.again = false;
       let told = false;
@@ -1109,7 +1145,7 @@ export async function wake(r) {
             results.push({ id: call.id, name: call.name, output: blocked, isError: true });
             continue;
           }
-          const tool = addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || "", status: "running" }, true);
+          const tool = addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || "", status: "running" });
           ctx.tool = tool;
           try {
             const out = call.name.startsWith("mcp_") ? await mcpTool(r, call, ctx) : plugins.has(call.name) ? await plugins.call(r.data, call, ctx) : call.name === "make_agent" ? await helperTool(r, call.input, ctx) : call.name === "show_plan" ? await planTool(r, call.input, tool) : call.name.endsWith("_tasks") || call.name.endsWith("_task") ? taskTool(r, call.name, call.input) : ["remember", "forget"].includes(call.name) ? memoryTool(r, call.name, call.input) : await runTool(r.data, call.name, call.input, ctx);
@@ -1170,10 +1206,11 @@ export async function wake(r) {
     }
   } finally {
     r.running = false;
+    fs.rmSync(path.join(r.dir, "working"), { force: true });
     r.abort = null;
     r.run.end = Date.now();
     if (!r.run.steps) r.spend.runs.pop();
-    fs.writeFileSync(path.join(r.dir, "spend.json"), JSON.stringify(r.spend));
+    keep(r, "spend.json", r.spend);
     send({ op: "spend", agentId: r.data.id, spend: r.spend });
   }
 }
@@ -1198,12 +1235,13 @@ export async function rewind(id, n, text) {
   if (mark.last) r.history[mark.at - 1] = mark.last;
   r.marks = r.marks.filter((x) => x.at < mark.at);
   r.events = r.events.filter((e) => e.n < n);
-  fs.writeFileSync(path.join(r.dir, "events.jsonl"), r.events.map((e) => JSON.stringify(e) + "\n").join(""));
+  store.write(path.join(r.dir, "events.jsonl"), r.events.map((e) => JSON.stringify(e) + "\n").join(""));
   r.roster = null;
   saveHistory(r);
   log(r, { kind: "note", text: "You edited a message, so the chat went back to it." });
   send({ op: "cleared", agentId: id });
   r.inbox = mark.msgs.slice(0, mark.msgs.findIndex((m) => m.id === ev.msg));
+  saveInbox(r);
   const msg = { id: store.newId(), from: "user", to: ev.to, text: String(text).trim(), hop: 0, at: Date.now(), room: ev.to === "everyone", project: pid(r), files: ev.files || [] };
   store.pushChat(msg);
   send({ op: "chat", msg });
@@ -1216,6 +1254,7 @@ export function stop(id) {
   if (!r) return;
   if (r.running || r.paused) log(r, { kind: "note", text: "Stopped by the user." });
   r.inbox = [];
+  saveInbox(r);
   r.paused = false;
   r.heard = [];
   r.again = false;
@@ -1286,7 +1325,7 @@ export function clear(id) {
   r.marks = [];
   r.events = [];
   saveHistory(r);
-  fs.writeFileSync(path.join(r.dir, "events.jsonl"), "");
+  store.write(path.join(r.dir, "events.jsonl"), "");
   send({ op: "cleared", agentId: id });
 }
 
