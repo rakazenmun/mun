@@ -209,7 +209,7 @@ test("a key goes in and the home folder with spaces holds it", async () => {
   assert.ok(fs.existsSync(path.join(home, "keys.json")));
   if (process.platform !== "win32") assert.equal(fs.statSync(path.join(home, "keys.json")).mode & 0o077, 0);
   ada = await newAgent("Ada", { lead: true });
-  assert.ok((await folder(ada)).startsWith(home));
+  assert.ok(fs.realpathSync(await folder(ada)).startsWith(fs.realpathSync(home)));
 });
 
 test("2.1 new files show in the Folder box", async () => {
@@ -792,7 +792,10 @@ test("10.1 to 10.3 and 10.10 Telegram pairs, routes a phone message and disconne
   const row = page.locator("#bridge .row", { hasText: "Telegram" });
   const code = (await row.locator("b.mono").innerText()).replace("/start ", "");
   fake.tg.push({ update_id: 1, message: { text: `/start ${code}`, from: { id: 7, username: "ben" }, chat: { id: 70 } } });
-  await row.locator("span.muted", { hasText: "Talking to @ben through @mun_bot" }).waitFor();
+  await row.locator("span.muted", { hasText: "Talking to @ben through @mun_bot" }).waitFor().catch(async (err) => {
+    console.log("telegram row:", await row.innerText(), "code:", code, "calls:", JSON.stringify(fake.calls.slice(-6)));
+    throw err;
+  });
   mock.queue.by.Bo = [said("Hi from Bo to your phone.")];
   fake.tg.push({ update_id: 2, message: { text: "@Bo hi from my phone", from: { id: 7 }, chat: { id: 70 } } });
   await until(() => fake.calls.some((c) => c.url.endsWith("sendMessage") && JSON.stringify(c.body).includes("Hi from Bo to your phone.")), 20000);
