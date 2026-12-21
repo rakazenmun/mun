@@ -372,22 +372,28 @@ export async function runTool(agent, name, input, ctx) {
     return { output: `Done: ${what}. The screenshot follows, scaled to 1024x640; give x and y on the 1280x800 screen.`, label: what, image };
   }
 
-  let early = false;
-  if (name === "run_command" && box.on() && !["ready", "building"].includes(box.info().status)) {
-    const wait = box.ready().then(() => false, () => true);
-    early = await Promise.race([wait, new Promise((r) => setTimeout(r, 4000, true))]);
-  }
-
-  if (name === "run_command" && box.on() && !early && (!agent.full || input.where === "box")) {
-    const done = watch(agent);
-    const output = await box.run(agent, input.command, { signal: ctx.signal });
-    done(input.command);
-    return { output: `[box]\n${output}`, label: input.command, note: output.split("\n")[0], files: true };
-  }
-
   if (name === "run_command") {
-    const res = await ctx.ask({ kind: "command", target: input.command, reason: input.reason, detail: early ? "run this command on this computer while its box sets up" : "run this command" });
-    if (res !== "allow") throw new Error("The user denied this command.");
+    const boxed = box.on() && (!agent.full || input.where === "box");
+    let early = false;
+    if (boxed && !["ready", "building"].includes(box.info().status)) {
+      if (agent.full) await box.ready();
+      else early = await Promise.race([box.ready().then(() => false, () => true), new Promise((r) => setTimeout(r, 4000, true))]);
+    }
+    if (early) {
+      const res = await ctx.ask({ kind: "command", act: box.EARLY, target: input.command, reason: input.reason, detail: "run this command on this computer while its box sets up" });
+      if (res !== "allow") throw new Error("The user denied this command.");
+      early = box.info().status !== "ready";
+    }
+    if (boxed && !early) {
+      const done = watch(agent);
+      const output = await box.run(agent, input.command, { signal: ctx.signal });
+      done(input.command);
+      return { output: `[box]\n${output}`, label: input.command, note: output.split("\n")[0], files: true };
+    }
+    if (!early) {
+      const res = await ctx.ask({ kind: "command", target: input.command, reason: input.reason, detail: "run this command" });
+      if (res !== "allow") throw new Error("The user denied this command.");
+    }
     const done = watch(agent);
     const output = await run(input.command, folder, ctx.signal, agent.full);
     done(input.command);

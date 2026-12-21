@@ -20,6 +20,7 @@ let step = "";
 export const info = () => ({ ...state, on: on(), system: process.platform });
 export const on = () => store.settings().boxes === true;
 export const used = () => state.used + state.vm;
+export const EARLY = "box not ready";
 
 const journal = [];
 
