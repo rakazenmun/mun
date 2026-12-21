@@ -21,7 +21,7 @@ permissions:
 
 concurrency:
   group: mac-day-b-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   local:
@@ -73,6 +73,9 @@ jobs:
           sw_vers
           sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize kern.hv_support || true
           sysctl -a | grep -iE "machdep.cpu.features|vmx" | head -3 || true
+          curl -s -o /dev/null -w "lima release api %{http_code}\n" https://api.github.com/repos/lima-vm/lima/releases/latest
+          curl -s https://api.github.com/repos/lima-vm/lima/releases/latest | grep -E '"(tag_name|message)"|"name": "lima-' | head -8
+          curl -sI https://github.com/lima-vm/lima/releases/latest | grep -i "^location"
       - run: node --test test/mac/day-b-boxes.e2e.js
       - if: always()
         run: |
