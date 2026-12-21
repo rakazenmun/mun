@@ -133,6 +133,8 @@ function tidy(text) {
   }).join("\n");
 }
 
+const offline = (text) => /could not resolve|temporary failure resolving|no such host|network is unreachable|failed to fetch|dial tcp|i\/o timeout|tls handshake timeout/i.test(text);
+
 async function must(args, opts) {
   const res = await sh(args, opts);
   if (res.stopped) throw new Error("stopped");
@@ -231,9 +233,12 @@ async function build() {
   fs.writeFileSync(path.join(dir, "Dockerfile"), recipe);
   set({ status: "building", pct: null });
   try {
-    await must(["build", "-t", desk(), inside(dir)], { timeout: 1800000, signal: guard() });
+    const res = await sh(["build", "-t", desk(), inside(dir)], { timeout: 1800000, signal: guard() });
+    if (res.stopped) throw new Error("Building the screen took over 30 minutes, so mun stopped it.");
+    if (res.code !== 0 && offline(res.both)) throw new Error("The screen needs internet the first time, to download its desktop. Connect to the internet and open the screen again. After that it works offline.");
+    if (res.code !== 0) throw new Error(`mun couldn't build the screen image: ${tidy(res.both) || `exit code ${res.code}`}`);
   } catch (err) {
-    throw new Error(stopper?.signal.aborted ? "You cancelled building the screen." : `mun couldn't build the screen image: ${err.message}`);
+    throw new Error(stopper?.signal.aborted ? "You cancelled building the screen." : err.message);
   } finally {
     stopper = null;
     set({ status: "ready" });
