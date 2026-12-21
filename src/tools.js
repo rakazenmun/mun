@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { spawn, execFileSync } from "node:child_process";
+import { same } from "./procs.js";
 import { track, watch } from "./undo.js";
 import * as box from "./box.js";
 import * as docs from "./docs.js";
@@ -235,18 +236,12 @@ function note(child, on) {
   save("commands.json", [...jobs.values()]);
 }
 
-function startedAt(pid) {
-  if (process.platform === "win32") return Date.parse(execFileSync("powershell.exe", ["-NoProfile", "-Command", `(Get-Process -Id ${pid}).StartTime.ToUniversalTime().ToString('o')`], { windowsHide: true, timeout: 10000 }).toString().trim());
-  return Date.parse(execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], { env: { ...process.env, LC_ALL: "C" }, timeout: 10000 }).toString().trim());
-}
-
 export function sweep() {
   const left = load("commands.json", []);
   if (!left.length) return;
   for (const j of left) {
     try {
-      // a pid can be reused so only kill it if it started when mun ran the command
-      if (Math.abs(startedAt(j.pid) - j.at) > 3000) continue;
+      if (!same(j.pid, j.at)) continue;
       if (process.platform === "win32") execFileSync("taskkill", ["/pid", String(j.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
       else process.kill(-j.pid, "SIGKILL");
     } catch {}
