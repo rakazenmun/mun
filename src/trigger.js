@@ -88,12 +88,14 @@ export async function poll(t, fire) {
   if (t.on.includes("push")) {
     const list = await get(t, `/repos/${t.repo}/commits${q}`);
     if (list?.length) {
-      if (t.seenSha && list[0].sha !== t.seenSha) {
-        const at = list.findIndex((c) => c.sha === t.seenSha);
+      const was = t.seenSha;
+      // saved before it fires so a crash right after can't send the same commits twice
+      if (list[0].sha !== was) note(t, { seenSha: list[0].sha });
+      if (was && list[0].sha !== was) {
+        const at = list.findIndex((c) => c.sha === was);
         const fresh = (at < 0 ? list : list.slice(0, at)).reverse();
-        fire(t, pushText(t, { repo: t.repo, branch: t.branch || "the main branch", commits: fresh.map((c) => ({ sha: c.sha, message: c.commit.message, author: c.author?.login || c.commit.author?.name || "someone" })), url: `https://github.com/${t.repo}/compare/${t.seenSha.slice(0, 7)}...${list[0].sha.slice(0, 7)}` }));
+        fire(t, pushText(t, { repo: t.repo, branch: t.branch || "the main branch", commits: fresh.map((c) => ({ sha: c.sha, message: c.commit.message, author: c.author?.login || c.commit.author?.name || "someone" })), url: `https://github.com/${t.repo}/compare/${was.slice(0, 7)}...${list[0].sha.slice(0, 7)}` }));
       }
-      if (list[0].sha !== t.seenSha) note(t, { seenSha: list[0].sha });
     }
   }
   if (t.on.includes("issue")) {
@@ -101,8 +103,9 @@ export async function poll(t, fire) {
     const issues = (list || []).filter((i) => !i.pull_request);
     if (issues.length) {
       const top = Math.max(...issues.map((i) => i.number));
-      if (t.seenIssue != null) for (const i of issues.filter((i) => i.number > t.seenIssue).reverse()) fire(t, issueText(t, { number: i.number, title: i.title, body: i.body, user: i.user?.login || "someone", url: i.html_url }));
-      if (top !== t.seenIssue) note(t, { seenIssue: top });
+      const was = t.seenIssue;
+      if (top !== was) note(t, { seenIssue: top });
+      if (was != null) for (const i of issues.filter((i) => i.number > was).reverse()) fire(t, issueText(t, { number: i.number, title: i.title, body: i.body, user: i.user?.login || "someone", url: i.html_url }));
     } else if (list && t.seenIssue == null) note(t, { seenIssue: 0 });
   }
   if (t.error) note(t, { error: "" });
