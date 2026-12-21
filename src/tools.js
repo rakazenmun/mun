@@ -214,7 +214,7 @@ function walk(dir, base, depth, out) {
   }
   for (const it of items.sort((a, b) => a.name.localeCompare(b.name))) {
     if (it.name === "node_modules" || it.name === ".git") continue;
-    const rel = path.join(base, it.name);
+    const rel = base ? `${base}/${it.name}` : it.name;
     out.push(it.isDirectory() ? rel + "/" : rel);
     if (it.isDirectory() && depth > 0) walk(path.join(dir, it.name), rel, depth - 1, out);
   }
