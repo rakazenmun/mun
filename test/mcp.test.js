@@ -12,6 +12,8 @@ process.env.MUN_HOME = home;
 process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
 process.env.MUN_ANTHROPIC_URL = mock.url;
 const mcp = await import("../src/mcp.js");
+const store = await import("../src/store.js");
+const { clean } = await import("../src/bus.js");
 const { start } = await import("../src/server.js");
 const server = await start({ port: 0 });
 const base = `http://localhost:${server.address().port}`;
@@ -114,6 +116,7 @@ test("a URL server that needs sign-in opens the browser, then keeps and refreshe
     assert.equal(s.status, "on");
     assert.equal(web.seen.tokens, 2);
     assert.ok(web.seen.auth.includes("Bearer tok-2"));
+    assert.ok(store.secrets().includes("tok-2"));
     await api("DELETE", `/api/mcp/${s.id}`);
     assert.equal(JSON.parse(fs.readFileSync(path.join(home, "mcp-auth.json"), "utf8"))[s.id], undefined);
   } finally {
@@ -138,4 +141,14 @@ test("a server that starts slowly gets a plain error and connects on Reconnect",
   } finally {
     delete process.env.MUN_MCP_WAIT_MS;
   }
+});
+
+test("secret env values, headers and sign-in tokens of MCP servers are hidden from chat and shares", async () => {
+  const { servers } = await api("POST", "/api/mcp", { name: "Hidden", where: "http://127.0.0.1:9/mcp", headers: "Authorization: Bearer hdr-secret-value-2\nAccept: text/plain-long", env: "" });
+  const env = (await api("POST", "/api/mcp", { name: "Envy", where: "no-such-command-here", env: "GITHUB_TOKEN=ghx-secret-value-1\nMODE=plain-long-value" })).servers;
+  assert.equal(clean("a ghx-secret-value-1 b"), "a [key hidden] b");
+  assert.equal(clean("a hdr-secret-value-2 b"), "a [key hidden] b");
+  assert.equal(clean("plain-long-value text/plain-long"), "plain-long-value text/plain-long");
+  for (const s of [...servers, ...env].filter((s) => ["Hidden", "Envy"].includes(s.name))) await api("DELETE", `/api/mcp/${s.id}`);
+  assert.equal(clean("ghx-secret-value-1"), "ghx-secret-value-1");
 });

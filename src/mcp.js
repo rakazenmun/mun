@@ -20,6 +20,20 @@ export function words(line) {
 
 const wait = () => Number(process.env.MUN_MCP_WAIT_MS) || 300000;
 
+const secretish = /key|token|secret|pass|auth|cred|cookie|session/i;
+
+function hide() {
+  const out = [];
+  for (const s of servers) {
+    for (const [k, v] of Object.entries(s.headers || {})) if (secretish.test(k)) out.push(v, String(v).replace(/^(bearer|basic|token)\s+/i, ""));
+    for (const [k, v] of Object.entries(s.env || {})) if (secretish.test(k)) out.push(v);
+  }
+  for (const a of Object.values(auth)) out.push(a?.tokens?.access_token, a?.tokens?.refresh_token);
+  store.hide("mcp", out.filter(Boolean));
+}
+
+hide();
+
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
 
 export function list() {
@@ -41,6 +55,7 @@ export function setHome(url) {
 function keep(id, patch) {
   auth = { ...auth, [id]: { ...auth[id], ...patch } };
   store.save("mcp-auth.json", auth);
+  hide();
 }
 
 function signer(s, link, transport) {
@@ -149,6 +164,7 @@ export async function add(input) {
   const s = { id: store.newId(), name, env, headers, ...(/^https?:\/\//.test(where) ? { url: where } : { command: where }) };
   servers = [...servers, s];
   store.save("mcp.json", servers);
+  hide();
   await connect(s);
   return list();
 }
@@ -160,6 +176,7 @@ export function remove(id) {
   store.save("mcp.json", servers);
   delete auth[id];
   store.save("mcp-auth.json", auth);
+  hide();
   changed();
   return list();
 }
