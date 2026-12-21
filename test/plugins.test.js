@@ -88,6 +88,8 @@ test("a plugin shows its access before install and turns on after", async () => 
   assert.equal(look.body.plugin.name, "Kit");
   assert.ok(look.body.plugin.access.some((a) => a.id === "tools" && a.label === "Give your agents new tools"));
   assert.equal(look.body.update, false);
+  assert.equal(look.body.plugin.code, true);
+  assert.equal(look.body.plugin.page, true);
   const done = await api("POST", "/api/plugins/install", { stage: look.body.stage });
   assert.equal(done.body.on, true);
   assert.deepEqual(done.body.tools, ["kit_echo"]);
@@ -185,6 +187,9 @@ test("plugins install from a git URL and bad ones are refused", async () => {
   assert.equal(look.body.plugin.id, "from-git");
   await api("POST", "/api/plugins/install", { stage: look.body.stage });
   assert.ok((await api("GET", "/api/plugins")).body.plugins.some((x) => x.id === "from-git" && x.on));
+
+  assert.equal(look.body.plugin.code, false);
+  assert.equal(look.body.plugin.page, false);
 
   const bad = plugin({ "mun-plugin.json": { id: "bad", name: "Bad", web: "web.js", access: [] } });
   assert.match((await api("POST", "/api/plugins/inspect", { from: bad })).body.error, /has to list 'ui'/);

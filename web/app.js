@@ -1422,7 +1422,7 @@ function paintPanels(hash) {
 function pluginsHtml() {
   if (!app.plugins.length) return `<div class="row muted">No plugins yet.</div>`;
   return app.plugins.map((p) => `<div class="row plug"><span class="grow"><b>${esc(p.name)}</b> <span class="muted">${esc(p.version)}${p.author ? ` · ${esc(p.author)}` : ""}</span>${p.description ? `<br><span class="small">${esc(p.description)}</span>` : ""}
-    <span class="access">${p.access.length ? p.access.map((a) => `<span title="${esc(a.id)}">${esc(a.label)}</span>`).join("") : `<span>Needs no access</span>`}</span>${p.error ? `<span class="danger small">${esc(p.error)}</span>` : ""}</span>
+    <span class="access">${p.code || p.page ? `<span>${p.code ? "Runs its own code" : "Runs code in mun's window"}</span>` : ""}${p.access.length ? p.access.map((a) => `<span title="${esc(a.id)}">${esc(a.label)}</span>`).join("") : p.code || p.page ? "" : `<span>Needs no access</span>`}</span>${p.error ? `<span class="danger small">${esc(p.error)}</span>` : ""}</span>
     ${p.settings.length ? `<button class="btn small" data-act="plug-set" data-id="${p.id}">Settings</button>` : ""}${p.log.length ? `<button class="btn small" data-act="plug-log" data-id="${p.id}">Log</button>` : ""}<label class="check"><input type="checkbox" data-plug="${p.id}" ${p.on ? "checked" : ""}>On</label><button class="btn small" data-act="plug-drop" data-id="${p.id}">Remove</button></div>`).join("");
 }
 
@@ -1441,10 +1441,14 @@ function plugAddSheet() {
   </form>`);
 }
 
+function plugCan(p) {
+  return [...(p.code ? ["Run its own code on this computer, with the same access you have"] : []), ...(p.page ? ["Run code in mun's window that can do anything you can do in mun"] : []), ...p.access.map((a) => a.label)];
+}
+
 function plugReviewSheet(look) {
   const p = look.plugin;
   openSheet(`<h2>${look.update ? "Update" : "Add"} ${esc(p.name)}?</h2><p>${p.version ? `Version ${esc(p.version)}` : ""}${p.author ? ` · by ${esc(p.author)}` : ""}${p.description ? `<br>${esc(p.description)}` : ""}</p>
-  <label>It can</label><div class="list can">${p.access.length ? p.access.map((a) => `<div class="row">${esc(a.label)}</div>`).join("") : `<div class="row muted">Nothing beyond its own folder.</div>`}</div>
+  <label>It can</label><div class="list can">${plugCan(p).length ? plugCan(p).map((t) => `<div class="row">${esc(t)}</div>`).join("") : `<div class="row muted">Nothing beyond its own folder.</div>`}</div>
   <div class="muted small">Plugins run on this computer with full access, like any app you install. Only add ones you trust.</div>
   <div class="err" hidden></div>
   <div class="actions"><button type="button" class="btn" data-act="plug-cancel" data-stage="${look.stage}">Cancel</button><button class="btn blue" data-act="plug-install" data-stage="${look.stage}">${look.update ? "Update" : "Add Plugin"}</button></div>`);

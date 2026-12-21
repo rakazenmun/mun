@@ -70,7 +70,7 @@ function read(folder) {
 }
 
 function shown(m) {
-  return { id: m.id, name: m.name, version: String(m.version || ""), description: String(m.description || ""), author: String(m.author || ""), homepage: String(m.homepage || ""), access: m.access.map((a) => ({ id: a, label: access[a] })) };
+  return { id: m.id, name: m.name, version: String(m.version || ""), description: String(m.description || ""), author: String(m.author || ""), homepage: String(m.homepage || ""), access: m.access.map((a) => ({ id: a, label: access[a] })), code: !!m.main, page: !!m.web };
 }
 
 function installed() {
