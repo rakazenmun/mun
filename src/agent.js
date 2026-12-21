@@ -6,7 +6,7 @@ import { send, clean } from "./bus.js";
 import { tools, runTool, pack } from "./tools.js";
 import { provider } from "./providers/index.js";
 import * as plugins from "./plugins.js";
-import { explain } from "./errors.js";
+import { explain, disk } from "./errors.js";
 import { picks } from "./providers/ollama.js";
 import { calls as talksTo } from "../web/md.js";
 import { cost, price } from "./prices.js";
@@ -128,10 +128,22 @@ function setStatus(r, status) {
   send({ op: "agent", agent: summary(r) });
 }
 
+let warned = 0;
+function safe(fn) {
+  try {
+    fn();
+  } catch (err) {
+    if (!disk(err)) throw err;
+    if (Date.now() - warned < 60000) return;
+    warned = Date.now();
+    send({ op: "toast", text: disk(err) });
+  }
+}
+
 function persist(r, ev) {
   const keep = { ...ev };
   if (keep.output && keep.output.length > 4000) keep.output = keep.output.slice(0, 4000) + "…";
-  fs.appendFileSync(path.join(r.dir, "events.jsonl"), JSON.stringify(keep) + "\n");
+  safe(() => fs.appendFileSync(path.join(r.dir, "events.jsonl"), JSON.stringify(keep) + "\n"));
 }
 
 function addEvent(r, ev, open = false) {
@@ -154,7 +166,7 @@ function log(r, entry) {
   const line = { at: Date.now(), ...entry };
   if (line.text?.length > 2000) line.text = line.text.slice(0, 2000) + "…";
   if (line.output?.length > 600) line.output = line.output.slice(0, 600) + "…";
-  fs.appendFileSync(path.join(r.dir, "log.jsonl"), JSON.stringify(line) + "\n");
+  safe(() => fs.appendFileSync(path.join(r.dir, "log.jsonl"), JSON.stringify(line) + "\n"));
   send({ op: "log", agentId: r.data.id, entry: line });
 }
 
@@ -235,7 +247,7 @@ function note(r, key, model, u, kind, sent, said = 0) {
   for (const k of Object.keys(parts)) costs[k] = !p ? null : ["think", "reply"].includes(k) ? (parts[k] * p[2]) / 1e6 : u.input ? (ins * sent[k]) / all : 0;
   r.calls.push({ at: Date.now(), kind, model, input: u.input, cached: u.cached || 0, output: u.output, cost: u.cost, parts, costs });
   if (r.calls.length > 200) r.calls.splice(0, r.calls.length - 200);
-  keep(r, "calls.json", r.calls);
+  safe(() => keep(r, "calls.json", r.calls));
   send({ op: "call", agentId: r.data.id, call: r.calls.at(-1) });
 }
 
@@ -253,7 +265,7 @@ function count(key, model, usage, r, main, kind, sent, said) {
     add(r.run, u);
     r.run.steps++;
   }
-  keep(r, "spend.json", r.spend);
+  safe(() => keep(r, "spend.json", r.spend));
   send({ op: "spend", agentId: r.data.id, spend: r.spend });
   near(r);
 }
@@ -1120,7 +1132,7 @@ export async function wake(r) {
               told = true;
               r.last = `message to ${who(to, pid(r)) === "user" ? "you" : who(to, pid(r))}`;
             } catch (err) {
-              addEvent(r, { type: "error", text: clean(err.message) });
+              addEvent(r, { type: "error", text: clean(disk(err) || err.message) });
               log(r, { kind: "error", text: clean(err.message) });
               results.push({ id: call.id, name: call.name, output: clean(err.message), isError: true });
             }
@@ -1188,7 +1200,7 @@ export async function wake(r) {
     if (open) updateEvent(r, Object.assign(open, { end: Date.now(), cut: true }));
     const got = new Set(results.map((x) => x.id));
     if (waiting.length) api.addResults(r.history, [...results, ...waiting.filter((c) => !got.has(c.id)).map((c) => ({ id: c.id, name: c.name, output: "Stopped before this ran.", isError: true }))]);
-    saveHistory(r);
+    safe(() => saveHistory(r));
     if (signal.aborted) {
       addEvent(r, { type: "note", text: "Stopped." });
       setStatus(r, "idle");
@@ -1210,7 +1222,7 @@ export async function wake(r) {
     r.abort = null;
     r.run.end = Date.now();
     if (!r.run.steps) r.spend.runs.pop();
-    keep(r, "spend.json", r.spend);
+    safe(() => keep(r, "spend.json", r.spend));
     send({ op: "spend", agentId: r.data.id, spend: r.spend });
   }
 }

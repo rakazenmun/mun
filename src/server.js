@@ -22,7 +22,7 @@ import * as box from "./box.js";
 import * as demo from "./demo.js";
 import { pull } from "./pull.js";
 import { bus, clean, send } from "./bus.js";
-import { explain } from "./errors.js";
+import { explain, disk } from "./errors.js";
 import * as chatgpt from "./chatgpt.js";
 import { tree, sweep } from "./tools.js";
 import { provider, providers, extraNames } from "./providers/index.js";
@@ -463,7 +463,7 @@ export function start({ port = 4747 } = {}) {
         const out = await route[2](b, ...url.pathname.match(route[1]).slice(1));
         return json(res, 200, out ?? {});
       } catch (err) {
-        return json(res, 400, { error: clean(err.message) });
+        return json(res, 400, { error: clean(disk(err) || err.message) });
       }
     }
 
