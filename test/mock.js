@@ -12,7 +12,7 @@ function idToken(claims) {
 
 export function mockServer() {
   const seen = [];
-  const queue = { chatgpt: [], cgBy: {}, siwc: {}, anthropic: [], openai: [], gemini: [], ollama: [], by: {}, check: () => "NO", tags: ["qwen3:8b", "tiny:1b"], caps: { "tiny:1b": ["completion"] } };
+  const queue = { fail: {}, chatgpt: [], cgBy: {}, siwc: {}, anthropic: [], openai: [], gemini: [], ollama: [], by: {}, check: () => "NO", tags: ["qwen3:8b", "tiny:1b"], caps: { "tiny:1b": ["completion"] } };
 
   const sse = (res, events) => {
     res.writeHead(200, { "content-type": "text/event-stream" });
@@ -29,6 +29,12 @@ export function mockServer() {
       seen.push({ url: req.url, headers: req.headers, body });
       const url = `http://127.0.0.1:${server.address().port}`;
       const json = (code, o) => res.writeHead(code, { "content-type": "application/json" }).end(JSON.stringify(o));
+      const who = req.url.startsWith("/v1/messages") ? "anthropic" : req.url.startsWith("/oa/responses") ? "openai" : req.url === "/cg/responses" ? "chatgpt" : /:(stream)?generateContent/i.test(req.url) ? "gemini" : req.url === "/api/chat" ? "ollama" : "";
+      const f = who && queue.fail[who];
+      if (f) {
+        queue.failed = (queue.failed || 0) + 1;
+        return fault(res, typeof f === "function" ? f(body) : f, who);
+      }
       if (req.url === "/.well-known/openid-configuration") return json(200, { issuer: url, token_endpoint: url + "/api/accounts/oauth/token", jwks_uri: url + "/jwks", revocation_endpoint: url + "/api/accounts/oauth/revoke" });
       if (req.url === "/jwks") return json(200, { keys: [jwk] });
       if (req.url === "/api/accounts/oauth/revoke") return res.writeHead(200).end();
@@ -175,6 +181,38 @@ export function mockServer() {
   });
 
   return new Promise((done) => server.listen(0, "127.0.0.1", () => done({ server, seen, queue, url: `http://127.0.0.1:${server.address().port}` })));
+}
+
+const kinds = { 400: ["invalid_request_error", "INVALID_ARGUMENT"], 401: ["authentication_error", "UNAUTHENTICATED"], 403: ["permission_error", "PERMISSION_DENIED"], 404: ["not_found_error", "NOT_FOUND"], 413: ["request_too_large", "INVALID_ARGUMENT"], 429: ["rate_limit_error", "RESOURCE_EXHAUSTED"], 500: ["api_error", "INTERNAL"], 503: ["overloaded_error", "UNAVAILABLE"], 529: ["overloaded_error", "UNAVAILABLE"] };
+
+function errorBody(who, status, message) {
+  const [type, word] = kinds[status] || ["api_error", "UNKNOWN"];
+  if (who === "anthropic") return { type: "error", error: { type, message } };
+  if (who === "gemini") return { error: { code: status, message, status: word } };
+  if (who === "ollama") return { error: message };
+  return { error: { message, type, code: null, param: null } };
+}
+
+const partial = {
+  anthropic: 'event: message_start\ndata: {"type":"message_start","message":{"id":"m","type":"message","role":"assistant","model":"claude-test","content":[],"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":0}}}\n\nevent: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}\n\nevent: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Half a rep"}}\n\n',
+  openai: 'event: response.output_item.added\ndata: {"type":"response.output_item.added","item":{}}\n\nevent: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"Half a rep"}\n\n',
+  gemini: 'data: {"candidates":[{"content":{"role":"model","parts":[{"text":"Half a rep"}]}}]}\n\n',
+  ollama: '{"message":{"role":"assistant","content":"Half a rep"},"done":false}\n',
+};
+partial.chatgpt = partial.openai;
+
+function fault(res, f, who) {
+  if (f.hang) return;
+  const type = who === "ollama" ? "application/x-ndjson" : "text/event-stream";
+  if (f.cut) {
+    res.writeHead(200, { "content-type": type });
+    res.write(partial[who]);
+    return setTimeout(() => res.destroy(), 20);
+  }
+  if (f.empty) return res.writeHead(200, { "content-type": type }).end();
+  if (f.junk !== undefined) return res.writeHead(f.status || 200, { "content-type": f.type || type }).end(f.junk);
+  res.writeHead(f.status, { "content-type": "application/json", "x-should-retry": "false", ...f.headers });
+  res.end(JSON.stringify(f.body ?? errorBody(who, f.status, f.message || "Something broke.")));
 }
 
 function anthropicEvents(blocks) {
