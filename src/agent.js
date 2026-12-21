@@ -54,7 +54,7 @@ const keep = (r, name, data) => store.write(path.join(r.dir, name), JSON.stringi
 
 function make(data) {
   const dir = store.agentDir(data.id);
-  const all = events(path.join(dir, "events.jsonl"), 500);
+  const all = events(path.join(dir, "events.jsonl"), 800);
   const shown = all.slice(-400);
   for (const e of shown) if (e.type === "thinking" && !e.end) Object.assign(e, { end: e.at, cut: true });
   const r = {
