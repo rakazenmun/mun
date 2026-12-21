@@ -274,6 +274,14 @@ test("12.6 uname -a in a box says Linux", { skip: again ? "second start" : proce
   log.push(`uname -a\n${out}`);
   assert.match(out, /^\[box\]/);
   assert.match(out, /Linux/);
+  const cmd = `echo "home=$HOME at $(pwd)"; echo 'a  b' "c\\"d"`;
+  mock.queue.cgBy.Ada = [call("run_command", { command: cmd, reason: "check quoting in the box" }), say("user", "Checked quoting in the box.")];
+  await tell("check quoting in the box");
+  await page.locator("main .ev-msg", { hasText: "Checked quoting in the box." }).waitFor({ timeout: 120000 });
+  const said = lastOutput();
+  log.push(`${cmd}\n${said}`);
+  assert.match(said, /home=\/work at \/work/);
+  assert.match(said, /a {2}b c"d/);
 });
 
 test("12.7 a Screen agent shows its live screen, and Take Control, Hand Back and Fullscreen work", { skip: again ? "second start" : process.env.MUN_DAY12_BOXES !== "1" && "set MUN_DAY12_BOXES=1 to try boxes", timeout: 1500000 }, async (t) => {
