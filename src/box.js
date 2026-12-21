@@ -292,7 +292,7 @@ async function rows(agent) {
 }
 
 async function start(agent) {
-  if (process.platform === "darwin" && !agent.folder.startsWith(os.homedir())) throw new Error("On a Mac, boxes can only use folders inside your home folder.");
+  if (process.platform === "darwin" && !process.env.MUN_BOX_ENGINE && !agent.folder.startsWith(os.homedir())) throw new Error("On a Mac, boxes can only use folders inside your home folder.");
   await ready();
   const want = name(agent);
   const all = await rows(agent);
