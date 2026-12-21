@@ -252,7 +252,8 @@ export function sweep() {
 function run(command, cwd, signal, full) {
   return new Promise((done) => {
     let env = { PATH: process.env.PATH, HOME: cwd, LANG: process.env.LANG || "en_US.UTF-8", TERM: "dumb" };
-    if (process.platform === "win32") Object.assign(env, { SystemRoot: process.env.SystemRoot, COMSPEC: process.env.COMSPEC });
+    // windows powershell takes about 20s to start without psmodulepath
+    if (process.platform === "win32") Object.assign(env, { SystemRoot: process.env.SystemRoot, COMSPEC: process.env.COMSPEC, PSModulePath: process.env.PSModulePath });
     if (full) env = { ...process.env, TERM: "dumb" };
     const win = process.platform === "win32";
     const child = spawn(command, { cwd, env, shell: true, detached: !win, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
