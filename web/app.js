@@ -2700,6 +2700,7 @@ document.addEventListener("keydown", (ev) => {
     ev.target.form.requestSubmit();
   }
   if (ev.key === "Escape" && !sheet.hidden && !sheet.dataset.req) closeSheet();
+  if (ev.key === "Escape" && document.fullscreenElement && !ev.target.matches?.(".screen.held")) document.exitFullscreen().catch(() => {});
   if (app.replay && app.view?.endsWith("/replay") && sheet.hidden && ["ArrowLeft", "ArrowRight"].includes(ev.key) && !ev.target.matches("input, select, textarea")) {
     stopPlay();
     showStep(app.replay.step + (ev.key === "ArrowRight" ? 1 : -1));
