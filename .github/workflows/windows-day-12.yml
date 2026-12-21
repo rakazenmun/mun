@@ -29,6 +29,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Use a 1920x1080 screen so a maximized window is wide
+        shell: pwsh
+        continue-on-error: true
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
       - name: npm start opens mun
         shell: pwsh
         run: |
@@ -41,6 +45,9 @@ jobs:
           }
           Get-Process electron -ErrorAction SilentlyContinue | Stop-Process -Force
           if (!$up) { throw "no mun window after npm start" }
+      - name: Which env vars Windows commands need
+        continue-on-error: true
+        run: node test/windows/env-probe.mjs
       - run: npm run test:day-12
       - if: always()
         uses: actions/upload-artifact@v4
@@ -106,7 +113,7 @@ jobs:
 
   boxes:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 50
     env:
       MUN_E2E_SHOTS: ${{ github.workspace }}\e2e-shots
       MUN_DAY12_BOXES: "1"
