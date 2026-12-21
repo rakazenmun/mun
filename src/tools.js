@@ -255,7 +255,7 @@ function run(command, cwd, signal, full) {
     if (process.platform === "win32") Object.assign(env, { SystemRoot: process.env.SystemRoot, COMSPEC: process.env.COMSPEC });
     if (full) env = { ...process.env, TERM: "dumb" };
     const win = process.platform === "win32";
-    const child = spawn(command, { cwd, env, shell: true, detached: !win, windowsHide: true });
+    const child = spawn(command, { cwd, env, shell: true, detached: !win, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
     if (child.pid) note(child, true);
     const kill = () => {
       try {
