@@ -173,8 +173,9 @@ test("5.6 Fullscreen, then Esc and Exit Fullscreen leave it", { timeout: 60000 }
   it.note(`after Esc: page ${await full()} window ${await win()} keys ${await page.evaluate(() => window.keys)}`);
   assert.ok(left);
   await until(async () => !(await win()), 10000);
+  await page.waitForTimeout(1500);
   await page.locator('main [data-act="full"]').click();
-  await until(full);
+  await until(() => page.evaluate(() => !!document.querySelector("main .screen[data-id]:fullscreen")));
   await page.waitForTimeout(1500);
   const bar = page.locator('main .screen-bar [data-act="unfull"]');
   it.note(`exit button: ${await bar.evaluate((b) => JSON.stringify({ bar: getComputedStyle(b.parentElement).display, at: b.getBoundingClientRect(), full: b.closest(".screen").matches(":fullscreen"), w: innerWidth, h: innerHeight }))}`);
