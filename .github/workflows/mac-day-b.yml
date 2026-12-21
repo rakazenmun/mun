@@ -1,0 +1,87 @@
+name: mac day b
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - src/box.js
+      - src/local.js
+      - src/providers/ollama.js
+      - test/mac/**
+      - .github/workflows/mac-day-b.yml
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Local model for 4.3
+        required: false
+        default: qwen3:4b
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-day-b-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  local:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      MUN_E2E_SHOTS: ${{ github.workspace }}/e2e-shots
+      MUN_LOCAL_MODEL: ${{ inputs.model || 'qwen3:4b' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Runner
+        run: |
+          sw_vers
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize kern.hv_support || true
+          system_profiler SPDisplaysDataType | grep -E "Chipset|Metal" || true
+      - run: node --test test/mac/day-b-local.e2e.js
+      - if: always()
+        run: cat e2e-shots/*.txt >> "$GITHUB_STEP_SUMMARY" || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-day-b-local
+          path: e2e-shots
+          if-no-files-found: ignore
+
+  boxes:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      MUN_E2E_SHOTS: ${{ github.workspace }}/e2e-shots
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Runner
+        run: |
+          sw_vers
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize kern.hv_support || true
+          sysctl -a | grep -iE "machdep.cpu.features|vmx" | head -3 || true
+      - run: node --test test/mac/day-b-boxes.e2e.js
+      - if: always()
+        run: |
+          echo "### ${{ matrix.os }}" >> "$GITHUB_STEP_SUMMARY"
+          cat e2e-shots/*.txt >> "$GITHUB_STEP_SUMMARY" || true
+          ls ~/.lima/mun 2>/dev/null && tail -n 40 ~/.lima/mun/ha.stderr.log || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-day-b-boxes-${{ matrix.os }}
+          path: e2e-shots
+          if-no-files-found: ignore
