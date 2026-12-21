@@ -259,6 +259,58 @@ test("12.5 turning boxes on sets them up or says plainly what to do", { skip: ag
   if (state.status === "error") assert.match(state.error, /^Boxes aren't ready\./);
 });
 
+const boxes = () => page.evaluate(async () => {
+  const k = new URLSearchParams(location.search).get("k");
+  return (await (await fetch("/api/state", { headers: { "x-mun-token": k } })).json()).box;
+});
+
+test("12.6 uname -a in a box says Linux", { skip: again ? "second start" : process.env.MUN_DAY12_BOXES !== "1" && "set MUN_DAY12_BOXES=1 to try boxes", timeout: 600000 }, async (t) => {
+  if ((await boxes()).status !== "ready") return t.skip("boxes aren't ready on this runner");
+  await go(`#/agent/${ada}`);
+  mock.queue.cgBy.Ada = [call("run_command", { command: "uname -a", reason: "check the box" }), say("user", "Ran uname in the box.")];
+  await tell("run uname -a");
+  await page.locator("main .ev-msg", { hasText: "Ran uname in the box." }).waitFor({ timeout: 540000 });
+  const out = lastOutput();
+  log.push(`uname -a\n${out}`);
+  assert.match(out, /^\[box\]/);
+  assert.match(out, /Linux/);
+});
+
+test("12.7 a Screen agent shows its live screen, and Take Control, Hand Back and Fullscreen work", { skip: again ? "second start" : process.env.MUN_DAY12_BOXES !== "1" && "set MUN_DAY12_BOXES=1 to try boxes", timeout: 1500000 }, async (t) => {
+  if ((await boxes()).status !== "ready") return t.skip("boxes aren't ready on this runner");
+  await go("#/agents");
+  await page.locator('.head [data-act="add-agent"]').click();
+  const form = page.locator('#sheet form[data-form="agent"]');
+  await form.locator('select[name="keyId"]').selectOption({ label: "ben@example.com · ChatGPT" });
+  await form.locator('input[name="name"]').fill("Scr");
+  await form.locator('input[name="model"]').fill("gpt-6.2-sol");
+  await form.locator('input[name="screen"]').setChecked(true);
+  await form.locator("button.blue").click();
+  await page.locator("#sheet").waitFor({ state: "hidden" });
+  await page.locator(".side-agents", { hasText: "Scr" }).click();
+  await page.locator("main h1", { hasText: "Scr" }).waitFor();
+  const screen = page.locator(".screen[data-id]");
+  await screen.waitFor();
+  const end = Date.now() + 1400000;
+  while (!(await screen.evaluate((el) => el.classList.contains("on")))) {
+    const b = await boxes();
+    const s = Object.values(b.screens || {})[0];
+    if (s?.stage === "error" || b.status === "error") assert.fail(s?.error || b.error);
+    assert.ok(Date.now() < end, `screen still at ${s?.stage || b.status}`);
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+  await until(() => screen.locator("img").evaluate((img) => img.naturalWidth > 0), 60000);
+  await snap("12.7-screen");
+  await page.locator('.screen-tools [data-act="screen"][data-on="1"]').click();
+  await page.locator(".screen.held").waitFor();
+  await page.locator('.screen-tools [data-act="screen"][data-on="0"]').click();
+  await page.locator(".screen.held").waitFor({ state: "detached" });
+  await page.locator('.screen-tools [data-act="full"]').click();
+  await until(() => page.evaluate(() => !!document.fullscreenElement));
+  await page.evaluate(() => document.exitFullscreen());
+  await until(() => page.evaluate(() => !document.fullscreenElement));
+});
+
 test("12.10 Ctrl+K opens the palette", { skip: again && "second start" }, async () => {
   await go(`#/agent/${ada}`);
   await page.locator("main h1", { hasText: "Ada" }).waitFor();
