@@ -38,7 +38,10 @@ function look(full, id) {
   const sha = crypto.createHash("sha256").update(data).digest("hex");
   if (id) {
     const blob = path.join(where(id), "blobs", sha);
-    if (!fs.existsSync(blob)) fs.writeFileSync(blob, data, { mode: 0o600 });
+    if (!fs.existsSync(blob)) {
+      fs.writeFileSync(blob + ".tmp", data, { mode: 0o600 });
+      fs.renameSync(blob + ".tmp", blob);
+    }
   }
   return sha;
 }
