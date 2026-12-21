@@ -416,7 +416,9 @@ export function file(id, rel) {
   const p = live.get(id);
   if (!p || !(p.m.access.includes("ui") || p.m.access.includes("theme"))) return null;
   const full = inside(p.dir, rel);
-  return full && fs.existsSync(full) && fs.statSync(full).isFile() ? full : null;
+  if (!full || !fs.existsSync(full)) return null;
+  const real = fs.realpathSync(full);
+  return inside(fs.realpathSync(p.dir), real) && fs.statSync(real).isFile() ? real : null;
 }
 
 export async function route(id, method, sub, body, query) {

@@ -99,11 +99,22 @@ test("a plugin shows its access before install and turns on after", async () => 
 });
 
 test("a plugin serves its own files and routes", async () => {
-  assert.equal((await fetch(`${base}/plugins/kit/web.js`)).status, 200);
-  assert.equal((await fetch(`${base}/plugins/kit/%2e%2e%2fplugins.json`)).status, 404);
+  const cookie = { cookie: `mun=${token}` };
+  assert.equal((await fetch(`${base}/plugins/kit/web.js`)).status, 401);
+  assert.equal((await fetch(`${base}/plugins/kit/web.js`, { headers: cookie })).status, 200);
+  assert.equal((await fetch(`${base}/plugins/kit/%2e%2e%2fplugins.json`, { headers: cookie })).status, 404);
   assert.equal((await fetch(`${base}/api/p/kit/hello?name=Ben`)).status, 401);
   assert.deepEqual((await api("GET", "/api/p/kit/hello?name=Ben")).body, { hi: "Ben" });
   assert.equal((await api("GET", "/api/p/kit/nope")).status, 404);
+  const own = path.join(home, "plugins", "kit");
+  try {
+    fs.symlinkSync(path.join(home, "plugins.json"), path.join(own, "leak.css"));
+    fs.symlinkSync(home, path.join(own, "up"));
+  } catch {
+    return;
+  }
+  assert.equal((await fetch(`${base}/plugins/kit/leak.css`, { headers: cookie })).status, 404);
+  assert.equal((await fetch(`${base}/plugins/kit/up/plugins.json`, { headers: cookie })).status, 404);
 });
 
 test("plugin tools run, asks get answered and tool calls get blocked", async () => {
@@ -159,7 +170,7 @@ test("turning a plugin off takes its tools and providers away", async () => {
   assert.equal(state.plugins.find((x) => x.id === "kit").on, false);
   assert.deepEqual(state.plugins.find((x) => x.id === "kit").tools, []);
   assert.ok(!state.providers.includes("kitai"));
-  assert.equal((await fetch(`${base}/plugins/kit/web.js`)).status, 404);
+  assert.equal((await fetch(`${base}/plugins/kit/web.js`, { headers: { cookie: `mun=${token}` } })).status, 404);
   await api("PATCH", "/api/plugins/kit", { on: true });
   assert.deepEqual((await api("GET", "/api/plugins")).body.plugins.find((x) => x.id === "kit").tools, ["kit_echo"]);
 });
@@ -209,7 +220,7 @@ test("the example plugins install and work", async () => {
   }
   const list = (await api("GET", "/api/plugins")).body.plugins;
   assert.deepEqual(list.find((p) => p.id === "midnight").themes, [{ id: "midnight", name: "Midnight", css: "midnight.css" }]);
-  assert.equal((await fetch(`${base}/plugins/midnight/midnight.css`)).status, 200);
+  assert.equal((await fetch(`${base}/plugins/midnight/midnight.css`, { headers: { cookie: `mun=${token}` } })).status, 200);
 
   const key = (await api("POST", "/api/keys", { provider: "anthropic", label: "k2", secret: "sk-ant-example-key" })).body;
   const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Tick", model: "claude-sonnet-5-5" })).body;
@@ -233,7 +244,7 @@ test("theme studio comes installed, keeps themes and stays gone once removed", a
   const ts = (await api("GET", "/api/plugins")).body.plugins.find((p) => p.id === "theme-studio");
   assert.equal(ts.on, true);
   assert.deepEqual(ts.access.map((a) => a.id), ["ui", "theme"]);
-  for (const f of ["web.js", "presets.js", "style.css"]) assert.equal((await fetch(`${base}/plugins/theme-studio/${f}`)).status, 200, f);
+  for (const f of ["web.js", "presets.js", "style.css"]) assert.equal((await fetch(`${base}/plugins/theme-studio/${f}`, { headers: { cookie: `mun=${token}` } })).status, 200, f);
 
   assert.deepEqual((await api("GET", "/api/p/theme-studio/state")).body, { themes: [], active: null });
   const t = { name: "Mine", scheme: "dark", vars: { "--bg": "#000000", "--round": "2" }, css: ".side { border: 0; }" };

@@ -431,8 +431,10 @@ export function start({ port = 4747 } = {}) {
       );
     }
 
+    const signed = (req.headers.cookie || "").split(/;\s*/).includes(`mun=${token}`);
     const pf = url.pathname.match(/^\/plugins\/([\w-]+)\/(.+)$/);
     if (pf && req.method === "GET") {
+      if (!signed && req.headers["x-mun-token"] !== token) return json(res, 401, { error: "Reload the page." });
       const full = plugins.file(pf[1], decodeURIComponent(pf[2]));
       if (!full) return json(res, 404, { error: "Not found." });
       res.writeHead(200, { "content-type": types[path.extname(full)] || "application/octet-stream", "cache-control": "no-store" });
@@ -469,9 +471,8 @@ export function start({ port = 4747 } = {}) {
     let data = fs.readFileSync(full);
     const head = { "content-type": types[path.extname(full)] || "application/octet-stream", "cache-control": "no-store" };
     if (file === "index.html") {
-      const cookie = (req.headers.cookie || "").split(/;\s*/).includes(`mun=${token}`);
       const key = url.searchParams.get("k") === token;
-      if (!cookie && !key) {
+      if (!signed && !key) {
         res.writeHead(401, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
         return res.end(`<!doctype html><meta charset="utf-8"><title>mun</title><body style="font:15px -apple-system,system-ui,sans-serif;max-width:420px;margin:80px auto;text-align:center;color:#333"><h2>Open mun from its own link</h2><p>Use the link mun printed when it started, or open the mun app.</p></body>`);
       }
