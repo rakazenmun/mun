@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { start } from "../src/server.js";
 import { alerts } from "./alerts.js";
 import { updates } from "./update.js";
+import { fixPath } from "./path.js";
 
 const icon = nativeImage.createFromPath(fileURLToPath(new URL("icon.png", import.meta.url)));
 let url;
@@ -10,6 +11,8 @@ let key;
 let win;
 
 if (!app.requestSingleInstanceLock()) app.quit();
+
+fixPath();
 
 app.setName("mun");
 
