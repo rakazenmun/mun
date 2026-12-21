@@ -1030,8 +1030,9 @@ function modelsHtml(k, have) {
     let end = `<button class="btn small" data-act="pull" data-key="${k.id}" data-model="${esc(m.tag)}">Download</button>`;
     if (got) end = `<span class="muted">Downloaded</span>`;
     else if (p && !p.finished) {
-      const checking = !p.total && /verif|writ|remov/.test(p.status || "");
-      end = `<span class="pulling"><span class="meter small" title="${esc(p.status)}"><span style="width:${p.total ? Math.round((p.done / p.total) * 100) : checking ? 100 : 0}%"></span></span><span class="muted">${p.total ? `${gbs(p.done)} of ${gbs(p.total)}` : checking ? "Checking the download…" : "Waiting…"}</span></span>`;
+      const big = p.total > 1e6;
+      const checking = !big && (p.total || /verif|writ|remov/.test(p.status || ""));
+      end = `<span class="pulling"><span class="meter small" title="${esc(p.status)}"><span style="width:${big ? Math.round((p.done / p.total) * 100) : checking ? 100 : 0}%"></span></span><span class="muted">${big ? `${gbs(p.done)} of ${gbs(p.total)}` : checking ? "Checking the download…" : "Waiting…"}</span></span>`;
     }
     else if (p?.error) end = `<span class="bad" title="${esc(p.error)}">Failed</span>${end}`;
     return `<div class="row model"><div class="grow"><b>${esc(m.name)}</b> <span class="muted">${esc(m.note)}</span>
