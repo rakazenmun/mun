@@ -15,7 +15,7 @@ import * as docs from "./docs.js";
 import * as mcp from "./mcp.js";
 import * as git from "./git.js";
 
-const MAX_HOP = 6;
+const MAX_HOP = 10;
 const MAX_STEPS = 40;
 const MAX_TALK = 12;
 const levels = ["off", "low", "medium", "high"];
