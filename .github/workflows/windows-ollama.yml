@@ -1,0 +1,43 @@
+name: windows ollama
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/local.js"
+      - "src/pull.js"
+      - "src/providers/ollama.js"
+      - "test/windows/ollama.e2e.js"
+      - ".github/workflows/windows-ollama.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-ollama-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  granite:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      MUN_E2E_SHOTS: ${{ github.workspace }}\e2e-shots
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Which tar mun gets
+        shell: pwsh
+        run: Get-Command tar -All | Format-Table Source
+      - run: node --test test/windows/ollama.e2e.js
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-ollama
+          path: e2e-shots
+          if-no-files-found: ignore
