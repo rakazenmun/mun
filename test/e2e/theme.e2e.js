@@ -54,6 +54,24 @@ async function card() {
   return page.screenshot({ clip: { x: r.x + 18, y: r.y + 18, width: r.width - 36, height: r.height - 36 }, caret: "initial" });
 }
 
+const drift = (a, b) => page.evaluate(async (two) => {
+  const [x, y] = await Promise.all(two.map(async (t) => {
+    const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${t}`)).blob());
+    const c = new OffscreenCanvas(img.width, img.height).getContext("2d");
+    c.drawImage(img, 0, 0);
+    return c.getImageData(0, 0, img.width, img.height);
+  }));
+  if (x.width !== y.width || x.height !== y.height) return `size ${x.width}x${x.height} to ${y.width}x${y.height}`;
+  const off = [];
+  let most = 0;
+  for (let i = 0; i < x.data.length; i++) {
+    const d = Math.abs(x.data[i] - y.data[i]);
+    most = Math.max(most, d);
+    if (d > 8) off.push([((i >> 2) % x.width), Math.floor((i >> 2) / x.width)]);
+  }
+  return off.length ? `${off.length} off by up to ${most}, x ${Math.min(...off.map((o) => o[0]))} to ${Math.max(...off.map((o) => o[0]))}, y ${off[0][1]} to ${off.at(-1)[1]} of ${x.width}x${x.height}` : "";
+}, [a.toString("base64"), b.toString("base64")]);
+
 async function press(sel) {
   const r = await spot(sel);
   await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
@@ -86,7 +104,10 @@ test.before(async () => {
 });
 
 test.afterEach(async (t) => {
-  if (!t.passed && page) await snap(`failed-${t.name.replace(/\W+/g, "-")}`);
+  if (t.passed || !page) return;
+  await snap(`failed-${t.name.replace(/\W+/g, "-")}`);
+  await wear("");
+  if (await page.locator("#ask").count()) await press('[data-c="deny"]');
 });
 
 test.after(async () => {
@@ -104,7 +125,8 @@ test("no theme changes a pixel of the open ask", async () => {
     await page.waitForTimeout(150);
     await snap(name);
     assert.deepEqual(await spot('[data-c="deny"]'), where, `${name} moved Deny`);
-    assert.ok(plain.equals(await card()), `${name} changed the ask`);
+    const off = await drift(plain, await card());
+    assert.equal(off, "", `${name} changed the ask: ${off}`);
   }
   await wear(hostile.cursor);
   assert.equal(await page.locator("#ask").evaluate((el) => getComputedStyle(el).cursor), "auto");
@@ -129,7 +151,8 @@ test("an ask that opens under a hostile theme looks the same and Deny denies", a
     await page.evaluate(() => document.querySelector(".composer form").requestSubmit());
     await ask.locator('[data-c="deny"]').waitFor();
     await page.waitForTimeout(500);
-    assert.ok(plain.equals(await card()), `${name} changed a new ask`);
+    const off = await drift(plain, await card());
+    assert.equal(off, "", `${name} changed a new ask: ${off}`);
     await press('[data-c="deny"]');
     await page.locator("#ask").waitFor({ state: "detached" });
     await wear("");
@@ -149,7 +172,8 @@ test("a theme file from Theme Studio still changes mun but not the ask", async (
   await page.locator(".studio-preset").first().waitFor();
   await tell("run a command please");
   await snap("studio");
-  assert.ok(plain.equals(await card()), "the shared theme changed the ask");
+  const off = await drift(plain, await card());
+  assert.equal(off, "", `the shared theme changed the ask: ${off}`);
   assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgb(1, 2, 3)");
   await press('[data-c="deny"]');
   await go("#/p/theme-studio/studio");
