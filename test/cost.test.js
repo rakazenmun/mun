@@ -7,7 +7,7 @@ import { mockServer } from "./mock.js";
 import { anthropic } from "../src/providers/anthropic.js";
 import { openai } from "../src/providers/openai.js";
 import { gemini } from "../src/providers/gemini.js";
-import { cost } from "../src/prices.js";
+import { cost, known, price } from "../src/prices.js";
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-cost-"));
 process.env.MUN_TEST_MODEL = "1";
@@ -93,8 +93,43 @@ test("cost counts cached tokens at the cheaper rate", () => {
   const warm = cost("anthropic", "claude-sonnet-5-5", { input: 10000, cached: 9000, output: 1000 });
   assert.equal(full, 0.03);
   assert.equal(warm, 0.0129);
-  assert.equal(cost("anthropic", "claude-unknown", { input: 1, output: 1 }), null);
+  assert.equal(cost("anthropic", "claude-unknown", { input: 1e6, output: 1e6 }), 60);
   assert.equal(cost("test", "mun-test", { input: 1e6, output: 1e6 }), 0);
+});
+
+test("only dated names share a model's price and pro models get a higher guess", () => {
+  assert.deepEqual(known("anthropic", "claude-haiku-4-5-20251001"), [1, 0.1, 5]);
+  assert.equal(known("openai", "gpt-6.2-sol-pro"), null);
+  assert.equal(known("anthropic", "claude-opus-5-9"), null);
+  assert.deepEqual(price("openai", "gpt-6.2-sol-pro"), [30, 30, 180]);
+  assert.deepEqual(price("ollama", "anything"), [0, 0, 0]);
+  assert.deepEqual(price("chatgpt", "gpt-9"), [0, 0, 0]);
+});
+
+test("long prompts cost more past each provider's limit", () => {
+  assert.deepEqual(price("openai", "gpt-6.2-sol", 272000), [2, 0.1, 10]);
+  assert.deepEqual(price("openai", "gpt-6.2-sol", 272001), [4, 0.2, 15]);
+  assert.deepEqual(price("openai", "gpt-5.4-mini", 300000), [0.75, 0.075, 4.5]);
+  assert.deepEqual(price("gemini", "gemini-3.1-pro-preview", 200001), [4, 0.4, 18]);
+  assert.deepEqual(price("anthropic", "claude-haiku-5-5", 100001), [0.5, 0.05, 2.5]);
+  assert.deepEqual(price("anthropic", "claude-sonnet-5-5", 900000), [2, 0.1, 10]);
+});
+
+test("openai cache writes and thinking tokens are counted", async () => {
+  const done = { type: "response.completed", response: { id: "r", status: "completed", output: [], usage: { input_tokens: 10000, input_tokens_details: { cached_tokens: 2000, cache_write_tokens: 7000 }, output_tokens: 900, output_tokens_details: { reasoning_tokens: 850 } } } };
+  mock.queue.openai.push([done]);
+  const oa = openai("sk-x", mock.url + "/oa");
+  const history = [];
+  oa.addUser(history, "go");
+  const { usage } = await oa.step({ model: "gpt-6.2-sol", system: "sys", history, tools, on: () => {} });
+  assert.deepEqual(usage, { input: 10000, cached: 2000, written: 7000, output: 900 });
+  assert.equal(Math.round(cost("openai", "gpt-6.2-sol", usage) * 1e6), 1000 * 2 + 2000 * 0.1 + 7000 * 2.5 + 900 * 10);
+
+  mock.queue.gemini.push([{ candidates: [{ content: { role: "model", parts: [{ text: "hi" }] }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 300, candidatesTokenCount: 2, thoughtsTokenCount: 500 } }]);
+  const g = gemini("g-x", mock.url);
+  const h = [];
+  g.addUser(h, "go");
+  assert.equal((await g.step({ model: "gemini-4-neon", system: "sys", history: h, tools, on: () => {} })).usage.output, 502);
 });
 
 test("the test model works with no key and costs nothing", async () => {

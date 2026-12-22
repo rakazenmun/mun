@@ -234,9 +234,10 @@ test("gemini 3.8 flash moves to its 2027 price on New Year's Day", () => {
   Date.now = () => Date.parse("2026-12-31T23:59:00Z");
   assert.deepEqual(price("gemini", "gemini-3.8-flash"), [0.75, 0.075, 3.75]);
   Date.now = () => Date.parse("2027-01-01T00:00:00Z");
+  assert.deepEqual(price("gemini", "gemini-3.6-flash"), [1.5, 0.15, 7.5]);
   assert.deepEqual(price("gemini", "gemini-3.8-flash"), [1.5, 0.15, 7.5]);
   Date.now = now;
   assert.deepEqual(price("gemini", "gemini-3.5-flash-lite"), [0.3, 0.03, 2.5]);
   assert.deepEqual(price("openai", "gpt-6-luna"), [0.1, 0.01, 0.5]);
-  assert.equal(cost("openai", "gpt-6.1-terra", { input: 1e6, cached: 5e5, output: 1e5 }), 0.5 + 0.025 + 0.5);
+  assert.equal(cost("openai", "gpt-6.1-terra", { input: 2e5, cached: 1e5, output: 1e5 }), 0.605);
 });
