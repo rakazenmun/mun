@@ -942,3 +942,10 @@ footer {
   .sh-gif { z-index: 2; transform: translate(calc(-50% + var(--o) * 40%), calc(-50% + var(--o) * 26% + (1 - var(--o)) * 55vh)) rotate(calc(9deg - var(--o) * 6deg)); }
   .sh-stage figcaption { font-size: 11px; }
 }
+
+.ea-view { overflow: hidden; }
+.tile .ea-view img { width: calc(100% - 60px); margin: 0 30px; height: auto; border-radius: 12px 12px 0 0; border-right: 1px solid rgba(255, 255, 255, .08); transform-origin: 50% 100%; }
+
+@media (max-width: 900px) {
+  .tile .ea-view img { width: calc(100% - 30px); margin: 0 0 0 30px; border-radius: 12px 0 0; border-right: 0; }
+}
