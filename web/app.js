@@ -48,8 +48,16 @@ async function api(method, url, data) {
   return out;
 }
 
+function say(text, now) {
+  const line = document.createElement("div");
+  line.textContent = text;
+  document.getElementById(now ? "say-now" : "say").append(line);
+  setTimeout(() => line.remove(), 8000);
+}
+
 function toast(text) {
   const t = document.getElementById("toast");
+  say(text);
   t.textContent = text;
   t.hidden = false;
   clearTimeout(toast.timer);
@@ -539,7 +547,7 @@ function paintScreen() {
   }
 }
 
-const screenNote = (a) => (a.held ? `You have control. ${esc(a.name)} waits until you hand it back.` : `${esc(a.name)}'s own desktop in its box. Not your screen.`);
+const screenNote = (a) => (a.held ? `You have control. ${esc(a.name)} waits until you hand it back. Shift+Esc moves the keyboard out.` : `${esc(a.name)}'s own desktop in its box. Not your screen.`);
 
 function showSpend(a, spend) {
   const box = document.getElementById("spend");
@@ -1173,14 +1181,16 @@ async function exportTeam() {
 
 function openSettings(h) {
   location.hash = "#/settings";
-  setTimeout(() => [...main.querySelectorAll(".group-head h2")].find((x) => x.textContent.trim().startsWith(h))?.scrollIntoView({ block: "start", behavior: "smooth" }), 50);
+  setTimeout(() => [...main.querySelectorAll(".group-head h2")].find((x) => x.textContent.trim().startsWith(h))?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }), 50);
 }
 
 function openPalette() {
   pal.items = palItems();
   pal.at = 0;
+  const on = document.activeElement;
+  if (on !== document.body && !sheet.contains(on)) back = hold(on);
   delete sheet.dataset.req;
-  sheet.innerHTML = `<div class="pal"><input id="pal-q" placeholder="Search agents, projects, pages and actions" autocomplete="off" spellcheck="false"><div class="pal-list" id="pal-list"></div></div>`;
+  sheet.innerHTML = `<div class="pal" role="dialog" aria-modal="true" aria-label="Search"><input id="pal-q" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list" aria-label="Search agents, projects, pages and actions" placeholder="Search agents, projects, pages and actions" autocomplete="off" spellcheck="false"><div class="pal-list" id="pal-list" role="listbox" aria-label="Results"></div></div>`;
   sheet.hidden = false;
   sheet.dataset.pal = "1";
   drawPalette();
@@ -1215,8 +1225,14 @@ function drawPalette() {
   const list = palFound();
   pal.at = Math.max(0, Math.min(pal.at, list.length - 1));
   $("#pal-list", sheet).innerHTML = list.length
-    ? list.map((it, i) => `<button class="pal-row ${i === pal.at ? "on" : ""}" data-pal="${i}"><span>${esc(it.label)}</span><span class="muted">${esc(it.hint)}</span></button>`).join("")
+    ? list.map((it, i) => `<button class="pal-row ${i === pal.at ? "on" : ""}" role="option" id="pal-${i}" aria-selected="${i === pal.at}" tabindex="-1" data-pal="${i}"><span>${esc(it.label)}</span><span class="muted">${esc(it.hint)}</span></button>`).join("")
     : `<div class="pal-none muted">Nothing matches</div>`;
+  const q = $("#pal-q", sheet);
+  if (list.length) q.setAttribute("aria-activedescendant", `pal-${pal.at}`);
+  else {
+    q.removeAttribute("aria-activedescendant");
+    say("Nothing matches");
+  }
   $(".pal-row.on", sheet)?.scrollIntoView({ block: "nearest" });
 }
 
@@ -1231,17 +1247,113 @@ async function runPalette(i) {
   }
 }
 
+// focus
+let held = null;
+let back = null;
+let typed = 0;
+
+const has = ["id", "name", "href", "type"];
+const keyOf = (el) => el.localName + [...el.attributes].filter((a) => has.includes(a.name) || a.name.startsWith("data-")).map((a) => `[${a.name}="${CSS.escape(a.value)}"]`).join("");
+
+function hold(el) {
+  const up = el.parentElement?.closest("[id], [data-n], [data-task]");
+  const key = `${up ? keyOf(up) + " " : ""}${keyOf(el)}`;
+  return { el, key, at: [...document.querySelectorAll(key)].indexOf(el) };
+}
+
+function findHeld({ el, key, at }) {
+  if (el.isConnected) return el;
+  const all = document.querySelectorAll(key);
+  if (all.length) return all[at] || all[all.length - 1];
+  const same = ["data-id", "data-task", "data-project", "data-key"].filter((k) => el.hasAttribute(k)).map((k) => `[${k}="${CSS.escape(el.getAttribute(k))}"]`);
+  return same.length ? $(same.map((k) => `button${k}, a${k}`).join(), main) : null;
+}
+
+function focusTop() {
+  const h = $("h1", main) || main;
+  h.tabIndex = -1;
+  h.focus({ preventScroll: true });
+}
+
+function focusPage() {
+  const box = $(".composer textarea:not(:disabled)", main);
+  box ? box.focus({ preventScroll: true }) : focusTop();
+}
+
+function giveBack(was) {
+  const el = findHeld(was);
+  if (!el?.getClientRects().length) return focusPage();
+  el.focus({ preventScroll: true });
+  if (el !== was.el && el.matches("textarea, input") && was.el.value !== el.value) {
+    el.value = was.el.value;
+    if (was.el.selectionStart !== null) el.setSelectionRange(was.el.selectionStart, was.el.selectionEnd);
+  }
+}
+
+document.addEventListener("focusin", (ev) => (held = hold(ev.target)));
+document.addEventListener("focusout", (ev) => {
+  if (document.hasFocus()) queueMicrotask(() => held?.el === ev.target && ev.target.isConnected && (held = null));
+});
+new MutationObserver(() => {
+  if (held && !held.el.isConnected && document.activeElement === document.body) sheet.hidden ? giveBack(held) : $(".sheet, #pal-q", sheet).focus();
+}).observe(document.body, { childList: true, subtree: true });
+
+function tab(ev) {
+  const all = [...sheet.querySelectorAll("button, input, select, textarea, a[href], summary, iframe, [tabindex='0']")].filter((el) => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length);
+  const on = document.activeElement;
+  const box = $(".sheet", sheet);
+  if (box.contains(on) && !(ev.shiftKey ? on === all[0] || on === box : on === all.at(-1))) return;
+  ev.preventDefault();
+  if (box.contains(on)) (ev.shiftKey ? all.at(-1) : all[0])?.focus();
+  else box.focus();
+}
+
 // sheets
-function openSheet(html) {
-  sheet.innerHTML = `<div class="sheet">${html}</div>`;
+let ids = 0;
+
+function label(root) {
+  for (const l of root.querySelectorAll("label")) {
+    const next = l.nextElementSibling;
+    const el = l.control || (next?.matches("input, select, textarea") ? next : next?.matches(".money, .pick") ? $("input", next) : null);
+    l.id = `l${++ids}`;
+    if (!el) {
+      if (next?.matches(".seg, .checks")) next.setAttribute("role", "group"), next.setAttribute("aria-labelledby", l.id);
+      continue;
+    }
+    el.id ||= `f${ids}`;
+    if (!l.contains(el)) l.htmlFor = el.id;
+    let hint = l.contains(el) ? next : (next.contains(el) ? next : el).nextElementSibling;
+    if (hint?.localName === "datalist") hint = hint.nextElementSibling;
+    if (!hint?.matches(".hint, .small")) continue;
+    hint.id ||= `h${ids}`;
+    el.setAttribute("aria-describedby", hint.id);
+  }
+}
+
+const inText = () => document.activeElement.matches("textarea, input") && (document.activeElement.value || Date.now() - typed < 2000);
+
+function openSheet(html, name) {
+  const on = document.activeElement;
+  if (on !== document.body && !sheet.contains(on)) back = hold(on);
+  sheet.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" tabindex="-1">${html}</div>`;
   sheet.hidden = false;
-  $("input, textarea, select", sheet)?.focus();
+  const box = $(".sheet", sheet);
+  const h = $("h2", box);
+  if (h) h.id = "sheet-name";
+  box.setAttribute(h ? "aria-labelledby" : "aria-label", h ? "sheet-name" : name);
+  label(box);
+  const first = box.querySelector(".err") && $(".seg .on, input:not([type=hidden]), textarea, select", box);
+  if (first) first.focus();
+  else if (!inText()) box.focus();
 }
 
 function closeSheet() {
   sheet.hidden = true;
   sheet.innerHTML = "";
   showRequest();
+  if (!sheet.hidden || !back) return;
+  giveBack(back);
+  back = null;
 }
 
 function keySheet() {
@@ -1810,6 +1922,7 @@ function askLine(r) {
 function showRequest() {
   const r = app.requests[0];
   if (!r || !sheet.hidden) return;
+  if (inText()) say(`${r.agent} ${askLine(r)}. Press Tab to answer.`, true);
   if (r.kind === "plan") {
     openSheet(`<h2>${esc(r.agent)} has a plan</h2><p>It waits until you say go ahead.</p><div class="plan md">${md(r.detail)}</div>
     <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny">Not Yet</button><button class="btn blue" data-act="answer" data-c="once">Go Ahead</button></div>`);
@@ -1831,7 +1944,9 @@ function showRequest() {
 function render() {
   const hash = location.hash.slice(2) || "agents";
   stopPlay();
+  const moved = app.view && app.view !== hash;
   app.view = hash;
+  if (moved) main.scrollTop = 0;
   app.live = null;
   app.find = "";
   app.tray = [];
@@ -1889,6 +2004,10 @@ function render() {
   }
   paintPanels(hash);
   side();
+  if (hash === "debate") label(main);
+  const h = $("h1", main);
+  document.title = h ? `${($("[data-agent]", h) || h).textContent} · mun` : "mun";
+  if (moved && sheet.hidden) focusPage();
 }
 
 function rerender() {
@@ -1914,6 +2033,7 @@ function onEvent(p) {
   }
   if (p.op === "agent") {
     const i = app.agents.findIndex((a) => a.id === p.agent.id);
+    if (["error", "budget", "limit"].includes(p.agent.status) && app.agents[i]?.status !== p.agent.status) say(`${p.agent.name}: ${words[p.agent.status]}`);
     if (i < 0) app.agents.push(p.agent);
     else app.agents[i] = p.agent;
     if (app.view === "agent/" + p.agent.id) {
@@ -2095,6 +2215,7 @@ function onEvent(p) {
   }
   if (p.op === "chat") {
     app.chat.push(p.msg);
+    if (p.msg.from !== "user" && ["user", "everyone"].includes(p.msg.to) && inHere(p.msg)) say(`${p.msg.from}: ${plain(p.msg.text).slice(0, 300)}`);
     const id = p.msg.project || "main";
     if (p.msg.from === "user" && app.seen[id] !== undefined) app.seen[id]++;
     const grid = p.msg.re && document.querySelector(`#room .cmp[data-cmp="${p.msg.re}"]`);
@@ -2176,7 +2297,7 @@ document.addEventListener("click", async (ev) => {
     return;
   }
   const el = ev.target.closest("[data-act]");
-  if (ev.target.closest("#menu")) document.getElementById("menu").hidden = true;
+  if (ev.target.closest("#menu")) closeMenu();
   const seg = ev.target.closest(".seg[data-seg] button");
   if (seg) {
     seg.parentElement.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.classList.toggle("on", b === seg)));
@@ -2221,7 +2342,7 @@ document.addEventListener("click", async (ev) => {
       el.textContent = app.open.has(k) ? "Show less" : "Show more";
       el.setAttribute("aria-expanded", app.open.has(k));
     } else if (act === "attach") el.nextElementSibling.click();
-    else if (act === "view") openSheet(`<img class="full" src="${src(el.dataset.id)}" alt="${esc(el.dataset.name)}"><div class="actions"><button class="btn blue" data-act="close">Done</button></div>`);
+    else if (act === "view") openSheet(`<img class="full" src="${src(el.dataset.id)}" alt="${esc(el.dataset.name)}"><div class="actions"><button class="btn blue" data-act="close">Done</button></div>`, el.dataset.name);
     else if (act === "peek") openSheet(`<h2>Pasted text</h2><pre class="peek">${esc(app.tray[el.dataset.i].text)}</pre><div class="actions"><button class="btn blue" data-act="close">Done</button></div>`);
     else if (act === "unpaste") {
       app.tray.splice(el.dataset.i, 1);
@@ -2430,6 +2551,7 @@ document.addEventListener("click", async (ev) => {
 });
 
 document.getElementById("req-pill").onclick = showRequest;
+document.getElementById("skip").onclick = focusTop;
 
 document.addEventListener("focusout", async (ev) => {
   const el = ev.target;
@@ -2648,21 +2770,49 @@ document.addEventListener("submit", async (ev) => {
 });
 
 // menu
-function actions(id, x, y) {
-  const box = document.getElementById("menu");
-  box.innerHTML = `<button data-act="edit-agent" data-id="${id}">Edit…</button><button data-act="save-tpl" data-id="${id}">Save as Template…</button><button data-act="export" data-id="${id}">Export Chat</button><button data-act="share-run" data-id="${id}">Share Run…</button><button data-act="gif-run" data-id="${id}">Save as GIF…</button><button data-act="clear" data-id="${id}">Clear</button><hr><button class="red" data-act="del-agent" data-id="${id}">Delete</button>`;
+let menuFrom = null;
+
+function placeMenu(box, x, y) {
+  menuFrom = hold(document.activeElement);
+  menuFrom.el.setAttribute("aria-expanded", true);
+  for (const el of box.querySelectorAll("a, button")) {
+    el.setAttribute("role", "menuitem");
+    el.tabIndex = -1;
+  }
   box.hidden = false;
   box.style.left = Math.min(x, innerWidth - box.offsetWidth - 8) + "px";
   box.style.top = Math.min(y, innerHeight - box.offsetHeight - 8) + "px";
+  $("a, button", box).focus();
+}
+
+function closeMenu() {
+  document.getElementById("menu").hidden = true;
+  menuFrom.el.removeAttribute("aria-expanded");
+  giveBack(menuFrom);
+}
+
+document.getElementById("menu").addEventListener("keydown", (ev) => {
+  const all = [...ev.currentTarget.querySelectorAll("a, button")];
+  const at = all.indexOf(document.activeElement);
+  const to = { ArrowDown: (at + 1) % all.length, ArrowUp: (at - 1 + all.length) % all.length, Home: 0, End: all.length - 1 }[ev.key];
+  if (to !== undefined) all[to].focus();
+  else if (ev.key === "Escape" || ev.key === "Tab") closeMenu();
+  else return;
+  ev.preventDefault();
+  ev.stopPropagation();
+});
+
+function actions(id, x, y) {
+  const box = document.getElementById("menu");
+  box.innerHTML = `<button data-act="edit-agent" data-id="${id}">Edit…</button><button data-act="save-tpl" data-id="${id}">Save as Template…</button><button data-act="export" data-id="${id}">Export Chat</button><button data-act="share-run" data-id="${id}">Share Run…</button><button data-act="gif-run" data-id="${id}">Save as GIF…</button><button data-act="clear" data-id="${id}">Clear</button><hr><button class="red" data-act="del-agent" data-id="${id}">Delete</button>`;
+  placeMenu(box, x, y);
 }
 
 function menu(id, x, y) {
   const a = agentById(id);
   const box = document.getElementById("menu");
   box.innerHTML = `<a href="#/agent/${id}">Open</a><button data-act="edit-agent" data-id="${id}">Edit…</button><button data-act="save-tpl" data-id="${id}">Save as Template…</button>${app.projects.length > 1 ? `<button data-act="move-agent" data-id="${id}">Move to Project…</button>` : ""}<a href="#/agent/${id}/log">Log</a>${a.paused ? `<button data-act="resume" data-id="${id}">Resume</button>` : a.status === "working" || a.status === "waiting" ? `<button data-act="pause" data-id="${id}">Pause</button>` : ""}<hr><button class="red" data-act="del-agent" data-id="${id}">Delete</button>`;
-  box.hidden = false;
-  box.style.left = Math.min(x, innerWidth - box.offsetWidth - 8) + "px";
-  box.style.top = Math.min(y, innerHeight - box.offsetHeight - 8) + "px";
+  placeMenu(box, x, y);
 }
 
 document.addEventListener("contextmenu", (ev) => {
@@ -2681,16 +2831,18 @@ document.addEventListener("dblclick", (ev) => {
 
 document.addEventListener("mousedown", (ev) => {
   const box = document.getElementById("menu");
-  if (!box.hidden && !ev.target.closest("#menu")) box.hidden = true;
+  if (!box.hidden && !ev.target.closest("#menu")) closeMenu();
 });
 
 document.addEventListener("keydown", (ev) => {
   if (ev.key.toLowerCase() === "k" && (ev.metaKey || ev.ctrlKey) && !ev.shiftKey && !ev.altKey) {
     ev.preventDefault();
+    if (!document.getElementById("menu").hidden) closeMenu();
     return sheet.dataset.pal ? closePalette() : openPalette();
   }
   if (sheet.dataset.pal) {
     if (ev.key === "Escape") return closePalette();
+    if (ev.key === "Tab") return ev.preventDefault();
     if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
       ev.preventDefault();
       pal.at += ev.key === "ArrowDown" ? 1 : -1;
@@ -2721,6 +2873,8 @@ document.addEventListener("keydown", (ev) => {
     ev.preventDefault();
     ev.target.form.requestSubmit();
   }
+  if (ev.key.length === 1) typed = Date.now();
+  if (ev.key === "Tab" && !sheet.hidden) return tab(ev);
   if (ev.key === "Escape" && !sheet.hidden && !sheet.dataset.req) closeSheet();
   if (ev.key === "Escape" && document.fullscreenElement && !ev.target.matches?.(".screen.held")) document.exitFullscreen().catch(() => {});
   if (app.replay && app.view?.endsWith("/replay") && sheet.hidden && ["ArrowLeft", "ArrowRight"].includes(ev.key) && !ev.target.matches("input, select, textarea")) {
@@ -2761,16 +2915,22 @@ function showMention(box, keep) {
   if (!pop) {
     pop = document.createElement("div");
     pop.className = "mention";
+    pop.id = "mention";
+    pop.setAttribute("role", "listbox");
+    pop.setAttribute("aria-label", "Agents");
     box.form.append(pop);
   }
   ment.at = keep && ment.box === box ? Math.min(ment.at, list.length - 1) : 0;
   Object.assign(ment, { list, start: hit.start, box });
-  pop.innerHTML = list.map((n, i) => `<button type="button" class="mention-row ${i === ment.at ? "on" : ""}" data-mention="${i}"><span class="mention-dot ${shade(n)}">${esc(n[0].toUpperCase())}</span><span>${esc(n)}</span></button>`).join("");
+  pop.innerHTML = list.map((n, i) => `<button type="button" class="mention-row ${i === ment.at ? "on" : ""}" role="option" id="mention-${i}" aria-selected="${i === ment.at}" tabindex="-1" data-mention="${i}"><span class="mention-dot ${shade(n)}" aria-hidden="true">${esc(n[0].toUpperCase())}</span><span>${esc(n)}</span></button>`).join("");
   $(".mention-row.on", pop).scrollIntoView({ block: "nearest" });
+  box.setAttribute("aria-controls", "mention");
+  box.setAttribute("aria-activedescendant", `mention-${ment.at}`);
 }
 
 function hideMention(form) {
   $(".mention", form)?.remove();
+  ment.box?.removeAttribute("aria-activedescendant");
   ment.box = null;
 }
 
@@ -2873,6 +3033,7 @@ document.addEventListener("contextmenu", (ev) => {
 
 document.addEventListener("keydown", (ev) => {
   if (!ev.target.matches?.(".screen.held")) return;
+  if (ev.key === "Escape" && ev.shiftKey) return $('[data-act="screen"]', ev.target.closest(".box")).focus();
   ev.preventDefault();
   let k = keysyms[ev.key] || (ev.key.length === 1 ? ev.key : null);
   if (!k) return;

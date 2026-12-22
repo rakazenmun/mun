@@ -90,8 +90,18 @@ button, input, select, textarea { font: inherit; color: inherit; }
 a { color: inherit; text-decoration: none; }
 code, .mono { font-family: var(--mono); font-size: calc(12.5px * var(--text)); }
 
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+:is(input, select, textarea):focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+:is(.row, .logrow > summary, .ev-tool summary, .pal-q, .side a, .seg button, .screen):focus-visible { outline-offset: -2px; }
+.side a.on:focus-visible { outline-color: var(--on-blue); outline-offset: -4px; }
+.composer textarea:focus-visible, .pal input:focus-visible, [tabindex="-1"]:focus-visible { outline: 0; }
+.composer form:has(textarea:focus-visible) { border-color: var(--focus); }
+.composer .to:has(select:focus-visible) { outline: 2px solid var(--focus); }
 ::placeholder { color: var(--ink2); opacity: 1; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#say, #say-now { position: fixed; top: 0; }
+.skip { position: fixed; top: 8px; left: 8px; z-index: 60; border: 0; border-radius: calc(8px * var(--round)); padding: 8px 14px; background: var(--blue); color: var(--on-blue); }
+.skip:not(:focus) { opacity: 0; pointer-events: none; }
 
 .shell { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); height: 100vh; }
 
@@ -405,6 +415,9 @@ a.row:hover { background: var(--fill); }
   .shell { grid-template-columns: 1fr; }
   .side { display: none; }
   .composer { left: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 .board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .col { background: var(--fill); border-radius: calc(14px * var(--round)); padding: 12px; display: flex; flex-direction: column; gap: 10px; min-height: 120px; }
