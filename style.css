@@ -444,7 +444,7 @@ footer {
 .ui-run .tool .what { font: 13.5px ui-monospace, "SF Mono", Menlo, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-run .who:not(.on) { display: none; }
 
-.box-intro { position: relative; text-align: center; padding: 26vh 24px 6vh; }
+.box-intro { position: relative; text-align: center; padding: 26vh 24px 6vh; overflow-x: clip; }
 .bi-glow {
   position: absolute;
   left: 50%; top: 52%;
