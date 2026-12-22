@@ -31,7 +31,7 @@ fs.mkdirSync(path.join(pack, "src", "bin"), { recursive: true });
 fs.writeFileSync(path.join(pack, "src", "bin", "ollama"), fake);
 const asset = process.platform === "darwin" ? "ollama-darwin.tgz" : process.arch === "arm64" ? "ollama-linux-arm64.tar.zst" : "ollama-linux-amd64.tar.zst";
 const raw = execFileSync("tar", [asset.endsWith(".zst") ? "-cf" : "-czf", "-", "-C", path.join(pack, "src"), "bin"]);
-const tgz = asset.endsWith(".zst") ? zlib.zstdCompressSync(raw) : raw;
+const tgz = asset.endsWith(".zst") ? zlib.zstdCompressSync(Buffer.concat([raw, Buffer.alloc(4e6)])) : raw;
 const sum = crypto.createHash("sha256").update(tgz).digest("hex");
 const hits = [];
 const ranges = [];

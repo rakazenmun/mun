@@ -235,9 +235,11 @@ async function untar(file, app) {
   const tar = spawn("tar", ["-xf", "-", "-C", app], { stdio: ["pipe", "ignore", "pipe"] });
   let err = "";
   tar.stderr.on("data", (d) => (err += d));
-  const done = new Promise((ok, no) => tar.on("close", (code) => (code ? no(Object.assign(new Error(err), { stderr: err })) : ok())));
-  await pipeline(fs.createReadStream(file), zlib.createZstdDecompress(), tar.stdin);
-  await done;
+  const done = new Promise((ok) => tar.on("close", ok));
+  const cut = await pipeline(fs.createReadStream(file), zlib.createZstdDecompress(), tar.stdin).catch((e) => e);
+  const code = await done;
+  if (code) throw Object.assign(new Error(err || cut?.message), { stderr: err });
+  if (cut && !["EPIPE", "ERR_STREAM_PREMATURE_CLOSE"].includes(cut.code)) throw cut;
 }
 
 export function ready({ install = false } = {}) {
