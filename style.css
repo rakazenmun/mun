@@ -876,3 +876,5 @@ footer {
   .win .menu { top: 46px; }
   .feat:not(.kpal) .f-stage .win { --W: 440px; --H: 580px; }
 }
+
+.alt div:last-child { grid-column: 1 / -1; }
