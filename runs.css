@@ -22,7 +22,7 @@
 .rn-open:hover { text-decoration: underline; }
 
 .rn .window iframe { display: block; width: 100%; height: min(66vh, 640px); border: 0; background: #1c1c1e; color-scheme: dark; }
-.rn-play { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: #2a2a2d; border-top: 1px solid rgba(0, 0, 0, .5); }
+.rn-play { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: #2a2a2d; border-top: 1px solid rgba(0, 0, 0, .5); color-scheme: dark; }
 .rn-play button { font: inherit; font-size: 14px; font-weight: 500; color: #fff; min-width: 64px; min-height: 34px; border: 0; border-radius: 9px; background: rgba(120, 120, 128, .32); cursor: pointer; }
 .rn-play .go { background: #0071e3; }
 .rn-play input { flex: 1; min-width: 60px; accent-color: var(--blue); }

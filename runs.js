@@ -12,7 +12,7 @@ const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let list = [];
 let step = 0;
 let timer = null;
-let auto = !still;
+const auto = !still;
 
 function stop() {
   clearTimeout(timer);
@@ -36,7 +36,10 @@ function show(n) {
 }
 
 function next() {
-  if (step >= list.length - 1) return stop();
+  if (step >= list.length - 1) {
+    const more = document.querySelector('.rn-views:not([hidden]) [aria-pressed="true"]').nextElementSibling;
+    return more ? load(more) : stop();
+  }
   show(step + 1);
   wait();
 }
