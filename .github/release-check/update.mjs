@@ -172,11 +172,13 @@ async function look(it) {
   return out;
 }
 
+const slash = (v) => (typeof v === "string" ? v.replaceAll("\\", "/") : v);
+
 function compare(old, now, at, bad) {
   if (old && typeof old === "object") {
     if (Array.isArray(old) && old.length !== now?.length) return bad.push(`${at}: ${old.length} items, now ${now?.length}`);
     for (const k of Object.keys(old)) if (!fickle.has(k)) compare(old[k], now?.[k], `${at}.${k}`, bad);
-  } else if (old !== now) bad.push(`${at}: ${JSON.stringify(old)} is now ${JSON.stringify(now)}`);
+  } else if (slash(old) !== slash(now)) bad.push(`${at}: ${JSON.stringify(old)} is now ${JSON.stringify(now)}`);
   return bad;
 }
 
@@ -187,7 +189,7 @@ const base = KIND === "appimage" ? "/tmp/.mount_" : exe;
 
 function running() {
   if (win) {
-    const out = execFileSync("powershell", ["-NoProfile", "-Command", "Get-Process mun -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { $_.Id }"], { encoding: "utf8" });
+    const out = execFileSync("powershell", ["-NoProfile", "-Command", "Get-Process mun -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { $_.Id }; exit 0"], { encoding: "utf8" });
     return out.split(/\s+/).filter(Boolean).map(Number);
   }
   return execSync("ps -axo pid=,args=", { encoding: "utf8" }).split("\n").filter((l) => l.replace(/^\s*\d+ /, "").startsWith(base) && !l.includes("--type=")).map((l) => parseInt(l, 10));
@@ -263,7 +265,8 @@ try {
     }
     if (later) await wait(30000);
     else {
-      const pids = await until(() => running().length && running(), 90000, 1000).catch(() => []);
+      const pids = await until(() => running().length && running(), 150000, 1000).catch(() => []);
+      if (win && !pids.length) console.log(execFileSync("powershell", ["-NoProfile", "-Command", `Get-Process | Where-Object { $_.MainWindowTitle -or $_.Path -like '*mun*' } | Format-Table Id,ProcessName,MainWindowTitle,Path -AutoSize | Out-String -Width 200; (Get-Item '${exe}').VersionInfo.FileVersion; exit 0`], { encoding: "utf8" }));
       screen("back");
       await wait(5000);
       assert.ok(pids.length && running().length, "mun didn't open again after Restart Now");

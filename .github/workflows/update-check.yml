@@ -60,6 +60,7 @@ jobs:
           - { os: windows-latest, kind: nsis, do: update }
           - { os: windows-latest, kind: nsis, do: update, choice: later }
           - { os: windows-latest, kind: nsis-all, do: update }
+          - { os: windows-latest, kind: nsis-all, do: update, choice: later }
           - { os: ubuntu-latest, kind: deb, do: update }
           - { os: ubuntu-latest, kind: deb, do: update, choice: later }
           - { os: ubuntu-latest, kind: appimage, do: update }
@@ -130,6 +131,7 @@ jobs:
             sudo systemctl restart polkit
             echo "MUN_EXE=/opt/mun/mun" >> $GITHUB_ENV
           else
+            if [ "$DO" = update ]; then sudo apt-get install -y -qq libfuse2t64; fi
             chmod +x "$file"
             echo "MUN_EXE=$file" >> $GITHUB_ENV
           fi
