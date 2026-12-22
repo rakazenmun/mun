@@ -117,6 +117,9 @@
         "repo": "mun"
       }
     ],
-    "afterPack": "build/after-pack.cjs"
+    "afterPack": "build/after-pack.cjs",
+    "toolsets": {
+      "appimage": "1.0.3"
+    }
   }
 }
