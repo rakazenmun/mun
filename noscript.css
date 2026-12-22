@@ -26,3 +26,9 @@
 
 .feat .stick { grid-template-columns: minmax(0, 720px); justify-content: center; }
 .f-stage { display: none; }
+
+.debate, .sharing { height: auto; }
+.debate .stick, .sharing .stick { padding-top: 14vh; padding-bottom: 14vh; }
+.db-frames picture:last-child img { visibility: visible; }
+.sh-stage { height: auto; display: grid; justify-items: center; gap: 40px; }
+.sh-stage figure { position: static; transform: none; }
