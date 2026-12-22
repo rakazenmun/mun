@@ -10,6 +10,8 @@ const badEffort = (err) => err instanceof OpenAI.BadRequestError && (err.param =
 
 const fail = (r) => Object.assign(new Error(r?.error?.message || "OpenAI run failed"), { code: r?.error?.code, status: { subscription_sharing_usage_limit_exceeded: 429, subscription_sharing_usage_unavailable: 503, subscription_sharing_user_unavailable: 503 }[r?.error?.code] });
 
+const tally = (u) => ({ input: u?.input_tokens || 0, cached: u?.input_tokens_details?.cached_tokens || 0, written: u?.input_tokens_details?.cache_write_tokens || 0, output: u?.output_tokens || 0 });
+
 export function openai(secret, baseURL, plan) {
   const base = baseURL || "https://api.openai.com/v1";
   const made = new OpenAI({ apiKey: secret || "none", baseURL: base });
@@ -76,7 +78,7 @@ export function openai(secret, baseURL, plan) {
     return {
       calls,
       stop: done.status,
-      usage: { input: done.usage?.input_tokens || 0, cached: done.usage?.input_tokens_details?.cached_tokens || 0, output: done.usage?.output_tokens || 0 },
+      usage: tally(done.usage),
     };
   }
 
@@ -110,7 +112,7 @@ export function openai(secret, baseURL, plan) {
         else if (ev.type === "response.completed") usage = ev.response.usage || {};
         else if (ev.type === "response.failed") throw fail(ev.response);
       }
-      return { text: out, usage: { input: usage.input_tokens || 0, output: usage.output_tokens || 0 } };
+      return { text: out, usage: tally(usage) };
     }
     const body = { model, instructions: system, input: text, max_output_tokens: Math.max(200, max) };
     if (schema) body.text = { format: { type: "json_schema", name: "answer", schema, strict: true } };
@@ -124,7 +126,7 @@ export function openai(secret, baseURL, plan) {
       quick.set(model, (badEffort(err) && !/unsupported parameter/i.test(err.message) && { none: "minimal", minimal: "low" }[body.reasoning.effort]) || "off");
       return ask({ model, system, text, max, schema });
     }
-    return { text: res.output_text || "", usage: { input: res.usage?.input_tokens || 0, output: res.usage?.output_tokens || 0 } };
+    return { text: res.output_text || "", usage: tally(res.usage) };
   }
 
   async function models() {

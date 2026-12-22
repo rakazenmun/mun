@@ -72,7 +72,7 @@ test("the short step-in check works on openai and gemini", async () => {
   const bodies = () => mock.seen.filter((s) => !s.body?.stream && /responses|generateContent/.test(s.url)).map((s) => s.body);
   mock.queue.check = () => "YES";
   const oa = openai("sk-test", mock.url + "/oa");
-  assert.deepEqual(await oa.ask({ model: "gpt-x", system: "sys", text: "step in?" }), { text: "YES", usage: { input: 20, output: 1 } });
+  assert.deepEqual(await oa.ask({ model: "gpt-x", system: "sys", text: "step in?" }), { text: "YES", usage: { input: 20, cached: 0, written: 0, output: 1 } });
   assert.deepEqual(bodies().at(-1).reasoning, { effort: "minimal" });
   mock.queue.noReasoning = true;
   assert.equal((await oa.ask({ model: "gpt-old", system: "sys", text: "step in?" })).text, "YES");
