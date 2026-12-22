@@ -226,6 +226,27 @@ test("an ask doesn't take keys from someone typing, and Enter never allows it", 
   await box.fill("");
 });
 
+test("an ask behind an open sheet is read out, waits, and then keeps the keyboard", async () => {
+  await go("#/tasks");
+  await page.locator('[data-act="add-task"]').click();
+  await page.locator('#sheet input[name="title"]').fill("Half typed");
+  await api("POST", "/api/chat", { to: "Ada", text: "run a command", project: "main" });
+  await page.locator("#say-now", { hasText: "Ada wants to run a command" }).waitFor({ state: "attached" });
+  assert.equal(await page.locator("#ask").count(), 0);
+  await page.keyboard.press("Escape");
+  await page.frameLocator("#ask").locator('[data-c="deny"]').waitFor();
+  assert.equal((await on()).act, undefined);
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press(i < 7 ? "Tab" : "Shift+Tab");
+    const at = await on();
+    assert.ok(at.ask || at.tag === "body" || at.tag === "html", JSON.stringify(at));
+  }
+  await page.frameLocator("#ask").locator('[data-c="deny"]').focus();
+  await page.keyboard.press("Enter");
+  await page.locator("#ask").waitFor({ state: "detached" });
+  assert.equal((await on()).act, "add-task");
+});
+
 test("an ask passes the accessibility checker in light and dark", async () => {
   await go(`#/agent/${ada}`);
   await page.locator(".composer textarea").fill("run a command");
