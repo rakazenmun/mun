@@ -137,6 +137,29 @@ test("a small window keeps the newest message in view above the agent's side pan
   assert.ok(at.msg > at.head && at.msg <= at.box, JSON.stringify(at));
 });
 
+test("a small window follows the side that is thinking in a debate", async () => {
+  await page.evaluate(async () => {
+    const headers = { "x-mun-token": document.querySelector('meta[name="mun-token"]').content, "content-type": "application/json" };
+    const { keyId, model } = (await (await fetch("/api/state", { headers })).json()).agents[0];
+    await fetch("/api/agents", { method: "POST", headers, body: JSON.stringify({ keyId, model, name: "Bo" }) });
+  });
+  await go("#/debate");
+  await page.evaluate(() => {
+    const m = document.querySelector("main");
+    window.gaps = [];
+    new MutationObserver(() => {
+      if (m.querySelector(".live-steps details") && m.scrollHeight > m.clientHeight) window.gaps.push(m.scrollHeight - m.scrollTop - m.clientHeight);
+    }).observe(m, { childList: true, subtree: true, characterData: true });
+  });
+  const form = page.locator('form[data-form="debate"]');
+  await form.locator('[name="question"]').fill("Tabs or spaces?");
+  await form.locator("button.blue").click();
+  await page.locator("#talk", { hasText: "Debate over" }).waitFor({ timeout: 30000 });
+  const gaps = await page.evaluate(() => window.gaps);
+  assert.ok(gaps.length > 5, `only ${gaps.length} looks`);
+  assert.ok(Math.max(...gaps) < 4, `the page fell ${Math.max(...gaps)}px behind`);
+});
+
 test("the chat's Search box isn't squeezed in a narrow window", async () => {
   await app.evaluate(({ BrowserWindow }) => {
     const win = BrowserWindow.getAllWindows()[0];

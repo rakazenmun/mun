@@ -1029,6 +1029,7 @@ function debateLive(p) {
   }
   const box = $(`#live-${i}`, main);
   if (!box) return;
+  const stick = atEnd();
   const e = list.find((x) => x.n === (p.event?.n ?? p.n));
   const old = box.querySelector(`[data-n="${e.n}"]`);
   if (p.op === "delta" && old) {
@@ -1045,6 +1046,7 @@ function debateLive(p) {
   }
   const col = box.closest(".think-col");
   col.scrollTop = col.scrollHeight;
+  if (getComputedStyle(col).position === "static") scrollEnd(stick);
 }
 
 // keys page
