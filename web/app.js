@@ -35,6 +35,7 @@ const words = { idle: "Idle", working: "Working", waiting: "Waiting on you", pau
 // helpers
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const $ = (sel, root = document) => root.querySelector(sel);
+const aria = (text) => `aria-label="${esc(text)}"`;
 
 async function api(method, url, data) {
   const res = await fetch(url, {
@@ -52,7 +53,7 @@ function toast(text) {
   t.textContent = text;
   t.hidden = false;
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => (t.hidden = true), 2600);
+  toast.timer = setTimeout(() => (t.hidden = true), Math.max(2600, text.length * 60));
 }
 
 function span(ms) {
@@ -81,9 +82,9 @@ const projectName = () => app.projects.find((p) => p.id === app.project)?.name |
 function controls(a, small) {
   const busy = ["working", "waiting", "paused"].includes(a.status) || a.paused;
   const cls = small ? "btn small" : "btn";
-  if (a.status === "limit") return `<button class="${cls}" data-act="stop" data-id="${a.id}">Stop Waiting</button>`;
+  if (a.status === "limit") return `<button class="${cls}" data-act="stop" data-id="${a.id}" ${aria(`Stop Waiting ${a.name}`)}>Stop Waiting</button>`;
   if (!busy) return "";
-  return `${a.paused ? `<button class="${cls}" data-act="resume" data-id="${a.id}">Resume</button>` : `<button class="${cls}" data-act="pause" data-id="${a.id}">Pause</button>`}<button class="${cls}" data-act="stop" data-id="${a.id}">Stop</button>`;
+  return `${a.paused ? `<button class="${cls}" data-act="resume" data-id="${a.id}" ${aria(`Resume ${a.name}`)}>Resume</button>` : `<button class="${cls}" data-act="pause" data-id="${a.id}" ${aria(`Pause ${a.name}`)}>Pause</button>`}<button class="${cls}" data-act="stop" data-id="${a.id}" ${aria(`Stop ${a.name}`)}>Stop</button>`;
 }
 
 function allControls(list) {
@@ -112,28 +113,28 @@ const long = (t) => String(t).split("\n").length > 12 || String(t).length > 1400
 function bubble(text, k) {
   if (!long(text)) return `<div class="bubble md">${md(text)}</div>`;
   const open = app.open.has(k);
-  return `<div class="bubble md long ${open ? "open" : ""}">${md(text)}</div><button class="link more" data-act="more" data-k="${esc(k)}">${open ? "Show less" : "Show more"}</button>`;
+  return `<div class="bubble md long ${open ? "open" : ""}">${md(text)}</div><button class="link more" data-act="more" data-k="${esc(k)}" aria-expanded="${open}">${open ? "Show less" : "Show more"}</button>`;
 }
 
 const src = (id) => `/api/uploads/${id}?token=${token}`;
 const bytes = (n) => (n < 1e3 ? `${n} B` : n < 1e6 ? `${Math.round(n / 1e3)} KB` : `${(n / 1e6).toFixed(1)} MB`);
-const x = (i) => `<button type="button" class="x" data-act="unpaste" data-i="${i}" title="Remove">×</button>`;
+const x = (i, name) => `<button type="button" class="x" data-act="unpaste" data-i="${i}" title="Remove" ${aria(`Remove ${name}`)}>×</button>`;
 
 function tray() {
   return app.tray.map((t, i) => {
-    if (t.kind === "paste") return `<span class="paste"><button type="button" class="link" data-act="peek" data-i="${i}">Pasted text · ${t.text.split("\n").length} lines</button>${x(i)}</span>`;
+    if (t.kind === "paste") return `<span class="paste"><button type="button" class="link" data-act="peek" data-i="${i}">Pasted text · ${t.text.split("\n").length} lines</button>${x(i, "pasted text")}</span>`;
     if (!t.id) return `<span class="paste muted">Adding ${esc(t.name)}…</span>`;
-    if (t.image) return `<span class="thumb"><img src="${src(t.id)}" alt="${esc(t.name)}">${x(i)}</span>`;
-    return `<span class="paste"><span>${esc(t.name)} <span class="muted">${bytes(t.size)}</span></span>${x(i)}</span>`;
+    if (t.image) return `<span class="thumb"><img src="${src(t.id)}" alt="${esc(t.name)}">${x(i, t.name)}</span>`;
+    return `<span class="paste"><span>${esc(t.name)} <span class="muted">${bytes(t.size)}</span></span>${x(i, t.name)}</span>`;
   }).join("");
 }
 
 function filesOf(list = []) {
   if (!list.length) return "";
-  return `<div class="atts">${list.map((f) => (f.image ? `<img class="pic" src="${src(f.id)}" alt="${esc(f.name)}" data-act="view" data-id="${f.id}">` : `<span class="doc" title="${esc(f.path || "")}">${esc(f.name)} <span class="muted">${bytes(f.size)}</span></span>`)).join("")}</div>`;
+  return `<div class="atts">${list.map((f) => (f.image ? `<button class="shot" data-act="view" data-id="${f.id}" data-name="${esc(f.name)}"><img class="pic" src="${src(f.id)}" alt="${esc(f.name)}"></button>` : `<span class="doc" title="${esc(f.path || "")}">${esc(f.name)} <span class="muted">${bytes(f.size)}</span></span>`)).join("")}</div>`;
 }
 
-const clip = `<button type="button" class="clip" data-act="attach" title="Attach files"><svg viewBox="0 0 20 20"><path d="M15.5 9.5l-5.8 5.8a3.6 3.6 0 0 1-5.1-5.1l6.4-6.4a2.4 2.4 0 0 1 3.4 3.4l-6.2 6.2a1.2 1.2 0 0 1-1.7-1.7l5.6-5.6"/></svg></button><input type="file" multiple hidden>`;
+const clip = `<button type="button" class="clip" data-act="attach" title="Attach files" aria-label="Attach files"><svg viewBox="0 0 20 20"><path d="M15.5 9.5l-5.8 5.8a3.6 3.6 0 0 1-5.1-5.1l6.4-6.4a2.4 2.4 0 0 1 3.4 3.4l-6.2 6.2a1.2 1.2 0 0 1-1.7-1.7l5.6-5.6"/></svg></button><input type="file" multiple hidden>`;
 
 async function attach(form, files) {
   for (const f of files) {
@@ -164,24 +165,33 @@ async function attach(form, files) {
 const nick = (n) => (n === "user" ? "You" : n === "everyone" ? "everyone" : n);
 
 // sidebar
+const current = (a, on) => (on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+
+function count(id, n, what) {
+  document.getElementById(id).innerHTML = n ? `<span class="sr">, </span>${n}<span class="sr"> ${what}</span>` : "";
+}
+
 function side() {
   document.getElementById("version").textContent = app.version ? `mun ${app.version}` : "";
   const hash = location.hash;
-  document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", hash.startsWith("#/" + a.dataset.nav) || (!hash && a.dataset.nav === "agents")));
+  for (const a of document.querySelectorAll("[data-nav]")) {
+    a.classList.toggle("on", hash.startsWith("#/" + a.dataset.nav) || (!hash && a.dataset.nav === "agents"));
+    current(a, a.classList.contains("on"));
+  }
   document.getElementById("side-project").textContent = projectName();
   const box = document.getElementById("side-agents");
   const list = here("agents");
   box.innerHTML = list.length
-    ? list.map((a) => `<a href="#/agent/${a.id}" data-agent="${a.id}" class="${hash.split("/")[2] === a.id ? "on" : ""}"><span>${esc(a.name)}</span>${a.status === "limit" && a.until ? `<span class="wait">${left(a.until)}</span>` : ""}<span class="dot ${a.status}"></span></a>`).join("")
+    ? list.map((a) => `<a href="#/agent/${a.id}" data-agent="${a.id}" ${hash.split("/")[2] === a.id ? `class="on" aria-current="page"` : ""}><span>${esc(a.name)}</span>${a.status === "limit" && a.until ? `<span class="wait">${left(a.until)}</span>` : ""}<span class="dot ${a.status}"></span><span class="sr">${words[a.status] || a.status}</span></a>`).join("")
     : `<div class="none">None yet</div>`;
   const chat = here("chat").length;
   app.seen[app.project] ??= chat;
   const unread = chat - app.seen[app.project];
-  document.getElementById("chat-count").textContent = unread > 0 && !hash.startsWith("#/chat") ? unread : "";
+  count("chat-count", unread > 0 && !hash.startsWith("#/chat") ? unread : 0, "new");
   const open = here("tasks").filter((t) => t.status !== "done").length;
-  document.getElementById("task-count").textContent = open || "";
+  count("task-count", open, "open");
   const need = app.requests.length + here("agents").filter((a) => ["error", "budget"].includes(a.status)).length + unanswered().length;
-  document.getElementById("need-count").textContent = need && !hash.startsWith("#/dashboard") ? need : "";
+  count("need-count", hash.startsWith("#/dashboard") ? 0 : need, "waiting on you");
   const pillBtn = document.getElementById("req-pill");
   pillBtn.hidden = !app.requests.length;
   pillBtn.textContent = `${app.requests.length} request${app.requests.length === 1 ? "" : "s"} waiting`;
@@ -195,21 +205,21 @@ function agentsPage() {
     <div class="head"><div><h1>Agents</h1><div class="sub">${list.length} agent${list.length === 1 ? "" : "s"} in ${esc(projectName())}</div></div>
     <div class="tools">${allControls(list)}${list.length ? `<button class="btn" data-act="export-team">Export Team</button>` : ""}<button class="btn" data-act="import-team">Import Team</button><button class="btn blue" data-act="add-agent">New Agent</button></div></div>
     <div id="granite"></div>
-    ${req ? `<div class="banner"><span><b>${esc(req.agent)}</b> ${esc(askLine(req))}</span><button class="btn blue small" data-act="review">Review</button></div>` : ""}
+    ${req ? `<div class="banner"><span><b>${esc(req.agent)}</b> ${esc(askLine(req))}</span><button class="btn blue small" data-act="review" ${aria(`Review ${req.agent}'s request`)}>Review</button></div>` : ""}
     ${list.length
-      ? `<div class="grid">${list.map((a) => `<a class="card" href="#/agent/${a.id}" data-agent="${a.id}">
-          <div class="top"><b>${esc(a.name)}</b><span class="right">${pill(a.status, a.until)}<button class="more" data-act="menu" data-id="${a.id}" title="More">···</button></span></div>
+      ? `<div class="grid">${list.map((a) => `<div class="card go" data-agent="${a.id}">
+          <div class="top"><b><a class="open" href="#/agent/${a.id}">${esc(a.name)}</a></b><span class="right">${pill(a.status, a.until)}<button class="more" data-act="menu" data-id="${a.id}" title="More" aria-haspopup="menu" ${aria(`More for ${a.name}`)}>···</button></span></div>
           ${a.lead || a.full ? `<div class="meta tags">${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</div>` : ""}
           <div class="meta mono">${esc(a.model)}</div>
           <div class="meta">${esc(names[a.provider] || "")} · ${esc(a.keyLabel || "no key")}</div>
           <div class="meta" data-spent="${a.id}">${spentLine(a)}</div>
           <div class="last">${esc(a.last || a.role || "No activity yet")}</div>
-          <div class="ctl" data-ctl="${a.id}">${controls(a, true)}</div></a>`).join("")}</div>`
+          <div class="ctl" data-ctl="${a.id}">${controls(a, true)}</div></div>`).join("")}</div>`
       : `<div class="empty"><h2>No agents yet</h2><div>Each agent gets its own folder and asks you before going outside it. Start with a ready-made team, or make your own agent.</div><button class="btn blue" data-act="add-agent">New Agent</button></div>
         <form class="quick" data-form="try"><b>Try one agent now</b><span class="muted">${cloud().length ? "Pick a key and start chatting. No box or download needed." : "Paste an API key from Anthropic, OpenAI or Google and start chatting. No box or download needed."}</span>
-          <div class="go">${cloud().length ? `<select name="keyId">${cloud().map((k) => `<option value="${k.id}">${esc(k.label)} · ${names[k.provider]}</option>`).join("")}</select>` : `<input name="secret" type="password" autocomplete="off" placeholder="sk-ant-…, sk-… or AIza…" required>`}<button class="btn blue">Start</button></div>${cloud().length ? "" : demoOffer()}<div class="err" hidden></div></form>
+          <div class="go">${cloud().length ? `<select name="keyId" aria-label="API key">${cloud().map((k) => `<option value="${k.id}">${esc(k.label)} · ${names[k.provider]}</option>`).join("")}</select>` : `<input name="secret" type="password" autocomplete="off" placeholder="sk-ant-…, sk-… or AIza…" aria-label="API key" required>`}<button class="btn blue">Start</button></div>${cloud().length ? "" : demoOffer()}<div class="err" role="alert" hidden></div></form>
         ${app.teams.length ? `<div class="grid teams">${app.teams.map((t) => `<button class="card team" data-act="team" data-id="${esc(t.id)}"><div class="top"><b>${esc(t.name)}</b><span class="muted">${t.agents.length} agents</span></div><div class="meta">${esc(t.about)}</div><div class="last">${t.agents.map((a) => esc(a.name)).join(", ")}</div></button>`).join("")}</div>` : ""}`}
-    ${app.templates.length ? `<section class="group saved"><div class="group-head"><h2>Templates</h2></div><div class="list">${app.templates.map((t) => `<div class="row"><div class="grow"><b>${esc(t.name)}</b> <span class="muted mono">${esc(t.model)}</span>${t.full ? ` <span class="tag danger">Full access</span>` : ""}<div class="muted">${esc(t.role || "No role")}${t.folder ? ` · ${esc(short(t.folder))}` : ""}</div></div><button class="btn small" data-act="use-tpl" data-id="${t.id}">Use</button><button class="btn small red" data-act="del-tpl" data-id="${t.id}">Remove</button></div>`).join("")}</div></section>` : ""}
+    ${app.templates.length ? `<section class="group saved"><div class="group-head"><h2>Templates</h2></div><div class="list">${app.templates.map((t) => `<div class="row"><div class="grow"><b>${esc(t.name)}</b> <span class="muted mono">${esc(t.model)}</span>${t.full ? ` <span class="tag danger">Full access</span>` : ""}<div class="muted">${esc(t.role || "No role")}${t.folder ? ` · ${esc(short(t.folder))}` : ""}</div></div><button class="btn small" data-act="use-tpl" data-id="${t.id}" ${aria(`Use ${t.name}`)}>Use</button><button class="btn small red" data-act="del-tpl" data-id="${t.id}" ${aria(`Remove ${t.name}`)}>Remove</button></div>`).join("")}</div></section>` : ""}
   </div>`;
 }
 
@@ -266,11 +276,11 @@ function projectsPage() {
       const list = app.agents.filter((a) => (a.project || "main") === p.id);
       const busy = list.filter((a) => a.status === "working").length;
       return `<div class="card project ${p.id === app.project ? "on" : ""}" data-act="open-project" data-project="${p.id}">
-        <div class="top"><b>${esc(p.name)}</b>${p.id === app.project ? `<span class="tag">Open</span>` : ""}</div>
+        <div class="top"><b><button class="open" data-act="open-project" data-project="${p.id}" ${p.id === app.project ? `aria-current="true"` : ""}>${esc(p.name)}</button></b>${p.id === app.project ? `<span class="tag">Open</span>` : ""}</div>
         <div class="meta">${list.length} agent${list.length === 1 ? "" : "s"}${busy ? ` · ${busy} working` : ""}</div>
         <div class="meta">${total(list)}${p.cap ? ` of ${money(p.cap)}` : ""} spent</div>
         <div class="last">${list.map((a) => esc(a.name)).join(", ") || "No agents yet"}</div>
-        <div class="ctl"><button class="btn small" data-act="rename-project" data-project="${p.id}">Edit</button>${app.projects.length > 1 ? `<button class="link red" data-act="del-project" data-project="${p.id}">Delete</button>` : ""}</div>
+        <div class="ctl"><button class="btn small" data-act="rename-project" data-project="${p.id}" ${aria(`Edit ${p.name}`)}>Edit</button>${app.projects.length > 1 ? `<button class="link red" data-act="del-project" data-project="${p.id}" ${aria(`Delete ${p.name}`)}>Delete</button>` : ""}</div>
       </div>`;
     }).join("")}</div>
   </div>`;
@@ -282,7 +292,7 @@ function projectSheet(p) {
     <label>Name</label><input name="name" autocomplete="off" value="${esc(p?.name || "")}" placeholder="Website">
     <label>Budget</label><div class="money"><span>$</span><input name="cap" type="number" min="0" step="1" value="${p?.cap || ""}" placeholder="No cap"></div>
     <div class="hint">Every agent here stops when the project has spent this much in total, and you get a warning at 80%.</div>
-    <div class="err" hidden></div>
+    <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">${p ? "Save" : "Make Project"}</button></div>
   </form>`);
 }
@@ -296,7 +306,7 @@ function taskHtml(t) {
     <div class="title">${esc(t.title)}</div>
     ${t.notes ? `<div class="notes md">${md(t.notes)}</div>` : ""}
     <div class="meta tags"><span class="tag">${t.to === "everyone" ? "Everyone" : t.to ? esc(nick(t.to)) : "Unassigned"}</span><span class="muted">#${t.id} · from ${esc(nick(t.by))}</span></div>
-    <div class="ctl"><button class="btn small" data-act="move-task" data-task="${t.id}" data-to="${next[0]}">${next[1]}</button><button class="link red" data-act="drop-task" data-task="${t.id}">Remove</button></div>
+    <div class="ctl"><button class="btn small" data-act="move-task" data-task="${t.id}" data-to="${next[0]}" ${aria(`${next[1]} ${t.title}`)}>${next[1]}</button><button class="link red" data-act="drop-task" data-task="${t.id}" ${aria(`Remove ${t.title}`)}>Remove</button></div>
   </div>`;
 }
 
@@ -306,7 +316,7 @@ function tasksPage() {
     <div class="tools"><button class="btn blue" data-act="add-task" ${here("agents").length ? "" : "disabled"}>New Task</button></div></div>
     <div class="board">${Object.entries(cols).map(([k, name]) => {
       const list = here("tasks").filter((t) => t.status === k);
-      return `<div class="col"><h3>${name}<span>${list.length}</span></h3>${list.map(taskHtml).join("") || `<div class="muted none">Nothing here</div>`}</div>`;
+      return `<div class="col"><h3 aria-level="2">${name}<span>${list.length}</span></h3>${list.map(taskHtml).join("") || `<div class="muted none">Nothing here</div>`}</div>`;
     }).join("")}</div>
   </div>`;
 }
@@ -317,7 +327,7 @@ function taskSheet() {
     <label>Title</label><input name="title" autocomplete="off" placeholder="Write the parser">
     <label>Notes</label><textarea name="notes" rows="3" placeholder="Anything they should know"></textarea>
     <label>Assign to</label><select name="to"><option value="">No one yet</option><option value="everyone">Everyone</option>${here("agents").map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}</select>
-    <div class="err" hidden></div>
+    <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Task</button></div>
   </form>`);
 }
@@ -363,7 +373,7 @@ function filesHtml(files, fresh = new Set()) {
 function rulesHtml(rules) {
   if (!rules.length) return `<div class="muted">Nothing yet. "Allow always" answers show up here.</div>`;
   const kinds = { path: "Path", web: "Site", command: "Command", open: "Open links", text: "Tool in text" };
-  return rules.map((r, i) => `<div class="rule"><div class="what"><div class="kind">${kinds[r.kind]}${r.act ? ` · ${r.act}` : ""}</div><div class="mono val" data-act="expand" title="${esc(short(r.target))}">${esc(short(r.target))}</div></div><button class="link" data-act="drop-rule" data-i="${i}">Remove</button></div>`).join("");
+  return rules.map((r, i) => `<div class="rule"><div class="what"><div class="kind">${kinds[r.kind]}${r.act ? ` · ${r.act}` : ""}</div><button class="mono val" data-act="expand" aria-expanded="false" title="${esc(short(r.target))}">${esc(short(r.target))}</button></div><button class="link" data-act="drop-rule" data-i="${i}" ${aria(`Remove ${short(r.target)}`)}>Remove</button></div>`).join("");
 }
 
 const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -383,7 +393,7 @@ function when(s) {
 
 function schedulesHtml(list) {
   if (!list.length) return `<div class="muted">Nothing scheduled. Add a message the agent gets on a timer, like a daily check.</div>`;
-  return list.map((s) => `<div class="rule"><div><div class="kind">${esc(when(s))}</div><div class="what">${esc(s.text)}</div></div><button class="link" data-act="drop-schedule" data-id="${s.id}">Remove</button></div>`).join("");
+  return list.map((s) => `<div class="rule"><div><div class="kind">${esc(when(s))}</div><div class="what">${esc(s.text)}</div></div><button class="link" data-act="drop-schedule" data-id="${s.id}" ${aria(`Remove ${s.text}`)}>Remove</button></div>`).join("");
 }
 
 function scheduleSheet() {
@@ -394,7 +404,7 @@ function scheduleSheet() {
     <div class="sch sch-time"><label>Time</label><input name="time" type="time" value="09:00"></div>
     <div class="sch sch-day" hidden><label>Day</label><select name="day">${dayNames.map((d, i) => `<option value="${i}" ${i === 1 ? "selected" : ""}>${d}</option>`).join("")}</select></div>
     <div class="sch sch-at" hidden><label>Date and time</label><input name="at" type="datetime-local"></div>
-    <div class="err" hidden></div>
+    <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Schedule</button></div>
   </form>`);
 }
@@ -405,13 +415,13 @@ function triggersHtml(list) {
     if (t.source === "web") {
       const url = `${location.origin}/hook/${t.id}`;
       const example = `curl -X POST ${url} -H "x-mun-secret: ${t.secret}" -H "content-type: application/json" -d '{"note":"hello"}'`;
-      return `<div class="rule"><div><div class="kind">Webhook from any app</div><div class="what">${esc(t.text)}</div><div class="kind">URL <button class="link" data-act="copy" data-text="${esc(url)}">Copy</button></div><div class="mono val">${esc(url)}</div><div class="kind">Secret <button class="link" data-act="copy" data-text="${esc(t.secret)}">Copy</button> · <button class="link" data-act="copy" data-text="${esc(example)}">Copy example</button></div><div class="mono val">${esc(t.secret)}</div><div class="kind">${t.last ? `Last started ${ago(t.last)}` : "Not called yet"}</div></div><button class="link" data-act="drop-trigger" data-id="${t.id}">Remove</button></div>`;
+      return `<div class="rule"><div><div class="kind">Webhook from any app</div><div class="what">${esc(t.text)}</div><div class="kind">URL <button class="link" data-act="copy" data-text="${esc(url)}" aria-label="Copy URL">Copy</button></div><div class="mono val">${esc(url)}</div><div class="kind">Secret <button class="link" data-act="copy" data-text="${esc(t.secret)}" aria-label="Copy secret">Copy</button> · <button class="link" data-act="copy" data-text="${esc(example)}">Copy example</button></div><div class="mono val">${esc(t.secret)}</div><div class="kind">${t.last ? `Last started ${ago(t.last)}` : "Not called yet"}</div></div><button class="link" data-act="drop-trigger" data-id="${t.id}" ${aria(`Remove ${t.text}`)}>Remove</button></div>`;
     }
     const what = t.on.length === 2 ? "Pushes and new issues" : t.on[0] === "push" ? "Pushes" : "New issues";
     const how = t.how === "hook"
-      ? `<div class="kind">Webhook URL</div><div class="mono val">${esc(location.origin)}/hook/${t.id}</div><div class="kind">Secret <button class="link" data-act="copy" data-text="${esc(t.secret)}">Copy</button></div><div class="mono val">${esc(t.secret)}</div>`
+      ? `<div class="kind">Webhook URL</div><div class="mono val">${esc(location.origin)}/hook/${t.id}</div><div class="kind">Secret <button class="link" data-act="copy" data-text="${esc(t.secret)}" aria-label="Copy secret">Copy</button></div><div class="mono val">${esc(t.secret)}</div>`
       : `<div class="kind ${t.error ? "danger" : ""}">${t.error ? esc(t.error) : `Checks every minute${t.last ? ` · last started ${ago(t.last)}` : ""}`}</div>`;
-    return `<div class="rule"><div><div class="kind">${what} on ${esc(t.repo)}${t.branch ? ` (${esc(t.branch)})` : ""}</div><div class="what">${esc(t.text)}</div>${how}</div><button class="link" data-act="drop-trigger" data-id="${t.id}">Remove</button></div>`;
+    return `<div class="rule"><div><div class="kind">${what} on ${esc(t.repo)}${t.branch ? ` (${esc(t.branch)})` : ""}</div><div class="what">${esc(t.text)}</div>${how}</div><button class="link" data-act="drop-trigger" data-id="${t.id}" ${aria(`Remove ${t.text}`)}>Remove</button></div>`;
   }).join("");
 }
 
@@ -425,7 +435,7 @@ function triggerSheet() {
     <label>How mun hears about it</label><select name="how"><option value="poll">Check GitHub every minute</option><option value="hook">Webhook (needs a tunnel to this computer)</option></select>
     <div class="trg trg-poll"><label>GitHub token</label><input name="token" type="password" placeholder="Only for private repos" autocomplete="off"><div class="muted small">Saved only on this computer. A token with read access to the repo is enough, and it raises GitHub's limit too.</div></div>
     <div class="trg trg-hook muted small" hidden>mun gives you a URL and a secret. Point a tunnel like ngrok or Cloudflare Tunnel at mun, then add a webhook in the repo's settings with the tunnel's address plus /hook/…, content type application/json, and the secret.</div>
-    <div class="err" hidden></div>
+    <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Trigger</button></div>
   </form>`);
 }
@@ -435,7 +445,7 @@ function hookSheet() {
   <form data-form="hook">
     <label>Message</label><textarea name="text" rows="3" placeholder="A new order came in. Check it and add it to orders.csv" required></textarea>
     <div class="hint">The app sends the secret in an x-mun-secret header, as a Bearer token, or as ?key= at the end of the URL. Apps on this computer can use the URL as it is. Apps on the internet need a tunnel like ngrok or Cloudflare Tunnel pointed at mun.</div>
-    <div class="err" hidden></div>
+    <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Webhook</button></div>
   </form>`);
 }
@@ -454,7 +464,7 @@ async function loadGit(id) {
 
 function notesHtml(notes) {
   if (!notes.length) return `<div class="muted">Nothing yet. Notes stay when you clear the chat.</div>`;
-  return notes.map((n, i) => `<div class="rule"><div class="what">${esc(n)}</div><button class="link" data-act="forget" data-i="${i + 1}">Remove</button></div>`).join("");
+  return notes.map((n, i) => `<div class="rule"><div class="what">${esc(n)}</div><button class="link" data-act="forget" data-i="${i + 1}" ${aria(`Remove ${n}`)}>Remove</button></div>`).join("");
 }
 
 function livePage(id) {
@@ -462,24 +472,24 @@ function livePage(id) {
   if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
   return `<div class="page">
     <div class="head sticky"><div><h1><span data-agent="${a.id}" title="Double-click to edit">${esc(a.name)}</span> <span id="live-pill">${pill(a.status, a.until)}</span>${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</h1><div class="sub mono">${esc(a.model)} · ${esc(names[a.provider] || "")}</div></div>
-    <div class="tools"><span class="ctl" data-ctl="${a.id}">${controls(a)}</span><a class="btn" href="#/agent/${a.id}/log">Log</a><a class="btn" href="#/agent/${a.id}/replay">Replay</a><button class="btn" data-act="actions">Actions <span class="caret">▾</span></button></div></div>
+    <div class="tools"><span class="ctl" data-ctl="${a.id}">${controls(a)}</span><a class="btn" href="#/agent/${a.id}/log">Log</a><a class="btn" href="#/agent/${a.id}/replay">Replay</a><button class="btn" data-act="actions" aria-haspopup="menu">Actions <span class="caret" aria-hidden="true">▾</span></button></div></div>
     <div class="split ${a.screen && app.settings.boxes ? "has-screen" : ""}">
       <div class="feed" id="feed"><div class="ev-note">Loading…</div></div>
       <div class="panel">
-        ${a.screen && app.settings.boxes ? `<div class="box"><h3>Screen<span class="screen-tools"><button class="btn small" data-act="full">Fullscreen</button><span class="screen-ctl">${screenCtl(a)}</span></span></h3><div class="screen ${a.held ? "held" : ""} ${shown(a) ? "on" : ""}" tabindex="0" data-id="${a.id}"><img alt="" src="/api/agents/${a.id}/screen?token=${token}"><div class="screen-state">${screenState(a)}</div><span class="screen-live">Live</span><div class="screen-bar"><span class="screen-ctl">${screenCtl(a)}</span><button class="btn small" data-act="unfull">Exit Fullscreen</button></div></div><div class="muted" id="screen-note">${screenNote(a)}</div></div>` : ""}
-        <div class="box"><h3>Setup<button class="link" data-act="edit-agent">Edit</button></h3><div>${a.role ? esc(a.role) : `<span class="muted">No role yet</span>`}</div></div>
-        <div class="box"><h3>Cost<span class="muted">Thinking: ${thinks[a.think] || "Medium"}</span></h3><div id="spend"><span class="muted">Loading…</span></div></div>
-        <div class="box"><h3>Folder</h3><div class="muted mono path" title="${esc(a.folder)}">${esc(short(a.folder))}</div><div class="files" id="files" style="margin-top:8px"></div></div>
-        <div class="box"><h3>Changes<a class="link" href="#/agent/${a.id}/changes">See All</a></h3><div id="changes"><span class="muted">Loading…</span></div></div>
-        ${a.git ? `<div class="box"><h3>Git</h3><div id="git"><span class="muted">Loading…</span></div></div>` : ""}
-        <div class="box"><h3>Schedules<button class="link" data-act="add-schedule">Add</button></h3><div id="schedules"></div></div>
-        <div class="box"><h3>Triggers<span><button class="link" data-act="add-hook">Webhook</button> · <button class="link" data-act="add-trigger">GitHub</button></span></h3><div id="triggers"></div></div>
-        <div class="box"><h3>Memory</h3><div id="notes"></div><form class="note-add" data-form="note"><input name="note" placeholder="Add a note" autocomplete="off"><button class="btn small">Add</button></form></div>
-        <div class="box"><h3>Allowed always</h3>${a.full ? `<div class="muted">Everything. This agent has full access.</div>` : `<div id="rules"></div>`}</div>
+        ${a.screen && app.settings.boxes ? `<div class="box"><h3 aria-level="2">Screen<span class="screen-tools"><button class="btn small" data-act="full">Fullscreen</button><span class="screen-ctl">${screenCtl(a)}</span></span></h3><div class="screen ${a.held ? "held" : ""} ${shown(a) ? "on" : ""}" tabindex="0" role="group" ${aria(`${a.name}'s screen`)} data-id="${a.id}"><img alt="" src="/api/agents/${a.id}/screen?token=${token}"><div class="screen-state">${screenState(a)}</div><span class="screen-live">Live</span><div class="screen-bar"><span class="screen-ctl">${screenCtl(a)}</span><button class="btn small" data-act="unfull">Exit Fullscreen</button></div></div><div class="muted" id="screen-note">${screenNote(a)}</div></div>` : ""}
+        <div class="box"><h3 aria-level="2">Setup<button class="link" data-act="edit-agent" aria-label="Edit setup">Edit</button></h3><div>${a.role ? esc(a.role) : `<span class="muted">No role yet</span>`}</div></div>
+        <div class="box"><h3 aria-level="2">Cost<span class="muted">Thinking: ${thinks[a.think] || "Medium"}</span></h3><div id="spend"><span class="muted">Loading…</span></div></div>
+        <div class="box"><h3 aria-level="2">Folder</h3><div class="muted mono path" title="${esc(a.folder)}">${esc(short(a.folder))}</div><div class="files" id="files" style="margin-top:8px"></div></div>
+        <div class="box"><h3 aria-level="2">Changes<a class="link" href="#/agent/${a.id}/changes" aria-label="See All changes">See All</a></h3><div id="changes"><span class="muted">Loading…</span></div></div>
+        ${a.git ? `<div class="box"><h3 aria-level="2">Git</h3><div id="git"><span class="muted">Loading…</span></div></div>` : ""}
+        <div class="box"><h3 aria-level="2">Schedules<button class="link" data-act="add-schedule" aria-label="Add schedule">Add</button></h3><div id="schedules"></div></div>
+        <div class="box"><h3 aria-level="2">Triggers<span><button class="link" data-act="add-hook" aria-label="Webhook trigger">Webhook</button> · <button class="link" data-act="add-trigger" aria-label="GitHub trigger">GitHub</button></span></h3><div id="triggers"></div></div>
+        <div class="box"><h3 aria-level="2">Memory</h3><div id="notes"></div><form class="note-add" data-form="note"><input name="note" placeholder="Add a note" aria-label="Note" autocomplete="off"><button class="btn small" aria-label="Add note">Add</button></form></div>
+        <div class="box"><h3 aria-level="2">Allowed always</h3>${a.full ? `<div class="muted">Everything. This agent has full access.</div>` : `<div id="rules"></div>`}</div>
         <div id="plug-panels"></div>
       </div>
     </div>
-    <div class="composer"><form data-form="say"><div class="tray"></div>${clip}<textarea rows="1" placeholder="Message ${esc(a.name)}" name="text"></textarea><button class="send" title="Send">↑</button></form></div>
+    <div class="composer"><form data-form="say"><div class="tray"></div>${clip}<textarea rows="1" placeholder="Message ${esc(a.name)}" ${aria(`Message ${a.name}`)} aria-autocomplete="list" name="text"></textarea><button class="send" title="Send" aria-label="Send">↑</button></form></div>
   </div>`;
 }
 
@@ -603,9 +613,9 @@ function how(f) {
 }
 
 function changeHtml(c, full) {
-  const files = c.files.map((f, n) => `<button class="cf ${how(f)}" data-act="diff" data-id="${c.id}" data-n="${n}"><span class="sign">${signs[how(f)]}</span><span class="mono">${esc(f.show)}</span>${f.before === "big" ? `<span class="muted"> · over 10 MB, no copy kept</span>` : ""}</button>${app.diffs.get(`${c.id}/${n}`) ?? ""}`).join("");
+  const files = c.files.map((f, n) => `<button class="cf ${how(f)}" data-act="diff" data-id="${c.id}" data-n="${n}" aria-expanded="${app.diffs.has(`${c.id}/${n}`)}"><span class="sign">${signs[how(f)]}</span><span class="mono">${esc(f.show)}</span>${f.before === "big" ? `<span class="muted"> · over 10 MB, no copy kept</span>` : ""}</button>${app.diffs.get(`${c.id}/${n}`) ?? ""}`).join("");
   const label = c.tool === "run_command" ? `ran <span class="mono">${esc(c.label)}</span>` : `${c.tool === "edit_file" ? "edited" : c.tool === "write_file" ? (c.files[0].before === null ? "created" : "wrote") : "deleted"} <span class="mono">${esc(c.label)}</span>`;
-  const tools = c.undone ? `<span class="tag">Undone</span>` : `<button class="btn small" data-act="undo" data-id="${c.id}">Undo</button>${full ? `<button class="btn small" data-act="rollback" data-id="${c.id}">Roll Back to Here</button>` : ""}`;
+  const tools = c.undone ? `<span class="tag">Undone</span>` : `<button class="btn small" data-act="undo" data-id="${c.id}" ${aria(`Undo ${c.label}`)}>Undo</button>${full ? `<button class="btn small" data-act="rollback" data-id="${c.id}" ${aria(`Roll Back to Here, ${c.label}`)}>Roll Back to Here</button>` : ""}`;
   return `<div class="change ${c.undone ? "done" : ""}"><div class="top"><span class="what" title="${esc(c.label)}">${label}</span><span class="muted when">${new Date(c.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span></div>${full ? files : `<div class="muted">${c.files.length} file${c.files.length === 1 ? "" : "s"}</div>`}${c.over ? `<div class="muted">The folder has over 2,000 files, so some may be missing here.</div>` : ""}<div class="tools">${tools}</div></div>`;
 }
 
@@ -657,7 +667,7 @@ function logPage(id) {
   if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
   return `<div class="page">
     <div class="head"><div><h1>${esc(a.name)} Log</h1><div class="sub mono" id="log-file">Everything ${esc(a.name)} did</div></div>
-    <div class="tools"><input class="search" type="search" data-search="log" placeholder="Search"><a class="btn" href="#/agent/${a.id}">Back</a></div></div>
+    <div class="tools"><input class="search" type="search" data-search="log" placeholder="Search" aria-label="Search"><a class="btn" href="#/agent/${a.id}">Back</a></div></div>
     <div class="log" id="log"><div class="muted">Loading…</div></div>
   </div>`;
 }
@@ -668,8 +678,8 @@ function replayPage(id) {
   if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
   return `<div class="page">
     <div class="head sticky replay-head"><div><h1>${esc(a.name)} Replay</h1><div class="sub">Step through a run in order, with its thinking and each tool call.</div></div>
-    <div class="tools"><select id="run" class="pick"></select><button class="btn" data-act="share-run" data-id="${a.id}">Share</button><button class="btn" data-act="gif-run" data-id="${a.id}">GIF</button><a class="btn" href="#/agent/${a.id}">Done</a></div>
-    <div class="player" hidden><button class="btn small" data-act="step" data-by="-1">Back</button><button class="btn small blue" data-act="play">Play</button><button class="btn small" data-act="step" data-by="1">Next</button><input type="range" id="step" min="0" value="0"><span class="muted" id="step-line"></span></div></div>
+    <div class="tools"><select id="run" class="pick" aria-label="Run"></select><button class="btn" data-act="share-run" data-id="${a.id}">Share</button><button class="btn" data-act="gif-run" data-id="${a.id}">GIF</button><a class="btn" href="#/agent/${a.id}">Done</a></div>
+    <div class="player" hidden><button class="btn small" data-act="step" data-by="-1">Back</button><button class="btn small blue" data-act="play">Play</button><button class="btn small" data-act="step" data-by="1">Next</button><input type="range" id="step" min="0" value="0" aria-label="Step"><span class="muted" id="step-line"></span></div></div>
     <div class="feed replay" id="replay"><div class="muted">Loading…</div></div>
   </div>`;
 }
@@ -706,7 +716,7 @@ async function shareSheet(id, run, debate = false) {
     <label class="check"><input type="checkbox" name="output" checked>Tool output</label>
     <label>Preview</label><iframe class="share-view" sandbox title="Preview"></iframe>
     <div class="hint share-hid"></div>
-    <div class="err" hidden></div>
+    <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue" disabled>Save</button></div>
   </form>`);
   if (!debate) $('select[name="run"]', sheet).value = String(run ?? runs.length - 1);
@@ -744,7 +754,7 @@ async function gifSheet(id, run) {
     <label class="check"><input type="checkbox" name="output">Tool output</label>
     <label>Preview</label><div class="gif-view"><img alt="" hidden><span class="muted"></span></div>
     <div class="hint gif-hid"></div>
-    <div class="err" hidden></div>
+    <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue" disabled>Save</button></div>
   </form>`);
   $('select[name="run"]', sheet).value = String(run ?? runs.length - 1);
@@ -804,6 +814,7 @@ function showStep(n) {
   $("#step", main).value = p.step;
   const at = run.events[p.step].at - run.start;
   $("#step-line", main).textContent = `Step ${p.step + 1} of ${run.events.length} · ${Math.floor(at / 60000)}:${String(Math.floor(at / 1000) % 60).padStart(2, "0")}`;
+  $("#step", main).setAttribute("aria-valuetext", $("#step-line", main).textContent);
   if (p.step === run.events.length - 1) stopPlay();
 }
 
@@ -862,10 +873,10 @@ function chatPage() {
   app.seen[app.project] = chat.length;
   return `<div class="page">
     <div class="head"><div><h1>Chat</h1><div class="sub">${head ? `The router picks who answers messages to everyone. ${esc(head.name)}, the lead, answers when it's unclear whose part it is.` : "Every message between agents, and yours."}</div></div>
-    <div class="tools"><input class="search" type="search" data-search="chat" placeholder="Search"></div></div>
+    <div class="tools"><input class="search" type="search" data-search="chat" placeholder="Search" aria-label="Search"></div></div>
     <div id="demo"></div>
     <div class="room" id="room">${chat.length ? chatRows(chat) : `<div class="empty"><h2>No messages yet</h2><div>Post to everyone or to one agent.</div></div>`}</div>
-    <div class="composer"><form data-form="post"><div class="tray"></div><label class="to"><span>Everyone</span><svg viewBox="0 0 10 6"><path d="M1 1l4 4 4-4"/></svg><select name="to"><option value="everyone">Everyone</option>${here("agents").length > 1 ? `<option value="all">Each agent</option>` : ""}${here("agents").map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}</select></label>${clip}<textarea rows="1" placeholder="Message" name="text"></textarea><button class="send" title="Send">↑</button></form></div>
+    <div class="composer"><form data-form="post"><div class="tray"></div><label class="to"><span>Everyone</span><svg viewBox="0 0 10 6"><path d="M1 1l4 4 4-4"/></svg><select name="to" aria-label="To"><option value="everyone">Everyone</option>${here("agents").length > 1 ? `<option value="all">Each agent</option>` : ""}${here("agents").map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}</select></label>${clip}<textarea rows="1" placeholder="Message" aria-label="Message" aria-autocomplete="list" name="text"></textarea><button class="send" title="Send" aria-label="Send">↑</button></form></div>
   </div>`;
 }
 
@@ -912,8 +923,8 @@ function debateForm() {
   return `<form class="debate-new" data-form="debate">
     <label>Question</label><textarea name="question" rows="2" placeholder="Should we rewrite the app in Rust?" required></textarea>
     <div class="pair">
-      <div><label>First side</label><select name="a">${opts(0)}</select><input name="sideA" value="For" maxlength="200"></div>
-      <div><label>Second side</label><select name="b">${opts(1)}</select><input name="sideB" value="Against" maxlength="200"></div>
+      <div><label>First side</label><select name="a">${opts(0)}</select><input name="sideA" aria-label="First side argues" value="For" maxlength="200"></div>
+      <div><label>Second side</label><select name="b">${opts(1)}</select><input name="sideB" aria-label="Second side argues" value="Against" maxlength="200"></div>
     </div>
     <label>Rounds</label><select name="rounds">${[1, 2, 3, 4, 5].map((n) => `<option ${n === 3 ? "selected" : ""}>${n}</option>`).join("")}</select>
     <div class="actions"><button class="btn blue">Start</button></div>
@@ -950,11 +961,11 @@ function debatePage() {
     <div class="head sticky"><div><h1 class="question">${esc(d.question)}</h1><div class="sub">${d.sides.map((s, i) => `<b class="${tint(sideName(d, i))}">${esc(sideName(d, i))}</b> ${esc(s.side)}`).join(" vs ")} · ${d.rounds} ${d.rounds === 1 ? "round" : "rounds"}</div></div>
     <div class="tools">${run ? `<button class="btn" data-act="debate-stop" data-id="${d.id}">Stop</button>` : `<button class="btn" data-act="debate-share" data-id="${d.id}">Share</button><button class="btn blue" data-act="debate-new">New Debate</button>`}</div></div>
     <div class="arena">
-      <section class="think-col"><h3>${esc(sideName(d, 0))}</h3><div id="side-0">${debateSide(d, 0)}</div></section>
+      <section class="think-col"><h3 aria-level="2">${esc(sideName(d, 0))}</h3><div id="side-0">${debateSide(d, 0)}</div></section>
       <section class="talk" id="talk">${debateTalk(d)}</section>
-      <section class="think-col"><h3>${esc(sideName(d, 1))}</h3><div id="side-1">${debateSide(d, 1)}</div></section>
+      <section class="think-col"><h3 aria-level="2">${esc(sideName(d, 1))}</h3><div id="side-1">${debateSide(d, 1)}</div></section>
     </div>
-    ${run ? `<div class="composer"><form data-form="debate-say"><textarea rows="1" placeholder="Add to the debate" name="text"></textarea><button class="send" title="Send">↑</button></form></div>` : ""}
+    ${run ? `<div class="composer"><form data-form="debate-say"><textarea rows="1" placeholder="Add to the debate" aria-label="Add to the debate" name="text"></textarea><button class="send" title="Send" aria-label="Send">↑</button></form></div>` : ""}
   </div>`;
 }
 
@@ -1034,7 +1045,7 @@ function modelsHtml(k, have) {
   const row = (m, i) => {
     const p = app.pulls[`${k.id} ${m.tag}`];
     const got = have.includes(m.tag);
-    let end = `<button class="btn small" data-act="pull" data-key="${k.id}" data-model="${esc(m.tag)}">Download</button>`;
+    let end = `<button class="btn small" data-act="pull" data-key="${k.id}" data-model="${esc(m.tag)}" ${aria(`Download ${m.name}`)}>Download</button>`;
     if (got) end = `<span class="muted">Downloaded</span>`;
     else if (p && !p.finished) {
       const big = p.total > 1e6;
@@ -1043,7 +1054,7 @@ function modelsHtml(k, have) {
     }
     else if (p?.error) end = `<span class="bad" title="${esc(p.error)}">Failed</span>${end}`;
     return `<div class="row model"><div class="grow"><b>${esc(m.name)}</b> <span class="muted">${esc(m.note)}</span>
-      <div><input class="tag mono" data-tag="${i}" value="${esc(m.tag)}" spellcheck="false"><span class="muted">about ${gbs(m.size)}</span>${m.size * 1.25 > cap ? `<span class="bad">Too big for your ${app.settings.cap} GB memory cap</span>` : ""}</div></div>${end}</div>`;
+      <div><input class="tag mono" data-tag="${i}" value="${esc(m.tag)}" ${aria(`${m.name} model tag`)} spellcheck="false"><span class="muted">about ${gbs(m.size)}</span>${m.size * 1.25 > cap ? `<span class="bad">Too big for your ${app.settings.cap} GB memory cap</span>` : ""}</div></div>${end}</div>`;
   };
   const tags = app.settings.models.map((m) => m.tag);
   const other = have.filter((t) => !tags.includes(t));
@@ -1102,9 +1113,9 @@ async function graniteBanner() {
 function keyGroup(k) {
   const mine = app.agents.filter((a) => a.keyId === k.id);
   return `<section class="group"><div class="group-head"><h2>${esc(k.label)} <span class="tag">${names[k.provider]}</span> <span class="muted mono">${esc(k.provider === "ollama" ? k.url : k.provider === "chatgpt" ? (k.plan ? "Uses your ChatGPT plan" : "Plan usage not shared") : k.hint)}</span></h2>
-    <div class="tools"><span class="muted" data-usage="${k.id}">${usageLine(k)}</span>${k.provider === "chatgpt" ? `<button class="btn small" data-act="chatgpt" data-key="${k.id}">Sign In Again</button>` : ""}<button class="btn small" data-act="add-agent" data-key="${k.id}">Add Agent</button><button class="btn small red" data-act="del-key" data-key="${k.id}">Remove</button></div></div>
+    <div class="tools"><span class="muted" data-usage="${k.id}">${usageLine(k)}</span>${k.provider === "chatgpt" ? `<button class="btn small" data-act="chatgpt" data-key="${k.id}" ${aria(`Sign In Again to ${k.label}`)}>Sign In Again</button>` : ""}<button class="btn small" data-act="add-agent" data-key="${k.id}" ${aria(`Add Agent on ${k.label}`)}>Add Agent</button><button class="btn small red" data-act="del-key" data-key="${k.id}" ${aria(`Remove ${k.label}`)}>Remove</button></div></div>
     ${k.provider === "chatgpt" && !k.plan ? `<div class="hint danger">This sign-in didn't share plan usage, so its agents can't run. Sign in again and allow it. Plan usage works with ChatGPT Plus and Pro.</div>` : ""}
-    <div class="list">${mine.length ? mine.map((a) => `<a class="row" href="#/agent/${a.id}"><span class="dot ${a.status}"></span><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span></span><span class="muted">${spentLine(a)}</span><span class="muted">${words[a.status]}</span><span class="chev">›</span></a>`).join("") : `<div class="row muted">No agents on this key yet.</div>`}</div>
+    <div class="list">${mine.length ? mine.map((a) => `<a class="row" href="#/agent/${a.id}"><span class="dot ${a.status}"></span><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span></span><span class="muted">${spentLine(a)}</span><span class="muted">${words[a.status]}</span><span class="chev" aria-hidden="true">›</span></a>`).join("") : `<div class="row muted">No agents on this key yet.</div>`}</div>
     ${k.provider === "ollama" ? `<div class="list models" data-models="${k.id}"><div class="row muted">Loading models…</div></div>` : ""}</section>`;
 }
 
@@ -1237,11 +1248,11 @@ function keySheet() {
   const list = app.providers.filter((p) => p !== "ollama");
   openSheet(`<h2>Add API Key</h2><p>It's saved in a private file on this computer and never shown again in full.</p>
   <form data-form="key">
-    <label>Provider</label><div class="seg" data-seg="provider">${list.map((p, i) => `<button type="button" data-v="${p}" class="${i ? "" : "on"}">${names[p]}</button>`).join("")}</div>
+    <label>Provider</label><div class="seg" data-seg="provider">${list.map((p, i) => `<button type="button" data-v="${p}" class="${i ? "" : "on"}" aria-pressed="${!i}">${names[p]}</button>`).join("")}</div>
     <input type="hidden" name="provider" value="${list[0]}">
     <label>Name</label><input name="label" placeholder="Personal">
     <label>API key</label><input name="secret" type="password" autocomplete="off" placeholder="Paste the key">
-    <div class="err" hidden></div>
+    <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Key</button></div>
   </form>`);
 }
@@ -1256,13 +1267,13 @@ function routerName() {
 function settingsPage() {
   return `<div class="page">
     <div class="head"><div><h1>Settings</h1><div class="sub">Saved on this computer.</div></div></div>
-    <section class="group"><div class="group-head"><h2>Router</h2><div class="tools"><a class="btn small" href="#/router">Log</a></div></div>
-      <div class="list"><form class="row" data-form="router"><span class="grow">Model that decides who steps in</span><select name="keyId"><option value="">Automatic</option>${app.keys.map((k) => `<option value="${k.id}" ${k.id === app.settings.router?.keyId ? "selected" : ""}>${esc(k.label)} · ${names[k.provider]}</option>`).join("")}</select><select name="model" hidden></select><button class="btn small">Save</button></form>
+    <section class="group"><div class="group-head"><h2>Router</h2><div class="tools"><a class="btn small" href="#/router" aria-label="Log of the router">Log</a></div></div>
+      <div class="list"><form class="row" data-form="router"><span class="grow">Model that decides who steps in</span><select name="keyId" aria-label="Router API key"><option value="">Automatic</option>${app.keys.map((k) => `<option value="${k.id}" ${k.id === app.settings.router?.keyId ? "selected" : ""}>${esc(k.label)} · ${names[k.provider]}</option>`).join("")}</select><select name="model" aria-label="Router model" hidden></select><button class="btn small" aria-label="Save router">Save</button></form>
       <div class="row muted" id="router-note">Automatic uses Granite once it's downloaded in Local Models, otherwise the lead's own model. Every decision goes in the router log.</div></div></section>
     ${window.mun ? `<section class="group"><div class="group-head"><h2>Alerts</h2></div>
       <div class="list"><label class="row check"><span class="grow">Tell me when an agent needs my OK, messages me, hits an error or reaches its budget, while mun is in the background</span><input type="checkbox" data-alerts ${app.settings.alerts === false ? "" : "checked"}></label></div></section>` : ""}
     <section class="group"><div class="group-head"><h2>Sandbox</h2></div>
-      <div class="list"><form class="row" data-form="box"><span class="grow">Run agent commands in a Linux box that holds only their folder</span><label class="check"><input type="checkbox" name="boxes" ${app.settings.boxes ? "checked" : ""}>On</label><input name="boxMemory" type="number" min="0.25" max="16" step="0.25" value="${app.settings.boxMemory || 1}" class="num"><span>GB each</span><button class="btn small">Save</button></form>
+      <div class="list"><form class="row" data-form="box"><span class="grow">Run agent commands in a Linux box that holds only their folder</span><label class="check"><input type="checkbox" name="boxes" aria-label="On, run commands in a Linux box" ${app.settings.boxes ? "checked" : ""}>On</label><input name="boxMemory" type="number" min="0.25" max="16" step="0.25" value="${app.settings.boxMemory || 1}" class="num" aria-label="Memory for each box, GB"><span>GB each</span><button class="btn small" aria-label="Save sandbox">Save</button></form>
       <label class="row check"><span class="grow">Internet in boxes<span class="muted"> · Nothing leaves the box without your OK. Turn this on to give that OK for every box.</span></span><input type="checkbox" data-boxnet ${app.settings.boxNet === false ? "" : "checked"}></label>
       <div class="row" id="box">${boxHtml()}</div>
       <div class="row muted">${{ darwin: "On a Mac, mun runs one small Linux VM with Apple's virtualization (through Lima). The first setup downloads about 1 GB.", win32: "On Windows, mun uses WSL2 with Podman. The first setup may ask you to restart.", linux: "On Linux, mun uses Docker or Podman." }[app.box.system] || ""} Agents with full access still run commands on this computer.</div></div></section>
@@ -1274,7 +1285,7 @@ function settingsPage() {
       <div class="list"><div id="mcp">${mcpHtml()}</div>
       <div class="row muted">MCP servers give agents more tools, like GitHub, a database or a browser. A command runs on this computer, outside the box. Turn a server on for an agent in its Edit sheet. Each tool asks before its first use.</div></div></section>
     <section class="group"><div class="group-head"><h2>Memory cap</h2></div>
-      <div class="list"><form class="row" data-form="cap"><span class="grow">Ollama models, boxes and mun together stay under</span><input name="cap" type="number" min="1" max="1024" step="1" value="${app.settings.cap}" class="num"><span>GB</span><button class="btn small">Save</button></form>
+      <div class="list"><form class="row" data-form="cap"><span class="grow">Ollama models, boxes and mun together stay under</span><input name="cap" type="number" min="1" max="1024" step="1" value="${app.settings.cap}" class="num" aria-label="Memory cap, GB"><span>GB</span><button class="btn small" aria-label="Save memory cap">Save</button></form>
       <div class="row" id="memory"><span class="muted">Checking…</span></div>
       <div class="row muted">This computer has ${gbs(app.memory)} of memory. mun runs one big Ollama model at a time and won't load one that goes over the cap.</div></div></section>
   </div>`;
@@ -1284,7 +1295,7 @@ function mcpHtml() {
   if (!app.mcp.length) return `<div class="row muted">No servers yet.</div>`;
   return app.mcp.map((s) => {
     const state = s.status === "on" ? `<span class="dot on"></span>${s.tools.length} tool${s.tools.length === 1 ? "" : "s"}` : s.status === "error" ? `<span class="dot err"></span><span class="red">${esc(s.error)}</span>` : s.status === "signin" ? `<span class="dot waiting"></span>Sign in to connect` : `<span class="dot"></span>Connecting…`;
-    return `<div class="row"><span class="grow"><b>${esc(s.name)}</b> <span class="mono muted">${esc(s.url || s.command)}</span><br><span class="muted small">${state}${s.env.length ? ` · sets ${esc(s.env.join(", "))}` : ""}${s.headers?.length ? ` · sends ${esc(s.headers.join(", "))}` : ""}</span></span>${s.status === "signin" ? `<button class="btn small blue" data-act="signin-mcp" data-url="${esc(s.signin)}">Sign In</button>` : ""}<button class="btn small" data-act="retry-mcp" data-id="${s.id}">Reconnect</button><button class="btn small" data-act="drop-mcp" data-id="${s.id}">Remove</button></div>`;
+    return `<div class="row"><span class="grow"><b>${esc(s.name)}</b> <span class="mono muted">${esc(s.url || s.command)}</span><br><span class="muted small">${state}${s.env.length ? ` · sets ${esc(s.env.join(", "))}` : ""}${s.headers?.length ? ` · sends ${esc(s.headers.join(", "))}` : ""}</span></span>${s.status === "signin" ? `<button class="btn small blue" data-act="signin-mcp" data-url="${esc(s.signin)}" ${aria(`Sign In to ${s.name}`)}>Sign In</button>` : ""}<button class="btn small" data-act="retry-mcp" data-id="${s.id}" ${aria(`Reconnect ${s.name}`)}>Reconnect</button><button class="btn small" data-act="drop-mcp" data-id="${s.id}" ${aria(`Remove ${s.name}`)}>Remove</button></div>`;
   }).join("");
 }
 
@@ -1296,9 +1307,9 @@ function signIn(s) {
 function bridgeHtml() {
   const row = (kind, name, how) => {
     const b = app.bridge[kind];
-    if (!b) return `<div class="row"><span class="grow"><b>${name}</b> <span class="muted">${how}</span></span><button class="btn small" data-act="bridge" data-kind="${kind}">Connect</button></div>`;
+    if (!b) return `<div class="row"><span class="grow"><b>${name}</b> <span class="muted">${how}</span></span><button class="btn small" data-act="bridge" data-kind="${kind}" ${aria(`Connect ${name}`)}>Connect</button></div>`;
     const line = b.error ? `<span class="danger">${esc(b.error)}</span>` : b.paired ? `Talking to ${esc(b.owner)} through ${esc(b.bot)}` : b.locked ? `<span class="danger">Too many wrong codes. Disconnect and connect again for a new code.</span>` : `Send <b class="mono">/start ${esc(b.code)}</b> to ${esc(b.bot)} from your phone to pair it`;
-    return `<div class="row"><span class="grow"><b>${name}</b> <span class="muted">${line}</span></span><button class="btn small red" data-act="unbridge" data-kind="${kind}">Disconnect</button></div>`;
+    return `<div class="row"><span class="grow"><b>${name}</b> <span class="muted">${line}</span></span><button class="btn small red" data-act="unbridge" data-kind="${kind}" ${aria(`Disconnect ${name}`)}>Disconnect</button></div>`;
   };
   return `<div class="list">${row("telegram", "Telegram", "Use your own bot from BotFather")}${row("discord", "Discord", "Use your own bot from the Developer Portal")}
   <div class="row muted">Message your agents and answer their asks from your phone. Only your own account can use the bot. Start a message with @Name to send it to one agent.</div></div>`;
@@ -1312,7 +1323,7 @@ function bridgeSheet(kind) {
     <label>Bot token</label><input name="token" type="password" required autocomplete="off">
     ${tg ? "" : `<label>Your user ID</label><input name="owner" inputmode="numeric" required autocomplete="off" placeholder="123456789012345678">`}
     <div class="muted small">The token is saved only on this computer. Anyone else who messages the bot is ignored.</div>
-    <div class="err" hidden></div>
+    <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Connect</button></div>
   </form>`);
 }
@@ -1416,7 +1427,7 @@ function paintPanels(hash) {
     const where = hash === "dashboard" ? "dashboard" : "agent";
     const a = where === "agent" ? agentById(hash.split("/")[1]) : null;
     for (const pn of plug.panels.filter((x) => (x.where || "agent") === where)) {
-      box.insertAdjacentHTML("beforeend", where === "agent" ? `<div class="box"><h3>${esc(pn.title)}</h3><div></div></div>` : `<section class="group"><div class="group-head"><h2>${esc(pn.title)}</h2></div><div></div></section>`);
+      box.insertAdjacentHTML("beforeend", where === "agent" ? `<div class="box"><h3 aria-level="2">${esc(pn.title)}</h3><div></div></div>` : `<section class="group"><div class="group-head"><h2>${esc(pn.title)}</h2></div><div></div></section>`);
       draw(box.lastElementChild.lastElementChild, pn.render, { agent: a });
     }
   }
@@ -1431,7 +1442,7 @@ function pluginsHtml() {
   if (!app.plugins.length) return `<div class="row muted">No plugins yet.</div>`;
   return app.plugins.map((p) => `<div class="row plug"><span class="grow"><b>${esc(p.name)}</b> <span class="muted">${esc(p.version)}${p.author ? ` · ${esc(p.author)}` : ""}</span>${p.description ? `<br><span class="small">${esc(p.description)}</span>` : ""}
     <span class="access">${p.code || p.page ? `<span>${p.code ? "Runs its own code" : "Runs code in mun's window"}</span>` : ""}${p.access.length ? p.access.map((a) => `<span title="${esc(a.id)}">${esc(a.label)}</span>`).join("") : p.code || p.page ? "" : `<span>Needs no access</span>`}</span>${p.error ? `<span class="danger small">${esc(p.error)}</span>` : ""}</span>
-    ${p.settings.length ? `<button class="btn small" data-act="plug-set" data-id="${p.id}">Settings</button>` : ""}${p.log.length ? `<button class="btn small" data-act="plug-log" data-id="${p.id}">Log</button>` : ""}<label class="check"><input type="checkbox" data-plug="${p.id}" ${p.on ? "checked" : ""}>On</label><button class="btn small" data-act="plug-drop" data-id="${p.id}">Remove</button></div>`).join("");
+    ${p.settings.length ? `<button class="btn small" data-act="plug-set" data-id="${p.id}" ${aria(`Settings for ${p.name}`)}>Settings</button>` : ""}${p.log.length ? `<button class="btn small" data-act="plug-log" data-id="${p.id}" ${aria(`Log for ${p.name}`)}>Log</button>` : ""}<label class="check"><input type="checkbox" data-plug="${p.id}" ${aria(`${p.name} on`)} ${p.on ? "checked" : ""}>On</label><button class="btn small" data-act="plug-drop" data-id="${p.id}" ${aria(`Remove ${p.name}`)}>Remove</button></div>`).join("");
 }
 
 function themeHtml() {
@@ -1444,7 +1455,7 @@ function plugAddSheet() {
   openSheet(`<h2>Add Plugin</h2><p>Plugins add tools, pages and more to mun. Give the plugin's folder or its git URL.</p>
   <form data-form="plug-look">
     <label>Folder or git URL</label><div class="pick"><input name="from" required autocomplete="off" placeholder="~/code/my-plugin or https://github.com/you/plugin">${window.mun ? `<button type="button" class="btn" data-act="pick-folder" data-into="from">Choose…</button>` : ""}</div>
-    <div class="err" hidden></div>
+    <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Next</button></div>
   </form>`);
 }
@@ -1459,7 +1470,7 @@ function plugReviewSheet(look) {
   <label>It can</label><div class="list can">${plugCan(p).length ? plugCan(p).map((t) => `<div class="row">${esc(t)}</div>`).join("") : `<div class="row muted">Nothing beyond its own folder.</div>`}</div>
   ${look.was ? `<div class="hint danger">This replaces the ${esc(p.name)} ${look.was === "built in" ? "that came with mun" : `you added from ${esc(look.was)}`}, and gets its settings and saved data.</div>` : ""}
   <div class="muted small">Plugins run on this computer with full access, like any app you install. Only add ones you trust.</div>
-  <div class="err" hidden></div>
+  <div class="err" role="alert" hidden></div>
   <div class="actions"><button type="button" class="btn" data-act="plug-cancel" data-stage="${look.stage}">Cancel</button><button class="btn blue" data-act="plug-install" data-stage="${look.stage}">${look.update ? "Update" : "Add Plugin"}</button></div>`);
 }
 
@@ -1472,7 +1483,7 @@ function plugSetSheet(p) {
   };
   openSheet(`<h2>${esc(p.name)} Settings</h2><form data-form="plug-set" data-id="${p.id}">
     ${p.settings.map((x) => field(x) + (x.hint ? `<div class="muted small">${esc(x.hint)}</div>` : "")).join("")}
-    <div class="err" hidden></div>
+    <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Save</button></div>
   </form>`);
 }
@@ -1496,7 +1507,7 @@ function teamSheet(t) {
     <div class="hint">For the agents made for another provider. The rest keep their own model.</div></div>
     <div class="hint">${here("agents").length ? "The team goes in a new project." : `The team goes in ${esc(projectName())}.`} No keys are in a team file.</div>
     <div class="hint" id="team-needs" hidden></div>
-    <div class="err" hidden></div>
+    <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue" id="team-add">Add Team</button></div>
   </form>`);
   teamModel(key.id);
@@ -1533,7 +1544,7 @@ function teamModel(keyId) {
 
 function importSheet() {
   openSheet(`<h2>Import a Team</h2><p>Pick a .mun file someone shared with you. You see its agents before anything is added.</p>
-  <form data-form="import"><input type="file" name="file" accept=".mun,application/json"><div class="err" hidden></div>
+  <form data-form="import"><input type="file" name="file" accept=".mun,application/json" aria-label="Team file"><div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button></div></form>`);
 }
 
@@ -1546,7 +1557,7 @@ function mcpSheet() {
     <div class="hint">One NAME=value per line, passed to a command as environment variables. They stay on this computer in ~/.mun.</div>
     <label>Headers</label><textarea name="headers" rows="2" class="mono" placeholder="Authorization: Bearer ..."></textarea>
     <div class="hint">One Name: value per line, sent with every request to a URL server. Use this for servers that take an API key.</div>
-    <div class="err" hidden></div>
+    <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Server</button></div>
   </form>`);
 }
@@ -1587,7 +1598,7 @@ function boxHtml() {
   if (!app.settings.boxes) return `<span class="muted">Off. Commands run on this computer and need your OK each time.</span>`;
   if (setting(b)) return `<div class="grow">${boxBar(b)}</div><button class="btn small" data-act="box-cancel">Cancel</button>`;
   const line = b.status === "ready" ? `Ready. ${b.boxes.length} box${b.boxes.length === 1 ? "" : "es"} running. Commands run without asking.` : b.status === "error" ? b.error : boxStep(b);
-  return `<span class="grow ${b.status === "error" ? "danger" : ""}">${esc(line || "")}</span>${b.status === "error" ? `<button class="btn small" data-act="box-setup">Try Again</button>` : ""}<a class="btn small" href="#/boxlog">Log</a>`;
+  return `<span class="grow ${b.status === "error" ? "danger" : ""}">${esc(line || "")}</span>${b.status === "error" ? `<button class="btn small" data-act="box-setup">Try Again</button>` : ""}<a class="btn small" href="#/boxlog" aria-label="Log of the boxes">Log</a>`;
 }
 
 // dashboard
@@ -1610,17 +1621,17 @@ function unanswered() {
 
 function needs() {
   const b = app.box;
-  const out = app.requests.map((r) => `<div class="row"><span class="grow"><b>${esc(r.agent)}</b> ${esc(askLine(r))}</span><button class="btn blue small" data-act="review">Review</button></div>`);
+  const out = app.requests.map((r) => `<div class="row"><span class="grow"><b>${esc(r.agent)}</b> ${esc(askLine(r))}</span><button class="btn blue small" data-act="review" ${aria(`Review ${r.agent}'s request`)}>Review</button></div>`);
   for (const a of here("agents")) {
-    const go = (text) => out.push(`<a class="row" href="#/agent/${a.id}"><span class="grow"><b>${esc(a.name)}</b> ${esc(text)}</span><span class="chev">›</span></a>`);
+    const go = (text) => out.push(`<a class="row" href="#/agent/${a.id}"><span class="grow"><b>${esc(a.name)}</b> ${esc(text)}</span><span class="chev" aria-hidden="true">›</span></a>`);
     if (a.status === "error") go(a.last ? `stopped with an error: ${a.last}` : "stopped with an error");
     if (a.status === "budget") go("is over its budget");
     if (a.held) go("is waiting for you to hand its screen back");
     const s = b.screens?.[a.id];
     if (a.screen && s?.stage === "error") go(`has a screen error: ${s.error}`);
   }
-  for (const m of unanswered()) out.push(`<a class="row" href="#/chat"><span class="grow"><b>${esc(m.from)}</b> wrote to you: ${esc(plain(m.text).slice(0, 140))}</span><span class="chev">›</span></a>`);
-  if (app.settings.boxes && b.status === "error") out.push(`<a class="row" href="#/boxlog"><span class="grow"><b>Boxes</b> ${esc(b.error)}</span><span class="chev">›</span></a>`);
+  for (const m of unanswered()) out.push(`<a class="row" href="#/chat"><span class="grow"><b>${esc(m.from)}</b> wrote to you: ${esc(plain(m.text).slice(0, 140))}</span><span class="chev" aria-hidden="true">›</span></a>`);
+  if (app.settings.boxes && b.status === "error") out.push(`<a class="row" href="#/boxlog"><span class="grow"><b>Boxes</b> ${esc(b.error)}</span><span class="chev" aria-hidden="true">›</span></a>`);
   return out.length ? `<section class="group"><div class="group-head"><h2>Needs You<span class="count">${out.length}</span></h2></div><div class="list needs">${out.join("")}</div></section>` : `<div class="banner calm"><span>Nothing needs you right now.</span></div>`;
 }
 
@@ -1641,7 +1652,7 @@ function dashStats() {
 
 function dashAgent(a) {
   const ram = ramOf(a);
-  return `<a class="row" href="#/agent/${a.id}"><span class="dot ${a.status}"></span><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span><div class="muted one">${esc(a.last || a.role || "No activity yet")}</div></span><span class="muted">${ram ? `${gbs(ram)} RAM` : ""}</span><span class="muted">${spentLine(a)}</span>${pill(a.status, a.until)}<span class="chev">›</span></a>`;
+  return `<a class="row" href="#/agent/${a.id}"><span class="dot ${a.status}"></span><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span><div class="muted one">${esc(a.last || a.role || "No activity yet")}</div></span><span class="muted">${ram ? `${gbs(ram)} RAM` : ""}</span><span class="muted">${spentLine(a)}</span>${pill(a.status, a.until)}<span class="chev" aria-hidden="true">›</span></a>`;
 }
 
 function dashScreens() {
@@ -1651,7 +1662,7 @@ function dashScreens() {
   const ids = list.map((a) => a.id).join();
   if (box.dataset.ids !== ids) {
     box.dataset.ids = ids;
-    box.innerHTML = list.map((a) => `<a class="card mini" href="#/agent/${a.id}"><div class="top"><b>${esc(a.name)}</b>${pill(a.status, a.until)}</div><div class="screen ${shown(a) ? "on" : ""}" data-id="${a.id}"><img alt="" src="/api/agents/${a.id}/screen?token=${token}"><div class="screen-state">${screenState(a)}</div><span class="screen-live">Live</span></div></a>`).join("");
+    box.innerHTML = list.map((a) => `<div class="card mini go"><div class="top"><b><a class="open" href="#/agent/${a.id}">${esc(a.name)}</a></b>${pill(a.status, a.until)}</div><div class="screen ${shown(a) ? "on" : ""}" data-id="${a.id}"><img alt="" src="/api/agents/${a.id}/screen?token=${token}"><div class="screen-state">${screenState(a)}</div><span class="screen-live">Live</span></div></div>`).join("");
   }
   paintScreen();
 }
@@ -1755,7 +1766,7 @@ function agentSheet(keyId, edit, tpl) {
     <div class="hint">Before it changes anything, it shows you its plan and waits for your OK.</div>
     <label class="check danger"><input type="checkbox" name="full" ${from?.full ? "checked" : ""}>Full access</label>
     <div class="hint danger">It runs any command and reaches any file or site on this computer without asking. Only turn this on for an agent you trust.</div>
-    <div class="err" hidden></div>
+    <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">${edit ? "Save" : "Create Agent"}</button></div>
   </form>`);
   loadModels(key.id);
@@ -2168,7 +2179,7 @@ document.addEventListener("click", async (ev) => {
   if (ev.target.closest("#menu")) document.getElementById("menu").hidden = true;
   const seg = ev.target.closest(".seg[data-seg] button");
   if (seg) {
-    seg.parentElement.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === seg));
+    seg.parentElement.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.classList.toggle("on", b === seg)));
     $(`input[name="${seg.parentElement.dataset.seg}"]`, sheet).value = seg.dataset.v;
     return;
   }
@@ -2208,8 +2219,9 @@ document.addEventListener("click", async (ev) => {
       app.open.has(k) ? app.open.delete(k) : app.open.add(k);
       el.previousElementSibling.classList.toggle("open", app.open.has(k));
       el.textContent = app.open.has(k) ? "Show less" : "Show more";
+      el.setAttribute("aria-expanded", app.open.has(k));
     } else if (act === "attach") el.nextElementSibling.click();
-    else if (act === "view") openSheet(`<img class="full" src="${src(el.dataset.id)}" alt=""><div class="actions"><button class="btn blue" data-act="close">Done</button></div>`);
+    else if (act === "view") openSheet(`<img class="full" src="${src(el.dataset.id)}" alt="${esc(el.dataset.name)}"><div class="actions"><button class="btn blue" data-act="close">Done</button></div>`);
     else if (act === "peek") openSheet(`<h2>Pasted text</h2><pre class="peek">${esc(app.tray[el.dataset.i].text)}</pre><div class="actions"><button class="btn blue" data-act="close">Done</button></div>`);
     else if (act === "unpaste") {
       app.tray.splice(el.dataset.i, 1);
@@ -2246,11 +2258,13 @@ document.addEventListener("click", async (ev) => {
       const k = `${el.dataset.id}/${el.dataset.n}`;
       if (app.diffs.has(k)) {
         app.diffs.delete(k);
+        el.setAttribute("aria-expanded", false);
         el.nextElementSibling?.classList.contains("diff") && el.nextElementSibling.remove();
       } else {
         const owner = app.view.split("/")[1];
         const html = diffHtml(await api("GET", `/api/agents/${owner}/changes/${k}`));
         app.diffs.set(k, html);
+        el.setAttribute("aria-expanded", true);
         el.insertAdjacentHTML("afterend", html);
       }
     }
@@ -2264,11 +2278,11 @@ document.addEventListener("click", async (ev) => {
       app.templates = app.templates.filter((t) => t.id !== el.dataset.id);
       render();
     } else if (act === "save-tpl") openSheet(`<h2>Save as Template</h2><p>Keeps the key, model, role, folder and access so you can make agents like this one. Chats and files stay with ${esc(agentById(id).name)}.</p>
-      <form data-form="tpl"><input type="hidden" name="agentId" value="${id}"><label>Name</label><input name="name" value="${esc(agentById(id).name)}" autocomplete="off"><div class="err" hidden></div>
+      <form data-form="tpl"><input type="hidden" name="agentId" value="${id}"><label>Name</label><input name="name" value="${esc(agentById(id).name)}" autocomplete="off"><div class="err" role="alert" hidden></div>
       <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Save</button></div></form>`);
     else if (act === "edit-agent") agentSheet(null, agentById(id));
     else if (act === "move-agent") openSheet(`<h2>Move ${esc(agentById(id).name)}</h2><p>It keeps its folder, history and cost. Anything it's doing now stops, and it leaves this project's chat.</p>
-      <form data-form="move"><input type="hidden" name="id" value="${id}"><label>Project</label><select name="project">${app.projects.filter((p) => p.id !== (agentById(id).project || "main")).map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select><div class="err" hidden></div>
+      <form data-form="move"><input type="hidden" name="id" value="${id}"><label>Project</label><select name="project">${app.projects.filter((p) => p.id !== (agentById(id).project || "main")).map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select><div class="err" role="alert" hidden></div>
       <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Move</button></div></form>`);
     else if (act === "menu") {
       const box = el.getBoundingClientRect();
@@ -2278,7 +2292,7 @@ document.addEventListener("click", async (ev) => {
       actions(id, box.right - 180, box.bottom + 4);
     }
     else if (act === "edit-msg") openSheet(`<h2>Edit Message</h2><p>${esc(agentById(app.live.id).name)} goes back to this message and runs again from there. Files it changed since then stay as they are.</p>
-      <form data-form="rewind"><input type="hidden" name="n" value="${el.dataset.n}"><textarea name="text" rows="5">${esc(el.dataset.text)}</textarea><div class="err" hidden></div>
+      <form data-form="rewind"><input type="hidden" name="n" value="${el.dataset.n}"><textarea name="text" rows="5" aria-label="Message">${esc(el.dataset.text)}</textarea><div class="err" role="alert" hidden></div>
       <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Save and Rerun</button></div></form>`);
     else if (act === "retry") await api("POST", `/api/agents/${app.live.id}/retry`);
     else if (act === "close") closeSheet();
@@ -2336,7 +2350,7 @@ document.addEventListener("click", async (ev) => {
         render();
       }
     } else if (act === "expand") {
-      el.classList.toggle("open");
+      el.setAttribute("aria-expanded", el.classList.toggle("open"));
     } else if (act === "merge") {
       const g = await api("POST", `/api/agents/${app.live.id}/git/merge`);
       toast(`Merged into ${g.base}`);
