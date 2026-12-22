@@ -3,6 +3,14 @@ import crypto from "node:crypto";
 
 const noThoughts = new Set();
 
+const skip = "skip_thought_signature_validator";
+
+function sign(m) {
+  const i = m.parts.findIndex((p) => p.functionCall);
+  if (i < 0 || m.parts[i].thoughtSignature) return m;
+  return { ...m, parts: m.parts.with(i, { ...m.parts[i], thoughtSignature: skip }) };
+}
+
 export function gemini(secret, baseURL) {
   const ai = new GoogleGenAI({ apiKey: secret, httpOptions: baseURL ? { baseUrl: baseURL } : undefined });
 
@@ -19,7 +27,7 @@ export function gemini(secret, baseURL) {
     let usage = {};
     let last = null;
     try {
-      const stream = await ai.models.generateContentStream({ model, contents: history, config });
+      const stream = await ai.models.generateContentStream({ model, contents: /gemini-2\./.test(model) ? history : history.map(sign), config });
       for await (const chunk of stream) {
         if (chunk.usageMetadata) usage = chunk.usageMetadata;
         for (const p of chunk.candidates?.[0]?.content?.parts || []) {
