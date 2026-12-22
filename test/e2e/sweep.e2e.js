@@ -116,6 +116,27 @@ test("the sidebar stays at the smallest window size", async () => {
   await snap("sweep-smallest-window");
 });
 
+test("a small window keeps the newest message in view above the agent's side panel", async () => {
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(900, 600));
+  await page.waitForFunction(() => innerWidth <= 900);
+  await go(`#/agent/${ada}`);
+  for (const say of ["one", "two", "three", "four", "five", "six"]) {
+    const before = await page.locator("#feed .ev-msg").count();
+    await page.locator(".composer textarea").fill(say);
+    await page.locator(".composer .send").click();
+    await page.waitForFunction((n) => document.querySelectorAll("#feed .ev-msg").length >= n + 2, before);
+  }
+  await page.waitForTimeout(200);
+  const at = await page.evaluate(() => ({
+    msg: [...document.querySelectorAll("#feed > *")].at(-1).getBoundingClientRect().bottom,
+    head: document.querySelector(".head.sticky").getBoundingClientRect().bottom,
+    box: document.querySelector(".composer form").getBoundingClientRect().top,
+    panel: document.querySelector(".panel").getBoundingClientRect().top,
+  }));
+  assert.ok(at.panel >= at.msg, JSON.stringify(at));
+  assert.ok(at.msg > at.head && at.msg <= at.box, JSON.stringify(at));
+});
+
 test("the chat's Search box isn't squeezed in a narrow window", async () => {
   await app.evaluate(({ BrowserWindow }) => {
     const win = BrowserWindow.getAllWindows()[0];

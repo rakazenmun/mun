@@ -656,10 +656,18 @@ function changesPage(id) {
   </div>`;
 }
 
-const atEnd = () => main.scrollHeight - main.scrollTop - main.clientHeight < 240;
+function endTop() {
+  const feed = $("#feed", main);
+  const panel = $(".split > .panel", main);
+  let end = main.scrollHeight;
+  if (feed && panel && panel.offsetTop >= feed.offsetTop + feed.offsetHeight) end = feed.getBoundingClientRect().bottom - main.getBoundingClientRect().top + main.scrollTop + $(".composer", main).offsetHeight + 16;
+  return Math.max(0, Math.min(end, main.scrollHeight) - main.clientHeight);
+}
+
+const atEnd = () => Math.abs(endTop() - main.scrollTop) < 240;
 
 function scrollEnd(force) {
-  if (force || atEnd()) main.scrollTop = main.scrollHeight;
+  if (force || atEnd()) main.scrollTop = endTop();
 }
 
 async function refreshFiles(id) {
