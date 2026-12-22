@@ -1,0 +1,258 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { createRequire } from "node:module";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { _electron } from "playwright-core";
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const axe = fs.readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-keys-"));
+const shots = process.env.MUN_E2E_SHOTS;
+const errors = [];
+let app;
+let page;
+let ada;
+let pages;
+
+async function snap(name) {
+  if (!shots) return;
+  fs.mkdirSync(shots, { recursive: true });
+  await page.screenshot({ path: path.join(shots, `${name}.png`) }).catch((e) => console.log(`no screenshot for ${name}: ${e.message}`));
+}
+
+async function go(hash) {
+  await page.evaluate((h) => (location.hash = h), hash);
+  await page.waitForTimeout(250);
+}
+
+const api = (method, url, data) => page.evaluate(async ([method, url, data]) => {
+  const token = document.querySelector('meta[name="mun-token"]').content;
+  const res = await fetch(url, { method, headers: { "x-mun-token": token, "content-type": "application/json" }, body: data && JSON.stringify(data) });
+  return res.json();
+}, [method, url, data]);
+
+const on = () => page.evaluate(() => {
+  const el = document.activeElement;
+  return { tag: el.localName, act: el.dataset.act, id: el.id, cls: el.className, name: el.name, text: el.textContent.trim().slice(0, 40), sheet: !!el.closest("#sheet"), menu: !!el.closest("#menu") };
+});
+
+async function audit(where) {
+  const bad = [];
+  for (const colorScheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await page.waitForTimeout(50);
+    const found = await page.evaluate(async () => (await window.axe.run({ exclude: ["#menu"] }, { resultTypes: ["violations"] })).violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.html.slice(0, 120)}`)));
+    bad.push(...found.map((f) => `${where} ${colorScheme} ${f}`));
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  return bad;
+}
+
+test.before(async () => {
+  app = await _electron.launch({
+    cwd: root,
+    args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
+    env: { ...process.env, MUN_HOME: home, MUN_TEST_MODEL: "1", MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" },
+    timeout: 60000,
+  });
+  page = await app.firstWindow();
+  page.setDefaultTimeout(15000);
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.waitForLoadState("domcontentloaded");
+  const quick = page.locator('form.quick[data-form="try"]');
+  await quick.locator('select[name="keyId"] option[value="test"]').waitFor({ state: "attached" });
+  await page.evaluate(axe);
+  assert.deepEqual(await audit("first run"), []);
+  await quick.locator("button").click();
+  await page.waitForURL(/#\/agent\/\w+$/);
+  ada = page.url().split("/").at(-1);
+  await api("POST", "/api/agents", { keyId: "test", name: "Bo", model: "mun-test", think: "medium", role: "Tester", full: true });
+  await api("POST", "/api/tasks", { title: "Write the parser", to: "Ada" });
+  await api("POST", "/api/projects", { name: "Website" });
+  await api("PATCH", "/api/projects/main", { current: true });
+  await api("POST", `/api/agents/${ada}/schedules`, { text: "Check the build", repeat: "day", time: "09:00" });
+  await api("POST", `/api/agents/${ada}/triggers`, { source: "web", text: "An order came in" });
+  await page.reload();
+  await page.evaluate(axe);
+  await page.locator(".composer textarea").fill("hello `code`\n```js\nconst a = 1; // hi\n```");
+  await page.locator(".composer .send").click();
+  await page.locator("main", { hasText: "Test reply" }).waitFor();
+  pages = ["agents", "projects", "dashboard", "chat", "debate", "tasks", "keys", "local", "router", "settings", "boxlog", "p/theme-studio/studio", `agent/${ada}`, `agent/${ada}/changes`, `agent/${ada}/replay`, `agent/${ada}/log`];
+});
+
+test.afterEach(async (t) => {
+  if (!t.passed && page) await snap(`failed-${t.name.replace(/\W+/g, "-")}`);
+});
+
+test.after(async () => {
+  await app?.close();
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
+test("no page or sheet fails the accessibility checker", async () => {
+  const bad = [];
+  for (const p of pages) {
+    await go(`#/${p}`);
+    bad.push(...(await audit(p)));
+  }
+  const sheets = [["agents", "add-agent"], ["agents", "import-team"], ["projects", "add-project"], ["tasks", "add-task"], ["keys", "add-key"], ["settings", "bridge"], ["settings", "plug-add"], ["settings", "add-mcp"], [`agent/${ada}`, "add-schedule"], [`agent/${ada}`, "add-hook"], [`agent/${ada}`, "add-trigger"], [`agent/${ada}`, "edit-agent"], [`agent/${ada}`, "calls"]];
+  for (const [p, act] of sheets) {
+    await go(`#/${p}`);
+    await page.locator(`main [data-act="${act}"]`).first().click();
+    await page.locator("#sheet .sheet").waitFor();
+    bad.push(...(await audit(act)));
+    await page.keyboard.press("Escape");
+  }
+  await page.keyboard.press("ControlOrMeta+k");
+  bad.push(...(await audit("palette")));
+  await page.keyboard.press("Escape");
+  assert.deepEqual(bad, []);
+});
+
+test("Tab shows where it is on every page", async () => {
+  const bad = [];
+  await page.evaluate(() => {
+    const el = document.body.appendChild(document.createElement("i"));
+    el.style.borderColor = "var(--line)";
+    window.line = getComputedStyle(el).borderColor;
+    el.remove();
+  });
+  for (const p of pages) {
+    await go(`#/${p}`);
+    await page.evaluate(() => document.getElementById("skip").focus());
+    const seen = new Set();
+    for (let i = 0; i < 90; i++) {
+      await page.keyboard.press("Tab");
+      const at = await page.evaluate(() => {
+        const el = document.activeElement;
+        if (el === document.body) return null;
+        el.dataset.stop ??= String(Math.random());
+        const box = el.closest(".to, .composer form") || el;
+        const ring = (x, pseudo) => {
+          const s = getComputedStyle(x, pseudo);
+          return s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0;
+        };
+        const edge = el.matches("input, select, textarea") && getComputedStyle(box).borderColor !== window.line;
+        const r = el.getBoundingClientRect();
+        return { stop: el.dataset.stop, html: el.outerHTML.slice(0, 110), ok: (ring(el) || ring(box) || ring(el, "::after") || edge) && r.width > 0 && r.bottom > 0 && r.top < innerHeight };
+      });
+      if (!at || seen.has(at.stop)) break;
+      seen.add(at.stop);
+      if (!at.ok) bad.push(`${p}: ${at.html}`);
+    }
+    assert.ok(seen.size > 10, `${p} has only ${seen.size} stops`);
+  }
+  assert.deepEqual(bad, []);
+});
+
+test("a sheet takes the keyboard, keeps it and gives it back", async () => {
+  await go("#/tasks");
+  await page.locator('[data-act="add-task"]').focus();
+  await page.keyboard.press("Enter");
+  assert.equal((await on()).name, "title");
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press(i < 7 ? "Tab" : "Shift+Tab");
+    assert.equal((await on()).sheet, true);
+  }
+  await page.keyboard.press("Escape");
+  assert.equal((await on()).act, "add-task");
+});
+
+test("menus work with arrows and Esc", async () => {
+  await go("#/agents");
+  await page.locator(`[data-act="menu"][data-id="${ada}"]`).focus();
+  await page.keyboard.press("Enter");
+  assert.equal((await on()).text, "Open");
+  await page.keyboard.press("ArrowDown");
+  assert.equal((await on()).act, "edit-agent");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator("#menu").isHidden(), true);
+  assert.equal((await on()).act, "menu");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await page.locator('#sheet form[data-form="edit"]').waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal((await on()).act, "menu");
+});
+
+test("a repaint keeps the keyboard where it was", async () => {
+  await go("#/agents");
+  await page.locator(`[data-act="menu"][data-id="${ada}"]`).focus();
+  await page.evaluate(() => (document.activeElement.old = true));
+  await api("PATCH", `/api/agents/${ada}`, { role: "Greeter" });
+  await page.waitForFunction(() => !document.activeElement.old);
+  assert.equal((await on()).act, "menu");
+});
+
+test("opening a page moves the keyboard to it", async () => {
+  await page.locator('[data-nav="settings"]').focus();
+  await page.keyboard.press("Enter");
+  await page.locator("main h1", { hasText: "Settings" }).waitFor();
+  assert.equal((await on()).tag, "h1");
+  assert.equal(await page.title(), "Settings · mun");
+  await go(`#/agent/${ada}`);
+  assert.equal((await on()).tag, "textarea");
+});
+
+test("an ask doesn't take keys from someone typing, and Enter never allows it", async () => {
+  await go("#/agents");
+  await go(`#/agent/${ada}`);
+  const box = page.locator(".composer textarea");
+  await box.fill("run a command");
+  await page.keyboard.press("Enter");
+  await box.pressSequentially("half a thought");
+  await page.locator('#sheet [data-act="answer"]').first().waitFor();
+  await page.keyboard.type(" and more");
+  assert.equal((await on()).tag, "textarea");
+  assert.match(await page.locator("#say-now").textContent(), /^Ada wants to run a command/);
+  await page.keyboard.press("Tab");
+  assert.equal((await on()).sheet, true);
+  assert.equal((await on()).act, undefined);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(300);
+  assert.equal((await api("GET", "/api/state")).requests.length, 1);
+  await page.keyboard.press("Tab");
+  assert.equal((await on()).text, "Deny");
+  await page.keyboard.press("Enter");
+  await page.locator("#sheet").waitFor({ state: "hidden" });
+  assert.equal(await box.inputValue(), "half a thought and more");
+  await box.fill("");
+});
+
+test("replies are read out and thinking isn't", async () => {
+  await go("#/chat");
+  await page.evaluate(() => {
+    window.heard = [];
+    new MutationObserver((list) => list.forEach((m) => m.addedNodes.forEach((n) => window.heard.push(n.textContent)))).observe(document.getElementById("say"), { childList: true });
+  });
+  await api("POST", "/api/chat", { to: "Ada", text: "hello again", project: "main" });
+  await page.waitForFunction(() => window.heard.some((t) => t.startsWith("Ada: Test reply")));
+  assert.equal(await page.evaluate(() => window.heard.some((t) => /Reading the message/.test(t))), false);
+  assert.equal(await page.evaluate(() => !!document.querySelector("main [aria-live], main [role=log], main [role=status]")), false);
+});
+
+test("the pages stay reachable at 200 percent zoom", async () => {
+  await app.evaluate(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows()[0];
+    w.setSize(1240, 820);
+    w.webContents.setZoomFactor(2);
+  });
+  await page.waitForTimeout(500);
+  const bad = [];
+  for (const p of pages) {
+    await go(`#/${p}`);
+    const fit = await page.evaluate(() => ({ nav: document.querySelector('[data-nav="agents"]').getClientRects().length > 0, wide: document.getElementById("main").scrollWidth - document.getElementById("main").clientWidth, tall: document.documentElement.scrollHeight - innerHeight }));
+    if (!fit.nav || fit.wide > 1 || fit.tall > 1) bad.push(`${p} ${JSON.stringify(fit)}`);
+  }
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(1));
+  assert.deepEqual(bad, []);
+});
+
+test("the page threw no errors", () => {
+  assert.deepEqual(errors, []);
+});
