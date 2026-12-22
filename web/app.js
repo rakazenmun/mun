@@ -13,6 +13,13 @@ function money(n) {
   return n < 0.01 ? "<$0.01" : "$" + n.toFixed(n < 10 ? 2 : 0);
 }
 
+const spentText = (u) => (u.priced !== false ? money(u.cost) : u.cost ? `~${money(u.cost)}` : "Price unknown");
+
+const total = (list) => {
+  const on = list.map((a) => a.spent).filter(Boolean);
+  return spentText({ cost: on.reduce((n, s) => n + (s.cost || 0), 0) || 0, priced: on.every((s) => s.priced !== false || !s.cost) });
+};
+
 function kilo(n) {
   return n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n);
 }
@@ -21,7 +28,7 @@ function spentLine(a) {
   const s = a.spent;
   if (!s || !(s.input + s.output)) return "Nothing spent yet";
   const free = a.provider === "ollama";
-  return `${a.provider === "chatgpt" ? "In your plan" : free ? "Free" : s.priced ? money(s.cost) + (a.cap ? ` of ${money(a.cap)}` : "") : "Price unknown"} · ${kilo(s.input + s.output)} tokens`;
+  return `${a.provider === "chatgpt" ? "In your plan" : free ? "Free" : spentText(s) + (a.cap ? ` of ${money(a.cap)}` : "")} · ${kilo(s.input + s.output)} tokens`;
 }
 const words = { idle: "Idle", working: "Working", waiting: "Waiting on you", paused: "Paused", error: "Error", limit: "Waiting", budget: "Over budget" };
 
@@ -258,11 +265,10 @@ function projectsPage() {
     <div class="grid">${app.projects.map((p) => {
       const list = app.agents.filter((a) => (a.project || "main") === p.id);
       const busy = list.filter((a) => a.status === "working").length;
-      const cost = list.reduce((n, a) => n + (a.spent?.cost || 0), 0);
       return `<div class="card project ${p.id === app.project ? "on" : ""}" data-act="open-project" data-project="${p.id}">
         <div class="top"><b>${esc(p.name)}</b>${p.id === app.project ? `<span class="tag">Open</span>` : ""}</div>
         <div class="meta">${list.length} agent${list.length === 1 ? "" : "s"}${busy ? ` · ${busy} working` : ""}</div>
-        <div class="meta">${money(cost)}${p.cap ? ` of ${money(p.cap)}` : ""} spent</div>
+        <div class="meta">${total(list)}${p.cap ? ` of ${money(p.cap)}` : ""} spent</div>
         <div class="last">${list.map((a) => esc(a.name)).join(", ") || "No agents yet"}</div>
         <div class="ctl"><button class="btn small" data-act="rename-project" data-project="${p.id}">Edit</button>${app.projects.length > 1 ? `<button class="link red" data-act="del-project" data-project="${p.id}">Delete</button>` : ""}</div>
       </div>`;
@@ -529,11 +535,12 @@ function showSpend(a, spend) {
   const box = document.getElementById("spend");
   if (!box) return;
   const free = a.provider === "ollama";
-  const price = (x) => (a.provider === "chatgpt" ? "Plan" : free ? "Free" : x.priced ? money(x.cost) : "Price unknown");
+  const price = (x) => (a.provider === "chatgpt" ? "Plan" : free ? "Free" : spentText(x));
   const t = spend.total;
   if (!t.input && !t.output) return (box.innerHTML = `<div class="muted">Nothing spent yet.${free ? " This model is free." : ""}</div>`);
   const runs = spend.runs.slice(-5).reverse();
   box.innerHTML = `<div class="spend-total"><b>${price(t)}</b> <span class="muted">${a.cap ? `of ${money(a.cap)} budget` : "in total"}</span></div>
+    ${t.priced === false && t.cost ? `<div class="muted">~ is a high guess, for calls mun has no price for.</div>` : ""}
     <div class="muted">${kilo(t.input)} in${t.cached ? `, ${kilo(t.cached)} from cache` : ""} · ${kilo(t.output)} out</div>
     ${t.cheap ? `<div class="saved">${t.saved ? `Saved ${money(t.saved)}` : "Used"} with ${esc(a.cheap || "the cheap model")} on ${t.cheap} step${t.cheap === 1 ? "" : "s"}</div>` : ""}
     <div class="runs">${runs.map((r) => `<div class="run"><span>${r.end ? new Date(r.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "Now"}</span><span class="muted">${r.steps} step${r.steps === 1 ? "" : "s"} · ${kilo(r.input + r.output)}</span><b>${price(r)}</b></div>`).join("")}</div>
@@ -576,7 +583,7 @@ async function callsSheet(a) {
   const list = calls.slice(-50).reverse().map((c) => {
     const t = c.input + c.output;
     const lines = Object.keys(parts).filter((k) => c.parts[k]).map((k) => `<div class="crow"><span class="dot c-${k}"></span><span class="grow">${parts[k][0]}</span><span class="muted">${kilo(c.parts[k])}</span><b>${show(c.costs?.[k] ?? null)}</b></div>`).join("");
-    return `<details class="call"><summary><span>${new Date(c.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}</span><span class="grow">${kinds[c.kind] || c.kind} · <span class="mono">${esc(c.model)}</span></span><span class="muted">${kilo(t)}${c.cached ? `, ${kilo(c.cached)} cached` : ""}</span><b>${show(c.cost)}</b></summary>${callBar(c.parts)}${lines}</details>`;
+    return `<details class="call"><summary><span>${new Date(c.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}</span><span class="grow">${kinds[c.kind] || c.kind} · <span class="mono">${esc(c.model)}</span></span><span class="muted">${kilo(t)}${c.cached ? `, ${kilo(c.cached)} cached` : ""}</span><b>${c.guess && c.cost && !free ? "~" : ""}${show(c.cost)}</b></summary>${callBar(c.parts)}${lines}</details>`;
   }).join("");
   openSheet(`<h2>What Each Call Sends</h2>
     <p>The last ${calls.length} call${calls.length === 1 ? "" : "s"} ${esc(a.name)} made to its model. Each part is an estimate from its size, scaled to the real token count.</p>
@@ -1017,7 +1024,7 @@ function usageLine(k) {
   const tokens = `${kilo(k.usage.input + k.usage.output)} tokens`;
   if (k.provider === "ollama") return `Free · ${tokens}`;
   if (k.provider === "chatgpt") return `${k.usage.today.toLocaleString()} request${k.usage.today === 1 ? "" : "s"} today · ${tokens} · In your plan`;
-  return `${k.usage.today.toLocaleString()} request${k.usage.today === 1 ? "" : "s"} today · ${tokens} · ${k.usage.priced ? money(k.usage.cost) : `${money(k.usage.cost)} + price unknown`}`;
+  return `${k.usage.today.toLocaleString()} request${k.usage.today === 1 ? "" : "s"} today · ${tokens} · ${spentText(k.usage)}`;
 }
 
 const gbs = (n) => (n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.round(n / 1e6) + " MB");
@@ -1622,13 +1629,12 @@ const ramOf = (a) => app.box.boxes?.find((x) => x.name.startsWith(`mun-${a.id}-`
 function dashStats() {
   const list = here("agents");
   const b = app.box;
-  const cost = list.reduce((n, a) => n + (a.spent?.cost || 0), 0);
   const tokens = list.reduce((n, a) => n + (a.spent ? a.spent.input + a.spent.output : 0), 0);
   const tile = (n, label) => `<div class="stat"><b>${n}</b><span>${label}</span></div>`;
   return [
     tile(`${list.filter((a) => a.status === "working").length} of ${list.length}`, "Agents working"),
     tile(list.filter((a) => ["idle", "paused"].includes(a.status) || a.paused).length, "Idle or paused"),
-    tile(money(cost), `Spent · ${kilo(tokens)} tokens`),
+    tile(total(list), `Spent · ${kilo(tokens)} tokens`),
     app.settings.boxes ? tile(gbs(b.used || 0), `RAM in ${b.boxes?.length || 0} box${b.boxes?.length === 1 ? "" : "es"}${b.vm ? ` · Linux VM ${gbs(b.vm)}` : ""}`) : tile("Off", "Boxes"),
   ].join("");
 }
