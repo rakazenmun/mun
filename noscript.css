@@ -1,0 +1,28 @@
+.hero, .words, .room, .boxroom, .think2, .cards2, .walls, .themes, .replay, .plan2, .feat, .hgal { height: auto; }
+.hero { height: 150vh; }
+[data-scene] { --p: 1; }
+.hero, .words, .cta { --p: 0; }
+.stick { position: relative; height: auto; }
+.hero .stick { height: 100%; }
+.words .stick, .room .stick, .think2 .stick, .cards2 .stick, .walls .stick, .themes .stick, .replay .stick, .plan2 .stick, .hgal .stick, .feat .stick { padding-top: 14vh; padding-bottom: 14vh; }
+.fade { opacity: 1; transform: none; filter: none; }
+.reveal-words { color: #fff; }
+
+.steps li { opacity: 1; }
+.steps li p { max-height: none; }
+.swap { aspect-ratio: auto; }
+.swap img { position: static; height: auto; opacity: 1; transform: none; }
+.dots, .rp-meter, .th-chips { display: none; }
+
+.ui-run .who:not(.on), .ui-run .bubble, .ui-run .line:not(:has(.on)), .ui-run .bubble p:not(:has(.on)) { display: block; }
+.ui-run .bubble ul:not(:has(.on)) { display: grid; }
+.ui-run li:not(:has(.on)) { display: list-item; }
+.ui-run .tool:not(.on) { display: grid; }
+
+.th-stack img:not(:first-child) { display: none; }
+.rp-frames img:last-child { visibility: visible; }
+.hg-track { width: auto; flex-wrap: wrap; transform: none; }
+.hcard { width: min(540px, 100%); }
+
+.feat .stick { grid-template-columns: minmax(0, 720px); justify-content: center; }
+.f-stage { display: none; }
