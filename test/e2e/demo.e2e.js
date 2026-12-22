@@ -85,6 +85,9 @@ test("with no key one button starts a demo team on a local model", async () => {
   await page.locator("#demo .demo-wait").waitFor({ state: "detached" });
   assert.match(await box.inputValue(), /hello\.py/);
   assert.ok(await box.evaluate((el) => el.scrollHeight <= el.clientHeight + 1), "the starter text is cut off");
+  const toast = await page.locator("#toast").boundingBox();
+  const form = await page.locator(".composer form").boundingBox();
+  assert.ok(toast.y + toast.height <= form.y, "the toast covers the message box");
   await snap("demo-3-ready");
 });
 
