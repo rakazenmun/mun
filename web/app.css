@@ -594,7 +594,7 @@ img.full { max-width: 100%; max-height: 70vh; border-radius: calc(10px * var(--r
 .pal-none { padding: 14px 12px; }
 .sheet .small { font-size: calc(12px * var(--text)); margin-top: 5px; }
 .trg[hidden] { display: none; }
-.saved { color: var(--green-ink); font-size: calc(12.5px * var(--text)); margin-top: 2px; }
+#spend .saved { color: var(--green-ink); font-size: calc(12.5px * var(--text)); margin-top: 2px; }
 .row.plug { align-items: flex-start; flex-wrap: wrap; }
 .row.plug .grow { min-width: 220px; }
 .access { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
