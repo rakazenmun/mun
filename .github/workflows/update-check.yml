@@ -1,0 +1,141 @@
+name: update check
+
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: Release people have now, like 0.2.2
+        required: true
+      to:
+        description: Version to build from this commit, like 0.2.3
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx electron-builder --publish never -c.extraMetadata.version=${{ inputs.to }}
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: new-${{ runner.os }}
+          path: |
+            dist/*.dmg
+            dist/*.exe
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.blockmap
+            dist/latest*.yml
+
+  check:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, kind: dmg, do: update }
+          - { os: macos-15-intel, kind: dmg, do: update }
+          - { os: windows-latest, kind: nsis, do: update }
+          - { os: windows-latest, kind: nsis, do: update, choice: later }
+          - { os: windows-latest, kind: nsis-all, do: update }
+          - { os: ubuntu-latest, kind: deb, do: update }
+          - { os: ubuntu-latest, kind: deb, do: update, choice: later }
+          - { os: ubuntu-latest, kind: appimage, do: update }
+          - { os: ubuntu-latest, kind: appimage, do: update, choice: later }
+          - { os: macos-latest, kind: dmg, do: fresh }
+          - { os: windows-latest, kind: nsis, do: fresh }
+          - { os: ubuntu-latest, kind: deb, do: fresh }
+          - { os: ubuntu-latest, kind: appimage, do: fresh }
+    name: ${{ matrix.do }} ${{ matrix.os }} ${{ matrix.kind }} ${{ matrix.choice }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      FROM: ${{ inputs.from }}
+      TO: ${{ inputs.to }}
+      VERSION: ${{ inputs.to }}
+      KIND: ${{ matrix.kind }}
+      DO: ${{ matrix.do }}
+      BASE: https://github.com/${{ github.repository }}/releases/download/v${{ inputs.from }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: new-${{ runner.os }}
+          path: new
+      - name: Install on Mac
+        if: runner.os == 'macOS'
+        run: |
+          arch=$(uname -m | sed s/x86_64/x64/)
+          if [ "$DO" = fresh ]; then cp "new/mun-$TO-mac-$arch.dmg" mun.dmg; else curl -fsSL -o mun.dmg "$BASE/mun-$FROM-mac-$arch.dmg"; fi
+          hdiutil attach mun.dmg -nobrowse -mountpoint /Volumes/mun
+          ditto /Volumes/mun/mun.app /Applications/mun.app
+          hdiutil detach /Volumes/mun
+          echo "MUN_EXE=/Applications/mun.app/Contents/MacOS/mun" >> $GITHUB_ENV
+      - name: Install on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if ($env:DO -eq "fresh") { Copy-Item "new\mun-$env:TO-win-x64.exe" mun-setup.exe } else { Invoke-WebRequest "$env:BASE/mun-$env:FROM-win-x64.exe" -OutFile mun-setup.exe }
+          $all = $env:KIND -eq "nsis-all"
+          Start-Process .\mun-setup.exe -ArgumentList "/S", $(if ($all) { "/allusers" } else { "/currentuser" }) -Wait
+          $dir = (Get-ItemProperty "$(if ($all) { "HKLM" } else { "HKCU" }):\Software\4b90f144-3953-594c-8802-a3d4f2dc138a").InstallLocation
+          if (!(Test-Path "$dir\mun.exe")) { throw "no mun.exe in $dir" }
+          "MUN_EXE=$dir\mun.exe" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Install on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb imagemagick
+          kind=$([ "$KIND" = deb ] && echo amd64.deb || echo x86_64.AppImage)
+          mkdir -p "$HOME/apps"
+          file="$HOME/apps/mun-$([ "$DO" = fresh ] && echo "$TO" || echo "$FROM")-linux-$kind"
+          if [ "$DO" = fresh ]; then cp "new/mun-$TO-linux-$kind" "$file"; else curl -fsSL -o "$file" "$BASE/mun-$FROM-linux-$kind"; fi
+          if [ "$KIND" = deb ]; then
+            sudo apt-get install -y -qq "$file"
+            echo 'polkit.addRule(function(a) { if (a.id == "org.freedesktop.policykit.exec") return polkit.Result.YES; });' | sudo tee /etc/polkit-1/rules.d/00-ci.rules
+            sudo systemctl restart polkit
+            echo "MUN_EXE=/opt/mun/mun" >> $GITHUB_ENV
+          else
+            chmod +x "$file"
+            echo "MUN_EXE=$file" >> $GITHUB_ENV
+          fi
+      - name: Run one local agent
+        if: matrix.do == 'fresh' && runner.os != 'Linux'
+        run: node .github/release-check/run.mjs "${{ env.MUN_EXE }}"
+      - name: Run one local agent
+        if: matrix.do == 'fresh' && runner.os == 'Linux'
+        run: xvfb-run -a node .github/release-check/run.mjs "$MUN_EXE"
+      - name: Update
+        if: matrix.do == 'update' && runner.os != 'Linux'
+        run: node .github/release-check/update.mjs "${{ env.MUN_EXE }}" new ${{ matrix.choice }}
+      - name: Update
+        if: matrix.do == 'update' && runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1440x900x24" node .github/release-check/update.mjs "$MUN_EXE" new ${{ matrix.choice }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.do }}-${{ matrix.os }}-${{ matrix.kind }}-${{ matrix.choice }}
+          path: |
+            update-shots
+            release-check.png
+          if-no-files-found: ignore
