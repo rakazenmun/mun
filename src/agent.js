@@ -915,7 +915,7 @@ async function helperTool(r, input, ctx) {
   if (taken(name, pid(r))) throw new Error(`The name '${name}' is taken.`);
   const res = await ctx.ask({ kind: "helper", target: "new agents", reason: input.role, detail: name });
   if (res !== "allow") throw new Error("The user said no to a new agent.");
-  const a = create({ name, keyId: r.data.keyId, model: r.data.model, think: r.data.think, role: `${input.role}\n${r.data.name} made you for a job. Message ${r.data.name} when it's done.`, project: pid(r) });
+  const a = create({ name, keyId: r.data.keyId, model: r.data.model, think: r.data.think, cap: r.data.cap, role: `${input.role}\n${r.data.name} made you for a job. Message ${r.data.name} when it's done.`, project: pid(r) });
   post({ from: r.data.name, to: a.name, text: input.job, hop: r.hop + 1, project: pid(r) });
   return { output: `Made ${a.name} and sent it the job. It messages you when it's done.`, label: a.name };
 }

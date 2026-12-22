@@ -137,6 +137,20 @@ test("many agents at once stop within one call of the project's cap", async () =
   assert.ok(total >= 0.5 && total < 0.5 + 0.0911, `spent ${total}`);
 });
 
+test("a helper keeps its maker's cap", async () => {
+  const key = await addKey("help");
+  const p = await project("Helpers", 0);
+  const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Max", model: "claude-nova-9", cap: 2, full: true, project: p.id })).body;
+  mock.queue.by.Max = [[{ tool: "make_agent", input: { name: "Kit", role: "Helps.", job: "Say hi." } }], say("Made it.", { input_tokens: 10, output_tokens: 0 })];
+  mock.queue.by.Kit = [say("hi", { input_tokens: 10, output_tokens: 0 })];
+  mock.queue.anthropic = Array.from({ length: 4 }, () => [{ text: "ok" }]);
+  await api("POST", "/api/chat", { to: "Max", text: "get help", project: p.id });
+  const kit = await until(async () => (await api("GET", "/api/state")).body.agents.find((x) => x.name === "Kit"));
+  assert.equal(kit.cap, 2);
+  await until(async () => (await live(a.id)).agent.status === "idle" && (await live(kit.id)).agent.status === "idle");
+  mock.queue.anthropic = [];
+});
+
 test("a stopped agent that waits for its turn stops at once", async () => {
   const key = await addKey("wait");
   const p = await project("Queue", 0.01);
