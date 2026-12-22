@@ -150,8 +150,8 @@ export function addUsage(keyId, add, count = true) {
   u.input += add.input || 0;
   u.cached = (u.cached || 0) + (add.cached || 0);
   u.output += add.output || 0;
-  if (add.cost === null) u.priced = false;
-  else u.cost = (u.cost || 0) + add.cost;
+  if (add.guess) u.priced = false;
+  u.cost = (u.cost || 0) + add.cost;
   if (count) {
     if (u.day !== today()) [u.day, u.today] = [today(), 0];
     u.today++;

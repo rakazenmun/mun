@@ -9,7 +9,7 @@ import * as plugins from "./plugins.js";
 import { explain, disk } from "./errors.js";
 import { picks } from "./providers/ollama.js";
 import { calls as talksTo } from "../web/md.js";
-import { cost, price } from "./prices.js";
+import { cost, price, known, free } from "./prices.js";
 import * as box from "./box.js";
 import * as docs from "./docs.js";
 import * as mcp from "./mcp.js";
@@ -75,6 +75,7 @@ function make(data) {
     seq: all.at(-1)?.n || 0,
     spend: store.read(path.join(dir, "spend.json"), null) || { total: blank(), runs: [] },
     calls: store.read(path.join(dir, "calls.json"), []),
+    flying: new Set(),
   };
   runners.set(data.id, r);
   recover(r);
@@ -210,8 +211,8 @@ const blank = () => ({ input: 0, cached: 0, written: 0, output: 0, cost: 0, pric
 
 function add(to, u) {
   for (const k of ["input", "cached", "written", "output"]) to[k] += u[k] || 0;
-  if (u.cost === null) to.priced = false;
-  else to.cost += u.cost;
+  if (u.guess) to.priced = false;
+  to.cost += u.cost;
   if (u.saved) to.saved = (to.saved || 0) + u.saved;
   if (u.main) to.cheap = (to.cheap || 0) + 1;
 }
@@ -243,22 +244,23 @@ function note(r, key, model, u, kind, sent, said = 0) {
   const parts = Object.fromEntries(Object.entries(sent).map(([k, v]) => [k, Math.round((u.input * v) / all)]));
   const reply = Math.min(u.output, Math.round(said / 3.6));
   Object.assign(parts, { think: u.output - reply, reply });
-  const p = price(key.provider, model);
+  const p = price(key.provider, model, u.input);
   const ins = cost(key.provider, model, { ...u, output: 0 });
   const costs = {};
-  for (const k of Object.keys(parts)) costs[k] = !p ? null : ["think", "reply"].includes(k) ? (parts[k] * p[2]) / 1e6 : u.input ? (ins * sent[k]) / all : 0;
-  r.calls.push({ at: Date.now(), kind, model, input: u.input, cached: u.cached || 0, output: u.output, cost: u.cost, parts, costs });
+  for (const k of Object.keys(parts)) costs[k] = ["think", "reply"].includes(k) ? (parts[k] * p[2]) / 1e6 : u.input ? (ins * sent[k]) / all : 0;
+  r.calls.push({ at: Date.now(), kind, model, input: u.input, cached: u.cached || 0, output: u.output, cost: u.cost, guess: u.guess, parts, costs });
   if (r.calls.length > 200) r.calls.splice(0, r.calls.length - 200);
   safe(() => keep(r, "calls.json", r.calls));
   send({ op: "call", agentId: r.data.id, call: r.calls.at(-1) });
 }
 
+const tokens = (sent, said) => ({ input: Math.round(Object.values(sent).reduce((a, b) => a + b, 0) / 3), output: Math.round(said / 3) });
+
 function count(key, model, usage, r, main, kind, sent, said) {
-  const u = { ...usage, cost: cost(key.provider, model, usage) };
-  if (main) {
-    const full = cost(key.provider, main, usage);
-    Object.assign(u, { main, saved: full !== null && u.cost !== null ? Math.max(0, full - u.cost) : 0 });
-  }
+  const u = usage?.input || usage?.output || free(key.provider) ? { input: 0, output: 0, ...usage } : { ...tokens(sent, said), guess: true };
+  u.cost = cost(key.provider, model, u);
+  u.guess ||= !known(key.provider, model);
+  if (main) Object.assign(u, { main, saved: u.guess || !known(key.provider, main) ? 0 : Math.max(0, cost(key.provider, main, u) - u.cost) });
   send({ op: "usage", keyId: key.id, usage: store.addUsage(key.id, u, !["ollama", "test"].includes(key.provider)) });
   if (!r) return;
   if (kind) note(r, key, model, u, kind, sent, said);
@@ -274,6 +276,37 @@ function count(key, model, usage, r, main, kind, sent, said) {
 
 // budgets
 const dollars = (n) => `$${n.toFixed(2)}`;
+const used = (n, list) => (list.every((x) => x.spend.total.priced !== false) ? "" : "~") + dollars(n);
+const flying = (list) => list.flatMap((x) => [...x.flying]);
+const sum = (list) => list.reduce((n, x) => n + x.cost, 0);
+const waiters = [];
+
+function land() {
+  for (const go of waiters.splice(0)) go();
+}
+
+function tight(r, next) {
+  const p = store.getProject(pid(r));
+  const full = (cap, spent, list) => cap && list.length && spent + sum(list) + next > cap;
+  return next > 0 && (full(r.data.cap, r.spend.total.cost, flying([r])) || full(p?.cap, projectSpent(pid(r)), flying(members(pid(r)))));
+}
+
+async function turn(r, key, models, sent, wait = () => {}) {
+  const last = r.calls.findLast((c) => c.kind === "step");
+  const guess = { input: Math.max(tokens(sent, 0).input, last?.input || 0), output: last?.output || 1000 };
+  const call = { cost: Math.max(...models.map((m) => cost(key.provider, m, guess))) };
+  while (true) {
+    await wait();
+    if (over(r) || r.abort?.signal.aborted) return null;
+    if (!tight(r, call.cost)) break;
+    await new Promise((done) => waiters.push(done));
+  }
+  r.flying.add(call);
+  return () => {
+    r.flying.delete(call);
+    land();
+  };
+}
 
 export function projectSpent(p) {
   return members(p).reduce((n, x) => n + x.spend.total.cost, 0);
@@ -281,10 +314,10 @@ export function projectSpent(p) {
 
 function over(r) {
   const cap = r.data.cap;
-  if (cap && r.spend.total.cost >= cap) return `${r.data.name} has spent ${dollars(r.spend.total.cost)} of its ${dollars(cap)} budget.`;
+  if (cap && r.spend.total.cost >= cap) return `${r.data.name} has spent ${used(r.spend.total.cost, [r])} of its ${dollars(cap)} budget.`;
   const p = store.getProject(pid(r));
   const spent = projectSpent(pid(r));
-  if (p?.cap && spent >= p.cap) return `The ${p.name} project has spent ${dollars(spent)} of its ${dollars(p.cap)} budget.`;
+  if (p?.cap && spent >= p.cap) return `The ${p.name} project has spent ${used(spent, members(pid(r)))} of its ${dollars(p.cap)} budget.`;
 }
 
 function near(r) {
@@ -292,7 +325,7 @@ function near(r) {
   const spent = r.spend.total.cost;
   if (cap && spent >= cap * 0.8 && spent < cap && r.data.warned80 !== cap) {
     store.updateAgent(r.data.id, { warned80: cap });
-    const text = `${r.data.name} has used ${dollars(spent)} of its ${dollars(cap)} budget. It stops when it reaches the cap.`;
+    const text = `${r.data.name} has used ${used(spent, [r])} of its ${dollars(cap)} budget. It stops when it reaches the cap.`;
     addEvent(r, { type: "note", text });
     send({ op: "budget", text });
   }
@@ -300,7 +333,7 @@ function near(r) {
   const all = projectSpent(pid(r));
   if (p?.cap && all >= p.cap * 0.8 && all < p.cap && p.warned80 !== p.cap) {
     store.setProject(p.id, { warned80: p.cap });
-    send({ op: "budget", text: `The ${p.name} project has used ${dollars(all)} of its ${dollars(p.cap)} budget. Its agents stop when it reaches the cap.` });
+    send({ op: "budget", text: `The ${p.name} project has used ${used(all, members(pid(r)))} of its ${dollars(p.cap)} budget. Its agents stop when it reaches the cap.` });
   }
 }
 
@@ -317,6 +350,7 @@ export function unblock(p) {
     setStatus(r, "idle");
     if (due(r) || r.again) wake(r);
   }
+  land();
 }
 
 function held(key, model) {
@@ -559,9 +593,17 @@ async function decide(msg, list) {
     // reason comes first so a small model thinks before it decides
     const one = { type: "object", properties: { reason: { type: "string" }, step_in: { type: "boolean" } }, required: ["reason", "step_in"], additionalProperties: false };
     const schema = { type: "object", properties: Object.fromEntries(names.map((n) => [n, one])), required: names, additionalProperties: false };
-    const res = await provider(key).ask({ model, system, text, max: 600, schema });
-    entry.ms = Date.now() - start;
-    count(key, model, res.usage, head, null, "router", { system: system.length, chat: text.length }, res.text.length);
+    const sent = { system: system.length, chat: text.length };
+    const end = await turn(head, key, [model], sent);
+    if (!end) return quiet("The budget is used up, so no one stepped in.");
+    let res;
+    try {
+      res = await provider(key).ask({ model, system, text, max: 600, schema });
+      entry.ms = Date.now() - start;
+      count(key, model, res.usage, head, null, "router", sent, res.text.length);
+    } finally {
+      end();
+    }
     const got = parse(res.text);
     if (!got) {
       entry.raw = clean(res.text).slice(0, 2000);
@@ -690,13 +732,18 @@ export async function compact(r, api, key, long = LONG, keep = KEEP) {
   }
   if (!cut) return false;
   const old = h.slice(0, cut).map((m) => JSON.stringify(m, skip)).join("\n").slice(-200000);
+  const sent = { system: 330, chat: old.length };
+  const end = await turn(r, key, [r.data.model], sent);
+  if (!end) return false;
   const res = await api.ask({
     model: r.data.model,
     system: "You are summarizing the start of your own long chat so you can keep working after it is cut. Write it for yourself. Keep what the user asked for and every decision, the names of files, commands and people, what is done, what is left, and anything you promised. Quote the newest request word for word. Plain text, no preamble.",
     text: old,
     max: 8000,
-  });
-  count(key, r.data.model, res.usage, r, null, "summary", { system: 330, chat: old.length }, res.text.length);
+  }).then((x) => {
+    count(key, r.data.model, x.usage, r, null, "summary", sent, x.text.length);
+    return x;
+  }).finally(end);
   if (!res.text.trim()) return false;
   const head = [];
   api.addUser(head, `[summary] Older messages were cut to keep this chat under your limit. Your summary of them:\n\n${res.text.trim()}`);
@@ -972,10 +1019,12 @@ export async function wake(r) {
   let open = null;
   let said = null;
   let out = 0;
+  let heard = null;
   let waiting = [];
   let results = [];
 
   const on = (kind, text) => {
+    heard = (heard || 0) + (text?.length || 0);
     if (kind === "break" || (open && open.type !== kind)) {
       if (open) {
         open.end = Date.now();
@@ -1062,7 +1111,26 @@ export async function wake(r) {
         await compact(r, api, key).catch(() => false);
         const sent = { system: systemPrompt(r).length, tools: JSON.stringify(toolsFor(r)).length, ...sizes(r.history) };
         let easy = !!r.data.cheap && r.data.cheap !== r.data.model && i > 0 && !failed && r.cheapOff !== r.data.cheap;
-        const ask = (cheap) => api.step({ model: cheap ? r.data.cheap : r.data.model, system: systemPrompt(r), history: r.history, tools: toolsFor(r), signal, on, think: cheap ? "low" : r.data.think || "medium", cacheKey: cheap ? `${r.data.id}-cheap` : r.data.id });
+        const ask = async (cheap) => {
+          heard = null;
+          const model = cheap ? r.data.cheap : r.data.model;
+          const main = cheap && r.data.model;
+          try {
+            const res = await api.step({ model, system: systemPrompt(r), history: r.history, tools: toolsFor(r), signal, on, think: cheap ? "low" : r.data.think || "medium", cacheKey: cheap ? `${r.data.id}-cheap` : r.data.id });
+            on("break");
+            count(key, model, res.usage, r, main, "step", sent, out + JSON.stringify(res.calls || []).length);
+            return res;
+          } catch (err) {
+            if (heard !== null && !free(key.provider)) count(key, model, null, r, main, "step", sent, heard);
+            throw err;
+          }
+        };
+        const end = await turn(r, key, easy ? [r.data.cheap, r.data.model] : [r.data.model], sent, wait);
+        if (!end) {
+          await wait();
+          r.again = true;
+          continue run;
+        }
         let res;
         try {
           res = await ask(easy);
@@ -1073,10 +1141,10 @@ export async function wake(r) {
           addEvent(r, { type: "note", text: `The cheap model ${r.data.cheap} failed, so ${r.data.name} uses ${r.data.model} for every step until you change it. ${clean(explain(err, key, r.data.cheap).line)}` });
           easy = false;
           res = await ask(false);
+        } finally {
+          end();
         }
-        on("break");
         r.waits = 0;
-        count(key, easy ? r.data.cheap : r.data.model, res.usage, r, easy && r.data.model, "step", sent, out + JSON.stringify(res.calls || []).length);
         if (res.notools && r.warned !== r.data.model) {
           r.warned = r.data.model;
           addEvent(r, { type: "note", text: `${r.data.model} can't use tools, so it can only chat. Its replies go to whoever wrote to it. Pick a model with tool support to let it work with files and commands.` });
@@ -1283,6 +1351,7 @@ export function stop(id) {
   r.again = false;
   r.until = 0;
   r.abort?.abort();
+  land();
   r.release?.();
   r.release = null;
   broker.dropFor(id);

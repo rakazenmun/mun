@@ -84,3 +84,105 @@ test("free models never hit a budget", async () => {
   assert.equal(s.spend.total.cost, 0);
   assert.notEqual(s.agent.status, "budget");
 });
+
+const say = (text, usage) => Object.assign([{ tool: "send_message", input: { to: "user", text } }], { usage });
+const look = (usage) => Object.assign([{ tool: "list_files", input: { path: "." } }], { usage });
+const addKey = async (label) => (await api("POST", "/api/keys", { provider: "anthropic", label, secret: `sk-ant-${label}-0123456789` })).body;
+const project = async (name, cap) => {
+  const p = (await api("POST", "/api/projects", { name })).body;
+  await api("PATCH", `/api/projects/${p.id}`, { cap });
+  return p;
+};
+const stopped = (id) => until(async () => (await live(id)).agent.status === "budget");
+
+test("a model with no price still stops at its agent's cap", async () => {
+  const key = await addKey("new");
+  const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Nova", model: "claude-nova-9", cap: 1 })).body;
+  mock.queue.by.Nova = [look({ input_tokens: 150000, output_tokens: 0 }), say("Too far.", { input_tokens: 10, output_tokens: 0 })];
+  await api("POST", "/api/chat", { to: "Nova", text: "go" });
+  await stopped(a.id);
+  assert.equal(mock.queue.by.Nova.length, 1);
+  const s = await live(a.id);
+  assert.equal(s.spend.total.priced, false);
+  assert.ok((await notes(a.id)).some((t) => t.startsWith("Stopped: Nova has spent ~$1.50 of its $1.00 budget.")));
+  const k = (await api("GET", "/api/state")).body.keys.find((x) => x.id === key.id);
+  assert.equal(k.usage.cost, s.spend.total.cost);
+  assert.equal(k.usage.priced, false);
+});
+
+test("a model with no price counts toward its project's cap, cached tokens too", async () => {
+  const key = await addKey("proj");
+  const p = await project("Orbit", 1);
+  const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Orb", model: "claude-nova-9", project: p.id })).body;
+  mock.queue.by.Orb = [look({ input_tokens: 0, cache_read_input_tokens: 600000, cache_creation_input_tokens: 40000, output_tokens: 0 }), say("Too far.", { input_tokens: 10, output_tokens: 0 })];
+  await api("POST", "/api/chat", { to: "Orb", text: "go", project: p.id });
+  await stopped(a.id);
+  assert.equal(mock.queue.by.Orb.length, 1);
+  assert.ok((await notes(a.id)).some((t) => t.startsWith("Stopped: The Orbit project has spent ~$1.10")));
+});
+
+test("many agents at once stop within one call of the project's cap", async () => {
+  const key = await addKey("many");
+  const p = await project("Crowd", 0.5);
+  const names = ["Ash", "Bay", "Cob", "Dew", "Elm", "Fir"];
+  const list = [];
+  for (const name of names) {
+    list.push((await api("POST", "/api/agents", { keyId: key.id, name, model: "claude-nova-9", project: p.id })).body);
+    mock.queue.by[name] = Array.from({ length: 6 }, () => look({ input_tokens: 9000, output_tokens: 0 }));
+  }
+  await Promise.all(names.map((to) => api("POST", "/api/chat", { to, text: "go", project: p.id })));
+  for (const a of list) await stopped(a.id);
+  let total = 0;
+  for (const a of list) total += (await live(a.id)).spend.total.cost;
+  assert.ok(total >= 0.5 && total < 0.5 + 0.0911, `spent ${total}`);
+});
+
+test("a stopped agent that waits for its turn stops at once", async () => {
+  const key = await addKey("wait");
+  const p = await project("Queue", 0.01);
+  const [one, two] = await Promise.all(["Hal", "Ivy"].map(async (name) => (await api("POST", "/api/agents", { keyId: key.id, name, model: "claude-nova-9", project: p.id })).body));
+  mock.queue.fail.anthropic = { hang: true };
+  const before = calls() + 1;
+  await api("POST", "/api/chat", { to: "Hal", text: "go", project: p.id });
+  await until(() => calls() === before);
+  await api("POST", "/api/chat", { to: "Ivy", text: "go", project: p.id });
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(calls(), before);
+  assert.equal((await live(two.id)).agent.status, "working");
+  await api("POST", `/api/agents/${two.id}/stop`);
+  await until(async () => (await live(two.id)).agent.status === "idle");
+  await api("POST", `/api/agents/${one.id}/stop`);
+  await until(async () => (await live(one.id)).agent.status === "idle");
+  delete mock.queue.fail.anthropic;
+});
+
+test("calls cut off halfway count, so retries reach the cap", async () => {
+  const key = await addKey("cut");
+  const p = await project("Cut", 0);
+  const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Cutter", model: "claude-nova-9", cap: 0.1, project: p.id })).body;
+  mock.queue.fail.anthropic = { cut: true };
+  await api("POST", "/api/chat", { to: "Cutter", text: "go", project: p.id });
+  let tries = 0;
+  await until(async () => {
+    const { status } = (await live(a.id)).agent;
+    if (status === "error" && ++tries) await api("POST", `/api/agents/${a.id}/retry`);
+    return status === "budget";
+  });
+  delete mock.queue.fail.anthropic;
+  assert.ok(tries > 0);
+  assert.ok((await live(a.id)).spend.total.cost >= 0.1);
+});
+
+test("the router's calls count on the lead and stop at its cap", async () => {
+  const key = await addKey("route");
+  const p = await project("Route", 0);
+  const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Lou", model: "claude-nova-9", cap: 0.0005, project: p.id })).body;
+  await api("POST", "/api/agents", { keyId: key.id, name: "Mia", model: "claude-nova-9", project: p.id });
+  mock.queue.check = () => '{"Lou":{"reason":"no","step_in":false},"Mia":{"reason":"no","step_in":false}}';
+  await api("POST", "/api/chat", { to: "everyone", text: "nice work", project: p.id });
+  await until(async () => (await live(a.id)).spend.total.cost > 0);
+  const before = calls();
+  await api("POST", "/api/chat", { to: "everyone", text: "nice again", project: p.id });
+  await until(async () => (await api("GET", "/api/state")).body.chat.some((m) => m.text === "No one answered. The budget is used up, so no one stepped in."));
+  assert.equal(calls(), before);
+});
