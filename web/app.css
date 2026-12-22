@@ -422,6 +422,7 @@ a.row:hover { background: var(--fill); }
   main { height: auto; }
   .head { flex-wrap: wrap; }
   .composer { left: 0; }
+  .head { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

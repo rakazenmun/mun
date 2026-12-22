@@ -116,6 +116,18 @@ test("the sidebar stays at the smallest window size", async () => {
   await snap("sweep-smallest-window");
 });
 
+test("the chat's Search box isn't squeezed in a narrow window", async () => {
+  await app.evaluate(({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows()[0];
+    win.setMinimumSize(300, 400);
+    win.setSize(420, 700);
+  });
+  await page.waitForFunction(() => innerWidth < 700);
+  await go("#/chat");
+  const { width } = await page.locator(".tools .search").boundingBox();
+  assert.ok(width >= 190, `Search is ${width} px wide`);
+});
+
 test("the page threw no errors", () => {
   assert.deepEqual(errors, []);
 });
