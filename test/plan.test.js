@@ -88,3 +88,20 @@ test("the lead can make a helper agent for a job", async () => {
   const tools = mock.seen.filter((s) => s.body?.tools).map((s) => s.body.tools.map((t) => t.name));
   assert.ok(tools.some((t) => t.includes("make_agent")));
 });
+
+test("a helper that ends its job with plain text still answers the lead, and only once", async () => {
+  const key = await api("POST", "/api/keys", { provider: "anthropic", label: "three", secret: "sk-ant-test-777321" });
+  const proj = await api("POST", "/api/projects", { name: "Plain" });
+  const lead = await api("POST", "/api/agents", { keyId: key.id, name: "Max", model: "claude-test", project: proj.id });
+  mock.queue.by.Max = [[{ tool: "make_agent", input: { name: "Rome", role: "Writes numbers.", job: "Write 2026 in Roman numerals." } }], [{ text: "Rome is on it." }], [{ tool: "send_message", input: { to: "Rome", text: "Thanks." } }, { tool: "send_message", input: { to: "user", text: "It's MMXXVI." } }]];
+  mock.queue.by.Rome = [[{ text: "MMXXVI" }], [{ text: "You're welcome." }]];
+  await api("POST", "/api/chat", { to: "Max", text: "2026 in Roman numerals", project: proj.id });
+  const req = await until(async () => (await api("GET", "/api/state")).requests[0]);
+  await api("POST", `/api/requests/${req.id}`, { choice: "once" });
+  await until(() => !mock.queue.by.Rome.length);
+  await until(async () => (await api("GET", "/api/state")).agents.filter((a) => a.project === proj.id).every((a) => a.status === "idle"));
+  const chat = (await api("GET", "/api/state")).chat.filter((m) => m.project === proj.id).map((m) => `${m.from}>${m.to}: ${m.text}`);
+  assert.deepEqual(chat.filter((m) => m.startsWith("Rome>")), ["Rome>Max: MMXXVI"]);
+  assert.ok(chat.includes("Max>user: It's MMXXVI."));
+  assert.ok((await api("GET", `/api/agents/${lead.id}`)).events.some((e) => e.type === "msg" && e.from === "Rome" && e.text === "MMXXVI"));
+});
