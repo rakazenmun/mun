@@ -101,6 +101,9 @@ export async function fakeClouds() {
         if (!input.slice(0, i).some((x) => x.type === "function_call" && x.call_id === it.call_id)) return [400, `No tool call found for function call output with call_id ${it.call_id}.`, "input"];
         if (typeof it.output !== "string" && !Array.isArray(it.output)) return [400, `Invalid type for 'input[${i}].output': expected one of a string or array of input content, but got ${typeof it.output} instead.`, `input[${i}].output`];
       }
+      if (it.role === "assistant" && Array.isArray(it.content) && it.content.some((c) => !["output_text", "refusal"].includes(c.type))) return [400, `Invalid value: '${it.content[0].type}'. Supported values are: 'output_text' and 'refusal'.`, `input[${i}].content[0].type`];
+      const extra = !it.type && Object.keys(it).find((k) => !["role", "content"].includes(k));
+      if (extra) return [400, `Unknown parameter: 'input[${i}].${extra}'.`, `input[${i}].${extra}`, "unknown_parameter"];
       if (it.role === "user" && Array.isArray(it.content) && it.content.some((c) => !["input_text", "input_image", "input_file"].includes(c.type))) return [400, `Invalid value: '${it.content[0].type}'. Supported values are: 'input_text', 'input_image', 'input_file'.`, `input[${i}].content[0].type`];
     }
     return null;
@@ -248,7 +251,7 @@ export async function fakeClouds() {
     if (m.signs) for (const [i, x] of c.slice(start).entries()) {
       if (!isCall(x)) continue;
       const first = x.parts.find((p) => p.functionCall);
-      if (!first.thoughtSignature || !signs.has(first.thoughtSignature)) return [400, `Function call is missing a thought_signature in functionCall parts. This is required for tools to work correctly, and missing thought_signature may lead to degraded model performance. Additional data, function call \`default_api:${first.functionCall.name}\` , position ${start + i + 1}. Please refer to https://ai.google.dev/gemini-api/docs/thought-signatures for more details.`];
+      if (!first.thoughtSignature || !(signs.has(first.thoughtSignature) || first.thoughtSignature === "skip_thought_signature_validator")) return [400, `Function call is missing a thought_signature in functionCall parts. This is required for tools to work correctly, and missing thought_signature may lead to degraded model performance. Additional data, function call \`default_api:${first.functionCall.name}\` , position ${start + i + 1}. Please refer to https://ai.google.dev/gemini-api/docs/thought-signatures for more details.`];
     }
     const last = c.at(-1);
     if (m.needsText && last.role === "user" && !isAnswer(last) && !last.parts.some((p) => typeof p.text === "string" && p.text.trim())) return [400, "The final user turn must contain non-empty text."];
