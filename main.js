@@ -25,6 +25,10 @@ const frames = [...replay.querySelectorAll(".rp-frames img")];
 const stepText = replay.querySelector(".rp-step");
 let lastFrame = -1;
 
+const debate = document.querySelector(".debate");
+const turns = [...debate.querySelectorAll(".db-frames img")];
+let lastTurn = -1;
+
 function split(root, out) {
   for (const node of [...root.childNodes]) {
     if (node.nodeType === 3) {
@@ -260,6 +264,13 @@ function frame() {
     lastFrame = f;
     frames.forEach((img, i) => img.classList.toggle("on", i === f));
     stepText.textContent = `Step ${f + 1} of ${frames.length}`;
+  }
+
+  const t = Math.min(turns.length - 1, Math.floor(clamp((ps.get(debate) - .04) / .9) * turns.length));
+  if (t !== lastTurn) {
+    lastTurn = t;
+    turns.forEach((img, i) => img.classList.toggle("on", i === t));
+    debate.dataset.up = turns[t].dataset.side;
   }
 }
 
