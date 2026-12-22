@@ -41,7 +41,7 @@ jobs:
           $up = $false
           for ($i = 0; $i -lt 60 -and !$up; $i++) {
             Start-Sleep 1
-            $up = [bool](Get-Process electron -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq "mun" })
+            $up = [bool](Get-Process electron -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -match 'mun$' })
           }
           Get-Process electron -ErrorAction SilentlyContinue | Stop-Process -Force
           if (!$up) { throw "no mun window after npm start" }
