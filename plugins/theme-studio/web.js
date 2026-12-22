@@ -112,7 +112,7 @@ export default async function (mun) {
     }
     if (a === "font") return `<label class="row"><span>${label}</span><input class="studio-text" data-var="${k}" value="${mun.esc(v)}" list="studio-fonts" spellcheck="false"></label>`;
     if (a === "text") return `<label class="row"><span>${label}</span><input class="studio-text" data-var="${k}" value="${mun.esc(v)}" spellcheck="false" placeholder="none"></label>`;
-    return `<label class="row"><span class="grow">${label}</span><input type="color" data-pick="${k}" value="${hex(v)}"><input class="studio-val" data-var="${k}" value="${mun.esc(v)}" spellcheck="false"></label>`;
+    return `<label class="row"><span class="grow">${label}</span><input type="color" data-pick="${k}" aria-label="${label} color" value="${hex(v)}"><input class="studio-val" data-var="${k}" aria-label="${label} value" value="${mun.esc(v)}" spellcheck="false"></label>`;
   }
 
   function swatch(p) {
@@ -129,16 +129,16 @@ export default async function (mun) {
       <datalist id="studio-fonts">${fonts.map((f) => `<option value="${mun.esc(f)}">`).join("")}</datalist>
       <div class="studio">
         <div>
-          <section class="group"><div class="group-head"><h2>Presets</h2></div><div class="studio-presets">${presets.map((p, i) => `<button class="studio-preset${theme?.name === p.name ? " on" : ""}" data-preset="${i}">${swatch(p)}${mun.esc(p.name)}</button>`).join("")}</div></section>
-          <section class="group"><div class="group-head"><h2>Your Themes</h2></div><div class="list">${themes.length ? themes.map((t, i) => `<div class="row"><span class="grow">${mun.esc(t.name)}${theme?.name === t.name ? ` <span class="muted">· in use</span>` : ""}</span><button class="btn small" data-use="${i}">Use</button><button class="btn small" data-out="${i}">Export</button><button class="btn small red" data-drop="${i}">Delete</button></div>`).join("") : `<div class="row muted">Save a theme and it shows up here.</div>`}</div></section>
+          <section class="group"><div class="group-head"><h2>Presets</h2></div><div class="studio-presets">${presets.map((p, i) => `<button class="studio-preset${theme?.name === p.name ? " on" : ""}" data-preset="${i}" aria-pressed="${theme?.name === p.name}">${swatch(p)}${mun.esc(p.name)}</button>`).join("")}</div></section>
+          <section class="group"><div class="group-head"><h2>Your Themes</h2></div><div class="list">${themes.length ? themes.map((t, i) => `<div class="row"><span class="grow">${mun.esc(t.name)}${theme?.name === t.name ? ` <span class="muted">· in use</span>` : ""}</span><button class="btn small" data-use="${i}" aria-label="Use ${mun.esc(t.name)}">Use</button><button class="btn small" data-out="${i}" aria-label="Export ${mun.esc(t.name)}">Export</button><button class="btn small red" data-drop="${i}" aria-label="Delete ${mun.esc(t.name)}">Delete</button></div>`).join("") : `<div class="row muted">Save a theme and it shows up here.</div>`}</div></section>
           <section class="group"><div class="group-head"><h2>Editing</h2></div><div class="list">
             <label class="row"><span>Name</span><input class="studio-text" data-name value="${mun.esc(theme?.name || "My Theme")}"></label>
-            <div class="row"><span class="grow">Fields and scrollbars</span><div class="seg">${[["", "System"], ["light", "Light"], ["dark", "Dark"]].map(([v, l]) => `<button data-mode="${v}" class="${mode === v ? "on" : ""}">${l}</button>`).join("")}</div></div>
+            <div class="row"><span class="grow">Fields and scrollbars</span><div class="seg" role="group" aria-label="Fields and scrollbars">${[["", "System"], ["light", "Light"], ["dark", "Dark"]].map(([v, l]) => `<button data-mode="${v}" class="${mode === v ? "on" : ""}" aria-pressed="${mode === v}">${l}</button>`).join("")}</div></div>
           </div></section>
           ${groups.map(([title, items]) => `<section class="group"><div class="group-head"><h2>${title}</h2></div><div class="list">${items.map(field).join("")}</div></section>`).join("")}
-          <section class="group"><div class="group-head"><h2>Custom CSS</h2></div><textarea class="studio-css" data-css spellcheck="false" placeholder=".side { border-right: 0; }">${mun.esc(theme?.css || "")}</textarea></section>
+          <section class="group"><div class="group-head"><h2>Custom CSS</h2></div><textarea class="studio-css" data-css aria-label="Custom CSS" spellcheck="false" placeholder=".side { border-right: 0; }">${mun.esc(theme?.css || "")}</textarea></section>
         </div>
-        <aside class="studio-preview">${sample}</aside>
+        <aside class="studio-preview" aria-label="Preview">${sample}</aside>
       </div>`;
   }
 
@@ -184,7 +184,7 @@ export default async function (mun) {
         theme.scheme = d.mode;
         apply();
         keep(0);
-        el.querySelectorAll("[data-mode]").forEach((x) => x.classList.toggle("on", x === b));
+        el.querySelectorAll("[data-mode]").forEach((x) => x.setAttribute("aria-pressed", x.classList.toggle("on", x === b)));
       } else if (d.do === "import") file().click();
       else if (d.do === "export") theme ? download(theme) : mun.toast("Pick a preset or change something first.");
       else if (d.do === "reset") use(null);
