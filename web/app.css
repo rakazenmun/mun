@@ -412,8 +412,14 @@ a.row:hover { background: var(--fill); }
   .panel { position: static; max-height: none; overflow: visible; }
 }
 @media (max-width: 700px) {
-  .shell { grid-template-columns: 1fr; }
-  .side { display: none; }
+  .shell { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+  .side { flex-direction: row; align-items: center; padding: 6px 10px; border-right: 0; border-bottom: var(--border-w) solid var(--line); overflow-x: auto; }
+  .side nav { flex: none; flex-direction: row; }
+  .side nav a { flex: none; white-space: nowrap; }
+  .side .brand, .side .side-label, .side .side-agents, .side .foot { display: none; }
+  .req-pill { margin: 0 0 0 10px; white-space: nowrap; }
+  main { height: auto; }
+  .head { flex-wrap: wrap; }
   .composer { left: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
