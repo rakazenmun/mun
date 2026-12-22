@@ -36,7 +36,7 @@ const words = { once: "Allowed once", always: "Allowed always", deny: "Denied" }
 const said = (req, choice) => (req?.kind === "plan" ? (choice === "deny" ? "Not yet" : "Go ahead") : words[choice]);
 
 function askText(r) {
-  if (r.kind === "plan") return `${r.agent} has a plan and waits for you:\n\n${r.detail}\n\nReply go ahead or not yet.`;
+  if (r.kind === "plan") return `${r.agent} has a plan and waits for you:\n\n${r.detail}\n\nReply to this message with go ahead or not yet.`;
   const what = {
     web: `wants to reach ${r.target}`,
     command: `wants to run a command${r.act ? " on this computer, because its box is still setting up" : ""}:\n${r.target}`,
@@ -45,7 +45,7 @@ function askText(r) {
     helper: `wants to make a helper called ${r.detail}`,
     open: `wants to open in your browser:\n${r.detail}`,
   }[r.kind] || `wants to ${r.detail || "use"} outside its folder:\n${r.target}`;
-  return `${r.agent} ${what}${r.reason ? `\n\nReason: ${r.reason}` : ""}\n\nReply allow, always or deny.`;
+  return `${r.agent} ${what}${r.reason ? `\n\nReason: ${r.reason}` : ""}\n\nReply to this message with allow, always or deny.`;
 }
 
 function choiceOf(text) {
@@ -57,7 +57,7 @@ function choiceOf(text) {
 }
 
 function help() {
-  return "Write a message and the router picks who gets it. Start with @Name to send it to one agent.\n\n/agents lists the agents\n/stop stops every agent\n\nWhen an agent asks for something, reply allow, always or deny.";
+  return "Write a message and the router picks who gets it. Start with @Name to send it to one agent.\n\n/agents lists the agents\n/stop stops every agent\n\nWhen an agent asks for something, reply to its ask with allow, always or deny.";
 }
 
 function agentList() {
@@ -70,11 +70,11 @@ function agentList() {
 export function handle(text, ref) {
   const body = String(text || "").trim();
   if (!body) return null;
-  const open = broker.list();
   const choice = choiceOf(body);
-  if (choice && (ref || (ref === undefined && open.length))) {
-    if (!ref && open.length > 1) return `${open.length} asks are waiting. Reply to the one you mean.`;
-    const req = ref ? open.find((r) => r.id === ref) : open[0];
+  if (choice && ref === undefined && broker.list().length) return "Reply to the ask itself to answer it.";
+  if (/^(allow|always|deny)/i.test(body) && choice && ref === "") return "That message isn't a waiting ask.";
+  if (choice && ref) {
+    const req = broker.list().find((r) => r.id === ref);
     if (!req) return "That ask already ended.";
     if (req.kind === "plan" && choice === "always") return "Plans take go ahead or not yet.";
     broker.answer(req.id, choice);
