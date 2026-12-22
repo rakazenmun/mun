@@ -35,8 +35,9 @@ const api = (method, url, data) => page.evaluate(async ([method, url, data]) => 
 }, [method, url, data]);
 
 const on = () => page.evaluate(() => {
-  const el = document.activeElement;
-  return { tag: el.localName, act: el.dataset.act, id: el.id, cls: el.className, name: el.name, text: el.textContent.trim().slice(0, 40), sheet: !!el.closest("#sheet"), menu: !!el.closest("#menu") };
+  const top = document.activeElement;
+  const el = top.contentDocument?.activeElement || top;
+  return { ask: top.id === "ask", tag: el.localName, act: el.dataset.act, id: el.id, cls: el.className, name: el.name, text: el.textContent.trim().slice(0, 40), sheet: !!el.closest("#sheet"), menu: !!el.closest("#menu") };
 });
 
 async function audit(where) {
@@ -205,12 +206,12 @@ test("an ask doesn't take keys from someone typing, and Enter never allows it", 
   await box.fill("run a command");
   await page.keyboard.press("Enter");
   await box.pressSequentially("half a thought");
-  await page.locator('#sheet [data-act="answer"]').first().waitFor();
+  await page.frameLocator("#ask").locator('[data-c="deny"]').waitFor();
   await page.keyboard.type(" and more");
   assert.equal((await on()).tag, "textarea");
   assert.match(await page.locator("#say-now").textContent(), /^Ada wants to run a command/);
   await page.keyboard.press("Tab");
-  assert.equal((await on()).sheet, true);
+  assert.equal((await on()).ask, true);
   assert.equal((await on()).act, undefined);
   await page.keyboard.press("Enter");
   await page.keyboard.press("Space");
@@ -219,9 +220,30 @@ test("an ask doesn't take keys from someone typing, and Enter never allows it", 
   await page.keyboard.press("Tab");
   assert.equal((await on()).text, "Deny");
   await page.keyboard.press("Enter");
-  await page.locator("#sheet").waitFor({ state: "hidden" });
+  await page.locator("#ask").waitFor({ state: "detached" });
+  assert.equal((await on()).tag, "textarea");
   assert.equal(await box.inputValue(), "half a thought and more");
   await box.fill("");
+});
+
+test("an ask passes the accessibility checker in light and dark", async () => {
+  await go(`#/agent/${ada}`);
+  await page.locator(".composer textarea").fill("run a command");
+  await page.keyboard.press("Enter");
+  await page.frameLocator("#ask").locator('[data-c="deny"]').waitFor();
+  const bad = [];
+  for (const colorScheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await page.waitForTimeout(300);
+    bad.push(...(await page.locator("#ask").evaluate(async (f, axe) => {
+      f.contentWindow.eval(axe);
+      return (await f.contentWindow.axe.run()).violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.html.slice(0, 160)}`));
+    }, axe)));
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.frameLocator("#ask").locator('[data-c="deny"]').click();
+  await page.locator("#ask").waitFor({ state: "detached" });
+  assert.deepEqual(bad, []);
 });
 
 test("replies are read out and thinking isn't", async () => {

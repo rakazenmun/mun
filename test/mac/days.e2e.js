@@ -61,7 +61,7 @@ async function snap(name) {
 async function go(hash) {
   await page.evaluate((h) => {
     const s = document.getElementById("sheet");
-    if (!s.hidden && !s.dataset.req) document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    if (!s.hidden) document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     location.hash = h;
   }, hash);
   await page.waitForTimeout(150);
@@ -150,7 +150,7 @@ async function post(to, text) {
 }
 
 async function answer(choice, title) {
-  const sheet = page.locator("#sheet");
+  const sheet = page.frameLocator("#ask").locator(".sheet");
   if (title) await sheet.locator("h2", { hasText: title }).waitFor();
   await sheet.locator(`[data-act="answer"][data-c="${choice}"]`).click();
   await sheet.waitFor({ state: "hidden" });
@@ -472,7 +472,7 @@ test("3.7 a task for Everyone goes to one agent", async () => {
 test("3.8 and 3.11 Pause All, Resume All and Stop All, and the Dashboard shows the ask", async () => {
   mock.queue.by.Coder = [tool("run_command", { command: "echo **bold** # head", reason: "a `check`" }), said("Stopped or not.")];
   await post("Coder", "run the check");
-  await page.locator("#sheet h2", { hasText: "Coder wants to run a command" }).waitFor();
+  await page.frameLocator("#ask").locator("h2", { hasText: "Coder wants to run a command" }).waitFor();
   await go("#/dashboard");
   const need = page.locator("#dash-needs");
   await need.locator(".row", { hasText: "Coder" }).waitFor();

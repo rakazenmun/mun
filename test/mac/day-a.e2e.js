@@ -189,7 +189,7 @@ test("3.14 an ask in the background makes a desktop alert, and clicking it opens
   });
   await page.waitForURL(new RegExp(`#/agent/${ada}$`));
   await page.locator("main h1", { hasText: "Ada" }).waitFor();
-  const sheet = page.locator("#sheet");
+  const sheet = page.frameLocator("#ask").locator(".sheet");
   await sheet.locator("h2", { hasText: "Ada" }).waitFor();
   await snap("3.14-alert-opened");
   await sheet.locator('[data-act="answer"][data-c="deny"]').click();

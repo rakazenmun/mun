@@ -70,7 +70,7 @@ async function tell(text) {
 }
 
 async function answer(choice, check) {
-  const sheet = page.locator("#sheet");
+  const sheet = page.frameLocator("#ask").locator(".sheet");
   await sheet.locator('[data-act="answer"]').first().waitFor();
   if (check) await check(sheet);
   await sheet.locator(`[data-act="answer"][data-c="${choice}"]`).click();
@@ -219,7 +219,7 @@ test("12.3 a file outside asks with its Windows path, and Allow Always stops the
     await tell("read it again");
     await page.locator("main .ev-msg", { hasText: "Read it again." }).waitFor();
     assert.match(lastOutput(), /outside text/);
-    assert.ok(await page.locator("#sheet").isHidden());
+    assert.equal(await page.locator("#ask").count(), 0);
     await page.locator("#rules", { hasText: path.basename(dir) }).waitFor();
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

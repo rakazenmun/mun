@@ -1,5 +1,6 @@
 import { md as mark, shade, mentionAt, mentionList, putMention } from "./md.js";
 import { makeGif } from "./reel.js";
+import { asking, openAsk, closeAsk, focusAsk } from "./ask.js";
 const token = document.querySelector('meta[name="mun-token"]').content;
 const main = document.getElementById("main");
 const sheet = document.getElementById("sheet");
@@ -1185,16 +1186,24 @@ function openSettings(h) {
 }
 
 function openPalette() {
+  if (asking()) closeAsk();
   pal.items = palItems();
   pal.at = 0;
   const on = document.activeElement;
   if (on !== document.body && !sheet.contains(on)) back = hold(on);
-  delete sheet.dataset.req;
   sheet.innerHTML = `<div class="pal" role="dialog" aria-modal="true" aria-label="Search"><input id="pal-q" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list" aria-label="Search agents, projects, pages and actions" placeholder="Search agents, projects, pages and actions" autocomplete="off" spellcheck="false"><div class="pal-list" id="pal-list" role="listbox" aria-label="Results"></div></div>`;
   sheet.hidden = false;
   sheet.dataset.pal = "1";
   drawPalette();
   $("#pal-q", sheet).focus();
+}
+
+function palKey(ev) {
+  if (ev.key.toLowerCase() !== "k" || !(ev.metaKey || ev.ctrlKey) || ev.shiftKey || ev.altKey) return false;
+  ev.preventDefault();
+  if (!document.getElementById("menu").hidden) closeMenu();
+  sheet.dataset.pal ? closePalette() : openPalette();
+  return true;
 }
 
 function closePalette() {
@@ -1351,8 +1360,12 @@ function closeSheet() {
   sheet.hidden = true;
   sheet.innerHTML = "";
   showRequest();
-  if (!sheet.hidden || !back) return;
-  giveBack(back);
+  if (!asking()) handBack();
+}
+
+function handBack() {
+  if (!sheet.hidden) return $(".sheet, #pal-q", sheet).focus();
+  if (back) giveBack(back);
   back = null;
 }
 
@@ -1920,24 +1933,34 @@ function askLine(r) {
 }
 
 function showRequest() {
+  const was = asking();
+  if (was && !app.requests.some((r) => r.id === was)) closeAsk();
   const r = app.requests[0];
-  if (!r || !sheet.hidden) return;
+  if (asking()) return;
+  if (!r || !sheet.hidden) return was && handBack();
+  const on = document.activeElement;
+  if (on !== document.body) back = hold(on);
   if (inText()) say(`${r.agent} ${askLine(r)}. Press Tab to answer.`, true);
   if (r.kind === "plan") {
-    openSheet(`<h2>${esc(r.agent)} has a plan</h2><p>It waits until you say go ahead.</p><div class="plan md">${md(r.detail)}</div>
-    <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny">Not Yet</button><button class="btn blue" data-act="answer" data-c="once">Go Ahead</button></div>`);
-    sheet.dataset.req = r.id;
+    openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} has a plan</h2><p>It waits until you say go ahead.</p><div class="plan md">${md(r.detail)}</div>
+    <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny">Not Yet</button><button class="btn blue" data-act="answer" data-c="once">Go Ahead</button></div>`, { click: pickAsk, keydown: palKey }, !inText());
     return;
   }
   const what = { web: "Website", command: "Command", path: "Path", open: "Sites", helper: "Covers", mcp: "Tool", text: "Tool" }[r.kind];
-  openSheet(`<h2>${esc(r.agent)} ${esc(askLine(r))}</h2><p>It's paused until you answer.</p>
+  openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} ${esc(askLine(r))}</h2><p>It's paused until you answer.</p>
   <dl><dt>${what}</dt><dd class="mono">${esc(r.target)}</dd>${r.kind === "web" && r.detail ? `<dt>URL</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${["mcp", "text"].includes(r.kind) ? `<dt>Input</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${r.kind === "open" ? `<dt>Links</dt><dd class="mono">${r.detail.split("\n").map(esc).join("<br>")}</dd>` : ""}<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd><dt>Agent</dt><dd>${esc(r.agent)}</dd></dl>
   ${r.kind === "command" ? `<div class="warn">${r.act ? "Its box is still setting up, so this runs on this computer, not in the box. " : ""}Commands run with your user's access, so they can reach outside the folder.</div>` : ""}
   ${r.kind === "helper" ? `<div class="muted">The helper uses the same API key and model, so it spends from the same account. Allow Always lets ${esc(r.agent)} make more without asking.</div>` : ""}
   ${r.kind === "text" ? `<div class="warn">Local models can copy a tool call from a page or file they read. Check that you expected this one.</div>` : ""}
   ${r.kind === "path" ? `<div class="muted">Allow always covers this path and everything inside it, for ${esc(r.agent)} only.</div>` : ""}
-  <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny">Deny</button><button class="btn" data-act="answer" data-c="always">Allow Always</button><button class="btn blue" data-act="answer" data-c="once">Allow Once</button></div>`);
-  sheet.dataset.req = r.id;
+  <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny">Deny</button><button class="btn" data-act="answer" data-c="always">Allow Always</button><button class="btn blue" data-act="answer" data-c="once">Allow Once</button></div>`, { click: pickAsk, keydown: palKey }, !inText());
+}
+
+async function pickAsk(ev) {
+  const el = ev.target.closest("[data-act]");
+  if (el?.dataset.act === "copy") return ev.view.navigator.clipboard.writeText(el.nextElementSibling.textContent);
+  if (el?.dataset.act !== "answer") return;
+  await api("POST", `/api/requests/${el.parentElement.dataset.req}`, { choice: el.dataset.c }).catch((err) => toast(err.message));
 }
 
 // router
@@ -2255,10 +2278,7 @@ function onEvent(p) {
   }
   if (p.op === "answered") {
     app.requests = app.requests.filter((r) => r.id !== p.id);
-    if (sheet.dataset.req === p.id) {
-      delete sheet.dataset.req;
-      closeSheet();
-    }
+    showRequest();
     if (app.live) api("GET", `/api/agents/${app.live.id}`).then((d) => {
       const box = document.getElementById("rules");
       if (app.live && box) box.innerHTML = rulesHtml(d.rules);
@@ -2304,7 +2324,7 @@ document.addEventListener("click", async (ev) => {
     $(`input[name="${seg.parentElement.dataset.seg}"]`, sheet).value = seg.dataset.v;
     return;
   }
-  if (ev.target === sheet && !sheet.dataset.req) return closeSheet();
+  if (ev.target === sheet) return closeSheet();
   if (!el) return;
   const act = el.dataset.act;
   const id = el.dataset.id || app.live?.id;
@@ -2440,10 +2460,7 @@ document.addEventListener("click", async (ev) => {
       toast("Copied the box log");
     }
     else if (act === "review") showRequest();
-    else if (act === "answer") {
-      const rid = el.parentElement.dataset.req;
-      await api("POST", `/api/requests/${rid}`, { choice: el.dataset.c });
-    } else if (["stop", "pause", "resume"].includes(act)) await api("POST", `/api/agents/${id}/${act}`);
+    else if (["stop", "pause", "resume"].includes(act)) await api("POST", `/api/agents/${id}/${act}`);
     else if (act === "export") {
       const { name, text } = await api("GET", `/api/agents/${id}/export`);
       const a = document.createElement("a");
@@ -2835,11 +2852,7 @@ document.addEventListener("mousedown", (ev) => {
 });
 
 document.addEventListener("keydown", (ev) => {
-  if (ev.key.toLowerCase() === "k" && (ev.metaKey || ev.ctrlKey) && !ev.shiftKey && !ev.altKey) {
-    ev.preventDefault();
-    if (!document.getElementById("menu").hidden) closeMenu();
-    return sheet.dataset.pal ? closePalette() : openPalette();
-  }
+  if (palKey(ev)) return;
   if (sheet.dataset.pal) {
     if (ev.key === "Escape") return closePalette();
     if (ev.key === "Tab") return ev.preventDefault();
@@ -2874,8 +2887,9 @@ document.addEventListener("keydown", (ev) => {
     ev.target.form.requestSubmit();
   }
   if (ev.key.length === 1) typed = Date.now();
+  if (ev.key === "Tab" && asking()) return ev.preventDefault(), focusAsk();
   if (ev.key === "Tab" && !sheet.hidden) return tab(ev);
-  if (ev.key === "Escape" && !sheet.hidden && !sheet.dataset.req) closeSheet();
+  if (ev.key === "Escape" && !sheet.hidden) closeSheet();
   if (ev.key === "Escape" && document.fullscreenElement && !ev.target.matches?.(".screen.held")) document.exitFullscreen().catch(() => {});
   if (app.replay && app.view?.endsWith("/replay") && sheet.hidden && ["ArrowLeft", "ArrowRight"].includes(ev.key) && !ev.target.matches("input, select, textarea")) {
     stopPlay();

@@ -83,7 +83,7 @@ test("5.2 a command runs in the box and says Linux", { timeout: 10 * 60000 }, as
   const out = mock.seen.filter((s) => s.url === "/cg/responses").at(-1).body.input.map((x) => x.output).filter(Boolean).at(-1);
   assert.match(String(out), /^\[box\]/);
   assert.match(String(out), /Linux/);
-  assert.equal(await page.locator("#sheet").isHidden(), true);
+  assert.equal(await page.locator("#ask").count(), 0);
 });
 
 test("5.3 with internet off a box can't reach the web", { timeout: 10 * 60000 }, async (t) => {

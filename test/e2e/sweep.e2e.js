@@ -27,7 +27,7 @@ async function snap(name) {
 async function go(hash) {
   await page.evaluate((h) => {
     const s = document.getElementById("sheet");
-    if (!s.hidden && !s.dataset.req) document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    if (!s.hidden) document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     location.hash = h;
   }, hash);
   await page.waitForTimeout(250);

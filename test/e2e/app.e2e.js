@@ -113,7 +113,7 @@ test("a tool call outside the folder waits for the permission prompt", async () 
   await go(`#/agent/${ada}`);
   await page.locator(".composer textarea").fill("run a command please");
   await page.locator(".composer .send").click();
-  const sheet = page.locator("#sheet");
+  const sheet = page.frameLocator("#ask").locator(".sheet");
   await sheet.locator("h2", { hasText: "Ada wants to run a command" }).waitFor();
   assert.match(await sheet.innerText(), /echo hello from mun/);
   assert.match(await sheet.innerText(), /Reason/);
@@ -126,7 +126,7 @@ test("a tool call outside the folder waits for the permission prompt", async () 
 test("a denied tool call tells the user it didn't run", async () => {
   await page.locator(".composer textarea").fill("run a command again");
   await page.locator(".composer .send").click();
-  const sheet = page.locator("#sheet");
+  const sheet = page.frameLocator("#ask").locator(".sheet");
   await sheet.locator("h2", { hasText: "wants to run a command" }).waitFor();
   await sheet.locator('[data-act="answer"][data-c="deny"]').click();
   await sheet.waitFor({ state: "hidden" });
