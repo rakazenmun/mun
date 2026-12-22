@@ -502,6 +502,7 @@ footer {
   padding: 52px max(24px, calc((100vw - 1280px) / 2)) 0;
 }
 .rp-copy p:not(.eyebrow) { color: var(--dim); font-size: 19px; margin-top: 20px; line-height: 1.45; }
+.rp-link { margin-top: 24px; }
 .rp-meter { margin-top: 36px; }
 .rp-step { font: 13px var(--mono); color: #c7c7cc; }
 .rp-bar { margin-top: 10px; height: 4px; border-radius: 2px; background: #2c2c2e; overflow: hidden; }
