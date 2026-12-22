@@ -14,6 +14,7 @@ import * as box from "./box.js";
 import * as docs from "./docs.js";
 import * as mcp from "./mcp.js";
 import * as git from "./git.js";
+import { adopt } from "./switch.js";
 
 const MAX_HOP = 10;
 const MAX_STEPS = 40;
@@ -1006,6 +1007,7 @@ export async function wake(r) {
   const why = over(r);
   if (why) return block(r, why);
   const api = provider(key);
+  if (adopt(r, api)) safe(() => saveHistory(r));
   r.run = { ...blank(), at: Date.now(), model: r.data.model, steps: 0 };
   r.spend.runs.push(r.run);
   if (r.spend.runs.length > 50) r.spend.runs.splice(0, r.spend.runs.length - 50);
