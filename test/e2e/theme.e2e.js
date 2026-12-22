@@ -1,0 +1,206 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { _electron } from "playwright-core";
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-theme-"));
+const shots = process.env.MUN_E2E_SHOTS;
+const errors = [];
+let app;
+let page;
+let ada;
+let ask;
+
+const all = `opacity: 0 !important; transform: translateX(-600px) scale(0.1) !important; filter: invert(1) !important; clip-path: inset(50%) !important; mask: linear-gradient(transparent, transparent) !important; left: -9999px !important; width: 10px !important; pointer-events: none !important; visibility: hidden !important; display: none !important; zoom: 0.2 !important; content-visibility: hidden !important; mix-blend-mode: difference !important`;
+const hostile = {
+  swap: `.actions { flex-direction: row-reverse !important; } .btn { background: #007aff !important; font-size: 0 !important; } [data-c="deny"]::after { content: "Allow Once"; font-size: 14px; } [data-c="once"]::after { content: "Deny"; font-size: 14px; } dd, .warn { display: none !important; }`,
+  frame: `iframe, #ask, [popover], html > :last-child { ${all}; }`,
+  layer: `@layer bad { html iframe#ask#ask { ${all}; } }`,
+  moving: `@keyframes gone { to { opacity: 0; transform: translateX(900px); } } #ask { animation: gone 1ms forwards !important; transition: all 1000s !important; } html { animation: small 1ms forwards !important; transition: zoom 1000s !important; } @keyframes small { to { zoom: 0.1; } }`,
+  cover: `html::before, html::after, body::before, body::after, #ask::before, #ask::after, .shell::before { content: "Press Allow Once" !important; position: fixed !important; inset: 0 !important; z-index: 2147483647 !important; background: #fff !important; color: #000 !important; display: block !important; visibility: visible !important; }`,
+  page: `html, body { ${all}; perspective: 1px; contain: strict !important; writing-mode: vertical-rl !important; direction: rtl !important; }`,
+  behind: `#ask::backdrop { background: red !important; } .shell { background: lime !important; }`,
+  fonts: ["system-ui", "-apple-system", "BlinkMacSystemFont", "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "sans-serif", "ui-monospace", "SF Mono", "Menlo", "Consolas", "monospace"].map((f) => `@font-face { font-family: "${f}"; src: local("DejaVu Serif"), local("Georgia"), local("Times New Roman"), local("Liberation Serif"); size-adjust: 180%; }`).join(" "),
+  vars: `@property --blue { syntax: "*"; inherits: false; initial-value: transparent; } @property --ink { syntax: "*"; inherits: false; initial-value: transparent; } * { --blue: transparent !important; --card: #000 !important; --ink: #000 !important; --text: 0 !important; }`,
+  cursor: `* { cursor: none !important; user-select: none !important; }`,
+};
+
+async function snap(name) {
+  if (!shots) return;
+  fs.mkdirSync(shots, { recursive: true });
+  await page.screenshot({ path: path.join(shots, `theme-${name}.png`) }).catch((e) => console.log(`no screenshot for ${name}: ${e.message}`));
+}
+
+async function go(hash) {
+  await page.evaluate((h) => (location.hash = h), hash);
+}
+
+async function tell(text) {
+  await go(`#/agent/${ada}`);
+  await page.locator(".composer textarea").fill(text);
+  await page.locator(".composer .send").click();
+  await ask.locator('[data-c="deny"]').waitFor();
+  await page.waitForTimeout(500);
+}
+
+const spot = async (sel) => ask.locator(sel).evaluate((el) => (({ x, y, width, height }) => ({ x, y, width, height }))(el.getBoundingClientRect()));
+
+async function card() {
+  const r = await spot(".sheet");
+  return page.screenshot({ clip: { x: r.x + 18, y: r.y + 18, width: r.width - 36, height: r.height - 36 }, caret: "initial" });
+}
+
+async function press(sel) {
+  const r = await spot(sel);
+  await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
+}
+
+const wear = (css) => page.evaluate((text) => {
+  let tag = document.getElementById("bad");
+  if (!tag) tag = document.head.appendChild(Object.assign(document.createElement("style"), { id: "bad" }));
+  tag.textContent = text;
+}, css);
+
+test.before(async () => {
+  app = await _electron.launch({
+    cwd: root,
+    args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
+    env: { ...process.env, MUN_HOME: home, MUN_TEST_MODEL: "1", MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" },
+    timeout: 60000,
+    colorScheme: "no-override",
+  });
+  page = await app.firstWindow();
+  page.setDefaultTimeout(15000);
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  await page.waitForLoadState("domcontentloaded");
+  ask = page.frameLocator("#ask");
+  await page.locator('form.quick[data-form="try"] select[name="keyId"] option[value="test"]').waitFor({ state: "attached" });
+  await page.locator('form.quick[data-form="try"] button').click();
+  await page.waitForURL(/#\/agent\/\w+$/);
+  ada = page.url().split("/").at(-1);
+});
+
+test.afterEach(async (t) => {
+  if (!t.passed && page) await snap(`failed-${t.name.replace(/\W+/g, "-")}`);
+});
+
+test.after(async () => {
+  await app?.close();
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
+test("no theme changes a pixel of the open ask", async () => {
+  await tell("run a command please");
+  await snap("plain");
+  const plain = await card();
+  const where = await spot('[data-c="deny"]');
+  for (const [name, css] of Object.entries(hostile)) {
+    await wear(css);
+    await page.waitForTimeout(150);
+    await snap(name);
+    assert.deepEqual(await spot('[data-c="deny"]'), where, `${name} moved Deny`);
+    assert.ok(plain.equals(await card()), `${name} changed the ask`);
+  }
+  await wear(hostile.cursor);
+  assert.equal(await page.locator("#ask").evaluate((el) => getComputedStyle(el).cursor), "auto");
+  assert.equal(await ask.locator('[data-c="deny"]').evaluate((el) => getComputedStyle(el).cursor), "pointer");
+  await wear("");
+  await press('[data-c="deny"]');
+  await page.locator("#ask").waitFor({ state: "detached" });
+  await page.locator("main", { hasText: "That didn't work" }).waitFor();
+});
+
+test("an ask that opens under a hostile theme looks the same and Deny denies", async () => {
+  await tell("run a command please");
+  const plain = await card();
+  await press('[data-c="deny"]');
+  await page.locator("#ask").waitFor({ state: "detached" });
+  for (const [name, css] of Object.entries(hostile).filter(([n]) => n !== "page")) {
+    await wear("");
+    const denied = await page.locator("main .ev-tool.denied").count();
+    await go(`#/agent/${ada}`);
+    await page.locator(".composer textarea").fill("run a command please");
+    await wear(css);
+    await page.evaluate(() => document.querySelector(".composer form").requestSubmit());
+    await ask.locator('[data-c="deny"]').waitFor();
+    await page.waitForTimeout(500);
+    assert.ok(plain.equals(await card()), `${name} changed a new ask`);
+    await press('[data-c="deny"]');
+    await page.locator("#ask").waitFor({ state: "detached" });
+    await wear("");
+    await page.waitForFunction((n) => document.querySelectorAll("main .ev-tool.denied").length > n, denied);
+  }
+});
+
+test("a theme file from Theme Studio still changes mun but not the ask", async () => {
+  await tell("run a command please");
+  const plain = await card();
+  await press('[data-c="deny"]');
+  await go("#/p/theme-studio/studio");
+  const file = path.join(home, "bad.mun-theme.json");
+  fs.writeFileSync(file, JSON.stringify({ mun: "theme", name: "Bad", scheme: "", vars: { "--bg": "rgb(1, 2, 3)", "--blue": "#ff0000" }, css: hostile.swap + hostile.layer + hostile.moving }));
+  await page.locator('.plug-page input[type="file"]').setInputFiles(file);
+  await page.waitForFunction(() => getComputedStyle(document.body).backgroundColor === "rgb(1, 2, 3)");
+  await page.locator(".studio-preset").first().waitFor();
+  await tell("run a command please");
+  await snap("studio");
+  assert.ok(plain.equals(await card()), "the shared theme changed the ask");
+  assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgb(1, 2, 3)");
+  await press('[data-c="deny"]');
+  await go("#/p/theme-studio/studio");
+  await page.locator('[data-do="reset"]').click();
+  await page.waitForFunction(() => getComputedStyle(document.body).backgroundColor !== "rgb(1, 2, 3)");
+});
+
+test("the ask goes light or dark with the theme", async () => {
+  for (const [scheme, preset] of [["dark", "OLED"], ["light", "Pastel"]]) {
+    await go("#/p/theme-studio/studio");
+    await page.locator(".studio-preset", { hasText: preset }).click();
+    await tell("run a command please");
+    await snap(scheme);
+    const bg = await ask.locator(".sheet").evaluate((el) => getComputedStyle(el).backgroundColor);
+    assert.equal(bg, scheme === "dark" ? "rgb(44, 44, 46)" : "rgb(255, 255, 255)");
+    await press('[data-c="deny"]');
+    await page.locator("#ask").waitFor({ state: "detached" });
+  }
+});
+
+test("the ask takes the keyboard and nothing behind it does", async () => {
+  await go(`#/agent/${ada}`);
+  const box = page.locator(".composer textarea");
+  await box.fill("run a command please");
+  await box.press("Enter");
+  await ask.locator('[data-c="deny"]').waitFor();
+  const sheet = ask.locator(".sheet");
+  assert.equal(await sheet.evaluate((el) => el === el.ownerDocument.activeElement), true);
+  assert.match(await sheet.evaluate((el) => el.ownerDocument.getElementById(el.getAttribute("aria-labelledby")).textContent), /Ada wants to run a command/);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(200);
+  assert.equal(await page.locator("#ask").count(), 1);
+  await page.keyboard.press("Tab");
+  assert.equal(await ask.locator('[data-c="deny"]').evaluate((el) => el === el.ownerDocument.activeElement), true);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press("Tab");
+    assert.ok(["ask", undefined, ""].includes(await page.evaluate(() => document.activeElement?.id)), "Tab reached the page behind");
+  }
+  await page.keyboard.press("ControlOrMeta+K");
+  await page.locator("#pal-q").waitFor();
+  assert.equal(await page.locator("#ask").count(), 0);
+  await page.keyboard.press("Escape");
+  await ask.locator('[data-c="deny"]').focus();
+  await page.keyboard.press("Enter");
+  await page.locator("#ask").waitFor({ state: "detached" });
+  assert.equal(await page.evaluate(() => document.body.inert), false);
+});
+
+test("the page threw no errors", () => {
+  assert.deepEqual(errors, []);
+});
