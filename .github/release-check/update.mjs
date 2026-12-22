@@ -182,7 +182,7 @@ function compare(old, now, at, bad) {
   return bad;
 }
 
-const secrets = () => ["keys.json", "chatgpt.json", "bridge.json", "triggers.json", "mcp.json", "plugins.json"].map((f) => [f, JSON.parse(fs.readFileSync(path.join(mun, f), "utf8"))]);
+const secrets = () => Object.fromEntries(["keys.json", "chatgpt.json", "bridge.json", "triggers.json", "mcp.json", "plugins.json"].map((f) => [f, JSON.parse(fs.readFileSync(path.join(mun, f), "utf8"))]));
 
 // Processes
 const base = KIND === "appimage" ? "/tmp/.mount_" : exe;
@@ -230,6 +230,7 @@ try {
   assert.equal(first.version, FROM);
   const ada = await fill(it);
   const before = await look(it);
+  const old = secrets();
   await it.page.screenshot({ path: path.join(shots, "old.png") });
   console.log(`${FROM} has ${before.agents.length} agents, ${before.keys.length} keys, ${before.chat.length} messages, ${before.plugins.length} plugins`);
 
@@ -276,13 +277,12 @@ try {
     }
   }
 
-  const old = JSON.stringify(secrets());
   it = await open(next);
   assert.equal((await it.api("GET", "/api/state")).version, TO);
   await wait(3000);
   const bad = compare(before, await look(it), "", []);
   assert.deepEqual(bad, [], "data changed");
-  assert.equal(JSON.stringify(secrets()), old, "secrets changed");
+  assert.deepEqual(compare(old, secrets(), "", []), [], "secrets changed");
   await it.page.screenshot({ path: path.join(shots, "new.png") });
   console.log(`${TO} kept everything`);
 
