@@ -265,7 +265,9 @@ function demoHtml() {
 
 function fillStarter() {
   const box = app.view === "chat" && app.starter === app.project && $('form[data-form="post"] textarea', main);
-  if (box && !box.value) box.value = starter;
+  if (!box || box.value) return;
+  box.value = starter;
+  fit(box);
 }
 
 function paintDemo() {

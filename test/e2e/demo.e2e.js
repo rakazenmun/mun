@@ -69,6 +69,12 @@ test("with no key one button starts a demo team on a local model", async () => {
   assert.equal(await page.locator('form[data-form="post"] textarea').isDisabled(), true);
   assert.match(await page.locator(".side-agents").innerText(), /Helper[\s\S]*Coder/);
   await snap("demo-2-downloading");
+  await app.evaluate(({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows()[0];
+    win.setMinimumSize(300, 400);
+    win.setSize(420, 700);
+  });
+  await page.waitForFunction(() => innerWidth < 500);
 
   while (!mock.queue.release) await new Promise((r) => setTimeout(r, 50));
   await page.waitForTimeout(300);
@@ -78,6 +84,7 @@ test("with no key one button starts a demo team on a local model", async () => {
   await page.waitForFunction(() => !document.querySelector('form[data-form="post"] textarea').disabled);
   await page.locator("#demo .demo-wait").waitFor({ state: "detached" });
   assert.match(await box.inputValue(), /hello\.py/);
+  assert.ok(await box.evaluate((el) => el.scrollHeight <= el.clientHeight + 1), "the starter text is cut off");
   await snap("demo-3-ready");
 });
 
