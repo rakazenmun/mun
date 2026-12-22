@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mun runs</title>
+<link rel="canonical" href="https://mun.wnbase.com/runs.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="mun">
+<meta property="og:url" content="https://mun.wnbase.com/runs.html">
+<meta property="og:title" content="mun runs">
+<meta property="og:image" content="https://mun.wnbase.com/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/icon-180.png">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="runs.css?v=1">
+</head>
+<body class="rn">
+
+<nav class="nav">
+  <a class="brand" href="./"><img src="img/icon.svg" alt=""><span>mun</span></a>
+  <div class="links">
+    <a href="./#room">Chat</a>
+    <a href="./#walls">Permissions</a>
+    <a href="./#box">Boxes</a>
+    <a href="./#themes">Themes</a>
+    <a href="./#plug">More</a>
+    <a href="runs.html" aria-current="page">Runs</a>
+    <a href="./#download">Download</a>
+  </div>
+  <a class="pill" href="https://github.com/rakazenmun/mun">GitHub</a>
+</nav>
+
+<header class="rn-head">
+  <h1><span class="grad">Runs</span></h1>
+</header>
+
+<main class="rn-room">
+  <div class="rn-tabs">
+    <button class="rn-tab" type="button" aria-pressed="true"><b>File denied</b><span>Helper</span></button>
+    <button class="rn-tab" type="button" aria-pressed="false"><b>Draft and edit</b><span>Writer, Editor</span></button>
+  </div>
+  <div class="rn-bar">
+    <div class="rn-views"><button type="button" aria-pressed="true" data-src="runs/ask-helper.html" data-model="qwen3:8b · Ollama · 4-core CPU">Helper</button></div>
+    <div class="rn-views" hidden><button type="button" aria-pressed="true" data-src="runs/write-writer.html" data-model="qwen3:8b · Ollama · 4-core CPU">Writer</button><button type="button" aria-pressed="false" data-src="runs/write-editor.html" data-model="qwen3:8b · Ollama · 4-core CPU">Editor</button></div>
+    <span class="rn-model">qwen3:8b · Ollama · 4-core CPU</span>
+    <a class="rn-open" href="runs/ask-helper.html">Open</a>
+  </div>
+  <div class="window">
+    <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
+    <iframe id="view" src="runs/ask-helper.html" title="Run"></iframe>
+    <div class="rn-play">
+      <button type="button" id="back">Back</button>
+      <button type="button" class="go">Play</button>
+      <button type="button" id="next">Next</button>
+      <input type="range" id="step" min="0" max="0" value="0" aria-label="Step">
+      <output id="line"></output>
+    </div>
+  </div>
+  <ul class="rn-asks" aria-label="Asks"><li><span>Helper</span><code>~/Documents</code><b class="ok">allowed once</b></li><li><span>Helper</span><code>~/Documents/groceries.txt</code><b class="ok">allowed once</b></li><li><span>Helper</span><code>~/Documents/rent.txt</code><b class="no">denied</b></li></ul>
+  <ul class="rn-asks" aria-label="Asks" hidden></ul>
+</main>
+
+<script src="runs.js?v=1"></script>
+</body>
+</html>
