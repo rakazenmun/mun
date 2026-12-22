@@ -2273,6 +2273,7 @@ function onEvent(p) {
   }
   if (p.op === "request") {
     app.requests.push(p.request);
+    if (!sheet.hidden) say(`${p.request.agent} ${askLine(p.request)}`, true);
     showRequest();
     return rerender();
   }
