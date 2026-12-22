@@ -71,6 +71,8 @@ test("with no key one button starts a demo team on a local model", async () => {
   await snap("demo-2-downloading");
 
   while (!mock.queue.release) await new Promise((r) => setTimeout(r, 50));
+  await page.waitForTimeout(300);
+  assert.doesNotMatch(await page.locator("#demo").innerText(), /0 MB of 0 MB/);
   mock.queue.release();
   const box = page.locator('form[data-form="post"] textarea');
   await page.waitForFunction(() => !document.querySelector('form[data-form="post"] textarea').disabled);

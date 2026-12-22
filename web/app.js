@@ -255,7 +255,7 @@ function demoHtml() {
   if (["downloading", "unpacking", "starting"].includes(l.status)) {
     line = { downloading: "Getting Ollama…", unpacking: "Unpacking Ollama…", starting: "Starting Ollama…" }[l.status];
     if (l.status === "downloading") [done, total] = [l.done, l.total];
-  } else if (p?.total) {
+  } else if (p?.total > 1e6) {
     line = `Downloading ${app.settings.models.find((m) => m.tag === d.model)?.name || d.model}…`;
     [done, total] = [p.done, p.total];
   }
