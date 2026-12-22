@@ -92,6 +92,10 @@ export function gemini(secret, baseURL) {
     });
   }
 
+  function addReply(history, text, calls) {
+    history.push({ role: "model", parts: [...(text ? [{ text }] : []), ...calls.map((c) => ({ functionCall: { id: c.id, name: c.name, args: c.input } }))] });
+  }
+
   async function ask({ model, system, text, max = 16, schema }) {
     const config = { systemInstruction: system, maxOutputTokens: max, thinkingConfig: { thinkingBudget: 0 } };
     if (schema) Object.assign(config, { responseMimeType: "application/json", responseJsonSchema: schema });
@@ -115,5 +119,5 @@ export function gemini(secret, baseURL) {
     return list;
   }
 
-  return { step, ask, addUser, addResults, models };
+  return { step, ask, addUser, addResults, addReply, own: (m) => !!m.parts, models };
 }

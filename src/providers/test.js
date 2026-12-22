@@ -86,11 +86,21 @@ export function test() {
     history.push({ role: "tool", results: results.map((r) => ({ name: r.name, output: String(r.output), isError: !!r.isError })) });
   }
 
+  function addReply(history, text, calls) {
+    history.push({ role: "assistant", text, calls });
+  }
+
+  function own(m) {
+    if (m.role === "tool") return !!m.results;
+    if (m.role === "assistant") return !!m.calls;
+    return m.role === "user" && typeof m.content === "string" && !m.images;
+  }
+
   async function ask({ text }) {
     const names = [...text.matchAll(/^- (.+?): /gm)].map((m) => m[1]);
     const newest = text.split("Newest message").at(-1).toLowerCase();
     return { text: JSON.stringify({ agents: names.map((name) => ({ name, step_in: newest.includes(name.toLowerCase()), reason: newest.includes(name.toLowerCase()) ? "It was named." : "It wasn't named." })) }), usage: { input: tokens(text), output: 20 } };
   }
 
-  return { step, ask, addUser, addResults, models: async () => ["mun-test"] };
+  return { step, ask, addUser, addResults, addReply, own, models: async () => ["mun-test"] };
 }

@@ -91,6 +91,18 @@ export function openai(secret, baseURL, plan) {
     for (const r of results) history.push({ type: "function_call_output", call_id: r.id, output: r.output });
   }
 
+  function addReply(history, text, calls) {
+    if (text) history.push({ role: "assistant", content: text });
+    for (const c of calls) history.push({ type: "function_call", call_id: c.id, name: c.name, arguments: JSON.stringify(c.input), ...(plan && { namespace: "mun" }) });
+  }
+
+  function own(m) {
+    if (m.type === "reasoning") return !!m.encrypted_content === !!plan;
+    if (plan ? m.id : m.namespace) return false;
+    if (m.type) return true;
+    return Object.keys(m).every((k) => ["role", "content"].includes(k)) && m.role !== "tool" && (typeof m.content === "string" || !!m.content?.every((b) => /^(input_|output_|refusal)/.test(b.type)));
+  }
+
   async function ask({ model, system, text, max = 16, schema }) {
     if (plan) {
       const client = await connect();
@@ -142,5 +154,5 @@ export function openai(secret, baseURL, plan) {
     return list.filter((id) => /^(gpt|o\d|chatgpt)/.test(id));
   }
 
-  return { step, ask, addUser, addResults, models };
+  return { step, ask, addUser, addResults, addReply, own, models };
 }

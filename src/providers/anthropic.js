@@ -4,6 +4,9 @@ const noThinking = new Set();
 const noOff = new Set();
 const noEffort = new Set();
 
+const fields = ["role", "content"];
+const own = (m) => Object.keys(m).every((k) => fields.includes(k)) && m.role !== "tool" && !!m.content && (typeof m.content === "string" || m.content.every((b) => !/^(input_|output_|refusal)/.test(b.type)));
+
 export function anthropic(secret, baseURL) {
   const client = new Anthropic({ apiKey: secret, baseURL: baseURL || "https://api.anthropic.com" });
 
@@ -84,6 +87,10 @@ export function anthropic(secret, baseURL) {
     });
   }
 
+  function addReply(history, text, calls) {
+    history.push({ role: "assistant", content: [...(text ? [{ type: "text", text }] : []), ...calls.map((c) => ({ type: "tool_use", ...c }))] });
+  }
+
   async function ask({ model, system, text, max = 16 }) {
     const msg = await client.messages.create({ model, max_tokens: max, system, messages: [{ role: "user", content: text }] });
     const u = msg.usage || {};
@@ -96,5 +103,5 @@ export function anthropic(secret, baseURL) {
     return list;
   }
 
-  return { step, ask, addUser, addResults, models };
+  return { step, ask, addUser, addResults, addReply, own, models };
 }

@@ -189,6 +189,9 @@ export function room(chars, most = 32768) {
   return Math.min(steps.find((n) => n >= want) || steps.at(-1), most);
 }
 
+const fields = ["role", "content", "images", "thinking", "tool_calls", "tool_name"];
+const own = (m) => typeof m.content === "string" && Object.keys(m).every((k) => fields.includes(k));
+
 export function ollama(secret, baseURL) {
   const base = typeof baseURL === "function" ? "local:" : (baseURL || "http://localhost:11434").replace(/\/+$/, "");
   const root = typeof baseURL === "function" ? baseURL : async () => base;
@@ -433,12 +436,19 @@ export function ollama(secret, baseURL) {
 
   function addUser(history, text, images = []) {
     const msg = { role: "user", content: text };
-    if (images.length) msg.images = images.map((i) => i.data);
+    const pics = images.filter((i) => i.type !== "application/pdf");
+    if (pics.length) msg.images = pics.map((i) => i.data);
     history.push(msg);
   }
 
   function addResults(history, results) {
     for (const r of results) history.push({ role: "tool", content: r.output, tool_name: r.name });
+  }
+
+  function addReply(history, text, calls) {
+    const msg = { role: "assistant", content: text };
+    if (calls.length) msg.tool_calls = calls.map((c) => ({ function: { name: c.name, arguments: c.input } }));
+    history.push(msg);
   }
 
   async function ask({ model, system, text, max = 16, schema }) {
@@ -512,5 +522,5 @@ export function ollama(secret, baseURL) {
     }
   }
 
-  return { step, ask, addUser, addResults, models, pull, memory, trim };
+  return { step, ask, addUser, addResults, addReply, own, models, pull, memory, trim };
 }
