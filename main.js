@@ -117,7 +117,7 @@ const tls = [...document.querySelectorAll("[data-tl]")];
 const palItems = [];
 for (const n of ["Atlas", "Forge", "Iris", "Scout"]) palItems.push([n, "Ember launch"]);
 for (const n of ["Add Agent", "Add API Key", "New Project", "Import Team", "Export Team"]) palItems.push([n, "Action"]);
-for (const n of ["Projects", "Dashboard", "Agents", "Chat", "Tasks", "API Keys", "Local Models", "Router", "Settings", "Theme Studio"]) palItems.push([n, "Page"]);
+for (const n of ["Projects", "Dashboard", "Agents", "Chat", "Debate", "Tasks", "API Keys", "Local Models", "Router", "Settings", "Theme Studio"]) palItems.push([n, "Page"]);
 for (const n of ["Router", "Alerts", "Sandbox", "Phone", "Plugins", "MCP Servers", "Memory cap"]) palItems.push([n + " Settings", "Settings"]);
 palItems.push(["Add Plugin", "Action"], ["Theme: mun", "Theme Studio"]);
 for (const n of ["Pastel", "Neon", "OLED", "Paper", "Terminal", "Arctic", "Sunset", "Candy", "High Contrast"]) palItems.push(["Theme: " + n, "Theme Studio"]);
