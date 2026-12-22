@@ -11,6 +11,7 @@ import { say, signIn, until } from "../../test/mac/app.js";
 
 const [exe, dist, choice = "restart"] = process.argv.slice(2);
 const { FROM, TO, KIND } = process.env;
+const released = process.env.RELEASED === "true";
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const mun = path.join(os.homedir(), ".mun");
 const shots = path.resolve("update-shots");
@@ -208,8 +209,8 @@ const closed = (it) => new Promise((r) => it.app.process().once("exit", r));
 // Run
 let it;
 try {
-  it = await open(exe, { MUN_RELEASES_URL: `${feed}/latest` });
-  await it.app.evaluate(({ app, dialog }, { feed, pick, mac }) => {
+  it = await open(exe, { MUN_RELEASES_URL: released ? "https://api.github.com/repos/rakazenmun/mun/releases/latest" : `${feed}/latest` });
+  await it.app.evaluate(({ app, dialog }, { feed, pick, mac, released }) => {
     globalThis.asked = [];
     dialog.showMessageBox = (...args) => {
       globalThis.asked.push(args.at(-1));
@@ -220,8 +221,8 @@ try {
     const { autoUpdater } = load("electron-updater");
     globalThis.trouble = [];
     autoUpdater.logger = { info() {}, warn: (m) => globalThis.trouble.push(String(m)), error: (m) => globalThis.trouble.push(String(m)) };
-    autoUpdater.setFeedURL({ provider: "generic", url: feed });
-  }, { feed, pick: later ? 1 : 0, mac });
+    if (!released) autoUpdater.setFeedURL({ provider: "generic", url: feed });
+  }, { feed, pick: later ? 1 : 0, mac, released });
 
   const first = await it.api("GET", "/api/state");
   assert.equal(first.version, FROM);
@@ -253,7 +254,7 @@ try {
       if (later) setTimeout(() => app.quit(), 500);
     }, later);
     await Promise.race([gone, wait(180000).then(() => Promise.reject(new Error("the old mun never closed")))]);
-    console.log(`old mun closed, feed served ${[...new Set(got)].join(", ")}`);
+    console.log(`old mun closed, ${released ? "update came from GitHub" : `feed served ${[...new Set(got)].join(", ")}`}`);
     await wait(5000);
     screen("installing");
     if (KIND === "appimage" && !fs.existsSync(exe)) {
