@@ -414,7 +414,7 @@ export function tell(id, text, extra = {}) {
   return at;
 }
 
-export function post({ from, to, text, hop = 0, room = false, files = [], project = "main", task, all: each = false, re }) {
+export function post({ from, to, text, hop = 0, room = false, files = [], project = "main", task, all: each = false, re, job }) {
   const target = who(to, project);
   if (!target) return null;
   if (target === from && !["user", "everyone"].includes(target)) return null;
@@ -427,6 +427,7 @@ export function post({ from, to, text, hop = 0, room = false, files = [], projec
   if (re) msg.re = re;
   if (files.length) msg.files = files.map((f) => ({ id: f.id, name: f.name, type: f.type, size: f.size, image: f.image }));
   if (task) msg.task = task;
+  if (job) msg.job = true;
   store.pushChat(msg);
   send({ op: "chat", msg });
   if (target === "everyone" && from === "user") {
@@ -663,6 +664,7 @@ function inboxText(r) {
   // the others still see a reply to the user after an everyone message and it skips a router call that mostly picks no one
   r.back = end.to === "everyone" && end.from !== "user" ? "everyone" : end.from;
   r.asker = end.from;
+  r.job = r.inbox.some((m) => m.job);
   r.debating = !!end.debate;
   r.ask = end.all ? end.id : null;
   r.hop = Math.max(...r.inbox.map((m) => m.hop), 0);
@@ -916,7 +918,7 @@ async function helperTool(r, input, ctx) {
   const res = await ctx.ask({ kind: "helper", target: "new agents", reason: input.role, detail: name });
   if (res !== "allow") throw new Error("The user said no to a new agent.");
   const a = create({ name, keyId: r.data.keyId, model: r.data.model, think: r.data.think, cap: r.data.cap, role: `${input.role}\n${r.data.name} made you for a job. Message ${r.data.name} when it's done.`, project: pid(r) });
-  post({ from: r.data.name, to: a.name, text: input.job, hop: r.hop + 1, project: pid(r) });
+  post({ from: r.data.name, to: a.name, text: input.job, hop: r.hop + 1, project: pid(r), job: true });
   return { output: `Made ${a.name} and sent it the job. It messages you when it's done.`, label: a.name };
 }
 
@@ -1156,7 +1158,7 @@ export async function wake(r) {
           r.last = `message to ${who(r.back, pid(r)) === "user" ? "you" : who(r.back, pid(r))}`;
         }
         if (!res.calls.length) {
-          if (said?.text.trim() && !told && !res.reply && r.asker === "user") {
+          if (said?.text.trim() && !told && !res.reply && (r.asker === "user" || r.job)) {
             ctx.message(r.back, said.text.trim());
             Object.assign(said, { type: "msg", dir: "out", from: r.data.name, to: who(r.back, pid(r)), text: said.text.trim() });
             updateEvent(r, said);
