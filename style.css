@@ -913,3 +913,32 @@ footer {
   .db-note { font-size: 12px; margin-top: 10px; }
   .debate .eyebrow { margin-bottom: 6px; }
 }
+
+.sharing { height: 300vh; --o: clamp(0, calc((var(--p) - .06) * 3), 1); --k: clamp(0, calc((var(--p) - .4) * 2), 1); }
+.sharing .stick { display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 56px; align-items: center; padding: 60px max(24px, calc((100vw - 1240px) / 2)) 0; }
+.sharing .stick::before { content: ""; position: absolute; left: 68%; top: 54%; width: 80vmax; height: 80vmax; translate: -50% -50%; border-radius: 50%; background: radial-gradient(closest-side, rgba(94, 92, 230, .3), rgba(10, 132, 255, .08) 55%, transparent 74%); scale: calc(.7 + var(--o) * .3); pointer-events: none; }
+.sh-copy { position: relative; }
+.sh-copy h2 { font-size: clamp(40px, 4.2vw, 58px); line-height: 1.04; text-wrap: balance; }
+.sh-copy p:not(.eyebrow) { color: var(--dim); font-size: 19px; margin-top: 22px; line-height: 1.45; }
+.sh-stage { position: relative; height: min(640px, 76vh); --h: min(600px, 70vh); }
+.sh-stage figure { position: absolute; top: 50%; left: 50%; }
+.sh-stage figcaption { margin-top: 14px; text-align: center; font: 13px var(--mono); color: #a1a1a6; opacity: clamp(0, calc((var(--o) - .7) * 4), 1); }
+.sh-view { height: var(--h); aspect-ratio: 390 / 800; border-radius: 38px; overflow: hidden; background: #1c1c1e; border: 7px solid #0b0b0c; box-shadow: 0 0 0 1px rgba(255, 255, 255, .2), 0 50px 120px -20px rgba(94, 92, 230, .5), 0 30px 80px rgba(0, 0, 0, .7); container-type: size; }
+.sh-view img { width: 100%; height: auto; transform: translateY(calc(var(--k) * (100cqh - 100%))); }
+.sh-gif img { width: min(430px, 60vh, 32vw); height: auto; border-radius: 18px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .14), 0 50px 120px -20px rgba(10, 132, 255, .5), 0 30px 80px rgba(0, 0, 0, .7); }
+.sh-page { z-index: 1; transform: translate(calc(-50% - var(--o) * 62%), calc(-50% + (1 - var(--o)) * 40vh)) rotate(calc(-9deg + var(--o) * 6deg)); }
+.sh-gif { transform: translate(calc(-50% + var(--o) * 44%), calc(-50% + (1 - var(--o)) * 55vh)) rotate(calc(9deg - var(--o) * 6deg)); }
+
+@media (max-width: 900px) {
+  .sharing { height: 260vh; }
+  .sharing .stick { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); gap: 10px; align-items: start; padding: 76px 20px 20px; }
+  .sharing .stick::before { left: 50%; top: 66%; }
+  .sh-copy h2 { font-size: 34px; }
+  .sh-copy p:not(.eyebrow) { font-size: 15px; margin-top: 8px; }
+  .sh-stage { height: 100%; --h: min(48vh, 430px); }
+  .sh-view { border-radius: 28px; border-width: 5px; }
+  .sh-gif img { width: 50vw; border-radius: 12px; }
+  .sh-page { transform: translate(calc(-50% - var(--o) * 36%), calc(-50% + (1 - var(--o)) * 40vh)) rotate(calc(-9deg + var(--o) * 6deg)); }
+  .sh-gif { z-index: 2; transform: translate(calc(-50% + var(--o) * 40%), calc(-50% + var(--o) * 26% + (1 - var(--o)) * 55vh)) rotate(calc(9deg - var(--o) * 6deg)); }
+  .sh-stage figcaption { font-size: 11px; }
+}
