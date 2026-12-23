@@ -17,6 +17,7 @@ import * as mcp from "./mcp.js";
 import * as team from "./team.js";
 import * as share from "./share.js";
 import * as debate from "./debate.js";
+import * as race from "./race.js";
 import * as local from "./local.js";
 import * as box from "./box.js";
 import * as demo from "./demo.js";
@@ -82,6 +83,7 @@ export function start({ port = 4747 } = {}) {
   const token = crypto.randomBytes(24).toString("hex");
   sweep();
   agents.boot();
+  race.boot();
   local.boot();
   demo.boot();
   box.boot();
@@ -136,6 +138,7 @@ export function start({ port = 4747 } = {}) {
       box: box.info(),
       mcp: mcp.list(),
       debates: debate.all(),
+      races: race.all(),
     })],
     ["POST", /^\/api\/mcp$/, async (b) => ({ servers: await mcp.add(b) })],
     ["DELETE", /^\/api\/mcp\/(\w+)$/, (b, id) => ({ servers: mcp.remove(id) })],
@@ -339,6 +342,14 @@ export function start({ port = 4747 } = {}) {
     ["POST", /^\/api\/debates$/, (b) => debate.start({ ...b, project: store.getProject(b.project) ? b.project : store.current() })],
     ["POST", /^\/api\/debates\/(\w+)\/stop$/, (b, id) => debate.stop(id)],
     ["POST", /^\/api\/debates\/(\w+)\/share$/, (b, id) => share.debate(debate.get(id), { thinking: b.thinking, output: b.output })],
+    ["POST", /^\/api\/races$/, (b) => race.begin({ ...b, project: store.getProject(b.project) ? b.project : store.current() })],
+    ["GET", /^\/api\/races\/(\w+)\/events$/, (b, id) => race.events(id)],
+    ["GET", /^\/api\/races\/(\w+)\/diff\/(\d+)\/(\d+)$/, (b, id, n, i) => race.lines(id, Number(n), Number(i))],
+    ["POST", /^\/api\/races\/(\w+)\/stop$/, (b, id) => race.stop(id)],
+    ["POST", /^\/api\/races\/(\w+)\/drop$/, (b, id) => race.drop(id)],
+    ["POST", /^\/api\/races\/(\w+)\/undo$/, (b, id) => race.back(id)],
+    ["POST", /^\/api\/races\/(\w+)\/(\d+)\/retry$/, (b, id, n) => race.retry(id, Number(n))],
+    ["POST", /^\/api\/races\/(\w+)\/(\d+)\/keep$/, (b, id, n) => race.keep(id, Number(n))],
     ["GET", /^\/api\/agents\/(\w+)\/log$/, (b, id) => {
       if (!agents.get(id)) throw new Error("No such agent.");
       return agents.readLog(id);

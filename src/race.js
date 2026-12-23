@@ -1,0 +1,384 @@
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import * as store from "./store.js";
+import * as agents from "./agent.js";
+import * as git from "./git.js";
+import * as undo from "./undo.js";
+import * as box from "./box.js";
+import { list, copy, compare, same, MANY } from "./copies.js";
+import { bus, send } from "./bus.js";
+
+const MOST = 6;
+const HUGE = 5e9;
+const SHOW = 300;
+const root = path.join(fs.realpathSync(store.home), "races");
+const races = store.load("races.json", []);
+const live = ["working", "waiting", "paused", "limit"];
+const timers = new Map();
+const gb = (n) => `${(n / 1e9).toFixed(1)} GB`;
+const short = (p) => (store.within(os.homedir(), p) ? path.join("~", path.relative(os.homedir(), p)) : p);
+const names = (l) => (l.length > 3 ? `${l.slice(0, 3).join(", ")} and ${l.length - 3} more` : l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l.at(-1)}` : l[0]);
+
+export function view(r) {
+  const undone = !!r.change && !!undo.list(r.lanes[r.winner].as).find((c) => c.id === r.change)?.undone;
+  const lanes = r.lanes.map((l) => {
+    const now = r.status === "open" && agents.get(l.id);
+    return { ...l, ...(now && { spent: now.spend.total, now: { status: now.status, line: !!now.line, paused: !!now.paused, until: now.until || 0 } }), folder: spot(r, l) };
+  });
+  return { ...r, undone, lanes };
+}
+
+export const all = () => races.map(view);
+
+function save(r) {
+  while (races.length > 30) {
+    const i = races.findIndex((x) => ["kept", "dropped"].includes(x.status));
+    if (i < 0) break;
+    races.splice(i, 1);
+  }
+  store.save("races.json", races);
+  if (r) send({ op: "race", race: view(r) });
+}
+
+export function get(id) {
+  const r = races.find((x) => x.id === id);
+  if (!r) throw new Error("That race is gone.");
+  return r;
+}
+
+const start = (r) => path.join(root, r.id, "start", r.name);
+const repo = (r) => (r.git ? path.join(root, r.id, "repo", ".git") : null);
+const spot = (r, l) => path.join(root, r.id, l.dir, r.name);
+const laneOf = (id) => {
+  for (const r of races) {
+    const l = r.status === "open" && r.lanes.find((l) => l.id === id);
+    if (l) return [r, l];
+  }
+  return [];
+};
+
+function pick(folder) {
+  const full = String(folder || "").trim().replace(/^~(?=$|[\\/])/, os.homedir());
+  if (!path.isAbsolute(full)) throw new Error("Pick a full folder path, like ~/work or /Users/you/work.");
+  if (!fs.statSync(full, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`There's no folder at ${full}.`);
+  const dir = fs.realpathSync(full);
+  const home = fs.realpathSync(store.home);
+  const ours = store.within(home, dir) && !store.listAgents().some((a) => !a.race && a.folder === dir);
+  if (ours || store.within(dir, home)) throw new Error("mun keeps its own files in there. Pick another folder.");
+  return dir;
+}
+
+export function begin({ job, ids, folder, project }) {
+  const text = String(job || "").trim();
+  if (!text) throw new Error("Write the job first.");
+  const list = [...new Set(Array.isArray(ids) ? ids : [])].map((id) => agents.get(id));
+  if (list.length < 2) throw new Error("Pick at least two agents.");
+  if (list.length > MOST) throw new Error(`Pick up to ${MOST} agents.`);
+  if (!list.every((a) => a && !a.data.race && store.inProject(a.data, project))) throw new Error("Every agent needs to be in this project.");
+  if (races.some((r) => r.project === project && ["copying", "open", "keeping"].includes(r.status))) throw new Error("A race is already open here. Keep one or none of its copies first.");
+  const dir = pick(folder);
+  const r = {
+    id: store.newId(),
+    project,
+    job: text,
+    folder: dir,
+    name: path.basename(dir) || "folder",
+    status: "copying",
+    at: Date.now(),
+    lanes: list.map((a, i) => ({ id: "", as: a.data.id, name: a.data.name, model: a.data.model, provider: store.getKey(a.data.keyId)?.provider, dir: String(i + 1), state: "ready", ms: 0, since: 0, files: [], left: [] })),
+  };
+  races.push(r);
+  save(r);
+  prepare(r).catch((err) => {
+    if (r.status !== "copying") return;
+    end(r, "dropped", err.code === "MANY" ? `That folder has more than ${MANY.toLocaleString("en-US")} files. Pick a smaller one.` : `mun couldn't copy the folder. ${err.message}`);
+  }).finally(() => r.status === "dropped" && wipe(r));
+  return view(r);
+}
+
+async function prepare(r) {
+  const off = () => r.status !== "copying";
+  const items = await list(r.folder, new Set([".git"]), MANY);
+  const size = [...items.values()].reduce((n, x) => n + (x.kind === "file" ? x.size : 0), 0);
+  if (size > HUGE) throw new Error(`It's ${gb(size)}, and a race takes up to ${gb(HUGE)}.`);
+  const all = size * (r.lanes.length + 1);
+  fs.mkdirSync(root, { recursive: true });
+  const disk = fs.statfsSync(root);
+  if (all > disk.bavail * disk.bsize * 0.9) throw new Error(`The copies need ${gb(all)} and this disk has ${gb(disk.bavail * disk.bsize)} free.`);
+  await copy(r.folder, start(r), { items: new Map([...items].filter(([p]) => !p.split(path.sep).includes("node_modules"))), stop: off });
+  const deps = new Map([...items].filter(([p]) => p.split(path.sep).includes("node_modules")));
+  const owner = store.listAgents().find((a) => a.git && a.folder === r.folder);
+  r.git = !!(await git.fork(r.folder, path.join(root, r.id, "repo"), owner));
+  for (const l of r.lanes) {
+    if (off()) return;
+    await copy(start(r), spot(r, l), { stop: off });
+    await copy(r.folder, spot(r, l), { items: deps, stop: off });
+    if (!r.git) continue;
+    await copy(repo(r), path.join(spot(r, l), ".git"), { stop: off });
+    await git.index(spot(r, l));
+  }
+  if (off()) return;
+  r.status = "open";
+  r.go = Date.now();
+  const hide = [r.folder, root];
+  for (const l of r.lanes) {
+    if (!agents.get(l.as)) Object.assign(l, { state: "error", why: `${l.name} was deleted.` });
+    else l.id = agents.racer(l.as, r.id, spot(r, l), hide).data.id;
+  }
+  save(r);
+  for (const l of r.lanes) if (l.id) agents.tell(l.id, r.job);
+}
+
+function clock(l, on) {
+  if (on && !l.since) l.since = Date.now();
+  if (!on && l.since) {
+    l.ms += Date.now() - l.since;
+    l.since = 0;
+  }
+}
+
+async function look(r, l) {
+  const got = await compare(start(r), spot(r, l), repo(r)).catch(() => null);
+  if (!got || r.status !== "open") return;
+  l.count = got.files.length;
+  l.files = got.files.slice(0, SHOW);
+  l.left = [...got.left.filter((x) => x.why !== "ignored").slice(0, 20), ...got.left.filter((x) => x.why === "ignored").slice(0, 1)];
+  l.ignored = got.left.filter((x) => x.why === "ignored").length;
+  save(r);
+}
+
+function soon(r, l) {
+  clearTimeout(timers.get(l.id));
+  timers.set(l.id, setTimeout(() => {
+    timers.delete(l.id);
+    look(r, l);
+  }, 300).unref());
+}
+
+function settle(r, l, a) {
+  const last = agents.get(l.id).events.at(-1);
+  l.steps = agents.get(l.id).spend.runs.reduce((n, x) => n + x.steps, 0);
+  if (a.status === "error") Object.assign(l, { state: "error", why: last?.text || "" });
+  else if (a.status === "budget") Object.assign(l, { state: "budget", why: last?.text || "" });
+  else if (last?.text === "Stopped.") Object.assign(l, { state: "stopped", why: "" });
+  else if (last?.type === "note" && /^Paused after/.test(last.text)) Object.assign(l, { state: "stopped", why: last.text.split(". ")[0] + "." });
+  else Object.assign(l, { state: "done", why: "" });
+}
+
+bus.on("out", (p) => {
+  if (p.op === "agent" && p.agent.race) {
+    const [r, l] = laneOf(p.agent.id);
+    if (!r) return;
+    clock(l, p.agent.status === "working" && !p.agent.line);
+    if (live.includes(p.agent.status)) {
+      if (l.state === "running") return;
+      Object.assign(l, { state: "running", why: "" });
+      return save(r);
+    }
+    if (l.state !== "running" && !(l.state === "ready" && p.agent.status !== "idle")) return;
+    settle(r, l, p.agent);
+    save(r);
+    return soon(r, l);
+  }
+  if (p.op === "changes") {
+    const [r, l] = laneOf(p.agentId);
+    if (r) return soon(r, l);
+    const kept = races.find((r) => r.change && r.lanes[r.winner].as === p.agentId);
+    if (kept) send({ op: "race", race: view(kept) });
+  }
+  if (p.op === "removed") for (const r of races) {
+    const l = r.status === "open" && r.lanes.find((l) => l.as === p.agentId && l.state === "running");
+    if (l) agents.stop(l.id);
+  }
+  if (p.op === "projects") for (const r of races) if (["copying", "open"].includes(r.status) && !p.projects.some((x) => x.id === r.project)) end(r, "dropped", "Its project was deleted.");
+});
+
+agents.onPost(({ from, text, files, project }) => {
+  if (from === "user") return null;
+  for (const r of races) {
+    const l = r.status === "open" && r.lanes.find((l) => l.id && agents.get(l.id)?.data.project === project);
+    if (!l) continue;
+    l.answer = text;
+    l.sent = files.map((f) => ({ id: f.id, name: f.name, type: f.type, size: f.size, image: f.image }));
+    save(r);
+    return { id: store.newId(), from, to: "user", text, at: Date.now(), race: r.id };
+  }
+  return null;
+});
+
+const wipe = (r) => fs.promises.rm(path.join(root, r.id), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
+
+function bury(id) {
+  agents.remove(id);
+  fs.rmSync(store.agentDir(id), { recursive: true, force: true });
+}
+
+async function clean(r) {
+  for (const l of r.lanes) {
+    const a = l.id && agents.get(l.id);
+    if (!a) continue;
+    l.spent = { ...a.spend.total };
+    agents.stop(l.id);
+    while (a.running) await new Promise((done) => setTimeout(done, 20));
+    await box.remove(l.id).catch(() => {});
+    bury(l.id);
+  }
+  store.save("races.json", races);
+  await wipe(r);
+}
+
+function end(r, status, why = "") {
+  Object.assign(r, { status, why, end: Date.now() });
+  for (const l of r.lanes) {
+    clock(l, false);
+    if (l.id && agents.get(l.id)) l.spent = { ...agents.get(l.id).spend.total };
+    if (["running", "ready"].includes(l.state)) l.state = "stopped";
+    clearTimeout(timers.get(l.id));
+  }
+  save(r);
+  return clean(r);
+}
+
+export function stop(id) {
+  const r = get(id);
+  if (r.status === "copying") end(r, "dropped", "You stopped it before it started.");
+  else for (const l of r.lanes) if (l.state === "running") agents.stop(l.id);
+  return view(r);
+}
+
+export async function drop(id) {
+  const r = get(id);
+  if (!["copying", "open"].includes(r.status)) throw new Error("This race is over.");
+  await end(r, "dropped");
+  return view(r);
+}
+
+function lane(r, n) {
+  const l = r.lanes[n];
+  if (!l) throw new Error("That copy is gone.");
+  return l;
+}
+
+export function retry(id, n) {
+  const r = get(id);
+  const l = lane(r, n);
+  const a = r.status === "open" && agents.get(l.id);
+  if (!a) throw new Error("That copy is gone.");
+  if (l.state === "running") return view(r);
+  if (l.state === "stopped") agents.tell(l.id, a.history.length ? "Keep going from where you stopped." : r.job);
+  else if (a.history.length || a.inbox.length) agents.retry(l.id);
+  else agents.tell(l.id, r.job);
+  return view(r);
+}
+
+export function events(id) {
+  const r = get(id);
+  return { lanes: r.lanes.map((l) => (r.status === "open" && agents.get(l.id)?.events) || []) };
+}
+
+const plain = (file) => file && undo.straight(file) && fs.lstatSync(file, { throwIfNoEntry: false })?.isFile();
+
+export function lines(id, n, i) {
+  const r = get(id);
+  const f = lane(r, n).files[i];
+  if (!f) throw new Error("That file isn't in this copy.");
+  if (r.status === "kept" && r.winner === n && r.change) return undo.lines(r.lanes[n].as, r.change, i);
+  if (r.status !== "open") throw new Error("This copy was cleaned up.");
+  const [a, b] = [start(r), spot(r, r.lanes[n])].map((d) => path.join(d, f.path));
+  if ([a, b].some((x) => plain(x) && fs.statSync(x).size > undo.BIG)) return { note: "This file is over 10 MB, so mun doesn't compare it." };
+  return undo.text(...[a, b].map((x) => (plain(x) ? fs.readFileSync(x) : Buffer.alloc(0))));
+}
+
+function plan(r, l, got) {
+  const todo = [];
+  const moved = [];
+  for (const f of got.files) {
+    const [real, was, mine] = [r.folder, start(r), spot(r, l)].map((d) => path.join(d, f.path));
+    const now = fs.lstatSync(real, { throwIfNoEntry: false });
+    if (f.how === "gone" ? !now : same(real, mine) && !((now.mode ^ fs.lstatSync(mine).mode) & 0o111)) continue;
+    if (!undo.straight(real) || (f.how === "add" ? now : !same(real, was))) moved.push(f.path);
+    else todo.push({ path: real, show: f.path, from: f.how === "gone" ? null : mine });
+  }
+  for (const d of got.dirs) {
+    const real = path.join(r.folder, d.path);
+    const now = fs.lstatSync(real, { throwIfNoEntry: false });
+    if (d.how === "gone" ? !now?.isDirectory() : now?.isDirectory()) continue;
+    if (!undo.straight(real) || (d.how === "add" && now)) moved.push(d.path);
+    else todo.push({ path: real, show: d.path, from: d.how === "gone" ? null : path.join(spot(r, l), d.path), dir: true });
+  }
+  return { todo, moved };
+}
+
+export async function keep(id, n) {
+  const r = get(id);
+  const l = lane(r, n);
+  if (r.status !== "open") throw new Error("This race is over.");
+  if (!l.id || l.state === "running") throw new Error(`${l.name} is still working. Stop it first, or wait until it's done.`);
+  if (!fs.existsSync(r.folder)) throw new Error(`${short(r.folder)} is gone, so there's nowhere to put the files.`);
+  r.status = "keeping";
+  try {
+    await box.remove(l.id).catch(() => {});
+    const got = await compare(start(r), spot(r, l), repo(r));
+    const { todo, moved } = plan(r, l, got);
+    if (moved.length) throw new Error(`${names(moved)} changed in ${short(r.folder)} after the race started, so mun left everything as it was. ${l.name}'s version is in ${short(spot(r, l))}.`);
+    const first = r.job.split("\n")[0].slice(0, 80);
+    r.winner = n;
+    if (todo.length) {
+      store.save("races.json", races);
+      r.change = undo.land(l.as, r.id, first, todo).id;
+    }
+    const files = todo.filter((t) => !t.dir);
+    l.count = files.length;
+    l.files = files.slice(0, SHOW).map((t) => got.files.find((f) => f.path === t.show));
+    if (todo.length) {
+      const owner = store.listAgents().find((a) => a.git && a.folder === r.folder);
+      if (owner && (await git.commit(owner, `race: ${first}`).catch(() => false))) send({ op: "git", agentId: owner.id });
+      for (const a of store.listAgents()) if (a.folder === r.folder) send({ op: "files", agentId: a.id });
+    }
+  } catch (err) {
+    r.status = "open";
+    delete r.winner;
+    save(r);
+    throw err;
+  }
+  await end(r, "kept");
+  return view(r);
+}
+
+export function back(id) {
+  const r = get(id);
+  if (!r.change) throw new Error("There's nothing to undo.");
+  const l = r.lanes[r.winner];
+  const a = agents.all().find((a) => a.id === l.as);
+  if (a && (live.includes(a.status) || a.paused)) throw new Error(`Stop ${a.name} first. Undo only runs while it isn't working.`);
+  return undo.undo(l.as, r.change, false);
+}
+
+export function boot() {
+  for (const r of races) {
+    if (r.status === "copying") {
+      end(r, "dropped", "mun closed before the race started.");
+      continue;
+    }
+    if (r.status === "keeping") {
+      const l = r.lanes[r.winner];
+      const half = l && undo.list(l.as).find((c) => c.tool === "race" && c.race === r.id);
+      if (half) undo.revert(l.as, half.id);
+      r.status = "open";
+      delete r.winner;
+    }
+    if (r.status !== "open") continue;
+    for (const l of r.lanes) {
+      if (!["running", "ready"].includes(l.state)) continue;
+      const last = agents.get(l.id)?.events.findLast((e) => e.type !== "error");
+      if (l.since) l.ms += Math.max(0, (last?.end || last?.at || l.since) - l.since);
+      Object.assign(l, { since: 0, state: "cut", why: `mun closed while ${l.name} was working.` });
+      soon(r, l);
+    }
+  }
+  store.save("races.json", races);
+  const open = new Set(races.filter((r) => r.status === "open").map((r) => r.id));
+  for (const a of store.listAgents().filter((a) => a.race && !open.has(a.race))) bury(a.id);
+  if (fs.existsSync(root)) for (const d of fs.readdirSync(root)) if (!open.has(d)) wipe({ id: d });
+}
