@@ -83,6 +83,32 @@ test("webhooks need the right signature", () => {
   assert.equal(fired.length, 1);
 });
 
+test("a repeated GitHub webhook fires once a day, whatever delivery id it carries", (ctx) => {
+  ctx.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const id = trigger.add("a5", { repo: "me/again", on: ["push"], text: "Test it", how: "hook" })[0].id;
+  const { secret } = store.listTriggers().find((x) => x.id === id);
+  const fired = [];
+  const deliver = (sha, given) => {
+    const body = Buffer.from(JSON.stringify({ ref: "refs/heads/main", commits: [{ id: sha, message: "m", author: { name: "z" } }] }));
+    const sig = "sha256=" + crypto.createHmac("sha256", secret).update(body).digest("hex");
+    return trigger.hook(id, { "x-hub-signature-256": sig, "x-github-event": "push", "x-github-delivery": given }, body, (t, text) => {
+      assert.equal(Object.keys(JSON.parse(fs.readFileSync(path.join(store.home, "triggers.json"), "utf8")).find((x) => x.id === id).seen).length, fired.length + 1);
+      fired.push(text);
+    });
+  };
+  assert.equal(deliver("aaa1111", "one"), 200);
+  assert.equal(deliver("aaa1111", "one"), 200);
+  assert.equal(deliver("aaa1111", "two"), 200);
+  assert.equal(fired.length, 1);
+  assert.equal(deliver("bbb1111", "three"), 200);
+  assert.equal(fired.length, 2);
+  assert.equal(trigger.forAgent("a5")[0].seen, undefined);
+  ctx.mock.timers.tick(864e5 + 1000);
+  fired.length = 0;
+  assert.equal(deliver("aaa1111", "one"), 200);
+  assert.equal(fired.length, 1);
+});
+
 test("a webhook from any app needs its secret and passes the body on", () => {
   assert.throws(() => trigger.add("a4", { source: "web", text: " " }), /Write what/);
   const t = trigger.add("a4", { source: "web", text: "Add the order" })[0];

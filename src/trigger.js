@@ -8,7 +8,7 @@ const tags = {};
 export const kinds = ["push", "issue"];
 
 function view(t) {
-  const { token, etag, ...rest } = t;
+  const { token, etag, seen, ...rest } = t;
   return { ...rest, hasToken: !!token };
 }
 
@@ -148,6 +148,9 @@ export function hook(id, headers, raw, fire, key = "") {
   const kind = headers["x-github-event"];
   if (kind === "ping") return 200;
   const p = JSON.parse(String(raw));
+  const seen = Object.fromEntries(Object.entries(t.seen || {}).filter(([, at]) => at > Date.now() - 864e5));
+  if (seen[sig]) return 200;
+  note(t, { seen: { ...seen, [sig]: Date.now() } });
   if (kind === "push" && t.on.includes("push") && p.commits?.length) {
     const branch = String(p.ref || "").replace("refs/heads/", "");
     if (t.branch && branch !== t.branch) return 200;
