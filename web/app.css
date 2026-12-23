@@ -653,3 +653,35 @@ img.full { max-width: 100%; max-height: 70vh; border-radius: calc(10px * var(--r
 .talk .msg.mine { align-self: center; }
 .talk .ev-note { align-self: center; }
 @media (max-width: 1100px) { .arena { grid-template-columns: minmax(0, 1fr); } .think-col { position: static; max-height: 320px; } .talk { order: -1; } }
+.racers { flex-direction: column; gap: 6px; }
+.debate-new .check { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink); font-size: calc(13.5px * var(--text)); }
+.debate-new .check input { width: auto; margin: 0; accent-color: var(--blue); }
+.debate-new .hint { font-size: calc(12px * var(--text)); color: var(--ink2); }
+.debate-new .pick { display: flex; gap: 8px; border: 0; padding: 0; max-width: none; background: none; }
+.debate-new .pick .btn { flex: none; }
+.debate-new .err { color: var(--red-ink); font-size: calc(13px * var(--text)); }
+.lanes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(300px, 1fr); gap: 16px; align-items: start; overflow-x: auto; overscroll-behavior-x: contain; padding: 2px 2px 30px; }
+.lane { display: flex; flex-direction: column; gap: 10px; background: var(--card); border: var(--border-w) solid var(--line); border-radius: calc(14px * var(--round)); box-shadow: var(--shadow); padding: calc(14px * var(--space)) calc(16px * var(--space)); }
+.lane.won { border-color: var(--blue); }
+.lane .top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.lane h3 { margin: 0; font-size: calc(15px * var(--text)); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lane h3 b { font-weight: 600; }
+.lane-pill { flex: none; }
+.lane-nums { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: calc(12.5px * var(--text)); color: var(--ink2); font-variant-numeric: tabular-nums; }
+.lane-nums b { font-weight: 600; color: var(--ink); }
+.lane-feed { max-height: min(42vh, 380px); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; background: var(--panel); border-radius: calc(10px * var(--round)); padding: 10px 12px; font-size: calc(13px * var(--text)); }
+.lane.on .lane-feed { height: min(42vh, 380px); }
+.lane:not(.on) .lane-feed:empty { display: none; }
+.lane-feed > * { flex: none; }
+.lane-feed .ev-tool summary { grid-template-columns: 52px minmax(0, 1fr) auto; padding: 6px 10px; }
+.lane-end { display: flex; flex-direction: column; gap: 10px; }
+.lane-end .ctl:empty { display: none; }
+.lane-files h4 { margin: 0 0 4px; font-size: calc(12px * var(--text)); font-weight: 600; color: var(--ink2); }
+.lane-files .cf { width: 100%; }
+.lane-files .cf .mono { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+div.cf { cursor: default; }
+div.cf:hover .mono { text-decoration: none; }
+.nums { flex: none; font-variant-numeric: tabular-nums; }
+.nums .plus { color: var(--green-ink); }
+.nums .minus { color: var(--red-ink); }
+@media (max-width: 900px) { .lanes { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: minmax(0, 1fr); } }

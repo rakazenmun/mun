@@ -204,7 +204,7 @@ function side() {
   count("chat-count", unread > 0 && !hash.startsWith("#/chat") ? unread : 0, "new");
   const open = here("tasks").filter((t) => t.status !== "done").length;
   count("task-count", open, "open");
-  const need = app.requests.length + here("agents").filter((a) => ["error", "budget"].includes(a.status)).length + unanswered().length;
+  const need = app.requests.length + here("agents").filter((a) => ["error", "budget"].includes(a.status)).length + unanswered().length + (raceWaits() ? 1 : 0);
   count("need-count", hash.startsWith("#/dashboard") ? 0 : need, "waiting on you");
   const pillBtn = document.getElementById("req-pill");
   pillBtn.hidden = !app.requests.length;
@@ -630,7 +630,7 @@ function how(f) {
 
 function changeHtml(c, full) {
   const files = c.files.map((f, n) => `<button class="cf ${how(f)}" data-act="diff" data-id="${c.id}" data-n="${n}" aria-expanded="${app.diffs.has(`${c.id}/${n}`)}"><span class="sign">${signs[how(f)]}</span><span class="mono">${esc(f.show)}</span>${f.before === "big" ? `<span class="muted"> · over 10 MB, no copy kept</span>` : ""}</button>${app.diffs.get(`${c.id}/${n}`) ?? ""}`).join("");
-  const label = c.tool === "run_command" ? `ran <span class="mono">${esc(c.label)}</span>` : `${c.tool === "edit_file" ? "edited" : c.tool === "write_file" ? (c.files[0].before === null ? "created" : "wrote") : "deleted"} <span class="mono">${esc(c.label)}</span>`;
+  const label = c.tool === "race" ? `kept from the race <span class="mono">${esc(c.label)}</span>` : c.tool === "run_command" ? `ran <span class="mono">${esc(c.label)}</span>` : `${c.tool === "edit_file" ? "edited" : c.tool === "write_file" ? (c.files[0].before === null ? "created" : "wrote") : "deleted"} <span class="mono">${esc(c.label)}</span>`;
   const tools = c.undone ? `<span class="tag">Undone</span>` : `<button class="btn small" data-act="undo" data-id="${c.id}" ${aria(`Undo ${c.label}`)}>Undo</button>${full ? `<button class="btn small" data-act="rollback" data-id="${c.id}" ${aria(`Roll Back to Here, ${c.label}`)}>Roll Back to Here</button>` : ""}`;
   return `<div class="change ${c.undone ? "done" : ""}"><div class="top"><span class="what" title="${esc(c.label)}">${label}</span><span class="muted when">${new Date(c.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span></div>${full ? files : `<div class="muted">${c.files.length} file${c.files.length === 1 ? "" : "s"}</div>`}${c.over ? `<div class="muted">The folder has over 2,000 files, so some may be missing here.</div>` : ""}<div class="tools">${tools}</div></div>`;
 }
@@ -1054,6 +1054,197 @@ function debateLive(p) {
   const col = box.closest(".think-col");
   col.scrollTop = col.scrollHeight;
   if (getComputedStyle(col).position === "static") scrollEnd(stick);
+}
+
+// race
+const raceNow = () => here("races").at(-1);
+const raceOn = (r) => r.status === "open" && r.lanes.some((l) => ["ready", "running"].includes(l.state));
+const raceWaits = () => here("races").some((r) => r.status === "open" && !raceOn(r));
+const laneWords = { ready: "Starting", done: "Done", stopped: "Stopped", cut: "Stopped", error: "Error", budget: "Over budget" };
+const many = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
+
+function raceForm() {
+  const list = here("agents");
+  if (list.length < 2) return `<div class="empty"><h2>Add two agents first</h2><div>A race needs at least two agents in this project.</div><a class="btn blue" href="#/agents">Agents</a></div>`;
+  const spots = [...new Set(list.map((a) => a.folder))];
+  return `<form class="debate-new" data-form="race">
+    <label>Job</label><textarea name="job" rows="3" placeholder="Fix the date bug in report.py" required></textarea>
+    <label>Agents</label><div class="checks racers">${list.map((a, i) => `<label class="check"><input type="checkbox" name="ids" value="${a.id}" ${i < 2 ? "checked" : ""}><span>${esc(a.name)} <span class="muted mono">${esc(a.model)}</span></span></label>`).join("")}</div>
+    <div class="hint">Each one does the whole job, so three agents use about three times the tokens. Local models take turns.</div>
+    <label>Folder</label><select name="spot">${spots.map((f) => `<option value="${esc(f)}">${esc(list.filter((a) => a.folder === f).map((a) => a.name).join(", "))} · ${esc(short(f))}</option>`).join("")}<option value="">Another folder…</option></select>
+    <div class="pick" hidden><input name="folder" autocomplete="off" spellcheck="false" aria-label="Folder path" placeholder="~/code/myapp">${window.mun ? `<button type="button" class="btn" data-act="pick-folder">Choose…</button>` : ""}</div>
+    <div class="hint">Every agent gets its own copy. Your folder stays as it is until you keep one.</div>
+    <div class="err" role="alert" hidden></div>
+    <div class="actions"><button class="btn blue">Start Race</button></div>
+  </form>`;
+}
+
+function lanePill(l) {
+  const now = l.state === "running" && l.now;
+  if (now) return now.line && now.status === "working" ? `<span class="pill"><span class="dot"></span>Waiting its turn</span>` : pill(now.status, now.until);
+  return `<span class="pill ${["error", "budget"].includes(l.state) ? l.state : ""}">${laneWords[l.state] || ""}</span>`;
+}
+
+function laneNums(l) {
+  const s = l.spent;
+  const price = l.provider === "ollama" ? "Free" : l.provider === "chatgpt" ? "In your plan" : s ? spentText(s) : "$0";
+  const time = l.since ? `<b data-since="${l.since - l.ms}">${span(l.ms + Date.now() - l.since)}</b>` : `<b>${span(l.ms)}</b>`;
+  return `<span title="Time spent working">${time}</span><span><b>${price}</b></span><span>${kilo(s ? s.input + s.output : 0)} tokens</span>`;
+}
+
+function laneFiles(r, l, i) {
+  const n = l.count || 0;
+  const can = r.status === "open" || (r.status === "kept" && r.winner === i);
+  const row = (f, k) => {
+    const id = `race/${r.id}/${i}/${f.path}`;
+    const num = f.plus === undefined ? "" : `<span class="muted nums">${f.plus ? `<span class="plus">+${f.plus}</span>` : ""}${f.minus ? ` <span class="minus">−${f.minus}</span>` : ""}</span>`;
+    const body = `<span class="sign">${signs[f.how]}</span><span class="mono">${esc(f.path)}</span>${num}`;
+    return can ? `<button class="cf ${f.how}" data-act="race-diff" data-lane="${i}" data-n="${k}" data-k="${esc(id)}" aria-expanded="${app.diffs.has(id)}">${body}</button>${app.diffs.get(id) ?? ""}` : `<div class="cf ${f.how}">${body}</div>`;
+  };
+  const out = [];
+  if (l.left?.some((x) => x.why !== "ignored")) out.push(`Left out: ${l.left.filter((x) => x.why !== "ignored").map((x) => `${esc(x.path)} (${x.why === "link" ? "a link" : "a file that became a folder, or the other way"})`).join(", ")}`);
+  if (l.ignored) out.push(`Left out: ${many(l.ignored, "new file")} that git ignores`);
+  return `<h4>${n ? many(n, "file") + " changed" : "No files changed"}</h4>${l.files.map(row).join("")}${n > l.files.length ? `<div class="muted">and ${n - l.files.length} more</div>` : ""}${out.map((t) => `<div class="muted">${t}</div>`).join("")}`;
+}
+
+function laneEnd(r, l, i) {
+  const busy = ["ready", "running"].includes(l.state);
+  const again = r.status === "open" && !busy && l.state !== "done";
+  const keep = r.status === "open" && !busy && (l.state === "done" || l.answer || l.count);
+  return `${l.why ? `<div class="muted">${esc(l.why)}</div>` : ""}
+    ${l.answer ? bubble(l.answer, `${r.id}:${i}`) + filesOf(l.sent) : busy || l.why ? "" : `<div class="muted">No answer.</div>`}
+    <div class="lane-files">${laneFiles(r, l, i)}</div>
+    <div class="ctl">${l.state === "running" ? `<button class="btn small" data-act="stop" data-id="${l.id}" ${aria(`Stop ${l.name}`)}>Stop</button>` : ""}${keep ? `<button class="btn blue small" data-act="race-keep" data-lane="${i}" ${aria(`Keep ${l.name}'s copy`)}>Keep This One</button>` : ""}${again ? `<button class="btn small" data-act="race-retry" data-lane="${i}" ${aria(`Try Again with ${l.name}`)}>Try Again</button>` : ""}</div>`;
+}
+
+function raceSum(r) {
+  const list = r.lanes.map((l) => l.spent).filter(Boolean);
+  const cost = { cost: list.reduce((n, s) => n + s.cost, 0), priced: list.every((s) => s.priced !== false || !s.cost) };
+  const n = list.reduce((n, s) => n + s.input + s.output, 0);
+  return n ? ` · ${kilo(n)} tokens in all${cost.cost ? `, ${spentText(cost)}` : ""}` : "";
+}
+
+const laneSteps = (l, i) => (app.rlive?.lanes[i] || []).map((e) => eventHtml(e, l.name)).join("");
+
+function laneHtml(r, l, i) {
+  return `<section class="lane ${r.winner === i ? "won" : ""} ${["ready", "running"].includes(l.state) ? "on" : ""}" data-lane="${i}">
+    <div class="top"><h3 aria-level="2"><b class="${tint(l.name)}">${esc(l.name)}</b> <span class="muted mono">${esc(l.model)}</span></h3><span class="lane-pill">${r.winner === i ? `<span class="tag">Kept</span>` : lanePill(l)}</span></div>
+    <div class="lane-nums">${laneNums(l)}</div>
+    ${r.status === "open" ? `<div class="lane-feed" tabindex="0" role="group" ${aria(`${l.name}'s steps`)}>${laneSteps(l, i)}</div>` : ""}
+    <div class="lane-end">${laneEnd(r, l, i)}</div>
+  </section>`;
+}
+
+function raceLine(r) {
+  const where = `<span class="mono">${esc(short(r.folder))}</span>`;
+  if (r.status === "copying") return `Copying ${where} for ${r.lanes.length} agents…`;
+  if (r.status === "dropped") return r.why ? esc(r.why) : `You kept none of them. ${where} didn't change.`;
+  if (r.status === "kept") {
+    const l = r.lanes[r.winner];
+    return r.undone ? `Undone. ${where} is back to how it was.` : r.change ? `Kept ${esc(l.name)}'s copy. ${many(l.count, "file")} changed in ${where}.` : `Kept ${esc(l.name)}'s answer. ${where} didn't change.`;
+  }
+  return raceOn(r) ? `${where} stays as it is until you keep one.` : `Pick the one to keep. ${where} hasn't changed yet.`;
+}
+
+function raceTools(r) {
+  if (r.status === "keeping") return "";
+  if (r.status === "copying") return `<button class="btn" data-act="race-stop">Stop</button>`;
+  if (r.status === "open") return raceOn(r) ? `<button class="btn" data-act="race-stop">Stop All</button>` : `<button class="btn" data-act="race-drop">Keep None</button>`;
+  return `${r.change && !r.undone ? `<button class="btn" data-act="race-undo">Undo</button>` : ""}<button class="btn blue" data-act="race-new">New Race</button>`;
+}
+
+function racePage() {
+  const r = raceNow();
+  if (!r || app.newRace) return `<div class="page">
+    <div class="head"><div><h1>Race</h1><div class="sub">A few agents do the same job, each in its own copy of a folder. You keep the best one.</div></div>${r ? `<div class="tools"><button class="btn" data-act="race-back">Back</button></div>` : ""}</div>
+    ${raceForm()}
+  </div>`;
+  return `<div class="page wide">
+    <div class="head sticky"><div><h1 class="question">${esc(r.job.split("\n")[0].slice(0, 200))}</h1><div class="sub"><span id="race-line">${raceLine(r)}</span><span id="race-sum">${raceSum(r)}</span></div></div>
+    <div class="tools" id="race-tools">${raceTools(r)}</div></div>
+    ${r.status === "copying" ? `<div class="meter busy"><span style="width:30%"></span></div>` : `<div class="lanes">${r.lanes.map((l, i) => laneHtml(r, l, i)).join("")}</div>`}
+  </div>`;
+}
+
+async function loadRace() {
+  const r = raceNow();
+  if (!r || r.status !== "open" || app.newRace) return;
+  const { lanes } = await api("GET", `/api/races/${r.id}/events`);
+  if (app.view !== "race" || raceNow()?.id !== r.id) return;
+  app.rlive = { id: r.id, lanes: lanes.map((l) => l.filter((e) => steps.includes(e.type) && e.name !== "send_message")) };
+  for (const [i, l] of raceNow().lanes.entries()) {
+    const box = $(`.lane[data-lane="${i}"] .lane-feed`, main);
+    if (!box) return;
+    box.innerHTML = laneSteps(l, i);
+    box.scrollTop = box.scrollHeight;
+  }
+}
+
+function paintRace(old) {
+  const r = raceNow();
+  if (app.view !== "race" || app.newRace) return;
+  if (!r || old?.id !== r.id || old.status !== r.status) {
+    if (old?.id !== r?.id || r?.status !== "open") app.rlive = null;
+    render();
+    return;
+  }
+  document.getElementById("race-line").innerHTML = raceLine(r);
+  document.getElementById("race-sum").textContent = raceSum(r);
+  document.getElementById("race-tools").innerHTML = raceTools(r);
+  r.lanes.forEach((l, i) => {
+    const box = $(`.lane[data-lane="${i}"]`, main);
+    if (!box) return;
+    if (JSON.stringify(old.lanes[i].files) !== JSON.stringify(l.files)) for (const k of [...app.diffs.keys()]) if (k.startsWith(`race/${r.id}/${i}/`)) app.diffs.delete(k);
+    box.classList.toggle("on", ["ready", "running"].includes(l.state));
+    if (r.status === "open") $(".lane-pill", box).innerHTML = lanePill(l);
+    $(".lane-nums", box).innerHTML = laneNums(l);
+    const end = $(".lane-end", box);
+    const html = laneEnd(r, l, i);
+    if (end.was !== html) end.innerHTML = end.was = html;
+  });
+}
+
+function laneSpend(p) {
+  const r = raceNow();
+  const i = r?.status === "open" ? r.lanes.findIndex((l) => l.id === p.agentId) : -1;
+  if (i < 0) return;
+  r.lanes[i].spent = p.spend.total;
+  const box = app.view === "race" && $(`.lane[data-lane="${i}"] .lane-nums`, main);
+  if (!box) return;
+  box.innerHTML = laneNums(r.lanes[i]);
+  document.getElementById("race-sum").textContent = raceSum(r);
+}
+
+function raceLive(p) {
+  const r = raceNow();
+  if (!r || r.status !== "open" || app.rlive?.id !== r.id) return;
+  const id = p.event?.agentId || p.agentId;
+  const i = r.lanes.findIndex((l) => l.id === id);
+  const box = i >= 0 && $(`.lane[data-lane="${i}"] .lane-feed`, main);
+  if (!box) return;
+  const list = app.rlive.lanes[i];
+  const n = p.event?.n ?? p.n;
+  if (p.op === "event") {
+    if (!steps.includes(p.event.type) || p.event.name === "send_message") return;
+    const at = list.findIndex((x) => x.n === n);
+    if (at < 0) list.push({ ...p.event });
+    else list[at] = { ...p.event };
+  }
+  const e = list.find((x) => x.n === n);
+  if (!e) return;
+  if (p.op === "delta") e.text += p.text;
+  const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  const old = box.querySelector(`[data-n="${n}"]`);
+  if (p.op === "delta" && old) (old.querySelector(".body") || old).innerHTML = md(e.text);
+  else {
+    const open = old ? old.open && !e.end : e.type === "thinking";
+    const html = eventHtml(e, r.lanes[i].name);
+    if (old) old.outerHTML = html;
+    else box.insertAdjacentHTML("beforeend", html);
+    const now = box.querySelector(`[data-n="${n}"]`);
+    if (now.tagName === "DETAILS") now.open = open;
+  }
+  if (stick) box.scrollTop = box.scrollHeight;
 }
 
 // keys page
@@ -1792,6 +1983,7 @@ function needs() {
     const s = b.screens?.[a.id];
     if (a.screen && s?.stage === "error") go(`has a screen error: ${s.error}`);
   }
+  if (raceWaits()) out.push(`<a class="row" href="#/race"><span class="grow"><b>Race</b> is done. Pick the copy to keep.</span><span class="chev" aria-hidden="true">›</span></a>`);
   for (const m of unanswered()) out.push(`<a class="row" href="#/chat"><span class="grow"><b>${esc(m.from)}</b> wrote to you: ${esc(plain(m.text).slice(0, 140))}</span><span class="chev" aria-hidden="true">›</span></a>`);
   if (app.settings.boxes && b.status === "error") out.push(`<a class="row" href="#/boxlog"><span class="grow"><b>Boxes</b> ${esc(b.error)}</span><span class="chev" aria-hidden="true">›</span></a>`);
   return out.length ? `<section class="group"><div class="group-head"><h2>Needs You<span class="count">${out.length}</span></h2></div><div class="list needs">${out.join("")}</div></section>` : `<div class="banner calm"><span>Nothing needs you right now.</span></div>`;
@@ -2004,7 +2196,7 @@ function showRequest() {
   }
   const what = { web: "Website", command: "Command", path: "Path", open: "Sites", helper: "Covers", mcp: "Tool", text: "Tool" }[r.kind];
   openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} ${esc(askLine(r))}</h2><p>It's paused until you answer.</p>
-  <dl><dt>${what}</dt><dd class="mono">${esc(r.target)}</dd>${r.kind === "web" && r.detail ? `<dt>URL</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${["mcp", "text"].includes(r.kind) ? `<dt>Input</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${r.kind === "open" ? `<dt>Links</dt><dd class="mono">${r.detail.split("\n").map(esc).join("<br>")}</dd>` : ""}<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd><dt>Agent</dt><dd>${esc(r.agent)}</dd></dl>
+  <dl><dt>${what}</dt><dd class="mono">${esc(r.target)}</dd>${r.kind === "web" && r.detail ? `<dt>URL</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${["mcp", "text"].includes(r.kind) ? `<dt>Input</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${r.kind === "open" ? `<dt>Links</dt><dd class="mono">${r.detail.split("\n").map(esc).join("<br>")}</dd>` : ""}<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd><dt>Agent</dt><dd>${esc(r.agent)}${r.race ? ", in the race" : ""}</dd></dl>
   ${r.kind === "command" ? `<div class="warn">${r.act ? "Its box is still setting up, so this runs on this computer, not in the box. " : ""}Commands run with your user's access, so they can reach outside the folder.</div>` : ""}
   ${r.kind === "helper" ? `<div class="muted">The helper uses the same API key and model, so it spends from the same account. Allow Always lets ${esc(r.agent)} make more without asking.</div>` : ""}
   ${r.kind === "text" ? `<div class="warn">Local models can copy a tool call from a page or file they read. Check that you expected this one.</div>` : ""}
@@ -2063,6 +2255,9 @@ function render() {
     paintDemo();
     fillStarter();
     scrollEnd(true);
+  } else if (hash === "race") {
+    main.innerHTML = racePage();
+    loadRace().catch((e) => toast(e.message));
   } else if (hash === "debate") {
     main.innerHTML = debatePage();
     scrollEnd(true);
@@ -2096,7 +2291,7 @@ function render() {
   }
   paintPanels(hash);
   side();
-  if (hash === "debate") label(main);
+  if (hash === "debate" || hash === "race") label(main);
   const h = $("h1", main);
   document.title = h ? `${($("[data-agent]", h) || h).textContent} · mun` : "mun";
   if (moved && sheet.hidden) focusPage();
@@ -2104,7 +2299,7 @@ function render() {
 
 function rerender() {
   if (app.view === "dashboard") paintDash(), side();
-  else if (!/^(agent\/|p\/)/.test(app.view || "") && !["chat", "debate"].includes(app.view)) render();
+  else if (!/^(agent\/|p\/)/.test(app.view || "") && !["chat", "debate", "race"].includes(app.view)) render();
   else side();
 }
 
@@ -2122,6 +2317,32 @@ function onEvent(p) {
       await loadPlugins();
       if (["settings", "dashboard"].includes(app.view) || /^(p\/|agent\/\w+$)/.test(app.view || "")) render();
     });
+  }
+  if (p.op === "race") {
+    const old = raceNow();
+    app.races = app.races.filter((x) => x.id !== p.race.id).concat(p.race).sort((a, b) => a.at - b.at);
+    if (inHere(p.race)) p.race.lanes.forEach((l, i) => {
+      const was = old?.id === p.race.id && old.lanes[i].state;
+      if (p.race.status === "open" && was === "running" && l.state !== was) say(`${l.name}: ${laneWords[l.state]}`);
+    });
+    paintRace(old);
+    paintDash();
+    return side();
+  }
+  if (p.op === "agent" && p.agent.race) {
+    const r = app.races.find((r) => r.id === p.agent.race);
+    const i = r?.status === "open" ? r.lanes.findIndex((l) => l.id === p.agent.id) : -1;
+    if (i < 0) return;
+    const l = r.lanes[i];
+    const on = p.agent.status === "working" && !p.agent.line;
+    if (on && !l.since) l.since = Date.now();
+    if (!on && l.since) Object.assign(l, { ms: l.ms + Date.now() - l.since, since: 0 });
+    Object.assign(l, { spent: p.agent.spent, now: { status: p.agent.status, line: p.agent.line, until: p.agent.until } });
+    const box = app.view === "race" && raceNow() === r && !app.newRace && $(`.lane[data-lane="${i}"]`, main);
+    if (!box) return;
+    $(".lane-pill", box).innerHTML = lanePill(l);
+    $(".lane-nums", box).innerHTML = laneNums(l);
+    return;
   }
   if (p.op === "agent") {
     const i = app.agents.findIndex((a) => a.id === p.agent.id);
@@ -2169,7 +2390,7 @@ function onEvent(p) {
   if (p.op === "budget") return toast(p.text);
   if (p.op === "spend") {
     const a = agentById(p.agentId);
-    if (!a) return;
+    if (!a) return laneSpend(p);
     a.spent = p.spend.total;
     const el = $(`[data-spent="${a.id}"]`, main);
     if (el) el.textContent = spentLine(a);
@@ -2231,6 +2452,7 @@ function onEvent(p) {
   }
   if (p.op === "event" || p.op === "delta") {
     if (app.view === "debate") return debateLive(p);
+    if (app.view === "race") return raceLive(p);
   }
   if (p.op === "event") {
     if (!app.live || app.live.id !== p.event.agentId) return;
@@ -2518,7 +2740,7 @@ document.addEventListener("click", async (ev) => {
     else if (act === "close") closeSheet();
     else if (act === "pick-folder") {
       const dir = await window.mun.pickFolder();
-      if (dir) $(`input[name="${el.dataset.into || "folder"}"]`, sheet).value = dir;
+      if (dir) $(`input[name="${el.dataset.into || "folder"}"]`, el.closest("form")).value = dir;
     }
     else if (act === "copy") await copy(el);
     else if (act === "screen") await api("POST", `/api/agents/${app.view.split("/")[1]}/screen/control`, { on: el.dataset.on === "1" });
@@ -2545,6 +2767,38 @@ document.addEventListener("click", async (ev) => {
     }
     else if (act === "debate-stop") await api("POST", `/api/debates/${id}/stop`);
     else if (act === "debate-share") await shareSheet(id, undefined, true);
+    else if (act === "race-new" || act === "race-back") {
+      app.newRace = act === "race-new";
+      render();
+    }
+    else if (act === "race-stop") await api("POST", `/api/races/${raceNow().id}/stop`);
+    else if (act === "race-retry") await api("POST", `/api/races/${raceNow().id}/${el.dataset.lane}/retry`);
+    else if (act === "race-drop") {
+      if (confirm("Delete every copy? Your folder stays as it is.")) await api("POST", `/api/races/${raceNow().id}/drop`);
+    }
+    else if (act === "race-keep") {
+      const r = raceNow();
+      const l = r.lanes[el.dataset.lane];
+      if (raceOn(r) && !confirm(`Keep ${l.name}'s copy and stop the others? Their copies get deleted.`)) return;
+      el.disabled = true;
+      await api("POST", `/api/races/${r.id}/${el.dataset.lane}/keep`).finally(() => (el.disabled = false));
+    }
+    else if (act === "race-undo") {
+      const out = await api("POST", `/api/races/${raceNow().id}/undo`);
+      if (out.skipped.length) toast(`Left alone: ${out.skipped.join(", ")}`);
+    }
+    else if (act === "race-diff") {
+      const k = el.dataset.k;
+      if (app.diffs.has(k)) {
+        app.diffs.delete(k);
+        el.nextElementSibling.remove();
+      } else {
+        const html = diffHtml(await api("GET", `/api/races/${raceNow().id}/diff/${el.dataset.lane}/${el.dataset.n}`));
+        app.diffs.set(k, html);
+        el.insertAdjacentHTML("afterend", html);
+      }
+      el.setAttribute("aria-expanded", app.diffs.has(k));
+    }
     else if (act === "debate-new" || act === "debate-back") {
       app.newDebate = act === "debate-new";
       render();
@@ -2667,6 +2921,7 @@ setInterval(() => {
     const ms = el.dataset.until - Date.now();
     el.textContent = ms > 0 ? span(ms) : "now";
   }
+  for (const el of document.querySelectorAll("[data-since]")) el.textContent = span(Date.now() - el.dataset.since);
   for (const el of document.querySelectorAll("[data-at]")) {
     const text = since(Number(el.dataset.at));
     if (el.textContent !== text) el.textContent = text;
@@ -2678,6 +2933,12 @@ document.addEventListener("change", (ev) => {
   if (ev.target.name === "how" && ev.target.form?.dataset.form === "trigger") {
     $(".trg-poll", sheet).hidden = ev.target.value !== "poll";
     $(".trg-hook", sheet).hidden = ev.target.value !== "hook";
+    return;
+  }
+  if (ev.target.name === "spot") {
+    const row = ev.target.nextElementSibling;
+    row.hidden = !!ev.target.value;
+    if (!row.hidden) $("input", row).focus();
     return;
   }
   if (ev.target.name === "repeat" && ev.target.form?.dataset.form === "schedule") {
@@ -2836,6 +3097,13 @@ document.addEventListener("submit", async (ev) => {
       await api("POST", "/api/debates", { ...data, project: app.project });
       app.newDebate = false;
       app.dlive = {};
+      render();
+    } else if (kind === "race") {
+      const go = form.querySelector(".btn.blue");
+      go.disabled = true;
+      $(".err", form).hidden = true;
+      await api("POST", "/api/races", { job: data.job, ids: new FormData(form).getAll("ids"), folder: data.spot || data.folder, project: app.project }).finally(() => (go.disabled = false));
+      app.newRace = false;
       render();
     } else if (kind === "debate-say") {
       const text = data.text.trim();
