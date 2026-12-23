@@ -128,3 +128,97 @@ test("a message near the step limit gets its own steps", async () => {
   await tell(r, "work");
   await until(() => heard(r, "Both done."));
 });
+
+const code = (n) => Array.from({ length: n }, (_, i) => `const row${i} = ${i};`).join("\n");
+const weight = (s) => JSON.stringify(s.body.messages).length;
+
+test("one long job doesn't send every file it read or wrote again and again", async () => {
+  const r = await make("Reader");
+  for (let i = 0; i < 20; i++) fs.writeFileSync(path.join(r.data.folder, `f${i}.js`), code(1000));
+  mock.queue.by.Reader = [...Array(20).keys()].map((i) => [{ tool: "read_file", input: { path: `f${i}.js` } }]);
+  mock.queue.by.Reader.push(...Array(10).fill([{ tool: "write_file", input: { path: "out.js", content: code(1000) } }]), say("All read."), say("Any time."));
+  await tell(r, "read them all, then write out.js");
+  await until(() => heard(r, "All read."));
+  await rest(r);
+  const calls = sent("Reader").map(weight);
+  assert.ok(Math.max(...calls) < 190000, `${calls}`);
+  const at20 = JSON.stringify(sent("Reader")[20].body.messages.at(-1));
+  assert.ok(at20.includes("row999"), "the newest result is whole");
+  await tell(r, "thanks");
+  await until(() => heard(r, "Any time."));
+  assert.ok(weight(sent("Reader").at(-1)) < 60000, `${weight(sent("Reader").at(-1))}`);
+});
+
+test("old file text is taken out of tool calls for every company", async () => {
+  const text = "x".repeat(5000);
+  const h = [
+    { role: "assistant", content: [{ type: "tool_use", id: "a", name: "write_file", input: { path: "a.js", content: text } }] },
+    { type: "function_call", call_id: "a", name: "edit_file", arguments: JSON.stringify({ path: "b.js", old: "one", new: text }) },
+    { role: "model", parts: [{ functionCall: { id: "a", name: "write_file", args: { path: "c.js", content: text } }, thoughtSignature: "real" }] },
+    { role: "assistant", content: "", tool_calls: [{ function: { name: "write_file", arguments: { path: "d.js", content: text } } }] },
+    { role: "assistant", content: [{ type: "tool_use", id: "b", name: "send_message", input: { to: "user", text } }] },
+  ];
+  agents.shorten(h, h.length);
+  const out = h.map((m) => JSON.stringify(m));
+  for (const [i, f] of ["a.js", "b.js", "c.js", "d.js"].entries()) assert.ok(out[i].includes(f) && out[i].length < 400 && /mun took these 5000 characters/.test(out[i]), out[i]);
+  assert.equal(JSON.parse(h[1].arguments).old, "one");
+  assert.equal(h[2].parts[0].thoughtSignature, "skip_thought_signature_validator");
+  assert.ok(out[4].includes(text));
+});
+
+test("many big files in one step stay under the model's limit", async () => {
+  const r = await make("Gulper");
+  for (let i = 0; i < 14; i++) fs.writeFileSync(path.join(r.data.folder, `g${i}.txt`), "words ".repeat(12000));
+  mock.queue.by.Gulper = [[...Array(14).keys()].map((i) => ({ tool: "read_file", input: { path: `g${i}.txt` } })), say("Read 14.")];
+  await tell(r, "read all");
+  await until(() => heard(r, "Read 14."));
+  assert.ok(weight(sent("Gulper").at(-1)) < 340000);
+});
+
+const chat = (n, size) => Array.from({ length: n }, (_, i) => [{ role: "user", content: [{ type: "text", text: `ask ${i} ` + "u".repeat(size) }] }, { role: "assistant", content: [{ type: "text", text: `answer ${i} ` + "a".repeat(size) }] }]).flat();
+const sums = () => mock.seen.filter((s) => s.url.startsWith("/v1/messages") && !s.body.stream && /summarizing the start/.test(JSON.stringify(s.body.system)));
+
+test("a summary that fails isn't asked for again on every step", async () => {
+  const r = await make("Failer");
+  r.history = chat(60, 2500);
+  mock.queue.check = () => "";
+  mock.queue.by.Failer = [...Array(8).fill(look), say("Still here.")];
+  const before = sums().length;
+  await tell(r, "work");
+  await until(() => heard(r, "Still here."));
+  assert.equal(sums().length - before, 1);
+});
+
+test("a second summary still has the first one", async () => {
+  const r = await make("Keeper");
+  r.history = [{ role: "user", content: [{ type: "text", text: "[summary] Older messages were cut. The user's cat is called Miso." }] }, ...chat(200, 1000).slice(1)];
+  mock.queue.check = () => "Summary two.";
+  mock.queue.by.Keeper = [say("Kept.")];
+  await tell(r, "go on");
+  await until(() => heard(r, "Kept."));
+  assert.match(JSON.stringify(sums().at(-1).body.messages), /Miso/);
+  assert.match(JSON.stringify(sums().at(-1).body.messages), /ask 150/);
+  assert.match(JSON.stringify(sent("Keeper").at(-1).body.messages[0]), /Summary two/);
+});
+
+test("a very long chat of short messages is checked fast", async () => {
+  const r = await make("Talker");
+  r.history = chat(3000, 20);
+  const start = performance.now();
+  await agents.compact(r, { ask: async () => ({ text: "Short.", usage: {} }), addUser: (h, text) => h.push({ role: "user", content: [{ type: "text", text }] }) }, key);
+  assert.ok(performance.now() - start < 700, `${performance.now() - start}`);
+  assert.ok(r.history.length < 3000);
+});
+
+test("old big pictures and PDFs leave the chat before it's too big to send", () => {
+  const pic = (n) => ({ role: "user", content: [{ type: "image", source: { type: "base64", media_type: "image/png", data: "A".repeat(n) } }, { type: "text", text: "look" }] });
+  const h = [pic(8e6), pic(8e6), pic(8e6)];
+  agents.lighten(h);
+  assert.deepEqual(h.map((m) => m.content[0].type), ["text", "image", "image"]);
+  const oa = [1, 2, 3].map(() => ({ role: "user", content: [{ type: "input_text", text: "look" }, { type: "input_image", image_url: "data:image/png;base64," + "A".repeat(8e6) }] }));
+  agents.lighten(oa);
+  assert.deepEqual(oa.map((m) => m.content[1].type), ["input_text", "input_image", "input_image"]);
+  const one = [pic(26e6)];
+  agents.lighten(one);
+  assert.equal(one[0].content[0].type, "image");
+});

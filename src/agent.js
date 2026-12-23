@@ -761,15 +761,77 @@ const OLD = 4000;
 const HEAD = 600;
 const TAIL = 900;
 
-export function shorten(history, upto) {
-  const cut = (s) => (typeof s === "string" && s.length > OLD ? `[mun cut this old result from ${s.length} characters to its start and end. The middle is gone, so run the tool again before you answer from it.]\n${s.slice(0, HEAD)}\n[...]\n${s.slice(-TAIL)}` : s);
-  for (const m of history.slice(0, upto)) {
-    if (m.type === "function_call_output") m.output = cut(m.output);
-    if (m.role === "tool" && typeof m.content === "string") m.content = cut(m.content);
-    for (const x of m.results || []) x.output = cut(x.output);
-    if (Array.isArray(m.content)) for (const b of m.content) if (b.type === "tool_result") b.content = cut(b.content);
-    for (const p of m.parts || []) for (const k of ["output", "error"]) if (p.functionResponse?.response?.[k]) p.functionResponse.response[k] = cut(p.functionResponse.response[k]);
+const trim = (s) => (typeof s === "string" && s.length > OLD ? `[mun cut this old result from ${s.length} characters to its start and end. The middle is gone, so run the tool again before you answer from it.]\n${s.slice(0, HEAD)}\n[...]\n${s.slice(-TAIL)}` : s);
+
+// many big files read in one step went over the model's limit
+const MOST_AT_ONCE = 300000;
+
+// every file an agent wrote rode along on every later call
+const GIVEN = 2000;
+
+function slim(name, input) {
+  if (!input || typeof input !== "object" || ["send_message", "show_plan"].includes(name)) return input;
+  if (!Object.values(input).some((v) => typeof v === "string" && v.length > GIVEN)) return input;
+  return Object.fromEntries(Object.entries(input).map(([k, v]) => [k, typeof v === "string" && v.length > GIVEN ? `[mun took these ${v.length} characters out of the chat after the tool ran]` : v]));
+}
+
+function slimText(name, text) {
+  if (!(text?.length > GIVEN)) return text;
+  try {
+    return JSON.stringify(slim(name, JSON.parse(text)));
+  } catch {
+    return text;
   }
+}
+
+export function shorten(history, upto) {
+  for (const m of history.slice(0, upto)) {
+    if (m.type === "function_call_output") m.output = trim(m.output);
+    if (m.type === "function_call") m.arguments = slimText(m.name, m.arguments);
+    if (m.role === "tool" && typeof m.content === "string") m.content = trim(m.content);
+    for (const x of m.results || []) x.output = trim(x.output);
+    for (const c of m.tool_calls || []) if (c.function) c.function.arguments = typeof c.function.arguments === "string" ? slimText(c.function.name, c.function.arguments) : slim(c.function.name, c.function.arguments);
+    if (Array.isArray(m.content)) for (const b of m.content) {
+      if (b.type === "tool_result") b.content = trim(b.content);
+      if (b.type === "tool_use") b.input = slim(b.name, b.input);
+    }
+    for (const p of m.parts || []) {
+      for (const k of ["output", "error"]) if (p.functionResponse?.response?.[k]) p.functionResponse.response[k] = trim(p.functionResponse.response[k]);
+      const args = p.functionCall && slim(p.functionCall.name, p.functionCall.args);
+      if (!args || args === p.functionCall.args) continue;
+      p.functionCall.args = args;
+      if (p.thoughtSignature) p.thoughtSignature = "skip_thought_signature_validator";
+    }
+  }
+}
+
+// one long job never got a new message so nothing in it was ever cut
+// cutting in bulk keeps most calls on the cache
+const bulk = { most: 120000, keep: 40000 };
+const small = { most: 40000, keep: 16000 };
+
+const heft = (m) => {
+  const n = sizes([m]);
+  return n.results > OLD || JSON.stringify(m, skip).length > GIVEN ? n.results + (mine(m) ? n.chat : 0) : 0;
+};
+
+export function tidy(history, { most, keep } = bulk) {
+  const each = history.map(heft);
+  if (each.reduce((a, b) => a + b, 0) < most) return false;
+  let at = history.length - 1;
+  while (at > 0 && !mine(history[at - 1])) at--;
+  let sum = each.slice(at).reduce((a, b) => a + b, 0);
+  while (at > 0 && sum + each[at - 1] <= keep) sum += each[--at];
+  const m = history[at - 1];
+  const k = ["content", "parts"].find((k) => Array.isArray(m?.[k]));
+  if (k && !mine(m)) {
+    let n = m[k].length;
+    while (n > 0 && sum + heft({ ...m, [k]: [m[k][n - 1]] }) <= keep) sum += heft({ ...m, [k]: [m[k][--n]] });
+    shorten([{ ...m, [k]: m[k].slice(0, n) }], 1);
+    at--;
+  }
+  shorten(history, at);
+  return true;
 }
 
 // summary
@@ -854,7 +916,7 @@ export function systemPrompt(r) {
       ? `Messages reach you as [chat] lines, with a message's later lines indented. To answer whoever wrote to you, end your turn with your answer as plain text, and mun sends it to them. To reach anyone else or to send files, call the send_message tool with to set to 'user' for the person using mun, an agent's name for that agent, or 'everyone'. If send_message already said it all, end your turn with one short line. Don't start a message with [chat].`
       : `Messages reach you as [chat] lines, with a message's later lines indented. To answer, call the send_message tool with to set to 'user' for the person using mun, an agent's name for that agent, or 'everyone'. Calling only send_message ends your turn, so call it once your work is done or when you need an answer, and stop there. If the user wrote to you and you end with plain text without calling a tool, that text goes to them. Don't start a message with [chat].`,
     app && `You run inside mun through ${app}. Your only tools are mun's: they read and write files, run commands and reach the web for you, and ask the user when they have to. Use run_command to search files.`,
-    `Do the work with tool calls. A command, file or tool call written in your text does nothing. Count and do math on file contents with a command, not in your head. Long results from earlier messages get cut down, so run the tool again before you answer from one.`,
+    `Do the work with tool calls. A command, file or tool call written in your text does nothing. Count and do math on file contents with a command, not in your head. Long results from earlier steps get cut down, so run the tool again before you answer from one.`,
     a.race && "Nobody can answer questions during this job, so when something is unclear, pick a sensible option and say which one. When you're done, send the user a short message that says what you did.",
     !a.race && `The user keeps a task board. A task for you arrives as a chat message with its id. Move it to doing with update_task when you start and to done when you finish. Use add_task to hand work to another agent and list_tasks to see the board.`,
     `Write messages people can skim: lead with the point, then short paragraphs or a markdown list. Give each assignment its own list item that starts with the agent's name in bold. Put paths, file names, commands and formulas in backticks. Put a rule or warning on its own line at the end.`,
@@ -1205,7 +1267,8 @@ export async function wake(r) {
         }
         said = null;
         out = 0;
-        await compact(r, api, key).catch(() => false);
+        if (i > 0 && !api.loops) tidy(r.history, key.provider === "ollama" ? small : bulk);
+        await compact(r, api, key, LONG, KEEP, signal).catch(() => false);
         const sent = { system: systemPrompt(r).length, tools: JSON.stringify(toolsFor(r)).length, ...sizes(r.history) };
         let easy = !api.loops && !!r.data.cheap && r.data.cheap !== r.data.model && i > 0 && !failed && r.cheapOff !== r.data.cheap;
         const ask = async (cheap) => {
@@ -1354,6 +1417,8 @@ export async function wake(r) {
         waiting = [];
         failed = results.some((x) => x.isError);
         misses = results.some((x) => x.isError && x.name === "send_message") ? misses + 1 : 0;
+        let size = 0;
+        for (const x of results) if ((size += String(x.output).length) > MOST_AT_ONCE) x.output = trim(x.output);
         if (r.events === feed) api.addResults(r.history, results);
         if (signal.aborted) throw new Error("Stopped.");
         if (misses > 1) {
