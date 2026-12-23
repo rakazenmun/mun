@@ -834,6 +834,26 @@ export function tidy(history, { most, keep } = bulk) {
   return true;
 }
 
+// a chat with a few big PDFs or pictures went over what the companies take and every later message failed
+const DATA = 20e6;
+
+export function lighten(history) {
+  const spots = [];
+  for (const m of history) {
+    const list = Array.isArray(m.content) ? m.content : m.parts || [];
+    list.forEach((b, i) => {
+      const size = (b.source?.data || b.inlineData?.data || b.image_url || b.file_data || "").length;
+      if (size) spots.push({ m, size, drop: () => (list[i] = { ...(m.parts ? {} : { type: b.type.startsWith("input_") ? "input_text" : "text" }), text: "[mun took an old picture or PDF out of the chat here because the chat got too big. Ask the user to send it again if you need it.]" }) });
+    });
+  }
+  let all = spots.reduce((n, x) => n + x.size, 0);
+  for (const x of spots) {
+    if (all <= DATA || x.m === spots.at(-1).m) break;
+    x.drop();
+    all -= x.size;
+  }
+}
+
 // summary
 const LONG = 200000;
 const KEEP = 60000;
@@ -1268,6 +1288,7 @@ export async function wake(r) {
         said = null;
         out = 0;
         if (i > 0 && !api.loops) tidy(r.history, key.provider === "ollama" ? small : bulk);
+        if (!api.loops) lighten(r.history);
         await compact(r, api, key, LONG, KEEP, signal).catch(() => false);
         const sent = { system: systemPrompt(r).length, tools: JSON.stringify(toolsFor(r)).length, ...sizes(r.history) };
         let easy = !api.loops && !!r.data.cheap && r.data.cheap !== r.data.model && i > 0 && !failed && r.cheapOff !== r.data.cheap;
