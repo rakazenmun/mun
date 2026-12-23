@@ -2535,6 +2535,7 @@ function onEvent(p) {
     return;
   }
   if (p.op === "chat") {
+    if (app.chat.some((m) => m.id === p.msg.id)) return;
     app.chat.push(p.msg);
     if (p.msg.from !== "user" && ["user", "everyone"].includes(p.msg.to) && inHere(p.msg)) say(`${p.msg.from}: ${plain(p.msg.text).slice(0, 300)}`);
     const id = p.msg.project || "main";
@@ -2570,6 +2571,7 @@ function onEvent(p) {
     return moved ? render() : rerender();
   }
   if (p.op === "request") {
+    if (app.requests.some((r) => r.id === p.request.id)) return;
     app.requests.push(p.request);
     if (!sheet.hidden) say(`${p.request.agent} ${askLine(p.request)}`, true);
     showRequest();
@@ -2586,25 +2588,62 @@ function onEvent(p) {
   }
 }
 
-function connect() {
-  const src = new EventSource(`/api/events?token=${token}`);
-  src.onmessage = (m) => onEvent(JSON.parse(m.data));
-  src.onerror = () => {
-    src.close();
-    setTimeout(async () => {
-      await boot().catch(() => {});
-    }, 2000);
-  };
+function connect(on) {
+  return new Promise((ok, fail) => {
+    const src = new EventSource(`/api/events?token=${token}`);
+    let open = false;
+    src.onopen = () => {
+      open = true;
+      ok(src);
+    };
+    src.onmessage = (m) => on(JSON.parse(m.data));
+    src.onerror = () => {
+      src.close();
+      open ? setTimeout(again, 2000) : api("GET", "/api/state").then(() => fail(new Error("mun isn't answering.")), fail);
+    };
+  });
+}
+
+// one failed try after sleep or a restart left the window frozen on old news
+async function again() {
+  try {
+    await boot();
+  } catch (err) {
+    if (err.message === "Reload the page.") return toast(err.message);
+    setTimeout(again, 2000);
+  }
 }
 
 async function boot() {
-  const s = await api("GET", "/api/state");
+  const early = [];
+  let hear = (p) => early.push(p);
+  const src = await connect((p) => hear(p));
+  const s = await api("GET", "/api/state").catch((err) => {
+    src.close();
+    throw err;
+  });
   Object.assign(app, s);
   Object.assign(names, s.names);
   await loadPlugins();
+  const form = $(".composer form", main);
+  const was = form && { text: form.text.value, to: form.to?.value, tray: app.tray, top: atEnd() ? null : main.scrollTop };
   render();
+  const now = $(".composer form", main);
+  if (was && now) {
+    now.text.value = was.text;
+    fit(now.text);
+    if (now.to && [...now.to.options].some((o) => o.value === was.to)) {
+      now.to.value = was.to;
+      now.to.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    app.tray = was.tray;
+    const box = $(".tray", now);
+    if (box) box.innerHTML = tray();
+    if (was.top !== null) main.scrollTop = was.top;
+  }
   showRequest();
-  connect();
+  hear = onEvent;
+  early.forEach(onEvent);
   if (Object.values(app.clis).some((c) => c.status === "unknown")) api("POST", "/api/clis").catch(() => {});
 }
 
