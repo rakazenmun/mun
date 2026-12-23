@@ -8,9 +8,13 @@ import { md } from "../web/md.js";
 const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "web");
 const repo = "https://github.com/rakazenmun/mun";
 const verbs = { list_files: "list", read_file: "read", write_file: "write", edit_file: "edit", delete_file: "delete", run_command: "run", fetch_url: "fetch", web_search: "search", make_agent: "make", open_url: "open", send_message: "message", remember: "remember", forget: "forget", show_plan: "plan" };
+const files = ["list_files", "read_file", "write_file", "edit_file", "delete_file"];
 const results = { running: "running", waiting: "waiting", done: "done", failed: "failed", denied: "denied" };
 const keyish = [/sk-ant-[\w-]{10,}/g, /sk-(?:proj-)?[\w-]{20,}/g, /AIza[\w-]{30,}/g, /gh[pousr]_[A-Za-z0-9]{20,}/g, /github_pat_\w{20,}/g, /xox[abpr]-[\w-]{10,}/g, /\b\d{8,10}:[\w-]{30,}\b/g];
-const homeish = /(?:\/Users\/|\/home\/|[A-Za-z]:\\Users\\)[^\s"'`<>()\]]+/g;
+const rest = "(?:\\\\ |[^\\s\"'`<>()\\]])";
+const quoted = (head) => `(?<=(["'\`]))${head}[^"'\`\\n]+(?=\\1)`;
+const homeish = "(?:\\/Users\\/|\\/home\\/|[A-Za-z]:\\\\Users\\\\|(?<![\\w~./-])~[\\\\/])";
+const homes = new RegExp(`${quoted(homeish)}|${homeish}${rest}+`, "g");
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -51,7 +55,7 @@ function icon() {
   return `data:image/svg+xml;base64,${fs.readFileSync(path.join(web, "icon.svg")).toString("base64")}`;
 }
 
-function cleaner(folders) {
+function cleaner(folders, events = []) {
   const hid = { keys: 0, paths: 0 };
   const secrets = store.secrets().filter((s) => s.length > 6).sort((a, b) => b.length - a.length);
   const real = (p) => {
@@ -62,6 +66,17 @@ function cleaner(folders) {
     }
   };
   const places = [...new Set([store.home, os.homedir()].flatMap((p) => [p, real(p)]))].filter((p) => p && p.length > 1).sort((a, b) => b.length - a.length);
+  const slash = (p) => p.replaceAll("\\", "/");
+  const asked = [...new Set(events.flatMap((e) => {
+    const p = e.type === "ask" && e.kind === "path" ? e.target : e.type === "tool" && files.includes(e.name) ? e.label : "";
+    const at = path.isAbsolute(p || "") && places.find((x) => store.within(x, p));
+    if (!at) return [];
+    const up = [p];
+    while (up.at(-1).length > at.length) up.push(path.dirname(up.at(-1)));
+    return up.flatMap((x) => [x, "~" + x.slice(at.length)]).flatMap((x) => [x, slash(x)]);
+  }))].filter((p) => p.length > 2).sort((a, b) => b.length - a.length);
+  const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const wipe = (s, p) => s.replace(new RegExp(`${quoted(escRe(p))}|${escRe(p)}${rest}*`, "g"), () => (hid.paths++, "[path hidden]"));
   const swap = (s, from, to, kind) => {
     const parts = s.split(from);
     hid[kind] += parts.length - 1;
@@ -71,13 +86,9 @@ function cleaner(folders) {
     let s = String(text ?? "");
     for (const k of secrets) s = swap(s, k, "[key hidden]", "keys");
     for (const re of keyish) s = s.replace(re, () => (hid.keys++, "[key hidden]"));
-    for (const folder of folders) for (const f of [folder, folder.replaceAll("\\", "/")]) s = swap(s, f, path.basename(folder), "paths");
-    for (const p of places) {
-      for (const f of [p, p.replaceAll("\\", "/")]) {
-        s = s.replace(new RegExp(f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[^\\s\"'`<>()\\]]*", "g"), () => (hid.paths++, "[path hidden]"));
-      }
-    }
-    return s.replace(homeish, () => (hid.paths++, "[path hidden]"));
+    for (const folder of folders) for (const f of [folder, slash(folder)]) s = swap(s, f, path.basename(folder), "paths");
+    for (const p of [...asked, ...places.flatMap((p) => [p, slash(p)])]) s = wipe(s, p);
+    return s.replace(homes, () => (hid.paths++, "[path hidden]"));
   };
   return { hide, hid };
 }
@@ -113,7 +124,7 @@ function item(e, me, hide, opts) {
 
 export function page(agent, events, opts = {}) {
   opts = { thinking: opts.thinking !== false, output: opts.output !== false };
-  const { hide, hid } = cleaner([agent.folder]);
+  const { hide, hid } = cleaner([agent.folder], events);
   const body = events.map((e) => item(e, agent.name, hide, opts)).filter(Boolean).join("\n");
   const start = events[0]?.at || Date.now();
   const when = new Date(start).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
@@ -150,7 +161,7 @@ ${inner}
 
 export function debate(d, opts = {}) {
   opts = { thinking: opts.thinking !== false, output: opts.output !== false };
-  const { hide, hid } = cleaner(d.sides.map((s) => s.folder).filter(Boolean));
+  const { hide, hid } = cleaner(d.sides.map((s) => s.folder).filter(Boolean), d.entries.flatMap((e) => e.steps || []));
   const names = Object.fromEntries(d.sides.map((s) => [s.id, s.name]));
   const body = d.entries.map((e) => {
     if (e.kind === "user") return `<div class="ev-msg mine"><div class="who">You</div><div class="bubble md">${md(hide(e.text))}</div></div>`;
@@ -184,9 +195,9 @@ export function plain(text) {
 
 export function reel(agent, events, opts = {}) {
   opts = { thinking: opts.thinking !== false, output: opts.output !== false };
-  const { hide, hid } = cleaner([agent.folder]);
+  const { hide, hid } = cleaner([agent.folder], events);
   const name = (n) => (n === "user" ? "You" : n);
-  const files = (e) => (e.files || []).map((f) => hide(f.name));
+  const names = (e) => (e.files || []).map((f) => hide(f.name));
   const items = [];
   for (const e of events) {
     if (e.type === "thinking") {
@@ -198,8 +209,8 @@ export function reel(agent, events, opts = {}) {
       items.push({ k: "tool", verb: verbs[e.name] || e.name, label: hide(e.label), status: e.status, result: r, out: opts.output && e.output ? hide(e.output) : "" });
     } else if (e.type === "msg") {
       const mine = e.dir !== "out" && e.from === "user";
-      if (mine) items.push({ k: "me", text: plain(hide(e.text)), files: files(e) });
-      else items.push({ k: "msg", by: name(e.dir === "out" ? agent.name : e.from), to: name(e.dir === "out" ? e.to : e.to === "everyone" ? "everyone" : agent.name), self: e.dir === "out", text: plain(hide(e.text)), files: files(e) });
+      if (mine) items.push({ k: "me", text: plain(hide(e.text)), files: names(e) });
+      else items.push({ k: "msg", by: name(e.dir === "out" ? agent.name : e.from), to: name(e.dir === "out" ? e.to : e.to === "everyone" ? "everyone" : agent.name), self: e.dir === "out", text: plain(hide(e.text)), files: names(e) });
     } else if (e.type === "error") {
       items.push({ k: "error", text: hide(e.text) });
     } else if (e.text) {
