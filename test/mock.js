@@ -157,7 +157,16 @@ export function mockServer() {
           res.writeHead(400, { "content-type": "application/json" });
           return res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: next.fail } }));
         }
-        return sse(res, anthropicEvents(next));
+        if (!next.pace) return sse(res, anthropicEvents(next));
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        const list = anthropicEvents(next);
+        const tick = setInterval(() => {
+          const e = list.shift();
+          if (e) return res.write(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`);
+          clearInterval(tick);
+          res.end();
+        }, next.pace);
+        return;
       }
       if (req.url.startsWith("/oa/responses") && !body.stream) {
         if (body.reasoning && queue.noReasoning) {
@@ -220,7 +229,8 @@ function anthropicEvents(blocks) {
   blocks.forEach((b, index) => {
     if (b.thinking) {
       out.push({ type: "content_block_start", index, content_block: { type: "thinking", thinking: "", signature: "" } });
-      out.push({ type: "content_block_delta", index, delta: { type: "thinking_delta", thinking: b.thinking } });
+      const step = b.step || b.thinking.length;
+      for (let i = 0; i < b.thinking.length; i += step) out.push({ type: "content_block_delta", index, delta: { type: "thinking_delta", thinking: b.thinking.slice(i, i + step) } });
       out.push({ type: "content_block_delta", index, delta: { type: "signature_delta", signature: "sig" } });
     } else if (b.text) {
       out.push({ type: "content_block_start", index, content_block: { type: "text", text: "" } });
