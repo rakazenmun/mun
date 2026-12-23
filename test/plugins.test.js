@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import http from "node:http";
 import { execFileSync } from "node:child_process";
 import { mockServer } from "./mock.js";
 
@@ -220,6 +221,17 @@ test("a git URL can't pass options to git or commands to a shell", async () => {
   assert.match((await api("POST", "/api/plugins/inspect", { from: "https://example.invalid/a b.git" })).body.error, /doesn't look like a git URL/);
   assert.match((await api("POST", "/api/plugins/inspect", { from: `file://${home}&echo>${mark}` })).body.error, /Couldn't clone/);
   assert.equal(fs.existsSync(mark), false);
+});
+
+test("plain http plugin links are refused in every spelling", async () => {
+  let hits = 0;
+  const web = http.createServer((req, res) => (hits++, res.writeHead(404).end()));
+  await new Promise((r) => web.listen(0, "127.0.0.1", r));
+  const at = `127.0.0.1:${web.address().port}/you/plugin`;
+  for (const from of [`http://${at}`, `HTTP://${at}.git`, `git://${at}.git`]) assert.match((await api("POST", "/api/plugins/inspect", { from })).body.error, /Use the https link/);
+  for (const from of [`http::http://${at}.git`, `ftp://${at}.git`]) assert.match((await api("POST", "/api/plugins/inspect", { from })).body.error, /not allowed/);
+  assert.equal(hits, 0);
+  web.close();
 });
 
 test("removing a plugin deletes it and its data", async () => {

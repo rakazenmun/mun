@@ -321,12 +321,13 @@ export async function shutdown() {
 export async function inspect(from) {
   from = String(from || "").trim();
   if (!from) throw new Error("Give a folder or a git URL.");
+  if (/^(http|git):\/\//i.test(from)) throw new Error("Use the https link. A plain http one can be changed on its way to you.");
   const stage = path.join(dir, ".stage", store.newId());
   fs.mkdirSync(path.dirname(stage), { recursive: true });
   try {
     if (/^(https?:\/\/|git@|ssh:\/\/|file:\/\/)/.test(from) || from.endsWith(".git")) {
       if (from.startsWith("-") || /\s/.test(from)) throw new Error("That doesn't look like a git URL.");
-      await run("git", ["-c", "protocol.ext.allow=never", "clone", "--depth", "1", "--", from, stage]).catch((err) => {
+      await run("git", ["-c", "protocol.allow=never", ...["https", "ssh", "file"].flatMap((p) => ["-c", `protocol.${p}.allow=always`]), "clone", "--depth", "1", "--", from, stage]).catch((err) => {
         throw new Error(`Couldn't clone it: ${err.message}`);
       });
     } else {
