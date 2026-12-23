@@ -103,7 +103,7 @@ export function openai(secret, baseURL, plan) {
     return Object.keys(m).every((k) => ["role", "content"].includes(k)) && m.role !== "tool" && (typeof m.content === "string" || !!m.content?.every((b) => /^(input_|output_|refusal)/.test(b.type)));
   }
 
-  async function ask({ model, system, text, max = 16, schema }) {
+  async function ask({ model, system, text, max = 16, schema, signal }) {
     if (plan) {
       const client = await connect();
       const body = { model, instructions: system, input: [{ role: "user", content: text }], store: false, stream: true };
@@ -111,11 +111,11 @@ export function openai(secret, baseURL, plan) {
       if (quick.get(model) !== "off") body.reasoning = { effort: quick.get(model) || "none" };
       let stream;
       try {
-        stream = await client.responses.create(body);
+        stream = await client.responses.create(body, { signal });
       } catch (err) {
         if (!body.reasoning || !(badEffort(err) || (err instanceof OpenAI.BadRequestError && /reasoning/i.test(err.message)))) throw err;
         quick.set(model, { none: "minimal", minimal: "low" }[body.reasoning.effort] || "off");
-        return ask({ model, system, text, max, schema });
+        return ask({ model, system, text, max, schema, signal });
       }
       let out = "";
       let usage = {};
@@ -131,12 +131,12 @@ export function openai(secret, baseURL, plan) {
     if (!noReasoning.has(model) && quick.get(model) !== "off") body.reasoning = { effort: quick.get(model) || "minimal" };
     let res;
     try {
-      res = await made.responses.create(body);
+      res = await made.responses.create(body, { signal });
     } catch (err) {
       if (!(err instanceof OpenAI.BadRequestError) || !body.reasoning) throw err;
       // dropping reasoning left the model on medium and the router's answer could run out of tokens
       quick.set(model, (badEffort(err) && !/unsupported parameter/i.test(err.message) && { none: "minimal", minimal: "low" }[body.reasoning.effort]) || "off");
-      return ask({ model, system, text, max, schema });
+      return ask({ model, system, text, max, schema, signal });
     }
     return { text: res.output_text || "", usage: tally(res.usage) };
   }

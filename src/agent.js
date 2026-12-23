@@ -773,36 +773,49 @@ export function shorten(history, upto) {
 }
 
 // summary
-const LONG = 400000;
-const KEEP = 100000;
+const LONG = 200000;
+const KEEP = 60000;
 const skip = (k, v) => (["data", "image_url", "file_data", "signature", "encrypted_content", "inlineData", "images"].includes(k) ? undefined : v);
 const weigh = (list) => JSON.stringify(list, skip).length;
-const mine = (m) => m.role === "assistant" || m.role === "model" || (m.type && m.type !== "function_call_output");
+const mine = (m) => m.role === "assistant" || m.role === "model" || (!!m.type && m.type !== "function_call_output");
 
-export async function compact(r, api, key, long = LONG, keep = KEEP) {
+export async function compact(r, api, key, long = LONG, keep = KEEP, signal) {
   const h = r.history;
-  if (["ollama", "test"].includes(key.provider) || key.app || weigh(h) < long) return false;
+  if (["ollama", "test"].includes(key.provider) || key.app) return false;
+  const each = h.map(weigh);
+  const all = each.reduce((a, b) => a + b, 0);
+  // a summary that failed was asked for again on every step
+  if (all < Math.max(long, r.sumAt || 0)) return false;
   let cut = 0;
+  let left = all;
+  let gone = 0;
   for (let j = 1; j < h.length; j++) {
+    left -= each[j - 1];
     if (!mine(h[j]) || mine(h[j - 1])) continue;
     cut = j;
-    if (weigh(h.slice(j)) <= keep) break;
+    gone = all - left;
+    if (left <= keep) break;
   }
-  if (!cut) return false;
-  const old = h.slice(0, cut).map((m) => JSON.stringify(m, skip)).join("\n").slice(-200000);
+  r.sumAt = all * 1.25;
+  if (!cut || gone < all / 4) return false;
+  let old = h.slice(0, cut).map((m) => JSON.stringify(m, skip)).join("\n");
+  // the start holds the last summary so the end alone made it forget everything before that
+  if (old.length > long) old = `${old.slice(0, long / 4)}\n[...]\n${old.slice(-long * 0.75)}`;
   const sent = { system: 330, chat: old.length };
   const end = await turn(r, key, [r.data.model], sent);
   if (!end) return false;
   const res = await api.ask({
     model: r.data.model,
-    system: "You are summarizing the start of your own long chat so you can keep working after it is cut. Write it for yourself. Keep what the user asked for and every decision, the names of files, commands and people, what is done, what is left, and anything you promised. Quote the newest request word for word. Plain text, no preamble.",
+    system: "You are summarizing the start of your own long chat so you can keep working after it is cut. Write it for yourself. Keep what the user asked for and every decision, the names of files, commands and people, what is done, what is left, and anything you promised. If it starts with an older summary, keep what still matters from it. Quote the newest request word for word. Plain text, no preamble.",
     text: old,
     max: 8000,
+    signal,
   }).then((x) => {
     count(key, r.data.model, x.usage, r, null, "summary", sent, x.text.length);
     return x;
   }).finally(end);
   if (!res.text.trim()) return false;
+  r.sumAt = 0;
   const head = [];
   api.addUser(head, `[summary] Older messages were cut to keep this chat under your limit. Your summary of them:\n\n${res.text.trim()}`);
   h.splice(0, cut, ...head);

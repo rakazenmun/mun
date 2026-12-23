@@ -91,8 +91,8 @@ export function anthropic(secret, baseURL) {
     history.push({ role: "assistant", content: [...(text ? [{ type: "text", text }] : []), ...calls.map((c) => ({ type: "tool_use", ...c }))] });
   }
 
-  async function ask({ model, system, text, max = 16 }) {
-    const msg = await client.messages.create({ model, max_tokens: max, system, messages: [{ role: "user", content: text }] });
+  async function ask({ model, system, text, max = 16, signal }) {
+    const msg = await client.messages.create({ model, max_tokens: max, system, messages: [{ role: "user", content: text }] }, { signal });
     const u = msg.usage || {};
     return { text: msg.content.filter((b) => b.type === "text").map((b) => b.text).join(""), usage: { input: u.input_tokens || 0, output: u.output_tokens || 0 } };
   }

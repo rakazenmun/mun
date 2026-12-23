@@ -96,8 +96,8 @@ export function gemini(secret, baseURL) {
     history.push({ role: "model", parts: [...(text ? [{ text }] : []), ...calls.map((c) => ({ functionCall: { id: c.id, name: c.name, args: c.input } }))] });
   }
 
-  async function ask({ model, system, text, max = 16, schema }) {
-    const config = { systemInstruction: system, maxOutputTokens: max, thinkingConfig: { thinkingBudget: 0 } };
+  async function ask({ model, system, text, max = 16, schema, signal }) {
+    const config = { systemInstruction: system, maxOutputTokens: max, thinkingConfig: { thinkingBudget: 0 }, abortSignal: signal };
     if (schema) Object.assign(config, { responseMimeType: "application/json", responseJsonSchema: schema });
     let res;
     try {
