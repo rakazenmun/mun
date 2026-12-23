@@ -27,7 +27,7 @@ const due = (r) => r.inbox.some((m) => m.from === "user" || m.hop <= MAX_HOP);
 const runners = new Map();
 const holds = new Map();
 const talk = {};
-let hook = null;
+const hooks = [];
 
 // runner
 function load(file, fallback) {
@@ -106,9 +106,14 @@ export function get(id) {
 
 const pid = (r) => r.data.project || "main";
 
+// a racer spends from the agent it stands in for
+const payer = (r) => (r.data.as && runners.get(r.data.as)) || r;
+
 function members(p) {
   return [...runners.values()].filter((x) => pid(x) === p);
 }
+
+const crew = (p) => [...runners.values()].filter((x) => pid(payer(x)) === p);
 
 function lead(p) {
   const all = members(p);
@@ -117,7 +122,7 @@ function lead(p) {
 
 export function summary(r) {
   const key = store.getKey(r.data.keyId);
-  return { ...r.data, lead: lead(pid(r)) === r, paused: !!r.paused, provider: key?.provider, keyLabel: key?.label, status: r.status, held: box.holding(r.data.id), last: r.last, queued: r.inbox.length, until: r.until || 0, spent: r.spend.total };
+  return { ...r.data, lead: lead(pid(r)) === r, paused: !!r.paused, provider: key?.provider, keyLabel: key?.label, status: r.status, line: !!r.line, held: box.holding(r.data.id), last: r.last, queued: r.inbox.length, until: r.until || 0, spent: r.spend.total };
 }
 
 function sendAll() {
@@ -125,7 +130,7 @@ function sendAll() {
 }
 
 export function all() {
-  return [...runners.values()].map(summary);
+  return [...runners.values()].filter((r) => !r.data.race).map(summary);
 }
 
 function setStatus(r, status) {
@@ -275,7 +280,13 @@ function count(key, model, usage, r, main, kind, sent, said) {
   }
   safe(() => keep(r, "spend.json", r.spend));
   send({ op: "spend", agentId: r.data.id, spend: r.spend });
-  near(r);
+  const p = payer(r);
+  if (p !== r) {
+    add(p.spend.total, u);
+    safe(() => keep(p, "spend.json", p.spend));
+    send({ op: "spend", agentId: p.data.id, spend: p.spend });
+  }
+  near(p);
 }
 
 // budgets
@@ -299,15 +310,16 @@ async function turn(r, key, models, sent, wait = () => {}) {
   const last = r.calls.findLast((c) => c.kind === "step");
   const guess = { input: Math.max(tokens(sent, 0).input, last?.input || 0), output: last?.output || 1000 };
   const call = { cost: Math.max(...models.map((m) => cost(key.provider, m, guess))) };
+  const p = payer(r);
   while (true) {
     await wait();
-    if (over(r) || r.abort?.signal.aborted) return null;
-    if (!tight(r, call.cost)) break;
+    if (over(p) || r.abort?.signal.aborted) return null;
+    if (!tight(p, call.cost)) break;
     await new Promise((done) => waiters.push(done));
   }
-  r.flying.add(call);
+  p.flying.add(call);
   return () => {
-    r.flying.delete(call);
+    p.flying.delete(call);
     land();
   };
 }
@@ -350,7 +362,7 @@ function block(r, why) {
 }
 
 export function unblock(p) {
-  for (const r of members(p)) if (r.status === "budget" && !over(r)) {
+  for (const r of crew(p)) if (r.status === "budget" && !over(payer(r))) {
     setStatus(r, "idle");
     if (due(r) || r.again) wake(r);
   }
@@ -378,12 +390,14 @@ function hold(key, model, until) {
   }, until - Date.now()).unref();
 }
 
+const shared = new Set(["make_agent", "list_tasks", "add_task", "update_task", "remember", "forget"]);
+
 function toolsFor(r) {
-  const names = ["user", "everyone", ...members(pid(r)).filter((x) => x !== r).map((x) => x.data.name)];
+  const names = r.data.race ? ["user"] : ["user", "everyone", ...members(pid(r)).filter((x) => x !== r).map((x) => x.data.name)];
   return tools
     .filter((t) => t.name !== "computer" || (r.data.screen && box.on()))
     .filter((t) => t.name !== "show_plan" || r.data.plan)
-    .filter((t) => t.name !== "make_agent" || lead(pid(r)) === r)
+    .filter((t) => (r.data.race ? !shared.has(t.name) : t.name !== "make_agent" || lead(pid(r)) === r))
     .map((t) => (t.name === "send_message" ? { ...t, params: { ...t.params, properties: { ...t.params.properties, to: { type: "string", enum: names } } } } : t))
     .map((t) => (t.name === "run_command" ? command(r, t) : t))
     .concat(mcp.toolsFor(r.data.mcp), plugins.tools(r.data));
@@ -408,7 +422,7 @@ function who(name, p) {
 const taken = (name, p) => who(name, p) || String(name).trim().toLowerCase() === "mun";
 
 export function onPost(fn) {
-  hook = fn;
+  hooks.push(fn);
 }
 
 export function tell(id, text, extra = {}) {
@@ -424,8 +438,10 @@ export function post({ from, to, text, hop = 0, room = false, files = [], projec
   if (target === from && !["user", "everyone"].includes(target)) return null;
   each = each && from === "user" && target === "everyone";
   if (from === "user") talk[project] = 0;
-  const took = hook?.({ from, to: target, text: String(text), files, project, all: each });
-  if (took) return took;
+  for (const hook of hooks) {
+    const took = hook({ from, to: target, text: String(text), files, project, all: each });
+    if (took) return took;
+  }
   const msg = { id: store.newId(), from, to: target, text: String(text), hop, at: Date.now(), room: room || target === "everyone", project };
   if (each) Object.assign(msg, { all: true, ask: members(project).map((r) => r.data.name) });
   if (re) msg.re = re;
@@ -784,7 +800,8 @@ export async function compact(r, api, key, long = LONG, keep = KEEP) {
 }
 
 function memo(r) {
-  const list = notes(r);
+  const list = notes(payer(r));
+  if (r.data.race) return list.length && `Notes from your memory:\n${list.map((n) => `- ${n}`).join("\n")}`;
   if (!list.length) return "Your memory is empty. Use remember to keep a short note that should outlast this chat, like the user's preferences or where things are.";
   return `Your memory notes, kept even when the chat is cleared. Use remember to add one and forget to drop one by number.\n${list.map((n, i) => `${i + 1}. ${n}`).join("\n")}`;
 }
@@ -804,7 +821,8 @@ export function systemPrompt(r) {
       : `Messages reach you as [chat] lines, with a message's later lines indented. To answer, call the send_message tool with to set to 'user' for the person using mun, an agent's name for that agent, or 'everyone'. Calling only send_message ends your turn, so call it once your work is done or when you need an answer, and stop there. If the user wrote to you and you end with plain text without calling a tool, that text goes to them. Don't start a message with [chat].`,
     app && `You run inside mun through ${app}. Your only tools are mun's: they read and write files, run commands and reach the web for you, and ask the user when they have to. Use run_command to search files.`,
     `Do the work with tool calls. A command, file or tool call written in your text does nothing. Count and do math on file contents with a command, not in your head. Long results from earlier messages get cut down, so run the tool again before you answer from one.`,
-    `The user keeps a task board. A task for you arrives as a chat message with its id. Move it to doing with update_task when you start and to done when you finish. Use add_task to hand work to another agent and list_tasks to see the board.`,
+    a.race && "Nobody can answer questions during this job, so when something is unclear, pick a sensible option and say which one. When you're done, send the user a short message that says what you did.",
+    !a.race && `The user keeps a task board. A task for you arrives as a chat message with its id. Move it to doing with update_task when you start and to done when you finish. Use add_task to hand work to another agent and list_tasks to see the board.`,
     `Write messages people can skim: lead with the point, then short paragraphs or a markdown list. Give each assignment its own list item that starts with the agent's name in bold. Put paths, file names, commands and formulas in backticks. Put a rule or warning on its own line at the end.`,
     `The user watches you live. You can say in a sentence what you are doing and why, but make the tool call in the same reply, because text alone ends your turn. Keep messages short.`,
     a.git && `Your folder is your own copy of a git repo, on the branch ${a.git.branch}. mun commits your changes after each step, so don't commit, switch branches or push yourself. The user merges your branch into ${a.git.base} when they're happy with it.`,
@@ -1033,7 +1051,7 @@ export async function wake(r) {
     r.until = until;
     return setStatus(r, "limit");
   }
-  const why = over(r);
+  const why = over(payer(r));
   if (why) return block(r, why);
   const api = provider(key);
   if (adopt(r, api)) safe(() => saveHistory(r));
@@ -1057,6 +1075,10 @@ export async function wake(r) {
   let results = [];
 
   const on = (kind, text) => {
+    if (kind === "line") {
+      r.line = text;
+      return setStatus(r, r.status);
+    }
     heard = (heard || 0) + (text?.length || 0);
     if (kind === "break" || (open && open.type !== kind)) {
       if (open) {
@@ -1077,6 +1099,7 @@ export async function wake(r) {
   const ctx = {
     signal,
     ask: async (req) => {
+      if (req.kind === "path" && r.data.off?.some((d) => store.within(d, req.target))) throw new Error("That folder is off limits for this job. Your own folder already has a copy of every file, so work there.");
       const entry = { kind: "ask", what: req.kind, target: req.target, reason: req.reason || "" };
       if (r.data.full) {
         log(r, { ...entry, answer: "allowed, full access" });
@@ -1135,7 +1158,7 @@ export async function wake(r) {
       let misses = 0;
       for (let i = 0; i < MAX_STEPS; i++) {
         await wait();
-        capped = over(r);
+        capped = over(payer(r));
         if (capped) {
           r.again = true;
           saveHistory(r);
@@ -1329,7 +1352,7 @@ export async function wake(r) {
       }
       addEvent(r, { type: "error", text: clean(why.line), fix: clean(why.fix), until: why.until, raw: clean(why.raw) });
       log(r, { kind: "error", text: clean(why.line), output: clean(why.raw) });
-      if (r.asker === "user" && !why.until) warn(pid(r), `${r.data.name} stopped. ${clean(why.line)}${why.fix ? ` ${clean(why.fix)}` : ""}`);
+      if (r.asker === "user" && !why.until && !r.data.race) warn(pid(r), `${r.data.name} stopped. ${clean(why.line)}${why.fix ? ` ${clean(why.fix)}` : ""}`);
       if (why.until) {
         hold(key, r.data.model, why.until);
         r.until = why.until;
@@ -1414,6 +1437,14 @@ export function create(input) {
   return summary(r);
 }
 
+export function racer(id, race, folder, off) {
+  const { keyId, name, model, cheap, role, full, think, plan, mcp } = runners.get(id).data;
+  const a = store.addAgent({ keyId, name, model, cheap, role, full, think, plan, mcp, folder, project: `race-${store.newId()}` });
+  const r = make(Object.assign(a, { as: id, race, off }));
+  store.updateAgent(a.id, {});
+  return r;
+}
+
 export function edit(id, patch) {
   const r = runners.get(id);
   const clean = {};
@@ -1491,7 +1522,7 @@ export function dropProject(id) {
 }
 
 export function every(p, act) {
-  for (const r of members(p)) {
+  for (const r of crew(p)) {
     if (act === "pause" && (r.running || r.inbox.length)) pause(r.data.id);
     if (act === "resume" && r.paused) resume(r.data.id);
     if (act === "stop") stop(r.data.id);

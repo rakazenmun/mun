@@ -14,13 +14,13 @@ function covered(rule, kind, target, act) {
 }
 
 export function allowed(agent, kind, target, act) {
-  return store.rulesFor(agent.id).some((r) => covered(r, kind, target, act));
+  return store.rulesFor(agent.as || agent.id).some((r) => covered(r, kind, target, act));
 }
 
 export function ask(agent, { kind, target, act, reason, detail }) {
-  const req = { id: store.newId(), agentId: agent.id, agent: agent.name, kind, target, act, reason: reason || "", detail: detail || "", at: Date.now() };
+  const req = { id: store.newId(), agentId: agent.id, ...(agent.race && { race: agent.race }), agent: agent.name, kind, target, act, reason: reason || "", detail: detail || "", at: Date.now() };
   return new Promise((resolve) => {
-    pending.set(req.id, { req, resolve });
+    pending.set(req.id, { req, resolve, keep: agent.as || agent.id });
     send({ op: "request", request: req });
   });
 }
@@ -31,7 +31,7 @@ export function answer(id, choice, note) {
   if (!item) return false;
   pending.delete(id);
   const { req, resolve } = item;
-  if (choice === "always") store.addRule(req.agentId, { kind: req.kind, target: req.target, ...(req.act && { act: req.act }), at: Date.now() });
+  if (choice === "always") store.addRule(item.keep, { kind: req.kind, target: req.target, ...(req.act && { act: req.act }), at: Date.now() });
   const why = choice === "deny" ? clean(note).replace(/\s+/g, " ").trim().slice(0, 500) : "";
   send({ op: "answered", id, choice, ...(why && { why }) });
   resolve({ choice, why });
