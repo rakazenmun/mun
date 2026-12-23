@@ -33,6 +33,14 @@ export function write(file, text, mode = 0o600) {
   fs.renameSync(tmp, file);
 }
 
+// logs only ever grew, and mun reads them whole
+const FAT = 20e6;
+
+export function thin(file, lines) {
+  if ((fs.statSync(file, { throwIfNoEntry: false })?.size || 0) < FAT) return;
+  write(file, fs.readFileSync(file, "utf8").split("\n").filter(Boolean).slice(-lines).join("\n") + "\n");
+}
+
 export function load(name, fallback) {
   return read(path.join(home, name), fallback);
 }
@@ -191,6 +199,7 @@ export function getUpload(id) {
 // router
 export function addRoute(entry) {
   fs.appendFileSync(path.join(home, "router.jsonl"), JSON.stringify(entry) + "\n");
+  thin(path.join(home, "router.jsonl"), 500);
 }
 
 export function listRoutes() {

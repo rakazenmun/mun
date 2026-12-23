@@ -57,6 +57,7 @@ const keep = (r, name, data) => store.write(path.join(r.dir, name), JSON.stringi
 
 function make(data) {
   const dir = store.agentDir(data.id);
+  for (const [name, lines] of [["events.jsonl", 3000], ["log.jsonl", 3000]]) safe(() => store.thin(path.join(dir, name), lines));
   const all = events(path.join(dir, "events.jsonl"), 800);
   const shown = all.slice(-400);
   for (const e of shown) if (e.type === "thinking" && !e.end) Object.assign(e, { end: e.at, cut: true });
@@ -173,6 +174,9 @@ function addEvent(r, ev, open = false) {
   ev.agentId = r.data.id;
   r.events.push(ev);
   if (r.events.length > 600) r.events.splice(0, r.events.length - 600);
+  // hundreds of whole files in memory made the agent's page tens of MB
+  const old = r.events.at(-40);
+  if (old?.output?.length > 4000 && !["running", "waiting"].includes(old.status)) old.output = old.output.slice(0, 4000) + "…";
   if (!open) persist(r, ev);
   send({ op: "event", event: ev });
   return ev;
