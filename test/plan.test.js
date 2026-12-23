@@ -89,6 +89,26 @@ test("the lead can make a helper agent for a job", async () => {
   assert.ok(tools.some((t) => t.includes("make_agent")));
 });
 
+test("a lead that tries to make an agent it already has is sent to that agent", async () => {
+  const key = await api("POST", "/api/keys", { provider: "anthropic", label: "four", secret: "sk-ant-test-888321" });
+  const proj = await api("POST", "/api/projects", { name: "Same" });
+  const lead = await api("POST", "/api/agents", { keyId: key.id, name: "Lee", model: "claude-test", project: proj.id });
+  await api("POST", "/api/agents", { keyId: key.id, name: "Coder", model: "claude-test", project: proj.id });
+  const job = { role: "Writes code.", job: "Write hello.py." };
+  mock.queue.by.Lee = [[{ tool: "make_agent", input: { name: "coder", ...job } }], [{ tool: "make_agent", input: { name: "Lee", ...job } }], [{ tool: "send_message", input: { to: "Coder", text: "Write hello.py." } }]];
+  mock.queue.by.Coder = [[{ tool: "send_message", input: { to: "user", text: "Done." } }]];
+  await api("POST", "/api/chat", { to: "Lee", text: "write hello.py", project: proj.id });
+  const said = () => api("GET", "/api/state").then((s) => s.chat.filter((m) => m.project === proj.id).map((m) => `${m.from}>${m.to}: ${m.text}`));
+  await until(async () => (await said()).includes("Coder>user: Done."));
+  const state = await api("GET", "/api/state");
+  assert.equal(state.requests.length, 0);
+  assert.equal(state.agents.filter((a) => a.project === proj.id).length, 2);
+  const rows = (await api("GET", `/api/agents/${lead.id}`)).events.filter((e) => e.type === "tool");
+  assert.match(rows[0].output, /^Coder is already here\. Give it the job with send_message, to 'Coder'\./);
+  assert.equal(rows[1].output, "The name 'Lee' is taken.");
+  assert.ok((await said()).includes("Lee>Coder: Write hello.py."));
+});
+
 test("a helper that ends its job with plain text still answers the lead, and only once", async () => {
   const key = await api("POST", "/api/keys", { provider: "anthropic", label: "three", secret: "sk-ant-test-777321" });
   const proj = await api("POST", "/api/projects", { name: "Plain" });
