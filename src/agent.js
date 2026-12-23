@@ -133,8 +133,11 @@ export function all() {
   return [...runners.values()].filter((r) => !r.data.race).map(summary);
 }
 
+const gone = (r) => runners.get(r.data.id) !== r;
+
 function setStatus(r, status) {
   r.status = status;
+  if (gone(r)) return;
   send({ op: "agent", agent: summary(r) });
 }
 
@@ -168,6 +171,7 @@ function addEvent(r, ev, open = false) {
 }
 
 function updateEvent(r, ev, done = true) {
+  if (!r.events.includes(ev)) return;
   send({ op: "event", event: ev });
   if (done) persist(r, ev);
 }
@@ -1061,6 +1065,7 @@ export async function wake(r) {
   r.running = true;
   safe(() => fs.writeFileSync(path.join(r.dir, "working"), ""));
   r.room = false;
+  const feed = r.events;
   r.abort = new AbortController();
   const signal = r.abort.signal;
   const wait = async () => {
@@ -1143,6 +1148,7 @@ export async function wake(r) {
 
   setStatus(r, "working");
   let capped = null;
+  let moved = false;
   try {
     run: while ((r.again || due(r)) && !signal.aborted) {
       if (due(r)) {
@@ -1315,7 +1321,8 @@ export async function wake(r) {
         waiting = [];
         failed = results.some((x) => x.isError);
         misses = results.some((x) => x.isError && x.name === "send_message") ? misses + 1 : 0;
-        api.addResults(r.history, results);
+        if (r.events === feed) api.addResults(r.history, results);
+        if (signal.aborted) throw new Error("Stopped.");
         if (misses > 1) {
           addEvent(r, { type: "error", text: `${r.data.name} failed to send a message twice in a row, so it stopped. Try again or pick a stronger model.` });
           break;
@@ -1337,6 +1344,8 @@ export async function wake(r) {
     if (capped) block(r, capped);
     else setStatus(r, "idle");
   } catch (err) {
+    // Clear empties the chat before the run is over and a late tool result with no call broke every message after it
+    if (r.events !== feed || gone(r)) return;
     if (open) updateEvent(r, Object.assign(open, { end: Date.now(), cut: true }));
     const got = new Set(results.map((x) => x.id));
     if (waiting.length) api.addResults(r.history, [...results, ...waiting.filter((c) => !got.has(c.id)).map((c) => ({ id: c.id, name: c.name, output: "Stopped before this ran.", isError: true }))]);
@@ -1362,12 +1371,15 @@ export async function wake(r) {
     }
   } finally {
     r.running = false;
-    fs.rmSync(path.join(r.dir, "working"), { force: true });
     r.abort = null;
+    if (gone(r)) return wipe(r);
+    fs.rmSync(path.join(r.dir, "working"), { force: true });
     r.run.end = Date.now();
     if (!r.run.steps) r.spend.runs.pop();
     safe(() => keep(r, "spend.json", r.spend));
     send({ op: "spend", agentId: r.data.id, spend: r.spend });
+    if (moved && !signal.aborted) wake(r);
+    if (signal.aborted) due(r) ? wake(r) : setStatus(r, r.paused ? "paused" : "idle");
   }
 }
 
@@ -1477,12 +1489,18 @@ export function edit(id, patch) {
   return summary(r);
 }
 
+function wipe(r) {
+  fs.rm(r.dir, { recursive: true, force: true, maxRetries: 5 }, () => {});
+}
+
 export function remove(id) {
+  const r = runners.get(id);
   stop(id);
-  if (runners.get(id)?.data.git) git.drop(runners.get(id).data);
+  if (r?.data.git) git.drop(r.data);
   box.remove(id).catch(() => {});
   runners.delete(id);
   store.removeAgent(id);
+  if (r && !r.running) wipe(r);
   send({ op: "removed", agentId: id });
   sendAll();
 }
