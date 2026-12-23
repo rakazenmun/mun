@@ -117,7 +117,7 @@ test("Copy on a code block copies the code", async () => {
   await code.hover();
   await code.locator(".copy").click();
   await code.locator(".copy", { hasText: "Copied" }).waitFor();
-  assert.equal(await app.evaluate(({ clipboard }) => clipboard.readText()), "const a = 1;\nconst b = 2;");
+  assert.equal((await app.evaluate(({ clipboard }) => clipboard.readText())).replaceAll("\r\n", "\n"), "const a = 1;\nconst b = 2;");
 });
 
 test("a tool call outside the folder waits for the permission prompt", async () => {
