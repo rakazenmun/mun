@@ -257,6 +257,15 @@ main { overflow-y: auto; height: 100vh; }
 .ev-tool.waiting .r { color: var(--orange-ink); }
 .ev-tool.running .r { color: var(--green-ink); }
 .ev-tool pre { margin: 0; padding: 10px 12px; border-top: var(--border-w) solid var(--line); max-height: 280px; overflow: auto; font: calc(12px * var(--text))/1.5 var(--mono); white-space: pre-wrap; color: var(--ink2); }
+.ev-ask { background: var(--card); border: var(--border-w) solid var(--line); border-left: 3px solid var(--green); border-radius: calc(10px * var(--round)); padding: 10px 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.ev-ask .line { display: flex; justify-content: space-between; gap: 12px; }
+.ev-ask .line b { font-weight: 600; }
+.ev-ask .r { flex: none; font-size: calc(12px * var(--text)); color: var(--green-ink); }
+.ev-ask .mono { font-size: calc(13px * var(--text)); white-space: pre-wrap; margin-top: 3px; }
+.ev-ask .md { margin-top: 6px; }
+.ev-ask .sub { color: var(--ink2); font-size: calc(12.5px * var(--text)); margin-top: 3px; }
+.ev-ask.no { border-left-color: var(--red); }
+.ev-ask.no .r { color: var(--red-ink); }
 .ev-msg { align-self: flex-start; max-width: min(78%, 680px); }
 .ev-msg.mine { align-self: flex-end; }
 .ev-msg .who b { font-weight: 600; }
@@ -585,7 +594,7 @@ img.full { max-width: 100%; max-height: 70vh; border-radius: calc(10px * var(--r
 .feed.replay { padding-bottom: 40px; }
 .feed.replay > * { opacity: 0.85; transition: opacity calc(0.2s * var(--speed)); }
 .feed.replay > .now { opacity: 1; }
-.feed.replay > .ev-msg.now, .feed.replay > .ev-tool.now, .feed.replay > .ev-think.now { outline: 2px solid color-mix(in srgb, var(--blue) 45%, transparent); outline-offset: 3px; border-radius: calc(10px * var(--round)); }
+.feed.replay > .ev-msg.now, .feed.replay > .ev-ask.now, .feed.replay > .ev-tool.now, .feed.replay > .ev-think.now { outline: 2px solid color-mix(in srgb, var(--blue) 45%, transparent); outline-offset: 3px; border-radius: calc(10px * var(--round)); }
 .veil[data-pal] { place-items: start center; padding-top: 14vh; background: rgba(0, 0, 0, 0.18); }
 .pal { width: min(560px, 92vw); background: color-mix(in srgb, var(--card) 92%, transparent); backdrop-filter: saturate(180%) blur(calc(var(--blur) * 1.2)); -webkit-backdrop-filter: saturate(180%) blur(calc(var(--blur) * 1.2)); border: var(--border-w) solid var(--line); border-radius: calc(14px * var(--round)); box-shadow: 0 24px 70px rgba(0, 0, 0, 0.28); overflow: hidden; animation: rise calc(0.16s * var(--speed)) ease-out; }
 .pal input { width: 100%; border: 0; border-bottom: var(--border-w) solid var(--line); background: transparent; color: var(--ink); font: inherit; font-size: calc(17px * var(--text)); padding: 15px 18px; outline: none; }

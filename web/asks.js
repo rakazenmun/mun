@@ -1,0 +1,30 @@
+import { md } from "./md.js";
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+export function askLine(r) {
+  if (r.kind === "web") return `wants to reach ${r.target}`;
+  if (r.kind === "command") return r.act ? "wants to run a command on this computer" : "wants to run a command";
+  if (r.kind === "plan") return "has a plan for you to check";
+  if (["mcp", "plugin"].includes(r.kind)) return `wants to use ${r.target}`;
+  if (r.kind === "text") return `wrote a ${r.target} call in its text`;
+  if (r.kind === "helper") return `wants to make a helper called ${r.detail}`;
+  if (r.kind === "open") return `wants to open ${r.detail?.split("\n").length === 1 ? "a link" : "links"} in your browser`;
+  return `wants to ${r.detail || "use a path"} outside its folder`;
+}
+
+export function askParts(e) {
+  return {
+    line: askLine(e),
+    what: ["path", "command", "open"].includes(e.kind) ? e.target : "",
+    plan: e.kind === "plan" ? e.detail : "",
+    more: [e.reason && `Reason: ${e.reason}`, e.why && `${e.kind === "plan" ? "Change" : "Denied because"}: ${e.why}`].filter(Boolean),
+    answer: e.answer[0].toUpperCase() + e.answer.slice(1),
+    no: ["denied", "not yet", "stopped"].includes(e.answer),
+  };
+}
+
+export function askHtml(e, name) {
+  const p = askParts(e);
+  return `<div class="ev-ask${p.no ? " no" : ""}"><div class="line"><span><b>${esc(name)}</b> ${esc(p.line)}</span><span class="r">${esc(p.answer)}</span></div>${p.what ? `<div class="mono">${esc(p.what)}</div>` : ""}${p.plan ? `<div class="md">${md(p.plan)}</div>` : ""}${p.more.map((m) => `<div class="sub">${esc(m)}</div>`).join("")}</div>`;
+}

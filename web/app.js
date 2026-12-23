@@ -1,6 +1,7 @@
 import { md as mark, shade, mentionAt, mentionList, putMention } from "./md.js";
 import { makeGif } from "./reel.js";
 import { asking, openAsk, closeAsk, focusAsk } from "./ask.js";
+import { askLine, askHtml } from "./asks.js";
 const token = document.querySelector('meta[name="mun-token"]').content;
 const main = document.getElementById("main");
 const sheet = document.getElementById("sheet");
@@ -359,6 +360,7 @@ function eventHtml(e, me = agentById(app.live?.id)?.name || "") {
     return `<details class="ev-think ${e.end ? "" : "live"}" data-n="${e.n}"><summary>${e.cut ? "Stopped thinking" : e.end ? `Thought for ${secs}s` : "Thinking"}</summary><div class="body md">${md(e.text)}</div></details>`;
   }
   if (e.type === "text") return `<div class="ev-text md" data-n="${e.n}">${md(e.text)}</div>`;
+  if (e.type === "ask") return askHtml(e, nick(me));
   if (e.type === "tool") {
     const r = e.status === "done" && e.note ? e.note : results[e.status] || e.status;
     const wait = e.status === "running" && ["computer", "run_command"].includes(e.name) && app.settings.boxes ? `<div class="box-wait">${setting(app.box) ? boxBar(app.box) : ""}</div>` : "";
@@ -858,7 +860,7 @@ function logHtml(e) {
   let what = e.text || "";
   let r = "";
   if (e.kind === "tool") [kind, what, r] = [verb(e.tool), e.target, e.status];
-  if (e.kind === "ask") [kind, what, r] = [`asked: ${asks[e.what]}`, e.target, e.answer];
+  if (e.kind === "ask") [kind, what, r] = [`asked: ${asks[e.what] || e.what}`, e.target, e.answer];
   if (e.kind === "msg") kind = e.dir === "out" ? `to ${nick(e.to)}` : `from ${nick(e.from)}`;
   if (e.kind === "skip") kind = "stayed quiet";
   if (e.kind === "join") kind = "stepped in";
@@ -2168,17 +2170,6 @@ function showErr(text, form) {
   if (!e) return toast(text);
   e.textContent = text;
   e.hidden = false;
-}
-
-function askLine(r) {
-  if (r.kind === "web") return `wants to reach ${r.target}`;
-  if (r.kind === "command") return r.act ? "wants to run a command on this computer" : "wants to run a command";
-  if (r.kind === "plan") return "has a plan for you to check";
-  if (r.kind === "mcp") return `wants to use ${r.target}`;
-  if (r.kind === "text") return `wrote a ${r.target} call in its text`;
-  if (r.kind === "helper") return `wants to make a helper called ${r.detail}`;
-  if (r.kind === "open") return `wants to open ${r.detail.split("\n").length === 1 ? "a link" : "links"} in your browser`;
-  return `wants to ${r.detail || "use"} outside its folder`;
 }
 
 const whyField = (label) => `<label for="ask-why">${label}</label><input id="ask-why" maxlength="500" autocomplete="off" placeholder="Optional">`;
