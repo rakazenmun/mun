@@ -8,6 +8,7 @@ import { diff } from "./diff.js";
 export const KEEP = 200;
 export const BIG = 10e6;
 export const MANY = 2000;
+export const SPACE = 500e6;
 
 function where(id) {
   const dir = path.join(agentDir(id), "undo");
@@ -29,34 +30,69 @@ function save(id, changes) {
   fs.renameSync(file + ".tmp", file);
 }
 
+const seen = new Map();
+const same = (a, b) => ["size", "mtimeMs", "ctimeMs", "ino"].every((k) => a[k] === b[k]);
+
+// a file mun can't read or that vanished mid look made every command fail
 function look(full, id) {
-  const stat = fs.lstatSync(full, { throwIfNoEntry: false });
-  if (!stat) return null;
-  if (stat.isDirectory()) return "dir";
-  if (!stat.isFile() || stat.size > BIG) return "big";
-  const data = fs.readFileSync(full);
-  const sha = crypto.createHash("sha256").update(data).digest("hex");
-  if (id) {
-    const blob = path.join(where(id), "blobs", sha);
-    if (!fs.existsSync(blob)) {
-      fs.writeFileSync(blob + ".tmp", data, { mode: 0o600 });
-      fs.renameSync(blob + ".tmp", blob);
+  try {
+    const stat = fs.lstatSync(full, { throwIfNoEntry: false });
+    if (!stat) return null;
+    if (stat.isDirectory()) return "dir";
+    if (!stat.isFile() || stat.size > BIG) return "big";
+    const old = seen.get(full);
+    // a file changed in the same moment it was read can keep its time and size
+    if (old && same(old.stat, stat) && stat.mtimeMs < old.at - 2500 && (!id || fs.existsSync(path.join(where(id), "blobs", old.sha)))) return old.sha;
+    const data = fs.readFileSync(full);
+    const sha = crypto.createHash("sha256").update(data).digest("hex");
+    seen.set(full, { stat, sha, at: Date.now() });
+    if (id) {
+      const blob = path.join(where(id), "blobs", sha);
+      if (!fs.existsSync(blob)) {
+        fs.writeFileSync(blob + ".tmp", data, { mode: 0o600 });
+        fs.renameSync(blob + ".tmp", blob);
+      }
     }
+    return sha;
+  } catch (err) {
+    if (err.code === "ENOENT") return null;
+    if (/^(EACCES|EPERM|EBUSY)$/.test(err.code)) return "big";
+    throw err;
   }
-  return sha;
 }
 
-function add(id, change) {
+const current = new Map();
+
+function add(id, change, now) {
+  if (now) current.set(id, new Set(now));
   if (!change.files.length) return;
   const all = [...list(id), { id: newId(), at: Date.now(), ...change }];
-  const gone = all.splice(0, Math.max(0, all.length - KEEP));
+  all.splice(0, Math.max(0, all.length - KEEP));
+  clean(id, all, current.get(id) || new Set());
   save(id, all);
-  if (gone.length) {
-    const used = new Set(all.flatMap((c) => c.files.flatMap((f) => [f.before, f.after])));
-    const blobs = path.join(where(id), "blobs");
-    for (const b of fs.readdirSync(blobs)) if (!used.has(b)) fs.rmSync(path.join(blobs, b));
-  }
   send({ op: "changes", agentId: id });
+}
+
+// a log that every command adds to was kept whole 200 times over
+function clean(id, all, now) {
+  const dir = path.join(where(id), "blobs");
+  const sizes = new Map(fs.readdirSync(dir).map((b) => [b, fs.statSync(path.join(dir, b)).size]));
+  let left = [...sizes.values()].reduce((a, b) => a + b, 0);
+  const uses = new Map();
+  const count = (c, by) => c.files.forEach((f) => [f.before, f.after].forEach((b) => uses.set(b, (uses.get(b) || 0) + by)));
+  const drop = (b) => {
+    if (uses.get(b) || !sizes.has(b)) return;
+    fs.rmSync(path.join(dir, b), { force: true });
+    left -= sizes.get(b);
+    sizes.delete(b);
+  };
+  for (const c of all) count(c, 1);
+  for (const b of [...sizes.keys()]) if (!now.has(b)) drop(b);
+  while (left > SPACE && all.length > 1) {
+    const c = all.shift();
+    count(c, -1);
+    for (const f of c.files) [f.before, f.after].forEach(drop);
+  }
 }
 
 export function track(agent, tool, label, full, show) {
@@ -70,7 +106,11 @@ export function track(agent, tool, label, full, show) {
 function scan(folder) {
   const out = [];
   const walk = (dir) => {
-    for (const it of fs.readdirSync(dir, { withFileTypes: true })) {
+    let items = [];
+    try {
+      items = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {}
+    for (const it of items) {
       if (it.name === "node_modules" || it.name === ".git") continue;
       if (out.length >= MANY) return;
       const full = path.join(dir, it.name);
@@ -85,17 +125,25 @@ function scan(folder) {
 export function watch(agent) {
   const folder = agent.folder;
   const first = scan(folder);
-  const before = new Map(first.map((f) => [f, look(f, agent.id)]));
+  const stats = new Map(first.map((f) => [f, fs.lstatSync(f, { throwIfNoEntry: false })]));
+  const before = new Map();
+  let size = 0;
+  for (const f of first.toSorted((a, b) => (stats.get(a)?.size || 0) - (stats.get(b)?.size || 0))) {
+    const s = stats.get(f);
+    if (s?.isFile() && s.size <= BIG) size += s.size;
+    before.set(f, size > SPACE / 2 && s?.isFile() ? "big" : look(f, agent.id));
+  }
   return (label) => {
     const files = [];
     const now = scan(folder);
     for (const f of new Set([...first, ...now])) {
       const was = before.get(f) ?? null;
+      if (was === "big" && same(stats.get(f), fs.lstatSync(f, { throwIfNoEntry: false }) || {})) continue;
       let is = look(f);
       if (was !== is && is && is.length === 64) is = look(f, agent.id);
       if (was !== is && !(was === "big" && is === "big")) files.push({ path: f, show: path.relative(folder, f), before: was, after: is });
     }
-    add(agent.id, { tool: "run_command", label, files, over: first.length >= MANY || now.length >= MANY });
+    add(agent.id, { tool: "run_command", label, files, over: first.length >= MANY || now.length >= MANY }, before.values());
   };
 }
 
@@ -113,7 +161,7 @@ export function lines(id, changeId, n) {
   const f = c.files[n];
   if (!f) throw new Error("That file isn't in this change.");
   if (f.before === "dir" || f.after === "dir") return { note: "This is a folder." };
-  if (f.before === "big" || f.after === "big") return { note: "This file is over 10 MB, so mun didn't keep a copy." };
+  if (f.before === "big" || f.after === "big") return { note: "This file is too big for mun to keep a copy." };
   const a = blob(id, f.before, f.path);
   const b = blob(id, f.after, f.path);
   if (a === null || b === null) return { note: "mun didn't keep a copy of this version. Changes made from now on show their lines." };
