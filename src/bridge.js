@@ -36,7 +36,7 @@ const words = { once: "Allowed once", always: "Allowed always", deny: "Denied" }
 const said = (req, choice) => (req?.kind === "plan" ? (choice === "deny" ? "Not yet" : "Go ahead") : words[choice]);
 
 function askText(r) {
-  if (r.kind === "plan") return `${r.agent} has a plan and waits for you:\n\n${r.detail}\n\nReply to this message with go ahead or not yet.`;
+  if (r.kind === "plan") return `${r.agent} has a plan and waits for you:\n\n${r.detail}\n\nReply to this message with go ahead or not yet. You can say what to change after not yet.`;
   const what = {
     web: `wants to reach ${r.target}`,
     command: `wants to run a command${r.act ? " on this computer, because its box is still setting up" : ""}:\n${r.target}`,
@@ -45,7 +45,7 @@ function askText(r) {
     helper: `wants to make a helper called ${r.detail}`,
     open: `wants to open in your browser:\n${r.detail}`,
   }[r.kind] || `wants to ${r.detail || "use"} outside its folder:\n${r.target}`;
-  return `${r.agent} ${what}${r.reason ? `\n\nReason: ${r.reason}` : ""}\n\nReply to this message with allow, always or deny.`;
+  return `${r.agent} ${what}${r.reason ? `\n\nReason: ${r.reason}` : ""}\n\nReply to this message with allow, always or deny. You can say why after deny.`;
 }
 
 function fit(text, max) {
@@ -64,8 +64,12 @@ function choiceOf(text) {
   return null;
 }
 
+function whyOf(text) {
+  return text.match(/^(?:(?:deny|not yet)(?:\s*[,:;.!]\s*|\s+(?:[-–—]\s+)?)|no(?:\s*[,:;.!]\s*|\s+[-–—]\s+))(\S[\s\S]*)$/i)?.[1] || "";
+}
+
 function help() {
-  return "Write a message and the router picks who gets it. Start with @Name to send it to one agent.\n\n/agents lists the agents\n/stop stops every agent\n\nWhen an agent asks for something, reply to its ask with allow, always or deny.";
+  return "Write a message and the router picks who gets it. Start with @Name to send it to one agent.\n\n/agents lists the agents\n/stop stops every agent\n\nWhen an agent asks for something, reply to its ask with allow, always or deny. You can say why after deny.";
 }
 
 function agentList() {
@@ -78,15 +82,16 @@ function agentList() {
 export function handle(text, ref) {
   const body = String(text || "").trim();
   if (!body) return null;
-  const choice = choiceOf(body);
+  const why = choiceOf(body) ? "" : whyOf(body);
+  const choice = choiceOf(body) || (why && (ref || (/^deny/i.test(body) && broker.list().length)) ? "deny" : null);
   if (choice && ref === undefined && broker.list().length) return "Reply to the ask itself to answer it.";
   if (/^(allow|always|deny)/i.test(body) && choice && ref === "") return "That message isn't a waiting ask.";
   if (choice && ref) {
     const req = broker.list().find((r) => r.id === ref);
     if (!req) return "That ask already ended.";
     if (req.kind === "plan" && choice === "always") return "Plans take go ahead or not yet.";
-    broker.answer(req.id, choice);
-    return `${said(req, choice)}: ${req.agent}.`;
+    broker.answer(req.id, choice, why);
+    return `${said(req, choice)}: ${req.agent}.${why ? " It got your reason." : ""}`;
   }
   if (/^\/(start|help)\b/.test(body)) return help();
   if (/^\/agents\b/.test(body)) return agentList();
@@ -323,7 +328,7 @@ async function out(p) {
       }
       if (p.op === "answered" && asks.get(p.id)?.[kind]) {
         const a = asks.get(p.id);
-        await d.ended(c, a[kind], `${askText(a.req).replace(/\n\nReply [^\n]+$/, "")}\n\n${said(a.req, p.choice)}.`);
+        await d.ended(c, a[kind], `${askText(a.req).replace(/\n\nReply [^\n]+$/, "")}\n\n${said(a.req, p.choice)}.${p.why ? ` Reason: ${p.why}` : ""}`);
       }
     } catch {}
   }

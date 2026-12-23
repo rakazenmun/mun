@@ -231,6 +231,51 @@ test("a copied ask from an agent answers nothing on telegram or discord", async 
   await api("DELETE", "/api/bridge/discord");
 });
 
+test("a reply to an ask can say why it's denied", async () => {
+  const { bridge } = await api("POST", "/api/bridge/telegram", { token: "123:abc" });
+  tgQueue.push({ update_id: 100, message: { text: `/start ${bridge.telegram.code}`, from: { id: 7, username: "ben" }, chat: { id: 70, type: "private" } } });
+  await until(() => store.load("bridge.json", {}).telegram?.owner === "7");
+  await api("POST", "/api/bridge/discord", { token: "dtok", owner: "111111111111111111" });
+  let n = 101;
+  const tgSay = (text, to) => tgQueue.push({ update_id: n++, message: { text, from: { id: 7 }, chat: { id: 70, type: "private" }, ...(to && { reply_to_message: { message_id: to } }) } });
+  const dcSay = (content, to) => dcQueue.push({ id: String(n++), content, author: { id: "111111111111111111" }, ...(to && { message_reference: { message_id: to } }) });
+
+  const first = broker.ask(builder, { kind: "command", target: "rm -rf why-one" });
+  await until(() => sent("/tg/", "why-one") && sent("/dc/", "why-one"));
+  const from = calls.length;
+  tgSay("Deny, it's too risky");
+  await until(() => calls.slice(from).some((c) => c.body.text?.startsWith("Reply to the ask itself")));
+  tgSay("deny, it's too risky", 1);
+  await until(() => calls.slice(from).some((c) => c.body.text === "That message isn't a waiting ask."));
+  assert.equal(broker.list().length, 1);
+  tgSay("Deny, it's too risky.\nUse the trash", tgId("why-one"));
+  assert.deepEqual(await first, { choice: "deny", why: "it's too risky. Use the trash" });
+  await until(() => sent("/tg/", "Denied: Builder. It got your reason."));
+  await until(() => calls.slice(from).some((c) => c.url.endsWith("editMessageText") && c.body.text.endsWith("Denied. Reason: it's too risky. Use the trash")) && calls.slice(from).some((c) => c.method === "PATCH" && c.body.content.endsWith("Denied. Reason: it's too risky. Use the trash")));
+
+  for (const [i, [text, why]] of [["deny because no", "because no"], ["DENY: wrong folder", "wrong folder"], ["deny - later", "later"], ["No, use the other one", "use the other one"], ["deny", ""], ["No.", ""]].entries()) {
+    const wait = broker.ask(builder, { kind: "command", target: `echo say-${i}` });
+    await until(() => sent("/dc/", `echo say-${i}`));
+    dcSay(text, dcId(`echo say-${i}`));
+    assert.deepEqual(await wait, { choice: "deny", why }, text);
+  }
+
+  const plan = broker.ask(builder, { kind: "plan", target: "1. Why plan", detail: "1. Why plan" });
+  await until(() => sent("/dc/", "1. Why plan"));
+  dcSay("not yet, add tests first", dcId("1. Why plan"));
+  assert.deepEqual(await plan, { choice: "deny", why: "add tests first" });
+
+  const last = broker.ask(builder, { kind: "command", target: "echo say-last" });
+  await until(() => sent("/tg/", "say-last"));
+  tgSay("no problem, thanks", tgId("say-last"));
+  await until(() => store.chatLog().at(-1)?.text === "no problem, thanks");
+  assert.equal(broker.list().length, 1);
+  broker.answer(broker.list()[0].id, "deny");
+  await last;
+  await api("DELETE", "/api/bridge/telegram");
+  await api("DELETE", "/api/bridge/discord");
+});
+
 test("a long ask says it got cut off and keeps how to answer", async () => {
   const { bridge } = await api("POST", "/api/bridge/telegram", { token: "123:abc" });
   tgQueue.push({ update_id: 80, message: { text: `/start ${bridge.telegram.code}`, from: { id: 7, username: "ben" }, chat: { id: 70, type: "private" } } });
@@ -244,7 +289,7 @@ test("a long ask says it got cut off and keeps how to answer", async () => {
     const text = seen(pre, "POST");
     assert.equal(text.length, max);
     assert.equal(text.includes("rm -rf"), false);
-    assert.match(text, /x\n\nThis got cut off\. Open mun to see all of it\.\n\nReply to this message with allow, always or deny\.$/);
+    assert.match(text, /x\n\nThis got cut off\. Open mun to see all of it\.\n\nReply to this message with allow, always or deny\. You can say why after deny\.$/);
   }
   broker.answer(broker.list().at(-1).id, "deny");
   assert.equal((await answer).choice, "deny");
