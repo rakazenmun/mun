@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as store from "./store.js";
 import { md } from "../web/md.js";
+import { askHtml, askParts } from "../web/asks.js";
 
 const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "web");
 const repo = "https://github.com/rakazenmun/mun";
@@ -12,9 +13,10 @@ const files = ["list_files", "read_file", "write_file", "edit_file", "delete_fil
 const results = { running: "running", waiting: "waiting", done: "done", failed: "failed", denied: "denied" };
 const keyish = [/sk-ant-[\w-]{10,}/g, /sk-(?:proj-)?[\w-]{20,}/g, /AIza[\w-]{30,}/g, /gh[pousr]_[A-Za-z0-9]{20,}/g, /github_pat_\w{20,}/g, /xox[abpr]-[\w-]{10,}/g, /\b\d{8,10}:[\w-]{30,}\b/g];
 const rest = "(?:\\\\ |[^\\s\"'`<>()\\]])";
+const stop = "(?<![.,;:!?])";
 const quoted = (head) => `(?<=(["'\`]))${head}[^"'\`\\n]+(?=\\1)`;
 const homeish = "(?:\\/Users\\/|\\/home\\/|[A-Za-z]:\\\\Users\\\\|(?<![\\w~./-])~[\\\\/])";
-const homes = new RegExp(`${quoted(homeish)}|${homeish}${rest}+`, "g");
+const homes = new RegExp(`${quoted(homeish)}|${homeish}${rest}+${stop}`, "g");
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -76,7 +78,7 @@ function cleaner(folders, events = []) {
     return up.flatMap((x) => [x, "~" + x.slice(at.length)]).flatMap((x) => [x, slash(x)]);
   }))].filter((p) => p.length > 2).sort((a, b) => b.length - a.length);
   const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const wipe = (s, p) => s.replace(new RegExp(`${quoted(escRe(p))}|${escRe(p)}${rest}*`, "g"), () => (hid.paths++, "[path hidden]"));
+  const wipe = (s, p) => s.replace(new RegExp(`${quoted(escRe(p))}|${escRe(p)}${rest}*${stop}`, "g"), () => (hid.paths++, "[path hidden]"));
   const swap = (s, from, to, kind) => {
     const parts = s.split(from);
     hid[kind] += parts.length - 1;
@@ -93,6 +95,10 @@ function cleaner(folders, events = []) {
   return { hide, hid };
 }
 
+function askOf(e, hide, opts) {
+  return { ...e, target: hide(e.target), reason: hide(e.reason), detail: hide(e.detail), why: opts.output ? hide(e.why) : "" };
+}
+
 function thought(e) {
   const secs = e.end ? Math.max(1, Math.round((e.end - e.at) / 1000)) : 0;
   return e.cut ? "Stopped thinking" : secs ? `Thought for ${secs}s` : "Thinking";
@@ -104,6 +110,7 @@ function item(e, me, hide, opts) {
     return `<details class="ev-think"><summary>${thought(e)}</summary><div class="body md">${md(hide(e.text))}</div></details>`;
   }
   if (e.type === "text") return e.text?.trim() ? `<div class="ev-text md">${md(hide(e.text))}</div>` : "";
+  if (e.type === "ask") return askHtml(askOf(e, hide, opts), me);
   if (e.type === "tool") {
     const r = e.status === "done" && e.note ? hide(e.note) : results[e.status] || e.status;
     const out = opts.output && e.output ? `<pre>${esc(hide(e.output))}</pre>` : "";
@@ -204,6 +211,9 @@ export function reel(agent, events, opts = {}) {
       if (opts.thinking && e.text?.trim()) items.push({ k: "think", head: thought(e), text: plain(hide(e.text)) });
     } else if (e.type === "text") {
       if (e.text?.trim()) items.push({ k: "text", text: plain(hide(e.text)) });
+    } else if (e.type === "ask") {
+      const { plan, ...p } = askParts(askOf(e, hide, opts));
+      items.push({ k: "ask", by: agent.name, ...p, plan: plain(plan) });
     } else if (e.type === "tool") {
       const r = e.status === "done" && e.note ? hide(e.note) : results[e.status] || e.status;
       items.push({ k: "tool", verb: verbs[e.name] || e.name, label: hide(e.label), status: e.status, result: r, out: opts.output && e.output ? hide(e.output) : "" });

@@ -228,6 +228,51 @@ function layout(ctx, items, W, H, look) {
           }
         },
       });
+    } else if (it.k === "ask") {
+      const inner = wide - 32;
+      ctx.font = small;
+      const aw = ctx.measureText(it.answer).width;
+      ctx.font = body;
+      const head = wrap(ctx, `${it.by} ${it.line}`, inner - aw - 14, 3);
+      ctx.font = mono;
+      const what = it.what ? wrap(ctx, it.what, inner, 3) : [];
+      ctx.font = small;
+      const more = [...(it.plan ? wrap(ctx, it.plan, inner, most - 3) : []), ...it.more.flatMap((m) => wrap(ctx, m, inner, 3))];
+      const h = 18 + head.length * lh + (what.length + more.length) * 19;
+      out.push({
+        h,
+        draw(y) {
+          ctx.fillStyle = look.card;
+          box(ctx, pad, y, wide, h, 10);
+          ctx.fill();
+          ctx.strokeStyle = look.line;
+          ctx.lineWidth = 1;
+          box(ctx, pad + 0.5, y + 0.5, wide - 1, h - 1, 10);
+          ctx.stroke();
+          ctx.fillStyle = it.no ? look.red : look.green;
+          ctx.fillRect(pad, y + 4, 3, h - 8);
+          ctx.font = small;
+          ctx.fillText(it.answer, W - pad - 14 - aw, y + 24);
+          let at = y + 24;
+          ctx.font = body;
+          ctx.fillStyle = look.ink;
+          for (const l of head) {
+            ctx.fillText(l, pad + 16, at);
+            at += lh;
+          }
+          ctx.font = mono;
+          for (const l of what) {
+            ctx.fillText(l, pad + 16, at);
+            at += 19;
+          }
+          ctx.font = small;
+          ctx.fillStyle = look.ink2;
+          for (const l of more) {
+            ctx.fillText(l, pad + 16, at);
+            at += 19;
+          }
+        },
+      });
     } else if (it.k === "error") {
       ctx.font = bold;
       const lines = wrap(ctx, it.text, wide - 32, 4);
@@ -268,6 +313,7 @@ function layout(ctx, items, W, H, look) {
 
 function hold(it, n) {
   if (it.k === "tool") return 45;
+  if (it.k === "ask") return Math.min(320, 130 + n * 12);
   if (it.k === "think") return 70;
   if (it.k === "note" || it.k === "error") return 90;
   return Math.min(320, 70 + n * 7);
