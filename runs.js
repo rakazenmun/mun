@@ -58,6 +58,7 @@ function play() {
 function ready() {
   list = [...view.contentDocument.querySelectorAll(".feed > *")];
   if (!list.length) return;
+  view.contentDocument.querySelectorAll("a").forEach((l) => (l.target = "_blank"));
   bar.max = list.length - 1;
   show(0);
   if (auto) play();
