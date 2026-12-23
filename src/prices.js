@@ -73,12 +73,16 @@ const high = [10, 1, 50];
 const dear = [30, 30, 180];
 
 export const more = new Map();
+export const rates = new Map();
 
-export const free = (provider) => ["ollama", "test", "chatgpt", "claudecode", "codex"].includes(provider);
+export const free = (provider) => ["ollama", "test", "chatgpt", "claudecode", "codex", "lmstudio", "free"].includes(provider);
 
 export function known(provider, model) {
   if (free(provider)) return [0, 0, 0];
   if (more.has(provider)) return more.get(provider)[model] || null;
+  if (provider === "openrouter") return rates.get(provider)?.[model] || rates.get(provider)?.[model.replace(/:(?!free)[\w-]+$/, "")] || null;
+  // the same model name can cost something else at another service
+  if (provider === "custom") return null;
   const id = Object.keys(table).filter((k) => model === k || (model.startsWith(k) && /^[-@](latest|preview|customtools|\d{3,})/.test(model.slice(k.length)))).sort((a, b) => b.length - a.length)[0];
   if (!id) return null;
   return later[id] && Date.now() >= from ? later[id] : table[id];
@@ -92,7 +96,7 @@ function guess(provider, model) {
 
 export function price(provider, model, input = 0) {
   const p = known(provider, model) || guess(provider, model);
-  const [, , ins, out] = (!more.has(provider) && !free(provider) && long.find(([re, over]) => re.test(model) && input > over)) || [0, 0, 1, 1];
+  const [, , ins, out] = (!more.has(provider) && !free(provider) && !["openrouter", "custom"].includes(provider) && long.find(([re, over]) => re.test(model) && input > over)) || [0, 0, 1, 1];
   return [p[0] * ins, p[1] * ins, p[2] * out];
 }
 

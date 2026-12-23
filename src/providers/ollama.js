@@ -59,7 +59,7 @@ function next(g) {
 const dropped = (err) => /max retries|reset|eof|timeout|timed out|no such host|unreachable|refused|deadline|broken pipe|terminated|fetch failed|network|temporar|stalled/i.test(String(err?.message || err) + String(err?.cause?.message || ""));
 
 // some models write their tool call as text so ollama never parses it
-const marks = ["{", "[", "```", "<tool_call>"];
+export const marks = ["{", "[", "```", "<tool_call>"];
 
 function blocks(s) {
   const out = [];
@@ -148,12 +148,12 @@ export function textCalls(text, names) {
     rest = rest.slice(0, b.at) + rest.slice(b.end);
   }
   if (!found.length) return null;
-  rest = rest.replace(/<\/?tool_call>/g, "").replace(/```\w*\s*```/g, "").trim();
+  rest = rest.replace(/<\/?tool_call>|\[(END_)?TOOL_REQUEST\]/g, "").replace(/```\w*\s*```/g, "").trim();
   return { calls: found, rest };
 }
 
 // a model with no tool support gets the tools in words and answers with json that textCalls reads
-function spell(tools) {
+export function spell(tools) {
   const list = tools.map((t) => {
     const need = new Set(t.params?.required || []);
     const args = Object.keys(t.params?.properties || {}).map((k) => (need.has(k) ? k : `${k}?`));
@@ -163,7 +163,7 @@ function spell(tools) {
 }
 
 // its chat template has no place for tool calls or results, so they go in as plain turns
-function flat(history) {
+export function flat(history) {
   const out = [];
   for (const m of history) {
     if (m.role === "assistant" && m.tool_calls?.length) {
