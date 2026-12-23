@@ -80,6 +80,30 @@ export async function merge(agent) {
   return info(agent);
 }
 
+// a full copy with no way back, because a worktree or a remote would let a racing agent change your real repo
+export async function fork(from, to, agent) {
+  const dot = path.join(from, ".git");
+  if (agent) await genuine(agent);
+  else if (!fs.lstatSync(dot, { throwIfNoEntry: false })?.isDirectory() || ["commondir", "objects/info/alternates"].some((f) => fs.existsSync(path.join(dot, f)))) return false;
+  const repo = path.join(to, ".git");
+  try {
+    fs.mkdirSync(to, { recursive: true });
+    await git(to, ...safe(), "clone", "-q", "--bare", "--no-hardlinks", "--template=", from, repo);
+    const at = ["--git-dir", repo];
+    await git(to, ...at, "rev-parse", "--verify", "HEAD");
+    for (const r of (await git(to, ...at, "remote")).split("\n").filter(Boolean)) await git(to, ...at, "remote", "remove", r);
+    await git(to, ...at, "config", "core.bare", "false");
+    return repo;
+  } catch {
+    fs.rmSync(repo, { recursive: true, force: true });
+    return false;
+  }
+}
+
+export async function index(dir) {
+  await git(dir, ...safe(), "reset", "-q");
+}
+
 export async function drop(agent) {
   await git(agent.git.repo, "worktree", "remove", "--force", agent.folder).catch(() => {});
 }
