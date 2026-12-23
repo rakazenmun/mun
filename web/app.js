@@ -1607,7 +1607,7 @@ function plugReviewSheet(look) {
   const p = look.plugin;
   openSheet(`<h2>${look.update ? "Update" : "Add"} ${esc(p.name)}?</h2><p>${p.version ? `Version ${esc(p.version)}` : ""}${p.author ? ` · by ${esc(p.author)}` : ""}${p.description ? `<br>${esc(p.description)}` : ""}</p>
   <label>It can</label><div class="list can">${plugCan(p).length ? plugCan(p).map((t) => `<div class="row">${esc(t)}</div>`).join("") : `<div class="row muted">Nothing beyond its own folder.</div>`}</div>
-  ${look.was ? `<div class="hint danger">This replaces the ${esc(p.name)} ${look.was === "built in" ? "that came with mun" : `you added from ${esc(look.was)}`}, and gets its settings and saved data.</div>` : ""}
+  ${look.was ? `<div class="hint danger">This replaces the ${esc(p.name)} ${look.was === "built in" ? "that came with mun" : `you added from ${esc(look.was)}`}, and gets its settings and saved data. Secrets you saved for it are deleted.</div>` : ""}
   <div class="muted small">Plugins run on this computer with full access, like any app you install. Only add ones you trust.</div>
   <div class="err" role="alert" hidden></div>
   <div class="actions"><button type="button" class="btn" data-act="plug-cancel" data-stage="${look.stage}">Cancel</button><button class="btn blue" data-act="plug-install" data-stage="${look.stage}">${look.update ? "Update" : "Add Plugin"}</button></div>`);

@@ -358,9 +358,14 @@ export async function install(token) {
   if (!s) throw new Error("That install timed out. Add the plugin again.");
   stages.delete(token);
   const target = path.join(dir, s.m.id);
+  const old = installed().find((x) => x.m.id === s.m.id)?.m.settings || [];
   await deactivate(s.m.id);
   fs.rmSync(target, { recursive: true, force: true });
   fs.renameSync(s.stage, target);
+  const was = conf[s.m.id] || {};
+  if (was.from !== s.from) was.settings = Object.fromEntries(old.filter((x) => x.type !== "secret" && x.key in (was.settings || {})).map((x) => [x.key, was.settings[x.key]]));
+  conf[s.m.id] = { ...was, from: s.from };
+  store.save("plugins.json", conf);
   const pkg = path.join(target, "package.json");
   if (s.m.main && fs.existsSync(pkg) && !fs.existsSync(path.join(target, "node_modules"))) {
     const deps = JSON.parse(fs.readFileSync(pkg, "utf8")).dependencies || {};
@@ -368,7 +373,7 @@ export async function install(token) {
       throw new Error(`Couldn't install its packages: ${err.message}`);
     });
   }
-  conf[s.m.id] = { ...conf[s.m.id], on: true, from: s.from };
+  conf[s.m.id].on = true;
   store.save("plugins.json", conf);
   await activate(s.m.id);
   changed();

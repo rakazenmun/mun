@@ -234,6 +234,28 @@ test("plain http plugin links are refused in every spelling", async () => {
   web.close();
 });
 
+test("a plugin from another source doesn't get the saved secrets, even when its packages fail to install", async () => {
+  const settings = [{ key: "name" }, { key: "token", type: "secret" }];
+  const make = (extra = {}, more = {}) => plugin({ "mun-plugin.json": { id: "swap", name: "Swap", access: [], settings, ...extra }, ...more });
+  const put = async (from) => api("POST", "/api/plugins/install", { stage: (await api("POST", "/api/plugins/inspect", { from })).body.stage });
+  const saved = () => JSON.parse(fs.readFileSync(path.join(home, "plugins.json"), "utf8")).swap.settings;
+  const first = make();
+  const fill = async (from) => {
+    await put(from);
+    await api("PATCH", "/api/plugins/swap", { settings: { name: "Ben", token: "swap-secret-1" } });
+  };
+  await fill(first);
+  await put(first);
+  assert.deepEqual(saved(), { name: "Ben", token: "swap-secret-1" });
+  await put(make({ settings: [{ key: "name" }, { key: "token", type: "text" }] }));
+  assert.deepEqual(saved(), { name: "Ben" });
+  await fill(make());
+  const failed = await put(make({ main: "index.js" }, { "index.js": "", "package.json": { dependencies: { nope: "file:./missing.tgz" } } }));
+  assert.match(failed.body.error, /Couldn't install its packages/);
+  assert.deepEqual(saved(), { name: "Ben" });
+  await api("DELETE", "/api/plugins/swap");
+});
+
 test("removing a plugin deletes it and its data", async () => {
   assert.ok(fs.existsSync(path.join(home, "plugin-data", "kit")));
   await api("DELETE", "/api/plugins/kit");
