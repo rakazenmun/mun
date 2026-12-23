@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import { spawn, execFileSync } from "node:child_process";
 import * as store from "./store.js";
 import { send } from "./bus.js";
-import { ends } from "./output.js";
+import { keeper } from "./output.js";
 
 const LIMIT = 60000;
 const lima = path.join(store.home, "lima");
@@ -91,9 +91,9 @@ function sh(args, { signal, timeout = 120000, on: kill, bin, quiet } = {}) {
     const child = spawn(cmd[0], [...cmd.slice(1), ...args], { windowsHide: true });
     let out = "";
     let err = "";
-    let both = "";
+    const both = keeper();
     const add = (d, to) => {
-      if (both.length < LIMIT * 2) both += d;
+      both.add(d);
       if (to === "out" && out.length < LIMIT * 2) out += d;
       if (to === "err" && err.length < LIMIT * 2) err += d;
     };
@@ -105,15 +105,20 @@ function sh(args, { signal, timeout = 120000, on: kill, bin, quiet } = {}) {
         child.kill("SIGKILL");
       } catch {}
     };
-    const timer = setTimeout(stop, timeout);
+    let late = false;
+    const timer = setTimeout(() => {
+      late = true;
+      stop();
+    }, timeout);
     signal?.addEventListener("abort", stop, { once: true });
     child.on("error", (e) => add(`\n${e.message}`, "err"));
     const at = Date.now();
     child.on("close", (code) => {
       clearTimeout(timer);
       signal?.removeEventListener("abort", stop);
-      if (!quiet || code !== 0) note("cmd", `${[...cmd, ...args].join(" ")}  →  exit ${code ?? "killed"} in ${((Date.now() - at) / 1000).toFixed(1)}s`, code === 0 ? err : both);
-      done({ code, out, err, both, stopped: !!signal?.aborted });
+      const said = both.text();
+      if (!quiet || code !== 0) note("cmd", `${[...cmd, ...args].join(" ")}  →  exit ${code ?? "killed"} in ${((Date.now() - at) / 1000).toFixed(1)}s`, code === 0 ? err : said);
+      done({ code, out, err, both: said, stopped: !!signal?.aborted, late });
     });
   });
 }
@@ -337,8 +342,7 @@ export async function run(agent, command, { signal } = {}) {
     mark(n, -1);
   }
   measure();
-  const text = ends(res.both);
-  return `exit code ${res.code}${res.stopped ? " (stopped)" : ""}\n${text}`;
+  return `${res.stopped ? "stopped" : res.late ? "stopped after 120 seconds" : `exit code ${res.code}`}\n${res.both}`;
 }
 
 export async function remove(id) {
