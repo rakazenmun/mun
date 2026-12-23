@@ -359,7 +359,7 @@ function eventHtml(e, me = agentById(app.live?.id)?.name || "") {
   if (e.type === "tool") {
     const r = e.status === "done" && e.note ? e.note : results[e.status] || e.status;
     const wait = e.status === "running" && ["computer", "run_command"].includes(e.name) && app.settings.boxes ? `<div class="box-wait">${setting(app.box) ? boxBar(app.box) : ""}</div>` : "";
-    return `<details class="ev-tool ${e.status}" data-n="${e.n}"><summary><span class="k">${esc(verb(e.name))}</span><span class="what mono">${esc(e.label)}</span><span class="r">${esc(r)}</span></summary>${e.output ? `<pre>${esc(e.output)}</pre>` : ""}</details>${wait}`;
+    return `<details class="ev-tool ${e.status}" data-n="${e.n}"${e.why ? " open" : ""}><summary><span class="k">${esc(verb(e.name))}</span><span class="what mono">${esc(e.label)}</span><span class="r">${esc(r)}</span></summary>${e.output ? `<pre>${esc(e.output)}</pre>` : ""}</details>${wait}`;
   }
   if (e.type === "msg") {
     const mine = e.dir !== "out" && e.from === "user";
@@ -861,8 +861,8 @@ function logHtml(e) {
   if (e.kind === "join") kind = "stepped in";
   if (e.kind === "file") kind = "attachment";
   const row = `<span class="when">${esc(when)}</span><span class="kind">${esc(kind)}</span><span class="what ${e.kind === "tool" || e.kind === "ask" ? "mono" : ""}">${esc(what)}</span><span class="r">${esc(r)}</span>`;
-  const more = e.output || e.reason;
-  return more ? `<details class="logrow k-${e.kind} ${esc(e.status || "")}"><summary>${row}</summary><pre>${esc(e.reason ? `Reason: ${e.reason}` : e.output)}</pre></details>` : `<div class="logrow k-${e.kind}">${row}</div>`;
+  const more = [e.reason && `Reason: ${e.reason}`, e.why && `Denied because: ${e.why}`].filter(Boolean).join("\n") || e.output;
+  return more ? `<details class="logrow k-${e.kind} ${esc(e.status || "")}"><summary>${row}</summary><pre>${esc(more)}</pre></details>` : `<div class="logrow k-${e.kind}">${row}</div>`;
 }
 
 async function loadLog(id) {
@@ -1946,6 +1946,8 @@ function askLine(r) {
   return `wants to ${r.detail || "use"} outside its folder`;
 }
 
+const whyField = (label) => `<label for="ask-why">${label}</label><input id="ask-why" maxlength="500" autocomplete="off" placeholder="Optional">`;
+
 function showRequest() {
   const was = asking();
   if (was && !app.requests.some((r) => r.id === was)) closeAsk();
@@ -1957,7 +1959,8 @@ function showRequest() {
   if (inText()) say(`${r.agent} ${askLine(r)}. Press Tab to answer.`, true);
   if (r.kind === "plan") {
     openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} has a plan</h2><p>It waits until you say go ahead.</p><div class="plan md">${md(r.detail)}</div>
-    <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny">Not Yet</button><button class="btn blue" data-act="answer" data-c="once">Go Ahead</button></div>`, { click: pickAsk, keydown: palKey }, !inText());
+    ${whyField("If not yet, say what to change")}
+    <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny">Not Yet</button><button class="btn blue" data-act="answer" data-c="once">Go Ahead</button></div>`, { click: pickAsk, keydown: askKey }, !inText());
     return;
   }
   const what = { web: "Website", command: "Command", path: "Path", open: "Sites", helper: "Covers", mcp: "Tool", text: "Tool" }[r.kind];
@@ -1967,7 +1970,8 @@ function showRequest() {
   ${r.kind === "helper" ? `<div class="muted">The helper uses the same API key and model, so it spends from the same account. Allow Always lets ${esc(r.agent)} make more without asking.</div>` : ""}
   ${r.kind === "text" ? `<div class="warn">Local models can copy a tool call from a page or file they read. Check that you expected this one.</div>` : ""}
   ${r.kind === "path" ? `<div class="muted">Allow always covers this path and everything inside it, for ${esc(r.agent)} only.</div>` : ""}
-  <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny">Deny</button><button class="btn" data-act="answer" data-c="always">Allow Always</button><button class="btn blue" data-act="answer" data-c="once">Allow Once</button></div>`, { click: pickAsk, keydown: palKey }, !inText());
+  ${whyField("If you deny, say why")}
+  <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny">Deny</button><button class="btn" data-act="answer" data-c="always">Allow Always</button><button class="btn blue" data-act="answer" data-c="once">Allow Once</button></div>`, { click: pickAsk, keydown: askKey }, !inText());
 }
 
 async function copy(el) {
@@ -1977,11 +1981,16 @@ async function copy(el) {
   setTimeout(() => (el.textContent = was), 1200);
 }
 
+function askKey(ev) {
+  if (palKey(ev) || ev.key !== "Enter" || ev.isComposing || ev.repeat || ev.target.id !== "ask-why") return;
+  if (ev.target.value.trim()) ev.target.ownerDocument.querySelector('[data-c="deny"]').click();
+}
+
 async function pickAsk(ev) {
   const el = ev.target.closest("[data-act]");
   if (el?.dataset.act === "copy") return copy(el);
   if (el?.dataset.act !== "answer") return;
-  await api("POST", `/api/requests/${el.parentElement.dataset.req}`, { choice: el.dataset.c }).catch((err) => toast(err.message));
+  await api("POST", `/api/requests/${el.parentElement.dataset.req}`, { choice: el.dataset.c, why: el.ownerDocument.getElementById("ask-why").value }).catch((err) => toast(err.message));
 }
 
 // router
@@ -2184,7 +2193,7 @@ function onEvent(p) {
     const old = [...main.querySelectorAll(`#feed > [data-n="${p.event.n}"]`)].at(-1);
     const stick = atEnd() || (!old && p.event.type === "msg" && p.event.from === "user" && p.event.dir !== "out");
     if (old) {
-      const open = old.open;
+      const open = old.open || !!p.event.why;
       old.insertAdjacentHTML("afterend", html);
       old.nextElementSibling.open = open;
       old.remove();

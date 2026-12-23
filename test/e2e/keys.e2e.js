@@ -218,12 +218,38 @@ test("an ask doesn't take keys from someone typing, and Enter never allows it", 
   await page.waitForTimeout(300);
   assert.equal((await api("GET", "/api/state")).requests.length, 1);
   await page.keyboard.press("Tab");
+  assert.equal((await on()).id, "ask-why");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(300);
+  assert.equal((await api("GET", "/api/state")).requests.length, 1);
+  await page.keyboard.press("Tab");
   assert.equal((await on()).text, "Deny");
   await page.keyboard.press("Enter");
   await page.locator("#ask").waitFor({ state: "detached" });
   assert.equal((await on()).tag, "textarea");
   assert.equal(await box.inputValue(), "half a thought and more");
   await box.fill("");
+});
+
+test("a reason typed in an ask goes to the agent, and Enter there denies", async () => {
+  await go("#/agents");
+  await go(`#/agent/${ada}`);
+  await page.locator(".composer textarea").fill("run a command");
+  await page.keyboard.press("Enter");
+  await page.frameLocator("#ask").getByLabel("If you deny, say why").fill("not <b>now</b>");
+  await snap("ask-reason");
+  await page.keyboard.press("Enter");
+  await page.locator("#ask").waitFor({ state: "detached" });
+  await page.locator("main", { hasText: "That didn't work: The user denied this command. The user decided this, not you." }).waitFor();
+  const step = page.locator("main .ev-tool.denied pre").last();
+  assert.equal(await step.isVisible(), true);
+  assert.equal(await step.textContent(), "The user denied this command.\nTheir reason: not <b>now</b>");
+  await snap("ask-reason-chat");
+  await go(`#/agent/${ada}/log`);
+  const row = page.locator("#log .logrow.k-ask").first();
+  await row.locator("summary").click();
+  assert.match(await row.locator("pre").textContent(), /\nDenied because: not <b>now<\/b>$/);
+  await snap("ask-reason-log");
 });
 
 test("an ask behind an open sheet is read out, waits, and then keeps the keyboard", async () => {
