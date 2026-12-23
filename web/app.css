@@ -403,6 +403,7 @@ a.row:hover { background: var(--fill); }
 .sheet dd { margin: 0; overflow-wrap: anywhere; }
 .sheet .warn { color: var(--orange-ink); font-size: calc(12.5px * var(--text)); }
 .seg { display: flex; background: var(--fill); border-radius: calc(9px * var(--round)); padding: 2px; }
+.seg.many { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
 .seg button { flex: 1; border: 0; background: none; border-radius: calc(7px * var(--round)); padding: 5px; cursor: pointer; font-weight: 500; }
 .seg button.on { background: var(--card); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
 .err { color: var(--red-ink); font-size: calc(12.5px * var(--text)); margin-top: 10px; }
@@ -551,7 +552,7 @@ img.full { max-width: 100%; max-height: 70vh; border-radius: calc(10px * var(--r
 .pulling { display: flex; align-items: center; gap: 8px; white-space: nowrap; font-size: calc(12px * var(--text)); }
 #runtime .bad { margin-left: 0; font-size: calc(13px * var(--text)); }
 .banner .tools { flex-wrap: nowrap; }
-.row select { padding: 4px 8px; border: var(--border-w) solid var(--line); border-radius: calc(7px * var(--round)); background: var(--bg); color: var(--ink); max-width: 240px; }
+.row select, .row input[name="typed"] { padding: 4px 8px; border: var(--border-w) solid var(--line); border-radius: calc(7px * var(--round)); background: var(--bg); color: var(--ink); max-width: 240px; }
 .screen-tools { display: flex; gap: 6px; }
 .screen-bar { display: none; }
 .screen:fullscreen { display: flex; align-items: center; justify-content: center; border-radius: 0; margin: 0; }
