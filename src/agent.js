@@ -1037,7 +1037,7 @@ export function resume(id) {
     setStatus(r, "working");
     go();
   } else if (r.running) setStatus(r, "working");
-  else if (due(r)) wake(r);
+  else if (due(r) || r.again) wake(r);
   else setStatus(r, "idle");
 }
 
@@ -1050,11 +1050,8 @@ export async function wake(r) {
     addEvent(r, { type: "error", text: "This agent's API key was removed. Pick another key for it." });
     return setStatus(r, "error");
   }
-  const until = held(key, r.data.model);
-  if (until) {
-    r.until = until;
-    return setStatus(r, "limit");
-  }
+  r.until = held(key, r.data.model);
+  if (r.until) return setStatus(r, "limit");
   const why = over(payer(r));
   if (why) return block(r, why);
   const api = provider(key);
@@ -1164,6 +1161,12 @@ export async function wake(r) {
       let misses = 0;
       for (let i = 0; i < MAX_STEPS; i++) {
         await wait();
+        moved = r.data.keyId !== key.id;
+        if (moved) {
+          r.again = true;
+          saveHistory(r);
+          break run;
+        }
         capped = over(payer(r));
         if (capped) {
           r.again = true;
@@ -1344,7 +1347,7 @@ export async function wake(r) {
       saveHistory(r);
     }
     if (capped) block(r, capped);
-    else setStatus(r, "idle");
+    else if (!moved) setStatus(r, "idle");
   } catch (err) {
     // Clear empties the chat before the run is over and a late tool result with no call broke every message after it
     if (r.events !== feed || gone(r)) return;
@@ -1488,6 +1491,7 @@ export function edit(id, patch) {
   store.updateAgent(id, clean);
   sendAll();
   if (clean.cap !== undefined) unblock(pid(r));
+  if (r.until && !r.running && !r.paused && (clean.keyId || clean.model)) wake(r);
   return summary(r);
 }
 
