@@ -290,6 +290,11 @@ export function start({ port = 4747 } = {}) {
       if (!r) throw new Error("No such agent.");
       return { agent: agents.summary(r), events: r.events, files: tree(r.data.folder), rules: store.rulesFor(id), spend: r.spend, notes: agents.notes(r), schedules: schedule.forAgent(id), triggers: trigger.forAgent(id) };
     }],
+    ["GET", /^\/api\/agents\/(\w+)\/files$/, (b, id) => {
+      const r = agents.get(id);
+      if (!r) throw new Error("No such agent.");
+      return { files: tree(r.data.folder), rules: store.rulesFor(id) };
+    }],
     ["GET", /^\/api\/agents\/(\w+)\/calls$/, (b, id) => {
       if (!agents.get(id)) throw new Error("No such agent.");
       return { calls: agents.calls(id) };

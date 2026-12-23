@@ -222,3 +222,29 @@ test("old big pictures and PDFs leave the chat before it's too big to send", () 
   agents.lighten(one);
   assert.equal(one[0].content[0].type, "image");
 });
+
+test("an agent's page stays small after hundreds of big outputs", async () => {
+  const r = await make("Printer");
+  fs.writeFileSync(path.join(r.data.folder, "big.txt"), "words ".repeat(9000));
+  const read = Array(4).fill({ tool: "read_file", input: { path: "big.txt" } });
+  mock.queue.by.Printer = [...Array(30).fill(read), say("Printed.")];
+  await tell(r, "read it a lot");
+  await until(() => heard(r, "Printed."));
+  const page = JSON.stringify(await api("GET", `/api/agents/${r.data.id}`));
+  assert.ok(page.length < 3e6, `${page.length}`);
+  const files = await api("GET", `/api/agents/${r.data.id}/files`);
+  assert.deepEqual(files, { files: ["big.txt"], rules: [] });
+});
+
+test("saved logs get cut to their newest lines once they're big", async () => {
+  const { thin } = await import("../src/store.js");
+  const file = path.join(home, "thin.jsonl");
+  const line = (i) => JSON.stringify({ n: i, output: "o".repeat(4000) });
+  fs.writeFileSync(file, Array.from({ length: 4000 }, (_, i) => line(i)).join("\n") + "\n");
+  thin(file, 100);
+  assert.equal(fs.readFileSync(file, "utf8").split("\n").length, 4001);
+  fs.appendFileSync(file, Array.from({ length: 2000 }, (_, i) => line(4000 + i)).join("\n") + "\n");
+  thin(file, 100);
+  const left = fs.readFileSync(file, "utf8").trim().split("\n");
+  assert.deepEqual([left.length, JSON.parse(left[0]).n, JSON.parse(left.at(-1)).n], [100, 5900, 5999]);
+});

@@ -678,7 +678,7 @@ function scrollEnd(force) {
 }
 
 async function refreshFiles(id) {
-  const data = await api("GET", `/api/agents/${id}`);
+  const data = await api("GET", `/api/agents/${id}/files`);
   if (!app.live || app.live.id !== id) return;
   const fresh = new Set(data.files.filter((f) => !app.live.prev.has(f)));
   app.live.files = data.files;
@@ -2578,7 +2578,7 @@ function onEvent(p) {
   if (p.op === "answered") {
     app.requests = app.requests.filter((r) => r.id !== p.id);
     showRequest();
-    if (app.live) api("GET", `/api/agents/${app.live.id}`).then((d) => {
+    if (app.live) api("GET", `/api/agents/${app.live.id}/files`).then((d) => {
       const box = document.getElementById("rules");
       if (app.live && box) box.innerHTML = rulesHtml(d.rules);
     });
