@@ -44,7 +44,7 @@ async function tell(text) {
   await page.locator(".composer textarea").fill(text);
   await page.locator(".composer .send").click();
   await ask.locator('[data-c="deny"]').waitFor();
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(700);
 }
 
 const spot = async (sel) => ask.locator(sel).evaluate((el) => (({ x, y, width, height }) => ({ x, y, width, height }))(el.getBoundingClientRect()));
@@ -150,7 +150,7 @@ test("an ask that opens under a hostile theme looks the same and Deny denies", a
     await wear(css);
     await page.evaluate(() => document.querySelector(".composer form").requestSubmit());
     await ask.locator('[data-c="deny"]').waitFor();
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(700);
     const off = await drift(plain, await card());
     assert.equal(off, "", `${name} changed a new ask: ${off}`);
     await press('[data-c="deny"]');
@@ -205,7 +205,7 @@ test("the ask takes the keyboard and nothing behind it does", async () => {
   assert.match(await sheet.evaluate((el) => el.ownerDocument.getElementById(el.getAttribute("aria-labelledby")).textContent), /Ada wants to run a command/);
   await page.keyboard.press("Enter");
   await page.keyboard.press("Space");
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(700);
   assert.equal(await page.locator("#ask").count(), 1);
   await page.keyboard.press("Tab");
   assert.equal(await ask.locator('[data-c="deny"]').evaluate((el) => el === el.ownerDocument.activeElement), true);
@@ -223,6 +223,28 @@ test("the ask takes the keyboard and nothing behind it does", async () => {
   await page.keyboard.press("Enter");
   await page.locator("#ask").waitFor({ state: "detached" });
   assert.equal(await page.evaluate(() => document.body.inert), false);
+});
+
+test("a double click allows one ask, not the next one too", async () => {
+  const waiting = () => page.evaluate(async () => (await (await fetch("/api/state", { headers: { "x-mun-token": document.querySelector('meta[name="mun-token"]').content } })).json()).requests.length);
+  await page.evaluate(async (to) => {
+    const post = (url, data) => fetch(url, { method: "POST", headers: { "x-mun-token": document.querySelector('meta[name="mun-token"]').content, "content-type": "application/json" }, body: JSON.stringify(data) });
+    await post("/api/agents", { keyId: "test", name: "Bea", model: "mun-test" });
+    for (const name of ["Ada", "Bea"]) await post("/api/chat", { to: name, text: "run a command please", project: "main" });
+  });
+  await ask.locator('[data-c="once"]').waitFor();
+  while ((await waiting()) < 2) await page.waitForTimeout(50);
+  await page.waitForTimeout(700);
+  const first = await ask.locator("h2").textContent();
+  const r = await spot('[data-c="once"]');
+  for (const ms of [180, 100, 0]) {
+    await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
+    await page.waitForTimeout(ms);
+  }
+  assert.equal(await waiting(), 1);
+  assert.notEqual(await ask.locator("h2").textContent(), first);
+  await ask.locator('[data-c="deny"]').click();
+  await page.locator("#ask").waitFor({ state: "detached" });
 });
 
 test("the page threw no errors", () => {

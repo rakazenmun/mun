@@ -25,6 +25,9 @@ export function openAsk(id, html, hear, take) {
   doc.close();
   frame.title = doc.title = doc.querySelector("h2").textContent;
   for (const k in hear) doc.addEventListener(k, hear[k]);
+  const row = doc.querySelector(".actions").style;
+  row.pointerEvents = "none";
+  setTimeout(() => (row.pointerEvents = ""), 500);
   frame.showPopover();
   if (take) focusAsk();
 }
