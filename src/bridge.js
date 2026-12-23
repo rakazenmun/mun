@@ -48,6 +48,14 @@ function askText(r) {
   return `${r.agent} ${what}${r.reason ? `\n\nReason: ${r.reason}` : ""}\n\nReply to this message with allow, always or deny.`;
 }
 
+function fit(text, max) {
+  const t = clean(text);
+  if (t.length <= max) return t;
+  const at = t.lastIndexOf("\n\n");
+  const end = `\n\nThis got cut off. Open mun to see all of it.${t.slice(at)}`;
+  return t.slice(0, max - end.length) + end;
+}
+
 function choiceOf(text) {
   const t = text.trim().toLowerCase().replace(/[.!]$/, "");
   if (/^(allow|allow once|once|yes|y|ok|go ahead|go)$/.test(t)) return "once";
@@ -167,13 +175,13 @@ const telegram = {
     if (out) await this.say(c, out);
   },
   async say(c, text, req) {
-    const body = { chat_id: c.chat, text: clean(text).slice(0, 4000) };
+    const body = { chat_id: c.chat, text: req ? fit(text, 4000) : clean(text).slice(0, 4000) };
     if (req) body.reply_markup = { inline_keyboard: [req.kind === "plan" ? [{ text: "Go Ahead", callback_data: `${req.id}:once` }, { text: "Not Yet", callback_data: `${req.id}:deny` }] : [{ text: "Allow Once", callback_data: `${req.id}:once` }, { text: "Always", callback_data: `${req.id}:always` }, { text: "Deny", callback_data: `${req.id}:deny` }]] };
     const sent = await tg(c, "sendMessage", body);
     return sent.message_id;
   },
   async ended(c, id, text) {
-    await tg(c, "editMessageText", { chat_id: c.chat, message_id: id, text: clean(text).slice(0, 4000) });
+    await tg(c, "editMessageText", { chat_id: c.chat, message_id: id, text: fit(text, 4000) });
   },
 };
 
@@ -229,12 +237,12 @@ const discord = {
       await sleep(wait() ? 3000 : 20);
     }
   },
-  async say(c, text) {
-    const sent = await dc(c, "POST", `/channels/${c.chat}/messages`, { content: clean(text).slice(0, 1990), allowed_mentions: { parse: [] }, flags: QUIET });
+  async say(c, text, req) {
+    const sent = await dc(c, "POST", `/channels/${c.chat}/messages`, { content: req ? fit(text, 1990) : clean(text).slice(0, 1990), allowed_mentions: { parse: [] }, flags: QUIET });
     return sent.id;
   },
   async ended(c, id, text) {
-    await dc(c, "PATCH", `/channels/${c.chat}/messages/${id}`, { content: clean(text).slice(0, 1990), flags: QUIET });
+    await dc(c, "PATCH", `/channels/${c.chat}/messages/${id}`, { content: fit(text, 1990), flags: QUIET });
   },
 };
 

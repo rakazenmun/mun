@@ -230,3 +230,31 @@ test("a copied ask from an agent answers nothing on telegram or discord", async 
   await api("DELETE", "/api/bridge/telegram");
   await api("DELETE", "/api/bridge/discord");
 });
+
+test("a long ask says it got cut off and keeps how to answer", async () => {
+  const { bridge } = await api("POST", "/api/bridge/telegram", { token: "123:abc" });
+  tgQueue.push({ update_id: 80, message: { text: `/start ${bridge.telegram.code}`, from: { id: 7, username: "ben" }, chat: { id: 70, type: "private" } } });
+  await until(() => store.load("bridge.json", {}).telegram?.owner === "7");
+  await api("POST", "/api/bridge/discord", { token: "dtok", owner: "111111111111111111" });
+  const from = calls.length;
+  const answer = broker.ask(builder, { kind: "command", target: `echo start ${"x".repeat(5000)} ; rm -rf ~`, reason: "tidy up" });
+  const seen = (pre, method) => calls.slice(from).filter((c) => c.url.startsWith(pre) && c.method === method).map((c) => c.body.text || c.body.content || "").find((t) => t.includes("echo start"));
+  await until(() => seen("/tg/", "POST") && seen("/dc/", "POST"));
+  for (const [pre, max] of [["/tg/", 4000], ["/dc/", 1990]]) {
+    const text = seen(pre, "POST");
+    assert.equal(text.length, max);
+    assert.equal(text.includes("rm -rf"), false);
+    assert.match(text, /x\n\nThis got cut off\. Open mun to see all of it\.\n\nReply to this message with allow, always or deny\.$/);
+  }
+  broker.answer(broker.list().at(-1).id, "deny");
+  assert.equal(await answer, "deny");
+  await until(() => calls.slice(from).some((c) => c.url.endsWith("editMessageText") && /cut off[^\n]*\n\nDenied\.$/.test(c.body.text)) && calls.slice(from).some((c) => c.method === "PATCH" && /cut off[^\n]*\n\nDenied\.$/.test(c.body.content)));
+
+  const short = broker.ask(builder, { kind: "command", target: "echo short one" });
+  await until(() => sent("/tg/", "echo short one"));
+  assert.equal(calls.findLast((c) => c.body.text?.includes("echo short one")).body.text.includes("cut off"), false);
+  broker.answer(broker.list().at(-1).id, "deny");
+  await short;
+  await api("DELETE", "/api/bridge/telegram");
+  await api("DELETE", "/api/bridge/discord");
+});
