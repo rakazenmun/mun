@@ -109,6 +109,17 @@ test("typing @ in chat lists the agents and picks one", async () => {
   await box.fill("");
 });
 
+test("Copy on a code block copies the code", async () => {
+  await go("#/chat");
+  await page.locator('form[data-form="post"] textarea').fill("Look at this\n```js\nconst a = 1;\nconst b = 2;\n```");
+  await page.locator('form[data-form="post"] .send').click();
+  const code = page.locator("#room .msg.mine .code").last();
+  await code.hover();
+  await code.locator(".copy").click();
+  await code.locator(".copy", { hasText: "Copied" }).waitFor();
+  assert.equal(await app.evaluate(({ clipboard }) => clipboard.readText()), "const a = 1;\nconst b = 2;");
+});
+
 test("a tool call outside the folder waits for the permission prompt", async () => {
   await go(`#/agent/${ada}`);
   await page.locator(".composer textarea").fill("run a command please");

@@ -1970,9 +1970,16 @@ function showRequest() {
   <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny">Deny</button><button class="btn" data-act="answer" data-c="always">Allow Always</button><button class="btn blue" data-act="answer" data-c="once">Allow Once</button></div>`, { click: pickAsk, keydown: palKey }, !inText());
 }
 
+async function copy(el) {
+  const was = el.textContent;
+  await el.ownerDocument.defaultView.navigator.clipboard.writeText(el.dataset.text ?? el.nextElementSibling.textContent);
+  el.textContent = "Copied";
+  setTimeout(() => (el.textContent = was), 1200);
+}
+
 async function pickAsk(ev) {
   const el = ev.target.closest("[data-act]");
-  if (el?.dataset.act === "copy") return ev.view.navigator.clipboard.writeText(el.nextElementSibling.textContent);
+  if (el?.dataset.act === "copy") return copy(el);
   if (el?.dataset.act !== "answer") return;
   await api("POST", `/api/requests/${el.parentElement.dataset.req}`, { choice: el.dataset.c }).catch((err) => toast(err.message));
 }
@@ -2456,12 +2463,7 @@ document.addEventListener("click", async (ev) => {
       const dir = await window.mun.pickFolder();
       if (dir) $(`input[name="${el.dataset.into || "folder"}"]`, sheet).value = dir;
     }
-    else if (act === "copy") {
-      const was = el.textContent;
-      await navigator.clipboard.writeText(el.dataset.text);
-      el.textContent = "Copied";
-      setTimeout(() => (el.textContent = was), 1200);
-    }
+    else if (act === "copy") await copy(el);
     else if (act === "screen") await api("POST", `/api/agents/${app.view.split("/")[1]}/screen/control`, { on: el.dataset.on === "1" });
     else if (act === "full") {
       const el = $(".screen[data-id]", main);
