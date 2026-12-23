@@ -938,6 +938,10 @@ async function helperTool(r, input, ctx) {
   return { output: `Made ${a.name} and sent it the job. It messages you when it's done.`, label: a.name };
 }
 
+// denials
+const because = (text, why) => (why ? `${text}\nTheir reason: ${why}` : text);
+const denied = (text, why) => because(`${text} The user decided this, not you.`, why);
+
 // plan
 const looks = new Set(["show_plan", "list_files", "read_file", "fetch_url", "web_search", "remember", "forget", "list_tasks"]);
 
@@ -948,11 +952,12 @@ async function planTool(r, input, tool) {
   tool.ask = "plan";
   updateEvent(r, tool, false);
   setStatus(r, "waiting");
-  const choice = await broker.ask(r.data, { kind: "plan", target: plan.split("\n")[0].slice(0, 120), detail: plan });
+  const { choice, why } = await broker.ask(r.data, { kind: "plan", target: plan.split("\n")[0].slice(0, 120), detail: plan });
   setStatus(r, "working");
   r.planned = choice === "once";
+  tool.why = why;
   const n = plan.split("\n").filter((l) => l.trim()).length;
-  return { output: r.planned ? "The user said go ahead. Follow the plan." : "The user said not yet. Don't start. Ask them what to change.", label: `${n} step${n === 1 ? "" : "s"}`, note: r.planned ? "approved" : "not yet" };
+  return { output: r.planned ? "The user said go ahead. Follow the plan." : why ? `${because("The user said not yet. Don't start.", why)}\nChange the plan to fit and show it again.` : "The user said not yet. Don't start. Ask them what to change.", label: `${n} step${n === 1 ? "" : "s"}`, note: r.planned ? "approved" : "not yet" };
 }
 
 function taskTool(r, name, input) {
@@ -1079,11 +1084,13 @@ export async function wake(r) {
         updateEvent(r, tool, false);
       }
       setStatus(r, "waiting");
-      const choice = await broker.ask(r.data, req);
+      const { choice, why } = await broker.ask(r.data, req);
+      ctx.why = why;
       const res = choice === "deny" ? "deny" : "allow";
-      log(r, { ...entry, answer: { once: "allowed once", always: "allowed always", deny: "denied" }[choice] });
+      log(r, { ...entry, answer: { once: "allowed once", always: "allowed always", deny: "denied" }[choice], ...(why && { why }) });
       if (tool) {
         tool.status = res === "allow" ? "running" : "denied";
+        tool.why = why;
         updateEvent(r, tool, false);
       }
       setStatus(r, "working");
@@ -1207,10 +1214,11 @@ export async function wake(r) {
           if (call.text) {
             ctx.tool = null;
             if ((await ctx.ask({ kind: "text", target: call.name, detail: JSON.stringify(call.input) })) !== "allow") {
-              const text = `The user denied ${call.name}.`;
-              addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || call.input?.to || "", status: "denied", output: text });
+              const no = `The user denied ${call.name}.`;
+              const text = because(no, ctx.why);
+              addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || call.input?.to || "", status: "denied", output: text, why: ctx.why });
               log(r, { kind: "tool", tool: call.name, target: "", status: "denied", output: text });
-              results.push({ id: call.id, name: call.name, output: text, isError: true });
+              results.push({ id: call.id, name: call.name, output: denied(no, ctx.why), isError: true });
               continue;
             }
           }
@@ -1256,14 +1264,16 @@ export async function wake(r) {
           try {
             const out = call.name.startsWith("mcp_") ? await mcpTool(r, call, ctx) : plugins.has(call.name) ? await plugins.call(r.data, call, ctx) : call.name === "make_agent" ? await helperTool(r, call.input, ctx) : call.name === "show_plan" ? await planTool(r, call.input, tool) : call.name.endsWith("_tasks") || call.name.endsWith("_task") ? taskTool(r, call.name, call.input) : ["remember", "forget"].includes(call.name) ? memoryTool(r, call.name, call.input) : await runTool(r.data, call.name, call.input, ctx);
             r.worked = true;
-            Object.assign(tool, { status: tool.status === "denied" ? "denied" : "done", label: out.label ?? tool.label, note: out.note || "", output: clean(out.output) });
-            results.push({ id: call.id, name: call.name, output: out.output });
+            const no = tool.status === "denied";
+            Object.assign(tool, { status: no ? "denied" : "done", label: out.label ?? tool.label, note: out.note || "", output: no ? because(clean(out.output), tool.why) : clean(out.output) });
+            results.push({ id: call.id, name: call.name, output: no ? denied(out.output, tool.why) : out.output });
             if (out.image) shots.push(out.image);
             if (out.files) send({ op: "files", agentId: r.data.id });
           } catch (err) {
             const text = signal.aborted ? "Stopped by the user." : clean(err.message);
-            Object.assign(tool, { status: tool.status === "denied" ? "denied" : "failed", output: text });
-            results.push({ id: call.id, name: call.name, output: text, isError: true });
+            const no = tool.status === "denied" && !signal.aborted;
+            Object.assign(tool, { status: tool.status === "denied" ? "denied" : "failed", output: no ? because(text, tool.why) : text });
+            results.push({ id: call.id, name: call.name, output: no ? denied(text, tool.why) : text, isError: true });
           }
           updateEvent(r, tool);
           log(r, { kind: "tool", tool: call.name, target: tool.label, status: tool.status, output: tool.output || "" });

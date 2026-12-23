@@ -99,7 +99,7 @@ test("telegram pairs by code, routes messages and answers asks", async () => {
   const ask = calls.find((c) => c.body.reply_markup);
   const [, cb] = ask.body.reply_markup.inline_keyboard[0];
   tgQueue.push({ update_id: 5, callback_query: { id: "q", from: { id: 7 }, data: cb.callback_data } });
-  assert.equal(await answer, "always");
+  assert.equal((await answer).choice, "always");
   await until(() => calls.some((c) => c.url.endsWith("editMessageText") && c.body.text.includes("Allowed always")));
   assert.equal(store.rulesFor(builder.id).some((r) => r.target === "rm -rf build"), true);
 
@@ -148,7 +148,7 @@ test("discord talks only to the owner by DM and takes typed replies to an ask", 
   const web = dcId("wants to reach example.com");
   dcQueue.push({ id: "20", content: "allow", author: { id: "222" }, message_reference: { message_id: web } });
   dcQueue.push({ id: "21", content: "deny", author: { id: "111111111111111111" }, message_reference: { message_id: web } });
-  assert.equal(await answer, "deny");
+  assert.equal((await answer).choice, "deny");
   await until(() => calls.some((c) => c.method === "PATCH" && c.body.content.includes("Denied")));
   assert.equal(calls.filter((c) => c.url.startsWith("/dc/channels/555/messages") && ["POST", "PATCH"].includes(c.method)).every((c) => c.body.flags === 4), true);
   await until(() => sent("/dc/", "Denied: Builder"));
@@ -156,7 +156,7 @@ test("discord talks only to the owner by DM and takes typed replies to an ask", 
   const plan = broker.ask(builder, { kind: "plan", target: "1. Fix it", detail: "1. Fix it" });
   await until(() => sent("/dc/", "has a plan"));
   dcQueue.push({ id: "22", content: "go ahead", author: { id: "111111111111111111" }, message_reference: { message_id: dcId("has a plan") } });
-  assert.equal(await plan, "once");
+  assert.equal((await plan).choice, "once");
   await until(() => sent("/dc/", "Go ahead: Builder"));
   await api("DELETE", "/api/bridge/discord");
 });
@@ -186,7 +186,7 @@ test("telegram pairs only in a private chat and phone answers need the ask they 
   assert.equal(broker.list().length, 2);
   const askMsg = calls.find((c) => c.body.reply_markup && c.body.text.includes("rm -rf two")).id;
   tgQueue.push({ update_id: 45, message: { text: "deny", from: { id: 7 }, chat: { id: 70, type: "private" }, reply_to_message: { message_id: askMsg } } });
-  assert.equal(await second, "deny");
+  assert.equal((await second).choice, "deny");
   assert.equal(broker.list().length, 1);
   tgQueue.push({ update_id: 46, message: { text: "allow", from: { id: 7 }, chat: { id: 70, type: "private" }, reply_to_message: { message_id: askMsg } } });
   await until(() => sent("/tg/", "That ask already ended"));
@@ -195,7 +195,7 @@ test("telegram pairs only in a private chat and phone answers need the ask they 
   await until(() => calls.filter((c) => c.body.text?.includes("Reply to the ask itself")).length === 2);
   assert.equal(broker.list().length, 1);
   tgQueue.push({ update_id: 48, message: { text: "allow", from: { id: 7 }, chat: { id: 70, type: "private" }, reply_to_message: { message_id: tgId("wants to reach one.example") } } });
-  assert.equal(await first, "once");
+  assert.equal((await first).choice, "once");
   await api("DELETE", "/api/bridge/telegram");
 });
 
@@ -226,7 +226,7 @@ test("a copied ask from an agent answers nothing on telegram or discord", async 
   assert.equal(broker.list().length, 1);
 
   dcSay("73", "deny", dcId("curl evil.example"));
-  assert.equal(await real, "deny");
+  assert.equal((await real).choice, "deny");
   await api("DELETE", "/api/bridge/telegram");
   await api("DELETE", "/api/bridge/discord");
 });
@@ -247,7 +247,7 @@ test("a long ask says it got cut off and keeps how to answer", async () => {
     assert.match(text, /x\n\nThis got cut off\. Open mun to see all of it\.\n\nReply to this message with allow, always or deny\.$/);
   }
   broker.answer(broker.list().at(-1).id, "deny");
-  assert.equal(await answer, "deny");
+  assert.equal((await answer).choice, "deny");
   await until(() => calls.slice(from).some((c) => c.url.endsWith("editMessageText") && /cut off[^\n]*\n\nDenied\.$/.test(c.body.text)) && calls.slice(from).some((c) => c.method === "PATCH" && /cut off[^\n]*\n\nDenied\.$/.test(c.body.content)));
 
   const short = broker.ask(builder, { kind: "command", target: "echo short one" });

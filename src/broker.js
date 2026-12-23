@@ -1,5 +1,5 @@
 import * as store from "./store.js";
-import { send } from "./bus.js";
+import { send, clean } from "./bus.js";
 
 const pending = new Map();
 
@@ -25,15 +25,16 @@ export function ask(agent, { kind, target, act, reason, detail }) {
   });
 }
 
-export function answer(id, choice) {
+export function answer(id, choice, note) {
   if (!["once", "always", "deny"].includes(choice)) return false;
   const item = pending.get(id);
   if (!item) return false;
   pending.delete(id);
   const { req, resolve } = item;
   if (choice === "always") store.addRule(req.agentId, { kind: req.kind, target: req.target, ...(req.act && { act: req.act }), at: Date.now() });
-  send({ op: "answered", id, choice });
-  resolve(choice);
+  const why = choice === "deny" ? clean(note).replace(/\s+/g, " ").trim().slice(0, 500) : "";
+  send({ op: "answered", id, choice, ...(why && { why }) });
+  resolve({ choice, why });
   return true;
 }
 
