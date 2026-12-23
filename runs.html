@@ -42,10 +42,12 @@
   <div class="rn-tabs">
     <button class="rn-tab" type="button" aria-pressed="true"><b>File denied</b><span>Helper</span></button>
     <button class="rn-tab" type="button" aria-pressed="false"><b>Draft and edit</b><span>Writer, Editor</span></button>
+    <button class="rn-tab" type="button" aria-pressed="false"><b>Write and run a script</b><span>Helper, Coder</span></button>
   </div>
   <div class="rn-bar">
     <div class="rn-views"><button type="button" aria-pressed="true" data-src="runs/ask-helper.html" data-model="qwen3:8b · Ollama · 4-core CPU">Helper</button></div>
     <div class="rn-views" hidden><button type="button" aria-pressed="true" data-src="runs/write-writer.html" data-model="qwen3:8b · Ollama · 4-core CPU">Writer</button><button type="button" aria-pressed="false" data-src="runs/write-editor.html" data-model="qwen3:8b · Ollama · 4-core CPU">Editor</button></div>
+    <div class="rn-views" hidden><button type="button" aria-pressed="true" data-src="runs/code-helper.html" data-model="qwen3:8b · Ollama · 4-core CPU">Helper</button><button type="button" aria-pressed="false" data-src="runs/code-coder.html" data-model="qwen3:8b · Ollama · 4-core CPU">Coder</button></div>
     <span class="rn-model">qwen3:8b · Ollama · 4-core CPU</span>
     <a class="rn-open" href="runs/ask-helper.html">Open</a>
   </div>
@@ -62,8 +64,9 @@
   </div>
   <ul class="rn-asks" aria-label="Asks"><li><span>Helper</span><code>~/Documents</code><b class="ok">allowed once</b></li><li><span>Helper</span><code>~/Documents/groceries.txt</code><b class="ok">allowed once</b></li><li><span>Helper</span><code>~/Documents/rent.txt</code><b class="no">denied</b></li></ul>
   <ul class="rn-asks" aria-label="Asks" hidden></ul>
+  <ul class="rn-asks" aria-label="Asks" hidden><li><span>Coder</span><code>node roman.js 2026</code><b class="ok">allowed once</b></li></ul>
 </main>
 
-<script src="runs.js?v=2"></script>
+<script src="runs.js?v=3"></script>
 </body>
 </html>
