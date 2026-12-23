@@ -1333,6 +1333,8 @@ export async function wake(r) {
         }
         if (!api.loops && !due(r) && res.calls.every((c) => c.name === "send_message") && results.every((x) => !x.isError)) break;
         if (due(r)) {
+          // a message near the last step was read and then never answered
+          if (r.inbox.some((m) => m.from === "user")) i = -1;
           take(r, api);
           told = false;
         }
