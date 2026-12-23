@@ -512,7 +512,7 @@ function livePage(id) {
 async function loadLive(id) {
   const data = await api("GET", `/api/agents/${id}`);
   if (app.view !== "agent/" + id) return;
-  app.live = { id, events: data.events, files: data.files, rules: data.rules, prev: new Set(data.files) };
+  app.live = { id, events: data.events, files: data.files, rules: data.rules, prev: new Set(data.files), raw: new Map() };
   const feed = document.getElementById("feed");
   feed.innerHTML = data.events.length ? data.events.map((e) => eventHtml(e, data.agent.name)).join("") : `<div class="ev-note" id="hint">Send a message below to give ${esc(data.agent.name)} its first task.</div>`;
   document.getElementById("files").innerHTML = filesHtml(data.files);
@@ -1033,13 +1033,17 @@ function debateLive(p) {
     const e = list.find((x) => x.n === p.n);
     if (!e) return;
     e.text += p.text;
+    return drawSoon(`debate ${id} ${p.n}`, () => list === app.dlive?.[id] && debateDraw(d, i, e, true));
   }
+  debateDraw(d, i, list.find((x) => x.n === p.event.n), false);
+}
+
+function debateDraw(d, i, e, more) {
   const box = $(`#live-${i}`, main);
   if (!box) return;
   const stick = atEnd();
-  const e = list.find((x) => x.n === (p.event?.n ?? p.n));
   const old = box.querySelector(`[data-n="${e.n}"]`);
-  if (p.op === "delta" && old) {
+  if (more && old) {
     (old.querySelector(".body") || old).innerHTML = md(e.text);
   } else {
     const open = old ? old.open : true;
@@ -2304,6 +2308,37 @@ function rerender() {
 }
 
 // live updates
+const ROWS = 600;
+const due = new Map();
+let drawing = 0;
+let took = 0;
+
+// every new word drew the whole thought again, and a long one froze the window for seconds
+function drawSoon(key, draw) {
+  due.set(key, draw);
+  drawing ||= setTimeout(() => {
+    const start = performance.now();
+    const list = [...due.values()];
+    due.clear();
+    drawing = 0;
+    for (const f of list) f();
+    took = performance.now() - start;
+  }, Math.min(1000, Math.max(16, took * 5)));
+}
+
+function drawText(n) {
+  const text = app.live?.raw.get(n);
+  const el = text !== undefined && $(`#feed > .ev-think[data-n="${n}"], #feed > .ev-text[data-n="${n}"]`, main);
+  if (!el || el.open === false) return;
+  const stick = atEnd();
+  (el.querySelector(".body") || el).innerHTML = md(text);
+  scrollEnd(stick);
+}
+
+document.addEventListener("toggle", (ev) => {
+  if (ev.target.matches?.(".ev-think") && ev.target.open) drawText(Number(ev.target.dataset.n));
+}, true);
+
 function onEvent(p) {
   for (const h of [...plug.hears]) if (h.op === p.op || h.op === "*") try {
     h.fn(p);
@@ -2460,23 +2495,22 @@ function onEvent(p) {
     const html = eventHtml(p.event);
     const old = [...main.querySelectorAll(`#feed > [data-n="${p.event.n}"]`)].at(-1);
     const stick = atEnd() || (!old && p.event.type === "msg" && p.event.from === "user" && p.event.dir !== "out");
+    app.live.raw.delete(p.event.n);
     if (old) {
       const open = old.open || !!p.event.why;
       old.insertAdjacentHTML("afterend", html);
       old.nextElementSibling.open = open;
       old.remove();
     } else document.getElementById("feed").insertAdjacentHTML("beforeend", html);
+    const feed = document.getElementById("feed");
+    if (stick && feed.children.length > ROWS + 100) while (feed.children.length > ROWS) feed.firstChild.remove();
     return scrollEnd(stick);
   }
   if (p.op === "delta") {
     if (!app.live || app.live.id !== p.agentId) return;
-    const el = [...main.querySelectorAll(`#feed > .ev-think[data-n="${p.n}"], #feed > .ev-text[data-n="${p.n}"]`)].at(-1);
-    const stick = atEnd();
-    if (el) {
-      el.dataset.raw = (el.dataset.raw ?? app.live.events.find((e) => e.n === p.n)?.text ?? "") + p.text;
-      (el.querySelector(".body") || el).innerHTML = md(el.dataset.raw);
-    }
-    return scrollEnd(stick);
+    const { raw, events } = app.live;
+    raw.set(p.n, (raw.get(p.n) ?? events.find((e) => e.n === p.n)?.text ?? "") + p.text);
+    return drawSoon(`feed ${p.n}`, () => drawText(p.n));
   }
   if (p.op === "log") {
     if (app.view !== `agent/${p.agentId}/log`) return;
