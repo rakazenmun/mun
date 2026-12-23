@@ -163,6 +163,26 @@ test("a message queued while the agent worked comes back after a crash", async (
   assert.equal((await agent()).agent.queued, 0);
 });
 
+test("a paused job and a job waiting for a limit go on after mun closes", async () => {
+  mock.queue.ollama.push([{ tool: "run_command", input: { command: "sleep 0.5", reason: "wait" } }]);
+  await api("POST", "/api/chat", { to: "Doall", text: "pause me" });
+  await until(async () => (await agent()).events.some((e) => e.type === "tool" && e.label === "sleep 0.5"));
+  await api("POST", "/api/agents/a1/pause");
+  await new Promise((r) => setTimeout(r, 900));
+  await crash();
+  await open();
+  assert.equal((await agent()).agent.status, "paused");
+  mock.queue.ollama.push([{ tool: "send_message", input: { to: "user", text: "after the pause" } }]);
+  await api("POST", "/api/agents/a1/resume");
+  await until(async () => (await agent()).events.some((e) => e.text === "after the pause"));
+  await crash();
+  fs.writeFileSync(path.join(home, "agents", "a1", "rest.json"), JSON.stringify({ status: "limit", until: Date.now() + 1500, again: true }));
+  await open();
+  assert.equal((await agent()).agent.status, "limit");
+  mock.queue.ollama.push([{ tool: "send_message", input: { to: "user", text: "after the limit" } }]);
+  await until(async () => (await agent()).events.some((e) => e.text === "after the limit"));
+});
+
 test("half written files don't stop mun from opening", async () => {
   await crash();
   const dir = path.join(home, "agents", "a1");

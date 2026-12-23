@@ -80,6 +80,8 @@ function make(data) {
     flying: new Set(),
   };
   runners.set(data.id, r);
+  const rest = store.read(path.join(dir, "rest.json"), null);
+  if (rest) Object.assign(r, { status: rest.status, paused: rest.status === "paused", again: rest.again, until: rest.status === "limit" ? rest.until : 0, rest: JSON.stringify(rest) });
   recover(r);
   return r;
 }
@@ -93,11 +95,16 @@ function recover(r) {
   const mark = path.join(r.dir, "working");
   if (!fs.existsSync(mark) && !cut.length) return;
   fs.rmSync(mark, { force: true });
+  if (r.paused) return (r.again = true);
   addEvent(r, { type: "error", text: `mun closed while ${r.data.name} was working. Press Retry to pick up where it stopped.` });
 }
 
 export function boot() {
-  for (const a of store.listAgents()) make(a);
+  for (const a of store.listAgents()) {
+    const r = make(a);
+    const key = r.until && store.getKey(a.keyId);
+    if (key) hold(key, a.model, Math.max(r.until, Date.now() + 3000));
+  }
 }
 
 export function get(id) {
@@ -138,6 +145,7 @@ const gone = (r) => runners.get(r.data.id) !== r;
 function setStatus(r, status) {
   r.status = status;
   if (gone(r)) return;
+  saveRest(r);
   send({ op: "agent", agent: summary(r) });
 }
 
@@ -215,6 +223,15 @@ function saveHistory(r) {
 function saveInbox(r) {
   if (r.inbox.length) safe(() => keep(r, "inbox.json", r.inbox));
   else fs.rmSync(path.join(r.dir, "inbox.json"), { force: true });
+}
+
+// a job that was paused or waiting for a limit was dropped when mun closed
+function saveRest(r) {
+  const rest = ["paused", "limit", "budget"].includes(r.status) ? JSON.stringify({ status: r.status, until: r.until || 0, again: !!(r.again || r.running) }) : "";
+  if (rest === (r.rest || "")) return;
+  r.rest = rest;
+  const file = path.join(r.dir, "rest.json");
+  safe(() => (rest ? store.write(file, rest) : fs.rmSync(file, { force: true })));
 }
 
 // limits
