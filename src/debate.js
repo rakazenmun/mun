@@ -3,7 +3,7 @@ import * as agents from "./agent.js";
 import { bus, send } from "./bus.js";
 
 const MOST = 5;
-const keep = ["thinking", "text", "tool"];
+const keep = ["thinking", "text", "tool", "ask"];
 const list = store.load("debates.json", []);
 for (const d of list) if (d.status === "running") Object.assign(d, { status: "stopped", why: "mun closed during the debate.", end: d.end || Date.now() });
 
@@ -22,6 +22,7 @@ export function get(id) {
   return d;
 }
 
+const pick = ({ type, text, name, label, status, note, output, at, end, cut }) => ({ type, text, name, label, status, note, output: output?.slice(0, 4000), at, end, cut });
 const live = (project) => list.find((d) => d.project === project && d.status === "running");
 const nameOf = (s) => agents.get(s.id)?.data.name || s.name;
 const speaker = (d) => d.sides[d.turn % 2];
@@ -113,7 +114,7 @@ function claim({ from, to, text, files, project, all }) {
   if (i !== d.turn % 2) throw new Error(`It's ${names[d.turn % 2]}'s turn in the debate. Wait for mun to send you the next prompt.`);
   const r = agents.get(d.sides[i].id);
   text = String(text).replace(/\n+\W*send_message[^\n]*\W*$/i, "").trim() || text;
-  const steps = r.events.filter((e) => e.n > d.from && keep.includes(e.type) && !(e.type === "tool" && e.name === "send_message")).map(({ type, text, name, label, status, note, output, at, end, cut }) => ({ type, text, name, label, status, note, output: output?.slice(0, 4000), at, end, cut }));
+  const steps = agents.withAsks(r.data.id, r.events.filter((e) => e.n > d.from)).filter((e) => keep.includes(e.type) && !(e.type === "tool" && e.name === "send_message")).map((e) => (e.type === "ask" ? e : pick(e)));
   const msg = chat(d, from, names[1 - i], text);
   d.entries.push({ kind: "turn", agentId: r.data.id, by: from, round: Math.floor(d.turn / 2) + 1, text, at: msg.at, steps });
   d.turn++;

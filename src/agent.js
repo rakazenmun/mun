@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import * as store from "./store.js";
 import * as broker from "./broker.js";
+import * as asks from "./asks.js";
 import { send, clean } from "./bus.js";
 import { tools, runTool, pack, endLeft } from "./tools.js";
 import { provider } from "./providers/index.js";
@@ -202,7 +203,7 @@ export function calls(id) {
 
 export function runs(id) {
   const r = runners.get(id);
-  const all = events(path.join(r.dir, "events.jsonl"), 3000);
+  const all = withAsks(id, events(path.join(r.dir, "events.jsonl"), 3000));
   const out = [];
   let prev;
   for (const e of all) {
@@ -211,6 +212,10 @@ export function runs(id) {
     prev = e;
   }
   return out.slice(-30).map((events) => ({ start: events[0].at, end: events.at(-1).end || events.at(-1).at, events }));
+}
+
+export function withAsks(id, list) {
+  return asks.join(list, lines(path.join(runners.get(id).dir, "log.jsonl"), 3000));
 }
 
 export function readLog(id) {
@@ -1106,7 +1111,9 @@ async function planTool(r, input, tool) {
   tool.ask = "plan";
   updateEvent(r, tool, false);
   setStatus(r, "waiting");
-  const { choice, why } = await broker.ask(r.data, { kind: "plan", target: plan.split("\n")[0].slice(0, 120), detail: plan });
+  const req = { kind: "plan", target: plan.split("\n")[0].slice(0, 120), detail: plan };
+  const { choice, why } = await broker.ask(r.data, req);
+  log(r, { ...asks.entry(req), n: tool.n, answer: asks.verdict(req, choice, r.abort?.signal.aborted), ...(why && { why }) });
   setStatus(r, "working");
   r.planned = choice === "once";
   tool.why = why;
@@ -1225,7 +1232,7 @@ export async function wake(r) {
     signal,
     ask: async (req) => {
       if (req.kind === "path" && r.data.off?.some((d) => store.within(d, req.target))) throw new Error("That folder is off limits for this job. Your own folder already has a copy of every file, so work there.");
-      const entry = { kind: "ask", what: req.kind, target: req.target, reason: req.reason || "" };
+      const entry = asks.entry(req);
       if (r.data.full) {
         log(r, { ...entry, answer: "allowed, full access" });
         return "allow";
@@ -1241,10 +1248,11 @@ export async function wake(r) {
         updateEvent(r, tool, false);
       }
       setStatus(r, "waiting");
+      const n = tool?.n || r.seq + 1;
       const { choice, why } = await broker.ask(r.data, req);
       ctx.why = why;
       const res = choice === "deny" ? "deny" : "allow";
-      log(r, { ...entry, answer: { once: "allowed once", always: "allowed always", deny: "denied" }[choice], ...(why && { why }) });
+      log(r, { ...entry, n, answer: asks.verdict(req, choice, signal.aborted), ...(why && { why }) });
       if (tool) {
         tool.status = res === "allow" ? "running" : "denied";
         tool.why = why;
