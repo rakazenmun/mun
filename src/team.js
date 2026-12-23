@@ -21,7 +21,7 @@ export function pack(projectId) {
     mun: 1,
     name: p.name,
     agents: list.map((a) => ({
-      name: a.name, role: a.role, provider: a.provider, model: a.model, cheap: a.cheap || "", think: a.think, lead: a.lead,
+      name: a.name, role: a.role, provider: a.provider === "custom" ? "" : a.provider, model: a.model, cheap: a.cheap || "", think: a.think, lead: a.lead,
       full: a.full, plan: a.plan, screen: a.screen, cap: a.cap,
       allow: store.rulesFor(a.id).filter((r) => !["path", "text"].includes(r.kind)).map(({ kind, target, act }) => ({ kind, target, ...(act && { act }) })),
     })),

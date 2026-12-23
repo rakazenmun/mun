@@ -27,8 +27,9 @@ import { bus, clean, send } from "./bus.js";
 import { explain, disk } from "./errors.js";
 import * as chatgpt from "./chatgpt.js";
 import { tree, sweep } from "./tools.js";
-import { provider, providers, extraNames } from "./providers/index.js";
+import { provider, providers, extraNames, chats } from "./providers/index.js";
 import { picks, setCap } from "./providers/ollama.js";
+import { address } from "./providers/chat.js";
 
 const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "web");
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -222,14 +223,19 @@ export function start({ port = 4747 } = {}) {
     ["PATCH", /^\/api\/tasks\/(\w+)$/, (b, id) => agents.changeTask(id, b)],
     ["DELETE", /^\/api\/tasks\/(\w+)$/, (b, id) => (agents.dropTask(id), {})],
     ["POST", /^\/api\/keys$/, (b) => {
-      if (!providers.includes(b.provider) || b.provider === "test" || clis.apps[b.provider]) throw new Error("Pick Anthropic, OpenAI, Gemini or Ollama.");
+      if (!providers.includes(b.provider) || b.provider === "test" || clis.apps[b.provider]) throw new Error("Pick a provider.");
       if (b.provider === "ollama") {
         const url = String(b.url || "").trim() || "http://localhost:11434";
         if (!/^https?:\/\/[^\s/]+/.test(url)) throw new Error("Give Ollama's address, like http://localhost:11434.");
         return { id: store.addKey({ provider: "ollama", label: b.label || "Ollama", url: url.replace(/\/+$/, "") }) };
       }
+      if (b.provider === "lmstudio" || b.provider === "custom") {
+        const own = b.provider === "custom";
+        const url = address(b.url || (own ? "" : "http://localhost:1234"), b.secret);
+        return { id: store.addKey({ provider: b.provider, label: b.label || (own ? new URL(url).hostname : "LM Studio"), secret: b.secret, url, free: own && !!b.free }) };
+      }
       if (!b.secret || b.secret.trim().length < 10) throw new Error("Paste the full API key.");
-      return { id: store.addKey({ provider: b.provider, label: b.label, secret: b.secret }) };
+      return { id: store.addKey({ provider: b.provider, label: b.label || (b.provider === "openrouter" ? "OpenRouter" : ""), secret: b.secret }) };
     }],
     ["POST", /^\/api\/chatgpt$/, async (b) => {
       const url = await chatgpt.signIn(b.keyId, (err, key) => send(err ? { op: "signin", error: err.message } : { op: "signin", key: { id: key.id, label: key.label, plan: key.plan } }));
@@ -247,20 +253,25 @@ export function start({ port = 4747 } = {}) {
       if (!key) throw new Error("No such key.");
       if (key.local && ["downloading", "unpacking", "starting"].includes(local.info().status)) return { models: [] };
       if (key.local && !local.info().installed && !(await local.ready().catch(() => null))) return { models: [] };
-      return { models: (await provider(key).models()).sort() };
+      const list = await provider(key).models().catch((err) => {
+        if (!chats.includes(key.provider)) throw err;
+        const why = explain(err, key);
+        throw new Error(`${why.line} ${why.fix.replace(", then send the message again", "")}`.trim());
+      });
+      return { models: list.sort() };
     }],
     ["POST", /^\/api\/try$/, async (b) => {
       const secret = String(b.secret || "").trim();
-      const kind = secret.startsWith("sk-ant-") ? "anthropic" : secret.startsWith("AIza") ? "gemini" : secret.startsWith("sk-") ? "openai" : "";
+      const kind = secret.startsWith("sk-ant-") ? "anthropic" : secret.startsWith("AIza") ? "gemini" : secret.startsWith("sk-or-") ? "openrouter" : secret.startsWith("sk-") ? "openai" : "";
       if (!b.keyId && !kind) throw new Error("mun can't tell which company this key is from. Add it in API Keys and pick the company there.");
-      const keyId = b.keyId || store.addKey({ provider: kind, label: { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini" }[kind], secret });
+      const keyId = b.keyId || store.addKey({ provider: kind, label: { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", openrouter: "OpenRouter" }[kind], secret });
       const key = store.getKey(keyId);
       if (!key) throw new Error("No such key.");
       const list = await provider(key).models().catch((err) => {
         if (!b.keyId) store.removeKey(keyId);
         throw new Error(`This key didn't work. ${explain(err, key).line}`);
       });
-      const model = ["default", "claude-sonnet-5-5", "gpt-6.2-sol", "gemini-4-neon"].find((m) => list.includes(m)) || list.sort()[0];
+      const model = ["default", "claude-sonnet-5-5", "gpt-6.2-sol", "gemini-4-neon", "anthropic/claude-sonnet-5.5", "openai/gpt-6.2-sol", "google/gemini-4-neon"].find((m) => list.includes(m)) || list.sort()[0];
       if (!model) throw new Error("This key has no models mun can use.");
       const taken = new Set(store.listAgents().map((a) => a.name.toLowerCase()));
       let name = "Ada";

@@ -122,7 +122,7 @@ const free = { id: "test", provider: "test", label: "Test", fixed: true };
 const apps = [{ id: "claudecode", provider: "claudecode", label: "Claude Code", app: true }, { id: "codex", provider: "codex", label: "Codex", app: true }];
 
 export function listKeys() {
-  return [local, ...(process.env.MUN_TEST_MODEL ? [free] : []), ...state.keys, ...apps].map(({ secret, ...k }) => ({ ...k, hint: secret ? "…" + secret.slice(-4) : "", usage: usage(k.id) }));
+  return [local, ...(process.env.MUN_TEST_MODEL ? [free] : []), ...state.keys, ...apps].map(({ secret, ...k }) => ({ ...k, hint: secret ? "…" + (secret.length > 9 ? secret.slice(-4) : "") : "", usage: usage(k.id) }));
 }
 
 export function getKey(id) {
@@ -131,9 +131,10 @@ export function getKey(id) {
   return apps.find((k) => k.id === id) || state.keys.find((k) => k.id === id);
 }
 
-export function addKey({ provider, label, secret, url }) {
+export function addKey({ provider, label, secret, url, free }) {
   const key = { id: newId(), provider, label: label || provider, secret: String(secret || "").trim(), added: Date.now() };
   if (url) key.url = url;
+  if (free) key.free = true;
   state.keys.push(key);
   save("keys.json", state.keys);
   return key.id;
