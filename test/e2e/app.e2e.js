@@ -171,6 +171,10 @@ test("replay steps through the agent's last run", async () => {
   await player.locator('[data-act="play"]').click();
   await page.locator("#replay", { hasText: "echo hello from mun" }).waitFor({ timeout: 30000 });
   await page.locator("#replay", { hasText: "Done. run_command gave back" }).waitFor({ timeout: 30000 });
+  const ask = page.locator("#replay > .ev-ask");
+  assert.equal(await ask.count(), 1);
+  assert.match(await ask.innerText(), /Ada wants to run a command\s+Allowed once\s+echo hello from mun\s+Reason: /);
+  assert.equal(await page.locator("#replay > .ev-ask + .ev-tool.done").count(), 1);
   await snap("5-replay");
 });
 
