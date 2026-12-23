@@ -251,11 +251,13 @@ export function ollama(secret, baseURL) {
   }
 
   // ollama runs one chat at a time and sends no headers to the ones it holds back so a long wait there hit the 5 minute fetch limit and read as ollama being down
-  async function enter(model, ctx, signal) {
+  async function enter(model, ctx, signal, on) {
     if (!gates.has(base)) gates.set(base, { busy: false, loaded: null, queue: [], skips: 0 });
     const g = gates.get(base);
-    if (g.busy) await line(g, model, signal);
-    else g.busy = true;
+    if (g.busy) {
+      on("line", true);
+      await line(g, model, signal).finally(() => on("line", false));
+    } else g.busy = true;
     const leave = () => next(g);
     try {
       if (g.loaded && g.loaded !== model) await unload(g.loaded);
@@ -300,7 +302,7 @@ export function ollama(secret, baseURL) {
     let want = size(args.model, chars, can.most);
     let last = 0;
     for (;;) {
-      const { leave, ctx } = await enter(args.model, want, args.signal);
+      const { leave, ctx } = await enter(args.model, want, args.signal, args.on);
       let res;
       try {
         if (last && ctx <= last) args = { ...args, think: "off" };
