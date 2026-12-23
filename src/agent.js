@@ -415,7 +415,7 @@ export function tell(id, text, extra = {}) {
   return at;
 }
 
-export function post({ from, to, text, hop = 0, room = false, files = [], project = "main", task, all: each = false, re, job }) {
+export function post({ from, to, text, hop = 0, room = false, files = [], project = "main", task, all: each = false, re, trail }) {
   const target = who(to, project);
   if (!target) return null;
   if (target === from && !["user", "everyone"].includes(target)) return null;
@@ -428,7 +428,7 @@ export function post({ from, to, text, hop = 0, room = false, files = [], projec
   if (re) msg.re = re;
   if (files.length) msg.files = files.map((f) => ({ id: f.id, name: f.name, type: f.type, size: f.size, image: f.image }));
   if (task) msg.task = task;
-  if (job) msg.job = true;
+  if (trail) Object.assign(msg, trail);
   store.pushChat(msg);
   send({ op: "chat", msg });
   if (target === "everyone" && from === "user") {
@@ -655,6 +655,20 @@ function roster(r) {
 // a message can't start a new [chat] line by itself
 export const indent = (text, pad = "  ") => String(text).replace(/\r\n?|\n|\u2028|\u2029/g, "\n" + pad);
 
+// answers
+function owed(m) {
+  if (!m) return null;
+  if (m.answer) return { to: m.answer[0], up: m.answer.slice(1), via: m.from };
+  return { to: m.from, up: m.up || [], small: m.small };
+}
+
+function trail(r, to) {
+  const o = r.owe;
+  if (["user", "everyone"].includes(to) || r.debating) return {};
+  if (o?.to === to) return o.up.length && (!o.small || r.worked) ? { answer: o.up } : {};
+  return { job: true, up: o ? [o.to, ...o.up] : [], ...(o?.via === to && { small: true }) };
+}
+
 function inboxText(r) {
   const now = roster(r);
   r.room ||= r.inbox.some((m) => m.room);
@@ -665,7 +679,8 @@ function inboxText(r) {
   // the others still see a reply to the user after an everyone message and it skips a router call that mostly picks no one
   r.back = end.to === "everyone" && end.from !== "user" ? "everyone" : end.from;
   r.asker = end.from;
-  r.job = r.inbox.some((m) => m.job);
+  r.owe = end.debate && end.from !== "user" ? null : owed(r.inbox.findLast((m) => m.job || m.answer || m.from === "user"));
+  r.worked = false;
   r.debating = !!end.debate;
   r.ask = end.all ? end.id : null;
   r.hop = Math.max(...r.inbox.map((m) => m.hop), 0);
@@ -919,7 +934,7 @@ async function helperTool(r, input, ctx) {
   const res = await ctx.ask({ kind: "helper", target: "new agents", reason: input.role, detail: name });
   if (res !== "allow") throw new Error("The user said no to a new agent.");
   const a = create({ name, keyId: r.data.keyId, model: r.data.model, think: r.data.think, cap: r.data.cap, role: `${input.role}\n${r.data.name} made you for a job. Message ${r.data.name} when it's done.`, project: pid(r) });
-  post({ from: r.data.name, to: a.name, text: input.job, hop: r.hop + 1, project: pid(r), job: true });
+  post({ from: r.data.name, to: a.name, text: input.job, hop: r.hop + 1, project: pid(r), trail: trail(r, a.name) });
   return { output: `Made ${a.name} and sent it the job. It messages you when it's done.`, label: a.name };
 }
 
@@ -1082,7 +1097,7 @@ export async function wake(r) {
       if (r.ask && who(to, pid(r)) === "everyone") to = "user";
       const re = r.ask && who(to, pid(r)) === "user" ? r.ask : undefined;
       const files = pack(r.data.folder, list);
-      post({ from: r.data.name, to, text, hop: r.hop + 1, room: r.room && who(to, pid(r)) === "user", project: pid(r), re, files });
+      post({ from: r.data.name, to, text, hop: r.hop + 1, room: r.room && who(to, pid(r)) === "user", project: pid(r), re, files, trail: trail(r, who(to, pid(r))) });
       return { text: files.length ? `Sent with ${files.map((f) => f.name).join(", ")}.` : "Sent.", files };
     },
   };
@@ -1160,12 +1175,13 @@ export async function wake(r) {
           r.last = `message to ${who(r.back, pid(r)) === "user" ? "you" : who(r.back, pid(r))}`;
         }
         if (!res.calls.length) {
-          if (said?.text.trim() && !told && !res.reply && (r.asker === "user" || r.job)) {
-            ctx.message(r.back, said.text.trim());
-            Object.assign(said, { type: "msg", dir: "out", from: r.data.name, to: who(r.back, pid(r)), text: said.text.trim() });
+          const to = r.owe && (!r.owe.small || r.worked) && who(r.owe.to, pid(r));
+          if (said?.text.trim() && !told && !res.reply && to) {
+            ctx.message(to, said.text.trim());
+            Object.assign(said, { type: "msg", dir: "out", from: r.data.name, to, text: said.text.trim() });
             updateEvent(r, said);
-            log(r, { kind: "msg", dir: "out", from: r.data.name, to: who(r.back, pid(r)), text: said.text });
-            r.last = `message to ${who(r.back, pid(r)) === "user" ? "you" : who(r.back, pid(r))}`;
+            log(r, { kind: "msg", dir: "out", from: r.data.name, to, text: said.text });
+            r.last = `message to ${to === "user" ? "you" : to}`;
           } else if (failed && !told && !res.reply && !nudged) {
             nudged = true;
             api.addUser(r.history, "[mun] Your last tool call failed and nothing was sent. Fix it and try once more.");
@@ -1239,6 +1255,7 @@ export async function wake(r) {
           ctx.tool = tool;
           try {
             const out = call.name.startsWith("mcp_") ? await mcpTool(r, call, ctx) : plugins.has(call.name) ? await plugins.call(r.data, call, ctx) : call.name === "make_agent" ? await helperTool(r, call.input, ctx) : call.name === "show_plan" ? await planTool(r, call.input, tool) : call.name.endsWith("_tasks") || call.name.endsWith("_task") ? taskTool(r, call.name, call.input) : ["remember", "forget"].includes(call.name) ? memoryTool(r, call.name, call.input) : await runTool(r.data, call.name, call.input, ctx);
+            r.worked = true;
             Object.assign(tool, { status: tool.status === "denied" ? "denied" : "done", label: out.label ?? tool.label, note: out.note || "", output: clean(out.output) });
             results.push({ id: call.id, name: call.name, output: out.output });
             if (out.image) shots.push(out.image);
@@ -1266,7 +1283,10 @@ export async function wake(r) {
           prune(r.history);
         }
         if (!due(r) && res.calls.every((c) => c.name === "send_message") && results.every((x) => !x.isError)) break;
-        if (due(r)) take(r, api);
+        if (due(r)) {
+          take(r, api);
+          told = false;
+        }
         saveHistory(r);
         if (i === MAX_STEPS - 1) addEvent(r, { type: "note", text: `Paused after ${MAX_STEPS} steps. Post a message to keep it going.` });
       }
