@@ -117,13 +117,17 @@ export function lines(id, changeId, n) {
   const a = blob(id, f.before, f.path);
   const b = blob(id, f.after, f.path);
   if (a === null || b === null) return { note: "mun didn't keep a copy of this version. Changes made from now on show their lines." };
+  return text(a, b);
+}
+
+export function text(a, b) {
   if (a.includes(0) || b.includes(0)) return { note: "This isn't a text file." };
   const out = diff(a.toString("utf8"), b.toString("utf8"));
   if (!out) return { note: "This file is too big to compare line by line." };
   return { lines: out };
 }
 
-function straight(p) {
+export function straight(p) {
   if (fs.lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink()) return false;
   let dir = path.dirname(p);
   while (!fs.existsSync(dir) && path.dirname(dir) !== dir) dir = path.dirname(dir);
@@ -143,8 +147,11 @@ function undoOne(id, c) {
     else if (f.before && f.before !== "dir") {
       fs.mkdirSync(path.dirname(f.path), { recursive: true });
       if (!straight(f.path)) throw new Error(`${f.show} is behind a link now, so mun stopped.`);
+      // the kept copy is private to you so putting it back as is made scripts stop running
+      const mode = f.mode ?? fs.lstatSync(f.path, { throwIfNoEntry: false })?.mode ?? 0o644;
       fs.rmSync(f.path, { force: true });
       fs.copyFileSync(path.join(where(id), "blobs", f.before), f.path, fs.constants.COPYFILE_EXCL);
+      fs.chmodSync(f.path, mode);
     } else if (f.before === null && f.after !== "dir") fs.rmSync(f.path, { force: true });
   }
   for (const f of order.reverse().filter((f) => f.before === null && f.after === "dir")) {
@@ -156,6 +163,49 @@ function undoOne(id, c) {
   }
   c.undone = Date.now();
   return skipped;
+}
+
+// landing
+const half = (p) => `${p}.mun-new`;
+
+export function land(id, race, label, items) {
+  const files = items.map((x) => {
+    const before = look(x.path, id);
+    const was = before && before !== "dir" ? { mode: fs.lstatSync(x.path).mode } : {};
+    return { path: x.path, show: x.show, before, after: !x.from ? null : x.dir ? "dir" : look(x.from, id), ...was };
+  });
+  const change = { id: newId(), at: Date.now(), tool: "race", race, label, files };
+  add(id, change);
+  const short = (a, b) => a.path.length - b.path.length;
+  try {
+    for (const x of items) if (!x.dir && !x.from) fs.rmSync(x.path, { force: true });
+    for (const x of items.filter((x) => x.dir && x.from).sort(short)) fs.mkdirSync(x.path, { recursive: true });
+    for (const x of items.filter((x) => !x.dir && x.from)) {
+      fs.mkdirSync(path.dirname(x.path), { recursive: true });
+      fs.copyFileSync(x.from, half(x.path));
+      fs.renameSync(half(x.path), x.path);
+    }
+    for (const x of items.filter((x) => x.dir && !x.from).sort(short).reverse()) if (!fs.readdirSync(x.path).length) fs.rmdirSync(x.path);
+  } catch (err) {
+    revert(id, change.id);
+    throw err;
+  }
+  const all = list(id);
+  const mine = all.find((c) => c.id === change.id);
+  mine.files = mine.files.filter((f) => f.before !== "dir" || !fs.existsSync(f.path));
+  save(id, all);
+  send({ op: "changes", agentId: id });
+  return mine;
+}
+
+export function revert(id, changeId) {
+  const all = list(id);
+  const c = all.find((c) => c.id === changeId);
+  if (!c) return;
+  for (const f of c.files) fs.rmSync(half(f.path), { force: true });
+  undoOne(id, { files: c.files.filter((f) => look(f.path) === f.after) });
+  save(id, all.filter((x) => x !== c));
+  send({ op: "changes", agentId: id });
 }
 
 export function undo(id, changeId, back) {
