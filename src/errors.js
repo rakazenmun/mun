@@ -1,4 +1,4 @@
-const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", chatgpt: "ChatGPT", claudecode: "Claude Code", codex: "Codex" };
+const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", chatgpt: "ChatGPT", claudecode: "Claude Code", codex: "Codex", openrouter: "OpenRouter", lmstudio: "LM Studio" };
 
 const plan = {
   subscription_sharing_usage_limit_exceeded: ["Your ChatGPT plan's usage limit is reached.", "The limit is shared with ChatGPT and other apps. Check ChatGPT settings → Usage, then send the message again."],
@@ -55,12 +55,13 @@ const codes = (err) => [err?.code, err?.cause?.code, err?.cause?.cause?.code].jo
 const said = (err) => [err?.message, err?.cause?.message, err?.cause?.cause?.message].join(" ");
 
 export function explain(err, key, model) {
-  const who = names[key.provider] || key.provider;
+  const who = names[key.provider] || (key.provider === "custom" && key.label) || key.provider;
   const info = parse(err);
   const e = info?.error && typeof info.error === "object" ? info.error : info || {};
   const status = err.status || (typeof e.code === "number" ? e.code : 0);
   const kind = `${e.type || ""} ${e.status || ""} ${typeof e.code === "string" ? e.code : ""}`;
-  const text = String(e.message || (typeof info?.error === "string" && info.error) || err.message || "Something went wrong.");
+  const inner = key.provider === "openrouter" && e.metadata?.raw ? parse({ message: String(e.metadata.raw) }) : null;
+  const text = String(inner?.error?.message || inner?.message || e.message || (typeof info?.error === "string" && info.error) || err.message || "Something went wrong.");
   const details = Array.isArray(e.details) ? e.details : [];
   const raw = info ? JSON.stringify(info, null, 2) : String(err.message || err);
   const out = (line, fix = "", until = 0) => ({ line, fix, until, raw });
@@ -78,20 +79,27 @@ export function explain(err, key, model) {
   if (!status && (/\bterminated\b|other side closed/i.test(said(err)) || /UND_ERR_SOCKET/.test(codes(err)))) return out(`${who} stopped partway through ${model}'s reply.`, "The connection dropped. Send the message again.");
   if (!status && /without sending any chunks|stream ended early|Incomplete JSON|Unexpected token|is not valid JSON|Unexpected end of JSON/i.test(err.message)) return out(`${who} sent a reply mun couldn't read.`, "Send the message again. If it keeps happening, the provider may be having problems.");
   if (/fetch failed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|Connection error/i.test(`${err.message} ${err.cause?.code || ""}`)) {
+    if (key.provider === "lmstudio") return out(`LM Studio isn't running at ${key.url.replace(/\/v1$/, "")}.`, "Open LM Studio and start its server in the Developer tab, then send the message again.");
+    if (key.provider === "custom") return out(`Couldn't reach ${who}.`, "Check that it's running and that its address is right, then send the message again.");
     if (key.provider === "ollama") return out(`Ollama isn't running at ${key.url || "http://localhost:11434"}.`, "Open the Ollama app or run `ollama serve`, then send the message again.");
     return out(`Couldn't reach ${who}.`, "Check your internet connection, then send the message again.");
   }
+  if (err.web && status < 500 && status !== 401 && status !== 403) return out(`${who} sent back a web page, not a model's answer.`, "Check its address. It usually ends in /v1.");
+  // openrouter sends 403 for its own rules and key limits too, and its text says which
+  if (key.provider === "openrouter" && status === 403) return out(text.split("\n")[0].slice(0, 300));
+  if (["lmstudio", "custom"].includes(key.provider) && (status === 401 || status === 403)) return out(key.secret ? `${who} didn't accept this API key.` : `${who} needs an API key.`, "Add it again with the right key on the API Keys page, then move the agent to it.");
   if (status === 401 || status === 403 || /authentication|permission_denied|API_KEY_INVALID|invalid.api.key|incorrect api key/i.test(`${kind} ${text}`)) {
     return out(`${who} didn't accept this API key.`, "Check the key on the API Keys page, or add a new one.");
   }
-  if (status === 413 || /prompt is too long|context.length|context window|input token count|maximum context|too many tokens/i.test(`${kind} ${text}`)) {
+  if (status === 413 || /prompt is too long|context.length|context.size|context window|input token count|maximum context|too many tokens/i.test(`${kind} ${text}`)) {
+    if (key.provider === "lmstudio") return out(`This chat is too long for ${model}.`, "Load the model in LM Studio with a longer context, or clear the chat from the agent's ··· menu.");
     return out(`This chat is too long for ${model}.`, "Clear the chat from the agent's ··· menu, or pick a model with a bigger context window.");
   }
   if (status !== 404 && (/model_not_found/i.test(kind) || /\bmodels?\b.*(does not exist|not found)/i.test(text))) {
     if (key.provider === "ollama") return out(`Ollama doesn't have ${model}.`, `Run \`ollama pull ${model}\`, or pick another model.`);
     return out(`${who} has no model called ${model}.`, "Edit the agent and pick another model.");
   }
-  if (/insufficient_quota|credit balance|billing/i.test(`${kind} ${text}`)) {
+  if (status === 402 || /insufficient_quota|credit balance|billing/i.test(`${kind} ${text}`)) {
     return out(`${who} says this key is out of credit.`, "Add credit on the provider's site, or use another key.");
   }
   if (status === 429 || /rate_limit|RESOURCE_EXHAUSTED/i.test(kind)) {
@@ -105,6 +113,7 @@ export function explain(err, key, model) {
     }
     return out(`${who} rate limit reached for ${model}.`, "", until);
   }
+  if (key.provider === "openrouter" && status === 404 && /no endpoints/i.test(text)) return out(text.split("\n")[0].slice(0, 300), "Pick another model, or check the privacy settings of your OpenRouter account.");
   if (status === 404 || /not_found/i.test(kind)) {
     if (key.local) return out(`${model} isn't downloaded yet.`, "Download it in Local Models, then send the message again.");
     if (key.provider === "ollama") return out(`Ollama doesn't have ${model}.`, `Run \`ollama pull ${model}\`, or pick another model.`);
