@@ -5,7 +5,7 @@ import * as broker from "./broker.js";
 import * as asks from "./asks.js";
 import { send, clean } from "./bus.js";
 import { tools, runTool, pack, endLeft } from "./tools.js";
-import { provider } from "./providers/index.js";
+import { provider, chats } from "./providers/index.js";
 import * as plugins from "./plugins.js";
 import { explain, disk } from "./errors.js";
 import { picks } from "./providers/ollama.js";
@@ -131,7 +131,7 @@ function lead(p) {
 
 export function summary(r) {
   const key = store.getKey(r.data.keyId);
-  return { ...r.data, lead: lead(pid(r)) === r, paused: !!r.paused, provider: key?.provider, keyLabel: key?.label, status: r.status, line: !!r.line, held: box.holding(r.data.id), last: r.last, queued: r.inbox.length, until: r.until || 0, spent: r.spend.total };
+  return { ...r.data, lead: lead(pid(r)) === r, paused: !!r.paused, provider: key?.provider, keyLabel: key?.label, free: !!key?.free, status: r.status, line: !!r.line, held: box.holding(r.data.id), last: r.last, queued: r.inbox.length, until: r.until || 0, spent: r.spend.total };
 }
 
 function sendAll() {
@@ -256,7 +256,7 @@ function add(to, u) {
 
 // calls
 const shot = 3240;
-const hide = ["signature", "encrypted_content", "id", "type", "role", "tool_use_id", "call_id", "images", "cache_control"];
+const hide = ["signature", "encrypted_content", "id", "type", "role", "tool_use_id", "call_id", "images", "cache_control", "tool_call_id", "via"];
 
 function sizes(history) {
   const s = { chat: 0, results: 0, shots: 0, past: 0 };
@@ -267,7 +267,7 @@ function sizes(history) {
     if (["image", "input_image", "document", "input_file"].includes(v.type) || v.inlineData || v.image_url || v.file_data) return (s.shots += shot);
     if (v.type === "thinking" || v.type === "redacted_thinking" || v.type === "reasoning" || v.thought) into = "past";
     if (v.type === "tool_result" || v.type === "function_call_output" || v.functionResponse || v.role === "tool") into = "results";
-    for (const [k, x] of Object.entries(v)) if (!hide.includes(k)) walk(x, into);
+    for (const [k, x] of Object.entries(v)) if (!hide.includes(k)) walk(x, k.startsWith("reasoning") ? "past" : into);
   };
   for (const m of history) {
     walk(m, "chat");
@@ -281,9 +281,10 @@ function note(r, key, model, u, kind, sent, said = 0) {
   const parts = Object.fromEntries(Object.entries(sent).map(([k, v]) => [k, Math.round((u.input * v) / all)]));
   const reply = Math.min(u.output, Math.round(said / 3.6));
   Object.assign(parts, { think: u.output - reply, reply });
-  const bill = u.as || { provider: key.provider, model };
-  const p = price(bill.provider, bill.model, u.input);
-  const ins = cost(bill.provider, bill.model, { ...u, output: 0 });
+  const by = u.as || { provider: bill(key), model };
+  const real = u.real ? u.cost / (cost(by.provider, by.model, u) || 1) : 1;
+  const p = price(by.provider, by.model, u.input).map((n) => n * real);
+  const ins = cost(by.provider, by.model, { ...u, output: 0 }) * real;
   const costs = {};
   for (const k of Object.keys(parts)) costs[k] = ["think", "reply"].includes(k) ? (parts[k] * p[2]) / 1e6 : u.input ? (ins * sent[k]) / all : 0;
   r.calls.push({ at: Date.now(), kind, model, input: u.input, cached: u.cached || 0, output: u.output, cost: u.cost, guess: u.guess, parts, costs });
@@ -292,14 +293,16 @@ function note(r, key, model, u, kind, sent, said = 0) {
   send({ op: "call", agentId: r.data.id, call: r.calls.at(-1) });
 }
 
+const bill = (key) => (key.free ? "free" : key.provider);
 const tokens = (sent, said) => ({ input: Math.round(Object.values(sent).reduce((a, b) => a + b, 0) / 3), output: Math.round(said / 3) });
 
 function count(key, model, usage, r, main, kind, sent, said) {
-  const u = usage?.input || usage?.output || free(key.provider) ? { input: 0, output: 0, ...usage } : { ...tokens(sent, said), guess: true };
-  const bill = u.as || { provider: key.provider, model };
-  u.cost = cost(bill.provider, bill.model, u);
-  u.guess ||= !known(bill.provider, bill.model);
-  if (main) Object.assign(u, { main, saved: u.guess || !known(key.provider, main) ? 0 : Math.max(0, cost(key.provider, main, u) - u.cost) });
+  const u = usage?.input || usage?.output || free(bill(key)) ? { input: 0, output: 0, ...usage } : { ...tokens(sent, said), guess: true };
+  const by = u.as || { provider: bill(key), model };
+  u.real = u.cost !== undefined;
+  u.cost ??= cost(by.provider, by.model, u);
+  u.guess ||= !u.real && !known(by.provider, by.model);
+  if (main) Object.assign(u, { main, saved: u.guess || !known(bill(key), main) ? 0 : Math.max(0, cost(bill(key), main, u) - u.cost) });
   send({ op: "usage", keyId: key.id, usage: store.addUsage(key.id, u, !["ollama", "test"].includes(key.provider)) });
   if (!r) return;
   if (kind && !(key.app && !u.input && !u.output)) note(r, key, model, u, kind, sent, said);
@@ -337,9 +340,10 @@ function tight(r, next) {
 }
 
 async function turn(r, key, models, sent, wait = () => {}) {
+  await provider(key).warm?.();
   const last = r.calls.findLast((c) => c.kind === "step");
   const guess = { input: Math.max(tokens(sent, 0).input, last?.input || 0), output: last?.output || 1000 };
-  const call = { cost: Math.max(...models.map((m) => cost(key.provider, m, guess))) };
+  const call = { cost: Math.max(...models.map((m) => cost(bill(key), m, guess))) };
   const p = payer(r);
   while (true) {
     await wait();
@@ -721,7 +725,7 @@ function trail(r, to) {
 function inboxText(r) {
   const now = roster(r);
   r.room ||= r.inbox.some((m) => m.room);
-  const local = ["ollama", "test", "codex"].includes(store.getKey(r.data.keyId)?.provider);
+  const local = ["ollama", "test", "codex", ...chats].includes(store.getKey(r.data.keyId)?.provider);
   const lines = r.inbox.map((m) => [`[chat] ${m.from === "user" ? "user" : m.from} to ${m.all || m.to === r.data.name ? "you" : m.to}: ${indent(m.text)}`, ...(m.files || []).map((f) => `[attached] ${f.name} (${size(f.size)}) ${f.path ? `saved at ${f.path}${f.type === "application/pdf" && !local ? ", also shown to you" : docs.isDoc(f.name) ? ", read_file gives its text" : ""}` : "image, shown to you"}`)].join("\n"));
   const images = r.inbox.flatMap((m) => m.files || []).filter((f) => f.image || (f.type === "application/pdf" && !local)).map((f) => ({ type: f.type, name: f.name, data: fs.readFileSync(store.getUpload(f.id).file).toString("base64") }));
   const end = r.inbox.at(-1);
@@ -755,7 +759,7 @@ function take(r, api) {
 function prune(history) {
   const shots = history.filter((m) => JSON.stringify(m).includes("[screen] The screenshot"));
   for (const m of shots.slice(0, -2)) {
-    if (Array.isArray(m.content)) m.content = m.content.filter((p) => p.type !== "image" && p.type !== "input_image");
+    if (Array.isArray(m.content)) m.content = m.content.filter((p) => !["image", "input_image", "image_url"].includes(p.type));
     if (Array.isArray(m.parts)) m.parts = m.parts.filter((p) => !p.inlineData);
     delete m.images;
   }
@@ -858,7 +862,7 @@ export function lighten(history) {
   for (const m of history) {
     const list = Array.isArray(m.content) ? m.content : m.parts || [];
     list.forEach((b, i) => {
-      const size = (b.source?.data || b.inlineData?.data || b.image_url || b.file_data || "").length;
+      const size = (b.source?.data || b.inlineData?.data || b.image_url?.url || b.image_url || b.file_data || "").length;
       if (size) spots.push({ m, size, drop: () => (list[i] = { ...(m.parts ? {} : { type: b.type.startsWith("input_") ? "input_text" : "text" }), text: "[mun took an old picture or PDF out of the chat here because the chat got too big. Ask the user to send it again if you need it.]" }) });
     });
   }
@@ -880,6 +884,11 @@ const mine = (m) => m.role === "assistant" || m.role === "model" || (!!m.type &&
 export async function compact(r, api, key, long = LONG, keep = KEEP, signal) {
   const h = r.history;
   if (["ollama", "test"].includes(key.provider) || key.app) return false;
+  const room = await api.room?.(r.data.model);
+  if (room) {
+    long = Math.min(long, Math.max(8000, room * 2.25 - systemPrompt(r).length - JSON.stringify(toolsFor(r)).length));
+    keep = Math.min(keep, long / 4);
+  }
   const each = h.map(weigh);
   const all = each.reduce((a, b) => a + b, 0);
   // a summary that failed was asked for again on every step
@@ -1306,7 +1315,7 @@ export async function wake(r) {
         }
         said = null;
         out = 0;
-        if (i > 0 && !api.loops) tidy(r.history, key.provider === "ollama" ? small : bulk);
+        if (i > 0 && !api.loops) tidy(r.history, key.provider === "ollama" || ((await api.room?.(r.data.model)) || Infinity) < 60000 ? small : bulk);
         if (!api.loops) lighten(r.history);
         await compact(r, api, key, LONG, KEEP, signal).catch(() => false);
         const sent = { system: systemPrompt(r).length, tools: JSON.stringify(toolsFor(r)).length, ...sizes(r.history) };
@@ -1321,7 +1330,7 @@ export async function wake(r) {
             count(key, model, res.usage, r, main, "step", sent, out + JSON.stringify(res.calls || []).length);
             return res;
           } catch (err) {
-            if (heard !== null && !free(key.provider)) count(key, model, null, r, main, "step", sent, heard);
+            if (heard !== null && !free(bill(key))) count(key, model, null, r, main, "step", sent, heard);
             throw err;
           }
         };
