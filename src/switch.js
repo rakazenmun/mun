@@ -30,6 +30,7 @@ function read(m) {
     else if (b.type === "tool_result") out.results.push({ id: b.tool_use_id, output: flat(b.content), isError: !!b.is_error });
     else if (b.type === "function_call_output") out.results.push({ id: b.call_id, output: flat(b.output), isError: false });
     else if (b.source) out.images.push({ type: b.source.media_type, data: b.source.data });
+    else if (b.type === "image_url") out.images.push(inline(b.image_url.url));
     else if (b.type === "input_image") out.images.push(inline(b.image_url));
     else if (b.type === "input_file") out.images.push(inline(b.file_data, b.filename));
     else say(b.text || b.refusal);

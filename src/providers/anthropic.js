@@ -5,7 +5,7 @@ const noOff = new Set();
 const noEffort = new Set();
 
 const fields = ["role", "content"];
-const own = (m) => Object.keys(m).every((k) => fields.includes(k)) && m.role !== "tool" && !!m.content && (typeof m.content === "string" || m.content.every((b) => !/^(input_|output_|refusal)/.test(b.type)));
+const own = (m) => Object.keys(m).every((k) => fields.includes(k)) && m.role !== "tool" && !!m.content && (typeof m.content === "string" || m.content.every((b) => !/^(input_|output_|refusal|image_url)/.test(b.type)));
 
 export function anthropic(secret, baseURL) {
   const client = new Anthropic({ apiKey: secret, baseURL: baseURL || "https://api.anthropic.com" });
