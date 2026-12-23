@@ -229,11 +229,29 @@ export function tree(folder) {
 
 // commands outlive a crash because they run in their own group so mun kills them next time it opens
 const jobs = new Map();
+const boot = Math.round(Date.now() / 1000 - os.uptime());
+const LONGEST = Number(process.env.MUN_COMMAND_LIMIT) || 120000;
 
 function note(child, on) {
-  if (on) jobs.set(child.pid, { pid: child.pid, at: Date.now() });
+  if (on) jobs.set(child.pid, { pid: child.pid, at: Date.now(), ...on });
   else jobs.delete(child.pid);
   save("commands.json", [...jobs.values()]);
+}
+
+function killGroup(pid) {
+  try {
+    if (process.platform === "win32") spawn("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true }).on("error", () => {});
+    else process.kill(-pid, "SIGKILL");
+  } catch {}
+}
+
+function alive(pid) {
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function sweep() {
@@ -241,7 +259,8 @@ export function sweep() {
   if (!left.length) return;
   for (const j of left) {
     try {
-      if (!same(j.pid, j.at)) continue;
+      // the shell of a background command is gone so its start time can't be checked, but its group number isn't reused while it runs
+      if (!(j.left && Math.abs(j.boot - boot) < 5) && !same(j.pid, j.at)) continue;
       if (process.platform === "win32") execFileSync("taskkill", ["/pid", String(j.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
       else process.kill(-j.pid, "SIGKILL");
     } catch {}
@@ -249,7 +268,17 @@ export function sweep() {
   save("commands.json", [...jobs.values()]);
 }
 
-function run(command, cwd, signal, full) {
+// what a command left running ends when its agent stops or mun quits
+export function endLeft(id) {
+  for (const j of [...jobs.values()].filter((j) => j.left && (!id || j.id === id))) {
+    killGroup(j.pid);
+    jobs.delete(j.pid);
+  }
+}
+
+process.on("exit", () => endLeft());
+
+function run(command, cwd, signal, full, id) {
   return new Promise((done) => {
     let env = { PATH: process.env.PATH, HOME: cwd, LANG: process.env.LANG || "en_US.UTF-8", TERM: "dumb" };
     // windows powershell takes about 20s to start without psmodulepath
@@ -257,25 +286,35 @@ function run(command, cwd, signal, full) {
     if (full) env = { ...process.env, TERM: "dumb" };
     const win = process.platform === "win32";
     const child = spawn(command, { cwd, env, shell: true, detached: !win, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
-    if (child.pid) note(child, true);
-    const kill = () => {
-      try {
-        if (win) spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"]);
-        else process.kill(-child.pid, "SIGKILL");
-      } catch {}
-    };
+    if (child.pid) note(child, {});
+    const kill = () => killGroup(child.pid);
     const out = keeper();
     const add = (d) => out.add(d);
     child.stdout.on("data", add);
     child.stderr.on("data", add);
-    const timer = setTimeout(kill, 120000);
+    let late = false;
+    let over = false;
+    const timer = setTimeout(() => {
+      late = true;
+      kill();
+    }, LONGEST);
     signal.addEventListener("abort", kill, { once: true });
     child.on("error", (e) => add(`\n${e.message}`));
-    child.on("close", (code) => {
-      if (child.pid) note(child, false);
+    const end = (code, held) => {
+      if (over) return;
+      over = true;
       clearTimeout(timer);
       signal.removeEventListener("abort", kill);
-      done(`exit code ${code}${signal.aborted ? " (stopped)" : ""}\n${out.text()}`);
+      const left = held && !signal.aborted && !late;
+      if (child.pid) note(child, left && !win && alive(child.pid) && { left: true, boot, id });
+      const how = signal.aborted ? "stopped" : late ? `stopped after ${Math.round(LONGEST / 1000)} seconds` : `exit code ${code}`;
+      done(`${how}\n${out.text()}${left ? "\n[mun] The command ended, but something it started is still running." : ""}`);
+    };
+    // a server started with & kept the output open so the agent hung on it, and Stop couldn't end that either
+    child.on("exit", (code) => setTimeout(end, 1000, code, true));
+    child.on("close", (code) => {
+      end(code, false);
+      if (jobs.get(child.pid)?.left && !alive(child.pid)) note(child, false);
     });
   });
 }
@@ -421,7 +460,7 @@ export async function runTool(agent, name, input, ctx) {
       if (res !== "allow") throw new Error("The user denied this command.");
     }
     const done = watch(agent);
-    const output = await run(input.command, folder, ctx.signal, agent.full);
+    const output = await run(input.command, folder, ctx.signal, agent.full, agent.id);
     done(input.command);
     return { output: `[host${early ? ", the box is still setting up" : ""}]\n${output}`, label: input.command, note: output.split("\n")[0], files: true };
   }

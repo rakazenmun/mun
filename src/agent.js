@@ -3,7 +3,7 @@ import path from "node:path";
 import * as store from "./store.js";
 import * as broker from "./broker.js";
 import { send, clean } from "./bus.js";
-import { tools, runTool, pack } from "./tools.js";
+import { tools, runTool, pack, endLeft } from "./tools.js";
 import { provider } from "./providers/index.js";
 import * as plugins from "./plugins.js";
 import { explain, disk } from "./errors.js";
@@ -1556,6 +1556,7 @@ export function stop(id) {
   land();
   r.release?.();
   r.release = null;
+  endLeft(id);
   broker.dropFor(id);
   if (!r.running) setStatus(r, "idle");
 }
