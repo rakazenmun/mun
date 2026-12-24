@@ -480,7 +480,55 @@ async function loadGit(id) {
   box.innerHTML = `<div><span class="mono">${esc(g.branch)}</span> · ${g.ahead ? `${g.ahead} commit${g.ahead === 1 ? "" : "s"} ahead of ${esc(g.base)}` : `nothing new since ${esc(g.base)}`}</div>
   ${g.behind ? `<div class="muted">${esc(g.base)} has ${g.behind} newer commit${g.behind === 1 ? "" : "s"}.</div>` : ""}
   ${lines ? `<div class="commits">${lines}</div>` : ""}
-  ${g.ahead ? `<button class="btn small" data-act="merge">Merge into ${esc(g.base)}</button>` : ""}`;
+  ${g.pr ? `<div><a class="link" href="${esc(g.pr.url)}" target="_blank" rel="noreferrer">Pull request #${g.pr.number}</a> <span class="muted">in ${esc(g.pr.repo)}</span></div>` : ""}
+  ${g.ahead ? `<div class="git-do"><button class="btn small" data-act="merge">Merge into ${esc(g.base)}</button><button class="btn small" data-act="pr">Open Pull Request</button></div>` : ""}`;
+}
+
+// pull requests
+async function prSheet(id, into, typed) {
+  openSheet(`<h2>Open a Pull Request</h2><p>Checking GitHub…</p><div class="actions"><button class="btn" data-act="close">Cancel</button></div>`);
+  const box = $(".sheet", sheet);
+  const p = await api("POST", `/api/agents/${id}/pr`, { into }).catch((err) => ({ error: err.message }));
+  if (!box.isConnected) return;
+  if (p.error) return void ($("p", box).textContent = p.error);
+  if (p.signin) return prSign(p);
+  app.pr = { ...p, agent: id };
+  openSheet(prHtml({ ...p, ...typed }));
+  const go = $('[data-act="pr-send"]', sheet);
+  if (!go) return;
+  go.disabled = true;
+  setTimeout(() => (go.disabled = false), 500);
+}
+
+function prSign(p) {
+  openSheet(`<h2>Sign In to GitHub</h2><p>${p.why ? esc(p.why) : `mun needs a token to open pull requests in ${esc(p.repo)}. If you use GitHub's gh tool, sign in there and mun uses that.`}</p>
+  <form data-form="github">
+    <label>GitHub token</label><input name="token" type="password" required autocomplete="off" placeholder="github_pat_…">
+    <div class="hint">Make one in <a class="link" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">GitHub's settings</a>. Give it only this repo, with Contents and Pull requests set to read and write. It's saved only on this computer, and agents never see it.</div>
+    <div class="err" role="alert" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Continue</button></div>
+  </form>`);
+}
+
+function prHtml(p) {
+  const who = agentById(p.agent)?.name || "The agent";
+  const files = p.files.map((f, n) => `<button type="button" class="cf ${f.how}" data-act="pr-diff" data-n="${n}" aria-expanded="false"><span class="sign">${signs[f.how]}</span><span class="mono">${esc(f.path)}</span><span class="muted nums">${f.plus ? `<span class="plus">+${f.plus}</span>` : ""}${f.minus ? ` <span class="minus">−${f.minus}</span>` : ""}</span></button>`).join("");
+  const commits = p.commits.map((c) => `<div class="commit"><span class="mono muted">${esc(c.id)}</span> ${esc(c.text)} <span class="muted">${esc(c.by)}</span></div>`).join("");
+  const same = p.pr && !p.count;
+  const to = p.places.length > 1 ? `<select name="into" aria-label="Repo">${p.places.map((x) => `<option ${x === p.to ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>` : `<b>${esc(p.to)}</b>`;
+  return `<h2>${p.pr ? `Pull Request #${p.pr.number}` : "Open a Pull Request"}</h2>
+  <p>${same ? `It already has everything on this branch.` : p.pr ? `It's already open for this branch, so this adds ${many(p.count, "commit")} to it. Nothing is sent until you press Add Commits.` : "This is all that goes to GitHub, and nothing is sent until you press Open Pull Request."}</p>
+  <form data-form="pr" class="pr">
+    <dl><dt>Repo</dt><dd>${to}${p.open ? ` <span class="muted">Public, so anyone can see this</span>` : ""}</dd><dt>Branch</dt><dd><span class="mono">${esc(p.branch)}</span>${p.to === p.places[0] ? "" : ` in ${esc(p.places[0])}`} into <span class="mono">${esc(p.base)}</span></dd><dt>As</dt><dd>${esc(p.login)}${p.saved ? ` <button type="button" class="link" data-act="pr-out">Forget Token</button>` : ` <span class="muted">from gh on this computer</span>`}</dd>${p.pr ? `<dt>Title</dt><dd>${esc(p.pr.title)}</dd>` : ""}</dl>
+    ${p.pr ? "" : `<label>Title</label><input name="title" maxlength="256" autocomplete="off" value="${esc(p.title)}">
+    <label>Text</label><textarea name="text" rows="5" maxlength="60000" placeholder="What changed and why">${esc(p.text)}</textarea>`}
+    ${same ? "" : `<h4>${many(p.count, "commit")}</h4><div class="commits">${commits}${p.count > p.commits.length ? `<div class="muted">and ${p.count - p.commits.length} more</div>` : ""}</div>
+    ${p.yours ? `<div class="warn">${p.yours === 1 ? "1 of these is" : `${p.yours} of these are`} from your own ${esc(p.base)} and not on GitHub yet. ${p.yours === 1 ? "It goes" : "They go"} too.</div>` : ""}
+    <h4>${many(p.total, "file")} changed</h4><div class="lane-files">${files}${p.total > p.files.length ? `<div class="muted">and ${p.total - p.files.length} more</div>` : ""}</div>
+    ${p.loose ? `<div class="warn">${many(p.loose, "changed file")} in ${esc(who)}'s folder ${p.loose === 1 ? "isn't" : "aren't"} committed yet, so ${p.loose === 1 ? "it stays" : "they stay"} here.</div>` : ""}`}
+    <div class="err" role="alert" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">${same ? "Close" : "Cancel"}</button>${same ? `<a class="btn blue" href="${esc(p.pr.url)}" target="_blank" rel="noreferrer">See It on GitHub</a>` : `<button type="button" class="btn blue" data-act="pr-send">${p.pr ? "Add Commits" : "Open Pull Request"}</button>`}</div>
+  </form>`;
 }
 
 function notesHtml(notes) {
@@ -2976,6 +3024,25 @@ document.addEventListener("click", async (ev) => {
       const g = await api("POST", `/api/agents/${app.live.id}/git/merge`);
       toast(`Merged into ${g.base}`);
       loadGit(app.live.id);
+    } else if (act === "pr") {
+      await prSheet(app.live.id);
+    } else if (act === "pr-out") {
+      await api("DELETE", "/api/github");
+      await prSheet(app.pr.agent);
+    } else if (act === "pr-diff") {
+      const open = el.getAttribute("aria-expanded") === "true";
+      if (open) el.nextElementSibling.remove();
+      else el.insertAdjacentHTML("afterend", diffHtml(await api("GET", `/api/agents/${app.pr.agent}/pr/${app.pr.id}/${el.dataset.n}`)));
+      el.setAttribute("aria-expanded", !open);
+    } else if (act === "pr-send") {
+      const form = el.closest("form");
+      const { title, text } = Object.fromEntries(new FormData(form));
+      el.disabled = true;
+      $(".err", form).hidden = true;
+      const out = await api("POST", `/api/agents/${app.pr.agent}/pr/send`, { id: app.pr.id, title, text }).catch((err) => showErr(err.message, form)).finally(() => (el.disabled = false));
+      if (!out) return;
+      if (form.isConnected) closeSheet();
+      toast(app.pr.pr ? `Added to pull request #${out.number}` : `Opened pull request #${out.number}`);
     } else if (act === "step") {
       stopPlay();
       showStep(app.replay.step + Number(el.dataset.by));
@@ -3085,6 +3152,10 @@ setInterval(() => {
 
 document.addEventListener("change", (ev) => {
   if (ev.target.matches(".to select")) ev.target.previousElementSibling.previousElementSibling.textContent = ev.target.selectedOptions[0].text;
+  if (ev.target.name === "into") {
+    const { title, text } = Object.fromEntries(new FormData(ev.target.form));
+    return prSheet(app.pr.agent, ev.target.value, { title, text });
+  }
   if (ev.target.name === "how" && ev.target.form?.dataset.form === "trigger") {
     $(".trg-poll", sheet).hidden = ev.target.value !== "poll";
     $(".trg-hook", sheet).hidden = ev.target.value !== "hook";
@@ -3143,6 +3214,9 @@ document.addEventListener("submit", async (ev) => {
       Object.assign(app, await api("GET", "/api/state"));
       location.hash = `#/agent/${a.id}`;
       render();
+    } else if (kind === "github") {
+      await api("POST", "/api/github", data);
+      if (form.isConnected) await prSheet(app.live.id);
     } else if (kind === "key") {
       await api("POST", "/api/keys", data);
       Object.assign(app, await api("GET", "/api/state"));

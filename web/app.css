@@ -584,9 +584,17 @@ img.full { max-width: 100%; max-height: 70vh; border-radius: calc(10px * var(--r
 #mcp .row { gap: 8px; }
 .checks { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 #git { display: grid; gap: 6px; font-size: calc(12.5px * var(--text)); }
-#git .commits { display: grid; gap: 2px; max-height: 160px; overflow: auto; }
-#git .commit { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.commits { display: grid; gap: 2px; max-height: 160px; overflow: auto; }
+.commit { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #git .btn { justify-self: start; }
+.git-do { display: flex; flex-wrap: wrap; gap: 6px; }
+.sheet:has(.pr) { width: min(620px, 94vw); }
+.pr h4 { margin: 16px 0 5px; font-size: calc(12.5px * var(--text)); font-weight: 500; color: var(--ink2); }
+.pr textarea { resize: vertical; }
+.pr select { width: auto; max-width: 100%; }
+.pr .commits { font-size: calc(12.5px * var(--text)); }
+.pr .warn { margin-top: 8px; }
+.pr dl { align-items: baseline; }
 #git .red { color: var(--red-ink); }
 .grid.teams { margin-top: 18px; }
 .card.team { font: inherit; color: inherit; text-align: left; border: none; cursor: pointer; width: 100%; }
