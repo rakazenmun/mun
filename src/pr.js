@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 import * as store from "./store.js";
 import * as undo from "./undo.js";
 import { clean } from "./bus.js";
+import { clear } from "./copies.js";
 import { where } from "./clis.js";
 import { safe, loose, join } from "./git.js";
 
@@ -13,12 +14,13 @@ export const api = () => process.env.MUN_GITHUB_API || "https://api.github.com";
 const site = () => process.env.MUN_GITHUB_GIT || "https://github.com";
 const root = path.join(store.home, "pulls");
 const looks = new Map();
+const desks = new Map();
 const needs = "GitHub didn't let this sign-in do that. A token needs Contents and Pull requests set to read and write for this repo.";
 const lost = "mun lost track of this one. Close it and open it again.";
 const many = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
 
 export function boot() {
-  fs.rmSync(root, { recursive: true, force: true });
+  if (fs.existsSync(root)) for (const d of fs.readdirSync(root)) clear(path.join(root, d));
 }
 
 // sign in
@@ -44,11 +46,12 @@ export async function signIn(input) {
 
 export function signOut() {
   store.save("github.json", {});
-  for (const id of looks.keys()) forget(id);
+  for (const id of desks.keys()) forget(id);
 }
 
 function forget(id) {
-  fs.rmSync(path.join(root, id), { recursive: true, force: true });
+  if (desks.has(id)) clear(desks.get(id));
+  desks.delete(id);
   looks.delete(id);
 }
 
@@ -124,8 +127,9 @@ async function origin(repo) {
 
 // a clean copy of the setup, so nothing in the repo's own git config can send the code or the token elsewhere
 async function desk(id, repo) {
-  const dir = path.join(root, id);
   forget(id);
+  const dir = path.join(root, store.newId());
+  desks.set(id, dir);
   fs.mkdirSync(root, { recursive: true });
   const ask = async (name) => (await run("git", ["-C", repo, "rev-parse", "--path-format=absolute", "--git-path", name])).stdout.trim();
   await run("git", ["init", "-q", "--bare", "--template=", dir]);
@@ -247,7 +251,7 @@ export async function send(agent, { id, title, text }) {
   try {
     await git(p.dir, ["push", "-q", "--no-follow-tags", "--no-signed", "--recurse-submodules=no", `${site()}/${p.own}.git`, `${p.sha}:refs/heads/${p.branch}`], { token: p.token });
     const number = p.pr || (await create(p, title, String(text || "").trim())).number;
-    fs.rmSync(p.dir, { recursive: true, force: true });
+    clear(p.dir);
     return { number, repo: p.to, url: link(p.to, number), sha: p.sha };
   } catch (err) {
     looks.set(agent.id, p);

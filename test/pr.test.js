@@ -182,6 +182,8 @@ test("the token stays out of events, logs, errors and shared runs", async () => 
   const s = await setup({ work: false });
   await s.go([{ tool: "send_message", input: { to: "user", text: `Here it is ${gh.token}` } }]);
   await s.go([{ tool: "write_file", input: { path: "b.txt", content: "new\n" } }], [{ text: "done" }]);
+  const pulls = path.join(home, "pulls");
+  const kept = fs.readdirSync(pulls).length;
   const p = await s.look();
   assert.equal(JSON.stringify(p).includes(gh.token), false);
   gh.fail = { code: 422, data: { message: "Validation Failed", errors: [{ message: `bad ${gh.token}` }] } };
@@ -191,7 +193,7 @@ test("the token stays out of events, logs, errors and shared runs", async () => 
   assert.equal((await s.send({ id: p.id, title: "x" })).number, gh.pulls.length);
   const { agent, events: seen } = await api("GET", `/api/agents/${s.agent.id}`);
   assert.equal(JSON.stringify(share.page(agent, seen, { thinking: true, output: true })).includes(gh.token), false);
-  assert.equal(fs.existsSync(path.join(home, "pulls", s.agent.id)), false);
+  await until(() => fs.readdirSync(pulls).length === kept);
   const after = events.filter((e) => e.op === "git" || e.op === "toast" || e.op === "agents");
   assert.equal(JSON.stringify(after).includes(gh.token), false);
 });
