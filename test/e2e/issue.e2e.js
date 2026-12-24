@@ -50,7 +50,7 @@ test.before(async () => {
   app = await _electron.launch({
     cwd: root,
     args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
-    env: { ...process.env, MUN_HOME: home, MUN_ANTHROPIC_URL: mock.url, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9", MUN_GITHUB_API: gh.api, MUN_GITHUB_GIT: gh.git, MUN_GH_BIN: "" },
+    env: { ...process.env, MUN_HOME: home, MUN_ANTHROPIC_URL: mock.url, MUN_CHATGPT_AUTH: mock.url, MUN_CHATGPT_URL: mock.url + "/cg", MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9", MUN_GITHUB_API: gh.api, MUN_GITHUB_GIT: gh.git, MUN_GH_BIN: "" },
     timeout: 60000,
   });
   page = await app.firstWindow();
@@ -158,6 +158,60 @@ test("code that is behind GitHub is said first, and Start Anyway goes on", async
   await snap("issue-5-old");
   await sheet.getByRole("button", { name: "Start Anyway" }).click();
   await page.locator(".bubble", { hasText: "Already fixed." }).waitFor();
+});
+
+test("with no key, one can be added from the issue and the folder stays", async () => {
+  git(work, "checkout", "-q", "main");
+  git(work, "pull", "-q", gh.dir("me/report"), "main");
+  await page.evaluate(async () => {
+    const headers = { "x-mun-token": document.querySelector('meta[name="mun-token"]').content };
+    const { agents, keys } = await (await fetch("/api/state", { headers })).json();
+    for (const a of agents) await fetch(`/api/agents/${a.id}`, { method: "DELETE", headers });
+    for (const k of keys.filter((x) => !x.local)) await fetch(`/api/keys/${k.id}`, { method: "DELETE", headers });
+    location.hash = "#/agents";
+  });
+  await page.reload();
+  await page.locator("form.quick").waitFor();
+  await page.getByRole("button", { name: "Fix an Issue" }).click();
+  await sheet.locator('[name="link"]').fill("me/report#12");
+  await sheet.getByRole("button", { name: "Continue" }).click();
+  await sheet.locator('[name="folder"]').fill(work);
+  assert.equal(await sheet.locator('[data-act="chatgpt"]').isVisible(), true);
+  await sheet.locator('[data-act="add-key"]').click();
+  await sheet.locator("h2", { hasText: "Add API Key" }).waitFor();
+  await sheet.locator('[data-act="close"]').click();
+  await sheet.locator("h2", { hasText: "Issue #12 in me/report" }).waitFor();
+  assert.equal(await sheet.locator('[name="folder"]').inputValue(), work);
+
+  await app.evaluate(({ shell }) => {
+    globalThis.opened = [];
+    shell.openExternal = async (u) => void globalThis.opened.push(u);
+  });
+  await sheet.locator('[data-act="chatgpt"]').click();
+  let url;
+  for (let i = 0; !url && i < 100; i++) {
+    url = await app.evaluate(() => globalThis.opened[0]);
+    await page.waitForTimeout(50);
+  }
+  const q = new URL(url).searchParams;
+  mock.queue.siwc = { nonce: q.get("nonce"), scope: q.get("scope") };
+  await fetch(`${q.get("redirect_uri")}?code=abc&scope=${encodeURIComponent(q.get("scope"))}&state=${q.get("state")}&client_id=oaiapp_test`);
+  await page.waitForFunction(() => /ChatGPT/.test(document.querySelector('#sheet [name="keyId"]')?.selectedOptions[0].text));
+  assert.equal(await sheet.locator('[name="folder"]').inputValue(), work);
+  assert.equal(await sheet.locator('[data-act="chatgpt"]').count(), 0);
+
+  await sheet.locator('[data-act="add-key"]').click();
+  await sheet.locator('[name="secret"]').fill("sk-ant-test-issue-e2e-445566");
+  await sheet.locator("button.blue").click();
+  await sheet.locator("h2", { hasText: "Issue #12 in me/report" }).waitFor();
+  assert.equal(await sheet.locator('[name="folder"]').inputValue(), work);
+  assert.match(await sheet.locator('[name="keyId"] option:checked').innerText(), /Anthropic/);
+  assert.equal(await sheet.locator('[name="model"]').inputValue(), "claude-opus-5-5");
+  await page.waitForTimeout(600);
+  await snap("issue-6-key");
+  mock.queue.by["Issue 12 try 3"] = [[{ text: "Looked at it with the new key." }]];
+  await sheet.getByRole("button", { name: "Start Agent" }).click();
+  await page.locator(".bubble", { hasText: "Looked at it with the new key." }).waitFor();
 });
 
 test("the page threw no errors", () => {
