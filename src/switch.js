@@ -44,7 +44,7 @@ function read(m) {
   else for (const b of m.content || m.parts || [m]) block(b);
   for (const c of m.calls || []) out.calls.push({ ...c });
   for (const c of m.tool_calls || []) out.calls.push({ id: c.id, name: c.function.name, input: input(c.function.arguments) });
-  for (const data of m.images || []) out.images.push({ type: guess(data), data });
+  for (const x of m.images || []) out.images.push(typeof x === "string" ? { type: guess(x), data: x } : x);
   return out;
 }
 

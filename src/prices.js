@@ -74,7 +74,7 @@ const dear = [30, 30, 180];
 
 export const more = new Map();
 
-export const free = (provider) => ["ollama", "test", "chatgpt"].includes(provider);
+export const free = (provider) => ["ollama", "test", "chatgpt", "claudecode", "codex"].includes(provider);
 
 export function known(provider, model) {
   if (free(provider)) return [0, 0, 0];

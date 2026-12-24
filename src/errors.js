@@ -1,4 +1,4 @@
-const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", chatgpt: "ChatGPT" };
+const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", chatgpt: "ChatGPT", claudecode: "Claude Code", codex: "Codex" };
 
 const plan = {
   subscription_sharing_usage_limit_exceeded: ["Your ChatGPT plan's usage limit is reached.", "The limit is shared with ChatGPT and other apps. Check ChatGPT settings → Usage, then send the message again."],
@@ -66,6 +66,7 @@ export function explain(err, key, model) {
   const out = (line, fix = "", until = 0) => ({ line, fix, until, raw });
 
   if (err.code === "signin") return out(err.message);
+  if (err.app) return out(err.message, err.fix, err.until);
   if (plan[err.code]) return out(plan[err.code][0], plan[err.code][1], plan[err.code][2] ? Date.now() + plan[err.code][2] : 0);
   if (key.provider === "chatgpt" && status === 401) return out(plan.subscription_sharing_invalid_user[0], plan.subscription_sharing_invalid_user[1]);
   if (key.provider === "chatgpt" && /subscription_sharing|chatpass/.test(String(err.code))) return out(`ChatGPT plan usage refused this request (${err.code}).`, e.param || err.param ? `It doesn't support \`${e.param || err.param}\`.` : "");

@@ -15,6 +15,7 @@ import * as docs from "./docs.js";
 import * as mcp from "./mcp.js";
 import * as git from "./git.js";
 import { adopt } from "./switch.js";
+import { apps } from "./clis.js";
 
 const MAX_HOP = 10;
 const MAX_STEPS = 40;
@@ -245,8 +246,9 @@ function note(r, key, model, u, kind, sent, said = 0) {
   const parts = Object.fromEntries(Object.entries(sent).map(([k, v]) => [k, Math.round((u.input * v) / all)]));
   const reply = Math.min(u.output, Math.round(said / 3.6));
   Object.assign(parts, { think: u.output - reply, reply });
-  const p = price(key.provider, model, u.input);
-  const ins = cost(key.provider, model, { ...u, output: 0 });
+  const bill = u.as || { provider: key.provider, model };
+  const p = price(bill.provider, bill.model, u.input);
+  const ins = cost(bill.provider, bill.model, { ...u, output: 0 });
   const costs = {};
   for (const k of Object.keys(parts)) costs[k] = ["think", "reply"].includes(k) ? (parts[k] * p[2]) / 1e6 : u.input ? (ins * sent[k]) / all : 0;
   r.calls.push({ at: Date.now(), kind, model, input: u.input, cached: u.cached || 0, output: u.output, cost: u.cost, guess: u.guess, parts, costs });
@@ -259,12 +261,13 @@ const tokens = (sent, said) => ({ input: Math.round(Object.values(sent).reduce((
 
 function count(key, model, usage, r, main, kind, sent, said) {
   const u = usage?.input || usage?.output || free(key.provider) ? { input: 0, output: 0, ...usage } : { ...tokens(sent, said), guess: true };
-  u.cost = cost(key.provider, model, u);
-  u.guess ||= !known(key.provider, model);
+  const bill = u.as || { provider: key.provider, model };
+  u.cost = cost(bill.provider, bill.model, u);
+  u.guess ||= !known(bill.provider, bill.model);
   if (main) Object.assign(u, { main, saved: u.guess || !known(key.provider, main) ? 0 : Math.max(0, cost(key.provider, main, u) - u.cost) });
   send({ op: "usage", keyId: key.id, usage: store.addUsage(key.id, u, !["ollama", "test"].includes(key.provider)) });
   if (!r) return;
-  if (kind) note(r, key, model, u, kind, sent, said);
+  if (kind && !(key.app && !u.input && !u.output)) note(r, key, model, u, kind, sent, said);
   add(r.spend.total, u);
   if (r.running) {
     add(r.run, u);
@@ -672,7 +675,7 @@ function trail(r, to) {
 function inboxText(r) {
   const now = roster(r);
   r.room ||= r.inbox.some((m) => m.room);
-  const local = ["ollama", "test"].includes(store.getKey(r.data.keyId)?.provider);
+  const local = ["ollama", "test", "codex"].includes(store.getKey(r.data.keyId)?.provider);
   const lines = r.inbox.map((m) => [`[chat] ${m.from === "user" ? "user" : m.from} to ${m.all || m.to === r.data.name ? "you" : m.to}: ${indent(m.text)}`, ...(m.files || []).map((f) => `[attached] ${f.name} (${size(f.size)}) ${f.path ? `saved at ${f.path}${f.type === "application/pdf" && !local ? ", also shown to you" : docs.isDoc(f.name) ? ", read_file gives its text" : ""}` : "image, shown to you"}`)].join("\n"));
   const images = r.inbox.flatMap((m) => m.files || []).filter((f) => f.image || (f.type === "application/pdf" && !local)).map((f) => ({ type: f.type, name: f.name, data: fs.readFileSync(store.getUpload(f.id).file).toString("base64") }));
   const end = r.inbox.at(-1);
@@ -741,7 +744,7 @@ const mine = (m) => m.role === "assistant" || m.role === "model" || (m.type && m
 
 export async function compact(r, api, key, long = LONG, keep = KEEP) {
   const h = r.history;
-  if (["ollama", "test"].includes(key.provider) || weigh(h) < long) return false;
+  if (["ollama", "test"].includes(key.provider) || key.app || weigh(h) < long) return false;
   let cut = 0;
   for (let j = 1; j < h.length; j++) {
     if (!mine(h[j]) || mine(h[j - 1])) continue;
@@ -788,6 +791,7 @@ function memo(r) {
 
 export function systemPrompt(r) {
   const a = r.data;
+  const app = apps[store.getKey(a.keyId)?.provider]?.name;
   return [
     `You are ${a.name}, an AI agent running inside mun on the user's computer.`,
     a.role ? `Your role: ${a.role}` : "",
@@ -795,7 +799,10 @@ export function systemPrompt(r) {
       ? `Your folder is ${a.folder}. Paths you give are relative to it. The user gave you full access, so commands, websites and files outside your folder run without asking. Be careful with anything you can't undo.`
       : `Your folder is ${a.folder}. Work inside it. Paths you give are relative to it. Anything outside it (other files, websites, every shell command) needs the user's permission and may be denied. mun asks them for you when you call the tool, so call it with a short honest reason instead of asking in chat, and work around a no.`,
     members(pid(r)).length > 1 && `An [agents] line lists the other agents and the lead, and comes again when that changes. When the user writes to everyone, only the agents it names act. If it names no one, a router picks who steps in, and the lead steps in only when it's unclear whose part it is. Everyone else reads along. When you answer the user after they write to everyone, the others see it too, so write to 'everyone' only when another agent has to act on it. Naming an agent in a message to everyone wakes it at once, so name only the agents who should act now and hand off later steps when their turn comes. Don't send a message only to say thanks, OK or that you're waiting, because it wakes the other agent for nothing.`,
-    `Messages reach you as [chat] lines, with a message's later lines indented. To answer, call the send_message tool with to set to 'user' for the person using mun, an agent's name for that agent, or 'everyone'. Calling only send_message ends your turn, so call it once your work is done or when you need an answer, and stop there. If the user wrote to you and you end with plain text without calling a tool, that text goes to them. Don't start a message with [chat].`,
+    app
+      ? `Messages reach you as [chat] lines, with a message's later lines indented. To answer whoever wrote to you, end your turn with your answer as plain text, and mun sends it to them. To reach anyone else or to send files, call the send_message tool with to set to 'user' for the person using mun, an agent's name for that agent, or 'everyone'. If send_message already said it all, end your turn with one short line. Don't start a message with [chat].`
+      : `Messages reach you as [chat] lines, with a message's later lines indented. To answer, call the send_message tool with to set to 'user' for the person using mun, an agent's name for that agent, or 'everyone'. Calling only send_message ends your turn, so call it once your work is done or when you need an answer, and stop there. If the user wrote to you and you end with plain text without calling a tool, that text goes to them. Don't start a message with [chat].`,
+    app && `You run inside mun through ${app}. Your only tools are mun's: they read and write files, run commands and reach the web for you, and ask the user when they have to. Use run_command to search files.`,
     `Do the work with tool calls. A command, file or tool call written in your text does nothing. Count and do math on file contents with a command, not in your head. Long results from earlier messages get cut down, so run the tool again before you answer from one.`,
     `The user keeps a task board. A task for you arrives as a chat message with its id. Move it to doing with update_task when you start and to done when you finish. Use add_task to hand work to another agent and list_tasks to see the board.`,
     `Write messages people can skim: lead with the point, then short paragraphs or a markdown list. Give each assignment its own list item that starts with the agent's name in bold. Put paths, file names, commands and formulas in backticks. Put a rule or warning on its own line at the end.`,
@@ -1138,13 +1145,13 @@ export async function wake(r) {
         out = 0;
         await compact(r, api, key).catch(() => false);
         const sent = { system: systemPrompt(r).length, tools: JSON.stringify(toolsFor(r)).length, ...sizes(r.history) };
-        let easy = !!r.data.cheap && r.data.cheap !== r.data.model && i > 0 && !failed && r.cheapOff !== r.data.cheap;
+        let easy = !api.loops && !!r.data.cheap && r.data.cheap !== r.data.model && i > 0 && !failed && r.cheapOff !== r.data.cheap;
         const ask = async (cheap) => {
           heard = null;
           const model = cheap ? r.data.cheap : r.data.model;
           const main = cheap && r.data.model;
           try {
-            const res = await api.step({ model, system: systemPrompt(r), history: r.history, tools: toolsFor(r), signal, on, think: cheap ? "low" : r.data.think || "medium", cacheKey: cheap ? `${r.data.id}-cheap` : r.data.id });
+            const res = await api.step({ agent: r.data, model, system: systemPrompt(r), history: r.history, tools: toolsFor(r), signal, on, think: cheap ? "low" : r.data.think || "medium", cacheKey: cheap ? `${r.data.id}-cheap` : r.data.id });
             on("break");
             count(key, model, res.usage, r, main, "step", sent, out + JSON.stringify(res.calls || []).length);
             return res;
@@ -1294,7 +1301,7 @@ export async function wake(r) {
           api.addUser(r.history, "[screen] The screenshot from your last action.", shots.slice(-1));
           prune(r.history);
         }
-        if (!due(r) && res.calls.every((c) => c.name === "send_message") && results.every((x) => !x.isError)) break;
+        if (!api.loops && !due(r) && res.calls.every((c) => c.name === "send_message") && results.every((x) => !x.isError)) break;
         if (due(r)) {
           take(r, api);
           told = false;

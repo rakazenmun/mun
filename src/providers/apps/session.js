@@ -1,0 +1,213 @@
+import * as clis from "../../clis.js";
+
+const live = new Map();
+const IDLE = Number(process.env.MUN_APP_IDLE_MS) || 300000;
+const PAST = 60000;
+const none = () => ({ input: 0, cached: 0, written: 0, output: 0 });
+
+const cut = (s, n) => (s.length > n ? `${s.slice(0, n)}…` : s);
+
+export function recap(history) {
+  const out = history.map((m) => {
+    if (m.role === "tool") return m.results.map((x) => `Result of ${x.name}: ${cut(String(x.output), 1500)}`).join("\n");
+    if (m.role === "user") return m.content;
+    return [m.text && `You: ${m.text}`, ...m.calls.map((c) => `You called ${c.name} with ${cut(JSON.stringify(c.input ?? {}), 1500)}`)].filter(Boolean).join("\n");
+  }).join("\n\n");
+  return `[mun] This is a new session of a chat you already had. What happened so far:\n\n${out.length > PAST ? `…${out.slice(-PAST)}` : out}\n\n[mun] The chat goes on from here.`;
+}
+
+export class Session {
+  constructor(id, args) {
+    this.id = id;
+    this.agent = args.agent;
+    this.model = args.model;
+    this.system = args.system;
+    this.tools = args.tools;
+    this.waiting = new Map();
+    this.active = false;
+    this.last = null;
+    this.reset();
+  }
+
+  reset() {
+    this.calls = [];
+    this.text = "";
+    this.usage = none();
+    this.ended = null;
+  }
+
+  // events
+  ring() {
+    this.bell?.();
+  }
+
+  hear(kind, text) {
+    if (kind === "text") this.text += text;
+    this.on?.(kind, text);
+  }
+
+  stop() {
+    this.on?.("break");
+    if (this.text && !this.text.endsWith("\n")) this.text += "\n";
+  }
+
+  called(id, name, input, reply) {
+    if (!this.active || this.halting) return reply("Stopped by the user.", true);
+    this.waiting.set(id, reply);
+    this.calls.push({ id, name, input });
+    this.ring();
+  }
+
+  finish(error = null) {
+    this.active = false;
+    this.ended = { error };
+    this.ring();
+  }
+
+  fail(error) {
+    this.broken ||= error;
+    this.active = false;
+    this.ring();
+  }
+
+  spend(u) {
+    for (const k of Object.keys(this.usage)) this.usage[k] += u[k] || 0;
+  }
+
+  // talk
+  async feed(entries, system) {
+    const text = [];
+    const images = [];
+    const results = [];
+    for (const m of entries) {
+      if (m.role === "tool") results.push(...m.results);
+      else if (m.role === "user") {
+        text.push(m.content);
+        images.push(...(m.images || []));
+      }
+    }
+    if (!this.active) {
+      if (!text.length) text.push("[mun] Go on from where you stopped.");
+      if (system !== this.system) text.unshift(`[mun] Your instructions changed. These replace the old ones:\n\n${system}`);
+      this.system = system;
+      this.reset();
+      this.active = true;
+      await this.say(text.join("\n\n"), images);
+    } else if (text.length) await this.steer(text.join("\n\n"), images);
+    for (const x of results) {
+      const reply = this.waiting.get(x.id);
+      this.waiting.delete(x.id);
+      reply?.(String(x.output), !!x.isError);
+    }
+  }
+
+  async next(on, signal) {
+    this.on = on;
+    const quit = () => this.halt();
+    signal?.addEventListener("abort", quit, { once: true });
+    try {
+      while (!signal?.aborted && !this.calls.length && !this.ended && !this.broken) await new Promise((done) => (this.bell = done));
+    } finally {
+      signal?.removeEventListener("abort", quit);
+      this.on = null;
+    }
+    if (signal?.aborted) throw new Error("Stopped.");
+    if (this.broken) throw this.broken;
+    const out = { text: this.text.trim(), calls: this.calls.splice(0), usage: this.usage, end: this.ended };
+    this.text = "";
+    this.usage = none();
+    if (out.end?.error && !out.calls.length) throw out.end.error;
+    return out;
+  }
+
+  halt() {
+    if (!this.active || this.halting) return this.halting;
+    this.ring();
+    this.halting = (async () => {
+      const late = setTimeout(() => this.close(), 5000);
+      await Promise.resolve(this.interrupt()).catch(() => {});
+      for (const reply of this.waiting.values()) reply("Stopped by the user.", true);
+      this.waiting.clear();
+      while (this.active && !this.broken) await new Promise((done) => (this.bell = done));
+      clearTimeout(late);
+      this.reset();
+      this.halting = null;
+    })();
+    return this.halting;
+  }
+
+  close() {
+    this.fail(clis.trouble(this.id, "closed"));
+    clearTimeout(this.idle);
+    if (live.get(this.agent.id) === this) live.delete(this.agent.id);
+    this.end();
+  }
+
+  rest() {
+    clearTimeout(this.idle);
+    this.idle = setTimeout(() => (this.active ? this.rest() : this.close()), IDLE);
+    this.idle.unref();
+  }
+}
+
+// provider
+export function app(id, { open, models, ask }) {
+  const own = (m) => m.via === id;
+
+  async function start(args, fresh) {
+    const s = await open(args, fresh);
+    live.set(args.agent.id, s);
+    return s;
+  }
+
+  async function step(args, fresh = false) {
+    const { agent, system, history, signal, on } = args;
+    let s = live.get(agent.id);
+    await s?.halting;
+    const seen = s ? history.lastIndexOf(s.last) : -1;
+    if (s && (fresh || s.id !== id || s.broken || seen < 0 || history.slice(seen + 1).some((m) => m.role === "assistant") || (!s.active && !s.fits(args)))) {
+      s.close();
+      s = null;
+    }
+    s ||= await start(args, fresh);
+    if (signal?.aborted) throw new Error("Stopped.");
+    clearTimeout(s.idle);
+    let from = s.last ? history.lastIndexOf(s.last) + 1 : 0;
+    let entries = history.slice(from);
+    if (!s.last) {
+      const at = history.findLastIndex((m) => m.role !== "user") + 1;
+      if (at) entries = [{ role: "user", content: recap(history.slice(0, at)) }, ...history.slice(at)];
+    }
+    let out;
+    try {
+      await s.feed(entries, system);
+      s.last = history.at(-1);
+      out = await s.next(on, signal);
+    } catch (err) {
+      if (err.lost && !fresh) return step(args, true);
+      throw err;
+    } finally {
+      s.rest();
+    }
+    const turn = out.end && s.save?.();
+    s.last = { role: "assistant", via: id, text: out.text, calls: out.calls, ...(turn && { turn }) };
+    history.push(s.last);
+    const paid = !clis.plan(id) && { as: { provider: s.maker, model: s.used || args.model } };
+    return { calls: out.calls, stop: out.calls.length ? "tool_use" : "end_turn", usage: { ...out.usage, ...paid } };
+  }
+
+  return {
+    step,
+    ask,
+    models,
+    own,
+    loops: true,
+    addUser: (history, content, images = []) => history.push({ role: "user", via: id, content, ...(images.length && { images }) }),
+    addResults: (history, results) => history.push({ role: "tool", via: id, results: results.map(({ id: call, name, output, isError }) => ({ id: call, name, output: String(output), isError: !!isError })) }),
+    addReply: (history, text, calls) => history.push({ role: "assistant", via: id, text, calls }),
+  };
+}
+
+export function closeAll() {
+  for (const s of [...live.values()]) s.close();
+}

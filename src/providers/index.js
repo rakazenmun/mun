@@ -3,11 +3,13 @@ import { openai } from "./openai.js";
 import { gemini } from "./gemini.js";
 import { ollama } from "./ollama.js";
 import { test } from "./test.js";
+import { claudecode } from "./apps/claude.js";
+import { codex } from "./apps/codex.js";
 import { ready } from "../local.js";
 import { token } from "../chatgpt.js";
 import { more } from "../prices.js";
 
-const makers = { anthropic, openai, gemini, ollama, ...(process.env.MUN_TEST_MODEL ? { test } : {}) };
+const makers = { anthropic, openai, gemini, ollama, claudecode, codex, ...(process.env.MUN_TEST_MODEL ? { test } : {}) };
 const extra = new Map();
 
 export const providers = Object.keys(makers);
