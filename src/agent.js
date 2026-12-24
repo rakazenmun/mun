@@ -1510,7 +1510,9 @@ export async function wake(r) {
 
 export function retry(id) {
   const r = runners.get(id);
-  if (r.running) return;
+  const last = r.history.at(-1);
+  // Retry on an old error sent a finished chat again, which some companies refuse
+  if (r.running || (!due(r) && (!last || mine(last)))) return;
   r.waits = 0;
   r.again = true;
   // who it answers was only in memory so after a crash its plain reply went nowhere

@@ -248,3 +248,18 @@ test("saved logs get cut to their newest lines once they're big", async () => {
   const left = fs.readFileSync(file, "utf8").trim().split("\n");
   assert.deepEqual([left.length, JSON.parse(left[0]).n, JSON.parse(left.at(-1)).n], [100, 5900, 5999]);
 });
+
+test("Retry on an old error leaves a finished chat alone", async () => {
+  const r = await make("Finisher");
+  mock.queue.by.Finisher = [{ fail: "messages.0: bad thing" }, say("Fixed."), say("Again?")];
+  await tell(r, "work");
+  await until(() => r.status === "error");
+  agents.retry(r.data.id);
+  await until(() => heard(r, "Fixed."));
+  await rest(r);
+  r.history.push({ role: "assistant", content: [{ type: "text", text: "Bye." }] });
+  const before = sent("Finisher").length;
+  agents.retry(r.data.id);
+  await sleep(100);
+  assert.equal(sent("Finisher").length, before);
+});

@@ -64,10 +64,11 @@ test("long chats get summarized", async () => {
 test("retry picks a failed reply back up", async () => {
   const a = await api("POST", "/api/agents", { keyId: "test", name: "Again", model: "mun-test" });
   const r = agents.get(a.id);
+  r.history.push({ role: "user", content: null });
   agents.retry(a.id);
   await until(() => r.status === "error");
   assert.equal(r.events.at(-1).type, "error");
-  r.history.push({ role: "user", content: "[chat] user to you: hi" });
+  r.history = [{ role: "user", content: "[chat] user to you: hi" }];
   await api("POST", `/api/agents/${a.id}/retry`);
   await until(() => r.status === "idle" && r.events.some((e) => e.type === "msg" && e.dir === "out"));
   assert.match(r.events.findLast((e) => e.type === "msg").text, /Test reply to "hi"/);
