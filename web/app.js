@@ -8,7 +8,7 @@ const sheet = document.getElementById("sheet");
 
 // drawing a chat of 2000 messages took over a second
 const PAGE = 300;
-const app = { rows: PAGE, providers: [], keys: [], agents: [], teams: [], chat: [], requests: [], tasks: [], projects: [], project: "main", view: null, live: null, seen: {}, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [], diffs: new Map(), files: new Map(), mcp: [], bridge: {}, plugins: [], clis: {} };
+const app = { rows: PAGE, providers: [], keys: [], agents: [], teams: [], chat: [], requests: [], rules: [], offers: [], tasks: [], projects: [], project: "main", view: null, live: null, seen: {}, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [], diffs: new Map(), files: new Map(), mcp: [], bridge: {}, plugins: [], clis: {} };
 const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", chatgpt: "ChatGPT", claudecode: "Claude Code", codex: "Codex", openrouter: "OpenRouter", lmstudio: "LM Studio", custom: "Custom", test: "Test" };
 const isFree = (x) => ["ollama", "lmstudio"].includes(x.provider) || !!x.free;
 const thinks = { off: "Off", low: "Low", medium: "Medium", high: "High" };
@@ -208,7 +208,7 @@ function side() {
   count("chat-count", unread > 0 && !hash.startsWith("#/chat") ? unread : 0, "new");
   const open = here("tasks").filter((t) => t.status !== "done").length;
   count("task-count", open, "open");
-  const need = app.requests.length + here("agents").filter((a) => ["error", "budget"].includes(a.status)).length + unanswered().length + (raceWaits() ? 1 : 0);
+  const need = app.requests.length + here("agents").filter((a) => ["error", "budget"].includes(a.status)).length + unanswered().length + (raceWaits() ? 1 : 0) + offersHere().filter((o) => o.state === "open").length;
   count("need-count", hash.startsWith("#/dashboard") ? 0 : need, "waiting on you");
   const pillBtn = document.getElementById("req-pill");
   pillBtn.hidden = !app.requests.length;
@@ -364,10 +364,11 @@ function eventHtml(e, me = agentById(app.live?.id)?.name || "") {
   }
   if (e.type === "text") return `<div class="ev-text md" data-n="${e.n}">${md(e.text)}</div>`;
   if (e.type === "ask") return askHtml(e, nick(me));
+  if (e.type === "rule") return offerHtml(app.offers.find((o) => o.id === e.offer));
   if (e.type === "tool") {
     const r = e.status === "done" && e.note ? e.note : results[e.status] || e.status;
     const wait = e.status === "running" && ["computer", "run_command"].includes(e.name) && app.settings.boxes ? `<div class="box-wait">${setting(app.box) ? boxBar(app.box) : ""}</div>` : "";
-    return `<details class="ev-tool ${e.status}" data-n="${e.n}"${e.why ? " open" : ""}><summary><span class="k">${esc(verb(e.name))}</span><span class="what mono">${esc(e.label)}</span><span class="r">${esc(r)}</span></summary>${e.output ? `<pre>${esc(e.output)}</pre>` : ""}</details>${wait}`;
+    return `<details class="ev-tool ${e.status}" data-n="${e.n}"${e.why || e.rule ? " open" : ""}><summary><span class="k">${esc(verb(e.name))}</span><span class="what mono">${esc(e.label)}</span><span class="r">${esc(r)}</span></summary>${e.output ? `<pre>${esc(e.output)}${e.rule ? `\n${esc(e.rule)}` : ""}</pre>` : ""}</details>${wait}`;
   }
   if (e.type === "msg") {
     const mine = e.dir !== "out" && e.from === "user";
@@ -391,10 +392,169 @@ function filesHtml(files, fresh = new Set()) {
   }).join("");
 }
 
-function rulesHtml(rules) {
+function rulesHtml(rules, id = app.live?.id) {
   if (!rules.length) return `<div class="muted">Nothing yet. "Allow always" answers show up here.</div>`;
   const kinds = { path: "Path", web: "Site", command: "Command", open: "Open links", helper: "Helpers", text: "Tool in text" };
-  return rules.map((r, i) => `<div class="rule"><div class="what"><div class="kind">${kinds[r.kind] || "Tool"}${r.act ? ` · ${r.act}` : ""}</div><button class="mono val" data-act="expand" aria-expanded="false" title="${esc(short(r.target))}">${esc(short(r.target))}</button></div><button class="link" data-act="drop-rule" data-i="${i}" ${aria(`Remove ${short(r.target)}`)}>Remove</button></div>`).join("");
+  return rules.map((r, i) => `<div class="rule"><div class="what"><div class="kind">${kinds[r.kind] || "Tool"}${r.act ? ` · ${r.act}` : ""}</div><button class="mono val" data-act="expand" aria-expanded="false" title="${esc(short(r.target))}">${esc(short(r.target))}</button></div><button class="link" data-act="drop-rule" data-id="${id}" data-i="${i}" ${aria(`Remove ${short(r.target)}`)}>Remove</button></div>`).join("");
+}
+
+// rules
+const ruleIcons = {
+  go: `<path d="M11 2.5L4.5 11.5H9.5L9 17.5L15.5 8.5H10.5z"/>`,
+  ask: `<path d="M3 5.5A2.5 2.5 0 0 1 5.5 3h9A2.5 2.5 0 0 1 17 5.5v6a2.5 2.5 0 0 1-2.5 2.5H9l-4 3v-3A2 2 0 0 1 3 12z"/><path d="M8.3 6.9a1.8 1.8 0 1 1 2.6 1.6c-.6.3-.9.6-.9 1.2M10 11.6v.1"/>`,
+  never: `<circle cx="10" cy="10" r="7"/><path d="M5.2 5.2l9.6 9.6"/>`,
+};
+const ruleIcon = (how) => `<svg class="rule-icon ${how}" viewBox="0 0 20 20" aria-hidden="true">${ruleIcons[how]}</svg>`;
+const ruleShort = { go: "Usually doesn't ask", ask: "Should ask first", never: "Shouldn't do this" };
+
+function ruleHead(how, name) {
+  if (!name) return { go: "Agents usually don't ask", ask: "Agents should ask first", never: "Agents shouldn't do this" }[how];
+  return `${name} ${{ go: "usually doesn't ask", ask: "should ask first", never: "shouldn't do this" }[how]}`;
+}
+
+function ruleNote({ how, kind, target, open }) {
+  const t = `<span class="mono">${esc(target)}</span>`;
+  if (how === "go") return `This stops questions in chat. mun still asks for permission like before${open ? `, but not ${kind === "site" ? `to reach ${t}` : `to run ${t}`}` : ""}.`;
+  if (!kind) return how === "ask" ? "Told to ask you in chat, but it can forget." : "Told not to, but it can still get this wrong.";
+  const does = {
+    ask: { command: `mun also asks you before any command with ${t} in it.`, path: `mun also asks you before it changes ${t}.`, site: `mun also asks you each time it opens ${t}.` },
+    never: { command: `mun also stops any command with ${t} in it.`, path: `mun also stops it from opening or changing ${t}.`, site: `mun also stops it from opening ${t}.` },
+  }[how][kind];
+  return `${does} A command written another way can still get past that.`;
+}
+
+const ruleText = (t) => esc(t).replace(/`([^`]+)`/g, `<span class="mono">$1</span>`);
+const canOpen = (r, a) => r.how === "go" && !!a && !a.full && (r.kind === "site" || (r.kind === "command" && !app.settings.boxes));
+const ruleBody = (r, name, note) => `<div class="rule-top">${ruleIcon(r.how)}<div><b>${esc(ruleHead(r.how, name))}</b><div class="rule-text">${ruleText(r.text)}</div>${note ? `<div class="muted rule-note">${note}</div>` : ""}</div></div>`;
+
+function offerHtml(o) {
+  if (!o) return "";
+  const a = agentById(o.agentId);
+  const rule = o.state === "added" && app.rules.find((r) => r.id === o.rule);
+  if (!a || (o.state !== "open" && !rule)) return "";
+  const head = `<div class="rule-card" data-offer="${o.id}" data-state="${o.state}" role="group" tabindex="-1"`;
+  if (rule) return `${head} aria-label="Added 1 rule"><div class="rule-done">Added 1 rule</div>${ruleBody(rule, agentById(rule.agentId)?.name)}<div class="rule-acts left"><button class="btn small" data-act="said-drop" data-id="${rule.id}" ${aria(`Remove ${rule.text}`)}>Remove</button><a class="btn small" href="#/rules">See Rules</a></div></div>`;
+  return `${head} aria-label="Add this rule?"><div class="rule-ask">Add this rule?</div>${ruleBody(o, a.name)}
+    <div class="rule-for"><span>For</span><select name="all" aria-label="Who the rule is for"><option value="">${esc(a.name)} only</option><option value="1">Every agent</option></select></div>
+    <div class="muted rule-note">${ruleNote({ how: o.how })}</div>
+    ${o.kind && o.how !== "go" ? `<label class="rule-open"><input type="checkbox" name="exact" checked><span>Also have mun ${o.how === "ask" ? "ask before" : "stop"} ${{ command: "commands with", path: "changes to", site: "visits to" }[o.kind]} <span class="mono">${esc(o.target)}</span></span></label>` : ""}
+    ${canOpen(o, a) ? `<label class="rule-open"><input type="checkbox" name="open"><span>Also let ${esc(a.name)} ${o.kind === "site" ? "reach" : "run"} <span class="mono">${esc(o.target)}</span> without asking</span></label>` : ""}
+    <div class="rule-acts"><button class="btn small" data-act="offer" data-id="${o.id}" ${aria(`Don't Add ${o.text}`)}>Don't Add</button><button class="btn small blue" data-act="offer" data-add="1" data-id="${o.id}" ${aria(`Add Rule ${o.text}`)}>Add Rule</button></div></div>`;
+}
+
+const born = new Map();
+const fresh = (id) => Date.now() - (born.get(id) || 0) < 500;
+
+function paintOffers(news) {
+  for (const el of main.querySelectorAll("[data-offer]")) {
+    const o = app.offers.find((x) => x.id === el.dataset.offer);
+    const html = offerHtml(o);
+    if (html && o.state === el.dataset.state) continue;
+    const on = el.contains(document.activeElement);
+    el.insertAdjacentHTML("afterend", html);
+    const now = html && el.nextElementSibling;
+    el.remove();
+    if (on) now ? now.focus({ preventScroll: true }) : focusPage();
+  }
+  if (app.view !== "chat" || app.find) return;
+  const stick = atEnd();
+  for (const o of news) document.getElementById("room").insertAdjacentHTML("beforeend", offerHtml(o));
+  scrollEnd(stick);
+}
+
+async function takeOffer(el) {
+  const o = app.offers.find((x) => x.id === el.dataset.id);
+  const box = el.closest(".rule-card");
+  const add = !!el.dataset.add;
+  const all = !!$("select", box).value;
+  const open = add && !all && !!$('[name="open"]', box)?.checked;
+  if (open && !(await sure(agentById(o.agentId).name, o))) return;
+  await api("POST", `/api/offers/${o.id}`, { add, all, open, exact: $('[name="exact"]', box)?.checked });
+}
+
+// what it opens is shown in the same frame as asks so a theme or plugin style can't change it
+function sure(name, r) {
+  const on = document.activeElement;
+  return new Promise((done) => {
+    const end = (yes) => {
+      closeAsk();
+      if (on.isConnected) on.focus({ preventScroll: true });
+      showRequest();
+      done(yes);
+    };
+    openAsk("sure", `<h2 id="ask-title">Let ${esc(name)} do this without asking?</h2><p>${ruleText(r.text)}</p>
+    <dl><dt>${r.kind === "site" ? "Website" : "Command"}</dt><dd class="mono">${esc(r.target)}</dd><dt>Agent</dt><dd>${esc(name)}</dd></dl>
+    <div class="warn">${r.kind === "site" ? `${esc(name)} can read from this site and send things to it.` : "It runs on this computer with your access, so it can reach outside the folder."}</div>
+    <div class="actions"><button class="btn" data-c="no">Cancel</button><button class="btn blue" data-c="yes">Add Rule</button></div>`, {
+      click: (ev) => ev.target.closest("[data-c]") && end(ev.target.closest("[data-c]").dataset.c === "yes"),
+      keydown: (ev) => ev.key === "Escape" && end(false),
+    }, true);
+  });
+}
+
+const saidFor = (id) => app.rules.filter((r) => !r.agentId || r.agentId === id);
+
+function saidHtml(id) {
+  const list = saidFor(id);
+  if (!list.length) return `<div class="muted">No rules yet.</div>`;
+  return list.map((r) => `<div class="said">${ruleIcon(r.how)}<div><div class="kind">${ruleShort[r.how]}</div>${ruleText(r.text)}</div></div>`).join("");
+}
+
+function ruleRow(r) {
+  const a = agentById(r.agentId);
+  return `<div class="row rule-row">${ruleBody(r, a?.name, ruleNote(r))}<button class="btn small" data-act="said-drop" data-id="${r.id}" ${aria(`Remove ${r.text}`)}>Remove</button></div>`;
+}
+
+function rulesPage() {
+  return `<div class="page">
+    <div class="head"><div><h1>Rules</h1><div class="sub">For agents in every project. mun's own asks come first.</div></div>
+    <div class="tools"><button class="btn blue" data-act="add-rule">Add Rule</button></div></div>
+    <div class="list" id="said-list"></div>
+    <section class="group allowed"><div class="group-head"><h2>Allowed always</h2></div><div class="muted">Exact things you pressed Allow Always on. mun doesn't ask about these again.</div><div class="grid" id="allowed"><span class="muted">Loading…</span></div></section>
+  </div>`;
+}
+
+async function loadRules() {
+  const { rules, allowed } = await api("GET", "/api/rules");
+  app.rules = rules;
+  if (app.view !== "rules") return;
+  document.getElementById("said-list").innerHTML = rules.length ? rules.map(ruleRow).join("") : `<div class="row muted">No rules yet. Tell an agent something like "never touch the main branch", or add one here.</div>`;
+  const list = app.agents.filter((a) => a.full || allowed[a.id]?.length);
+  document.getElementById("allowed").innerHTML = list.length ? list.map((a) => `<div class="card"><div class="top"><b>${esc(a.name)}</b>${app.projects.length > 1 ? `<span class="muted">${esc(app.projects.find((p) => p.id === (a.project || "main"))?.name || "")}</span>` : ""}</div>${a.full ? `<div class="muted">Everything. This agent has full access.</div>` : rulesHtml(allowed[a.id], a.id)}</div>`).join("") : `<span class="muted">Nothing yet.</span>`;
+}
+
+function ruleSheet() {
+  openSheet(`<h2>Add a Rule</h2><p>Your agents get it in your words.</p>
+  <form data-form="rule"><input type="hidden" name="how" value="go">
+    <label>Kind</label><div class="seg" data-seg="how">${[["go", "Don't Ask"], ["ask", "Ask First"], ["never", "Never"]].map(([v, t]) => `<button type="button" data-v="${v}" class="${v === "go" ? "on" : ""}" aria-pressed="${v === "go"}">${t}</button>`).join("")}</div>
+    <label>Rule</label><input name="text" maxlength="200" autocomplete="off" placeholder="Run the tests">
+    <label>For</label><select name="agentId"><option value="">Every agent</option>${app.agents.map((a) => `<option value="${a.id}">${esc(a.name)}${app.projects.length > 1 ? ` · ${esc(app.projects.find((p) => p.id === (a.project || "main"))?.name || "")}` : ""}</option>`).join("")}</select>
+    <div class="rule-part"><label></label><select name="kind"></select><input name="target" class="mono" maxlength="500" autocomplete="off" aria-label="Exact text" hidden></div>
+    <div class="hint" id="rule-note"></div>
+    <div class="err" role="alert" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Rule</button></div>
+  </form>`);
+  rulePart();
+}
+
+const partNames = { go: "Also let it do this without asking", ask: "Also have mun ask before", never: "Also have mun stop" };
+const partKinds = { command: ["A command", "git push"], path: ["A file or folder", ".env"], site: ["A website", "example.com"] };
+
+function rulePart() {
+  const form = $('form[data-form="rule"]', sheet);
+  const f = form.elements;
+  const how = f.how.value;
+  const a = agentById(f.agentId.value);
+  const list = Object.keys(partKinds).filter((kind) => how !== "go" || canOpen({ how, kind }, a));
+  const was = list.includes(f.kind.value) ? f.kind.value : "";
+  $(".rule-part", form).hidden = !list.length;
+  $(".rule-part label", form).textContent = partNames[how];
+  f.kind.innerHTML = `<option value="">Nothing exact</option>${list.map((k) => `<option value="${k}" ${k === was ? "selected" : ""}>${partKinds[k][0]}</option>`).join("")}`;
+  f.target.hidden = !was;
+  f.target.placeholder = was ? partKinds[was][1] : "";
+  f.text.placeholder = { go: "Run the tests", ask: "Delete anything", never: "Touch the main branch" }[how];
+  const target = was && f.target.value.trim();
+  document.getElementById("rule-note").innerHTML = ruleNote({ how, kind: target && was, target, open: !!target });
 }
 
 const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -590,6 +750,7 @@ function livePage(id) {
         <div class="box"><h3 aria-level="2">Schedules<button class="link" data-act="add-schedule" aria-label="Add schedule">Add</button></h3><div id="schedules"></div></div>
         <div class="box"><h3 aria-level="2">Triggers<span><button class="link" data-act="add-hook" aria-label="Webhook trigger">Webhook</button> · <button class="link" data-act="add-trigger" aria-label="GitHub trigger">GitHub</button></span></h3><div id="triggers"></div></div>
         <div class="box"><h3 aria-level="2">Memory</h3><div id="notes"></div><form class="note-add" data-form="note"><input name="note" placeholder="Add a note" aria-label="Note" autocomplete="off"><button class="btn small" aria-label="Add note">Add</button></form></div>
+        <div class="box"><h3 aria-level="2">Rules<a class="link" href="#/rules" aria-label="See All rules">See All</a></h3><div id="said">${saidHtml(a.id)}</div></div>
         <div class="box"><h3 aria-level="2">Allowed always</h3>${a.full ? `<div class="muted">Everything. This agent has full access.</div>` : `<div id="rules"></div>`}</div>
         <div id="plug-panels"></div>
       </div>
@@ -993,11 +1154,13 @@ function chatPage() {
   </div>`;
 }
 
+const offersHere = () => (app.find ? [] : app.offers.filter((o) => here("agents").some((a) => a.id === o.agentId)));
+
 function chatRows(list) {
   const asks = new Set(list.filter((m) => m.all).map((m) => m.id));
   const rows = list.filter((m) => !asks.has(m.re));
   const from = Math.max(0, rows.length - app.rows);
-  return `${from ? `<button class="btn small older" data-act="older">Show older messages</button>` : ""}${rows.slice(from).map((m) => chatHtml(m, list)).join("")}`;
+  return `${from ? `<button class="btn small older" data-act="older">Show older messages</button>` : ""}${[...rows.slice(from).map((m) => [m.at, chatHtml(m, list)]), ...offersHere().filter((o) => !from || o.at > rows[from].at).map((o) => [o.at, offerHtml(o)])].sort((a, b) => a[0] - b[0]).map((x) => x[1]).join("")}`;
 }
 
 function showOlder() {
@@ -1512,6 +1675,7 @@ function palItems() {
     out.push({ label: paused ? "Resume All" : "Pause All", hint: "Action", run: () => api("POST", `/api/projects/${app.project}/${paused ? "resume" : "pause"}`) });
     out.push({ label: "Stop All", hint: "Action", run: () => api("POST", `/api/projects/${app.project}/stop`) });
   }
+  out.push({ label: "Add Rule", hint: "Action", run: () => ruleSheet() });
   out.push({ label: "Add Agent", hint: "Action", run: () => agentSheet() });
   out.push({ label: "Fix a GitHub Issue", hint: "Action", run: issueSheet });
   out.push({ label: "Add API Key", hint: "Action", run: () => keySheet() });
@@ -2147,6 +2311,7 @@ function needs() {
     const s = b.screens?.[a.id];
     if (a.screen && s?.stage === "error") go(`has a screen error: ${s.error}`);
   }
+  for (const o of offersHere()) if (o.state === "open") out.push(`<a class="row" href="#/chat"><span class="grow"><b>${esc(agentById(o.agentId).name)}</b> has a rule for you: ${esc(o.text)}</span><span class="chev" aria-hidden="true">›</span></a>`);
   if (raceWaits()) out.push(`<a class="row" href="#/race"><span class="grow"><b>Race</b> is done. Pick the copy to keep.</span><span class="chev" aria-hidden="true">›</span></a>`);
   for (const m of unanswered()) out.push(`<a class="row" href="#/chat"><span class="grow"><b>${esc(m.from)}</b> wrote to you: ${esc(plain(m.text).slice(0, 140))}</span><span class="chev" aria-hidden="true">›</span></a>`);
   if (app.settings.boxes && b.status === "error") out.push(`<a class="row" href="#/boxlog"><span class="grow"><b>Boxes</b> ${esc(b.error)}</span><span class="chev" aria-hidden="true">›</span></a>`);
@@ -2334,6 +2499,7 @@ const whyField = (label) => `<label for="ask-why">${label}</label><input id="ask
 
 function showRequest() {
   const was = asking();
+  if (was === "sure") return;
   if (was && !app.requests.some((r) => r.id === was)) closeAsk();
   const r = app.requests[0];
   if (asking()) return;
@@ -2347,17 +2513,17 @@ function showRequest() {
     <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny">Not Yet</button><button class="btn blue" data-act="answer" data-c="once">Go Ahead</button></div>`, { click: pickAsk, keydown: askKey }, !inText());
     return;
   }
-  const what = { web: "Website", command: "Command", path: "Path", open: "Sites", helper: "Covers", mcp: "Tool", text: "Tool" }[r.kind];
+  const what = { web: "Website", command: "Command", path: "Path", open: "Sites", helper: "Covers", mcp: "Tool", text: "Tool" }[r.kind] || "What";
   openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} ${esc(askLine(r))}</h2><p>${r.test ? `Your test runs the code ${esc(r.agent)} just wrote.` : "It's paused until you answer."}</p>
-  <dl><dt>${what}</dt><dd class="mono">${esc(r.target)}</dd>${r.kind === "web" && r.detail ? `<dt>URL</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${["mcp", "text"].includes(r.kind) ? `<dt>Input</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${r.kind === "open" ? `<dt>Links</dt><dd class="mono">${r.detail.split("\n").map(esc).join("<br>")}</dd>` : ""}${r.test ? "" : `<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd>`}<dt>Agent</dt><dd>${esc(r.agent)}${r.race ? ", in the race" : ""}</dd></dl>
+  <dl><dt>${what}</dt><dd class="mono">${esc(r.target)}</dd>${r.kind === "web" && r.detail ? `<dt>URL</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${["mcp", "text"].includes(r.kind) ? `<dt>Input</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${r.kind === "open" ? `<dt>Links</dt><dd class="mono">${r.detail.split("\n").map(esc).join("<br>")}</dd>` : ""}${r.test ? "" : `<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd>`}${r.rule ? `<dt>Your rule</dt><dd>Ask first: ${ruleText(r.rule)}</dd>` : ""}<dt>Agent</dt><dd>${esc(r.agent)}${r.race ? ", in the race" : ""}</dd></dl>
   ${r.kind === "command" ? `<div class="warn">${r.act ? "Its box is still setting up, so this runs on this computer, not in the box. " : ""}Commands run with your user's access, so they can reach outside the folder.</div>` : ""}
   ${r.test ? `<div class="muted">Allow Always also lets ${esc(r.agent)} run this command itself without asking.</div>` : ""}
   ${r.kind === "helper" ? `<div class="muted">The helper uses the same API key and model, so it spends from the same account. Allow Always lets ${esc(r.agent)} make more without asking.</div>` : ""}
   ${r.kind === "text" ? `<div class="warn">Local models can copy a tool call from a page or file they read. Check that you expected this one.</div>` : ""}
   ${r.git ? `<div class="warn">Git can run code from these files the next time you use it in this folder.</div>` : ""}
-  ${r.kind === "path" ? `<div class="muted">Allow always covers this path and everything inside it, for ${esc(r.agent)} only.</div>` : ""}
+  ${r.kind === "path" && !r.rule ? `<div class="muted">Allow always covers this path and everything inside it, for ${esc(r.agent)} only.</div>` : ""}
   ${r.test ? "" : whyField("If you deny, say why")}
-  <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny">Deny</button><button class="btn" data-act="answer" data-c="always">Allow Always</button><button class="btn blue" data-act="answer" data-c="once">Allow Once</button></div>`, { click: pickAsk, keydown: askKey }, !inText());
+  <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny">Deny</button>${r.rule ? "" : `<button class="btn" data-act="answer" data-c="always">Allow Always</button>`}<button class="btn blue" data-act="answer" data-c="once">Allow Once</button></div>`, { click: pickAsk, keydown: askKey }, !inText());
 }
 
 async function copy(el) {
@@ -2422,7 +2588,10 @@ function render() {
     main.innerHTML = dashPage();
     paintDash();
   } else if (hash === "tasks") main.innerHTML = tasksPage();
-  else if (hash === "projects") main.innerHTML = projectsPage();
+  else if (hash === "rules") {
+    main.innerHTML = rulesPage();
+    loadRules().catch((e) => toast(e.message));
+  } else if (hash === "projects") main.innerHTML = projectsPage();
   else if (hash === "keys") {
     main.innerHTML = keysPage();
     for (const k of app.keys) if (k.provider === "ollama" && !k.local) loadOllama(k.id);
@@ -2455,7 +2624,7 @@ function render() {
 
 function rerender() {
   if (app.view === "dashboard") paintDash(), side();
-  else if (!/^(agent\/|p\/)/.test(app.view || "") && !["chat", "debate", "race"].includes(app.view)) render();
+  else if (!/^(agent\/|p\/)/.test(app.view || "") && !["chat", "debate", "race", "rules"].includes(app.view)) render();
   else side();
 }
 
@@ -2504,6 +2673,20 @@ function onEvent(p) {
       await loadPlugins();
       if (["settings", "dashboard"].includes(app.view) || /^(p\/|agent\/\w+$)/.test(app.view || "")) render();
     });
+  }
+  if (p.op === "rules") {
+    const news = p.offers.filter((o) => o.state === "open" && !app.offers.some((x) => x.id === o.id));
+    Object.assign(app, { rules: p.rules, offers: p.offers });
+    for (const o of news.filter((o) => offersHere().includes(o))) {
+      born.set(o.id, Date.now());
+      say(`${agentById(o.agentId).name} has a rule for you: ${o.text}`);
+    }
+    paintOffers(news.filter((o) => offersHere().includes(o)));
+    const box = document.getElementById("said");
+    if (box) box.innerHTML = saidHtml(app.live?.id || app.view.split("/")[1]);
+    if (app.view === "rules") loadRules().catch(() => {});
+    paintDash();
+    return side();
   }
   if (p.op === "race") {
     const old = raceNow();
@@ -2772,6 +2955,7 @@ function onEvent(p) {
       const box = document.getElementById("rules");
       if (app.live && box) box.innerHTML = rulesHtml(d.rules);
     });
+    if (app.view === "rules") loadRules().catch(() => {});
     return rerender();
   }
 }
@@ -2850,6 +3034,7 @@ document.addEventListener("click", async (ev) => {
     seg.parentElement.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.classList.toggle("on", b === seg)));
     $(`input[name="${seg.parentElement.dataset.seg}"]`, sheet).value = seg.dataset.v;
     if (seg.closest("form")?.dataset.form === "key") keyFields(seg.dataset.v);
+    if (seg.closest("form")?.dataset.form === "rule") rulePart();
     return;
   }
   if (ev.target === sheet) return closeSheet();
@@ -2859,6 +3044,10 @@ document.addEventListener("click", async (ev) => {
   if (el.closest("a")) ev.preventDefault();
   try {
     if (act === "add-task") taskSheet();
+    else if (act === "add-rule") ruleSheet();
+    else if (act === "offer") {
+      if (!ev.detail || !fresh(id)) await takeOffer(el);
+    } else if (act === "said-drop") await api("DELETE", `/api/rules/${id}`);
     else if (act === "calls") await callsSheet(agentById(id));
     else if (act === "all") await api("POST", `/api/projects/${app.project}/${el.dataset.do}`);
     else if (act === "add-project") projectSheet();
@@ -3154,7 +3343,8 @@ document.addEventListener("click", async (ev) => {
       await api("DELETE", `/api/agents/${app.live.id}/memory/${el.dataset.i}`);
     } else if (act === "drop-rule") {
       const d = await api("DELETE", `/api/agents/${id}/rules/${el.dataset.i}`);
-      document.getElementById("rules").innerHTML = rulesHtml(d.rules);
+      const box = document.getElementById("rules");
+      box ? (box.innerHTML = rulesHtml(d.rules)) : await loadRules();
     }
   } catch (err) {
     toast(err.message);
@@ -3216,6 +3406,12 @@ document.addEventListener("change", (ev) => {
     $(".sch-time", sheet).hidden = v === "once";
     $(".sch-day", sheet).hidden = v !== "week";
     $(".sch-at", sheet).hidden = v !== "once";
+    return;
+  }
+  if (ev.target.form?.dataset.form === "rule") return rulePart();
+  if (ev.target.matches(".rule-for select")) {
+    const tick = $('[name="open"]', ev.target.closest(".rule-card"));
+    if (tick) tick.parentElement.hidden = !!ev.target.value;
     return;
   }
   if (ev.target.name === "tpl") return agentSheet(null, null, app.templates.find((t) => t.id === ev.target.value));
@@ -3357,6 +3553,12 @@ document.addEventListener("submit", async (ev) => {
       a.click();
       shut();
       toast("Saved");
+    } else if (kind === "rule") {
+      const open = data.how === "go" && !!data.kind && !!data.target.trim();
+      if (!data.text.trim()) throw new Error("Write the rule first.");
+      if (open && !(await sure(agentById(data.agentId).name, data))) return;
+      await api("POST", "/api/rules", { ...data, open });
+      shut();
     } else if (kind === "note") {
       await api("POST", `/api/agents/${app.live.id}/memory`, { note: data.note });
       form.reset();
@@ -3719,6 +3921,7 @@ boot().catch((e) => (main.innerHTML = `<div class="page"><div class="empty"><h2>
 
 document.addEventListener("input", (ev) => {
   const el = ev.target;
+  if (el.name === "target" && el.form?.dataset.form === "rule") return rulePart();
   if (!el.dataset.search) return;
   app.find = el.value.trim().toLowerCase();
   if (el.dataset.search === "chat") {

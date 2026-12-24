@@ -718,3 +718,29 @@ div.cf:hover .mono { text-decoration: none; }
 .nums .minus { color: var(--red-ink); }
 @media (max-width: 900px) { .lanes { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: minmax(0, 1fr); } }
 #race-tools { flex: none; }
+.rule-card { align-self: flex-start; width: min(100%, 440px); background: var(--card); border: var(--border-w) solid var(--line); border-radius: calc(14px * var(--round)); box-shadow: var(--shadow); padding: calc(14px * var(--space)) calc(16px * var(--space)); display: flex; flex-direction: column; gap: 10px; }
+.rule-ask { font-weight: 600; }
+.rule-done { font-size: calc(12.5px * var(--text)); font-weight: 500; color: var(--green-ink); }
+.rule-top { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; align-items: start; flex: 1; }
+.rule-top b { font-weight: 600; }
+.rule-text { overflow-wrap: anywhere; }
+.rule-note { overflow-wrap: anywhere; }
+.rule-top .rule-note { margin-top: 3px; }
+.rule-icon { width: 18px; height: 18px; margin-top: 1px; flex: none; fill: none; stroke: var(--blue-ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.rule-icon.ask { stroke: var(--orange-ink); }
+.rule-icon.never { stroke: var(--red-ink); }
+.rule-for { display: flex; align-items: center; gap: 8px; font-size: calc(13px * var(--text)); color: var(--ink2); }
+.rule-for select { border: var(--border-w) solid var(--line); background: var(--bg); color: var(--ink); border-radius: calc(8px * var(--round)); padding: 4px 8px; max-width: 100%; }
+.rule-open { display: flex; align-items: baseline; gap: 8px; font-size: calc(13px * var(--text)); overflow-wrap: anywhere; }
+.rule-open input { margin: 0; flex: none; accent-color: var(--blue); }
+.rule-acts { display: flex; justify-content: space-between; gap: 8px; }
+.rule-acts.left { justify-content: flex-start; }
+.rule-row { align-items: flex-start; }
+.allowed { margin-top: 26px; }
+.allowed .grid { margin-top: 10px; }
+.allowed .rule { padding: 7px 0; }
+.said { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 9px; padding: 7px 0; font-size: calc(12.5px * var(--text)); overflow-wrap: anywhere; }
+.said + .said { border-top: var(--border-w) solid var(--line); }
+.said .kind { font-size: calc(11px * var(--text)); color: var(--ink2); }
+.said .rule-icon { width: 16px; height: 16px; }
+.rule-part input { margin-top: 8px; }

@@ -10,6 +10,7 @@ export function askLine(r) {
   if (["mcp", "plugin"].includes(r.kind)) return `wants to use ${r.target}`;
   if (r.kind === "text") return `wrote a ${r.target} call in its text`;
   if (r.kind === "helper") return `wants to make a helper called ${r.detail}`;
+  if (r.kind === "rule") return `wants to ${r.detail}`;
   if (r.kind === "open") return `wants to open ${r.detail?.split("\n").length === 1 ? "a link" : "links"} in your browser`;
   if (r.git) return "wants to change git's own files";
   return `wants to ${r.detail || "use a path"} outside its folder`;
@@ -27,7 +28,7 @@ export function freeLine(r) {
 export function askParts(e) {
   return {
     line: askLine(e),
-    what: ["path", "command", "open"].includes(e.kind) ? e.target : "",
+    what: ["path", "command", "open", "rule"].includes(e.kind) ? e.target : "",
     plan: e.kind === "plan" ? e.detail : "",
     more: [e.reason && `Reason: ${e.reason}`, e.why && `${e.kind === "plan" ? "Change" : "Denied because"}: ${e.why}`].filter(Boolean),
     answer: e.answer[0].toUpperCase() + e.answer.slice(1),
