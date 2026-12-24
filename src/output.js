@@ -72,3 +72,17 @@ export function shrink(text, most) {
   }
   return out.join("\n");
 }
+
+// what an agent needs to see from a failed test
+export const gist = (text) => shrink(text, 3000);
+
+// the same failure reads the same with other times, line numbers and temp folders
+export function alike(text) {
+  return gist(text)
+    .replace(/\d{4}-\d\d-\d\d[T ]\d\d:\d\d\S*|\b\d\d:\d\d:\d\d\b/g, "")
+    .replace(/\b\d+(?:\.\d+)? ?(?:ms|s|secs?|seconds|m)\b|duration_ms:? [\d.]+/g, "")
+    .replace(/0x[\da-f]+/gi, "")
+    .replace(/[\\/](?:tmp|temp|T)[\\/][^\s'":)]+/gi, "")
+    .replace(/:\d+(?::\d+)?\b|\bline \d+/g, "")
+    .split("\n").map((l) => l.trim()).filter(Boolean).sort().join("\n");
+}
