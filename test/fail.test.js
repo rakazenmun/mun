@@ -287,3 +287,12 @@ test("timeouts, missing models and long chats read plainly from every provider's
   assert.match(explain(Object.assign(new Error("413"), { status: 413 }), { provider: "anthropic" }, "c").line, /too long/);
   assert.match(explain(Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" }), key, "g").line, /disk is full/);
 });
+
+test("an agent whose model comes from a plugin that's gone says so and mun stays open", async () => {
+  const store = await import("../src/store.js");
+  const a = await api("POST", "/api/agents", { keyId: store.addKey({ provider: "gone", secret: "x-test-123456" }), name: "Pip", model: "m" });
+  await api("POST", "/api/chat", { to: "Pip", text: "hi" });
+  const { agent, events } = await api("GET", `/api/agents/${a.id}`);
+  assert.equal(agent.status, "error");
+  assert.match(events.at(-1).text, /comes from a plugin that's off or removed/);
+});

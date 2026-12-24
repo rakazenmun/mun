@@ -1360,7 +1360,13 @@ export async function wake(r) {
   if (r.until) return setStatus(r, "limit");
   const why = over(payer(r));
   if (why) return block(r, why);
-  const api = provider(key);
+  let api;
+  try {
+    api = provider(key);
+  } catch (err) {
+    addEvent(r, { type: "error", text: err.message });
+    return setStatus(r, "error");
+  }
   if (adopt(r, api)) safe(() => saveHistory(r));
   r.run = { ...blank(), at: Date.now(), model: r.data.model, steps: 0 };
   r.spend.runs.push(r.run);
