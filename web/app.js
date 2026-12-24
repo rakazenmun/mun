@@ -763,12 +763,14 @@ function livePage(id) {
   </div>`;
 }
 
+const ideas = ["Make a page called todo.html with a todo list I can use", "Find the 5 biggest files in my Downloads folder", "Read news.ycombinator.com and tell me the top 5 stories"];
+
 async function loadLive(id) {
   const data = await api("GET", `/api/agents/${id}`);
   if (app.view !== "agent/" + id) return;
   app.live = { id, events: data.events, files: data.files, rules: data.rules, prev: new Set(data.files), raw: new Map() };
   const feed = document.getElementById("feed");
-  feed.innerHTML = data.events.length ? data.events.map((e) => eventHtml(e, data.agent.name)).join("") : `<div class="ev-note" id="hint">Send a message below to give ${esc(data.agent.name)} its first task.</div>`;
+  feed.innerHTML = data.events.length ? data.events.map((e) => eventHtml(e, data.agent.name)).join("") : `<div id="hint"><div class="ev-note">Send a message below to give ${esc(data.agent.name)} its first task, or start from one of these.</div><div class="ideas">${ideas.map((t) => `<button class="btn" data-act="idea">${esc(t)}</button>`).join("")}</div></div>`;
   document.getElementById("files").innerHTML = filesHtml(data.files);
   showSpend(data.agent, data.spend);
   const rules = document.getElementById("rules");
