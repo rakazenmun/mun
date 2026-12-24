@@ -81,7 +81,7 @@ test.before(async () => {
   await page.locator(".composer textarea").fill("hello `code`\n```js\nconst a = 1; // hi\n```");
   await page.locator(".composer .send").click();
   await page.locator("main", { hasText: "Test reply" }).waitFor();
-  pages = ["agents", "projects", "dashboard", "chat", "debate", "race", "tasks", "rules", "keys", "local", "router", "settings", "boxlog", "p/theme-studio/studio", `agent/${ada}`, `agent/${ada}/changes`, `agent/${ada}/replay`, `agent/${ada}/log`];
+  pages = ["agents", "projects", "dashboard", "chat", "debate", "race", "scores", "tasks", "rules", "keys", "local", "router", "settings", "boxlog", "p/theme-studio/studio", `agent/${ada}`, `agent/${ada}/changes`, `agent/${ada}/replay`, `agent/${ada}/log`];
 });
 
 test.afterEach(async (t) => {
