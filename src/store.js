@@ -79,6 +79,9 @@ export function under(base, p) {
 
 export const newId = () => crypto.randomBytes(6).toString("hex");
 
+const news = path.join(home, "chat-new.jsonl");
+let added = 0;
+
 const state = {
   keys: load("keys.json", []),
   agents: load("agents.json", []),
@@ -86,7 +89,7 @@ const state = {
   schedules: load("schedules.json", []),
   triggers: load("triggers.json", []),
   usage: load("usage.json", {}),
-  chat: load("chat.json", []),
+  chat: loadChat(),
   tasks: load("tasks.json", []),
   templates: load("templates.json", []),
   settings: load("settings.json", {}),
@@ -128,7 +131,7 @@ export function removeProject(id) {
   state.chat = state.chat.filter((m) => !inProject(m, id));
   state.tasks = state.tasks.filter((t) => !inProject(t, id));
   save("projects.json", state.projects);
-  save("chat.json", state.chat);
+  fold();
   save("tasks.json", state.tasks);
 }
 
@@ -376,6 +379,26 @@ export function chatLog() {
   return state.chat;
 }
 
+function loadChat() {
+  const list = load("chat.json", []);
+  const had = new Set(list.map((m) => m.id));
+  const more = fs.existsSync(news) ? fs.readFileSync(news, "utf8").split("\n").filter(Boolean).flatMap((l) => {
+    try {
+      return [JSON.parse(l)];
+    } catch {
+      return [];
+    }
+  }).filter((m) => !had.has(m.id)) : [];
+  added = more.length;
+  return more.length ? [...list, ...more].sort((a, b) => a.at - b.at) : list;
+}
+
+function fold() {
+  save("chat.json", state.chat);
+  fs.rmSync(news, { force: true });
+  added = 0;
+}
+
 export function pushChat(msg) {
   state.chat.push(msg);
   const mine = state.chat.filter((m) => inProject(m, msg.project));
@@ -383,8 +406,19 @@ export function pushChat(msg) {
     const old = new Set(mine.slice(0, mine.length - 2000));
     state.chat = state.chat.filter((m) => !old.has(m));
   }
-  save("chat.json", state.chat);
+  if (added >= 200) return fold();
+  fs.appendFileSync(news, `\n${JSON.stringify(msg)}`, { mode: 0o600 });
+  added++;
 }
+
+function flush() {
+  try {
+    if (added) fold();
+  } catch {}
+}
+
+flush();
+process.on("exit", flush);
 
 // tasks
 export function listTasks() {
