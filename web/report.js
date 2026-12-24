@@ -7,6 +7,7 @@ export function listen(open, close) {
     if (ev.type === "click" && !ev.target.closest("[data-report]")) return;
     if (ev.target.closest(".pal")) ev.stopImmediatePropagation(), ev.preventDefault();
     open(`<iframe class="report-frame" title="Report a Problem" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" src="/report?token=${token}"></iframe>`, "Report a Problem");
+    document.querySelector(".report-frame").onload = (e) => e.target.focus();
   };
   document.addEventListener("click", show, true);
   document.addEventListener("keydown", show, true);

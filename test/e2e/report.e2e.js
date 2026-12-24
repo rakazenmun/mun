@@ -41,7 +41,7 @@ const foot = () => page.locator(".foot [data-report]");
 const shown = () => frame().locator("#doing:focus").waitFor();
 
 async function leave(by) {
-  by().catch(() => {});
+  await by();
   await page.locator("#sheet").waitFor({ state: "hidden" });
 }
 

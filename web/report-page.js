@@ -52,7 +52,7 @@ function show(data) {
     $("copy").textContent = "Copied";
     setTimeout(() => ($("copy").textContent = "Copy"), 1200);
   };
-  const close = () => (parent === window ? window.close() : parent.postMessage("close-report", "*"));
+  const close = () => (parent === window ? window.close() : setTimeout(() => parent.postMessage("close-report", "*"), 100));
   $("close").onclick = close;
   document.onkeydown = (ev) => {
     if (ev.key === "Escape") close();
@@ -61,7 +61,8 @@ function show(data) {
     ev.preventDefault();
     $(ev.shiftKey ? "open" : "doing").focus();
   };
-  $("doing").focus();
+  window.onfocus = () => document.activeElement === document.body && $("doing").focus();
+  if (parent === window) $("doing").focus();
 }
 
 const data = JSON.parse(document.getElementById("data").textContent);
