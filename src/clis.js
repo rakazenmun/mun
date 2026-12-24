@@ -24,15 +24,17 @@ function spots() {
   return [...String(process.env.PATH || "").split(path.delimiter), ...more].filter(Boolean);
 }
 
-export function find(id) {
-  const set = process.env[`MUN_${apps[id].bin.toUpperCase()}_BIN`];
+export function where(bin) {
+  const set = process.env[`MUN_${bin.toUpperCase()}_BIN`];
   if (set !== undefined) return set;
   for (const dir of spots()) for (const ext of win ? [".exe", ".cmd"] : [""]) {
-    const file = path.join(dir, apps[id].bin + ext);
+    const file = path.join(dir, bin + ext);
     if (fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return file;
   }
   return "";
 }
+
+export const find = (id) => where(apps[id].bin);
 
 const mine = /^(MUN_.*|CLAUDECODE|CLAUDE_CODE_(ENTRYPOINT|SESSION_ID|CHILD_SESSION|SSE_PORT)|ELECTRON_RUN_AS_NODE)$/;
 
