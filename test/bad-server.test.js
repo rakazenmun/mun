@@ -10,6 +10,13 @@ process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
 
 let usage = {};
 let move = null;
+let flood = null;
+let poured = 0;
+async function pour(res, { code = 200, type = "text/event-stream", piece, most = 1.5e8 }) {
+  res.writeHead(code, { "content-type": type });
+  for (poured = 0; !res.destroyed && poured < most; poured += piece.length) if (!res.write(piece)) await new Promise((r) => ["drain", "close"].forEach((e) => res.once(e, r)));
+  res.end();
+}
 const listen = (seen) => new Promise((done) => {
   const server = http.createServer((req, res) => {
     let body = "";
@@ -18,6 +25,7 @@ const listen = (seen) => new Promise((done) => {
       seen.push({ url: req.url, key: req.headers.authorization, body });
       const to = move?.(req.url);
       if (to) return res.writeHead(307, { location: to }).end();
+      if (flood?.(req.url)) return pour(res, flood(req.url));
       const out = /\/models\/?$/.test(req.url) ? { data: [{ id: "m" }] } : { choices: [{ finish_reason: "stop", message: { content: "hey" } }], usage };
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(out));
     });
@@ -84,4 +92,39 @@ test("a server can't send your chat on to another address", async () => {
   assert.equal(ok.agent.status, "idle");
   assert.equal(seen.at(-1).key, "Bearer custom-key-123456");
   move = null;
+});
+
+test("a reply that never ends is stopped, and a long one isn't", async () => {
+  const { chat } = await import("../src/providers/chat.js");
+  const { ollama } = await import("../src/providers/ollama.js");
+  const bit = "x".repeat(100000);
+  const sse = (delta) => ({ piece: `data: ${JSON.stringify({ choices: [{ delta }] })}\n\n` });
+  const line = (message) => ({ piece: `${JSON.stringify({ message })}\n` });
+  const file = { type: "application/json", piece: " ".repeat(100000) };
+  const step = (p, heard = () => {}) => p.step({ model: "m", system: "", history: [{ role: "user", content: "hi" }], tools: [{ name: "write_file", description: "", params: {} }], on: heard });
+  const over = async (p, url, what, limit) => {
+    flood = (u) => u.endsWith(url) && what;
+    await assert.rejects(p, { code: "endless" }, JSON.stringify(what).slice(0, 60));
+    assert.ok(poured < limit, `${poured} read`);
+  };
+  const c = chat("custom", "", `${bad.url}/v1`);
+  for (const d of [{ reasoning: bit }, { content: bit }, { content: " ".repeat(100000) }, { tool_calls: [{ index: 0, function: { name: "write_file", arguments: bit } }] }, { tool_calls: Array(2000).fill({ function: { name: "x" } }) }, { reasoning_details: [{ type: "reasoning.text", text: bit }] }]) await over(() => step(c), "/completions", sse(d), 4e7);
+  for (const what of [{ piece: bit }, file, { ...file, code: 400 }]) await over(() => step(c), "/completions", what, 6e7);
+  await over(() => c.models(), "/models", file, 6e7);
+  const o = ollama("", bad.url);
+  for (const m of [{ thinking: bit }, { content: bit }, { tool_calls: Array(2000).fill({ function: { name: "x" } }) }]) await over(() => step(o), "/chat", line(m), 4e7);
+  for (const what of [{ piece: bit }, { ...file, code: 400 }]) await over(() => step(o), "/chat", what, 6e7);
+  await over(() => o.models(), "/tags", file, 6e7);
+  flood = (u) => u.endsWith("/completions") && { ...sse({ content: "word ".repeat(20) }), most: 3e6 };
+  const long = await step(c);
+  assert.ok(long.text.length > 1.9e6 && long.text.endsWith("word "));
+  flood = null;
+
+  usage = {};
+  const a = await api("POST", "/api/agents", { keyId: key.id, name: "Cy", model: "m" });
+  flood = (u) => u.endsWith("/completions") && sse({ reasoning: bit });
+  const d = await say(a, "think");
+  assert.equal(d.agent.status, "error");
+  assert.equal(d.events.at(-1).text, "m's reply didn't end, so mun stopped it.");
+  flood = null;
 });

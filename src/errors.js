@@ -71,7 +71,7 @@ export function explain(err, key, model) {
   const text = String(inner?.error?.message || inner?.message || e.message || (typeof info?.error === "string" && info.error) || err.message || "Something went wrong.");
   const details = Array.isArray(e.details) ? e.details : [];
   const raw = info ? JSON.stringify(info, null, 2) : String(err.message || err);
-  const out = (line, fix = "", until = 0) => ({ line, fix, until, raw });
+  const out = (line, fix = "", until = 0) => ({ line, fix, until, raw: raw.slice(0, 20000) });
   const lost = (...args) => ({ ...out(...args), lost: true });
   const odd = (x) => ({ ...x, odd: true });
 
@@ -82,6 +82,7 @@ export function explain(err, key, model) {
   if (key.provider === "chatgpt" && /subscription_sharing|chatpass/.test(String(err.code))) return out(`ChatGPT plan usage refused this request (${err.code}).`, e.param || err.param ? `It doesn't support \`${e.param || err.param}\`.` : "");
 
   if (err.code === "timeout") return out(`${model} sent nothing for ${err.minutes} minutes, so mun stopped waiting.`, `${who} is running but busy or slow. Send the message again, or pick a smaller model.`);
+  if (err.code === "endless") return out(`${model}'s reply didn't end, so mun stopped it.`, "Send the message again, or pick another model.");
   if (disk(err)) return out(disk(err));
   if (/UND_ERR_BODY_TIMEOUT/.test(codes(err))) return lost(`${who} took too long to answer, so mun stopped waiting.`, "Send the message again, or pick a smaller model.");
   if (/UND_ERR_HEADERS_TIMEOUT/.test(codes(err)) || err.name === "APIConnectionTimeoutError" || /^Request timed out/i.test(err.message)) return out(`${who} took too long to answer, so mun stopped waiting.`, "Send the message again, or pick a smaller model.");

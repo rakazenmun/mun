@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import * as box from "../box.js";
+import { lines, meter, whole } from "./most.js";
 
 const caps = new Map();
 const ctxs = new Map();
@@ -65,11 +66,13 @@ export const marks = ["{", "[", "```", "<tool_call>"];
 
 function blocks(s) {
   const out = [];
-  for (let i = 0; i < s.length; i++) {
+  let work = 0;
+  for (let i = 0; i < s.length && work < 1e8; i++) {
     if (s[i] !== "{" && s[i] !== "[") continue;
     let depth = 0;
     let str = false;
     for (let j = i; j < s.length; j++) {
+      work++;
       const c = s[j];
       if (str) {
         if (c === "\\") j++;
@@ -107,6 +110,28 @@ export function cut(s) {
   let safe = s.length;
   for (const e of ends) for (let n = Math.min(e.length - 1, s.length); n > 0; n--) if (s.endsWith(e.slice(0, n))) { safe = Math.min(safe, s.length - n); break; }
   return { text: s, done: false, safe };
+}
+
+export function teller(say, { hold, whole }) {
+  let tail = "";
+  let head = "";
+  const t = { text: "", held: hold ? "" : null, shown: 0, done: false };
+  t.add = (s) => {
+    if (t.done) return;
+    const at = t.text.length - tail.length;
+    const fresh = tail + s;
+    const c = whole ? { done: false, safe: fresh.length } : cut(fresh);
+    tail = fresh.slice(c.safe);
+    t.done = c.done;
+    t.text = c.done ? (t.text + s).slice(0, at + c.safe) : t.text + s;
+    if (head.length < 20) head = (head + s).trimStart().slice(0, 20);
+    if (t.held !== null && (!head || marks.some((x) => head.startsWith(x) || x.startsWith(head)))) return (t.held = t.text);
+    t.held = null;
+    const end = at + c.safe;
+    if (end > t.shown) say(t.shown === at ? fresh.slice(0, c.safe) : t.text.slice(t.shown, end));
+    t.shown = end;
+  };
+  return t;
 }
 
 const said = new Set(["user", "chat", "agents", "result", "assistant", "you"]);
@@ -207,7 +232,7 @@ export function ollama(secret, baseURL) {
       if (tries > 1 && late(err) === "UND_ERR_HEADERS_TIMEOUT") return call(path, body, signal, tries - 1);
       throw slow(err, 15);
     }
-    if (!res.ok) throw Object.assign(new Error(`${res.status} ${await res.text()}`), { status: res.status });
+    if (!res.ok) throw Object.assign(new Error(`${res.status} ${await whole(res)}`), { status: res.status });
     return res;
   }
 
@@ -220,7 +245,7 @@ export function ollama(secret, baseURL) {
   }
 
   async function loaded() {
-    const d = await (await call("/api/ps")).json();
+    const d = JSON.parse(await whole(await call("/api/ps")));
     return (d.models || []).map((m) => ({ name: m.name, size: m.size }));
   }
 
@@ -285,7 +310,7 @@ export function ollama(secret, baseURL) {
   async function info(model) {
     const id = `${base} ${model}`;
     if (!caps.has(id)) {
-      const data = await (await call("/api/show", { model })).json();
+      const data = JSON.parse(await whole(await call("/api/show", { model })));
       const can = new Set(data.capabilities || ["completion", "tools"]);
       const mi = data.model_info || {};
       const arch = mi["general.architecture"];
@@ -353,60 +378,44 @@ export function ollama(secret, baseURL) {
 
     const msg = { role: "assistant", content: "" };
     const calls = [];
-    let held = "";
-    let shown = 0;
     let usage = {};
     let last = null;
-    let buf = "";
+    const grow = meter();
     const read = async function* () {
       try {
-        yield* res.body.pipeThrough(new TextDecoderStream());
+        yield* lines(res, false);
       } catch (err) {
         throw slow(err);
       }
     };
-    let raw = "";
-    stream: for await (const part of read()) {
-      buf += part;
-      const lines = buf.split("\n");
-      buf = lines.pop();
-      for (const line of lines.filter(Boolean)) {
-        const d = JSON.parse(line);
-        if (d.error) throw new Error(d.error);
-        const m = d.message || {};
-        if (m.thinking) {
-          if (last !== "thinking") on("break");
-          on("thinking", m.thinking);
-          msg.thinking = (msg.thinking || "") + m.thinking;
-          last = "thinking";
-        }
-        let stop = false;
-        if (m.content) {
-          raw += m.content;
-          const c = cut(raw);
-          msg.content = c.text;
-          stop = c.done;
-          const lead = msg.content.trimStart();
-          if (using && held !== null && (!lead || marks.some((x) => lead.startsWith(x) || x.startsWith(lead)))) held = msg.content;
-          else {
-            held = null;
-            if (c.safe > shown) {
-              if (using && last !== "text") on("break");
-              if (using) on("text", msg.content.slice(shown, c.safe));
-              shown = c.safe;
-              last = "text";
-            }
-          }
-        }
-        for (const c of m.tool_calls || []) {
-          on("break");
-          last = null;
-          calls.push({ id: c.id || "call_" + crypto.randomBytes(4).toString("hex"), name: c.function.name, input: c.function.arguments || {} });
-        }
-        if (d.done) usage = d;
-        if (stop || d.done) break stream;
+    const told = teller((text) => {
+      if (using && last !== "text") on("break");
+      if (using) on("text", text);
+      last = "text";
+    }, { hold: using });
+    for await (const line of read()) {
+      if (!line) continue;
+      const d = JSON.parse(line);
+      if (d.error) throw new Error(d.error);
+      const m = d.message || {};
+      grow((m.thinking || "").length + (m.content || "").length + (m.tool_calls ? JSON.stringify(m.tool_calls).length : 0));
+      if (m.thinking) {
+        if (last !== "thinking") on("break");
+        on("thinking", m.thinking);
+        msg.thinking = (msg.thinking || "") + m.thinking;
+        last = "thinking";
       }
+      if (m.content) told.add(m.content);
+      for (const c of m.tool_calls || []) {
+        on("break");
+        last = null;
+        calls.push({ id: c.id || "call_" + crypto.randomBytes(4).toString("hex"), name: c.function.name, input: c.function.arguments || {} });
+      }
+      if (d.done) usage = d;
+      if (told.done || d.done) break;
     }
+    msg.content = told.text;
+    const { held, shown } = told;
     if (held === null && using && shown < msg.content.length) {
       if (last !== "text") on("break");
       on("text", msg.content.slice(shown));
@@ -465,7 +474,7 @@ export function ollama(secret, baseURL) {
     const body = { model, messages: [{ role: "system", content: system }, { role: "user", content: text }], stream: false, keep_alive: -1, options: { num_ctx: ctx, num_predict: max } };
     if (can.has("thinking")) body.think = false;
     if (schema) body.format = schema;
-    const d = await (await call("/api/chat", body)).json();
+    const d = JSON.parse(await whole(await call("/api/chat", body)));
     if (!pinned.has(base)) pinned.set(base, new Set());
     pinned.get(base).add(model);
     return { text: d.message?.content || "", usage: { input: d.prompt_eval_count || 0, output: d.eval_count || 0 } };
@@ -473,16 +482,11 @@ export function ollama(secret, baseURL) {
 
   async function pullOnce(model, on) {
     const res = await call("/api/pull", { model, stream: true });
-    let buf = "";
-    for await (const part of res.body.pipeThrough(new TextDecoderStream())) {
-      buf += part;
-      const lines = buf.split("\n");
-      buf = lines.pop();
-      for (const line of lines.filter(Boolean)) {
-        const d = JSON.parse(line);
-        if (d.error) throw new Error(d.error);
-        on(d);
-      }
+    for await (const line of lines(res, false)) {
+      if (!line) continue;
+      const d = JSON.parse(line);
+      if (d.error) throw new Error(d.error);
+      on(d);
     }
   }
 
@@ -508,7 +512,7 @@ export function ollama(secret, baseURL) {
   }
 
   async function models() {
-    const d = await (await call("/api/tags")).json();
+    const d = JSON.parse(await whole(await call("/api/tags")));
     for (const m of d.models || []) sizes.set(base + m.name, m.size);
     return (d.models || []).map((m) => m.name);
   }

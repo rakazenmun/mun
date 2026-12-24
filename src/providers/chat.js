@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { isIP } from "node:net";
-import { cut, flat, marks, spell, textCalls, untag } from "./ollama.js";
+import { flat, spell, teller, textCalls, untag } from "./ollama.js";
+import { lines, meter, whole } from "./most.js";
 import { rates } from "../prices.js";
 
 const homes = { openrouter: "https://openrouter.ai/api/v1", lmstudio: "http://localhost:1234/v1" };
@@ -32,19 +33,6 @@ export function address(text, secret) {
   if (secret && u.protocol === "http:" && !near(u.hostname)) throw new Error("That address isn't private. Use one that starts with https so your key can't be read on the way.");
   const path = u.pathname.replace(/\/+$/, "").replace(/\/(chat\/completions|responses|models)$/, "");
   return u.origin + (path || "/v1");
-}
-
-function lines(res) {
-  return (async function* () {
-    let buf = "";
-    for await (const part of res.body.pipeThrough(new TextDecoderStream())) {
-      buf += part;
-      const all = buf.split(/\r?\n/);
-      buf = all.pop();
-      yield* all;
-    }
-    if (buf) yield buf;
-  })();
 }
 
 // some servers leave the thinking in the answer between think tags
@@ -94,14 +82,18 @@ function parse(text) {
   }
 }
 
-function join(list, more) {
+function join(list, more, grow) {
   for (const d of more) {
     const last = list.at(-1);
     const key = { "reasoning.text": "text", "reasoning.summary": "summary" }[d.type];
     if (key && last?.type === d.type && last.index === d.index) {
+      grow((d[key] || "").length);
       last[key] = (last[key] || "") + (d[key] || "");
       for (const k of ["signature", "id", "format"]) if (d[k]) last[k] = d[k];
-    } else list.push({ ...d });
+    } else {
+      grow(JSON.stringify(d).length);
+      list.push({ ...d });
+    }
   }
 }
 
@@ -182,7 +174,7 @@ export function chat(kind, secret, url) {
       await sleep(wait * 700);
       return call(path, body, signal, tries - 1);
     }
-    throw fail(await res.text(), res);
+    throw fail(await whole(res), res);
   }
 
   function fail(text, res) {
@@ -207,7 +199,7 @@ export function chat(kind, secret, url) {
       if (!router && [404, 405, 501].includes(err.status) && !err.error?.message?.match(/model/i)) return new Map();
       throw err;
     }
-    const d = await res.json();
+    const d = JSON.parse(await whole(res));
     const all = Array.isArray(d) ? d : d.data || d.models || [];
     const list = new Map(all.map((m) => [m.id || m.name, m]).filter(([id]) => id && !/(^|[-_/])(embed\w*|rerank\w*|whisper|tts)([-_/.]|$)/i.test(id)));
     if (router) rates.set("openrouter", Object.fromEntries([...list].map(([id, m]) => [id, cents(m.pricing)]).filter(([, p]) => p)));
@@ -255,7 +247,7 @@ export function chat(kind, secret, url) {
     if (Date.now() - loaded.at > 15000) {
       const res = await fetch(base.replace(/\/v1$/, "") + "/api/v1/models", { headers, redirect: "error", signal: AbortSignal.timeout(3000) }).catch(() => null);
       loaded.at = Date.now();
-      loaded.list = res?.ok ? (await res.json().catch(() => ({}))).models || [] : [];
+      loaded.list = res?.ok ? (await whole(res).then(JSON.parse).catch(() => ({}))).models || [] : [];
     }
     const all = loaded.list.flatMap((m) => (m.loaded_instances || []).map((x) => ({ ...x, key: m.key })));
     return (all.find((x) => x.id === model) || all.find((x) => x.key === model))?.config?.context_length || 0;
@@ -343,13 +335,9 @@ export function chat(kind, secret, url) {
     const details = [];
     let thought = "";
     let field = "";
-    let raw = "";
-    let text = "";
-    let shown = 0;
-    let held = loose ? "" : null;
     let usage = null;
     let finish = "";
-    let done = false;
+    const grow = meter();
 
     const think = (s) => {
       if (!s) return;
@@ -357,17 +345,10 @@ export function chat(kind, secret, url) {
       thought += s;
       on("thinking", s);
     };
+    const told = teller((s) => on("text", s), { hold: loose, whole: !loose });
     const say = (s) => {
       got.any = true;
-      raw += s;
-      const c = loose ? cut(raw) : { text: raw, safe: raw.length };
-      text = c.text;
-      done ||= !!c.done;
-      const lead = text.trimStart();
-      if (held !== null && (!lead || marks.some((x) => lead.startsWith(x) || x.startsWith(lead)))) return (held = text);
-      held = null;
-      if (c.safe > shown) on("text", text.slice(shown, c.safe));
-      shown = Math.max(shown, c.safe);
+      told.add(s);
     };
     const feed = split((s) => think(s), say);
 
@@ -376,6 +357,7 @@ export function chat(kind, secret, url) {
         const old = slots.findLast((s) => s.index === c.index);
         if (old && !(c.id && old.id && c.id !== old.id && c.function?.name)) return old;
       } else if (slots.length && (!c.id || slots.at(-1).id === c.id) && !(c.function?.name && !c.id)) return slots.at(-1);
+      grow(100);
       const s = { index: c.index, id: "", name: "", args: "" };
       slots.push(s);
       on("break");
@@ -391,7 +373,8 @@ export function chat(kind, secret, url) {
       finish = c.finish_reason || finish;
       const m = c.delta || c.message || {};
       const key = ["reasoning_content", "reasoning"].find((k) => typeof m[k] === "string" && m[k]);
-      if (m.reasoning_details?.length) join(details, m.reasoning_details);
+      grow((key ? m[key].length : 0) + (typeof m.content === "string" ? m.content : JSON.stringify(m.content || "")).length);
+      if (m.reasoning_details?.length) join(details, m.reasoning_details, grow);
       if (key) {
         field = key;
         think(m[key]);
@@ -404,11 +387,13 @@ export function chat(kind, secret, url) {
         s.id ||= x.id || "";
         s.name ||= x.function?.name || "";
         const args = x.function?.arguments;
-        s.args += args && typeof args === "object" ? JSON.stringify(args) : args || "";
+        const more = args && typeof args === "object" ? JSON.stringify(args) : args || "";
+        grow(more.length);
+        s.args += more;
       }
     };
 
-    if (/application\/json/.test(res.headers.get("content-type"))) take(await res.json());
+    if (/application\/json/.test(res.headers.get("content-type"))) take(JSON.parse(await whole(res)));
     else {
       try {
         for await (const line of lines(res)) {
@@ -416,7 +401,7 @@ export function chat(kind, secret, url) {
           const s = line.slice(5).trim();
           if (s === "[DONE]") break;
           if (s) take(JSON.parse(s));
-          if (done) break;
+          if (told.done) break;
         }
       } catch (err) {
         // the answer was whole and only the goodbye got lost
@@ -424,9 +409,10 @@ export function chat(kind, secret, url) {
       }
     }
     feed("", true);
-    if (finish === "error" || (!finish && !done && (router || !(raw || slots.length)))) throw new Error("The stream ended early");
+    if (finish === "error" || (!finish && !told.done && (router || !(told.text || slots.length)))) throw new Error("The stream ended early");
 
     const calls = slots.filter((s) => s.name).map((s) => ({ id: s.id || newId(), name: s.name, input: parse(s.args) }));
+    let { text, held, shown } = told;
     if (loose) {
       const found = calls.length ? null : textCalls(text, names);
       if (found) calls.push(...found.calls.map((c) => ({ ...c, text: true })));
