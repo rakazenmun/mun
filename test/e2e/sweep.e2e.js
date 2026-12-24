@@ -59,6 +59,8 @@ test.before(async () => {
     dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] });
     dialog.showSaveDialog = async () => ({ canceled: true });
     shell.openExternal = async () => {};
+    // a real file manager outlives the app and keeps this run from ending
+    shell.showItemInFolder = () => {};
   });
   page = await app.firstWindow();
   page.setDefaultTimeout(15000);
