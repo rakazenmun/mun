@@ -1263,7 +1263,7 @@ export async function wake(r) {
   const ctx = {
     signal,
     ask: async (req) => {
-      if (req.kind === "path" && r.data.off?.some((d) => store.within(d, req.target))) throw new Error("That folder is off limits for this job. Your own folder already has a copy of every file, so work there.");
+      if (req.kind === "path" && r.data.off?.some((d) => store.under(d, req.target))) throw new Error("That folder is off limits for this job. Your own folder already has a copy of every file, so work there.");
       const entry = asks.entry(req);
       if (r.data.full) {
         log(r, { ...entry, answer: "allowed, full access" });

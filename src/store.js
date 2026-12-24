@@ -61,6 +61,22 @@ export function within(base, p) {
   return rel === "" || (rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel));
 }
 
+const mark = (p) => {
+  const s = fs.statSync(p, { bigint: true, throwIfNoEntry: false });
+  return s && `${s.dev} ${s.ino}`;
+};
+
+// one folder can have many spellings on a mac or windows
+export function under(base, p) {
+  if (within(base, p)) return true;
+  const want = mark(base);
+  for (let at = p; want; at = path.dirname(at)) {
+    if (mark(at) === want) return true;
+    if (path.dirname(at) === at) break;
+  }
+  return false;
+}
+
 export const newId = () => crypto.randomBytes(6).toString("hex");
 
 const state = {

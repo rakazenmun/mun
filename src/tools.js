@@ -6,7 +6,7 @@ import { same } from "./procs.js";
 import { track, watch } from "./undo.js";
 import * as box from "./box.js";
 import * as docs from "./docs.js";
-import { within, home, addUpload, load, save } from "./store.js";
+import { within, under, home, addUpload, load, save } from "./store.js";
 import { keeper } from "./output.js";
 
 const LIMIT = 60000;
@@ -137,7 +137,7 @@ export function resolve(folder, p = ".") {
   const base = real(folder);
   const full = real(path.resolve(base, raw));
   const mine = real(home);
-  const inside = within(base, full) && (within(mine, base) || !within(mine, full));
+  const inside = within(base, full) && (within(mine, base) || !under(mine, full));
   return { full, inside, show: inside ? path.relative(base, full) || "." : full };
 }
 

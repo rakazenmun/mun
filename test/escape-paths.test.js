@@ -125,3 +125,14 @@ test("a pipe in the folder gives an error, not a hang", { skip: process.platform
   await assert.rejects(tool(s, "edit_file", { path: "pipe", old: "a", new: "b" }), /isn't a file/);
   await assert.rejects(tool(s, "write_file", { path: "pipe", content: "b" }));
 });
+
+const loose = fs.existsSync(path.join(home, ".MUN"));
+test("mun's own files stay closed under another spelling", { skip: !loose }, async () => {
+  const s = setup();
+  s.agent.folder = home;
+  fs.writeFileSync(path.join(home, ".mun", "keys.json"), "[]");
+  for (const p of [".mun/keys.json", ".MUN/keys.json", ".Mun/KEYS.json", ".MUN/new.json"]) await assert.rejects(tool(s, "write_file", { path: p, content: "x" }), /denied/, p);
+  await assert.rejects(tool(s, "read_file", { path: ".MUN/keys.json" }), /denied/);
+  await tool(s, "write_file", { path: "fine.txt", content: "x" });
+  assert.equal(fs.readFileSync(path.join(home, ".mun", "keys.json"), "utf8"), "[]");
+});

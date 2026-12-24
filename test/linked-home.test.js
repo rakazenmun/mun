@@ -29,3 +29,11 @@ test("a shared run hides the real path behind a linked home", () => {
   const out = share.page(agent, [{ type: "tool", name: "read_file", label: "x", status: "done", output: `read ${path.join(real, "keys.json")}`, at: Date.now() }]);
   assert.equal(out.html.includes(real), false);
 });
+
+test("Allow Always on a folder never covers mun's own files, even behind a link", async () => {
+  const { allowed } = await import("../src/broker.js");
+  const agent = store.addAgent({ keyId: "test", name: "Lee", model: "mun-test" });
+  store.addRule(agent.id, { kind: "path", target: path.dirname(real), act: "read" });
+  assert.equal(allowed(agent, "path", path.join(path.dirname(real), "other.txt"), "read"), true);
+  assert.equal(allowed(agent, "path", path.join(real, "keys.json"), "read"), false);
+});
