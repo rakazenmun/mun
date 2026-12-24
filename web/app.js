@@ -2646,9 +2646,16 @@ function dashPage() {
 }
 
 function unanswered() {
-  const chat = here("chat");
-  return chat.filter((m, i) => m.to === "user" && !m.quiet && !chat.slice(i + 1).some((n) => n.from === "user" && (n.to === m.from || n.to === "everyone")));
+  const told = new Set();
+  const out = [];
+  for (const m of here("chat").reverse()) {
+    if (m.from === "user") told.add(m.to);
+    else if (m.to === "user" && !m.quiet && !told.has(m.from) && !told.has("everyone")) out.push(m);
+  }
+  return out.reverse();
 }
+
+const WROTE = 50;
 
 function needs() {
   const b = app.box;
@@ -2663,9 +2670,12 @@ function needs() {
   }
   for (const o of offersHere()) if (o.state === "open") out.push(`<a class="row" href="#/chat"><span class="grow"><b>${esc(agentById(o.agentId).name)}</b> has a rule for you: ${esc(o.text)}</span><span class="chev" aria-hidden="true">›</span></a>`);
   if (raceWaits()) out.push(`<a class="row" href="#/race"><span class="grow"><b>Race</b> is done. Pick the copy to keep.</span><span class="chev" aria-hidden="true">›</span></a>`);
-  for (const m of unanswered()) out.push(`<a class="row" href="#/chat"><span class="grow"><b>${esc(m.from)}</b> wrote to you: ${esc(plain(m.text).slice(0, 140))}</span><span class="chev" aria-hidden="true">›</span></a>`);
+  const wrote = unanswered();
+  const older = Math.max(0, wrote.length - WROTE);
+  if (older) out.push(`<a class="row" href="#/chat"><span class="grow muted">${older.toLocaleString("en-US")} older message${older === 1 ? "" : "s"}</span><span class="chev" aria-hidden="true">›</span></a>`);
+  for (const m of wrote.slice(older)) out.push(`<a class="row" href="#/chat"><span class="grow"><b>${esc(m.from)}</b> wrote to you: ${esc(plain(m.text).slice(0, 140))}</span><span class="chev" aria-hidden="true">›</span></a>`);
   if (app.settings.boxes && b.status === "error") out.push(`<a class="row" href="#/boxlog"><span class="grow"><b>Boxes</b> ${esc(b.error)}</span><span class="chev" aria-hidden="true">›</span></a>`);
-  return out.length ? `<section class="group"><div class="group-head"><h2>Needs You<span class="count">${out.length}</span></h2></div><div class="list needs">${out.join("")}</div></section>` : `<div class="banner calm"><span>Nothing needs you right now.</span></div>`;
+  return out.length ? `<section class="group"><div class="group-head"><h2>Needs You<span class="count">${out.length + Math.max(0, older - 1)}</span></h2></div><div class="list needs">${out.join("")}</div></section>` : `<div class="banner calm"><span>Nothing needs you right now.</span></div>`;
 }
 
 const ramOf = (a) => app.box.boxes?.find((x) => x.name.startsWith(`mun-${a.id}-`))?.size;
@@ -3015,7 +3025,7 @@ function render() {
 }
 
 function rerender() {
-  if (app.view === "dashboard") paintDash(), side();
+  if (app.view === "dashboard") dashSoon(), side();
   else if (!/^(agent\/|p\/)/.test(app.view || "") && !["chat", "debate", "race", "rules", "scores"].includes(app.view)) render();
   else side();
 }
@@ -3056,6 +3066,8 @@ document.addEventListener("toggle", (ev) => {
   if (ev.target.matches?.(".ev-think") && ev.target.open) drawText(Number(ev.target.dataset.n));
 }, true);
 
+const dashSoon = () => app.view === "dashboard" && drawSoon("dash", paintDash);
+
 function onEvent(p) {
   for (const h of [...plug.hears]) if (h.op === p.op || h.op === "*") try {
     h.fn(p);
@@ -3081,7 +3093,7 @@ function onEvent(p) {
     const box = document.getElementById("said");
     if (box) box.innerHTML = saidHtml(app.live?.id || app.view.split("/")[1]);
     if (app.view === "rules") loadRules().catch(() => {});
-    paintDash();
+    dashSoon();
     return side();
   }
   if (p.op === "race") {
@@ -3094,7 +3106,7 @@ function onEvent(p) {
       if (p.race.status === "open" && ran === "running" && l.test?.how) say(`${l.name}'s test: ${testWords[l.test.state]}`);
     });
     paintRace(old);
-    paintDash();
+    dashSoon();
     return side();
   }
   if (p.op === "scores") return app.view === "scores" && loadScores().catch(() => {});
@@ -3167,7 +3179,7 @@ function onEvent(p) {
     const el = $(`[data-spent="${a.id}"]`, main);
     if (el) el.textContent = spentLine(a);
     if (app.view === "agent/" + a.id) showSpend(a, p.spend);
-    return paintDash();
+    return dashSoon();
   }
   if (p.op === "demo") {
     app.demo = p.demo?.status === "ready" ? null : p.demo;
@@ -3196,7 +3208,7 @@ function onEvent(p) {
     if (row) row.innerHTML = boxHtml();
     for (const w of document.querySelectorAll(".box-wait")) w.innerHTML = setting(p.box) ? boxBar(p.box) : "";
     paintScreen();
-    paintDash();
+    dashSoon();
     if (p.box.status === "ready") retryScreen();
     return;
   }
@@ -3342,7 +3354,7 @@ function onEvent(p) {
       app.seen[app.project] = chat;
       scrollEnd(stick);
     }
-    paintDash();
+    dashSoon();
     return side();
   }
   if (p.op === "debate") {
