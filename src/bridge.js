@@ -42,7 +42,7 @@ function askText(req) {
   if (r.kind === "plan") return `${r.agent} has a plan and waits for you:\n\n${r.detail}\n\nReply to this message with go ahead or not yet. You can say what to change after not yet.`;
   const what = {
     web: `wants to reach ${r.target}${r.detail ? `:\n${r.detail}` : ""}`,
-    command: r.test ? `has a copy ready to test:\n${r.target}` : `wants to run a command${r.act ? " on this computer, because its box is still setting up" : ""}:\n${r.target}`,
+    command: r.test ? `has a copy ready to test:\n${r.target}${r.detail ? `\n\n${r.detail}` : ""}` : `wants to run a command${r.act ? " on this computer, because its box is still setting up" : ""}:\n${r.target}`,
     mcp: `wants to use ${r.target}:\n${r.detail}`,
     text: `wrote a ${r.target} call in its text:\n${r.detail}`,
     rule: `wants to ${r.detail}:\n${r.target}`,

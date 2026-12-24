@@ -152,8 +152,10 @@ async function check(g) {
   let now;
   try {
     if (!inside && !r.data.full && !broker.allowed(r.data, "command", g.command)) {
+      const { checks } = await scan(r.data.folder, g.command, g.base);
+      if (signal.aborted) return over("stopped", "stopped");
       set("ask", "waiting");
-      const req = { kind: "command", target: g.command, test: true };
+      const req = { kind: "command", target: g.command, test: true, detail: edits(compare(g.base, checks)) };
       const { choice } = await broker.ask(r.data, req);
       agents.log(r, { ...asks.entry(req), n: ev.n, answer: asks.verdict(req, choice, signal.aborted) });
       if (!signal.aborted && choice === "deny") {

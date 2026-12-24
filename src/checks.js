@@ -5,7 +5,7 @@ import { list } from "./copies.js";
 
 const dirs = /^(?:tests?|__tests__|specs?|e2e|cypress|__snapshots__|__mocks__)$/i;
 const names = /(?:^|[._-])(?:tests?|specs?)(?:[._-]|$)|[a-z0-9](?:Tests?|Spec)\.\w+$/;
-const setup = /^(?:(?:jest|vitest|playwright|cypress|karma|ava|mocha|wdio)\.(?:config|conf)\..+|\.mocharc.*|\.?pytest\.(?:ini|toml)|tox\.ini|setup\.cfg|conftest\.py|noxfile\.py|phpunit\.xml(?:\.dist)?|\.rspec|makefile|justfile)$/i;
+const setup = /^(?:(?:jest|vitest|playwright|cypress|karma|ava|mocha|wdio)\.(?:config|conf)\..+|\.mocharc.*|\.?pytest\.(?:ini|toml)|tox\.ini|setup\.cfg|conftest\.py|noxfile\.py|\.npmrc|phpunit\.xml(?:\.dist)?|\.rspec|makefile|justfile)$/i;
 const junk = /(?:^|[\\/])(?:__pycache__|\.pytest_cache|\.nyc_output|coverage)(?:[\\/]|$)|\.pyc$|^\.DS_Store$/;
 const parts = ["scripts", "jest", "vitest", "mocha", "ava", "tap", "c8", "nyc"];
 const hash = (data) => crypto.createHash("sha256").update(data).digest("hex");
@@ -54,5 +54,6 @@ export function compare(old, now) {
   const out = [];
   for (const p of new Set([...Object.keys(old), ...Object.keys(now)])) if (old[p] !== now[p]) out.push({ path: p, how: !(p in old) ? "add" : p in now ? "edit" : "gone" });
   const rank = { gone: 0, edit: 1, add: 2 };
-  return out.sort((a, b) => rank[a.how] - rank[b.how] || a.path.localeCompare(b.path));
+  const runs = (f) => f.path !== "package.json" && !setup.test(path.basename(f.path));
+  return out.sort((a, b) => runs(a) - runs(b) || rank[a.how] - rank[b.how] || a.path.localeCompare(b.path));
 }
