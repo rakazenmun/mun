@@ -134,6 +134,24 @@ test("the same failure coming back stops it early", async () => {
   assert.equal(h.why, "It failed the same way again and no files had changed.");
 });
 
+test("doing the same thing over and over ends the turn, only while a test is on", async () => {
+  const a = await agent("Moe", { "check.js": check, "notes.md": "read me" });
+  const look = () => [{ tool: "read_file", input: { path: "notes.md" } }];
+  mock.queue.by.Moe = [...Array.from({ length: 7 }, look), say("The test is wrong.")];
+  await go(a);
+  const g = await when(a.id, "stop");
+  assert.equal(g.try, 2);
+  assert.equal(g.why, "It failed the same way again and no files had changed.");
+  assert.ok((await events(a.id)).some((e) => e.text === "Moe did the same thing 5 times in a row, so its turn ended."));
+  const sizes = sent("Moe").map((m) => JSON.stringify(m).split("You did this 3 times and got the same answer.").length - 1);
+  assert.deepEqual(sizes.slice(0, 5), [0, 0, 0, 1, 1]);
+
+  const b = await agent("Nia", { "notes.md": "read me" });
+  mock.queue.by.Nia = [...Array.from({ length: 7 }, look), say("Done.")];
+  await api("POST", "/api/chat", { to: "Nia", text: "Read it" });
+  await until(async () => (await state()).chat.some((m) => m.from === "Nia" && m.text === "Done."));
+});
+
 test("a test that prints nothing still gets its second try", async () => {
   const a = await agent("Eve", { "check.js": "process.exit(require('fs').existsSync('done') ? 0 : 1);\n" });
   mock.queue.by.Eve = [say("ok"), write("done", "x"), say("ok")];

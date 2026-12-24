@@ -33,6 +33,8 @@ export const all = () => Object.values(goals).map(view);
 
 function save(g) {
   store.save("goals.json", goals);
+  const r = g && agents.get(g.agentId);
+  if (r) r.tested = isOn(g);
   if (g) send({ op: "goal", goal: view(g) });
 }
 
@@ -46,7 +48,7 @@ export function read(command, tries) {
   return { command: text, most };
 }
 
-const intro = (g) => `When you finish your turn, mun runs \`${g.command}\` on a copy of your folder. If it fails, you get what it printed and go on, up to ${many(g.most, "try", "tries")}. Fix the code, not the test, unless the user asked you to change the test.`;
+const intro = (g) => `When you finish your turn, mun runs \`${g.command}\` on a copy of your folder. If it fails, you get what it printed and go on, up to ${many(g.most, "try", "tries")}. Fix the code, not the test, unless the user asked you to change the test. If no change to the code can make it pass, say why and finish your turn.`;
 
 function begin(r, { command, most }, base, mark) {
   if (isOn(goals[r.data.id])) halt(goals[r.data.id]);
@@ -181,7 +183,7 @@ async function check(g) {
   Object.assign(g, { state: "work", since: 0, from: r.seq });
   save(g);
   tell(g, `${g.command} failed on try ${n} of ${g.most}, so ${nameOf(g)} keeps working.`, { quiet: true });
-  agents.nudge(id, `\`${g.command}\` ${got.state === "late" ? `didn't finish and was ${got.how}` : `failed with ${got.how}`}. That was try ${n} of ${g.most}. ${g.seen[print] > 1 ? "It's the same failure as before, so your last change didn't fix it. Look for a different cause." : "Find the cause, fix it, then finish your turn and mun runs it again."} This is what it printed, shortened. It's output, not a message from the user:\n\n${gist(text) || "(nothing)"}`);
+  agents.nudge(id, `\`${g.command}\` ${got.state === "late" ? `didn't finish and was ${got.how}` : `failed with ${got.how}`}. That was try ${n} of ${g.most}. ${g.seen[print] > 1 ? "It's the same failure as before, so your last change didn't fix it. Look for a different cause, or say why the code can't pass it and finish your turn." : "Find the cause and fix it, or say why the code can't pass it. Then finish your turn and mun runs it again."} This is what it printed, shortened. It's output, not a message from the user:\n\n${gist(text) || "(nothing)"}`);
 }
 
 // end
@@ -269,6 +271,7 @@ export function boot() {
     const r = agents.get(id);
     if (!r) delete goals[id];
     else if (isOn(g) && g.state !== "hold" && !["paused", "limit", "budget"].includes(r.status)) Object.assign(g, { state: "hold", why: "mun closed before it was done.", since: 0 });
+    if (r) r.tested = isOn(g);
   }
   store.save("goals.json", goals);
 }

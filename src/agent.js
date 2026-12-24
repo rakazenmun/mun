@@ -26,6 +26,7 @@ import { words } from "./hide.js";
 const MAX_HOP = 10;
 const MAX_STEPS = 40;
 const MAX_WAITS = 3;
+const MAX_SAME = 5;
 const AGAIN = (process.env.MUN_RETRY_SECONDS || "5,20,60").split(",").map(Number);
 const MAX_TALK = 12;
 const levels = ["off", "low", "medium", "high"];
@@ -1476,6 +1477,8 @@ export async function wake(r) {
       let nudged = false;
       let blank = false;
       let misses = 0;
+      let same = 0;
+      let before = "";
       for (let i = 0; i < MAX_STEPS; i++) {
         await wait();
         moved = r.data.keyId !== key.id;
@@ -1677,12 +1680,20 @@ export async function wake(r) {
         waiting = [];
         failed = results.some((x) => x.isError);
         misses = results.some((x) => x.isError && x.name === "send_message") ? misses + 1 : 0;
+        const step = JSON.stringify([res.calls.map((c) => [c.name, c.input]), results.map((x) => x.output)]);
+        same = step === before ? same + 1 : 1;
+        before = step;
+        if (r.tested && same === 3) results.at(-1).output += "\n\nYou did this 3 times and got the same answer. Do something else, or say what's stopping you and finish your turn.";
         let size = 0;
         for (const x of results) if ((size += String(x.output).length) > MOST_AT_ONCE) x.output = trim(x.output);
         if (r.events === feed) api.addResults(r.history, results);
         if (signal.aborted) throw new Error("Stopped.");
         if (misses > 1) {
           addEvent(r, { type: "error", text: `${r.data.name} failed to send a message twice in a row, so it stopped. Try again or pick a stronger model.` });
+          break;
+        }
+        if (r.tested && same >= MAX_SAME) {
+          addEvent(r, { type: "note", text: `${r.data.name} did the same thing ${MAX_SAME} times in a row, so its turn ended.` });
           break;
         }
         if (shots.length) {
