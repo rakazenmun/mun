@@ -37,17 +37,33 @@ const talk = {};
 const hooks = [];
 
 // runner
-function load(file, fallback) {
+function end(file, n) {
+  const whole = fs.statSync(file, { throwIfNoEntry: false })?.size || 0;
+  let size = 1e6;
+  while (true) {
+    const from = Math.max(0, whole - size);
+    const list = chunk(file, from, whole - from).split("\n").slice(from ? 1 : 0).filter(Boolean);
+    if (!from || list.length >= n) return list.slice(-n);
+    size *= 4;
+  }
+}
+
+function chunk(file, from, size) {
+  let fd;
   try {
-    return fs.readFileSync(file, "utf8");
+    fd = fs.openSync(file, "r");
+    const data = Buffer.alloc(size);
+    return data.toString("utf8", 0, fs.readSync(fd, data, 0, size, from));
   } catch {
-    return fallback;
+    return "";
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
   }
 }
 
 // the last line is half there if mun was killed while adding it
 function lines(file, n) {
-  return load(file, "").split("\n").filter(Boolean).slice(-n).flatMap((l) => {
+  return end(file, n).flatMap((l) => {
     try {
       return [JSON.parse(l)];
     } catch {
