@@ -391,7 +391,8 @@ function filesHtml(files, fresh = new Set()) {
   return files.map((f) => {
     const depth = f.replace(/\/$/, "").split("/").length - 1;
     const name = f.replace(/\/$/, "").split("/").pop() + (f.endsWith("/") ? "/" : "");
-    return `<div style="padding-left:${depth * 14}px" class="${fresh.has(f) ? "fresh" : ""}">${esc(name)}</div>`;
+    const show = window.mun?.show && !f.endsWith("/");
+    return `<div style="padding-left:${depth * 14}px" class="${fresh.has(f) ? "fresh" : ""}">${show ? `<button class="file" data-act="show" data-path="${esc(f)}" title="Show ${esc(name)} in its folder">${esc(name)}</button>` : esc(name)}</div>`;
   }).join("");
 }
 
@@ -747,7 +748,7 @@ function livePage(id) {
         ${a.screen && app.settings.boxes ? `<div class="box"><h3 aria-level="2">Screen<span class="screen-tools"><button class="btn small" data-act="full">Fullscreen</button><span class="screen-ctl">${screenCtl(a)}</span></span></h3><div class="screen ${a.held ? "held" : ""} ${shown(a) ? "on" : ""}" tabindex="0" role="group" ${aria(`${a.name}'s screen`)} data-id="${a.id}"><img alt="" src="/api/agents/${a.id}/screen?token=${token}"><div class="screen-state">${screenState(a)}</div><span class="screen-live">Live</span><div class="screen-bar"><span class="screen-ctl">${screenCtl(a)}</span><button class="btn small" data-act="unfull">Exit Fullscreen</button></div></div><div class="muted" id="screen-note">${screenNote(a)}</div></div>` : ""}
         <div class="box"><h3 aria-level="2">Setup<button class="link" data-act="edit-agent" aria-label="Edit setup">Edit</button></h3><div>${a.role ? esc(a.role) : `<span class="muted">No role yet</span>`}</div></div>
         <div class="box"><h3 aria-level="2">Cost<span class="muted">Thinking: ${thinks[a.think] || "Medium"}</span></h3><div id="spend"><span class="muted">Loading…</span></div></div>
-        <div class="box"><h3 aria-level="2">Folder</h3><div class="muted mono path" title="${esc(a.folder)}">${esc(short(a.folder))}</div><div class="files" id="files" style="margin-top:8px"></div></div>
+        <div class="box"><h3 aria-level="2">Folder${window.mun?.show ? `<button class="link" data-act="show" aria-label="Show folder">Show</button>` : ""}</h3><div class="muted mono path" title="${esc(a.folder)}">${esc(short(a.folder))}</div><div class="files" id="files" style="margin-top:8px"></div></div>
         <div class="box"><h3 aria-level="2">Changes<a class="link" href="#/agent/${a.id}/changes" aria-label="See All changes">See All</a></h3><div id="changes"><span class="muted">Loading…</span></div></div>
         ${a.git ? `<div class="box"><h3 aria-level="2">Git</h3><div id="git"><span class="muted">Loading…</span></div></div>` : ""}
         <div class="box"><h3 aria-level="2">Schedules<button class="link" data-act="add-schedule" aria-label="Add schedule">Add</button></h3><div id="schedules"></div></div>
@@ -3225,6 +3226,15 @@ document.addEventListener("click", async (ev) => {
     else if (act === "pick-folder") {
       const dir = await window.mun.pickFolder();
       if (dir) $(`input[name="${el.dataset.into || "folder"}"]`, el.closest("form")).value = dir;
+    }
+    else if (act === "show") {
+      if (!(await window.mun.show(app.live.id, el.dataset.path || ""))) toast("That file is gone.");
+    }
+    else if (act === "idea") {
+      const box = $('form[data-form="say"] textarea', main);
+      box.value = el.textContent;
+      fit(box);
+      box.focus();
     }
     else if (act === "copy") await copy(el);
     else if (act === "screen") await api("POST", `/api/agents/${app.view.split("/")[1]}/screen/control`, { on: el.dataset.on === "1" });

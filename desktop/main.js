@@ -4,6 +4,7 @@ import { start } from "../src/server.js";
 import { alerts } from "./alerts.js";
 import { updates } from "./update.js";
 import { fixPath } from "./path.js";
+import { inside } from "./show.js";
 
 const icon = nativeImage.createFromPath(fileURLToPath(new URL("icon.png", import.meta.url)));
 let url;
@@ -86,6 +87,13 @@ ipcMain.handle("pick-folder", async (ev) => {
 });
 
 ipcMain.handle("full-done", () => full);
+
+// it only points at the file, so a file an agent made never runs from here
+ipcMain.handle("show", (ev, id, file) => {
+  const at = inside(id, file);
+  if (at) shell.showItemInFolder(at);
+  return !!at;
+});
 
 app.whenReady().then(async () => {
   if (process.platform === "darwin") app.dock.setIcon(icon);
