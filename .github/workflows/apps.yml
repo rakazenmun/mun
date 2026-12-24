@@ -3,7 +3,7 @@ name: apps
 on:
   push:
     branches: ["**"]
-    paths: ["src/**", "test/apps/**", "package-lock.json", ".github/workflows/apps.yml"]
+    paths: ["src/**", "test/apps/**", "test/*-attack.test.js", "package-lock.json", ".github/workflows/apps.yml"]
   workflow_dispatch:
 
 permissions:
@@ -30,3 +30,5 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm install -g @anthropic-ai/claude-code @openai/codex
       - run: npm run test:apps
+      - run: node --test test/apps-attack.test.js test/race-attack.test.js test/escape-paths.test.js
+        if: always()
