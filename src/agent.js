@@ -1344,6 +1344,9 @@ export async function wake(r) {
 
   const ctx = {
     signal,
+    get shut() {
+      return rules.shut(r.data);
+    },
     ask: async (req) => {
       if (req.kind === "path" && !req.git && r.data.off?.some((d) => store.under(d, req.target))) throw new Error("That folder is off limits for this job. Your own folder already has a copy of every file, so work there.");
       const entry = asks.entry(req);

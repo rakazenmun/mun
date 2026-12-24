@@ -294,9 +294,10 @@ function finder(query) {
   return [(line) => line.indexOf(low), loose];
 }
 
-async function search(spot, query, signal) {
+async function search(spot, query, { signal, shut }) {
   const mine = real(home);
   const files = [];
+  let kept = false;
   const add = (dir, rel) => {
     let items = [];
     try {
@@ -305,6 +306,10 @@ async function search(spot, query, signal) {
     for (const it of items.sort((a, b) => a.name.localeCompare(b.name))) {
       const full = path.join(dir, it.name);
       const show = rel ? `${rel}/${it.name}` : it.name;
+      if (shut?.(show)) {
+        kept = true;
+        continue;
+      }
       if (it.isDirectory() && !heavy.has(it.name) && !built.has(it.name) && full !== mine && files.length < 20000) add(full, show);
       else if (it.isFile() && !noise.test(it.name)) files.push({ full, show });
     }
@@ -353,8 +358,9 @@ async function search(spot, query, signal) {
     out.push(`${f.show}\n${some.map(([n, l]) => `${n}: ${l}`).join("\n")}${f.got.length > some.length ? `\n(${f.got.length - some.length} more in this file)` : ""}`);
   }
   const shown = FOUND - left;
-  const head = [shown < all && `[${all} lines match and this shows ${shown}. Search for something longer or give a path.]`, early && "[The search stopped early because it took too long. Give a path.]"].filter(Boolean);
-  return { all, text: [...head, ...out].join("\n") || "No line has that. This looks for plain text, so try a shorter piece of it." };
+  const head = [kept && "[The user's rules keep you out of some files, so this left them out.]", shown < all && `[${all} lines match and this shows ${shown}. Search for something longer or give a path.]`, early && "[The search stopped early because it took too long. Give a path.]"].filter(Boolean);
+  if (!out.length) out.push("No line has that. This looks for plain text, so try a shorter piece of it.");
+  return { all, text: [...head, ...out].join("\n") };
 }
 
 // commands outlive a crash because they run in their own group so mun kills them next time it opens
@@ -551,7 +557,7 @@ export async function runTool(agent, name, input, ctx) {
     if (!input.query.trim()) throw new Error("search_files needs some text to look for.");
     const spot = resolve(folder, input.path);
     if (!spot.inside) throw new Error("search_files only looks in your own folder. Use run_command to search anywhere else.");
-    const { all, text } = await search(spot, input.query.trim(), ctx.signal);
+    const { all, text } = await search(spot, input.query.trim(), ctx);
     return { output: text, label: input.query, note: `${all} line${all === 1 ? "" : "s"}` };
   }
 

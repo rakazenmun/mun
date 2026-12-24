@@ -13,7 +13,7 @@ const lead = {
 const hows = ["never", "ask", "go"];
 const kinds = ["command", "path", "site"];
 const changes = ["write_file", "edit_file", "delete_file"];
-const files = ["list_files", "read_file", ...changes];
+const files = ["list_files", "read_file", "search_files", ...changes];
 const MOST = 40;
 const LONG = 200;
 const state = store.load("plain.json", { rules: [], offers: [] });
@@ -195,6 +195,12 @@ function hits(a, r, name, input) {
   if (text.some((t) => t && within(t, r.target))) return true;
   if (r.kind === "path") return list.some((f) => touches(a, f, r.target));
   return r.kind === "site" && hosts.some((h) => same(h, r.target));
+}
+
+// a search over a whole folder read files that a never rule keeps an agent out of
+export function shut(a) {
+  const list = forAgent(a).filter((r) => r.kind === "path" && r.how === "never");
+  return list.length ? (file) => list.some((r) => touches(a, file, r.target)) : null;
 }
 
 export function hit(a, { name, input }) {
