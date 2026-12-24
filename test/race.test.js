@@ -70,7 +70,10 @@ let cy;
 
 test("a race needs a job, two agents and a folder that exists", async () => {
   const key = await api("POST", "/api/keys", { provider: "anthropic", label: "mine", secret: "sk-ant-test-race-1122334455" });
-  [ada, bo, cy] = await Promise.all(["Ada", "Bo", "Cy"].map((name) => api("POST", "/api/agents", { keyId: key.id, name, model: "claude-test" })));
+  const add = (name) => api("POST", "/api/agents", { keyId: key.id, name, model: "claude-test" });
+  ada = await add("Ada");
+  bo = await add("Bo");
+  cy = await add("Cy");
   const dir = folder("empty", { "a.txt": "a\n" });
   const go = async (b) => (await api("POST", "/api/races", b)).error;
   assert.match(await go({ job: " ", ids: [ada.id, bo.id], folder: dir }), /Write the job/);
