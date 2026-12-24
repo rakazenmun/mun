@@ -820,7 +820,7 @@ div.cf:hover .mono { text-decoration: none; }
 .score-top { background: var(--card); border: var(--border-w) solid var(--line); border-radius: calc(14px * var(--round)); box-shadow: var(--shadow); padding: calc(18px * var(--space)) calc(20px * var(--space)); margin-bottom: 18px; color: var(--ink2); overflow-wrap: anywhere; }
 .score-top h2 { margin: 0 0 3px; font-size: calc(20px * var(--text)); font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
 .score-top h2 .mono { font-size: 0.92em; }
-.scores { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--card); border: var(--border-w) solid var(--line); border-radius: calc(14px * var(--round)); box-shadow: var(--shadow); font-variant-numeric: tabular-nums; }
+.scores { position: relative; width: 100%; border-collapse: separate; border-spacing: 0; background: var(--card); border: var(--border-w) solid var(--line); border-radius: calc(14px * var(--round)); box-shadow: var(--shadow); font-variant-numeric: tabular-nums; }
 .scores th, .scores td { padding: 12px 14px; text-align: left; vertical-align: top; font-weight: 400; border-top: var(--border-w) solid var(--line); overflow-wrap: anywhere; }
 .scores thead th { border-top: 0; font-size: calc(12px * var(--text)); font-weight: 500; color: var(--ink2); white-space: nowrap; }
 .scores tbody th { width: 30%; }
