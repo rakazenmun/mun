@@ -25,9 +25,11 @@ const args = ["-r", quiet, ".", ...(process.platform === "linux" ? ["--no-sandbo
 const electron = createRequire(import.meta.url)("electron");
 let app;
 let page;
+let pid;
 
 async function open() {
   app = await _electron.launch({ cwd: root, args, env, timeout: 60000 });
+  pid = await app.evaluate(() => process.pid);
   page = await app.firstWindow();
   page.setDefaultTimeout(20000);
   await page.waitForLoadState("domcontentloaded");
@@ -44,7 +46,7 @@ async function close() {
 
 async function kill() {
   const gone = ended();
-  process.kill(app.process().pid, "SIGKILL");
+  process.kill(pid, "SIGKILL");
   await gone;
 }
 
