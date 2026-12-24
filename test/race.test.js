@@ -200,6 +200,7 @@ test("a file that changed in the real folder is never overwritten", async () => 
   const made = await api("POST", "/api/races", { job: "x", ids: [ada.id, bo.id], folder: dir });
   await over(made.id);
   await files(made.id, 0, 2);
+  await files(made.id, 1, 1);
   fs.writeFileSync(path.join(dir, "a.txt"), "me\n");
   fs.writeFileSync(path.join(dir, "new.txt"), "me\n");
   const no = await api("POST", `/api/races/${made.id}/0/keep`);
