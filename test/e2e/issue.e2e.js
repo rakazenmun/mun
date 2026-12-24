@@ -121,6 +121,7 @@ test("the wrong folder is turned down, and the right one starts the agent", asyn
   await page.locator("#git", { hasText: "1 commit ahead" }).waitFor();
   assert.equal(await page.locator("#git a").first().getAttribute("href"), "https://github.com/me/report/issues/12");
   assert.equal(await page.title().then((t) => /owned/.test(t)), false);
+  assert.equal(await page.locator(".mine blockquote").first().evaluate((q) => getComputedStyle(q).color === getComputedStyle(q.closest(".bubble")).color), true);
   await snap("issue-3-agent");
   assert.equal(git(work, "rev-parse", "--abbrev-ref", "HEAD"), "main");
   assert.deepEqual(gh.sent(), []);
