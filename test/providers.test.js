@@ -186,14 +186,19 @@ test("a local model that sends nothing for too long reads as a timeout and not a
   globalThis[slot] = new was.constructor({ headersTimeout: 300, bodyTimeout: 300 });
   try {
     const p = ollama("", mock.url);
-    mock.queue.ollama.push([{ hold: true }]);
+    mock.queue.ollama.push([{ hold: true }], [{ hold: true }], [{ hold: true }]);
     const history = [];
     p.addUser(history, "go");
     const err = await p.step({ model: "qwen3:8b", system: "sys", history, tools: [], on: () => {} }).catch((e) => e);
     assert.equal(err.code, "timeout");
     const why = explain(err, { provider: "ollama", url: mock.url }, "qwen3:8b");
-    assert.equal(why.line, "qwen3:8b sent nothing for 5 minutes, so mun stopped waiting.");
+    assert.equal(why.line, "qwen3:8b sent nothing for 15 minutes, so mun stopped waiting.");
     assert.doesNotMatch(why.line, /isn't running/);
+
+    mock.queue.ollama.push([{ hold: true }], [{ hold: true }], [{ text: "Read it all." }]);
+    const res = await p.step({ model: "qwen3:8b", system: "sys", history, tools: [], on: () => {} });
+    assert.equal(history.at(-1).content, "Read it all.");
+    assert.equal(res.calls.length, 0);
   } finally {
     globalThis[slot] = was;
   }

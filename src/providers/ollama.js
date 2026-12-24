@@ -22,10 +22,12 @@ export const picks = [
 ];
 
 // fetch gives up after 5 minutes with no headers or no new bytes
-function slow(err) {
-  const code = err?.cause?.code || err?.code || "";
+const late = (err) => err?.cause?.code || err?.code || "";
+
+function slow(err, minutes = 5) {
+  const code = late(err);
   if (!/UND_ERR_(HEADERS|BODY)_TIMEOUT/.test(code)) return err;
-  return Object.assign(new Error(`Ollama sent nothing for 5 minutes (${code})`), { code: "timeout", cause: err });
+  return Object.assign(new Error(`Ollama sent nothing for ${minutes} minutes (${code})`), { code: "timeout", minutes, cause: err });
 }
 
 function line(g, model, signal) {
@@ -196,12 +198,14 @@ export function ollama(secret, baseURL) {
   const base = typeof baseURL === "function" ? "local:" : (baseURL || "http://localhost:11434").replace(/\/+$/, "");
   const root = typeof baseURL === "function" ? baseURL : async () => base;
 
-  async function call(path, body, signal) {
+  // a slow computer can need longer than 5 minutes to read a long chat and ollama goes on from where it got to
+  async function call(path, body, signal, tries = 3) {
     let res;
     try {
       res = await fetch((await root()) + path, { method: body ? "POST" : "GET", headers: { "content-type": "application/json" }, body: body && JSON.stringify(body), signal });
     } catch (err) {
-      throw slow(err);
+      if (tries > 1 && late(err) === "UND_ERR_HEADERS_TIMEOUT") return call(path, body, signal, tries - 1);
+      throw slow(err, 15);
     }
     if (!res.ok) throw Object.assign(new Error(`${res.status} ${await res.text()}`), { status: res.status });
     return res;
