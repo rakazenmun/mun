@@ -1213,7 +1213,7 @@ function paintRace(old) {
   r.lanes.forEach((l, i) => {
     const box = $(`.lane[data-lane="${i}"]`, main);
     if (!box) return;
-    if (JSON.stringify(old.lanes[i].files) !== JSON.stringify(l.files)) for (const k of [...app.diffs.keys()]) if (k.startsWith(`race/${r.id}/${i}/`)) app.diffs.delete(k);
+    if (old.lanes[i].sum !== l.sum) for (const k of [...app.diffs.keys()]) if (k.startsWith(`race/${r.id}/${i}/`)) app.diffs.delete(k);
     box.classList.toggle("on", ["ready", "running"].includes(l.state));
     if (r.status === "open") $(".lane-pill", box).innerHTML = lanePill(l);
     $(".lane-nums", box).innerHTML = laneNums(l);

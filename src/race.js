@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 import os from "node:os";
 import * as store from "./store.js";
 import * as agents from "./agent.js";
@@ -9,6 +10,7 @@ import * as box from "./box.js";
 import { list, copy, compare, same, MANY } from "./copies.js";
 import { closeFor } from "./providers/apps/session.js";
 import { bus, send } from "./bus.js";
+import { endLeft } from "./tools.js";
 
 const MOST = 6;
 const HUGE = 5e9;
@@ -139,13 +141,23 @@ function clock(l, on) {
   }
 }
 
-async function look(r, l) {
-  const got = await compare(start(r), spot(r, l), repo(r)).catch(() => null);
-  if (!got || r.status !== "open") return;
+function sum(r, l, got) {
+  const now = got.files.map((f) => [f.path, f.how, f.how !== "gone" && undo.mark(path.join(spot(r, l), f.path))]);
+  return crypto.createHash("sha256").update(JSON.stringify([now, got.dirs])).digest("hex");
+}
+
+function show(r, l, got) {
+  l.sum = sum(r, l, got);
   l.count = got.files.length;
   l.files = got.files.slice(0, SHOW);
   l.left = [...got.left.filter((x) => x.why !== "ignored").slice(0, 20), ...got.left.filter((x) => x.why === "ignored").slice(0, 1)];
   l.ignored = got.left.filter((x) => x.why === "ignored").length;
+}
+
+async function look(r, l) {
+  const got = await compare(start(r), spot(r, l), repo(r)).catch(() => null);
+  if (!got || r.status !== "open") return;
+  show(r, l, got);
   save(r);
 }
 
@@ -321,7 +333,12 @@ export async function keep(id, n) {
   r.status = "keeping";
   try {
     await box.remove(l.id).catch(() => {});
+    endLeft(l.id);
     const got = await compare(start(r), spot(r, l), repo(r));
+    if ((got.files.length || got.dirs.length) && sum(r, l, got) !== l.sum) {
+      show(r, l, got);
+      throw new Error(`${l.name}'s files changed after mun showed them to you, so nothing was kept. Look at them again, then press Keep This One.`);
+    }
     const { todo, moved } = plan(r, l, got);
     if (moved.length) throw new Error(`${names(moved)} changed in ${short(r.folder)} after the race started, so mun left everything as it was. ${l.name}'s version is in ${short(spot(r, l))}.`);
     const first = r.job.split("\n")[0].slice(0, 80);

@@ -241,6 +241,7 @@ test("a link a racer makes stays out of the real folder", { skip: process.platfo
   fs.rmSync(path.join(mine, "sub"), { recursive: true });
   fs.symlinkSync(out, path.join(mine, "sub"));
   fs.writeFileSync(path.join(mine, "c.txt"), "c\n");
+  assert.match((await api("POST", `/api/races/${r.id}/0/keep`)).error, /changed after mun showed them/);
   assert.equal((await api("POST", `/api/races/${r.id}/0/keep`)).status, "kept");
   assert.equal(read(dir, "c.txt"), "c\n");
   assert.equal(read(dir, "sub/b.txt"), "b\n");

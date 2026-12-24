@@ -61,6 +61,12 @@ function look(full, id) {
   }
 }
 
+export function mark(full) {
+  const sha = look(full);
+  const stat = fs.lstatSync(full, { throwIfNoEntry: false });
+  return [sha, stat?.mode & 0o111, sha === "big" && [stat?.size, stat?.mtimeMs, stat?.ctimeMs]];
+}
+
 const current = new Map();
 
 function add(id, change, now) {

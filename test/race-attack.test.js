@@ -78,3 +78,20 @@ test("a .git folder under another spelling never lands", async () => {
   assert.deepEqual(fs.readdirSync(dir).sort(), [".github", "a.txt", "b.txt", "sub"]);
   assert.deepEqual(fs.readdirSync(path.join(dir, "sub")), [".gitignore"]);
 });
+
+test("a file that changes after you saw the list doesn't land unseen", async () => {
+  const { dir, r, mine, keep } = await race("late", { "a.txt": "a\n", "package.json": "{}\n" }, { "a.txt": "ada\n" }, 1);
+  const at = fs.statSync(path.join(mine, "a.txt"));
+  put(mine, "a.txt", "bad\n");
+  fs.utimesSync(path.join(mine, "a.txt"), at.atime, at.mtime);
+  assert.match((await keep()).error, /changed after mun showed them/);
+  assert.equal(read(dir, "a.txt"), "a\n");
+  put(mine, "package.json", "bad\n");
+  assert.match((await keep()).error, /changed after mun showed them/);
+  assert.equal(read(dir, "package.json"), "{}\n");
+  const now = await find(r.id);
+  assert.equal(now.status, "open");
+  assert.deepEqual(now.lanes[0].files.map((f) => f.path), ["a.txt", "package.json"]);
+  assert.equal((await keep()).status, "kept");
+  assert.equal(read(dir, "package.json"), "bad\n");
+});
