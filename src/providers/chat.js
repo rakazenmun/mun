@@ -155,12 +155,23 @@ export function chat(kind, secret, url) {
     return quirks.get(id);
   }
 
+  async function reach(url, init, hops = 5) {
+    const res = await fetch(url, { ...init, redirect: "manual" });
+    const to = [301, 302, 307, 308].includes(res.status) && hops && res.headers.get("location");
+    if (!to) return res;
+    await res.body?.cancel();
+    const [old, next] = [new URL(url), new URL(to, url)];
+    const same = next.origin === old.origin || (next.hostname === old.hostname && next.protocol === "https:");
+    if (!same) throw Object.assign(new Error(`${old.host} sent mun on to another address, ${next.host}. mun didn't send your chat there. If you trust that address, add a key for it.`), { status: res.status });
+    return reach(next.href, init, hops - 1);
+  }
+
   async function call(path, body, signal, tries = kind === "lmstudio" ? 0 : 2) {
     let res;
     try {
-      res = await fetch(base + path, { method: body ? "POST" : "GET", headers, body: body && JSON.stringify(body), signal });
+      res = await reach(base + path, { method: body ? "POST" : "GET", headers, body: body && JSON.stringify(body), signal });
     } catch (err) {
-      if (signal?.aborted || !tries || /TIMEOUT|ECONNREFUSED|ENOTFOUND/.test(err.cause?.code)) throw err;
+      if (signal?.aborted || err.status || !tries || /TIMEOUT|ECONNREFUSED|ENOTFOUND/.test(err.cause?.code)) throw err;
       await sleep(700);
       return call(path, body, signal, tries - 1);
     }
@@ -242,7 +253,7 @@ export function chat(kind, secret, url) {
       return m?.context_length || m?.context_window || m?.max_model_len || m?.max_context_length || 0;
     }
     if (Date.now() - loaded.at > 15000) {
-      const res = await fetch(base.replace(/\/v1$/, "") + "/api/v1/models", { headers, signal: AbortSignal.timeout(3000) }).catch(() => null);
+      const res = await fetch(base.replace(/\/v1$/, "") + "/api/v1/models", { headers, redirect: "error", signal: AbortSignal.timeout(3000) }).catch(() => null);
       loaded.at = Date.now();
       loaded.list = res?.ok ? (await res.json().catch(() => ({}))).models || [] : [];
     }
