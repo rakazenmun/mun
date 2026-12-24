@@ -1,0 +1,60 @@
+import fs from "node:fs";
+import path from "node:path";
+import * as box from "./box.js";
+import { run } from "./tools.js";
+import { copy, clear } from "./copies.js";
+
+const LONGEST = Number(process.env.MUN_TEST_LIMIT) || 600000;
+const SPOT = "/tmp/mun-test";
+let line = Promise.resolve();
+
+const gone = (signal) => new Promise((done) => (signal.aborted ? done() : signal.addEventListener("abort", done, { once: true })));
+
+async function inBox(agent, command, signal, go) {
+  const opts = { signal, timeout: LONGEST };
+  const made = await box.run(agent, `rm -rf ${SPOT} && cp -a /work ${SPOT}`, opts);
+  if (signal.aborted) return "stopped\n";
+  if (!made.startsWith("exit code 0\n")) throw new Error(`mun couldn't copy the files inside the box. ${made}`);
+  go();
+  return box.run(agent, `cd ${SPOT} && export HOME=${SPOT}\n${command}`, opts);
+}
+
+async function onHost(agent, command, signal, go, to) {
+  const stop = () => signal.aborted;
+  const git = path.join(agent.folder, ".git");
+  try {
+    await clear(path.dirname(to));
+    await copy(agent.folder, to, { stop });
+    if (fs.lstatSync(git, { throwIfNoEntry: false })?.isDirectory()) await copy(git, path.join(to, ".git"), { stop });
+    if (signal.aborted) return "stopped\n";
+    go();
+    return await run(command, to, signal, agent.full, "", LONGEST);
+  } finally {
+    await clear(path.dirname(to));
+  }
+}
+
+export async function trial(agent, command, inside, to, signal, begin) {
+  if (inside) await Promise.race([box.ready(), gone(signal)]);
+  const before = line;
+  let free;
+  line = new Promise((done) => (free = done));
+  await Promise.race([before, gone(signal)]);
+  if (signal.aborted) {
+    before.then(free);
+    return { state: "stopped" };
+  }
+  let at = Date.now();
+  const go = () => {
+    at = Date.now();
+    begin(at);
+  };
+  try {
+    const said = await (inside ? inBox : onHost)(agent, command, signal, go, to);
+    const [how] = said.split("\n", 1);
+    const state = how === "exit code 0" ? "pass" : how.startsWith("exit code") ? "fail" : how === "stopped" ? "stopped" : "late";
+    return { state, ms: Date.now() - at, how, out: said.slice(how.length + 1) };
+  } finally {
+    free();
+  }
+}

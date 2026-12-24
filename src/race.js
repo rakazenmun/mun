@@ -7,7 +7,9 @@ import * as agents from "./agent.js";
 import * as git from "./git.js";
 import * as undo from "./undo.js";
 import * as box from "./box.js";
-import { list, copy, compare, same, MANY } from "./copies.js";
+import * as broker from "./broker.js";
+import { list, copy, clear, compare, same, MANY } from "./copies.js";
+import { trial } from "./trial.js";
 import { closeFor } from "./providers/apps/session.js";
 import { bus, send } from "./bus.js";
 import { endLeft } from "./tools.js";
@@ -18,7 +20,9 @@ const SHOW = 300;
 const root = path.join(fs.realpathSync(store.home), "races");
 const races = store.load("races.json", []);
 const live = ["working", "waiting", "paused", "limit"];
+const testing = ["ask", "line", "running"];
 const timers = new Map();
+const tests = new Map();
 const gb = (n) => `${(n / 1e9).toFixed(1)} GB`;
 const short = (p) => (store.within(os.homedir(), p) ? path.join("~", path.relative(os.homedir(), p)) : p);
 const names = (l) => (l.length > 3 ? `${l.slice(0, 3).join(", ")} and ${l.length - 3} more` : l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l.at(-1)}` : l[0]);
@@ -72,7 +76,7 @@ function pick(folder) {
   return dir;
 }
 
-export function begin({ job, ids, folder, project }) {
+export function begin({ job, ids, folder, project, test }) {
   const text = String(job || "").trim();
   if (!text) throw new Error("Write the job first.");
   const list = [...new Set(Array.isArray(ids) ? ids : [])].map((id) => agents.get(id));
@@ -85,6 +89,7 @@ export function begin({ job, ids, folder, project }) {
     id: store.newId(),
     project,
     job: text,
+    test: String(test || "").trim(),
     folder: dir,
     name: path.basename(dir) || "folder",
     status: "copying",
@@ -105,7 +110,7 @@ async function prepare(r) {
   const items = await list(r.folder, new Set([".git"]), MANY);
   const size = [...items.values()].reduce((n, x) => n + (x.kind === "file" ? x.size : 0), 0);
   if (size > HUGE) throw new Error(`It's ${gb(size)}, and a race takes up to ${gb(HUGE)}.`);
-  const all = size * (r.lanes.length + 1);
+  const all = size * (r.lanes.length + (r.test ? 2 : 1));
   fs.mkdirSync(root, { recursive: true });
   const disk = fs.statfsSync(root);
   if (all > disk.bavail * disk.bsize * 0.9) throw new Error(`The copies need ${gb(all)} and this disk has ${gb(disk.bavail * disk.bsize)} free.`);
@@ -179,6 +184,48 @@ function settle(r, l, a) {
   else Object.assign(l, { state: "done", why: "" });
 }
 
+const report = (r, l) => path.join(root, r.id, `${l.dir}.txt`);
+
+async function runTest(r, l, signal) {
+  const set = (t) => {
+    if (signal.aborted) return;
+    l.test = t;
+    save(r);
+  };
+  const a = agents.get(l.id).data;
+  const inside = box.on() && !a.full;
+  try {
+    if (!inside && !a.full && !broker.allowed(a, "command", r.test)) {
+      set({ state: "ask" });
+      const { choice } = await broker.ask(a, { kind: "command", target: r.test, test: true });
+      if (choice === "deny") return set({ state: "denied" });
+    }
+    set({ state: "line" });
+    const { out, ...got } = await trial(a, r.test, inside, path.join(root, r.id, "test", r.name), signal, (since) => set({ state: "running", since }));
+    if (!signal.aborted) fs.writeFileSync(report(r, l), out);
+    set(got);
+    soon(r, l);
+  } catch (err) {
+    set({ state: "error", why: err.message });
+  }
+}
+
+function test(r, l) {
+  const stop = new AbortController();
+  const t = { stop };
+  tests.set(l.id, t);
+  t.done = runTest(r, l, stop.signal).finally(() => tests.get(l.id) === t && tests.delete(l.id));
+}
+
+function halt(l) {
+  const t = tests.get(l.id);
+  if (!t) return;
+  t.stop.abort();
+  broker.dropFor(l.id);
+  l.test = { state: "stopped" };
+  return t.done;
+}
+
 bus.on("out", (p) => {
   if (p.op === "agent" && p.agent.race) {
     const [r, l] = laneOf(p.agent.id);
@@ -186,12 +233,14 @@ bus.on("out", (p) => {
     clock(l, p.agent.status === "working" && !p.agent.line);
     if (live.includes(p.agent.status)) {
       if (l.state === "running") return;
-      Object.assign(l, { state: "running", why: "" });
+      halt(l);
+      Object.assign(l, { state: "running", why: "", test: undefined });
       return save(r);
     }
     if (l.state !== "running" && !(l.state === "ready" && p.agent.status !== "idle")) return;
     settle(r, l, p.agent);
     save(r);
+    if (r.test && l.state === "done") test(r, l);
     return soon(r, l);
   }
   if (p.op === "changes") {
@@ -220,14 +269,15 @@ agents.onPost(({ from, text, files, project }) => {
   return null;
 });
 
-const wipe = (r) => fs.promises.rm(path.join(root, r.id), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
+const wipe = (r) => clear(path.join(root, r.id));
 
 function bury(id) {
   agents.remove(id);
   fs.rmSync(store.agentDir(id), { recursive: true, force: true });
 }
 
-async function clean(r) {
+async function clean(r, halted) {
+  await Promise.all(halted);
   for (const l of r.lanes) {
     const a = l.id && agents.get(l.id);
     if (!a) continue;
@@ -250,14 +300,19 @@ function end(r, status, why = "") {
     if (["running", "ready"].includes(l.state)) l.state = "stopped";
     clearTimeout(timers.get(l.id));
   }
+  const halted = r.lanes.map(halt);
   save(r);
-  return clean(r);
+  return clean(r, halted);
 }
 
 export function stop(id) {
   const r = get(id);
   if (r.status === "copying") end(r, "dropped", "You stopped it before it started.");
-  else for (const l of r.lanes) if (l.state === "running") agents.stop(l.id);
+  else for (const l of r.lanes) {
+    if (l.state === "running") agents.stop(l.id);
+    halt(l);
+  }
+  save(r);
   return view(r);
 }
 
@@ -284,6 +339,28 @@ export function retry(id, n) {
   else if (a.history.length || a.inbox.length) agents.retry(l.id);
   else agents.tell(l.id, r.job);
   return view(r);
+}
+
+export function check(id, n) {
+  const r = get(id);
+  const l = lane(r, n);
+  if (r.status !== "open" || !r.test || !agents.get(l.id)) throw new Error("That copy is gone.");
+  if (l.state === "running") throw new Error(`${l.name} is still working. Stop it first, or wait until it's done.`);
+  if (!tests.has(l.id)) test(r, l);
+  return view(r);
+}
+
+export function uncheck(id, n) {
+  const r = get(id);
+  halt(lane(r, n));
+  save(r);
+  return view(r);
+}
+
+export function output(id, n) {
+  const r = get(id);
+  if (r.status !== "open") throw new Error("This copy was cleaned up.");
+  return { text: fs.readFileSync(report(r, lane(r, n)), "utf8") };
 }
 
 export function events(id) {
@@ -331,6 +408,7 @@ export async function keep(id, n) {
   if (!l.id || l.state === "running") throw new Error(`${l.name} is still working. Stop it first, or wait until it's done.`);
   if (!fs.existsSync(r.folder)) throw new Error(`${short(r.folder)} is gone, so there's nowhere to put the files.`);
   r.status = "keeping";
+  await halt(l);
   try {
     await box.remove(l.id).catch(() => {});
     endLeft(l.id);
@@ -389,6 +467,7 @@ export function boot() {
     }
     if (r.status !== "open") continue;
     for (const l of r.lanes) {
+      if (testing.includes(l.test?.state)) l.test = { state: "stopped" };
       if (!["running", "ready"].includes(l.state)) continue;
       const last = agents.get(l.id)?.events.findLast((e) => e.type !== "error");
       if (l.since) l.ms += Math.max(0, (last?.end || last?.at || l.since) - l.since);

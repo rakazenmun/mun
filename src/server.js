@@ -364,6 +364,9 @@ export function start({ port = 4747 } = {}) {
     ["POST", /^\/api\/races\/(\w+)\/stop$/, (b, id) => race.stop(id)],
     ["POST", /^\/api\/races\/(\w+)\/drop$/, (b, id) => race.drop(id)],
     ["POST", /^\/api\/races\/(\w+)\/undo$/, (b, id) => race.back(id)],
+    ["POST", /^\/api\/races\/(\w+)\/(\d+)\/test$/, (b, id, n) => race.check(id, Number(n))],
+    ["DELETE", /^\/api\/races\/(\w+)\/(\d+)\/test$/, (b, id, n) => race.uncheck(id, Number(n))],
+    ["GET", /^\/api\/races\/(\w+)\/(\d+)\/test$/, (b, id, n) => race.output(id, Number(n))],
     ["POST", /^\/api\/races\/(\w+)\/(\d+)\/retry$/, (b, id, n) => race.retry(id, Number(n))],
     ["POST", /^\/api\/races\/(\w+)\/(\d+)\/keep$/, (b, id, n) => race.keep(id, Number(n))],
     ["GET", /^\/api\/agents\/(\w+)\/log$/, (b, id) => {

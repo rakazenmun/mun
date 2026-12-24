@@ -125,3 +125,11 @@ export async function compare(start, mine, repo) {
   for (const f of kept.slice(0, 200)) Object.assign(f, count(f.how !== "add" && path.join(start, f.path), f.how !== "gone" && path.join(mine, f.path)));
   return { files: kept, dirs: dirs.filter((d) => !no.has(d.path)), left };
 }
+
+export async function clear(dir) {
+  const rm = () => fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  await rm().catch(async () => {
+    for (const [p, x] of await list(dir, new Set())) if (x.kind === "dir") await fs.promises.chmod(path.join(dir, p), 0o700);
+    await rm();
+  }).catch(() => {});
+}
