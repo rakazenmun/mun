@@ -5,8 +5,8 @@ const token = document.querySelector('meta[name="mun-token"]').content;
 const main = document.getElementById("main");
 const sheet = document.getElementById("sheet");
 
-const app = { providers: [], keys: [], agents: [], teams: [], chat: [], requests: [], tasks: [], projects: [], project: "main", view: null, live: null, seen: {}, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [], diffs: new Map(), mcp: [], bridge: {}, plugins: [] };
-const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", chatgpt: "ChatGPT", test: "Test" };
+const app = { providers: [], keys: [], agents: [], teams: [], chat: [], requests: [], tasks: [], projects: [], project: "main", view: null, live: null, seen: {}, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [], diffs: new Map(), mcp: [], bridge: {}, plugins: [], clis: {} };
+const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", chatgpt: "ChatGPT", claudecode: "Claude Code", codex: "Codex", test: "Test" };
 const thinks = { off: "Off", low: "Low", medium: "Medium", high: "High" };
 
 function money(n) {
@@ -25,11 +25,14 @@ function kilo(n) {
   return n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n);
 }
 
+const planned = (p, spent) => p === "chatgpt" || (!!app.clis[p] && app.clis[p].plan !== false && !spent?.cost);
+const keyName = (k) => (k.app ? esc(k.label) : `${esc(k.label)} · ${names[k.provider]}`);
+
 function spentLine(a) {
   const s = a.spent;
   if (!s || !(s.input + s.output)) return "Nothing spent yet";
   const free = a.provider === "ollama";
-  return `${a.provider === "chatgpt" ? "In your plan" : free ? "Free" : spentText(s) + (a.cap ? ` of ${money(a.cap)}` : "")} · ${kilo(s.input + s.output)} tokens`;
+  return `${planned(a.provider, s) ? "In your plan" : free ? "Free" : spentText(s) + (a.cap ? ` of ${money(a.cap)}` : "")} · ${kilo(s.input + s.output)} tokens`;
 }
 const words = { idle: "Idle", working: "Working", waiting: "Waiting on you", paused: "Paused", error: "Error", limit: "Waiting", budget: "Over budget" };
 
@@ -222,19 +225,19 @@ function agentsPage() {
           <div class="top"><b><a class="open" href="#/agent/${a.id}">${esc(a.name)}</a></b><span class="right">${pill(a.status, a.until)}<button class="more" data-act="menu" data-id="${a.id}" title="More" aria-haspopup="menu" ${aria(`More for ${a.name}`)}>···</button></span></div>
           ${a.lead || a.full ? `<div class="meta tags">${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</div>` : ""}
           <div class="meta mono">${esc(a.model)}</div>
-          <div class="meta">${esc(names[a.provider] || "")} · ${esc(a.keyLabel || "no key")}</div>
+          <div class="meta">${esc(names[a.provider] || "")}${app.clis[a.provider] ? "" : ` · ${esc(a.keyLabel || "no key")}`}</div>
           <div class="meta" data-spent="${a.id}">${spentLine(a)}</div>
           <div class="last">${esc(a.last || a.role || "No activity yet")}</div>
           <div class="ctl" data-ctl="${a.id}">${controls(a, true)}</div></div>`).join("")}</div>`
       : `<div class="empty"><h2>No agents yet</h2><div>Each agent gets its own folder and asks you before going outside it. Start with a ready-made team, or make your own agent.</div><button class="btn blue" data-act="add-agent">New Agent</button></div>
-        <form class="quick" data-form="try"><b>Try one agent now</b><span class="muted">${cloud().length ? "Pick a key and start chatting. No box or download needed." : "Paste an API key from Anthropic, OpenAI or Google and start chatting. No box or download needed."}</span>
-          <div class="go">${cloud().length ? `<select name="keyId" aria-label="API key">${cloud().map((k) => `<option value="${k.id}">${esc(k.label)} · ${names[k.provider]}</option>`).join("")}</select>` : `<input name="secret" type="password" autocomplete="off" placeholder="sk-ant-…, sk-… or AIza…" aria-label="API key" required>`}<button class="btn blue">Start</button></div>${cloud().length ? "" : demoOffer()}<div class="err" role="alert" hidden></div></form>
+        <form class="quick" data-form="try"><b>Try one agent now</b><span class="muted">${cloud().length ? `Pick a key${cloud().some((k) => k.app) ? " or an app" : ""} and start chatting. No box or download needed.` : "Paste an API key from Anthropic, OpenAI or Google and start chatting. No box or download needed."}</span>
+          <div class="go">${cloud().length ? `<select name="keyId" aria-label="API key">${cloud().map((k) => `<option value="${k.id}">${keyName(k)}</option>`).join("")}</select>` : `<input name="secret" type="password" autocomplete="off" placeholder="sk-ant-…, sk-… or AIza…" aria-label="API key" required>`}<button class="btn blue">Start</button></div>${cloud().length ? "" : demoOffer()}<div class="err" role="alert" hidden></div></form>
         ${app.teams.length ? `<div class="grid teams">${app.teams.map((t) => `<button class="card team" data-act="team" data-id="${esc(t.id)}"><div class="top"><b>${esc(t.name)}</b><span class="muted">${t.agents.length} agents</span></div><div class="meta">${esc(t.about)}</div><div class="last">${t.agents.map((a) => esc(a.name)).join(", ")}</div></button>`).join("")}</div>` : ""}`}
     ${app.templates.length ? `<section class="group saved"><div class="group-head"><h2>Templates</h2></div><div class="list">${app.templates.map((t) => `<div class="row"><div class="grow"><b>${esc(t.name)}</b> <span class="muted mono">${esc(t.model)}</span>${t.full ? ` <span class="tag danger">Full access</span>` : ""}<div class="muted">${esc(t.role || "No role")}${t.folder ? ` · ${esc(short(t.folder))}` : ""}</div></div><button class="btn small" data-act="use-tpl" data-id="${t.id}" ${aria(`Use ${t.name}`)}>Use</button><button class="btn small red" data-act="del-tpl" data-id="${t.id}" ${aria(`Remove ${t.name}`)}>Remove</button></div>`).join("")}</div></section>` : ""}
   </div>`;
 }
 
-const cloud = () => app.keys.filter((k) => k.provider !== "ollama");
+const cloud = () => app.keys.filter((k) => k.provider !== "ollama" && (!k.app || app.clis[k.id]?.status === "ready"));
 
 function demoOffer() {
   const g = granite();
@@ -558,7 +561,7 @@ function showSpend(a, spend) {
   const box = document.getElementById("spend");
   if (!box) return;
   const free = a.provider === "ollama";
-  const price = (x) => (a.provider === "chatgpt" ? "Plan" : free ? "Free" : spentText(x));
+  const price = (x) => (planned(a.provider, spend.total) ? "Plan" : free ? "Free" : spentText(x));
   const t = spend.total;
   if (!t.input && !t.output) return (box.innerHTML = `<div class="muted">Nothing spent yet.${free ? " This model is free." : ""}</div>`);
   const runs = spend.runs.slice(-5).reverse();
@@ -591,7 +594,7 @@ function callBar(p) {
 async function callsSheet(a) {
   const { calls } = await api("GET", `/api/agents/${a.id}/calls`);
   if (!calls.length) return openSheet(`<h2>What Each Call Sends</h2><p>${esc(a.name)} hasn't called its model yet.</p><div class="actions"><button class="btn" data-act="close">Done</button></div>`);
-  const free = a.provider === "ollama" || a.provider === "chatgpt";
+  const free = a.provider === "ollama" || planned(a.provider, a.spent);
   const show = (x) => (free || x === null ? "" : money(x));
   const sum = {};
   const spent = {};
@@ -1057,7 +1060,7 @@ function debateLive(p) {
 function usageLine(k) {
   const tokens = `${kilo(k.usage.input + k.usage.output)} tokens`;
   if (k.provider === "ollama") return `Free · ${tokens}`;
-  if (k.provider === "chatgpt") return `${k.usage.today.toLocaleString()} request${k.usage.today === 1 ? "" : "s"} today · ${tokens} · In your plan`;
+  if (planned(k.provider, k.usage)) return `${k.usage.today.toLocaleString()} request${k.usage.today === 1 ? "" : "s"} today · ${tokens} · In your plan`;
   return `${k.usage.today.toLocaleString()} request${k.usage.today === 1 ? "" : "s"} today · ${tokens} · ${spentText(k.usage)}`;
 }
 
@@ -1142,12 +1145,32 @@ function keyGroup(k) {
     ${k.provider === "ollama" ? `<div class="list models" data-models="${k.id}"><div class="row muted">Loading models…</div></div>` : ""}</section>`;
 }
 
+function appLine(id) {
+  const c = app.clis[id] || {};
+  const name = names[id];
+  return {
+    unknown: "Checking…",
+    ready: c.plan === false ? "Ready. Uses its own API key." : "Ready. Uses its own sign-in and plan.",
+    missing: `${name} isn't on this computer. Install it, then press Check Again.`,
+    signedout: `${name} isn't signed in. Run ${id === "codex" ? "codex" : "claude"} in a terminal, sign in there, then press Check Again.`,
+    old: `This ${name} is too old for mun. Update it, then press Check Again.`,
+    failed: c.error,
+  }[c.status] || "";
+}
+
+function appsGroup() {
+  return `<section class="group"><div class="group-head"><h2>Apps on This Computer</h2><div class="tools"><button class="btn small" data-act="check-apps">Check Again</button></div></div>
+    <div class="list">${app.keys.filter((k) => k.app).map((k) => `<div class="row"><div class="grow"><b>${esc(k.label)}</b> <span class="muted mono">${esc(app.clis[k.id]?.version || "")}</span><div class="${app.clis[k.id]?.status === "failed" ? "bad" : "muted"}">${esc(appLine(k.id))}</div></div><span class="muted" data-usage="${k.id}">${k.usage.today ? usageLine(k) : ""}</span><button class="btn small" data-act="add-agent" data-key="${k.id}" ${aria(`Add Agent on ${k.label}`)}>Add Agent</button></div>`).join("")}
+    <div class="row muted">They run as agents with mun's tools in place of their own, so they stay in their folder and ask you like any other agent.</div></div></section>`;
+}
+
 function keysPage() {
-  const mine = app.keys.filter((k) => !k.local);
+  const mine = app.keys.filter((k) => !k.local && !k.app);
   return `<div class="page">
     <div class="head"><div><h1>API Keys</h1><div class="sub">Keys are saved only on this computer. Each key can run many agents.</div></div>
     <div class="tools"><button class="btn" data-act="chatgpt">Sign in with ChatGPT</button><button class="btn blue" data-act="add-key">Add API Key</button></div></div>
     ${mine.length ? mine.map(keyGroup).join("") : `<div class="empty"><h2>No keys yet</h2><div>Add an Anthropic, OpenAI or Gemini API key, or sign in with ChatGPT to use your Plus or Pro plan. Free models that run on this computer are in Local Models.</div><button class="btn blue" data-act="add-key">Add API Key</button></div>`}
+    ${appsGroup()}
   </div>`;
 }
 
@@ -1384,7 +1407,7 @@ function handBack() {
 }
 
 function keySheet() {
-  const list = app.providers.filter((p) => p !== "ollama");
+  const list = app.providers.filter((p) => p !== "ollama" && !app.clis[p]);
   openSheet(`<h2>Add API Key</h2><p>It's saved in a private file on this computer and never shown again in full.</p>
   <form data-form="key">
     <label>Provider</label><div class="seg" data-seg="provider">${list.map((p, i) => `<button type="button" data-v="${p}" class="${i ? "" : "on"}" aria-pressed="${!i}">${names[p]}</button>`).join("")}</div>
@@ -1407,7 +1430,7 @@ function settingsPage() {
   return `<div class="page">
     <div class="head"><div><h1>Settings</h1><div class="sub">Saved on this computer.</div></div></div>
     <section class="group"><div class="group-head"><h2>Router</h2><div class="tools"><a class="btn small" href="#/router" aria-label="Log of the router">Log</a></div></div>
-      <div class="list"><form class="row" data-form="router"><span class="grow">Model that decides who steps in</span><select name="keyId" aria-label="Router API key"><option value="">Automatic</option>${app.keys.map((k) => `<option value="${k.id}" ${k.id === app.settings.router?.keyId ? "selected" : ""}>${esc(k.label)} · ${names[k.provider]}</option>`).join("")}</select><select name="model" aria-label="Router model" hidden></select><button class="btn small" aria-label="Save router">Save</button></form>
+      <div class="list"><form class="row" data-form="router"><span class="grow">Model that decides who steps in</span><select name="keyId" aria-label="Router API key"><option value="">Automatic</option>${app.keys.map((k) => `<option value="${k.id}" ${k.id === app.settings.router?.keyId ? "selected" : ""}>${keyName(k)}</option>`).join("")}</select><select name="model" aria-label="Router model" hidden></select><button class="btn small" aria-label="Save router">Save</button></form>
       <div class="row muted" id="router-note">Automatic uses Granite once it's downloaded in Local Models, otherwise the lead's own model. Every decision goes in the router log.</div></div></section>
     ${window.mun ? `<section class="group"><div class="group-head"><h2>Alerts</h2></div>
       <div class="list"><label class="row check"><span class="grow">Tell me when an agent needs my OK, messages me, hits an error or reaches its budget, while mun is in the background</span><input type="checkbox" data-alerts ${app.settings.alerts === false ? "" : "checked"}></label></div></section>` : ""}
@@ -1641,7 +1664,7 @@ function teamSheet(t) {
   <form data-form="team">
     <div class="list">${t.agents.map((a) => `<div class="row"><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span>${a.lead ? ` <span class="tag">Lead</span>` : ""}${a.plan ? ` <span class="tag">Plan first</span>` : ""}${a.full ? ` <span class="tag danger">Full access</span>` : ""}<br><span class="muted small">${esc(a.role.split("\n")[0])}</span>${a.allow.length ? `<br><span class="muted small">Allowed without asking: ${esc(allow(a))}</span>` : ""}</span></div>`).join("")}</div>
     ${t.agents.some((a) => a.full) ? `<div class="hint danger">Agents with full access run any command and reach any file or site on this computer without asking.</div>` : ""}
-    <label>API key</label><select name="keyId">${app.keys.map((k) => `<option value="${k.id}" ${k.id === key.id ? "selected" : ""}>${esc(k.label)} · ${names[k.provider]}</option>`).join("")}</select>
+    <label>API key</label><select name="keyId">${app.keys.map((k) => `<option value="${k.id}" ${k.id === key.id ? "selected" : ""}>${keyName(k)}</option>`).join("")}</select>
     <div class="team-model"><label>Model</label><input name="model" list="models" autocomplete="off" placeholder="Loading models…"><datalist id="models"></datalist>
     <div class="hint">For the agents made for another provider. The rest keep their own model.</div></div>
     <div class="hint">${here("agents").length ? "The team goes in a new project." : `The team goes in ${esc(projectName())}.`} No keys are in a team file.</div>
@@ -1873,7 +1896,7 @@ async function loadRoutes() {
   if (box) box.innerHTML = app.routes.length ? app.routes.slice().reverse().map(routeHtml).join("") : `<div class="empty"><h2>No decisions yet</h2><div>They show up here when someone writes to everyone.</div></div>`;
 }
 
-const starters = { anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], openai: [], gemini: [], ollama: [], chatgpt: [] };
+const starters = { anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], openai: [], gemini: [], ollama: [], chatgpt: [], claudecode: ["default"], codex: ["default"] };
 
 function agentSheet(keyId, edit, tpl) {
   const from = tpl || edit;
@@ -1882,13 +1905,14 @@ function agentSheet(keyId, edit, tpl) {
   openSheet(`<h2>${edit ? "Edit Agent" : "New Agent"}</h2><p>${edit ? "Changes apply from its next step." : "It gets its own folder and asks you before going outside it."}</p>
   <form data-form="${edit ? "edit" : "agent"}">${edit ? `<input type="hidden" name="id" value="${edit.id}">` : ""}
     ${!edit && app.templates.length ? `<label>Start from</label><select name="tpl"><option value="">Blank</option>${app.templates.map((t) => `<option value="${t.id}" ${t.id === tpl?.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select>` : ""}
-    <label>API key</label><select name="keyId">${app.keys.map((k) => `<option value="${k.id}" ${k.id === key.id ? "selected" : ""}>${esc(k.label)} · ${names[k.provider]}</option>`).join("")}</select>
+    <label>API key or app</label><select name="keyId">${app.keys.map((k) => `<option value="${k.id}" ${k.id === key.id ? "selected" : ""}>${keyName(k)}</option>`).join("")}</select>
+    <div class="hint" id="app-note" hidden></div>
     ${edit ? "" : `<label>Name</label><input name="name" placeholder="planner" autocomplete="off" value="${esc(free)}">`}
     <label>Model</label><input name="model" list="models" autocomplete="off" value="${esc(from?.model || (starters[key.provider] || [])[0] || "")}" placeholder="Loading models…"><datalist id="models"></datalist>
     <label>Thinking</label><select name="think">${Object.entries(thinks).map(([v, t]) => `<option value="${v}" ${v === (from?.think || "medium") ? "selected" : ""}>${t}</option>`).join("")}</select>
     <div class="hint">Less thinking costs less and answers faster. A model that can't turn thinking off uses its lowest level.</div>
-    <label>Cheap model for easy steps</label><input name="cheap" list="models" autocomplete="off" value="${esc(from?.cheap || "")}" placeholder="Off">
-    <div class="hint">When set, the main model reads each new message and fixes failed steps, and this model does the follow-up steps in between with low thinking. It has to be on the same key, like a Haiku next to an Opus, or a small local model next to a big one.</div>
+    <div id="cheap"><label>Cheap model for easy steps</label><input name="cheap" list="models" autocomplete="off" value="${esc(from?.cheap || "")}" placeholder="Off">
+    <div class="hint">When set, the main model reads each new message and fixes failed steps, and this model does the follow-up steps in between with low thinking. It has to be on the same key, like a Haiku next to an Opus, or a small local model next to a big one.</div></div>
     <label>Budget</label><div class="money"><span>$</span><input name="cap" type="number" min="0" step="0.5" value="${from?.cap || ""}" placeholder="No cap"></div>
     <div class="hint">It stops when it has spent this much in total, and warns you at 80%. Free and local models cost $0.</div>
     <label>Role</label><textarea name="role" rows="3" placeholder="What this agent is for">${esc(from?.role || "")}</textarea>
@@ -1908,7 +1932,22 @@ function agentSheet(keyId, edit, tpl) {
     <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">${edit ? "Save" : "Create Agent"}</button></div>
   </form>`);
+  appNote(key.id);
   loadModels(key.id);
+}
+
+function appNote(keyId) {
+  const box = $("#app-note", sheet);
+  if (!box) return;
+  const key = app.keys.find((k) => k.id === keyId);
+  const ready = app.clis[keyId]?.status === "ready";
+  box.hidden = !key?.app;
+  $("#cheap", sheet).hidden = !!key?.app;
+  if (!key?.app) return;
+  box.classList.toggle("danger", !ready && app.clis[keyId]?.status !== "unknown");
+  box.innerHTML = ready
+    ? `Runs the ${esc(key.label)} you have, with ${app.clis[keyId].plan === false ? "its own API key" : "its own sign-in and plan"}. It gets mun's tools in place of its own, so its folder and your asks hold.`
+    : `${esc(appLine(keyId))} <button type="button" class="link" data-act="check-apps">Check Again</button>`;
 }
 
 async function loadModels(keyId) {
@@ -2119,6 +2158,13 @@ function onEvent(p) {
       render();
     });
     return toast(p.key.plan ? `Signed in to ChatGPT as ${p.key.label}` : "Signed in, but plan usage wasn't shared");
+  }
+  if (p.op === "clis") {
+    const had = cloud().length;
+    app.clis = p.clis;
+    appNote($('select[name="keyId"]', sheet)?.value);
+    if (app.view === "keys" || (app.view === "agents" && !here("agents").length && cloud().length !== had)) render();
+    return;
   }
   if (p.op === "budget") return toast(p.text);
   if (p.op === "spend") {
@@ -2337,6 +2383,7 @@ async function boot() {
   render();
   showRequest();
   connect();
+  if (Object.values(app.clis).some((c) => c.status === "unknown")) api("POST", "/api/clis").catch(() => {});
 }
 
 // input
@@ -2376,6 +2423,7 @@ document.addEventListener("click", async (ev) => {
     else if (act === "move-task") await api("PATCH", `/api/tasks/${el.dataset.task}`, { status: el.dataset.to });
     else if (act === "drop-task") await api("DELETE", `/api/tasks/${el.dataset.task}`);
     else if (act === "add-key") keySheet();
+    else if (act === "check-apps") await api("POST", "/api/clis");
     else if (act === "chatgpt") {
       const { url } = await api("POST", "/api/chatgpt", { keyId: el.dataset.key });
       window.open(url, "_blank");
@@ -2653,7 +2701,8 @@ document.addEventListener("change", (ev) => {
     return;
   }
   if (ev.target.name === "keyId" && $("#models", sheet)) {
-    $('input[name="model"]', sheet).value = "";
+    $('input[name="model"]', sheet).value = app.clis[ev.target.value] ? "default" : "";
+    appNote(ev.target.value);
     if (ev.target.value) loadModels(ev.target.value);
   }
 });
