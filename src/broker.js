@@ -17,8 +17,8 @@ export function allowed(agent, kind, target, act) {
   return store.rulesFor(agent.as || agent.id).some((r) => covered(r, kind, target, act));
 }
 
-export function ask(agent, { kind, target, act, reason, detail }) {
-  const req = { id: store.newId(), agentId: agent.id, ...(agent.race && { race: agent.race }), agent: agent.name, kind, target, act, reason: reason || "", detail: detail || "", at: Date.now() };
+export function ask(agent, { kind, target, act, reason, detail, test }) {
+  const req = { id: store.newId(), agentId: agent.id, ...(agent.race && { race: agent.race }), ...(test && { test }), agent: agent.name, kind, target, act, reason: reason || "", detail: detail || "", at: Date.now() };
   return new Promise((resolve) => {
     pending.set(req.id, { req, resolve, keep: agent.as || agent.id });
     send({ op: "request", request: req });

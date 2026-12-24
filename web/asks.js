@@ -4,6 +4,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 
 export function askLine(r) {
   if (r.kind === "web") return `wants to reach ${r.target}`;
+  if (r.test) return "has a copy ready to test";
   if (r.kind === "command") return r.act ? "wants to run a command on this computer" : "wants to run a command";
   if (r.kind === "plan") return "has a plan for you to check";
   if (["mcp", "plugin"].includes(r.kind)) return `wants to use ${r.target}`;
