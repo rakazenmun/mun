@@ -1401,7 +1401,7 @@ export async function wake(r) {
     if (!open) open = addEvent(r, { type: kind, text: "" }, true);
     if (kind === "text") said = open;
     open.text += text;
-    send({ op: "delta", agentId: r.data.id, n: open.n, text });
+    send({ op: "delta", agentId: r.data.id, n: open.n, text, at: open.text.length - text.length });
   };
 
   const ctx = {

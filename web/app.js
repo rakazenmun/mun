@@ -906,8 +906,16 @@ function livePage(id) {
 
 const ideas = ["Make a page called todo.html with a todo list I can use", "Find the 5 biggest files in my Downloads folder", "Read news.ycombinator.com and tell me the top 5 stories"];
 
+let missed = null;
+
+async function catchUp(get) {
+  const list = (missed = []);
+  const data = await get.finally(() => missed === list && (missed = null));
+  return [data, list];
+}
+
 async function loadLive(id) {
-  const data = await api("GET", `/api/agents/${id}`);
+  const [data, late] = await catchUp(api("GET", `/api/agents/${id}`));
   if (app.view !== "agent/" + id) return;
   app.live = { id, events: data.events, files: data.files, rules: data.rules, command: data.command, prev: new Set(data.files), raw: new Map() };
   const feed = document.getElementById("feed");
@@ -920,6 +928,7 @@ async function loadLive(id) {
   document.getElementById("schedules").innerHTML = schedulesHtml(data.schedules);
   document.getElementById("triggers").innerHTML = triggersHtml(data.triggers);
   if (data.agent.git) loadGit(id).then(() => checkPr(id));
+  late.forEach(feedLive);
   scrollEnd(true);
   loadChanges(id);
 }
@@ -1727,15 +1736,17 @@ function racePage() {
 async function loadRace() {
   const r = raceNow();
   if (!r || r.status !== "open" || app.newRace) return;
-  const { lanes } = await api("GET", `/api/races/${r.id}/events`);
+  const [{ lanes }, late] = await catchUp(api("GET", `/api/races/${r.id}/events`));
   if (app.view !== "race" || raceNow()?.id !== r.id) return;
   app.rlive = { id: r.id, lanes: lanes.map((l) => l.filter((e) => steps.includes(e.type) && e.name !== "send_message")) };
   for (const [i, l] of raceNow().lanes.entries()) {
     const box = $(`.lane[data-lane="${i}"] .lane-feed`, main);
     if (!box) return;
     box.innerHTML = laneSteps(l, i);
+    $(".ev-think.live", box)?.setAttribute("open", "");
     box.scrollTop = box.scrollHeight;
   }
+  late.forEach(raceLive);
 }
 
 function paintRace(old) {
@@ -1811,7 +1822,6 @@ function raceLive(p) {
 
 const low = (box) => box.scrollHeight - box.scrollTop - box.clientHeight < 60;
 
-// six agents thinking at once froze the window for half a minute
 function laneText(id, i, n) {
   const e = app.rlive?.id === id && app.rlive.lanes[i].find((x) => x.n === n);
   const box = e && $(`.lane[data-lane="${i}"] .lane-feed`, main);
@@ -3068,6 +3078,32 @@ document.addEventListener("toggle", (ev) => {
 
 const dashSoon = () => app.view === "dashboard" && drawSoon("dash", paintDash);
 
+function feedLive(p) {
+  if (p.op === "event") {
+    if (!app.live || app.live.id !== p.event.agentId) return;
+    document.getElementById("hint")?.remove();
+    const html = eventHtml(p.event);
+    const old = [...main.querySelectorAll(`#feed > [data-n="${p.event.n}"]`)].at(-1);
+    const stick = atEnd() || (!old && p.event.type === "msg" && p.event.from === "user" && p.event.dir !== "out");
+    app.live.raw.delete(p.event.n);
+    if (old) {
+      const open = old.open || !!p.event.why;
+      old.insertAdjacentHTML("afterend", html);
+      old.nextElementSibling.open = open;
+      old.remove();
+    } else document.getElementById("feed").insertAdjacentHTML("beforeend", html);
+    const feed = document.getElementById("feed");
+    if (stick && feed.children.length > ROWS + 100) while (feed.children.length > ROWS) feed.firstChild.remove();
+    return scrollEnd(stick);
+  }
+  if (p.op === "delta") {
+    if (!app.live || app.live.id !== p.agentId) return;
+    const { raw, events } = app.live;
+    raw.set(p.n, (raw.get(p.n) ?? events.find((e) => e.n === p.n)?.text ?? "").slice(0, p.at) + p.text);
+    return drawSoon(`feed ${p.n}`, () => drawText(p.n));
+  }
+}
+
 function onEvent(p) {
   for (const h of [...plug.hears]) if (h.op === p.op || h.op === "*") try {
     h.fn(p);
@@ -3246,31 +3282,10 @@ function onEvent(p) {
     return app.view === "agent/" + p.agentId ? (location.hash = "#/agents") : rerender();
   }
   if (p.op === "event" || p.op === "delta") {
+    missed?.push(p);
     if (app.view === "debate") return debateLive(p);
     if (app.view === "race") return raceLive(p);
-  }
-  if (p.op === "event") {
-    if (!app.live || app.live.id !== p.event.agentId) return;
-    document.getElementById("hint")?.remove();
-    const html = eventHtml(p.event);
-    const old = [...main.querySelectorAll(`#feed > [data-n="${p.event.n}"]`)].at(-1);
-    const stick = atEnd() || (!old && p.event.type === "msg" && p.event.from === "user" && p.event.dir !== "out");
-    app.live.raw.delete(p.event.n);
-    if (old) {
-      const open = old.open || !!p.event.why;
-      old.insertAdjacentHTML("afterend", html);
-      old.nextElementSibling.open = open;
-      old.remove();
-    } else document.getElementById("feed").insertAdjacentHTML("beforeend", html);
-    const feed = document.getElementById("feed");
-    if (stick && feed.children.length > ROWS + 100) while (feed.children.length > ROWS) feed.firstChild.remove();
-    return scrollEnd(stick);
-  }
-  if (p.op === "delta") {
-    if (!app.live || app.live.id !== p.agentId) return;
-    const { raw, events } = app.live;
-    raw.set(p.n, (raw.get(p.n) ?? events.find((e) => e.n === p.n)?.text ?? "") + p.text);
-    return drawSoon(`feed ${p.n}`, () => drawText(p.n));
+    return feedLive(p);
   }
   if (p.op === "log") {
     if (app.view !== `agent/${p.agentId}/log`) return;
