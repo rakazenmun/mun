@@ -3200,8 +3200,7 @@ function onEvent(p) {
   }
   if (p.op === "signin") {
     if (p.error) return toast(`ChatGPT sign-in didn't finish: ${p.error}`);
-    api("GET", "/api/state").then((s) => {
-      Object.assign(app, s);
+    refresh().then(() => {
       const next = p.key.plan && backTo();
       render();
       if (next) next(p.key.id);
@@ -3414,6 +3413,18 @@ function onEvent(p) {
   }
 }
 
+const pile = [];
+let loads = 0;
+
+async function refresh() {
+  loads++;
+  try {
+    Object.assign(app, await api("GET", "/api/state"));
+  } finally {
+    if (!--loads) pile.splice(0).forEach(onEvent);
+  }
+}
+
 function connect(on) {
   return new Promise((ok, fail) => {
     const src = new EventSource(`/api/events?token=${token}`);
@@ -3470,7 +3481,7 @@ async function boot() {
     if (was.top !== null) main.scrollTop = was.top;
   }
   showRequest();
-  hear = onEvent;
+  hear = (p) => (loads ? pile.push(p) : onEvent(p));
   early.forEach(onEvent);
   if (Object.values(app.clis).some((c) => c.status === "unknown")) api("POST", "/api/clis").catch(() => {});
 }
@@ -3557,7 +3568,7 @@ document.addEventListener("click", async (ev) => {
       el.disabled = true;
       try {
         await api("POST", "/api/demo");
-        Object.assign(app, await api("GET", "/api/state"));
+        await refresh();
         location.hash = "#/chat";
         app.starter = app.project;
         render();
@@ -3696,7 +3707,7 @@ document.addEventListener("click", async (ev) => {
     } else if (act === "del-key") {
       if (confirm("Remove this key from mun?")) {
         await api("DELETE", `/api/keys/${el.dataset.key}`);
-        Object.assign(app, await api("GET", "/api/state"));
+        await refresh();
         render();
       }
     } else if (act === "expand") {
@@ -3914,7 +3925,7 @@ document.addEventListener("submit", async (ev) => {
       $(".err", form).hidden = true;
       form.querySelector("button").disabled = true;
       const a = await api("POST", "/api/try", data).finally(() => (form.querySelector("button").disabled = false));
-      Object.assign(app, await api("GET", "/api/state"));
+      await refresh();
       location.hash = `#/agent/${a.id}`;
       render();
     } else if (kind === "github") {
@@ -3949,13 +3960,13 @@ document.addEventListener("submit", async (ev) => {
         go.textContent = "Start Anyway";
         return showErr(`Your ${a.base} is missing commits that GitHub has, so the agent would work on old code. Pull them first, or start anyway.`, form);
       }
-      Object.assign(app, await api("GET", "/api/state"));
+      await refresh();
       shut();
       location.hash = `#/agent/${a.id}`;
     } else if (kind === "key") {
       const next = form.isConnected && app.next;
       const { id } = await api("POST", "/api/keys", data);
-      Object.assign(app, await api("GET", "/api/state"));
+      await refresh();
       shut();
       render();
       if (next) next(id);
@@ -3967,14 +3978,14 @@ document.addEventListener("submit", async (ev) => {
         app.pulls[`${data.keyId} ${m}`] = { status: "starting", total: 0, done: 0 };
         await api("POST", `/api/keys/${data.keyId}/pull`, { model: m });
       }
-      Object.assign(app, await api("GET", "/api/state"));
+      await refresh();
       shut();
       toast(need.length ? `Added ${agents.length} agents. Their models are downloading in Local Models.` : `Added ${agents.length} agents`);
       location.hash = "#/agents";
       render();
     } else if (kind === "agent") {
       const a = await api("POST", "/api/agents", data);
-      Object.assign(app, await api("GET", "/api/state"));
+      await refresh();
       shut();
       location.hash = `#/agent/${a.id}`;
     } else if (kind === "router") {

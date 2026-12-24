@@ -170,7 +170,13 @@ test("an issue with a test command goes on until the test passes", async () => {
   await sheet.locator('[name="tries"]').fill("3");
   await sheet.getByRole("button", { name: "Start Agent" }).click();
   await sheet.locator(".err", { hasText: "missing commits" }).waitFor();
-  mock.queue.by["Issue 12 try 3"] = [[{ text: "Fixed." }], [{ tool: "write_file", input: { path: "done", content: "x" } }], [{ text: "Fixed now." }]];
+  mock.queue.by["Issue 12 try 3"] = [Object.assign([{ text: "Fixed." }], { pace: 150 }), [{ tool: "write_file", input: { path: "done", content: "x" } }], [{ text: "Fixed now." }]];
+  await page.route("**/api/state", async (route) => {
+    const response = await route.fetch();
+    while (!(await (await route.fetch()).json()).requests.length);
+    await page.waitForTimeout(300);
+    await route.fulfill({ response });
+  }, { times: 1 });
   await sheet.getByRole("button", { name: "Start Anyway" }).click();
   for (const n of [1, 2]) {
     await page.locator('.ev-tool.waiting[data-test]', { hasText: `try ${n} of 3` }).waitFor();
