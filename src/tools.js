@@ -329,7 +329,7 @@ async function search(spot, query, { signal, shut }) {
         kept = true;
         continue;
       }
-      if (it.isDirectory() && !heavy.has(it.name) && !built.has(it.name) && full !== mine && files.length < 20000) add(full, show);
+      if (it.isDirectory() && !heavy.has(it.name) && !built.has(it.name) && !under(mine, full) && files.length < 20000) add(full, show);
       else if (it.isFile() && !noise.test(it.name)) files.push({ full, show });
     }
   };
@@ -588,6 +588,7 @@ export async function runTool(agent, name, input, ctx) {
 
   if (name === "search_files") {
     if (!input.query.trim()) throw new Error("search_files needs some text to look for.");
+    if (input.query.length > 1000) throw new Error("Keep the query under 1,000 characters.");
     const spot = resolve(folder, input.path);
     if (!spot.inside) throw new Error("search_files only looks in your own folder. Use run_command to search anywhere else.");
     const { all, text } = await search(spot, input.query.trim(), ctx);
