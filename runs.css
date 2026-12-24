@@ -52,3 +52,9 @@
 .rn-asks b { font-weight: 500; white-space: nowrap; }
 .rn-asks .ok { color: #30d158; }
 .rn-asks .no { color: #ff6961; }
+.rn-asks li:has(details) { display: block; padding: 0; }
+.rn-asks summary { display: flex; align-items: center; gap: 12px; padding: 11px 16px; cursor: pointer; list-style: none; }
+.rn-asks summary::-webkit-details-marker { display: none; }
+.rn-asks summary::after { content: ""; width: 7px; height: 7px; margin: -3px 2px 0 0; border: solid var(--dim); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.rn-asks details[open] summary::after { margin-top: 3px; transform: rotate(225deg); }
+.rn-asks pre { margin: 0; padding: 2px 16px 14px; font: 12.5px/1.6 var(--mono); color: #aeaeb2; white-space: pre-wrap; overflow-wrap: anywhere; }
