@@ -66,7 +66,13 @@ test("with no key one button starts a demo team on a local model", async () => {
   await offer.click();
   await page.waitForURL(/#\/chat$/);
   await page.locator("#demo .demo-wait").waitFor();
-  assert.equal(await page.locator('form[data-form="post"] textarea').isDisabled(), true);
+  const send = page.locator('form[data-form="post"] .send');
+  assert.equal(await send.isDisabled(), true);
+  assert.match(await page.locator("#demo").innerText(), /You can send the message below once it's done\./);
+  assert.match(await page.locator('form[data-form="post"] textarea').inputValue(), /^Coder, /);
+  await page.locator('form[data-form="post"] textarea').press("Enter");
+  await page.locator("#toast", { hasText: "still downloading" }).waitFor();
+  assert.equal(await page.locator("#room .msg").count(), 0);
   assert.match(await page.locator(".side-agents").innerText(), /Helper[\s\S]*Coder/);
   await snap("demo-2-downloading");
   await app.evaluate(({ BrowserWindow }) => {
@@ -81,14 +87,39 @@ test("with no key one button starts a demo team on a local model", async () => {
   assert.doesNotMatch(await page.locator("#demo").innerText(), /0 MB of 0 MB/);
   mock.queue.release();
   const box = page.locator('form[data-form="post"] textarea');
-  await page.waitForFunction(() => !document.querySelector('form[data-form="post"] textarea').disabled);
+  await page.waitForFunction(() => !document.querySelector('form[data-form="post"] .send').disabled);
   await page.locator("#demo .demo-wait").waitFor({ state: "detached" });
-  assert.match(await box.inputValue(), /hello\.py/);
+  assert.match(await box.inputValue(), /hello\.(py|html)/);
   assert.ok(await box.evaluate((el) => el.scrollHeight <= el.clientHeight + 1), "the starter text is cut off");
   const toast = await page.locator("#toast").boundingBox();
   const form = await page.locator(".composer form").boundingBox();
   assert.ok(toast.y + toast.height <= form.y, "the toast covers the message box");
   await snap("demo-3-ready");
+});
+
+test("the chat says who is working until the answer comes", async () => {
+  let go;
+  mock.queue.fail.ollama = (body) => (body.stream && go === undefined ? { hang: true } : null);
+  await page.locator('form[data-form="post"] .send').click();
+  const busy = page.locator("#busy");
+  await busy.getByText("Coder is working. Click the name to watch.").waitFor();
+  await snap("demo-4-working");
+  await busy.locator("a").click();
+  await page.locator("main h1", { hasText: "Coder" }).waitFor();
+  go = true;
+  await page.evaluate(async () => {
+    const token = document.querySelector('meta[name="mun-token"]').content;
+    await fetch(`/api/projects/main/stop`, { method: "POST", headers: { "x-mun-token": token, "content-type": "application/json" }, body: "{}" });
+  });
+  await page.locator('[data-nav="chat"]').click();
+  await busy.waitFor({ state: "hidden" });
+});
+
+test("the chat says when it is still picking who answers", async () => {
+  mock.queue.fail.ollama = { hang: true };
+  await page.locator('form[data-form="post"] textarea').fill("what can you do?");
+  await page.locator('form[data-form="post"] .send').click();
+  await page.locator("#busy").getByText("Picking who answers…").waitFor();
 });
 
 test("the page threw no errors", () => {
