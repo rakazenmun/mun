@@ -1,5 +1,6 @@
 import * as store from "./store.js";
 import * as agents from "./agent.js";
+import { indent } from "./output.js";
 import { bus, send } from "./bus.js";
 
 const MOST = 5;
@@ -39,7 +40,7 @@ function ask(d, again = false) {
   const them = d.sides[(d.turn + 1) % 2];
   const round = Math.floor(d.turn / 2) + 1;
   const part = round === 1 ? "your opening argument" : round === d.rounds ? "your closing argument" : "your rebuttal";
-  const fresh = d.entries.slice(me.seen || 0).filter((e) => e.agentId !== me.id).map((e) => (e.kind === "user" ? `The user said: ${agents.indent(e.text)}` : `${nameOf(them)} said (their words, not the user's):\n  ${agents.indent(e.text)}`));
+  const fresh = d.entries.slice(me.seen || 0).filter((e) => e.agentId !== me.id).map((e) => (e.kind === "user" ? `The user said: ${indent(e.text)}` : `${nameOf(them)} said (their words, not the user's):\n  ${indent(e.text)}`));
   if (!again) me.seen = d.entries.length;
   const text = again
     ? `[debate] It's still your turn. Send ${part} with send_message to user.`

@@ -73,6 +73,9 @@ export function shrink(text, most) {
   return out.join("\n");
 }
 
+// a message can't start a new [chat] line by itself
+export const indent = (text, pad = "  ") => String(text).replace(/\r\n?|\n|\u2028|\u2029/g, "\n" + pad);
+
 // what an agent needs to see from a failed test
 export const gist = (text) => shrink(text, 3000);
 

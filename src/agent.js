@@ -22,6 +22,7 @@ import { adopt } from "./switch.js";
 import { apps } from "./clis.js";
 import { refused, oopsModel } from "./log.js";
 import { words } from "./hide.js";
+import { indent } from "./output.js";
 
 const MAX_HOP = 10;
 const MAX_STEPS = 40;
@@ -757,11 +758,8 @@ function roster(r) {
   const head = lead(pid(r));
   const others = members(pid(r)).filter((x) => x !== r).map((x) => `${x.data.name}${x === head ? " (lead)" : ""}${x.data.role ? ` (${x.data.role})` : ""}`);
   if (!others.length) return "[agents] There are no other agents right now.";
-  return `[agents] ${head === r ? "You are the lead. " : ""}Other agents you can message: ${others.join(", ")}.`;
+  return indent(`[agents] ${head === r ? "You are the lead. " : ""}Other agents you can message: ${others.join(", ")}.`);
 }
-
-// a message can't start a new [chat] line by itself
-export const indent = (text, pad = "  ") => String(text).replace(/\r\n?|\n|\u2028|\u2029/g, "\n" + pad);
 
 // answers
 function owed(m) {
@@ -781,7 +779,7 @@ function inboxText(r) {
   const now = roster(r);
   r.room ||= r.inbox.some((m) => m.room);
   const local = ["ollama", "test", "codex", ...chats].includes(store.getKey(r.data.keyId)?.provider);
-  const lines = r.inbox.map((m) => m.from === "mun" ? `[test] ${indent(m.text)}` : [`[chat] ${m.from === "user" ? "user" : m.from} to ${m.all || m.to === r.data.name ? "you" : m.to}: ${indent(m.text)}`, ...(m.files || []).map((f) => `[attached] ${f.name} (${size(f.size)}) ${f.path ? `saved at ${f.path}${f.type === "application/pdf" && !local ? ", also shown to you" : docs.isDoc(f.name) ? ", read_file gives its text" : ""}` : "image, shown to you"}`), ...(m.test ? [`[test] ${m.test.note}`] : [])].join("\n"));
+  const lines = r.inbox.map((m) => m.from === "mun" ? `[test] ${indent(m.text)}` : [`[chat] ${m.from === "user" ? "user" : m.from} to ${m.all || m.to === r.data.name ? "you" : m.to}: ${m.text}`, ...(m.files || []).map((f) => `[attached] ${f.name} (${size(f.size)}) ${f.path ? `saved at ${f.path}${f.type === "application/pdf" && !local ? ", also shown to you" : docs.isDoc(f.name) ? ", read_file gives its text" : ""}` : "image, shown to you"}`), ...(m.test ? [`[test] ${m.test.note}`] : [])].map((l) => indent(l)).join("\n"));
   const images = r.inbox.flatMap((m) => m.files || []).filter((f) => f.image || (f.type === "application/pdf" && !local)).map((f) => ({ type: f.type, name: f.name, data: fs.readFileSync(store.getUpload(f.id).file).toString("base64") }));
   const last = r.inbox.at(-1);
   const end = last.from === "mun" ? { ...last, from: "user" } : last;
@@ -1093,7 +1091,7 @@ export function dropTask(id) {
 
 function board(p) {
   const open = store.listTasks().filter((t) => t.status !== "done" && store.inProject(t, p));
-  return open.length ? open.map((t) => `#${t.id} [${t.status}] ${t.title} (for ${t.to || "no one yet"}, from ${t.by})`).join("\n") : "The board has no open tasks.";
+  return open.length ? open.map((t) => indent(`#${t.id} [${t.status}] ${t.title} (for ${t.to || "no one yet"}, from ${t.by})`)).join("\n") : "The board has no open tasks.";
 }
 
 // memory
