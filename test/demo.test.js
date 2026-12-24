@@ -40,7 +40,7 @@ test.after(() => {
 
 test("with no key the demo team starts on the local model and downloads it", async () => {
   const before = await api("GET", "/api/state");
-  assert.deepEqual(before.keys.map((k) => k.id), ["local"]);
+  assert.deepEqual(before.keys.filter((k) => !k.app).map((k) => k.id), ["local"]);
   assert.equal(before.demo, null);
   assert.ok(!before.teams.some((t) => t.name === "Demo Team"));
 

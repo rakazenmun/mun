@@ -20,6 +20,7 @@ import * as debate from "./debate.js";
 import * as local from "./local.js";
 import * as box from "./box.js";
 import * as demo from "./demo.js";
+import * as clis from "./clis.js";
 import { pull } from "./pull.js";
 import { bus, clean, send } from "./bus.js";
 import { explain, disk } from "./errors.js";
@@ -131,6 +132,7 @@ export function start({ port = 4747 } = {}) {
       memory: os.totalmem(),
       local: local.info(),
       demo: demo.info(),
+      clis: clis.list(),
       box: box.info(),
       mcp: mcp.list(),
       debates: debate.all(),
@@ -152,6 +154,7 @@ export function start({ port = 4747 } = {}) {
       pull(id, model).catch(() => {});
       return {};
     }],
+    ["POST", /^\/api\/clis$/, async () => ({ clis: await clis.check() })],
     ["POST", /^\/api\/demo$/, () => demo.start()],
     ["POST", /^\/api\/demo\/retry$/, () => ({ demo: demo.retry() })],
     ["POST", /^\/api\/local$/, () => {
@@ -216,7 +219,7 @@ export function start({ port = 4747 } = {}) {
     ["PATCH", /^\/api\/tasks\/(\w+)$/, (b, id) => agents.changeTask(id, b)],
     ["DELETE", /^\/api\/tasks\/(\w+)$/, (b, id) => (agents.dropTask(id), {})],
     ["POST", /^\/api\/keys$/, (b) => {
-      if (!providers.includes(b.provider) || b.provider === "test") throw new Error("Pick Anthropic, OpenAI, Gemini or Ollama.");
+      if (!providers.includes(b.provider) || b.provider === "test" || clis.apps[b.provider]) throw new Error("Pick Anthropic, OpenAI, Gemini or Ollama.");
       if (b.provider === "ollama") {
         const url = String(b.url || "").trim() || "http://localhost:11434";
         if (!/^https?:\/\/[^\s/]+/.test(url)) throw new Error("Give Ollama's address, like http://localhost:11434.");
@@ -230,7 +233,7 @@ export function start({ port = 4747 } = {}) {
       return { url };
     }],
     ["DELETE", /^\/api\/keys\/(\w+)$/, async (b, id) => {
-      if (id === "local" || id === "test") throw new Error("This one is built in.");
+      if (id === "local" || id === "test" || clis.apps[id]) throw new Error("This one is built in.");
       if (store.listAgents().some((a) => a.keyId === id)) throw new Error("Remove or move this key's agents first.");
       if (store.getKey(id)?.provider === "chatgpt") await chatgpt.signOut(id);
       store.removeKey(id);
@@ -254,7 +257,7 @@ export function start({ port = 4747 } = {}) {
         if (!b.keyId) store.removeKey(keyId);
         throw new Error(`This key didn't work. ${explain(err, key).line}`);
       });
-      const model = ["claude-sonnet-5-5", "gpt-6.2-sol", "gemini-4-neon"].find((m) => list.includes(m)) || list.sort()[0];
+      const model = ["default", "claude-sonnet-5-5", "gpt-6.2-sol", "gemini-4-neon"].find((m) => list.includes(m)) || list.sort()[0];
       if (!model) throw new Error("This key has no models mun can use.");
       const taken = new Set(store.listAgents().map((a) => a.name.toLowerCase()));
       let name = "Ada";
