@@ -595,6 +595,8 @@ img.full { max-width: 100%; max-height: 70vh; border-radius: calc(10px * var(--r
 .pr .commits { font-size: calc(12.5px * var(--text)); }
 .pr .warn { margin-top: 8px; }
 .pr dl { align-items: baseline; }
+.peek.issue { max-height: 34vh; margin: 0; overflow-wrap: anywhere; }
+.sheet:has(.issue) { width: min(620px, 94vw); }
 #git .red { color: var(--red-ink); }
 .grid.teams { margin-top: 18px; }
 .card.team { font: inherit; color: inherit; text-align: left; border: none; cursor: pointer; width: 100%; }

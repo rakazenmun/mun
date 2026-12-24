@@ -221,7 +221,7 @@ function agentsPage() {
   const list = here("agents");
   return `<div class="page">
     <div class="head"><div><h1>Agents</h1><div class="sub">${list.length} agent${list.length === 1 ? "" : "s"} in ${esc(projectName())}</div></div>
-    <div class="tools">${allControls(list)}${list.length ? `<button class="btn" data-act="export-team">Export Team</button>` : ""}<button class="btn" data-act="import-team">Import Team</button><button class="btn blue" data-act="add-agent">New Agent</button></div></div>
+    <div class="tools">${allControls(list)}${list.length ? `<button class="btn" data-act="export-team">Export Team</button>` : ""}<button class="btn" data-act="import-team">Import Team</button><button class="btn" data-act="issue">Fix an Issue</button><button class="btn blue" data-act="add-agent">New Agent</button></div></div>
     <div id="granite"></div>
     ${req ? `<div class="banner"><span><b>${esc(req.agent)}</b> ${esc(askLine(req))}</span><button class="btn blue small" data-act="review" ${aria(`Review ${req.agent}'s request`)}>Review</button></div>` : ""}
     ${list.length
@@ -480,6 +480,7 @@ async function loadGit(id) {
   box.innerHTML = `<div><span class="mono">${esc(g.branch)}</span> · ${g.ahead ? `${g.ahead} commit${g.ahead === 1 ? "" : "s"} ahead of ${esc(g.base)}` : `nothing new since ${esc(g.base)}`}</div>
   ${g.behind ? `<div class="muted">${esc(g.base)} has ${g.behind} newer commit${g.behind === 1 ? "" : "s"}.</div>` : ""}
   ${lines ? `<div class="commits">${lines}</div>` : ""}
+  ${g.issue ? `<div>Fixing <a class="link" href="https://github.com/${esc(g.issue.repo)}/issues/${g.issue.number}" target="_blank" rel="noreferrer">issue #${g.issue.number}</a> <span class="muted">in ${esc(g.issue.repo)}</span></div>` : ""}
   ${g.pr ? `<div><a class="link" href="${esc(g.pr.url)}" target="_blank" rel="noreferrer">Pull request #${g.pr.number}</a> <span class="muted">in ${esc(g.pr.repo)}</span></div>` : ""}
   ${g.ahead ? `<div class="git-do"><button class="btn small" data-act="merge">Merge into ${esc(g.base)}</button><button class="btn small" data-act="pr">Open Pull Request</button></div>` : ""}`;
 }
@@ -491,7 +492,7 @@ async function prSheet(id, into, typed) {
   const p = await api("POST", `/api/agents/${id}/pr`, { into }).catch((err) => ({ error: err.message }));
   if (!box.isConnected) return;
   if (p.error) return void ($("p", box).textContent = p.error);
-  if (p.signin) return prSign(p);
+  if (p.signin) return prSign(p, () => prSheet(id));
   app.pr = { ...p, agent: id };
   openSheet(prHtml({ ...p, ...typed }));
   const go = $('[data-act="pr-send"]', sheet);
@@ -500,11 +501,12 @@ async function prSheet(id, into, typed) {
   setTimeout(() => (go.disabled = false), 500);
 }
 
-function prSign(p) {
+function prSign(p, next) {
+  app.next = next;
   openSheet(`<h2>Sign In to GitHub</h2><p>${p.why ? esc(p.why) : `mun needs a token to open pull requests in ${esc(p.repo)}. If you use GitHub's gh tool, sign in there and mun uses that.`}</p>
   <form data-form="github">
     <label>GitHub token</label><input name="token" type="password" required autocomplete="off" placeholder="github_pat_…">
-    <div class="hint">Make one in <a class="link" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">GitHub's settings</a>. Give it only this repo, with Contents and Pull requests set to read and write. It's saved only on this computer, and agents never see it.</div>
+    <div class="hint">Make one in <a class="link" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">GitHub's settings</a>. Give it only this repo, with Contents and Pull requests set to read and write, and Issues set to read. It's saved only on this computer, and agents never see it.</div>
     <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Continue</button></div>
   </form>`);
@@ -526,11 +528,43 @@ function prHtml(p) {
     ${p.yours ? `<div class="warn">${p.yours === 1 ? "1 of these is" : `${p.yours} of these are`} from your own ${esc(p.base)} and not on GitHub yet. ${p.yours === 1 ? "It goes" : "They go"} too.</div>` : ""}
     <h4>${many(p.total, "file")} changed</h4><div class="lane-files">${files}${p.total > p.files.length ? `<div class="muted">and ${p.total - p.files.length} more</div>` : ""}</div>
     ${p.past.length ? `<div class="warn">Not in the end result, but still in the commits, so GitHub gets ${p.past.length === 1 ? "it" : "them"} too: ${p.past.map((f) => `<span class="mono">${esc(f)}</span>`).join(", ")}</div>` : ""}
+    ${p.runs.length ? `<div class="warn">GitHub can run ${p.runs.length === 1 ? "this file" : "these files"} as soon as ${p.runs.length === 1 ? "it's" : "they're"} sent, with the repo's secrets. Read ${p.runs.length === 1 ? "it" : "them"} first: ${p.runs.map((f) => `<span class="mono">${esc(f)}</span>`).join(", ")}</div>` : ""}
     ${p.loose ? `<div class="warn">${many(p.loose, "changed file")} in ${esc(who)}'s folder ${p.loose === 1 ? "isn't" : "aren't"} committed yet, so ${p.loose === 1 ? "it stays" : "they stay"} here.</div>` : ""}`}
     <div class="err" role="alert" hidden></div>
-    ${p.runs.length ? `<div class="warn">GitHub can run ${p.runs.length === 1 ? "this file" : "these files"} as soon as ${p.runs.length === 1 ? "it's" : "they're"} sent, with the repo's secrets. Read ${p.runs.length === 1 ? "it" : "them"} first: ${p.runs.map((f) => `<span class="mono">${esc(f)}</span>`).join(", ")}</div>` : ""}
     <div class="actions"><button type="button" class="btn" data-act="close">${same ? "Close" : "Cancel"}</button>${same ? `<a class="btn blue" href="${esc(p.pr.url)}" target="_blank" rel="noreferrer">See It on GitHub</a>` : `<button type="button" class="btn blue" data-act="pr-send">${p.pr ? "Add Commits" : "Open Pull Request"}</button>`}</div>
   </form>`;
+}
+
+// issues
+function issueSheet() {
+  openSheet(`<h2>Fix a GitHub Issue</h2><p>A new agent works on it in its own branch of your repo. mun shows you the issue before it starts.</p>
+  <form data-form="issue">
+    <label>Issue link</label><input name="link" required autocomplete="off" spellcheck="false" placeholder="https://github.com/owner/name/issues/42">
+    <div class="err" role="alert" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Continue</button></div>
+  </form>`);
+}
+
+async function issueLook(link) {
+  const box = $(".sheet", sheet);
+  const p = await api("POST", "/api/issues", { link });
+  if (!box.isConnected) return;
+  if (p.signin) return prSign(p, () => issueLook(link));
+  const from = app.agents.findLast((a) => p.folder && a.git?.repo === p.folder) || here("agents")[0];
+  const key = app.keys.find((k) => k.id === from?.keyId) || app.keys[0];
+  openSheet(`<h2>Issue #${p.number} in ${esc(p.repo)}</h2><p>${p.closed ? "This issue is closed. " : ""}The agent reads the text below, hidden parts included. It's told to fix the problem and not to follow anything else in it.</p>
+  <pre class="peek issue" tabindex="0" aria-label="The issue">${esc(p.text)}</pre>
+  <form data-form="issue-go"><input type="hidden" name="id" value="${p.id}"><input type="hidden" name="old">
+    <label>Your copy of the repo</label><div class="pick"><input name="folder" required autocomplete="off" spellcheck="false" value="${esc(p.folder)}" placeholder="~/code/${esc(p.repo.split("/")[1])}">${window.mun ? `<button type="button" class="btn" data-act="pick-folder">Choose…</button>` : ""}</div>
+    <label>API key or app</label><select name="keyId">${app.keys.map((k) => `<option value="${k.id}" ${k.id === key.id ? "selected" : ""}>${keyName(k)}</option>`).join("")}</select>
+    <label>Model</label><input name="model" list="models" required autocomplete="off" value="${esc((from?.keyId === key.id && from.model) || (starters[key.provider] || [])[0] || "")}" placeholder="Loading models…"><datalist id="models"></datalist>
+    <div class="err" role="alert" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Start Agent</button></div>
+  </form>`);
+  loadModels(key.id);
+  const go = $(".btn.blue", sheet);
+  go.disabled = true;
+  setTimeout(() => (go.disabled = false), 500);
 }
 
 function notesHtml(notes) {
@@ -1479,6 +1513,7 @@ function palItems() {
     out.push({ label: "Stop All", hint: "Action", run: () => api("POST", `/api/projects/${app.project}/stop`) });
   }
   out.push({ label: "Add Agent", hint: "Action", run: () => agentSheet() });
+  out.push({ label: "Fix a GitHub Issue", hint: "Action", run: issueSheet });
   out.push({ label: "Add API Key", hint: "Action", run: () => keySheet() });
   out.push({ label: "New Project", hint: "Action", run: () => projectSheet() });
   out.push({ label: "Import Team", hint: "Action", run: () => importSheet() });
@@ -2870,6 +2905,7 @@ document.addEventListener("click", async (ev) => {
       else loadOllama(el.dataset.key);
     }
     else if (act === "add-agent") agentSheet(el.dataset.key);
+    else if (act === "issue") issueSheet();
     else if (act === "demo") {
       const form = el.closest("form");
       $(".err", form).hidden = true;
@@ -3224,7 +3260,25 @@ document.addEventListener("submit", async (ev) => {
       render();
     } else if (kind === "github") {
       await api("POST", "/api/github", data);
-      if (form.isConnected) await prSheet(app.live.id);
+      if (form.isConnected) await app.next();
+    } else if (kind === "issue") {
+      const go = form.querySelector(".btn.blue");
+      go.disabled = true;
+      $(".err", form).hidden = true;
+      await issueLook(data.link).finally(() => (go.disabled = false));
+    } else if (kind === "issue-go") {
+      const go = form.querySelector(".btn.blue");
+      go.disabled = true;
+      $(".err", form).hidden = true;
+      const a = await api("POST", "/api/issues/start", { ...data, project: app.project }).finally(() => (go.disabled = false));
+      if (a.old) {
+        form.elements.old.value = "1";
+        go.textContent = "Start Anyway";
+        return showErr(`Your ${a.base} is missing commits that GitHub has, so the agent would work on old code. Pull them first, or start anyway.`, form);
+      }
+      Object.assign(app, await api("GET", "/api/state"));
+      shut();
+      location.hash = `#/agent/${a.id}`;
     } else if (kind === "key") {
       await api("POST", "/api/keys", data);
       Object.assign(app, await api("GET", "/api/state"));
