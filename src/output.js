@@ -39,3 +39,36 @@ export function ends(text) {
   k.add(text);
   return k.text();
 }
+
+const passed = /^\s*(ok \d+ |# Subtest: |[✔✓√] |PASS\b)|\bPASSED\b|\.\.\. ok$|^\s*(async )?[\w.<>$ ]+\((node:|\S*[\\/]node_modules[\\/])/;
+const none = /\b(fail\w*|errors?|cancelled)\W{0,3}0\b|\b0 (fail|error)/i;
+const loud = /^\s*not ok |[✖✗✘]|\bFAIL|Error\b|\berror[:[ ]|ERR!|assert|panic|Traceback|^E {2,}/;
+const hint = /\b(fail\w*|errors?|exception|fatal|expected|unexpected|undefined|cannot|can't|not found|denied|timed? ?out)\b/i;
+
+export function shrink(text, most) {
+  const lines = plain(text).split("\n").filter((l) => l.trim() && !passed.test(l)).map((l) => (l.length > 300 ? `${l.slice(0, 300)}…` : l));
+  if (lines.join("\n").length <= most) return lines.join("\n");
+  const keep = new Set();
+  let left = most;
+  const add = (i) => {
+    if (!lines[i] || keep.has(i)) return true;
+    const cost = lines[i].length + (keep.has(i - 1) || keep.has(i + 1) ? 1 : 40);
+    if (cost > left) return false;
+    left -= cost;
+    return keep.add(i);
+  };
+  for (let i = lines.length - 1; left > most * 0.75 && add(i); i--);
+  for (const kind of [loud, hint]) {
+    const at = lines.flatMap((l, i) => (kind.test(l) && !none.test(l) ? [i] : []));
+    for (const i of at) for (let n = -2; n <= 12; n++) if (!add(i + n)) break;
+  }
+  for (let i = lines.length - 1; i >= 0 && add(i); i--);
+  const out = [];
+  let last = -1;
+  for (const i of [...keep].sort((a, b) => a - b)) {
+    if (i > last + 1) out.push(`[mun left out ${i - last - 1} line${i - last === 2 ? "" : "s"}]`);
+    out.push(lines[i]);
+    last = i;
+  }
+  return out.join("\n");
+}
