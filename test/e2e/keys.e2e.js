@@ -81,7 +81,7 @@ test.before(async () => {
   await page.locator(".composer textarea").fill("hello `code`\n```js\nconst a = 1; // hi\n```");
   await page.locator(".composer .send").click();
   await page.locator("main", { hasText: "Test reply" }).waitFor();
-  pages = ["agents", "projects", "dashboard", "chat", "debate", "race", "tasks", "keys", "local", "router", "settings", "boxlog", "p/theme-studio/studio", `agent/${ada}`, `agent/${ada}/changes`, `agent/${ada}/replay`, `agent/${ada}/log`];
+  pages = ["agents", "projects", "dashboard", "chat", "debate", "race", "tasks", "rules", "keys", "local", "router", "settings", "boxlog", "p/theme-studio/studio", `agent/${ada}`, `agent/${ada}/changes`, `agent/${ada}/replay`, `agent/${ada}/log`];
 });
 
 test.afterEach(async (t) => {
@@ -99,7 +99,7 @@ test("no page or sheet fails the accessibility checker", async () => {
     await go(`#/${p}`);
     bad.push(...(await audit(p)));
   }
-  const sheets = [["agents", "add-agent"], ["agents", "import-team"], ["agents", "issue"], ["projects", "add-project"], ["tasks", "add-task"], ["keys", "add-key"], ["settings", "bridge"], ["settings", "plug-add"], ["settings", "add-mcp"], [`agent/${ada}`, "add-schedule"], [`agent/${ada}`, "add-hook"], [`agent/${ada}`, "add-trigger"], [`agent/${ada}`, "edit-agent"], [`agent/${ada}`, "calls"]];
+  const sheets = [["agents", "add-agent"], ["agents", "import-team"], ["agents", "issue"], ["projects", "add-project"], ["tasks", "add-task"], ["rules", "add-rule"], ["keys", "add-key"], ["settings", "bridge"], ["settings", "plug-add"], ["settings", "add-mcp"], [`agent/${ada}`, "add-schedule"], [`agent/${ada}`, "add-hook"], [`agent/${ada}`, "add-trigger"], [`agent/${ada}`, "edit-agent"], [`agent/${ada}`, "calls"]];
   for (const [p, act] of sheets) {
     await go(`#/${p}`);
     await page.locator(`main [data-act="${act}"]`).first().click();
