@@ -685,3 +685,4 @@ div.cf:hover .mono { text-decoration: none; }
 .nums .plus { color: var(--green-ink); }
 .nums .minus { color: var(--red-ink); }
 @media (max-width: 900px) { .lanes { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: minmax(0, 1fr); } }
+#race-tools { flex: none; }
