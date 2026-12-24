@@ -69,7 +69,7 @@ export async function fakeGithub(token = "ghp_testtoken1234567890abcdef") {
     if (pull && !p) return json(res, 404, { message: "Not Found" }), true;
     if (pull && !pull[2]) {
       const [owner, branch] = p.head.split(":");
-      return json(res, 200, { number: p.number, title: p.title, state: p.state, merged: !!p.merged, draft: !!p.draft, mergeable: p.mergeable ?? true, updated_at: p.updated_at || "2026-12-24T10:00:00Z", user: { id: 1, login: "me" }, base: p.base, head: { ref: branch, sha: p.sha || tip(`${owner}/${name.split("/")[1]}`, branch) }, comments: (p.notes || []).length, review_comments: (p.lines || []).length }), true;
+      return json(res, 200, { number: p.number, title: p.title, state: p.state, merged: !!p.merged, draft: !!p.draft, mergeable: p.mergeable ?? true, updated_at: (p.updated_at ||= new Date().toISOString()), user: { id: 1, login: "me" }, base: p.base, head: { ref: branch, sha: p.sha || tip(`${owner}/${name.split("/")[1]}`, branch) }, comments: (p.notes || []).length, review_comments: (p.lines || []).length }), true;
     }
     if (pull) return json(res, 200, cut(pull[2] === "/reviews" ? p.reviews : p.lines?.toReversed())), true;
     if (p) return json(res, 200, cut(p.notes)), true;

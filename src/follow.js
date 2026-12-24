@@ -104,8 +104,8 @@ async function load(s, token, pr, all) {
 const isOpen = (state) => ["open", "draft"].includes(state);
 
 function wait(s) {
-  if (s.data.checks.some((c) => c.kind === "run")) return MINUTE;
-  return Date.now() - Date.parse(s.data.stamp) > 864e5 ? 30 * MINUTE : 5 * MINUTE;
+  if (Date.now() - Date.parse(s.data.stamp) > 864e5) return 30 * MINUTE;
+  return s.data.checks.some((c) => c.kind === "run") ? MINUTE : 5 * MINUTE;
 }
 
 function news(a, was, now) {
