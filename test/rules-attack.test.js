@@ -225,11 +225,15 @@ test("a search leaves out the files a never rule keeps an agent out of", async (
   assert.equal(hit("search_files", { query: "findme", path: "private/deep" }), "never");
   assert.equal(hit("search_files", { query: "findme", path: ".env" }), "never");
   assert.equal(hit("search_files", { query: "findme" }), undefined);
-  mock.queue.ollama.push([{ tool: "search_files", input: { query: "findme" } }], say());
-  agents.post({ from: "user", to: "Ada", text: "look for findme" });
-  await quiet();
-  const e = agents.get(ada.id).events.findLast((e) => e.name === "search_files");
+  process.env.MUN_ANTHROPIC_URL = mock.url;
+  const cloud = await api("POST", "/api/keys", { label: "cloud", provider: "anthropic", secret: "sk-ant-example-key" });
+  const cy = await api("POST", "/api/agents", { keyId: cloud.id, name: "Cy", model: "claude-sonnet-5-5", folder });
+  mock.queue.by.Cy = [[{ tool: "search_files", input: { query: "findme" } }], say()];
+  agents.post({ from: "user", to: "Cy", text: "look for findme" });
+  await until(() => !mock.queue.by.Cy.length && agents.get(cy.id).status === "idle");
+  const e = agents.get(cy.id).events.findLast((e) => e.name === "search_files");
   assert.equal(e.output, "[The user's rules keep you out of some files, so this left them out.]\nopen.txt\n1: findme = 1");
+  agents.remove(cy.id);
   wipe();
 });
 

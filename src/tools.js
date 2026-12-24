@@ -16,13 +16,13 @@ export const host = { darwin: "Host commands run in sh on macOS, where Python is
 export const tools = [
   {
     name: "list_files",
-    description: "List files and folders. Leave path out to list your own folder. Folders marked (folded) hold installed or built files, so list one by its path to look inside.",
+    description: "List files and folders. Leave path out to list your own folder.",
     params: { type: "object", properties: { path: { type: "string" }, reason: { type: "string" } } },
   },
   {
     name: "read_file",
-    description: "Read a text file. PDF, Word, PowerPoint and Excel files come back as their text. from and to are line numbers. A long file comes back as its first lines only unless you give them, so find the spot with search_files first and read just the lines around it.",
-    params: { type: "object", properties: { path: { type: "string" }, from: { type: "number" }, to: { type: "number" }, reason: { type: "string" } }, required: ["path"] },
+    description: "Read a text file. PDF, Word, PowerPoint and Excel files come back as their text.",
+    params: { type: "object", properties: { path: { type: "string" }, reason: { type: "string" } }, required: ["path"] },
   },
   {
     name: "search_files",
@@ -71,7 +71,7 @@ export const tools = [
   },
   {
     name: "send_message",
-    description: "Post in the agent chat. 'to' is 'user' for the person using mun, another agent's name, or 'everyone'. Leave 'to' out to answer whoever wrote to you. files lists up to 10 paths in your folder to send with it. Each one is copied into the receiver's attachments folder.",
+    description: "Post in the agent chat. 'to' is 'user' for the person using mun, another agent's name, or 'everyone'. Leave 'to' out to answer whoever wrote to you. This is the only way to reach other agents. files lists paths of files in your folder to send with it, up to 10. Each one is copied into the receiver's attachments folder and the message says where.",
     params: { type: "object", properties: { to: { type: "string" }, text: { type: "string" }, files: { type: "array", items: { type: "string" } } }, required: ["text"] },
   },
   {
@@ -81,12 +81,12 @@ export const tools = [
   },
   {
     name: "make_agent",
-    description: "Make a helper agent for a job, as the lead. It gets its own folder and the job as its first message. Give it a short name, a role in a sentence, and the job. Only make one when no agent in the [agents] line fits, and reuse a helper you already made for similar work. This needs the user's permission.",
+    description: "Make a helper agent for a job, as the lead. It gets your API key, model and its own folder, and the job as its first message from you. Give it a short name, a role in a sentence, and the job. Only make one when no agent in the [agents] line fits the job. To give work to an agent that's already there, use send_message or add_task. It stays until the user deletes it, so reuse a helper you already made for similar work. This needs the user's permission.",
     params: { type: "object", properties: { name: { type: "string" }, role: { type: "string" }, job: { type: "string" } }, required: ["name", "role", "job"] },
   },
   {
     name: "remember",
-    description: "Save a short note to your memory, one fact per note. Notes stay when the chat is cleared.",
+    description: "Save a short note to your memory. Notes stay when the chat is cleared, so keep things like the user's preferences, where things are and what you learned. One fact per note.",
     params: { type: "object", properties: { note: { type: "string" } }, required: ["note"] },
   },
   {
@@ -101,7 +101,7 @@ export const tools = [
   },
   {
     name: "list_tasks",
-    description: "Show every task on the board that isn't done.",
+    description: "Show the task board: every task that isn't done, with its id, who it's for and its status.",
     params: { type: "object", properties: {} },
   },
   {
@@ -111,10 +111,23 @@ export const tools = [
   },
   {
     name: "update_task",
-    description: "Move a task on the board.",
+    description: "Move a task on the board. status is 'todo', 'doing' or 'done'. Move yours to doing when you start and done when you finish.",
     params: { type: "object", properties: { id: { type: "string" }, status: { type: "string", enum: ["todo", "doing", "done"] } }, required: ["id", "status"] },
   },
 ];
+
+// a small local model picks other tools when any of these texts change and its tokens are free, so only paid models get the short ones
+const short = {
+  list_files: { description: "List files and folders. Leave path out to list your own folder. Folders marked (folded) hold installed or built files, so list one by its path to look inside." },
+  read_file: { description: "Read a text file. PDF, Word, PowerPoint and Excel files come back as their text. from and to are line numbers. A long file comes back as its first lines only unless you give them, so find the spot with search_files first and read just the lines around it.", params: { type: "object", properties: { path: { type: "string" }, from: { type: "number" }, to: { type: "number" }, reason: { type: "string" } }, required: ["path"] } },
+  send_message: { description: "Post in the agent chat. 'to' is 'user' for the person using mun, another agent's name, or 'everyone'. Leave 'to' out to answer whoever wrote to you. files lists up to 10 paths in your folder to send with it. Each one is copied into the receiver's attachments folder." },
+  make_agent: { description: "Make a helper agent for a job, as the lead. It gets its own folder and the job as its first message. Give it a short name, a role in a sentence, and the job. Only make one when no agent in the [agents] line fits, and reuse a helper you already made for similar work. This needs the user's permission." },
+  remember: { description: "Save a short note to your memory, one fact per note. Notes stay when the chat is cleared." },
+  list_tasks: { description: "Show every task on the board that isn't done." },
+  update_task: { description: "Move a task on the board." },
+};
+
+export const fit = (list, local) => list.filter((t) => !local || t.name !== "search_files").map((t) => (local || !short[t.name] ? t : { ...t, ...short[t.name] }));
 
 const needed = Object.fromEntries(tools.map((t) => [t.name, (t.params.required || []).filter((k) => t.params.properties[k].type === "string")]));
 
@@ -542,7 +555,7 @@ export async function runTool(agent, name, input, ctx) {
     await gate(ctx, spot, input.reason, "list", "list this folder");
     still(spot);
     const out = [];
-    walk(spot.full, "", 3, out, true);
+    walk(spot.full, "", 3, out, !ctx.local);
     return { output: out.length ? out.join("\n") : "(empty)", label: spot.show };
   }
 
@@ -550,7 +563,7 @@ export async function runTool(agent, name, input, ctx) {
     const spot = resolve(folder, input.path);
     await gate(ctx, spot, input.reason, "read", "read this file");
     const text = docs.isDoc(spot.full) ? await docs.text(spot.full, grab(spot)) : grab(spot).toString("utf8");
-    return { output: part(text, Number(input.from), Number(input.to)), label: spot.show };
+    return { output: ctx.local ? cut(text) : part(text, Number(input.from), Number(input.to)), label: spot.show };
   }
 
   if (name === "search_files") {

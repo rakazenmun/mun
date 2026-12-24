@@ -96,3 +96,14 @@ test("command output drops colors, progress bars and the details of tests that p
   const tap = "# Subtest: adds\nok 1 - adds\n  ---\n  duration_ms: 2.6\n  type: 'test'\n  ...\n# Subtest: takes\nnot ok 2 - takes\n  ---\n  duration_ms: 1\n  error: 'boom'\n  ...\n";
   assert.equal(plain(tap), "ok 1 - adds (3 ms)\nnot ok 2 - takes\n  ---\n  duration_ms: 1\n  error: 'boom'\n  ...\n");
 });
+
+test("a model on the user's own computer keeps the tools and whole files it had", async () => {
+  const { tools, fit } = await import("../src/tools.js");
+  const [paid, local] = [fit(tools, false), fit(tools, true)];
+  assert.ok(paid.some((t) => t.name === "search_files") && !local.some((t) => t.name === "search_files"));
+  assert.deepEqual(Object.keys(local.find((t) => t.name === "read_file").params.properties), ["path", "reason"]);
+  assert.ok(JSON.stringify(paid.filter((t) => t.name !== "search_files" && t.name !== "read_file" && t.name !== "list_files")).length < JSON.stringify(local.filter((t) => t.name !== "read_file" && t.name !== "list_files")).length);
+  const mine = { ...ctx, local: true };
+  assert.equal((await runTool({ id: "f1", name: "Fin", folder }, "read_file", { path: "one.txt" }, mine)).output.length, 30000);
+  assert.ok((await runTool({ id: "f1", name: "Fin", folder }, "list_files", {}, mine)).output.includes("dist/app.js"));
+});
