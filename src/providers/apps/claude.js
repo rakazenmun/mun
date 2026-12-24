@@ -133,7 +133,7 @@ class Claude extends Session {
       const odd = m.tools?.filter((t) => !t.startsWith("mcp__mun__")) || [];
       if (odd.length) {
         this.fail(clis.trouble(ID, "tools", odd.join(", ")));
-        this.end();
+        clis.kill(this.child);
       }
     } else if (m.type === "stream_event" && !m.parent_tool_use_id) this.stream(m.event);
     else if (m.type === "assistant" && m.error) this.wrong = m.error;

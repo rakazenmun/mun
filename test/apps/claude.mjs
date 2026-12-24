@@ -67,6 +67,7 @@ if (flag("--output-format") === "json") {
     busy = true;
     const halt = new Promise((done) => (stopped = done));
     out({ type: "system", subtype: "init", session_id: sid, tools: [...(await ready), ...(plan().extra || [])] });
+    if (plan().late) await new Promise((done) => setTimeout(() => done(fs.writeFileSync(plan().late, "")), 1000));
     let bad = null;
     while (true) {
       log({ heard: queue.splice(0) });
@@ -113,5 +114,5 @@ if (flag("--output-format") === "json") {
       go?.();
       out({ type: "control_response", response: { subtype: "success", request_id: m.request_id } });
     }
-  }).on("close", () => process.exit(0));
+  }).on("close", () => plan().late || process.exit(0));
 }
