@@ -251,3 +251,10 @@ test("a double click allows one ask, not the next one too", async () => {
 test("the page threw no errors", () => {
   assert.deepEqual(errors, []);
 });
+
+test("text that turns into html can't run code in mun's window", async () => {
+  await page.evaluate(() => document.body.insertAdjacentHTML("beforeend", `<img src="x" onerror="window.ran = 1"><a id="bad" href="javascript:window.ran=1">x</a>`));
+  await page.evaluate(() => document.getElementById("bad").click());
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => window.ran), undefined);
+});

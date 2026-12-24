@@ -526,6 +526,7 @@ export function start({ port = 4747 } = {}) {
         res.writeHead(401, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
         return res.end(`<!doctype html><meta charset="utf-8"><title>mun</title><body style="font:15px -apple-system,system-ui,sans-serif;max-width:420px;margin:80px auto;text-align:center;color:#333"><h2>Open mun from its own link</h2><p>Use the link mun printed when it started, or open the mun app.</p></body>`);
       }
+      head["content-security-policy"] = "script-src 'self' 'unsafe-eval'; object-src 'none'; base-uri 'none'";
       if (key) head["set-cookie"] = `mun=${token}; HttpOnly; SameSite=Strict; Path=/`;
       data = String(data).replace("__TOKEN__", token);
     }
