@@ -239,6 +239,7 @@ test("an agent that stops first leaves the comment without an answer, and can st
 test("the whole branch shows in one place, and comments sit on their line there too", async () => {
   const repo = tmp("mun-comments-repo-");
   sh(repo, "init", "-q", "-b", "main");
+  sh(repo, "config", "core.autocrlf", "false");
   fs.writeFileSync(path.join(repo, "a.py"), code);
   sh(repo, "add", "-A");
   sh(repo, "commit", "-qm", "first");

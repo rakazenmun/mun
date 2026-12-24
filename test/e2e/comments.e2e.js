@@ -58,6 +58,7 @@ test.before(async () => {
   fs.mkdirSync(work, { recursive: true });
   fs.writeFileSync(path.join(work, "report.py"), old);
   git("init", "-q", "-b", "main");
+  git("config", "core.autocrlf", "false");
   git("add", "-A");
   git("commit", "-qm", "first");
   git("push", "-q", gh.dir("me/report"), "main");
