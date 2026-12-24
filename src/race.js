@@ -236,7 +236,7 @@ bus.on("out", (p) => {
     if (live.includes(p.agent.status)) {
       if (l.state === "running") return;
       halt(l);
-      Object.assign(l, { state: "running", why: "", test: undefined });
+      Object.assign(l, { state: "running", why: "", test: undefined, sum: undefined });
       return save(r);
     }
     if (l.state !== "running" && !(l.state === "ready" && p.agent.status !== "idle")) return;
@@ -427,7 +427,10 @@ export async function keep(id, n) {
     endLeft(l.id);
     const got = await compare(start(r), spot(r, l), repo(r));
     if ((got.files.length || got.dirs.length) && sum(r, l, got) !== l.sum) {
+      const seen = l.sum;
       show(r, l, got);
+      if (!seen) throw new Error(`mun was still listing ${l.name}'s files. Look at them, then press Keep This One.`);
+      l.test = undefined;
       throw new Error(`${l.name}'s files changed after mun showed them to you, so nothing was kept. Look at them again, then press Keep This One.`);
     }
     const { todo, moved } = plan(r, l, got);

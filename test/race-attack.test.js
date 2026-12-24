@@ -12,6 +12,7 @@ process.env.MUN_HOME = path.join(top, ".mun");
 process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
 process.env.MUN_ANTHROPIC_URL = mock.url;
 const { start } = await import("../src/server.js");
+const store = await import("../src/store.js");
 const { compare } = await import("../src/copies.js");
 const server = await start({ port: 0 });
 const win = process.platform === "win32";
@@ -34,6 +35,8 @@ async function until(check) {
 const key = await api("POST", "/api/keys", { provider: "anthropic", label: "mine", secret: "sk-ant-test-race-1122334455" });
 const add = (name) => api("POST", "/api/agents", { keyId: key.id, name, model: "claude-test" });
 const [ada, bo] = [await add("Ada"), await add("Bo")];
+store.addRule(ada.id, { kind: "command", target: "echo ok" });
+store.addRule(bo.id, { kind: "command", target: "echo ok" });
 const find = async (id) => (await api("GET", "/api/state")).races.find((r) => r.id === id);
 const say = [{ tool: "send_message", input: { to: "user", text: "ok" } }];
 const read = (dir, f) => fs.readFileSync(path.join(dir, f), "utf8");
@@ -42,16 +45,16 @@ const put = (dir, f, text) => {
   fs.writeFileSync(path.join(dir, f), text);
 };
 
-async function race(name, items, files, count, set) {
+async function race(name, items, files, count, set, test) {
   const dir = path.join(top, name);
   for (const [f, text] of Object.entries(items)) put(dir, f, text);
   set?.(dir);
   mock.queue.by.Ada = [Object.entries(files).map(([f, content]) => ({ tool: "write_file", input: { path: f, content } })), say];
   mock.queue.by.Bo = [say];
-  const { id } = await api("POST", "/api/races", { job: "x", ids: [ada.id, bo.id], folder: dir });
+  const { id } = await api("POST", "/api/races", { job: "x", ids: [ada.id, bo.id], folder: dir, test });
   const r = await until(async () => {
     const x = await find(id);
-    return x.status === "open" && x.lanes.every((l) => l.state === "done" && l.count !== undefined) && x.lanes[0].count === count && x;
+    return x.status === "open" && x.lanes.every((l) => l.state === "done" && l.count !== undefined) && x.lanes[0].count === count && x.lanes.every((l) => l.sum && (!test || ["pass", "fail"].includes(l.test?.state))) && x;
   });
   return { dir, r, mine: r.lanes[0].folder, keep: () => api("POST", `/api/races/${id}/0/keep`), drop: () => api("POST", `/api/races/${id}/drop`) };
 }
@@ -82,7 +85,8 @@ test("a .git folder under another spelling never lands", async () => {
 });
 
 test("a file that changes after you saw the list doesn't land unseen", async () => {
-  const { dir, r, mine, keep } = await race("late", { "a.txt": "a\n", "package.json": "{}\n" }, { "a.txt": "ada\n" }, 1);
+  const { dir, r, mine, keep } = await race("late", { "a.txt": "a\n", "package.json": "{}\n" }, { "a.txt": "ada\n" }, 1, null, "echo ok");
+  assert.equal(r.lanes[0].test.state, "pass");
   const at = fs.statSync(path.join(mine, "a.txt"));
   put(mine, "a.txt", "bad\n");
   fs.utimesSync(path.join(mine, "a.txt"), at.atime, at.mtime);
@@ -93,6 +97,7 @@ test("a file that changes after you saw the list doesn't land unseen", async () 
   assert.equal(read(dir, "package.json"), "{}\n");
   const now = await find(r.id);
   assert.equal(now.status, "open");
+  assert.equal(now.lanes[0].test, undefined);
   assert.deepEqual(now.lanes[0].files.map((f) => f.path), ["a.txt", "package.json"]);
   assert.equal((await keep()).status, "kept");
   assert.equal(read(dir, "package.json"), "bad\n");
