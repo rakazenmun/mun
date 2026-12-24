@@ -1,7 +1,7 @@
 import { md as mark, shade, mentionAt, mentionList, putMention } from "./md.js";
 import { makeGif } from "./reel.js";
 import { asking, openAsk, closeAsk, focusAsk, bare } from "./ask.js";
-import { askLine, askHtml, freeLine } from "./asks.js";
+import { askLine, askHtml, freeLine, unhide } from "./asks.js";
 import { scoresHtml, shortScore, find as scoreOf } from "./scores.js";
 import * as lines from "./lines.js";
 import { testOn, goalButton, goalLine, testNote, goalEvent, goalBox, goalNote } from "./goal.js";
@@ -2912,7 +2912,7 @@ function showRequest() {
   const was = asking();
   if (was === "sure") return;
   if (was && !app.requests.some((r) => r.id === was)) closeAsk();
-  const r = app.requests[0];
+  const r = app.requests[0] && unhide(app.requests[0]);
   if (asking()) return;
   if (!r || !sheet.hidden) return was && handBack();
   const on = document.activeElement;

@@ -2,6 +2,10 @@ import { md } from "./md.js";
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
+const hidden = /[\0-\x08\x0b-\x1f\x7f-\x9f\xad\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff\u{e0000}-\u{e0fff}]/gu;
+const seen = (s) => String(s ?? "").replace(/\r\n/g, "\n").replace(hidden, (c) => `\\u{${c.codePointAt(0).toString(16)}}`);
+export const unhide = (r) => ({ ...r, target: seen(r.target), detail: seen(r.detail), reason: seen(r.reason) });
+
 export function askLine(r) {
   if (r.kind === "web") return `wants to reach ${r.target}`;
   if (r.test) return "has a copy ready to test";

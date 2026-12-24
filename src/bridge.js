@@ -3,6 +3,7 @@ import * as store from "./store.js";
 import * as agents from "./agent.js";
 import * as broker from "./broker.js";
 import { bus, send, clean } from "./bus.js";
+import { unhide } from "../web/asks.js";
 
 const tgApi = () => process.env.MUN_TELEGRAM_API || "https://api.telegram.org";
 const dcApi = () => process.env.MUN_DISCORD_API || "https://discord.com/api/v10";
@@ -36,10 +37,11 @@ const unseen = "That ask got cut off here, so you can only allow it in mun.";
 const words = { once: "Allowed once", always: "Allowed always", deny: "Denied" };
 const said = (req, choice) => (req?.kind === "plan" ? (choice === "deny" ? "Not yet" : "Go ahead") : words[choice]);
 
-function askText(r) {
+function askText(req) {
+  const r = unhide(req);
   if (r.kind === "plan") return `${r.agent} has a plan and waits for you:\n\n${r.detail}\n\nReply to this message with go ahead or not yet. You can say what to change after not yet.`;
   const what = {
-    web: `wants to reach ${r.target}`,
+    web: `wants to reach ${r.target}${r.detail ? `:\n${r.detail}` : ""}`,
     command: r.test ? `has a copy ready to test:\n${r.target}` : `wants to run a command${r.act ? " on this computer, because its box is still setting up" : ""}:\n${r.target}`,
     mcp: `wants to use ${r.target}:\n${r.detail}`,
     text: `wrote a ${r.target} call in its text:\n${r.detail}`,

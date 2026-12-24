@@ -320,6 +320,12 @@ test("a cut off ask can only be denied from the phone", async () => {
   tgSay("go ahead", tgId("step x"));
   assert.equal((await plan).choice, "once");
 
+  const odd = broker.ask(builder, { kind: "web", target: "odd.example", detail: "https://odd.example/?q=\u202egnp", reason: "look\u200b" });
+  await until(() => sent("/tg/", "odd.example"));
+  assert.match(calls.findLast((c) => c.body.text?.includes("odd.example")).body.text, /wants to reach odd\.example:\nhttps:\/\/odd\.example\/\?q=\\u\{202e\}gnp\n\nReason: look\\u\{200b\}\n/);
+  broker.answer(broker.list().at(-1).id, "deny");
+  await odd;
+
   const short = broker.ask(builder, { kind: "command", target: "echo short one" });
   await until(() => sent("/tg/", "echo short one"));
   assert.equal(calls.findLast((c) => c.body.text?.includes("echo short one")).body.text.includes("cut off"), false);

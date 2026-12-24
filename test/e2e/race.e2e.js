@@ -260,6 +260,22 @@ test("the Race page says what an agent with full access can still reach", async 
   assert.ok(fs.existsSync(path.join(work, "reached.txt")));
 });
 
+test("an ask shows line breaks and characters you can't see", async () => {
+  mock.queue.by.Cy = [[{ tool: "run_command", input: { command: "ls # look\nrm -rf x \u202egnp.txt", reason: "tidy\u200b up" } }], [{ text: "ok" }]];
+  await page.evaluate(async () => {
+    const headers = { "x-mun-token": document.querySelector('meta[name="mun-token"]').content, "content-type": "application/json" };
+    await fetch("/api/chat", { method: "POST", headers, body: JSON.stringify({ to: "Cy", text: "go", project: "main" }) });
+  });
+  const ask = page.frameLocator("#ask").locator(".sheet");
+  await ask.locator("h2", { hasText: "Cy wants to run a command" }).waitFor();
+  const text = await ask.locator("dl").innerText();
+  assert.ok(text.includes("ls # look\nrm -rf x \\u{202e}gnp.txt"), text);
+  assert.ok(text.includes("tidy\\u{200b} up"));
+  await snap("race-10-ask");
+  await ask.locator('[data-c="deny"]').click();
+  await page.locator("#ask").waitFor({ state: "detached" });
+});
+
 test("the page threw no errors", () => {
   assert.deepEqual(errors.filter((e) => !/Failed to load resource/.test(e)), []);
 });
