@@ -1,4 +1,4 @@
-const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", chatgpt: "ChatGPT", claudecode: "Claude Code", codex: "Codex", openrouter: "OpenRouter", lmstudio: "LM Studio" };
+export const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", chatgpt: "ChatGPT", claudecode: "Claude Code", codex: "Codex", openrouter: "OpenRouter", lmstudio: "LM Studio" };
 
 const plan = {
   subscription_sharing_usage_limit_exceeded: ["Your ChatGPT plan's usage limit is reached.", "The limit is shared with ChatGPT and other apps. Check ChatGPT settings → Usage, then send the message again."],
@@ -18,6 +18,13 @@ function parse(err) {
   } catch {
     return null;
   }
+}
+
+export function facts(err) {
+  const info = parse(err);
+  const e = info?.error && typeof info.error === "object" ? info.error : info || {};
+  const code = typeof e.code === "number" ? e.code : 0;
+  return { status: Number(err.status) || code || "", kind: [e.type, e.status, code ? "" : e.code, e.param].filter((x) => typeof x === "string" && x).join(" "), text: String(e.message || (typeof info?.error === "string" && info.error) || err.message || "") };
 }
 
 function delay(err, details) {
@@ -66,6 +73,7 @@ export function explain(err, key, model) {
   const raw = info ? JSON.stringify(info, null, 2) : String(err.message || err);
   const out = (line, fix = "", until = 0) => ({ line, fix, until, raw });
   const lost = (...args) => ({ ...out(...args), lost: true });
+  const odd = (x) => ({ ...x, odd: true });
 
   if (err.code === "signin") return out(err.message);
   if (err.app) return out(err.message, err.fix, err.until);
@@ -79,7 +87,7 @@ export function explain(err, key, model) {
   if (/UND_ERR_HEADERS_TIMEOUT/.test(codes(err)) || err.name === "APIConnectionTimeoutError" || /^Request timed out/i.test(err.message)) return out(`${who} took too long to answer, so mun stopped waiting.`, "Send the message again, or pick a smaller model.");
   if (err.code === "dropped") return out(`${who} stopped partway through ${model}'s reply.`, "It may have run out of memory. Send the message again, or pick a smaller model.");
   if (!status && (/\bterminated\b|other side closed/i.test(said(err)) || /UND_ERR_SOCKET/.test(codes(err)))) return lost(`${who} stopped partway through ${model}'s reply.`, "The connection dropped. Send the message again.");
-  if (!status && /without sending any chunks|stream ended early|Incomplete JSON|Unexpected token|is not valid JSON|Unexpected end of JSON/i.test(err.message)) return (/ended early|any chunks|Incomplete JSON|end of JSON/i.test(err.message) ? lost : out)(`${who} sent a reply mun couldn't read.`, "Send the message again. If it keeps happening, the provider may be having problems.");
+  if (!status && /without sending any chunks|stream ended early|Incomplete JSON|Unexpected token|is not valid JSON|Unexpected end of JSON/i.test(err.message)) return odd((/ended early|any chunks|Incomplete JSON|end of JSON/i.test(err.message) ? lost : out)(`${who} sent a reply mun couldn't read.`, "Send the message again. If it keeps happening, the provider may be having problems."));
   if (/fetch failed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|Connection error/i.test(`${err.message} ${err.cause?.code || ""}`)) {
     if (key.provider === "lmstudio") return out(`LM Studio isn't running at ${key.url.replace(/\/v1$/, "")}.`, "Open LM Studio and start its server in the Developer tab, then send the message again.");
     if (key.provider === "custom") return out(`Couldn't reach ${who}.`, "Check that it's running and that its address is right, then send the message again.");
@@ -123,5 +131,5 @@ export function explain(err, key, model) {
   }
   if (status === 529 || /overloaded/i.test(kind)) return out(`${who} is overloaded right now.`, "Send the message again in a minute.");
   if (status >= 500) return out(`${who} had a server error.`, "Send the message again in a moment.");
-  return out(text.split("\n")[0].slice(0, 300));
+  return odd(out(text.split("\n")[0].slice(0, 300)));
 }

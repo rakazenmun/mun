@@ -20,6 +20,8 @@ import * as pr from "./pr.js";
 import * as jobs from "./jobs.js";
 import { adopt } from "./switch.js";
 import { apps } from "./clis.js";
+import { refused, oopsModel } from "./log.js";
+import { words } from "./hide.js";
 
 const MAX_HOP = 10;
 const MAX_STEPS = 40;
@@ -726,6 +728,7 @@ async function decide(msg, list) {
     const why = explain(err, key, model);
     if (why.until) hold(key, model, why.until);
     entry.raw = clean(why.raw).slice(0, 2000);
+    oopsModel(err, key, model, words(store.chatLog(), members(msg.project).map((r) => [r.data.name, r.data.role])));
     quiet(clean(why.line), clean(why.fix));
   } finally {
     store.addRoute(entry);
@@ -1604,6 +1607,7 @@ export async function wake(r) {
               r.last = `message to ${who(to, pid(r)) === "user" ? "you" : who(to, pid(r))}`;
             } catch (err) {
               addEvent(r, { type: "error", text: clean(disk(err) || err.message) });
+              refused("Message", err);
               log(r, { kind: "error", text: clean(err.message) });
               results.push({ id: call.id, name: call.name, output: clean(err.message), isError: true });
             }
@@ -1700,7 +1704,8 @@ export async function wake(r) {
         why.until = 0;
         why.fix = `It waited for the limit ${MAX_WAITS} times and it's still there, so it stopped. Press Retry or send a message to try again.`;
       }
-      addEvent(r, { type: "error", text: clean(why.line), fix: clean(why.fix), until: why.until, raw: clean(why.raw) });
+      addEvent(r, { type: "error", text: clean(why.line), fix: clean(why.fix), until: why.until, raw: clean(why.raw), ...(why.odd && { odd: true }) });
+      if (!why.until) oopsModel(err, key, r.data.model, words(systemPrompt(r), r.history, r.events, toolsFor(r).map((t) => t.name).filter((n) => !tools.some((t) => t.name === n))));
       log(r, { kind: "error", text: clean(why.line), output: clean(why.raw) });
       if (r.asker === "user" && !why.until && !r.data.race) warn(pid(r), `${r.data.name} stopped. ${clean(why.line)}${why.fix ? ` ${clean(why.fix)}` : ""}`);
       if (why.until) {

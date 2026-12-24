@@ -1,0 +1,132 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { bare, unsaid } from "./hide.js";
+import { facts, names } from "./errors.js";
+import { same } from "./procs.js";
+
+const here = new URL("..", import.meta.url);
+const root = fileURLToPath(here);
+const roots = [here.href, root.replaceAll("\\", "/")];
+const home = process.env.MUN_HOME || path.join(os.homedir(), ".mun");
+const file = path.join(home, "log.txt");
+const mark = path.join(home, "running.json");
+const MAX = 200000;
+const line = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)Z (start|end|box|local|refused|error) (.+)$/;
+
+let clean = bare;
+let last = { text: "", at: 0 };
+let crashed = false;
+
+export const cleanWith = (fn) => (clean = fn);
+
+// log
+export function log(kind, text) {
+  try {
+    const say = clean(text).replace(/[\p{C}\s]+/gu, " ").replaceAll("`", "'").trim().slice(0, 700);
+    if (say === last.text && Date.now() - last.at < 60000) return;
+    last = { text: say, at: Date.now() };
+    fs.mkdirSync(home, { recursive: true, mode: 0o700 });
+    if ((fs.statSync(file, { throwIfNoEntry: false })?.size || 0) > MAX) fs.writeFileSync(file, fs.readFileSync(file, "utf8").slice(-MAX / 2).replace(/^.*\n/, ""), { mode: 0o600 });
+    fs.appendFileSync(file, `${new Date().toISOString().slice(0, 19)}Z ${kind} ${say}\n`, { mode: 0o600 });
+  } catch {}
+}
+
+export function lines() {
+  if (!fs.existsSync(file)) return [];
+  return fs.readFileSync(file, "utf8").split("\n").map((l) => line.exec(l)).filter(Boolean).map(([, at, kind, text]) => ({ at: at.replace("T", " "), kind, text: clean(text) }));
+}
+
+// errors
+function places(stack) {
+  return String(stack || "").split("\n").flatMap((l) => {
+    const at = l.replaceAll("\\", "/");
+    const base = roots.find((r) => at.includes(r));
+    const own = base && /^[\w.@/+-]+:\d+(?::\d+)?/.exec(at.slice(at.indexOf(base) + base.length));
+    if (own) return [own[0]];
+    if (/\/plugins\/[\w-]+\//.test(at)) return ["a plugin"];
+    const page = /https?:\/\/(?:127\.0\.0\.1|localhost):\d+\/([\w-]+\.js)(:\d+(?::\d+)?)/.exec(at);
+    return page && fs.existsSync(path.join(root, "web", page[1])) ? [`web/${page[1]}${page[2]}`] : [];
+  }).slice(0, 5);
+}
+
+function inCode(word, at) {
+  const from = path.join(root, at?.split(":")[0] || "");
+  return !!at?.includes(":") && fs.readFileSync(from, "utf8").includes(`.${word}`);
+}
+
+function said(text, at) {
+  const read = /^Cannot (read|set) properties of (undefined|null)(?: \((?:reading|setting) '([\w$]{1,40})'\))?$/.exec(text);
+  if (read) return `cannot ${read[1]} ${inCode(read[3], at) ? `'${read[3]}'` : "something"} of ${read[2]}`;
+  const own = /^([\w$.]{1,60}) is not (a function|defined|iterable|a constructor)$/.exec(text);
+  if (own && at) return text;
+  return /^(Maximum call stack size exceeded|Invalid array length|Invalid string length|Invalid time value|Assignment to constant variable\.|fetch failed|terminated|Invalid URL)$/.test(text) ? text : "";
+}
+
+export function tell(err) {
+  const at = places(err?.stack);
+  const name = /^[A-Z]\w{1,40}$/.test(err?.name) ? err.name : "Error";
+  const code = [err?.code, err?.cause?.code].find((c) => /^[A-Z][A-Z0-9_]{2,40}$/.test(c)) || "";
+  const call = /^[a-z]+/.exec(err?.syscall || "")?.[0] || "";
+  const own = err?.path && path.dirname(String(err.path)) === home && /^[\w-]+\.\w+$/.test(path.basename(err.path)) ? path.basename(err.path) : "";
+  const all = [name, code, call, own, said(String(err?.message), at[0])].filter(Boolean).join(" ");
+  return at.length ? `${all}, at ${at.join(" < ")}` : all;
+}
+
+export const oops = (what, err) => log("error", `${what}: ${tell(err)}`);
+
+export const refused = (what, err) => log(err.name === "Error" && !err.code ? "refused" : "error", `${what}: ${tell(err)}`);
+
+export function oopsModel(err, key, model, chat) {
+  const who = names[key.provider] || (key.provider === "custom" ? "Custom server" : "Plugin model");
+  const f = facts(err);
+  const pick = names[key.provider] && key.provider !== "lmstudio" && !/^ft:/.test(model) ? model : "";
+  log("error", [`Model: ${who}`, pick, f.status, unsaid(clean(f.kind), chat), f.status ? "" : tell(err), unsaid(clean(f.text), chat)].filter(Boolean).join(" · "));
+}
+
+// runs
+function alive({ pid, at }) {
+  try {
+    process.kill(pid, 0);
+  } catch (err) {
+    if (err.code !== "EPERM") return false;
+  }
+  return same(pid, at);
+}
+
+export function opened(what, app) {
+  const me = { pid: process.pid, at: Date.now() - process.uptime() * 1000, app };
+  const save = (x) => {
+    try {
+      fs.writeFileSync(mark, JSON.stringify(x), { mode: 0o600 });
+    } catch {}
+  };
+  let left = null;
+  try {
+    left = JSON.parse(fs.readFileSync(mark, "utf8"));
+  } catch {}
+  if (left && !alive(left)) {
+    crashed = !!(left.app || left.fatal);
+    log("end", left.fatal ? "mun crashed" : "mun closed without shutting down");
+  }
+  save(me);
+  log("start", what);
+  process.on("uncaughtExceptionMonitor", (err) => {
+    oops("Crash", err);
+    save({ ...me, fatal: true });
+  });
+  process.on("exit", closed);
+}
+
+export function closed(code) {
+  try {
+    if (code || JSON.parse(fs.readFileSync(mark, "utf8")).pid !== process.pid) return;
+    log("end", "mun closed");
+    fs.rmSync(mark);
+  } catch {}
+}
+
+export const sudden = () => crashed;
+export const crash = () => (crashed = true);
+export const forget = () => (crashed = false);

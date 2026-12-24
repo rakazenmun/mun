@@ -8,6 +8,7 @@ import { spawn, execFileSync } from "node:child_process";
 import { home, load as loadJson, save as saveJson, write } from "./store.js";
 import { same } from "./procs.js";
 import { send } from "./bus.js";
+import { log } from "./log.js";
 
 const dir = path.join(home, "ollama");
 const models = path.join(home, "models");
@@ -31,6 +32,7 @@ let starting = null;
 export const info = () => ({ ...state, installed: !!installed(), size: weight });
 
 function set(patch) {
+  if (patch.status && patch.status !== state.status) log(patch.status === "error" ? "error" : "local", `Ollama: ${patch.error || patch.status}`);
   Object.assign(state, patch);
   send({ op: "local", local: info() });
 }

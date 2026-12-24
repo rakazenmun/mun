@@ -6,6 +6,7 @@ import { spawn, execFile, execFileSync } from "node:child_process";
 import * as store from "./store.js";
 import { send } from "./bus.js";
 import { keeper } from "./output.js";
+import { log } from "./log.js";
 
 const LIMIT = 60000;
 const lima = path.join(store.home, "lima");
@@ -35,13 +36,17 @@ function note(kind, text, out = "") {
 export const history = () => journal;
 
 function set(patch) {
-  if (patch.status && patch.status !== state.status) note("step", `Boxes: ${patch.status}${patch.error ? `. ${patch.error}` : ""}`);
+  if (patch.status && patch.status !== state.status) {
+    note("step", `Boxes: ${patch.status}${patch.error ? `. ${patch.error}` : ""}`);
+    log(patch.status === "error" ? "error" : "box", `Boxes: ${patch.error || patch.status}`);
+  }
   Object.assign(state, patch);
   send({ op: "box", box: info() });
 }
 
 function stage(id, now, error = "") {
   if (state.screens[id]?.stage !== now || error) note("screen", `Screen ${id}: ${now}${error ? `. ${error}` : ""}`);
+  if (error) log("error", `Screen: ${error}`);
   set({ screens: { ...state.screens, [id]: { stage: now, error } } });
 }
 
