@@ -10,9 +10,10 @@ const junk = /(?:^|[\\/])(?:__pycache__|\.pytest_cache|\.nyc_output|coverage)(?:
 const parts = ["scripts", "jest", "vitest", "mocha", "ava", "tap", "c8", "nyc"];
 const hash = (data) => crypto.createHash("sha256").update(data).digest("hex");
 
-function pack(folder) {
+export function pack(folder) {
+  const file = path.join(folder, "package.json");
   try {
-    return JSON.parse(fs.readFileSync(path.join(folder, "package.json"), "utf8"));
+    return fs.statSync(file).isFile() ? JSON.parse(fs.readFileSync(file, "utf8")) : null;
   } catch {
     return null;
   }

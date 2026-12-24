@@ -6,7 +6,7 @@ import * as asks from "./asks.js";
 import * as box from "./box.js";
 import * as broker from "./broker.js";
 import { bus, send, clean } from "./bus.js";
-import { scan, compare } from "./checks.js";
+import { scan, compare, pack } from "./checks.js";
 import { gist, alike } from "./output.js";
 import { trial } from "./trial.js";
 
@@ -107,7 +107,7 @@ export function hint(id) {
   if (goals[id]) return goals[id].command;
   const { folder } = agents.get(id).data;
   const has = (f) => fs.existsSync(path.join(folder, f));
-  if (has("package.json") && store.read(path.join(folder, "package.json"), {})?.scripts?.test) return "npm test";
+  if (pack(folder)?.scripts?.test) return "npm test";
   return guesses.find(([f]) => has(f))?.[1] || "";
 }
 
