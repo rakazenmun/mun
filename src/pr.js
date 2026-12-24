@@ -185,7 +185,8 @@ export async function look(agent, into, said = "") {
   const id = store.newId();
   looks.set(agent.id, { id, token, dir, sha, start, files, branch, base, own: own.full_name, head: to === own ? branch : `${own.owner.login}:${branch}`, to: to.full_name, pr: pr?.number });
   return {
-    id, count, commits, files: files.slice(0, 200), total: files.length, past: [...touched].slice(0, 50), yours, branch,
+  const runs = [...new Set([...files.map((f) => f.path), ...touched])].filter((f) => /^\.github\/(workflows|actions)\//i.test(f));
+    id, count, commits, files: files.slice(0, 200), total: files.length, past: [...touched].slice(0, 50), runs: runs.slice(0, 50), yours, branch,
     loose: await loose(agent),
     base: pr?.base.ref || base,
     to: to.full_name,

@@ -528,6 +528,7 @@ function prHtml(p) {
     ${p.past.length ? `<div class="warn">Not in the end result, but still in the commits, so GitHub gets ${p.past.length === 1 ? "it" : "them"} too: ${p.past.map((f) => `<span class="mono">${esc(f)}</span>`).join(", ")}</div>` : ""}
     ${p.loose ? `<div class="warn">${many(p.loose, "changed file")} in ${esc(who)}'s folder ${p.loose === 1 ? "isn't" : "aren't"} committed yet, so ${p.loose === 1 ? "it stays" : "they stay"} here.</div>` : ""}`}
     <div class="err" role="alert" hidden></div>
+    ${p.runs.length ? `<div class="warn">GitHub can run ${p.runs.length === 1 ? "this file" : "these files"} as soon as ${p.runs.length === 1 ? "it's" : "they're"} sent, with the repo's secrets. Read ${p.runs.length === 1 ? "it" : "them"} first: ${p.runs.map((f) => `<span class="mono">${esc(f)}</span>`).join(", ")}</div>` : ""}
     <div class="actions"><button type="button" class="btn" data-act="close">${same ? "Close" : "Cancel"}</button>${same ? `<a class="btn blue" href="${esc(p.pr.url)}" target="_blank" rel="noreferrer">See It on GitHub</a>` : `<button type="button" class="btn blue" data-act="pr-send">${p.pr ? "Add Commits" : "Open Pull Request"}</button>`}</div>
   </form>`;
 }

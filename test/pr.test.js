@@ -125,6 +125,16 @@ test("a file that was added and deleted again is still named, because its commit
   assert.deepEqual([p.count, p.files.map((f) => f.path), p.past], [3, ["b.txt"], [".env"]]);
 });
 
+test("files that GitHub runs are named, even past the 200 it lists", async () => {
+  const s = await setup({ work: false });
+  await s.go([{ tool: "write_file", input: { path: ".github/workflows/z.yml", content: "on: push\n" } }], [{ tool: "write_file", input: { path: ".github/notes.md", content: "x\n" } }], [{ text: "ok" }]);
+  for (let i = 0; i < 205; i++) fs.writeFileSync(path.join(s.agent.folder, `.a${i}`), "x");
+  await s.go([{ tool: "write_file", input: { path: ".github/actions/y/action.yml", content: "name: y\n" } }], [{ text: "ok" }]);
+  const p = await s.look();
+  assert.equal(p.files.some((f) => /^\.github/.test(f.path)), false);
+  assert.deepEqual(p.runs, [".github/actions/y/action.yml", ".github/workflows/z.yml"]);
+});
+
 test("your own commits that aren't on GitHub yet are counted out loud", async () => {
   const s = await setup({ work: false });
   await api("DELETE", `/api/agents/${s.agent.id}`);
