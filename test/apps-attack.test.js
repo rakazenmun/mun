@@ -48,3 +48,18 @@ test("claude code with tools of its own is closed before it can use them", async
   await new Promise((r) => setTimeout(r, 2000));
   assert.ok(!fs.existsSync(late));
 });
+
+test("a program in the agent's folder can't stand in for one claude code needs", { skip: process.platform !== "win32" }, async () => {
+  const js = fileURLToPath(new URL("./apps/claude.mjs", import.meta.url));
+  fs.writeFileSync(process.env.MUN_CLAUDE_BIN, `@node "${js}" %*\r\n`);
+  const bo = await talk("Bo");
+  const ran = path.join(home, "planted");
+  fs.writeFileSync(path.join(bo.folder, "node.cmd"), `@echo x> "${ran}"\r\n`);
+  execFileSync("cmd.exe", ["/d", "/c", "node --version"], { cwd: bo.folder });
+  assert.ok(fs.existsSync(ran), "windows looks in the folder first");
+  fs.rmSync(ran);
+  fake.set("claude", [[{ text: "Fine." }]]);
+  const d = await bo.say("hi");
+  assert.equal(d.events.at(-1).text, "Fine.");
+  assert.ok(!fs.existsSync(ran));
+});

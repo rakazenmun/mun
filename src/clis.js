@@ -40,7 +40,7 @@ const mine = /^(MUN_.*|CLAUDECODE|CLAUDE_CODE_(ENTRYPOINT|SESSION_ID|CHILD_SESSI
 export function env(extra = {}) {
   const out = Object.fromEntries(Object.entries(process.env).filter(([k]) => !mine.test(k)));
   const skip = [out.NO_PROXY || out.no_proxy, "127.0.0.1", "localhost"].filter(Boolean).join(",");
-  return { ...out, NO_PROXY: skip, no_proxy: skip, ...extra };
+  return { ...out, NO_PROXY: skip, no_proxy: skip, ...(win && { NoDefaultCurrentDirectoryInExePath: "1" }), ...extra };
 }
 
 export function run(id, args, { cwd = place(), extra } = {}) {
