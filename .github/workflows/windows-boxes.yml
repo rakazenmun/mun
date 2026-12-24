@@ -4,12 +4,16 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      commit:
+        description: "Commit to check"
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
-  group: windows-boxes-${{ github.ref }}
+  group: windows-boxes-${{ github.event_name == 'push' && github.ref || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -21,6 +25,8 @@ jobs:
       MUN_DAY12_BOXES: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -33,9 +39,13 @@ jobs:
           $j = Start-Job { wsl.exe --status 2>&1 | Out-String; wsl.exe -l -v 2>&1 | Out-String }
           if (Wait-Job $j -Timeout 60) { (Receive-Job $j) -replace "`0", "" } else { "wsl did not answer in 60s" }
           foreach ($f in "Microsoft-Windows-Subsystem-Linux", "VirtualMachinePlatform") { Get-WindowsOptionalFeature -Online -FeatureName $f | Format-Table FeatureName, State }
-      - run: npm run test:day-12
+      - run: git fetch -q --depth 1 origin main && git show FETCH_HEAD:test/windows/watch.mjs > watch.mjs
+        shell: bash
+      - run: node watch.mjs 15 --test-reporter=tap test/windows/day-12.e2e.js
+        timeout-minutes: 18
       - name: What the boxes said
         if: failure()
+        timeout-minutes: 3
         shell: pwsh
         run: |
           wsl.exe -d Ubuntu -u root -- podman ps -a
