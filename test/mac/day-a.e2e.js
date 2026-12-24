@@ -136,7 +136,7 @@ test("1.5 Try one agent now starts Ada on the ChatGPT key", async () => {
   await go("#/agents");
   const quick = page.locator('form.quick[data-form="try"]');
   await quick.locator('select[name="keyId"]').selectOption({ label: "ben@example.com · ChatGPT" });
-  await quick.locator("button").click();
+  await quick.locator("button.blue").click();
   await page.waitForURL(/#\/agent\/\w+$/);
   ada = page.url().split("/").at(-1);
   await page.locator("main h1", { hasText: "Ada" }).waitFor();

@@ -98,7 +98,7 @@ test.before(async () => {
   await page.waitForLoadState("domcontentloaded");
   ask = page.frameLocator("#ask");
   await page.locator('form.quick[data-form="try"] select[name="keyId"] option[value="test"]').waitFor({ state: "attached" });
-  await page.locator('form.quick[data-form="try"] button').click();
+  await page.locator('form.quick[data-form="try"] button.blue').click();
   await page.waitForURL(/#\/agent\/\w+$/);
   ada = page.url().split("/").at(-1);
 });

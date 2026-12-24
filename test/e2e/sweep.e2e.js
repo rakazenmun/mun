@@ -85,7 +85,7 @@ test.after(async () => {
 test("every page and its buttons work on a fresh install", async () => {
   const quick = page.locator('form.quick[data-form="try"]');
   await quick.locator('select[name="keyId"] option[value="test"]').waitFor({ state: "attached" });
-  await quick.locator("button").click();
+  await quick.locator("button.blue").click();
   await page.waitForURL(/#\/agent\/\w+$/);
   ada = page.url().split("/").at(-1);
   await page.locator(".composer textarea").fill("hello");

@@ -64,7 +64,7 @@ test("first run starts a free agent from the empty Agents page", async () => {
   await quick.waitFor();
   await quick.locator('select[name="keyId"] option[value="test"]').waitFor({ state: "attached" });
   await snap("1-first-run");
-  await quick.locator("button").click();
+  await quick.locator("button.blue").click();
   await page.waitForURL(/#\/agent\/\w+$/);
   ada = page.url().split("/").at(-1);
   await page.locator("main h1", { hasText: "Ada" }).waitFor();

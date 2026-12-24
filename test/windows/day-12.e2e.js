@@ -172,7 +172,7 @@ test("12.2 sign in with ChatGPT, then Ada writes a file in a subfolder", { skip:
   await go("#/agents");
   const quick = page.locator('form.quick[data-form="try"]');
   await quick.locator('select[name="keyId"]').selectOption({ label: "ben@example.com · ChatGPT" });
-  await quick.locator("button").click();
+  await quick.locator("button.blue").click();
   await page.waitForURL(/#\/agent\/\w+$/);
   ada = page.url().split("/").at(-1);
 

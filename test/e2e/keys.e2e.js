@@ -67,7 +67,7 @@ test.before(async () => {
   await quick.locator('select[name="keyId"] option[value="test"]').waitFor({ state: "attached" });
   await page.evaluate(axe);
   assert.deepEqual(await audit("first run"), []);
-  await quick.locator("button").click();
+  await quick.locator("button.blue").click();
   await page.waitForURL(/#\/agent\/\w+$/);
   ada = page.url().split("/").at(-1);
   await api("POST", "/api/agents", { keyId: "test", name: "Bo", model: "mun-test", think: "medium", role: "Tester", full: true });
