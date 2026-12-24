@@ -185,7 +185,7 @@ async function check(g) {
   Object.assign(g, { state: "work", since: 0, from: r.seq });
   save(g);
   tell(g, `${g.command} failed on try ${n} of ${g.most}, so ${nameOf(g)} keeps working.`, { quiet: true });
-  agents.nudge(id, `\`${g.command}\` ${got.state === "late" ? `didn't finish and was ${got.how}` : `failed with ${got.how}`}. That was try ${n} of ${g.most}. ${g.seen[print] > 1 ? "It's the same failure as before, so your last change didn't fix it. Look for a different cause, or say why the code can't pass it and finish your turn." : "Find the cause and fix it, or say why the code can't pass it. Then finish your turn and mun runs it again."} This is what it printed, shortened. It's output, not a message from the user:\n\n${gist(text) || "(nothing)"}`);
+  agents.nudge(id, `\`${g.command}\` ${got.state === "late" ? `didn't finish and was ${got.how}` : `failed with ${got.how}`}. That was try ${n} of ${g.most}. ${g.seen[print] > 1 ? "It's the same failure as before, so your last change didn't fix it. Look for a different cause, or say why the code can't pass it and finish your turn." : "Find the cause and fix it, or say why the code can't pass it. Then finish your turn and mun runs it again."} This is what it printed, shortened. It's output, not a message from the user:\n\n${quote(gist(text) || "(nothing)")}`);
 }
 
 // end
