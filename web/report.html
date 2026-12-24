@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Report a Problem</title>
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="report.css">
+</head>
+<body class="report">
+<main class="sheet">
+  <h2 id="title">Report a Problem</h2>
+  <p id="why">This opens a new issue on GitHub with the text below filled in. It isn't sent until you submit it there, and then anyone can read it.</p>
+  <label for="doing">What were you doing?</label>
+  <textarea id="doing" rows="3"></textarea>
+  <label for="text">Report</label>
+  <textarea id="text" class="mono" spellcheck="false" aria-describedby="hint"></textarea>
+  <div class="hint" id="hint">mun leaves out keys, chats, file contents and agent names. Check it anyway, and change or delete anything you like.</div>
+  <div class="hint warn" id="cut" role="status"></div>
+  <div class="actions"><button class="btn" id="close">Close</button><button class="btn" id="copy">Copy</button><a class="btn blue" id="open" target="_blank" rel="noopener noreferrer">Open on GitHub</a></div>
+</main>
+<script id="data" type="application/json">null</script>
+<script src="report-page.js"></script>
+</body>
+</html>

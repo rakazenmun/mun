@@ -17,6 +17,8 @@ import * as plugins from "./plugins.js";
 import * as mcp from "./mcp.js";
 import * as team from "./team.js";
 import * as share from "./share.js";
+import { page as reportPage } from "./report.js";
+import { oops, refused, opened, sudden, forget } from "./log.js";
 import * as debate from "./debate.js";
 import * as race from "./race.js";
 import * as jobs from "./jobs.js";
@@ -95,6 +97,7 @@ const best = (list) => good.find((m) => list.includes(m)) || "";
 
 export function start({ port = 4747 } = {}) {
   const token = crypto.randomBytes(24).toString("hex");
+  opened(`mun ${version} on ${process.platform} ${process.arch}`, !!process.versions.electron);
   sweep();
   agents.boot();
   race.boot();
@@ -153,6 +156,7 @@ export function start({ port = 4747 } = {}) {
       local: local.info(),
       demo: demo.info(),
       python: demo.python(),
+      sudden: sudden(),
       clis: clis.list(),
       box: box.info(),
       mcp: mcp.list(),
@@ -161,6 +165,8 @@ export function start({ port = 4747 } = {}) {
       goals: goal.all(),
       ...rules.view(),
     })],
+    ["POST", /^\/api\/oops$/, ({ name, message, stack }) => (oops("Page", { name, message, stack }), {})],
+    ["DELETE", /^\/api\/oops$/, () => (forget(), {})],
     ["GET", /^\/api\/rules$/, () => ({ ...rules.view(), allowed: Object.fromEntries(agents.all().map((a) => [a.id, store.rulesFor(a.id)])) })],
     ["POST", /^\/api\/rules$/, (b) => rules.add(b)],
     ["DELETE", /^\/api\/rules\/(\w+)$/, (b, id) => (rules.remove(id), {})],
@@ -520,6 +526,12 @@ export function start({ port = 4747 } = {}) {
       );
     }
 
+    if (url.pathname === "/report" && req.method === "GET") {
+      if (url.searchParams.get("token") !== token) return json(res, 401, { error: "Reload the page." });
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox" });
+      return res.end(reportPage(version));
+    }
+
     const signed = (req.headers.cookie || "").split(/;\s*/).includes(`mun=${token}`);
     const pf = url.pathname.match(/^\/plugins\/([\w-]+)\/(.+)$/);
     if (pf && req.method === "GET") {
@@ -550,6 +562,7 @@ export function start({ port = 4747 } = {}) {
         const out = await route[2](b, ...url.pathname.match(route[1]).slice(1));
         return json(res, 200, out ?? {});
       } catch (err) {
+        refused(`${req.method} ${route[1].source.replace(/\\|[\^$]/g, "").replace(/\([^)]*\)/g, "*")}`, err);
         return json(res, 400, { error: clean(disk(err) || err.message) });
       }
     }
