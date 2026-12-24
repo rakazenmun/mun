@@ -2,6 +2,7 @@ import fs from "node:fs";
 import * as store from "./store.js";
 import * as agents from "./agent.js";
 import * as git from "./git.js";
+import * as goal from "./goal.js";
 import { hub, signed, remotes } from "./pr.js";
 import { quoteIssue, talkText, line } from "./trigger.js";
 
@@ -87,10 +88,11 @@ async function nameFor(repo, number, project) {
   }
 }
 
-export async function start({ id, folder, keyId, model, old, project }) {
+export async function start({ id, folder, keyId, model, old, project, command, tries }) {
   const p = looks.get(id);
   if (!p) throw new Error("mun lost track of this issue. Close this and paste the link again.");
   if (!String(folder || "").trim()) throw new Error(`Pick the folder where you cloned ${p.repo}.`);
+  const test = !!String(command || "").trim() && goal.read(command, tries);
   looks.delete(id);
   try {
     const repo = await git.find(folder);
@@ -105,7 +107,9 @@ export async function start({ id, folder, keyId, model, old, project }) {
       agents.remove(a.id);
       throw err;
     });
-    agents.post({ from: "user", to: a.name, text: `${job}\n\n${p.text}`, project });
+    const text = `${job}\n\n${p.text}`;
+    if (test) await goal.start(a.id, { text, command, tries });
+    else agents.post({ from: "user", to: a.name, text, project });
     return out;
   } catch (err) {
     looks.set(id, p);

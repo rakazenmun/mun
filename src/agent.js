@@ -99,7 +99,7 @@ function recover(r) {
     persist(r, e);
   }
   const mark = path.join(r.dir, "working");
-  if (!fs.existsSync(mark) && !cut.length) return;
+  if (!fs.existsSync(mark) && cut.every((e) => e.name === "test")) return;
   fs.rmSync(mark, { force: true });
   if (r.paused) return (r.again = true);
   addEvent(r, { type: "error", text: `mun closed while ${r.data.name} was working. Press Retry to pick up where it stopped.` });
@@ -126,7 +126,9 @@ function members(p) {
   return [...runners.values()].filter((x) => pid(x) === p);
 }
 
-const crew = (p) => [...runners.values()].filter((x) => pid(payer(x)) === p);
+const spenders = (p) => [...runners.values()].filter((x) => pid(payer(x)) === p);
+
+export const crew = (r) => members(pid(r));
 
 function lead(p) {
   const all = members(p);
@@ -173,7 +175,7 @@ function persist(r, ev) {
   safe(() => fs.appendFileSync(path.join(r.dir, "events.jsonl"), JSON.stringify(keep) + "\n"));
 }
 
-function addEvent(r, ev, open = false) {
+export function addEvent(r, ev, open = false) {
   ev.n = ++r.seq;
   ev.at = Date.now();
   ev.agentId = r.data.id;
@@ -187,13 +189,13 @@ function addEvent(r, ev, open = false) {
   return ev;
 }
 
-function updateEvent(r, ev, done = true) {
+export function updateEvent(r, ev, done = true) {
   if (!r.events.includes(ev)) return;
   send({ op: "event", event: ev });
   if (done) persist(r, ev);
 }
 
-function log(r, entry) {
+export function log(r, entry) {
   const line = { at: Date.now(), ...entry };
   if (line.text?.length > 2000) line.text = line.text.slice(0, 2000) + "…";
   if (line.output?.length > 600) line.output = line.output.slice(0, 600) + "…";
@@ -410,7 +412,7 @@ function block(r, why) {
 }
 
 export function unblock(p) {
-  for (const r of crew(p)) if (r.status === "budget" && !over(payer(r))) {
+  for (const r of spenders(p)) if (r.status === "budget" && !over(payer(r))) {
     setStatus(r, "idle");
     if (due(r) || r.again) wake(r);
   }
@@ -486,7 +488,16 @@ export function tell(id, text, extra = {}) {
   return at;
 }
 
-export function post({ from, to, text, hop = 0, room = false, files = [], project = "main", task, all: each = false, re, trail, typed, marks }) {
+// a failed test comes back as mun's line, so nobody mistakes what it printed for the user's words
+export function nudge(id, text) {
+  const r = runners.get(id);
+  r.waits = 0;
+  r.inbox.push({ id: store.newId(), from: "mun", to: r.data.name, text, hop: 0, at: Date.now(), room: false, project: pid(r), answer: ["user"] });
+  saveInbox(r);
+  wake(r);
+}
+
+export function post({ from, to, text, hop = 0, room = false, files = [], project = "main", task, all: each = false, re, trail, typed, marks, test }) {
   const target = who(to, project);
   if (!target) return null;
   if (target === from && !["user", "everyone"].includes(target)) return null;
@@ -501,6 +512,7 @@ export function post({ from, to, text, hop = 0, room = false, files = [], projec
   if (re) msg.re = re;
   if (typed) msg.typed = true;
   if (marks) msg.marks = marks;
+  if (test) msg.test = test;
   if (files.length) msg.files = files.map((f) => ({ id: f.id, name: f.name, type: f.type, size: f.size, image: f.image }));
   if (task) msg.task = task;
   if (trail) Object.assign(msg, trail);
@@ -573,7 +585,7 @@ function deliver(r, msg, quiet = false) {
   }
   r.inbox.push({ ...msg, files });
   saveInbox(r);
-  addEvent(r, { type: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text, files, msg: msg.id, ...(msg.debate && { debate: msg.debate }), ...(msg.marks && { marks: msg.marks }) });
+  addEvent(r, { type: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text, files, msg: msg.id, ...(msg.debate && { debate: msg.debate }), ...(msg.marks && { marks: msg.marks }), ...(msg.test && { test: msg.test.command }) });
   log(r, { kind: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text });
   for (const f of files) log(r, { kind: "file", text: `${f.name} (${size(f.size)}) from ${msg.from === "user" ? "you" : msg.from}`, output: f.path ? `Saved at ${path.join(r.data.folder, f.path)}` : "Shown to the model as an image." });
   if (files.length) send({ op: "files", agentId: r.data.id });
@@ -588,8 +600,8 @@ function deliver(r, msg, quiet = false) {
 // router
 let routing = Promise.resolve();
 
-function warn(project, text) {
-  const msg = { id: store.newId(), from: "mun", to: "user", text, hop: 0, at: Date.now(), room: false, project };
+export function warn(project, text, extra = {}) {
+  const msg = { id: store.newId(), from: "mun", to: "user", text, hop: 0, at: Date.now(), room: false, project, ...extra };
   safe(() => store.pushChat(msg));
   send({ op: "chat", msg });
 }
@@ -749,9 +761,10 @@ function inboxText(r) {
   const now = roster(r);
   r.room ||= r.inbox.some((m) => m.room);
   const local = ["ollama", "test", "codex", ...chats].includes(store.getKey(r.data.keyId)?.provider);
-  const lines = r.inbox.map((m) => [`[chat] ${m.from === "user" ? "user" : m.from} to ${m.all || m.to === r.data.name ? "you" : m.to}: ${indent(m.text)}`, ...(m.files || []).map((f) => `[attached] ${f.name} (${size(f.size)}) ${f.path ? `saved at ${f.path}${f.type === "application/pdf" && !local ? ", also shown to you" : docs.isDoc(f.name) ? ", read_file gives its text" : ""}` : "image, shown to you"}`)].join("\n"));
+  const lines = r.inbox.map((m) => m.from === "mun" ? `[test] ${indent(m.text)}` : [`[chat] ${m.from === "user" ? "user" : m.from} to ${m.all || m.to === r.data.name ? "you" : m.to}: ${indent(m.text)}`, ...(m.files || []).map((f) => `[attached] ${f.name} (${size(f.size)}) ${f.path ? `saved at ${f.path}${f.type === "application/pdf" && !local ? ", also shown to you" : docs.isDoc(f.name) ? ", read_file gives its text" : ""}` : "image, shown to you"}`), ...(m.test ? [`[test] ${m.test.note}`] : [])].join("\n"));
   const images = r.inbox.flatMap((m) => m.files || []).filter((f) => f.image || (f.type === "application/pdf" && !local)).map((f) => ({ type: f.type, name: f.name, data: fs.readFileSync(store.getUpload(f.id).file).toString("base64") }));
-  const end = r.inbox.at(-1);
+  const last = r.inbox.at(-1);
+  const end = last.from === "mun" ? { ...last, from: "user" } : last;
   // the others still see a reply to the user after an everyone message and it skips a router call that mostly picks no one
   r.back = end.to === "everyone" && end.from !== "user" ? "everyone" : end.from;
   r.asker = end.from;
@@ -1742,13 +1755,14 @@ export async function rewind(id, n, text) {
   saveHistory(r);
   log(r, { kind: "note", text: "You edited a message, so the chat went back to it." });
   send({ op: "cleared", agentId: id });
-  r.inbox = mark.msgs.slice(0, mark.msgs.findIndex((m) => m.id === ev.msg));
+  const old = mark.msgs.find((m) => m.id === ev.msg);
+  r.inbox = mark.msgs.slice(0, mark.msgs.indexOf(old));
   saveInbox(r);
-  const msg = { id: store.newId(), from: "user", to: ev.to, text: String(text).trim(), hop: 0, at: Date.now(), room: ev.to === "everyone", typed: mark.msgs.find((m) => m.id === ev.msg).typed, project: pid(r), files: ev.files || [] };
+  const msg = { id: store.newId(), from: "user", to: ev.to, text: String(text).trim(), hop: 0, at: Date.now(), room: ev.to === "everyone", typed: old.typed, ...(old.test && { test: old.test }), project: pid(r), files: ev.files || [] };
   store.pushChat(msg);
   send({ op: "chat", msg });
   deliver(r, msg);
-  return {};
+  return msg.id;
 }
 
 export function stop(id) {
@@ -1768,6 +1782,7 @@ export function stop(id) {
   endLeft(id);
   broker.dropFor(id);
   if (!r.running) setStatus(r, "idle");
+  send({ op: "stopped", agentId: id });
 }
 
 export function create(input) {
@@ -1877,7 +1892,7 @@ export function dropProject(id) {
 }
 
 export function every(p, act) {
-  for (const r of crew(p)) {
+  for (const r of spenders(p)) {
     if (act === "pause" && (r.running || r.inbox.length)) pause(r.data.id);
     if (act === "resume" && r.paused) resume(r.data.id);
     if (act === "stop") stop(r.data.id);

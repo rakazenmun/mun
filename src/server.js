@@ -21,6 +21,7 @@ import * as debate from "./debate.js";
 import * as race from "./race.js";
 import * as jobs from "./jobs.js";
 import * as scores from "./scores.js";
+import * as goal from "./goal.js";
 import * as local from "./local.js";
 import * as box from "./box.js";
 import * as demo from "./demo.js";
@@ -98,6 +99,7 @@ export function start({ port = 4747 } = {}) {
   agents.boot();
   race.boot();
   jobs.boot(store.listAgents().map((a) => agents.get(a.id)), race.all());
+  goal.boot();
   local.boot();
   demo.boot();
   box.boot();
@@ -156,6 +158,7 @@ export function start({ port = 4747 } = {}) {
       mcp: mcp.list(),
       debates: debate.all(),
       races: race.all(),
+      goals: goal.all(),
       ...rules.view(),
     })],
     ["GET", /^\/api\/rules$/, () => ({ ...rules.view(), allowed: Object.fromEntries(agents.all().map((a) => [a.id, store.rulesFor(a.id)])) })],
@@ -339,7 +342,7 @@ export function start({ port = 4747 } = {}) {
     ["GET", /^\/api\/agents\/(\w+)$/, (b, id) => {
       const r = agents.get(id);
       if (!r) throw new Error("No such agent.");
-      return { agent: agents.summary(r), events: r.events, files: tree(r.data.folder), rules: store.rulesFor(id), spend: r.spend, notes: agents.notes(r), schedules: schedule.forAgent(id), triggers: trigger.forAgent(id) };
+      return { agent: agents.summary(r), events: r.events, files: tree(r.data.folder), rules: store.rulesFor(id), spend: r.spend, notes: agents.notes(r), command: goal.hint(id), schedules: schedule.forAgent(id), triggers: trigger.forAgent(id) };
     }],
     ["GET", /^\/api\/agents\/(\w+)\/files$/, (b, id) => {
       const r = agents.get(id);
@@ -417,7 +420,9 @@ export function start({ port = 4747 } = {}) {
     }],
     ["DELETE", /^\/api\/agents\/(\w+)$/, (b, id) => (agents.remove(id), {})],
     ["POST", /^\/api\/agents\/(\w+)\/stop$/, (b, id) => (agents.stop(id), {})],
-    ["POST", /^\/api\/agents\/(\w+)\/rewind$/, (b, id) => agents.rewind(id, Number(b.n), b.text)],
+    ["POST", /^\/api\/agents\/(\w+)\/rewind$/, (b, id) => goal.rewind(id, Number(b.n), b.text)],
+    ["POST", /^\/api\/agents\/(\w+)\/goal$/, (b, id) => goal.start(id, { ...b, files: (b.files || []).map((f) => store.getUpload(f)).filter(Boolean), typed: true })],
+    ["POST", /^\/api\/agents\/(\w+)\/goal\/again$/, (b, id) => goal.again(id)],
     ["POST", /^\/api\/agents\/(\w+)\/retry$/, (b, id) => (agents.retry(id), {})],
     ["POST", /^\/api\/agents\/(\w+)\/pause$/, (b, id) => (agents.pause(id), {})],
     ["POST", /^\/api\/agents\/(\w+)\/screen\/control$/, (b, id) => (agents.control(id, b.on === true), {})],

@@ -1,0 +1,276 @@
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import * as store from "./store.js";
+import * as agents from "./agent.js";
+import * as asks from "./asks.js";
+import * as box from "./box.js";
+import * as broker from "./broker.js";
+import { bus, send, clean } from "./bus.js";
+import { scan, compare } from "./checks.js";
+import { gist, alike } from "./output.js";
+import { trial } from "./trial.js";
+
+const TRIES = 5;
+const MOST = 30;
+const SAME = 3;
+const KEEP = 1000;
+const root = path.join(fs.realpathSync(store.home), "tests");
+const goals = store.load("goals.json", {});
+const past = store.load("tests.json", []);
+const tests = new Map();
+const testing = ["ask", "line", "running"];
+const open = ["work", "wait", "hold", ...testing];
+
+const many = (n, what, more = `${what}s`) => `${n} ${n === 1 ? what : more}`;
+const nameOf = (g) => agents.get(g.agentId).data.name;
+const isOn = (g) => !!g && open.includes(g.state);
+
+function view(g) {
+  const { base, mark, last, seen, spent, job, ...rest } = g;
+  return rest;
+}
+
+export const all = () => Object.values(goals).map(view);
+export const results = () => past;
+
+function save(g) {
+  store.save("goals.json", goals);
+  if (g) send({ op: "goal", goal: view(g) });
+}
+
+// start
+export function read(command, tries) {
+  const text = String(command || "").trim();
+  if (!text) throw new Error("Write the test command first, like npm test.");
+  if (text.length > 1000) throw new Error("Keep the test command under 1,000 characters.");
+  const most = Number(tries || TRIES);
+  if (!Number.isInteger(most) || most < 1 || most > MOST) throw new Error(`Pick 1 to ${MOST} tries.`);
+  return { command: text, most };
+}
+
+const intro = (g) => `When you finish your turn, mun runs \`${g.command}\` on a copy of your folder. If it fails, you get what it printed and go on, up to ${many(g.most, "try", "tries")}. Fix the code, not the test, unless the user asked you to change the test.`;
+
+function begin(r, { command, most }, job, base, mark) {
+  if (isOn(goals[r.data.id])) halt(goals[r.data.id]);
+  const g = { id: store.newId(), agentId: r.data.id, command, most, try: 0, state: "work", why: "", at: Date.now(), files: [], job: job.slice(0, 200), base, mark, last: "", seen: {}, spent: { ...r.spend.total } };
+  goals[r.data.id] = g;
+  return g;
+}
+
+export async function start(id, { text, files = [], command, tries, typed }) {
+  const r = agents.get(id);
+  if (!r || r.data.race) throw new Error("No such agent.");
+  const set = read(command, tries);
+  const job = String(text || "").trim();
+  if (!job) throw new Error("Write the job first.");
+  const { checks, mark } = await scan(r.data.folder, set.command);
+  const g = begin(r, set, job, checks, mark);
+  g.msg = agents.post({ from: "user", to: r.data.name, text: job, files, typed, project: r.data.project || "main", test: { command: g.command, note: intro(g) } }).id;
+  g.from = r.seq;
+  save(g);
+  return view(g);
+}
+
+export async function rewind(id, n, text) {
+  const g = goals[id];
+  const own = g && agents.get(id).events.find((e) => e.n === n)?.msg === g.msg;
+  if (own) {
+    halt(g);
+    g.state = "stop";
+  }
+  const msg = await agents.rewind(id, n, text);
+  if (!own) return;
+  const now = begin(agents.get(id), g, text, g.base, g.mark);
+  Object.assign(now, { msg, from: agents.get(id).seq });
+  save(now);
+}
+
+export function again(id) {
+  const g = goals[id];
+  if (!g || !(g.state === "stop" || g.state === "hold")) throw new Error("There's nothing to go on with.");
+  if (agents.get(id).running) throw new Error(`${nameOf(g)} is working on something else. Wait until it's done.`);
+  Object.assign(g, { try: 0, seen: {}, last: "", why: "", end: 0, n: 0, from: agents.get(id).seq });
+  check(g);
+}
+
+// a first guess at the command, for the form
+const guesses = [
+  ["Cargo.toml", "cargo test"],
+  ["go.mod", "go test ./..."],
+  ["pytest.ini", "python3 -m pytest"],
+  ["conftest.py", "python3 -m pytest"],
+  ["pyproject.toml", "python3 -m pytest"],
+  ["Gemfile", "bundle exec rake test"],
+];
+
+export function hint(id) {
+  if (goals[id]) return goals[id].command;
+  const { folder } = agents.get(id).data;
+  const has = (f) => fs.existsSync(path.join(folder, f));
+  if (has("package.json") && store.read(path.join(folder, "package.json"), {})?.scripts?.test) return "npm test";
+  return guesses.find(([f]) => has(f))?.[1] || "";
+}
+
+// test
+function halt(g) {
+  tests.get(g.agentId)?.abort();
+  tests.delete(g.agentId);
+  if (g.state === "ask") broker.dropFor(g.agentId);
+}
+
+async function check(g) {
+  const id = g.agentId;
+  const r = agents.get(id);
+  const stop = new AbortController();
+  halt(g);
+  tests.set(id, stop);
+  const { signal } = stop;
+  const inside = box.on() && !r.data.full;
+  const n = g.try + 1;
+  const ev = agents.addEvent(r, { type: "tool", name: "test", label: g.command, status: "running", try: n, most: g.most });
+  const set = (state, status, more = {}) => {
+    if (signal.aborted) return;
+    Object.assign(g, { state, since: 0 }, more);
+    ev.status = status;
+    agents.updateEvent(r, ev, false);
+    save(g);
+  };
+  const over = (status, note, output) => {
+    if (agents.get(id) !== r) return;
+    Object.assign(ev, { status, note, output, end: Date.now() });
+    agents.updateEvent(r, ev);
+    agents.log(r, { kind: "tool", tool: "test", target: g.command, status, output: output || note });
+  };
+  let got;
+  let now;
+  try {
+    if (!inside && !r.data.full && !broker.allowed(r.data, "command", g.command)) {
+      set("ask", "waiting");
+      const req = { kind: "command", target: g.command, test: true };
+      const { choice } = await broker.ask(r.data, req);
+      agents.log(r, { ...asks.entry(req), n: ev.n, answer: asks.verdict(req, choice, signal.aborted) });
+      if (!signal.aborted && choice === "deny") {
+        over("denied", "not allowed");
+        return finish(g, "You didn't allow the test.");
+      }
+    }
+    set("line", "running");
+    got = await trial(r.data, g.command, inside, path.join(root, g.id, path.basename(r.data.folder)), signal, (since) => set("running", "running", { since }));
+    if (!signal.aborted) now = await scan(r.data.folder, g.command, g.base);
+  } catch (err) {
+    if (signal.aborted) return over("stopped", "stopped");
+    over("failed", "didn't run", clean(err.message));
+    return finish(g, `The test couldn't run. ${clean(err.message)}`);
+  }
+  if (signal.aborted) return over("stopped", "stopped");
+  tests.delete(id);
+  const text = clean(got.out);
+  Object.assign(g, { try: n, files: compare(g.base, now.checks) });
+  over(got.state === "pass" ? "done" : "failed", { pass: "passed", fail: "failed", late: "took too long" }[got.state], text.trim() || "It printed nothing.");
+  if (got.state === "pass") return finish(g);
+  const print = alike(text);
+  const still = print === g.last && now.mark === g.mark;
+  g.seen[print] = (g.seen[print] || 0) + 1;
+  Object.assign(g, { last: print, mark: now.mark });
+  if (n >= g.most) return finish(g, `It still fails after ${many(n, "try", "tries")}.`);
+  if (still) return finish(g, "It failed the same way again and no files had changed.");
+  if (g.seen[print] >= SAME) return finish(g, `It failed the same way ${SAME} times.`);
+  Object.assign(g, { state: "work", since: 0, from: r.seq });
+  save(g);
+  tell(g, `${g.command} failed on try ${n} of ${g.most}, so ${nameOf(g)} keeps working.`, true);
+  agents.nudge(id, `\`${g.command}\` ${got.state === "late" ? `didn't finish and was ${got.how}` : `failed with ${got.how}`}. That was try ${n} of ${g.most}. ${g.seen[print] > 1 ? "It's the same failure as before, so your last change didn't fix it. Look for a different cause." : "Find the cause, fix it, then finish your turn and mun runs it again."} This is what it printed, shortened. It's output, not a message from the user:\n\n${gist(text) || "(nothing)"}`);
+}
+
+// end
+const tell = (g, text, quiet) => agents.warn(agents.get(g.agentId).data.project || "main", text, { quiet, agentId: g.agentId });
+
+const listed = (l) => `${l.slice(0, 3).map((f) => f.path).join(", ")}${l.length > 3 ? ` and ${l.length - 3} more` : ""}`;
+
+export function edits(files) {
+  const old = files.filter((f) => f.how !== "add");
+  const fresh = files.filter((f) => f.how === "add");
+  return [old.length && `It changed the tests, so check them: ${listed(old)}.`, fresh.length && `It added tests: ${listed(fresh)}.`].filter(Boolean).join(" ");
+}
+
+function finish(g, why = "") {
+  const r = agents.get(g.agentId);
+  const name = r.data.name;
+  const passed = !why;
+  const line = passed ? `${g.command} passed on try ${g.try} of ${g.most}.` : `${g.command} hasn't passed. ${why}`;
+  const now = r.spend.total;
+  const extra = edits(g.files);
+  Object.assign(g, { state: passed ? "pass" : "stop", why, since: 0, end: Date.now() });
+  g.n = agents.addEvent(r, { type: "goal", passed, text: line, files: g.files }).n;
+  agents.log(r, { kind: "note", text: `${line}${extra ? ` ${extra}` : ""}` });
+  past.push({ at: g.end, agentId: g.agentId, name, keyId: r.data.keyId, provider: store.getKey(r.data.keyId)?.provider, model: r.data.model, job: g.job, command: g.command, passed, why, tries: g.try, ms: g.end - g.at, tokens: now.input + now.output - g.spent.input - g.spent.output, cost: now.cost - g.spent.cost, changed: g.files.filter((f) => f.how !== "add").length });
+  past.splice(0, Math.max(0, past.length - KEEP));
+  store.save("tests.json", past);
+  save(g);
+  tell(g, `${name}: ${line}${extra ? ` ${extra}` : ""}`);
+}
+
+function hold(g, why) {
+  Object.assign(g, { state: "hold", why, since: 0 });
+  save(g);
+}
+
+// follow
+const busy = (r) => r.running || r.inbox.length > 0;
+
+function helpers(g) {
+  const r = agents.get(g.agentId);
+  const asked = new Set(r.events.filter((e) => e.n > g.from && e.type === "msg" && e.dir === "out").map((e) => e.to));
+  return agents.crew(r).filter((x) => x !== r && busy(x) && (asked.has(x.data.name) || asked.has("everyone")));
+}
+
+function settle(g) {
+  const r = agents.get(g.agentId);
+  if (r.running || r.inbox.length) return;
+  const plan = r.events.findLast((e) => e.type === "tool" && e.name === "show_plan" && e.n > g.from);
+  if (plan?.note === "not yet") return hold(g, `${r.data.name} is waiting for your OK on its plan.`);
+  if (!helpers(g).length) return check(g);
+  g.state = "wait";
+  save(g);
+}
+
+const soon = (g) => setImmediate(() => goals[g.agentId] === g && ["work", "wait"].includes(g.state) && settle(g));
+
+bus.on("out", (p) => {
+  if (p.op === "removed" && goals[p.agentId]) {
+    halt(goals[p.agentId]);
+    delete goals[p.agentId];
+    save();
+  }
+  if (p.op === "stopped" && isOn(goals[p.agentId])) {
+    halt(goals[p.agentId]);
+    finish(goals[p.agentId], "You stopped it.");
+  }
+  if (p.op !== "agent" || p.agent.race) return;
+  const { id, status } = p.agent;
+  for (const g of Object.values(goals)) if (g.state === "wait" && g.agentId !== id && status === "idle") soon(g);
+  const g = goals[id];
+  if (!isOn(g)) return;
+  if (["working", "limit"].includes(status) && g.state !== "work") {
+    halt(g);
+    Object.assign(g, { state: "work", why: "", since: 0 });
+    return save(g);
+  }
+  if (g.state !== "work") return;
+  if (status === "idle") soon(g);
+  if (status === "budget") {
+    hold(g, `${p.agent.name} is out of budget.`);
+    tell(g, `${p.agent.name} is out of budget, and ${g.command} hasn't passed yet.`);
+  }
+  if (status === "error") hold(g, `${p.agent.name} hit an error.`);
+});
+
+export function boot() {
+  fs.rmSync(root, { recursive: true, force: true });
+  for (const [id, g] of Object.entries(goals)) {
+    const r = agents.get(id);
+    if (!r) delete goals[id];
+    else if (isOn(g) && g.state !== "hold" && !["paused", "limit", "budget"].includes(r.status)) Object.assign(g, { state: "hold", why: "mun closed before it was done.", since: 0 });
+  }
+  store.save("goals.json", goals);
+}
