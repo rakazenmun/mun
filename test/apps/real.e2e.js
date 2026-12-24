@@ -139,6 +139,16 @@ for (const [id, name] of [["claudecode", "Clo"], ["codex", "Cody"]]) {
     await idle(a.id);
   });
 
+  test(`${id}: works until a test passes`, { skip }, async () => {
+    await api("PATCH", `/api/agents/${a.id}`, { full: true });
+    cloud.steps.push([{ text: "Done." }], [{ tool: "write_file", input: { path: "ok", content: "x" } }], [{ text: "Done now." }]);
+    await api("POST", `/api/agents/${a.id}/goal`, { text: "make it pass", command: `node -e "process.exit(require('fs').existsSync('ok') ? 0 : 7)"` });
+    const g = await until(async () => (await api("GET", "/api/state")).goals.find((g) => ["pass", "stop"].includes(g.state) && g.agentId === a.id));
+    assert.deepEqual([g.state, g.try], ["pass", 2]);
+    assert.match(cloud.seen.at(-1).text, /failed with exit code/);
+    await api("PATCH", `/api/agents/${a.id}`, { full: false });
+  });
+
   test(`${id}: keeps the chat after mun restarts it`, { skip }, async () => {
     closeAll();
     cloud.steps.push([{ text: "I remember." }]);

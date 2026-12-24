@@ -133,6 +133,22 @@ test("5.2 a race runs its test in each agent's box and keeps what it leaves out"
   await it.go(`#/agent/${bo.id}`);
 });
 
+test("5.2 an agent works until a test passes in its box", { timeout: 15 * 60000 }, async (t) => {
+  if (box.status !== "ready") return t.skip("boxes didn't start on this runner");
+  const bo = (await state()).agents.find((a) => a.name === "Bo");
+  const dan = await it.api("POST", "/api/agents", { keyId: bo.keyId, name: "Dan", model: bo.model });
+  mock.queue.cgBy.Dan = [say("user", "Done."), call("write_file", { path: "good.txt", content: "good" }), say("user", "Done now.")];
+  await it.api("POST", `/api/agents/${dan.id}/goal`, { text: "write good.txt", command: "uname; pwd; echo x > junk.txt; cat good.txt" });
+  const g = await until(async () => (await state()).goals.find((g) => g.agentId === dan.id && ["pass", "stop"].includes(g.state)), 10 * 60000, 1000);
+  const { events } = await it.api("GET", `/api/agents/${dan.id}`);
+  const out = events.filter((e) => e.try).map((e) => e.output);
+  it.note(`until a test passes: ${JSON.stringify(out)}`);
+  assert.deepEqual([g.state, g.try], ["pass", 2], out.join("\n"));
+  assert.match(out[1], /^Linux\n\/work\ngood/);
+  assert.deepEqual(fs.readdirSync(dan.folder), ["good.txt"]);
+  await it.api("DELETE", `/api/agents/${dan.id}`);
+});
+
 test("5.3 with internet off a box can't reach the web", { timeout: 10 * 60000 }, async (t) => {
   if (box.status !== "ready") return t.skip("boxes didn't start on this runner");
   await it.go("#/settings");

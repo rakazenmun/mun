@@ -95,6 +95,19 @@ for (const app of ["claudecode", "codex"]) {
     assert.match(heard(app)[0], /user to you: write a\.txt/);
   });
 
+  test(`${app}: works until a test passes, in the same session`, async () => {
+    fake.wipe(f);
+    fake.set(f, [[{ text: "Done." }], [{ tool: "write_file", input: { path: "ok", content: "x" } }], [{ text: "Done now." }]]);
+    await api("PATCH", `/api/agents/${id}`, { full: true });
+    await api("POST", `/api/agents/${id}/goal`, { text: "make it pass", command: `node -e "process.exit(require('fs').existsSync('ok') ? 0 : 7)"` });
+    const g = await until(async () => (await api("GET", "/api/state")).goals.find((g) => g.agentId === id && ["pass", "stop"].includes(g.state)));
+    assert.deepEqual([g.state, g.try], ["pass", 2]);
+    assert.match(heard(app)[0], /make it pass[\s\S]*\[test\] When you finish your turn/);
+    assert.match(heard(app)[1], /\[test\] [\s\S]*failed with exit code/);
+    assert.equal(fake.log(f).filter((x) => x.args || x.opened).length, 0);
+    await api("PATCH", `/api/agents/${id}`, { full: false });
+  });
+
   test(`${app}: a second message goes to the same session`, async () => {
     fake.wipe(f);
     fake.set(f, [[{ text: "Second." }]]);

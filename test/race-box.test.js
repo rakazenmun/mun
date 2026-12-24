@@ -81,3 +81,16 @@ test("with boxes on the test runs in each agent's box, with no ask, on a copy of
   assert.equal(fs.readFileSync(path.join(dir, "a.txt"), "utf8"), "a\n");
   assert.equal(execFileSync("docker", ["ps", "-aq", "--filter", `label=mun.agent=${r.lanes[1].id}`]).toString(), "");
 });
+
+test("an agent that works until a test passes runs it in its box, with no ask", { skip }, async () => {
+  const [key] = (await api("GET", "/api/state")).keys.filter((k) => k.label === "mine");
+  const a = await api("POST", "/api/agents", { keyId: key.id, name: "Cy", model: "claude-test" });
+  mock.queue.by.Cy = [say("ok"), [{ tool: "write_file", input: { path: "done", content: "x" } }], say("ok")];
+  await api("POST", `/api/agents/${a.id}/goal`, { text: "x", command: "pwd; echo junk > junk.txt; [ -f done ]" });
+  const g = await until(async () => (await api("GET", "/api/state")).goals.find((g) => ["pass", "stop"].includes(g.state)));
+  assert.deepEqual([g.state, g.try], ["pass", 2]);
+  const { events } = await api("GET", `/api/agents/${a.id}`);
+  assert.deepEqual(events.filter((e) => e.try).map((e) => e.output), ["/work", "/work"]);
+  assert.equal((await api("GET", "/api/state")).requests.length, 0);
+  assert.deepEqual(fs.readdirSync(a.folder), ["done"]);
+});
