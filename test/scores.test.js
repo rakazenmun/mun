@@ -227,6 +227,30 @@ test("a race counts for each model and undoing the kept copy takes the win back"
   assert.deepEqual([g.jobs, g.won, g.raced], [1, 0, 1]);
 });
 
+test("working until a test passes is one job, and giving up counts as a failed test", async () => {
+  const check = "const fs = require('fs');\nif (fs.readFileSync('n.txt', 'utf8') !== '3') {\n  console.error('Error: got ' + fs.readFileSync('n.txt', 'utf8'));\n  process.exit(1);\n}\n";
+  const go = async (name, model, tries, ...steps) => {
+    const a = await add(name, model, { full: true });
+    fs.writeFileSync(path.join(a.folder, "check.js"), check);
+    fs.writeFileSync(path.join(a.folder, "n.txt"), "0");
+    mock.queue.by[name] = steps;
+    await api("POST", `/api/agents/${a.id}/goal`, { text: "Fix it", command: "node check.js", tries });
+    await until(async () => (await api("GET", "/api/state")).goals.find((g) => g.agentId === a.id && ["pass", "stop"].includes(g.state)));
+    return a;
+  };
+  const a = await go("Hal", "claude-opus-4-5", 5, write("n.txt", "1"), say("ok"), write("n.txt", "2"), say("ok"), write("n.txt", "3"), say("ok"));
+  const r = await row("claude-opus-4-5");
+  assert.deepEqual([r.jobs, r.kept, r.judged, r.passed, r.tested, r.tokens], [1, 1, 1, 1, 1, 720]);
+  assert.equal(mine(a.id).length, 1);
+  const b = await go("Ivy", "claude-haiku-5-5-preview", 1, say("All good."));
+  const s = await row("claude-haiku-5-5-preview");
+  assert.deepEqual([s.jobs, s.judged, s.passed, s.tested], [1, 0, 0, 1]);
+  assert.equal(mine(b.id).length, 1);
+  await go("Jo", "gpt-6-sol", 1, write("check.js", ""), say("ok"));
+  const t = await row("gpt-6-sol");
+  assert.deepEqual([t.jobs, t.kept, t.tested], [1, 1, 0]);
+});
+
 test("shared runs and exported teams carry no scores", async () => {
   const [a] = (await api("GET", "/api/state")).agents;
   const packed = JSON.stringify(await api("GET", "/api/projects/main/team"));

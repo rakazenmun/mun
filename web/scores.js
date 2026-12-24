@@ -70,7 +70,7 @@ const rules = (few) => [
   ["Job", "One time an agent worked, from your message until it stopped. It counts if files changed, or if it had a race or a test to finish."],
   ["Kept", "You didn't undo any of it. On a git branch, you merged it or sent a pull request. mun can't see edits you make by hand."],
   ["Stopped", "A job you stopped, or that hit an error, only counts if you undid it."],
-  ["Tests passed", "Your test command, run by mun once the agent was done."],
+  ["Tests passed", "Your test command, run by mun once the agent was done. When an agent works until a test passes, a pass isn't counted if it edited the tests."],
   ["Races won", "You kept that copy. Races aren't part of Kept, because only one copy can win."],
   ["Cost, tokens and time", "The average for one job. Time leaves out waiting for you."],
   ["Doing best", `Needs ${few} jobs each, and a gap that's unlikely to be luck.`],
