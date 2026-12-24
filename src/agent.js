@@ -1066,12 +1066,12 @@ async function snap(r, message) {
   if (await git.commit(r.data, message).catch(() => false)) send({ op: "git", agentId: r.data.id });
 }
 
-export async function useGit(id, repo) {
+export async function useGit(id, repo, { base, issue } = {}) {
   const r = runners.get(id);
   if (r.data.git) throw new Error(`${r.data.name} already works on ${r.data.git.branch}.`);
   stop(id);
-  const g = await git.setup(r.data, repo);
-  store.updateAgent(id, { folder: g.dir, git: { repo: g.repo, base: g.base, branch: g.branch } });
+  const g = await git.setup(r.data, repo, base);
+  store.updateAgent(id, { folder: g.dir, git: { repo: g.repo, base: g.base, branch: g.branch, ...(issue && { issue }) } });
   sendAll();
   return summary(r);
 }
@@ -1092,7 +1092,7 @@ export function lookPr(id, into) {
   const r = runners.get(id);
   if (!r?.data.git) throw new Error("This agent doesn't use a git branch.");
   if (r.running) throw new Error(`${r.data.name} is still working. Wait until it's done, or stop it first.`);
-  return pr.look(r.data, into || r.data.git.pr?.repo, r.events.findLast((e) => e.type === "msg" && e.dir === "out" && e.to === "user")?.text);
+  return pr.look(r.data, into || r.data.git.pr?.repo || r.data.git.issue?.repo, r.events.findLast((e) => e.type === "msg" && e.dir === "out" && e.to === "user")?.text);
 }
 
 export async function sendPr(id, input) {

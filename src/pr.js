@@ -21,7 +21,7 @@ export function boot() {
 }
 
 // sign in
-async function signed() {
+export async function signed() {
   const token = store.load("github.json", {}).token;
   if (token) return { token, saved: true };
   const bin = where("gh");
@@ -52,10 +52,10 @@ function forget(id) {
 }
 
 // github
-async function hub(token, url, data) {
+export async function hub(token, url, data) {
   const res = await fetch(api() + url, {
     method: data ? "POST" : "GET",
-    headers: { accept: "application/vnd.github+json", "user-agent": "mun", authorization: `Bearer ${token}`, ...(data && { "content-type": "application/json" }) },
+    headers: { accept: "application/vnd.github+json", "user-agent": "mun", ...(token && { authorization: `Bearer ${token}` }), ...(data && { "content-type": "application/json" }) },
     body: data && JSON.stringify(data),
     redirect: data ? "error" : "follow",
     signal: AbortSignal.timeout(30000),
@@ -65,8 +65,8 @@ async function hub(token, url, data) {
   const out = await res.json().catch(() => ({}));
   if (res.ok) return out;
   if (res.status === 401) throw Object.assign(new Error("GitHub turned down the sign-in."), { status: 401 });
-  if (res.status === 429 || res.headers.get("x-ratelimit-remaining") === "0") throw new Error("GitHub's rate limit was hit. Try again in a few minutes.");
-  if (/not accessible by/.test(out.message)) throw new Error(needs);
+  if (res.status === 429 || res.headers.get("x-ratelimit-remaining") === "0") throw Object.assign(new Error("GitHub's rate limit was hit. Try again in a few minutes."), { status: 429 });
+  if (/not accessible by/.test(out.message)) throw Object.assign(new Error(needs), { status: 403 });
   const why = [out.message, ...(out.errors || []).map((e) => e.message)].filter(Boolean).join(". ");
   throw Object.assign(new Error(`GitHub said no: ${why || res.status}`), { status: res.status });
 }
@@ -98,13 +98,20 @@ const hub404 = (name) => (err) => {
   throw err.status === 404 ? new Error(`GitHub can't find ${name} with this sign-in.`) : err;
 };
 
+const nameIn = (url) => /^(?:https?:\/\/(?:[^@/]+@)?(?:www\.)?github\.com\/|(?:ssh:\/\/)?(?:[^@/]+@)?github\.com[:/])([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i.exec(url)?.[1];
+
+export async function remotes(repo) {
+  const out = await run("git", ["-C", repo, "remote", "-v"]).then((r) => r.stdout, () => "");
+  return [...new Set(out.split("\n").map((l) => nameIn(l.split("\t")[1]?.replace(/ \(\w+\).*$/, ""))).filter(Boolean))];
+}
+
 async function origin(repo) {
   const ask = (...args) => run("git", ["-C", repo, ...args]).then((r) => r.stdout.trim(), () => "");
   const names = (await ask("remote")).split("\n").filter(Boolean);
   const name = (await ask("config", "remote.pushDefault")) || (names.includes("origin") ? "origin" : names[0]);
   if (!name) throw new Error("This repo has no remote yet. Put it on GitHub first, then try again.");
   const url = await ask("remote", "get-url", "--push", name);
-  const at = /^(?:https?:\/\/(?:[^@/]+@)?(?:www\.)?github\.com\/|(?:ssh:\/\/)?(?:[^@/]+@)?github\.com[:/])([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i.exec(url)?.[1];
+  const at = nameIn(url);
   if (!at) throw new Error(`This repo's ${name} remote isn't on github.com, so mun can't open a pull request for it.`);
   return at;
 }
@@ -140,7 +147,7 @@ function titleOf(commits, files) {
 }
 
 export async function look(agent, into, said = "") {
-  const { repo, base, branch } = agent.git;
+  const { repo, base, branch, issue } = agent.git;
   const at = await origin(repo);
   const who = await signed();
   if (!who) return { signin: true, repo: at };
@@ -178,6 +185,7 @@ export async function look(agent, into, said = "") {
   const start = await git(dir, ["merge-base", from, sha]);
   const files = await changes(dir, start, sha);
   const touched = new Set(list(await git(dir, ["log", "--no-show-signature", "--format=", "--name-only", "--no-renames", "--diff-merges=first-parent", "-z", sha, "--not", from])));
+  const runs = [...new Set([...files.map((f) => f.path), ...touched])].filter((f) => /^\.github\/(workflows|actions)\//i.test(f));
   for (const f of files) touched.delete(f.path);
   const mine = await run("git", ["-C", repo, "rev-parse", "--verify", `refs/heads/${base}`]).then((r) => r.stdout.trim(), () => from);
   const yours = count - Number(await git(dir, ["rev-list", "--count", sha, "--not", from, mine]));
@@ -185,7 +193,6 @@ export async function look(agent, into, said = "") {
   const id = store.newId();
   looks.set(agent.id, { id, token, dir, sha, start, files, branch, base, own: own.full_name, head: to === own ? branch : `${own.owner.login}:${branch}`, to: to.full_name, pr: pr?.number });
   return {
-  const runs = [...new Set([...files.map((f) => f.path), ...touched])].filter((f) => /^\.github\/(workflows|actions)\//i.test(f));
     id, count, commits, files: files.slice(0, 200), total: files.length, past: [...touched].slice(0, 50), runs: runs.slice(0, 50), yours, branch,
     loose: await loose(agent),
     base: pr?.base.ref || base,
@@ -195,8 +202,8 @@ export async function look(agent, into, said = "") {
     login: me.login,
     saved: who.saved,
     pr: pr && { number: pr.number, title: pr.title, url: link(to.full_name, pr.number) },
-    title: clean(titleOf(commits, files)).slice(0, 200),
-    text: clean(said).trim(),
+    title: clean(issue ? `Fix #${issue.number}: ${issue.title}` : titleOf(commits, files)).slice(0, 200),
+    text: [clean(said).trim(), issue && `Fixes ${issue.repo}#${issue.number}`].filter(Boolean).join("\n\n"),
   };
 }
 
