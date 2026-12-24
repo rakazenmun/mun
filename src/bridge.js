@@ -43,8 +43,9 @@ function askText(r) {
     mcp: `wants to use ${r.target}:\n${r.detail}`,
     text: `wrote a ${r.target} call in its text:\n${r.detail}`,
     helper: `wants to make a helper called ${r.detail}`,
+    git: `wants to change git's own files:\n${r.target}\nGit can run code from these the next time you use it in this folder.`,
     open: `wants to open in your browser:\n${r.detail}`,
-  }[r.kind] || `wants to ${r.detail || "use"} outside its folder:\n${r.target}`;
+  }[r.git ? "git" : r.kind] || `wants to ${r.detail || "use"} outside its folder:\n${r.target}`;
   return `${r.agent} ${what}${r.reason ? `\n\nReason: ${r.reason}` : ""}\n\nReply to this message with allow, always or deny. You can say why after deny.`;
 }
 

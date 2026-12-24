@@ -8,6 +8,7 @@ import * as box from "./box.js";
 import * as docs from "./docs.js";
 import { within, under, home, addUpload, load, save } from "./store.js";
 import { keeper } from "./output.js";
+import { gitty } from "./copies.js";
 
 const LIMIT = 60000;
 const host = { darwin: "Host commands run in sh on macOS, where Python is python3, not python.", win32: "Host commands run in cmd.exe on Windows, so use Windows commands." }[process.platform] || "Host commands run in sh on Linux.";
@@ -138,7 +139,8 @@ export function resolve(folder, p = ".") {
   const full = real(path.resolve(base, raw));
   const mine = real(home);
   const inside = within(base, full) && (within(mine, base) || !under(mine, full));
-  return { full, inside, show: inside ? path.relative(base, full) || "." : full };
+  const git = inside && path.relative(base, full).split(path.sep).some(gitty);
+  return { full, inside, git, show: inside ? path.relative(base, full) || "." : full };
 }
 
 const { O_RDONLY, O_WRONLY, O_CREAT, O_TRUNC, O_NOFOLLOW = 0, O_NONBLOCK = 0 } = fs.constants;
@@ -172,8 +174,8 @@ function put(spot, data) {
 }
 
 async function gate(ctx, spot, reason, act, what) {
-  if (spot.inside) return;
-  const res = await ctx.ask({ kind: "path", target: spot.full, act, reason, detail: what });
+  if (spot.inside && !(spot.git && ["write", "delete"].includes(act))) return;
+  const res = await ctx.ask({ kind: "path", target: spot.full, act, reason, detail: what, ...(spot.git && { git: true }) });
   if (res !== "allow") throw new Error(`The user denied access to ${spot.full}.`);
 }
 

@@ -5,20 +5,22 @@ const pending = new Map();
 
 const reads = ["list", "read"];
 
-function covered(rule, kind, target, act) {
+const own = (agent, target) => store.under(store.home, agent.folder) && store.within(agent.folder, target);
+
+function covered(agent, rule, kind, target, act) {
   if (rule.kind !== kind) return false;
-  if (kind === "path" && store.under(store.home, target)) return false;
+  if (kind === "path" && store.under(store.home, target) && !own(agent, target)) return false;
   if (kind === "path") return (rule.act ? rule.act === act : reads.includes(act)) && store.within(rule.target, target);
   if (kind === "command" && act && rule.act !== act) return false;
   return rule.target === target;
 }
 
 export function allowed(agent, kind, target, act) {
-  return store.rulesFor(agent.as || agent.id).some((r) => covered(r, kind, target, act));
+  return store.rulesFor(agent.as || agent.id).some((r) => covered(agent, r, kind, target, act));
 }
 
-export function ask(agent, { kind, target, act, reason, detail, test }) {
-  const req = { id: store.newId(), agentId: agent.id, ...(agent.race && { race: agent.race }), ...(test && { test }), agent: agent.name, kind, target, act, reason: reason || "", detail: detail || "", at: Date.now() };
+export function ask(agent, { kind, target, act, reason, detail, test, git }) {
+  const req = { id: store.newId(), agentId: agent.id, ...(agent.race && { race: agent.race }), ...(test && { test }), ...(git && { git }), agent: agent.name, kind, target, act, reason: reason || "", detail: detail || "", at: Date.now() };
   return new Promise((resolve) => {
     pending.set(req.id, { req, resolve, keep: agent.as || agent.id });
     send({ op: "request", request: req });

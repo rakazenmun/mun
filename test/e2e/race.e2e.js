@@ -218,6 +218,21 @@ test("a long list of files opens in full", async () => {
   await snap("race-13-all");
 });
 
+test("an agent has to ask before it changes git's own files", async () => {
+  mock.queue.by.Cy = [[{ tool: "write_file", input: { path: ".git/config", content: "x\n", reason: "Set the user name" } }], [{ tool: "send_message", input: { to: "user", text: "ok" } }]];
+  await page.evaluate(async () => {
+    const headers = { "x-mun-token": document.querySelector('meta[name="mun-token"]').content, "content-type": "application/json" };
+    await fetch("/api/chat", { method: "POST", headers, body: JSON.stringify({ to: "Cy", text: "go" }) });
+  });
+  const ask = page.frameLocator("#ask").locator(".sheet");
+  await ask.locator("h2", { hasText: "Cy wants to change git's own files" }).waitFor();
+  assert.match(await ask.innerText(), /Git can run code from these files the next time you use it in this folder\./);
+  await page.waitForTimeout(400);
+  await snap("race-14-git-ask");
+  await ask.locator('[data-c="deny"]').click({ delay: 600 });
+  await page.locator("#ask").waitFor({ state: "detached" });
+});
+
 test("the page threw no errors", () => {
   assert.deepEqual(errors.filter((e) => !/Failed to load resource/.test(e)), []);
 });

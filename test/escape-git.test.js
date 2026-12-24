@@ -62,3 +62,36 @@ test("hooks in your repo don't run on the agent's commits", async () => {
   assert.equal(await git.commit(agent, "write b.txt"), true);
   assert.ok(!fs.existsSync(s.mark));
 });
+
+test("git's own files in the folder need an ask to change, and none to read", async () => {
+  const { runTool } = await import("../src/tools.js");
+  const s = await setup();
+  const asks = [];
+  const eve = { id: "eve", name: "Eve", folder: s.repo, full: false };
+  const tool = (name, input) => runTool(eve, name, input, { signal: new AbortController().signal, ask: async (q) => (asks.push(q), "deny") });
+  await tool("read_file", { path: ".git/config" });
+  await tool("write_file", { path: ".gitignore", content: "x\n" });
+  await tool("write_file", { path: ".github/hooks/config", content: "x\n" });
+  assert.equal(asks.length, 0);
+  for (const p of [".git/config", ".git/hooks/pre-commit", ".GIT/config", "sub/.git/config", ".git"]) await assert.rejects(tool("write_file", { path: p, content: "x" }), /denied/, p);
+  await assert.rejects(tool("edit_file", { path: ".git/config", old: "bare", new: "x" }), /denied/);
+  await assert.rejects(tool("delete_file", { path: ".git/config" }), /denied/);
+  if (process.platform !== "win32") {
+    fs.symlinkSync(".git", path.join(s.repo, "docs"));
+    await assert.rejects(tool("write_file", { path: "docs/config", content: "x" }), /denied/);
+  }
+  assert.ok(asks.every((q) => q.git && q.kind === "path"));
+  assert.ok(!fs.existsSync(path.join(s.repo, "sub")));
+});
+
+test("Allow Always for git's files works in mun's own folders and still never covers the keys", async () => {
+  const store = await import("../src/store.js");
+  const { allowed } = await import("../src/broker.js");
+  const agent = store.addAgent({ keyId: "test", name: "Lee", model: "mun-test" });
+  const config = path.join(agent.folder, ".git", "config");
+  store.addRule(agent.id, { kind: "path", target: config, act: "write" });
+  assert.equal(allowed(agent, "path", config, "write"), true);
+  const big = store.addAgent({ keyId: "test", name: "Big", model: "mun-test", folder: home });
+  store.addRule(big.id, { kind: "path", target: home, act: "write" });
+  assert.equal(allowed(big, "path", path.join(home, ".mun", "keys.json"), "write"), false);
+});

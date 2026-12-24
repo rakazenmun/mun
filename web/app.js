@@ -2313,6 +2313,7 @@ function showRequest() {
   ${r.test ? `<div class="muted">Allow Always also lets ${esc(r.agent)} run this command itself without asking.</div>` : ""}
   ${r.kind === "helper" ? `<div class="muted">The helper uses the same API key and model, so it spends from the same account. Allow Always lets ${esc(r.agent)} make more without asking.</div>` : ""}
   ${r.kind === "text" ? `<div class="warn">Local models can copy a tool call from a page or file they read. Check that you expected this one.</div>` : ""}
+  ${r.git ? `<div class="warn">Git can run code from these files the next time you use it in this folder.</div>` : ""}
   ${r.kind === "path" ? `<div class="muted">Allow always covers this path and everything inside it, for ${esc(r.agent)} only.</div>` : ""}
   ${r.test ? "" : whyField("If you deny, say why")}
   <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny">Deny</button><button class="btn" data-act="answer" data-c="always">Allow Always</button><button class="btn blue" data-act="answer" data-c="once">Allow Once</button></div>`, { click: pickAsk, keydown: askKey }, !inText());

@@ -11,6 +11,7 @@ export function askLine(r) {
   if (r.kind === "text") return `wrote a ${r.target} call in its text`;
   if (r.kind === "helper") return `wants to make a helper called ${r.detail}`;
   if (r.kind === "open") return `wants to open ${r.detail?.split("\n").length === 1 ? "a link" : "links"} in your browser`;
+  if (r.git) return "wants to change git's own files";
   return `wants to ${r.detail || "use a path"} outside its folder`;
 }
 
