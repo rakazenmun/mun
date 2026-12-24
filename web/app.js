@@ -3066,6 +3066,8 @@ document.addEventListener("submit", async (ev) => {
   if (form.elements.plan) data.plan = form.elements.plan.checked;
   if (form.dataset.form === "agent" || form.dataset.form === "edit") data.mcp = [...form.querySelectorAll('input[name="mcp"]:checked')].map((i) => i.value);
   if (form.elements.lead) data.lead = form.elements.lead.checked;
+  // a slow save closed whatever the user had opened since
+  const shut = () => form.isConnected && closeSheet();
   try {
     if (kind === "try") {
       $(".err", form).hidden = true;
@@ -3077,7 +3079,7 @@ document.addEventListener("submit", async (ev) => {
     } else if (kind === "key") {
       await api("POST", "/api/keys", data);
       Object.assign(app, await api("GET", "/api/state"));
-      closeSheet();
+      shut();
       render();
       toast("Key added");
     } else if (kind === "team") {
@@ -3088,14 +3090,14 @@ document.addEventListener("submit", async (ev) => {
         await api("POST", `/api/keys/${data.keyId}/pull`, { model: m });
       }
       Object.assign(app, await api("GET", "/api/state"));
-      closeSheet();
+      shut();
       toast(need.length ? `Added ${agents.length} agents. Their models are downloading in Local Models.` : `Added ${agents.length} agents`);
       location.hash = "#/agents";
       render();
     } else if (kind === "agent") {
       const a = await api("POST", "/api/agents", data);
       Object.assign(app, await api("GET", "/api/state"));
-      closeSheet();
+      shut();
       location.hash = `#/agent/${a.id}`;
     } else if (kind === "router") {
       Object.assign(app.settings, await api("PATCH", "/api/settings", { router: data.keyId ? { keyId: data.keyId, model: data.model || data.typed } : null }));
@@ -3111,7 +3113,7 @@ document.addEventListener("submit", async (ev) => {
       render();
     } else if (kind === "mcp") {
       app.mcp = (await api("POST", "/api/mcp", data)).servers;
-      closeSheet();
+      shut();
       signIn(app.mcp.find((s) => s.name === data.name.trim()));
     } else if (kind === "plug-look") {
       plugReviewSheet(await api("POST", "/api/plugins/inspect", { from: data.from }));
@@ -3119,23 +3121,23 @@ document.addEventListener("submit", async (ev) => {
       const p = app.plugins.find((x) => x.id === form.dataset.id);
       for (const x of p.settings) if (x.type === "switch") data[x.key] = form.elements[x.key].checked;
       await api("PATCH", `/api/plugins/${p.id}`, { settings: data });
-      closeSheet();
+      shut();
       toast("Saved");
     } else if (kind === "bridge") {
       app.bridge = (await api("POST", `/api/bridge/${form.dataset.kind}`, data)).bridge;
-      closeSheet();
+      shut();
       render();
     } else if (kind === "hook") {
       await api("POST", `/api/agents/${app.live.id}/triggers`, { source: "web", text: data.text });
-      closeSheet();
+      shut();
     } else if (kind === "trigger") {
       data.on = [...form.querySelectorAll('input[name="on"]:checked')].map((i) => i.value);
       await api("POST", `/api/agents/${app.live.id}/triggers`, data);
-      closeSheet();
+      shut();
     } else if (kind === "schedule") {
       if (data.at) data.at = new Date(data.at).toISOString();
       await api("POST", `/api/agents/${app.live.id}/schedules`, data);
-      closeSheet();
+      shut();
     } else if (kind === "share") {
       const { name, html, at } = app.share.out;
       const a = document.createElement("a");
@@ -3143,43 +3145,43 @@ document.addEventListener("submit", async (ev) => {
       a.download = `${name}${app.share.debate ? "" : " run"} ${new Date(at).toISOString().slice(0, 10)}.html`;
       a.click();
       URL.revokeObjectURL(a.href);
-      closeSheet();
+      shut();
       toast("Saved");
     } else if (kind === "gif") {
       const a = document.createElement("a");
       a.href = app.gif.url;
       a.download = `${app.gif.out.name} run ${new Date(app.gif.out.at).toISOString().slice(0, 10)}.gif`;
       a.click();
-      closeSheet();
+      shut();
       toast("Saved");
     } else if (kind === "note") {
       await api("POST", `/api/agents/${app.live.id}/memory`, { note: data.note });
       form.reset();
     } else if (kind === "rewind") {
       await api("POST", `/api/agents/${app.live.id}/rewind`, { n: Number(data.n), text: data.text });
-      closeSheet();
+      shut();
     } else if (kind === "tpl") {
       const t = await api("POST", "/api/templates", data);
       app.templates.push(t);
-      closeSheet();
+      shut();
       render();
       toast(`Saved ${t.name} as a template`);
     } else if (kind === "move") {
       await api("PATCH", `/api/agents/${data.id}`, { project: data.project });
       await api("PATCH", `/api/projects/${data.project}`, { current: true });
-      closeSheet();
+      shut();
       location.hash = `#/agent/${data.id}`;
     } else if (kind === "project") {
       const p = data.id ? { id: data.id } : await api("POST", "/api/projects", { name: data.name });
       await api("PATCH", `/api/projects/${p.id}`, { name: data.name, cap: Number(data.cap) || 0 });
-      closeSheet();
+      shut();
       if (!data.id) location.hash = "#/agents";
     } else if (kind === "task") {
       await api("POST", "/api/tasks", data);
-      closeSheet();
+      shut();
     } else if (kind === "edit") {
       await api("PATCH", `/api/agents/${data.id}`, data);
-      closeSheet();
+      shut();
       render();
     } else if (kind === "debate") {
       await api("POST", "/api/debates", { ...data, project: app.project });

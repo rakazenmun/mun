@@ -109,3 +109,24 @@ test("opening a page before mun has loaded waits for it", async () => {
   await page.locator("main h1", { hasText: "API Keys" }).waitFor();
   assert.deepEqual(errors, []);
 });
+
+test("a slow save doesn't close the search you opened after it", async () => {
+  await page.unroute("**/api/state");
+  await page.locator('main [data-act="add-key"]').first().click();
+  const form = page.locator('#sheet form[data-form="key"]');
+  await form.locator('input[name="secret"]').fill("sk-ant-second-key-2");
+  let saved = false;
+  await page.route("**/api/keys", async (r) => {
+    await new Promise((go) => setTimeout(go, 800));
+    await r.continue();
+    saved = true;
+  });
+  await form.locator("button.blue").click();
+  await page.keyboard.press("Control+K");
+  await page.locator("#pal-q").fill("Ada");
+  await page.locator("#toast", { hasText: "Key added" }).waitFor();
+  assert.ok(saved);
+  assert.equal(await page.locator("#pal-q").inputValue(), "Ada");
+  await page.keyboard.press("Escape");
+  await page.locator("#sheet").waitFor({ state: "hidden" });
+});
