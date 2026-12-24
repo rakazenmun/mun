@@ -1077,8 +1077,10 @@ function debateDraw(d, i, e, more) {
 
 // race
 const raceNow = () => here("races").at(-1);
-const raceOn = (r) => r.status === "open" && r.lanes.some((l) => ["ready", "running"].includes(l.state));
+const testing = (l) => ["ask", "line", "running"].includes(l.test?.state);
+const raceOn = (r) => r.status === "open" && r.lanes.some((l) => ["ready", "running"].includes(l.state) || testing(l));
 const raceWaits = () => here("races").some((r) => r.status === "open" && !raceOn(r));
+const testWords = { ask: "Waiting for your OK", line: "Getting ready", running: "Running", pass: "Passed", fail: "Failed", late: "Took too long", stopped: "Stopped", denied: "Not allowed", error: "Didn't run" };
 const laneWords = { ready: "Starting", done: "Done", stopped: "Stopped", cut: "Stopped", error: "Error", budget: "Over budget" };
 const many = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
 
@@ -1093,6 +1095,8 @@ function raceForm() {
     <label>Folder</label><select name="spot">${spots.map((f) => `<option value="${esc(f)}">${esc(list.filter((a) => a.folder === f).map((a) => a.name).join(", "))} · ${esc(short(f))}</option>`).join("")}<option value="">Another folder…</option></select>
     <div class="pick" hidden><input name="folder" autocomplete="off" spellcheck="false" aria-label="Folder path" placeholder="~/code/myapp">${window.mun ? `<button type="button" class="btn" data-act="pick-folder">Choose…</button>` : ""}</div>
     <div class="hint">Every agent gets its own copy. Your folder stays as it is until you keep one.</div>
+    <label>Test command</label><input name="test" class="mono" autocomplete="off" spellcheck="false" placeholder="Optional, like npm test">
+    <div class="hint">When an agent is done, mun runs this on its copy and shows if it passed.</div>
     <div class="err" role="alert" hidden></div>
     <div class="actions"><button class="btn blue">Start Race</button></div>
   </form>`;
@@ -1109,6 +1113,17 @@ function laneNums(l) {
   const price = isFree(l) ? "Free" : planned(l.provider, s) ? "In your plan" : s ? spentText(s) : "$0";
   const time = l.since ? `<b data-since="${l.since - l.ms}">${span(l.ms + Date.now() - l.since)}</b>` : `<b>${span(l.ms)}</b>`;
   return `<span title="Time spent working">${time}</span><span><b>${price}</b></span><span>${kilo(s ? s.input + s.output : 0)} tokens</span>`;
+}
+
+function laneTest(r, l, i) {
+  const t = l.test;
+  const open = r.status === "open";
+  if (!r.test || !open && !t || ["ready", "running"].includes(l.state)) return "";
+  const id = `test/${r.id}/${i}`;
+  const time = t?.state === "running" ? ` <span data-since="${t.since}">${span(Date.now() - t.since)}</span>` : ["pass", "fail", "late"].includes(t?.state) ? ` · ${span(t.ms)}` : "";
+  const row = `<span class="k">Test</span><span class="what mono" title="${esc(r.test)}">${esc(r.test)}</span><span class="r">${testWords[t?.state] || "Not run yet"}${time}</span>`;
+  const out = open && t?.how ? `<details class="ev-tool ${t.state}" ${app.diffs.has(id) ? "open" : ""}><summary data-act="race-out" data-lane="${i}" data-k="${id}">${row}</summary>${app.diffs.get(id) ?? ""}</details>` : `<div class="ev-tool ${t?.state || ""}"><div class="row">${row}</div></div>`;
+  return `${out}${t?.why ? `<div class="muted">${esc(t.why)}</div>` : ""}`;
 }
 
 function laneFiles(r, l, i) {
@@ -1129,11 +1144,12 @@ function laneFiles(r, l, i) {
 function laneEnd(r, l, i) {
   const busy = ["ready", "running"].includes(l.state);
   const again = r.status === "open" && !busy && l.state !== "done";
+  const check = r.status !== "open" || busy || !r.test ? "" : testing(l) ? `<button class="btn small" data-act="race-untest" data-lane="${i}" ${aria(`Stop ${l.name}'s test`)}>Stop Test</button>` : `<button class="btn small" data-act="race-test" data-lane="${i}" ${aria(`${l.test?.how ? "Test Again" : "Run Test"} on ${l.name}'s copy`)}>${l.test?.how ? "Test Again" : "Run Test"}</button>`;
   const keep = r.status === "open" && !busy && (l.state === "done" || l.answer || l.count);
   return `${l.why ? `<div class="muted">${esc(l.why)}</div>` : ""}
     ${l.answer ? bubble(l.answer, `${r.id}:${i}`) + filesOf(l.sent) : busy || l.why ? "" : `<div class="muted">No answer.</div>`}
     <div class="lane-files">${laneFiles(r, l, i)}</div>
-    <div class="ctl">${l.state === "running" ? `<button class="btn small" data-act="stop" data-id="${l.id}" ${aria(`Stop ${l.name}`)}>Stop</button>` : ""}${keep ? `<button class="btn blue small" data-act="race-keep" data-lane="${i}" ${aria(`Keep ${l.name}'s copy`)}>Keep This One</button>` : ""}${again ? `<button class="btn small" data-act="race-retry" data-lane="${i}" ${aria(`Try Again with ${l.name}`)}>Try Again</button>` : ""}</div>`;
+    <div class="ctl">${l.state === "running" ? `<button class="btn small" data-act="stop" data-id="${l.id}" ${aria(`Stop ${l.name}`)}>Stop</button>` : ""}${keep ? `<button class="btn blue small" data-act="race-keep" data-lane="${i}" ${aria(`Keep ${l.name}'s copy`)}>Keep This One</button>` : ""}${check}${again ? `<button class="btn small" data-act="race-retry" data-lane="${i}" ${aria(`Try Again with ${l.name}`)}>Try Again</button>` : ""}</div>`;
 }
 
 function raceSum(r) {
@@ -1149,6 +1165,7 @@ function laneHtml(r, l, i) {
   return `<section class="lane ${r.winner === i ? "won" : ""} ${["ready", "running"].includes(l.state) ? "on" : ""}" data-lane="${i}">
     <div class="top"><h3 aria-level="2"><b class="${tint(l.name)}">${esc(l.name)}</b> <span class="muted mono">${esc(l.model)}</span></h3><span class="lane-pill">${r.winner === i ? `<span class="tag">Kept</span>` : lanePill(l)}</span></div>
     <div class="lane-nums">${laneNums(l)}</div>
+    <div class="lane-test">${laneTest(r, l, i)}</div>
     ${r.status === "open" ? `<div class="lane-feed" tabindex="0" role="group" ${aria(`${l.name}'s steps`)}>${laneSteps(l, i)}</div>` : ""}
     <div class="lane-end">${laneEnd(r, l, i)}</div>
   </section>`;
@@ -1217,6 +1234,10 @@ function paintRace(old) {
     box.classList.toggle("on", ["ready", "running"].includes(l.state));
     if (r.status === "open") $(".lane-pill", box).innerHTML = lanePill(l);
     $(".lane-nums", box).innerHTML = laneNums(l);
+    if (JSON.stringify(old.lanes[i].test) !== JSON.stringify(l.test)) app.diffs.delete(`test/${r.id}/${i}`);
+    const check = $(".lane-test", box);
+    const now = laneTest(r, l, i);
+    if (check.was !== now) check.innerHTML = check.was = now;
     const end = $(".lane-end", box);
     const html = laneEnd(r, l, i);
     if (end.was !== html) end.innerHTML = end.was = html;
@@ -2225,13 +2246,14 @@ function showRequest() {
     return;
   }
   const what = { web: "Website", command: "Command", path: "Path", open: "Sites", helper: "Covers", mcp: "Tool", text: "Tool" }[r.kind];
-  openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} ${esc(askLine(r))}</h2><p>It's paused until you answer.</p>
-  <dl><dt>${what}</dt><dd class="mono">${esc(r.target)}</dd>${r.kind === "web" && r.detail ? `<dt>URL</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${["mcp", "text"].includes(r.kind) ? `<dt>Input</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${r.kind === "open" ? `<dt>Links</dt><dd class="mono">${r.detail.split("\n").map(esc).join("<br>")}</dd>` : ""}<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd><dt>Agent</dt><dd>${esc(r.agent)}${r.race ? ", in the race" : ""}</dd></dl>
+  openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} ${esc(askLine(r))}</h2><p>${r.test ? `Your test runs the code ${esc(r.agent)} just wrote.` : "It's paused until you answer."}</p>
+  <dl><dt>${what}</dt><dd class="mono">${esc(r.target)}</dd>${r.kind === "web" && r.detail ? `<dt>URL</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${["mcp", "text"].includes(r.kind) ? `<dt>Input</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${r.kind === "open" ? `<dt>Links</dt><dd class="mono">${r.detail.split("\n").map(esc).join("<br>")}</dd>` : ""}${r.test ? "" : `<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd>`}<dt>Agent</dt><dd>${esc(r.agent)}${r.race ? ", in the race" : ""}</dd></dl>
   ${r.kind === "command" ? `<div class="warn">${r.act ? "Its box is still setting up, so this runs on this computer, not in the box. " : ""}Commands run with your user's access, so they can reach outside the folder.</div>` : ""}
+  ${r.test ? `<div class="muted">Allow Always also lets ${esc(r.agent)} run this command itself without asking.</div>` : ""}
   ${r.kind === "helper" ? `<div class="muted">The helper uses the same API key and model, so it spends from the same account. Allow Always lets ${esc(r.agent)} make more without asking.</div>` : ""}
   ${r.kind === "text" ? `<div class="warn">Local models can copy a tool call from a page or file they read. Check that you expected this one.</div>` : ""}
   ${r.kind === "path" ? `<div class="muted">Allow always covers this path and everything inside it, for ${esc(r.agent)} only.</div>` : ""}
-  ${whyField("If you deny, say why")}
+  ${r.test ? "" : whyField("If you deny, say why")}
   <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny">Deny</button><button class="btn" data-act="answer" data-c="always">Allow Always</button><button class="btn blue" data-act="answer" data-c="once">Allow Once</button></div>`, { click: pickAsk, keydown: askKey }, !inText());
 }
 
@@ -2251,7 +2273,7 @@ async function pickAsk(ev) {
   const el = ev.target.closest("[data-act]");
   if (el?.dataset.act === "copy") return copy(el);
   if (el?.dataset.act !== "answer") return;
-  await api("POST", `/api/requests/${el.parentElement.dataset.req}`, { choice: el.dataset.c, why: el.ownerDocument.getElementById("ask-why").value }).catch((err) => toast(err.message));
+  await api("POST", `/api/requests/${el.parentElement.dataset.req}`, { choice: el.dataset.c, why: el.ownerDocument.getElementById("ask-why")?.value }).catch((err) => toast(err.message));
 }
 
 // router
@@ -2386,6 +2408,8 @@ function onEvent(p) {
     if (inHere(p.race)) p.race.lanes.forEach((l, i) => {
       const was = old?.id === p.race.id && old.lanes[i].state;
       if (p.race.status === "open" && was === "running" && l.state !== was) say(`${l.name}: ${laneWords[l.state]}`);
+      const ran = old?.id === p.race.id && old.lanes[i].test?.state;
+      if (p.race.status === "open" && ran === "running" && l.test?.how) say(`${l.name}'s test: ${testWords[l.test.state]}`);
     });
     paintRace(old);
     paintDash();
@@ -2875,6 +2899,16 @@ document.addEventListener("click", async (ev) => {
     }
     else if (act === "race-stop") await api("POST", `/api/races/${raceNow().id}/stop`);
     else if (act === "race-retry") await api("POST", `/api/races/${raceNow().id}/${el.dataset.lane}/retry`);
+    else if (act === "race-test") await api("POST", `/api/races/${raceNow().id}/${el.dataset.lane}/test`);
+    else if (act === "race-untest") await api("DELETE", `/api/races/${raceNow().id}/${el.dataset.lane}/test`);
+    else if (act === "race-out") {
+      const k = el.dataset.k;
+      if (app.diffs.delete(k)) return el.nextElementSibling.remove();
+      const { text } = await api("GET", `/api/races/${raceNow().id}/${el.dataset.lane}/test`);
+      const html = `<pre>${esc(text.trim() || "It printed nothing.")}</pre>`;
+      app.diffs.set(k, html);
+      el.insertAdjacentHTML("afterend", html);
+    }
     else if (act === "race-drop") {
       if (confirm("Delete every copy? Your folder stays as it is.")) await api("POST", `/api/races/${raceNow().id}/drop`);
     }
@@ -3206,7 +3240,7 @@ document.addEventListener("submit", async (ev) => {
       const go = form.querySelector(".btn.blue");
       go.disabled = true;
       $(".err", form).hidden = true;
-      await api("POST", "/api/races", { job: data.job, ids: new FormData(form).getAll("ids"), folder: data.spot || data.folder, project: app.project }).finally(() => (go.disabled = false));
+      await api("POST", "/api/races", { job: data.job, ids: new FormData(form).getAll("ids"), folder: data.spot || data.folder, test: data.test, project: app.project }).finally(() => (go.disabled = false));
       app.newRace = false;
       render();
     } else if (kind === "debate-say") {
