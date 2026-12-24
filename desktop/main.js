@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, powerMonitor, shell } from "electron";
 import { fileURLToPath } from "node:url";
-import { closed, log, oops, crash } from "../src/log.js";
+import { closed, log, oops, crash, other } from "../src/log.js";
 import { updates } from "./update.js";
 import { fixPath } from "./path.js";
 import { broken } from "./broken.js";
@@ -11,7 +11,7 @@ let key;
 let win;
 let full = Promise.resolve();
 
-if (!app.requestSingleInstanceLock()) app.quit();
+if (!app.requestSingleInstanceLock()) app.exit();
 
 fixPath();
 
@@ -116,6 +116,11 @@ app.whenReady().then(async () => {
     oops("Unhandled", err);
   });
   powerMonitor.on("shutdown", () => closed(0));
+  for (let i = 0; i < 6 && other(); i++) await new Promise((r) => setTimeout(r, 500));
+  if (other()) {
+    dialog.showErrorBox("mun is already open", "Close the other one first.");
+    return app.exit();
+  }
   try {
     const { start } = await import("../src/server.js");
     const { alerts } = await import("./alerts.js");

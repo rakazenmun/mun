@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from "node:fs";
 import { exec } from "node:child_process";
-import { lines, oops, tell } from "../src/log.js";
+import { lines, oops, other, tell } from "../src/log.js";
 import { machine, recent } from "../src/machine.js";
 
 const port = Number(process.env.PORT || 4747);
@@ -11,6 +11,11 @@ function broken(err) {
   oops("Start", err);
   const { version } = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   console.error(`\nmun couldn't start. To report it, look over the text below and paste it in a new issue at https://github.com/rakazenmun/mun/issues/new\n\n${machine(version).join("\n")}\n\nmun couldn't start\n${tell(err)}\n\n${recent(lines())}`);
+  process.exit(1);
+}
+
+if (other()) {
+  console.error("mun is already open. Close it first.");
   process.exit(1);
 }
 

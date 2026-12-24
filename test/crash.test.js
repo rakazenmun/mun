@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, spawnSync, execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { mockServer } from "./mock.js";
 
@@ -122,6 +122,22 @@ test("a crash mid command kills the command when mun opens again", async () => {
   const cut = a.events.findLast((e) => e.type === "tool");
   assert.equal(cut.status, "failed");
   assert.match(cut.output, /closed before this finished/);
+});
+
+test("mun opened twice by mistake leaves the first one's work alone", async () => {
+  const mark = path.join(folder, "first-one");
+  mock.queue.ollama.push([{ tool: "run_command", input: { command: `touch "${mark}"; sleep 2.5; echo made it`, reason: "test" } }], [{ tool: "send_message", input: { to: "user", text: "done" } }], [{ text: "" }]);
+  await api("POST", "/api/chat", { to: "Doall", text: "take a while" });
+  await until(() => fs.existsSync(mark));
+  await new Promise((r) => setTimeout(r, 300));
+  for (const port of [new URL(mun.base).port, "0"]) {
+    const two = spawnSync(process.execPath, [path.join(root, "bin", "mun.js")], { env: { ...process.env, MUN_HOME: home, PORT: port, MUN_NO_OPEN: "1", MUN_OLLAMA_HOST: "http://127.0.0.1:9" }, encoding: "utf8", timeout: 10000 });
+    assert.equal(two.status, 1);
+    assert.match(two.stderr, /mun is already open/);
+  }
+  const done = await until(async () => (await agent()).events.find((e) => e.type === "tool" && e.label?.includes("first-one") && e.status !== "running"));
+  assert.match(done.output, /made it/);
+  await until(async () => (await agent()).agent.status === "idle");
 });
 
 test("a crash while an ask is open drops the ask and marks the tool cut", async () => {

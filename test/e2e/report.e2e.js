@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { _electron } from "playwright-core";
 
@@ -174,6 +175,20 @@ test("a normal quit says nothing, and a killed mun offers a report once", async 
   await page.locator(".foot").waitFor();
   await page.waitForTimeout(500);
   assert.equal(await page.locator("#sudden").isHidden(), true);
+  await app.close();
+});
+
+test("opening mun again while it's open changes nothing", async () => {
+  await open();
+  await page.locator(".foot").waitFor();
+  const file = path.join(home, "races.json");
+  const races = JSON.stringify([{ id: "r1", status: "copying", lanes: [] }]);
+  fs.writeFileSync(file, races);
+  const env = { ...process.env, MUN_HOME: home, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" };
+  const two = spawnSync(app.process().spawnfile, [".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])], { cwd: root, env, timeout: 20000 });
+  assert.equal(two.status, 0);
+  assert.equal(fs.readFileSync(file, "utf8"), races);
+  fs.rmSync(file);
   await app.close();
 });
 

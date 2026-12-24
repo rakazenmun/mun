@@ -95,6 +95,14 @@ function alive({ pid, at }) {
   return same(pid, at);
 }
 
+export function other() {
+  try {
+    return alive(JSON.parse(fs.readFileSync(mark, "utf8")));
+  } catch {
+    return false;
+  }
+}
+
 export function opened(what, app) {
   const me = { pid: process.pid, at: Date.now() - process.uptime() * 1000, app };
   const save = (x) => {
