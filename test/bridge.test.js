@@ -276,7 +276,7 @@ test("a reply to an ask can say why it's denied", async () => {
   await api("DELETE", "/api/bridge/discord");
 });
 
-test("a long ask says it got cut off and keeps how to answer", async () => {
+test("a cut off ask can only be denied from the phone", async () => {
   const { bridge } = await api("POST", "/api/bridge/telegram", { token: "123:abc" });
   tgQueue.push({ update_id: 80, message: { text: `/start ${bridge.telegram.code}`, from: { id: 7, username: "ben" }, chat: { id: 70, type: "private" } } });
   await until(() => store.load("bridge.json", {}).telegram?.owner === "7");
@@ -289,11 +289,36 @@ test("a long ask says it got cut off and keeps how to answer", async () => {
     const text = seen(pre, "POST");
     assert.equal(text.length, max);
     assert.equal(text.includes("rm -rf"), false);
-    assert.match(text, /x\n\nThis got cut off\. Open mun to see all of it\.\n\nReply to this message with allow, always or deny\. You can say why after deny\.$/);
+    assert.match(text, /x\n\nThis got cut off, so you can only deny it here\. Open mun to see all of it\.\n\nReply to this message with deny\. You can say why after deny\.$/);
   }
-  broker.answer(broker.list().at(-1).id, "deny");
-  assert.equal((await answer).choice, "deny");
-  await until(() => calls.slice(from).some((c) => c.url.endsWith("editMessageText") && /cut off[^\n]*\n\nDenied\.$/.test(c.body.text)) && calls.slice(from).some((c) => c.method === "PATCH" && /cut off[^\n]*\n\nDenied\.$/.test(c.body.content)));
+  const id = broker.list().at(-1).id;
+  assert.deepEqual(calls.slice(from).find((c) => c.body.reply_markup).body.reply_markup.inline_keyboard.flat().map((b) => b.callback_data), [`${id}:deny`]);
+  let n = 81;
+  const tgSay = (text, to) => tgQueue.push({ update_id: n++, message: { text, from: { id: 7 }, chat: { id: 70, type: "private" }, reply_to_message: { message_id: to } } });
+  const dcSay = (content, to) => dcQueue.push({ id: String(n++), content, author: { id: "111111111111111111" }, message_reference: { message_id: to } });
+  const told = (pre) => calls.slice(from).filter((c) => c.url.startsWith(pre) && /cut off here, so you can only allow it in mun/.test(c.body.text || c.body.content)).length;
+  for (const word of ["allow", "always"]) {
+    tgSay(word, tgId("echo start"));
+    dcSay(word, dcId("echo start"));
+    tgQueue.push({ update_id: n++, callback_query: { id: "q", from: { id: 7 }, data: `${id}:${word === "allow" ? "once" : word}` } });
+  }
+  await until(() => told("/tg/") === 4 && told("/dc/") === 2);
+  assert.equal(broker.list().at(-1).id, id);
+  tgSay("deny, too long", tgId("echo start"));
+  assert.deepEqual(await answer, { choice: "deny", why: "too long" });
+  await until(() => calls.slice(from).some((c) => c.url.endsWith("editMessageText") && /cut off[^\n]*\n\nDenied\. Reason: too long$/.test(c.body.text)) && calls.slice(from).some((c) => c.method === "PATCH" && /cut off[^\n]*\n\nDenied\. Reason: too long$/.test(c.body.content)));
+
+  const middle = broker.ask(builder, { kind: "command", target: `echo middle ${"x".repeat(2500)}` });
+  await until(() => sent("/tg/", "echo middle") && sent("/dc/", "echo middle"));
+  dcSay("allow", dcId("echo middle"));
+  await until(() => told("/dc/") === 3);
+  tgSay("allow", tgId("echo middle"));
+  assert.equal((await middle).choice, "once");
+
+  const plan = broker.ask(builder, { kind: "plan", target: "", detail: `step ${"x".repeat(5000)}` });
+  await until(() => sent("/tg/", "step x"));
+  tgSay("go ahead", tgId("step x"));
+  assert.equal((await plan).choice, "once");
 
   const short = broker.ask(builder, { kind: "command", target: "echo short one" });
   await until(() => sent("/tg/", "echo short one"));

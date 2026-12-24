@@ -32,6 +32,7 @@ export function view() {
 }
 
 // words
+const unseen = "That ask got cut off here, so you can only allow it in mun.";
 const words = { once: "Allowed once", always: "Allowed always", deny: "Denied" };
 const said = (req, choice) => (req?.kind === "plan" ? (choice === "deny" ? "Not yet" : "Go ahead") : words[choice]);
 
@@ -50,13 +51,17 @@ function askText(r) {
   return `${r.agent} ${what}${r.reason ? `\n\nReason: ${r.reason}` : ""}${r.rule ? `\n\nYour rule: ask first. ${r.rule}` : ""}\n\nReply to this message with allow${r.rule ? "" : ", always"} or deny. You can say why after deny.`;
 }
 
-function fit(text, max) {
+const room = { telegram: 4000, discord: 1990 };
+const partial = (r, kind) => r.kind !== "plan" && clean(askText(r)).length > room[kind];
+
+function fit(text, max, last) {
   const t = clean(text);
   if (t.length <= max) return t;
-  const at = t.lastIndexOf("\n\n");
-  const end = `\n\nThis got cut off. Open mun to see all of it.${t.slice(at)}`;
+  const end = `\n\n${last || `This got cut off. Open mun to see all of it.${t.slice(t.lastIndexOf("\n\n"))}`}`;
   return t.slice(0, max - end.length) + end;
 }
+
+const asked = (r, kind) => fit(askText(r), room[kind], partial(r, kind) && "This got cut off, so you can only deny it here. Open mun to see all of it.\n\nReply to this message with deny. You can say why after deny.");
 
 function choiceOf(text) {
   const t = text.trim().toLowerCase().replace(/[.!]$/, "");
@@ -81,7 +86,7 @@ function agentList() {
   return list.map((a) => `${a.name}: ${a.paused ? "paused" : a.status}${a.last ? ` · ${a.last.slice(0, 80)}` : ""}`).join("\n");
 }
 
-export function handle(text, ref) {
+export function handle(text, ref, kind) {
   const body = String(text || "").trim();
   if (!body) return null;
   const why = choiceOf(body) ? "" : whyOf(body);
@@ -92,6 +97,7 @@ export function handle(text, ref) {
     const req = broker.list().find((r) => r.id === ref);
     if (!req) return "That ask already ended.";
     if (req.kind === "plan" && choice === "always") return "Plans take go ahead or not yet.";
+    if (choice !== "deny" && partial(req, kind)) return unseen;
     if (req.rule && choice === "always") return "Your rule says to ask each time, so this takes allow or deny.";
     broker.answer(req.id, choice, why);
     return `${said(req, choice)}: ${req.agent}.${why ? " It got your reason." : ""}`;
@@ -153,6 +159,7 @@ const telegram = {
       if (String(q.from.id) !== c.owner) return tg(c, "answerCallbackQuery", { callback_query_id: q.id });
       const [id, choice] = String(q.data).split(":");
       const req = broker.list().find((r) => r.id === id);
+      if (req && choice !== "deny" && partial(req, "telegram")) return tg(c, "answerCallbackQuery", { callback_query_id: q.id, text: unseen });
       const ok = !(req?.kind === "plan" && choice === "always") && broker.answer(id, choice);
       return tg(c, "answerCallbackQuery", { callback_query_id: q.id, text: ok ? said(req, choice) : "That ask already ended." });
     }
@@ -179,17 +186,17 @@ const telegram = {
     if (String(m.from.id) !== c.owner) return;
     const to = m.reply_to_message?.message_id;
     const ref = to === undefined ? undefined : [...asks.entries()].find(([, a]) => a.telegram === to)?.[0] || "";
-    const out = handle(m.text, ref);
+    const out = handle(m.text, ref, "telegram");
     if (out) await this.say(c, out);
   },
   async say(c, text, req) {
-    const body = { chat_id: c.chat, text: req ? fit(text, 4000) : clean(text).slice(0, 4000) };
-    if (req) body.reply_markup = { inline_keyboard: [req.kind === "plan" ? [{ text: "Go Ahead", callback_data: `${req.id}:once` }, { text: "Not Yet", callback_data: `${req.id}:deny` }] : [{ text: "Allow Once", callback_data: `${req.id}:once` }, ...(req.rule ? [] : [{ text: "Always", callback_data: `${req.id}:always` }]), { text: "Deny", callback_data: `${req.id}:deny` }]] };
+    const body = { chat_id: c.chat, text: req ? asked(req, "telegram") : clean(text).slice(0, 4000) };
+    if (req) body.reply_markup = { inline_keyboard: [partial(req, "telegram") ? [{ text: "Deny", callback_data: `${req.id}:deny` }] : req.kind === "plan" ? [{ text: "Go Ahead", callback_data: `${req.id}:once` }, { text: "Not Yet", callback_data: `${req.id}:deny` }] : [{ text: "Allow Once", callback_data: `${req.id}:once` }, ...(req.rule ? [] : [{ text: "Always", callback_data: `${req.id}:always` }]), { text: "Deny", callback_data: `${req.id}:deny` }]] };
     const sent = await tg(c, "sendMessage", body);
     return sent.message_id;
   },
   async ended(c, id, text) {
-    await tg(c, "editMessageText", { chat_id: c.chat, message_id: id, text: fit(text, 4000) });
+    await tg(c, "editMessageText", { chat_id: c.chat, message_id: id, text: fit(text, room.telegram) });
   },
 };
 
@@ -239,18 +246,18 @@ const discord = {
         if (m.author?.id !== c.owner) continue;
         const to = m.message_reference?.message_id;
         const ref = to === undefined ? undefined : [...asks.entries()].find(([, a]) => a.discord === to)?.[0] || "";
-        const out = handle(m.content, ref);
+        const out = handle(m.content, ref, "discord");
         if (out) await this.say(c, out).catch(() => {});
       }
       await sleep(wait() ? 3000 : 20);
     }
   },
   async say(c, text, req) {
-    const sent = await dc(c, "POST", `/channels/${c.chat}/messages`, { content: req ? fit(text, 1990) : clean(text).slice(0, 1990), allowed_mentions: { parse: [] }, flags: QUIET });
+    const sent = await dc(c, "POST", `/channels/${c.chat}/messages`, { content: req ? asked(req, "discord") : clean(text).slice(0, 1990), allowed_mentions: { parse: [] }, flags: QUIET });
     return sent.id;
   },
   async ended(c, id, text) {
-    await dc(c, "PATCH", `/channels/${c.chat}/messages/${id}`, { content: fit(text, 1990), flags: QUIET });
+    await dc(c, "PATCH", `/channels/${c.chat}/messages/${id}`, { content: fit(text, room.discord), flags: QUIET });
   },
 };
 
