@@ -45,7 +45,7 @@ function clock(j, on) {
 function begin(a) {
   const more = jobs.findLast((j) => j.agent === a.id && (j.state === "open" || j.long || j.race));
   const fresh = asked.delete(a.id);
-  if (more && (a.race || more.long || !fresh || more.last !== "error")) return Object.assign(more, { state: "open", long: false, halted: false });
+  if (more && (a.race || more.long || !fresh || more.last !== "error")) return Object.assign(more, { state: "open", end: 0, long: false, halted: false });
   if (more) close(more, "stopped");
   const j = { id: store.newId(), agent: a.id, at: Date.now(), state: "open", ms: 0, since: 0, by: [], ...(a.race && { race: a.race }) };
   if (a.git && !a.race) j.git = { repo: a.git.repo, base: a.git.base, branch: a.git.branch };

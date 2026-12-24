@@ -61,7 +61,7 @@ async function agent(name, items, more = {}) {
 
 const go = (a, command = "node check.js", more = {}) => api("POST", `/api/agents/${a.id}/goal`, { text: "Fix it", command, ...more });
 // fails until answer.txt says 42 and prints what it found
-const check = "const fs = require('fs');\nconst got = fs.existsSync('answer.txt') ? fs.readFileSync('answer.txt', 'utf8') : 'nothing';\nif (got !== '42') {\n  console.error('Error: wanted 42 and got ' + got);\n  process.exit(1);\n}\nconsole.log('all good');\n";
+const check = "const fs = require('fs');\nconst got = fs.existsSync('answer.txt') ? fs.readFileSync('answer.txt', 'utf8') : 'nothing';\nif (got !== '42') {\n  console.error('Error: wanted 42 and got ' + got + ' in ' + __filename);\n  process.exit(1);\n}\nconsole.log('all good');\n";
 
 test.after(() => {
   server.close();
@@ -83,7 +83,9 @@ test("a failed test goes back to the agent until it passes", async () => {
   const runs = await tries(a.id);
   assert.deepEqual(runs.map((e) => [e.status, e.note, e.try, e.most]), [["failed", "failed", 1, 5], ["done", "passed", 2, 5]]);
   assert.match(runs[0].output, /wanted 42 and got 41/);
+  assert.ok(runs[0].output.includes(path.join(a.folder, "check.js")));
   assert.equal((await events(a.id)).at(-1).text, "node check.js passed on try 2 of 5.");
+  assert.ok(!runs[0].output.includes(home));
   assert.deepEqual(await chat("Ada"), ["node check.js failed on try 1 of 5, so Ada keeps working.", "Ada: node check.js passed on try 2 of 5."]);
 
   const calls = sent("Ada");
@@ -93,13 +95,8 @@ test("a failed test goes back to the agent until it passes", async () => {
   const bare = (m) => JSON.stringify(m).replace(/,"cache_control":\{[^}]*\}/g, "");
   for (let i = 1; i < calls.length; i++) assert.ok(bare(calls[i]).startsWith(bare(calls[i - 1]).slice(0, -3)), `step ${i} starts with the step before it`);
 
-  const [row] = JSON.parse(fs.readFileSync(path.join(home, "tests.json"), "utf8"));
-  assert.equal(row.model, "claude-test");
-  assert.equal(row.provider, "anthropic");
-  assert.equal(row.command, "node check.js");
-  assert.equal(row.passed, true);
-  assert.equal(row.tries, 2);
-  assert.ok(row.tokens > 400 && row.ms > 0);
+  const jobs = JSON.parse(fs.readFileSync(path.join(home, "jobs.json"), "utf8"));
+  assert.deepEqual(jobs.map((j) => [j.agent, j.state, j.test, j.changed]), [[a.id, "done", "pass", true]]);
   assert.ok(!fs.existsSync(path.join(home, "tests", g.id)));
 });
 
@@ -110,6 +107,7 @@ test("it stops at the most tries you picked and says so", async () => {
   const g = await when(a.id, "stop");
   assert.equal(g.try, 2);
   assert.equal(g.why, "It still fails after 2 tries.");
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(home, "jobs.json"), "utf8")).filter((j) => j.agent === a.id).map((j) => j.test), ["fail"]);
   assert.equal((await chat("Bo")).at(-1), "Bo: node check.js hasn't passed. It still fails after 2 tries.");
   assert.equal(mock.queue.by.Bo.length, 1);
 
@@ -120,7 +118,7 @@ test("it stops at the most tries you picked and says so", async () => {
 });
 
 test("the same failure coming back stops it early", async () => {
-  const a = await agent("Cy", { "check.js": check.replace("got);", "'no ' + Math.random().toFixed(0) * 0 + ' in ' + process.hrtime()[1] + ' ms');") });
+  const a = await agent("Cy", { "check.js": check.replace("got + ' in ' + __filename);", "'no ' + Math.random().toFixed(0) * 0 + ' in ' + process.hrtime()[1] + ' ms');") });
   mock.queue.by.Cy = [write("a.txt", "1"), say("ok"), write("a.txt", "22"), say("ok"), write("a.txt", "333"), say("ok"), write("a.txt", "4444"), say("ok")];
   await go(a, undefined, { tries: 10 });
   const g = await when(a.id, "stop");
@@ -134,6 +132,14 @@ test("the same failure coming back stops it early", async () => {
   const h = await when(b.id, "stop");
   assert.equal(h.try, 2);
   assert.equal(h.why, "It failed the same way again and no files had changed.");
+});
+
+test("a test that prints nothing still gets its second try", async () => {
+  const a = await agent("Eve", { "check.js": "process.exit(require('fs').existsSync('done') ? 0 : 1);\n" });
+  mock.queue.by.Eve = [say("ok"), write("done", "x"), say("ok")];
+  await go(a);
+  assert.equal((await when(a.id, "pass", "stop")).try, 2);
+  assert.match(texts(sent("Eve")[1]).at(-1), /\(nothing\)$/);
 });
 
 test("without full access mun asks before every run and a no ends it", async () => {

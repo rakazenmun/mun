@@ -1878,7 +1878,7 @@ export function exportChat(id) {
       out.push("", `**${name(from)}** to ${name(to)} · ${when(e.at)}`, "", e.text, ...(e.files || []).map((f) => `- Attached ${f.name}`));
     } else if (e.type === "text" && e.text.trim()) out.push("", e.text.trim());
     else if (e.type === "tool") out.push("", `> ${e.name.replace("_", " ")} \`${e.label}\` · ${e.status}`);
-    else if (e.type === "error" || e.type === "note") out.push("", `*${e.text}*`);
+    else if (["error", "note", "goal"].includes(e.type)) out.push("", `*${e.text}*`);
   }
   return { name: me, text: out.join("\n") + "\n" };
 }

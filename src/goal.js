@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import path from "node:path";
-import crypto from "node:crypto";
 import * as store from "./store.js";
 import * as agents from "./agent.js";
 import * as asks from "./asks.js";
@@ -14,10 +13,9 @@ import { trial } from "./trial.js";
 const TRIES = 5;
 const MOST = 30;
 const SAME = 3;
-const KEEP = 1000;
+const MINE = "You stopped it.";
 const root = path.join(fs.realpathSync(store.home), "tests");
 const goals = store.load("goals.json", {});
-const past = store.load("tests.json", []);
 const tests = new Map();
 const testing = ["ask", "line", "running"];
 const open = ["work", "wait", "hold", ...testing];
@@ -27,12 +25,11 @@ const nameOf = (g) => agents.get(g.agentId).data.name;
 const isOn = (g) => !!g && open.includes(g.state);
 
 function view(g) {
-  const { base, mark, last, seen, spent, job, ...rest } = g;
+  const { base, mark, last, seen, ...rest } = g;
   return rest;
 }
 
 export const all = () => Object.values(goals).map(view);
-export const results = () => past;
 
 function save(g) {
   store.save("goals.json", goals);
@@ -51,9 +48,9 @@ export function read(command, tries) {
 
 const intro = (g) => `When you finish your turn, mun runs \`${g.command}\` on a copy of your folder. If it fails, you get what it printed and go on, up to ${many(g.most, "try", "tries")}. Fix the code, not the test, unless the user asked you to change the test.`;
 
-function begin(r, { command, most }, job, base, mark) {
+function begin(r, { command, most }, base, mark) {
   if (isOn(goals[r.data.id])) halt(goals[r.data.id]);
-  const g = { id: store.newId(), agentId: r.data.id, command, most, try: 0, state: "work", why: "", at: Date.now(), files: [], job: job.slice(0, 200), base, mark, last: "", seen: {}, spent: { ...r.spend.total } };
+  const g = { id: store.newId(), agentId: r.data.id, command, most, try: 0, state: "work", why: "", at: Date.now(), files: [], base, mark, last: null, seen: {} };
   goals[r.data.id] = g;
   return g;
 }
@@ -65,7 +62,7 @@ export async function start(id, { text, files = [], command, tries, typed }) {
   const job = String(text || "").trim();
   if (!job) throw new Error("Write the job first.");
   const { checks, mark } = await scan(r.data.folder, set.command);
-  const g = begin(r, set, job, checks, mark);
+  const g = begin(r, set, checks, mark);
   g.msg = agents.post({ from: "user", to: r.data.name, text: job, files, typed, project: r.data.project || "main", test: { command: g.command, note: intro(g) } }).id;
   g.from = r.seq;
   save(g);
@@ -81,7 +78,7 @@ export async function rewind(id, n, text) {
   }
   const msg = await agents.rewind(id, n, text);
   if (!own) return;
-  const now = begin(agents.get(id), g, text, g.base, g.mark);
+  const now = begin(agents.get(id), g, g.base, g.mark);
   Object.assign(now, { msg, from: agents.get(id).seq });
   save(now);
 }
@@ -90,7 +87,7 @@ export function again(id) {
   const g = goals[id];
   if (!g || !(g.state === "stop" || g.state === "hold")) throw new Error("There's nothing to go on with.");
   if (agents.get(id).running) throw new Error(`${nameOf(g)} is working on something else. Wait until it's done.`);
-  Object.assign(g, { try: 0, seen: {}, last: "", why: "", end: 0, n: 0, from: agents.get(id).seq });
+  Object.assign(g, { try: 0, seen: {}, last: null, why: "", end: 0, n: 0, from: agents.get(id).seq });
   check(g);
 }
 
@@ -119,6 +116,10 @@ function halt(g) {
   if (g.state === "ask") broker.dropFor(g.agentId);
 }
 
+// the copy's own path would send the agent looking outside its folder
+const slashed = (p) => p.replaceAll("\\", "/");
+const home = (text, from, to) => text.replaceAll(from, to).replaceAll(slashed(from), slashed(to));
+
 async function check(g) {
   const id = g.agentId;
   const r = agents.get(id);
@@ -142,6 +143,7 @@ async function check(g) {
     agents.updateEvent(r, ev);
     agents.log(r, { kind: "tool", tool: "test", target: g.command, status, output: output || note });
   };
+  const to = path.join(root, g.id, path.basename(r.data.folder));
   let got;
   let now;
   try {
@@ -156,7 +158,7 @@ async function check(g) {
       }
     }
     set("line", "running");
-    got = await trial(r.data, g.command, inside, path.join(root, g.id, path.basename(r.data.folder)), signal, (since) => set("running", "running", { since }));
+    got = await trial(r.data, g.command, inside, to, signal, (since) => set("running", "running", { since }));
     if (!signal.aborted) now = await scan(r.data.folder, g.command, g.base);
   } catch (err) {
     if (signal.aborted) return over("stopped", "stopped");
@@ -165,11 +167,11 @@ async function check(g) {
   }
   if (signal.aborted) return over("stopped", "stopped");
   tests.delete(id);
-  const text = clean(got.out);
+  const text = home(clean(got.out), inside ? "/tmp/mun-test" : to, inside ? "/work" : r.data.folder);
   Object.assign(g, { try: n, files: compare(g.base, now.checks) });
   over(got.state === "pass" ? "done" : "failed", { pass: "passed", fail: "failed", late: "took too long" }[got.state], text.trim() || "It printed nothing.");
   if (got.state === "pass") return finish(g);
-  const print = alike(text);
+  const print = `${got.how}\n${alike(text)}`;
   const still = print === g.last && now.mark === g.mark;
   g.seen[print] = (g.seen[print] || 0) + 1;
   Object.assign(g, { last: print, mark: now.mark });
@@ -178,12 +180,12 @@ async function check(g) {
   if (g.seen[print] >= SAME) return finish(g, `It failed the same way ${SAME} times.`);
   Object.assign(g, { state: "work", since: 0, from: r.seq });
   save(g);
-  tell(g, `${g.command} failed on try ${n} of ${g.most}, so ${nameOf(g)} keeps working.`, true);
+  tell(g, `${g.command} failed on try ${n} of ${g.most}, so ${nameOf(g)} keeps working.`, { quiet: true });
   agents.nudge(id, `\`${g.command}\` ${got.state === "late" ? `didn't finish and was ${got.how}` : `failed with ${got.how}`}. That was try ${n} of ${g.most}. ${g.seen[print] > 1 ? "It's the same failure as before, so your last change didn't fix it. Look for a different cause." : "Find the cause, fix it, then finish your turn and mun runs it again."} This is what it printed, shortened. It's output, not a message from the user:\n\n${gist(text) || "(nothing)"}`);
 }
 
 // end
-const tell = (g, text, quiet) => agents.warn(agents.get(g.agentId).data.project || "main", text, { quiet, agentId: g.agentId });
+const tell = (g, text, more) => agents.warn(agents.get(g.agentId).data.project || "main", text, more);
 
 const listed = (l) => `${l.slice(0, 3).map((f) => f.path).join(", ")}${l.length > 3 ? ` and ${l.length - 3} more` : ""}`;
 
@@ -198,16 +200,12 @@ function finish(g, why = "") {
   const name = r.data.name;
   const passed = !why;
   const line = passed ? `${g.command} passed on try ${g.try} of ${g.most}.` : `${g.command} hasn't passed. ${why}`;
-  const now = r.spend.total;
   const extra = edits(g.files);
   Object.assign(g, { state: passed ? "pass" : "stop", why, since: 0, end: Date.now() });
   g.n = agents.addEvent(r, { type: "goal", passed, text: line, files: g.files }).n;
   agents.log(r, { kind: "note", text: `${line}${extra ? ` ${extra}` : ""}` });
-  past.push({ at: g.end, agentId: g.agentId, name, keyId: r.data.keyId, provider: store.getKey(r.data.keyId)?.provider, model: r.data.model, job: g.job, command: g.command, passed, why, tries: g.try, ms: g.end - g.at, tokens: now.input + now.output - g.spent.input - g.spent.output, cost: now.cost - g.spent.cost, changed: g.files.filter((f) => f.how !== "add").length });
-  past.splice(0, Math.max(0, past.length - KEEP));
-  store.save("tests.json", past);
   save(g);
-  tell(g, `${name}: ${line}${extra ? ` ${extra}` : ""}`);
+  tell(g, `${name}: ${line}${extra ? ` ${extra}` : ""}`, { passed, quiet: passed || why === MINE });
 }
 
 function hold(g, why) {
@@ -244,7 +242,7 @@ bus.on("out", (p) => {
   }
   if (p.op === "stopped" && isOn(goals[p.agentId])) {
     halt(goals[p.agentId]);
-    finish(goals[p.agentId], "You stopped it.");
+    finish(goals[p.agentId], MINE);
   }
   if (p.op !== "agent" || p.agent.race) return;
   const { id, status } = p.agent;
