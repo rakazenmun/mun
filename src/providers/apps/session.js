@@ -1,4 +1,5 @@
 import * as clis from "../../clis.js";
+import { indent } from "../../output.js";
 
 const live = new Map();
 const IDLE = Number(process.env.MUN_APP_IDLE_MS) || 300000;
@@ -9,9 +10,9 @@ const cut = (s, n) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
 export function recap(history) {
   const out = history.map((m) => {
-    if (m.role === "tool") return m.results.map((x) => `Result of ${x.name}: ${cut(String(x.output), 1500)}`).join("\n");
+    if (m.role === "tool") return m.results.map((x) => `Result of ${x.name}: ${indent(cut(String(x.output), 1500))}`).join("\n");
     if (m.role === "user") return m.content;
-    return [m.text && `You: ${m.text}`, ...m.calls.map((c) => `You called ${c.name} with ${cut(JSON.stringify(c.input ?? {}), 1500)}`)].filter(Boolean).join("\n");
+    return [m.text && `You: ${indent(m.text)}`, ...m.calls.map((c) => `You called ${c.name} with ${cut(JSON.stringify(c.input ?? {}), 1500)}`)].filter(Boolean).join("\n");
   }).join("\n\n");
   return `[mun] This is a new session of a chat you already had. What happened so far:\n\n${out.length > PAST ? `…${out.slice(-PAST)}` : out}\n\n[mun] The chat goes on from here.`;
 }

@@ -189,6 +189,8 @@ export function spell(tools) {
   return `You can use these tools. To use one, reply with only a JSON object like {"name": "read_file", "arguments": {"path": "notes.txt"}} and nothing else. mun runs it and sends back what happened as a [result] message. Use one tool per reply. Arguments with ? can be left out.\n${list.join("\n")}`;
 }
 
+const tame = (text) => String(text).replace(/^(?=\[(?:chat|test|agents|attached|debate|summary|screen|result|mun)\])/gim, "  ");
+
 // its chat template has no place for tool calls or results, so they go in as plain turns
 export function flat(history) {
   const out = [];
@@ -197,7 +199,7 @@ export function flat(history) {
       const calls = m.tool_calls.map((c) => JSON.stringify({ name: c.function.name, arguments: c.function.arguments }));
       out.push({ role: "assistant", content: [m.content, ...calls].filter(Boolean).join("\n") });
     } else if (m.role === "tool") {
-      const text = `[result] ${m.tool_name}:\n${m.content}`;
+      const text = `[result] ${m.tool_name}:\n${tame(m.content)}`;
       if (out.at(-1)?.role === "user" && out.at(-1).tool) out.at(-1).content += `\n\n${text}`;
       else out.push({ role: "user", content: text, tool: true });
     } else out.push(m);
