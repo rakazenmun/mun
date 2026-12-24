@@ -95,3 +95,17 @@ test("the window comes back by itself after a lost connection and keeps what you
   assert.equal(await page.locator('form[data-form="post"] select[name="to"]').inputValue(), "Ada");
   assert.deepEqual(errors, []);
 });
+
+test("opening a page before mun has loaded waits for it", async () => {
+  await page.unroute("**/api/state");
+  await page.route("**/api/state", async (r) => {
+    await new Promise((go) => setTimeout(go, 800));
+    await r.continue();
+  });
+  await page.reload();
+  await page.evaluate(() => (location.hash = "#/settings"));
+  await page.waitForTimeout(100);
+  await page.evaluate(() => (location.hash = "#/keys"));
+  await page.locator("main h1", { hasText: "API Keys" }).waitFor();
+  assert.deepEqual(errors, []);
+});

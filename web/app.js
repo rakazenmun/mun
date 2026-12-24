@@ -3506,7 +3506,7 @@ document.addEventListener("drop", (ev) => {
   attach(form, [...ev.dataTransfer.files]);
 });
 
-window.addEventListener("hashchange", render);
+window.addEventListener("hashchange", () => app.settings && render());
 boot().catch((e) => (main.innerHTML = `<div class="page"><div class="empty"><h2>mun isn't reachable</h2><div>${esc(e.message)}</div></div></div>`));
 
 document.addEventListener("input", (ev) => {
