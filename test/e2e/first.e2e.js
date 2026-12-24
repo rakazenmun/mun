@@ -26,6 +26,8 @@ async function snap(name) {
 }
 
 async function audit(where) {
+  // colors checked while a sheet still fades in look too pale
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => x.effect.getComputedTiming().endTime !== Infinity).map((x) => x.finished.catch(() => {}))));
   const found = await page.evaluate(async () => (await window.axe.run({ exclude: ["#menu"] }, { resultTypes: ["violations"] })).violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.html.slice(0, 120)}`)));
   assert.deepEqual(found, [], where);
 }
