@@ -17,19 +17,33 @@ async function git(dir, ...args) {
 
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "agent";
 
-export async function setup(agent, repo) {
+export const branchFor = (name) => `mun/${slug(name)}`;
+
+const yes = (dir, ...args) => git(dir, ...args).then(() => true, () => false);
+export const has = (repo, branch) => yes(repo, "rev-parse", "--verify", "-q", `refs/heads/${branch}`);
+export const holds = (repo, branch, sha) => yes(repo, "merge-base", "--is-ancestor", sha, `refs/heads/${branch}`);
+
+export function find(repo) {
   repo = String(repo).trim().replace(/^~(?=$|[\\/])/, os.homedir());
-  const top = await git(repo, "rev-parse", "--show-toplevel").catch(() => {
+  return git(repo, "rev-parse", "--show-toplevel").catch(() => {
     throw new Error(`${repo} isn't a git repo. Run git init there first, or pick another folder.`);
   });
-  const base = await git(top, "rev-parse", "--abbrev-ref", "HEAD");
+}
+
+export async function current(repo) {
+  const base = await git(repo, "rev-parse", "--abbrev-ref", "HEAD");
   if (base === "HEAD") throw new Error("The repo has no branch checked out, or no commits yet. Make a first commit, then try again.");
-  const branch = `mun/${slug(agent.name)}`;
+  return base;
+}
+
+export async function setup(agent, repo, from) {
+  const top = await find(repo);
+  const base = from || (await current(top));
+  const branch = branchFor(agent.name);
   const dir = path.join(home, "worktrees", agent.id);
   fs.mkdirSync(path.dirname(dir), { recursive: true });
-  const has = await git(top, "branch", "--list", branch);
-  if (has) await git(top, "worktree", "add", dir, branch);
-  else await git(top, "worktree", "add", "-b", branch, dir);
+  if (await has(top, branch)) await git(top, "worktree", "add", dir, branch);
+  else await git(top, "worktree", "add", "-b", branch, dir, `refs/heads/${base}`);
   return { repo: top, base, branch, dir: fs.realpathSync(dir) };
 }
 
@@ -62,11 +76,11 @@ export async function loose(agent) {
 }
 
 export async function info(agent) {
-  const { repo, base, branch, pr } = agent.git;
+  const { repo, base, branch, pr, issue } = agent.git;
   const log = await git(repo, "log", "--format=%h%x09%s%x09%ct", `${base}..${branch}`, "-n", "20");
   const ahead = Number(await git(repo, "rev-list", "--count", `${base}..${branch}`));
   const behind = Number(await git(repo, "rev-list", "--count", `${branch}..${base}`));
-  return { repo, base, branch, pr, ahead, behind, commits: log ? log.split("\n").map((l) => l.split("\t")).map(([sha, text, at]) => ({ sha, text, at: Number(at) * 1000 })) : [] };
+  return { repo, base, branch, pr, issue, ahead, behind, commits: log ? log.split("\n").map((l) => l.split("\t")).map(([sha, text, at]) => ({ sha, text, at: Number(at) * 1000 })) : [] };
 }
 
 export async function merge(agent) {
