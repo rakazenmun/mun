@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { execFile, execFileSync } from "node:child_process";
 import { mockServer } from "./mock.js";
 
 const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-race-attack-")));
@@ -11,6 +12,7 @@ process.env.MUN_HOME = path.join(top, ".mun");
 process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
 process.env.MUN_ANTHROPIC_URL = mock.url;
 const { start } = await import("../src/server.js");
+const { compare } = await import("../src/copies.js");
 const server = await start({ port: 0 });
 const win = process.platform === "win32";
 
@@ -108,4 +110,17 @@ test("every changed file can be seen, however many there are", async () => {
   assert.equal(read(dir, "zz.js"), "bad\n");
   assert.deepEqual((await get("files/0")).files[320], { path: "zz.js", how: "edit" });
   assert.deepEqual((await get("diff/0/320")).lines.map((l) => l.t + l.text), ["-one", "+bad"]);
+});
+
+test("mun never runs a git.exe that sits in a copy", { skip: !win }, async () => {
+  const { r, mine, drop } = await race("fakegit", { "a.txt": "a\n", ".gitignore": "*.log\n" }, { "b.txt": "b\n", "c.log": "c\n" }, 1, (d) => {
+    for (const args of [["init", "-q"], ["add", "-A"], ["commit", "-qm", "first"]]) execFileSync("git", ["-C", d, "-c", "user.name=t", "-c", "user.email=t@t", ...args]);
+  });
+  assert.equal(r.lanes[0].ignored, 1);
+  fs.copyFileSync(process.execPath, path.join(mine, "git.exe"));
+  const old = await new Promise((done) => execFile("git", ["--version"], { cwd: mine }, (err, out) => done(out)));
+  assert.equal(old.trim(), process.version, "windows looks in the folder first");
+  const got = await compare(path.join(process.env.MUN_HOME, "races", r.id, "start", "fakegit"), mine, path.join(process.env.MUN_HOME, "races", r.id, "repo", ".git"));
+  assert.deepEqual(got.left.map((x) => x.path), ["c.log"]);
+  await drop();
 });

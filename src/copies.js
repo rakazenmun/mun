@@ -82,7 +82,7 @@ function count(a, b) {
 function ignored(repo, root, paths) {
   if (!repo || !paths.length) return Promise.resolve(new Set());
   return new Promise((done) => {
-    const git = spawn("git", [`--git-dir=${repo}`, `--work-tree=${root}`, "-c", "core.fsmonitor=false", "check-ignore", "-z", "--stdin"], { cwd: root, windowsHide: true });
+    const git = spawn("git", ["-C", root, `--git-dir=${repo}`, `--work-tree=${root}`, "-c", "core.fsmonitor=false", "check-ignore", "-z", "--stdin"], { windowsHide: true });
     let out = "";
     git.stdout.on("data", (d) => (out += d));
     git.on("error", () => done(new Set()));
