@@ -1,10 +1,9 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, powerMonitor, shell } from "electron";
 import { fileURLToPath } from "node:url";
-import { start } from "../src/server.js";
-import { alerts } from "./alerts.js";
+import { closed, log, oops, crash } from "../src/log.js";
 import { updates } from "./update.js";
 import { fixPath } from "./path.js";
-import { inside } from "./show.js";
+import { broken } from "./broken.js";
 
 const icon = nativeImage.createFromPath(fileURLToPath(new URL("icon.png", import.meta.url)));
 let url;
@@ -31,6 +30,7 @@ function open(hash = "") {
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: fileURLToPath(new URL("preload.cjs", import.meta.url)) },
   });
   win.once("ready-to-show", () => win.show());
+  watchCrash(win);
   win.on("closed", () => (win = null));
   if (process.platform === "darwin") watchFull(win);
 
@@ -43,6 +43,19 @@ function open(hash = "") {
   });
 
   win.loadURL(url + key + hash);
+}
+
+function watchCrash(w) {
+  let at = 0;
+  w.webContents.on("render-process-gone", (ev, { reason, exitCode }) => {
+    if (reason === "clean-exit") return;
+    log("error", `Window crash: ${reason}, code ${exitCode}`);
+    crash();
+    if (Date.now() - at > 60000) w.loadURL(url + key);
+    at = Date.now();
+  });
+  w.on("unresponsive", () => log("error", "The window froze"));
+  w.on("session-end", () => closed(0));
 }
 
 // a mac takes a second or two to go fullscreen and leaving before it's done left the page stuck
@@ -68,7 +81,7 @@ function show(hash) {
 }
 
 app.on("second-instance", () => {
-  if (!win) return open();
+  if (!win) return url && open();
   if (win.isMinimized()) win.restore();
   win.focus();
 });
@@ -89,7 +102,8 @@ ipcMain.handle("pick-folder", async (ev) => {
 ipcMain.handle("full-done", () => full);
 
 // it only points at the file, so a file an agent made never runs from here
-ipcMain.handle("show", (ev, id, file) => {
+ipcMain.handle("show", async (ev, id, file) => {
+  const { inside } = await import("./show.js");
   const at = inside(id, file);
   if (at) shell.showItemInFolder(at);
   return !!at;
@@ -97,10 +111,23 @@ ipcMain.handle("show", (ev, id, file) => {
 
 app.whenReady().then(async () => {
   if (process.platform === "darwin") app.dock.setIcon(icon);
-  const server = await start({ port: 0 });
-  url = `http://127.0.0.1:${server.address().port}/`;
-  key = `?k=${server.token}`;
-  open();
-  alerts({ focused: () => !!win?.isFocused(), open: show });
-  updates(() => win);
+  process.on("unhandledRejection", (err) => {
+    console.error(err);
+    oops("Unhandled", err);
+  });
+  powerMonitor.on("shutdown", () => closed(0));
+  try {
+    const { start } = await import("../src/server.js");
+    const { alerts } = await import("./alerts.js");
+    const server = await start({ port: 0 });
+    url = `http://127.0.0.1:${server.address().port}/`;
+    key = `?k=${server.token}`;
+    open();
+    alerts({ focused: () => !!win?.isFocused(), open: show });
+    updates(() => win);
+  } catch (err) {
+    console.error(err);
+    oops("Start", err);
+    broken(err, icon);
+  }
 });
