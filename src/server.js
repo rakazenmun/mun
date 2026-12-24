@@ -483,7 +483,8 @@ export function start({ port = 4747 } = {}) {
     }
     const host = (req.headers.host || "").replace(/:\d+$/, "");
     if (!["localhost", "127.0.0.1", "[::1]"].includes(host)) return json(res, 403, { error: "mun only answers on localhost." });
-    const url = new URL(req.url, "http://localhost");
+    const url = URL.canParse(req.url, "http://localhost") && new URL(req.url, "http://localhost");
+    if (!url) return json(res, 400, { error: "Bad address." });
 
     if (url.pathname === "/api/events") {
       if (url.searchParams.get("token") !== token) return json(res, 401, { error: "Reload the page." });
