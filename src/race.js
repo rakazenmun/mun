@@ -442,7 +442,6 @@ export async function keep(id, n) {
       store.save("races.json", races);
       r.change = undo.land(l.as, r.id, first, todo).id;
     }
-    comments.move(l.id, l.as, (p) => path.join(r.folder, path.relative(spot(r, l), p)), r.change);
     const files = todo.filter((t) => !t.dir);
     l.count = files.length;
     l.files = files.slice(0, SHOW).map((t) => got.files.find((f) => f.path === t.show));
@@ -457,6 +456,7 @@ export async function keep(id, n) {
     save(r);
     throw err;
   }
+  comments.move(l.id, l.as, (p) => path.join(r.folder, path.relative(spot(r, l), p)), r.change);
   await end(r, "kept");
   return view(r);
 }
