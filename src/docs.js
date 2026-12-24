@@ -8,6 +8,7 @@ export const isDoc = (name) => !!kinds[path.extname(name).toLowerCase()];
 
 function unzip(buf) {
   const out = {};
+  let left = 1e8;
   let end = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
   if (end < 0) throw new Error("This file is damaged.");
   let at = buf.readUInt32LE(end + 16);
@@ -22,7 +23,15 @@ function unzip(buf) {
     const name = buf.toString("utf8", at + 46, at + 46 + nameLen);
     const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
     const raw = buf.subarray(start, start + size);
-    out[name] = () => (how === 8 ? zlib.inflateRawSync(raw) : raw).toString("utf8");
+    out[name] = () => {
+      try {
+        const data = how === 8 ? zlib.inflateRawSync(raw, { maxOutputLength: left }) : raw;
+        left -= data.length;
+        return data.toString("utf8");
+      } catch (err) {
+        throw /^(ERR_BUFFER_TOO_LARGE|ERR_OUT_OF_RANGE)$/.test(err.code) ? new Error("This file is over 100 MB when it's unpacked, so mun didn't read it.") : err;
+      }
+    };
     at += 46 + nameLen + extra + note;
   }
   return out;

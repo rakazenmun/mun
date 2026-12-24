@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import zlib from "node:zlib";
 import { mockServer } from "./mock.js";
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-docs-"));
@@ -42,6 +43,22 @@ test("documents come back as text", async () => {
   assert.equal(await docs.text(path.join(files, "a.docx")), "Title\nHello docx & friends.\nSecond para.");
   assert.equal(await docs.text(path.join(files, "a.xlsx")), "Sheet 1\na\tb\n1\thello\n2\tworld");
   assert.match(await docs.text(path.join(files, "a.pptx")), /^Slide 1\nTitle\nHello docx/);
+});
+
+test("a small file that unpacks to something huge isn't read", async () => {
+  const name = Buffer.from("word/document.xml");
+  const data = zlib.deflateRawSync(Buffer.alloc(3e8, "a"));
+  const local = Buffer.alloc(30);
+  local.writeUInt16LE(name.length, 26);
+  const dir = Buffer.alloc(46);
+  dir.writeUInt16LE(8, 10);
+  dir.writeUInt32LE(data.length, 20);
+  dir.writeUInt16LE(name.length, 28);
+  const end = Buffer.alloc(22);
+  end.write("PK\x05\x06", "latin1");
+  end.writeUInt16LE(1, 10);
+  end.writeUInt32LE(local.length + name.length + data.length, 16);
+  await assert.rejects(docs.text("bomb.docx", Buffer.concat([local, name, data, dir, name, end])), /over 100 MB when it's unpacked/);
 });
 
 test("an attached PDF reaches the model and read_file reads a Word file", async () => {

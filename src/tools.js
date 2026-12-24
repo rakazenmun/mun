@@ -9,8 +9,10 @@ import * as docs from "./docs.js";
 import { within, under, home, addUpload, load, save } from "./store.js";
 import { keeper } from "./output.js";
 import { gitty } from "./copies.js";
+import { whole } from "./providers/most.js";
 
 const LIMIT = 60000;
+const big = "That page is over 32 MB, so mun didn't read it.";
 export const host = { darwin: "Host commands run in sh on macOS, where Python is python3, not python.", win32: "Host commands run in cmd.exe on Windows, so use Windows commands. A program in your folder needs .\\ in front, like .\\build.bat." }[process.platform] || "Host commands run in sh on Linux.";
 
 export const tools = [
@@ -674,7 +676,7 @@ export async function runTool(agent, name, input, ctx) {
     if (res !== "allow") throw new Error(`The user denied access to ${host}.`);
     const reply = await fetch(SEARCH, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "user-agent": "Mozilla/5.0 mun" }, body: new URLSearchParams({ q: input.query }), signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(20000)]) });
     if (!reply.ok) throw new Error(`The search failed with HTTP ${reply.status}.`);
-    const list = results(await reply.text());
+    const list = results(await whole(reply, big));
     const output = list.length ? list.map((r, i) => `${i + 1}. ${r.title}\n${r.link}${r.text ? `\n${r.text}` : ""}`).join("\n\n") : "No results.";
     return { output, label: input.query, note: `${list.length} result${list.length === 1 ? "" : "s"}` };
   }
@@ -693,7 +695,7 @@ export async function runTool(agent, name, input, ctx) {
     if (reply.status >= 300 && reply.status < 400) {
       return { output: `Redirected (${reply.status}) to ${reply.headers.get("location")}. Fetch that URL if you still need it.`, label: url.host, note: `${reply.status}` };
     }
-    let body = await reply.text();
+    let body = await whole(reply, big);
     if (!input.raw && /html/i.test(reply.headers.get("content-type") || "")) body = readable(body);
     if (input.max > 0 && body.length > input.max) body = `${body.slice(0, input.max)}\n[cut, ${body.length - input.max} more characters]`;
     return { output: `HTTP ${reply.status}\n${cut(body)}`, label: url.href, note: `${reply.status}` };
