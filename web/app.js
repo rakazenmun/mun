@@ -3,6 +3,7 @@ import { makeGif } from "./reel.js";
 import { asking, openAsk, closeAsk, focusAsk } from "./ask.js";
 import { askLine, askHtml, freeLine } from "./asks.js";
 import { scoresHtml, shortScore, find as scoreOf } from "./scores.js";
+import * as lines from "./lines.js";
 const token = document.querySelector('meta[name="mun-token"]').content;
 const main = document.getElementById("main");
 const sheet = document.getElementById("sheet");
@@ -378,7 +379,7 @@ function eventHtml(e, me = agentById(app.live?.id)?.name || "") {
     const mine = e.dir !== "out" && e.from === "user";
     const by = e.dir === "out" ? me : e.from;
     const to = e.dir === "out" ? e.to : e.to === "everyone" ? "everyone" : me;
-    return `<div class="ev-msg ${mine ? "mine" : e.dir === "out" ? "self" : ""}" data-n="${e.n}"><div class="who">${mine && e.debate ? "Debate" : mine ? `You${to === "everyone" ? " to everyone" : ""}${e.msg ? ` <button class="link edit" data-act="edit-msg" data-n="${e.n}" data-text="${esc(e.text)}">Edit</button>` : ""}` : `<b class="${tint(by)}">${esc(nick(by))}</b> to ${esc(nick(to))}`}</div>${e.text ? bubble(e.text, `${e.agentId}:${e.n}`) : ""}${filesOf(e.files)}</div>`;
+    return `<div class="ev-msg ${mine ? "mine" : e.dir === "out" ? "self" : ""}" data-n="${e.n}"><div class="who">${mine && e.debate ? "Debate" : mine ? `You${to === "everyone" ? " to everyone" : ""}${e.msg && !e.marks ? ` <button class="link edit" data-act="edit-msg" data-n="${e.n}" data-text="${esc(e.text)}">Edit</button>` : ""}` : `<b class="${tint(by)}">${esc(nick(by))}</b> to ${esc(nick(to))}`}</div>${e.marks ? lines.marksHtml(e.marks) : e.text ? bubble(e.text, `${e.agentId}:${e.n}`) : ""}${filesOf(e.files)}</div>`;
   }
   if (e.type === "error") {
     const wait = e.until > Date.now() ? `<div class="fix">Waiting ${left(e.until)}, then it tries again.${e.fix ? ` ${esc(e.fix)}` : ""}</div>` : e.fix ? `<div class="fix md">${md(e.fix)}</div>` : "";
@@ -647,7 +648,7 @@ async function loadGit(id) {
   ${lines ? `<div class="commits">${lines}</div>` : ""}
   ${g.issue ? `<div>Fixing <a class="link" href="https://github.com/${esc(g.issue.repo)}/issues/${g.issue.number}" target="_blank" rel="noreferrer">issue #${g.issue.number}</a> <span class="muted">in ${esc(g.issue.repo)}</span></div>` : ""}
   ${g.pr ? `<div><a class="link" href="${esc(g.pr.url)}" target="_blank" rel="noreferrer">Pull request #${g.pr.number}</a> <span class="muted">in ${esc(g.pr.repo)}</span></div>` : ""}
-  ${g.ahead ? `<div class="git-do"><button class="btn small" data-act="merge">Merge into ${esc(g.base)}</button><button class="btn small" data-act="pr">Open Pull Request</button></div>` : ""}`;
+  ${g.ahead ? `<div class="git-do"><a class="btn small" href="#/agent/${id}/branch">See Changes</a><button class="btn small" data-act="merge">Merge into ${esc(g.base)}</button><button class="btn small" data-act="pr">Open Pull Request</button></div>` : ""}`;
 }
 
 // pull requests
@@ -679,7 +680,7 @@ function prSign(p, next) {
 
 function prHtml(p) {
   const who = agentById(p.agent)?.name || "The agent";
-  const files = p.files.map((f, n) => `<button type="button" class="cf ${f.how}" data-act="pr-diff" data-n="${n}" aria-expanded="false"><span class="sign">${signs[f.how]}</span><span class="mono">${esc(f.path)}</span><span class="muted nums">${f.plus ? `<span class="plus">+${f.plus}</span>` : ""}${f.minus ? ` <span class="minus">−${f.minus}</span>` : ""}</span></button>`).join("");
+  const files = p.files.map((f, n) => `<button type="button" class="cf ${f.how}" data-act="pr-diff" data-n="${n}" data-file="${esc(f.path)}" aria-expanded="false"><span class="sign">${signs[f.how]}</span><span class="mono">${esc(f.path)}</span><span class="muted nums">${f.plus ? `<span class="plus">+${f.plus}</span>` : ""}${f.minus ? ` <span class="minus">−${f.minus}</span>` : ""}</span></button>`).join("");
   const commits = p.commits.map((c) => `<div class="commit"><span class="mono muted">${esc(c.id)}</span> ${esc(c.text)} <span class="muted">${esc(c.by)}</span></div>`).join("");
   const same = p.pr && !p.count;
   const to = p.places.length > 1 ? `<select name="into" aria-label="Repo">${p.places.map((x) => `<option ${x === p.to ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>` : `<b>${esc(p.to)}</b>`;
@@ -695,6 +696,7 @@ function prHtml(p) {
     ${p.past.length ? `<div class="warn">Not in the end result, but still in the commits, so GitHub gets ${p.past.length === 1 ? "it" : "them"} too: ${p.past.map((f) => `<span class="mono">${esc(f)}</span>`).join(", ")}</div>` : ""}
     ${p.runs.length ? `<div class="warn">GitHub can run ${p.runs.length === 1 ? "this file" : "these files"} as soon as ${p.runs.length === 1 ? "it's" : "they're"} sent, with the repo's secrets. Read ${p.runs.length === 1 ? "it" : "them"} first: ${p.runs.map((f) => `<span class="mono">${esc(f)}</span>`).join(", ")}</div>` : ""}
     ${p.loose ? `<div class="warn">${many(p.loose, "changed file")} in ${esc(who)}'s folder ${p.loose === 1 ? "isn't" : "aren't"} committed yet, so ${p.loose === 1 ? "it stays" : "they stay"} here.</div>` : ""}`}
+    <mun-notes class="notes" data-agent="${p.agent}"></mun-notes>
     <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">${same ? "Close" : "Cancel"}</button>${same ? `<a class="btn blue" href="${esc(p.pr.url)}" target="_blank" rel="noreferrer">See It on GitHub</a>` : `<button type="button" class="btn blue" data-act="pr-send">${p.pr ? "Add Commits" : "Open Pull Request"}</button>`}</div>
   </form>`;
@@ -757,7 +759,7 @@ function livePage(id) {
         <div class="box"><h3 aria-level="2">Setup<button class="link" data-act="edit-agent" aria-label="Edit setup">Edit</button></h3><div>${a.role ? esc(a.role) : `<span class="muted">No role yet</span>`}</div></div>
         <div class="box"><h3 aria-level="2">Cost<span class="muted">Thinking: ${thinks[a.think] || "Medium"}</span></h3><div id="spend"><span class="muted">Loading…</span></div></div>
         <div class="box"><h3 aria-level="2">Folder${window.mun?.show ? `<button class="link" data-act="show" aria-label="Show folder">Show</button>` : ""}</h3><div class="muted mono path" title="${esc(a.folder)}">${esc(short(a.folder))}</div><div class="files" id="files" style="margin-top:8px"></div></div>
-        <div class="box"><h3 aria-level="2">Changes<a class="link" href="#/agent/${a.id}/changes" aria-label="See All changes">See All</a></h3><div id="changes"><span class="muted">Loading…</span></div></div>
+        <div class="box"><h3 aria-level="2">Changes<a class="link" href="#/agent/${a.id}/changes" aria-label="See All changes">See All</a></h3><div id="changes"><span class="muted">Loading…</span></div><mun-notes class="notes-short" data-agent="${a.id}" data-short></mun-notes></div>
         ${a.git ? `<div class="box"><h3 aria-level="2">Git</h3><div id="git"><span class="muted">Loading…</span></div></div>` : ""}
         <div class="box"><h3 aria-level="2">Schedules<button class="link" data-act="add-schedule" aria-label="Add schedule">Add</button></h3><div id="schedules"></div></div>
         <div class="box"><h3 aria-level="2">Triggers<span><button class="link" data-act="add-hook" aria-label="Webhook trigger">Webhook</button> · <button class="link" data-act="add-trigger" aria-label="GitHub trigger">GitHub</button></span></h3><div id="triggers"></div></div>
@@ -896,14 +898,65 @@ function changeHtml(c, full) {
   const files = c.files.map((f, n) => `<button class="cf ${how(f)}" data-act="diff" data-id="${c.id}" data-n="${n}" aria-expanded="${app.diffs.has(`${c.id}/${n}`)}"><span class="sign">${signs[how(f)]}</span><span class="mono">${esc(f.show)}</span>${f.before === "big" ? `<span class="muted"> · over 10 MB, no copy kept</span>` : ""}</button>${app.diffs.get(`${c.id}/${n}`) ?? ""}`).join("");
   const label = c.tool === "race" ? `kept from the race <span class="mono">${esc(c.label)}</span>` : c.tool === "run_command" ? `ran <span class="mono">${esc(c.label)}</span>` : `${c.tool === "edit_file" ? "edited" : c.tool === "write_file" ? (c.files[0].before === null ? "created" : "wrote") : "deleted"} <span class="mono">${esc(c.label)}</span>`;
   const tools = c.undone ? `<span class="tag">Undone</span>` : `<button class="btn small" data-act="undo" data-id="${c.id}" ${aria(`Undo ${c.label}`)}>Undo</button>${full ? `<button class="btn small" data-act="rollback" data-id="${c.id}" ${aria(`Roll Back to Here, ${c.label}`)}>Roll Back to Here</button>` : ""}`;
-  return `<div class="change ${c.undone ? "done" : ""}"><div class="top"><span class="what" title="${esc(c.label)}">${label}</span><span class="muted when">${new Date(c.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span></div>${full ? files : `<div class="muted">${c.files.length} file${c.files.length === 1 ? "" : "s"}</div>`}${c.over ? `<div class="muted">The folder has over 2,000 files, so some may be missing here.</div>` : ""}<div class="tools">${tools}</div></div>`;
+  return `<div class="change ${c.undone ? "done" : ""}" data-change="${c.id} ${!!c.undone}"><div class="top"><span class="what" title="${esc(c.label)}">${label}</span><span class="muted when">${new Date(c.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span></div>${full ? files : `<div class="muted">${c.files.length} file${c.files.length === 1 ? "" : "s"}</div>`}${c.over ? `<div class="muted">The folder has over 2,000 files, so some may be missing here.</div>` : ""}<div class="tools">${tools}</div></div>`;
 }
 
-function diffHtml(out) {
-  if (out.note) return `<div class="diff muted">${esc(out.note)}</div>`;
-  if (!out.lines.length) return `<div class="diff muted">No line changed.</div>`;
-  const rows = out.lines.map((l) => l.t === "gap" ? `<div class="gap">⋯</div>` : `<div class="${l.t === "+" ? "add" : l.t === "-" ? "del" : ""}"><span class="no">${l.a ?? ""}</span><span class="no">${l.b ?? ""}</span><span class="sign">${l.t}</span><span class="txt">${esc(l.text)}</span></div>`);
-  return `<div class="diff mono">${rows.join("")}</div>`;
+async function flip(el) {
+  const [k, url] = linesAt(el);
+  const open = el.getAttribute("aria-expanded") === "true";
+  if (open) {
+    app.diffs.delete(k);
+    el.nextElementSibling.remove();
+    lines.drop(k);
+  } else {
+    const html = lines.linesHtml(k, await api("GET", url));
+    app.diffs.set(k, html);
+    el.insertAdjacentHTML("afterend", html);
+  }
+  el.setAttribute("aria-expanded", !open);
+}
+
+function linesAt({ dataset: d }) {
+  const owner = app.view.split("/")[1];
+  if (d.act === "race-diff") return [d.k, `/api/races/${raceNow().id}/diff/${d.lane}/${d.n}`];
+  if (d.act === "pr-diff") return [`pr/${app.pr.agent}/${d.file}`, `/api/agents/${app.pr.agent}/pr/${app.pr.id}/${d.n}`];
+  if (d.act === "branch-diff") return [`branch/${owner}/${d.file}`, `/api/agents/${owner}/branch/${app.branch.id}/${d.n}`];
+  return [`${d.id}/${d.n}`, `/api/agents/${owner}/changes/${d.id}/${d.n}`];
+}
+
+// comments
+const lineUp = (root, c) => {
+  const [kind, ...rest] = c.key.split("/");
+  return kind === "change" ? $(`[data-act="diff"][data-id="${rest[0]}"][data-n="${rest[1]}"]`, root) : $(`[data-file="${CSS.escape(rest.join("/"))}"]`, root);
+};
+
+async function showLine(root, c) {
+  const el = lineUp(root, c);
+  if (!el) return toast("That change is gone.");
+  if (el.getAttribute("aria-expanded") !== "true") await flip(el);
+  const box = el.nextElementSibling;
+  box.show ? box.show(c.id, c.at) : box.scrollIntoView({ block: "center" });
+}
+
+lines.setup({
+  api,
+  toast,
+  short,
+  name: (id) => agentById(id)?.name || here("races").flatMap((r) => r.lanes).find((l) => l.id === id)?.name || "The agent",
+  sent: (el) => sheet.contains(el) && closeSheet(),
+  go: async (el, c) => {
+    const near = el.closest(".lane, .sheet");
+    if (near) return showLine(near, { ...c, key: c.was || c.key });
+    if (lineUp(main, c)) return showLine(main, c);
+    app.goto = c;
+    location.hash = `#/agent/${el.agent}/${c.key.startsWith("change/") ? "changes" : "branch"}`;
+  },
+});
+
+async function arrive() {
+  const c = app.goto;
+  app.goto = null;
+  if (c) await showLine(main, c);
 }
 
 async function loadChanges(id) {
@@ -911,8 +964,19 @@ async function loadChanges(id) {
   const box = document.getElementById("changes");
   if (!box) return;
   const list = changes.slice().reverse();
-  if (app.view.endsWith("/changes")) box.innerHTML = list.length ? list.map((c) => changeHtml(c, true)).join("") : `<div class="muted">No file changes yet.</div>`;
-  else box.innerHTML = list.length ? list.slice(0, 3).map((c) => changeHtml(c)).join("") : `<div class="muted">No file changes yet.</div>`;
+  if (app.view.endsWith("/changes")) {
+    paintChanges(box, list);
+    await arrive();
+  } else box.innerHTML = list.length ? list.slice(0, 3).map((c) => changeHtml(c)).join("") : `<div class="muted">No file changes yet.</div>`;
+}
+
+function paintChanges(box, list) {
+  if (!list.length) return void (box.innerHTML = `<div class="muted">No file changes yet.</div>`);
+  const want = new Map(list.map((c) => [`${c.id} ${!!c.undone}`, c]));
+  for (const el of [...box.children]) if (!want.has(el.dataset.change)) el.remove();
+  [...want].forEach(([k, c], i) => {
+    if (box.children[i]?.dataset.change !== k) box.insertBefore(Object.assign(document.createElement("template"), { innerHTML: changeHtml(c, true) }).content, box.children[i] || null);
+  });
 }
 
 function changesPage(id) {
@@ -923,8 +987,43 @@ function changesPage(id) {
     <div class="tools"><a class="btn" href="#/agent/${a.id}">Back</a></div></div>
     <div class="banner plain"><div><b>Undo</b> puts back one change. <b>Roll Back to Here</b> undoes that change and everything after it. ${esc(a.name)} has to be stopped first.
     <ul class="muted"><li><b>Covered:</b> files ${esc(a.name)} writes or deletes, anywhere, and files its commands change inside its folder.</li><li><b>Not covered:</b> what a command changes outside the folder (installs, other folders, settings), messages, web requests, node_modules, .git, files over 10 MB.</li><li>A file that changed again since, by you or another agent, is left alone.</li><li>Undone changes can't be redone. mun keeps the last 200.</li></ul></div></div>
+    <mun-notes class="notes full" data-agent="${a.id}" data-tip></mun-notes>
     <div class="changes full" id="changes"><div class="muted">Loading…</div></div>
+    <mun-notes class="notes-bar" data-agent="${a.id}" data-bar></mun-notes>
   </div>`;
+}
+
+// branch page
+function branchPage(id) {
+  const a = agentById(id);
+  if (!a?.git) return `<div class="page"><div class="empty"><h2>That branch is gone</h2></div></div>`;
+  return `<div class="page">
+    <div class="head"><div><h1>${esc(a.name)} Branch</h1><div class="sub" id="branch-line">Everything on <span class="mono">${esc(a.git.branch)}</span> that isn't on <span class="mono">${esc(a.git.base)}</span></div></div>
+    <div class="tools"><a class="btn" href="#/agent/${a.id}">Back</a></div></div>
+    <mun-notes class="notes full" data-agent="${a.id}" data-tip></mun-notes>
+    <div class="changes full" id="branch"><div class="muted">Loading…</div></div>
+    <mun-notes class="notes-bar" data-agent="${a.id}" data-bar></mun-notes>
+  </div>`;
+}
+
+const nums = (f) => `<span class="muted nums">${f.plus ? `<span class="plus">+${f.plus}</span>` : ""}${f.minus ? ` <span class="minus">−${f.minus}</span>` : ""}</span>`;
+
+async function loadBranch(id) {
+  const box = document.getElementById("branch");
+  const p = await api("GET", `/api/agents/${id}/branch`);
+  if (!box.isConnected) return;
+  const first = !box.querySelector(".cf");
+  app.branch = p;
+  const html = await Promise.all(p.files.map(async (f, n) => {
+    const k = `branch/${id}/${f.path}`;
+    const open = first ? n < 10 && f.plus + f.minus < 1000 : app.diffs.has(k);
+    app.diffs.delete(k);
+    if (open) app.diffs.set(k, lines.linesHtml(k, await api("GET", `/api/agents/${id}/branch/${p.id}/${n}`)));
+    return `<button class="cf ${f.how}" data-act="branch-diff" data-n="${n}" data-file="${esc(f.path)}" aria-expanded="${open}"><span class="sign">${signs[f.how]}</span><span class="mono">${esc(f.path)}</span>${nums(f)}</button>${app.diffs.get(k) ?? ""}`;
+  }));
+  if (!box.isConnected || app.branch !== p) return;
+  box.innerHTML = `${html.join("") || `<div class="muted">Nothing new since ${esc(p.base)}.</div>`}${p.loose ? `<div class="muted">${many(p.loose, "changed file")} in the folder ${p.loose === 1 ? "isn't" : "aren't"} committed yet, so ${p.loose === 1 ? "it isn't" : "they aren't"} here.</div>` : ""}`;
+  await arrive();
 }
 
 function endTop() {
@@ -1213,7 +1312,7 @@ function showOlder() {
 function chatHtml(m, list = here("chat")) {
   if (m.from === "mun") return `<div class="msg sys"><div class="who"><b>mun</b> · ${ago(m.at)}</div><div class="bubble">${esc(m.text)}</div></div>`;
   const mine = m.from === "user";
-  return `<div class="msg ${mine ? "mine" : ""}"><div class="who"><b class="${tint(m.from)}">${esc(nick(m.from))}</b> to ${m.all ? "each agent" : esc(nick(m.to))} · ${ago(m.at)}</div>${m.text ? bubble(m.text, m.id) : ""}${filesOf(m.files)}</div>${m.all ? cmpHtml(m, list) : ""}`;
+  return `<div class="msg ${mine ? "mine" : ""}"><div class="who"><b class="${tint(m.from)}">${esc(nick(m.from))}</b> to ${m.all ? "each agent" : esc(nick(m.to))} · ${ago(m.at)}</div>${m.marks ? lines.marksHtml(m.marks) : m.text ? bubble(m.text, m.id) : ""}${filesOf(m.files)}</div>${m.all ? cmpHtml(m, list) : ""}`;
 }
 
 function cmpHtml(m, list = here("chat")) {
@@ -1419,23 +1518,25 @@ function laneFiles(r, l, i) {
     const id = `race/${r.id}/${i}/${f.path}`;
     const num = f.plus === undefined ? "" : `<span class="muted nums">${f.plus ? `<span class="plus">+${f.plus}</span>` : ""}${f.minus ? ` <span class="minus">−${f.minus}</span>` : ""}</span>`;
     const body = `<span class="sign">${signs[f.how]}</span><span class="mono">${esc(f.path)}</span>${num}`;
-    return can ? `<button class="cf ${f.how}" data-act="race-diff" data-lane="${i}" data-n="${k}" data-k="${esc(id)}" aria-expanded="${app.diffs.has(id)}">${body}</button>${app.diffs.get(id) ?? ""}` : `<div class="cf ${f.how}">${body}</div>`;
+    return can ? `<button class="cf ${f.how}" data-act="race-diff" data-lane="${i}" data-n="${k}" data-k="${esc(id)}" data-file="${esc(f.path)}" aria-expanded="${app.diffs.has(id)}">${body}</button>${app.diffs.get(id) ?? ""}` : `<div class="cf ${f.how}">${body}</div>`;
   };
   const all = app.files.get(`${r.id}/${i}/${r.status}/${l.sum}`) || l.files;
   const out = [];
   if (l.left?.some((x) => x.why !== "ignored")) out.push(`Left out: ${l.left.filter((x) => x.why !== "ignored").map((x) => `${esc(x.path)} (${x.why === "link" ? "a link" : "a file that became a folder, or the other way"})`).join(", ")}`);
   if (l.ignored) out.push(`Left out: ${many(l.ignored, "new file")} that git ignores`);
-  return `<h4>${n ? many(n, "file") + " changed" : "No files changed"}</h4>${all.map(row).join("")}${n > all.length ? can ? `<button class="link" data-act="race-files" data-lane="${i}">Show All ${n}</button>` : `<div class="muted">and ${n - all.length} more</div>` : ""}${out.map((t) => `<div class="muted">${t}</div>`).join("")}`;
+  return `<h4 aria-level="3">${n ? many(n, "file") + " changed" : "No files changed"}</h4>${all.map(row).join("")}${n > all.length ? can ? `<button class="link" data-act="race-files" data-lane="${i}">Show All ${n}</button>` : `<div class="muted">and ${n - all.length} more</div>` : ""}${out.map((t) => `<div class="muted">${t}</div>`).join("")}`;
 }
 
 function laneEnd(r, l, i) {
   const busy = ["ready", "running"].includes(l.state);
   const again = r.status === "open" && !busy && l.state !== "done";
   const check = r.status !== "open" || busy || !r.test ? "" : testing(l) ? `<button class="btn small" data-act="race-untest" data-lane="${i}" ${aria(`Stop ${l.name}'s test`)}>Stop Test</button>` : `<button class="btn small" data-act="race-test" data-lane="${i}" ${aria(`${l.test?.how ? "Test Again" : "Run Test"} on ${l.name}'s copy`)}>${l.test?.how ? "Test Again" : "Run Test"}</button>`;
+  const can = r.status === "open" ? l.id : r.status === "kept" && r.winner === i && r.change && agentById(l.as) ? l.as : "";
   const keep = r.status === "open" && !busy && (l.state === "done" || l.answer || l.count);
   return `${l.why ? `<div class="muted">${esc(l.why)}</div>` : ""}
     ${l.answer ? bubble(l.answer, `${r.id}:${i}`) + filesOf(l.sent) : busy || l.why ? "" : `<div class="muted">No answer.</div>`}
     <div class="lane-files">${laneFiles(r, l, i)}</div>
+    ${can ? `<mun-notes class="notes" data-agent="${can}"></mun-notes>` : ""}
     <div class="ctl">${l.state === "running" ? `<button class="btn small" data-act="stop" data-id="${l.id}" ${aria(`Stop ${l.name}`)}>Stop</button>` : ""}${keep ? `<button class="btn blue small" data-act="race-keep" data-lane="${i}" ${aria(`Keep ${l.name}'s copy`)}>Keep This One</button>` : ""}${check}${again ? `<button class="btn small" data-act="race-retry" data-lane="${i}" ${aria(`Try Again with ${l.name}`)}>Try Again</button>` : ""}</div>`;
 }
 
@@ -1517,7 +1618,7 @@ function paintRace(old) {
   r.lanes.forEach((l, i) => {
     const box = $(`.lane[data-lane="${i}"]`, main);
     if (!box) return;
-    if (old.lanes[i].sum !== l.sum) for (const k of [...app.diffs.keys()]) if (k.startsWith(`race/${r.id}/${i}/`)) app.diffs.delete(k);
+    if (old.lanes[i].sum !== l.sum) for (const k of [...app.diffs.keys()]) if (k.startsWith(`race/${r.id}/${i}/`) && !lines.writing(k)) app.diffs.delete(k);
     box.classList.toggle("on", ["ready", "running"].includes(l.state));
     if (r.status === "open") $(".lane-pill", box).innerHTML = lanePill(l);
     $(".lane-nums", box).innerHTML = laneNums(l);
@@ -2683,6 +2784,10 @@ function render() {
     const id = hash.split("/")[1];
     main.innerHTML = changesPage(id);
     if (agentById(id)) loadChanges(id).catch((e) => toast(e.message));
+  } else if (hash.startsWith("agent/") && hash.endsWith("/branch")) {
+    const id = hash.split("/")[1];
+    main.innerHTML = branchPage(id);
+    if (agentById(id)?.git) loadBranch(id).catch((e) => toast(e.message));
   } else if (hash.startsWith("agent/") && hash.endsWith("/replay")) {
     const id = hash.split("/")[1];
     main.innerHTML = replayPage(id);
@@ -2995,7 +3100,9 @@ function onEvent(p) {
     box.insertAdjacentHTML("afterbegin", logHtml(p.entry));
     return;
   }
+  if (p.op === "comments") return lines.hear(p);
   if (p.op === "changes") {
+    lines.stale(p.agentId);
     if (app.view === `agent/${p.agentId}` || app.view === `agent/${p.agentId}/changes`) loadChanges(p.agentId);
     return;
   }
@@ -3004,6 +3111,7 @@ function onEvent(p) {
     return;
   }
   if (p.op === "git") {
+    if (app.view === `agent/${p.agentId}/branch`) loadBranch(p.agentId).catch((e) => toast(e.message));
     if (app.live?.id === p.agentId) loadGit(p.agentId);
     return;
   }
@@ -3134,6 +3242,7 @@ async function boot() {
   });
   Object.assign(app, s);
   app.routing.clear();
+  lines.forget();
   Object.assign(names, s.names);
   await loadPlugins();
   const form = $(".composer form", main);
@@ -3254,20 +3363,7 @@ document.addEventListener("click", async (ev) => {
       app.demo = (await api("POST", "/api/demo/retry")).demo;
       paintDemo();
     }
-    else if (act === "diff") {
-      const k = `${el.dataset.id}/${el.dataset.n}`;
-      if (app.diffs.has(k)) {
-        app.diffs.delete(k);
-        el.setAttribute("aria-expanded", false);
-        el.nextElementSibling?.classList.contains("diff") && el.nextElementSibling.remove();
-      } else {
-        const owner = app.view.split("/")[1];
-        const html = diffHtml(await api("GET", `/api/agents/${owner}/changes/${k}`));
-        app.diffs.set(k, html);
-        el.setAttribute("aria-expanded", true);
-        el.insertAdjacentHTML("afterend", html);
-      }
-    }
+    else if (["diff", "race-diff", "pr-diff", "branch-diff"].includes(act)) await flip(el);
     else if (act === "undo" || act === "rollback") {
       const owner = app.view.split("/")[1];
       const out = await api("POST", `/api/agents/${owner}/undo`, { change: el.dataset.id, back: act === "rollback" });
@@ -3376,18 +3472,6 @@ document.addEventListener("click", async (ev) => {
       app.files.set(`${r.id}/${i}/${r.status}/${l.sum}`, (await api("GET", `/api/races/${r.id}/files/${i}`)).files);
       $(`.lane[data-lane="${i}"] .lane-files`, main).innerHTML = laneFiles(r, l, i);
     }
-    else if (act === "race-diff") {
-      const k = el.dataset.k;
-      if (app.diffs.has(k)) {
-        app.diffs.delete(k);
-        el.nextElementSibling.remove();
-      } else {
-        const html = diffHtml(await api("GET", `/api/races/${raceNow().id}/diff/${el.dataset.lane}/${el.dataset.n}`));
-        app.diffs.set(k, html);
-        el.insertAdjacentHTML("afterend", html);
-      }
-      el.setAttribute("aria-expanded", app.diffs.has(k));
-    }
     else if (act === "debate-new" || act === "debate-back") {
       app.newDebate = act === "debate-new";
       render();
@@ -3415,11 +3499,6 @@ document.addEventListener("click", async (ev) => {
     } else if (act === "pr-out") {
       await api("DELETE", "/api/github");
       await prSheet(app.pr.agent);
-    } else if (act === "pr-diff") {
-      const open = el.getAttribute("aria-expanded") === "true";
-      if (open) el.nextElementSibling.remove();
-      else el.insertAdjacentHTML("afterend", diffHtml(await api("GET", `/api/agents/${app.pr.agent}/pr/${app.pr.id}/${el.dataset.n}`)));
-      el.setAttribute("aria-expanded", !open);
     } else if (act === "pr-send") {
       const form = el.closest("form");
       const { title, text } = Object.fromEntries(new FormData(form));
