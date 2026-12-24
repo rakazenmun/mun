@@ -99,7 +99,7 @@ function recover(r) {
     persist(r, e);
   }
   const mark = path.join(r.dir, "working");
-  if (!fs.existsSync(mark) && cut.every((e) => e.name === "test")) return;
+  if (!fs.existsSync(mark) && cut.every((e) => e.try)) return;
   fs.rmSync(mark, { force: true });
   if (r.paused) return (r.again = true);
   addEvent(r, { type: "error", text: `mun closed while ${r.data.name} was working. Press Retry to pick up where it stopped.` });

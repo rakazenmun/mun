@@ -375,9 +375,9 @@ function eventHtml(e, me = agentById(app.live?.id)?.name || "") {
   if (e.type === "ask") return askHtml(e, nick(me));
   if (e.type === "rule") return offerHtml(app.offers.find((o) => o.id === e.offer));
   if (e.type === "tool") {
-    const r = e.name === "test" ? testNote(e) : e.status === "done" && e.note ? e.note : results[e.status] || e.status;
+    const r = e.try ? testNote(e) : e.status === "done" && e.note ? e.note : results[e.status] || e.status;
     const wait = e.status === "running" && ["computer", "run_command"].includes(e.name) && app.settings.boxes ? `<div class="box-wait">${setting(app.box) ? boxBar(app.box) : ""}</div>` : "";
-    return `<details class="ev-tool ${e.status}" data-n="${e.n}"${e.name === "test" ? " data-test" : ""}${e.why || e.rule ? " open" : ""}><summary><span class="k">${esc(verb(e.name))}</span><span class="what mono">${esc(e.label)}</span><span class="r">${esc(r)}</span></summary>${e.output ? `<pre>${esc(e.output)}${e.rule ? `\n${esc(e.rule)}` : ""}</pre>` : ""}</details>${wait}`;
+    return `<details class="ev-tool ${e.status}" data-n="${e.n}"${e.try ? " data-test" : ""}${e.why || e.rule ? " open" : ""}><summary><span class="k">${esc(verb(e.name))}</span><span class="what mono">${esc(e.label)}</span><span class="r">${esc(r)}</span></summary>${e.output ? `<pre>${esc(e.output)}${e.rule ? `\n${esc(e.rule)}` : ""}</pre>` : ""}</details>${wait}`;
   }
   if (e.type === "msg") {
     const mine = e.dir !== "out" && e.from === "user";
