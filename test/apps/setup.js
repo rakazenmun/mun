@@ -1,0 +1,23 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+export function fakeApps() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mun apps-"));
+  process.env.FAKE_APPS = dir;
+  for (const name of ["claude", "codex"]) {
+    const js = fileURLToPath(new URL(`./${name}.mjs`, import.meta.url));
+    const win = process.platform === "win32";
+    const bin = path.join(dir, win ? `${name}.cmd` : name);
+    fs.writeFileSync(bin, win ? `@"${process.execPath}" "${js}" %*\r\n` : `#!/bin/sh\nexec "${process.execPath}" "${js}" "$@"\n`, { mode: 0o755 });
+    process.env[`MUN_${name.toUpperCase()}_BIN`] = bin;
+    fs.writeFileSync(path.join(dir, `${name}.log`), "");
+  }
+  const set = (name, steps = [], more = {}) => fs.writeFileSync(path.join(dir, `${name}.json`), JSON.stringify({ steps, ...more }));
+  const log = (name) => fs.readFileSync(path.join(dir, `${name}.log`), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  const wipe = (name) => fs.writeFileSync(path.join(dir, `${name}.log`), "");
+  set("claude");
+  set("codex");
+  return { dir, set, log, wipe };
+}
