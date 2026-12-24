@@ -91,6 +91,9 @@ const replied = (it, from, text) => until(async () => (await it.api("GET", "/api
 const tell = (to, text) => ({ tool: "send_message", input: { to, text } });
 
 // Data
+fs.mkdirSync(mun, { recursive: true });
+fs.writeFileSync(path.join(mun, "chat.json"), JSON.stringify(Array.from({ length: 1900 }, (_, i) => ({ id: `long${i}`, from: "user", to: "everyone", text: `${i} ${"a long chat ".repeat(80)}`, hop: 0, at: 1.79e12 + i * 1000, room: true, project: "main" }))));
+
 async function fill(it) {
   const { api } = it;
   await signIn(it);
@@ -151,6 +154,8 @@ async function fill(it) {
   await idle(it, bo.id);
   await idle(it, cy.id);
 
+  const late = (await api("POST", "/api/keys", { provider: "anthropic", label: "Late", secret: "sk-ant-update-check-0007" })).id;
+  await api("POST", "/api/agents", { keyId: late, name: "Dee", model: "claude-test", full: true });
   await api("PATCH", "/api/settings", { cap: 7 });
   await api("PATCH", "/api/settings", { alerts: true });
   await api("PATCH", "/api/settings", { boxNet: false });
@@ -164,9 +169,11 @@ const fickle = new Set(["version", "log", "at", "error", "models", "memory", "la
 async function look(it) {
   const s = await it.api("GET", "/api/state");
   const out = Object.fromEntries(["keys", "agents", "chat", "projects", "project", "tasks", "templates", "settings", "plugins", "mcp", "debates", "bridge"].map((k) => [k, s[k]]));
-  out.keys = s.keys.filter((k) => !k.app);
+  out.keys = s.keys.filter((k) => !k.app && k.label !== "Late");
+  out.agents = s.agents.filter((a) => a.name !== "Dee");
+  out.chat = s.chat.filter((m) => m.to !== "Dee");
   out.details = {};
-  for (const a of s.agents) {
+  for (const a of out.agents) {
     const { events, files, rules, spend, notes, schedules, triggers } = await it.api("GET", `/api/agents/${a.id}`);
     out.details[a.name] = { events, files, rules, spend, notes, schedules, triggers, ...(await it.api("GET", `/api/agents/${a.id}/changes`)), ...(await it.api("GET", `/api/agents/${a.id}/calls`)) };
   }
@@ -231,9 +238,14 @@ try {
   assert.equal(first.version, FROM);
   const ada = await fill(it);
   const before = await look(it);
+  const dee = (await it.api("GET", "/api/state")).agents.find((a) => a.name === "Dee").id;
   const old = secrets();
   await it.page.screenshot({ path: path.join(shots, "old.png") });
   console.log(`${FROM} has ${before.agents.length} agents, ${before.keys.length} keys, ${before.chat.length} messages, ${before.plugins.length} plugins`);
+
+  mock.queue.by.Dee = [[{ tool: "run_command", input: { command: win ? "ping -n 300 127.0.0.1" : "sleep 300", reason: "wait" } }]];
+  await it.api("POST", "/api/chat", { to: "Dee", text: "Take a while.", project: "main" });
+  await until(async () => (await it.api("GET", `/api/agents/${dee}`)).events.some((e) => e.type === "tool" && e.status === "running"), 20000);
 
   const asked = await until(() => it.app.evaluate(() => globalThis.asked[0]), 120000);
   console.log(`asked: ${asked.message} / ${asked.detail}`);
@@ -288,6 +300,11 @@ try {
   console.log(`${TO} kept everything`);
 
   // Use
+  const cut = (await it.api("GET", `/api/agents/${dee}`)).events;
+  assert.match(cut.at(-1).text, /mun closed while Dee was working/);
+  mock.queue.by.Dee = [[tell("user", "Went on.")]];
+  await it.api("POST", `/api/agents/${dee}/retry`);
+  await replied(it, "Dee", "Went on.");
   mock.seen.length = 0;
   mock.queue.by.Ada = [
     [{ tool: "read_file", input: { path: outside } }],

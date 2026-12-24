@@ -13,6 +13,10 @@ on:
         description: Use the released version from GitHub instead of building this commit
         type: boolean
         default: false
+      both:
+        description: Build the old version from this commit too, to check the next update
+        type: boolean
+        default: false
       only:
         description: What to check
         type: choice
@@ -38,6 +42,23 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - if: inputs.both
+        run: |
+          npm version ${{ inputs.from }} --no-git-tag-version --allow-same-version
+          npx electron-builder --publish never
+          mv dist old
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+      - if: inputs.both
+        uses: actions/upload-artifact@v4
+        with:
+          name: old-${{ runner.os }}
+          path: |
+            old/*.dmg
+            old/*.exe
+            old/*.AppImage
+            old/*.deb
       - run: npm version ${{ inputs.to }} --no-git-tag-version --allow-same-version
       - run: npx electron-builder --publish never
         env:
@@ -102,11 +123,16 @@ jobs:
         with:
           name: new-${{ runner.os }}
           path: new
+      - if: inputs.both
+        uses: actions/download-artifact@v4
+        with:
+          name: old-${{ runner.os }}
+          path: old
       - name: Install on Mac
         if: runner.os == 'macOS'
         run: |
           arch=$(uname -m | sed s/x86_64/x64/)
-          if [ "$DO" = fresh ]; then cp "new/mun-$TO-mac-$arch.dmg" mun.dmg; else curl -fsSL -o mun.dmg "$BASE/mun-$FROM-mac-$arch.dmg"; fi
+          if [ "$DO" = fresh ]; then cp "new/mun-$TO-mac-$arch.dmg" mun.dmg; elif [ -d old ]; then cp "old/mun-$FROM-mac-$arch.dmg" mun.dmg; else curl -fsSL -o mun.dmg "$BASE/mun-$FROM-mac-$arch.dmg"; fi
           hdiutil attach mun.dmg -nobrowse -mountpoint /Volumes/mun
           ditto /Volumes/mun/mun.app /Applications/mun.app
           hdiutil detach /Volumes/mun
@@ -115,7 +141,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          if ($env:DO -eq "fresh") { Copy-Item "new\mun-$env:TO-win-x64.exe" mun-setup.exe } else { Invoke-WebRequest "$env:BASE/mun-$env:FROM-win-x64.exe" -OutFile mun-setup.exe }
+          if ($env:DO -eq "fresh") { Copy-Item "new\mun-$env:TO-win-x64.exe" mun-setup.exe } elseif (Test-Path old) { Copy-Item "old\mun-$env:FROM-win-x64.exe" mun-setup.exe } else { Invoke-WebRequest "$env:BASE/mun-$env:FROM-win-x64.exe" -OutFile mun-setup.exe }
           $all = $env:KIND -eq "nsis-all"
           Start-Process .\mun-setup.exe -ArgumentList "/S", $(if ($all) { "/allusers" } else { "/currentuser" }) -Wait
           $dir = (Get-ItemProperty "$(if ($all) { "HKLM" } else { "HKCU" }):\Software\4b90f144-3953-594c-8802-a3d4f2dc138a").InstallLocation
@@ -129,7 +155,7 @@ jobs:
           kind=$([ "$KIND" = deb ] && echo amd64.deb || echo x86_64.AppImage)
           mkdir -p "$HOME/apps"
           file="$HOME/apps/mun-$([ "$DO" = fresh ] && echo "$TO" || echo "$FROM")-linux-$kind"
-          if [ "$DO" = fresh ]; then cp "new/mun-$TO-linux-$kind" "$file"; else curl -fsSL -o "$file" "$BASE/mun-$FROM-linux-$kind"; fi
+          if [ "$DO" = fresh ]; then cp "new/mun-$TO-linux-$kind" "$file"; elif [ -d old ]; then cp "old/mun-$FROM-linux-$kind" "$file"; else curl -fsSL -o "$file" "$BASE/mun-$FROM-linux-$kind"; fi
           if [ "$KIND" = deb ]; then
             sudo apt-get install -y -qq "$file"
             echo 'polkit.addRule(function(a) { if (a.id == "org.freedesktop.policykit.exec") return polkit.Result.YES; });' | sudo tee /etc/polkit-1/rules.d/00-ci.rules
@@ -163,7 +189,7 @@ jobs:
 
   boxes:
     needs: build
-    if: ${{ !cancelled() && (inputs.released || needs.build.result != 'cancelled') }}
+    if: ${{ !cancelled() && !inputs.both && (inputs.released || needs.build.result != 'cancelled') }}
     strategy:
       fail-fast: false
       matrix:
