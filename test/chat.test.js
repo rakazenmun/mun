@@ -17,6 +17,7 @@ const { start } = await import("../src/server.js");
 const { address, chat } = await import("../src/providers/chat.js");
 const { cost, price } = await import("../src/prices.js");
 const { explain } = await import("../src/errors.js");
+const { lighten, shorten } = await import("../src/agent.js");
 const server = await start({ port: 0 });
 const base = `http://localhost:${server.address().port}`;
 
@@ -284,6 +285,20 @@ test("images go along, and a model that can't read them gets told", async () => 
   const n = fake.seen.length;
   await p.step({ model: "blind", system: "s", history: q, tools: [], on() {} });
   assert.match(fake.seen.slice(n).at(-1).body.messages[1].content, /1 image left out: blind can't read images/);
+});
+
+test("old big pictures and written files come out of the chat in this format too", () => {
+  const p = chat("custom", "", `${fake.url}/plain/v1`);
+  const h = [];
+  for (let i = 0; i < 3; i++) p.addUser(h, `look ${i}`, [{ type: "image/png", name: "a.png", data: "A".repeat(9e6) }]);
+  lighten(h);
+  assert.deepEqual(h.map((m) => m.content[1].type), ["text", "image_url", "image_url"]);
+  p.addReply(h, "", [{ id: "c1", name: "write_file", input: { path: "a.txt", content: "x".repeat(9000) } }]);
+  p.addResults(h, [{ id: "c1", name: "write_file", output: "y".repeat(9000) }]);
+  shorten(h, h.length);
+  assert.ok(h.every(p.own));
+  assert.equal(JSON.parse(h[3].tool_calls[0].function.arguments).path, "a.txt");
+  assert.ok(h[3].tool_calls[0].function.arguments.length < 500 && h[4].content.length < 2000);
 });
 
 test("think tags, odd tool call chunks and plain json replies are read right", async () => {
