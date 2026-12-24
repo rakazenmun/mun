@@ -1,0 +1,194 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { _electron } from "playwright-core";
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-report-"));
+const shots = process.env.MUN_E2E_SHOTS;
+let app;
+let page;
+
+async function open(at = home) {
+  app = await _electron.launch({
+    cwd: root,
+    args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
+    env: { ...process.env, MUN_HOME: at, MUN_TEST_MODEL: "1", MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" },
+    timeout: 60000,
+  });
+  await app.evaluate(({ shell }) => {
+    globalThis.opened = [];
+    shell.openExternal = async (url) => void globalThis.opened.push(url);
+  });
+  page = await app.firstWindow();
+  page.setDefaultTimeout(15000);
+  await page.waitForLoadState("domcontentloaded");
+}
+
+async function snap(name) {
+  if (!shots) return;
+  fs.mkdirSync(shots, { recursive: true });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(shots, `${name}.png`) });
+}
+
+const urls = () => app.evaluate(() => globalThis.opened);
+const frame = () => page.frameLocator(".report-frame");
+const foot = () => page.locator(".foot [data-report]");
+const shown = () => frame().locator("#doing:focus").waitFor();
+
+async function leave(by) {
+  by().catch(() => {});
+  await page.locator("#sheet").waitFor({ state: "hidden" });
+}
+
+test.after(async () => {
+  await app?.close().catch(() => {});
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
+test("the button shows the whole report and opens it filled in, in the browser", async () => {
+  await open();
+  await page.locator('form.quick[data-form="try"]').waitFor();
+  await foot().click();
+  const text = frame().locator("#text");
+  await shown();
+  assert.match(await text.inputValue(), /^mun \d[^\n]*\nSystem: [^\n]+\nInstalled: from the code\nOpen in: the app \(Electron [\s\S]*Log, newest first/);
+  assert.equal(await frame().locator("#doing").evaluate((el) => el === document.activeElement), true);
+  await page.keyboard.type("I pressed the thing");
+  await snap("report");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await snap("report-dark");
+  await page.emulateMedia({ colorScheme: null });
+  const all = await text.inputValue();
+  await text.fill(all.replace(/^System: .*$/m, "System: mine"));
+  await frame().locator("#copy").click();
+  await frame().locator("#copy", { hasText: "Copied" }).waitFor();
+  assert.match(await app.evaluate(({ clipboard }) => clipboard.readText()), /I pressed the thing[\s\S]*System: mine/);
+  assert.deepEqual(await urls(), []);
+  await frame().locator("#open").click();
+  await assert.doesNotReject(async () => {
+    for (let i = 0; !(await urls()).length; i++) {
+      if (i > 50) throw new Error("nothing opened");
+      await page.waitForTimeout(50);
+    }
+  });
+  const [url, ...more] = await urls();
+  assert.equal(more.length, 0);
+  assert.ok(url.startsWith("https://github.com/rakazenmun/mun/issues/new?"));
+  const got = new URL(url).searchParams;
+  assert.equal(got.get("title"), "I pressed the thing");
+  assert.match(got.get("body"), /System: mine/);
+  assert.ok(url.length <= (process.platform === "win32" ? 2000 : 8000));
+});
+
+test("it works from the keyboard and gives the focus back", async () => {
+  await page.keyboard.press("Tab");
+  assert.equal(await frame().locator("#doing").evaluate((el) => el === document.activeElement), true);
+  await page.keyboard.press("Shift+Tab");
+  assert.equal(await frame().locator("#open").evaluate((el) => el === document.activeElement), true);
+  await leave(() => page.keyboard.press("Escape"));
+  assert.equal(await foot().evaluate((el) => el === document.activeElement), true);
+  await page.keyboard.press("Enter");
+  await shown();
+  await leave(() => frame().locator("#close").click());
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("report a prob");
+  await page.keyboard.press("Enter");
+  await shown();
+  await leave(() => page.keyboard.press("Escape"));
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("report a prob");
+  await page.locator(".pal-row[data-report]").click();
+  await shown();
+  await leave(() => frame().locator("#close").click());
+});
+
+test("code in mun's window can't open the report, read it or fill it in", async () => {
+  await page.evaluate(() => {
+    document.querySelector("[data-report]").click();
+    document.querySelector("[data-report]").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  assert.equal(await page.locator("#sheet").isHidden(), true);
+  await foot().click();
+  await shown();
+  const before = (await urls()).length;
+  const got = await page.evaluate(() => {
+    const el = document.querySelector(".report-frame");
+    el.contentWindow.postMessage("open", "*");
+    try {
+      return [el.contentDocument, el.contentWindow.document.body.textContent];
+    } catch (err) {
+      return err.name;
+    }
+  });
+  assert.equal(got, "SecurityError");
+  assert.equal((await urls()).length, before);
+  await leave(() => page.keyboard.press("Escape"));
+});
+
+test("a bug in the page is logged with its place", async () => {
+  await page.evaluate(() => setTimeout(() => window.dispatchEvent(new ErrorEvent("error", { error: Object.assign(new TypeError("Philippa broke"), { stack: `TypeError: Philippa broke\n    at x (${location.origin}/app.js:10:5)` }) })), 0));
+  await page.waitForTimeout(300);
+  await foot().click();
+  await shown();
+  const text = await frame().locator("#text").inputValue();
+  assert.match(text, /error: Page: TypeError, at web\/app\.js:10:5/);
+  assert.doesNotMatch(text, /Philippa/);
+  await leave(() => page.keyboard.press("Escape"));
+});
+
+test("a crashed window comes back and offers a report", async () => {
+  assert.equal(await page.locator("#sudden").isHidden(), true);
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer());
+  for (let i = 0; ; i++) {
+    const back = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.executeJavaScript('document.querySelector("#sudden")?.hidden === false')).catch(() => false);
+    if (back) break;
+    assert.ok(i < 100, "the window never came back");
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  await app.close();
+  assert.match(fs.readFileSync(path.join(home, "log.txt"), "utf8"), /error Window crash: \w+/);
+});
+
+test("a normal quit says nothing, and a killed mun offers a report once", async () => {
+  await open();
+  await page.locator(".foot").waitFor();
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator("#sudden").isHidden(), true);
+  const { pid } = JSON.parse(fs.readFileSync(path.join(home, "running.json"), "utf8"));
+  const dead = new Promise((r) => app.process().once("exit", r));
+  process.kill(pid, "SIGKILL");
+  await dead;
+  await open();
+  await page.locator("#sudden").waitFor();
+  await snap("report-sudden");
+  await page.locator("#sudden [data-report]").click();
+  await shown();
+  assert.match(await frame().locator("#text").inputValue(), /end: mun closed without shutting down/);
+  await leave(() => page.keyboard.press("Escape"));
+  await page.reload();
+  await page.locator(".foot").waitFor();
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator("#sudden").isHidden(), true);
+  await app.close();
+});
+
+test("when mun can't start, a window says why and can report it", async () => {
+  const file = path.join(home, "not-a-folder");
+  fs.writeFileSync(file, "x");
+  await open(file);
+  await page.locator("h2", { hasText: "mun couldn't start" }).waitFor();
+  assert.match(await page.locator("#text").inputValue(), /mun couldn't start\nError E\w+ mkdir, at src\/store\.js:\d+/);
+  await snap("report-broken");
+  await page.locator("#open").click();
+  await page.waitForTimeout(500);
+  assert.match((await urls())[0], /^https:\/\/github\.com\/rakazenmun\/mun\/issues\/new\?title=Problem/);
+  const done = new Promise((r) => app.process().once("exit", r));
+  await page.locator("#close").click();
+  await done;
+  app = null;
+});
