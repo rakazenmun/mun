@@ -72,7 +72,7 @@ export async function hub(token, url, data) {
 }
 
 // git
-async function git(dir, args, { token, raw } = {}) {
+export async function git(dir, args, { token, raw } = {}) {
   const asked = token ? ["-c", "credential.helper=", "-c", `credential.${site()}.helper=!f() { echo username=x-access-token; echo "password=$MUN_GH"; }; f`] : [];
   const env = { ...process.env, LC_ALL: "C", GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "", ...(token && { MUN_GH: token }) };
   try {
@@ -130,7 +130,7 @@ async function desk(id, repo) {
   return dir;
 }
 
-async function changes(dir, from, sha) {
+export async function changes(dir, from, sha) {
   const span = ["--no-renames", "--no-ext-diff", "--no-textconv", "-z", from, sha];
   const kinds = list(await git(dir, ["diff", "--name-status", ...span]));
   const nums = new Map(list(await git(dir, ["diff", "--numstat", ...span])).map((l) => l.split("\t")).map(([plus, minus, name]) => [name, { plus: Number(plus) || 0, minus: Number(minus) || 0 }]));
@@ -213,9 +213,13 @@ export async function lines(agentId, id, n) {
   const p = looks.get(agentId);
   const f = p?.id === id && p.files[n];
   if (!f) throw new Error("Close this and open it again to see the files.");
+  return both(p, f);
+}
+
+export async function both(p, f) {
   try {
     const [a, b] = await Promise.all([p.start, p.sha].map((at, i) => (f.how === (i ? "gone" : "add") ? Buffer.alloc(0) : git(p.dir, ["cat-file", "blob", `${at}:${f.path}`], { raw: true }))));
-    return undo.text(a, b);
+    return { ...undo.text(a, b), file: f.path };
   } catch {
     return { note: "This file is too big to show here." };
   }

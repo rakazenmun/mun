@@ -24,6 +24,8 @@ import * as box from "./box.js";
 import * as demo from "./demo.js";
 import * as clis from "./clis.js";
 import * as pr from "./pr.js";
+import * as branch from "./branch.js";
+import * as comments from "./comments.js";
 import * as issue from "./issue.js";
 import { pull } from "./pull.js";
 import { bus, clean, send } from "./bus.js";
@@ -303,7 +305,14 @@ export function start({ port = 4747 } = {}) {
     ["GET", /^\/api\/agents\/(\w+)\/git$/, (b, id) => agents.gitInfo(id)],
     ["POST", /^\/api\/agents\/(\w+)\/git\/merge$/, (b, id) => agents.merge(id)],
     ["POST", /^\/api\/agents\/(\w+)\/pr$/, (b, id) => agents.lookPr(id, b.into)],
-    ["GET", /^\/api\/agents\/(\w+)\/pr\/(\w+)\/(\d+)$/, (b, id, look, n) => pr.lines(id, look, Number(n))],
+    ["GET", /^\/api\/agents\/(\w+)\/pr\/(\w+)\/(\d+)$/, async (b, id, look, n) => branch.shown(id, await pr.lines(id, look, Number(n)))],
+    ["GET", /^\/api\/agents\/(\w+)\/branch$/, (b, id) => branch.look(id)],
+    ["GET", /^\/api\/agents\/(\w+)\/branch\/(\w+)\/(\d+)$/, async (b, id, look, n) => branch.shown(id, await branch.lines(id, look, Number(n)))],
+    ["GET", /^\/api\/agents\/(\w+)\/comments$/, (b, id) => ({ comments: comments.view(id) })],
+    ["POST", /^\/api\/agents\/(\w+)\/comments$/, (b, id) => comments.add(id, b)],
+    ["POST", /^\/api\/agents\/(\w+)\/comments\/send$/, (b, id) => comments.send(id)],
+    ["PATCH", /^\/api\/agents\/(\w+)\/comments\/(\w+)$/, (b, id, c) => comments.edit(id, c, b)],
+    ["DELETE", /^\/api\/agents\/(\w+)\/comments\/(\w+)$/, (b, id, c) => comments.remove(id, c)],
     ["POST", /^\/api\/agents\/(\w+)\/pr\/send$/, (b, id) => agents.sendPr(id, b)],
     ["POST", /^\/api\/issues$/, (b) => issue.look(b.link)],
     ["POST", /^\/api\/issues\/start$/, (b) => issue.start({ ...b, project: store.getProject(b.project) ? b.project : store.current() })],
@@ -339,7 +348,7 @@ export function start({ port = 4747 } = {}) {
       const a = agents.edit(id, b);
       return b.repo?.trim() && !a.git ? agents.useGit(id, b.repo) : a;
     }],
-    ["GET", /^\/api\/agents\/(\w+)\/changes\/(\w+)\/(\d+)$/, (b, id, c, n) => undo.lines(id, c, Number(n))],
+    ["GET", /^\/api\/agents\/(\w+)\/changes\/(\w+)\/(\d+)$/, (b, id, c, n) => comments.change(id, c, Number(n))],
     ["GET", /^\/api\/agents\/(\w+)\/changes$/, (b, id) => {
       if (!agents.get(id)) throw new Error("No such agent.");
       return { changes: undo.list(id) };

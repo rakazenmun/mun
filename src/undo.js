@@ -171,7 +171,7 @@ export function lines(id, changeId, n) {
   const a = blob(id, f.before, f.path);
   const b = blob(id, f.after, f.path);
   if (a === null || b === null) return { note: "mun didn't keep a copy of this version. Changes made from now on show their lines." };
-  return text(a, b);
+  return { ...text(a, b), path: f.path };
 }
 
 export function text(a, b) {

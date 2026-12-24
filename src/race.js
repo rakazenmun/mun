@@ -8,6 +8,7 @@ import * as git from "./git.js";
 import * as undo from "./undo.js";
 import * as box from "./box.js";
 import * as broker from "./broker.js";
+import * as comments from "./comments.js";
 import { list, copy, clear, compare, same, MANY } from "./copies.js";
 import { trial } from "./trial.js";
 import { closeFor } from "./providers/apps/session.js";
@@ -385,13 +386,13 @@ const plain = (file) => file && undo.straight(file) && fs.lstatSync(file, { thro
 export function lines(id, n, i) {
   const r = get(id);
   const l = lane(r, n);
-  if (r.status === "kept" && r.winner === n && r.change) return undo.lines(l.as, r.change, i);
+  if (r.status === "kept" && r.winner === n && r.change) return comments.change(l.as, r.change, i);
   if (r.status !== "open") throw new Error("This copy was cleaned up.");
   const f = (lists.get(l.id) || l.files)[i];
   if (!f) throw new Error("That file isn't in this copy.");
   const [a, b] = [start(r), spot(r, r.lanes[n])].map((d) => path.join(d, f.path));
   if ([a, b].some((x) => plain(x) && fs.statSync(x).size > undo.BIG)) return { note: "This file is over 10 MB, so mun doesn't compare it." };
-  return undo.text(...[a, b].map((x) => (plain(x) ? fs.readFileSync(x) : Buffer.alloc(0))));
+  return comments.shown(l.id, b, `race/${f.path}`, undo.text(...[a, b].map((x) => (plain(x) ? fs.readFileSync(x) : Buffer.alloc(0)))));
 }
 
 function plan(r, l, got) {
@@ -441,6 +442,7 @@ export async function keep(id, n) {
       store.save("races.json", races);
       r.change = undo.land(l.as, r.id, first, todo).id;
     }
+    comments.move(l.id, l.as, (p) => path.join(r.folder, path.relative(spot(r, l), p)), r.change);
     const files = todo.filter((t) => !t.dir);
     l.count = files.length;
     l.files = files.slice(0, SHOW).map((t) => got.files.find((f) => f.path === t.show));
