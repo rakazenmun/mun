@@ -40,7 +40,7 @@ export function ends(text) {
   return k.text();
 }
 
-const passed = /^\s*(ok \d+ |# Subtest: |[✔✓√] |PASS\b)|\bPASSED\b|\.\.\. ok$|^\s*(async )?[\w.<>$ ]+\((node:|\S*[\\/]node_modules[\\/])/;
+const passed = /^\s*(ok \d+ |# Subtest: |[✔✓√] |PASS\b)|\bPASSED\b|\.\.\. ok$|^\s*(async )?[\w.<>$][\w.<>$ ]*\((node:|\S*[\\/]node_modules[\\/])/;
 const none = /\b(fail\w*|errors?|cancelled)\W{0,3}0\b|\b0 (fail|error)/i;
 const loud = /^\s*not ok |[✖✗✘]|\bFAIL|Error\b|\berror[:[ ]|ERR!|assert|panic|Traceback|^E {2,}/;
 const hint = /\b(fail\w*|errors?|exception|fatal|expected|unexpected|undefined|cannot|can't|not found|denied|timed? ?out)\b/i;

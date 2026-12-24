@@ -42,8 +42,10 @@ function homePath(m) {
   return folders.includes(first) || files.test(m) && !/[\\/].*[\\/]/.test(m.slice(KEEP.length)) ? "~/.mun" + m.slice(KEEP.length) : `~/.mun/${/^[\w-]+$/.test(first) ? first : "[hidden]"}`;
 }
 
+const short = (s) => (s.length > 4000 ? s.slice(0, 4000).replace(/\S*$/, "…") : s);
+
 export function clean(text) {
-  let s = String(text ?? "").replaceAll("[path hidden]", "\u2060path\u2060");
+  let s = short(String(text ?? "")).replaceAll("[path hidden]", "\u2060path\u2060");
   for (const f of store.listAgents().map((a) => a.folder).sort((a, b) => b.length - a.length)) for (const p of [f, f.replaceAll("\\", "/")]) if (!store.within(store.home, f)) s = s.replaceAll(p, "[folder]");
   for (const p of [store.home, real(store.home)]) for (const q of [p, p.replaceAll("\\", "/")]) s = s.replaceAll(q, KEEP);
   s = cleaner([]).hide(s.replaceAll("~/.mun", KEEP));
