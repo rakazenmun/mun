@@ -208,6 +208,8 @@ export function app(id, { open, models, ask }) {
   };
 }
 
+export const closeFor = (id) => live.get(id)?.close();
+
 export function closeAll() {
   for (const s of [...live.values()]) s.close();
 }

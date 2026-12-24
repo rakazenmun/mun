@@ -7,6 +7,7 @@ import * as git from "./git.js";
 import * as undo from "./undo.js";
 import * as box from "./box.js";
 import { list, copy, compare, same, MANY } from "./copies.js";
+import { closeFor } from "./providers/apps/session.js";
 import { bus, send } from "./bus.js";
 
 const MOST = 6;
@@ -221,6 +222,7 @@ async function clean(r) {
     l.spent = { ...a.spend.total };
     agents.stop(l.id);
     while (a.running) await new Promise((done) => setTimeout(done, 20));
+    closeFor(l.id);
     await box.remove(l.id).catch(() => {});
     bury(l.id);
   }
