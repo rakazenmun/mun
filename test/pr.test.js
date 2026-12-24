@@ -118,6 +118,13 @@ test("looking sends nothing, and the pull request is what you saw", async () => 
   assert.equal((await s.look()).count, 0);
 });
 
+test("a file that was added and deleted again is still named, because its commit goes too", async () => {
+  const s = await setup({ work: false });
+  await s.go([{ tool: "write_file", input: { path: ".env", content: "SECRET=1\n" } }], [{ tool: "write_file", input: { path: "b.txt", content: "new\n" } }], [{ tool: "delete_file", input: { path: ".env" } }], [{ text: "ok" }]);
+  const p = await s.look();
+  assert.deepEqual([p.count, p.files.map((f) => f.path), p.past], [3, ["b.txt"], [".env"]]);
+});
+
 test("your own commits that aren't on GitHub yet are counted out loud", async () => {
   const s = await setup({ work: false });
   await api("DELETE", `/api/agents/${s.agent.id}`);

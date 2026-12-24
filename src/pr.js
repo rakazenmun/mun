@@ -177,13 +177,15 @@ export async function look(agent, into, said = "") {
   const commits = log ? log.split("\n").map((l) => l.split("\t")).map(([id, by, ...text]) => ({ id, by, text: text.join("\t") })) : [];
   const start = await git(dir, ["merge-base", from, sha]);
   const files = await changes(dir, start, sha);
+  const touched = new Set(list(await git(dir, ["log", "--no-show-signature", "--format=", "--name-only", "--no-renames", "--diff-merges=first-parent", "-z", sha, "--not", from])));
+  for (const f of files) touched.delete(f.path);
   const mine = await run("git", ["-C", repo, "rev-parse", "--verify", `refs/heads/${base}`]).then((r) => r.stdout.trim(), () => from);
   const yours = count - Number(await git(dir, ["rev-list", "--count", sha, "--not", from, mine]));
 
   const id = store.newId();
   looks.set(agent.id, { id, token, dir, sha, start, files, branch, base, own: own.full_name, head: to === own ? branch : `${own.owner.login}:${branch}`, to: to.full_name, pr: pr?.number });
   return {
-    id, count, commits, files: files.slice(0, 200), total: files.length, yours, branch,
+    id, count, commits, files: files.slice(0, 200), total: files.length, past: [...touched].slice(0, 50), yours, branch,
     loose: await loose(agent),
     base: pr?.base.ref || base,
     to: to.full_name,
