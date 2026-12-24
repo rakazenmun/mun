@@ -13,6 +13,11 @@ on:
         description: Use the released version from GitHub instead of building this commit
         type: boolean
         default: false
+      only:
+        description: What to check
+        type: choice
+        options: [all, boxes]
+        default: all
 
 permissions:
   contents: read
@@ -50,7 +55,7 @@ jobs:
 
   check:
     needs: build
-    if: ${{ !cancelled() && (inputs.released || needs.build.result != 'cancelled') }}
+    if: ${{ !cancelled() && inputs.only != 'boxes' && (inputs.released || needs.build.result != 'cancelled') }}
     strategy:
       fail-fast: false
       matrix:
@@ -154,4 +159,76 @@ jobs:
           path: |
             update-shots
             release-check.png
+          if-no-files-found: ignore
+
+  boxes:
+    needs: build
+    if: ${{ !cancelled() && (inputs.released || needs.build.result != 'cancelled') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, kind: dmg }
+          - { os: macos-15-intel, kind: dmg }
+          - { os: windows-latest, kind: nsis }
+          - { os: ubuntu-latest, kind: deb }
+    name: boxes ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      FROM: ${{ inputs.from }}
+      TO: ${{ inputs.to }}
+      KIND: ${{ matrix.kind }}
+      BASE: https://github.com/${{ github.repository }}/releases/download/v${{ inputs.from }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - if: inputs.released
+        run: gh release download "v$TO" --repo "$GITHUB_REPOSITORY" --dir new
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: ${{ !inputs.released }}
+        uses: actions/download-artifact@v4
+        with:
+          name: new-${{ runner.os }}
+          path: new
+      - name: Install on Mac
+        if: runner.os == 'macOS'
+        run: |
+          curl -fsSL -o mun.dmg "$BASE/mun-$FROM-mac-$(uname -m | sed s/x86_64/x64/).dmg"
+          hdiutil attach mun.dmg -nobrowse -mountpoint /Volumes/mun
+          ditto /Volumes/mun/mun.app /Applications/mun.app
+          hdiutil detach /Volumes/mun
+          echo "MUN_EXE=/Applications/mun.app/Contents/MacOS/mun" >> $GITHUB_ENV
+      - name: Install on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "$env:BASE/mun-$env:FROM-win-x64.exe" -OutFile mun-setup.exe
+          Start-Process .\mun-setup.exe -ArgumentList "/S", "/currentuser" -Wait
+          $dir = (Get-ItemProperty "HKCU:\Software\4b90f144-3953-594c-8802-a3d4f2dc138a").InstallLocation
+          "MUN_EXE=$dir\mun.exe" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Install on Linux
+        if: runner.os == 'Linux'
+        run: |
+          curl -fsSL -o /tmp/mun.deb "$BASE/mun-$FROM-linux-amd64.deb"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb /tmp/mun.deb
+          echo "MUN_EXE=/opt/mun/mun" >> $GITHUB_ENV
+      - name: Update with boxes
+        if: runner.os != 'Linux'
+        run: node .github/release-check/boxes.mjs "${{ env.MUN_EXE }}" new
+      - name: Update with boxes
+        if: runner.os == 'Linux'
+        run: xvfb-run -a node .github/release-check/boxes.mjs "$MUN_EXE" new
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-boxes-${{ matrix.os }}
+          path: update-shots
           if-no-files-found: ignore
