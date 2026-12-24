@@ -527,8 +527,9 @@ export function start({ port = 4747 } = {}) {
     }
 
     if (url.pathname === "/report" && req.method === "GET") {
+      const from = `http://${req.headers.host}`;
       if (url.searchParams.get("token") !== token) return json(res, 401, { error: "Reload the page." });
-      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox" });
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": `default-src 'none'; style-src ${from}; script-src ${from}; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox` });
       return res.end(reportPage(version));
     }
 
