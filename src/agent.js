@@ -17,6 +17,7 @@ import * as docs from "./docs.js";
 import * as mcp from "./mcp.js";
 import * as git from "./git.js";
 import * as pr from "./pr.js";
+import * as jobs from "./jobs.js";
 import { adopt } from "./switch.js";
 import { apps } from "./clis.js";
 
@@ -301,6 +302,8 @@ const tokens = (sent, said) => ({ input: Math.round(Object.values(sent).reduce((
 
 const amount = (n) => (Number.isFinite(+n) && n > 0 ? +n : 0);
 
+const helper = (r, key) => (!key.app && r.data.cheap && r.data.cheap !== r.data.model && r.cheapOff !== r.data.cheap ? r.data.cheap : "");
+
 function count(key, model, usage, r, main, kind, sent, said) {
   if (usage) {
     usage = { ...usage, input: amount(usage.input), output: amount(usage.output), ...(usage.cost !== undefined && { cost: amount(usage.cost) }) };
@@ -320,6 +323,7 @@ function count(key, model, usage, r, main, kind, sent, said) {
   if (r.running) {
     add(r.run, u);
     r.run.steps++;
+    if (kind !== "router") jobs.spend(r.data.id, key, main || model, helper(r, key), u);
   }
   safe(() => keep(r, "spend.json", r.spend));
   send({ op: "spend", agentId: r.data.id, spend: r.spend });
@@ -1136,6 +1140,7 @@ export async function sendPr(id, input) {
   const { data } = runners.get(id);
   const out = await pr.send(data, input);
   store.updateAgent(id, { git: { ...data.git, pr: out } });
+  jobs.sent(data);
   send({ op: "git", agentId: id });
   return out;
 }
@@ -1438,7 +1443,7 @@ export async function wake(r) {
         if (!api.loops) lighten(r.history);
         await compact(r, api, key, LONG, KEEP, signal).catch(() => false);
         const sent = { system: systemPrompt(r).length, tools: JSON.stringify(toolsFor(r)).length, ...sizes(r.history) };
-        let easy = !api.loops && !!r.data.cheap && r.data.cheap !== r.data.model && i > 0 && !failed && r.cheapOff !== r.data.cheap;
+        let easy = !!helper(r, key) && i > 0 && !failed;
         const ask = async (cheap) => {
           heard = null;
           const model = cheap ? r.data.cheap : r.data.model;

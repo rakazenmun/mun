@@ -19,6 +19,8 @@ import * as team from "./team.js";
 import * as share from "./share.js";
 import * as debate from "./debate.js";
 import * as race from "./race.js";
+import * as jobs from "./jobs.js";
+import * as scores from "./scores.js";
 import * as local from "./local.js";
 import * as box from "./box.js";
 import * as demo from "./demo.js";
@@ -94,6 +96,7 @@ export function start({ port = 4747 } = {}) {
   sweep();
   agents.boot();
   race.boot();
+  jobs.boot(store.listAgents().map((a) => agents.get(a.id)), race.all());
   local.boot();
   demo.boot();
   box.boot();
@@ -389,6 +392,7 @@ export function start({ port = 4747 } = {}) {
     ["POST", /^\/api\/debates\/(\w+)\/stop$/, (b, id) => debate.stop(id)],
     ["POST", /^\/api\/debates\/(\w+)\/share$/, (b, id) => share.debate(debate.get(id), { thinking: b.thinking, output: b.output })],
     ["POST", /^\/api\/races$/, (b) => race.begin({ ...b, project: store.getProject(b.project) ? b.project : store.current() })],
+    ["GET", /^\/api\/scores$/, () => scores.view()],
     ["GET", /^\/api\/races\/(\w+)\/events$/, (b, id) => race.events(id)],
     ["GET", /^\/api\/races\/(\w+)\/files\/(\d+)$/, (b, id, n) => race.files(id, Number(n))],
     ["GET", /^\/api\/races\/(\w+)\/diff\/(\d+)\/(\d+)$/, (b, id, n, i) => race.lines(id, Number(n), Number(i))],

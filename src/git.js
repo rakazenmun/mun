@@ -22,6 +22,7 @@ export const branchFor = (name) => `mun/${slug(name)}`;
 const yes = (dir, ...args) => git(dir, ...args).then(() => true, () => false);
 export const has = (repo, branch) => yes(repo, "rev-parse", "--verify", "-q", `refs/heads/${branch}`);
 export const holds = (repo, branch, sha) => yes(repo, "merge-base", "--is-ancestor", sha, `refs/heads/${branch}`);
+export const tip = (repo, branch) => git(repo, "rev-parse", "--verify", `refs/heads/${branch}`);
 
 export function find(repo) {
   repo = String(repo).trim().replace(/^~(?=$|[\\/])/, os.homedir());
