@@ -23,6 +23,7 @@ const live = ["working", "waiting", "paused", "limit"];
 const testing = ["ask", "line", "running"];
 const timers = new Map();
 const tests = new Map();
+const lists = new Map();
 const gb = (n) => `${(n / 1e9).toFixed(1)} GB`;
 const short = (p) => (store.within(os.homedir(), p) ? path.join("~", path.relative(os.homedir(), p)) : p);
 const names = (l) => (l.length > 3 ? `${l.slice(0, 3).join(", ")} and ${l.length - 3} more` : l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l.at(-1)}` : l[0]);
@@ -153,6 +154,7 @@ function sum(r, l, got) {
 
 function show(r, l, got) {
   l.sum = sum(r, l, got);
+  lists.set(l.id, got.files);
   l.count = got.files.length;
   l.files = got.files.slice(0, SHOW);
   l.left = [...got.left.filter((x) => x.why !== "ignored").slice(0, 20), ...got.left.filter((x) => x.why === "ignored").slice(0, 1)];
@@ -273,6 +275,7 @@ const wipe = (r) => clear(path.join(root, r.id));
 
 function bury(id) {
   agents.remove(id);
+  lists.delete(id);
   fs.rmSync(store.agentDir(id), { recursive: true, force: true });
 }
 
@@ -368,14 +371,24 @@ export function events(id) {
   return { lanes: r.lanes.map((l) => (r.status === "open" && agents.get(l.id)?.events) || []) };
 }
 
+export async function files(id, n) {
+  const r = get(id);
+  const l = lane(r, n);
+  const kept = r.status === "kept" && r.winner === n && undo.list(l.as).find((c) => c.id === r.change);
+  if (kept) return { files: kept.files.filter((f) => ![f.before, f.after].includes("dir")).map((f) => ({ path: f.show, how: !f.before ? "add" : f.after ? "edit" : "gone" })) };
+  if (r.status === "open" && !lists.has(l.id)) await look(r, l);
+  return { files: lists.get(l.id) || l.files };
+}
+
 const plain = (file) => file && undo.straight(file) && fs.lstatSync(file, { throwIfNoEntry: false })?.isFile();
 
 export function lines(id, n, i) {
   const r = get(id);
-  const f = lane(r, n).files[i];
-  if (!f) throw new Error("That file isn't in this copy.");
-  if (r.status === "kept" && r.winner === n && r.change) return undo.lines(r.lanes[n].as, r.change, i);
+  const l = lane(r, n);
+  if (r.status === "kept" && r.winner === n && r.change) return undo.lines(l.as, r.change, i);
   if (r.status !== "open") throw new Error("This copy was cleaned up.");
+  const f = (lists.get(l.id) || l.files)[i];
+  if (!f) throw new Error("That file isn't in this copy.");
   const [a, b] = [start(r), spot(r, r.lanes[n])].map((d) => path.join(d, f.path));
   if ([a, b].some((x) => plain(x) && fs.statSync(x).size > undo.BIG)) return { note: "This file is over 10 MB, so mun doesn't compare it." };
   return undo.text(...[a, b].map((x) => (plain(x) ? fs.readFileSync(x) : Buffer.alloc(0))));

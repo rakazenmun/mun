@@ -360,6 +360,7 @@ export function start({ port = 4747 } = {}) {
     ["POST", /^\/api\/debates\/(\w+)\/share$/, (b, id) => share.debate(debate.get(id), { thinking: b.thinking, output: b.output })],
     ["POST", /^\/api\/races$/, (b) => race.begin({ ...b, project: store.getProject(b.project) ? b.project : store.current() })],
     ["GET", /^\/api\/races\/(\w+)\/events$/, (b, id) => race.events(id)],
+    ["GET", /^\/api\/races\/(\w+)\/files\/(\d+)$/, (b, id, n) => race.files(id, Number(n))],
     ["GET", /^\/api\/races\/(\w+)\/diff\/(\d+)\/(\d+)$/, (b, id, n, i) => race.lines(id, Number(n), Number(i))],
     ["POST", /^\/api\/races\/(\w+)\/stop$/, (b, id) => race.stop(id)],
     ["POST", /^\/api\/races\/(\w+)\/drop$/, (b, id) => race.drop(id)],

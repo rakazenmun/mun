@@ -199,6 +199,24 @@ test("a test command shows which copy passes, with its output one press away", a
   await snap("race-11-tested-kept");
 });
 
+test("a long list of files opens in full", async () => {
+  await page.locator('[data-act="race-new"]').click();
+  const files = Array.from({ length: 305 }, (_, i) => ({ tool: "write_file", input: { path: `many/${1000 + i}.txt`, content: "x\n" } }));
+  mock.queue.by.Ada = [files, [{ tool: "send_message", input: { to: "user", text: "Lots." } }]];
+  mock.queue.by.Bo = [[{ tool: "send_message", input: { to: "user", text: "None." } }]];
+  await page.locator('[name="job"]').fill("Make many files");
+  await page.locator('[name="spot"]').selectOption("");
+  await page.locator('[name="folder"]').fill(work);
+  await page.locator('[data-form="race"] .btn.blue').click();
+  await lane(0).locator("h4", { hasText: "305 files changed" }).waitFor({ timeout: 30000 });
+  assert.equal(await lane(0).locator(".cf").count(), 300);
+  await lane(0).getByRole("button", { name: "Show All 305" }).click();
+  await lane(0).locator(".cf", { hasText: "1304.txt" }).click();
+  await lane(0).locator(".diff .add", { hasText: "x" }).waitFor();
+  assert.equal(await lane(0).locator(".cf").count(), 305);
+  await snap("race-13-all");
+});
+
 test("the page threw no errors", () => {
   assert.deepEqual(errors.filter((e) => !/Failed to load resource/.test(e)), []);
 });

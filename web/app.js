@@ -8,7 +8,7 @@ const sheet = document.getElementById("sheet");
 
 // drawing a chat of 2000 messages took over a second
 const PAGE = 300;
-const app = { rows: PAGE, providers: [], keys: [], agents: [], teams: [], chat: [], requests: [], tasks: [], projects: [], project: "main", view: null, live: null, seen: {}, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [], diffs: new Map(), mcp: [], bridge: {}, plugins: [], clis: {} };
+const app = { rows: PAGE, providers: [], keys: [], agents: [], teams: [], chat: [], requests: [], tasks: [], projects: [], project: "main", view: null, live: null, seen: {}, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [], diffs: new Map(), files: new Map(), mcp: [], bridge: {}, plugins: [], clis: {} };
 const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", chatgpt: "ChatGPT", claudecode: "Claude Code", codex: "Codex", openrouter: "OpenRouter", lmstudio: "LM Studio", custom: "Custom", test: "Test" };
 const isFree = (x) => ["ollama", "lmstudio"].includes(x.provider) || !!x.free;
 const thinks = { off: "Off", low: "Low", medium: "Medium", high: "High" };
@@ -1135,10 +1135,11 @@ function laneFiles(r, l, i) {
     const body = `<span class="sign">${signs[f.how]}</span><span class="mono">${esc(f.path)}</span>${num}`;
     return can ? `<button class="cf ${f.how}" data-act="race-diff" data-lane="${i}" data-n="${k}" data-k="${esc(id)}" aria-expanded="${app.diffs.has(id)}">${body}</button>${app.diffs.get(id) ?? ""}` : `<div class="cf ${f.how}">${body}</div>`;
   };
+  const all = app.files.get(`${r.id}/${i}/${r.status}/${l.sum}`) || l.files;
   const out = [];
   if (l.left?.some((x) => x.why !== "ignored")) out.push(`Left out: ${l.left.filter((x) => x.why !== "ignored").map((x) => `${esc(x.path)} (${x.why === "link" ? "a link" : "a file that became a folder, or the other way"})`).join(", ")}`);
   if (l.ignored) out.push(`Left out: ${many(l.ignored, "new file")} that git ignores`);
-  return `<h4>${n ? many(n, "file") + " changed" : "No files changed"}</h4>${l.files.map(row).join("")}${n > l.files.length ? `<div class="muted">and ${n - l.files.length} more</div>` : ""}${out.map((t) => `<div class="muted">${t}</div>`).join("")}`;
+  return `<h4>${n ? many(n, "file") + " changed" : "No files changed"}</h4>${all.map(row).join("")}${n > all.length ? can ? `<button class="link" data-act="race-files" data-lane="${i}">Show All ${n}</button>` : `<div class="muted">and ${n - all.length} more</div>` : ""}${out.map((t) => `<div class="muted">${t}</div>`).join("")}`;
 }
 
 function laneEnd(r, l, i) {
@@ -2933,6 +2934,13 @@ document.addEventListener("click", async (ev) => {
     else if (act === "race-undo") {
       const out = await api("POST", `/api/races/${raceNow().id}/undo`);
       if (out.skipped.length) toast(`Left alone: ${out.skipped.join(", ")}`);
+    }
+    else if (act === "race-files") {
+      const r = raceNow();
+      const i = Number(el.dataset.lane);
+      const l = r.lanes[i];
+      app.files.set(`${r.id}/${i}/${r.status}/${l.sum}`, (await api("GET", `/api/races/${r.id}/files/${i}`)).files);
+      $(`.lane[data-lane="${i}"] .lane-files`, main).innerHTML = laneFiles(r, l, i);
     }
     else if (act === "race-diff") {
       const k = el.dataset.k;

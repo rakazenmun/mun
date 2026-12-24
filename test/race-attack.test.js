@@ -95,3 +95,17 @@ test("a file that changes after you saw the list doesn't land unseen", async () 
   assert.equal((await keep()).status, "kept");
   assert.equal(read(dir, "package.json"), "bad\n");
 });
+
+test("every changed file can be seen, however many there are", async () => {
+  const many = Object.fromEntries(Array.from({ length: 320 }, (_, i) => [`a/${1000 + i}.txt`, "x\n"]));
+  const { dir, r, keep } = await race("many", { "zz.js": "one\n" }, { ...many, "zz.js": "bad\n" }, 321);
+  const get = (url) => api("GET", `/api/races/${r.id}/${url}`);
+  const all = (await get("files/0")).files;
+  assert.equal(all.length, 321);
+  assert.equal(all[320].path, "zz.js");
+  assert.deepEqual((await get("diff/0/320")).lines.map((l) => l.t + l.text), ["-one", "+bad"]);
+  assert.equal((await keep()).status, "kept");
+  assert.equal(read(dir, "zz.js"), "bad\n");
+  assert.deepEqual((await get("files/0")).files[320], { path: "zz.js", how: "edit" });
+  assert.deepEqual((await get("diff/0/320")).lines.map((l) => l.t + l.text), ["-one", "+bad"]);
+});
