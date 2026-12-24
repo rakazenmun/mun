@@ -4,6 +4,7 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { fileURLToPath } from "node:url";
+import { clear } from "./copies.js";
 import * as store from "./store.js";
 import * as broker from "./broker.js";
 import * as agents from "./agent.js";
@@ -34,7 +35,7 @@ let conf = store.load("plugins.json", {});
 const shipped = fileURLToPath(new URL("../plugins/", import.meta.url));
 
 fs.mkdirSync(dir, { recursive: true });
-fs.rmSync(path.join(dir, ".stage"), { recursive: true, force: true });
+await clear(path.join(dir, ".stage"));
 
 // only npm needs a shell on windows and its args are fixed
 function run(cmd, args, cwd) {
@@ -345,14 +346,14 @@ export async function inspect(from) {
     const was = update && conf[m.id]?.from !== from ? conf[m.id]?.from || "somewhere else" : "";
     return { stage: token, plugin: { ...shown(m), themes: m.themes.length, settings: m.settings.length }, update, was };
   } catch (err) {
-    fs.rmSync(stage, { recursive: true, force: true });
+    await clear(stage);
     throw err;
   }
 }
 
 export function cancel(token) {
   const s = stages.get(token);
-  if (s) fs.rmSync(s.stage, { recursive: true, force: true });
+  if (s) clear(s.stage);
   stages.delete(token);
 }
 
@@ -363,7 +364,7 @@ export async function install(token) {
   const target = path.join(dir, s.m.id);
   const old = installed().find((x) => x.m.id === s.m.id)?.m.settings || [];
   await deactivate(s.m.id);
-  fs.rmSync(target, { recursive: true, force: true });
+  await clear(target);
   fs.renameSync(s.stage, target);
   const was = conf[s.m.id] || {};
   if (was.from !== s.from) was.settings = Object.fromEntries(old.filter((x) => x.type !== "secret" && x.key in (was.settings || {})).map((x) => [x.key, was.settings[x.key]]));
@@ -415,7 +416,7 @@ export function setValues(id, input) {
 
 export async function remove(id) {
   await deactivate(id);
-  fs.rmSync(path.join(dir, id), { recursive: true, force: true });
+  await clear(path.join(dir, id));
   fs.rmSync(path.join(data, id), { recursive: true, force: true });
   delete conf[id];
   store.save("plugins.json", conf);

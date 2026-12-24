@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { _electron } from "playwright-core";
 import { mockServer } from "../mock.js";
 import { fakeGithub } from "../fake-github.js";
@@ -191,6 +191,28 @@ test("commits from someone else come in on the press", async () => {
   await panel("Merged");
   assert.equal(await page.locator("#git").getByRole("button", { name: "Fix Problems" }).count(), 0);
   await snap("follow-6-merged");
+});
+
+test("a plugin from git can be cancelled, added and removed", async () => {
+  const from = path.join(path.dirname(work), "plugin.git");
+  const src = path.join(path.dirname(work), "plugin");
+  fs.mkdirSync(src);
+  fs.writeFileSync(path.join(src, "mun-plugin.json"), JSON.stringify({ id: "tiny", name: "Tiny" }));
+  git(src, "init", "-q", "-b", "main");
+  git(src, "add", "-A");
+  git(src, "commit", "-qm", "first");
+  git(src, "clone", "-q", "--bare", ".", from);
+  const call = (method, url, data) => page.evaluate(async ([method, url, data]) => (await fetch(url, { method, headers: { "x-mun-token": document.querySelector('meta[name="mun-token"]').content, "content-type": "application/json" }, body: data && JSON.stringify(data) })).json(), [method, url, data]);
+  const inspect = () => call("POST", "/api/plugins/inspect", { from: pathToFileURL(from).href });
+  const gone = async (dir) => {
+    for (let i = 0; i < 100 && fs.existsSync(dir) && fs.readdirSync(dir).length; i++) await page.waitForTimeout(50);
+    return !fs.existsSync(dir) || !fs.readdirSync(dir).length;
+  };
+  await call("DELETE", `/api/plugins/stage/${(await inspect()).stage}`);
+  assert.equal(await gone(path.join(home, "plugins", ".stage")), true);
+  for (let i = 0; i < 2; i++) assert.equal((await call("POST", "/api/plugins/install", { stage: (await inspect()).stage })).error || "", "");
+  await call("DELETE", "/api/plugins/tiny");
+  assert.equal(await gone(path.join(home, "plugins", "tiny")), true);
 });
 
 test("the page threw no errors", () => {
