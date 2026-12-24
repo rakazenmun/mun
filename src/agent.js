@@ -590,7 +590,8 @@ function hear(r, msg) {
 
 function route(msg, list) {
   if (!list.length) return;
-  routing = routing.then(() => decide(msg, list)).catch(() => {});
+  send({ op: "routing", project: msg.project, id: msg.id, on: true });
+  routing = routing.then(() => decide(msg, list)).catch(() => {}).then(() => send({ op: "routing", project: msg.project, id: msg.id, on: false }));
 }
 
 async function routerFor(p) {

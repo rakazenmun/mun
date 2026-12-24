@@ -8,7 +8,7 @@ const sheet = document.getElementById("sheet");
 
 // drawing a chat of 2000 messages took over a second
 const PAGE = 300;
-const app = { rows: PAGE, providers: [], keys: [], agents: [], teams: [], chat: [], requests: [], rules: [], offers: [], tasks: [], projects: [], project: "main", view: null, live: null, seen: {}, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [], diffs: new Map(), files: new Map(), mcp: [], bridge: {}, plugins: [], clis: {} };
+const app = { rows: PAGE, providers: [], keys: [], agents: [], teams: [], chat: [], requests: [], rules: [], offers: [], tasks: [], projects: [], project: "main", view: null, live: null, seen: {}, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [], diffs: new Map(), files: new Map(), mcp: [], bridge: {}, plugins: [], clis: {}, routing: new Set() };
 const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", chatgpt: "ChatGPT", claudecode: "Claude Code", codex: "Codex", openrouter: "OpenRouter", lmstudio: "LM Studio", custom: "Custom", test: "Test" };
 const isFree = (x) => ["ollama", "lmstudio"].includes(x.provider) || !!x.free;
 const thinks = { off: "Off", low: "Low", medium: "Medium", high: "High" };
@@ -1150,11 +1150,36 @@ function chatPage() {
     <div class="tools"><input class="search" type="search" data-search="chat" placeholder="Search" aria-label="Search"></div></div>
     <div id="demo"></div>
     <div class="room" id="room">${chat.length ? chatRows(chat) : `<div class="empty"><h2>No messages yet</h2><div>Post to everyone or to one agent.</div></div>`}</div>
+    <div class="busy" id="busy" hidden></div>
     <div class="composer"><form data-form="post"><div class="tray"></div><label class="to"><span>Everyone</span><svg viewBox="0 0 10 6"><path d="M1 1l4 4 4-4"/></svg><select name="to" aria-label="To"><option value="everyone">Everyone</option>${here("agents").length > 1 ? `<option value="all">Each agent</option>` : ""}${here("agents").map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}</select></label>${clip}<textarea rows="1" placeholder="Message" aria-label="Message" aria-autocomplete="list" name="text"></textarea><button class="send" title="Send" aria-label="Send">↑</button></form></div>
   </div>`;
 }
 
 const offersHere = () => (app.find ? [] : app.offers.filter((o) => here("agents").some((a) => a.id === o.agentId)));
+
+// who is working, under the last message
+function busyHtml() {
+  const list = here("agents").filter((a) => !a.race);
+  const names = (on) => list.filter((a) => a.status === on).map((a) => `<a href="#/agent/${a.id}">${esc(a.name)}</a>`);
+  const and = (all) => (all.length > 2 ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all.join(" and "));
+  const is = (all) => `${and(all)} ${all.length === 1 ? "is" : "are"}`;
+  const [work, wait] = [names("working"), names("waiting")];
+  if (wait.length) return `<span class="dot waiting"></span><span>${is(wait)} waiting for your OK.</span>`;
+  if (work.length) return `<span class="dot working"></span><span>${is(work)} working. Click ${work.length === 1 ? "the name" : "a name"} to watch.</span>`;
+  if (app.routing.size) return `<span class="dot working"></span><span>Picking who answers…</span>`;
+  return "";
+}
+
+function paintBusy() {
+  const box = document.getElementById("busy");
+  if (!box) return;
+  const html = busyHtml();
+  if (box.innerHTML === html) return;
+  const stick = atEnd();
+  box.innerHTML = html;
+  box.hidden = !html;
+  scrollEnd(stick);
+}
 
 function chatRows(list) {
   const asks = new Set(list.filter((m) => m.all).map((m) => m.id));
@@ -2575,6 +2600,7 @@ function render() {
   } else if (hash === "chat") {
     main.innerHTML = chatPage();
     paintDemo();
+    paintBusy();
     fillStarter();
     scrollEnd(true);
   } else if (hash === "race") {
@@ -2734,6 +2760,7 @@ function onEvent(p) {
       }
     }
     paintCmp();
+    paintBusy();
     return rerender();
   }
   if (p.op === "usage") {
@@ -2809,6 +2836,11 @@ function onEvent(p) {
     if (app.demo) paintDemo();
     return;
   }
+  if (p.op === "routing") {
+    if (p.project !== app.project) return;
+    app.routing[p.on ? "add" : "delete"](p.id);
+    return paintBusy();
+  }
   if (p.op === "route") {
     if (!app.routes) return;
     app.routes.push(p.entry);
@@ -2820,6 +2852,7 @@ function onEvent(p) {
   }
   if (p.op === "removed") {
     app.agents = app.agents.filter((a) => a.id !== p.agentId);
+    paintBusy();
     return app.view === "agent/" + p.agentId ? (location.hash = "#/agents") : rerender();
   }
   if (p.op === "event" || p.op === "delta") {
@@ -2939,6 +2972,7 @@ function onEvent(p) {
   if (p.op === "projects") {
     const moved = p.project !== app.project;
     Object.assign(app, { projects: p.projects, project: p.project });
+    if (moved) app.routing.clear();
     return moved ? render() : rerender();
   }
   if (p.op === "request") {
@@ -2995,6 +3029,7 @@ async function boot() {
     throw err;
   });
   Object.assign(app, s);
+  app.routing.clear();
   Object.assign(names, s.names);
   await loadPlugins();
   const form = $(".composer form", main);
