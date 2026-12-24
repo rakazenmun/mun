@@ -113,3 +113,21 @@ test("a gif run is plain steps with keys and outside paths taken out", async () 
   const none = await api("POST", `/api/agents/${agent.id}/reel`, { run: 9 });
   assert.match(none.error, /Nothing to share/);
 });
+
+test("keys mun doesn't hold are hidden by their shape, asks included", async () => {
+  const share = await import("../src/share.js");
+  const body = "abcDEF0123456789abcDEF0123456789";
+  const keys = ["hf_", "nvapi-", "pplx-", "glpat-", ["sk", "live", ""].join("_")].map((x) => x + body);
+  const jwt = [`eyJ${body}`, `eyJ${body}`, body].join(".");
+  const event = (e) => ({ at: Date.now(), n: 1, type: "ask", kind: "command", answer: "allowed once", reason: "", detail: "", ...e });
+  const events = [
+    ...keys.map((k) => event({ target: `use ${k} now` })),
+    event({ target: `curl -H "Authorization: Bearer ${body}" https://api.example.com` }),
+    event({ target: `SOME_API_KEY=${body} node a.js`, reason: `It needs ${jwt}` }),
+    event({ type: "tool", name: "read_file", label: "id", status: "done", output: `-----BEGIN ${"RSA"} PRIVATE KEY-----\n${body}\n-----END RSA PRIVATE KEY-----\nconst key = makeKey();` }),
+  ];
+  for (const out of [share.page({ name: "Writer", model: "m", folder }, events).html, JSON.stringify(share.reel({ name: "Writer", model: "m", folder }, events))]) {
+    assert.ok(!out.includes(body), out.slice(Math.max(0, out.indexOf(body) - 60), out.indexOf(body) + 40));
+    assert.ok(out.includes("SOME_API_KEY=[key hidden]") && out.includes("const key = makeKey();"));
+  }
+});
