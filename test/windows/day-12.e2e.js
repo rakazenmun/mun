@@ -343,6 +343,7 @@ test("12.7 a Screen agent shows its live screen, and Take Control, Hand Back and
   await form.locator('select[name="keyId"]').selectOption({ label: "ben@example.com · ChatGPT" });
   await form.locator('input[name="name"]').fill("Scr");
   await form.locator('input[name="model"]').fill("gpt-6.2-sol");
+  await form.locator(".extra summary").click();
   await form.locator('input[name="screen"]').setChecked(true);
   await form.locator("button.blue").click();
   await page.locator("#sheet").waitFor({ state: "hidden" });

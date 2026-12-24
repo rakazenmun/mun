@@ -99,6 +99,7 @@ export async function newAgent(it, { name, key, model, screen = false }) {
   await form.locator('select[name="keyId"]').selectOption(key);
   await form.locator('input[name="name"]').fill(name);
   await form.locator('input[name="model"]').fill(model);
+  await form.locator(".extra summary").click();
   await form.locator('input[name="screen"]').setChecked(screen);
   await form.locator("button.blue").click();
   await page.locator("#sheet").waitFor({ state: "hidden" });

@@ -127,6 +127,7 @@ async function newAgent(name, more = {}) {
   await form.locator('input[name="name"]').fill(name);
   await form.locator('input[name="model"]').fill("claude-test");
   if (more.role) await form.locator('textarea[name="role"]').fill(more.role);
+  await form.locator(".extra summary").click();
   if (more.repo) await form.locator('input[name="repo"]').fill(more.repo);
   if (more.mcp) await form.locator('label.check', { hasText: more.mcp }).locator("input").check();
   await form.locator('input[name="lead"]').setChecked(!!more.lead);

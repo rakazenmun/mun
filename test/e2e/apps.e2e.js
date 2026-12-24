@@ -84,6 +84,7 @@ test("the agent sheet explains the app and rechecks it", async () => {
   await note.locator("button").click();
   await note.getByText("Runs the Codex you have").waitFor();
   assert.equal(await page.locator("#cheap").isVisible(), false);
+  await page.locator("#sheet .extra summary").click();
   await page.locator('#sheet select[name="keyId"]').selectOption("local");
   assert.equal(await note.isVisible(), false);
   assert.equal(await page.locator("#cheap").isVisible(), true);

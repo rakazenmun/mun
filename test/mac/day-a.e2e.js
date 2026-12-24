@@ -58,6 +58,7 @@ async function newAgent(name, role, lead) {
   await form.locator('input[name="name"]').fill(name);
   await form.locator('input[name="model"]').fill("gpt-6.2-sol");
   await form.locator('textarea[name="role"]').fill(role);
+  await form.locator(".extra summary").click();
   await form.locator('input[name="lead"]').setChecked(lead);
   await form.locator("button.blue").click();
   await page.locator("#sheet").waitFor({ state: "hidden" });
