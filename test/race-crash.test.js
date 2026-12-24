@@ -125,3 +125,30 @@ test("a crash while a copy lands puts the real folder back", async () => {
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(home, "agents.json"), "utf8")).map((a) => a.id), ["a0", "a1"]);
   assert.deepEqual(fs.readdirSync(path.join(home, "races")), []);
 });
+
+test("a crash mid test stops the test and you can run it again", async () => {
+  const pid = path.join(top, "pid");
+  const work = path.join(top, "tested");
+  fs.mkdirSync(work);
+  fs.writeFileSync(path.join(work, "check.js"), `const fs = require("fs"); if (fs.existsSync("left")) process.exit(1); fs.writeFileSync("left", ""); if (!fs.existsSync(${JSON.stringify(pid)})) { fs.writeFileSync(${JSON.stringify(pid)}, String(process.pid)); setInterval(() => {}, 1000); }\n`);
+  for (const id of ["a0", "a1"]) await api("PATCH", `/api/agents/${id}`, { full: true });
+  mock.queue.by.Ada = [say("ok")];
+  mock.queue.by.Bo = [say("ok")];
+  await api("POST", "/api/races", { job: "Go", ids: ["a0", "a1"], folder: work, test: "node check.js" });
+  await until(() => fs.existsSync(pid) && fs.readFileSync(pid, "utf8"));
+  await until(async () => (await race()).lanes.every((l) => l.state === "done"));
+  const i = (await race()).lanes.findIndex((l) => l.test.state === "running");
+  await crash();
+  await open();
+  assert.deepEqual((await race()).lanes.map((l) => l.test.state), ["stopped", "stopped"]);
+  await until(() => {
+    try {
+      process.kill(Number(fs.readFileSync(pid, "utf8")), 0);
+    } catch {
+      return true;
+    }
+  });
+  await api("POST", `/api/races/${(await race()).id}/${i}/test`);
+  await until(async () => (await race()).lanes[i].test.state === "pass");
+  await api("POST", `/api/races/${(await race()).id}/drop`);
+});
