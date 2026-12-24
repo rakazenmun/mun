@@ -213,7 +213,7 @@ test("old long tool output gets cut on the next message and the history stays va
     const size = (body) => Math.max(0, ...JSON.stringify(body.input || body.contents).match(/line of text(\\n|\n)line[^"]*/g)?.map((s) => s.length) || [0]);
     const seen = [];
     fake.scripts[name] = [
-      [{ tool: "read_file", input: { path: "big.txt" } }],
+      [{ tool: "read_file", input: { path: "big.txt", to: 2501 } }],
       (body) => (seen.push(size(body)), [{ tool: "send_message", input: { to: "user", text: "Read it." } }]),
       (body) => (seen.push(size(body)), [{ tool: "send_message", input: { to: "user", text: "You're welcome." } }]),
     ];
@@ -226,6 +226,34 @@ test("old long tool output gets cut on the next message and the history stays va
     assert.ok(seen[0] > 20000, `${provider} same turn ${seen[0]}`);
     assert.ok(seen[1] < 2000, `${provider} next turn ${seen[1]}`);
     assert.ok(d.events.some((e) => e.type === "msg" && e.text === "You're welcome."));
+  }
+});
+
+test("every step of a bug fix starts with all of the step before it, so the cache holds", async () => {
+  for (const [provider, model] of [["openai", "gpt-6.2-sol"], ["gemini", "gemini-3.8-flash"]]) {
+    const name = `Fix${provider}`;
+    const project = (await api("POST", "/api/projects", { name })).id;
+    const a = await api("POST", "/api/agents", { keyId: keys[provider].id, name, model, project });
+    fs.writeFileSync(path.join(a.folder, "sum.js"), `${"// filler line\n".repeat(3000)}const sum = (a, b) => a - b;\n`);
+    fake.scripts[name] = [
+      [{ tool: "search_files", input: { query: "const sum" } }],
+      [{ tool: "read_file", input: { path: "sum.js", from: 2990 } }],
+      [{ tool: "remember", input: { note: "sum lives in sum.js" } }],
+      [{ tool: "edit_file", input: { path: "sum.js", old: "a - b", new: "a + b" } }],
+      [{ tool: "send_message", input: { to: "user", text: "Fixed." } }],
+    ];
+    await api("POST", "/api/chat", { to: name, text: "sum takes away, fix it" });
+    const d = await finished(a.id);
+    assert.deepEqual(errors(d), [], provider);
+    assert.match(fs.readFileSync(path.join(a.folder, "sum.js"), "utf8"), /a \+ b;\n$/);
+    const all = sent(name).map((b) => ({ start: JSON.stringify([b.instructions || b.systemInstruction, b.tools]), chat: b.input || b.contents }));
+    assert.equal(all.length, 5);
+    for (let i = 1; i < all.length; i++) {
+      assert.equal(all[i].start, all[0].start, provider);
+      assert.deepEqual(all[i].chat.slice(0, all[i - 1].chat.length), all[i - 1].chat, provider);
+    }
+    const { calls } = await api("GET", `/api/agents/${a.id}/calls`);
+    assert.ok(Math.max(...calls.map((c) => c.input)) < 5000, `${provider} ${calls.map((c) => c.input)}`);
   }
 });
 

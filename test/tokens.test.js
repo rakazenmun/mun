@@ -89,7 +89,7 @@ test("one agent sends a long old result in full only during the turn that made i
   const sizes = (sent) => JSON.parse(sent).flatMap((m) => (Array.isArray(m.content) ? m.content : [])).filter((b) => b.type === "tool_result").map((b) => JSON.stringify(b.content).length);
   const seen = [];
   mock.queue.by.Solo = [
-    [{ tool: "read_file", input: { path: "big.txt" } }],
+    [{ tool: "read_file", input: { path: "big.txt", to: 2501 } }],
     (sent) => (seen.push(sizes(sent)), [{ tool: "send_message", input: { to: "user", text: "Read it." } }]),
     (sent) => (seen.push(sizes(sent)), [{ tool: "send_message", input: { to: "user", text: "You're welcome." } }]),
   ];
@@ -123,4 +123,43 @@ test("a cut old result says so first and keeps its start and end", async () => {
   assert.ok(out.includes("row 0\nrow 1\n"));
   assert.ok(out.endsWith("Error: step 588 failed"));
   assert.ok(!out.includes("row 300\n"));
+});
+
+test("a note saved mid job and a new message leave the start of the chat as it was", async () => {
+  const key = await api("POST", "/api/keys", { provider: "anthropic", label: "same", secret: "sk-ant-example-key" });
+  const project = (await api("POST", "/api/projects", { name: "alone" })).id;
+  const a = await api("POST", "/api/agents", { keyId: key.id, name: "Nota", model: "claude-sonnet-5-5", full: true, project });
+  fs.writeFileSync(path.join(a.folder, "mid.txt"), "row of text\n".repeat(500));
+  mock.queue.by.Nota = [
+    [{ tool: "read_file", input: { path: "mid.txt" } }],
+    [{ tool: "remember", input: { note: "The user likes tabs" } }],
+    [{ tool: "write_file", input: { path: "b.txt", content: "text to keep\n".repeat(900) } }],
+    [{ tool: "send_message", input: { to: "user", text: "Saved." } }],
+    [{ tool: "send_message", input: { to: "user", text: "Sure." } }],
+  ];
+  const before = steps().length;
+  await api("POST", "/api/chat", { to: "Nota", text: "read mid.txt and note that I like tabs" });
+  await settle();
+  await api("POST", "/api/chat", { to: "Nota", text: "thanks" });
+  await settle();
+  const sent = steps().slice(before).map((s) => s.body);
+  assert.equal(sent.length, 5);
+  for (const b of sent) {
+    assert.deepEqual(b.system, sent[0].system);
+    assert.deepEqual(b.tools, sent[0].tools);
+  }
+  for (let i = 1; i < 4; i++) assert.deepEqual(sent[i].messages.slice(0, sent[i - 1].messages.length), sent[i - 1].messages);
+  assert.ok(!sent[0].tools.some((t) => ["list_tasks", "update_task", "show_plan"].includes(t.name)));
+  assert.ok(sent[0].tools.some((t) => t.name === "add_task"));
+});
+
+test("a new message cuts old results only when that costs less than keeping them", async () => {
+  const { pays } = await import("../src/agent.js");
+  const turn = (id, text) => [{ role: "assistant", content: [{ type: "tool_use", id, name: "read_file", input: { path: id } }] }, { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: text }] }];
+  const chat = (n) => [{ role: "user", content: "hi" }, ...turn("big", "x".repeat(30000)), ...Array.from({ length: n }, (_, i) => turn(`s${i}`, "y".repeat(3000))).flat()];
+  const key = { provider: "anthropic" };
+  assert.equal(pays(chat(0), key, "claude-sonnet-5-6"), true);
+  assert.equal(pays(chat(10), key, "claude-sonnet-5-6"), false);
+  assert.equal(pays([{ role: "user", content: "hi" }], key, "claude-sonnet-5-6"), false);
+  assert.equal(pays(chat(0), { provider: "chatgpt" }, "gpt-6.2-sol"), true);
 });
