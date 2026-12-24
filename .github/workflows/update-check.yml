@@ -168,7 +168,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, kind: dmg }
           - { os: macos-15-intel, kind: dmg }
           - { os: windows-latest, kind: nsis }
           - { os: ubuntu-latest, kind: deb }
