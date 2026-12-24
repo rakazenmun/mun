@@ -284,6 +284,31 @@ test("12.6 uname -a in a box says Linux", { skip: again ? "second start" : proce
   assert.match(said, /a {2}b c"d/);
 });
 
+test("12.6 a race runs its test in each agent's box", { skip: again ? "second start" : process.env.MUN_DAY12_BOXES !== "1" && "set MUN_DAY12_BOXES=1 to try boxes", timeout: 600000 }, async (t) => {
+  if ((await boxes()).status !== "ready") return t.skip("boxes aren't ready on this runner");
+  const api = (method, url, body) => page.evaluate(async ([method, url, body]) => {
+    const k = new URLSearchParams(location.search).get("k");
+    return (await fetch(url, { method, headers: { "x-mun-token": k, "content-type": "application/json" }, body: body && JSON.stringify(body) })).json();
+  }, [method, url, body]);
+  const me = (await api("GET", "/api/state")).agents.find((a) => a.id === ada);
+  const cal = await api("POST", "/api/agents", { keyId: me.keyId, name: "Cal", model: me.model });
+  mock.queue.cgBy.Ada = [call("write_file", { path: "good.txt", content: "good" }), say("user", "Done.")];
+  mock.queue.cgBy.Cal = [say("user", "Done.")];
+  const made = await api("POST", "/api/races", { job: "write good.txt", ids: [me.id, cal.id], folder: me.folder, test: "uname; echo x > junk.txt; cat good.txt" });
+  let r;
+  for (let i = 0; i < 500 && !r?.lanes.every((l) => l.test?.how || l.test?.why); i++) {
+    await page.waitForTimeout(1000);
+    r = (await api("GET", "/api/state")).races.find((x) => x.id === made.id);
+  }
+  const out = (await api("GET", `/api/races/${r.id}/0/test`)).text;
+  log.push(`race test\n${JSON.stringify(r.lanes.map((l) => l.test))}\n${out}`);
+  assert.deepEqual(r.lanes.map((l) => l.test.state), ["pass", "fail"]);
+  assert.match(out, /^Linux\ngood/);
+  assert.ok(r.lanes[0].files.every((f) => f.path !== "junk.txt"));
+  await api("POST", `/api/races/${r.id}/drop`);
+  await api("DELETE", `/api/agents/${cal.id}`);
+});
+
 test("12.7 a Screen agent shows its live screen, and Take Control, Hand Back and Fullscreen work", { skip: again ? "second start" : process.env.MUN_DAY12_BOXES !== "1" && "set MUN_DAY12_BOXES=1 to try boxes", timeout: 1500000 }, async (t) => {
   if ((await boxes()).status !== "ready") return t.skip("boxes aren't ready on this runner");
   await go("#/agents");

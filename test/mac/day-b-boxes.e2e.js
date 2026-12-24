@@ -86,6 +86,31 @@ test("5.2 a command runs in the box and says Linux", { timeout: 10 * 60000 }, as
   assert.equal(await page.locator("#ask").count(), 0);
 });
 
+test("5.2 a race runs its test in each agent's box and keeps what it leaves out", { timeout: 15 * 60000 }, async (t) => {
+  if (box.status !== "ready") return t.skip("boxes didn't start on this runner");
+  const bo = (await state()).agents.find((a) => a.name === "Bo");
+  const cal = await it.api("POST", "/api/agents", { keyId: bo.keyId, name: "Cal", model: bo.model });
+  mock.queue.cgBy.Bo = [call("write_file", { path: "good.txt", content: "good" }), say("user", "Done.")];
+  mock.queue.cgBy.Cal = [say("user", "Done.")];
+  const made = await it.api("POST", "/api/races", { job: "write good.txt", ids: [bo.id, cal.id], folder: bo.folder, test: "uname; echo x > junk.txt; cat good.txt" });
+  const race = async () => (await state()).races.find((r) => r.id === made.id);
+  const r = await until(async () => {
+    const x = await race();
+    return x.lanes.every((l) => l.test?.how || l.test?.why) && x;
+  }, 10 * 60000, 1000);
+  it.note(`race tests: ${JSON.stringify(r.lanes.map((l) => l.test))}`);
+  const out = (await it.api("GET", `/api/races/${r.id}/0/test`)).text;
+  assert.deepEqual(r.lanes.map((l) => l.test.state), ["pass", "fail"], out);
+  assert.match(out, /^Linux\ngood/);
+  await it.go("#/race");
+  await page.locator(".lane-test .pass", { hasText: "Passed" }).waitFor();
+  await it.snap("5.2-race-tested");
+  assert.ok((await race()).lanes[0].files.every((f) => f.path !== "junk.txt"));
+  await it.api("POST", `/api/races/${r.id}/drop`);
+  await it.api("DELETE", `/api/agents/${cal.id}`);
+  await it.go(`#/agent/${bo.id}`);
+});
+
 test("5.3 with internet off a box can't reach the web", { timeout: 10 * 60000 }, async (t) => {
   if (box.status !== "ready") return t.skip("boxes didn't start on this runner");
   await it.go("#/settings");
