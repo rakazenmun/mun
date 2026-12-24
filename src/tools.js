@@ -278,7 +278,7 @@ export function endLeft(id) {
 
 process.on("exit", () => endLeft());
 
-function run(command, cwd, signal, full, id) {
+export function run(command, cwd, signal, full, id, most = LONGEST) {
   return new Promise((done) => {
     let env = { PATH: process.env.PATH, HOME: cwd, LANG: process.env.LANG || "en_US.UTF-8", TERM: "dumb" };
     // windows powershell takes about 20s to start without psmodulepath
@@ -297,7 +297,7 @@ function run(command, cwd, signal, full, id) {
     const timer = setTimeout(() => {
       late = true;
       kill();
-    }, LONGEST);
+    }, most);
     signal.addEventListener("abort", kill, { once: true });
     child.on("error", (e) => add(`\n${e.message}`));
     const end = (code, held) => {
@@ -305,9 +305,10 @@ function run(command, cwd, signal, full, id) {
       over = true;
       clearTimeout(timer);
       signal.removeEventListener("abort", kill);
-      const left = held && !signal.aborted && !late;
+      if (!id) kill();
+      const left = id && held && !signal.aborted && !late;
       if (child.pid) note(child, left && !win && alive(child.pid) && { left: true, boot, id });
-      const how = signal.aborted ? "stopped" : late ? `stopped after ${Math.round(LONGEST / 1000)} seconds` : `exit code ${code}`;
+      const how = signal.aborted ? "stopped" : late ? `stopped after ${Math.round(most / 1000)} seconds` : `exit code ${code}`;
       done(`${how}\n${out.text()}${left ? "\n[mun] The command ended, but something it started is still running." : ""}`);
     };
     // a server started with & kept the output open so the agent hung on it, and Stop couldn't end that either

@@ -332,17 +332,17 @@ function mark(n, by) {
   store.save("box-jobs.json", [...busy.keys()]);
 }
 
-export async function run(agent, command, { signal } = {}) {
+export async function run(agent, command, { signal, timeout = 120000 } = {}) {
   const n = await up(agent);
   mark(n, 1);
   let res;
   try {
-    res = await sh(["exec", "-w", "/work", n, "sh", "-c", command], { signal, on: () => spawn(engine()[0], [...engine().slice(1), "restart", "-t", "0", n]) });
+    res = await sh(["exec", "-w", "/work", n, "sh", "-c", command], { signal, timeout, on: () => spawn(engine()[0], [...engine().slice(1), "restart", "-t", "0", n]) });
   } finally {
     mark(n, -1);
   }
   measure();
-  return `${res.stopped ? "stopped" : res.late ? "stopped after 120 seconds" : `exit code ${res.code}`}\n${res.both}`;
+  return `${res.stopped ? "stopped" : res.late ? `stopped after ${timeout / 1000} seconds` : `exit code ${res.code}`}\n${res.both}`;
 }
 
 export async function remove(id) {
