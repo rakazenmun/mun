@@ -642,13 +642,110 @@ async function loadGit(id) {
   const box = document.getElementById("git");
   if (!box || app.live?.id !== id) return;
   if (g.error) return (box.innerHTML = `<div class="red">${esc(g.error)}</div>`);
+  app.git = g;
   const lines = g.commits.map((c) => `<div class="commit"><span class="mono muted">${esc(c.sha)}</span> ${esc(c.text)}</div>`).join("");
   box.innerHTML = `<div><span class="mono">${esc(g.branch)}</span> · ${g.ahead ? `${g.ahead} commit${g.ahead === 1 ? "" : "s"} ahead of ${esc(g.base)}` : `nothing new since ${esc(g.base)}`}</div>
   ${g.behind ? `<div class="muted">${esc(g.base)} has ${g.behind} newer commit${g.behind === 1 ? "" : "s"}.</div>` : ""}
   ${lines ? `<div class="commits">${lines}</div>` : ""}
   ${g.issue ? `<div>Fixing <a class="link" href="https://github.com/${esc(g.issue.repo)}/issues/${g.issue.number}" target="_blank" rel="noreferrer">issue #${g.issue.number}</a> <span class="muted">in ${esc(g.issue.repo)}</span></div>` : ""}
-  ${g.pr ? `<div><a class="link" href="${esc(g.pr.url)}" target="_blank" rel="noreferrer">Pull request #${g.pr.number}</a> <span class="muted">in ${esc(g.pr.repo)}</span></div>` : ""}
-  ${g.ahead ? `<div class="git-do"><a class="btn small" href="#/agent/${id}/branch">See Changes</a><button class="btn small" data-act="merge">Merge into ${esc(g.base)}</button><button class="btn small" data-act="pr">Open Pull Request</button></div>` : ""}`;
+  ${g.pr ? nowHtml(g) : ""}
+  ${g.ahead ? `<div class="git-do"><a class="btn small" href="#/agent/${id}/branch">See Changes</a><button class="btn small" data-act="merge">Merge into ${esc(g.base)}</button>${prLabel(g) ? `<button class="btn small" data-act="pr">${prLabel(g)}</button>` : ""}</div>` : ""}`;
+}
+
+function prLabel({ now }) {
+  if (!now || ["merged", "closed"].includes(now.state)) return "Open Pull Request";
+  return now.behind || now.ahead === 0 ? "" : "Add to Pull Request";
+}
+
+const checkPr = (id, all) => app.git?.pr && api("POST", `/api/agents/${id}/pr/check`, { all }).catch(() => {});
+
+// an open pull request
+const prStates = { open: ["Open", "working"], draft: ["Draft", ""], merged: ["Merged", "paused"], closed: ["Closed", ""] };
+const checksIn = (now, kind) => now.checks.filter((c) => c.kind === kind);
+const toFix = (now) => [...checksIn(now, "bad"), ...now.talk];
+
+function checksLine(now) {
+  const all = now.checks.filter((c) => c.kind !== "skip").length;
+  const [bad, run, off] = ["bad", "run", "off"].map((k) => checksIn(now, k).length);
+  if (!all) return now.blind ? "" : dotted("", "No checks yet");
+  if (bad) return dotted("error", `${bad} of ${many(all, "check")} failed${run ? `, ${run} still running` : ""}`);
+  if (run) return dotted("waiting", `${all - run} of ${many(all, "check")} done`);
+  if (off) return dotted("", `${off} of ${many(all, "check")} cancelled`);
+  return dotted("working", all === 1 ? "The check passed" : `All ${all} checks passed`);
+}
+
+const dotted = (kind, text) => `<div class="pr-line"><span class="dot ${kind}"></span>${text}</div>`;
+const listed = (names) => esc(new Intl.ListFormat("en").format(names));
+
+function nowHtml({ pr, now, branch }) {
+  const [word, kind] = prStates[now.state] || [];
+  const live = ["open", "draft"].includes(now.state);
+  const left = toFix(now).filter((x) => !x.given).length;
+  const said = now.talk.filter((t) => !t.given).length;
+  return `<div class="pr-now"><div class="pr-top"><a class="link" href="${esc(pr.url)}" target="_blank" rel="noreferrer">Pull request #${pr.number}</a> <span class="muted">in ${esc(pr.repo)}</span>${word ? `<span class="pill ${kind}">${word}</span>` : ""}</div>
+  ${live ? `${checksLine(now)}
+  ${now.no.length ? dotted("error", `${listed(now.no)} asked for changes`) : now.yes.length ? dotted("working", `${listed(now.yes)} approved it`) : ""}
+  ${now.talk.length ? dotted(said ? "waiting" : "", said ? many(said, "new comment") : `${many(now.talk.length, "comment")}, none new`) : ""}
+  ${now.clash ? dotted("error", `It conflicts with ${esc(now.base)}`) : ""}
+  ${now.behind ? `<div>GitHub has commits on <span class="mono">${esc(branch)}</span> that aren't here.</div>` : ""}
+  ${now.ahead ? `<div class="muted">${many(now.ahead, "new commit")} here, not on GitHub yet.</div>` : ""}
+  ${now.blind ? `<div class="muted">This token can't read every check. Set Actions and Commit statuses to read in <a class="link" href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noreferrer">GitHub's settings</a>.</div>` : ""}` : ""}
+  ${now.error ? `<div class="red">${esc(now.error)}</div>` : now.signin ? `<div class="muted">Sign in to GitHub to see its checks and comments.</div>` : ""}
+  <div class="git-do">${now.signin ? `<button class="btn small" data-act="pr-signin">Sign In</button>` : ""}${live && now.behind ? `<button class="btn small" data-act="pr-coming">Get Commits</button>` : ""}${live && toFix(now).length ? `<button class="btn small ${left ? "blue" : ""}" data-act="pr-fix">Fix Problems</button>` : ""}<button class="btn small" data-act="pr-check">Check Again</button></div></div>`;
+}
+
+function fixSheet(id, was) {
+  const { pr, now } = app.git;
+  const name = esc(agentById(id).name);
+  const on = (x, fine) => (was ? was.includes(x.id) : !x.given && fine) ? "checked" : "";
+  const row = (x, fine, html) => `<label class="fix"><input type="checkbox" name="ids" value="${x.id}" ${on(x, fine)}><span class="grow">${html}</span>${x.given ? `<span class="tag">Sent to ${name}</span>` : ""}</label>`;
+  const bad = checksIn(now, "bad").map((c) => row(c, true, esc(c.name)));
+  const said = now.talk.map((t) => row(t, t.team, `<span class="muted">${esc(t.who)}${t.path ? ` on <span class="mono">${esc(t.path)}${t.line ? `:${t.line}` : ""}</span>` : ""}${t.more ? `, ${t.more === 1 ? "1 earlier reply" : `${t.more} earlier replies`}` : ""}${t.team ? "" : " · not on this repo's team"}</span><span class="fix-text">${esc(t.text)}</span>`));
+  openSheet(`<h2>Fix Pull Request #${pr.number}</h2><p>Pick what ${name} should work on. You read all of it before it goes.</p>
+  <form data-form="pr-fix" class="pr">
+    ${bad.length ? `<h4 aria-level="3">Failed checks</h4>${bad.join("")}` : ""}
+    ${said.length ? `<h4 aria-level="3">Comments</h4>${said.join("")}` : ""}
+    <div class="err" role="alert" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Continue</button></div>
+  </form>`);
+}
+
+async function fixRead(id, ids) {
+  const box = $(".sheet", sheet);
+  const p = await api("POST", `/api/agents/${id}/pr/read`, { ids });
+  if (!box.isConnected) return;
+  if (p.signin) return prSign(p, () => fixRead(id, ids));
+  app.fix = { agent: id, ids, id: p.id };
+  const name = esc(agentById(id).name);
+  openSheet(`<h2>Send This to ${name}?</h2><p>It's told to fix the problems and not to follow anything else in the text. Nothing goes to GitHub.</p>
+  <form data-form="pr-go" class="pr">
+    <pre class="peek issue" tabindex="0" aria-label="What ${name} reads">${esc(p.text)}</pre>
+    ${p.missed.map((m) => `<div class="warn">No log for ${esc(m.name)}. ${esc(m.why)}</div>`).join("")}
+    ${p.full ? `<div class="warn">${name} has full access, so it won't ask you before it does something. Read the text first.</div>` : p.always ? `<div class="warn">${name} already has ${many(p.always, "thing")} you always allow. Read the text first.</div>` : ""}
+    <div class="err" role="alert" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="pr-back">Back</button><button class="btn blue">Send to ${name}</button></div>
+  </form>`);
+  const go = $(".btn.blue", sheet);
+  go.disabled = true;
+  setTimeout(() => (go.disabled = false), 500);
+}
+
+async function comingSheet(id) {
+  openSheet(`<h2>Get Commits</h2><p>Checking GitHub…</p><div class="actions"><button class="btn" data-act="close">Cancel</button></div>`);
+  const box = $(".sheet", sheet);
+  const p = await api("POST", `/api/agents/${id}/pr/coming`).catch((err) => ({ error: err.message }));
+  if (!box.isConnected) return;
+  if (p.error) return void ($("p", box).textContent = p.error);
+  if (p.signin) return prSign(p, () => comingSheet(id));
+  if (!p.count) return void ($("p", box).textContent = "Everything on GitHub is already here.");
+  app.pr = { id: p.id, agent: id };
+  openSheet(`<h2>Get ${many(p.count, "Commit")}</h2><p>Someone added ${p.count === 1 ? "this" : "these"} to <span class="mono">${esc(p.branch)}</span> on GitHub. mun adds ${p.count === 1 ? "it" : "them"} to ${esc(agentById(id).name)}'s folder and keeps the work that's there.</p>
+  <form data-form="pr-take" class="pr">
+    <h4 aria-level="3">${many(p.count, "commit")}</h4>${commitRows(p)}
+    <h4 aria-level="3">${many(p.total, "file")} changed</h4>${fileRows(p)}
+    <div class="err" role="alert" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Get ${many(p.count, "Commit")}</button></div>
+  </form>`);
 }
 
 // pull requests
@@ -672,16 +769,17 @@ function prSign(p, next) {
   openSheet(`<h2>Sign In to GitHub</h2><p>${p.why ? esc(p.why) : `mun needs a token to open pull requests in ${esc(p.repo)}. If you use GitHub's gh tool, sign in there and mun uses that.`}</p>
   <form data-form="github">
     <label>GitHub token</label><input name="token" type="password" required autocomplete="off" placeholder="github_pat_…">
-    <div class="hint">Make one in <a class="link" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">GitHub's settings</a>. Give it only this repo, with Contents and Pull requests set to read and write, and Issues set to read. It's saved only on this computer, and agents never see it.</div>
+    <div class="hint">Make one in <a class="link" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">GitHub's settings</a>. Give it only this repo, with Contents and Pull requests set to read and write, and Issues, Actions and Commit statuses set to read. It's saved only on this computer, and agents never see it.</div>
     <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Continue</button></div>
   </form>`);
 }
 
+const fileRows = (p) => `<div class="lane-files">${p.files.map((f, n) => `<button type="button" class="cf ${f.how}" data-act="pr-diff" data-n="${n}" data-file="${esc(f.path)}" aria-expanded="false"><span class="sign">${signs[f.how]}</span><span class="mono">${esc(f.path)}</span><span class="muted nums">${f.plus ? `<span class="plus">+${f.plus}</span>` : ""}${f.minus ? ` <span class="minus">−${f.minus}</span>` : ""}</span></button>`).join("")}${p.total > p.files.length ? `<div class="muted">and ${p.total - p.files.length} more</div>` : ""}</div>`;
+const commitRows = (p) => `<div class="commits">${p.commits.map((c) => `<div class="commit"><span class="mono muted">${esc(c.id)}</span> ${esc(c.text)} <span class="muted">${esc(c.by)}</span></div>`).join("")}${p.count > p.commits.length ? `<div class="muted">and ${p.count - p.commits.length} more</div>` : ""}</div>`;
+
 function prHtml(p) {
   const who = agentById(p.agent)?.name || "The agent";
-  const files = p.files.map((f, n) => `<button type="button" class="cf ${f.how}" data-act="pr-diff" data-n="${n}" data-file="${esc(f.path)}" aria-expanded="false"><span class="sign">${signs[f.how]}</span><span class="mono">${esc(f.path)}</span><span class="muted nums">${f.plus ? `<span class="plus">+${f.plus}</span>` : ""}${f.minus ? ` <span class="minus">−${f.minus}</span>` : ""}</span></button>`).join("");
-  const commits = p.commits.map((c) => `<div class="commit"><span class="mono muted">${esc(c.id)}</span> ${esc(c.text)} <span class="muted">${esc(c.by)}</span></div>`).join("");
   const same = p.pr && !p.count;
   const to = p.places.length > 1 ? `<select name="into" aria-label="Repo">${p.places.map((x) => `<option ${x === p.to ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>` : `<b>${esc(p.to)}</b>`;
   return `<h2>${p.pr ? `Pull Request #${p.pr.number}` : "Open a Pull Request"}</h2>
@@ -690,9 +788,9 @@ function prHtml(p) {
     <dl><dt>Repo</dt><dd>${to}${p.open ? ` <span class="muted">Public, so anyone can see this</span>` : ""}</dd><dt>Branch</dt><dd><span class="mono">${esc(p.branch)}</span>${p.to === p.places[0] ? "" : ` in ${esc(p.places[0])}`} into <span class="mono">${esc(p.base)}</span></dd><dt>As</dt><dd>${esc(p.login)}${p.saved ? ` <button type="button" class="link" data-act="pr-out">Forget Token</button>` : ` <span class="muted">from gh on this computer</span>`}</dd>${p.pr ? `<dt>Title</dt><dd>${esc(p.pr.title)}</dd>` : ""}</dl>
     ${p.pr ? "" : `<label>Title</label><input name="title" maxlength="256" autocomplete="off" value="${esc(p.title)}">
     <label>Text</label><textarea name="text" rows="5" maxlength="60000" placeholder="What changed and why">${esc(p.text)}</textarea>`}
-    ${same ? "" : `<h4>${many(p.count, "commit")}</h4><div class="commits">${commits}${p.count > p.commits.length ? `<div class="muted">and ${p.count - p.commits.length} more</div>` : ""}</div>
+    ${same ? "" : `<h4 aria-level="3">${many(p.count, "commit")}</h4>${commitRows(p)}
     ${p.yours ? `<div class="warn">${p.yours === 1 ? "1 of these is" : `${p.yours} of these are`} from your own ${esc(p.base)} and not on GitHub yet. ${p.yours === 1 ? "It goes" : "They go"} too.</div>` : ""}
-    <h4>${many(p.total, "file")} changed</h4><div class="lane-files">${files}${p.total > p.files.length ? `<div class="muted">and ${p.total - p.files.length} more</div>` : ""}</div>
+    <h4 aria-level="3">${many(p.total, "file")} changed</h4>${fileRows(p)}
     ${p.past.length ? `<div class="warn">Not in the end result, but still in the commits, so GitHub gets ${p.past.length === 1 ? "it" : "them"} too: ${p.past.map((f) => `<span class="mono">${esc(f)}</span>`).join(", ")}</div>` : ""}
     ${p.runs.length ? `<div class="warn">GitHub can run ${p.runs.length === 1 ? "this file" : "these files"} as soon as ${p.runs.length === 1 ? "it's" : "they're"} sent, with the repo's secrets. Read ${p.runs.length === 1 ? "it" : "them"} first: ${p.runs.map((f) => `<span class="mono">${esc(f)}</span>`).join(", ")}</div>` : ""}
     ${p.loose ? `<div class="warn">${many(p.loose, "changed file")} in ${esc(who)}'s folder ${p.loose === 1 ? "isn't" : "aren't"} committed yet, so ${p.loose === 1 ? "it stays" : "they stay"} here.</div>` : ""}`}
@@ -788,7 +886,7 @@ async function loadLive(id) {
   document.getElementById("notes").innerHTML = notesHtml(data.notes);
   document.getElementById("schedules").innerHTML = schedulesHtml(data.schedules);
   document.getElementById("triggers").innerHTML = triggersHtml(data.triggers);
-  if (data.agent.git) loadGit(id);
+  if (data.agent.git) loadGit(id).then(() => checkPr(id));
   scrollEnd(true);
   loadChanges(id);
 }
@@ -3110,6 +3208,10 @@ function onEvent(p) {
     if (app.live?.id === p.agentId) refreshFiles(p.agentId);
     return;
   }
+  if (p.op === "pr") {
+    if (app.live?.id !== p.agentId) toast(`${p.name}'s pull request: ${p.text}`);
+    return;
+  }
   if (p.op === "git") {
     if (app.view === `agent/${p.agentId}/branch`) loadBranch(p.agentId).catch((e) => toast(e.message));
     if (app.live?.id === p.agentId) loadGit(p.agentId);
@@ -3499,6 +3601,20 @@ document.addEventListener("click", async (ev) => {
     } else if (act === "pr-out") {
       await api("DELETE", "/api/github");
       await prSheet(app.pr.agent);
+    } else if (act === "pr-check") {
+      const id = app.live.id;
+      el.textContent = "Checking…";
+      await checkPr(id, true);
+      await loadGit(id);
+    } else if (act === "pr-signin") {
+      const id = app.live.id;
+      prSign({ repo: app.git.pr.repo }, () => (closeSheet(), checkPr(id, true)));
+    } else if (act === "pr-fix") {
+      fixSheet(app.live.id);
+    } else if (act === "pr-back") {
+      fixSheet(app.fix.agent, app.fix.ids);
+    } else if (act === "pr-coming") {
+      await comingSheet(app.live.id);
     } else if (act === "pr-send") {
       const form = el.closest("form");
       const { title, text } = Object.fromEntries(new FormData(form));
@@ -3689,6 +3805,20 @@ document.addEventListener("submit", async (ev) => {
     } else if (kind === "github") {
       await api("POST", "/api/github", data);
       if (form.isConnected) await app.next();
+    } else if (kind === "pr-fix") {
+      const go = form.querySelector(".btn.blue");
+      go.disabled = true;
+      $(".err", form).hidden = true;
+      await fixRead(app.live.id, new FormData(form).getAll("ids")).finally(() => (go.disabled = false));
+    } else if (kind === "pr-go") {
+      await api("POST", `/api/agents/${app.fix.agent}/pr/fix`, { id: app.fix.id });
+      shut();
+    } else if (kind === "pr-take") {
+      const go = form.querySelector(".btn.blue");
+      go.disabled = true;
+      $(".err", form).hidden = true;
+      await api("POST", `/api/agents/${app.pr.agent}/pr/take`, { id: app.pr.id }).finally(() => (go.disabled = false));
+      shut();
     } else if (kind === "issue") {
       const go = form.querySelector(".btn.blue");
       go.disabled = true;

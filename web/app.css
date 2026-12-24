@@ -650,6 +650,16 @@ mun-lines { display: block; container-type: inline-size; }
 .commit { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #git .btn { justify-self: start; }
 .git-do { display: flex; flex-wrap: wrap; gap: 6px; }
+.pr-now { display: grid; gap: 6px; border-top: var(--border-w) solid var(--line); padding-top: 8px; margin-top: 2px; }
+.pr-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }
+.pr-top .pill { margin-left: auto; }
+.pr-line { display: flex; align-items: baseline; gap: 8px; }
+.pr .fix { display: flex; align-items: baseline; gap: 10px; margin: 0; padding: 7px 0; color: var(--ink); font-size: calc(13px * var(--text)); cursor: pointer; border-top: var(--border-w) solid var(--line); }
+.pr h4 + .fix { border-top: 0; }
+.fix input { width: auto; flex: none; margin: 0; accent-color: var(--blue); }
+.fix .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.fix .tag { flex: none; }
+.fix-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; }
 .sheet:has(.pr) { width: min(620px, 94vw); }
 .pr h4 { margin: 16px 0 5px; font-size: calc(12.5px * var(--text)); font-weight: 500; color: var(--ink2); }
 .pr textarea { resize: vertical; }
