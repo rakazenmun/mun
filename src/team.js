@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import * as store from "./store.js";
 import * as agents from "./agent.js";
 import { providers } from "./providers/index.js";
+import { cleaner } from "./share.js";
 import { send } from "./bus.js";
 
 const shipped = fileURLToPath(new URL("../teams/", import.meta.url));
@@ -12,6 +13,8 @@ const acts = ["list", "read", "write", "delete"];
 const MOST = 20;
 
 // path rules point at the sharer's own folders
+const open = (r) => !["path", "text"].includes(r.kind) && cleaner([]).hide(r.target) === r.target;
+
 export function pack(projectId) {
   const p = store.getProject(projectId);
   if (!p) throw new Error("That project is gone.");
@@ -23,7 +26,7 @@ export function pack(projectId) {
     agents: list.map((a) => ({
       name: a.name, role: a.role, provider: a.provider === "custom" ? "" : a.provider, model: a.model, cheap: a.cheap || "", think: a.think, lead: a.lead,
       full: a.full, plan: a.plan, screen: a.screen, cap: a.cap,
-      allow: store.rulesFor(a.id).filter((r) => !["path", "text"].includes(r.kind)).map(({ kind, target, act }) => ({ kind, target, ...(act && { act }) })),
+      allow: store.rulesFor(a.id).filter(open).map(({ kind, target, act }) => ({ kind, target, ...(act && { act }) })),
     })),
   };
 }
