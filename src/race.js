@@ -87,7 +87,7 @@ export function begin({ job, ids, folder, project }) {
     name: path.basename(dir) || "folder",
     status: "copying",
     at: Date.now(),
-    lanes: list.map((a, i) => ({ id: "", as: a.data.id, name: a.data.name, model: a.data.model, provider: store.getKey(a.data.keyId)?.provider, dir: String(i + 1), state: "ready", ms: 0, since: 0, files: [], left: [] })),
+    lanes: list.map((a, i) => ({ id: "", as: a.data.id, name: a.data.name, model: a.data.model, provider: store.getKey(a.data.keyId)?.provider, free: !!store.getKey(a.data.keyId)?.free, dir: String(i + 1), state: "ready", ms: 0, since: 0, files: [], left: [] })),
   };
   races.push(r);
   save(r);
