@@ -346,6 +346,7 @@ main { overflow-y: auto; height: 100vh; }
 .mention-row.on .mention-dot { color: var(--on-blue); background: rgba(255, 255, 255, 0.22); }
 
 .room { display: flex; flex-direction: column; gap: 12px; padding-bottom: 110px; }
+.room .older { align-self: center; }
 .msg { align-self: flex-start; max-width: min(80%, 680px); }
 .msg.mine { align-self: flex-end; }
 .msg.sys .bubble { background: color-mix(in srgb, var(--red) 10%, var(--fill)); }

@@ -6,7 +6,9 @@ const token = document.querySelector('meta[name="mun-token"]').content;
 const main = document.getElementById("main");
 const sheet = document.getElementById("sheet");
 
-const app = { providers: [], keys: [], agents: [], teams: [], chat: [], requests: [], tasks: [], projects: [], project: "main", view: null, live: null, seen: {}, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [], diffs: new Map(), mcp: [], bridge: {}, plugins: [], clis: {} };
+// drawing a chat of 2000 messages took over a second
+const PAGE = 300;
+const app = { rows: PAGE, providers: [], keys: [], agents: [], teams: [], chat: [], requests: [], tasks: [], projects: [], project: "main", view: null, live: null, seen: {}, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [], diffs: new Map(), mcp: [], bridge: {}, plugins: [], clis: {} };
 const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", chatgpt: "ChatGPT", claudecode: "Claude Code", codex: "Codex", openrouter: "OpenRouter", lmstudio: "LM Studio", custom: "Custom", test: "Test" };
 const isFree = (x) => ["ollama", "lmstudio"].includes(x.provider) || !!x.free;
 const thinks = { off: "Off", low: "Low", medium: "Medium", high: "High" };
@@ -909,7 +911,17 @@ function chatPage() {
 
 function chatRows(list) {
   const asks = new Set(list.filter((m) => m.all).map((m) => m.id));
-  return list.filter((m) => !asks.has(m.re)).map((m) => chatHtml(m, list)).join("");
+  const rows = list.filter((m) => !asks.has(m.re));
+  const from = Math.max(0, rows.length - app.rows);
+  return `${from ? `<button class="btn small older" data-act="older">Show older messages</button>` : ""}${rows.slice(from).map((m) => chatHtml(m, list)).join("")}`;
+}
+
+function showOlder() {
+  const below = main.scrollHeight - main.scrollTop;
+  app.rows += PAGE;
+  showChat();
+  main.scrollTop = main.scrollHeight - below;
+  ($(".older", main) || $(".search", main)).focus({ preventScroll: true });
 }
 
 function chatHtml(m, list = here("chat")) {
@@ -2249,6 +2261,7 @@ function render() {
   const moved = app.view && app.view !== hash;
   app.view = hash;
   if (moved) main.scrollTop = 0;
+  if (moved) app.rows = PAGE;
   app.live = null;
   app.find = "";
   app.tray = [];
@@ -2744,6 +2757,7 @@ document.addEventListener("click", async (ev) => {
       Object.assign(app.settings, await api("PATCH", "/api/settings", { skipGranite: true }));
       document.getElementById("granite").innerHTML = "";
     }
+    else if (act === "older") showOlder();
     else if (act === "more") {
       const k = el.dataset.k;
       app.open.has(k) ? app.open.delete(k) : app.open.add(k);
@@ -3515,6 +3529,8 @@ document.addEventListener("input", (ev) => {
   const el = ev.target;
   if (!el.dataset.search) return;
   app.find = el.value.trim().toLowerCase();
-  if (el.dataset.search === "chat") showChat();
-  else if (app.logs) showLog();
+  if (el.dataset.search === "chat") {
+    app.rows = PAGE;
+    showChat();
+  } else if (app.logs) showLog();
 });
