@@ -1794,18 +1794,31 @@ function raceLive(p) {
   }
   const e = list.find((x) => x.n === n);
   if (!e) return;
-  if (p.op === "delta") e.text += p.text;
-  const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
-  const old = box.querySelector(`[data-n="${n}"]`);
-  if (p.op === "delta" && old) (old.querySelector(".body") || old).innerHTML = md(e.text);
-  else {
-    const open = old ? old.open && !e.end : e.type === "thinking";
-    const html = eventHtml(e, r.lanes[i].name);
-    if (old) old.outerHTML = html;
-    else box.insertAdjacentHTML("beforeend", html);
-    const now = box.querySelector(`[data-n="${n}"]`);
-    if (now.tagName === "DETAILS") now.open = open;
+  if (p.op === "delta") {
+    e.text = e.text.slice(0, p.at) + p.text;
+    return drawSoon(`race ${id} ${n}`, () => laneText(r.id, i, n));
   }
+  const stick = low(box);
+  const old = box.querySelector(`[data-n="${n}"]`);
+  const open = old ? old.open && !e.end : e.type === "thinking";
+  const html = eventHtml(e, r.lanes[i].name);
+  if (old) old.outerHTML = html;
+  else box.insertAdjacentHTML("beforeend", html);
+  const now = box.querySelector(`[data-n="${n}"]`);
+  if (now.tagName === "DETAILS") now.open = open;
+  if (stick) box.scrollTop = box.scrollHeight;
+}
+
+const low = (box) => box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+
+// six agents thinking at once froze the window for half a minute
+function laneText(id, i, n) {
+  const e = app.rlive?.id === id && app.rlive.lanes[i].find((x) => x.n === n);
+  const box = e && $(`.lane[data-lane="${i}"] .lane-feed`, main);
+  const el = box && box.querySelector(`[data-n="${n}"]`);
+  if (!el || el.open === false) return;
+  const stick = low(box);
+  (el.querySelector(".body") || el).innerHTML = md(e.text);
   if (stick) box.scrollTop = box.scrollHeight;
 }
 
@@ -3018,11 +3031,15 @@ function drawSoon(key, draw) {
   due.set(key, draw);
   drawing ||= setTimeout(() => {
     const start = performance.now();
-    const list = [...due.values()];
-    due.clear();
     drawing = 0;
-    for (const f of list) f();
-    took = performance.now() - start;
+    for (const [k, f] of [...due]) {
+      due.delete(k);
+      f();
+      took = performance.now() - start;
+      if (took > 30) break;
+    }
+    const next = [...due][0];
+    if (next) drawSoon(...next);
   }, Math.min(1000, Math.max(16, took * 5)));
 }
 
