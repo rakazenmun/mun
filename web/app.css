@@ -250,6 +250,7 @@ main { overflow-y: auto; height: 100vh; }
 .mine .bubble.md code { background: rgba(0, 0, 0, 0.18); }
 .mine .bubble.md .code code { background: none; }
 .mine .bubble.md li::marker { color: inherit; }
+.mine .bubble.md blockquote { border-color: rgba(255, 255, 255, 0.3); color: inherit; }
 .ev-tool { background: var(--card); border: var(--border-w) solid var(--line); border-radius: calc(10px * var(--round)); }
 .ev-tool summary { list-style: none; display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 12px; cursor: pointer; }
 .ev-tool summary::-webkit-details-marker { display: none; }
