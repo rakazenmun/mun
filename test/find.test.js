@@ -1,0 +1,98 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-find-")));
+process.env.MUN_HOME = path.join(top, "repo", ".mun");
+const { runTool } = await import("../src/tools.js");
+const { plain } = await import("../src/output.js");
+
+const folder = path.join(top, "repo");
+const put = (file, text) => {
+  fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
+  fs.writeFileSync(path.join(folder, file), text);
+};
+const asks = [];
+const ctx = { signal: new AbortController().signal, ask: async (req) => (asks.push(req), "allow") };
+const run = async (name, input) => (await runTool({ id: "f1", name: "Fin", folder }, name, input, ctx)).output;
+
+test("search_files gives the file, line number and line", async () => {
+  put("src/cart.js", "let a = 1;\n  const Total = price * 2;\n");
+  put("src/tax.js", "export const total = 3;\n");
+  assert.equal(await run("search_files", { query: "total" }), "src/cart.js\n2: const Total = price * 2;\nsrc/tax.js\n1: export const total = 3;");
+  assert.equal(await run("search_files", { query: "total", path: "src/tax.js" }), "src/tax.js\n1: export const total = 3;");
+  assert.match(await run("search_files", { query: "nothing here" }), /^No line has that/);
+  await assert.rejects(run("search_files", { query: " " }), /needs some text/);
+});
+
+test("search_files takes either text, gaps and what a model escapes", async () => {
+  put("src/math.js", "round(opt.age);\nx || y;\n");
+  assert.equal(await run("search_files", { query: "round\\(opt\\.age", path: "src/math.js" }), "src/math.js\n1: round(opt.age);");
+  assert.equal(await run("search_files", { query: "round.*age|zzz", path: "src/math.js" }), "src/math.js\n1: round(opt.age);");
+  assert.equal(await run("search_files", { query: "x || y", path: "src/math.js" }), "src/math.js\n2: x || y;");
+  assert.match(await run("search_files", { query: "age.*round", path: "src/math.js" }), /^No line/);
+});
+
+test("search_files leaves out links, installed files, pictures and mun's own folder", async () => {
+  fs.writeFileSync(path.join(top, "secret.txt"), "needle outside\n");
+  if (process.platform !== "win32") fs.symlinkSync(path.join(top, "secret.txt"), path.join(folder, "link.txt"));
+  put("node_modules/x/index.js", "needle\n");
+  put("dist/app.js", "needle\n");
+  put("logo.png", "\0\0needle\n");
+  put(".mun/keys.json", "needle\n");
+  put("own.js", "needle\n");
+  assert.equal(await run("search_files", { query: "needle" }), "own.js\n1: needle");
+  assert.equal(await run("search_files", { query: "needle", path: "dist" }), "dist/app.js\n1: needle");
+});
+
+test("search_files stays in the agent's folder and never asks", async () => {
+  await assert.rejects(run("search_files", { query: "needle", path: ".." }), /only looks in your own folder/);
+  await assert.rejects(run("search_files", { query: "needle", path: ".mun" }), /only looks in your own folder/);
+  assert.equal(asks.length, 0);
+});
+
+test("a search with many matches says how many it left out", async () => {
+  for (let i = 0; i < 9; i++) put(`many/f${i}.txt`, "row\n".repeat(20));
+  const out = await run("search_files", { query: "row", path: "many" });
+  assert.match(out, /^\[180 lines match and this shows 60\./);
+  assert.match(out, /\(5 more in this file\)/);
+  put("many/wide.txt", `${"a".repeat(5000)}needle2${"b".repeat(5000)}`);
+  const wide = await run("search_files", { query: "needle2" });
+  assert.ok(wide.includes("needle2") && wide.length < 300);
+});
+
+test("read_file gives the lines asked for and only the start of a long file", async () => {
+  const lines = Array.from({ length: 4000 }, (_, i) => `line number ${i + 1}`);
+  put("long.txt", lines.join("\n"));
+  const start = await run("read_file", { path: "long.txt" });
+  assert.match(start, /^\[lines 1 to \d+ of 4000\. Find the rest with search_files, or read more with from and to\]\nline number 1\n/);
+  assert.ok(start.length < 10200);
+  assert.equal(await run("read_file", { path: "long.txt", from: 2000, to: 2001 }), "[lines 2000 to 2001 of 4000]\nline number 2000\nline number 2001");
+  assert.equal(await run("read_file", { path: "long.txt", from: "3999" }), "[lines 3999 to 4000 of 4000]\nline number 3999\nline number 4000");
+  await assert.rejects(run("read_file", { path: "long.txt", from: 5000 }), /The file has 4000 lines/);
+  put("short.txt", "a\nb\n");
+  assert.equal(await run("read_file", { path: "short.txt" }), "a\nb\n");
+  put("one.txt", "x".repeat(30000));
+  assert.match(await run("read_file", { path: "one.txt" }), /^x{10000}\n\[cut, 20000 more characters in this line\]$/);
+});
+
+test("edit_file shows the real text when only the spaces differ", async () => {
+  put("sp.js", "if (a) {\n    go( 1 );\n}\n");
+  await assert.rejects(run("edit_file", { path: "sp.js", old: "if (a) {\n  go( 1 );", new: "x" }), /at line 1, so copy it from here:\nif \(a\) \{\n    go\( 1 \);$/);
+  await assert.rejects(run("edit_file", { path: "sp.js", old: "nope", new: "x" }), /Read those lines again/);
+});
+
+test("list_files folds built folders and opens them by path", async () => {
+  const out = await run("list_files", {});
+  assert.ok(out.split("\n").includes("dist/ (folded)"));
+  assert.ok(!out.includes("dist/app.js"));
+  assert.equal(await run("list_files", { path: "dist" }), "app.js");
+});
+
+test("command output drops colors, progress bars and the details of tests that passed", () => {
+  assert.equal(plain("\x1b[32mok\x1b[0m\r\n10%\r50%\r100%\nend"), "ok\n100%\nend");
+  const tap = "# Subtest: adds\nok 1 - adds\n  ---\n  duration_ms: 2.6\n  type: 'test'\n  ...\n# Subtest: takes\nnot ok 2 - takes\n  ---\n  duration_ms: 1\n  error: 'boom'\n  ...\n";
+  assert.equal(plain(tap), "ok 1 - adds (3 ms)\nnot ok 2 - takes\n  ---\n  duration_ms: 1\n  error: 'boom'\n  ...\n");
+});
