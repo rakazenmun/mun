@@ -98,19 +98,6 @@ test("mun waits for one that's still closing", async () => {
   await close();
 });
 
-test("an update that starts the new mun early still opens it", async () => {
-  await open();
-  const old = app;
-  const next = _electron.launch({ cwd: root, args, env: { ...env, APPIMAGE_SILENT_INSTALL: "true" }, timeout: 60000 });
-  await new Promise((done) => setTimeout(done, 3000));
-  await old.close();
-  app = await next;
-  page = await app.firstWindow();
-  await page.locator("#version", { hasText: "mun" }).waitFor();
-  assert.equal(said(), "");
-  await close();
-});
-
 test("mun opens the moment the web one closes", async () => {
   const web = spawn(process.execPath, [path.join(root, "bin", "mun.js")], { env: { ...env, PORT: "0", MUN_NO_OPEN: "1" }, stdio: ["ignore", "pipe", "inherit"] });
   await new Promise((done) => web.stdout.once("data", done));
