@@ -1674,6 +1674,11 @@ function openSheet(html, name) {
   else if (!inText()) box.focus();
 }
 
+async function leaveFull() {
+  await window.mun?.fullDone();
+  if (document.fullscreenElement) await document.exitFullscreen();
+}
+
 function closeSheet() {
   sheet.hidden = true;
   sheet.innerHTML = "";
@@ -2936,7 +2941,7 @@ document.addEventListener("click", async (ev) => {
       const el = $(".screen[data-id]", main);
       await el.requestFullscreen();
       el.focus();
-    } else if (act === "unfull") await document.exitFullscreen();
+    } else if (act === "unfull") await leaveFull();
     else if (act === "box-setup") app.box = await api("POST", "/api/box");
     else if (act === "box-cancel") app.box = await api("POST", "/api/box/cancel");
     else if (act === "copy-boxlog") {
@@ -3466,7 +3471,10 @@ document.addEventListener("keydown", (ev) => {
   if (ev.key === "Tab" && asking()) return ev.preventDefault(), focusAsk();
   if (ev.key === "Tab" && !sheet.hidden) return tab(ev);
   if (ev.key === "Escape" && !sheet.hidden) closeSheet();
-  if (ev.key === "Escape" && document.fullscreenElement && !ev.target.matches?.(".screen.held")) document.exitFullscreen().catch(() => {});
+  if (ev.key === "Escape" && document.fullscreenElement && !ev.target.matches?.(".screen.held")) {
+    ev.preventDefault();
+    leaveFull().catch(() => {});
+  }
   if (app.replay && app.view?.endsWith("/replay") && sheet.hidden && ["ArrowLeft", "ArrowRight"].includes(ev.key) && !ev.target.matches("input, select, textarea")) {
     stopPlay();
     showStep(app.replay.step + (ev.key === "ArrowRight" ? 1 : -1));

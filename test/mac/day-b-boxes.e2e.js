@@ -220,6 +220,13 @@ test("5.6 Fullscreen, then Esc and Exit Fullscreen leave it", { timeout: 60000 }
   const moves = () => app().evaluate(() => globalThis.moves.join(", "));
   await page.locator('main [data-act="full"]').click();
   await until(full);
+  await page.keyboard.press("Escape");
+  const quick = await until(async () => !(await full()) && !(await win()), 15000).catch(() => false);
+  it.note(`Esc at once: page ${await full()} window ${await win()} moves ${await moves()}`);
+  assert.ok(quick, "Esc while the window was still growing left it stuck");
+  await page.waitForTimeout(1500);
+  await page.locator('main [data-act="full"]').click();
+  await until(full);
   await page.waitForTimeout(1500);
   it.note(`before Esc: ${await moves()}`);
   it.note(`fullscreen on: page ${await full()} window ${await win()}`);

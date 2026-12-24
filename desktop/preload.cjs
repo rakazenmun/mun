@@ -1,3 +1,3 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
-contextBridge.exposeInMainWorld("mun", { pickFolder: () => ipcRenderer.invoke("pick-folder") });
+contextBridge.exposeInMainWorld("mun", { pickFolder: () => ipcRenderer.invoke("pick-folder"), fullDone: () => ipcRenderer.invoke("full-done") });

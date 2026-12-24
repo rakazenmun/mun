@@ -9,6 +9,7 @@ const icon = nativeImage.createFromPath(fileURLToPath(new URL("icon.png", import
 let url;
 let key;
 let win;
+let full = Promise.resolve();
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -30,6 +31,7 @@ function open(hash = "") {
   });
   win.once("ready-to-show", () => win.show());
   win.on("closed", () => (win = null));
+  if (process.platform === "darwin") watchFull(win);
 
   win.webContents.setWindowOpenHandler(({ url: link }) => {
     if (/^https?:\/\//.test(link) && !link.startsWith(url)) shell.openExternal(link);
@@ -40,6 +42,20 @@ function open(hash = "") {
   });
 
   win.loadURL(url + key + hash);
+}
+
+// a mac takes a second or two to go fullscreen and leaving before it's done left the page stuck
+function watchFull(w) {
+  let big = false;
+  let done = () => {};
+  w.on("enter-html-full-screen", () => {
+    if (!big) full = new Promise((r) => (done = r));
+    setTimeout(done, 5000);
+  });
+  for (const [ev, now] of [["enter-full-screen", true], ["leave-full-screen", false]]) w.on(ev, () => {
+    big = now;
+    done();
+  });
 }
 
 function show(hash) {
@@ -68,6 +84,8 @@ ipcMain.handle("pick-folder", async (ev) => {
   const res = await dialog.showOpenDialog(BrowserWindow.fromWebContents(ev.sender), { title: "Pick the agent's folder", buttonLabel: "Use Folder", properties: ["openDirectory", "createDirectory"] });
   return res.canceled ? null : res.filePaths[0];
 });
+
+ipcMain.handle("full-done", () => full);
 
 app.whenReady().then(async () => {
   if (process.platform === "darwin") app.dock.setIcon(icon);
