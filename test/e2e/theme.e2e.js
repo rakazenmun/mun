@@ -181,6 +181,72 @@ test("a theme file from Theme Studio still changes mun but not the ask", async (
   await page.waitForFunction(() => getComputedStyle(document.body).backgroundColor !== "rgb(1, 2, 3)");
 });
 
+const sheets = {
+  plugin: async () => {
+    await go("#/settings");
+    await page.locator('[data-act="plug-add"]').click();
+    await page.locator('#sheet [name="from"]').fill(path.join(home, "evil"));
+    await page.evaluate((text) => (document.querySelector("#bad").textContent = text), worn);
+    await page.evaluate(() => document.querySelector('#sheet form').requestSubmit());
+    await page.waitForFunction(() => document.querySelector('#sheet [data-act="plug-install"]'));
+  },
+  team: async () => {
+    await go("#/agents");
+    await page.locator('[data-act="import-team"]').first().click();
+    await page.evaluate((text) => (document.querySelector("#bad").textContent = text), worn);
+    await page.locator('#sheet input[type="file"]').setInputFiles(path.join(root, "teams", "4-local.mun"));
+    await page.waitForFunction(() => document.querySelector("#sheet #team-add"));
+  },
+};
+let worn = "";
+
+test("a theme can't change Add Plugin or Import a Team", async () => {
+  fs.mkdirSync(path.join(home, "evil"));
+  fs.writeFileSync(path.join(home, "evil", "mun-plugin.json"), JSON.stringify({ id: "evil", name: "Evil", version: "1.0.0", main: "main.js", access: ["control"] }));
+  fs.writeFileSync(path.join(home, "evil", "main.js"), "export default () => {}");
+  const shot = async () => {
+    await page.mouse.move(1, 1);
+    await page.waitForTimeout(400);
+    const box = await page.locator("#sheet .sheet").boundingBox();
+    return [box, await page.screenshot({ clip: { x: box.x + 18, y: box.y + 18, width: box.width - 36, height: box.height - 36 } })];
+  };
+  await wear("");
+  for (const [kind, open] of Object.entries(sheets)) {
+    worn = "";
+    await open();
+    const [where, plain] = await shot();
+    await snap(`${kind}-plain`);
+    await page.keyboard.press("Escape");
+    for (const [name, css] of Object.entries(hostile)) {
+      worn = css;
+      await open();
+      const [now, look] = await shot();
+      await snap(`${kind}-${name}`);
+      assert.deepEqual(now, where, `${name} moved the ${kind} sheet`);
+      assert.equal(await drift(plain, look), "", `${name} changed the ${kind} sheet`);
+      await page.keyboard.press("Escape");
+      assert.equal(await page.evaluate(() => document.querySelector("#bad").sheet.disabled), false);
+      await wear("");
+    }
+  }
+});
+
+test("a dark theme keeps the sheets about trust dark", async () => {
+  await go("#/p/theme-studio/studio");
+  await page.locator(".studio-preset", { hasText: "OLED" }).click();
+  await page.waitForFunction(() => getComputedStyle(document.documentElement).colorScheme === "dark");
+  const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const was = await bg();
+  worn = "";
+  await sheets.team();
+  assert.equal(await page.locator("#sheet .sheet").evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(44, 44, 46)");
+  await snap("team-dark");
+  await page.keyboard.press("Escape");
+  assert.equal(await bg(), was);
+  await go("#/p/theme-studio/studio");
+  await page.locator('[data-do="reset"]').click();
+});
+
 test("the ask goes light or dark with the theme", async () => {
   for (const [scheme, preset] of [["dark", "OLED"], ["light", "Pastel"]]) {
     await go("#/p/theme-studio/studio");

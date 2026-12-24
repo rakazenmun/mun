@@ -4,9 +4,27 @@ const box = {
   "backdrop-filter": "blur(14px)",
 };
 const page = { zoom: "1", display: "block", "content-visibility": "visible", animation: "none", transition: "none" };
+const own = document.styleSheets[0];
+const dark = [...own.cssRules].find((r) => /prefers-color-scheme/.test(r.media?.mediaText)).media;
+const usual = dark.mediaText;
 let open = null;
+let off = [];
 
 const pin = (el, css) => Object.entries(css).forEach(([k, v]) => el.style.setProperty(k, v, "important"));
+
+export function bare(on) {
+  for (const s of off) s.disabled = false;
+  off = [];
+  dark.mediaText = usual;
+  root.style.removeProperty("color-scheme");
+  if (!on) return;
+  const scheme = getComputedStyle(root).colorScheme;
+  off = [...document.styleSheets].filter((s) => s !== own && !s.disabled);
+  for (const s of off) s.disabled = true;
+  if (!/^(light|dark)$/.test(scheme)) return;
+  dark.mediaText = scheme === "dark" ? "all" : "not all";
+  pin(root, { "color-scheme": scheme });
+}
 
 export const asking = () => open?.id;
 

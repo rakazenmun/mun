@@ -1,6 +1,6 @@
 import { md as mark, shade, mentionAt, mentionList, putMention } from "./md.js";
 import { makeGif } from "./reel.js";
-import { asking, openAsk, closeAsk, focusAsk } from "./ask.js";
+import { asking, openAsk, closeAsk, focusAsk, bare } from "./ask.js";
 import { askLine, askHtml, freeLine } from "./asks.js";
 import { scoresHtml, shortScore, find as scoreOf } from "./scores.js";
 import * as lines from "./lines.js";
@@ -731,14 +731,14 @@ async function fixRead(id, ids) {
     ${p.full ? `<div class="warn">${name} has full access, so it won't ask you before it does something. Read the text first.</div>` : p.always ? `<div class="warn">${name} already has ${many(p.always, "thing")} you always allow. Read the text first.</div>` : ""}
     <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="pr-back">Back</button><button class="btn blue">Send to ${name}</button></div>
-  </form>`);
+  </form>`, { plain: true });
   const go = $(".btn.blue", sheet);
   go.disabled = true;
   setTimeout(() => (go.disabled = false), 500);
 }
 
 async function comingSheet(id) {
-  openSheet(`<h2>Get Commits</h2><p>Checking GitHub…</p><div class="actions"><button class="btn" data-act="close">Cancel</button></div>`);
+  openSheet(`<h2>Get Commits</h2><p>Checking GitHub…</p><div class="actions"><button class="btn" data-act="close">Cancel</button></div>`, { plain: true });
   const box = $(".sheet", sheet);
   const p = await api("POST", `/api/agents/${id}/pr/coming`).catch((err) => ({ error: err.message }));
   if (!box.isConnected) return;
@@ -752,19 +752,19 @@ async function comingSheet(id) {
     <h4 aria-level="3">${many(p.total, "file")} changed</h4>${fileRows(p)}
     <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Get ${many(p.count, "Commit")}</button></div>
-  </form>`);
+  </form>`, { plain: true });
 }
 
 // pull requests
 async function prSheet(id, into, typed) {
-  openSheet(`<h2>Open a Pull Request</h2><p>Checking GitHub…</p><div class="actions"><button class="btn" data-act="close">Cancel</button></div>`);
+  openSheet(`<h2>Open a Pull Request</h2><p>Checking GitHub…</p><div class="actions"><button class="btn" data-act="close">Cancel</button></div>`, { plain: true });
   const box = $(".sheet", sheet);
   const p = await api("POST", `/api/agents/${id}/pr`, { into }).catch((err) => ({ error: err.message }));
   if (!box.isConnected) return;
   if (p.error) return void ($("p", box).textContent = p.error);
   if (p.signin) return prSign(p, () => prSheet(id));
   app.pr = { ...p, agent: id };
-  openSheet(prHtml({ ...p, ...typed }));
+  openSheet(prHtml({ ...p, ...typed }), { plain: true });
   const go = $('[data-act="pr-send"]', sheet);
   if (!go) return;
   go.disabled = true;
@@ -779,7 +779,7 @@ function prSign(p, next) {
     <div class="hint">Make one in <a class="link" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">GitHub's settings</a>. Give it only this repo, with Contents and Pull requests set to read and write, and Issues, Actions and Commit statuses set to read. It's saved only on this computer, and agents never see it.</div>
     <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Continue</button></div>
-  </form>`);
+  </form>`, { plain: true });
 }
 
 const fileRow = (f, n) => `<button type="button" class="cf ${f.how}" data-act="pr-diff" data-n="${n}" data-file="${esc(f.path)}" aria-expanded="false"><span class="sign">${signs[f.how]}</span><span class="mono">${esc(f.path)}</span><span class="muted nums">${f.plus ? `<span class="plus">+${f.plus}</span>` : ""}${f.minus ? ` <span class="minus">−${f.minus}</span>` : ""}</span></button>`;
@@ -844,7 +844,7 @@ function issueForm(p, was) {
     <div class="hint">Leave the command empty to skip this. mun runs it each time the agent says it's done, and sends back what failed.</div>
     <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Start Agent</button></div>
-  </form>`);
+  </form>`, { plain: true });
   loadModels(key.id);
   const go = $(".btn.blue", sheet);
   go.disabled = true;
@@ -2192,7 +2192,8 @@ function label(root) {
 
 const inText = () => document.activeElement.matches("textarea, input") && (document.activeElement.value || Date.now() - typed < 2000);
 
-function openSheet(html, name) {
+function openSheet(html, { name, plain } = {}) {
+  bare(plain);
   const on = document.activeElement;
   if (on !== document.body && !sheet.contains(on)) back = hold(on);
   sheet.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" tabindex="-1">${html}</div>`;
@@ -2215,6 +2216,7 @@ async function leaveFull() {
 function closeSheet() {
   sheet.hidden = true;
   sheet.innerHTML = "";
+  bare(false);
   showRequest();
   if (!asking()) handBack();
 }
@@ -2234,7 +2236,7 @@ function calm() {
 listen((html, name) => {
   if (sheet.dataset.pal) closePalette();
   if (app.sudden) calm();
-  openSheet(html, name);
+  openSheet(html, { name });
 }, closeSheet);
 
 // a key added from a sheet goes back to that sheet
@@ -2494,7 +2496,7 @@ function plugReviewSheet(look) {
   ${look.was ? `<div class="hint danger">This replaces the ${esc(p.name)} ${look.was === "built in" ? "that came with mun" : `you added from ${esc(look.was)}`}, and gets its settings and saved data. Secrets you saved for it are deleted.</div>` : ""}
   <div class="muted small">Plugins run on this computer with full access, like any app you install. Only add ones you trust.</div>
   <div class="err" role="alert" hidden></div>
-  <div class="actions"><button type="button" class="btn" data-act="plug-cancel" data-stage="${look.stage}">Cancel</button><button class="btn blue" data-act="plug-install" data-stage="${look.stage}">${look.update ? "Update" : "Add Plugin"}</button></div>`);
+  <div class="actions"><button type="button" class="btn" data-act="plug-cancel" data-stage="${look.stage}">Cancel</button><button class="btn blue" data-act="plug-install" data-stage="${look.stage}">${look.update ? "Update" : "Add Plugin"}</button></div>`, { plain: true });
 }
 
 function plugSetSheet(p) {
@@ -2544,7 +2546,7 @@ function teamSheet(t, keyId) {
     <div class="hint" id="team-needs" hidden></div>
     <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue" id="team-add">Add Team</button></div>
-  </form>`);
+  </form>`, { plain: true });
   teamModel(key.id);
 }
 
@@ -3533,7 +3535,7 @@ document.addEventListener("click", async (ev) => {
       el.textContent = app.open.has(k) ? "Show less" : "Show more";
       el.setAttribute("aria-expanded", app.open.has(k));
     } else if (act === "attach") el.nextElementSibling.click();
-    else if (act === "view") openSheet(`<img class="full" src="${src(el.dataset.id)}" alt="${esc(el.dataset.name)}"><div class="actions"><button class="btn blue" data-act="close">Done</button></div>`, el.dataset.name);
+    else if (act === "view") openSheet(`<img class="full" src="${src(el.dataset.id)}" alt="${esc(el.dataset.name)}"><div class="actions"><button class="btn blue" data-act="close">Done</button></div>`, { name: el.dataset.name });
     else if (act === "peek") openSheet(`<h2>Pasted text</h2><pre class="peek">${esc(app.tray[el.dataset.i].text)}</pre><div class="actions"><button class="btn blue" data-act="close">Done</button></div>`);
     else if (act === "unpaste") {
       app.tray.splice(el.dataset.i, 1);
