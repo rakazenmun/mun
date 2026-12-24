@@ -346,6 +346,11 @@ export function removeRule(id, index) {
   save("rules.json", state.rules);
 }
 
+export function dropRules(id, fn) {
+  state.rules[id] = rulesFor(id).filter((r) => !fn(r));
+  save("rules.json", state.rules);
+}
+
 // triggers
 export function listTriggers() {
   return state.triggers;

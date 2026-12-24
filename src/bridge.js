@@ -42,11 +42,12 @@ function askText(r) {
     command: r.test ? `has a copy ready to test:\n${r.target}` : `wants to run a command${r.act ? " on this computer, because its box is still setting up" : ""}:\n${r.target}`,
     mcp: `wants to use ${r.target}:\n${r.detail}`,
     text: `wrote a ${r.target} call in its text:\n${r.detail}`,
+    rule: `wants to ${r.detail}:\n${r.target}`,
     helper: `wants to make a helper called ${r.detail}`,
     git: `wants to change git's own files:\n${r.target}\nGit can run code from these the next time you use it in this folder.`,
     open: `wants to open in your browser:\n${r.detail}`,
   }[r.git ? "git" : r.kind] || `wants to ${r.detail || "use"} outside its folder:\n${r.target}`;
-  return `${r.agent} ${what}${r.reason ? `\n\nReason: ${r.reason}` : ""}\n\nReply to this message with allow, always or deny. You can say why after deny.`;
+  return `${r.agent} ${what}${r.reason ? `\n\nReason: ${r.reason}` : ""}${r.rule ? `\n\nYour rule: ask first. ${r.rule}` : ""}\n\nReply to this message with allow${r.rule ? "" : ", always"} or deny. You can say why after deny.`;
 }
 
 function fit(text, max) {
@@ -91,6 +92,7 @@ export function handle(text, ref) {
     const req = broker.list().find((r) => r.id === ref);
     if (!req) return "That ask already ended.";
     if (req.kind === "plan" && choice === "always") return "Plans take go ahead or not yet.";
+    if (req.rule && choice === "always") return "Your rule says to ask each time, so this takes allow or deny.";
     broker.answer(req.id, choice, why);
     return `${said(req, choice)}: ${req.agent}.${why ? " It got your reason." : ""}`;
   }
@@ -105,7 +107,7 @@ export function handle(text, ref) {
   const m = body.match(/^@?([\w-]+)[:,]?\s+([\s\S]+)$/);
   const to = m && (body.startsWith("@") || /^[\w-]+:/.test(body)) ? names.find((n) => n.toLowerCase() === m[1].toLowerCase()) : null;
   if (body.startsWith("@") && !to) return `No agent called ${m ? m[1] : body.slice(1)}. ${names.length ? `Try ${names.join(", ")}.` : ""}`.trim();
-  const msg = agents.post({ from: "user", to: to || "everyone", text: to ? m[2] : body, hop: 0, project: p });
+  const msg = agents.post({ from: "user", to: to || "everyone", text: to ? m[2] : body, hop: 0, typed: true, project: p });
   if (!msg) return "No agents in this project yet.";
   return null;
 }
@@ -182,7 +184,7 @@ const telegram = {
   },
   async say(c, text, req) {
     const body = { chat_id: c.chat, text: req ? fit(text, 4000) : clean(text).slice(0, 4000) };
-    if (req) body.reply_markup = { inline_keyboard: [req.kind === "plan" ? [{ text: "Go Ahead", callback_data: `${req.id}:once` }, { text: "Not Yet", callback_data: `${req.id}:deny` }] : [{ text: "Allow Once", callback_data: `${req.id}:once` }, { text: "Always", callback_data: `${req.id}:always` }, { text: "Deny", callback_data: `${req.id}:deny` }]] };
+    if (req) body.reply_markup = { inline_keyboard: [req.kind === "plan" ? [{ text: "Go Ahead", callback_data: `${req.id}:once` }, { text: "Not Yet", callback_data: `${req.id}:deny` }] : [{ text: "Allow Once", callback_data: `${req.id}:once` }, ...(req.rule ? [] : [{ text: "Always", callback_data: `${req.id}:always` }]), { text: "Deny", callback_data: `${req.id}:deny` }]] };
     const sent = await tg(c, "sendMessage", body);
     return sent.message_id;
   },

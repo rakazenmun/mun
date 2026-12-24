@@ -4,7 +4,8 @@ import * as store from "./store.js";
 import * as broker from "./broker.js";
 import * as asks from "./asks.js";
 import { send, clean } from "./bus.js";
-import { tools, runTool, pack, endLeft, host } from "./tools.js";
+import { tools, runTool, pack, endLeft, host, asks as asksItself } from "./tools.js";
+import * as rules from "./rules.js";
 import { provider, chats } from "./providers/index.js";
 import * as plugins from "./plugins.js";
 import { explain, disk } from "./errors.js";
@@ -433,7 +434,7 @@ function hold(key, model, until) {
   }, until - Date.now()).unref();
 }
 
-const shared = new Set(["make_agent", "list_tasks", "add_task", "update_task", "remember", "forget"]);
+const shared = new Set(["make_agent", "list_tasks", "add_task", "update_task", "remember", "forget", "offer_rule"]);
 
 function toolsFor(r) {
   const names = r.data.race ? ["user"] : ["user", "everyone", ...members(pid(r)).filter((x) => x !== r).map((x) => x.data.name)];
@@ -475,7 +476,7 @@ export function tell(id, text, extra = {}) {
   return at;
 }
 
-export function post({ from, to, text, hop = 0, room = false, files = [], project = "main", task, all: each = false, re, trail }) {
+export function post({ from, to, text, hop = 0, room = false, files = [], project = "main", task, all: each = false, re, trail, typed }) {
   const target = who(to, project);
   if (!target) return null;
   if (target === from && !["user", "everyone"].includes(target)) return null;
@@ -488,6 +489,7 @@ export function post({ from, to, text, hop = 0, room = false, files = [], projec
   const msg = { id: store.newId(), from, to: target, text: String(text), hop, at: Date.now(), room: room || target === "everyone", project };
   if (each) Object.assign(msg, { all: true, ask: members(project).map((r) => r.data.name) });
   if (re) msg.re = re;
+  if (typed) msg.typed = true;
   if (files.length) msg.files = files.map((f) => ({ id: f.id, name: f.name, type: f.type, size: f.size, image: f.image }));
   if (task) msg.task = task;
   if (trail) Object.assign(msg, trail);
@@ -745,6 +747,7 @@ function inboxText(r) {
   r.worked = false;
   r.debating = !!end.debate;
   r.ask = end.all ? end.id : null;
+  r.said = r.inbox.filter((m) => m.typed).map((m) => m.text).join("\n");
   r.hop = Math.max(...r.inbox.map((m) => m.hop), 0);
   r.inbox = [];
   saveInbox(r);
@@ -977,6 +980,7 @@ export function systemPrompt(r) {
     `The user watches you live. You can say in a sentence what you are doing and why, but make the tool call in the same reply, because text alone ends your turn. Keep messages short.`,
     a.git && `Your folder is your own copy of a git repo, on the branch ${a.git.branch}. mun commits your changes after each step, so don't commit, switch branches or push yourself. The user merges your branch into ${a.git.base} when they're happy with it.`,
     a.plan && "Plan first is on. Before you change a file, run a command or use the screen, call show_plan with a short numbered plan and wait for the user's OK. Reading, listing and fetching are fine before that. Each new message from the user needs a new plan.",
+    rules.prompt(a),
     memo(r),
   ]
     .filter(Boolean)
@@ -1126,8 +1130,41 @@ async function helperTool(r, input, ctx) {
   const res = await ctx.ask({ kind: "helper", target: "new agents", reason: input.role, detail: name });
   if (res !== "allow") throw new Error("The user said no to a new agent.");
   const a = create({ name, keyId: r.data.keyId, model: r.data.model, think: r.data.think, cap: r.data.cap, role: `${input.role}\n${r.data.name} made you for a job. Message ${r.data.name} when it's done.`, project: pid(r) });
+  rules.pass(r.data.id, a.id);
   post({ from: r.data.name, to: a.name, text: input.job, hop: r.hop + 1, project: pid(r), trail: trail(r, a.name) });
   return { output: `Made ${a.name} and sent it the job. It messages you when it's done.`, label: a.name };
+}
+
+// rules
+function ruleTool(r, call) {
+  const done = (output, isError) => ({ id: call.id, name: call.name, output, isError });
+  try {
+    if (!r.said) throw new Error("Only offer a rule right after the user tells you something themselves, once for each message.");
+    const o = rules.offer(r.data.id, call.input || {}, r.said);
+    r.said = "";
+    addEvent(r, { type: "rule", offer: o.id });
+    log(r, { kind: "note", text: `Offered a rule: ${o.text}` });
+    return done("The user has the card now. It isn't a rule until they add it, so don't tell them it's set.");
+  } catch (err) {
+    addEvent(r, { type: "tool", name: call.name, label: "", status: "failed", output: err.message });
+    return done(err.message, true);
+  }
+}
+
+function stopped(r, call, rule) {
+  const text = `The user's rule stops this: ${rule.text}\nThe user decided this, so don't look for a way around it.`;
+  addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || "", status: "denied", output: "One of your rules stops this.", rule: rule.text });
+  log(r, { kind: "tool", tool: call.name, target: "", status: "denied", output: `Stopped by a rule: ${rule.text}` });
+  return { id: call.id, name: call.name, output: text, isError: true };
+}
+
+const doing = { run_command: "run a command", write_file: "write a file", edit_file: "edit a file", delete_file: "delete a file", computer: "type on its screen" };
+
+async function first(r, { name, input }, rule, ctx) {
+  ctx.rule = rule.text;
+  if (asksItself(r.data, name, input)) return;
+  const target = input.command || input.path || (name === "computer" ? input.text : JSON.stringify(input));
+  if ((await ctx.ask({ kind: "rule", target, reason: input.reason, detail: doing[name] || `use ${name}` })) !== "allow") throw new Error("The user said no to this.");
 }
 
 // denials
@@ -1281,11 +1318,14 @@ export async function wake(r) {
     ask: async (req) => {
       if (req.kind === "path" && !req.git && r.data.off?.some((d) => store.under(d, req.target))) throw new Error("That folder is off limits for this job. Your own folder already has a copy of every file, so work there.");
       const entry = asks.entry(req);
-      if (r.data.full) {
+      const rule = ctx.rule;
+      ctx.rule = "";
+      if (rule) req = { ...req, rule };
+      else if (r.data.full) {
         log(r, { ...entry, answer: "allowed, full access" });
         return "allow";
       }
-      if (broker.allowed(r.data, req.kind, req.target, req.act)) {
+      if (!rule && broker.allowed(r.data, req.kind, req.target, req.act)) {
         log(r, { ...entry, answer: "allowed always" });
         return "allow";
       }
@@ -1456,6 +1496,12 @@ export async function wake(r) {
         const offered = new Set(toolsFor(r).map((t) => t.name));
         for (const call of res.calls) {
           await wait();
+          const rule = rules.hit(r.data, call);
+          if (rule?.how === "never") {
+            results.push(stopped(r, call, rule));
+            continue;
+          }
+          ctx.rule = "";
           if (call.text) {
             ctx.tool = null;
             if ((await ctx.ask({ kind: "text", target: call.name, detail: JSON.stringify(call.input) })) !== "allow") {
@@ -1491,6 +1537,10 @@ export async function wake(r) {
             results.push({ id: call.id, name: call.name, output: text, isError: true });
             continue;
           }
+          if (call.name === "offer_rule") {
+            results.push(ruleTool(r, call));
+            continue;
+          }
           if (r.data.plan && !r.planned && !looks.has(call.name)) {
             const text = "Show your plan with show_plan and wait for the user's OK before you change anything.";
             addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || "", status: "denied", output: text });
@@ -1507,6 +1557,7 @@ export async function wake(r) {
           const tool = addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || "", status: "running" });
           ctx.tool = tool;
           try {
+            if (rule) await first(r, call, rule, ctx);
             const out = call.name.startsWith("mcp_") ? await mcpTool(r, call, ctx) : plugins.has(call.name) ? await plugins.call(r.data, call, ctx) : call.name === "make_agent" ? await helperTool(r, call.input, ctx) : call.name === "show_plan" ? await planTool(r, call.input, tool) : call.name.endsWith("_tasks") || call.name.endsWith("_task") ? taskTool(r, call.name, call.input) : ["remember", "forget"].includes(call.name) ? memoryTool(r, call.name, call.input) : await runTool(r.data, call.name, call.input, ctx);
             r.worked = true;
             const no = tool.status === "denied";
@@ -1540,7 +1591,7 @@ export async function wake(r) {
           api.addUser(r.history, "[screen] The screenshot from your last action.", shots.slice(-1));
           prune(r.history);
         }
-        if (!api.loops && !due(r) && res.calls.every((c) => c.name === "send_message") && results.every((x) => !x.isError)) break;
+        if (!api.loops && !due(r) && told && res.calls.every((c) => ["send_message", "offer_rule"].includes(c.name)) && results.every((x) => !x.isError)) break;
         if (due(r)) {
           // a message near the last step was read and then never answered
           if (r.inbox.some((m) => m.from === "user")) i = -1;
@@ -1628,7 +1679,7 @@ export async function rewind(id, n, text) {
   send({ op: "cleared", agentId: id });
   r.inbox = mark.msgs.slice(0, mark.msgs.findIndex((m) => m.id === ev.msg));
   saveInbox(r);
-  const msg = { id: store.newId(), from: "user", to: ev.to, text: String(text).trim(), hop: 0, at: Date.now(), room: ev.to === "everyone", project: pid(r), files: ev.files || [] };
+  const msg = { id: store.newId(), from: "user", to: ev.to, text: String(text).trim(), hop: 0, at: Date.now(), room: ev.to === "everyone", typed: mark.msgs.find((m) => m.id === ev.msg).typed, project: pid(r), files: ev.files || [] };
   store.pushChat(msg);
   send({ op: "chat", msg });
   deliver(r, msg);

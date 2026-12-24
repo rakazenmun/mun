@@ -239,10 +239,13 @@ function makeApi(p) {
     },
     asks: {
       list: () => (need(p, "read"), broker.list()),
-      answer: (id, choice) => (need(p, "asks"), broker.answer(id, choice === "allow" ? "once" : choice)),
+      answer: (id, choice) => (need(p, "asks"), !yours(id) && broker.answer(id, choice === "allow" ? "once" : choice)),
     },
   };
 }
+
+// asks that come from a rule are for the user alone
+const yours = (id) => broker.list().some((r) => r.id === id && r.rule);
 
 function owner(name) {
   for (const p of live.values()) if (p.tools.has(name)) return p;
@@ -537,6 +540,10 @@ async function ask(req) {
       if (!["allow", "once", "always", "deny"].includes(out)) continue;
       if (!p.m.access.includes("asks")) {
         note(p, "Tried to answer an ask without 'asks' access.");
+        continue;
+      }
+      if (yours(req.id)) {
+        note(p, "Left an ask alone, because a rule says the user answers it.");
         continue;
       }
       if (broker.answer(req.id, out === "allow" ? "once" : out)) note(p, `Answered ${req.agent}'s ask about ${req.target}: ${out}`);

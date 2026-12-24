@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import * as store from "./store.js";
 import * as agents from "./agent.js";
 import * as broker from "./broker.js";
+import * as rules from "./rules.js";
 import * as undo from "./undo.js";
 import * as schedule from "./schedule.js";
 import * as trigger from "./trigger.js";
@@ -143,7 +144,12 @@ export function start({ port = 4747 } = {}) {
       mcp: mcp.list(),
       debates: debate.all(),
       races: race.all(),
+      ...rules.view(),
     })],
+    ["GET", /^\/api\/rules$/, () => ({ ...rules.view(), allowed: Object.fromEntries(agents.all().map((a) => [a.id, store.rulesFor(a.id)])) })],
+    ["POST", /^\/api\/rules$/, (b) => rules.add(b)],
+    ["DELETE", /^\/api\/rules\/(\w+)$/, (b, id) => (rules.remove(id), {})],
+    ["POST", /^\/api\/offers\/(\w+)$/, (b, id) => (rules.answer(id, b), {})],
     ["POST", /^\/api\/mcp$/, async (b) => ({ servers: await mcp.add(b) })],
     ["DELETE", /^\/api\/mcp\/(\w+)$/, (b, id) => ({ servers: mcp.remove(id) })],
     ["POST", /^\/api\/mcp\/(\w+)\/retry$/, async (b, id) => ({ servers: await mcp.retry(id) })],
@@ -397,7 +403,7 @@ export function start({ port = 4747 } = {}) {
     }],
     ["POST", /^\/api\/agents\/(\w+)\/resume$/, (b, id) => (agents.resume(id), {})],
     ["POST", /^\/api\/agents\/(\w+)\/clear$/, (b, id) => (agents.clear(id), {})],
-    ["DELETE", /^\/api\/agents\/(\w+)\/rules\/(\d+)$/, (b, id, i) => (store.removeRule(id, Number(i)), { rules: store.rulesFor(id) })],
+    ["DELETE", /^\/api\/agents\/(\w+)\/rules\/(\d+)$/, (b, id, i) => (store.removeRule(id, Number(i)), rules.tell(), { rules: store.rulesFor(id) })],
     ["POST", /^\/api\/uploads$/, (b) => {
       const { file, ...meta } = store.addUpload(b);
       return meta;
@@ -405,7 +411,7 @@ export function start({ port = 4747 } = {}) {
     ["POST", /^\/api\/chat$/, (b) => {
       const files = (b.files || []).map((id) => store.getUpload(id)).filter(Boolean);
       if (!String(b.text || "").trim() && !files.length) throw new Error("Write a message first.");
-      const msg = agents.post({ from: "user", to: b.to || "everyone", text: String(b.text || "").trim(), hop: 0, files, all: !!b.all, project: store.getProject(b.project) ? b.project : store.current() });
+      const msg = agents.post({ from: "user", to: b.to || "everyone", text: String(b.text || "").trim(), hop: 0, files, typed: true, all: !!b.all, project: store.getProject(b.project) ? b.project : store.current() });
       if (!msg) throw new Error("No agent has that name.");
       return msg;
     }],

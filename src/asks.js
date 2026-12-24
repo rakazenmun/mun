@@ -2,7 +2,7 @@ const acts = { list_files: "list this folder", read_file: "read this file", writ
 const answers = { once: "allowed once", always: "allowed always", deny: "denied" };
 
 export function entry(req) {
-  const more = ["path", "helper"].includes(req.kind) ? { detail: req.detail, ...(req.git && { git: true }) } : req.kind === "plan" ? { detail: req.detail.slice(0, 4000) } : req.kind === "command" && req.act ? { act: req.act } : {};
+  const more = ["path", "helper", "rule"].includes(req.kind) ? { detail: req.detail, ...(req.git && { git: true }) } : req.kind === "plan" ? { detail: req.detail.slice(0, 4000) } : req.kind === "command" && req.act ? { act: req.act } : {};
   return { kind: "ask", what: req.kind, target: req.target, reason: req.reason || "", ...more };
 }
 

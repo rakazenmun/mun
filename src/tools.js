@@ -90,6 +90,11 @@ export const tools = [
     params: { type: "object", properties: { n: { type: "number" } }, required: ["n"] },
   },
   {
+    name: "offer_rule",
+    description: "Offer the user a rule when they tell you something that should last, like \"don't ask before running tests\" or \"never touch main\". They get a card, and it only counts if they add it. how is never, ask (ask in chat first) or go (don't ask in chat), and rule is just the act, like \"Touch main\". kind and target are for the one exact command, path or site it's about, if there is one.",
+    params: { type: "object", properties: { how: { type: "string", enum: ["never", "ask", "go"] }, rule: { type: "string" }, kind: { type: "string", enum: ["command", "path", "site"] }, target: { type: "string" } }, required: ["how", "rule"] },
+  },
+  {
     name: "list_tasks",
     description: "Show the task board: every task that isn't done, with its id, who it's for and its status.",
     params: { type: "object", properties: {} },
@@ -179,14 +184,18 @@ async function gate(ctx, spot, reason, act, what) {
   if (res !== "allow") throw new Error(`The user denied access to ${spot.full}.`);
 }
 
-export function pack(folder, list) {
+export function sent(list) {
   if (list == null || list === "") return [];
   if (typeof list === "string" && list.trim().startsWith("[")) {
     try {
       list = JSON.parse(list);
     } catch {}
   }
-  const paths = (Array.isArray(list) ? list : [list]).map((p) => String(p ?? "").trim()).filter(Boolean);
+  return (Array.isArray(list) ? list : [list]).map((p) => String(p ?? "").trim()).filter(Boolean);
+}
+
+export function pack(folder, list) {
+  const paths = sent(list);
   if (paths.length > 10) throw new Error("send_message can carry up to 10 files. Send the rest in another message.");
   return paths.map((p) => {
     const spot = resolve(folder, p);
@@ -323,6 +332,16 @@ export function run(command, cwd, signal, full, id, most = LONGEST) {
   });
 }
 
+// whether runTool asks the user itself
+export function asks(agent, name, input) {
+  if (name === "run_command") return !box.on() || (agent.full && input.where !== "box");
+  if (["write_file", "edit_file", "delete_file"].includes(name)) {
+    const spot = resolve(agent.folder, input.path);
+    return !spot.inside || spot.git;
+  }
+  return ["fetch_url", "open_url", "web_search"].includes(name) || name.startsWith("mcp_");
+}
+
 function browse(url) {
   const [cmd, args] = process.platform === "darwin" ? ["open", [url]] : process.platform === "win32" ? ["rundll32", ["url.dll,FileProtocolHandler", url]] : ["xdg-open", [url]];
   spawn(cmd, args, { detached: true, stdio: "ignore" }).on("error", () => {}).unref();
@@ -354,7 +373,7 @@ export function readable(html) {
 }
 
 // search
-const SEARCH = process.env.MUN_SEARCH_URL || "https://html.duckduckgo.com/html/";
+export const SEARCH = process.env.MUN_SEARCH_URL || "https://html.duckduckgo.com/html/";
 
 export function results(html) {
   const out = [];
