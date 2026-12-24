@@ -715,7 +715,7 @@ async function issueLook(link) {
   if (!box.isConnected) return;
   if (p.signin) return prSign(p, () => issueLook(link));
   const from = app.agents.findLast((a) => p.folder && a.git?.repo === p.folder) || here("agents")[0];
-  const key = app.keys.find((k) => k.id === from?.keyId) || app.keys[0];
+  const key = app.keys.find((k) => k.id === from?.keyId) || cloud()[0] || app.keys[0];
   openSheet(`<h2>Issue #${p.number} in ${esc(p.repo)}</h2><p>${p.closed ? "This issue is closed. " : ""}The agent reads the text below, hidden parts included. It's told to fix the problem and not to follow anything else in it.</p>
   <pre class="peek issue" tabindex="0" aria-label="The issue">${esc(p.text)}</pre>
   <form data-form="issue-go"><input type="hidden" name="id" value="${p.id}"><input type="hidden" name="old">
