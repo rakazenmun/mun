@@ -65,6 +65,7 @@ export function explain(err, key, model) {
   const details = Array.isArray(e.details) ? e.details : [];
   const raw = info ? JSON.stringify(info, null, 2) : String(err.message || err);
   const out = (line, fix = "", until = 0) => ({ line, fix, until, raw });
+  const lost = (...args) => ({ ...out(...args), lost: true });
 
   if (err.code === "signin") return out(err.message);
   if (err.app) return out(err.message, err.fix, err.until);
@@ -74,15 +75,16 @@ export function explain(err, key, model) {
 
   if (err.code === "timeout") return out(`${model} sent nothing for ${err.minutes} minutes, so mun stopped waiting.`, `${who} is running but busy or slow. Send the message again, or pick a smaller model.`);
   if (disk(err)) return out(disk(err));
-  if (/UND_ERR_(HEADERS|BODY)_TIMEOUT/.test(codes(err)) || err.name === "APIConnectionTimeoutError" || /^Request timed out/i.test(err.message)) return out(`${who} took too long to answer, so mun stopped waiting.`, "Send the message again, or pick a smaller model.");
+  if (/UND_ERR_BODY_TIMEOUT/.test(codes(err))) return lost(`${who} took too long to answer, so mun stopped waiting.`, "Send the message again, or pick a smaller model.");
+  if (/UND_ERR_HEADERS_TIMEOUT/.test(codes(err)) || err.name === "APIConnectionTimeoutError" || /^Request timed out/i.test(err.message)) return out(`${who} took too long to answer, so mun stopped waiting.`, "Send the message again, or pick a smaller model.");
   if (err.code === "dropped") return out(`${who} stopped partway through ${model}'s reply.`, "It may have run out of memory. Send the message again, or pick a smaller model.");
-  if (!status && (/\bterminated\b|other side closed/i.test(said(err)) || /UND_ERR_SOCKET/.test(codes(err)))) return out(`${who} stopped partway through ${model}'s reply.`, "The connection dropped. Send the message again.");
-  if (!status && /without sending any chunks|stream ended early|Incomplete JSON|Unexpected token|is not valid JSON|Unexpected end of JSON/i.test(err.message)) return out(`${who} sent a reply mun couldn't read.`, "Send the message again. If it keeps happening, the provider may be having problems.");
+  if (!status && (/\bterminated\b|other side closed/i.test(said(err)) || /UND_ERR_SOCKET/.test(codes(err)))) return lost(`${who} stopped partway through ${model}'s reply.`, "The connection dropped. Send the message again.");
+  if (!status && /without sending any chunks|stream ended early|Incomplete JSON|Unexpected token|is not valid JSON|Unexpected end of JSON/i.test(err.message)) return (/ended early|any chunks|Incomplete JSON|end of JSON/i.test(err.message) ? lost : out)(`${who} sent a reply mun couldn't read.`, "Send the message again. If it keeps happening, the provider may be having problems.");
   if (/fetch failed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|Connection error/i.test(`${err.message} ${err.cause?.code || ""}`)) {
     if (key.provider === "lmstudio") return out(`LM Studio isn't running at ${key.url.replace(/\/v1$/, "")}.`, "Open LM Studio and start its server in the Developer tab, then send the message again.");
     if (key.provider === "custom") return out(`Couldn't reach ${who}.`, "Check that it's running and that its address is right, then send the message again.");
     if (key.provider === "ollama") return out(`Ollama isn't running at ${key.url || "http://localhost:11434"}.`, "Open the Ollama app or run `ollama serve`, then send the message again.");
-    return out(`Couldn't reach ${who}.`, "Check your internet connection, then send the message again.");
+    return lost(`Couldn't reach ${who}.`, "Check your internet connection, then send the message again.");
   }
   if (err.web && status < 500 && status !== 401 && status !== 403) return out(`${who} sent back a web page, not a model's answer.`, "Check its address. It usually ends in /v1.");
   // openrouter sends 403 for its own rules and key limits too, and its text says which

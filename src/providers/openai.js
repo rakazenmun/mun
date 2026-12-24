@@ -39,8 +39,10 @@ export function openai(secret, baseURL, plan) {
         if (ev.type === "response.output_item.added" || ev.type === "response.reasoning_summary_part.added") on("break");
         else if (ev.type === "response.reasoning_summary_text.delta") on("thinking", ev.delta);
         else if (ev.type === "response.output_text.delta") on("text", ev.delta);
-        else if (ev.type === "response.completed" || ev.type === "response.incomplete") done = ev.response;
-        else if (ev.type === "response.failed") throw fail(ev.response);
+        else if (ev.type === "response.completed" || ev.type === "response.incomplete") {
+          done = ev.response;
+          break;
+        } else if (ev.type === "response.failed") throw fail(ev.response);
         else if (ev.type === "error") throw new Error(ev.message || "OpenAI stream error");
       }
     } catch (err) {

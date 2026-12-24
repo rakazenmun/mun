@@ -404,7 +404,7 @@ export function ollama(secret, baseURL) {
           calls.push({ id: c.id || "call_" + crypto.randomBytes(4).toString("hex"), name: c.function.name, input: c.function.arguments || {} });
         }
         if (d.done) usage = d;
-        if (stop) break stream;
+        if (stop || d.done) break stream;
       }
     }
     if (held === null && using && shown < msg.content.length) {

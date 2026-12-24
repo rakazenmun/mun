@@ -21,6 +21,7 @@ import { apps } from "./clis.js";
 const MAX_HOP = 10;
 const MAX_STEPS = 40;
 const MAX_WAITS = 3;
+const AGAIN = (process.env.MUN_RETRY_SECONDS || "5,20,60").split(",").map(Number);
 const MAX_TALK = 12;
 const levels = ["off", "low", "medium", "high"];
 // a running agent took every message, so over-hop chatter kept it going forever
@@ -1181,8 +1182,23 @@ export function resume(id) {
 }
 
 // run
+// a new message or key ends the wait early
+function nap(r, ms, signal) {
+  return new Promise((done) => {
+    const over = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", over);
+      r.nudge = null;
+      done();
+    };
+    const timer = setTimeout(over, ms);
+    signal.addEventListener("abort", over);
+    r.nudge = over;
+  });
+}
+
 export async function wake(r) {
-  if (r.running) return;
+  if (r.running) return r.nudge?.();
   if (r.paused) return setStatus(r, "paused");
   const key = store.getKey(r.data.keyId);
   if (!key) {
@@ -1286,6 +1302,7 @@ export async function wake(r) {
   setStatus(r, "working");
   let capped = null;
   let moved = false;
+  let drops = 0;
   try {
     run: while ((r.again || due(r)) && !signal.aborted) {
       if (due(r)) {
@@ -1341,18 +1358,40 @@ export async function wake(r) {
           continue run;
         }
         let res;
+        let lost = false;
         try {
           res = await ask(easy);
         } catch (err) {
-          if (!easy || signal.aborted) throw err;
-          on("break");
-          r.cheapOff = r.data.cheap;
-          addEvent(r, { type: "note", text: `The cheap model ${r.data.cheap} failed, so ${r.data.name} uses ${r.data.model} for every step until you change it. ${clean(explain(err, key, r.data.cheap).line)}` });
-          easy = false;
-          res = await ask(false);
+          const why = explain(err, key, r.data.model);
+          // Claude Code and Codex run tools before their answer is over so asking them again could run one twice
+          lost = why.lost && !signal.aborted && !api.loops && drops < AGAIN.length;
+          if (!lost && (!easy || why.lost || signal.aborted)) throw err;
+          if (!lost) {
+            on("break");
+            r.cheapOff = r.data.cheap;
+            addEvent(r, { type: "note", text: `The cheap model ${r.data.cheap} failed, so ${r.data.name} uses ${r.data.model} for every step until you change it. ${clean(explain(err, key, r.data.cheap).line)}` });
+            easy = false;
+            res = await ask(false);
+          }
         } finally {
           end();
         }
+        if (lost) {
+          if (open) open.cut = true;
+          on("break");
+          const secs = AGAIN[drops++];
+          addEvent(r, { type: "note", text: `The connection dropped. Trying again in ${secs} seconds, ${drops} of ${AGAIN.length}.` });
+          log(r, { kind: "note", text: `The connection dropped, so mun tried again (${drops} of ${AGAIN.length}).` });
+          await nap(r, secs * 1000, signal);
+          if (due(r)) {
+            take(r, api);
+            told = false;
+          }
+          saveHistory(r);
+          i--;
+          continue;
+        }
+        drops = 0;
         r.waits = 0;
         if (res.notools && r.warned !== r.data.model) {
           r.warned = r.data.model;
@@ -1504,6 +1543,7 @@ export async function wake(r) {
       setStatus(r, "idle");
     } else {
       const why = explain(err, key, r.data.model);
+      if (why.lost && drops) why.fix = `mun tried ${drops} more times. ${why.fix}`;
       if (why.until && ++r.waits > MAX_WAITS) {
         why.until = 0;
         why.fix = `It waited for the limit ${MAX_WAITS} times and it's still there, so it stopped. Press Retry or send a message to try again.`;
@@ -1638,6 +1678,7 @@ export function edit(id, patch) {
   store.updateAgent(id, clean);
   sendAll();
   if (clean.cap !== undefined) unblock(pid(r));
+  if (clean.keyId || clean.model) r.nudge?.();
   if (r.until && !r.running && !r.paused && (clean.keyId || clean.model)) wake(r);
   return summary(r);
 }

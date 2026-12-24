@@ -399,12 +399,17 @@ export function chat(kind, secret, url) {
 
     if (/application\/json/.test(res.headers.get("content-type"))) take(await res.json());
     else {
-      for await (const line of lines(res)) {
-        if (!line.startsWith("data:")) continue;
-        const s = line.slice(5).trim();
-        if (s === "[DONE]") break;
-        if (s) take(JSON.parse(s));
-        if (done) break;
+      try {
+        for await (const line of lines(res)) {
+          if (!line.startsWith("data:")) continue;
+          const s = line.slice(5).trim();
+          if (s === "[DONE]") break;
+          if (s) take(JSON.parse(s));
+          if (done) break;
+        }
+      } catch (err) {
+        // the answer was whole and only the goodbye got lost
+        if (!finish || finish === "error" || err.status) throw err;
       }
     }
     feed("", true);

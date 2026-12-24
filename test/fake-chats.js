@@ -15,6 +15,8 @@ const OPENROUTER = [
   { id: "openrouter/auto", context_length: 2000000, pricing: { prompt: "-1", completion: "-1" }, supported_parameters: ["tools"] },
 ];
 
+process.env.MUN_RETRY_SECONDS ||= "0.05,0.05,0.05";
+
 export async function fakeChats() {
   const seen = [];
   const scripts = {};

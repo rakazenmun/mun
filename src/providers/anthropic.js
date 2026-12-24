@@ -33,6 +33,8 @@ export function anthropic(secret, baseURL) {
         else if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") on("text", ev.delta.text);
       }
     } catch (err) {
+      // a connection that drops right after the last word still gave a whole answer
+      if (stream?.receivedMessages.length && !signal?.aborted) return finish(history, stream.receivedMessages.at(-1));
       if (err instanceof Anthropic.BadRequestError && /signature/i.test(err.message) && !retried) {
         dropThinking(history);
         return step(args, true);
@@ -52,7 +54,10 @@ export function anthropic(secret, baseURL) {
       throw err;
     }
 
-    const msg = await stream.finalMessage();
+    return finish(history, await stream.finalMessage());
+  }
+
+  function finish(history, msg) {
     history.push({ role: "assistant", content: msg.content });
     const calls = msg.content.filter((b) => b.type === "tool_use").map((b) => ({ id: b.id, name: b.name, input: b.input }));
     const u = msg.usage || {};

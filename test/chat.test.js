@@ -246,7 +246,7 @@ test("a busy service is tried again and a dropped stream says so", async () => {
   fake.scripts.Busy = [[{ status: 502, body: { error: { message: "Bad gateway", code: 502 } } }], [{ text: "Made it." }]];
   await api("POST", "/api/chat", { to: "Busy", text: "go" });
   assert.deepEqual(errors(await finished(a.id)), []);
-  fake.scripts.Busy = [[{ text: "Half of a" }, { cut: true }]];
+  fake.scripts.Busy = Array.from({ length: 4 }, () => [{ text: "Half of a" }, { cut: true }]);
   await api("POST", "/api/chat", { to: "Busy", text: "again" });
   assert.match(errors(await finished(a.id, 2)).join(), /OpenRouter sent a reply mun couldn't read/);
   fake.scripts.Busy = [[{ text: "Half" }, { error: { code: 402, message: "Insufficient credits" } }]];

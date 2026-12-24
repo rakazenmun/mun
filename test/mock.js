@@ -10,6 +10,8 @@ function idToken(claims) {
   return `${head}.${crypto.sign("sha256", Buffer.from(head), pair.privateKey).toString("base64url")}`;
 }
 
+process.env.MUN_RETRY_SECONDS ||= "0.05,0.05,0.05";
+
 export function mockServer() {
   const seen = [];
   const queue = { fail: {}, chatgpt: [], cgBy: {}, siwc: {}, anthropic: [], openai: [], gemini: [], ollama: [], by: {}, check: () => "NO", tags: ["qwen3:8b", "tiny:1b"], caps: { "tiny:1b": ["completion"] } };
@@ -30,10 +32,11 @@ export function mockServer() {
       const url = `http://127.0.0.1:${server.address().port}`;
       const json = (code, o) => res.writeHead(code, { "content-type": "application/json" }).end(JSON.stringify(o));
       const who = req.url.startsWith("/v1/messages") ? "anthropic" : req.url.startsWith("/oa/responses") ? "openai" : req.url === "/cg/responses" ? "chatgpt" : /:(stream)?generateContent/i.test(req.url) ? "gemini" : req.url === "/api/chat" ? "ollama" : "";
-      const f = who && queue.fail[who];
+      const bad = who && queue.fail[who];
+      const f = typeof bad === "function" ? bad(body) : bad;
       if (f) {
         queue.failed = (queue.failed || 0) + 1;
-        return fault(res, typeof f === "function" ? f(body) : f, who);
+        return fault(res, f, who);
       }
       if (req.url === "/.well-known/openid-configuration") return json(200, { issuer: url, token_endpoint: url + "/api/accounts/oauth/token", jwks_uri: url + "/jwks", revocation_endpoint: url + "/api/accounts/oauth/revoke" });
       if (req.url === "/jwks") return json(200, { keys: [jwk] });
@@ -215,7 +218,7 @@ function fault(res, f, who) {
   const type = who === "ollama" ? "application/x-ndjson" : "text/event-stream";
   if (f.cut) {
     res.writeHead(200, { "content-type": type });
-    res.write(partial[who]);
+    res.write(f.cut === true ? partial[who] : f.cut);
     return setTimeout(() => res.destroy(), 20);
   }
   if (f.empty) return res.writeHead(200, { "content-type": type }).end();
