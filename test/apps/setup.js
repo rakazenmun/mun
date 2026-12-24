@@ -17,7 +17,11 @@ export function fakeApps() {
   const set = (name, steps = [], more = {}) => fs.writeFileSync(path.join(dir, `${name}.json`), JSON.stringify({ steps, ...more }));
   const log = (name) => fs.readFileSync(path.join(dir, `${name}.log`), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
   const wipe = (name) => fs.writeFileSync(path.join(dir, `${name}.log`), "");
+  const burst = (on) => {
+    const at = path.join(dir, "codex.json");
+    fs.writeFileSync(at, JSON.stringify({ ...JSON.parse(fs.readFileSync(at, "utf8")), burst: on }));
+  };
   set("claude");
   set("codex");
-  return { dir, set, log, wipe };
+  return { dir, set, log, wipe, burst };
 }

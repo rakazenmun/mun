@@ -7,7 +7,13 @@ import readline from "node:readline";
 const dir = process.env.FAKE_APPS;
 const log = (m) => fs.appendFileSync(`${dir}/codex.log`, JSON.stringify(m) + "\n");
 const plan = () => JSON.parse(fs.readFileSync(`${dir}/codex.json`, "utf8"));
-const out = (m) => process.stdout.write(JSON.stringify(m) + "\n");
+let held = "";
+const out = (m) => {
+  held += JSON.stringify(m) + "\n";
+  if (plan().burst && m.method !== "turn/completed") return;
+  process.stdout.write(held);
+  held = "";
+};
 const next = () => {
   const p = plan();
   const step = p.steps.shift() || [{ text: "Done." }];

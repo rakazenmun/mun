@@ -34,6 +34,7 @@ export class Session {
     this.text = "";
     this.usage = none();
     this.ended = null;
+    this.early = [];
   }
 
   // events
@@ -43,11 +44,17 @@ export class Session {
 
   hear(kind, text) {
     if (kind === "text") this.text += text;
-    this.on?.(kind, text);
+    this.tell(kind, text);
+  }
+
+  // a fast answer can land before mun starts listening
+  tell(kind, text) {
+    if (this.on) this.on(kind, text);
+    else if (!this.halting) this.early.push([kind, text]);
   }
 
   stop() {
-    this.on?.("break");
+    this.tell("break");
     if (this.text && !this.text.endsWith("\n")) this.text += "\n";
   }
 
@@ -103,6 +110,7 @@ export class Session {
 
   async next(on, signal) {
     this.on = on;
+    for (const [kind, text] of this.early.splice(0)) on?.(kind, text);
     const quit = () => this.halt();
     signal?.addEventListener("abort", quit, { once: true });
     try {

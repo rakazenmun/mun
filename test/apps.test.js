@@ -297,6 +297,21 @@ test("claude code picks its saved session back up after mun closes it", async ()
   assert.match(heard("claudecode")[0], /new session of a chat[\s\S]*You: Two\./);
 });
 
+test("an answer that lands all at once still shows once", async () => {
+  const a = await api("POST", "/api/agents", { keyId: "codex", name: "Quick", model: "gpt-6.2-sol" });
+  fake.set("codex", [[{ text: "Hi." }], [{ think: "Short one." }, { text: "Bye." }]]);
+  await say("Quick", "hi");
+  await until(async () => (await mail("Quick")).at(-1)?.[1] === "Hi.");
+  await idle(a.id);
+  fake.burst(true);
+  await say("Quick", "bye");
+  await until(async () => (await mail("Quick")).length > 1);
+  const got = await idle(a.id);
+  fake.burst(false);
+  assert.deepEqual((await mail("Quick")).map(([, text]) => text), ["Hi.", "Bye."]);
+  assert.ok(got.events.some((e) => e.type === "thinking" && e.text === "Short one."));
+});
+
 test("codex opens a thread with only mun's tools and no way to its own", async () => {
   const t = fake.log("codex").find((x) => x.opened)?.opened;
   assert.equal(t.isolatedDynamicTools, true);
