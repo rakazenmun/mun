@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, execFile, execFileSync } from "node:child_process";
 import * as store from "./store.js";
 import { send } from "./bus.js";
 import { keeper } from "./output.js";
@@ -189,11 +189,18 @@ function limaWhy(since) {
   return bad ? /Description="([^"]+)"/.exec(bad.msg)?.[1] || bad.msg : "";
 }
 
+const closing = () => new Promise((done) => execFile("pgrep", ["-f", "limactl stop mun$"], (err) => done(!err)));
+
 async function startVm() {
   step = "starting the Linux VM";
   if (execFileSync("sysctl", ["-n", "kern.hv_support"], { encoding: "utf8" }).trim() === "0") throw new Error("This Mac can't run virtual machines, which boxes need. That happens when mun itself runs inside a virtual machine.");
   await getLima();
   step = "starting the Linux VM";
+  // the mun before this one may still be closing the vm and lima says running until it's gone
+  for (let i = 0; i < 240 && (await closing()); i++) {
+    stopper?.signal.throwIfAborted();
+    await new Promise((r) => setTimeout(r, 500));
+  }
   const list = await sh(["list", "--json"], { bin: [limactl()] });
   const vm = list.out.split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l)).find((v) => v.name === "mun");
   if (vm?.status === "Running") return;
