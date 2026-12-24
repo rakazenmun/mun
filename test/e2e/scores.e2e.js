@@ -124,6 +124,9 @@ test("the page passes the accessibility checker and fits every window", async ()
     if (over > 0) bad.push(`${w} wide spills ${over}px`);
   }
   assert.deepEqual(bad, []);
+  await size(480, 400);
+  await page.waitForFunction(() => innerHeight < 420);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight), 0);
   await size(1240, 820);
 });
 
