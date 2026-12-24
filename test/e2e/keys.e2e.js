@@ -154,6 +154,19 @@ test("a shared team shows in red what it can do without asking", async () => {
   await page.keyboard.press("Escape");
 });
 
+test("every permission on an agent's page has a label", async () => {
+  const allow = [["web", "a.com"], ["command", "npm test"], ["open", "b.com"], ["mcp", "gmail · send_mail"], ["plugin", "Notes · save"], ["helper", "new agents"]].map(([kind, target]) => ({ kind, target }));
+  const { project, agents } = await api("POST", "/api/teams", { team: { mun: 1, name: "Labels", agents: [{ name: "Lin", role: "Wait", allow }] }, keyId: "test", model: "mun-test" });
+  await go(`#/agent/${agents[0].id}`);
+  await page.locator("#rules .rule").nth(5).waitFor();
+  assert.deepEqual(await page.locator("#rules .kind").allInnerTexts(), ["Site", "Command", "Open links", "Tool", "Tool", "Helpers"]);
+  await page.locator("#rules").scrollIntoViewIfNeeded();
+  await snap("rule-labels");
+  await go("#/agents");
+  await api("DELETE", `/api/projects/${project}`);
+  await api("PATCH", "/api/projects/main", { current: true });
+});
+
 test("Tab shows where it is on every page", async () => {
   const bad = [];
   await page.evaluate(() => {
