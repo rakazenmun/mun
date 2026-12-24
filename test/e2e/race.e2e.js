@@ -145,6 +145,7 @@ test("a new race can end with none of them kept", async () => {
 });
 
 test("a test command shows which copy passes, with its output one press away", async () => {
+  fs.writeFileSync(path.join(work, "package.json"), JSON.stringify({ name: "report", version: "1.0.0", scripts: { test: "node check.js" } }));
   fs.writeFileSync(path.join(work, "check.js"), "const s = require('fs').readFileSync('report.py', 'utf8');\nif (!s.includes('%Y-%m-%d')) throw new Error('the date is still ' + s.match(/%\\S+/)[0].slice(0, 8));\nconsole.log('dates look right');\n");
   mock.queue.by.Ada = [[{ tool: "write_file", input: { path: "report.py", content: ada } }], [{ tool: "send_message", input: { to: "user", text: "Fixed the format in `report.py`." } }]];
   mock.queue.by.Bo = [[{ tool: "write_file", input: { path: "report.py", content: old.replace("%d-%m-%y", "%d-%m-%Y") } }], [{ tool: "send_message", input: { to: "user", text: "The year has four digits now." } }]];
@@ -153,13 +154,13 @@ test("a test command shows which copy passes, with its output one press away", a
   await form.locator('[name="job"]').fill("Fix the date bug in report.py");
   await form.locator('[name="spot"]').selectOption("");
   await form.locator('[name="folder"]').fill(work);
-  await form.locator('[name="test"]').fill("node check.js");
+  await form.locator('[name="test"]').fill("npm test");
   await snap("race-6-test-form");
   await form.locator(".btn.blue").click();
   const ask = page.frameLocator("#ask").locator(".sheet");
   await ask.locator("h2", { hasText: "has a copy ready to test" }).waitFor();
   assert.match(await ask.innerText(), /Your test runs the code (Ada|Bo) just wrote/);
-  assert.match(await ask.innerText(), /node check\.js/);
+  assert.match(await ask.innerText(), /npm test/);
   await page.waitForTimeout(400);
   await snap("race-7-test-ask");
   const first = await ask.locator("h2").innerText();
