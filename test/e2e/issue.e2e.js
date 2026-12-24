@@ -151,7 +151,8 @@ test("code that is behind GitHub is said first, and Start Anyway goes on", async
   await sheet.locator('[name="link"]').fill("me/report#12");
   await sheet.getByRole("button", { name: "Continue" }).click();
   await sheet.locator('[name="folder"]').waitFor();
-  assert.equal(await sheet.locator('[name="folder"]').inputValue(), work);
+  const real = fs.realpathSync.native;
+  assert.equal(real(await sheet.locator('[name="folder"]').inputValue()), real(work));
   await sheet.getByRole("button", { name: "Start Agent" }).click();
   await sheet.locator(".err", { hasText: "missing commits" }).waitFor();
   await snap("issue-5-old");
