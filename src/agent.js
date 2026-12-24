@@ -559,7 +559,7 @@ let routing = Promise.resolve();
 
 function warn(project, text) {
   const msg = { id: store.newId(), from: "mun", to: "user", text, hop: 0, at: Date.now(), room: false, project };
-  store.pushChat(msg);
+  safe(() => store.pushChat(msg));
   send({ op: "chat", msg });
 }
 

@@ -29,8 +29,13 @@ export function read(file, fallback) {
 
 export function write(file, text, mode = 0o600) {
   const tmp = file + ".tmp";
-  fs.writeFileSync(tmp, text, { mode });
-  fs.renameSync(tmp, file);
+  try {
+    fs.writeFileSync(tmp, text, { mode });
+    fs.renameSync(tmp, file);
+  } catch (err) {
+    fs.rmSync(tmp, { force: true });
+    throw err;
+  }
 }
 
 // logs only ever grew, and mun reads them whole

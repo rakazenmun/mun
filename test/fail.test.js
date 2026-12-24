@@ -228,6 +228,33 @@ test("a full disk stops the agent with a plain error and nothing crashes", async
   }
 });
 
+test("a disk that fills up in the middle of a job stops the agent, and mun stays open", async () => {
+  const a = await agent(cases.anthropic);
+  const write = fs.writeFileSync;
+  const append = fs.appendFileSync;
+  const full = (fn) => (file, ...rest) => {
+    if (!String(file).startsWith(home)) return fn(file, ...rest);
+    if (String(file).endsWith(".tmp")) fn(file, "half");
+    throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
+  };
+  mock.queue.by[a.name] = [() => {
+    fs.writeFileSync = full(write);
+    fs.appendFileSync = full(append);
+    return [{ tool: "list_files", input: {} }];
+  }];
+  try {
+    await api("POST", "/api/chat", { to: a.name, text: "hey" });
+    const s = await settle(a, 0);
+    assert.equal(s.agent.status, "error");
+    assert.match(last(s).text, /disk is full/);
+  } finally {
+    fs.writeFileSync = write;
+    fs.appendFileSync = append;
+  }
+  assert.ok(!fs.readdirSync(path.join(home, "agents", a.id)).some((f) => f.endsWith(".tmp")));
+  assert.ok(!fs.existsSync(path.join(home, "chat.json.tmp")));
+});
+
 test("a full disk when saving the chat is a plain error", async () => {
   const a = await agent(cases.anthropic);
   const write = fs.writeFileSync;
