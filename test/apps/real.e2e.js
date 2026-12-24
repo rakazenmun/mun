@@ -115,7 +115,7 @@ for (const [id, name] of [["claudecode", "Clo"], ["codex", "Cody"]]) {
     walk((body.input || []).filter((x) => x.tools));
     const mine = names.map((n) => n.replace(/^mcp__mun__/, "")).sort();
     assert.ok(mine.includes("run_command") && mine.includes("send_message"));
-    assert.deepEqual(mine.filter((n) => !["list_files", "read_file", "write_file", "edit_file", "delete_file", "run_command", "fetch_url", "web_search", "open_url", "send_message", "remember", "forget", "list_tasks", "add_task", "update_task", "make_agent"].includes(n)), []);
+    assert.deepEqual(mine.filter((n) => !["list_files", "read_file", "write_file", "edit_file", "delete_file", "run_command", "fetch_url", "web_search", "open_url", "send_message", "remember", "forget", "list_tasks", "add_task", "update_task", "make_agent", "offer_rule"].includes(n)), []);
   });
 
   test(`${id}: takes a message mid-turn, stops, and goes on`, { skip }, async () => {
