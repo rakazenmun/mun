@@ -16,7 +16,7 @@ export const host = { darwin: "Host commands run in sh on macOS, where Python is
 export const tools = [
   {
     name: "list_files",
-    description: "List files and folders. Leave path out to list your own folder.",
+    description: "List files and folders. Leave path out to list your own folder. Folders marked (folded) hold installed or built files, so list one by its path to look inside.",
     params: { type: "object", properties: { path: { type: "string" }, reason: { type: "string" } } },
   },
   {
@@ -235,8 +235,9 @@ function walk(dir, base, depth, out, fold) {
   for (const it of items.sort((a, b) => a.name.localeCompare(b.name))) {
     if (heavy.has(it.name)) continue;
     const rel = base ? `${base}/${it.name}` : it.name;
-    out.push(it.isDirectory() ? rel + "/" : rel);
-    if (it.isDirectory() && depth > 0) walk(path.join(dir, it.name), rel, depth - 1, out);
+    const shut = fold && it.isDirectory() && built.has(it.name);
+    out.push(it.isDirectory() ? rel + (shut ? "/ (folded)" : "/") : rel);
+    if (it.isDirectory() && depth > 0 && !shut) walk(path.join(dir, it.name), rel, depth - 1, out, fold);
   }
 }
 
@@ -460,6 +461,20 @@ export function asks(agent, name, input) {
   return ["fetch_url", "open_url", "web_search"].includes(name) || name.startsWith("mcp_");
 }
 
+// a small model got the spaces wrong and read the whole file again to find out
+function near(text, old) {
+  const flat = (s) => s.replace(/\s+/g, " ").trim();
+  const want = old.split("\n").map(flat).filter(Boolean);
+  const lines = text.split("\n");
+  for (let i = 0; want.length && i < lines.length; i++) {
+    let j = i;
+    let k = 0;
+    while (j < lines.length && k < want.length && (!flat(lines[j]) || flat(lines[j]) === want[k])) if (flat(lines[j++])) k++;
+    if (k === want.length && flat(lines[i])) return `Only the spaces or line breaks differ. The file has this at line ${i + 1}, so copy it from here:\n${cut(lines.slice(i, j).join("\n"))}`;
+  }
+  return "Read those lines again and copy the text exactly, spaces and line breaks included.";
+}
+
 function browse(url) {
   const [cmd, args] = process.platform === "darwin" ? ["open", [url]] : process.platform === "win32" ? ["rundll32", ["url.dll,FileProtocolHandler", url]] : ["xdg-open", [url]];
   spawn(cmd, args, { detached: true, stdio: "ignore" }).on("error", () => {}).unref();
@@ -521,7 +536,7 @@ export async function runTool(agent, name, input, ctx) {
     await gate(ctx, spot, input.reason, "list", "list this folder");
     still(spot);
     const out = [];
-    walk(spot.full, "", 3, out);
+    walk(spot.full, "", 3, out, true);
     return { output: out.length ? out.join("\n") : "(empty)", label: spot.show };
   }
 
@@ -558,12 +573,13 @@ export async function runTool(agent, name, input, ctx) {
     const text = grab(spot).toString("utf8");
     if (!input.old) throw new Error("old is empty. Copy the exact text to replace from the file.");
     const hits = text.split(input.old).length - 1;
-    if (!hits) throw new Error(`Couldn't find old in ${spot.show}. Read the file again and copy the text exactly, spaces and line breaks included.`);
+    if (!hits) throw new Error(`Couldn't find old in ${spot.show}. ${near(text, input.old)}`);
     if (hits > 1 && !input.all) throw new Error(`old appears ${hits} times in ${spot.show}. Add nearby lines so it appears once, or set all to true.`);
     const done = track(agent, "edit_file", spot.show, spot.full, spot.show);
     put(spot, input.all ? text.split(input.old).join(input.new) : text.replace(input.old, () => input.new));
     done();
-    return { output: `Changed ${hits > 1 ? `${hits} places` : "1 place"} in ${spot.show}.`, label: spot.show, note: `edit · ${hits > 1 ? `${hits} places` : "1 place"}`, files: true };
+    const line = text.slice(0, text.indexOf(input.old)).split("\n").length;
+    return { output: `Changed ${hits > 1 ? `${hits} places in ${spot.show}` : `1 place in ${spot.show}, line ${line}`}.`, label: spot.show, note: `edit · ${hits > 1 ? `${hits} places` : "1 place"}`, files: true };
   }
 
   if (name === "delete_file") {
