@@ -1,0 +1,71 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { mockServer } from "./mock.js";
+
+const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-race-attack-")));
+const mock = await mockServer();
+process.env.MUN_HOME = path.join(top, ".mun");
+process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
+process.env.MUN_ANTHROPIC_URL = mock.url;
+const { start } = await import("../src/server.js");
+const server = await start({ port: 0 });
+const win = process.platform === "win32";
+
+async function api(method, url, data) {
+  const res = await fetch(`http://localhost:${server.address().port}${url}`, { method, headers: { "x-mun-token": server.token, "content-type": "application/json" }, body: data ? JSON.stringify(data) : undefined });
+  return res.json();
+}
+
+async function until(check) {
+  const end = Date.now() + 15000;
+  while (Date.now() < end) {
+    const out = await check();
+    if (out) return out;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error("timed out");
+}
+
+const key = await api("POST", "/api/keys", { provider: "anthropic", label: "mine", secret: "sk-ant-test-race-1122334455" });
+const add = (name) => api("POST", "/api/agents", { keyId: key.id, name, model: "claude-test" });
+const [ada, bo] = [await add("Ada"), await add("Bo")];
+const find = async (id) => (await api("GET", "/api/state")).races.find((r) => r.id === id);
+const say = [{ tool: "send_message", input: { to: "user", text: "ok" } }];
+const read = (dir, f) => fs.readFileSync(path.join(dir, f), "utf8");
+const put = (dir, f, text) => {
+  fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+  fs.writeFileSync(path.join(dir, f), text);
+};
+
+async function race(name, items, files, count, set) {
+  const dir = path.join(top, name);
+  for (const [f, text] of Object.entries(items)) put(dir, f, text);
+  set?.(dir);
+  mock.queue.by.Ada = [Object.entries(files).map(([f, content]) => ({ tool: "write_file", input: { path: f, content } })), say];
+  mock.queue.by.Bo = [say];
+  const { id } = await api("POST", "/api/races", { job: "x", ids: [ada.id, bo.id], folder: dir });
+  const r = await until(async () => {
+    const x = await find(id);
+    return x.status === "open" && x.lanes.every((l) => l.state === "done" && l.count !== undefined) && x.lanes[0].count === count && x;
+  });
+  return { dir, r, mine: r.lanes[0].folder, keep: () => api("POST", `/api/races/${id}/0/keep`), drop: () => api("POST", `/api/races/${id}/drop`) };
+}
+
+test.after(() => {
+  server.close();
+  mock.server.close();
+  fs.rmSync(top, { recursive: true, force: true });
+});
+
+test("a link waiting in the folder can't send a kept file outside it", { skip: win }, async () => {
+  const out = path.join(top, "outside.txt");
+  fs.writeFileSync(out, "safe\n");
+  const { dir, keep } = await race("half", { "a.txt": "a\n" }, { "a.txt": "ada\n" }, 1, (d) => fs.symlinkSync("../outside.txt", path.join(d, "a.txt.mun-new")));
+  assert.equal((await keep()).status, "kept");
+  assert.equal(fs.readFileSync(out, "utf8"), "safe\n");
+  assert.equal(read(dir, "a.txt"), "ada\n");
+  assert.ok(!fs.lstatSync(path.join(dir, "a.txt")).isSymbolicLink());
+});

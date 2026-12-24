@@ -230,7 +230,8 @@ export function land(id, race, label, items) {
     for (const x of items.filter((x) => x.dir && x.from).sort(short)) fs.mkdirSync(x.path, { recursive: true });
     for (const x of items.filter((x) => !x.dir && x.from)) {
       fs.mkdirSync(path.dirname(x.path), { recursive: true });
-      fs.copyFileSync(x.from, half(x.path));
+      fs.rmSync(half(x.path), { force: true });
+      fs.copyFileSync(x.from, half(x.path), fs.constants.COPYFILE_EXCL);
       fs.renameSync(half(x.path), x.path);
     }
     for (const x of items.filter((x) => x.dir && !x.from).sort(short).reverse()) if (!fs.readdirSync(x.path).length) fs.rmdirSync(x.path);
