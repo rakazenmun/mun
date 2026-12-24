@@ -37,6 +37,12 @@ function plan(history) {
   const url = /https?:\/\/\S+/.exec(text)?.[0];
   const pal = from === "user" && others(history).find((n) => low.includes(n.toLowerCase()));
   if (pal) return { say: `I'll pass this to ${pal}.`, call: ["send_message", { to: pal, text: `The user asked: ${text}` }] };
+  if (/^(never|ask me|don't ask)\b/.test(low)) {
+    const how = low.startsWith("never") ? "never" : low.startsWith("ask") ? "ask" : "go";
+    const command = /`(.+?)`/.exec(text)?.[1];
+    const rule = text.replace(/^(never|ask me( first)? before|don't ask( me)? before) /i, "");
+    return { say: "I'll offer that as a rule.", call: ["offer_rule", { how, rule: rule[0].toUpperCase() + rule.slice(1), ...(command && { kind: "command", target: command }) }] };
+  }
   if (url) return { say: `I'll open ${url}.`, call: ["fetch_url", { url, reason: "The message has a link." }] };
   if (/\b(screen|click)\b/.test(low)) return { say: "I'll click the middle of my screen.", call: ["computer", { action: "click", x: 640, y: 400 }] };
   if (/\b(run|command)\b/.test(low)) return { say: "I'll run a small command.", call: ["run_command", { command: "echo hello from mun", reason: "The message asked for a command." }] };
@@ -63,7 +69,7 @@ export function test() {
     if (last.role === "tool") {
       const r = last.results[0];
       const { from, to } = lastChat(history);
-      p = { call: ["send_message", { to: to === "everyone" ? "everyone" : from, text: r.isError ? `That didn't work: ${r.output.slice(0, 300)}` : `Done. ${r.name} gave back:\n\n\`\`\`\n${r.output.slice(0, 300)}\n\`\`\`` }] };
+      p = { call: ["send_message", { to: to === "everyone" ? "everyone" : from, text: r.name === "offer_rule" && !r.isError ? "There's a card for that above. It's not a rule until you add it." : r.isError ? `That didn't work: ${r.output.slice(0, 300)}` : `Done. ${r.name} gave back:\n\n\`\`\`\n${r.output.slice(0, 300)}\n\`\`\`` }] };
     } else p = plan(history);
     if (p.say) {
       await sleep(80, signal);

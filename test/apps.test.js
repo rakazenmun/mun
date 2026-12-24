@@ -106,6 +106,19 @@ for (const app of ["claudecode", "codex"]) {
     assert.doesNotMatch(heard(app)[0], /write a\.txt/);
   });
 
+  test(`${app}: a new rule reaches a session that's already open, and stops its calls`, async () => {
+    fake.wipe(f);
+    fake.set(f, [[{ tool: "run_command", input: { command: "git push -f", reason: "ship" } }], [{ text: "Stopped." }]]);
+    const rule = await api("POST", "/api/rules", { how: "never", text: "Push to git", agentId: id, kind: "command", target: "git push" });
+    const n = (await open(id)).events.length;
+    await say(name, "push it");
+    const a = await idle(id, n + 2);
+    assert.match(heard(app)[0], /instructions changed[\s\S]*- Never: Push to git/);
+    assert.deepEqual(tools(a).at(-1), ["run_command", "denied"]);
+    assert.match(JSON.stringify(fake.log(f).filter((x) => x.tool).at(-1).res), /The user's rule stops this: Push to git/);
+    await api("DELETE", `/api/rules/${rule.id}`);
+  });
+
   test(`${app}: a file outside its folder asks first, and a deny goes back with its reason`, async () => {
     const out = path.join(home, "..", `mun-out-${process.pid}-${app}.txt`);
     fs.writeFileSync(out, "outside");
