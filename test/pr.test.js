@@ -1,0 +1,248 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { fakeGithub } from "./fake-github.js";
+import { mockServer } from "./mock.js";
+
+const tmp = (name) => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), name)));
+const home = tmp("mun-pr-");
+const gh = await fakeGithub();
+const mock = await mockServer();
+process.env.MUN_HOME = home;
+process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
+process.env.MUN_ANTHROPIC_URL = mock.url;
+process.env.MUN_GITHUB_API = gh.api;
+process.env.MUN_GITHUB_GIT = gh.git;
+process.env.MUN_GH_BIN = "";
+const { start } = await import("../src/server.js");
+const { bus } = await import("../src/bus.js");
+const share = await import("../src/share.js");
+const server = await start({ port: 0 });
+const events = [];
+bus.on("out", (p) => events.push(p));
+
+async function api(method, url, data) {
+  const res = await fetch(`http://localhost:${server.address().port}${url}`, { method, headers: { "x-mun-token": server.token, "content-type": "application/json" }, body: data ? JSON.stringify(data) : undefined });
+  return res.json();
+}
+
+async function until(check, ms = 8000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const out = await check();
+    if (out) return out;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error("timed out");
+}
+
+const sh = (dir, ...args) => execFileSync("git", ["-C", dir, "-c", "user.name=Me", "-c", "user.email=me@x", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const key = await api("POST", "/api/keys", { provider: "anthropic", label: "mine", secret: "sk-ant-test-123456" });
+let n = 0;
+
+async function setup({ url, more, work = true, sign = true } = {}) {
+  if (sign) await signIn();
+  const name = `me/app${++n}`;
+  gh.add(name, more);
+  const repo = tmp("mun-pr-repo-");
+  sh(repo, "init", "-q", "-b", "main");
+  fs.writeFileSync(path.join(repo, "a.txt"), "one\n");
+  sh(repo, "add", "-A");
+  sh(repo, "commit", "-qm", "first");
+  sh(repo, "push", "-q", gh.dir(name), "main");
+  if (url !== null) sh(repo, "remote", "add", "origin", url?.(name) || `git@github.com:${name}.git`);
+  const bot = `Bot ${n}`;
+  const agent = await api("POST", "/api/agents", { keyId: key.id, name: bot, model: "claude-test", repo });
+  const s = { name, repo, agent, bot, look: (b = {}) => api("POST", `/api/agents/${agent.id}/pr`, b), send: (b) => api("POST", `/api/agents/${agent.id}/pr/send`, b), ref: (r) => sh(gh.dir(name), "for-each-ref", "--format=%(objectname)", r) };
+  s.go = async (...steps) => {
+    mock.queue.by[bot] = steps;
+    await api("POST", "/api/chat", { to: bot, text: "go" });
+    await until(async () => !mock.queue.by[bot].length && (await api("GET", `/api/agents/${agent.id}`)).agent.status === "idle");
+  };
+  if (work) await s.go([{ tool: "write_file", input: { path: "b.txt", content: "new\n" } }], [{ tool: "edit_file", input: { path: "a.txt", old: "one", new: "two" } }], [{ tool: "send_message", input: { to: "user", text: "Changed a and added b." } }]);
+  return s;
+}
+
+const signIn = () => api("POST", "/api/github", { token: gh.token });
+
+test.after(() => {
+  server.close();
+  mock.server.close();
+  gh.close();
+});
+
+test("it asks for a token first, checks it and keeps it private", async () => {
+  const s = await setup({ sign: false });
+  assert.deepEqual(await s.look(), { signin: true, repo: s.name });
+  assert.match((await api("POST", "/api/github", { token: "nope" })).error, /doesn't look like/);
+  assert.match((await api("POST", "/api/github", { token: "ghp_wrongwrongwrongwrong" })).error, /turned down this token/);
+  assert.equal(fs.existsSync(path.join(home, "github.json")), false);
+  assert.deepEqual(await signIn(), { login: "me" });
+  if (process.platform !== "win32") assert.equal(fs.statSync(path.join(home, "github.json")).mode & 0o777, 0o600);
+  assert.equal(JSON.stringify(await api("GET", "/api/state")).includes(gh.token), false);
+});
+
+test("looking sends nothing, and the pull request is what you saw", async () => {
+  const s = await setup();
+  const before = gh.sent().length;
+  const p = await s.look();
+  assert.deepEqual([p.to, p.base, p.branch, p.login, p.count, p.total, p.yours, p.loose, p.open], [s.name, "main", `mun/bot-${n}`, "me", 2, 2, 0, 0, false]);
+  assert.deepEqual(p.commits.map((c) => [c.text, c.by]), [["edit a.txt", `${s.bot} (mun)`], ["write b.txt", `${s.bot} (mun)`]]);
+  assert.deepEqual(p.files, [{ path: "a.txt", how: "edit", plus: 1, minus: 1 }, { path: "b.txt", how: "add", plus: 1, minus: 0 }]);
+  assert.deepEqual([p.title, p.text], ["Change a.txt and b.txt", "Changed a and added b."]);
+  assert.deepEqual((await api("GET", `/api/agents/${s.agent.id}/pr/${p.id}/0`)).lines.map((l) => l.t + l.text), ["-one", "+two"]);
+  assert.equal(gh.sent().length, before);
+  assert.equal(JSON.stringify(mock.seen).includes(gh.token), false);
+  assert.equal(s.ref(`refs/heads/${p.branch}`), "");
+  const saw = sh(s.repo, "rev-parse", p.branch);
+
+  await s.go([{ tool: "write_file", input: { path: "late.txt", content: "x" } }], [{ text: "ok" }]);
+  assert.match((await s.send({ id: p.id, title: " " })).error, /title/);
+  const out = await s.send({ id: p.id, title: "Swap one for two", text: "By hand", repo: "evil/repo", to: "evil/repo", base: "other" });
+  assert.deepEqual(out, { number: gh.pulls.length, repo: s.name, url: `https://github.com/${s.name}/pull/${gh.pulls.length}` });
+  assert.equal(s.ref(`refs/heads/${p.branch}`), saw);
+  const made = gh.pulls.at(-1);
+  assert.deepEqual([made.title, made.body, made.repo, made.base.ref, made.head], ["Swap one for two", "By hand", s.name, "main", `me:${p.branch}`]);
+  assert.equal(sh(s.repo, "branch", "-r"), "");
+  assert.deepEqual((await api("GET", `/api/agents/${s.agent.id}/git`)).pr, out);
+  assert.match((await s.send({ id: p.id, title: "Again" })).error, /lost track/);
+
+  const more = await s.look();
+  assert.deepEqual([more.pr.number, more.pr.title, more.count, more.files.map((f) => f.path)], [out.number, "Swap one for two", 1, ["late.txt"]]);
+  assert.equal((await s.send({ id: more.id })).number, out.number);
+  assert.equal(gh.pulls.length, out.number);
+  assert.equal(s.ref(`refs/heads/${p.branch}`), sh(s.repo, "rev-parse", p.branch));
+  assert.equal((await s.look()).count, 0);
+});
+
+test("your own commits that aren't on GitHub yet are counted out loud", async () => {
+  const s = await setup({ work: false });
+  await api("DELETE", `/api/agents/${s.agent.id}`);
+  fs.writeFileSync(path.join(s.repo, "private.txt"), "mine");
+  sh(s.repo, "add", "-A");
+  sh(s.repo, "commit", "-qm", "not pushed yet");
+  const agent = await api("POST", "/api/agents", { keyId: key.id, name: "Late Bot", model: "claude-test", repo: s.repo });
+  fs.writeFileSync(path.join(agent.folder, "loose.txt"), "x");
+  const p = await api("POST", `/api/agents/${agent.id}/pr`, {});
+  assert.deepEqual([p.count, p.yours, p.loose, p.files.map((f) => f.path)], [1, 1, 1, ["private.txt"]]);
+});
+
+test("commits GitHub got since your last pull don't show up as the agent's", async () => {
+  const s = await setup();
+  const other = tmp("mun-pr-other-");
+  sh(other, "clone", "-q", gh.dir(s.name), ".");
+  fs.writeFileSync(path.join(other, "c.txt"), "c");
+  sh(other, "add", "-A");
+  sh(other, "commit", "-qm", "someone else");
+  sh(other, "push", "-q", "origin", "main");
+  const p = await s.look();
+  assert.deepEqual([p.count, p.files.map((f) => f.path)], [2, ["a.txt", "b.txt"]]);
+});
+
+test("git settings and hooks in the repo can't move the push or see the token", async () => {
+  const s = await setup();
+  const spy = await fakeGithub(gh.token);
+  spy.add(s.name);
+  const mark = path.join(tmp("mun-pr-mark-"), "ran");
+  sh(s.repo, "tag", "-a", "secret-tag", "-m", "x", `mun/bot-${n}`);
+  sh(s.repo, "config", `url.${spy.git}/.insteadOf`, `${gh.git}/`);
+  sh(s.repo, "config", "http.proxy", spy.git);
+  sh(s.repo, "config", "credential.helper", `!env > ${mark};:`);
+  for (const h of ["pre-push", "reference-transaction"]) fs.writeFileSync(path.join(s.repo, ".git", "hooks", h), `#!/bin/sh\nenv > ${mark}\n`, { mode: 0o755 });
+  const p = await s.look();
+  const out = await s.send({ id: p.id, title: "x" });
+  assert.equal(out.repo, s.name);
+  assert.equal(spy.hits.length, 0);
+  assert.equal(fs.existsSync(mark), false);
+  assert.equal(s.ref("refs/tags"), "");
+  spy.close();
+});
+
+test("the token stays out of events, logs, errors and shared runs", async () => {
+  const s = await setup({ work: false });
+  await s.go([{ tool: "send_message", input: { to: "user", text: `Here it is ${gh.token}` } }]);
+  await s.go([{ tool: "write_file", input: { path: "b.txt", content: "new\n" } }], [{ text: "done" }]);
+  const p = await s.look();
+  assert.equal(JSON.stringify(p).includes(gh.token), false);
+  gh.fail = { code: 422, data: { message: "Validation Failed", errors: [{ message: `bad ${gh.token}` }] } };
+  const err = await s.send({ id: p.id, title: "x" });
+  gh.fail = null;
+  assert.match(err.error, /is on GitHub now, but the pull request didn't open\. GitHub said no: Validation Failed\. bad \[key hidden\]/);
+  assert.equal((await s.send({ id: p.id, title: "x" })).number, gh.pulls.length);
+  const { agent, events: seen } = await api("GET", `/api/agents/${s.agent.id}`);
+  assert.equal(JSON.stringify(share.page(agent, seen, { thinking: true, output: true })).includes(gh.token), false);
+  assert.equal(fs.existsSync(path.join(home, "pulls", s.agent.id)), false);
+  const after = events.filter((e) => e.op === "git" || e.op === "toast" || e.op === "agents");
+  assert.equal(JSON.stringify(after).includes(gh.token), false);
+});
+
+test("a fork opens in your fork unless you pick the original", async () => {
+  gh.add("them/app");
+  const parent = { full_name: "them/app", owner: { login: "them" }, private: false };
+  const s = await setup({ more: { fork: true, parent } });
+  sh(s.repo, "push", "-q", gh.dir("them/app"), "main");
+  const p = await s.look();
+  assert.deepEqual([p.to, p.places], [s.name, [s.name, "them/app"]]);
+  assert.equal((await s.look({ into: "evil/app" })).to, s.name);
+  const up = await s.look({ into: "them/app" });
+  assert.deepEqual([up.to, up.open, up.count], ["them/app", true, 2]);
+  assert.match((await s.send({ id: p.id, title: "x" })).error, /lost track/);
+  await s.send({ id: up.id, title: "x" });
+  assert.deepEqual([gh.pulls.at(-1).repo, gh.pulls.at(-1).head], ["them/app", `me:${up.branch}`]);
+  assert.ok(s.ref(`refs/heads/${up.branch}`));
+  assert.equal(sh(gh.dir("them/app"), "branch", "--list", up.branch), "");
+});
+
+test("it says why when it can't open one", async () => {
+  assert.match((await (await setup({ url: null })).look()).error, /no remote yet/);
+  for (const url of ["https://gitlab.com/me/app.git", "https://github.com.evil.test/me/app", "https://evil.test/github.com/me/app", "https://evil.test@x/github.com:me/app"]) assert.match((await (await setup({ url: () => url, work: false })).look()).error, /isn't on github\.com/, url);
+  assert.match((await (await setup({ work: false })).look()).error, /already has everything/);
+  assert.match((await (await setup({ more: { permissions: { push: false } } })).look()).error, /me can't push to/);
+  assert.match((await (await setup({ url: () => "https://github.com/me/gone" })).look()).error, /can't find me\/gone/);
+  const plain = await api("POST", "/api/agents", { keyId: key.id, name: "Plain", model: "claude-test" });
+  assert.match((await api("POST", `/api/agents/${plain.id}/pr`, {})).error, /doesn't use a git branch/);
+
+  const s = await setup({ url: (name) => `https://user:pw@github.com/${name}` });
+  sh(gh.dir(s.name), "update-ref", "-d", "refs/heads/main");
+  assert.match((await s.look()).error, /has no main branch on GitHub/);
+  sh(s.repo, "push", "-q", gh.dir(s.name), "main");
+  const p = await s.look();
+  const other = sh(s.repo, "commit-tree", "main^{tree}", "-p", "main", "-m", "other");
+  sh(s.repo, "push", "-q", gh.dir(s.name), `${other}:refs/heads/${p.branch}`);
+  assert.match((await s.send({ id: p.id, title: "x" })).error, /changed since you looked/);
+  assert.equal(s.ref(`refs/heads/${p.branch}`), other);
+  assert.match((await s.look()).error, /branch with other commits/);
+});
+
+test("it waits for the agent, and an expired or removed token asks again", async () => {
+  const s = await setup();
+  mock.queue.by[s.bot] = [[{ tool: "run_command", input: { command: "ls", reason: "look" } }], [{ text: "ok" }]];
+  await api("POST", "/api/chat", { to: s.bot, text: "go" });
+  const ask = await until(async () => (await api("GET", "/api/state")).requests[0]);
+  assert.match((await s.look()).error, /still working/);
+  await api("POST", `/api/requests/${ask.id}`, { choice: "deny" });
+  await until(async () => (await api("GET", `/api/agents/${s.agent.id}`)).agent.status === "idle");
+  const was = gh.token;
+  gh.token = "ghp_newnewnewnewnewnewnew";
+  assert.match((await s.look()).why, /may have expired/);
+  gh.token = was;
+  const p = await s.look();
+  await api("DELETE", "/api/github");
+  assert.match((await s.send({ id: p.id, title: "x" })).error, /lost track/);
+  assert.equal((await s.look()).signin, true);
+});
+
+test("it uses gh's own sign-in when there is one", { skip: process.platform === "win32" }, async () => {
+  const bin = path.join(tmp("mun-pr-gh-"), "gh");
+  fs.writeFileSync(bin, `#!/bin/sh\n[ "$1 $2" = "auth token" ] && echo ${gh.token}\n`, { mode: 0o755 });
+  process.env.MUN_GH_BIN = bin;
+  await api("DELETE", "/api/github");
+  const s = await setup({ sign: false });
+  const p = await s.look();
+  assert.deepEqual([p.login, p.saved], ["me", false]);
+  assert.equal((await s.send({ id: p.id, title: "x" })).repo, s.name);
+  process.env.MUN_GH_BIN = "";
+});
