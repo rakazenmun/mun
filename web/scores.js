@@ -67,7 +67,7 @@ function pageParts(s, h) {
 }
 
 const rules = (few) => [
-  ["Job", "One time an agent worked, from your message until it stopped, if it changed files. Answers that change nothing don't count."],
+  ["Job", "One time an agent worked, from your message until it stopped. It counts if files changed, or if it had a race or a test to finish."],
   ["Kept", "You didn't undo any of it. On a git branch, you merged it or sent a pull request. mun can't see edits you make by hand."],
   ["Stopped", "A job you stopped, or that hit an error, only counts if you undid it."],
   ["Tests passed", "Your test command, run by mun once the agent was done."],
