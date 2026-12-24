@@ -67,7 +67,10 @@ test.after(async () => {
   cloud.close();
   server.close();
   await new Promise((r) => setTimeout(r, 1500));
-  fs.rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+  // windows keeps codex's own plugin download busy after codex closes
+  try {
+    fs.rmSync(base, { recursive: true, force: true });
+  } catch {}
 });
 
 for (const [id, name] of [["claudecode", "Clo"], ["codex", "Cody"]]) {
