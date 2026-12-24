@@ -164,6 +164,7 @@ const fickle = new Set(["version", "log", "at", "error", "models", "memory", "la
 async function look(it) {
   const s = await it.api("GET", "/api/state");
   const out = Object.fromEntries(["keys", "agents", "chat", "projects", "project", "tasks", "templates", "settings", "plugins", "mcp", "debates", "bridge"].map((k) => [k, s[k]]));
+  out.keys = s.keys.filter((k) => !k.app);
   out.details = {};
   for (const a of s.agents) {
     const { events, files, rules, spend, notes, schedules, triggers } = await it.api("GET", `/api/agents/${a.id}`);
