@@ -357,7 +357,7 @@ function taskSheet() {
 
 // live view
 const verb = (name) => verbs[name] || (/^mcp_/.test(name) ? "tool" : name);
-const verbs = { list_files: "list", read_file: "read", write_file: "write", edit_file: "edit", delete_file: "delete", run_command: "run", fetch_url: "fetch", web_search: "search", make_agent: "make", open_url: "open", send_message: "message", remember: "remember", forget: "forget", show_plan: "plan" };
+const verbs = { list_files: "list", read_file: "read", search_files: "search", write_file: "write", edit_file: "edit", delete_file: "delete", run_command: "run", fetch_url: "fetch", web_search: "search", make_agent: "make", open_url: "open", send_message: "message", remember: "remember", forget: "forget", show_plan: "plan" };
 const results = { running: "running", waiting: "waiting on you", done: "done", failed: "failed", denied: "denied" };
 
 function eventHtml(e, me = agentById(app.live?.id)?.name || "") {

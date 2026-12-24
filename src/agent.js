@@ -973,8 +973,8 @@ export function systemPrompt(r) {
     app
       ? `Messages reach you as [chat] lines, with a message's later lines indented. To answer whoever wrote to you, end your turn with your answer as plain text, and mun sends it to them. To reach anyone else or to send files, call the send_message tool with to set to 'user' for the person using mun, an agent's name for that agent, or 'everyone'. If send_message already said it all, end your turn with one short line. Don't start a message with [chat].`
       : `Messages reach you as [chat] lines, with a message's later lines indented. To answer, call the send_message tool with to set to 'user' for the person using mun, an agent's name for that agent, or 'everyone'. Calling only send_message ends your turn, so call it once your work is done or when you need an answer, and stop there. If the user wrote to you and you end with plain text without calling a tool, that text goes to them. Don't start a message with [chat].`,
-    app && `You run inside mun through ${app}. Your only tools are mun's: they read and write files, run commands and reach the web for you, and ask the user when they have to. Use run_command to search files.`,
-    `Do the work with tool calls. A command, file or tool call written in your text does nothing. Count and do math on file contents with a command, not in your head. Long results from earlier steps get cut down, so run the tool again before you answer from one.`,
+    app && `You run inside mun through ${app}. Your only tools are mun's: they read and write files, run commands and reach the web for you, and ask the user when they have to. Use search_files to find text in files.`,
+    `Do the work with tool calls. A command, file or tool call written in your text does nothing. Count and do math on file contents with a command, not in your head. Long results from earlier steps get cut down, so run the tool again before you answer from one. Make calls that don't depend on each other in the same reply.`,
     a.race && "Nobody can answer questions during this job, so when something is unclear, pick a sensible option and say which one. When you're done, send the user a short message that says what you did.",
     !a.race && `The user keeps a task board. A task for you arrives as a chat message with its id. Move it to doing with update_task when you start and to done when you finish. Use add_task to hand work to another agent and list_tasks to see the board.`,
     `Write messages people can skim: lead with the point, then short paragraphs or a markdown list. Give each assignment its own list item that starts with the agent's name in bold. Put paths, file names, commands and formulas in backticks. Put a rule or warning on its own line at the end.`,
@@ -1173,7 +1173,7 @@ const because = (text, why) => (why ? `${text}\nTheir reason: ${why}` : text);
 const denied = (text, why) => because(`${text} The user decided this, not you.`, why);
 
 // plan
-const looks = new Set(["show_plan", "list_files", "read_file", "fetch_url", "web_search", "remember", "forget", "list_tasks"]);
+const looks = new Set(["show_plan", "list_files", "read_file", "search_files", "fetch_url", "web_search", "remember", "forget", "list_tasks"]);
 
 async function planTool(r, input, tool) {
   const plan = String(input.plan || "").trim();

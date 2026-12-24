@@ -21,8 +21,13 @@ export const tools = [
   },
   {
     name: "read_file",
-    description: "Read a text file. PDF, Word, PowerPoint and Excel files come back as their text.",
-    params: { type: "object", properties: { path: { type: "string" }, reason: { type: "string" } }, required: ["path"] },
+    description: "Read a text file. PDF, Word, PowerPoint and Excel files come back as their text. from and to are line numbers. A long file comes back as its first lines only unless you give them, so find the spot with search_files first and read just the lines around it.",
+    params: { type: "object", properties: { path: { type: "string" }, from: { type: "number" }, to: { type: "number" }, reason: { type: "string" } }, required: ["path"] },
+  },
+  {
+    name: "search_files",
+    description: "Find text in the files of your folder. Gives the file, line number and line of each match, in any letter case. Put | between texts to find any of them, and .* for anything in between. path narrows it to one file or folder.",
+    params: { type: "object", properties: { query: { type: "string" }, path: { type: "string" } }, required: ["query"] },
   },
   {
     name: "write_file",
@@ -216,7 +221,10 @@ function cut(text) {
   return text.length > LIMIT ? text.slice(0, LIMIT) + `\n[cut, ${text.length - LIMIT} more characters]` : text;
 }
 
-function walk(dir, base, depth, out) {
+const heavy = new Set(["node_modules", ".git"]);
+const built = new Set(["dist", "out", "target", "vendor", "venv", ".venv", "__pycache__", ".next", ".nuxt", ".cache", ".pytest_cache", ".mypy_cache", ".gradle", "coverage", "Pods"]);
+
+function walk(dir, base, depth, out, fold) {
   if (out.length > 400) return;
   let items;
   try {
@@ -225,7 +233,7 @@ function walk(dir, base, depth, out) {
     return;
   }
   for (const it of items.sort((a, b) => a.name.localeCompare(b.name))) {
-    if (it.name === "node_modules" || it.name === ".git") continue;
+    if (heavy.has(it.name)) continue;
     const rel = base ? `${base}/${it.name}` : it.name;
     out.push(it.isDirectory() ? rel + "/" : rel);
     if (it.isDirectory() && depth > 0) walk(path.join(dir, it.name), rel, depth - 1, out);
@@ -236,6 +244,116 @@ export function tree(folder) {
   const out = [];
   walk(folder, "", 4, out);
   return out;
+}
+
+// a fix to one line read a 50,000 character file whole and it rode along on every later call
+const WHOLE = 24000;
+const START = 10000;
+
+export function part(text, from, to) {
+  const asked = from > 0 || to > 0;
+  if (!asked && text.length <= WHOLE) return text;
+  const lines = text.split("\n");
+  const a = Math.max(1, Math.floor(from) || 1);
+  if (a > lines.length) throw new Error(`from is past the end. The file has ${lines.length} lines.`);
+  const b = Math.min(lines.length, Math.max(a, Math.floor(to) || lines.length));
+  const most = asked ? LIMIT : START;
+  let end = a;
+  let size = lines[a - 1].length;
+  while (end < b && size + lines[end].length < most) size += lines[end++].length + 1;
+  const body = lines.slice(a - 1, end).join("\n");
+  const shown = body.length > most ? `${body.slice(0, most)}\n[cut, ${body.length - most} more characters in this line]` : body;
+  if (a === 1 && end === lines.length) return shown;
+  return `[lines ${a} to ${end} of ${lines.length}${end < b ? ". Find the rest with search_files, or read more with from and to" : ""}]\n${shown}`;
+}
+
+// search
+const FOUND = 60;
+const EACH = 15;
+const noise = /(^package-lock\.json|^yarn\.lock|^pnpm-lock\.yaml|\.min\.(js|css)|\.map)$/;
+
+// a pattern from a model could hang mun so this only looks for pieces of text in order
+function finder(query) {
+  const low = query.toLowerCase();
+  const any = low.split("|").map((s) => s.split(/\.[*+]\??|\\[swbd][*+]?/).map((p) => p.replace(/^\^|\$$/g, "").replace(/\\(.)/g, "$1").trim()).filter(Boolean)).filter((l) => l.length);
+  const loose = (line) => {
+    for (const list of any) {
+      let at = -1;
+      let i = 0;
+      for (const p of list) {
+        i = line.indexOf(p, i);
+        if (i < 0) break;
+        if (at < 0) at = i;
+        i += p.length;
+      }
+      if (i >= 0) return at;
+    }
+    return -1;
+  };
+  return [(line) => line.indexOf(low), loose];
+}
+
+async function search(spot, query, signal) {
+  const mine = real(home);
+  const files = [];
+  const add = (dir, rel) => {
+    let items = [];
+    try {
+      items = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {}
+    for (const it of items.sort((a, b) => a.name.localeCompare(b.name))) {
+      const full = path.join(dir, it.name);
+      const show = rel ? `${rel}/${it.name}` : it.name;
+      if (it.isDirectory() && !heavy.has(it.name) && !built.has(it.name) && full !== mine && files.length < 20000) add(full, show);
+      else if (it.isFile() && !noise.test(it.name)) files.push({ full, show });
+    }
+  };
+  still(spot);
+  const base = spot.show === "." ? "" : spot.show.split(path.sep).join("/");
+  if (fs.statSync(spot.full).isDirectory()) add(spot.full, base);
+  else files.push({ full: spot.full, show: base });
+  const tests = finder(query);
+  const hits = tests.map(() => []);
+  const end = Date.now() + 20000;
+  let early = false;
+  for (const [n, f] of files.entries()) {
+    if (n % 50 === 49) await new Promise((go) => setImmediate(go));
+    if (signal?.aborted || Date.now() > end) {
+      early = true;
+      break;
+    }
+    let data;
+    try {
+      if (fs.lstatSync(f.full).size > 2e6) continue;
+      data = grab(f);
+    } catch {
+      continue;
+    }
+    if (data.subarray(0, 8000).includes(0)) continue;
+    const lines = data.toString("utf8").split("\n");
+    tests.forEach((fits, k) => {
+      if (k && hits[0].length) return;
+      const got = [];
+      lines.forEach((l, i) => {
+        const at = fits(l.toLowerCase());
+        if (at >= 0) got.push([i + 1, l.length > 200 ? l.slice(Math.max(0, at - 60), Math.max(0, at - 60) + 200) + "…" : l.trim()]);
+      });
+      if (got.length) hits[k].push({ show: f.show, got });
+    });
+  }
+  const list = hits.find((h) => h.length) || [];
+  const all = list.reduce((n, f) => n + f.got.length, 0);
+  let left = FOUND;
+  const out = [];
+  for (const f of list) {
+    if (left <= 0) break;
+    const some = f.got.slice(0, Math.min(EACH, left));
+    left -= some.length;
+    out.push(`${f.show}\n${some.map(([n, l]) => `${n}: ${l}`).join("\n")}${f.got.length > some.length ? `\n(${f.got.length - some.length} more in this file)` : ""}`);
+  }
+  const shown = FOUND - left;
+  const head = [shown < all && `[${all} lines match and this shows ${shown}. Search for something longer or give a path.]`, early && "[The search stopped early because it took too long. Give a path.]"].filter(Boolean);
+  return { all, text: [...head, ...out].join("\n") || "No line has that. This looks for plain text, so try a shorter piece of it." };
 }
 
 // commands outlive a crash because they run in their own group so mun kills them next time it opens
@@ -410,7 +528,16 @@ export async function runTool(agent, name, input, ctx) {
   if (name === "read_file") {
     const spot = resolve(folder, input.path);
     await gate(ctx, spot, input.reason, "read", "read this file");
-    return { output: cut(docs.isDoc(spot.full) ? await docs.text(spot.full, grab(spot)) : grab(spot).toString("utf8")), label: spot.show };
+    const text = docs.isDoc(spot.full) ? await docs.text(spot.full, grab(spot)) : grab(spot).toString("utf8");
+    return { output: part(text, Number(input.from), Number(input.to)), label: spot.show };
+  }
+
+  if (name === "search_files") {
+    if (!input.query.trim()) throw new Error("search_files needs some text to look for.");
+    const spot = resolve(folder, input.path);
+    if (!spot.inside) throw new Error("search_files only looks in your own folder. Use run_command to search anywhere else.");
+    const { all, text } = await search(spot, input.query.trim(), ctx.signal);
+    return { output: text, label: input.query, note: `${all} line${all === 1 ? "" : "s"}` };
   }
 
   if (name === "write_file") {
