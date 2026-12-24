@@ -340,7 +340,7 @@ function tight(r, next) {
 }
 
 async function turn(r, key, models, sent, wait = () => {}) {
-  await provider(key).warm?.();
+  if (chats.includes(key.provider)) await provider(key).warm();
   const last = r.calls.findLast((c) => c.kind === "step");
   const guess = { input: Math.max(tokens(sent, 0).input, last?.input || 0), output: last?.output || 1000 };
   const call = { cost: Math.max(...models.map((m) => cost(bill(key), m, guess))) };
