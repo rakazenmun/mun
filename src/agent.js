@@ -4,7 +4,7 @@ import * as store from "./store.js";
 import * as broker from "./broker.js";
 import * as asks from "./asks.js";
 import { send, clean } from "./bus.js";
-import { tools, runTool, pack, endLeft } from "./tools.js";
+import { tools, runTool, pack, endLeft, host } from "./tools.js";
 import { provider, chats } from "./providers/index.js";
 import * as plugins from "./plugins.js";
 import { explain, disk } from "./errors.js";
