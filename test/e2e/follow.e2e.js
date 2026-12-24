@@ -181,7 +181,8 @@ test("commits from someone else come in on the press", async () => {
   await sheet.locator(".diff .add", { hasText: "Year first" }).waitFor();
   await looks("follow-5-get");
   await sheet.locator(".btn.blue", { hasText: "Get 1 Commit" }).click();
-  await sheet.waitFor({ state: "hidden" });
+  await page.waitForFunction(() => document.querySelector("#sheet").hidden || !document.querySelector("#sheet .err")?.hidden);
+  assert.equal(await page.evaluate(() => document.querySelector("#sheet .err")?.textContent), undefined);
   await page.locator("#git", { hasNotText: "that aren't here" }).waitFor();
   assert.equal(tip(), git(other, "rev-parse", "HEAD"));
   gh.pulls[0].state = "closed";

@@ -277,6 +277,7 @@ export async function coming(agent) {
     throw new Error(`${branch} on GitHub has nothing in common with the one here, so mun can't put them together.`);
   });
   const files = await changes(dir, start, sha);
+  await git(dir, ["bundle", "create", "-q", path.join(dir, "new.bundle"), "refs/there", "--not", mine]);
   const id = store.newId();
   looks.set(agent.id, { id, dir, sha, start, files });
   return { id, count, branch, commits: await commitsIn(dir, sha, mine), files: files.slice(0, 200), total: files.length };
@@ -285,6 +286,6 @@ export async function coming(agent) {
 export async function take(agent, id) {
   const p = looks.get(agent.id);
   if (p?.id !== id || p.own) throw new Error(lost);
-  await join(agent, p.dir, p.sha);
+  await join(agent, path.join(p.dir, "new.bundle"), p.sha);
   forget(agent.id);
 }
