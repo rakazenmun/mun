@@ -212,13 +212,26 @@ test("5.6 Fullscreen, then Esc and Exit Fullscreen leave it", { timeout: 60000 }
   const full = () => page.evaluate(() => !!document.fullscreenElement);
   const win = () => app().evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isFullScreen());
   await page.evaluate(() => document.addEventListener("keydown", (e) => (window.keys = [...(window.keys || []), e.key])));
+  await app().evaluate(({ BrowserWindow }) => {
+    globalThis.moves = [];
+    const at = Date.now();
+    for (const e of ["enter-full-screen", "leave-full-screen", "enter-html-full-screen", "leave-html-full-screen"]) BrowserWindow.getAllWindows()[0].on(e, () => globalThis.moves.push(`${e} ${Date.now() - at}ms`));
+  });
+  const moves = () => app().evaluate(() => globalThis.moves.join(", "));
   await page.locator('main [data-act="full"]').click();
   await until(full);
   await page.waitForTimeout(1500);
+  it.note(`before Esc: ${await moves()}`);
   it.note(`fullscreen on: page ${await full()} window ${await win()}`);
   await page.keyboard.press("Escape");
   const left = await until(async () => !(await full()), 10000).catch(() => false);
   it.note(`after Esc: page ${await full()} window ${await win()} keys ${await page.evaluate(() => window.keys)}`);
+  it.note(`moves: ${await moves()}`);
+  if (!left) {
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(3000);
+    it.note(`after a second Esc: page ${await full()} window ${await win()}`);
+  }
   assert.ok(left);
   await until(async () => !(await win()), 10000);
   await page.waitForTimeout(1500);
