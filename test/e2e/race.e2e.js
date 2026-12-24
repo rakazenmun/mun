@@ -144,6 +144,61 @@ test("a new race can end with none of them kept", async () => {
   await page.locator("#race-line", { hasText: "You kept none of them" }).waitFor();
 });
 
+test("a test command shows which copy passes, with its output one press away", async () => {
+  fs.writeFileSync(path.join(work, "check.js"), "const s = require('fs').readFileSync('report.py', 'utf8');\nif (!s.includes('%Y-%m-%d')) throw new Error('the date is still ' + s.match(/%\\S+/)[0].slice(0, 8));\nconsole.log('dates look right');\n");
+  mock.queue.by.Ada = [[{ tool: "write_file", input: { path: "report.py", content: ada } }], [{ tool: "send_message", input: { to: "user", text: "Fixed the format in `report.py`." } }]];
+  mock.queue.by.Bo = [[{ tool: "write_file", input: { path: "report.py", content: old.replace("%d-%m-%y", "%d-%m-%Y") } }], [{ tool: "send_message", input: { to: "user", text: "The year has four digits now." } }]];
+  await page.locator('[data-act="race-new"]').click();
+  const form = page.locator('form[data-form="race"]');
+  await form.locator('[name="job"]').fill("Fix the date bug in report.py");
+  await form.locator('[name="spot"]').selectOption("");
+  await form.locator('[name="folder"]').fill(work);
+  await form.locator('[name="test"]').fill("node check.js");
+  await snap("race-6-test-form");
+  await form.locator(".btn.blue").click();
+  const ask = page.frameLocator("#ask").locator(".sheet");
+  await ask.locator("h2", { hasText: "has a copy ready to test" }).waitFor();
+  assert.match(await ask.innerText(), /Your test runs the code (Ada|Bo) just wrote/);
+  assert.match(await ask.innerText(), /node check\.js/);
+  await page.waitForTimeout(400);
+  await snap("race-7-test-ask");
+  const first = await ask.locator("h2").innerText();
+  await ask.locator('[data-c="deny"]').click({ delay: 600 });
+  await ask.locator("h2", { hasText: first.startsWith("Ada") ? "Bo has" : "Ada has" }).waitFor();
+  await ask.locator('[data-c="always"]').click({ delay: 600 });
+  const no = first.startsWith("Ada") ? 0 : 1;
+  await lane(no).locator(".lane-test", { hasText: "Not allowed" }).waitFor();
+  await lane(no).locator('[data-act="race-test"]', { hasText: "Run Test" }).click();
+  await ask.locator('[data-c="once"]').click({ delay: 600 });
+  await lane(0).locator(".lane-test .pass", { hasText: "Passed" }).waitFor();
+  await lane(1).locator(".lane-test .fail", { hasText: "Failed" }).waitFor();
+  assert.match(await page.locator("#race-line").innerText(), /Pick the one to keep/);
+  await lane(1).locator(".lane-test summary").click();
+  await lane(1).locator(".lane-test pre", { hasText: "the date is still" }).waitFor();
+  await lane(0).locator(".lane-test summary").click();
+  await lane(0).locator(".lane-test pre", { hasText: "dates look right" }).waitFor();
+  await snap("race-8-tested");
+  for (const [w, h, name] of [[900, 700, "race-9-tested-small"], [1280, 820, "race-10-tested-wide"]]) {
+    await app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setSize(w, h), [w, h]);
+    await page.waitForFunction((w) => innerWidth <= w && innerWidth > w - 40, w);
+    const wide = await page.evaluate(() => document.getElementById("main").scrollWidth - document.getElementById("main").clientWidth);
+    assert.ok(wide <= 1, `the page is ${wide}px too wide`);
+    await snap(name);
+  }
+  await page.emulateMedia({ colorScheme: "dark" });
+  await snap("race-12-tested-dark");
+  await page.emulateMedia({ colorScheme: "light" });
+  await lane(0).locator(".lane-test summary").click();
+  assert.equal(await lane(0).locator(".lane-test pre").count(), 0);
+  await lane(0).locator('[data-act="race-test"]', { hasText: "Test Again" }).waitFor();
+  await lane(0).locator('[data-act="race-keep"]').click();
+  await page.locator("#race-line", { hasText: "Kept Ada's copy" }).waitFor();
+  await lane(1).locator(".lane-test", { hasText: "Failed" }).waitFor();
+  assert.equal(await page.locator('[data-act="race-test"], .lane-test summary').count(), 0);
+  assert.equal(fs.readFileSync(path.join(work, "report.py"), "utf8"), ada);
+  await snap("race-11-tested-kept");
+});
+
 test("the page threw no errors", () => {
   assert.deepEqual(errors.filter((e) => !/Failed to load resource/.test(e)), []);
 });
