@@ -71,7 +71,7 @@ export const tools = [
   },
   {
     name: "send_message",
-    description: "Post in the agent chat. 'to' is 'user' for the person using mun, another agent's name, or 'everyone'. Leave 'to' out to answer whoever wrote to you. This is the only way to reach other agents. files lists paths of files in your folder to send with it, up to 10. Each one is copied into the receiver's attachments folder and the message says where.",
+    description: "Post in the agent chat. 'to' is 'user' for the person using mun, another agent's name, or 'everyone'. Leave 'to' out to answer whoever wrote to you. files lists up to 10 paths in your folder to send with it. Each one is copied into the receiver's attachments folder.",
     params: { type: "object", properties: { to: { type: "string" }, text: { type: "string" }, files: { type: "array", items: { type: "string" } } }, required: ["text"] },
   },
   {
@@ -81,12 +81,12 @@ export const tools = [
   },
   {
     name: "make_agent",
-    description: "Make a helper agent for a job, as the lead. It gets your API key, model and its own folder, and the job as its first message from you. Give it a short name, a role in a sentence, and the job. Only make one when no agent in the [agents] line fits the job. To give work to an agent that's already there, use send_message or add_task. It stays until the user deletes it, so reuse a helper you already made for similar work. This needs the user's permission.",
+    description: "Make a helper agent for a job, as the lead. It gets its own folder and the job as its first message. Give it a short name, a role in a sentence, and the job. Only make one when no agent in the [agents] line fits, and reuse a helper you already made for similar work. This needs the user's permission.",
     params: { type: "object", properties: { name: { type: "string" }, role: { type: "string" }, job: { type: "string" } }, required: ["name", "role", "job"] },
   },
   {
     name: "remember",
-    description: "Save a short note to your memory. Notes stay when the chat is cleared, so keep things like the user's preferences, where things are and what you learned. One fact per note.",
+    description: "Save a short note to your memory, one fact per note. Notes stay when the chat is cleared.",
     params: { type: "object", properties: { note: { type: "string" } }, required: ["note"] },
   },
   {
@@ -101,7 +101,7 @@ export const tools = [
   },
   {
     name: "list_tasks",
-    description: "Show the task board: every task that isn't done, with its id, who it's for and its status.",
+    description: "Show every task on the board that isn't done.",
     params: { type: "object", properties: {} },
   },
   {
@@ -111,7 +111,7 @@ export const tools = [
   },
   {
     name: "update_task",
-    description: "Move a task on the board. status is 'todo', 'doing' or 'done'. Move yours to doing when you start and done when you finish.",
+    description: "Move a task on the board.",
     params: { type: "object", properties: { id: { type: "string" }, status: { type: "string", enum: ["todo", "doing", "done"] } }, required: ["id", "status"] },
   },
 ];
