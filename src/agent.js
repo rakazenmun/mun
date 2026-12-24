@@ -297,7 +297,14 @@ function note(r, key, model, u, kind, sent, said = 0) {
 const bill = (key) => (key.free ? "free" : key.provider);
 const tokens = (sent, said) => ({ input: Math.round(Object.values(sent).reduce((a, b) => a + b, 0) / 3), output: Math.round(said / 3) });
 
+const amount = (n) => (Number.isFinite(+n) && n > 0 ? +n : 0);
+
 function count(key, model, usage, r, main, kind, sent, said) {
+  if (usage) {
+    usage = { ...usage, input: amount(usage.input), output: amount(usage.output), ...(usage.cost !== undefined && { cost: amount(usage.cost) }) };
+    usage.cached = Math.min(amount(usage.cached), usage.input);
+    usage.written = Math.min(amount(usage.written), usage.input - usage.cached);
+  }
   const u = usage?.input || usage?.output || free(bill(key)) ? { input: 0, output: 0, ...usage } : { ...tokens(sent, said), guess: true };
   const by = u.as || { provider: bill(key), model };
   u.real = u.cost !== undefined;
