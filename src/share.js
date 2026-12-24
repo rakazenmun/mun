@@ -5,18 +5,13 @@ import { fileURLToPath } from "node:url";
 import * as store from "./store.js";
 import { md } from "../web/md.js";
 import { askHtml, askParts } from "../web/asks.js";
+import { keyish, homes, quoted, rest, stop } from "./hide.js";
 
 const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "web");
 const repo = "https://github.com/rakazenmun/mun";
 const verbs = { list_files: "list", read_file: "read", search_files: "search", write_file: "write", edit_file: "edit", delete_file: "delete", run_command: "run", fetch_url: "fetch", web_search: "search", make_agent: "make", open_url: "open", send_message: "message", remember: "remember", forget: "forget", show_plan: "plan" };
 const files = ["list_files", "read_file", "write_file", "edit_file", "delete_file"];
 const results = { running: "running", waiting: "waiting", done: "done", failed: "failed", denied: "denied" };
-const keyish = [/sk-ant-[\w-]{10,}/g, /sk-(?:proj-)?[\w-]{20,}/g, /AIza[\w-]{30,}/g, /\b(?:gsk_|xai-)[A-Za-z0-9]{20,}/g, /gh[pousr]_[A-Za-z0-9]{20,}/g, /github_pat_\w{20,}/g, /xox[abpr]-[\w-]{10,}/g, /\b\d{8,10}:[\w-]{30,}\b/g, /\b(?:hf_|npm_|r8_|fw_|nvapi-|pplx-|csk-|glpat-|tgp_v1_|[rs]k_(?:live|test)_)[\w-]{16,}/g, /\bA(?:KIA|SIA)[A-Z0-9]{16}\b/g, /\beyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]*/g, /(?<=\bBearer\s+)[\w.~+/=-]{16,}/gi, /(?<=\b[A-Z][A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)=["']?)[\w./+=-]{16,}/g, /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g];
-const rest = "(?:\\\\ |[^\\s\"'`<>()\\]])";
-const stop = "(?<![.,;:!?])";
-const quoted = (head) => `(?<=(["'\`]))${head}[^"'\`\\n]+(?=\\1)`;
-const homeish = "(?:\\/Users\\/|\\/home\\/|[A-Za-z]:\\\\Users\\\\|(?<![\\w~./-])~[\\\\/])";
-const homes = new RegExp(`${quoted(homeish)}|${homeish}${rest}+${stop}`, "g");
 
 const said = (e) => (e.marks ? e.marks.map((m) => `- ${m.show}, ${m.line}: ${m.text.replace(/\s*\n\s*/g, " ")}`).join("\n") : e.text);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -58,7 +53,7 @@ function icon() {
   return `data:image/svg+xml;base64,${fs.readFileSync(path.join(web, "icon.svg")).toString("base64")}`;
 }
 
-function cleaner(folders, events = []) {
+export function cleaner(folders, events = []) {
   const hid = { keys: 0, paths: 0 };
   const secrets = store.secrets().filter((s) => s.length > 6).sort((a, b) => b.length - a.length);
   const real = (p) => {
