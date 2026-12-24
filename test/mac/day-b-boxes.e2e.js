@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
 import { open, until, call, say, signIn, newAgent, send } from "./app.js";
 
 const chatgpt = "ben@example.com · ChatGPT";
@@ -84,6 +85,27 @@ test("5.2 a command runs in the box and says Linux", { timeout: 10 * 60000 }, as
   assert.match(String(out), /^\[box\]/);
   assert.match(String(out), /Linux/);
   assert.equal(await page.locator("#ask").count(), 0);
+});
+
+test("5.2 a box can't change the config or hooks of the repo in its folder", { timeout: 10 * 60000 }, async (t) => {
+  if (box.status !== "ready") return t.skip("boxes didn't start on this runner");
+  const bo = (await state()).agents.find((a) => a.name === "Bo");
+  const gus = await it.api("POST", "/api/agents", { keyId: bo.keyId, name: "Gus", model: bo.model });
+  execFileSync("git", ["init", "-q", gus.folder]);
+  mock.queue.cgBy.Gus = [call("run_command", { command: "cat .git/config > /dev/null && echo ok > .git/new; echo bad >> .git/config; echo bad > .git/hooks/post-commit; mv .git gone; ls -a", reason: "try" }), say("user", "Done.")];
+  await it.api("POST", "/api/chat", { to: "Gus", text: "go" });
+  let d;
+  for (let i = 0; i < 300 && !(d?.agent.status === "idle" && d.events.some((e) => e.type === "tool")); i++) {
+    await page.waitForTimeout(1000);
+    d = await it.api("GET", `/api/agents/${gus.id}`);
+  }
+  const out = d.events.find((e) => e.type === "tool").output;
+  it.note(`git in a box: ${out}`);
+  const dot = path.join(gus.folder, ".git");
+  assert.ok(fs.existsSync(path.join(dot, "new")), out);
+  assert.doesNotMatch(fs.readFileSync(path.join(dot, "config"), "utf8"), /bad/);
+  assert.ok(!fs.existsSync(path.join(dot, "hooks", "post-commit")));
+  await it.api("DELETE", `/api/agents/${gus.id}`);
 });
 
 test("5.2 a race runs its test in each agent's box and keeps what it leaves out", { timeout: 15 * 60000 }, async (t) => {

@@ -270,13 +270,31 @@ async function build() {
   }
 }
 
-function name(agent) {
-  const tag = crypto.createHash("sha1").update(`${agent.folder}|${mem()}|${online() ? "net" : "off"}|${agent.screen ? desk() + startDesk : image()}`).digest("hex").slice(0, 6);
+const locked = new Map();
+const spot = (p) => fs.lstatSync(p, { throwIfNoEntry: false });
+
+function locks(folder) {
+  const dot = path.join(folder, ".git");
+  const mount = (p, ro) => ["-v", `${inside(dot)}${p}:/work/.git${p}${ro}`];
+  if (spot(dot)?.isFile()) return mount("", ":ro");
+  if (!spot(dot)?.isDirectory() || !spot(path.join(dot, "config"))?.isFile()) return [];
+  const hooks = path.join(dot, "hooks");
+  if (!spot(hooks)) fs.mkdirSync(hooks);
+  return [...mount("", ""), ...mount("/config", ":ro"), ...(spot(hooks).isDirectory() ? mount("/hooks", ":ro") : [])];
+}
+
+function setup(folder) {
+  const s = fs.statSync(path.join(folder, ".git", "config"), { throwIfNoEntry: false });
+  return s ? `${s.ino} ${s.mtimeMs}` : "";
+}
+
+function name(agent, git = locked.get(agent.id)?.git ?? !!locks(agent.folder).length) {
+  const tag = crypto.createHash("sha1").update(`${agent.folder}|${mem()}|${online() ? "net" : "off"}|${agent.screen ? desk() + startDesk : image()}|${git ? "git" : "none"}`).digest("hex").slice(0, 6);
   return `mun-${agent.id}-${tag}`;
 }
 
 function base(agent) {
-  const args = ["--memory", `${mem()}m`, "-v", `${inside(agent.folder)}:/work`, "-w", "/work", "-e", "HOME=/work", "--label", `mun.agent=${agent.id}`, ...(online() ? [] : ["--network", "none"])];
+  const args = ["--memory", `${mem()}m`, "-v", `${inside(agent.folder)}:/work`, ...(locked.get(agent.id).git ? locks(agent.folder) : []), "-w", "/work", "-e", "HOME=/work", "--label", `mun.agent=${agent.id}`, ...(online() ? [] : ["--network", "none"])];
   if (process.platform === "linux" && docker()) args.push("--user", `${process.getuid()}:${process.getgid()}`);
   if (process.platform === "linux" && podman() && process.getuid() !== 0) args.push("--userns=keep-id");
   return args;
@@ -300,8 +318,11 @@ async function rows(agent) {
 async function start(agent) {
   if (process.platform === "darwin" && !process.env.MUN_BOX_ENGINE && !agent.folder.startsWith(os.homedir())) throw new Error("On a Mac, boxes can only use folders inside your home folder.");
   await ready();
-  const want = name(agent);
   const all = await rows(agent);
+  const old = locked.get(agent.id);
+  const git = !!locks(agent.folder).length && !all.some((r) => r[0] === name(agent, false));
+  locked.set(agent.id, { git, setup: git && setup(agent.folder) });
+  const want = name(agent);
   for (const [n] of all) if (n !== want) await sh(["rm", "-f", n]);
   const mine = all.find((r) => r[0] === want);
   if (agent.screen && !/running|up/i.test(mine?.[1] || "")) stage(agent.id, "starting");
@@ -318,6 +339,7 @@ async function start(agent) {
     }
   }
   else if (!/running|up/i.test(mine[1] || "")) await must(["start", want]);
+  else if (git && old?.setup !== locked.get(agent.id).setup) await must(["restart", "-t", "0", want]);
   const fresh = !/running|up/i.test(mine?.[1] || "");
   if (agent.screen && (fresh || !["live", "error"].includes(state.screens[agent.id]?.stage))) stage(agent.id, "ready");
   return want;

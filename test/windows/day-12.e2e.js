@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import http from "node:http";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { _electron } from "playwright-core";
 import { mockServer } from "../mock.js";
@@ -282,6 +283,31 @@ test("12.6 uname -a in a box says Linux", { skip: again ? "second start" : proce
   log.push(`${cmd}\n${said}`);
   assert.match(said, /home=\/work at \/work/);
   assert.match(said, /a {2}b c"d/);
+});
+
+test("12.6 a box can't change the config or hooks of the repo in its folder", { skip: again ? "second start" : process.env.MUN_DAY12_BOXES !== "1" && "set MUN_DAY12_BOXES=1 to try boxes", timeout: 600000 }, async (t) => {
+  if ((await boxes()).status !== "ready") return t.skip("boxes aren't ready on this runner");
+  const api = (method, url, body) => page.evaluate(async ([method, url, body]) => {
+    const k = new URLSearchParams(location.search).get("k");
+    return (await fetch(url, { method, headers: { "x-mun-token": k, "content-type": "application/json" }, body: body && JSON.stringify(body) })).json();
+  }, [method, url, body]);
+  const me = (await api("GET", "/api/state")).agents.find((a) => a.id === ada);
+  const gus = await api("POST", "/api/agents", { keyId: me.keyId, name: "Gus", model: me.model });
+  execFileSync("git", ["init", "-q", gus.folder]);
+  mock.queue.cgBy.Gus = [call("run_command", { command: "cat .git/config > /dev/null && echo ok > .git/new; echo bad >> .git/config; echo bad > .git/hooks/post-commit; mv .git gone; ls -a", reason: "try" }), say("user", "Done.")];
+  await api("POST", "/api/chat", { to: "Gus", text: "go" });
+  let d;
+  for (let i = 0; i < 300 && !(d?.agent.status === "idle" && d.events.some((e) => e.type === "tool")); i++) {
+    await page.waitForTimeout(1000);
+    d = await api("GET", `/api/agents/${gus.id}`);
+  }
+  const out = d.events.find((e) => e.type === "tool").output;
+  log.push(`git in a box\n${out}`);
+  const dot = path.join(gus.folder, ".git");
+  assert.ok(fs.existsSync(path.join(dot, "new")), out);
+  assert.doesNotMatch(fs.readFileSync(path.join(dot, "config"), "utf8"), /bad/);
+  assert.ok(!fs.existsSync(path.join(dot, "hooks", "post-commit")));
+  await api("DELETE", `/api/agents/${gus.id}`);
 });
 
 test("12.6 a race runs its test in each agent's box", { skip: again ? "second start" : process.env.MUN_DAY12_BOXES !== "1" && "set MUN_DAY12_BOXES=1 to try boxes", timeout: 600000 }, async (t) => {

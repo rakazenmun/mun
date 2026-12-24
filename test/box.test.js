@@ -59,3 +59,28 @@ test("a boxed command sees only its folder and has internet only while the switc
   const left = execFileSync("docker", ["ps", "-a", "--filter", "label=mun.agent=boxtest1", "--format", "{{.Names}}"]).toString().trim();
   assert.equal(left, "");
 });
+
+test("a box can use the repo in its folder but not change its config or hooks", { skip }, async () => {
+  store.setSettings({ boxes: true, boxMemory: 0.25 });
+  const folder = fs.mkdtempSync(path.join(home, "repo-"));
+  execFileSync("git", ["init", "-q", "--template=", folder]);
+  const config = path.join(folder, ".git", "config");
+  const was = fs.readFileSync(config, "utf8");
+  const agent = { id: "boxgit1", name: "Gil", folder };
+  const ctx = { signal: new AbortController().signal, ask: async () => "deny" };
+  const run = async (command) => (await runTool(agent, "run_command", { command, reason: "test" }, ctx)).output;
+  assert.match(await run("cat .git/config && echo x > .git/new && touch /tmp/stays"), /exit code 0/);
+  assert.ok(fs.existsSync(path.join(folder, ".git", "new")));
+  for (const c of ["echo x >> .git/config", "rm -f .git/config", "mv .git/config .git/old", "echo x > .git/hooks/pre-commit", "rm -rf .git/hooks", "mv .git gone", "mv .git/hooks .git/h"]) assert.doesNotMatch(await run(c), /exit code 0/, c);
+  assert.equal(fs.readFileSync(config, "utf8"), was);
+  assert.deepEqual(fs.readdirSync(path.join(folder, ".git", "hooks")), []);
+  execFileSync("git", ["-C", folder, "config", "user.name", "Me"]);
+  assert.match(await run("cat .git/config; ls /tmp/stays"), /name = Me[\s\S]*\/tmp\/stays/);
+  await box.remove("boxgit1");
+
+  const plain = { id: "boxgit2", name: "Pam", folder: fs.mkdtempSync(path.join(home, "plain-")) };
+  const go = async (command) => (await runTool(plain, "run_command", { command, reason: "test" }, ctx)).output;
+  await go("touch /tmp/stays; mkdir -p .git && echo '[core]' > .git/config");
+  assert.match(await go("ls /tmp/stays && echo x >> .git/config"), /exit code 0/);
+  await box.remove("boxgit2");
+});
