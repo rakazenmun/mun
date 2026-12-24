@@ -947,16 +947,20 @@ export async function compact(r, api, key, long = LONG, keep = KEEP, signal) {
     if (!m.content.length) m.content = [{ type: "text", text: "..." }];
   });
   r.roster = null;
+  r.memo = null;
   addEvent(r, { type: "note", text: "Summarized older messages so this chat stays under the model's limit." });
   log(r, { kind: "note", text: `Summarized ${cut} older messages.` });
   saveHistory(r);
   return true;
 }
 
-function memo(r) {
+// a note saved mid job changed the system prompt and every call after it paid for the whole chat again
+const memo = (r) => (r.memo ??= notesText(r) || "");
+
+function notesText(r) {
   const list = notes(payer(r));
-  if (r.data.race) return list.length && `Notes from your memory:\n${list.map((n) => `- ${n}`).join("\n")}`;
-  if (!list.length) return "Your memory is empty. Use remember to keep a short note that should outlast this chat, like the user's preferences or where things are.";
+  if (r.data.race) return list.length > 0 && `Notes from your memory:\n${list.map((n) => `- ${n}`).join("\n")}`;
+  if (!list.length) return "Your memory is empty. Use remember to keep what should outlast this chat, like the user's preferences or where things are.";
   return `Your memory notes, kept even when the chat is cleared. Use remember to add one and forget to drop one by number.\n${list.map((n, i) => `${i + 1}. ${n}`).join("\n")}`;
 }
 
@@ -1033,34 +1037,35 @@ export function notes(r) {
   return store.read(path.join(r.dir, "memory.json"), []);
 }
 
-function setNotes(r, list) {
+function setNotes(r, list, own) {
   keep(r, "memory.json", list);
+  if (!own) r.memo = null;
   send({ op: "memory", agentId: r.data.id, notes: list });
   return list;
 }
 
-export function remember(id, note) {
+export function remember(id, note, own) {
   const r = runners.get(id);
   const text = String(note || "").trim();
   if (!text) throw new Error("Write the note first.");
-  return setNotes(r, [...notes(r), text.slice(0, 500)]);
+  return setNotes(r, [...notes(r), text.slice(0, 500)], own);
 }
 
-export function forget(id, n) {
+export function forget(id, n, own) {
   const r = runners.get(id);
   const list = notes(r);
   if (!list[n - 1]) throw new Error(`There is no note ${n}. You have ${list.length}.`);
   list.splice(n - 1, 1);
-  return setNotes(r, list);
+  return setNotes(r, list, own);
 }
 
 function memoryTool(r, name, input) {
   if (name === "remember") {
-    const list = remember(r.data.id, input.note);
+    const list = remember(r.data.id, input.note, true);
     return { output: `Saved as note ${list.length}.`, label: list.at(-1) };
   }
   const gone = notes(r)[Number(input.n) - 1];
-  forget(r.data.id, Number(input.n));
+  forget(r.data.id, Number(input.n), true);
   return { output: `Removed note ${input.n}. The others moved up.`, label: gone };
 }
 
@@ -1779,6 +1784,7 @@ export function clear(id) {
   stop(id);
   r.history = [];
   r.marks = [];
+  r.memo = null;
   r.events = [];
   saveHistory(r);
   store.write(path.join(r.dir, "events.jsonl"), "");
