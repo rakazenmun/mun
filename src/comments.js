@@ -19,10 +19,14 @@ const many = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
 
 // store
 const lists = new Map();
+const rest = ["idle", "error", "budget"];
 const fileOf = (id) => path.join(store.agentDir(id), "comments.json");
 
 function list(id) {
-  if (!lists.has(id)) lists.set(id, store.read(fileOf(id), []));
+  if (!lists.has(id)) {
+    lists.set(id, store.read(fileOf(id), []));
+    if (rest.includes(agents.get(id)?.status)) settle(id, true);
+  }
   return lists.get(id);
 }
 
@@ -259,7 +263,7 @@ export function send(id) {
 }
 
 // answers
-function settle(id, done) {
+function settle(id, over) {
   const all = list(id);
   const open = all.filter((c) => c.sent && !("ok" in c));
   if (!open.length) return;
@@ -274,7 +278,7 @@ function settle(id, done) {
     for (const c of mine) {
       const hit = got.get(c.num);
       if (hit) Object.assign(c, hit);
-      else if (!done || c.end || !after.length || inbox.length) continue;
+      else if (c.end || inbox.length || (!after.length && !over)) continue;
       else c.end = Date.now();
       news = true;
     }
@@ -284,5 +288,6 @@ function settle(id, done) {
 
 bus.on("out", (p) => {
   if (p.op === "removed") lists.delete(p.agentId);
-  if (p.op === "agent" && ["idle", "error", "budget"].includes(p.agent.status) && agents.get(p.agent.id)) settle(p.agent.id, true);
+  if (p.op === "cleared") settle(p.agentId, true);
+  if (p.op === "agent" && rest.includes(p.agent.status) && agents.get(p.agent.id)) settle(p.agent.id);
 });
