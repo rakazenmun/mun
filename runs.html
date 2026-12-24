@@ -16,7 +16,7 @@
 <link rel="icon" href="img/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="img/icon-180.png">
 <link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="runs.css?v=2">
+<link rel="stylesheet" href="runs.css?v=3">
 </head>
 <body class="rn">
 
@@ -43,11 +43,13 @@
     <button class="rn-tab" type="button" aria-pressed="true"><b>File denied</b><span>Helper</span></button>
     <button class="rn-tab" type="button" aria-pressed="false"><b>Draft and edit</b><span>Writer, Editor</span></button>
     <button class="rn-tab" type="button" aria-pressed="false"><b>Write and run a script</b><span>Helper, Coder</span></button>
+    <button class="rn-tab" type="button" aria-pressed="false"><b>Race</b><span>Ada, Bo, Cy</span></button>
   </div>
   <div class="rn-bar">
     <div class="rn-views"><button type="button" aria-pressed="true" data-src="runs/ask-helper.html" data-model="qwen3:8b · Ollama · 4-core CPU">Helper</button></div>
     <div class="rn-views" hidden><button type="button" aria-pressed="true" data-src="runs/write-writer.html" data-model="qwen3:8b · Ollama · 4-core CPU">Writer</button><button type="button" aria-pressed="false" data-src="runs/write-editor.html" data-model="qwen3:8b · Ollama · 4-core CPU">Editor</button></div>
     <div class="rn-views" hidden><button type="button" aria-pressed="true" data-src="runs/code-helper.html" data-model="qwen3:8b · Ollama · 4-core CPU">Helper</button><button type="button" aria-pressed="false" data-src="runs/code-coder.html" data-model="qwen3:8b · Ollama · 4-core CPU">Coder</button></div>
+    <div class="rn-views" hidden><button type="button" aria-pressed="true" data-src="runs/race-ada.html" data-model="granite4:3b · Ollama · 4-core CPU">Ada</button><button type="button" aria-pressed="false" data-src="runs/race-bo.html" data-model="qwen3:4b-instruct · Ollama · 4-core CPU">Bo</button><button type="button" aria-pressed="false" data-src="runs/race-cy.html" data-model="ministral-3:8b · Ollama · 4-core CPU">Cy</button></div>
     <span class="rn-model">qwen3:8b · Ollama · 4-core CPU</span>
     <a class="rn-open" href="runs/ask-helper.html">Open</a>
   </div>
@@ -65,6 +67,36 @@
   <ul class="rn-asks" aria-label="Asks"><li><span>Helper</span><code>~/Documents</code><b class="ok">allowed once</b></li><li><span>Helper</span><code>~/Documents/groceries.txt</code><b class="ok">allowed once</b></li><li><span>Helper</span><code>~/Documents/rent.txt</code><b class="no">denied</b></li></ul>
   <ul class="rn-asks" aria-label="Asks" hidden></ul>
   <ul class="rn-asks" aria-label="Asks" hidden><li><span>Coder</span><code>node roman.js 2026</code><b class="ok">allowed once</b></li></ul>
+  <ul class="rn-asks" aria-label="Tests" hidden><li><details><summary><span>Ada</span><code>npm test</code><b class="no">Failed</b></summary><pre>&gt; test
+&gt; node test.js
+
+[path hidden]:1
+export function split(total, people) {\n  const share = Math.round((total / people) * 100) / 100;\n  // Add a cent to the total before splitting to account for the missing cent\n  const adjustedTotal = total + 1;\n  return Array(people).fill(adjustedTotal / people);\n}
+                                      ^
+
+SyntaxError: Invalid or unexpected token
+    at compileSourceTextModule (node:internal/modules/esm/utils:346:16)
+    at ModuleLoader.moduleStrategy (node:internal/modules/esm/translators:110:18)
+    at #translate (node:internal/modules/esm/loader:559:20)
+    at afterLoad (node:internal/modules/esm/loader:612:29)
+    at ModuleLoader.loadAndTranslate (node:internal/modules/esm/loader:617:12)
+    at #createModuleJob (node:internal/modules/esm/loader:640:36)
+    at #getJobFromResolveResult (node:internal/modules/esm/loader:353:34)
+    at ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:321:41)
+
+Node.js v22.24.0</pre></details></li><li><details><summary><span>Bo</span><code>npm test</code><b class="no">Failed</b></summary><pre>&gt; test
+&gt; node test.js
+
+ok   $90 for 3, got $90
+FAIL $100 for 3, got $99.99
+FAIL $47.85 for 4, got $47.84
+FAIL $250 for 7, got $249.97</pre></details></li><li><details><summary><span>Cy</span><code>npm test</code><b class="ok">Passed · Kept</b></summary><pre>&gt; test
+&gt; node test.js
+
+ok   $90 for 3, got $90
+ok   $100 for 3, got $100
+ok   $47.85 for 4, got $47.85
+ok   $250 for 7, got $250</pre></details></li></ul>
 </main>
 
 <script src="runs.js?v=3"></script>
