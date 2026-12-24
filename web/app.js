@@ -1930,12 +1930,10 @@ function backTo() {
   if (!form) return null;
   if (form.dataset.form === "team") return (keyId) => teamSheet(app.team, keyId);
   const was = Object.fromEntries(new FormData(form));
-  for (const k of ["full", "screen", "plan"]) was[k] = form.elements[k].checked;
+  for (const k of ["full", "screen", "plan", "lead"]) was[k] = form.elements[k].checked;
+  was.extra = $(".extra", form).open;
   was.mcp = [...form.querySelectorAll('input[name="mcp"]:checked')].map((i) => i.value);
-  return (keyId) => {
-    agentSheet(null, null, keyId ? { ...was, keyId, model: "", cheap: "" } : was);
-    $('input[name="repo"]', sheet).value = was.repo;
-  };
+  return (keyId) => agentSheet(null, null, keyId ? { ...was, keyId, model: "", cheap: "" } : was);
 }
 
 function keySheet() {
@@ -2481,13 +2479,14 @@ function agentSheet(keyId, edit, tpl) {
     ${edit ? "" : `<div class="hint">${keyLinks()}</div>`}
     ${edit ? "" : `<label>Name</label><input name="name" placeholder="planner" autocomplete="off" value="${esc(free)}">`}
     <label>Model</label><input name="model" list="models" autocomplete="off" value="${esc(from?.model || (starters[key.provider] || [])[0] || "")}" placeholder="Loading models…"><datalist id="models"></datalist>
+    <label>Role</label><textarea name="role" rows="3" placeholder="What this agent is for">${esc(from?.role || "")}</textarea>
+    <details class="extra" ${edit || tpl?.extra ? "open" : ""}><summary>More options<span class="set"></span></summary>
     <label>Thinking</label><select name="think">${Object.entries(thinks).map(([v, t]) => `<option value="${v}" ${v === (from?.think || "medium") ? "selected" : ""}>${t}</option>`).join("")}</select>
     <div class="hint">Less thinking costs less and answers faster. A model that can't turn thinking off uses its lowest level.</div>
     <div id="cheap"><label>Cheap model for easy steps</label><input name="cheap" list="models" autocomplete="off" value="${esc(from?.cheap || "")}" placeholder="Off">
     <div class="hint">When set, the main model reads each new message and fixes failed steps, and this model does the follow-up steps in between with low thinking. It has to be on the same key, like a Haiku next to an Opus, or a small local model next to a big one.</div></div>
     <label>Budget</label><div class="money"><span>$</span><input name="cap" type="number" min="0" step="0.5" value="${from?.cap || ""}" placeholder="No cap"></div>
     <div class="hint">It stops when it has spent this much in total, and warns you at 80%. Free and local models cost $0.</div>
-    <label>Role</label><textarea name="role" rows="3" placeholder="What this agent is for">${esc(from?.role || "")}</textarea>
     <label>Folder</label><div class="pick"><input name="folder" autocomplete="off" value="${esc(from?.folder || "")}" placeholder="New folder in ~/.mun/sandboxes">${window.mun ? `<button type="button" class="btn" data-act="pick-folder">Choose…</button>` : ""}</div>
     <div class="hint">${edit ? "Moving it doesn't copy files over." : "Leave empty and mun makes one. The agent works freely inside it."}</div>
     ${edit?.git ? `<div class="hint">Works on the branch <span class="mono">${esc(edit.git.branch)}</span> of <span class="mono">${esc(edit.git.repo)}</span>.</div>` : `<label>Git repo</label><input name="repo" autocomplete="off" placeholder="Optional, like ~/code/myapp">
@@ -2501,12 +2500,38 @@ function agentSheet(keyId, edit, tpl) {
     <div class="hint">Before it changes anything, it shows you its plan and waits for your OK.</div>
     <label class="check danger"><input type="checkbox" name="full" ${from?.full ? "checked" : ""}>Full access</label>
     <div class="hint danger">It runs any command and reaches any file or site on this computer without asking. Only turn this on for an agent you trust.</div>
+    </details>
     <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">${edit ? "Save" : "Create Agent"}</button></div>
   </form>`);
+  if (tpl?.lead !== undefined) $('input[name="lead"]', sheet).checked = tpl.lead;
+  if (tpl?.repo) $('input[name="repo"]', sheet).value = tpl.repo;
+  paintExtra();
   appNote(key.id);
   loadModels(key.id);
 }
+
+// what is set under More options still shows when it's closed
+function paintExtra() {
+  const box = $(".extra .set", sheet);
+  if (!box) return;
+  const f = box.closest("form").elements;
+  const on = [];
+  if (f.think.value !== "medium") on.push(`Thinking ${thinks[f.think.value]}`);
+  for (const [k, name] of [["cheap", "Cheap model"], ["cap", "Budget"], ["folder", "Folder"], ["repo", "Git repo"]]) if (f[k]?.value.trim() && !f[k].closest("#cheap[hidden]")) on.push(name);
+  if (f.lead.checked !== f.lead.defaultChecked) on.push(f.lead.checked ? "Lead" : "Not the lead");
+  if (f.screen.checked) on.push("Screen");
+  if ($('input[name="mcp"]:checked', sheet)) on.push("MCP servers");
+  if (f.plan.checked) on.push("Plan first");
+  box.innerHTML = [...on.map(esc), ...(f.full.checked ? [`<b class="red">Full access</b>`] : [])].join(", ");
+}
+
+document.addEventListener("input", paintExtra);
+// the browser can't point at a wrong value in a closed part, so Create did nothing
+document.addEventListener("invalid", (ev) => {
+  const box = ev.target.closest(".extra");
+  if (box) box.open = true;
+}, true);
 
 function appNote(keyId) {
   const box = $("#app-note", sheet);
@@ -2515,6 +2540,7 @@ function appNote(keyId) {
   const ready = app.clis[keyId]?.status === "ready";
   box.hidden = !key?.app;
   $("#cheap", sheet).hidden = !!key?.app;
+  paintExtra();
   if (!key?.app) return;
   box.classList.toggle("danger", !ready && app.clis[keyId]?.status !== "unknown");
   box.innerHTML = ready
@@ -3228,6 +3254,7 @@ document.addEventListener("click", async (ev) => {
     else if (act === "pick-folder") {
       const dir = await window.mun.pickFolder();
       if (dir) $(`input[name="${el.dataset.into || "folder"}"]`, el.closest("form")).value = dir;
+      paintExtra();
     }
     else if (act === "show") {
       if (!(await window.mun.show(app.live.id, el.dataset.path || ""))) toast("That file is gone.");

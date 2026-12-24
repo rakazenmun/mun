@@ -406,6 +406,14 @@ a.row:hover { background: var(--fill); }
 .free { margin-top: 8px; padding: 8px 10px; border-radius: calc(8px * var(--round)); background: color-mix(in srgb, var(--red) 10%, transparent); color: var(--red-ink); }
 .free ul { margin: 3px 0 0; padding-left: 16px; }
 .free .mono { white-space: pre-wrap; overflow-wrap: anywhere; }
+.extra { margin-top: 16px; padding-top: 12px; border-top: var(--border-w) solid var(--line); }
+.extra summary { display: flex; align-items: baseline; gap: 8px; padding: 2px 0; font-size: calc(13px * var(--text)); font-weight: 500; cursor: pointer; list-style: none; }
+.extra summary::-webkit-details-marker { display: none; }
+.extra summary::before { content: "›"; width: 8px; color: var(--ink2); transition: transform calc(0.15s * var(--speed)); }
+.extra[open] summary::before { transform: rotate(90deg); }
+.extra .set { font-weight: 400; color: var(--ink2); }
+.extra .set .red { font-weight: 500; color: var(--red-ink); }
+.extra[open] .set { display: none; }
 .role summary { width: fit-content; margin-top: 2px; color: var(--blue-ink); cursor: pointer; }
 .role div { white-space: pre-wrap; overflow-wrap: anywhere; }
 .tag.danger { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red-ink); }
