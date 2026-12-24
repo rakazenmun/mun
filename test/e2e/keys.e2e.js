@@ -99,7 +99,7 @@ test("no page or sheet fails the accessibility checker", async () => {
     await go(`#/${p}`);
     bad.push(...(await audit(p)));
   }
-  const sheets = [["agents", "add-agent"], ["agents", "import-team"], ["projects", "add-project"], ["tasks", "add-task"], ["keys", "add-key"], ["settings", "bridge"], ["settings", "plug-add"], ["settings", "add-mcp"], [`agent/${ada}`, "add-schedule"], [`agent/${ada}`, "add-hook"], [`agent/${ada}`, "add-trigger"], [`agent/${ada}`, "edit-agent"], [`agent/${ada}`, "calls"]];
+  const sheets = [["agents", "add-agent"], ["agents", "import-team"], ["agents", "issue"], ["projects", "add-project"], ["tasks", "add-task"], ["keys", "add-key"], ["settings", "bridge"], ["settings", "plug-add"], ["settings", "add-mcp"], [`agent/${ada}`, "add-schedule"], [`agent/${ada}`, "add-hook"], [`agent/${ada}`, "add-trigger"], [`agent/${ada}`, "edit-agent"], [`agent/${ada}`, "calls"]];
   for (const [p, act] of sheets) {
     await go(`#/${p}`);
     await page.locator(`main [data-act="${act}"]`).first().click();
