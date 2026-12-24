@@ -34,7 +34,7 @@ test.before(async () => {
   app = await _electron.launch({
     cwd: root,
     args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
-    env: { ...process.env, MUN_HOME: home, MUN_ANTHROPIC_URL: mock.url, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" },
+    env: { ...process.env, MUN_HOME: home, MUN_ANTHROPIC_URL: mock.url, MUN_CHATGPT_AUTH: mock.url, MUN_CHATGPT_URL: mock.url + "/cg", MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" },
     timeout: 60000,
   });
   page = await app.firstWindow();
@@ -98,7 +98,32 @@ test("a team sheet picks up a key added from it", async () => {
   await page.keyboard.press("Escape");
 });
 
+test("signing in with ChatGPT from New Agent picks that key", async () => {
+  await app.evaluate(({ shell }) => {
+    globalThis.opened = [];
+    shell.openExternal = async (u) => void globalThis.opened.push(u);
+  });
+  await page.locator('.head [data-act="add-agent"]').click();
+  await page.locator('#sheet [name="name"]').fill("Kit");
+  await page.locator('#sheet [data-act="chatgpt"]').click();
+  let url;
+  for (let i = 0; !url && i < 100; i++) {
+    url = await app.evaluate(() => globalThis.opened[0]);
+    await page.waitForTimeout(50);
+  }
+  const q = new URL(url).searchParams;
+  const scope = q.get("scope");
+  mock.queue.siwc = { nonce: q.get("nonce"), scope };
+  const back = await fetch(`${q.get("redirect_uri")}?code=abc&scope=${encodeURIComponent(scope)}&state=${q.get("state")}&client_id=oaiapp_test`);
+  assert.equal(back.status, 200);
+  await page.waitForFunction(() => /ChatGPT/.test(document.querySelector('#sheet [name="keyId"]')?.selectedOptions[0].text));
+  assert.equal(await page.locator('#sheet [name="name"]').inputValue(), "Kit");
+  await page.waitForFunction(() => document.querySelector('#sheet [name="model"]').value === "gpt-6.2-sol");
+  await page.keyboard.press("Escape");
+});
+
 test("a first idea fills the box, and the file it makes can be shown", async () => {
+  await page.locator('form.quick [name="keyId"]').selectOption({ label: "Anthropic" });
   await page.locator("form.quick button.blue").click();
   await page.locator("main h1", { hasText: "Ada" }).waitFor();
   await page.locator(".ideas button").first().waitFor();
