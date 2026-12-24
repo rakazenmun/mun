@@ -515,14 +515,28 @@ function decode(text) {
   });
 }
 
+function drop(html, open, close) {
+  let out = "";
+  let at = 0;
+  for (;;) {
+    open.lastIndex = at;
+    const from = open.exec(html)?.index;
+    if (from === undefined) break;
+    close.lastIndex = from;
+    if (!close.exec(html)) break;
+    out += `${html.slice(at, from)} `;
+    at = close.lastIndex;
+  }
+  return out + html.slice(at);
+}
+
 export function readable(html) {
-  const title = decode(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1].trim() || "");
-  const text = decode(html
-    .replace(/<(script|style|noscript|svg|template|head)\b[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<li\b[^>]*>/gi, "\n- ")
-    .replace(/<(br|hr|\/?(p|div|h\d|tr|ul|ol|section|article|header|footer|main|nav|pre|blockquote|table))\b[^>]*>/gi, "\n")
-    .replace(/<[^>]+>/g, " "))
+  const title = decode(/<title[^<>]*>([^<]*)<\/title>/i.exec(html)?.[1].trim() || "");
+  for (const t of ["script", "style", "noscript", "svg", "template", "head"]) html = drop(html, new RegExp(`<${t}\\b`, "gi"), new RegExp(`</${t}>`, "gi"));
+  const text = decode(drop(html, /<!--/g, /-->/g)
+    .replace(/<li\b[^<>]*>/gi, "\n- ")
+    .replace(/<(br|hr|\/?(p|div|h\d|tr|ul|ol|section|article|header|footer|main|nav|pre|blockquote|table))\b[^<>]*>/gi, "\n")
+    .replace(/<[^<>]+>/g, " "))
     .replace(/[ \t\f\r\v]+/g, " ")
     .replace(/ *\n */g, "\n")
     .replace(/\n{3,}/g, "\n\n")

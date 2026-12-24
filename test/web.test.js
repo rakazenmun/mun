@@ -47,3 +47,12 @@ test("open_url asks once and opens each link", { skip: process.platform !== "lin
   await new Promise((ok) => setTimeout(ok, 300));
   assert.deepEqual(fs.readFileSync(path.join(home, "opened"), "utf8").trim().split("\n").sort(), ["https://a.com/x", "https://b.org/"]);
 });
+
+test("a page made to be slow to read doesn't freeze mun", () => {
+  for (const x of ["<!--", "<script>", "<", "<li ", "<title>", "<svg>"]) {
+    const at = Date.now();
+    readable(x.repeat(200000));
+    assert.ok(Date.now() - at < 3000, `${x} took ${Date.now() - at} ms`);
+  }
+  assert.equal(readable("<p>one <!-- a <b> --> two</p><script>if (a < b) x('<svg>')</script><svg><path/></svg> three"), "one two\nthree");
+});
