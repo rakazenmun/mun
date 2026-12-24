@@ -105,3 +105,54 @@ test("a merge with no git name and email says so instead of conflicts", async ()
   await api("DELETE", `/api/agents/${agent.id}`);
   await until(() => !fs.existsSync(agent.folder));
 });
+
+const { commit, loose } = await import("../src/git.js");
+const put = (dir, file, text) => (fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }), fs.writeFileSync(path.join(dir, file), text));
+
+async function branched(name) {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "mun-repo-"));
+  sh(repo, "init", "-q", "-b", "main");
+  for (const [k, v] of [["user.name", "Me"], ["user.email", "me@x"], ["core.excludesFile", path.join(repo, "mine")]]) sh(repo, "config", k, v);
+  put(repo, "mine", "*.tmp");
+  put(repo, "package.json", JSON.stringify({ name: "x", scripts: { test: "node -e 1" } }));
+  put(repo, ".cache/kept.json", "1");
+  sh(repo, "add", "-A");
+  sh(repo, "commit", "-qm", "first");
+  const key = await api("POST", "/api/keys", { provider: "anthropic", label: name, secret: "sk-ant-test-junk-1" });
+  const { id } = await api("POST", "/api/agents", { keyId: key.id, name, model: "claude-test", repo });
+  const { data } = (await import("../src/agent.js")).get(id);
+  return { repo, id, data, files: (ref = data.git.branch) => sh(repo, "ls-tree", "-r", "--name-only", ref).split("\n") };
+}
+
+test("npm's logs stay off the branch, and files the project tracks don't", async () => {
+  const { id, data, files } = await branched("Logs");
+  mock.queue.by.Logs = [[{ tool: "run_command", input: { command: "npm test", reason: "x" } }], [{ tool: "write_file", input: { path: ".cache/kept.json", content: "2" } }], [{ tool: "write_file", input: { path: "new.js", content: "1" } }], [{ text: "done" }]];
+  await api("POST", "/api/chat", { to: "Logs", text: "go" });
+  const [ask] = await until(async () => ((r) => r.length && r)((await api("GET", "/api/state")).requests));
+  await api("POST", `/api/requests/${ask.id}`, { choice: "once" });
+  await until(async () => !mock.queue.by.Logs.length && (await api("GET", `/api/agents/${id}`)).agent.status === "idle", 20000);
+  assert.ok(fs.existsSync(path.join(data.folder, ".npm", "_logs")));
+  put(data.folder, "a.tmp", "x");
+  assert.deepEqual(files(), [".cache/kept.json", "mine", "new.js", "package.json"]);
+  assert.deepEqual((await api("GET", `/api/agents/${id}/git`)).commits.map((c) => c.text), ["write new.js", "write .cache/kept.json"].map((t) => t.replaceAll("/", path.sep)));
+  assert.equal(await loose(data), 0);
+});
+
+for (const how of ["step", "merge"]) test(`logs an older mun put on the branch go away at the next ${how}`, async () => {
+  const { repo, id, data, files } = await branched(`Old ${how}`);
+  for (const n of [1, 2]) {
+    put(data.folder, `.npm/_logs/${n}.log`, "/Users/me/secret");
+    put(data.folder, `src/${n}.js`, "1");
+    sh(data.folder, "add", "-A");
+    sh(data.folder, "-c", "user.email=agent@mun.local", "commit", "-qm", "run: npm test");
+  }
+  put(data.folder, ".cache/mine.json", "1");
+  sh(data.folder, "add", "-A");
+  sh(data.folder, "commit", "-qm", "my own");
+  if (how === "step") assert.equal(await commit(data, "again"), false);
+  else await api("POST", `/api/agents/${id}/git/merge`);
+  const want = [".cache/kept.json", ".cache/mine.json", "mine", "package.json", "src/1.js", "src/2.js"];
+  assert.deepEqual(files(how === "step" ? undefined : "main"), want);
+  assert.equal(sh(repo, "log", "--grep=^delete", "--format=%s", data.git.branch), "delete .npm");
+  assert.ok(fs.existsSync(path.join(data.folder, ".npm", "_logs", "1.log")));
+});

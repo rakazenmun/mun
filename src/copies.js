@@ -6,7 +6,7 @@ import { diff } from "./diff.js";
 export const MANY = 20000;
 const SMALL = 200000;
 const own = new Set([".git", "node_modules"]);
-const junk = new Set([".npm", ".cache", ".local", "__pycache__", ".DS_Store", ".bash_history", ".python_history", ".node_repl_history"]);
+export const junk = new Set([".npm", "npm-cache", ".cache", ".local", "__pycache__", ".DS_Store", ".bash_history", ".python_history", ".node_repl_history"]);
 const hidden = /[\u200b-\u200f\u202a-\u202e\u206a-\u206f\ufeff]|[. ]+$/g;
 export const gitty = (name) => /^(\.git|git~\d+)$/i.test(name.replace(hidden, ""));
 const pause = () => new Promise((done) => setImmediate(done));

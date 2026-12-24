@@ -3,7 +3,8 @@ import path from "node:path";
 import os from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { home } from "./store.js";
+import { home, write } from "./store.js";
+import { junk } from "./copies.js";
 
 const run = promisify(execFile);
 
@@ -23,12 +24,14 @@ const yes = (dir, ...args) => git(dir, ...args).then(() => true, () => false);
 export const has = (repo, branch) => yes(repo, "rev-parse", "--verify", "-q", `refs/heads/${branch}`);
 export const holds = (repo, branch, sha) => yes(repo, "merge-base", "--is-ancestor", sha, `refs/heads/${branch}`);
 
-async function revs(repo, args, list) {
-  const got = run("git", ["-C", repo, "rev-list", "--ignore-missing", "--stdin", ...args], { maxBuffer: 50e6 });
+async function feed(dir, args, text) {
+  const got = run("git", ["-C", dir, ...args], { maxBuffer: 50e6 });
   got.child.stdin.on("error", () => {});
-  got.child.stdin.end(list.join("\n") + "\n");
-  return (await got).stdout.split("\n").filter(Boolean);
+  got.child.stdin.end(text);
+  return (await got).stdout;
 }
+
+const revs = async (repo, args, list) => (await feed(repo, ["rev-list", "--ignore-missing", "--stdin", ...args], list.join("\n") + "\n")).split("\n").filter(Boolean);
 
 export async function merged(repo, base, shas) {
   try {
@@ -81,19 +84,42 @@ async function genuine(agent) {
   if (!rel || rel.startsWith("..") || path.isAbsolute(rel) || rel.includes(path.sep)) throw new Error(`${agent.name}'s .git file was changed, so mun left it alone. Put the branch back with git worktree repair in your repo.`);
 }
 
-export async function commit(agent, message) {
-  const dir = agent.folder;
+async function leave(dir) {
+  const own = await git(dir, "config", "--type=path", "core.excludesFile").catch(() => path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "git", "ignore"));
+  const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "");
+  const file = path.join(home, "git-ignore");
+  const text = [read(path.resolve(dir, own)), ...junk, ""].join("\n");
+  if (read(file) !== text) write(file, text);
+  return [...safe(), "-c", `core.excludesFile=${file}`];
+}
+
+async function save(agent, message) {
+  const changed = await git(agent.folder, ...safe(), "diff", "--cached", "--quiet").then(() => false, () => true);
+  if (changed) await git(agent.folder, ...safe(), "-c", `user.name=${agent.name} (mun)`, "-c", "user.email=agent@mun.local", "commit", "-q", "--no-verify", "-m", message);
+  return changed;
+}
+
+export async function tidy(agent) {
+  const { folder } = agent;
   await genuine(agent);
-  await git(dir, ...safe(), "add", "-A");
-  const changed = await git(dir, ...safe(), "diff", "--cached", "--quiet").then(() => false, () => true);
-  if (!changed) return false;
-  await git(dir, ...safe(), "-c", `user.name=${agent.name} (mun)`, "-c", "user.email=agent@mun.local", "commit", "-q", "--no-verify", "-m", message);
-  return true;
+  const log = await git(folder, "log", "--author=agent@mun.local", "--diff-filter=A", "--no-renames", "--name-only", "--format=", "-z", `refs/heads/${agent.git.base}..HEAD`).catch(() => "");
+  const all = log.split("\0").filter((f) => f.split("/").some((n) => junk.has(n)));
+  const here = all.length && new Set((await git(folder, "ls-files", "-z")).split("\0"));
+  const old = all.filter((f) => here.has(f));
+  if (!old.length) return false;
+  await feed(folder, [...safe(), "update-index", "-z", "--force-remove", "--stdin"], old.join("\0") + "\0");
+  return save(agent, `delete ${[...new Set(old.flatMap((f) => f.split("/").filter((n) => junk.has(n))))].join(", ")}`);
+}
+
+export async function commit(agent, message) {
+  await tidy(agent);
+  await git(agent.folder, ...(await leave(agent.folder)), "add", "-A");
+  return save(agent, message);
 }
 
 export async function loose(agent) {
   await genuine(agent);
-  const out = await git(agent.folder, ...safe(), "status", "--porcelain");
+  const out = await git(agent.folder, ...(await leave(agent.folder)), "status", "--porcelain");
   return out ? out.split("\n").length : 0;
 }
 
@@ -110,6 +136,7 @@ export async function merge(agent) {
   const now = await git(repo, "rev-parse", "--abbrev-ref", "HEAD");
   if (now !== base) throw new Error(`Your repo is on ${now}, not ${base}. Switch it back to ${base} first.`);
   if (await git(repo, "status", "--porcelain", "--untracked-files=no")) throw new Error(`${base} has changes that aren't committed. Commit or stash them first.`);
+  await tidy(agent).catch(() => {});
   try {
     await git(repo, "merge", "--no-ff", "-m", `Merge ${branch}`, branch);
   } catch (err) {
