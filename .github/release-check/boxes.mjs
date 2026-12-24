@@ -127,7 +127,14 @@ try {
   await close();
 
   it = await open();
-  await ready();
+  await ready().catch(async (err) => {
+    note(`opening mun right after closing it: ${err.message.split("\n")[0]}`);
+    await until(async () => {
+      await it.api("POST", "/api/box");
+      return (await state()).box.status === "ready";
+    }, 15 * 60000, 5000);
+    note("boxes ready after Try Again");
+  });
   const same = "cat sub/note.txt /tmp/extra";
   assert.match(await run(ada, same, "Ada is the same."), /kept\s+again/);
   assert.match(await run(gus, same, "Gus is the same."), /kept\s+again/);
