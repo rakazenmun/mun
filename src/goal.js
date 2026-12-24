@@ -9,6 +9,8 @@ import { bus, send, clean } from "./bus.js";
 import { scan, compare, pack } from "./checks.js";
 import { gist, alike } from "./output.js";
 import { trial } from "./trial.js";
+import { clear } from "./copies.js";
+import { quote } from "./trigger.js";
 
 const TRIES = 5;
 const MOST = 30;
@@ -266,7 +268,7 @@ bus.on("out", (p) => {
 });
 
 export function boot() {
-  fs.rmSync(root, { recursive: true, force: true });
+  if (fs.existsSync(root)) for (const d of fs.readdirSync(root)) clear(path.join(root, d));
   for (const [id, g] of Object.entries(goals)) {
     const r = agents.get(id);
     if (!r) delete goals[id];
