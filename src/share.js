@@ -18,6 +18,7 @@ const quoted = (head) => `(?<=(["'\`]))${head}[^"'\`\\n]+(?=\\1)`;
 const homeish = "(?:\\/Users\\/|\\/home\\/|[A-Za-z]:\\\\Users\\\\|(?<![\\w~./-])~[\\\\/])";
 const homes = new RegExp(`${quoted(homeish)}|${homeish}${rest}+${stop}`, "g");
 
+const said = (e) => (e.marks ? e.marks.map((m) => `- ${m.show}, ${m.line}: ${m.text.replace(/\s*\n\s*/g, " ")}`).join("\n") : e.text);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 let look;
@@ -123,7 +124,7 @@ function item(e, me, hide, opts) {
     const name = (n) => (n === "user" ? "You" : n);
     const who = mine ? "You" : `<b>${esc(name(by))}</b> to ${esc(name(to))}`;
     const files = e.files?.length ? `<div class="atts">${e.files.map((f) => `<span>${esc(hide(f.name))}</span>`).join("")}</div>` : "";
-    return `<div class="ev-msg ${mine ? "mine" : e.dir === "out" ? "self" : ""}"><div class="who">${who}</div>${e.text ? `<div class="bubble md">${md(hide(e.text))}</div>` : ""}${files}</div>`;
+    return `<div class="ev-msg ${mine ? "mine" : e.dir === "out" ? "self" : ""}"><div class="who">${who}</div>${e.text ? `<div class="bubble md">${md(hide(said(e)))}</div>` : ""}${files}</div>`;
   }
   if (e.type === "error") return `<div class="ev-error"><b>${esc(hide(e.text))}</b></div>`;
   return e.text ? `<div class="ev-note">${esc(hide(e.text))}</div>` : "";
@@ -219,7 +220,7 @@ export function reel(agent, events, opts = {}) {
       items.push({ k: "tool", verb: verbs[e.name] || e.name, label: hide(e.label), status: e.status, result: r, out: opts.output && e.output ? hide(e.output) : "" });
     } else if (e.type === "msg") {
       const mine = e.dir !== "out" && e.from === "user";
-      if (mine) items.push({ k: "me", text: plain(hide(e.text)), files: names(e) });
+      if (mine) items.push({ k: "me", text: plain(hide(said(e))), files: names(e) });
       else items.push({ k: "msg", by: name(e.dir === "out" ? agent.name : e.from), to: name(e.dir === "out" ? e.to : e.to === "everyone" ? "everyone" : agent.name), self: e.dir === "out", text: plain(hide(e.text)), files: names(e) });
     } else if (e.type === "error") {
       items.push({ k: "error", text: hide(e.text) });
