@@ -64,7 +64,7 @@ function boxes() {
   const b = box.info();
   if (!b.on) return "off";
   const bad = Object.values(b.screens).filter((x) => x.stage === "error").length;
-  return [`on, ${b.status}`, clean(b.error), `internet ${box.online() ? "on" : "off"}`, bad && `${bad} screen${bad === 1 ? "" : "s"} with an error`].filter(Boolean).join(". ").replaceAll("..", ".");
+  return [`on, ${b.status}, internet ${box.online() ? "on" : "off"}`, clean(b.error), bad && `${bad} screen${bad === 1 ? "" : "s"} with an error`].filter(Boolean).join(". ").replaceAll("..", ".");
 }
 
 function services() {

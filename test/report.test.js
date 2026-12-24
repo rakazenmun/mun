@@ -147,11 +147,12 @@ test("mun's own errors keep their place in the code and nothing a page or file s
 });
 
 test("a real failed step lands in the report without the chat", async () => {
+  const count = () => lines().filter((l) => l.text.startsWith("Model: Anthropic")).length;
   mock.queue.fail.anthropic = { status: 400, body: { type: "error", error: { type: "invalid_request_error", message: "messages.0.content: Marzipan heist is not allowed here" } } };
   await call("POST", "/api/chat", { to: "Wrenlyn", text: "Plan the Marzipan heist" });
-  for (let i = 0; i < 200 && !lines().at(-1).text.startsWith("Model: Anthropic"); i++) await new Promise((r) => setTimeout(r, 25));
+  for (let i = 0; i < 200 && !count(); i++) await new Promise((r) => setTimeout(r, 25));
   const text = report("0.0.1");
-  assert.match(text, /Model: Anthropic · claude-sonnet-5-5 · 400/);
+  assert.match(text, /Model: Anthropic · claude-sonnet-5-5 · 400 · invalid_request_error · messages\.0\.content: … is not allowed/);
   none(text, ["marzipan", "heist", ...names]);
 });
 
