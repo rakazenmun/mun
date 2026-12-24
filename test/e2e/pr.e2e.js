@@ -122,8 +122,8 @@ test("edits and the picked repo are what get sent", async () => {
   gh.fail = null;
   await sheet.locator('[data-act="pr-send"]').click();
   await sheet.waitFor({ state: "hidden" });
-  await page.locator("#git a", { hasText: "Pull request #1" }).waitFor();
-  assert.equal(await page.locator("#git a").getAttribute("href"), "https://github.com/them/report/pull/1");
+  await page.locator("#git a.link", { hasText: "Pull request #1" }).waitFor();
+  assert.equal(await page.locator("#git a.link").getAttribute("href"), "https://github.com/them/report/pull/1");
   const [p] = gh.pulls;
   assert.deepEqual([p.repo, p.title, p.head, p.base.ref], ["them/report", "Put the year first", "me:mun/ada", "main"]);
   assert.match(p.body, /^Dates in `report\.py`/);
