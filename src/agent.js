@@ -1129,20 +1129,41 @@ export function merge(id) {
   return git.merge(r.data);
 }
 
-export function lookPr(id, into) {
-  const r = runners.get(id);
-  if (!r?.data.git) throw new Error("This agent doesn't use a git branch.");
-  if (r.running) throw new Error(`${r.data.name} is still working. Wait until it's done, or stop it first.`);
-  return pr.look(r.data, into || r.data.git.pr?.repo || r.data.git.issue?.repo, r.events.findLast((e) => e.type === "msg" && e.dir === "out" && e.to === "user")?.text);
+export async function lookPr(id, into) {
+  const r = quiet(id);
+  const p = await pr.look(r.data, into || r.data.git.pr?.repo || r.data.git.issue?.repo, r.events.findLast((e) => e.type === "msg" && e.dir === "out" && e.to === "user")?.text);
+  if (p.pr) keepPr(id, { number: p.pr.number, repo: p.to, url: p.pr.url });
+  return p;
 }
 
 export async function sendPr(id, input) {
   const { data } = runners.get(id);
-  const out = await pr.send(data, input);
-  store.updateAgent(id, { git: { ...data.git, pr: out } });
+  const { sha, ...out } = await pr.send(data, input);
+  keepPr(id, out);
   jobs.sent(data);
   send({ op: "git", agentId: id });
-  return out;
+  return { out, sha };
+}
+
+export function keepPr(id, input) {
+  const { git } = runners.get(id).data;
+  const same = git.pr?.number === input.number && git.pr.repo === input.repo;
+  store.updateAgent(id, { git: { ...git, pr: { ...(same && git.pr), ...input } } });
+}
+
+function quiet(id) {
+  const r = runners.get(id);
+  if (!r?.data.git) throw new Error("This agent doesn't use a git branch.");
+  if (r.running) throw new Error(`${r.data.name} is still working. Wait until it's done, or stop it first.`);
+  return r;
+}
+
+export const comingPr = (id) => pr.coming(quiet(id).data);
+
+export async function takePr(id, input) {
+  await pr.take(quiet(id).data, input.id);
+  send({ op: "git", agentId: id });
+  send({ op: "files", agentId: id });
 }
 
 // mcp

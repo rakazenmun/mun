@@ -6,14 +6,15 @@ import * as store from "./store.js";
 import * as undo from "./undo.js";
 import { clean } from "./bus.js";
 import { where } from "./clis.js";
-import { safe, loose } from "./git.js";
+import { safe, loose, join } from "./git.js";
 
 const run = promisify(execFile);
-const api = () => process.env.MUN_GITHUB_API || "https://api.github.com";
+export const api = () => process.env.MUN_GITHUB_API || "https://api.github.com";
 const site = () => process.env.MUN_GITHUB_GIT || "https://github.com";
 const root = path.join(store.home, "pulls");
 const looks = new Map();
 const needs = "GitHub didn't let this sign-in do that. A token needs Contents and Pull requests set to read and write for this repo.";
+const lost = "mun lost track of this one. Close it and open it again.";
 const many = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
 
 export function boot() {
@@ -52,20 +53,25 @@ function forget(id) {
 }
 
 // github
-export async function hub(token, url, data) {
+export async function hub(token, url, data, kept) {
+  const old = kept?.get(url);
   const res = await fetch(api() + url, {
     method: data ? "POST" : "GET",
-    headers: { accept: "application/vnd.github+json", "user-agent": "mun", ...(token && { authorization: `Bearer ${token}` }), ...(data && { "content-type": "application/json" }) },
+    headers: { accept: "application/vnd.github+json", "user-agent": "mun", ...(token && { authorization: `Bearer ${token}` }), ...(data && { "content-type": "application/json" }), ...(old && { "if-none-match": old.tag }) },
     body: data && JSON.stringify(data),
     redirect: data ? "error" : "follow",
     signal: AbortSignal.timeout(30000),
   }).catch(() => {
     throw new Error("Couldn't reach GitHub. Check your internet, then try again.");
   });
+  if (res.status === 304) return old.out;
   const out = await res.json().catch(() => ({}));
+  const tag = res.headers.get("etag");
+  if (res.ok && kept && tag) kept.set(url, { tag, out });
   if (res.ok) return out;
   if (res.status === 401) throw Object.assign(new Error("GitHub turned down the sign-in."), { status: 401 });
-  if (res.status === 429 || res.headers.get("x-ratelimit-remaining") === "0") throw Object.assign(new Error("GitHub's rate limit was hit. Try again in a few minutes."), { status: 429 });
+  const wait = Number(res.headers.get("retry-after"));
+  if (res.status === 429 || wait || res.headers.get("x-ratelimit-remaining") === "0") throw Object.assign(new Error("GitHub's rate limit was hit. Try again in a few minutes."), { status: 429, until: wait ? Date.now() + wait * 1000 : Number(res.headers.get("x-ratelimit-reset")) * 1000 });
   if (/not accessible by/.test(out.message)) throw Object.assign(new Error(needs), { status: 403 });
   const why = [out.message, ...(out.errors || []).map((e) => e.message)].filter(Boolean).join(". ");
   throw Object.assign(new Error(`GitHub said no: ${why || res.status}`), { status: res.status });
@@ -130,6 +136,16 @@ async function desk(id, repo) {
   return dir;
 }
 
+const fetcher = (dir, token) => (name, ref, as) => git(dir, ["fetch", "-q", "--no-tags", "--no-recurse-submodules", `${site()}/${name}.git`, `+refs/heads/${ref}:${as}`], { token }).then(() => true, (err) => {
+  if (/couldn't find remote ref/.test(err.message)) return false;
+  throw err;
+});
+
+async function commitsIn(dir, to, from) {
+  const log = await git(dir, ["log", "--no-show-signature", "--format=%h%x09%an%x09%s", "-n", "100", to, "--not", from]);
+  return log ? log.split("\n").map((l) => l.split("\t")).map(([id, by, ...text]) => ({ id, by, text: text.join("\t") })) : [];
+}
+
 export async function changes(dir, from, sha) {
   const span = ["--no-renames", "--no-ext-diff", "--no-textconv", "-z", from, sha];
   const kinds = list(await git(dir, ["diff", "--name-status", ...span]));
@@ -166,22 +182,18 @@ export async function look(agent, into, said = "") {
   const sha = (await run("git", ["-C", repo, "rev-parse", "--verify", `refs/heads/${branch}`])).stdout.trim();
 
   const dir = await desk(agent.id, repo);
-  const get = (name, ref, as) => git(dir, ["fetch", "-q", "--no-tags", "--no-recurse-submodules", `${site()}/${name}.git`, `+refs/heads/${ref}:${as}`], { token }).then(() => true, (err) => {
-    if (/couldn't find remote ref/.test(err.message)) return false;
-    throw err;
-  });
+  const get = fetcher(dir, token);
   await git(dir, ["update-ref", "refs/heads/mine", sha]);
   if (!(await get(to.full_name, base, "refs/base"))) throw new Error(`${to.full_name} has no ${base} branch on GitHub. Push ${base} there first, then try again.`);
   const there = await get(own.full_name, branch, "refs/there");
-  if (there && !(await git(dir, ["merge-base", "--is-ancestor", "refs/there", sha]).then(() => true, () => false))) throw new Error(`GitHub already has a ${branch} branch with other commits on it. Delete or rename it there, then try again.`);
+  if (there && !(await git(dir, ["merge-base", "--is-ancestor", "refs/there", sha]).then(() => true, () => false))) throw new Error(agent.git.pr ? `GitHub has commits on ${branch} that aren't here. Get those first, then try again.` : `GitHub already has a ${branch} branch with other commits on it. Delete or rename it there, then try again.`);
   const pulls = await hub(token, `/repos/${to.full_name}/pulls?state=open&head=${encodeURIComponent(`${own.owner.login}:${branch}`)}`);
   const pr = pulls.find((p) => p.base.ref === base) || pulls[0];
 
   const from = pr && there ? "refs/there" : "refs/base";
   const count = Number(await git(dir, ["rev-list", "--count", sha, "--not", from]));
   if (!count && !pr) throw new Error(`${to.full_name} already has everything on ${branch}.`);
-  const log = await git(dir, ["log", "--no-show-signature", "--format=%h%x09%an%x09%s", "-n", "100", sha, "--not", from]);
-  const commits = log ? log.split("\n").map((l) => l.split("\t")).map(([id, by, ...text]) => ({ id, by, text: text.join("\t") })) : [];
+  const commits = await commitsIn(dir, sha, from);
   const start = await git(dir, ["merge-base", from, sha]);
   const files = await changes(dir, start, sha);
   const touched = new Set(list(await git(dir, ["log", "--no-show-signature", "--format=", "--name-only", "--no-renames", "--diff-merges=first-parent", "-z", sha, "--not", from])));
@@ -207,13 +219,14 @@ export async function look(agent, into, said = "") {
   };
 }
 
-const link = (repo, number) => `https://github.com/${repo}/pull/${Number(number)}`;
+export const link = (repo, number) => `https://github.com/${repo}/pull/${Number(number)}`;
 
 export async function lines(agentId, id, n) {
   const p = looks.get(agentId);
   const f = p?.id === id && p.files[n];
   if (!f) throw new Error("Close this and open it again to see the files.");
-  return both(p, f);
+  const out = await both(p, f);
+  return p.own ? out : { ...out, file: undefined };
 }
 
 export async function both(p, f) {
@@ -227,7 +240,7 @@ export async function both(p, f) {
 
 export async function send(agent, { id, title, text }) {
   const p = looks.get(agent.id);
-  if (p?.id !== id) throw new Error("mun lost track of this one. Close it and open it again.");
+  if (p?.id !== id || !p.own) throw new Error(lost);
   title = String(title || "").trim();
   if (!p.pr && !title) throw new Error("Give it a title.");
   looks.delete(agent.id);
@@ -235,7 +248,7 @@ export async function send(agent, { id, title, text }) {
     await git(p.dir, ["push", "-q", "--no-follow-tags", "--no-signed", "--recurse-submodules=no", `${site()}/${p.own}.git`, `${p.sha}:refs/heads/${p.branch}`], { token: p.token });
     const number = p.pr || (await create(p, title, String(text || "").trim())).number;
     fs.rmSync(p.dir, { recursive: true, force: true });
-    return { number, repo: p.to, url: link(p.to, number) };
+    return { number, repo: p.to, url: link(p.to, number), sha: p.sha };
   } catch (err) {
     looks.set(agent.id, p);
     throw err;
@@ -246,4 +259,32 @@ function create(p, title, body) {
   return hub(p.token, `/repos/${p.to}/pulls`, { title, body, head: p.head, base: p.base }).catch((err) => {
     throw new Error(`${p.branch} is on GitHub now, but the pull request didn't open. ${err.message}`);
   });
+}
+
+// commits someone else added on GitHub
+export async function coming(agent) {
+  const { repo, branch } = agent.git;
+  const at = await origin(repo);
+  const who = await signed();
+  if (!who) return { signin: true, repo: at };
+  const mine = (await run("git", ["-C", repo, "rev-parse", "--verify", `refs/heads/${branch}`])).stdout.trim();
+  const dir = await desk(agent.id, repo);
+  if (!(await fetcher(dir, who.token)(at, branch, "refs/there"))) throw new Error(`${branch} isn't on GitHub anymore.`);
+  const sha = await git(dir, ["rev-parse", "refs/there"]);
+  const count = Number(await git(dir, ["rev-list", "--count", sha, "--not", mine]));
+  if (!count) return { count, branch };
+  const start = await git(dir, ["merge-base", mine, sha]).catch(() => {
+    throw new Error(`${branch} on GitHub has nothing in common with the one here, so mun can't put them together.`);
+  });
+  const files = await changes(dir, start, sha);
+  const id = store.newId();
+  looks.set(agent.id, { id, dir, sha, start, files });
+  return { id, count, branch, commits: await commitsIn(dir, sha, mine), files: files.slice(0, 200), total: files.length };
+}
+
+export async function take(agent, id) {
+  const p = looks.get(agent.id);
+  if (p?.id !== id || p.own) throw new Error(lost);
+  await join(agent, p.dir, p.sha);
+  forget(agent.id);
 }

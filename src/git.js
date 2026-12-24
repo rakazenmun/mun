@@ -24,6 +24,8 @@ export const has = (repo, branch) => yes(repo, "rev-parse", "--verify", "-q", `r
 export const holds = (repo, branch, sha) => yes(repo, "merge-base", "--is-ancestor", sha, `refs/heads/${branch}`);
 export const tip = (repo, branch) => git(repo, "rev-parse", "--verify", `refs/heads/${branch}`);
 
+export const since = async (repo, sha, branch) => Number(await git(repo, "rev-list", "--count", `${sha}..refs/heads/${branch}`));
+
 export function find(repo) {
   repo = String(repo).trim().replace(/^~(?=$|[\\/])/, os.homedir());
   return git(repo, "rev-parse", "--show-toplevel").catch(() => {
@@ -99,6 +101,21 @@ export async function merge(agent) {
     throw new Error(`${branch} conflicts with ${base}, so nothing was merged. Merge it yourself in a terminal, or ask ${agent.name} to fix it.`);
   }
   return info(agent);
+}
+
+export async function join(agent, from, sha) {
+  const { folder, name } = agent;
+  const { branch } = agent.git;
+  await genuine(agent);
+  const at = [...safe(), "-c", `user.name=${name} (mun)`, "-c", "user.email=agent@mun.local"];
+  await git(folder, ...at, "fetch", "-q", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", from, "refs/there");
+  try {
+    await git(folder, ...at, "merge", "-q", "--no-verify", "--no-gpg-sign", "-m", `Merge ${branch} from GitHub`, sha);
+  } catch (err) {
+    const clash = (await git(folder, ...at, "diff", "--name-only", "--diff-filter=U").catch(() => "")).split("\n").join(", ");
+    await git(folder, ...at, "merge", "--abort").catch(() => {});
+    throw new Error(clash ? `The commits on GitHub clash with ${name}'s work in ${clash}, so nothing changed here. Merge ${branch} yourself in a terminal.` : `Git couldn't add them, so nothing changed here: ${err.message}`);
+  }
 }
 
 // a full copy with no way back, because a worktree or a remote would let a racing agent change your real repo
