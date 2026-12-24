@@ -8,10 +8,37 @@ const backend = path.join(execFileSync("git", ["--exec-path"], { encoding: "utf8
 
 export async function fakeGithub(token = "ghp_testtoken1234567890abcdef") {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-fake-gh-")));
-  const gh = { root, token, repos: {}, pulls: [], hits: [], fail: null };
+  const gh = { root, token, repos: {}, issues: {}, moved: {}, pulls: [], hits: [], fail: null, busy: false };
   const json = (res, code, data) => res.writeHead(code, { "content-type": "application/json" }).end(JSON.stringify(data));
 
+  const tip = (name, branch) => execFileSync("git", ["-C", gh.dir(name), "rev-parse", branch], { encoding: "utf8" }).trim();
+
+  // what GitHub shows without a sign-in, and only for a public repo
+  function open(req, res) {
+    const [url, query] = req.url.slice(4).split("?");
+    const [, name, rest = ""] = /^\/repos\/([^/]+\/[^/]+)(\/(?:issues|branches)\/.+)?$/.exec(url) || [];
+    const signed = req.headers.authorization === `Bearer ${gh.token}`;
+    if (req.method !== "GET" || !name || (!rest && signed)) return false;
+    if (!signed && req.headers.authorization) return false;
+    if (!signed && gh.busy) return res.writeHead(403, { "content-type": "application/json", "x-ratelimit-remaining": "0" }).end(JSON.stringify({ message: "API rate limit exceeded" })), true;
+    const repo = gh.repos[name];
+    if (!repo || (repo.private && !signed)) return json(res, 404, { message: "Not Found" }), true;
+    if (repo.closed) return json(res, 403, { message: "Resource not accessible by personal access token" }), true;
+    if (!rest) return json(res, 200, repo), true;
+    const [, kind, id, talk] = /^\/(issues|branches)\/([^/]+)(\/comments)?$/.exec(rest) || [];
+    if (kind === "branches") return json(res, 200, { name: id, commit: { sha: tip(name, decodeURIComponent(id)) } }), true;
+    const moved = gh.moved[`${name}#${id}`];
+    if (moved) return res.writeHead(301, { location: `/api/repos/${moved.replace("#", "/issues/")}` }).end(), true;
+    const issue = gh.issues[`${name}#${id}`];
+    if (!issue) return json(res, 404, { message: "Not Found" }), true;
+    const { talk: said = [], ...data } = issue;
+    const page = Number(new URLSearchParams(query).get("page") || 1);
+    json(res, 200, talk ? said.slice((page - 1) * 100, page * 100) : { number: Number(id), state: "open", comments: said.length, html_url: `https://github.com/${name}/issues/${id}`, ...data });
+    return true;
+  }
+
   function rest(req, res, body) {
+    if (open(req, res)) return;
     const [url, query] = req.url.slice(4).split("?");
     if (req.headers.authorization !== `Bearer ${gh.token}`) return json(res, 401, { message: "Bad credentials" });
     if (gh.fail && req.method === "POST") return json(res, gh.fail.code, gh.fail.data);
@@ -61,7 +88,7 @@ export async function fakeGithub(token = "ghp_testtoken1234567890abcdef") {
   gh.dir = (name) => path.join(root, `${name}.git`);
   gh.add = (name, more = {}) => {
     execFileSync("git", ["init", "-q", "--bare", "-b", "main", gh.dir(name)]);
-    gh.repos[name] = { full_name: name, owner: { login: name.split("/")[0] }, private: true, permissions: { push: true }, ...more };
+    gh.repos[name] = { full_name: name, owner: { login: name.split("/")[0] }, default_branch: "main", private: true, permissions: { push: true }, ...more };
   };
   gh.sent = () => gh.hits.filter((h) => h.method === "POST" && /git-receive-pack$|\/pulls$/.test(h.url));
   gh.close = () => (server.close(), fs.rmSync(root, { recursive: true, force: true }));
