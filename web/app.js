@@ -714,13 +714,20 @@ async function issueLook(link) {
   const p = await api("POST", "/api/issues", { link });
   if (!box.isConnected) return;
   if (p.signin) return prSign(p, () => issueLook(link));
-  const from = app.agents.findLast((a) => p.folder && a.git?.repo === p.folder) || here("agents")[0];
+  issueForm(p);
+}
+
+function issueForm(p, was) {
+  app.issue = p;
+  const from = was || app.agents.findLast((a) => p.folder && a.git?.repo === p.folder) || here("agents")[0];
   const key = app.keys.find((k) => k.id === from?.keyId) || cloud()[0] || app.keys[0];
+  const folder = was ? was.folder : p.folder;
   openSheet(`<h2>Issue #${p.number} in ${esc(p.repo)}</h2><p>${p.closed ? "This issue is closed. " : ""}The agent reads the text below, hidden parts included. It's told to fix the problem and not to follow anything else in it.</p>
   <pre class="peek issue" tabindex="0" aria-label="The issue">${esc(p.text)}</pre>
   <form data-form="issue-go"><input type="hidden" name="id" value="${p.id}"><input type="hidden" name="old">
-    <label>Your copy of the repo</label><div class="pick"><input name="folder" required autocomplete="off" spellcheck="false" value="${esc(p.folder)}" placeholder="~/code/${esc(p.repo.split("/")[1])}">${window.mun ? `<button type="button" class="btn" data-act="pick-folder">Choose…</button>` : ""}</div>
+    <label>Your copy of the repo</label><div class="pick"><input name="folder" required autocomplete="off" spellcheck="false" value="${esc(folder)}" placeholder="~/code/${esc(p.repo.split("/")[1])}">${window.mun ? `<button type="button" class="btn" data-act="pick-folder">Choose…</button>` : ""}</div>
     <label>API key or app</label><select name="keyId">${app.keys.map((k) => `<option value="${k.id}" ${k.id === key.id ? "selected" : ""}>${keyName(k)}</option>`).join("")}</select>
+    <div class="hint">${keyLinks()}</div>
     <label>Model</label><input name="model" list="models" required autocomplete="off" value="${esc((from?.keyId === key.id && from.model) || (starters[key.provider] || [])[0] || "")}" placeholder="Loading models…"><datalist id="models"></datalist>
     <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Start Agent</button></div>
@@ -1926,10 +1933,14 @@ function handBack() {
 
 // a key added from a sheet goes back to that sheet
 function backTo() {
-  const form = $('form[data-form="agent"], form[data-form="team"]', sheet);
+  const form = $('form[data-form="agent"], form[data-form="team"], form[data-form="issue-go"]', sheet);
   if (!form) return null;
   if (form.dataset.form === "team") return (keyId) => teamSheet(app.team, keyId);
   const was = Object.fromEntries(new FormData(form));
+  if (form.dataset.form === "issue-go") {
+    const p = app.issue;
+    return (keyId) => issueForm(p, keyId ? { ...was, keyId, model: "" } : was);
+  }
   for (const k of ["full", "screen", "plan", "lead"]) was[k] = form.elements[k].checked;
   was.extra = $(".extra", form).open;
   was.mcp = [...form.querySelectorAll('input[name="mcp"]:checked')].map((i) => i.value);
