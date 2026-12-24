@@ -482,7 +482,7 @@ export function tell(id, text, extra = {}) {
   return at;
 }
 
-export function post({ from, to, text, hop = 0, room = false, files = [], project = "main", task, all: each = false, re, trail, typed }) {
+export function post({ from, to, text, hop = 0, room = false, files = [], project = "main", task, all: each = false, re, trail, typed, marks }) {
   const target = who(to, project);
   if (!target) return null;
   if (target === from && !["user", "everyone"].includes(target)) return null;
@@ -496,6 +496,7 @@ export function post({ from, to, text, hop = 0, room = false, files = [], projec
   if (each) Object.assign(msg, { all: true, ask: members(project).map((r) => r.data.name) });
   if (re) msg.re = re;
   if (typed) msg.typed = true;
+  if (marks) msg.marks = marks;
   if (files.length) msg.files = files.map((f) => ({ id: f.id, name: f.name, type: f.type, size: f.size, image: f.image }));
   if (task) msg.task = task;
   if (trail) Object.assign(msg, trail);
@@ -568,7 +569,7 @@ function deliver(r, msg, quiet = false) {
   }
   r.inbox.push({ ...msg, files });
   saveInbox(r);
-  addEvent(r, { type: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text, files, msg: msg.id, ...(msg.debate && { debate: msg.debate }) });
+  addEvent(r, { type: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text, files, msg: msg.id, ...(msg.debate && { debate: msg.debate }), ...(msg.marks && { marks: msg.marks }) });
   log(r, { kind: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text });
   for (const f of files) log(r, { kind: "file", text: `${f.name} (${size(f.size)}) from ${msg.from === "user" ? "you" : msg.from}`, output: f.path ? `Saved at ${path.join(r.data.folder, f.path)}` : "Shown to the model as an image." });
   if (files.length) send({ op: "files", agentId: r.data.id });
@@ -754,7 +755,7 @@ function inboxText(r) {
   r.worked = false;
   r.debating = !!end.debate;
   r.ask = end.all ? end.id : null;
-  r.said = r.inbox.filter((m) => m.typed).map((m) => m.text).join("\n");
+  r.said = r.inbox.some((m) => m.marks) ? "" : r.inbox.filter((m) => m.typed).map((m) => m.text).join("\n");
   r.hop = Math.max(...r.inbox.map((m) => m.hop), 0);
   r.inbox = [];
   saveInbox(r);
