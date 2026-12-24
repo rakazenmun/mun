@@ -1705,7 +1705,7 @@ export async function wake(r) {
         why.fix = `It waited for the limit ${MAX_WAITS} times and it's still there, so it stopped. Press Retry or send a message to try again.`;
       }
       addEvent(r, { type: "error", text: clean(why.line), fix: clean(why.fix), until: why.until, raw: clean(why.raw), ...(why.odd && { odd: true }) });
-      if (!why.until) oopsModel(err, key, r.data.model, words(systemPrompt(r), r.history, r.events, toolsFor(r).map((t) => t.name).filter((n) => !tools.some((t) => t.name === n))));
+      if (!why.until) oopsModel(err, key, r.data.model, words(systemPrompt(r), r.history, r.events.filter((e) => e.type !== "error"), toolsFor(r).map((t) => t.name).filter((n) => !tools.some((t) => t.name === n))));
       log(r, { kind: "error", text: clean(why.line), output: clean(why.raw) });
       if (r.asker === "user" && !why.until && !r.data.race) warn(pid(r), `${r.data.name} stopped. ${clean(why.line)}${why.fix ? ` ${clean(why.fix)}` : ""}`);
       if (why.until) {

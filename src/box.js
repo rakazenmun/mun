@@ -38,7 +38,7 @@ export const history = () => journal;
 function set(patch) {
   if (patch.status && patch.status !== state.status) {
     note("step", `Boxes: ${patch.status}${patch.error ? `. ${patch.error}` : ""}`);
-    log(patch.status === "error" ? "error" : "box", `Boxes: ${patch.error || patch.status}`);
+    log(patch.status === "error" ? "error" : "box", patch.error || `Boxes: ${patch.status}`);
   }
   Object.assign(state, patch);
   send({ op: "box", box: info() });
