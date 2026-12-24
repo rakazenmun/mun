@@ -1,0 +1,153 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { _electron } from "playwright-core";
+import { mockServer } from "../mock.js";
+import { fakeGithub } from "../fake-github.js";
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-pr-"));
+const work = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-pr-work-"))), "report");
+const shots = process.env.MUN_E2E_SHOTS;
+const errors = [];
+const old = "import datetime\n\ndef today():\n    return datetime.date.today().strftime('%d-%m-%y')\n";
+let mock;
+let gh;
+let app;
+let page;
+let sheet;
+
+async function snap(name) {
+  if (!shots) return;
+  fs.mkdirSync(shots, { recursive: true });
+  await page.screenshot({ path: path.join(shots, `${name}.png`) }).catch((e) => console.log(`no screenshot for ${name}: ${e.message}`));
+}
+
+const git = (dir, ...args) => execFileSync("git", ["-C", dir, "-c", "user.name=Me", "-c", "user.email=me@x", "-c", "core.autocrlf=false", ...args], { encoding: "utf8" }).trim();
+const press = (name) => page.locator("#git").getByRole("button", { name }).click();
+
+test.before(async () => {
+  gh = await fakeGithub();
+  gh.add("them/report");
+  gh.add("me/report", { private: false, parent: { full_name: "them/report", owner: { login: "them" }, private: false } });
+  fs.mkdirSync(work, { recursive: true });
+  fs.writeFileSync(path.join(work, "report.py"), old);
+  git(work, "init", "-q", "-b", "main");
+  git(work, "add", "-A");
+  git(work, "commit", "-qm", "first");
+  for (const name of ["me/report", "them/report"]) git(work, "push", "-q", gh.dir(name), "main");
+  git(work, "remote", "add", "origin", "https://github.com/me/report.git");
+  mock = await mockServer();
+  app = await _electron.launch({
+    cwd: root,
+    args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
+    env: { ...process.env, MUN_HOME: home, MUN_ANTHROPIC_URL: mock.url, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9", MUN_GITHUB_API: gh.api, MUN_GITHUB_GIT: gh.git, MUN_GH_BIN: "" },
+    timeout: 60000,
+  });
+  page = await app.firstWindow();
+  page.setDefaultTimeout(20000);
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  sheet = page.locator("#sheet .sheet");
+  await page.waitForLoadState("domcontentloaded");
+  mock.queue.by.Ada = [[{ tool: "write_file", input: { path: "report.py", content: old.replace("%d-%m-%y", "%Y-%m-%d") } }], [{ tool: "write_file", input: { path: "test_report.py", content: "from report import today\n\ndef test_year_first():\n    assert today()[:2] == '20'\n" } }], [{ tool: "send_message", input: { to: "user", text: "Dates in `report.py` now start with the year, like 2026-12-24.\n\nI added a test for it." } }]];
+  const id = await page.evaluate(async (repo) => {
+    const headers = { "x-mun-token": document.querySelector('meta[name="mun-token"]').content, "content-type": "application/json" };
+    const post = async (url, data) => (await fetch(url, { method: "POST", headers, body: JSON.stringify(data) })).json();
+    const key = await post("/api/keys", { provider: "anthropic", label: "mine", secret: "sk-ant-test-pr-e2e-112233" });
+    const a = await post("/api/agents", { keyId: key.id, name: "Ada", model: "claude-test", repo });
+    await post("/api/chat", { to: "Ada", text: "Put the year first in the report's dates" });
+    return a.id;
+  }, work);
+  await page.evaluate((h) => (location.hash = h), `#/agent/${id}`);
+  await page.reload();
+});
+
+test.afterEach(async (t) => {
+  if (!t.passed && page) await snap(`failed-${t.name.replace(/\W+/g, "-")}`);
+});
+
+test.after(async () => {
+  await app?.close();
+  mock?.server.close();
+  gh?.close();
+  fs.rmSync(home, { recursive: true, force: true, maxRetries: 5 });
+  fs.rmSync(path.dirname(work), { recursive: true, force: true, maxRetries: 5 });
+});
+
+test("the first press asks for a GitHub token", async () => {
+  await page.locator("#git", { hasText: "2 commits ahead" }).waitFor();
+  await page.locator(".bubble", { hasText: "I added a test" }).waitFor();
+  await snap("pr-1-panel");
+  await press("Open Pull Request");
+  await sheet.locator("h2", { hasText: "Sign In to GitHub" }).waitFor();
+  await snap("pr-2-token");
+  await sheet.locator('[name="token"]').fill("ghp_wrongwrongwrongwrong");
+  await sheet.getByRole("button", { name: "Continue" }).click();
+  await sheet.locator(".err", { hasText: "turned down this token" }).waitFor();
+  await sheet.locator('[name="token"]').fill(gh.token);
+  await sheet.getByRole("button", { name: "Continue" }).click();
+  await sheet.locator('[data-act="pr-send"]').waitFor();
+});
+
+test("the sheet shows what goes out, and Enter or Cancel sends nothing", async () => {
+  const text = await sheet.innerText();
+  for (const t of [/me\/report/, /Public/, /mun\/ada into main/, /2 commits/, /write report\.py/, /2 files changed/, /test_report\.py/]) assert.match(text, t);
+  assert.equal(text.includes(gh.token), false);
+  assert.equal(await sheet.locator('[name="title"]').inputValue(), "Change report.py and test_report.py");
+  assert.match(await sheet.locator('[name="text"]').inputValue(), /I added a test for it/);
+  await sheet.locator('[data-act="pr-diff"]').first().click();
+  await sheet.locator(".diff .add", { hasText: "%Y-%m-%d" }).waitFor();
+  await snap("pr-3-sheet");
+  await sheet.locator('[name="title"]').press("Enter");
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await sheet.waitFor({ state: "hidden" });
+  assert.deepEqual(gh.sent(), []);
+});
+
+test("edits and the picked repo are what get sent", async () => {
+  await press("Open Pull Request");
+  await sheet.locator('[name="title"]').fill("Put the year first");
+  await sheet.locator('[name="into"]').selectOption("them/report");
+  await sheet.locator('[name="into"]', { has: page.locator("option:checked", { hasText: "them/report" }) }).waitFor();
+  await page.waitForFunction(() => document.querySelector('#sheet [name="title"]')?.value === "Put the year first");
+  gh.fail = { code: 422, data: { message: "Validation Failed" } };
+  await sheet.locator('[data-act="pr-send"]').click();
+  await sheet.locator(".err", { hasText: "the pull request didn't open" }).waitFor();
+  await snap("pr-4-error");
+  gh.fail = null;
+  await sheet.locator('[data-act="pr-send"]').click();
+  await sheet.waitFor({ state: "hidden" });
+  await page.locator("#git a", { hasText: "Pull request #1" }).waitFor();
+  assert.equal(await page.locator("#git a").getAttribute("href"), "https://github.com/them/report/pull/1");
+  const [p] = gh.pulls;
+  assert.deepEqual([p.repo, p.title, p.head, p.base.ref], ["them/report", "Put the year first", "me:mun/ada", "main"]);
+  assert.match(p.body, /^Dates in `report\.py`/);
+  assert.equal(git(gh.dir("me/report"), "rev-parse", "mun/ada"), git(work, "rev-parse", "mun/ada"));
+  await snap("pr-5-done");
+});
+
+test("an open pull request gets new commits instead of a second one", async () => {
+  mock.queue.by.Ada = [[{ tool: "write_file", input: { path: "notes.md", content: "# Dates\n" } }], [{ text: "Added notes." }]];
+  await page.locator('.composer [name="text"]').fill("Write it down");
+  await page.locator(".composer .send").click();
+  await page.locator("#git", { hasText: "3 commits ahead" }).waitFor();
+  await page.locator(".ev-text, .bubble", { hasText: "Added notes." }).waitFor();
+  await page.waitForFunction(() => !/Working|Thinking/i.test(document.querySelector("#live-pill").textContent));
+  await press("Open Pull Request");
+  await sheet.locator("h2", { hasText: "Pull Request #1" }).waitFor();
+  assert.match(await sheet.innerText(), /adds 1 commit to it/);
+  await snap("pr-6-more");
+  await sheet.getByRole("button", { name: "Add Commits" }).click();
+  await sheet.waitFor({ state: "hidden" });
+  assert.equal(gh.pulls.length, 1);
+  assert.equal(git(gh.dir("me/report"), "rev-parse", "mun/ada"), git(work, "rev-parse", "mun/ada"));
+});
+
+test("the page threw no errors", () => {
+  assert.deepEqual(errors.filter((e) => !/Failed to load resource/.test(e)), []);
+});
