@@ -10,6 +10,7 @@ process.env.MUN_HOME = home;
 process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
 const { start } = await import("../src/server.js");
 const store = await import("../src/store.js");
+const { freeLine } = await import("../web/asks.js");
 const server = await start({ port: 0 });
 const base = `http://localhost:${server.address().port}`;
 const token = server.token;
@@ -59,4 +60,19 @@ test("a team goes in the empty project, then a new one, with its rules and no ke
   assert.deepEqual(mine.map((a) => [a.name, a.model, a.keyId]), [["Planner", "claude-haiku-5-5", key.id], ["Builder", "claude-sonnet-5-5", key.id], ["Checker", "claude-haiku-5-5", key.id]]);
   assert.equal(mine[1].full, true);
   assert.deepEqual(store.rulesFor(mine[0].id).map((r) => r.target), ["npm test"]);
+});
+
+test("the add sheet gets every rule a team file carries, in plain words", async () => {
+  const kinds = ["web", "command", "mcp", "plugin", "open", "helper", "path", "text"];
+  const allow = kinds.map((kind) => ({ kind, target: `${kind}-target` }));
+  const team = await api("POST", "/api/teams", { check: true, team: JSON.stringify({ mun: 1, name: "Mail", agents: [{ name: "Ann", role: "Sort mail\nThen send it out", allow }] }) });
+  assert.equal(team.agents[0].role, "Sort mail\nThen send it out");
+  assert.deepEqual(team.agents[0].allow.map(freeLine), [
+    ["Read from and send data to", "web-target"],
+    ["Run this on your computer", "command-target"],
+    ["Use the tool", "mcp-target"],
+    ["Use the tool", "plugin-target"],
+    ["Open links in your browser to", "open-target"],
+    ["Make more agents", ""],
+  ]);
 });
