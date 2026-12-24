@@ -155,7 +155,7 @@ async function fill(it) {
   await idle(it, cy.id);
 
   const late = (await api("POST", "/api/keys", { provider: "anthropic", label: "Late", secret: "sk-ant-update-check-0007" })).id;
-  await api("POST", "/api/agents", { keyId: late, name: "Dee", model: "claude-test", full: true });
+  await api("POST", "/api/agents", { keyId: late, name: "Dee", model: "claude-test", full: true, project: "main" });
   await api("PATCH", "/api/settings", { cap: 7 });
   await api("PATCH", "/api/settings", { alerts: true });
   await api("PATCH", "/api/settings", { boxNet: false });
