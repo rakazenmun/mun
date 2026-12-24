@@ -351,6 +351,30 @@ test("switching an agent between an app and a key keeps the chat", async () => {
   assert.match(heard("claudecode")[0], /look around[\s\S]*You called list_files[\s\S]*Test reply/);
 });
 
+test("Claude Code and Codex can race, and both sessions close when it ends", async () => {
+  const work = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-apps-race-")));
+  fs.writeFileSync(path.join(work, "CLAUDE.md"), "Always use tabs.");
+  const ids = [];
+  for (const [keyId, name] of [["claudecode", "RaceClo"], ["codex", "RaceCody"]]) ids.push((await api("POST", "/api/agents", { keyId, name, model: "default" })).id);
+  fake.wipe("claude");
+  fake.set("claude", [[{ tool: "write_file", input: { path: "a.txt", content: "clo\n" } }], [{ text: "Clo is done." }]]);
+  fake.set("codex", [[{ tool: "write_file", input: { path: path.join(work, "a.txt"), content: "cody\n" } }], [{ tool: "write_file", input: { path: "a.txt", content: "cody\n" } }], [{ text: "Cody is done." }]]);
+  const { id } = await api("POST", "/api/races", { job: "Write a.txt", ids, folder: work });
+  const r = await until(async () => {
+    const x = (await api("GET", "/api/state")).races.find((x) => x.id === id);
+    return x.lanes.every((l) => l.state === "done" && l.count === 1) && x;
+  });
+  assert.deepEqual(r.lanes.map((l) => l.answer), ["Clo is done.", "Cody is done."]);
+  assert.ok(!fs.existsSync(path.join(work, "a.txt")));
+  const opened = fake.log("claude").find((x) => x.args);
+  assert.equal(opened.cwd, fs.realpathSync(r.lanes[0].folder));
+  assert.match(opened.system, /Always use tabs/);
+  assert.ok(!opened.system.includes(work) && !opened.tools.includes("make_agent"));
+  await api("POST", `/api/races/${id}/1/keep`);
+  assert.equal(fs.readFileSync(path.join(work, "a.txt"), "utf8"), "cody\n");
+  assert.ok(!fs.existsSync(path.join(home, "races", id)));
+});
+
 test("the built-in apps can't be added or removed as keys", async () => {
   await assert.rejects(api("DELETE", "/api/keys/codex"), /built in/);
   await assert.rejects(api("POST", "/api/keys", { provider: "codex", secret: "0123456789abc" }));
