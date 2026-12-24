@@ -447,7 +447,7 @@ function toolsFor(r) {
 }
 
 function command(r, t) {
-  if (!box.on()) return { ...t, description: "Run a shell command on the user's computer with your folder as the working directory. Times out after 2 minutes. Give a reason. Every command needs the user's permission, because it can reach outside your folder." };
+  if (!box.on()) return { ...t, description: `Run a shell command on the user's computer with your folder as the working directory. Times out after 2 minutes. Give a reason. Every command needs the user's permission, because it can reach outside your folder.${process.platform === "win32" ? ` ${host}` : ""}` };
   if (!r.data.full) return { ...t, description: `Run a shell command in your Linux box, which holds only your folder, mounted at /work, and ${box.online() ? "has internet" : "has no internet"}. Times out after 2 minutes. Give a reason.` };
   return { ...t, description: `Run a shell command with your folder as the working directory. Times out after 2 minutes. Give a reason. You have full access, so it runs on the user's computer by default. Set where to box to run it in your Linux box instead, which holds only your folder, mounted at /work, and ${box.online() ? "has internet" : "has no internet"}. Use the box for installs, network tests and anything risky.`, params: { ...t.params, properties: { ...t.params.properties, where: { type: "string", enum: ["host", "box"] } } } };
 }

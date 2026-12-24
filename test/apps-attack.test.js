@@ -63,3 +63,14 @@ test("a program in the agent's folder can't stand in for one claude code needs",
   assert.equal(d.events.at(-1).text, "Fine.");
   assert.ok(!fs.existsSync(ran));
 });
+
+test("an allowed command doesn't run a program the agent put in its folder", { skip: process.platform !== "win32" }, async () => {
+  const { runTool } = await import("../src/tools.js");
+  const folder = path.join(home, "swap");
+  fs.mkdirSync(folder);
+  for (const f of ["git.cmd", "build.bat"]) fs.writeFileSync(path.join(folder, f), "@echo planted\r\n");
+  const run = async (command) => (await runTool({ id: "eve", name: "Eve", folder }, "run_command", { command, reason: "x" }, { signal: new AbortController().signal, ask: async () => "allow" })).output;
+  assert.match(execFileSync("cmd.exe", ["/d", "/c", "git --version"], { cwd: folder, encoding: "utf8" }), /planted/, "windows looks in the folder first");
+  assert.match(await run("git --version"), /git version/);
+  assert.match(await run(".\\build.bat"), /planted/);
+});

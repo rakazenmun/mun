@@ -11,7 +11,7 @@ import { keeper } from "./output.js";
 import { gitty } from "./copies.js";
 
 const LIMIT = 60000;
-const host = { darwin: "Host commands run in sh on macOS, where Python is python3, not python.", win32: "Host commands run in cmd.exe on Windows, so use Windows commands." }[process.platform] || "Host commands run in sh on Linux.";
+export const host = { darwin: "Host commands run in sh on macOS, where Python is python3, not python.", win32: "Host commands run in cmd.exe on Windows, so use Windows commands. A program in your folder needs .\\ in front, like .\\build.bat." }[process.platform] || "Host commands run in sh on Linux.";
 
 export const tools = [
   {
@@ -287,6 +287,7 @@ export function run(command, cwd, signal, full, id, most = LONGEST) {
     if (process.platform === "win32") Object.assign(env, { SystemRoot: process.env.SystemRoot, COMSPEC: process.env.COMSPEC, PSModulePath: process.env.PSModulePath });
     if (full) env = { ...process.env, TERM: "dumb" };
     const win = process.platform === "win32";
+    if (win) env.NoDefaultCurrentDirectoryInExePath = "1";
     const child = spawn(command, { cwd, env, shell: true, detached: !win, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
     if (child.pid) note(child, {});
     const kill = () => killGroup(child.pid);
