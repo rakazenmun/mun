@@ -161,9 +161,9 @@ test("Edit Agent opens with everything in view", async () => {
     const token = document.querySelector('meta[name="mun-token"]').content;
     const call = (method, url, data) => fetch(url, { method, headers: { "x-mun-token": token, "content-type": "application/json" }, body: data && JSON.stringify(data) }).then((r) => r.json());
     const { keys } = await call("GET", "/api/state");
-    const a = await call("POST", "/api/agents", { keyId: keys.find((k) => k.provider === "anthropic").id, name: "Eve", model: "claude-test", cap: 4 });
-    location.hash = `#/agent/${a.id}`;
+    await call("POST", "/api/agents", { keyId: keys.find((k) => k.provider === "anthropic").id, name: "Eve", model: "claude-test", cap: 4 });
   });
+  await page.locator(".side-agents a", { hasText: "Eve" }).click();
   await page.locator('[data-act="edit-agent"]').first().click();
   await page.locator("#sheet .extra[open]").waitFor();
   assert.equal(await page.locator('#sheet [name="cap"]').inputValue(), "4");
