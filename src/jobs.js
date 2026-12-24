@@ -57,7 +57,7 @@ function close(j, state) {
   clock(j, false);
   Object.assign(j, { state, end: Date.now() });
   if (j.race) return;
-  if (!j.changed && !j.test) jobs = jobs.filter((x) => x !== j);
+  if (!j.changed && !j.goal) jobs = jobs.filter((x) => x !== j);
   else if (j.git) git.tip(j.git.repo, j.git.branch).then((sha) => ((j.git.sha = sha), save()), () => {});
 }
 
@@ -97,10 +97,20 @@ function settle(r, make) {
   });
 }
 
+function goal(g) {
+  const j = jobs.findLast((j) => j.goal === g.id) || opened(g.agentId);
+  if (!j) return;
+  const over = g.state === "pass" || (g.state === "stop" && /^It (still fails|failed)/.test(g.why));
+  Object.assign(j, { goal: g.id, long: !over, ...(over && { test: g.state === "pass" ? "pass" : "fail" }) });
+  if (j.state !== "open") j.state = over ? "done" : "stopped";
+  tell();
+}
+
 bus.on("out", (p) => {
   if (p.op === "agent") return status(p.agent);
   if (p.op === "changes") return changes(p.agentId);
   if (p.op === "race" && ["kept", "dropped"].includes(p.race.status)) return settle(p.race), tell();
+  if (p.op === "goal") return goal(p.goal);
   if (p.op === "removed") {
     jobs = jobs.filter((j) => j.agent !== p.agentId || (j.race ? j.won !== undefined : j.state !== "open"));
     return save();
@@ -141,12 +151,6 @@ export function spend(id, key, model, helper, u) {
   add(by, u, payFor(key, u));
   clock(j, !!j.since);
   save();
-}
-
-export function test(id, state) {
-  const j = opened(id) || jobs.findLast((j) => j.agent === id);
-  if (j) Object.assign(j, { test: passed[state] });
-  tell();
 }
 
 export function sent(a) {
