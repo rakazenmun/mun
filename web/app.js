@@ -5,6 +5,7 @@ import { askLine, askHtml, freeLine } from "./asks.js";
 import { scoresHtml, shortScore, find as scoreOf } from "./scores.js";
 import * as lines from "./lines.js";
 import { testOn, goalButton, goalLine, testNote, goalEvent, goalBox, goalNote } from "./goal.js";
+import { listen } from "./report.js";
 const token = document.querySelector('meta[name="mun-token"]').content;
 const main = document.getElementById("main");
 const sheet = document.getElementById("sheet");
@@ -197,6 +198,7 @@ function count(id, n, what) {
 
 function side() {
   document.getElementById("version").textContent = app.version ? `mun ${app.version}` : "";
+  document.getElementById("sudden").hidden = !app.sudden;
   const hash = location.hash;
   for (const a of document.querySelectorAll("[data-nav]")) {
     a.classList.toggle("on", hash.startsWith("#/" + a.dataset.nav) || (!hash && a.dataset.nav === "agents"));
@@ -388,7 +390,7 @@ function eventHtml(e, me = agentById(app.live?.id)?.name || "") {
   if (e.type === "goal") return goalEvent(e);
   if (e.type === "error") {
     const wait = e.until > Date.now() ? `<div class="fix">Waiting ${left(e.until)}, then it tries again.${e.fix ? ` ${esc(e.fix)}` : ""}</div>` : e.fix ? `<div class="fix md">${md(e.fix)}</div>` : "";
-    return `<div class="ev-error" data-n="${e.n}"><b>${esc(e.text)}</b>${wait}${e.raw ? `<details><summary>Details</summary><pre>${esc(e.raw)}</pre></details>` : ""}${e.until > Date.now() ? "" : `<button class="btn small retry" data-act="retry">Retry</button>`}</div>`;
+    return `<div class="ev-error" data-n="${e.n}"><b>${esc(e.text)}</b>${wait}${e.raw ? `<details><summary>Details</summary><pre>${esc(e.raw)}</pre></details>` : ""}${e.until > Date.now() ? "" : `<button class="btn small retry" data-act="retry">Retry</button>${e.odd ? ` <button class="btn small retry" data-report>Report a Problem</button>` : ""}`}</div>`;
   }
   return `<div class="ev-note" data-n="${e.n}">${esc(e.text)}</div>`;
 }
@@ -928,13 +930,16 @@ function screenCtl(a) {
 
 const shown = (a) => app.box.screens?.[a.id]?.stage === "live";
 
+const reportBtn = `<button class="btn small" data-report>Report a Problem</button>`;
+const boxReport = (b) => (b.error.startsWith("You cancelled") ? "" : reportBtn);
+
 function screenState(a) {
   const b = app.box;
   const s = b.screens?.[a.id] || {};
   const wait = (text) => `<div class="meter busy"><span style="width:30%"></span></div><div>${esc(text)}</div>`;
-  if (b.status === "error") return `<div class="danger">${esc(b.error)}</div><button class="btn small" data-act="box-setup">Try Again</button>`;
+  if (b.status === "error") return `<div class="danger">${esc(b.error)}</div><button class="btn small" data-act="box-setup">Try Again</button>${boxReport(b)}`;
   if (setting(b)) return boxBar(b);
-  if (s.stage === "error") return `<div class="danger">${esc(s.error)}</div><a class="btn small" href="#/boxlog">Show Log</a>`;
+  if (s.stage === "error") return `<div class="danger">${esc(s.error)}</div><a class="btn small" href="#/boxlog">Show Log</a>${reportBtn}`;
   if (s.stage === "starting") return wait(`Starting ${a.name}'s desktop…`);
   if (s.stage === "ready" || s.stage === "connecting") return wait("Connecting to the screen…");
   if (s.stage === "live") return "";
@@ -1894,7 +1899,7 @@ function runtimeHtml() {
   }[l.status];
   const bar = l.status === "downloading" ? `<div class="meter"><span style="width:${l.total ? Math.round((l.done / l.total) * 100) : 0}%"></span></div>` : "";
   const size = l.status === "downloading" && l.total ? ` ${gbs(l.done)} of ${gbs(l.total)}` : "";
-  return `<div class="row"><div class="grow">${bar}<span class="${l.status === "error" ? "bad" : "muted"}">${esc(line + size)}</span></div>${l.status === "error" ? `<button class="btn small" data-act="local-start">Try Again</button>` : ""}</div>`;
+  return `<div class="row"><div class="grow">${bar}<span class="${l.status === "error" ? "bad" : "muted"}">${esc(line + size)}</span></div>${l.status === "error" ? `<button class="btn small" data-act="local-start">Try Again</button>${reportBtn}` : ""}</div>`;
 }
 
 function localPage() {
@@ -1985,6 +1990,7 @@ function palItems() {
   document.querySelectorAll("[data-nav]").forEach((a) => out.push({ label: a.textContent.trim(), hint: "Page", run: () => (location.hash = a.getAttribute("href")) }));
   for (const h of ["Router", "Alerts", "Sandbox", "Phone", "Plugins", "MCP Servers", "Memory cap"]) out.push({ label: `${h} Settings`, hint: "Settings", run: () => openSettings(h) });
   out.push({ label: "Add Plugin", hint: "Action", run: plugAddSheet });
+  out.push({ label: "Report a Problem", hint: "Action", report: true, run: () => {} });
   for (const c of plug.commands) out.push({ label: c.title, hint: c.hint || c.name, run: c.run });
   return out;
 }
@@ -2052,7 +2058,7 @@ function drawPalette() {
   const list = palFound();
   pal.at = Math.max(0, Math.min(pal.at, list.length - 1));
   $("#pal-list", sheet).innerHTML = list.length
-    ? list.map((it, i) => `<button class="pal-row ${i === pal.at ? "on" : ""}" role="option" id="pal-${i}" aria-selected="${i === pal.at}" tabindex="-1" data-pal="${i}"><span>${esc(it.label)}</span><span class="muted">${esc(it.hint)}</span></button>`).join("")
+    ? list.map((it, i) => `<button class="pal-row ${i === pal.at ? "on" : ""}" role="option" id="pal-${i}" aria-selected="${i === pal.at}" tabindex="-1" data-pal="${i}"${it.report ? " data-report" : ""}><span>${esc(it.label)}</span><span class="muted">${esc(it.hint)}</span></button>`).join("")
     : `<div class="pal-none muted">Nothing matches</div>`;
   const q = $("#pal-q", sheet);
   if (list.length) q.setAttribute("aria-activedescendant", `pal-${pal.at}`);
@@ -2191,6 +2197,18 @@ function handBack() {
   if (back) giveBack(back);
   back = null;
 }
+
+function calm() {
+  app.sudden = false;
+  side();
+  return api("DELETE", "/api/oops");
+}
+
+listen((html, name) => {
+  if (sheet.dataset.pal) closePalette();
+  if (app.sudden) calm();
+  openSheet(html, name);
+}, closeSheet);
 
 // a key added from a sheet goes back to that sheet
 function backTo() {
@@ -2598,7 +2616,7 @@ function boxHtml() {
   if (!app.settings.boxes) return `<span class="muted">Off. Commands run on this computer and need your OK each time.</span>`;
   if (setting(b)) return `<div class="grow">${boxBar(b)}</div><button class="btn small" data-act="box-cancel">Cancel</button>`;
   const line = b.status === "ready" ? `Ready. ${b.boxes.length} box${b.boxes.length === 1 ? "" : "es"} running. Commands run without asking.` : b.status === "error" ? b.error : boxStep(b);
-  return `<span class="grow ${b.status === "error" ? "danger" : ""}">${esc(line || "")}</span>${b.status === "error" ? `<button class="btn small" data-act="box-setup">Try Again</button>` : ""}<a class="btn small" href="#/boxlog" aria-label="Log of the boxes">Log</a>`;
+  return `<span class="grow ${b.status === "error" ? "danger" : ""}">${esc(line || "")}</span>${b.status === "error" ? `<button class="btn small" data-act="box-setup">Try Again</button>${boxReport(b)}` : ""}<a class="btn small" href="#/boxlog" aria-label="Log of the boxes">Log</a>`;
 }
 
 // dashboard
@@ -3563,6 +3581,7 @@ document.addEventListener("click", async (ev) => {
       await navigator.clipboard.writeText(boxLogText());
       toast("Copied the box log");
     }
+    else if (act === "calm") await calm();
     else if (act === "review") showRequest();
     else if (["stop", "pause", "resume"].includes(act)) await api("POST", `/api/agents/${id}/${act}`);
     else if (act === "export") {
