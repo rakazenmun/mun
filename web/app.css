@@ -427,7 +427,7 @@ a.row:hover { background: var(--fill); }
 .gif-view { display: grid; place-items: center; min-height: 120px; max-height: min(38vh, 380px); overflow: hidden; border: var(--border-w) solid var(--line); border-radius: calc(10px * var(--round)); background: var(--panel); padding: 10px; }
 .gif-view img { max-width: 100%; max-height: calc(min(38vh, 380px) - 20px); border-radius: calc(6px * var(--round)); }
 .meta.tags { display: flex; gap: 6px; }
-.sheet .hint.danger { color: var(--red-ink); }
+.sheet .hint.danger, .debate-new .hint.danger { color: var(--red-ink); }
 .free { margin-top: 8px; padding: 8px 10px; border-radius: calc(8px * var(--round)); background: color-mix(in srgb, var(--red) 10%, transparent); color: var(--red-ink); }
 .free ul { margin: 3px 0 0; padding-left: 16px; }
 .free .mono { white-space: pre-wrap; overflow-wrap: anywhere; }

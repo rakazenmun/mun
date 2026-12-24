@@ -1622,11 +1622,12 @@ function raceForm() {
   const spots = [...new Set(list.map((a) => a.folder))];
   return `<form class="debate-new" data-form="race">
     <label>Job</label><textarea name="job" rows="3" placeholder="Fix the date bug in report.py" required></textarea>
-    <label>Agents</label><div class="checks racers">${list.map((a, i) => `<label class="check"><input type="checkbox" name="ids" value="${a.id}" ${i < 2 ? "checked" : ""}><span>${esc(a.name)} <span class="muted mono">${esc(a.model)}</span></span></label>`).join("")}</div>
+    <label>Agents</label><div class="checks racers">${list.map((a, i) => `<label class="check"><input type="checkbox" name="ids" value="${a.id}" ${i < 2 ? "checked" : ""}><span>${esc(a.name)} <span class="muted mono">${esc(a.model)}</span>${a.full ? ` <span class="tag danger">Full access</span>` : ""}</span></label>`).join("")}</div>
     <div class="hint">Each one does the whole job, so three agents use about three times the tokens. Local models take turns.</div>
     <label>Folder</label><select name="spot">${spots.map((f) => `<option value="${esc(f)}">${esc(list.filter((a) => a.folder === f).map((a) => a.name).join(", "))} · ${esc(short(f))}</option>`).join("")}<option value="">Another folder…</option></select>
     <div class="pick" hidden><input name="folder" autocomplete="off" spellcheck="false" aria-label="Folder path" placeholder="~/code/myapp">${window.mun ? `<button type="button" class="btn" data-act="pick-folder">Choose…</button>` : ""}</div>
     <div class="hint">Every agent gets its own copy. Your folder stays as it is until you keep one.</div>
+    ${list.some((a) => a.full) ? `<div class="hint danger">An agent with full access can still change your real folder with a command.</div>` : ""}
     <label>Test command</label><input name="test" class="mono" autocomplete="off" spellcheck="false" placeholder="Optional, like npm test">
     <div class="hint">When an agent is done, mun runs this on its copy and shows if it passed.</div>
     <div class="err" role="alert" hidden></div>
@@ -1698,7 +1699,7 @@ const laneSteps = (l, i) => (app.rlive?.lanes[i] || []).map((e) => eventHtml(e, 
 
 function laneHtml(r, l, i) {
   return `<section class="lane ${r.winner === i ? "won" : ""} ${["ready", "running"].includes(l.state) ? "on" : ""}" data-lane="${i}">
-    <div class="top"><h3 aria-level="2"><b class="${tint(l.name)}">${esc(l.name)}</b> <span class="muted mono">${esc(l.model)}</span></h3><span class="lane-pill">${r.winner === i ? `<span class="tag">Kept</span>` : lanePill(l)}</span></div>
+    <div class="top"><h3 aria-level="2"><b class="${tint(l.name)}">${esc(l.name)}</b> <span class="muted mono">${esc(l.model)}</span>${l.full ? ` <span class="tag danger">Full access</span>` : ""}</h3><span class="lane-pill">${r.winner === i ? `<span class="tag">Kept</span>` : lanePill(l)}</span></div>
     <div class="lane-nums">${laneNums(l)}</div>
     <div class="lane-test">${laneTest(r, l, i)}</div>
     ${r.status === "open" ? `<div class="lane-feed" tabindex="0" role="group" ${aria(`${l.name}'s steps`)}>${laneSteps(l, i)}</div>` : ""}

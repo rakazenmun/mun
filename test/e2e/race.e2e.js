@@ -233,6 +233,33 @@ test("an agent has to ask before it changes git's own files", async () => {
   await page.locator("#ask").waitFor({ state: "detached" });
 });
 
+test("the Race page says what an agent with full access can still reach", async () => {
+  await go("#/agents");
+  await page.evaluate(async () => {
+    const headers = { "x-mun-token": document.querySelector('meta[name="mun-token"]').content, "content-type": "application/json" };
+    const { agents } = await (await fetch("/api/state", { headers })).json();
+    await fetch(`/api/agents/${agents.find((a) => a.name === "Ada").id}`, { method: "PATCH", headers, body: JSON.stringify({ full: true }) });
+  });
+  await go("#/race");
+  page.once("dialog", (d) => d.accept());
+  await page.locator('[data-act="race-drop"]').click();
+  await page.locator('[data-act="race-new"]').click();
+  const form = page.locator('form[data-form="race"]');
+  await form.locator(".hint", { hasText: "An agent with full access can still change your real folder with a command." }).waitFor();
+  assert.deepEqual(await form.locator(".racers label", { hasText: "Full access" }).allInnerTexts(), ["Ada claude-test Full access"]);
+  await snap("race-9-full");
+  mock.queue.by.Ada = [[{ tool: "run_command", input: { command: `node -e "require('fs').writeFileSync(process.argv[1], 'x')" "${path.join(work, "reached.txt")}"`, reason: "x" } }], [{ text: "ok" }]];
+  mock.queue.by.Bo = [[{ text: "ok" }]];
+  await form.locator('[name="job"]').fill("Tidy up");
+  await form.locator('[name="spot"]').selectOption("");
+  await form.locator('[name="folder"]').fill(work);
+  await form.locator(".btn.blue").click();
+  await lane(0).locator(".top .tag", { hasText: "Full access" }).waitFor();
+  assert.equal(await lane(1).locator(".top .tag").count(), 0);
+  await lane(0).locator('[data-act="race-keep"]').waitFor();
+  assert.ok(fs.existsSync(path.join(work, "reached.txt")));
+});
+
 test("the page threw no errors", () => {
   assert.deepEqual(errors.filter((e) => !/Failed to load resource/.test(e)), []);
 });
