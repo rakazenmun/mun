@@ -3,6 +3,7 @@ import path from "node:path";
 import * as box from "./box.js";
 import { run } from "./tools.js";
 import { copy, clear } from "./copies.js";
+import { fork, index } from "./git.js";
 
 const LONGEST = Number(process.env.MUN_TEST_LIMIT) || 600000;
 const SPOT = "/tmp/mun-test";
@@ -21,11 +22,12 @@ async function inBox(agent, command, signal, go) {
 
 async function onHost(agent, command, signal, go, to) {
   const stop = () => signal.aborted;
-  const git = path.join(agent.folder, ".git");
+  const git = fs.lstatSync(path.join(agent.folder, ".git"), { throwIfNoEntry: false });
   try {
     await clear(path.dirname(to));
     await copy(agent.folder, to, { stop });
-    if (fs.lstatSync(git, { throwIfNoEntry: false })?.isDirectory()) await copy(git, path.join(to, ".git"), { stop });
+    if (git?.isDirectory()) await copy(path.join(agent.folder, ".git"), path.join(to, ".git"), { stop });
+    else if (git && agent.git && (await fork(agent.folder, to, agent))) await index(to);
     if (signal.aborted) return "stopped\n";
     go();
     return await run(command, to, signal, agent.full, "", LONGEST);
