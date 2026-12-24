@@ -4,13 +4,14 @@ import { asking, openAsk, closeAsk, focusAsk } from "./ask.js";
 import { askLine, askHtml, freeLine } from "./asks.js";
 import { scoresHtml, shortScore, find as scoreOf } from "./scores.js";
 import * as lines from "./lines.js";
+import { testOn, goalButton, goalLine, testNote, goalEvent, goalBox, goalNote } from "./goal.js";
 const token = document.querySelector('meta[name="mun-token"]').content;
 const main = document.getElementById("main");
 const sheet = document.getElementById("sheet");
 
 // drawing a chat of 2000 messages took over a second
 const PAGE = 300;
-const app = { rows: PAGE, providers: [], keys: [], agents: [], teams: [], chat: [], requests: [], rules: [], offers: [], tasks: [], projects: [], project: "main", view: null, live: null, seen: {}, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [], diffs: new Map(), files: new Map(), mcp: [], bridge: {}, plugins: [], clis: {}, routing: new Set() };
+const app = { rows: PAGE, providers: [], keys: [], agents: [], teams: [], chat: [], requests: [], goals: [], rules: [], offers: [], tasks: [], projects: [], project: "main", view: null, live: null, seen: {}, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [], diffs: new Map(), files: new Map(), mcp: [], bridge: {}, plugins: [], clis: {}, routing: new Set() };
 const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", chatgpt: "ChatGPT", claudecode: "Claude Code", codex: "Codex", openrouter: "OpenRouter", lmstudio: "LM Studio", custom: "Custom", test: "Test" };
 const isFree = (x) => ["ollama", "lmstudio"].includes(x.provider) || !!x.free;
 const thinks = { off: "Off", low: "Low", medium: "Medium", high: "High" };
@@ -40,7 +41,7 @@ function spentLine(a) {
   const free = isFree(a);
   return `${planned(a.provider, s) ? "In your plan" : free ? "Free" : spentText(s) + (a.cap ? ` of ${money(a.cap)}` : "")} · ${kilo(s.input + s.output)} tokens`;
 }
-const words = { idle: "Idle", working: "Working", waiting: "Waiting on you", paused: "Paused", error: "Error", limit: "Waiting", budget: "Over budget" };
+const words = { idle: "Idle", working: "Working", waiting: "Waiting on you", paused: "Paused", error: "Error", limit: "Waiting", budget: "Over budget", testing: "Testing" };
 
 // helpers
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -96,19 +97,22 @@ function since(at) {
 const ago = (at) => `<span data-at="${at}">${since(at)}</span>`;
 
 const agentById = (id) => app.agents.find((a) => a.id === id);
+const goalOf = (id) => app.goals.find((g) => g.agentId === id);
+const doing = (a) => (a.status !== "idle" ? a.status : testOn(goalOf(a.id)) ? "testing" : goalOf(a.id)?.state === "ask" ? "waiting" : a.status);
 const inHere = (x) => (x.project || "main") === app.project;
 const here = (list) => app[list].filter(inHere);
 const projectName = () => app.projects.find((p) => p.id === app.project)?.name || "";
 function controls(a, small) {
-  const busy = ["working", "waiting", "paused"].includes(a.status) || a.paused;
+  const now = doing(a);
+  const busy = ["working", "waiting", "paused", "testing"].includes(now) || a.paused;
   const cls = small ? "btn small" : "btn";
   if (a.status === "limit") return `<button class="${cls}" data-act="stop" data-id="${a.id}" ${aria(`Stop Waiting ${a.name}`)}>Stop Waiting</button>`;
   if (!busy) return "";
-  return `${a.paused ? `<button class="${cls}" data-act="resume" data-id="${a.id}" ${aria(`Resume ${a.name}`)}>Resume</button>` : `<button class="${cls}" data-act="pause" data-id="${a.id}" ${aria(`Pause ${a.name}`)}>Pause</button>`}<button class="${cls}" data-act="stop" data-id="${a.id}" ${aria(`Stop ${a.name}`)}>Stop</button>`;
+  return `${a.status === "idle" && !a.paused ? "" : a.paused ? `<button class="${cls}" data-act="resume" data-id="${a.id}" ${aria(`Resume ${a.name}`)}>Resume</button>` : `<button class="${cls}" data-act="pause" data-id="${a.id}" ${aria(`Pause ${a.name}`)}>Pause</button>`}<button class="${cls}" data-act="stop" data-id="${a.id}" ${aria(`Stop ${a.name}`)}>Stop</button>`;
 }
 
 function allControls(list) {
-  const busy = list.filter((a) => ["working", "waiting", "paused", "limit"].includes(a.status) || a.paused);
+  const busy = list.filter((a) => ["working", "waiting", "paused", "limit", "testing"].includes(doing(a)) || a.paused);
   if (!busy.length) return "";
   const paused = busy.every((a) => a.paused);
   return `<button class="btn" data-act="all" data-do="${paused ? "resume" : "pause"}">${paused ? "Resume All" : "Pause All"}</button><button class="btn" data-act="all" data-do="stop">Stop All</button>`;
@@ -202,7 +206,7 @@ function side() {
   const box = document.getElementById("side-agents");
   const list = here("agents");
   box.innerHTML = list.length
-    ? list.map((a) => `<a href="#/agent/${a.id}" data-agent="${a.id}" ${hash.split("/")[2] === a.id ? `class="on" aria-current="page"` : ""}><span>${esc(a.name)}</span>${a.status === "limit" && a.until ? `<span class="wait">${left(a.until)}</span>` : ""}<span class="dot ${a.status}"></span><span class="sr">${words[a.status] || a.status}</span></a>`).join("")
+    ? list.map((a) => `<a href="#/agent/${a.id}" data-agent="${a.id}" ${hash.split("/")[2] === a.id ? `class="on" aria-current="page"` : ""}><span>${esc(a.name)}</span>${a.status === "limit" && a.until ? `<span class="wait">${left(a.until)}</span>` : ""}<span class="dot ${doing(a)}"></span><span class="sr">${words[doing(a)] || a.status}</span></a>`).join("")
     : `<div class="none">None yet</div>`;
   const chat = here("chat").length;
   app.seen[app.project] ??= chat;
@@ -228,7 +232,7 @@ function agentsPage() {
     ${req ? `<div class="banner"><span><b>${esc(req.agent)}</b> ${esc(askLine(req))}</span><button class="btn blue small" data-act="review" ${aria(`Review ${req.agent}'s request`)}>Review</button></div>` : ""}
     ${list.length
       ? `<div class="grid">${list.map((a) => `<div class="card go" data-agent="${a.id}">
-          <div class="top"><b><a class="open" href="#/agent/${a.id}">${esc(a.name)}</a></b><span class="right">${pill(a.status, a.until)}<button class="more" data-act="menu" data-id="${a.id}" title="More" aria-haspopup="menu" ${aria(`More for ${a.name}`)}>···</button></span></div>
+          <div class="top"><b><a class="open" href="#/agent/${a.id}">${esc(a.name)}</a></b><span class="right">${pill(doing(a), a.until)}<button class="more" data-act="menu" data-id="${a.id}" title="More" aria-haspopup="menu" ${aria(`More for ${a.name}`)}>···</button></span></div>
           ${a.lead || a.full ? `<div class="meta tags">${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</div>` : ""}
           <div class="meta mono">${esc(a.model)}</div>
           <div class="meta">${esc(names[a.provider] || "")}${app.clis[a.provider] ? "" : ` · ${esc(a.keyLabel || "no key")}`}</div>
@@ -371,16 +375,17 @@ function eventHtml(e, me = agentById(app.live?.id)?.name || "") {
   if (e.type === "ask") return askHtml(e, nick(me));
   if (e.type === "rule") return offerHtml(app.offers.find((o) => o.id === e.offer));
   if (e.type === "tool") {
-    const r = e.status === "done" && e.note ? e.note : results[e.status] || e.status;
+    const r = e.name === "test" ? testNote(e) : e.status === "done" && e.note ? e.note : results[e.status] || e.status;
     const wait = e.status === "running" && ["computer", "run_command"].includes(e.name) && app.settings.boxes ? `<div class="box-wait">${setting(app.box) ? boxBar(app.box) : ""}</div>` : "";
-    return `<details class="ev-tool ${e.status}" data-n="${e.n}"${e.why || e.rule ? " open" : ""}><summary><span class="k">${esc(verb(e.name))}</span><span class="what mono">${esc(e.label)}</span><span class="r">${esc(r)}</span></summary>${e.output ? `<pre>${esc(e.output)}${e.rule ? `\n${esc(e.rule)}` : ""}</pre>` : ""}</details>${wait}`;
+    return `<details class="ev-tool ${e.status}" data-n="${e.n}"${e.name === "test" ? " data-test" : ""}${e.why || e.rule ? " open" : ""}><summary><span class="k">${esc(verb(e.name))}</span><span class="what mono">${esc(e.label)}</span><span class="r">${esc(r)}</span></summary>${e.output ? `<pre>${esc(e.output)}${e.rule ? `\n${esc(e.rule)}` : ""}</pre>` : ""}</details>${wait}`;
   }
   if (e.type === "msg") {
     const mine = e.dir !== "out" && e.from === "user";
     const by = e.dir === "out" ? me : e.from;
     const to = e.dir === "out" ? e.to : e.to === "everyone" ? "everyone" : me;
-    return `<div class="ev-msg ${mine ? "mine" : e.dir === "out" ? "self" : ""}" data-n="${e.n}"><div class="who">${mine && e.debate ? "Debate" : mine ? `You${to === "everyone" ? " to everyone" : ""}${e.msg && !e.marks ? ` <button class="link edit" data-act="edit-msg" data-n="${e.n}" data-text="${esc(e.text)}">Edit</button>` : ""}` : `<b class="${tint(by)}">${esc(nick(by))}</b> to ${esc(nick(to))}`}</div>${e.marks ? lines.marksHtml(e.marks) : e.text ? bubble(e.text, `${e.agentId}:${e.n}`) : ""}${filesOf(e.files)}</div>`;
+    return `<div class="ev-msg ${mine ? "mine" : e.dir === "out" ? "self" : ""}" data-n="${e.n}"><div class="who">${mine && e.debate ? "Debate" : mine ? `You${to === "everyone" ? " to everyone" : ""}${e.msg && !e.marks ? ` <button class="link edit" data-act="edit-msg" data-n="${e.n}" data-text="${esc(e.text)}">Edit</button>` : ""}` : `<b class="${tint(by)}">${esc(nick(by))}</b> to ${esc(nick(to))}`}</div>${e.marks ? lines.marksHtml(e.marks) : e.text ? bubble(e.text, `${e.agentId}:${e.n}`) : ""}${filesOf(e.files)}${e.test ? goalNote(e.test) : ""}</div>`;
   }
+  if (e.type === "goal") return goalEvent(e);
   if (e.type === "error") {
     const wait = e.until > Date.now() ? `<div class="fix">Waiting ${left(e.until)}, then it tries again.${e.fix ? ` ${esc(e.fix)}` : ""}</div>` : e.fix ? `<div class="fix md">${md(e.fix)}</div>` : "";
     return `<div class="ev-error" data-n="${e.n}"><b>${esc(e.text)}</b>${wait}${e.raw ? `<details><summary>Details</summary><pre>${esc(e.raw)}</pre></details>` : ""}${e.until > Date.now() ? "" : `<button class="btn small retry" data-act="retry">Retry</button>`}</div>`;
@@ -830,6 +835,8 @@ function issueForm(p, was) {
     <label>API key or app</label><select name="keyId">${app.keys.map((k) => `<option value="${k.id}" ${k.id === key.id ? "selected" : ""}>${keyName(k)}</option>`).join("")}</select>
     <div class="hint">${keyLinks()}</div>
     <label>Model</label><input name="model" list="models" required autocomplete="off" value="${esc((from?.keyId === key.id && from.model) || (starters[key.provider] || [])[0] || "")}" placeholder="Loading models…"><datalist id="models"></datalist>
+    <label>Test</label>${goalLine(was)}
+    <div class="hint">Leave the command empty to skip this. mun runs it each time the agent says it's done, and sends back what failed.</div>
     <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Start Agent</button></div>
   </form>`);
@@ -844,16 +851,40 @@ function notesHtml(notes) {
   return notes.map((n, i) => `<div class="rule"><div class="what">${esc(n)}</div><button class="link" data-act="forget" data-i="${i + 1}" ${aria(`Remove ${n}`)}>Remove</button></div>`).join("");
 }
 
+const goalPart = (id) => (goalOf(id) ? `<h3 aria-level="2">Test</h3>${goalBox(goalOf(id), span)}` : "");
+
+function untilRow(on) {
+  const row = document.getElementById("until");
+  Object.assign(row, { hidden: !on, disabled: !on, innerHTML: on ? goalLine({ command: app.live.command, tries: goalOf(app.live.id)?.most }, true) : "" });
+  $(".until-open", main).setAttribute("aria-expanded", on);
+  if (on) $("input", row).focus();
+}
+
+function paintGoal(g) {
+  const a = agentById(g.agentId);
+  if (!a) return;
+  if (app.live?.id === a.id) {
+    const box = document.getElementById("goal");
+    box.hidden = false;
+    box.innerHTML = goalPart(a.id);
+    document.getElementById("live-pill").innerHTML = pill(doing(a), a.until);
+    $(`[data-ctl="${a.id}"]`, main).innerHTML = controls(a);
+  }
+  paintBusy();
+  rerender();
+}
+
 function livePage(id) {
   const a = agentById(id);
   if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
   return `<div class="page">
-    <div class="head sticky"><div><h1><span data-agent="${a.id}" title="Double-click to edit">${esc(a.name)}</span> <span id="live-pill">${pill(a.status, a.until)}</span>${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</h1><div class="sub mono">${esc(a.model)} · ${esc(names[a.provider] || "")}</div></div>
+    <div class="head sticky"><div><h1><span data-agent="${a.id}" title="Double-click to edit">${esc(a.name)}</span> <span id="live-pill">${pill(doing(a), a.until)}</span>${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</h1><div class="sub mono">${esc(a.model)} · ${esc(names[a.provider] || "")}</div></div>
     <div class="tools"><span class="ctl" data-ctl="${a.id}">${controls(a)}</span><a class="btn" href="#/agent/${a.id}/log">Log</a><a class="btn" href="#/agent/${a.id}/replay">Replay</a><button class="btn" data-act="actions" aria-haspopup="menu">Actions <span class="caret" aria-hidden="true">▾</span></button></div></div>
     <div class="split ${a.screen && app.settings.boxes ? "has-screen" : ""}">
       <div class="feed" id="feed"><div class="ev-note">Loading…</div></div>
       <div class="panel">
         ${a.screen && app.settings.boxes ? `<div class="box"><h3 aria-level="2">Screen<span class="screen-tools"><button class="btn small" data-act="full">Fullscreen</button><span class="screen-ctl">${screenCtl(a)}</span></span></h3><div class="screen ${a.held ? "held" : ""} ${shown(a) ? "on" : ""}" tabindex="0" role="group" ${aria(`${a.name}'s screen`)} data-id="${a.id}"><img alt="" src="/api/agents/${a.id}/screen?token=${token}"><div class="screen-state">${screenState(a)}</div><span class="screen-live">Live</span><div class="screen-bar"><span class="screen-ctl">${screenCtl(a)}</span><button class="btn small" data-act="unfull">Exit Fullscreen</button></div></div><div class="muted" id="screen-note">${screenNote(a)}</div></div>` : ""}
+        <div class="box" id="goal" ${goalOf(a.id) ? "" : "hidden"}>${goalPart(a.id)}</div>
         <div class="box"><h3 aria-level="2">Setup<button class="link" data-act="edit-agent" aria-label="Edit setup">Edit</button></h3><div>${a.role ? esc(a.role) : `<span class="muted">No role yet</span>`}</div></div>
         <div class="box"><h3 aria-level="2">Cost<span class="muted">Thinking: ${thinks[a.think] || "Medium"}</span></h3><div id="spend"><span class="muted">Loading…</span></div></div>
         <div class="box"><h3 aria-level="2">Folder${window.mun?.show ? `<button class="link" data-act="show" aria-label="Show folder">Show</button>` : ""}</h3><div class="muted mono path" title="${esc(a.folder)}">${esc(short(a.folder))}</div><div class="files" id="files" style="margin-top:8px"></div></div>
@@ -867,7 +898,7 @@ function livePage(id) {
         <div id="plug-panels"></div>
       </div>
     </div>
-    <div class="composer"><form data-form="say"><div class="tray"></div>${clip}<textarea rows="1" placeholder="Message ${esc(a.name)}" ${aria(`Message ${a.name}`)} aria-autocomplete="list" name="text"></textarea><button class="send" title="Send" aria-label="Send">↑</button></form></div>
+    <div class="composer"><form data-form="say"><div class="tray"></div><fieldset class="until" id="until" disabled hidden></fieldset>${clip}${goalButton}<textarea rows="1" placeholder="Message ${esc(a.name)}" ${aria(`Message ${a.name}`)} aria-autocomplete="list" name="text"></textarea><button class="send" title="Send" aria-label="Send">↑</button></form></div>
   </div>`;
 }
 
@@ -876,7 +907,7 @@ const ideas = ["Make a page called todo.html with a todo list I can use", "Find 
 async function loadLive(id) {
   const data = await api("GET", `/api/agents/${id}`);
   if (app.view !== "agent/" + id) return;
-  app.live = { id, events: data.events, files: data.files, rules: data.rules, prev: new Set(data.files), raw: new Map() };
+  app.live = { id, events: data.events, files: data.files, rules: data.rules, command: data.command, prev: new Set(data.files), raw: new Map() };
   const feed = document.getElementById("feed");
   feed.innerHTML = data.events.length ? data.events.map((e) => eventHtml(e, data.agent.name)).join("") : `<div id="hint"><div class="ev-note">Send a message below to give ${esc(data.agent.name)} its first task, or start from one of these.</div><div class="ideas">${ideas.map((t) => `<button class="btn" data-act="idea">${esc(t)}</button>`).join("")}</div></div>`;
   document.getElementById("files").innerHTML = filesHtml(data.files);
@@ -1371,7 +1402,7 @@ const offersHere = () => (app.find ? [] : app.offers.filter((o) => here("agents"
 // who is working, under the last message
 function busyHtml() {
   const list = here("agents").filter((a) => !a.race);
-  const names = (on) => list.filter((a) => a.status === on).map((a) => `<a href="#/agent/${a.id}">${esc(a.name)}</a>`);
+  const names = (on) => list.filter((a) => doing(a) === on || (on === "working" && doing(a) === "testing")).map((a) => `<a href="#/agent/${a.id}">${esc(a.name)}</a>`);
   const and = (all) => (all.length > 2 ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all.join(" and "));
   const is = (all) => `${and(all)} ${all.length === 1 ? "is" : "are"}`;
   const [work, wait] = [names("working"), names("waiting")];
@@ -1408,9 +1439,9 @@ function showOlder() {
 }
 
 function chatHtml(m, list = here("chat")) {
-  if (m.from === "mun") return `<div class="msg sys"><div class="who"><b>mun</b> · ${ago(m.at)}</div><div class="bubble">${esc(m.text)}</div></div>`;
+  if (m.from === "mun") return `<div class="msg sys ${m.passed ? "pass" : m.quiet ? "quiet" : ""}"><div class="who"><b>mun</b> · ${ago(m.at)}</div><div class="bubble">${esc(m.text)}</div></div>`;
   const mine = m.from === "user";
-  return `<div class="msg ${mine ? "mine" : ""}"><div class="who"><b class="${tint(m.from)}">${esc(nick(m.from))}</b> to ${m.all ? "each agent" : esc(nick(m.to))} · ${ago(m.at)}</div>${m.marks ? lines.marksHtml(m.marks) : m.text ? bubble(m.text, m.id) : ""}${filesOf(m.files)}</div>${m.all ? cmpHtml(m, list) : ""}`;
+  return `<div class="msg ${mine ? "mine" : ""}"><div class="who"><b class="${tint(m.from)}">${esc(nick(m.from))}</b> to ${m.all ? "each agent" : esc(nick(m.to))} · ${ago(m.at)}</div>${m.marks ? lines.marksHtml(m.marks) : m.text ? bubble(m.text, m.id) : ""}${filesOf(m.files)}${m.test ? goalNote(m.test.command) : ""}</div>${m.all ? cmpHtml(m, list) : ""}`;
 }
 
 function cmpHtml(m, list = here("chat")) {
@@ -2585,7 +2616,7 @@ function dashPage() {
 
 function unanswered() {
   const chat = here("chat");
-  return chat.filter((m, i) => m.to === "user" && !chat.slice(i + 1).some((n) => n.from === "user" && (n.to === m.from || n.to === "everyone")));
+  return chat.filter((m, i) => m.to === "user" && !m.quiet && !chat.slice(i + 1).some((n) => n.from === "user" && (n.to === m.from || n.to === "everyone")));
 }
 
 function needs() {
@@ -2614,8 +2645,8 @@ function dashStats() {
   const tokens = list.reduce((n, a) => n + (a.spent ? a.spent.input + a.spent.output : 0), 0);
   const tile = (n, label) => `<div class="stat"><b>${n}</b><span>${label}</span></div>`;
   return [
-    tile(`${list.filter((a) => a.status === "working").length} of ${list.length}`, "Agents working"),
-    tile(list.filter((a) => ["idle", "paused"].includes(a.status) || a.paused).length, "Idle or paused"),
+    tile(`${list.filter((a) => ["working", "testing"].includes(doing(a))).length} of ${list.length}`, "Agents working"),
+    tile(list.filter((a) => ["idle", "paused"].includes(doing(a)) || a.paused).length, "Idle or paused"),
     tile(total(list), `Spent · ${kilo(tokens)} tokens`),
     app.settings.boxes ? tile(gbs(b.used || 0), `RAM in ${b.boxes?.length || 0} box${b.boxes?.length === 1 ? "" : "es"}${b.vm ? ` · Linux VM ${gbs(b.vm)}` : ""}`) : tile("Off", "Boxes"),
   ].join("");
@@ -2623,7 +2654,7 @@ function dashStats() {
 
 function dashAgent(a) {
   const ram = ramOf(a);
-  return `<a class="row" href="#/agent/${a.id}"><span class="dot ${a.status}"></span><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span><div class="muted one">${esc(a.last || a.role || "No activity yet")}</div></span><span class="muted">${ram ? `${gbs(ram)} RAM` : ""}</span><span class="muted">${spentLine(a)}</span>${pill(a.status, a.until)}<span class="chev" aria-hidden="true">›</span></a>`;
+  return `<a class="row" href="#/agent/${a.id}"><span class="dot ${doing(a)}"></span><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span><div class="muted one">${esc(a.last || a.role || "No activity yet")}</div></span><span class="muted">${ram ? `${gbs(ram)} RAM` : ""}</span><span class="muted">${spentLine(a)}</span>${pill(doing(a), a.until)}<span class="chev" aria-hidden="true">›</span></a>`;
 }
 
 function dashScreens() {
@@ -2633,7 +2664,7 @@ function dashScreens() {
   const ids = list.map((a) => a.id).join();
   if (box.dataset.ids !== ids) {
     box.dataset.ids = ids;
-    box.innerHTML = list.map((a) => `<div class="card mini go"><div class="top"><b><a class="open" href="#/agent/${a.id}">${esc(a.name)}</a></b>${pill(a.status, a.until)}</div><div class="screen ${shown(a) ? "on" : ""}" data-id="${a.id}"><img alt="" src="/api/agents/${a.id}/screen?token=${token}"><div class="screen-state">${screenState(a)}</div><span class="screen-live">Live</span></div></div>`).join("");
+    box.innerHTML = list.map((a) => `<div class="card mini go"><div class="top"><b><a class="open" href="#/agent/${a.id}">${esc(a.name)}</a></b>${pill(doing(a), a.until)}</div><div class="screen ${shown(a) ? "on" : ""}" data-id="${a.id}"><img alt="" src="/api/agents/${a.id}/screen?token=${token}"><div class="screen-state">${screenState(a)}</div><span class="screen-live">Live</span></div></div>`).join("");
   }
   paintScreen();
 }
@@ -2839,7 +2870,7 @@ function showRequest() {
   openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} ${esc(askLine(r))}</h2><p>${r.test ? `Your test runs the code ${esc(r.agent)} just wrote.` : "It's paused until you answer."}</p>
   <dl><dt>${what}</dt><dd class="mono">${esc(r.target)}</dd>${r.kind === "web" && r.detail ? `<dt>URL</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${["mcp", "text"].includes(r.kind) ? `<dt>Input</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${r.kind === "open" ? `<dt>Links</dt><dd class="mono">${r.detail.split("\n").map(esc).join("<br>")}</dd>` : ""}${r.test ? "" : `<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd>`}${r.rule ? `<dt>Your rule</dt><dd>Ask first: ${ruleText(r.rule)}</dd>` : ""}<dt>Agent</dt><dd>${esc(r.agent)}${r.race ? ", in the race" : ""}</dd></dl>
   ${r.kind === "command" ? `<div class="warn">${r.act ? "Its box is still setting up, so this runs on this computer, not in the box. " : ""}Commands run with your user's access, so they can reach outside the folder.</div>` : ""}
-  ${r.test ? `<div class="muted">Allow Always also lets ${esc(r.agent)} run this command itself without asking.</div>` : ""}
+  ${r.test ? `<div class="muted">${r.race ? "" : "mun asks before each try. "}Allow Always also lets ${esc(r.agent)} run this command itself without asking.</div>` : ""}
   ${r.kind === "helper" ? `<div class="muted">The helper uses the same API key and model, so it spends from the same account. Allow Always lets ${esc(r.agent)} make more without asking.</div>` : ""}
   ${r.kind === "text" ? `<div class="warn">Local models can copy a tool call from a page or file they read. Check that you expected this one.</div>` : ""}
   ${r.git ? `<div class="warn">Git can run code from these files the next time you use it in this folder.</div>` : ""}
@@ -3054,7 +3085,7 @@ function onEvent(p) {
     else app.agents[i] = p.agent;
     if (app.view === "agent/" + p.agent.id) {
       const box = document.getElementById("live-pill");
-      if (box) box.innerHTML = pill(p.agent.status, p.agent.until);
+      if (box) box.innerHTML = pill(doing(p.agent), p.agent.until);
       const ctl = $(`[data-ctl="${p.agent.id}"]`, main);
       if (ctl) ctl.innerHTML = controls(p.agent);
       const sc = main.querySelectorAll(".screen-ctl");
@@ -3157,8 +3188,13 @@ function onEvent(p) {
     box.insertAdjacentHTML("afterbegin", routeHtml(p.entry));
     return;
   }
+  if (p.op === "goal") {
+    app.goals = app.goals.filter((g) => g.agentId !== p.goal.agentId).concat(p.goal);
+    return paintGoal(p.goal);
+  }
   if (p.op === "removed") {
     app.agents = app.agents.filter((a) => a.id !== p.agentId);
+    app.goals = app.goals.filter((g) => g.agentId !== p.agentId);
     paintBusy();
     return app.view === "agent/" + p.agentId ? (location.hash = "#/agents") : rerender();
   }
@@ -3512,6 +3548,8 @@ document.addEventListener("click", async (ev) => {
       fit(box);
       box.focus();
     }
+    else if (act === "until") untilRow(document.getElementById("until").hidden);
+    else if (act === "goal-again") await api("POST", `/api/agents/${id}/goal/again`);
     else if (act === "copy") await copy(el);
     else if (act === "screen") await api("POST", `/api/agents/${app.view.split("/")[1]}/screen/control`, { on: el.dataset.on === "1" });
     else if (act === "full") {
@@ -3977,12 +4015,16 @@ document.addEventListener("submit", async (ev) => {
       if (app.tray.some((t) => t.kind === "file" && !t.id)) return toast("Wait for the files to finish adding.");
       const text = [data.text.trim(), ...app.tray.filter((t) => t.kind === "paste").map((t) => t.text)].filter(Boolean).join("\n\n");
       const files = app.tray.filter((t) => t.id).map((t) => t.id);
+      const until = kind === "say" && data.command && { command: data.command, tries: data.tries };
+      if (until) app.live.command = data.command.trim();
+      if (until) untilRow(false);
       form.querySelector("textarea").value = "";
       fit(form.querySelector("textarea"));
       app.tray = [];
       app.starter = null;
       $(".tray", form).innerHTML = "";
-      await api("POST", "/api/chat", { to: to === "all" ? "everyone" : to, all: to === "all", text, files, project: kind === "say" ? agentById(app.live.id).project : app.project });
+      if (until) await api("POST", `/api/agents/${app.live.id}/goal`, { text, files, ...until });
+      else await api("POST", "/api/chat", { to: to === "all" ? "everyone" : to, all: to === "all", text, files, project: kind === "say" ? agentById(app.live.id).project : app.project });
     }
   } catch (err) {
     showErr(err.message, form);
