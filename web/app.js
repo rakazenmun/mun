@@ -2,6 +2,7 @@ import { md as mark, shade, mentionAt, mentionList, putMention } from "./md.js";
 import { makeGif } from "./reel.js";
 import { asking, openAsk, closeAsk, focusAsk } from "./ask.js";
 import { askLine, askHtml, freeLine } from "./asks.js";
+import { scoresHtml, shortScore, find as scoreOf } from "./scores.js";
 const token = document.querySelector('meta[name="mun-token"]').content;
 const main = document.getElementById("main");
 const sheet = document.getElementById("sheet");
@@ -1573,6 +1574,36 @@ function raceLive(p) {
   if (stick) box.scrollTop = box.scrollHeight;
 }
 
+// scores
+const tidy = { esc, money, kilo, span, names };
+
+function scoresPage() {
+  return `<div class="page">
+    <div class="head"><div><h1>Scores</h1><div class="sub">How each model did on your own jobs. This stays on your computer.</div></div>
+    <div class="tools"><a class="btn" href="#/race">Start a Race</a></div></div>
+    <div id="scores"><div class="muted">Loading…</div></div>
+  </div>`;
+}
+
+async function loadScores() {
+  app.scores = await api("GET", "/api/scores");
+  const box = document.getElementById("scores");
+  if (box) box.innerHTML = scoresHtml(app.scores, tidy);
+  paintScore();
+}
+
+function paintScore() {
+  const box = $("#model-score", sheet);
+  if (!box || !app.scores) return;
+  const f = box.closest("form").elements;
+  const key = app.keys.find((k) => k.id === f.keyId.value);
+  const text = shortScore(scoreOf(app.scores.rows, key, f.model.value.trim(), f.cheap.value.trim()), tidy, app.scores.few);
+  box.textContent = text;
+  box.hidden = !text;
+}
+
+document.addEventListener("input", paintScore);
+
 // keys page
 function usageLine(k) {
   const tokens = `${kilo(k.usage.input + k.usage.output)} tokens`;
@@ -2490,6 +2521,7 @@ function agentSheet(keyId, edit, tpl) {
     ${edit ? "" : `<div class="hint">${keyLinks()}</div>`}
     ${edit ? "" : `<label>Name</label><input name="name" placeholder="planner" autocomplete="off" value="${esc(free)}">`}
     <label>Model</label><input name="model" list="models" autocomplete="off" value="${esc(from?.model || (starters[key.provider] || [])[0] || "")}" placeholder="Loading models…"><datalist id="models"></datalist>
+    <div class="hint" id="model-score" hidden></div>
     <label>Role</label><textarea name="role" rows="3" placeholder="What this agent is for">${esc(from?.role || "")}</textarea>
     <details class="extra" ${edit || tpl?.extra ? "open" : ""}><summary>More options<span class="set"></span></summary>
     <label>Thinking</label><select name="think">${Object.entries(thinks).map(([v, t]) => `<option value="${v}" ${v === (from?.think || "medium") ? "selected" : ""}>${t}</option>`).join("")}</select>
@@ -2520,6 +2552,7 @@ function agentSheet(keyId, edit, tpl) {
   paintExtra();
   appNote(key.id);
   loadModels(key.id);
+  loadScores().catch(() => {});
 }
 
 // what is set under More options still shows when it's closed
@@ -2571,6 +2604,7 @@ async function loadModels(keyId) {
     if (best && !input.value) input.value = best;
     list.innerHTML = models.map((m) => `<option value="${esc(m)}">`).join("");
     input.placeholder = models.length ? "Pick or type a model" : key.local ? "None yet, get one in Local Models" : "Type a model name";
+    paintScore();
   } catch (err) {
     input.placeholder = "Type a model name";
     showErr(`Couldn't load models: ${err.message}`);
@@ -2681,6 +2715,9 @@ function render() {
   else if (hash === "rules") {
     main.innerHTML = rulesPage();
     loadRules().catch((e) => toast(e.message));
+  } else if (hash === "scores") {
+    main.innerHTML = scoresPage();
+    loadScores().catch((e) => toast(e.message));
   } else if (hash === "projects") main.innerHTML = projectsPage();
   else if (hash === "keys") {
     main.innerHTML = keysPage();
@@ -2714,7 +2751,7 @@ function render() {
 
 function rerender() {
   if (app.view === "dashboard") paintDash(), side();
-  else if (!/^(agent\/|p\/)/.test(app.view || "") && !["chat", "debate", "race", "rules"].includes(app.view)) render();
+  else if (!/^(agent\/|p\/)/.test(app.view || "") && !["chat", "debate", "race", "rules", "scores"].includes(app.view)) render();
   else side();
 }
 
@@ -2791,6 +2828,7 @@ function onEvent(p) {
     paintDash();
     return side();
   }
+  if (p.op === "scores") return app.view === "scores" && loadScores().catch(() => {});
   if (p.op === "agent" && p.agent.race) {
     const r = app.races.find((r) => r.id === p.agent.race);
     const i = r?.status === "open" ? r.lanes.findIndex((l) => l.id === p.agent.id) : -1;

@@ -760,3 +760,35 @@ div.cf:hover .mono { text-decoration: none; }
 .said .kind { font-size: calc(11px * var(--text)); color: var(--ink2); }
 .said .rule-icon { width: 16px; height: 16px; }
 .rule-part input { margin-top: 8px; }
+.score-top { background: var(--card); border: var(--border-w) solid var(--line); border-radius: calc(14px * var(--round)); box-shadow: var(--shadow); padding: calc(18px * var(--space)) calc(20px * var(--space)); margin-bottom: 18px; color: var(--ink2); overflow-wrap: anywhere; }
+.score-top h2 { margin: 0 0 3px; font-size: calc(20px * var(--text)); font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
+.score-top h2 .mono { font-size: 0.92em; }
+.scores { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--card); border: var(--border-w) solid var(--line); border-radius: calc(14px * var(--round)); box-shadow: var(--shadow); font-variant-numeric: tabular-nums; }
+.scores th, .scores td { padding: 12px 14px; text-align: left; vertical-align: top; font-weight: 400; border-top: var(--border-w) solid var(--line); overflow-wrap: anywhere; }
+.scores thead th { border-top: 0; font-size: calc(12px * var(--text)); font-weight: 500; color: var(--ink2); white-space: nowrap; }
+.scores tbody th { width: 30%; }
+.scores tbody th > .mono { font-weight: 600; font-size: calc(13.5px * var(--text)); }
+.scores td b { font-weight: 600; }
+.scores .split-row td { background: var(--panel); color: var(--ink2); font-size: calc(12.5px * var(--text)); padding: 7px 14px; }
+.score-bar { display: block; width: min(100%, 92px); height: 4px; margin-top: 7px; border-radius: 2px; background: var(--fill); overflow: hidden; }
+.score-bar i { display: block; height: 100%; border-radius: inherit; background: var(--blue); }
+.scores .few .score-bar i { background: var(--ink3); }
+.score-note { margin-top: 5px; font-size: calc(12.5px * var(--text)); color: var(--orange-ink); }
+.tag.good { display: inline-block; margin-top: 6px; background: color-mix(in srgb, var(--green) 16%, var(--card)); color: var(--green-ink); }
+.score-skip { margin: 10px 2px 0; }
+.score-how { margin-top: 28px; }
+.score-how dl { margin: 0; display: grid; grid-template-columns: 170px minmax(0, 640px); gap: 8px 18px; font-size: calc(13px * var(--text)); }
+.score-how dt { font-weight: 600; }
+.score-how dd { margin: 0; color: var(--ink2); }
+@media (max-width: 1100px) {
+  .scores thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .scores, .scores tbody { display: block; }
+  .scores tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px 16px; padding: 14px 16px; border-top: var(--border-w) solid var(--line); }
+  .scores thead + tbody tr:first-child { border-top: 0; }
+  .scores tbody th, .scores td, .scores .split-row td { display: block; width: auto; padding: 0; border: 0; background: none; }
+  .scores tbody th, .scores .split-row td { grid-column: 1 / -1; }
+  .scores td::before { content: attr(data-label); display: block; font-size: calc(12px * var(--text)); color: var(--ink2); }
+  .scores .split-row { padding: 8px 16px; background: var(--panel); }
+  .score-how dl { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .score-how dd { margin-bottom: 10px; }
+}
