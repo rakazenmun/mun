@@ -396,6 +396,11 @@ a.row:hover { background: var(--fill); }
 .gif-view img { max-width: 100%; max-height: calc(min(38vh, 380px) - 20px); border-radius: calc(6px * var(--round)); }
 .meta.tags { display: flex; gap: 6px; }
 .sheet .hint.danger { color: var(--red-ink); }
+.free { margin-top: 8px; padding: 8px 10px; border-radius: calc(8px * var(--round)); background: color-mix(in srgb, var(--red) 10%, transparent); color: var(--red-ink); }
+.free ul { margin: 3px 0 0; padding-left: 16px; }
+.free .mono { white-space: pre-wrap; overflow-wrap: anywhere; }
+.role summary { width: fit-content; margin-top: 2px; color: var(--blue-ink); cursor: pointer; }
+.role div { white-space: pre-wrap; overflow-wrap: anywhere; }
 .tag.danger { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red-ink); }
 .sheet input:focus, .sheet select:focus, .sheet textarea:focus, .quick input:focus, .quick select:focus { border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 25%, transparent); }
 .sheet .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; flex-wrap: wrap; }

@@ -14,6 +14,15 @@ export function askLine(r) {
   return `wants to ${r.detail || "use a path"} outside its folder`;
 }
 
+export function freeLine(r) {
+  if (r.kind === "web") return ["Read from and send data to", r.target];
+  if (r.kind === "command") return ["Run this on your computer", r.target];
+  if (r.kind === "open") return ["Open links in your browser to", r.target];
+  if (r.kind === "helper") return ["Make more agents", ""];
+  if (["mcp", "plugin"].includes(r.kind)) return ["Use the tool", r.target];
+  return [`Use ${r.kind}`, r.target];
+}
+
 export function askParts(e) {
   return {
     line: askLine(e),

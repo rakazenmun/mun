@@ -1,7 +1,7 @@
 import { md as mark, shade, mentionAt, mentionList, putMention } from "./md.js";
 import { makeGif } from "./reel.js";
 import { asking, openAsk, closeAsk, focusAsk } from "./ask.js";
-import { askLine, askHtml } from "./asks.js";
+import { askLine, askHtml, freeLine } from "./asks.js";
 const token = document.querySelector('meta[name="mun-token"]').content;
 const main = document.getElementById("main");
 const sheet = document.getElementById("sheet");
@@ -1900,14 +1900,25 @@ function teamKey(t) {
   return app.keys.slice().sort((a, b) => count(b) - count(a))[0] || app.keys[0];
 }
 
+function roleHtml(a) {
+  const [first, ...rest] = a.role.trim().split("\n");
+  return `<div class="muted small">${esc(first)}</div>${rest.length ? `<details class="role small"><summary ${aria(`Show more of ${a.name}'s role`)}>Show more</summary><div class="muted">${esc(rest.join("\n").trim())}</div></details>` : ""}`;
+}
+
+const free = (a) => [...(a.full ? [["Run any command and reach any file or site on this computer"]] : []), ...a.allow.map(freeLine)];
+
+function freeHtml(a) {
+  if (!free(a).length) return "";
+  return `<div class="free small"><b>Can do without asking</b><ul>${free(a).map(([what, target]) => `<li>${esc(what)}${target ? ` <span class="mono">${esc(target)}</span>` : ""}</li>`).join("")}</ul></div>`;
+}
+
 function teamSheet(t) {
   app.team = t;
   const key = teamKey(t);
-  const allow = (a) => a.allow.map((r) => `${r.kind} ${r.target}`).join(", ");
   openSheet(`<h2>${esc(t.name)}</h2><p>${esc(t.about || `${t.agents.length} agents`)}</p>
   <form data-form="team">
-    <div class="list">${t.agents.map((a) => `<div class="row"><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span>${a.lead ? ` <span class="tag">Lead</span>` : ""}${a.plan ? ` <span class="tag">Plan first</span>` : ""}${a.full ? ` <span class="tag danger">Full access</span>` : ""}<br><span class="muted small">${esc(a.role.split("\n")[0])}</span>${a.allow.length ? `<br><span class="muted small">Allowed without asking: ${esc(allow(a))}</span>` : ""}</span></div>`).join("")}</div>
-    ${t.agents.some((a) => a.full) ? `<div class="hint danger">Agents with full access run any command and reach any file or site on this computer without asking.</div>` : ""}
+    <div class="list">${t.agents.map((a) => `<div class="row"><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span>${a.lead ? ` <span class="tag">Lead</span>` : ""}${a.plan ? ` <span class="tag">Plan first</span>` : ""}${a.full ? ` <span class="tag danger">Full access</span>` : ""}${roleHtml(a)}${freeHtml(a)}</span></div>`).join("")}</div>
+    ${t.agents.some((a) => free(a).length) ? `<div class="hint danger">Only add this team if you trust who made it.</div>` : ""}
     <label>API key</label><select name="keyId">${app.keys.map((k) => `<option value="${k.id}" ${k.id === key.id ? "selected" : ""}>${keyName(k)}</option>`).join("")}</select>
     <div class="team-model"><label>Model</label><input name="model" list="models" autocomplete="off" placeholder="Loading models…"><datalist id="models"></datalist>
     <div class="hint">For the agents made for another provider. The rest keep their own model.</div></div>
