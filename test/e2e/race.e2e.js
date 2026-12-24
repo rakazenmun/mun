@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { _electron } from "playwright-core";
 import { mockServer } from "../mock.js";
@@ -32,7 +33,10 @@ test.before(async () => {
   fs.mkdirSync(work, { recursive: true });
   fs.writeFileSync(path.join(work, "report.py"), old);
   fs.writeFileSync(path.join(work, "README.md"), "# Report\n");
-  fs.writeFileSync(path.join(home, "keys.json"), "[]");
+  const git = (...args) => execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.autocrlf=false", ...args]);
+  git("init", "-q");
+  git("add", "-A");
+  git("commit", "-qm", "first");
   mock = await mockServer();
   app = await _electron.launch({
     cwd: root,
@@ -114,6 +118,8 @@ test("keeping one lands its files and Undo puts them back", async () => {
   await page.locator("#race-line", { hasText: "Kept Bo's copy" }).waitFor();
   assert.equal(fs.readFileSync(path.join(work, "report.py"), "utf8"), bo);
   await page.locator(".lane.won .tag", { hasText: "Kept" }).waitFor();
+  for (let i = 0; i < 50 && fs.readdirSync(path.join(home, "races")).length; i++) await page.waitForTimeout(100);
+  assert.deepEqual(fs.readdirSync(path.join(home, "races")), []);
   await snap("race-4-kept");
   await page.locator('[data-act="race-undo"]').click();
   await page.locator("#race-line", { hasText: "Undone" }).waitFor();
