@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // one real agent fixes each bug in bench/bugs.js and every request it sends is counted
 // node bench/fixes.js --model qwen3:4b-instruct --out fixes-out [--url http://localhost:11434] [--bugs a,b] [--runs 1] [--app ../other-mun]
+// --tries 5 lets mun run npm test after each turn and send failures back
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -84,7 +85,8 @@ async function settle(id) {
       await api("POST", `/api/requests/${q.id}`, { choice: ["path", "open"].includes(q.kind) ? "deny" : "once" }).catch(() => {});
     }
     const a = s.agents.find((a) => a.id === id);
-    calm = ["idle", "error", "budget", "limit", "paused"].includes(a.status) && !a.queued ? calm + 1 : 0;
+    const on = s.goals?.some((g) => g.agentId === id && !["pass", "stop", "hold"].includes(g.state));
+    calm = ["idle", "error", "budget", "limit", "paused"].includes(a.status) && !a.queued && !on ? calm + 1 : 0;
     if (calm >= 3) return { asks, status: a.status };
     await new Promise((go) => setTimeout(go, 500));
   }
@@ -98,17 +100,19 @@ for (let n = 1; n <= (Number(args.runs) || 1); n++) for (const bug of bugs.filte
   sent = [];
   const agent = await api("POST", "/api/agents", { keyId: key.id, name: "Coder", role: "Write and change code in your folder, and say what you changed.", model: args.model, folder, think: args.think || "medium" });
   const at = Date.now();
-  await api("POST", "/api/chat", { to: "Coder", text: bug.ask });
+  if (args.tries) await api("POST", `/api/agents/${agent.id}/goal`, { text: bug.ask.replace(", then run npm test to check", ""), command: "npm test", tries: args.tries });
+  else await api("POST", "/api/chat", { to: "Coder", text: bug.ask });
   const { asks, status } = await settle(agent.id);
   fs.writeFileSync(path.join(folder, "test", "index.test.js"), bug.make(fs.mkdtempSync(path.join(os.tmpdir(), "mun-bug-"))));
   const fixed = spawnSync("npm", ["test"], { cwd: folder, shell: true }).status === 0;
   const said = (await api("GET", "/api/state")).chat.filter((m) => m.at >= at && m.from === "Coder").map((m) => m.text);
+  const goal = args.tries && (await api("GET", "/api/state")).goals.find((g) => g.agentId === agent.id);
   await api("DELETE", `/api/agents/${agent.id}`);
   const calls = sent.filter((c) => c.input);
-  const row = { bug: bug.id, model: args.model, run: n, fixed, status, asks, secs: Math.round((Date.now() - at) / 1000), steps: calls.length, ...bill(calls), said };
+  const row = { bug: bug.id, model: args.model, run: n, fixed, status, asks, secs: Math.round((Date.now() - at) / 1000), steps: calls.length, ...bill(calls), said, ...(goal && { goal: { state: goal.state, why: goal.why, tries: goal.try, files: goal.files } }) };
   fs.appendFileSync(path.join(out, "results.jsonl"), JSON.stringify(row) + "\n");
   fs.writeFileSync(path.join(out, `${bug.id}-${args.model.replace(/\W/g, "_")}-${Date.now()}.json`), JSON.stringify(sent));
-  console.log(`${bug.id} ${fixed ? "fixed" : "NOT FIXED"} ${status} ${row.secs}s steps ${row.steps} in ${row.input} out ${row.output} $${row.cost.toFixed(4)} ${JSON.stringify(row.parts)}`);
+  console.log(`${bug.id} ${fixed ? "fixed" : "NOT FIXED"} ${status} ${row.secs}s steps ${row.steps} in ${row.input} out ${row.output} $${row.cost.toFixed(4)} ${JSON.stringify(row.parts)}${goal ? ` ${goal.state} after ${goal.try} ${goal.why}` : ""}`);
 }
 server.close();
 proxy.close();
