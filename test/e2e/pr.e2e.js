@@ -138,7 +138,7 @@ test("an open pull request gets new commits instead of a second one", async () =
   await page.locator("#git", { hasText: "3 commits ahead" }).waitFor();
   await page.locator(".ev-text, .bubble", { hasText: "Added notes." }).waitFor();
   await page.waitForFunction(() => !/Working|Thinking/i.test(document.querySelector("#live-pill").textContent));
-  await press("Open Pull Request");
+  await press("Add to Pull Request");
   await sheet.locator("h2", { hasText: "Pull Request #1" }).waitFor();
   assert.match(await sheet.innerText(), /adds 1 commit to it/);
   await snap("pr-6-more");

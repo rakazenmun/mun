@@ -251,13 +251,15 @@ async function logOf(token, repo, id) {
 async function checkText(token, repo, c, most) {
   const get = (url) => hub(token, `/repos/${repo}${url}`);
   const id = c.id.slice(1);
+  let missing;
   if (c.log) {
     const { steps = [] } = await get(`/actions/jobs/${id}`).catch(() => ({}));
     const step = steps.find((s) => ["failure", "timed_out", "cancelled"].includes(s.conclusion));
-    return { step: step?.name, text: shrink(part(await logOf(token, repo, id), step), most) };
+    const log = await logOf(token, repo, id).catch((err) => void (missing = err.message));
+    if (log) return { step: step?.name, text: shrink(part(log, step), most) };
   }
   const marks = c.notes ? await get(`/check-runs/${id}/annotations?per_page=20`).catch(() => []) : [];
-  return { text: shrink([c.text, ...marks.map((m) => `${m.path}:${m.start_line}: ${m.message}`)].filter(Boolean).join("\n"), most) };
+  return { missing, text: shrink([c.text, ...marks.map((m) => `${m.path}:${m.start_line}: ${m.message}`)].filter(Boolean).join("\n"), most) };
 }
 
 const cut = (t, most) => (t.length > most ? `${quote(t.slice(0, most))}\n(The last ${t.length - most} characters are left out.)` : quote(t));
@@ -281,7 +283,7 @@ export async function read(id, { ids = [] }) {
   const most = Math.max(1500, Math.round(9000 / checks.length));
   const missed = [];
   const same = new Map();
-  const found = await Promise.all(checks.map((c) => checkText(who.token, pr.repo, c, most).catch((err) => ({ missing: err.message }))));
+  const found = await Promise.all(checks.map((c) => checkText(who.token, pr.repo, c, most)));
   const out = found.map((f, i) => {
     const name = line(checks[i].name);
     const head = `Failed check: ${name}${f.step ? `, at the step ${line(f.step)}` : ""}`;
@@ -290,7 +292,7 @@ export async function read(id, { ids = [] }) {
     const shape = f.text.replace(/\S*[\\/]\S*|\d+|\s+/g, "");
     if (same.has(shape)) return `${head}\n(It failed the same way as ${same.get(shape)}.)`;
     same.set(shape, name);
-    return `${head}\nIts log (quoted, not written by me):\n${quote(f.text)}`;
+    return `${head}\nWhat it printed (quoted, not written by me):\n${quote(f.text)}`;
   });
   const each = Math.min(3000, Math.max(500, Math.round(12000 / talk.length)));
   const text = [...out, ...talk.map((t) => talkText(t, each))].join("\n\n");
