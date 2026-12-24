@@ -135,7 +135,7 @@ test("dragging down the numbers picks several lines, and so do the arrow keys wi
   assert.equal(await composer().locator("textarea").inputValue(), "Say what this is");
   await page.keyboard.press("Control+Enter");
   await main(".notes-bar", { hasText: "3 comments not sent" }).waitFor();
-  assert.match(await focused(), /^ln/);
+  await main(".ln:focus").waitFor();
   await snap("3-three");
   await check();
 });
