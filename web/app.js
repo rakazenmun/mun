@@ -245,12 +245,12 @@ const cloud = () => app.keys.filter((k) => k.provider !== "ollama" && (!k.app ||
 
 function demoOffer() {
   const g = granite();
-  const runtime = app.local.installed || app.local.status === "outside" ? "" : ", plus Ollama";
-  return `<div class="demo"><span class="muted">No key? Try two agents on a free model that runs on this computer${g ? `, about ${gbs(g.size)}${runtime}` : ""}.</span><button type="button" class="btn" data-act="demo">Try Without a Key</button></div>`;
+  return `<div class="demo"><span class="muted">No key? Try two agents on a free model that runs on this computer.${g ? ` It downloads about ${gbs(g.size + setup())} first.` : ""}</span><button type="button" class="btn" data-act="demo">Try Without a Key</button></div>`;
 }
 
 // demo team
-const starter = "Write hello.py that prints today's date, then run it.";
+const starter = () => (app.python ? `Coder, write hello.py that prints today's date, then run it with ${app.python}.` : "Coder, make a page called hello.html with a button that counts how many times I click it.");
+const loading = () => app.demo?.status === "downloading" && app.demo.project === app.project;
 
 function demoHtml() {
   const d = app.demo;
@@ -264,18 +264,20 @@ function demoHtml() {
   if (["downloading", "unpacking", "starting"].includes(l.status)) {
     line = { downloading: "Getting Ollama…", unpacking: "Unpacking Ollama…", starting: "Starting Ollama…" }[l.status];
     if (l.status === "downloading") [done, total] = [l.done, l.total];
+    if (l.lost) line = "Can't reach the download. Trying again…";
   } else if (p?.total > 1e6) {
     line = `Downloading ${app.settings.models.find((m) => m.tag === d.model)?.name || d.model}…`;
     [done, total] = [p.done, p.total];
   }
   const bar = `<div class="meter"><span style="width:${total ? Math.round((done / total) * 100) : 0}%"></span></div>`;
-  return `<div class="banner calm demo-wait"><div class="grow">${bar}<span class="muted">${esc(line)}${total ? ` ${gbs(done)} of ${gbs(total)}` : ""}</span></div></div>`;
+  const next = l.status === "downloading" && !l.lost && granite() ? ` Then ${granite().name}, ${gbs(granite().size)}.` : "";
+  return `<div class="banner calm demo-wait"><div class="grow">${bar}<span class="muted">${esc(line)}${total ? ` ${gbs(done)} of ${gbs(total)}.` : ""}${next} You can send the message below once it's done.</span></div></div>`;
 }
 
 function fillStarter() {
-  const box = app.view === "chat" && app.starter === app.project && $('form[data-form="post"] textarea', main);
+  const box = app.view === "chat" && (app.starter === app.project || loading()) && $('form[data-form="post"] textarea', main);
   if (!box || box.value) return;
-  box.value = starter;
+  box.value = starter();
   fit(box);
 }
 
@@ -283,8 +285,7 @@ function paintDemo() {
   const box = document.getElementById("demo");
   if (!box) return;
   box.innerHTML = demoHtml();
-  const wait = app.demo?.status === "downloading" && app.demo.project === app.project;
-  for (const el of main.querySelectorAll('form[data-form="post"] textarea, form[data-form="post"] .send')) el.disabled = wait;
+  $('form[data-form="post"] .send', main).disabled = loading();
 }
 
 // projects
@@ -1605,12 +1606,13 @@ async function loadOllama(id) {
 
 // local models
 const granite = () => app.settings.models.find((m) => m.name === "Granite");
+const setup = () => (app.local.installed || app.local.status === "outside" ? 0 : app.local.size);
 
 function runtimeHtml() {
   const l = app.local;
   const line = {
     off: l.installed ? "Ollama starts when an agent needs it." : "Your first download also gets Ollama, the free program that runs these models. mun keeps it in its own folder and starts and stops it for you.",
-    downloading: "Getting Ollama…",
+    downloading: l.lost ? "Can't reach the download. Trying again…" : "Getting Ollama…",
     unpacking: "Unpacking Ollama…",
     starting: "Starting Ollama…",
     running: "Ollama is running inside mun.",
@@ -1636,7 +1638,7 @@ async function graniteBanner() {
   const { models } = await api("GET", "/api/keys/local/models");
   const box = document.getElementById("granite");
   if (!box || models.includes(g.tag)) return;
-  box.innerHTML = `<div class="banner"><span>Download Granite (about ${gbs(g.size)}${app.local.installed || app.local.status === "outside" ? "" : ", plus Ollama the first time"}) so mun can pick which agents step in when you write to everyone.</span>
+  box.innerHTML = `<div class="banner"><span>Download Granite (about ${gbs(g.size + setup())}${setup() ? " with Ollama" : ""}) so mun can pick which agents step in when you write to everyone.</span>
     <span class="tools"><button class="btn small" data-act="skip-granite">Not Now</button><button class="btn blue small" data-act="pull" data-key="local" data-model="${esc(g.tag)}" data-go="local">Download</button></span></div>`;
 }
 
@@ -2225,8 +2227,9 @@ async function showNeeds(keyId) {
   const need = await teamNeeds(keyId, $('input[name="model"]', sheet)?.value.trim());
   if ($('select[name="keyId"]', sheet)?.value !== keyId) return;
   const size = need.reduce((n, m) => n + (app.settings.models.find((x) => x.tag === m)?.size || 0), 0);
+  const more = app.keys.find((k) => k.id === keyId)?.local ? setup() : 0;
   box.hidden = !need.length;
-  box.textContent = need.length ? `Needs ${need.join(" and ")} on this computer${size ? `, about ${gbs(size)}` : ""}${app.keys.find((k) => k.id === keyId)?.local && !app.local.installed && app.local.status !== "outside" ? ", plus Ollama" : ""}. The download starts when you add the team.` : "";
+  box.textContent = need.length ? `Needs ${need.join(" and ")} on this computer${size ? `, about ${gbs(size + more)}${more ? " with Ollama" : ""}` : ""}. The download starts when you add the team.` : "";
   add.textContent = need.length ? "Add Team and Download" : "Add Team";
 }
 
@@ -3138,7 +3141,7 @@ document.addEventListener("click", async (ev) => {
         await api("POST", "/api/demo");
         Object.assign(app, await api("GET", "/api/state"));
         location.hash = "#/chat";
-        if (!app.demo) app.starter = app.project;
+        app.starter = app.project;
         render();
       } catch (err) {
         el.disabled = false;
@@ -3643,6 +3646,7 @@ document.addEventListener("submit", async (ev) => {
       await api("POST", "/api/chat", { to: "everyone", text, project: app.project });
     } else if (kind === "say" || kind === "post") {
       if (!data.text.trim() && !app.tray.length) return;
+      if (kind === "post" && loading()) return toast("The model is still downloading.");
       const to = kind === "say" ? agentById(app.live.id).name : data.to;
       if (app.tray.some((t) => t.kind === "file" && !t.id)) return toast("Wait for the files to finish adding.");
       const text = [data.text.trim(), ...app.tray.filter((t) => t.kind === "paste").map((t) => t.text)].filter(Boolean).join("\n\n");

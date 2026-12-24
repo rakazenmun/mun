@@ -6,11 +6,17 @@ import * as local from "./local.js";
 import { provider } from "./providers/index.js";
 import { picks } from "./providers/ollama.js";
 import { pull } from "./pull.js";
+import { where } from "./clis.js";
 import { send } from "./bus.js";
 
 const file = fileURLToPath(new URL("../teams/demo.json", import.meta.url));
 
 export const info = () => store.settings().demo || null;
+
+// macs have python3 and no python, windows the other way around, and both ship a fake one that opens an installer
+const fake = (at) => /WindowsApps/i.test(at) || (at === "/usr/bin/python3" && process.platform === "darwin" && !["/Library/Developer/CommandLineTools", "/Applications/Xcode.app"].some((p) => fs.existsSync(p)));
+
+export const python = () => ["python3", "python"].find((bin) => where(bin) && !fake(where(bin))) || "";
 
 function set(demo) {
   store.setSettings({ demo });

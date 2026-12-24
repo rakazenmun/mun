@@ -20,12 +20,15 @@ const assets = {
   win32: "ollama-windows-amd64.zip",
 };
 
-const state = { status: "off", url: null, done: 0, total: 0, error: "" };
+// the mac build has no graphics card files, the others do
+const weight = process.platform === "darwin" ? 0.2e9 : 1.8e9;
+
+const state = { status: "off", url: null, done: 0, total: 0, error: "", lost: false };
 let child = null;
 let kept = 0;
 let starting = null;
 
-export const info = () => ({ ...state, installed: !!installed() });
+export const info = () => ({ ...state, installed: !!installed(), size: weight });
 
 function set(patch) {
   Object.assign(state, patch);
@@ -142,13 +145,13 @@ async function grab(url, file, meta) {
         done += chunk.length;
         if (Date.now() - last > 250) {
           last = Date.now();
-          set({ done, total: meta.total });
+          set({ done, total: meta.total, lost: false });
         }
       }
     } finally {
       fs.closeSync(out);
     }
-    set({ done, total: meta.total });
+    set({ done, total: meta.total, lost: false });
     return !meta.total || done >= meta.total;
   } finally {
     clearTimeout(idle);
@@ -185,7 +188,7 @@ async function download() {
   let meta = load(file);
   const whole = meta.base && meta.total && fs.statSync(file, { throwIfNoEntry: false })?.size === meta.total;
   if (!whole && (!meta.base || !fs.existsSync(file + ".part"))) meta = { base: await pin(asset) };
-  set({ status: "downloading", done: fs.existsSync(file + ".part") ? fs.statSync(file + ".part").size : 0, total: meta.total || 0, error: "" });
+  set({ status: "downloading", done: fs.existsSync(file + ".part") ? fs.statSync(file + ".part").size : 0, total: meta.total || 0, error: "", lost: false });
   let misses = 0;
   for (;;) {
     if (whole) break;
@@ -197,6 +200,7 @@ async function download() {
     }
     const now = fs.existsSync(file + ".part") ? fs.statSync(file + ".part").size : 0;
     misses = now > had ? 0 : misses + 1;
+    set({ lost: true });
     if (misses >= 8) throw new Error("The Ollama download keeps dropping. Check your internet and try again, it will pick up where it stopped.");
     await wait(Math.min(30000, 1000 * 2 ** misses));
   }

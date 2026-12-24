@@ -139,6 +139,7 @@ export function start({ port = 4747 } = {}) {
       memory: os.totalmem(),
       local: local.info(),
       demo: demo.info(),
+      python: demo.python(),
       clis: clis.list(),
       box: box.info(),
       mcp: mcp.list(),
