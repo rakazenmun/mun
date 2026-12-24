@@ -92,7 +92,7 @@ test("a crash mid race keeps every copy and Try Again picks the job up", async (
   assert.equal(read("a.txt"), "a\n");
   assert.deepEqual((await api("GET", "/api/state")).agents.map((a) => a.name), ["Ada", "Bo"]);
   mock.hang = false;
-  mock.queue.by.Bo = [say("Bo is done.")];
+  mock.queue.by.Bo = [[{ text: "Bo is done." }]];
   await api("POST", `/api/races/${r.id}/1/retry`);
   await until(async () => (await race()).lanes[1].answer === "Bo is done.");
 });
