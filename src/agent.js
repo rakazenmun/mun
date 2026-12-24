@@ -15,6 +15,7 @@ import * as box from "./box.js";
 import * as docs from "./docs.js";
 import * as mcp from "./mcp.js";
 import * as git from "./git.js";
+import * as pr from "./pr.js";
 import { adopt } from "./switch.js";
 import { apps } from "./clis.js";
 
@@ -1085,6 +1086,21 @@ export function merge(id) {
   const r = runners.get(id);
   if (r.running) throw new Error(`Stop ${r.data.name} first, so it doesn't change files during the merge.`);
   return git.merge(r.data);
+}
+
+export function lookPr(id, into) {
+  const r = runners.get(id);
+  if (!r?.data.git) throw new Error("This agent doesn't use a git branch.");
+  if (r.running) throw new Error(`${r.data.name} is still working. Wait until it's done, or stop it first.`);
+  return pr.look(r.data, into || r.data.git.pr?.repo, r.events.findLast((e) => e.type === "msg" && e.dir === "out" && e.to === "user")?.text);
+}
+
+export async function sendPr(id, input) {
+  const { data } = runners.get(id);
+  const out = await pr.send(data, input);
+  store.updateAgent(id, { git: { ...data.git, pr: out } });
+  send({ op: "git", agentId: id });
+  return out;
 }
 
 // mcp

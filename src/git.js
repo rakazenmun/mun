@@ -34,7 +34,7 @@ export async function setup(agent, repo) {
 }
 
 const hooks = path.join(home, "no-hooks");
-const safe = () => (fs.mkdirSync(hooks, { recursive: true }), ["-c", "core.fsmonitor=false", "-c", `core.hooksPath=${hooks}`]);
+export const safe = () => (fs.mkdirSync(hooks, { recursive: true }), ["-c", "core.fsmonitor=false", "-c", `core.hooksPath=${hooks}`]);
 
 async function genuine(agent) {
   const dot = path.join(agent.folder, ".git");
@@ -42,7 +42,7 @@ async function genuine(agent) {
   const to = stat?.isFile() && /^gitdir: (.+)$/m.exec(fs.readFileSync(dot, "utf8"))?.[1].trim();
   const common = await git(agent.git.repo, "rev-parse", "--path-format=absolute", "--git-common-dir");
   const rel = to && fs.existsSync(to) ? path.relative(fs.realpathSync(path.join(common, "worktrees")), fs.realpathSync(to)) : "..";
-  if (!rel || rel.startsWith("..") || path.isAbsolute(rel) || rel.includes(path.sep)) throw new Error(`${agent.name}'s .git file was changed, so mun didn't commit. Put the branch back with git worktree repair in your repo.`);
+  if (!rel || rel.startsWith("..") || path.isAbsolute(rel) || rel.includes(path.sep)) throw new Error(`${agent.name}'s .git file was changed, so mun left it alone. Put the branch back with git worktree repair in your repo.`);
 }
 
 export async function commit(agent, message) {
@@ -55,12 +55,18 @@ export async function commit(agent, message) {
   return true;
 }
 
+export async function loose(agent) {
+  await genuine(agent);
+  const out = await git(agent.folder, ...safe(), "status", "--porcelain");
+  return out ? out.split("\n").length : 0;
+}
+
 export async function info(agent) {
-  const { repo, base, branch } = agent.git;
+  const { repo, base, branch, pr } = agent.git;
   const log = await git(repo, "log", "--format=%h%x09%s%x09%ct", `${base}..${branch}`, "-n", "20");
   const ahead = Number(await git(repo, "rev-list", "--count", `${base}..${branch}`));
   const behind = Number(await git(repo, "rev-list", "--count", `${branch}..${base}`));
-  return { repo, base, branch, ahead, behind, commits: log ? log.split("\n").map((l) => l.split("\t")).map(([sha, text, at]) => ({ sha, text, at: Number(at) * 1000 })) : [] };
+  return { repo, base, branch, pr, ahead, behind, commits: log ? log.split("\n").map((l) => l.split("\t")).map(([sha, text, at]) => ({ sha, text, at: Number(at) * 1000 })) : [] };
 }
 
 export async function merge(agent) {

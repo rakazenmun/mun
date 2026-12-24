@@ -22,6 +22,7 @@ import * as local from "./local.js";
 import * as box from "./box.js";
 import * as demo from "./demo.js";
 import * as clis from "./clis.js";
+import * as pr from "./pr.js";
 import { pull } from "./pull.js";
 import { bus, clean, send } from "./bus.js";
 import { explain, disk } from "./errors.js";
@@ -88,6 +89,7 @@ export function start({ port = 4747 } = {}) {
   local.boot();
   demo.boot();
   box.boot();
+  pr.boot();
   bridge.boot();
   const ready = plugins.boot().catch(() => {});
   setCap(store.settings().cap || 10);
@@ -288,6 +290,11 @@ export function start({ port = 4747 } = {}) {
     }],
     ["GET", /^\/api\/agents\/(\w+)\/git$/, (b, id) => agents.gitInfo(id)],
     ["POST", /^\/api\/agents\/(\w+)\/git\/merge$/, (b, id) => agents.merge(id)],
+    ["POST", /^\/api\/agents\/(\w+)\/pr$/, (b, id) => agents.lookPr(id, b.into)],
+    ["GET", /^\/api\/agents\/(\w+)\/pr\/(\w+)\/(\d+)$/, (b, id, look, n) => pr.lines(id, look, Number(n))],
+    ["POST", /^\/api\/agents\/(\w+)\/pr\/send$/, (b, id) => agents.sendPr(id, b)],
+    ["POST", /^\/api\/github$/, (b) => pr.signIn(b.token)],
+    ["DELETE", /^\/api\/github$/, () => pr.signOut()],
     ["POST", /^\/api\/templates$/, (b) => {
       const a = store.getAgentData(b.agentId);
       if (!a) throw new Error("No such agent.");

@@ -252,7 +252,7 @@ export function hide(kind, list) {
 export function secrets() {
   const creds = Object.values(load("chatgpt.json", {}).creds || {});
   const bridge = Object.values(load("bridge.json", {})).map((b) => b.token);
-  return [...state.keys.map((k) => k.secret), ...creds.flatMap((c) => [c.access, c.refresh, c.idToken]), ...bridge, ...state.triggers.flatMap((t) => [t.token, t.secret]), ...Object.values(more).flat()].filter(Boolean);
+  return [...state.keys.map((k) => k.secret), ...creds.flatMap((c) => [c.access, c.refresh, c.idToken]), ...bridge, load("github.json", {}).token, ...state.triggers.flatMap((t) => [t.token, t.secret]), ...Object.values(more).flat()].filter(Boolean);
 }
 
 // agents
