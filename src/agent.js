@@ -835,6 +835,25 @@ export function shorten(history, upto) {
   }
 }
 
+// how long each company keeps a chat it has read
+const KEPT = { anthropic: 5, openai: 30, chatgpt: 30 };
+const AHEAD = 6;
+
+function cold(r, key) {
+  const last = r.calls.findLast((c) => c.kind === "step" && c.model === r.data.model);
+  return !last || Date.now() - last.at > (KEPT[key.provider] || 5) * 60e3;
+}
+
+// everything after a cut is read again at full price while a read from the cache costs a twentieth
+export function pays(history, key, model) {
+  const at = history.findIndex(heft);
+  if (at < 0) return false;
+  const gone = history.reduce((n, m) => n + heft(m), 0);
+  const left = weigh(history.slice(at)) - gone;
+  const [full, kept] = known(bill(key), model)?.[0] ? price(bill(key), model) : [1, 0.1];
+  return gone * kept * AHEAD > left * (full * 1.25 - kept);
+}
+
 // one long job never got a new message so nothing in it was ever cut
 // cutting in bulk keeps most calls on the cache
 const bulk = { most: 120000, keep: 40000 };
@@ -1379,7 +1398,9 @@ export async function wake(r) {
   try {
     run: while ((r.again || due(r)) && !signal.aborted) {
       if (due(r)) {
-        shorten(r.history, key.provider === "ollama" ? r.marks.at(-1)?.at || 0 : r.history.length);
+        if (cold(r, key)) r.memo = null;
+        if (key.provider === "ollama") shorten(r.history, r.marks.at(-1)?.at || 0);
+        else if (cold(r, key) || pays(r.history, key, r.data.model)) shorten(r.history, r.history.length);
         take(r, api);
         saveHistory(r);
       }
