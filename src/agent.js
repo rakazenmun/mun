@@ -814,10 +814,17 @@ export function shorten(history, upto) {
 const bulk = { most: 120000, keep: 40000 };
 const small = { most: 40000, keep: 16000 };
 
-const heft = (m) => {
-  const n = sizes([m]);
-  return n.results > OLD || JSON.stringify(m, skip).length > GIVEN ? n.results + (mine(m) ? n.chat : 0) : 0;
-};
+// how much of a message shorten would take out
+function heft(m) {
+  const got = (s) => (typeof s === "string" && s.length > OLD ? s.length : 0);
+  const gave = (name, v) => (typeof v === "string" ? (slimText(name, v) === v ? 0 : v.length) : slim(name, v) === v ? 0 : JSON.stringify(v).length);
+  let n = m.type === "function_call_output" ? got(m.output) : m.type === "function_call" ? gave(m.name, m.arguments) : m.role === "tool" ? got(m.content) : 0;
+  for (const x of m.results || []) n += got(x.output);
+  for (const c of m.tool_calls || []) if (c.function) n += gave(c.function.name, c.function.arguments);
+  if (Array.isArray(m.content)) for (const b of m.content) n += b.type === "tool_result" ? got(b.content) : b.type === "tool_use" ? gave(b.name, b.input) : 0;
+  for (const p of m.parts || []) n += p.functionCall ? gave(p.functionCall.name, p.functionCall.args) : got(p.functionResponse?.response?.output) + got(p.functionResponse?.response?.error);
+  return n;
+}
 
 export function tidy(history, { most, keep } = bulk) {
   const each = history.map(heft);

@@ -166,6 +166,14 @@ test("old file text is taken out of tool calls for every company", async () => {
   assert.ok(out[4].includes(text));
 });
 
+test("results that are already cut don't count, so a long job keeps its newest ones", () => {
+  const row = (text) => [{ role: "assistant", content: [{ type: "tool_use", id: "a", name: "read_file", input: { path: "a" } }] }, { role: "user", content: Array(5).fill(0).map(() => ({ type: "tool_result", tool_use_id: "a", content: text })) }];
+  const h = [...Array(40).fill(0).flatMap(() => row("x".repeat(3000))), ...row("new ".repeat(2500)), ...row("last ".repeat(1000))];
+  const before = JSON.stringify(h);
+  assert.equal(agents.tidy(h), false);
+  assert.equal(JSON.stringify(h), before);
+});
+
 test("many big files in one step stay under the model's limit", async () => {
   const r = await make("Gulper");
   for (let i = 0; i < 14; i++) fs.writeFileSync(path.join(r.data.folder, `g${i}.txt`), "words ".repeat(12000));
