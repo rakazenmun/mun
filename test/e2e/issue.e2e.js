@@ -160,6 +160,26 @@ test("code that is behind GitHub is said first, and Start Anyway goes on", async
   await page.locator(".bubble", { hasText: "Already fixed." }).waitFor();
 });
 
+test("an issue with a test command goes on until the test passes", async () => {
+  await page.evaluate(() => (location.hash = "#/agents"));
+  await page.getByRole("button", { name: "Fix an Issue" }).click();
+  await sheet.locator('[name="link"]').fill("me/report#12");
+  await sheet.getByRole("button", { name: "Continue" }).click();
+  await sheet.locator('[name="command"]').fill("node -e \"process.exit(require('fs').existsSync('done') ? 0 : 1)\"");
+  await sheet.locator('[name="tries"]').fill("3");
+  await sheet.getByRole("button", { name: "Start Agent" }).click();
+  await sheet.locator(".err", { hasText: "missing commits" }).waitFor();
+  mock.queue.by["Issue 12 try 3"] = [[{ text: "Fixed." }], [{ tool: "write_file", input: { path: "done", content: "x" } }], [{ text: "Fixed now." }]];
+  await sheet.getByRole("button", { name: "Start Anyway" }).click();
+  for (const n of [1, 2]) {
+    await page.locator('.ev-tool.waiting[data-test]', { hasText: `try ${n} of 3` }).waitFor();
+    await page.waitForTimeout(700);
+    await page.frameLocator("#ask").locator('[data-c="once"]').click();
+  }
+  await page.locator(".ev-goal.pass", { hasText: "passed on try 2 of 3." }).waitFor();
+  await snap("issue-6-until");
+});
+
 test("with no key, one can be added from the issue and the folder stays", async () => {
   git(work, "checkout", "-q", "main");
   git(work, "pull", "-q", gh.dir("me/report"), "main");
@@ -176,12 +196,16 @@ test("with no key, one can be added from the issue and the folder stays", async 
   await sheet.locator('[name="link"]').fill("me/report#12");
   await sheet.getByRole("button", { name: "Continue" }).click();
   await sheet.locator('[name="folder"]').fill(work);
+  await sheet.locator('[name="command"]').fill("npm test");
+  await sheet.locator('[name="tries"]').fill("8");
   assert.equal(await sheet.locator('[data-act="chatgpt"]').isVisible(), true);
   await sheet.locator('[data-act="add-key"]').click();
   await sheet.locator("h2", { hasText: "Add API Key" }).waitFor();
   await sheet.locator('[data-act="close"]').click();
   await sheet.locator("h2", { hasText: "Issue #12 in me/report" }).waitFor();
   assert.equal(await sheet.locator('[name="folder"]').inputValue(), work);
+  assert.equal(await sheet.locator('[name="command"]').inputValue(), "npm test");
+  assert.equal(await sheet.locator('[name="tries"]').inputValue(), "8");
 
   await app.evaluate(({ shell }) => {
     globalThis.opened = [];
@@ -209,7 +233,7 @@ test("with no key, one can be added from the issue and the folder stays", async 
   assert.equal(await sheet.locator('[name="model"]').inputValue(), "claude-opus-5-5");
   await page.waitForTimeout(600);
   await snap("issue-6-key");
-  mock.queue.by["Issue 12 try 3"] = [[{ text: "Looked at it with the new key." }]];
+  mock.queue.by["Issue 12 try 4"] = [[{ text: "Looked at it with the new key." }]];
   await sheet.getByRole("button", { name: "Start Agent" }).click();
   await page.locator(".bubble", { hasText: "Looked at it with the new key." }).waitFor();
 });
