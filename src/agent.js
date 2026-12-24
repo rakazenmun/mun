@@ -1376,6 +1376,9 @@ export function retry(id) {
   if (r.running) return;
   r.waits = 0;
   r.again = true;
+  // who it answers was only in memory so after a crash its plain reply went nowhere
+  const asked = r.owe === undefined && r.events.findLast((e) => e.type === "msg" && e.dir === "in");
+  if (asked) Object.assign(r, { owe: { to: asked.from, up: [] }, asker: asked.from, back: asked.from });
   wake(r);
 }
 
