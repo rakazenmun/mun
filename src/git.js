@@ -22,6 +22,25 @@ export const branchFor = (name) => `mun/${slug(name)}`;
 const yes = (dir, ...args) => git(dir, ...args).then(() => true, () => false);
 export const has = (repo, branch) => yes(repo, "rev-parse", "--verify", "-q", `refs/heads/${branch}`);
 export const holds = (repo, branch, sha) => yes(repo, "merge-base", "--is-ancestor", sha, `refs/heads/${branch}`);
+
+async function revs(repo, args, list) {
+  const got = run("git", ["-C", repo, "rev-list", "--ignore-missing", "--stdin", ...args], { maxBuffer: 50e6 });
+  got.child.stdin.on("error", () => {});
+  got.child.stdin.end(list.join("\n") + "\n");
+  return (await got).stdout.split("\n").filter(Boolean);
+}
+
+export async function merged(repo, base, shas) {
+  try {
+    const here = await revs(repo, ["--no-walk"], shas);
+    if (!here.length || !(await has(repo, base))) return new Set();
+    const out = new Set(await revs(repo, [], [...here, `^refs/heads/${base}`]));
+    return new Set(here.filter((s) => !out.has(s)));
+  } catch {
+    return new Set();
+  }
+}
+
 export const tip = (repo, branch) => git(repo, "rev-parse", "--verify", `refs/heads/${branch}`);
 
 export const since = async (repo, sha, branch) => Number(await git(repo, "rev-list", "--count", `${sha}..refs/heads/${branch}`));

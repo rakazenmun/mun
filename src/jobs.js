@@ -20,7 +20,11 @@ for (const j of jobs) if (j.state === "open") Object.assign(j, { since: 0, last:
 
 export const all = () => jobs;
 
+let later = 0;
+
 function save() {
+  clearTimeout(later);
+  later = 0;
   while (jobs.length > MOST) jobs.splice(Math.max(0, jobs.findIndex((j) => j.state !== "open")), 1);
   try {
     store.write(file, JSON.stringify(jobs));
@@ -28,6 +32,9 @@ function save() {
     if (!disk(err)) throw err;
   }
 }
+
+const soon = () => (later ||= setTimeout(save, 10000).unref());
+process.on("exit", () => later && save());
 
 function tell() {
   save();
@@ -150,7 +157,7 @@ export function spend(id, key, model, helper, u) {
   if (!by) j.by.push((by = now));
   add(by, u, payFor(key, u));
   clock(j, !!j.since);
-  save();
+  soon();
 }
 
 export function sent(a) {
@@ -161,9 +168,15 @@ export function sent(a) {
 export async function merged() {
   const wait = jobs.filter((j) => j.git?.sha && !j.kept && !j.undone && j.state === "done").reverse();
   const hit = new Set();
-  for (const j of wait) {
-    const line = `${j.git.repo}\n${j.git.base}\n${j.git.branch}`;
-    if (hit.has(line) || (await git.holds(j.git.repo, j.git.base, j.git.sha))) hit.add(line) && (j.kept = true);
+  const into = (j) => `${j.git.repo}\n${j.git.base}`;
+  for (const place of new Set(wait.map(into))) {
+    const here = wait.filter((j) => into(j) === place);
+    const { repo, base } = here[0].git;
+    const done = await git.merged(repo, base, [...new Set(here.map((j) => j.git.sha))]);
+    for (const j of here) {
+      const line = `${place}\n${j.git.branch}`;
+      if (hit.has(line) || done.has(j.git.sha)) hit.add(line) && (j.kept = true);
+    }
   }
   if (hit.size) save();
 }
