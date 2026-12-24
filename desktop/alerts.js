@@ -33,6 +33,7 @@ export function alerts(show) {
     }
     if (p.op === "demo" && p.demo.status === "ready") say("The demo team is ready", "Its model finished downloading.", "#/chat");
     if (p.op === "demo" && p.demo.status === "failed") say("The demo team's download stopped", cut(p.demo.error), "#/chat");
+    if (p.op === "pr") say(`${p.name}'s pull request`, `${p.text}.`, `#/agent/${p.agentId}`);
     if (p.op === "budget") say("Budget", p.text, "#/projects");
     if (p.op === "agent") {
       const a = p.agent;
