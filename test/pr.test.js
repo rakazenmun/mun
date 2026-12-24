@@ -56,7 +56,7 @@ async function setup({ url, more, work = true, sign = true } = {}) {
   if (url !== null) sh(repo, "remote", "add", "origin", url?.(name) || `git@github.com:${name}.git`);
   const bot = `Bot ${n}`;
   const agent = await api("POST", "/api/agents", { keyId: key.id, name: bot, model: "claude-test", repo });
-  const s = { name, repo, agent, bot, look: (b = {}) => api("POST", `/api/agents/${agent.id}/pr`, b), send: (b) => api("POST", `/api/agents/${agent.id}/pr/send`, b), ref: (r) => sh(gh.dir(name), "for-each-ref", "--format=%(objectname)", r) };
+  const s = { name, repo, agent, bot, look: (b = {}) => api("POST", `/api/agents/${agent.id}/pr`, b), old: (p, kind, n) => api("GET", `/api/agents/${agent.id}/pr/${p.id}/${kind}/${n}`), send: (b) => api("POST", `/api/agents/${agent.id}/pr/send`, b), ref: (r) => sh(gh.dir(name), "for-each-ref", "--format=%(objectname)", r) };
   s.go = async (...steps) => {
     mock.queue.by[bot] = steps;
     await api("POST", "/api/chat", { to: bot, text: "go" });
@@ -122,7 +122,30 @@ test("a file that was added and deleted again is still named, because its commit
   const s = await setup({ work: false });
   await s.go([{ tool: "write_file", input: { path: ".env", content: "SECRET=1\n" } }], [{ tool: "write_file", input: { path: "b.txt", content: "new\n" } }], [{ tool: "delete_file", input: { path: ".env" } }], [{ text: "ok" }]);
   const p = await s.look();
-  assert.deepEqual([p.count, p.files.map((f) => f.path), p.past], [3, ["b.txt"], [".env"]]);
+  assert.deepEqual([p.count, p.files.map((f) => f.path), p.past, p.older], [3, ["b.txt"], [".env"], []]);
+  assert.deepEqual((await s.old(p, "past", 0)).lines.map((l) => [l.t, l.text]), [["+", "SECRET=1"]]);
+});
+
+test("lines that were taken out again are shown, because their commits go too", async () => {
+  const s = await setup({ work: false });
+  await s.go([{ tool: "write_file", input: { path: "conf.js", content: "one\nkey = 'hunter2'\n" } }], [{ tool: "write_file", input: { path: "b.txt", content: "new\n" } }], [{ tool: "write_file", input: { path: "pic.bin", content: "\0a" } }], [{ text: "ok" }]);
+  await s.go([{ tool: "write_file", input: { path: "conf.js", content: "one\ntwo\n" } }], [{ tool: "write_file", input: { path: "pic.bin", content: "\0b" } }], [{ text: "ok" }]);
+  const p = await s.look();
+  assert.deepEqual([p.past, p.older], [[], ["conf.js", "pic.bin"]]);
+  assert.deepEqual((await s.old(p, "older", 0)).lines.map((l) => [l.t, l.text]), [["+", "key = 'hunter2'"]]);
+  assert.match((await s.old(p, "older", 1)).note, /isn't a text file/);
+  assert.match((await s.old(p, "older", 2)).error, /lost track/);
+});
+
+test("merging main into the branch doesn't list main's files as the agent's", async () => {
+  const s = await setup();
+  fs.writeFileSync(path.join(s.repo, "c.txt"), "c");
+  sh(s.repo, "add", "-A");
+  sh(s.repo, "commit", "-qm", "more on main");
+  sh(s.repo, "push", "-q", gh.dir(s.name), "main");
+  sh(s.agent.folder, "merge", "-q", "--no-edit", "main");
+  const p = await s.look();
+  assert.deepEqual([p.files.map((f) => f.path), p.past, p.older], [["a.txt", "b.txt"], [], []]);
 });
 
 test("files that GitHub runs are named, even past the 200 it lists", async () => {
@@ -132,6 +155,9 @@ test("files that GitHub runs are named, even past the 200 it lists", async () =>
   await s.go([{ tool: "write_file", input: { path: ".github/actions/y/action.yml", content: "name: y\n" } }], [{ text: "ok" }]);
   const p = await s.look();
   assert.equal(p.files.some((f) => /^\.github/.test(f.path)), false);
+  assert.equal(p.files.length, 200);
+  const all = await api("GET", `/api/agents/${s.agent.id}/pr/${p.id}/files`);
+  assert.deepEqual([all.files.length, all.files.filter((f) => /^\.github/.test(f.path)).length], [p.total, 3]);
   assert.deepEqual(p.runs, [".github/actions/y/action.yml", ".github/workflows/z.yml"]);
 });
 

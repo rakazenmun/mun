@@ -159,6 +159,20 @@ export async function changes(dir, from, sha) {
   return out;
 }
 
+async function inside(dir, sha, from, files) {
+  const log = (...args) => git(dir, ["log", "--no-show-signature", "--format=", "--no-renames", "--no-ext-diff", "--no-textconv", "-z", ...args, sha, "--not", from]).then(list);
+  const end = new Map(files.map((f) => [f.path, f]));
+  const touched = [...new Set(await log("--name-only", "--diff-merges=combined"))];
+  const sums = new Map();
+  for (const l of await log("--numstat")) {
+    const [plus, minus, ...name] = l.trimStart().split("\t");
+    const s = sums.get(name.join("\t")) || { plus: 0, minus: 0, times: 0, bin: false };
+    sums.set(name.join("\t"), { plus: s.plus + (Number(plus) || 0), minus: s.minus + (Number(minus) || 0), times: s.times + 1, bin: s.bin || plus === "-" });
+  }
+  const more = (s, f) => s && (s.bin ? s.times > 1 : s.plus > f.plus || s.minus > f.minus);
+  return { touched, past: touched.filter((f) => !end.has(f)), older: files.filter((f) => more(sums.get(f.path), f)).map((f) => f.path) };
+}
+
 function titleOf(commits, files) {
   if (commits.length === 1) return commits[0].text;
   const name = path.posix.basename(files[0]?.path || "");
@@ -200,16 +214,15 @@ export async function look(agent, into, said = "") {
   const commits = await commitsIn(dir, sha, from);
   const start = await git(dir, ["merge-base", from, sha]);
   const files = await changes(dir, start, sha);
-  const touched = new Set(list(await git(dir, ["log", "--no-show-signature", "--format=", "--name-only", "--no-renames", "--diff-merges=first-parent", "-z", sha, "--not", from])));
+  const { touched, past, older } = await inside(dir, sha, from, files);
   const runs = [...new Set([...files.map((f) => f.path), ...touched])].filter((f) => /^\.github\/(workflows|actions)\//i.test(f));
-  for (const f of files) touched.delete(f.path);
   const mine = await run("git", ["-C", repo, "rev-parse", "--verify", `refs/heads/${base}`]).then((r) => r.stdout.trim(), () => from);
   const yours = count - Number(await git(dir, ["rev-list", "--count", sha, "--not", from, mine]));
 
   const id = store.newId();
-  looks.set(agent.id, { id, token, dir, sha, start, files, branch, base, own: own.full_name, head: to === own ? branch : `${own.owner.login}:${branch}`, to: to.full_name, pr: pr?.number });
+  looks.set(agent.id, { id, token, dir, sha, start, from, files, past, older, branch, base, own: own.full_name, head: to === own ? branch : `${own.owner.login}:${branch}`, to: to.full_name, pr: pr?.number });
   return {
-    id, count, commits, files: files.slice(0, 200), total: files.length, past: [...touched].slice(0, 50), runs: runs.slice(0, 50), yours, branch,
+    id, count, commits, files: files.slice(0, 200), total: files.length, past, older, runs, yours, branch,
     loose: await loose(agent),
     base: pr?.base.ref || base,
     to: to.full_name,
@@ -231,6 +244,38 @@ export async function lines(agentId, id, n) {
   if (!f) throw new Error("Close this and open it again to see the files.");
   const out = await both(p, f);
   return p.own ? out : { ...out, file: undefined };
+}
+
+export function files(agentId, id) {
+  const p = looks.get(agentId);
+  if (p?.id !== id) throw new Error(lost);
+  return { files: p.files };
+}
+
+const none = Buffer.alloc(0);
+const rowsOf = (b) => b.toString("utf8").split("\n");
+
+export async function older(agentId, id, kind, n) {
+  const p = looks.get(agentId);
+  const f = p?.id === id && p[kind]?.[n];
+  if (!f) throw new Error(lost);
+  const at = (sha) => git(p.dir, ["cat-file", "blob", `${sha}:${f}`], { raw: true }).catch((err) => {
+    if (/does not exist|but not in/.test(err.message)) return none;
+    throw err;
+  });
+  try {
+    const known = new Set((await Promise.all([p.start, p.sha].map(at))).flatMap(rowsOf));
+    const all = await git(p.dir, ["log", "--no-show-signature", "--format=%H", "--full-history", "--reverse", "-n", "200", p.sha, "--not", p.from, "--", `:(literal)${f}`]);
+    const out = new Set();
+    for (const sha of all.split("\n")) {
+      const b = await at(sha);
+      if (b.includes(0)) return undo.text(b, b);
+      for (const l of rowsOf(b)) if (!known.has(l)) out.add(l);
+    }
+    return undo.text(none, Buffer.from([...out].join("\n")));
+  } catch {
+    return { note: "This file is too big to show here." };
+  }
 }
 
 export async function both(p, f) {

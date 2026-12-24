@@ -745,7 +745,7 @@ async function comingSheet(id) {
   if (p.error) return void ($("p", box).textContent = p.error);
   if (p.signin) return prSign(p, () => comingSheet(id));
   if (!p.count) return void ($("p", box).textContent = "Everything on GitHub is already here.");
-  app.pr = { id: p.id, agent: id };
+  app.pr = { ...p, agent: id };
   openSheet(`<h2>Get ${many(p.count, "Commit")}</h2><p>Someone added ${p.count === 1 ? "this" : "these"} to <span class="mono">${esc(p.branch)}</span> on GitHub. mun adds ${p.count === 1 ? "it" : "them"} to ${esc(agentById(id).name)}'s folder and keeps the work that's there.</p>
   <form data-form="pr-take" class="pr">
     <h4 aria-level="3">${many(p.count, "commit")}</h4>${commitRows(p)}
@@ -782,7 +782,9 @@ function prSign(p, next) {
   </form>`);
 }
 
-const fileRows = (p) => `<div class="lane-files">${p.files.map((f, n) => `<button type="button" class="cf ${f.how}" data-act="pr-diff" data-n="${n}" data-file="${esc(f.path)}" aria-expanded="false"><span class="sign">${signs[f.how]}</span><span class="mono">${esc(f.path)}</span><span class="muted nums">${f.plus ? `<span class="plus">+${f.plus}</span>` : ""}${f.minus ? ` <span class="minus">−${f.minus}</span>` : ""}</span></button>`).join("")}${p.total > p.files.length ? `<div class="muted">and ${p.total - p.files.length} more</div>` : ""}</div>`;
+const fileRow = (f, n) => `<button type="button" class="cf ${f.how}" data-act="pr-diff" data-n="${n}" data-file="${esc(f.path)}" aria-expanded="false"><span class="sign">${signs[f.how]}</span><span class="mono">${esc(f.path)}</span><span class="muted nums">${f.plus ? `<span class="plus">+${f.plus}</span>` : ""}${f.minus ? ` <span class="minus">−${f.minus}</span>` : ""}</span></button>`;
+const fileRows = (p) => `<div class="lane-files">${p.files.map(fileRow).join("")}${p.total > p.files.length ? `<button type="button" class="link" data-act="pr-files">Show All ${p.total}</button>` : ""}</div>`;
+const oldRows = (list, kind) => `<div class="lane-files">${list.map((f, n) => `<button type="button" class="cf ${kind === "past" ? "gone" : "edit"}" data-act="pr-old" data-kind="${kind}" data-n="${n}" aria-expanded="false"><span class="sign">${signs[kind === "past" ? "gone" : "edit"]}</span><span class="mono">${esc(f)}</span></button>`).join("")}</div>`;
 const commitRows = (p) => `<div class="commits">${p.commits.map((c) => `<div class="commit"><span class="mono muted">${esc(c.id)}</span> ${esc(c.text)} <span class="muted">${esc(c.by)}</span></div>`).join("")}${p.count > p.commits.length ? `<div class="muted">and ${p.count - p.commits.length} more</div>` : ""}</div>`;
 
 function prHtml(p) {
@@ -798,7 +800,8 @@ function prHtml(p) {
     ${same ? "" : `<h4 aria-level="3">${many(p.count, "commit")}</h4>${commitRows(p)}
     ${p.yours ? `<div class="warn">${p.yours === 1 ? "1 of these is" : `${p.yours} of these are`} from your own ${esc(p.base)} and not on GitHub yet. ${p.yours === 1 ? "It goes" : "They go"} too.</div>` : ""}
     <h4 aria-level="3">${many(p.total, "file")} changed</h4>${fileRows(p)}
-    ${p.past.length ? `<div class="warn">Not in the end result, but still in the commits, so GitHub gets ${p.past.length === 1 ? "it" : "them"} too: ${p.past.map((f) => `<span class="mono">${esc(f)}</span>`).join(", ")}</div>` : ""}
+    ${p.past.length ? `<div class="warn">Not in the end result, but still in the commits, so GitHub gets ${p.past.length === 1 ? "it" : "them"} too:</div>${oldRows(p.past, "past")}` : ""}
+    ${p.older.length ? `<div class="hint">GitHub also gets older lines of ${p.older.length === 1 ? "this file" : "these files"}, because they're still in the commits:</div>${oldRows(p.older, "older")}` : ""}
     ${p.runs.length ? `<div class="warn">GitHub can run ${p.runs.length === 1 ? "this file" : "these files"} as soon as ${p.runs.length === 1 ? "it's" : "they're"} sent, with the repo's secrets. Read ${p.runs.length === 1 ? "it" : "them"} first: ${p.runs.map((f) => `<span class="mono">${esc(f)}</span>`).join(", ")}</div>` : ""}
     ${p.loose ? `<div class="warn">${many(p.loose, "changed file")} in ${esc(who)}'s folder ${p.loose === 1 ? "isn't" : "aren't"} committed yet, so ${p.loose === 1 ? "it stays" : "they stay"} here.</div>` : ""}`}
     <mun-notes class="notes" data-agent="${p.agent}"></mun-notes>
@@ -1063,6 +1066,7 @@ function linesAt({ dataset: d }) {
   const owner = app.view.split("/")[1];
   if (d.act === "race-diff") return [d.k, `/api/races/${raceNow().id}/diff/${d.lane}/${d.n}`];
   if (d.act === "pr-diff") return [`pr/${app.pr.agent}/${d.file}`, `/api/agents/${app.pr.agent}/pr/${app.pr.id}/${d.n}`];
+  if (d.act === "pr-old") return [`${d.kind}/${app.pr.agent}/${d.n}`, `/api/agents/${app.pr.agent}/pr/${app.pr.id}/${d.kind}/${d.n}`];
   if (d.act === "branch-diff") return [`branch/${owner}/${d.file}`, `/api/agents/${owner}/branch/${app.branch.id}/${d.n}`];
   return [`${d.id}/${d.n}`, `/api/agents/${owner}/changes/${d.id}/${d.n}`];
 }
@@ -3563,7 +3567,7 @@ document.addEventListener("click", async (ev) => {
       app.demo = (await api("POST", "/api/demo/retry")).demo;
       paintDemo();
     }
-    else if (["diff", "race-diff", "pr-diff", "branch-diff"].includes(act)) await flip(el);
+    else if (["diff", "race-diff", "pr-diff", "pr-old", "branch-diff"].includes(act)) await flip(el);
     else if (act === "undo" || act === "rollback") {
       const owner = app.view.split("/")[1];
       const out = await api("POST", `/api/agents/${owner}/undo`, { change: el.dataset.id, back: act === "rollback" });
@@ -3699,6 +3703,12 @@ document.addEventListener("click", async (ev) => {
       loadGit(app.live.id);
     } else if (act === "pr") {
       await prSheet(app.live.id);
+    } else if (act === "pr-files") {
+      const had = app.pr.files.length;
+      app.pr.files = (await api("GET", `/api/agents/${app.pr.agent}/pr/${app.pr.id}/files`)).files;
+      el.insertAdjacentHTML("beforebegin", app.pr.files.slice(had).map((f, i) => fileRow(f, had + i)).join(""));
+      $(`[data-act="pr-diff"][data-n="${had}"]`, sheet).focus();
+      el.remove();
     } else if (act === "pr-out") {
       await api("DELETE", "/api/github");
       await prSheet(app.pr.agent);

@@ -327,6 +327,8 @@ export function start({ port = 4747 } = {}) {
     ["POST", /^\/api\/agents\/(\w+)\/comments\/send$/, (b, id) => comments.send(id)],
     ["PATCH", /^\/api\/agents\/(\w+)\/comments\/(\w+)$/, (b, id, c) => comments.edit(id, c, b)],
     ["DELETE", /^\/api\/agents\/(\w+)\/comments\/(\w+)$/, (b, id, c) => comments.remove(id, c)],
+    ["GET", /^\/api\/agents\/(\w+)\/pr\/(\w+)\/files$/, (b, id, look) => pr.files(id, look)],
+    ["GET", /^\/api\/agents\/(\w+)\/pr\/(\w+)\/(past|older)\/(\d+)$/, (b, id, look, kind, n) => pr.older(id, look, kind, Number(n))],
     ["POST", /^\/api\/agents\/(\w+)\/pr\/send$/, (b, id) => follow.send(id, b)],
     ["POST", /^\/api\/agents\/(\w+)\/pr\/check$/, (b, id) => follow.check(id, b.all === true)],
     ["POST", /^\/api\/agents\/(\w+)\/pr\/read$/, (b, id) => follow.read(id, b)],

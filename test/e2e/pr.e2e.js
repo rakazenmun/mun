@@ -148,6 +148,34 @@ test("an open pull request gets new commits instead of a second one", async () =
   assert.equal(git(gh.dir("me/report"), "rev-parse", "mun/ada"), git(work, "rev-parse", "mun/ada"));
 });
 
+test("a long list opens in full, and so do lines that were taken out again", async () => {
+  const turn = async (steps) => {
+    mock.queue.by.Ada = [...steps.map(([path, content]) => [{ tool: "write_file", input: { path, content } }]), [{ text: "All in." }]];
+    const had = await page.locator(".ev-text, .bubble", { hasText: "All in." }).count();
+    await page.locator('.composer [name="text"]').fill("Go on");
+    await page.locator(".composer .send").click();
+    await page.waitForFunction((n) => [...document.querySelectorAll("main .ev-text, main .bubble")].filter((e) => /All in\./.test(e.textContent)).length > n && !/Working|Thinking/i.test(document.querySelector("#live-pill").textContent), had);
+  };
+  const folder = await page.evaluate(async (id) => (await (await fetch(`/api/agents/${id}`, { headers: { "x-mun-token": document.querySelector('meta[name="mun-token"]').content } })).json()).agent.folder, page.url().split("/").at(-1));
+  for (let i = 0; i < 210; i++) fs.writeFileSync(path.join(folder, `f${String(i).padStart(3, "0")}.txt`), "x");
+  await turn([["conf.md", "key: hunter2\n"]]);
+  await turn([["conf.md", "key: from the keychain\n"]]);
+  await press("Add to Pull Request");
+  await sheet.locator('[data-act="pr-old"]', { hasText: "conf.md" }).click();
+  await sheet.locator(".diff .add", { hasText: "hunter2" }).waitFor();
+  await sheet.locator('[data-act="pr-old"]').scrollIntoViewIfNeeded();
+  await snap("pr-7-older");
+  await sheet.getByRole("button", { name: "Show All 211" }).focus();
+  await snap("pr-8-long");
+  await page.keyboard.press("Enter");
+  await sheet.locator('[data-act="pr-files"]').waitFor({ state: "detached" });
+  assert.equal(await sheet.locator('[data-act="pr-diff"]').count(), 211);
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.n), "200");
+  await page.keyboard.press("Enter");
+  await sheet.locator(".diff .add").nth(1).waitFor();
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+});
+
 test("the page threw no errors", () => {
   assert.deepEqual(errors.filter((e) => !/Failed to load resource/.test(e)), []);
 });
