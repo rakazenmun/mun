@@ -237,6 +237,8 @@ function cut(text) {
 const heavy = new Set(["node_modules", ".git"]);
 const built = new Set(["dist", "out", "target", "vendor", "venv", ".venv", "__pycache__", ".next", ".nuxt", ".cache", ".pytest_cache", ".mypy_cache", ".gradle", "coverage", "Pods"]);
 
+const WIDE = 1000;
+
 function walk(dir, base, depth, out, fold) {
   if (out.length > 400) return;
   let items;
@@ -245,13 +247,15 @@ function walk(dir, base, depth, out, fold) {
   } catch {
     return;
   }
-  for (const it of items.sort((a, b) => a.name.localeCompare(b.name))) {
-    if (heavy.has(it.name)) continue;
+  items = items.filter((it) => !heavy.has(it.name)).sort((a, b) => a.name.localeCompare(b.name));
+  const more = items.length - WIDE;
+  for (const it of items.slice(0, WIDE)) {
     const rel = base ? `${base}/${it.name}` : it.name;
     const shut = fold && it.isDirectory() && built.has(it.name);
     out.push(it.isDirectory() ? rel + (shut ? "/ (folded)" : "/") : rel);
     if (it.isDirectory() && depth > 0 && !shut) walk(path.join(dir, it.name), rel, depth - 1, out, fold);
   }
+  if (more > 0) out.push(`${base ? `${base}/` : ""}(${more.toLocaleString("en-US")} more)`);
 }
 
 export function tree(folder) {

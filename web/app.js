@@ -400,7 +400,7 @@ function filesHtml(files, fresh = new Set()) {
   return files.map((f) => {
     const depth = f.replace(/\/$/, "").split("/").length - 1;
     const name = f.replace(/\/$/, "").split("/").pop() + (f.endsWith("/") ? "/" : "");
-    const show = window.mun?.show && !f.endsWith("/");
+    const show = window.mun?.show && !f.endsWith("/") && !/^\([\d,]+ more\)$/.test(name);
     return `<div style="padding-left:${depth * 14}px" class="${fresh.has(f) ? "fresh" : ""}">${show ? `<button class="file" data-act="show" data-path="${esc(f)}" title="Show ${esc(name)} in its folder">${esc(name)}</button>` : esc(name)}</div>`;
   }).join("");
 }
