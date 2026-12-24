@@ -69,3 +69,12 @@ test("a link waiting in the folder can't send a kept file outside it", { skip: w
   assert.equal(read(dir, "a.txt"), "ada\n");
   assert.ok(!fs.lstatSync(path.join(dir, "a.txt")).isSymbolicLink());
 });
+
+test("a .git folder under another spelling never lands", async () => {
+  const names = [".GIT", ".Git", "GIT~1", ".g\u200cit", ".git\u200b"];
+  const { dir, r, keep } = await race("dotgit", { "a.txt": "a\n" }, { "b.txt": "b\n", "sub/.gitignore": "x\n", ".github/w.yml": "x\n", ...Object.fromEntries(names.flatMap((n) => [[`${n}/hooks/pre-commit`, "x\n"], [`sub/${n}/config`, "x\n"]])) }, 3);
+  assert.deepEqual(r.lanes[0].files.map((f) => f.path.replaceAll("\\", "/")).sort(), [".github/w.yml", "b.txt", "sub/.gitignore"]);
+  assert.equal((await keep()).status, "kept");
+  assert.deepEqual(fs.readdirSync(dir).sort(), [".github", "a.txt", "b.txt", "sub"]);
+  assert.deepEqual(fs.readdirSync(path.join(dir, "sub")), [".gitignore"]);
+});

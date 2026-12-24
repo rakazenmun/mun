@@ -7,6 +7,8 @@ export const MANY = 20000;
 const SMALL = 200000;
 const own = new Set([".git", "node_modules"]);
 const junk = new Set([".npm", ".cache", ".local", "__pycache__", ".DS_Store", ".bash_history", ".python_history", ".node_repl_history"]);
+const hidden = /[\u200b-\u200f\u202a-\u202e\u206a-\u206f\ufeff]|[. ]+$/g;
+const gitty = (name) => /^(\.git|git~\d+)$/i.test(name.replace(hidden, ""));
 const pause = () => new Promise((done) => setImmediate(done));
 
 export async function list(root, skip = own, most = Infinity) {
@@ -14,7 +16,7 @@ export async function list(root, skip = own, most = Infinity) {
   let n = 0;
   const walk = async (dir, deps) => {
     for (const it of await fs.promises.readdir(dir, { withFileTypes: true })) {
-      if (skip.has(it.name)) continue;
+      if (skip.has(it.name) || gitty(it.name)) continue;
       const full = path.join(dir, it.name);
       const stat = fs.lstatSync(full, { throwIfNoEntry: false });
       if (!stat) continue;
