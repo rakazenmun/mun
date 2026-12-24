@@ -11,7 +11,8 @@ let key;
 let win;
 let full = Promise.resolve();
 
-if (!app.requestSingleInstanceLock()) app.exit();
+let mine = app.requestSingleInstanceLock();
+if (!mine && other() && !process.env.APPIMAGE_SILENT_INSTALL) app.exit();
 
 fixPath();
 
@@ -116,6 +117,11 @@ app.whenReady().then(async () => {
     oops("Unhandled", err);
   });
   powerMonitor.on("shutdown", () => closed(0));
+  for (let i = 0; i < 20 && !mine; i++) {
+    await new Promise((r) => setTimeout(r, 500));
+    mine = app.requestSingleInstanceLock();
+  }
+  if (!mine) return app.exit();
   for (let i = 0; i < 6 && other(); i++) await new Promise((r) => setTimeout(r, 500));
   if (other()) {
     dialog.showErrorBox("mun is already open", "Close the other one first.");
