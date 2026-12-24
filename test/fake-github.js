@@ -69,6 +69,7 @@ export async function fakeGithub(token = "ghp_testtoken1234567890abcdef") {
       delete head.Status;
       res.writeHead(code, head).end(all.subarray(cut + 4));
     });
+    child.stdin.on("error", () => {});
     child.stdin.end(body);
   }
 
