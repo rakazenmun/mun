@@ -436,8 +436,8 @@ export function chat(kind, secret, url) {
   }
 
   // a model that can't stop thinking would spend a small limit before it answers
-  async function ask({ model, system, text, max = 16, schema }) {
-    const out = await run({ model, system, history: [{ role: "user", content: text }], think: "off", max: max + 4000, schema });
+  async function ask({ model, system, text, max = 16, schema, signal }) {
+    const out = await run({ model, system, history: [{ role: "user", content: text }], think: "off", max: max + 4000, schema, signal });
     return { text: out.text, usage: out.usage };
   }
 
