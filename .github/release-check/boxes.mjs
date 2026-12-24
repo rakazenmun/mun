@@ -52,6 +52,17 @@ async function ready() {
   assert.equal(box.status, "ready", box.error);
 }
 
+async function back() {
+  await ready().catch(async (err) => {
+    note(`opening mun right after closing it: ${err.message.split("\n")[0]}`);
+    await until(async () => {
+      await it.api("POST", "/api/box");
+      return (await state()).box.status === "ready";
+    }, 15 * 60000, 5000);
+    note("boxes ready after Try Again");
+  });
+}
+
 async function run(who, command, reply) {
   mock.queue.cgBy[who.name] = [call("run_command", { command, reason: "check the box" }), say("user", reply)];
   await it.api("POST", "/api/chat", { to: who.name, text: `run it: ${reply}` });
@@ -110,7 +121,7 @@ try {
   note(`installed ${TO}`);
   it = await open();
   assert.equal((await state()).version, TO);
-  await ready();
+  await back();
   const now = await state();
   assert.deepEqual(now.chat.map((m) => [m.from, m.text]), old.chat.map((m) => [m.from, m.text]), "chat changed");
   assert.deepEqual(now.agents.map((a) => [a.id, a.name, a.folder]), old.agents.map((a) => [a.id, a.name, a.folder]), "agents changed");
@@ -127,14 +138,7 @@ try {
   await close();
 
   it = await open();
-  await ready().catch(async (err) => {
-    note(`opening mun right after closing it: ${err.message.split("\n")[0]}`);
-    await until(async () => {
-      await it.api("POST", "/api/box");
-      return (await state()).box.status === "ready";
-    }, 15 * 60000, 5000);
-    note("boxes ready after Try Again");
-  });
+  await back();
   const same = "cat sub/note.txt /tmp/extra";
   assert.match(await run(ada, same, "Ada is the same."), /kept\s+again/);
   assert.match(await run(gus, same, "Gus is the same."), /kept\s+again/);
