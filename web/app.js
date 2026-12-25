@@ -1,13 +1,12 @@
 import { asking, closeAsk, focusAsk } from "./ask.js";
 import { askLine, freeLine } from "./asks.js";
-import { scoresHtml, shortScore, find as scoreOf } from "./scores.js";
 import * as lines from "./lines.js";
 import { goalLine } from "./goal.js";
 import { listen } from "./report.js";
 import { accessHtml, needsHtml, shelfHtml } from "./shelf.js";
 import { bringHtml, pickRow, picksOf, broughtText } from "./bring.js";
 import { app, projectName, here, names, cloud, short, api, agentById, token, PAGE, raceNow, inHere } from "./state.js";
-import { esc, left, doing, words, allControls, aria, pill, spentLine, controls, keyName, keyLinks, $, money, kilo, span, isFree, planned, spentText, gbs, plain, total, tint, nick, thinks, found, src, since, long } from "./text.js";
+import { esc, left, doing, words, allControls, aria, pill, spentLine, controls, keyName, keyLinks, $, kilo, isFree, planned, spentText, gbs, plain, total, tint, nick, thinks, found, src, span, since, long } from "./text.js";
 import { sheet, main, say, toast, scrollEnd, drawSoon, atEnd, later } from "./draw.js";
 import { keep, focusPage, focusTop, hold, giveBack, typing, tab } from "./focus.js";
 import { openSheet, closeSheet, showErr, label, showRequest, copy } from "./sheet.js";
@@ -31,6 +30,7 @@ import { stopPlay, replayPage, loadReplay, showStep, showRun } from "./pages/rep
 import { shareSheet, gifSheet, sharePreview, gifPreview } from "./sheets/share.js";
 import { debatePage, loadDebate, debateLive, debateNow, paintDebate } from "./pages/debate.js";
 import { raceWaits, racePage, loadRace, laneWords, testWords, paintRace, lanePill, laneNums, laneSpend, raceLive, raceOn, laneFiles } from "./pages/race.js";
+import { loadScores, paintScore, scoresPage } from "./pages/scores.js";
 
 const LOGS = 3000;
 
@@ -139,36 +139,6 @@ function trim(list, box) {
   if (list.length > LOGS) list.shift();
   while (box.children.length > LOGS) box.lastChild.remove();
 }
-
-// scores
-const tidy = { esc, money, kilo, span, names };
-
-function scoresPage() {
-  return `<div class="page">
-    <div class="head"><div><h1>Scores</h1><div class="sub">How each model did on your own jobs. This stays on your computer.</div></div>
-    <div class="tools"><a class="btn" href="#/race">Start a Race</a></div></div>
-    <div id="scores"><div class="muted">Loading…</div></div>
-  </div>`;
-}
-
-async function loadScores() {
-  app.scores = await api("GET", "/api/scores");
-  const box = document.getElementById("scores");
-  if (box) box.innerHTML = scoresHtml(app.scores, tidy);
-  paintScore();
-}
-
-function paintScore() {
-  const box = $("#model-score", sheet);
-  if (!box || !app.scores) return;
-  const f = box.closest("form").elements;
-  const key = app.keys.find((k) => k.id === f.keyId.value);
-  const text = shortScore(scoreOf(app.scores.rows, key, f.model.value.trim(), f.cheap.value.trim()), tidy, app.scores.few);
-  box.textContent = text;
-  box.hidden = !text;
-}
-
-document.addEventListener("input", paintScore);
 
 // keys page
 function usageLine(k) {
