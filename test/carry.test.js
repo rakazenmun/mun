@@ -197,3 +197,14 @@ test("an agent that runs out of steps on a failed tool says so", async () => {
   await calm(a);
   assert.match(agents.get(a).events.at(-1).text, /Paused after 40 steps/);
 });
+
+test("a cheap model doesn't think when thinking is off", async () => {
+  const { id, ids: [a] } = await team("Quy");
+  await api("PATCH", `/api/agents/${a}`, { cheap: "claude-cheap", think: "off" });
+  mock.queue.by.Quy = [[{ tool: "list_files", input: {} }], say("Nothing there.")];
+  await post(id, "Quy", "look");
+  await calm(a);
+  const last = mock.seen.findLast((s) => s.url.startsWith("/v1/messages")).body;
+  assert.equal(last.model, "claude-cheap");
+  assert.equal(last.thinking.type, "disabled");
+});

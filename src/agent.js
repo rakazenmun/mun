@@ -1574,7 +1574,7 @@ export async function wake(r) {
           const model = cheap ? r.data.cheap : r.data.model;
           const main = cheap && r.data.model;
           try {
-            const res = await api.step({ agent: r.data, model, system: systemPrompt(r), history: r.history, tools: toolsFor(r), signal, on, think: cheap ? "low" : r.data.think || "medium", cacheKey: cheap ? `${r.data.id}-cheap` : r.data.id });
+            const res = await api.step({ agent: r.data, model, system: systemPrompt(r), history: r.history, tools: toolsFor(r), signal, on, think: cheap && r.data.think !== "off" ? "low" : r.data.think || "medium", cacheKey: cheap ? `${r.data.id}-cheap` : r.data.id });
             on("break");
             count(key, model, res.usage, r, main, "step", sent, out + JSON.stringify(res.calls || []).length);
             return res;
