@@ -320,6 +320,19 @@ test("stop, an error and Try Again only touch their own copy", async () => {
   assert.equal(read(dir, "a.txt"), "a\n");
 });
 
+test("ending a race doesn't hold up mun while its files go", async (t) => {
+  mock.queue.by.Ada = [write("a.txt", "b\n"), say("Changed.")];
+  mock.queue.by.Bo = [say("Nothing to do.")];
+  const made = await api("POST", "/api/races", { job: "Go", ids: [ada.id, bo.id], folder: folder("quick", { "a.txt": "a\n" }) });
+  await over(made.id);
+  const dirs = (await find(made.id)).lanes.map((l) => path.join(home, "agents", l.id));
+  assert.ok(dirs.every((d) => fs.existsSync(d)));
+  const rm = t.mock.method(fs, "rmSync");
+  await api("POST", `/api/races/${made.id}/drop`);
+  await until(() => dirs.every((d) => !fs.existsSync(d)));
+  assert.equal(rm.mock.calls.filter((c) => dirs.includes(c.arguments[0])).length, 0);
+});
+
 test("a race goes when its project does", async () => {
   const p = await api("POST", "/api/projects", { name: "Side" });
   const two = await Promise.all(["Xi", "Yu"].map((name) => api("POST", "/api/agents", { keyId: ada.keyId, name, model: "claude-test", project: p.id })));

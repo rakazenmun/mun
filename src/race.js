@@ -286,7 +286,7 @@ const wipe = (r) => clear(path.join(root, r.id));
 function bury(id) {
   agents.remove(id);
   lists.delete(id);
-  fs.rmSync(store.agentDir(id), { recursive: true, force: true });
+  return clear(store.agentDir(id));
 }
 
 async function clean(r, halted) {
@@ -299,7 +299,7 @@ async function clean(r, halted) {
     while (a.running) await new Promise((done) => setTimeout(done, 20));
     closeFor(l.id);
     await box.remove(l.id).catch(() => {});
-    bury(l.id);
+    await bury(l.id);
   }
   store.save("races.json", races);
   await wipe(r);
