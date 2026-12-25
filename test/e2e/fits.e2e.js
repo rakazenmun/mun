@@ -39,7 +39,7 @@ test.after(async () => {
 const go = (name) => page.locator(`.side [data-nav="${name}"]`).click();
 const size = async (w, h) => {
   await app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setSize(w, h), [w, h]);
-  await page.waitForFunction((h) => Math.abs(innerHeight - h) < 60, h);
+  await page.waitForFunction((w) => Math.abs(innerWidth - w) < 40, w);
   await page.waitForTimeout(200);
 };
 const spot = (el) => el.evaluate((x) => x.getBoundingClientRect().toJSON());
@@ -60,7 +60,7 @@ test("an agent mun closed on needs you, with Retry under the words", async () =>
 
 test("a chat stays at its end when the window gets smaller", async () => {
   mock.queue.by.Ada = [[{ text: `${"One more line of a long answer.\n\n".repeat(60)}The end.` }]];
-  await size(1240, 990);
+  await size(1240, 820);
   await page.locator(".composer textarea").fill("Tell me a lot");
   await page.locator(".composer .send").click();
   const last = page.locator(".bubble p", { hasText: "The end." });
@@ -75,7 +75,7 @@ test("a chat stays at its end when the window gets smaller", async () => {
   assert.ok(await shown());
   await main.evaluate((el) => (el.scrollTop = 200));
   await page.waitForTimeout(100);
-  await size(1240, 990);
+  await size(1240, 820);
   assert.ok(!(await shown()));
   await size(900, 600);
 });
