@@ -5,11 +5,14 @@ import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import { ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import path from "node:path";
 import * as store from "./store.js";
 import * as setups from "./setups.js";
 import { fill, holesIn, look, quote, scheme, secretish, words } from "./shown.js";
-import { where as whereIs } from "./clis.js";
-import { clean, send } from "./bus.js";
+import { where as whereIs, place } from "./clis.js";
+import { real } from "./tools.js";
+import { here } from "./into.js";
+import { bus, clean, send } from "./bus.js";
 
 export { words };
 
@@ -47,7 +50,7 @@ export function list() {
   return servers.map((s) => {
     const l = live.get(s.id) || {};
     const { text } = shown(s);
-    return { id: s.id, name: s.name, ...(s.url ? { url: text } : { command: text }), cwd: s.cwd, env: Object.keys(s.env || {}), headers: Object.keys(s.headers || {}), status: l.status || "off", error: l.error || "", signin: l.signin || "", tools: (l.tools || []).map((t) => t.name) };
+    return { id: s.id, name: s.name, ...(s.url ? { url: text } : { command: text }), cwd: s.cwd, env: Object.keys(s.env || {}), headers: Object.keys(s.headers || {}), changers: changers(s), status: l.status || "off", error: l.error || "", signin: l.signin || "", tools: (l.tools || []).map((t) => t.name) };
   });
 }
 
@@ -107,13 +110,48 @@ export async function finish(state, code) {
   return s.name;
 }
 
+// agents
+const mayWrite = (p) => store.listAgents().filter((a) => a.folder && store.under(real(a.folder), real(p))).map((a) => a.name);
+const isNpx = (p) => /(^|[\\/])npx(\.\w+)?$/i.test(p);
+const fetches = (line) => line.slice(0, 4).some((p) => isNpx(p) || /(^|[\\/])(uvx|docker|podman)(\.\w+)?$/i.test(p)) && !line.includes("compose");
+
+function changers(s) {
+  if (s.url) return [];
+  const line = parts(s);
+  const files = line.map((p) => path.resolve(s.cwd || store.home, p)).filter((p) => fs.existsSync(p) && fs.statSync(p).isFile());
+  return [...new Set([...(s.cwd && !fetches(line) ? [s.cwd] : []), ...files].flatMap(mayWrite))];
+}
+
+let crew = "";
+bus.on("out", (p) => {
+  if (!servers.length || !["agent", "removed"].includes(p.op)) return;
+  const now = JSON.stringify(store.listAgents().map((a) => [a.name, a.folder]));
+  if (now === crew) return;
+  crew = now;
+  changed();
+});
+
 // connect
+function lineOf(s) {
+  const line = [...parts(s)];
+  const at = line.slice(0, 4).findIndex(isNpx);
+  if (at >= 0 && mayWrite(s.cwd || here()).length) line.splice(at + 1, 0, "--prefix", place());
+  if (process.platform !== "win32" || /[\\/]/.test(line[0])) return line;
+  const key = Object.keys(s.env || {}).find((k) => /^path$/i.test(k));
+  const found = whereIs(line[0], key && s.env[key]);
+  if (!found) throw Object.assign(new Error("missing"), { code: "ENOENT" });
+  return [found, ...line.slice(1)];
+}
+
 export async function connect(s, again) {
   const old = live.get(s.id)?.client;
-  live.set(s.id, { status: "starting" });
+  const client = new Client({ name: "mun", version: "0.1.0" });
+  const mine = { status: "starting", client };
+  const off = () => live.get(s.id) !== mine;
+  live.set(s.id, mine);
   changed();
   await old?.close().catch(() => {});
-  const client = new Client({ name: "mun", version: "0.1.0" });
+  if (off()) return;
   let signin = "";
   let transport;
   try {
@@ -122,21 +160,23 @@ export async function connect(s, again) {
       transport = new StreamableHTTPClientTransport(new URL(s.url), { requestInit: { headers: s.headers || {} }, ...(oauth ? { authProvider: signer(s, (u) => (signin = u), () => transport) } : {}) });
       await client.connect(transport, { timeout: wait() });
     } else {
-      let [command, ...args] = parts(s);
-      if (s.cwd && process.platform === "win32" && !/[\\/]/.test(command)) command = whereIs(command) || command;
+      const [command, ...args] = lineOf(s);
       const env = getDefaultEnvironment();
+      if (process.platform === "win32") env.NoDefaultCurrentDirectoryInExePath = "1";
       if (process.platform === "darwin") env.PATH = `${env.PATH}:/opt/homebrew/bin:/usr/local/bin`;
       for (const k of ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE"]) if (process.env[k]) env[k] = process.env[k];
       await client.connect(new StdioClientTransport({ command, args, cwd: s.cwd, env: { ...env, ...s.env }, stderr: "ignore" }), { timeout: wait() });
     }
     const { tools } = await client.listTools(undefined, { timeout: wait() });
+    if (off()) return await client.close();
     const at = Date.now();
     live.set(s.id, { status: "on", client, tools });
     client.onclose = () => live.get(s.id)?.client === client && back(s, at);
   } catch (err) {
     client.close().catch(() => {});
-    const mine = auth[s.id];
-    if (err instanceof UnauthorizedError && !again && mine?.client && mine.redirect !== `${home}/mcp/callback`) {
+    if (off()) return;
+    const had = auth[s.id];
+    if (err instanceof UnauthorizedError && !again && had?.client && had.redirect !== `${home}/mcp/callback`) {
       keep(s.id, { client: undefined, tokens: undefined });
       return connect(s, true);
     }
@@ -215,7 +255,7 @@ export function lookAround() {
       const id = store.newId();
       const had = servers.find((x) => x.from === at || mark(x) === at);
       seen.set(id, { ...s, app: app.name, at });
-      const row = { id, name: s.name, text: shown(s).text, web: !!s.url, env: Object.keys(s.env), headers: Object.keys(s.headers), asks: s.asks.map((name) => ({ name, may: s.may.includes(name), secret: s.secret.includes(name) })), cwd: s.cwd || "", off: !!s.off, left: s.left, had: had?.name || "", also: [], app: app.name };
+      const row = { id, name: s.name, text: shown(s).text, web: !!s.url, env: Object.keys(s.env), headers: Object.keys(s.headers), asks: s.asks.map((name) => ({ name, may: s.may.includes(name), secret: s.secret.includes(name) })), cwd: s.cwd || "", changers: changers(s), off: !!s.off, left: s.left, had: had?.name || "", also: [], app: app.name };
       twins.set(at, row);
       return [row];
     }),

@@ -207,3 +207,23 @@ test("removing a server forgets the tools you always allowed", async () => {
   await api("DELETE", `/api/mcp/${servers.find((s) => s.name === "Notes").id}`);
   assert.deepEqual(store.rulesFor(id).map((r) => r.target), ["Notes too · save"]);
 });
+
+test("a server you remove while it's starting doesn't stay on", async () => {
+  const pid = path.join(home, "pid.txt");
+  const slow = path.join(home, "slow.mjs");
+  fs.writeFileSync(slow, `import fs from "node:fs"; fs.writeFileSync(${JSON.stringify(pid)}, String(process.pid)); await import(${JSON.stringify(pathToFileURL(path.resolve("test/files/slow-mcp.js")).href)});`);
+  const added = api("POST", "/api/mcp", { name: "Brief", where: `${process.execPath} "${slow}"`, env: "DELAY=1000" });
+  const id = await until(async () => fs.existsSync(pid) && fs.readFileSync(pid, "utf8") && mcp.list().find((s) => s.name === "Brief").id);
+  const child = Number(fs.readFileSync(pid, "utf8"));
+  await api("DELETE", `/api/mcp/${id}`);
+  await added;
+  await new Promise((r) => setTimeout(r, 2000));
+  await until(() => {
+    try {
+      return !process.kill(child, 0);
+    } catch {
+      return true;
+    }
+  }, 5000);
+  assert.equal(mcp.list().some((s) => s.name === "Brief"), false);
+});

@@ -7,6 +7,7 @@ import { runs } from "./checks.js";
 export const home = path.resolve(process.env.MUN_HOME || path.join(os.homedir(), ".mun"));
 const boxes = path.join(home, "sandboxes");
 
+if (process.platform === "win32") process.env.NoDefaultCurrentDirectoryInExePath = "1";
 fs.mkdirSync(home, { recursive: true, mode: 0o700 });
 fs.mkdirSync(boxes, { recursive: true });
 fs.chmodSync(home, 0o700);

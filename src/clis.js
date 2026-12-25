@@ -17,16 +17,17 @@ const checks = new Map();
 let checking = null;
 
 // find
-function spots() {
+function spots(from) {
   const home = os.homedir();
   const more = win ? [path.join(home, ".local", "bin"), process.env.APPDATA && path.join(process.env.APPDATA, "npm")] : [path.join(home, ".local", "bin"), path.join(home, ".claude", "local"), path.join(home, ".npm-global", "bin"), "/opt/homebrew/bin", "/usr/local/bin"];
-  return [...String(process.env.PATH || "").split(path.delimiter), ...more].filter(Boolean);
+  return [...String(from || "").split(path.delimiter), ...more].filter(Boolean);
 }
 
-export function where(bin) {
+export function where(bin, from = process.env.PATH) {
   const set = process.env[`MUN_${bin.toUpperCase()}_BIN`];
   if (set !== undefined) return set;
-  for (const dir of spots()) for (const ext of win ? [".exe", ".cmd"] : [""]) {
+  const ends = !win || /\.(exe|cmd|bat|com)$/i.test(bin) ? [""] : [".exe", ".cmd", ".bat", ".com"];
+  for (const dir of spots(from)) for (const ext of ends) {
     const file = path.join(dir, bin + ext);
     if (fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return file;
   }
