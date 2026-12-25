@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, powerMonitor, shell } from "electron";
 import { fileURLToPath } from "node:url";
-import { closed, log, oops, crash, other } from "../src/log.js";
+import { closed, log, oops, crash, holder } from "../src/log.js";
 import { updates } from "./update.js";
 import { fixPath } from "./path.js";
 import { broken } from "./broken.js";
@@ -120,8 +120,8 @@ app.whenReady().then(async () => {
     oops("Unhandled", err);
   });
   powerMonitor.on("shutdown", () => closed(0));
-  for (let i = 0; i < 6 && other(); i++) await new Promise((r) => setTimeout(r, 500));
-  if (other()) {
+  for (let i = 0; i < 6 && holder(); i++) await new Promise((r) => setTimeout(r, 500));
+  if (holder()) {
     dialog.showErrorBox("mun is already open", "Close the other one first.");
     return app.exit();
   }

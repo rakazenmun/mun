@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import fs from "node:fs";
-import { lines, oops, other, tell } from "../src/log.js";
+import { holder, lines, oops, tell } from "../src/log.js";
 import { machine, recent } from "../src/machine.js";
 import { open } from "../src/open.js";
 
@@ -28,7 +28,7 @@ process.on("unhandledRejection", (err) => {
   oops("Unhandled", err);
 });
 
-if (other()) {
+if (holder()) {
   console.error("mun is already open. Close it first.");
   process.exit(1);
 }

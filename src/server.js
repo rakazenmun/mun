@@ -20,7 +20,7 @@ import * as mcp from "./mcp.js";
 import * as team from "./team.js";
 import * as share from "./share.js";
 import { page as reportPage } from "./report.js";
-import { oops, refused, opened, sudden, forget } from "./log.js";
+import { oops, refused, opened, door, sudden, forget } from "./log.js";
 import * as debate from "./debate.js";
 import * as race from "./race.js";
 import * as jobs from "./jobs.js";
@@ -102,6 +102,7 @@ const BEHIND = 2e7;
 export function start({ port = 4747 } = {}) {
   const token = crypto.randomBytes(24).toString("hex");
   opened(`mun ${version} on ${process.platform} ${process.arch}`, !!process.versions.electron);
+  store.hide("door", [token]);
   sweep();
   agents.boot();
   race.boot();
@@ -623,6 +624,7 @@ export function start({ port = 4747 } = {}) {
     });
     mine.add(server.address().port);
     server.token = token;
+    door(server.address().port, token);
     guard(server);
     ready.then(() => done(server));
   }));

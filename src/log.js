@@ -95,21 +95,31 @@ function alive({ pid, at }) {
   return same(pid, at);
 }
 
-export function other() {
+export function holder() {
   try {
-    return alive(JSON.parse(fs.readFileSync(mark, "utf8")));
+    const x = JSON.parse(fs.readFileSync(mark, "utf8"));
+    return alive(x) ? x : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
+let me = null;
+
+function save(x) {
+  try {
+    fs.writeFileSync(mark, JSON.stringify(x), { mode: 0o600 });
+  } catch {}
+}
+
+export function door(port, token) {
+  if (!me) return;
+  Object.assign(me, { port, token });
+  save(me);
+}
+
 export function opened(what, app) {
-  const me = { pid: process.pid, at: Date.now() - process.uptime() * 1000, app };
-  const save = (x) => {
-    try {
-      fs.writeFileSync(mark, JSON.stringify(x), { mode: 0o600 });
-    } catch {}
-  };
+  me = { pid: process.pid, at: Date.now() - process.uptime() * 1000, app };
   let left = null;
   try {
     left = JSON.parse(fs.readFileSync(mark, "utf8"));
