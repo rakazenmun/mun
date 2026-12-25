@@ -26,10 +26,12 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
+    "@babel/parser": "^7.29.21",
     "@google/genai": "^3.9.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "cross-spawn": "^7.1.2",
     "electron-updater": "^6.8.11",
+    "js-yaml": "^4.3.3",
     "openai": "^7.72.0",
     "unpdf": "^3.1.0"
   },
@@ -57,7 +59,8 @@
       "teams/**",
       "plugins/**",
       "examples/plugins/**",
-      "package.json"
+      "package.json",
+      "!node_modules/@babel/types/**"
     ],
     "mac": {
       "target": [
