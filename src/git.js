@@ -64,7 +64,11 @@ export async function current(repo) {
 export async function setup(agent, repo, from) {
   const top = await find(repo);
   const base = from || (await current(top));
-  const branch = branchFor(agent.name);
+  const first = branchFor(agent.name);
+  await git(top, "worktree", "prune");
+  const used = (await git(top, "worktree", "list", "--porcelain")).split("\n");
+  let branch = first;
+  for (let n = 2; used.includes(`branch refs/heads/${branch}`) || (n > 2 && (await has(top, branch))); n++) branch = `${first}-${n}`;
   const dir = path.join(home, "worktrees", agent.id);
   fs.mkdirSync(path.dirname(dir), { recursive: true });
   if (await has(top, branch)) await git(top, "worktree", "add", dir, branch);

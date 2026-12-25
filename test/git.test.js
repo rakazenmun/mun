@@ -174,3 +174,37 @@ for (const how of ["step", "merge"]) test(`logs an older mun put on the branch g
   assert.equal(sh(repo, "log", "--grep=^delete", "--format=%s", data.git.branch), "delete .npm");
   assert.ok(fs.existsSync(path.join(data.folder, ".npm", "_logs", "1.log")));
 });
+
+test("two agents whose names give the same branch each get their own", async () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "mun-repo-"));
+  sh(repo, "init", "-q", "-b", "main");
+  sh(repo, "commit", "-q", "--allow-empty", "-m", "first");
+  const list = [];
+  for (const name of ["李", "王", "Agent"]) list.push(await api("POST", "/api/agents", { keyId: "local", name, model: "x", repo }));
+  assert.deepEqual(list.map((a) => a.git?.branch || a.error), ["mun/agent", "mun/agent-2", "mun/agent-3"]);
+  await api("DELETE", `/api/agents/${list[0].id}`);
+  await until(() => !fs.existsSync(list[0].folder));
+  assert.equal((await api("POST", "/api/agents", { keyId: "local", name: "agent", model: "x", project: (await api("POST", "/api/projects", { name: "Two" })).id, repo })).git.branch, "mun/agent");
+});
+
+test("deleting an agent keeps what wasn't committed yet on its branch", async () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "mun-repo-"));
+  sh(repo, "init", "-q", "-b", "main");
+  sh(repo, "commit", "-q", "--allow-empty", "-m", "first");
+  const a = await api("POST", "/api/agents", { keyId: "local", name: "Leftover", model: "x", repo });
+  fs.writeFileSync(path.join(a.folder, "mine.txt"), "an hour of work");
+  await api("DELETE", `/api/agents/${a.id}`);
+  await until(() => !fs.existsSync(a.folder));
+  assert.equal(sh(repo, "show", "mun/leftover:mine.txt"), "an hour of work");
+});
+
+test("a commit with a tab in its text keeps its time", async () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "mun-repo-"));
+  sh(repo, "init", "-q", "-b", "main");
+  sh(repo, "commit", "-q", "--allow-empty", "-m", "first");
+  const a = await api("POST", "/api/agents", { keyId: "local", name: "Tab", model: "x", repo });
+  sh(a.folder, "commit", "-q", "--allow-empty", "-m", "run: cut -d'\t' -f1");
+  const [c] = (await api("GET", `/api/agents/${a.id}/git`)).commits;
+  assert.equal(c.text, "run: cut -d'\t' -f1");
+  assert.ok(Date.now() - c.at < 60000);
+});
