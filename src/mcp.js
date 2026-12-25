@@ -167,7 +167,13 @@ export async function connect(s, again) {
       for (const k of ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE"]) if (process.env[k]) env[k] = process.env[k];
       await client.connect(new StdioClientTransport({ command, args, cwd: s.cwd, env: { ...env, ...s.env }, stderr: "ignore" }), { timeout: wait() });
     }
-    const { tools } = await client.listTools(undefined, { timeout: wait() });
+    const tools = [];
+    let cursor;
+    do {
+      const page = await client.listTools(cursor && { cursor }, { timeout: wait() });
+      tools.push(...page.tools);
+      cursor = page.nextCursor;
+    } while (cursor && tools.length < 1000);
     if (off()) return await client.close();
     const at = Date.now();
     live.set(s.id, { status: "on", client, tools });

@@ -227,3 +227,10 @@ test("a server you remove while it's starting doesn't stay on", async () => {
   }, 5000);
   assert.equal(mcp.list().some((s) => s.name === "Brief"), false);
 });
+
+const many = `"${process.execPath}" "${path.resolve("test/files/many-mcp.js")}"`;
+
+test("every tool of a server shows up, on every page of its list", async () => {
+  const { servers } = await api("POST", "/api/mcp", { name: "Pages", where: many });
+  assert.equal(servers.find((s) => s.name === "Pages").tools.length, 5);
+});
