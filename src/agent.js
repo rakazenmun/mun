@@ -20,7 +20,7 @@ import { refused, oopsModel } from "./log.js";
 import { words } from "./hide.js";
 import { shut as closePage } from "./page/view.js";
 import { safe, keep, past } from "./agent/disk.js";
-import { runners, sendAll, summary, lead, pid, members, addEvent, log, updateEvent, setStatus, due, payer, saveHistory, isLocal, gone, saveInbox, spenders, onWake } from "./agent/runners.js";
+import { runners, sendAll, summary, lead, pid, members, addEvent, log, updateEvent, setStatus, payer, saveHistory, isLocal, due, gone, saveInbox, spenders, onWake } from "./agent/runners.js";
 import { over, block, blank, sizes, helper, count, bill, turn, land, unblock, add } from "./agent/spend.js";
 import { held, hold } from "./agent/limits.js";
 import { make, untold } from "./agent/start.js";
@@ -33,6 +33,7 @@ import { memoryTool } from "./agent/memory.js";
 import { systemPrompt, toolsFor } from "./agent/prompt.js";
 import { cold, shorten, pays, tidy, small, bulk, lighten, MOST_AT_ONCE, trim, prune, mine } from "./agent/trim.js";
 import { compact, LONG, KEEP } from "./agent/compact.js";
+import { halt, pause, resume } from "./agent/pause.js";
 
 export { get, crew, summary, all, addEvent, updateEvent, log, wake } from "./agent/runners.js";
 export { projectSpent, unblock } from "./agent/spend.js";
@@ -45,6 +46,7 @@ export { notes, remember, forget } from "./agent/memory.js";
 export { systemPrompt } from "./agent/prompt.js";
 export { shorten, pays, tidy, lighten } from "./agent/trim.js";
 export { compact } from "./agent/compact.js";
+export { control, pause, resume } from "./agent/pause.js";
 
 const MAX_STEPS = 40;
 const MAX_WAITS = 3;
@@ -214,46 +216,6 @@ function taskTool(r, name, input) {
   }
   const t = changeTask(input.id, { status: input.status }, r.data.name, r.hop + 1);
   return { output: `Task #${t.id} is now ${t.status}.`, label: `#${t.id} ${t.title}`, note: t.status };
-}
-
-// pause
-function halt(r) {
-  if (!r.paused) return;
-  setStatus(r, "paused");
-  return new Promise((done) => (r.release = done));
-}
-
-export function control(id, on) {
-  const r = runners.get(id);
-  box.hold(id, on);
-  send({ op: "agent", agent: summary(r) });
-  addEvent(r, { type: "note", text: on ? "You took control of the screen. Its next screen action waits for you." : "You handed the screen back." });
-  log(r, { kind: "note", text: on ? "The user took control of the screen." : "The user handed the screen back." });
-}
-
-export function pause(id) {
-  const r = runners.get(id);
-  if (r.paused) return;
-  r.paused = true;
-  addEvent(r, { type: "note", text: r.running ? "Pausing. It stops at its next step." : "Paused." });
-  log(r, { kind: "note", text: "Paused by the user." });
-  setStatus(r, "paused");
-}
-
-export function resume(id) {
-  const r = runners.get(id);
-  if (!r.paused) return;
-  r.paused = false;
-  addEvent(r, { type: "note", text: "Resumed." });
-  log(r, { kind: "note", text: "Resumed by the user." });
-  const go = r.release;
-  r.release = null;
-  if (go) {
-    setStatus(r, "working");
-    go();
-  } else if (r.running) setStatus(r, "working");
-  else if (due(r) || r.again) wake(r);
-  else setStatus(r, "idle");
 }
 
 // run
