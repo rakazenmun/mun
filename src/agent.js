@@ -22,8 +22,8 @@ import { refused, oopsModel } from "./log.js";
 import { words } from "./hide.js";
 import { forPages } from "./page/offer.js";
 import { shut as closePage } from "./page/view.js";
-import { keep, safe, past } from "./agent/disk.js";
-import { members, pid, isLocal, lead, addEvent, log, saveHistory, payer, runners, sendAll, summary, updateEvent, setStatus, due, gone, saveInbox, spenders, onWake } from "./agent/runners.js";
+import { safe, keep, past } from "./agent/disk.js";
+import { members, pid, isLocal, lead, addEvent, log, saveHistory, runners, sendAll, summary, updateEvent, setStatus, due, payer, gone, saveInbox, spenders, onWake } from "./agent/runners.js";
 import { bill, turn, count, over, block, blank, sizes, helper, land, unblock, add } from "./agent/spend.js";
 import { held, hold } from "./agent/limits.js";
 import { make, untold } from "./agent/start.js";
@@ -32,6 +32,7 @@ import { trail, take, deliver } from "./agent/inbox.js";
 import { warn, caught, talk } from "./agent/router.js";
 import { who, taken, post } from "./agent/chat.js";
 import { hasBoard, board, addTask, changeTask } from "./agent/tasks.js";
+import { memo, memoryTool } from "./agent/memory.js";
 
 export { get, crew, summary, all, addEvent, updateEvent, log, wake } from "./agent/runners.js";
 export { projectSpent, unblock } from "./agent/spend.js";
@@ -40,6 +41,7 @@ export { calls, runs, withAsks, readLog, exportChat } from "./agent/past.js";
 export { warn } from "./agent/router.js";
 export { onPost, tell, nudge, post } from "./agent/chat.js";
 export { addTask, changeTask, dropTask } from "./agent/tasks.js";
+export { notes, remember, forget } from "./agent/memory.js";
 
 const MAX_STEPS = 40;
 const MAX_WAITS = 3;
@@ -275,16 +277,6 @@ export async function compact(r, api, key, long = LONG, keep = KEEP, signal) {
   return true;
 }
 
-// a note saved mid job changed the system prompt and every call after it paid for the whole chat again
-const memo = (r) => (r.memo ??= notesText(r) || "");
-
-function notesText(r) {
-  const list = notes(payer(r));
-  if (r.data.race) return list.length > 0 && `Notes from your memory:\n${list.map((n) => `- ${n}`).join("\n")}`;
-  if (!list.length) return "Your memory is empty. Use remember to keep a short note that should outlast this chat, like the user's preferences or where things are.";
-  return `Your memory notes, kept even when the chat is cleared. Use remember to add one and forget to drop one by number.\n${list.map((n, i) => `${i + 1}. ${n}`).join("\n")}`;
-}
-
 export function systemPrompt(r) {
   const a = r.data;
   const app = apps[store.getKey(a.keyId)?.provider]?.name;
@@ -312,43 +304,6 @@ export function systemPrompt(r) {
   ]
     .filter(Boolean)
     .join("\n\n");
-}
-
-// memory
-export function notes(r) {
-  return store.read(path.join(r.dir, "memory.json"), []);
-}
-
-function setNotes(r, list, own) {
-  keep(r, "memory.json", list);
-  if (!own) r.memo = null;
-  send({ op: "memory", agentId: r.data.id, notes: list });
-  return list;
-}
-
-export function remember(id, note, own) {
-  const r = runners.get(id);
-  const text = String(note || "").trim();
-  if (!text) throw new Error("Write the note first.");
-  return setNotes(r, [...notes(r), text.slice(0, 500)], own);
-}
-
-export function forget(id, n, own) {
-  const r = runners.get(id);
-  const list = notes(r);
-  if (!list[n - 1]) throw new Error(`There is no note ${n}. You have ${list.length}.`);
-  list.splice(n - 1, 1);
-  return setNotes(r, list, own);
-}
-
-function memoryTool(r, name, input) {
-  if (name === "remember") {
-    const list = remember(r.data.id, input.note, true);
-    return { output: `Saved as note ${list.length}.`, label: list.at(-1) };
-  }
-  const gone = notes(r)[Number(input.n) - 1];
-  forget(r.data.id, Number(input.n), true);
-  return { output: `Removed note ${input.n}. The others moved up.`, label: gone };
 }
 
 // git
