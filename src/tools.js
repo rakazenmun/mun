@@ -173,11 +173,19 @@ export function resolve(folder, p = ".") {
   return { full, inside, git, show: inside ? path.relative(base, full) || "." : full };
 }
 
+function linkAt(folder, p) {
+  const raw = String(p).trim();
+  const up = resolve(folder, path.dirname(raw));
+  const full = path.join(up.full, path.basename(raw));
+  if (!fs.lstatSync(full, { throwIfNoEntry: false })?.isSymbolicLink()) return resolve(folder, p);
+  return { ...up, full, link: true, git: up.git || (up.inside && gitty(path.basename(raw))), show: up.inside ? path.relative(real(folder), full) : full };
+}
+
 const { O_RDONLY, O_WRONLY, O_CREAT, O_TRUNC, O_NOFOLLOW = 0, O_NONBLOCK = 0 } = fs.constants;
 
 function still(spot) {
   const dir = path.dirname(spot.full);
-  if (fs.realpathSync(dir) !== dir || fs.lstatSync(spot.full, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${spot.show} changed into a link while mun was using it, so mun stopped.`);
+  if (fs.realpathSync(dir) !== dir || !!spot.link !== !!fs.lstatSync(spot.full, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${spot.show} changed into a link while mun was using it, so mun stopped.`);
 }
 
 export function grab(spot, most) {
@@ -585,7 +593,7 @@ export function run(command, cwd, signal, full, id, most = LONGEST) {
 export function asks(agent, name, input) {
   if (name === "run_command") return !box.on() || (agent.full && input.where !== "box");
   if (["write_file", "edit_file", "delete_file"].includes(name)) {
-    const spot = resolve(agent.folder, input.path);
+    const spot = (name === "delete_file" ? linkAt : resolve)(agent.folder, input.path);
     return !spot.inside || spot.git;
   }
   return ["fetch_url", "open_url", "web_search"].includes(name) || name.startsWith("mcp_");
@@ -733,7 +741,7 @@ export async function runTool(agent, name, input, ctx) {
   }
 
   if (name === "delete_file") {
-    const spot = resolve(folder, input.path);
+    const spot = linkAt(folder, input.path);
     if (spot.inside && spot.show === ".") throw new Error("You can't delete your own folder.");
     await gate(ctx, spot, input.reason, "delete", "delete this");
     still(spot);

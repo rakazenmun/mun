@@ -38,3 +38,34 @@ test("edit_file keeps Windows line breaks", async () => {
   await s.run("edit_file", { path: "b.txt", old: "two\nthree", new: "2\n3" });
   assert.equal(s.read("b.txt"), "one\r\n2\n3\r\n");
 });
+
+test("delete_file takes away a link and leaves what it points to", { skip: win }, async () => {
+  const s = setup({ "real/a.txt": "a" });
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "mun-details-o-"));
+  fs.writeFileSync(path.join(out, "b.txt"), "b");
+  fs.symlinkSync("real/a.txt", s.at("one"));
+  fs.symlinkSync(out, s.at("two"));
+  fs.symlinkSync("nowhere", s.at("three"));
+  for (const p of ["one", "two", "three"]) assert.equal(await s.run("delete_file", { path: p }), `Deleted ${p}.`);
+  assert.deepEqual(fs.readdirSync(s.agent.folder), ["real"]);
+  assert.equal(s.read("real/a.txt"), "a");
+  assert.equal(fs.readFileSync(path.join(out, "b.txt"), "utf8"), "b");
+  assert.deepEqual(s.asked, []);
+  undo.undo(s.agent.id, undo.list(s.agent.id)[0].id, false);
+  assert.equal(fs.readlinkSync(s.at("one")), "real/a.txt");
+});
+
+test("undo takes back a command that made a link", { skip: win }, async () => {
+  const s = setup({ "a.txt": "a" });
+  await s.run("run_command", { command: "ln -s a.txt b.txt && ln -s /etc c && echo hi > d.txt", reason: "x" });
+  undo.undo(s.agent.id, undo.list(s.agent.id).at(-1).id, false);
+  assert.deepEqual(fs.readdirSync(s.agent.folder), ["a.txt"]);
+  await s.run("run_command", { command: "ln -s a.txt b.txt", reason: "x" });
+  await s.run("run_command", { command: "ln -sf /etc b.txt", reason: "x" });
+  const [, first, second] = undo.list(s.agent.id);
+  assert.match(undo.lines(s.agent.id, second.id, 0).note, /link/);
+  undo.undo(s.agent.id, second.id, false);
+  assert.equal(fs.readlinkSync(s.at("b.txt")), "a.txt");
+  undo.undo(s.agent.id, first.id, false);
+  assert.deepEqual(fs.readdirSync(s.agent.folder), ["a.txt"]);
+});

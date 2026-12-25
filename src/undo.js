@@ -36,6 +36,7 @@ function look(full, id) {
     const stat = fs.lstatSync(full, { throwIfNoEntry: false });
     if (!stat) return null;
     if (stat.isDirectory()) return "dir";
+    if (stat.isSymbolicLink()) return `link:${fs.readlinkSync(full)}`;
     if (!stat.isFile() || stat.size > BIG) return "big";
     const old = seen.get(full);
     // a file changed in the same moment it was read can keep its time and size
@@ -166,6 +167,7 @@ export function lines(id, changeId, n) {
   const f = c.files[n];
   if (!f) throw new Error("That file isn't in this change.");
   if (f.before === "dir" || f.after === "dir") return { note: "This is a folder." };
+  if (isLink(f.before) || isLink(f.after)) return { note: "This is a link." };
   if (f.before === "big" || f.after === "big") return { note: "This file is too big for mun to keep a copy." };
   const a = blob(id, f.before, f.path);
   const b = blob(id, f.after, f.path);
@@ -180,8 +182,10 @@ export function text(a, b) {
   return { lines: out };
 }
 
-export function straight(p) {
-  if (fs.lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink()) return false;
+const isLink = (sha) => !!sha?.startsWith("link:");
+
+export function straight(p, link) {
+  if (!link && fs.lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink()) return false;
   let dir = path.dirname(p);
   while (!fs.existsSync(dir) && path.dirname(dir) !== dir) dir = path.dirname(dir);
   return fs.realpathSync(dir) === dir;
@@ -192,7 +196,7 @@ const cut = (f, full) => fs.existsSync(path.dirname(full)) && into(spotOf(f, ful
 
 function undoOne(id, c) {
   for (const f of c.files) {
-    if (!straight(f.path)) throw new Error(`${f.show} is behind a link now, so mun left it alone. Nothing from this change was undone.`);
+    if (!straight(f.path, isLink(f.after))) throw new Error(`${f.show} is behind a link now, so mun left it alone. Nothing from this change was undone.`);
     if (look(f.path) !== f.after) throw new Error(`${f.show} changed since then, so mun left it alone. Nothing from this change was undone.`);
   }
   const skipped = [];
@@ -200,9 +204,15 @@ function undoOne(id, c) {
   for (const f of order.filter((f) => f.before === "dir")) fs.mkdirSync(f.path, { recursive: true });
   for (const f of order) {
     if (f.before === "big") skipped.push(f.show);
-    else if (f.before && f.before !== "dir") {
+    else if (isLink(f.before)) {
       fs.mkdirSync(path.dirname(f.path), { recursive: true });
-      if (!straight(f.path)) throw new Error(`${f.show} is behind a link now, so mun stopped.`);
+      into(spotOf(f), (p) => {
+        fs.rmSync(p, { force: true });
+        fs.symlinkSync(f.before.slice(5), p);
+      });
+    } else if (f.before && f.before !== "dir") {
+      fs.mkdirSync(path.dirname(f.path), { recursive: true });
+      if (!straight(f.path, isLink(f.after))) throw new Error(`${f.show} is behind a link now, so mun stopped.`);
       // the kept copy is private to you so putting it back as is made scripts stop running
       const kept = path.join(where(id), "blobs", f.before);
       into(spotOf(f), (p) => {
