@@ -77,13 +77,22 @@ function events(file, n) {
   return [...new Map(lines(file, n).map((e) => [e.n, e])).values()].sort((a, b) => a.n - b.n);
 }
 
+const LINES = 3000;
+
+function append(r, name, data) {
+  const file = path.join(r.dir, name);
+  safe(() => fs.appendFileSync(file, JSON.stringify(data) + "\n"));
+  const wrote = (r.wrote[name] = (r.wrote[name] || 0) + 1);
+  if (wrote % 500 === 0) safe(() => store.thin(file, LINES));
+}
+
 const keep = (r, name, data) => store.write(path.join(r.dir, name), JSON.stringify(data));
 
 const untold = () => ({ dirs: [], files: {} });
 
 function make(data) {
   const dir = store.agentDir(data.id);
-  for (const [name, lines] of [["events.jsonl", 3000], ["log.jsonl", 3000]]) safe(() => store.thin(path.join(dir, name), lines));
+  for (const name of ["events.jsonl", "log.jsonl"]) safe(() => store.thin(path.join(dir, name), LINES));
   const all = events(path.join(dir, "events.jsonl"), 800);
   const shown = all.slice(-400);
   for (const e of shown) if (e.type === "thinking" && !e.end) Object.assign(e, { end: e.at, cut: true });
@@ -106,6 +115,7 @@ function make(data) {
     spend: store.read(path.join(dir, "spend.json"), null) || { total: blank(), runs: [] },
     calls: store.read(path.join(dir, "calls.json"), []),
     flying: new Set(),
+    wrote: {},
   };
   runners.set(data.id, r);
   const rest = store.read(path.join(dir, "rest.json"), null);
@@ -194,7 +204,7 @@ function safe(fn) {
 function persist(r, ev) {
   const keep = { ...ev };
   if (keep.output && keep.output.length > 4000) keep.output = keep.output.slice(0, 4000) + "…";
-  safe(() => fs.appendFileSync(path.join(r.dir, "events.jsonl"), JSON.stringify(keep) + "\n"));
+  append(r, "events.jsonl", keep);
 }
 
 export function addEvent(r, ev, open = false) {
@@ -221,7 +231,7 @@ export function log(r, entry) {
   const line = { at: Date.now(), ...entry };
   if (line.text?.length > 2000) line.text = line.text.slice(0, 2000) + "…";
   if (line.output?.length > 600) line.output = line.output.slice(0, 600) + "…";
-  safe(() => fs.appendFileSync(path.join(r.dir, "log.jsonl"), JSON.stringify(line) + "\n"));
+  append(r, "log.jsonl", line);
   send({ op: "log", agentId: r.data.id, entry: line });
 }
 

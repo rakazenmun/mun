@@ -46,7 +46,9 @@ function look(full, id) {
     if (old && same(old.stat, stat) && stat.mtimeMs < old.at - 2500 && (!id || fs.existsSync(path.join(where(id), "blobs", old.sha)))) return old.sha;
     const data = fs.readFileSync(full);
     const sha = crypto.createHash("sha256").update(data).digest("hex");
+    seen.delete(full);
     seen.set(full, { stat, sha, at: Date.now() });
+    if (seen.size > 30000) seen.delete(seen.keys().next().value);
     if (id) {
       const blob = path.join(where(id), "blobs", sha);
       if (!fs.existsSync(blob)) {

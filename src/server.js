@@ -95,6 +95,7 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 
 const titles = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", openrouter: "OpenRouter" };
 const good = ["default", "claude-sonnet-5-5", "gpt-6.2-sol", "gemini-4-neon", "anthropic/claude-sonnet-5.5", "openai/gpt-6.2-sol", "google/gemini-4-neon"];
+const BEHIND = 2e7;
 const best = (list) => good.find((m) => list.includes(m)) || "";
 
 export function start({ port = 4747 } = {}) {
@@ -502,7 +503,7 @@ export function start({ port = 4747 } = {}) {
       if (url.searchParams.get("token") !== token) return json(res, 401, { error: "Reload the page." });
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
       res.write(": hi\n\n");
-      const out = (p) => res.write(`data: ${JSON.stringify(p)}\n\n`);
+      const out = (p) => (res.writableLength > BEHIND ? res.destroy() : res.write(`data: ${JSON.stringify(p)}\n\n`));
       const ping = setInterval(() => res.write(": ping\n\n"), 20000);
       bus.on("out", out);
       req.on("close", () => {
