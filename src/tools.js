@@ -175,12 +175,14 @@ function still(spot) {
   if (fs.realpathSync(dir) !== dir || fs.lstatSync(spot.full, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${spot.show} changed into a link while mun was using it, so mun stopped.`);
 }
 
-function grab(spot) {
+export function grab(spot, most) {
   still(spot);
   const fd = fs.openSync(spot.full, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
   try {
     if (!fs.fstatSync(fd).isFile()) throw new Error(`${spot.show} isn't a file.`);
-    return fs.readFileSync(fd);
+    if (!most) return fs.readFileSync(fd);
+    const data = Buffer.alloc(most);
+    return data.subarray(0, fs.readSync(fd, data, 0, most, 0));
   } finally {
     fs.closeSync(fd);
   }
@@ -238,6 +240,8 @@ function cut(text) {
 
 const heavy = new Set(["node_modules", ".git"]);
 const built = new Set(["dist", "out", "target", "vendor", "venv", ".venv", "__pycache__", ".next", ".nuxt", ".cache", ".pytest_cache", ".mypy_cache", ".gradle", "coverage", "Pods"]);
+
+export const folded = (name) => heavy.has(name) || built.has(name) || gitty(name);
 
 const WIDE = 1000;
 

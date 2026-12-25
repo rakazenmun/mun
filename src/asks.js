@@ -1,5 +1,6 @@
 const acts = { list_files: "list this folder", read_file: "read this file", write_file: "write this file", edit_file: "edit this file", delete_file: "delete this" };
 const answers = { once: "allowed once", always: "allowed always", deny: "denied" };
+const guided = { once: "allowed", deny: "not used", off: "turned off" };
 
 export function entry(req) {
   const more = ["path", "helper", "rule"].includes(req.kind) ? { detail: req.detail, ...(req.git && { git: true }) } : req.kind === "plan" ? { detail: req.detail.slice(0, 4000) } : req.kind === "command" && req.act ? { act: req.act } : {};
@@ -9,7 +10,7 @@ export function entry(req) {
 export function verdict(req, choice, stopped) {
   if (stopped) return "stopped";
   if (req.kind === "plan") return choice === "deny" ? "not yet" : "go ahead";
-  return answers[choice];
+  return (req.kind === "guide" ? guided : answers)[choice];
 }
 
 // older logs have no event number
