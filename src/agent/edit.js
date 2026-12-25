@@ -1,0 +1,149 @@
+import fs from "node:fs";
+import path from "node:path";
+import * as store from "../store.js";
+import * as broker from "../broker.js";
+import { send } from "../bus.js";
+import { endLeft } from "../tools.js";
+import * as box from "../box.js";
+import * as git from "../git.js";
+import { shut as closePage } from "../page/view.js";
+import { sendAll, summary, runners, pid, members, wake, saveHistory, log, saveInbox, setStatus, spenders } from "./runners.js";
+import { unblock, blank, add, land } from "./spend.js";
+import { make, untold } from "./start.js";
+import { caught, talk } from "./router.js";
+import { taken, who } from "./chat.js";
+import { pause, resume } from "./pause.js";
+
+const levels = ["off", "low", "medium", "high"];
+
+export function create(input) {
+  const name = String(input.name || "").trim();
+  if (!name) throw new Error("Give the agent a name.");
+  const project = store.getProject(input.project) ? input.project : store.current();
+  if (taken(name, project)) throw new Error(`The name '${name}' is taken.`);
+  if (!store.getKey(input.keyId)) throw new Error("Pick an API key.");
+  if (!input.model) throw new Error("Pick a model.");
+  const r = make(store.addAgent({ ...input, name, project }));
+  if (input.lead === true) edit(r.data.id, { lead: true });
+  sendAll();
+  return summary(r);
+}
+
+export function racer(id, race, folder, off) {
+  const { keyId, name, model, cheap, role, full, think, plan, mcp } = runners.get(id).data;
+  const a = store.addAgent({ keyId, name, model, cheap, role, full, think, plan, mcp, folder, project: `race-${store.newId()}` });
+  const r = make(Object.assign(a, { as: id, race, off }));
+  store.updateAgent(a.id, {});
+  return r;
+}
+
+export function edit(id, patch) {
+  const r = runners.get(id);
+  const clean = {};
+  if (patch.project && patch.project !== pid(r)) {
+    const to = store.getProject(patch.project);
+    if (!to) throw new Error("That project is gone.");
+    if (who(r.data.name, to.id)) throw new Error(`${to.name} already has an agent called '${r.data.name}'.`);
+    stop(id);
+    Object.assign(clean, { project: to.id, lead: !members(to.id).length });
+  }
+  if (patch.model) clean.model = String(patch.model);
+  if (typeof patch.cheap === "string") clean.cheap = patch.cheap.trim();
+  if (typeof patch.role === "string") clean.role = patch.role;
+  if (patch.keyId && store.getKey(patch.keyId)) clean.keyId = patch.keyId;
+  if (patch.folder?.trim()) clean.folder = store.place(patch.folder);
+  if (typeof patch.full === "boolean") clean.full = patch.full;
+  if (typeof patch.screen === "boolean") clean.screen = patch.screen;
+  if (typeof patch.plan === "boolean") clean.plan = patch.plan;
+  if (Array.isArray(patch.mcp)) clean.mcp = patch.mcp.map(String);
+  if (levels.includes(patch.think)) clean.think = patch.think;
+  if (typeof patch.lead === "boolean" && !clean.project) clean.lead = patch.lead;
+  if (patch.cap !== undefined) clean.cap = Number(patch.cap) > 0 ? Number(patch.cap) : 0;
+  if (patch.lead === true) for (const x of members(pid(r))) if (x !== r && x.data.lead) store.updateAgent(x.data.id, { lead: false });
+  store.updateAgent(id, clean);
+  sendAll();
+  if (clean.cap !== undefined) unblock(pid(r));
+  if (clean.keyId || clean.model) r.nudge?.();
+  if (r.until && !r.running && !r.paused && (clean.keyId || clean.model)) wake(r);
+  return summary(r);
+}
+
+export function wipe(r) {
+  fs.rm(r.dir, { recursive: true, force: true, maxRetries: 5 }, () => {});
+}
+
+function passOn(r) {
+  const p = store.getProject(pid(r));
+  if (!p || !(r.spend.total.input + r.spend.total.output)) return;
+  const past = { ...blank(), ...p.past };
+  add(past, r.spend.total);
+  if (r.spend.total.priced === false) past.priced = false;
+  store.setProject(p.id, { past });
+  send({ op: "projects", projects: store.listProjects(), project: store.current() });
+}
+
+export function remove(id) {
+  const r = runners.get(id);
+  stop(id);
+  if (r?.data.git) git.drop(r.data);
+  box.remove(id).catch(() => {});
+  if (r && !r.data.race) passOn(r);
+  closePage(id);
+  runners.delete(id);
+  store.removeAgent(id);
+  if (r && !r.running) wipe(r);
+  send({ op: "removed", agentId: id });
+  sendAll();
+}
+
+export function clear(id) {
+  const r = runners.get(id);
+  stop(id);
+  r.history = [];
+  r.marks = [];
+  r.told = untold();
+  r.roster = null;
+  r.memo = null;
+  r.sumAt = 0;
+  r.events = [];
+  saveHistory(r);
+  store.write(path.join(r.dir, "events.jsonl"), "");
+  send({ op: "cleared", agentId: id });
+}
+
+export function stop(id) {
+  const r = runners.get(id);
+  if (!r) return;
+  if (r.running || r.paused) log(r, { kind: "note", text: "Stopped by the user." });
+  r.inbox = [];
+  saveInbox(r);
+  r.paused = false;
+  caught(r);
+  r.again = false;
+  r.until = 0;
+  r.abort?.abort();
+  land();
+  r.release?.();
+  r.release = null;
+  endLeft(id);
+  broker.dropFor(id);
+  if (!r.running) setStatus(r, "idle");
+  send({ op: "stopped", agentId: id });
+}
+
+// projects
+export function dropProject(id) {
+  if (store.listProjects().length < 2) throw new Error("Keep at least one project.");
+  for (const r of members(id)) remove(r.data.id);
+  store.removeProject(id);
+  delete talk[id];
+  if (store.settings().project === id) store.setSettings({ project: store.listProjects()[0].id });
+}
+
+export function every(p, act) {
+  for (const r of spenders(p)) {
+    if (act === "pause" && (r.running || r.inbox.length || r.again)) pause(r.data.id);
+    if (act === "resume" && r.paused) resume(r.data.id);
+    if (act === "stop") stop(r.data.id);
+  }
+}
