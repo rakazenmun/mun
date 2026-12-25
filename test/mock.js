@@ -236,6 +236,8 @@ function anthropicEvents(blocks) {
       const step = b.step || b.thinking.length;
       for (let i = 0; i < b.thinking.length; i += step) out.push({ type: "content_block_delta", index, delta: { type: "thinking_delta", thinking: b.thinking.slice(i, i + step) } });
       out.push({ type: "content_block_delta", index, delta: { type: "signature_delta", signature: "sig" } });
+    } else if (b.empty) {
+      out.push({ type: "content_block_start", index, content_block: { type: "text", text: "" } });
     } else if (b.text) {
       out.push({ type: "content_block_start", index, content_block: { type: "text", text: "" } });
       out.push({ type: "content_block_delta", index, delta: { type: "text_delta", text: b.text } });

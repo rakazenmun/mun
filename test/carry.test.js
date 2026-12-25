@@ -219,3 +219,16 @@ test("a tool call with broken JSON says so for every tool", async () => {
   const out = r.events.filter((e) => e.type === "tool").map((e) => e.output);
   assert.deepEqual(out, Array(4).fill("The tool input was not valid JSON."));
 });
+
+test("an answer with nothing in it doesn't break the chat for good", async () => {
+  const { id, ids: [a] } = await team("Tia");
+  const bad = (body) => body.messages.slice(0, -1).some((m) => !m.content.length || (Array.isArray(m.content) && m.content.some((b) => b.type === "text" && !b.text)));
+  mock.queue.fail.anthropic = (body) => (body.stream && bad(body) ? { status: 400, message: "messages.1: all messages must have non-empty content except for the optional final assistant message" } : null);
+  mock.queue.by.Tia = [[], say("Here I am."), [{ empty: true }, { tool: "list_files", input: {} }], say("Still here.")];
+  await post(id, "Tia", "hello?");
+  await until(async () => (await chat(id)).includes("Tia>user: Here I am."));
+  await post(id, "Tia", "and now?");
+  await until(async () => (await chat(id)).includes("Tia>user: Still here."));
+  mock.queue.fail.anthropic = null;
+  assert.equal(agents.get(a).status, "idle");
+});

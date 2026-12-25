@@ -7,6 +7,8 @@ const noEffort = new Set();
 const fields = ["role", "content"];
 const own = (m) => Object.keys(m).every((k) => fields.includes(k)) && m.role !== "tool" && !!m.content && (typeof m.content === "string" || m.content.every((b) => !/^(input_|output_|refusal|image_url)/.test(b.type)));
 
+const filled = (history) => history.map((m) => (Array.isArray(m.content) ? { ...m, content: m.content.filter((b) => b.type !== "text" || b.text) } : m)).filter((m) => m.content.length);
+
 export function anthropic(secret, baseURL) {
   const client = new Anthropic({ apiKey: secret, baseURL: baseURL || "https://api.anthropic.com" });
 
@@ -17,7 +19,7 @@ export function anthropic(secret, baseURL) {
       max_tokens: 32000,
       cache_control: { type: "ephemeral" },
       system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
-      messages: history,
+      messages: filled(history),
       tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.params, eager_input_streaming: true })),
     };
     if (think === "off" && !noOff.has(model)) body.thinking = { type: "disabled" };
