@@ -52,7 +52,7 @@ test.before(async () => {
   app = await _electron.launch({
     cwd: root,
     args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
-    env: { ...process.env, MUN_HOME: home, MUN_TEST_MODEL: "1", MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" },
+    env: { ...process.env, MUN_HOME: home, MUN_TEST_MODEL: "1", MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9", MUN_PLUGINS_URL: "http://127.0.0.1:9" },
     timeout: 60000,
   });
   await app.evaluate(({ dialog, shell }) => {
@@ -94,7 +94,7 @@ test("every page and its buttons work on a fresh install", async () => {
   await page.locator(".composer .send").click();
   await page.locator("main", { hasText: "Test reply" }).waitFor();
   const plugins = await page.evaluate(() => [...document.querySelectorAll('a[href^="#/p/"]')].map((a) => a.getAttribute("href")));
-  const pages = ["#/agents", "#/projects", "#/dashboard", "#/chat", "#/debate", "#/race", "#/scores", "#/tasks", "#/keys", "#/local", "#/router", "#/settings", "#/boxlog", `#/agent/${ada}`, `#/agent/${ada}/changes`, `#/agent/${ada}/replay`, `#/agent/${ada}/log`, ...plugins];
+  const pages = ["#/agents", "#/projects", "#/dashboard", "#/chat", "#/debate", "#/race", "#/scores", "#/tasks", "#/keys", "#/local", "#/router", "#/plugins", "#/settings", "#/boxlog", `#/agent/${ada}`, `#/agent/${ada}/changes`, `#/agent/${ada}/replay`, `#/agent/${ada}/log`, ...plugins];
   for (const p of pages) await sweep(p);
   toasts.push(...(await page.evaluate(() => window.seen)));
   assert.deepEqual(toasts.filter((t) => /cannot|undefined|null|not a function|TypeError/i.test(t)), []);
