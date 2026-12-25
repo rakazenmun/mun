@@ -56,10 +56,10 @@ function recover(r) {
   addEvent(r, { type: "error", text: `mun closed while ${r.data.name} was working. Press Retry to pick up where it stopped.` });
 }
 
-export function boot() {
+export function boot(quiet) {
   for (const a of store.listAgents()) {
     const r = make(a);
-    const key = r.until && store.getKey(a.keyId);
+    const key = !quiet && r.until && store.getKey(a.keyId);
     if (key) hold(key, a.model, Math.max(r.until, Date.now() + 3000));
   }
 }

@@ -99,21 +99,18 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 const titles = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", openrouter: "OpenRouter" };
 const BEHIND = 2e7;
 
-export function start({ port = 4747 } = {}) {
+export function start({ port = 4747, quiet = false } = {}) {
   const token = crypto.randomBytes(24).toString("hex");
-  opened(`mun ${version} on ${process.platform} ${process.arch}`, !!process.versions.electron);
+  if (!quiet) opened(`mun ${version} on ${process.platform} ${process.arch}`, !!process.versions.electron);
   store.hide("door", [token]);
   sweep();
-  agents.boot();
+  agents.boot(quiet);
   race.boot();
   jobs.boot(store.listAgents().map((a) => agents.get(a.id)), race.all());
   goal.boot();
-  debate.boot();
-  local.boot();
-  demo.boot();
   box.boot();
   pr.boot();
-  bridge.boot();
+  if (!quiet) for (const x of [debate, local, demo, bridge]) x.boot();
   const ready = plugins.boot().catch(() => {});
   setCap(store.settings().cap || 10);
   const told = (err) => send({ op: "toast", text: clean(disk(err) || `A scheduled run or trigger couldn't start. ${err.message}`) });
@@ -129,7 +126,6 @@ export function start({ port = 4747 } = {}) {
       told(err);
     }
   };
-  setInterval(due, 15000).unref();
   const fire = (t, text) => {
     const r = agents.get(t.agentId);
     if (!r) return;
@@ -137,9 +133,12 @@ export function start({ port = 4747 } = {}) {
     t.last = Date.now();
   };
   const watch = () => trigger.tick(fire).catch(told);
-  setTimeout(watch, 3000).unref();
-  setInterval(watch, 60000).unref();
-  setInterval(() => follow.tick(), 15000).unref();
+  if (!quiet) {
+    setInterval(due, 15000).unref();
+    setTimeout(watch, 3000).unref();
+    setInterval(watch, 60000).unref();
+    setInterval(() => follow.tick(), 15000).unref();
+  }
 
   const routes = [
     ["GET", /^\/api\/state$/, () => ({
@@ -618,7 +617,7 @@ export function start({ port = 4747 } = {}) {
 
   return new Promise((done, fail) => server.once("error", fail).listen(port, "127.0.0.1", () => {
     mcp.setHome(`http://127.0.0.1:${server.address().port}`);
-    Promise.race([Promise.all([ready, mcp.boot()]), new Promise((r) => setTimeout(r, 20000).unref())]).then(() => {
+    if (!quiet) Promise.race([Promise.all([ready, mcp.boot()]), new Promise((r) => setTimeout(r, 20000).unref())]).then(() => {
       set = true;
       due();
     });
