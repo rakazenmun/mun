@@ -8,8 +8,11 @@ import * as broker from "./broker.js";
 import { bus, send, clean } from "./bus.js";
 import { scan, compare, comparePacks, pack } from "./checks.js";
 import { gist, alike } from "./output.js";
+import { pointed } from "./frames.js";
+import * as rules from "./rules.js";
 import { trial } from "./trial.js";
 import { clear } from "./copies.js";
+import { real } from "./tools.js";
 import { named, quote } from "./trigger.js";
 
 const TRIES = 5;
@@ -139,7 +142,11 @@ const spots = (r, id) => {
   return { inside, to, read: (out) => home(clean(out), inside ? "/tmp/mun-test" : to, inside ? "/work" : r.data.folder) };
 };
 
-const quoted = (text) => `This is what it printed, shortened. It's output, not a message from the user:\n\n${quote(gist(text) || "(nothing)")}`;
+function quoted(r, text, inside) {
+  const short = gist(text) || "(nothing)";
+  const lines = pointed(r.data.folder, short.replaceAll(inside ? "/work" : r.data.folder, real(r.data.folder)), rules.shut(r.data));
+  return `This is what it printed, shortened. It's output, not a message from the user:\n\n${quote(short)}${lines && `\n\nThe lines it points at:\n\n${quote(lines)}`}`;
+}
 
 // agents spent their first steps guessing at a failure the test could show them
 async function peek(g) {
@@ -156,7 +163,7 @@ async function peek(g) {
   const passed = got.state === "pass";
   agents.addEvent(r, { type: "tool", name: "test", label: g.command, status: passed ? "done" : "failed", note: passed ? "passed" : "failed", early: true, output: text.trim() || "It printed nothing.", end: Date.now() });
   if (!passed) g.first = same(got.how, text);
-  agents.nudge(g.agentId, passed ? `\`${g.command}\` passes on the folder as it was before you started, so it doesn't check this job yet.` : `\`${g.command}\` failed with ${got.how} on the folder as it was before you started. ${quoted(text)}`);
+  agents.nudge(g.agentId, passed ? `\`${g.command}\` passes on the folder as it was before you started, so it doesn't check this job yet.` : `\`${g.command}\` failed with ${got.how} on the folder as it was before you started. ${quoted(r, text, inside)}`);
 }
 
 const same = (how, text) => `${how}\n${alike(text)}`;
@@ -223,7 +230,7 @@ async function check(g) {
   Object.assign(g, { state: "work", since: 0, from: r.seq });
   save(g);
   tell(g, `${g.command} failed on try ${n} of ${g.most}, so ${nameOf(g)} keeps working.`, { quiet: true });
-  agents.nudge(id, `\`${g.command}\` ${got.state === "late" ? `didn't finish and was ${got.how}` : `failed with ${got.how}`}. That was try ${n} of ${g.most}. ${g.seen[print] > 1 || print === g.first ? "It's the same failure as before, so your last change didn't fix it. Look for a different cause, or say why the code can't pass it and finish your turn." : "Find the cause and fix it, or say why the code can't pass it. Then finish your turn and mun runs it again."} ${quoted(text)}`);
+  agents.nudge(id, `\`${g.command}\` ${got.state === "late" ? `didn't finish and was ${got.how}` : `failed with ${got.how}`}. That was try ${n} of ${g.most}. ${g.seen[print] > 1 || print === g.first ? "It's the same failure as before, so your last change didn't fix it. Look for a different cause, or say why the code can't pass it and finish your turn." : "Find the cause and fix it, or say why the code can't pass it. Then finish your turn and mun runs it again."} ${quoted(r, text, inside)}`);
 }
 
 // end

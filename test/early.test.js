@@ -43,7 +43,7 @@ async function agent(name, items, more = {}) {
   return api("POST", "/api/agents", { keyId: key.id, name, model: "claude-test", folder, full: true, ...more });
 }
 
-const check = "const got = require('fs').existsSync('a.txt') && require('fs').readFileSync('a.txt', 'utf8');\nif (got === '42') process.exit(0);\nconsole.error('Error: wanted 42');\nprocess.exit(1);\n";
+const check = "const got = require('fs').existsSync('a.txt') && require('fs').readFileSync('a.txt', 'utf8');\nif (got === '42') process.exit(0);\nconsole.error(new Error('wanted 42').stack);\nprocess.exit(1);\n";
 const go = (a, command = "node check.js") => api("POST", `/api/agents/${a.id}/goal`, { text: "Fix it", command });
 
 test.after(() => {
@@ -60,6 +60,7 @@ test("the agent sees how the test fails while it starts", async () => {
   const calls = sent("Ada");
   assert.doesNotMatch(calls[0], /failed with/);
   assert.match(calls[1], /`node check\.js` failed with exit code 1 on the folder as it was before you started\. [\s\S]*> Error: wanted 42/);
+  assert.match(calls[1], /The lines it points at:[^>]*> check\.js[^>]*> 1: const got/);
   assert.match(calls[3], /That was try 1 of 5\. It's the same failure as before/);
   assert.deepEqual((await events(a.id)).filter((e) => e.name === "test").map((e) => [e.early, e.try, e.status]), [[true, undefined, "failed"], [undefined, 1, "failed"], [undefined, 2, "done"]]);
   assert.ok(!("first" in (await over(a.id))));
