@@ -1425,7 +1425,7 @@ export async function wake(r) {
   r.running = true;
   r.long = isLocal(r) && hasLong(r.data.folder);
   safe(() => fs.writeFileSync(path.join(r.dir, "working"), ""));
-  r.room = false;
+  if (!r.again) r.room = false;
   const feed = r.events;
   r.abort = new AbortController();
   const signal = r.abort.signal;

@@ -60,3 +60,11 @@ test("a plain answer after a limit reaches the user when mun was reopened in bet
   agents.boot();
   await until(async () => (await chat(id)).includes("Ann>user: Four."));
 });
+
+test("everyone still sees an answer that came after a limit", async () => {
+  const { id, ids: [, b] } = await team("Bea", "Cal");
+  mock.queue.by.Bea = [{ limit: 1 }, say("It's Tuesday.")];
+  await post(id, "everyone", "Bea, what day is it?");
+  await until(async () => (await chat(id)).includes("Bea>user: It's Tuesday."));
+  assert.deepEqual(agents.get(b).heard.map((m) => m.text), ["Bea, what day is it?", "It's Tuesday."]);
+});
