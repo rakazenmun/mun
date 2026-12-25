@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron } from "playwright-core";
+import { words } from "../../src/shown.js";
 import { mockServer } from "../../test/mock.js";
 import { say, signIn, until } from "../../test/mac/app.js";
 
@@ -172,6 +173,7 @@ async function look(it) {
   out.keys = s.keys.filter((k) => !k.app && k.label !== "Late");
   out.agents = s.agents.filter((a) => a.name !== "Dee");
   out.chat = s.chat.filter((m) => m.to !== "Dee");
+  out.mcp = s.mcp.map((m) => ({ ...m, command: m.command && words(m.command) }));
   out.details = {};
   for (const a of out.agents) {
     const { events, files, rules, spend, notes, schedules, triggers } = await it.api("GET", `/api/agents/${a.id}`);
@@ -309,6 +311,7 @@ try {
   mock.queue.by.Ada = [
     [{ tool: "read_file", input: { path: outside } }],
     [{ tool: "write_file", input: { path: "notes/two.md", content: "second\n" } }],
+    [{ tool: "search_files", input: { query: "second" } }],
     [tell("user", "Still here.")],
   ];
   await it.api("POST", "/api/chat", { to: "Ada", text: "Are you still there?", project: "main" });
@@ -320,6 +323,7 @@ try {
   assert.match(JSON.stringify(sent[0].body), /Ben likes short notes\./);
   assert.ok(sent[0].body.tools.some((t) => /shout/.test(t.name)), "the MCP tool is gone");
   assert.match(JSON.stringify(sent[1].body.messages), /plum/);
+  assert.match(JSON.stringify(sent[3].body.messages), /notes\/two\.md\\n1: second/);
 
   const folder = before.agents.find((a) => a.id === ada).folder;
   const { changes } = await it.api("GET", `/api/agents/${ada}/changes`);

@@ -11,6 +11,8 @@ const [exe, dist] = process.argv.slice(2);
 const { FROM, TO, KIND } = process.env;
 const mac = process.platform === "darwin";
 const win = process.platform === "win32";
+const same = FROM.localeCompare("0.2.4", "en", { numeric: true }) >= 0;
+const left = same ? "mine" : "rebuilt";
 const shots = path.resolve("update-shots");
 const start = Date.now();
 fs.mkdirSync(shots, { recursive: true });
@@ -127,21 +129,21 @@ try {
   assert.deepEqual(now.agents.map((a) => [a.id, a.name, a.folder]), old.agents.map((a) => [a.id, a.name, a.folder]), "agents changed");
 
   const look = "cat sub/note.txt; cat /tmp/extra 2>/dev/null || echo rebuilt; echo again > /tmp/extra; uname";
-  assert.match(await run(ada, look, "Ada looked."), /kept\s+rebuilt\s+Linux/);
+  assert.match(await run(ada, look, "Ada looked."), new RegExp(`kept\\s+${left}\\s+Linux`));
   const git = await run(gus, `${look}; cat .git/info/exclude; echo bad >> .git/config; echo bad > .git/hooks/post-commit; true`, "Gus looked.");
-  assert.match(git, /kept\s+rebuilt\s+Linux\s+local/);
+  assert.match(git, new RegExp(`kept\\s+${left}\\s+Linux\\s+local`));
   assert.doesNotMatch(fs.readFileSync(path.join(gus.folder, ".git", "config"), "utf8"), /bad/);
   assert.ok(!fs.existsSync(path.join(gus.folder, ".git", "hooks", "post-commit")));
-  assert.equal(await boxes(ada), 1);
-  assert.equal(await boxes(gus), 1);
+  assert.equal(await boxes(ada), same ? 0 : 1);
+  assert.equal(await boxes(gus), same ? 0 : 1);
   await it.page.screenshot({ path: path.join(shots, "boxes-new.png") });
   await close();
 
   it = await open();
   await back();
-  const same = "cat sub/note.txt /tmp/extra";
-  assert.match(await run(ada, same, "Ada is the same."), /kept\s+again/);
-  assert.match(await run(gus, same, "Gus is the same."), /kept\s+again/);
+  const files = "cat sub/note.txt /tmp/extra";
+  assert.match(await run(ada, files, "Ada is the same."), /kept\s+again/);
+  assert.match(await run(gus, files, "Gus is the same."), /kept\s+again/);
   const live = (await until(async () => {
     const b = (await state()).box.boxes;
     return b.length >= 2 && b;
