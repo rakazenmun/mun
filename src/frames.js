@@ -1,14 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
-import { real } from "./tools.js";
+import { real, grab } from "./tools.js";
 import { within } from "./store.js";
 
 const MOST = 3;
 const frame = /(?:file:\/\/)?((?:[A-Za-z]:)?[^\s'"`(),:]+\.\w{1,5})(?::|", line |\()(\d+)/g;
 
-function code(file, n) {
+function code(file, show, n) {
   if (fs.lstatSync(file).size > 2e6) return "";
-  const lines = fs.readFileSync(file, "utf8").split("\n");
+  const lines = grab({ full: file, show }).toString("utf8").split("\n");
   if (!lines[n - 1]?.trim()) return "";
   const from = Math.max(1, n - 2);
   return lines.slice(from - 1, n + 1).map((l, i) => `${from + i}: ${l.slice(0, 200)}`).join("\n");
@@ -26,7 +26,7 @@ export function pointed(folder, text, shut) {
       const id = `${show}:${n}`;
       if (found.has(id) || !within(top, file) || /(^|\/)(node_modules|\.git)\//.test(show) || shut?.(show)) continue;
       try {
-        const got = real(file) === file && code(file, Number(n));
+        const got = real(file) === file && code(file, show, Number(n));
         if (got) found.set(id, `${show}\n${got}`);
       } catch {}
     }

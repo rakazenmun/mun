@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 
 process.env.MUN_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "mun-frames-home-"));
 const { pointed } = await import("../src/frames.js");
@@ -40,4 +41,10 @@ test("it leaves out other folders, links, missing lines and files a rule covers"
   if (process.platform !== "win32") fs.symlinkSync(path.join(top, "out.js"), abs("link.js"));
   assert.equal(pointed(folder, `${path.join(top, "out.js")}:1\n../out.js:1\nlink.js:1\nsrc/a.js:99\nsrc/none.js:1\nhttp://localhost:4000`), "");
   assert.equal(pointed(folder, "src/a.js:1", (f) => f === "src/a.js"), "");
+});
+
+test("a pipe in the folder doesn't hang mun", { skip: process.platform === "win32" }, () => {
+  spawnSync("mkfifo", [abs("pipe.js")]);
+  const code = `import { pointed } from ${JSON.stringify(new URL("../src/frames.js", import.meta.url).href)}; process.stdout.write("[" + pointed(${JSON.stringify(folder)}, "at pipe.js:1") + "]");`;
+  assert.equal(String(spawnSync(process.execPath, ["--input-type=module", "-e", code], { timeout: 10000 }).stdout), "[]");
 });
