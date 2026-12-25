@@ -9,8 +9,6 @@ import * as rules from "./rules.js";
 import { provider } from "./providers/index.js";
 import * as plugins from "./plugins.js";
 import { explain, disk } from "./errors.js";
-import { picks } from "./providers/ollama.js";
-import { calls as talksTo } from "../web/md.js";
 import { known, price, free } from "./prices.js";
 import * as box from "./box.js";
 import * as mcp from "./mcp.js";
@@ -20,23 +18,25 @@ import * as jobs from "./jobs.js";
 import { adopt } from "./switch.js";
 import { apps } from "./clis.js";
 import * as guide from "./guide.js";
-import { oopsModel, refused } from "./log.js";
+import { refused, oopsModel } from "./log.js";
 import { words } from "./hide.js";
 import { indent } from "./output.js";
 import { forPages } from "./page/offer.js";
 import { shut as closePage } from "./page/view.js";
-import { safe, keep, past } from "./agent/disk.js";
-import { members, pid, isLocal, lead, runners, saveInbox, log, addEvent, saveHistory, payer, sendAll, summary, updateEvent, setStatus, due, gone, spenders, onWake } from "./agent/runners.js";
-import { over, turn, count, bill, block, blank, sizes, helper, land, unblock, add } from "./agent/spend.js";
+import { keep, safe, past } from "./agent/disk.js";
+import { members, pid, isLocal, lead, runners, saveInbox, addEvent, log, saveHistory, payer, sendAll, summary, updateEvent, setStatus, due, gone, spenders, onWake } from "./agent/runners.js";
+import { bill, turn, count, over, block, blank, sizes, helper, land, unblock, add } from "./agent/spend.js";
 import { held, hold } from "./agent/limits.js";
 import { make, untold } from "./agent/start.js";
 import { nearby } from "./agent/guide.js";
 import { deliver, trail, take } from "./agent/inbox.js";
+import { talk, named, caught, claim, hear, route, MAX_TALK, warn } from "./agent/router.js";
 
 export { get, crew, summary, all, addEvent, updateEvent, log, wake } from "./agent/runners.js";
 export { projectSpent, unblock } from "./agent/spend.js";
 export { boot } from "./agent/start.js";
 export { calls, runs, withAsks, readLog, exportChat } from "./agent/past.js";
+export { warn } from "./agent/router.js";
 
 const MAX_STEPS = 40;
 const MAX_WAITS = 3;
@@ -44,9 +44,7 @@ const MAX_SAME = 5;
 const AGAIN = (process.env.MUN_RETRY_SECONDS || "5,20,60").split(",").map(Number);
 const OFFLINE = Number(process.env.MUN_OFFLINE_SECONDS || 60) * 1000;
 const NIGHT = Number(process.env.MUN_OFFLINE_HOURS || 12) * 36e5;
-const MAX_TALK = 12;
 const levels = ["off", "low", "medium", "high"];
-const talk = {};
 const hooks = [];
 const shared = new Set(["make_agent", "list_tasks", "add_task", "update_task", "remember", "forget", "offer_rule"]);
 
@@ -159,149 +157,6 @@ export function post({ from, to, text, hop = 0, room = false, files = [], projec
     if (!r && target !== "user" && !called.length) route(msg, others);
   }
   return msg;
-}
-
-// router
-let routing = Promise.resolve();
-
-export function warn(project, text, extra = {}) {
-  const msg = { id: store.newId(), from: "mun", to: "user", text, hop: 0, at: Date.now(), room: false, project, ...extra };
-  safe(() => store.pushChat(msg));
-  send({ op: "chat", msg });
-}
-
-function hear(r, msg) {
-  r.heard.push(msg);
-  if (r.heard.length > 30) r.heard.splice(0, r.heard.length - 30);
-  safe(() => keep(r, "heard.json", r.heard));
-}
-
-function caught(r) {
-  if (r.heard.length) fs.rmSync(path.join(r.dir, "heard.json"), { force: true });
-  return r.heard.splice(0);
-}
-
-function route(msg, list) {
-  if (!list.length) return;
-  send({ op: "routing", project: msg.project, id: msg.id, on: true });
-  routing = routing.then(() => decide(msg, list)).catch(() => {}).then(() => send({ op: "routing", project: msg.project, id: msg.id, on: false }));
-}
-
-async function routerFor(p) {
-  const set = store.settings().router;
-  const key = set?.keyId && store.getKey(set.keyId);
-  if (key) return { key, model: set.model };
-  const tag = (store.settings().models || picks).find((m) => m.name === "Granite")?.tag;
-  for (const k of store.listKeys().filter((k) => k.provider === "ollama")) {
-    const key = store.getKey(k.id);
-    if ((await provider(key).models().catch(() => [])).includes(tag)) return { key, model: tag };
-  }
-  const head = lead(p);
-  return { key: store.getKey(head.data.keyId), model: head.data.model };
-}
-
-function named(text, list) {
-  return list.filter((r) => talksTo(text, r.data.name));
-}
-
-function parse(text) {
-  const s = String(text).replace(/<think>[\s\S]*?<\/think>/g, "").replace(/```(json)?/g, "");
-  for (const m of [s.match(/\{[\s\S]*\}/), s.match(/\[[\s\S]*\]/)]) {
-    try {
-      const d = JSON.parse(m[0]);
-      const list = Array.isArray(d) ? d : d.agents;
-      if (Array.isArray(list)) return list;
-      const keyed = Object.entries(d.agents || d).filter(([, v]) => v && typeof v === "object" && "step_in" in v);
-      if (keyed.length) return keyed.map(([name, v]) => ({ name, ...v }));
-    } catch {}
-  }
-  return null;
-}
-
-function claim(msg, r) {
-  if (!msg.task || !store.listTasks().some((t) => t.id === msg.task && t.to === "everyone")) return;
-  send({ op: "task", task: store.updateTask(msg.task, { to: r.data.name }) });
-}
-
-function join(r, reason) {
-  log(r, { kind: "join", text: `Router: steps in. ${reason}` });
-  addEvent(r, { type: "note", text: `Stepped in: ${reason}` });
-  for (const m of caught(r)) deliver(r, m, true);
-  wake(r);
-}
-
-async function decide(msg, list) {
-  const entry = { id: store.newId(), at: Date.now(), from: msg.from, to: msg.to, text: msg.text.slice(0, 1000), decisions: [] };
-  const quiet = (why, fix = "") => {
-    entry.error = why;
-    for (const r of list) log(r, { kind: "skip", text: `Router: stays quiet. ${why}` });
-    if (msg.from === "user") warn(msg.project, `No one answered. ${why}${fix ? ` ${fix}` : ""}`);
-  };
-  try {
-    if (talk[msg.project] > MAX_TALK) return quiet("The agents have talked a lot since your last message, so everyone waits for you.");
-    const { key, model } = await routerFor(msg.project);
-    Object.assign(entry, { model, provider: key.provider, key: key.label });
-    if (held(key, model)) return quiet(`${key.label} is waiting for its limit to reset, so no one stepped in.`);
-    const head = lead(msg.project);
-    if (over(head)) return quiet("The budget is used up, so no one stepped in.");
-    const chat = store.chatLog().filter((m) => m.room && m.id !== msg.id && store.inProject(m, msg.project)).slice(-20).map((m) => `${m.from} to ${m.to}: ${indent(m.text.length > 400 ? m.text.slice(0, 400) + "…" : m.text)}`).join("\n");
-    const system = "You route messages in mun, where several AI agents share a group chat with the user. For each agent listed, decide whether the newest message needs that agent to act right now.";
-    const text = `Agents:\n${list.map((r) => `- ${r.data.name}${r === head ? " (lead)" : ""}: ${indent(r.data.role || "no role given")}`).join("\n")}\n\nThe chat so far:\n${chat || "(nothing yet)"}\n\nNewest message, from ${msg.from} to ${msg.to}:\n${indent(msg.text)}\n\nAn agent steps in only if the newest message needs something its role does, no one has done it yet, and it is its turn. If another agent's part has to come first, or someone else is already on it, it stays quiet. No one stepping in is a fine answer when nothing needs doing, like thanks, a greeting or a goodbye.${list.includes(head) ? ` If the message needs an answer but it's unclear whose part it is, ${head.data.name}, the lead, steps in. When another agent's role covers it, the lead stays quiet and doesn't step in just to pass it on.` : ""}\n\nAnswer with JSON only, with an entry for every agent: {${list.map((r) => `${JSON.stringify(r.data.name)}:{"reason":"why, in a few words","step_in":true or false}`).join(",")}}`;
-    const start = Date.now();
-    // a list let small models answer for one agent and stop, so each agent gets its own key
-    const names = list.map((r) => r.data.name);
-    // reason comes first so a small model thinks before it decides
-    const one = { type: "object", properties: { reason: { type: "string" }, step_in: { type: "boolean" } }, required: ["reason", "step_in"], additionalProperties: false };
-    const schema = { type: "object", properties: Object.fromEntries(names.map((n) => [n, one])), required: names, additionalProperties: false };
-    const sent = { system: system.length, chat: text.length };
-    const end = await turn(head, key, [model], sent);
-    if (!end) return quiet("The budget is used up, so no one stepped in.");
-    let res;
-    try {
-      res = await provider(key).ask({ model, system, text, max: 600, schema });
-      entry.ms = Date.now() - start;
-      count(key, model, res.usage, head, null, "router", sent, res.text.length);
-    } finally {
-      end();
-    }
-    const got = parse(res.text);
-    if (!got) {
-      entry.raw = clean(res.text).slice(0, 2000);
-      const go = list.filter((r) => r === head && msg.to === "everyone");
-      if (!go.length) return quiet("The router's answer wasn't readable, so no one stepped in.");
-      const why = "The router's answer wasn't readable, so the lead steps in.";
-      entry.error = why;
-      for (const r of list) {
-        entry.decisions.push({ name: r.data.name, yes: go.includes(r), reason: go.includes(r) ? why : "The router's answer wasn't readable." });
-        if (go.includes(r)) join(r, why);
-      }
-      if (go.length === 1) claim(msg, go[0]);
-      return;
-    }
-    for (const r of list) {
-      const d = got.find((x) => String(x.name).toLowerCase() === r.data.name.toLowerCase());
-      const yes = d?.step_in === true;
-      const reason = String(d?.reason || "The router gave no answer for this agent.").slice(0, 300);
-      entry.decisions.push({ name: r.data.name, yes, reason });
-      if (!yes) {
-        log(r, { kind: "skip", text: `Router: stays quiet. ${reason}` });
-        continue;
-      }
-      join(r, reason);
-    }
-    const picked = list.filter((r) => entry.decisions.find((d) => d.name === r.data.name)?.yes);
-    if (picked.length === 1) claim(msg, picked[0]);
-  } catch (err) {
-    const { key, model } = await routerFor(msg.project).catch(() => ({ key: { provider: "?" }, model: "" }));
-    const why = explain(err, key, model);
-    if (why.until) hold(key, model, why.until);
-    entry.raw = clean(why.raw).slice(0, 2000);
-    oopsModel(err, key, model, words(store.chatLog(), members(msg.project).map((r) => [r.data.name, r.data.role])));
-    quiet(clean(why.line), clean(why.fix));
-  } finally {
-    store.addRoute(entry);
-    send({ op: "route", entry });
-  }
 }
 
 function prune(history) {
