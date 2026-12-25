@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { agentDir, newId } from "./store.js";
+import { agentDir, newId, read } from "./store.js";
 import { send } from "./bus.js";
 import { diff } from "./diff.js";
 import { into } from "./into.js";
@@ -18,11 +18,7 @@ function where(id) {
 }
 
 export function list(id) {
-  try {
-    return JSON.parse(fs.readFileSync(path.join(where(id), "changes.json"), "utf8"));
-  } catch {
-    return [];
-  }
+  return read(path.join(where(id), "changes.json"), []);
 }
 
 function save(id, changes) {

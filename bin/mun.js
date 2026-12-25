@@ -7,6 +7,10 @@ import { open } from "../src/open.js";
 const port = Number(process.env.PORT || 4747);
 
 function broken(err) {
+  if (err.code === "unread") {
+    console.error(err.message);
+    process.exit(1);
+  }
   console.error(err);
   oops("Start", err);
   const { version } = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"));
@@ -26,7 +30,7 @@ if (other()) {
 
 const { home } = await import("../src/store.js").catch(broken);
 const { start } = await import("../src/server.js").catch(broken);
-const server = await start({ port }).catch((err) => {
+const server = await Promise.resolve({ port }).then(start).catch((err) => {
   if (err.code !== "EADDRINUSE") return broken(err);
   console.error(`Port ${port} is taken, so mun may already be running. Close it, or set PORT to another number, like ${port + 1}.`);
   process.exit(1);

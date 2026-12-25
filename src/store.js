@@ -12,14 +12,19 @@ fs.mkdirSync(home, { recursive: true, mode: 0o700 });
 fs.mkdirSync(boxes, { recursive: true });
 fs.chmodSync(home, 0o700);
 
+function open(file) {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch (err) {
+    if (err.code === "ENOENT") return null;
+    throw Object.assign(new Error(`mun can't open ${file}. Nothing in it changed. Make sure your account can read that file, then open mun again.`), { code: "unread", cause: err });
+  }
+}
+
 // a crash mid write left half a file and the next save wiped what was in it
 export function read(file, fallback) {
-  let text;
-  try {
-    text = fs.readFileSync(file, "utf8");
-  } catch {
-    return fallback;
-  }
+  const text = open(file);
+  if (text === null) return fallback;
   try {
     const x = JSON.parse(text);
     if (fallback !== null && (x === null || typeof x !== typeof fallback || Array.isArray(x) !== Array.isArray(fallback))) throw new Error("not what mun wrote");
@@ -403,7 +408,7 @@ export function chatLog() {
 function loadChat() {
   const list = load("chat.json", []);
   const had = new Set(list.map((m) => m.id));
-  const more = fs.existsSync(news) ? rows(fs.readFileSync(news, "utf8")).filter((m) => m.id && !had.has(m.id)) : [];
+  const more = rows(open(news) || "").filter((m) => m.id && !had.has(m.id));
   added = more.length;
   return more.length ? [...list, ...more].sort((a, b) => a.at - b.at) : list;
 }
