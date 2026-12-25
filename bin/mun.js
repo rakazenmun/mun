@@ -4,6 +4,11 @@ import { lines, oops, other, tell } from "../src/log.js";
 import { machine, recent } from "../src/machine.js";
 import { open } from "../src/open.js";
 
+if (Number(process.versions.node.split(".")[0]) < 20) {
+  console.error(`mun needs Node 20 or newer and this is ${process.versions.node}. Get it at https://nodejs.org, then run npm install again.`);
+  process.exit(1);
+}
+
 const port = Number(process.env.PORT || 4747);
 
 function broken(err) {
