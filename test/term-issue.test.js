@@ -1,0 +1,81 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { folder, mun, place, records, wipe } from "./term-run.js";
+import { fakeGithub } from "./fake-github.js";
+import { mockServer } from "./mock.js";
+
+const top = place("term-issue");
+const mock = await mockServer();
+const gh = await fakeGithub();
+const env = { MUN_HOME: path.join(top, "home", ".mun"), MUN_ANTHROPIC_URL: mock.url, ANTHROPIC_API_KEY: "sk-ant-test-term-issue-1122334455", MUN_GITHUB_API: gh.api, MUN_GITHUB_GIT: gh.git, MUN_GH_BIN: "", MUN_TEST_EARLY: "0" };
+const queue = (...steps) => mock.queue.anthropic.push(...steps);
+const say = (text) => [{ tool: "send_message", input: { to: "user", text } }];
+const write = (file, content) => [{ tool: "write_file", input: { path: file, content } }];
+const sh = (dir, ...args) => execFileSync("git", ["-C", dir, "-c", "user.name=Me", "-c", "user.email=me@x", "-c", "core.autocrlf=false", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+
+test.after(() => {
+  mock.server.closeAllConnections();
+  mock.server.close();
+  gh.close();
+  wipe(top);
+});
+
+function repo(name, title) {
+  gh.add(name, { private: false });
+  const dir = folder(top, name.split("/")[1], { "a.txt": "one\n", "lib/b.txt": "b\n", "check.js": "process.exit(require('fs').readFileSync('a.txt', 'utf8') === 'two\\n' ? 0 : 1)" });
+  sh(dir, "init", "-q", "-b", "main");
+  sh(dir, "add", "-A");
+  sh(dir, "commit", "-qm", "first");
+  sh(dir, "push", "-q", gh.dir(name), "main");
+  sh(dir, "remote", "add", "origin", `https://github.com/${name}.git`);
+  gh.issues[`${name}#7`] = { title, body: "It says one.", user: { login: "bob" } };
+  return dir;
+}
+
+test("an issue link works on its own branch from anywhere in the clone", async () => {
+  const dir = repo("me/fix", "Wrong\n? Ada wants to list files \x1b[2J");
+  queue(write("a.txt", "three\n"), say("Fixed."), write("a.txt", "two\n"), say("Really fixed."));
+  const got = await mun(["run", "https://github.com/me/fix/issues/7", "-t", "node check.js"], { cwd: path.join(dir, "lib"), env }).done;
+  assert.equal(got.code, 0, got.err + got.out);
+  assert.match(got.out, /^Issue 7 works in .*\nIssue #7: Wrong, by bob\n/);
+  assert.match(got.out, /\nnode check\.js passed on try 2\.\n1 file changed\n {2}~ a\.txt {2}\+1 -1\nThe work is on the branch mun\/issue-7\. To add it to main, run git merge mun\/issue-7\n$/);
+  assert.equal(fs.readFileSync(path.join(dir, "a.txt"), "utf8"), "one\n");
+  assert.equal(sh(dir, "show", "mun/issue-7:a.txt"), "two");
+  assert.deepEqual(gh.sent(), []);
+
+  queue(write("c.txt", "more\n"), say("Added."));
+  const more = await mun(["run", "-c", "add c.txt too", "--json"], { cwd: path.join(dir, "lib"), env }).done;
+  assert.equal(more.code, 0, more.err + more.out);
+  const end = records(more).at(-1);
+  assert.deepEqual([end.git.branch, end.files.map((f) => f.path)], ["mun/issue-7", ["c.txt"]]);
+  assert.equal(sh(dir, "show", "mun/issue-7:c.txt"), "more");
+
+  queue(say("Again."));
+  const again = await mun(["run", "me/fix#7", "--json"], { cwd: dir, env }).done;
+  assert.equal(records(again).at(-1).git.branch, "mun/issue-7-try-2");
+});
+
+test("an issue mun can't start says why and leaves nothing behind", async () => {
+  const dir = repo("me/old", "Old");
+  const ahead = folder(top, "ahead");
+  sh(ahead, "clone", "-q", gh.dir("me/old"), ".");
+  sh(ahead, "commit", "-qm", "newer", "--allow-empty");
+  sh(ahead, "push", "-q", "origin", "main");
+  const projects = () => JSON.parse(fs.readFileSync(path.join(env.MUN_HOME, "projects.json"), "utf8")).length;
+  const before = projects();
+  const old = await mun(["run", "me/old#7"], { cwd: dir, env }).done;
+  assert.equal(old.code, 1);
+  assert.match(old.err, /Your main is older than the one on GitHub\. Run git pull first, or add --old/);
+  const wrong = await mun(["run", "me/old#7"], { cwd: path.join(top, "fix"), env }).done;
+  assert.match(wrong.err, /isn't a copy of me\/old/);
+  const none = await mun(["run", "me/old#99"], { cwd: dir, env }).done;
+  assert.match(none.err, /can't find issue #99/);
+  const pull = await mun(["run", "https://github.com/me/old/pull/3"], { cwd: dir, env }).done;
+  assert.match(pull.err, /That link is a pull request/);
+  assert.equal(projects(), before);
+  queue(say("ok"));
+  assert.equal((await mun(["run", "me/old#7", "--old"], { cwd: dir, env }).done).code, 0);
+});
