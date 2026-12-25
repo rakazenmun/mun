@@ -23,6 +23,7 @@ const live = new Map();
 const waiting = new Map();
 const verifiers = new Map();
 
+const LONGEST = 30 * 60000;
 const wait = () => Number(process.env.MUN_MCP_WAIT_MS) || 300000;
 
 const parts = (s) => s.parts || words(s.command);
@@ -350,7 +351,7 @@ export async function call(id, tool, args, signal) {
   const go = () => {
     const l = live.get(id);
     if (l?.status !== "on") throw new Error("That MCP server isn't connected. The user can reconnect it in Settings.");
-    return l.client.callTool({ name: tool, arguments: args || {} }, undefined, { signal });
+    return l.client.callTool({ name: tool, arguments: args || {} }, undefined, { signal, timeout: LONGEST });
   };
   const res = await go().catch(async (err) => {
     const s = servers.find((s) => s.id === id);

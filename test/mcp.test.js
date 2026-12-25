@@ -242,3 +242,17 @@ test("tools whose names get cut or cleaned to the same thing stay apart", async 
   assert.ok(tools.every((t) => /^[\w-]{1,64}$/.test(t.name)));
   assert.deepEqual(tools.map((t) => t.mcp.tool).slice(0, 2), ["get.item", "get_item"]);
 });
+
+test("a tool that works for longer than a minute isn't cut off", async () => {
+  const { id } = mcp.list().find((s) => s.name === "Pages");
+  const real = globalThis.setTimeout;
+  const waits = [];
+  globalThis.setTimeout = (fn, ms, ...more) => (waits.push(ms), real(fn, ms, ...more));
+  try {
+    assert.equal(await mcp.call(id, "last", {}), "last");
+  } finally {
+    globalThis.setTimeout = real;
+  }
+  assert.ok(waits.some((ms) => ms >= 10 * 60000), String(waits));
+  assert.ok(!waits.includes(60000));
+});
