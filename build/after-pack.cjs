@@ -11,6 +11,9 @@ exports.default = async function (ctx) {
     exe,
     `#!/bin/sh
 here="$(dirname "$(readlink -f "$0")")"
+case "$1" in
+  run|models|undo|web|help|version|--help|--version|-h|-v) ELECTRON_RUN_AS_NODE=1 exec "$here/${name}.bin" "$here/resources/app.asar/bin/mun.js" "$@" ;;
+esac
 if [ -z "$DISPLAY" ] && [ -n "$WAYLAND_DISPLAY" ]; then set -- --ozone-platform=wayland "$@"; fi
 if [ "$(id -u)" = 0 ]; then set -- --no-sandbox "$@"; fi
 exec "$here/${name}.bin" "$@"

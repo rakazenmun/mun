@@ -70,6 +70,12 @@
         }
       ],
       "category": "public.app-category.developer-tools",
+      "extraResources": [
+        {
+          "from": "build/bin/mun",
+          "to": "bin/mun"
+        }
+      ],
       "identity": "-",
       "hardenedRuntime": false
     },
@@ -80,6 +86,12 @@
           "arch": [
             "x64"
           ]
+        }
+      ],
+      "extraResources": [
+        {
+          "from": "build/bin/mun.cmd",
+          "to": "bin/mun.cmd"
         }
       ]
     },
