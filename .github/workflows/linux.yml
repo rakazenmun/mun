@@ -25,8 +25,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: linux-${{ github.ref }}
-  cancel-in-progress: true
+  group: linux-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:

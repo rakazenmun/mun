@@ -34,7 +34,7 @@ async function until(what, fn, ms = 30000) {
 }
 
 let said = "";
-const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, MUN_OLLAMA_HOST: mock.url, MUN_RELEASES_URL: "http://127.0.0.1:9", MUN_NO_OPEN: "", PORT: String(port) };
+const env = { TERM: "dumb", ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, MUN_OLLAMA_HOST: mock.url, MUN_RELEASES_URL: "http://127.0.0.1:9", MUN_NO_OPEN: "", PORT: String(port) };
 const app = spawn(cmd, web ? args : [...args, `--remote-debugging-port=${port}`], { env, detached: true });
 for (const s of [app.stdout, app.stderr]) s.on("data", (d) => (said += d));
 app.on("error", (e) => (said += e.message));
