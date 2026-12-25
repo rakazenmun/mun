@@ -177,3 +177,15 @@ test("Pause All holds an agent that waits for its limit", async () => {
   await api("POST", `/api/projects/${id}/resume`);
   await until(async () => (await chat(id)).includes("Nia>user: Late."));
 });
+
+test("the answer after an \"on it\" message reaches the user", async () => {
+  const { id, ids: [a] } = await team("Oli");
+  mock.queue.by.Oli = [[tell("user", "On it."), { tool: "list_files", input: {} }], say("The folder is empty.")];
+  await post(id, "Oli", "what's in your folder?");
+  await calm(a);
+  assert.deepEqual((await chat(id)).slice(1), ["Oli>user: On it.", "Oli>user: The folder is empty."]);
+  mock.queue.by.Oli = [[{ tool: "list_files", input: {} }, tell("user", "Still empty.")], say("All done.")];
+  await post(id, "Oli", "and now?");
+  await calm(a);
+  assert.equal((await chat(id)).at(-1), "Oli>user: Still empty.");
+});

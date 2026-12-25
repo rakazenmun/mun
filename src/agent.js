@@ -1319,6 +1319,7 @@ const because = (text, why) => (why ? `${text}\nTheir reason: ${why}` : text);
 const denied = (text, why) => because(`${text} The user decided this, not you.`, why);
 
 // plan
+const quietly = new Set(["show_plan", "remember", "forget", "list_tasks", "add_task", "update_task"]);
 const looks = new Set(["show_plan", "list_files", "read_file", "search_files", "fetch_url", "web_search", "remember", "forget", "list_tasks"]);
 
 async function planTool(r, input, tool) {
@@ -1539,6 +1540,7 @@ export async function wake(r) {
       }
       r.again = false;
       let told = false;
+      let since = false;
       let failed = false;
       let nudged = false;
       let blank = false;
@@ -1642,6 +1644,7 @@ export async function wake(r) {
           r.last = `message to ${who(r.back, pid(r)) === "user" ? "you" : who(r.back, pid(r))}`;
         }
         if (!res.calls.length) {
+          if (since && r.owe?.to === "user") told = false;
           const to = r.owe && (!r.owe.small || r.worked) && who(r.owe.to, pid(r));
           if (said?.text.trim() && !told && !res.reply && to) {
             ctx.message(to, said.text.trim());
@@ -1698,6 +1701,7 @@ export async function wake(r) {
               log(r, { kind: "msg", dir: "out", from: r.data.name, to: who(to, pid(r)), text: String(call.input.text ?? "") });
               results.push({ id: call.id, name: call.name, output });
               told = true;
+              since = false;
               r.last = `message to ${who(to, pid(r)) === "user" ? "you" : who(to, pid(r))}`;
             } catch (err) {
               addEvent(r, { type: "error", text: clean(disk(err) || err.message) });
@@ -1736,6 +1740,7 @@ export async function wake(r) {
             if (rule) await first(r, call, rule, ctx);
             const out = call.name.startsWith("mcp_") ? await mcpTool(r, call, ctx) : plugins.has(call.name) ? await plugins.call(r.data, call, ctx) : call.name === "make_agent" ? await helperTool(r, call.input, ctx) : call.name === "show_plan" ? await planTool(r, call.input, tool) : call.name.endsWith("_tasks") || call.name.endsWith("_task") ? taskTool(r, call.name, call.input) : ["remember", "forget"].includes(call.name) ? memoryTool(r, call.name, call.input) : await runTool(r.data, call.name, call.input, ctx);
             r.worked = true;
+            if (!quietly.has(call.name)) since = true;
             const no = tool.status === "denied";
             Object.assign(tool, { status: no ? "denied" : "done", label: out.label ?? tool.label, note: out.note || "", output: no ? because(clean(out.output), tool.why) : clean(out.output) });
             results.push({ id: call.id, name: call.name, output: no ? denied(out.output, tool.why) : out.output });
