@@ -11,6 +11,8 @@ import * as broker from "./broker.js";
 import * as comments from "./comments.js";
 import { list, copy, clear, compare, same, MANY } from "./copies.js";
 import { trial } from "./trial.js";
+import { scan, comparePacks } from "./checks.js";
+import { edits } from "./goal.js";
 import { closeFor } from "./providers/apps/session.js";
 import { bus, send } from "./bus.js";
 import { endLeft } from "./tools.js";
@@ -124,6 +126,7 @@ async function prepare(r) {
     if (off()) return;
     await copy(start(r), spot(r, l), { stop: off });
     await copy(r.folder, spot(r, l), { items: deps, stop: off });
+    if (r.test && !off()) fs.writeFileSync(kits(r, l), JSON.stringify(await packs(r, l)));
     if (!r.git) continue;
     await copy(repo(r), path.join(spot(r, l), ".git"), { stop: off });
     await git.index(spot(r, l));
@@ -187,6 +190,8 @@ function settle(r, l, a) {
   else Object.assign(l, { state: "done", why: "" });
 }
 
+const kits = (r, l) => path.join(root, r.id, `${l.dir}-packs.json`);
+const packs = async (r, l) => (await scan(spot(r, l), r.test, {})).packs;
 const report = (r, l) => path.join(root, r.id, `${l.dir}.txt`);
 
 async function runTest(r, l, signal) {
@@ -198,9 +203,13 @@ async function runTest(r, l, signal) {
   const a = agents.get(l.id).data;
   const inside = box.on() && !a.full;
   try {
+    set({ state: "line" });
+    const now = await packs(r, l);
+    if (signal.aborted) return;
+    l.packs = comparePacks(store.read(kits(r, l), now), now);
     if (!inside && !a.full && !broker.allowed(a, "command", r.test)) {
       set({ state: "ask" });
-      const { choice } = await broker.ask(a, { kind: "command", target: r.test, test: true });
+      const { choice } = await broker.ask(a, { kind: "command", target: r.test, test: true, detail: edits({ packs: l.packs }) });
       if (choice === "deny") return set({ state: "denied" });
     }
     set({ state: "line" });

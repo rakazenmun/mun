@@ -1681,7 +1681,9 @@ function laneTest(r, l, i) {
   const time = t?.state === "running" ? ` <span data-since="${t.since}">${span(Date.now() - t.since)}</span>` : ["pass", "fail", "late"].includes(t?.state) ? ` · ${span(t.ms)}` : "";
   const row = `<span class="k">Test</span><span class="what mono" title="${esc(r.test)}">${esc(r.test)}</span><span class="r">${testWords[t?.state] || "Not run yet"}${time}</span>`;
   const out = open && t?.how ? `<details class="ev-tool ${t.state}" ${app.diffs.has(id) ? "open" : ""}><summary data-act="race-out" data-lane="${i}" data-k="${id}">${row}</summary>${app.diffs.get(id) ?? ""}</details>` : `<div class="ev-tool ${t?.state || ""}"><div class="row">${row}</div></div>`;
-  return `${out}${t?.why ? `<div class="muted">${esc(t.why)}</div>` : ""}`;
+  const [bent, more] = [(f) => f.how !== "add", (f) => f.how === "add"].map((fits) => (t && l.packs?.filter(fits)) || []);
+  const list = (all) => `<span class="mono">${all.slice(0, 5).map((f) => odd(f.path)).join(", ")}</span>${all.length > 5 ? ` and ${all.length - 5} more` : ""}`;
+  return `${out}${t?.why ? `<div class="muted">${esc(t.why)}</div>` : ""}${bent.length ? `<div class="warn">It changed installed packages: ${list(bent)}. The test uses them, but Keep This One leaves them out.</div>` : ""}${more.length ? `<div class="muted">It added packages: ${list(more)}. Keep This One leaves them out.</div>` : ""}`;
 }
 
 function laneFiles(r, l, i) {

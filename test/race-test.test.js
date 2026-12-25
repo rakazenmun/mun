@@ -65,7 +65,10 @@ const alive = (pid) => {
 function folder(name, items) {
   const dir = path.join(top, name);
   fs.mkdirSync(dir);
-  for (const [f, text] of Object.entries(items)) fs.writeFileSync(path.join(dir, f), text);
+  for (const [f, text] of Object.entries(items)) {
+    fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+    fs.writeFileSync(path.join(dir, f), text);
+  }
   return dir;
 }
 
@@ -126,6 +129,22 @@ test("without full access the test waits for your OK and shares the agent's own 
   await when(made.id, [["pass"], ["pass"]]);
   assert.equal(ran(), 3);
   assert.equal(store.rulesFor(bo.id).length, 0);
+  await drop(made.id);
+});
+
+test("the ask and the result say when a copy changed installed packages", async () => {
+  await full(false);
+  const dir = folder("kits", { "check.js": "require('chai').ok || process.exit(1);\n", "node_modules/chai/index.js": "exports.ok = 0;\n", "node_modules/same/index.js": "" });
+  mock.queue.by.Ada = [write("node_modules/chai/index.js", "exports.ok = 1;\n"), write("node_modules/zed/index.js", ""), say("ok")];
+  mock.queue.by.Bo = [say("ok")];
+  const made = await race(dir, "node check.js -- kits");
+  const list = await asks(2);
+  assert.equal(list.find((q) => q.agent === "Ada").detail, "It changed installed packages, so install them again before you trust a pass: chai. It added packages: zed.");
+  assert.equal(list.find((q) => q.agent === "Bo").detail, "");
+  await answer(list, "Ada", "once");
+  await answer(list, "Bo", "once");
+  const r = await when(made.id, [["pass"], ["fail"]]);
+  assert.deepEqual(r.lanes.map((l) => l.packs), [[{ path: "chai", how: "edit" }, { path: "zed", how: "add" }], []]);
   await drop(made.id);
 });
 
