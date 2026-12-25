@@ -85,7 +85,7 @@ async function may(p, key, url, ctx, reason) {
 
 async function start(agent, to, ctx) {
   const inBox = to.group !== "folder" && boxed(agent);
-  const p = { agent, to, name: to.name, group: to.group, inBox, ok: new Set(), no: new Map(), asked: 0, ctx };
+  const p = { agent, to, name: to.name, group: to.group, inBox, sent: new Set(), ok: new Set(), no: new Map(), asked: 0, ctx };
   const serve = files(agent, () => p.to.top || ".", () => rules.shut(agent));
   p.gate = await gate({
     ok: (key) => p.ok.has(key) || (inBox && /^localhost(:|$)/.test(key)),
@@ -110,7 +110,7 @@ async function start(agent, to, ctx) {
     return false;
   };
   try {
-    p.tab = new Tab(await (engine || chrome)({ port: p.gate.port, id: agent.id }), { allow, short });
+    p.tab = new Tab(await (engine || chrome)({ port: p.gate.port, id: agent.id }), { allow, short, sent: (url) => /^(http|ws)/.test(url) && p.sent.add(spot(url).key) });
     await p.tab.start(p.gate.pass);
   } catch (err) {
     shut(agent.id);
@@ -118,6 +118,8 @@ async function start(agent, to, ctx) {
   }
   return p;
 }
+
+const from = (p, list) => [...list].filter(([key]) => p.sent.has(key));
 
 async function soft(p, key, url, reason) {
   const { ctx } = p;
@@ -133,12 +135,12 @@ async function load(p, to) {
     p.gate.failed.clear();
     const bad = await p.tab.goto(to.url);
     if (p.ctx.signal.aborted) throw new Error("Stopped.");
-    const news = [...p.gate.stopped].filter(([key]) => !p.no.has(key)).slice(0, ASKS - p.asked);
+    const news = from(p, p.gate.stopped).filter(([key]) => !p.no.has(key)).slice(0, ASKS - p.asked);
     let more = false;
     for (const [key, url] of news) {
       p.asked++;
-      const from = p.tab.failed.find((r) => spot(r.url).key === key)?.url || url;
-      if (!(await soft(p, key, from, `${line(p.name)} loads things from there.`))) break;
+      const at = p.tab.failed.find((r) => spot(r.url).key === key)?.url || url;
+      if (!(await soft(p, key, at, `${line(p.name)} loads things from there.`))) break;
       more = true;
     }
     if (more) continue;
@@ -179,6 +181,7 @@ function trouble(p, { lines, notes, broken }, page, steps) {
   const { tab, agent } = p;
   const out = [];
   const add = (head, list, most = 10) => list.length && out.push(`${head}\n${quote(list.slice(0, most).map((s) => cut(s.replace(/\n/g, "\n  "), 500)).join("\n"))}${list.length > most ? `\n(${list.length - most} more)` : ""}`);
+  const [stopped, lost] = [from(p, p.gate.stopped), from(p, p.gate.failed)];
   const own = (r) => p.gate.stopped.has(spot(r.url).key) || p.gate.failed.has(spot(r.url).key);
   const cors = (e) => /^Access to .* at '(https?:[^']+)'/.exec(e.text)?.[1];
   const errors = tab.errors.filter((e) => !(cors(e) && own({ url: cors(e) })));
@@ -190,16 +193,16 @@ function trouble(p, { lines, notes, broken }, page, steps) {
     const near = p.group === "folder" && r.why === "404" && spot(r.url).folder && nearby(agent.folder, `./${tab.short(r.url)}`, rules.shut(agent));
     return near ? `, but there's a ${near} next to it` : "";
   };
-  add("Didn't load:", [...new Set([...failed.map((r) => `${r.method === "GET" ? "" : `${r.method} `}${tab.short(r.url)}: ${r.why}${hint(r)}`), ...[...p.gate.failed].map(([key, why]) => `${key}: ${why}`)])]);
-  add("Kept from loading:", [...p.gate.stopped.keys()].map((key) => `${key}: ${p.no.get(key) || "the user hasn't allowed it. Open the page again to ask them"}`));
-  const lost = broken.filter((src) => !/^https?:/.test(src) || (!own({ url: src }) && !failed.some((r) => r.url === src)));
-  const all = [...notes, ...lost.map((src) => `This picture didn't load: ${tab.short(src).slice(0, 100)}`)];
+  add("Didn't load:", [...new Set([...failed.map((r) => `${r.method === "GET" ? "" : `${r.method} `}${tab.short(r.url)}: ${r.why}${hint(r)}`), ...lost.map(([key, why]) => `${key}: ${why}`)])]);
+  add("Kept from loading:", stopped.map(([key]) => `${key}: ${p.no.get(key) || "the user hasn't allowed it. Open the page again to ask them"}`));
+  const blank = broken.filter((src) => !/^https?:/.test(src) || (!own({ url: src }) && !failed.some((r) => r.url === src)));
+  const all = [...notes, ...blank.map((src) => `This picture didn't load: ${tab.short(src).slice(0, 100)}`)];
   add("Looks wrong:", all.filter((n) => !p.told.has(n)));
   p.told = new Set(all);
   if (tab.slow) out.push(`It was still waiting for ${line(tab.short(tab.slow))}.`);
   if (tab.said.length) out.push(tab.said.map(line).join("\n"));
   add("Its console:", tab.logs.slice(-5), 5);
-  const bad = errors.filter((e) => !e.text.startsWith("Warning: ")).length + failed.length + p.gate.failed.size + p.gate.stopped.size;
+  const bad = errors.filter((e) => !e.text.startsWith("Warning: ")).length + failed.length + lost.length + stopped.length;
   const idle = page && !steps.length && lines.some((l) => /\[\d+\]/.test(l));
   return { out: out.length ? out.join("\n") : idle ? "No errors from opening it. Nothing was clicked or typed yet, so use do to try what it's for." : "No errors.", bad };
 }

@@ -34,8 +34,8 @@ function said(args) {
 const chatter = /^\[(vite|HMR|Fast Refresh)\]|React DevTools/;
 
 export class Tab {
-  constructor(line, { allow, short }) {
-    Object.assign(this, { line, allow, short, busy: new Map(), errors: [], logs: [], failed: [], said: [], scripts: new Map(), hold: 0, x: 0, y: 0 });
+  constructor(line, { allow, short, sent }) {
+    Object.assign(this, { line, allow, short, sent, busy: new Map(), errors: [], logs: [], failed: [], said: [], scripts: new Map(), hold: 0, x: 0, y: 0 });
     line.on((method, p) => this.got(method, p));
   }
 
@@ -72,6 +72,7 @@ export class Tab {
       if (this.said.length < 5) this.said.push(`The page showed ${p.type === "beforeunload" ? "a leave page question" : `${p.type === "alert" ? "an alert" : `a ${p.type} box`} saying "${p.message.slice(0, 200)}"`} and mun pressed OK.`);
       return this.quiet("Page.handleJavaScriptDialog", { accept: true, ...(p.type === "prompt" && { promptText: p.defaultPrompt }) });
     }
+    if (method === "Network.requestWillBeSent" || method === "Network.webSocketCreated") this.sent(p.request?.url || p.url);
     if (method === "Network.requestWillBeSent" && !["EventSource", "Ping", "WebSocket"].includes(p.type) && /^https?:/.test(p.request.url)) this.busy.set(p.requestId, { url: p.request.url, method: p.request.method, frame: p.frameId, page: p.type === "Document" });
     if (method === "Page.frameDetached") for (const [id, r] of this.busy) if (r.page && r.frame === p.frameId) this.busy.delete(id);
     if (method === "Network.responseReceived" && p.response.status >= 400 && !Object.keys(p.response.headers).some((k) => k.toLowerCase() === "x-mun")) this.fail(p.requestId, String(p.response.status));
