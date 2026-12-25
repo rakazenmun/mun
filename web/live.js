@@ -1,0 +1,361 @@
+import { askLine } from "./asks.js";
+import * as lines from "./lines.js";
+import { app, api, names, agentById, raceNow, inHere, cloud, here } from "./state.js";
+import { $, words, pill, doing, controls, spentLine, found, plain } from "./text.js";
+import { toast, render, say, main, rerender, sheet, atEnd, scrollEnd } from "./draw.js";
+import { showRequest } from "./sheet.js";
+import { boxHtml, setting, boxBar } from "./box.js";
+import { screenCtl, screenNote, paintScreen, retryScreen } from "./screen.js";
+import { paintDemo, fillStarter } from "./demo.js";
+import { born, paintOffers, saidHtml, loadRules, loadGuide, rulesHtml } from "./pages/rules.js";
+import { missed } from "./events.js";
+import { plug, loadPlugins } from "./plug.js";
+import { loadChanges, loadBranch } from "./pages/changes.js";
+import { triggersHtml, schedulesHtml } from "./sheets/schedule.js";
+import { loadGit } from "./sheets/pr.js";
+import { showSpend } from "./sheets/spend.js";
+import { offersHere, paintCmp, paintBusy, cmpHtml, chatHtml, showChat } from "./pages/chat.js";
+import { paintGoal, feedLive, refreshFiles, notesHtml, loadLive } from "./pages/agent.js";
+import { logHtml } from "./pages/log.js";
+import { debateLive, debateNow, paintDebate } from "./pages/debate.js";
+import { laneWords, testWords, paintRace, lanePill, laneNums, laneSpend, raceLive } from "./pages/race.js";
+import { loadScores } from "./pages/scores.js";
+import { usageLine } from "./pages/keys.js";
+import { loadOllama, runtimeHtml } from "./pages/local.js";
+import { appNote } from "./sheets/agent.js";
+import { backTo } from "./sheets/key.js";
+import { paintShelf } from "./pages/plugins.js";
+import { mcpHtml, bridgeHtml } from "./pages/settings.js";
+import { routeHtml } from "./pages/router.js";
+import { paintBoxLog } from "./pages/boxlog.js";
+import { side } from "./side.js";
+import { dashSoon } from "./render.js";
+
+const LOGS = 3000;
+
+function trim(list, box) {
+  if (list.length > LOGS) list.shift();
+  while (box.children.length > LOGS) box.lastChild.remove();
+}
+
+export function onEvent(p) {
+  for (const h of [...plug.hears]) if (h.op === p.op || h.op === "*") try {
+    h.fn(p);
+  } catch {}
+  if (p.op === "toast") return toast(p.text);
+  if (p.op === "plugins") {
+    app.plugins = p.plugins;
+    return api("GET", "/api/state").then(async (s) => {
+      Object.assign(names, s.names);
+      app.providers = s.providers;
+      await loadPlugins();
+      paintShelf();
+      if (["settings", "dashboard"].includes(app.view) || /^(p\/|agent\/\w+$)/.test(app.view || "")) render();
+    });
+  }
+  if (p.op === "rules") {
+    const news = p.offers.filter((o) => o.state === "open" && !app.offers.some((x) => x.id === o.id));
+    Object.assign(app, { rules: p.rules, offers: p.offers });
+    for (const o of news.filter((o) => offersHere().includes(o))) {
+      born.set(o.id, Date.now());
+      say(`${agentById(o.agentId).name} has a rule for you: ${o.text}`);
+    }
+    paintOffers(news.filter((o) => offersHere().includes(o)));
+    const box = document.getElementById("said");
+    if (box) box.innerHTML = saidHtml(app.live?.id || app.view.split("/")[1]);
+    if (app.view === "rules") loadRules().catch(() => {});
+    dashSoon();
+    return side();
+  }
+  if (p.op === "race") {
+    const old = raceNow();
+    app.races = app.races.filter((x) => x.id !== p.race.id).concat(p.race).sort((a, b) => a.at - b.at);
+    if (inHere(p.race)) p.race.lanes.forEach((l, i) => {
+      const was = old?.id === p.race.id && old.lanes[i].state;
+      if (p.race.status === "open" && was === "running" && l.state !== was) say(`${l.name}: ${laneWords[l.state]}`);
+      const ran = old?.id === p.race.id && old.lanes[i].test?.state;
+      if (p.race.status === "open" && ran === "running" && l.test?.how) say(`${l.name}'s test: ${testWords[l.test.state]}`);
+    });
+    paintRace(old);
+    dashSoon();
+    return side();
+  }
+  if (p.op === "scores") return app.view === "scores" && loadScores().catch(() => {});
+  if (p.op === "agent" && p.agent.race) {
+    const r = app.races.find((r) => r.id === p.agent.race);
+    const i = r?.status === "open" ? r.lanes.findIndex((l) => l.id === p.agent.id) : -1;
+    if (i < 0) return;
+    const l = r.lanes[i];
+    const on = p.agent.status === "working" && !p.agent.line;
+    if (on && !l.since) l.since = Date.now();
+    if (!on && l.since) Object.assign(l, { ms: l.ms + Date.now() - l.since, since: 0 });
+    Object.assign(l, { spent: p.agent.spent, now: { status: p.agent.status, line: p.agent.line, until: p.agent.until } });
+    const box = app.view === "race" && raceNow() === r && !app.newRace && $(`.lane[data-lane="${i}"]`, main);
+    if (!box) return;
+    $(".lane-pill", box).innerHTML = lanePill(l);
+    $(".lane-nums", box).innerHTML = laneNums(l);
+    return;
+  }
+  if (p.op === "agent") {
+    const i = app.agents.findIndex((a) => a.id === p.agent.id);
+    if (["error", "budget", "limit"].includes(p.agent.status) && app.agents[i]?.status !== p.agent.status) say(`${p.agent.name}: ${words[p.agent.status]}`);
+    if (i < 0) app.agents.push(p.agent);
+    else app.agents[i] = p.agent;
+    if (app.view === "agent/" + p.agent.id) {
+      const box = document.getElementById("live-pill");
+      if (box) box.innerHTML = pill(doing(p.agent), p.agent.until);
+      const ctl = $(`[data-ctl="${p.agent.id}"]`, main);
+      if (ctl) ctl.innerHTML = controls(p.agent);
+      const sc = main.querySelectorAll(".screen-ctl");
+      if (sc.length) {
+        for (const el of sc) el.innerHTML = screenCtl(p.agent);
+        $(".screen", main).classList.toggle("held", p.agent.held);
+        document.getElementById("screen-note").innerHTML = screenNote(p.agent);
+      }
+    }
+    paintCmp();
+    paintBusy();
+    return rerender();
+  }
+  if (p.op === "usage") {
+    const k = app.keys.find((x) => x.id === p.keyId);
+    if (!k) return;
+    k.usage = p.usage;
+    const el = $(`[data-usage="${k.id}"]`, main);
+    if (el) el.textContent = usageLine(k);
+    return;
+  }
+  if (p.op === "signin") {
+    if (p.error) return toast(`ChatGPT sign-in didn't finish: ${p.error}`);
+    refresh().then(() => {
+      const next = p.key.plan && backTo();
+      render();
+      if (next) next(p.key.id);
+    });
+    return toast(p.key.plan ? `Signed in to ChatGPT as ${p.key.label}` : "Signed in, but plan usage wasn't shared");
+  }
+  if (p.op === "clis") {
+    const had = cloud().length;
+    app.clis = p.clis;
+    appNote($('select[name="keyId"]', sheet)?.value);
+    if (app.view === "keys" || (app.view === "agents" && !here("agents").length && cloud().length !== had)) render();
+    return;
+  }
+  if (p.op === "budget") return toast(p.text);
+  if (p.op === "spend") {
+    const a = agentById(p.agentId);
+    if (!a) return laneSpend(p);
+    a.spent = p.spend.total;
+    const el = $(`[data-spent="${a.id}"]`, main);
+    if (el) el.textContent = spentLine(a);
+    if (app.view === "agent/" + a.id) showSpend(a, p.spend);
+    return dashSoon();
+  }
+  if (p.op === "demo") {
+    app.demo = p.demo?.status === "ready" ? null : p.demo;
+    paintDemo();
+    if (p.demo?.status !== "ready") return;
+    app.starter = p.demo.project;
+    fillStarter();
+    return toast("The demo team is ready");
+  }
+  if (p.op === "pull") {
+    app.pulls[`${p.keyId} ${p.model}`] = p;
+    if (p.keyId === "local" && p.model === app.demo?.model) paintDemo();
+    if (p.error) toast(p.error);
+    if (app.view === "keys" || app.view === "local") loadOllama(p.keyId);
+    return;
+  }
+  if (p.op === "boxlog") {
+    if (app.view !== "boxlog" || !app.boxlog) return;
+    app.boxlog.push(p.entry);
+    if (app.boxlog.length > 400) app.boxlog.shift();
+    return paintBoxLog();
+  }
+  if (p.op === "box") {
+    app.box = p.box;
+    const row = document.getElementById("box");
+    if (row) row.innerHTML = boxHtml();
+    for (const w of document.querySelectorAll(".box-wait")) w.innerHTML = setting(p.box) ? boxBar(p.box) : "";
+    paintScreen();
+    dashSoon();
+    if (p.box.status === "ready") retryScreen();
+    return;
+  }
+  if (p.op === "local") {
+    const was = app.local.status;
+    app.local = p.local;
+    const box = document.getElementById("runtime");
+    if (box) box.innerHTML = runtimeHtml();
+    if (app.view === "local" && was !== p.local.status && ["running", "outside"].includes(p.local.status)) loadOllama("local");
+    if (app.demo) paintDemo();
+    return;
+  }
+  if (p.op === "routing") {
+    if (p.project !== app.project) return;
+    app.routing[p.on ? "add" : "delete"](p.id);
+    return paintBusy();
+  }
+  if (p.op === "route") {
+    if (!app.routes) return;
+    app.routes.push(p.entry);
+    const box = document.getElementById("routes");
+    if (!box) return;
+    if (app.routes.length === 1) box.innerHTML = "";
+    box.insertAdjacentHTML("afterbegin", routeHtml(p.entry));
+    trim(app.routes, box);
+    return;
+  }
+  if (p.op === "goal") {
+    app.goals = app.goals.filter((g) => g.agentId !== p.goal.agentId).concat(p.goal);
+    return paintGoal(p.goal);
+  }
+  if (p.op === "removed") {
+    app.agents = app.agents.filter((a) => a.id !== p.agentId);
+    app.goals = app.goals.filter((g) => g.agentId !== p.agentId);
+    paintBusy();
+    return app.view === "agent/" + p.agentId ? (location.hash = "#/agents") : rerender();
+  }
+  if (p.op === "event" || p.op === "delta") {
+    missed?.push(p);
+    if (app.view === "debate") return debateLive(p);
+    if (app.view === "race") return raceLive(p);
+    return feedLive(p);
+  }
+  if (p.op === "log") {
+    if (app.view !== `agent/${p.agentId}/log` || !app.logs) return;
+    app.logs.push(p.entry);
+    if (!found(p.entry, app.find)) return;
+    const box = document.getElementById("log");
+    if (!box.querySelector(".logrow")) box.innerHTML = "";
+    box.insertAdjacentHTML("afterbegin", logHtml(p.entry));
+    trim(app.logs, box);
+    return;
+  }
+  if (p.op === "comments") return lines.hear(p);
+  if (p.op === "changes") {
+    lines.stale(p.agentId);
+    if (app.view === `agent/${p.agentId}` || app.view === `agent/${p.agentId}/changes`) loadChanges(p.agentId);
+    return;
+  }
+  if (p.op === "files") {
+    if (app.live?.id === p.agentId) refreshFiles(p.agentId);
+    return;
+  }
+  if (p.op === "pr") {
+    if (app.live?.id !== p.agentId) toast(`${p.name}'s pull request: ${p.text}`);
+    return;
+  }
+  if (p.op === "git") {
+    if (app.view === `agent/${p.agentId}/branch`) loadBranch(p.agentId).catch((e) => toast(e.message));
+    if (app.live?.id === p.agentId) loadGit(p.agentId);
+    return;
+  }
+  if (p.op === "mcp") {
+    app.mcp = p.servers;
+    const box = document.getElementById("mcp");
+    if (box) box.innerHTML = mcpHtml();
+    return;
+  }
+  if (p.op === "bridge") {
+    app.bridge = p.bridge;
+    const box = document.getElementById("bridge");
+    if (box) box.innerHTML = bridgeHtml();
+    return;
+  }
+  if (p.op === "triggers") {
+    if (app.live?.id === p.agentId) document.getElementById("triggers").innerHTML = triggersHtml(p.triggers);
+    return;
+  }
+  if (p.op === "schedules") {
+    if (app.live?.id === p.agentId) document.getElementById("schedules").innerHTML = schedulesHtml(p.schedules);
+    return;
+  }
+  if (p.op === "guide") {
+    if (app.live) loadGuide(app.live.id).catch(() => {});
+    if (app.view === "rules") loadRules().catch(() => {});
+    return;
+  }
+  if (p.op === "memory") {
+    if (app.live?.id === p.agentId) document.getElementById("notes").innerHTML = notesHtml(p.notes);
+    return;
+  }
+  if (p.op === "cleared") {
+    if (app.live?.id === p.agentId) loadLive(p.agentId);
+    return;
+  }
+  if (p.op === "task" || p.op === "task-removed") {
+    app.tasks = app.tasks.filter((t) => t.id !== (p.task?.id || p.id));
+    if (p.task) app.tasks.push(p.task);
+    if (app.view === "tasks") render();
+    else side();
+    return;
+  }
+  if (p.op === "chat") {
+    if (app.chat.some((m) => m.id === p.msg.id)) return;
+    app.chat.push(p.msg);
+    if (p.msg.from !== "user" && ["user", "everyone"].includes(p.msg.to) && inHere(p.msg)) say(`${p.msg.from}: ${plain(p.msg.text).slice(0, 300)}`);
+    const id = p.msg.project || "main";
+    if (p.msg.from === "user" && app.seen[id] !== undefined) app.seen[id]++;
+    const grid = p.msg.re && document.querySelector(`#room .cmp[data-cmp="${p.msg.re}"]`);
+    const stick = app.view === "chat" && (atEnd() || p.msg.from === "user");
+    if (app.view === "chat" && grid) {
+      grid.outerHTML = cmpHtml(app.chat.find((x) => x.id === p.msg.re));
+      scrollEnd(stick);
+    } else if (app.view === "chat" && inHere(p.msg) && found([p.msg.from, p.msg.to, p.msg.text], app.find)) {
+      const room = document.getElementById("room");
+      const chat = here("chat").length;
+      if (room.querySelector(".empty")) room.innerHTML = "";
+      room.insertAdjacentHTML("beforeend", chatHtml(p.msg));
+      if (stick && room.children.length > app.rows + 100) showChat();
+      app.seen[app.project] = chat;
+      scrollEnd(stick);
+    }
+    dashSoon();
+    return side();
+  }
+  if (p.op === "debate") {
+    const d = debateNow();
+    const turn = d?.id === p.debate.id && d.turn !== p.debate.turn;
+    app.debates = app.debates.filter((x) => x.id !== p.debate.id).concat(p.debate);
+    if (app.view !== "debate" || !inHere(p.debate)) return;
+    if (turn || !d || d.status !== p.debate.status) app.dlive = {};
+    if (!d || d.status !== p.debate.status) return render();
+    return paintDebate();
+  }
+  if (p.op === "projects") {
+    const moved = p.project !== app.project;
+    Object.assign(app, { projects: p.projects, project: p.project });
+    if (moved) app.routing.clear();
+    return moved ? render() : rerender();
+  }
+  if (p.op === "request") {
+    if (app.requests.some((r) => r.id === p.request.id)) return;
+    app.requests.push(p.request);
+    if (!sheet.hidden) say(`${p.request.agent} ${askLine(p.request)}`, true);
+    showRequest();
+    return rerender();
+  }
+  if (p.op === "answered") {
+    app.requests = app.requests.filter((r) => r.id !== p.id);
+    showRequest();
+    if (app.live) api("GET", `/api/agents/${app.live.id}/files`).then((d) => {
+      const box = document.getElementById("rules");
+      if (app.live && box) box.innerHTML = rulesHtml(d.rules);
+    });
+    if (app.view === "rules") loadRules().catch(() => {});
+    return rerender();
+  }
+}
+
+export const pile = [];
+export let loads = 0;
+
+export async function refresh() {
+  loads++;
+  try {
+    Object.assign(app, await api("GET", "/api/state"));
+  } finally {
+    if (!--loads) pile.splice(0).forEach(onEvent);
+  }
+}
