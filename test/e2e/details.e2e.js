@@ -207,6 +207,15 @@ test("a double click makes one task", async () => {
   assert.equal(now.tasks.filter((t) => t.title === "Only once").length, 1);
 });
 
+test("the dashboard shows a message that went to every agent", async () => {
+  mock.queue.anthropic.push([{ text: "Hi." }], [{ text: "Hi." }]);
+  await call("POST", "/api/chat", { to: "everyone", text: "Say hi, all of you", all: true });
+  await go("#/dashboard");
+  await page.locator("#dash-chat .msg", { hasText: "Say hi, all of you" }).waitFor();
+  assert.equal(await page.locator("#dash-chat .cmp").count(), 1);
+  await until(async () => (await call("GET", "/api/state")).agents.every((a) => a.status === "idle"));
+});
+
 test("the page threw no errors", () => {
   assert.deepEqual(errors, []);
 });

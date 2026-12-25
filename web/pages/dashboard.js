@@ -91,5 +91,5 @@ export function paintDash() {
   $("#dash-agents", main).innerHTML = list.length ? list.map(dashAgent).join("") : `<div class="row muted">No agents yet.</div>`;
   dashScreens();
   const chat = here("chat").slice(-8);
-  $("#dash-chat", main).innerHTML = chat.length ? chat.map(chatHtml).join("") : `<div class="muted">No messages yet.</div>`;
+  $("#dash-chat", main).innerHTML = chat.length ? chat.map((m) => chatHtml(m)).join("") : `<div class="muted">No messages yet.</div>`;
 }
