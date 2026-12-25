@@ -3,7 +3,7 @@ import * as store from "./store.js";
 import * as agents from "./agent.js";
 import * as broker from "./broker.js";
 import { bus, send, clean } from "./bus.js";
-import { unhide } from "../web/asks.js";
+import { unhide, guideNotes } from "../web/asks.js";
 
 const tgApi = () => process.env.MUN_TELEGRAM_API || "https://api.telegram.org";
 const dcApi = () => process.env.MUN_DISCORD_API || "https://discord.com/api/v10";
@@ -35,11 +35,13 @@ export function view() {
 // words
 const unseen = "That ask got cut off here, so you can only allow it in mun.";
 const words = { once: "Allowed once", always: "Allowed always", deny: "Denied" };
-const said = (req, choice) => (req?.kind === "plan" ? (choice === "deny" ? "Not yet" : "Go ahead") : words[choice]);
+const guided = { once: "Allowed", deny: "Not used", off: "Turned off" };
+const said = (req, choice) => (req?.kind === "plan" ? (choice === "deny" ? "Not yet" : "Go ahead") : (req?.guide ? guided : words)[choice]);
 
 function askText(req) {
   const r = unhide(req);
   if (r.kind === "plan") return `${r.agent} has a plan and waits for you:\n\n${r.detail}\n\nReply to this message with go ahead or not yet. You can say what to change after not yet.`;
+  if (r.guide) return `${r.agent} wants to follow ${r.target} in ${r.guide.at}.${guideNotes(r).map((l) => ` ${l}`).join("")}\n\n${r.detail}\n\nReply to this message with allow or deny.`;
   const what = {
     web: `wants to reach ${r.target}${r.detail ? `:\n${r.detail}` : ""}`,
     command: r.test ? `has a copy ready to test:\n${r.target}${r.detail ? `\n\n${r.detail}` : ""}` : `wants to run a command${r.act ? " on this computer, because its box is still setting up" : ""}:\n${r.target}`,
@@ -100,6 +102,7 @@ export function handle(text, ref, kind) {
     if (!req) return "That ask already ended.";
     if (req.kind === "plan" && choice === "always") return "Plans take go ahead or not yet.";
     if (choice !== "deny" && partial(req, kind)) return unseen;
+    if (req.guide && choice === "always") return "This takes allow or deny.";
     if (req.rule && choice === "always") return "Your rule says to ask each time, so this takes allow or deny.";
     broker.answer(req.id, choice, why);
     return `${said(req, choice)}: ${req.agent}.${why ? " It got your reason." : ""}`;
@@ -193,7 +196,7 @@ const telegram = {
   },
   async say(c, text, req) {
     const body = { chat_id: c.chat, text: req ? asked(req, "telegram") : clean(text).slice(0, 4000) };
-    if (req) body.reply_markup = { inline_keyboard: [partial(req, "telegram") ? [{ text: "Deny", callback_data: `${req.id}:deny` }] : req.kind === "plan" ? [{ text: "Go Ahead", callback_data: `${req.id}:once` }, { text: "Not Yet", callback_data: `${req.id}:deny` }] : [{ text: "Allow Once", callback_data: `${req.id}:once` }, ...(req.rule ? [] : [{ text: "Always", callback_data: `${req.id}:always` }]), { text: "Deny", callback_data: `${req.id}:deny` }]] };
+    if (req) body.reply_markup = { inline_keyboard: [partial(req, "telegram") ? [{ text: "Deny", callback_data: `${req.id}:deny` }] : req.kind === "plan" ? [{ text: "Go Ahead", callback_data: `${req.id}:once` }, { text: "Not Yet", callback_data: `${req.id}:deny` }] : [{ text: "Allow Once", callback_data: `${req.id}:once` }, ...(req.rule || req.guide ? [] : [{ text: "Always", callback_data: `${req.id}:always` }]), { text: "Deny", callback_data: `${req.id}:deny` }]] };
     const sent = await tg(c, "sendMessage", body);
     return sent.message_id;
   },
