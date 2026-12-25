@@ -271,3 +271,14 @@ test("Retry on an old error leaves a finished chat alone", async () => {
   await sleep(100);
   assert.equal(sent("Finisher").length, before);
 });
+
+const free = await api("POST", "/api/keys", { provider: "ollama", label: "free", url: mock.url });
+
+test("a free model working alone isn't told about the task board", async () => {
+  const project = (await api("POST", "/api/projects", { name: "solo" })).id;
+  const r = await make("Solo", { keyId: free.id, model: "qwen3:8b", project });
+  assert.doesNotMatch(agents.systemPrompt(r), /task board|Give each assignment/);
+  await make("Duo", { keyId: free.id, model: "qwen3:8b", project });
+  assert.match(agents.systemPrompt(r), /task board/);
+  assert.match(agents.systemPrompt(r), /Give each assignment/);
+});
