@@ -1,5 +1,5 @@
 import { asking, closeAsk, focusAsk } from "./ask.js";
-import { askLine, freeLine } from "./asks.js";
+import { askLine } from "./asks.js";
 import * as lines from "./lines.js";
 import { listen } from "./report.js";
 import { accessHtml, needsHtml, shelfHtml } from "./shelf.js";
@@ -12,7 +12,7 @@ import { closeSheet, openSheet, label, showRequest, copy, showErr } from "./shee
 import { boxHtml, setting, boxBar } from "./box.js";
 import { shown, screenState, paintScreen, screenCtl, screenNote, retryScreen, leaveFull } from "./screen.js";
 import { fit, tray, ment, showMention, pickMention, hideMention, attach } from "./composer.js";
-import { demoOffer, setup, paintDemo, fillStarter, loading } from "./demo.js";
+import { demoOffer, paintDemo, fillStarter, loading } from "./demo.js";
 import { ruleSheet, rulesPage, loadRules, born, paintOffers, saidHtml, loadGuide, rulesHtml, rulePart, fresh, takeOffer, sure } from "./pages/rules.js";
 import { missed } from "./events.js";
 import { plug, plugPage, paintPanels, loadPlugins, theme } from "./plug.js";
@@ -32,8 +32,9 @@ import { raceWaits, racePage, loadRace, laneWords, testWords, paintRace, lanePil
 import { scoresPage, loadScores } from "./pages/scores.js";
 import { keysPage, usageLine } from "./pages/keys.js";
 import { loadOllama, localPage, graniteBanner, runtimeHtml } from "./pages/local.js";
-import { agentSheet, starters, loadModels, appNote, paintExtra } from "./sheets/agent.js";
+import { agentSheet, starters, appNote, paintExtra, loadModels } from "./sheets/agent.js";
 import { issueSheet, issueForm, issueLook } from "./sheets/issue.js";
+import { importSheet, exportTeam, teamSheet, teamModel, showNeeds, teamNeeds } from "./sheets/team.js";
 
 const LOGS = 3000;
 
@@ -137,15 +138,6 @@ function palItems() {
   out.push({ label: "Report a Problem", hint: "Action", report: true, run: () => {} });
   for (const c of plug.commands) out.push({ label: c.title, hint: c.hint || c.name, run: c.run });
   return out;
-}
-
-async function exportTeam() {
-  const t = await api("GET", `/api/projects/${app.project}/team`);
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(t, null, 2)], { type: "application/json" }));
-  a.download = `${t.name}.mun`;
-  a.click();
-  URL.revokeObjectURL(a.href);
 }
 
 function openSettings(h) {
@@ -432,79 +424,6 @@ function plugSetSheet(p) {
     <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Save</button></div>
   </form>`);
-}
-
-// teams
-function teamKey(t) {
-  const count = (k) => t.agents.filter((a) => a.provider === k.provider).length;
-  return app.keys.slice().sort((a, b) => count(b) - count(a))[0] || app.keys[0];
-}
-
-function roleHtml(a) {
-  const [first, ...rest] = a.role.trim().split("\n");
-  return `<div class="muted small">${esc(first)}</div>${rest.length ? `<details class="role small"><summary ${aria(`Show more of ${a.name}'s role`)}>Show more</summary><div class="muted">${esc(rest.join("\n").trim())}</div></details>` : ""}`;
-}
-
-const free = (a) => [...(a.full ? [["Run any command and reach any file or site on this computer"]] : []), ...a.allow.map(freeLine)];
-
-function freeHtml(a) {
-  if (!free(a).length) return "";
-  return `<div class="free small"><b>Can do without asking</b><ul>${free(a).map(([what, target]) => `<li>${esc(what)}${target ? ` <span class="mono">${esc(target)}</span>` : ""}</li>`).join("")}</ul></div>`;
-}
-
-function teamSheet(t, keyId) {
-  app.team = t;
-  const key = app.keys.find((k) => k.id === keyId) || teamKey(t);
-  openSheet(`<h2>${esc(t.name)}</h2><p>${esc(t.about || `${t.agents.length} agents`)}</p>
-  <form data-form="team">
-    <div class="list">${t.agents.map((a) => `<div class="row"><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span>${a.lead ? ` <span class="tag">Lead</span>` : ""}${a.plan ? ` <span class="tag">Plan first</span>` : ""}${a.full ? ` <span class="tag danger">Full access</span>` : ""}${roleHtml(a)}${freeHtml(a)}</span></div>`).join("")}</div>
-    ${t.agents.some((a) => free(a).length) ? `<div class="hint danger">Only add this team if you trust who made it.</div>` : ""}
-    <label>API key</label><select name="keyId">${app.keys.map((k) => `<option value="${k.id}" ${k.id === key.id ? "selected" : ""}>${keyName(k)}</option>`).join("")}</select>
-    <div class="hint">${keyLinks()}</div>
-    <div class="team-model"><label>Model</label><input name="model" list="models" autocomplete="off" placeholder="Loading models…"><datalist id="models"></datalist>
-    <div class="hint">For the agents made for another provider. The rest keep their own model.</div></div>
-    <div class="hint">${here("agents").length ? "The team goes in a new project." : `The team goes in ${esc(projectName())}.`} No keys are in a team file.</div>
-    <div class="hint" id="team-needs" hidden></div>
-    <div class="err" role="alert" hidden></div>
-    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue" id="team-add">Add Team</button></div>
-  </form>`, { plain: true });
-  teamModel(key.id);
-}
-
-async function teamNeeds(keyId, model) {
-  const key = app.keys.find((k) => k.id === keyId);
-  if (key?.provider !== "ollama") return [];
-  const { models } = await api("GET", `/api/keys/${keyId}/models`).catch(() => ({ models: [] }));
-  const want = new Set(app.team.agents.map((a) => (a.provider === key.provider ? a.model : model)).filter(Boolean));
-  return [...want].filter((m) => !models.includes(m));
-}
-
-async function showNeeds(keyId) {
-  const box = document.getElementById("team-needs");
-  const add = document.getElementById("team-add");
-  if (!box) return;
-  const need = await teamNeeds(keyId, $('input[name="model"]', sheet)?.value.trim());
-  if ($('select[name="keyId"]', sheet)?.value !== keyId) return;
-  const size = need.reduce((n, m) => n + (app.settings.models.find((x) => x.tag === m)?.size || 0), 0);
-  const more = app.keys.find((k) => k.id === keyId)?.local ? setup() : 0;
-  box.hidden = !need.length;
-  box.textContent = need.length ? `Needs ${need.join(" and ")} on this computer${size ? `, about ${gbs(size + more)}${more ? " with Ollama" : ""}` : ""}. The download starts when you add the team.` : "";
-  add.textContent = need.length ? "Add Team and Download" : "Add Team";
-}
-
-function teamModel(keyId) {
-  const key = app.keys.find((k) => k.id === keyId);
-  const box = $(".team-model", sheet);
-  box.hidden = app.team.agents.every((a) => a.provider === key.provider);
-  $('input[name="model"]', sheet).value = (starters[key.provider] || [])[0] || "";
-  if (!box.hidden) loadModels(keyId);
-  showNeeds(keyId);
-}
-
-function importSheet() {
-  openSheet(`<h2>Import a Team</h2><p>Pick a .mun file someone shared with you. You see its agents before anything is added.</p>
-  <form data-form="import"><input type="file" name="file" accept=".mun,application/json" aria-label="Team file"><div class="err" role="alert" hidden></div>
-    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button></div></form>`);
 }
 
 function mcpSheet() {
