@@ -1,15 +1,16 @@
 import * as lines from "./lines.js";
 import { token, api, app, names } from "./state.js";
-import { $, span, since, long, esc } from "./text.js";
+import { $, span, since, esc } from "./text.js";
 import { toast, main, atEnd, render } from "./draw.js";
 import { showRequest } from "./sheet.js";
-import { fit, tray, pickMention, showMention, hideMention, attach } from "./composer.js";
+import { fit, tray } from "./composer.js";
 import { loadPlugins } from "./plug.js";
 import { loads, pile, onEvent } from "./live.js";
 import "./input/click.js";
 import "./input/keyboard.js";
 import "./input/change.js";
 import "./input/submit.js";
+import "./input/composer.js";
 
 function connect(on) {
   return new Promise((ok, fail) => {
@@ -84,32 +85,6 @@ setInterval(() => {
   }
 }, 1000);
 
-document.addEventListener("mousedown", (ev) => {
-  const row = ev.target.closest(".mention-row");
-  if (!row) return;
-  ev.preventDefault();
-  pickMention(Number(row.dataset.mention));
-});
-document.addEventListener("click", (ev) => ev.target.matches?.(".composer textarea") && showMention(ev.target, true));
-document.addEventListener("keyup", (ev) => ["ArrowLeft", "ArrowRight", "Home", "End"].includes(ev.key) && ev.target.matches?.(".composer textarea") && showMention(ev.target, true));
-document.addEventListener("focusout", (ev) => ev.target.matches?.(".composer textarea") && hideMention(ev.target.form));
-
-addEventListener("resize", () => fit());
-new ResizeObserver(() => document.body.style.setProperty("--bar", `${main.offsetWidth - main.clientWidth}px`)).observe(main);
-
-document.addEventListener("paste", (ev) => {
-  if (!ev.target.matches(".composer textarea")) return;
-  if (ev.clipboardData.files.length) {
-    ev.preventDefault();
-    return attach(ev.target.form, [...ev.clipboardData.files]);
-  }
-  const text = ev.clipboardData.getData("text");
-  if (!long(text)) return;
-  ev.preventDefault();
-  app.tray.push({ kind: "paste", text });
-  $(".tray", ev.target.form).innerHTML = tray();
-});
-
 const screenAt = (ev) => {
   const img = ev.target.closest(".screen.held img");
   if (!img) return null;
@@ -140,25 +115,6 @@ document.addEventListener("keydown", (ev) => {
   if (ev.key.length === 1 && !/^\w$/.test(ev.key)) k = `0x${ev.key.codePointAt(0).toString(16)}`;
   const mods = [ev.ctrlKey && "ctrl", ev.altKey && "alt", ev.metaKey && "super"].filter(Boolean);
   sendScreen({ type: "key", key: [...mods, k].join("+") });
-});
-
-document.addEventListener("dragover", (ev) => {
-  const form = $(".composer form", main);
-  if (!form || !ev.dataTransfer.types.includes("Files")) return;
-  ev.preventDefault();
-  form.classList.add("drop");
-});
-
-document.addEventListener("dragleave", (ev) => {
-  if (!ev.relatedTarget) $(".composer form", main)?.classList.remove("drop");
-});
-
-document.addEventListener("drop", (ev) => {
-  const form = $(".composer form", main);
-  if (!form || !ev.dataTransfer.files.length) return;
-  ev.preventDefault();
-  form.classList.remove("drop");
-  attach(form, [...ev.dataTransfer.files]);
 });
 
 window.addEventListener("hashchange", () => app.settings && render());
