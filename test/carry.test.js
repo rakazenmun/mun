@@ -208,3 +208,14 @@ test("a cheap model doesn't think when thinking is off", async () => {
   assert.equal(last.model, "claude-cheap");
   assert.equal(last.thinking.type, "disabled");
 });
+
+test("a tool call with broken JSON says so for every tool", async () => {
+  const { id, ids: [a] } = await team("Rae", "Sam");
+  const r = agents.get(a);
+  await api("PATCH", `/api/agents/${a}`, { plan: true });
+  mock.queue.by.Rae = [["remember", "show_plan", "add_task", "make_agent"].map((tool) => ({ tool, input: null })), say("Sorry.")];
+  await post(id, "Rae", "go");
+  await calm(a);
+  const out = r.events.filter((e) => e.type === "tool").map((e) => e.output);
+  assert.deepEqual(out, Array(4).fill("The tool input was not valid JSON."));
+});

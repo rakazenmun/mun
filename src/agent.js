@@ -1712,8 +1712,8 @@ export async function wake(r) {
             }
             continue;
           }
-          if (!offered.has(call.name)) {
-            const text = `There is no tool called ${call.name}.`;
+          if (!offered.has(call.name) || !call.input) {
+            const text = offered.has(call.name) ? "The tool input was not valid JSON." : `There is no tool called ${call.name}.`;
             addEvent(r, { type: "tool", name: call.name, label: "", status: "failed", output: text });
             results.push({ id: call.id, name: call.name, output: text, isError: true });
             continue;
