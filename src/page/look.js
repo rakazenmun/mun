@@ -61,7 +61,7 @@ export function look() {
     return `${el.getAttribute("role") || "button"} ${words(el)}`;
   }
 
-  const real = (el) => el.matches('a[href],button,input:not([type="hidden"]),select,textarea,summary') || roles.includes(el.getAttribute("role")) || el.hasAttribute("onclick") || (el.isContentEditable && !el.parentElement?.isContentEditable);
+  const real = (el) => Element.prototype.matches.call(el, 'a[href],button,input:not([type="hidden"]),select,textarea,summary') || roles.includes(el.getAttribute("role")) || el.hasAttribute("onclick") || (el.isContentEditable && !el.parentElement?.isContentEditable);
 
   // colors
   const rgb = (s) => {
@@ -162,6 +162,7 @@ export function look() {
 
   // looks
   const top = document.scrollingElement || document.documentElement;
+  if (!top) return { title: "", lines, notes, broken };
   const over = top.scrollWidth - innerWidth;
   if (over > 1 && !/hidden|clip/.test(getComputedStyle(document.documentElement).overflowX + (document.body ? getComputedStyle(document.body).overflowX : ""))) {
     let worst;

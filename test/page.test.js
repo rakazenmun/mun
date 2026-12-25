@@ -21,6 +21,7 @@ const hits = [];
 const site = http.createServer((req, res) => {
   hits.push(`${req.method} ${req.url}`);
   if (req.url === "/slow") return setTimeout(() => res.writeHead(200, { "content-type": "text/html" }).end("<h1>Late</h1>"), 5000);
+  if (req.url.startsWith("/to?")) return res.writeHead(302, { location: decodeURIComponent(req.url.slice(4)) }).end();
   if (req.url === "/lib.js") return res.writeHead(200, { "content-type": "text/javascript" }).end("window.lib = 'here'");
   res.writeHead(200, { "content-type": "text/html", "set-cookie": "who=me" }).end(`<h1>Site</h1><p>${req.headers.cookie || "no cookies"}</p>`);
 });
@@ -134,6 +135,34 @@ test("a never rule on a site holds for the page and what it loads", { skip }, as
   assert.equal(rules.hit(agent, { name: "view_page", input: { page: `localhost:${port}/x` } })?.how, "never");
   assert.equal(rules.hit(agent, { name: "view_page", input: { page: "a.html" } }), undefined);
   assert.deepEqual([asked, hits], [[], []]);
+});
+
+test("a never rule made while a page is open holds at once", { skip }, async () => {
+  const key = store.addKey({ provider: "ollama", label: "p", url: "http://127.0.0.1:9" });
+  const { agent, look } = make({ "a.html": page(`<img src="http://localhost:${port}/i"><button onclick="fetch('http://127.0.0.1:${port}/late')">Go</button>`) });
+  Object.assign(agent, store.addAgent({ keyId: key, name: "Una", model: "m", folder: agent.folder }));
+  await look({ page: "a.html" });
+  assert.deepEqual(hits.splice(0), ["GET /i"]);
+  rules.add({ agentId: agent.id, how: "never", text: "Use that server", kind: "site", target: `localhost:${port}` });
+  await assert.rejects(look({ do: ["click Go"] }), /No page is open/);
+  assert.match((await look({ page: "a.html", do: ["click Go"] })).output, /the user's rule keeps you out of it/);
+  assert.deepEqual(hits, []);
+});
+
+test("a page with broken source maps and addresses still opens", { skip }, async () => {
+  const map = (x) => `throw new Error("bad map");\n//# sourceMappingURL=data:application/json;base64,${Buffer.from(x).toString("base64")}\n`;
+  for (const x of ["{bad", "null", "[]", '{"version":3,"mappings":"AAAA"}', '{"version":3,"sources":[5],"names":[],"mappings":"AAAA"}']) {
+    const { look } = make({ "a.html": page(`<h1>Up</h1><img src="http://%zz/a.png"><script src="a.js"></script>`), "a.js": map(x) });
+    assert.match((await look({ page: "a.html" })).output, /> # Up\nErrors:\n> Error: bad map\n> {3}at a\.js:1:\d+/, x);
+  }
+});
+
+test("a page that goes somewhere else waits for the OK, and a no says why", { skip }, async () => {
+  const far = `http://localhost:${other.address().port}/x`;
+  const { look } = make({}, (r) => (r.detail === far ? new Promise((done) => setTimeout(done, 1000, "allow")) : "allow"));
+  assert.match((await look({ page: `localhost:${port}/to?${encodeURIComponent(far)}` })).output, /> x\n/);
+  const no = make({}, (r) => (r.detail === far ? "deny" : "allow"));
+  await assert.rejects(no.look({ page: `localhost:${port}/to?${encodeURIComponent(far)}` }), /didn't open\. The page tried to go to .*, and the user said no\./);
 });
 
 test("each agent has a browser of its own that keeps its page and forgets it when closed", { skip }, async () => {

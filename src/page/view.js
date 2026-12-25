@@ -68,14 +68,17 @@ export const boxed = (agent) => box.on() && !agent.full && ["ready", "building"]
 // asks
 export const asksFor = (agent, page) => isUrl(page) && !(boxed(agent) && spot(link(page)).own);
 
+const ruled = (agent, url) => rules.hit(agent, { name: "fetch_url", input: { url } });
+const barred = (agent, key) => ruled(agent, `http://${key}`)?.how === "never";
+
 async function may(p, key, url, ctx, reason) {
-  if (p.ok.has(key)) return true;
-  if (p.no.has(key)) return false;
-  const rule = rules.hit(p.agent, { name: "fetch_url", input: { url } });
+  const rule = ruled(p.agent, url);
   if (rule?.how === "never") {
     p.no.set(key, "the user's rule keeps you out of it");
     return false;
   }
+  if (p.ok.has(key)) return true;
+  if (p.no.has(key)) return false;
   if (rule) ctx.rule = rule.text;
   const yes = (await ctx.ask({ kind: "web", target: key, reason, detail: url })) === "allow";
   if (yes) p.ok.add(key);
@@ -85,10 +88,10 @@ async function may(p, key, url, ctx, reason) {
 
 async function start(agent, to, ctx) {
   const inBox = to.group !== "folder" && boxed(agent);
-  const p = { agent, to, name: to.name, group: to.group, inBox, sent: new Set(), ok: new Set(), no: new Map(), asked: 0, ctx };
+  const p = { agent, to, full: agent.full, name: to.name, group: to.group, inBox, sent: new Set(), ok: new Set(), no: new Map(), asked: 0, ctx };
   const serve = files(agent, () => p.to.top || ".", () => rules.shut(agent));
   p.gate = await gate({
-    ok: (key) => p.ok.has(key) || (inBox && /^localhost(:|$)/.test(key)),
+    ok: (key) => (p.ok.has(key) || (inBox && /^localhost(:|$)/.test(key))) && !barred(agent, key),
     serve: (url, res) => (p.group === "folder" ? serve(url, res) : res.writeHead(404).end()),
     box: inBox && ((port) => box.reach(agent, port)),
   });
@@ -103,7 +106,7 @@ async function start(agent, to, ctx) {
     if (!/^https?:/.test(url)) return /^(about|data|blob):/.test(url);
     const at = spot(url);
     if (at.folder) return p.group === "folder";
-    if (p.ok.has(at.key) || (inBox && at.own) || !top) return true;
+    if (!top || ((p.ok.has(at.key) || (inBox && at.own)) && !barred(agent, at.key))) return true;
     if (at.own && !inBox && mine.has(at.port)) return false;
     if (p.asked < ASKS && ++p.asked && (await soft(p, at.key, url, `${line(p.name)} goes there.`))) return true;
     p.tab.once(`The page tried to go to ${short(url)}, and ${p.no.get(at.key) || "the user hasn't allowed that"}.`);
@@ -152,7 +155,7 @@ async function load(p, to) {
     if (more) continue;
     const why = to.key && p.gate.failed.get(to.key);
     if (why) throw new Error(`${to.name} didn't open, ${why}.${/^localhost/.test(to.key) ? p.inBox ? " It looked in your box, so start the server there first and leave it running with & at the end." : " Start the server first and leave it running with & at the end." : ""}`);
-    if (bad) throw new Error(`${to.name} didn't open: ${bad.replace(/^net::/, "")}.`);
+    if (bad) throw new Error(`${to.name} didn't open${p.tab.said.length ? `. ${p.tab.said.map(line).join(" ")}` : `: ${bad.replace(/^net::/, "")}.`}`);
     return;
   }
 }
@@ -235,7 +238,7 @@ async function go(agent, input, ctx) {
   const steps = (Array.isArray(input.do) ? input.do : input.do ? [input.do] : []).map(String).filter((s) => s.trim());
   const extra = (re) => steps.some((s) => re.test(s.trim()));
   let p = open.get(agent.id);
-  if (p?.tab.gone) {
+  if (p && (p.tab.gone || (p.full && !agent.full) || [...p.ok].some((key) => barred(agent, key)))) {
     shut(agent.id);
     p = null;
   }
@@ -282,7 +285,7 @@ async function go(agent, input, ctx) {
         seen = await tab.look();
       } catch (err) {
         if (err.froze || tab.gone) throw err;
-        stop = `This step didn't work: ${line(s)}. ${line(err.message)}${steps.length > done.length + 1 ? " The steps after it weren't done." : ""}`;
+        stop = `This step didn't work: ${line(cut(s, 200))}. ${line(cut(err.message, 600))}${steps.length > done.length + 1 ? " The steps after it weren't done." : ""}`;
         break;
       }
       if (ctx.signal.aborted) throw new Error("Stopped.");
