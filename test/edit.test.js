@@ -34,3 +34,36 @@ test("write_file counts lines without the last line break", async () => {
   assert.equal((await write("a{}")).note, "edit · 1 line");
   assert.equal((await write("a{}\nb{}")).output, "Replaced b.css (2 lines).");
 });
+
+test("edit_file keeps every other letter of a file that isn't UTF-8", async () => {
+  const agent = { id: "e3", folder: fs.mkdtempSync(path.join(os.tmpdir(), "mun-edit-f-")) };
+  const file = path.join(agent.folder, "a.txt");
+  const run = (name, input) => runTool(agent, name, { path: "a.txt", ...input }, {});
+  const save = (data) => fs.writeFileSync(file, data);
+  const hex = () => fs.readFileSync(file).toString("hex");
+
+  const all = Buffer.from([...Array(256).keys()].filter((b) => b !== 0));
+  save(Buffer.concat([Buffer.from("caf\xe9 \x96 5\x80\nend\n", "latin1"), all]));
+  assert.ok((await run("read_file")).output.startsWith("café – 5€\nend\n"));
+  await run("edit_file", { old: "café", new: "thé" });
+  assert.equal(hex(), Buffer.concat([Buffer.from("th\xe9 \x96 5\x80\nend\n", "latin1"), all]).toString("hex"));
+  const was = hex();
+  await assert.rejects(run("edit_file", { old: "end", new: "đủ" }), /old Windows encoding that has no đ ủ/);
+  assert.equal(hex(), was);
+
+  save(Buffer.from("\ufeffone\r\ntwo é\r\n", "utf16le"));
+  assert.equal((await run("read_file")).output, "\ufeffone\r\ntwo é\r\n");
+  assert.match((await run("search_files", { query: "two" })).output, /2: two é/);
+  await run("edit_file", { old: "one", new: "một" });
+  assert.equal(hex(), Buffer.from("\ufeffmột\r\ntwo é\r\n", "utf16le").toString("hex"));
+
+  save(Buffer.concat([Buffer.from("tiếng Việt\nend\n"), Buffer.from([0xff])]));
+  const mixed = hex();
+  assert.match((await run("read_file")).output, /^tiếng Việt/);
+  await assert.rejects(run("edit_file", { old: "end", new: "END" }), /isn't text/);
+  assert.equal(hex(), mixed);
+
+  save("\ufefftiếng Việt\n");
+  await run("edit_file", { old: "Việt", new: "Anh" });
+  assert.equal(hex(), Buffer.from("\ufefftiếng Anh\n").toString("hex"));
+});

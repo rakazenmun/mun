@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { isUtf8 } from "node:buffer";
 import { spawn, execFileSync } from "node:child_process";
 import { same } from "./procs.js";
 import { track, watch } from "./undo.js";
@@ -206,6 +207,25 @@ function put(spot, data) {
       fs.closeSync(fd);
     }
   });
+}
+
+// encodings
+const west = Array.from({ length: 256 }, (_, i) => String.fromCharCode(i));
+west.splice(128, 32, ..."€\x81‚ƒ„…†‡ˆ‰Š‹Œ\x8dŽ\x8f\x90‘’“”•–—˜™š›œ\x9džŸ");
+const bytes = new Map(west.map((c, i) => [c, i]));
+
+function open(data) {
+  if (data[0] === 0xff && data[1] === 0xfe) return { text: data.toString("utf16le"), back: (s) => Buffer.from(s, "utf16le") };
+  const text = data.toString("utf8");
+  if (isUtf8(data)) return { text, back: (s) => Buffer.from(s) };
+  if (/[^\0-\x7f\ufffd]/.test(text)) return { text };
+  return { text: Array.from(data, (b) => west[b]).join(""), back: old };
+}
+
+function old(text) {
+  const odd = [...new Set(text)].filter((c) => !bytes.has(c));
+  if (odd.length) throw new Error(`This file is in an old Windows encoding that has no ${odd.slice(0, 5).join(" ")}. Write it without ${odd.length > 1 ? "those characters" : "that character"}.`);
+  return Buffer.from(Array.from(text, (c) => bytes.get(c)));
 }
 
 async function gate(ctx, spot, reason, act, what) {
@@ -429,8 +449,9 @@ async function search(spot, query, { signal, shut }) {
     } catch {
       continue;
     }
-    if (data.subarray(0, 8000).includes(0)) continue;
-    const lines = data.toString("utf8").split("\n");
+    const wide = data[0] === 0xff && data[1] === 0xfe;
+    if (!wide && data.subarray(0, 8000).includes(0)) continue;
+    const lines = open(data).text.split("\n");
     tests.forEach((fits, k) => {
       if (k && hits[0].length) return;
       const got = [];
@@ -666,7 +687,7 @@ export async function runTool(agent, name, input, ctx) {
   if (name === "read_file") {
     const spot = resolve(folder, input.path);
     await gate(ctx, spot, input.reason, "read", "read this file");
-    const text = docs.isDoc(spot.full) ? await docs.text(spot.full, grab(spot)) : grab(spot).toString("utf8");
+    const text = docs.isDoc(spot.full) ? await docs.text(spot.full, grab(spot)) : open(grab(spot)).text;
     return { output: ctx.local ? cut(text) : part(text, Number(input.from), Number(input.to)), label: spot.show };
   }
 
@@ -695,13 +716,15 @@ export async function runTool(agent, name, input, ctx) {
   if (name === "edit_file") {
     const spot = resolve(folder, input.path);
     await gate(ctx, spot, input.reason, "write", "edit this file");
-    const text = grab(spot).toString("utf8");
+    const { text, back } = open(grab(spot));
+    if (!back) throw new Error(`Some of ${spot.show} isn't text, and edit_file would break that part. Change it with a command instead.`);
     if (!input.old) throw new Error("old is empty. Copy the exact text to replace from the file.");
     const hits = text.split(input.old).length - 1;
     if (!hits) throw new Error(`Couldn't find old in ${spot.show}. ${near(text, input.old)}`);
     if (hits > 1 && !input.all) throw new Error(`old appears ${hits} times in ${spot.show}. Add nearby lines so it appears once, or set all to true.`);
+    const next = back(input.all ? text.split(input.old).join(input.new) : text.replace(input.old, () => input.new));
     const done = track(agent, "edit_file", spot.show, spot.full, spot.show);
-    put(spot, input.all ? text.split(input.old).join(input.new) : text.replace(input.old, () => input.new));
+    put(spot, next);
     done();
     const line = text.slice(0, text.indexOf(input.old)).split("\n").length;
     return { output: `Changed ${hits > 1 ? `${hits} places in ${spot.show}` : `1 place in ${spot.show}, line ${line}`}.`, label: spot.show, note: `edit · ${hits > 1 ? `${hits} places` : "1 place"}`, files: true };
