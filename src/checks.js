@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { list, junkIn } from "./copies.js";
+import { away, far } from "./into.js";
 
 const dirs = /^(?:tests?|__tests__|specs?|e2e|cypress|__snapshots__|__mocks__)$/i;
 const names = /(?:^|[._-])(?:tests?|specs?)(?:[._-]|$)|[a-z0-9](?:Tests?|Spec)\.\w+$/;
@@ -22,11 +23,14 @@ export function pack(folder) {
 
 const line = (data) => (data ? hash(JSON.stringify(parts.map((k) => data[k]))) : "");
 
+const remote = (folder, p) => process.platform === "win32" && (away.test(p) || far(path.resolve(folder, p, "package.json"), folder));
+
 function shared(folder) {
   const { workspaces } = pack(folder) || {};
   const list = Array.isArray(workspaces) ? workspaces : workspaces?.packages;
   return (Array.isArray(list) ? list : []).flatMap((w) => {
     const [dir, ...rest] = String(w).split("*");
+    if (remote(folder, dir)) return [null];
     const at = path.resolve(folder, dir);
     if (!rest.length || !fs.statSync(at, { throwIfNoEntry: false })?.isDirectory()) return [at];
     return fs.readdirSync(at).sort().map((d) => path.join(at, d, rest[0]));
@@ -35,7 +39,11 @@ function shared(folder) {
 
 export function runs(folder, command) {
   if (!/\b(?:npm|npx|pnpm|yarn|bunx?)\b|--run\b/.test(command)) return undefined;
-  const spots = new Set([...[".", ...command.split(/[\s"'=;&|()]+/)].map((w) => path.resolve(folder, w)), ...shared(folder)]);
+  const words = [".", ...command.split(/[\s"'=;&|()]+/)];
+  const net = words.some((w) => remote(folder, w));
+  const list = net ? [] : shared(folder);
+  if (net || list.some((p) => !p || remote(folder, path.relative(folder, p)))) return crypto.randomUUID();
+  const spots = new Set([...words.map((w) => path.resolve(folder, w)), ...list]);
   return hash([...spots].map((at) => line(pack(at))).join());
 }
 

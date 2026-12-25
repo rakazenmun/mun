@@ -3,6 +3,24 @@ import path from "node:path";
 
 const flat = (p) => p.normalize().toLowerCase();
 
+export const away = /^[\\/]{2}(?!\?[\\/](?:volume\{|[a-z]:))/i;
+
+export function far(p, base, hops = 0) {
+  let at = path.parse(p).root;
+  for (const part of p.slice(at.length).split(/[\\/]/).filter(Boolean)) {
+    at = path.join(at, part);
+    if (!path.relative(at, base).startsWith("..") && !path.isAbsolute(path.relative(at, base))) continue;
+    const stat = fs.lstatSync(at, { throwIfNoEntry: false });
+    if (!stat) return false;
+    if (!stat.isSymbolicLink()) continue;
+    const to = fs.readlinkSync(at);
+    if (away.test(to)) return true;
+    at = path.resolve(path.dirname(at), to);
+    if (hops < 40 && far(at, base, hops + 1)) return true;
+  }
+  return false;
+}
+
 export function here() {
   try {
     return process.cwd();

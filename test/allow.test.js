@@ -99,3 +99,30 @@ test("a package.json in a workspace counts too", () => {
   seen.push(runs(at, "npm test -w api"));
   assert.equal(new Set(seen).size, 3);
 });
+
+test("mun doesn't touch a network path in a command before you answer", { concurrency: false }, () => {
+  const at = path.join(top, "net");
+  fs.mkdirSync(path.join(at, "sub"), { recursive: true });
+  put({ test: "node --test" }, {}, at);
+  fs.symlinkSync("//mun.invalid/share", path.join(at, "far"), "dir");
+  const seen = [];
+  const real = Object.fromEntries(["statSync", "lstatSync", "readFileSync", "readdirSync"].map((k) => [k, fs[k]]));
+  const was = Object.getOwnPropertyDescriptor(process, "platform");
+  const look = (command) => {
+    Object.defineProperty(process, "platform", { ...was, value: "win32" });
+    for (const k of Object.keys(real)) fs[k] = (p, ...more) => (seen.push(String(p)), real[k](p, ...more));
+    try {
+      return runs(at, command);
+    } finally {
+      Object.assign(fs, real);
+      Object.defineProperty(process, "platform", was);
+    }
+  };
+  for (const c of ["npm test --prefix //mun.invalid/share", "npm test --prefix=\\\\mun.invalid\\share", "npm test --prefix far/x"]) assert.notEqual(look(c), look(c));
+  assert.equal(look("npm test --prefix sub"), look("npm test --prefix sub"));
+  for (const w of ["//mun.invalid/share", "//mun.invalid/share/*", "far", "far/*"]) {
+    put({ test: "node --test" }, { workspaces: [w] }, at);
+    assert.notEqual(look("npm test"), look("npm test"));
+  }
+  assert.deepEqual(seen.filter((p) => /mun\.invalid|far[\\/]/.test(p)), []);
+});
