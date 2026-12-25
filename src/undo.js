@@ -101,11 +101,14 @@ function clean(id, all, now) {
   }
 }
 
+const modeOf = (stat, after) => (stat?.isFile() && after?.length !== 64 ? { mode: stat.mode } : {});
+
 export function track(agent, tool, label, full, show) {
   const before = look(full, agent.id);
+  const stat = fs.lstatSync(full, { throwIfNoEntry: false });
   return () => {
     const after = look(full, agent.id);
-    add(agent.id, { tool, label, files: before === after ? [] : [{ path: full, show, before, after }] });
+    add(agent.id, { tool, label, files: before === after ? [] : [{ path: full, show, before, after, ...modeOf(stat, after) }] });
   };
 }
 
@@ -147,7 +150,7 @@ export function watch(agent) {
       if (was === "big" && same(stats.get(f), fs.lstatSync(f, { throwIfNoEntry: false }) || {})) continue;
       let is = look(f);
       if (was !== is && is && is.length === 64) is = look(f, agent.id);
-      if (was !== is && !(was === "big" && is === "big")) files.push({ path: f, show: path.relative(folder, f), before: was, after: is });
+      if (was !== is && !(was === "big" && is === "big")) files.push({ path: f, show: path.relative(folder, f), before: was, after: is, ...modeOf(stats.get(f), is) });
     }
     add(agent.id, { tool: "run_command", label, files, over: first.length >= MANY || now.length >= MANY }, before.values());
   };

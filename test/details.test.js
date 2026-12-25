@@ -69,3 +69,12 @@ test("undo takes back a command that made a link", { skip: win }, async () => {
   undo.undo(s.agent.id, first.id, false);
   assert.deepEqual(fs.readdirSync(s.agent.folder), ["a.txt"]);
 });
+
+test("undo gives a deleted script back its right to run", { skip: win }, async () => {
+  const s = setup({ "a.sh": "echo a", "b.sh": "echo b" });
+  for (const p of ["a.sh", "b.sh"]) fs.chmodSync(s.at(p), 0o755);
+  await s.run("delete_file", { path: "a.sh" });
+  await s.run("run_command", { command: "rm b.sh", reason: "x" });
+  for (const c of undo.list(s.agent.id)) undo.undo(s.agent.id, c.id, false);
+  for (const p of ["a.sh", "b.sh"]) assert.equal(fs.statSync(s.at(p)).mode & 0o777, 0o755, p);
+});
