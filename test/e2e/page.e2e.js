@@ -62,6 +62,19 @@ async function send(name, ...turns) {
 
 const html = (body) => `<!doctype html><html><head><meta charset="utf-8"><title>Shop</title></head><body>${body}</body></html>`;
 
+async function begin() {
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  app = await launch({
+    env: { ...env, MUN_HOME: fs.mkdtempSync(path.join(top, ".mun-")), MUN_CHROME_BIN: "", MUN_PAGE_MS: "6000", MUN_ANTHROPIC_URL: mock.url, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" },
+  });
+  page = await app.firstWindow();
+  page.setDefaultTimeout(30000);
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.waitForLoadState("domcontentloaded");
+  key = await call("POST", "/api/keys", { provider: "anthropic", label: "mine", secret: "sk-ant-test-page-e2e-112233" });
+}
+
 test.before(async () => {
   site = http.createServer((req, res) => {
     hits.push(req.url);
@@ -70,16 +83,7 @@ test.before(async () => {
   await new Promise((done) => site.listen(0, "127.0.0.1", done));
   at = `http://localhost:${site.address().port}`;
   mock = await mockServer();
-  const env = { ...process.env };
-  delete env.NODE_TEST_CONTEXT;
-  app = await launch({
-    env: { ...env, MUN_HOME: path.join(top, ".mun"), MUN_CHROME_BIN: "", MUN_PAGE_MS: "6000", MUN_ANTHROPIC_URL: mock.url, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" },
-  });
-  page = await app.firstWindow();
-  page.setDefaultTimeout(30000);
-  page.on("pageerror", (e) => errors.push(e.message));
-  await page.waitForLoadState("domcontentloaded");
-  key = await call("POST", "/api/keys", { provider: "anthropic", label: "mine", secret: "sk-ant-test-page-e2e-112233" });
+  await begin();
 });
 
 test.afterEach(async (t) => {
@@ -150,10 +154,23 @@ test("an agent can't open mun, and a stuck page ends without taking mun down", a
   assert.match(out[3], /\[1\] button Spin/);
 });
 
+const quits = async (how) => {
+  const ended = new Promise((done) => app.process().once("exit", () => done(true)));
+  const late = new Promise((done) => setTimeout(done, 20000, false));
+  await app.evaluate(how).catch(() => {});
+  assert.ok(await Promise.race([ended, late]), "mun is still open");
+  app = null;
+};
+
 test("closing mun's window ends the app while a page is open", { skip: process.platform === "darwin" && "a Mac keeps the app open" }, async () => {
   assert.deepEqual(errors, []);
-  const ended = new Promise((done) => app.process().once("exit", done));
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.isVisible()).close());
-  await ended;
-  app = null;
+  await quits(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.isVisible()).close());
+});
+
+test("Quit ends the app while a page is open", async () => {
+  if (!app) await begin();
+  await make("Eve", { "index.html": html("<button>Mine</button><script>onbeforeunload = (e) => e.preventDefault(); setInterval(() => 0, 10);</script>") });
+  await send("Eve", view({ page: "index.html", do: ["click Mine"] }));
+  await wait("Eve", 1);
+  await quits(({ app }) => app.quit());
 });

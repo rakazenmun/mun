@@ -42,7 +42,6 @@ export async function windowFor({ port, id }) {
     ses.off("will-download", download);
     tell("mun.gone", {});
   });
-  win.on("close", (ev) => ev.preventDefault());
   await win.loadURL("about:blank");
   wc.debugger.attach("1.3");
   await wc.debugger.sendCommand("Page.enable");

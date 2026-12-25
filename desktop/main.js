@@ -94,6 +94,7 @@ app.on("activate", () => {
   if (!win && url) open();
 });
 
+app.on("before-quit", closePages);
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
