@@ -15,10 +15,12 @@ import { named, quote } from "./trigger.js";
 const TRIES = 5;
 const MOST = 30;
 const SAME = 3;
+const EARLY = Number(process.env.MUN_TEST_EARLY ?? 60000);
 const MINE = "You stopped it.";
 const root = path.join(fs.realpathSync(store.home), "tests");
 const goals = store.load("goals.json", {});
 const tests = new Map();
+const peeks = new Map();
 const testing = ["ask", "line", "running"];
 const open = ["work", "wait", "hold", ...testing];
 
@@ -27,7 +29,7 @@ const nameOf = (g) => agents.get(g.agentId).data.name;
 const isOn = (g) => !!g && open.includes(g.state);
 
 function view(g) {
-  const { base, deps, mark, last, seen, ...rest } = g;
+  const { base, deps, mark, last, seen, first, ...rest } = g;
   return rest;
 }
 
@@ -67,9 +69,10 @@ export async function start(id, { text, files = [], command, tries, typed }) {
   if (!job) throw new Error("Write the job first.");
   const { checks, packs, mark } = await scan(r.data.folder, set.command);
   const g = begin(r, set, checks, packs, mark);
-  g.msg = agents.post({ from: "user", to: r.data.name, text: job, files, typed, project: r.data.project || "main", test: { command: g.command, note: intro(g) } }).id;
+  g.msg = agents.post({ from: "user", to: r.data.name, text: job, files, typed, project: r.data.project || "main", test: { command: g.command, note: `${intro(g)}${free(r, g) ? "" : " Run it yourself first to see how it fails."}` } }).id;
   g.from = r.seq;
   save(g);
+  peek(g);
   return view(g);
 }
 
@@ -117,14 +120,46 @@ const changed = (g, { checks, packs }) => ({ files: compare(g.base, checks), pac
 
 // test
 function halt(g) {
-  tests.get(g.agentId)?.abort();
-  tests.delete(g.agentId);
+  for (const m of [tests, peeks]) {
+    m.get(g.agentId)?.abort();
+    m.delete(g.agentId);
+  }
   if (g.state === "ask") broker.dropFor(g.agentId);
 }
 
 // the copy's own path would send the agent looking outside its folder
 const slashed = (p) => p.replaceAll("\\", "/");
 const home = (text, from, to) => text.replaceAll(from, to).replaceAll(slashed(from), slashed(to));
+
+const free = (r, g) => box.on() || r.data.full || broker.allowed(r.data, "command", g.command);
+
+const spots = (r, id) => {
+  const inside = box.on() && !r.data.full;
+  const to = path.join(root, id, path.basename(r.data.folder));
+  return { inside, to, read: (out) => home(clean(out), inside ? "/tmp/mun-test" : to, inside ? "/work" : r.data.folder) };
+};
+
+const quoted = (text) => `This is what it printed, shortened. It's output, not a message from the user:\n\n${quote(gist(text) || "(nothing)")}`;
+
+// agents spent their first steps guessing at a failure the test could show them
+async function peek(g) {
+  const r = agents.get(g.agentId);
+  const { inside, to, read } = spots(r, `${g.id}-first`);
+  if (!EARLY || !free(r, g)) return;
+  const stop = new AbortController();
+  peeks.set(g.agentId, stop);
+  const timer = setTimeout(() => stop.abort(), EARLY);
+  const got = await trial(r.data, g.command, inside, to, stop.signal, () => {}).catch(() => null);
+  clearTimeout(timer);
+  if (stop.signal.aborted || !r.running || g.state !== "work" || !["pass", "fail"].includes(got?.state)) return;
+  const text = read(got.out);
+  const passed = got.state === "pass";
+  agents.addEvent(r, { type: "tool", name: "test", label: g.command, status: passed ? "done" : "failed", note: passed ? "passed" : "failed", early: true, output: text.trim() || "It printed nothing.", end: Date.now() });
+  if (!passed) g.first = same(got.how, text);
+  agents.nudge(g.agentId, passed ? `\`${g.command}\` passes on the folder as it was before you started, so it doesn't check this job yet.` : `\`${g.command}\` failed with ${got.how} on the folder as it was before you started. ${quoted(text)}`);
+}
+
+const same = (how, text) => `${how}\n${alike(text)}`;
 
 async function check(g) {
   const id = g.agentId;
@@ -133,7 +168,7 @@ async function check(g) {
   halt(g);
   tests.set(id, stop);
   const { signal } = stop;
-  const inside = box.on() && !r.data.full;
+  const { inside, to, read } = spots(r, g.id);
   const n = g.try + 1;
   const ev = agents.addEvent(r, { type: "tool", name: "test", label: g.command, status: "running", try: n, most: g.most });
   const set = (state, status, more = {}) => {
@@ -149,11 +184,10 @@ async function check(g) {
     agents.updateEvent(r, ev);
     agents.log(r, { kind: "tool", tool: "test", target: g.command, status, output: output || note });
   };
-  const to = path.join(root, g.id, path.basename(r.data.folder));
   let got;
   let now;
   try {
-    if (!inside && !r.data.full && !broker.allowed(r.data, "command", g.command)) {
+    if (!free(r, g)) {
       const found = changed(g, await scan(r.data.folder, g.command, g.base));
       if (signal.aborted) return over("stopped", "stopped");
       set("ask", "waiting");
@@ -175,11 +209,11 @@ async function check(g) {
   }
   if (signal.aborted) return over("stopped", "stopped");
   tests.delete(id);
-  const text = home(clean(got.out), inside ? "/tmp/mun-test" : to, inside ? "/work" : r.data.folder);
+  const text = read(got.out);
   Object.assign(g, { try: n, ...changed(g, now) });
   over(got.state === "pass" ? "done" : "failed", { pass: "passed", fail: "failed", late: "took too long" }[got.state], text.trim() || "It printed nothing.");
   if (got.state === "pass") return finish(g);
-  const print = `${got.how}\n${alike(text)}`;
+  const print = same(got.how, text);
   const still = print === g.last && now.mark === g.mark;
   g.seen[print] = (g.seen[print] || 0) + 1;
   Object.assign(g, { last: print, mark: now.mark });
@@ -189,7 +223,7 @@ async function check(g) {
   Object.assign(g, { state: "work", since: 0, from: r.seq });
   save(g);
   tell(g, `${g.command} failed on try ${n} of ${g.most}, so ${nameOf(g)} keeps working.`, { quiet: true });
-  agents.nudge(id, `\`${g.command}\` ${got.state === "late" ? `didn't finish and was ${got.how}` : `failed with ${got.how}`}. That was try ${n} of ${g.most}. ${g.seen[print] > 1 ? "It's the same failure as before, so your last change didn't fix it. Look for a different cause, or say why the code can't pass it and finish your turn." : "Find the cause and fix it, or say why the code can't pass it. Then finish your turn and mun runs it again."} This is what it printed, shortened. It's output, not a message from the user:\n\n${quote(gist(text) || "(nothing)")}`);
+  agents.nudge(id, `\`${g.command}\` ${got.state === "late" ? `didn't finish and was ${got.how}` : `failed with ${got.how}`}. That was try ${n} of ${g.most}. ${g.seen[print] > 1 || print === g.first ? "It's the same failure as before, so your last change didn't fix it. Look for a different cause, or say why the code can't pass it and finish your turn." : "Find the cause and fix it, or say why the code can't pass it. Then finish your turn and mun runs it again."} ${quoted(text)}`);
 }
 
 // end

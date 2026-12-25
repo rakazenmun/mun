@@ -12,7 +12,7 @@ export const goalLine = ({ command = "", tries = 5 } = {}, need) => `<div class=
 
 // feed
 const how = { running: "running", waiting: "waiting on you", stopped: "stopped" };
-export const testNote = (e) => `${e.note || how[e.status] || e.status} · try ${e.try} of ${e.most}`;
+export const testNote = (e) => `${e.note || how[e.status] || e.status} · ${e.early ? "at the start" : `try ${e.try} of ${e.most}`}`;
 
 const signs = { add: "+", edit: "~", gone: "−" };
 

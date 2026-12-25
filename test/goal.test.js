@@ -13,6 +13,7 @@ process.env.MUN_HOME = home;
 process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
 process.env.MUN_ANTHROPIC_URL = mock.url;
 process.env.MUN_TEST_LIMIT = "6000";
+process.env.MUN_TEST_EARLY = "0";
 const { start } = await import("../src/server.js");
 const agents = await import("../src/agent.js");
 const server = await start({ port: 0 });
@@ -166,6 +167,7 @@ test("without full access mun asks before every run and a no ends it", async () 
   await go(a);
   const ask = () => until(async () => (await state()).requests[0]);
   const one = await ask();
+  assert.match(texts(sent("Eli")[0]).join("\n"), /Run it yourself first to see how it fails\./);
   assert.equal((await goalOf(a.id)).state, "ask");
   assert.deepEqual([one.kind, one.target, one.test, one.agent], ["command", "node check.js", true, "Eli"]);
   await api("POST", `/api/requests/${one.id}`, { choice: "once" });

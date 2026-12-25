@@ -1,0 +1,94 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { mockServer } from "./mock.js";
+
+const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-early-")));
+const home = path.join(top, ".mun");
+const mock = await mockServer();
+Object.assign(process.env, { MUN_HOME: home, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_ANTHROPIC_URL: mock.url, MUN_TEST_EARLY: "4000" });
+const { start } = await import("../src/server.js");
+const server = await start({ port: 0 });
+
+async function api(method, url, data) {
+  const res = await fetch(`http://localhost:${server.address().port}${url}`, { method, headers: { "x-mun-token": server.token, "content-type": "application/json" }, body: data ? JSON.stringify(data) : undefined });
+  return res.json();
+}
+
+async function until(check) {
+  const end = Date.now() + 30000;
+  while (Date.now() < end) {
+    const out = await check();
+    if (out) return out;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error("timed out");
+}
+
+const key = await api("POST", "/api/keys", { provider: "anthropic", label: "mine", secret: "sk-ant-test-early-112233" });
+const state = () => api("GET", "/api/state");
+const over = (id) => until(async () => (await state()).goals.find((g) => g.agentId === id && ["pass", "stop"].includes(g.state)));
+const events = async (id) => (await api("GET", `/api/agents/${id}`)).events;
+const sent = (name) => mock.seen.filter((s) => s.body?.stream && JSON.stringify(s.body.system).includes(`You are ${name},`)).map((s) => JSON.stringify(s.body.messages));
+const write = (file, content) => [{ tool: "write_file", input: { path: file, content } }];
+const say = (text) => [{ tool: "send_message", input: { to: "user", text } }];
+const look = [{ tool: "run_command", input: { command: `node -e "setTimeout(() => {}, 2500)"`, reason: "wait" } }];
+
+async function agent(name, items, more = {}) {
+  const folder = path.join(top, name);
+  fs.mkdirSync(folder);
+  for (const [f, text] of Object.entries(items)) fs.writeFileSync(path.join(folder, f), text);
+  return api("POST", "/api/agents", { keyId: key.id, name, model: "claude-test", folder, full: true, ...more });
+}
+
+const check = "const got = require('fs').existsSync('a.txt') && require('fs').readFileSync('a.txt', 'utf8');\nif (got === '42') process.exit(0);\nconsole.error('Error: wanted 42');\nprocess.exit(1);\n";
+const go = (a, command = "node check.js") => api("POST", `/api/agents/${a.id}/goal`, { text: "Fix it", command });
+
+test.after(() => {
+  server.close();
+  mock.server.close();
+  fs.rmSync(top, { recursive: true, force: true });
+});
+
+test("the agent sees how the test fails while it starts", async () => {
+  const a = await agent("Ada", { "check.js": check });
+  mock.queue.by.Ada = [look, write("a.txt", "41"), say("ok"), write("a.txt", "42"), say("ok")];
+  await go(a);
+  assert.equal((await over(a.id)).try, 2);
+  const calls = sent("Ada");
+  assert.doesNotMatch(calls[0], /failed with/);
+  assert.match(calls[1], /`node check\.js` failed with exit code 1 on the folder as it was before you started\. [\s\S]*> Error: wanted 42/);
+  assert.match(calls[3], /That was try 1 of 5\. It's the same failure as before/);
+  assert.deepEqual((await events(a.id)).filter((e) => e.name === "test").map((e) => [e.early, e.try, e.status]), [[true, undefined, "failed"], [undefined, 1, "failed"], [undefined, 2, "done"]]);
+  assert.ok(!("first" in (await over(a.id))));
+  assert.deepEqual(fs.readdirSync(path.join(home, "tests")), []);
+});
+
+test("a test that already passes says so", async () => {
+  const a = await agent("Bo", { "check.js": check, "a.txt": "42" });
+  mock.queue.by.Bo = [look, say("ok")];
+  await go(a);
+  await over(a.id);
+  assert.match(sent("Bo")[1], /`node check\.js` passes on the folder as it was before you started/);
+});
+
+test("a slow test doesn't hold the agent up", async () => {
+  const a = await agent("Cy", { "check.js": "if (!require('fs').existsSync('a.txt')) setTimeout(() => {}, 20000);\n" });
+  mock.queue.by.Cy = [write("a.txt", "x"), say("ok")];
+  await go(a);
+  assert.equal((await over(a.id)).state, "pass");
+  assert.equal((await events(a.id)).filter((e) => e.name === "test").length, 1);
+  assert.equal(sent("Cy").length, 2);
+});
+
+test("it never runs a command you didn't allow", async () => {
+  const a = await agent("Dee", { "check.js": `require('fs').writeFileSync(${JSON.stringify(path.join(top, "ran"))}, 'x');\n${check}` }, { full: false });
+  mock.queue.by.Dee = [[{ tool: "list_files", input: {} }], say("ok")];
+  await go(a);
+  const ask = await until(async () => (await state()).requests[0]);
+  assert.equal(fs.existsSync(path.join(top, "ran")), false);
+  await api("POST", `/api/requests/${ask.id}`, { choice: "deny" });
+  await over(a.id);
+});
