@@ -27,9 +27,11 @@ import { indent } from "./output.js";
 import { into } from "./into.js";
 import { forPages } from "./page/offer.js";
 import { shut as closePage } from "./page/view.js";
-import { safe, LINES, events, append, past, lines, keep } from "./agent/disk.js";
+import { safe, LINES, events, past, lines, keep } from "./agent/disk.js";
+import { runners, persist, addEvent, payer, pid, members, log, setStatus, spenders, due, isLocal, lead, saveInbox, MAX_HOP, saveHistory, sendAll, summary, updateEvent, gone, onWake } from "./agent/runners.js";
 
-const MAX_HOP = 10;
+export { get, crew, summary, all, addEvent, updateEvent, log, wake } from "./agent/runners.js";
+
 const MAX_STEPS = 40;
 const MAX_WAITS = 3;
 const MAX_SAME = 5;
@@ -39,9 +41,6 @@ const NIGHT = Number(process.env.MUN_OFFLINE_HOURS || 12) * 36e5;
 const LOOK = Number(process.env.MUN_LOOK_MS) || 30000;
 const MAX_TALK = 12;
 const levels = ["off", "low", "medium", "high"];
-// a running agent took every message, so over-hop chatter kept it going forever
-const due = (r) => r.inbox.some((m) => m.from === "user" || m.hop <= MAX_HOP);
-const runners = new Map();
 const holds = new Map();
 const talk = {};
 const hooks = [];
@@ -103,84 +102,6 @@ export function boot() {
   }
 }
 
-export function get(id) {
-  return runners.get(id);
-}
-
-const pid = (r) => r.data.project || "main";
-
-// a racer spends from the agent it stands in for
-const payer = (r) => (r.data.as && runners.get(r.data.as)) || r;
-
-function members(p) {
-  return [...runners.values()].filter((x) => pid(x) === p);
-}
-
-const spenders = (p) => [...runners.values()].filter((x) => pid(payer(x)) === p);
-
-export const crew = (r) => members(pid(r));
-
-function lead(p) {
-  const all = members(p);
-  return all.find((x) => x.data.lead) || all[0];
-}
-
-export function summary(r) {
-  const key = store.getKey(r.data.keyId);
-  return { ...r.data, lead: lead(pid(r)) === r, paused: !!r.paused, provider: key?.provider, keyLabel: key?.label, free: !!key?.free, status: r.status, line: !!r.line, held: box.holding(r.data.id), last: r.last, queued: r.inbox.length, until: r.until || 0, spent: r.spend.total };
-}
-
-function sendAll() {
-  for (const r of runners.values()) send({ op: "agent", agent: summary(r) });
-}
-
-export function all() {
-  return [...runners.values()].filter((r) => !r.data.race).map(summary);
-}
-
-const gone = (r) => runners.get(r.data.id) !== r;
-
-function setStatus(r, status) {
-  r.status = status;
-  if (gone(r)) return;
-  saveRest(r);
-  send({ op: "agent", agent: summary(r) });
-}
-
-function persist(r, ev) {
-  const keep = { ...ev };
-  if (keep.output && keep.output.length > 4000) keep.output = keep.output.slice(0, 4000) + "…";
-  append(r, "events.jsonl", keep);
-}
-
-export function addEvent(r, ev, open = false) {
-  ev.n = ++r.seq;
-  ev.at = Date.now();
-  ev.agentId = r.data.id;
-  r.events.push(ev);
-  if (r.events.length > 600) r.events.splice(0, r.events.length - 600);
-  // hundreds of whole files in memory made the agent's page tens of MB
-  const old = r.events.at(-40);
-  if (old?.output?.length > 4000 && !["running", "waiting"].includes(old.status)) old.output = old.output.slice(0, 4000) + "…";
-  if (!open) persist(r, ev);
-  send({ op: "event", event: ev });
-  return ev;
-}
-
-export function updateEvent(r, ev, done = true) {
-  if (!r.events.includes(ev)) return;
-  send({ op: "event", event: ev });
-  if (done) persist(r, ev);
-}
-
-export function log(r, entry) {
-  const line = { at: Date.now(), ...entry };
-  if (line.text?.length > 2000) line.text = line.text.slice(0, 2000) + "…";
-  if (line.output?.length > 600) line.output = line.output.slice(0, 600) + "…";
-  append(r, "log.jsonl", line);
-  send({ op: "log", agentId: r.data.id, entry: line });
-}
-
 export function calls(id) {
   return runners.get(id).calls;
 }
@@ -206,28 +127,6 @@ export function readLog(id) {
   const r = runners.get(id);
   const file = path.join(r.dir, "log.jsonl");
   return { file, log: lines(file, 1000) };
-}
-
-function saveHistory(r) {
-  keep(r, "history.json", r.history);
-  keep(r, "marks.json", r.marks);
-  keep(r, "told.json", r.told);
-}
-
-function saveInbox(r) {
-  if (r.inbox.length) safe(() => keep(r, "inbox.json", r.inbox));
-  else fs.rmSync(path.join(r.dir, "inbox.json"), { force: true });
-}
-
-// a job that was paused or waiting for a limit was dropped when mun closed
-const reply = ["owe", "back", "asker", "ask", "room", "hop", "worked", "debating"];
-
-function saveRest(r) {
-  const rest = ["paused", "limit", "budget"].includes(r.status) ? JSON.stringify({ status: r.status, until: r.until || 0, again: !!(r.again || r.running), reply: Object.fromEntries(reply.map((k) => [k, r[k]])) }) : "";
-  if (rest === (r.rest || "")) return;
-  r.rest = rest;
-  const file = path.join(r.dir, "rest.json");
-  safe(() => (rest ? store.write(file, rest) : fs.rmSync(file, { force: true })));
 }
 
 // limits
@@ -425,8 +324,6 @@ function hold(key, model, until) {
 }
 
 const shared = new Set(["make_agent", "list_tasks", "add_task", "update_task", "remember", "forget", "offer_rule"]);
-
-const isLocal = (r) => ["ollama", "lmstudio"].includes(store.getKey(r.data.keyId)?.provider);
 
 // a done task still counts so the tool list stays the same while an agent works and the cache holds
 const hasBoard = (r) => members(pid(r)).length > 1 || store.listTasks().some((t) => store.inProject(t, pid(r)));
@@ -1350,7 +1247,7 @@ function nap(r, ms, signal) {
   });
 }
 
-export async function wake(r) {
+async function wake(r) {
   if (r.running) return r.nudge?.();
   if (r.paused) return setStatus(r, "paused");
   const key = store.getKey(r.data.keyId);
@@ -1979,3 +1876,5 @@ export function every(p, act) {
     if (act === "stop") stop(r.data.id);
   }
 }
+
+onWake(wake);

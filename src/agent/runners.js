@@ -1,0 +1,120 @@
+import fs from "node:fs";
+import path from "node:path";
+import * as store from "../store.js";
+import { send } from "../bus.js";
+import * as box from "../box.js";
+import { append, keep, safe } from "./disk.js";
+
+export const MAX_HOP = 10;
+
+// a running agent took every message, so over-hop chatter kept it going forever
+export const due = (r) => r.inbox.some((m) => m.from === "user" || m.hop <= MAX_HOP);
+export const runners = new Map();
+
+export function get(id) {
+  return runners.get(id);
+}
+
+export const pid = (r) => r.data.project || "main";
+
+// a racer spends from the agent it stands in for
+export const payer = (r) => (r.data.as && runners.get(r.data.as)) || r;
+
+export function members(p) {
+  return [...runners.values()].filter((x) => pid(x) === p);
+}
+
+export const spenders = (p) => [...runners.values()].filter((x) => pid(payer(x)) === p);
+
+export const crew = (r) => members(pid(r));
+
+export function lead(p) {
+  const all = members(p);
+  return all.find((x) => x.data.lead) || all[0];
+}
+
+export const isLocal = (r) => ["ollama", "lmstudio"].includes(store.getKey(r.data.keyId)?.provider);
+export const gone = (r) => runners.get(r.data.id) !== r;
+
+// saves
+export function persist(r, ev) {
+  const keep = { ...ev };
+  if (keep.output && keep.output.length > 4000) keep.output = keep.output.slice(0, 4000) + "…";
+  append(r, "events.jsonl", keep);
+}
+
+export function saveHistory(r) {
+  keep(r, "history.json", r.history);
+  keep(r, "marks.json", r.marks);
+  keep(r, "told.json", r.told);
+}
+
+export function saveInbox(r) {
+  if (r.inbox.length) safe(() => keep(r, "inbox.json", r.inbox));
+  else fs.rmSync(path.join(r.dir, "inbox.json"), { force: true });
+}
+
+// a job that was paused or waiting for a limit was dropped when mun closed
+const reply = ["owe", "back", "asker", "ask", "room", "hop", "worked", "debating"];
+
+function saveRest(r) {
+  const rest = ["paused", "limit", "budget"].includes(r.status) ? JSON.stringify({ status: r.status, until: r.until || 0, again: !!(r.again || r.running), reply: Object.fromEntries(reply.map((k) => [k, r[k]])) }) : "";
+  if (rest === (r.rest || "")) return;
+  r.rest = rest;
+  const file = path.join(r.dir, "rest.json");
+  safe(() => (rest ? store.write(file, rest) : fs.rmSync(file, { force: true })));
+}
+
+// news
+export function summary(r) {
+  const key = store.getKey(r.data.keyId);
+  return { ...r.data, lead: lead(pid(r)) === r, paused: !!r.paused, provider: key?.provider, keyLabel: key?.label, free: !!key?.free, status: r.status, line: !!r.line, held: box.holding(r.data.id), last: r.last, queued: r.inbox.length, until: r.until || 0, spent: r.spend.total };
+}
+
+export function sendAll() {
+  for (const r of runners.values()) send({ op: "agent", agent: summary(r) });
+}
+
+export function all() {
+  return [...runners.values()].filter((r) => !r.data.race).map(summary);
+}
+
+export function setStatus(r, status) {
+  r.status = status;
+  if (gone(r)) return;
+  saveRest(r);
+  send({ op: "agent", agent: summary(r) });
+}
+
+export function addEvent(r, ev, open = false) {
+  ev.n = ++r.seq;
+  ev.at = Date.now();
+  ev.agentId = r.data.id;
+  r.events.push(ev);
+  if (r.events.length > 600) r.events.splice(0, r.events.length - 600);
+  // hundreds of whole files in memory made the agent's page tens of MB
+  const old = r.events.at(-40);
+  if (old?.output?.length > 4000 && !["running", "waiting"].includes(old.status)) old.output = old.output.slice(0, 4000) + "…";
+  if (!open) persist(r, ev);
+  send({ op: "event", event: ev });
+  return ev;
+}
+
+export function updateEvent(r, ev, done = true) {
+  if (!r.events.includes(ev)) return;
+  send({ op: "event", event: ev });
+  if (done) persist(r, ev);
+}
+
+export function log(r, entry) {
+  const line = { at: Date.now(), ...entry };
+  if (line.text?.length > 2000) line.text = line.text.slice(0, 2000) + "…";
+  if (line.output?.length > 600) line.output = line.output.slice(0, 600) + "…";
+  append(r, "log.jsonl", line);
+  send({ op: "log", agentId: r.data.id, entry: line });
+}
+
+// later
+let start;
+export const onWake = (fn) => (start = fn);
+export const wake = (r) => start(r);
