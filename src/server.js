@@ -557,7 +557,10 @@ export function start({ port = 4747 } = {}) {
     const pf = url.pathname.match(/^\/plugins\/([\w-]+)\/(.+)$/);
     if (pf && req.method === "GET") {
       if (!signed && req.headers["x-mun-token"] !== token) return json(res, 401, { error: "Reload the page." });
-      const full = plugins.file(pf[1], decodeURIComponent(pf[2]));
+      let full = null;
+      try {
+        full = plugins.file(pf[1], decodeURIComponent(pf[2]));
+      } catch {}
       if (!full) return json(res, 404, { error: "Not found." });
       res.writeHead(200, { "content-type": types[path.extname(full)] || "application/octet-stream", "cache-control": "no-store" });
       return fs.createReadStream(full).pipe(res);

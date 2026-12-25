@@ -32,3 +32,8 @@ test("a scheduled run that was due while mun was closed waits for the agent's MC
   assert.match(JSON.stringify(steps()[0].body.messages), /check the shop/);
   assert.ok(steps()[0].body.tools.some((t) => t.name === "mcp_slow_last"));
 });
+
+test("an odd address gets an answer", async () => {
+  const res = await fetch(`http://127.0.0.1:${server.address().port}/plugins/x/%E0`, { headers: { "x-mun-token": server.token }, signal: AbortSignal.timeout(2000) });
+  assert.equal(res.status, 404);
+});
