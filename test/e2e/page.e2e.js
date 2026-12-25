@@ -4,11 +4,9 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { _electron } from "playwright-core";
+import { launch } from "./launch.js";
 import { mockServer } from "../mock.js";
 
-const root = fileURLToPath(new URL("../..", import.meta.url));
 const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-page-")));
 const shots = process.env.MUN_E2E_SHOTS;
 const errors = [];
@@ -74,11 +72,8 @@ test.before(async () => {
   mock = await mockServer();
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
-  app = await _electron.launch({
-    cwd: root,
-    args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
+  app = await launch({
     env: { ...env, MUN_HOME: path.join(top, ".mun"), MUN_CHROME_BIN: "", MUN_PAGE_MS: "6000", MUN_ANTHROPIC_URL: mock.url, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" },
-    timeout: 60000,
   });
   page = await app.firstWindow();
   page.setDefaultTimeout(30000);
