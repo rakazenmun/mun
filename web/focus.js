@@ -52,7 +52,7 @@ export function giveBack(was) {
   if (!el?.getClientRects().length) return focusPage();
   el.focus({ preventScroll: true });
   if (document.activeElement !== el) return focusTop();
-  if (el !== was.el && el.matches("textarea, input") && was.el.value !== el.value) {
+  if (el !== was.el && keyOf(el) === keyOf(was.el) && el.matches("textarea, input") && was.el.value !== el.value) {
     el.value = was.el.value;
     if (was.el.selectionStart !== null) el.setSelectionRange(was.el.selectionStart, was.el.selectionEnd);
   }

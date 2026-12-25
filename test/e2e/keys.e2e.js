@@ -248,6 +248,12 @@ test("a removed row leaves the keyboard on the one next to it", async () => {
   await page.keyboard.press("Enter");
   await page.locator('[data-act="drop-schedule"]').waitFor({ state: "detached" });
   assert.equal((await on()).act, "add-schedule");
+  await go("#/race");
+  await page.locator('[name="job"]').fill("Fix it");
+  await page.locator('[name="ids"]').first().focus();
+  await page.evaluate(() => document.activeElement.remove());
+  await page.waitForFunction(() => document.activeElement.name === "job");
+  assert.equal(await page.locator('[name="job"]').inputValue(), "Fix it");
 });
 
 test("messages are headings, a search says what it found, and Page Up scrolls while you type", async () => {
