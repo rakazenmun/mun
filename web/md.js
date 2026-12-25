@@ -46,8 +46,9 @@ export function putMention(text, start, caret, name) {
 function inline(s, names) {
   const keep = [];
   const hold = (html) => `\u0000${keep.push(html) - 1}\u0000`;
+  const put = (html) => html.replace(/\u0000(\d+)\u0000/g, (_, i) => keep[i]);
   s = s.replace(/`([^`]+)`/g, (_, c) => hold(`<code>${esc(c)}</code>`));
-  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, t, url) => hold(`<a href="${esc(url)}" target="_blank" rel="noopener">${esc(t)}</a>`));
+  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, t, url) => hold(`<a href="${esc(url)}" target="_blank" rel="noopener">${put(esc(t))}</a>`));
   s = s.replace(/https?:\/\/[^\s<)]+[^\s<).,;:!?'"]/g, (url) => hold(`<a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>`));
   s = s.replace(file, (_, pre, path) => pre + hold(`<code>${esc(path)}</code>`));
   s = esc(s);
@@ -58,7 +59,7 @@ function inline(s, names) {
   s = s.replace(/\*\*(.+?)\*\*|__(.+?)__/g, (_, a, b) => `<b>${a ?? b}</b>`);
   s = s.replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?!\w)|(^|\W)_(?!\s)(.+?)_(?!\w)/g, (m, p1, a, p2, b) => `${p1 ?? p2}<i>${a ?? b}</i>`);
   s = s.replace(/~~(.+?)~~/g, "<s>$1</s>");
-  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => keep[i]);
+  return put(s);
 }
 
 function list(lines, ordered, names) {

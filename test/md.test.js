@@ -73,3 +73,7 @@ test("a numbered list keeps the number it starts from", () => {
   assert.equal(md("13. Name three colors."), `<ol start="13"><li>Name three colors.</li></ol>`);
   assert.equal(md("1. a\n2. b"), `<ol><li>a</li><li>b</li></ol>`);
 });
+
+test("a link around code keeps its text", () => {
+  assert.equal(md("see [`a.js`](https://x.io/a)"), `<p>see <a href="https://x.io/a" target="_blank" rel="noopener"><code>a.js</code></a></p>`);
+});
