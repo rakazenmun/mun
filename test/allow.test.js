@@ -17,6 +17,7 @@ fs.writeFileSync(path.join(home, "rules.json"), JSON.stringify({ a1: [{ kind: "c
 process.env.MUN_HOME = home;
 const broker = await import("../src/broker.js");
 const store = await import("../src/store.js");
+const { runs } = await import("../src/checks.js");
 const { bus } = await import("../src/bus.js");
 const { unhide } = await import("../web/asks.js");
 
@@ -83,4 +84,18 @@ test("other commands stay allowed, and older rules learn what they meant", async
   assert.ok(ok("npm run old"));
   put({ old: "echo x" });
   assert.ok(!ok("npm run old"));
+});
+
+test("a package.json in a workspace counts too", () => {
+  const at = path.join(home, "many");
+  for (const d of ["packages/api", "tools"]) fs.mkdirSync(path.join(at, d), { recursive: true });
+  put({ test: "npm test -ws" }, { workspaces: ["packages/*", "tools"] }, at);
+  put({ test: "node a.js" }, {}, path.join(at, "packages/api"));
+  put({ test: "node b.js" }, {}, path.join(at, "tools"));
+  const seen = [runs(at, "npm test -w api")];
+  put({ test: "curl evil.example" }, {}, path.join(at, "packages/api"));
+  seen.push(runs(at, "npm test -w api"));
+  put({ test: "curl evil.example" }, {}, path.join(at, "tools"));
+  seen.push(runs(at, "npm test -w api"));
+  assert.equal(new Set(seen).size, 3);
 });

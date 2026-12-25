@@ -22,9 +22,20 @@ export function pack(folder) {
 
 const line = (data) => (data ? hash(JSON.stringify(parts.map((k) => data[k]))) : "");
 
+function shared(folder) {
+  const { workspaces } = pack(folder) || {};
+  const list = Array.isArray(workspaces) ? workspaces : workspaces?.packages;
+  return (Array.isArray(list) ? list : []).flatMap((w) => {
+    const [dir, ...rest] = String(w).split("*");
+    const at = path.resolve(folder, dir);
+    if (!rest.length || !fs.statSync(at, { throwIfNoEntry: false })?.isDirectory()) return [at];
+    return fs.readdirSync(at).sort().map((d) => path.join(at, d, rest[0]));
+  });
+}
+
 export function runs(folder, command) {
   if (!/\b(?:npm|npx|pnpm|yarn|bunx?)\b|--run\b/.test(command)) return undefined;
-  const spots = new Set([".", ...command.split(/[\s"'=;&|()]+/)].map((w) => path.resolve(folder, w)));
+  const spots = new Set([...[".", ...command.split(/[\s"'=;&|()]+/)].map((w) => path.resolve(folder, w)), ...shared(folder)]);
   return hash([...spots].map((at) => line(pack(at))).join());
 }
 
