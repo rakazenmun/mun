@@ -1,13 +1,10 @@
-import { asking, focusAsk } from "./ask.js";
 import * as lines from "./lines.js";
 import { pickRow, picksOf, broughtText } from "./bring.js";
 import { token, api, app, names, agentById, PAGE } from "./state.js";
 import { $, span, since, long, esc } from "./text.js";
-import { toast, main, atEnd, render, sheet, palKey } from "./draw.js";
-import { typing, tab } from "./focus.js";
+import { toast, main, atEnd, render, sheet } from "./draw.js";
 import { showRequest, showErr, closeSheet } from "./sheet.js";
-import { leaveFull } from "./screen.js";
-import { fit, tray, ment, showMention, pickMention, hideMention, attach } from "./composer.js";
+import { fit, tray, pickMention, showMention, hideMention, attach } from "./composer.js";
 import { loading } from "./demo.js";
 import { rulePart, sure } from "./pages/rules.js";
 import { loadPlugins, plug, theme } from "./plug.js";
@@ -15,7 +12,7 @@ import { prSheet, fixRead } from "./sheets/pr.js";
 import { showChat } from "./pages/chat.js";
 import { untilRow } from "./pages/agent.js";
 import { showLog } from "./pages/log.js";
-import { showRun, stopPlay, showStep } from "./pages/replay.js";
+import { showRun } from "./pages/replay.js";
 import { sharePreview, gifPreview } from "./sheets/share.js";
 import { loadOllama } from "./pages/local.js";
 import { agentSheet, appNote, loadModels } from "./sheets/agent.js";
@@ -23,9 +20,9 @@ import { issueLook } from "./sheets/issue.js";
 import { teamModel, showNeeds, teamSheet, teamNeeds } from "./sheets/team.js";
 import { plugReviewSheet } from "./pages/plugins.js";
 import { routerModels, signIn, mcpHtml } from "./pages/settings.js";
-import { closePalette, pal, drawPalette, runPalette } from "./input/palette.js";
 import { loads, pile, onEvent, refresh } from "./live.js";
 import "./input/click.js";
+import "./input/keyboard.js";
 
 function connect(on) {
   return new Promise((ok, fail) => {
@@ -382,70 +379,6 @@ document.addEventListener("submit", async (ev) => {
     }
   } catch (err) {
     showErr(err.message, form);
-  }
-});
-
-document.addEventListener("keydown", (ev) => {
-  if (palKey(ev)) return;
-  if (sheet.dataset.pal) {
-    if (ev.key === "Escape") return closePalette();
-    if (ev.key === "Tab") return ev.preventDefault();
-    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
-      ev.preventDefault();
-      pal.at += ev.key === "ArrowDown" ? 1 : -1;
-      return drawPalette();
-    }
-    if (ev.key === "Enter") {
-      ev.preventDefault();
-      return runPalette(pal.at);
-    }
-    return;
-  }
-  if (ment.box === ev.target && $(".mention", ev.target.form) && !ev.isComposing) {
-    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
-      ev.preventDefault();
-      ment.at = (ment.at + (ev.key === "ArrowDown" ? 1 : -1) + ment.list.length) % ment.list.length;
-      return showMention(ev.target, true);
-    }
-    if ((ev.key === "Enter" && !ev.shiftKey) || ev.key === "Tab") {
-      ev.preventDefault();
-      return pickMention(ment.at);
-    }
-    if (ev.key === "Escape") {
-      ev.preventDefault();
-      return hideMention(ev.target.form);
-    }
-  }
-  if (ev.key === "Enter" && !ev.shiftKey && ev.target.matches(".composer textarea")) {
-    ev.preventDefault();
-    ev.target.form.requestSubmit();
-  }
-  if (ev.key.length === 1) typing();
-  if (ev.key === "Tab" && asking()) return ev.preventDefault(), focusAsk();
-  if (ev.key === "Tab" && !sheet.hidden) return tab(ev);
-  if (ev.key === "Escape" && !sheet.hidden) closeSheet();
-  if (ev.key === "Escape" && document.fullscreenElement && !ev.target.matches?.(".screen.held")) {
-    ev.preventDefault();
-    leaveFull().catch(() => {});
-  }
-  if (app.replay && app.view?.endsWith("/replay") && sheet.hidden && ["ArrowLeft", "ArrowRight"].includes(ev.key) && !ev.target.matches("input, select, textarea")) {
-    stopPlay();
-    showStep(app.replay.step + (ev.key === "ArrowRight" ? 1 : -1));
-  }
-});
-
-document.addEventListener("input", (ev) => {
-  if (ev.target.id === "pal-q") {
-    pal.at = 0;
-    return drawPalette();
-  }
-  if (ev.target.id === "step") {
-    stopPlay();
-    showStep(Number(ev.target.value));
-  }
-  if (ev.target.matches(".composer textarea")) {
-    fit(ev.target);
-    showMention(ev.target);
   }
 });
 
