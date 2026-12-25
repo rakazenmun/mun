@@ -10,6 +10,7 @@ import { within, under, home, addUpload, load, save } from "./store.js";
 import { keeper } from "./output.js";
 import { gitty } from "./copies.js";
 import { whole } from "./providers/most.js";
+import { into, items as itemsIn } from "./into.js";
 
 const LIMIT = 60000;
 const big = "That page is over 32 MB, so mun didn't read it.";
@@ -177,27 +178,31 @@ function still(spot) {
 
 export function grab(spot, most) {
   still(spot);
-  const fd = fs.openSync(spot.full, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
-  try {
-    if (!fs.fstatSync(fd).isFile()) throw new Error(`${spot.show} isn't a file.`);
-    if (!most) return fs.readFileSync(fd);
-    const data = Buffer.alloc(most);
-    return data.subarray(0, fs.readSync(fd, data, 0, most, 0));
-  } finally {
-    fs.closeSync(fd);
-  }
+  return into(spot, (p) => {
+    const fd = fs.openSync(p, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+    try {
+      if (!fs.fstatSync(fd).isFile()) throw new Error(`${spot.show} isn't a file.`);
+      if (!most) return fs.readFileSync(fd);
+      const data = Buffer.alloc(most);
+      return data.subarray(0, fs.readSync(fd, data, 0, most, 0));
+    } finally {
+      fs.closeSync(fd);
+    }
+  });
 }
 
 function put(spot, data) {
   fs.mkdirSync(path.dirname(spot.full), { recursive: true });
   still(spot);
-  const fd = fs.openSync(spot.full, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_NONBLOCK, 0o666);
-  try {
-    if (!fs.fstatSync(fd).isFile()) throw new Error(`${spot.show} isn't a file.`);
-    fs.writeFileSync(fd, data);
-  } finally {
-    fs.closeSync(fd);
-  }
+  into(spot, (p) => {
+    const fd = fs.openSync(p, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_NONBLOCK, 0o666);
+    try {
+      if (!fs.fstatSync(fd).isFile()) throw new Error(`${spot.show} isn't a file.`);
+      fs.writeFileSync(fd, data);
+    } finally {
+      fs.closeSync(fd);
+    }
+  });
 }
 
 async function gate(ctx, spot, reason, act, what) {
@@ -249,7 +254,7 @@ function walk(dir, base, depth, out, fold) {
   if (out.length > 400) return;
   let items;
   try {
-    items = fs.readdirSync(dir, { withFileTypes: true });
+    items = itemsIn(dir);
   } catch {
     return;
   }
@@ -266,7 +271,7 @@ function walk(dir, base, depth, out, fold) {
 
 export function tree(folder) {
   const out = [];
-  walk(folder, "", 4, out);
+  walk(real(folder), "", 4, out);
   return out;
 }
 
@@ -325,7 +330,7 @@ async function search(spot, query, { signal, shut }) {
   const add = (dir, rel) => {
     let items = [];
     try {
-      items = fs.readdirSync(dir, { withFileTypes: true });
+      items = itemsIn(dir);
     } catch {}
     for (const it of items.sort((a, b) => a.name.localeCompare(b.name))) {
       const full = path.join(dir, it.name);
@@ -632,10 +637,8 @@ export async function runTool(agent, name, input, ctx) {
     if (spot.inside && spot.show === ".") throw new Error("You can't delete your own folder.");
     await gate(ctx, spot, input.reason, "delete", "delete this");
     still(spot);
-    const stat = fs.statSync(spot.full);
     const done = track(agent, "delete_file", spot.show, spot.full, spot.show);
-    if (stat.isDirectory()) fs.rmdirSync(spot.full);
-    else fs.unlinkSync(spot.full);
+    into(spot, (p) => (fs.lstatSync(p).isDirectory() ? fs.rmdirSync(p) : fs.unlinkSync(p)));
     done();
     return { output: `Deleted ${spot.show}.`, label: spot.show, files: true };
   }

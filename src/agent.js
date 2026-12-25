@@ -24,6 +24,7 @@ import * as guide from "./guide.js";
 import { refused, oopsModel } from "./log.js";
 import { words } from "./hide.js";
 import { indent } from "./output.js";
+import { into } from "./into.js";
 
 const MAX_HOP = 10;
 const MAX_STEPS = 40;
@@ -591,7 +592,7 @@ function save(r, msg) {
     const ext = path.extname(f.name);
     let name = f.name;
     for (let n = 2; fs.lstatSync(path.join(dir, name), { throwIfNoEntry: false }); n++) name = `${path.basename(f.name, ext)}-${n}${ext}`;
-    fs.copyFileSync(store.getUpload(f.id).file, path.join(dir, name), fs.constants.COPYFILE_EXCL);
+    into({ full: path.join(dir, name), show: `${sub}/${name}` }, (p) => fs.copyFileSync(store.getUpload(f.id).file, p, fs.constants.COPYFILE_EXCL));
     return { ...f, path: `${sub}/${name}` };
   });
 }

@@ -118,6 +118,54 @@ test("a folder swapped for a link mid-write doesn't write outside", async () => 
   assert.ok(!fs.existsSync(path.join(s.outside, "x.txt")));
 });
 
+for (const call of ["chdir", "open"]) test(`a folder swapped for a link right before ${call} doesn't lead outside`, { skip: process.platform === "win32" }, async () => {
+  const s = setup();
+  const sub = path.join(s.folder, "sub");
+  fs.mkdirSync(sub);
+  fs.writeFileSync(path.join(s.outside, "a.txt"), "secret");
+  const [on, names] = call === "chdir" ? [process, ["chdir"]] : [fs, ["openSync", "readdirSync", "unlinkSync"]];
+  const cwd = process.cwd();
+  const back = () => {
+    if (fs.lstatSync(sub).isSymbolicLink()) {
+      fs.unlinkSync(sub);
+      fs.renameSync(`${sub}-real`, sub);
+    }
+    fs.writeFileSync(path.join(sub, "a.txt"), "mine");
+  };
+  async function swapped(...args) {
+    back();
+    const was = names.map((n) => on[n]);
+    names.forEach((n, i) => (on[n] = (...a) => {
+      names.forEach((n, i) => (on[n] = was[i]));
+      fs.renameSync(sub, `${sub}-real`);
+      fs.symlinkSync(s.outside, sub);
+      return was[i].apply(on, a);
+    }));
+    try {
+      return await tool(s, ...args).catch((err) => err.message);
+    } finally {
+      names.forEach((n, i) => (on[n] = was[i]));
+      back();
+      assert.equal(process.cwd(), cwd);
+    }
+  }
+  assert.doesNotMatch(JSON.stringify(await swapped("read_file", { path: "sub/a.txt" })), /secret/);
+  assert.doesNotMatch(JSON.stringify(await swapped("search_files", { query: "secret", path: "sub/a.txt" })), /1: secret/);
+  await swapped("write_file", { path: "sub/a.txt", content: "bad" });
+  await swapped("write_file", { path: "sub/new.txt", content: "bad" });
+  await swapped("delete_file", { path: "sub/a.txt" });
+  fs.writeFileSync(path.join(s.outside, "outer.txt"), "x");
+  assert.doesNotMatch(JSON.stringify(await swapped("list_files", { path: "sub" })), /outer/);
+  assert.equal(fs.readFileSync(path.join(s.outside, "a.txt"), "utf8"), "secret");
+  assert.ok(!fs.existsSync(path.join(s.outside, "new.txt")));
+});
+
+test("errors still name the whole path", async () => {
+  const s = setup();
+  fs.mkdirSync(path.join(s.folder, "sub"));
+  await assert.rejects(tool(s, "read_file", { path: "sub/no.txt" }), (err) => err.message.includes(path.join(s.folder, "sub", "no.txt")));
+});
+
 test("a pipe in the folder gives an error, not a hang", { skip: process.platform === "win32" }, async () => {
   const s = setup();
   execFileSync("mkfifo", [path.join(s.folder, "pipe")]);

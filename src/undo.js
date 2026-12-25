@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import { agentDir, newId } from "./store.js";
 import { send } from "./bus.js";
 import { diff } from "./diff.js";
+import { into } from "./into.js";
 
 export const KEEP = 200;
 export const BIG = 10e6;
@@ -188,6 +189,9 @@ export function straight(p) {
   return fs.realpathSync(dir) === dir;
 }
 
+const spotOf = (f, full = f.path) => ({ full, show: f.show });
+const cut = (f, full) => fs.existsSync(path.dirname(full)) && into(spotOf(f, full), (p) => fs.rmSync(p, { force: true }));
+
 function undoOne(id, c) {
   for (const f of c.files) {
     if (!straight(f.path)) throw new Error(`${f.show} is behind a link now, so mun left it alone. Nothing from this change was undone.`);
@@ -202,11 +206,14 @@ function undoOne(id, c) {
       fs.mkdirSync(path.dirname(f.path), { recursive: true });
       if (!straight(f.path)) throw new Error(`${f.show} is behind a link now, so mun stopped.`);
       // the kept copy is private to you so putting it back as is made scripts stop running
-      const mode = f.mode ?? fs.lstatSync(f.path, { throwIfNoEntry: false })?.mode ?? 0o644;
-      fs.rmSync(f.path, { force: true });
-      fs.copyFileSync(path.join(where(id), "blobs", f.before), f.path, fs.constants.COPYFILE_EXCL);
-      fs.chmodSync(f.path, mode);
-    } else if (f.before === null && f.after !== "dir") fs.rmSync(f.path, { force: true });
+      const kept = path.join(where(id), "blobs", f.before);
+      into(spotOf(f), (p) => {
+        const mode = f.mode ?? fs.lstatSync(p, { throwIfNoEntry: false })?.mode ?? 0o644;
+        fs.rmSync(p, { force: true });
+        fs.copyFileSync(kept, p, fs.constants.COPYFILE_EXCL);
+        fs.chmodSync(p, mode);
+      });
+    } else if (f.before === null && f.after !== "dir") cut(f, f.path);
   }
   for (const f of order.reverse().filter((f) => f.before === null && f.after === "dir")) {
     try {
@@ -232,13 +239,15 @@ export function land(id, race, label, items) {
   add(id, change);
   const short = (a, b) => a.path.length - b.path.length;
   try {
-    for (const x of items) if (!x.dir && !x.from) fs.rmSync(x.path, { force: true });
+    for (const x of items) if (!x.dir && !x.from) cut(x, x.path);
     for (const x of items.filter((x) => x.dir && x.from).sort(short)) fs.mkdirSync(x.path, { recursive: true });
     for (const x of items.filter((x) => !x.dir && x.from)) {
       fs.mkdirSync(path.dirname(x.path), { recursive: true });
-      fs.rmSync(half(x.path), { force: true });
-      fs.copyFileSync(x.from, half(x.path), fs.constants.COPYFILE_EXCL);
-      fs.renameSync(half(x.path), x.path);
+      into(spotOf(x), (p) => {
+        fs.rmSync(half(p), { force: true });
+        fs.copyFileSync(x.from, half(p), fs.constants.COPYFILE_EXCL);
+        fs.renameSync(half(p), p);
+      });
     }
     for (const x of items.filter((x) => x.dir && !x.from).sort(short).reverse()) if (!fs.readdirSync(x.path).length) fs.rmdirSync(x.path);
   } catch (err) {
@@ -257,7 +266,7 @@ export function revert(id, changeId) {
   const all = list(id);
   const c = all.find((c) => c.id === changeId);
   if (!c) return;
-  for (const f of c.files) fs.rmSync(half(f.path), { force: true });
+  for (const f of c.files) cut(f, half(f.path));
   undoOne(id, { files: c.files.filter((f) => look(f.path) === f.after) });
   save(id, all.filter((x) => x !== c));
   send({ op: "changes", agentId: id });

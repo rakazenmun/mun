@@ -4,7 +4,7 @@ import os from "node:os";
 import crypto from "node:crypto";
 import { runs } from "./checks.js";
 
-export const home = process.env.MUN_HOME || path.join(os.homedir(), ".mun");
+export const home = path.resolve(process.env.MUN_HOME || path.join(os.homedir(), ".mun"));
 const boxes = path.join(home, "sandboxes");
 
 fs.mkdirSync(home, { recursive: true, mode: 0o700 });
