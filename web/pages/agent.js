@@ -1,0 +1,155 @@
+import { odd } from "../asks.js";
+import { goalButton, goalBox, goalLine } from "../goal.js";
+import { agentById, names, app, token, goalOf, short, api } from "../state.js";
+import { esc, pill, doing, controls, aria, thinks, span, $, md } from "../text.js";
+import { scrollEnd, main, rerender, atEnd, drawSoon } from "../draw.js";
+import { screenCtl, shown, screenState, screenNote } from "../screen.js";
+import { clip } from "../composer.js";
+import { saidHtml, rulesHtml, showGuide } from "./rules.js";
+import { catchUp, eventHtml } from "../events.js";
+import { loadChanges } from "./changes.js";
+import { schedulesHtml, triggersHtml } from "../sheets/schedule.js";
+import { loadGit, checkPr } from "../sheets/pr.js";
+import { showSpend } from "../sheets/spend.js";
+import { paintBusy } from "./chat.js";
+
+const ideas = ["Make a page called todo.html with a todo list I can use", "Find the 5 biggest files in my Downloads folder", "Read news.ycombinator.com and tell me the top 5 stories"];
+
+export function livePage(id) {
+  const a = agentById(id);
+  if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
+  return `<div class="page">
+    <div class="head sticky"><div><h1><span data-agent="${a.id}" title="Double-click to edit">${esc(a.name)}</span> <span id="live-pill">${pill(doing(a), a.until)}</span>${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</h1><div class="sub mono">${esc(a.model)} · ${esc(names[a.provider] || "")}</div></div>
+    <div class="tools"><span class="ctl" data-ctl="${a.id}">${controls(a)}</span><a class="btn" href="#/agent/${a.id}/log">Log</a><a class="btn" href="#/agent/${a.id}/replay">Replay</a><button class="btn" data-act="actions" aria-haspopup="menu">Actions <span class="caret" aria-hidden="true">▾</span></button></div></div>
+    <div class="split ${a.screen && app.settings.boxes ? "has-screen" : ""}">
+      <div class="feed" id="feed"><div class="ev-note">Loading…</div></div>
+      <div class="panel">
+        ${a.screen && app.settings.boxes ? `<div class="box"><h3 aria-level="2">Screen<span class="screen-tools"><button class="btn small" data-act="full">Fullscreen</button><span class="screen-ctl">${screenCtl(a)}</span></span></h3><div class="screen ${a.held ? "held" : ""} ${shown(a) ? "on" : ""}" tabindex="0" role="group" ${aria(`${a.name}'s screen`)} data-id="${a.id}"><img alt="" src="/api/agents/${a.id}/screen?token=${token}"><div class="screen-state">${screenState(a)}</div><span class="screen-live">Live</span><div class="screen-bar"><span class="screen-ctl">${screenCtl(a)}</span><button class="btn small" data-act="unfull">Exit Fullscreen</button></div></div><div class="muted" id="screen-note">${screenNote(a)}</div></div>` : ""}
+        <div class="box" id="goal" ${goalOf(a.id) ? "" : "hidden"}>${goalPart(a.id)}</div>
+        <div class="box"><h3 aria-level="2">Setup<button class="link" data-act="edit-agent" aria-label="Edit setup">Edit</button></h3><div>${a.role ? esc(a.role) : `<span class="muted">No role yet</span>`}</div></div>
+        <div class="box"><h3 aria-level="2">Cost<span class="muted">Thinking: ${thinks[a.think] || "Medium"}</span></h3><div id="spend"><span class="muted">Loading…</span></div></div>
+        <div class="box"><h3 aria-level="2">Folder${window.mun?.show ? `<button class="link" data-act="show" aria-label="Show folder">Show</button>` : ""}</h3><div class="muted mono path" title="${esc(a.folder)}">${esc(short(a.folder))}</div><div class="files" id="files" style="margin-top:8px"></div></div>
+        <div class="box"><h3 aria-level="2">Changes<a class="link" href="#/agent/${a.id}/changes" aria-label="See All changes">See All</a></h3><div id="changes"><span class="muted">Loading…</span></div><mun-notes class="notes-short" data-agent="${a.id}" data-short></mun-notes></div>
+        ${a.git ? `<div class="box"><h3 aria-level="2">Git</h3><div id="git"><span class="muted">Loading…</span></div></div>` : ""}
+        <div class="box"><h3 aria-level="2">Schedules<button class="link" data-act="add-schedule" aria-label="Add schedule">Add</button></h3><div id="schedules"></div></div>
+        <div class="box"><h3 aria-level="2">Triggers<span><button class="link" data-act="add-hook" aria-label="Webhook trigger">Webhook</button> · <button class="link" data-act="add-trigger" aria-label="GitHub trigger">GitHub</button></span></h3><div id="triggers"></div></div>
+        <div class="box"><h3 aria-level="2">Memory</h3><div id="notes"></div><form class="note-add" data-form="note"><input name="note" placeholder="Add a note" aria-label="Note" autocomplete="off"><button class="btn small" aria-label="Add note">Add</button></form></div>
+        <div class="box"><h3 aria-level="2">Rules<a class="link" href="#/rules" aria-label="See All rules">See All</a></h3><div id="said">${saidHtml(a.id)}</div></div>
+        <div class="box" id="guide" hidden></div>
+        <div class="box"><h3 aria-level="2">Allowed always</h3>${a.full ? `<div class="muted">Everything. This agent has full access.</div>` : `<div id="rules"></div>`}</div>
+        <div id="plug-panels"></div>
+      </div>
+    </div>
+    <div class="composer"><form data-form="say"><div class="tray"></div><fieldset class="until" id="until" disabled hidden></fieldset>${clip}${goalButton}<textarea rows="1" placeholder="Message ${esc(a.name)}" ${aria(`Message ${a.name}`)} aria-autocomplete="list" name="text"></textarea><button class="send" title="Send" aria-label="Send">↑</button></form></div>
+  </div>`;
+}
+
+export async function loadLive(id) {
+  const [data, late] = await catchUp(api("GET", `/api/agents/${id}`));
+  if (app.view !== "agent/" + id) return;
+  app.live = { id, events: data.events, files: data.files, rules: data.rules, command: data.command, prev: new Set(data.files), raw: new Map() };
+  const feed = document.getElementById("feed");
+  feed.innerHTML = data.events.length ? data.events.map((e) => eventHtml(e, data.agent.name)).join("") : `<div id="hint"><div class="ev-note">Send a message below to give ${esc(data.agent.name)} its first task, or start from one of these.</div><div class="ideas">${ideas.map((t) => `<button class="btn" data-act="idea">${esc(t)}</button>`).join("")}</div></div>`;
+  document.getElementById("files").innerHTML = filesHtml(data.files);
+  showSpend(data.agent, data.spend);
+  const rules = document.getElementById("rules");
+  if (rules) rules.innerHTML = rulesHtml(data.rules);
+  document.getElementById("notes").innerHTML = notesHtml(data.notes);
+  showGuide(data.guide);
+  document.getElementById("schedules").innerHTML = schedulesHtml(data.schedules);
+  document.getElementById("triggers").innerHTML = triggersHtml(data.triggers);
+  if (data.agent.git) loadGit(id).then(() => checkPr(id));
+  late.forEach(feedLive);
+  scrollEnd(true);
+  loadChanges(id);
+}
+
+// boxes
+function filesHtml(files, fresh = new Set()) {
+  if (!files.length) return `<div class="muted">Empty</div>`;
+  return files.map((f) => {
+    const depth = f.replace(/\/$/, "").split("/").length - 1;
+    const name = f.replace(/\/$/, "").split("/").pop() + (f.endsWith("/") ? "/" : "");
+    const show = window.mun?.show && !f.endsWith("/") && !/^\([\d,]+ more\)$/.test(name);
+    return `<div style="padding-left:${depth * 14}px" class="${fresh.has(f) ? "fresh" : ""}">${show ? `<button class="file" data-act="show" data-path="${esc(f)}" title="Show ${esc(name)} in its folder">${odd(name)}</button>` : odd(name)}</div>`;
+  }).join("");
+}
+
+export async function refreshFiles(id) {
+  const data = await api("GET", `/api/agents/${id}/files`);
+  if (!app.live || app.live.id !== id) return;
+  const fresh = new Set(data.files.filter((f) => !app.live.prev.has(f)));
+  app.live.files = data.files;
+  document.getElementById("files").innerHTML = filesHtml(data.files, fresh);
+}
+
+export function notesHtml(notes) {
+  if (!notes.length) return `<div class="muted">Nothing yet. Notes stay when you clear the chat.</div>`;
+  return notes.map((n, i) => `<div class="rule"><div class="what">${esc(n)}</div><button class="link" data-act="forget" data-i="${i + 1}" ${aria(`Remove ${n}`)}>Remove</button></div>`).join("");
+}
+
+// test
+const goalPart = (id) => (goalOf(id) ? `<h3 aria-level="2">Test</h3>${goalBox(goalOf(id), span)}` : "");
+
+export function untilRow(on) {
+  const row = document.getElementById("until");
+  Object.assign(row, { hidden: !on, disabled: !on, innerHTML: on ? goalLine({ command: app.live.command, tries: goalOf(app.live.id)?.most }, true) : "" });
+  $(".until-open", main).setAttribute("aria-expanded", on);
+  if (on) $("input", row).focus();
+}
+
+export function paintGoal(g) {
+  const a = agentById(g.agentId);
+  if (!a) return;
+  if (app.live?.id === a.id) {
+    const box = document.getElementById("goal");
+    box.hidden = false;
+    box.innerHTML = goalPart(a.id);
+    document.getElementById("live-pill").innerHTML = pill(doing(a), a.until);
+    $(`[data-ctl="${a.id}"]`, main).innerHTML = controls(a);
+  }
+  paintBusy();
+  rerender();
+}
+
+// feed
+const ROWS = 600;
+
+function drawText(n) {
+  const text = app.live?.raw.get(n);
+  const el = text !== undefined && $(`#feed > .ev-think[data-n="${n}"], #feed > .ev-text[data-n="${n}"]`, main);
+  if (!el || el.open === false) return;
+  const stick = atEnd();
+  (el.querySelector(".body") || el).innerHTML = md(text);
+  scrollEnd(stick);
+}
+
+export function feedLive(p) {
+  if (p.op === "event") {
+    if (!app.live || app.live.id !== p.event.agentId) return;
+    document.getElementById("hint")?.remove();
+    const html = eventHtml(p.event);
+    const old = [...main.querySelectorAll(`#feed > [data-n="${p.event.n}"]`)].at(-1);
+    const stick = atEnd() || (!old && p.event.type === "msg" && p.event.from === "user" && p.event.dir !== "out");
+    app.live.raw.delete(p.event.n);
+    if (old) {
+      const open = old.open || !!p.event.why;
+      old.insertAdjacentHTML("afterend", html);
+      old.nextElementSibling.open = open;
+      old.remove();
+    } else document.getElementById("feed").insertAdjacentHTML("beforeend", html);
+    const feed = document.getElementById("feed");
+    if (stick && feed.children.length > ROWS + 100) while (feed.children.length > ROWS) feed.firstChild.remove();
+    return scrollEnd(stick);
+  }
+  if (p.op === "delta") {
+    if (!app.live || app.live.id !== p.agentId) return;
+    const { raw, events } = app.live;
+    raw.set(p.n, (raw.get(p.n) ?? events.find((e) => e.n === p.n)?.text ?? "").slice(0, p.at) + p.text);
+    return drawSoon(`feed ${p.n}`, () => drawText(p.n));
+  }
+}
+
+document.addEventListener("toggle", (ev) => {
+  if (ev.target.matches?.(".ev-think") && ev.target.open) drawText(Number(ev.target.dataset.n));
+}, true);
