@@ -10,7 +10,7 @@ import { scan, compare, pack } from "./checks.js";
 import { gist, alike } from "./output.js";
 import { trial } from "./trial.js";
 import { clear } from "./copies.js";
-import { quote } from "./trigger.js";
+import { named, quote } from "./trigger.js";
 
 const TRIES = 5;
 const MOST = 30;
@@ -193,7 +193,7 @@ async function check(g) {
 // end
 const tell = (g, text, more) => agents.warn(agents.get(g.agentId).data.project || "main", text, more);
 
-const listed = (l) => `${l.slice(0, 3).map((f) => f.path).join(", ")}${l.length > 3 ? ` and ${l.length - 3} more` : ""}`;
+const listed = (l) => `${l.slice(0, 3).map((f) => named(f.path)).join(", ")}${l.length > 3 ? ` and ${l.length - 3} more` : ""}`;
 
 export function edits(files) {
   const old = files.filter((f) => f.how !== "add");

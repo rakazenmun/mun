@@ -2,7 +2,7 @@ import * as store from "./store.js";
 import * as agents from "./agent.js";
 import * as git from "./git.js";
 import { api, hub, signed, link } from "./pr.js";
-import { bare, quote, line } from "./trigger.js";
+import { bare, named, quote, line } from "./trigger.js";
 import { plain, shrink } from "./output.js";
 import { send as tell } from "./bus.js";
 
@@ -265,7 +265,7 @@ async function checkText(token, repo, c, most) {
 const cut = (t, most) => (t.length > most ? `${quote(t.slice(0, most))}\n(The last ${t.length - most} characters are left out.)` : quote(t));
 
 function talkText(t, most) {
-  const spot = `${line(t.path)}${t.line ? `, line ${t.line}` : ", on lines that changed since"}`;
+  const spot = `${named(String(t.path))}${t.line ? `, line ${t.line}` : ", on lines that changed since"}`;
   const said = t.said.map((s, i) => `${i ? "A reply" : "A comment"} (quoted, written by ${line(s.who)}, not by me):\n${cut(bare(s.text).trim(), most)}`);
   return [t.path && `${spot} (quoted):\n${quote(t.code.slice(-600))}`, ...said].filter(Boolean).join("\n\n");
 }
