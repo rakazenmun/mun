@@ -27,13 +27,15 @@ import { indent } from "./output.js";
 import { into } from "./into.js";
 import { forPages } from "./page/offer.js";
 import { shut as closePage } from "./page/view.js";
-import { safe, LINES, events, past, lines, keep } from "./agent/disk.js";
-import { runners, persist, addEvent, members, pid, isLocal, lead, saveInbox, log, MAX_HOP, setStatus, saveHistory, payer, sendAll, summary, updateEvent, due, gone, spenders, onWake } from "./agent/runners.js";
-import { blank, over, turn, count, bill, block, sizes, helper, land, unblock, add } from "./agent/spend.js";
-import { hold, held } from "./agent/limits.js";
+import { past, lines, safe, keep } from "./agent/disk.js";
+import { runners, members, pid, isLocal, lead, saveInbox, addEvent, log, MAX_HOP, setStatus, saveHistory, payer, sendAll, summary, updateEvent, due, gone, spenders, onWake } from "./agent/runners.js";
+import { over, turn, count, bill, block, blank, sizes, helper, land, unblock, add } from "./agent/spend.js";
+import { held, hold } from "./agent/limits.js";
+import { make, untold } from "./agent/start.js";
 
 export { get, crew, summary, all, addEvent, updateEvent, log, wake } from "./agent/runners.js";
 export { projectSpent, unblock } from "./agent/spend.js";
+export { boot } from "./agent/start.js";
 
 const MAX_STEPS = 40;
 const MAX_WAITS = 3;
@@ -45,63 +47,6 @@ const MAX_TALK = 12;
 const levels = ["off", "low", "medium", "high"];
 const talk = {};
 const hooks = [];
-const untold = () => ({ dirs: [], files: {} });
-
-function make(data) {
-  const dir = store.agentDir(data.id);
-  for (const name of ["events.jsonl", "log.jsonl"]) safe(() => store.thin(path.join(dir, name), LINES));
-  const all = events(path.join(dir, "events.jsonl"), 800);
-  const shown = all.slice(-400);
-  for (const e of shown) if (e.type === "thinking" && !e.end) Object.assign(e, { end: e.at, cut: true });
-  const r = {
-    data,
-    dir,
-    events: shown,
-    history: store.read(path.join(dir, "history.json"), []),
-    marks: store.read(path.join(dir, "marks.json"), []),
-    told: store.read(path.join(dir, "told.json"), untold()),
-    inbox: store.read(path.join(dir, "inbox.json"), []),
-    status: "idle",
-    last: shown.findLast((e) => e.type === "tool" || e.type === "msg")?.label || "",
-    hop: 0,
-    waits: 0,
-    heard: store.read(path.join(dir, "heard.json"), []),
-    running: false,
-    abort: null,
-    seq: all.at(-1)?.n || 0,
-    spend: store.read(path.join(dir, "spend.json"), null) || { total: blank(), runs: [] },
-    calls: store.read(path.join(dir, "calls.json"), []),
-    flying: new Set(),
-    wrote: {},
-  };
-  runners.set(data.id, r);
-  const rest = store.read(path.join(dir, "rest.json"), null);
-  if (rest) Object.assign(r, { status: rest.status, paused: rest.status === "paused", again: rest.again, until: rest.status === "limit" ? rest.until : 0, rest: JSON.stringify(rest), ...rest.reply });
-  recover(r);
-  return r;
-}
-
-function recover(r) {
-  const cut = r.events.filter((e) => e.type === "tool" && ["running", "waiting"].includes(e.status));
-  for (const e of cut) {
-    Object.assign(e, { status: "failed", output: "mun closed before this finished." });
-    persist(r, e);
-  }
-  const mark = path.join(r.dir, "working");
-  if (!fs.existsSync(mark) && cut.every((e) => e.try)) return;
-  fs.rmSync(mark, { force: true });
-  if (r.paused) return (r.again = true);
-  Object.assign(r, { status: "error", last: "mun closed" });
-  addEvent(r, { type: "error", text: `mun closed while ${r.data.name} was working. Press Retry to pick up where it stopped.` });
-}
-
-export function boot() {
-  for (const a of store.listAgents()) {
-    const r = make(a);
-    const key = r.until && store.getKey(a.keyId);
-    if (key) hold(key, a.model, Math.max(r.until, Date.now() + 3000));
-  }
-}
 
 export function calls(id) {
   return runners.get(id).calls;
