@@ -3,15 +3,17 @@ const BODY = 32e6;
 
 export const endless = (why = "The reply didn't end") => Object.assign(new Error(why), { code: "endless" });
 
-export async function whole(res, why) {
+export async function bytes(res, why) {
   const parts = [];
   let size = 0;
   for await (const part of res.body || []) {
     if ((size += part.length) > BODY) throw endless(why);
     parts.push(part);
   }
-  return new TextDecoder().decode(Buffer.concat(parts));
+  return Buffer.concat(parts);
 }
+
+export const whole = async (res, why) => new TextDecoder().decode(await bytes(res, why));
 
 export async function* lines(res, tail = true) {
   let buf = "";

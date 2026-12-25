@@ -110,3 +110,29 @@ test("letters that arrive in two pieces stay whole", async () => {
   assert.equal(saved.rules[0].text, "Đụng vào thư mục Việt");
   server.close();
 });
+
+test("fetch_url reads odd pages", async (t) => {
+  const pages = {
+    "/odd": ["text/html", "<p>a &#99999999; b &#x1F600; &#55296;</p>"],
+    "/old": ["text/html; charset=windows-1252", Buffer.from("<p>caf\xe9</p>", "latin1")],
+    "/meta": ["text/html", Buffer.from('<meta charset="shift_jis"><p>\x93\xfa\x96\x7b</p>', "latin1")],
+    "/pic": ["image/png", Buffer.from([0x89, 0x50, 0, 0, 1])],
+    "/pdf": ["application/pdf", "%PDF-1.4 x"],
+  };
+  const server = http.createServer((req, res) => {
+    if (req.url === "/go") return res.writeHead(302, { location: "../there?x=1" }).end();
+    const [type, data] = pages[req.url];
+    res.writeHead(200, { "content-type": type }).end(data);
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const s = setup();
+  const get = (p) => s.run("fetch_url", { url: base + p, reason: "x" });
+  assert.match(await get("/odd"), /a &#99999999; b 😀/);
+  assert.match(await get("/old"), /café/);
+  assert.match(await get("/meta"), /日本/);
+  assert.equal(await get("/pic"), "HTTP 200\nThis is image/png, 5 bytes, not text.");
+  assert.equal(await get("/pdf"), "HTTP 200\nThis is application/pdf, 10 bytes, not text.");
+  assert.match(await get("/go"), new RegExp(`Redirected \\(302\\) to ${base}/there\\?x=1\\.`));
+});

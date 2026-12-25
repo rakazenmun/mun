@@ -10,7 +10,7 @@ import * as docs from "./docs.js";
 import { within, under, home, addUpload, load, save } from "./store.js";
 import { keeper } from "./output.js";
 import { gitty } from "./copies.js";
-import { whole } from "./providers/most.js";
+import { whole, bytes as all } from "./providers/most.js";
 import { into, far, items as itemsIn } from "./into.js";
 
 const LIMIT = 60000;
@@ -626,8 +626,18 @@ function decode(text) {
   return text.replace(/&(#x?[0-9a-f]+|\w+);/gi, (m, e) => {
     if (e[0] !== "#") return marks[e.toLowerCase()] ?? m;
     const hex = /x/i.test(e[1]);
-    return String.fromCodePoint(parseInt(e.slice(hex ? 2 : 1), hex ? 16 : 10));
+    const n = parseInt(e.slice(hex ? 2 : 1), hex ? 16 : 10);
+    return n <= 0x10ffff ? String.fromCodePoint(n) : m;
   });
+}
+
+function page(data, kind) {
+  const name = /charset=["']?([\w-]+)/i.exec(kind)?.[1] || /<meta[^>]+charset=["']?([\w-]+)/i.exec(data.toString("latin1", 0, 2000))?.[1];
+  try {
+    return new TextDecoder(name).decode(data);
+  } catch {
+    return data.toString("utf8");
+  }
 }
 
 function drop(html, open, close) {
@@ -827,10 +837,14 @@ export async function runTool(agent, name, input, ctx) {
     if (res !== "allow") throw new Error(`The user denied access to ${url.host}.`);
     const reply = await fetch(url, { redirect: "manual", signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(20000)]) });
     if (reply.status >= 300 && reply.status < 400) {
-      return { output: `Redirected (${reply.status}) to ${reply.headers.get("location")}. Fetch that URL if you still need it.`, label: url.host, note: `${reply.status}` };
+      const to = reply.headers.get("location") || "";
+      return { output: `Redirected (${reply.status}) to ${URL.canParse(to, url) ? new URL(to, url).href : to}. Fetch that URL if you still need it.`, label: url.host, note: `${reply.status}` };
     }
-    let body = await whole(reply, big);
-    if (!input.raw && /html/i.test(reply.headers.get("content-type") || "")) body = readable(body);
+    const kind = reply.headers.get("content-type") || "";
+    const data = await all(reply, big);
+    if (data.subarray(0, 8000).includes(0) || data.subarray(0, 5).equals(Buffer.from("%PDF-"))) return { output: `HTTP ${reply.status}\nThis is ${kind.split(";")[0] || "a file"}, ${data.length.toLocaleString("en-US")} bytes, not text.`, label: url.href, note: `${reply.status}` };
+    let body = page(data, kind);
+    if (!input.raw && /html/i.test(kind)) body = readable(body);
     if (input.max > 0 && body.length > input.max) body = `${body.slice(0, input.max)}\n[cut, ${body.length - input.max} more characters]`;
     return { output: `HTTP ${reply.status}\n${cut(body)}`, label: url.href, note: `${reply.status}` };
   }
