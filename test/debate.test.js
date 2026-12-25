@@ -149,3 +149,25 @@ test("stop ends a running debate and the next message goes to the agents as usua
   assert.equal(msg.debate, undefined);
   await until(async () => !mock.queue.by.Con.length);
 });
+
+test("work that comes in during a debate waits until it's over", async () => {
+  mock.queue.by.Pro = [[{ tool: "send_message", input: { to: "user", text: "Tea is calm." } }]];
+  mock.queue.by.Con = [[{ tool: "send_message", input: { to: "user", text: "Coffee wakes you." } }], [{ text: "On it." }], [{ text: "On it." }]];
+  await api("POST", `/api/agents/${con.id}/pause`);
+  const d = await api("POST", "/api/debates", { question: "Tea or coffee?", a: pro.id, b: con.id, rounds: 1 });
+  await until(async () => (await find(d.id)).turn === 1);
+  await api("POST", "/api/tasks", { title: "Water the plants", to: "Con" });
+  assert.match((await api("POST", `/api/agents/${pro.id}/goal`, { text: "Fix it", command: "npm test" })).error, /^Pro is in a debate/);
+  assert.equal((await api("GET", "/api/state")).goals.length, 0);
+  await api("POST", `/api/agents/${con.id}/resume`);
+  const x = await until(async () => {
+    const x = await find(d.id);
+    return x.status === "done" && x;
+  });
+  assert.deepEqual(x.entries.map((e) => e.text), ["Tea is calm.", "Coffee wakes you."]);
+  await until(() => asked("Con").some((t) => /New task #\w+: Water the plants/.test(t)));
+  const debate = await import("../src/debate.js");
+  debate.all().at(-1).later = [{ from: "user", to: "Con", text: "Kept while mun was closed", project: "main" }];
+  debate.boot();
+  await until(() => asked("Con").some((t) => t.includes("Kept while mun was closed")));
+});

@@ -550,7 +550,7 @@ export function post({ from, to, text, hop = 0, room = false, files = [], projec
   each = each && from === "user" && target === "everyone";
   if (from === "user") talk[project] = 0;
   for (const hook of hooks) {
-    const took = hook({ from, to: target, text: String(text), files, project, all: each });
+    const took = hook({ from, to: target, text: String(text), files, project, all: each, typed, task, marks });
     if (took) return took;
   }
   const msg = { id: store.newId(), from, to: target, text: String(text), hop, at: Date.now(), room: room || target === "everyone", project };

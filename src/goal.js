@@ -13,6 +13,7 @@ import * as rules from "./rules.js";
 import { trial } from "./trial.js";
 import { clear } from "./copies.js";
 import { real } from "./tools.js";
+import { arguing } from "./debate.js";
 import { named, quote } from "./trigger.js";
 
 const TRIES = 5;
@@ -67,6 +68,7 @@ function begin(r, { command, most }, base, deps, mark) {
 export async function start(id, { text, files = [], command, tries, typed }) {
   const r = agents.get(id);
   if (!r || r.data.race) throw new Error("No such agent.");
+  if (arguing(id)) throw new Error(`${r.data.name} is in a debate. Stop it first, or wait until it's over.`);
   const set = read(command, tries);
   const job = String(text || "").trim();
   if (!job) throw new Error("Write the job first.");

@@ -9,8 +9,11 @@ const list = store.load("debates.json", []);
 for (const d of list) if (d.status === "running") Object.assign(d, { status: "stopped", why: "mun closed during the debate.", end: d.end || Date.now() });
 
 function save(d) {
+  const late = (d.status !== "running" && d.later) || [];
+  if (late.length) delete d.later;
   store.save("debates.json", list.slice(-30));
   send({ op: "debate", debate: d });
+  for (const m of late) agents.post(m);
 }
 
 export function all() {
@@ -25,6 +28,7 @@ export function get(id) {
 
 const pick = ({ type, text, name, label, status, note, output, at, end, cut }) => ({ type, text, name, label, status, note, output: output?.slice(0, 4000), at, end, cut });
 const live = (project) => list.find((d) => d.project === project && d.status === "running");
+export const arguing = (id) => list.some((d) => d.status === "running" && d.sides.some((s) => s.id === id));
 const nameOf = (s) => agents.get(s.id)?.data.name || s.name;
 const speaker = (d) => d.sides[d.turn % 2];
 
@@ -92,17 +96,23 @@ export function stop(id) {
   if (d.status !== "running") return d;
   const now = speaker(d);
   finish(d, "stopped", "You stopped it.");
-  save(d);
   agents.stop(now.id);
+  save(d);
   return d;
 }
 
-function claim({ from, to, text, files, project, all }) {
+function claim({ from, to, text, files, project, all, typed, ...more }) {
   const d = live(project);
   if (!d) return null;
   const names = d.sides.map(nameOf);
   if (from === "user") {
     if (to !== "everyone" && !names.includes(to)) return null;
+    if (!typed) {
+      const mail = { from, to, text, files, project, ...more };
+      (d.later ||= []).push(mail);
+      save(d);
+      return { id: store.newId(), at: Date.now(), ...mail };
+    }
     if (all) throw new Error("A debate is running here. Stop it to ask every agent.");
     if (files.length) throw new Error("Files can't go into a debate.");
     const msg = chat(d, "user", "everyone", text);
@@ -127,6 +137,10 @@ function claim({ from, to, text, files, project, all }) {
 }
 
 agents.onPost(claim);
+
+export function boot() {
+  for (const d of list) if (d.later) save(d);
+}
 
 bus.on("out", (p) => {
   if (p.op === "removed") {

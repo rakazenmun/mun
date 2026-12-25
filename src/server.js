@@ -109,6 +109,7 @@ export function start({ port = 4747 } = {}) {
   race.boot();
   jobs.boot(store.listAgents().map((a) => agents.get(a.id)), race.all());
   goal.boot();
+  debate.boot();
   local.boot();
   demo.boot();
   box.boot();
