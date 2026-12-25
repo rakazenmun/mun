@@ -20,6 +20,7 @@ const skip = !find() && "no Chrome here";
 const hits = [];
 const site = http.createServer((req, res) => {
   hits.push(`${req.method} ${req.url}`);
+  if (req.url === "/slow") return setTimeout(() => res.writeHead(200, { "content-type": "text/html" }).end("<h1>Late</h1>"), 5000);
   if (req.url === "/lib.js") return res.writeHead(200, { "content-type": "text/javascript" }).end("window.lib = 'here'");
   res.writeHead(200, { "content-type": "text/html", "set-cookie": "who=me" }).end(`<h1>Site</h1><p>${req.headers.cookie || "no cookies"}</p>`);
 });
@@ -38,8 +39,9 @@ function make(list, answer = () => "allow") {
   }
   const agent = { id: path.basename(folder).replace(/\W/g, ""), name: "Ada", folder };
   const asked = [];
-  const ctx = { signal: new AbortController().signal, ask: async (r) => (asked.push(r), answer(r)) };
-  return { folder, agent, asked, ctx, look: (input) => runTool(agent, "view_page", input, ctx) };
+  const end = new AbortController();
+  const ctx = { signal: end.signal, ask: async (r) => (asked.push(r), answer(r)) };
+  return { folder, agent, asked, ctx, end, look: (input) => runTool(agent, "view_page", input, ctx) };
 }
 
 test.beforeEach(() => {
@@ -142,6 +144,18 @@ test("each agent has a browser of its own that keeps its page and forgets it whe
   shutAll();
   assert.match((await a.look({ page: `localhost:${port}` })).output, /no cookies/);
   assert.equal(a.asked.length, 2);
+});
+
+test("a slow server gets time to answer, and Stop ends the wait", { skip }, async () => {
+  const [a, b] = [make({}), make({})];
+  const first = a.look({ page: `localhost:${port}/slow` });
+  const next = b.look({ page: `localhost:${port}/slow` });
+  while (hits.length < 2) await new Promise((done) => setTimeout(done, 50));
+  b.end.abort();
+  const at = Date.now();
+  await assert.rejects(next, /^Error: Stopped\.$/);
+  assert.ok(Date.now() - at < 1000);
+  assert.match((await first).output, /> # Late/);
 });
 
 test("a page sleeps while the agent thinks", { skip }, async () => {

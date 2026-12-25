@@ -9,7 +9,7 @@ import { line, quote } from "../trigger.js";
 import { chrome, find } from "./chrome.js";
 import { nearby, files, isPage } from "./files.js";
 import { FOLDER, gate, mine, spot } from "./gate.js";
-import { Tab } from "./tab.js";
+import { SLOW, Tab, within } from "./tab.js";
 import { isUrl, link } from "./tool.js";
 
 const TEXT = 6000;
@@ -110,7 +110,13 @@ async function start(agent, to, ctx) {
     return false;
   };
   try {
-    p.tab = new Tab(await (engine || chrome)({ port: p.gate.port, id: agent.id }), { allow, short, sent: (url) => /^(http|ws)/.test(url) && p.sent.add(spot(url).key) });
+    const begun = (engine || chrome)({ port: p.gate.port, id: agent.id });
+    const got = await within(SLOW, begun);
+    if (got === within || ctx.signal.aborted) {
+      begun.then((l) => l.close(), () => {});
+      throw new Error(`Nothing came back in ${SLOW / 1000} seconds.`);
+    }
+    p.tab = new Tab(got, { allow, short, sent: (url) => /^(http|ws)/.test(url) && p.sent.add(spot(url).key) });
     await p.tab.start(p.gate.pass);
   } catch (err) {
     shut(agent.id);
@@ -211,6 +217,20 @@ function trouble(p, { lines, notes, broken }, page, steps) {
 
 // tool
 export async function view(agent, input, ctx) {
+  let halt;
+  const stopped = new Promise((done, fail) => (halt = () => fail(new Error("Stopped."))));
+  ctx.signal.addEventListener("abort", halt);
+  try {
+    return await Promise.race([go(agent, input, ctx), stopped]);
+  } catch (err) {
+    if (ctx.signal.aborted) shut(agent.id);
+    throw err;
+  } finally {
+    ctx.signal.removeEventListener("abort", halt);
+  }
+}
+
+async function go(agent, input, ctx) {
   let page = String(input.page ?? "").trim();
   const steps = (Array.isArray(input.do) ? input.do : input.do ? [input.do] : []).map(String).filter((s) => s.trim());
   const extra = (re) => steps.some((s) => re.test(s.trim()));

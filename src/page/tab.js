@@ -3,9 +3,10 @@ import { look, find, put, clear, boxes } from "./look.js";
 
 const QUIET = 250;
 const LONG = Number(process.env.MUN_PAGE_MS) || 8000;
+export const SLOW = LONG * 8;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function within(ms, work) {
+export function within(ms, work) {
   let timer;
   return Promise.race([work, new Promise((r) => (timer = setTimeout(r, ms, within)))]).finally(() => clearTimeout(timer));
 }
@@ -40,18 +41,20 @@ export class Tab {
   }
 
   async start(pass) {
-    this.pass = pass;
+    Object.assign(this, { pass, new: true });
     for (const d of ["Page", "Runtime", "Network", "Log", "Debugger"]) await this.send(`${d}.enable`);
     await this.send("Debugger.setBreakpointsActive", { active: false });
     await this.send("Fetch.enable", { handleAuthRequests: true, patterns: [{ resourceType: "Document" }] });
     await this.send("Emulation.setFocusEmulationEnabled", { enabled: true });
     this.frame = (await this.send("Page.getFrameTree")).frameTree.frame.id;
+    this.new = false;
   }
 
   async send(method, params) {
     if (this.gone) throw new Error("The page crashed.");
-    const out = await within(LONG, this.line.send(method, params));
+    const out = await within(this.new || method === "Page.navigate" ? SLOW : LONG, this.line.send(method, params));
     if (out !== within) return out;
+    if (this.new) throw new Error(`Nothing came back in ${SLOW / 1000} seconds.`);
     const spot = await this.where();
     throw Object.assign(new Error(`The page froze. Its code has been busy for ${Math.round(LONG / 1000)} seconds${spot ? ` in ${spot}` : ""}, so look for a loop that never ends.`), { froze: true });
   }
@@ -206,7 +209,7 @@ export class Tab {
     this.fresh();
     this.busy.clear();
     this.loaded = false;
-    const { errorText } = await this.send("Page.navigate", { url });
+    const { errorText } = await this.send("Page.navigate", { url }).catch((err) => (err.froze ? { errorText: `nothing came back in ${SLOW / 1000} seconds` } : Promise.reject(err)));
     if (errorText) return errorText;
     await this.settle();
   }
