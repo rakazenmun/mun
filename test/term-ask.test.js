@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { folder, look, mun, place, records, wipe } from "./term-run.js";
 import { mockServer } from "./mock.js";
@@ -192,6 +192,17 @@ test("with the app open the job runs there and either side can answer", tty, asy
   assert.match(fs.readFileSync(path.join(cwd, "path.txt"), "utf8"), /^\/tmp\/own-tools:/);
   assert.equal(load(env, "running.json").pid, child.pid);
   child.kill("SIGTERM");
+});
+
+test("a program in your project never runs in place of Windows' own", { skip: process.platform !== "win32" }, async () => {
+  const cwd = folder(top, "planted");
+  fs.copyFileSync(process.execPath, path.join(cwd, "powershell.exe"));
+  const env = fresh();
+  fs.mkdirSync(env.MUN_HOME, { recursive: true });
+  fs.writeFileSync(path.join(env.MUN_HOME, "running.json"), JSON.stringify({ pid: process.pid, at: Date.now() - process.uptime() * 1000 }));
+  const { NoDefaultCurrentDirectoryInExePath: off, ...rest } = process.env;
+  const code = `import(${JSON.stringify(new URL("../src/log.js", import.meta.url).href)}).then((l) => console.log(l.holder()?.pid))`;
+  assert.equal(execFileSync(process.execPath, ["-e", code], { cwd, env: { ...rest, ...env }, encoding: "utf8" }).trim(), String(process.pid));
 });
 
 test("closing the terminal leaves the job to the app, and your rules still ask", async () => {

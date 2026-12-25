@@ -1,5 +1,7 @@
 import { execFileSync } from "node:child_process";
 
+if (process.platform === "win32") process.env.NoDefaultCurrentDirectoryInExePath = "1";
+
 // a pid can be reused so mun checks the start time before it kills one it left behind
 export function startedAt(pid) {
   try {
