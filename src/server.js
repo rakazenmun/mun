@@ -44,6 +44,7 @@ import { provider, providers, extraNames, chats } from "./providers/index.js";
 import { picks, setCap } from "./providers/ollama.js";
 import { address } from "./providers/chat.js";
 import { guard } from "./who.js";
+import { mine } from "./page/gate.js";
 
 const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "web");
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -616,6 +617,7 @@ export function start({ port = 4747 } = {}) {
       set = true;
       due();
     });
+    mine.add(server.address().port);
     server.token = token;
     guard(server);
     ready.then(() => done(server));

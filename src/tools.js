@@ -12,6 +12,8 @@ import { keeper } from "./output.js";
 import { gitty } from "./copies.js";
 import { whole, bytes as all } from "./providers/most.js";
 import { into, far, items as itemsIn } from "./into.js";
+import { viewPage } from "./page/tool.js";
+import { view, asksFor } from "./page/view.js";
 
 const LIMIT = 60000;
 const big = "That page is over 32 MB, so mun didn't read it.";
@@ -73,6 +75,7 @@ export const tools = [
     description: "Open links in the user's own browser, for pages they should see themselves.",
     params: { type: "object", properties: { urls: { type: "array", items: { type: "string" } }, reason: { type: "string" } }, required: ["urls", "reason"] },
   },
+  viewPage,
   {
     name: "send_message",
     description: "Post in the agent chat. 'to' is 'user' for the person using mun, another agent's name, or 'everyone'. Leave 'to' out to answer whoever wrote to you. This is the only way to reach other agents. files lists paths of files in your folder to send with it, up to 10. Each one is copied into the receiver's attachments folder and the message says where.",
@@ -616,6 +619,7 @@ export function asks(agent, name, input) {
     const spot = (name === "delete_file" ? linkAt : resolve)(agent.folder, input.path);
     return !spot.inside || spot.git;
   }
+  if (name === "view_page") return asksFor(agent, input.page);
   return ["fetch_url", "open_url", "web_search"].includes(name) || name.startsWith("mcp_");
 }
 
@@ -866,6 +870,8 @@ export async function runTool(agent, name, input, ctx) {
     if (input.max > 0 && body.length > input.max) body = `${body.slice(0, input.max)}\n[cut, ${body.length - input.max} more characters]`;
     return { output: `HTTP ${reply.status}\n${cut(body)}`, label: url.href, note: `${reply.status}` };
   }
+
+  if (name === "view_page") return view(agent, input, ctx);
 
   if (name === "send_message") {
     const sent = ctx.message(input.to, input.text, input.files);

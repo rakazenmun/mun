@@ -25,6 +25,8 @@ import { refused, oopsModel } from "./log.js";
 import { words } from "./hide.js";
 import { indent } from "./output.js";
 import { into } from "./into.js";
+import { forPages } from "./page/offer.js";
+import { shut as closePage } from "./page/view.js";
 
 const MAX_HOP = 10;
 const MAX_STEPS = 40;
@@ -492,6 +494,7 @@ function toolsFor(r) {
   const names = r.data.race ? ["user"] : ["user", "everyone", ...members(pid(r)).filter((x) => x !== r).map((x) => x.data.name)];
   return fit(tools, isLocal(r), r.long)
     .filter((t) => t.name !== "computer" || (r.data.screen && box.on()))
+    .filter((t) => t.name !== "view_page" || forPages(r))
     .filter((t) => t.name !== "show_plan" || r.data.plan)
     .filter((t) => (r.data.race ? !shared.has(t.name) : t.name !== "make_agent" || lead(pid(r)) === r))
     .filter((t) => !["list_tasks", "update_task"].includes(t.name) || hasBoard(r))
@@ -1723,7 +1726,7 @@ export async function wake(r) {
             results.push(ruleTool(r, call));
             continue;
           }
-          if (r.data.plan && !r.planned && !looks.has(call.name)) {
+          if (r.data.plan && !r.planned && !looks.has(call.name) && !(call.name === "view_page" && !call.input?.do?.length)) {
             const text = "Show your plan with show_plan and wait for the user's OK before you change anything.";
             addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || "", status: "denied", output: text });
             results.push({ id: call.id, name: call.name, output: text, isError: true });
@@ -1978,6 +1981,7 @@ export function remove(id) {
   if (r?.data.git) git.drop(r.data);
   box.remove(id).catch(() => {});
   if (r && !r.data.race) passOn(r);
+  closePage(id);
   runners.delete(id);
   store.removeAgent(id);
   if (r && !r.running) wipe(r);

@@ -3,6 +3,7 @@ import path from "node:path";
 import * as store from "./store.js";
 import { bus, send } from "./bus.js";
 import { resolve, sent, SEARCH } from "./tools.js";
+import { isUrl, link } from "./page/tool.js";
 
 // models put never or ask first in the text too and the card then said it twice
 const lead = {
@@ -183,6 +184,7 @@ function uses(name, input) {
   if (name === "fetch_url") return { hosts: [hostOf(input.url)] };
   if (name === "open_url") return { hosts: [].concat(input.urls || []).map(hostOf) };
   if (name === "web_search") return { hosts: [hostOf(SEARCH)] };
+  if (name === "view_page") return isUrl(input.page) ? { hosts: [hostOf(link(input.page))] } : { files: [String(input.page ?? "").replace(/[?#].*$/, "") || "."] };
   if (own.has(name)) return {};
   return { text: strings(input) };
 }
@@ -191,6 +193,7 @@ const own = new Set(["offer_rule", "show_plan", "make_agent", "remember", "forge
 
 function hits(a, r, name, input) {
   if (r.how === "ask" && files.includes(name) && !changes.includes(name)) return false;
+  if (r.how === "ask" && r.kind === "path" && name === "view_page") return false;
   const { text = [], files: list = [], hosts = [] } = uses(name, input || {});
   if (text.some((t) => t && within(t, r.target))) return true;
   if (r.kind === "path") return list.some((f) => touches(a, f, r.target));
