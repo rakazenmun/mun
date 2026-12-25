@@ -424,6 +424,11 @@ function plan(r, l, got) {
   return { todo, moved };
 }
 
+async function snap(r, message) {
+  const owner = store.listAgents().find((a) => a.git && a.folder === r.folder);
+  if (owner && (await git.commit(owner, message).catch(() => false))) send({ op: "git", agentId: owner.id });
+}
+
 export async function keep(id, n) {
   const r = get(id);
   const l = lane(r, n);
@@ -455,8 +460,7 @@ export async function keep(id, n) {
     l.count = files.length;
     l.files = files.slice(0, SHOW).map((t) => got.files.find((f) => f.path === t.show));
     if (todo.length) {
-      const owner = store.listAgents().find((a) => a.git && a.folder === r.folder);
-      if (owner && (await git.commit(owner, `race: ${first}`).catch(() => false))) send({ op: "git", agentId: owner.id });
+      await snap(r, `race: ${first}`);
       for (const a of store.listAgents()) if (a.folder === r.folder) send({ op: "files", agentId: a.id });
     }
   } catch (err) {
@@ -470,13 +474,15 @@ export async function keep(id, n) {
   return view(r);
 }
 
-export function back(id) {
+export async function back(id) {
   const r = get(id);
   if (!r.change) throw new Error("There's nothing to undo.");
   const l = r.lanes[r.winner];
   const a = agents.all().find((a) => a.id === l.as);
   if (a && (live.includes(a.status) || a.paused)) throw new Error(`Stop ${a.name} first. Undo only runs while it isn't working.`);
-  return undo.undo(l.as, r.change, false);
+  const got = undo.undo(l.as, r.change, false);
+  await snap(r, `undo race: ${r.job.split("\n")[0].slice(0, 80)}`);
+  return got;
 }
 
 export function boot() {

@@ -190,6 +190,8 @@ test("the branch of an agent in git gets a commit when you keep a copy", async (
   assert.equal((await find(made.id)).git, true);
   await api("POST", `/api/races/${made.id}/0/keep`);
   assert.equal(git(repo, "log", "-1", "--format=%s", "mun/gil"), "race: Add g.txt");
+  await api("POST", `/api/races/${made.id}/undo`);
+  assert.equal(git(repo, "diff", "--name-only", "main", "mun/gil"), "");
   await api("DELETE", `/api/agents/${g.id}`);
 });
 

@@ -208,3 +208,23 @@ test("a commit with a tab in its text keeps its time", async () => {
   assert.equal(c.text, "run: cut -d'\t' -f1");
   assert.ok(Date.now() - c.at < 60000);
 });
+
+test("undoing a change takes it off the agent's branch too", async () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "mun-repo-"));
+  sh(repo, "init", "-q", "-b", "main");
+  sh(repo, "config", "user.name", "Me");
+  sh(repo, "config", "user.email", "me@x");
+  sh(repo, "commit", "-q", "--allow-empty", "-m", "first");
+  const key = (await api("GET", "/api/state")).keys.find((k) => k.label === "mine");
+  const a = await api("POST", "/api/agents", { keyId: key.id, name: "Undoer", model: "claude-test", repo });
+  mock.queue.by.Undoer = [[{ tool: "write_file", input: { path: "bad.txt", content: "bad" } }], [{ text: "done" }]];
+  await api("POST", "/api/chat", { to: "Undoer", text: "go" });
+  const [c] = await until(async () => {
+    const { changes } = await api("GET", `/api/agents/${a.id}/changes`);
+    return changes.length && (await api("GET", "/api/state")).agents.find((x) => x.id === a.id).status === "idle" && changes;
+  });
+  assert.equal(sh(repo, "show", "mun/undoer:bad.txt"), "bad");
+  assert.equal((await api("POST", `/api/agents/${a.id}/undo`, { change: c.id })).done, 1);
+  await api("POST", `/api/agents/${a.id}/git/merge`);
+  assert.equal(sh(repo, "ls-tree", "--name-only", "main"), "");
+});

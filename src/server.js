@@ -10,6 +10,7 @@ import * as agents from "./agent.js";
 import * as broker from "./broker.js";
 import * as rules from "./rules.js";
 import * as undo from "./undo.js";
+import * as git from "./git.js";
 import * as schedule from "./schedule.js";
 import * as trigger from "./trigger.js";
 import * as bridge from "./bridge.js";
@@ -389,11 +390,15 @@ export function start({ port = 4747 } = {}) {
       if (!agents.get(id)) throw new Error("No such agent.");
       return { changes: undo.list(id) };
     }],
-    ["POST", /^\/api\/agents\/(\w+)\/undo$/, (b, id) => {
+    ["POST", /^\/api\/agents\/(\w+)\/undo$/, async (b, id) => {
       const r = agents.get(id);
       if (!r) throw new Error("No such agent.");
       if (["working", "waiting", "limit", "paused"].includes(r.status) || r.paused) throw new Error(`Stop ${r.data.name} first. Undo only runs while it isn't working.`);
-      return undo.undo(id, b.change, b.back === true);
+      try {
+        return undo.undo(id, b.change, b.back === true);
+      } finally {
+        if (r.data.git && (await git.commit(r.data, "undo").catch(() => false))) send({ op: "git", agentId: id });
+      }
     }],
     ["POST", /^\/api\/agents\/(\w+)\/schedules$/, (b, id) => ({ schedules: schedule.add(id, b) })],
     ["DELETE", /^\/api\/agents\/(\w+)\/schedules\/(\w+)$/, (b, id, sid) => ({ schedules: schedule.remove(id, sid) })],
