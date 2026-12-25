@@ -1,0 +1,124 @@
+import { app, PAGE, agentById } from "./state.js";
+import { $ } from "./text.js";
+import { main, toast, scrollEnd, sheet, drawSoon, later } from "./draw.js";
+import { focusPage } from "./focus.js";
+import { label } from "./sheet.js";
+import { paintDemo, fillStarter } from "./demo.js";
+import { rulesPage, loadRules } from "./pages/rules.js";
+import { plugPage, paintPanels } from "./plug.js";
+import { projectsPage } from "./pages/projects.js";
+import { tasksPage } from "./pages/tasks.js";
+import { changesPage, loadChanges, branchPage, loadBranch } from "./pages/changes.js";
+import { chatPage, paintBusy } from "./pages/chat.js";
+import { livePage, loadLive } from "./pages/agent.js";
+import { logPage, loadLog } from "./pages/log.js";
+import { stopPlay, replayPage, loadReplay } from "./pages/replay.js";
+import { debatePage, loadDebate } from "./pages/debate.js";
+import { racePage, loadRace } from "./pages/race.js";
+import { scoresPage, loadScores } from "./pages/scores.js";
+import { keysPage } from "./pages/keys.js";
+import { loadOllama, localPage, graniteBanner } from "./pages/local.js";
+import { agentsPage } from "./pages/agents.js";
+import { shelfPage, loadShelf } from "./pages/plugins.js";
+import { settingsPage, routerModels, loadMemory } from "./pages/settings.js";
+import { routerPage, loadRoutes } from "./pages/router.js";
+import { dashPage, paintDash } from "./pages/dashboard.js";
+import { boxLogPage, loadBoxLog } from "./pages/boxlog.js";
+import { side } from "./side.js";
+
+function render() {
+  const hash = location.hash.slice(2) || "agents";
+  stopPlay();
+  const moved = app.view && app.view !== hash;
+  app.view = hash;
+  if (moved) main.scrollTop = 0;
+  if (moved) app.rows = PAGE;
+  app.live = null;
+  app.find = "";
+  app.tray = [];
+  if (hash.startsWith("agent/") && hash.endsWith("/changes")) {
+    const id = hash.split("/")[1];
+    main.innerHTML = changesPage(id);
+    if (agentById(id)) loadChanges(id).catch((e) => toast(e.message));
+  } else if (hash.startsWith("agent/") && hash.endsWith("/branch")) {
+    const id = hash.split("/")[1];
+    main.innerHTML = branchPage(id);
+    if (agentById(id)?.git) loadBranch(id).catch((e) => toast(e.message));
+  } else if (hash.startsWith("agent/") && hash.endsWith("/replay")) {
+    const id = hash.split("/")[1];
+    main.innerHTML = replayPage(id);
+    if (agentById(id)) loadReplay(id).catch((e) => toast(e.message));
+  } else if (hash.startsWith("agent/") && hash.endsWith("/log")) {
+    const id = hash.split("/")[1];
+    main.innerHTML = logPage(id);
+    if (agentById(id)) loadLog(id).catch((e) => toast(e.message));
+  } else if (hash.startsWith("agent/")) {
+    const id = hash.split("/")[1];
+    main.innerHTML = livePage(id);
+    if (agentById(id)) loadLive(id).catch((e) => toast(e.message));
+  } else if (hash === "chat") {
+    main.innerHTML = chatPage();
+    paintDemo();
+    paintBusy();
+    fillStarter();
+    scrollEnd(true);
+  } else if (hash === "race") {
+    main.innerHTML = racePage();
+    loadRace().catch((e) => toast(e.message));
+  } else if (hash === "debate") {
+    main.innerHTML = debatePage();
+    scrollEnd(true);
+    loadDebate().catch((e) => toast(e.message));
+  } else if (hash === "dashboard") {
+    main.innerHTML = dashPage();
+    paintDash();
+  } else if (hash === "tasks") main.innerHTML = tasksPage();
+  else if (hash === "rules") {
+    main.innerHTML = rulesPage();
+    loadRules().catch((e) => toast(e.message));
+  } else if (hash === "scores") {
+    main.innerHTML = scoresPage();
+    loadScores().catch((e) => toast(e.message));
+  } else if (hash === "plugins") {
+    main.innerHTML = shelfPage();
+    loadShelf().catch((e) => toast(e.message));
+  } else if (hash === "projects") main.innerHTML = projectsPage();
+  else if (hash === "keys") {
+    main.innerHTML = keysPage();
+    for (const k of app.keys) if (k.provider === "ollama" && !k.local) loadOllama(k.id);
+  } else if (hash === "local") {
+    main.innerHTML = localPage();
+    loadOllama("local");
+  } else if (hash === "settings") {
+    main.innerHTML = settingsPage();
+    routerModels(app.settings.router?.keyId);
+    loadMemory().catch((e) => toast(e.message));
+  } else if (hash === "router") {
+    main.innerHTML = routerPage();
+    loadRoutes().catch((e) => toast(e.message));
+  } else if (hash.startsWith("p/")) plugPage(hash);
+  else if (hash === "boxlog") {
+    main.innerHTML = boxLogPage();
+    loadBoxLog().catch((e) => toast(e.message));
+  }
+  else {
+    main.innerHTML = agentsPage();
+    graniteBanner().catch(() => {});
+  }
+  paintPanels(hash);
+  side();
+  if (hash === "debate" || hash === "race") label(main);
+  const h = $("h1", main);
+  document.title = h ? `${($("[data-agent]", h) || h).textContent} · mun` : "mun";
+  if (moved && sheet.hidden) focusPage();
+}
+
+function rerender() {
+  if (app.view === "dashboard") dashSoon(), side();
+  else if (!/^(agent\/|p\/)/.test(app.view || "") && !["chat", "debate", "race", "rules", "scores", "plugins"].includes(app.view)) render();
+  else side();
+}
+
+export const dashSoon = () => app.view === "dashboard" && drawSoon("dash", paintDash);
+
+later({ render, rerender });

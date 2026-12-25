@@ -2,47 +2,46 @@ import { asking, focusAsk } from "./ask.js";
 import { askLine } from "./asks.js";
 import * as lines from "./lines.js";
 import { bringHtml, pickRow, picksOf, broughtText } from "./bring.js";
-import { app, PAGE, agentById, api, names, raceNow, inHere, cloud, here, token } from "./state.js";
+import { app, api, names, agentById, raceNow, inHere, cloud, here, token, PAGE } from "./state.js";
 import { $, words, pill, doing, controls, spentLine, found, plain, src, esc, span, since, long } from "./text.js";
-import { main, toast, scrollEnd, sheet, drawSoon, say, atEnd, palKey, later } from "./draw.js";
-import { focusPage, focusTop, typing, tab } from "./focus.js";
-import { label, showRequest, closeSheet, openSheet, copy, showErr } from "./sheet.js";
+import { toast, render, say, main, rerender, sheet, atEnd, scrollEnd, palKey } from "./draw.js";
+import { focusTop, typing, tab } from "./focus.js";
+import { showRequest, closeSheet, openSheet, copy, showErr } from "./sheet.js";
 import { boxHtml, setting, boxBar } from "./box.js";
 import { screenCtl, screenNote, paintScreen, retryScreen, leaveFull } from "./screen.js";
 import { fit, tray, ment, showMention, pickMention, hideMention, attach } from "./composer.js";
 import { paintDemo, fillStarter, loading } from "./demo.js";
-import { rulesPage, loadRules, born, paintOffers, saidHtml, loadGuide, rulesHtml, rulePart, ruleSheet, fresh, takeOffer, sure } from "./pages/rules.js";
+import { born, paintOffers, saidHtml, loadRules, loadGuide, rulesHtml, rulePart, ruleSheet, fresh, takeOffer, sure } from "./pages/rules.js";
 import { missed } from "./events.js";
-import { plugPage, paintPanels, plug, loadPlugins, theme } from "./plug.js";
-import { projectsPage, projectSheet } from "./pages/projects.js";
-import { tasksPage, taskSheet } from "./pages/tasks.js";
-import { changesPage, loadChanges, branchPage, loadBranch, flip } from "./pages/changes.js";
+import { plug, loadPlugins, theme } from "./plug.js";
+import { projectSheet } from "./pages/projects.js";
+import { taskSheet } from "./pages/tasks.js";
+import { loadChanges, loadBranch, flip } from "./pages/changes.js";
 import { triggersHtml, schedulesHtml, triggerSheet, hookSheet, scheduleSheet } from "./sheets/schedule.js";
 import { loadGit, prSheet, fileRow, checkPr, prSign, fixSheet, comingSheet, fixRead } from "./sheets/pr.js";
 import { showSpend, callsSheet } from "./sheets/spend.js";
-import { chatPage, paintBusy, offersHere, paintCmp, cmpHtml, chatHtml, showChat, showOlder } from "./pages/chat.js";
-import { livePage, loadLive, paintGoal, feedLive, refreshFiles, notesHtml, untilRow } from "./pages/agent.js";
-import { logPage, loadLog, logHtml, showLog } from "./pages/log.js";
-import { stopPlay, replayPage, loadReplay, showStep, showRun } from "./pages/replay.js";
+import { offersHere, paintCmp, paintBusy, cmpHtml, chatHtml, showChat, showOlder } from "./pages/chat.js";
+import { paintGoal, feedLive, refreshFiles, notesHtml, loadLive, untilRow } from "./pages/agent.js";
+import { logHtml, showLog } from "./pages/log.js";
+import { stopPlay, showStep, showRun } from "./pages/replay.js";
 import { shareSheet, gifSheet, sharePreview, gifPreview } from "./sheets/share.js";
-import { debatePage, loadDebate, debateLive, debateNow, paintDebate } from "./pages/debate.js";
-import { racePage, loadRace, laneWords, testWords, paintRace, lanePill, laneNums, laneSpend, raceLive, raceOn, laneFiles } from "./pages/race.js";
-import { scoresPage, loadScores } from "./pages/scores.js";
-import { keysPage, usageLine } from "./pages/keys.js";
-import { loadOllama, localPage, graniteBanner, runtimeHtml } from "./pages/local.js";
+import { debateLive, debateNow, paintDebate } from "./pages/debate.js";
+import { laneWords, testWords, paintRace, lanePill, laneNums, laneSpend, raceLive, raceOn, laneFiles } from "./pages/race.js";
+import { loadScores } from "./pages/scores.js";
+import { usageLine } from "./pages/keys.js";
+import { loadOllama, runtimeHtml } from "./pages/local.js";
 import { appNote, agentSheet, paintExtra, loadModels } from "./sheets/agent.js";
 import { issueSheet, issueLook } from "./sheets/issue.js";
 import { teamSheet, importSheet, exportTeam, teamModel, showNeeds, teamNeeds } from "./sheets/team.js";
 import { backTo, keyFields, keySheet } from "./sheets/key.js";
-import { agentsPage } from "./pages/agents.js";
-import { shelfPage, loadShelf, paintShelf, plugAddSheet, getPlugin, addedToast, plugSetSheet, plugReviewSheet } from "./pages/plugins.js";
-import { settingsPage, routerModels, loadMemory, mcpHtml, bridgeHtml, mcpSheet, signIn, bridgeSheet } from "./pages/settings.js";
-import { routerPage, loadRoutes, routeHtml } from "./pages/router.js";
-import { dashPage, paintDash } from "./pages/dashboard.js";
-import { boxLogPage, loadBoxLog, paintBoxLog, boxLogText } from "./pages/boxlog.js";
+import { paintShelf, plugAddSheet, getPlugin, addedToast, plugSetSheet, plugReviewSheet } from "./pages/plugins.js";
+import { mcpHtml, bridgeHtml, mcpSheet, signIn, bridgeSheet, routerModels } from "./pages/settings.js";
+import { routeHtml } from "./pages/router.js";
+import { paintBoxLog, boxLogText } from "./pages/boxlog.js";
 import { closeMenu, menu, actions } from "./input/menu.js";
 import { runPalette, closePalette, pal, drawPalette } from "./input/palette.js";
 import { side, calm } from "./side.js";
+import { dashSoon } from "./render.js";
 
 const LOGS = 3000;
 
@@ -50,102 +49,6 @@ function trim(list, box) {
   if (list.length > LOGS) list.shift();
   while (box.children.length > LOGS) box.lastChild.remove();
 }
-
-// router
-function render() {
-  const hash = location.hash.slice(2) || "agents";
-  stopPlay();
-  const moved = app.view && app.view !== hash;
-  app.view = hash;
-  if (moved) main.scrollTop = 0;
-  if (moved) app.rows = PAGE;
-  app.live = null;
-  app.find = "";
-  app.tray = [];
-  if (hash.startsWith("agent/") && hash.endsWith("/changes")) {
-    const id = hash.split("/")[1];
-    main.innerHTML = changesPage(id);
-    if (agentById(id)) loadChanges(id).catch((e) => toast(e.message));
-  } else if (hash.startsWith("agent/") && hash.endsWith("/branch")) {
-    const id = hash.split("/")[1];
-    main.innerHTML = branchPage(id);
-    if (agentById(id)?.git) loadBranch(id).catch((e) => toast(e.message));
-  } else if (hash.startsWith("agent/") && hash.endsWith("/replay")) {
-    const id = hash.split("/")[1];
-    main.innerHTML = replayPage(id);
-    if (agentById(id)) loadReplay(id).catch((e) => toast(e.message));
-  } else if (hash.startsWith("agent/") && hash.endsWith("/log")) {
-    const id = hash.split("/")[1];
-    main.innerHTML = logPage(id);
-    if (agentById(id)) loadLog(id).catch((e) => toast(e.message));
-  } else if (hash.startsWith("agent/")) {
-    const id = hash.split("/")[1];
-    main.innerHTML = livePage(id);
-    if (agentById(id)) loadLive(id).catch((e) => toast(e.message));
-  } else if (hash === "chat") {
-    main.innerHTML = chatPage();
-    paintDemo();
-    paintBusy();
-    fillStarter();
-    scrollEnd(true);
-  } else if (hash === "race") {
-    main.innerHTML = racePage();
-    loadRace().catch((e) => toast(e.message));
-  } else if (hash === "debate") {
-    main.innerHTML = debatePage();
-    scrollEnd(true);
-    loadDebate().catch((e) => toast(e.message));
-  } else if (hash === "dashboard") {
-    main.innerHTML = dashPage();
-    paintDash();
-  } else if (hash === "tasks") main.innerHTML = tasksPage();
-  else if (hash === "rules") {
-    main.innerHTML = rulesPage();
-    loadRules().catch((e) => toast(e.message));
-  } else if (hash === "scores") {
-    main.innerHTML = scoresPage();
-    loadScores().catch((e) => toast(e.message));
-  } else if (hash === "plugins") {
-    main.innerHTML = shelfPage();
-    loadShelf().catch((e) => toast(e.message));
-  } else if (hash === "projects") main.innerHTML = projectsPage();
-  else if (hash === "keys") {
-    main.innerHTML = keysPage();
-    for (const k of app.keys) if (k.provider === "ollama" && !k.local) loadOllama(k.id);
-  } else if (hash === "local") {
-    main.innerHTML = localPage();
-    loadOllama("local");
-  } else if (hash === "settings") {
-    main.innerHTML = settingsPage();
-    routerModels(app.settings.router?.keyId);
-    loadMemory().catch((e) => toast(e.message));
-  } else if (hash === "router") {
-    main.innerHTML = routerPage();
-    loadRoutes().catch((e) => toast(e.message));
-  } else if (hash.startsWith("p/")) plugPage(hash);
-  else if (hash === "boxlog") {
-    main.innerHTML = boxLogPage();
-    loadBoxLog().catch((e) => toast(e.message));
-  }
-  else {
-    main.innerHTML = agentsPage();
-    graniteBanner().catch(() => {});
-  }
-  paintPanels(hash);
-  side();
-  if (hash === "debate" || hash === "race") label(main);
-  const h = $("h1", main);
-  document.title = h ? `${($("[data-agent]", h) || h).textContent} · mun` : "mun";
-  if (moved && sheet.hidden) focusPage();
-}
-
-function rerender() {
-  if (app.view === "dashboard") dashSoon(), side();
-  else if (!/^(agent\/|p\/)/.test(app.view || "") && !["chat", "debate", "race", "rules", "scores", "plugins"].includes(app.view)) render();
-  else side();
-}
-
-const dashSoon = () => app.view === "dashboard" && drawSoon("dash", paintDash);
 
 function onEvent(p) {
   for (const h of [...plug.hears]) if (h.op === p.op || h.op === "*") try {
@@ -1339,8 +1242,6 @@ document.addEventListener("drop", (ev) => {
   form.classList.remove("drop");
   attach(form, [...ev.dataTransfer.files]);
 });
-
-later({ render, rerender });
 
 window.addEventListener("hashchange", () => app.settings && render());
 boot().catch((e) => (main.innerHTML = `<div class="page"><div class="empty"><h2>mun isn't reachable</h2><div>${esc(e.message)}</div></div></div>`));
