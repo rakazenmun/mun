@@ -72,6 +72,9 @@ export function trail(r, to) {
   const o = r.owe;
   if (["user", "everyone"].includes(to) || r.debating) return {};
   if (o?.to === to) return o.up.length && (!o.small || r.worked) ? { answer: o.up } : {};
+  // work handed straight on comes back to whoever asked first, past the agents in between
+  const at = o ? o.up.indexOf(to) : -1;
+  if (at >= 0) return at < o.up.length - 1 ? { answer: o.up.slice(at + 1) } : {};
   return { job: true, up: o ? [o.to, ...o.up] : [], ...(o?.via === to && { small: true }) };
 }
 

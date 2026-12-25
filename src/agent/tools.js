@@ -38,7 +38,7 @@ export async function helperTool(r, input, ctx) {
 export function taskTool(r, name, input) {
   if (name === "list_tasks") return { output: board(pid(r)), label: "board" };
   if (name === "add_task") {
-    const t = addTask({ title: input.title, notes: input.notes, to: input.to, by: r.data.name, hop: r.hop + 1, project: pid(r) });
+    const t = addTask({ title: input.title, notes: input.notes, to: input.to, by: r.data.name, hop: r.hop + 1, project: pid(r), trail: trail(r, who(input.to, pid(r))) });
     return { output: `Added task #${t.id}${t.to ? ` for ${t.to}` : ""}.`, label: `#${t.id} ${t.title}`, note: t.to ? `for ${t.to}` : "" };
   }
   const t = changeTask(input.id, { status: input.status }, r.data.name, r.hop + 1);

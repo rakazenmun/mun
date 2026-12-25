@@ -83,3 +83,20 @@ test("a follow-up that led to work is answered", async () => {
   mock.queue.by.Kim = [say("4"), [{ tool: "write_file", input: { path: "a.txt", content: "4" } }], say("Saved.")];
   assert.deepEqual((await chat(id, "Jan", "ask Kim and save it")).slice(3), ["Jan>Kim: Save it to a.txt.", "Kim>Jan: Saved.", "Jan>user: Kim saved 4 to a.txt."]);
 });
+
+test("work handed straight on ends with the user and not with the last agent", async () => {
+  const id = await team("Straight", ["Kay", "Lou", "Mia"]);
+  mock.queue.by.Kay = [tell("Lou", "Write it and send it to Mia."), say("It's written and checked.")];
+  mock.queue.by.Lou = [tell("Mia", "Please check it, then tell Kay.")];
+  mock.queue.by.Mia = [tell("Kay", "It's good.")];
+  assert.deepEqual((await chat(id, "Kay", "write it")).slice(3), ["Mia>Kay: It's good.", "Kay>user: It's written and checked."]);
+});
+
+test("a plain answer to a task from an agent goes back to it and then to the user", async () => {
+  const id = await team("Tasked", ["Nia", "Oto"]);
+  mock.queue.by.Nia = [[{ tool: "add_task", input: { title: "Count them", to: "Oto" } }], say("Oto counts them."), say("There are 7.")];
+  mock.queue.by.Oto = [say("7")];
+  const got = await chat(id, "Nia", "how many are there?");
+  assert.ok(got.includes("Oto>Nia: 7"));
+  assert.equal(got.at(-1), "Nia>user: There are 7.");
+});

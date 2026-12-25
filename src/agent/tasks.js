@@ -4,14 +4,14 @@ import { indent } from "../output.js";
 import { members, pid } from "./runners.js";
 import { who, post } from "./chat.js";
 
-export function addTask({ title, notes, to, by = "user", hop = 0, project = "main" }) {
+export function addTask({ title, notes, to, by = "user", hop = 0, project = "main", trail }) {
   title = String(title || "").trim();
   if (!title) throw new Error("Give the task a title.");
   const target = to ? who(to, project) : "";
   if (target === null) throw new Error(`No one is called '${to}'.`);
   const task = store.addTask({ title, notes: String(notes || "").trim(), to: target === "user" ? "" : target, by, project });
   send({ op: "task", task });
-  if (task.to) post({ from: by, to: task.to, text: `New task #${task.id}: ${title}${task.notes ? `\n${task.notes}` : ""}`, hop, project, task: task.id });
+  if (task.to) post({ from: by, to: task.to, text: `New task #${task.id}: ${title}${task.notes ? `\n${task.notes}` : ""}`, hop, project, task: task.id, trail });
   return task;
 }
 
