@@ -1982,7 +1982,8 @@ export function exportChat(id) {
   const when = (t) => new Date(t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
   const name = (n) => (n === "user" ? "You" : n);
   const out = [`# Chat with ${me}`, "", `Model: ${r.data.model} · Exported ${when(Date.now())}`];
-  for (const e of r.events) {
+  const all = [...past(r).filter((e) => e.n < r.events[0]?.n), ...r.events];
+  for (const e of all) {
     if (e.type === "msg") {
       const from = e.dir === "out" ? me : e.from;
       const to = e.dir === "out" ? e.to : e.to === "everyone" ? "everyone" : me;

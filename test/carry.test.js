@@ -110,3 +110,11 @@ test("editing a message keeps the older runs in Replay", async () => {
   assert.equal(agents.runs(a)[0].events[0].text, "old 0");
   assert.doesNotMatch(JSON.stringify(agents.runs(a)), /first try|One\./);
 });
+
+test("an exported chat has its start", async () => {
+  const { ids: [a] } = await team("Kit");
+  const r = agents.get(a);
+  for (let i = 0; i < 700; i++) agents.addEvent(r, { type: "note", text: `line ${i}` });
+  agents.addEvent(r, { type: "text", text: "still going" }, true);
+  assert.match(agents.exportChat(a).text, /\*line 0\*[\s\S]*\*line 699\*\n\nstill going\n$/);
+});
