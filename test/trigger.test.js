@@ -14,6 +14,7 @@ const fake = http.createServer((req, res) => {
   const body = req.url.includes("/compare/") ? gh.compare : req.url.includes("/commits") ? gh.commits : gh.issues;
   if (gh.down?.test(req.url)) return res.writeHead(502).end();
   if (!body) return res.writeHead(404).end("{}");
+  if (body === "none yet") return res.writeHead(409).end('{"message":"Git Repository is empty."}');
   const tag = `"${crypto.createHash("md5").update(JSON.stringify(body)).digest("hex")}"`;
   if (req.url.startsWith("/repos/me/gone/")) return res.writeHead(404).end("{}");
   if (req.headers["if-none-match"] === tag) return res.writeHead(304).end();
@@ -93,6 +94,26 @@ test("a force push or many commits at once send only the new ones", async () => 
   assert.match(fired[1], /30 new commits/);
   trigger.remove("a8", t.id);
   gh.commits = was;
+});
+
+test("the first commits in an empty repo count, and its issues are read before that", async () => {
+  const was = [gh.commits, gh.issues];
+  const [t] = trigger.add("a7", { repo: "me/empty", on: ["push", "issue"], text: "Look" });
+  const fired = [];
+  const look = () => trigger.tick((x, text) => x.id === t.id && fired.push(text));
+  gh.commits = "none yet";
+  gh.issues = [];
+  await look();
+  gh.issues = [{ number: 1, title: "Hello", user: { login: "x" }, html_url: "u1" }];
+  await look();
+  assert.equal(trigger.forAgent("a7")[0].error, undefined);
+  assert.match(fired[0], /new issue #1/);
+  gh.commits = [commit("aaa1111", "first")];
+  await look();
+  assert.match(fired[1], /1 new commit on the main branch [^\n]*\n- aaa1111 first \(ann\)$/);
+  assert.equal(fired.length, 2);
+  trigger.remove("a7", t.id);
+  [gh.commits, gh.issues] = was;
 });
 
 test("a busy repo's issues aren't missed", async () => {
