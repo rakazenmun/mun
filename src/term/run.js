@@ -1,0 +1,106 @@
+import { call, follow, leave, quit, reach } from "./door.js";
+import { drawer } from "./draw.js";
+import { keyboard } from "./keyboard.js";
+import { screen } from "./screen.js";
+import { json, safe } from "./text.js";
+import { isLink } from "../link.js";
+
+const codes = { done: 0, failed: 1, refused: 1, "test failed": 3, stopped: 130 };
+
+async function piped() {
+  let text = "";
+  for await (const d of process.stdin.setEncoding("utf8")) text += d;
+  return text;
+}
+
+export async function run(words, o, version) {
+  const text = words.length === 1 && words[0] === "-" ? await piped() : words.join(" ");
+  if (!text.trim()) throw Object.assign(new Error('Say what to do, like mun run "fix the failing test".'), { usage: true });
+  const { stdin, stdout } = process;
+  const live = !!stdout.isTTY && !o.json && process.env.TERM !== "dumb";
+  const watch = live && !!stdin.isTTY && words[0] !== "-" && !o["no-ask"] && !process.env.CI;
+  const s = screen(stdout, { live, color: live && !process.env.NO_COLOR });
+  const keys = watch ? keyboard(stdin) : null;
+  let door = null;
+  let id = "";
+  let stops = 0;
+  let left = false;
+
+  const answer = (r, choice, why) => call(door, "POST", `/api/requests/${r.id}`, { choice, why }).catch(() => {});
+  const ui = o.json ? { on: (x) => !["line", "status", "beat"].includes(x.type) && stdout.write(`${json(x)}\n`), say: () => {}, end: () => {} } : drawer(s, { keyboard: keys, answer });
+
+  const stop = () => {
+    if (++stops > 1 || !id || left) return quit(door, 130);
+    ui.say("Stopping. Press Ctrl+C again to quit right away.");
+    call(door, "POST", `/api/term/${id}/stop`).catch(() => {});
+  };
+  keys?.on((key) => key === "\x03" && stop());
+  stdout.on("error", () => quit(door, 1));
+
+  door = await reach(version);
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, stop);
+
+  const body = {
+    folder: process.cwd(),
+    job: text,
+    link: words.length === 1 && isLink(text),
+    model: o.model,
+    key: o.key,
+    test: o.test,
+    tries: o.tries,
+    budget: o.budget,
+    allow: o.allow,
+    commands: o["allow-command"],
+    go: o.continue,
+    old: o.old,
+    watch,
+    lines: live,
+    path: process.env.PATH,
+  };
+  const on = (x) => {
+    if (x.type === "start") id = x.id;
+    ui.on(x);
+  };
+  let end;
+  for (let n = 0; ; n++) {
+    end = await follow(door, body, on).catch((err) => {
+      if (id || door.busy || n > 20) throw err;
+    });
+    if (end || id || door.busy || n > 20) break;
+    await new Promise((done) => setTimeout(done, 500));
+    door = await reach(version);
+  }
+  ui.end();
+  if (!end) {
+    end = { type: "end", state: "failed", why: "mun closed before the job was done. If the app closed, open it to see how far it got." };
+    if (o.json) stdout.write(`${json(end)}\n`);
+    else console.error(safe(end.why));
+  } else if (end.state === "refused" && !o.json) console.error(safe(end.why));
+  left = true;
+  await new Promise((done) => stdout.write("", done));
+  return leave(door, codes[end.state], (t) => !o.json && ui.say(t));
+}
+
+export async function models(version) {
+  const s = screen(process.stdout, { live: false });
+  const door = await reach(version);
+  const { keys } = await call(door, "GET", "/api/term/models");
+  const some = keys.filter((k) => k.models.length || k.why);
+  for (const k of some) {
+    s.print(k.key);
+    for (const m of k.models) s.print(`  ${m}`);
+    if (k.why) s.print(`  ${k.why}`);
+  }
+  if (!some.length) s.print("No models yet. Add a key in the app, set ANTHROPIC_API_KEY, OPENAI_API_KEY or GEMINI_API_KEY, or start Ollama with a model in it.");
+  return leave(door, 0, () => {});
+}
+
+export async function undo(version) {
+  const s = screen(process.stdout, { live: false });
+  const door = await reach(version);
+  const { files, skipped } = await call(door, "POST", "/api/term/undo", { folder: process.cwd() });
+  if (files.length) s.print(`Put back ${files.length} file${files.length === 1 ? "" : "s"}.`);
+  for (const f of files) s.print(`  ${f}`);
+  for (const f of skipped) s.print(`Couldn't put back ${f}.`);
+  return leave(door, skipped.length ? 1 : 0, () => {});
+}

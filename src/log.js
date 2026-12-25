@@ -118,8 +118,8 @@ export function door(port, token) {
   save(me);
 }
 
-export function opened(what, app) {
-  me = { pid: process.pid, at: Date.now() - process.uptime() * 1000, app };
+export function opened(what, app, term) {
+  me = { pid: process.pid, at: Date.now() - process.uptime() * 1000, app, ...(term && { term }) };
   let left = null;
   try {
     left = JSON.parse(fs.readFileSync(mark, "utf8"));

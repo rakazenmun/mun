@@ -121,8 +121,9 @@ app.whenReady().then(async () => {
   });
   powerMonitor.on("shutdown", () => closed(0));
   for (let i = 0; i < 6 && holder(); i++) await new Promise((r) => setTimeout(r, 500));
-  if (holder()) {
-    dialog.showErrorBox("mun is already open", "Close the other one first.");
+  const other = holder();
+  if (other) {
+    dialog.showErrorBox(...(other.term ? ["A mun job is running in a terminal", "Open mun again when it's done."] : ["mun is already open", "Close the other one first."]));
     return app.exit();
   }
   try {

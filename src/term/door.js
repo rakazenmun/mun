@@ -1,0 +1,111 @@
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { closed, holder, opened } from "../log.js";
+
+const home = path.resolve(process.env.MUN_HOME || path.join(os.homedir(), ".mun"));
+const turn = path.join(home, "opening");
+const agent = new http.Agent({ keepAlive: false });
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+async function alone(fn) {
+  fs.mkdirSync(home, { recursive: true, mode: 0o700 });
+  for (const end = Date.now() + 30000; ; ) {
+    try {
+      fs.mkdirSync(turn);
+      break;
+    } catch (err) {
+      if (!["EEXIST", "EPERM", "EBUSY"].includes(err.code) || Date.now() > end) throw err;
+      if (Date.now() - (fs.statSync(turn, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > 15000) fs.rmSync(turn, { recursive: true, force: true });
+      await wait(50);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    fs.rmSync(turn, { recursive: true, force: true });
+  }
+}
+
+const names = { ANTHROPIC_API_KEY: ["anthropic", "Anthropic"], OPENAI_API_KEY: ["openai", "OpenAI"], GEMINI_API_KEY: ["gemini", "Gemini"], OPENROUTER_API_KEY: ["openrouter", "OpenRouter"] };
+
+async function own(version) {
+  const store = await import("../store.js");
+  const { start } = await import("../server.js");
+  const { busy } = await import("./serve.js");
+  for (const [name, [provider, label]] of Object.entries(names)) {
+    const secret = process.env[name]?.trim();
+    if (secret) store.lend({ id: `env${provider}`, provider, label: `${label} from ${name}`, secret });
+  }
+  for (const s of ["SIGINT", "SIGTERM"]) process.removeAllListeners(s);
+  const server = await start({ port: 0, quiet: true });
+  return { port: server.address().port, token: server.token, busy, version };
+}
+
+export async function reach(version) {
+  const mine = await alone(() => !holder() && (opened(`mun ${version} in a terminal, on ${process.platform} ${process.arch}`, false, true), true));
+  if (mine) return own(version);
+  for (;;) {
+    const x = holder();
+    if (!x) return reach(version);
+    if (x.port) return { port: x.port, token: x.token };
+    if (Date.now() - x.at > 30000) throw new Error("The mun that's open is too old to take jobs from a terminal. Update it, or close it and try again.");
+    await wait(200);
+  }
+}
+
+function send(door, method, url, body) {
+  return new Promise((done, fail) => {
+    const req = http.request({ host: "127.0.0.1", port: door.port, method, path: url, agent, headers: { host: `localhost:${door.port}`, "x-mun-token": door.token, "content-type": "application/json" } }, done);
+    req.on("error", fail);
+    req.end(body ? JSON.stringify(body) : undefined);
+  });
+}
+
+async function* lines(res) {
+  res.setEncoding("utf8");
+  let buf = "";
+  for await (const d of res) {
+    const parts = (buf + d).split("\n");
+    buf = parts.pop();
+    yield* parts.filter(Boolean).map((l) => JSON.parse(l));
+  }
+}
+
+export async function call(door, method, url, body) {
+  const res = await send(door, method, url, body);
+  let text = "";
+  res.setEncoding("utf8");
+  for await (const d of res) text += d;
+  const out = JSON.parse(text);
+  if (res.statusCode === 404 && out.error === "Not found.") throw new Error("The mun that's open is too old for this. Update it, or close it and try again.");
+  if (res.statusCode !== 200) throw new Error(out.error);
+  return out;
+}
+
+export async function follow(door, body, on) {
+  const res = await send(door, "POST", "/api/term", body);
+  if (res.statusCode !== 200) throw new Error("The mun that's open is too old for this. Update it, or close it and try again.");
+  let end = null;
+  try {
+    for await (const x of lines(res)) {
+      if (x.type === "end") end = x;
+      on(x);
+    }
+  } catch (err) {
+    if (!err.code || (!end && err.code !== "ECONNRESET")) throw err;
+  }
+  return end;
+}
+
+export async function leave(door, code, say) {
+  if (door?.busy?.()) say("Another terminal's job runs inside this one, so it stays open until that's done. Ctrl+C stops both.");
+  while (door?.busy?.()) await wait(200);
+  quit(door, code);
+}
+
+export function quit(door, code) {
+  if (door?.busy) closed(0);
+  process.exit(code);
+}
