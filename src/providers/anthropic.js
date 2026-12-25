@@ -24,9 +24,14 @@ export function anthropic(secret, baseURL) {
     else if (!noThinking.has(model)) body.thinking = { type: "adaptive", display: "summarized" };
     if (!noEffort.has(model)) body.output_config = { effort: think === "off" ? "low" : think };
 
+    let last;
+    const watched = (...a) => fetch(...a).catch((err) => {
+      last = err;
+      throw err;
+    });
     let stream;
     try {
-      stream = client.messages.stream(body, { signal });
+      stream = client.withOptions({ fetch: watched }).messages.stream(body, { signal });
       for await (const ev of stream) {
         if (ev.type === "content_block_start") on("break");
         else if (ev.type === "content_block_delta" && ev.delta.type === "thinking_delta") on("thinking", ev.delta.thinking);
@@ -51,6 +56,7 @@ export function anthropic(secret, baseURL) {
         noThinking.add(model);
         return step(args, retried);
       }
+      if (err instanceof Anthropic.APIConnectionTimeoutError) err.cause ??= last;
       throw err;
     }
 
