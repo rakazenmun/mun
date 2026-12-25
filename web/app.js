@@ -8,7 +8,7 @@ import { listen } from "./report.js";
 import { accessHtml, needsHtml, shelfHtml } from "./shelf.js";
 import { bringHtml, pickRow, picksOf, broughtText } from "./bring.js";
 import { app, projectName, here, names, cloud, short, agentById, api, goalOf, token, raceNow, PAGE, inHere } from "./state.js";
-import { esc, left, doing, words, allControls, aria, pill, spentLine, controls, keyName, keyLinks, md, nick, ago, many, $, signs, span, thinks, isFree, planned, spentText, money, kilo, found, tint, bubble, filesOf, gbs, plain, total, src, since, long } from "./text.js";
+import { esc, left, doing, words, allControls, aria, pill, spentLine, controls, keyName, keyLinks, ago, many, $, signs, span, thinks, isFree, planned, spentText, money, kilo, nick, found, tint, bubble, filesOf, md, gbs, plain, total, src, since, long } from "./text.js";
 import { sheet, main, scrollEnd, toast, atEnd, drawSoon, say, later } from "./draw.js";
 import { keep, focusPage, focusTop, hold, giveBack, typing, tab } from "./focus.js";
 import { openSheet, closeSheet, showErr, label, showRequest, copy } from "./sheet.js";
@@ -20,6 +20,7 @@ import { saidHtml, rulesHtml, showGuide, offerHtml, ruleSheet, rulesPage, loadRu
 import { catchUp, eventHtml, verb, steps, missed } from "./events.js";
 import { plug, plugPage, paintPanels, loadPlugins, theme } from "./plug.js";
 import { projectSheet, projectsPage } from "./pages/projects.js";
+import { tasksPage, taskSheet } from "./pages/tasks.js";
 
 const LOGS = 3000;
 
@@ -81,41 +82,6 @@ function agentsPage() {
         ${app.teams.length ? `<div class="grid teams">${app.teams.map((t) => `<button class="card team" data-act="team" data-id="${esc(t.id)}"><div class="top"><b>${esc(t.name)}</b><span class="muted">${t.agents.length} agents</span></div><div class="meta">${esc(t.about)}</div><div class="last">${t.agents.map((a) => esc(a.name)).join(", ")}</div></button>`).join("")}</div>` : ""}`}
     ${app.templates.length ? `<section class="group saved"><div class="group-head"><h2>Templates</h2></div><div class="list">${app.templates.map((t) => `<div class="row"><div class="grow"><b>${esc(t.name)}</b> <span class="muted mono">${esc(t.model)}</span>${t.full ? ` <span class="tag danger">Full access</span>` : ""}<div class="muted">${esc(t.role || "No role")}${t.folder ? ` · ${esc(short(t.folder))}` : ""}</div></div><button class="btn small" data-act="use-tpl" data-id="${t.id}" ${aria(`Use ${t.name}`)}>Use</button><button class="btn small red" data-act="del-tpl" data-id="${t.id}" ${aria(`Remove ${t.name}`)}>Remove</button></div>`).join("")}</div></section>` : ""}
   </div>`;
-}
-
-// tasks
-const cols = { todo: "To do", doing: "Doing", done: "Done" };
-
-function taskHtml(t) {
-  const next = t.status === "todo" ? ["doing", "Start"] : t.status === "doing" ? ["done", "Done"] : ["todo", "Reopen"];
-  return `<div class="task" data-task="${t.id}">
-    <div class="title">${esc(t.title)}</div>
-    ${t.notes ? `<div class="notes md">${md(t.notes)}</div>` : ""}
-    <div class="meta tags"><span class="tag">${t.to === "everyone" ? "Everyone" : t.to ? esc(nick(t.to)) : "Unassigned"}</span><span class="muted">#${t.id} · from ${esc(nick(t.by))}</span></div>
-    <div class="ctl"><button class="btn small" data-act="move-task" data-task="${t.id}" data-to="${next[0]}" ${aria(`${next[1]} ${t.title}`)}>${next[1]}</button><button class="link red" data-act="drop-task" data-task="${t.id}" ${aria(`Remove ${t.title}`)}>Remove</button></div>
-  </div>`;
-}
-
-function tasksPage() {
-  return `<div class="page">
-    <div class="head"><div><h1>Tasks</h1><div class="sub">Give work to an agent or to everyone and watch it move.</div></div>
-    <div class="tools"><button class="btn blue" data-act="add-task" ${here("agents").length ? "" : "disabled"}>New Task</button></div></div>
-    <div class="board">${Object.entries(cols).map(([k, name]) => {
-      const list = here("tasks").filter((t) => t.status === k);
-      return `<div class="col"><h3 aria-level="2">${name}<span>${list.length}</span></h3>${list.map(taskHtml).join("") || `<div class="muted none">Nothing here</div>`}</div>`;
-    }).join("")}</div>
-  </div>`;
-}
-
-function taskSheet() {
-  openSheet(`<h2>New Task</h2><p>For everyone, the router picks who takes it. The lead takes it when it's unclear whose part it is.</p>
-  <form data-form="task">
-    <label>Title</label><input name="title" autocomplete="off" placeholder="Write the parser">
-    <label>Notes</label><textarea name="notes" rows="3" placeholder="Anything they should know"></textarea>
-    <label>Assign to</label><select name="to"><option value="">No one yet</option><option value="everyone">Everyone</option>${here("agents").map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}</select>
-    <div class="err" role="alert" hidden></div>
-    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Task</button></div>
-  </form>`);
 }
 
 function filesHtml(files, fresh = new Set()) {
