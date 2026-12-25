@@ -87,6 +87,13 @@ function help() {
   return "Write a message and the router picks who gets it. Start with @Name to send it to one agent.\n\n/agents lists the agents\n/stop stops every agent\n\nWhen an agent asks for something, reply to its ask with allow, always or deny. You can say why after deny.";
 }
 
+async function refOf(kind, to) {
+  if (to === undefined) return undefined;
+  const find = () => [...asks.entries()].find(([, a]) => a[kind] === to)?.[0];
+  for (let i = 0; i < 50 && busy[kind] && !find(); i++) await sleep(100);
+  return find() || "";
+}
+
 function agentList() {
   const p = store.current();
   const list = agents.all().filter((a) => (a.project || "main") === p);
@@ -202,7 +209,7 @@ const telegram = {
     }
     if (String(m.from.id) !== c.owner) return;
     const to = m.reply_to_message?.message_id;
-    const ref = to === undefined ? undefined : [...asks.entries()].find(([, a]) => a.telegram === to)?.[0] || "";
+    const ref = await refOf("telegram", to);
     const out = handle(m.text, ref, "telegram");
     if (out) await this.say(c, out);
   },
@@ -262,7 +269,7 @@ const discord = {
         c.after = m.id;
         if (m.author?.id !== c.owner) continue;
         const to = m.message_reference?.message_id;
-        const ref = to === undefined ? undefined : [...asks.entries()].find(([, a]) => a.discord === to)?.[0] || "";
+        const ref = await refOf("discord", to);
         const out = handle(m.content, ref, "discord");
         if (out) await this.say(c, out).catch(() => {});
       }

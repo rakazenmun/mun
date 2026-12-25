@@ -16,12 +16,14 @@ const dcQueue = [];
 let mid = 100;
 let tgDown = false;
 let tgSlow = 0;
+let late = 0;
 const fake = http.createServer((req, res) => {
   let data = "";
   req.on("data", (c) => (data += c));
   req.on("end", () => {
     const body = data ? JSON.parse(data) : {};
-    calls.push({ method: req.method, url: req.url, body, auth: req.headers.authorization });
+    const call = { method: req.method, url: req.url, body, auth: req.headers.authorization };
+    calls.push(call);
     const ok = (result) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(result));
     if (req.url.startsWith("/tg/botBAD/")) return res.writeHead(401).end(JSON.stringify({ ok: false, description: "Unauthorized" }));
     if (req.url.startsWith("/tg/")) {
@@ -30,7 +32,10 @@ const fake = http.createServer((req, res) => {
       if (m === "sendMessage" && tgSlow-- > 0) return res.writeHead(429).end(JSON.stringify({ ok: false, description: "Too Many Requests: retry after 0", parameters: { retry_after: 0.01 } }));
       if (tgDown) return res.writeHead(502).end(JSON.stringify({ ok: false, description: "Bad Gateway" }));
       if (m === "getUpdates") return ok({ ok: true, result: tgQueue.splice(0) });
-      if (m === "sendMessage") return ok({ ok: true, result: { message_id: (calls.at(-1).id = ++mid) } });
+      if (m === "sendMessage") {
+        call.id = ++mid;
+        return setTimeout(() => ok({ ok: true, result: { message_id: call.id } }), late);
+      }
       return ok({ ok: true, result: true });
     }
     if (req.url === "/dc/users/@me") return ok({ id: "1", username: "munbot" });
@@ -38,7 +43,10 @@ const fake = http.createServer((req, res) => {
     if (req.url === "/dc/users/@me/channels") return ok({ id: "555" });
     if (req.url.startsWith("/dc/channels/555/messages?limit=1")) return ok([{ id: "10" }]);
     if (req.url.startsWith("/dc/channels/555/messages?after=")) return ok(dcQueue.splice(0));
-    if (req.url === "/dc/channels/555/messages") return ok({ id: (calls.at(-1).id = String(++mid)) });
+    if (req.url === "/dc/channels/555/messages") {
+      call.id = String(++mid);
+      return setTimeout(() => ok({ id: call.id }), late);
+    }
     return ok({});
   });
 });
@@ -300,6 +308,15 @@ test("a reply to an ask can say why it's denied", async () => {
   await until(() => sent("/dc/", "1. Why plan"));
   dcSay("not yet, add tests first", dcId("1. Why plan"));
   assert.deepEqual(await plan, { choice: "deny", why: "add tests first" });
+
+  late = 300;
+  const early = [broker.ask(builder, { kind: "command", target: "echo early-tg" }), broker.ask(builder, { kind: "command", target: "echo early-dc" })];
+  await until(() => sent("/tg/", "early-tg"));
+  tgSay("deny, one", tgId("early-tg"));
+  await until(() => sent("/dc/", "early-dc"));
+  dcSay("deny, two", dcId("early-dc"));
+  assert.deepEqual((await Promise.all(early)).map((x) => x.why), ["one", "two"]);
+  late = 0;
 
   const last = broker.ask(builder, { kind: "command", target: "echo say-last" });
   await until(() => sent("/tg/", "say-last"));
