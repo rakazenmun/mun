@@ -1,0 +1,54 @@
+import { listen } from "./report.js";
+import { app, projectName, here, api } from "./state.js";
+import { esc, left, doing, words } from "./text.js";
+import { sheet } from "./draw.js";
+import { openSheet, closeSheet } from "./sheet.js";
+import { offersHere } from "./pages/chat.js";
+import { raceWaits } from "./pages/race.js";
+import { unanswered } from "./pages/dashboard.js";
+import { closePalette } from "./input/palette.js";
+
+const current = (a, on) => (on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+
+function count(id, n, what) {
+  document.getElementById(id).innerHTML = n ? `<span class="sr">, </span>${n}<span class="sr"> ${what}</span>` : "";
+}
+
+export function side() {
+  document.getElementById("version").textContent = app.version ? `mun ${app.version}` : "";
+  document.getElementById("sudden").hidden = !app.sudden;
+  const hash = location.hash;
+  for (const a of document.querySelectorAll("[data-nav]")) {
+    a.classList.toggle("on", hash.startsWith("#/" + a.dataset.nav) || (!hash && a.dataset.nav === "agents"));
+    current(a, a.classList.contains("on"));
+  }
+  document.getElementById("side-project").textContent = projectName();
+  const box = document.getElementById("side-agents");
+  const list = here("agents");
+  box.innerHTML = list.length
+    ? list.map((a) => `<a href="#/agent/${a.id}" data-agent="${a.id}" ${hash.split("/")[2] === a.id ? `class="on" aria-current="page"` : ""}><span>${esc(a.name)}</span>${a.status === "limit" && a.until ? `<span class="wait">${left(a.until)}</span>` : ""}<span class="dot ${doing(a)}"></span><span class="sr">${words[doing(a)] || a.status}</span></a>`).join("")
+    : `<div class="none">None yet</div>`;
+  const chat = here("chat").length;
+  app.seen[app.project] ??= chat;
+  const unread = chat - app.seen[app.project];
+  count("chat-count", unread > 0 && !hash.startsWith("#/chat") ? unread : 0, "new");
+  const open = here("tasks").filter((t) => t.status !== "done").length;
+  count("task-count", open, "open");
+  const need = app.requests.length + here("agents").filter((a) => ["error", "budget"].includes(a.status)).length + unanswered().length + (raceWaits() ? 1 : 0) + offersHere().filter((o) => o.state === "open").length;
+  count("need-count", hash.startsWith("#/dashboard") ? 0 : need, "waiting on you");
+  const pillBtn = document.getElementById("req-pill");
+  pillBtn.hidden = !app.requests.length;
+  pillBtn.textContent = `${app.requests.length} request${app.requests.length === 1 ? "" : "s"} waiting`;
+}
+
+export function calm() {
+  app.sudden = false;
+  side();
+  return api("DELETE", "/api/oops");
+}
+
+listen((html, name) => {
+  if (sheet.dataset.pal) closePalette();
+  if (app.sudden) calm();
+  openSheet(html, { name });
+}, closeSheet);

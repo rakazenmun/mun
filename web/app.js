@@ -1,13 +1,12 @@
 import { asking, focusAsk } from "./ask.js";
 import { askLine } from "./asks.js";
 import * as lines from "./lines.js";
-import { listen } from "./report.js";
 import { bringHtml, pickRow, picksOf, broughtText } from "./bring.js";
-import { app, projectName, here, api, PAGE, agentById, names, raceNow, inHere, cloud, token } from "./state.js";
-import { esc, left, doing, words, $, pill, controls, spentLine, found, plain, src, span, since, long } from "./text.js";
-import { sheet, main, toast, scrollEnd, drawSoon, say, atEnd, palKey, later } from "./draw.js";
+import { app, PAGE, agentById, api, names, raceNow, inHere, cloud, here, token } from "./state.js";
+import { $, words, pill, doing, controls, spentLine, found, plain, src, esc, span, since, long } from "./text.js";
+import { main, toast, scrollEnd, sheet, drawSoon, say, atEnd, palKey, later } from "./draw.js";
 import { focusPage, focusTop, typing, tab } from "./focus.js";
-import { openSheet, closeSheet, label, showRequest, copy, showErr } from "./sheet.js";
+import { label, showRequest, closeSheet, openSheet, copy, showErr } from "./sheet.js";
 import { boxHtml, setting, boxBar } from "./box.js";
 import { screenCtl, screenNote, paintScreen, retryScreen, leaveFull } from "./screen.js";
 import { fit, tray, ment, showMention, pickMention, hideMention, attach } from "./composer.js";
@@ -21,13 +20,13 @@ import { changesPage, loadChanges, branchPage, loadBranch, flip } from "./pages/
 import { triggersHtml, schedulesHtml, triggerSheet, hookSheet, scheduleSheet } from "./sheets/schedule.js";
 import { loadGit, prSheet, fileRow, checkPr, prSign, fixSheet, comingSheet, fixRead } from "./sheets/pr.js";
 import { showSpend, callsSheet } from "./sheets/spend.js";
-import { offersHere, chatPage, paintBusy, paintCmp, cmpHtml, chatHtml, showChat, showOlder } from "./pages/chat.js";
+import { chatPage, paintBusy, offersHere, paintCmp, cmpHtml, chatHtml, showChat, showOlder } from "./pages/chat.js";
 import { livePage, loadLive, paintGoal, feedLive, refreshFiles, notesHtml, untilRow } from "./pages/agent.js";
 import { logPage, loadLog, logHtml, showLog } from "./pages/log.js";
 import { stopPlay, replayPage, loadReplay, showStep, showRun } from "./pages/replay.js";
 import { shareSheet, gifSheet, sharePreview, gifPreview } from "./sheets/share.js";
 import { debatePage, loadDebate, debateLive, debateNow, paintDebate } from "./pages/debate.js";
-import { raceWaits, racePage, loadRace, laneWords, testWords, paintRace, lanePill, laneNums, laneSpend, raceLive, raceOn, laneFiles } from "./pages/race.js";
+import { racePage, loadRace, laneWords, testWords, paintRace, lanePill, laneNums, laneSpend, raceLive, raceOn, laneFiles } from "./pages/race.js";
 import { scoresPage, loadScores } from "./pages/scores.js";
 import { keysPage, usageLine } from "./pages/keys.js";
 import { loadOllama, localPage, graniteBanner, runtimeHtml } from "./pages/local.js";
@@ -39,63 +38,18 @@ import { agentsPage } from "./pages/agents.js";
 import { shelfPage, loadShelf, paintShelf, plugAddSheet, getPlugin, addedToast, plugSetSheet, plugReviewSheet } from "./pages/plugins.js";
 import { settingsPage, routerModels, loadMemory, mcpHtml, bridgeHtml, mcpSheet, signIn, bridgeSheet } from "./pages/settings.js";
 import { routerPage, loadRoutes, routeHtml } from "./pages/router.js";
-import { unanswered, dashPage, paintDash } from "./pages/dashboard.js";
+import { dashPage, paintDash } from "./pages/dashboard.js";
 import { boxLogPage, loadBoxLog, paintBoxLog, boxLogText } from "./pages/boxlog.js";
 import { closeMenu, menu, actions } from "./input/menu.js";
-import { closePalette, runPalette, pal, drawPalette } from "./input/palette.js";
+import { runPalette, closePalette, pal, drawPalette } from "./input/palette.js";
+import { side, calm } from "./side.js";
 
 const LOGS = 3000;
-
-// sidebar
-const current = (a, on) => (on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
-
-function count(id, n, what) {
-  document.getElementById(id).innerHTML = n ? `<span class="sr">, </span>${n}<span class="sr"> ${what}</span>` : "";
-}
-
-function side() {
-  document.getElementById("version").textContent = app.version ? `mun ${app.version}` : "";
-  document.getElementById("sudden").hidden = !app.sudden;
-  const hash = location.hash;
-  for (const a of document.querySelectorAll("[data-nav]")) {
-    a.classList.toggle("on", hash.startsWith("#/" + a.dataset.nav) || (!hash && a.dataset.nav === "agents"));
-    current(a, a.classList.contains("on"));
-  }
-  document.getElementById("side-project").textContent = projectName();
-  const box = document.getElementById("side-agents");
-  const list = here("agents");
-  box.innerHTML = list.length
-    ? list.map((a) => `<a href="#/agent/${a.id}" data-agent="${a.id}" ${hash.split("/")[2] === a.id ? `class="on" aria-current="page"` : ""}><span>${esc(a.name)}</span>${a.status === "limit" && a.until ? `<span class="wait">${left(a.until)}</span>` : ""}<span class="dot ${doing(a)}"></span><span class="sr">${words[doing(a)] || a.status}</span></a>`).join("")
-    : `<div class="none">None yet</div>`;
-  const chat = here("chat").length;
-  app.seen[app.project] ??= chat;
-  const unread = chat - app.seen[app.project];
-  count("chat-count", unread > 0 && !hash.startsWith("#/chat") ? unread : 0, "new");
-  const open = here("tasks").filter((t) => t.status !== "done").length;
-  count("task-count", open, "open");
-  const need = app.requests.length + here("agents").filter((a) => ["error", "budget"].includes(a.status)).length + unanswered().length + (raceWaits() ? 1 : 0) + offersHere().filter((o) => o.state === "open").length;
-  count("need-count", hash.startsWith("#/dashboard") ? 0 : need, "waiting on you");
-  const pillBtn = document.getElementById("req-pill");
-  pillBtn.hidden = !app.requests.length;
-  pillBtn.textContent = `${app.requests.length} request${app.requests.length === 1 ? "" : "s"} waiting`;
-}
 
 function trim(list, box) {
   if (list.length > LOGS) list.shift();
   while (box.children.length > LOGS) box.lastChild.remove();
 }
-
-function calm() {
-  app.sudden = false;
-  side();
-  return api("DELETE", "/api/oops");
-}
-
-listen((html, name) => {
-  if (sheet.dataset.pal) closePalette();
-  if (app.sudden) calm();
-  openSheet(html, { name });
-}, closeSheet);
 
 // router
 function render() {
