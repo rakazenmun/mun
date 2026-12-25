@@ -61,6 +61,21 @@ test("polling fires on new commits and issues, not on the first look", async () 
   assert.equal(store.listTriggers()[0].seenSha, "ddd1111");
 });
 
+test("a busy repo's issues aren't missed", async () => {
+  const [t] = trigger.add("a9", { repo: "me/busy", on: ["issue"], text: "Triage it" });
+  const all = Array.from({ length: 60 }, (_, i) => ({ number: i + 1, title: `n${i + 1}`, user: { login: "x" }, html_url: "u", ...(i % 2 && { pull_request: {} }) })).reverse();
+  const page = () => all.slice(0, Number(/per_page=(\d+)/.exec(gh.hits.at(-1).url)[1]));
+  const was = [gh.issues, gh.commits];
+  gh.issues = [all.at(-1)];
+  const fired = [];
+  await trigger.tick((x, text) => x.id === t.id && fired.push(text));
+  Object.defineProperty(gh, "issues", { get: page, configurable: true });
+  await trigger.tick((x, text) => x.id === t.id && fired.push(text));
+  Object.defineProperty(gh, "issues", { value: was[0], writable: true, configurable: true });
+  trigger.remove("a9", t.id);
+  assert.equal(fired.length, 29);
+});
+
 test("errors show on the trigger and bad input is refused", async () => {
   assert.throws(() => trigger.add("a2", { repo: "nope", on: ["push"], text: "x" }), /owner\/name/);
   assert.throws(() => trigger.add("a2", { repo: "me/app", on: [], text: "x" }), /Pick/);

@@ -125,7 +125,7 @@ export async function poll(t, fire) {
     }
   }
   if (t.on.includes("issue")) {
-    const list = await get(t, `/repos/${t.repo}/issues?state=all&sort=created&direction=desc&per_page=20`);
+    const list = await get(t, `/repos/${t.repo}/issues?state=all&sort=created&direction=desc&per_page=100`);
     const issues = (list || []).filter((i) => !i.pull_request);
     if (issues.length) {
       const top = Math.max(...issues.map((i) => i.number));
