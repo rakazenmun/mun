@@ -40,6 +40,7 @@ const composer = (box = "#main") => page.locator(box).locator(".note.write:not([
 const note = (text, box = "#main mun-notes[data-tip]") => page.locator(box).locator(".note", { hasText: text });
 
 async function check(root) {
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => x.effect.getComputedTiming().endTime !== Infinity).map((x) => x.finished.catch(() => {}))));
   await page.evaluate(axe);
   assert.deepEqual(await page.evaluate(async (root) => (await window.axe.run(root || { exclude: ["#menu"] }, { resultTypes: ["violations"] })).violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.html.slice(0, 160)}`)), root), []);
 }
