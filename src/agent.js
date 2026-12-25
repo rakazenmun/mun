@@ -6,14 +6,13 @@ import * as asks from "./asks.js";
 import { send, clean } from "./bus.js";
 import { fit, tools, host, asks as asksItself, hasLong, pack, runTool, endLeft } from "./tools.js";
 import * as rules from "./rules.js";
-import { provider, chats } from "./providers/index.js";
+import { provider } from "./providers/index.js";
 import * as plugins from "./plugins.js";
 import { explain, disk } from "./errors.js";
 import { picks } from "./providers/ollama.js";
 import { calls as talksTo } from "../web/md.js";
 import { known, price, free } from "./prices.js";
 import * as box from "./box.js";
-import * as docs from "./docs.js";
 import * as mcp from "./mcp.js";
 import * as git from "./git.js";
 import * as pr from "./pr.js";
@@ -24,15 +23,15 @@ import * as guide from "./guide.js";
 import { oopsModel, refused } from "./log.js";
 import { words } from "./hide.js";
 import { indent } from "./output.js";
-import { into } from "./into.js";
 import { forPages } from "./page/offer.js";
 import { shut as closePage } from "./page/view.js";
 import { safe, keep, past } from "./agent/disk.js";
-import { members, pid, isLocal, lead, runners, saveInbox, addEvent, log, MAX_HOP, setStatus, saveHistory, payer, sendAll, summary, updateEvent, due, gone, spenders, onWake } from "./agent/runners.js";
+import { members, pid, isLocal, lead, runners, saveInbox, log, addEvent, saveHistory, payer, sendAll, summary, updateEvent, setStatus, due, gone, spenders, onWake } from "./agent/runners.js";
 import { over, turn, count, bill, block, blank, sizes, helper, land, unblock, add } from "./agent/spend.js";
 import { held, hold } from "./agent/limits.js";
 import { make, untold } from "./agent/start.js";
-import { guided, follow, nearby } from "./agent/guide.js";
+import { nearby } from "./agent/guide.js";
+import { deliver, trail, take } from "./agent/inbox.js";
 
 export { get, crew, summary, all, addEvent, updateEvent, log, wake } from "./agent/runners.js";
 export { projectSpent, unblock } from "./agent/spend.js";
@@ -160,51 +159,6 @@ export function post({ from, to, text, hop = 0, room = false, files = [], projec
     if (!r && target !== "user" && !called.length) route(msg, others);
   }
   return msg;
-}
-
-function size(n) {
-  return n < 1e3 ? `${n} B` : n < 1e6 ? `${Math.round(n / 1e3)} KB` : `${(n / 1e6).toFixed(1)} MB`;
-}
-
-function save(r, msg) {
-  return (msg.files || []).map((f) => {
-    if (f.path || (f.image && msg.from === "user")) return f;
-    const top = fs.realpathSync(r.data.folder);
-    const plain = (d) => {
-      const stat = fs.lstatSync(d, { throwIfNoEntry: false });
-      return !stat || (stat.isDirectory() && !stat.isSymbolicLink());
-    };
-    let sub = "attachments";
-    for (let n = 2; !plain(path.join(top, sub)); n++) sub = `attachments-${n}`;
-    const dir = path.join(top, sub);
-    fs.mkdirSync(dir, { recursive: true });
-    if (fs.realpathSync(dir) !== dir) throw new Error("The attachments folder moved while mun was saving into it.");
-    const ext = path.extname(f.name);
-    let name = f.name;
-    for (let n = 2; fs.lstatSync(path.join(dir, name), { throwIfNoEntry: false }); n++) name = `${path.basename(f.name, ext)}-${n}${ext}`;
-    into({ full: path.join(dir, name), show: `${sub}/${name}` }, (p) => fs.copyFileSync(store.getUpload(f.id).file, p, fs.constants.COPYFILE_EXCL));
-    return { ...f, path: `${sub}/${name}` };
-  });
-}
-
-function deliver(r, msg, quiet = false) {
-  const files = save(r, msg);
-  if (msg.from === "user") {
-    r.planned = false;
-    r.waits = 0;
-  }
-  r.inbox.push({ ...msg, files });
-  saveInbox(r);
-  addEvent(r, { type: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text, files, msg: msg.id, ...(msg.debate && { debate: msg.debate }), ...(msg.marks && { marks: msg.marks }), ...(msg.test && { test: msg.test.command }) });
-  log(r, { kind: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text });
-  for (const f of files) log(r, { kind: "file", text: `${f.name} (${size(f.size)}) from ${msg.from === "user" ? "you" : msg.from}`, output: f.path ? `Saved at ${path.join(r.data.folder, f.path)}` : "Shown to the model as an image." });
-  if (files.length) send({ op: "files", agentId: r.data.id });
-  if (quiet) return;
-  if (msg.hop <= MAX_HOP) wake(r);
-  else {
-    addEvent(r, { type: "note", text: "Agents have passed messages back and forth a lot, so this one waits until you post." });
-    setStatus(r, r.status);
-  }
 }
 
 // router
@@ -348,66 +302,6 @@ async function decide(msg, list) {
     store.addRoute(entry);
     send({ op: "route", entry });
   }
-}
-
-function roster(r) {
-  const head = lead(pid(r));
-  const others = members(pid(r)).filter((x) => x !== r).map((x) => `${x.data.name}${x === head ? " (lead)" : ""}${x.data.role ? ` (${x.data.role})` : ""}`);
-  if (!others.length) return "[agents] There are no other agents right now.";
-  return indent(`[agents] ${head === r ? "You are the lead. " : ""}Other agents you can message: ${others.join(", ")}.`);
-}
-
-// answers
-function owed(m) {
-  if (!m) return null;
-  if (m.answer) return { to: m.answer[0], up: m.answer.slice(1), via: m.from };
-  return { to: m.from, up: m.up || [], small: m.small };
-}
-
-function trail(r, to) {
-  const o = r.owe;
-  if (["user", "everyone"].includes(to) || r.debating) return {};
-  if (o?.to === to) return o.up.length && (!o.small || r.worked) ? { answer: o.up } : {};
-  return { job: true, up: o ? [o.to, ...o.up] : [], ...(o?.via === to && { small: true }) };
-}
-
-function inboxText(r) {
-  const now = roster(r);
-  r.room ||= r.inbox.some((m) => m.room);
-  const local = ["ollama", "test", "codex", ...chats].includes(store.getKey(r.data.keyId)?.provider);
-  const lines = r.inbox.map((m) => m.from === "mun" ? `[test] ${indent(m.text)}` : [`[chat] ${m.from === "user" ? "user" : m.from} to ${m.all || m.to === r.data.name ? "you" : m.to}: ${m.text}`, ...(m.files || []).map((f) => `[attached] ${f.name} (${size(f.size)}) ${f.path ? `saved at ${f.path}${f.type === "application/pdf" && !local ? ", also shown to you" : docs.isDoc(f.name) ? ", read_file gives its text" : ""}` : "image, shown to you"}`), ...(m.test ? [`[test] ${m.test.note}`] : [])].map((l) => indent(l)).join("\n"));
-  const images = r.inbox.flatMap((m) => m.files || []).filter((f) => f.image || (f.type === "application/pdf" && !local)).map((f) => ({ type: f.type, name: f.name, data: fs.readFileSync(store.getUpload(f.id).file).toString("base64") }));
-  const last = r.inbox.at(-1);
-  const end = last.from === "mun" ? { ...last, from: "user" } : last;
-  // the others still see a reply to the user after an everyone message and it skips a router call that mostly picks no one
-  r.back = end.to === "everyone" && end.from !== "user" ? "everyone" : end.from;
-  r.asker = end.from;
-  r.owe = end.debate && end.from !== "user" ? null : owed(r.inbox.findLast((m) => m.job || m.answer || m.from === "user"));
-  r.worked = false;
-  r.debating = !!end.debate;
-  r.ask = end.all ? end.id : null;
-  r.said = r.inbox.some((m) => m.marks) ? "" : r.inbox.filter((m) => m.typed).map((m) => m.text).join("\n");
-  r.hop = Math.max(...r.inbox.map((m) => m.hop), 0);
-  r.inbox = [];
-  saveInbox(r);
-  setStatus(r, r.status);
-  if (now !== r.roster) {
-    r.roster = now;
-    lines.unshift(now);
-  }
-  return { text: lines.join("\n"), images };
-}
-
-async function take(r, api, signal) {
-  const list = r.inbox.some((m) => m.from !== "mun") && (await guided(r, signal));
-  const msgs = r.inbox.slice();
-  const told = { ...r.told.files };
-  const at = r.history.length;
-  const last = at ? JSON.parse(JSON.stringify(r.history[at - 1])) : null;
-  const box = inboxText(r);
-  const notes = list ? follow(r, guide.fresh(r.told, list), guide.stale(r.told, list)) : "";
-  api.addUser(r.history, [notes, box.text].filter(Boolean).join("\n"), box.images);
-  r.marks.push({ at, msgs, told, last: r.history.length === at ? last : null });
 }
 
 function prune(history) {
