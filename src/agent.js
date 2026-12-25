@@ -1547,7 +1547,8 @@ export async function wake(r) {
       let misses = 0;
       let same = 0;
       let before = "";
-      for (let i = 0; i < MAX_STEPS; i++) {
+      let i = 0;
+      for (; i < MAX_STEPS; i++) {
         await wait();
         moved = r.data.keyId !== key.id;
         if (moved) {
@@ -1791,8 +1792,8 @@ export async function wake(r) {
           if (notes) api.addUser(r.history, notes);
         }
         saveHistory(r);
-        if (i === MAX_STEPS - 1) addEvent(r, { type: "note", text: `Paused after ${MAX_STEPS} steps. Post a message to keep it going.` });
       }
+      if (i === MAX_STEPS) addEvent(r, { type: "note", text: `Paused after ${MAX_STEPS} steps. Post a message to keep it going.` });
       saveHistory(r);
     }
     if (capped) block(r, capped);

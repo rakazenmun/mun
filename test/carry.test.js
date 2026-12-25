@@ -189,3 +189,11 @@ test("the answer after an \"on it\" message reaches the user", async () => {
   await calm(a);
   assert.equal((await chat(id)).at(-1), "Oli>user: Still empty.");
 });
+
+test("an agent that runs out of steps on a failed tool says so", async () => {
+  const { id, ids: [a] } = await team("Pam");
+  mock.queue.by.Pam = [...Array(39).fill([{ tool: "read_file", input: { path: "gone.txt" } }]), [{ thinking: "hm" }]];
+  await post(id, "Pam", "go");
+  await calm(a);
+  assert.match(agents.get(a).events.at(-1).text, /Paused after 40 steps/);
+});
