@@ -136,3 +136,32 @@ test("fetch_url reads odd pages", async (t) => {
   assert.equal(await get("/pdf"), "HTTP 200\nThis is application/pdf, 10 bytes, not text.");
   assert.match(await get("/go"), new RegExp(`Redirected \\(302\\) to ${base}/there\\?x=1\\.`));
 });
+
+test("an Excel sheet keeps empty cells and empty texts in place", async () => {
+  const files = {
+    "xl/sharedStrings.xml": "<sst><si><t>Name</t></si><si/><si><t xml:space=\"preserve\">Phone &#x2706;</t></si></sst>",
+    "xl/worksheets/sheet1.xml": '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c></row><row r="2"/><row r="3"><c r="A3"><v>1</v></c><c r="AB3"><v>28</v></c></row></sheetData></worksheet>',
+  };
+  const zip = [];
+  const dir = [];
+  let at = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const data = zlib.deflateRawSync(text);
+    const head = Buffer.alloc(30);
+    head.writeUInt16LE(name.length, 26);
+    const row = Buffer.alloc(46);
+    row.writeUInt16LE(8, 10);
+    row.writeUInt32LE(data.length, 20);
+    row.writeUInt16LE(name.length, 28);
+    row.writeUInt32LE(at, 42);
+    zip.push(head, Buffer.from(name), data);
+    dir.push(row, Buffer.from(name));
+    at += 30 + name.length + data.length;
+  }
+  const end = Buffer.alloc(22);
+  end.write("PK\x05\x06", "latin1");
+  end.writeUInt16LE(2, 10);
+  end.writeUInt32LE(at, 16);
+  const lines = (await docs.text("a.xlsx", Buffer.concat([...zip, ...dir, end]))).split("\n");
+  assert.deepEqual(lines, ["Sheet 1", "Name\t\tPhone ✆", "", `1${"\t".repeat(27)}28`]);
+});

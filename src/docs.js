@@ -37,7 +37,7 @@ function unzip(buf) {
   return out;
 }
 
-const decode = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(n)).replace(/&amp;/g, "&");
+const decode = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(x?)([\da-f]+);/gi, (m, x, n) => (parseInt(n, x ? 16 : 10) <= 0x10ffff ? String.fromCodePoint(parseInt(n, x ? 16 : 10)) : m)).replace(/&amp;/g, "&");
 const order = (a, b) => Number(a.match(/(\d+)\.xml$/)?.[1] || 0) - Number(b.match(/(\d+)\.xml$/)?.[1] || 0);
 
 function word(zip) {
@@ -51,14 +51,20 @@ function slides(zip) {
   }).join("\n\n");
 }
 
+const column = (letters) => [...letters].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
+
 function sheets(zip) {
-  const shared = zip["xl/sharedStrings.xml"] ? [...zip["xl/sharedStrings.xml"]().matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => decode([...m[1].matchAll(/<t[^>]*>([^<]*)<\/t>/g)].map((t) => t[1]).join(""))) : [];
+  const shared = zip["xl/sharedStrings.xml"] ? [...zip["xl/sharedStrings.xml"]().matchAll(/<si\s*\/>|<si>([\s\S]*?)<\/si>/g)].map((m) => decode([...(m[1] || "").matchAll(/<t[^>]*>([^<]*)<\/t>/g)].map((t) => t[1]).join(""))) : [];
   return Object.keys(zip).filter((n) => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort(order).map((n, i) => {
-    const rows = [...zip[n]().matchAll(/<row[^>]*>([\s\S]*?)<\/row>/g)].map((row) =>
-      [...row[1].matchAll(/<c ([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)].map(([, attrs, body = ""]) => {
+    const rows = [...zip[n]().matchAll(/<row[^>]*?(?:\/>|>([\s\S]*?)<\/row>)/g)].map((row) => {
+      const cells = [];
+      for (const [, attrs, body = ""] of (row[1] || "").matchAll(/<c ([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
         const v = body.match(/<v>([^<]*)<\/v>/)?.[1] ?? body.match(/<t[^>]*>([^<]*)<\/t>/)?.[1] ?? "";
-        return /t="s"/.test(attrs) ? shared[Number(v)] ?? "" : decode(v);
-      }).join("\t"));
+        const at = /\br="([A-Z]{1,3})\d+"/.exec(attrs)?.[1];
+        cells[at ? Math.min(column(at), cells.length + 50) : cells.length] = /t="s"/.test(attrs) ? shared[Number(v)] ?? "" : decode(v);
+      }
+      return cells.join("\t");
+    });
     return `Sheet ${i + 1}\n${rows.join("\n")}`;
   }).join("\n\n");
 }
