@@ -27,8 +27,7 @@ test.before(async () => {
   page = await app.firstWindow();
   page.setDefaultTimeout(15000);
   await page.locator("#version", { hasText: "mun" }).waitFor();
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(900, 600));
-  await page.waitForFunction(() => innerHeight < 640);
+  await size(900, 600);
 });
 
 test.after(async () => {
@@ -38,6 +37,11 @@ test.after(async () => {
 });
 
 const go = (name) => page.locator(`.side [data-nav="${name}"]`).click();
+const size = async (w, h) => {
+  await app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setSize(w, h), [w, h]);
+  await page.waitForFunction((h) => Math.abs(innerHeight - h) < 60, h);
+  await page.waitForTimeout(200);
+};
 const spot = (el) => el.evaluate((x) => x.getBoundingClientRect().toJSON());
 
 test("an agent mun closed on needs you, with Retry under the words", async () => {
@@ -52,6 +56,28 @@ test("an agent mun closed on needs you, with Retry under the words", async () =>
   await box.locator(".retry").click();
   await page.locator(".bubble", { hasText: "Tidied." }).waitFor();
   await page.locator("#live-pill .pill.idle").waitFor();
+});
+
+test("a chat stays at its end when the window gets smaller", async () => {
+  mock.queue.by.Ada = [[{ text: `${"One more line of a long answer.\n\n".repeat(60)}The end.` }]];
+  await size(1240, 990);
+  await page.locator(".composer textarea").fill("Tell me a lot");
+  await page.locator(".composer .send").click();
+  const last = page.locator(".bubble p", { hasText: "The end." });
+  await last.waitFor({ state: "attached" });
+  await page.locator('[data-act="more"]').last().click();
+  const main = page.locator("#main");
+  const shown = async () => ((r, box) => r.top > 0 && r.bottom < box.top)(await spot(last), await spot(page.locator(".composer")));
+  await main.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await page.waitForTimeout(100);
+  assert.ok(await shown());
+  await size(900, 600);
+  assert.ok(await shown());
+  await main.evaluate((el) => (el.scrollTop = 200));
+  await page.waitForTimeout(100);
+  await size(1240, 990);
+  assert.ok(!(await shown()));
+  await size(900, 600);
 });
 
 test("the button on an empty page sits under the text", async () => {

@@ -37,6 +37,10 @@ export function scrollEnd(force) {
   if (force || atEnd()) main.scrollTop = endTop();
 }
 
+let low = true;
+main.addEventListener("scroll", () => (low = atEnd()));
+addEventListener("resize", () => low && $(".composer", main) && scrollEnd(true));
+
 // redraw
 const due = new Map();
 let drawing = 0;
