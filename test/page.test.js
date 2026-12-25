@@ -74,6 +74,7 @@ test("an agent reads its page, uses it and gets the line that broke", { skip }, 
 test("a server asks like fetch_url does, and mun itself never opens", { skip }, async () => {
   const { asked, look } = make({}, () => "deny");
   await assert.rejects(look({}), /No page is open/);
+  assert.match((await make({ "index.html": page("<h1>Mine</h1>") }).look({})).output, /^index\.html, 1280x800/);
   await assert.rejects(look({ page: `localhost:${port}`, reason: "Check it" }), /The user denied access to localhost/);
   assert.deepEqual(asked, [{ kind: "web", target: `localhost:${port}`, reason: "Check it", detail: `http://localhost:${port}/` }]);
   assert.deepEqual(hits, []);

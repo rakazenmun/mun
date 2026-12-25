@@ -211,7 +211,7 @@ function trouble(p, { lines, notes, broken }, page, steps) {
 
 // tool
 export async function view(agent, input, ctx) {
-  const page = String(input.page ?? "").trim();
+  let page = String(input.page ?? "").trim();
   const steps = (Array.isArray(input.do) ? input.do : input.do ? [input.do] : []).map(String).filter((s) => s.trim());
   const extra = (re) => steps.some((s) => re.test(s.trim()));
   let p = open.get(agent.id);
@@ -219,6 +219,7 @@ export async function view(agent, input, ctx) {
     shut(agent.id);
     p = null;
   }
+  if (!page && !p && fs.existsSync(path.join(agent.folder, "index.html"))) page = "index.html";
   if (!page && !p) throw new Error("No page is open. Give page, like index.html or http://localhost:5173.");
   const to = page ? place(agent, page) : p.to;
   if (to.key && !boxed(agent) && spot(to.url).own && mine.has(spot(to.url).port)) throw new Error("That address is mun itself, which agents can't open.");
