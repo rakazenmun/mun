@@ -142,6 +142,18 @@ test("alerts say what the agent asks for", async () => {
   await call("POST", `/api/requests/${requests[0].id}`, { choice: "deny" });
 });
 
+test("an alert from another project opens that project", async () => {
+  await app.evaluate(() => (globalThis.notes.length = 0));
+  const { id } = await call("POST", "/api/projects", { name: "Second" });
+  const state = await call("GET", "/api/state");
+  assert.equal(state.project, id);
+  await call("POST", "/api/chat", { to: "Ada", text: "hello", project: "main" });
+  await until(() => app.evaluate(() => globalThis.notes.some((n) => n.title === "Ada")));
+  await app.evaluate(() => globalThis.notes.find((n) => n.title === "Ada").emit("click"));
+  await page.locator("#room .msg", { hasText: "Ada" }).first().waitFor();
+  assert.equal(await page.locator("#side-project").innerText(), "Main");
+});
+
 test("the page threw no errors", () => {
   assert.deepEqual(errors, []);
 });
