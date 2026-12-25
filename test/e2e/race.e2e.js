@@ -147,8 +147,12 @@ test("a new race can end with none of them kept", async () => {
 test("a test command shows which copy passes, with its output one press away", async () => {
   fs.writeFileSync(path.join(work, "package.json"), JSON.stringify({ name: "report", version: "1.0.0", scripts: { test: "node check.js" } }));
   fs.writeFileSync(path.join(work, "check.js"), "const s = require('fs').readFileSync('report.py', 'utf8');\nif (!s.includes('%Y-%m-%d')) throw new Error('the date is still ' + s.match(/%\\S+/)[0].slice(0, 8));\nconsole.log('dates look right');\n");
+  for (const name of ["chai", "ms"]) {
+    fs.mkdirSync(path.join(work, "node_modules", name), { recursive: true });
+    fs.writeFileSync(path.join(work, "node_modules", name, "index.js"), "exports.ok = 0;\n");
+  }
   mock.queue.by.Ada = [[{ tool: "write_file", input: { path: "report.py", content: ada } }], [{ tool: "send_message", input: { to: "user", text: "Fixed the format in `report.py`." } }]];
-  mock.queue.by.Bo = [[{ tool: "write_file", input: { path: "report.py", content: old.replace("%d-%m-%y", "%d-%m-%Y") } }], [{ tool: "send_message", input: { to: "user", text: "The year has four digits now." } }]];
+  mock.queue.by.Bo = [[{ tool: "write_file", input: { path: "node_modules/chai/index.js", content: "exports.ok = 1;\n" } }], [{ tool: "write_file", input: { path: "node_modules/zed/index.js", content: "" } }], [{ tool: "write_file", input: { path: "report.py", content: old.replace("%d-%m-%y", "%d-%m-%Y") } }], [{ tool: "send_message", input: { to: "user", text: "The year has four digits now." } }]];
   await page.locator('[data-act="race-new"]').click();
   const form = page.locator('form[data-form="race"]');
   await form.locator('[name="job"]').fill("Fix the date bug in report.py");
@@ -173,6 +177,9 @@ test("a test command shows which copy passes, with its output one press away", a
   await ask.locator('[data-c="once"]').click({ delay: 600 });
   await lane(0).locator(".lane-test .pass", { hasText: "Passed" }).waitFor();
   await lane(1).locator(".lane-test .fail", { hasText: "Failed" }).waitFor();
+  await lane(1).locator(".lane-test .warn", { hasText: "It changed installed packages: chai. The test uses them, but Keep This One leaves them out." }).waitFor();
+  await lane(1).locator(".lane-test .muted", { hasText: "It added packages: zed. Keep This One leaves them out." }).waitFor();
+  assert.equal(await lane(0).locator(".lane-test .warn").count(), 0);
   assert.match(await page.locator("#race-line").innerText(), /Pick the one to keep/);
   await lane(1).locator(".lane-test summary").click();
   await lane(1).locator(".lane-test pre", { hasText: "the date is still" }).waitFor();

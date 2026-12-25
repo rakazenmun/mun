@@ -289,7 +289,7 @@ main { overflow-y: auto; height: 100vh; }
 .ev-goal .ctl:empty, #feed > .ev-goal:not(:last-child) .again { display: none; }
 .goal-files { margin-top: 6px; font-size: calc(12.5px * var(--text)); }
 .goal-files .cf { cursor: default; padding: 2px 0; }
-.goal-files .warn { color: var(--orange-ink); }
+.goal-files .warn, .lane-test .warn { color: var(--orange-ink); }
 .goal-note { font-size: calc(12px * var(--text)); color: var(--ink2); margin: 4px 6px 0; }
 .mine .goal-note { text-align: right; }
 .goal-cmd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

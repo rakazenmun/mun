@@ -132,6 +132,24 @@ test("changed tests and giving up show plainly, and Keep Going runs it again", a
   assert.equal(await page.locator(".ev-goal.pass .goal-files").count(), 0);
 });
 
+test("a pass says when the agent changed an installed package", async () => {
+  const dir = path.join(work, "Ada", "node_modules");
+  for (const name of ["chai", "ms"]) {
+    fs.mkdirSync(path.join(dir, name), { recursive: true });
+    fs.writeFileSync(path.join(dir, name, "index.js"), "exports.ok = 0;\n");
+  }
+  mock.queue.by.Ada = [write("node_modules/chai/index.js", "exports.ok = 1;\n"), write("node_modules/zed/index.js", ""), say("Done.")];
+  await go(`#/agent/${ids.Ada}`);
+  await page.locator(".until-open").click();
+  await page.locator(".composer textarea").fill("Fix it again");
+  await page.locator(".composer textarea").press("Enter");
+  const end = page.locator(".ev-goal.pass").nth(1);
+  await end.waitFor();
+  assert.match(await end.textContent(), /It changed 1 installed package\. Install it again before you trust this\.~chaiIt added 1 package\.\+zed/);
+  await end.scrollIntoViewIfNeeded();
+  await snap("goal-8-packages");
+});
+
 test("without full access each run asks, the agent shows as waiting, and Stop ends it", async () => {
   mock.queue.by.Cy = [say("ok"), say("ok")];
   await go(`#/agent/${ids.Cy}`);
