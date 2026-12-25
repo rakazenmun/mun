@@ -570,9 +570,11 @@ export function endLeft(id) {
 
 process.on("exit", () => endLeft());
 
-export function run(command, cwd, signal, full, id, most = LONGEST) {
+export const paths = new Map();
+
+export function run(command, cwd, signal, full, id, most = LONGEST, bins = paths.get(id)) {
   return new Promise((done) => {
-    let env = { PATH: process.env.PATH, HOME: cwd, LANG: process.env.LANG || "en_US.UTF-8", TERM: "dumb" };
+    let env = { PATH: bins || process.env.PATH, HOME: cwd, LANG: process.env.LANG || "en_US.UTF-8", TERM: "dumb" };
     // windows powershell takes about 20s to start without psmodulepath
     if (process.platform === "win32") Object.assign(env, { SystemRoot: process.env.SystemRoot, COMSPEC: process.env.COMSPEC, PSModulePath: process.env.PSModulePath });
     if (full) env = { ...process.env, TERM: "dumb" };
