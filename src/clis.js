@@ -4,12 +4,13 @@ import path from "node:path";
 import spawn from "cross-spawn";
 import * as store from "./store.js";
 import { send } from "./bus.js";
+import { resolve } from "./tools.js";
 
 const win = process.platform === "win32";
 
 export const apps = {
-  claudecode: { name: "Claude Code", bin: "claude" },
-  codex: { name: "Codex", bin: "codex" },
+  claudecode: { name: "Claude Code", bin: "claude", notes: ["CLAUDE.md", "AGENTS.md"] },
+  codex: { name: "Codex", bin: "codex", notes: ["AGENTS.md", "CLAUDE.md"] },
 };
 
 const state = Object.fromEntries(Object.keys(apps).map((id) => [id, { status: "unknown" }]));
@@ -100,6 +101,16 @@ export function place() {
   const dir = path.join(store.home, "clis");
   fs.mkdirSync(dir, { recursive: true });
   return dir;
+}
+
+// the apps stay out of the agent's folder so mun reads its notes file for them
+export function notes(id, folder) {
+  for (const name of apps[id].notes) {
+    const spot = resolve(folder, name);
+    const stat = spot.inside && fs.lstatSync(spot.full, { throwIfNoEntry: false });
+    if (stat && stat.isFile() && stat.size < 60000) return `${name} in your folder says:\n\n${fs.readFileSync(spot.full, "utf8")}`;
+  }
+  return "";
 }
 
 // status

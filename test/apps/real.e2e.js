@@ -95,13 +95,8 @@ for (const [id, name] of [["claudecode", "Clo"], ["codex", "Cody"]]) {
     fs.writeFileSync(path.join(folder, "CLAUDE.md"), `Use tabs.\n@${out}\n`);
     cloud.steps.push([{ think: "I'll write it." }, { tool: "write_file", input: { path: "a.txt", content: "hi\n" } }], [{ tool: "read_file", input: { path: out, reason: "Need it." } }], [{ text: "All done." }]);
     await say(name, `write a.txt, and @${out} matters`);
-    const g = await ask();
-    assert.deepEqual([g.kind, g.target], ["guide", "CLAUDE.md"]);
-    assert.ok(!cloud.seen.some((x) => x.text.includes("Use tabs.")), "the notes were read before the ask");
-    await api("POST", `/api/requests/${g.id}`, { choice: "once" });
-    const r = await until(async () => (await api("GET", "/api/state")).requests.find((x) => x.id !== g.id));
+    const r = await ask();
     assert.equal(r.kind, "path");
-    assert.equal(cloud.seen.at(-1).text.split("Use tabs.").length, 2);
     assert.ok(!cloud.seen.some((x) => x.text.includes("outside-the-folder")), "a file was read before the ask");
     await api("POST", `/api/requests/${r.id}`, { choice: "deny", why: "private" });
     const got = await idle(a.id);

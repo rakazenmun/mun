@@ -112,6 +112,7 @@ class Codex extends Session {
     const { thread, model, isolatedDynamicTools } = await begin(this.link, {
       model: this.model,
       system: this.system,
+      extra: clis.notes(ID, this.agent.folder),
       tools: this.tools,
     });
     this.thread = thread.id;
@@ -166,7 +167,7 @@ class Codex extends Session {
 }
 
 // a thread with only mun's tools
-function begin(l, { model, system, tools }) {
+function begin(l, { model, system, extra, tools }) {
   return l.call("thread/start", {
     cwd: clis.place(),
     approvalPolicy: "never",
@@ -175,7 +176,7 @@ function begin(l, { model, system, tools }) {
     ephemeral: true,
     isolatedDynamicTools: true,
     baseInstructions: system,
-    developerInstructions: "Your tools are the ones mun gives you.",
+    developerInstructions: extra || "Your tools are the ones mun gives you.",
     dynamicTools: tools.map((t) => ({ type: "function", name: t.name, description: t.description, inputSchema: t.params })),
     ...(model !== "default" && { model }),
   });

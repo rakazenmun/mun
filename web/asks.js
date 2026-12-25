@@ -4,14 +4,13 @@ export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&a
 
 const hidden = /[\0-\x08\x0b-\x1f\x7f-\x9f\xad\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff\u{e0000}-\u{e0fff}]/gu;
 const seen = (s) => String(s ?? "").replace(/\r\n/g, "\n").replace(hidden, (c) => `\\u{${c.codePointAt(0).toString(16)}}`);
-export const unhide = (r) => ({ ...r, target: seen(r.target), detail: seen(r.detail), reason: seen(r.reason), ...(r.guide && { guide: { ...r.guide, at: seen(r.guide.at) } }) });
+export const unhide = (r) => ({ ...r, target: seen(r.target), detail: seen(r.detail), reason: seen(r.reason) });
 
 export function askLine(r) {
   if (r.kind === "web") return `wants to reach ${r.target}`;
   if (r.test) return "has a copy ready to test";
   if (r.kind === "command") return r.act ? "wants to run a command on this computer" : "wants to run a command";
   if (r.kind === "plan") return "has a plan for you to check";
-  if (r.kind === "guide") return `wants to follow ${r.target}`;
   if (["mcp", "plugin"].includes(r.kind)) return `wants to use ${r.target}`;
   if (r.kind === "text") return `wrote a ${r.target} call in its text`;
   if (r.kind === "helper") return `wants to make a helper called ${r.detail}`;
@@ -20,13 +19,6 @@ export function askLine(r) {
   if (r.git) return "wants to change git's own files";
   return `wants to ${r.detail || "use a path"} outside its folder`;
 }
-
-export const guideNotes = ({ guide: g }) => [
-  g.changed && (g.by ? `${g.by} changed it since you allowed it.` : "It changed since you allowed it."),
-  !g.changed && g.by && `${g.by} wrote this file.`,
-  g.more && "The file is longer than this. Agents only get the part you see.",
-  g.hid && "It had hidden characters, so mun took them out.",
-].filter(Boolean);
 
 export function freeLine(r) {
   if (r.kind === "web") return ["Read from and send data to", r.target];
@@ -44,7 +36,7 @@ export function askParts(e) {
     plan: e.kind === "plan" ? e.detail : "",
     more: [e.reason && `Reason: ${e.reason}`, e.why && `${e.kind === "plan" ? "Change" : "Denied because"}: ${e.why}`].filter(Boolean),
     answer: e.answer[0].toUpperCase() + e.answer.slice(1),
-    no: ["denied", "not yet", "stopped", "not used", "turned off"].includes(e.answer),
+    no: ["denied", "not yet", "stopped"].includes(e.answer),
   };
 }
 

@@ -334,32 +334,3 @@ test("a cut off ask can only be denied from the phone", async () => {
   await api("DELETE", "/api/bridge/telegram");
   await api("DELETE", "/api/bridge/discord");
 });
-
-test("project notes come whole to the phone, take allow or deny, and a long file only deny", async () => {
-  const { bridge } = await api("POST", "/api/bridge/telegram", { token: "123:abc" });
-  tgQueue.push({ update_id: 200, message: { text: `/start ${bridge.telegram.code}`, from: { id: 7, username: "ben" }, chat: { id: 70, type: "private" } } });
-  await until(() => store.load("bridge.json", {}).telegram?.owner === "7");
-  let n = 201;
-  const tgSay = (text, to) => tgQueue.push({ update_id: n++, message: { text, from: { id: 7 }, chat: { id: 70, type: "private" }, reply_to_message: { message_id: to } } });
-  const guide = { at: "/work/app", more: false, hid: false, changed: true, by: "Bo", lines: null };
-  const from = calls.length;
-  const keys = () => calls.slice(from).filter((c) => c.body.reply_markup).at(-1).body.reply_markup.inline_keyboard.flat().map((b) => b.callback_data.split(":")[1]);
-  const short = broker.ask(builder, { kind: "guide", target: "AGENTS.md", detail: "Use tabs.\nBe brief.", guide });
-  await until(() => sent("/tg/", "Use tabs."));
-  assert.match(calls.slice(from).find((c) => c.body.reply_markup).body.text, /wants to follow AGENTS\.md in \/work\/app\. Bo changed it since you allowed it\.\n\nUse tabs\.\nBe brief\.\n\nReply to this message with allow or deny\.$/);
-  assert.deepEqual(keys(), ["once", "deny"]);
-  tgSay("always", tgId("Use tabs."));
-  await until(() => calls.slice(from).some((c) => c.body.text === "This takes allow or deny."));
-  tgSay("allow", tgId("Use tabs."));
-  assert.equal((await short).choice, "once");
-  await until(() => calls.slice(from).some((c) => c.url.endsWith("editMessageText") && /\n\nAllowed\.$/.test(c.body.text)));
-  const long = broker.ask(builder, { kind: "guide", target: "AGENTS.md", detail: `Long notes ${"x".repeat(5000)}`, guide });
-  await until(() => sent("/tg/", "Long notes"));
-  assert.deepEqual(keys(), ["deny"]);
-  tgSay("allow", tgId("Long notes"));
-  await until(() => calls.slice(from).some((c) => /only allow it in mun/.test(c.body.text)));
-  assert.equal(broker.list().at(-1).kind, "guide");
-  broker.answer(broker.list().at(-1).id, "off");
-  assert.equal((await long).choice, "off");
-  await api("DELETE", "/api/bridge/telegram");
-});

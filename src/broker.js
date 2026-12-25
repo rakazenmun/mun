@@ -19,8 +19,8 @@ export function allowed(agent, kind, target, act) {
   return store.rulesFor(agent.as || agent.id).some((r) => covered(agent, r, kind, target, act));
 }
 
-export function ask(agent, { kind, target, act, reason, detail, test, git, rule, guide }) {
-  const req = { id: store.newId(), agentId: agent.id, ...(agent.race && { race: agent.race }), ...(test && { test }), ...(git && { git }), ...(rule && { rule }), ...(guide && { guide }), agent: agent.name, kind, target, act, reason: reason || "", detail: detail || "", at: Date.now() };
+export function ask(agent, { kind, target, act, reason, detail, test, git, rule }) {
+  const req = { id: store.newId(), agentId: agent.id, ...(agent.race && { race: agent.race }), ...(test && { test }), ...(git && { git }), ...(rule && { rule }), agent: agent.name, kind, target, act, reason: reason || "", detail: detail || "", at: Date.now() };
   return new Promise((resolve) => {
     pending.set(req.id, { req, resolve, keep: agent.as || agent.id });
     send({ op: "request", request: req });
@@ -28,24 +28,20 @@ export function ask(agent, { kind, target, act, reason, detail, test, git, rule,
 }
 
 export function answer(id, choice, note) {
+  if (!["once", "always", "deny"].includes(choice)) return false;
   const item = pending.get(id);
-  if (!item || !["once", "deny", item.req.guide ? "off" : "always"].includes(choice)) return false;
-  if (choice === "always" && item.req.rule) return false;
+  if (!item || (choice === "always" && item.req.rule)) return false;
   pending.delete(id);
   const { req, resolve } = item;
   if (choice === "always") store.addRule(item.keep, { kind: req.kind, target: req.target, ...(req.act && { act: req.act }), at: Date.now() });
   const why = choice === "deny" ? clean(note).replace(/\s+/g, " ").trim().slice(0, 500) : "";
   send({ op: "answered", id, choice, ...(why && { why }) });
-  resolve({ choice, why, ...(item.dropped && { dropped: true }) });
+  resolve({ choice, why });
   return true;
 }
 
 export function dropFor(agentId) {
-  for (const [id, item] of pending) {
-    if (item.req.agentId !== agentId) continue;
-    item.dropped = true;
-    answer(id, "deny");
-  }
+  for (const [id, { req }] of pending) if (req.agentId === agentId) answer(id, "deny");
 }
 
 export function list() {

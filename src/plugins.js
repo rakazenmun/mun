@@ -245,8 +245,8 @@ function makeApi(p) {
   };
 }
 
-// asks that come from a rule or a project's notes are for the user alone
-const yours = (id) => broker.list().some((r) => r.id === id && (r.rule || r.guide));
+// asks that come from a rule are for the user alone
+const yours = (id) => broker.list().some((r) => r.id === id && r.rule);
 
 function owner(name) {
   for (const p of live.values()) if (p.tools.has(name)) return p;
@@ -544,7 +544,7 @@ async function ask(req) {
         continue;
       }
       if (yours(req.id)) {
-        note(p, "Left an ask alone, because only the user can answer it.");
+        note(p, "Left an ask alone, because a rule says the user answers it.");
         continue;
       }
       if (broker.answer(req.id, out === "allow" ? "once" : out)) note(p, `Answered ${req.agent}'s ask about ${req.target}: ${out}`);

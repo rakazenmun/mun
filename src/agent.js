@@ -20,7 +20,6 @@ import * as pr from "./pr.js";
 import * as jobs from "./jobs.js";
 import { adopt } from "./switch.js";
 import { apps } from "./clis.js";
-import * as guide from "./guide.js";
 import { refused, oopsModel } from "./log.js";
 import { words } from "./hide.js";
 import { indent } from "./output.js";
@@ -81,8 +80,6 @@ function events(file, n) {
 
 const keep = (r, name, data) => store.write(path.join(r.dir, name), JSON.stringify(data));
 
-const untold = () => ({ dirs: [], files: {} });
-
 function make(data) {
   const dir = store.agentDir(data.id);
   for (const [name, lines] of [["events.jsonl", 3000], ["log.jsonl", 3000]]) safe(() => store.thin(path.join(dir, name), lines));
@@ -95,7 +92,6 @@ function make(data) {
     events: shown,
     history: store.read(path.join(dir, "history.json"), []),
     marks: store.read(path.join(dir, "marks.json"), []),
-    told: store.read(path.join(dir, "told.json"), untold()),
     inbox: store.read(path.join(dir, "inbox.json"), []),
     status: "idle",
     last: shown.findLast((e) => e.type === "tool" || e.type === "msg")?.label || "",
@@ -257,7 +253,6 @@ export function readLog(id) {
 function saveHistory(r) {
   keep(r, "history.json", r.history);
   keep(r, "marks.json", r.marks);
-  keep(r, "told.json", r.told);
 }
 
 function saveInbox(r) {
@@ -807,41 +802,13 @@ function inboxText(r) {
   return { text: lines.join("\n"), images };
 }
 
-async function take(r, api, signal) {
-  const list = r.inbox.some((m) => m.from !== "mun") && (await guided(r, signal));
+function take(r, api) {
   const msgs = r.inbox.slice();
-  const told = { ...r.told.files };
   const at = r.history.length;
   const last = at ? JSON.parse(JSON.stringify(r.history[at - 1])) : null;
   const box = inboxText(r);
-  const notes = list ? follow(r, guide.fresh(r.told, list), guide.stale(r.told, list)) : "";
-  api.addUser(r.history, [notes, box.text].filter(Boolean).join("\n"), box.images);
-  r.marks.push({ at, msgs, told, last: r.history.length === at ? last : null });
-}
-
-// project notes
-async function guided(r, signal, near) {
-  const was = r.status;
-  const wait = () => setStatus(r, "waiting");
-  const done = (req, choice, stopped) => log(r, { ...asks.entry(req), n: r.seq + 1, answer: asks.verdict(req, choice, stopped) });
-  const list = await guide.ready(r.data, r.told, near, { signal, wait, done });
-  if (signal.aborted) throw new Error("Stopped.");
-  if (r.status !== was) setStatus(r, was);
-  return list;
-}
-
-function follow(r, news, old = []) {
-  if (news.length) addEvent(r, { type: "note", text: `Follows ${news.map((n) => n.path).join(" and ")}.` });
-  if (old.length) addEvent(r, { type: "note", text: `No longer follows ${old.join(" and ")}.` });
-  return guide.brief(r.told, news, old);
-}
-
-async function nearby(r, calls, signal) {
-  const { dirs, own } = guide.near(r.data, calls);
-  const news = dirs.filter((d) => !r.told.dirs.includes(d));
-  r.told.dirs.push(...news);
-  const list = await guided(r, signal, news.filter((d) => !own.has(d)));
-  return follow(r, guide.fresh(r.told, list));
+  api.addUser(r.history, box.text, box.images);
+  r.marks.push({ at, msgs, last: r.history.length === at ? last : null });
 }
 
 function prune(history) {
@@ -1031,7 +998,7 @@ export async function compact(r, api, key, long = LONG, keep = KEEP, signal) {
   if (!res.text.trim()) return false;
   r.sumAt = 0;
   const head = [];
-  api.addUser(head, `[summary] Older messages were cut to keep this chat under your limit. Your summary of them:\n\n${[res.text.trim(), guide.again(r.data, r.told)].filter(Boolean).join("\n\n")}`);
+  api.addUser(head, `[summary] Older messages were cut to keep this chat under your limit. Your summary of them:\n\n${res.text.trim()}`);
   h.splice(0, cut, ...head);
   r.marks = r.marks.filter((x) => x.at > cut).map((x) => ({ ...x, at: x.at - cut + head.length }));
   const last = h.findLastIndex((m) => m.role === "assistant");
@@ -1506,7 +1473,7 @@ export async function wake(r) {
         if (cold(r, key)) r.memo = null;
         if (key.provider === "ollama") shorten(r.history, r.marks.at(-1)?.at || 0);
         else if (cold(r, key) || pays(r.history, key, r.data.model)) shorten(r.history, r.history.length);
-        await take(r, api, signal);
+        take(r, api);
         saveHistory(r);
       }
       r.again = false;
@@ -1585,7 +1552,7 @@ export async function wake(r) {
           log(r, { kind: "note", text: `The connection dropped, so mun tried again (${drops} of ${AGAIN.length}).` });
           await nap(r, secs * 1000, signal);
           if (due(r)) {
-            await take(r, api, signal);
+            take(r, api);
             told = false;
           }
           saveHistory(r);
@@ -1742,11 +1709,8 @@ export async function wake(r) {
         if (due(r)) {
           // a message near the last step was read and then never answered
           if (r.inbox.some((m) => m.from === "user")) i = -1;
-          await take(r, api, signal);
+          take(r, api);
           told = false;
-        } else {
-          const notes = await nearby(r, res.calls.filter((c, n) => !results[n].isError), signal);
-          if (notes) api.addUser(r.history, notes);
         }
         saveHistory(r);
         if (i === MAX_STEPS - 1) addEvent(r, { type: "note", text: `Paused after ${MAX_STEPS} steps. Post a message to keep it going.` });
@@ -1821,7 +1785,6 @@ export async function rewind(id, n, text) {
   while (r.running) await new Promise((done) => setTimeout(done, 20));
   r.history.splice(mark.at);
   if (mark.last) r.history[mark.at - 1] = mark.last;
-  r.told.files = mark.told || {};
   r.marks = r.marks.filter((x) => x.at < mark.at);
   r.events = r.events.filter((e) => e.n < n);
   store.write(path.join(r.dir, "events.jsonl"), r.events.map((e) => JSON.stringify(e) + "\n").join(""));
@@ -1932,7 +1895,6 @@ export function clear(id) {
   stop(id);
   r.history = [];
   r.marks = [];
-  r.told = untold();
   r.memo = null;
   r.events = [];
   saveHistory(r);
