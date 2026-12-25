@@ -181,8 +181,10 @@ export async function add(input) {
 export function remove(id) {
   live.get(id)?.client?.close().catch(() => {});
   live.delete(id);
+  const gone = servers.find((s) => s.id === id);
   servers = servers.filter((s) => s.id !== id);
   store.save("mcp.json", servers);
+  for (const a of gone ? store.listAgents() : []) store.dropRules(a.id, (r) => r.kind === "mcp" && r.target.startsWith(`${gone.name} · `));
   delete auth[id];
   store.save("mcp-auth.json", auth);
   hide();

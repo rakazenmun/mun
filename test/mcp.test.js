@@ -161,3 +161,11 @@ test("a key in a command or an address of a server you added is hidden", async (
   assert.equal(clean("arg-secret-value-3 url-secret-value-4 auto"), "[key hidden] [key hidden] auto");
   for (const s of shown) await api("DELETE", `/api/mcp/${s.id}`);
 });
+
+test("removing a server forgets the tools you always allowed", async () => {
+  const { id } = store.addAgent({ keyId: "local", name: "Keeper", model: "m" });
+  const { servers } = await api("POST", "/api/mcp", { name: "Notes", where: "no-such-command-here" });
+  for (const target of ["Notes · save", "Notes too · save"]) store.addRule(id, { kind: "mcp", target });
+  await api("DELETE", `/api/mcp/${servers.find((s) => s.name === "Notes").id}`);
+  assert.deepEqual(store.rulesFor(id).map((r) => r.target), ["Notes too · save"]);
+});
