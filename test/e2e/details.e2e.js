@@ -169,6 +169,33 @@ test("a shared run is named after today's date here", async () => {
   assert.equal(await until(() => app.evaluate(() => globalThis.saved)), `Ada run ${today}.html`);
 });
 
+test("a debate that opens mid turn shows each word once", async () => {
+  const text = await page.evaluate(async (id) => {
+    const { app } = await import("/state.js");
+    const { onEvent } = await import("/live.js");
+    const { loadDebate } = await import("/pages/debate.js");
+    const was = [window.fetch, app.debates];
+    const event = (text) => ({ op: "event", event: { agentId: id, n: 1e6, type: "thinking", at: Date.now(), text } });
+    const more = (at, text) => ({ op: "delta", agentId: id, n: 1e6, at, text });
+    app.debates = [{ id: "d1", project: app.project, status: "running", question: "Tabs?", rounds: 3, turn: 0, from: 1e6 - 1, entries: [], sides: [{ id, name: "Ada", side: "For" }, { id: "x", name: "Bo", side: "Against" }] }];
+    let answer;
+    window.fetch = (url, opts) => (String(url).endsWith(`/api/agents/${id}`) ? new Promise((done) => (answer = () => done(Response.json({ events: [event("one two").event] })))) : was[0](url, opts));
+    location.hash = "#/debate";
+    while (!answer) await new Promise((r) => setTimeout(r, 20));
+    onEvent(more(4, "two"));
+    onEvent(more(7, " three"));
+    answer();
+    await new Promise((r) => setTimeout(r, 200));
+    onEvent(more(13, " four"));
+    await new Promise((r) => setTimeout(r, 200));
+    const got = app.dlive[id][0].text;
+    [window.fetch, app.debates] = was;
+    location.hash = "#/agents";
+    return got;
+  }, ada);
+  assert.equal(text, "one two three four");
+});
+
 test("the page threw no errors", () => {
   assert.deepEqual(errors, []);
 });

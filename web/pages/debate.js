@@ -1,7 +1,7 @@
 import { here, agentById, app, api } from "../state.js";
 import { esc, ago, bubble, tint, $, md } from "../text.js";
 import { main, render, scrollEnd, drawSoon, atEnd } from "../draw.js";
-import { eventHtml, steps } from "../events.js";
+import { eventHtml, steps, catchUp } from "../events.js";
 
 export const debateNow = () => here("debates").at(-1);
 const sideName = (d, i) => agentById(d.sides[i].id)?.name || d.sides[i].name;
@@ -63,10 +63,11 @@ export async function loadDebate() {
   const d = debateNow();
   if (!d || d.status !== "running" || app.newDebate) return;
   const id = d.sides[d.turn % 2].id;
-  const { events } = await api("GET", `/api/agents/${id}`);
+  const [{ events }, late] = await catchUp(api("GET", `/api/agents/${id}`));
   if (app.view !== "debate" || debateNow() !== d) return;
   app.dlive = { [id]: events.filter((e) => e.n > d.from && steps.includes(e.type) && e.name !== "send_message") };
   paintDebate();
+  late.forEach(debateLive);
 }
 
 export function paintDebate() {
@@ -98,7 +99,7 @@ export function debateLive(p) {
   } else {
     const e = list.find((x) => x.n === p.n);
     if (!e) return;
-    e.text += p.text;
+    e.text = e.text.slice(0, p.at) + p.text;
     return drawSoon(`debate ${id} ${p.n}`, () => list === app.dlive?.[id] && debateDraw(d, i, e, true));
   }
   debateDraw(d, i, list.find((x) => x.n === p.event.n), false);
