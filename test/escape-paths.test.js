@@ -76,6 +76,15 @@ test("a chain of dangling links is followed to the end", async () => {
   assert.ok(!fs.existsSync(path.join(s.outside, "far.txt")));
 });
 
+test("a link to a network path is refused without a look at it", async () => {
+  const s = setup();
+  fs.symlinkSync("//mun.invalid/share", path.join(s.folder, "net"), "dir");
+  fs.symlinkSync("net", path.join(s.folder, "hop"), "dir");
+  for (const p of ["net", "net/x.txt", "hop/x.txt"]) await assert.rejects(tool(s, "read_file", { path: p }), /Network and device paths/, p);
+  await assert.rejects(tool(s, "list_files", { path: "hop" }), /Network and device paths/);
+  assert.deepEqual(s.asks, []);
+});
+
 test("a link loop gives an error, not a hang", async () => {
   const s = setup();
   fs.symlinkSync("b", path.join(s.folder, "a"));

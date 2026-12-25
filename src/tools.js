@@ -10,7 +10,7 @@ import { within, under, home, addUpload, load, save } from "./store.js";
 import { keeper } from "./output.js";
 import { gitty } from "./copies.js";
 import { whole } from "./providers/most.js";
-import { into, items as itemsIn } from "./into.js";
+import { into, far, items as itemsIn } from "./into.js";
 
 const LIMIT = 60000;
 const big = "That page is over 32 MB, so mun didn't read it.";
@@ -162,9 +162,9 @@ export function real(p) {
 
 export function resolve(folder, p = ".") {
   let raw = String(p).trim() || ".";
-  if (/^[\\/]{2}/.test(raw)) throw new Error("Network and device paths like //server/share don't work. Use a path in your folder.");
-  if (raw === "~" || raw.startsWith("~/")) raw = path.join(os.homedir(), raw.slice(1));
   const base = real(folder);
+  if (raw === "~" || raw.startsWith("~/")) raw = path.join(os.homedir(), raw.slice(1));
+  if (/^[\\/]{2}/.test(raw) || far(path.resolve(base, raw), base)) throw new Error("Network and device paths like //server/share don't work. Use a path in your folder.");
   const full = real(path.resolve(base, raw));
   const mine = real(home);
   const inside = within(base, full) && (under(mine, base) || !under(mine, full));
