@@ -412,7 +412,7 @@ async function turn(r, key, models, sent, wait = () => {}) {
 }
 
 export function projectSpent(p) {
-  return members(p).reduce((n, x) => n + x.spend.total.cost, 0);
+  return members(p).reduce((n, x) => n + x.spend.total.cost, store.getProject(p)?.past?.cost || 0);
 }
 
 function over(r) {
@@ -1955,11 +1955,22 @@ function wipe(r) {
   fs.rm(r.dir, { recursive: true, force: true, maxRetries: 5 }, () => {});
 }
 
+function passOn(r) {
+  const p = store.getProject(pid(r));
+  if (!p || !(r.spend.total.input + r.spend.total.output)) return;
+  const past = { ...blank(), ...p.past };
+  add(past, r.spend.total);
+  if (r.spend.total.priced === false) past.priced = false;
+  store.setProject(p.id, { past });
+  send({ op: "projects", projects: store.listProjects(), project: store.current() });
+}
+
 export function remove(id) {
   const r = runners.get(id);
   stop(id);
   if (r?.data.git) git.drop(r.data);
   box.remove(id).catch(() => {});
+  if (r && !r.data.race) passOn(r);
   runners.delete(id);
   store.removeAgent(id);
   if (r && !r.running) wipe(r);

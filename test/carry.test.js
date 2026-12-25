@@ -149,3 +149,18 @@ test("a message the agent never read can be edited", async () => {
   assert.match(asked(), /read this[\s\S]*and this/);
   assert.doesNotMatch(asked(), /tihs/);
 });
+
+test("a deleted agent's cost still counts toward the project's cap", async () => {
+  const { id, ids: [a] } = await team("Lea", "Max");
+  await api("PATCH", `/api/projects/${id}`, { cap: 0.2 });
+  await api("PATCH", `/api/agents/${a}`, { model: "claude-sonnet-5-5" });
+  mock.queue.by.Lea = [Object.assign(say("Done."), { usage: { input_tokens: 150000, output_tokens: 0 } })];
+  await post(id, "Lea", "go");
+  await until(async () => (await chat(id)).includes("Lea>user: Done."));
+  const spent = agents.projectSpent(id);
+  assert.ok(spent > 0.2);
+  await api("DELETE", `/api/agents/${a}`);
+  assert.equal(agents.projectSpent(id), spent);
+  await post(id, "Max", "hi");
+  await until(async () => (await api("GET", "/api/state")).agents.find((x) => x.name === "Max").status === "budget");
+});
