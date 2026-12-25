@@ -149,6 +149,20 @@ test("schedules pick the next time and send their message", async () => {
   assert.deepEqual((await api("DELETE", `/api/agents/${a.id}/schedules/${schedules[0].id}`)).schedules, []);
 });
 
+test("a clock change doesn't move the days after it or skip an hour", async () => {
+  const schedule = await import("../src/schedule.js");
+  const was = process.env.TZ;
+  process.env.TZ = "America/Los_Angeles";
+  const on = (...x) => new Date(...x).getTime();
+  assert.equal(schedule.next({ repeat: "day", time: "02:30" }, on(2026, 2, 8, 12)), on(2026, 2, 9, 2, 30));
+  assert.equal(schedule.next({ repeat: "week", time: "02:30", day: 2 }, on(2026, 2, 6, 12)), on(2026, 2, 10, 2, 30));
+  const first = Date.UTC(2026, 10, 1, 8, 20);
+  assert.equal(schedule.next({ repeat: "hour", time: "00:15" }, first), first + 55 * 60000);
+  assert.equal(schedule.next({ repeat: "hour", time: "00:15" }, first + 36e5), first + 115 * 60000);
+  if (was === undefined) delete process.env.TZ;
+  else process.env.TZ = was;
+});
+
 test("old big tool results get cut for local models", () => {
   const big = "x".repeat(9000);
   const history = [

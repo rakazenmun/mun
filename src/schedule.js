@@ -9,11 +9,11 @@ export function next(s, now = Date.now()) {
   const d = new Date(now);
   if (s.repeat === "hour") {
     d.setMinutes(m, 0, 0);
-    if (d.getTime() <= now) d.setHours(d.getHours() + 1);
+    while (d.getTime() <= now) d.setTime(d.getTime() + 36e5);
     return d.getTime();
   }
-  d.setHours(h, m, 0, 0);
   for (let i = 0; i < 9; i++) {
+    d.setHours(h, m, 0, 0);
     const day = d.getDay();
     const fits = s.repeat === "day" || (s.repeat === "weekday" && day > 0 && day < 6) || (s.repeat === "week" && day === Number(s.day));
     if (fits && d.getTime() > now) return d.getTime();
