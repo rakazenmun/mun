@@ -3,7 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { home, write } from "./store.js";
+import { home, under, write } from "./store.js";
 import { ignores, junkIn } from "./copies.js";
 
 const run = promisify(execFile);
@@ -61,13 +61,19 @@ export async function current(repo) {
   return base;
 }
 
+async function trees(top) {
+  const list = () => git(top, "worktree", "list", "--porcelain");
+  const gone = [...(await list()).matchAll(/^worktree (.+)$/gm)].map(([, dir]) => dir).filter((dir) => !fs.existsSync(dir) && under(path.join(home, "worktrees"), dir));
+  for (const dir of gone) await git(top, "worktree", "remove", "--force", dir).catch(() => {});
+  return (await list()).split("\n");
+}
+
 export async function setup(agent, repo, from) {
   const top = await find(repo);
   const base = from || (await current(top));
   await Promise.all(leaving);
   const first = branchFor(agent.name);
-  await git(top, "worktree", "prune");
-  const used = (await git(top, "worktree", "list", "--porcelain")).split("\n");
+  const used = await trees(top);
   let branch = first;
   for (let n = 2; used.includes(`branch refs/heads/${branch}`) || (n > 2 && (await has(top, branch))); n++) branch = `${first}-${n}`;
   const dir = path.join(home, "worktrees", agent.id);

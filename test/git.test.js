@@ -187,6 +187,22 @@ test("two agents whose names give the same branch each get their own", async () 
   assert.equal((await api("POST", "/api/agents", { keyId: "local", name: "agent", model: "x", project: (await api("POST", "/api/projects", { name: "Two" })).id, repo })).git.branch, "mun/agent");
 });
 
+test("making a branch forgets mun's own missing folders and leaves yours alone", async () => {
+  const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-repo-")));
+  const repo = path.join(top, "repo");
+  fs.mkdirSync(repo);
+  sh(repo, "init", "-q", "-b", "main");
+  sh(repo, "commit", "-q", "--allow-empty", "-m", "first");
+  sh(repo, "worktree", "add", "-q", "-b", "trip", path.join(top, "disk"));
+  fs.renameSync(path.join(top, "disk"), path.join(top, "unplugged"));
+  const one = await api("POST", "/api/agents", { keyId: "local", name: "Drifter", model: "x", repo });
+  fs.rmSync(one.folder, { recursive: true });
+  const project = (await api("POST", "/api/projects", { name: "Three" })).id;
+  assert.equal((await api("POST", "/api/agents", { keyId: "local", name: "Drifter", model: "x", project, repo })).git.branch, "mun/drifter");
+  fs.renameSync(path.join(top, "unplugged"), path.join(top, "disk"));
+  assert.equal(sh(path.join(top, "disk"), "branch", "--show-current"), "trip");
+});
+
 test("deleting an agent keeps what wasn't committed yet on its branch", async () => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "mun-repo-"));
   sh(repo, "init", "-q", "-b", "main");
