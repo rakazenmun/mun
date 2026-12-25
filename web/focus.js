@@ -4,24 +4,36 @@ import { main, sheet } from "./draw.js";
 let held = null;
 let back = null;
 let typed = 0;
+let tabbed = false;
 
+const talk = "#feed, #room, .composer";
 const has = ["id", "name", "href", "type"];
+const stops = "a[href], button, input, select, textarea, summary, [tabindex='0']";
 const keyOf = (el) => el.localName + [...el.attributes].filter((a) => has.includes(a.name) || a.name.startsWith("data-")).map((a) => `[${a.name}="${CSS.escape(a.value)}"]`).join("");
 
 export function hold(el) {
   const up = el.parentElement?.closest("[id], [data-n], [data-task]");
   const key = `${up ? keyOf(up) + " " : ""}${keyOf(el)}`;
-  return { el, key, at: [...document.querySelectorAll(key)].indexOf(el) };
+  const all = [...main.querySelectorAll(stops)];
+  const spot = el.closest(talk) ? -1 : all.indexOf(el);
+  const act = `:is(a, button)[data-act="${el.dataset.act}"]`;
+  return { el, key, at: [...document.querySelectorAll(key)].indexOf(el), before: all.slice(0, Math.max(0, spot)), act, nth: [...main.querySelectorAll(act)].indexOf(el) };
 }
 
 export const keep = (el) => (back = hold(el));
 
-function findHeld({ el, key, at }) {
+function findHeld({ el, key, at, before, act, nth }) {
   if (el.isConnected) return el;
   const all = document.querySelectorAll(key);
   if (all.length) return all[at] || all[all.length - 1];
-  const same = ["data-id", "data-task", "data-project", "data-key"].filter((k) => el.hasAttribute(k)).map((k) => `[${k}="${CSS.escape(el.getAttribute(k))}"]`);
-  return same.length ? $(same.map((k) => `button${k}, a${k}`).join(), main) : null;
+  const same = ["data-id", "data-task", "data-project", "data-key", "data-dir"].filter((k) => el.hasAttribute(k)).map((k) => `[${k}="${CSS.escape(el.getAttribute(k))}"]`);
+  const mine = same.length && $(same.map((k) => `button${k}, a${k}`).join(), main);
+  if (mine) return mine;
+  if (!before.length) return null;
+  const next = main.querySelectorAll(act);
+  if (next.length) return next[nth] || next[next.length - 1];
+  const seen = (list) => list.findLast((x) => !x.disabled && x.getClientRects().length);
+  return seen(before) || seen([...main.querySelectorAll(stops)].slice(0, before.length));
 }
 
 export function focusTop() {
@@ -39,6 +51,7 @@ export function giveBack(was) {
   const el = findHeld(was);
   if (!el?.getClientRects().length) return focusPage();
   el.focus({ preventScroll: true });
+  if (document.activeElement !== el) return focusTop();
   if (el !== was.el && el.matches("textarea, input") && was.el.value !== el.value) {
     el.value = was.el.value;
     if (was.el.selectionStart !== null) el.setSelectionRange(was.el.selectionStart, was.el.selectionEnd);
@@ -51,13 +64,26 @@ export function handBack() {
   back = null;
 }
 
-document.addEventListener("focusin", (ev) => (held = hold(ev.target)));
-document.addEventListener("focusout", (ev) => {
-  if (document.hasFocus()) queueMicrotask(() => held?.el === ev.target && ev.target.isConnected && (held = null));
+document.addEventListener("keydown", (ev) => (tabbed = ev.key === "Tab"), true);
+document.addEventListener("focusin", (ev) => {
+  held = hold(ev.target);
+  if (tabbed && !ev.target.closest(".composer")) uncover(ev.target);
+});
+document.addEventListener("focusout", ({ target }) => {
+  if (document.hasFocus()) queueMicrotask(() => held?.el === target && target.isConnected && !target.disabled && (held = null));
 });
 new MutationObserver(() => {
-  if (held && !held.el.isConnected && document.activeElement === document.body) sheet.hidden ? giveBack(held) : $(".sheet, #pal-q", sheet).focus();
-}).observe(document.body, { childList: true, subtree: true });
+  if (!held || document.activeElement !== document.body || (held.el.isConnected && held.el.disabled)) return;
+  sheet.hidden || held.el.isConnected ? giveBack(held) : $(".sheet, #pal-q", sheet).focus();
+}).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
+
+function uncover(el) {
+  const head = $(".head.sticky", main);
+  const foot = $(".composer, .notes-bar:not(:empty)", main);
+  main.style.scrollPadding = `${head && getComputedStyle(head).position === "sticky" ? head.offsetHeight : 0}px 0 ${foot ? foot.offsetHeight + 16 : 0}px`;
+  el.closest(".bubble.long:not(.open)")?.nextElementSibling.click();
+  el.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
 
 // keys
 export const typing = () => (typed = Date.now());
