@@ -123,7 +123,7 @@ export const tools = [
 // a small local model picks other tools when any of these texts change and its tokens are free, so only paid models get the short ones
 const short = {
   list_files: { description: "List files and folders. Leave path out to list your own folder. Folders marked (folded) hold installed or built files, so list one by its path to look inside." },
-  read_file: { description: "Read a text file. PDF, Word, PowerPoint and Excel files come back as their text. from and to are line numbers. A long file comes back as its first lines only unless you give them, so find the spot with search_files first and read just the lines around it.", params: { type: "object", properties: { path: { type: "string" }, from: { type: "number" }, to: { type: "number" }, reason: { type: "string" } }, required: ["path"] } },
+  read_file: { description: "Read a text file. PDF, Word, PowerPoint and Excel files come back as their text. from and to are line numbers. A long file comes back as its outline or its first lines unless you give them, so find the spot with search_files first and read just the lines around it.", params: { type: "object", properties: { path: { type: "string" }, from: { type: "number" }, to: { type: "number" }, reason: { type: "string" } }, required: ["path"] } },
   send_message: { description: "Post in the agent chat. 'to' is 'user' for the person using mun, another agent's name, or 'everyone'. Leave 'to' out to answer whoever wrote to you. files lists up to 10 paths in your folder to send with it. Each one is copied into the receiver's attachments folder." },
   make_agent: { description: "Make a helper agent for a job, as the lead. It gets its own folder and the job as its first message. Give it a short name, a role in a sentence, and the job. Only make one when no agent in the [agents] line fits, and reuse a helper you already made for similar work. This needs the user's permission." },
   remember: { description: "Save a short note to your memory, one fact per note. Notes stay when the chat is cleared." },
@@ -337,10 +337,28 @@ function inside(lines, a) {
   return [...new Set([top, near])].map((i) => `${i + 1}: ${lines[i].trim().slice(0, 120)}`).join(", ");
 }
 
+const made = /^(?:export\s+)?(?:const|let|var)\s+[\w$]+\s*=\s*(?:async\s*)?(?:\([^)]*\)\s*=>|[\w$]+\s*=>|function\b)/;
+const cases = /^(?:test|it|describe)(?:\.\w+)?\(/;
+const heads = /^(?:(?:export|default|declare|public|private|protected|internal|static|final|abstract|sealed|async|pub(?:\([^)]*\))?|unsafe|extern|inline|override|get|set)\s+)*(?:function|def|func|fn|fun|class|struct|impl|interface|trait|enum|module|sub)\b/;
+
+// the start of a long file told the agent little, and it read on bit by bit to find its way
+function outline(lines) {
+  const all = lines.flatMap((l, i) => {
+    const t = l.trim();
+    if (!t || flow.test(t) || !(heads.test(t) || starts.test(t) || (t === l && (made.test(t) || cases.test(t))))) return [];
+    return [{ deep: l.length - l.trimStart().length, text: `${i + 1}: ${l.slice(0, 120).trimEnd()}` }];
+  });
+  const size = (list) => list.reduce((n, x) => n + x.text.length + 1, 0);
+  const top = size(all) > START ? all.filter((x) => !x.deep) : all;
+  return top.length >= 8 && size(top) <= START ? top.map((x) => x.text).join("\n") : "";
+}
+
 export function part(text, from, to) {
   const asked = from > 0 || to > 0;
   if (!asked && text.length <= WHOLE) return text;
   const lines = text.split("\n");
+  const parts = asked ? "" : outline(lines);
+  if (parts) return `[${lines.length} lines, too long to show whole. This is where its parts start, so read the lines you need with from and to.]\n${parts}`;
   const a = Math.max(1, Math.floor(from) || 1);
   if (a > lines.length) throw new Error(`from is past the end. The file has ${lines.length} lines.`);
   const b = Math.min(lines.length, Math.max(a, Math.floor(to) || lines.length));

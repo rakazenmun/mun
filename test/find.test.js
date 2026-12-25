@@ -134,3 +134,16 @@ test("a read from the middle of a function says where it is", async () => {
   put("shop.ts", "class Shop {\n  total = 0;\n\n  async pay(x) {\n    if (x) {\n      run();\n    }\n  }\n}\n");
   assert.equal(await read("shop.ts", 6), "[lines 6 to 6 of 10, inside 1: class Shop {, 4: async pay(x) {]");
 });
+
+test("a long file of code comes back as where its parts start", async () => {
+  const body = "  const a = 1;\n".repeat(200);
+  const parts = Array.from({ length: 10 }, (_, i) => `export function f${i}(x) {\n${body}  if (x) {\n  }\n}\n`);
+  put("big.js", `import x from "x";\n${parts.join("")}class Shop {\n  pay(x) {\n${body}  }\n}\nconst go = async (a) => {\n};\n`);
+  const out = (await run("read_file", { path: "big.js" })).split("\n");
+  assert.equal(out[0], "[2248 lines, too long to show whole. This is where its parts start, so read the lines you need with from and to.]");
+  assert.deepEqual(out.slice(1, 3), ["2: export function f0(x) {", "206: export function f1(x) {"]);
+  assert.deepEqual(out.slice(-3).map((l) => l.replace(/^\d+/, "n")), ["n: class Shop {", "n:   pay(x) {", "n: const go = async (a) => {"]);
+  assert.match(await run("read_file", { path: "big.js", from: 2 }), /^\[lines 2 to /);
+  put("big.txt", "just words\n".repeat(4000));
+  assert.match(await run("read_file", { path: "big.txt" }), /^\[lines 1 to \d+ of 4001\. Find the rest/);
+});
