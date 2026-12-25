@@ -13,7 +13,8 @@ import { aria, esc, src, bytes, $, left, doing, words, allControls, pill, spentL
 import { toast, main, atEnd, scrollEnd, sheet, drawSoon, say, later } from "./draw.js";
 import { focusPage, keep, focusTop, hold, giveBack, typing, tab } from "./focus.js";
 import { openSheet, showRequest, closeSheet, showErr, label, copy } from "./sheet.js";
-import { setting, boxBar, boxReport, reportBtn, boxHtml } from "./box.js";
+import { setting, boxBar, reportBtn, boxHtml } from "./box.js";
+import { screenCtl, shown, screenState, screenNote, paintScreen, retryScreen, leaveFull } from "./screen.js";
 
 const LOGS = 3000;
 const x = (i, name) => `<button type="button" class="x" data-act="unpaste" data-i="${i}" title="Remove" ${aria(`Remove ${name}`)}>×</button>`;
@@ -820,36 +821,6 @@ async function loadLive(id) {
   scrollEnd(true);
   loadChanges(id);
 }
-
-function screenCtl(a) {
-  return a.held ? `<button class="btn small blue" data-act="screen" data-on="0">Hand Back</button>` : `<button class="btn small" data-act="screen" data-on="1">Take Control</button>`;
-}
-
-const shown = (a) => app.box.screens?.[a.id]?.stage === "live";
-
-function screenState(a) {
-  const b = app.box;
-  const s = b.screens?.[a.id] || {};
-  const wait = (text) => `<div class="meter busy"><span style="width:30%"></span></div><div>${esc(text)}</div>`;
-  if (b.status === "error") return `<div class="danger">${esc(b.error)}</div><button class="btn small" data-act="box-setup">Try Again</button>${boxReport(b)}`;
-  if (setting(b)) return boxBar(b);
-  if (s.stage === "error") return `<div class="danger">${esc(s.error)}</div><a class="btn small" href="#/boxlog">Show Log</a>${reportBtn}`;
-  if (s.stage === "starting") return wait(`Starting ${a.name}'s desktop…`);
-  if (s.stage === "ready" || s.stage === "connecting") return wait("Connecting to the screen…");
-  if (s.stage === "live") return "";
-  return `<div>${esc(a.name)}'s screen starts the first time it uses it.</div>`;
-}
-
-function paintScreen() {
-  for (const el of main.querySelectorAll(".screen[data-id]")) {
-    const a = agentById(el.dataset.id);
-    if (!a) continue;
-    el.classList.toggle("on", shown(a));
-    $(".screen-state", el).innerHTML = screenState(a);
-  }
-}
-
-const screenNote = (a) => (a.held ? `You have control. ${esc(a.name)} waits until you hand it back. Shift+Esc moves the keyboard out.` : `${esc(a.name)}'s own desktop in its box. Not your screen.`);
 
 function showSpend(a, spend) {
   const box = document.getElementById("spend");
@@ -1971,11 +1942,6 @@ async function runPalette(i) {
   } catch (err) {
     toast(err.message);
   }
-}
-
-async function leaveFull() {
-  await window.mun?.fullDone();
-  if (document.fullscreenElement) await document.exitFullscreen();
 }
 
 function calm() {
@@ -4055,21 +4021,6 @@ document.addEventListener("change", async (ev) => {
   attach(ev.target.form, [...ev.target.files]);
   ev.target.value = "";
 });
-
-function retryScreen() {
-  for (const img of document.querySelectorAll(".screen.off img")) {
-    img.closest(".screen").classList.remove("off");
-    img.src = img.src.replace(/&t=\d+$/, "") + `&t=${Date.now()}`;
-  }
-}
-
-document.addEventListener("error", (ev) => {
-  if (!ev.target.matches?.(".screen img")) return;
-  ev.target.closest(".screen").classList.add("off");
-  ev.target.closest(".screen").classList.remove("on");
-}, true);
-document.addEventListener("load", (ev) => ev.target.matches?.(".screen img") && ev.target.closest(".screen").classList.add("on"), true);
-setInterval(retryScreen, 5000);
 
 const screenAt = (ev) => {
   const img = ev.target.closest(".screen.held img");
