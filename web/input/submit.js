@@ -1,0 +1,233 @@
+import { picksOf, broughtText } from "../bring.js";
+import { api, app, agentById } from "../state.js";
+import { $ } from "../text.js";
+import { render, toast } from "../draw.js";
+import { closeSheet, showErr } from "../sheet.js";
+import { fit } from "../composer.js";
+import { loading } from "../demo.js";
+import { sure } from "../pages/rules.js";
+import { fixRead } from "../sheets/pr.js";
+import { untilRow } from "../pages/agent.js";
+import { issueLook } from "../sheets/issue.js";
+import { teamNeeds } from "../sheets/team.js";
+import { plugReviewSheet } from "../pages/plugins.js";
+import { signIn, mcpHtml } from "../pages/settings.js";
+import { refresh } from "../live.js";
+
+document.addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const form = ev.target;
+  const data = Object.fromEntries(new FormData(form));
+  const kind = form.dataset.form;
+  if (form.elements.full) data.full = form.elements.full.checked;
+  if (form.elements.screen) data.screen = form.elements.screen.checked;
+  if (form.elements.plan) data.plan = form.elements.plan.checked;
+  if (form.dataset.form === "agent" || form.dataset.form === "edit") data.mcp = [...form.querySelectorAll('input[name="mcp"]:checked')].map((i) => i.value);
+  if (form.elements.lead) data.lead = form.elements.lead.checked;
+  // a slow save closed whatever the user had opened since
+  const shut = () => form.isConnected && closeSheet();
+  try {
+    if (kind === "try") {
+      $(".err", form).hidden = true;
+      form.querySelector("button").disabled = true;
+      const a = await api("POST", "/api/try", data).finally(() => (form.querySelector("button").disabled = false));
+      await refresh();
+      location.hash = `#/agent/${a.id}`;
+      render();
+    } else if (kind === "github") {
+      await api("POST", "/api/github", data);
+      if (form.isConnected) await app.next();
+    } else if (kind === "pr-fix") {
+      const go = form.querySelector(".btn.blue");
+      go.disabled = true;
+      $(".err", form).hidden = true;
+      await fixRead(app.live.id, new FormData(form).getAll("ids")).finally(() => (go.disabled = false));
+    } else if (kind === "pr-go") {
+      await api("POST", `/api/agents/${app.fix.agent}/pr/fix`, { id: app.fix.id });
+      shut();
+    } else if (kind === "pr-take") {
+      const go = form.querySelector(".btn.blue");
+      go.disabled = true;
+      $(".err", form).hidden = true;
+      await api("POST", `/api/agents/${app.pr.agent}/pr/take`, { id: app.pr.id }).finally(() => (go.disabled = false));
+      shut();
+    } else if (kind === "issue") {
+      const go = form.querySelector(".btn.blue");
+      go.disabled = true;
+      $(".err", form).hidden = true;
+      await issueLook(data.link).finally(() => (go.disabled = false));
+    } else if (kind === "issue-go") {
+      const go = form.querySelector(".btn.blue");
+      go.disabled = true;
+      $(".err", form).hidden = true;
+      const a = await api("POST", "/api/issues/start", { ...data, project: app.project }).finally(() => (go.disabled = false));
+      if (a.old) {
+        form.elements.old.value = "1";
+        go.textContent = "Start Anyway";
+        return showErr(`Your ${a.base} is missing commits that GitHub has, so the agent would work on old code. Pull them first, or start anyway.`, form);
+      }
+      await refresh();
+      shut();
+      location.hash = `#/agent/${a.id}`;
+    } else if (kind === "key") {
+      const next = form.isConnected && app.next;
+      const { id } = await api("POST", "/api/keys", data);
+      await refresh();
+      shut();
+      render();
+      if (next) next(id);
+      toast("Key added");
+    } else if (kind === "team") {
+      const need = await teamNeeds(data.keyId, data.model);
+      const { agents } = await api("POST", "/api/teams", { team: app.team, keyId: data.keyId, model: data.model });
+      for (const m of need) {
+        app.pulls[`${data.keyId} ${m}`] = { status: "starting", total: 0, done: 0 };
+        await api("POST", `/api/keys/${data.keyId}/pull`, { model: m });
+      }
+      await refresh();
+      shut();
+      toast(need.length ? `Added ${agents.length} agents. Their models are downloading in Local Models.` : `Added ${agents.length} agents`);
+      location.hash = "#/agents";
+      render();
+    } else if (kind === "agent") {
+      const a = await api("POST", "/api/agents", data);
+      await refresh();
+      shut();
+      location.hash = `#/agent/${a.id}`;
+    } else if (kind === "router") {
+      Object.assign(app.settings, await api("PATCH", "/api/settings", { router: data.keyId ? { keyId: data.keyId, model: data.model || data.typed } : null }));
+      toast(data.keyId ? `The router now uses ${data.model || data.typed}` : "The router is back to automatic");
+      render();
+    } else if (kind === "box") {
+      Object.assign(app.settings, await api("PATCH", "/api/settings", { boxes: data.boxes === "on", boxMemory: Number(data.boxMemory) }));
+      toast(app.settings.boxes ? `Boxes on, ${app.settings.boxMemory} GB each` : "Boxes off");
+      render();
+    } else if (kind === "cap") {
+      Object.assign(app.settings, await api("PATCH", "/api/settings", { cap: Number(data.cap) }));
+      toast(`Memory cap set to ${app.settings.cap} GB`);
+      render();
+    } else if (kind === "mcp") {
+      app.mcp = (await api("POST", "/api/mcp", data)).servers;
+      shut();
+      signIn(app.mcp.find((s) => s.name === data.name.trim()));
+    } else if (kind === "bring") {
+      const picks = picksOf(form);
+      app.mcp = (await api("POST", "/api/mcp/bring", { picks })).servers;
+      shut();
+      toast(broughtText(picks.length));
+      const box = document.getElementById("mcp");
+      if (box) box.innerHTML = mcpHtml();
+    } else if (kind === "plug-look") {
+      plugReviewSheet(await api("POST", "/api/plugins/inspect", { from: data.from }));
+    } else if (kind === "plug-set") {
+      const p = app.plugins.find((x) => x.id === form.dataset.id);
+      for (const x of p.settings) if (x.type === "switch") data[x.key] = form.elements[x.key].checked;
+      await api("PATCH", `/api/plugins/${p.id}`, { settings: data });
+      shut();
+      toast("Saved");
+    } else if (kind === "bridge") {
+      app.bridge = (await api("POST", `/api/bridge/${form.dataset.kind}`, data)).bridge;
+      shut();
+      render();
+    } else if (kind === "hook") {
+      await api("POST", `/api/agents/${app.live.id}/triggers`, { source: "web", text: data.text });
+      shut();
+    } else if (kind === "trigger") {
+      data.on = [...form.querySelectorAll('input[name="on"]:checked')].map((i) => i.value);
+      await api("POST", `/api/agents/${app.live.id}/triggers`, data);
+      shut();
+    } else if (kind === "schedule") {
+      if (data.at) data.at = new Date(data.at).toISOString();
+      await api("POST", `/api/agents/${app.live.id}/schedules`, data);
+      shut();
+    } else if (kind === "share") {
+      const { name, html, at } = app.share.out;
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+      a.download = `${name}${app.share.debate ? "" : " run"} ${new Date(at).toISOString().slice(0, 10)}.html`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      shut();
+      toast("Saved");
+    } else if (kind === "gif") {
+      const a = document.createElement("a");
+      a.href = app.gif.url;
+      a.download = `${app.gif.out.name} run ${new Date(app.gif.out.at).toISOString().slice(0, 10)}.gif`;
+      a.click();
+      shut();
+      toast("Saved");
+    } else if (kind === "rule") {
+      const open = data.how === "go" && !!data.kind && !!data.target.trim();
+      if (!data.text.trim()) throw new Error("Write the rule first.");
+      if (open && !(await sure(agentById(data.agentId).name, data))) return;
+      await api("POST", "/api/rules", { ...data, open });
+      shut();
+    } else if (kind === "note") {
+      await api("POST", `/api/agents/${app.live.id}/memory`, { note: data.note });
+      form.reset();
+    } else if (kind === "rewind") {
+      await api("POST", `/api/agents/${app.live.id}/rewind`, { n: Number(data.n), text: data.text });
+      shut();
+    } else if (kind === "tpl") {
+      const t = await api("POST", "/api/templates", data);
+      app.templates.push(t);
+      shut();
+      render();
+      toast(`Saved ${t.name} as a template`);
+    } else if (kind === "move") {
+      await api("PATCH", `/api/agents/${data.id}`, { project: data.project });
+      await api("PATCH", `/api/projects/${data.project}`, { current: true });
+      shut();
+      location.hash = `#/agent/${data.id}`;
+    } else if (kind === "project") {
+      const p = data.id ? { id: data.id } : await api("POST", "/api/projects", { name: data.name });
+      await api("PATCH", `/api/projects/${p.id}`, { name: data.name, cap: Number(data.cap) || 0 });
+      shut();
+      if (!data.id) location.hash = "#/agents";
+    } else if (kind === "task") {
+      await api("POST", "/api/tasks", data);
+      shut();
+    } else if (kind === "edit") {
+      await api("PATCH", `/api/agents/${data.id}`, data);
+      shut();
+      render();
+    } else if (kind === "debate") {
+      await api("POST", "/api/debates", { ...data, project: app.project });
+      app.newDebate = false;
+      app.dlive = {};
+      render();
+    } else if (kind === "race") {
+      const go = form.querySelector(".btn.blue");
+      go.disabled = true;
+      $(".err", form).hidden = true;
+      await api("POST", "/api/races", { job: data.job, ids: new FormData(form).getAll("ids"), folder: data.spot || data.folder, test: data.test, project: app.project }).finally(() => (go.disabled = false));
+      app.newRace = false;
+      render();
+    } else if (kind === "debate-say") {
+      const text = data.text.trim();
+      if (!text) return;
+      form.querySelector("textarea").value = "";
+      fit(form.querySelector("textarea"));
+      await api("POST", "/api/chat", { to: "everyone", text, project: app.project });
+    } else if (kind === "say" || kind === "post") {
+      if (!data.text.trim() && !app.tray.length) return;
+      if (kind === "post" && loading()) return toast("The model is still downloading.");
+      const to = kind === "say" ? agentById(app.live.id).name : data.to;
+      if (app.tray.some((t) => t.kind === "file" && !t.id)) return toast("Wait for the files to finish adding.");
+      const text = [data.text.trim(), ...app.tray.filter((t) => t.kind === "paste").map((t) => t.text)].filter(Boolean).join("\n\n");
+      const files = app.tray.filter((t) => t.id).map((t) => t.id);
+      const until = kind === "say" && data.command && { command: data.command, tries: data.tries };
+      if (until) app.live.command = data.command.trim();
+      if (until) untilRow(false);
+      form.querySelector("textarea").value = "";
+      fit(form.querySelector("textarea"));
+      app.tray = [];
+      app.starter = null;
+      $(".tray", form).innerHTML = "";
+      if (until) await api("POST", `/api/agents/${app.live.id}/goal`, { text, files, ...until });
+      else await api("POST", "/api/chat", { to: to === "all" ? "everyone" : to, all: to === "all", text, files, project: kind === "say" ? agentById(app.live.id).project : app.project });
+    }
+  } catch (err) {
+    showErr(err.message, form);
+  }
+});
