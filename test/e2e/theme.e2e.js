@@ -245,6 +245,61 @@ test("a dark theme keeps the sheets about trust dark", async () => {
   await page.locator('[data-do="reset"]').click();
 });
 
+const faint = () => page.evaluate(() => {
+  const probe = document.body.appendChild(document.createElement("i"));
+  const color = (v) => {
+    probe.style.color = `var(${v})`;
+    return getComputedStyle(probe).color;
+  };
+  const pen = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
+  const light = (layers) => {
+    for (const c of layers) {
+      pen.fillStyle = c;
+      pen.fillRect(0, 0, 1, 1);
+    }
+    const [r, g, b] = [...pen.getImageData(0, 0, 1, 1).data].map((n) => (n > 10 ? ((n / 255 + 0.055) / 1.055) ** 2.4 : n / 3294.6));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
+  };
+  const low = new Set();
+  const check = (text, under, least) => {
+    const [a, b] = [light([...under, color(text)]), light(under)];
+    const ratio = Math.max(a, b) / Math.min(a, b);
+    if (ratio < least) low.add(`${text} ${ratio.toFixed(2)}`);
+  };
+  const [bg, side, fill] = ["--bg", "--side", "--fill"].map(color);
+  const wall = getComputedStyle(document.documentElement).getPropertyValue("--wall").match(/#[\da-f]{6}|rgba?\([^)]+\)/g) || [];
+  for (const base of [[bg], ...wall.map((c) => [bg, c])]) {
+    for (const on of [[], [color("--panel")], [color("--card")]]) {
+      for (const top of [[], [fill], [color("--bubble")]]) check("--blue-ink", [...base, ...on, ...top], 4.5);
+    }
+    for (const on of [[], [side], [color("--panel")], [color("--card")]]) check("--focus", [...base, ...on], 3);
+    check("--icon", [...base, side], 3);
+    check("--on-blue", [...base, color("--side-on")], 4.5);
+    for (const top of [[], [color("--chip")]]) check("--bubble-me-ink", [...base, color("--bubble-me"), ...top], 4.5);
+  }
+  check("--on-blue", [color("--blue")], 4.5);
+  probe.remove();
+  return [...low];
+});
+
+test("accent text, icons and the focus ring can be read in every theme", async () => {
+  await go("#/p/theme-studio/studio");
+  await page.locator('[data-do="reset"]').click();
+  const low = {};
+  for (const colorScheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme });
+    for (const name of ["mun", ...(await page.locator(".studio-preset").allInnerTexts())]) {
+      if (name === "mun") await page.locator('[data-do="reset"]').click();
+      else await page.locator(".studio-preset", { hasText: name }).click();
+      const got = await faint();
+      if (got.length) low[`${name} on ${colorScheme}`] = got;
+    }
+  }
+  await page.locator('[data-do="reset"]').click();
+  await page.emulateMedia({ colorScheme: null });
+  assert.deepEqual(low, {});
+});
+
 test("the ask goes light or dark with the theme", async () => {
   for (const [scheme, preset] of [["dark", "OLED"], ["light", "Pastel"]]) {
     await go("#/p/theme-studio/studio");
