@@ -86,6 +86,8 @@ function append(r, name, data) {
   if (wrote % 500 === 0) safe(() => store.thin(file, LINES));
 }
 
+const past = (r) => events(path.join(r.dir, "events.jsonl"), LINES);
+
 const keep = (r, name, data) => store.write(path.join(r.dir, name), JSON.stringify(data));
 
 const untold = () => ({ dirs: [], files: {} });
@@ -241,7 +243,7 @@ export function calls(id) {
 
 export function runs(id) {
   const r = runners.get(id);
-  const all = withAsks(id, events(path.join(r.dir, "events.jsonl"), 3000));
+  const all = withAsks(id, past(r));
   const out = [];
   let prev;
   for (const e of all) {
@@ -1856,7 +1858,7 @@ export async function rewind(id, n, text) {
   r.told.files = mark.told || {};
   r.marks = r.marks.filter((x) => x.at < mark.at);
   r.events = r.events.filter((e) => e.n < n);
-  store.write(path.join(r.dir, "events.jsonl"), r.events.map((e) => JSON.stringify(e) + "\n").join(""));
+  store.write(path.join(r.dir, "events.jsonl"), past(r).filter((e) => e.n < n).map((e) => JSON.stringify(e) + "\n").join(""));
   r.roster = null;
   saveHistory(r);
   log(r, { kind: "note", text: "You edited a message, so the chat went back to it." });

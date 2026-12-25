@@ -94,3 +94,19 @@ test("Clear lets an agent learn who else is there again", async () => {
   await calm(f);
   assert.match(asked(), /\[agents\][^"]*Gus/);
 });
+
+test("editing a message keeps the older runs in Replay", async () => {
+  const { id, ids: [a] } = await team("Hal");
+  const r = agents.get(a);
+  for (let i = 0; i < 700; i++) agents.addEvent(r, { type: i % 100 ? "note" : "msg", dir: "in", from: "user", to: "Hal", text: `old ${i}` });
+  mock.queue.by.Hal = [say("One."), say("Two.")];
+  await post(id, "Hal", "first try");
+  await calm(a);
+  const runs = agents.runs(a).length;
+  const n = r.events.find((e) => e.text === "first try").n;
+  await api("POST", `/api/agents/${a}/rewind`, { n, text: "second try" });
+  await calm(a);
+  assert.equal(agents.runs(a).length, runs);
+  assert.equal(agents.runs(a)[0].events[0].text, "old 0");
+  assert.doesNotMatch(JSON.stringify(agents.runs(a)), /first try|One\./);
+});
