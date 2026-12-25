@@ -233,3 +233,23 @@ test("a mistake nobody caught is logged and npm run web stays open", async () =>
   assert.equal((await fetch(url)).status, 200);
   child.kill();
 });
+
+test("commands that ended leave the list mun ends things from", { skip: process.platform === "win32" }, async () => {
+  const { run, endLeft } = await import("../src/tools.js");
+  const signal = new AbortController().signal;
+  const list = () => store.load("commands.json", []);
+  await run("(sleep 2 &) ; echo hi", home, signal, false, "a1");
+  assert.equal(list().length, 1);
+  const group = -list()[0].pid;
+  await until(() => {
+    try {
+      return process.kill(group, 0) && false;
+    } catch {
+      return true;
+    }
+  });
+  await run("(sleep 60 &) ; echo hi", home, signal, false, "a2");
+  assert.deepEqual(list().map((j) => j.id), ["a2"]);
+  endLeft();
+  assert.deepEqual(list(), []);
+});

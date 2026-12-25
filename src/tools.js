@@ -442,6 +442,7 @@ const LONGEST = Number(process.env.MUN_COMMAND_LIMIT) || 120000;
 function note(child, on) {
   if (on) jobs.set(child.pid, { pid: child.pid, at: Date.now(), ...on });
   else jobs.delete(child.pid);
+  for (const j of jobs.values()) if (j.left && !alive(j.pid)) jobs.delete(j.pid);
   save("commands.json", [...jobs.values()]);
 }
 
@@ -477,10 +478,13 @@ export function sweep() {
 
 // what a command left running ends when its agent stops or mun quits
 export function endLeft(id) {
-  for (const j of [...jobs.values()].filter((j) => j.left && (!id || j.id === id))) {
+  const left = [...jobs.values()].filter((j) => j.left && (!id || j.id === id));
+  if (!left.length) return;
+  for (const j of left) {
     killGroup(j.pid);
     jobs.delete(j.pid);
   }
+  save("commands.json", [...jobs.values()]);
 }
 
 process.on("exit", () => endLeft());
