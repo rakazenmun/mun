@@ -4,6 +4,7 @@ import { main } from "../draw.js";
 import { openSheet } from "../sheet.js";
 import { boxHtml } from "../box.js";
 import { starters } from "../sheets/agent.js";
+import { changerText } from "../bring.js";
 import { pluginsHtml, themeHtml } from "./plugins.js";
 
 export function routerName() {
@@ -79,7 +80,7 @@ export function mcpHtml() {
   if (!app.mcp.length) return `<div class="row muted">No servers yet.</div>`;
   return app.mcp.map((s) => {
     const state = s.status === "on" ? `<span class="dot on"></span>${s.tools.length} tool${s.tools.length === 1 ? "" : "s"}` : s.status === "error" ? `<span class="dot err"></span><span class="red">${esc(s.error)}</span>` : s.status === "signin" ? `<span class="dot waiting"></span>Sign in to connect` : `<span class="dot"></span>Connecting…`;
-    return `<div class="row"><span class="grow"><b>${esc(s.name)}</b> <span class="mono muted">${esc(s.url || s.command)}</span><br><span class="muted small">${state}${s.env.length ? ` · sets ${esc(s.env.join(", "))}` : ""}${s.headers?.length ? ` · sends ${esc(s.headers.join(", "))}` : ""}${s.cwd ? ` · runs in ${esc(s.cwd)}` : ""}</span></span>${s.status === "signin" ? `<button class="btn small blue" data-act="signin-mcp" data-url="${esc(s.signin)}" ${aria(`Sign In to ${s.name}`)}>Sign In</button>` : ""}<button class="btn small" data-act="retry-mcp" data-id="${s.id}" ${aria(`Reconnect ${s.name}`)}>Reconnect</button><button class="btn small" data-act="drop-mcp" data-id="${s.id}" ${aria(`Remove ${s.name}`)}>Remove</button></div>`;
+    return `<div class="row"><span class="grow"><b>${esc(s.name)}</b> <span class="mono muted">${esc(s.url || s.command)}</span><br><span class="muted small">${state}${s.env.length ? ` · sets ${esc(s.env.join(", "))}` : ""}${s.headers?.length ? ` · sends ${esc(s.headers.join(", "))}` : ""}${s.cwd ? ` · runs in ${esc(s.cwd)}` : ""}</span>${s.changers.length ? `<br><span class="red small">${esc(changerText(s.changers))}</span>` : ""}</span>${s.status === "signin" ? `<button class="btn small blue" data-act="signin-mcp" data-url="${esc(s.signin)}" ${aria(`Sign In to ${s.name}`)}>Sign In</button>` : ""}<button class="btn small" data-act="retry-mcp" data-id="${s.id}" ${aria(`Reconnect ${s.name}`)}>Reconnect</button><button class="btn small" data-act="drop-mcp" data-id="${s.id}" ${aria(`Remove ${s.name}`)}>Remove</button></div>`;
   }).join("");
 }
 

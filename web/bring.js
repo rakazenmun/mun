@@ -1,5 +1,6 @@
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const both = (l) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l.at(-1)}` : l[0]);
+export const changerText = (names) => `${both(names)} can change the files this runs.`;
 const count = (n) => `${n} server${n === 1 ? "" : "s"}`;
 
 function factsOf(s, app) {
@@ -17,7 +18,7 @@ const askHtml = (s, a, i) => `<label for="${s.id}-${i}">${esc(a.name)}</label><i
 
 function rowHtml(s, app) {
   const facts = factsOf(s, app);
-  return `<div class="one" data-id="${s.id}"><label class="fix"><input type="checkbox" name="pick" value="${s.id}" ${s.had ? "disabled" : ""}><span class="grow"><b>${esc(s.name)}</b><span class="mono">${esc(s.text)}</span>${facts ? `<span class="muted">${esc(facts)}</span>` : ""}</span>${s.had ? `<span class="tag">Already in mun</span>` : ""}</label>${s.asks.length ? `<div class="asks" hidden>${s.asks.map((a, i) => askHtml(s, a, i)).join("")}</div>` : ""}</div>`;
+  return `<div class="one" data-id="${s.id}"><label class="fix"><input type="checkbox" name="pick" value="${s.id}" ${s.had ? "disabled" : ""}><span class="grow"><b>${esc(s.name)}</b><span class="mono">${esc(s.text)}</span>${facts ? `<span class="muted">${esc(facts)}</span>` : ""}${s.changers.length ? `<span class="warn">${esc(changerText(s.changers))}</span>` : ""}</span>${s.had ? `<span class="tag">Already in mun</span>` : ""}</label>${s.asks.length ? `<div class="asks" hidden>${s.asks.map((a, i) => askHtml(s, a, i)).join("")}</div>` : ""}</div>`;
 }
 
 function appHtml(a) {

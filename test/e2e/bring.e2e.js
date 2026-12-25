@@ -99,6 +99,24 @@ test("picking a server asks for the keys it needs, then adds only that one", asy
   await snap("bring-done");
 });
 
+test("a server that runs in an agent's folder says who can change its files", async () => {
+  await page.evaluate(async (folder) => {
+    const headers = { "x-mun-token": document.querySelector('meta[name="mun-token"]').content, "content-type": "application/json" };
+    const post = async (url, data) => (await fetch(url, { method: "POST", headers, body: JSON.stringify(data) })).json();
+    const key = await post("/api/keys", { provider: "anthropic", label: "mine", secret: "sk-ant-test-bring-1122334455" });
+    await post("/api/agents", { keyId: key.id, name: "Ada", model: "claude-test", folder });
+  }, work);
+  await page.waitForSelector("#mcp .red");
+  assert.equal(await page.innerText("#mcp .red"), "Ada can change the files this runs.");
+  await snap("bring-ada");
+  await page.click('[data-act="bring-mcp"]');
+  await page.waitForSelector("#sheet .bring");
+  assert.match(await row("echo").innerText(), /Ada can change the files this runs\./);
+  assert.doesNotMatch(await row("files").innerText(), /Ada/);
+  await snap("bring-ada-sheet");
+  await page.keyboard.press("Escape");
+});
+
 test("a server that's already in mun can't be added twice", async () => {
   await page.click('[data-act="bring-mcp"]');
   await page.waitForSelector("#sheet .bring");
