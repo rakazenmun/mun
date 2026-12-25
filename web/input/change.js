@@ -1,0 +1,120 @@
+import { pickRow } from "../bring.js";
+import { app, api, PAGE } from "../state.js";
+import { $ } from "../text.js";
+import { toast, sheet } from "../draw.js";
+import { showErr } from "../sheet.js";
+import { attach } from "../composer.js";
+import { rulePart } from "../pages/rules.js";
+import { plug, theme } from "../plug.js";
+import { prSheet } from "../sheets/pr.js";
+import { showChat } from "../pages/chat.js";
+import { showLog } from "../pages/log.js";
+import { showRun } from "../pages/replay.js";
+import { sharePreview, gifPreview } from "../sheets/share.js";
+import { loadOllama } from "../pages/local.js";
+import { agentSheet, appNote, loadModels } from "../sheets/agent.js";
+import { teamModel, showNeeds, teamSheet } from "../sheets/team.js";
+import { routerModels } from "../pages/settings.js";
+
+document.addEventListener("focusout", async (ev) => {
+  const el = ev.target;
+  if (!el.matches("input.tag")) return;
+  const models = app.settings.models.map((m) => ({ ...m }));
+  const m = models[el.dataset.tag];
+  if (!el.value.trim() || el.value.trim() === m.tag) return (el.value = m.tag);
+  m.tag = el.value.trim();
+  try {
+    Object.assign(app.settings, await api("PATCH", "/api/settings", { models }));
+    const id = el.closest("[data-models]").dataset.models;
+    loadOllama(id);
+  } catch (err) {
+    toast(err.message);
+  }
+});
+
+document.addEventListener("change", (ev) => {
+  if (ev.target.matches(".to select")) ev.target.previousElementSibling.previousElementSibling.textContent = ev.target.selectedOptions[0].text;
+  if (ev.target.name === "pick" && ev.target.form?.dataset.form === "bring") return pickRow(ev.target);
+  if (ev.target.name === "into") {
+    const { title, text } = Object.fromEntries(new FormData(ev.target.form));
+    return prSheet(app.pr.agent, ev.target.value, { title, text });
+  }
+  if (ev.target.name === "how" && ev.target.form?.dataset.form === "trigger") {
+    $(".trg-poll", sheet).hidden = ev.target.value !== "poll";
+    $(".trg-hook", sheet).hidden = ev.target.value !== "hook";
+    return;
+  }
+  if (ev.target.name === "spot") {
+    const row = ev.target.nextElementSibling;
+    row.hidden = !!ev.target.value;
+    if (!row.hidden) $("input", row).focus();
+    return;
+  }
+  if (ev.target.name === "repeat" && ev.target.form?.dataset.form === "schedule") {
+    const v = ev.target.value;
+    $(".sch-time", sheet).hidden = v === "once";
+    $(".sch-day", sheet).hidden = v !== "week";
+    $(".sch-at", sheet).hidden = v !== "once";
+    return;
+  }
+  if (ev.target.form?.dataset.form === "rule") return rulePart();
+  if (ev.target.matches(".rule-for select")) {
+    const tick = $('[name="open"]', ev.target.closest(".rule-card"));
+    if (tick) tick.parentElement.hidden = !!ev.target.value;
+    return;
+  }
+  if (ev.target.name === "tpl") return agentSheet(null, null, app.templates.find((t) => t.id === ev.target.value));
+  if (ev.target.name === "keyId" && ev.target.form?.dataset.form === "router") return routerModels(ev.target.value);
+  if (ev.target.id === "run") return showRun(Number(ev.target.value));
+  if (ev.target.form?.dataset.form === "share") return sharePreview().catch((e) => showErr(e.message));
+  if (ev.target.form?.dataset.form === "gif") return gifPreview().catch((e) => showErr(e.message));
+  if (ev.target.name === "keyId" && ev.target.form?.dataset.form === "team") return teamModel(ev.target.value);
+  if (ev.target.name === "model" && ev.target.form?.dataset.form === "team") return showNeeds(ev.target.form.elements.keyId.value);
+  if (ev.target.name === "file" && ev.target.form?.dataset.form === "import") {
+    const file = ev.target.files[0];
+    if (!file) return;
+    file.text().then((text) => api("POST", "/api/teams", { check: true, team: text })).then(teamSheet, (err) => showErr(err.message));
+    return;
+  }
+  if (ev.target.name === "keyId" && $("#models", sheet)) {
+    $('input[name="model"]', sheet).value = app.clis[ev.target.value] ? "default" : "";
+    appNote(ev.target.value);
+    if (ev.target.value) loadModels(ev.target.value);
+  }
+});
+
+document.addEventListener("change", async (ev) => {
+  if (ev.target.matches("[data-plug]")) {
+    await api("PATCH", `/api/plugins/${ev.target.dataset.plug}`, { on: ev.target.checked }).catch((err) => toast(err.message));
+    return;
+  }
+  if (ev.target.matches("[data-theme]")) {
+    Object.assign(app.settings, await api("PATCH", "/api/settings", { theme: ev.target.value }));
+    for (const h of [...plug.hears]) if (h.op === "theme") try {
+      h.fn({ op: "theme", theme: ev.target.value });
+    } catch {}
+    return theme();
+  }
+  if (ev.target.matches("[data-alerts]")) {
+    Object.assign(app.settings, await api("PATCH", "/api/settings", { alerts: ev.target.checked }));
+    return toast(app.settings.alerts ? "Alerts on" : "Alerts off");
+  }
+  if (ev.target.matches("[data-boxnet]")) {
+    Object.assign(app.settings, await api("PATCH", "/api/settings", { boxNet: ev.target.checked }));
+    return toast(app.settings.boxNet === false ? "Boxes are offline. Running boxes restart offline next time they're used." : "Boxes have internet. Running boxes restart online next time they're used.");
+  }
+  if (!ev.target.matches(".composer input[type=file]")) return;
+  attach(ev.target.form, [...ev.target.files]);
+  ev.target.value = "";
+});
+
+document.addEventListener("input", (ev) => {
+  const el = ev.target;
+  if (el.name === "target" && el.form?.dataset.form === "rule") return rulePart();
+  if (!el.dataset.search) return;
+  app.find = el.value.trim().toLowerCase();
+  if (el.dataset.search === "chat") {
+    app.rows = PAGE;
+    showChat();
+  } else if (app.logs) showLog();
+});
