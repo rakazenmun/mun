@@ -55,7 +55,8 @@ test("the first page shows three ways to start and how much the free one downloa
   const quick = page.locator("form.quick");
   assert.equal(await quick.locator('[name="secret"]').isVisible(), true);
   assert.equal(await quick.locator('[data-act="chatgpt"]').isVisible(), true);
-  const size = process.platform === "darwin" ? "2.3 GB" : "3.9 GB";
+  const arm = process.platform === "win32" && /^ARM/i.test(process.env.PROCESSOR_IDENTIFIER);
+  const size = process.platform === "darwin" ? "2.3 GB" : arm ? "2.6 GB" : "3.9 GB";
   assert.match(await quick.locator('.demo:has([data-act="demo"])').innerText(), new RegExp(`downloads about ${size} first`));
   await snap("1-page");
   await audit("first page");

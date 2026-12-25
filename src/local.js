@@ -15,14 +15,15 @@ const models = path.join(home, "models");
 const outside = process.env.MUN_OLLAMA_HOST || "http://127.0.0.1:11434";
 const release = process.env.MUN_OLLAMA_RELEASE || "https://github.com/ollama/ollama/releases/latest/download";
 
+const arm = process.arch === "arm64" || /^ARM/i.test(process.env.PROCESSOR_IDENTIFIER || "");
 const assets = {
   darwin: "ollama-darwin.tgz",
-  linux: process.arch === "arm64" ? "ollama-linux-arm64.tar.zst" : "ollama-linux-amd64.tar.zst",
-  win32: "ollama-windows-amd64.zip",
+  linux: arm ? "ollama-linux-arm64.tar.zst" : "ollama-linux-amd64.tar.zst",
+  win32: arm ? "ollama-windows-arm64.zip" : "ollama-windows-amd64.zip",
 };
 
 // the mac build has no graphics card files, the others do
-const weight = process.platform === "darwin" ? 0.2e9 : 1.8e9;
+const weight = process.platform === "darwin" ? 0.2e9 : process.platform === "win32" && arm ? 0.5e9 : 1.8e9;
 
 const state = { status: "off", url: null, done: 0, total: 0, error: "", lost: false };
 let child = null;
