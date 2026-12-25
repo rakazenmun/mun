@@ -3,7 +3,7 @@ import { api, app, agentById } from "../state.js";
 import { $ } from "../text.js";
 import { render, toast } from "../draw.js";
 import { closeSheet, showErr } from "../sheet.js";
-import { fit } from "../composer.js";
+import { fit, tray } from "../composer.js";
 import { loading } from "../demo.js";
 import { sure } from "../pages/rules.js";
 import { fixRead } from "../sheets/pr.js";
@@ -26,6 +26,7 @@ document.addEventListener("submit", async (ev) => {
   if (form.elements.lead) data.lead = form.elements.lead.checked;
   // a slow save closed whatever the user had opened since
   const shut = () => form.isConnected && closeSheet();
+  let back = null;
   try {
     if (kind === "try") {
       $(".err", form).hidden = true;
@@ -206,6 +207,7 @@ document.addEventListener("submit", async (ev) => {
     } else if (kind === "debate-say") {
       const text = data.text.trim();
       if (!text) return;
+      back = { text: data.text, tray: [] };
       form.querySelector("textarea").value = "";
       fit(form.querySelector("textarea"));
       await api("POST", "/api/chat", { to: "everyone", text, project: app.project });
@@ -217,6 +219,7 @@ document.addEventListener("submit", async (ev) => {
       const text = [data.text.trim(), ...app.tray.filter((t) => t.kind === "paste").map((t) => t.text)].filter(Boolean).join("\n\n");
       const files = app.tray.filter((t) => t.id).map((t) => t.id);
       const until = kind === "say" && data.command && { command: data.command, tries: data.tries };
+      back = { text: data.text, tray: app.tray, until };
       if (until) app.live.command = data.command.trim();
       if (until) untilRow(false);
       form.querySelector("textarea").value = "";
@@ -228,6 +231,13 @@ document.addEventListener("submit", async (ev) => {
       else await api("POST", "/api/chat", { to: to === "all" ? "everyone" : to, all: to === "all", text, files, project: kind === "say" ? agentById(app.live.id).project : app.project });
     }
   } catch (err) {
+    if (back && form.isConnected && !form.text.value) {
+      form.text.value = back.text;
+      fit(form.text);
+      app.tray.unshift(...back.tray);
+      if (back.tray.length) $(".tray", form).innerHTML = tray();
+      if (back.until) untilRow(true);
+    }
     showErr(err.message, form);
   }
 });

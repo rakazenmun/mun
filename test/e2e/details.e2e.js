@@ -63,6 +63,19 @@ test("Enter that picks a word on a Vietnamese or Japanese keyboard doesn't send"
   assert.equal(await box.inputValue(), "");
 });
 
+test("a message that couldn't be sent goes back in the box", async () => {
+  await go(`#/agent/${ada}`);
+  const box = page.locator('form[data-form="say"] textarea');
+  await page.route("**/api/chat", (r) => r.abort());
+  await box.fill("a long message I don't want to type again");
+  await box.press("Enter");
+  await page.locator("#toast:not([hidden])").waitFor();
+  assert.equal(await box.inputValue(), "a long message I don't want to type again");
+  await page.unroute("**/api/chat");
+  await box.press("Enter");
+  assert.equal(await box.inputValue(), "");
+});
+
 test("the page threw no errors", () => {
   assert.deepEqual(errors, []);
 });
