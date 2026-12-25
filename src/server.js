@@ -115,7 +115,9 @@ export function start({ port = 4747 } = {}) {
   const ready = plugins.boot().catch(() => {});
   setCap(store.settings().cap || 10);
   const told = (err) => send({ op: "toast", text: clean(disk(err) || `A scheduled run or trigger couldn't start. ${err.message}`) });
+  let set = false;
   const due = () => {
+    if (!set) return;
     try {
       schedule.tick((s) => {
         const r = agents.get(s.agentId);
@@ -125,7 +127,6 @@ export function start({ port = 4747 } = {}) {
       told(err);
     }
   };
-  due();
   setInterval(due, 15000).unref();
   const fire = (t, text) => {
     const r = agents.get(t.agentId);
@@ -608,7 +609,10 @@ export function start({ port = 4747 } = {}) {
 
   return new Promise((done, fail) => server.once("error", fail).listen(port, "127.0.0.1", () => {
     mcp.setHome(`http://127.0.0.1:${server.address().port}`);
-    mcp.boot();
+    Promise.race([Promise.all([ready, mcp.boot()]), new Promise((r) => setTimeout(r, 20000).unref())]).then(() => {
+      set = true;
+      due();
+    });
     server.token = token;
     guard(server);
     ready.then(() => done(server));

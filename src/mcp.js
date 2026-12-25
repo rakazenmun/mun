@@ -214,7 +214,7 @@ function plain(err, s) {
 }
 
 export function boot() {
-  for (const s of servers) connect(s);
+  return Promise.all(servers.map((s) => connect(s)));
 }
 
 export async function add(input) {
