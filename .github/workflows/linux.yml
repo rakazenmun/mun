@@ -1,0 +1,98 @@
+name: linux
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - build/**
+      - desktop/**
+      - bin/**
+      - scripts/start.js
+      - src/box.js
+      - src/open.js
+      - package.json
+      - test/linux/**
+      - .github/workflows/linux.yml
+  schedule:
+    - cron: "17 9 * * 1"
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Free model for a real first job, like qwen2.5:0.5b
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx electron-builder --linux AppImage deb --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+          retention-days: 3
+
+  app:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["fedora:latest", "archlinux:latest", "debian:12", "debian:13", "opensuse/tumbleweed", "linuxmintd/mint22-amd64", "ubuntu:24.04", "rockylinux/rockylinux:9"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+          path: dist
+      - run: docker build -q --build-arg IMAGE=${{ matrix.image }} -t here test/linux
+      - run: |
+          docker run --rm --privileged --shm-size=1g -v "$PWD:/src:ro" -v "$(dirname "$(dirname "$(which node)")"):/node:ro" -e MODEL="$MODEL" here bash /src/test/linux/run.sh
+        env:
+          MODEL: ${{ inputs.model }}
+
+  boxes:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [podman, docker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MUN_BOX_ENGINE: ${{ matrix.engine }}
+      MUN_BOX_IMAGE: mirror.gcr.io/library/alpine:3.20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: $MUN_BOX_ENGINE pull -q $MUN_BOX_IMAGE
+      - run: node --test test/box.test.js
+
+  fedora-boxes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash test/linux/fedora.sh
