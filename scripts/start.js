@@ -20,7 +20,7 @@ const libs = {
   "apt-get": "apt-get install libgtk-3-0 libnss3 libgbm1 libasound2-dev",
   dnf: "dnf install gtk3 nss mesa-libgbm alsa-lib",
   pacman: "pacman -S gtk3 nss mesa alsa-lib",
-  zypper: "zypper install gtk3 mozilla-nss libgbm1 libasound2",
+  zypper: "zypper install gtk3 mozilla-nss libgbm1 libasound2 dejavu-fonts",
 };
 
 function missing() {
