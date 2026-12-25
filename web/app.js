@@ -6,6 +6,7 @@ import { scoresHtml, shortScore, find as scoreOf } from "./scores.js";
 import * as lines from "./lines.js";
 import { testOn, goalButton, goalLine, testNote, goalEvent, goalBox, goalNote } from "./goal.js";
 import { listen } from "./report.js";
+import { shelfHtml, needsHtml, accessHtml } from "./shelf.js";
 import { bringHtml, pickRow, picksOf, broughtText } from "./bring.js";
 const token = document.querySelector('meta[name="mun-token"]').content;
 const main = document.getElementById("main");
@@ -2331,7 +2332,7 @@ function settingsPage() {
       <div class="row" id="box">${boxHtml()}</div>
       <div class="row muted">${{ darwin: "On a Mac, mun runs one small Linux VM with Apple's virtualization (through Lima). The first setup downloads about 1 GB.", win32: "On Windows, mun uses WSL2 with Podman. The first setup may ask you to restart.", linux: "On Linux, mun uses Docker or Podman." }[app.box.system] || ""} Agents with full access still run commands on this computer.</div></div></section>
     <section class="group"><div class="group-head"><h2>Phone</h2></div><div id="bridge">${bridgeHtml()}</div></section>
-    <section class="group"><div class="group-head"><h2>Plugins</h2><div class="tools"><button class="btn small" data-act="plug-add">Add Plugin</button></div></div><div class="list" id="plugins">${pluginsHtml()}</div></section>
+    <section class="group"><div class="group-head"><h2>Plugins</h2><div class="tools"><a class="btn small" href="#/plugins">Browse</a><button class="btn small" data-act="plug-add">Add Plugin</button></div></div><div class="list" id="plugins">${pluginsHtml()}</div></section>
     ${themeHtml()}
     <div id="plug-sections"></div>
     <section class="group"><div class="group-head"><h2>MCP Servers</h2><div class="tools"><button class="btn small" data-act="bring-mcp" aria-label="Import MCP servers from other apps">Import</button><button class="btn small" data-act="add-mcp">Add Server</button></div></div>
@@ -2399,7 +2400,10 @@ function plugApi(p) {
     command: add(plug.commands),
     settings: add(plug.sections),
     on: (op, fn) => add(plug.hears)({ op, fn }),
-    api,
+    api: async (method, url, data) => {
+      if (!/^get$/i.test(method) && /^\/api\/(shelf|plugins\/(inspect|install))\/*$/.test(new URL(url, location).pathname)) throw new Error("Only you can add a plugin.");
+      return api(method, url, data);
+    },
     call: (method, sub, data) => api(method, `/api/p/${p.id}/${String(sub).replace(/^\/+/, "")}`, data),
     toast,
     go: (h) => (location.hash = "#/" + String(h).replace(/^#?\/?/, "")),
@@ -2494,7 +2498,7 @@ function paintPanels(hash) {
 function pluginsHtml() {
   if (!app.plugins.length) return `<div class="row muted">No plugins yet.</div>`;
   return app.plugins.map((p) => `<div class="row plug"><span class="grow"><b>${esc(p.name)}</b> <span class="muted">${esc(p.version)}${p.author ? ` · ${esc(p.author)}` : ""}</span>${p.description ? `<br><span class="small">${esc(p.description)}</span>` : ""}
-    <span class="access">${p.code || p.page ? `<span>${p.code ? "Runs its own code" : "Runs code in mun's window"}</span>` : ""}${p.access.length ? p.access.map((a) => `<span title="${esc(a.id)}">${esc(a.label)}</span>`).join("") : p.code || p.page ? "" : `<span>Needs no access</span>`}</span>${p.error ? `<span class="danger small">${esc(p.error)}</span>` : ""}</span>
+    ${accessHtml(p, esc)}${p.error ? `<span class="danger small">${esc(p.error)}</span>` : ""}</span>
     ${p.settings.length ? `<button class="btn small" data-act="plug-set" data-id="${p.id}" ${aria(`Settings for ${p.name}`)}>Settings</button>` : ""}${p.log.length ? `<button class="btn small" data-act="plug-log" data-id="${p.id}" ${aria(`Log for ${p.name}`)}>Log</button>` : ""}<label class="check"><input type="checkbox" data-plug="${p.id}" ${aria(`${p.name} on`)} ${p.on ? "checked" : ""}>On</label><button class="btn small" data-act="plug-drop" data-id="${p.id}" ${aria(`Remove ${p.name}`)}>Remove</button></div>`).join("");
 }
 
@@ -2513,19 +2517,53 @@ function plugAddSheet() {
   </form>`);
 }
 
-function plugCan(p) {
-  return [...(p.code ? ["Run its own code on this computer, with the same access you have"] : []), ...(p.page ? ["Run code in mun's window that can do anything you can do in mun"] : []), ...p.access.map((a) => a.label)];
-}
-
 function plugReviewSheet(look) {
   const p = look.plugin;
   openSheet(`<h2>${look.update ? "Update" : "Add"} ${esc(p.name)}?</h2><p>${p.version ? `Version ${esc(p.version)}` : ""}${p.author ? ` · by ${esc(p.author)}` : ""}${p.description ? `<br>${esc(p.description)}` : ""}</p>
-  <label>It can</label><div class="list can">${plugCan(p).length ? plugCan(p).map((t) => `<div class="row">${esc(t)}</div>`).join("") : `<div class="row muted">Nothing beyond its own folder.</div>`}</div>
+  <label>It can</label>${needsHtml(look, esc)}
   ${look.was ? `<div class="hint danger">This replaces the ${esc(p.name)} ${look.was === "built in" ? "that came with mun" : `you added from ${esc(look.was)}`}, and gets its settings and saved data. Secrets you saved for it are deleted.</div>` : ""}
   <div class="muted small">Plugins run on this computer with full access, like any app you install. Only add ones you trust.</div>
   <div class="err" role="alert" hidden></div>
   <div class="actions"><button type="button" class="btn" data-act="plug-cancel" data-stage="${look.stage}">Cancel</button><button class="btn blue" data-act="plug-install" data-stage="${look.stage}">${look.update ? "Update" : "Add Plugin"}</button></div>`, { plain: true });
 }
+
+// shelf
+function shelfPage() {
+  return `<div class="page">
+    <div class="head"><div><h1>Plugins</h1><div class="sub">You see what each one can do before you add it.</div></div>
+    <div class="tools"><button class="btn" data-act="plug-add">Add Your Own</button></div></div>
+    <div id="shelf"><div class="muted">Loading…</div></div>
+  </div>`;
+}
+
+function paintShelf() {
+  const box = document.getElementById("shelf");
+  if (box && app.shelf) box.innerHTML = shelfHtml(app.shelf, app.plugins, { esc, aria });
+}
+
+async function loadShelf() {
+  paintShelf();
+  app.shelf = await api("GET", "/api/shelf");
+  paintShelf();
+}
+
+async function getPlugin(el) {
+  if (app.getting) return;
+  const { id, commit } = app.shelf.plugins.find((x) => x.id === el.dataset.id);
+  app.getting = true;
+  el.textContent = "Getting it…";
+  try {
+    const look = await api("POST", "/api/shelf", { id, commit });
+    if (look.quiet) addedToast(await api("POST", "/api/plugins/install", { stage: look.stage }));
+    else if (app.view === "plugins" && sheet.hidden) plugReviewSheet(look);
+    else await api("DELETE", `/api/plugins/stage/${look.stage}`);
+  } finally {
+    app.getting = false;
+    paintShelf();
+  }
+}
+
+const addedToast = (p) => toast(p.error ? `${p.name} was added but didn't start` : p.on ? `${p.name} is on` : `${p.name} is updated but still off`);
 
 function plugSetSheet(p) {
   const field = (x) => {
@@ -3049,6 +3087,9 @@ function render() {
   } else if (hash === "scores") {
     main.innerHTML = scoresPage();
     loadScores().catch((e) => toast(e.message));
+  } else if (hash === "plugins") {
+    main.innerHTML = shelfPage();
+    loadShelf().catch((e) => toast(e.message));
   } else if (hash === "projects") main.innerHTML = projectsPage();
   else if (hash === "keys") {
     main.innerHTML = keysPage();
@@ -3082,7 +3123,7 @@ function render() {
 
 function rerender() {
   if (app.view === "dashboard") dashSoon(), side();
-  else if (!/^(agent\/|p\/)/.test(app.view || "") && !["chat", "debate", "race", "rules", "scores"].includes(app.view)) render();
+  else if (!/^(agent\/|p\/)/.test(app.view || "") && !["chat", "debate", "race", "rules", "scores", "plugins"].includes(app.view)) render();
   else side();
 }
 
@@ -3161,6 +3202,7 @@ function onEvent(p) {
       Object.assign(names, s.names);
       app.providers = s.providers;
       await loadPlugins();
+      paintShelf();
       if (["settings", "dashboard"].includes(app.view) || /^(p\/|agent\/\w+$)/.test(app.view || "")) render();
     });
   }
@@ -3821,6 +3863,7 @@ document.addEventListener("click", async (ev) => {
     } else if (act === "bridge") {
       bridgeSheet(el.dataset.kind);
     } else if (act === "plug-add") plugAddSheet();
+    else if (act === "shelf-get") await getPlugin(el);
     else if (act === "plug-cancel") {
       closeSheet();
       await api("DELETE", `/api/plugins/stage/${el.dataset.stage}`);
@@ -3830,7 +3873,7 @@ document.addEventListener("click", async (ev) => {
       try {
         const p = await api("POST", "/api/plugins/install", { stage: el.dataset.stage });
         closeSheet();
-        toast(p.error ? `${p.name} was added but didn't start` : `${p.name} is on`);
+        addedToast(p);
       } catch (err) {
         el.disabled = false;
         el.textContent = "Add Plugin";

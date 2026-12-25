@@ -753,6 +753,13 @@ mun-lines { display: block; container-type: inline-size; }
 .row.plug .danger { display: block; margin-top: 6px; }
 .sheet .list.can .row { font-size: calc(13.5px * var(--text)); }
 .sheet .list.can { margin-bottom: 10px; }
+.grid.shelf { grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); }
+.shelf-card h2 { margin: 0; font-size: calc(17px * var(--text)); font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.shelf-card h2, .shelf-card .meta > *, .shelf-card .about { unicode-bidi: isolate; }
+.shelf-card .meta, .shelf-card .about { overflow-wrap: anywhere; }
+.shelf-card .right { flex: none; min-height: 28px; }
+.shelf-old { margin-bottom: 14px; }
+.sheet .list.can .tag { flex: none; }
 .plug-page { max-width: 900px; }
 #spend > .link { margin-top: 8px; font-size: calc(12px * var(--text)); }
 .cbar { display: flex; height: 10px; border-radius: calc(5px * var(--round)); overflow: hidden; background: var(--fill); margin: 10px 0; }
