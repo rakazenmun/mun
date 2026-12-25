@@ -14,7 +14,7 @@ on:
       model:
         description: Local model for 4.3
         required: false
-        default: qwen3:4b
+        default: qwen3:1.7b
 
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
     timeout-minutes: 90
     env:
       MUN_E2E_SHOTS: ${{ github.workspace }}/e2e-shots
-      MUN_LOCAL_MODEL: ${{ inputs.model || 'qwen3:4b' }}
+      MUN_LOCAL_MODEL: ${{ inputs.model || 'qwen3:1.7b' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
