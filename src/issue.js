@@ -83,7 +83,7 @@ async function nameFor(repo, number, project) {
   }
 }
 
-export async function start({ id, folder, keyId, model, old, project, command, tries }) {
+export async function start({ id, folder, keyId, model, old, project, command, tries, ready }) {
   const p = looks.get(id);
   if (!p) throw new Error("mun lost track of this issue. Close this and paste the link again.");
   if (!String(folder || "").trim()) throw new Error(`Pick the folder where you cloned ${p.repo}.`);
@@ -102,6 +102,7 @@ export async function start({ id, folder, keyId, model, old, project, command, t
       agents.remove(a.id);
       throw err;
     });
+    ready?.(out);
     const text = `${job}\n\n${p.text}`;
     if (test) await goal.start(a.id, { text, command, tries });
     else agents.post({ from: "user", to: a.name, text, project });

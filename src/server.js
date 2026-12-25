@@ -36,6 +36,7 @@ import * as branch from "./branch.js";
 import * as comments from "./comments.js";
 import * as issue from "./issue.js";
 import * as follow from "./follow.js";
+import * as term from "./term/serve.js";
 import { pull } from "./pull.js";
 import { bus, clean, send } from "./bus.js";
 import { explain, disk } from "./errors.js";
@@ -110,6 +111,7 @@ export function start({ port = 4747, quiet = false } = {}) {
   goal.boot();
   box.boot();
   pr.boot();
+  term.boot(quiet);
   if (!quiet) for (const x of [debate, local, demo, bridge]) x.boot();
   const ready = plugins.boot().catch(() => {});
   setCap(store.settings().cap || 10);
@@ -350,6 +352,9 @@ export function start({ port = 4747, quiet = false } = {}) {
     ["POST", /^\/api\/agents\/(\w+)\/pr\/fix$/, (b, id) => follow.fix(id, b)],
     ["POST", /^\/api\/agents\/(\w+)\/pr\/coming$/, (b, id) => agents.comingPr(id)],
     ["POST", /^\/api\/agents\/(\w+)\/pr\/take$/, (b, id) => agents.takePr(id, b)],
+    ["GET", /^\/api\/term\/models$/, () => term.models()],
+    ["POST", /^\/api\/term\/undo$/, (b) => term.undoLast(b.folder)],
+    ["POST", /^\/api\/term\/(\w+)\/stop$/, (b, id) => term.stop(id)],
     ["POST", /^\/api\/issues$/, (b) => issue.look(b.link)],
     ["POST", /^\/api\/issues\/start$/, (b) => issue.start({ ...b, project: store.getProject(b.project) ? b.project : store.current() })],
     ["POST", /^\/api\/github$/, (b) => pr.signIn(b.token)],
@@ -584,6 +589,7 @@ export function start({ port = 4747, quiet = false } = {}) {
 
     if (url.pathname.startsWith("/api/")) {
       if (req.headers["x-mun-token"] !== token) return json(res, 401, { error: "Reload the page." });
+      if (url.pathname === "/api/term" && req.method === "POST") return term.serve(res, await body(req).catch(() => ({})));
       const route = routes.find(([m, re]) => m === req.method && re.test(url.pathname));
       if (!route) return json(res, 404, { error: "Not found." });
       try {
