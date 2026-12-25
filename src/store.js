@@ -95,6 +95,13 @@ export function under(base, p) {
   return false;
 }
 
+// home
+export function mine(folder) {
+  if (under(home, folder)) return () => false;
+  const name = path.basename(home).toLowerCase();
+  return (p) => path.basename(p).toLowerCase() === name && under(home, p);
+}
+
 export const newId = () => crypto.randomBytes(6).toString("hex");
 
 const news = path.join(home, "chat-new.jsonl");

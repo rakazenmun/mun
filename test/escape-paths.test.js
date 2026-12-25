@@ -210,3 +210,22 @@ test("file tools work after the folder mun was opened from is gone", { skip: pro
     process.chdir(was);
   }
 });
+
+test("mun's own folder stays out of the file list and out of Undo", async () => {
+  const undo = await import("../src/undo.js");
+  const s = setup();
+  s.agent.folder = home;
+  s.ctx.ask = async () => "allow";
+  const keys = path.join(home, ".mun", "keys.json");
+  fs.writeFileSync(keys, "[]");
+  assert.doesNotMatch((await tool(s, "list_files", {})).output, /keys\.json/);
+  const more = 'node -e "fs.writeFileSync(\'.mun/keys.json\', \'[1]\'); fs.writeFileSync(\'mine.txt\', \'x\')"';
+  await tool(s, "run_command", { command: more, reason: "x" });
+  assert.equal(fs.readFileSync(keys, "utf8"), "[1]");
+  assert.deepEqual(undo.list(s.agent.id).at(-1).files.map((f) => f.show), ["mine.txt"]);
+  const inner = setup();
+  inner.agent.folder = path.join(home, ".mun", "sandboxes", "in");
+  fs.mkdirSync(path.join(inner.agent.folder, "sub"), { recursive: true });
+  fs.writeFileSync(path.join(inner.agent.folder, "sub", "a.txt"), "a");
+  assert.equal((await tool(inner, "list_files", {})).output, "sub/\nsub/a.txt");
+});

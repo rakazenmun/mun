@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { agentDir, newId, read } from "./store.js";
+import { agentDir, newId, read, mine } from "./store.js";
 import { send } from "./bus.js";
 import { diff } from "./diff.js";
 import { into } from "./into.js";
@@ -114,6 +114,7 @@ export function track(agent, tool, label, full, show) {
 
 function scan(folder) {
   const out = [];
+  const ours = mine(folder);
   const walk = (dir) => {
     let items = [];
     try {
@@ -123,6 +124,7 @@ function scan(folder) {
       if (it.name === "node_modules" || it.name === ".git") continue;
       if (out.length >= MANY) return;
       const full = path.join(dir, it.name);
+      if (ours(full)) continue;
       out.push(full);
       if (it.isDirectory()) walk(full);
     }

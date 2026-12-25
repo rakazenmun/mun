@@ -7,7 +7,7 @@ import { same } from "./procs.js";
 import { track, watch } from "./undo.js";
 import * as box from "./box.js";
 import * as docs from "./docs.js";
-import { within, under, home, addUpload, load, save } from "./store.js";
+import { within, under, mine, home, addUpload, load, save } from "./store.js";
 import { keeper } from "./output.js";
 import { gitty } from "./copies.js";
 import { whole, bytes as all } from "./providers/most.js";
@@ -281,7 +281,7 @@ export const folded = (name) => heavy.has(name) || built.has(name) || gitty(name
 
 const WIDE = 1000;
 
-function walk(dir, base, depth, out, fold) {
+function walk(dir, base, depth, out, fold, ours = mine(dir)) {
   if (out.length > 400) return (out.cut ??= base);
   let items;
   try {
@@ -289,13 +289,13 @@ function walk(dir, base, depth, out, fold) {
   } catch {
     return;
   }
-  items = items.filter((it) => !heavy.has(it.name)).sort((a, b) => a.name.localeCompare(b.name));
+  items = items.filter((it) => !heavy.has(it.name) && !ours(path.join(dir, it.name))).sort((a, b) => a.name.localeCompare(b.name));
   const more = items.length - WIDE;
   for (const it of items.slice(0, WIDE)) {
     const rel = base ? `${base}/${it.name}` : it.name;
     const shut = fold && it.isDirectory() && built.has(it.name);
     out.push(it.isDirectory() ? rel + (shut ? "/ (folded)" : "/") : rel);
-    if (it.isDirectory() && depth > 0 && !shut) walk(path.join(dir, it.name), rel, depth - 1, out, fold);
+    if (it.isDirectory() && depth > 0 && !shut) walk(path.join(dir, it.name), rel, depth - 1, out, fold, ours);
   }
   if (more > 0) out.push(`${base ? `${base}/` : ""}(${more.toLocaleString("en-US")} more)`);
 }
