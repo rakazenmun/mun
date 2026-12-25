@@ -6,7 +6,13 @@ import { diff } from "./diff.js";
 export const MANY = 20000;
 const SMALL = 200000;
 const own = new Set([".git", "node_modules"]);
-export const junk = new Set([".npm", "npm-cache", ".cache", ".local", "__pycache__", ".DS_Store", ".bash_history", ".python_history", ".node_repl_history"]);
+const junk = new Set([".npm", "npm-cache", ".cache", ".local", "__pycache__", ".DS_Store", ".bash_history", ".python_history", ".node_repl_history"]);
+const kits = ["go/pkg/mod", "go/pkg/sumdb", ".cargo/registry", ".cargo/git", ".rustup", ".gradle/caches", ".gradle/wrapper", ".m2/repository", ".nuget/packages", ".pub-cache"];
+export const ignores = [...junk, ...kits.map((k) => `/${k}/`)];
+export const junkIn = (p) => {
+  const at = p.replaceAll("\\", "/");
+  return kits.find((k) => at === k || at.startsWith(`${k}/`)) || at.split("/").find((n) => junk.has(n));
+};
 const hidden = /[\u200b-\u200f\u202a-\u202e\u206a-\u206f\ufeff]|[. ]+$/g;
 export const gitty = (name) => /^(\.git|git~\d+)$/i.test(name.replace(hidden, ""));
 const pause = () => new Promise((done) => setImmediate(done));
@@ -110,7 +116,7 @@ export async function compare(start, mine, repo) {
   for (const p of [...new Set([...a.keys(), ...b.keys()])].sort()) {
     const x = a.get(p);
     const y = b.get(p);
-    if (under(p) || (!x && p.split(path.sep).some((n) => junk.has(n)))) continue;
+    if (under(p) || (!x && junkIn(p))) continue;
     if (x?.kind === "other" || y?.kind === "other") {
       if (!(x?.link && y?.link && fs.readlinkSync(path.join(start, p)) === fs.readlinkSync(path.join(mine, p)))) drop(p, "link");
     } else if (x && y && x.kind !== y.kind) drop(p, "swap");
@@ -123,7 +129,7 @@ export async function compare(start, mine, repo) {
   for (const p of no) left.push({ path: p, why: "ignored" });
   const kept = files.filter((f) => !no.has(f.path));
   for (const f of kept.slice(0, 200)) Object.assign(f, count(f.how !== "add" && path.join(start, f.path), f.how !== "gone" && path.join(mine, f.path)));
-  return { files: kept, dirs: dirs.filter((d) => !no.has(d.path)), left };
+  return { files: kept, dirs: dirs.filter((d) => !no.has(d.path) && !kits.some((k) => k.startsWith(`${d.path.replaceAll("\\", "/")}/`))), left };
 }
 
 export async function clear(dir) {

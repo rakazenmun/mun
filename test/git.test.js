@@ -138,6 +138,24 @@ test("npm's logs stay off the branch, and files the project tracks don't", async
   assert.equal(await loose(data), 0);
 });
 
+test("what go, cargo and gradle download into the folder stays off the branch and out of a race", async () => {
+  const { data, files } = await branched("Gopher");
+  const kits = ["go/pkg/mod/example.com/a@v1/a_test.go", "go/pkg/sumdb/x", ".cargo/registry/src/a/lib.rs", ".gradle/caches/x"];
+  for (const f of [...kits, ".cargo/config.toml", "tools/go/pkg/mod/mine.go", "go/pkg/api/mine.go"]) put(data.folder, f, "1");
+  await commit(data, "run: go test ./...");
+  assert.deepEqual(files(), [".cache/kept.json", ".cargo/config.toml", "go/pkg/api/mine.go", "mine", "package.json", "tools/go/pkg/mod/mine.go"]);
+  assert.equal(await loose(data), 0);
+
+  const { compare } = await import("../src/copies.js");
+  const { scan } = await import("../src/checks.js");
+  const [a, b] = ["a", "b"].map((n) => path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mun-kits-")), n));
+  for (const d of [a, b]) put(d, "main.go", "1");
+  for (const f of [...kits, "main_test.go"]) put(b, f, "1");
+  const got = await compare(a, b);
+  assert.deepEqual([got.files.map((f) => f.path), got.dirs.map((d) => d.path)], [["main_test.go"], []]);
+  assert.deepEqual(Object.keys((await scan(b, "go test ./...")).checks), ["main_test.go"]);
+});
+
 for (const how of ["step", "merge"]) test(`logs an older mun put on the branch go away at the next ${how}`, async () => {
   const { repo, id, data, files } = await branched(`Old ${how}`);
   for (const n of [1, 2]) {

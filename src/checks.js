@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { list } from "./copies.js";
+import { list, junkIn } from "./copies.js";
 
 const dirs = /^(?:tests?|__tests__|specs?|e2e|cypress|__snapshots__|__mocks__)$/i;
 const names = /(?:^|[._-])(?:tests?|specs?)(?:[._-]|$)|[a-z0-9](?:Tests?|Spec)\.\w+$/;
@@ -62,7 +62,7 @@ export async function scan(folder, command, old) {
     const bits = p.split(path.sep);
     const id = packOf(bits);
     if (id) (found[id] ||= []).push([p, x.link ? fs.readlinkSync(path.join(folder, p)) : x.size, x.at, x.set]);
-    if (id !== null || x.kind !== "file" || junk.test(p)) continue;
+    if (id !== null || x.kind !== "file" || junk.test(p) || junkIn(p)) continue;
     all.push([p, x.size, x.at]);
     const name = bits.pop();
     if (["package.json", "pyproject.toml"].includes(p) || words.has(p) || setup.test(name) || names.test(name) || bits.some((d) => dirs.test(d))) checks[p] = print(folder, p);

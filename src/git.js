@@ -4,7 +4,7 @@ import os from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { home, write } from "./store.js";
-import { junk } from "./copies.js";
+import { ignores, junkIn } from "./copies.js";
 
 const run = promisify(execFile);
 
@@ -88,7 +88,7 @@ async function leave(dir) {
   const own = await git(dir, "config", "--type=path", "core.excludesFile").catch(() => path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "git", "ignore"));
   const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "");
   const file = path.join(home, "git-ignore");
-  const text = [read(path.resolve(dir, own)), ...junk, ""].join("\n");
+  const text = [read(path.resolve(dir, own)), ...ignores, ""].join("\n");
   if (read(file) !== text) write(file, text);
   return [...safe(), "-c", `core.excludesFile=${file}`];
 }
@@ -103,12 +103,12 @@ export async function tidy(agent) {
   const { folder } = agent;
   await genuine(agent);
   const log = await git(folder, "log", "--author=agent@mun.local", "--diff-filter=A", "--no-renames", "--name-only", "--format=", "-z", `refs/heads/${agent.git.base}..HEAD`).catch(() => "");
-  const all = log.split("\0").filter((f) => f.split("/").some((n) => junk.has(n)));
+  const all = log.split("\0").filter(junkIn);
   const here = all.length && new Set((await git(folder, "ls-files", "-z")).split("\0"));
   const old = all.filter((f) => here.has(f));
   if (!old.length) return false;
   await feed(folder, [...safe(), "update-index", "-z", "--force-remove", "--stdin"], old.join("\0") + "\0");
-  return save(agent, `delete ${[...new Set(old.flatMap((f) => f.split("/").filter((n) => junk.has(n))))].join(", ")}`);
+  return save(agent, `delete ${[...new Set(old.map(junkIn))].join(", ")}`);
 }
 
 export async function commit(agent, message) {
