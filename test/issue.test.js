@@ -64,10 +64,10 @@ async function run(r, steps, more) {
   return { p, a: await go(p.id, r.dir, more) };
 }
 
-test.after(() => {
+test.after(async () => {
   server.close();
   mock.server.close();
-  gh.close();
+  await gh.close();
 });
 
 test("only a link to a GitHub issue gets in", () => {

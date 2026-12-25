@@ -68,10 +68,10 @@ async function setup({ url, more, work = true, sign = true } = {}) {
 
 const signIn = () => api("POST", "/api/github", { token: gh.token });
 
-test.after(() => {
+test.after(async () => {
   server.close();
   mock.server.close();
-  gh.close();
+  await gh.close();
 });
 
 test("it asks for a token first, checks it and keeps it private", async () => {

@@ -58,7 +58,7 @@ const names = async () => (await api("GET", "/api/state")).agents.map((a) => a.n
 test.after(async () => {
   await app?.close().catch(() => {});
   mock.server.close();
-  gh.close();
+  await gh.close();
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
 });
 

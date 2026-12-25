@@ -17,6 +17,7 @@ export async function fakeGithub(token = "ghp_testtoken1234567890abcdef") {
     res.writeHead(code, { "content-type": "application/json", ...(code === 200 && { etag }) }).end(text);
   };
 
+  const running = new Set();
   const tip = (name, branch) => execFileSync("git", ["-C", gh.dir(name), "rev-parse", branch], { encoding: "utf8" }).trim();
 
   // what GitHub shows without a sign-in, and only for a public repo
@@ -110,6 +111,9 @@ export async function fakeGithub(token = "ghp_testtoken1234567890abcdef") {
     if (req.headers.authorization !== `Basic ${Buffer.from(`x-access-token:${gh.token}`).toString("base64")}`) return res.writeHead(401, { "www-authenticate": 'Basic realm="GitHub"' }).end();
     const env = { ...process.env, GIT_PROJECT_ROOT: root, GIT_HTTP_EXPORT_ALL: "1", REMOTE_USER: "me", PATH_INFO: url, QUERY_STRING: query, REQUEST_METHOD: req.method, CONTENT_TYPE: req.headers["content-type"] || "", CONTENT_LENGTH: String(body.length), HTTP_CONTENT_ENCODING: req.headers["content-encoding"] || "", GIT_PROTOCOL: req.headers["git-protocol"] || "" };
     const child = spawn(backend, [], { env, windowsHide: true });
+    const over = new Promise((done) => child.on("close", done));
+    running.add(over);
+    over.then(() => running.delete(over));
     const parts = [];
     child.stdout.on("data", (d) => parts.push(d));
     child.on("close", () => {
@@ -143,6 +147,12 @@ export async function fakeGithub(token = "ghp_testtoken1234567890abcdef") {
     gh.repos[name] = { full_name: name, owner: { login: name.split("/")[0] }, default_branch: "main", private: true, permissions: { push: true }, ...more };
   };
   gh.sent = () => gh.hits.filter((h) => h.method === "POST" && /git-receive-pack$|\/pulls$/.test(h.url));
-  gh.close = () => (server.close(), fs.rmSync(root, { recursive: true, force: true }));
+  gh.close = async () => {
+    const shut = new Promise((done) => server.close(done));
+    server.closeAllConnections();
+    await shut;
+    await Promise.all(running);
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  };
   return gh;
 }
