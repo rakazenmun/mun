@@ -1,0 +1,69 @@
+name: windows arm
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - src/local.js
+      - build/**
+      - package.json
+      - .github/workflows/windows-arm.yml
+  schedule:
+    - cron: "47 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-arm-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [code, installed]
+        do: [clicks, model]
+    runs-on: windows-11-arm
+    timeout-minutes: 60
+    env:
+      MUN_E2E_SHOTS: ${{ github.workspace }}\e2e-shots
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: node -p "process.arch + ' ' + process.env.PROCESSOR_IDENTIFIER"
+      - run: npm ci
+      - run: git config --global user.name ci && git config --global user.email ci@localhost
+        shell: bash
+      - name: Install the normal exe
+        if: matrix.app == 'installed'
+        shell: pwsh
+        run: |
+          npx electron-builder --win nsis --x64 --publish never
+          Start-Process (Get-ChildItem dist\*-win-x64.exe).FullName -ArgumentList "/S", "/currentuser" -Wait
+          $app = Join-Path $env:LOCALAPPDATA "Programs\mun\mun.exe"
+          if (!(Test-Path $app)) { throw "no mun.exe at $app" }
+          "MUN_APP=$app" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - if: matrix.app == 'installed' && matrix.do == 'clicks'
+        run: npm run test:walk
+      - if: matrix.do == 'clicks'
+        run: npm run test:app
+      - if: matrix.do == 'model'
+        run: node --test test/windows/ollama.e2e.js
+      - name: What WSL looks like here
+        if: matrix.app == 'installed' && matrix.do == 'model' && !cancelled()
+        continue-on-error: true
+        timeout-minutes: 3
+        shell: pwsh
+        run: (wsl.exe --status 2>&1 | Out-String) -replace "`0", ""
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-arm-${{ matrix.app }}-${{ matrix.do }}
+          path: e2e-shots
+          if-no-files-found: ignore

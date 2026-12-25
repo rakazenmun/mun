@@ -10,6 +10,7 @@ on:
       - scripts/start.js
       - src/box.js
       - src/open.js
+      - src/local.js
       - package.json
       - test/linux/**
       - .github/workflows/linux.yml
@@ -30,7 +31,12 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { arch: x64, os: ubuntu-latest }
+          - { arch: arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,10 +44,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx electron-builder --linux AppImage deb --publish never
+      - run: npx electron-builder --linux AppImage deb --${{ matrix.arch }} --publish never
       - uses: actions/upload-artifact@v4
         with:
-          name: linux
+          name: linux-${{ matrix.arch }}
           path: |
             dist/*.AppImage
             dist/*.deb
@@ -53,7 +59,13 @@ jobs:
       fail-fast: false
       matrix:
         image: ["fedora:latest", "archlinux:latest", "debian:12", "debian:13", "opensuse/tumbleweed", "linuxmintd/mint22-amd64", "ubuntu:24.04", "rockylinux/rockylinux:9"]
-    runs-on: ubuntu-latest
+        os: [ubuntu-latest]
+        include:
+          - { image: "fedora:latest", os: ubuntu-24.04-arm }
+          - { image: "debian:13", os: ubuntu-24.04-arm }
+          - { image: "ubuntu:24.04", os: ubuntu-24.04-arm }
+          - { image: "opensuse/tumbleweed", os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -62,7 +74,7 @@ jobs:
           node-version: 22
       - uses: actions/download-artifact@v4
         with:
-          name: linux
+          name: linux-${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
           path: dist
       - run: docker build --progress plain --build-arg IMAGE=${{ matrix.image }} -t here test/linux
       - run: |
@@ -75,7 +87,8 @@ jobs:
       fail-fast: false
       matrix:
         engine: [podman, docker]
-    runs-on: ubuntu-latest
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     env:
       MUN_BOX_ENGINE: ${{ matrix.engine }}
