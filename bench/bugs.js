@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 const from = new URL("../node_modules/", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
@@ -19,10 +20,10 @@ const ranges = [["1.2.3", "^1.0.0", true], ["2.0.0", "^1.0.0", false], ["0.2.9",
 const orders = [["1.0.0", "2.0.0", -1], ["2.0.0", "1.9.9", 1], ["1.0.0-alpha", "1.0.0", -1], ["1.0.0-alpha.1", "1.0.0-alpha.2", -1], ["1.0.0", "1.0.0", 0], ["1.10.0", "1.9.0", 1]];
 const yaml = [["a: 1", "{ a: 1 }"], ["a: 0x1f", "{ a: 31 }"], ["a: 0b101", "{ a: 5 }"], ["a: 0o17", "{ a: 15 }"], ["a: -7", "{ a: -7 }"], ["a: 1.5", "{ a: 1.5 }"], ["a: ~", "{ a: null }"], ["a: true", "{ a: true }"], ["a: 'x'", '{ a: "x" }'], ["- 1\\n- 2", "[1, 2]"], ["a:\\n  b: 2", "{ a: { b: 2 } }"], ["a: |\\n  x\\n  y\\n", '{ a: "x\\ny\\n" }'], ["a: >\\n  x\\n  y\\n", '{ a: "x y\\n" }'], ["a: [1, 2]", "{ a: [1, 2] }"], ["a: &x 1\\nb: *x", "{ a: 1, b: 1 }"]];
 
-export const bugs = [
+const planted = [
   {
     id: "caret",
-    ask: "^0.2.3 should not match 0.3.0, but satisfies says it does. Find the bug, fix it, then run npm test to check.",
+    ask: "^0.2.3 should not match 0.3.0, but satisfies says it does.",
     make(folder) {
       copy("semver", folder, ["bin", "classes", "functions", "internal", "ranges", "index.js", "preload.js", "README.md"]);
       swap(path.join(folder, "classes", "range.js"), "ret = `>=${M}.${m}.${p\n          } <${M}.${+m + 1}.0-0`", "ret = `>=${M}.${m}.${p\n          } <${+M + 1}.0.0-0`");
@@ -31,7 +32,7 @@ export const bugs = [
   },
   {
     id: "no-option",
-    ask: "I added .option('--no-cheese') and program.cheese is undefined when I don't pass it. It should be true. Find the bug, fix it, then run npm test to check.",
+    ask: "I added .option('--no-cheese') and program.cheese is undefined when I don't pass it. It should be true.",
     make(folder) {
       copy("commander", folder, ["index.js", "Readme.md"]);
       swap(path.join(folder, "index.js"), "defaultValue = this._findOption(positiveLongFlag) ? this._getOptionValue(name) : true;", "defaultValue = this._findOption(positiveLongFlag) ? true : this._getOptionValue(name);");
@@ -51,7 +52,7 @@ export const bugs = [
   },
   {
     id: "octal",
-    ask: "Loading the YAML text 'a: 0o17' gives 17, but it should give 15. Find the bug, fix it, then run npm test to check.",
+    ask: "Loading the YAML text 'a: 0o17' gives 17, but it should give 15.",
     make(folder) {
       copy("js-yaml", folder, ["lib", "index.js", "README.md"]);
       swap(path.join(folder, "lib", "type", "int.js"), "if (value[1] === 'o') return sign * parseInt(value.slice(2), 8)", "if (value[1] === 'o') return sign * parseInt(value.slice(2), 10)");
@@ -60,7 +61,7 @@ export const bugs = [
   },
   {
     id: "max-age",
-    ask: "serialize('a', 'b', { maxAge: 1.9 }) gives Max-Age=2. It should round down to 1. Find the bug, fix it, then run npm test to check.",
+    ask: "serialize('a', 'b', { maxAge: 1.9 }) gives Max-Age=2. It should round down to 1.",
     make(folder) {
       copy("cookie", folder, ["index.js", "README.md"]);
       swap(path.join(folder, "index.js"), "Math.floor(opt.maxAge)", "Math.round(opt.maxAge)");
@@ -69,9 +70,16 @@ export const bugs = [
   },
 ];
 
-export function setup(bug, folder) {
+function setup(bug, folder) {
   fs.rmSync(folder, { recursive: true, force: true });
   fs.mkdirSync(path.join(folder, "test"), { recursive: true });
   fs.writeFileSync(path.join(folder, "test", "index.test.js"), bug.make(folder));
   fs.writeFileSync(path.join(folder, "package.json"), JSON.stringify({ name: bug.id, version: "1.0.0", main: "index.js", scripts: { test: "node --test" } }, null, 2) + "\n");
 }
+
+export const bugs = planted.map((b) => ({
+  ...b,
+  command: "npm test",
+  setup: (folder) => setup(b, folder),
+  check: (folder) => fs.writeFileSync(path.join(folder, "test", "index.test.js"), b.make(fs.mkdtempSync(path.join(os.tmpdir(), "mun-bug-")))),
+}));

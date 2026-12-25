@@ -1,14 +1,15 @@
 #!/usr/bin/env node
-// one real agent fixes each bug in bench/bugs.js and every request it sends is counted
+// one real agent fixes each bug in bench/bugs.js, or bench/real.js with --set real, and every request it sends is counted
 // node bench/fixes.js --model qwen3:4b-instruct --out fixes-out [--url http://localhost:11434] [--bugs a,b] [--runs 1] [--app ../other-mun]
-// --tries 5 lets mun run npm test after each turn and send failures back
+// --tries 5 lets mun run the test after each turn and send failures back
+// --own talks to ollama the way mun does for local models, without it the model stands in for a paid one
+// --first 2 starts at run 2, and each run has its own seed
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import http from "node:http";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL, fileURLToPath } from "node:url";
-import { bugs, setup } from "./bugs.js";
 import { bill } from "./bill.js";
 
 const args = Object.fromEntries(process.argv.slice(2).join(" ").split("--").filter(Boolean).map((s) => s.trim().split(/\s+/)).map(([k, ...v]) => [k, v.join(" ") || true]));
@@ -18,8 +19,10 @@ const app = path.resolve(args.app || path.join(path.dirname(fileURLToPath(import
 const limit = (Number(args.minutes) || 20) * 60e3;
 const only = args.bugs ? new Set(args.bugs.split(",")) : null;
 fs.mkdirSync(out, { recursive: true });
+const { bugs } = await import(args.set === "real" ? "./real.js" : "./bugs.js");
 
 let sent = [];
+let seed = 1;
 const proxy = http.createServer(async (req, res) => {
   let raw = "";
   for await (const c of req) raw += c;
@@ -27,12 +30,11 @@ const proxy = http.createServer(async (req, res) => {
   const call = body?.stream && { body: structuredClone(body), at: Date.now() };
   if (call) {
     sent.push(call);
-    body.temperature = Number(args.temperature) || 0;
-    body.seed = 1;
+    Object.assign(args.own ? body.options : body, { temperature: Number(args.temperature) || 0, seed });
   }
   let text = "";
   // fetch gives up after 5 quiet minutes and a slow computer can write a whole file for longer
-  const ping = call && setInterval(() => res.headersSent && res.write('event: ping\ndata: {"type":"ping"}\n\n'), 20000);
+  const ping = call && !args.own && setInterval(() => res.headersSent && res.write('event: ping\ndata: {"type":"ping"}\n\n'), 20000);
   const code = await new Promise((done) => {
     const up = http.request(url + req.url, { method: req.method, headers: { "content-type": "application/json" } }, (r) => {
       res.writeHead(r.statusCode, { "content-type": r.headers["content-type"] || "text/plain" });
@@ -49,15 +51,16 @@ const proxy = http.createServer(async (req, res) => {
   clearInterval(ping);
   res.end();
   if (!call) return;
-  const events = text.split("\n").filter((l) => l.startsWith("data: ")).flatMap((l) => {
+  const events = text.split("\n").filter((l) => /^(data: )?\{/.test(l)).flatMap((l) => {
     try {
-      return [JSON.parse(l.slice(6))];
+      return [JSON.parse(l.replace(/^data: /, ""))];
     } catch {
       return [];
     }
   });
   const u = Object.assign({}, events.find((e) => e.type === "message_start")?.message?.usage, events.findLast((e) => e.usage)?.usage);
-  Object.assign(call, { input: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0), output: u.output_tokens || 0, ms: Date.now() - call.at, status: code });
+  const own = events.findLast((e) => e.done);
+  Object.assign(call, { input: own?.prompt_eval_count || (u.input_tokens || 0) + (u.cache_read_input_tokens || 0), output: own?.eval_count || u.output_tokens || 0, ms: Date.now() - call.at, status: code });
 });
 await new Promise((go) => proxy.listen(0, "127.0.0.1", go));
 
@@ -73,7 +76,7 @@ async function api(method, p, data) {
   return body;
 }
 
-const key = await api("POST", "/api/keys", { label: "bench", provider: "anthropic", secret: "sk-ant-example-key" });
+const key = await api("POST", "/api/keys", args.own ? { label: "bench", provider: "ollama", url: `http://127.0.0.1:${proxy.address().port}` } : { label: "bench", provider: "anthropic", secret: "sk-ant-example-key" });
 
 async function settle(id) {
   const end = Date.now() + limit;
@@ -94,24 +97,28 @@ async function settle(id) {
   return { asks, status: "timeout" };
 }
 
-for (let n = 1; n <= (Number(args.runs) || 1); n++) for (const bug of bugs.filter((b) => !only || only.has(b.id))) {
+const from = Number(args.first) || 1;
+for (let n = from; n < from + (Number(args.runs) || 1); n++) for (const bug of bugs.filter((b) => !only || only.has(b.id))) {
   const folder = path.join(home, "work", bug.id);
-  setup(bug, folder);
+  bug.setup(folder);
   sent = [];
+  seed = n;
   const agent = await api("POST", "/api/agents", { keyId: key.id, name: "Coder", role: "Write and change code in your folder, and say what you changed.", model: args.model, folder, think: args.think || "medium" });
   const at = Date.now();
-  if (args.tries) await api("POST", `/api/agents/${agent.id}/goal`, { text: bug.ask.replace(", then run npm test to check", ""), command: "npm test", tries: args.tries });
-  else await api("POST", "/api/chat", { to: "Coder", text: bug.ask });
+  if (args.tries) await api("POST", `/api/agents/${agent.id}/goal`, { text: bug.ask, command: bug.command, tries: args.tries });
+  else await api("POST", "/api/chat", { to: "Coder", text: `${bug.ask} Find the bug and fix it, then run ${bug.command} to check.` });
   const { asks, status } = await settle(agent.id);
-  fs.writeFileSync(path.join(folder, "test", "index.test.js"), bug.make(fs.mkdtempSync(path.join(os.tmpdir(), "mun-bug-"))));
-  const fixed = spawnSync("npm", ["test"], { cwd: folder, shell: true }).status === 0;
+  const { events } = await api("GET", `/api/agents/${agent.id}`);
+  const change = spawnSync("git", ["diff"], { cwd: folder }).stdout?.toString();
+  bug.check(folder);
+  const fixed = spawnSync(bug.command, { cwd: folder, shell: true, timeout: 120000, env: { ...process.env, HOME: folder } }).status === 0;
   const said = (await api("GET", "/api/state")).chat.filter((m) => m.at >= at && m.from === "Coder").map((m) => m.text);
   const goal = args.tries && (await api("GET", "/api/state")).goals.find((g) => g.agentId === agent.id);
   await api("DELETE", `/api/agents/${agent.id}`);
   const calls = sent.filter((c) => c.input);
   const row = { bug: bug.id, model: args.model, run: n, fixed, status, asks, secs: Math.round((Date.now() - at) / 1000), steps: calls.length, ...bill(calls), said, ...(goal && { goal: { state: goal.state, why: goal.why, tries: goal.try, files: goal.files } }) };
   fs.appendFileSync(path.join(out, "results.jsonl"), JSON.stringify(row) + "\n");
-  fs.writeFileSync(path.join(out, `${bug.id}-${args.model.replace(/\W/g, "_")}-${Date.now()}.json`), JSON.stringify(sent));
+  fs.writeFileSync(path.join(out, `${bug.id}-${args.model.replace(/\W/g, "_")}-${n}.json`), JSON.stringify({ row, events, change, sent }));
   console.log(`${bug.id} ${fixed ? "fixed" : "NOT FIXED"} ${status} ${row.secs}s steps ${row.steps} in ${row.input} out ${row.output} $${row.cost.toFixed(4)} ${JSON.stringify(row.parts)}${goal ? ` ${goal.state} after ${goal.try} ${goal.why}` : ""}`);
 }
 server.close();

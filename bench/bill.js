@@ -10,10 +10,17 @@ function kind(name) {
 export function split(body) {
   const names = new Map();
   const out = [["tools", plain(body.tools || [])], ["system", plain(body.system || "")]];
-  for (const m of body.messages) for (const b of typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content) {
-    if (b.type === "tool_use") names.set(b.id, b.name);
-    const part = b.type === "tool_use" ? "calls" : b.type === "tool_result" ? kind(names.get(b.tool_use_id)) : m.role === "assistant" ? "words" : "chat";
-    out.push([part, b.type === "tool_use" ? b.name + plain(b.input) : plain(b.type === "tool_result" ? b.content : b.text || b.thinking || "")]);
+  for (const m of body.messages) {
+    if (m.role === "tool") {
+      out.push([kind(m.tool_name), m.content]);
+      continue;
+    }
+    for (const c of m.tool_calls || []) out.push(["calls", c.function.name + plain(c.function.arguments)]);
+    for (const b of typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content) {
+      if (b.type === "tool_use") names.set(b.id, b.name);
+      const part = b.type === "tool_use" ? "calls" : b.type === "tool_result" ? kind(names.get(b.tool_use_id)) : m.role === "assistant" ? "words" : "chat";
+      out.push([part, b.type === "tool_use" ? b.name + plain(b.input) : plain(b.type === "tool_result" ? b.content : b.text || b.thinking || "")]);
+    }
   }
   return out;
 }
