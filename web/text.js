@@ -1,0 +1,116 @@
+import { shade, md as mark } from "./md.js";
+import { testOn } from "./goal.js";
+import { app, goalOf, here, names, token } from "./state.js";
+
+export const $ = (sel, root = document) => root.querySelector(sel);
+export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+export const aria = (text) => `aria-label="${esc(text)}"`;
+export const many = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
+export const nick = (n) => (n === "user" ? "You" : n === "everyone" ? "everyone" : n);
+export const signs = { add: "+", edit: "~", gone: "−" };
+export const bytes = (n) => (n < 1e3 ? `${n} B` : n < 1e6 ? `${Math.round(n / 1e3)} KB` : `${(n / 1e6).toFixed(1)} MB`);
+export const gbs = (n) => (n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.round(n / 1e6) + " MB");
+
+// money
+export function money(n) {
+  if (!n) return "$0";
+  return n < 0.01 ? "<$0.01" : "$" + n.toFixed(n < 10 ? 2 : 0);
+}
+
+export const spentText = (u) => (u.priced !== false ? money(u.cost) : u.cost ? `~${money(u.cost)}` : "Price unknown");
+
+export const total = (list) => {
+  const on = list.map((a) => a.spent).filter(Boolean);
+  return spentText({ cost: on.reduce((n, s) => n + (s.cost || 0), 0) || 0, priced: on.every((s) => s.priced !== false || !s.cost) });
+};
+
+export function kilo(n) {
+  return n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n);
+}
+
+export const planned = (p, spent) => p === "chatgpt" || (!!app.clis[p] && app.clis[p].plan !== false && !spent?.cost);
+export const isFree = (x) => ["ollama", "lmstudio"].includes(x.provider) || !!x.free;
+
+export function spentLine(a) {
+  const s = a.spent;
+  if (!s || !(s.input + s.output)) return "Nothing spent yet";
+  const free = isFree(a);
+  return `${planned(a.provider, s) ? "In your plan" : free ? "Free" : spentText(s) + (a.cap ? ` of ${money(a.cap)}` : "")} · ${kilo(s.input + s.output)} tokens`;
+}
+
+// time
+export function span(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s}s`;
+}
+
+export const left = (until) => `<span data-until="${until}">${span(until - Date.now())}</span>`;
+
+export function since(at) {
+  const s = Math.round((Date.now() - at) / 1000);
+  if (s < 60) return "now";
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  return new Date(at).toLocaleDateString();
+}
+
+export const ago = (at) => `<span data-at="${at}">${since(at)}</span>`;
+
+// agents
+export const words = { idle: "Idle", working: "Working", waiting: "Waiting on you", paused: "Paused", error: "Error", limit: "Waiting", budget: "Over budget", testing: "Testing" };
+export const thinks = { off: "Off", low: "Low", medium: "Medium", high: "High" };
+export const doing = (a) => (a.status !== "idle" ? a.status : testOn(goalOf(a.id)) ? "testing" : goalOf(a.id)?.state === "ask" ? "waiting" : a.status);
+export const pill = (s, until) => `<span class="pill ${s}"><span class="dot ${s}"></span>${words[s] || s}${s === "limit" && until ? ` · ${left(until)}` : ""}</span>`;
+
+export function controls(a, small) {
+  const now = doing(a);
+  const busy = ["working", "waiting", "paused", "testing"].includes(now) || a.paused;
+  const cls = small ? "btn small" : "btn";
+  if (a.status === "limit") return `<button class="${cls}" data-act="stop" data-id="${a.id}" ${aria(`Stop Waiting ${a.name}`)}>Stop Waiting</button>`;
+  if (!busy) return "";
+  return `${a.status === "idle" && !a.paused ? "" : a.paused ? `<button class="${cls}" data-act="resume" data-id="${a.id}" ${aria(`Resume ${a.name}`)}>Resume</button>` : `<button class="${cls}" data-act="pause" data-id="${a.id}" ${aria(`Pause ${a.name}`)}>Pause</button>`}<button class="${cls}" data-act="stop" data-id="${a.id}" ${aria(`Stop ${a.name}`)}>Stop</button>`;
+}
+
+export function allControls(list) {
+  const busy = list.filter((a) => ["working", "waiting", "paused", "limit", "testing"].includes(doing(a)) || a.paused);
+  if (!busy.length) return "";
+  const paused = busy.every((a) => a.paused);
+  return `<button class="btn" data-act="all" data-do="${paused ? "resume" : "pause"}">${paused ? "Resume All" : "Pause All"}</button><button class="btn" data-act="all" data-do="stop">Stop All</button>`;
+}
+
+export const tint = (n) => (here("agents").some((a) => a.name === n) ? shade(n) : "");
+export const keyName = (k) => (k.app || k.label === names[k.provider] ? esc(k.label) : `${esc(k.label)} · ${names[k.provider]}`);
+export const keyLinks = () => `<button type="button" class="link" data-act="add-key">Add API Key</button>${app.keys.some((k) => k.provider === "chatgpt") ? "" : ` · <button type="button" class="link" data-act="chatgpt">Sign in with ChatGPT</button>`}`;
+
+// messages
+export const md = (text) => mark(text, here("agents").map((a) => a.name));
+export const plain = (text) => String(text || "")
+  .replace(/```[\w-]*\n?/g, "")
+  .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+  .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
+  .replace(/^\s*\|?[\s:|-]+\|[\s:|-]*$/gm, "")
+  .replace(/\|/g, " ")
+  .replace(/(\*\*|__|~~|`)/g, "")
+  .replace(/(^|\W)[*_]([^*_\n]+)[*_](?=\W|$)/g, "$1$2")
+  .replace(/\s+/g, " ")
+  .trim();
+
+export const long = (t) => String(t).split("\n").length > 12 || String(t).length > 1400;
+
+export function bubble(text, k) {
+  if (!long(text)) return `<div class="bubble md">${md(text)}</div>`;
+  const open = app.open.has(k);
+  return `<div class="bubble md long ${open ? "open" : ""}">${md(text)}</div><button class="link more" data-act="more" data-k="${esc(k)}" aria-expanded="${open}">${open ? "Show less" : "Show more"}</button>`;
+}
+
+export const src = (id) => `/api/uploads/${id}?token=${token}`;
+
+export function filesOf(list = []) {
+  if (!list.length) return "";
+  return `<div class="atts">${list.map((f) => (f.image ? `<button class="shot" data-act="view" data-id="${f.id}" data-name="${esc(f.name)}"><img class="pic" src="${src(f.id)}" alt="${esc(f.name)}"></button>` : `<span class="doc" title="${esc(f.path || "")}">${esc(f.name)} <span class="muted">${bytes(f.size)}</span></span>`)).join("")}</div>`;
+}
+
+export const ruleText = (t) => esc(t).replace(/`([^`]+)`/g, `<span class="mono">$1</span>`);
+export const found = (x, q) => !q || JSON.stringify(x).toLowerCase().includes(q);

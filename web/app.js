@@ -1,52 +1,19 @@
-import { md as mark, shade, mentionAt, mentionList, putMention } from "./md.js";
+import { mentionAt, mentionList, shade, putMention } from "./md.js";
 import { makeGif } from "./reel.js";
 import { closeAsk, openAsk, asking, bare, focusAsk } from "./ask.js";
 import { askLine, askHtml, odd, freeLine, unhide, guideNotes } from "./asks.js";
 import { scoresHtml, shortScore, find as scoreOf } from "./scores.js";
 import * as lines from "./lines.js";
-import { testOn, testNote, goalNote, goalEvent, goalLine, goalBox, goalButton } from "./goal.js";
+import { testNote, goalNote, goalEvent, goalLine, goalBox, goalButton } from "./goal.js";
 import { listen } from "./report.js";
 import { accessHtml, needsHtml, shelfHtml } from "./shelf.js";
 import { bringHtml, pickRow, picksOf, broughtText } from "./bring.js";
-import { app, names, goalOf, here, token, api, projectName, cloud, short, agentById, raceNow, PAGE, inHere } from "./state.js";
+import { app, api, projectName, here, names, cloud, short, agentById, goalOf, token, raceNow, PAGE, inHere } from "./state.js";
+import { $, aria, esc, src, bytes, left, doing, words, allControls, pill, spentLine, controls, keyName, keyLinks, gbs, total, money, md, nick, tint, bubble, filesOf, ruleText, ago, many, signs, span, thinks, isFree, planned, spentText, kilo, found, plain, since, long } from "./text.js";
 
 const main = document.getElementById("main");
 const sheet = document.getElementById("sheet");
 const LOGS = 3000;
-const isFree = (x) => ["ollama", "lmstudio"].includes(x.provider) || !!x.free;
-const thinks = { off: "Off", low: "Low", medium: "Medium", high: "High" };
-
-function money(n) {
-  if (!n) return "$0";
-  return n < 0.01 ? "<$0.01" : "$" + n.toFixed(n < 10 ? 2 : 0);
-}
-
-const spentText = (u) => (u.priced !== false ? money(u.cost) : u.cost ? `~${money(u.cost)}` : "Price unknown");
-
-const total = (list) => {
-  const on = list.map((a) => a.spent).filter(Boolean);
-  return spentText({ cost: on.reduce((n, s) => n + (s.cost || 0), 0) || 0, priced: on.every((s) => s.priced !== false || !s.cost) });
-};
-
-function kilo(n) {
-  return n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n);
-}
-
-const planned = (p, spent) => p === "chatgpt" || (!!app.clis[p] && app.clis[p].plan !== false && !spent?.cost);
-const keyName = (k) => (k.app || k.label === names[k.provider] ? esc(k.label) : `${esc(k.label)} · ${names[k.provider]}`);
-
-function spentLine(a) {
-  const s = a.spent;
-  if (!s || !(s.input + s.output)) return "Nothing spent yet";
-  const free = isFree(a);
-  return `${planned(a.provider, s) ? "In your plan" : free ? "Free" : spentText(s) + (a.cap ? ` of ${money(a.cap)}` : "")} · ${kilo(s.input + s.output)} tokens`;
-}
-const words = { idle: "Idle", working: "Working", waiting: "Waiting on you", paused: "Paused", error: "Error", limit: "Waiting", budget: "Over budget", testing: "Testing" };
-
-// helpers
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const $ = (sel, root = document) => root.querySelector(sel);
-const aria = (text) => `aria-label="${esc(text)}"`;
 
 function say(text, now) {
   const line = document.createElement("div");
@@ -66,65 +33,6 @@ function toast(text) {
   toast.timer = setTimeout(() => (t.hidden = true), Math.max(2600, text.length * 60));
 }
 
-function span(ms) {
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  return h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s}s`;
-}
-
-const left = (until) => `<span data-until="${until}">${span(until - Date.now())}</span>`;
-
-function since(at) {
-  const s = Math.round((Date.now() - at) / 1000);
-  if (s < 60) return "now";
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h`;
-  return new Date(at).toLocaleDateString();
-}
-
-const ago = (at) => `<span data-at="${at}">${since(at)}</span>`;
-const doing = (a) => (a.status !== "idle" ? a.status : testOn(goalOf(a.id)) ? "testing" : goalOf(a.id)?.state === "ask" ? "waiting" : a.status);
-
-function controls(a, small) {
-  const now = doing(a);
-  const busy = ["working", "waiting", "paused", "testing"].includes(now) || a.paused;
-  const cls = small ? "btn small" : "btn";
-  if (a.status === "limit") return `<button class="${cls}" data-act="stop" data-id="${a.id}" ${aria(`Stop Waiting ${a.name}`)}>Stop Waiting</button>`;
-  if (!busy) return "";
-  return `${a.status === "idle" && !a.paused ? "" : a.paused ? `<button class="${cls}" data-act="resume" data-id="${a.id}" ${aria(`Resume ${a.name}`)}>Resume</button>` : `<button class="${cls}" data-act="pause" data-id="${a.id}" ${aria(`Pause ${a.name}`)}>Pause</button>`}<button class="${cls}" data-act="stop" data-id="${a.id}" ${aria(`Stop ${a.name}`)}>Stop</button>`;
-}
-
-function allControls(list) {
-  const busy = list.filter((a) => ["working", "waiting", "paused", "limit", "testing"].includes(doing(a)) || a.paused);
-  if (!busy.length) return "";
-  const paused = busy.every((a) => a.paused);
-  return `<button class="btn" data-act="all" data-do="${paused ? "resume" : "pause"}">${paused ? "Resume All" : "Pause All"}</button><button class="btn" data-act="all" data-do="stop">Stop All</button>`;
-}
-
-const pill = (s, until) => `<span class="pill ${s}"><span class="dot ${s}"></span>${words[s] || s}${s === "limit" && until ? ` · ${left(until)}` : ""}</span>`;
-const md = (text) => mark(text, here("agents").map((a) => a.name));
-const plain = (text) => String(text || "")
-  .replace(/```[\w-]*\n?/g, "")
-  .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-  .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
-  .replace(/^\s*\|?[\s:|-]+\|[\s:|-]*$/gm, "")
-  .replace(/\|/g, " ")
-  .replace(/(\*\*|__|~~|`)/g, "")
-  .replace(/(^|\W)[*_]([^*_\n]+)[*_](?=\W|$)/g, "$1$2")
-  .replace(/\s+/g, " ")
-  .trim();
-const tint = (n) => (here("agents").some((a) => a.name === n) ? shade(n) : "");
-const long = (t) => String(t).split("\n").length > 12 || String(t).length > 1400;
-
-function bubble(text, k) {
-  if (!long(text)) return `<div class="bubble md">${md(text)}</div>`;
-  const open = app.open.has(k);
-  return `<div class="bubble md long ${open ? "open" : ""}">${md(text)}</div><button class="link more" data-act="more" data-k="${esc(k)}" aria-expanded="${open}">${open ? "Show less" : "Show more"}</button>`;
-}
-
-const src = (id) => `/api/uploads/${id}?token=${token}`;
-const bytes = (n) => (n < 1e3 ? `${n} B` : n < 1e6 ? `${Math.round(n / 1e3)} KB` : `${(n / 1e6).toFixed(1)} MB`);
 const x = (i, name) => `<button type="button" class="x" data-act="unpaste" data-i="${i}" title="Remove" ${aria(`Remove ${name}`)}>×</button>`;
 
 function tray() {
@@ -134,11 +42,6 @@ function tray() {
     if (t.image) return `<span class="thumb"><img src="${src(t.id)}" alt="${esc(t.name)}">${x(i, t.name)}</span>`;
     return `<span class="paste"><span>${esc(t.name)} <span class="muted">${bytes(t.size)}</span></span>${x(i, t.name)}</span>`;
   }).join("");
-}
-
-function filesOf(list = []) {
-  if (!list.length) return "";
-  return `<div class="atts">${list.map((f) => (f.image ? `<button class="shot" data-act="view" data-id="${f.id}" data-name="${esc(f.name)}"><img class="pic" src="${src(f.id)}" alt="${esc(f.name)}"></button>` : `<span class="doc" title="${esc(f.path || "")}">${esc(f.name)} <span class="muted">${bytes(f.size)}</span></span>`)).join("")}</div>`;
 }
 
 const clip = `<button type="button" class="clip" data-act="attach" title="Attach files" aria-label="Attach files"><svg viewBox="0 0 20 20"><path d="M15.5 9.5l-5.8 5.8a3.6 3.6 0 0 1-5.1-5.1l6.4-6.4a2.4 2.4 0 0 1 3.4 3.4l-6.2 6.2a1.2 1.2 0 0 1-1.7-1.7l5.6-5.6"/></svg></button><input type="file" multiple hidden>`;
@@ -168,8 +71,6 @@ async function attach(form, files) {
     $(".tray", form).innerHTML = tray();
   }
 }
-
-const nick = (n) => (n === "user" ? "You" : n === "everyone" ? "everyone" : n);
 
 // sidebar
 const current = (a, on) => (on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
@@ -230,8 +131,6 @@ function agentsPage() {
     ${app.templates.length ? `<section class="group saved"><div class="group-head"><h2>Templates</h2></div><div class="list">${app.templates.map((t) => `<div class="row"><div class="grow"><b>${esc(t.name)}</b> <span class="muted mono">${esc(t.model)}</span>${t.full ? ` <span class="tag danger">Full access</span>` : ""}<div class="muted">${esc(t.role || "No role")}${t.folder ? ` · ${esc(short(t.folder))}` : ""}</div></div><button class="btn small" data-act="use-tpl" data-id="${t.id}" ${aria(`Use ${t.name}`)}>Use</button><button class="btn small red" data-act="del-tpl" data-id="${t.id}" ${aria(`Remove ${t.name}`)}>Remove</button></div>`).join("")}</div></section>` : ""}
   </div>`;
 }
-
-const keyLinks = () => `<button type="button" class="link" data-act="add-key">Add API Key</button>${app.keys.some((k) => k.provider === "chatgpt") ? "" : ` · <button type="button" class="link" data-act="chatgpt">Sign in with ChatGPT</button>`}`;
 
 function demoOffer() {
   const g = granite();
@@ -436,7 +335,6 @@ function ruleNote({ how, kind, target, open }) {
   return `${does} A command written another way can still get past that.`;
 }
 
-const ruleText = (t) => esc(t).replace(/`([^`]+)`/g, `<span class="mono">$1</span>`);
 const canOpen = (r, a) => r.how === "go" && !!a && !a.full && (r.kind === "site" || (r.kind === "command" && !app.settings.boxes));
 const ruleBody = (r, name, note) => `<div class="rule-top">${ruleIcon(r.how)}<div><b>${esc(ruleHead(r.how, name))}</b><div class="rule-text">${ruleText(r.text)}</div>${note ? `<div class="muted rule-note">${note}</div>` : ""}</div></div>`;
 
@@ -1035,9 +933,6 @@ async function callsSheet(a) {
     <div class="actions"><button class="btn" data-act="close">Done</button></div>`);
 }
 
-// changes
-const signs = { add: "+", edit: "~", gone: "−" };
-
 function how(f) {
   if (f.before === null) return "add";
   if (f.after === null) return "gone";
@@ -1395,8 +1290,6 @@ function trim(list, box) {
   while (box.children.length > LOGS) box.lastChild.remove();
 }
 
-const found = (x, q) => !q || JSON.stringify(x).toLowerCase().includes(q);
-
 function showLog() {
   const q = app.find;
   const list = app.logs.filter((e) => found(e, q));
@@ -1621,7 +1514,6 @@ const raceOn = (r) => r.status === "open" && r.lanes.some((l) => ["ready", "runn
 const raceWaits = () => here("races").some((r) => r.status === "open" && !raceOn(r));
 const testWords = { ask: "Waiting for your OK", line: "Getting ready", running: "Running", pass: "Passed", fail: "Failed", late: "Took too long", stopped: "Stopped", denied: "Not allowed", error: "Didn't run" };
 const laneWords = { ready: "Starting", done: "Done", stopped: "Stopped", cut: "Stopped", error: "Error", budget: "Over budget" };
-const many = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
 
 function raceForm() {
   const list = here("agents");
@@ -1883,8 +1775,6 @@ function usageLine(k) {
   if (planned(k.provider, k.usage)) return `${k.usage.today.toLocaleString()} request${k.usage.today === 1 ? "" : "s"} today · ${tokens} · In your plan`;
   return `${k.usage.today.toLocaleString()} request${k.usage.today === 1 ? "" : "s"} today · ${tokens} · ${spentText(k.usage)}`;
 }
-
-const gbs = (n) => (n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.round(n / 1e6) + " MB");
 
 function modelsHtml(k, have) {
   const cap = app.settings.cap * 1e9;
