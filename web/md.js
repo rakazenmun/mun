@@ -50,7 +50,7 @@ function inline(s, names) {
   const hold = (html) => `\u0000${keep.push(html) - 1}\u0000`;
   const put = (html) => html.replace(/\u0000(\d+)\u0000/g, (_, i) => keep[i]);
   s = s.replace(/`([^`]+)`/g, (_, c) => hold(`<code>${esc(c)}</code>`));
-  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, t, url) => hold(`<a href="${esc(url)}" target="_blank" rel="noopener">${put(esc(t))}</a>`));
+  s = s.replace(/\[([^[\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, t, url) => hold(`<a href="${esc(url)}" target="_blank" rel="noopener">${put(esc(t))}</a>`));
   s = s.replace(/https?:\/\/[^\s<)]+[^\s<).,;:!?'"]/g, (url) => hold(`<a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>`));
   s = s.replace(file, (_, pre, path) => pre + hold(`<code>${esc(path)}</code>`));
   s = esc(s);

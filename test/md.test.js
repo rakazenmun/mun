@@ -95,3 +95,10 @@ test("a name with letters like é or Đ is heard and tagged", () => {
   assert.deepEqual(mentionAt("hi @Đặ", 6), { start: 3, query: "Đặ" });
   assert.equal(putMention("hi @Đặng ok", 3, 6, "Đặng").text, "hi @Đặng ok");
 });
+
+test("a link inside brackets starts at its own bracket", () => {
+  assert.equal(md("[see [1](https://x.io/a)]"), `<p>[see <a href="https://x.io/a" target="_blank" rel="noopener">1</a>]</p>`);
+  const at = performance.now();
+  md("[".repeat(1e5));
+  assert.ok(performance.now() - at < 2000);
+});
