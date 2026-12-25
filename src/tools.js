@@ -634,7 +634,7 @@ export function asks(agent, name, input) {
 }
 
 // a small model got the spaces wrong and read the whole file again to find out
-function near(text, old) {
+function near(text, old, inside) {
   const flat = (s) => s.replace(/\s+/g, " ").trim();
   const want = old.split("\n").map(flat).filter(Boolean);
   const lines = text.split("\n");
@@ -644,7 +644,24 @@ function near(text, old) {
     while (j < lines.length && k < want.length && (!flat(lines[j]) || flat(lines[j]) === want[k])) if (flat(lines[j++])) k++;
     if (k === want.length && flat(lines[i])) return `Only the spaces or line breaks differ. The file has this at line ${i + 1}, so copy it from here:\n${cut(lines.slice(i, j).join("\n"))}`;
   }
+  const like = inside && close(lines, old.split("\n"), flat);
+  if (like) return `The file is closest at line ${like.at + 1}. Copy old from here:\n${cut(lines.slice(like.at, like.end).join("\n"))}`;
   return "Read those lines again and copy the text exactly, spaces and line breaks included.";
+}
+
+function close(lines, old, flat) {
+  const want = new Map(old.map((l, k) => [flat(l), k]).filter(([l]) => /\w{2}/.test(l)));
+  const span = old.length + 5;
+  let best = null;
+  const at = lines.map((l) => want.get(flat(l)));
+  for (let i = 0; i < lines.length; i++) {
+    if (at[i] === undefined) continue;
+    const n = new Set(at.slice(i, i + span).filter((k) => k !== undefined)).size;
+    if (n > (best?.n || 0)) best = { n, i };
+  }
+  if (!best || best.n * 2 < want.size) return null;
+  const from = Math.max(0, best.i - at[best.i]);
+  return { at: from, end: Math.min(lines.length, from + span) };
 }
 
 function browse(url) {
@@ -776,7 +793,7 @@ export async function runTool(agent, name, input, ctx) {
     const crlf = text.includes("\r\n") && !/(?<!\r)\n/.test(text);
     const [old, now] = [input.old, input.new].map((s) => (crlf ? s.replace(/\r?\n/g, "\r\n") : s));
     const hits = text.split(old).length - 1;
-    if (!hits) throw new Error(`Couldn't find old in ${spot.show}. ${near(text, old)}`);
+    if (!hits) throw new Error(`Couldn't find old in ${spot.show}. ${near(text, old, spot.inside)}`);
     if (hits > 1 && !input.all) throw new Error(`old appears ${hits} times in ${spot.show}. Add nearby lines so it appears once, or set all to true.`);
     const after = input.all ? text.split(old).join(now) : text.replace(old, () => now);
     const next = back(after);

@@ -92,6 +92,18 @@ test("edit_file shows the real text when only the spaces differ", async () => {
   await assert.rejects(run("edit_file", { path: "sp.js", old: "nope", new: "x" }), /Read those lines again/);
 });
 
+test("edit_file shows the closest lines when some of the text is wrong", async () => {
+  const body = ["function one(a) {", "  const b = a + 1;", "  save(b);", "  return b;", "}"];
+  put("close.js", [...Array.from({ length: 50 }, (_, i) => `const row${i} = ${i};`), ...body, "", "export { one };", ""].join("\n"));
+  await assert.rejects(run("edit_file", { path: "close.js", old: "function one(x) {\n  const b = a + 1;\n  save(b);\n  return b;", new: "x" }), (err) => {
+    assert.match(err.message, /The file is closest at line 51\. Copy old from here:\n/);
+    assert.ok(err.message.includes(body.join("\n")) && !err.message.includes("row40"));
+    return true;
+  });
+  await assert.rejects(run("edit_file", { path: "close.js", old: "  save(b);\n  one more\n  two more\n  three more", new: "x" }), /Read those lines again/);
+  await assert.rejects(run("edit_file", { path: "close.js", old: "}\n)\n;", new: "x" }), /Read those lines again/);
+});
+
 test("list_files folds built folders and opens them by path", async () => {
   const out = await run("list_files", {});
   assert.ok(out.split("\n").includes("dist/ (folded)"));
