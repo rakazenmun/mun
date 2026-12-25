@@ -34,6 +34,13 @@ const api = (method, url, data) => page.evaluate(async ([method, url, data]) => 
   return res.json();
 }, [method, url, data]);
 
+const covered = () => {
+  const el = document.activeElement;
+  const r = el.getBoundingClientRect();
+  const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  return !top || !(el.contains(top) || (top.contains(el) && !top.matches(".composer")) || top.closest("label")?.contains(el));
+};
+
 const on = () => page.evaluate(() => {
   const top = document.activeElement;
   const el = top.contentDocument?.activeElement || top;
@@ -203,6 +210,84 @@ test("Tab shows where it is on every page", async () => {
   assert.deepEqual(bad, []);
 });
 
+test("Tab never stops behind the message box or the page header", async () => {
+  await api("POST", "/api/chat", { to: "Bo", text: Array.from({ length: 24 }, (_, i) => `- [link ${i}](https://example.com/${i})`).join("\n"), project: "main" });
+  const bad = [];
+  const walk = async (p, from, n) => {
+    await go(`#/${p}`);
+    await page.locator(from).first().focus();
+    for (let i = 0; i < n; i++) {
+      await page.keyboard.press("Tab");
+      if (await page.evaluate(covered)) bad.push(`${p}: ${await page.evaluate(() => document.activeElement.outerHTML.slice(0, 110))}`);
+    }
+  };
+  await walk("chat", ".search", 30);
+  await app.evaluate(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows()[0];
+    w.setSize(900, 600);
+    w.webContents.setZoomFactor(2);
+  });
+  await page.waitForFunction(() => innerWidth < 500);
+  await walk(`agent/${ada}`, '[data-nav="projects"]', 40);
+  await app.evaluate(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows()[0];
+    w.webContents.setZoomFactor(1);
+    w.setSize(1240, 820);
+  });
+  await page.waitForFunction(() => innerWidth > 1000);
+  assert.deepEqual(bad, []);
+});
+
+test("a removed row leaves the keyboard on the one next to it", async () => {
+  await api("POST", "/api/tasks", { title: "Write the docs", to: "Ada" });
+  await go("#/tasks");
+  await page.locator('[data-act="drop-task"]').first().focus();
+  for (const act of ["drop-task", "add-task"]) {
+    const was = await page.evaluate(() => document.activeElement.dataset.task);
+    await page.keyboard.press("Enter");
+    await page.locator(`[data-act="drop-task"][data-task="${was}"]`).waitFor({ state: "detached" });
+    assert.equal((await on()).act, act);
+  }
+  await go(`#/agent/${ada}`);
+  await page.locator('[data-act="drop-schedule"]').focus();
+  await page.keyboard.press("Enter");
+  await page.locator('[data-act="drop-schedule"]').waitFor({ state: "detached" });
+  assert.equal((await on()).act, "add-schedule");
+});
+
+test("messages are headings, a search says what it found, and Page Up scrolls while you type", async () => {
+  await go("#/chat");
+  assert.ok((await page.locator('#room .msg > .who[role="heading"]').count()) > 1);
+  const top = await page.evaluate(() => document.getElementById("main").scrollTop);
+  await page.keyboard.press("PageUp");
+  assert.ok((await page.evaluate(() => document.getElementById("main").scrollTop)) < top);
+  assert.equal((await on()).tag, "textarea");
+  await page.locator(".search").fill("no such words");
+  await page.locator("#say", { hasText: "Nothing matches" }).waitFor({ state: "attached" });
+  await page.locator(".search").fill("");
+  await go(`#/agent/${ada}/replay`);
+  await page.locator('[data-act="step"][data-by="1"]').focus();
+  await page.keyboard.press("Enter");
+  await page.locator("#say", { hasText: "Step 2 of" }).waitFor({ state: "attached" });
+});
+
+test("Esc closes the test line and the share preview", async () => {
+  await go(`#/agent/${ada}`);
+  await page.locator('[data-act="until"]').focus();
+  await page.keyboard.press("Enter");
+  assert.equal((await on()).name, "command");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator("#until").isHidden(), true);
+  assert.equal((await on()).act, "until");
+  await go(`#/agent/${ada}/replay`);
+  await page.locator('[data-act="share-run"]').focus();
+  await page.keyboard.press("Enter");
+  await page.frameLocator(".share-view").locator("summary").first().focus();
+  await page.keyboard.press("Escape");
+  await page.locator("#sheet").waitFor({ state: "hidden" });
+  assert.equal((await on()).act, "share-run");
+});
+
 test("a sheet takes the keyboard, keeps it and gives it back", async () => {
   await go("#/tasks");
   await page.locator('[data-act="add-task"]').focus();
@@ -285,6 +370,36 @@ test("an ask doesn't take keys from someone typing, and Enter never allows it", 
   await box.fill("");
 });
 
+test("keys pressed as an ask opens can't allow it, and a held Enter answers one", async () => {
+  const left = async () => (await api("GET", "/api/state")).requests.length;
+  await go("#/agents");
+  await page.locator('[data-act="add-agent"]').focus();
+  await api("POST", "/api/agents", { keyId: "test", name: "Cy", model: "mun-test" });
+  await page.evaluate(() => {
+    const usual = window.setTimeout;
+    window.setTimeout = (f, ms, ...rest) => (ms === 500 ? (window.wake = () => (f(), (window.setTimeout = usual))) : usual(f, ms, ...rest));
+  });
+  await api("POST", "/api/chat", { to: "Cy", text: "run a command", project: "main" });
+  await page.locator("#ask").waitFor();
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await page.evaluate(() => window.wake());
+  await api("POST", "/api/chat", { to: "Ada", text: "run a command", project: "main" });
+  for (let i = 0; i < 100 && (await left()) < 2; i++) await page.waitForTimeout(50);
+  assert.equal(await left(), 2);
+  await page.frameLocator("#ask").locator(".actions:not([inert])").waitFor();
+  await page.frameLocator("#ask").locator('[data-c="deny"]').focus();
+  for (let i = 0; i < 30; i++) {
+    await page.keyboard.down("Enter");
+    await page.waitForTimeout(40);
+  }
+  await page.keyboard.up("Enter");
+  assert.equal(await left(), 1);
+  await page.frameLocator("#ask").locator("h2", { hasText: "Ada" }).waitFor();
+  await page.frameLocator("#ask").locator('[data-c="deny"]').click();
+  await page.locator("#ask").waitFor({ state: "detached" });
+});
+
 test("a reason typed in an ask goes to the agent, and Enter there denies", async () => {
   await go("#/agents");
   await go(`#/agent/${ada}`);
@@ -321,6 +436,7 @@ test("an ask behind an open sheet is read out, waits, and then keeps the keyboar
     const at = await on();
     assert.ok(at.ask || at.tag === "body" || at.tag === "html", JSON.stringify(at));
   }
+  await page.frameLocator("#ask").locator(".actions:not([inert])").waitFor();
   await page.frameLocator("#ask").locator('[data-c="deny"]').focus();
   await page.keyboard.press("Enter");
   await page.locator("#ask").waitFor({ state: "detached" });
