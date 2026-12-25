@@ -119,7 +119,7 @@ function make(data) {
   };
   runners.set(data.id, r);
   const rest = store.read(path.join(dir, "rest.json"), null);
-  if (rest) Object.assign(r, { status: rest.status, paused: rest.status === "paused", again: rest.again, until: rest.status === "limit" ? rest.until : 0, rest: JSON.stringify(rest) });
+  if (rest) Object.assign(r, { status: rest.status, paused: rest.status === "paused", again: rest.again, until: rest.status === "limit" ? rest.until : 0, rest: JSON.stringify(rest), ...rest.reply });
   recover(r);
   return r;
 }
@@ -274,8 +274,10 @@ function saveInbox(r) {
 }
 
 // a job that was paused or waiting for a limit was dropped when mun closed
+const reply = ["owe", "back", "asker", "ask", "room", "hop", "worked", "debating"];
+
 function saveRest(r) {
-  const rest = ["paused", "limit", "budget"].includes(r.status) ? JSON.stringify({ status: r.status, until: r.until || 0, again: !!(r.again || r.running) }) : "";
+  const rest = ["paused", "limit", "budget"].includes(r.status) ? JSON.stringify({ status: r.status, until: r.until || 0, again: !!(r.again || r.running), reply: Object.fromEntries(reply.map((k) => [k, r[k]])) }) : "";
   if (rest === (r.rest || "")) return;
   r.rest = rest;
   const file = path.join(r.dir, "rest.json");
@@ -1413,6 +1415,9 @@ export async function wake(r) {
     addEvent(r, { type: "error", text: err.message });
     return setStatus(r, "error");
   }
+  // who it answers was only in memory so after a crash its plain reply went nowhere
+  const asked = r.again && r.owe === undefined && r.events.findLast((e) => e.type === "msg" && e.dir === "in");
+  if (asked) Object.assign(r, { owe: { to: asked.from, up: [] }, asker: asked.from, back: asked.from, room: asked.to === "everyone" });
   if (adopt(r, api)) safe(() => saveHistory(r));
   r.run = { ...blank(), at: Date.now(), model: r.data.model, steps: 0 };
   r.spend.runs.push(r.run);
@@ -1828,9 +1833,6 @@ export function retry(id) {
   if (r.running || (!due(r) && (!last || mine(last)))) return;
   r.waits = 0;
   r.again = true;
-  // who it answers was only in memory so after a crash its plain reply went nowhere
-  const asked = r.owe === undefined && r.events.findLast((e) => e.type === "msg" && e.dir === "in");
-  if (asked) Object.assign(r, { owe: { to: asked.from, up: [] }, asker: asked.from, back: asked.from });
   wake(r);
 }
 

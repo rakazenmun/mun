@@ -1,0 +1,62 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { mockServer } from "./mock.js";
+
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-carry-"));
+const mock = await mockServer();
+process.env.MUN_HOME = home;
+process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
+process.env.MUN_ANTHROPIC_URL = mock.url;
+const { start } = await import("../src/server.js");
+const agents = await import("../src/agent.js");
+const server = await start({ port: 0 });
+const base = `http://localhost:${server.address().port}`;
+
+async function api(method, url, data) {
+  const res = await fetch(base + url, { method, headers: { "x-mun-token": server.token, "content-type": "application/json" }, body: data ? JSON.stringify(data) : undefined });
+  return res.json();
+}
+
+async function until(check, ms = 5000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const out = await check();
+    if (out) return out;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  throw new Error("timed out");
+}
+
+const key = await api("POST", "/api/keys", { provider: "anthropic", label: "k", secret: "sk-ant-test-123456" });
+const tell = (to, text) => ({ tool: "send_message", input: { to, text } });
+const say = (text) => [{ text }];
+let n = 0;
+
+async function team(...names) {
+  const { id } = await api("POST", "/api/projects", { name: `P${++n}` });
+  const list = [];
+  for (const name of names) list.push(await api("POST", "/api/agents", { keyId: key.id, name, model: `claude-test-${n}`, project: id }));
+  return { id, ids: list.map((a) => a.id) };
+}
+
+const post = (project, to, text) => api("POST", "/api/chat", { project, to, text });
+const chat = async (project) => (await api("GET", "/api/state")).chat.filter((m) => m.project === project).map((m) => `${m.from}>${m.to}: ${m.text}`);
+const calm = (...ids) => until(() => ids.every((id) => agents.get(id).status === "idle" && !agents.get(id).running));
+const asked = () => JSON.stringify(mock.seen.findLast((s) => s.url.startsWith("/v1/messages")).body.messages);
+
+test.after(() => {
+  server.close();
+  mock.server.close();
+});
+
+test("a plain answer after a limit reaches the user when mun was reopened in between", async () => {
+  const { id, ids: [a] } = await team("Ann");
+  mock.queue.by.Ann = [{ limit: 1 }, say("Four.")];
+  await post(id, "Ann", "2+2?");
+  await until(() => agents.get(a).status === "limit");
+  agents.boot();
+  await until(async () => (await chat(id)).includes("Ann>user: Four."));
+});
