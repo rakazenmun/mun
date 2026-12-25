@@ -68,3 +68,17 @@ test("everyone still sees an answer that came after a limit", async () => {
   await until(async () => (await chat(id)).includes("Bea>user: It's Tuesday."));
   assert.deepEqual(agents.get(b).heard.map((m) => m.text), ["Bea, what day is it?", "It's Tuesday."]);
 });
+
+test("what an agent overheard is still there after mun is reopened", async () => {
+  const { id, ids: [d, e] } = await team("Dee", "Eli");
+  mock.queue.by.Dee = [say("Blue.")];
+  await post(id, "everyone", "Dee, pick a color");
+  await calm(d);
+  agents.boot();
+  mock.queue.by.Eli = [say("Nice.")];
+  await post(id, "everyone", "Eli, do you like it?");
+  await calm(e);
+  assert.match(asked(), /Dee, pick a color[\s\S]*Blue\.[\s\S]*Eli, do you like it/);
+  agents.boot();
+  assert.deepEqual(agents.get(e).heard, []);
+});

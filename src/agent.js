@@ -108,7 +108,7 @@ function make(data) {
     last: shown.findLast((e) => e.type === "tool" || e.type === "msg")?.label || "",
     hop: 0,
     waits: 0,
-    heard: [],
+    heard: store.read(path.join(dir, "heard.json"), []),
     running: false,
     abort: null,
     seq: all.at(-1)?.n || 0,
@@ -562,7 +562,7 @@ export function post({ from, to, text, hop = 0, room = false, files = [], projec
     const all = members(project);
     const called = all.length === 1 || each ? all : named(msg.text, all);
     for (const r of called) {
-      for (const m of r.heard.splice(0)) deliver(r, m, true);
+      for (const m of caught(r)) deliver(r, m, true);
       deliver(r, msg);
     }
     if (called.length === 1) claim(msg, called[0]);
@@ -581,7 +581,7 @@ export function post({ from, to, text, hop = 0, room = false, files = [], projec
     // naming an agent skipped the talk limit so agents could keep waking each other
     const called = r || target === "user" || talk[project] > MAX_TALK ? [] : named(msg.text, rest);
     for (const x of called) {
-      for (const m of x.heard.splice(0)) deliver(x, m, true);
+      for (const m of caught(x)) deliver(x, m, true);
       deliver(x, msg);
     }
     if (called.length === 1) claim(msg, called[0]);
@@ -649,6 +649,12 @@ export function warn(project, text, extra = {}) {
 function hear(r, msg) {
   r.heard.push(msg);
   if (r.heard.length > 30) r.heard.splice(0, r.heard.length - 30);
+  safe(() => keep(r, "heard.json", r.heard));
+}
+
+function caught(r) {
+  if (r.heard.length) fs.rmSync(path.join(r.dir, "heard.json"), { force: true });
+  return r.heard.splice(0);
 }
 
 function route(msg, list) {
@@ -696,7 +702,7 @@ function claim(msg, r) {
 function join(r, reason) {
   log(r, { kind: "join", text: `Router: steps in. ${reason}` });
   addEvent(r, { type: "note", text: `Stepped in: ${reason}` });
-  for (const m of r.heard.splice(0)) deliver(r, m, true);
+  for (const m of caught(r)) deliver(r, m, true);
   wake(r);
 }
 
@@ -1872,7 +1878,7 @@ export function stop(id) {
   r.inbox = [];
   saveInbox(r);
   r.paused = false;
-  r.heard = [];
+  caught(r);
   r.again = false;
   r.until = 0;
   r.abort?.abort();
