@@ -1,22 +1,23 @@
 import { makeGif } from "./reel.js";
 import { asking, closeAsk, focusAsk } from "./ask.js";
-import { askLine, askHtml, odd, freeLine } from "./asks.js";
+import { askLine, odd, freeLine } from "./asks.js";
 import { scoresHtml, shortScore, find as scoreOf } from "./scores.js";
 import * as lines from "./lines.js";
-import { testNote, goalNote, goalEvent, goalLine, goalBox, goalButton } from "./goal.js";
+import { goalLine, goalBox, goalButton, goalNote } from "./goal.js";
 import { listen } from "./report.js";
 import { accessHtml, needsHtml, shelfHtml } from "./shelf.js";
 import { bringHtml, pickRow, picksOf, broughtText } from "./bring.js";
 import { app, projectName, here, names, cloud, short, agentById, api, goalOf, token, raceNow, PAGE, inHere } from "./state.js";
-import { esc, left, doing, words, allControls, aria, pill, spentLine, controls, keyName, keyLinks, total, money, md, nick, tint, bubble, filesOf, ago, many, $, signs, span, thinks, isFree, planned, spentText, kilo, found, gbs, plain, src, since, long } from "./text.js";
+import { esc, left, doing, words, allControls, aria, pill, spentLine, controls, keyName, keyLinks, total, money, md, nick, ago, many, $, signs, span, thinks, isFree, planned, spentText, kilo, found, tint, bubble, filesOf, gbs, plain, src, since, long } from "./text.js";
 import { sheet, main, scrollEnd, toast, atEnd, drawSoon, say, later } from "./draw.js";
 import { keep, focusPage, focusTop, hold, giveBack, typing, tab } from "./focus.js";
 import { openSheet, closeSheet, showErr, label, showRequest, copy } from "./sheet.js";
-import { setting, boxBar, reportBtn, boxHtml } from "./box.js";
+import { reportBtn, boxHtml, setting, boxBar } from "./box.js";
 import { screenCtl, shown, screenState, screenNote, paintScreen, retryScreen, leaveFull } from "./screen.js";
 import { clip, fit, tray, ment, showMention, pickMention, hideMention, attach } from "./composer.js";
 import { demoOffer, granite, setup, paintDemo, fillStarter, loading } from "./demo.js";
-import { offerHtml, saidHtml, rulesHtml, showGuide, ruleSheet, rulesPage, loadRules, born, paintOffers, loadGuide, rulePart, fresh, takeOffer, sure } from "./pages/rules.js";
+import { saidHtml, rulesHtml, showGuide, offerHtml, ruleSheet, rulesPage, loadRules, born, paintOffers, loadGuide, rulePart, fresh, takeOffer, sure } from "./pages/rules.js";
+import { catchUp, eventHtml, verb, steps, missed } from "./events.js";
 
 const LOGS = 3000;
 
@@ -143,38 +144,6 @@ function taskSheet() {
     <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Task</button></div>
   </form>`);
-}
-
-// live view
-const verb = (name) => verbs[name] || (/^mcp_/.test(name) ? "tool" : name);
-const verbs = { list_files: "list", read_file: "read", search_files: "search", write_file: "write", edit_file: "edit", delete_file: "delete", run_command: "run", fetch_url: "fetch", web_search: "search", make_agent: "make", open_url: "open", send_message: "message", remember: "remember", forget: "forget", show_plan: "plan" };
-const results = { running: "running", waiting: "waiting on you", done: "done", failed: "failed", denied: "denied" };
-
-function eventHtml(e, me = agentById(app.live?.id)?.name || "") {
-  if (e.type === "thinking") {
-    const secs = e.end ? Math.max(1, Math.round((e.end - e.at) / 1000)) : 0;
-    return `<details class="ev-think ${e.end ? "" : "live"}" data-n="${e.n}"><summary>${e.cut ? "Stopped thinking" : e.end ? `Thought for ${secs}s` : "Thinking"}</summary><div class="body md">${md(e.text)}</div></details>`;
-  }
-  if (e.type === "text") return `<div class="ev-text md" data-n="${e.n}">${md(e.text)}</div>`;
-  if (e.type === "ask") return askHtml(e, nick(me));
-  if (e.type === "rule") return offerHtml(app.offers.find((o) => o.id === e.offer));
-  if (e.type === "tool") {
-    const r = e.try ? testNote(e) : e.status === "done" && e.note ? e.note : results[e.status] || e.status;
-    const wait = e.status === "running" && ["computer", "run_command"].includes(e.name) && app.settings.boxes ? `<div class="box-wait">${setting(app.box) ? boxBar(app.box) : ""}</div>` : "";
-    return `<details class="ev-tool ${e.status}" data-n="${e.n}"${e.try ? " data-test" : ""}${e.why || e.rule ? " open" : ""}><summary><span class="k">${esc(verb(e.name))}</span><span class="what mono">${odd(e.label)}</span><span class="r">${esc(r)}</span></summary>${e.output ? `<pre>${esc(e.output)}${e.rule ? `\n${esc(e.rule)}` : ""}</pre>` : ""}</details>${wait}`;
-  }
-  if (e.type === "msg") {
-    const mine = e.dir !== "out" && e.from === "user";
-    const by = e.dir === "out" ? me : e.from;
-    const to = e.dir === "out" ? e.to : e.to === "everyone" ? "everyone" : me;
-    return `<div class="ev-msg ${mine ? "mine" : e.dir === "out" ? "self" : ""}" data-n="${e.n}"><div class="who">${mine && e.debate ? "Debate" : mine ? `You${to === "everyone" ? " to everyone" : ""}${e.msg && !e.marks ? ` <button class="link edit" data-act="edit-msg" data-n="${e.n}" data-text="${esc(e.text)}">Edit</button>` : ""}` : `<b class="${tint(by)}">${esc(nick(by))}</b> to ${esc(nick(to))}`}</div>${e.marks ? lines.marksHtml(e.marks) : e.text ? bubble(e.text, `${e.agentId}:${e.n}`) : ""}${filesOf(e.files)}${e.test ? goalNote(e.test) : ""}</div>`;
-  }
-  if (e.type === "goal") return goalEvent(e);
-  if (e.type === "error") {
-    const wait = e.until > Date.now() ? `<div class="fix">Waiting ${left(e.until)}, then it tries again.${e.fix ? ` ${esc(e.fix)}` : ""}</div>` : e.fix ? `<div class="fix md">${md(e.fix)}</div>` : "";
-    return `<div class="ev-error" data-n="${e.n}"><b>${esc(e.text)}</b>${wait}${e.raw ? `<details><summary>Details</summary><pre>${esc(e.raw)}</pre></details>` : ""}${e.until > Date.now() ? "" : `<button class="btn small retry" data-act="retry">Retry</button>${e.odd ? ` <button class="btn small retry" data-report>Report a Problem</button>` : ""}`}</div>`;
-  }
-  return `<div class="ev-note" data-n="${e.n}">${esc(e.text)}</div>`;
 }
 
 function filesHtml(files, fresh = new Set()) {
@@ -526,14 +495,6 @@ function livePage(id) {
 }
 
 const ideas = ["Make a page called todo.html with a todo list I can use", "Find the 5 biggest files in my Downloads folder", "Read news.ycombinator.com and tell me the top 5 stories"];
-
-let missed = null;
-
-async function catchUp(get) {
-  const list = (missed = []);
-  const data = await get.finally(() => missed === list && (missed = null));
-  return [data, list];
-}
 
 async function loadLive(id) {
   const [data, late] = await catchUp(api("GET", `/api/agents/${id}`));
@@ -1054,8 +1015,6 @@ function paintCmp() {
   }
 }
 
-// debate
-const steps = ["thinking", "text", "tool"];
 const debateNow = () => here("debates").at(-1);
 const sideName = (d, i) => agentById(d.sides[i].id)?.name || d.sides[i].name;
 
