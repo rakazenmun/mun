@@ -56,7 +56,7 @@ test("a boxed command sees only its folder and has internet only while the switc
   assert.ok(box.used() >= mine.size);
 
   await box.remove("boxtest1");
-  const left = execFileSync("docker", ["ps", "-a", "--filter", "label=mun.agent=boxtest1", "--format", "{{.Names}}"]).toString().trim();
+  const left = execFileSync(process.env.MUN_BOX_ENGINE.split(" ")[0], ["ps", "-a", "--filter", "label=mun.agent=boxtest1", "--format", "{{.Names}}"]).toString().trim();
   assert.equal(left, "");
 });
 

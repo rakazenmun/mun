@@ -18,6 +18,7 @@ let starting = null;
 let stopper = null;
 let ticker = null;
 let step = "";
+let rootless = false;
 
 export const info = () => ({ ...state, on: on(), system: process.platform });
 export const on = () => store.settings().boxes === true;
@@ -81,6 +82,8 @@ function engine() {
   return bin ? [bin] : null;
 }
 
+const linux = process.platform === "linux";
+const selinux = linux && fs.existsSync("/sys/fs/selinux/enforce");
 const podman = () => (engine() || []).some((x) => /podman/.test(x));
 const docker = () => (engine() || []).some((x) => /docker$/.test(x));
 
@@ -144,6 +147,14 @@ function tidy(text) {
     return m ? m[1].replace(/\\n/g, " ").replace(/\\"/g, '"').replace(/\\\\/g, "\\") : l;
   }).join("\n");
 }
+
+const fixes = [
+  [/^no engine$/, "Install Podman or Docker, then press Try Again."],
+  [/permission denied.*docker/i, "Docker won't let you in. Run sudo usermod -aG docker $USER, restart the computer, then press Try Again. Podman works without this."],
+  [/docker (api|daemon)/i, "Docker isn't running. Run sudo systemctl start docker, then press Try Again."],
+  [/subuid/, "Podman has no user IDs to use. Run sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 $USER, then podman system migrate, then press Try Again."],
+];
+const fix = (text) => linux && fixes.find(([re]) => re.test(text))?.[1];
 
 const offline = (text) => /could not resolve|temporary failure resolving|no such host|network is unreachable|failed to fetch|dial tcp|i\/o timeout|tls handshake timeout/i.test(text);
 
@@ -239,7 +250,8 @@ export function ready() {
     step = "starting the box engine";
     if (!process.env.MUN_BOX_ENGINE && process.platform === "darwin") await startVm();
     else if (!process.env.MUN_BOX_ENGINE && process.platform === "win32") await startWsl();
-    else if (!engine()) throw new Error("Install Docker or Podman so mun can make boxes.");
+    else if (!engine()) throw new Error("no engine");
+    if (linux && docker()) rootless = /rootless/.test((await sh(["info", "-f", "{{.SecurityOptions}}"], { quiet: true })).out);
     const has = await sh(["image", "inspect", image()], { signal: guard() });
     if (has.stopped) throw new Error("stopped");
     if (has.code !== 0) {
@@ -251,7 +263,7 @@ export function ready() {
     watch();
   })()
     .catch((err) => {
-      const why = stopper?.signal.aborted ? "You cancelled the box setup." : err.name === "TimeoutError" || err.message === "stopped" ? `Boxes aren't ready. ${step} took over 30 minutes, so mun stopped it.` : `Boxes aren't ready. mun couldn't finish ${step}: ${err.message}`;
+      const why = stopper?.signal.aborted ? "You cancelled the box setup." : err.name === "TimeoutError" || err.message === "stopped" ? `Boxes aren't ready. ${step} took over 30 minutes, so mun stopped it.` : fix(err.message) ? `Boxes aren't ready. ${fix(err.message)}` : `Boxes aren't ready. mun couldn't finish ${step}: ${err.message}`;
       set({ status: "error", error: why, pct: null });
       throw new Error(why);
     })
@@ -301,14 +313,16 @@ function setup(folder) {
 }
 
 function name(agent, git = locked.get(agent.id)?.git ?? !!locks(agent.folder).length) {
-  const tag = crypto.createHash("sha1").update(`${agent.folder}|${mem()}|${online() ? "net" : "off"}|${agent.screen ? desk() + startDesk : image()}|${git ? "git" : "none"}`).digest("hex").slice(0, 6);
+  const tag = crypto.createHash("sha1").update(`${agent.folder}|${mem()}|${online() ? "net" : "off"}|${agent.screen ? desk() + startDesk : image()}|${git ? "git" : "none"}${rootless ? "|rootless" : ""}${selinux ? "|selinux" : ""}`).digest("hex").slice(0, 6);
   return `mun-${agent.id}-${tag}`;
 }
 
 function base(agent) {
   const args = ["--memory", `${mem()}m`, "-v", `${inside(agent.folder)}:/work`, ...(locked.get(agent.id).git ? locks(agent.folder) : []), "-w", "/work", "-e", "HOME=/work", "--label", `mun.agent=${agent.id}`, ...(online() ? [] : ["--network", "none"])];
-  if (process.platform === "linux" && docker()) args.push("--user", `${process.getuid()}:${process.getgid()}`);
-  if (process.platform === "linux" && podman() && process.getuid() !== 0) args.push("--userns=keep-id");
+  if (linux && docker() && !rootless) args.push("--user", `${process.getuid()}:${process.getgid()}`);
+  if (linux && podman() && process.getuid() !== 0) args.push("--userns=keep-id");
+  if (selinux) args.push("--security-opt", "label=disable");
+  if (podman()) args.push("--stop-timeout", "0");
   return args;
 }
 
@@ -359,6 +373,7 @@ async function start(agent) {
 
 // a crash leaves box commands running inside the box so mun restarts those boxes next time
 const busy = new Map();
+const again = new Map();
 
 function mark(n, by) {
   busy.set(n, (busy.get(n) || 0) + by);
@@ -368,10 +383,11 @@ function mark(n, by) {
 
 export async function run(agent, command, { signal, timeout = 120000 } = {}) {
   const n = await up(agent);
+  await again.get(n);
   mark(n, 1);
   let res;
   try {
-    res = await sh(["exec", "-w", "/work", n, "sh", "-c", command], { signal, timeout, on: () => spawn(engine()[0], [...engine().slice(1), "restart", "-t", "0", n]) });
+    res = await sh(["exec", "-w", "/work", n, "sh", "-c", command], { signal, timeout, on: () => again.set(n, sh(["restart", "-t", "0", n], { quiet: true })) });
   } finally {
     mark(n, -1);
   }
