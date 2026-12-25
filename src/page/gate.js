@@ -16,6 +16,7 @@ const self = /^(127\.|0\.0\.0\.0$|::1?$|::ffff:(127\.|7f|0\.0\.0\.0|0:0$))/;
 const isSelf = (name) => name === "localhost" || name.endsWith(".localhost") || (net.isIP(name) > 0 && self.test(name));
 
 export function spot(url) {
+  if (!URL.canParse(url)) return { key: url };
   const u = new URL(url);
   const name = plain(u.hostname);
   const secure = /^(https|wss):$/.test(u.protocol);
@@ -82,9 +83,13 @@ export async function gate({ ok, serve, box }) {
     if (!socket) return no();
     const headers = Object.fromEntries(Object.entries(req.headers).filter(([k]) => !k.startsWith("proxy-")));
     const out = http.request({ createConnection: () => socket, method: req.method, path: url.pathname + url.search, headers: { ...headers, connection: "close" } }, (got) => {
-      res.writeHead(got.statusCode, got.statusMessage, got.rawHeaders);
-      got.pipe(res);
       got.on("error", no);
+      try {
+        res.writeHead(got.statusCode, got.statusMessage, got.rawHeaders);
+      } catch {
+        return res.destroy();
+      }
+      got.pipe(res);
     });
     out.on("error", no);
     res.on("close", () => socket.destroy());

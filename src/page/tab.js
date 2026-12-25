@@ -6,9 +6,13 @@ const LONG = Number(process.env.MUN_PAGE_MS) || 8000;
 export const SLOW = LONG * 8;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function within(ms, work) {
+export function within(ms, work, asking = () => false) {
   let timer;
-  return Promise.race([work, new Promise((r) => (timer = setTimeout(r, ms, within)))]).finally(() => clearTimeout(timer));
+  const late = new Promise((done) => {
+    const go = () => (timer = setTimeout(() => (asking() ? go() : done(within)), ms));
+    go();
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
 const keys = { enter: ["Enter", 13, "\r"], tab: ["Tab", 9], escape: ["Escape", 27], esc: ["Escape", 27], backspace: ["Backspace", 8], delete: ["Delete", 46], space: [" ", 32, " "], up: ["ArrowUp", 38], down: ["ArrowDown", 40], left: ["ArrowLeft", 37], right: ["ArrowRight", 39], home: ["Home", 36], end: ["End", 35], pageup: ["PageUp", 33], pagedown: ["PageDown", 34] };
@@ -52,10 +56,12 @@ export class Tab {
 
   async send(method, params) {
     if (this.gone) throw new Error("The page crashed.");
-    const out = await within(this.new || method === "Page.navigate" ? SLOW : LONG, this.line.send(method, params));
+    const out = await within(this.new || method === "Page.navigate" ? SLOW : LONG, this.line.send(method, params), () => this.hold);
     if (out !== within) return out;
     if (this.new) throw new Error(`Nothing came back in ${SLOW / 1000} seconds.`);
     const spot = await this.where();
+    const page = [...this.busy.values()].find((r) => r.page && r.frame === this.frame)?.url || this.slow;
+    if (!spot && page) throw Object.assign(new Error(`${this.short(page)} didn't answer in ${Math.round(LONG / 1000)} seconds.`), { froze: true });
     throw Object.assign(new Error(`The page froze. Its code has been busy for ${Math.round(LONG / 1000)} seconds${spot ? ` in ${spot}` : ""}, so look for a loop that never ends.`), { froze: true });
   }
 
@@ -141,9 +147,14 @@ export class Tab {
     const s = this.scripts.get(scriptId);
     const data = /^data:application\/json[^,]*;base64,(.*)$/.exec(s?.map || "")?.[1];
     if (!data) return "";
-    s.lines ??= new SourceMap(JSON.parse(Buffer.from(data, "base64")));
-    const e = s.lines.findEntry(lineNumber, columnNumber);
-    if (!e.originalSource) return "";
+    let e;
+    try {
+      s.lines ??= new SourceMap(JSON.parse(Buffer.from(data, "base64")));
+      e = s.lines.findEntry(lineNumber, columnNumber);
+    } catch {
+      s.map = "";
+    }
+    if (typeof e?.originalSource !== "string") return "";
     const name = s.lines.payload.sources.length > 1 ? e.originalSource.replace(/^(webpack:\/\/[^/]*\/)?(\.{0,2}\/)*/, "") : this.short(s.url).replace(/^\//, "");
     return `${name}:${e.originalLine + 1}:${e.originalColumn + 1}`;
   }
@@ -164,7 +175,9 @@ export class Tab {
       if (err.froze || !/context|navigat/i.test(err.message)) throw err;
       this.world = null;
       await sleep(200);
-      return go();
+      return go().catch((err) => {
+        throw err.froze ? err : new Error("The page keeps loading itself again, so mun couldn't read it.");
+      });
     });
   }
 

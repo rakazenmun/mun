@@ -11,7 +11,9 @@ const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-gate-"))
 process.env.MUN_HOME = path.join(home, ".mun");
 
 const { gate, mine, spot } = await import("../src/page/gate.js");
+const { within } = await import("../src/page/tab.js");
 const { files, nearby } = await import("../src/page/files.js");
+const rules = await import("../src/rules.js");
 
 const site = http.createServer((req, res) => res.end(`${req.method} ${req.url} ${req.headers["proxy-authorization"] || "clean"}`));
 await new Promise((done) => site.listen(0, "127.0.0.1", done));
@@ -50,6 +52,33 @@ test("every way to write localhost is one place", () => {
   assert.equal(spot("https://example.com/x").key, "example.com");
   assert.equal(spot("wss://example.com:8443").key, "example.com:8443");
   assert.equal(spot("http://localhost.evil.com").own, false);
+});
+
+test("an address that can't be read is its own place", () => {
+  assert.deepEqual(spot("http://%zz/"), { key: "http://%zz/" });
+});
+
+test("a rule about localhost holds however the address is written", () => {
+  rules.add({ how: "never", text: "Use the live server", kind: "site", target: "localhost:3000" });
+  const hit = (url) => rules.hit({ id: "a", folder: home }, { name: "fetch_url", input: { url } })?.how;
+  for (const h of ["localhost", "127.0.0.1", "[::1]", "0.0.0.0", "2130706433"]) assert.equal(hit(`http://${h}:3000/x`), "never", h);
+  assert.equal(hit("http://127.0.0.1:3001/"), undefined);
+});
+
+test("a server's broken answer doesn't take mun down", async () => {
+  for (const head of ["HTTP/1.1 000 Zero", "HTTP/1.1 099 Low", "HTTP/1.1 200 OK\r\nTrailer: X\r\nContent-Length: 2"]) {
+    const bad = net.createServer((s) => s.once("data", () => s.end(`${head}\r\n\r\nhi`)).on("error", () => {}));
+    await new Promise((done) => bad.listen(0, "127.0.0.1", done));
+    ok.add(`localhost:${bad.address().port}`);
+    await assert.rejects(get(`http://localhost:${bad.address().port}/`), { code: "ECONNRESET" }, head);
+    bad.close();
+  }
+});
+
+test("time spent waiting for the user's OK doesn't count as a frozen page", async () => {
+  const late = () => new Promise((done) => setTimeout(done, 300, "here"));
+  assert.equal(await within(50, late()), within);
+  assert.equal(await within(50, late(), () => true), "here");
 });
 
 test("nothing gets through without the password or an OK", async () => {

@@ -48,7 +48,7 @@ export async function windowFor({ port, id }) {
   await wc.debugger.sendCommand("Page.addScriptToEvaluateOnNewDocument", { source: fixes });
   wc.debugger.on("message", (ev, method, params) => tell(method, params));
   return {
-    send: (method, params) => wc.debugger.sendCommand(method, params),
+    send: async (method, params) => wc.debugger.sendCommand(method, params),
     on: (fn) => ears.push(fn),
     close: () => win.isDestroyed() || win.destroy(),
   };
