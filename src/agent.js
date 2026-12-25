@@ -30,6 +30,7 @@ import { shut as closePage } from "./page/view.js";
 import { safe, LINES, events, past, lines, keep } from "./agent/disk.js";
 import { runners, persist, addEvent, members, pid, isLocal, lead, saveInbox, log, MAX_HOP, setStatus, saveHistory, payer, sendAll, summary, updateEvent, due, gone, spenders, onWake } from "./agent/runners.js";
 import { blank, over, turn, count, bill, block, sizes, helper, land, unblock, add } from "./agent/spend.js";
+import { hold, held } from "./agent/limits.js";
 
 export { get, crew, summary, all, addEvent, updateEvent, log, wake } from "./agent/runners.js";
 export { projectSpent, unblock } from "./agent/spend.js";
@@ -40,10 +41,8 @@ const MAX_SAME = 5;
 const AGAIN = (process.env.MUN_RETRY_SECONDS || "5,20,60").split(",").map(Number);
 const OFFLINE = Number(process.env.MUN_OFFLINE_SECONDS || 60) * 1000;
 const NIGHT = Number(process.env.MUN_OFFLINE_HOURS || 12) * 36e5;
-const LOOK = Number(process.env.MUN_LOOK_MS) || 30000;
 const MAX_TALK = 12;
 const levels = ["off", "low", "medium", "high"];
-const holds = new Map();
 const talk = {};
 const hooks = [];
 const untold = () => ({ dirs: [], files: {} });
@@ -129,30 +128,6 @@ export function readLog(id) {
   const r = runners.get(id);
   const file = path.join(r.dir, "log.jsonl");
   return { file, log: lines(file, 1000) };
-}
-
-function held(key, model) {
-  const at = holds.get(`${key.id}/${model}`) || 0;
-  return at > Date.now() ? at : 0;
-}
-
-function hold(key, model, until) {
-  const id = `${key.id}/${model}`;
-  if (holds.get(id) >= until) return;
-  holds.set(id, until);
-  const wait = () => setTimeout(check, Math.min(until - Date.now(), LOOK)).unref();
-  const check = () => {
-    if (holds.get(id) !== until) return;
-    if (until > Date.now()) return wait();
-    holds.delete(id);
-    for (const r of runners.values()) {
-      if (!r.until || r.data.keyId !== key.id || r.data.model !== model) continue;
-      r.until = 0;
-      addEvent(r, { type: "note", text: "The limit has reset, so it's trying again." });
-      wake(r);
-    }
-  };
-  wait();
 }
 
 const shared = new Set(["make_agent", "list_tasks", "add_task", "update_task", "remember", "forget", "offer_rule"]);
