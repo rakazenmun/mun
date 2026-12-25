@@ -48,3 +48,12 @@ test("a pipe in the folder doesn't hang mun", { skip: process.platform === "win3
   const code = `import { pointed } from ${JSON.stringify(new URL("../src/frames.js", import.meta.url).href)}; process.stdout.write("[" + pointed(${JSON.stringify(folder)}, "at pipe.js:1") + "]");`;
   assert.equal(String(spawnSync(process.execPath, ["--input-type=module", "-e", code], { timeout: 10000 }).stdout), "[]");
 });
+
+test("a folder that holds mun's own files never shows lines from them", () => {
+  const near = fs.realpathSync(process.env.MUN_HOME);
+  fs.writeFileSync(path.join(near, "chat.json"), "private\n");
+  fs.mkdirSync(path.join(near, "worktrees", "a"), { recursive: true });
+  fs.writeFileSync(path.join(near, "worktrees", "a", "b.js"), "mine\n");
+  assert.equal(pointed(path.dirname(near), `${path.join(near, "chat.json")}:1`), "");
+  assert.equal(pointed(path.join(near, "worktrees", "a"), "b.js:1"), "b.js\n1: mine\n2: ");
+});
