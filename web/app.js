@@ -1,4 +1,3 @@
-import { makeGif } from "./reel.js";
 import { asking, closeAsk, focusAsk } from "./ask.js";
 import { askLine, odd, freeLine } from "./asks.js";
 import { scoresHtml, shortScore, find as scoreOf } from "./scores.js";
@@ -9,9 +8,9 @@ import { accessHtml, needsHtml, shelfHtml } from "./shelf.js";
 import { bringHtml, pickRow, picksOf, broughtText } from "./bring.js";
 import { app, projectName, here, names, cloud, short, api, agentById, raceNow, token, PAGE, inHere } from "./state.js";
 import { esc, left, doing, words, allControls, aria, pill, spentLine, controls, keyName, keyLinks, $, ago, bubble, tint, md, isFree, planned, spentText, span, kilo, signs, many, filesOf, money, gbs, plain, total, nick, thinks, found, src, since, long } from "./text.js";
-import { sheet, toast, main, scrollEnd, drawSoon, atEnd, say, later } from "./draw.js";
+import { sheet, main, scrollEnd, drawSoon, atEnd, say, toast, later } from "./draw.js";
 import { keep, focusPage, focusTop, hold, giveBack, typing, tab } from "./focus.js";
-import { openSheet, showErr, closeSheet, label, showRequest, copy } from "./sheet.js";
+import { openSheet, closeSheet, showErr, label, showRequest, copy } from "./sheet.js";
 import { reportBtn, boxHtml, setting, boxBar } from "./box.js";
 import { shown, screenState, paintScreen, screenCtl, screenNote, retryScreen, leaveFull } from "./screen.js";
 import { fit, tray, ment, showMention, pickMention, hideMention, attach } from "./composer.js";
@@ -28,7 +27,8 @@ import { showSpend, callsSheet } from "./sheets/spend.js";
 import { offersHere, chatHtml, chatPage, paintBusy, paintCmp, cmpHtml, showChat, showOlder } from "./pages/chat.js";
 import { livePage, loadLive, paintGoal, feedLive, refreshFiles, notesHtml, untilRow } from "./pages/agent.js";
 import { logPage, loadLog, logHtml, showLog } from "./pages/log.js";
-import { runOptions, stopPlay, replayPage, loadReplay, showStep, showRun } from "./pages/replay.js";
+import { stopPlay, replayPage, loadReplay, showStep, showRun } from "./pages/replay.js";
+import { shareSheet, gifSheet, sharePreview, gifPreview } from "./sheets/share.js";
 
 const LOGS = 3000;
 
@@ -131,92 +131,6 @@ function issueForm(p, was) {
   const go = $(".btn.blue", sheet);
   go.disabled = true;
   setTimeout(() => (go.disabled = false), 500);
-}
-
-// share
-async function shareSheet(id, run, debate = false) {
-  const { runs } = debate ? { runs: [] } : await api("GET", `/api/agents/${id}/runs`);
-  if (!debate && !runs.length) return toast("Nothing to share yet");
-  app.share = { id, n: 0, debate };
-  openSheet(`<h2>${debate ? "Share the Debate" : "Share a Run"}</h2><p>One HTML file anyone can open. Keys and paths outside the folder are taken out.</p>
-  <form data-form="share">
-    ${debate ? "" : `<label>Run</label><select name="run">${runOptions(runs)}<option value="all">All recent runs</option></select>`}
-    <label class="check"><input type="checkbox" name="thinking" checked>Thinking</label>
-    <label class="check"><input type="checkbox" name="output" checked>Tool output</label>
-    <label>Preview</label><iframe class="share-view" sandbox title="Preview"></iframe>
-    <div class="hint share-hid"></div>
-    <div class="err" role="alert" hidden></div>
-    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue" disabled>Save</button></div>
-  </form>`);
-  if (!debate) $('select[name="run"]', sheet).value = String(run ?? runs.length - 1);
-  sharePreview();
-}
-
-async function sharePreview() {
-  const form = $('form[data-form="share"]', sheet);
-  if (!form) return;
-  const n = ++app.share.n;
-  const save = $("button.blue", form);
-  save.disabled = true;
-  const run = form.elements.run?.value;
-  const opts = { thinking: form.elements.thinking.checked, output: form.elements.output.checked };
-  const out = app.share.debate ? await api("POST", `/api/debates/${app.share.id}/share`, opts) : await api("POST", `/api/agents/${app.share.id}/share`, { run: run === "all" ? "all" : Number(run), ...opts });
-  if (n !== app.share.n || !form.isConnected) return;
-  app.share.out = out;
-  $(".share-view", form).srcdoc = out.html;
-  const { keys, paths } = out.hidden;
-  const parts = [keys && `${keys} ${keys === 1 ? "key" : "keys"}`, paths && `${paths} ${paths === 1 ? "path" : "paths"}`].filter(Boolean);
-  $(".share-hid", form).textContent = parts.length ? `Taken out: ${parts.join(", ")}` : "";
-  save.disabled = false;
-}
-
-// gif
-async function gifSheet(id, run) {
-  const { runs } = await api("GET", `/api/agents/${id}/runs`);
-  if (!runs.length) return toast("Nothing to share yet");
-  app.gif = { id, n: 0 };
-  openSheet(`<h2>Save as GIF</h2>
-  <form data-form="gif">
-    <label>Run</label><select name="run">${runOptions(runs)}</select>
-    <label>Size</label><select name="size"><option value="tall">720 × 900</option><option value="square">720 × 720</option><option value="wide">960 × 540</option></select>
-    <label class="check"><input type="checkbox" name="thinking" checked>Thinking</label>
-    <label class="check"><input type="checkbox" name="output">Tool output</label>
-    <label>Preview</label><div class="gif-view"><img alt="" hidden><span class="muted"></span></div>
-    <div class="hint gif-hid"></div>
-    <div class="err" role="alert" hidden></div>
-    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue" disabled>Save</button></div>
-  </form>`);
-  $('select[name="run"]', sheet).value = String(run ?? runs.length - 1);
-  gifPreview().catch((e) => showErr(e.message));
-}
-
-async function gifPreview() {
-  const form = $('form[data-form="gif"]', sheet);
-  if (!form) return;
-  const n = ++app.gif.n;
-  const stale = () => n !== app.gif.n || !form.isConnected;
-  const save = $("button.blue", form);
-  const img = $(".gif-view img", form);
-  const line = $(".gif-view span", form);
-  save.disabled = true;
-  img.hidden = true;
-  line.textContent = "Making…";
-  $(".gif-hid", form).textContent = "";
-  const out = await api("POST", `/api/agents/${app.gif.id}/reel`, { run: Number(form.elements.run.value), thinking: form.elements.thinking.checked, output: form.elements.output.checked });
-  if (stale()) return;
-  const blob = await makeGif(out, { size: form.elements.size.value, stop: stale }, (p) => !stale() && (line.textContent = `Making… ${Math.round(p * 100)}%`));
-  if (!blob || stale()) return;
-  if (app.gif.url) URL.revokeObjectURL(app.gif.url);
-  app.gif.url = URL.createObjectURL(blob);
-  app.gif.out = out;
-  img.src = app.gif.url;
-  img.hidden = false;
-  line.textContent = "";
-  const { keys, paths } = out.hidden;
-  const parts = [keys && `${keys} ${keys === 1 ? "key" : "keys"}`, paths && `${paths} ${paths === 1 ? "path" : "paths"}`].filter(Boolean);
-  const mb = `${(blob.size / 1048576).toFixed(1)} MB`;
-  $(".gif-hid", form).textContent = parts.length ? `${mb} · Taken out: ${parts.join(", ")}` : mb;
-  save.disabled = false;
 }
 
 function trim(list, box) {
