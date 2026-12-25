@@ -219,10 +219,10 @@ function open(data) {
   const text = data.toString("utf8");
   if (isUtf8(data)) return { text, back: (s) => Buffer.from(s) };
   if (/[^\0-\x7f\ufffd]/.test(text)) return { text };
-  return { text: Array.from(data, (b) => west[b]).join(""), back: old };
+  return { text: Array.from(data, (b) => west[b]).join(""), back: western };
 }
 
-function old(text) {
+function western(text) {
   const odd = [...new Set(text)].filter((c) => !bytes.has(c));
   if (odd.length) throw new Error(`This file is in an old Windows encoding that has no ${odd.slice(0, 5).join(" ")}. Write it without ${odd.length > 1 ? "those characters" : "that character"}.`);
   return Buffer.from(Array.from(text, (c) => bytes.get(c)));
@@ -719,14 +719,16 @@ export async function runTool(agent, name, input, ctx) {
     const { text, back } = open(grab(spot));
     if (!back) throw new Error(`Some of ${spot.show} isn't text, and edit_file would break that part. Change it with a command instead.`);
     if (!input.old) throw new Error("old is empty. Copy the exact text to replace from the file.");
-    const hits = text.split(input.old).length - 1;
-    if (!hits) throw new Error(`Couldn't find old in ${spot.show}. ${near(text, input.old)}`);
+    const crlf = text.includes("\r\n") && !/(?<!\r)\n/.test(text);
+    const [old, now] = [input.old, input.new].map((s) => (crlf ? s.replace(/\r?\n/g, "\r\n") : s));
+    const hits = text.split(old).length - 1;
+    if (!hits) throw new Error(`Couldn't find old in ${spot.show}. ${near(text, old)}`);
     if (hits > 1 && !input.all) throw new Error(`old appears ${hits} times in ${spot.show}. Add nearby lines so it appears once, or set all to true.`);
-    const next = back(input.all ? text.split(input.old).join(input.new) : text.replace(input.old, () => input.new));
+    const next = back(input.all ? text.split(old).join(now) : text.replace(old, () => now));
     const done = track(agent, "edit_file", spot.show, spot.full, spot.show);
     put(spot, next);
     done();
-    const line = text.slice(0, text.indexOf(input.old)).split("\n").length;
+    const line = text.slice(0, text.indexOf(old)).split("\n").length;
     return { output: `Changed ${hits > 1 ? `${hits} places in ${spot.show}` : `1 place in ${spot.show}, line ${line}`}.`, label: spot.show, note: `edit · ${hits > 1 ? `${hits} places` : "1 place"}`, files: true };
   }
 
