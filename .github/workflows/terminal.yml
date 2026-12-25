@@ -1,0 +1,46 @@
+name: terminal
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "bin/**"
+      - "build/**"
+      - "src/term/**"
+      - "test/term*"
+      - "test/term/**"
+      - "test/in-terminal.py"
+      - "test/windows/console.ps1"
+      - ".github/workflows/terminal.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terminal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  terminal:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: git config --global user.name ci && git config --global user.email ci@localhost
+      - run: node --test --test-concurrency=2 test/term.test.js test/term-ask.test.js test/term-issue.test.js test/term-install.test.js
+      - run: npx electron-builder --dir
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+      - run: node --test test/term/packed.e2e.js
+        env:
+          MUN_PACKED: 1
