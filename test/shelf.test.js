@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { mockServer } from "./mock.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-shelf-"));
+const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-shelf-")));
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "mun-shelf-repo-"));
 const repo = "https://github.com/ann/tools";
 const real = JSON.parse(fs.readFileSync(path.join(root, "plugins", "list.json"), "utf8")).plugins;
