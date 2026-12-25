@@ -117,7 +117,6 @@ test.before(async () => {
   env.PATH = process.env.PATH.split(path.delimiter).filter((d) => !["claude", "codex", "claude.cmd", "codex.cmd", "claude.exe"].some((f) => fs.existsSync(path.join(d, f)))).join(path.delimiter);
   for (const k of ["MUN_CLAUDE_BIN", "MUN_CODEX_BIN", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME", "NODE_TEST_CONTEXT", "MUN_HOME"]) delete env[k];
   Object.assign(env, { MUN_ANTHROPIC_URL: mock.url, MUN_CHATGPT_AUTH: mock.url, MUN_CHATGPT_URL: `${mock.url}/cg`, MUN_OLLAMA_HOST: mock.url, MUN_OPENROUTER_URL: `${chats.url}/openrouter/api/v1`, MUN_GITHUB_API: gh.api, MUN_GITHUB_GIT: gh.git, MUN_GH_BIN: "", MUN_RELEASES_URL: "http://127.0.0.1:9", MUN_PLUGINS_URL: "http://127.0.0.1:9" });
-  put(user, { ".zprofile": `export PATH=${JSON.stringify(env.PATH)}\n` });
   await open();
   eye = looker(it);
 });
