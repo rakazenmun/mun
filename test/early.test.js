@@ -75,6 +75,16 @@ test("a test that already passes says so", async () => {
   assert.match(sent("Bo")[1], /`node check\.js` passes on the folder as it was before you started/);
 });
 
+test("the lines it points at never show a key you saved in mun", async () => {
+  const a = await agent("Kay", { "check.js": check.replace("console", `const key = "sk-ant-test-early-112233";\nconsole`) });
+  mock.queue.by.Kay = [look, say("ok"), say("ok"), say("ok")];
+  await api("POST", `/api/agents/${a.id}/goal`, { text: "Fix it", command: "node check.js", tries: 1 });
+  await over(a.id);
+  const all = sent("Kay").join("");
+  assert.match(all, /const key = .{0,8}\[key hidden\]/);
+  assert.doesNotMatch(all, /test-early-112233/);
+});
+
 test("a slow test doesn't hold the agent up", async () => {
   const a = await agent("Cy", { "check.js": "if (!require('fs').existsSync('a.txt')) setTimeout(() => {}, 20000);\n" });
   mock.queue.by.Cy = [write("a.txt", "x"), say("ok")];

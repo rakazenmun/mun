@@ -5,7 +5,7 @@ import * as store from "./store.js";
 import * as rules from "./rules.js";
 import * as broker from "./broker.js";
 import * as undo from "./undo.js";
-import { send } from "./bus.js";
+import { clean, send } from "./bus.js";
 import { diff } from "./diff.js";
 import { named, quote } from "./trigger.js";
 import { resolve, grab, folded } from "./tools.js";
@@ -74,7 +74,7 @@ function read(base, dir, show, shut) {
       continue;
     }
     if (data.includes(0)) continue;
-    const raw = data.toString("utf8", 0, BYTES);
+    const raw = clean(data.toString("utf8", 0, BYTES));
     const all = tidy(raw);
     if (!all) continue;
     const text = cut(all);

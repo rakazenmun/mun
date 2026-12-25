@@ -4,7 +4,7 @@ import * as store from "./store.js";
 import * as agents from "./agent.js";
 import * as undo from "./undo.js";
 import * as debate from "./debate.js";
-import { bus, send as tell } from "./bus.js";
+import { bus, clean, send as tell } from "./bus.js";
 import { named, bare, quote } from "./trigger.js";
 
 export const MOST = 200;
@@ -212,7 +212,7 @@ function code(rows, by, shown, file) {
   const part = rows.slice(Math.max(0, on - NEAR), end + 1 + NEAR).filter((r) => r.on || !shown.has(`${file}\n${r.t} ${r.a} ${r.b}`));
   for (const r of part) shown.add(`${file}\n${r.t} ${r.a} ${r.b}`);
   const wide = Math.max(...part.map((r) => String((r.b ?? 0) + by).length));
-  const out = part.map((r) => `${(r.t === "-" ? "" : String(r.b + by)).padStart(wide)} ${r.t} ${bare(r.text).slice(0, WIDE)}${r.text.length > WIDE ? "…" : ""}`.trimEnd());
+  const out = part.map((r) => `${(r.t === "-" ? "" : String(r.b + by)).padStart(wide)} ${r.t} ${bare(clean(r.text)).slice(0, WIDE)}${r.text.length > WIDE ? "…" : ""}`.trimEnd());
   if (out.length > TALL) out.splice(TALL - 10, out.length - TALL, `(${many(out.length - TALL, "line")} left out here)`);
   return quote(out.join("\n"));
 }

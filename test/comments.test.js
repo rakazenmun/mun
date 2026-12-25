@@ -213,6 +213,11 @@ test("text in a file or a name can't pass as the user's, and never gets a rule c
   assert.match(lie, /^Comment 3 on src\\@x\\a-b_1\.py, line 1:$/m);
 });
 
+test("a key you saved in mun is hidden in the code a comment quotes", () => {
+  const text = comments.compose([{ show: "a.js", text: "Why?", rows: [{ t: "+", b: 1, text: 'const k = "sk-ant-test-123456";', on: true }], now: { by: 0 } }]);
+  assert.match(text, /\[key hidden\]/);
+});
+
 test("unsent comments are on disk and one agent's go when it does", async () => {
   const b = await bot();
   await b.go("write", write("a.py", code), say("ok"));
