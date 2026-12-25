@@ -1,0 +1,44 @@
+name: mac install
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Casks/**"
+      - ".github/workflows/mac-install.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  homebrew:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install from the tap
+        run: |
+          brew update
+          brew tap rakazenmun/mun https://github.com/rakazenmun/mun
+          brew info --cask mun
+          brew install --cask mun
+      - name: Check the install
+        run: |
+          want=$(sed -n 's/^  version "\(.*\)"/\1/p' Casks/mun.rb)
+          got=$(defaults read /Applications/mun.app/Contents/Info CFBundleShortVersionString)
+          echo "want $want, got $got"
+          [ "$got" = "$want" ]
+          brew livecheck --cask mun
+          xattr -dr com.apple.quarantine /Applications/mun.app
+          /Applications/mun.app/Contents/MacOS/mun &
+          sleep 20
+          kill $!
+      - name: Uninstall
+        run: |
+          brew uninstall --cask mun
+          [ ! -d /Applications/mun.app ]
