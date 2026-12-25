@@ -235,6 +235,13 @@ test("every tool of a server shows up, on every page of its list", async () => {
   assert.equal(servers.find((s) => s.name === "Pages").tools.length, 5);
 });
 
+test("a list of tools that never ends still connects", async () => {
+  const { servers } = await api("POST", "/api/mcp", { name: "Endless", where: many, env: "ENDLESS=1" });
+  const mine = servers.find((s) => s.name === "Endless");
+  assert.deepEqual([mine.status, mine.tools.length], ["on", 2]);
+  await api("DELETE", `/api/mcp/${mine.id}`);
+});
+
 test("tools whose names get cut or cleaned to the same thing stay apart", async () => {
   const { id } = mcp.list().find((s) => s.name === "Pages");
   const tools = mcp.toolsFor([id]);

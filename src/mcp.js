@@ -169,12 +169,11 @@ export async function connect(s, again) {
       await client.connect(new StdioClientTransport({ command, args, cwd: s.cwd, env: { ...env, ...s.env }, stderr: "ignore" }), { timeout: wait() });
     }
     const tools = [];
-    let cursor;
+    let page = {};
     do {
-      const page = await client.listTools(cursor && { cursor }, { timeout: wait() });
+      page = await client.listTools(page.nextCursor && { cursor: page.nextCursor }, { timeout: wait() });
       tools.push(...page.tools);
-      cursor = page.nextCursor;
-    } while (cursor && tools.length < 1000);
+    } while (page.nextCursor && page.tools.length && tools.length < 1000 && !off());
     if (off()) return await client.close();
     const at = Date.now();
     live.set(s.id, { status: "on", client, tools });
