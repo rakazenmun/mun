@@ -4,7 +4,7 @@ import * as store from "./store.js";
 import * as broker from "./broker.js";
 import * as asks from "./asks.js";
 import { send, clean } from "./bus.js";
-import { tools, fit, runTool, pack, endLeft, host, asks as asksItself } from "./tools.js";
+import { tools, fit, hasLong, runTool, pack, endLeft, host, asks as asksItself } from "./tools.js";
 import * as rules from "./rules.js";
 import { provider, chats } from "./providers/index.js";
 import * as plugins from "./plugins.js";
@@ -485,7 +485,7 @@ const hasBoard = (r) => members(pid(r)).length > 1 || store.listTasks().some((t)
 
 function toolsFor(r) {
   const names = r.data.race ? ["user"] : ["user", "everyone", ...members(pid(r)).filter((x) => x !== r).map((x) => x.data.name)];
-  return fit(tools, isLocal(r))
+  return fit(tools, isLocal(r), r.long)
     .filter((t) => t.name !== "computer" || (r.data.screen && box.on()))
     .filter((t) => t.name !== "show_plan" || r.data.plan)
     .filter((t) => (r.data.race ? !shared.has(t.name) : t.name !== "make_agent" || lead(pid(r)) === r))
@@ -1416,6 +1416,7 @@ export async function wake(r) {
   r.spend.runs.push(r.run);
   if (r.spend.runs.length > 50) r.spend.runs.splice(0, r.spend.runs.length - 50);
   r.running = true;
+  r.long = isLocal(r) && hasLong(r.data.folder);
   safe(() => fs.writeFileSync(path.join(r.dir, "working"), ""));
   r.room = false;
   const feed = r.events;
@@ -1456,7 +1457,7 @@ export async function wake(r) {
 
   const ctx = {
     signal,
-    local: isLocal(r),
+    local: isLocal(r) && !r.long,
     get shut() {
       return rules.shut(r.data);
     },

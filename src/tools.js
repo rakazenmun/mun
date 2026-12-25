@@ -130,7 +130,10 @@ const short = {
   update_task: { description: "Move a task on the board." },
 };
 
-export const fit = (list, local) => list.filter((t) => !local || t.name !== "search_files").map((t) => (local || !short[t.name] ? t : { ...t, ...short[t.name] }));
+// a local model read the first 60,000 characters of a long file and had no way to the rest
+const forLong = ["list_files", "read_file"];
+
+export const fit = (list, local, long) => list.filter((t) => !local || long || t.name !== "search_files").map((t) => ((local && !(long && forLong.includes(t.name))) || !short[t.name] ? t : { ...t, ...short[t.name] }));
 
 const needed = Object.fromEntries(tools.map((t) => [t.name, (t.params.required || []).filter((k) => t.params.properties[k].type === "string")]));
 
@@ -294,6 +297,39 @@ export function part(text, from, to) {
   const shown = body.length > most ? `${body.slice(0, most)}\n[cut, ${body.length - most} more characters in this line]` : body;
   if (a === 1 && end === lines.length) return shown;
   return `[lines ${a} to ${end} of ${lines.length}${end < b ? ". Find the rest with search_files, or read more with from and to" : ""}]\n${shown}`;
+}
+
+export function hasLong(folder) {
+  const dirs = [real(folder)];
+  for (let n = 0; dirs.length && n < 5000; ) {
+    const dir = dirs.shift();
+    let items = [];
+    try {
+      items = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {}
+    for (const it of items) {
+      n++;
+      const full = path.join(dir, it.name);
+      if (it.isDirectory() && !heavy.has(it.name) && !built.has(it.name)) dirs.push(full);
+      else if (it.isFile() && !noise.test(it.name) && isLong(full)) return true;
+    }
+  }
+  return false;
+}
+
+function isLong(file) {
+  const size = fs.lstatSync(file, { throwIfNoEntry: false })?.size || 0;
+  if (size <= LIMIT || size > 2e6 || docs.isDoc(file)) return false;
+  let fd;
+  try {
+    fd = fs.openSync(file, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+    const data = Buffer.alloc(8000);
+    return !data.subarray(0, fs.readSync(fd, data, 0, 8000, 0)).includes(0);
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
 }
 
 // search
