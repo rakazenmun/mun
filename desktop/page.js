@@ -14,6 +14,7 @@ export async function windowFor({ port, id }) {
   ses.setPermissionRequestHandler((wc, what, done) => done(false));
   ses.setPermissionCheckHandler(() => false);
   ses.setDevicePermissionHandler(() => false);
+  ses.allowNTLMCredentialsForDomains("_");
   await ses.setProxy({ proxyRules: `http://127.0.0.1:${port}`, proxyBypassRules: "<-loopback>" });
   const win = new BrowserWindow({
     show: false,
@@ -31,6 +32,10 @@ export async function windowFor({ port, id }) {
   wc.setWindowOpenHandler(({ url }) => {
     tell("mun.popup", { url });
     return { action: "deny" };
+  });
+  wc.on("select-client-certificate", (ev, url, list, done) => {
+    ev.preventDefault();
+    done(null);
   });
   const download = (ev, item) => {
     ev.preventDefault();

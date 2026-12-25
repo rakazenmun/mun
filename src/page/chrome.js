@@ -35,6 +35,7 @@ const flags = [
   "--disable-renderer-backgrounding",
   "--block-new-web-contents",
   "--deny-permission-prompts",
+  "--auth-server-allowlist=_",
   "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
   "--blink-settings=dnsPrefetchingEnabled=false",
   "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",

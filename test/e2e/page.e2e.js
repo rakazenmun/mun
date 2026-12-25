@@ -11,6 +11,7 @@ const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-page-
 const shots = process.env.MUN_E2E_SHOTS;
 const errors = [];
 const hits = [];
+const who = [];
 let mock;
 let site;
 let at;
@@ -78,6 +79,7 @@ async function begin() {
 test.before(async () => {
   site = http.createServer((req, res) => {
     hits.push(req.url);
+    if (req.url.startsWith("/who")) return who.push(req.headers.authorization), res.writeHead(401, { "www-authenticate": req.url.slice(5) }).end("Who are you?");
     res.writeHead(200, { "content-type": "text/html" }).end("<h1>Other site</h1>");
   });
   await new Promise((done) => site.listen(0, "127.0.0.1", done));
@@ -142,6 +144,26 @@ navigator.geolocation.getCurrentPosition(() => console.log("knows where"), () =>
   assert.match(out, /Kept from loading:\n> localhost:\d+: the user said no/);
   assert.match(out, /> no place/);
   assert.deepEqual(hits, []);
+});
+
+test("a site never learns who you are from your computer's own sign-in or certificates", async () => {
+  const { id } = await make("Di", { "index.html": html("<p>Mine</p>") });
+  mock.queue.by.Di = [view({ page: `${at}/who?NTLM` }), view({ page: `${at}/who?Negotiate` }), [{ text: "Done." }]];
+  await call("POST", "/api/chat", { to: "Di", text: "Check the page" });
+  await page.evaluate((h) => (location.hash = h), `#/agent/${id}`);
+  const card = page.frameLocator("#ask").locator(".sheet");
+  await card.locator("h2", { hasText: "Di wants to reach" }).waitFor();
+  await card.getByText("Allow Once", { exact: true }).click();
+  const out = await wait("Di", 2);
+  assert.match(out[0], /Who are you\?/);
+  assert.deepEqual(who.filter(Boolean), []);
+  const picked = await app.evaluate(({ BrowserWindow }) => {
+    const { webContents } = BrowserWindow.getAllWindows().find((w) => !w.isVisible());
+    const got = [];
+    webContents.emit("select-client-certificate", { preventDefault: () => got.push("stopped") }, "https://a.test", [{}], (c) => got.push(c));
+    return got;
+  });
+  assert.deepEqual(picked, ["stopped", null]);
 });
 
 test("an agent can't open mun, and a stuck page ends without taking mun down", async () => {
