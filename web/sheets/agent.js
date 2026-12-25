@@ -89,15 +89,17 @@ export async function loadModels(keyId) {
   const input = $('input[name="model"]', sheet);
   if (!list) return;
   const key = app.keys.find((k) => k.id === keyId);
+  const stale = () => $("#models", sheet) !== list || input.form.elements.keyId.value !== keyId;
   list.innerHTML = (starters[key.provider] || []).map((m) => `<option value="${m}">`).join("");
   try {
     const { models, best } = await api("GET", `/api/keys/${keyId}/models`);
-    if ($("#models", sheet) !== list) return;
+    if (stale()) return;
     if (best && !input.value) input.value = best;
     list.innerHTML = models.map((m) => `<option value="${esc(m)}">`).join("");
     input.placeholder = models.length ? "Pick or type a model" : key.local ? "None yet, get one in Local Models" : "Type a model name";
     paintScore();
   } catch (err) {
+    if (stale()) return;
     input.placeholder = "Type a model name";
     showErr(`Couldn't load models: ${err.message}`);
   }

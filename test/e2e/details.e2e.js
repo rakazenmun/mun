@@ -98,6 +98,31 @@ test("a slow upload that fails leaves the files on the next page alone", async (
   await page.unroute("**/api/uploads");
 });
 
+test("models from the key picked last are the ones listed", async () => {
+  await go("#/agents");
+  await page.route("**/api/keys/local/models", async (r) => {
+    await new Promise((done) => setTimeout(done, 1500));
+    await r.fulfill({ json: { models: ["slow-one"], best: "slow-one" } });
+  });
+  await page.locator('[data-act="add-agent"]').first().click();
+  const key = page.locator('form[data-form="agent"] select[name="keyId"]');
+  await key.selectOption("local");
+  await key.selectOption("test");
+  const list = page.locator("#models option");
+  await page.waitForFunction(() => document.querySelector("#models option")?.value === "mun-test");
+  await page.waitForTimeout(2000);
+  assert.deepEqual(await list.evaluateAll((all) => all.map((o) => o.value)), ["mun-test"]);
+  assert.equal(await page.locator('form[data-form="agent"] input[name="model"]').inputValue(), "mun-test");
+  await page.keyboard.press("Escape");
+  await go("#/settings");
+  const router = page.locator('form[data-form="router"]');
+  await router.locator('select[name="keyId"]').selectOption("local");
+  await router.locator('select[name="keyId"]').selectOption("test");
+  await page.waitForTimeout(2000);
+  assert.deepEqual(await router.locator('select[name="model"] option').allInnerTexts(), ["mun-test"]);
+  await page.unroute("**/api/keys/local/models");
+});
+
 test("the page threw no errors", () => {
   assert.deepEqual(errors, []);
 });

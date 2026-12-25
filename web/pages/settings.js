@@ -50,6 +50,7 @@ export async function routerModels(keyId) {
   pick.innerHTML = `<option value="">Loading…</option>`;
   const key = app.keys.find((k) => k.id === keyId);
   const { models } = await api("GET", `/api/keys/${keyId}/models`).catch(() => ({ models: [] }));
+  if (pick.form.elements.keyId.value !== keyId) return;
   const list = models.length ? models : (starters[key.provider] || []).slice();
   const r = app.settings.router;
   if (!list.length && key.provider === "custom") {
