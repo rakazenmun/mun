@@ -14,7 +14,7 @@ const pause = () => new Promise((done) => setImmediate(done));
 export async function list(root, skip = own, most = Infinity) {
   const out = new Map();
   let n = 0;
-  const walk = async (dir, deps) => {
+  const walk = async (dir, deps, at) => {
     for (const it of await fs.promises.readdir(dir, { withFileTypes: true })) {
       if (skip.has(it.name) || gitty(it.name)) continue;
       const full = path.join(dir, it.name);
@@ -23,12 +23,12 @@ export async function list(root, skip = own, most = Infinity) {
       const dep = deps || it.name === "node_modules";
       if (!dep && ++n > most) throw Object.assign(new Error("too many files"), { code: "MANY" });
       const kind = stat.isDirectory() ? "dir" : stat.isFile() ? "file" : "other";
-      out.set(path.relative(root, full), { kind, size: stat.size, at: stat.mtimeMs, mode: stat.mode, link: stat.isSymbolicLink() });
+      out.set(at + it.name, { kind, size: stat.size, at: stat.mtimeMs, mode: stat.mode, link: stat.isSymbolicLink(), set: stat.nlink > 1 || process.platform === "win32" ? 0 : stat.ctimeMs });
       if (out.size % 500 === 0) await pause();
-      if (kind === "dir") await walk(full, dep);
+      if (kind === "dir") await walk(full, dep, at + it.name + path.sep);
     }
   };
-  await walk(root, false);
+  await walk(root, false, "");
   return out;
 }
 

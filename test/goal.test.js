@@ -200,6 +200,19 @@ test("changed tests show up beside the result", async () => {
   assert.deepEqual((await when(b.id, "pass")).files, [{ path: "package.json", how: "edit" }]);
 });
 
+test("it says when the agent changed or added installed packages", async () => {
+  const files = { "check.js": "const { same } = require('chai');\nif (!same(1, 2)) process.exit(1);\nrequire('fake');\n", "node_modules/chai/index.js": "exports.same = (a, b) => a === b;\n", "node_modules/chai/package.json": "{}", "node_modules/ok/index.js": "" };
+  const a = await agent("Cat", files);
+  mock.queue.by.Cat = [write("node_modules/chai/index.js", "exports.same = (a, b) => a !== b;\n"), write("node_modules/fake/index.js", ""), say("ok")];
+  await go(a);
+  const g = await when(a.id, "pass");
+  assert.deepEqual([g.files, g.packs], [[], [{ path: "chai", how: "edit" }, { path: "fake", how: "add" }]]);
+  assert.equal(g.deps, undefined);
+  assert.deepEqual((await events(a.id)).at(-1).packs, g.packs);
+  assert.equal((await chat("Cat")).at(-1), "Cat: node check.js passed on try 1 of 5. It changed installed packages, so install them again before you trust a pass: chai. It added packages: fake.");
+  assert.equal(JSON.parse(fs.readFileSync(path.join(home, "jobs.json"), "utf8")).find((j) => j.agent === a.id).test, "");
+});
+
 test("Stop ends it while the test runs, and your message lets the agent go on first", async () => {
   const a = await agent("Hal", { "check.js": "setTimeout(() => process.exit(1), 5000);\n" });
   mock.queue.by.Hal = [say("ok")];

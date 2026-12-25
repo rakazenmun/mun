@@ -7,6 +7,7 @@ const dirs = /^(?:tests?|__tests__|specs?|e2e|cypress|__snapshots__|__mocks__)$/
 const names = /(?:^|[._-])(?:tests?|specs?)(?:[._-]|$)|[a-z0-9](?:Tests?|Spec)\.\w+$/;
 const setup = /^(?:(?:jest|vitest|playwright|cypress|karma|ava|mocha|wdio)\.(?:config|conf)\..+|\.mocharc.*|\.?pytest\.(?:ini|toml)|tox\.ini|setup\.cfg|conftest\.py|noxfile\.py|\.npmrc|phpunit\.xml(?:\.dist)?|\.rspec|makefile|justfile)$/i;
 const junk = /(?:^|[\\/])(?:__pycache__|\.pytest_cache|\.nyc_output|coverage)(?:[\\/]|$)|\.pyc$|^\.DS_Store$/;
+const store = new Set(["node_modules", "site-packages"]);
 const parts = ["scripts", "jest", "vitest", "mocha", "ava", "tap", "c8", "nyc"];
 const hash = (data) => crypto.createHash("sha256").update(data).digest("hex");
 
@@ -36,18 +37,48 @@ function print(folder, p) {
   return hash((data.toString("utf8").match(/^\[tool\.(?:pytest|tox|nox)[^\n]*\n(?:(?!\[)[^\n]*(?:\n|$))*/gm) || []).join(""));
 }
 
+// node_modules/chai, node_modules/@vue/core and node_modules/.bin/jest are one package each
+function packOf(bits) {
+  const at = bits.findLastIndex((b) => store.has(b));
+  if (at < 0) return null;
+  const end = at + (/^(?:@|\.bin$)/.test(bits[at + 1]) ? 3 : 2);
+  const skip = end > bits.length || (/^\./.test(bits[at + 1]) && bits[at + 1] !== ".bin") || /\.(?:dist|egg)-info$/.test(bits[at + 1]);
+  return skip || bits.includes("__pycache__") ? "" : bits.slice(0, end).join("/");
+}
+
 export async function scan(folder, command, old) {
   const words = old ? new Set(Object.keys(old)) : called(folder, command);
   const checks = {};
   const all = [];
-  for (const [p, x] of await list(folder)) {
-    if (x.kind !== "file" || junk.test(p)) continue;
-    all.push([p, x.size, x.at]);
+  const found = {};
+  for (const [p, x] of await list(folder, new Set([".git"]))) {
+    if (x.kind === "dir") continue;
     const bits = p.split(path.sep);
+    const id = packOf(bits);
+    if (id) (found[id] ||= []).push([p, x.link ? fs.readlinkSync(path.join(folder, p)) : x.size, x.at, x.set]);
+    if (id !== null || x.kind !== "file" || junk.test(p)) continue;
+    all.push([p, x.size, x.at]);
     const name = bits.pop();
     if (["package.json", "pyproject.toml"].includes(p) || words.has(p) || setup.test(name) || names.test(name) || bits.some((d) => dirs.test(d))) checks[p] = print(folder, p);
   }
-  return { checks, mark: hash(JSON.stringify(all)) };
+  const packs = {};
+  for (const [id, files] of Object.entries(found)) {
+    files.sort((a, b) => (a[0] < b[0] ? -1 : 1));
+    packs[id] = [files.map((f) => f.slice(0, 2)), files.map((f) => f.slice(2))].map((x) => hash(JSON.stringify(x)).slice(0, 12));
+  }
+  return { checks, packs, mark: hash(JSON.stringify([all, packs])) };
+}
+
+// a fresh install writes every package again, so then only what's in them counts
+export function comparePacks(old, now) {
+  const some = Object.keys(old).some((id) => now[id]?.[1] === old[id][1]);
+  const out = new Map();
+  for (const id of new Set([...Object.keys(old), ...Object.keys(now)])) {
+    const how = !old[id] ? "add" : !now[id] ? "gone" : old[id][0] !== now[id][0] || (some && old[id][1] !== now[id][1]) ? "edit" : "";
+    const name = id.split(/(?:^|\/)(?:node_modules|site-packages)\/(?:\.bin\/)?/).at(-1);
+    if (how && !(how === "add" && out.has(name))) out.set(name, how);
+  }
+  return [...out].map(([path, how]) => ({ path, how })).sort((a, b) => (a.how === "add") - (b.how === "add") || a.path.localeCompare(b.path));
 }
 
 export function compare(old, now) {

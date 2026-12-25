@@ -16,15 +16,14 @@ export const testNote = (e) => `${e.note || how[e.status] || e.status} · try ${
 
 const signs = { add: "+", edit: "~", gone: "−" };
 
-function filesHtml(files) {
-  const old = files.filter((f) => f.how !== "add");
-  const fresh = files.filter((f) => f.how === "add");
+function filesHtml(files = [], packs = []) {
+  const [old, fresh, bent, more] = [files, packs].flatMap((l) => [l.filter((f) => f.how !== "add"), l.filter((f) => f.how === "add")]);
   const rows = (l) => l.slice(0, 5).map((f) => `<div class="cf ${f.how}"><span class="sign">${signs[f.how]}</span><span class="mono">${odd(f.path)}</span></div>`).join("") + (l.length > 5 ? `<div class="muted">and ${l.length - 5} more</div>` : "");
-  return `${old.length ? `<div class="warn">It changed ${many(old.length, "test file")}. Check ${old.length === 1 ? "it" : "them"} before you trust this.</div>${rows(old)}` : ""}${fresh.length ? `<div class="muted">It added ${many(fresh.length, "test file")}.</div>${rows(fresh)}` : ""}`;
+  return `${old.length ? `<div class="warn">It changed ${many(old.length, "test file")}. Check ${old.length === 1 ? "it" : "them"} before you trust this.</div>${rows(old)}` : ""}${bent.length ? `<div class="warn">It changed ${many(bent.length, "installed package")}. Install ${bent.length === 1 ? "it" : "them"} again before you trust this.</div>${rows(bent)}` : ""}${fresh.length ? `<div class="muted">It added ${many(fresh.length, "test file")}.</div>${rows(fresh)}` : ""}${more.length ? `<div class="muted">It added ${many(more.length, "package")}.</div>${rows(more)}` : ""}`;
 }
 
 export function goalEvent(e) {
-  return `<div class="ev-goal ${e.passed ? "pass" : "fail"}" data-n="${e.n}"><b>${esc(e.text)}</b>${e.files?.length ? `<div class="goal-files">${filesHtml(e.files)}</div>` : ""}<div class="ctl">${e.files?.length ? `<a class="btn small" href="#/agent/${e.agentId}/changes">See Changes</a>` : ""}${e.passed ? "" : `<button class="btn small again" data-act="goal-again" data-id="${e.agentId}">Keep Going</button>`}</div></div>`;
+  return `<div class="ev-goal ${e.passed ? "pass" : "fail"}" data-n="${e.n}"><b>${esc(e.text)}</b>${e.files?.length || e.packs?.length ? `<div class="goal-files">${filesHtml(e.files, e.packs)}</div>` : ""}<div class="ctl">${e.files?.length ? `<a class="btn small" href="#/agent/${e.agentId}/changes">See Changes</a>` : ""}${e.passed ? "" : `<button class="btn small again" data-act="goal-again" data-id="${e.agentId}">Keep Going</button>`}</div></div>`;
 }
 
 // side panel

@@ -6,7 +6,7 @@ import * as asks from "./asks.js";
 import * as box from "./box.js";
 import * as broker from "./broker.js";
 import { bus, send, clean } from "./bus.js";
-import { scan, compare, pack } from "./checks.js";
+import { scan, compare, comparePacks, pack } from "./checks.js";
 import { gist, alike } from "./output.js";
 import { trial } from "./trial.js";
 import { clear } from "./copies.js";
@@ -27,7 +27,7 @@ const nameOf = (g) => agents.get(g.agentId).data.name;
 const isOn = (g) => !!g && open.includes(g.state);
 
 function view(g) {
-  const { base, mark, last, seen, ...rest } = g;
+  const { base, deps, mark, last, seen, ...rest } = g;
   return rest;
 }
 
@@ -50,11 +50,11 @@ export function read(command, tries) {
   return { command: text, most };
 }
 
-const intro = (g) => `When you finish your turn, mun runs \`${g.command}\` on a copy of your folder. If it fails, you get what it printed and go on, up to ${many(g.most, "try", "tries")}. Fix the code, not the test, unless the user asked you to change the test. If no change to the code can make it pass, say why and finish your turn.`;
+const intro = (g) => `When you finish your turn, mun runs \`${g.command}\` on a copy of your folder. If it fails, you get what it printed and go on, up to ${many(g.most, "try", "tries")}. Fix the code, not the test or an installed package, unless the user asked for that. If no change to the code can make it pass, say why and finish your turn.`;
 
-function begin(r, { command, most }, base, mark) {
+function begin(r, { command, most }, base, deps, mark) {
   if (isOn(goals[r.data.id])) halt(goals[r.data.id]);
-  const g = { id: store.newId(), agentId: r.data.id, command, most, try: 0, state: "work", why: "", at: Date.now(), files: [], base, mark, last: null, seen: {} };
+  const g = { id: store.newId(), agentId: r.data.id, command, most, try: 0, state: "work", why: "", at: Date.now(), files: [], packs: [], base, deps, mark, last: null, seen: {} };
   goals[r.data.id] = g;
   return g;
 }
@@ -65,8 +65,8 @@ export async function start(id, { text, files = [], command, tries, typed }) {
   const set = read(command, tries);
   const job = String(text || "").trim();
   if (!job) throw new Error("Write the job first.");
-  const { checks, mark } = await scan(r.data.folder, set.command);
-  const g = begin(r, set, checks, mark);
+  const { checks, packs, mark } = await scan(r.data.folder, set.command);
+  const g = begin(r, set, checks, packs, mark);
   g.msg = agents.post({ from: "user", to: r.data.name, text: job, files, typed, project: r.data.project || "main", test: { command: g.command, note: intro(g) } }).id;
   g.from = r.seq;
   save(g);
@@ -82,7 +82,7 @@ export async function rewind(id, n, text) {
   }
   const msg = await agents.rewind(id, n, text);
   if (!own) return;
-  const now = begin(agents.get(id), g, g.base, g.mark);
+  const now = begin(agents.get(id), g, g.base, g.deps, g.mark);
   Object.assign(now, { msg, from: agents.get(id).seq });
   save(now);
 }
@@ -112,6 +112,8 @@ export function hint(id) {
   if (pack(folder)?.scripts?.test) return "npm test";
   return guesses.find(([f]) => has(f))?.[1] || "";
 }
+
+const changed = (g, { checks, packs }) => ({ files: compare(g.base, checks), packs: comparePacks((g.deps ||= packs), packs) });
 
 // test
 function halt(g) {
@@ -152,10 +154,10 @@ async function check(g) {
   let now;
   try {
     if (!inside && !r.data.full && !broker.allowed(r.data, "command", g.command)) {
-      const { checks } = await scan(r.data.folder, g.command, g.base);
+      const found = changed(g, await scan(r.data.folder, g.command, g.base));
       if (signal.aborted) return over("stopped", "stopped");
       set("ask", "waiting");
-      const req = { kind: "command", target: g.command, test: true, detail: edits(compare(g.base, checks)) };
+      const req = { kind: "command", target: g.command, test: true, detail: edits(found) };
       const { choice } = await broker.ask(r.data, req);
       agents.log(r, { ...asks.entry(req), n: ev.n, answer: asks.verdict(req, choice, signal.aborted) });
       if (!signal.aborted && choice === "deny") {
@@ -174,7 +176,7 @@ async function check(g) {
   if (signal.aborted) return over("stopped", "stopped");
   tests.delete(id);
   const text = home(clean(got.out), inside ? "/tmp/mun-test" : to, inside ? "/work" : r.data.folder);
-  Object.assign(g, { try: n, files: compare(g.base, now.checks) });
+  Object.assign(g, { try: n, ...changed(g, now) });
   over(got.state === "pass" ? "done" : "failed", { pass: "passed", fail: "failed", late: "took too long" }[got.state], text.trim() || "It printed nothing.");
   if (got.state === "pass") return finish(g);
   const print = `${got.how}\n${alike(text)}`;
@@ -195,10 +197,17 @@ const tell = (g, text, more) => agents.warn(agents.get(g.agentId).data.project |
 
 const listed = (l) => `${l.slice(0, 3).map((f) => named(f.path)).join(", ")}${l.length > 3 ? ` and ${l.length - 3} more` : ""}`;
 
-export function edits(files) {
-  const old = files.filter((f) => f.how !== "add");
-  const fresh = files.filter((f) => f.how === "add");
-  return [old.length && `It changed the tests, so check them: ${listed(old)}.`, fresh.length && `It added tests: ${listed(fresh)}.`].filter(Boolean).join(" ");
+const split = (list = []) => [list.filter((f) => f.how !== "add"), list.filter((f) => f.how === "add")];
+
+export function edits({ files, packs }) {
+  const [old, fresh] = split(files);
+  const [bent, more] = split(packs);
+  return [
+    old.length && `It changed the tests, so check them: ${listed(old)}.`,
+    bent.length && `It changed installed packages, so install them again before you trust a pass: ${listed(bent)}.`,
+    fresh.length && `It added tests: ${listed(fresh)}.`,
+    more.length && `It added packages: ${listed(more)}.`,
+  ].filter(Boolean).join(" ");
 }
 
 function finish(g, why = "") {
@@ -206,9 +215,9 @@ function finish(g, why = "") {
   const name = r.data.name;
   const passed = !why;
   const line = passed ? `${g.command} passed on try ${g.try} of ${g.most}.` : `${g.command} hasn't passed. ${why}`;
-  const extra = edits(g.files);
+  const extra = edits(g);
   Object.assign(g, { state: passed ? "pass" : "stop", why, since: 0, end: Date.now() });
-  g.n = agents.addEvent(r, { type: "goal", passed, text: line, files: g.files }).n;
+  g.n = agents.addEvent(r, { type: "goal", passed, text: line, files: g.files, packs: g.packs }).n;
   agents.log(r, { kind: "note", text: `${line}${extra ? ` ${extra}` : ""}` });
   save(g);
   tell(g, `${name}: ${line}${extra ? ` ${extra}` : ""}`, { passed, quiet: passed || why === MINE });
