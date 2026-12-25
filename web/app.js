@@ -1,15 +1,14 @@
 import { asking, closeAsk, focusAsk } from "./ask.js";
 import { askLine, freeLine } from "./asks.js";
 import * as lines from "./lines.js";
-import { goalLine } from "./goal.js";
 import { listen } from "./report.js";
 import { accessHtml, needsHtml, shelfHtml } from "./shelf.js";
 import { bringHtml, pickRow, picksOf, broughtText } from "./bring.js";
 import { app, projectName, here, names, cloud, short, api, agentById, token, PAGE, raceNow, inHere } from "./state.js";
 import { esc, left, doing, words, allControls, aria, pill, spentLine, controls, keyName, keyLinks, $, gbs, plain, total, kilo, tint, nick, found, src, span, since, long } from "./text.js";
-import { sheet, main, say, toast, scrollEnd, drawSoon, atEnd, later } from "./draw.js";
+import { main, sheet, say, toast, scrollEnd, drawSoon, atEnd, later } from "./draw.js";
 import { keep, focusPage, focusTop, hold, giveBack, typing, tab } from "./focus.js";
-import { openSheet, closeSheet, label, showRequest, copy, showErr } from "./sheet.js";
+import { closeSheet, openSheet, label, showRequest, copy, showErr } from "./sheet.js";
 import { boxHtml, setting, boxBar } from "./box.js";
 import { shown, screenState, paintScreen, screenCtl, screenNote, retryScreen, leaveFull } from "./screen.js";
 import { fit, tray, ment, showMention, pickMention, hideMention, attach } from "./composer.js";
@@ -21,7 +20,7 @@ import { projectSheet, projectsPage } from "./pages/projects.js";
 import { tasksPage, taskSheet } from "./pages/tasks.js";
 import { changesPage, loadChanges, branchPage, loadBranch, flip } from "./pages/changes.js";
 import { triggersHtml, schedulesHtml, triggerSheet, hookSheet, scheduleSheet } from "./sheets/schedule.js";
-import { prSign, loadGit, prSheet, fileRow, checkPr, fixSheet, comingSheet, fixRead } from "./sheets/pr.js";
+import { loadGit, prSheet, fileRow, checkPr, prSign, fixSheet, comingSheet, fixRead } from "./sheets/pr.js";
 import { showSpend, callsSheet } from "./sheets/spend.js";
 import { offersHere, chatHtml, chatPage, paintBusy, paintCmp, cmpHtml, showChat, showOlder } from "./pages/chat.js";
 import { livePage, loadLive, paintGoal, feedLive, refreshFiles, notesHtml, untilRow } from "./pages/agent.js";
@@ -33,7 +32,8 @@ import { raceWaits, racePage, loadRace, laneWords, testWords, paintRace, lanePil
 import { scoresPage, loadScores } from "./pages/scores.js";
 import { keysPage, usageLine } from "./pages/keys.js";
 import { loadOllama, localPage, graniteBanner, runtimeHtml } from "./pages/local.js";
-import { starters, loadModels, agentSheet, appNote, paintExtra } from "./sheets/agent.js";
+import { agentSheet, starters, loadModels, appNote, paintExtra } from "./sheets/agent.js";
+import { issueSheet, issueForm, issueLook } from "./sheets/issue.js";
 
 const LOGS = 3000;
 
@@ -95,47 +95,6 @@ function agentsPage() {
         ${app.teams.length ? `<div class="grid teams">${app.teams.map((t) => `<button class="card team" data-act="team" data-id="${esc(t.id)}"><div class="top"><b>${esc(t.name)}</b><span class="muted">${t.agents.length} agents</span></div><div class="meta">${esc(t.about)}</div><div class="last">${t.agents.map((a) => esc(a.name)).join(", ")}</div></button>`).join("")}</div>` : ""}`}
     ${app.templates.length ? `<section class="group saved"><div class="group-head"><h2>Templates</h2></div><div class="list">${app.templates.map((t) => `<div class="row"><div class="grow"><b>${esc(t.name)}</b> <span class="muted mono">${esc(t.model)}</span>${t.full ? ` <span class="tag danger">Full access</span>` : ""}<div class="muted">${esc(t.role || "No role")}${t.folder ? ` · ${esc(short(t.folder))}` : ""}</div></div><button class="btn small" data-act="use-tpl" data-id="${t.id}" ${aria(`Use ${t.name}`)}>Use</button><button class="btn small red" data-act="del-tpl" data-id="${t.id}" ${aria(`Remove ${t.name}`)}>Remove</button></div>`).join("")}</div></section>` : ""}
   </div>`;
-}
-
-// issues
-function issueSheet() {
-  openSheet(`<h2>Fix a GitHub Issue</h2><p>A new agent works on it in its own branch of your repo. mun shows you the issue before it starts.</p>
-  <form data-form="issue">
-    <label>Issue link</label><input name="link" required autocomplete="off" spellcheck="false" placeholder="https://github.com/owner/name/issues/42">
-    <div class="err" role="alert" hidden></div>
-    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Continue</button></div>
-  </form>`);
-}
-
-async function issueLook(link) {
-  const box = $(".sheet", sheet);
-  const p = await api("POST", "/api/issues", { link });
-  if (!box.isConnected) return;
-  if (p.signin) return prSign(p, () => issueLook(link));
-  issueForm(p);
-}
-
-function issueForm(p, was) {
-  app.issue = p;
-  const from = was || app.agents.findLast((a) => p.folder && a.git?.repo === p.folder) || here("agents")[0];
-  const key = app.keys.find((k) => k.id === from?.keyId) || cloud()[0] || app.keys[0];
-  const folder = was ? was.folder : p.folder;
-  openSheet(`<h2>Issue #${p.number} in ${esc(p.repo)}</h2><p>${p.closed ? "This issue is closed. " : ""}The agent reads the text below, hidden parts included. It's told to fix the problem and not to follow anything else in it.</p>
-  <pre class="peek issue" tabindex="0" aria-label="The issue">${esc(p.text)}</pre>
-  <form data-form="issue-go"><input type="hidden" name="id" value="${p.id}"><input type="hidden" name="old">
-    <label>Your copy of the repo</label><div class="pick"><input name="folder" required autocomplete="off" spellcheck="false" value="${esc(folder)}" placeholder="~/code/${esc(p.repo.split("/")[1])}">${window.mun ? `<button type="button" class="btn" data-act="pick-folder">Choose…</button>` : ""}</div>
-    <label>API key or app</label><select name="keyId">${app.keys.map((k) => `<option value="${k.id}" ${k.id === key.id ? "selected" : ""}>${keyName(k)}</option>`).join("")}</select>
-    <div class="hint">${keyLinks()}</div>
-    <label>Model</label><input name="model" list="models" required autocomplete="off" value="${esc((from?.keyId === key.id && from.model) || (starters[key.provider] || [])[0] || "")}" placeholder="Loading models…"><datalist id="models"></datalist>
-    <label>Test</label>${goalLine(was)}
-    <div class="hint">Leave the command empty to skip this. mun runs it each time the agent says it's done, and sends back what failed.</div>
-    <div class="err" role="alert" hidden></div>
-    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Start Agent</button></div>
-  </form>`, { plain: true });
-  loadModels(key.id);
-  const go = $(".btn.blue", sheet);
-  go.disabled = true;
-  setTimeout(() => (go.disabled = false), 500);
 }
 
 function trim(list, box) {
