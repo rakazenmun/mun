@@ -80,6 +80,7 @@ export default async function (mun) {
   function edit(k, v) {
     theme ||= { name: "My Theme", scheme: "", vars: {}, css: "" };
     theme.vars[k] = v;
+    if (k === "--blue") for (const old of ["--blue-ink", "--icon"]) delete theme.vars[old];
     apply();
     keep();
   }
