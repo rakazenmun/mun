@@ -163,16 +163,21 @@ export function removeProject(id) {
 // keys
 const local = { id: "local", provider: "ollama", label: "Local", local: true };
 const free = { id: "test", provider: "test", label: "Test", fixed: true };
+const lent = [];
 const apps = [{ id: "claudecode", provider: "claudecode", label: "Claude Code", app: true }, { id: "codex", provider: "codex", label: "Codex", app: true }];
 
 export function listKeys() {
-  return [local, ...(process.env.MUN_TEST_MODEL ? [free] : []), ...state.keys, ...apps].map(({ secret, ...k }) => ({ ...k, hint: secret ? "…" + (secret.length > 9 ? secret.slice(-4) : "") : "", usage: usage(k.id) }));
+  return [local, ...(process.env.MUN_TEST_MODEL ? [free] : []), ...state.keys, ...lent, ...apps].map(({ secret, ...k }) => ({ ...k, hint: secret ? "…" + (secret.length > 9 ? secret.slice(-4) : "") : "", usage: usage(k.id) }));
 }
 
 export function getKey(id) {
   if (id === "local") return local;
   if (id === "test" && process.env.MUN_TEST_MODEL) return free;
-  return apps.find((k) => k.id === id) || state.keys.find((k) => k.id === id);
+  return apps.find((k) => k.id === id) || state.keys.find((k) => k.id === id) || lent.find((k) => k.id === id);
+}
+
+export function lend(key) {
+  lent.push(key);
 }
 
 export function addKey({ provider, label, secret, url, free }) {
@@ -280,7 +285,7 @@ export function hide(kind, list) {
 export function secrets() {
   const creds = Object.values(load("chatgpt.json", {}).creds || {});
   const bridge = Object.values(load("bridge.json", {})).map((b) => b.token);
-  return [...state.keys.map((k) => k.secret), ...creds.flatMap((c) => [c.access, c.refresh, c.idToken]), ...bridge, load("github.json", {}).token, ...state.triggers.flatMap((t) => [t.token, t.secret]), ...Object.values(more).flat()].filter(Boolean);
+  return [...[...state.keys, ...lent].map((k) => k.secret), ...creds.flatMap((c) => [c.access, c.refresh, c.idToken]), ...bridge, load("github.json", {}).token, ...state.triggers.flatMap((t) => [t.token, t.secret]), ...Object.values(more).flat()].filter(Boolean);
 }
 
 // agents
