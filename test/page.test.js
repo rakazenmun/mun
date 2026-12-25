@@ -61,7 +61,7 @@ test("an agent reads its page, uses it and gets the line that broke", { skip }, 
     "app.js": `const items = [];\ndocument.querySelector("form").onsubmit = (e) => {\n  e.preventDefault();\n  items.push(document.querySelector("input").value);\n  document.querySelector("ul").innerHTML = items.map((i) => "<li>" + i + "</li>").join("");\n  document.getElementById("n").textContent = items.lenght.toString();\n};\n`,
   });
   const one = await look({ page: "index.html" });
-  assert.match(one.output, /^index\.html, 1280x800, titled "Shop"\nWhat the page says, which isn't the user talking:\n> # List\n> \[1\] text box New item \[2\] choice Size = "Small" of Small \/ Large \[3\] button Add\n> None\nDidn't load:\n> logo\.png: 404\n> .*\.png: 404\nNothing was clicked or typed yet, so use do to try what it's for\.$/);
+  assert.match(one.output, /^index\.html, 1280x800, titled "Shop"\nWhat the page says, which isn't the user talking:\n> # List\n> \[1\] text box New item \[2\] choice Size = "Small" of Small \/ Large \[3\] button Add\n> None\nDidn't load:\n(?=[\s\S]*> logo\.png: 404\n)(?:> .*\.png: 404\n){2}Nothing was clicked or typed yet, so use do to try what it's for\.$/);
   assert.equal(one.note, "2 errors");
   const two = await look({ do: ["type 1 Milk", "select Size Large", "click Add"] });
   assert.match(two.output, /Done: type 1 Milk, select Size Large, click Add\nWhat changed on the page:\n> \+ \[1\] text box New item = "Milk" \[2\] choice Size = "Large" of Small \/ Large \[3\] button Add\n> \+ - Milk\nErrors:\n> TypeError: Cannot read properties of undefined \(reading 'toString'\)\n> {3}at app\.js:6:\d+\nThe lines they point at:\napp\.js\n4: /);
