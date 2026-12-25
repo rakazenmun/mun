@@ -13,6 +13,7 @@ import { aria, esc, src, bytes, $, left, doing, words, allControls, pill, spentL
 import { toast, main, atEnd, scrollEnd, sheet, drawSoon, say, later } from "./draw.js";
 import { focusPage, keep, focusTop, hold, giveBack, typing, tab } from "./focus.js";
 import { openSheet, showRequest, closeSheet, showErr, label, copy } from "./sheet.js";
+import { setting, boxBar, boxReport, reportBtn, boxHtml } from "./box.js";
 
 const LOGS = 3000;
 const x = (i, name) => `<button type="button" class="x" data-act="unpaste" data-i="${i}" title="Remove" ${aria(`Remove ${name}`)}>×</button>`;
@@ -825,9 +826,6 @@ function screenCtl(a) {
 }
 
 const shown = (a) => app.box.screens?.[a.id]?.stage === "live";
-
-const reportBtn = `<button class="btn small" data-report>Report a Problem</button>`;
-const boxReport = (b) => (b.error.startsWith("You cancelled") ? "" : reportBtn);
 
 function screenState(a) {
   const b = app.box;
@@ -2412,30 +2410,6 @@ async function routerModels(keyId) {
   if (r?.keyId === keyId && r.model && !list.includes(r.model)) list.unshift(r.model);
   const want = r?.keyId === keyId ? r.model : list.find((m) => m.includes("granite")) || list[0];
   pick.innerHTML = list.length ? list.map((m) => `<option ${m === want ? "selected" : ""}>${esc(m)}</option>`).join("") : `<option value="">No models yet</option>`;
-}
-
-const setting = (b) => ["starting", "downloading", "pulling", "building"].includes(b.status);
-
-function boxStep(b) {
-  return {
-    off: "Starting…",
-    starting: app.box.system === "darwin" ? "Starting the Linux VM. The first time, this downloads about 1 GB…" : "Starting the box engine…",
-    downloading: `Downloading Lima${b.pct == null ? "" : ` ${b.pct}%`}…`,
-    pulling: "Downloading the box image…",
-    building: "Building the screen. The first time takes a few minutes…",
-  }[b.status];
-}
-
-function boxBar(b) {
-  return `<div class="meter ${b.pct == null ? "busy" : ""}"><span style="width:${b.pct ?? 30}%"></span></div><div class="muted">${esc(boxStep(b) || "")}</div>`;
-}
-
-function boxHtml() {
-  const b = app.box;
-  if (!app.settings.boxes) return `<span class="muted">Off. Commands run on this computer and need your OK each time.</span>`;
-  if (setting(b)) return `<div class="grow">${boxBar(b)}</div><button class="btn small" data-act="box-cancel">Cancel</button>`;
-  const line = b.status === "ready" ? `Ready. ${b.boxes.length} box${b.boxes.length === 1 ? "" : "es"} running. Commands run without asking.` : b.status === "error" ? b.error : boxStep(b);
-  return `<span class="grow ${b.status === "error" ? "danger" : ""}">${esc(line || "")}</span>${b.status === "error" ? `<button class="btn small" data-act="box-setup">Try Again</button>${boxReport(b)}` : ""}<a class="btn small" href="#/boxlog" aria-label="Log of the boxes">Log</a>`;
 }
 
 // dashboard
