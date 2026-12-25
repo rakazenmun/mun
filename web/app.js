@@ -4,15 +4,15 @@ import * as lines from "./lines.js";
 import { listen } from "./report.js";
 import { accessHtml, needsHtml, shelfHtml } from "./shelf.js";
 import { bringHtml, pickRow, picksOf, broughtText } from "./bring.js";
-import { app, projectName, here, names, cloud, short, api, agentById, token, PAGE, raceNow, inHere } from "./state.js";
-import { esc, left, doing, words, allControls, aria, pill, spentLine, controls, keyName, keyLinks, $, gbs, plain, total, kilo, tint, nick, found, src, span, since, long } from "./text.js";
+import { app, projectName, here, api, agentById, token, PAGE, names, raceNow, inHere, cloud } from "./state.js";
+import { esc, left, doing, words, $, keyName, gbs, aria, plain, total, kilo, spentLine, pill, tint, nick, controls, found, src, span, since, long } from "./text.js";
 import { main, sheet, say, toast, scrollEnd, drawSoon, atEnd, later } from "./draw.js";
 import { keep, focusPage, focusTop, hold, giveBack, typing, tab } from "./focus.js";
 import { closeSheet, openSheet, label, showRequest, copy, showErr } from "./sheet.js";
 import { boxHtml, setting, boxBar } from "./box.js";
 import { shown, screenState, paintScreen, screenCtl, screenNote, retryScreen, leaveFull } from "./screen.js";
 import { fit, tray, ment, showMention, pickMention, hideMention, attach } from "./composer.js";
-import { demoOffer, paintDemo, fillStarter, loading } from "./demo.js";
+import { paintDemo, fillStarter, loading } from "./demo.js";
 import { ruleSheet, rulesPage, loadRules, born, paintOffers, saidHtml, loadGuide, rulesHtml, rulePart, fresh, takeOffer, sure } from "./pages/rules.js";
 import { missed } from "./events.js";
 import { plug, plugPage, paintPanels, loadPlugins, theme } from "./plug.js";
@@ -36,6 +36,7 @@ import { agentSheet, starters, appNote, paintExtra, loadModels } from "./sheets/
 import { issueSheet, issueLook } from "./sheets/issue.js";
 import { importSheet, exportTeam, teamSheet, teamModel, showNeeds, teamNeeds } from "./sheets/team.js";
 import { keySheet, backTo, keyFields } from "./sheets/key.js";
+import { agentsPage } from "./pages/agents.js";
 
 const LOGS = 3000;
 
@@ -71,32 +72,6 @@ function side() {
   const pillBtn = document.getElementById("req-pill");
   pillBtn.hidden = !app.requests.length;
   pillBtn.textContent = `${app.requests.length} request${app.requests.length === 1 ? "" : "s"} waiting`;
-}
-
-// agents page
-function agentsPage() {
-  const req = app.requests[0];
-  const list = here("agents");
-  return `<div class="page">
-    <div class="head"><div><h1>Agents</h1><div class="sub">${list.length} agent${list.length === 1 ? "" : "s"} in ${esc(projectName())}</div></div>
-    <div class="tools">${allControls(list)}${list.length ? `<button class="btn" data-act="export-team">Export Team</button>` : ""}<button class="btn" data-act="import-team">Import Team</button><button class="btn" data-act="issue">Fix an Issue</button><button class="btn blue" data-act="add-agent">New Agent</button></div></div>
-    <div id="granite"></div>
-    ${req ? `<div class="banner"><span><b>${esc(req.agent)}</b> ${esc(askLine(req))}</span><button class="btn blue small" data-act="review" ${aria(`Review ${req.agent}'s request`)}>Review</button></div>` : ""}
-    ${list.length
-      ? `<div class="grid">${list.map((a) => `<div class="card go" data-agent="${a.id}">
-          <div class="top"><b><a class="open" href="#/agent/${a.id}">${esc(a.name)}</a></b><span class="right">${pill(doing(a), a.until)}<button class="more" data-act="menu" data-id="${a.id}" title="More" aria-haspopup="menu" ${aria(`More for ${a.name}`)}>···</button></span></div>
-          ${a.lead || a.full ? `<div class="meta tags">${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</div>` : ""}
-          <div class="meta mono">${esc(a.model)}</div>
-          <div class="meta">${esc(names[a.provider] || "")}${app.clis[a.provider] ? "" : ` · ${esc(a.keyLabel || "no key")}`}</div>
-          <div class="meta" data-spent="${a.id}">${spentLine(a)}</div>
-          <div class="last">${esc(a.last || a.role || "No activity yet")}</div>
-          <div class="ctl" data-ctl="${a.id}">${controls(a, true)}</div></div>`).join("")}</div>`
-      : `<div class="empty"><h2>No agents yet</h2><div>Each agent gets its own folder and asks you before going outside it. Start with a ready-made team, or make your own agent.</div>${cloud().length ? `<button class="btn blue" data-act="add-agent">New Agent</button>` : ""}</div>
-        <form class="quick" data-form="try"><b>Try one agent now</b><span class="muted">${cloud().length ? `Pick a key${cloud().some((k) => k.app) ? " or an app" : ""} and start chatting. No box or download needed.` : "Paste an API key from Anthropic, OpenAI, Google or OpenRouter and start chatting. No box or download needed."}</span>
-          <div class="go">${cloud().length ? `<select name="keyId" aria-label="API key">${cloud().map((k) => `<option value="${k.id}">${keyName(k)}</option>`).join("")}</select>` : `<input name="secret" type="password" autocomplete="off" placeholder="sk-ant-…, sk-… or AIza…" aria-label="API key" required>`}<button class="btn blue">Start</button></div>${cloud().length ? `<div class="keys">${keyLinks()}</div>` : `<div class="demo"><span class="muted">ChatGPT Plus and Pro work without an API key.</span><button type="button" class="btn" data-act="chatgpt">Sign in with ChatGPT</button></div>${demoOffer()}`}<div class="err" role="alert" hidden></div></form>
-        ${app.teams.length ? `<div class="grid teams">${app.teams.map((t) => `<button class="card team" data-act="team" data-id="${esc(t.id)}"><div class="top"><b>${esc(t.name)}</b><span class="muted">${t.agents.length} agents</span></div><div class="meta">${esc(t.about)}</div><div class="last">${t.agents.map((a) => esc(a.name)).join(", ")}</div></button>`).join("")}</div>` : ""}`}
-    ${app.templates.length ? `<section class="group saved"><div class="group-head"><h2>Templates</h2></div><div class="list">${app.templates.map((t) => `<div class="row"><div class="grow"><b>${esc(t.name)}</b> <span class="muted mono">${esc(t.model)}</span>${t.full ? ` <span class="tag danger">Full access</span>` : ""}<div class="muted">${esc(t.role || "No role")}${t.folder ? ` · ${esc(short(t.folder))}` : ""}</div></div><button class="btn small" data-act="use-tpl" data-id="${t.id}" ${aria(`Use ${t.name}`)}>Use</button><button class="btn small red" data-act="del-tpl" data-id="${t.id}" ${aria(`Remove ${t.name}`)}>Remove</button></div>`).join("")}</div></section>` : ""}
-  </div>`;
 }
 
 function trim(list, box) {
