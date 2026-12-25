@@ -1856,7 +1856,7 @@ export async function rewind(id, n, text) {
   r.history.splice(mark.at);
   if (mark.last) r.history[mark.at - 1] = mark.last;
   r.told.files = mark.told || {};
-  r.marks = r.marks.filter((x) => x.at < mark.at);
+  r.marks = r.marks.slice(0, r.marks.indexOf(mark));
   r.events = r.events.filter((e) => e.n < n);
   store.write(path.join(r.dir, "events.jsonl"), past(r).filter((e) => e.n < n).map((e) => JSON.stringify(e) + "\n").join(""));
   r.roster = null;

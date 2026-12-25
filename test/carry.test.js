@@ -118,3 +118,21 @@ test("an exported chat has its start", async () => {
   agents.addEvent(r, { type: "text", text: "still going" }, true);
   assert.match(agents.exportChat(a).text, /\*line 0\*[\s\S]*\*line 699\*\n\nstill going\n$/);
 });
+
+test("a message sent right after a failed one can still be edited, and so can the one before it", async () => {
+  const { id, ids: [a] } = await team("Ivy");
+  const r = agents.get(a);
+  mock.queue.by.Ivy = [{ fail: "no" }, { fail: "no" }, { fail: "no" }, { fail: "no" }, say("Fine.")];
+  for (const text of ["one", "two", "three"]) {
+    await post(id, "Ivy", text);
+    await until(() => r.status === "error" && !r.running);
+  }
+  const edit = (was, text) => api("POST", `/api/agents/${a}/rewind`, { n: r.events.find((e) => e.text === was).n, text });
+  assert.deepEqual(await edit("three", "3"), {});
+  await until(() => r.status === "error" && !r.running);
+  assert.deepEqual(await edit("two", "2"), {});
+  await calm(a);
+  const last = JSON.parse(asked()).at(-1).content.map((c) => c.text).join("\n");
+  assert.match(last, /one[\s\S]*user to you: 2$/);
+  assert.doesNotMatch(last, /two|three|3/);
+});
