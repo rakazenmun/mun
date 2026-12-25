@@ -32,8 +32,8 @@ function delay(err, details) {
   if (info) return parseFloat(info.retryDelay) * 1000;
   const h = err.headers?.get?.("retry-after") ?? err.headers?.["retry-after"];
   if (h) return isNaN(h) ? Date.parse(h) - Date.now() : h * 1000;
-  const m = String(err.message).match(/try again in ([\d.]+)\s*(ms|s|m)\b/i);
-  if (m) return parseFloat(m[1]) * { ms: 1, s: 1000, m: 60000 }[m[2].toLowerCase()];
+  const m = String(err.message).match(/try again in ((?:[\d.]+\s*(?:ms|h|m|s)[a-z]*\s*)+)/i);
+  if (m) return [...m[1].matchAll(/([\d.]+)\s*(ms|h|m|s)/gi)].reduce((all, [, n, unit]) => all + parseFloat(n) * { ms: 1, s: 1000, m: 60000, h: 3600000 }[unit.toLowerCase()], 0);
   return 60000;
 }
 

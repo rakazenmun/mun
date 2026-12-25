@@ -165,3 +165,14 @@ test("an Excel sheet keeps empty cells and empty texts in place", async () => {
   const lines = (await docs.text("a.xlsx", Buffer.concat([...zip, ...dir, end]))).split("\n");
   assert.deepEqual(lines, ["Sheet 1", "Name\t\tPhone ✆", "", `1${"\t".repeat(27)}28`]);
 });
+
+test("limits are waited out for as long as the company says", () => {
+  const wait = (message) => Math.round((explain(Object.assign(new Error(message), { status: 429 }), { provider: "openai" }, "m").until - Date.now()) / 1000);
+  assert.equal(wait("Rate limit reached. Please try again in 1h6m2s."), 3962);
+  assert.equal(wait("Please try again in 6m0s."), 360);
+  assert.equal(wait("Please try again in 21.5s."), 22);
+  assert.equal(wait("Please try again in 340ms."), 0);
+  assert.equal(wait("Please try again in 20 seconds."), 20);
+  assert.equal(wait("Please try again in 2 minutes."), 120);
+  assert.equal(wait("Slow down."), 60);
+});
