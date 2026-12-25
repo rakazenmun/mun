@@ -185,3 +185,13 @@ test("Gemini's free limit is a limit and not a missing payment", () => {
   const paid = explain(Object.assign(new Error("You exceeded your current quota, please check your plan and billing details."), { status: 429, error: { code: "insufficient_quota", message: "You exceeded your current quota, please check your plan and billing details." } }), { provider: "openai" }, "m");
   assert.match(paid.line, /out of credit/);
 });
+
+test("Stop ends an agent that waits for you to hand back its screen", async () => {
+  const box = await import("../src/box.js");
+  const stop = new AbortController();
+  box.hold("d-held", true);
+  setTimeout(() => stop.abort(), 50);
+  const out = await Promise.race([box.act({ id: "d-held" }, { action: "screenshot" }, stop.signal).catch((err) => err.message), new Promise((r) => setTimeout(r, 2000, "still waiting"))]);
+  box.hold("d-held", false);
+  assert.equal(out, "Stopped.");
+});

@@ -490,9 +490,10 @@ export async function look(agent) {
   return { type: "image/jpeg", data: res.out.trim() };
 }
 
-export async function act(agent, input) {
+export async function act(agent, input, signal) {
   const waited = held.has(agent.id);
-  while (held.has(agent.id)) await new Promise((r) => setTimeout(r, 500));
+  while (held.has(agent.id) && !signal?.aborted) await new Promise((r) => setTimeout(r, 500));
+  if (signal?.aborted) throw new Error("Stopped.");
   if (waited && input.action !== "screenshot") return { waited, image: await look(agent) };
   const n = await up(agent);
   if (input.action === "wait") await new Promise((r) => setTimeout(r, Math.min(10, Number(input.amount) || 2) * 1000));

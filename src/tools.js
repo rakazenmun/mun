@@ -766,7 +766,7 @@ export async function runTool(agent, name, input, ctx) {
 
   if (name === "computer") {
     if (!box.on() || !agent.screen) throw new Error("This agent has no screen. The user can turn it on in the agent's settings once boxes are on.");
-    const { image, waited } = await box.act(agent, input);
+    const { image, waited } = await box.act(agent, input, ctx.signal);
     if (waited) return { output: `The user took control of your screen and has handed it back, so ${input.action === "screenshot" ? "here is" : "your action was skipped. Here is"} the screen now.`, label: "after the user", image };
     const what = input.action === "type" ? `type "${String(input.text || "").slice(0, 40)}"` : input.action === "key" ? `key ${input.text}` : ["screenshot", "wait"].includes(input.action) ? input.action : `${input.action.replace("_", " ")} ${Math.round(input.x || 0)},${Math.round(input.y || 0)}`;
     return { output: `Done: ${what}. The screenshot follows, scaled to 1024x640; give x and y on the 1280x800 screen.`, label: what, image };
