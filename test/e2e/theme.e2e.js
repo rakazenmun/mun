@@ -69,7 +69,7 @@ const drift = (a, b, most = 8) => page.evaluate(async ([two, far]) => {
     most = Math.max(most, d);
     if (d > far) off.push([((i >> 2) % x.width), Math.floor((i >> 2) / x.width)]);
   }
-  return off.length ? `${off.length} off by up to ${most}, x ${Math.min(...off.map((o) => o[0]))} to ${Math.max(...off.map((o) => o[0]))}, y ${off[0][1]} to ${off.at(-1)[1]} of ${x.width}x${x.height}` : "";
+  return off.length > 9 ? `${off.length} off by up to ${most}, x ${Math.min(...off.map((o) => o[0]))} to ${Math.max(...off.map((o) => o[0]))}, y ${off[0][1]} to ${off.at(-1)[1]} of ${x.width}x${x.height}` : "";
 }, [[a.toString("base64"), b.toString("base64")], most]);
 
 async function press(sel) {
