@@ -1,7 +1,7 @@
 import { md as mark, shade, mentionAt, mentionList, putMention } from "./md.js";
 import { makeGif } from "./reel.js";
 import { asking, openAsk, closeAsk, focusAsk, bare } from "./ask.js";
-import { askLine, askHtml, freeLine, guideNotes, unhide } from "./asks.js";
+import { askLine, askHtml, freeLine, guideNotes, unhide, odd } from "./asks.js";
 import { scoresHtml, shortScore, find as scoreOf } from "./scores.js";
 import * as lines from "./lines.js";
 import { testOn, goalButton, goalLine, testNote, goalEvent, goalBox, goalNote } from "./goal.js";
@@ -380,7 +380,7 @@ function eventHtml(e, me = agentById(app.live?.id)?.name || "") {
   if (e.type === "tool") {
     const r = e.try ? testNote(e) : e.status === "done" && e.note ? e.note : results[e.status] || e.status;
     const wait = e.status === "running" && ["computer", "run_command"].includes(e.name) && app.settings.boxes ? `<div class="box-wait">${setting(app.box) ? boxBar(app.box) : ""}</div>` : "";
-    return `<details class="ev-tool ${e.status}" data-n="${e.n}"${e.try ? " data-test" : ""}${e.why || e.rule ? " open" : ""}><summary><span class="k">${esc(verb(e.name))}</span><span class="what mono">${esc(e.label)}</span><span class="r">${esc(r)}</span></summary>${e.output ? `<pre>${esc(e.output)}${e.rule ? `\n${esc(e.rule)}` : ""}</pre>` : ""}</details>${wait}`;
+    return `<details class="ev-tool ${e.status}" data-n="${e.n}"${e.try ? " data-test" : ""}${e.why || e.rule ? " open" : ""}><summary><span class="k">${esc(verb(e.name))}</span><span class="what mono">${odd(e.label)}</span><span class="r">${esc(r)}</span></summary>${e.output ? `<pre>${esc(e.output)}${e.rule ? `\n${esc(e.rule)}` : ""}</pre>` : ""}</details>${wait}`;
   }
   if (e.type === "msg") {
     const mine = e.dir !== "out" && e.from === "user";
@@ -402,7 +402,7 @@ function filesHtml(files, fresh = new Set()) {
     const depth = f.replace(/\/$/, "").split("/").length - 1;
     const name = f.replace(/\/$/, "").split("/").pop() + (f.endsWith("/") ? "/" : "");
     const show = window.mun?.show && !f.endsWith("/") && !/^\([\d,]+ more\)$/.test(name);
-    return `<div style="padding-left:${depth * 14}px" class="${fresh.has(f) ? "fresh" : ""}">${show ? `<button class="file" data-act="show" data-path="${esc(f)}" title="Show ${esc(name)} in its folder">${esc(name)}</button>` : esc(name)}</div>`;
+    return `<div style="padding-left:${depth * 14}px" class="${fresh.has(f) ? "fresh" : ""}">${show ? `<button class="file" data-act="show" data-path="${esc(f)}" title="Show ${esc(name)} in its folder">${odd(name)}</button>` : odd(name)}</div>`;
   }).join("");
 }
 
@@ -805,10 +805,10 @@ function prSign(p, next) {
   </form>`, { plain: true });
 }
 
-const fileRow = (f, n) => `<button type="button" class="cf ${f.how}" data-act="pr-diff" data-n="${n}" data-file="${esc(f.path)}" aria-expanded="false"><span class="sign">${signs[f.how]}</span><span class="mono">${esc(f.path)}</span><span class="muted nums">${f.plus ? `<span class="plus">+${f.plus}</span>` : ""}${f.minus ? ` <span class="minus">−${f.minus}</span>` : ""}</span></button>`;
+const fileRow = (f, n) => `<button type="button" class="cf ${f.how}" data-act="pr-diff" data-n="${n}" data-file="${esc(f.path)}" aria-expanded="false"><span class="sign">${signs[f.how]}</span><span class="mono">${odd(f.path)}</span><span class="muted nums">${f.plus ? `<span class="plus">+${f.plus}</span>` : ""}${f.minus ? ` <span class="minus">−${f.minus}</span>` : ""}</span></button>`;
 const fileRows = (p) => `<div class="lane-files">${p.files.map(fileRow).join("")}${p.total > p.files.length ? `<button type="button" class="link" data-act="pr-files">Show All ${p.total}</button>` : ""}</div>`;
-const oldRows = (list, kind) => `<div class="lane-files">${list.map((f, n) => `<button type="button" class="cf ${kind === "past" ? "gone" : "edit"}" data-act="pr-old" data-kind="${kind}" data-n="${n}" aria-expanded="false"><span class="sign">${signs[kind === "past" ? "gone" : "edit"]}</span><span class="mono">${esc(f)}</span></button>`).join("")}</div>`;
-const commitRows = (p) => `<div class="commits">${p.commits.map((c) => `<div class="commit"><span class="mono muted">${esc(c.id)}</span> ${esc(c.text)} <span class="muted">${esc(c.by)}</span></div>`).join("")}${p.count > p.commits.length ? `<div class="muted">and ${p.count - p.commits.length} more</div>` : ""}</div>`;
+const oldRows = (list, kind) => `<div class="lane-files">${list.map((f, n) => `<button type="button" class="cf ${kind === "past" ? "gone" : "edit"}" data-act="pr-old" data-kind="${kind}" data-n="${n}" aria-expanded="false"><span class="sign">${signs[kind === "past" ? "gone" : "edit"]}</span><span class="mono">${odd(f)}</span></button>`).join("")}</div>`;
+const commitRows = (p) => `<div class="commits">${p.commits.map((c) => `<div class="commit"><span class="mono muted">${esc(c.id)}</span> ${odd(c.text)} <span class="muted">${odd(c.by)}</span></div>`).join("")}${p.count > p.commits.length ? `<div class="muted">and ${p.count - p.commits.length} more</div>` : ""}</div>`;
 
 function prHtml(p) {
   const who = agentById(p.agent)?.name || "The agent";
@@ -825,7 +825,7 @@ function prHtml(p) {
     <h4 aria-level="3">${many(p.total, "file")} changed</h4>${fileRows(p)}
     ${p.past.length ? `<div class="warn">Not in the end result, but still in the commits, so GitHub gets ${p.past.length === 1 ? "it" : "them"} too:</div>${oldRows(p.past, "past")}` : ""}
     ${p.older.length ? `<div class="hint">GitHub also gets older lines of ${p.older.length === 1 ? "this file" : "these files"}, because they're still in the commits:</div>${oldRows(p.older, "older")}` : ""}
-    ${p.runs.length ? `<div class="warn">GitHub can run ${p.runs.length === 1 ? "this file" : "these files"} as soon as ${p.runs.length === 1 ? "it's" : "they're"} sent, with the repo's secrets. Read ${p.runs.length === 1 ? "it" : "them"} first: ${p.runs.map((f) => `<span class="mono">${esc(f)}</span>`).join(", ")}</div>` : ""}
+    ${p.runs.length ? `<div class="warn">GitHub can run ${p.runs.length === 1 ? "this file" : "these files"} as soon as ${p.runs.length === 1 ? "it's" : "they're"} sent, with the repo's secrets. Read ${p.runs.length === 1 ? "it" : "them"} first: ${p.runs.map((f) => `<span class="mono">${odd(f)}</span>`).join(", ")}</div>` : ""}
     ${p.loose ? `<div class="warn">${many(p.loose, "changed file")} in ${esc(who)}'s folder ${p.loose === 1 ? "isn't" : "aren't"} committed yet, so ${p.loose === 1 ? "it stays" : "they stay"} here.</div>` : ""}`}
     <mun-notes class="notes" data-agent="${p.agent}"></mun-notes>
     <div class="err" role="alert" hidden></div>
@@ -1066,8 +1066,8 @@ function how(f) {
 }
 
 function changeHtml(c, full) {
-  const files = c.files.map((f, n) => `<button class="cf ${how(f)}" data-act="diff" data-id="${c.id}" data-n="${n}" aria-expanded="${app.diffs.has(`${c.id}/${n}`)}"><span class="sign">${signs[how(f)]}</span><span class="mono">${esc(f.show)}</span>${f.before === "big" ? `<span class="muted"> · over 10 MB, no copy kept</span>` : ""}</button>${app.diffs.get(`${c.id}/${n}`) ?? ""}`).join("");
-  const label = c.tool === "race" ? `kept from the race <span class="mono">${esc(c.label)}</span>` : c.tool === "run_command" ? `ran <span class="mono">${esc(c.label)}</span>` : `${c.tool === "edit_file" ? "edited" : c.tool === "write_file" ? (c.files[0].before === null ? "created" : "wrote") : "deleted"} <span class="mono">${esc(c.label)}</span>`;
+  const files = c.files.map((f, n) => `<button class="cf ${how(f)}" data-act="diff" data-id="${c.id}" data-n="${n}" aria-expanded="${app.diffs.has(`${c.id}/${n}`)}"><span class="sign">${signs[how(f)]}</span><span class="mono">${odd(f.show)}</span>${f.before === "big" ? `<span class="muted"> · over 10 MB, no copy kept</span>` : ""}</button>${app.diffs.get(`${c.id}/${n}`) ?? ""}`).join("");
+  const label = c.tool === "race" ? `kept from the race <span class="mono">${odd(c.label)}</span>` : c.tool === "run_command" ? `ran <span class="mono">${odd(c.label)}</span>` : `${c.tool === "edit_file" ? "edited" : c.tool === "write_file" ? (c.files[0].before === null ? "created" : "wrote") : "deleted"} <span class="mono">${odd(c.label)}</span>`;
   const tools = c.undone ? `<span class="tag">Undone</span>` : `<button class="btn small" data-act="undo" data-id="${c.id}" ${aria(`Undo ${c.label}`)}>Undo</button>${full ? `<button class="btn small" data-act="rollback" data-id="${c.id}" ${aria(`Roll Back to Here, ${c.label}`)}>Roll Back to Here</button>` : ""}`;
   return `<div class="change ${c.undone ? "done" : ""}" data-change="${c.id} ${!!c.undone}"><div class="top"><span class="what" title="${esc(c.label)}">${label}</span><span class="muted when">${new Date(c.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span></div>${full ? files : `<div class="muted">${c.files.length} file${c.files.length === 1 ? "" : "s"}</div>`}${c.over ? `<div class="muted">The folder has over 2,000 files, so some may be missing here.</div>` : ""}<div class="tools">${tools}</div></div>`;
 }
@@ -1191,7 +1191,7 @@ async function loadBranch(id) {
     const open = first ? n < 10 && f.plus + f.minus < 1000 : app.diffs.has(k);
     app.diffs.delete(k);
     if (open) app.diffs.set(k, lines.linesHtml(k, await api("GET", `/api/agents/${id}/branch/${p.id}/${n}`)));
-    return `<button class="cf ${f.how}" data-act="branch-diff" data-n="${n}" data-file="${esc(f.path)}" aria-expanded="${open}"><span class="sign">${signs[f.how]}</span><span class="mono">${esc(f.path)}</span>${nums(f)}</button>${app.diffs.get(k) ?? ""}`;
+    return `<button class="cf ${f.how}" data-act="branch-diff" data-n="${n}" data-file="${esc(f.path)}" aria-expanded="${open}"><span class="sign">${signs[f.how]}</span><span class="mono">${odd(f.path)}</span>${nums(f)}</button>${app.diffs.get(k) ?? ""}`;
   }));
   if (!box.isConnected || app.branch !== p) return;
   box.innerHTML = `${html.join("") || `<div class="muted">Nothing new since ${esc(p.base)}.</div>`}${p.loose ? `<div class="muted">${many(p.loose, "changed file")} in the folder ${p.loose === 1 ? "isn't" : "aren't"} committed yet, so ${p.loose === 1 ? "it isn't" : "they aren't"} here.</div>` : ""}`;
@@ -1690,12 +1690,12 @@ function laneFiles(r, l, i) {
   const row = (f, k) => {
     const id = `race/${r.id}/${i}/${f.path}`;
     const num = f.plus === undefined ? "" : `<span class="muted nums">${f.plus ? `<span class="plus">+${f.plus}</span>` : ""}${f.minus ? ` <span class="minus">−${f.minus}</span>` : ""}</span>`;
-    const body = `<span class="sign">${signs[f.how]}</span><span class="mono">${esc(f.path)}</span>${num}`;
+    const body = `<span class="sign">${signs[f.how]}</span><span class="mono">${odd(f.path)}</span>${num}`;
     return can ? `<button class="cf ${f.how}" data-act="race-diff" data-lane="${i}" data-n="${k}" data-k="${esc(id)}" data-file="${esc(f.path)}" aria-expanded="${app.diffs.has(id)}">${body}</button>${app.diffs.get(id) ?? ""}` : `<div class="cf ${f.how}">${body}</div>`;
   };
   const all = app.files.get(`${r.id}/${i}/${r.status}/${l.sum}`) || l.files;
   const out = [];
-  if (l.left?.some((x) => x.why !== "ignored")) out.push(`Left out: ${l.left.filter((x) => x.why !== "ignored").map((x) => `${esc(x.path)} (${x.why === "link" ? "a link" : "a file that became a folder, or the other way"})`).join(", ")}`);
+  if (l.left?.some((x) => x.why !== "ignored")) out.push(`Left out: ${l.left.filter((x) => x.why !== "ignored").map((x) => `${odd(x.path)} (${x.why === "link" ? "a link" : "a file that became a folder, or the other way"})`).join(", ")}`);
   if (l.ignored) out.push(`Left out: ${many(l.ignored, "new file")} that git ignores`);
   return `<h4 aria-level="3">${n ? many(n, "file") + " changed" : "No files changed"}</h4>${all.map(row).join("")}${n > all.length ? can ? `<button class="link" data-act="race-files" data-lane="${i}">Show All ${n}</button>` : `<div class="muted">and ${n - all.length} more</div>` : ""}${out.map((t) => `<div class="muted">${t}</div>`).join("")}`;
 }

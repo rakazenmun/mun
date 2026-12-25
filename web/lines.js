@@ -1,4 +1,4 @@
-import { esc } from "./asks.js";
+import { esc, odd, isOdd } from "./asks.js";
 
 const PIECE = 300;
 const AROUND = 8;
@@ -55,8 +55,8 @@ function hint(c, name) {
 
 export function noteHtml({ id = "", who = "", where = "", code = "", text, state, say = "", by = "", warn = "", tools = "" }) {
   return `<section class="note ${state}" data-note="${id}" role="group" tabindex="-1" aria-label="${esc(`Comment${where ? ` on ${where}` : ""}`)}">
-    <div class="note-top">${where ? `<button type="button" class="link" data-note-act="go">${esc(where)}</button>` : `<b>${esc(who)}</b>`}<span class="note-state">${words[state]}</span></div>
-    ${code ? `<div class="note-code mono">${esc(code)}</div>` : ""}
+    <div class="note-top">${where ? `<button type="button" class="link" data-note-act="go">${odd(where)}</button>` : `<b>${esc(who)}</b>`}<span class="note-state">${words[state]}</span></div>
+    ${code ? `<div class="note-code mono">${odd(code)}</div>` : ""}
     <div class="note-text">${esc(text)}</div>
     ${say ? `<div class="note-say"><b>${esc(by)}</b> ${esc(say)}</div>` : ""}
     ${warn ? `<div class="note-warn">${esc(warn)}</div>` : ""}
@@ -265,9 +265,15 @@ class NoteList extends Notes {
 }
 
 // diff
+const bare = (l) => l.text.replace(/\r$/, "").replace(l.a === 1 || l.b === 1 ? /^\ufeff/ : "", "");
+
+function oddHtml(n) {
+  return n ? `<div class="diff-odd">${many(n, "line")} here ${n === 1 ? "has" : "have"} hidden characters. They show up as codes like <span class="odd">U+202E</span></div>` : "";
+}
+
 function rowHtml(l, i, v) {
   if (l.t === "gap") return `<div class="gap">⋯</div>`;
-  return `<div class="ln ${l.t === "+" ? "add" : l.t === "-" ? "del" : ""}" data-i="${i}" ${v.path ? `role="button" tabindex="${i === v.cur ? 0 : -1}"` : ""}><span class="no">${l.a ?? ""}</span><span class="no">${l.b ?? ""}</span><span class="sign">${l.t}</span><span class="txt">${esc(l.text)}</span></div>`;
+  return `<div class="ln ${l.t === "+" ? "add" : l.t === "-" ? "del" : ""}" data-i="${i}" ${v.path ? `role="button" tabindex="${i === v.cur ? 0 : -1}"` : ""}><span class="no">${l.a ?? ""}</span><span class="no">${l.b ?? ""}</span><span class="sign">${l.t}</span><span class="txt">${odd(bare(l))}</span></div>`;
 }
 
 export function linesHtml(k, out) {
@@ -282,6 +288,7 @@ export function linesHtml(k, out) {
     const to = hits.sort((a, b) => Math.abs(a - old.write.to) - Math.abs(b - old.write.to))[0];
     v.write = { ...old.write, from: to ?? v.cur, to: to ?? v.cur };
   }
+  v.odd = v.lines.filter((l) => l.t !== "gap" && isOdd(bare(l))).length;
   views.set(k, v);
   return `<mun-lines class="diff mono" data-k="${esc(k)}" role="group" aria-label="Changed lines${out.path ? ` in ${esc(out.path.split(/[\\/]/).pop())}` : ""}"></mun-lines>`;
 }
@@ -304,7 +311,7 @@ class Lines extends Notes {
 
   connectedCallback() {
     const { v } = this;
-    this.innerHTML = v.lines.slice(0, v.shown).map((l, i) => rowHtml(l, i, v)).join("");
+    this.innerHTML = oddHtml(v.odd) + v.lines.slice(0, v.shown).map((l, i) => rowHtml(l, i, v)).join("");
     this.drawn = Math.min(v.shown, v.lines.length);
     this.mark();
     if (v.path && !notes.has(v.agentId)) load(v.agentId).catch(() => {});
@@ -515,5 +522,5 @@ customElements.define("mun-lines", Lines);
 
 // sent
 export function marksHtml(marks) {
-  return `<div class="bubble marks"><b>${many(marks.length, "comment")}</b>${marks.map((m) => `<div class="mark"><div class="mono">${esc(m.show)}, ${esc(m.line)}</div><div>${esc(m.text)}</div></div>`).join("")}</div>`;
+  return `<div class="bubble marks"><b>${many(marks.length, "comment")}</b>${marks.map((m) => `<div class="mark"><div class="mono">${odd(m.show)}, ${esc(m.line)}</div><div>${esc(m.text)}</div></div>`).join("")}</div>`;
 }

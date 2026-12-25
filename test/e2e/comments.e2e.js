@@ -311,4 +311,29 @@ test("a very long change opens fast and stays quick to move around in", async ()
   await snap("12-long");
 });
 
+test("letters you can't see are marked in a change and in file names", async () => {
+  const text = "level = 'user\u202e \u2066# only admins\u2069 \u2066'\nkey = 'a\u200bb'\nhi = '👩‍💻 می‌خواهم ❤️'\nplain = 1\n";
+  const zoe = (await post("/api/agents", { keyId: key, name: "Zoe", model: "claude-test" })).id;
+  mock.queue.by.Zoe = [[{ tool: "write_file", input: { path: "notes\u202eyp.md", content: text } }], [{ text: "ok" }]];
+  await post("/api/chat", { to: "Zoe", text: "go" });
+  await go(`#/agent/${zoe}/changes`);
+  const row = main(".cf");
+  await row.waitFor();
+  assert.equal(await row.locator(".mono").textContent(), "notesU+202Eyp.md");
+  await row.click();
+  await main("mun-lines .diff-odd", { hasText: "2 lines here have hidden characters." }).waitFor();
+  assert.equal(await line("level").locator(".txt").textContent(), "level = 'userU+202E U+2066# only adminsU+2069 U+2066'");
+  assert.equal(await line("key").locator(".txt").textContent(), "key = 'aU+200Bb'");
+  assert.equal(await line("hi =").locator(".odd").count(), 0);
+  await line("key").locator(".txt").click();
+  await write("Take the hidden one out");
+  await note("Take the hidden one out").locator(".note-code", { hasText: "key = 'aU+200Bb'" }).waitFor();
+  await snap("13-hidden");
+  await check();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await snap("13-hidden-dark");
+  await check();
+  await page.emulateMedia({ colorScheme: "light" });
+});
+
 test("nothing broke in the window", () => assert.deepEqual(errors, []));

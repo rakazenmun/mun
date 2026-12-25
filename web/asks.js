@@ -2,8 +2,11 @@ import { md } from "./md.js";
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-const hidden = /[\0-\x08\x0b-\x1f\x7f-\x9f\xad\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff\u{e0000}-\u{e0fff}]/gu;
-const seen = (s) => String(s ?? "").replace(/\r\n/g, "\n").replace(hidden, (c) => `\\u{${c.codePointAt(0).toString(16)}}`);
+const hidden = /[\0-\x08\x0b-\x1f\x7f-\x9f\xad\u034f\u061c\u115f\u1160\u180e\u200b\u200e\u200f\u2028\u2029\u202a-\u202e\u2060-\u206f\u3164\ufeff\uffa0\ufff9-\ufffb\u{e0000}-\u{e0fff}]|[\ufe00-\ufe0f]{2,}|(?<![^\0-\x7f])[\u200c\u200d]|[\u200c\u200d](?![^\0-\x7f])/gu;
+const swap = (s, show) => s.replace(hidden, (all) => [...all].map((c) => show(c.codePointAt(0).toString(16))).join(""));
+const seen = (s) => swap(String(s ?? "").replace(/\r\n/g, "\n"), (c) => `\\u{${c}}`);
+export const isOdd = (s) => s.search(hidden) >= 0;
+export const odd = (s) => swap(esc(s), (c) => `<span class="odd" title="Hidden character">U+${c.toUpperCase().padStart(4, "0")}</span>`);
 export const unhide = (r) => ({ ...r, target: seen(r.target), detail: seen(r.detail), reason: seen(r.reason), ...(r.guide && { guide: { ...r.guide, at: seen(r.guide.at) } }) });
 
 export function askLine(r) {
@@ -50,5 +53,5 @@ export function askParts(e) {
 
 export function askHtml(e, name) {
   const p = askParts(e);
-  return `<div class="ev-ask${p.no ? " no" : ""}"><div class="line"><span><b>${esc(name)}</b> ${esc(p.line)}</span><span class="r">${esc(p.answer)}</span></div>${p.what ? `<div class="mono">${esc(p.what)}</div>` : ""}${p.plan ? `<div class="md">${md(p.plan)}</div>` : ""}${p.more.map((m) => `<div class="sub">${esc(m)}</div>`).join("")}</div>`;
+  return `<div class="ev-ask${p.no ? " no" : ""}"><div class="line"><span><b>${esc(name)}</b> ${esc(p.line)}</span><span class="r">${esc(p.answer)}</span></div>${p.what ? `<div class="mono">${odd(p.what)}</div>` : ""}${p.plan ? `<div class="md">${md(p.plan)}</div>` : ""}${p.more.map((m) => `<div class="sub">${esc(m)}</div>`).join("")}</div>`;
 }

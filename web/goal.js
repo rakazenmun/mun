@@ -1,4 +1,5 @@
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+import { esc, odd } from "./asks.js";
+
 const many = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
 const icon = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.2 8.2A6.6 6.6 0 1 0 16.6 10"/><path d="M7.2 9.8l2.2 2.2 7-7.2"/></svg>`;
 
@@ -18,7 +19,7 @@ const signs = { add: "+", edit: "~", gone: "−" };
 function filesHtml(files) {
   const old = files.filter((f) => f.how !== "add");
   const fresh = files.filter((f) => f.how === "add");
-  const rows = (l) => l.slice(0, 5).map((f) => `<div class="cf ${f.how}"><span class="sign">${signs[f.how]}</span><span class="mono">${esc(f.path)}</span></div>`).join("") + (l.length > 5 ? `<div class="muted">and ${l.length - 5} more</div>` : "");
+  const rows = (l) => l.slice(0, 5).map((f) => `<div class="cf ${f.how}"><span class="sign">${signs[f.how]}</span><span class="mono">${odd(f.path)}</span></div>`).join("") + (l.length > 5 ? `<div class="muted">and ${l.length - 5} more</div>` : "");
   return `${old.length ? `<div class="warn">It changed ${many(old.length, "test file")}. Check ${old.length === 1 ? "it" : "them"} before you trust this.</div>${rows(old)}` : ""}${fresh.length ? `<div class="muted">It added ${many(fresh.length, "test file")}.</div>${rows(fresh)}` : ""}`;
 }
 
