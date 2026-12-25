@@ -89,8 +89,8 @@ jobs:
       - name: Go through it like a new person
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1440x900x24"' || '' }} npm run test:walk
       - name: Every click test
-        if: always() && inputs.all && env.MUN_APP
-        run: ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1440x900x24"' || '' }} npm run test:app
+        if: ${{ !cancelled() && inputs.all && env.MUN_APP }}
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1440x900x24"' || '' }} node --test --test-concurrency=1 --test-timeout=300000 "test/e2e/*.e2e.js"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
