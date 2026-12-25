@@ -1,22 +1,18 @@
 import { md as mark, shade, mentionAt, mentionList, putMention } from "./md.js";
 import { makeGif } from "./reel.js";
-import { asking, openAsk, closeAsk, focusAsk, bare } from "./ask.js";
-import { askLine, askHtml, freeLine, guideNotes, unhide, odd } from "./asks.js";
+import { closeAsk, openAsk, asking, bare, focusAsk } from "./ask.js";
+import { askLine, askHtml, odd, freeLine, unhide, guideNotes } from "./asks.js";
 import { scoresHtml, shortScore, find as scoreOf } from "./scores.js";
 import * as lines from "./lines.js";
-import { testOn, goalButton, goalLine, testNote, goalEvent, goalBox, goalNote } from "./goal.js";
+import { testOn, testNote, goalNote, goalEvent, goalLine, goalBox, goalButton } from "./goal.js";
 import { listen } from "./report.js";
-import { shelfHtml, needsHtml, accessHtml } from "./shelf.js";
+import { accessHtml, needsHtml, shelfHtml } from "./shelf.js";
 import { bringHtml, pickRow, picksOf, broughtText } from "./bring.js";
-const token = document.querySelector('meta[name="mun-token"]').content;
+import { app, names, goalOf, here, token, api, projectName, cloud, short, agentById, raceNow, PAGE, inHere } from "./state.js";
+
 const main = document.getElementById("main");
 const sheet = document.getElementById("sheet");
-
-// drawing a chat of 2000 messages took over a second
-const PAGE = 300;
 const LOGS = 3000;
-const app = { rows: PAGE, providers: [], keys: [], agents: [], teams: [], chat: [], requests: [], goals: [], rules: [], offers: [], tasks: [], projects: [], project: "main", view: null, live: null, seen: {}, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [], diffs: new Map(), files: new Map(), mcp: [], bridge: {}, plugins: [], clis: {}, routing: new Set() };
-const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", chatgpt: "ChatGPT", claudecode: "Claude Code", codex: "Codex", openrouter: "OpenRouter", lmstudio: "LM Studio", custom: "Custom", test: "Test" };
 const isFree = (x) => ["ollama", "lmstudio"].includes(x.provider) || !!x.free;
 const thinks = { off: "Off", low: "Low", medium: "Medium", high: "High" };
 
@@ -51,17 +47,6 @@ const words = { idle: "Idle", working: "Working", waiting: "Waiting on you", pau
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const $ = (sel, root = document) => root.querySelector(sel);
 const aria = (text) => `aria-label="${esc(text)}"`;
-
-async function api(method, url, data) {
-  const res = await fetch(url, {
-    method,
-    headers: { "x-mun-token": token, "content-type": "application/json" },
-    body: data ? JSON.stringify(data) : undefined,
-  });
-  const out = await res.json();
-  if (!res.ok) throw new Error(out.error || "Something went wrong.");
-  return out;
-}
 
 function say(text, now) {
   const line = document.createElement("div");
@@ -99,13 +84,8 @@ function since(at) {
 }
 
 const ago = (at) => `<span data-at="${at}">${since(at)}</span>`;
-
-const agentById = (id) => app.agents.find((a) => a.id === id);
-const goalOf = (id) => app.goals.find((g) => g.agentId === id);
 const doing = (a) => (a.status !== "idle" ? a.status : testOn(goalOf(a.id)) ? "testing" : goalOf(a.id)?.state === "ask" ? "waiting" : a.status);
-const inHere = (x) => (x.project || "main") === app.project;
-const here = (list) => app[list].filter(inHere);
-const projectName = () => app.projects.find((p) => p.id === app.project)?.name || "";
+
 function controls(a, small) {
   const now = doing(a);
   const busy = ["working", "waiting", "paused", "testing"].includes(now) || a.paused;
@@ -135,7 +115,6 @@ const plain = (text) => String(text || "")
   .replace(/\s+/g, " ")
   .trim();
 const tint = (n) => (here("agents").some((a) => a.name === n) ? shade(n) : "");
-const short = (p) => (app.home && String(p).startsWith(app.home) ? "~" + String(p).slice(app.home.length) : p);
 const long = (t) => String(t).split("\n").length > 12 || String(t).length > 1400;
 
 function bubble(text, k) {
@@ -251,8 +230,6 @@ function agentsPage() {
     ${app.templates.length ? `<section class="group saved"><div class="group-head"><h2>Templates</h2></div><div class="list">${app.templates.map((t) => `<div class="row"><div class="grow"><b>${esc(t.name)}</b> <span class="muted mono">${esc(t.model)}</span>${t.full ? ` <span class="tag danger">Full access</span>` : ""}<div class="muted">${esc(t.role || "No role")}${t.folder ? ` · ${esc(short(t.folder))}` : ""}</div></div><button class="btn small" data-act="use-tpl" data-id="${t.id}" ${aria(`Use ${t.name}`)}>Use</button><button class="btn small red" data-act="del-tpl" data-id="${t.id}" ${aria(`Remove ${t.name}`)}>Remove</button></div>`).join("")}</div></section>` : ""}
   </div>`;
 }
-
-const cloud = () => app.keys.filter((k) => k.provider !== "ollama" && (!k.app || app.clis[k.id]?.status === "ready"));
 
 const keyLinks = () => `<button type="button" class="link" data-act="add-key">Add API Key</button>${app.keys.some((k) => k.provider === "chatgpt") ? "" : ` · <button type="button" class="link" data-act="chatgpt">Sign in with ChatGPT</button>`}`;
 
@@ -1639,8 +1616,6 @@ function debateDraw(d, i, e, more) {
   if (getComputedStyle(col).position === "static") scrollEnd(stick);
 }
 
-// race
-const raceNow = () => here("races").at(-1);
 const testing = (l) => ["ask", "line", "running"].includes(l.test?.state);
 const raceOn = (r) => r.status === "open" && r.lanes.some((l) => ["ready", "running"].includes(l.state) || testing(l));
 const raceWaits = () => here("races").some((r) => r.status === "open" && !raceOn(r));
@@ -2933,6 +2908,7 @@ function paintExtra() {
 }
 
 document.addEventListener("input", paintExtra);
+
 // the browser can't point at a wrong value in a closed part, so Create did nothing
 document.addEventListener("invalid", (ev) => {
   const box = ev.target.closest(".extra");
