@@ -72,6 +72,7 @@ function sheets(zip) {
 export async function text(file, buf = fs.readFileSync(file)) {
   const ext = path.extname(file).toLowerCase();
   if (ext === ".pdf") {
+    if (!globalThis.Iterator) throw new Error("Reading a PDF needs Node 22 or newer. Update Node or use the mun app.");
     const { extractText } = await import("unpdf");
     const { text: pages } = await extractText(new Uint8Array(buf), { mergePages: false });
     const out = pages.map((p, i) => `Page ${i + 1}\n${p.trim()}`).join("\n\n");
