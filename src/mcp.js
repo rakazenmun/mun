@@ -109,9 +109,10 @@ export async function finish(state, code) {
 
 // connect
 export async function connect(s, again) {
-  await live.get(s.id)?.client?.close().catch(() => {});
+  const old = live.get(s.id)?.client;
   live.set(s.id, { status: "starting" });
   changed();
+  await old?.close().catch(() => {});
   const client = new Client({ name: "mun", version: "0.1.0" });
   let signin = "";
   let transport;
@@ -129,7 +130,9 @@ export async function connect(s, again) {
       await client.connect(new StdioClientTransport({ command, args, cwd: s.cwd, env: { ...env, ...s.env }, stderr: "ignore" }), { timeout: wait() });
     }
     const { tools } = await client.listTools(undefined, { timeout: wait() });
+    const at = Date.now();
     live.set(s.id, { status: "on", client, tools });
+    client.onclose = () => live.get(s.id)?.client === client && back(s, at);
   } catch (err) {
     client.close().catch(() => {});
     const mine = auth[s.id];
@@ -140,6 +143,18 @@ export async function connect(s, again) {
     if (err instanceof UnauthorizedError && signin) live.set(s.id, { status: "signin", signin });
     else live.set(s.id, { status: "error", error: plain(err, s) });
   }
+  changed();
+}
+
+const drops = new Map();
+
+function back(s, at) {
+  const n = Date.now() - at > 60000 ? 1 : (drops.get(s.id) || 0) + 1;
+  drops.set(s.id, n);
+  const wait = { status: "starting" };
+  if (n > 3) Object.assign(wait, { status: "error", error: `${s.name} keeps stopping. Press Reconnect to try again.` });
+  else setTimeout(() => live.get(s.id) === wait && connect(s), n * 1000).unref();
+  live.set(s.id, wait);
   changed();
 }
 
@@ -245,8 +260,9 @@ export function bring(picks) {
 }
 
 export function remove(id) {
-  live.get(id)?.client?.close().catch(() => {});
+  const old = live.get(id)?.client;
   live.delete(id);
+  old?.close().catch(() => {});
   const gone = servers.find((s) => s.id === id);
   servers = servers.filter((s) => s.id !== id);
   store.save("mcp.json", servers);
@@ -261,6 +277,7 @@ export function remove(id) {
 export function retry(id) {
   const s = servers.find((s) => s.id === id);
   if (!s) throw new Error("That server is gone.");
+  drops.delete(id);
   return connect(s).then(list);
 }
 
@@ -275,9 +292,17 @@ export function toolsFor(ids = []) {
 }
 
 export async function call(id, tool, args, signal) {
-  const l = live.get(id);
-  if (l?.status !== "on") throw new Error("That MCP server isn't connected. The user can reconnect it in Settings.");
-  const res = await l.client.callTool({ name: tool, arguments: args || {} }, undefined, { signal });
+  const go = () => {
+    const l = live.get(id);
+    if (l?.status !== "on") throw new Error("That MCP server isn't connected. The user can reconnect it in Settings.");
+    return l.client.callTool({ name: tool, arguments: args || {} }, undefined, { signal });
+  };
+  const res = await go().catch(async (err) => {
+    const s = servers.find((s) => s.id === id);
+    if (err.code !== 404 || !s?.url) throw err;
+    await connect(s);
+    return go();
+  });
   const text = (res.content || []).map((c) => (c.type === "text" ? c.text : c.type === "resource" ? c.resource?.text || c.resource?.uri : `[${c.type}]`)).join("\n") || JSON.stringify(res.structuredContent ?? "");
   if (res.isError) throw new Error(text || "The tool failed.");
   return text;

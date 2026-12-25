@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { mockServer } from "./mock.js";
 import { serve } from "./files/http-mcp.js";
 
@@ -74,6 +75,43 @@ test("an agent uses tools from an MCP server", async () => {
   assert.match(JSON.stringify(results[1]), /nope/);
   const other = await api("POST", "/api/agents", { keyId: key.id, name: "Plain", model: "claude-test" });
   assert.deepEqual(other.mcp, []);
+});
+
+test("a server that stops comes back by itself, and one that keeps stopping says so", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mun-mcp-stop-"));
+  const script = path.join(dir, "stop.mjs");
+  fs.writeFileSync(script, `import fs from "node:fs";\nfs.appendFileSync(${JSON.stringify(path.join(dir, "pids"))}, process.pid + "\\n");\nawait import(${JSON.stringify(pathToFileURL(path.resolve("test/files/echo-mcp.js")).href)});\n`);
+  const pids = () => fs.readFileSync(path.join(dir, "pids"), "utf8").trim().split("\n").map(Number);
+  const { servers } = await api("POST", "/api/mcp", { name: "Stops", where: `"${process.execPath}" "${script}"` });
+  const { id } = servers.find((s) => s.name === "Stops");
+  const now = () => mcp.list().find((s) => s.id === id);
+  assert.equal(await mcp.call(id, "shout", { text: "a" }), "A");
+  process.kill(pids()[0], "SIGKILL");
+  await until(() => now().status === "starting");
+  await until(() => now().status === "on");
+  assert.equal(await mcp.call(id, "shout", { text: "b" }), "B");
+  for (const n of [2, 3, 4]) {
+    await until(() => now().status === "on" && pids().length === n, 15000);
+    process.kill(pids().at(-1), "SIGKILL");
+    await until(() => now().status !== "on");
+  }
+  assert.deepEqual([now().status, now().error], ["error", "Stops keeps stopping. Press Reconnect to try again."]);
+  await api("POST", `/api/mcp/${id}/retry`);
+  assert.equal(now().status, "on");
+  await api("DELETE", `/api/mcp/${id}`);
+  await new Promise((r) => setTimeout(r, 1200));
+  assert.equal(now(), undefined);
+});
+
+test("a URL server that restarted gets a fresh session and the call goes through", async () => {
+  const web = await serve({ session: true });
+  const { servers } = await api("POST", "/api/mcp", { name: "Session", where: web.url });
+  const { id } = servers.find((s) => s.name === "Session");
+  assert.equal(await mcp.call(id, "ping", {}), "pong");
+  web.restart();
+  assert.equal(await mcp.call(id, "ping", {}), "pong");
+  await api("DELETE", `/api/mcp/${id}`);
+  web.server.close();
 });
 
 test("a URL server gets the headers you give it", async () => {

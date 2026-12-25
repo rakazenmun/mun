@@ -1,9 +1,11 @@
+import crypto from "node:crypto";
 import http from "node:http";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
 
-export async function serve({ key, oauth } = {}) {
+export async function serve({ key, oauth, session } = {}) {
+  const open = new Map();
   const seen = { auth: [], tokens: 0 };
   let token = "";
   const server = http.createServer(async (req, res) => {
@@ -32,12 +34,14 @@ export async function serve({ key, oauth } = {}) {
     seen.auth.push(req.headers.authorization || "");
     if (key && req.headers["x-api-key"] !== key) return send(401, { error: "no key" });
     if (oauth && req.headers.authorization !== `Bearer ${token}`) return send(401, { error: "invalid_token" }, { "www-authenticate": `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource/mcp"` });
+    const had = req.headers["mcp-session-id"];
+    if (session && had) return open.has(had) ? open.get(had).handleRequest(req, res, body ? JSON.parse(body) : undefined) : send(404, { jsonrpc: "2.0", error: { code: -32001, message: "Session not found" }, id: null });
     const mcp = new McpServer({ name: "web", version: "1.0.0" });
     mcp.registerTool("ping", { description: "Answers pong.", inputSchema: { n: z.number().optional() } }, async () => ({ content: [{ type: "text", text: "pong" }] }));
-    const t = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    const t = new StreamableHTTPServerTransport({ sessionIdGenerator: session ? () => crypto.randomUUID() : undefined, onsessioninitialized: (id) => open.set(id, t), enableJsonResponse: true });
     await mcp.connect(t);
     await t.handleRequest(req, res, body ? JSON.parse(body) : undefined);
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  return { server, seen, url: `http://127.0.0.1:${server.address().port}/mcp`, expire: () => (token = "gone") };
+  return { server, seen, url: `http://127.0.0.1:${server.address().port}/mcp`, expire: () => (token = "gone"), restart: () => open.clear() };
 }
