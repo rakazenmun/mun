@@ -3,13 +3,13 @@ import { askLine } from "./asks.js";
 import * as lines from "./lines.js";
 import { listen } from "./report.js";
 import { bringHtml, pickRow, picksOf, broughtText } from "./bring.js";
-import { app, projectName, here, api, agentById, token, PAGE, names, raceNow, inHere, cloud } from "./state.js";
-import { esc, left, doing, words, $, aria, plain, total, kilo, gbs, spentLine, pill, controls, found, src, span, since, long } from "./text.js";
+import { app, projectName, here, api, PAGE, agentById, names, raceNow, inHere, cloud, token } from "./state.js";
+import { esc, left, doing, words, $, pill, controls, spentLine, found, plain, src, span, since, long } from "./text.js";
 import { main, sheet, say, toast, scrollEnd, drawSoon, atEnd, later } from "./draw.js";
 import { keep, focusPage, focusTop, hold, giveBack, typing, tab } from "./focus.js";
 import { closeSheet, openSheet, label, showRequest, copy, showErr } from "./sheet.js";
 import { boxHtml, setting, boxBar } from "./box.js";
-import { shown, screenState, paintScreen, screenCtl, screenNote, retryScreen, leaveFull } from "./screen.js";
+import { screenCtl, screenNote, paintScreen, retryScreen, leaveFull } from "./screen.js";
 import { fit, tray, ment, showMention, pickMention, hideMention, attach } from "./composer.js";
 import { paintDemo, fillStarter, loading } from "./demo.js";
 import { ruleSheet, rulesPage, loadRules, born, paintOffers, saidHtml, loadGuide, rulesHtml, rulePart, fresh, takeOffer, sure } from "./pages/rules.js";
@@ -21,7 +21,7 @@ import { changesPage, loadChanges, branchPage, loadBranch, flip } from "./pages/
 import { triggersHtml, schedulesHtml, triggerSheet, hookSheet, scheduleSheet } from "./sheets/schedule.js";
 import { loadGit, prSheet, fileRow, checkPr, prSign, fixSheet, comingSheet, fixRead } from "./sheets/pr.js";
 import { showSpend, callsSheet } from "./sheets/spend.js";
-import { offersHere, chatHtml, chatPage, paintBusy, paintCmp, cmpHtml, showChat, showOlder } from "./pages/chat.js";
+import { offersHere, chatPage, paintBusy, paintCmp, cmpHtml, chatHtml, showChat, showOlder } from "./pages/chat.js";
 import { livePage, loadLive, paintGoal, feedLive, refreshFiles, notesHtml, untilRow } from "./pages/agent.js";
 import { logPage, loadLog, logHtml, showLog } from "./pages/log.js";
 import { stopPlay, replayPage, loadReplay, showStep, showRun } from "./pages/replay.js";
@@ -39,6 +39,7 @@ import { agentsPage } from "./pages/agents.js";
 import { plugAddSheet, shelfPage, loadShelf, paintShelf, getPlugin, addedToast, plugSetSheet, plugReviewSheet } from "./pages/plugins.js";
 import { settingsPage, routerModels, loadMemory, mcpHtml, bridgeHtml, mcpSheet, signIn, bridgeSheet } from "./pages/settings.js";
 import { routerPage, loadRoutes, routeHtml } from "./pages/router.js";
+import { unanswered, dashPage, paintDash } from "./pages/dashboard.js";
 
 const LOGS = 3000;
 
@@ -205,95 +206,6 @@ listen((html, name) => {
   if (app.sudden) calm();
   openSheet(html, { name });
 }, closeSheet);
-
-// dashboard
-function dashPage() {
-  return `<div class="page">
-    <div class="head"><div><h1>Dashboard</h1><div class="sub">Everything in ${esc(projectName())}, and what needs you.</div></div></div>
-    <div id="dash-needs"></div>
-    <div class="stats" id="dash-stats"></div>
-    <section class="group"><div class="group-head"><h2>Agents</h2></div><div class="list" id="dash-agents"></div></section>
-    <section class="group" id="dash-screens-box"><div class="group-head"><h2>Screens</h2></div><div class="grid" id="dash-screens"></div></section>
-    <section class="group"><div class="group-head"><h2>Chat</h2><a class="link" href="#/chat">Open Chat</a></div><div class="room dash-chat" id="dash-chat"></div></section>
-    <div id="plug-panels"></div>
-  </div>`;
-}
-
-function unanswered() {
-  const told = new Set();
-  const out = [];
-  for (const m of here("chat").reverse()) {
-    if (m.from === "user") told.add(m.to);
-    else if (m.to === "user" && !m.quiet && !told.has(m.from) && !told.has("everyone")) out.push(m);
-  }
-  return out.reverse();
-}
-
-const WROTE = 50;
-
-function needs() {
-  const b = app.box;
-  const out = app.requests.map((r) => `<div class="row"><span class="grow"><b>${esc(r.agent)}</b> ${esc(askLine(r))}</span><button class="btn blue small" data-act="review" ${aria(`Review ${r.agent}'s request`)}>Review</button></div>`);
-  for (const a of here("agents")) {
-    const go = (text) => out.push(`<a class="row" href="#/agent/${a.id}"><span class="grow"><b>${esc(a.name)}</b> ${esc(text)}</span><span class="chev" aria-hidden="true">›</span></a>`);
-    if (a.status === "error") go(a.last ? `stopped with an error: ${a.last}` : "stopped with an error");
-    if (a.status === "budget") go("is over its budget");
-    if (a.held) go("is waiting for you to hand its screen back");
-    const s = b.screens?.[a.id];
-    if (a.screen && s?.stage === "error") go(`has a screen error: ${s.error}`);
-  }
-  for (const o of offersHere()) if (o.state === "open") out.push(`<a class="row" href="#/chat"><span class="grow"><b>${esc(agentById(o.agentId).name)}</b> has a rule for you: ${esc(o.text)}</span><span class="chev" aria-hidden="true">›</span></a>`);
-  if (raceWaits()) out.push(`<a class="row" href="#/race"><span class="grow"><b>Race</b> is done. Pick the copy to keep.</span><span class="chev" aria-hidden="true">›</span></a>`);
-  const wrote = unanswered();
-  const older = Math.max(0, wrote.length - WROTE);
-  if (older) out.push(`<a class="row" href="#/chat"><span class="grow muted">${older.toLocaleString("en-US")} older message${older === 1 ? "" : "s"}</span><span class="chev" aria-hidden="true">›</span></a>`);
-  for (const m of wrote.slice(older)) out.push(`<a class="row" href="#/chat"><span class="grow"><b>${esc(m.from)}</b> wrote to you: ${esc(plain(m.text).slice(0, 140))}</span><span class="chev" aria-hidden="true">›</span></a>`);
-  if (app.settings.boxes && b.status === "error") out.push(`<a class="row" href="#/boxlog"><span class="grow"><b>Boxes</b> ${esc(b.error)}</span><span class="chev" aria-hidden="true">›</span></a>`);
-  return out.length ? `<section class="group"><div class="group-head"><h2>Needs You<span class="count">${out.length + Math.max(0, older - 1)}</span></h2></div><div class="list needs">${out.join("")}</div></section>` : `<div class="banner calm"><span>Nothing needs you right now.</span></div>`;
-}
-
-const ramOf = (a) => app.box.boxes?.find((x) => x.name.startsWith(`mun-${a.id}-`))?.size;
-
-function dashStats() {
-  const list = here("agents");
-  const b = app.box;
-  const tokens = list.reduce((n, a) => n + (a.spent ? a.spent.input + a.spent.output : 0), 0);
-  const tile = (n, label) => `<div class="stat"><b>${n}</b><span>${label}</span></div>`;
-  return [
-    tile(`${list.filter((a) => ["working", "testing"].includes(doing(a))).length} of ${list.length}`, "Agents working"),
-    tile(list.filter((a) => ["idle", "paused"].includes(doing(a)) || a.paused).length, "Idle or paused"),
-    tile(total(list), `Spent · ${kilo(tokens)} tokens`),
-    app.settings.boxes ? tile(gbs(b.used || 0), `RAM in ${b.boxes?.length || 0} box${b.boxes?.length === 1 ? "" : "es"}${b.vm ? ` · Linux VM ${gbs(b.vm)}` : ""}`) : tile("Off", "Boxes"),
-  ].join("");
-}
-
-function dashAgent(a) {
-  const ram = ramOf(a);
-  return `<a class="row" href="#/agent/${a.id}"><span class="dot ${doing(a)}"></span><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span><div class="muted one">${esc(a.last || a.role || "No activity yet")}</div></span><span class="muted">${ram ? `${gbs(ram)} RAM` : ""}</span><span class="muted">${spentLine(a)}</span>${pill(doing(a), a.until)}<span class="chev" aria-hidden="true">›</span></a>`;
-}
-
-function dashScreens() {
-  const list = here("agents").filter((a) => a.screen && app.settings.boxes);
-  $("#dash-screens-box", main).hidden = !list.length;
-  const box = $("#dash-screens", main);
-  const ids = list.map((a) => a.id).join();
-  if (box.dataset.ids !== ids) {
-    box.dataset.ids = ids;
-    box.innerHTML = list.map((a) => `<div class="card mini go"><div class="top"><b><a class="open" href="#/agent/${a.id}">${esc(a.name)}</a></b>${pill(doing(a), a.until)}</div><div class="screen ${shown(a) ? "on" : ""}" data-id="${a.id}"><img alt="" src="/api/agents/${a.id}/screen?token=${token}"><div class="screen-state">${screenState(a)}</div><span class="screen-live">Live</span></div></div>`).join("");
-  }
-  paintScreen();
-}
-
-function paintDash() {
-  if (app.view !== "dashboard") return;
-  $("#dash-needs", main).innerHTML = needs();
-  $("#dash-stats", main).innerHTML = dashStats();
-  const list = here("agents");
-  $("#dash-agents", main).innerHTML = list.length ? list.map(dashAgent).join("") : `<div class="row muted">No agents yet.</div>`;
-  dashScreens();
-  const chat = here("chat").slice(-8);
-  $("#dash-chat", main).innerHTML = chat.length ? chat.map(chatHtml).join("") : `<div class="muted">No messages yet.</div>`;
-}
 
 // box log
 function boxLogPage() {
