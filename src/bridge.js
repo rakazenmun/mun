@@ -12,6 +12,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let conf = store.load("bridge.json", {});
 const live = {};
+const lines = { telegram: [], discord: [] };
+const busy = {};
+const MOST = 200;
 const asks = new Map();
 const TRIES = 5;
 // link previews would fetch a link before you answer
@@ -123,14 +126,20 @@ export function handle(text, ref, kind) {
   return null;
 }
 
+const lost = (text) => Object.assign(new Error(text), { lost: true });
+
 // telegram
 async function tg(c, method, body) {
   if (/^(sendMessage|editMessageText)$/.test(method)) body = { ...body, link_preview_options: { is_disabled: true } };
-  const res = await fetch(`${tgApi()}/bot${c.token}/${method}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) }).catch(() => {
-    throw new Error("Can't reach Telegram. Check your internet.");
+  const res = await fetch(`${tgApi()}/bot${c.token}/${method}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(method === "getUpdates" ? wait() * 1000 + 15000 : 30000) }).catch(() => {
+    throw lost("Can't reach Telegram. Check your internet.");
   });
   const data = await res.json().catch(() => ({}));
-  if (!data.ok) throw new Error(res.status === 401 || res.status === 404 ? "Telegram turned down that bot token." : data.description || `Telegram answered ${res.status}.`);
+  if (res.status === 429) {
+    await sleep((data.parameters?.retry_after || 1) * 1000);
+    return tg(c, method, body);
+  }
+  if (!data.ok) throw (res.status < 500 && !res.ok ? Error : lost)(res.status === 401 || res.status === 404 ? "Telegram turned down that bot token." : data.description || `Telegram answered ${res.status}.`);
   return data.result;
 }
 
@@ -207,8 +216,8 @@ const telegram = {
 
 // discord
 async function dc(c, method, url, body) {
-  const res = await fetch(dcApi() + url, { method, headers: { authorization: `Bot ${c.token}`, "content-type": "application/json", "user-agent": "DiscordBot (https://github.com/rakazenmun/mun, 1)" }, body: body ? JSON.stringify(body) : undefined }).catch(() => {
-    throw new Error("Can't reach Discord. Check your internet.");
+  const res = await fetch(dcApi() + url, { method, headers: { authorization: `Bot ${c.token}`, "content-type": "application/json", "user-agent": "DiscordBot (https://github.com/rakazenmun/mun, 1)" }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(30000) }).catch(() => {
+    throw lost("Can't reach Discord. Check your internet.");
   });
   if (res.status === 429) {
     const data = await res.json().catch(() => ({}));
@@ -218,7 +227,7 @@ async function dc(c, method, url, body) {
   if (res.status === 401) throw new Error("Discord turned down that bot token.");
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    throw new Error(res.status === 403 || data.code === 50007 ? "The bot can't message you. Share a server with it and allow DMs from server members." : data.message || `Discord answered ${res.status}.`);
+    throw (res.status < 500 ? Error : lost)(res.status === 403 || data.code === 50007 ? "The bot can't message you. Share a server with it and allow DMs from server members." : data.message || `Discord answered ${res.status}.`);
   }
   return res.status === 204 ? {} : res.json();
 }
@@ -294,6 +303,7 @@ async function run(kind) {
     note(kind, err.message);
     throw err;
   }
+  drain(kind);
   drivers[kind].loop(c, r).catch((err) => note(kind, err.message));
 }
 
@@ -308,6 +318,7 @@ export async function connect(kind, input) {
     if (!/^\d{15,22}$/.test(c.owner)) throw new Error("Paste your Discord user ID. It's a long number.");
   }
   conf[kind] = c;
+  lines[kind].length = 0;
   try {
     await run(kind);
   } catch (err) {
@@ -321,31 +332,56 @@ export async function connect(kind, input) {
 
 export function disconnect(kind) {
   halt(kind);
+  lines[kind].length = 0;
   delete conf[kind];
   keep();
   return view();
 }
 
-async function out(p) {
-  for (const kind of Object.keys(live)) {
-    const c = conf[kind];
-    if (!c?.owner || !c.chat) continue;
-    const d = drivers[kind];
+async function deliver(kind, p) {
+  const c = conf[kind];
+  const d = drivers[kind];
+  if (p.op === "chat") {
+    const where = store.listProjects().length > 1 ? ` (${store.getProject(p.msg.project)?.name || p.msg.project})` : "";
+    return d.say(c, `${p.msg.from}${where}: ${p.msg.text}`);
+  }
+  if (p.op === "request") {
+    if (!broker.list().some((r) => r.id === p.request.id)) return;
+    const id = await d.say(c, askText(p.request), p.request);
+    (asks.get(p.request.id) || asks.set(p.request.id, { req: p.request }).get(p.request.id))[kind] = id;
+  }
+  const a = p.op === "answered" && asks.get(p.id);
+  if (a?.[kind]) await d.ended(c, a[kind], `${askText(a.req).replace(/\n\nReply [^\n]+$/, "")}\n\n${said(a.req, p.choice)}.${p.why ? ` Reason: ${p.why}` : ""}`);
+}
+
+async function drain(kind) {
+  if (busy[kind]) return;
+  busy[kind] = true;
+  const line = lines[kind];
+  while (line.length && live[kind]) {
+    const p = line[0];
     try {
-      if (p.op === "chat" && (p.msg.to === "user" || p.msg.to === "everyone") && p.msg.from !== "user") {
-        const many = store.listProjects().length > 1;
-        const where = many ? ` (${store.getProject(p.msg.project)?.name || p.msg.project})` : "";
-        await d.say(c, `${p.msg.from}${where}: ${p.msg.text}`);
+      await deliver(kind, p);
+    } catch (err) {
+      if (err.lost) {
+        await sleep(wait() ? 5000 : 50);
+        continue;
       }
-      if (p.op === "request") {
-        const id = await d.say(c, askText(p.request), p.request);
-        (asks.get(p.request.id) || asks.set(p.request.id, { req: p.request }).get(p.request.id))[kind] = id;
-      }
-      if (p.op === "answered" && asks.get(p.id)?.[kind]) {
-        const a = asks.get(p.id);
-        await d.ended(c, a[kind], `${askText(a.req).replace(/\n\nReply [^\n]+$/, "")}\n\n${said(a.req, p.choice)}.${p.why ? ` Reason: ${p.why}` : ""}`);
-      }
-    } catch {}
+    }
+    if (line[0] === p) line.shift();
+  }
+  busy[kind] = false;
+}
+
+function out(p) {
+  const mine = p.op === "chat" ? ["user", "everyone"].includes(p.msg.to) && p.msg.from !== "user" : ["request", "answered"].includes(p.op);
+  if (!mine) return;
+  for (const kind of Object.keys(live)) {
+    if (!conf[kind]?.owner || !conf[kind].chat) continue;
+    const line = lines[kind];
+    line.push(p);
+    if (line.length > MOST) line.splice(Math.max(1, line.findIndex((x, i) => i && x.op === "chat")), 1);
+    drain(kind);
   }
   if (asks.size > 200) asks.delete(asks.keys().next().value);
 }

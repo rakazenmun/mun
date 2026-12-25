@@ -15,6 +15,7 @@ const tgQueue = [];
 const dcQueue = [];
 let mid = 100;
 let tgDown = false;
+let tgSlow = 0;
 const fake = http.createServer((req, res) => {
   let data = "";
   req.on("data", (c) => (data += c));
@@ -26,7 +27,8 @@ const fake = http.createServer((req, res) => {
     if (req.url.startsWith("/tg/")) {
       const m = req.url.split("/").pop();
       if (m === "getMe") return ok({ ok: true, result: { username: "mun_bot" } });
-      if (m === "getUpdates" && tgDown) return res.writeHead(502).end(JSON.stringify({ ok: false, description: "Bad Gateway" }));
+      if (m === "sendMessage" && tgSlow-- > 0) return res.writeHead(429).end(JSON.stringify({ ok: false, description: "Too Many Requests: retry after 0", parameters: { retry_after: 0.01 } }));
+      if (tgDown) return res.writeHead(502).end(JSON.stringify({ ok: false, description: "Bad Gateway" }));
       if (m === "getUpdates") return ok({ ok: true, result: tgQueue.splice(0) });
       if (m === "sendMessage") return ok({ ok: true, result: { message_id: (calls.at(-1).id = ++mid) } });
       return ok({ ok: true, result: true });
@@ -55,7 +57,7 @@ const base = `http://localhost:${server.address().port}`;
 const token = server.token;
 const api = async (method, url, data) => (await fetch(base + url, { method, headers: { "x-mun-token": token, "content-type": "application/json" }, body: data ? JSON.stringify(data) : undefined })).json();
 const until = async (fn) => {
-  for (let i = 0; i < 200 && !fn(); i++) await new Promise((r) => setTimeout(r, 10));
+  for (let i = 0; i < 1000 && !fn(); i++) await new Promise((r) => setTimeout(r, 10));
   assert.ok(fn());
 };
 const sent = (pre, text) => calls.filter((c) => c.url.startsWith(pre) && (c.url.endsWith("sendMessage") || c.url.endsWith("/messages")) && c.method === "POST").some((c) => JSON.stringify(c.body).includes(text));
@@ -110,6 +112,35 @@ test("telegram pairs by code, routes messages and answers asks", async () => {
   await until(() => store.load("bridge.json", {}).telegram?.error === "Bad Gateway");
   tgDown = false;
   await until(() => store.load("bridge.json", {}).telegram?.error === "");
+  await api("DELETE", "/api/bridge/telegram");
+});
+
+test("asks and messages from while the phone couldn't be reached come through after, once and in order", async () => {
+  await until(() => agents.get(builder.id).status === "idle");
+  const { bridge } = await api("POST", "/api/bridge/telegram", { token: "123:abc" });
+  tgQueue.push({ update_id: 10, message: { text: `/start ${bridge.telegram.code}`, from: { id: 7, username: "ben" }, chat: { id: 70, type: "private" } } });
+  await until(() => store.load("bridge.json", {}).telegram?.owner === "7");
+  await new Promise((r) => setTimeout(r, 50));
+  const from = calls.length;
+  const got = () => calls.slice(from).filter((c) => c.id && c.url.endsWith("sendMessage")).map((c) => c.body.text.split("\n")[0]);
+  tgDown = true;
+  send({ op: "chat", msg: { from: "Builder", to: "user", text: "first", project: "main" } });
+  const old = broker.ask(builder, { kind: "command", target: "echo answered here" });
+  const open = broker.ask(builder, { kind: "command", target: "echo still open" });
+  send({ op: "chat", msg: { from: "Builder", to: "user", text: "second", project: "main" } });
+  broker.answer(broker.list()[0].id, "deny");
+  await old;
+  await until(() => calls.slice(from).filter((c) => c.url.endsWith("sendMessage")).length > 2);
+  assert.deepEqual(got(), []);
+  tgDown = false;
+  await until(() => got().length === 3);
+  await new Promise((r) => setTimeout(r, 200));
+  assert.deepEqual(got(), ["Builder: first", "Builder wants to run a command:", "Builder: second"]);
+  tgSlow = 1;
+  send({ op: "chat", msg: { from: "Builder", to: "user", text: "third", project: "main" } });
+  await until(() => got().length === 4);
+  broker.answer(broker.list()[0].id, "once");
+  await open;
   await api("DELETE", "/api/bridge/telegram");
 });
 
