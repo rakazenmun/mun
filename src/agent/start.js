@@ -8,6 +8,11 @@ import { hold } from "./limits.js";
 
 export const untold = () => ({ dirs: [], files: {} });
 
+function did(e) {
+  if (!e) return "";
+  return e.type === "msg" ? `message to ${e.to === "user" ? "you" : e.to}` : `${e.name.replace("_", " ")} ${e.label || ""}`.trim();
+}
+
 export function make(data) {
   const dir = store.agentDir(data.id);
   for (const name of ["events.jsonl", "log.jsonl"]) safe(() => store.thin(path.join(dir, name), LINES));
@@ -23,7 +28,7 @@ export function make(data) {
     told: store.read(path.join(dir, "told.json"), untold()),
     inbox: store.read(path.join(dir, "inbox.json"), []),
     status: "idle",
-    last: shown.findLast((e) => e.type === "tool" || e.type === "msg")?.label || "",
+    last: did(shown.findLast((e) => e.type === "tool" || (e.type === "msg" && e.dir === "out"))),
     hop: 0,
     waits: 0,
     heard: store.read(path.join(dir, "heard.json"), []),
