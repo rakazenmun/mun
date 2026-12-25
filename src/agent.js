@@ -4,14 +4,14 @@ import * as store from "./store.js";
 import * as broker from "./broker.js";
 import * as asks from "./asks.js";
 import { send, clean } from "./bus.js";
-import { tools, fit, hasLong, runTool, pack, endLeft, host, asks as asksItself } from "./tools.js";
+import { fit, tools, host, asks as asksItself, hasLong, pack, runTool, endLeft } from "./tools.js";
 import * as rules from "./rules.js";
-import { provider, chats } from "./providers/index.js";
+import { chats, provider } from "./providers/index.js";
 import * as plugins from "./plugins.js";
 import { explain, disk } from "./errors.js";
 import { picks } from "./providers/ollama.js";
 import { calls as talksTo } from "../web/md.js";
-import { cost, price, known, free } from "./prices.js";
+import { cost, price, free, known } from "./prices.js";
 import * as box from "./box.js";
 import * as docs from "./docs.js";
 import * as mcp from "./mcp.js";
@@ -21,12 +21,13 @@ import * as jobs from "./jobs.js";
 import { adopt } from "./switch.js";
 import { apps } from "./clis.js";
 import * as guide from "./guide.js";
-import { refused, oopsModel } from "./log.js";
+import { oopsModel, refused } from "./log.js";
 import { words } from "./hide.js";
 import { indent } from "./output.js";
 import { into } from "./into.js";
 import { forPages } from "./page/offer.js";
 import { shut as closePage } from "./page/view.js";
+import { safe, LINES, events, append, past, lines, keep } from "./agent/disk.js";
 
 const MAX_HOP = 10;
 const MAX_STEPS = 40;
@@ -44,54 +45,6 @@ const runners = new Map();
 const holds = new Map();
 const talk = {};
 const hooks = [];
-
-// runner
-function end(file, n) {
-  const whole = fs.statSync(file, { throwIfNoEntry: false })?.size || 0;
-  let size = 1e6;
-  while (true) {
-    const from = Math.max(0, whole - size);
-    const list = chunk(file, from, whole - from).split("\n").slice(from ? 1 : 0).filter(Boolean);
-    if (!from || list.length >= n) return list.slice(-n);
-    size *= 4;
-  }
-}
-
-function chunk(file, from, size) {
-  let fd;
-  try {
-    fd = fs.openSync(file, "r");
-    const data = Buffer.alloc(size);
-    return data.toString("utf8", 0, fs.readSync(fd, data, 0, size, from));
-  } catch {
-    return "";
-  } finally {
-    if (fd !== undefined) fs.closeSync(fd);
-  }
-}
-
-// the last line is half there if mun was killed while adding it
-function lines(file, n) {
-  return store.rows(end(file, n).join("\n"));
-}
-
-function events(file, n) {
-  return [...new Map(lines(file, n).map((e) => [e.n, e])).values()].sort((a, b) => a.n - b.n);
-}
-
-const LINES = 3000;
-
-function append(r, name, data) {
-  const file = path.join(r.dir, name);
-  safe(() => fs.appendFileSync(file, JSON.stringify(data) + "\n"));
-  const wrote = (r.wrote[name] = (r.wrote[name] || 0) + 1);
-  if (wrote % 500 === 0) safe(() => store.thin(file, LINES));
-}
-
-const past = (r) => events(path.join(r.dir, "events.jsonl"), LINES);
-
-const keep = (r, name, data) => store.write(path.join(r.dir, name), JSON.stringify(data));
-
 const untold = () => ({ dirs: [], files: {} });
 
 function make(data) {
@@ -192,18 +145,6 @@ function setStatus(r, status) {
   if (gone(r)) return;
   saveRest(r);
   send({ op: "agent", agent: summary(r) });
-}
-
-let warned = 0;
-function safe(fn) {
-  try {
-    fn();
-  } catch (err) {
-    if (!disk(err)) throw err;
-    if (Date.now() - warned < 60000) return;
-    warned = Date.now();
-    send({ op: "toast", text: disk(err) });
-  }
 }
 
 function persist(r, ev) {
