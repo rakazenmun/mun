@@ -71,7 +71,7 @@ export function anthropic(secret, baseURL) {
     const u = msg.usage || {};
     return {
       calls,
-      stop: msg.stop_reason,
+      stop: msg.stop_reason === "max_tokens" ? "length" : msg.stop_reason,
       usage: { input: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0), cached: u.cache_read_input_tokens || 0, written: u.cache_creation_input_tokens || 0, output: u.output_tokens || 0 },
     };
   }

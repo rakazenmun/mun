@@ -79,7 +79,7 @@ export function openai(secret, baseURL, plan) {
       });
     return {
       calls,
-      stop: done.status,
+      stop: done.incomplete_details?.reason === "max_output_tokens" ? "length" : done.status,
       usage: tally(done.usage),
     };
   }

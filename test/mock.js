@@ -247,7 +247,7 @@ function anthropicEvents(blocks) {
     }
     out.push({ type: "content_block_stop", index });
   });
-  out.push({ type: "message_delta", delta: { stop_reason: blocks.some((b) => b.tool) ? "tool_use" : "end_turn", stop_sequence: null }, usage: { output_tokens: 20 } });
+  out.push({ type: "message_delta", delta: { stop_reason: blocks.some((b) => b.tool) ? "tool_use" : blocks.some((b) => b.full) ? "max_tokens" : "end_turn", stop_sequence: null }, usage: { output_tokens: 20 } });
   out.push({ type: "message_stop" });
   return out;
 }

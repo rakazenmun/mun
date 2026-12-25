@@ -191,6 +191,8 @@ async function wake(r) {
       let failed = false;
       let nudged = false;
       let blank = false;
+      let longer = 0;
+      let start = "";
       let misses = 0;
       let same = 0;
       let before = "";
@@ -291,14 +293,22 @@ async function wake(r) {
           log(r, { kind: "msg", dir: "out", from: r.data.name, to: who(r.back, pid(r)), text: res.reply });
           r.last = `message to ${who(r.back, pid(r)) === "user" ? "you" : who(r.back, pid(r))}`;
         }
+        // a small model's cut off thoughts went out as its answer and ended the job
+        if (!res.calls.length && res.stop === "length" && said?.text.trim() && !told && !res.reply && !r.debating && longer < 2) {
+          longer++;
+          start += said.text;
+          api.addUser(r.history, "[mun] Your reply hit the length limit and was cut off. Go on from where it stopped. If the job isn't done, make the next tool call now and keep the words short.");
+          continue;
+        }
         if (!res.calls.length) {
           if (since && r.owe?.to === "user") told = false;
           const to = r.owe && (!r.owe.small || r.worked) && who(r.owe.to, pid(r));
           if (said?.text.trim() && !told && !res.reply && to) {
-            ctx.message(to, said.text.trim());
-            Object.assign(said, { type: "msg", dir: "out", from: r.data.name, to, text: said.text.trim() });
+            const text = (start + said.text).trim();
+            ctx.message(to, text);
+            Object.assign(said, { type: "msg", dir: "out", from: r.data.name, to, text });
             updateEvent(r, said);
-            log(r, { kind: "msg", dir: "out", from: r.data.name, to, text: said.text });
+            log(r, { kind: "msg", dir: "out", from: r.data.name, to, text });
             r.last = `message to ${to === "user" ? "you" : to}`;
           } else if (failed && !told && !res.reply && !nudged) {
             nudged = true;
@@ -316,6 +326,7 @@ async function wake(r) {
           }
           break;
         }
+        start = "";
         waiting = res.calls;
         results = [];
         const shots = [];

@@ -26,12 +26,12 @@ export function gemini(secret, baseURL) {
     const parts = [];
     let usage = {};
     let last = null;
-    let whole = false;
+    let whole = "";
     try {
       const stream = await ai.models.generateContentStream({ model, contents: /gemini-2\./.test(model) ? history : history.map(sign), config });
       for await (const chunk of stream) {
         if (chunk.usageMetadata) usage = chunk.usageMetadata;
-        if (chunk.candidates?.[0]?.finishReason) whole = true;
+        whole = chunk.candidates?.[0]?.finishReason || whole;
         for (const p of chunk.candidates?.[0]?.content?.parts || []) {
           if (p.functionCall) {
             on("break");
@@ -70,7 +70,7 @@ export function gemini(secret, baseURL) {
       });
     return {
       calls,
-      stop: calls.length ? "tool_use" : "end_turn",
+      stop: calls.length ? "tool_use" : whole === "MAX_TOKENS" ? "length" : "end_turn",
       usage: { input: usage.promptTokenCount || 0, cached: usage.cachedContentTokenCount || 0, output: (usage.candidatesTokenCount || 0) + (usage.thoughtsTokenCount || 0) },
     };
   }

@@ -449,7 +449,7 @@ export function ollama(secret, baseURL) {
     history.push(msg);
     return {
       calls,
-      stop: calls.length ? "tool_use" : "end_turn",
+      stop: calls.length ? "tool_use" : usage.done_reason === "length" ? "length" : "end_turn",
       reply: using ? "" : msg.content.trim(),
       notools: !using,
       full: usage.done_reason === "length" && !calls.length && !msg.content.trim(),
