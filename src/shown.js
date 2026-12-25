@@ -47,10 +47,10 @@ function address(url, hit) {
 // keys
 const notKey = /helper|command|cmd|program|askpass|path|file|dir/i;
 export const isKey = (name) => secretish.test(name) && !notKey.test(name);
-const value = `(?!\\[key hidden)("[^"]*"|'[^']*'|[^\\s"'&;,]+)`;
-const named = new RegExp(`((?<![\\w.-])([\\w.-]{1,80})\\s?[=:]\\s?(?:(?:bearer|basic|token)\\s+)?)${value}`, "gi");
+const value = `(?!\\[key hidden)(\\\\?"[^"]*"|'[^']*'|[^\\s"'&;,]+)`;
+const named = new RegExp(`((?<![\\w.-])([\\w.-]{1,80})\\\\?["']?\\s{0,3}[=:]\\s{0,3}(?:(?:bearer|basic|token)\\s+)?)${value}`, "gi");
 const flagged = new RegExp(`((?<![\\w.-])(--?(?!-?no-)[\\w.-]{1,80})\\s+)(?!-)${value}`, "gi");
-const strip = (v) => v.replace(/^["']|["']$/g, "");
+const strip = (v) => v.replace(/^\\?["']|\\?["']$/g, "");
 
 const runners = new Map([..."npx pnpx bunx uvx".split(" ").map((r) => [r, false]), ..."npm pnpm yarn bun uv pipx deno corepack".split(" ").map((r) => [r, true])]);
 const alone = /^(-y|--yes|-q|--quiet|-s|--silent|-i|-it|--rm|-m|-u)$/;
@@ -92,7 +92,7 @@ export const loads = /^(path|pathext|comspec|shell|env|bash_env|node_\w+|ld_\w+|
 export function look(s) {
   const keys = [];
   const hit = (...vals) => {
-    const all = vals.filter((v) => v && !v.includes(START));
+    const all = vals.filter((v) => v && !v.includes(START) && !/^(\w+\s+)?\$\{\w+\}$/.test(v));
     if (!all.length) return vals[0];
     keys.push(...all);
     return gone;

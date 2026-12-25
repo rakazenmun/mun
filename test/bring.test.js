@@ -202,20 +202,22 @@ test("a broken file says where, never what's in it, and the other apps still sho
 });
 
 test("keys never reach the screen, the log, a report, a team file or a chat", { skip }, async () => {
-  const keys = { env: "env-secret-11aa", arg: "arg-secret-22bb", flag: "flag-secret-33cc", query: "query-secret-44dd", user: "user-secret-55ee", head: "head-secret-66ff", way: "a1b2c3d4e5f6a7b8c9d0e1f2", typed: "typed-secret-77gg", db: "db-secret-88hh" };
+  const keys = { env: "env-secret-11aa", arg: "arg-secret-22bb", flag: "flag-secret-33cc", query: "query-secret-44dd", user: "user-secret-55ee", head: "head-secret-66ff", way: "a1b2c3d4e5f6a7b8c9d0e1f2", typed: "typed-secret-77gg", db: "db-secret-88hh", json: "json-secret-99ii", slash: "slash-secret-00jj" };
   put({
     desktop: { mcpServers: {
       one: { command: "no-such-one", args: ["--api-key", keys.arg, `--token=${keys.flag}`, "--header", `X-Api-Key: ${keys.head}`, "--mode", "fast"], env: { MY_SECRET: keys.env, DATABASE_URL: `postgres://bo:${keys.db}@127.0.0.1/x` } },
       two: { type: "http", url: `http://bo:${keys.user}@127.0.0.1:9/s/${keys.way}/mcp?api_key=${keys.query}&v=2` },
     } },
+    codex: `[mcp_servers.four]\ncommand = "no-such-four"\nargs = ["--config", '{"apiKey": "${keys.json}", "n": 1}', '{\\"token\\":\\"${keys.slash}\\"}', "--header", "Authorization: \${AUTH}"]\n`,
     cursor: { mcpServers: { three: { command: "no-such-three", args: ["--password", "${env:PASS_WORD}"] } } },
   });
   const l = await look();
-  const found = [...l.claude.found, ...l.cursor.found];
+  const found = [...l.claude.found, ...l.cursor.found, ...l.codex.found];
   assert.deepEqual(found.map((s) => s.text), [
     "no-such-one --api-key [key hidden] --token=[key hidden] --header \"X-Api-Key: [key hidden]\" --mode fast",
     "http://[key hidden]@127.0.0.1:9/s/[key hidden]/mcp?api_key=[key hidden]&v=2",
     "no-such-three --password [PASS_WORD]",
+    `no-such-four --config '{"apiKey": [key hidden], "n": 1}' '{\\"token\\":[key hidden]}' --header "Authorization: \${AUTH}"`,
   ]);
   await bring(...found.map((s) => ({ id: s.id, keys: { PASS_WORD: keys.typed } })));
   await until(async () => (await api("GET", "/api/state")).mcp.every((s) => s.status === "error"));
