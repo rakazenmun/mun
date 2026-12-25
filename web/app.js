@@ -8,7 +8,7 @@ import { listen } from "./report.js";
 import { accessHtml, needsHtml, shelfHtml } from "./shelf.js";
 import { bringHtml, pickRow, picksOf, broughtText } from "./bring.js";
 import { app, projectName, here, names, cloud, short, api, agentById, raceNow, token, PAGE, inHere } from "./state.js";
-import { esc, left, doing, words, allControls, aria, pill, spentLine, controls, keyName, keyLinks, $, nick, found, ago, bubble, tint, md, isFree, planned, spentText, span, kilo, signs, many, filesOf, money, gbs, plain, total, thinks, src, since, long } from "./text.js";
+import { esc, left, doing, words, allControls, aria, pill, spentLine, controls, keyName, keyLinks, $, nick, ago, bubble, tint, md, isFree, planned, spentText, span, kilo, signs, many, filesOf, money, gbs, plain, total, thinks, found, src, since, long } from "./text.js";
 import { sheet, main, toast, scrollEnd, drawSoon, atEnd, say, later } from "./draw.js";
 import { keep, focusPage, focusTop, hold, giveBack, typing, tab } from "./focus.js";
 import { openSheet, showErr, closeSheet, label, showRequest, copy } from "./sheet.js";
@@ -17,7 +17,7 @@ import { shown, screenState, paintScreen, screenCtl, screenNote, retryScreen, le
 import { fit, tray, ment, showMention, pickMention, hideMention, attach } from "./composer.js";
 import { demoOffer, granite, setup, paintDemo, fillStarter, loading } from "./demo.js";
 import { ruleSheet, rulesPage, loadRules, born, paintOffers, saidHtml, loadGuide, rulesHtml, rulePart, fresh, takeOffer, sure } from "./pages/rules.js";
-import { eventHtml, verb, steps, catchUp, missed } from "./events.js";
+import { eventHtml, steps, catchUp, missed } from "./events.js";
 import { plug, plugPage, paintPanels, loadPlugins, theme } from "./plug.js";
 import { projectSheet, projectsPage } from "./pages/projects.js";
 import { tasksPage, taskSheet } from "./pages/tasks.js";
@@ -27,6 +27,7 @@ import { prSign, loadGit, prSheet, fileRow, checkPr, fixSheet, comingSheet, fixR
 import { showSpend, callsSheet } from "./sheets/spend.js";
 import { offersHere, chatHtml, chatPage, paintBusy, paintCmp, cmpHtml, showChat, showOlder } from "./pages/chat.js";
 import { livePage, loadLive, paintGoal, feedLive, refreshFiles, notesHtml, untilRow } from "./pages/agent.js";
+import { logPage, loadLog, logHtml, showLog } from "./pages/log.js";
 
 const LOGS = 3000;
 
@@ -129,17 +130,6 @@ function issueForm(p, was) {
   const go = $(".btn.blue", sheet);
   go.disabled = true;
   setTimeout(() => (go.disabled = false), 500);
-}
-
-// log page
-function logPage(id) {
-  const a = agentById(id);
-  if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
-  return `<div class="page">
-    <div class="head"><div><h1>${esc(a.name)} Log</h1><div class="sub mono" id="log-file">Everything ${esc(a.name)} did</div></div>
-    <div class="tools"><input class="search" type="search" data-search="log" placeholder="Search" aria-label="Search"><a class="btn" href="#/agent/${a.id}">Back</a></div></div>
-    <div class="log" id="log"><div class="muted">Loading…</div></div>
-  </div>`;
 }
 
 // replay
@@ -295,42 +285,9 @@ function stopPlay() {
   if (b) b.textContent = "Play";
 }
 
-const asks = { path: "path", web: "site", command: "command", open: "open links" };
-
-function logHtml(e) {
-  const t = new Date(e.at);
-  const when = `${t.toLocaleDateString()} ${t.toLocaleTimeString()}`;
-  let kind = e.kind;
-  let what = e.text || "";
-  let r = "";
-  if (e.kind === "tool") [kind, what, r] = [verb(e.tool), e.target, e.status];
-  if (e.kind === "ask") [kind, what, r] = [`asked: ${asks[e.what] || e.what}`, e.target, e.answer];
-  if (e.kind === "msg") kind = e.dir === "out" ? `to ${nick(e.to)}` : `from ${nick(e.from)}`;
-  if (e.kind === "skip") kind = "stayed quiet";
-  if (e.kind === "join") kind = "stepped in";
-  if (e.kind === "file") kind = "attachment";
-  const row = `<span class="when">${esc(when)}</span><span class="kind">${esc(kind)}</span><span class="what ${e.kind === "tool" || e.kind === "ask" ? "mono" : ""}">${esc(what)}</span><span class="r">${esc(r)}</span>`;
-  const more = [e.reason && `Reason: ${e.reason}`, e.why && `Denied because: ${e.why}`].filter(Boolean).join("\n") || e.output;
-  return more ? `<details class="logrow k-${e.kind} ${esc(e.status || "")}"><summary>${row}</summary><pre>${esc(more)}</pre></details>` : `<div class="logrow k-${e.kind}">${row}</div>`;
-}
-
-async function loadLog(id) {
-  const data = await api("GET", `/api/agents/${id}/log`);
-  if (app.view !== `agent/${id}/log`) return;
-  document.getElementById("log-file").textContent = data.file;
-  app.logs = data.log;
-  showLog();
-}
-
 function trim(list, box) {
   if (list.length > LOGS) list.shift();
   while (box.children.length > LOGS) box.lastChild.remove();
-}
-
-function showLog() {
-  const q = app.find;
-  const list = app.logs.filter((e) => found(e, q));
-  document.getElementById("log").innerHTML = list.length ? list.map(logHtml).reverse().join("") : `<div class="muted">${q ? "Nothing matches." : "Nothing yet."}</div>`;
 }
 
 const debateNow = () => here("debates").at(-1);
