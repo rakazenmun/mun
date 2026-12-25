@@ -164,3 +164,16 @@ test("a deleted agent's cost still counts toward the project's cap", async () =>
   await post(id, "Max", "hi");
   await until(async () => (await api("GET", "/api/state")).agents.find((x) => x.name === "Max").status === "budget");
 });
+
+test("Pause All holds an agent that waits for its limit", async () => {
+  const { id, ids: [a] } = await team("Nia");
+  mock.queue.by.Nia = [{ limit: 1 }, say("Late.")];
+  await post(id, "Nia", "go");
+  await until(() => agents.get(a).status === "limit");
+  await api("POST", `/api/projects/${id}/pause`);
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.equal(agents.get(a).status, "paused");
+  assert.equal(mock.queue.by.Nia.length, 1);
+  await api("POST", `/api/projects/${id}/resume`);
+  await until(async () => (await chat(id)).includes("Nia>user: Late."));
+});

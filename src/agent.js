@@ -2022,7 +2022,7 @@ export function dropProject(id) {
 
 export function every(p, act) {
   for (const r of spenders(p)) {
-    if (act === "pause" && (r.running || r.inbox.length)) pause(r.data.id);
+    if (act === "pause" && (r.running || r.inbox.length || r.again)) pause(r.data.id);
     if (act === "resume" && r.paused) resume(r.data.id);
     if (act === "stop") stop(r.data.id);
   }
