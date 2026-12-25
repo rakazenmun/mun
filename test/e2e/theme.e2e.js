@@ -287,6 +287,7 @@ test("the ask takes the keyboard and nothing behind it does", async () => {
   await page.locator("#pal-q").waitFor();
   assert.equal(await page.locator("#ask").count(), 0);
   await page.keyboard.press("Escape");
+  await ask.locator(".actions:not([inert])").waitFor();
   await ask.locator('[data-c="deny"]').focus();
   await page.keyboard.press("Enter");
   await page.locator("#ask").waitFor({ state: "detached" });

@@ -43,9 +43,10 @@ export function openAsk(id, html, hear, take) {
   doc.close();
   frame.title = doc.title = doc.querySelector("h2").textContent;
   for (const k in hear) doc.addEventListener(k, hear[k]);
-  const row = doc.querySelector(".actions").style;
-  row.pointerEvents = "none";
-  setTimeout(() => (row.pointerEvents = ""), 500);
+  doc.addEventListener("keydown", (ev) => ev.repeat && ev.key === "Enter" && ev.preventDefault());
+  const row = doc.querySelector(".actions");
+  row.inert = true;
+  setTimeout(() => (row.inert = false), 500);
   frame.showPopover();
   if (take) focusAsk();
 }
