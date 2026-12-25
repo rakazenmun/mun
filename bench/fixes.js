@@ -3,6 +3,7 @@
 // node bench/fixes.js --model qwen3:4b-instruct --out fixes-out [--url http://localhost:11434] [--bugs a,b] [--runs 1] [--app ../other-mun]
 // --tries 5 lets mun run the test after each turn and send failures back
 // --own talks to ollama the way mun does for local models, without it the model stands in for a paid one
+// --allow has mun run the test without asking, so the agent sees how it fails at the start
 // --most 2000 caps one answer, since a small model can talk to itself for half an hour
 // --first 2 starts at run 2, and each run has its own seed
 import fs from "node:fs";
@@ -87,7 +88,7 @@ async function settle(id) {
     const s = await api("GET", "/api/state");
     for (const q of s.requests) {
       asks++;
-      await api("POST", `/api/requests/${q.id}`, { choice: ["path", "open"].includes(q.kind) ? "deny" : "once" }).catch(() => {});
+      await api("POST", `/api/requests/${q.id}`, { choice: ["path", "open"].includes(q.kind) ? "deny" : args.allow ? "always" : "once" }).catch(() => {});
     }
     const a = s.agents.find((a) => a.id === id);
     const on = s.goals?.some((g) => g.agentId === id && !["pass", "stop", "hold"].includes(g.state));
@@ -106,6 +107,7 @@ for (let n = from; n < from + (Number(args.runs) || 1); n++) for (const bug of b
   sent = [];
   seed = n;
   const agent = await api("POST", "/api/agents", { keyId: key.id, name: "Coder", role: "Write and change code in your folder, and say what you changed.", model: args.model, folder, think: args.think || "medium" });
+  if (args.allow) (await import(pathToFileURL(path.join(app, "src", "store.js")))).addRule(agent.id, { kind: "command", target: bug.command });
   const at = Date.now();
   if (args.tries) await api("POST", `/api/agents/${agent.id}/goal`, { text: bug.ask, command: bug.command, tries: args.tries });
   else await api("POST", "/api/chat", { to: "Coder", text: `${bug.ask} Find the bug and fix it, then run ${bug.command} to check.` });
