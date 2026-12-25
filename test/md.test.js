@@ -83,3 +83,15 @@ test("code inside a list keeps its lines", () => {
   assert.match(out, /<pre><code>.*if.*\n  .*b.*\n}<\/code><\/pre>/s);
   assert.match(out, /<ol start="2"><li>next<\/li><\/ol>$/);
 });
+
+test("a name with letters like é or Đ is heard and tagged", () => {
+  for (const name of ["José", "Đặng", "Zoë", "C++"]) {
+    assert.equal(calls(`${name}, can you check this?`, name), true, name);
+    assert.equal(calls(`ask ${name}`, name), true, name);
+    assert.match(md(`so ${name} wrote it`, [name]), /class="chip/);
+  }
+  assert.equal(calls("Josés", "José"), false);
+  assert.equal(calls("Éva is here", "va"), false);
+  assert.deepEqual(mentionAt("hi @Đặ", 6), { start: 3, query: "Đặ" });
+  assert.equal(putMention("hi @Đặng ok", 3, 6, "Đặng").text, "hi @Đặng ok");
+});

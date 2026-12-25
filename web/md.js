@@ -13,21 +13,23 @@ const common = new Set("the yes and but you she they this that then now here the
 
 const short = (name) => name.length <= 2 || common.has(name.toLowerCase());
 
+const letter = "[\\p{L}\\p{M}\\p{N}_]";
+const whole = (names, flags) => new RegExp(`(?<!${letter})(${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?!${letter})`, `u${flags}`);
+
 export function called(name, before, after, exact = true) {
   if (!short(name)) return true;
   if (/@$/.test(before)) return true;
   if (/(^|[.!?]\s+)$/.test(before) && /^[,:]/.test(after)) return true;
   if (/,\s*$/.test(before) && /^\s*([.!?]|$)/.test(after)) return true;
-  return exact && /\b(ask|tell|thanks|thank you|hey|hi|hello|ping|cc)\s+(\w+(,\s*|\s+and\s+))*$/i.test(before.slice(-80));
+  return exact && /\b(ask|tell|thanks|thank you|hey|hi|hello|ping|cc)\s+([\p{L}\p{M}\p{N}_]+(,\s*|\s+and\s+))*$/iu.test(before.slice(-80));
 }
 
 export function calls(text, name) {
-  const re = new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi");
-  return [...text.matchAll(re)].some((m) => called(name, text.slice(0, m.index), text.slice(m.index + m[0].length), m[0] === name));
+  return [...text.matchAll(whole([name], "gi"))].some((m) => called(name, text.slice(0, m.index), text.slice(m.index + m[0].length), m[0] === name));
 }
 
 export function mentionAt(text, caret) {
-  const m = text.slice(0, caret).match(/(^|[\s(])@([\w.-]*)$/);
+  const m = text.slice(0, caret).match(/(^|[\s(])@([\p{L}\p{M}\p{N}_.-]*)$/u);
   return m ? { start: caret - m[2].length - 1, query: m[2] } : null;
 }
 
@@ -38,7 +40,7 @@ export function mentionList(names, query) {
 }
 
 export function putMention(text, start, caret, name) {
-  const after = text.slice(caret).replace(/^[\w.-]+/, "");
+  const after = text.slice(caret).replace(/^[\p{L}\p{M}\p{N}_.-]+/u, "");
   const add = `@${name}${/^\s/.test(after) ? "" : " "}`;
   return { text: text.slice(0, start) + add + after, caret: start + add.length };
 }
@@ -53,8 +55,7 @@ function inline(s, names) {
   s = s.replace(file, (_, pre, path) => pre + hold(`<code>${esc(path)}</code>`));
   s = esc(s);
   if (names?.length) {
-    const re = new RegExp(`\\b(${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})\\b`, "g");
-    s = s.replace(re, (n, _, at, all) => (called(n, all.slice(0, at), all.slice(at + n.length)) ? `<span class="chip ${shade(n)}">${n}</span>` : n));
+    s = s.replace(whole(names, "g"), (n, _, at, all) => (called(n, all.slice(0, at), all.slice(at + n.length)) ? `<span class="chip ${shade(n)}">${n}</span>` : n));
   }
   s = s.replace(/\*\*(.+?)\*\*|__(.+?)__/g, (_, a, b) => `<b>${a ?? b}</b>`);
   s = s.replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?!\w)|(^|\W)_(?!\s)(.+?)_(?!\w)/g, (m, p1, a, p2, b) => `${p1 ?? p2}<i>${a ?? b}</i>`);
