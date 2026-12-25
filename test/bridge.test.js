@@ -404,3 +404,20 @@ test("project notes come whole to the phone, take allow or deny, and a long file
   assert.equal((await long).choice, "off");
   await api("DELETE", "/api/bridge/telegram");
 });
+
+test("a name with spaces or other letters can be reached from the phone", async () => {
+  const { handle } = await import("../src/bridge.js");
+  for (const name of ["Issue 42", "Issue 42 try 2", "Đặng Văn"]) agents.create({ name, keyId: "test", model: "mun-test" });
+  const go = (text) => {
+    const was = store.chatLog().length;
+    const out = handle(text, undefined, "telegram");
+    const m = store.chatLog()[was];
+    return out || `${m.to}: ${m.text}`;
+  };
+  assert.equal(go("@Issue 42 run the tests"), "Issue 42: run the tests");
+  assert.equal(go("@issue 42 try 2, run them again"), "Issue 42 try 2: run them again");
+  assert.equal(go("Đặng Văn: chào"), "Đặng Văn: chào");
+  assert.equal(go("@everyone hello"), "everyone: hello");
+  assert.equal(go("Issue 42 is still open"), "everyone: Issue 42 is still open");
+  assert.match(go("@Nobody hi"), /^No agent called Nobody\. Try Builder, .*Issue 42/);
+});

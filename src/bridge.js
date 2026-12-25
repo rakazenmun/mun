@@ -119,10 +119,12 @@ export function handle(text, ref, kind) {
   }
   const p = store.current();
   const names = agents.all().filter((a) => (a.project || "main") === p).map((a) => a.name);
-  const m = body.match(/^@?([\w-]+)[:,]?\s+([\s\S]+)$/);
-  const to = m && (body.startsWith("@") || /^[\w-]+:/.test(body)) ? names.find((n) => n.toLowerCase() === m[1].toLowerCase()) : null;
-  if (body.startsWith("@") && !to) return `No agent called ${m ? m[1] : body.slice(1)}. ${names.length ? `Try ${names.join(", ")}.` : ""}`.trim();
-  const msg = agents.post({ from: "user", to: to || "everyone", text: to ? m[2] : body, hop: 0, typed: true, project: p });
+  const at = body.startsWith("@");
+  const rest = at ? body.slice(1) : body;
+  const after = (n) => rest.toLowerCase().startsWith(n.toLowerCase()) && rest.slice(n.length).match(at ? /^[:,]?\s+([\s\S]+)$/ : /^:\s+([\s\S]+)$/)?.[1];
+  const to = [...names, "everyone"].sort((a, b) => b.length - a.length).find(after);
+  if (at && !to) return `No agent called ${rest.split(/[:,]?\s/)[0]}. ${names.length ? `Try ${names.join(", ")}.` : ""}`.trim();
+  const msg = agents.post({ from: "user", to: to || "everyone", text: to ? after(to) : body, hop: 0, typed: true, project: p });
   if (!msg) return "No agents in this project yet.";
   return null;
 }
