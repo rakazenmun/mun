@@ -96,17 +96,18 @@ export function remove(id) {
   sendAll();
 }
 
+export function fresh(id) {
+  const r = runners.get(id);
+  Object.assign(r, { history: [], marks: [], told: untold(), memo: null, sumAt: 0, roster: null, inbox: [], again: false, owe: undefined });
+  saveHistory(r);
+  saveInbox(r);
+}
+
 export function clear(id) {
   const r = runners.get(id);
   stop(id);
-  r.history = [];
-  r.marks = [];
-  r.told = untold();
-  r.roster = null;
-  r.memo = null;
-  r.sumAt = 0;
+  fresh(id);
   r.events = [];
-  saveHistory(r);
   store.write(path.join(r.dir, "events.jsonl"), "");
   send({ op: "cleared", agentId: id });
 }
