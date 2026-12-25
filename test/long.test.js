@@ -284,6 +284,7 @@ test("a long chat on a free model is summarized before Ollama drops the start of
   const [sum, next] = local().slice(-2);
   assert.match(sum.messages[0].content, /summarizing the start/);
   assert.match(sum.messages[1].content, /ask 0 /);
+  assert.match(sum.messages[1].content, /end of the chat\. Now write the summary\.$/);
   assert.deepEqual([sum.think, sum.options.num_predict, sum.tools], [false, 1500, []]);
   assert.match(next.messages[1].content, /red door/);
   assert.match(next.messages.at(-1).content, /go on/);
