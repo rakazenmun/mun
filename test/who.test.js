@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { execFile, execFileSync, spawn } from "node:child_process";
@@ -63,6 +64,12 @@ test("another user of the computer gets nothing, even with the link", { skip: pr
     assert.equal(await get(link, "other"), "403");
     assert.equal(await get(api, "me", ...head), "200");
     assert.equal(await get(api, "other", ...head), "403");
+    for (let n = 0; n < 1500; n++) {
+      const s = net.connect(new URL(link).port, "127.0.0.1", () => s.resetAndDestroy()).on("error", () => {});
+      if (n % 50 === 0) await new Promise((done) => setTimeout(done, 5));
+    }
+    await new Promise((done) => setTimeout(done, 300));
+    assert.equal(await get(link, "me"), "200");
     assert.equal(await get(`${new URL(link).origin}/hook/none`, "other", "-X", "POST"), "404");
   } finally {
     child.kill();

@@ -16,5 +16,5 @@ export function userOf(text, ip, from, to) {
 export function guard(server) {
   const { port } = server.address();
   if (process.platform !== "linux" || !me || !rows(all()).some((r) => r[1].endsWith(spot("127.0.0.1", port)) && r[3] === "0A")) return;
-  server.on("connection", (s) => (s.stranger = ![me, 0, undefined].includes(userOf(all(), s.remoteAddress, s.remotePort, port))));
+  server.on("connection", (s) => (s.stranger = !s.remoteAddress || ![me, 0, undefined].includes(userOf(all(), s.remoteAddress, s.remotePort, port))));
 }
