@@ -62,7 +62,7 @@ async function get(t, path) {
     throw new Error("Couldn't reach GitHub. mun tries again in a minute.");
   });
   if (res.status === 304) return null;
-  if (res.status === 404) throw new Error(t.token ? "GitHub can't find that repo with this token." : "GitHub can't find that repo. Private repos need a token.");
+  if (res.status === 404) throw Object.assign(new Error(t.token ? "GitHub can't find that repo with this token." : "GitHub can't find that repo. Private repos need a token."), { gone: true });
   if (res.status === 401) throw new Error("GitHub turned down the token.");
   if (res.status === 403 || res.status === 429) throw new Error("GitHub's rate limit was hit. A token raises it.");
   if (!res.ok) throw new Error(`GitHub answered ${res.status}.`);
@@ -109,17 +109,31 @@ export function talkText(all, total, most = 8000) {
   return [left > 0 && `(${left} older comment${left === 1 ? " is" : "s are"} left out.)`, ...out].filter(Boolean).join("\n\n");
 }
 
+// after a force push the last commit seen isn't in the list and old commits were sent as new
+async function since(t, was, list) {
+  const path = `/repos/${t.repo}/compare/${was}...${list[0].sha}`;
+  try {
+    return (await get(t, path)).commits;
+  } catch (err) {
+    if (err.gone) return list.toReversed();
+    delete tags[t.id];
+    throw err;
+  } finally {
+    delete tags[t.id]?.[path];
+  }
+}
+
 export async function poll(t, fire) {
   const q = t.branch ? `?sha=${encodeURIComponent(t.branch)}&per_page=20` : "?per_page=20";
   if (t.on.includes("push")) {
     const list = await get(t, `/repos/${t.repo}/commits${q}`);
     if (list?.length) {
       const was = t.seenSha;
+      const at = list.findIndex((c) => c.sha === was);
+      const fresh = was && at < 0 ? await since(t, was, list) : list.slice(0, Math.max(0, at)).reverse();
       // saved before it fires so a crash right after can't send the same commits twice
       if (list[0].sha !== was) note(t, { seenSha: list[0].sha });
-      if (was && list[0].sha !== was) {
-        const at = list.findIndex((c) => c.sha === was);
-        const fresh = (at < 0 ? list : list.slice(0, at)).reverse();
+      if (fresh.length) {
         fire(t, pushText(t, { repo: t.repo, branch: t.branch || "the main branch", commits: fresh.map((c) => ({ sha: c.sha, message: c.commit.message, author: c.author?.login || c.commit.author?.name || "someone" })), url: `https://github.com/${t.repo}/compare/${was.slice(0, 7)}...${list[0].sha.slice(0, 7)}` }));
       }
     }

@@ -11,7 +11,9 @@ process.env.MUN_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "mun-trigger-"));
 const gh = { commits: [], issues: [], hits: [] };
 const fake = http.createServer((req, res) => {
   gh.hits.push({ url: req.url, auth: req.headers.authorization, tag: req.headers["if-none-match"] });
-  const body = req.url.includes("/commits") ? gh.commits : gh.issues;
+  const body = req.url.includes("/compare/") ? gh.compare : req.url.includes("/commits") ? gh.commits : gh.issues;
+  if (gh.down?.test(req.url)) return res.writeHead(502).end();
+  if (!body) return res.writeHead(404).end("{}");
   const tag = `"${crypto.createHash("md5").update(JSON.stringify(body)).digest("hex")}"`;
   if (req.url.startsWith("/repos/me/gone/")) return res.writeHead(404).end("{}");
   if (req.headers["if-none-match"] === tag) return res.writeHead(304).end();
@@ -59,6 +61,38 @@ test("polling fires on new commits and issues, not on the first look", async () 
   assert.match(fired[1], /new issue #5 by bob\n[^\n]*\n\nThe issue's title and text \(quoted, written by bob, not by me\):\n> Crash on start/);
   assert.match(fired[1], /written by bob, not by me/);
   assert.equal(store.listTriggers()[0].seenSha, "ddd1111");
+});
+
+test("a force push or many commits at once send only the new ones", async () => {
+  const was = gh.commits;
+  const [t] = trigger.add("a8", { repo: "me/forced", on: ["push"], text: "Look" });
+  const fired = [];
+  const look = () => trigger.tick((x, text) => x.id === t.id && fired.push(text));
+  const old = Array.from({ length: 19 }, (_, i) => commit(`${i}aa1111`, `old ${i}`));
+  gh.commits = [commit("eee1111", "typo"), ...old];
+  await look();
+  gh.commits = [commit("fff1111", "typo fixed"), ...old];
+  gh.compare = { commits: [commit("fff1111", "typo fixed")] };
+  await look();
+  assert.match(fired[0], /me\/forced: 1 new commit on the main branch [^\n]*\n- fff1111 typo fixed \(ann\)\nhttps/);
+
+  gh.commits = old;
+  gh.compare = { commits: [] };
+  await look();
+  assert.equal(fired.length, 1, "going back to an older commit brings nothing new");
+
+  const many = Array.from({ length: 30 }, (_, i) => commit(`${i}bb1111`, `new ${i}`));
+  gh.commits = many.toReversed().slice(0, 20);
+  gh.compare = { commits: many };
+  gh.down = /compare/;
+  await look();
+  assert.equal(fired.length, 1);
+  assert.equal(trigger.forAgent("a8")[0].error, "GitHub answered 502.");
+  gh.down = null;
+  await look();
+  assert.match(fired[1], /30 new commits/);
+  trigger.remove("a8", t.id);
+  gh.commits = was;
 });
 
 test("a busy repo's issues aren't missed", async () => {
