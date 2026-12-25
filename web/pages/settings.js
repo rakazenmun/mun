@@ -26,6 +26,7 @@ export function settingsPage() {
       <label class="row check"><span class="grow">Internet in boxes<span class="muted"> · Nothing leaves the box without your OK. Turn this on to give that OK for every box.</span></span><input type="checkbox" data-boxnet ${app.settings.boxNet === false ? "" : "checked"}></label>
       <div class="row" id="box">${boxHtml()}</div>
       <div class="row muted">${{ darwin: "On a Mac, mun runs one small Linux VM with Apple's virtualization (through Lima). The first setup downloads about 1 GB.", win32: "On Windows, mun uses WSL2 with Podman. The first setup may ask you to restart.", linux: "On Linux, mun uses Docker or Podman." }[app.box.system] || ""} Agents with full access still run commands on this computer.</div></div></section>
+    ${commandHtml()}
     <section class="group"><div class="group-head"><h2>Phone</h2></div><div id="bridge">${bridgeHtml()}</div></section>
     <section class="group"><div class="group-head"><h2>Plugins</h2><div class="tools"><a class="btn small" href="#/plugins">Browse</a><button class="btn small" data-act="plug-add">Add Plugin</button></div></div><div class="list" id="plugins">${pluginsHtml()}</div></section>
     ${themeHtml()}
@@ -38,6 +39,15 @@ export function settingsPage() {
       <div class="row" id="memory"><span class="muted">Checking…</span></div>
       <div class="row muted">This computer has ${gbs(app.memory)} of memory. mun runs one big Ollama model at a time and won't load one that goes over the cap.</div></div></section>
   </div>`;
+}
+
+function commandHtml() {
+  const c = app.command;
+  if (!c) return "";
+  const button = !c.on ? `<button class="btn small" data-act="command" data-on="1" aria-label="Turn on the terminal command">Turn On</button>` : c.own ? `<button class="btn small" data-act="command" aria-label="Turn off the terminal command">Turn Off</button>` : `<span class="muted">On</span>`;
+  return `<section class="group"><div class="group-head"><h2>Terminal</h2></div>
+      <div class="list"><div class="row"><span class="grow">Give agents jobs from your terminal, like <span class="mono">mun run "fix the failing test"</span></span>${button}</div>
+      ${c.error ? `<div class="row danger">${esc(c.error)}</div>` : ""}</div></section>`;
 }
 
 export async function routerModels(keyId) {

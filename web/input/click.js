@@ -352,6 +352,10 @@ document.addEventListener("click", async (ev) => {
     } else if (act === "unbridge") {
       app.bridge = (await api("DELETE", `/api/bridge/${el.dataset.kind}`)).bridge;
       render();
+    } else if (act === "command") {
+      const got = await api(el.dataset.on ? "POST" : "DELETE", "/api/term/command").catch((err) => ({ command: { ...app.command, error: err.message } }));
+      app.command = got.command;
+      render();
     } else if (act === "add-trigger") {
       triggerSheet();
     } else if (act === "add-hook") {

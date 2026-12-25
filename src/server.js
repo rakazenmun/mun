@@ -37,6 +37,7 @@ import * as comments from "./comments.js";
 import * as issue from "./issue.js";
 import * as follow from "./follow.js";
 import * as term from "./term/serve.js";
+import * as install from "./term/install.js";
 import { pull } from "./pull.js";
 import { bus, clean, send } from "./bus.js";
 import { explain, disk } from "./errors.js";
@@ -154,6 +155,7 @@ export function start({ port = 4747, quiet = false } = {}) {
       chat: store.chatLog(),
       projects: store.listProjects(),
       bridge: bridge.view(),
+      command: install.view(),
       project: store.current(),
       requests: broker.list(),
       tasks: store.listTasks(),
@@ -352,6 +354,8 @@ export function start({ port = 4747, quiet = false } = {}) {
     ["POST", /^\/api\/agents\/(\w+)\/pr\/fix$/, (b, id) => follow.fix(id, b)],
     ["POST", /^\/api\/agents\/(\w+)\/pr\/coming$/, (b, id) => agents.comingPr(id)],
     ["POST", /^\/api\/agents\/(\w+)\/pr\/take$/, (b, id) => agents.takePr(id, b)],
+    ["POST", /^\/api\/term\/command$/, () => ({ command: install.add() })],
+    ["DELETE", /^\/api\/term\/command$/, () => ({ command: install.remove() })],
     ["GET", /^\/api\/term\/models$/, () => term.models()],
     ["POST", /^\/api\/term\/undo$/, (b) => term.undoLast(b.folder)],
     ["POST", /^\/api\/term\/(\w+)\/stop$/, (b, id) => term.stop(id)],
