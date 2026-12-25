@@ -1,0 +1,112 @@
+import { here, app, cloud, api } from "../state.js";
+import { esc, keyName, keyLinks, thinks, $ } from "../text.js";
+import { sheet } from "../draw.js";
+import { openSheet, showErr } from "../sheet.js";
+import { loadScores, paintScore } from "../pages/scores.js";
+import { appLine } from "../pages/keys.js";
+
+export const starters = { anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], openai: [], gemini: [], ollama: [], chatgpt: [], claudecode: ["default"], codex: ["default"], openrouter: [], lmstudio: [], custom: [] };
+
+export function agentSheet(keyId, edit, tpl) {
+  const from = tpl || edit;
+  const last = here("agents").at(-1)?.keyId;
+  const key = app.keys.find((k) => k.id === (from?.keyId || keyId || last)) || cloud()[0] || app.keys[0];
+  const free = tpl && !here("agents").some((a) => a.name.toLowerCase() === tpl.name.toLowerCase()) ? tpl.name : "";
+  openSheet(`<h2>${edit ? "Edit Agent" : "New Agent"}</h2><p>${edit ? "Changes apply from its next step." : "It gets its own folder and asks you before going outside it."}</p>
+  <form data-form="${edit ? "edit" : "agent"}">${edit ? `<input type="hidden" name="id" value="${edit.id}">` : ""}
+    ${!edit && app.templates.length ? `<label>Start from</label><select name="tpl"><option value="">Blank</option>${app.templates.map((t) => `<option value="${t.id}" ${t.id === tpl?.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select>` : ""}
+    <label>API key or app</label><select name="keyId">${app.keys.map((k) => `<option value="${k.id}" ${k.id === key.id ? "selected" : ""}>${keyName(k)}</option>`).join("")}</select>
+    <div class="hint" id="app-note" hidden></div>
+    ${edit ? "" : `<div class="hint">${keyLinks()}</div>`}
+    ${edit ? "" : `<label>Name</label><input name="name" placeholder="planner" autocomplete="off" value="${esc(free)}">`}
+    <label>Model</label><input name="model" list="models" autocomplete="off" value="${esc(from?.model || (starters[key.provider] || [])[0] || "")}" placeholder="Loading models…"><datalist id="models"></datalist>
+    <div class="hint" id="model-score" hidden></div>
+    <label>Role</label><textarea name="role" rows="3" placeholder="What this agent is for">${esc(from?.role || "")}</textarea>
+    <details class="extra" ${edit || tpl?.extra ? "open" : ""}><summary>More options<span class="set"></span></summary>
+    <label>Thinking</label><select name="think">${Object.entries(thinks).map(([v, t]) => `<option value="${v}" ${v === (from?.think || "medium") ? "selected" : ""}>${t}</option>`).join("")}</select>
+    <div class="hint">Less thinking costs less and answers faster. A model that can't turn thinking off uses its lowest level.</div>
+    <div id="cheap"><label>Cheap model for easy steps</label><input name="cheap" list="models" autocomplete="off" value="${esc(from?.cheap || "")}" placeholder="Off">
+    <div class="hint">When set, the main model reads each new message and fixes failed steps, and this model does the follow-up steps in between with low thinking. It has to be on the same key, like a Haiku next to an Opus, or a small local model next to a big one.</div></div>
+    <label>Budget</label><div class="money"><span>$</span><input name="cap" type="number" min="0" step="0.5" value="${from?.cap || ""}" placeholder="No cap"></div>
+    <div class="hint">It stops when it has spent this much in total, and warns you at 80%. Free and local models cost $0.</div>
+    <label>Folder</label><div class="pick"><input name="folder" autocomplete="off" value="${esc(from?.folder || "")}" placeholder="New folder in ~/.mun/sandboxes">${window.mun ? `<button type="button" class="btn" data-act="pick-folder">Choose…</button>` : ""}</div>
+    <div class="hint">${edit ? "Moving it doesn't copy files over." : "Leave empty and mun makes one. The agent works freely inside it."}</div>
+    ${edit?.git ? `<div class="hint">Works on the branch <span class="mono">${esc(edit.git.branch)}</span> of <span class="mono">${esc(edit.git.repo)}</span>.</div>` : `<label>Git repo</label><input name="repo" autocomplete="off" placeholder="Optional, like ~/code/myapp">
+    <div class="hint">mun gives the agent its own branch, mun/name, in a separate copy of the repo, and commits after each change. You merge it from its side panel. This replaces the folder above.</div>`}
+    <label class="check"><input type="checkbox" name="lead" ${edit?.lead || (!edit && !here("agents").length) ? "checked" : ""}>Lead</label>
+    <div class="hint">The router sends the lead messages to everyone only when it's unclear whose part they are, so the lead doesn't spend tokens on every message.</div>
+    <label class="check"><input type="checkbox" name="screen" ${from?.screen ? "checked" : ""}>Screen</label>
+    <div class="hint">Gives it a Linux desktop in its box that you can watch and take over. ${app.settings.boxes ? "" : "Turn on boxes in Settings first. "}It needs a model that reads images, like Claude, GPT or Gemini. Each screenshot it reads costs about 900 tokens, so screen work costs more than files and commands. With Full access on, its commands run on this computer, but its screen still stays in its box.</div>
+    ${app.mcp.length ? `<label>MCP servers</label><div class="checks">${app.mcp.map((s) => `<label class="check"><input type="checkbox" name="mcp" value="${s.id}" ${from?.mcp?.includes(s.id) ? "checked" : ""}>${esc(s.name)}</label>`).join("")}</div>` : ""}
+    <label class="check"><input type="checkbox" name="plan" ${from?.plan ? "checked" : ""}>Plan first</label>
+    <div class="hint">Before it changes anything, it shows you its plan and waits for your OK.</div>
+    <label class="check danger"><input type="checkbox" name="full" ${from?.full ? "checked" : ""}>Full access</label>
+    <div class="hint danger">It runs any command and reaches any file or site on this computer without asking. Only turn this on for an agent you trust.</div>
+    </details>
+    <div class="err" role="alert" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">${edit ? "Save" : "Create Agent"}</button></div>
+  </form>`);
+  if (tpl?.lead !== undefined) $('input[name="lead"]', sheet).checked = tpl.lead;
+  if (tpl?.repo) $('input[name="repo"]', sheet).value = tpl.repo;
+  paintExtra();
+  appNote(key.id);
+  loadModels(key.id);
+  loadScores().catch(() => {});
+}
+
+// what is set under More options still shows when it's closed
+export function paintExtra() {
+  const box = $(".extra .set", sheet);
+  if (!box) return;
+  const f = box.closest("form").elements;
+  const on = [];
+  if (f.think.value !== "medium") on.push(`Thinking ${thinks[f.think.value]}`);
+  for (const [k, name] of [["cheap", "Cheap model"], ["cap", "Budget"], ["folder", "Folder"], ["repo", "Git repo"]]) if (f[k]?.value.trim() && !f[k].closest("#cheap[hidden]")) on.push(name);
+  if (f.lead.checked !== f.lead.defaultChecked) on.push(f.lead.checked ? "Lead" : "Not the lead");
+  if (f.screen.checked) on.push("Screen");
+  if ($('input[name="mcp"]:checked', sheet)) on.push("MCP servers");
+  if (f.plan.checked) on.push("Plan first");
+  box.innerHTML = [...on.map(esc), ...(f.full.checked ? [`<b class="red">Full access</b>`] : [])].join(", ");
+}
+
+export function appNote(keyId) {
+  const box = $("#app-note", sheet);
+  if (!box) return;
+  const key = app.keys.find((k) => k.id === keyId);
+  const ready = app.clis[keyId]?.status === "ready";
+  box.hidden = !key?.app;
+  $("#cheap", sheet).hidden = !!key?.app;
+  paintExtra();
+  if (!key?.app) return;
+  box.classList.toggle("danger", !ready && app.clis[keyId]?.status !== "unknown");
+  box.innerHTML = ready
+    ? `Runs the ${esc(key.label)} you have, with ${app.clis[keyId].plan === false ? "its own API key" : "its own sign-in and plan"}. It gets mun's tools in place of its own, so its folder and your asks hold.`
+    : `${esc(appLine(keyId))} <button type="button" class="link" data-act="check-apps">Check Again</button>`;
+}
+
+export async function loadModels(keyId) {
+  const list = $("#models", sheet);
+  const input = $('input[name="model"]', sheet);
+  if (!list) return;
+  const key = app.keys.find((k) => k.id === keyId);
+  list.innerHTML = (starters[key.provider] || []).map((m) => `<option value="${m}">`).join("");
+  try {
+    const { models, best } = await api("GET", `/api/keys/${keyId}/models`);
+    if ($("#models", sheet) !== list) return;
+    if (best && !input.value) input.value = best;
+    list.innerHTML = models.map((m) => `<option value="${esc(m)}">`).join("");
+    input.placeholder = models.length ? "Pick or type a model" : key.local ? "None yet, get one in Local Models" : "Type a model name";
+    paintScore();
+  } catch (err) {
+    input.placeholder = "Type a model name";
+    showErr(`Couldn't load models: ${err.message}`);
+  }
+}
+
+document.addEventListener("input", paintExtra);
+
+// the browser can't point at a wrong value in a closed part, so Create did nothing
+document.addEventListener("invalid", (ev) => {
+  const box = ev.target.closest(".extra");
+  if (box) box.open = true;
+}, true);
