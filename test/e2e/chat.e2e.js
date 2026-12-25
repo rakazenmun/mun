@@ -3,11 +3,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { _electron } from "playwright-core";
 import { mockServer } from "../mock.js";
+import { launch } from "./launch.js";
 
-const root = fileURLToPath(new URL("../..", import.meta.url));
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-chat-e2e-"));
 const mock = await mockServer();
 const errors = [];
@@ -29,11 +27,8 @@ const older = () => page.locator('#room [data-act="older"]');
 const topOf = (text) => page.locator("#room > .msg", { hasText: text }).first().evaluate((el) => el.getBoundingClientRect().top);
 
 test.before(async () => {
-  app = await _electron.launch({
-    cwd: root,
-    args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
+  app = await launch({
     env: { ...process.env, MUN_HOME: home, MUN_ANTHROPIC_URL: mock.url, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" },
-    timeout: 60000,
   });
   page = await app.firstWindow();
   page.setDefaultTimeout(30000);

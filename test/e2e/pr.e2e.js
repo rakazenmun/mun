@@ -4,12 +4,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { _electron } from "playwright-core";
 import { mockServer } from "../mock.js";
 import { fakeGithub } from "../fake-github.js";
+import { launch } from "./launch.js";
 
-const root = fileURLToPath(new URL("../..", import.meta.url));
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-pr-"));
 const work = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-pr-work-"))), "report");
 const shots = process.env.MUN_E2E_SHOTS;
@@ -42,11 +40,8 @@ test.before(async () => {
   for (const name of ["me/report", "them/report"]) git(work, "push", "-q", gh.dir(name), "main");
   git(work, "remote", "add", "origin", "https://github.com/me/report.git");
   mock = await mockServer();
-  app = await _electron.launch({
-    cwd: root,
-    args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
+  app = await launch({
     env: { ...process.env, MUN_HOME: home, MUN_ANTHROPIC_URL: mock.url, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9", MUN_GITHUB_API: gh.api, MUN_GITHUB_GIT: gh.git, MUN_GH_BIN: "" },
-    timeout: 60000,
   });
   page = await app.firstWindow();
   page.setDefaultTimeout(20000);

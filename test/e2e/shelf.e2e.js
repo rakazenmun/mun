@@ -7,7 +7,7 @@ import http from "node:http";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { _electron } from "playwright-core";
+import { launch } from "./launch.js";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const axe = fs.readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
@@ -64,14 +64,11 @@ async function size(w, h) {
 
 test.before(async () => {
   git("init", "-q");
-  app = await _electron.launch({
-    cwd: root,
-    args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
+  app = await launch({
     env: {
       ...process.env, MUN_HOME: home, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9", MUN_PLUGINS_URL: `http://127.0.0.1:${site.address().port}/`,
       GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: `url.${pathToFileURL(work).href}.insteadOf`, GIT_CONFIG_VALUE_0: repo,
     },
-    timeout: 60000,
   });
   page = await app.firstWindow();
   page.setDefaultTimeout(15000);

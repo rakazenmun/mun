@@ -4,21 +4,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { _electron } from "playwright-core";
+import { args, cwd, exe, launch } from "./launch.js";
 
-const root = fileURLToPath(new URL("../..", import.meta.url));
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-report-"));
 const shots = process.env.MUN_E2E_SHOTS;
 let app;
 let page;
 
 async function open(at = home) {
-  app = await _electron.launch({
-    cwd: root,
-    args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
+  app = await launch({
     env: { ...process.env, MUN_HOME: at, MUN_TEST_MODEL: "1", MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" },
-    timeout: 60000,
   });
   await app.evaluate(({ shell }) => {
     globalThis.opened = [];
@@ -64,7 +59,7 @@ test("the button shows the whole report and opens it filled in, in the browser",
   await foot().click();
   const text = frame().locator("#text");
   await shown();
-  assert.match(await text.inputValue(), /^mun \d[^\n]*\nSystem: [^\n]+\nInstalled: from the code\nOpen in: the app \(Electron [\s\S]*Log, newest first/);
+  assert.match(await text.inputValue(), exe ? /^mun \d[^\n]*\nSystem: [^\n]+\nInstalled: (?!from)[^\n]+\nOpen in: the app \(Electron [\s\S]*Log, newest first/ : /^mun \d[^\n]*\nSystem: [^\n]+\nInstalled: from the code\nOpen in: the app \(Electron [\s\S]*Log, newest first/);
   assert.equal(await frame().locator("#doing").evaluate((el) => el === document.activeElement), true);
   await page.keyboard.type("I pressed the thing");
   await snap("report");
@@ -192,7 +187,7 @@ test("opening mun again while it's open changes nothing", async () => {
   const races = JSON.stringify([{ id: "r1", status: "copying", lanes: [] }]);
   fs.writeFileSync(file, races);
   const env = { ...process.env, MUN_HOME: home, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" };
-  const two = spawnSync(app.process().spawnfile, [".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])], { cwd: root, env, timeout: 20000 });
+  const two = spawnSync(app.process().spawnfile, args, { cwd, env, timeout: 20000 });
   assert.equal(two.status, 0);
   assert.equal(fs.readFileSync(file, "utf8"), races);
   fs.rmSync(file);

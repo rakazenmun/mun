@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { _electron } from "playwright-core";
+import { launch } from "./launch.js";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-theme-"));
@@ -84,11 +84,8 @@ const wear = (css) => page.evaluate((text) => {
 }, css);
 
 test.before(async () => {
-  app = await _electron.launch({
-    cwd: root,
-    args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
+  app = await launch({
     env: { ...process.env, MUN_HOME: home, MUN_TEST_MODEL: "1", MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" },
-    timeout: 60000,
     colorScheme: "no-override",
   });
   page = await app.firstWindow();

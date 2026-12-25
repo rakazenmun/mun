@@ -4,11 +4,9 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { _electron } from "playwright-core";
 import { fakeApps } from "../apps/setup.js";
+import { launch } from "./launch.js";
 
-const root = fileURLToPath(new URL("../..", import.meta.url));
 const axe = fs.readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-apps-"));
 const shots = process.env.MUN_E2E_SHOTS;
@@ -31,11 +29,8 @@ async function audit(where) {
 }
 
 test.before(async () => {
-  app = await _electron.launch({
-    cwd: root,
-    args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
+  app = await launch({
     env: { ...process.env, MUN_HOME: home, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" },
-    timeout: 60000,
   });
   page = await app.firstWindow();
   page.setDefaultTimeout(15000);

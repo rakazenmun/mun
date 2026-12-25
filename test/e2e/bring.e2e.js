@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { _electron } from "playwright-core";
+import { launch } from "./launch.js";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const axe = fs.readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
@@ -43,7 +43,7 @@ test.before(async () => {
   put(path.join(home, ".codex", "config.toml"), 'model = "x"\n[mcp_servers.docs\n');
   const env = { ...process.env, HOME: home, USERPROFILE: home, APPDATA: roam, LOCALAPPDATA: path.join(home, "AppData", "Local"), XDG_CONFIG_HOME: roam, MUN_HOME: path.join(home, ".mun"), MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" };
   for (const k of ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME"]) delete env[k];
-  app = await _electron.launch({ cwd: root, args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])], env, timeout: 60000 });
+  app = await launch({ env });
   page = await app.firstWindow();
   page.setDefaultTimeout(15000);
   page.on("pageerror", (e) => errors.push(e.message));

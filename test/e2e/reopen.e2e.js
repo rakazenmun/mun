@@ -6,10 +6,10 @@ import path from "node:path";
 import { execFileSync, spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { _electron } from "playwright-core";
 import { mockServer } from "../mock.js";
 import { fakeGithub } from "../fake-github.js";
 import { until } from "../mac/app.js";
+import { args as base, cwd, exe, launch } from "./launch.js";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-reopen-")));
@@ -21,14 +21,14 @@ fs.writeFileSync(quiet, `require("electron").dialog.showErrorBox = (...a) => req
 const gh = await fakeGithub();
 const mock = await mockServer();
 const env = { ...process.env, MUN_HOME: home, MUN_ANTHROPIC_URL: mock.url, MUN_OLLAMA_HOST: mock.url, MUN_RELEASES_URL: "http://127.0.0.1:9", MUN_GITHUB_API: gh.api, MUN_GITHUB_GIT: gh.git };
-const args = ["-r", quiet, ".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])];
+const args = exe ? base : ["-r", quiet, ...base];
 const electron = createRequire(import.meta.url)("electron");
 let app;
 let page;
 let pid;
 
 async function open() {
-  app = await _electron.launch({ cwd: root, args, env, timeout: 60000 });
+  app = await launch({ args, env });
   pid = await app.evaluate(() => process.pid);
   page = await app.firstWindow();
   page.setDefaultTimeout(20000);
@@ -91,7 +91,7 @@ test("mun opens after a restart gave its old number to something else", async ()
 test("mun waits for one that's still closing", async () => {
   const old = spawn(process.execPath, ["-e", `require("node:fs").writeFileSync(${JSON.stringify(mark)}, JSON.stringify({ pid: process.pid, at: Date.now() - process.uptime() * 1000, app: true })); process.stdin.on("data", () => setTimeout(() => process.exit(), 2500))`], { stdio: ["pipe", "ignore", "inherit"] });
   await until(() => fs.existsSync(mark));
-  const slow = _electron.launch({ cwd: root, args, env, timeout: 60000 });
+  const slow = launch({ args, env });
   old.stdin.write("go");
   app = await slow;
   page = await app.firstWindow();
@@ -101,9 +101,10 @@ test("mun waits for one that's still closing", async () => {
 });
 
 test("mun opens the moment the web one closes", async () => {
+  if (exe) return open();
   const web = spawn(process.execPath, [path.join(root, "bin", "mun.js")], { env: { ...env, PORT: "0", MUN_NO_OPEN: "1" }, stdio: ["ignore", "pipe", "inherit"] });
   await new Promise((done) => web.stdout.once("data", done));
-  const two = spawn(electron, args, { cwd: root, env, stdio: "ignore" });
+  const two = spawn(electron, args, { cwd, env, stdio: "ignore" });
   await new Promise((done) => two.once("exit", done));
   assert.match(said(), /^mun is already open Close the other one first\.\n$/);
   const gone = new Promise((done) => web.once("exit", done));
@@ -154,5 +155,5 @@ test("a pull request opens, mun restarts, and the next one opens", async () => {
     await until(() => !fs.readdirSync(pulls).length);
   }
   assert.deepEqual(gh.pulls.map((p) => p.title), ["Pat0", "Pat1", "Pat2"]);
-  assert.equal(said().split("\n").length, 2);
+  assert.equal(said().split("\n").length, exe ? 1 : 2);
 });
