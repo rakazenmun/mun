@@ -1,4 +1,4 @@
-import { esc, odd, isOdd } from "./asks.js";
+import { esc, odd, isOdd, sign } from "./asks.js";
 
 const PIECE = 300;
 const AROUND = 8;
@@ -273,7 +273,7 @@ function oddHtml(n) {
 
 function rowHtml(l, i, v) {
   if (l.t === "gap") return `<div class="gap">⋯</div>`;
-  return `<div class="ln ${l.t === "+" ? "add" : l.t === "-" ? "del" : ""}" data-i="${i}" ${v.path ? `role="button" tabindex="${i === v.cur ? 0 : -1}"` : ""}><span class="no">${l.a ?? ""}</span><span class="no">${l.b ?? ""}</span><span class="sign">${l.t}</span><span class="txt">${odd(bare(l))}</span></div>`;
+  return `<div class="ln ${l.t === "+" ? "add" : l.t === "-" ? "del" : ""}" data-i="${i}" ${v.path ? `role="button" tabindex="${i === v.cur ? 0 : -1}"` : ""}><span class="no">${l.a ?? ""}</span><span class="no">${l.b ?? ""}</span>${sign(l.t)}<span class="txt">${odd(bare(l))}</span></div>`;
 }
 
 export function linesHtml(k, out) {

@@ -1,7 +1,7 @@
-import { odd } from "../asks.js";
+import { odd, sign } from "../asks.js";
 import * as lines from "../lines.js";
 import { app, api, agentById, raceNow, short, here } from "../state.js";
-import { signs, aria, esc, many, $ } from "../text.js";
+import { aria, esc, many, $ } from "../text.js";
 import { toast, sheet, main } from "../draw.js";
 import { closeSheet } from "../sheet.js";
 
@@ -12,7 +12,7 @@ function how(f) {
 }
 
 function changeHtml(c, full) {
-  const files = c.files.map((f, n) => `<button class="cf ${how(f)}" data-act="diff" data-id="${c.id}" data-n="${n}" aria-expanded="${app.diffs.has(`${c.id}/${n}`)}"><span class="sign">${signs[how(f)]}</span><span class="mono">${odd(f.show)}</span>${f.before === "big" ? `<span class="muted"> · over 10 MB, no copy kept</span>` : ""}</button>${app.diffs.get(`${c.id}/${n}`) ?? ""}`).join("");
+  const files = c.files.map((f, n) => `<button class="cf ${how(f)}" data-act="diff" data-id="${c.id}" data-n="${n}" aria-expanded="${app.diffs.has(`${c.id}/${n}`)}">${sign(how(f))}<span class="mono">${odd(f.show)}</span>${f.before === "big" ? `<span class="muted"> · over 10 MB, no copy kept</span>` : ""}</button>${app.diffs.get(`${c.id}/${n}`) ?? ""}`).join("");
   const label = c.tool === "race" ? `kept from the race <span class="mono">${odd(c.label)}</span>` : c.tool === "run_command" ? `ran <span class="mono">${odd(c.label)}</span>` : `${c.tool === "edit_file" ? "edited" : c.tool === "write_file" ? (c.files[0].before === null ? "created" : "wrote") : "deleted"} <span class="mono">${odd(c.label)}</span>`;
   const tools = c.undone ? `<span class="tag">Undone</span>` : `<button class="btn small" data-act="undo" data-id="${c.id}" ${aria(`Undo ${c.label}`)}>Undo</button>${full ? `<button class="btn small" data-act="rollback" data-id="${c.id}" ${aria(`Roll Back to Here, ${c.label}`)}>Roll Back to Here</button>` : ""}`;
   return `<div class="change ${c.undone ? "done" : ""}" data-change="${c.id} ${!!c.undone}"><div class="top"><span class="what" title="${esc(c.label)}">${label}</span><span class="muted when">${new Date(c.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span></div>${full ? files : `<div class="muted">${c.files.length} file${c.files.length === 1 ? "" : "s"}</div>`}${c.over ? `<div class="muted">The folder has over 2,000 files, so some may be missing here.</div>` : ""}<div class="tools">${tools}</div></div>`;
@@ -94,7 +94,7 @@ export async function loadBranch(id) {
     const open = first ? n < 10 && f.plus + f.minus < 1000 : app.diffs.has(k);
     app.diffs.delete(k);
     if (open) app.diffs.set(k, lines.linesHtml(k, await api("GET", `/api/agents/${id}/branch/${p.id}/${n}`)));
-    return `<button class="cf ${f.how}" data-act="branch-diff" data-n="${n}" data-file="${esc(f.path)}" aria-expanded="${open}"><span class="sign">${signs[f.how]}</span><span class="mono">${odd(f.path)}</span>${nums(f)}</button>${app.diffs.get(k) ?? ""}`;
+    return `<button class="cf ${f.how}" data-act="branch-diff" data-n="${n}" data-file="${esc(f.path)}" aria-expanded="${open}">${sign(f.how)}<span class="mono">${odd(f.path)}</span>${nums(f)}</button>${app.diffs.get(k) ?? ""}`;
   }));
   if (!box.isConnected || app.branch !== p) return;
   box.innerHTML = `${html.join("") || `<div class="muted">Nothing new since ${esc(p.base)}.</div>`}${p.loose ? `<div class="muted">${many(p.loose, "changed file")} in the folder ${p.loose === 1 ? "isn't" : "aren't"} committed yet, so ${p.loose === 1 ? "it isn't" : "they aren't"} here.</div>` : ""}`;

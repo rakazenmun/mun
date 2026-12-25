@@ -122,7 +122,7 @@ test("changed tests and giving up show plainly, and Keep Going runs it again", a
   const end = page.locator(".ev-goal.fail");
   await end.waitFor();
   assert.match(await end.textContent(), /npm test hasn't passed\. It failed the same way again and no files had changed\./);
-  assert.match(await end.textContent(), /It changed 1 test file\. Check it before you trust this\.~test.total\.test\.js/);
+  assert.match(await end.textContent(), /It changed 1 test file\. Check it before you trust this\.~ Changed test.total\.test\.js/);
   assert.match(await page.locator("#goal").textContent(), /Hasn't passed/);
   await snap("goal-4-gave-up");
   mock.queue.by.Bo = [write("test/total.test.js", checks), write("total.js", good), say("Done.")];
@@ -145,7 +145,7 @@ test("a pass says when the agent changed an installed package", async () => {
   await page.locator(".composer textarea").press("Enter");
   const end = page.locator(".ev-goal.pass").nth(1);
   await end.waitFor();
-  assert.match(await end.textContent(), /It changed 1 installed package\. Install it again before you trust this\.~chaiIt added 1 package\.\+zed/);
+  assert.match(await end.textContent(), /It changed 1 installed package\. Install it again before you trust this\.~ Changed chaiIt added 1 package\.\+ New zed/);
   await end.scrollIntoViewIfNeeded();
   await snap("goal-8-packages");
 });

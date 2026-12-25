@@ -7,7 +7,6 @@ export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&a
 export const aria = (text) => `aria-label="${esc(text)}"`;
 export const many = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
 export const nick = (n) => (n === "user" ? "You" : n === "everyone" ? "everyone" : n);
-export const signs = { add: "+", edit: "~", gone: "−" };
 export const bytes = (n) => (n < 1e3 ? `${n} B` : n < 1e6 ? `${Math.round(n / 1e3)} KB` : `${(n / 1e6).toFixed(1)} MB`);
 export const gbs = (n) => (n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.round(n / 1e6) + " MB");
 

@@ -1,6 +1,6 @@
-import { odd } from "../asks.js";
+import { odd, sign } from "../asks.js";
 import { api, app, agentById } from "../state.js";
-import { many, esc, $, signs } from "../text.js";
+import { many, esc, $ } from "../text.js";
 import { sheet } from "../draw.js";
 import { openSheet } from "../sheet.js";
 
@@ -142,9 +142,9 @@ export function prSign(p, next) {
   </form>`, { plain: true });
 }
 
-export const fileRow = (f, n) => `<button type="button" class="cf ${f.how}" data-act="pr-diff" data-n="${n}" data-file="${esc(f.path)}" aria-expanded="false"><span class="sign">${signs[f.how]}</span><span class="mono">${odd(f.path)}</span><span class="muted nums">${f.plus ? `<span class="plus">+${f.plus}</span>` : ""}${f.minus ? ` <span class="minus">−${f.minus}</span>` : ""}</span></button>`;
+export const fileRow = (f, n) => `<button type="button" class="cf ${f.how}" data-act="pr-diff" data-n="${n}" data-file="${esc(f.path)}" aria-expanded="false">${sign(f.how)}<span class="mono">${odd(f.path)}</span><span class="muted nums">${f.plus ? `<span class="plus">+${f.plus}</span>` : ""}${f.minus ? ` <span class="minus">−${f.minus}</span>` : ""}</span></button>`;
 const fileRows = (p) => `<div class="lane-files">${p.files.map(fileRow).join("")}${p.total > p.files.length ? `<button type="button" class="link" data-act="pr-files">Show All ${p.total}</button>` : ""}</div>`;
-const oldRows = (list, kind) => `<div class="lane-files">${list.map((f, n) => `<button type="button" class="cf ${kind === "past" ? "gone" : "edit"}" data-act="pr-old" data-kind="${kind}" data-n="${n}" aria-expanded="false"><span class="sign">${signs[kind === "past" ? "gone" : "edit"]}</span><span class="mono">${odd(f)}</span></button>`).join("")}</div>`;
+const oldRows = (list, kind) => `<div class="lane-files">${list.map((f, n) => `<button type="button" class="cf ${kind === "past" ? "gone" : "edit"}" data-act="pr-old" data-kind="${kind}" data-n="${n}" aria-expanded="false">${sign(kind === "past" ? "gone" : "edit")}<span class="mono">${odd(f)}</span></button>`).join("")}</div>`;
 const commitRows = (p) => `<div class="commits">${p.commits.map((c) => `<div class="commit"><span class="mono muted">${esc(c.id)}</span> ${odd(c.text)} <span class="muted">${odd(c.by)}</span></div>`).join("")}${p.count > p.commits.length ? `<div class="muted">and ${p.count - p.commits.length} more</div>` : ""}</div>`;
 
 function prHtml(p) {

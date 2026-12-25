@@ -7,6 +7,8 @@ const swap = (s, show) => s.replace(hidden, (all) => [...all].map((c) => show(c.
 const seen = (s) => swap(String(s ?? "").replace(/\r\n/g, "\n"), (c) => `\\u{${c}}`);
 export const isOdd = (s) => s.search(hidden) >= 0;
 export const odd = (s) => swap(esc(s), (c) => `<span class="odd" title="Hidden character">U+${c.toUpperCase().padStart(4, "0")}</span>`);
+const signs = { add: ["+", "New"], edit: ["~", "Changed"], gone: ["−", "Deleted"], "+": ["+", "Added"], "-": ["-", "Removed"] };
+export const sign = (how) => `<span class="sign">${signs[how] ? `<span aria-hidden="true">${signs[how][0]}</span><span class="sr"> ${signs[how][1]} </span>` : how}</span>`;
 export const unhide = (r) => ({ ...r, target: seen(r.target), detail: seen(r.detail), reason: seen(r.reason), ...(r.guide && { guide: { ...r.guide, at: seen(r.guide.at) } }) });
 
 export function askLine(r) {

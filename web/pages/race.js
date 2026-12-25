@@ -1,7 +1,7 @@
-import { odd } from "../asks.js";
+import { odd, sign } from "../asks.js";
 import * as lines from "../lines.js";
 import { here, short, app, agentById, raceNow, api } from "../state.js";
-import { esc, pill, isFree, planned, spentText, span, kilo, signs, many, aria, bubble, filesOf, tint, $, md } from "../text.js";
+import { esc, pill, isFree, planned, spentText, span, kilo, many, aria, bubble, filesOf, tint, $, md } from "../text.js";
 import { main, render, drawSoon } from "../draw.js";
 import { eventHtml, catchUp, steps } from "../events.js";
 
@@ -62,7 +62,7 @@ export function laneFiles(r, l, i) {
   const row = (f, k) => {
     const id = `race/${r.id}/${i}/${f.path}`;
     const num = f.plus === undefined ? "" : `<span class="muted nums">${f.plus ? `<span class="plus">+${f.plus}</span>` : ""}${f.minus ? ` <span class="minus">−${f.minus}</span>` : ""}</span>`;
-    const body = `<span class="sign">${signs[f.how]}</span><span class="mono">${odd(f.path)}</span>${num}`;
+    const body = `${sign(f.how)}<span class="mono">${odd(f.path)}</span>${num}`;
     return can ? `<button class="cf ${f.how}" data-act="race-diff" data-lane="${i}" data-n="${k}" data-k="${esc(id)}" data-file="${esc(f.path)}" aria-expanded="${app.diffs.has(id)}">${body}</button>${app.diffs.get(id) ?? ""}` : `<div class="cf ${f.how}">${body}</div>`;
   };
   const all = app.files.get(`${r.id}/${i}/${r.status}/${l.sum}`) || l.files;
