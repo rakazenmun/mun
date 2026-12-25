@@ -444,6 +444,7 @@ async function search(spot, query, { signal, shut }) {
   const hits = tests.map(() => []);
   const end = Date.now() + 20000;
   let early = false;
+  const wide = [];
   for (const [n, f] of files.entries()) {
     if (n % 50 === 49) await new Promise((go) => setImmediate(go));
     if (signal?.aborted || Date.now() > end) {
@@ -452,13 +453,15 @@ async function search(spot, query, { signal, shut }) {
     }
     let data;
     try {
-      if (fs.lstatSync(f.full).size > 2e6) continue;
-      data = grab(f);
+      const big = fs.lstatSync(f.full).size > 2e6;
+      data = grab(f, big && 8000);
+      if (big && !data.includes(0) && !docs.isDoc(f.show)) wide.push(f.show);
+      if (big) continue;
     } catch {
       continue;
     }
-    const wide = data[0] === 0xff && data[1] === 0xfe;
-    if (!wide && data.subarray(0, 8000).includes(0)) continue;
+    const utf16 = data[0] === 0xff && data[1] === 0xfe;
+    if (!utf16 && data.subarray(0, 8000).includes(0)) continue;
     const lines = open(data).text.split("\n");
     tests.forEach((fits, k) => {
       if (k && hits[0].length) return;
@@ -486,7 +489,7 @@ async function search(spot, query, { signal, shut }) {
     out.push(`${f.show}\n${some.map(([n, l]) => `${n}: ${l}`).join("\n")}${f.got.length > some.length ? `\n(${f.got.length - some.length} more in this file)` : ""}`);
   }
   const shown = FOUND - left;
-  const head = [kept && "[The user's rules keep you out of some files, so this left them out.]", shown < all && `[${all} lines match and this shows ${shown}${alone ? ", where it stands on its own" : ""}. Search for something longer${one ? "" : " or give a path"}.]`, early && "[The search stopped early because it took too long. Give a path.]"].filter(Boolean);
+  const head = [wide.length && `[Files over 2 MB aren't searched: ${wide.slice(0, 5).join(", ")}${wide.length > 5 ? ` and ${wide.length - 5} more` : ""}.]`, kept && "[The user's rules keep you out of some files, so this left them out.]", shown < all && `[${all} lines match and this shows ${shown}${alone ? ", where it stands on its own" : ""}. Search for something longer${one ? "" : " or give a path"}.]`, early && "[The search stopped early because it took too long. Give a path.]"].filter(Boolean);
   if (!out.length) out.push("No line has that. This looks for plain text, so try a shorter piece of it.");
   return { all, text: [...head, ...out].join("\n") };
 }

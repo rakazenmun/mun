@@ -84,3 +84,8 @@ test("list_files says when there is more than it shows", async () => {
   assert.match(await s.run("list_files", {}), /d6\/f0\.txt[\s\S]*\n\(d7\/ and more aren't listed here\. Give a path to list one folder\.\)$/);
   assert.doesNotMatch(await s.run("list_files", { path: "d8" }), /aren't listed/);
 });
+
+test("search_files says which big files it left out", async () => {
+  const s = setup({ "big.log": `${"x".repeat(99)}\n`.repeat(21000) + "needle\n", "big.bin": Buffer.alloc(3e6), "a.txt": "hay" });
+  assert.match(await s.run("search_files", { query: "needle" }), /^\[Files over 2 MB aren't searched: big\.log\.\]\nNo line/);
+});
