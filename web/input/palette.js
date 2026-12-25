@@ -52,7 +52,13 @@ function palItems() {
 
 function openSettings(h) {
   location.hash = "#/settings";
-  setTimeout(() => [...main.querySelectorAll(".group-head h2")].find((x) => x.textContent.trim().startsWith(h))?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }), 50);
+  setTimeout(() => {
+    const el = [...main.querySelectorAll(".group-head h2")].find((x) => x.textContent.trim().startsWith(h));
+    if (!el) return;
+    el.tabIndex = -1;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, 50);
 }
 
 function openPalette() {
@@ -109,10 +115,16 @@ export function drawPalette() {
   const q = $("#pal-q", sheet);
   if (list.length) q.setAttribute("aria-activedescendant", `pal-${pal.at}`);
   else {
+    if (q.hasAttribute("aria-activedescendant")) say("Nothing matches");
     q.removeAttribute("aria-activedescendant");
-    say("Nothing matches");
   }
   $(".pal-row.on", sheet)?.scrollIntoView({ block: "nearest" });
+}
+
+export function movePalette(by) {
+  const n = palFound().length;
+  pal.at = (pal.at + by + n) % n;
+  drawPalette();
 }
 
 export async function runPalette(i) {

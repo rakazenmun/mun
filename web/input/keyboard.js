@@ -1,23 +1,24 @@
 import { asking, focusAsk } from "../ask.js";
 import { app } from "../state.js";
 import { $ } from "../text.js";
-import { palKey, sheet } from "../draw.js";
+import { main, palKey, sheet } from "../draw.js";
 import { typing, tab } from "../focus.js";
 import { closeSheet } from "../sheet.js";
 import { leaveFull } from "../screen.js";
 import { ment, showMention, pickMention, hideMention, fit } from "../composer.js";
-import { stopPlay, showStep } from "../pages/replay.js";
-import { closePalette, pal, drawPalette, runPalette } from "./palette.js";
+import { untilRow } from "../pages/agent.js";
+import { stopPlay, showStep, sayStep } from "../pages/replay.js";
+import { closePalette, pal, drawPalette, movePalette, runPalette } from "./palette.js";
 
 document.addEventListener("keydown", (ev) => {
+  if (ev.repeat && ev.key === "Enter" && ev.target.matches("button, a, summary")) return ev.preventDefault();
   if (palKey(ev)) return;
   if (sheet.dataset.pal) {
     if (ev.key === "Escape") return closePalette();
     if (ev.key === "Tab") return ev.preventDefault();
     if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
       ev.preventDefault();
-      pal.at += ev.key === "ArrowDown" ? 1 : -1;
-      return drawPalette();
+      return movePalette(ev.key === "ArrowDown" ? 1 : -1);
     }
     if (ev.key === "Enter") {
       ev.preventDefault();
@@ -44,6 +45,14 @@ document.addEventListener("keydown", (ev) => {
     ev.preventDefault();
     ev.target.form.requestSubmit();
   }
+  if (["PageUp", "PageDown"].includes(ev.key) && ev.target.matches(".composer textarea")) {
+    ev.preventDefault();
+    main.scrollBy(0, main.clientHeight * (ev.key === "PageUp" ? -0.8 : 0.8));
+  }
+  if (ev.key === "Escape" && sheet.hidden && ev.target.closest("#until")) {
+    untilRow(false);
+    $(".until-open", main).focus();
+  }
   if (ev.key.length === 1) typing();
   if (ev.key === "Tab" && asking()) return ev.preventDefault(), focusAsk();
   if (ev.key === "Tab" && !sheet.hidden) return tab(ev);
@@ -55,6 +64,7 @@ document.addEventListener("keydown", (ev) => {
   if (app.replay && app.view?.endsWith("/replay") && sheet.hidden && ["ArrowLeft", "ArrowRight"].includes(ev.key) && !ev.target.matches("input, select, textarea")) {
     stopPlay();
     showStep(app.replay.step + (ev.key === "ArrowRight" ? 1 : -1));
+    sayStep();
   }
 });
 
