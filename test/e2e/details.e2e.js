@@ -154,6 +154,21 @@ test("an alert from another project opens that project", async () => {
   assert.equal(await page.locator("#side-project").innerText(), "Main");
 });
 
+test("a shared run is named after today's date here", async () => {
+  await go(`#/agent/${ada}/replay`);
+  await page.locator('[data-act="share-run"]').click();
+  await app.evaluate(({ session }) => session.defaultSession.once("will-download", (ev, item) => {
+    globalThis.saved = item.getFilename();
+    item.cancel();
+  }));
+  await page.locator('form[data-form="share"] button.blue:not([disabled])').click();
+  const today = await page.evaluate(() => {
+    const d = new Date();
+    return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+  });
+  assert.equal(await until(() => app.evaluate(() => globalThis.saved)), `Ada run ${today}.html`);
+});
+
 test("the page threw no errors", () => {
   assert.deepEqual(errors, []);
 });

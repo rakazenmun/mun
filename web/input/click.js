@@ -1,6 +1,6 @@
 import { bringHtml } from "../bring.js";
 import { app, api, agentById, raceNow } from "../state.js";
-import { $, src, esc } from "../text.js";
+import { $, src, esc, day } from "../text.js";
 import { sheet, toast, main, render } from "../draw.js";
 import { focusTop } from "../focus.js";
 import { closeSheet, openSheet, copy, showRequest, showErr } from "../sheet.js";
@@ -196,7 +196,7 @@ document.addEventListener("click", async (ev) => {
       const { name, text } = await api("GET", `/api/agents/${id}/export`);
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([text], { type: "text/markdown" }));
-      a.download = `${name} chat ${new Date().toISOString().slice(0, 10)}.md`;
+      a.download = `${name} chat ${day(Date.now())}.md`;
       a.click();
       URL.revokeObjectURL(a.href);
     }

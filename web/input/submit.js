@@ -1,6 +1,6 @@
 import { picksOf, broughtText } from "../bring.js";
 import { api, app, agentById } from "../state.js";
-import { $ } from "../text.js";
+import { $, day } from "../text.js";
 import { render, toast } from "../draw.js";
 import { closeSheet, showErr } from "../sheet.js";
 import { fit, tray } from "../composer.js";
@@ -145,7 +145,7 @@ document.addEventListener("submit", async (ev) => {
       const { name, html, at } = app.share.out;
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-      a.download = `${name}${app.share.debate ? "" : " run"} ${new Date(at).toISOString().slice(0, 10)}.html`;
+      a.download = `${name}${app.share.debate ? "" : " run"} ${day(at)}.html`;
       a.click();
       URL.revokeObjectURL(a.href);
       shut();
@@ -153,7 +153,7 @@ document.addEventListener("submit", async (ev) => {
     } else if (kind === "gif") {
       const a = document.createElement("a");
       a.href = app.gif.url;
-      a.download = `${app.gif.out.name} run ${new Date(app.gif.out.at).toISOString().slice(0, 10)}.gif`;
+      a.download = `${app.gif.out.name} run ${day(app.gif.out.at)}.gif`;
       a.click();
       shut();
       toast("Saved");

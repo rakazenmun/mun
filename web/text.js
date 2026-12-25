@@ -55,6 +55,8 @@ export function since(at) {
   return new Date(at).toLocaleDateString();
 }
 
+export const day = (at) => new Date(at).toLocaleDateString("sv");
+
 export const ago = (at) => `<span data-at="${at}">${since(at)}</span>`;
 
 // agents
