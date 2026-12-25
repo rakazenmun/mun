@@ -23,7 +23,8 @@ export async function attach(form, files) {
       continue;
     }
     const t = { kind: "file", name: f.name };
-    app.tray.push(t);
+    const list = app.tray;
+    list.push(t);
     $(".tray", form).innerHTML = tray();
     try {
       const data = await new Promise((done, fail) => {
@@ -35,10 +36,10 @@ export async function attach(form, files) {
       Object.assign(t, await api("POST", "/api/uploads", { name: f.name, type: f.type, data }));
       say(`Added ${f.name}`);
     } catch (err) {
-      app.tray.splice(app.tray.indexOf(t), 1);
+      if (app.tray.includes(t)) app.tray.splice(app.tray.indexOf(t), 1);
       toast(err.message);
     }
-    $(".tray", form).innerHTML = tray();
+    if (list === app.tray) $(".composer .tray", main).innerHTML = tray();
   }
 }
 

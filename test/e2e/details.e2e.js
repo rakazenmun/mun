@@ -76,6 +76,28 @@ test("a message that couldn't be sent goes back in the box", async () => {
   assert.equal(await box.inputValue(), "");
 });
 
+test("a slow upload that fails leaves the files on the next page alone", async () => {
+  await go("#/chat");
+  const pick = page.locator(".composer input[type=file]");
+  let slow;
+  await page.route("**/api/uploads", (r) => (slow ? r.continue() : (slow = r)));
+  await pick.setInputFiles({ name: "first.txt", mimeType: "text/plain", buffer: Buffer.from("1") });
+  await until(() => slow);
+  await go(`#/agent/${ada}`);
+  await page.locator('form[data-form="say"]').waitFor();
+  await pick.setInputFiles({ name: "second.txt", mimeType: "text/plain", buffer: Buffer.from("2") });
+  await page.locator(".tray .paste", { hasText: "second.txt 1 B" }).waitFor();
+  await slow.abort();
+  await page.locator("#toast:not([hidden])").waitFor();
+  await page.locator(".composer textarea").evaluate((el) => {
+    const data = new DataTransfer();
+    data.setData("text", "x\n".repeat(20));
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  assert.match(await page.locator(".tray").innerText(), /second\.txt/);
+  await page.unroute("**/api/uploads");
+});
+
 test("the page threw no errors", () => {
   assert.deepEqual(errors, []);
 });
