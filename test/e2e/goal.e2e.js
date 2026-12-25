@@ -170,6 +170,24 @@ test("without full access each run asks, the agent shows as waiting, and Stop en
   await page.locator("#ask").waitFor({ state: "detached" });
 });
 
+test("Allow Always asks again when the agent changes the test in package.json", async () => {
+  mock.queue.by.Cy = [say("ok"), write("package.json", JSON.stringify({ name: "Cy", version: "1.0.0", scripts: { test: "node -e 0" } })), say("ok")];
+  await page.locator(".until-open").click();
+  await page.locator(".composer textarea").fill("Fix it once more");
+  await page.locator(".composer textarea").press("Enter");
+  const ask = page.frameLocator("#ask");
+  await ask.locator("h2", { hasText: "Cy has a copy ready to test" }).waitFor();
+  assert.equal(await ask.locator(".warn", { hasText: "You always allow this" }).count(), 0);
+  await page.waitForTimeout(600);
+  await ask.locator('[data-c="always"]').click();
+  await ask.locator(".warn", { hasText: "You always allow this, but what it runs in package.json changed since then, so mun asks again." }).waitFor();
+  await ask.locator(".warn", { hasText: "It changed the tests, so check them: package.json." }).waitFor();
+  await page.waitForTimeout(400);
+  await snap("goal-9-again");
+  await ask.locator('[data-c="deny"]').click({ delay: 600 });
+  await page.locator(".ev-goal.fail", { hasText: "You didn't allow the test." }).waitFor();
+});
+
 test("Testing shows with a Stop button while the test runs", async () => {
   fs.writeFileSync(path.join(work, "Ada", "slow.js"), "setTimeout(() => {}, 20000);\n");
   mock.queue.by.Ada = [say("ok")];

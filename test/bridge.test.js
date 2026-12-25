@@ -320,6 +320,11 @@ test("a cut off ask can only be denied from the phone", async () => {
   tgSay("go ahead", tgId("step x"));
   assert.equal((await plan).choice, "once");
 
+  store.addRule(builder.id, { kind: "command", target: "npm run again", runs: "old", at: 0 });
+  const twice = broker.ask(builder, { kind: "command", target: "npm run again" });
+  await until(() => calls.some((c) => c.body.text?.includes("npm run again\n\nYou always allow this, but what it runs in package.json changed since then, so mun asks again.\n\nReply")));
+  broker.dropFor(builder.id);
+  await twice;
   const odd = broker.ask(builder, { kind: "web", target: "odd.example", detail: "https://odd.example/?q=\u202egnp", reason: "look\u200b" });
   await until(() => sent("/tg/", "odd.example"));
   assert.match(calls.findLast((c) => c.body.text?.includes("odd.example")).body.text, /wants to reach odd\.example:\nhttps:\/\/odd\.example\/\?q=\\u\{202e\}gnp\n\nReason: look\\u\{200b\}\n/);

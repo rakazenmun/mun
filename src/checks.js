@@ -20,6 +20,15 @@ export function pack(folder) {
   }
 }
 
+const line = (data) => (data ? hash(JSON.stringify(parts.map((k) => data[k]))) : "");
+
+// what npm test means is written in package.json, so allowing it means allowing that
+export function runs(folder, command) {
+  if (!/\b(?:npm|npx|pnpm|yarn|bunx?)\b|--run\b/.test(command)) return undefined;
+  const spots = new Set([".", ...command.split(/[\s"'=;&|()]+/)].map((w) => path.resolve(folder, w)));
+  return hash([...spots].map((at) => line(pack(at))).join());
+}
+
 // node check.js, or an npm script that runs it, makes check.js a test too
 function called(folder, command) {
   const { scripts = {} } = pack(folder) || {};
@@ -29,8 +38,7 @@ function called(folder, command) {
 
 function print(folder, p) {
   if (path.basename(p) === "package.json") {
-    const data = path.dirname(p) === "." && pack(folder);
-    return data ? hash(JSON.stringify(parts.map((k) => data[k]))) : "";
+    return path.dirname(p) === "." ? line(pack(folder)) : "";
   }
   const data = fs.readFileSync(path.join(folder, p));
   if (path.basename(p) !== "pyproject.toml") return hash(data);

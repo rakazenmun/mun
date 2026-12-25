@@ -52,7 +52,7 @@ function askText(req) {
     git: `wants to change git's own files:\n${r.target}\nGit can run code from these the next time you use it in this folder.`,
     open: `wants to open in your browser:\n${r.detail}`,
   }[r.git ? "git" : r.kind] || `wants to ${r.detail || "use"} outside its folder:\n${r.target}`;
-  return `${r.agent} ${what}${r.reason ? `\n\nReason: ${r.reason}` : ""}${r.rule ? `\n\nYour rule: ask first. ${r.rule}` : ""}\n\nReply to this message with allow${r.rule ? "" : ", always"} or deny. You can say why after deny.`;
+  return `${r.agent} ${what}${r.again ? "\n\nYou always allow this, but what it runs in package.json changed since then, so mun asks again." : ""}${r.reason ? `\n\nReason: ${r.reason}` : ""}${r.rule ? `\n\nYour rule: ask first. ${r.rule}` : ""}\n\nReply to this message with allow${r.rule ? "" : ", always"} or deny. You can say why after deny.`;
 }
 
 const room = { telegram: 4000, discord: 1990 };

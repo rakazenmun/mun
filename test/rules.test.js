@@ -160,8 +160,8 @@ test("the tick adds one exact rule and removing the rule takes it back", async (
   await go([offer({ how: "go", rule: "Run the tests", kind: "command", target: "npm test" })], { text: "don't ask before npm test" });
   const o = (await state()).offers.at(-1);
   await api("POST", `/api/offers/${o.id}`, { add: true, open: true });
-  assert.ok(broker.allowed({ id: ada.id }, "command", "npm test"));
-  assert.ok(!broker.allowed({ id: ada.id }, "command", "npm test && ls"));
+  assert.ok(broker.allowed({ id: ada.id, folder: ada.folder }, "command", "npm test"));
+  assert.ok(!broker.allowed({ id: ada.id, folder: ada.folder }, "command", "npm test && ls"));
   const s = await state();
   assert.equal(s.rules[0].open, true);
   await api("DELETE", `/api/agents/${ada.id}/rules/0`);

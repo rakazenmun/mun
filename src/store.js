@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
+import { runs } from "./checks.js";
 
 export const home = process.env.MUN_HOME || path.join(os.homedir(), ".mun");
 const boxes = path.join(home, "sandboxes");
@@ -339,10 +340,19 @@ export function rulesFor(id) {
   return state.rules[id] || [];
 }
 
+const meant = (id, rule) => (rule.kind === "command" ? runs(getAgentData(id)?.folder || home, rule.target) : undefined);
+
 export function addRule(id, rule) {
-  (state.rules[id] ||= []).push(rule);
+  const list = (state.rules[id] ||= []);
+  const old = !rule.by && list.find((r) => ["kind", "target", "act"].every((k) => r[k] === rule[k]));
+  if (!old) list.push(rule);
+  (old || rule).runs = rule.runs ?? meant(id, rule);
   save("rules.json", state.rules);
 }
+
+// rules from before 0.2.6 don't know yet what their command meant
+const early = Object.entries(state.rules).flatMap(([id, list]) => list.filter((r) => !r.runs && meant(id, r)).map((r) => (r.runs = meant(id, r))));
+if (early.length) save("rules.json", state.rules);
 
 export function removeRule(id, index) {
   state.rules[id]?.splice(index, 1);
