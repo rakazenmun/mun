@@ -60,3 +60,15 @@ test("mun won't point at a copy that goes away", () => {
   const root = "/private/var/folders/x/AppTranslocation/1/d/mun.app/Contents/Resources/app.asar";
   assert.throws(() => add({ root, system: "darwin", env: { PATH: "/usr/local/bin" } }), /Applications folder/);
 });
+
+test("the Linux app runs a job in the terminal when its sandbox is off too", { skip: process.platform !== "linux" }, async () => {
+  const dir = fs.mkdtempSync(path.join(top, "packed-"));
+  fs.writeFileSync(path.join(dir, "mun"), '#!/bin/sh\necho "$ELECTRON_RUN_AS_NODE" "$@"\n', { mode: 0o755 });
+  const { default: { default: pack } } = await import("../build/after-pack.cjs");
+  await pack({ electronPlatformName: "linux", appOutDir: dir, packager: { executableName: "mun" } });
+  const run = (...args) => execFileSync(path.join(dir, "mun"), args, { encoding: "utf8", env: { PATH: process.env.PATH, DISPLAY: ":0" } }).trim();
+  const js = path.join(dir, "resources/app.asar/bin/mun.js");
+  assert.equal(run("run", "fix it"), `1 ${js} run fix it`);
+  assert.equal(run("--no-sandbox", "run", "fix it"), `1 ${js} run fix it`);
+  assert.doesNotMatch(run("--no-sandbox"), /mun\.js/);
+});
