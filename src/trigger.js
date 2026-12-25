@@ -58,7 +58,7 @@ async function get(t, path) {
   if (t.token) headers.authorization = `Bearer ${t.token}`;
   const etag = tags[t.id]?.[path];
   if (etag) headers["if-none-match"] = etag;
-  const res = await fetch(api() + path, { headers }).catch(() => {
+  const res = await fetch(api() + path, { headers, signal: AbortSignal.timeout(30000) }).catch(() => {
     throw new Error("Couldn't reach GitHub. mun tries again in a minute.");
   });
   if (res.status === 304) return null;
@@ -147,7 +147,11 @@ export function webText(t, body) {
 
 const same = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-export async function tick(fire) {
+let busy = null;
+
+export const tick = (fire) => (busy ||= look(fire).finally(() => (busy = null)));
+
+async function look(fire) {
   for (const t of store.listTriggers().filter((t) => t.how === "poll")) {
     await poll(t, fire).catch((err) => t.error !== err.message && note(t, { error: err.message }));
   }
