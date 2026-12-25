@@ -4,7 +4,7 @@ import * as lines from "./lines.js";
 import { listen } from "./report.js";
 import { bringHtml, pickRow, picksOf, broughtText } from "./bring.js";
 import { app, projectName, here, api, agentById, token, PAGE, names, raceNow, inHere, cloud } from "./state.js";
-import { esc, left, doing, words, $, keyName, gbs, aria, plain, total, kilo, spentLine, pill, tint, nick, controls, found, src, span, since, long } from "./text.js";
+import { esc, left, doing, words, $, aria, plain, total, kilo, gbs, spentLine, pill, tint, nick, controls, found, src, span, since, long } from "./text.js";
 import { main, sheet, say, toast, scrollEnd, drawSoon, atEnd, later } from "./draw.js";
 import { keep, focusPage, focusTop, hold, giveBack, typing, tab } from "./focus.js";
 import { closeSheet, openSheet, label, showRequest, copy, showErr } from "./sheet.js";
@@ -31,12 +31,13 @@ import { raceWaits, racePage, loadRace, laneWords, testWords, paintRace, lanePil
 import { scoresPage, loadScores } from "./pages/scores.js";
 import { keysPage, usageLine } from "./pages/keys.js";
 import { loadOllama, localPage, graniteBanner, runtimeHtml } from "./pages/local.js";
-import { agentSheet, starters, appNote, paintExtra, loadModels } from "./sheets/agent.js";
+import { agentSheet, appNote, paintExtra, loadModels } from "./sheets/agent.js";
 import { issueSheet, issueLook } from "./sheets/issue.js";
 import { importSheet, exportTeam, teamSheet, teamModel, showNeeds, teamNeeds } from "./sheets/team.js";
 import { keySheet, backTo, keyFields } from "./sheets/key.js";
 import { agentsPage } from "./pages/agents.js";
-import { plugAddSheet, pluginsHtml, themeHtml, shelfPage, loadShelf, paintShelf, getPlugin, addedToast, plugSetSheet, plugReviewSheet } from "./pages/plugins.js";
+import { plugAddSheet, shelfPage, loadShelf, paintShelf, getPlugin, addedToast, plugSetSheet, plugReviewSheet } from "./pages/plugins.js";
+import { routerName, settingsPage, routerModels, loadMemory, mcpHtml, bridgeHtml, mcpSheet, signIn, bridgeSheet } from "./pages/settings.js";
 
 const LOGS = 3000;
 
@@ -204,115 +205,6 @@ listen((html, name) => {
   openSheet(html, { name });
 }, closeSheet);
 
-// settings page
-function routerName() {
-  const r = app.settings.router;
-  const key = app.keys.find((k) => k.id === r?.keyId);
-  return key ? `${esc(key.label)} · <span class="mono">${esc(r.model)}</span>` : "Automatic: Granite once it's downloaded in Local Models, otherwise the lead's own model";
-}
-
-function settingsPage() {
-  return `<div class="page">
-    <div class="head"><div><h1>Settings</h1><div class="sub">Saved on this computer.</div></div></div>
-    <section class="group"><div class="group-head"><h2>Router</h2><div class="tools"><a class="btn small" href="#/router" aria-label="Log of the router">Log</a></div></div>
-      <div class="list"><form class="row" data-form="router"><span class="grow">Model that decides who steps in</span><select name="keyId" aria-label="Router API key"><option value="">Automatic</option>${app.keys.map((k) => `<option value="${k.id}" ${k.id === app.settings.router?.keyId ? "selected" : ""}>${keyName(k)}</option>`).join("")}</select><select name="model" aria-label="Router model" hidden></select><input name="typed" aria-label="Router model" placeholder="Type a model name" autocomplete="off" hidden><button class="btn small" aria-label="Save router">Save</button></form>
-      <div class="row muted" id="router-note">Automatic uses Granite once it's downloaded in Local Models, otherwise the lead's own model. Every decision goes in the router log.</div></div></section>
-    ${window.mun ? `<section class="group"><div class="group-head"><h2>Alerts</h2></div>
-      <div class="list"><label class="row check"><span class="grow">Tell me when an agent needs my OK, messages me, hits an error or reaches its budget, while mun is in the background</span><input type="checkbox" data-alerts ${app.settings.alerts === false ? "" : "checked"}></label></div></section>` : ""}
-    <section class="group"><div class="group-head"><h2>Sandbox</h2></div>
-      <div class="list"><form class="row" data-form="box"><span class="grow">Run agent commands in a Linux box that holds only their folder</span><label class="check"><input type="checkbox" name="boxes" aria-label="On, run commands in a Linux box" ${app.settings.boxes ? "checked" : ""}>On</label><input name="boxMemory" type="number" min="0.25" max="16" step="0.25" value="${app.settings.boxMemory || 1}" class="num" aria-label="Memory for each box, GB"><span>GB each</span><button class="btn small" aria-label="Save sandbox">Save</button></form>
-      <label class="row check"><span class="grow">Internet in boxes<span class="muted"> · Nothing leaves the box without your OK. Turn this on to give that OK for every box.</span></span><input type="checkbox" data-boxnet ${app.settings.boxNet === false ? "" : "checked"}></label>
-      <div class="row" id="box">${boxHtml()}</div>
-      <div class="row muted">${{ darwin: "On a Mac, mun runs one small Linux VM with Apple's virtualization (through Lima). The first setup downloads about 1 GB.", win32: "On Windows, mun uses WSL2 with Podman. The first setup may ask you to restart.", linux: "On Linux, mun uses Docker or Podman." }[app.box.system] || ""} Agents with full access still run commands on this computer.</div></div></section>
-    <section class="group"><div class="group-head"><h2>Phone</h2></div><div id="bridge">${bridgeHtml()}</div></section>
-    <section class="group"><div class="group-head"><h2>Plugins</h2><div class="tools"><a class="btn small" href="#/plugins">Browse</a><button class="btn small" data-act="plug-add">Add Plugin</button></div></div><div class="list" id="plugins">${pluginsHtml()}</div></section>
-    ${themeHtml()}
-    <div id="plug-sections"></div>
-    <section class="group"><div class="group-head"><h2>MCP Servers</h2><div class="tools"><button class="btn small" data-act="bring-mcp" aria-label="Import MCP servers from other apps">Import</button><button class="btn small" data-act="add-mcp">Add Server</button></div></div>
-      <div class="list"><div id="mcp">${mcpHtml()}</div>
-      <div class="row muted">MCP servers give agents more tools, like GitHub, a database or a browser. A command runs on this computer, outside the box. Turn a server on for an agent in its Edit sheet. Each tool asks before its first use.</div></div></section>
-    <section class="group"><div class="group-head"><h2>Memory cap</h2></div>
-      <div class="list"><form class="row" data-form="cap"><span class="grow">Ollama models, boxes and mun together stay under</span><input name="cap" type="number" min="1" max="1024" step="1" value="${app.settings.cap}" class="num" aria-label="Memory cap, GB"><span>GB</span><button class="btn small" aria-label="Save memory cap">Save</button></form>
-      <div class="row" id="memory"><span class="muted">Checking…</span></div>
-      <div class="row muted">This computer has ${gbs(app.memory)} of memory. mun runs one big Ollama model at a time and won't load one that goes over the cap.</div></div></section>
-  </div>`;
-}
-
-function mcpHtml() {
-  if (!app.mcp.length) return `<div class="row muted">No servers yet.</div>`;
-  return app.mcp.map((s) => {
-    const state = s.status === "on" ? `<span class="dot on"></span>${s.tools.length} tool${s.tools.length === 1 ? "" : "s"}` : s.status === "error" ? `<span class="dot err"></span><span class="red">${esc(s.error)}</span>` : s.status === "signin" ? `<span class="dot waiting"></span>Sign in to connect` : `<span class="dot"></span>Connecting…`;
-    return `<div class="row"><span class="grow"><b>${esc(s.name)}</b> <span class="mono muted">${esc(s.url || s.command)}</span><br><span class="muted small">${state}${s.env.length ? ` · sets ${esc(s.env.join(", "))}` : ""}${s.headers?.length ? ` · sends ${esc(s.headers.join(", "))}` : ""}${s.cwd ? ` · runs in ${esc(s.cwd)}` : ""}</span></span>${s.status === "signin" ? `<button class="btn small blue" data-act="signin-mcp" data-url="${esc(s.signin)}" ${aria(`Sign In to ${s.name}`)}>Sign In</button>` : ""}<button class="btn small" data-act="retry-mcp" data-id="${s.id}" ${aria(`Reconnect ${s.name}`)}>Reconnect</button><button class="btn small" data-act="drop-mcp" data-id="${s.id}" ${aria(`Remove ${s.name}`)}>Remove</button></div>`;
-  }).join("");
-}
-
-function signIn(s) {
-  if (s?.status === "signin") window.open(s.signin);
-}
-
-// phone
-function bridgeHtml() {
-  const row = (kind, name, how) => {
-    const b = app.bridge[kind];
-    if (!b) return `<div class="row"><span class="grow"><b>${name}</b> <span class="muted">${how}</span></span><button class="btn small" data-act="bridge" data-kind="${kind}" ${aria(`Connect ${name}`)}>Connect</button></div>`;
-    const line = b.error ? `<span class="danger">${esc(b.error)}</span>` : b.paired ? `Talking to ${esc(b.owner)} through ${esc(b.bot)}` : b.locked ? `<span class="danger">Too many wrong codes. Disconnect and connect again for a new code.</span>` : `Send <b class="mono">/start ${esc(b.code)}</b> to ${esc(b.bot)} from your phone to pair it`;
-    return `<div class="row"><span class="grow"><b>${name}</b> <span class="muted">${line}</span></span><button class="btn small red" data-act="unbridge" data-kind="${kind}" ${aria(`Disconnect ${name}`)}>Disconnect</button></div>`;
-  };
-  return `<div class="list">${row("telegram", "Telegram", "Use your own bot from BotFather")}${row("discord", "Discord", "Use your own bot from the Developer Portal")}
-  <div class="row muted">Message your agents and answer their asks from your phone. Only your own account can use the bot. Start a message with @Name to send it to one agent.</div></div>`;
-}
-
-function bridgeSheet(kind) {
-  const tg = kind === "telegram";
-  openSheet(`<h2>Connect ${tg ? "Telegram" : "Discord"}</h2>
-  <p>${tg ? "In Telegram, message @BotFather, send /newbot and copy the token it gives you. After you save, mun shows a code to send to your bot so it knows it's you." : "In the Discord Developer Portal, make an application, add a bot and copy its token. Invite it to a server you're in so it can DM you. Turn on Developer Mode in Discord's settings, then right-click your name and Copy User ID."}</p>
-  <form data-form="bridge" data-kind="${kind}">
-    <label>Bot token</label><input name="token" type="password" required autocomplete="off">
-    ${tg ? "" : `<label>Your user ID</label><input name="owner" inputmode="numeric" required autocomplete="off" placeholder="123456789012345678">`}
-    <div class="muted small">The token is saved only on this computer. Anyone else who messages the bot is ignored.</div>
-    <div class="err" role="alert" hidden></div>
-    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Connect</button></div>
-  </form>`);
-}
-
-function mcpSheet() {
-  openSheet(`<h2>Add an MCP Server</h2><p>Give the command that starts the server, or its URL. If a URL server needs you to sign in, mun opens your browser.</p>
-  <form data-form="mcp">
-    <label>Name</label><input name="name" placeholder="github" autocomplete="off" required>
-    <label>Command or URL</label><input name="where" class="mono" placeholder="npx -y @modelcontextprotocol/server-github" autocomplete="off" required>
-    <label>Settings</label><textarea name="env" rows="2" class="mono" placeholder="GITHUB_TOKEN=..."></textarea>
-    <div class="hint">One NAME=value per line, passed to a command as environment variables. They stay on this computer in ~/.mun.</div>
-    <label>Headers</label><textarea name="headers" rows="2" class="mono" placeholder="Authorization: Bearer ..."></textarea>
-    <div class="hint">One Name: value per line, sent with every request to a URL server. Use this for servers that take an API key.</div>
-    <div class="err" role="alert" hidden></div>
-    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Server</button></div>
-  </form>`);
-}
-
-async function routerModels(keyId) {
-  const pick = $('form[data-form="router"] select[name="model"]', main);
-  if (!pick) return;
-  const typed = pick.form.elements.typed;
-  pick.hidden = !keyId;
-  typed.hidden = true;
-  if (!keyId) return;
-  pick.innerHTML = `<option value="">Loading…</option>`;
-  const key = app.keys.find((k) => k.id === keyId);
-  const { models } = await api("GET", `/api/keys/${keyId}/models`).catch(() => ({ models: [] }));
-  const list = models.length ? models : (starters[key.provider] || []).slice();
-  const r = app.settings.router;
-  if (!list.length && key.provider === "custom") {
-    pick.hidden = true;
-    pick.innerHTML = "";
-    typed.hidden = false;
-    typed.value = r?.keyId === keyId ? r.model : "";
-    return;
-  }
-  if (r?.keyId === keyId && r.model && !list.includes(r.model)) list.unshift(r.model);
-  const want = r?.keyId === keyId ? r.model : list.find((m) => m.includes("granite")) || list[0];
-  pick.innerHTML = list.length ? list.map((m) => `<option ${m === want ? "selected" : ""}>${esc(m)}</option>`).join("") : `<option value="">No models yet</option>`;
-}
-
 // dashboard
 function dashPage() {
   return `<div class="page">
@@ -425,15 +317,6 @@ function paintBoxLog() {
 async function loadBoxLog() {
   app.boxlog = (await api("GET", "/api/box/log")).log;
   paintBoxLog();
-}
-
-async function loadMemory() {
-  const m = await api("GET", "/api/memory");
-  const box = document.getElementById("memory");
-  if (!box) return;
-  const boxes = m.boxes.reduce((t, x) => t + x.size, 0);
-  const used = m.mun + m.models.reduce((t, x) => t + x.size, 0) + m.vm + boxes;
-  box.innerHTML = `<div class="grow"><div class="meter ${used > m.cap ? "over" : ""}"><span style="width:${Math.min(100, (used / m.cap) * 100)}%"></span></div><div class="muted">${gbs(used)} of ${gbs(m.cap)} · mun ${gbs(m.mun)}${m.vm ? ` · Linux VM ${gbs(m.vm)}` : ""}${m.boxes.length ? ` · ${m.boxes.length} box${m.boxes.length === 1 ? "" : "es"} ${gbs(boxes)}` : ""}${m.models.map((x) => ` · ${esc(x.name)} ${gbs(x.size)}`).join("")}</div></div>`;
 }
 
 // router page
@@ -1299,8 +1182,6 @@ document.addEventListener("focusout", async (ev) => {
     toast(err.message);
   }
 });
-
-setInterval(() => app.view === "settings" && loadMemory().catch(() => {}), 5000);
 
 setInterval(() => {
   for (const el of document.querySelectorAll("[data-until]")) {
