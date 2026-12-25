@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
+import { Duplex } from "node:stream";
 import { spawn, execFile, execFileSync } from "node:child_process";
 import * as store from "./store.js";
 import { send } from "./bus.js";
@@ -393,6 +394,25 @@ export async function run(agent, command, { signal, timeout = 120000 } = {}) {
   }
   measure();
   return `${res.stopped ? "stopped" : res.late ? `stopped after ${timeout / 1000} seconds` : `exit code ${res.code}`}\n${res.both}`;
+}
+
+// pages
+const relay = `const net=require("net");const go=(hosts)=>{const s=net.connect({host:hosts[0],port:+process.argv[1]});s.on("connect",()=>{process.stdout.write("+");hosts=[];process.stdin.pipe(s).pipe(process.stdout)});s.on("error",()=>hosts.length>1?go(hosts.slice(1)):process.exit(1));s.on("close",()=>hosts.length||process.exit())};go(["127.0.0.1","::1"])`;
+
+export async function reach(agent, port) {
+  const n = await up(agent);
+  const [cmd, ...args] = engine();
+  const child = spawn(cmd, [...args, "exec", "-i", n, "node", "-e", relay, String(port)], { windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
+  const pipe = Duplex.from({ readable: child.stdout, writable: child.stdin });
+  pipe.on("error", () => {});
+  pipe.on("close", () => child.kill());
+  const ok = await new Promise((done) => {
+    child.on("error", () => done(false));
+    child.on("exit", () => done(false));
+    pipe.once("readable", () => done(pipe.read(1)?.toString() === "+"));
+  });
+  if (!ok) throw Object.assign(new Error("closed"), { code: "ECONNREFUSED" });
+  return pipe;
 }
 
 export async function remove(id) {
