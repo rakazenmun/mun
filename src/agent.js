@@ -20,7 +20,6 @@ import { apps } from "./clis.js";
 import * as guide from "./guide.js";
 import { refused, oopsModel } from "./log.js";
 import { words } from "./hide.js";
-import { indent } from "./output.js";
 import { forPages } from "./page/offer.js";
 import { shut as closePage } from "./page/view.js";
 import { keep, safe, past } from "./agent/disk.js";
@@ -31,7 +30,8 @@ import { make, untold } from "./agent/start.js";
 import { nearby } from "./agent/guide.js";
 import { trail, take, deliver } from "./agent/inbox.js";
 import { warn, caught, talk } from "./agent/router.js";
-import { who, post, taken } from "./agent/chat.js";
+import { who, taken, post } from "./agent/chat.js";
+import { hasBoard, board, addTask, changeTask } from "./agent/tasks.js";
 
 export { get, crew, summary, all, addEvent, updateEvent, log, wake } from "./agent/runners.js";
 export { projectSpent, unblock } from "./agent/spend.js";
@@ -39,6 +39,7 @@ export { boot } from "./agent/start.js";
 export { calls, runs, withAsks, readLog, exportChat } from "./agent/past.js";
 export { warn } from "./agent/router.js";
 export { onPost, tell, nudge, post } from "./agent/chat.js";
+export { addTask, changeTask, dropTask } from "./agent/tasks.js";
 
 const MAX_STEPS = 40;
 const MAX_WAITS = 3;
@@ -48,9 +49,6 @@ const OFFLINE = Number(process.env.MUN_OFFLINE_SECONDS || 60) * 1000;
 const NIGHT = Number(process.env.MUN_OFFLINE_HOURS || 12) * 36e5;
 const levels = ["off", "low", "medium", "high"];
 const shared = new Set(["make_agent", "list_tasks", "add_task", "update_task", "remember", "forget", "offer_rule"]);
-
-// a done task still counts so the tool list stays the same while an agent works and the cache holds
-const hasBoard = (r) => members(pid(r)).length > 1 || store.listTasks().some((t) => store.inProject(t, pid(r)));
 
 function toolsFor(r) {
   const names = r.data.race ? ["user"] : ["user", "everyone", ...members(pid(r)).filter((x) => x !== r).map((x) => x.data.name)];
@@ -314,46 +312,6 @@ export function systemPrompt(r) {
   ]
     .filter(Boolean)
     .join("\n\n");
-}
-
-// tasks
-export function addTask({ title, notes, to, by = "user", hop = 0, project = "main" }) {
-  title = String(title || "").trim();
-  if (!title) throw new Error("Give the task a title.");
-  const target = to ? who(to, project) : "";
-  if (target === null) throw new Error(`No one is called '${to}'.`);
-  const task = store.addTask({ title, notes: String(notes || "").trim(), to: target === "user" ? "" : target, by, project });
-  send({ op: "task", task });
-  if (task.to) post({ from: by, to: task.to, text: `New task #${task.id}: ${title}${task.notes ? `\n${task.notes}` : ""}`, hop, project, task: task.id });
-  return task;
-}
-
-export function changeTask(id, patch, by = "user", hop = 0) {
-  const old = store.listTasks().find((t) => t.id === String(id).replace(/^#/, ""));
-  if (!old) throw new Error(`There is no task #${id}.`);
-  const was = old.to;
-  const clean = {};
-  if (["todo", "doing", "done"].includes(patch.status)) clean.status = patch.status;
-  if (patch.title?.trim()) clean.title = patch.title.trim();
-  if (typeof patch.to === "string") {
-    const target = patch.to ? who(patch.to, old.project || "main") : "";
-    if (target === null) throw new Error(`No one is called '${patch.to}'.`);
-    clean.to = target === "user" ? "" : target;
-  }
-  const task = store.updateTask(old.id, clean);
-  send({ op: "task", task });
-  if (task.to && task.to !== was) post({ from: by, to: task.to, text: `Task #${task.id} is yours now: ${task.title}${task.notes ? `\n${task.notes}` : ""}`, hop, project: old.project || "main", task: task.id });
-  return task;
-}
-
-export function dropTask(id) {
-  store.removeTask(id);
-  send({ op: "task-removed", id });
-}
-
-function board(p) {
-  const open = store.listTasks().filter((t) => t.status !== "done" && store.inProject(t, p));
-  return open.length ? open.map((t) => indent(`#${t.id} [${t.status}] ${t.title} (for ${t.to || "no one yet"}, from ${t.by})`)).join("\n") : "The board has no open tasks.";
 }
 
 // memory
