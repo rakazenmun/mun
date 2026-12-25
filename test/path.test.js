@@ -26,8 +26,24 @@ test("a shell that fails keeps the old path and adds the homebrew folders", () =
   assert.equal(env.PATH, "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/sbin");
 });
 
-test("other systems keep their path", () => {
+test("linux takes the shell's path when mun opens from the menu, not from a terminal", () => {
   const env = { PATH: "/usr/bin", SHELL: shell };
   fixPath(env, "linux");
-  assert.equal(env.PATH, "/usr/bin");
+  assert.equal(env.PATH, "/Users/ben/.nvm/versions/node/v22/bin:/usr/bin:/bin");
+  const term = { PATH: "/usr/bin", SHELL: shell, TERM: "xterm" };
+  fixPath(term, "linux");
+  assert.equal(term.PATH, "/usr/bin");
+});
+
+test("programs mun starts from an AppImage don't get its paths", () => {
+  const at = "/tmp/.mount_mun apX";
+  const env = { TERM: "xterm", APPIMAGE: "/home/bo/mun.AppImage", APPDIR: at, ARGV0: "mun.AppImage", OWD: "/", PATH: `${at}:${at}/usr/sbin:/usr/bin`, LD_LIBRARY_PATH: `${at}/usr/lib`, XDG_DATA_DIRS: `${at}/usr/share/:/usr/share/` };
+  fixPath(env, "linux");
+  assert.deepEqual(env, { TERM: "xterm", APPIMAGE: "/home/bo/mun.AppImage", PATH: "/usr/bin", XDG_DATA_DIRS: "/usr/share/" });
+});
+
+test("windows keeps its path", () => {
+  const env = { PATH: "C:\\Windows", SHELL: shell };
+  fixPath(env, "win32");
+  assert.equal(env.PATH, "C:\\Windows");
 });
