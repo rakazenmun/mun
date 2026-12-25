@@ -41,7 +41,7 @@ document.addEventListener("keydown", (ev) => {
       return hideMention(ev.target.form);
     }
   }
-  if (ev.key === "Enter" && !ev.shiftKey && ev.target.matches(".composer textarea")) {
+  if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing && ev.target.matches(".composer textarea")) {
     ev.preventDefault();
     ev.target.form.requestSubmit();
   }
