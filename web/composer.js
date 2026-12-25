@@ -1,7 +1,7 @@
 import { mentionAt, mentionList, shade, putMention } from "./md.js";
 import { app, api, here } from "./state.js";
 import { aria, esc, src, bytes, $ } from "./text.js";
-import { toast, main } from "./draw.js";
+import { toast, main, say } from "./draw.js";
 
 export const clip = `<button type="button" class="clip" data-act="attach" title="Attach files" aria-label="Attach files"><svg viewBox="0 0 20 20"><path d="M15.5 9.5l-5.8 5.8a3.6 3.6 0 0 1-5.1-5.1l6.4-6.4a2.4 2.4 0 0 1 3.4 3.4l-6.2 6.2a1.2 1.2 0 0 1-1.7-1.7l5.6-5.6"/></svg></button><input type="file" multiple hidden>`;
 const x = (i, name) => `<button type="button" class="x" data-act="unpaste" data-i="${i}" title="Remove" ${aria(`Remove ${name}`)}>×</button>`;
@@ -33,6 +33,7 @@ export async function attach(form, files) {
         r.readAsDataURL(f);
       });
       Object.assign(t, await api("POST", "/api/uploads", { name: f.name, type: f.type, data }));
+      say(`Added ${f.name}`);
     } catch (err) {
       app.tray.splice(app.tray.indexOf(t), 1);
       toast(err.message);

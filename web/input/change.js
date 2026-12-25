@@ -1,7 +1,7 @@
 import { pickRow } from "../bring.js";
 import { app, api, PAGE } from "../state.js";
 import { $ } from "../text.js";
-import { toast, sheet } from "../draw.js";
+import { toast, sheet, main, say } from "../draw.js";
 import { showErr } from "../sheet.js";
 import { attach } from "../composer.js";
 import { rulePart } from "../pages/rules.js";
@@ -108,6 +108,12 @@ document.addEventListener("change", async (ev) => {
   ev.target.value = "";
 });
 
+let told;
+function sayFound() {
+  const n = main.querySelectorAll("#room > .msg, #log > .logrow").length;
+  if (app.find) say(n ? `${n} ${n === 1 ? "match" : "matches"}` : "Nothing matches");
+}
+
 document.addEventListener("input", (ev) => {
   const el = ev.target;
   if (el.name === "target" && el.form?.dataset.form === "rule") return rulePart();
@@ -117,4 +123,6 @@ document.addEventListener("input", (ev) => {
     app.rows = PAGE;
     showChat();
   } else if (app.logs) showLog();
+  clearTimeout(told);
+  told = setTimeout(sayFound, 600);
 });

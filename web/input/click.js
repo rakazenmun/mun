@@ -16,7 +16,7 @@ import { loadGit, prSheet, fileRow, checkPr, prSign, fixSheet, comingSheet } fro
 import { callsSheet } from "../sheets/spend.js";
 import { showOlder } from "../pages/chat.js";
 import { untilRow } from "../pages/agent.js";
-import { stopPlay, showStep } from "../pages/replay.js";
+import { stopPlay, showStep, sayStep } from "../pages/replay.js";
 import { shareSheet, gifSheet } from "../sheets/share.js";
 import { raceOn, laneFiles } from "../pages/race.js";
 import { loadOllama } from "../pages/local.js";
@@ -298,6 +298,7 @@ document.addEventListener("click", async (ev) => {
     } else if (act === "step") {
       stopPlay();
       showStep(app.replay.step + Number(el.dataset.by));
+      sayStep();
     } else if (act === "play") {
       if (app.replay.timer) return stopPlay();
       if (app.replay.step === app.replay.runs[app.replay.run].events.length - 1) showStep(0);

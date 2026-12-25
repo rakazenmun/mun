@@ -1,6 +1,6 @@
 import { agentById, api, app } from "../state.js";
 import { esc, $, nick } from "../text.js";
-import { main } from "../draw.js";
+import { main, say } from "../draw.js";
 import { eventHtml } from "../events.js";
 
 export function replayPage(id) {
@@ -60,6 +60,11 @@ export function showStep(n) {
   $("#step-line", main).textContent = `Step ${p.step + 1} of ${run.events.length} · ${Math.floor(at / 60000)}:${String(Math.floor(at / 1000) % 60).padStart(2, "0")}`;
   $("#step", main).setAttribute("aria-valuetext", $("#step-line", main).textContent);
   if (p.step === run.events.length - 1) stopPlay();
+}
+
+export function sayStep() {
+  const now = $("#replay", main).lastElementChild;
+  say(`${$("#step-line", main).textContent}. ${now.innerText.slice(0, 300)}`);
 }
 
 export function stopPlay() {

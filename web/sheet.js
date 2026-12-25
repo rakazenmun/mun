@@ -61,6 +61,7 @@ export async function copy(el) {
   const was = el.textContent;
   await el.ownerDocument.defaultView.navigator.clipboard.writeText(el.dataset.text ?? el.nextElementSibling.textContent);
   el.textContent = "Copied";
+  say("Copied");
   setTimeout(() => (el.textContent = was), 1200);
 }
 

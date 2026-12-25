@@ -1,6 +1,6 @@
 import { app } from "../state.js";
 import { long, $ } from "../text.js";
-import { main } from "../draw.js";
+import { main, say } from "../draw.js";
 import { pickMention, showMention, hideMention, fit, attach, tray } from "../composer.js";
 
 document.addEventListener("mousedown", (ev) => {
@@ -27,6 +27,7 @@ document.addEventListener("paste", (ev) => {
   ev.preventDefault();
   app.tray.push({ kind: "paste", text });
   $(".tray", ev.target.form).innerHTML = tray();
+  say("Added pasted text");
 });
 
 document.addEventListener("dragover", (ev) => {

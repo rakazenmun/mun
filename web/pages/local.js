@@ -16,7 +16,7 @@ function modelsHtml(k, have) {
       const checking = !big && (p.total || /verif|writ|remov/.test(p.status || ""));
       end = `<span class="pulling"><span class="meter small" title="${esc(p.status)}"><span style="width:${big ? Math.round((p.done / p.total) * 100) : checking ? 100 : 0}%"></span></span><span class="muted">${big ? `${gbs(p.done)} of ${gbs(p.total)}` : checking ? "Checking the download…" : "Waiting…"}</span></span>`;
     }
-    else if (p?.error) end = `<span class="bad" title="${esc(p.error)}">Failed</span>${end}`;
+    else if (p?.error) end = `<span class="bad" title="${esc(p.error)}">Failed<span class="sr">. ${esc(p.error)}</span></span>${end}`;
     return `<div class="row model"><div class="grow"><b>${esc(m.name)}</b> <span class="muted">${esc(m.note)}</span>
       <div><input class="tag mono" data-tag="${i}" value="${esc(m.tag)}" ${aria(`${m.name} model tag`)} spellcheck="false"><span class="muted">about ${gbs(m.size)}</span>${m.size * 1.25 > cap ? `<span class="bad">Too big for your ${app.settings.cap} GB memory cap</span>` : ""}</div></div>${end}</div>`;
   };
