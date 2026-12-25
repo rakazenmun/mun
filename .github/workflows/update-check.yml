@@ -187,6 +187,63 @@ jobs:
             release-check.png
           if-no-files-found: ignore
 
+  arm:
+    needs: build
+    if: ${{ !cancelled() && inputs.both }}
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [deb, AppImage]
+    name: update ubuntu-24.04-arm ${{ matrix.kind }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    env:
+      FROM: ${{ inputs.from }}
+      TO: ${{ inputs.to }}
+      VERSION: ${{ inputs.to }}
+      RELEASED: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: new-${{ runner.os }}
+          path: new
+      - uses: actions/download-artifact@v4
+        with:
+          name: old-${{ runner.os }}
+          path: old
+      - name: Install
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb imagemagick
+          file="$HOME/apps/mun-$FROM-linux-arm64.${{ matrix.kind }}"
+          mkdir -p "$HOME/apps"
+          cp "old/$(basename "$file")" "$file"
+          if [ ${{ matrix.kind }} = deb ]; then
+            sudo apt-get install -y -qq "$file"
+            echo 'polkit.addRule(function(a) { if (a.id == "org.freedesktop.policykit.exec") return polkit.Result.YES; });' | sudo tee /etc/polkit-1/rules.d/00-ci.rules
+            sudo systemctl restart polkit
+            echo "MUN_EXE=/opt/mun/mun" >> $GITHUB_ENV
+          else
+            chmod +x "$file"
+            echo "MUN_EXE=$file" >> $GITHUB_ENV
+          fi
+      - run: xvfb-run -a -s "-screen 0 1440x900x24" node .github/release-check/update.mjs "$MUN_EXE" new
+        env:
+          KIND: ${{ matrix.kind == 'deb' && 'deb' || 'appimage' }}
+          DO: update
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-arm-${{ matrix.kind }}
+          path: update-shots
+          if-no-files-found: ignore
+
   boxes:
     needs: build
     if: ${{ !cancelled() && !inputs.both && (inputs.released || needs.build.result != 'cancelled') }}

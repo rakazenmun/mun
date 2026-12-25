@@ -58,9 +58,11 @@ jobs:
       - name: What WSL looks like here
         if: matrix.app == 'installed' && matrix.do == 'model' && !cancelled()
         continue-on-error: true
-        timeout-minutes: 3
+        timeout-minutes: 8
         shell: pwsh
-        run: (wsl.exe --status 2>&1 | Out-String) -replace "`0", ""
+        run: |
+          (wsl.exe --install -d Ubuntu --no-launch 2>&1 | Out-String) -replace "`0", ""
+          (wsl.exe -d Ubuntu -u root --exec uname -a 2>&1 | Out-String) -replace "`0", ""
       - if: always()
         uses: actions/upload-artifact@v4
         with:
