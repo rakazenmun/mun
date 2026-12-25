@@ -2076,7 +2076,7 @@ function openPalette() {
   pal.items = palItems();
   pal.at = 0;
   const on = document.activeElement;
-  if (on !== document.body && !sheet.contains(on)) back = hold(on);
+  if (on !== document.body && !sheet.contains(on)) keep(on);
   sheet.innerHTML = `<div class="pal" role="dialog" aria-modal="true" aria-label="Search"><input id="pal-q" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list" aria-label="Search agents, projects, pages and actions" placeholder="Search agents, projects, pages and actions" autocomplete="off" spellcheck="false"><div class="pal-list" id="pal-list" role="listbox" aria-label="Results"></div></div>`;
   sheet.hidden = false;
   sheet.dataset.pal = "1";
@@ -2156,6 +2156,8 @@ function hold(el) {
   return { el, key, at: [...document.querySelectorAll(key)].indexOf(el) };
 }
 
+const keep = (el) => (back = hold(el));
+
 function findHeld({ el, key, at }) {
   if (el.isConnected) return el;
   const all = document.querySelectorAll(key);
@@ -2225,12 +2227,13 @@ function label(root) {
   }
 }
 
+const typing = () => (typed = Date.now());
 const inText = () => document.activeElement.matches("textarea, input") && (document.activeElement.value || Date.now() - typed < 2000);
 
 function openSheet(html, { name, plain } = {}) {
   bare(plain);
   const on = document.activeElement;
-  if (on !== document.body && !sheet.contains(on)) back = hold(on);
+  if (on !== document.body && !sheet.contains(on)) keep(on);
   sheet.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" tabindex="-1">${html}</div>`;
   sheet.hidden = false;
   const box = $(".sheet", sheet);
@@ -2987,7 +2990,7 @@ function showRequest() {
   if (asking()) return;
   if (!r || !sheet.hidden) return was && handBack();
   const on = document.activeElement;
-  if (on !== document.body) back = hold(on);
+  if (on !== document.body) keep(on);
   if (inText()) say(`${r.agent} ${askLine(r)}. Press Tab to answer.`, true);
   if (r.kind === "plan") {
     openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} has a plan</h2><p>It waits until you say go ahead.</p><div class="plan md">${md(r.detail)}</div>
@@ -4326,7 +4329,7 @@ document.addEventListener("keydown", (ev) => {
     ev.preventDefault();
     ev.target.form.requestSubmit();
   }
-  if (ev.key.length === 1) typed = Date.now();
+  if (ev.key.length === 1) typing();
   if (ev.key === "Tab" && asking()) return ev.preventDefault(), focusAsk();
   if (ev.key === "Tab" && !sheet.hidden) return tab(ev);
   if (ev.key === "Escape" && !sheet.hidden) closeSheet();
