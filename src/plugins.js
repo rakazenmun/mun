@@ -11,6 +11,7 @@ import * as agents from "./agent.js";
 import { bus, send, clean } from "./bus.js";
 import { addMaker, dropMaker } from "./providers/index.js";
 import { tools as core } from "./tools.js";
+import { tidy } from "./shown.js";
 
 export const access = {
   read: "Read your agents, projects and chats",
@@ -26,6 +27,12 @@ export const access = {
   commands: "Run programs on your computer",
 };
 
+export const needs = {
+  code: "Run its own code on this computer, with the same access you have",
+  page: "Run code in mun's window that can do anything you can do in mun",
+  ...access,
+};
+
 const kinds = ["text", "secret", "number", "switch", "select"];
 const dir = path.join(store.home, "plugins");
 const data = path.join(store.home, "plugin-data");
@@ -38,9 +45,9 @@ fs.mkdirSync(dir, { recursive: true });
 await clear(path.join(dir, ".stage"));
 
 // only npm needs a shell on windows and its args are fixed
-function run(cmd, args, cwd) {
+function run(cmd, args, cwd, env) {
   return new Promise((done, fail) => {
-    execFile(cmd, args, { cwd, timeout: 300000, shell: cmd === "npm" && process.platform === "win32" }, (err, out, errs) => (err ? fail(new Error(String(errs || err.message).trim().split("\n").slice(-3).join(" "))) : done(out)));
+    execFile(cmd, args, { cwd, env: { ...process.env, ...env }, timeout: 300000, shell: cmd === "npm" && process.platform === "win32" }, (err, out, errs) => (err ? fail(new Error(err.code === "ENOENT" ? `${cmd} isn't installed.` : String(errs || err.message).trim().split("\n").slice(-3).join(" "))) : done(out)));
   });
 }
 
@@ -58,9 +65,10 @@ function read(folder) {
     throw new Error(fs.existsSync(path.join(folder, "mun-plugin.json")) ? `mun-plugin.json isn't valid JSON: ${err.message}` : "There's no mun-plugin.json in that folder.");
   }
   if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(m.id || "")) throw new Error("The plugin id must be lowercase letters, numbers and dashes, like my-plugin.");
-  if (!String(m.name || "").trim()) throw new Error("The plugin needs a name.");
+  m.name = tidy(m.name || "");
+  if (!m.name) throw new Error("The plugin needs a name.");
   m.access = Array.isArray(m.access) ? m.access.map(String) : [];
-  const odd = m.access.find((a) => !access[a]);
+  const odd = m.access.find((a) => !Object.hasOwn(access, a));
   if (odd) throw new Error(`Unknown access '${odd}'. Use: ${Object.keys(access).join(", ")}.`);
   for (const k of ["main", "web", "style"]) if (m[k] && !inside(folder, m[k])) throw new Error(`${k} has to be a file inside the plugin folder.`);
   if ((m.web || m.style) && !m.access.includes("ui")) throw new Error(`A plugin with a ${m.web ? "web" : "style"} file has to list 'ui' access.`);
@@ -70,8 +78,10 @@ function read(folder) {
   return m;
 }
 
+const asks = (m) => Object.keys(needs).filter((k) => (k === "code" ? m.main : k === "page" ? m.web : m.access.includes(k)));
+
 function shown(m) {
-  return { id: m.id, name: m.name, version: String(m.version || ""), description: String(m.description || ""), author: String(m.author || ""), homepage: String(m.homepage || ""), access: m.access.map((a) => ({ id: a, label: access[a] })), code: !!m.main, page: !!m.web };
+  return { id: m.id, name: m.name, version: tidy(m.version || "", 30), description: tidy(m.description || "", 300), author: tidy(m.author || ""), homepage: String(m.homepage || ""), access: m.access.map((a) => ({ id: a, label: access[a] })), code: !!m.main, page: !!m.web };
 }
 
 function installed() {
@@ -108,6 +118,7 @@ export function list() {
       ...shown(m),
       on: !!conf[m.id]?.on,
       from: conf[m.id]?.from || "",
+      commit: conf[m.id]?.commit || "",
       error: broken || p?.error || "",
       log: p?.log.slice(-20) || [],
       web: m.web || "",
@@ -290,18 +301,26 @@ async function deactivate(id) {
   live.delete(id);
 }
 
+function lay(src, target) {
+  fs.mkdirSync(target, { recursive: true });
+  for (const it of fs.readdirSync(src, { withFileTypes: true })) {
+    const [a, b] = [path.join(src, it.name), path.join(target, it.name)];
+    if (it.isDirectory()) lay(a, b);
+    else fs.writeFileSync(b, fs.readFileSync(a));
+  }
+}
+
 function seed() {
   if (!fs.existsSync(shipped)) return;
   const given = store.load("plugins-given.json", []);
-  for (const id of fs.readdirSync(shipped)) {
+  for (const { name: id } of fs.readdirSync(shipped, { withFileTypes: true }).filter((it) => it.isDirectory())) {
     const src = path.join(shipped, id);
     const target = path.join(dir, id);
     const fresh = !given.includes(id) && !fs.existsSync(target);
     const old = conf[id]?.from === "built in" && fs.existsSync(target) && read(src).version !== read(target).version;
     if (fresh || old) {
       fs.rmSync(target, { recursive: true, force: true });
-      fs.mkdirSync(target, { recursive: true });
-      for (const f of fs.readdirSync(src)) fs.writeFileSync(path.join(target, f), fs.readFileSync(path.join(src, f)));
+      lay(src, target);
     }
     if (fresh) conf[id] = { on: true, from: "built in" };
     if (!given.includes(id)) given.push(id);
@@ -322,29 +341,69 @@ export async function shutdown() {
 }
 
 // install
-export async function inspect(from) {
+const ways = ["-c", "protocol.allow=never", ...["https", "ssh", "file"].flatMap((p) => ["-c", `protocol.${p}.allow=always`])];
+
+async function pull({ repo, folder, commit }, stage) {
+  const all = `${stage}-all`;
+  const git = (...args) => run("git", ["-C", all, ...ways, "-c", "credential.helper=", ...args], undefined, { GIT_TERMINAL_PROMPT: "0" });
+  fs.mkdirSync(all);
+  try {
+    await git("init", "-q");
+    await git("remote", "add", "origin", repo);
+    await git("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", commit);
+    await git("checkout", "-q", "FETCH_HEAD", "--", folder || ".");
+    if (!fs.lstatSync(path.join(all, folder)).isDirectory()) throw new Error("Its folder is a link.");
+    if (!folder) await clear(path.join(all, ".git"));
+    fs.renameSync(path.join(all, folder), stage);
+  } catch (err) {
+    throw new Error(`Couldn't download it: ${err.message}`);
+  } finally {
+    await clear(all);
+  }
+}
+
+async function fetchTo(stage, from, listed) {
+  if (listed?.near) return lay(listed.near, stage);
+  if (listed) return pull(listed, stage);
+  if (/^(https?:\/\/|git@|ssh:\/\/|file:\/\/)/.test(from) || from.endsWith(".git")) {
+    if (from.startsWith("-") || /\s/.test(from)) throw new Error("That doesn't look like a git URL.");
+    return run("git", [...ways, "clone", "--depth", "1", "--", from, stage]).catch((err) => {
+      throw new Error(`Couldn't clone it: ${err.message}`);
+    });
+  }
+  const src = path.resolve(from.replace(/^~(?=$|[\\/])/, os.homedir()));
+  if (!fs.existsSync(src) || !fs.statSync(src).isDirectory()) throw new Error(`There's no folder at ${src}.`);
+  fs.cpSync(src, stage, { recursive: true, filter: (f) => path.basename(f) !== ".git" });
+}
+
+export async function inspect(from, listed) {
   from = String(from || "").trim();
   if (!from) throw new Error("Give a folder or a git URL.");
   if (/^(http|git):\/\//i.test(from)) throw new Error("Use the https link. A plain http one can be changed on its way to you.");
   const stage = path.join(dir, ".stage", store.newId());
   fs.mkdirSync(path.dirname(stage), { recursive: true });
   try {
-    if (/^(https?:\/\/|git@|ssh:\/\/|file:\/\/)/.test(from) || from.endsWith(".git")) {
-      if (from.startsWith("-") || /\s/.test(from)) throw new Error("That doesn't look like a git URL.");
-      await run("git", ["-c", "protocol.allow=never", ...["https", "ssh", "file"].flatMap((p) => ["-c", `protocol.${p}.allow=always`]), "clone", "--depth", "1", "--", from, stage]).catch((err) => {
-        throw new Error(`Couldn't clone it: ${err.message}`);
-      });
-    } else {
-      const src = path.resolve(from.replace(/^~(?=$|[\\/])/, os.homedir()));
-      if (!fs.existsSync(src) || !fs.statSync(src).isDirectory()) throw new Error(`There's no folder at ${src}.`);
-      fs.cpSync(src, stage, { recursive: true, filter: (f) => path.basename(f) !== ".git" });
-    }
+    await fetchTo(stage, from, listed);
     const m = read(stage);
+    if (listed && m.id !== listed.id) throw new Error(`The list calls this plugin ${listed.id}, but it says it's ${m.id}. mun didn't add it.`);
+    if (listed?.near.startsWith(shipped)) from = "built in";
     const token = store.newId();
-    stages.set(token, { stage, m, from });
-    const update = installed().some((x) => x.m.id === m.id);
-    const was = update && conf[m.id]?.from !== from ? conf[m.id]?.from || "somewhere else" : "";
-    return { stage: token, plugin: { ...shown(m), themes: m.themes.length, settings: m.settings.length }, update, was };
+    stages.set(token, { stage, m, from, commit: from === "built in" ? "" : listed?.commit });
+    const had = installed().find((x) => x.m.id === m.id);
+    const was = had && conf[m.id]?.from !== from ? conf[m.id]?.from || "somewhere else" : "";
+    const now = asks(m);
+    const old = had ? asks(had.m) : now;
+    const said = listed ? listed.access.map((a) => a.id) : now;
+    const differs = String(said) !== String(now);
+    return {
+      stage: token,
+      plugin: { ...shown(m), themes: m.themes.length, settings: m.settings.length },
+      update: !!had,
+      was,
+      needs: now.map((id) => ({ label: needs[id], more: !old.includes(id), unsaid: !said.includes(id) })),
+      differs,
+      quiet: !!had && !had.broken && !was && !differs && String(old) === String(now),
+    };
   } catch (err) {
     await clear(stage);
     throw err;
@@ -362,24 +421,25 @@ export async function install(token) {
   if (!s) throw new Error("That install timed out. Add the plugin again.");
   stages.delete(token);
   const target = path.join(dir, s.m.id);
-  const old = installed().find((x) => x.m.id === s.m.id)?.m.settings || [];
+  const old = installed().find((x) => x.m.id === s.m.id)?.m;
   await deactivate(s.m.id);
   await clear(target);
   fs.renameSync(s.stage, target);
   const was = conf[s.m.id] || {};
-  if (was.from !== s.from) was.settings = Object.fromEntries(old.filter((x) => x.type !== "secret" && x.key in (was.settings || {})).map((x) => [x.key, was.settings[x.key]]));
-  conf[s.m.id] = { ...was, from: s.from };
+  if (was.from !== s.from) was.settings = Object.fromEntries((old?.settings || []).filter((x) => x.type !== "secret" && x.key in (was.settings || {})).map((x) => [x.key, was.settings[x.key]]));
+  const on = !(old && s.commit) || !!was.on;
+  conf[s.m.id] = { ...was, from: s.from, commit: s.commit };
   store.save("plugins.json", conf);
   const pkg = path.join(target, "package.json");
   if (s.m.main && fs.existsSync(pkg) && !fs.existsSync(path.join(target, "node_modules"))) {
     const deps = JSON.parse(fs.readFileSync(pkg, "utf8")).dependencies || {};
-    if (Object.keys(deps).length) await run("npm", ["install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], target).catch((err) => {
+    if (Object.keys(deps).length) await run("npm", [s.commit ? "ci" : "install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], target).catch((err) => {
       throw new Error(`Couldn't install its packages: ${err.message}`);
     });
   }
-  conf[s.m.id].on = true;
+  conf[s.m.id].on = on;
   store.save("plugins.json", conf);
-  await activate(s.m.id);
+  if (on) await activate(s.m.id);
   changed();
   return list().find((x) => x.id === s.m.id);
 }

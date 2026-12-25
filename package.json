@@ -55,6 +55,7 @@
       "bin/**",
       "teams/**",
       "plugins/**",
+      "examples/plugins/**",
       "package.json"
     ],
     "mac": {

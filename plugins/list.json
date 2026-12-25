@@ -1,0 +1,44 @@
+{
+  "plugins": [
+    {
+      "id": "theme-studio",
+      "name": "Theme Studio",
+      "author": "mun",
+      "about": "Change every part of how mun looks, with presets and themes you can save and share.",
+      "access": ["code", "page", "ui", "theme"],
+      "repo": "https://github.com/rakazenmun/mun",
+      "folder": "plugins/theme-studio",
+      "commit": "a64d5aa65d0a5c6a0edbc27ef92837dc4e1242b8"
+    },
+    {
+      "id": "chat-log",
+      "name": "Chat Log",
+      "author": "mun",
+      "about": "Saves every chat message to a markdown file per day, and adds a page to read them.",
+      "access": ["code", "page", "read", "files", "ui"],
+      "repo": "https://github.com/rakazenmun/mun",
+      "folder": "examples/plugins/chat-log",
+      "commit": "23b4d81a8a4cf6f62906bd07a834cfab2085ce9b"
+    },
+    {
+      "id": "clock",
+      "name": "Clock",
+      "author": "mun",
+      "about": "Gives agents the current date and time, and adds a Cmd+K command that shows it.",
+      "access": ["code", "page", "tools", "ui"],
+      "repo": "https://github.com/rakazenmun/mun",
+      "folder": "examples/plugins/clock",
+      "commit": "23b4d81a8a4cf6f62906bd07a834cfab2085ce9b"
+    },
+    {
+      "id": "midnight",
+      "name": "Midnight",
+      "author": "mun",
+      "about": "A deep blue dark theme.",
+      "access": ["theme"],
+      "repo": "https://github.com/rakazenmun/mun",
+      "folder": "examples/plugins/midnight",
+      "commit": "23b4d81a8a4cf6f62906bd07a834cfab2085ce9b"
+    }
+  ]
+}

@@ -14,6 +14,7 @@ import * as schedule from "./schedule.js";
 import * as trigger from "./trigger.js";
 import * as bridge from "./bridge.js";
 import * as plugins from "./plugins.js";
+import * as shelf from "./shelf.js";
 import * as mcp from "./mcp.js";
 import * as team from "./team.js";
 import * as share from "./share.js";
@@ -468,6 +469,8 @@ export function start({ port = 4747 } = {}) {
     ["GET", /^\/api\/plugins$/, () => ({ plugins: plugins.list() })],
     ["POST", /^\/api\/plugins\/inspect$/, (b) => plugins.inspect(b.from)],
     ["POST", /^\/api\/plugins\/install$/, (b) => plugins.install(b.stage)],
+    ["GET", /^\/api\/shelf$/, () => shelf.open()],
+    ["POST", /^\/api\/shelf$/, (b) => shelf.pick(b.id, b.commit)],
     ["DELETE", /^\/api\/plugins\/stage\/(\w+)$/, (b, id) => (plugins.cancel(id), {})],
     ["PATCH", /^\/api\/plugins\/([\w-]+)$/, async (b, id) => {
       if (b.settings) plugins.setValues(id, b.settings);
