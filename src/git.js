@@ -64,6 +64,7 @@ export async function current(repo) {
 export async function setup(agent, repo, from) {
   const top = await find(repo);
   const base = from || (await current(top));
+  await Promise.all(leaving);
   const first = branchFor(agent.name);
   await git(top, "worktree", "prune");
   const used = (await git(top, "worktree", "list", "--porcelain")).split("\n");
@@ -192,6 +193,14 @@ export async function index(dir) {
   await git(dir, ...safe(), "reset", "-q");
 }
 
-export async function drop(agent) {
+const leaving = new Set();
+
+export function drop(agent) {
+  const end = away(agent).finally(() => leaving.delete(end));
+  leaving.add(end);
+}
+
+async function away(agent) {
+  if (!(await commit(agent, "last changes").then(() => true, () => false))) return;
   await git(agent.git.repo, "worktree", "remove", "--force", agent.folder).catch(() => {});
 }
