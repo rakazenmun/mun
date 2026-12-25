@@ -24,7 +24,7 @@ test.before(async () => {
   app = await _electron.launch({
     cwd: root,
     args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
-    env: { ...process.env, MUN_HOME: home, MUN_ANTHROPIC_URL: mock.url, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" },
+    env: { ...process.env, MUN_HOME: home, MUN_ANTHROPIC_URL: mock.url, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9", MUN_REST_MS: "1500" },
     timeout: 60000,
   });
   page = await app.firstWindow();
@@ -73,6 +73,22 @@ test("an open thought shows its words while they come in", async () => {
   await live.locator(".body", { hasText: "word1 " }).waitFor();
   await live.locator(".body", { hasText: "word30 " }).waitFor();
   await page.locator("#feed .ev-msg", { hasText: "Second done." }).waitFor();
+});
+
+test("the computer stays awake while an agent works and can sleep after", async () => {
+  const awake = () => app.evaluate(({ powerSaveBlocker }) => Array.from({ length: 50 }, (_, i) => i).some((i) => powerSaveBlocker.isStarted(i)));
+  const until = async (want) => {
+    for (let i = 0; i < 100 && (await awake()) !== want; i++) await page.waitForTimeout(50);
+    assert.equal(await awake(), want);
+  };
+  await until(false);
+  const text = Array.from({ length: 40 }, (_, i) => `word${i} `).join("");
+  mock.queue.anthropic.push(Object.assign([{ thinking: text, step: 8 }, { tool: "send_message", input: { to: "user", text: "Slept well." } }], { pace: 60 }));
+  await api("POST", "/api/chat", { to: "Ada", text: "work for a bit" });
+  await until(true);
+  await page.locator("#feed .ev-msg", { hasText: "Slept well." }).waitFor();
+  assert.equal(await awake(), true);
+  await until(false);
 });
 
 test("the window comes back by itself after a lost connection and keeps what you typed", async () => {

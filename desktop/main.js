@@ -124,10 +124,12 @@ app.whenReady().then(async () => {
   try {
     const { start } = await import("../src/server.js");
     const { alerts } = await import("./alerts.js");
+    const { awake } = await import("./awake.js");
     const server = await start({ port: 0 });
     url = `http://127.0.0.1:${server.address().port}/`;
     key = `?k=${server.token}`;
     open();
+    awake();
     alerts({ focused: () => !!win?.isFocused(), open: show });
     updates(() => win);
   } catch (err) {
