@@ -24,6 +24,7 @@ import * as race from "./race.js";
 import * as jobs from "./jobs.js";
 import * as scores from "./scores.js";
 import * as goal from "./goal.js";
+import * as guide from "./guide.js";
 import * as local from "./local.js";
 import * as box from "./box.js";
 import * as demo from "./demo.js";
@@ -167,10 +168,17 @@ export function start({ port = 4747 } = {}) {
     })],
     ["POST", /^\/api\/oops$/, ({ name, message, stack }) => (oops("Page", { name, message, stack }), {})],
     ["DELETE", /^\/api\/oops$/, () => (forget(), {})],
-    ["GET", /^\/api\/rules$/, () => ({ ...rules.view(), allowed: Object.fromEntries(agents.all().map((a) => [a.id, store.rulesFor(a.id)])) })],
+    ["GET", /^\/api\/rules$/, () => ({ ...rules.view(), guide: guide.view(), allowed: Object.fromEntries(agents.all().map((a) => [a.id, store.rulesFor(a.id)])) })],
     ["POST", /^\/api\/rules$/, (b) => rules.add(b)],
     ["DELETE", /^\/api\/rules\/(\w+)$/, (b, id) => (rules.remove(id), {})],
     ["POST", /^\/api\/offers\/(\w+)$/, (b, id) => (rules.answer(id, b), {})],
+    ["GET", /^\/api\/agents\/(\w+)\/guide$/, (b, id) => {
+      const r = agents.get(id);
+      if (!r) throw new Error("No such agent.");
+      return guide.forAgent(r.data, r.told);
+    }],
+    ["PATCH", /^\/api\/guide$/, (b) => (guide.turn(b.at, b.off === true), {})],
+    ["DELETE", /^\/api\/guide$/, (b) => (guide.forget(b.at, b.path), {})],
     ["POST", /^\/api\/mcp$/, async (b) => ({ servers: await mcp.add(b) })],
     ["POST", /^\/api\/mcp\/look$/, () => ({ apps: mcp.lookAround() })],
     ["POST", /^\/api\/mcp\/bring$/, (b) => ({ servers: mcp.bring(b.picks) })],
@@ -352,7 +360,7 @@ export function start({ port = 4747 } = {}) {
     ["GET", /^\/api\/agents\/(\w+)$/, (b, id) => {
       const r = agents.get(id);
       if (!r) throw new Error("No such agent.");
-      return { agent: agents.summary(r), events: r.events, files: tree(r.data.folder), rules: store.rulesFor(id), spend: r.spend, notes: agents.notes(r), command: goal.hint(id), schedules: schedule.forAgent(id), triggers: trigger.forAgent(id) };
+      return { agent: agents.summary(r), events: r.events, files: tree(r.data.folder), rules: store.rulesFor(id), spend: r.spend, notes: agents.notes(r), guide: guide.forAgent(r.data, r.told), command: goal.hint(id), schedules: schedule.forAgent(id), triggers: trigger.forAgent(id) };
     }],
     ["GET", /^\/api\/agents\/(\w+)\/files$/, (b, id) => {
       const r = agents.get(id);
@@ -466,7 +474,7 @@ export function start({ port = 4747 } = {}) {
     }],
     ["DELETE", /^\/api\/plugins\/([\w-]+)$/, async (b, id) => (await plugins.remove(id), { plugins: plugins.list() })],
     ["POST", /^\/api\/requests\/(\w+)$/, (b, id) => {
-      if (!["once", "always", "deny"].includes(b.choice)) throw new Error("Bad choice.");
+      if (!["once", "always", "deny", "off"].includes(b.choice)) throw new Error("Bad choice.");
       if (!broker.answer(id, b.choice, b.why)) throw new Error("That request already ended.");
       return {};
     }],
