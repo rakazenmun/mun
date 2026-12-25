@@ -457,6 +457,7 @@ test("servers from other apps come in, and an agent uses one", async () => {
   await it.page.locator('[data-act="edit-agent"]').click();
   await sheet().locator('[name="mcp"]').check();
   await press("Save", sheet());
+  await sheet().waitFor({ state: "hidden" });
   const tool = "mcp_company_wide_knowledge_base_search_shout";
   mock.queue.by[ada] = [[{ tool, input: { text: "is it on" } }], say("It works.")];
   await tell("Try the new server");
