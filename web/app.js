@@ -3,20 +3,20 @@ import { asking, closeAsk, focusAsk } from "./ask.js";
 import { askLine, odd, freeLine } from "./asks.js";
 import { scoresHtml, shortScore, find as scoreOf } from "./scores.js";
 import * as lines from "./lines.js";
-import { goalLine, goalBox, goalButton, goalNote } from "./goal.js";
+import { goalLine, goalBox, goalButton } from "./goal.js";
 import { listen } from "./report.js";
 import { accessHtml, needsHtml, shelfHtml } from "./shelf.js";
 import { bringHtml, pickRow, picksOf, broughtText } from "./bring.js";
-import { app, projectName, here, names, cloud, short, api, goalOf, agentById, token, PAGE, raceNow, inHere } from "./state.js";
-import { esc, left, doing, words, allControls, aria, pill, spentLine, controls, keyName, keyLinks, $, span, thinks, nick, found, ago, tint, bubble, filesOf, md, isFree, planned, spentText, kilo, signs, many, money, gbs, plain, total, src, since, long } from "./text.js";
-import { sheet, main, scrollEnd, toast, atEnd, drawSoon, say, later } from "./draw.js";
+import { app, projectName, here, names, cloud, short, api, goalOf, agentById, token, raceNow, PAGE, inHere } from "./state.js";
+import { esc, left, doing, words, allControls, aria, pill, spentLine, controls, keyName, keyLinks, $, span, thinks, nick, found, ago, bubble, tint, md, isFree, planned, spentText, kilo, signs, many, filesOf, money, gbs, plain, total, src, since, long } from "./text.js";
+import { sheet, main, scrollEnd, toast, drawSoon, atEnd, say, later } from "./draw.js";
 import { keep, focusPage, focusTop, hold, giveBack, typing, tab } from "./focus.js";
 import { openSheet, showErr, closeSheet, label, showRequest, copy } from "./sheet.js";
 import { reportBtn, boxHtml, setting, boxBar } from "./box.js";
 import { screenCtl, shown, screenState, screenNote, paintScreen, retryScreen, leaveFull } from "./screen.js";
 import { clip, fit, tray, ment, showMention, pickMention, hideMention, attach } from "./composer.js";
 import { demoOffer, granite, setup, paintDemo, fillStarter, loading } from "./demo.js";
-import { saidHtml, rulesHtml, showGuide, offerHtml, ruleSheet, rulesPage, loadRules, born, paintOffers, loadGuide, rulePart, fresh, takeOffer, sure } from "./pages/rules.js";
+import { saidHtml, rulesHtml, showGuide, ruleSheet, rulesPage, loadRules, born, paintOffers, loadGuide, rulePart, fresh, takeOffer, sure } from "./pages/rules.js";
 import { catchUp, eventHtml, verb, steps, missed } from "./events.js";
 import { plug, plugPage, paintPanels, loadPlugins, theme } from "./plug.js";
 import { projectSheet, projectsPage } from "./pages/projects.js";
@@ -25,6 +25,7 @@ import { loadChanges, changesPage, branchPage, loadBranch, flip } from "./pages/
 import { schedulesHtml, triggersHtml, triggerSheet, hookSheet, scheduleSheet } from "./sheets/schedule.js";
 import { prSign, loadGit, checkPr, prSheet, fileRow, fixSheet, comingSheet, fixRead } from "./sheets/pr.js";
 import { showSpend, callsSheet } from "./sheets/spend.js";
+import { offersHere, paintBusy, chatHtml, chatPage, paintCmp, cmpHtml, showChat, showOlder } from "./pages/chat.js";
 
 const LOGS = 3000;
 
@@ -426,94 +427,6 @@ function showLog() {
   const q = app.find;
   const list = app.logs.filter((e) => found(e, q));
   document.getElementById("log").innerHTML = list.length ? list.map(logHtml).reverse().join("") : `<div class="muted">${q ? "Nothing matches." : "Nothing yet."}</div>`;
-}
-
-function showChat() {
-  const q = app.find;
-  const list = here("chat").filter((m) => found([m.from, m.to, m.text, (m.files || []).map((f) => f.name)], q));
-  document.getElementById("room").innerHTML = list.length ? chatRows(list) : q ? `<div class="empty"><h2>Nothing matches</h2></div>` : `<div class="empty"><h2>No messages yet</h2><div>Post to everyone or to one agent.</div></div>`;
-}
-
-// chat page
-function chatPage() {
-  const chat = here("chat");
-  const head = here("agents").find((a) => a.lead);
-  app.seen[app.project] = chat.length;
-  return `<div class="page">
-    <div class="head"><div><h1>Chat</h1><div class="sub">${head ? `The router picks who answers messages to everyone. ${esc(head.name)}, the lead, answers when it's unclear whose part it is.` : "Every message between agents, and yours."}</div></div>
-    <div class="tools"><input class="search" type="search" data-search="chat" placeholder="Search" aria-label="Search"></div></div>
-    <div id="demo"></div>
-    <div class="room" id="room">${chat.length ? chatRows(chat) : `<div class="empty"><h2>No messages yet</h2><div>Post to everyone or to one agent.</div></div>`}</div>
-    <div class="busy" id="busy" hidden></div>
-    <div class="composer"><form data-form="post"><div class="tray"></div><label class="to"><span>Everyone</span><svg viewBox="0 0 10 6"><path d="M1 1l4 4 4-4"/></svg><select name="to" aria-label="To"><option value="everyone">Everyone</option>${here("agents").length > 1 ? `<option value="all">Each agent</option>` : ""}${here("agents").map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}</select></label>${clip}<textarea rows="1" placeholder="Message" aria-label="Message" aria-autocomplete="list" name="text"></textarea><button class="send" title="Send" aria-label="Send">↑</button></form></div>
-  </div>`;
-}
-
-const offersHere = () => (app.find ? [] : app.offers.filter((o) => here("agents").some((a) => a.id === o.agentId)));
-
-// who is working, under the last message
-function busyHtml() {
-  const list = here("agents").filter((a) => !a.race);
-  const names = (on) => list.filter((a) => doing(a) === on || (on === "working" && doing(a) === "testing")).map((a) => `<a href="#/agent/${a.id}">${esc(a.name)}</a>`);
-  const and = (all) => (all.length > 2 ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all.join(" and "));
-  const is = (all) => `${and(all)} ${all.length === 1 ? "is" : "are"}`;
-  const [work, wait] = [names("working"), names("waiting")];
-  if (wait.length) return `<span class="dot waiting"></span><span>${is(wait)} waiting for your OK.</span>`;
-  if (work.length) return `<span class="dot working"></span><span>${is(work)} working. Click ${work.length === 1 ? "the name" : "a name"} to watch.</span>`;
-  if (app.routing.size) return `<span class="dot working"></span><span>Picking who answers…</span>`;
-  return "";
-}
-
-function paintBusy() {
-  const box = document.getElementById("busy");
-  if (!box) return;
-  const html = busyHtml();
-  if (box.innerHTML === html) return;
-  const stick = atEnd();
-  box.innerHTML = html;
-  box.hidden = !html;
-  scrollEnd(stick);
-}
-
-function chatRows(list) {
-  const asks = new Set(list.filter((m) => m.all).map((m) => m.id));
-  const rows = list.filter((m) => !asks.has(m.re));
-  const from = Math.max(0, rows.length - app.rows);
-  return `${from ? `<button class="btn small older" data-act="older">Show older messages</button>` : ""}${[...rows.slice(from).map((m) => [m.at, chatHtml(m, list)]), ...offersHere().filter((o) => !from || o.at > rows[from].at).map((o) => [o.at, offerHtml(o)])].sort((a, b) => a[0] - b[0]).map((x) => x[1]).join("")}`;
-}
-
-function showOlder() {
-  const below = main.scrollHeight - main.scrollTop;
-  app.rows += PAGE;
-  showChat();
-  main.scrollTop = main.scrollHeight - below;
-  ($(".older", main) || $(".search", main)).focus({ preventScroll: true });
-}
-
-function chatHtml(m, list = here("chat")) {
-  if (m.from === "mun") return `<div class="msg sys ${m.passed ? "pass" : m.quiet ? "quiet" : ""}"><div class="who"><b>mun</b> · ${ago(m.at)}</div><div class="bubble">${esc(m.text)}</div></div>`;
-  const mine = m.from === "user";
-  return `<div class="msg ${mine ? "mine" : ""}"><div class="who"><b class="${tint(m.from)}">${esc(nick(m.from))}</b> to ${m.all ? "each agent" : esc(nick(m.to))} · ${ago(m.at)}</div>${m.marks ? lines.marksHtml(m.marks) : m.text ? bubble(m.text, m.id) : ""}${filesOf(m.files)}${m.test ? goalNote(m.test.command) : ""}</div>${m.all ? cmpHtml(m, list) : ""}`;
-}
-
-function cmpHtml(m, list = here("chat")) {
-  const got = list.filter((x) => x.re === m.id);
-  const cols = (m.ask || []).map((name) => {
-    const a = here("agents").find((x) => x.name === name);
-    const mine = got.filter((x) => x.from === name);
-    const body = mine.length ? mine.map((x) => `${x.text ? bubble(x.text, x.id) : ""}${filesOf(x.files)}`).join("") : `<div class="muted">${a?.status === "working" ? "Working…" : "No answer yet"}</div>`;
-    return `<section class="col" data-col="${esc(name)}"><div class="who"><b class="${tint(name)}">${esc(name)}</b>${a ? ` · ${esc(a.model)}` : ""}</div>${body}</section>`;
-  });
-  return `<div class="cmp" data-cmp="${m.id}">${cols.join("")}</div>`;
-}
-
-function paintCmp() {
-  if (app.view !== "chat") return;
-  for (const el of document.querySelectorAll("#room .cmp")) {
-    if (!el.querySelector(":scope > .col > .muted")) continue;
-    const m = app.chat.find((x) => x.id === el.dataset.cmp);
-    if (m) el.outerHTML = cmpHtml(m);
-  }
 }
 
 const debateNow = () => here("debates").at(-1);
