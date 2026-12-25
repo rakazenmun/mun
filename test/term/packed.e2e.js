@@ -27,7 +27,7 @@ function terminal(line, steps, shell) {
     const full = shell === "powershell" ? `powershell -NoProfile -Command "& ${line.map((a) => `'${a}'`).join(" ")}; exit $LASTEXITCODE"` : line.map(quote).join(" ");
     const got = spawnSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(root, "test", "windows", "console.ps1"), "-cwd", cwd, "-line", full, "-steps", file], { env, encoding: "utf8", timeout: 120000 });
     const code = /^EXIT (-?\d+)/m.exec(got.stdout);
-    return { text: got.stdout, code: code ? Number(code[1]) : `none ${got.stderr}` };
+    return { text: got.stdout, code: code ? Number(code[1]) : "none", note: got.stderr };
   }
   return new Promise((done) => {
     const child = spawn("python3", [path.join(root, "test", "in-terminal.py"), "40", "100", ...line], { cwd, env: { ...env, TERM: "xterm-256color" } });
@@ -45,7 +45,7 @@ function terminal(line, steps, shell) {
 }
 
 function plain(line) {
-  const got = win && line[0].endsWith(".cmd") ? spawnSync(`"${line.map(quote).join(" ")}"`, { shell: true, cwd, env, encoding: "utf8" }) : spawnSync(line[0], line.slice(1), { cwd, env, encoding: "utf8" });
+  const got = win && line[0].endsWith(".cmd") ? spawnSync(line.map(quote).join(" "), { shell: true, cwd, env, encoding: "utf8" }) : spawnSync(line[0], line.slice(1), { cwd, env, encoding: "utf8" });
   return { text: got.stdout, err: got.stderr, code: got.status };
 }
 
@@ -66,13 +66,13 @@ for (const [name, command] of Object.entries(commands)) {
 
   for (const shell of win ? ["cmd", "powershell"] : ["sh"]) test(`${name}: you can answer in a real terminal, ${shell}`, async () => {
     const yes = await terminal([...command, "run", "--key", "test", "run a command"], [[/n deny/, "y"]], shell);
-    assert.match(yes.text, /\? Ada wants to run a command\n {2}\| echo hello from mun\n[\s\S]*Allowed once\.[\s\S]*exit code 0[\s\S]*Done/, yes.text);
-    assert.equal(yes.code, 0, yes.text);
+    assert.match(yes.text, /\? Ada wants to run a command\n {2}\| echo hello from mun\n[\s\S]*Allowed once\.[\s\S]*exit code 0[\s\S]*Done/, `${yes.text}\n${yes.note}`);
+    assert.equal(yes.code, 0, `${yes.text}\n${yes.note}`);
     const no = await terminal([...command, "run", "--key", "test", "run a command"], [[/n deny/, "n"], [/Why not\?/, "not now\r"]], shell);
-    assert.match(no.text, /Denied\. not now/, no.text);
-    assert.equal(no.code, 0, no.text);
+    assert.match(no.text, /Denied\. not now/, `${no.text}\n${no.note}`);
+    assert.equal(no.code, 0, `${no.text}\n${no.note}`);
     const stop = await terminal([...command, "run", "--key", "test", "run a command"], [[/n deny/, "\x03"]], shell);
-    assert.match(stop.text, /Stopped after/, stop.text);
-    assert.equal(stop.code, 130, stop.text);
+    assert.match(stop.text, /Stopped after/, `${stop.text}\n${stop.note}`);
+    assert.equal(stop.code, 130, `${stop.text}\n${stop.note}`);
   });
 }

@@ -22,8 +22,11 @@ public static class Con {
   [DllImport("kernel32", SetLastError = true)] public static extern bool AttachConsole(uint pid);
   [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)] static extern IntPtr CreateFileW(string name, uint access, uint share, IntPtr sec, uint how, uint flags, IntPtr more);
   [DllImport("kernel32", SetLastError = true)] static extern bool GetConsoleScreenBufferInfo(IntPtr h, out Info info);
-  [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool ReadConsoleOutputCharacterW(IntPtr h, StringBuilder text, uint n, Coord at, out uint got);
+  [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool ReadConsoleOutputCharacterW(IntPtr h, [Out] char[] text, uint n, Coord at, out uint got);
   [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool WriteConsoleInputW(IntPtr h, Input[] list, uint n, out uint did);
+  [DllImport("kernel32", SetLastError = true)] static extern bool GetConsoleMode(IntPtr h, out uint mode);
+  [DllImport("user32", CharSet = CharSet.Unicode)] static extern short VkKeyScanW(char c);
+  [DllImport("user32")] static extern uint MapVirtualKeyW(uint code, uint how);
   static IntPtr Open(string name) { return CreateFileW(name, 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero); }
 
   public static string Read() {
@@ -32,29 +35,36 @@ public static class Con {
     if (!GetConsoleScreenBufferInfo(h, out i)) return "";
     var all = new StringBuilder();
     for (short y = 0; y <= i.Cursor.Y; y++) {
-      var row = new StringBuilder(i.Size.X + 1);
+      var row = new char[i.Size.X];
       uint got;
       ReadConsoleOutputCharacterW(h, row, (uint)i.Size.X, new Coord { X = 0, Y = y }, out got);
-      all.Append(row.ToString().TrimEnd()).Append("\n");
+      all.Append(new string(row, 0, (int)got).TrimEnd()).Append("\n");
     }
     return all.ToString();
   }
 
-  public static void Send(string text) {
+  public static string Send(string text) {
     var h = Open("CONIN$");
+    uint mode;
+    GetConsoleMode(h, out mode);
+    var note = "mode " + mode;
     foreach (var c in text) {
-      var key = c == '\r' ? (ushort)13 : c == '\x03' ? (ushort)67 : (ushort)0;
-      var down = new Input { Type = 1, Down = 1, Repeat = 1, Key = key, Char = c, State = c == '\x03' ? 8u : 0u };
+      var code = c == '\x03' ? (short)0x243 : VkKeyScanW(c);
+      var key = (ushort)(code & 0xff);
+      var state = ((code & 0x100) != 0 ? 16u : 0u) | ((code & 0x200) != 0 ? 8u : 0u);
+      var down = new Input { Type = 1, Down = 1, Repeat = 1, Key = key, Scan = (ushort)MapVirtualKeyW(key, 0), Char = c, State = state };
       var up = down;
       up.Down = 0;
       uint did;
-      WriteConsoleInputW(h, new[] { down, up }, 2, out did);
+      var ok = WriteConsoleInputW(h, new[] { down, up }, 2, out did);
+      note += " " + key + ":" + did + (ok ? "" : " error " + Marshal.GetLastWin32Error());
     }
+    return note;
   }
 }
 "@
 
-$todo = @(Get-Content $steps -Raw -Encoding UTF8 | ConvertFrom-Json)
+$todo = @(Get-Content $steps -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ })
 $p = Start-Process cmd.exe -ArgumentList "/v:on /d /c `"$line & echo EXIT !errorlevel! & ping -n 8 127.0.0.1 >nul`"" -WorkingDirectory $cwd -PassThru
 [void][Con]::FreeConsole()
 for ($i = 0; $i -lt 50 -and !([Con]::AttachConsole($p.Id)); $i++) { Start-Sleep -Milliseconds 100 }
@@ -67,7 +77,7 @@ while ((Get-Date) -lt $end) {
   if ($text -match "(?m)^EXIT -?\d+") { break }
   if ($n -lt $todo.Count -and $text -match $todo[$n].wait) {
     Start-Sleep -Milliseconds 700
-    [Con]::Send([string]$todo[$n].key)
+    [Console]::Error.WriteLine([Con]::Send([string]$todo[$n].key))
     $n++
   }
   Start-Sleep -Milliseconds 100
