@@ -59,6 +59,7 @@ function askText(req) {
 }
 
 const room = { telegram: 4000, discord: 1990 };
+const more = "This got cut off. Open mun to see all of it.";
 const partial = (r, kind) => r.kind !== "plan" && clean(askText(r)).length > room[kind];
 
 function fit(text, max, last) {
@@ -204,7 +205,7 @@ const telegram = {
     if (out) await this.say(c, out);
   },
   async say(c, text, req) {
-    const body = { chat_id: c.chat, text: req ? asked(req, "telegram") : clean(text).slice(0, 4000) };
+    const body = { chat_id: c.chat, text: req ? asked(req, "telegram") : fit(text, room.telegram, more) };
     if (req) body.reply_markup = { inline_keyboard: [partial(req, "telegram") ? [{ text: "Deny", callback_data: `${req.id}:deny` }] : req.kind === "plan" ? [{ text: "Go Ahead", callback_data: `${req.id}:once` }, { text: "Not Yet", callback_data: `${req.id}:deny` }] : [{ text: "Allow Once", callback_data: `${req.id}:once` }, ...(req.rule || req.guide ? [] : [{ text: "Always", callback_data: `${req.id}:always` }]), { text: "Deny", callback_data: `${req.id}:deny` }]] };
     const sent = await tg(c, "sendMessage", body);
     return sent.message_id;
@@ -267,7 +268,7 @@ const discord = {
     }
   },
   async say(c, text, req) {
-    const sent = await dc(c, "POST", `/channels/${c.chat}/messages`, { content: req ? asked(req, "discord") : clean(text).slice(0, 1990), allowed_mentions: { parse: [] }, flags: QUIET });
+    const sent = await dc(c, "POST", `/channels/${c.chat}/messages`, { content: req ? asked(req, "discord") : fit(text, room.discord, more), allowed_mentions: { parse: [] }, flags: QUIET });
     return sent.id;
   },
   async ended(c, id, text) {

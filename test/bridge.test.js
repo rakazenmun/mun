@@ -139,6 +139,11 @@ test("asks and messages from while the phone couldn't be reached come through af
   tgSlow = 1;
   send({ op: "chat", msg: { from: "Builder", to: "user", text: "third", project: "main" } });
   await until(() => got().length === 4);
+  send({ op: "chat", msg: { from: "Builder", to: "user", text: "long ".repeat(2000), project: "main" } });
+  await until(() => got().length === 5);
+  const long = calls.findLast((c) => c.id && c.url.endsWith("sendMessage")).body.text;
+  assert.equal(long.length, 4000);
+  assert.match(long, /long\s+This got cut off\. Open mun to see all of it\.$/);
   broker.answer(broker.list()[0].id, "once");
   await open;
   await api("DELETE", "/api/bridge/telegram");
