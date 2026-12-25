@@ -1,0 +1,8 @@
+{
+  "name": "log",
+  "version": "1.0.0",
+  "main": "log.js",
+  "scripts": {
+    "test": "node --test"
+  }
+}

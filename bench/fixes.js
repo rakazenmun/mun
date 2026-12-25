@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// one real agent fixes each bug in bench/bugs.js, or bench/real.js with --set real, and every request it sends is counted
+// one real agent fixes each bug in bench/bugs.js, or bench/real.js with --set real, bench/edits.js with --set edits and bench/breaks.js with --set breaks, and every request it sends is counted
 // node bench/fixes.js --model qwen3:4b-instruct --out fixes-out [--url http://localhost:11434] [--bugs a,b] [--runs 1] [--app ../other-mun]
 // --tries 5 lets mun run the test after each turn and send failures back
 // --own talks to ollama the way mun does for local models, without it the model stands in for a paid one
@@ -21,14 +21,29 @@ const app = path.resolve(args.app || path.join(path.dirname(fileURLToPath(import
 const limit = (Number(args.minutes) || 20) * 60e3;
 const only = args.bugs ? new Set(args.bugs.split(",")) : null;
 fs.mkdirSync(out, { recursive: true });
-const { bugs } = await import(args.set === "real" ? "./real.js" : "./bugs.js");
+const { bugs } = await import(`./${args.set || "bugs"}.js`);
 
 let sent = [];
 let seed = 1;
+let script = [];
+
+function play(res, [name, input]) {
+  res.writeHead(200, { "content-type": "text/event-stream" });
+  const send = (type, more) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...more })}\n\n`);
+  send("message_start", { message: { id: `m${script.length}`, type: "message", role: "assistant", model: "script", content: [], stop_reason: null, usage: { input_tokens: 0, output_tokens: 0 } } });
+  send("content_block_start", { index: 0, content_block: { type: "tool_use", id: `toolu_${script.length}`, name, input: {} } });
+  send("content_block_delta", { index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify(input) } });
+  send("content_block_stop", { index: 0 });
+  send("message_delta", { delta: { stop_reason: "tool_use" }, usage: { output_tokens: 1 } });
+  send("message_stop", {});
+  res.end();
+}
+
 const proxy = http.createServer(async (req, res) => {
   let raw = "";
   for await (const c of req) raw += c;
   const body = raw && JSON.parse(raw);
+  if (body?.stream && script.length) return play(res, script.shift());
   const call = body?.stream && { body: structuredClone(body), at: Date.now() };
   if (call) {
     sent.push(call);
@@ -106,11 +121,12 @@ for (let n = from; n < from + (Number(args.runs) || 1); n++) for (const bug of b
   bug.setup(folder);
   sent = [];
   seed = n;
+  script = [...(bug.start || [])];
   const agent = await api("POST", "/api/agents", { keyId: key.id, name: "Coder", role: "Write and change code in your folder, and say what you changed.", model: args.model, folder, think: args.think || "medium" });
   if (args.allow) (await import(pathToFileURL(path.join(app, "src", "store.js")))).addRule(agent.id, { kind: "command", target: bug.command });
   const at = Date.now();
   if (args.tries) await api("POST", `/api/agents/${agent.id}/goal`, { text: bug.ask, command: bug.command, tries: args.tries });
-  else await api("POST", "/api/chat", { to: "Coder", text: `${bug.ask} Find the bug and fix it, then run ${bug.command} to check.` });
+  else await api("POST", "/api/chat", { to: "Coder", text: bug.say || `${bug.ask} Find the bug and fix it, then run ${bug.command} to check.` });
   const { asks, status } = await settle(agent.id);
   const { events } = await api("GET", `/api/agents/${agent.id}`);
   const change = spawnSync("git", ["diff"], { cwd: folder }).stdout?.toString();
