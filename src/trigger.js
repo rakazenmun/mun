@@ -62,7 +62,8 @@ async function get(t, path) {
     throw new Error("Couldn't reach GitHub. mun tries again in a minute.");
   });
   if (res.status === 304) return null;
-  if (res.status === 404) throw Object.assign(new Error(t.token ? "GitHub can't find that repo with this token." : "GitHub can't find that repo. Private repos need a token."), { gone: true });
+  const what = t.branch && path.includes("/commits") ? "that repo or branch" : "that repo";
+  if (res.status === 404) throw Object.assign(new Error(t.token ? `GitHub can't find ${what} with this token.` : `GitHub can't find ${what}. Private repos need a token.`), { gone: true });
   if (res.status === 401) throw new Error("GitHub turned down the token.");
   if (res.status === 403 || res.status === 429) throw new Error("GitHub's rate limit was hit. A token raises it.");
   if (!res.ok) throw new Error(`GitHub answered ${res.status}.`);

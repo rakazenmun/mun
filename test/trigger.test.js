@@ -115,7 +115,11 @@ test("errors show on the trigger and bad input is refused", async () => {
   assert.throws(() => trigger.add("a2", { repo: "me/app", on: [], text: "x" }), /Pick/);
   trigger.add("a2", { repo: "me/gone", on: ["push"], text: "x" });
   await trigger.tick(() => {});
-  assert.match(trigger.forAgent("a2")[0].error, /Private repos need a token/);
+  assert.equal(trigger.forAgent("a2")[0].error, "GitHub can't find that repo. Private repos need a token.");
+  trigger.add("a2", { repo: "me/gone", on: ["push"], text: "x", branch: "develop" });
+  trigger.add("a2", { repo: "me/gone", on: ["push"], text: "x", branch: "develop", token: "ghp_x" });
+  await trigger.tick(() => {});
+  assert.deepEqual(trigger.forAgent("a2").slice(1).map((t) => t.error), ["GitHub can't find that repo or branch. Private repos need a token.", "GitHub can't find that repo or branch with this token."]);
 });
 
 test("webhooks need the right signature", () => {
