@@ -55,6 +55,7 @@ export function showErr(text, form) {
   if (!e) return toast(text);
   e.textContent = text;
   e.hidden = false;
+  (e.nextElementSibling || e).scrollIntoView({ block: "nearest" });
 }
 
 export async function copy(el) {
