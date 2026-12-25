@@ -9,30 +9,10 @@ import { listen } from "./report.js";
 import { accessHtml, needsHtml, shelfHtml } from "./shelf.js";
 import { bringHtml, pickRow, picksOf, broughtText } from "./bring.js";
 import { app, api, projectName, here, names, cloud, short, agentById, goalOf, token, raceNow, PAGE, inHere } from "./state.js";
-import { $, aria, esc, src, bytes, left, doing, words, allControls, pill, spentLine, controls, keyName, keyLinks, gbs, total, money, md, nick, tint, bubble, filesOf, ruleText, ago, many, signs, span, thinks, isFree, planned, spentText, kilo, found, plain, since, long } from "./text.js";
+import { aria, esc, src, bytes, $, left, doing, words, allControls, pill, spentLine, controls, keyName, keyLinks, gbs, total, money, md, nick, tint, bubble, filesOf, ruleText, ago, many, signs, span, thinks, isFree, planned, spentText, kilo, found, plain, since, long } from "./text.js";
+import { toast, main, atEnd, scrollEnd, sheet, drawSoon, say, later } from "./draw.js";
 
-const main = document.getElementById("main");
-const sheet = document.getElementById("sheet");
 const LOGS = 3000;
-
-function say(text, now) {
-  const line = document.createElement("div");
-  line.textContent = text;
-  document.getElementById(now ? "say-now" : "say").append(line);
-  setTimeout(() => line.remove(), 8000);
-}
-
-function toast(text) {
-  const t = document.getElementById("toast");
-  say(text);
-  t.textContent = text;
-  const box = $(".composer", main);
-  t.style.bottom = box ? box.offsetHeight + "px" : "";
-  t.hidden = false;
-  clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => (t.hidden = true), Math.max(2600, text.length * 60));
-}
-
 const x = (i, name) => `<button type="button" class="x" data-act="unpaste" data-i="${i}" title="Remove" ${aria(`Remove ${name}`)}>×</button>`;
 
 function tray() {
@@ -1070,20 +1050,6 @@ async function loadBranch(id) {
   if (!box.isConnected || app.branch !== p) return;
   box.innerHTML = `${html.join("") || `<div class="muted">Nothing new since ${esc(p.base)}.</div>`}${p.loose ? `<div class="muted">${many(p.loose, "changed file")} in the folder ${p.loose === 1 ? "isn't" : "aren't"} committed yet, so ${p.loose === 1 ? "it isn't" : "they aren't"} here.</div>` : ""}`;
   await arrive();
-}
-
-function endTop() {
-  const feed = $("#feed", main);
-  const panel = $(".split > .panel", main);
-  let end = main.scrollHeight;
-  if (feed && panel && panel.offsetTop >= feed.offsetTop + feed.offsetHeight) end = feed.getBoundingClientRect().bottom - main.getBoundingClientRect().top + main.scrollTop + $(".composer", main).offsetHeight + 16;
-  return Math.max(0, Math.min(end, main.scrollHeight) - main.clientHeight);
-}
-
-const atEnd = () => Math.abs(endTop() - main.scrollTop) < 240;
-
-function scrollEnd(force) {
-  if (force || atEnd()) main.scrollTop = endTop();
 }
 
 async function refreshFiles(id) {
@@ -3004,26 +2970,6 @@ function rerender() {
 
 // live updates
 const ROWS = 600;
-const due = new Map();
-let drawing = 0;
-let took = 0;
-
-// every new word drew the whole thought again, and a long one froze the window for seconds
-function drawSoon(key, draw) {
-  due.set(key, draw);
-  drawing ||= setTimeout(() => {
-    const start = performance.now();
-    drawing = 0;
-    for (const [k, f] of [...due]) {
-      due.delete(k);
-      f();
-      took = performance.now() - start;
-      if (took > 30) break;
-    }
-    const next = [...due][0];
-    if (next) drawSoon(...next);
-  }, Math.min(1000, Math.max(16, took * 5)));
-}
 
 function drawText(n) {
   const text = app.live?.raw.get(n);
@@ -4386,6 +4332,8 @@ document.addEventListener("drop", (ev) => {
   form.classList.remove("drop");
   attach(form, [...ev.dataTransfer.files]);
 });
+
+later({ render, rerender, palKey });
 
 window.addEventListener("hashchange", () => app.settings && render());
 boot().catch((e) => (main.innerHTML = `<div class="page"><div class="empty"><h2>mun isn't reachable</h2><div>${esc(e.message)}</div></div></div>`));
