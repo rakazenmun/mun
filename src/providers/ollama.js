@@ -215,6 +215,7 @@ export const need = (size, ctx, kv) => (kv ? size + kv * ctx + 3e8 : size * (1 +
 const steps = [8192, 16384, 32768];
 const BRIEF = 1500;
 const LONG = 24576;
+const PIC = " ".repeat(3000);
 
 export function room(chars, most = 32768) {
   const want = Math.ceil(chars / 3) + 4096;
@@ -332,7 +333,7 @@ export function ollama(secret, baseURL) {
 
   async function step(args) {
     const can = await info(args.model);
-    const chars = args.system.length + JSON.stringify(args.history).length + JSON.stringify(args.tools).length;
+    const chars = args.system.length + JSON.stringify(args.history, (k, v) => (k === "images" ? v.map(() => PIC) : v)).length + JSON.stringify(args.tools).length;
     let want = size(args.model, chars, can.most);
     let last = 0;
     for (;;) {

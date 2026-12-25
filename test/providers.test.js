@@ -277,3 +277,14 @@ test("a local reply that ends before ollama says it's done isn't taken as whole"
   assert.match(explain(err, { provider: "ollama", url: mock.url }, "qwen3:8b").line, /stopped partway through/);
   assert.equal(history.length, 1);
 });
+
+test("a photo doesn't make a local model load with a bigger window", async () => {
+  Object.assign(mock.queue, { tags: ["gemma3:4b"], sizes: { "gemma3:4b": 3.3e9 }, ps: [] });
+  setCap(16);
+  const p = ollama("", mock.url);
+  mock.queue.ollama.push([{ text: "a cat" }]);
+  const history = [];
+  p.addUser(history, "what is it?", [{ type: "image/png", data: "A".repeat(4e5) }]);
+  await p.step({ model: "gemma3:4b", system: "sys", history, tools: [], on: () => {} });
+  assert.equal(mock.seen.filter((x) => x.url === "/api/chat").at(-1).body.options.num_ctx, 8192);
+});
