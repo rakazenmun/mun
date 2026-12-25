@@ -67,9 +67,9 @@ export function showOlder() {
 }
 
 export function chatHtml(m, list = here("chat")) {
-  if (m.from === "mun") return `<div class="msg sys ${m.passed ? "pass" : m.quiet ? "quiet" : ""}"><div class="who"><b>mun</b> · ${ago(m.at)}</div><div class="bubble">${esc(m.text)}</div></div>`;
+  if (m.from === "mun") return `<div class="msg sys ${m.passed ? "pass" : m.quiet ? "quiet" : ""}"><div class="who" role="heading" aria-level="2"><b>mun</b> · ${ago(m.at)}</div><div class="bubble">${esc(m.text)}</div></div>`;
   const mine = m.from === "user";
-  return `<div class="msg ${mine ? "mine" : ""}"><div class="who"><b class="${tint(m.from)}">${esc(nick(m.from))}</b> to ${m.all ? "each agent" : esc(nick(m.to))} · ${ago(m.at)}</div>${m.marks ? lines.marksHtml(m.marks) : m.text ? bubble(m.text, m.id) : ""}${filesOf(m.files)}${m.test ? goalNote(m.test.command) : ""}</div>${m.all ? cmpHtml(m, list) : ""}`;
+  return `<div class="msg ${mine ? "mine" : ""}"><div class="who" role="heading" aria-level="2"><b class="${tint(m.from)}">${esc(nick(m.from))}</b> to ${m.all ? "each agent" : esc(nick(m.to))} · ${ago(m.at)}</div>${m.marks ? lines.marksHtml(m.marks) : m.text ? bubble(m.text, m.id) : ""}${filesOf(m.files)}${m.test ? goalNote(m.test.command) : ""}</div>${m.all ? cmpHtml(m, list) : ""}`;
 }
 
 export function cmpHtml(m, list = here("chat")) {
@@ -78,7 +78,7 @@ export function cmpHtml(m, list = here("chat")) {
     const a = here("agents").find((x) => x.name === name);
     const mine = got.filter((x) => x.from === name);
     const body = mine.length ? mine.map((x) => `${x.text ? bubble(x.text, x.id) : ""}${filesOf(x.files)}`).join("") : `<div class="muted">${a?.status === "working" ? "Working…" : "No answer yet"}</div>`;
-    return `<section class="col" data-col="${esc(name)}"><div class="who"><b class="${tint(name)}">${esc(name)}</b>${a ? ` · ${esc(a.model)}` : ""}</div>${body}</section>`;
+    return `<section class="col" data-col="${esc(name)}"><div class="who" role="heading" aria-level="2"><b class="${tint(name)}">${esc(name)}</b>${a ? ` · ${esc(a.model)}` : ""}</div>${body}</section>`;
   });
   return `<div class="cmp" data-cmp="${m.id}">${cols.join("")}</div>`;
 }

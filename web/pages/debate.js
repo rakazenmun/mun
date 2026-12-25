@@ -23,9 +23,9 @@ function debateForm() {
 
 function debateTalk(d) {
   const rows = d.entries.map((e) => {
-    if (e.kind === "user") return `<div class="msg mine"><div class="who">You · ${ago(e.at)}</div>${bubble(e.text, `${d.id}:${e.at}`)}</div>`;
+    if (e.kind === "user") return `<div class="msg mine"><div class="who" role="heading" aria-level="2">You · ${ago(e.at)}</div>${bubble(e.text, `${d.id}:${e.at}`)}</div>`;
     const i = d.sides.findIndex((s) => s.id === e.agentId);
-    return `<div class="msg side-${i}"><div class="who"><b class="${tint(e.by)}">${esc(e.by)}</b> · Round ${e.round}</div>${bubble(e.text, `${d.id}:${e.at}`)}</div>`;
+    return `<div class="msg side-${i}"><div class="who" role="heading" aria-level="2"><b class="${tint(e.by)}">${esc(e.by)}</b> · Round ${e.round}</div>${bubble(e.text, `${d.id}:${e.at}`)}</div>`;
   });
   if (d.status === "running") rows.push(`<div class="ev-note">${esc(sideName(d, d.turn % 2))} is up. Round ${Math.floor(d.turn / 2) + 1} of ${d.rounds}.</div>`);
   else rows.push(`<div class="ev-note">${d.status === "done" ? "Debate over." : esc(d.why || "Stopped.")}</div>`);

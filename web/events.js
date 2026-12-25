@@ -28,7 +28,7 @@ export function eventHtml(e, me = agentById(app.live?.id)?.name || "") {
     const mine = e.dir !== "out" && e.from === "user";
     const by = e.dir === "out" ? me : e.from;
     const to = e.dir === "out" ? e.to : e.to === "everyone" ? "everyone" : me;
-    return `<div class="ev-msg ${mine ? "mine" : e.dir === "out" ? "self" : ""}" data-n="${e.n}"><div class="who">${mine && e.debate ? "Debate" : mine ? `You${to === "everyone" ? " to everyone" : ""}${e.msg && !e.marks ? ` <button class="link edit" data-act="edit-msg" data-n="${e.n}" data-text="${esc(e.text)}">Edit</button>` : ""}` : `<b class="${tint(by)}">${esc(nick(by))}</b> to ${esc(nick(to))}`}</div>${e.marks ? lines.marksHtml(e.marks) : e.text ? bubble(e.text, `${e.agentId}:${e.n}`) : ""}${filesOf(e.files)}${e.test ? goalNote(e.test) : ""}</div>`;
+    return `<div class="ev-msg ${mine ? "mine" : e.dir === "out" ? "self" : ""}" data-n="${e.n}"><div class="who" role="heading" aria-level="2">${mine && e.debate ? "Debate" : mine ? `You${to === "everyone" ? " to everyone" : ""}${e.msg && !e.marks ? ` <button class="link edit" data-act="edit-msg" data-n="${e.n}" data-text="${esc(e.text)}">Edit</button>` : ""}` : `<b class="${tint(by)}">${esc(nick(by))}</b> to ${esc(nick(to))}`}</div>${e.marks ? lines.marksHtml(e.marks) : e.text ? bubble(e.text, `${e.agentId}:${e.n}`) : ""}${filesOf(e.files)}${e.test ? goalNote(e.test) : ""}</div>`;
   }
   if (e.type === "goal") return goalEvent(e);
   if (e.type === "error") {

@@ -7,7 +7,7 @@ const cols = { todo: "To do", doing: "Doing", done: "Done" };
 function taskHtml(t) {
   const next = t.status === "todo" ? ["doing", "Start"] : t.status === "doing" ? ["done", "Done"] : ["todo", "Reopen"];
   return `<div class="task" data-task="${t.id}">
-    <div class="title">${esc(t.title)}</div>
+    <div class="title" role="heading" aria-level="3">${esc(t.title)}</div>
     ${t.notes ? `<div class="notes md">${md(t.notes)}</div>` : ""}
     <div class="meta tags"><span class="tag">${t.to === "everyone" ? "Everyone" : t.to ? esc(nick(t.to)) : "Unassigned"}</span><span class="muted">#${t.id} · from ${esc(nick(t.by))}</span></div>
     <div class="ctl"><button class="btn small" data-act="move-task" data-task="${t.id}" data-to="${next[0]}" ${aria(`${next[1]} ${t.title}`)}>${next[1]}</button><button class="link red" data-act="drop-task" data-task="${t.id}" ${aria(`Remove ${t.title}`)}>Remove</button></div>

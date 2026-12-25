@@ -10,7 +10,7 @@ export function projectsPage() {
       const list = app.agents.filter((a) => (a.project || "main") === p.id);
       const busy = list.filter((a) => a.status === "working").length;
       return `<div class="card project ${p.id === app.project ? "on" : ""}" data-act="open-project" data-project="${p.id}">
-        <div class="top"><b><button class="open" data-act="open-project" data-project="${p.id}" ${p.id === app.project ? `aria-current="true"` : ""}>${esc(p.name)}</button></b>${p.id === app.project ? `<span class="tag">Open</span>` : ""}</div>
+        <div class="top"><b role="heading" aria-level="2"><button class="open" data-act="open-project" data-project="${p.id}" ${p.id === app.project ? `aria-current="true"` : ""}>${esc(p.name)}</button></b>${p.id === app.project ? `<span class="tag">Open</span>` : ""}</div>
         <div class="meta">${list.length} agent${list.length === 1 ? "" : "s"}${busy ? ` · ${busy} working` : ""}</div>
         <div class="meta">${total(p.past ? [...list, { spent: p.past }] : list)}${p.cap ? ` of ${money(p.cap)}` : ""} spent</div>
         <div class="last">${list.map((a) => esc(a.name)).join(", ") || "No agents yet"}</div>
