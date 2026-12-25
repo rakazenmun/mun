@@ -18,7 +18,7 @@ export const fill = (text, given) => String(text).replace(holes, (_, name) => gi
 const name = (text) => text.replace(holes, "[$1]");
 
 // letters
-const odd = /[\p{C}\p{Zl}\p{Zp}\u115f\u1160\u2800\u3164\uffa0]|[^\S ]/u;
+const odd = /[\p{C}\p{Zl}\p{Zp}\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\ufe00-\ufe0e\uffa0\u{e0100}-\u{e01ef}]|(?<![^\0-\x7f])\ufe0f|[^\S ]/u;
 export const hidden = (text) => odd.test(text);
 export const tidy = (text, most = 60) => {
   const s = veil(String(text)).replace(new RegExp(odd, "gu"), " ").replace(/\s+/g, " ").trim();

@@ -76,7 +76,7 @@ async function get(t, path) {
 // stranger text gets > on every line so it can't pass as the user's own words
 const breaks = /\r\n?|[\n\v\f\x85\u2028\u2029]/;
 // characters nobody sees on GitHub can still tell an agent what to do
-const unseen = /[\0-\x08\x0e-\x1f\x7f-\x84\x86-\x9f\xad\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff\u{e0000}-\u{e0fff}]|[\ufe00-\ufe0f]{2,}/gu;
+const unseen = /[\0-\x08\x0e-\x1f\x7f-\x84\x86-\x9f\xad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0\ufff0-\ufffb\u{13430}-\u{1343f}\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\u{e0000}-\u{e0fff}]|[\ufe00-\ufe0f]{2,}|(?<![^\0-\x7f])[\ufe00-\ufe0e]|(?<![^\0-\x7f])\ufe0f(?!\u20e3)|(?<![\u1800-\u18af])[\u180b-\u180d\u180f]/gu;
 export const bare = (t) => String(t ?? "").replace(unseen, "").toWellFormed();
 export const line = (t) => bare(t).split(breaks)[0];
 export const named = (p) => (/^[\w@.+/\\-]+$/.test(p) ? p : `"${line(p).replaceAll('"', '\\"')}"`);

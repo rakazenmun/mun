@@ -2,7 +2,7 @@ import { md } from "./md.js";
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-const hidden = /[\0-\x08\x0b-\x1f\x7f-\x9f\xad\u034f\u061c\u115f\u1160\u180e\u200b\u200e\u200f\u2028\u2029\u202a-\u202e\u2060-\u206f\u3164\ufeff\uffa0\ufff9-\ufffb\u{e0000}-\u{e0fff}]|[\ufe00-\ufe0f]{2,}|(?<![^\0-\x7f])[\u200c\u200d]|[\u200c\u200d](?![^\0-\x7f])/gu;
+const hidden = /[\0-\x08\x0b-\x1f\x7f-\x9f\xad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b\u200e\u200f\u2028\u2029\u202a-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0\ufff0-\ufffb\u{13430}-\u{1343f}\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\u{e0000}-\u{e0fff}]|[\ufe00-\ufe0f]{2,}|(?<![^\0-\x7f])[\u200c\u200d\ufe00-\ufe0e]|(?<![^\0-\x7f])\ufe0f(?!\u20e3)|(?<![\u1800-\u18af])[\u180b-\u180d\u180f]|[\u200c\u200d](?![^\0-\x7f])/gu;
 const swap = (s, show) => s.replace(hidden, (all) => [...all].map((c) => show(c.codePointAt(0).toString(16))).join(""));
 const seen = (s) => swap(String(s ?? "").replace(/\r\n/g, "\n"), (c) => `\\u{${c}}`);
 export const isOdd = (s) => s.search(hidden) >= 0;
