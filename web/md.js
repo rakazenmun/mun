@@ -165,11 +165,12 @@ function paint(code, lang) {
 }
 
 export function md(text, names) {
-  const parts = String(text ?? "").split(/^```([^\n]*)\n?/m);
+  const parts = String(text ?? "").split(/^([ \t]*```[^\n]*)\n?/m);
   return parts.map((part, n) => {
     if (n % 4 === 0) return blocks(part, names);
     if (n % 4 !== 2) return "";
-    const code = part.replace(/\n$/, "");
-    return `<div class="code"><button class="link copy" data-act="copy">Copy</button><pre><code>${paint(code, parts[n - 1].trim().split(/\s/)[0].toLowerCase())}</code></pre></div>`;
+    const [, pad, lang] = parts[n - 1].match(/^([ \t]*)```(.*)/);
+    const code = part.replace(/\n$/, "").split("\n").map((l) => (l.startsWith(pad) ? l.slice(pad.length) : l.trimStart())).join("\n");
+    return `<div class="code"><button class="link copy" data-act="copy">Copy</button><pre><code>${paint(code, lang.trim().split(/\s/)[0].toLowerCase())}</code></pre></div>`;
   }).join("");
 }

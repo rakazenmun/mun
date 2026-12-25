@@ -77,3 +77,9 @@ test("a numbered list keeps the number it starts from", () => {
 test("a link around code keeps its text", () => {
   assert.equal(md("see [`a.js`](https://x.io/a)"), `<p>see <a href="https://x.io/a" target="_blank" rel="noopener"><code>a.js</code></a></p>`);
 });
+
+test("code inside a list keeps its lines", () => {
+  const out = md("1. do this\n   ```js\n   if (a) {\n     b();\n   }\n   ```\n2. next");
+  assert.match(out, /<pre><code>.*if.*\n  .*b.*\n}<\/code><\/pre>/s);
+  assert.match(out, /<ol start="2"><li>next<\/li><\/ol>$/);
+});
