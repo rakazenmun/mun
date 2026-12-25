@@ -75,6 +75,7 @@ export function explain(err, key, model) {
   const raw = info ? JSON.stringify(info, null, 2) : String(err.message || err);
   const out = (line, fix = "", until = 0) => ({ line, fix, until, raw: raw.slice(0, 20000) });
   const lost = (...args) => ({ ...out(...args), lost: true });
+  const busy = (x) => (clouds.includes(key.provider) ? { ...x, lost: true, busy: true } : x);
   const odd = (x) => ({ ...x, odd: true });
 
   if (err.code === "signin") return out(err.message);
@@ -86,9 +87,9 @@ export function explain(err, key, model) {
   if (err.code === "timeout") return out(`${model} sent nothing for ${err.minutes} minutes, so mun stopped waiting.`, `${who} is running but busy or slow. Send the message again, or pick a smaller model.`);
   if (err.code === "endless") return out(`${model}'s reply didn't end, so mun stopped it.`, "Send the message again, or pick another model.");
   if (disk(err)) return out(disk(err));
-  if (/UND_ERR_BODY_TIMEOUT/.test(codes(err))) return lost(`${who} took too long to answer, so mun stopped waiting.`, "Send the message again, or pick a smaller model.");
   const away = () => ({ ...lost(`Couldn't reach ${who}.`, "Check your internet connection, then send the message again."), away: true });
   if (clouds.includes(key.provider) && nowhere.test(codes(err)) && !/\bterminated\b/i.test(said(err))) return away();
+  if (/UND_ERR_BODY_TIMEOUT/.test(codes(err))) return lost(`${who} took too long to answer, so mun stopped waiting.`, "Send the message again, or pick a smaller model.");
   if (/UND_ERR_HEADERS_TIMEOUT/.test(codes(err)) || err.name === "APIConnectionTimeoutError" || /^Request timed out/i.test(err.message)) return out(`${who} took too long to answer, so mun stopped waiting.`, "Send the message again, or pick a smaller model.");
   if (err.code === "dropped") return out(`${who} stopped partway through ${model}'s reply.`, "It may have run out of memory. Send the message again, or pick a smaller model.");
   if (!status && (/\bterminated\b|other side closed/i.test(said(err)) || /UND_ERR_SOCKET/.test(codes(err)))) return lost(`${who} stopped partway through ${model}'s reply.`, "The connection dropped. Send the message again.");
@@ -134,7 +135,7 @@ export function explain(err, key, model) {
     if (key.provider === "ollama") return out(`Ollama doesn't have ${model}.`, `Run \`ollama pull ${model}\`, or pick another model.`);
     return out(`${who} has no model called ${model}.`, "Edit the agent and pick another model.");
   }
-  if (status === 529 || /overloaded/i.test(kind)) return out(`${who} is overloaded right now.`, "Send the message again in a minute.");
-  if (status >= 500) return out(`${who} had a server error.`, "Send the message again in a moment.");
+  if (status === 529 || /overloaded/i.test(kind)) return busy(out(`${who} is overloaded right now.`, "Send the message again in a minute."));
+  if (status >= 500) return busy(out(`${who} had a server error.`, "Send the message again in a moment."));
   return odd(out(text.split("\n")[0].slice(0, 300)));
 }

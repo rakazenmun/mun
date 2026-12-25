@@ -31,6 +31,8 @@ const MAX_STEPS = 40;
 const MAX_WAITS = 3;
 const MAX_SAME = 5;
 const AGAIN = (process.env.MUN_RETRY_SECONDS || "5,20,60").split(",").map(Number);
+const OFFLINE = Number(process.env.MUN_OFFLINE_SECONDS || 60) * 1000;
+const NIGHT = Number(process.env.MUN_OFFLINE_HOURS || 12) * 36e5;
 const MAX_TALK = 12;
 const levels = ["off", "low", "medium", "high"];
 // a running agent took every message, so over-hop chatter kept it going forever
@@ -1495,6 +1497,7 @@ export async function wake(r) {
   let capped = null;
   let moved = false;
   let drops = 0;
+  let away = 0;
   try {
     run: while ((r.again || due(r)) && !signal.aborted) {
       if (due(r)) {
@@ -1560,7 +1563,9 @@ export async function wake(r) {
         } catch (err) {
           const why = explain(err, key, r.data.model);
           // Claude Code and Codex run tools before their answer is over so asking them again could run one twice
-          lost = why.lost && !signal.aborted && !api.loops && drops < AGAIN.length;
+          if (away && !why.away) drops = away = 0;
+          const night = why.away && Date.now() - (away || Date.now()) < NIGHT;
+          lost = why.lost && !signal.aborted && !api.loops && (drops < AGAIN.length || night) && why;
           if (!lost && (!easy || why.lost || signal.aborted)) throw err;
           if (!lost) {
             on("break");
@@ -1575,10 +1580,17 @@ export async function wake(r) {
         if (lost) {
           if (open) open.cut = true;
           on("break");
+          const what = lost.away || lost.busy ? lost.line : "The connection dropped.";
           const secs = AGAIN[drops++];
-          addEvent(r, { type: "note", text: `The connection dropped. Trying again in ${secs} seconds, ${drops} of ${AGAIN.length}.` });
-          log(r, { kind: "note", text: `The connection dropped, so mun tried again (${drops} of ${AGAIN.length}).` });
-          await nap(r, secs * 1000, signal);
+          if (secs) {
+            addEvent(r, { type: "note", text: `${what} Trying again in ${secs} seconds, ${drops} of ${AGAIN.length}.` });
+            log(r, { kind: "note", text: `${what} mun tried again (${drops} of ${AGAIN.length}).` });
+          } else if (!away) {
+            away = Date.now();
+            addEvent(r, { type: "note", text: `${what} mun tries again every minute until it's back.` });
+            log(r, { kind: "note", text: `${what} mun tries again every minute.` });
+          }
+          await nap(r, secs ? secs * 1000 : OFFLINE, signal);
           if (due(r)) {
             await take(r, api, signal);
             told = false;
@@ -1587,7 +1599,7 @@ export async function wake(r) {
           i--;
           continue;
         }
-        drops = 0;
+        drops = away = 0;
         r.waits = 0;
         if (res.notools && r.warned !== r.data.model) {
           r.warned = r.data.model;

@@ -11,6 +11,7 @@ function idToken(claims) {
 }
 
 process.env.MUN_RETRY_SECONDS ||= "0.05,0.05,0.05";
+process.env.MUN_OFFLINE_HOURS ||= "0";
 
 export function mockServer() {
   const seen = [];
