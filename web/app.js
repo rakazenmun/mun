@@ -8,7 +8,7 @@ import { listen } from "./report.js";
 import { accessHtml, needsHtml, shelfHtml } from "./shelf.js";
 import { bringHtml, pickRow, picksOf, broughtText } from "./bring.js";
 import { app, projectName, here, names, cloud, short, agentById, api, goalOf, token, raceNow, PAGE, inHere } from "./state.js";
-import { esc, left, doing, words, allControls, aria, pill, spentLine, controls, keyName, keyLinks, total, money, md, nick, ago, many, $, signs, span, thinks, isFree, planned, spentText, kilo, found, tint, bubble, filesOf, gbs, plain, src, since, long } from "./text.js";
+import { esc, left, doing, words, allControls, aria, pill, spentLine, controls, keyName, keyLinks, md, nick, ago, many, $, signs, span, thinks, isFree, planned, spentText, money, kilo, found, tint, bubble, filesOf, gbs, plain, total, src, since, long } from "./text.js";
 import { sheet, main, scrollEnd, toast, atEnd, drawSoon, say, later } from "./draw.js";
 import { keep, focusPage, focusTop, hold, giveBack, typing, tab } from "./focus.js";
 import { openSheet, closeSheet, showErr, label, showRequest, copy } from "./sheet.js";
@@ -19,6 +19,7 @@ import { demoOffer, granite, setup, paintDemo, fillStarter, loading } from "./de
 import { saidHtml, rulesHtml, showGuide, offerHtml, ruleSheet, rulesPage, loadRules, born, paintOffers, loadGuide, rulePart, fresh, takeOffer, sure } from "./pages/rules.js";
 import { catchUp, eventHtml, verb, steps, missed } from "./events.js";
 import { plug, plugPage, paintPanels, loadPlugins, theme } from "./plug.js";
+import { projectSheet, projectsPage } from "./pages/projects.js";
 
 const LOGS = 3000;
 
@@ -80,36 +81,6 @@ function agentsPage() {
         ${app.teams.length ? `<div class="grid teams">${app.teams.map((t) => `<button class="card team" data-act="team" data-id="${esc(t.id)}"><div class="top"><b>${esc(t.name)}</b><span class="muted">${t.agents.length} agents</span></div><div class="meta">${esc(t.about)}</div><div class="last">${t.agents.map((a) => esc(a.name)).join(", ")}</div></button>`).join("")}</div>` : ""}`}
     ${app.templates.length ? `<section class="group saved"><div class="group-head"><h2>Templates</h2></div><div class="list">${app.templates.map((t) => `<div class="row"><div class="grow"><b>${esc(t.name)}</b> <span class="muted mono">${esc(t.model)}</span>${t.full ? ` <span class="tag danger">Full access</span>` : ""}<div class="muted">${esc(t.role || "No role")}${t.folder ? ` · ${esc(short(t.folder))}` : ""}</div></div><button class="btn small" data-act="use-tpl" data-id="${t.id}" ${aria(`Use ${t.name}`)}>Use</button><button class="btn small red" data-act="del-tpl" data-id="${t.id}" ${aria(`Remove ${t.name}`)}>Remove</button></div>`).join("")}</div></section>` : ""}
   </div>`;
-}
-
-// projects
-function projectsPage() {
-  return `<div class="page">
-    <div class="head"><div><h1>Projects</h1><div class="sub">Each project has its own agents, chat and tasks.</div></div>
-    <div class="tools"><button class="btn blue" data-act="add-project">New Project</button></div></div>
-    <div class="grid">${app.projects.map((p) => {
-      const list = app.agents.filter((a) => (a.project || "main") === p.id);
-      const busy = list.filter((a) => a.status === "working").length;
-      return `<div class="card project ${p.id === app.project ? "on" : ""}" data-act="open-project" data-project="${p.id}">
-        <div class="top"><b><button class="open" data-act="open-project" data-project="${p.id}" ${p.id === app.project ? `aria-current="true"` : ""}>${esc(p.name)}</button></b>${p.id === app.project ? `<span class="tag">Open</span>` : ""}</div>
-        <div class="meta">${list.length} agent${list.length === 1 ? "" : "s"}${busy ? ` · ${busy} working` : ""}</div>
-        <div class="meta">${total(list)}${p.cap ? ` of ${money(p.cap)}` : ""} spent</div>
-        <div class="last">${list.map((a) => esc(a.name)).join(", ") || "No agents yet"}</div>
-        <div class="ctl"><button class="btn small" data-act="rename-project" data-project="${p.id}" ${aria(`Edit ${p.name}`)}>Edit</button>${app.projects.length > 1 ? `<button class="link red" data-act="del-project" data-project="${p.id}" ${aria(`Delete ${p.name}`)}>Delete</button>` : ""}</div>
-      </div>`;
-    }).join("")}</div>
-  </div>`;
-}
-
-function projectSheet(p) {
-  openSheet(`<h2>${p ? "Edit Project" : "New Project"}</h2><p>${p ? "" : "Agents you add here only talk to each other, and their chat and tasks stay here."}</p>
-  <form data-form="project">${p ? `<input type="hidden" name="id" value="${p.id}">` : ""}
-    <label>Name</label><input name="name" autocomplete="off" value="${esc(p?.name || "")}" placeholder="Website">
-    <label>Budget</label><div class="money"><span>$</span><input name="cap" type="number" min="0" step="1" value="${p?.cap || ""}" placeholder="No cap"></div>
-    <div class="hint">Every agent here stops when the project has spent this much in total, and you get a warning at 80%.</div>
-    <div class="err" role="alert" hidden></div>
-    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">${p ? "Save" : "Make Project"}</button></div>
-  </form>`);
 }
 
 // tasks
