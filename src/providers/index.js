@@ -13,6 +13,9 @@ import { more } from "../prices.js";
 // these speak the older chat completions format
 export const chats = ["openrouter", "lmstudio", "custom"];
 
+const good = ["default", "claude-sonnet-5-5", "gpt-6.2-sol", "gemini-4-neon", "anthropic/claude-sonnet-5.5", "openai/gpt-6.2-sol", "google/gemini-4-neon"];
+export const best = (list) => good.find((m) => list.includes(m)) || "";
+
 const makers = { anthropic, openai, gemini, ollama, claudecode, codex, ...Object.fromEntries(chats.map((id) => [id, (secret, url) => chat(id, secret, url)])), ...(process.env.MUN_TEST_MODEL ? { test } : {}) };
 const extra = new Map();
 

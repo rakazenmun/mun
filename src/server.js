@@ -41,7 +41,7 @@ import { bus, clean, send } from "./bus.js";
 import { explain, disk } from "./errors.js";
 import * as chatgpt from "./chatgpt.js";
 import { tree, sweep } from "./tools.js";
-import { provider, providers, extraNames, chats } from "./providers/index.js";
+import { provider, providers, extraNames, chats, best } from "./providers/index.js";
 import { picks, setCap } from "./providers/ollama.js";
 import { address } from "./providers/chat.js";
 import { guard } from "./who.js";
@@ -97,9 +97,7 @@ function json(res, code, data) {
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 const titles = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", openrouter: "OpenRouter" };
-const good = ["default", "claude-sonnet-5-5", "gpt-6.2-sol", "gemini-4-neon", "anthropic/claude-sonnet-5.5", "openai/gpt-6.2-sol", "google/gemini-4-neon"];
 const BEHIND = 2e7;
-const best = (list) => good.find((m) => list.includes(m)) || "";
 
 export function start({ port = 4747 } = {}) {
   const token = crypto.randomBytes(24).toString("hex");
