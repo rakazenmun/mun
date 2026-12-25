@@ -6,10 +6,11 @@ import { fileURLToPath } from "node:url";
 const here = fileURLToPath(new URL("../..", import.meta.url)).replace(/[\\/]$/, "");
 
 function launcher({ root, system, env }) {
-  if (path.basename(root) !== "app.asar") return "";
-  const dir = path.dirname(root);
-  if (system === "linux") return env.APPIMAGE || path.join(path.dirname(dir), "mun");
-  return path.join(dir, "bin", system === "win32" ? "mun.cmd" : "mun");
+  const p = system === "win32" ? path.win32 : path.posix;
+  if (p.basename(root) !== "app.asar") return "";
+  const dir = p.dirname(root);
+  if (system === "linux") return env.APPIMAGE || p.join(p.dirname(dir), "mun");
+  return p.join(dir, "bin", system === "win32" ? "mun.cmd" : "mun");
 }
 
 const dirs = {
