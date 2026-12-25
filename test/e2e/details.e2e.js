@@ -123,6 +123,25 @@ test("models from the key picked last are the ones listed", async () => {
   await page.unroute("**/api/keys/local/models");
 });
 
+test("alerts say what the agent asks for", async () => {
+  await app.evaluate(({ BrowserWindow, Notification }) => {
+    globalThis.notes = [];
+    Notification.prototype.show = function () {
+      globalThis.notes.push(this);
+    };
+    Notification.isSupported = () => true;
+    BrowserWindow.getAllWindows()[0].isFocused = () => false;
+  });
+  const { id } = await call("POST", "/api/keys", { provider: "anthropic", label: "Mock", secret: "sk-ant-mock" });
+  await call("POST", "/api/agents", { name: "Cy", keyId: id, model: "claude-opus-5-5", plan: true });
+  mock.queue.by.Cy = [[{ tool: "show_plan", input: { plan: "1. Read the code\n2. Fix it" } }], [{ tool: "send_message", input: { to: "user", text: "ok" } }]];
+  await call("POST", "/api/chat", { to: "Cy", text: "fix it" });
+  const note = await until(() => app.evaluate(() => globalThis.notes.map((n) => [n.title, n.body])[0]));
+  assert.deepEqual(note, ["Cy needs your OK", "has a plan for you to check"]);
+  const { requests } = await call("GET", "/api/state");
+  await call("POST", `/api/requests/${requests[0].id}`, { choice: "deny" });
+});
+
 test("the page threw no errors", () => {
   assert.deepEqual(errors, []);
 });

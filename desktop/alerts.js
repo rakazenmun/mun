@@ -1,12 +1,12 @@
 import { app, Notification } from "electron";
 import { bus } from "../src/bus.js";
 import * as store from "../src/store.js";
+import { askLine, unhide } from "../web/asks.js";
 
 const waiting = new Set();
 const was = new Map();
 const racing = new Set();
 
-const asks = { web: (r) => `wants to reach ${r.target}`, command: () => "wants to run a command", net: () => "wants the internet for a command" };
 const cut = (s) => (s.length > 140 ? s.slice(0, 139) + "…" : s);
 
 export function alerts(show) {
@@ -21,7 +21,7 @@ export function alerts(show) {
     if (p.op === "request") {
       waiting.add(p.request.id);
       const r = p.request;
-      say(`${r.agent} needs your OK`, (asks[r.kind] || (() => `wants to ${r.detail || "use"} outside its folder`))(r), r.race ? "#/race" : `#/agent/${r.agentId}`);
+      say(`${r.agent} needs your OK`, cut(askLine(unhide(r))), r.race ? "#/race" : `#/agent/${r.agentId}`);
     }
     if (p.op === "answered") waiting.delete(p.id);
     if (p.op === "request" || p.op === "answered") app.setBadgeCount(waiting.size);
