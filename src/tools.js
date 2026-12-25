@@ -163,7 +163,7 @@ export function resolve(folder, p = ".") {
   const base = real(folder);
   const full = real(path.resolve(base, raw));
   const mine = real(home);
-  const inside = within(base, full) && (within(mine, base) || !under(mine, full));
+  const inside = within(base, full) && (under(mine, base) || !under(mine, full));
   const git = inside && path.relative(base, full).split(path.sep).some(gitty);
   return { full, inside, git, show: inside ? path.relative(base, full) || "." : full };
 }
@@ -315,7 +315,7 @@ function finder(query) {
 
 async function search(spot, query, { signal, shut }) {
   const mine = real(home);
-  const inner = within(mine, spot.full);
+  const inner = under(mine, spot.full);
   const files = [];
   let kept = false;
   const add = (dir, rel) => {
