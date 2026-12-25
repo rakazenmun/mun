@@ -75,3 +75,23 @@ test("two quick edits of the same size in a row are both seen", () => {
   }
   assert.equal(undo.list("u4").length, 3);
 });
+
+test("a file that became a folder, and a folder that became a file, both go back", () => {
+  const a = make("swap");
+  const at = (p) => path.join(a.folder, p);
+  fs.writeFileSync(at("one"), "1");
+  fs.mkdirSync(at("two"));
+  fs.writeFileSync(at("two/in.txt"), "2");
+  const done = undo.watch(a);
+  fs.rmSync(at("one"));
+  fs.mkdirSync(at("one"));
+  fs.writeFileSync(at("one/new.txt"), "x");
+  fs.rmSync(at("two"), { recursive: true });
+  fs.writeFileSync(at("two"), "y");
+  done("swap them");
+  const [c] = undo.list(a.id);
+  assert.deepEqual(c.files.map((f) => f.show).sort(), ["one", path.join("one", "new.txt"), "two", path.join("two", "in.txt")]);
+  undo.undo(a.id, c.id);
+  assert.equal(fs.readFileSync(at("one"), "utf8"), "1");
+  assert.equal(fs.readFileSync(at("two/in.txt"), "utf8"), "2");
+});

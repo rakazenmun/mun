@@ -55,7 +55,7 @@ function look(full, id) {
     }
     return sha;
   } catch (err) {
-    if (err.code === "ENOENT") return null;
+    if (/^(ENOENT|ENOTDIR)$/.test(err.code)) return null;
     if (/^(EACCES|EPERM|EBUSY)$/.test(err.code)) return "big";
     throw err;
   }
@@ -190,8 +190,8 @@ export function text(a, b) {
 const isLink = (sha) => !!sha?.startsWith("link:");
 
 export function straight(p, link) {
-  if (!link && fs.lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink()) return false;
   let dir = path.dirname(p);
+  if (!link && fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory() && fs.lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink()) return false;
   while (!fs.existsSync(dir) && path.dirname(dir) !== dir) dir = path.dirname(dir);
   return fs.realpathSync(dir) === dir;
 }
@@ -204,36 +204,38 @@ function undoOne(id, c) {
     if (!straight(f.path, isLink(f.after))) throw new Error(`${f.show} is behind a link now, so mun left it alone. Nothing from this change was undone.`);
     if (look(f.path) !== f.after) throw new Error(`${f.show} changed since then, so mun left it alone. Nothing from this change was undone.`);
   }
-  const skipped = [];
-  const order = [...c.files].sort((a, b) => a.path.length - b.path.length);
+  const skipped = c.files.filter((f) => f.before === "big").map((f) => f.show);
+  const stuck = new Set();
+  const order = c.files.filter((f) => f.before !== "big").sort((a, b) => a.path.length - b.path.length);
+  const gone = order.filter((f) => f.after && (!f.before || (f.after === "dir") !== (f.before === "dir")));
+  for (const f of gone.reverse()) {
+    if (f.after !== "dir") cut(f, f.path);
+    else try {
+      fs.rmdirSync(f.path);
+    } catch {
+      skipped.push(f.show);
+      stuck.add(f);
+    }
+  }
   for (const f of order.filter((f) => f.before === "dir")) fs.mkdirSync(f.path, { recursive: true });
-  for (const f of order) {
-    if (f.before === "big") skipped.push(f.show);
-    else if (isLink(f.before)) {
-      fs.mkdirSync(path.dirname(f.path), { recursive: true });
+  for (const f of order.filter((f) => f.before && f.before !== "dir" && !stuck.has(f))) {
+    fs.mkdirSync(path.dirname(f.path), { recursive: true });
+    if (isLink(f.before)) {
       into(spotOf(f), (p) => {
         fs.rmSync(p, { force: true });
         fs.symlinkSync(f.before.slice(5), p);
       });
-    } else if (f.before && f.before !== "dir") {
-      fs.mkdirSync(path.dirname(f.path), { recursive: true });
-      if (!straight(f.path, isLink(f.after))) throw new Error(`${f.show} is behind a link now, so mun stopped.`);
-      // the kept copy is private to you so putting it back as is made scripts stop running
-      const kept = path.join(where(id), "blobs", f.before);
-      into(spotOf(f), (p) => {
-        const mode = f.mode ?? fs.lstatSync(p, { throwIfNoEntry: false })?.mode ?? 0o644;
-        fs.rmSync(p, { force: true });
-        fs.copyFileSync(kept, p, fs.constants.COPYFILE_EXCL);
-        fs.chmodSync(p, mode);
-      });
-    } else if (f.before === null && f.after !== "dir") cut(f, f.path);
-  }
-  for (const f of order.reverse().filter((f) => f.before === null && f.after === "dir")) {
-    try {
-      fs.rmdirSync(f.path);
-    } catch {
-      skipped.push(f.show);
+      continue;
     }
+    if (!straight(f.path, isLink(f.after))) throw new Error(`${f.show} is behind a link now, so mun stopped.`);
+    // the kept copy is private to you so putting it back as is made scripts stop running
+    const kept = path.join(where(id), "blobs", f.before);
+    into(spotOf(f), (p) => {
+      const mode = f.mode ?? fs.lstatSync(p, { throwIfNoEntry: false })?.mode ?? 0o644;
+      fs.rmSync(p, { force: true });
+      fs.copyFileSync(kept, p, fs.constants.COPYFILE_EXCL);
+      fs.chmodSync(p, mode);
+    });
   }
   c.undone = Date.now();
   return skipped;
