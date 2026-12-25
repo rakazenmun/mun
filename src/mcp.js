@@ -6,7 +6,8 @@ import { ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import * as store from "./store.js";
-import { look, scheme, secretish, words } from "./shown.js";
+import * as setups from "./setups.js";
+import { fill, holesIn, look, quote, scheme, secretish, words } from "./shown.js";
 import { where as whereIs } from "./clis.js";
 import { clean, send } from "./bus.js";
 
@@ -175,6 +176,71 @@ export async function add(input) {
   store.save("mcp.json", servers);
   hide();
   await connect(s);
+  return list();
+}
+
+// import
+let seen = new Map();
+
+const sorted = (x) => Object.entries(x || {}).sort(([a], [b]) => (a < b ? -1 : 1));
+const mark = (s) => crypto.createHash("sha256").update(JSON.stringify([s.url || parts(s), s.cwd || "", sorted(s.env), sorted(s.headers)])).digest("hex");
+
+export function lookAround() {
+  const twins = new Map();
+  seen = new Map();
+  return setups.all().map((app) => ({
+    ...app,
+    found: app.found.flatMap((s) => {
+      const at = mark(s);
+      const twin = twins.get(at);
+      if (twin) {
+        if (twin.app !== app.name && !twin.also.includes(app.name)) twin.also.push(app.name);
+        return [];
+      }
+      const id = store.newId();
+      const had = servers.find((x) => x.from === at || mark(x) === at);
+      seen.set(id, { ...s, app: app.name, at });
+      const row = { id, name: s.name, text: shown(s).text, web: !!s.url, env: Object.keys(s.env), headers: Object.keys(s.headers), asks: s.asks.map((name) => ({ name, may: s.may.includes(name), secret: s.secret.includes(name) })), cwd: s.cwd || "", off: !!s.off, left: s.left, had: had?.name || "", also: [], app: app.name };
+      twins.set(at, row);
+      return [row];
+    }),
+  }));
+}
+
+function free(name, app, taken) {
+  const list = slug(name) ? [name, `${name} (${app})`] : [`${app} ${name}`];
+  for (let n = 2; ; n++) {
+    const good = list.find((x) => !taken.has(slug(x)));
+    if (good) return good;
+    list.push(`${list[0]} ${n}`);
+  }
+}
+
+export function bring(picks) {
+  const taken = new Set(servers.map((s) => slug(s.name)));
+  const fresh = (Array.isArray(picks) ? picks : []).map(({ id, keys = {} }) => {
+    const s = seen.get(id);
+    if (!s) throw new Error("This list is old. Close it and press Import again.");
+    const given = Object.fromEntries(s.asks.map((k) => [k, String(keys[k] ?? "").trim()]));
+    for (const k of s.asks) if (!given[k] && !s.may.includes(k)) throw new Error(`Type ${k} for ${s.name}, or untick it.`);
+    const put = (x) => Object.fromEntries(Object.entries(x).filter(([, v]) => !holesIn(v).some((k) => !given[k])).map(([k, v]) => [k, fill(v, given)]));
+    const name = free(s.name, s.app, taken);
+    taken.add(slug(name));
+    const line = s.parts?.map((p) => fill(p, given));
+    const flat = line?.map(quote).join(" ");
+    const out = { id: store.newId(), name, from: s.at, env: put(s.env), headers: put(s.headers), ...(s.url ? { url: fill(s.url, given) } : JSON.stringify(words(flat)) === JSON.stringify(line) ? { command: flat } : { command: flat, parts: line }), ...(s.cwd && { cwd: fill(s.cwd, given) }) };
+    const typed = s.secret.map((k) => given[k]).filter(Boolean);
+    if (typed.length) out.typed = typed;
+    if (out.url && !(URL.canParse(out.url) && /^https?:$/.test(new URL(out.url).protocol))) throw new Error(`The address of ${s.name} isn't a web address.`);
+    if (Object.values(out.headers).some((v) => /[^\t\x20-\x7e\x80-\xff]/.test(v)) || [...Object.values(out.env), ...(line || [])].some((v) => v.includes("\0"))) throw new Error(`A key of ${s.name} has a letter mun can't send.`);
+    return out;
+  });
+  if (!fresh.length) throw new Error("Pick a server first.");
+  servers = [...servers, ...fresh];
+  store.save("mcp.json", servers);
+  hide();
+  seen.clear();
+  for (const s of fresh) connect(s);
   return list();
 }
 

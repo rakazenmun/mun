@@ -172,6 +172,8 @@ export function start({ port = 4747 } = {}) {
     ["DELETE", /^\/api\/rules\/(\w+)$/, (b, id) => (rules.remove(id), {})],
     ["POST", /^\/api\/offers\/(\w+)$/, (b, id) => (rules.answer(id, b), {})],
     ["POST", /^\/api\/mcp$/, async (b) => ({ servers: await mcp.add(b) })],
+    ["POST", /^\/api\/mcp\/look$/, () => ({ apps: mcp.lookAround() })],
+    ["POST", /^\/api\/mcp\/bring$/, (b) => ({ servers: mcp.bring(b.picks) })],
     ["DELETE", /^\/api\/mcp\/(\w+)$/, (b, id) => ({ servers: mcp.remove(id) })],
     ["POST", /^\/api\/mcp\/(\w+)\/retry$/, async (b, id) => ({ servers: await mcp.retry(id) })],
     ["POST", /^\/api\/box\/cancel$/, () => (box.cancel(), box.info())],
