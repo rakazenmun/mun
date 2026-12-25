@@ -89,7 +89,8 @@ test("a crash mid reply leaves a note and the next message still works", async (
   assert.match(fs.readFileSync(path.join(home, "agents", "a1", "history.json"), "utf8"), /first ask/);
   await open();
   const a = await agent();
-  assert.equal(a.agent.status, "idle");
+  assert.equal(a.agent.status, "error");
+  assert.equal(a.agent.last, "mun closed");
   const ins = a.events.filter((e) => e.type === "msg" && e.dir === "in");
   assert.deepEqual(ins.map((e) => e.text), ["first ask"]);
   assert.ok(a.events.some((e) => e.type === "error" && /closed while/.test(e.text)), JSON.stringify(a.events));
@@ -118,7 +119,7 @@ test("a crash mid command kills the command when mun opens again", async () => {
   await new Promise((r) => setTimeout(r, 500));
   assert.ok(!fs.existsSync(mark));
   const a = await agent();
-  assert.equal(a.agent.status, "idle");
+  assert.equal(a.agent.status, "error");
   const cut = a.events.findLast((e) => e.type === "tool");
   assert.equal(cut.status, "failed");
   assert.match(cut.output, /closed before this finished/);
@@ -151,7 +152,7 @@ test("a crash while an ask is open drops the ask and marks the tool cut", async 
   const state = await api("GET", "/api/state");
   assert.deepEqual(state.requests, []);
   const a = await agent();
-  assert.equal(a.agent.status, "idle");
+  assert.equal(a.agent.status, "error");
   const cut = a.events.findLast((e) => e.type === "tool");
   assert.equal(cut.name, "write_file");
   assert.equal(cut.status, "failed");

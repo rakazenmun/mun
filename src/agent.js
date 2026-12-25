@@ -136,6 +136,7 @@ function recover(r) {
   if (!fs.existsSync(mark) && cut.every((e) => e.try)) return;
   fs.rmSync(mark, { force: true });
   if (r.paused) return (r.again = true);
+  Object.assign(r, { status: "error", last: "mun closed" });
   addEvent(r, { type: "error", text: `mun closed while ${r.data.name} was working. Press Retry to pick up where it stopped.` });
 }
 
