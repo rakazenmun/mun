@@ -8,8 +8,8 @@ import { listen } from "./report.js";
 import { accessHtml, needsHtml, shelfHtml } from "./shelf.js";
 import { bringHtml, pickRow, picksOf, broughtText } from "./bring.js";
 import { app, projectName, here, names, cloud, short, api, agentById, raceNow, token, PAGE, inHere } from "./state.js";
-import { esc, left, doing, words, allControls, aria, pill, spentLine, controls, keyName, keyLinks, $, nick, ago, bubble, tint, md, isFree, planned, spentText, span, kilo, signs, many, filesOf, money, gbs, plain, total, thinks, found, src, since, long } from "./text.js";
-import { sheet, main, toast, scrollEnd, drawSoon, atEnd, say, later } from "./draw.js";
+import { esc, left, doing, words, allControls, aria, pill, spentLine, controls, keyName, keyLinks, $, ago, bubble, tint, md, isFree, planned, spentText, span, kilo, signs, many, filesOf, money, gbs, plain, total, nick, thinks, found, src, since, long } from "./text.js";
+import { sheet, toast, main, scrollEnd, drawSoon, atEnd, say, later } from "./draw.js";
 import { keep, focusPage, focusTop, hold, giveBack, typing, tab } from "./focus.js";
 import { openSheet, showErr, closeSheet, label, showRequest, copy } from "./sheet.js";
 import { reportBtn, boxHtml, setting, boxBar } from "./box.js";
@@ -28,6 +28,7 @@ import { showSpend, callsSheet } from "./sheets/spend.js";
 import { offersHere, chatHtml, chatPage, paintBusy, paintCmp, cmpHtml, showChat, showOlder } from "./pages/chat.js";
 import { livePage, loadLive, paintGoal, feedLive, refreshFiles, notesHtml, untilRow } from "./pages/agent.js";
 import { logPage, loadLog, logHtml, showLog } from "./pages/log.js";
+import { runOptions, stopPlay, replayPage, loadReplay, showStep, showRun } from "./pages/replay.js";
 
 const LOGS = 3000;
 
@@ -132,38 +133,6 @@ function issueForm(p, was) {
   setTimeout(() => (go.disabled = false), 500);
 }
 
-// replay
-function replayPage(id) {
-  const a = agentById(id);
-  if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
-  return `<div class="page">
-    <div class="head sticky replay-head"><div><h1>${esc(a.name)} Replay</h1><div class="sub">Step through a run in order, with its thinking and each tool call.</div></div>
-    <div class="tools"><select id="run" class="pick" aria-label="Run"></select><button class="btn" data-act="share-run" data-id="${a.id}">Share</button><button class="btn" data-act="gif-run" data-id="${a.id}">GIF</button><a class="btn" href="#/agent/${a.id}">Done</a></div>
-    <div class="player" hidden><button class="btn small" data-act="step" data-by="-1">Back</button><button class="btn small blue" data-act="play">Play</button><button class="btn small" data-act="step" data-by="1">Next</button><input type="range" id="step" min="0" value="0" aria-label="Step"><span class="muted" id="step-line"></span></div></div>
-    <div class="feed replay" id="replay"><div class="muted">Loading…</div></div>
-  </div>`;
-}
-
-async function loadReplay(id) {
-  const { runs } = await api("GET", `/api/agents/${id}/runs`);
-  if (app.view !== `agent/${id}/replay`) return;
-  app.replay = { id, runs, run: runs.length - 1, step: 0, timer: null };
-  const pick = $("#run", main);
-  if (!runs.length) return ($("#replay", main).innerHTML = `<div class="empty"><h2>Nothing to replay yet</h2><div>Runs show up here once the agent has worked.</div></div>`);
-  pick.innerHTML = runOptions(runs);
-  pick.value = app.replay.run;
-  $(".player", main).hidden = false;
-  showRun(app.replay.run);
-}
-
-function runOptions(runs) {
-  return runs.map((r, i) => {
-    const first = r.events.find((e) => e.type === "msg") || r.events[0];
-    const what = first.type === "msg" ? `${first.from === "user" ? "You" : nick(first.from)}: ${first.text}` : first.text || first.type;
-    return `<option value="${i}">${esc(new Date(r.start).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))} · ${esc(String(what).slice(0, 60))}</option>`;
-  }).reverse().join("");
-}
-
 // share
 async function shareSheet(id, run, debate = false) {
   const { runs } = debate ? { runs: [] } : await api("GET", `/api/agents/${id}/runs`);
@@ -248,41 +217,6 @@ async function gifPreview() {
   const mb = `${(blob.size / 1048576).toFixed(1)} MB`;
   $(".gif-hid", form).textContent = parts.length ? `${mb} · Taken out: ${parts.join(", ")}` : mb;
   save.disabled = false;
-}
-
-function showRun(i) {
-  stopPlay();
-  const p = app.replay;
-  p.run = i;
-  p.step = 0;
-  $("#step", main).max = p.runs[i].events.length - 1;
-  showStep(0);
-}
-
-function showStep(n) {
-  const p = app.replay;
-  const run = p.runs[p.run];
-  p.step = Math.max(0, Math.min(run.events.length - 1, n));
-  const me = agentById(p.id)?.name || "";
-  const box = $("#replay", main);
-  box.innerHTML = run.events.slice(0, p.step + 1).map((e) => eventHtml(e, me)).join("");
-  box.querySelectorAll(".edit, .retry").forEach((b) => b.remove());
-  const now = box.lastElementChild;
-  now?.classList.add("now");
-  if (now?.tagName === "DETAILS") now.open = true;
-  now?.scrollIntoView({ block: "nearest" });
-  $("#step", main).value = p.step;
-  const at = run.events[p.step].at - run.start;
-  $("#step-line", main).textContent = `Step ${p.step + 1} of ${run.events.length} · ${Math.floor(at / 60000)}:${String(Math.floor(at / 1000) % 60).padStart(2, "0")}`;
-  $("#step", main).setAttribute("aria-valuetext", $("#step-line", main).textContent);
-  if (p.step === run.events.length - 1) stopPlay();
-}
-
-function stopPlay() {
-  clearInterval(app.replay?.timer);
-  if (app.replay) app.replay.timer = null;
-  const b = $('[data-act="play"]', main);
-  if (b) b.textContent = "Play";
 }
 
 function trim(list, box) {
