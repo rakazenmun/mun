@@ -11,6 +11,7 @@ const shipped = fileURLToPath(new URL("../teams/", import.meta.url));
 const levels = ["off", "low", "medium", "high"];
 const acts = ["list", "read", "write", "delete"];
 const MOST = 20;
+const reserved = ["user", "you", "human", "everyone", "all", "@everyone", "mun"];
 
 // path rules point at the sharer's own folders
 const open = (r) => !["path", "text"].includes(r.kind) && cleaner([]).hide(r.target) === r.target;
@@ -45,6 +46,7 @@ export function read(team) {
   const list = team.agents.map((a) => {
     const name = String(a.name || "").trim().slice(0, 40);
     if (!name) throw new Error("Every agent in the file needs a name.");
+    if (reserved.includes(name.toLowerCase())) throw new Error(`An agent can't be called ${name}. Change its name in the file.`);
     if (names.has(name.toLowerCase())) throw new Error(`The file has two agents called ${name}.`);
     names.add(name.toLowerCase());
     return {
@@ -66,7 +68,7 @@ export function unpack(input, { keyId, model }) {
   const t = read(input);
   const key = store.getKey(keyId);
   if (!key) throw new Error("Pick a key for the team.");
-  const other = t.agents.some((a) => a.provider !== key.provider);
+  const other = t.agents.some((a) => a.provider !== key.provider || !a.model);
   if (other && !String(model || "").trim()) throw new Error("Pick a model for the agents made for another provider.");
   let project = store.current();
   if (agents.all().some((a) => store.inProject(a, project))) {

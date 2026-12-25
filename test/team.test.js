@@ -76,3 +76,12 @@ test("the add sheet gets every rule a team file carries, in plain words", async 
     ["Make more agents", ""],
   ]);
 });
+
+test("a team that can't be made whole isn't made at all", async () => {
+  const s = () => api("GET", "/api/state").then(({ agents, projects }) => [agents.length, projects.length]);
+  const was = await s();
+  const one = { role: "", provider: "test", model: "mun-test" };
+  for (const name of ["user", "Everyone", "mun"]) assert.match((await api("POST", "/api/teams", { keyId: "test", team: { mun: 1, name: "T", agents: [{ ...one, name: "Ada" }, { ...one, name }] } })).error, new RegExp(`called ${name}`, "i"));
+  assert.match((await api("POST", "/api/teams", { keyId: "test", team: { mun: 1, name: "T", agents: [{ ...one, name: "Ada" }, { ...one, name: "Bob", model: "" }] } })).error, /Pick a model/);
+  assert.deepEqual(await s(), was);
+});
