@@ -14,11 +14,15 @@ import { plugReviewSheet } from "../pages/plugins.js";
 import { signIn, mcpHtml } from "../pages/settings.js";
 import { refresh } from "../live.js";
 
+const sending = new WeakSet();
+
 document.addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const form = ev.target;
   const data = Object.fromEntries(new FormData(form));
   const kind = form.dataset.form;
+  if (sending.has(form)) return;
+  if (!["say", "post", "debate-say"].includes(kind)) sending.add(form);
   if (form.elements.full) data.full = form.elements.full.checked;
   if (form.elements.screen) data.screen = form.elements.screen.checked;
   if (form.elements.plan) data.plan = form.elements.plan.checked;
@@ -239,5 +243,7 @@ document.addEventListener("submit", async (ev) => {
       if (back.until) untilRow(true);
     }
     showErr(err.message, form);
+  } finally {
+    sending.delete(form);
   }
 });

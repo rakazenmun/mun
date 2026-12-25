@@ -196,6 +196,17 @@ test("a debate that opens mid turn shows each word once", async () => {
   assert.equal(text, "one two three four");
 });
 
+test("a double click makes one task", async () => {
+  await go("#/tasks");
+  await page.locator('[data-act="add-task"]').click();
+  await page.locator('form[data-form="task"] input[name="title"]').fill("Only once");
+  await page.locator('form[data-form="task"] button.blue').dblclick();
+  await page.locator("#sheet").waitFor({ state: "hidden" });
+  await page.waitForTimeout(300);
+  const now = await call("GET", "/api/state");
+  assert.equal(now.tasks.filter((t) => t.title === "Only once").length, 1);
+});
+
 test("the page threw no errors", () => {
   assert.deepEqual(errors, []);
 });
