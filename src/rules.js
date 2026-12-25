@@ -4,6 +4,7 @@ import * as store from "./store.js";
 import { bus, send } from "./bus.js";
 import { resolve, sent, SEARCH } from "./tools.js";
 import { isUrl, link } from "./page/tool.js";
+import { spot as place } from "./page/gate.js";
 
 // models put never or ask first in the text too and the card then said it twice
 const lead = {
@@ -36,7 +37,7 @@ export function view() {
 }
 
 // match
-const hostOf = (u) => (URL.canParse(u) ? new URL(u).host.replace(/\.(?=:|$)/, "") : "");
+const hostOf = (u) => (!URL.canParse(u) ? "" : place(u).own ? place(u).key : new URL(u).host.replace(/\.(?=:|$)/, ""));
 
 function site(text) {
   const url = /^[a-z]+:\/\//i.test(text) ? text : `https://${text}`;
@@ -174,6 +175,7 @@ function touches(a, file, target) {
 }
 
 const same = (host, target) => [host, host.replace(/:\d+$/, "")].some((h) => h === target || h.endsWith(`.${target}`));
+const targetOf = (r) => hostOf(`http://${r.target}`) || r.target;
 const strings = (v) => (typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(strings) : []);
 
 function uses(name, input) {
@@ -197,7 +199,7 @@ function hits(a, r, name, input) {
   const { text = [], files: list = [], hosts = [] } = uses(name, input || {});
   if (text.some((t) => t && within(t, r.target))) return true;
   if (r.kind === "path") return list.some((f) => touches(a, f, r.target));
-  return r.kind === "site" && hosts.some((h) => same(h, r.target));
+  return r.kind === "site" && hosts.some((h) => same(h, targetOf(r)));
 }
 
 // a search over a whole folder read files that a never rule keeps an agent out of
