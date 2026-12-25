@@ -345,7 +345,8 @@ async function search(spot, query, { signal, shut }) {
   };
   still(spot);
   const base = spot.show === "." ? "" : spot.show.split(path.sep).join("/");
-  if (fs.statSync(spot.full).isDirectory()) add(spot.full, base);
+  const one = !fs.statSync(spot.full).isDirectory();
+  if (!one) add(spot.full, base);
   else files.push({ full: spot.full, show: base });
   const tests = finder(query);
   const hits = tests.map(() => []);
@@ -376,18 +377,23 @@ async function search(spot, query, { signal, shut }) {
       if (got.length) hits[k].push({ show: f.show, got });
     });
   }
-  const list = hits.find((h) => h.length) || [];
-  const all = list.reduce((n, f) => n + f.got.length, 0);
+  const count = (l) => l.reduce((n, f) => n + f.got.length, 0);
+  let list = hits.find((h) => h.length) || [];
+  const all = count(list);
+  const word = new RegExp(`${/^\w/.test(query) ? "(?<![\\w$])" : ""}${query.replace(/[^\w\s]/g, "\\$&")}${/\w$/.test(query) ? "(?![\\w$])" : ""}`);
+  const exact = all > FOUND ? list.map((f) => ({ ...f, got: f.got.filter(([, l]) => word.test(l)) })).filter((f) => f.got.length) : [];
+  const alone = exact.length && count(exact) < all;
+  if (alone) list = exact;
   let left = FOUND;
   const out = [];
   for (const f of list) {
     if (left <= 0) break;
-    const some = f.got.slice(0, Math.min(EACH, left));
+    const some = f.got.slice(0, Math.min(one ? FOUND : EACH, left));
     left -= some.length;
     out.push(`${f.show}\n${some.map(([n, l]) => `${n}: ${l}`).join("\n")}${f.got.length > some.length ? `\n(${f.got.length - some.length} more in this file)` : ""}`);
   }
   const shown = FOUND - left;
-  const head = [kept && "[The user's rules keep you out of some files, so this left them out.]", shown < all && `[${all} lines match and this shows ${shown}. Search for something longer or give a path.]`, early && "[The search stopped early because it took too long. Give a path.]"].filter(Boolean);
+  const head = [kept && "[The user's rules keep you out of some files, so this left them out.]", shown < all && `[${all} lines match and this shows ${shown}${alone ? ", where it stands on its own" : ""}. Search for something longer${one ? "" : " or give a path"}.]`, early && "[The search stopped early because it took too long. Give a path.]"].filter(Boolean);
   if (!out.length) out.push("No line has that. This looks for plain text, so try a shorter piece of it.");
   return { all, text: [...head, ...out].join("\n") };
 }

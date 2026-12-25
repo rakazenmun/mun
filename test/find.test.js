@@ -115,3 +115,11 @@ test("a model on the user's own computer keeps the tools and whole files it had"
   assert.equal((await runTool({ id: "f1", name: "Fin", folder }, "read_file", { path: "one.txt" }, mine)).output.length, 30000);
   assert.ok((await runTool({ id: "f1", name: "Fin", folder }, "list_files", {}, mine)).output.includes("dist/app.js"));
 });
+
+test("a search in one file shows more of it, and a common word comes first where it stands on its own", async () => {
+  put("one.js", "let row;\n".repeat(50));
+  assert.equal((await run("search_files", { query: "row", path: "one.js" })).split("\n").length, 51);
+  put("word/a.js", "output(1);\n".repeat(70));
+  put("word/z.js", "function put(a) {}\nconst Put = 1;\n");
+  assert.equal(await run("search_files", { query: "put", path: "word" }), "[72 lines match and this shows 1, where it stands on its own. Search for something longer or give a path.]\nword/z.js\n1: function put(a) {}");
+});
