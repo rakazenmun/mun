@@ -609,6 +609,7 @@ export async function runTool(agent, name, input, ctx) {
     const spot = resolve(folder, input.path);
     await gate(ctx, spot, input.reason, "write", "write this file");
     const had = fs.existsSync(spot.full);
+    if (had && fs.statSync(spot.full).isDirectory()) throw new Error("That path is a folder. Add the file's name to the end of it.");
     const done = track(agent, "write_file", spot.show, spot.full, spot.show);
     put(spot, input.content);
     done();
