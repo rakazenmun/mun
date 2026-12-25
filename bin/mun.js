@@ -14,6 +14,11 @@ function broken(err) {
   process.exit(1);
 }
 
+process.on("unhandledRejection", (err) => {
+  console.error(err);
+  oops("Unhandled", err);
+});
+
 if (other()) {
   console.error("mun is already open. Close it first.");
   process.exit(1);
