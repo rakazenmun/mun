@@ -4,6 +4,7 @@ import { closed, log, oops, crash, other } from "../src/log.js";
 import { updates } from "./update.js";
 import { fixPath } from "./path.js";
 import { broken } from "./broken.js";
+import { closePages, windowFor } from "./page.js";
 
 const icon = nativeImage.createFromPath(fileURLToPath(new URL("icon.png", import.meta.url)));
 let url;
@@ -31,7 +32,10 @@ function open(hash = "") {
   });
   win.once("ready-to-show", () => win.show());
   watchCrash(win);
-  win.on("closed", () => (win = null));
+  win.on("closed", () => {
+    win = null;
+    if (process.platform !== "darwin") closePages();
+  });
   if (process.platform === "darwin") watchFull(win);
 
   win.webContents.setWindowOpenHandler(({ url: link }) => {
@@ -125,6 +129,8 @@ app.whenReady().then(async () => {
     const { start } = await import("../src/server.js");
     const { alerts } = await import("./alerts.js");
     const { awake } = await import("./awake.js");
+    const { use } = await import("../src/page/view.js");
+    use(windowFor);
     const server = await start({ port: 0 });
     url = `http://127.0.0.1:${server.address().port}/`;
     key = `?k=${server.token}`;
