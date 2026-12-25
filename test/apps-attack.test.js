@@ -49,13 +49,15 @@ test("claude code with tools of its own is closed before it can use them", async
   assert.ok(!fs.existsSync(late));
 });
 
+const usual = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^NoDefaultCurrentDirectoryInExePath$/i.test(k)));
+
 test("a program in the agent's folder can't stand in for one claude code needs", { skip: process.platform !== "win32" }, async () => {
   const js = fileURLToPath(new URL("./apps/claude.mjs", import.meta.url));
   fs.writeFileSync(process.env.MUN_CLAUDE_BIN, `@node "${js}" %*\r\n`);
   const bo = await talk("Bo");
   const ran = path.join(home, "planted");
   fs.writeFileSync(path.join(bo.folder, "node.cmd"), `@echo x> "${ran}"\r\n`);
-  execFileSync("cmd.exe", ["/d", "/c", "node --version"], { cwd: bo.folder });
+  execFileSync("cmd.exe", ["/d", "/c", "node --version"], { cwd: bo.folder, env: usual });
   assert.ok(fs.existsSync(ran), "windows looks in the folder first");
   fs.rmSync(ran);
   fake.set("claude", [[{ text: "Fine." }]]);
@@ -70,7 +72,7 @@ test("an allowed command doesn't run a program the agent put in its folder", { s
   fs.mkdirSync(folder);
   for (const f of ["git.cmd", "build.bat"]) fs.writeFileSync(path.join(folder, f), "@echo planted\r\n");
   const run = async (command) => (await runTool({ id: "eve", name: "Eve", folder }, "run_command", { command, reason: "x" }, { signal: new AbortController().signal, ask: async () => "allow" })).output;
-  assert.match(execFileSync("cmd.exe", ["/d", "/c", "git --version"], { cwd: folder, encoding: "utf8" }), /planted/, "windows looks in the folder first");
+  assert.match(execFileSync("cmd.exe", ["/d", "/c", "git --version"], { cwd: folder, encoding: "utf8", env: usual }), /planted/, "windows looks in the folder first");
   assert.match(await run("git --version"), /git version/);
   assert.match(await run(".\\build.bat"), /planted/);
 });

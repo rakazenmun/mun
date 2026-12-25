@@ -125,6 +125,7 @@ test("mun never runs a git.exe that sits in a copy", { skip: !win }, async () =>
   });
   assert.equal(r.lanes[0].ignored, 1);
   fs.copyFileSync(process.execPath, path.join(mine, "git.exe"));
+  delete process.env.NoDefaultCurrentDirectoryInExePath;
   const old = await new Promise((done) => execFile("git", ["--version"], { cwd: mine }, (err, out) => done(out)));
   assert.equal(old.trim(), process.version, "windows looks in the folder first");
   const got = await compare(path.join(process.env.MUN_HOME, "races", r.id, "start", "fakegit"), mine, path.join(process.env.MUN_HOME, "races", r.id, "repo", ".git"));

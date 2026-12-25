@@ -148,7 +148,7 @@ test("a URL server that needs sign-in opens the browser, then keeps and refreshe
     assert.equal(JSON.stringify(s).includes("tok-1"), false);
     const saved = JSON.parse(fs.readFileSync(path.join(home, "mcp-auth.json"), "utf8"));
     assert.equal(saved[s.id].tokens.access_token, "tok-1");
-    assert.equal(fs.statSync(path.join(home, "mcp-auth.json")).mode & 0o777, 0o600);
+    if (process.platform !== "win32") assert.equal(fs.statSync(path.join(home, "mcp-auth.json")).mode & 0o777, 0o600);
     web.expire();
     s = (await api("POST", `/api/mcp/${s.id}/retry`)).servers.find((s) => s.name === "Linear");
     assert.equal(s.status, "on");
