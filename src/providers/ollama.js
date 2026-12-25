@@ -420,6 +420,7 @@ export function ollama(secret, baseURL) {
       if (d.done) usage = d;
       if (told.done || d.done) break;
     }
+    if ((last || calls.length) && !usage.done && !told.done) throw Object.assign(new Error("Ollama's reply ended early"), { code: "dropped" });
     msg.content = told.text;
     const { held, shown } = told;
     if (held === null && using && shown < msg.content.length) {

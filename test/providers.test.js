@@ -265,3 +265,15 @@ test("the free test model fills every required field of the tool it picks", asyn
     for (const k of tool.params.required || []) assert.ok(k in calls[0].input, `${text}: ${tool.name} has no ${k}`);
   }
 });
+
+test("a local reply that ends before ollama says it's done isn't taken as whole", async () => {
+  const p = ollama("", mock.url);
+  const args = (history) => ({ model: "qwen3:8b", system: "s", history, tools: [], on: () => {} });
+  const history = [];
+  p.addUser(history, "count to ten");
+  mock.queue.fail.ollama = (body) => body.stream && { junk: '{"message":{"role":"assistant","content":"1, 2, 3"},"done":false}\n', type: "application/x-ndjson" };
+  const err = await p.step(args(history)).catch((e) => e);
+  mock.queue.fail.ollama = null;
+  assert.match(explain(err, { provider: "ollama", url: mock.url }, "qwen3:8b").line, /stopped partway through/);
+  assert.equal(history.length, 1);
+});
