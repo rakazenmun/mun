@@ -207,6 +207,16 @@ test("a double click makes one task", async () => {
   assert.equal(now.tasks.filter((t) => t.title === "Only once").length, 1);
 });
 
+test("a task keeps its place on the board when it changes", async () => {
+  const [a, b] = [await call("POST", "/api/tasks", { title: "First one" }), await call("POST", "/api/tasks", { title: "Second one" })];
+  await go("#/tasks");
+  await page.locator(".task", { hasText: "Second one" }).waitFor();
+  await call("PATCH", `/api/tasks/${a.id}`, { title: "First, renamed" });
+  await page.locator(".task", { hasText: "First, renamed" }).waitFor();
+  const seen = await page.locator(".task").evaluateAll((all) => all.map((x) => x.dataset.task));
+  assert.ok(seen.indexOf(a.id) < seen.indexOf(b.id));
+});
+
 test("the dashboard shows a message that went to every agent", async () => {
   mock.queue.anthropic.push([{ text: "Hi." }], [{ text: "Hi." }]);
   await call("POST", "/api/chat", { to: "everyone", text: "Say hi, all of you", all: true });

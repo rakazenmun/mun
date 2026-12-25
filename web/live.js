@@ -285,8 +285,10 @@ export function onEvent(p) {
     return;
   }
   if (p.op === "task" || p.op === "task-removed") {
-    app.tasks = app.tasks.filter((t) => t.id !== (p.task?.id || p.id));
-    if (p.task) app.tasks.push(p.task);
+    const at = app.tasks.findIndex((t) => t.id === (p.task?.id || p.id));
+    const now = p.task ? [p.task] : [];
+    if (at < 0) app.tasks.push(...now);
+    else app.tasks.splice(at, 1, ...now);
     if (app.view === "tasks") render();
     else side();
     return;
