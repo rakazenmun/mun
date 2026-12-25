@@ -85,6 +85,10 @@ for (const app of ["claudecode", "codex"]) {
     fake.wipe(f);
     fake.set(f, [[{ think: "I'll write it." }, { tool: "write_file", input: { path: "a.txt", content: "hi\n" } }], [{ text: "Wrote a.txt." }]]);
     await say(name, "write a.txt");
+    const r = await ask();
+    assert.deepEqual([r.kind, r.detail], ["guide", "Always use tabs."]);
+    assert.equal(heard(app).length, 0);
+    await answer(r, "once");
     const a = await idle(id, 3);
     assert.equal(fs.readFileSync(path.join(agent.folder, "a.txt"), "utf8"), "hi\n");
     assert.ok(a.events.some((e) => e.type === "thinking" && e.text === "I'll write it." && e.end));
@@ -92,7 +96,8 @@ for (const app of ["claudecode", "codex"]) {
     assert.deepEqual((await mail(name)).at(-1), ["user", "Wrote a.txt."]);
     assert.ok(a.spend.total.input > 0 && a.spend.total.cached > 0 && a.spend.total.output > 0);
     assert.equal(a.spend.total.cost, 0);
-    assert.match(heard(app)[0], /user to you: write a\.txt/);
+    assert.match(heard(app)[0], /> Always use tabs\.[\s\S]*user to you: write a\.txt/);
+    assert.doesNotMatch(JSON.stringify(fake.log(f).filter((x) => !x.heard)), /Always use tabs/);
   });
 
   test(`${app}: works until a test passes, in the same session`, async () => {
@@ -116,7 +121,7 @@ for (const app of ["claudecode", "codex"]) {
     await idle(id, n + 1);
     assert.equal((await mail(name)).at(-1)[1], "Second.");
     assert.equal(fake.log(f).filter((x) => x.args || x.opened).length, 0);
-    assert.doesNotMatch(heard(app)[0], /write a\.txt/);
+    assert.doesNotMatch(heard(app)[0], /write a\.txt|Always use tabs/);
   });
 
   test(`${app}: a new rule reaches a session that's already open, and stops its calls`, async () => {
@@ -287,7 +292,7 @@ test("claude code runs with its own tools, hooks, connectors and folder settings
   assert.equal(s.env.mun, undefined);
   assert.match(s.env.skip, /127\.0\.0\.1/);
   assert.equal(s.stranger, 401);
-  assert.match(s.system, /through Claude Code[\s\S]*Always use tabs/);
+  assert.match(s.system, /through Claude Code/);
   assert.ok(s.tools.includes("write_file") && s.tools.includes("send_message"));
 });
 
@@ -401,6 +406,7 @@ test("Claude Code and Codex can race, and both sessions close when it ends", asy
   fake.set("claude", [[{ tool: "write_file", input: { path: "a.txt", content: "clo\n" } }], [{ text: "Clo is done." }]]);
   fake.set("codex", [[{ tool: "write_file", input: { path: path.join(work, "a.txt"), content: "cody\n" } }], [{ tool: "write_file", input: { path: "a.txt", content: "cody\n" } }], [{ text: "Cody is done." }]]);
   const { id } = await api("POST", "/api/races", { job: "Write a.txt", ids, folder: work });
+  await answer(await ask(), "once");
   const r = await until(async () => {
     const x = (await api("GET", "/api/state")).races.find((x) => x.id === id);
     return x.lanes.every((l) => l.state === "done" && l.count === 1) && x;
@@ -409,7 +415,8 @@ test("Claude Code and Codex can race, and both sessions close when it ends", asy
   assert.ok(!fs.existsSync(path.join(work, "a.txt")));
   const opened = fake.log("claude").find((x) => x.args);
   assert.equal(opened.cwd, fs.realpathSync(r.lanes[0].folder));
-  assert.match(opened.system, /Always use tabs/);
+  for (const app of ["claudecode", "codex"]) assert.match(heard(app).join(), /> Always use tabs/);
+  assert.doesNotMatch(opened.system, /Always use tabs/);
   assert.ok(!opened.system.includes(work) && !opened.tools.includes("make_agent"));
   await api("POST", `/api/races/${id}/1/keep`);
   assert.equal(fs.readFileSync(path.join(work, "a.txt"), "utf8"), "cody\n");
