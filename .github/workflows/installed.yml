@@ -1,0 +1,99 @@
+name: installed
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to install, like v0.2.5. Leave empty to build main.
+        required: false
+      all:
+        description: Run every click test in the installed app too.
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installed-${{ github.ref }}-${{ inputs.tag }}
+  cancel-in-progress: true
+
+jobs:
+  walk:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            make: --mac dmg --arm64
+            file: mun-*-mac-arm64.dmg
+          - os: windows-latest
+            make: --win nsis --x64
+            file: mun-*-win-x64.exe
+          - os: ubuntu-latest
+            make: --linux deb --x64
+            file: mun-*-linux-*.deb
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    env:
+      MUN_E2E_SHOTS: ${{ github.workspace }}/e2e-shots
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: git config --global user.name ci && git config --global user.email ci@localhost
+      - name: Get the app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+          FILE: ${{ matrix.file }}
+        run: |
+          mkdir got
+          if [ -n "$TAG" ]; then
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$FILE" --dir got
+          else
+            npx electron-builder ${{ matrix.make }} --publish never
+            cp dist/$FILE got/
+          fi
+          ls -la got
+      - name: Install the dmg
+        if: runner.os == 'macOS'
+        run: |
+          mnt=$(hdiutil attach got/*.dmg -nobrowse -readonly | awk -F'\t' '/\/Volumes\//{print $NF}')
+          ditto "$mnt/mun.app" /Applications/mun.app
+          hdiutil detach "$mnt"
+          echo "MUN_APP=/Applications/mun.app/Contents/MacOS/mun" >> "$GITHUB_ENV"
+      - name: Install the exe
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process (Get-ChildItem got\*.exe).FullName -ArgumentList "/S", "/currentuser" -Wait
+          $app = Join-Path $env:LOCALAPPDATA "Programs\mun\mun.exe"
+          if (!(Test-Path $app)) { throw "no mun.exe at $app" }
+          "MUN_APP=$app" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Install the deb
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y ./got/*.deb
+          for n in 32 48 64 128 256 512; do test -f /usr/share/icons/hicolor/${n}x$n/apps/mun.png; done
+          echo "MUN_APP=/opt/mun/mun" >> "$GITHUB_ENV"
+      - name: Go through it like a new person
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1440x900x24"' || '' }} npm run test:walk
+      - name: Every click test
+        if: always() && inputs.all && env.MUN_APP
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1440x900x24"' || '' }} npm run test:app
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installed-${{ runner.os }}
+          path: e2e-shots
+          if-no-files-found: ignore
