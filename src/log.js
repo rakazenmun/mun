@@ -46,7 +46,7 @@ function places(stack) {
     const own = base && /^[\w.@/+-]+:\d+(?::\d+)?/.exec(at.slice(at.indexOf(base) + base.length));
     if (own) return [own[0]];
     if (/\/plugins\/[\w-]+\//.test(at)) return ["a plugin"];
-    const page = /https?:\/\/(?:127\.0\.0\.1|localhost):\d+\/([\w-]+\.js)(:\d+(?::\d+)?)/.exec(at);
+    const page = /https?:\/\/(?:127\.0\.0\.1|localhost):\d+\/((?:[\w-]+\/)*[\w-]+\.js)(:\d+(?::\d+)?)/.exec(at);
     return page && fs.existsSync(path.join(root, "web", page[1])) ? [`web/${page[1]}${page[2]}`] : [];
   }).slice(0, 5);
 }

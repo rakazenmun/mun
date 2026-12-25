@@ -142,6 +142,7 @@ test("mun's own errors keep their place in the code and nothing a page or file s
   assert.match(bad(() => "x" in "Philippa's biopsy"), /^TypeError, at test\/report/);
   assert.match(bad(() => fs.readFileSync(path.join(folder, "biopsy.txt"))), /^Error ENOENT open, at test\/report/);
   assert.match(bad(() => fs.readFileSync(path.join(home, "gone.json"))), /^Error ENOENT open gone\.json, at/);
+  assert.equal(tell({ name: "TypeError", message: "x", stack: "at http://localhost:4747/pages/race.js:1:2\nat http://localhost:4747/pages/biopsy.js:1:2" }), "TypeError, at web/pages/race.js:1:2");
   assert.equal(tell("Philippa"), "Error");
   assert.equal(tell({ name: "Philippa biopsy", message: "x", stack: "at https://evil.example/biopsy.js:1:2\nat http://localhost:1/biopsy.js:1:2" }), "Error");
 });
