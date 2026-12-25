@@ -72,7 +72,7 @@ const { start } = await import(pathToFileURL(path.join(app, "src", "server.js"))
 const server = await start({ port: 0 });
 
 async function api(method, p, data) {
-  const res = await fetch(`http://localhost:${server.address().port}${p}`, { method, headers: { "x-mun-token": server.token, "content-type": "application/json" }, body: data ? JSON.stringify(data) : undefined });
+  const res = await fetch(`http://localhost:${server.address().port}${p}`, { method, headers: { "x-mun-token": server.token, "content-type": "application/json", connection: "close" }, body: data ? JSON.stringify(data) : undefined });
   const body = await res.json();
   if (body?.error) throw new Error(`${method} ${p}: ${body.error}`);
   return body;
