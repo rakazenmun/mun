@@ -8,13 +8,14 @@ import { listen } from "./report.js";
 import { accessHtml, needsHtml, shelfHtml } from "./shelf.js";
 import { bringHtml, pickRow, picksOf, broughtText } from "./bring.js";
 import { app, projectName, here, names, cloud, short, agentById, api, goalOf, token, raceNow, PAGE, inHere } from "./state.js";
-import { esc, left, doing, words, allControls, aria, pill, spentLine, controls, keyName, keyLinks, gbs, $, total, money, md, nick, tint, bubble, filesOf, ruleText, ago, many, signs, span, thinks, isFree, planned, spentText, kilo, found, plain, src, since, long } from "./text.js";
+import { esc, left, doing, words, allControls, aria, pill, spentLine, controls, keyName, keyLinks, total, money, md, nick, tint, bubble, filesOf, ruleText, $, ago, many, signs, span, thinks, isFree, planned, spentText, kilo, found, gbs, plain, src, since, long } from "./text.js";
 import { main, atEnd, scrollEnd, sheet, toast, drawSoon, say, later } from "./draw.js";
 import { focusPage, keep, focusTop, hold, giveBack, typing, tab } from "./focus.js";
 import { openSheet, showRequest, closeSheet, showErr, label, copy } from "./sheet.js";
 import { setting, boxBar, reportBtn, boxHtml } from "./box.js";
 import { screenCtl, shown, screenState, screenNote, paintScreen, retryScreen, leaveFull } from "./screen.js";
-import { fit, clip, tray, ment, showMention, pickMention, hideMention, attach } from "./composer.js";
+import { clip, fit, tray, ment, showMention, pickMention, hideMention, attach } from "./composer.js";
+import { demoOffer, granite, setup, paintDemo, fillStarter, loading } from "./demo.js";
 
 const LOGS = 3000;
 
@@ -76,51 +77,6 @@ function agentsPage() {
         ${app.teams.length ? `<div class="grid teams">${app.teams.map((t) => `<button class="card team" data-act="team" data-id="${esc(t.id)}"><div class="top"><b>${esc(t.name)}</b><span class="muted">${t.agents.length} agents</span></div><div class="meta">${esc(t.about)}</div><div class="last">${t.agents.map((a) => esc(a.name)).join(", ")}</div></button>`).join("")}</div>` : ""}`}
     ${app.templates.length ? `<section class="group saved"><div class="group-head"><h2>Templates</h2></div><div class="list">${app.templates.map((t) => `<div class="row"><div class="grow"><b>${esc(t.name)}</b> <span class="muted mono">${esc(t.model)}</span>${t.full ? ` <span class="tag danger">Full access</span>` : ""}<div class="muted">${esc(t.role || "No role")}${t.folder ? ` · ${esc(short(t.folder))}` : ""}</div></div><button class="btn small" data-act="use-tpl" data-id="${t.id}" ${aria(`Use ${t.name}`)}>Use</button><button class="btn small red" data-act="del-tpl" data-id="${t.id}" ${aria(`Remove ${t.name}`)}>Remove</button></div>`).join("")}</div></section>` : ""}
   </div>`;
-}
-
-function demoOffer() {
-  const g = granite();
-  return `<div class="demo"><span class="muted">No key? Try two agents on a free model that runs on this computer.${g ? ` It downloads about ${gbs(g.size + setup())} first.` : ""}</span><button type="button" class="btn" data-act="demo">Try Without a Key</button></div>`;
-}
-
-// demo team
-const starter = () => (app.python ? `Coder, write hello.py that prints today's date, then run it with ${app.python}.` : "Coder, make a page called hello.html with a button that counts how many times I click it.");
-const loading = () => app.demo?.status === "downloading" && app.demo.project === app.project;
-
-function demoHtml() {
-  const d = app.demo;
-  if (!d || d.project !== app.project) return "";
-  if (d.status === "failed") return `<div class="banner"><span class="bad">${esc(d.error || "The download stopped.")}</span><button class="btn small" data-act="demo-retry">Try Again</button></div>`;
-  const l = app.local;
-  const p = app.pulls[`local ${d.model}`];
-  let line = "Getting the demo team's model ready…";
-  let done = 0;
-  let total = 0;
-  if (["downloading", "unpacking", "starting"].includes(l.status)) {
-    line = { downloading: "Getting Ollama…", unpacking: "Unpacking Ollama…", starting: "Starting Ollama…" }[l.status];
-    if (l.status === "downloading") [done, total] = [l.done, l.total];
-    if (l.lost) line = "Can't reach the download. Trying again…";
-  } else if (p?.total > 1e6) {
-    line = `Downloading ${app.settings.models.find((m) => m.tag === d.model)?.name || d.model}…`;
-    [done, total] = [p.done, p.total];
-  }
-  const bar = `<div class="meter"><span style="width:${total ? Math.round((done / total) * 100) : 0}%"></span></div>`;
-  const next = l.status === "downloading" && !l.lost && granite() ? ` Then ${granite().name}, ${gbs(granite().size)}.` : "";
-  return `<div class="banner calm demo-wait"><div class="grow">${bar}<span class="muted">${esc(line)}${total ? ` ${gbs(done)} of ${gbs(total)}.` : ""}${next} You can send the message below once it's done.</span></div></div>`;
-}
-
-function fillStarter() {
-  const box = app.view === "chat" && (app.starter === app.project || loading()) && $('form[data-form="post"] textarea', main);
-  if (!box || box.value) return;
-  box.value = starter();
-  fit(box);
-}
-
-function paintDemo() {
-  const box = document.getElementById("demo");
-  if (!box) return;
-  box.innerHTML = demoHtml();
-  $('form[data-form="post"] .send', main).disabled = loading();
 }
 
 // projects
@@ -1707,10 +1663,6 @@ async function loadOllama(id) {
     box.innerHTML = `<div class="row"><span class="grow">${esc(err.message)}</span></div>`;
   }
 }
-
-// local models
-const granite = () => app.settings.models.find((m) => m.name === "Granite");
-const setup = () => (app.local.installed || app.local.status === "outside" ? 0 : app.local.size);
 
 function runtimeHtml() {
   const l = app.local;
