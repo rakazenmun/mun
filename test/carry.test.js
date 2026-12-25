@@ -136,3 +136,16 @@ test("a message sent right after a failed one can still be edited, and so can th
   assert.match(last, /one[\s\S]*user to you: 2$/);
   assert.doesNotMatch(last, /two|three|3/);
 });
+
+test("a message the agent never read can be edited", async () => {
+  const { id, ids: [a] } = await team("Jan");
+  const r = agents.get(a);
+  await api("POST", `/api/agents/${a}/pause`);
+  await post(id, "Jan", "read this");
+  await post(id, "Jan", "and tihs");
+  mock.queue.by.Jan = [say("Done.")];
+  assert.deepEqual(await api("POST", `/api/agents/${a}/rewind`, { n: r.events.find((e) => e.text === "and tihs").n, text: "and this" }), {});
+  await until(async () => (await chat(id)).includes("Jan>user: Done."));
+  assert.match(asked(), /read this[\s\S]*and this/);
+  assert.doesNotMatch(asked(), /tihs/);
+});
