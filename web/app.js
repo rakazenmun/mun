@@ -1,7 +1,7 @@
 import { md as mark, shade, mentionAt, mentionList, putMention } from "./md.js";
 import { makeGif } from "./reel.js";
 import { asking, openAsk, closeAsk, focusAsk, bare } from "./ask.js";
-import { askLine, askHtml, freeLine, unhide } from "./asks.js";
+import { askLine, askHtml, freeLine, guideNotes, unhide } from "./asks.js";
 import { scoresHtml, shortScore, find as scoreOf } from "./scores.js";
 import * as lines from "./lines.js";
 import { testOn, goalButton, goalLine, testNote, goalEvent, goalBox, goalNote } from "./goal.js";
@@ -412,6 +412,26 @@ function rulesHtml(rules, id = app.live?.id) {
   return rules.map((r, i) => `<div class="rule"><div class="what"><div class="kind">${kinds[r.kind] || "Tool"}${r.act ? ` · ${r.act}` : ""}</div><button class="mono val" data-act="expand" aria-expanded="false" title="${esc(short(r.target))}">${esc(short(r.target))}</button></div><button class="link" data-act="drop-rule" data-id="${id}" data-i="${i}" ${aria(`Remove ${short(r.target)}`)}>Remove</button></div>`).join("");
 }
 
+// project notes
+const guideWords = { yes: "Agents follow it", no: "Not used", new: "Asks you first" };
+
+function guideRows({ at, off, files }, drop) {
+  if (off) return `<div class="muted">Off. Agents don't get this project's notes.</div>`;
+  if (!files.length) return `<div class="muted">No AGENTS.md or CLAUDE.md here yet.</div>`;
+  return files.map((f) => `<div class="rule"><div class="what"><div class="kind">${guideWords[f.state]}</div><button class="mono val" data-act="expand" aria-expanded="false" title="${esc(f.path)}">${esc(f.path)}</button></div>${drop ? `<button class="link" data-act="guide-drop" data-dir="${esc(at)}" data-path="${esc(f.path)}" ${aria(`Remove ${f.path}`)}>Remove</button>` : ""}</div>`).join("");
+}
+
+const guideSwitch = (g) => `<button class="link" data-act="guide-turn" data-dir="${esc(g.at)}" data-off="${g.off ? "" : 1}" aria-label="Turn ${g.off ? "On" : "Off"} project notes">Turn ${g.off ? "On" : "Off"}</button>`;
+
+function showGuide(g) {
+  const box = document.getElementById("guide");
+  if (!box) return;
+  box.hidden = !g.off && !g.files.length;
+  box.innerHTML = `<h3 aria-level="2">Project notes${guideSwitch(g)}</h3>${guideRows(g)}`;
+}
+
+const loadGuide = (id) => api("GET", `/api/agents/${id}/guide`).then((g) => app.live?.id === id && showGuide(g));
+
 // rules
 const ruleIcons = {
   go: `<path d="M11 2.5L4.5 11.5H9.5L9 17.5L15.5 8.5H10.5z"/>`,
@@ -525,14 +545,16 @@ function rulesPage() {
     <div class="tools"><button class="btn blue" data-act="add-rule">Add Rule</button></div></div>
     <div class="list" id="said-list"></div>
     <section class="group allowed"><div class="group-head"><h2>Allowed always</h2></div><div class="muted">Exact things you pressed Allow Always on. mun doesn't ask about these again.</div><div class="grid" id="allowed"><span class="muted">Loading…</span></div></section>
+    <section class="group allowed"><div class="group-head"><h2>Project notes</h2></div><div class="muted">AGENTS.md or CLAUDE.md files you answered for. Remove one and mun asks again.</div><div class="grid" id="guides"><span class="muted">Loading…</span></div></section>
   </div>`;
 }
 
 async function loadRules() {
-  const { rules, allowed } = await api("GET", "/api/rules");
+  const { rules, allowed, guide } = await api("GET", "/api/rules");
   app.rules = rules;
   if (app.view !== "rules") return;
   document.getElementById("said-list").innerHTML = rules.length ? rules.map(ruleRow).join("") : `<div class="row muted">No rules yet. Tell an agent something like "never touch the main branch", or add one here.</div>`;
+  document.getElementById("guides").innerHTML = guide.length ? guide.map((g) => `<div class="card"><div class="top"><b class="mono path">${esc(short(g.at))}</b>${guideSwitch(g)}</div>${guideRows(g, true)}</div>`).join("") : `<span class="muted">Nothing yet.</span>`;
   const list = app.agents.filter((a) => a.full || allowed[a.id]?.length);
   document.getElementById("allowed").innerHTML = list.length ? list.map((a) => `<div class="card"><div class="top"><b>${esc(a.name)}</b>${app.projects.length > 1 ? `<span class="muted">${esc(app.projects.find((p) => p.id === (a.project || "main"))?.name || "")}</span>` : ""}</div>${a.full ? `<div class="muted">Everything. This agent has full access.</div>` : rulesHtml(allowed[a.id], a.id)}</div>`).join("") : `<span class="muted">Nothing yet.</span>`;
 }
@@ -900,6 +922,7 @@ function livePage(id) {
         <div class="box"><h3 aria-level="2">Triggers<span><button class="link" data-act="add-hook" aria-label="Webhook trigger">Webhook</button> · <button class="link" data-act="add-trigger" aria-label="GitHub trigger">GitHub</button></span></h3><div id="triggers"></div></div>
         <div class="box"><h3 aria-level="2">Memory</h3><div id="notes"></div><form class="note-add" data-form="note"><input name="note" placeholder="Add a note" aria-label="Note" autocomplete="off"><button class="btn small" aria-label="Add note">Add</button></form></div>
         <div class="box"><h3 aria-level="2">Rules<a class="link" href="#/rules" aria-label="See All rules">See All</a></h3><div id="said">${saidHtml(a.id)}</div></div>
+        <div class="box" id="guide" hidden></div>
         <div class="box"><h3 aria-level="2">Allowed always</h3>${a.full ? `<div class="muted">Everything. This agent has full access.</div>` : `<div id="rules"></div>`}</div>
         <div id="plug-panels"></div>
       </div>
@@ -929,6 +952,7 @@ async function loadLive(id) {
   const rules = document.getElementById("rules");
   if (rules) rules.innerHTML = rulesHtml(data.rules);
   document.getElementById("notes").innerHTML = notesHtml(data.notes);
+  showGuide(data.guide);
   document.getElementById("schedules").innerHTML = schedulesHtml(data.schedules);
   document.getElementById("triggers").innerHTML = triggersHtml(data.triggers);
   if (data.agent.git) loadGit(id).then(() => checkPr(id));
@@ -2925,6 +2949,16 @@ function showRequest() {
     <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny">Not Yet</button><button class="btn blue" data-act="answer" data-c="once">Go Ahead</button></div>`, { click: pickAsk, keydown: askKey }, !inText());
     return;
   }
+  if (r.guide) {
+    const text = r.guide.lines ? r.guide.lines.map((l) => `<div class="${{ "+": "add", "-": "del" }[l.t] || ""}">${esc(l.text) || "&nbsp;"}</div>`).join("") : esc(r.detail);
+    openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} ${esc(askLine(r))}</h2><p>The file is part of the project, and anyone who can change the project can write in it. Read it first.</p>
+    <dl><dt>Project</dt><dd class="mono">${esc(r.guide.at)}</dd></dl>
+    ${guideNotes(r).map((l) => `<div class="warn">${esc(l)}</div>`).join("")}
+    <div class="guide mono" tabindex="0" role="region" aria-label="${esc(r.target)}">${text}</div>
+    <div class="muted">If you allow it, every agent in this project gets this text and works by it. It can't give them access or skip an ask. mun asks again when the file changes.</div>
+    <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="off">Turn Off Here</button><button class="btn" data-act="answer" data-c="deny">Don't Use</button><button class="btn blue" data-act="answer" data-c="once">Allow</button></div>`, { click: pickAsk, keydown: askKey }, !inText());
+    return;
+  }
   const what = { web: "Website", command: "Command", path: "Path", open: "Sites", helper: "Covers", mcp: "Tool", text: "Tool" }[r.kind] || "What";
   openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} ${esc(askLine(r))}</h2><p>${r.test ? `Your test runs the code ${esc(r.agent)} just wrote.` : "It's paused until you answer."}</p>
   <dl><dt>${what}</dt><dd class="mono">${esc(r.target)}</dd>${r.kind === "web" && r.detail ? `<dt>URL</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${["mcp", "text"].includes(r.kind) ? `<dt>Input</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${r.kind === "open" ? `<dt>Links</dt><dd class="mono">${r.detail.split("\n").map(esc).join("<br>")}</dd>` : ""}${r.test ? "" : `<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd>`}${r.rule ? `<dt>Your rule</dt><dd>Ask first: ${ruleText(r.rule)}</dd>` : ""}<dt>Agent</dt><dd>${esc(r.agent)}${r.race ? ", in the race" : ""}</dd></dl>
@@ -3341,6 +3375,11 @@ function onEvent(p) {
   }
   if (p.op === "schedules") {
     if (app.live?.id === p.agentId) document.getElementById("schedules").innerHTML = schedulesHtml(p.schedules);
+    return;
+  }
+  if (p.op === "guide") {
+    if (app.live) loadGuide(app.live.id).catch(() => {});
+    if (app.view === "rules") loadRules().catch(() => {});
     return;
   }
   if (p.op === "memory") {
@@ -3818,7 +3857,9 @@ document.addEventListener("click", async (ev) => {
       await api("DELETE", `/api/agents/${app.live.id}/schedules/${el.dataset.id}`);
     } else if (act === "forget") {
       await api("DELETE", `/api/agents/${app.live.id}/memory/${el.dataset.i}`);
-    } else if (act === "drop-rule") {
+    } else if (act === "guide-turn") await api("PATCH", "/api/guide", { at: el.dataset.dir, off: !!el.dataset.off });
+    else if (act === "guide-drop") await api("DELETE", "/api/guide", { at: el.dataset.dir, path: el.dataset.path });
+    else if (act === "drop-rule") {
       const d = await api("DELETE", `/api/agents/${id}/rules/${el.dataset.i}`);
       const box = document.getElementById("rules");
       box ? (box.innerHTML = rulesHtml(d.rules)) : await loadRules();

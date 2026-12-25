@@ -706,6 +706,10 @@ mun-lines { display: block; container-type: inline-size; }
 .fix .tag { flex: none; }
 .fix-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; }
 .sheet:has(.pr) { width: min(620px, 94vw); }
+.sheet:has(.guide) { width: min(620px, 94vw); }
+.guide { background: var(--panel); border-radius: calc(10px * var(--round)); padding: 10px 14px; max-height: 44vh; overflow: auto; margin: 10px 0; font-size: calc(12.5px * var(--text)); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.guide .add { background: color-mix(in srgb, var(--green) 16%, transparent); }
+.guide .del { background: color-mix(in srgb, var(--red) 16%, transparent); text-decoration: line-through; }
 .pr h4 { margin: 16px 0 5px; font-size: calc(12.5px * var(--text)); font-weight: 500; color: var(--ink2); }
 .pr textarea { resize: vertical; }
 .pr select { width: auto; max-width: 100%; }
@@ -857,6 +861,7 @@ div.cf:hover .mono { text-decoration: none; }
 .allowed { margin-top: 26px; }
 .allowed .grid { margin-top: 10px; }
 .allowed .rule { padding: 7px 0; }
+.allowed .top .link { flex: none; }
 .said { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 9px; padding: 7px 0; font-size: calc(12.5px * var(--text)); overflow-wrap: anywhere; }
 .said + .said { border-top: var(--border-w) solid var(--line); }
 .said .kind { font-size: calc(11px * var(--text)); color: var(--ink2); }
