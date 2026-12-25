@@ -4,32 +4,31 @@ import * as store from "./store.js";
 import * as broker from "./broker.js";
 import * as asks from "./asks.js";
 import { send, clean } from "./bus.js";
-import { asks as asksItself, hasLong, pack, runTool, tools } from "./tools.js";
+import { hasLong, pack, runTool, tools } from "./tools.js";
 import * as rules from "./rules.js";
 import { provider } from "./providers/index.js";
 import * as plugins from "./plugins.js";
 import { explain, disk } from "./errors.js";
 import { free } from "./prices.js";
-import * as mcp from "./mcp.js";
 import { adopt } from "./switch.js";
 import { refused, oopsModel } from "./log.js";
 import { words } from "./hide.js";
 import { safe, keep, past } from "./agent/disk.js";
-import { lead, pid, members, addEvent, log, updateEvent, setStatus, payer, saveHistory, isLocal, due, gone, runners, saveInbox, onWake } from "./agent/runners.js";
+import { setStatus, addEvent, payer, saveHistory, isLocal, updateEvent, log, pid, members, due, gone, runners, saveInbox, onWake } from "./agent/runners.js";
 import { over, block, blank, sizes, helper, count, bill, turn } from "./agent/spend.js";
 import { held, hold } from "./agent/limits.js";
 import { nearby } from "./agent/guide.js";
 import { trail, take, deliver } from "./agent/inbox.js";
 import { warn } from "./agent/router.js";
-import { who, taken, post } from "./agent/chat.js";
-import { board, addTask, changeTask } from "./agent/tasks.js";
+import { who, post } from "./agent/chat.js";
 import { memoryTool } from "./agent/memory.js";
 import { systemPrompt, toolsFor } from "./agent/prompt.js";
 import { cold, shorten, pays, tidy, small, bulk, lighten, MOST_AT_ONCE, trim, prune, mine } from "./agent/trim.js";
 import { compact, LONG, KEEP } from "./agent/compact.js";
 import { halt } from "./agent/pause.js";
-import { create, wipe, stop } from "./agent/edit.js";
+import { wipe, stop } from "./agent/edit.js";
 import { saves, snap } from "./agent/branch.js";
+import { stopped, because, denied, ruleTool, looks, first, mcpTool, helperTool, planTool, taskTool, quietly } from "./agent/tools.js";
 
 export { get, crew, summary, all, addEvent, updateEvent, log, wake } from "./agent/runners.js";
 export { projectSpent, unblock } from "./agent/spend.js";
@@ -52,101 +51,6 @@ const MAX_SAME = 5;
 const AGAIN = (process.env.MUN_RETRY_SECONDS || "5,20,60").split(",").map(Number);
 const OFFLINE = Number(process.env.MUN_OFFLINE_SECONDS || 60) * 1000;
 const NIGHT = Number(process.env.MUN_OFFLINE_HOURS || 12) * 36e5;
-
-// mcp
-async function mcpTool(r, call, ctx) {
-  const t = mcp.toolsFor(r.data.mcp).find((t) => t.name === call.name);
-  if (!t) throw new Error(`${call.name} isn't available. Its MCP server may be off.`);
-  const res = await ctx.ask({ kind: "mcp", target: `${t.mcp.server} · ${t.mcp.tool}`, reason: "", detail: JSON.stringify(call.input) });
-  if (res !== "allow") throw new Error(`The user denied ${t.mcp.tool}.`);
-  return { output: await mcp.call(t.mcp.id, t.mcp.tool, call.input, ctx.signal), label: `${t.mcp.server} · ${t.mcp.tool}` };
-}
-
-// helpers
-const MOST = 8;
-
-async function helperTool(r, input, ctx) {
-  const name = String(input.name || "").trim();
-  for (const k of ["name", "role", "job"]) if (!String(input[k] || "").trim()) throw new Error(`make_agent needs '${k}' as text.`);
-  if (lead(pid(r)) !== r) throw new Error("Only the lead can make helper agents.");
-  if (members(pid(r)).length >= MOST) throw new Error(`This project already has ${MOST} agents. Give the job to one of them with send_message.`);
-  const old = members(pid(r)).find((x) => x !== r && x.data.name === who(name, pid(r)));
-  if (old) throw new Error(`${old.data.name} is already here. Give it the job with send_message, to '${old.data.name}'. Only pick a new name if the user asked for another agent.`);
-  if (taken(name, pid(r))) throw new Error(`The name '${name}' is taken.`);
-  const res = await ctx.ask({ kind: "helper", target: "new agents", reason: input.role, detail: name });
-  if (res !== "allow") throw new Error("The user said no to a new agent.");
-  const a = create({ name, keyId: r.data.keyId, model: r.data.model, think: r.data.think, cap: r.data.cap, role: `${input.role}\n${r.data.name} made you for a job. Message ${r.data.name} when it's done.`, project: pid(r) });
-  rules.pass(r.data.id, a.id);
-  post({ from: r.data.name, to: a.name, text: input.job, hop: r.hop + 1, project: pid(r), trail: trail(r, a.name) });
-  return { output: `Made ${a.name} and sent it the job. It messages you when it's done.`, label: a.name };
-}
-
-// rules
-function ruleTool(r, call) {
-  const done = (output, isError) => ({ id: call.id, name: call.name, output, isError });
-  try {
-    if (!r.said) throw new Error("Only offer a rule right after the user tells you something themselves, once for each message.");
-    const o = rules.offer(r.data.id, call.input || {}, r.said);
-    r.said = "";
-    addEvent(r, { type: "rule", offer: o.id });
-    log(r, { kind: "note", text: `Offered a rule: ${o.text}` });
-    return done("The user has the card now. It isn't a rule until they add it, so don't tell them it's set.");
-  } catch (err) {
-    addEvent(r, { type: "tool", name: call.name, label: "", status: "failed", output: err.message });
-    return done(err.message, true);
-  }
-}
-
-function stopped(r, call, rule) {
-  const text = `The user's rule stops this: ${rule.text}\nThe user decided this, so don't look for a way around it.`;
-  addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || "", status: "denied", output: "One of your rules stops this.", rule: rule.text });
-  log(r, { kind: "tool", tool: call.name, target: "", status: "denied", output: `Stopped by a rule: ${rule.text}` });
-  return { id: call.id, name: call.name, output: text, isError: true };
-}
-
-const doing = { run_command: "run a command", write_file: "write a file", edit_file: "edit a file", delete_file: "delete a file", computer: "type on its screen" };
-
-async function first(r, { name, input }, rule, ctx) {
-  ctx.rule = rule.text;
-  if (asksItself(r.data, name, input)) return;
-  const target = input.command || input.path || (name === "computer" ? input.text : JSON.stringify(input));
-  if ((await ctx.ask({ kind: "rule", target, reason: input.reason, detail: doing[name] || `use ${name}` })) !== "allow") throw new Error("The user said no to this.");
-}
-
-// denials
-const because = (text, why) => (why ? `${text}\nTheir reason: ${why}` : text);
-const denied = (text, why) => because(`${text} The user decided this, not you.`, why);
-
-// plan
-const quietly = new Set(["show_plan", "remember", "forget", "list_tasks", "add_task", "update_task"]);
-const looks = new Set(["show_plan", "list_files", "read_file", "search_files", "fetch_url", "web_search", "remember", "forget", "list_tasks"]);
-
-async function planTool(r, input, tool) {
-  const plan = String(input.plan || "").trim();
-  if (!plan) throw new Error("Write the plan first.");
-  tool.status = "waiting";
-  tool.ask = "plan";
-  updateEvent(r, tool, false);
-  setStatus(r, "waiting");
-  const req = { kind: "plan", target: plan.split("\n")[0].slice(0, 120), detail: plan };
-  const { choice, why } = await broker.ask(r.data, req);
-  log(r, { ...asks.entry(req), n: tool.n, answer: asks.verdict(req, choice, r.abort?.signal.aborted), ...(why && { why }) });
-  setStatus(r, "working");
-  r.planned = choice === "once";
-  tool.why = why;
-  const n = plan.split("\n").filter((l) => l.trim()).length;
-  return { output: r.planned ? "The user said go ahead. Follow the plan." : why ? `${because("The user said not yet. Don't start.", why)}\nChange the plan to fit and show it again.` : "The user said not yet. Don't start. Ask them what to change.", label: `${n} step${n === 1 ? "" : "s"}`, note: r.planned ? "approved" : "not yet" };
-}
-
-function taskTool(r, name, input) {
-  if (name === "list_tasks") return { output: board(pid(r)), label: "board" };
-  if (name === "add_task") {
-    const t = addTask({ title: input.title, notes: input.notes, to: input.to, by: r.data.name, hop: r.hop + 1, project: pid(r) });
-    return { output: `Added task #${t.id}${t.to ? ` for ${t.to}` : ""}.`, label: `#${t.id} ${t.title}`, note: t.to ? `for ${t.to}` : "" };
-  }
-  const t = changeTask(input.id, { status: input.status }, r.data.name, r.hop + 1);
-  return { output: `Task #${t.id} is now ${t.status}.`, label: `#${t.id} ${t.title}`, note: t.status };
-}
 
 // run
 // a new message or key ends the wait early
