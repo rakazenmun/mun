@@ -4,6 +4,7 @@ import { lines, meter, whole } from "./most.js";
 
 const caps = new Map();
 const ctxs = new Map();
+const tight = new Map();
 const sizes = new Map();
 const gates = new Map();
 const pinned = new Map();
@@ -212,6 +213,7 @@ export const need = (size, ctx, kv) => (kv ? size + kv * ctx + 3e8 : size * (1 +
 
 // context sizes come in a few steps because ollama reloads the model when num_ctx changes
 const steps = [8192, 16384, 32768];
+const BRIEF = 1500;
 
 export function room(chars, most = 32768) {
   const want = Math.ceil(chars / 3) + 4096;
@@ -334,6 +336,7 @@ export function ollama(secret, baseURL) {
     let last = 0;
     for (;;) {
       const { leave, ctx } = await enter(args.model, want, args.signal, args.on);
+      tight.set(`${base} ${args.model}`, ctx < want ? ctx : 0);
       let res;
       try {
         if (last && ctx <= last) args = { ...args, think: "off" };
@@ -362,7 +365,7 @@ export function ollama(secret, baseURL) {
     const words = !can.has("tools") && tools.length > 0;
     const pics = can.has("vision") ? history : history.map(({ images, ...m }) => (images ? { ...m, content: `${m.content}\n[${images.length} image${images.length === 1 ? "" : "s"} left out: ${model} can't read images]` } : m));
     const seen = words ? flat(pics) : pics;
-    const body = { model, messages: [{ role: "system", content: words ? `${system}\n\n${spell(tools)}` : system }, ...seen], stream: true, shift: false, options: { num_ctx: ctx, stop: can.stop || [] } };
+    const body = { model, messages: [{ role: "system", content: words ? `${system}\n\n${spell(tools)}` : system }, ...seen], stream: true, shift: false, options: { num_ctx: ctx, stop: can.stop || [], ...(args.max && { num_predict: args.max }) } };
     if (can.has("tools")) body.tools = tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.params } }));
     const using = !!body.tools || words;
     if (can.has("thinking")) body.think = think === "off" ? false : /gpt-oss/.test(model) ? think : true;
@@ -468,6 +471,16 @@ export function ollama(secret, baseURL) {
     history.push(msg);
   }
 
+  async function window(model) {
+    return tight.get(`${base} ${model}`) || Math.min((await info(model)).most, steps.at(-1));
+  }
+
+  async function brief({ model, system, text, signal }) {
+    const history = [{ role: "user", content: text }];
+    const { usage } = await step({ model, system, history, tools: [], signal, on: () => {}, think: "off", max: BRIEF });
+    return { text: history.at(-1).content, usage };
+  }
+
   async function ask({ model, system, text, max = 16, schema }) {
     const can = await info(model);
     let ctx = size(model, system.length + text.length + JSON.stringify(schema || "").length + max * 3, can.most);
@@ -534,5 +547,5 @@ export function ollama(secret, baseURL) {
     }
   }
 
-  return { step, ask, addUser, addResults, addReply, own, models, pull, memory, trim };
+  return { step, ask, brief, room: window, addUser, addResults, addReply, own, models, pull, memory, trim };
 }

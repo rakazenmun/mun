@@ -273,6 +273,22 @@ test("Retry on an old error leaves a finished chat alone", async () => {
 });
 
 const free = await api("POST", "/api/keys", { provider: "ollama", label: "free", url: mock.url });
+const local = () => mock.seen.filter((s) => s.url === "/api/chat").map((s) => s.body);
+
+test("a long chat on a free model is summarized before Ollama drops the start of it", async () => {
+  const r = await make("Freddy", { keyId: free.id, model: "qwen3:8b" });
+  r.history = Array.from({ length: 60 }, (_, i) => [{ role: "user", content: `ask ${i} ` + "u".repeat(700) }, { role: "assistant", content: `answer ${i} ` + "a".repeat(700) }]).flat();
+  mock.queue.ollama.push([{ text: "The user asked for a red door." }], say("Painted."));
+  await tell(r, "go on");
+  await until(() => heard(r, "Painted."));
+  const [sum, next] = local().slice(-2);
+  assert.match(sum.messages[0].content, /summarizing the start/);
+  assert.match(sum.messages[1].content, /ask 0 /);
+  assert.deepEqual([sum.think, sum.options.num_predict, sum.tools], [false, 1500, []]);
+  assert.match(next.messages[1].content, /red door/);
+  assert.match(next.messages.at(-1).content, /go on/);
+  assert.ok(JSON.stringify(next.messages).length / 3 < next.options.num_ctx);
+});
 
 test("a free model working alone isn't told about the task board", async () => {
   const project = (await api("POST", "/api/projects", { name: "solo" })).id;
