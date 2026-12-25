@@ -115,7 +115,7 @@ export function explain(err, key, model) {
     if (key.provider === "ollama") return out(`Ollama doesn't have ${model}.`, `Run \`ollama pull ${model}\`, or pick another model.`);
     return out(`${who} has no model called ${model}.`, "Edit the agent and pick another model.");
   }
-  if (status === 402 || /insufficient_quota|credit balance|billing/i.test(`${kind} ${text}`)) {
+  if (status === 402 || /insufficient_quota|credit balance/i.test(`${kind} ${text}`) || (/billing/i.test(text) && !/RESOURCE_EXHAUSTED/.test(kind))) {
     return out(`${who} says this key is out of credit.`, "Add credit on the provider's site, or use another key.");
   }
   if (status === 429 || /rate_limit|RESOURCE_EXHAUSTED/i.test(kind)) {

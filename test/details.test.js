@@ -176,3 +176,12 @@ test("limits are waited out for as long as the company says", () => {
   assert.equal(wait("Please try again in 2 minutes."), 120);
   assert.equal(wait("Slow down."), 60);
 });
+
+test("Gemini's free limit is a limit and not a missing payment", () => {
+  const error = { code: 429, status: "RESOURCE_EXHAUSTED", message: "You exceeded your current quota, please check your plan and billing details.", details: [{ violations: [{ quotaMetric: "generate_content_free_tier_requests", quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier", quotaValue: "20" }] }, { retryDelay: "40s" }] };
+  const out = explain(Object.assign(new Error(JSON.stringify({ error })), { status: 429 }), { provider: "gemini" }, "gemini-x");
+  assert.match(out.line, /free tier limit reached: 20 requests a day/);
+  assert.ok(out.until > Date.now());
+  const paid = explain(Object.assign(new Error("You exceeded your current quota, please check your plan and billing details."), { status: 429, error: { code: "insufficient_quota", message: "You exceeded your current quota, please check your plan and billing details." } }), { provider: "openai" }, "m");
+  assert.match(paid.line, /out of credit/);
+});
