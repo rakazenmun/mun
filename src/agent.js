@@ -27,8 +27,8 @@ import { indent } from "./output.js";
 import { into } from "./into.js";
 import { forPages } from "./page/offer.js";
 import { shut as closePage } from "./page/view.js";
-import { past, lines, safe, keep } from "./agent/disk.js";
-import { runners, members, pid, isLocal, lead, saveInbox, addEvent, log, MAX_HOP, setStatus, saveHistory, payer, sendAll, summary, updateEvent, due, gone, spenders, onWake } from "./agent/runners.js";
+import { safe, keep, past } from "./agent/disk.js";
+import { members, pid, isLocal, lead, runners, saveInbox, addEvent, log, MAX_HOP, setStatus, saveHistory, payer, sendAll, summary, updateEvent, due, gone, spenders, onWake } from "./agent/runners.js";
 import { over, turn, count, bill, block, blank, sizes, helper, land, unblock, add } from "./agent/spend.js";
 import { held, hold } from "./agent/limits.js";
 import { make, untold } from "./agent/start.js";
@@ -36,6 +36,7 @@ import { make, untold } from "./agent/start.js";
 export { get, crew, summary, all, addEvent, updateEvent, log, wake } from "./agent/runners.js";
 export { projectSpent, unblock } from "./agent/spend.js";
 export { boot } from "./agent/start.js";
+export { calls, runs, withAsks, readLog, exportChat } from "./agent/past.js";
 
 const MAX_STEPS = 40;
 const MAX_WAITS = 3;
@@ -47,34 +48,6 @@ const MAX_TALK = 12;
 const levels = ["off", "low", "medium", "high"];
 const talk = {};
 const hooks = [];
-
-export function calls(id) {
-  return runners.get(id).calls;
-}
-
-export function runs(id) {
-  const r = runners.get(id);
-  const all = withAsks(id, past(r));
-  const out = [];
-  let prev;
-  for (const e of all) {
-    if (!out.length || (e.type === "msg" && e.dir === "in" && !(prev?.type === "msg" && prev.dir === "in"))) out.push([]);
-    out.at(-1).push(e);
-    prev = e;
-  }
-  return out.slice(-30).map((events) => ({ start: events[0].at, end: events.at(-1).end || events.at(-1).at, events }));
-}
-
-export function withAsks(id, list) {
-  return asks.join(list, lines(path.join(runners.get(id).dir, "log.jsonl"), 3000));
-}
-
-export function readLog(id) {
-  const r = runners.get(id);
-  const file = path.join(r.dir, "log.jsonl");
-  return { file, log: lines(file, 1000) };
-}
-
 const shared = new Set(["make_agent", "list_tasks", "add_task", "update_task", "remember", "forget", "offer_rule"]);
 
 // a done task still counts so the tool list stays the same while an agent works and the cache holds
@@ -1592,25 +1565,6 @@ export function clear(id) {
   saveHistory(r);
   store.write(path.join(r.dir, "events.jsonl"), "");
   send({ op: "cleared", agentId: id });
-}
-
-export function exportChat(id) {
-  const r = runners.get(id);
-  const me = r.data.name;
-  const when = (t) => new Date(t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
-  const name = (n) => (n === "user" ? "You" : n);
-  const out = [`# Chat with ${me}`, "", `Model: ${r.data.model} · Exported ${when(Date.now())}`];
-  const all = [...past(r).filter((e) => e.n < r.events[0]?.n), ...r.events];
-  for (const e of all) {
-    if (e.type === "msg") {
-      const from = e.dir === "out" ? me : e.from;
-      const to = e.dir === "out" ? e.to : e.to === "everyone" ? "everyone" : me;
-      out.push("", `**${name(from)}** to ${name(to)} · ${when(e.at)}`, "", e.text, ...(e.files || []).map((f) => `- Attached ${f.name}`));
-    } else if (e.type === "text" && e.text.trim()) out.push("", e.text.trim());
-    else if (e.type === "tool") out.push("", `> ${e.name.replace("_", " ")} \`${e.label}\` · ${e.status}`);
-    else if (["error", "note", "goal"].includes(e.type)) out.push("", `*${e.text}*`);
-  }
-  return { name: me, text: out.join("\n") + "\n" };
 }
 
 export function dropProject(id) {
