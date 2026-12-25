@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawn } from "node:child_process";
@@ -9,6 +10,12 @@ import { mockServer } from "../mock.js";
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const [cmd, ...args] = process.argv.slice(2);
 const web = args.includes("web");
+const port = await new Promise((done) => {
+  const s = net.createServer().listen(0, "127.0.0.1", () => {
+    const p = s.address().port;
+    s.close(() => done(p));
+  });
+});
 const mock = await mockServer();
 const home = fs.mkdtempSync(path.join(os.homedir(), "my home "));
 const bin = path.join(home, "bin");
@@ -27,8 +34,8 @@ async function until(what, fn, ms = 30000) {
 }
 
 let said = "";
-const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, MUN_OLLAMA_HOST: mock.url, MUN_RELEASES_URL: "http://127.0.0.1:9", MUN_NO_OPEN: "" };
-const app = spawn(cmd, web ? args : [...args, "--remote-debugging-port=9444"], { env, detached: true });
+const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, MUN_OLLAMA_HOST: mock.url, MUN_RELEASES_URL: "http://127.0.0.1:9", MUN_NO_OPEN: "", PORT: String(port) };
+const app = spawn(cmd, web ? args : [...args, `--remote-debugging-port=${port}`], { env, detached: true });
 for (const s of [app.stdout, app.stderr]) s.on("data", (d) => (said += d));
 app.on("error", (e) => (said += e.message));
 
@@ -38,7 +45,7 @@ try {
   let page;
   if (web) url = (await until("The web link", () => /running at (\S+)/.exec(said)))[1];
   else {
-    const browser = await until("The window", () => chromium.connectOverCDP("http://127.0.0.1:9444", { timeout: 2000 }));
+    const browser = await until("The window", () => chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 2000 }));
     page = await until("The page", () => browser.contexts()[0].pages().find((p) => p.url().startsWith("http://127.0.0.1")));
     await page.locator('form.quick[data-form="try"]').waitFor({ timeout: 15000 });
     url = page.url();
@@ -78,5 +85,5 @@ try {
 try {
   process.kill(-app.pid, "SIGTERM");
 } catch {}
-await wait(500);
+await until("The end", () => app.exitCode !== null || app.signalCode, 5000).catch(() => process.kill(-app.pid, "SIGKILL"));
 process.exit(ok ? 0 : 1);

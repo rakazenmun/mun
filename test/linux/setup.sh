@@ -14,6 +14,9 @@ case "$ID $ID_LIKE" in
   *arch*)
     pacman -Syu --noconfirm --needed git curl weston xorg-xauth xorg-server-xvfb procps-ng util-linux dbus fuse3 nodejs npm >/dev/null ;;
   *suse*)
-    zypper -q --non-interactive install --no-recommends $base xorg-x11-server-Xvfb procps util-linux dbus-1 dbus-1-x11 dbus-1-daemon fuse3 nodejs-default npm-default tar gzip >/dev/null ;;
+    zypper -q --non-interactive refresh
+    for p in $base xorg-x11-server-Xvfb procps util-linux dbus-1 dbus-1-daemon dbus-1-tools fuse3 nodejs-default npm-default tar gzip; do
+      zypper -q --non-interactive install --no-recommends "$p" >/dev/null || echo "no $p"
+    done ;;
 esac
 useradd -m me

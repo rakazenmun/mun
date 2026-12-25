@@ -64,7 +64,7 @@ jobs:
         with:
           name: linux
           path: dist
-      - run: docker build -q --build-arg IMAGE=${{ matrix.image }} -t here test/linux
+      - run: docker build --progress plain --build-arg IMAGE=${{ matrix.image }} -t here test/linux
       - run: |
           docker run --rm --privileged --shm-size=1g -v "$PWD:/src:ro" -v "$(dirname "$(dirname "$(which node)")"):/node:ro" -e MODEL="$MODEL" here bash /src/test/linux/run.sh
         env:
