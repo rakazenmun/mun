@@ -58,6 +58,7 @@ const bucket = join(root, "bucket", "mun.json");
 const scoop = JSON.parse(readFileSync(bucket, "utf8"));
 scoop.version = version;
 scoop.description = pkg.description;
+scoop.bin = "resources\\bin\\mun.cmd";
 scoop.architecture["64bit"] = { url: `${exe}#/dl.7z`, hash };
 writeFileSync(bucket, JSON.stringify(scoop, null, 4) + "\n");
 
