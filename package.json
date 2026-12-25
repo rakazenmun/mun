@@ -87,6 +87,7 @@
       "allowToChangeInstallationDirectory": true
     },
     "linux": {
+      "icon": "build/icons",
       "target": [
         {
           "target": "AppImage",
