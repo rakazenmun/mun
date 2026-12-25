@@ -42,6 +42,7 @@ import { tree, sweep } from "./tools.js";
 import { provider, providers, extraNames, chats } from "./providers/index.js";
 import { picks, setCap } from "./providers/ollama.js";
 import { address } from "./providers/chat.js";
+import { guard } from "./who.js";
 
 const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "web");
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -493,6 +494,7 @@ export function start({ port = 4747 } = {}) {
     }
     const host = (req.headers.host || "").replace(/:\d+$/, "");
     if (!["localhost", "127.0.0.1", "[::1]"].includes(host)) return json(res, 403, { error: "mun only answers on localhost." });
+    if (req.socket.stranger) return json(res, 403, { error: "mun only answers to the user who opened it." });
     const url = URL.canParse(req.url, "http://localhost") && new URL(req.url, "http://localhost");
     if (!url) return json(res, 400, { error: "Bad address." });
 
@@ -604,6 +606,7 @@ export function start({ port = 4747 } = {}) {
     mcp.setHome(`http://127.0.0.1:${server.address().port}`);
     mcp.boot();
     server.token = token;
+    guard(server);
     ready.then(() => done(server));
   }));
 }

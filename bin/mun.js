@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import fs from "node:fs";
-import { exec } from "node:child_process";
 import { lines, oops, other, tell } from "../src/log.js";
 import { machine, recent } from "../src/machine.js";
+import { open } from "../src/open.js";
 
 const port = Number(process.env.PORT || 4747);
 
@@ -30,7 +30,4 @@ const url = `http://localhost:${server.address().port}/?k=${server.token}`;
 console.log(`mun is running at ${url}`);
 console.log(`data lives in ${home}`);
 
-if (!process.env.MUN_NO_OPEN) {
-  const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "start \"\"" : "xdg-open";
-  exec(`${cmd} ${url}`, () => {});
-}
+if (!process.env.MUN_NO_OPEN) open(url);
