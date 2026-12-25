@@ -6,6 +6,7 @@ import { scoresHtml, shortScore, find as scoreOf } from "./scores.js";
 import * as lines from "./lines.js";
 import { testOn, goalButton, goalLine, testNote, goalEvent, goalBox, goalNote } from "./goal.js";
 import { listen } from "./report.js";
+import { bringHtml, pickRow, picksOf, broughtText } from "./bring.js";
 const token = document.querySelector('meta[name="mun-token"]').content;
 const main = document.getElementById("main");
 const sheet = document.getElementById("sheet");
@@ -2307,7 +2308,7 @@ function settingsPage() {
     <section class="group"><div class="group-head"><h2>Plugins</h2><div class="tools"><button class="btn small" data-act="plug-add">Add Plugin</button></div></div><div class="list" id="plugins">${pluginsHtml()}</div></section>
     ${themeHtml()}
     <div id="plug-sections"></div>
-    <section class="group"><div class="group-head"><h2>MCP Servers</h2><div class="tools"><button class="btn small" data-act="add-mcp">Add Server</button></div></div>
+    <section class="group"><div class="group-head"><h2>MCP Servers</h2><div class="tools"><button class="btn small" data-act="bring-mcp" aria-label="Import MCP servers from other apps">Import</button><button class="btn small" data-act="add-mcp">Add Server</button></div></div>
       <div class="list"><div id="mcp">${mcpHtml()}</div>
       <div class="row muted">MCP servers give agents more tools, like GitHub, a database or a browser. A command runs on this computer, outside the box. Turn a server on for an agent in its Edit sheet. Each tool asks before its first use.</div></div></section>
     <section class="group"><div class="group-head"><h2>Memory cap</h2></div>
@@ -2321,7 +2322,7 @@ function mcpHtml() {
   if (!app.mcp.length) return `<div class="row muted">No servers yet.</div>`;
   return app.mcp.map((s) => {
     const state = s.status === "on" ? `<span class="dot on"></span>${s.tools.length} tool${s.tools.length === 1 ? "" : "s"}` : s.status === "error" ? `<span class="dot err"></span><span class="red">${esc(s.error)}</span>` : s.status === "signin" ? `<span class="dot waiting"></span>Sign in to connect` : `<span class="dot"></span>Connecting…`;
-    return `<div class="row"><span class="grow"><b>${esc(s.name)}</b> <span class="mono muted">${esc(s.url || s.command)}</span><br><span class="muted small">${state}${s.env.length ? ` · sets ${esc(s.env.join(", "))}` : ""}${s.headers?.length ? ` · sends ${esc(s.headers.join(", "))}` : ""}</span></span>${s.status === "signin" ? `<button class="btn small blue" data-act="signin-mcp" data-url="${esc(s.signin)}" ${aria(`Sign In to ${s.name}`)}>Sign In</button>` : ""}<button class="btn small" data-act="retry-mcp" data-id="${s.id}" ${aria(`Reconnect ${s.name}`)}>Reconnect</button><button class="btn small" data-act="drop-mcp" data-id="${s.id}" ${aria(`Remove ${s.name}`)}>Remove</button></div>`;
+    return `<div class="row"><span class="grow"><b>${esc(s.name)}</b> <span class="mono muted">${esc(s.url || s.command)}</span><br><span class="muted small">${state}${s.env.length ? ` · sets ${esc(s.env.join(", "))}` : ""}${s.headers?.length ? ` · sends ${esc(s.headers.join(", "))}` : ""}${s.cwd ? ` · runs in ${esc(s.cwd)}` : ""}</span></span>${s.status === "signin" ? `<button class="btn small blue" data-act="signin-mcp" data-url="${esc(s.signin)}" ${aria(`Sign In to ${s.name}`)}>Sign In</button>` : ""}<button class="btn small" data-act="retry-mcp" data-id="${s.id}" ${aria(`Reconnect ${s.name}`)}>Reconnect</button><button class="btn small" data-act="drop-mcp" data-id="${s.id}" ${aria(`Remove ${s.name}`)}>Remove</button></div>`;
   }).join("");
 }
 
@@ -3766,6 +3767,8 @@ document.addEventListener("click", async (ev) => {
       await exportTeam();
     } else if (act === "add-mcp") {
       mcpSheet();
+    } else if (act === "bring-mcp") {
+      openSheet(bringHtml((await api("POST", "/api/mcp/look")).apps));
     } else if (act === "drop-mcp") {
       app.mcp = (await api("DELETE", `/api/mcp/${el.dataset.id}`)).servers;
     } else if (act === "retry-mcp") {
@@ -3860,6 +3863,7 @@ setInterval(() => {
 
 document.addEventListener("change", (ev) => {
   if (ev.target.matches(".to select")) ev.target.previousElementSibling.previousElementSibling.textContent = ev.target.selectedOptions[0].text;
+  if (ev.target.name === "pick" && ev.target.form?.dataset.form === "bring") return pickRow(ev.target);
   if (ev.target.name === "into") {
     const { title, text } = Object.fromEntries(new FormData(ev.target.form));
     return prSheet(app.pr.agent, ev.target.value, { title, text });
@@ -4004,6 +4008,13 @@ document.addEventListener("submit", async (ev) => {
       app.mcp = (await api("POST", "/api/mcp", data)).servers;
       shut();
       signIn(app.mcp.find((s) => s.name === data.name.trim()));
+    } else if (kind === "bring") {
+      const picks = picksOf(form);
+      app.mcp = (await api("POST", "/api/mcp/bring", { picks })).servers;
+      shut();
+      toast(broughtText(picks.length));
+      const box = document.getElementById("mcp");
+      if (box) box.innerHTML = mcpHtml();
     } else if (kind === "plug-look") {
       plugReviewSheet(await api("POST", "/api/plugins/inspect", { from: data.from }));
     } else if (kind === "plug-set") {
