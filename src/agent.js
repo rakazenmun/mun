@@ -1220,7 +1220,7 @@ export function merge(id) {
 export async function lookPr(id, into) {
   const r = quiet(id);
   await git.tidy(r.data).catch(() => {});
-  const p = await pr.look(r.data, into || r.data.git.pr?.repo || r.data.git.issue?.repo, r.events.findLast((e) => e.type === "msg" && e.dir === "out" && e.to === "user")?.text);
+  const p = await pr.look(r.data, into || r.data.git.pr?.repo || r.data.git.issue?.repo, r.events.findLast((e) => e.type === "msg" && e.dir === "out" && e.to === "user" && !/^\s*1\. (Fixed|Not changed)\b/im.test(e.text))?.text);
   if (p.pr) keepPr(id, { number: p.pr.number, repo: p.to, url: p.pr.url });
   return p;
 }

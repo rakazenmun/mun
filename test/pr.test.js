@@ -118,6 +118,12 @@ test("looking sends nothing, and the pull request is what you saw", async () => 
   assert.equal((await s.look()).count, 0);
 });
 
+test("the text it starts with is about the work, not an answer to your line comments", async () => {
+  const s = await setup();
+  await s.go([{ tool: "write_file", input: { path: "b.txt", content: "newer\n" } }], [{ tool: "send_message", input: { to: "user", text: "1. Fixed. b.txt says newer.\n2. Not changed. It's right." } }]);
+  assert.equal((await s.look()).text, "Changed a and added b.");
+});
+
 test("a file that was added and deleted again is still named, because its commit goes too", async () => {
   const s = await setup({ work: false });
   await s.go([{ tool: "write_file", input: { path: ".env", content: "SECRET=1\n" } }], [{ tool: "write_file", input: { path: "b.txt", content: "new\n" } }], [{ tool: "delete_file", input: { path: ".env" } }], [{ text: "ok" }]);
