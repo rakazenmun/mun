@@ -327,11 +327,20 @@ export function retry(id) {
   return connect(s).then(list);
 }
 
+function short(name, taken) {
+  const base = name.replace(/[^a-zA-Z0-9_-]/g, "_");
+  let out = base.slice(0, 64);
+  for (let n = 2; taken.has(out); n++) out = `${base.slice(0, 63 - String(n).length)}_${n}`;
+  taken.add(out);
+  return out;
+}
+
 export function toolsFor(ids = []) {
   const out = [];
+  const taken = new Set();
   for (const s of servers.filter((s) => ids.includes(s.id))) {
     for (const t of live.get(s.id)?.tools || []) {
-      out.push({ name: `mcp_${slug(s.name)}_${t.name}`.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64), description: `${t.description || t.name} (from the ${s.name} MCP server)`, params: { type: "object", properties: {}, ...t.inputSchema }, mcp: { id: s.id, server: s.name, tool: t.name } });
+      out.push({ name: short(`mcp_${slug(s.name)}_${t.name}`, taken), description: `${t.description || t.name} (from the ${s.name} MCP server)`, params: { type: "object", properties: {}, ...t.inputSchema }, mcp: { id: s.id, server: s.name, tool: t.name } });
     }
   }
   return out;
