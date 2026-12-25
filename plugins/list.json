@@ -8,7 +8,7 @@
       "access": ["code", "page", "ui", "theme"],
       "repo": "https://github.com/rakazenmun/mun",
       "folder": "plugins/theme-studio",
-      "commit": "a64d5aa65d0a5c6a0edbc27ef92837dc4e1242b8"
+      "commit": "f766f04756ecf774071fea4036ab80993ef51cb3"
     },
     {
       "id": "chat-log",
