@@ -1,0 +1,92 @@
+import * as store from "../store.js";
+import { send } from "../bus.js";
+import { members, runners, pid, saveInbox, wake } from "./runners.js";
+import { deliver } from "./inbox.js";
+import { talk, named, caught, claim, hear, route, MAX_TALK } from "./router.js";
+
+export function who(name, p) {
+  const n = String(name || "").trim().toLowerCase();
+  if (["user", "you", "human"].includes(n)) return "user";
+  if (["everyone", "all", "@everyone"].includes(n)) return "everyone";
+  const hit = members(p).find((x) => x.data.name.toLowerCase() === n);
+  return hit ? hit.data.name : null;
+}
+
+// mun's own notices show as from mun
+export const taken = (name, p) => who(name, p) || String(name).trim().toLowerCase() === "mun";
+const hooks = [];
+
+export function onPost(fn) {
+  hooks.push(fn);
+}
+
+export function tell(id, text, extra = {}) {
+  const r = runners.get(id);
+  const at = r.seq + 1;
+  deliver(r, { id: store.newId(), from: "user", to: r.data.name, text, hop: 0, at: Date.now(), room: false, project: pid(r), ...extra });
+  return at;
+}
+
+// a failed test comes back as mun's line, so nobody mistakes what it printed for the user's words
+export function nudge(id, text) {
+  const r = runners.get(id);
+  r.waits = 0;
+  r.inbox.push({ id: store.newId(), from: "mun", to: r.data.name, text, hop: 0, at: Date.now(), room: false, project: pid(r), answer: ["user"] });
+  saveInbox(r);
+  wake(r);
+}
+
+export function post({ from, to, text, hop = 0, room = false, files = [], project = "main", task, all: each = false, re, trail, typed, marks, test }) {
+  const target = who(to, project);
+  if (!target) return null;
+  if (target === from && !["user", "everyone"].includes(target)) return null;
+  each = each && from === "user" && target === "everyone";
+  if (from === "user") talk[project] = 0;
+  for (const hook of hooks) {
+    const took = hook({ from, to: target, text: String(text), files, project, all: each, typed, task, marks });
+    if (took) return took;
+  }
+  const msg = { id: store.newId(), from, to: target, text: String(text), hop, at: Date.now(), room: room || target === "everyone", project };
+  if (each) Object.assign(msg, { all: true, ask: members(project).map((r) => r.data.name) });
+  if (re) msg.re = re;
+  if (typed) msg.typed = true;
+  if (marks) msg.marks = marks;
+  if (test) msg.test = test;
+  if (files.length) msg.files = files.map((f) => ({ id: f.id, name: f.name, type: f.type, size: f.size, image: f.image }));
+  if (task) msg.task = task;
+  if (trail) Object.assign(msg, trail);
+  store.pushChat(msg);
+  send({ op: "chat", msg });
+  if (target === "everyone" && from === "user") {
+    const all = members(project);
+    const called = all.length === 1 || each ? all : named(msg.text, all);
+    for (const r of called) {
+      for (const m of caught(r)) deliver(r, m, true);
+      deliver(r, msg);
+    }
+    if (called.length === 1) claim(msg, called[0]);
+    const others = all.filter((r) => !called.includes(r));
+    for (const r of others) hear(r, msg);
+    if (!called.length) route(msg, others);
+    return msg;
+  }
+  const r = members(project).find((x) => x.data.name === target);
+  if (r) deliver(r, msg);
+  // answers to an ask-all stay apart so no agent copies another
+  if (msg.room && from !== "user" && !re) {
+    talk[project] = (talk[project] || 0) + 1;
+    const rest = members(project).filter((x) => x.data.name !== from && x !== r);
+    // a message to the user waits for the user even when it names another agent
+    // naming an agent skipped the talk limit so agents could keep waking each other
+    const called = r || target === "user" || talk[project] > MAX_TALK ? [] : named(msg.text, rest);
+    for (const x of called) {
+      for (const m of caught(x)) deliver(x, m, true);
+      deliver(x, msg);
+    }
+    if (called.length === 1) claim(msg, called[0]);
+    const others = rest.filter((x) => !called.includes(x));
+    for (const x of others) hear(x, msg);
+    if (!r && target !== "user" && !called.length) route(msg, others);
+  }
+  return msg;
+}
