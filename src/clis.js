@@ -68,7 +68,7 @@ export function capture(id, args, { input = "", ms = 120000, signal, ...opts } =
     const stop = () => kill(child);
     const timer = setTimeout(stop, ms);
     signal?.addEventListener("abort", stop, { once: true });
-    child.stdout.on("data", (d) => (out += d));
+    child.stdout.setEncoding("utf8").on("data", (d) => (out += d));
     child.on("error", fail);
     child.on("close", (code) => {
       clearTimeout(timer);

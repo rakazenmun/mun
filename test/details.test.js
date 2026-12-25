@@ -89,3 +89,24 @@ test("search_files says which big files it left out", async () => {
   const s = setup({ "big.log": `${"x".repeat(99)}\n`.repeat(21000) + "needle\n", "big.bin": Buffer.alloc(3e6), "a.txt": "hay" });
   assert.match(await s.run("search_files", { query: "needle" }), /^\[Files over 2 MB aren't searched: big\.log\.\]\nNo line/);
 });
+
+test("letters that arrive in two pieces stay whole", async () => {
+  const s = setup({ "slow.mjs": `process.stdout.write(Buffer.from([0x56, 0xe1, 0xbb])); setTimeout(() => process.stdout.write(Buffer.from([0x87, 0x74])), 300);` });
+  assert.match(await s.run("run_command", { command: "node slow.mjs", reason: "x" }), /Vệt/);
+
+  const server = await start({ port: 0 });
+  const { status, error } = await new Promise((done) => {
+    const req = http.request({ port: server.address().port, method: "POST", path: "/api/rules", headers: { "x-mun-token": server.token, "content-type": "application/json" } }, (res) => {
+      let out = "";
+      res.on("data", (d) => (out += d)).on("end", () => done({ status: res.statusCode, ...JSON.parse(out) }));
+    });
+    const data = Buffer.from(JSON.stringify({ how: "never", text: "Đụng vào thư mục Việt" }));
+    const at = data.indexOf("ệ") + 1;
+    req.write(data.subarray(0, at));
+    setTimeout(() => req.end(data.subarray(at)), 200);
+  });
+  assert.equal(status, 200, error);
+  const saved = JSON.parse(fs.readFileSync(path.join(process.env.MUN_HOME, "plain.json"), "utf8"));
+  assert.equal(saved.rules[0].text, "Đụng vào thư mục Việt");
+  server.close();
+});

@@ -90,7 +90,7 @@ function ignored(repo, root, paths) {
   return new Promise((done) => {
     const git = spawn("git", ["-C", root, `--git-dir=${repo}`, `--work-tree=${root}`, "-c", "core.fsmonitor=false", "check-ignore", "-z", "--stdin"], { windowsHide: true });
     let out = "";
-    git.stdout.on("data", (d) => (out += d));
+    git.stdout.setEncoding("utf8").on("data", (d) => (out += d));
     git.on("error", () => done(new Set()));
     git.on("close", () => done(new Set(out.split("\0").filter(Boolean).map((p) => path.normalize(p)))));
     git.stdin.on("error", () => {});

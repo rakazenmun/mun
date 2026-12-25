@@ -102,8 +102,8 @@ function sh(args, { signal, timeout = 120000, on: kill, bin, quiet } = {}) {
       if (to === "out" && out.length < LIMIT * 2) out += d;
       if (to === "err" && err.length < LIMIT * 2) err += d;
     };
-    child.stdout.on("data", (d) => add(d, "out"));
-    child.stderr.on("data", (d) => add(d, "err"));
+    child.stdout.setEncoding("utf8").on("data", (d) => add(d, "out"));
+    child.stderr.setEncoding("utf8").on("data", (d) => add(d, "err"));
     const stop = () => {
       kill?.();
       try {

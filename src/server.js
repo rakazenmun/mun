@@ -60,7 +60,7 @@ const types = { ".html": "text/html", ".css": "text/css", ".js": "text/javascrip
 function body(req, max = 2e6) {
   return new Promise((done, fail) => {
     let data = "";
-    req.on("data", (c) => {
+    req.setEncoding("utf8").on("data", (c) => {
       data += c;
       if (data.length > max) req.destroy();
     });

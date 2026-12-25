@@ -562,8 +562,7 @@ export function run(command, cwd, signal, full, id, most = LONGEST) {
     const kill = () => killGroup(child.pid);
     const out = keeper();
     const add = (d) => out.add(d);
-    child.stdout.on("data", add);
-    child.stderr.on("data", add);
+    for (const s of [child.stdout, child.stderr]) s.setEncoding("utf8").on("data", add);
     let late = false;
     let over = false;
     const timer = setTimeout(() => {
