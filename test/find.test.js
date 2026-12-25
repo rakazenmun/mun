@@ -53,6 +53,14 @@ test("search_files stays in the agent's folder and never asks", async () => {
   assert.equal(asks.length, 0);
 });
 
+test("search_files looks in the subfolders of a folder mun keeps", async () => {
+  const kept = path.join(process.env.MUN_HOME, "worktrees", "f2");
+  fs.mkdirSync(path.join(kept, "src"), { recursive: true });
+  fs.writeFileSync(path.join(kept, "src", "a.js"), "needle\n");
+  const { output } = await runTool({ id: "f2", name: "Fay", folder: kept }, "search_files", { query: "needle" }, ctx);
+  assert.equal(output, "src/a.js\n1: needle");
+});
+
 test("a search with many matches says how many it left out", async () => {
   for (let i = 0; i < 9; i++) put(`many/f${i}.txt`, "row\n".repeat(20));
   const out = await run("search_files", { query: "row", path: "many" });

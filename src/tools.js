@@ -315,6 +315,7 @@ function finder(query) {
 
 async function search(spot, query, { signal, shut }) {
   const mine = real(home);
+  const inner = within(mine, spot.full);
   const files = [];
   let kept = false;
   const add = (dir, rel) => {
@@ -329,7 +330,7 @@ async function search(spot, query, { signal, shut }) {
         kept = true;
         continue;
       }
-      if (it.isDirectory() && !heavy.has(it.name) && !built.has(it.name) && !under(mine, full) && files.length < 20000) add(full, show);
+      if (it.isDirectory() && !heavy.has(it.name) && !built.has(it.name) && (inner || !under(mine, full)) && files.length < 20000) add(full, show);
       else if (it.isFile() && !noise.test(it.name)) files.push({ full, show });
     }
   };
