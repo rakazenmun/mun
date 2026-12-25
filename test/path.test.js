@@ -27,9 +27,9 @@ test("a shell that fails keeps the old path and adds the homebrew folders", () =
 });
 
 test("linux takes the shell's path when mun opens from the menu, not from a terminal", () => {
-  const env = { PATH: "/usr/bin", SHELL: shell };
+  const env = { PATH: "/opt/tools:/usr/bin", SHELL: shell };
   fixPath(env, "linux");
-  assert.equal(env.PATH, "/Users/ben/.nvm/versions/node/v22/bin:/usr/bin:/bin");
+  assert.equal(env.PATH, "/Users/ben/.nvm/versions/node/v22/bin:/usr/bin:/bin:/opt/tools");
   const term = { PATH: "/usr/bin", SHELL: shell, TERM: "xterm" };
   fixPath(term, "linux");
   assert.equal(term.PATH, "/usr/bin");

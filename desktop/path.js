@@ -23,7 +23,8 @@ function unwrap(env) {
 export function fixPath(env = process.env, system = process.platform) {
   if (system === "linux") {
     unwrap(env);
-    if (!env.TERM && env.SHELL) env.PATH = shellPath(env) || env.PATH;
+    const more = !env.TERM && env.SHELL && shellPath(env);
+    if (more) env.PATH = [...new Set(`${more}:${env.PATH}`.split(":"))].join(":");
   }
   if (system !== "darwin") return;
   env.PATH = shellPath(env) || env.PATH;
