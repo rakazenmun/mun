@@ -11,7 +11,8 @@ exports.default = async function (ctx) {
     exe,
     `#!/bin/sh
 here="$(dirname "$(readlink -f "$0")")"
-if [ "$(id -u)" = 0 ]; then exec "$here/${name}.bin" --no-sandbox "$@"; fi
+if [ -z "$DISPLAY" ] && [ -n "$WAYLAND_DISPLAY" ]; then set -- --ozone-platform=wayland "$@"; fi
+if [ "$(id -u)" = 0 ]; then set -- --no-sandbox "$@"; fi
 exec "$here/${name}.bin" "$@"
 `,
     { mode: 0o755 },
