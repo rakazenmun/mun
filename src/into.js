@@ -3,14 +3,30 @@ import path from "node:path";
 
 const flat = (p) => p.normalize().toLowerCase();
 
+export function here() {
+  try {
+    return process.cwd();
+  } catch {
+    return "/";
+  }
+}
+
+function back(dir) {
+  try {
+    process.chdir(dir);
+  } catch {
+    process.chdir("/");
+  }
+}
+
 function standIn(dir, show, fn) {
-  const was = process.cwd();
+  const was = here();
   process.chdir(dir);
   try {
     if (flat(process.cwd()) !== flat(dir)) throw new Error(`${show} changed into a link while mun was using it, so mun stopped.`);
     return fn();
   } finally {
-    process.chdir(was);
+    back(was);
   }
 }
 

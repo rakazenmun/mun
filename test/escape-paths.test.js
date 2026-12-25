@@ -184,3 +184,20 @@ test("mun's own files stay closed under another spelling", { skip: !loose }, asy
   await tool(s, "write_file", { path: "fine.txt", content: "x" });
   assert.equal(fs.readFileSync(path.join(home, ".mun", "keys.json"), "utf8"), "[]");
 });
+
+test("file tools work after the folder mun was opened from is gone", { skip: process.platform === "win32" }, async () => {
+  const s = setup();
+  const was = process.cwd();
+  const gone = path.join(s.root, "gone");
+  fs.mkdirSync(gone);
+  process.chdir(gone);
+  fs.rmdirSync(gone);
+  try {
+    await tool(s, "write_file", { path: "a.txt", content: "one" });
+    assert.equal(process.cwd(), "/");
+    assert.match((await tool(s, "read_file", { path: "a.txt" })).output, /one/);
+    assert.deepEqual(s.asks, []);
+  } finally {
+    process.chdir(was);
+  }
+});
