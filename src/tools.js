@@ -282,7 +282,7 @@ export const folded = (name) => heavy.has(name) || built.has(name) || gitty(name
 const WIDE = 1000;
 
 function walk(dir, base, depth, out, fold) {
-  if (out.length > 400) return;
+  if (out.length > 400) return (out.cut ??= base);
   let items;
   try {
     items = itemsIn(dir);
@@ -689,6 +689,7 @@ export async function runTool(agent, name, input, ctx) {
     still(spot);
     const out = [];
     walk(spot.full, "", 3, out, !ctx.local);
+    if (out.cut) out.push(`(${out.cut}/ and more aren't listed here. Give a path to list one folder.)`);
     return { output: out.length ? out.join("\n") : "(empty)", label: spot.show };
   }
 

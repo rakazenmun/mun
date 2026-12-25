@@ -78,3 +78,9 @@ test("undo gives a deleted script back its right to run", { skip: win }, async (
   for (const c of undo.list(s.agent.id)) undo.undo(s.agent.id, c.id, false);
   for (const p of ["a.sh", "b.sh"]) assert.equal(fs.statSync(s.at(p)).mode & 0o777, 0o755, p);
 });
+
+test("list_files says when there is more than it shows", async () => {
+  const s = setup(Object.fromEntries(Array.from({ length: 9 }, (_, d) => Array.from({ length: 60 }, (_, f) => [`d${d}/f${f}.txt`, ""])).flat()));
+  assert.match(await s.run("list_files", {}), /d6\/f0\.txt[\s\S]*\n\(d7\/ and more aren't listed here\. Give a path to list one folder\.\)$/);
+  assert.doesNotMatch(await s.run("list_files", { path: "d8" }), /aren't listed/);
+});
