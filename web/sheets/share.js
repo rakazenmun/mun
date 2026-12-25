@@ -2,7 +2,7 @@ import { makeGif } from "../reel.js";
 import { api, app } from "../state.js";
 import { $ } from "../text.js";
 import { toast, sheet } from "../draw.js";
-import { openSheet, showErr } from "../sheet.js";
+import { openSheet, closeSheet, showErr } from "../sheet.js";
 import { runOptions } from "../pages/replay.js";
 
 export async function shareSheet(id, run, debate = false) {
@@ -14,11 +14,13 @@ export async function shareSheet(id, run, debate = false) {
     ${debate ? "" : `<label>Run</label><select name="run">${runOptions(runs)}<option value="all">All recent runs</option></select>`}
     <label class="check"><input type="checkbox" name="thinking" checked>Thinking</label>
     <label class="check"><input type="checkbox" name="output" checked>Tool output</label>
-    <label>Preview</label><iframe class="share-view" sandbox title="Preview"></iframe>
+    <label>Preview</label><iframe class="share-view" sandbox="allow-same-origin" title="Preview"></iframe>
     <div class="hint share-hid"></div>
     <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue" disabled>Save</button></div>
   </form>`);
+  const view = $(".share-view", sheet);
+  view.onload = () => view.contentDocument.addEventListener("keydown", (ev) => ev.key === "Escape" && closeSheet());
   if (!debate) $('select[name="run"]', sheet).value = String(run ?? runs.length - 1);
   sharePreview();
 }
