@@ -102,7 +102,7 @@ test("an agent in the app finds a broken button on its page, with a picture", as
   });
   await send("Ada", view({ page: "index.html" }), view({ do: ["type Item Milk", "click Add"], picture: true }));
   const [one, two] = await wait("Ada", 2);
-  assert.match(one, /> # Shop\n> \[1\] text box Item \[2\] button Add\n> Nothing yet\nNo errors from opening it\. Nothing was clicked/);
+  assert.match(one, /> # Shop\n> \[1\] text box Item \[2\] button Add\n> Nothing yet\nNo errors from opening it\.\nNothing was clicked/);
   assert.match(two, /> \+ Milk\nErrors:\n> ReferenceError: shout is not defined\n> {3}at app\.js:3:3\nThe lines they point at:/);
   const image = got("Ada").find((b) => b.type === "image");
   const jpg = Buffer.from(image.source.data, "base64");

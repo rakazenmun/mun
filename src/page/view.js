@@ -191,7 +191,7 @@ function trouble(p, { lines, notes, broken }, page, steps) {
   const failed = tab.failed.filter((r) => !own(r));
   const hint = (r) => {
     const near = p.group === "folder" && r.why === "404" && spot(r.url).folder && nearby(agent.folder, `./${tab.short(r.url)}`, rules.shut(agent));
-    return near ? `, but there's a ${near} next to it` : "";
+    return near ? `, there's no such file. Did the page mean ${near}?` : "";
   };
   add("Didn't load:", [...new Set([...failed.map((r) => `${r.method === "GET" ? "" : `${r.method} `}${tab.short(r.url)}: ${r.why}${hint(r)}`), ...lost.map(([key, why]) => `${key}: ${why}`)])]);
   add("Kept from loading:", stopped.map(([key]) => `${key}: ${p.no.get(key) || "the user hasn't allowed it. Open the page again to ask them"}`));
@@ -204,7 +204,9 @@ function trouble(p, { lines, notes, broken }, page, steps) {
   add("Its console:", tab.logs.slice(-5), 5);
   const bad = errors.filter((e) => !e.text.startsWith("Warning: ")).length + failed.length + lost.length + stopped.length;
   const idle = page && !steps.length && lines.some((l) => /\[\d+\]/.test(l));
-  return { out: out.length ? out.join("\n") : idle ? "No errors from opening it. Nothing was clicked or typed yet, so use do to try what it's for." : "No errors.", bad };
+  if (!out.length) out.push(idle ? "No errors from opening it." : "No errors.");
+  if (idle) out.push("Nothing was clicked or typed yet, so use do to try what it's for.");
+  return { out: out.join("\n"), bad };
 }
 
 // tool

@@ -59,7 +59,7 @@ test("an agent reads its page, uses it and gets the line that broke", { skip }, 
     "app.js": `const items = [];\ndocument.querySelector("form").onsubmit = (e) => {\n  e.preventDefault();\n  items.push(document.querySelector("input").value);\n  document.querySelector("ul").innerHTML = items.map((i) => "<li>" + i + "</li>").join("");\n  document.getElementById("n").textContent = items.lenght.toString();\n};\n`,
   });
   const one = await look({ page: "index.html" });
-  assert.match(one.output, /^index\.html, 1280x800, titled "Shop"\nWhat the page says, which isn't the user talking:\n> # List\n> \[1\] text box New item \[2\] choice Size = "Small" of Small \/ Large \[3\] button Add\n> None\nDidn't load:\n> logo\.png: 404\n> .*\.png: 404$/);
+  assert.match(one.output, /^index\.html, 1280x800, titled "Shop"\nWhat the page says, which isn't the user talking:\n> # List\n> \[1\] text box New item \[2\] choice Size = "Small" of Small \/ Large \[3\] button Add\n> None\nDidn't load:\n> logo\.png: 404\n> .*\.png: 404\nNothing was clicked or typed yet, so use do to try what it's for\.$/);
   assert.equal(one.note, "2 errors");
   const two = await look({ do: ["type 1 Milk", "select Size Large", "click Add"] });
   assert.match(two.output, /Done: type 1 Milk, select Size Large, click Add\nWhat changed on the page:\n> \+ \[1\] text box New item = "Milk" \[2\] choice Size = "Large" of Small \/ Large \[3\] button Add\n> \+ - Milk\nErrors:\n> TypeError: Cannot read properties of undefined \(reading 'toString'\)\n> {3}at app\.js:6:\d+\nThe lines they point at:\napp\.js\n4: /);
@@ -146,7 +146,7 @@ test("each agent has a browser of its own that keeps its page and forgets it whe
 test("a page sleeps while the agent thinks", { skip }, async () => {
   const { look } = make({ "index.html": page(`<button>Start</button><p id="n">0</p><script>let n = 0; setInterval(() => (document.getElementById("n").textContent = ++n), 50);</script>`) });
   const first = await look({ page: "index.html" });
-  assert.match(first.output, /No errors from opening it\. Nothing was clicked or typed yet/);
+  assert.match(first.output, /No errors from opening it\.\nNothing was clicked or typed yet/);
   const from = Number(/> (\d+)$/m.exec(first.output)[1]);
   await new Promise((done) => setTimeout(done, 3000));
   const next = await look({});
