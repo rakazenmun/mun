@@ -1,0 +1,110 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawn } from "node:child_process";
+
+const apps = {
+  darwin: ["Google Chrome", "Microsoft Edge", "Chromium", "Brave Browser"].flatMap((n) => ["/Applications", path.join(os.homedir(), "Applications")].map((d) => `${d}/${n}.app/Contents/MacOS/${n}`)),
+  win32: ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"].filter((k) => process.env[k]).flatMap((k) => ["Google\\Chrome\\Application\\chrome.exe", "Microsoft\\Edge\\Application\\msedge.exe", "Chromium\\Application\\chrome.exe", "BraveSoftware\\Brave-Browser\\Application\\brave.exe"].map((p) => path.join(process.env[k], p))),
+};
+const names = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "microsoft-edge-stable", "brave-browser"];
+const linux = () => names.flatMap((n) => (process.env.PATH || "").split(path.delimiter).filter(Boolean).map((d) => path.join(d, n))).filter((p) => !p.startsWith("/snap/"));
+
+let found;
+
+export function find() {
+  if (process.env.MUN_CHROME_BIN !== undefined) return process.env.MUN_CHROME_BIN;
+  return (found ??= (apps[process.platform] || linux()).find((p) => fs.existsSync(p)) || "");
+}
+
+const flags = [
+  "--headless=new",
+  "--remote-debugging-pipe",
+  "--no-first-run",
+  "--no-default-browser-check",
+  "--no-pings",
+  "--disable-extensions",
+  "--disable-sync",
+  "--disable-background-networking",
+  "--disable-component-update",
+  "--disable-default-apps",
+  "--disable-breakpad",
+  "--disable-client-side-phishing-detection",
+  "--disable-features=Translate,OptimizationHints,MediaRouter,AutofillServerCommunication",
+  "--disable-backgrounding-occluded-windows",
+  "--disable-renderer-backgrounding",
+  "--block-new-web-contents",
+  "--deny-permission-prompts",
+  "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+  "--blink-settings=dnsPrefetchingEnabled=false",
+  "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
+  "--proxy-bypass-list=<-loopback>",
+  "--password-store=basic",
+  "--use-mock-keychain",
+  "--mute-audio",
+  "--hide-scrollbars",
+];
+
+const running = new Map();
+process.on("exit", () => {
+  for (const [c, dir] of running) {
+    c.kill("SIGKILL");
+    try {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+    } catch {}
+  }
+});
+
+export async function chrome({ port }) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mun-page-"));
+  const root = process.getuid?.() === 0 ? ["--no-sandbox"] : [];
+  const child = spawn(find(), [...flags, ...root, `--proxy-server=http://127.0.0.1:${port}`, `--user-data-dir=${dir}`, "about:blank"], { windowsHide: true, stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
+  running.set(child, dir);
+  const waiting = new Map();
+  const ears = [];
+  let n = 0;
+  let session;
+  let buf = "";
+  const tell = (method, params) => ears.forEach((fn) => fn(method, params));
+
+  const raw = (method, params = {}, sessionId) => new Promise((done, fail) => {
+    waiting.set(++n, { done, fail });
+    child.stdio[3].write(`${JSON.stringify({ id: n, method, params, ...(sessionId && { sessionId }) })}\0`);
+  });
+  child.stdio[3].on("error", () => {});
+  child.stdio[4].setEncoding("utf8").on("data", (d) => {
+    const parts = (buf + d).split("\0");
+    buf = parts.pop();
+    for (const p of parts) {
+      const m = JSON.parse(p);
+      if (!m.id) {
+        if (m.sessionId === session) tell(m.method, m.params);
+        if (m.method === "Browser.downloadWillBegin") tell("mun.download", { url: m.params.url });
+        continue;
+      }
+      const w = waiting.get(m.id);
+      waiting.delete(m.id);
+      if (m.error) w.fail(new Error(m.error.message));
+      else w.done(m.result);
+    }
+  });
+  const gone = (why) => {
+    running.delete(child);
+    for (const w of waiting.values()) w.fail(new Error(why));
+    waiting.clear();
+    tell("mun.gone", {});
+    fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }, () => {});
+  };
+  child.on("error", (err) => gone(err.message));
+  child.on("exit", () => gone("The browser closed."));
+
+  const { targetInfos } = await raw("Target.getTargets");
+  const { targetId } = targetInfos.find((t) => t.type === "page") || (await raw("Target.createTarget", { url: "about:blank" }));
+  ({ sessionId: session } = await raw("Target.attachToTarget", { targetId, flatten: true }));
+  await raw("Browser.setDownloadBehavior", { behavior: "deny", eventsEnabled: true });
+  return {
+    send: (method, params) => raw(method, params, session),
+    on: (fn) => ears.push(fn),
+    close: () => child.kill("SIGKILL"),
+  };
+}
