@@ -10,10 +10,10 @@ import { esc, left, doing, words, allControls, aria, pill, spentLine, controls, 
 import { sheet, main, say, toast, scrollEnd, drawSoon, atEnd, later } from "./draw.js";
 import { keep, focusPage, focusTop, hold, giveBack, typing, tab } from "./focus.js";
 import { openSheet, closeSheet, showErr, label, showRequest, copy } from "./sheet.js";
-import { reportBtn, boxHtml, setting, boxBar } from "./box.js";
+import { boxHtml, setting, boxBar } from "./box.js";
 import { shown, screenState, paintScreen, screenCtl, screenNote, retryScreen, leaveFull } from "./screen.js";
 import { fit, tray, ment, showMention, pickMention, hideMention, attach } from "./composer.js";
-import { demoOffer, granite, setup, paintDemo, fillStarter, loading } from "./demo.js";
+import { demoOffer, setup, paintDemo, fillStarter, loading } from "./demo.js";
 import { ruleSheet, rulesPage, loadRules, born, paintOffers, saidHtml, loadGuide, rulesHtml, rulePart, fresh, takeOffer, sure } from "./pages/rules.js";
 import { missed } from "./events.js";
 import { plug, plugPage, paintPanels, loadPlugins, theme } from "./plug.js";
@@ -32,6 +32,7 @@ import { debatePage, loadDebate, debateLive, debateNow, paintDebate } from "./pa
 import { raceWaits, racePage, loadRace, laneWords, testWords, paintRace, lanePill, laneNums, laneSpend, raceLive, raceOn, laneFiles } from "./pages/race.js";
 import { loadScores, paintScore, scoresPage } from "./pages/scores.js";
 import { appLine, keysPage, usageLine } from "./pages/keys.js";
+import { loadOllama, localPage, graniteBanner, runtimeHtml } from "./pages/local.js";
 
 const LOGS = 3000;
 
@@ -139,73 +140,6 @@ function issueForm(p, was) {
 function trim(list, box) {
   if (list.length > LOGS) list.shift();
   while (box.children.length > LOGS) box.lastChild.remove();
-}
-
-function modelsHtml(k, have) {
-  const cap = app.settings.cap * 1e9;
-  const row = (m, i) => {
-    const p = app.pulls[`${k.id} ${m.tag}`];
-    const got = have.includes(m.tag);
-    let end = `<button class="btn small" data-act="pull" data-key="${k.id}" data-model="${esc(m.tag)}" ${aria(`Download ${m.name}`)}>Download</button>`;
-    if (got) end = `<span class="muted">Downloaded</span>`;
-    else if (p && !p.finished) {
-      const big = p.total > 1e6;
-      const checking = !big && (p.total || /verif|writ|remov/.test(p.status || ""));
-      end = `<span class="pulling"><span class="meter small" title="${esc(p.status)}"><span style="width:${big ? Math.round((p.done / p.total) * 100) : checking ? 100 : 0}%"></span></span><span class="muted">${big ? `${gbs(p.done)} of ${gbs(p.total)}` : checking ? "Checking the download…" : "Waiting…"}</span></span>`;
-    }
-    else if (p?.error) end = `<span class="bad" title="${esc(p.error)}">Failed</span>${end}`;
-    return `<div class="row model"><div class="grow"><b>${esc(m.name)}</b> <span class="muted">${esc(m.note)}</span>
-      <div><input class="tag mono" data-tag="${i}" value="${esc(m.tag)}" ${aria(`${m.name} model tag`)} spellcheck="false"><span class="muted">about ${gbs(m.size)}</span>${m.size * 1.25 > cap ? `<span class="bad">Too big for your ${app.settings.cap} GB memory cap</span>` : ""}</div></div>${end}</div>`;
-  };
-  const tags = app.settings.models.map((m) => m.tag);
-  const other = have.filter((t) => !tags.includes(t));
-  return `<div class="sub-head">Models</div>${app.settings.models.map(row).join("")}
-    ${other.length ? `<div class="sub-head">Other models</div>${other.map((t) => `<div class="row"><span class="grow mono">${esc(t)}</span><span class="muted">Downloaded</span></div>`).join("")}` : ""}`;
-}
-
-async function loadOllama(id) {
-  const box = $(`[data-models="${id}"]`, main);
-  if (!box) return;
-  try {
-    const { models } = await api("GET", `/api/keys/${id}/models`);
-    box.innerHTML = modelsHtml(app.keys.find((k) => k.id === id), models);
-  } catch (err) {
-    box.innerHTML = `<div class="row"><span class="grow">${esc(err.message)}</span></div>`;
-  }
-}
-
-function runtimeHtml() {
-  const l = app.local;
-  const line = {
-    off: l.installed ? "Ollama starts when an agent needs it." : "Your first download also gets Ollama, the free program that runs these models. mun keeps it in its own folder and starts and stops it for you.",
-    downloading: l.lost ? "Can't reach the download. Trying again…" : "Getting Ollama…",
-    unpacking: "Unpacking Ollama…",
-    starting: "Starting Ollama…",
-    running: "Ollama is running inside mun.",
-    outside: "Using the Ollama app that's already running on this computer.",
-    error: l.error,
-  }[l.status];
-  const bar = l.status === "downloading" ? `<div class="meter"><span style="width:${l.total ? Math.round((l.done / l.total) * 100) : 0}%"></span></div>` : "";
-  const size = l.status === "downloading" && l.total ? ` ${gbs(l.done)} of ${gbs(l.total)}` : "";
-  return `<div class="row"><div class="grow">${bar}<span class="${l.status === "error" ? "bad" : "muted"}">${esc(line + size)}</span></div>${l.status === "error" ? `<button class="btn small" data-act="local-start">Try Again</button>${reportBtn}` : ""}</div>`;
-}
-
-function localPage() {
-  return `<div class="page">
-    <div class="head"><div><h1>Local Models</h1><div class="sub">Free models that run on this computer. Pick Local as the key when you make an agent.</div></div></div>
-    <section class="group"><div class="list" id="runtime">${runtimeHtml()}</div>
-    <div class="list models" data-models="local"><div class="row muted">Loading models…</div></div></section>
-  </div>`;
-}
-
-async function graniteBanner() {
-  const g = granite();
-  if (!g || here("agents").length < 2 || app.settings.skipGranite || app.settings.router?.keyId || app.pulls[`local ${g.tag}`]) return;
-  const { models } = await api("GET", "/api/keys/local/models");
-  const box = document.getElementById("granite");
-  if (!box || models.includes(g.tag)) return;
-  box.innerHTML = `<div class="banner"><span>Download Granite (about ${gbs(g.size + setup())}${setup() ? " with Ollama" : ""}) so mun can pick which agents step in when you write to everyone.</span>
-    <span class="tools"><button class="btn small" data-act="skip-granite">Not Now</button><button class="btn blue small" data-act="pull" data-key="local" data-model="${esc(g.tag)}" data-go="local">Download</button></span></div>`;
 }
 
 // palette
