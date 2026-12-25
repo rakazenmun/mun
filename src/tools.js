@@ -239,6 +239,14 @@ function western(text) {
   return Buffer.from(Array.from(text, (c) => bytes.get(c)));
 }
 
+function before(spot) {
+  try {
+    return fs.lstatSync(spot.full).size < 1e6 ? open(grab(spot)).text : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function gate(ctx, spot, reason, act, what) {
   if (spot.inside && !(spot.git && ["write", "delete"].includes(act))) return;
   const res = await ctx.ask({ kind: "path", target: spot.full, act, reason, detail: what, ...(spot.git && { git: true }) });
@@ -750,12 +758,13 @@ export async function runTool(agent, name, input, ctx) {
     await gate(ctx, spot, input.reason, "write", "write this file");
     const had = fs.existsSync(spot.full);
     if (had && fs.statSync(spot.full).isDirectory()) throw new Error("That path is a folder. Add the file's name to the end of it.");
+    const was = had ? before(spot) : null;
     const done = track(agent, "write_file", spot.show, spot.full, spot.show);
     put(spot, input.content);
     done();
     const n = input.content.split("\n").length - (input.content.endsWith("\n") ? 1 : 0);
     const lines = `${n} line${n === 1 ? "" : "s"}`;
-    return { output: `${had ? "Replaced" : "Created"} ${spot.show} (${lines}).`, label: spot.show, note: `${had ? "edit" : "new"} · ${lines}`, files: true };
+    return { output: `${had ? "Replaced" : "Created"} ${spot.show} (${lines}).`, label: spot.show, note: `${had ? "edit" : "new"} · ${lines}`, files: true, edit: { full: spot.full, show: spot.show, was, now: input.content } };
   }
 
   if (name === "edit_file") {
@@ -769,12 +778,13 @@ export async function runTool(agent, name, input, ctx) {
     const hits = text.split(old).length - 1;
     if (!hits) throw new Error(`Couldn't find old in ${spot.show}. ${near(text, old)}`);
     if (hits > 1 && !input.all) throw new Error(`old appears ${hits} times in ${spot.show}. Add nearby lines so it appears once, or set all to true.`);
-    const next = back(input.all ? text.split(old).join(now) : text.replace(old, () => now));
+    const after = input.all ? text.split(old).join(now) : text.replace(old, () => now);
+    const next = back(after);
     const done = track(agent, "edit_file", spot.show, spot.full, spot.show);
     put(spot, next);
     done();
     const line = text.slice(0, text.indexOf(old)).split("\n").length;
-    return { output: `Changed ${hits > 1 ? `${hits} places in ${spot.show}` : `1 place in ${spot.show}, line ${line}`}.`, label: spot.show, note: `edit · ${hits > 1 ? `${hits} places` : "1 place"}`, files: true };
+    return { output: `Changed ${hits > 1 ? `${hits} places in ${spot.show}` : `1 place in ${spot.show}, line ${line}`}.`, label: spot.show, note: `edit · ${hits > 1 ? `${hits} places` : "1 place"}`, files: true, edit: { full: spot.full, show: spot.show, was: text, now: after } };
   }
 
   if (name === "delete_file") {

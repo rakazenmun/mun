@@ -13,6 +13,7 @@ import { free } from "../prices.js";
 import { adopt } from "../switch.js";
 import { refused, oopsModel } from "../log.js";
 import { words } from "../hide.js";
+import * as slips from "../slips.js";
 import { safe, keep, past } from "./disk.js";
 import { setStatus, addEvent, payer, saveHistory, isLocal, updateEvent, log, pid, members, due, gone, runners, saveInbox, onWake } from "./runners.js";
 import { over, block, blank, sizes, helper, count, bill, turn } from "./spend.js";
@@ -330,6 +331,7 @@ async function wake(r) {
         waiting = res.calls;
         results = [];
         const shots = [];
+        const edits = [];
         const offered = new Set(toolsFor(r).map((t) => t.name));
         for (const call of res.calls) {
           await wait();
@@ -404,6 +406,7 @@ async function wake(r) {
             Object.assign(tool, { status: no ? "denied" : "done", label: out.label ?? tool.label, note: out.note || "", output: no ? because(clean(out.output), tool.why) : clean(out.output) });
             results.push({ id: call.id, name: call.name, output: no ? denied(out.output, tool.why) : out.output });
             if (out.image) shots.push(out.image);
+            if (out.edit) edits.push({ ...out.edit, id: call.id, tool });
             if (out.files) send({ op: "files", agentId: r.data.id });
           } catch (err) {
             const text = signal.aborted ? "Stopped by the user." : clean(err.message);
@@ -416,6 +419,7 @@ async function wake(r) {
           if (r.data.git && tool.status === "done" && saves.has(call.name)) await snap(r, `${saves.get(call.name)} ${tool.label}`);
           r.last = `${call.name.replace("_", " ")} ${tool.label}`.trim();
         }
+        for (const tool of await slips.tell(r.data, edits, results, ctx.shut)) updateEvent(r, tool);
         waiting = [];
         failed = results.some((x) => x.isError);
         misses = results.some((x) => x.isError && x.name === "send_message") ? misses + 1 : 0;
