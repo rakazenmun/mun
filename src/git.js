@@ -130,10 +130,10 @@ export async function loose(agent) {
 
 export async function info(agent) {
   const { repo, base, branch, pr, issue } = agent.git;
-  const log = await git(repo, "log", "--format=%h%x09%s%x09%ct", `${base}..${branch}`, "-n", "20");
+  const log = await git(repo, "log", "--format=%h%x09%ct%x09%s", `${base}..${branch}`, "-n", "20");
   const ahead = Number(await git(repo, "rev-list", "--count", `${base}..${branch}`));
   const behind = Number(await git(repo, "rev-list", "--count", `${branch}..${base}`));
-  return { repo, base, branch, pr, issue, ahead, behind, commits: log ? log.split("\n").map((l) => l.split("\t")).map(([sha, text, at]) => ({ sha, text, at: Number(at) * 1000 })) : [] };
+  return { repo, base, branch, pr, issue, ahead, behind, commits: log ? log.split("\n").map((l) => l.split("\t")).map(([sha, at, ...text]) => ({ sha, text: text.join("\t"), at: Number(at) * 1000 })) : [] };
 }
 
 export async function merge(agent) {
