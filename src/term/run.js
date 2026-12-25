@@ -1,6 +1,6 @@
 import { call, follow, leave, quit, reach } from "./door.js";
 import { drawer } from "./draw.js";
-import { keyboard } from "./keyboard.js";
+import { keyboard, typed } from "./keyboard.js";
 import { screen } from "./screen.js";
 import { json, safe } from "./text.js";
 import { isLink } from "../link.js";
@@ -16,9 +16,10 @@ async function piped() {
 export async function run(words, o, version) {
   const text = words.length === 1 && words[0] === "-" ? await piped() : words.join(" ");
   if (!text.trim()) throw Object.assign(new Error('Say what to do, like mun run "fix the failing test".'), { usage: true });
-  const { stdin, stdout } = process;
+  const { stdout } = process;
   const live = !!stdout.isTTY && !o.json && process.env.TERM !== "dumb";
-  const watch = live && !!stdin.isTTY && words[0] !== "-" && !o["no-ask"] && !process.env.CI;
+  const stdin = live && words[0] !== "-" && !o["no-ask"] && !process.env.CI && typed();
+  const watch = !!stdin?.isTTY;
   const s = screen(stdout, { live, color: live && !process.env.NO_COLOR });
   const keys = watch ? keyboard(stdin) : null;
   let door = null;
