@@ -47,15 +47,28 @@ export function remove(id, sid) {
   return changed(id);
 }
 
+const moved = (s, now) => s.next > now && s.repeat !== "once" && next(s, now) !== s.next && !(Math.abs(next(s, now) - s.last) < 300000);
+
 export function tick(run, now = Date.now()) {
-  const due = store.listSchedules().filter((s) => s.next && s.next <= now);
-  if (!due.length) return;
+  const all = store.listSchedules();
+  const due = all.filter((s) => s.next && s.next <= now);
+  const off = all.filter((s) => moved(s, now));
+  if (!due.length && !off.length) return;
+  for (const s of off) s.next = next(s, now);
   for (const s of due) {
     s.last = now;
     s.next = next(s, now);
   }
   // saved before it runs so a crash right after can't run it twice
   store.saveSchedules(store.listSchedules().filter((s) => s.next));
-  for (const s of due) run(s);
-  for (const id of new Set(due.map((s) => s.agentId))) changed(id);
+  let failed;
+  for (const s of due) {
+    try {
+      run(s);
+    } catch (err) {
+      failed ||= err;
+    }
+  }
+  for (const id of new Set([...due, ...off].map((s) => s.agentId))) changed(id);
+  if (failed) throw failed;
 }
