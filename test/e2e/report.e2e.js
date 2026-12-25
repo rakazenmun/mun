@@ -41,6 +41,13 @@ const frame = () => page.frameLocator(".report-frame");
 const foot = () => page.locator(".foot [data-report]");
 const shown = () => frame().locator("#doing:focus").waitFor();
 
+async function close() {
+  const btn = frame().locator("#close");
+  do await btn.hover();
+  while (!(await btn.evaluate((el) => el.matches(":hover"))));
+  await btn.click();
+}
+
 async function leave(by) {
   await by();
   await page.locator("#sheet").waitFor({ state: "hidden" });
@@ -95,7 +102,7 @@ test("it works from the keyboard and gives the focus back", async () => {
   assert.equal(await foot().evaluate((el) => el === document.activeElement), true);
   await page.keyboard.press("Enter");
   await shown();
-  await leave(() => frame().locator("#close").click());
+  await leave(close);
   await page.keyboard.press("ControlOrMeta+k");
   await page.keyboard.type("report a prob");
   await page.keyboard.press("Enter");
@@ -105,7 +112,7 @@ test("it works from the keyboard and gives the focus back", async () => {
   await page.keyboard.type("report a prob");
   await page.locator(".pal-row[data-report]").click();
   await shown();
-  await leave(() => frame().locator("#close").click());
+  await leave(close);
 });
 
 test("code in mun's window can't open the report, read it or fill it in", async () => {
