@@ -12,7 +12,7 @@ mun also comes with one plugin already added, **Theme Studio** in [`plugins/them
 
 ## Installing
 
-Open **Settings > Plugins > Add Plugin** and give a folder or a git URL. mun reads the manifest and shows what the plugin can do before you add it. After that, each plugin has a row in Settings with its access, an On switch, its settings, its log and a Remove button.
+Open **Plugins** in the sidebar and press **Add**, or use **Add Your Own** there to give a folder or a git URL. mun reads the manifest and shows what the plugin can do before you add it. After that, each plugin has a row in Settings with its access, an On switch, its settings, its log and a Remove button.
 
 - Installed plugins live in `~/.mun/plugins/<id>`.
 - Each plugin gets its own data folder at `~/.mun/plugin-data/<id>`.
@@ -22,6 +22,32 @@ Open **Settings > Plugins > Add Plugin** and give a folder or a git URL. mun rea
 - Adding a plugin with an id that's already installed replaces it.
 
 While you work on a plugin, add it from its folder, then add it again after each change. Turning it off and on also reloads `main` and `web`, but files that `main` imports stay cached until mun restarts.
+
+## The list
+
+The Plugins page shows what's in [`plugins/list.json`](../plugins/list.json). mun gets the newest one from GitHub when you open the page, and uses its own copy when it can't. To add yours, send a pull request with one more entry:
+
+```json
+{
+  "id": "chat-log",
+  "name": "Chat Log",
+  "author": "you",
+  "about": "Saves every chat message to a markdown file per day.",
+  "access": ["code", "page", "read", "files", "ui"],
+  "repo": "https://github.com/you/plugins",
+  "folder": "chat-log",
+  "commit": "23b4d81a8a4cf6f62906bd07a834cfab2085ce9b"
+}
+```
+
+- `id` is the one in `mun-plugin.json`.
+- `name` and `author` can be up to 40 characters, `about` up to 160.
+- `access` is what's in the manifest, plus `code` if it has a `main` file and `page` if it has a `web` file. If they don't match, mun shows the real access before adding and says the list was different.
+- `repo` has to be public and on GitHub. `folder` is where the plugin is in it, or `""` for the top.
+- `commit` is the full commit people get. Newer commits do nothing until the list has them. To send an update, change `commit`.
+- A plugin with `dependencies` needs a `package-lock.json`, or its `node_modules` in the repo.
+
+An entry that breaks one of these is left out of the page.
 
 ## The manifest
 
@@ -232,7 +258,7 @@ export default function (mun) {
 | `mun.settings({ title, render(el) })` | Adds a section to the Settings page. |
 | `mun.on(op, fn)` | Listens to live updates. Use `"*"` for all of them. |
 | `mun.call(method, path, data)` | Calls one of the plugin's own routes. |
-| `mun.api(method, url, data)` | Calls any of mun's API routes. |
+| `mun.api(method, url, data)` | Calls any of mun's API routes, except the ones that add plugins. |
 | `mun.state()` | The app's current agents, projects, chat, tasks, asks and settings. |
 | `mun.go(path)` | Opens a page, like `mun.go("agents")`. |
 | `mun.toast(text)` | Shows a toast. |
