@@ -72,7 +72,9 @@ test("another user of the computer gets nothing, even with the link", { skip: pr
     assert.equal(await get(link, "me"), "200");
     assert.equal(await get(`${new URL(link).origin}/hook/none`, "other", "-X", "POST"), "404");
   } finally {
+    const gone = child.exitCode ?? new Promise((done) => child.on("exit", done));
     child.kill();
+    await gone;
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
