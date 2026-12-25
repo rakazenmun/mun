@@ -82,3 +82,15 @@ test("what an agent overheard is still there after mun is reopened", async () =>
   agents.boot();
   assert.deepEqual(agents.get(e).heard, []);
 });
+
+test("Clear lets an agent learn who else is there again", async () => {
+  const { id, ids: [f] } = await team("Fay", "Gus");
+  mock.queue.by.Fay = [say("Hi."), say("Hi again.")];
+  await post(id, "Fay", "hi");
+  await calm(f);
+  assert.match(asked(), /\[agents\][^"]*Gus/);
+  await api("POST", `/api/agents/${f}/clear`);
+  await post(id, "Fay", "hi again");
+  await calm(f);
+  assert.match(asked(), /\[agents\][^"]*Gus/);
+});

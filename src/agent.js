@@ -1965,7 +1965,9 @@ export function clear(id) {
   r.history = [];
   r.marks = [];
   r.told = untold();
+  r.roster = null;
   r.memo = null;
+  r.sumAt = 0;
   r.events = [];
   saveHistory(r);
   store.write(path.join(r.dir, "events.jsonl"), "");
