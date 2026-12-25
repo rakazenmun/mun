@@ -41,15 +41,10 @@
   --t-com: #64727e;
   --t-fn: #326d74;
   --focus: var(--blue-ink);
-  --k0: 68%;
-  --k1: 62%;
-  --k2: 58%;
-  --k3: 41%;
-  --k4: 45%;
-  --blue-ink: color-mix(in srgb, var(--blue) 85%, var(--ink));
-  --green-ink: color-mix(in srgb, var(--green) 55%, var(--ink));
-  --orange-ink: color-mix(in srgb, var(--orange) 55%, var(--ink));
-  --red-ink: color-mix(in srgb, var(--red) 69%, var(--ink));
+  --blue-ink: light-dark(color-mix(in srgb, var(--blue) 85%, var(--ink)), color-mix(in srgb, var(--blue) 54%, var(--ink)));
+  --green-ink: light-dark(color-mix(in srgb, var(--green) 55%, var(--ink)), var(--green));
+  --orange-ink: light-dark(color-mix(in srgb, var(--orange) 55%, var(--ink)), var(--orange));
+  --red-ink: light-dark(color-mix(in srgb, var(--red) 69%, var(--ink)), color-mix(in srgb, var(--red) 58%, var(--ink)));
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -72,15 +67,6 @@
     --t-num: #d0bf69;
     --t-com: #7f8c98;
     --t-fn: #67b7a4;
-    --k0: 45%;
-    --k1: 50%;
-    --k2: 47%;
-    --k3: 100%;
-    --k4: 75%;
-    --blue-ink: color-mix(in srgb, var(--blue) 55%, var(--ink));
-    --green-ink: var(--green);
-    --orange-ink: var(--orange);
-    --red-ink: color-mix(in srgb, var(--red) 58%, var(--ink));
   }
 }
 * { box-sizing: border-box; min-width: 0; }
@@ -515,12 +501,12 @@ a.row:hover { background: var(--fill); }
 @keyframes pop { from { opacity: 0; transform: translateY(4px); } }
 @media (max-width: 900px) { .board { grid-template-columns: 1fr; } }
 .chip { display: inline-block; padding: 0 6px; border-radius: calc(6px * var(--round)); font-weight: 600; font-size: 0.95em; line-height: 1.45; background: color-mix(in srgb, currentColor 9%, transparent); }
-.c0 { color: color-mix(in srgb, var(--blue) var(--k0), var(--ink)); }
-.c1 { color: color-mix(in srgb, #af52de var(--k1), var(--ink)); }
-.c2 { color: color-mix(in srgb, #ff2d55 var(--k2), var(--ink)); }
-.c3 { color: color-mix(in srgb, var(--orange) var(--k3), var(--ink)); }
-.c4 { color: color-mix(in srgb, #30b0c7 var(--k4), var(--ink)); }
-.c5 { color: color-mix(in srgb, var(--green) var(--k3), var(--ink)); }
+.c0 { color: light-dark(color-mix(in srgb, var(--blue) 68%, var(--ink)), color-mix(in srgb, var(--blue) 45%, var(--ink))); }
+.c1 { color: light-dark(color-mix(in srgb, #af52de 62%, var(--ink)), color-mix(in srgb, #af52de 50%, var(--ink))); }
+.c2 { color: light-dark(color-mix(in srgb, #ff2d55 58%, var(--ink)), color-mix(in srgb, #ff2d55 47%, var(--ink))); }
+.c3 { color: light-dark(color-mix(in srgb, var(--orange) 41%, var(--ink)), var(--orange)); }
+.c4 { color: light-dark(color-mix(in srgb, #30b0c7 45%, var(--ink)), color-mix(in srgb, #30b0c7 75%, var(--ink))); }
+.c5 { color: light-dark(color-mix(in srgb, var(--green) 41%, var(--ink)), var(--green)); }
 .mine .bubble .chip { color: var(--on-blue); background: rgba(0, 0, 0, 0.18); }
 
 
