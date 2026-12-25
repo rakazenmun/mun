@@ -68,6 +68,20 @@ test("the dashboard shows the newest messages you didn't answer, not all 2,000",
   assert.equal(await page.locator(".needs .row").count(), 1);
 });
 
+test("a chat left open drops its oldest rows and can still show them", async () => {
+  await go("#/chat");
+  await page.locator("#room .msg").first().waitFor();
+  await api("POST", "/api/agents/a4/pause");
+  for (let i = 0; i < 130; i++) await api("POST", "/api/chat", { to: "Ed", text: `Note ${i}.` });
+  await page.locator("#room .msg", { hasText: "Note 129." }).waitFor();
+  const rows = page.locator("#room .msg");
+  const count = await rows.count();
+  assert.ok(count >= 300 && count <= 400, `${count} rows`);
+  await page.locator('#room [data-act="older"]').click();
+  assert.ok((await rows.count()) > count);
+  await api("POST", "/api/agents/a4/stop");
+});
+
 test("an agent with thousands of files in one folder opens on the first ones", async () => {
   await go("#/agent/a5");
   await page.locator("#files", { hasText: "(2,000 more)" }).waitFor();

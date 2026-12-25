@@ -14,6 +14,7 @@ const sheet = document.getElementById("sheet");
 
 // drawing a chat of 2000 messages took over a second
 const PAGE = 300;
+const LOGS = 3000;
 const app = { rows: PAGE, providers: [], keys: [], agents: [], teams: [], chat: [], requests: [], goals: [], rules: [], offers: [], tasks: [], projects: [], project: "main", view: null, live: null, seen: {}, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [], diffs: new Map(), files: new Map(), mcp: [], bridge: {}, plugins: [], clis: {}, routing: new Set() };
 const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", chatgpt: "ChatGPT", claudecode: "Claude Code", codex: "Codex", openrouter: "OpenRouter", lmstudio: "LM Studio", custom: "Custom", test: "Test" };
 const isFree = (x) => ["ollama", "lmstudio"].includes(x.provider) || !!x.free;
@@ -1410,6 +1411,11 @@ async function loadLog(id) {
   document.getElementById("log-file").textContent = data.file;
   app.logs = data.log;
   showLog();
+}
+
+function trim(list, box) {
+  if (list.length > LOGS) list.shift();
+  while (box.children.length > LOGS) box.lastChild.remove();
 }
 
 const found = (x, q) => !q || JSON.stringify(x).toLowerCase().includes(q);
@@ -3356,6 +3362,7 @@ function onEvent(p) {
     if (!box) return;
     if (app.routes.length === 1) box.innerHTML = "";
     box.insertAdjacentHTML("afterbegin", routeHtml(p.entry));
+    trim(app.routes, box);
     return;
   }
   if (p.op === "goal") {
@@ -3375,12 +3382,13 @@ function onEvent(p) {
     return feedLive(p);
   }
   if (p.op === "log") {
-    if (app.view !== `agent/${p.agentId}/log`) return;
-    app.logs?.push(p.entry);
+    if (app.view !== `agent/${p.agentId}/log` || !app.logs) return;
+    app.logs.push(p.entry);
     if (!found(p.entry, app.find)) return;
     const box = document.getElementById("log");
     if (!box.querySelector(".logrow")) box.innerHTML = "";
     box.insertAdjacentHTML("afterbegin", logHtml(p.entry));
+    trim(app.logs, box);
     return;
   }
   if (p.op === "comments") return lines.hear(p);
@@ -3458,6 +3466,7 @@ function onEvent(p) {
       const chat = here("chat").length;
       if (room.querySelector(".empty")) room.innerHTML = "";
       room.insertAdjacentHTML("beforeend", chatHtml(p.msg));
+      if (stick && room.children.length > app.rows + 100) showChat();
       app.seen[app.project] = chat;
       scrollEnd(stick);
     }
