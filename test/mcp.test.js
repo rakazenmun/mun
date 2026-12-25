@@ -152,3 +152,12 @@ test("secret env values, headers and sign-in tokens of MCP servers are hidden fr
   for (const s of [...servers, ...env].filter((s) => ["Hidden", "Envy"].includes(s.name))) await api("DELETE", `/api/mcp/${s.id}`);
   assert.equal(clean("ghx-secret-value-1"), "ghx-secret-value-1");
 });
+
+test("a key in a command or an address of a server you added is hidden", async () => {
+  await api("POST", "/api/mcp", { name: "Args", where: 'no-such-command-here --api-key arg-secret-value-3 --mode auto "a b"' });
+  const { servers } = await api("POST", "/api/mcp", { name: "Addr", where: "http://127.0.0.1:9/mcp?token=url-secret-value-4" });
+  const shown = servers.filter((s) => ["Args", "Addr"].includes(s.name));
+  assert.deepEqual(shown.map((s) => s.command || s.url), ['no-such-command-here --api-key [key hidden] --mode auto "a b"', "http://127.0.0.1:9/mcp?token=[key hidden]"]);
+  assert.equal(clean("arg-secret-value-3 url-secret-value-4 auto"), "[key hidden] [key hidden] auto");
+  for (const s of shown) await api("DELETE", `/api/mcp/${s.id}`);
+});

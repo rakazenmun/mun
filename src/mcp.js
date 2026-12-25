@@ -4,8 +4,13 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import { ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import crypto from "node:crypto";
+import fs from "node:fs";
 import * as store from "./store.js";
-import { send } from "./bus.js";
+import { look, scheme, secretish, words } from "./shown.js";
+import { where as whereIs } from "./clis.js";
+import { clean, send } from "./bus.js";
+
+export { words };
 
 let servers = store.load("mcp.json", []);
 let auth = store.load("mcp-auth.json", {});
@@ -14,19 +19,20 @@ const live = new Map();
 const waiting = new Map();
 const verifiers = new Map();
 
-export function words(line) {
-  return (String(line).match(/"[^"]*"|'[^']*'|\S+/g) || []).map((w) => w.replace(/^(["'])(.*)\1$/, "$2"));
-}
-
 const wait = () => Number(process.env.MUN_MCP_WAIT_MS) || 300000;
 
-const secretish = /key|token|secret|pass|auth|cred|cookie|session/i;
+const parts = (s) => s.parts || words(s.command);
+const shown = (s) => look(s.url ? s : { ...s, parts: parts(s) });
+
+const keyed = (v) => v.length > 6 && /[^a-z-]/.test(v) && !/[('"`]$/.test(v);
 
 function hide() {
   const out = [];
   for (const s of servers) {
-    for (const [k, v] of Object.entries(s.headers || {})) if (secretish.test(k)) out.push(v, String(v).replace(/^(bearer|basic|token)\s+/i, ""));
+    for (const [k, v] of Object.entries(s.headers || {})) if (secretish.test(k)) out.push(v, String(v).replace(scheme, ""));
     for (const [k, v] of Object.entries(s.env || {})) if (secretish.test(k)) out.push(v);
+    for (const v of Object.values(s.env || {})) if (String(v).includes("://")) out.push(...look({ url: String(v) }).keys.filter(keyed));
+    out.push(...(s.typed || []), ...shown(s).keys.filter(keyed));
   }
   for (const a of Object.values(auth)) out.push(a?.tokens?.access_token, a?.tokens?.refresh_token);
   store.hide("mcp", out.filter(Boolean));
@@ -39,7 +45,8 @@ const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g
 export function list() {
   return servers.map((s) => {
     const l = live.get(s.id) || {};
-    return { id: s.id, name: s.name, command: s.command, url: s.url, env: Object.keys(s.env || {}), headers: Object.keys(s.headers || {}), status: l.status || "off", error: l.error || "", signin: l.signin || "", tools: (l.tools || []).map((t) => t.name) };
+    const { text } = shown(s);
+    return { id: s.id, name: s.name, ...(s.url ? { url: text } : { command: text }), cwd: s.cwd, env: Object.keys(s.env || {}), headers: Object.keys(s.headers || {}), status: l.status || "off", error: l.error || "", signin: l.signin || "", tools: (l.tools || []).map((t) => t.name) };
   });
 }
 
@@ -113,11 +120,12 @@ export async function connect(s, again) {
       transport = new StreamableHTTPClientTransport(new URL(s.url), { requestInit: { headers: s.headers || {} }, ...(oauth ? { authProvider: signer(s, (u) => (signin = u), () => transport) } : {}) });
       await client.connect(transport, { timeout: wait() });
     } else {
-      const [command, ...args] = words(s.command);
+      let [command, ...args] = parts(s);
+      if (s.cwd && process.platform === "win32" && !/[\\/]/.test(command)) command = whereIs(command) || command;
       const env = getDefaultEnvironment();
       if (process.platform === "darwin") env.PATH = `${env.PATH}:/opt/homebrew/bin:/usr/local/bin`;
       for (const k of ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE"]) if (process.env[k]) env[k] = process.env[k];
-      await client.connect(new StdioClientTransport({ command, args, env: { ...env, ...s.env }, stderr: "ignore" }), { timeout: wait() });
+      await client.connect(new StdioClientTransport({ command, args, cwd: s.cwd, env: { ...env, ...s.env }, stderr: "ignore" }), { timeout: wait() });
     }
     const { tools } = await client.listTools(undefined, { timeout: wait() });
     live.set(s.id, { status: "on", client, tools });
@@ -135,10 +143,11 @@ export async function connect(s, again) {
 }
 
 function plain(err, s) {
-  if (err.code === "ENOENT") return `Couldn't find ${words(s.command)[0]}. Check that it's installed and on your PATH.`;
+  if (err.code === "ENOENT" && s.cwd && !fs.existsSync(s.cwd)) return `The folder ${s.name} runs in is gone.`;
+  if (err.code === "ENOENT") return clean(`Couldn't find ${parts(s)[0]}. Check that it's installed and on your PATH.`);
   if (err.code === ErrorCode.RequestTimeout) return `${s.name} took too long to start. Press Reconnect to try again.`;
   if (err.code === ErrorCode.ConnectionClosed) return `${s.name} stopped before it was ready. Check the command and its settings, then press Reconnect.`;
-  return String(err.message).replace(/^MCP error -?\d+: /, "");
+  return clean(String(err.message).replace(/^MCP error -?\d+: /, ""));
 }
 
 export function boot() {
