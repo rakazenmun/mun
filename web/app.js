@@ -2,7 +2,6 @@ import { asking, closeAsk, focusAsk } from "./ask.js";
 import { askLine } from "./asks.js";
 import * as lines from "./lines.js";
 import { listen } from "./report.js";
-import { accessHtml, needsHtml, shelfHtml } from "./shelf.js";
 import { bringHtml, pickRow, picksOf, broughtText } from "./bring.js";
 import { app, projectName, here, api, agentById, token, PAGE, names, raceNow, inHere, cloud } from "./state.js";
 import { esc, left, doing, words, $, keyName, gbs, aria, plain, total, kilo, spentLine, pill, tint, nick, controls, found, src, span, since, long } from "./text.js";
@@ -37,6 +36,7 @@ import { issueSheet, issueLook } from "./sheets/issue.js";
 import { importSheet, exportTeam, teamSheet, teamModel, showNeeds, teamNeeds } from "./sheets/team.js";
 import { keySheet, backTo, keyFields } from "./sheets/key.js";
 import { agentsPage } from "./pages/agents.js";
+import { plugAddSheet, pluginsHtml, themeHtml, shelfPage, loadShelf, paintShelf, getPlugin, addedToast, plugSetSheet, plugReviewSheet } from "./pages/plugins.js";
 
 const LOGS = 3000;
 
@@ -272,90 +272,6 @@ function bridgeSheet(kind) {
     <div class="muted small">The token is saved only on this computer. Anyone else who messages the bot is ignored.</div>
     <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Connect</button></div>
-  </form>`);
-}
-
-function pluginsHtml() {
-  if (!app.plugins.length) return `<div class="row muted">No plugins yet.</div>`;
-  return app.plugins.map((p) => `<div class="row plug"><span class="grow"><b>${esc(p.name)}</b> <span class="muted">${esc(p.version)}${p.author ? ` · ${esc(p.author)}` : ""}</span>${p.description ? `<br><span class="small">${esc(p.description)}</span>` : ""}
-    ${accessHtml(p, esc)}${p.error ? `<span class="danger small">${esc(p.error)}</span>` : ""}</span>
-    ${p.settings.length ? `<button class="btn small" data-act="plug-set" data-id="${p.id}" ${aria(`Settings for ${p.name}`)}>Settings</button>` : ""}${p.log.length ? `<button class="btn small" data-act="plug-log" data-id="${p.id}" ${aria(`Log for ${p.name}`)}>Log</button>` : ""}<label class="check"><input type="checkbox" data-plug="${p.id}" ${aria(`${p.name} on`)} ${p.on ? "checked" : ""}>On</label><button class="btn small" data-act="plug-drop" data-id="${p.id}" ${aria(`Remove ${p.name}`)}>Remove</button></div>`).join("");
-}
-
-function themeHtml() {
-  const list = app.plugins.filter((p) => p.on).flatMap((p) => p.themes.map((t) => ({ id: `${p.id}/${t.id}`, name: t.name, from: p.name })));
-  if (!list.length) return "";
-  return `<section class="group"><div class="group-head"><h2>Appearance</h2></div><div class="list"><label class="row"><span class="grow">Theme</span><select data-theme><option value="">mun</option>${list.map((t) => `<option value="${esc(t.id)}" ${t.id === app.settings.theme ? "selected" : ""}>${esc(t.name)} · ${esc(t.from)}</option>`).join("")}</select></label></div></section>`;
-}
-
-function plugAddSheet() {
-  openSheet(`<h2>Add Plugin</h2><p>Plugins add tools, pages and more to mun. Give the plugin's folder or its git URL.</p>
-  <form data-form="plug-look">
-    <label>Folder or git URL</label><div class="pick"><input name="from" required autocomplete="off" placeholder="~/code/my-plugin or https://github.com/you/plugin">${window.mun ? `<button type="button" class="btn" data-act="pick-folder" data-into="from">Choose…</button>` : ""}</div>
-    <div class="err" role="alert" hidden></div>
-    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Next</button></div>
-  </form>`);
-}
-
-function plugReviewSheet(look) {
-  const p = look.plugin;
-  openSheet(`<h2>${look.update ? "Update" : "Add"} ${esc(p.name)}?</h2><p>${p.version ? `Version ${esc(p.version)}` : ""}${p.author ? ` · by ${esc(p.author)}` : ""}${p.description ? `<br>${esc(p.description)}` : ""}</p>
-  <label>It can</label>${needsHtml(look, esc)}
-  ${look.was ? `<div class="hint danger">This replaces the ${esc(p.name)} ${look.was === "built in" ? "that came with mun" : `you added from ${esc(look.was)}`}, and gets its settings and saved data. Secrets you saved for it are deleted.</div>` : ""}
-  <div class="muted small">Plugins run on this computer with full access, like any app you install. Only add ones you trust.</div>
-  <div class="err" role="alert" hidden></div>
-  <div class="actions"><button type="button" class="btn" data-act="plug-cancel" data-stage="${look.stage}">Cancel</button><button class="btn blue" data-act="plug-install" data-stage="${look.stage}">${look.update ? "Update" : "Add Plugin"}</button></div>`, { plain: true });
-}
-
-// shelf
-function shelfPage() {
-  return `<div class="page">
-    <div class="head"><div><h1>Plugins</h1><div class="sub">You see what each one can do before you add it.</div></div>
-    <div class="tools"><button class="btn" data-act="plug-add">Add Your Own</button></div></div>
-    <div id="shelf"><div class="muted">Loading…</div></div>
-  </div>`;
-}
-
-function paintShelf() {
-  const box = document.getElementById("shelf");
-  if (box && app.shelf) box.innerHTML = shelfHtml(app.shelf, app.plugins, { esc, aria });
-}
-
-async function loadShelf() {
-  paintShelf();
-  app.shelf = await api("GET", "/api/shelf");
-  paintShelf();
-}
-
-async function getPlugin(el) {
-  if (app.getting) return;
-  const { id, commit } = app.shelf.plugins.find((x) => x.id === el.dataset.id);
-  app.getting = true;
-  el.textContent = "Getting it…";
-  try {
-    const look = await api("POST", "/api/shelf", { id, commit });
-    if (look.quiet) addedToast(await api("POST", "/api/plugins/install", { stage: look.stage }));
-    else if (app.view === "plugins" && sheet.hidden) plugReviewSheet(look);
-    else await api("DELETE", `/api/plugins/stage/${look.stage}`);
-  } finally {
-    app.getting = false;
-    paintShelf();
-  }
-}
-
-const addedToast = (p) => toast(p.error ? `${p.name} was added but didn't start` : p.on ? `${p.name} is on` : `${p.name} is updated but still off`);
-
-function plugSetSheet(p) {
-  const field = (x) => {
-    const name = `name="${esc(x.key)}"`;
-    if (x.type === "switch") return `<label class="check"><input type="checkbox" ${name} ${x.value ? "checked" : ""}>${esc(x.label)}</label>`;
-    const input = x.type === "select" ? `<select ${name}>${x.options.map((o) => `<option ${o === x.value ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>` : x.type === "secret" ? `<input type="password" ${name} autocomplete="off" placeholder="${x.set ? "Saved. Leave empty to keep it." : ""}">` : `<input ${x.type === "number" ? `type="number" step="any"` : ""} ${name} value="${esc(x.value)}" autocomplete="off">`;
-    return `<label>${esc(x.label)}</label>${input}`;
-  };
-  openSheet(`<h2>${esc(p.name)} Settings</h2><form data-form="plug-set" data-id="${p.id}">
-    ${p.settings.map((x) => field(x) + (x.hint ? `<div class="muted small">${esc(x.hint)}</div>` : "")).join("")}
-    <div class="err" role="alert" hidden></div>
-    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Save</button></div>
   </form>`);
 }
 
