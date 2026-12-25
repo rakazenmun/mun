@@ -22,7 +22,6 @@ export function pack(folder) {
 
 const line = (data) => (data ? hash(JSON.stringify(parts.map((k) => data[k]))) : "");
 
-// what npm test means is written in package.json, so allowing it means allowing that
 export function runs(folder, command) {
   if (!/\b(?:npm|npx|pnpm|yarn|bunx?)\b|--run\b/.test(command)) return undefined;
   const spots = new Set([".", ...command.split(/[\s"'=;&|()]+/)].map((w) => path.resolve(folder, w)));
@@ -45,7 +44,6 @@ function print(folder, p) {
   return hash((data.toString("utf8").match(/^\[tool\.(?:pytest|tox|nox)[^\n]*\n(?:(?!\[)[^\n]*(?:\n|$))*/gm) || []).join(""));
 }
 
-// node_modules/chai, node_modules/@vue/core and node_modules/.bin/jest are one package each
 function packOf(bits) {
   const at = bits.findLastIndex((b) => store.has(b));
   if (at < 0) return null;
@@ -77,7 +75,6 @@ export async function scan(folder, command, old) {
   return { checks, packs, mark: hash(JSON.stringify([all, packs])) };
 }
 
-// a fresh install writes every package again, so then only what's in them counts
 export function comparePacks(old, now) {
   const some = Object.keys(old).some((id) => now[id]?.[1] === old[id][1]);
   const out = new Map();

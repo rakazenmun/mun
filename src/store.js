@@ -20,13 +20,24 @@ export function read(file, fallback) {
     return fallback;
   }
   try {
-    return JSON.parse(text);
+    const x = JSON.parse(text);
+    if (fallback !== null && (x === null || typeof x !== typeof fallback || Array.isArray(x) !== Array.isArray(fallback))) throw new Error("not what mun wrote");
+    return Array.isArray(x) ? x.filter((v) => v !== null) : x;
   } catch {
     if (text.trim()) fs.renameSync(file, `${file}.broken-${Date.now()}`);
     else fs.rmSync(file, { force: true });
     return fallback;
   }
 }
+
+export const rows = (text) => text.split("\n").filter(Boolean).flatMap((l) => {
+  try {
+    const x = JSON.parse(l);
+    return x && typeof x === "object" ? [x] : [];
+  } catch {
+    return [];
+  }
+});
 
 export function write(file, text, mode = 0o600) {
   const tmp = file + ".tmp";
@@ -230,7 +241,7 @@ export function addRoute(entry) {
 
 export function listRoutes() {
   try {
-    return fs.readFileSync(path.join(home, "router.jsonl"), "utf8").split("\n").filter(Boolean).slice(-500).map((l) => JSON.parse(l));
+    return rows(fs.readFileSync(path.join(home, "router.jsonl"), "utf8")).slice(-500);
   } catch {
     return [];
   }
@@ -350,7 +361,6 @@ export function addRule(id, rule) {
   save("rules.json", state.rules);
 }
 
-// rules from before 0.2.6 don't know yet what their command meant
 const early = Object.entries(state.rules).flatMap(([id, list]) => list.filter((r) => !r.runs && meant(id, r)).map((r) => (r.runs = meant(id, r))));
 if (early.length) save("rules.json", state.rules);
 
@@ -392,13 +402,7 @@ export function chatLog() {
 function loadChat() {
   const list = load("chat.json", []);
   const had = new Set(list.map((m) => m.id));
-  const more = fs.existsSync(news) ? fs.readFileSync(news, "utf8").split("\n").filter(Boolean).flatMap((l) => {
-    try {
-      return [JSON.parse(l)];
-    } catch {
-      return [];
-    }
-  }).filter((m) => !had.has(m.id)) : [];
+  const more = fs.existsSync(news) ? rows(fs.readFileSync(news, "utf8")).filter((m) => m.id && !had.has(m.id)) : [];
   added = more.length;
   return more.length ? [...list, ...more].sort((a, b) => a.at - b.at) : list;
 }

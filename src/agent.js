@@ -66,13 +66,7 @@ function chunk(file, from, size) {
 
 // the last line is half there if mun was killed while adding it
 function lines(file, n) {
-  return end(file, n).flatMap((l) => {
-    try {
-      return [JSON.parse(l)];
-    } catch {
-      return [];
-    }
-  });
+  return store.rows(end(file, n).join("\n"));
 }
 
 function events(file, n) {
