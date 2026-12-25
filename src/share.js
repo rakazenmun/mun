@@ -9,7 +9,7 @@ import { keyish, homes, quoted, rest, stop } from "./hide.js";
 
 const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "web");
 const repo = "https://github.com/rakazenmun/mun";
-const verbs = { list_files: "list", read_file: "read", search_files: "search", write_file: "write", edit_file: "edit", delete_file: "delete", run_command: "run", fetch_url: "fetch", web_search: "search", make_agent: "make", open_url: "open", send_message: "message", remember: "remember", forget: "forget", show_plan: "plan" };
+const verbs = { list_files: "list", read_file: "read", search_files: "search", write_file: "write", edit_file: "edit", delete_file: "delete", run_command: "run", fetch_url: "fetch", web_search: "search", make_agent: "make", open_url: "open", view_page: "view", send_message: "message", remember: "remember", forget: "forget", show_plan: "plan" };
 const files = ["list_files", "read_file", "write_file", "edit_file", "delete_file"];
 const results = { running: "running", waiting: "waiting", done: "done", failed: "failed", denied: "denied" };
 
