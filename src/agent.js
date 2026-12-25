@@ -32,6 +32,7 @@ import { members, pid, isLocal, lead, runners, saveInbox, addEvent, log, MAX_HOP
 import { over, turn, count, bill, block, blank, sizes, helper, land, unblock, add } from "./agent/spend.js";
 import { held, hold } from "./agent/limits.js";
 import { make, untold } from "./agent/start.js";
+import { guided, follow, nearby } from "./agent/guide.js";
 
 export { get, crew, summary, all, addEvent, updateEvent, log, wake } from "./agent/runners.js";
 export { projectSpent, unblock } from "./agent/spend.js";
@@ -407,31 +408,6 @@ async function take(r, api, signal) {
   const notes = list ? follow(r, guide.fresh(r.told, list), guide.stale(r.told, list)) : "";
   api.addUser(r.history, [notes, box.text].filter(Boolean).join("\n"), box.images);
   r.marks.push({ at, msgs, told, last: r.history.length === at ? last : null });
-}
-
-// project notes
-async function guided(r, signal, near) {
-  const was = r.status;
-  const wait = () => setStatus(r, "waiting");
-  const done = (req, choice, stopped) => log(r, { ...asks.entry(req), n: r.seq + 1, answer: asks.verdict(req, choice, stopped) });
-  const list = await guide.ready(r.data, r.told, near, { signal, wait, done });
-  if (signal.aborted) throw new Error("Stopped.");
-  if (r.status !== was) setStatus(r, was);
-  return list;
-}
-
-function follow(r, news, old = []) {
-  if (news.length) addEvent(r, { type: "note", text: `Follows ${news.map((n) => n.path).join(" and ")}.` });
-  if (old.length) addEvent(r, { type: "note", text: `No longer follows ${old.join(" and ")}.` });
-  return guide.brief(r.told, news, old);
-}
-
-async function nearby(r, calls, signal) {
-  const { dirs, own } = guide.near(r.data, calls);
-  const news = dirs.filter((d) => !r.told.dirs.includes(d));
-  r.told.dirs.push(...news);
-  const list = await guided(r, signal, news.filter((d) => !own.has(d)));
-  return follow(r, guide.fresh(r.told, list));
 }
 
 function prune(history) {
