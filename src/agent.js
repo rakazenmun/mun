@@ -6,12 +6,12 @@ import * as asks from "./asks.js";
 import { send, clean } from "./bus.js";
 import { fit, tools, host, asks as asksItself, hasLong, pack, runTool, endLeft } from "./tools.js";
 import * as rules from "./rules.js";
-import { chats, provider } from "./providers/index.js";
+import { provider, chats } from "./providers/index.js";
 import * as plugins from "./plugins.js";
 import { explain, disk } from "./errors.js";
 import { picks } from "./providers/ollama.js";
 import { calls as talksTo } from "../web/md.js";
-import { cost, price, free, known } from "./prices.js";
+import { known, price, free } from "./prices.js";
 import * as box from "./box.js";
 import * as docs from "./docs.js";
 import * as mcp from "./mcp.js";
@@ -28,9 +28,11 @@ import { into } from "./into.js";
 import { forPages } from "./page/offer.js";
 import { shut as closePage } from "./page/view.js";
 import { safe, LINES, events, past, lines, keep } from "./agent/disk.js";
-import { runners, persist, addEvent, payer, pid, members, log, setStatus, spenders, due, isLocal, lead, saveInbox, MAX_HOP, saveHistory, sendAll, summary, updateEvent, gone, onWake } from "./agent/runners.js";
+import { runners, persist, addEvent, members, pid, isLocal, lead, saveInbox, log, MAX_HOP, setStatus, saveHistory, payer, sendAll, summary, updateEvent, due, gone, spenders, onWake } from "./agent/runners.js";
+import { blank, over, turn, count, bill, block, sizes, helper, land, unblock, add } from "./agent/spend.js";
 
 export { get, crew, summary, all, addEvent, updateEvent, log, wake } from "./agent/runners.js";
+export { projectSpent, unblock } from "./agent/spend.js";
 
 const MAX_STEPS = 40;
 const MAX_WAITS = 3;
@@ -127,176 +129,6 @@ export function readLog(id) {
   const r = runners.get(id);
   const file = path.join(r.dir, "log.jsonl");
   return { file, log: lines(file, 1000) };
-}
-
-// limits
-const blank = () => ({ input: 0, cached: 0, written: 0, output: 0, cost: 0, priced: true, saved: 0, cheap: 0 });
-
-function add(to, u) {
-  for (const k of ["input", "cached", "written", "output"]) to[k] += u[k] || 0;
-  if (u.guess) to.priced = false;
-  to.cost += u.cost;
-  if (u.saved) to.saved = (to.saved || 0) + u.saved;
-  if (u.main) to.cheap = (to.cheap || 0) + 1;
-}
-
-// calls
-const shot = 3240;
-const hide = ["signature", "encrypted_content", "id", "type", "role", "tool_use_id", "call_id", "images", "cache_control", "tool_call_id", "via"];
-
-function sizes(history) {
-  const s = { chat: 0, results: 0, shots: 0, past: 0 };
-  const walk = (v, into) => {
-    if (typeof v === "string") return (s[into] += v.length);
-    if (!v || typeof v !== "object") return;
-    if (Array.isArray(v)) return v.forEach((x) => walk(x, into));
-    if (["image", "input_image", "document", "input_file"].includes(v.type) || v.inlineData || v.image_url || v.file_data) return (s.shots += shot);
-    if (v.type === "thinking" || v.type === "redacted_thinking" || v.type === "reasoning" || v.thought) into = "past";
-    if (v.type === "tool_result" || v.type === "function_call_output" || v.functionResponse || v.role === "tool") into = "results";
-    for (const [k, x] of Object.entries(v)) if (!hide.includes(k)) walk(x, k.startsWith("reasoning") ? "past" : into);
-  };
-  for (const m of history) {
-    walk(m, "chat");
-    s.shots += (m.images?.length || 0) * shot;
-  }
-  return s;
-}
-
-function note(r, key, model, u, kind, sent, said = 0) {
-  const all = Object.values(sent).reduce((a, b) => a + b, 0) || 1;
-  const parts = Object.fromEntries(Object.entries(sent).map(([k, v]) => [k, Math.round((u.input * v) / all)]));
-  const reply = Math.min(u.output, Math.round(said / 3.6));
-  Object.assign(parts, { think: u.output - reply, reply });
-  const by = u.as || { provider: bill(key), model };
-  const real = u.real ? u.cost / (cost(by.provider, by.model, u) || 1) : 1;
-  const p = price(by.provider, by.model, u.input).map((n) => n * real);
-  const ins = cost(by.provider, by.model, { ...u, output: 0 }) * real;
-  const costs = {};
-  for (const k of Object.keys(parts)) costs[k] = ["think", "reply"].includes(k) ? (parts[k] * p[2]) / 1e6 : u.input ? (ins * sent[k]) / all : 0;
-  r.calls.push({ at: Date.now(), kind, model, input: u.input, cached: u.cached || 0, output: u.output, cost: u.cost, guess: u.guess, parts, costs });
-  if (r.calls.length > 200) r.calls.splice(0, r.calls.length - 200);
-  safe(() => keep(r, "calls.json", r.calls));
-  send({ op: "call", agentId: r.data.id, call: r.calls.at(-1) });
-}
-
-const bill = (key) => (key.free ? "free" : key.provider);
-const tokens = (sent, said) => ({ input: Math.round(Object.values(sent).reduce((a, b) => a + b, 0) / 3), output: Math.round(said / 3) });
-
-const amount = (n) => (Number.isFinite(+n) && n > 0 ? +n : 0);
-
-const helper = (r, key) => (!key.app && r.data.cheap && r.data.cheap !== r.data.model && r.cheapOff !== r.data.cheap ? r.data.cheap : "");
-
-function count(key, model, usage, r, main, kind, sent, said) {
-  if (usage) {
-    usage = { ...usage, input: amount(usage.input), output: amount(usage.output), ...(usage.cost !== undefined && { cost: amount(usage.cost) }) };
-    usage.cached = Math.min(amount(usage.cached), usage.input);
-    usage.written = Math.min(amount(usage.written), usage.input - usage.cached);
-  }
-  const u = usage?.input || usage?.output || free(bill(key)) ? { input: 0, output: 0, ...usage } : { ...tokens(sent, said), guess: true };
-  const by = u.as || { provider: bill(key), model };
-  u.real = u.cost !== undefined;
-  u.cost ??= cost(by.provider, by.model, u);
-  u.guess ||= !u.real && !known(by.provider, by.model);
-  if (main) Object.assign(u, { main, saved: u.guess || !known(bill(key), main) ? 0 : Math.max(0, cost(bill(key), main, u) - u.cost) });
-  send({ op: "usage", keyId: key.id, usage: store.addUsage(key.id, u, !["ollama", "test"].includes(key.provider)) });
-  if (!r) return;
-  if (kind && !(key.app && !u.input && !u.output)) note(r, key, model, u, kind, sent, said);
-  add(r.spend.total, u);
-  if (r.running) {
-    add(r.run, u);
-    r.run.steps++;
-    if (kind !== "router") jobs.spend(r.data.id, key, main || model, helper(r, key), u);
-  }
-  safe(() => keep(r, "spend.json", r.spend));
-  send({ op: "spend", agentId: r.data.id, spend: r.spend });
-  const p = payer(r);
-  if (p !== r) {
-    add(p.spend.total, u);
-    safe(() => keep(p, "spend.json", p.spend));
-    send({ op: "spend", agentId: p.data.id, spend: p.spend });
-  }
-  near(p);
-}
-
-// budgets
-const dollars = (n) => `$${n.toFixed(2)}`;
-const used = (n, list) => (list.every((x) => x.spend.total.priced !== false) ? "" : "~") + dollars(n);
-const flying = (list) => list.flatMap((x) => [...x.flying]);
-const sum = (list) => list.reduce((n, x) => n + x.cost, 0);
-const waiters = [];
-
-function land() {
-  for (const go of waiters.splice(0)) go();
-}
-
-function tight(r, next) {
-  const p = store.getProject(pid(r));
-  const full = (cap, spent, list) => cap && list.length && spent + sum(list) + next > cap;
-  return next > 0 && (full(r.data.cap, r.spend.total.cost, flying([r])) || full(p?.cap, projectSpent(pid(r)), flying(members(pid(r)))));
-}
-
-async function turn(r, key, models, sent, wait = () => {}) {
-  if (chats.includes(key.provider)) await provider(key).warm();
-  const last = r.calls.findLast((c) => c.kind === "step");
-  const guess = { input: Math.max(tokens(sent, 0).input, last?.input || 0), output: last?.output || 1000 };
-  const call = { cost: Math.max(...models.map((m) => cost(bill(key), m, guess))) };
-  const p = payer(r);
-  while (true) {
-    await wait();
-    if (over(p) || r.abort?.signal.aborted) return null;
-    if (!tight(p, call.cost)) break;
-    await new Promise((done) => waiters.push(done));
-  }
-  p.flying.add(call);
-  return () => {
-    p.flying.delete(call);
-    land();
-  };
-}
-
-export function projectSpent(p) {
-  return members(p).reduce((n, x) => n + x.spend.total.cost, store.getProject(p)?.past?.cost || 0);
-}
-
-function over(r) {
-  const cap = r.data.cap;
-  if (cap && r.spend.total.cost >= cap) return `${r.data.name} has spent ${used(r.spend.total.cost, [r])} of its ${dollars(cap)} budget.`;
-  const p = store.getProject(pid(r));
-  const spent = projectSpent(pid(r));
-  if (p?.cap && spent >= p.cap) return `The ${p.name} project has spent ${used(spent, members(pid(r)))} of its ${dollars(p.cap)} budget.`;
-}
-
-function near(r) {
-  const cap = r.data.cap;
-  const spent = r.spend.total.cost;
-  if (cap && spent >= cap * 0.8 && spent < cap && r.data.warned80 !== cap) {
-    store.updateAgent(r.data.id, { warned80: cap });
-    const text = `${r.data.name} has used ${used(spent, [r])} of its ${dollars(cap)} budget. It stops when it reaches the cap.`;
-    addEvent(r, { type: "note", text });
-    send({ op: "budget", text });
-  }
-  const p = store.getProject(pid(r));
-  const all = projectSpent(pid(r));
-  if (p?.cap && all >= p.cap * 0.8 && all < p.cap && p.warned80 !== p.cap) {
-    store.setProject(p.id, { warned80: p.cap });
-    send({ op: "budget", text: `The ${p.name} project has used ${used(all, members(pid(r)))} of its ${dollars(p.cap)} budget. Its agents stop when it reaches the cap.` });
-  }
-}
-
-function block(r, why) {
-  if (r.status !== "budget") {
-    addEvent(r, { type: "note", text: `Stopped: ${why} Raise the budget to keep going.` });
-    log(r, { kind: "note", text: `Stopped by the budget. ${why}` });
-  }
-  setStatus(r, "budget");
-}
-
-export function unblock(p) {
-  for (const r of spenders(p)) if (r.status === "budget" && !over(payer(r))) {
-    setStatus(r, "idle");
-    if (due(r) || r.again) wake(r);
-  }
-  land();
 }
 
 function held(key, model) {
