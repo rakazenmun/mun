@@ -110,7 +110,7 @@ class Claude extends Session {
       ...locked,
       "--mcp-config", put("mcp.json", JSON.stringify({ mcpServers: servers })),
       "--settings", put("settings.json", JSON.stringify(settings)),
-      "--append-system-prompt-file", put("system.md", [this.system, clis.notes(ID, this.folder)].filter(Boolean).join("\n\n")),
+      "--append-system-prompt-file", put("system.md", this.system),
       "--allowedTools", "mcp__mun",
       "--effort", levels[this.think] || "medium",
       ...(this.model === "default" ? [] : ["--model", this.model]),
