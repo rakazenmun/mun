@@ -8,7 +8,7 @@ paths=$PATH
 me() { su me -c "export PATH='$paths' XDG_RUNTIME_DIR=/tmp/run; cd ~/mun && $1" 2>&1; }
 says() { if echo "$2" | grep -q "$1"; then echo "ok $1"; else echo "FAILED, wanted: $1"; echo "$2" | tail -20; bad=1; fi; }
 try() { echo "-- $1"; out=$(me "timeout 100 env $2"); echo "$out" | grep -A60 "^FAILED\|^ok" || echo "$out" | tail -20; echo "$out" | grep -q "^ok" || bad=1; }
-x() { echo "xvfb-run -a dbus-run-session node test/linux/app.mjs $1"; }
+x() { echo "DISPLAY=:9 dbus-run-session node test/linux/app.mjs $1"; }
 
 mkdir -m 700 /tmp/run && chown me /tmp/run
 mkdir /home/me/mun && tar c -C /src --exclude=./node_modules --exclude=./dist --exclude=./.git . | tar x -C /home/me/mun
@@ -27,7 +27,9 @@ if [ "$major" -lt 20 ]; then
 fi
 me "npm install --no-audit --no-fund" | tail -3
 says "no desktop here" "$(me 'npm start')"
-out=$(me "timeout 60 xvfb-run -a npm start")
+me "Xvfb :9 -screen 0 1440x900x24 >/tmp/x.log 2>&1" &
+sleep 2
+out=$(me "DISPLAY=:9 timeout 60 npm start")
 fix=$(echo "$out" | sed -n 's/.*Run sudo \(.*\), then npm start.*/\1/p')
 if [ -n "$fix" ]; then
   echo "+ $fix"
@@ -58,7 +60,7 @@ if command -v apt-get >/dev/null; then
 fi
 if [ -n "$MODEL" ]; then
   echo "-- a real model"
-  me "MODEL=$MODEL VERSION=$(node -p "require('/src/package.json').version") xvfb-run -a node .github/release-check/run.mjs \"$app\"" | tee /tmp/model | tail -30
+  me "MODEL=$MODEL VERSION=$(node -p "require('/src/package.json').version") DISPLAY=:9 node .github/release-check/run.mjs \"$app\"" | tee /tmp/model | tail -30
   grep -q "Ada replied" /tmp/model || bad=1
 fi
 exit $bad
