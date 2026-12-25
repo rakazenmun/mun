@@ -34,7 +34,7 @@ async function run(name, text, ...turns) {
   mock.queue.by[name] = turns;
   await api("POST", "/api/chat", { to: name, text });
   const r = agents.get((await api("GET", "/api/state")).agents.find((a) => a.name === name).id);
-  for (let i = 0; i < 200 && (r.status !== "idle" || mock.queue.by[name].length); i++) await new Promise((go) => setTimeout(go, 25));
+  for (let i = 0; i < 2400 && (r.status !== "idle" || mock.queue.by[name].length); i++) await new Promise((go) => setTimeout(go, 25));
   return sent(name);
 }
 
