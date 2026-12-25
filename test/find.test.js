@@ -123,3 +123,14 @@ test("a search in one file shows more of it, and a common word comes first where
   put("word/z.js", "function put(a) {}\nconst Put = 1;\n");
   assert.equal(await run("search_files", { query: "put", path: "word" }), "[72 lines match and this shows 1, where it stands on its own. Search for something longer or give a path.]\nword/z.js\n1: function put(a) {}");
 });
+
+test("a read from the middle of a function says where it is", async () => {
+  const read = async (path, from) => (await run("read_file", { path, from, to: from })).split("\n")[0].replace(/\. Find the rest.*\]$/, "]");
+  put("deep.js", "export async function wake(r) {\n  while (r.on) {\n    if (r.due) {\n      go();\n    }\n  }\n}\nconst last = 1;\n");
+  assert.equal(await read("deep.js", 4), "[lines 4 to 4 of 9, inside 1: export async function wake(r) {]");
+  assert.equal(await read("deep.js", 8), "[lines 8 to 8 of 9]");
+  put("deep.py", "import x\n\nclass A(B):\n    y = 1\n\n    def f(self,\n          b):\n        if b:\n\n            return 1\n");
+  assert.equal(await read("deep.py", 9), "[lines 9 to 9 of 11, inside 3: class A(B):, 6: def f(self,]");
+  put("shop.ts", "class Shop {\n  total = 0;\n\n  async pay(x) {\n    if (x) {\n      run();\n    }\n  }\n}\n");
+  assert.equal(await read("shop.ts", 6), "[lines 6 to 6 of 10, inside 1: class Shop {, 4: async pay(x) {]");
+});

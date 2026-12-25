@@ -282,6 +282,33 @@ export function tree(folder) {
 const WHOLE = 24000;
 const START = 10000;
 
+const names = /\b(function|def|func|fn|fun|class|struct|impl|interface|module|sub)\b/;
+const starts = /^(?:(?:public|private|protected|static|async|get|set|override)\s+)*[\w$]+\s*\([^)]*\)\s*\{$/;
+const flow = /^(?:\}\s*)?(?:if|for|while|switch|catch|else|do|try|with|return)\b/;
+
+// an agent read a 500 line function backwards bit by bit to find out where it was
+function inside(lines, a) {
+  const deep = (l) => l.search(/\S/);
+  let at = a - 1;
+  while (at < lines.length && deep(lines[at]) < 0) at++;
+  let least = deep(lines[at] || "");
+  const chain = [];
+  while (least > 0 && --at >= 0) {
+    const n = deep(lines[at]);
+    if (n < 0 || n >= least || /^\s*[)\]}]/.test(lines[at])) continue;
+    least = n;
+    if (at < a - 1) chain.push(at);
+  }
+  if (least !== 0 || !chain.length) return "";
+  const own = (i) => {
+    const l = lines[i].trim();
+    return !flow.test(l) && (names.test(l) || starts.test(l));
+  };
+  const top = chain.at(-1);
+  const near = chain.find(own) ?? top;
+  return [...new Set([top, near])].map((i) => `${i + 1}: ${lines[i].trim().slice(0, 120)}`).join(", ");
+}
+
 export function part(text, from, to) {
   const asked = from > 0 || to > 0;
   if (!asked && text.length <= WHOLE) return text;
@@ -296,7 +323,8 @@ export function part(text, from, to) {
   const body = lines.slice(a - 1, end).join("\n");
   const shown = body.length > most ? `${body.slice(0, most)}\n[cut, ${body.length - most} more characters in this line]` : body;
   if (a === 1 && end === lines.length) return shown;
-  return `[lines ${a} to ${end} of ${lines.length}${end < b ? ". Find the rest with search_files, or read more with from and to" : ""}]\n${shown}`;
+  const where = inside(lines, a);
+  return `[lines ${a} to ${end} of ${lines.length}${where && `, inside ${where}`}${end < b ? ". Find the rest with search_files, or read more with from and to" : ""}]\n${shown}`;
 }
 
 export function hasLong(folder) {
