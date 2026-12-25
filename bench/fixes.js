@@ -3,6 +3,7 @@
 // node bench/fixes.js --model qwen3:4b-instruct --out fixes-out [--url http://localhost:11434] [--bugs a,b] [--runs 1] [--app ../other-mun]
 // --tries 5 lets mun run the test after each turn and send failures back
 // --own talks to ollama the way mun does for local models, without it the model stands in for a paid one
+// --most 2000 caps one answer, since a small model can talk to itself for half an hour
 // --first 2 starts at run 2, and each run has its own seed
 import fs from "node:fs";
 import os from "node:os";
@@ -31,6 +32,7 @@ const proxy = http.createServer(async (req, res) => {
   if (call) {
     sent.push(call);
     Object.assign(args.own ? body.options : body, { temperature: Number(args.temperature) || 0, seed });
+    if (args.most) args.own ? (body.options.num_predict = Number(args.most)) : (body.max_tokens = Number(args.most));
   }
   let text = "";
   // fetch gives up after 5 quiet minutes and a slow computer can write a whole file for longer
