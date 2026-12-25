@@ -87,6 +87,17 @@ test("the button on an empty page sits under the text", async () => {
   assert.ok(button.top >= words.bottom, JSON.stringify({ words, button }));
 });
 
+test("a long name leaves room for the dot, the word and the menu on its card", async () => {
+  await page.evaluate(async () => {
+    const headers = { "x-mun-token": document.querySelector('meta[name="mun-token"]').content, "content-type": "application/json" };
+    await fetch("/api/agents", { method: "POST", headers, body: JSON.stringify({ keyId: "k1", name: "Quarterlyreportswriterforthefinanceteam", model: "claude-test" }) });
+  });
+  await go("agents");
+  const card = page.locator(".card.go", { hasText: "Quarterlyreports" });
+  const [name, pill, menu, box] = [await spot(card.locator(".open")), await spot(card.locator(".pill")), await spot(card.locator(".more")), await spot(card)];
+  assert.ok(name.right <= pill.left && pill.right <= menu.left && menu.right <= box.right, JSON.stringify({ name, pill, menu, box }));
+});
+
 test("a tall form shows what went wrong, and a toast stays off its buttons", async () => {
   await go("agents");
   await page.locator('.head [data-act="add-agent"]').click();

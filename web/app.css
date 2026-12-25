@@ -189,9 +189,10 @@ main { overflow-y: auto; height: 100vh; }
 .card.project:hover { transform: translateY(-1px); }
 .card.project.on { border-color: var(--blue); }
 .card .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.card .top b { min-width: 0; overflow-wrap: anywhere; }
 .card b { font-size: calc(15px * var(--text)); font-weight: 600; }
 .card .meta { color: var(--ink2); font-size: calc(12.5px * var(--text)); }
-.card .top .right { display: flex; align-items: center; gap: 6px; }
+.card .top .right { flex: none; display: flex; align-items: center; gap: 6px; }
 .card .more { border: 0; background: none; color: var(--ink2); font-size: calc(15px * var(--text)); line-height: 1; padding: 2px 4px; border-radius: calc(6px * var(--round)); cursor: pointer; letter-spacing: 1px; }
 .card .more:hover { background: var(--fill); color: var(--ink); }
 .card .last { border-top: var(--border-w) solid var(--line); margin-top: 6px; padding-top: 8px; color: var(--ink2); font-size: calc(13px * var(--text)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
