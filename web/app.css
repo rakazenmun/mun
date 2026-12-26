@@ -429,6 +429,8 @@ a.row:hover { background: var(--fill); }
 .sheet { max-height: 90vh; overflow: auto; scrollbar-color: var(--ink3) transparent; width: min(440px, 92vw); background: var(--card); border-radius: calc(16px * var(--round)); padding: calc(22px * var(--space)); box-shadow: var(--shadow-lg); animation: rise calc(0.18s * var(--speed)) ease-out; }
 .sheet .err { scroll-margin-bottom: 80px; }
 .ask { background: none; }
+.veil:has([data-form="rule"]) { align-items: start; padding-top: 8vh; }
+.veil:has([data-form="rule"]) .sheet { max-height: 86vh; }
 .ask .veil { align-items: start; padding-top: 4vh; }
 .sheet h2 { margin: 0 0 4px; font-size: calc(17px * var(--text)); }
 .sheet p { margin: 0 0 14px; color: var(--ink2); }
