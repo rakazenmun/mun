@@ -1,3 +1,5 @@
+import { apps } from "./providers/apps/list.js";
+
 const table = {
   "claude-fable-5-2": [8, 0.2, 40],
   "claude-mythos-5-2": [8, 0.2, 40],
@@ -75,7 +77,9 @@ const dear = [30, 30, 180];
 export const more = new Map();
 export const rates = new Map();
 
-export const free = (provider) => ["ollama", "test", "chatgpt", "claudecode", "codex", "lmstudio", "free"].includes(provider);
+export const free = (provider) => ["ollama", "test", "chatgpt", "lmstudio", "free"].includes(provider) || !!apps[provider];
+
+export const planned = (provider) => provider === "chatgpt" || !!apps[provider]?.plan;
 
 export function known(provider, model) {
   if (free(provider)) return [0, 0, 0];

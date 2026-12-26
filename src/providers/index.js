@@ -4,8 +4,7 @@ import { gemini } from "./gemini.js";
 import { ollama } from "./ollama.js";
 import { chat } from "./chat.js";
 import { test } from "./test.js";
-import { claudecode } from "./apps/claude.js";
-import { codex } from "./apps/codex.js";
+import * as apps from "./apps/index.js";
 import { ready } from "../local.js";
 import { token } from "../chatgpt.js";
 import { more } from "../prices.js";
@@ -17,7 +16,7 @@ export const chats = ["openrouter", "lmstudio", "custom"];
 const good = ["default", "claude-sonnet-5-5", "gpt-6.2-sol", "gemini-4-neon", "anthropic/claude-sonnet-5.5", "openai/gpt-6.2-sol", "google/gemini-4-neon"];
 export const best = (list) => good.find((m) => list.includes(m)) || "";
 
-const makers = { anthropic, openai: (secret, url, heard) => openai(secret, url, null, heard), gemini, ollama, claudecode, codex, ...Object.fromEntries(chats.map((id) => [id, (secret, url) => chat(id, secret, url)])), ...(process.env.MUN_TEST_MODEL ? { test } : {}) };
+const makers = { anthropic, openai: (secret, url, heard) => openai(secret, url, null, heard), gemini, ollama, ...apps, ...Object.fromEntries(chats.map((id) => [id, (secret, url) => chat(id, secret, url)])), ...(process.env.MUN_TEST_MODEL ? { test } : {}) };
 const extra = new Map();
 left.reader("openrouter", (key) => provider(key).left());
 

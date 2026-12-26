@@ -18,15 +18,17 @@ function keyGroup(k) {
     ${k.provider === "ollama" ? `<div class="list models" data-models="${k.id}"><div class="row muted">Loading models…</div></div>` : ""}</section>`;
 }
 
+export const source = (c) => (c.many ? "the accounts and keys you set up in it" : c.plan === false ? "its own API key" : "its own sign-in and plan");
+
 export function appLine(id) {
   const c = app.clis[id] || {};
   const key = app.keys.find((k) => k.id === id);
   const name = names[key.provider];
   return {
     unknown: "Checking…",
-    ready: c.plan === false ? "Ready. Uses its own API key." : "Ready. Uses its own sign-in and plan.",
+    ready: `Ready. Uses ${source(c)}.`,
     missing: `${name} isn't on this computer. Install it, then press Check Again.`,
-    signedout: c.run ? "Not signed in yet. Run this in a terminal, sign in with this account, then press Check Again." : `${name} isn't signed in. Run ${id === "codex" ? "codex" : "claude"} in a terminal, sign in there, then press Check Again.`,
+    signedout: c.run ? "Not signed in yet. Run this in a terminal, sign in with this account, then press Check Again." : `${name} isn't signed in. Run ${c.login} in a terminal, sign in there${c.type ? ` with ${c.type}` : ""}, then press Check Again.`,
     old: `This ${name} is too old for mun. Update it, then press Check Again.`,
     failed: c.error,
   }[c.status] || "";

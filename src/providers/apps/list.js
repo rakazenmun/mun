@@ -1,0 +1,6 @@
+export const apps = {
+  claudecode: { name: "Claude Code", bin: "claude", login: "claude", home: "CLAUDE_CONFIG_DIR", main: ".claude", enter: "auth login", plan: true, pdf: true },
+  codex: { name: "Codex", bin: "codex", login: "codex", home: "CODEX_HOME", main: ".codex", enter: "login", plan: true },
+};
+
+export const names = Object.fromEntries(Object.entries(apps).map(([id, a]) => [id, a.name]));

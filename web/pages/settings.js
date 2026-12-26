@@ -5,7 +5,7 @@ import { qrSvg } from "../qr.js";
 import { main } from "../draw.js";
 import { openSheet } from "../sheet.js";
 import { boxHtml, wallHtml } from "../box.js";
-import { starters } from "../sheets/agent.js";
+import { first } from "../sheets/agent.js";
 import { changerText } from "../bring.js";
 import { keyHint } from "../needs.js";
 import { pluginsHtml, themeHtml } from "./plugins.js";
@@ -81,7 +81,7 @@ export async function routerModels(keyId) {
   const key = app.keys.find((k) => k.id === keyId);
   const { models } = await api("GET", `/api/keys/${keyId}/models`).catch(() => ({ models: [] }));
   if (pick.form.elements.keyId.value !== keyId) return;
-  const list = models.length ? models : (starters[key.provider] || []).slice();
+  const list = models.length ? models : first(key).slice();
   const r = app.settings.router;
   if (!list.length && key.provider === "custom") {
     pick.hidden = true;

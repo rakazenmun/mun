@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 import "./procs.js";
 import { runs } from "./checks.js";
 import { viewer } from "./viewer.js";
+import { names } from "./providers/apps/list.js";
 
 export const home = path.resolve(process.env.MUN_HOME || path.join(os.homedir(), ".mun"));
 const boxes = path.join(home, "sandboxes");
@@ -169,7 +170,7 @@ export function removeProject(id) {
 const local = { id: "local", provider: "ollama", label: "Local", local: true };
 const free = { id: "test", provider: "test", label: "Test", fixed: true };
 const lent = [];
-const apps = [{ id: "claudecode", provider: "claudecode", label: "Claude Code", app: true }, { id: "codex", provider: "codex", label: "Codex", app: true }];
+const apps = Object.entries(names).map(([id, label]) => ({ id, provider: id, label, app: true }));
 
 export function listKeys() {
   return [local, ...(process.env.MUN_TEST_MODEL ? [free] : []), ...state.keys.filter((k) => !k.app), ...lent, ...apps.flatMap((x) => [x, ...state.keys.filter((k) => k.app && k.provider === x.id)])].map(({ secret, ...k }) => ({ ...k, hint: secret ? "…" + (secret.length > 9 ? secret.slice(-4) : "") : "", usage: usage(k.id) }));

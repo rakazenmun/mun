@@ -17,7 +17,7 @@ import { junkIn } from "../copies.js";
 import { bus, clean, send, tellProjects } from "../bus.js";
 import { explain, names } from "../errors.js";
 import { veil } from "../shown.js";
-import { free } from "../prices.js";
+import { free, planned } from "../prices.js";
 import { paths } from "../tools.js";
 import { roots } from "../roots.js";
 import { best, provider } from "../providers/index.js";
@@ -235,7 +235,7 @@ function bill(job) {
   const sum = (k) => runs.reduce((n, x) => n + (x[k] || 0), 0);
   const cost = sum("cost");
   const key = store.getKey(crew(job)[0]?.data.keyId);
-  const pay = cost || runs.some((x) => x.priced === false) ? "paid" : ["chatgpt", "claudecode", "codex"].includes(key?.provider) ? "plan" : key?.free || free(key?.provider) ? "free" : "paid";
+  const pay = cost || runs.some((x) => x.priced === false) ? "paid" : planned(key?.provider) ? "plan" : key?.free || free(key?.provider) ? "free" : "paid";
   return { dollars: cost, known: runs.every((x) => x.priced !== false), pay, input: sum("input"), output: sum("output") };
 }
 

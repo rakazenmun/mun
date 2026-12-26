@@ -5,13 +5,11 @@ import spawn from "cross-spawn";
 import * as store from "./store.js";
 import { send } from "./bus.js";
 import { roots } from "./roots.js";
+import { apps } from "./providers/apps/list.js";
+
+export { apps };
 
 const win = process.platform === "win32";
-
-export const apps = {
-  claudecode: { name: "Claude Code", bin: "claude", home: "CLAUDE_CONFIG_DIR", main: ".claude", login: "auth login" },
-  codex: { name: "Codex", bin: "codex", home: "CODEX_HOME", main: ".codex", login: "login" },
-};
 
 const state = {};
 const checks = new Map();
@@ -20,8 +18,9 @@ let checking = null;
 // find
 function spots(from) {
   const home = os.homedir();
+  const own = Object.values(apps).filter((a) => a.dir).map((a) => path.join(home, ...a.dir));
   const more = win ? [path.join(home, ".local", "bin"), process.env.APPDATA && path.join(process.env.APPDATA, "npm")] : [path.join(home, ".local", "bin"), path.join(home, ".claude", "local"), path.join(home, ".npm-global", "bin"), "/opt/homebrew/bin", "/usr/local/bin"];
-  return [...String(from || "").split(path.delimiter), ...more].filter(Boolean);
+  return [...String(from || "").split(path.delimiter), ...more, ...own].filter(Boolean);
 }
 
 export function where(bin, from = process.env.PATH) {
@@ -68,10 +67,10 @@ function side(id, extra) {
 }
 
 export function login(id) {
-  const { bin, home, login } = kind(id);
+  const { bin, home, enter } = kind(id);
   const dir = store.getKey(id)?.dir;
   if (!dir) return "";
-  return win ? `cmd /c "set ${home}=${dir}&& ${bin} ${login}"` : `${home}='${dir.replaceAll("'", "'\\''")}' ${bin} ${login}`;
+  return win ? `cmd /c "set ${home}=${dir}&& ${bin} ${enter}"` : `${home}='${dir.replaceAll("'", "'\\''")}' ${bin} ${enter}`;
 }
 
 const real = (dir) => {
@@ -84,7 +83,7 @@ const real = (dir) => {
 
 export function account({ provider, name, dir }) {
   const app = apps[provider];
-  if (!app) throw new Error("Pick an app.");
+  if (!app?.home) throw new Error("Pick an app.");
   name = String(name || "").trim();
   if (!name) throw new Error("Give the account a name.");
   const label = `${app.name} ${name}`;
@@ -112,6 +111,16 @@ export function run(id, args, { cwd = place(), extra } = {}) {
   child.tail = "";
   child.stderr.on("data", (d) => (child.tail = (child.tail + d).slice(-2000)));
   return child;
+}
+
+export async function version(id, needs) {
+  const { out, tail } = await capture(id, ["--version"], { ms: 20000 });
+  const v = /\b\d+\.\d+\.\d+\b/.exec(out)?.[0];
+  if (!v) throw trouble(id, "failed", `This ${kind(id).bin} program didn't say its version, so it may not be ${kind(id).name}. ${tail.trim().split("\n")[0].slice(0, 200)}`.trim());
+  const at = v.split(".").map(Number);
+  const i = needs.findIndex((n, k) => n !== at[k]);
+  if (i >= 0 && at[i] < needs[i]) throw trouble(id, "old");
+  return v;
 }
 
 export function kill(child) {
@@ -164,12 +173,12 @@ export function place() {
 
 // status
 export function trouble(id, status, extra = "") {
-  const { bin } = kind(id);
-  const name = store.getKey(id)?.label || kind(id).name;
+  const { name: app, type } = kind(id);
+  const name = store.getKey(id)?.label || app;
   const [line, fix] = {
-    missing: [`${kind(id).name} isn't on this computer.`, "Install it, then press Check Again on the API Keys page."],
-    signedout: [`${name} isn't signed in.`, `Run \`${login(id) || bin}\` in a terminal and sign in there. Then send the message again.`],
-    old: [`This ${kind(id).name} is too old for mun.`, "Update it, then send the message again."],
+    missing: [`${app} isn't on this computer.`, "Install it, then press Check Again on the API Keys page."],
+    signedout: [`${name} isn't signed in.`, `Run \`${login(id) || kind(id).login}\` in a terminal and sign in there${type ? ` with ${type}` : ""}. Then send the message again.`],
+    old: [`This ${app} is too old for mun.`, "Update it, then send the message again."],
     tools: [`${name} has tools mun can't hold to your asks, so mun stopped it.`, extra],
     closed: [`${name} closed before it finished.`, extra],
     limit: [`Your ${name} usage limit is reached.`, extra],
@@ -184,7 +193,8 @@ export function checker(id, fn) {
 
 const ids = () => store.listKeys().filter((k) => k.app).map((k) => k.id);
 const of = (id) => (state[id] ||= { status: "unknown" });
-export const list = () => Object.fromEntries(ids().map((id) => [id, of(id)]));
+const facts = ({ login, type, plan }) => ({ login, type, many: !plan });
+export const list = () => Object.fromEntries(ids().map((id) => [id, { ...facts(kind(id)), ...of(id) }]));
 export const plan = (id) => of(id).plan !== false;
 
 const tell = () => send({ op: "clis", clis: list() });

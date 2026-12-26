@@ -1,16 +1,14 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
-import http from "node:http";
 import path from "node:path";
 import * as clis from "../../clis.js";
 import * as left from "../../left.js";
 import * as store from "../../store.js";
 import { app, Session } from "./session.js";
+import { offer, drop } from "./tools.js";
 
 const ID = "claudecode";
 const levels = { off: "low", low: "low", medium: "medium", high: "high" };
-const rooms = new Map();
-let host = null;
 
 const settings = {
   disableAllHooks: true,
@@ -34,42 +32,6 @@ const extra = {
 };
 
 const locked = ["--tools", "", "--strict-mcp-config", "--setting-sources", "user", "--disable-slash-commands", "--no-chrome"];
-
-// tools
-function serve(s, m, done) {
-  if (m.method === "initialize") return done({ protocolVersion: m.params?.protocolVersion || "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "mun", version: "1" } });
-  if (m.method === "ping") return done({});
-  if (m.method === "tools/list") return done({ tools: s.tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.params, _meta: { "anthropic/alwaysLoad": true } })) });
-  if (m.method !== "tools/call") return done(null, { code: -32601, message: "Method not found" });
-  s.called(m.params._meta?.["claudecode/toolUseId"] || crypto.randomUUID(), m.params.name, m.params.arguments || {}, (text, isError) => done({ content: [{ type: "text", text }], isError }));
-}
-
-function listen() {
-  host ||= new Promise((done, fail) => {
-    const server = http.createServer((req, res) => {
-      const s = rooms.get((req.headers.authorization || "").replace(/^Bearer /, ""));
-      if (!s) return res.writeHead(401).end();
-      if (req.method !== "POST") return res.writeHead(405).end();
-      const parts = [];
-      req.on("data", (d) => parts.push(d));
-      req.on("end", () => {
-        let m;
-        try {
-          m = JSON.parse(Buffer.concat(parts));
-        } catch {
-          return res.writeHead(400).end();
-        }
-        if (m.id === undefined) return res.writeHead(202).end();
-        serve(s, m, (result, error) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id: m.id, ...(error ? { error } : { result }) })));
-      });
-    });
-    server.requestTimeout = 0;
-    server.on("error", fail);
-    server.listen(0, "127.0.0.1", () => done(server.address().port));
-    server.unref();
-  });
-  return host;
-}
 
 // plan
 const weekly = (name) => ({ id: `week:${name.toLowerCase()}`, name: `Weekly limit for ${name}`, model: name });
@@ -124,7 +86,6 @@ class Claude extends Session {
     super(id, args);
     this.think = args.think;
     this.folder = args.agent.folder;
-    this.token = crypto.randomBytes(24).toString("hex");
     this.names = args.tools.map((t) => t.name).join();
     this.dir = path.join(store.agentDir(args.agent.id), "claudecode");
   }
@@ -134,13 +95,13 @@ class Claude extends Session {
   }
 
   async start(resume) {
-    const port = await listen();
+    const { url, headers, token } = await offer(this);
     fs.mkdirSync(this.dir, { recursive: true });
     const put = (name, text) => {
       store.write(path.join(this.dir, name), text);
       return path.join(this.dir, name);
     };
-    const servers = { mun: { type: "http", url: `http://127.0.0.1:${port}/`, headers: { Authorization: `Bearer ${this.token}` }, alwaysLoad: true } };
+    const servers = { mun: { type: "http", url, headers, alwaysLoad: true } };
     const args = [
       "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
       ...locked,
@@ -153,10 +114,9 @@ class Claude extends Session {
       ...(resume ? ["--resume", resume] : []),
     ];
     this.child = clis.run(this.id, args, { cwd: this.folder, extra });
-    rooms.set(this.token, this);
     this.child.on("error", (err) => this.fail(clis.trouble(this.id, err.code === "ENOENT" ? "missing" : "failed", err.message)));
     this.child.on("close", () => {
-      rooms.delete(this.token);
+      drop(token);
       const err = clis.trouble(this.id, /unknown option/.test(this.child.tail) ? "old" : "closed", this.child.tail.trim().split("\n").at(-1).slice(0, 300));
       this.fail(Object.assign(err, { lost: !!resume && !this.sid }));
     });
@@ -214,7 +174,7 @@ class Claude extends Session {
   }
 
   say(text, images) {
-    fs.rmSync(path.join(this.dir, "session.json"), { force: true });
+    this.spoil();
     const content = images.length ? [...images.map((i) => ({ type: i.type === "application/pdf" ? "document" : "image", source: { type: "base64", media_type: i.type, data: i.data } })), { type: "text", text }] : text;
     this.write({ type: "user", message: { role: "user", content } });
   }
@@ -228,13 +188,6 @@ class Claude extends Session {
     this.write({ type: "control_request", request_id: crypto.randomUUID(), request: { subtype: "interrupt" } });
   }
 
-  save() {
-    if (this.broken || !this.sid) return null;
-    const turn = { sid: this.sid, key: this.id, n: crypto.randomBytes(6).toString("hex") };
-    store.write(path.join(this.dir, "session.json"), JSON.stringify(turn));
-    return turn;
-  }
-
   end() {
     this.child.stdin.end();
     setTimeout(() => clis.kill(this.child), 3000).unref();
@@ -243,11 +196,7 @@ class Claude extends Session {
 
 async function open(id, args, fresh) {
   const s = new Claude(id, args);
-  const tip = args.history.findLast((m) => m.role === "assistant");
-  const saved = store.read(path.join(s.dir, "session.json"), null);
-  const resume = !fresh && tip?.turn && tip.turn.n === saved?.n && (saved.key || ID) === id ? saved.sid : null;
-  if (resume) s.last = tip;
-  await s.start(resume);
+  await s.start(fresh ? null : s.past(args.history));
   return s;
 }
 

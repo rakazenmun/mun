@@ -5,7 +5,7 @@ import { sheet } from "../draw.js";
 import { openSheet } from "../sheet.js";
 import { prSign } from "./pr.js";
 import { trackSign } from "./tracker.js";
-import { starters, loadModels } from "./agent.js";
+import { first, loadModels } from "./agent.js";
 import { readyHtml, paintReady } from "./ready.js";
 
 export function issueSheet() {
@@ -38,7 +38,7 @@ export function issueForm(p, was) {
     <label>Your copy of the repo</label><div class="pick"><input name="folder" required autocomplete="off" spellcheck="false" value="${esc(folder)}" placeholder="~/code/${esc(p.repo.split("/")[1] || "app")}">${window.mun ? `<button type="button" class="btn" data-act="pick-folder">Choose…</button>` : ""}</div>
     <label>API key or app</label><select name="keyId">${app.keys.map((k) => `<option value="${k.id}" ${k.id === key.id ? "selected" : ""}>${keyName(k)}</option>`).join("")}</select>
     <div class="hint">${keyLinks()}</div>
-    <label>Model</label><input name="model" list="models" required autocomplete="off" value="${esc((from?.keyId === key.id && from.model) || (starters[key.provider] || [])[0] || "")}" placeholder="Loading models…"><datalist id="models"></datalist>
+    <label>Model</label><input name="model" list="models" required autocomplete="off" value="${esc((from?.keyId === key.id && from.model) || first(key)[0] || "")}" placeholder="Loading models…"><datalist id="models"></datalist>
     <label>Test</label>${goalLine(was)}
     <div class="hint">Leave the command empty to skip this. mun runs it each time the agent says it's done, and sends back what failed.</div>
     <details class="extra"><summary>More options<span class="set ready-set"></span></summary>${readyHtml(true)}</details>

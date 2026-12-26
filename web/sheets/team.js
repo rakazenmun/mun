@@ -4,7 +4,7 @@ import { esc, aria, keyName, keyLinks, $, gbs } from "../text.js";
 import { sheet } from "../draw.js";
 import { openSheet } from "../sheet.js";
 import { setup } from "../demo.js";
-import { starters, loadModels } from "./agent.js";
+import { first, loadModels } from "./agent.js";
 
 function teamKey(t) {
   const count = (k) => t.agents.filter((a) => a.provider === k.provider).length;
@@ -67,7 +67,7 @@ export function teamModel(keyId) {
   const key = app.keys.find((k) => k.id === keyId);
   const box = $(".team-model", sheet);
   box.hidden = app.team.agents.every((a) => a.provider === key.provider);
-  $('input[name="model"]', sheet).value = (starters[key.provider] || [])[0] || "";
+  $('input[name="model"]', sheet).value = first(key)[0] || "";
   if (!box.hidden) loadModels(keyId);
   showNeeds(keyId);
 }

@@ -5,7 +5,7 @@ import * as undo from "./undo.js";
 import * as git from "./git.js";
 import { bus, send } from "./bus.js";
 import { disk } from "./errors.js";
-import { free } from "./prices.js";
+import { free, planned } from "./prices.js";
 import { nameOf } from "../web/scores.js";
 import { roots } from "./roots.js";
 
@@ -156,7 +156,7 @@ function payFor(key, u) {
   if (u.guess) return "unknown";
   if (key.free) return "free";
   if (u.cost || u.as || !free(key.provider)) return "paid";
-  return ["chatgpt", "claudecode", "codex"].includes(key.provider) ? "plan" : "free";
+  return planned(key.provider) ? "plan" : "free";
 }
 
 function add(to, u, pay) {

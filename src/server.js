@@ -37,6 +37,7 @@ import * as box from "./box.js";
 import * as wall from "./wall/wall.js";
 import * as demo from "./demo.js";
 import * as clis from "./clis.js";
+import { names as appNames } from "./providers/apps/list.js";
 import { closeOn } from "./providers/apps/session.js";
 import { shut } from "./providers/apps/codex.js";
 import * as pr from "./pr.js";
@@ -169,7 +170,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
   const routes = [
     ["GET", /^\/api\/state$/, () => ({
       providers,
-      names: extraNames(),
+      names: { ...appNames, ...extraNames() },
       plugins: plugins.list(),
       version,
       pass: viewer().pass,

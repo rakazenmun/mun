@@ -1,10 +1,13 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import * as clis from "../../clis.js";
+import * as store from "../../store.js";
 import { indent } from "../../output.js";
 
 const live = new Map();
 const IDLE = Number(process.env.MUN_APP_IDLE_MS) || 300000;
 const PAST = 60000;
-const none = () => ({ input: 0, cached: 0, written: 0, output: 0 });
 
 const cut = (s, n) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
@@ -30,12 +33,36 @@ export class Session {
     this.reset();
   }
 
+  none() {
+    return { input: 0, cached: 0, written: 0, output: 0, ...(this.priced && { cost: 0 }) };
+  }
+
   reset() {
     this.calls = [];
     this.text = "";
-    this.usage = none();
+    this.usage = this.none();
     this.ended = null;
     this.early = [];
+  }
+
+  // saved turns
+  past(history) {
+    const tip = history.findLast((m) => m.role === "assistant");
+    const saved = store.read(path.join(this.dir, "session.json"), null);
+    if (!tip?.turn || tip.turn.n !== saved?.n || (saved.key || "claudecode") !== this.id) return null;
+    this.last = tip;
+    return saved.sid;
+  }
+
+  save() {
+    if (!this.dir || this.broken || !this.sid) return null;
+    const turn = { sid: this.sid, key: this.id, n: crypto.randomBytes(6).toString("hex") };
+    store.write(path.join(this.dir, "session.json"), JSON.stringify(turn));
+    return turn;
+  }
+
+  spoil() {
+    fs.rmSync(path.join(this.dir, "session.json"), { force: true });
   }
 
   // events
@@ -124,7 +151,7 @@ export class Session {
     if (this.broken) throw this.broken;
     const out = { text: this.text.trim(), calls: this.calls.splice(0), usage: this.usage, end: this.ended };
     this.text = "";
-    this.usage = none();
+    this.usage = this.none();
     if (out.end?.error && !out.calls.length) throw out.end.error;
     return out;
   }
@@ -198,10 +225,11 @@ export function app(id, via, { open, models, ask }) {
     } finally {
       s.rest();
     }
-    const turn = out.end && s.save?.();
+    const turn = out.end && s.save();
     s.last = { role: "assistant", via, text: out.text, calls: out.calls, ...(turn && { turn }) };
     history.push(s.last);
-    const paid = { [clis.plan(id) ? "like" : "as"]: { provider: s.maker, model: s.used || args.model } };
+    const by = { provider: s.maker, model: s.used || args.model };
+    const paid = s.priced ? out.usage.cost && { as: by } : { [clis.plan(id) ? "like" : "as"]: by };
     return { calls: out.calls, stop: out.calls.length ? "tool_use" : "end_turn", usage: { ...out.usage, ...paid } };
   }
 

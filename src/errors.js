@@ -1,6 +1,7 @@
 import { length, rate } from "./rates.js";
+import { names as apps } from "./providers/apps/list.js";
 
-export const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", chatgpt: "ChatGPT", claudecode: "Claude Code", codex: "Codex", openrouter: "OpenRouter", lmstudio: "LM Studio" };
+export const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", chatgpt: "ChatGPT", openrouter: "OpenRouter", lmstudio: "LM Studio", ...apps };
 
 const plan = {
   subscription_sharing_usage_limit_exceeded: ["Your ChatGPT plan's usage limit is reached.", "The limit is shared with ChatGPT and other apps. Check ChatGPT settings → Usage, then send the message again."],

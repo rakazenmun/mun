@@ -3,10 +3,11 @@ import { esc, keyName, keyLinks, thinks, $ } from "../text.js";
 import { sheet } from "../draw.js";
 import { openSheet, showErr } from "../sheet.js";
 import { loadScores, paintScore } from "../pages/scores.js";
-import { appLine, signIn } from "../pages/keys.js";
+import { appLine, signIn, source } from "../pages/keys.js";
 import { readyHtml, paintReady, readyWords } from "./ready.js";
 
-export const starters = { anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], openai: [], gemini: [], ollama: [], chatgpt: [], claudecode: ["default"], codex: ["default"], openrouter: [], lmstudio: [], custom: [] };
+const starters = { anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], openai: [], gemini: [], ollama: [], chatgpt: [], openrouter: [], lmstudio: [], custom: [] };
+export const first = (key) => (key.app ? ["default"] : starters[key.provider] || []);
 
 export function agentSheet(keyId, edit, tpl) {
   const from = tpl || edit;
@@ -21,7 +22,7 @@ export function agentSheet(keyId, edit, tpl) {
     <div class="hint" id="app-note" hidden></div>
     ${edit ? "" : `<div class="hint">${keyLinks()}</div>`}
     ${edit ? "" : `<label>Name</label><input name="name" placeholder="planner" autocomplete="off" value="${esc(free)}">`}
-    <label>Model</label><input name="model" list="models" autocomplete="off" value="${esc(from?.model || (starters[key.provider] || [])[0] || "")}" placeholder="Loading models…"><datalist id="models"></datalist>
+    <label>Model</label><input name="model" list="models" autocomplete="off" value="${esc(from?.model || first(key)[0] || "")}" placeholder="Loading models…"><datalist id="models"></datalist>
     <div class="hint" id="model-score" hidden></div>
     <label>Role</label><textarea name="role" rows="3" placeholder="What this agent is for">${esc(from?.role || "")}</textarea>
     <details class="extra" ${edit || tpl?.extra ? "open" : ""}><summary>More options<span class="set"></span></summary>
@@ -103,7 +104,7 @@ export function appNote(keyId) {
   if (!key?.app) return;
   box.classList.toggle("danger", !ready && app.clis[keyId]?.status !== "unknown");
   box.innerHTML = ready
-    ? `Runs the ${esc(key.label)} you have, with ${app.clis[keyId].plan === false ? "its own API key" : "its own sign-in and plan"}. It gets mun's tools in place of its own, so its folder and your asks hold.`
+    ? `Runs the ${esc(key.label)} you have, with ${source(app.clis[keyId])}. It gets mun's tools in place of its own, so its folder and your asks hold.`
     : `${esc(appLine(keyId))} <button type="button" class="link" data-act="check-apps">Check Again</button>${signIn(keyId)}`;
 }
 
@@ -113,7 +114,7 @@ export async function loadModels(keyId) {
   if (!list) return;
   const key = app.keys.find((k) => k.id === keyId);
   const stale = () => $("#models", sheet) !== list || input.form.elements.keyId.value !== keyId;
-  list.innerHTML = (starters[key.provider] || []).map((m) => `<option value="${m}">`).join("");
+  list.innerHTML = first(key).map((m) => `<option value="${m}">`).join("");
   try {
     const { models, best } = await api("GET", `/api/keys/${keyId}/models`);
     if (stale()) return;
