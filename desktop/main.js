@@ -66,13 +66,13 @@ function watchCrash(w) {
   w.on("session-end", () => closed(0));
 }
 
-// a mac takes a second or two to go fullscreen and leaving before it's done left the page stuck
+// a mac takes a while to go fullscreen, a slow one over 5 seconds, and a page that leaves before it's done is stuck for good
 function watchFull(w) {
   let big = false;
   let done = () => {};
   w.on("enter-html-full-screen", () => {
     if (!big) full = new Promise((r) => (done = r));
-    setTimeout(done, 5000);
+    setTimeout(done, process.platform === "darwin" ? 30000 : 5000);
   });
   for (const [ev, now] of [["enter-full-screen", true], ["leave-full-screen", false]]) w.on(ev, () => {
     big = now;

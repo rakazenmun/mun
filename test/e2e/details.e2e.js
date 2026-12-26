@@ -253,6 +253,17 @@ test("the dashboard shows a message that went to every agent", async () => {
   await until(async () => (await call("GET", "/api/state")).agents.every((a) => a.status === "idle"));
 });
 
+test("leaving fullscreen waits for a slow Mac's window", { skip: process.platform !== "darwin" && "only a Mac takes that long" }, async () => {
+  const tell = (name) => app.evaluate(({ BrowserWindow }, name) => BrowserWindow.getAllWindows()[0].emit(name), name);
+  await tell("enter-html-full-screen");
+  await page.evaluate(() => void window.mun.fullDone().then(() => (window.grown = true)));
+  await page.waitForTimeout(7000);
+  assert.equal(await page.evaluate(() => !!window.grown), false);
+  await tell("enter-full-screen");
+  await page.waitForFunction(() => window.grown);
+  await tell("leave-full-screen");
+});
+
 test("the page threw no errors", () => {
   assert.deepEqual(errors, []);
 });
