@@ -35,10 +35,9 @@ async function audit(where) {
 }
 
 test.before(async () => {
-  const [roam, local] = ["Roaming", "Local"].map((n) => path.join(user, "AppData", n));
-  for (const d of [home, roam, local]) fs.mkdirSync(d, { recursive: true });
+  fs.mkdirSync(home, { recursive: true });
   fake.set("claude", [], { homes: { ".claude-work": { auth: { loggedIn: false } } } });
-  const env = { ...process.env, HOME: user, USERPROFILE: user, APPDATA: roam, LOCALAPPDATA: local, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME || path.join(user, ".config"), MUN_HOME: home, MUN_LEFT_MS: "300", MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" };
+  const env = { ...process.env, HOME: user, USERPROFILE: user, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME || path.join(user, ".config"), MUN_HOME: home, MUN_LEFT_MS: "300", MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" };
   for (const k of ["CLAUDE_CONFIG_DIR", "CODEX_HOME"]) delete env[k];
   app = await launch({ env });
   page = await app.firstWindow();

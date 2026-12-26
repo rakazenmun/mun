@@ -15,7 +15,14 @@ function finder({ PATH }) {
   return { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", SHELL: "/bin/zsh", ZDOTDIR };
 }
 
+function homed({ USERPROFILE: home }) {
+  if (!home || home === process.env.USERPROFILE) return {};
+  const [APPDATA, LOCALAPPDATA] = ["Roaming", "Local"].map((n) => path.join(home, "AppData", n));
+  for (const d of [APPDATA, LOCALAPPDATA]) fs.mkdirSync(d, { recursive: true });
+  return { APPDATA, LOCALAPPDATA };
+}
+
 export function launch({ env, ...more }) {
   const bare = exe && process.platform === "darwin" && finder(env);
-  return _electron.launch({ cwd, args, ...(exe && { executablePath: exe }), env: { ...env, ...bare }, timeout: 60000, ...more });
+  return _electron.launch({ cwd, args, ...(exe && { executablePath: exe }), env: { ...env, ...homed(env), ...bare }, timeout: 60000, ...more });
 }

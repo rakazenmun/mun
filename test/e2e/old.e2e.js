@@ -47,7 +47,7 @@ test.before(async () => {
   }), Date.parse("2026-03-02T11:00:00Z"));
   put(claudeAt(home, ids(3)), claude({ id: ids(3), cwd: "/work/parser", talk: long }), Date.parse("2026-02-01T11:00:00Z"));
   put(codexAt(home, ids(2)), codex({ talk: [{ you: "<img src=x onerror=boom()> add a health check" }, { tool: "exec_command", input: { cmd: "curl localhost/health" }, out: "ok" }, { it: "The health check answers now." }] }), Date.parse("2026-04-05T11:00:00Z"));
-  const env = { ...process.env, HOME: home, USERPROFILE: home, APPDATA: path.join(home, "AppData", "Roaming"), LOCALAPPDATA: path.join(home, "AppData", "Local"), XDG_CONFIG_HOME: path.join(home, ".config"), MUN_HOME: path.join(home, ".mun"), MUN_TEST_MODEL: "1", MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" };
+  const env = { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, ".config"), MUN_HOME: path.join(home, ".mun"), MUN_TEST_MODEL: "1", MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" };
   for (const k of ["CLAUDE_CONFIG_DIR", "CODEX_HOME"]) delete env[k];
   app = await launch({ env });
   page = await app.firstWindow();

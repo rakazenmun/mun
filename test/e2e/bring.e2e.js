@@ -35,13 +35,12 @@ const state = () => page.evaluate(async () => (await (await fetch("/api/state", 
 
 test.before(async () => {
   fs.mkdirSync(work);
-  fs.mkdirSync(path.join(home, "AppData", "Local"), { recursive: true });
   put(path.join(base, "Claude", "claude_desktop_config.json"), { mcpServers: { files: { command: "npx", args: ["-y", "files-mcp", path.join(home, "My Files")] } } });
   put(path.join(home, ".claude.json"), { mcpServers: {}, projects: { [work]: { mcpServers: { echo: { command: "node", args: [echo], env: { END: "${END_WITH}", MY_TOKEN: "s3cret-value-1" }, timeout: 5 } } } } });
   put(path.join(home, ".cursor", "mcp.json"), `{\n  // mine\n  "mcpServers": { "old": { "type": "sse", "url": "https://a.example/sse" }, "<img src=x onerror=boom()>": { "command": "x", "args": ["<b>y</b>"] }, },\n}`);
   put(path.join(base, "Code", "User", "mcp.json"), { inputs: [{ id: "github-token", type: "promptString", password: true }], servers: { github: { type: "http", url: "http://127.0.0.1:9/mcp", headers: { Authorization: "Bearer ${input:github-token}" } } } });
   put(path.join(home, ".codex", "config.toml"), 'model = "x"\n[mcp_servers.docs\n');
-  const env = { ...process.env, HOME: home, USERPROFILE: home, APPDATA: roam, LOCALAPPDATA: path.join(home, "AppData", "Local"), XDG_CONFIG_HOME: roam, MUN_HOME: path.join(home, ".mun"), MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" };
+  const env = { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: roam, MUN_HOME: path.join(home, ".mun"), MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" };
   for (const k of ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME"]) delete env[k];
   app = await launch({ env });
   page = await app.firstWindow();
