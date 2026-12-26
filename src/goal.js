@@ -232,7 +232,7 @@ async function check(g) {
   const text = read(got.out);
   Object.assign(g, { try: n, ...changed(g, now) });
   over(got.state === "pass" ? "done" : "failed", { pass: "passed", fail: "failed", late: "took too long" }[got.state], text.trim() || "It printed nothing.");
-  if (got.state === "pass") return checker(r) ? look(Object.assign(g, { ok: true })) : finish(g);
+  if (got.state === "pass") return checker(r) ? second(Object.assign(g, { ok: true })) : finish(g);
   const print = same(got.how, text);
   const still = print === g.last && now.mark === g.mark;
   g.seen[print] = (g.seen[print] || 0) + 1;
@@ -248,7 +248,11 @@ async function check(g) {
 
 // check
 const checker = (r) => !r.data.race && (r.check || r.data.check);
-const plain = (r) => (f) => !junkIn(f.show ?? f.path) && !rules.shut(r.data)?.(f.show ?? f.path);
+
+function plain(r) {
+  const shut = rules.shut(r.data);
+  return (f) => !junkIn(f.show ?? f.path) && !shut?.(f.show ?? f.path);
+}
 
 function asked(r, from) {
   const mine = r.events.filter((e) => e.type === "msg" && e.dir === "in" && (e.n > from.start || e.msg === from.msg));
@@ -300,6 +304,7 @@ async function look(g) {
     const api = provider(key);
     const room = await api.room?.(model).catch(() => 0);
     ({ parts, left } = review.fit(files, room ? room * 2 : undefined));
+    if (!parts.length && left.length) return fail(`The change is too long or isn't text: ${listed(left.map((path) => ({ path })))}.`);
     if (!parts.length) return over("done", "nothing to read"), finish(g);
     const ask = review.compose({ ...asked(r, g), end: r.events.findLast((e) => e.type === "msg" && e.dir === "out" && e.n > g.start)?.text, parts, left, past: g.looked && g.problems });
     const sent = { system: ask.system.length, chat: ask.text.length };
@@ -332,17 +337,20 @@ async function look(g) {
   agents.nudge(g.agentId, review.back(got, model), "check");
 }
 
+const second = (g) => look(g).catch((err) => finish(g, `Nobody checked it. ${clean(err.message)}`));
+
 function next(g) {
   if (g.command) return check(g);
   g.ok = true;
-  return look(g);
+  return checker(agents.get(g.agentId)) ? second(g) : finish(g, "The check was turned off.");
 }
 
 // a job with no test still gets its check when files changed
 function done(r, from) {
   if (r.events.at(-1)?.text?.startsWith("Paused after")) return;
   since.delete(r.data.id);
-  const test = (f) => !review.made.test(f.show) && plain(r)(f);
+  const mine = plain(r);
+  const test = (f) => !review.made.test(f.show) && mine(f);
   if (!undo.list(r.data.id).some((c) => c.at >= from.at && !c.undone && c.files.some(test))) return;
   const usual = hint(r.data.id);
   const g = begin(r, { command: "", most: 0 });
@@ -380,7 +388,7 @@ function finish(g, why = "") {
   const r = agents.get(g.agentId);
   const name = r.data.name;
   const passed = !why;
-  const clear = g.checker && g.round && `${g.checker} ${g.round > 1 ? "found no more problems" : "found no problems"}.${g.left?.length ? ` It didn't get to read ${listed(g.left.map((path) => ({ path })))}.` : ""}`;
+  const clear = g.checker && g.round && !g.problems.length && `${g.checker} ${g.round > 1 ? "found no more problems" : "found no problems"}.${g.left?.length ? ` It didn't get to read ${listed(g.left.map((path) => ({ path })))}.` : ""}`;
   const line = [g.command && (passed || g.ok ? `${g.command} passed on try ${g.try} of ${g.most}.` : `${g.command} hasn't passed.`), why || clear].filter(Boolean).join(" ");
   const extra = edits(g);
   Object.assign(g, { state: passed ? "pass" : "stop", why, since: 0, end: Date.now() });
@@ -454,7 +462,7 @@ bus.on("out", (p) => {
   if (status === "idle") soon(g);
   if (status === "budget") {
     hold(g, `${p.agent.name} is out of budget.`);
-    tell(g, `${p.agent.name} is out of budget, and ${g.command} hasn't passed yet.`);
+    tell(g, `${p.agent.name} is out of budget, and ${g.command || "the check"} hasn't passed yet.`);
   }
   if (status === "error") hold(g, `${p.agent.name} hit an error.`);
 });

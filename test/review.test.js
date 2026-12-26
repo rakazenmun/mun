@@ -188,6 +188,20 @@ test("a check that can't run says so and never passes the job", async () => {
   assert.equal((await when(a.id, "stop")).why, "Nobody checked it. claude-check didn't answer in a way mun can read.");
 });
 
+test("a change nobody could read never passes, and turning the check off ends it", async () => {
+  const a = await agent("Fay");
+  mock.queue.by.Fay = [write("big.js", "const line = 1;\n".repeat(9000)), say("ok")];
+  await post(a);
+  assert.equal((await when(a.id, "pass", "stop")).why, "Nobody checked it. The change is too long or isn't text: big.js.");
+
+  mock.queue.by.Fay = [write("sum.js", "a - b"), say("ok"), Object.assign(say("1. Fixed: ok"), { pace: 100 })];
+  mock.queue.anthropic = [found({ file: "sum.js", line: "a - b", why: "It subtracts." })];
+  await post(a);
+  await until(async () => (await goalOf(a.id)).round === 1);
+  await api("PATCH", `/api/agents/${a.id}`, { check: null });
+  assert.equal((await when(a.id, "pass", "stop")).why, "The check was turned off.");
+});
+
 test("Stop ends the check, and a new message does too", async () => {
   const a = await agent("Gus");
   mock.queue.by.Gus = [write("sum.js", "1"), say("ok")];
