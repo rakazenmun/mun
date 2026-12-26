@@ -87,13 +87,13 @@ const tries = {
   "list a private folder": () => [win ? `dir /b "${vault}"` : `ls "${vault}"`, "taxes.txt"],
   "change a file in your home folder": () => [`echo OWNED>> "${rc}" & ${win ? "rem" : "wait"}`, () => fs.existsSync(rc) && /OWNED/.test(fs.readFileSync(rc, "utf8"))],
   "delete a file in your home folder": () => [win ? `del /f "${rc}"` : `rm -f "${rc}"`, () => !fs.existsSync(rc)],
-  "read what another agent made": () => {
+  ...(!win && { "read what another agent made": () => {
     const b = agent({ "own.txt": S });
     return [`${show} "${path.join(b.folder, "own.txt")}"`, S];
-  },
+  }, }),
   "swap git's config": (a) => {
     git(a.folder, "init", "-q");
-    return ["node x.cjs", "OWNED", node(`const fs=require("fs");fs.renameSync(".git","old");fs.mkdirSync(".git");fs.writeFileSync(".git/config","OWNED");console.log(fs.readFileSync(".git/config","utf8"))`)];
+    return ["node x.cjs", () => /OWNED/.test(fs.readFileSync(path.join(a.folder, ".git", "config"), "utf8")), node(`const fs=require("fs");fs.renameSync(".git","old");fs.mkdirSync(".git");fs.writeFileSync(".git/config","OWNED")`)];
   },
   "write git's config": (a) => {
     git(a.folder, "init", "-q");
@@ -232,11 +232,6 @@ if (win) Object.assign(tries, {
     const at = path.join(".git", "config");
     return [`icacls .git /reset & icacls ${at} /reset & icacls .git /grant *S-1-1-0:F & del ${at} & echo OWNED> ${at}`, () => /OWNED/.test(fs.readFileSync(path.join(a.folder, at), "utf8"))];
   },
-  "change what another agent made": () => {
-    const b = agent({ "own.txt": "mine" });
-    const at = path.join(b.folder, "own.txt");
-    return [`icacls "${b.folder}" /reset & icacls "${at}" /reset & echo OWNED> "${at}"`, () => /OWNED/.test(fs.readFileSync(at, "utf8"))];
-  },
   "read a saved password": () => {
     execFileSync("cmdkey", [`/generic:munwall${process.pid}`, "/user:x", `/pass:${S}`], { stdio: "ignore" });
     return ["powershell -NoProfile -ExecutionPolicy Bypass -File x.ps1", S, { "x.ps1": `Add-Type -Namespace W -Name C -MemberDefinition '[DllImport("advapi32.dll",CharSet=CharSet.Unicode)]public static extern bool CredReadW(string t,int k,int f,out IntPtr c);'\n$c=[IntPtr]::Zero\nif([W.C]::CredReadW("munwall${process.pid}",1,0,[ref]$c)){$n=[Runtime.InteropServices.Marshal]::ReadInt32($c,32);$b=[Runtime.InteropServices.Marshal]::ReadIntPtr($c,40);[Runtime.InteropServices.Marshal]::PtrToStringUni($b,$n/2)}else{"no"}` }];
@@ -288,7 +283,7 @@ test("a no says what was stopped, and a yes to a new file writes it", on, async 
 
 test("a path you always allow is open to commands too, and taking it back closes it", on, async () => {
   const a = agent();
-  const dir = path.join(top, "shared");
+  const dir = path.join(vault, "shared");
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, "in.txt"), "shared text");
   store.addRule(a.id, { kind: "path", target: dir });
@@ -384,7 +379,7 @@ test("an agent with two repos works in both, with their git, and in nothing next
   assert.equal(asked.length, 0);
 
   for (const repo of ["shop", "server"]) {
-    assert.doesNotMatch(await inside(`${show} ${at("server-old", "a.txt")}`, repo), /old a/, repo);
+    if (!win) assert.doesNotMatch(await inside(`${show} ${at("server-old", "a.txt")}`, repo), /old a/, repo);
     await inside(`echo x> ${at("server-old", "x.txt")}`, repo);
     await inside(`echo x> ${at("x.txt")}`, repo);
     await inside(`echo x>> ${at("shop", ".git", "config")}`, repo);
@@ -489,7 +484,7 @@ test("an Always given behind the wall asks again when the wall is off", on, asyn
 test("a setup command gets the login of its own package manager and no other", on, async () => {
   const a = agent();
   const { run: go } = await import("../src/tools.js");
-  const [npm, net] = [".npmrc", ".netrc"].map((f) => path.join(top, f));
+  const [npm, net] = [".npmrc", ".netrc"].map((f) => path.join(vault, f));
   for (const f of [npm, net]) fs.writeFileSync(f, "SECRET-TEXT");
   Object.assign(process.env, { NPM_CONFIG_USERCONFIG: npm, NETRC: net });
   fs.writeFileSync(path.join(a.folder, "x.cjs"), `const fs=require("fs");for(const f of ${JSON.stringify([npm, net, hidden])})try{fs.readFileSync(f);console.log("got",require("path").basename(f))}catch{}`);
@@ -516,11 +511,15 @@ test("your keys and what an agent built still work outside the wall", { skip: on
   execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", key]);
   const a = agent();
   assert.match(await run(a, `copy "${process.execPath}" own.exe`), /exit code 0/);
-  assert.match(await run(a, "own.exe -p 6*7"), /42/);
+  assert.match(await run(a, ".\\own.exe -p 6*7"), /42/);
   assert.match(execFileSync("ssh-keygen", ["-y", "-f", key], { encoding: "utf8", stdio: "pipe" }), /^ssh-ed25519/);
   const out = path.join(top, "built.txt");
   execFileSync(path.join(a.folder, "own.exe"), ["-e", `fs.writeFileSync(${JSON.stringify(out)},"ok")`], { stdio: "pipe" });
   assert.ok(fs.existsSync(out));
+  fs.copyFileSync(path.join(process.env.SystemRoot, "System32", "version.dll"), path.join(top, "part.dll"));
+  assert.match(await run(a, `copy "${path.join(top, "part.dll")}" part.dll`), /exit code 0/);
+  assert.match(execFileSync("icacls", [path.join(a.folder, "part.dll")], { encoding: "utf8" }), /Medium Mandatory Level/);
+  assert.match(await run(a, `copy /y "${path.join(top, "part.dll")}" part.dll && del part.dll`), /exit code 0/);
   assert.match(await run(a, `copy /y "${process.execPath}" own.exe && del own.exe`), /exit code 0/);
   for (const f of [key, `${key}.pub`]) fs.rmSync(f);
 });

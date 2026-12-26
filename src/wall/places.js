@@ -22,8 +22,12 @@ const secret = [
   ".config/gcloud", ".config/gh", ".config/hub", ".config/op", ".config/rclone", ".config/doctl", ".config/configstore", ".config/git/credentials",
   ".mozilla", ".thunderbird", ".config/google-chrome", ".config/chromium", ".config/BraveSoftware", ".config/microsoft-edge", ".config/vivaldi", ".config/opera", ".config/Signal", ".config/Slack", ".config/discord", ".local/share/keyrings", ".local/share/kwalletd", "snap/firefox", "snap/chromium", ".var/app",
   "Library/Keychains", "Library/Cookies", "Library/Mail", "Library/Messages", "Library/Safari", "Library/Containers", "Library/Group Containers", "Library/Accounts", "Library/Application Support/Google", "Library/Application Support/Chromium", "Library/Application Support/Firefox", "Library/Application Support/BraveSoftware", "Library/Application Support/Microsoft Edge", "Library/Application Support/Arc", "Library/Application Support/Vivaldi", "Library/Application Support/Signal", "Library/Application Support/Slack", "Library/Application Support/discord", "Library/Application Support/com.apple.TCC", "Library/Application Support/1Password",
-  "AppData/Local/Google", "AppData/Local/Microsoft/Edge", "AppData/Local/Microsoft/Credentials", "AppData/Local/Microsoft/Vault", "AppData/Local/BraveSoftware", "AppData/Local/Vivaldi", "AppData/Roaming/Mozilla", "AppData/Roaming/Microsoft/Credentials", "AppData/Roaming/Microsoft/Protect", "AppData/Roaming/Microsoft/Crypto", "AppData/Roaming/Microsoft/Vault", "AppData/Roaming/gcloud", "AppData/Roaming/GitHub CLI", "AppData/Roaming/discord", "AppData/Roaming/Slack", "AppData/Roaming/Signal",
+  "AppData/Local/Microsoft/Credentials", "AppData/Local/Microsoft/Vault", "AppData/Roaming/Microsoft/Credentials", "AppData/Roaming/Microsoft/Vault", "AppData/Roaming/gcloud", "AppData/Roaming/GitHub CLI", "AppData/Roaming/npm/etc", "AppData/Roaming/pypoetry", "AppData/Local/Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe",
 ];
+
+const chromes = ["AppData/Local/Google/Chrome/User Data", "AppData/Local/Google/Chrome Beta/User Data", "AppData/Local/Microsoft/Edge/User Data", "AppData/Local/BraveSoftware/Brave-Browser/User Data", "AppData/Local/Vivaldi/User Data", "AppData/Local/Chromium/User Data", "AppData/Roaming/Opera Software/Opera Stable", "AppData/Roaming/discord", "AppData/Roaming/Slack", "AppData/Roaming/Signal"];
+const kept = ["Local State", "Login Data", "Login Data For Account", "Web Data", "History", "Bookmarks", "Local Storage", "Session Storage", "Sessions", "IndexedDB", "Local Extension Settings", "config.json", "sql"];
+const foxes = ["key4.db", "logins.json", "cookies.sqlite", "cookies.sqlite-wal", "places.sqlite", "formhistory.sqlite", "sessionstore.jsonlz4", "sessionstore-backups"];
 
 const startup = [
   ".bashrc", ".bash_profile", ".bash_login", ".bash_logout", ".bash_aliases", ".profile", ".zshrc", ".zshenv", ".zprofile", ".zlogin", ".zlogout", ".inputrc", ".gitconfig", ".config/git", ".config/fish", ".config/autostart", ".config/systemd", ".config/environment.d", ".config/nushell", ".local/bin", ".local/share/applications", ".tmux.conf", ".vimrc", ".config/nvim", ".pam_environment", ".xprofile", ".xinitrc", ".xsessionrc",
@@ -54,6 +58,14 @@ export const user = real(os.homedir()) || os.homedir();
 const at = (list) => list.map((p) => path.join(user, p));
 
 export const homes = () => uniq([user, ...(win ? [] : mac ? [real("/Users")] : ["/home", "/root"].map(real))]);
+
+const dirsIn = (d) => fs.readdirSync(d, { withFileTypes: true }).filter((x) => x.isDirectory()).map((x) => path.join(d, x.name));
+
+function browsers() {
+  const near = at(chromes).filter((d) => stat(d)?.isDirectory()).flatMap((d) => [d, ...dirsIn(d).filter((x) => stat(path.join(x, "Preferences")))]).flatMap((d) => kept.map((k) => path.join(d, k)));
+  const fire = path.join(user, "AppData/Roaming/Mozilla/Firefox/Profiles");
+  return [...near, ...(stat(fire) ? dirsIn(fire).flatMap((d) => foxes.map((k) => path.join(d, k))) : [])].filter(stat);
+}
 
 const inHomes = (p) => homes().some((h) => within(h, p));
 
@@ -147,10 +159,10 @@ export function policy(agent, folder, { rules = [], shut = [], list, net = true 
   const reads = uniq([...at(kits).map(real), ...named.map((k) => process.env[k]).filter((d) => d && path.isAbsolute(d)).map(real), ...fromPath(list), ...repos.flatMap((r) => r.more), ...paths.filter((x) => x.act !== "write" && x.act !== "delete").map((x) => real(x.target))]).filter((p) => !homes().includes(p) && !within(p, user))
     .filter((p) => !write.some((w) => within(w, p)));
   const wide = folders.some((f) => within(f, user));
-  const keep = (p) => stat(p) && !folders.some((f) => within(p, f)) && !paths.some((x) => within(p, x.target) || within(x.target, p));
-  const deny = uniq([...at(secret).filter(keep), mun, ...shut.filter((p) => stat(p)), ...(agent.off || []).map(real)]).filter((p) => !folders.includes(p) && (p === mun || !folders.some((f) => within(p, f)) || shut.includes(p)));
+  const keep = (p) => stat(p) && !folders.some((f) => within(p, f)) && (win || !paths.some((x) => within(p, x.target) || within(x.target, p)));
+  const deny = uniq([...at(secret).filter(keep), ...(win ? browsers().filter(keep) : []), mun, ...shut.filter((p) => stat(p)), ...(agent.off || []).map(real)]).filter((p) => !folders.includes(p) && (p === mun || !folders.some((f) => within(p, f)) || shut.includes(p)));
   const lock = uniq([...repos.flatMap((r) => gitLocks(r, r.folder)), ...(wide ? at(startup).filter(keep) : [])]).filter((p) => !write.some((w) => within(w, p) && !folders.includes(w) && !gits.includes(w)));
-  return { id: agent.id, folder, folders, tmp: real(tmp), cache: real(cache), write, read: reads, deny, lock, homes: win ? [] : homes(), others: win ? listAgents().filter((a) => a.id !== agent.id).flatMap(spaces).map(real).filter(Boolean) : [], never: shut, given: uniq(paths.map((x) => real(x.target))), mun, net, gits };
+  return { id: agent.id, folder, folders, tmp: real(tmp), cache: real(cache), write, read: reads, deny, lock, homes: win ? [] : homes(), others: win ? listAgents().flatMap((a) => [...spaces(a), cacheOf(a.id), tmpOf(a.id)]).map(real).filter(Boolean) : [], never: shut, given: uniq(paths.map((x) => real(x.target))), mun, net, gits };
 }
 
 export function reach(p, full) {

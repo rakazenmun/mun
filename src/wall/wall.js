@@ -8,9 +8,10 @@ import { caches, cacheOf, rust } from "../caches.js";
 import { policy, reach, real, user, tmpOf, repo, spaces, login } from "./places.js";
 import * as linux from "./linux.js";
 import * as darwin from "./mac.js";
+import * as win32 from "./windows.js";
 
 const system = process.platform;
-const kinds = { linux, darwin };
+const kinds = { linux, darwin, win32 };
 const state = { status: "unknown", why: "", fix: "" };
 let bin = "";
 let looking = null;
@@ -70,7 +71,7 @@ function once(w, cwd, env) {
 
 async function look() {
   if (!kinds[system]) return fail("none");
-  bin = system === "linux" ? which("bwrap") : "/usr/bin/sandbox-exec";
+  bin = system === "linux" ? which("bwrap") : system === "darwin" ? "/usr/bin/sandbox-exec" : await win32.find();
   if (!bin) return fail(system === "linux" ? "missing" : "start");
   const dir = path.join(store.home, "wall");
   const folder = path.join(dir, "room");
@@ -105,7 +106,7 @@ export function temp(agent, p) {
 }
 
 // build
-const javas = (cache) => ({ GRADLE_USER_HOME: path.join(cache, "gradle"), MAVEN_ARGS: `-Dmaven.repo.local=${path.join(cache, "maven")}` });
+const dirs = (cache) => ({ UV_CACHE_DIR: path.join(cache, "uv"), GRADLE_USER_HOME: path.join(cache, "gradle"), MAVEN_ARGS: `-Dmaven.repo.local=${path.join(cache, "maven")}` });
 
 let closed = () => [];
 export const closes = (fn) => (closed = fn);
@@ -113,7 +114,28 @@ export const closes = (fn) => (closed = fn);
 export function build(agent, folder, command, { more = [], net, list = process.env.PATH } = {}) {
   const p = policy(agent, folder, { rules: [...store.rulesFor(agent.as || agent.id), ...more], shut: closed(agent), list, net: net ?? (online() || store.rulesFor(agent.as || agent.id).some((r) => r.kind === "command" && r.target === command && r.act === NET && (r.repo || "") === (agent.extra || ""))) });
   const w = kinds[system].wrap(bin, p, command);
-  return { ...w, env: { ...javas(p.cache), ...w.env }, p: { ...p, command } };
+  return { ...w, env: { ...dirs(p.cache), ...w.env }, p: { ...p, command, was: system === "win32" ? p.lock.map((f) => [f, taken(f)]) : [] } };
+}
+
+// git
+const taken = (f) => (fs.statSync(f, { throwIfNoEntry: false })?.isDirectory() ? Object.fromEntries(fs.readdirSync(f).map((n) => [n, String(taken(path.join(f, n)))])) : fs.existsSync(f) ? fs.readFileSync(f, "latin1") : null);
+
+function put(f, had) {
+  if (had && typeof had === "object") {
+    fs.rmSync(f, { recursive: true, force: true });
+    fs.mkdirSync(f, { recursive: true });
+    for (const [n, text] of Object.entries(had)) fs.writeFileSync(path.join(f, n), text, "latin1");
+  } else if (had !== null) {
+    if (!fs.lstatSync(f, { throwIfNoEntry: false })?.isFile()) fs.rmSync(f, { recursive: true, force: true });
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, had, "latin1");
+  }
+}
+
+function undone(p) {
+  const changed = p.was.filter(([f, had]) => JSON.stringify(taken(f)) !== JSON.stringify(had));
+  for (const [f, had] of changed) put(f, had);
+  return changed[0] && { kind: "path", target: changed[0][0], act: "write", git: true };
 }
 
 // setup
@@ -137,7 +159,7 @@ export function room(agent, folder, argv, { write, read }) {
 const bad = /read-only file system|EROFS|permission denied|EACCES|operation not permitted|EPERM|access is denied|resource busy|EBUSY|no such file or directory|directory nonexistent|ENOENT|could not (?:lock|write) config file|(?:could not|failed to|unable to) (?:create|write|open|save|delete)/i;
 const changing = /read-only|EROFS|EBUSY|busy|cannot (?:create|remove|touch|move|make|open .* for writing)|mkdir|unlink|rename|rmdir|touch|(?:could not|failed to|unable to) (?:lock|write|create|save|delete)/i;
 const offline = /could not resolve host|ENOTFOUND|EAI_AGAIN|network is unreachable|ENETUNREACH|temporary failure in name resolution|getaddrinfo|name or service not known/i;
-const beyond = /docker daemon|docker\.sock|connect to podman|no new privileges|cannot open display|unable to open display/i;
+const beyond = /docker daemon|docker\.sock|connect to podman|no new privileges|cannot open display|unable to open display|permission denied while trying to connect to the docker|could not read (?:Username|Password) for|Permission denied \(publickey|msys-2\.0S5|GPU process launch failed/i;
 const died = /MachPortRendezvousServer|exited with signal SIG(?:ABRT|TRAP)/;
 
 const quoted = /'([^']+)'|"([^"]+)"|[`‘]([^`'’]+)[`'’]/g;
@@ -207,12 +229,15 @@ function guessed(p) {
 }
 
 export function stopped(out, p) {
+  const git = undone(p);
+  if (git) return git;
   const lines = out.split("\n").slice(1).filter((l) => l.length < 2000).slice(-3000);
   const hits = lines.filter((l) => bad.test(l)).flatMap((l) => judge(l, p) || []);
   const first = hits.find((h) => h.kind === "path");
   if (first) return first;
   if (!p.net && lines.some((l) => offline.test(l))) return { kind: "net" };
-  if (lines.some((l) => beyond.test(l) || (system === "darwin" && died.test(l)))) return { kind: "loose" };
+  const crashed = system === "win32" && out.startsWith("exit code 3221225477") && /electron/i.test(p.command + out);
+  if (crashed || lines.some((l) => beyond.test(l) || (system === "darwin" && died.test(l)))) return { kind: "loose" };
   if (hits[0]) return hits[0];
   const guess = lines.some((l) => nameless.test(l)) && guessed(p);
   if (guess) return guess;

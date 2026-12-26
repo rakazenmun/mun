@@ -1,0 +1,79 @@
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
+import { home, within } from "../store.js";
+import * as store from "../store.js";
+
+const run = promisify(execFile);
+const source = fileURLToPath(new URL("./wall.cs", import.meta.url));
+const root = process.env.SystemRoot || "C:\\Windows";
+
+// setup
+export async function find() {
+  const code = fs.readFileSync(source);
+  const dir = path.join(home, "wall");
+  const exe = path.join(dir, `wall-${crypto.createHash("sha256").update(code).digest("hex").slice(0, 10)}.exe`);
+  if (fs.existsSync(exe)) return exe;
+  const kit = ["FrameworkArm64", "Framework64", "Framework"].map((f) => path.join(root, "Microsoft.NET", f, "v4.0.30319", "csc.exe")).find((f) => fs.existsSync(f));
+  if (!kit) return "";
+  fs.mkdirSync(dir, { recursive: true });
+  const next = `${exe}.${process.pid}.exe`;
+  const src = `${next}.cs`;
+  fs.writeFileSync(src, code);
+  await run(kit, ["/nologo", "/optimize", "/platform:anycpu", `/out:${next}`, src], { cwd: dir, windowsHide: true, timeout: 60000 }).catch((err) => {
+    throw new Error((err.stdout || err.message).trim().split("\n").at(-1));
+  });
+  fs.rmSync(src, { force: true });
+  fs.renameSync(next, exe);
+  return exe;
+}
+
+const live = new Set();
+
+function around(dir, skip) {
+  const rows = [`top ${dir}`];
+  for (const it of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, it.name);
+    if (!it.isDirectory() || skip.some((s) => within(s, full))) continue;
+    if (skip.some((s) => within(full, s))) rows.push(...around(full, skip));
+    else rows.push(`shut ${full}`);
+  }
+  return rows;
+}
+
+function gone(id, now) {
+  const all = store.load("wall.json", {});
+  const old = all[id] || [];
+  if (String(old) !== String(now)) store.save("wall.json", { ...all, [id]: now });
+  return old.filter((r) => !now.includes(r)).map((r) => r.slice(r.indexOf(" ") + 1));
+}
+
+export function wrap(bin, p, command) {
+  const mine = p.write.filter((d) => !p.write.some((w) => w !== d && within(w, d)));
+  for (const d of mine) if (!p.given.includes(d)) live.add(d);
+  const deny = p.deny.filter((d) => d !== p.mun);
+  const shut = (d) => deny.some((x) => within(x, d));
+  const opened = p.given.filter((d) => !p.write.includes(d) && shut(d));
+  const own = [
+    ...mine.filter((d) => p.given.includes(d)).map((d) => `write ${d}`),
+    ...opened.flatMap((d) => [`peek ${path.dirname(d)}`, `open ${d}`]),
+    ...deny.filter((d) => mine.some((w) => within(w, d))).map((d) => `shut ${d}`),
+  ];
+  const back = (d) => (shut(d) ? "shut" : mine.some((w) => within(w, d)) ? "write" : "raise");
+  const lines = [
+    `cwd ${p.folder}`, ...gone(p.id, own).map((d) => `${back(d)} ${d}`),
+    ...mine.map((d) => `write ${d}`), ...deny.map((d) => `shut ${d}`), ...around(p.mun, [...live, ...p.others]), ...own,
+    `exes ${path.join(home, "wall", `exes-${p.id}.txt`)}`, ...p.folders.map((d) => `tree ${d}`),
+  ];
+  const shell = path.join(root, "System32", "cmd.exe");
+  lines.push(`run ${Buffer.from(`"${shell}" /d /s /c "${command}"`).toString("base64")}`);
+  const dir = path.join(home, "wall");
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `run-${crypto.randomBytes(6).toString("hex")}.txt`);
+  fs.writeFileSync(file, lines.join("\n"));
+  setTimeout(() => fs.rm(file, { force: true }, () => {}), 60000).unref();
+  return { file: bin, args: [file], env: { TEMP: p.tmp, TMP: p.tmp, TMPDIR: p.tmp } };
+}

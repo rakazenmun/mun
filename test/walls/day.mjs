@@ -58,7 +58,7 @@ const jobs = [
   ["dotnet", "dotnet", {}, ["dotnet new console -o app --no-restore", "dotnet run --project app"], /Hello, World/],
   ["php composer", "composer", { "composer.json": js({ require: { "psr/log": "^3" } }) }, ["composer install -q && php -r \"require 'vendor/autoload.php';echo interface_exists('Psr\\\\Log\\\\LoggerInterface')?'php ok':'no';\""], /php ok/],
   ["git basics", "git", { "a.txt": "one" }, [git, "git checkout -qb side && git commit -q --allow-empty -m two && git checkout -q - && git merge -q side && git stash list && git log --oneline && git status -s"], /two/],
-  ["git clone", "git", {}, ["git clone -q --depth 1 https://github.com/sindresorhus/is-odd.git c || git clone -q --depth 1 https://github.com/octocat/Hello-World.git c", "git -C c log --oneline"], /[0-9a-f]{7} /],
+  ["git clone", "git", {}, ["git clone -q --depth 1 https://github.com/octocat/Hello-World.git c", "git -C c log --oneline"], /[0-9a-f]{7} /],
   ["git remote and upstream", "git", { "a.txt": "one" }, [git, "git init -q --bare far.git", "git remote add origin ./far.git", "git push -q -u origin HEAD", "git status -sb"], /origin/],
   ["git hooks by husky", "npm", { ...pack({ devDependencies: { husky: "^9" } }), ".husky/pre-commit": "echo hook ran\n" }, [git, "npm install --no-audit --no-fund", "npx husky", "git commit --allow-empty -m two"], /hook ran/],
   ["curl", "curl", {}, ["curl -sS -o page.html -w %{http_code} https://registry.npmjs.org/left-pad"], /200/],
@@ -78,6 +78,7 @@ async function play([name, , files, commands, want]) {
   const go = async (answer) => {
     const folder = path.join(root, `${id}-${answer}`);
     fs.mkdirSync(folder, { recursive: true });
+    store.listAgents().push({ id: `${id}-${answer}`, folder: fs.realpathSync.native(folder), rules: [] });
     for (const [f, text] of Object.entries(files)) {
       fs.mkdirSync(path.dirname(path.join(folder, f)), { recursive: true });
       fs.writeFileSync(path.join(folder, f), text);

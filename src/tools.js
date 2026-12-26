@@ -708,8 +708,8 @@ async function walled(agent, { command, reason }, ctx, sweep) {
       const w = wall.build(agent, folder, command, { more, net, list: paths.get(agent.id) });
       const said = await run(command, folder, ctx.signal, false, agent.id, LONGEST, agent.id, w);
       const out = said + sweep();
-      const stop = ctx.signal.aborted ? null : wall.stopped(said, w.p);
-      if (!stop) return out;
+      const stop = wall.stopped(said, w.p);
+      if (!stop || ctx.signal.aborted) return out;
       const line = wall.told(stop);
       if (stop.kind === "note" || tries > 3 || (stop.act !== "write" && /^exit code 0\n/.test(said))) return `${out}\n[mun] ${line}`;
       const res = await ctx.ask({ ...wall.asking(stop, command), repo: agent.spot, reason }).catch((err) => err.message);

@@ -35,8 +35,8 @@ async function onHost(agent, command, signal, go, to) {
     go();
     const w = wall.up(agent) && !allowed(agent, "command", command, wall.LOOSE) ? wall.build(agent, to, command) : null;
     const said = await run(command, to, signal, agent.full, "", LONGEST, agent.id, w);
-    const block = w && !said.startsWith("exit code 0\n") && wall.stopped(said, w.p);
-    return block ? `${said}\n[mun] ${wall.told(block)}` : said;
+    const block = w && wall.stopped(said, w.p);
+    return block && !said.startsWith("exit code 0\n") ? `${said}\n[mun] ${wall.told(block)}` : said;
   } finally {
     await clear(path.dirname(to));
   }
