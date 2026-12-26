@@ -3,7 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { home, listAgents, under, write } from "./store.js";
+import { home, listAgents, newId, under, write } from "./store.js";
 import { send } from "./bus.js";
 import { ignores, junkIn, gitty } from "./copies.js";
 import { eachRepo } from "./roots.js";
@@ -13,8 +13,9 @@ import { mark } from "./undo.js";
 const run = promisify(execFile);
 
 async function git(dir, ...args) {
+  const env = args[0]?.env && { ...process.env, ...args.shift().env };
   try {
-    return (await run("git", ["-C", dir, ...args], { maxBuffer: 10e6 })).stdout.trim();
+    return (await run("git", ["-C", dir, ...args], { maxBuffer: 10e6, ...(env && { env }) })).stdout.trim();
   } catch (err) {
     throw new Error((err.stderr || err.message).trim().split("\n").pop());
   }
@@ -55,8 +56,8 @@ const yes = (dir, ...args) => git(dir, ...args).then(() => true, () => false);
 export const has = (repo, branch) => yes(repo, "rev-parse", "--verify", "-q", `refs/heads/${branch}`);
 export const holds = (repo, branch, sha) => yes(repo, "merge-base", "--is-ancestor", sha, `refs/heads/${branch}`);
 
-async function feed(dir, args, text) {
-  const got = run("git", ["-C", dir, ...args], { maxBuffer: 50e6 });
+async function feed(dir, args, text, env) {
+  const got = run("git", ["-C", dir, ...args], { maxBuffer: 50e6, ...(env && { env: { ...process.env, ...env } }) });
   got.child.stdin.on("error", () => {});
   got.child.stdin.end(text);
   return (await got).stdout;
@@ -173,7 +174,7 @@ async function own({ folder, ready }) {
 }
 
 export async function made(folder) {
-  const out = await git(folder, ...safe(), "status", "--porcelain", "--no-renames", "-z").catch(() => "");
+  const out = await git(folder, ...safe(), "status", "--porcelain", "--ignore-submodules=dirty", "--no-renames", "-z").catch(() => "");
   return out.split("\0").filter(Boolean).slice(0, 1000).map((l) => l.trimStart().replace(/^\S+\s+/, "")).map((p) => [p, p.endsWith("/") ? "" : print(path.join(folder, p))]);
 }
 
@@ -191,10 +192,33 @@ async function leaks(folder) {
   return out;
 }
 
+// git add looks into a repo inside the folder with the filters of that repo, and an agent can write those
+async function stage(agent) {
+  const { folder } = agent;
+  const index = await git(folder, "rev-parse", "--path-format=absolute", "--git-path", "index");
+  const mine = path.join(home, `index-${newId()}`);
+  const env = { GIT_INDEX_FILE: mine };
+  try {
+    if (fs.existsSync(index)) fs.copyFileSync(index, mine);
+    const inner = (await git(folder, { env }, ...safe(), "ls-files", "-s", "-z")).split("\0").filter((l) => l.startsWith("160000")).map((l) => l.slice(l.indexOf("\t") + 1));
+    await git(folder, { env }, ...(await leave(folder)), "add", "-A", ...(await own(agent)), ...inner.map((p) => `:(exclude,literal)${p}`));
+    if (inner.length) await feed(folder, [...safe(), "update-index", "-z", "--add", "--remove", "--stdin"], inner.join("\0") + "\0", env);
+    fs.copyFileSync(mine, `${index}.lock`, fs.constants.COPYFILE_EXCL);
+    try {
+      fs.renameSync(`${index}.lock`, index);
+    } catch (err) {
+      fs.rmSync(`${index}.lock`, { force: true });
+      throw err;
+    }
+  } finally {
+    fs.rmSync(mine, { force: true });
+  }
+}
+
 export async function commit(agent, message) {
   const { folder } = agent;
   await tidy(agent);
-  await git(folder, ...(await leave(folder)), "add", "-A", ...(await own(agent)));
+  await stage(agent);
   const left = await leaks(folder);
   if (left.length) await feed(folder, ["--literal-pathspecs", ...safe(), "reset", "-q", "--pathspec-from-file=-", "--pathspec-file-nul"], left.join("\0"));
   kept.set(folder, left);
@@ -207,7 +231,7 @@ export async function undone(files) {
 
 export async function loose(agent) {
   await genuine(agent);
-  const out = await git(agent.folder, ...(await leave(agent.folder)), "status", "--porcelain", ...(await own(agent)));
+  const out = await git(agent.folder, ...(await leave(agent.folder)), "status", "--porcelain", "--ignore-submodules=dirty", ...(await own(agent)));
   return out ? out.split("\n").length : 0;
 }
 
@@ -223,7 +247,7 @@ export async function merge(agent) {
   const { repo, base, branch } = agent.git;
   const now = await git(repo, "rev-parse", "--abbrev-ref", "HEAD");
   if (now !== base) throw new Error(`Your repo is on ${now}, not ${base}. Switch it back to ${base} first.`);
-  if (await git(repo, "status", "--porcelain", "--untracked-files=no")) throw new Error(`${base} has changes that aren't committed. Commit or stash them first.`);
+  if (await git(repo, "status", "--porcelain", "--ignore-submodules=dirty", "--untracked-files=no")) throw new Error(`${base} has changes that aren't committed. Commit or stash them first.`);
   await tidy(agent).catch(() => {});
   try {
     await git(repo, "merge", "--no-ff", "-m", `Merge ${branch}`, branch);

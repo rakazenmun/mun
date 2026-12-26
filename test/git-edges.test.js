@@ -153,3 +153,32 @@ test("a file you can only read copies with its lock and its time", { skip: proce
   const stat = fs.statSync(path.join(to, "locked.sh"));
   assert.deepEqual([stat.mode & 0o777, stat.mtimeMs], [0o555, 1e12]);
 });
+
+test("a repo an agent made in its folder can't run its own filters when mun saves the branch", async () => {
+  const a = await agent("Nest", repo());
+  const sub = path.join(a.folder, "sub");
+  const ran = path.join(top, "ran.txt");
+  put(sub, "x.txt", "one\n");
+  put(sub, ".gitattributes", "*.txt filter=z\n");
+  sh(sub, "init", "-q");
+  const save = (text) => (sh(sub, "add", "-A"), sh(sub, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", text));
+  save("first");
+  assert.equal(await git.commit(a, "one"), true);
+  sh(sub, "config", "filter.z.clean", `echo ran >> "${ran.replaceAll("\\", "/")}"; cat`);
+  put(sub, "x.txt", "two\n");
+  fs.utimesSync(path.join(sub, "x.txt"), 1, 1);
+  put(a.folder, "a.txt", "two\n");
+  await git.loose(a);
+  await git.made(a.folder);
+  assert.equal(await git.commit(a, "two"), true);
+  await git.merge(a);
+  assert.ok(!fs.existsSync(ran));
+  sh(sub, "config", "--unset", "filter.z.clean");
+  save("second");
+  assert.equal(await git.loose(a), 1);
+  assert.equal(await git.commit(a, "three"), true);
+  assert.equal(sh(a.folder, "rev-parse", "HEAD:sub"), sh(sub, "rev-parse", "HEAD"));
+  fs.rmSync(sub, { recursive: true, force: true });
+  assert.equal(await git.commit(a, "gone"), true);
+  assert.equal(sh(a.folder, "ls-files"), "a.txt");
+});
