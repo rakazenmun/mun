@@ -412,6 +412,17 @@ test("a lock from a git that was killed doesn't lose the fix", async () => {
   assert.equal(sh(s.repo, "rev-list", "--count", `main..${s.a.git.branch}`), "0");
 });
 
+test("a conflict that's too long for a model goes straight to you, with a word on why", async () => {
+  const long = (w) => Array.from({ length: 700 }, (_, i) => `${w} says line ${i} is like this\n`).join("");
+  const s = await setup({ "a.txt": "1\n" }, { "a.txt": long("ada") }, { "a.txt": long("main") });
+  const { merge: m, files } = await calm((await s.begin()).id);
+  assert.equal(m.left, 1);
+  assert.equal(m.why, "");
+  assert.match(files[0].clashes[0].why, /too long for me/);
+  await post(m.id, "pick", { file: "a.txt", n: 1, pick: "mine" });
+  assert.equal((await post(m.id, "keep")).merged, true);
+});
+
 test("mun closing in the middle leaves the merge there, and your picks with it", async () => {
   const s = await setup({ "a.txt": doc() }, { "a.txt": doc({ 1: "ada", 8: "ada" }) }, { "a.txt": doc({ 1: "me", 8: "me" }) });
   mock.queue.anthropic = [said({ take: "unsure" }, { take: "A then B" })];

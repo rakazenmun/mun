@@ -274,7 +274,11 @@ async function settle(r, signal, again) {
     for (const some of ask.groups(f, room, local)) jobs.push({ f, some, log });
   }
   const one = async ({ f, some, log }) => {
-    if (some.some((c) => ask.tooLong(f, c))) return;
+    if (some.some((c) => ask.tooLong(f, c, local))) {
+      for (const c of some) Object.assign(c, { by: a.data.name, why: "This one is too long for me to sort out, so it's yours to pick." });
+      f.asked = true;
+      return save(r);
+    }
     const hush = (text) => env.hide(clean(text));
     const got = await ask.settle(api, f, some, {
       names: namesOf(r), job, log, model, local, signal, hush,

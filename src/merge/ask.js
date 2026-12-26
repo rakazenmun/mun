@@ -4,6 +4,8 @@ import { clashes, doubt, facts, fit, sideOf } from "./parts.js";
 
 const AROUND = 25;
 const LONG = 24000;
+// a model on your own computer took over 15 minutes for one of these and then gave up
+const LOCAL = 8000;
 const JOB = 1500;
 
 const system = `You settle merge conflicts. Two people changed the same lines of a file, A and B, and you decide what those lines say now. You can't run or open anything.
@@ -64,7 +66,7 @@ export function groups(file, most, single) {
   return out;
 }
 
-export const tooLong = (file, c) => show(file.parts, c).length > LONG;
+export const tooLong = (file, c, local) => show(file.parts, c).length > (local ? LOCAL : LONG);
 
 // answer
 function parse(text) {
