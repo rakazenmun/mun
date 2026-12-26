@@ -80,8 +80,8 @@ export async function first(r, { name, input }, rule, ctx) {
 export const because = (text, why) => (why ? `${text}\nTheir reason: ${why}` : text);
 export const denied = (text, why) => because(`${text} The user decided this, not you.`, why);
 
-export const quietly = new Set(["show_plan", "remember", "forget", "list_tasks", "add_task", "update_task"]);
-export const looks = new Set(["show_plan", "list_files", "read_file", "search_files", "fetch_url", "web_search", "remember", "forget", "list_tasks"]);
+export const quietly = new Set(["show_plan", "use_skill", "remember", "forget", "list_tasks", "add_task", "update_task"]);
+export const looks = new Set(["show_plan", "use_skill", "list_files", "read_file", "search_files", "fetch_url", "web_search", "remember", "forget", "list_tasks"]);
 
 export async function planTool(r, input, tool) {
   const plan = String(input.plan || "").trim();

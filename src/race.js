@@ -141,7 +141,7 @@ async function prepare(r) {
     else l.id = agents.racer(l.as, r.id, spot(r, l), hide).data.id;
   }
   save(r);
-  for (const l of r.lanes) if (l.id) agents.tell(l.id, r.job);
+  for (const l of r.lanes) if (l.id) agents.tell(l.id, r.job, { typed: true });
 }
 
 function clock(l, on) {
@@ -350,9 +350,9 @@ export function retry(id, n) {
   const a = r.status === "open" && agents.get(l.id);
   if (!a) throw new Error("That copy is gone.");
   if (l.state === "running") return view(r);
-  if (l.state === "stopped") agents.tell(l.id, a.history.length ? "Keep going from where you stopped." : r.job);
+  if (l.state === "stopped") agents.tell(l.id, a.history.length ? "Keep going from where you stopped." : r.job, { typed: true });
   else if (a.history.length || a.inbox.length) agents.retry(l.id);
-  else agents.tell(l.id, r.job);
+  else agents.tell(l.id, r.job, { typed: true });
   return view(r);
 }
 

@@ -21,11 +21,11 @@ const writes = ["write_file", "edit_file", "delete_file"];
 const state = store.load("guide.json", []);
 const open = new Map();
 
-const slash = (p) => p.split(path.sep).join("/");
-const steps = (dir) => dir.split("/").filter(Boolean).map((_, i, all) => all.slice(0, i + 1).join("/"));
+export const slash = (p) => p.split(path.sep).join("/");
+export const steps = (dir) => dir.split("/").filter(Boolean).map((_, i, all) => all.slice(0, i + 1).join("/"));
 
 // place
-function native(p) {
+export function native(p) {
   try {
     return fs.realpathSync.native(p);
   } catch {
@@ -39,7 +39,7 @@ function top(dir) {
   return dir;
 }
 
-function place(a) {
+export function place(a) {
   const home = a.race ? a.off[0] : a.folder;
   const owner = a.git ? a : store.listAgents().flatMap(roots).find((x) => x.git && x.folder === home);
   if (owner) return { at: native(owner.git.repo), root: home, sub: "" };
@@ -51,16 +51,18 @@ function place(a) {
 const unseen = /[^\P{C}\n\t]|\p{DI}|\u2800/gu;
 const usual = /[\r\u200d\ufe0f]|^\ufeff/gu;
 
-function tidy(raw) {
+export function tidy(raw) {
   const text = raw.replace(/\r\n?|[\v\f\x85\u2028\u2029]/g, "\n").replace(unseen, "").replace(/\p{Zs}/gu, " ");
   return text.split("\n").map((l) => l.trimEnd().replace(/\s{40,}/g, " ")).join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\n+|\n+$/g, "");
 }
 
-function cut(text) {
-  if (text.length <= MOST) return text;
-  const end = text.lastIndexOf("\n", MOST);
-  return text.slice(0, end > MOST / 2 ? end : MOST).toWellFormed().trimEnd();
+export function cut(text, most = MOST) {
+  if (text.length <= most) return text;
+  const end = text.lastIndexOf("\n", most);
+  return text.slice(0, end > most / 2 ? end : most).toWellFormed().trimEnd();
 }
+
+export const hides = (raw) => !!raw.replace(usual, "").match(unseen);
 
 function read(base, dir, show, shut) {
   for (const name of names) {
@@ -79,14 +81,14 @@ function read(base, dir, show, shut) {
     const all = tidy(raw);
     if (!all) continue;
     const text = cut(all);
-    return { path: show ? `${show}/${name}` : name, dir: show, full, text, more: data.length > BYTES || text !== all, hid: !!raw.replace(usual, "").match(unseen), sha: crypto.createHash("sha256").update(text).digest("hex") };
+    return { path: show ? `${show}/${name}` : name, dir: show, full, text, more: data.length > BYTES || text !== all, hid: hides(raw), sha: crypto.createHash("sha256").update(text).digest("hex") };
   }
 }
 
 const pre = (a) => (a.spot ? `${a.spot}:` : "");
 
 // server:src belongs to server and a plain src to the first repo
-function splitter(a) {
+export function splitter(a) {
   const all = roots(a);
   return (key) => {
     const r = all.length > 1 && all.find((r) => key.startsWith(`${r.name}:`));
@@ -169,7 +171,7 @@ export function turn(at, off) {
   if (!path.isAbsolute(String(at))) throw new Error("That project is gone.");
   make(at).off = off;
   save();
-  if (off) for (const r of broker.list()) if (r.guide?.at === at) broker.answer(r.id, "off");
+  if (off) for (const r of broker.list()) if (r.guide?.at === at && !r.guide.skill) broker.answer(r.id, "off");
 }
 
 export function forget(at, file) {
@@ -191,16 +193,16 @@ export function forAgent(a, told) {
 }
 
 // ask
-const gone = (signal) => new Promise((done) => signal.addEventListener("abort", done, { once: true }));
+export const gone = (signal) => new Promise((done) => signal.addEventListener("abort", done, { once: true }));
 
-function wrote(n, since) {
-  for (const a of store.listAgents()) if (undo.list(a.id).some((c) => c.at > since && !c.undone && c.files.some((f) => f.path === n.full))) return a.name;
+export function wrote(full, since) {
+  for (const a of store.listAgents()) if (undo.list(a.id).some((c) => c.at > since && !c.undone && c.files.some((f) => f.path === full))) return a.name;
   return "";
 }
 
 async function put(a, at, n, done) {
   const was = project(at)?.files.findLast((f) => f.path === n.path && f.ok);
-  const guide = { at, ...(n.repo && { file: n.path }), more: n.more, hid: n.hid, changed: !!was, by: wrote(n, was?.at || 0), lines: (was && diff(was.text, n.text, MOST)) || null };
+  const guide = { at, ...(n.repo && { file: n.path }), more: n.more, hid: n.hid, changed: !!was, by: wrote(n.full, was?.at || 0), lines: (was && diff(was.text, n.text, MOST)) || null };
   const req = { kind: "guide", target: n.key, detail: n.text, guide };
   const { choice, dropped } = await broker.ask(a, req);
   done(req, choice, dropped);

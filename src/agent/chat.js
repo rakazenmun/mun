@@ -1,6 +1,7 @@
 import * as store from "../store.js";
 import { send } from "../bus.js";
-import { members, runners, pid, saveInbox, wake } from "./runners.js";
+import { members, runners, pid, saveInbox, wake, lead } from "./runners.js";
+import * as skills from "../skills.js";
 import { deliver } from "./inbox.js";
 import { talk, named, caught, claim, hear, route, MAX_TALK } from "./router.js";
 
@@ -36,6 +37,14 @@ export function nudge(id, text, by = "test") {
   wake(r);
 }
 
+// a command with no name in it needs no router
+function runs(text, p) {
+  const ask = skills.typed(text);
+  const head = lead(p);
+  const has = (r) => ask && skills.find(r.data, r.told, ask.name);
+  return [head, ...members(p).filter((r) => r !== head)].filter(has).slice(0, 1);
+}
+
 export function post({ from, to, text, hop = 0, room = false, files = [], project = "main", task, all: each = false, re, trail, typed, marks, test }) {
   const target = who(to, project);
   if (!target) return null;
@@ -60,6 +69,7 @@ export function post({ from, to, text, hop = 0, room = false, files = [], projec
   if (target === "everyone" && from === "user") {
     const all = members(project);
     const called = all.length === 1 || each ? all : named(msg.text, all);
+    if (!called.length && typed) called.push(...runs(msg.text, project));
     for (const r of called) {
       for (const m of caught(r)) deliver(r, m, true);
       deliver(r, msg);

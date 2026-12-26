@@ -3,7 +3,7 @@ import * as store from "./store.js";
 import * as agents from "./agent.js";
 import * as broker from "./broker.js";
 import { bus, send, clean } from "./bus.js";
-import { unhide, guideNotes } from "../web/asks.js";
+import { unhide, askLine, guideNotes } from "../web/asks.js";
 
 const tgApi = () => process.env.MUN_TELEGRAM_API || "https://api.telegram.org";
 const dcApi = () => process.env.MUN_DISCORD_API || "https://discord.com/api/v10";
@@ -44,7 +44,7 @@ const said = (req, choice) => (req?.kind === "plan" ? (choice === "deny" ? "Not 
 function askText(req) {
   const r = unhide(req);
   if (r.kind === "plan") return `${r.agent} has a plan and waits for you:\n\n${r.detail}\n\nReply to this message with go ahead or not yet. You can say what to change after not yet.`;
-  if (r.guide) return `${r.agent} wants to follow ${r.target} in ${r.guide.at}.${guideNotes(r).map((l) => ` ${l}`).join("")}\n\n${r.detail}\n\nReply to this message with allow or deny.`;
+  if (r.guide) return `${r.agent} ${askLine(r)}${r.guide.own ? "" : ` in ${r.guide.at}`}.${guideNotes(r).map((l) => ` ${l}`).join("")}\n\n${r.detail}\n\nReply to this message with allow or deny.`;
   const what = {
     web: `wants to reach ${r.target}${r.detail ? `:\n${r.detail}` : ""}`,
     command: r.test ? `has a copy${r.repo ? ` of ${r.repo}` : ""} ready to test:\n${r.target}${r.detail ? `\n\n${r.detail}` : ""}` : `wants to run a command${r.repo ? ` in ${r.repo}` : ""}${r.act ? " on this computer, because its box is still setting up" : ""}:\n${r.target}`,

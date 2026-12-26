@@ -6,7 +6,7 @@ import { runners, persist, addEvent } from "./runners.js";
 import { blank } from "./spend.js";
 import { hold } from "./limits.js";
 
-export const untold = () => ({ dirs: [], files: {} });
+export const untold = () => ({ dirs: [], files: {}, skills: {} });
 
 function did(e) {
   if (!e) return "";

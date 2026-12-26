@@ -9,6 +9,7 @@ import { indent } from "../output.js";
 import { into } from "../into.js";
 import { saveInbox, addEvent, log, MAX_HOP, wake, setStatus, lead, pid, members } from "./runners.js";
 import { guided, follow } from "./guide.js";
+import { listed, nudge, tell, typedIn } from "./skills.js";
 
 function size(n) {
   return n < 1e3 ? `${n} B` : n < 1e6 ? `${Math.round(n / 1e3)} KB` : `${(n / 1e6).toFixed(1)} MB`;
@@ -41,7 +42,7 @@ export function deliver(r, msg, quiet = false) {
     r.planned = false;
     r.waits = 0;
   }
-  r.inbox.push({ ...msg, files });
+  r.inbox.push({ ...msg, files, ...(quiet && { late: true }) });
   saveInbox(r);
   addEvent(r, { type: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text, files, msg: msg.id, ...(msg.debate && { debate: msg.debate }), ...(msg.marks && { marks: msg.marks }), ...(msg.test && { test: msg.test.command }) });
   log(r, { kind: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text });
@@ -78,11 +79,11 @@ export function trail(r, to) {
   return { job: true, up: o ? [o.to, ...o.up] : [], ...(o?.via === to && { small: true }) };
 }
 
-function inboxText(r) {
+function inboxText(r, ran) {
   const now = roster(r);
   r.room ||= r.inbox.some((m) => m.room);
   const local = ["ollama", "test", "codex", ...chats].includes(store.getKey(r.data.keyId)?.provider);
-  const lines = r.inbox.map((m) => m.from === "mun" ? `[${m.by || "test"}] ${indent(m.text)}` : [`[chat] ${m.from === "user" ? "user" : m.from} to ${m.all || m.to === r.data.name ? "you" : m.to}: ${m.text}`, ...(m.files || []).map((f) => `[attached] ${f.name} (${size(f.size)}) ${f.path ? `saved at ${f.path}${f.type === "application/pdf" && !local ? ", also shown to you" : docs.isDoc(f.name) ? ", read_file gives its text" : ""}` : "image, shown to you"}`), ...(m.test ? [`[test] ${m.test.note}`] : [])].map((l) => indent(l)).join("\n"));
+  const lines = r.inbox.map((m) => m.from === "mun" ? `[${m.by || "test"}] ${indent(m.text)}` : [`[chat] ${m.from === "user" ? "user" : m.from} to ${m.all || m.to === r.data.name ? "you" : m.to}: ${m.text}`, ...(m.files || []).map((f) => `[attached] ${f.name} (${size(f.size)}) ${f.path ? `saved at ${f.path}${f.type === "application/pdf" && !local ? ", also shown to you" : docs.isDoc(f.name) ? ", read_file gives its text" : ""}` : "image, shown to you"}`), ...(m.test ? [`[test] ${m.test.note}`] : [])].map((l) => indent(l)).concat(ran.get(m.id) || []).join("\n"));
   const images = r.inbox.flatMap((m) => m.files || []).filter((f) => f.image || (f.type === "application/pdf" && !local)).map((f) => ({ type: f.type, name: f.name, data: fs.readFileSync(store.getUpload(f.id).file).toString("base64") }));
   const last = r.inbox.at(-1);
   const end = last.from === "mun" ? { ...last, from: "user" } : last;
@@ -107,12 +108,16 @@ function inboxText(r) {
 
 export async function take(r, api, signal) {
   const list = r.inbox.some((m) => m.from !== "mun") && (await guided(r, signal));
+  const { skills, used } = r.told;
+  const all = list && (await listed(r, signal));
+  const ran = await typedIn(r, signal);
   const msgs = r.inbox.slice();
   const told = { ...r.told.files };
   const at = r.history.length;
   const last = at ? JSON.parse(JSON.stringify(r.history[at - 1])) : null;
-  const box = inboxText(r);
+  const box = inboxText(r, ran);
   const notes = list ? follow(r, guide.fresh(r.told, list), guide.stale(r.told, list)) : "";
-  api.addUser(r.history, [notes, box.text].filter(Boolean).join("\n"), box.images);
-  r.marks.push({ at, msgs, told, last: r.history.length === at ? last : null });
+  const own = all ? tell(r, all) : "";
+  api.addUser(r.history, [notes, own, box.text, all && nudge(r, ran)].filter(Boolean).join("\n"), box.images);
+  r.marks.push({ at, msgs, told, skills, used, last: r.history.length === at ? last : null });
 }

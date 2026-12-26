@@ -22,6 +22,7 @@ import { over, block, blank, sizes, helper, count, bill, turn } from "./spend.js
 import { held, hold } from "./limits.js";
 import * as left from "../left.js";
 import { nearby } from "./guide.js";
+import { skillTool } from "./skills.js";
 import { trail, take, deliver } from "./inbox.js";
 import { warn } from "./router.js";
 import { who, post } from "./chat.js";
@@ -342,6 +343,7 @@ async function wake(r) {
         results = [];
         const shots = [];
         const edits = [];
+        const loaded = [];
         const offered = new Set(toolsFor(r).map((t) => t.name));
         for (const call of res.calls) {
           await wait();
@@ -415,7 +417,7 @@ async function wake(r) {
           ctx.tool = tool;
           try {
             if (rule) await first(r, call, rule, ctx);
-            const out = call.name.startsWith("mcp_") ? await mcpTool(r, call, ctx) : plugins.has(call.name) ? await plugins.call(r.data, call, ctx) : call.name === "make_agent" ? await helperTool(r, call.input, ctx) : call.name === "show_plan" ? await planTool(r, call.input, tool) : call.name.endsWith("_tasks") || call.name.endsWith("_task") ? taskTool(r, call.name, call.input) : ["remember", "forget"].includes(call.name) ? memoryTool(r, call.name, call.input) : await runTool(r.data, call.name, call.input, ctx);
+            const out = call.name.startsWith("mcp_") ? await mcpTool(r, call, ctx) : plugins.has(call.name) ? await plugins.call(r.data, call, ctx) : call.name === "make_agent" ? await helperTool(r, call.input, ctx) : call.name === "show_plan" ? await planTool(r, call.input, tool) : call.name.endsWith("_tasks") || call.name.endsWith("_task") ? taskTool(r, call.name, call.input) : call.name === "use_skill" ? await skillTool(r, call.input, signal, api.loops) : ["remember", "forget"].includes(call.name) ? memoryTool(r, call.name, call.input) : await runTool(r.data, call.name, call.input, ctx);
             r.worked = true;
             if (!quietly.has(call.name)) since = true;
             const no = tool.status === "denied";
@@ -423,6 +425,7 @@ async function wake(r) {
             results.push({ id: call.id, name: call.name, output: no ? denied(out.output, tool.why) : out.output });
             if (out.image) shots.push(out.image);
             if (out.edit) edits.push({ ...out.edit, id: call.id, tool });
+            if (out.follow) loaded.push(out.follow);
             if (out.files) send({ op: "files", agentId: r.data.id });
           } catch (err) {
             const text = signal.aborted ? "Stopped by the user." : clean(err.message);
@@ -446,6 +449,8 @@ async function wake(r) {
         let size = 0;
         for (const x of results) if ((size += String(x.output).length) > MOST_AT_ONCE) x.output = trim(x.output);
         if (r.events === feed) api.addResults(r.history, results);
+        // old tool results get cut in a long job, and the text an agent works by has to stay
+        if (r.events === feed && loaded.length) api.addUser(r.history, loaded.join("\n"));
         if (signal.aborted) throw new Error("Stopped.");
         if (misses > 1) {
           addEvent(r, { type: "error", text: `${r.data.name} failed to send a message twice in a row, so it stopped. Try again or pick a stronger model.` });
@@ -546,7 +551,7 @@ export async function rewind(id, n, text) {
   if (mark) {
     r.history.splice(mark.at);
     if (mark.last) r.history[mark.at - 1] = mark.last;
-    r.told.files = mark.told || {};
+    Object.assign(r.told, { files: mark.told || {}, skills: mark.skills || {}, used: mark.used });
     r.marks = r.marks.slice(0, r.marks.indexOf(mark));
     r.roster = null;
   }

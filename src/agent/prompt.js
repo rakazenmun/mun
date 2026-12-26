@@ -10,6 +10,7 @@ import { isLocal, members, pid, lead } from "./runners.js";
 import { hasBoard } from "./tasks.js";
 import { memo } from "./memory.js";
 import { roots } from "../roots.js";
+import { hasSkills } from "./skills.js";
 
 function places(a, local) {
   const all = roots(a);
@@ -62,6 +63,7 @@ export function toolsFor(r) {
     .filter((t) => t.name !== "computer" || (r.data.screen && box.on()))
     .filter((t) => t.name !== "view_page" || forPages(r))
     .filter((t) => t.name !== "show_plan" || r.data.plan)
+    .filter((t) => t.name !== "use_skill" || hasSkills(r))
     .filter((t) => (r.data.race ? !shared.has(t.name) : t.name !== "make_agent" || lead(pid(r)) === r))
     .filter((t) => !["list_tasks", "update_task"].includes(t.name) || hasBoard(r))
     .map((t) => (t.name === "send_message" ? { ...t, params: { ...t.params, properties: { ...t.params.properties, to: { type: "string", enum: names } } } } : t))

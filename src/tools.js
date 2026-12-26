@@ -105,6 +105,11 @@ export const tools = [
     params: { type: "object", properties: { n: { type: "number" } }, required: ["n"] },
   },
   {
+    name: "use_skill",
+    description: "Read a skill from the [skills] list when it fits the job, before you start on it. args fills in what the skill asks for, like an issue number. file gives you one of the skill's other files instead.",
+    params: { type: "object", properties: { name: { type: "string" }, args: { type: "string" }, file: { type: "string" } }, required: ["name"] },
+  },
+  {
     name: "offer_rule",
     description: "Offer the user a rule when they tell you something that should last, like \"don't ask before running tests\" or \"never touch main\". They get a card, and it only counts if they add it. how is never, ask (ask in chat first) or go (don't ask in chat), and rule is just the act, like \"Touch main\". kind and target are for the one exact command, path or site it's about, if there is one.",
     params: { type: "object", properties: { how: { type: "string", enum: ["never", "ask", "go"] }, rule: { type: "string" }, kind: { type: "string", enum: ["command", "path", "site"] }, target: { type: "string" } }, required: ["how", "rule"] },

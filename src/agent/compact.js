@@ -1,4 +1,5 @@
 import * as guide from "../guide.js";
+import { again } from "./skills.js";
 import { addEvent, log, saveHistory } from "./runners.js";
 import { turn, count } from "./spend.js";
 import { systemPrompt, toolsFor } from "./prompt.js";
@@ -50,7 +51,7 @@ export async function compact(r, api, key, long = LONG, keep = KEEP, signal) {
   if (!res.text.trim()) return false;
   r.sumAt = 0;
   const head = [];
-  api.addUser(head, `[summary] Older messages were cut to keep this chat under your limit. Your summary of them:\n\n${[res.text.trim(), guide.again(r.data, r.told)].filter(Boolean).join("\n\n")}`);
+  api.addUser(head, `[summary] Older messages were cut to keep this chat under your limit. Your summary of them:\n\n${[res.text.trim(), guide.again(r.data, r.told), again(r, long / 4)].filter(Boolean).join("\n\n")}`);
   h.splice(0, cut, ...head);
   r.marks = r.marks.filter((x) => x.at > cut).map((x) => ({ ...x, at: x.at - cut + head.length }));
   const last = h.findLastIndex((m) => m.role === "assistant");

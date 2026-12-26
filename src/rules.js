@@ -206,7 +206,7 @@ function uses(name, input) {
   return { text: strings(input) };
 }
 
-const own = new Set(["offer_rule", "show_plan", "make_agent", "remember", "forget", "list_tasks", "add_task", "update_task"]);
+const own = new Set(["use_skill", "offer_rule", "show_plan", "make_agent", "remember", "forget", "list_tasks", "add_task", "update_task"]);
 
 function hits(a, r, name, input) {
   if (r.how === "ask" && files.includes(name) && !changes.includes(name)) return false;

@@ -28,6 +28,7 @@ import * as left from "./left.js";
 import * as scores from "./scores.js";
 import * as goal from "./goal.js";
 import * as guide from "./guide.js";
+import * as skills from "./skills.js";
 import * as local from "./local.js";
 import * as old from "./old.js";
 import { search } from "./find.js";
@@ -205,7 +206,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["POST", /^\/api\/folders$/, (b) => ({ folders: hints(b.at) })],
     ["POST", /^\/api\/oops$/, ({ name, message, stack }) => (oops("Page", { name, message, stack }), {})],
     ["DELETE", /^\/api\/oops$/, () => (forget(), {})],
-    ["GET", /^\/api\/rules$/, () => ({ ...rules.view(), guide: guide.view(), allowed: Object.fromEntries(agents.all().map((a) => [a.id, store.rulesFor(a.id)])) })],
+    ["GET", /^\/api\/rules$/, () => ({ ...rules.view(), guide: guide.view(), skills: skills.view(), allowed: Object.fromEntries(agents.all().map((a) => [a.id, store.rulesFor(a.id)])) })],
     ["POST", /^\/api\/rules$/, (b) => rules.add(b)],
     ["DELETE", /^\/api\/rules\/(\w+)$/, (b, id) => (rules.remove(id), {})],
     ["POST", /^\/api\/offers\/(\w+)$/, (b, id) => (rules.answer(id, b), {})],
@@ -214,6 +215,22 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       if (!r) throw new Error("No such agent.");
       return guide.forAgent(r.data, r.told);
     }],
+    ["GET", /^\/api\/agents\/(\w+)\/skills$/, (b, id) => {
+      const r = agents.get(id);
+      if (!r) throw new Error("No such agent.");
+      return skills.forAgent(r.data, r.told);
+    }],
+    ["GET", /^\/api\/agents\/(\w+)\/commands$/, (b, id) => {
+      const r = agents.get(id);
+      if (!r) throw new Error("No such agent.");
+      return { commands: skills.menu(r.data, r.told) };
+    }],
+    ["GET", /^\/api\/projects\/(\w+)\/commands$/, (b, id) => {
+      const all = agents.all().filter((a) => (a.project || "main") === id).flatMap((a) => skills.menu(a, agents.get(a.id).told));
+      return { commands: [...new Map(all.toReversed().map((c) => [c.name, c])).values()].reverse() };
+    }],
+    ["PATCH", /^\/api\/skills$/, (b) => (skills.turn(b.at, b.off === true), {})],
+    ["DELETE", /^\/api\/skills$/, (b) => (skills.forget(b.at, [b.path]), {})],
     ["PATCH", /^\/api\/guide$/, (b) => (guide.turn(b.at, b.off === true), {})],
     ["DELETE", /^\/api\/guide$/, (b) => (guide.forget(b.at, b.path), {})],
     ["POST", /^\/api\/mcp$/, async (b) => ({ servers: await mcp.add(b) })],
@@ -433,7 +450,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["GET", /^\/api\/agents\/(\w+)$/, (b, id) => {
       const r = agents.get(id);
       if (!r) throw new Error("No such agent.");
-      return { agent: agents.summary(r), events: r.events, files: trees(r.data), rules: store.rulesFor(id), spend: r.spend, notes: agents.notes(r), guide: guide.forAgent(r.data, r.told), command: goal.hint(id), ...(r.data.more && { commands: Object.fromEntries(roots(r.data).map((f) => [f.name, goal.hint(id, f.name)])) }), schedules: schedule.forAgent(id), triggers: trigger.forAgent(id) };
+      return { agent: agents.summary(r), events: r.events, files: trees(r.data), rules: store.rulesFor(id), spend: r.spend, notes: agents.notes(r), guide: guide.forAgent(r.data, r.told), skills: skills.forAgent(r.data, r.told), command: goal.hint(id), ...(r.data.more && { commands: Object.fromEntries(roots(r.data).map((f) => [f.name, goal.hint(id, f.name)])) }), schedules: schedule.forAgent(id), triggers: trigger.forAgent(id) };
     }],
     ["GET", /^\/api\/agents\/(\w+)\/files$/, (b, id) => {
       const r = agents.get(id);
