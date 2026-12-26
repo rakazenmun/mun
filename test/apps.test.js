@@ -148,16 +148,16 @@ for (const app of Object.keys(file)) {
     assert.match(heard(app)[0], /make it pass[\s\S]*\[test\] When you finish your turn/);
     assert.match(heard(app)[1], /\[test\] [\s\S]*failed with exit code/);
     assert.equal(fake.log(f).filter((x) => x.args || x.opened).length, 0);
+    await idle(id);
     await api("PATCH", `/api/agents/${id}`, { full: false });
   });
 
   test(`${app}: a second message goes to the same session`, async () => {
     fake.wipe(f);
     fake.set(f, [[{ text: "Second." }]]);
-    const n = (await open(id)).events.length;
     await say(name, "and again");
-    await idle(id, n + 1);
-    assert.equal((await mail(name)).at(-1)[1], "Second.");
+    await until(async () => (await mail(name)).at(-1)[1] === "Second.");
+    await idle(id);
     assert.equal(fake.log(f).filter((x) => x.args || x.opened).length, 0);
     assert.doesNotMatch(heard(app)[0], /write a\.txt|Always use tabs/);
   });
@@ -301,9 +301,9 @@ for (const app of Object.keys(file)) {
     n = a.events.length;
     await say(name, "hi");
     a = await until(async () => {
-      const x = await open(id);
-      return x.agent.status === (whole.includes(app) ? "error" : "limit") && x.events.length > n + 1 && x;
-    });
+      a = await open(id);
+      return a.agent.status === (whole.includes(app) ? "error" : "limit") && a.events.length > n + 1 && a;
+    }).catch(() => assert.fail(`it was ${a.agent.status} after ${JSON.stringify(a.events.slice(-4))} and ${JSON.stringify(fake.log(f).slice(-6))}`));
     assert.match(a.events.at(-1).text, /usage limit is reached/);
     if (!whole.includes(app)) assert.ok(Math.abs(a.agent.until - reset * 1000) < 2000);
   });
