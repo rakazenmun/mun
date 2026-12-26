@@ -37,11 +37,11 @@ async function get() {
   }
 }
 
-export function start() {
+export async function start() {
   if (info()?.status === "downloading") throw new Error("The demo team is already downloading.");
   const model = small();
   const t = JSON.parse(fs.readFileSync(file, "utf8"));
-  const made = team.unpack({ ...t, agents: t.agents.map((a) => ({ ...a, model })) }, { keyId: "local", model });
+  const made = await team.unpack({ ...t, agents: t.agents.map((a) => ({ ...a, model })) }, { keyId: "local", model });
   set({ project: made.project, model, status: "downloading" });
   get();
   return { ...made, demo: info() };
