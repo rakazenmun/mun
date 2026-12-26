@@ -260,3 +260,35 @@ test("undoing a change takes it off the agent's branch too", async () => {
   await api("POST", `/api/agents/${a.id}/git/merge`);
   assert.equal(sh(repo, "ls-tree", "--name-only", "main"), "");
 });
+
+test("a repo added to an agent with an empty folder is where it works, and Git repo takes over one that sits beside it", async () => {
+  const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-repo-")));
+  sh(repo, "init", "-q", "-b", "main");
+  fs.writeFileSync(path.join(repo, "a.txt"), "one\n");
+  sh(repo, "add", "-A");
+  sh(repo, "commit", "-qm", "first");
+  const a = await api("POST", "/api/agents", { keyId: "local", name: "Wren", model: "x" });
+  const on = await api("POST", `/api/agents/${a.id}/folders`, { folder: repo });
+  assert.deepEqual(on.git, { repo, base: "main", branch: "mun/wren" });
+  assert.equal(fs.readFileSync(path.join(on.folder, "a.txt"), "utf8"), "one\n");
+  const b = await api("POST", "/api/agents", { keyId: "local", name: "Finch", model: "x" });
+  fs.writeFileSync(path.join(b.folder, "mine.txt"), "x");
+  const beside = await api("POST", `/api/agents/${b.id}/folders`, { folder: repo });
+  assert.deepEqual([beside.git, beside.repos.length], [undefined, 2]);
+  const moved = await api("PATCH", `/api/agents/${b.id}`, { repo });
+  assert.deepEqual([moved.git?.branch, moved.repos], ["mun/finch", undefined]);
+});
+
+test("a team can start in a git repo, each on its own branch", async () => {
+  const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-repo-")));
+  const { teams } = await api("GET", "/api/state");
+  const team = { ...teams[0], agents: teams[0].agents.map((a, i) => ({ ...a, name: `Crew ${i + 1}` })) };
+  sh(repo, "init", "-q", "-b", "main");
+  const count = async () => (await api("GET", "/api/state")).agents.length;
+  const before = await count();
+  assert.ok((await api("POST", "/api/teams", { team, keyId: "local", model: "x", repo })).error);
+  assert.equal(await count(), before);
+  sh(repo, "commit", "-q", "--allow-empty", "-m", "first");
+  const made = await api("POST", "/api/teams", { team, keyId: "local", model: "x", repo });
+  assert.deepEqual(made.agents.map((a) => a.git.branch), ["mun/crew-1", "mun/crew-2", "mun/crew-3"]);
+});

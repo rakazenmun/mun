@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import * as store from "../store.js";
 import { send } from "../bus.js";
 import * as git from "../git.js";
@@ -43,15 +45,22 @@ async function fill(r, place, later) {
   if (!later) setTimeout(() => start(r));
 }
 
+function oldBranch(r, g) {
+  if (g.old) addEvent(r, { type: "note", text: `${g.branch} was in the repo already, so ${r.data.name} carries on from its ${g.old} commit${g.old === 1 ? "" : "s"}.` });
+}
+
 export async function useGit(id, repo, { base, issue, branch, later } = {}) {
   const r = runners.get(id);
   if (r.data.git) throw new Error(`${r.data.name} already works on ${r.data.git.branch}.`);
-  if (r.data.more) clash(r.data, wanted(await git.find(repo)), true);
+  const at = wanted(await git.find(repo));
+  const twin = r.data.more?.find((m) => m.git?.repo === at);
+  if (twin) dropFolder(id, twin.name);
+  if (r.data.more) clash(r.data, at, true);
   stop(id);
   const g = await git.setup(r.data, repo, base, branch);
   const place = { folder: g.dir, git: { repo: g.repo, base: g.base, branch: g.branch, ...(issue && { issue }) } };
   store.updateAgent(id, place);
-  if (g.old) addEvent(r, { type: "note", text: `${g.branch} was in the repo already, so ${r.data.name} carries on from its ${g.old} commit${g.old === 1 ? "" : "s"}.` });
+  oldBranch(r, g);
   await fill(r, place, later);
   sendAll();
   return summary(r);
@@ -59,6 +68,9 @@ export async function useGit(id, repo, { base, issue, branch, later } = {}) {
 
 // more folders
 const adding = new Set();
+
+// it kept working in its empty folder and never saw the repo that was added beside it
+const bare = (dir) => store.under(path.join(store.home, "sandboxes"), dir) && !fs.readdirSync(dir).length;
 
 export async function addFolder(id, folder, { branch, later } = {}) {
   const r = runners.get(id);
@@ -70,6 +82,12 @@ export async function addFolder(id, folder, { branch, later } = {}) {
     const repo = await git.find(full).catch(() => "");
     const at = repo ? wanted(repo) : full;
     clash(r.data, at);
+    if (repo && !r.data.git && !r.data.more && bare(r.data.folder)) {
+      closeFor(id);
+      const a = await useGit(id, at, { branch, later });
+      send({ op: "files", agentId: id });
+      return a;
+    }
     const used = roots(r.data);
     const name = nameFor(at, [nameFor(used[0].git?.repo || used[0].folder), ...used.map((x) => x.name)]);
     stop(id);
@@ -78,7 +96,10 @@ export async function addFolder(id, folder, { branch, later } = {}) {
     const more = { name, folder: g ? g.dir : at, ...(g && { git: { repo: g.repo, base: g.base, branch: g.branch } }) };
     closeFor(id);
     store.updateAgent(id, { more: [...(r.data.more || []), more] });
-    if (g) await fill(r, more, later);
+    if (g) {
+      oldBranch(r, g);
+      await fill(r, more, later);
+    }
     sendAll();
     send({ op: "files", agentId: id });
     return summary(r);
