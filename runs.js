@@ -59,6 +59,7 @@ function ready() {
   list = [...view.contentDocument.querySelectorAll(".feed > *")];
   if (!list.length) return;
   view.contentDocument.querySelectorAll("a").forEach((l) => (l.target = "_blank"));
+  for (const css of view.contentDocument.styleSheets) for (const rule of css.cssRules) if (rule.media?.mediaText === "(prefers-color-scheme: dark)") rule.media.mediaText = "all";
   bar.max = list.length - 1;
   show(0);
   if (auto) play();
