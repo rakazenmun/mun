@@ -3,6 +3,7 @@ import { fit, tools, host } from "../tools.js";
 import * as rules from "../rules.js";
 import * as plugins from "../plugins.js";
 import * as box from "../box.js";
+import * as wall from "../wall/wall.js";
 import * as mcp from "../mcp.js";
 import { note } from "../ready.js";
 import { apps } from "../clis.js";
@@ -75,11 +76,16 @@ export function toolsFor(r) {
 
 const wide = (r, t) => (roots(r.data).length > 1 && ["list_files", "search_files"].includes(t.name) ? { ...t, description: t.description.replace("your own folder", "all your folders").replace("the files of your folder", "the files of all your folders") } : t);
 
+const temp = process.platform === "linux" ? "/tmp" : "the temp folder";
+const unread = process.platform === "win32" ? "the user's keys or browser data" : "the rest of the user's home folder";
+const offline = () => (wall.online() || process.platform === "win32" ? "" : " and has no internet");
+
 function command(r, t) {
   const all = roots(r.data);
   if (all.length > 1) return forRepos(r, t, all);
   // a failed test read as passed once its output went through tail
   const whole = isLocal(r) ? "" : " Long output is cut to its start and end for you, so don't pipe it into head or tail, which hides failures and the exit code.";
+  if (!box.on() && wall.up(r.data) && !isLocal(r)) return { ...t, description: `Run a shell command on the user's computer with your folder as the working directory. Times out after 2 minutes.${whole} Give a reason. Every command needs the user's permission. It can change only your folder and ${temp}, can't read ${unread}${offline()}. When it needs more, just run it: mun asks the user for that part and runs it again.${process.platform === "win32" ? ` ${host}` : ""}` };
   if (!box.on()) return { ...t, description: `Run a shell command on the user's computer with your folder as the working directory. Times out after 2 minutes.${whole} Give a reason. Every command needs the user's permission, because it can reach outside your folder.${process.platform === "win32" ? ` ${host}` : ""}` };
   if (!r.data.full) return { ...t, description: `Run a shell command in your Linux box, which holds only your folder, mounted at /work, and ${box.online() ? "has internet" : "has no internet"}. Times out after 2 minutes.${whole} Give a reason.` };
   return { ...t, description: `Run a shell command with your folder as the working directory. Times out after 2 minutes.${whole} Give a reason. You have full access, so it runs on the user's computer by default. Set where to box to run it in your Linux box instead, which holds only your folder, mounted at /work, and ${box.online() ? "has internet" : "has no internet"}. Use the box for installs, network tests and anything risky.`, params: { ...t.params, properties: { ...t.params.properties, where: { type: "string", enum: ["host", "box"] } } } };
@@ -89,7 +95,10 @@ function forRepos(r, t, all) {
   const [one, ...rest] = all;
   const whole = isLocal(r) ? "" : " Long output is cut to its start and end for you, so don't pipe it into head or tail, which hides failures and the exit code.";
   const inBox = `your Linux box, which holds only your folders, with ${one.name} at /work${rest.map((f) => ` and ${f.name} at /repos/${f.name}`).join("")}, and ${box.online() ? "has internet" : "has no internet"}`;
-  const where = !box.on()
+  const walled = !box.on() && wall.up(r.data) && !isLocal(r);
+  const where = walled
+    ? `on the user's computer. Every command needs the user's permission. It can change only your folders and ${temp}, can't read ${unread}${offline()}. When it needs more, just run it: mun asks the user for that part and runs it again.${process.platform === "win32" ? ` ${host}` : ""}`
+    : !box.on()
     ? `on the user's computer. Every command needs the user's permission, because it can reach outside your folders.${process.platform === "win32" ? ` ${host}` : ""}`
     : r.data.full
       ? `on the user's computer. Set where to box to run it in ${inBox}. Use the box for installs, network tests and anything risky.`
