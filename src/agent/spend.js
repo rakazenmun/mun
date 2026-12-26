@@ -93,12 +93,12 @@ export function count(key, model, usage, r, main, kind, sent, said) {
     if (kind !== "router") job = jobs.spend(r.data.id, key, main || model, helper(r, key), u);
   }
   left.use(key, job, u);
-  keep(r, "spend.json", r.spend, { sure: true });
+  keep(r, "spend.json", r.spend, { sure: r.running ? "step" : "end" });
   send({ op: "spend", agentId: r.data.id, spend: r.spend });
   const p = payer(r);
   if (p !== r) {
     add(p.spend.total, u);
-    keep(p, "spend.json", p.spend, { sure: true });
+    keep(p, "spend.json", p.spend, { sure: r.running ? "step" : "end" });
     send({ op: "spend", agentId: p.data.id, spend: p.spend });
   }
   near(p);

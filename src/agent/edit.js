@@ -99,6 +99,7 @@ export function edit(id, patch) {
 
 export function wipe(r) {
   sweep(r.dir);
+  store.unspare(r.dir);
 }
 
 function passOn(r) {

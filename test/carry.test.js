@@ -198,6 +198,36 @@ test("an agent that runs out of steps on a failed tool says so", async () => {
   assert.match(agents.get(a).events.at(-1).text, /Paused after 40 steps/);
 });
 
+test("on a slow disk a message is still in the agent's memory for good before it leaves the inbox", async () => {
+  const { id, ids: [a] } = await team("Tia");
+  const { writeFileSync, rmSync } = fs;
+  const dir = path.join("agents", a);
+  let flushed = "";
+  let left = "";
+  fs.writeFileSync = (p, data, how) => {
+    if (how?.flush) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 70);
+    if (how?.flush && String(p).endsWith(path.join(dir, "history.json.tmp"))) flushed = data;
+    return writeFileSync(p, data, how);
+  };
+  fs.rmSync = (p, how) => {
+    if (String(p).endsWith(path.join(dir, "inbox.json"))) left = flushed;
+    return rmSync(p, how);
+  };
+  try {
+    mock.queue.by.Tia = [...Array(8).fill([{ tool: "list_files", input: {} }]), say("One done.")];
+    await post(id, "Tia", "job one");
+    await calm(a);
+    mock.queue.by.Tia = [say("Two done.")];
+    left = "";
+    await post(id, "Tia", "job two");
+    await until(() => left);
+    assert.match(left, /job two/);
+    await calm(a);
+  } finally {
+    Object.assign(fs, { writeFileSync, rmSync });
+  }
+});
+
 test("a cheap model doesn't think when thinking is off", async () => {
   const { id, ids: [a] } = await team("Quy");
   await api("PATCH", `/api/agents/${a}`, { cheap: "claude-cheap", think: "off" });

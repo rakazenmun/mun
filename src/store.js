@@ -3,12 +3,12 @@ import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
 import "./procs.js";
-import { folder, home, move, put, drop, add, firm, read, write, kept, text, wasHurt, short } from "./files.js";
+import { folder, home, move, put, drop, add, firm, unspare, read, write, kept, text, wasHurt, short } from "./files.js";
 import { runs } from "./checks.js";
 import { viewer } from "./viewer.js";
 import { apps, put as putApp } from "./providers/apps/list.js";
 
-export { folder, home, move, put, drop, add, firm, read, write, wasHurt };
+export { folder, home, move, put, drop, add, firm, unspare, read, write, wasHurt };
 const boxes = path.join(home, "sandboxes");
 
 if (!fs.statSync(home, { throwIfNoEntry: false })?.isDirectory()) throw Object.assign(new Error(fs.existsSync(home) ? `There's a file at ${short(home)}, where mun keeps its folder. Move that file, then open mun again.` : `mun can't make its folder at ${short(home)}. If that's on another drive, plug it in, then open mun again.`), { code: "unread", title: "mun can't start" });

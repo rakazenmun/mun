@@ -118,6 +118,7 @@ function inboxText(r, ran) {
   r.said = r.inbox.some((m) => m.marks) ? "" : r.inbox.filter((m) => m.typed).map((m) => m.text).join("\n");
   r.hop = Math.max(...r.inbox.map((m) => m.hop), 0);
   r.inbox = [];
+  r.took = true;
   setStatus(r, r.status);
   if (now !== r.roster) {
     r.roster = now;

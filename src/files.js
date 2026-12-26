@@ -89,11 +89,45 @@ function lay(file, text, mode, sure) {
   }
 }
 
+// an agent saves at every step, and on a slow disk the wait for each flush held up all the others
+const loose = new Map();
+let owed = 0;
+let seen = performance.now();
+
+function room() {
+  const now = performance.now();
+  owed = Math.max(0, owed - (now - seen) / 20);
+  seen = now;
+  return owed < 200;
+}
+
+// a power cut goes back to the last flushed one
+function link(file) {
+  if (loose.get(file)) return true;
+  if (!loose.has(file)) return false;
+  const to = spareOf(file);
+  try {
+    fs.mkdirSync(path.dirname(to), { recursive: true, mode: 0o700 });
+    fs.rmSync(to, { force: true });
+    fs.linkSync(file, to);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function solid(file) {
+  if (loose.get(file) !== false) unspare(file);
+  loose.set(file, false);
+}
+
 export function write(file, text, mode = 0o600, sure = false) {
   const tmp = file + ".tmp";
   saving(file, () => {
+    const flush = sure === "step" ? room() || !link(file) : !!sure;
+    const from = performance.now();
     try {
-      lay(tmp, text, mode, sure);
+      lay(tmp, text, mode, flush);
       move(tmp, file);
     } catch (err) {
       try {
@@ -101,6 +135,8 @@ export function write(file, text, mode = 0o600, sure = false) {
       } catch {}
       throw err;
     }
+    if (sure === "step" && flush) owed += performance.now() - from;
+    if (sure === "step" || sure === "end") flush ? solid(file) : loose.set(file, true);
   });
   late.delete(file);
 }
@@ -227,6 +263,7 @@ export function add(file, text) {
 
 // added lines sat in memory for up to half a minute, and a power cut took them
 export function firm(file) {
+  if (loose.get(file) === false) return;
   try {
     // not in the background, Windows can't replace a file that's still open
     const fd = fs.openSync(file, "r+");
@@ -235,6 +272,7 @@ export function firm(file) {
     } finally {
       fs.closeSync(fd);
     }
+    if (loose.has(file)) solid(file);
   } catch {}
 }
 
@@ -250,6 +288,7 @@ function spare(file, text) {
 }
 
 export function unspare(file) {
+  loose.delete(file);
   try {
     fs.rmSync(spareOf(file), { recursive: true, force: true });
   } catch {}

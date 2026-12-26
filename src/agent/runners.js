@@ -46,7 +46,10 @@ export function persist(r, ev) {
 }
 
 export function saveHistory(r) {
-  const lost = [keep(r, "history.json", r.history, { sure: true }), keep(r, "marks.json", slim(r.marks)), keep(r, "told.json", r.told)].find(Boolean);
+  // what it just read is about to leave the inbox, so this one can't wait
+  const sure = r.running && !r.took ? "step" : "end";
+  r.took = false;
+  const lost = [keep(r, "history.json", r.history, { sure }), keep(r, "marks.json", slim(r.marks)), keep(r, "told.json", r.told)].find(Boolean);
   if (lost) throw lost;
   saveInbox(r);
 }

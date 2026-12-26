@@ -114,6 +114,46 @@ test("a new chat message is on the disk right away, and its file can be replaced
   }
 });
 
+// flushes that take 60 ms each, like a slow disk
+function slow() {
+  const list = [];
+  fs.writeFileSync = (p, data, how) => {
+    if (how?.flush) {
+      list.push(String(data));
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60);
+    }
+    return real.writeFileSync(p, data, how);
+  };
+  return list;
+}
+
+test("a slow disk holds up only a few of an agent's saves, and a power cut goes back to the last flushed one", () => {
+  const file = at("agents/slow/history.json");
+  files.folder(path.dirname(file));
+  const flushed = slow();
+  for (let i = 0; i < 40; i++) files.put(file, `[${i}]`, { sure: "step" });
+  assert.ok(flushed.length > 1 && flushed.length < 8, `${flushed.length} flushes`);
+  assert.equal(fs.readFileSync(file, "utf8"), "[39]");
+  real.writeFileSync(file, "");
+  assert.deepEqual(files.read(file, []), JSON.parse(flushed.at(-1)));
+  files.heal();
+});
+
+test("after the last save of a job no older copy is left", () => {
+  const file = at("agents/done/history.json");
+  const copy = at("good/agents/done/history.json");
+  files.folder(path.dirname(file));
+  slow();
+  for (let i = 0; i < 9; i++) files.put(file, `[${i}]`, { sure: "step" });
+  assert.ok(fs.existsSync(copy));
+  files.firm(file);
+  assert.equal(fs.existsSync(copy), false);
+  for (let i = 0; i < 9; i++) files.put(file, `[${i}]`, { sure: "step" });
+  files.put(file, "[]", { sure: "end" });
+  assert.equal(fs.existsSync(copy), false);
+  assert.equal(fs.readFileSync(file, "utf8"), "[]");
+});
+
 test("a chat message on a full disk isn't lost when the journal is folded in", async () => {
   store.pushChat({ id: "a", at: 1, text: "first", project: "main" });
   broken("ENOSPC", (p, how) => how !== "rmSync");
