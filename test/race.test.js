@@ -195,6 +195,25 @@ test("the branch of an agent in git gets a commit when you keep a copy", async (
   await api("DELETE", `/api/agents/${g.id}`);
 });
 
+test("undoing another agent's copy takes it off the branch too", async () => {
+  const repo = folder("lent", { "a.txt": "a\n" });
+  git(repo, "init", "-q", "-b", "main");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-qm", "first");
+  const g = await api("POST", "/api/agents", { keyId: ada.keyId, name: "Lou", model: "claude-test", repo });
+  mock.queue.by.Ada = [write("g.txt", "g\n"), say("ok")];
+  mock.queue.by.Bo = [say("ok")];
+  const made = await api("POST", "/api/races", { job: "Add g.txt", ids: [ada.id, bo.id], folder: g.folder });
+  await over(made.id);
+  await files(made.id, 0, 1);
+  await api("POST", `/api/races/${made.id}/0/keep`);
+  assert.equal(git(repo, "diff", "--name-only", "main", "mun/lou"), "g.txt");
+  const { changes } = await api("GET", `/api/agents/${ada.id}/changes`);
+  assert.equal((await api("POST", `/api/agents/${ada.id}/undo`, { change: changes.at(-1).id })).done, 1);
+  assert.equal(git(repo, "diff", "--name-only", "main", "mun/lou"), "");
+  await api("DELETE", `/api/agents/${g.id}`);
+});
+
 test("a file that changed in the real folder is never overwritten", async () => {
   const dir = folder("moved", { "a.txt": "a\n", "b.txt": "b\n", "c.txt": "c\n" });
   mock.queue.by.Ada = [[{ tool: "write_file", input: { path: "a.txt", content: "ada\n" } }, { tool: "write_file", input: { path: "new.txt", content: "ada\n" } }], say("ok")];

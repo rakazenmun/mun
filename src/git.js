@@ -3,7 +3,8 @@ import path from "node:path";
 import os from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { home, under, write } from "./store.js";
+import { home, listAgents, under, within, write } from "./store.js";
+import { send } from "./bus.js";
 import { ignores, junkIn } from "./copies.js";
 
 const run = promisify(execFile);
@@ -126,6 +127,10 @@ export async function commit(agent, message) {
   await tidy(agent);
   await git(agent.folder, ...(await leave(agent.folder)), "add", "-A");
   return save(agent, message);
+}
+
+export async function undone(files) {
+  for (const a of listAgents()) if (a.git && files.some((f) => within(a.folder, f.path)) && (await commit(a, "undo").catch(() => false))) send({ op: "git", agentId: a.id });
 }
 
 export async function loose(agent) {

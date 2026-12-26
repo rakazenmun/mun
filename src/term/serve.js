@@ -377,9 +377,6 @@ export async function undoLast(folder) {
   } catch (err) {
     throw undo.partly(done, err);
   } finally {
-    for (const id of ids) {
-      const { data } = agents.get(id);
-      if (data.git && (await git.commit(data, "undo").catch(() => false))) send({ op: "git", agentId: id });
-    }
+    await git.undone(todo.flatMap((c) => c.files));
   }
 }
