@@ -60,6 +60,21 @@ test("a system always has something to open a text file with", { skip: process.p
   assert.ok(editor.list().some((e) => ["textedit", "notepad"].includes(e.id)));
 });
 
+test("a file from the agent's second folder opens too, and a link out of it doesn't", async () => {
+  const more = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-more-")));
+  fs.writeFileSync(path.join(more, "b.js"), "b\n");
+  const eve = agents.create({ keyId: "test", name: "Eve", model: "mun-test", folder: path.join(home, "eve") });
+  await agents.addFolder(eve.id, more);
+  const { name } = store.getAgentData(eve.id).more[0];
+  assert.equal(editor.target(eve.id, `${name}:b.js`), path.join(more, "b.js"));
+  assert.throws(() => editor.target(eve.id, `${name}:../eve.js`), /isn't one of this agent's files/);
+  if (process.platform !== "win32") {
+    fs.symlinkSync("/etc/hosts", path.join(more, "out"));
+    assert.throws(() => editor.target(eve.id, `${name}:out`), /link to somewhere outside/);
+  }
+  fs.rmSync(more, { recursive: true, force: true });
+});
+
 test("a file opens in the picked editor at the line", { skip: !unix }, async () => {
   fake(bin, "code");
   fake(bin, "subl");

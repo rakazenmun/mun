@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import * as store from "./store.js";
 import * as agents from "./agent.js";
 import * as undo from "./undo.js";
+import { rootOf, roots } from "./roots.js";
 
 const { platform } = process;
 const home = os.homedir();
@@ -58,7 +59,7 @@ const names = (dir) => {
 };
 
 // a project's own bin folder can be on the PATH, and an agent could leave a fake editor there
-const planted = (p) => store.listAgents().some((a) => store.within(a.folder, p) && !store.within(a.folder, home));
+const planted = (p) => store.listAgents().some((a) => roots(a).some((r) => store.within(r.folder, p) && !store.within(r.folder, home)));
 
 function dirs(env) {
   const on = String(env.PATH || env.Path || "").split(path.delimiter).filter((d) => path.isAbsolute(d));
@@ -101,8 +102,9 @@ function text(file) {
 export function target(id, file) {
   const a = agents.get(id)?.data;
   if (!a) throw new Error("That agent is gone.");
-  const full = path.resolve(a.folder, String(file || ""));
-  const mine = store.within(a.folder, full);
+  const named = roots(a).find((r) => r.name && String(file).startsWith(`${r.name}:`));
+  const full = path.resolve(named?.folder || a.folder, named ? file.slice(named.name.length + 1) : String(file || ""));
+  const mine = rootOf(a, full);
   if (!mine && !undo.list(id).some((c) => c.files.some((f) => f.path === full))) throw new Error("That file isn't one of this agent's files.");
   if (!fs.lstatSync(full, { throwIfNoEntry: false })) throw new Error("That file is gone.");
   let real;
@@ -111,7 +113,7 @@ export function target(id, file) {
   } catch {
     throw new Error("That file is gone.");
   }
-  if (mine ? !store.under(a.folder, real) : !undo.straight(full)) throw new Error("That file is a link to somewhere outside the agent's folder, so mun left it closed.");
+  if (mine ? !store.under(mine.folder, real) : !undo.straight(full)) throw new Error("That file is a link to somewhere outside the agent's folder, so mun left it closed.");
   if (!fs.statSync(real).isFile()) throw new Error("That isn't a file.");
   if (whole.test(real)) throw new Error("That file opens a whole project in your editor, and a project can run commands. mun left it closed.");
   if (!text(real)) throw new Error("This isn't a text file.");
