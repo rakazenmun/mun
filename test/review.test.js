@@ -12,6 +12,7 @@ Object.assign(process.env, { MUN_HOME: home, MUN_OLLAMA_HOST: "http://127.0.0.1:
 const { start } = await import("../src/server.js");
 const { compose, back, fit, read } = await import("../src/review.js");
 const { diff } = await import("../src/diff.js");
+const store = await import("../src/store.js");
 const server = await start({ port: 0 });
 
 async function api(method, url, data) {
@@ -281,4 +282,14 @@ test("only lines that are in the change count as problems", () => {
   assert.ok(got.length >= 1);
   assert.equal(read("I think it's fine.", parts), null);
   assert.deepEqual(read('<think>{"problems":[{"file"}]}</think>{"notes":"","problems":[]}', parts), []);
+});
+
+test("a key that starts near the end of a long line isn't cut and sent in part", () => {
+  const key = ["sk", "ant", "plain-fake-key-for-this-test-only"].join("-");
+  store.hide("env", [key]);
+  const long = `${"x".repeat(385)} ${key} and more`;
+  const { parts } = fit([{ path: "a.txt", how: "edit", lines: [{ t: "+", b: 1, text: long }] }]);
+  const { text } = compose({ job: `${"y".repeat(5985)} ${key}`, parts });
+  for (const n of [key.slice(0, 14), key.slice(4, 14)]) assert.ok(!text.includes(n), text.slice(text.indexOf(n) - 20, text.indexOf(n) + 40));
+  store.hide("env", []);
 });

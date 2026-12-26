@@ -25,10 +25,15 @@ export const schema = { type: "object", properties: { notes: { type: "string" },
 
 // change
 const safe = (t) => bare(veil(clean(t)));
+// cut after a key is hidden, or part of it gets through
+const cut = (t, most) => {
+  const text = safe(t);
+  return text.length > most ? `${text.slice(0, most)}…` : text;
+};
 
 function show({ path, how, lines }) {
   const wide = String(lines.findLast((l) => l.b)?.b || 0).length;
-  const rows = lines.map((l) => (l.t === "gap" ? "..." : `${String(l.b ?? "").padStart(wide)} ${l.t} ${l.text.length > WIDE ? `${l.text.slice(0, WIDE)}…` : l.text}`.trimEnd()));
+  const rows = lines.map((l) => (l.t === "gap" ? "..." : `${String(l.b ?? "").padStart(wide)} ${l.t} ${l.text.length > WIDE ? cut(l.text, WIDE) : l.text}`.trimEnd()));
   return `${named(path)}${how === "add" ? " (new file)" : how === "gone" ? " (deleted)" : ""}\n${safe(rows.join("\n"))}`;
 }
 
@@ -49,8 +54,6 @@ export function fit(files, most = ALL) {
 }
 
 // words
-const cut = (t, most) => safe(t.length > most ? `${t.slice(0, most)}…` : t);
-
 export function compose({ job, before, end, parts, left = [], past }) {
   const list = left.length ? `\n\nLeft out because they're too long or aren't text: ${left.slice(0, 20).map(named).join(", ")}.` : "";
   const text = [
