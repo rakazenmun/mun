@@ -39,12 +39,18 @@ jobs:
           git checkout "$COMMIT" -- desktop src web package.json test/e2e/live.e2e.js
         env:
           COMMIT: ${{ inputs.commit }}
-      - run: node test/repeat.mjs test/e2e/live.e2e.js
+      - run: |
+          while sleep 10; do
+            for pid in $(pgrep -f "MacOS/Electron .*mun-page-"); do sample "$pid" 1 -mayDie 2>/dev/null | head -70 > "/tmp/doing-$pid.txt"; done
+          done > /dev/null 2>&1 &
+          node test/repeat.mjs test/e2e/live.e2e.js
         env:
+          LIMIT: 4
           TIMES: ${{ inputs.times }}
           SIDE: 1
           BUSY: ${{ inputs.busy }}
       - if: always()
         run: |
           sleep 20
+          tail -n 80 $(ls -t /tmp/doing-*.txt | head -2) || true
           node test/crashes.mjs "$HOME/Library/Logs/DiagnosticReports"
