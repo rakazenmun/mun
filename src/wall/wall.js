@@ -227,7 +227,13 @@ export function room(agent, folder, argv, { write, read }) {
 }
 
 export const perSite = () => state.sites;
+const straight = (p) => {
+  if (!path.isAbsolute(p) || !real(p)) return p;
+  return fs.statSync(p).isDirectory() ? real(p) : path.join(real(path.dirname(p)), path.basename(p));
+};
+
 export function program(id, own, needs, { argv, cwd, net, sites: ok = [], list }) {
+  argv = argv.map(straight);
   const p = policy({ id, folder: own, more: needs.folders.map((folder) => ({ folder })) }, own, { rules: [...needs.files, ...needs.read.map((target) => ({ target, act: "read" }))].map((r) => ({ ...r, kind: "path" })), list, net: net === "any" });
   if (cwd) p.folder = cwd;
   const x = net === "some" && byPlace(p, id, { has: (key) => ok.includes(key), no: new Map() });

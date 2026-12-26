@@ -60,7 +60,7 @@ export function own(name, data, mode) {
   const file = path.join(home, "wall", name);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   if (!fs.existsSync(file) || (data.length && !fs.readFileSync(file).equals(data))) write(file, data, mode);
-  return file;
+  return fs.realpathSync(file);
 }
 
 const me = { uid: process.getuid?.(), gid: process.getgid?.() };
