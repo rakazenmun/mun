@@ -195,11 +195,12 @@ test("the app opens only the agent's own folders", () => {
   const s = setup();
   const { id } = store.addAgent({ ...s.agent, id: undefined, name: `Show ${n}`, project: "main" });
   store.updateAgent(id, { more: s.agent.more });
-  assert.equal(inside(id, "server:/a.txt"), path.join(s.server, "a.txt"));
-  assert.equal(inside(id, "shop:/a.txt"), path.join(s.shop, "a.txt"));
-  assert.equal(inside(id, "server:"), path.join(s.server, "a.txt"));
-  assert.equal(inside(id, "server:/../outside/secret.txt"), "");
-  assert.equal(inside(id, "other:/a.txt"), "");
+  const places = roots(store.getAgentData(id));
+  assert.equal(inside(places, "server:/a.txt"), path.join(s.server, "a.txt"));
+  assert.equal(inside(places, "shop:/a.txt"), path.join(s.shop, "a.txt"));
+  assert.equal(inside(places, "server:"), path.join(s.server, "a.txt"));
+  assert.equal(inside(places, "server:/../outside/secret.txt"), "");
+  assert.equal(inside(places, "other:/a.txt"), "");
 });
 
 test("one undo covers a command that changed both, and removing a folder drops only its files", async () => {

@@ -5,11 +5,13 @@ import { updates } from "./update.js";
 import { fixPath } from "./path.js";
 import { broken } from "./broken.js";
 import { closePages, windowFor } from "./page.js";
+import { call } from "../src/term/door.js";
 
 const icon = nativeImage.createFromPath(fileURLToPath(new URL("icon.png", import.meta.url)));
 let url;
 let key;
 let win;
+let door;
 let full = Promise.resolve();
 
 if (!app.requestSingleInstanceLock()) app.exit();
@@ -28,7 +30,7 @@ function open(hash = "") {
     icon,
     show: false,
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#1c1c1e" : "#ffffff",
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: fileURLToPath(new URL("preload.cjs", import.meta.url)) },
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: fileURLToPath(new URL("preload.cjs", import.meta.url)), additionalArguments: door ? ["--mun-far"] : [] },
   });
   win.once("ready-to-show", () => win.show());
   watchCrash(win);
@@ -47,6 +49,7 @@ function open(hash = "") {
   });
 
   win.loadURL(url + key + hash);
+  if (door) key = "";
 }
 
 function watchCrash(w) {
@@ -106,10 +109,16 @@ ipcMain.handle("pick-folder", async (ev) => {
 
 ipcMain.handle("full-done", () => full);
 
+async function placesOf(id) {
+  const agent = door ? (await call(door, "GET", `/api/agents/${id}`).catch(() => ({}))).agent : (await import("../src/store.js")).getAgentData(id);
+  if (!agent) return [];
+  return door ? agent.repos || [agent] : (await import("../src/roots.js")).roots(agent);
+}
+
 // it only points at the file, so a file an agent made never runs from here
 ipcMain.handle("show", async (ev, id, file) => {
   const { inside } = await import("./show.js");
-  const at = inside(id, file);
+  const at = inside(await placesOf(id), file);
   if (at) shell.showItemInFolder(at);
   return !!at;
 });
@@ -123,6 +132,13 @@ app.whenReady().then(async () => {
   powerMonitor.on("shutdown", () => closed(0));
   for (let i = 0; i < 6 && holder(); i++) await new Promise((r) => setTimeout(r, 500));
   const other = holder();
+  if (other?.version && other.port && !other.term && !other.app) {
+    door = other;
+    url = `http://127.0.0.1:${door.port}/`;
+    key = `#in=${(await call(door, "POST", "/api/devices/code", { name: "the mun app" })).code}`;
+    open();
+    return updates(() => win);
+  }
   if (other) {
     dialog.showErrorBox(...(other.term ? ["A mun job is running in a terminal", "Open mun again when it's done."] : ["mun is already open", "Close the other one first."]));
     return app.exit();
