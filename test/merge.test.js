@@ -559,7 +559,23 @@ test("several branches go in one after another, and it stops at the one that bre
   const { branches } = await api("GET", `/api/projects/${project}/branches`);
   assert.deepEqual(branches.map((b) => [b.name, b.ahead, b.clash, b.hint]), [s.a, ...more].map((a) => [a.name, 1, false, "npm test"]));
   const l = () => api("GET", "/api/state").then((x) => x.lines.find((l) => l.project === project));
-  const over = () => until(async () => ((x) => !x.on && x)(await l()));
+  // about 300 git commands, and each takes a windows runner 60 ms. so it only gives up when nothing moves
+  const over = async () => {
+    let was = "";
+    let now = "";
+    let x;
+    const moved = async () => {
+      const { lines, merges } = await api("GET", "/api/state");
+      x = lines.find((l) => l.project === project);
+      now = JSON.stringify([x.list.map((b) => b.state), merges.filter((m) => m.project === project).map((m) => [m.name, m.status, m.step, m.test?.state])]);
+      return !x.on || now !== was;
+    };
+    do {
+      await until(moved).catch(() => assert.fail(`nothing moved for 20 seconds: ${was}`));
+      was = now;
+    } while (x.on);
+    return x;
+  };
   assert.equal((await api("POST", `/api/projects/${project}/branches`, { branches: branches.map(({ id, spot }) => ({ id, spot })), command: "node check.js" })).error, undefined);
   const got = await over();
   assert.deepEqual(got.list.map((x) => x.state), ["done", "done", "stuck", "waits"]);
