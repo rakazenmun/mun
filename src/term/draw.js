@@ -1,4 +1,5 @@
 import { asker, noFlag, showAsk, verdict } from "./ask.js";
+import { when } from "../../web/left.js";
 import { money, span, width, wrap, safe } from "./text.js";
 
 const TAIL = { run_command: 5, test: 12, check: 40 };
@@ -25,7 +26,7 @@ export function drawer(s, { keyboard, answer } = {}) {
 
   const idle = () => {
     if (row) return s.bottom(row, look(kind));
-    s.bottom(state && states[state.status] ? `${state.agent} ${states[state.status]}  ${span(Date.now() - state.since)}` : "", s.dim);
+    s.bottom(state && states[state.status] ? `${state.agent} ${states[state.status]}${state.until ? ` (${when(state.until)})` : ""}  ${span(Date.now() - state.since)}` : "", s.dim);
   };
 
   const flush = () => {
@@ -99,6 +100,7 @@ export function drawer(s, { keyboard, answer } = {}) {
     },
     status(x) {
       if (state?.status !== x.status || state?.agent !== x.agent) state = { ...x, since: Date.now() };
+      state.until = x.until;
     },
     beat() {},
     end(x) {

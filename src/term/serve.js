@@ -14,12 +14,14 @@ import * as rules from "../rules.js";
 import * as undo from "../undo.js";
 import { junkIn } from "../copies.js";
 import { bus, clean, send } from "../bus.js";
-import { explain } from "../errors.js";
+import { explain, names } from "../errors.js";
 import { veil } from "../shown.js";
 import { free } from "../prices.js";
 import { paths } from "../tools.js";
 import { roots } from "../roots.js";
 import { best, provider } from "../providers/index.js";
+import * as left from "../left.js";
+import { line, rowsOf, warning, when } from "../../web/left.js";
 
 const ROLE = "A general helper. Works in its own folder and asks before going outside it.";
 const NOBODY = "Nobody is there to answer, and this wasn't allowed when the job started.";
@@ -49,7 +51,9 @@ async function modelsOf(k) {
 
 export async function models() {
   return { keys: await Promise.all(usable().map(async (k) => {
-    const out = { key: k.label, provider: k.provider };
+    await left.read(k.id);
+    const x = left.of(k.id);
+    const out = { key: k.label, provider: k.provider, left: x ? [...rowsOf(x).map((r) => line(r)), `Read ${when(x.at)}`] : [] };
     return modelsOf(k).then((models) => ({ ...out, models }), (err) => ({ ...out, models: [], why: k.local ? "" : clean(explain(err, store.getKey(k.id)).line) }));
   })) };
 }
@@ -308,11 +312,19 @@ async function begin(job, b, from) {
     const folder = inRepo(from) || seen.folder || from;
     const a = await issue.start({ id: seen.id, folder, keyId, model, old: b.old === true, project: p.id, command: job.test, tries: b.tries, ready: (a) => start(a, { issue: { number: seen.number, title: seen.title, by: seen.by, closed: seen.closed } }) });
     if (a.old) throw new Error(`Your ${a.base} is older than the one on GitHub. Run git pull first, or add --old to start from what you have.`);
-    return;
+    return tight(job, keyId, model);
   }
   start(agents.get(job.id).data, {});
+  await tight(job, keyId, model);
   if (job.test) await goal.start(job.id, { text, command: job.test, tries: b.tries, typed: true });
   else agents.post({ from: "user", to: agents.get(job.id).data.name, text, typed: true, project: p.id });
+}
+
+async function tight(job, keyId, model) {
+  const key = store.getKey(keyId);
+  await Promise.race([left.now(key), new Promise((done) => setTimeout(done, 5000).unref())]);
+  const text = warning(left.of(keyId), { model, who: names[key.provider], goal: !!job.test });
+  if (text) job.out({ type: "note", agent: agents.get(job.id).data.name, text });
 }
 
 const active = (project) => [...live.values()].some((j) => j.project === project) || agents.all().some((a) => a.project === project && (goal.checking(a.id) || ["working", "waiting", ...(quiet ? [] : ["limit", "paused"])].includes(a.status)));

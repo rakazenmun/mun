@@ -7,6 +7,7 @@ import { drawer } from "../src/term/draw.js";
 import { screen } from "../src/term/screen.js";
 import { cut, json, safe, spaced, width, wrap } from "../src/term/text.js";
 import { folder, look, mun, place, records, wipe } from "./term-run.js";
+import { fakeApps } from "./apps/setup.js";
 import { mockServer } from "./mock.js";
 
 const top = place("term");
@@ -392,4 +393,18 @@ test("nothing an agent writes can start a command in a CI log", async () => {
   const got = await mun(["run", "hello"], { cwd: folder(top, "ci"), env }).done;
   assert.doesNotMatch(got.out, /^\s*::|##\w*\[|\x1b/m);
   assert.match(got.out, /: :error::fake/);
+});
+
+test("mun models says what's left of a plan and mun run warns when it's nearly gone", async () => {
+  const fake = fakeApps();
+  const env = { ...fresh(), FAKE_APPS: fake.dir, MUN_CLAUDE_BIN: process.env.MUN_CLAUDE_BIN, MUN_CODEX_BIN: process.env.MUN_CODEX_BIN };
+  const cwd = folder(top, "plan");
+  const limits = (percent) => ({ limits: [{ kind: "session", percent, resets_at: new Date(Date.now() + 9e6).toISOString() }] });
+  fake.set("claude", [[{ text: "Hi there." }]], limits(94));
+  const got = await mun(["run", "-k", "Claude Code", "hello"], { cwd, env }).done;
+  assert.equal(got.code, 0, got.out + got.err);
+  assert.match(got.out.replace(/\s+/g, " "), /You have 6% of your Claude Code 5-hour limit left until .*Hi there\./);
+  fake.set("claude", [], limits(30));
+  const { out } = await mun(["models"], { cwd, env }).done;
+  assert.match(out, /Claude Code\n {2}5-hour limit: 70% left, resets .+\n {2}Read .+\n {2}default\n/);
 });

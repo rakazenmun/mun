@@ -91,6 +91,7 @@ export async function models(version) {
   const some = keys.filter((k) => k.models.length || k.why);
   for (const k of some) {
     s.print(k.key);
+    for (const l of k.left) s.print(`  ${l}`);
     for (const m of k.models) s.print(`  ${m}`);
     if (k.why) s.print(`  ${k.why}`);
   }
