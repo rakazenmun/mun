@@ -133,13 +133,15 @@ code, .mono { font-family: var(--mono); font-size: calc(12.5px * var(--text)); }
 main { overflow-y: auto; height: 100vh; }
 .page { padding: calc(28px * var(--space)) calc(36px * var(--space)) calc(40px * var(--space)); max-width: 1800px; margin: 0 auto; }
 .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
-.head h1 { margin: 0; overflow-wrap: anywhere; font-size: calc(28px * var(--text)); font-weight: 700; letter-spacing: -0.02em; display: flex; align-items: center; gap: 12px; }
+.head h1 { margin: 0; overflow-wrap: anywhere; font-size: calc(28px * var(--text)); font-weight: 700; letter-spacing: -0.02em; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .head .sub { color: var(--ink2); margin-top: 3px; overflow-wrap: anywhere; }
 .head.sticky { position: sticky; top: 0; z-index: 5; margin: calc(-28px * var(--space)) calc(-36px * var(--space)) 18px; padding: 22px calc(36px * var(--space)) 14px; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: saturate(180%) blur(var(--blur)); -webkit-backdrop-filter: saturate(180%) blur(var(--blur)); border-bottom: var(--border-w) solid var(--line); }
 .head.sticky h1 span[data-agent] { cursor: default; }
 .tools { display: flex; gap: 8px; flex-wrap: wrap; }
 .head > :first-child { flex: 1 1 0; min-width: 260px; }
 .head .tools { justify-content: flex-end; }
+.head.sticky { flex-wrap: wrap; gap: 10px 16px; }
+.head.sticky > :first-child { flex-basis: calc(340px * var(--text)); }
 .tools .search { width: 200px; border: var(--border-w) solid var(--line); background: var(--bg); color: var(--ink); border-radius: calc(8px * var(--round)); padding: 6px 10px; outline: none; font: inherit; }
 .tools .search:focus { border-color: var(--blue); }
 

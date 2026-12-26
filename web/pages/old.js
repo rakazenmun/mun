@@ -75,7 +75,7 @@ export function oldNews(p) {
 // one chat
 export function oldChatPage() {
   return `<div class="page">
-    <div class="head sticky"><div><h1 id="old-title">Old chat</h1><div class="sub" id="old-sub"></div></div>
+    <div class="head sticky"><div><h1 class="question" id="old-title">Old chat</h1><div class="sub" id="old-sub"></div></div>
     <div class="tools"><button class="btn blue" data-act="old-go">Go On With an Agent</button><button class="btn" data-act="old-drop">Delete</button><a class="btn" href="#/old">Back</a></div></div>
     <div class="room old" id="old-room"><div class="muted">Loading…</div></div>
   </div>`;
