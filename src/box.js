@@ -428,6 +428,26 @@ export async function run(agent, command, { signal, timeout = 120000, show } = {
   return `${res.stopped ? "stopped" : res.late ? `stopped after ${timeout / 1000} seconds` : `exit code ${res.code}`}\n${res.both}`;
 }
 
+// terminal
+const ending = (file) => `s=$(cat ${file}); rm -f ${file}; end() { for p in /proc/[0-9]*; do set -- $1 $(sed 's/.*) //' $p/stat 2>/dev/null); [ "$5" = "$s" ] && kill -$1 \${p#/proc/}; done; }; end HUP; sleep 1; end KILL; true`;
+
+export async function seat(agent, tag) {
+  const n = await up(agent);
+  await again.get(n);
+  const [file, ...first] = engine();
+  const pid = `/tmp/.mun-${tag}`;
+  const env = { ...inBox(agent.folder), TERM: "xterm-256color", COLORTERM: "truecolor" };
+  // without it podman and docker keep Ctrl+P for themselves
+  const keys = podman() || docker() ? ["--detach-keys", ""] : [];
+  mark(n, 1);
+  return {
+    file,
+    args: [...first, "exec", "-it", ...keys, "-w", spotIn(agent), ...Object.entries(env).flatMap(([k, v]) => ["-e", `${k}=${v}`]), n, "sh", "-c", `echo $$ > ${pid}; if command -v bash >/dev/null; then exec bash; fi; exec sh`],
+    leave: () => sh(["exec", n, "sh", "-c", ending(pid)], { timeout: 10000, quiet: true }),
+    done: () => mark(n, -1),
+  };
+}
+
 // pages
 const relay = `const net=require("net");const go=(hosts)=>{const s=net.connect({host:hosts[0],port:+process.argv[1]});s.on("connect",()=>{process.stdout.write("+");hosts=[];process.stdin.pipe(s).pipe(process.stdout)});s.on("error",()=>hosts.length>1?go(hosts.slice(1)):process.exit(1));s.on("close",()=>hosts.length||process.exit())};go(["127.0.0.1","::1"])`;
 

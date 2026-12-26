@@ -21,6 +21,7 @@ import { halt } from "./setup.js";
 import { forgetOld } from "./back.js";
 import { forget } from "../env.js";
 import { looksKey } from "../../web/secret.js";
+import { closeAll as closeShells } from "../shell/run.js";
 
 const levels = ["off", "low", "medium", "high"];
 export const ROUNDS = 5;
@@ -120,6 +121,7 @@ export function remove(id) {
   box.remove(id).catch(() => {});
   if (r && !r.data.race) passOn(r);
   closePage(id);
+  closeShells(id);
   runners.delete(id);
   store.removeAgent(id);
   if (r && !r.running) left.then(() => wipe(r));
