@@ -183,6 +183,7 @@ test("a plugin's row says what it tried, and Allow gives it that", async () => {
   await page.locator('[data-act="plug-install"]').click();
   const row = page.locator("#plugins .row", { hasText: "Nosy" });
   await row.locator(".wants").waitFor().catch(async () => assert.fail(JSON.stringify((await api("GET", "/api/plugins")).plugins.find((p) => p.id === "nosy"))));
+  await row.getByText("It isn't allowed to open files outside its own folder:").waitFor();
   assert.match(await row.textContent(), /It tried to open files outside its own folder, which it doesn't list\. AllowIt isn't allowed to open files outside its own folder: .*taxes\.txt/);
   if (held()) assert.ok(!(await api("GET", "/api/plugins")).plugins.find((p) => p.id === "nosy").access.some((x) => x.free), "the wall holds it");
   await row.scrollIntoViewIfNeeded();
