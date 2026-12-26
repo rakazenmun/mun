@@ -102,3 +102,18 @@ test("git outside a box keeps using the repo's own config after a command in it"
   assert.doesNotMatch(await run("echo hi"), /\[mun\]/);
   await box.remove("boxgit3");
 });
+
+test("a box can't change the config of a repo in its second folder, even after you do", { skip }, async () => {
+  store.setSettings({ boxes: true, boxMemory: 0.25 });
+  const [folder, server] = ["main-", "server-"].map((n) => fs.mkdtempSync(path.join(home, n)));
+  execFileSync("git", ["init", "-q", server]);
+  const agent = { id: "boxgit4", name: "Tim", folder, more: [{ name: "server", folder: server }] };
+  const ctx = { signal: new AbortController().signal, ask: async () => "deny" };
+  const run = async (command) => (await runTool(agent, "run_command", { command, repo: "server", reason: "test" }, ctx)).output;
+  assert.doesNotMatch(await run("echo x >> .git/config"), /exit code 0/);
+  execFileSync("git", ["-C", server, "config", "user.name", "Me"]);
+  assert.doesNotMatch(await run("echo x >> .git/config"), /exit code 0/);
+  assert.match(await run("cat .git/config; touch /tmp/stays"), /name = Me/);
+  assert.match(await run("ls /tmp/stays && echo hi > new.txt"), /exit code 0/);
+  await box.remove("boxgit4");
+});

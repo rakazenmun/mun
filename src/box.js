@@ -357,7 +357,7 @@ async function start(agent) {
   const all = await rows(agent);
   const old = locked.get(agent.id);
   const git = !!locks(main(agent)).length && !all.some((r) => r[0] === name(agent, false));
-  locked.set(agent.id, { git, setup: git && setup(main(agent)) });
+  locked.set(agent.id, { git, setup: [git ? setup(main(agent)) : "", ...extras(agent).map((r) => setup(r.folder))].join("|") });
   const want = name(agent);
   for (const [n] of all) if (n !== want) await sh(["rm", "-f", n]);
   const mine = all.find((r) => r[0] === want);
@@ -375,7 +375,7 @@ async function start(agent) {
     }
   }
   else if (!/running|up/i.test(mine[1] || "")) await must(["start", want]);
-  else if (git && old?.setup !== locked.get(agent.id).setup) await must(["restart", "-t", "0", want]);
+  else if (old?.setup !== locked.get(agent.id).setup) await must(["restart", "-t", "0", want]);
   ran.add(want);
   const fresh = !/running|up/i.test(mine?.[1] || "");
   if (fresh) measured = 0;
