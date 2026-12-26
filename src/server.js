@@ -36,6 +36,7 @@ import { search } from "./find.js";
 import * as box from "./box.js";
 import * as wall from "./wall/wall.js";
 import * as demo from "./demo.js";
+import * as router from "./agent/router.js";
 import * as clis from "./clis.js";
 import { names as appNames } from "./providers/apps/list.js";
 import { unplug } from "./providers/apps/plug.js";
@@ -161,7 +162,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
   wall.ready();
   pr.boot();
   term.boot(quiet);
-  if (!quiet) for (const x of [debate, local, demo, bridge, push]) x.boot();
+  if (!quiet) for (const x of [debate, local, demo, bridge, push, router]) x.boot();
   const ready = plugins.boot().catch(() => {});
   setCap(store.settings().cap || 10);
   const told = (err) => send({ op: "toast", text: clean(disk(err) || `A scheduled run or trigger couldn't start. ${err.message}`) });
@@ -209,6 +210,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       home: os.homedir(),
       agents: agents.all(),
       chat: store.chatLog(),
+      waiting: router.waiting(),
       projects: store.listProjects(),
       bridge: bridge.view(),
       command: install.view(),

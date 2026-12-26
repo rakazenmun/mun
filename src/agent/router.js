@@ -37,13 +37,23 @@ export function caught(r) {
   return r.heard.splice(0);
 }
 
+const moving = new Map();
+export const waiting = () => [...moving.values()];
+
+function show(p) {
+  if (p.on) moving.set(p.id, p);
+  else moving.delete(p.id);
+  send(p);
+}
+
 export function route(msg, list) {
   if (!list.length) return;
   const { keyId, model } = store.settings().router?.keyId ? store.settings().router : lead(msg.project).data;
   const local = store.getKey(keyId)?.provider === "ollama";
-  const tell = (gets) => send({ op: "routing", project: msg.project, id: msg.id, on: true, at: Date.now(), near: local, gets });
+  const tell = (gets) => show({ op: "routing", project: msg.project, id: msg.id, on: true, at: Date.now(), near: local, gets });
   const got = local && pulling(keyId, model);
   if (got) {
+    note((all) => [...new Set([...all, msg.id])]);
     tell((store.settings().models || picks).find((m) => m.tag === model)?.name || model);
     // the line moves on meanwhile, so another project isn't stuck behind a download
     return got.catch(() => {}).then(() => next(msg, list.filter((r) => members(msg.project).includes(r)), tell));
@@ -51,9 +61,22 @@ export function route(msg, list) {
   next(msg, list, tell);
 }
 
+// a message that waited for a download was lost when mun closed before it was done
+const file = path.join(store.home, "waits.json");
+const waits = () => store.read(file, []);
+const note = (change) => store.write(file, JSON.stringify(change(waits())));
+
+export function boot() {
+  const all = waits();
+  if (!all.length) return;
+  note(() => []);
+  for (const msg of store.chatLog().filter((m) => all.includes(m.id))) route(msg, members(msg.project));
+}
+
 function next(msg, list, tell) {
+  if (waits().includes(msg.id)) note((all) => all.filter((id) => id !== msg.id));
   tell();
-  routing = routing.then(() => list.length && decide(msg, list)).catch(() => {}).then(() => send({ op: "routing", project: msg.project, id: msg.id, on: false }));
+  routing = routing.then(() => list.length && decide(msg, list)).catch(() => {}).then(() => show({ op: "routing", project: msg.project, id: msg.id, on: false }));
 }
 
 async function routerFor(p) {
