@@ -164,7 +164,9 @@ const offline = /could not resolve host|ENOTFOUND|EAI_AGAIN|network is unreachab
 const beyond = /docker daemon|docker\.sock|connect to podman|no new privileges|cannot open display|unable to open display|permission denied while trying to connect to the docker|could not read (?:Username|Password) for|Permission denied \(publickey|msys-2\.0S5|GPU process launch failed/i;
 const died = /MachPortRendezvousServer|exited with signal SIG(?:ABRT|TRAP)/;
 
-const quoted = /'([^']+)'|"([^"]+)"|[`‘]([^`'’]+)[`'’]/g;
+const quoted = /'([^']+)'|"([^"]+)"|‘([^’]+)’|`([^`']+)[`']/g;
+const last = /'((?:[^']|'(?=\p{L}))+)'\s*$/u;
+const coded = /(?<=^|[\s(=:])(?:\$?'(?:\\.|[^'\\])*'|\\'|"[^"]*")+/g;
 const plain = /(?:^|[\s=(:])((?:~?\/|\.\.[\\/]|\.git[\\/]|[A-Za-z]:\\)[^\s'"`‘’:;,()]+)/g;
 const named = /^[^/]*?[\w.-]+: (?:line \d+: |\d+: )?(?:cannot \w+ |error: )?((?:~?\/|\.\.\/)[^:]+): /;
 
@@ -195,8 +197,15 @@ function mayWrite(full) {
   }
 }
 
-function spots(line, folder) {
-  const found = [...[...line.matchAll(quoted)].map((m) => m[1] || m[2] || m[3]), named.exec(line)?.[1], ...[...line.matchAll(plain)].map((m) => m[1])].filter(Boolean);
+function decode(s) {
+  const text = s.replace(/\$?'((?:\\.|[^'\\])*)'|\\'|"([^"]*)"/g, (m, one, two) => one ?? two ?? "'");
+  return text.replace(/(?:\\[0-7]{3})+/g, (m) => Buffer.from(m.match(/[0-7]{3}/g).map((n) => parseInt(n, 8))).toString()).replace(/\\(.)/g, "$1");
+}
+
+function spots(said, folder) {
+  const names = [];
+  const line = system === "win32" ? said : said.replace(coded, (s) => (/\\(?:'|[0-7]{3})/.test(s) ? (names.push(decode(s)), "") : s));
+  const found = [...names, ...[...line.matchAll(quoted)].map((m) => m[1] || m[2] || m[3] || m[4]), last.exec(line)?.[1], named.exec(line)?.[1], ...[...line.matchAll(plain)].map((m) => m[1])].filter(Boolean);
   return [...new Set(found)].map((s) => (system === "win32" ? s.replaceAll("\\\\", "\\") : s)).map((s) => (/^~[\\/]/.test(s) ? path.join(user, s.slice(2)) : s)).filter((s) => path.isAbsolute(s) || /^\.\.[\\/]/.test(s) || /^\.git[\\/]/.test(s)).map((s) => deep(path.resolve(folder, s)));
 }
 

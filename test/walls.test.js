@@ -267,6 +267,25 @@ test("a command that needs one more file asks for just that and runs again", on,
   assert.match(await run(a, `${show} "${hidden}"`), new RegExp(`mun's wall stopped this command from reading .*taxes\\.txt\\. The user said no`));
 });
 
+test("a file name with accents and apostrophes asks too, also with no language set", { skip: on.skip || win }, async () => {
+  for (const name of ["Bén's taxes.txt", "Bén taxes.txt", "it's taxes.txt", "tệp của Bén's mẹ.txt"]) {
+    const file = path.join(vault, name);
+    fs.writeFileSync(file, S);
+    const made = path.join(os.homedir(), `mun walls ${process.pid} ${name}`);
+    for (const lang of ["LC_ALL=C", "LC_ALL=C.UTF-8"]) {
+      const a = agent();
+      asked.length = 0;
+      assert.match(await run(a, `${lang} cat "${file}"`, { path: "allow" }), /SECRET-TEXT/, `${lang} ${name}`);
+      assert.deepEqual(asked.map((r) => [r.act, r.target]), [["read", file]]);
+      asked.length = 0;
+      const out = await run(a, `${lang} mkdir "${made}"`, { path: "allow" });
+      assert.deepEqual(asked.map((r) => [r.act, r.target]), [["write", made]]);
+      assert.ok(fs.existsSync(made), out);
+      fs.rmdirSync(made);
+    }
+  }
+});
+
 test("a yes to a new folder or an empty file leaves it there", on, async () => {
   const a = agent();
   const dir = path.join(vault, "new folder");
