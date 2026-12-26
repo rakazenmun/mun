@@ -101,7 +101,14 @@ function clean(id, all, now) {
   }
 }
 
-const modeOf = (stat, after) => (stat?.isFile() && after?.length !== 64 ? { mode: stat.mode } : {});
+const modeOf = (stat, after) => ((stat?.isFile() && after?.length !== 64) || (stat?.isDirectory() && after !== "dir") ? { mode: stat.mode } : {});
+const turned = (a, b) => !!a && !!b && ((a.isFile() && b.isFile()) || (a.isDirectory() && b.isDirectory())) && ((a.mode ^ b.mode) & 0o777) !== 0;
+
+function peek(full) {
+  try {
+    return fs.lstatSync(full, { throwIfNoEntry: false });
+  } catch {}
+}
 
 export function track(agent, tool, label, full, show) {
   const before = look(full, agent.id);
@@ -136,7 +143,7 @@ function scan(folder) {
 export function watch(agent) {
   const folder = agent.folder;
   const first = scan(folder);
-  const stats = new Map(first.map((f) => [f, fs.lstatSync(f, { throwIfNoEntry: false })]));
+  const stats = new Map(first.map((f) => [f, peek(f)]));
   const before = new Map();
   let size = 0;
   for (const f of first.toSorted((a, b) => (stats.get(a)?.size || 0) - (stats.get(b)?.size || 0))) {
@@ -149,10 +156,14 @@ export function watch(agent) {
     const now = scan(folder);
     for (const f of new Set([...first, ...now])) {
       const was = before.get(f) ?? null;
-      if (was === "big" && same(stats.get(f), fs.lstatSync(f, { throwIfNoEntry: false }) || {})) continue;
+      const old = stats.get(f);
+      const stat = peek(f);
+      if (was === "big" && same(old || {}, stat || {})) continue;
       let is = look(f);
       if (was !== is && is && is.length === 64) is = look(f, agent.id);
-      if (was !== is && !(was === "big" && is === "big")) files.push({ path: f, show: path.relative(folder, f), before: was, after: is, ...modeOf(stats.get(f), is) });
+      const mode = turned(old, stat) ? { mode: old.mode, now: stat.mode } : modeOf(old, is);
+      const shut = is === "big" && was && was !== "big" && (!stat || (stat.isFile() && stat.size <= BIG));
+      if (was !== is || turned(old, stat)) files.push({ path: f, show: path.relative(folder, f), before: was, after: shut ? "shut" : is, ...mode });
     }
     add(agent.id, { tool: "run_command", label, files, over: first.length >= MANY || now.length >= MANY }, before.values());
   };
@@ -171,6 +182,7 @@ export function lines(id, changeId, n) {
   if (!c) throw new Error("That change is gone.");
   const f = c.files[n];
   if (!f) throw new Error("That file isn't in this change.");
+  if (f.before === f.after || f.after === "shut") return { note: "Only its permissions changed." };
   if (f.before === "dir" || f.after === "dir") return { note: "This is a folder." };
   if (isLink(f.before) || isLink(f.after)) return { note: "This is a link." };
   if (f.before === "big" || f.after === "big") return { note: "This file is too big for mun to keep a copy." };
@@ -188,7 +200,7 @@ export function since(id, at, end = Infinity) {
     else found.set(f.path, { ...f });
   }
   return [...found.values()].filter((f) => f.before !== f.after && f.before !== "dir" && f.after !== "dir").map((f) => {
-    const both = [f.before, f.after].some((x) => x === "big" || isLink(x)) ? [null] : [blob(id, f.before, f.path), blob(id, f.after, f.path)];
+    const both = [f.before, f.after].some((x) => x === "big" || x === "shut" || isLink(x)) ? [null] : [blob(id, f.before, f.path), blob(id, f.after, f.path)];
     const lines = both.includes(null) || both.some((b) => b.includes(0)) ? null : diff(...both.map(String), 0);
     const count = (t) => lines.filter((l) => l.t === t).length;
     return { path: f.show, how: !f.before ? "add" : !f.after ? "gone" : "edit", ...(lines && { plus: count("+"), minus: count("-") }) };
@@ -211,17 +223,41 @@ export function straight(p, link) {
   return fs.realpathSync(dir) === dir;
 }
 
+const short = (a, b) => a.path.length - b.path.length;
 const spotOf = (f, full = f.path) => ({ full, show: f.show });
 const cut = (f, full) => fs.existsSync(path.dirname(full)) && into(spotOf(f, full), (p) => fs.rmSync(p, { force: true }));
 
-function undoOne(id, c) {
-  for (const f of c.files) {
-    if (!straight(f.path, isLink(f.after))) throw new Error(`${f.show} is behind a link now, so mun left it alone. Nothing from this change was undone.`);
-    if (look(f.path) !== f.after) throw new Error(`${f.show} changed since then, so mun left it alone. Nothing from this change was undone.`);
+const no = (f, why) => new Error(`${f.show} ${why}, so mun left it alone. Nothing from this change was undone.`);
+
+function sure(f, was) {
+  if (!straight(f.path, isLink(was))) throw no(f, "is behind a link now");
+  if (look(f.path) !== was) throw no(f, "changed since then");
+}
+
+function unlock(files) {
+  const back = [];
+  const set = (f, mode) => into(spotOf(f), (p) => fs.chmodSync(p, mode));
+  try {
+    for (const f of files.filter((f) => f.mode && (f.now || f.after === "shut")).sort(short)) {
+      const stat = peek(f.path);
+      if (!stat || (f.now && (stat.mode ^ f.now) & 0o777)) throw no(f, "changed since then");
+      if (!straight(f.path)) throw no(f, "is behind a link now");
+      back.unshift([f, stat.mode]);
+      set(f, f.mode);
+    }
+    for (const f of files) sure(f, f.after === "shut" ? f.before : f.after);
+  } catch (err) {
+    for (const x of back) set(...x);
+    throw err;
   }
-  const skipped = c.files.filter((f) => f.before === "big").map((f) => f.show);
+}
+
+function undoOne(id, c) {
+  unlock(c.files);
+  const rest = c.files.filter((f) => f.before !== f.after && f.after !== "shut");
+  const skipped = rest.filter((f) => f.before === "big").map((f) => f.show);
   const stuck = new Set();
-  const order = c.files.filter((f) => f.before !== "big").sort((a, b) => a.path.length - b.path.length);
+  const order = rest.filter((f) => f.before !== "big").sort(short);
   const gone = order.filter((f) => f.after && (!f.before || (f.after === "dir") !== (f.before === "dir")));
   for (const f of gone.reverse()) {
     if (f.after !== "dir") cut(f, f.path);
@@ -252,6 +288,7 @@ function undoOne(id, c) {
       fs.chmodSync(p, mode);
     });
   }
+  for (const f of order.filter((f) => f.before === "dir" && f.mode).reverse()) into(spotOf(f), (p) => fs.chmodSync(p, f.mode));
   c.undone = Date.now();
   return skipped;
 }
@@ -267,7 +304,6 @@ export function land(id, race, label, items) {
   });
   const change = { id: newId(), at: Date.now(), tool: "race", race, label, files };
   add(id, change);
-  const short = (a, b) => a.path.length - b.path.length;
   try {
     for (const x of items) if (!x.dir && !x.from) cut(x, x.path);
     for (const x of items.filter((x) => x.dir && x.from).sort(short)) fs.mkdirSync(x.path, { recursive: true });

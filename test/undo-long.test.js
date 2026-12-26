@@ -95,3 +95,62 @@ test("a file that became a folder, and a folder that became a file, both go back
   assert.equal(fs.readFileSync(at("one"), "utf8"), "1");
   assert.equal(fs.readFileSync(at("two/in.txt"), "utf8"), "2");
 });
+
+test("undo puts back permissions a command changed", { skip: process.platform === "win32" }, () => {
+  const a = make("u8");
+  const at = (n) => path.join(a.folder, n);
+  const mode = (n) => (fs.statSync(at(n)).mode & 0o777).toString(8);
+  fs.mkdirSync(at("bin"));
+  fs.chmodSync(at("bin"), 0o755);
+  for (const [n, m] of [["bin/go.sh", 0o755], ["key.pem", 0o600], ["both.sh", 0o644]]) {
+    fs.writeFileSync(at(n), n);
+    fs.chmodSync(at(n), m);
+  }
+  fs.writeFileSync(at("big.bin"), Buffer.alloc(undo.BIG + 1));
+  fs.chmodSync(at("big.bin"), 0o644);
+  const done = undo.watch(a);
+  fs.chmodSync(at("bin/go.sh"), 0o644);
+  fs.chmodSync(at("key.pem"), 0o666);
+  fs.chmodSync(at("bin"), 0o700);
+  fs.chmodSync(at("big.bin"), 0o755);
+  fs.writeFileSync(at("both.sh"), "new");
+  fs.chmodSync(at("both.sh"), 0o777);
+  done("chmod");
+  const [c] = undo.list("u8");
+  assert.deepEqual(c.files.map((f) => f.show).sort(), ["big.bin", "bin", path.join("bin", "go.sh"), "both.sh", "key.pem"].sort());
+  assert.deepEqual(undo.lines("u8", c.id, c.files.findIndex((f) => f.show === "key.pem")), { note: "Only its permissions changed." });
+  fs.chmodSync(at("key.pem"), 0o400);
+  assert.throws(() => undo.undo("u8", c.id), /key.pem changed since then/);
+  fs.chmodSync(at("key.pem"), 0o666);
+  assert.deepEqual(undo.undo("u8", c.id), { done: 1, skipped: [] });
+  assert.deepEqual(["bin", "bin/go.sh", "key.pem", "big.bin", "both.sh"].map(mode), ["755", "755", "600", "644", "644"]);
+  assert.equal(fs.readFileSync(at("both.sh"), "utf8"), "both.sh");
+});
+
+test("undo opens a folder a command locked with chmod -R", { skip: process.platform === "win32" }, () => {
+  const a = make("u9");
+  const dir = path.join(a.folder, "src");
+  fs.mkdirSync(dir);
+  fs.chmodSync(dir, 0o755);
+  fs.writeFileSync(path.join(dir, "a.js"), "one");
+  fs.chmodSync(path.join(dir, "a.js"), 0o644);
+  fs.symlinkSync("a.js", path.join(dir, "b.js"));
+  const { lstatSync } = fs;
+  const done = undo.watch(a);
+  fs.chmodSync(path.join(dir, "a.js"), 0o600);
+  fs.chmodSync(dir, 0o600);
+  fs.lstatSync = (f, ...x) => {
+    if (path.dirname(String(f)) === dir && !(lstatSync(dir).mode & 0o100)) throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+    return lstatSync(f, ...x);
+  };
+  try {
+    done("chmod -R 600 src");
+    const [c] = undo.list("u9");
+    assert.deepEqual(c.files.map((f) => [f.show, f.after]), [["src", "dir"], [path.join("src", "a.js"), "shut"], [path.join("src", "b.js"), "shut"]]);
+    assert.deepEqual(undo.undo("u9", c.id), { done: 1, skipped: [] });
+  } finally {
+    fs.lstatSync = lstatSync;
+  }
+  assert.equal(fs.statSync(dir).mode & 0o777, 0o755);
+  assert.equal(fs.statSync(path.join(dir, "a.js")).mode & 0o777, 0o644);
+});
