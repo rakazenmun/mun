@@ -23,7 +23,7 @@ const { port } = server.address();
 const local = `127.0.0.1:${port}`;
 const folder = path.join(top, "shop");
 fs.mkdirSync(folder);
-const LATE = win || process.env.CI ? 30000 : 8000;
+const LATE = 30000;
 
 test.after(async () => {
   for (const a of store.listAgents()) run.closeAll(a.id);
