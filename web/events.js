@@ -9,6 +9,32 @@ import { when } from "./left.js";
 import { offerHtml } from "./pages/rules.js";
 import { nextHtml } from "./free.js";
 
+// a quick command would only flash open and shut
+export function liveOutput(box, p) {
+  const el = box?.querySelector(`.ev-tool.running[data-n="${p.n}"]`);
+  if (!el) return;
+  if (!el.querySelector("pre")) el.insertAdjacentHTML("beforeend", "<pre></pre>");
+  const pre = el.querySelector("pre");
+  if (!("live" in el.dataset)) {
+    el.dataset.live = "";
+    el.addEventListener("click", () => (el.dataset.mine = ""), { once: true });
+    setTimeout(() => {
+      if (!el.isConnected || "mine" in el.dataset || el.open) return;
+      el.dataset.auto = "";
+      const { bottom } = el.getBoundingClientRect();
+      const seen = bottom > 0 && bottom < innerHeight;
+      el.open = true;
+      pre.scrollTop = pre.scrollHeight;
+      if (seen) el.scrollIntoView({ block: "nearest" });
+    }, 2000);
+  }
+  const low = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 40;
+  pre.textContent = p.text;
+  if (low) pre.scrollTop = pre.scrollHeight;
+}
+
+export const wasOpen = (el) => el.open && (!("auto" in el.dataset) || "mine" in el.dataset);
+
 export const steps = ["thinking", "text", "tool"];
 export const verb = (name) => verbs[name] || (/^mcp_/.test(name) ? "tool" : name);
 const verbs = { list_files: "list", read_file: "read", search_files: "search", write_file: "write", edit_file: "edit", delete_file: "delete", move_file: "move", run_command: "run", fetch_url: "fetch", web_search: "search", use_skill: "use", make_agent: "make", open_url: "open", view_page: "view", send_message: "message", remember: "remember", forget: "forget", show_plan: "plan" };

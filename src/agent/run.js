@@ -50,6 +50,7 @@ const closing = (r, calls) => {
 };
 
 const MAX_STEPS = 40;
+const LIVE = 6000;
 const MAX_WAITS = 3;
 const MAX_SAME = 5;
 const AGAIN = (process.env.MUN_RETRY_SECONDS || "5,20,60").split(",").map(Number);
@@ -210,6 +211,12 @@ async function wake(r) {
       }
       goOn(r);
       return res;
+    },
+    show: (text) => {
+      const { tool } = ctx;
+      if (tool?.status !== "running") return;
+      tool.output = clean(env.hide(text)).slice(-LIVE);
+      send({ op: "output", agentId: r.data.id, n: tool.n, text: tool.output });
     },
     stuck: (on) => (on ? setStatus(r, "waiting") : goOn(r)),
     message: (name, text, list) => {

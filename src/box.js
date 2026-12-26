@@ -7,7 +7,7 @@ import { spawn, execFile, execFileSync } from "node:child_process";
 import { tar } from "./procs.js";
 import * as store from "./store.js";
 import { send } from "./bus.js";
-import { keeper } from "./output.js";
+import { keeper, teller } from "./output.js";
 import { log } from "./log.js";
 import { inBox } from "./caches.js";
 import { roots } from "./roots.js";
@@ -99,15 +99,17 @@ function inside(folder) {
   return m ? `/mnt/${m[1].toLowerCase()}/${m[2].replace(/\\/g, "/")}` : folder;
 }
 
-function sh(args, { signal, timeout = 120000, on: kill, bin, quiet } = {}) {
+function sh(args, { signal, timeout = 120000, on: kill, bin, quiet, show } = {}) {
   const cmd = bin || engine();
   return new Promise((done) => {
     const child = spawn(cmd[0], [...cmd.slice(1), ...args], { windowsHide: true });
     let out = "";
     let err = "";
     const both = keeper();
+    const live = teller(show, both);
     const add = (d, to) => {
       both.add(d);
+      live.more();
       if (to === "out" && out.length < LIMIT * 2) out += d;
       if (to === "err" && err.length < LIMIT * 2) err += d;
     };
@@ -129,6 +131,7 @@ function sh(args, { signal, timeout = 120000, on: kill, bin, quiet } = {}) {
     const at = Date.now();
     child.on("close", (code) => {
       clearTimeout(timer);
+      live.end();
       signal?.removeEventListener("abort", stop);
       const said = both.text();
       if (!quiet || code !== 0) note("cmd", `${[...cmd, ...args].join(" ")}  →  exit ${code ?? "killed"} in ${((Date.now() - at) / 1000).toFixed(1)}s`, code === 0 ? err : said);
@@ -412,13 +415,13 @@ function mark(n, by) {
   store.save("box-jobs.json", [...busy.keys()]);
 }
 
-export async function run(agent, command, { signal, timeout = 120000 } = {}) {
+export async function run(agent, command, { signal, timeout = 120000, show } = {}) {
   const n = await up(agent);
   await again.get(n);
   mark(n, 1);
   let res;
   try {
-    res = await sh(["exec", "-w", spotIn(agent), ...Object.entries(inBox(agent.folder)).flatMap(([k, v]) => ["-e", `${k}=${v}`]), n, "sh", "-c", command], { signal, timeout, on: () => again.set(n, sh(["restart", "-t", "0", n], { quiet: true })) });
+    res = await sh(["exec", "-w", spotIn(agent), ...Object.entries(inBox(agent.folder)).flatMap(([k, v]) => ["-e", `${k}=${v}`]), n, "sh", "-c", command], { signal, timeout, show, on: () => again.set(n, sh(["restart", "-t", "0", n], { quiet: true })) });
   } finally {
     mark(n, -1);
   }

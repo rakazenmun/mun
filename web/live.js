@@ -8,7 +8,7 @@ import { boxHtml, wallHtml, setting, boxBar } from "./box.js";
 import { screenCtl, screenNote, paintScreen, retryScreen } from "./screen.js";
 import { paintDemo } from "./demo.js";
 import { born, paintOffers, saidHtml, loadRules, loadGuide, loadSkills, rulesHtml } from "./pages/rules.js";
-import { missed } from "./events.js";
+import { liveOutput, missed } from "./events.js";
 import { plug, loadPlugins } from "./plug.js";
 import { loadChanges, loadBranch } from "./pages/changes.js";
 import { triggersHtml, schedulesHtml } from "./sheets/schedule.js";
@@ -20,7 +20,7 @@ import { offersHere, paintCmp, paintTo, paintBusy, cmpHtml, chatHtml, showChat }
 import { paintGoal, paintNow, feedLive, refreshFiles, notesHtml, loadLive } from "./pages/agent.js";
 import { logHtml } from "./pages/log.js";
 import { debateLive, debateNow, paintDebate, paintUp } from "./pages/debate.js";
-import { laneWords, testWords, paintRace, lanePill, laneNums, laneSpend, raceLive } from "./pages/race.js";
+import { laneWords, testWords, paintRace, lanePill, laneNums, laneSpend, raceLive, raceOutput } from "./pages/race.js";
 import { mergeById, mergeOn, waits, paintMerge, mergeLive } from "./pages/merge.js";
 import { loadMerges } from "./pages/merges.js";
 import { loadScores } from "./pages/scores.js";
@@ -316,6 +316,10 @@ export function onEvent(p) {
     if (app.view === "race") return raceLive(p);
     if (app.view.startsWith("merge/")) return mergeLive(p);
     return feedLive(p);
+  }
+  if (p.op === "output") {
+    if (app.view === "race") return raceOutput(p);
+    return app.live?.id === p.agentId && liveOutput(document.getElementById("feed"), p);
   }
   if (p.op === "log") {
     if (app.view !== `agent/${p.agentId}/log` || !app.logs) return;

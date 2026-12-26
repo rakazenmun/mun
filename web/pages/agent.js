@@ -7,7 +7,7 @@ import { openSheet } from "../sheet.js";
 import { screenCtl, shown, screenState, screenNote } from "../screen.js";
 import { clip } from "../composer.js";
 import { saidHtml, rulesHtml, showGuide, showSkills } from "./rules.js";
-import { catchUp, eventHtml } from "../events.js";
+import { catchUp, eventHtml, wasOpen } from "../events.js";
 import { loadChanges, stepLines } from "./changes.js";
 import { schedulesHtml, triggersHtml } from "../sheets/schedule.js";
 import { loadGit, checkPr } from "../sheets/pr.js";
@@ -204,7 +204,7 @@ export function feedLive(p) {
     const stick = atEnd() || (!old && p.event.type === "msg" && p.event.from === "user" && p.event.dir !== "out");
     app.live.raw.delete(p.event.n);
     if (old) {
-      const open = old.open || !!p.event.why;
+      const open = wasOpen(old) || !!p.event.why;
       old.insertAdjacentHTML("afterend", html);
       old.nextElementSibling.open = open;
       old.remove();

@@ -4,7 +4,7 @@ import { here, short, app, agentById, raceNow, api, reposOf } from "../state.js"
 import { esc, pill, isFree, planned, spentText, span, kilo, many, aria, bubble, filesOf, tint, $, md } from "../text.js";
 import { main, render, drawSoon } from "../draw.js";
 import { readyHtml } from "../sheets/ready.js";
-import { eventHtml, catchUp, steps } from "../events.js";
+import { eventHtml, catchUp, liveOutput, steps } from "../events.js";
 
 const paged = (r) => r.status === "open" && app.rpages?.id === r.id && app.rpages;
 
@@ -222,6 +222,11 @@ export function laneSpend(p) {
   if (!box) return;
   box.innerHTML = laneNums(r.lanes[i]);
   document.getElementById("race-sum").textContent = raceSum(r);
+}
+
+export function raceOutput(p) {
+  const i = raceNow()?.lanes.findIndex((l) => l.id === p.agentId) ?? -1;
+  if (i >= 0) liveOutput($(`.lane[data-lane="${i}"] .lane-feed`, main), p);
 }
 
 export function raceLive(p) {

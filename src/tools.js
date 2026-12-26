@@ -8,7 +8,7 @@ import { track, trackAll, watch } from "./undo.js";
 import * as box from "./box.js";
 import * as docs from "./docs.js";
 import { within, under, mine, home, addUpload, load, save } from "./store.js";
-import { keeper } from "./output.js";
+import { keeper, teller } from "./output.js";
 import { gitty } from "./copies.js";
 import { swept } from "./git.js";
 import { cacheOf, caches, rust } from "./caches.js";
@@ -68,8 +68,8 @@ export const tools = [
   },
   {
     name: "run_command",
-    description: `Run a shell command with your folder as the working directory. Times out after 2 minutes. Give a reason. Output starting with [box] ran in a Linux box that holds only your folder, mounted at /work, and has internet unless the user turned it off. Output starting with [host] ran on the user's computer, which needs the user's permission because it can reach outside your folder. ${host}`,
-    params: { type: "object", properties: { command: { type: "string" }, reason: { type: "string" } }, required: ["command", "reason"] },
+    description: `Run a shell command with your folder as the working directory. Times out after 2 minutes unless you set minutes, up to 30. Give a reason. Output starting with [box] ran in a Linux box that holds only your folder, mounted at /work, and has internet unless the user turned it off. Output starting with [host] ran on the user's computer, which needs the user's permission because it can reach outside your folder. ${host}`,
+    params: { type: "object", properties: { command: { type: "string" }, reason: { type: "string" }, minutes: { type: "number" } }, required: ["command", "reason"] },
   },
   {
     name: "computer",
@@ -734,6 +734,8 @@ const since = Math.round(Date.now() / 1000 - os.uptime());
 const boot = thisBoot || since;
 const thisRun = (j) => j.boot === boot || Math.abs(j.boot - since) < 5;
 const LONGEST = Number(process.env.MUN_COMMAND_LIMIT) || 120000;
+const MOST = 30;
+const longest = (minutes) => (minutes > 0 ? Math.min(minutes, MOST) * 60000 : LONGEST);
 const win = process.platform === "win32";
 const SEEN = 5000;
 let pulse = null;
@@ -836,7 +838,7 @@ const folders = ["SystemRoot", "COMSPEC", "PSModulePath", "ProgramFiles", "Progr
 const own = ["HOME", "USER", "TMPDIR", "SSH_AUTH_SOCK", "http_proxy", "https_proxy", "no_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "PIP_CERT", "GIT_SSL_CAINFO", "npm_config_registry", "NPM_CONFIG_USERCONFIG", "PNPM_HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "PATHEXT", "PROCESSOR_ARCHITECTURE"];
 const likeYours = () => Object.fromEntries(own.filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
 
-export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w = null) {
+export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w = null, show = null) {
   if (signal.aborted) return Promise.resolve("stopped\n");
   return new Promise((done) => {
     const user = full === "user";
@@ -861,7 +863,8 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w =
     if (child.pid) note(child, {});
     const kill = () => killAll(child.pid);
     const out = keeper();
-    const add = (d) => out.add(d);
+    const live = teller(show, out);
+    const add = (d) => (out.add(d), live.more());
     for (const s of [child.stdout, child.stderr]) s.setEncoding("utf8").on("data", add);
     let late = false;
     let over = false;
@@ -884,6 +887,7 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w =
       if (over) return;
       over = true;
       clearTimeout(timer);
+      live.end();
       signal.removeEventListener("abort", kill);
       const shell = w?.shell && Number(fs.existsSync(w.shell) && fs.readFileSync(w.shell, "utf8"));
       if (w?.shell) fs.rmSync(w.shell, { force: true });
@@ -905,12 +909,12 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w =
   });
 }
 
-async function walled(agent, { command, reason, saw }, ctx, sweep) {
+async function walled(agent, { command, reason, saw, most }, ctx, sweep) {
   const { folder } = agent;
   const { held } = ctx;
   await wall.online();
   if (held && !wall.up(agent)) throw new Error("The wall went off just now, so mun didn't run this. Run it again and mun asks the user.");
-  if (!wall.up(agent) || allowed(agent, "command", command, wall.LOOSE)) return run(command, folder, ctx.signal, agent.full, agent.id);
+  if (!wall.up(agent) || allowed(agent, "command", command, wall.LOOSE)) return run(command, folder, ctx.signal, agent.full, agent.id, most, agent.id, null, ctx.show);
   const more = [];
   const tidy = [];
   let net;
@@ -921,7 +925,7 @@ async function walled(agent, { command, reason, saw }, ctx, sweep) {
       const w = wall.build(agent, folder, command, { more, net, saw, list: paths.get(agent.id) });
       who = w.who;
       if (who) Object.assign(who, { ...(!tries && { once: new Set() }), late: false, no: new Map(), ask: (key, url, rule) => site(ctx, agent, key, url, rule, reason, command) });
-      said = await run(command, folder, ctx.signal, false, agent.id, LONGEST, agent.id, w);
+      said = await run(command, folder, ctx.signal, false, agent.id, most, agent.id, w, ctx.show);
       const open = who ? await Promise.all(who.waits.values()) : [];
       if ((who?.late || open.some(Boolean)) && tries < 4 && !ctx.signal.aborted && !/^exit code 0\n/.test(said)) continue;
       const no = who && [...who.no.keys()];
@@ -1291,20 +1295,22 @@ export async function runTool(agent, name, input, ctx) {
       command = ctx.edited ?? command;
     }
     const inBox = boxed && !early && !quick;
+    const most = longest(input.minutes);
     const done = quick ? () => [] : await watch(agent);
     const over = quick ? () => {} : seen.job(agent);
     const label = repo ? `${repo}: ${command}` : command;
     let output;
     let files;
     try {
-      output = inBox ? (await box.run(at, command, { signal: ctx.signal })) + sweepAll() : quick ? await peek(at, quick, ctx) : agent.full ? await run(command, at.folder, ctx.signal, true, agent.id) : await walled(at, { ...input, command, saw }, ctx, sweepAll);
+      output = inBox ? (await box.run(at, command, { signal: ctx.signal, timeout: most, show: ctx.show })) + sweepAll() : quick ? await peek(at, quick, ctx) : agent.full ? await run(command, at.folder, ctx.signal, true, agent.id, most, agent.id, null, ctx.show) : await walled(at, { ...input, command, most, saw }, ctx, sweepAll);
     } finally {
       files = await done(label);
       over(files);
     }
     const head = inBox ? "[box]" : `[host${early ? ", the box is still setting up" : ""}]`;
     const changed = command === input.command ? "" : `[The user changed your command, so this ran instead: ${command}]\n`;
-    return { output: `${head}\n${changed}${output}`, label, note: output.split("\n")[0], files: !quick, wide: files.wide };
+    const slow = output.startsWith("stopped after") && most < MOST * 60000 ? `\n[mun] If it needs longer, run it again with minutes set, up to ${MOST}.` : "";
+    return { output: `${head}\n${changed}${output}${slow}`, label, note: output.split("\n")[0], files: !quick, wide: files.wide };
   }
 
   if (name === "open_url") {

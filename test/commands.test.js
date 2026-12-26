@@ -88,6 +88,26 @@ test("a command that runs too long says so", async () => {
   assert.match(res.output, /^\[host\]\nstopped after 2 seconds\nup/);
 });
 
+test("a command gets the minutes the agent asks for, up to 30", async () => {
+  const slow = `${JSON.stringify(process.execPath)} -e "setTimeout(() => console.log('built'), 3000)"`;
+  const go = (minutes) => runTool(agent, "run_command", { command: slow, reason: "test", minutes }, { signal: new AbortController().signal, ask: async () => "allow" });
+  const [short, long, more, odd] = await Promise.all([go(), go(1), go(9999), go("soon")]);
+  assert.match(short.output, /stopped after 2 seconds[^]*set, up to 30\.$/);
+  for (const r of [long, more]) assert.match(r.output, /^\[host\]\nexit code 0\nbuilt\s*$/);
+  assert.match(odd.output, /stopped after 2 seconds/);
+});
+
+test("the output shows while a command still runs", async () => {
+  const seen = [];
+  const code = "let n = 0; const t = setInterval(() => (console.log('line', ++n), n === 5 && clearInterval(t)), 250)";
+  await runTool(agent, "run_command", { command: `${JSON.stringify(process.execPath)} -e "${code}"`, reason: "test" }, { signal: new AbortController().signal, ask: async () => "allow", show: (t) => seen.push(t) });
+  assert.match(seen[0], /^line 1\r?\n/);
+  assert.ok(!seen[0].includes("line 5"));
+  const n = seen.length;
+  await new Promise((r) => setTimeout(r, 600));
+  assert.equal(seen.length, n);
+});
+
 test("a normal command has no extra note", async () => {
   assert.match((await run("echo hi")).output, /^\[host\]\nexit code 0\nhi\r?\n?$/);
 });

@@ -27,6 +27,9 @@ export function keeper() {
       }
       tail = (tail + d).slice(-TAIL);
     },
+    last(n) {
+      return plain((head + tail).slice(-n));
+    },
     text() {
       const gone = total - head.length - tail.length;
       return gone > 0 ? `${plain(head)}\n[mun cut ${gone} characters from the middle of this output]\n${plain(tail)}` : plain(head + tail);
@@ -94,4 +97,12 @@ export function alike(text) {
     .replace(/[\\/](?:tmp|temp|T)[\\/][^\s'":)]+/gi, "")
     .replace(/:\d+(?::\d+)?\b|\bline \d+/g, "")
     .split("\n").map((l) => l.trim()).filter(Boolean).sort().join("\n");
+}
+
+export function teller(show, out) {
+  let timer;
+  return {
+    more: () => show && (timer ||= setTimeout(() => ((timer = 0), show(out.last(12000))), 400)),
+    end: () => clearTimeout(timer),
+  };
 }
