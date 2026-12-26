@@ -67,3 +67,13 @@ test("a command runs Node when mun's folder is a link", on, async () => {
   const command = `"${process.execPath}" -e "console.log(40+2)"`;
   assert.match(await run(command, folder, new AbortController().signal, false, agent.id, 20000, agent.id, wall.build(agent, folder, command)), /^exit code 0\n42/);
 });
+
+test("tools can write in their cache when mun's folder is a link", on, async () => {
+  const folder = path.join(top, "cached");
+  fs.mkdirSync(folder);
+  const agent = { id: "linked2", name: "Ada", folder, rules: [] };
+  await wall.online();
+  const code = "for (const k of ['npm_config_cache', 'PIP_CACHE_DIR', 'XDG_DATA_HOME', 'CARGO_HOME']) { fs.mkdirSync(process.env[k], { recursive: true }); fs.writeFileSync(path.join(process.env[k], 'x'), ''); } console.log('all in')";
+  const command = `"${process.execPath}" -e "${code}"`;
+  assert.match(await run(command, folder, new AbortController().signal, false, agent.id, 20000, agent.id, wall.build(agent, folder, command)), /^exit code 0\nall in/);
+});

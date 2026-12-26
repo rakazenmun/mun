@@ -842,7 +842,7 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w =
   if (signal.aborted) return Promise.resolve("stopped\n");
   return new Promise((done) => {
     const user = full === "user";
-    let env = { ...(by && !user && { ...caches(cacheOf(by), cwd), ...rust() }), PATH: paths.get(by) || process.env.PATH, HOME: cwd, LANG: process.env.LANG || "en_US.UTF-8", TERM: "dumb" };
+    let env = { ...(by && !user && { ...caches(w?.p?.cache || cacheOf(by), cwd), ...rust() }), PATH: paths.get(by) || process.env.PATH, HOME: cwd, LANG: process.env.LANG || "en_US.UTF-8", TERM: "dumb" };
     // windows powershell takes about 20s to start without psmodulepath and its list of commands
     if (win) {
       for (const k of folders) env[k] = process.env[k];
