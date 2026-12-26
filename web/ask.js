@@ -5,7 +5,6 @@ import { room } from "./phone.js";
 const root = document.documentElement;
 const box = {
   all: "initial", display: "block", position: "fixed", inset: "0", width: "100%", height: "100%",
-  "backdrop-filter": "blur(14px)",
 };
 const page = { zoom: "1", display: "block", "content-visibility": "visible", animation: "none", transition: "none" };
 const [own, phone] = document.styleSheets;

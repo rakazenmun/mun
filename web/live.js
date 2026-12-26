@@ -123,7 +123,7 @@ export function onEvent(p) {
       if (box) box.innerHTML = pill(doing(p.agent), p.agent.until);
       paintSetup(p.agent);
       const on = document.getElementById("live-model");
-      if (on) on.textContent = `${p.agent.model} · ${names[p.agent.provider] || ""}`;
+      if (on) on.textContent = `${p.agent.model} · ${app.clis[p.agent.keyId] ? p.agent.keyLabel : names[p.agent.provider] || ""}`;
       const ctl = $(`[data-ctl="${p.agent.id}"]`, main);
       if (ctl) ctl.innerHTML = controls(p.agent);
       const sc = main.querySelectorAll(".screen-ctl");

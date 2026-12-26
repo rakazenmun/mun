@@ -13,12 +13,14 @@ function warnings(r, many) {
   return wallNotes(r).map((t) => `<div class="${r.walled && !r.again ? "muted" : "warn"}">${esc(t)}</div>`).join("") + [
     r.test && r.detail && esc(r.detail),
     r.kind === "text" && "Local models can copy a tool call from a page or file they read. Check that you expected this one.",
+    r.missing && `There's no ${r.act === "list" ? "folder" : "file"} at this path, so allowing it won't help. Deny it and say where it is.`,
     r.over !== undefined && `There's already a file here, ${bytes(r.over)}. This replaces everything in it.`,
     r.git && "Git can run code from these files the next time you use it in this folder.",
   ].filter(Boolean).map((t) => `<div class="warn">${t}</div>`).join("") + [
     r.test && !many && `${r.race ? "" : "mun asks before each try. "}Allow Always also lets ${esc(r.agent)} run this command itself without asking.`,
     r.kind === "helper" && `The helper uses the same API key and model, so it spends from the same account.${many ? "" : ` Allow Always lets ${esc(r.agent)} make more without asking.`}`,
-    r.kind === "path" && !r.rule && !many && `Allow always covers this path and everything inside it, for ${esc(r.agent)} only.`,
+    r.kind === "path" && !r.rule && !r.missing && !many && `Allow Always covers ${r.act === "read" ? "this file" : "this path and everything inside it"}, for ${esc(r.agent)} only.`,
+    r.kind === "command" && !r.rule && !r.test && r.act !== "setup" && !many && `Allow Always covers this exact command, for ${esc(r.agent)} only.`,
   ].filter(Boolean).map((t) => `<div class="muted">${t}</div>`).join("");
 }
 
