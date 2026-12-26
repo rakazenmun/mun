@@ -22,6 +22,7 @@ async function snap(name) {
 }
 
 const go = (hash) => page.evaluate((h) => (location.hash = h), hash);
+const stateOf = () => page.evaluate(async () => (await fetch("/api/state", { headers: { "x-mun-token": document.querySelector('meta[name="mun-token"]').content } })).json());
 const lane = (i) => page.locator(`.lane[data-lane="${i}"]`);
 const old = "import datetime\n\ndef today():\n    return datetime.date.today().strftime('%d-%m-%y')\n";
 const ada = old.replace("%d-%m-%y", "%Y-%m-%d");
@@ -139,7 +140,7 @@ test("a new race can end with none of them kept", async () => {
   await page.locator("#race-line", { hasText: "You kept none of them" }).waitFor();
 });
 
-test("a test command shows which copy passes, with its output one press away", async () => {
+test("a test command shows which copy passes, with its output one press away", async (t) => {
   fs.writeFileSync(path.join(work, "package.json"), JSON.stringify({ name: "report", version: "1.0.0", scripts: { test: "node check.js" } }));
   fs.writeFileSync(path.join(work, "check.js"), "const s = require('fs').readFileSync('report.py', 'utf8');\nif (!s.includes('%Y-%m-%d')) throw new Error('the date is still ' + s.match(/%\\S+/)[0].slice(0, 8));\nconsole.log('dates look right');\n");
   for (const name of ["chai", "ms"]) {
@@ -170,8 +171,20 @@ test("a test command shows which copy passes, with its output one press away", a
   await lane(no).locator(".lane-test", { hasText: "Not allowed" }).waitFor();
   await lane(no).locator('[data-act="race-test"]', { hasText: "Run Test" }).click();
   await ask.locator('[data-c="once"]').click({ delay: 600 });
+  const steps = [];
+  const start = Date.now();
+  const look = async () => {
+    const now = (await stateOf()).races.at(-1).lanes.map((l) => `${l.name} ${l.test?.state}${l.test?.ms ? ` in ${l.test.ms} ms` : ""}`).join(", ");
+    if (!steps.at(-1)?.endsWith(now)) steps.push(`${Date.now() - start} ms: ${now}`);
+  };
+  const watch = setInterval(() => look().catch(() => {}), 100);
+  t.after(() => {
+    clearInterval(watch);
+    t.diagnostic(steps.join(" | "));
+  });
   await lane(0).locator(".lane-test .pass", { hasText: "Passed" }).waitFor();
   await lane(1).locator(".lane-test .fail", { hasText: "Failed" }).waitFor();
+  clearInterval(watch);
   await lane(1).locator(".lane-test .warn", { hasText: "It changed installed packages: chai. The test uses them, but Keep This One leaves them out." }).waitFor();
   await lane(1).locator(".lane-test .muted", { hasText: "It added packages: zed. Keep This One leaves them out." }).waitFor();
   assert.equal(await lane(0).locator(".lane-test .warn").count(), 0);
