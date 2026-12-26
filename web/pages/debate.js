@@ -30,7 +30,7 @@ function debateTalk(d) {
   });
   const broke = agentById(d.sides[d.turn % 2].id)?.status === "budget";
   if (d.status === "running") rows.push(`<div class="ev-note">${esc(sideName(d, d.turn % 2))} ${broke ? "is over budget. Raise it to go on" : "is up"}. Round ${Math.floor(d.turn / 2) + 1} of ${d.rounds}.</div><div class="ev-note" id="up" hidden></div>`);
-  else rows.push(`<div class="ev-note">${d.status === "done" ? "Debate over." : esc(d.why || "Stopped.")}</div>`);
+  else rows.push(`<div class="ev-note">${d.status === "done" ? "Debate over." : esc(d.why || "Stopped.")} To go on, write to them in <a href="#/chat">Chat</a>.</div>`);
   return rows.join("");
 }
 
@@ -68,7 +68,7 @@ export async function loadDebate() {
   const [{ events }, late] = await catchUp(api("GET", `/api/agents/${id}`));
   if (app.view !== "debate" || debateNow() !== d) return;
   app.dlive = { [id]: events.filter((e) => e.n > d.from && steps.includes(e.type) && e.name !== "send_message") };
-  paintDebate();
+  paintDebate(true);
   late.forEach(debateLive);
 }
 
@@ -79,9 +79,10 @@ export function paintUp() {
   if (a) put(box, `${nowLine(a)}${slow(a) ? `<br>${slowLine}` : ""}`);
 }
 
-export function paintDebate() {
+export function paintDebate(end) {
   const d = debateNow();
   if (app.view !== "debate" || !d || app.newDebate || !$("#talk", main)) return render();
+  const stick = end || atEnd();
   const keep = [...main.querySelectorAll(".think-col details[open]")].map((x) => x.dataset.n);
   $("#talk", main).innerHTML = debateTalk(d);
   paintUp();
@@ -90,7 +91,7 @@ export function paintDebate() {
     box.innerHTML = debateSide(d, i);
     box.querySelectorAll("details").forEach((x) => (x.open = keep.includes(x.dataset.n) || (x.classList.contains("live") && x.closest(".live-steps"))));
   }
-  scrollEnd();
+  if (stick) scrollEnd(true);
 }
 
 export function debateLive(p) {
