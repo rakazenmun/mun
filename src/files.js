@@ -17,7 +17,11 @@ const words = {
   bad: [`mun couldn't save in ${place}, because that disk has an error.`, `The disk with ${place} has an error.`],
 };
 const kinds = { ENOSPC: "full", EDQUOT: "full", EROFS: "shut", EACCES: "no", EPERM: "no", EBUSY: "no", ENOENT: "gone", ENXIO: "gone", ENODEV: "gone", ESTALE: "gone", EIO: "bad", TAKEN: "lost" };
-const kindOf = (err) => (kinds[err?.code] === "full" || err?.saving ? kinds[err.code] : "") || "";
+const kindOf = (err) => {
+  const kind = kinds[err?.code] || "";
+  if (kind === "full" || err?.saving) return kind;
+  return kind === "gone" && String(err.path || "").startsWith(home) && away() ? kind : "";
+};
 
 export const stuck = (err) => words[kindOf(err)]?.[0] || "";
 

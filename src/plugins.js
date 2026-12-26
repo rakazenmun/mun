@@ -94,7 +94,7 @@ function shown(m) {
 
 function installed() {
   const out = [];
-  for (const name of fs.readdirSync(dir)) {
+  for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
     if (name.startsWith(".")) continue;
     const folder = path.join(dir, name);
     if (!fs.statSync(folder).isDirectory()) continue;

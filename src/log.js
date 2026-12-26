@@ -28,7 +28,6 @@ export function log(kind, text) {
     const say = clean(text).replace(/[\p{C}\s]+/gu, " ").replaceAll("`", "'").trim().slice(0, 700);
     if (say === last.text && Date.now() - last.at < 60000) return;
     last = { text: say, at: Date.now() };
-    fs.mkdirSync(home, { recursive: true, mode: 0o700 });
     if ((fs.statSync(file, { throwIfNoEntry: false })?.size || 0) > MAX) fs.writeFileSync(file, fs.readFileSync(file, "utf8").slice(-MAX / 2).replace(/^.*\n/, ""), { mode: 0o600 });
     fs.appendFileSync(file, `${new Date().toISOString().slice(0, 19)}Z ${kind} ${say}\n`, { mode: 0o600 });
   } catch {}

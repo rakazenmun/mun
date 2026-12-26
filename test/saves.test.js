@@ -107,7 +107,10 @@ test("a folder that disappears is said, and mun doesn't start over in an empty o
   files.put(at("keys.json"), "[2]");
   assert.match(saves.view().stuck, /is gone\. If it's on a drive, plug that in again/);
   assert.deepEqual(fs.readdirSync(home), []);
+  assert.match(files.stuck(Object.assign(new Error("ENOENT"), { code: "ENOENT", path: at("agents") })), /^mun couldn't save, because .+ is gone\.$/);
   fs.rmdirSync(home);
+  store.agentDir("a1");
+  assert.ok(!fs.existsSync(home));
   fs.renameSync(away, home);
   await until(() => !files.trouble());
   assert.equal(text("keys.json"), "[2]");

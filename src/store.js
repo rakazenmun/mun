@@ -367,7 +367,7 @@ export function removeTemplate(id) {
 export function agentDir(id) {
   const dir = path.join(home, "agents", id);
   try {
-    fs.mkdirSync(dir, { recursive: true });
+    if (fs.existsSync(home)) fs.mkdirSync(dir, { recursive: true });
   } catch {}
   return dir;
 }
