@@ -36,7 +36,9 @@ const covered = () => {
   const el = document.activeElement;
   const r = el.getBoundingClientRect();
   const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-  return !top || !(el.contains(top) || (top.contains(el) && !top.matches(".composer")) || top.closest("label")?.contains(el));
+  if (top && (el.contains(top) || (top.contains(el) && !top.matches(".composer")) || top.closest("label")?.contains(el))) return "";
+  const short = (x) => x?.outerHTML.slice(0, 110);
+  return `${short(el)} at ${[r.left, r.top, r.width, r.height].map(Math.round)} is under ${short(top)}`;
 };
 
 const on = () => page.evaluate(() => {
@@ -213,7 +215,8 @@ test("Tab never stops behind the message box or the page header", async () => {
     await page.locator(from).first().focus();
     for (let i = 0; i < n; i++) {
       await page.keyboard.press("Tab");
-      if (await page.evaluate(covered)) bad.push(`${p}: ${await page.evaluate(() => document.activeElement.outerHTML.slice(0, 110))}`);
+      const what = await page.evaluate(covered);
+      if (what) bad.push(`${p}: ${what}`);
     }
   };
   await walk("chat", ".search", 30);
