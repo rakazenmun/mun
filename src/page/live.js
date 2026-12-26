@@ -376,6 +376,7 @@ async function enter(id, b) {
   if (!ready()) throw new Error("mun shows pages with Chrome, Edge, Brave or Chromium. Install one, or use the mun app.");
   const to = where(agent, b.page);
   let p = open.get(id);
+  if (p?.dead && b.again === false) return { page: p.name };
   if (p && (p.dead || p.tab.gone || p.group !== to.group || (to.repo && to.repo !== p.home.spot) || p.inBox !== (to.group !== "folder" && boxed(agent)))) {
     shut(id);
     p = null;

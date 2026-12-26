@@ -359,7 +359,12 @@ test("when the browser that runs the page dies, mun stays and opens it again", a
     assert.notEqual(of(pids[0]), "Foreground", "a second Dock icon");
   }
   process.kill(pids[0], "SIGKILL");
-  await page.locator(".pv-state", { hasText: "The page crashed." }).waitFor();
+  const crashed = page.locator(".pv-state", { hasText: "The page crashed." });
+  await page.evaluate(() => document.querySelector("mun-page").send(false));
+  await crashed.waitFor();
+  await page.evaluate(() => document.querySelector("mun-page").send(false));
+  await page.waitForTimeout(1000);
+  assert.ok(await crashed.isVisible(), "it opened again by itself");
   await page.locator('.pv-state [data-pv="again"]').click();
   await shows(10, 10, [102, 51, 153], "The page after the crash");
   assert.match(fs.readFileSync(path.join(top, ".mun", "log.txt"), "utf8"), /The browser that runs pages ended: /);
