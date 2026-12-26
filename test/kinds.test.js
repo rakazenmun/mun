@@ -48,6 +48,8 @@ const add = (name, more = {}) => api("POST", "/api/agents", { keyId: key.id, nam
 const [ada, bo] = [await add("Ada"), await add("Bo")];
 const asks = () => broker.list();
 
+const seen = [];
+
 // what each command did: asked, or ran on its own
 async function go(who, ...commands) {
   const out = [];
@@ -55,8 +57,9 @@ async function go(who, ...commands) {
     mock.queue.ollama.push([{ tool: "run_command", input: { command, reason: "try" } }], [{ tool: "send_message", input: { to: "user", text: "ok" } }]);
     await api("POST", "/api/chat", { to: who.name, text: "go" });
     let asked = null;
+    seen.length = 0;
     await until(async () => {
-      for (const r of asks()) (asked = r), broker.answer(r.id, "deny");
+      for (const r of asks()) (asked = r), seen.push(`${r.kind} ${r.target}`), broker.answer(r.id, "deny");
       return !mock.queue.ollama.length && (await api("GET", "/api/state")).agents.find((a) => a.id === who.id).status === "idle";
     });
     out.push(asked ? "ask" : "ran");
@@ -147,6 +150,22 @@ test("commands the wall holds stop asking only when you turn that on", on, async
   assert.equal(["c.txt", "d.txt"].some((f) => fs.existsSync(path.join(ada.folder, f))), false);
   fs.writeFileSync(path.join(top, "taxes.txt"), "secret");
   assert.deepEqual(await go(ada, `cat ${path.join(top, "taxes.txt")}`), ["ask"]);
+});
+
+test("a new site in a command nobody read asks about the site", { skip: on.skip || (!wall.perSite() && "can't ask per site here") }, async () => {
+  const q = JSON.stringify(process.execPath);
+  for (const a of [ada, bo]) fs.writeFileSync(path.join(a.folder, "get.cjs"), 'fetch("http://" + process.argv[2]).then((r) => console.log(r.status), (e) => console.log("no"));');
+  store.setSettings({ wallFree: true });
+  await go(ada, `${q} get.cjs far.example.com`);
+  assert.deepEqual(seen, ["web far.example.com"]);
+  store.setSettings({ wallFree: false });
+  await always(ada, "make test");
+  fs.writeFileSync(path.join(bo.folder, "Makefile"), `test:\n\t@${q} get.cjs $(S)\nfar.example.org:\n\t@${q} get.cjs far.example.org\n`);
+  await go(bo, "make test far.example.org");
+  assert.deepEqual(seen, ["command make test far.example.org"]);
+  fs.writeFileSync(path.join(bo.folder, "Makefile"), `test:\n\t@${q} get.cjs far.example.org\n`);
+  await go(bo, "make test");
+  assert.deepEqual(seen, ["web far.example.org"]);
 });
 
 test("no wall means no skipped ask", on, async () => {
