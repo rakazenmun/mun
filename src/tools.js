@@ -793,11 +793,11 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w =
       over = true;
       clearTimeout(timer);
       signal.removeEventListener("abort", kill);
-      if (!id && win && held) endOrphans(jobs.get(child.pid));
-      else if (!id) kill();
-      const left = id && held && !signal.aborted && !late;
       const shell = w?.shell && Number(fs.existsSync(w.shell) && fs.readFileSync(w.shell, "utf8"));
       if (w?.shell) fs.rmSync(w.shell, { force: true });
+      if (!id && win && held) endOrphans({ ...jobs.get(child.pid), shell });
+      else if (!id) kill();
+      const left = id && held && !signal.aborted && !late;
       if (child.pid) note(child, left && (win || alive(child.pid)) && { left: true, boot, id, at: jobs.get(child.pid)?.at, shell });
       const how = signal.aborted ? "stopped" : late ? `stopped after ${Math.round(most / 1000)} seconds` : `exit code ${code}`;
       done(`${how}\n${out.text()}${left ? "\n[mun] The command ended, but something it started is still running." : ""}`);

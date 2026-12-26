@@ -534,6 +534,24 @@ test("an agent with two repos works in both, with their git, and in nothing next
   await assert.rejects(inside("echo hi"), /is a link now/);
 });
 
+test("a server a test leaves behind the wall ends with the test", { skip: on.skip || !win }, async () => {
+  const a = agent({ "s.cjs": 'console.log("pid", process.pid); setInterval(() => {}, 1000);' });
+  const { out } = await trial(a, "start /b node s.cjs & ping -n 3 127.0.0.1 >nul", false, path.join(store.home, "tests", a.id, "copy"), new AbortController().signal, () => {});
+  const pid = Number(/pid (\d+)/.exec(out)?.[1]);
+  assert.ok(pid, out);
+  const lives = () => {
+    try {
+      return process.kill(pid, 0);
+    } catch {
+      return false;
+    }
+  };
+  for (let i = 0; lives() && i < 50; i++) await new Promise((r) => setTimeout(r, 100));
+  const left = lives();
+  if (left) process.kill(pid);
+  assert.equal(left, false);
+});
+
 test("a never rule closes a file in every repo", on, async () => {
   const root = path.join(top, `pair${++n}`);
   const [shop, server] = ["shop", "server"].map((d) => path.join(root, d));
