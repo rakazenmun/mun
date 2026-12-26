@@ -267,6 +267,17 @@ test("a command that needs one more file asks for just that and runs again", on,
   assert.match(await run(a, `${show} "${hidden}"`), new RegExp(`mun's wall stopped this command from reading .*taxes\\.txt\\. The user said no`));
 });
 
+test("a yes to a new folder or an empty file leaves it there", on, async () => {
+  const a = agent();
+  const dir = path.join(vault, "new folder");
+  const empty = path.join(vault, "empty.txt");
+  assert.match(await run(a, `mkdir "${dir}"${win ? "" : ` && echo hi > here.txt`}`, { path: "allow" }), win ? /exists|exit code 0/ : /exit code 0/);
+  assert.ok(fs.statSync(dir).isDirectory());
+  if (!win) assert.ok(fs.existsSync(path.join(a.folder, "here.txt")));
+  assert.match(await run(a, win ? `type nul > "${empty}"` : `touch "${empty}"`, { path: "allow" }), /exit code 0/);
+  assert.equal(fs.readFileSync(empty, "utf8"), "");
+});
+
 test("a no says what was stopped, and a yes to a new file writes it", on, async () => {
   const a = agent();
   const out = path.join(top, "new.txt");

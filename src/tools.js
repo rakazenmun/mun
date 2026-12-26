@@ -707,10 +707,11 @@ async function walled(agent, { command, reason }, ctx, sweep) {
   const more = [];
   const tidy = [];
   let net;
+  let said = "";
   try {
     for (let tries = 0; ; tries++) {
       const w = wall.build(agent, folder, command, { more, net, list: paths.get(agent.id) });
-      const said = await run(command, folder, ctx.signal, false, agent.id, LONGEST, agent.id, w);
+      said = await run(command, folder, ctx.signal, false, agent.id, LONGEST, agent.id, w);
       const out = said + sweep();
       const stop = wall.stopped(said, w.p);
       if (!stop || ctx.signal.aborted) return out;
@@ -718,15 +719,15 @@ async function walled(agent, { command, reason }, ctx, sweep) {
       if (stop.kind === "note" || tries > 3 || (stop.act !== "write" && /^exit code 0\n/.test(said))) return `${out}\n[mun] ${line}`;
       const res = await ctx.ask({ ...wall.asking(stop, command), repo: agent.spot, reason }).catch((err) => err.message);
       if (res !== "allow") return `${out}\n[mun] ${line} ${res === "deny" ? "The user said no, so leave it alone." : res}`;
-      if (stop.kind === "loose") return run(command, folder, ctx.signal, false, agent.id);
+      if (stop.kind === "loose") return (said = await run(command, folder, ctx.signal, false, agent.id));
       if (stop.kind === "net") net = true;
       else {
         tidy.push(wall.prepare(stop));
-        more.push({ kind: "path", target: stop.target, act: stop.act });
+        more.push({ kind: "path", target: stop.target, act: stop.act, dir: stop.dir });
       }
     }
   } finally {
-    for (const fn of tidy) fn();
+    for (const fn of tidy) fn(said);
   }
 }
 

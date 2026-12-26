@@ -113,7 +113,7 @@ export const closes = (fn) => (closed = fn);
 
 export function build(agent, folder, command, { more = [], net, list = process.env.PATH } = {}) {
   const p = policy(agent, folder, { rules: [...store.rulesFor(agent.as || agent.id), ...more], shut: closed(agent), list, net: net ?? (online() || store.rulesFor(agent.as || agent.id).some((r) => r.kind === "command" && r.target === command && r.act === NET && (r.repo || "") === (agent.extra || ""))) });
-  const w = kinds[system].wrap(bin, p, command);
+  const w = kinds[system].wrap(bin, p, system !== "win32" && more.some((m) => m.dir) ? `mkdir() { command mkdir -p "$@"; }\n${command}` : command);
   return { ...w, env: { ...dirs(p.cache), ...w.env }, p: { ...p, command, was: system === "win32" ? p.lock.map((f) => [f, taken(f)]) : [] } };
 }
 
@@ -266,9 +266,10 @@ export function prepare({ target, act, dir }) {
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.closeSync(fs.openSync(target, "wx"));
   }
-  return () => {
+  return (said) => {
+    if (/^exit code 0\n/.test(said) || (dir && /exists\b/i.test(said))) return;
     try {
-      if (dir) fs.rmdirSync(target);
+      if (dir) fs.existsSync(target) && fs.rmdirSync(target);
       else if (!fs.statSync(target).size) fs.unlinkSync(target);
       for (let at = path.dirname(target); store.within(top, at); at = path.dirname(at)) fs.rmdirSync(at);
     } catch {}
