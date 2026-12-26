@@ -38,9 +38,9 @@ async function sure(r, { repo, folder, setup: command }) {
   const key = (await ready.print(folder, command)) + repo;
   if (!asked.has(key)) {
     const req = { kind: "command", act: "setup", target: command, detail: ready.reads(command) };
-    asked.set(key, broker.ask(r.data, req).then(async ({ choice, why, dropped }) => {
+    asked.set(key, broker.ask(r.data, req).then(async ({ choice, why, dropped, saw }) => {
       log(r, { ...asks.entry(req), answer: asks.verdict(req, choice, dropped), ...(why && { why }) });
-      if (choice !== "deny") await ready.allow(repo, folder, command);
+      if (choice !== "deny") await ready.allow(repo, folder, command, saw);
       return choice !== "deny";
     }).finally(() => asked.delete(key)));
   }
@@ -78,7 +78,7 @@ async function go(r, place, signal) {
     if (signal.aborted) return end("cut", "failed", "stopped", "");
     const before = at.git && new Set((await git.made(folder)).map(([p]) => p).filter((p) => !place.made?.some(([m]) => m === p)));
     if (!inside) await wall.online();
-    const w = !inside && !loose && wall.up(r.data) ? wall.setup(at, folder, command) : null;
+    const w = !inside && !loose && wall.up(r.data) ? wall.setup(at, folder, command, await ready.saw(repo, folder, command)) : null;
     const said = await (inside ? box.run(at, command, { signal, timeout: LONGEST }) : run(command, folder, signal, full || "user", id, LONGEST, id, w));
     // git would run what a planted .git/commondir points to
     git.swept(folder);

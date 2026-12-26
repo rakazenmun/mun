@@ -428,6 +428,7 @@ export function addRule(id, rule) {
   const old = !rule.by && list.find((r) => ["kind", "target", "act", "repo"].every((k) => r[k] === rule[k]));
   if (!old) list.push(rule);
   else if (!rule.walled) delete old.walled;
+  if (old && rule.saw) old.saw = true;
   (old || rule).runs = rule.runs ?? meant(id, rule);
   save("rules.json", state.rules);
 }

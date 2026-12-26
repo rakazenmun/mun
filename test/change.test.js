@@ -113,7 +113,7 @@ test("a change that's empty, hidden, against a rule or not for a command is turn
     assert.equal(broker.list().length, 1);
   }
   await api("POST", `/api/requests/${id}`, { choice: "once", command: `echo ${saved}` });
-  assert.deepEqual(got.at(-1), { choice: "once", why: "" });
+  assert.deepEqual(got.at(-1), { choice: "once", why: "", saw: true });
   for (const r of [{ kind: "command", target: "npm test", test: true }, { kind: "path", target: "/x", act: "read" }, { kind: "web", target: "example.com" }, { kind: "rule", target: "ls", rule: "Ask" }, { kind: "plan", target: "1", detail: "1" }]) {
     wait(r);
     const now = broker.list()[0].id;

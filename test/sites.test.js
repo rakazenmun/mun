@@ -38,13 +38,15 @@ fs.writeFileSync(path.join(folder, "get.cjs"), `(async () => { for (const u of p
 
 async function go(command, say = "deny", wait = 0) {
   const asked = [];
-  const ask = async (r) => {
-    if (r.kind === "command" && !r.act) return "allow";
+  const ctx = { signal: new AbortController().signal };
+  ctx.ask = async (r) => {
+    ctx.saw = r.kind === "command" && !r.act;
+    if (ctx.saw) return "allow";
     asked.push(r.act || r.target);
     await new Promise((done) => setTimeout(done, wait));
     return say;
   };
-  const { output } = await runTool(agent, "run_command", { command, reason: "x" }, { signal: new AbortController().signal, ask });
+  const { output } = await runTool(agent, "run_command", { command, reason: "x" }, ctx);
   return { asked, output };
 }
 

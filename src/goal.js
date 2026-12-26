@@ -193,7 +193,7 @@ async function peek(g) {
   const stop = new AbortController();
   peeks.set(g.agentId, stop);
   const timer = setTimeout(() => stop.abort(), EARLY);
-  const got = await trial(at, g.command, inside, to, stop.signal, () => {}).catch(() => null);
+  const got = await trial(at, g.command, inside, to, stop.signal, () => {}, broker.saw(at, g.command)).catch(() => null);
   clearTimeout(timer);
   if (stop.signal.aborted || !r.running || g.state !== "work" || !["pass", "fail"].includes(got?.state)) return;
   const text = read(got.out);
@@ -231,13 +231,15 @@ async function check(g) {
   };
   let got;
   let now;
+  let saw = broker.saw(at, g.command);
   try {
     if (!free(r, g)) {
       const found = changed(g, await scan(at.folder, g.command, g.base));
       if (signal.aborted) return over("stopped", "stopped");
       set("ask", "waiting");
       const req = { kind: "command", target: g.command, test: true, detail: edits(found) };
-      const { choice } = await broker.ask(at, req);
+      const { choice, saw: seen } = await broker.ask(at, req);
+      saw = seen;
       agents.log(r, { ...asks.entry(req), n: ev.n, answer: asks.verdict(req, choice, signal.aborted) });
       if (!signal.aborted && choice === "deny") {
         over("denied", "not allowed");
@@ -245,7 +247,7 @@ async function check(g) {
       }
     }
     set("line", "running");
-    got = await trial(at, g.command, inside, to, signal, (since) => set("running", "running", { since }));
+    got = await trial(at, g.command, inside, to, signal, (since) => set("running", "running", { since }), saw);
     if (!signal.aborted) now = await scan(at.folder, g.command, g.base);
   } catch (err) {
     if (signal.aborted) return over("stopped", "stopped");

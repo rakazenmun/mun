@@ -56,10 +56,13 @@ export async function print(folder, command) {
 
 export const sure = async (top, folder, command) => !!get(top).ok?.includes(await print(folder, command));
 
-export async function allow(top, folder, command) {
+export const saw = async (top, folder, command) => !!get(top).saw?.includes(await print(folder, command));
+
+export async function allow(top, folder, command, person) {
   const ok = await print(folder, command);
   const now = get(top);
   now.ok = [...(now.ok || []), ok].slice(-10);
+  if (person) now.saw = [...(now.saw || []), ok].slice(-10);
   saved[store.native(top)] = now;
   store.save("ready.json", saved);
 }

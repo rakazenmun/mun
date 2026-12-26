@@ -894,7 +894,7 @@ async function walled(agent, { command, reason, saw }, ctx, sweep) {
     for (let tries = 0; ; tries++) {
       const w = wall.build(agent, folder, command, { more, net, saw, list: paths.get(agent.id) });
       who = w.who;
-      if (who) Object.assign(who, { late: false, no: new Map(), ask: (key, url, rule) => site(ctx, agent, key, url, rule, reason, command) });
+      if (who) Object.assign(who, { ...(!tries && { once: new Set() }), late: false, no: new Map(), ask: (key, url, rule) => site(ctx, agent, key, url, rule, reason, command) });
       said = await run(command, folder, ctx.signal, false, agent.id, LONGEST, agent.id, w);
       const open = who ? await Promise.all(who.waits.values()) : [];
       if ((who?.late || open.some(Boolean)) && tries < 4 && !ctx.signal.aborted && !/^exit code 0\n/.test(said)) continue;
@@ -1254,10 +1254,12 @@ export async function runTool(agent, name, input, ctx) {
     }
     let command = input.command;
     let quick = null;
+    let saw = false;
     if (!boxed || early) {
       if (!agent.full) await wall.ready();
       quick = !agent.full && !ctx.rule && (await reads.safe(at, command, { bins: paths.get(agent.id), shut: ctx.shut, stops: ctx.stops }));
       const res = await ctx.ask({ kind: "command", ...(early && { act: box.EARLY }), target: command, repo, reason: input.reason, detail: early ? "run this command on this computer while its box sets up" : "run this command", ...(quick && { reads: true }) });
+      saw = ctx.saw === true;
       if (res !== "allow") throw new Error("The user denied this command.");
       if (early) early = box.info().status !== "ready";
       command = ctx.edited ?? command;
@@ -1269,7 +1271,7 @@ export async function runTool(agent, name, input, ctx) {
     let output;
     let files;
     try {
-      output = inBox ? (await box.run(at, command, { signal: ctx.signal })) + sweepAll() : quick ? await peek(at, quick, ctx) : agent.full ? await run(command, at.folder, ctx.signal, true, agent.id) : await walled(at, { ...input, command, saw: true }, ctx, sweepAll);
+      output = inBox ? (await box.run(at, command, { signal: ctx.signal })) + sweepAll() : quick ? await peek(at, quick, ctx) : agent.full ? await run(command, at.folder, ctx.signal, true, agent.id) : await walled(at, { ...input, command, saw }, ctx, sweepAll);
     } finally {
       files = await done(label);
       over(files);

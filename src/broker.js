@@ -38,6 +38,10 @@ const size = (target) => {
   return f?.isFile() ? f.size : undefined;
 };
 
+export function saw(agent, target, act) {
+  return store.rulesFor(agent.as || agent.id).some((r) => r.saw && covered(agent, r, "command", target, act));
+}
+
 export function ask(agent, { kind, target, act, repo, reason, detail, test, git, rule, guide, command, whole, server }) {
   if (repo) agent = inRepo(agent, repo);
   repo = kind === "command" && agent.spot;
@@ -58,7 +62,7 @@ asks({
 
 export const keeps = {};
 
-export function answer(id, choice, note, edited) {
+export function answer(id, choice, note, edited, person = false) {
   const item = pending.get(id);
   if (!item || !["once", "deny", item.req.guide ? "off" : "always"].includes(choice)) return false;
   if (choice === "always" && item.req.rule) return false;
@@ -67,10 +71,10 @@ export function answer(id, choice, note, edited) {
   pending.delete(id);
   const target = command ?? req.target;
   if (choice === "always" && keeps[req.kind]) keeps[req.kind](req);
-  else if (choice === "always") store.addRule(item.keep, { kind: req.kind, target, ...(req.act && { act: req.act }), ...(item.extra && { repo: item.extra }), runs: command ? runs(item.agent.folder, command) : item.runs, ...(req.walled && { walled: true }), at: Date.now() });
+  else if (choice === "always") store.addRule(item.keep, { kind: req.kind, target, ...(req.act && { act: req.act }), ...(item.extra && { repo: item.extra }), runs: command ? runs(item.agent.folder, command) : item.runs, ...(req.walled && { walled: true }), ...(person && req.kind === "command" && { saw: true }), at: Date.now() });
   const why = choice === "deny" ? clean(note).replace(/\s+/g, " ").trim().slice(0, 500) : "";
   send({ op: "answered", id, choice, ...(why && { why }), ...(command && { command }) });
-  resolve({ choice, why, ...(command && { command }), ...(item.dropped && { dropped: true }) });
+  resolve({ choice, why, ...(person && choice !== "deny" && { saw: true }), ...(command && { command }), ...(item.dropped && { dropped: true }) });
   return true;
 }
 

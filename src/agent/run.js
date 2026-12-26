@@ -157,12 +157,15 @@ async function wake(r) {
       const rule = ctx.rule;
       ctx.rule = "";
       ctx.edited = undefined;
+      ctx.saw = false;
       if (rule) req = { ...req, rule };
       else if (r.data.full) {
         log(r, { ...entry, answer: "allowed, full access" });
         return "allow";
       }
-      if (!rule && broker.allowed(req.repo ? inRepo(r.data, req.repo) : r.data, req.kind, req.target, req.act)) {
+      const at = req.repo ? inRepo(r.data, req.repo) : r.data;
+      if (!rule && broker.allowed(at, req.kind, req.target, req.act)) {
+        ctx.saw = req.kind === "command" && broker.saw(at, req.target, req.act);
         log(r, { ...entry, answer: "allowed always" });
         return "allow";
       }
@@ -178,8 +181,9 @@ async function wake(r) {
       }
       setStatus(r, "waiting");
       const n = tool?.n || r.seq + 1;
-      const { choice, why, command } = await broker.ask(r.data, req);
+      const { choice, why, command, saw } = await broker.ask(r.data, req);
       ctx.why = why;
+      ctx.saw = saw;
       ctx.edited = command;
       const res = choice === "deny" ? "deny" : "allow";
       log(r, { ...entry, ...(command && { target: command, was: req.target }), n, answer: asks.verdict(req, choice, signal.aborted), ...(why && { why }) });

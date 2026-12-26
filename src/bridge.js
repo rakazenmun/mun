@@ -115,7 +115,7 @@ export function handle(text, ref, kind) {
     if (choice !== "deny" && partial(req, kind)) return unseen;
     if (req.guide && choice === "always") return "This takes allow or deny.";
     if (req.rule && choice === "always") return "Your rule says to ask each time, so this takes allow or deny.";
-    broker.answer(req.id, choice, why);
+    broker.answer(req.id, choice, why, undefined, true);
     return `${said(req, choice)}: ${req.agent}.${why ? " It got your reason." : ""}`;
   }
   if (/^\/(start|help)\b/.test(body)) return help();
@@ -184,7 +184,7 @@ const telegram = {
       const [id, choice] = String(q.data).split(":");
       const req = broker.list().find((r) => r.id === id);
       if (req && choice !== "deny" && partial(req, "telegram")) return tg(c, "answerCallbackQuery", { callback_query_id: q.id, text: unseen });
-      const ok = !(req?.kind === "plan" && choice === "always") && broker.answer(id, choice);
+      const ok = !(req?.kind === "plan" && choice === "always") && broker.answer(id, choice, "", undefined, true);
       return tg(c, "answerCallbackQuery", { callback_query_id: q.id, text: ok ? said(req, choice) : "That ask already ended." });
     }
     const m = u.message;

@@ -80,7 +80,7 @@ test("a tool call written as text gets the reason too", async () => {
 test("an allow drops the reason", async () => {
   const wait = broker.ask(ada, { kind: "web", target: "example.com" });
   await api("POST", `/api/requests/${broker.list().at(-1).id}`, { choice: "once", why: "never mind" });
-  assert.deepEqual(await wait, { choice: "once", why: "" });
+  assert.deepEqual(await wait, { choice: "once", why: "", saw: true });
 });
 
 test("a long reason is cut and a shared run escapes it", async () => {

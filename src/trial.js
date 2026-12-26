@@ -22,7 +22,7 @@ async function inBox(agent, command, signal, go) {
   return box.run(agent, `cd ${SPOT} && export HOME=${SPOT}\n${command}`, opts).finally(() => box.tidyGit(agent));
 }
 
-async function onHost(agent, command, signal, go, to) {
+async function onHost(agent, command, signal, go, to, saw) {
   const stop = () => signal.aborted;
   await wall.online();
   const git = fs.lstatSync(path.join(agent.folder, ".git"), { throwIfNoEntry: false });
@@ -32,13 +32,13 @@ async function onHost(agent, command, signal, go, to) {
   else if (git && agent.git && (await fork(agent.folder, to, agent))) await index(to);
   if (signal.aborted) return "stopped\n";
   go();
-  const w = wall.up(agent) && !allowed(agent, "command", command, wall.LOOSE) ? wall.build(agent, to, command, { saw: true }) : null;
+  const w = wall.up(agent) && !allowed(agent, "command", command, wall.LOOSE) ? wall.build(agent, to, command, { saw }) : null;
   const said = await run(command, to, signal, agent.full, "", LONGEST, agent.id, w);
   const block = w && wall.stopped(said, w.p);
   return block && !said.startsWith("exit code 0\n") ? `${said}\n[mun] ${wall.told(block)}` : said;
 }
 
-export async function trial(agent, command, inside, to, signal, begin) {
+export async function trial(agent, command, inside, to, signal, begin, saw = false) {
   if (inside) await Promise.race([box.ready(), gone(signal)]);
   const before = line;
   let free;
@@ -54,7 +54,7 @@ export async function trial(agent, command, inside, to, signal, begin) {
     begin(at);
   };
   try {
-    const said = await (inside ? inBox : onHost)(agent, command, signal, go, to);
+    const said = await (inside ? inBox : onHost)(agent, command, signal, go, to, saw);
     const [how] = said.split("\n", 1);
     const state = how === "exit code 0" ? "pass" : how.startsWith("exit code") ? "fail" : how === "stopped" ? "stopped" : "late";
     return { state, ms: Date.now() - at, how, out: said.slice(how.length + 1), rest };
