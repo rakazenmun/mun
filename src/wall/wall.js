@@ -6,28 +6,35 @@ import { send } from "../bus.js";
 import { log } from "../log.js";
 import { caches, cacheOf, rust } from "../caches.js";
 import { policy, reach, real, user, tmpOf, repo, spaces, login } from "./places.js";
+import * as sites from "./sites.js";
+import * as shared from "./room.js";
 import * as linux from "./linux.js";
 import * as darwin from "./mac.js";
 import * as win32 from "./windows.js";
 
 const system = process.platform;
 const kinds = { linux, darwin, win32 };
-const state = { status: "unknown", why: "", fix: "" };
+const state = { status: "unknown", why: "", fix: "", sites: false };
 let bin = "";
+let enter = "";
+let port = 0;
 let looking = null;
 
 export const LOOSE = "no walls";
 export const NET = "internet";
 export const on = () => store.settings().walls !== false && process.env.MUN_WALLS !== "off";
-export const online = () => store.settings().wallNet !== false;
+export const net = () => {
+  const s = store.settings().wallNet;
+  return s === false ? "off" : s === true || !state.sites ? "any" : "ask";
+};
 const whole = (agent) => system === "win32" && spaces(agent).some((f) => store.within(f, user));
 export const up = (agent) => on() && state.status === "ready" && !agent?.full && !(agent && whole(agent));
 export function facts(agent) {
   const all = spaces(agent);
   const more = all.flatMap((f) => repo(f).more).some((d) => !/[\\/]\.git([\\/]|$)/.test(d));
-  return { net: system === "win32" || online(), ...(system === "win32" && { home: true }), ...(all.length > 1 && { many: true }), ...(all.some((f) => store.within(f, user)) && { wide: true }), ...(more && { repo: true }) };
+  return { net: system === "win32" ? "any" : net(), ...(system === "win32" && { home: true }), ...(all.length > 1 && { many: true }), ...(all.some((f) => store.within(f, user)) && { wide: true }), ...(more && { repo: true }) };
 }
-export const info = () => ({ ...state, on: on(), net: online(), holdsNet: system !== "win32", system });
+export const info = () => ({ ...state, on: on(), net: net(), holdsNet: system !== "win32", system });
 
 function set(patch) {
   if (patch.status !== state.status && patch.why) log("error", `Walls: ${patch.why}`);
@@ -38,7 +45,7 @@ function set(patch) {
 function which(name) {
   for (const dir of String(process.env.PATH || "").split(path.delimiter)) {
     const full = path.join(dir, name);
-    if (path.isAbsolute(dir) && fs.statSync(full, { throwIfNoEntry: false })?.isFile()) return full;
+    if (path.isAbsolute(dir) && fs.existsSync(full) && fs.statSync(full).isFile()) return full;
   }
   return "";
 }
@@ -89,13 +96,28 @@ async function look() {
   fs.rmSync(store.agentDir("wall-test"), { recursive: true, force: true });
   if (/seen/.test(res.out) || fs.existsSync(out)) return fail("leaks");
   if (res.code !== 0 || !/^in\s*$/m.test(res.out)) return fail(system === "linux" ? "spaces" : "start", res.out.trim().split("\n").at(-1).slice(0, 200));
-  set({ status: "ready", why: "", fix: "" });
+  set({ status: "ready", why: "", fix: "", sites: canAsk() });
 }
 
-export function ready(again) {
-  if (!on() || (!again && state.status !== "unknown")) return looking || Promise.resolve();
-  looking ||= look().catch((err) => fail("leaks", err.message)).finally(() => (looking = null));
-  return looking;
+const canAsk = () => system === "darwin" || (system === "linux" && !!(enter = which("nsenter")));
+
+export async function ready(again) {
+  if (on() && (again || looking || state.status === "unknown")) await (looking ||= look().catch((err) => fail("leaks", err.message)).finally(() => (looking = null)));
+}
+
+let tried = false;
+export async function online(any) {
+  await ready();
+  if (!on() || state.status !== "ready" || !state.sites || (!any && net() !== "ask")) return;
+  try {
+    if (system === "darwin") return void ({ port } = await sites.listen());
+    const { enter: way } = await shared.ready(bin, enter);
+    if (!tried && (await once({ file: way[0], args: [...way.slice(1), bin, "--unshare-user", "--ro-bind", "/", "/", "true"] }, "/", { PATH: process.env.PATH })).code) throw new Error("A program couldn't join.");
+    tried = true;
+  } catch (err) {
+    log("error", `Walls: can't ask per site. ${err.message}`);
+    set({ sites: false });
+  }
 }
 
 export async function change(patch) {
@@ -117,12 +139,50 @@ let closed = () => [];
 export const closes = (fn) => (closed = fn);
 let opened = () => [];
 export const opens = (fn) => (opened = fn);
+let site = {};
+export const asks = (fns) => Object.assign(site, fns);
 
-export function build(agent, folder, command, { more = [], net, list = process.env.PATH } = {}) {
-  const p = policy(agent, folder, { rules: [...store.rulesFor(agent.as || agent.id), ...opened(agent), ...more], shut: closed(agent, folder), list, net: net ?? (online() || store.rulesFor(agent.as || agent.id).some((r) => r.kind === "command" && r.target === command && r.act === NET && (r.repo || "") === (agent.extra || ""))) });
+const trust = ["NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "PIP_CERT", "GIT_SSL_CAINFO"];
+const wayFile = (name) => linux.own(name, fs.readFileSync(new URL(`./${name}`, import.meta.url)), 0o644);
+
+function byPlace(p, key, who) {
+  p.net = false;
+  p.sites = sites.doors();
+  p.room = enter && shared.now()?.enter;
+  const [way, gems] = ["way.cjs", "way.rb"].map(wayFile);
+  p.read.push(way, gems);
+  const x = sites.pass(key, { ...who, git: p.gits });
+  const { java, ...env } = sites.envFor(x, enter ? shared.now().port : port, way);
+  if (!/\s/.test(gems)) env.RUBYOPT = `-r${gems}`;
+  for (const k of trust) if (real(process.env[k] || "")) p.read.push(real((env[k] = process.env[k])));
+  return { who: x, env, java };
+}
+
+const forGradle = (dir, java) => {
+  const file = path.join(dir, "gradle.properties");
+  const had = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+  if (had && !had.startsWith("# mun\n")) return;
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(file, `# mun\n${java.split(" ").map((x) => x.replace(/^-D/, "systemProp.")).join("\n")}\n`);
+};
+
+export const again = (who) => Object.assign(who, forAgent(who.agent, who.command, who.saw));
+const forAgent = (agent, command, saw = false) => ({ agent, command, saw, has: (key) => site.has?.(agent, key), says: (key) => site.says?.(agent, key), ask: (key, url, rule) => site.ask?.(agent, key, url, command, rule?.text) });
+
+const anyNet = (agent, command) => store.rulesFor(agent.as || agent.id).some((r) => r.kind === "command" && r.target === command && r.act === NET && (r.repo || "") === (agent.extra || ""));
+
+export function build(agent, folder, command, { more = [], net: open, saw, list = process.env.PATH } = {}) {
+  const how = open === undefined ? (anyNet(agent, command) ? "any" : net()) : open ? (open === "ask" ? net() : "any") : "off";
+  const p = policy(agent, folder, { rules: [...store.rulesFor(agent.as || agent.id), ...opened(agent), ...more], shut: closed(agent, folder), list, net: how === "any" });
+  const x = how === "ask" && byPlace(p, `${agent.id} ${command}`, forAgent(agent, command, saw));
   p.once = more.map((m) => real(m.target));
   const w = kinds[system].wrap(bin, p, system !== "win32" && more.some((m) => m.dir) ? `mkdir() { command mkdir -p "$@"; }\n${command}` : command);
-  return { ...w, env: { ...dirs(p.cache), ...w.env }, p: { ...p, command, was: system === "win32" ? p.lock.map((f) => [f, taken(f)]) : [] } };
+  const env = { ...dirs(p.cache), ...w.env };
+  if (x) {
+    Object.assign(env, x.env, { MAVEN_ARGS: `${env.MAVEN_ARGS} -Daether.connector.http.useSystemProperties=true ${x.java}` });
+    forGradle(env.GRADLE_USER_HOME, x.java);
+  }
+  return { ...w, ...(x && { who: x.who }), env, p: { ...p, command, was: system === "win32" ? p.lock.map((f) => [f, taken(f)]) : [] } };
 }
 
 // git
@@ -147,11 +207,11 @@ function undone(p) {
 }
 
 // setup
-const certs = () => ["NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "PIP_CERT", "GIT_SSL_CAINFO"].map((k) => real(process.env[k] || "")).filter((f) => f && fs.statSync(f).isFile());
+const certs = () => trust.map((k) => real(process.env[k] || "")).filter((f) => f && fs.statSync(f).isFile());
 
 export function setup(agent, folder, command) {
   const { files, env } = login(command);
-  const w = build(agent, folder, command, { more: [...files, ...certs()].map((target) => ({ kind: "path", target, act: "read" })), net: true });
+  const w = build(agent, folder, command, { more: [...files, ...certs()].map((target) => ({ kind: "path", target, act: "read" })), net: "ask", saw: true });
   // a tool that makes its settings on the first run can't in your own APPDATA, so it only gets that when a login is there
   const own = system === "win32" && !files.some((f) => store.within(real(process.env.APPDATA), f)) && { APPDATA: path.join(cacheOf(agent.id), "roaming") };
   return { ...w, env: { ...caches(cacheOf(agent.id), folder), ...rust(), ...(system === "linux" && { TMPDIR: "/tmp" }), HOME: user, ...own, ...env, ...w.env } };
@@ -162,13 +222,32 @@ export const rooms = () => on() && state.status === "ready" && system !== "win32
 export function room(agent, folder, argv, { write, read }) {
   const at = (act) => (target) => ({ kind: "path", act, target });
   const p = policy(agent, folder, { rules: [...write.map(at("write")), ...read.map(at("read"))], shut: agent.folder ? closed(agent) : [], list: process.env.PATH });
-  const w = kinds[system].wrap(bin, p, `exec ${argv.map((x) => `'${x.replaceAll("'", `'\\''`)}'`).join(" ")}`);
+  const w = inside(p, argv);
   return { ...w, env: { npm_config_cache: path.join(p.cache, "npm"), ...w.env } };
 }
 
+export const perSite = () => state.sites;
+export function program(id, own, needs, { argv, cwd, net, sites: ok = [], list }) {
+  const p = policy({ id, folder: own, more: needs.folders.map((folder) => ({ folder })) }, own, { rules: [...needs.files, ...needs.read.map((target) => ({ target, act: "read" }))].map((r) => ({ ...r, kind: "path" })), list, net: net === "any" });
+  if (cwd) p.folder = cwd;
+  const x = net === "some" && byPlace(p, id, { has: (key) => ok.includes(key), no: new Map() });
+  const w = inside(p, argv);
+  return { ...w, ...(x && { who: x.who }), env: { ...x?.env, ...w.env }, p: { ...p, command: "", was: [] } };
+}
+
+export function guest(own, { argv, read, files, net }) {
+  const p = policy({ id: `plugin-${path.basename(own)}`, folder: own }, own, { list: path.dirname(process.execPath), net });
+  p.read.push(...read.map(real).filter((f) => f && !p.read.some((d) => store.within(d, f))));
+  if (files) p.all = true;
+  p.alone = !net;
+  return inside(p, argv);
+}
+
+const inside = (p, argv) => kinds[system].wrap(bin, p, `exec ${argv.map((x) => `'${x.replaceAll("'", `'\\''`)}'`).join(" ")}`);
+
 const bad = /read-only file system|EROFS|permission denied|EACCES|operation not permitted|EPERM|access is denied|resource busy|EBUSY|no such file|directory nonexistent|ENOENT|cannot find module|could not (?:lock|write) config file|(?:could not|failed to|unable to) (?:create|write|open|save|delete)/i;
 const changing = /read-only|EROFS|EBUSY|busy|cannot (?:create|remove|touch|move|make|open .* for writing)|mkdir|unlink|rename|rmdir|touch|(?:could not|failed to|unable to) (?:lock|write|create|save|delete)/i;
-const offline = /could not resolve host|ENOTFOUND|EAI_AGAIN|network is unreachable|ENETUNREACH|temporary failure in name resolution|getaddrinfo|name or service not known/i;
+const offline = /could not resolve host|ENOTFOUND|EAI_AGAIN|network is unreachable|ENETUNREACH|temporary failure in name resolution|getaddrinfo|UnknownHostException|name or service not known/i;
 const beyond = /docker daemon|docker\.sock|connect to podman|no new privileges|cannot open display|unable to open display|permission denied while trying to connect to the docker|could not read (?:Username|Password) for|Permission denied \(publickey|msys-2\.0S5|GPU process launch failed/i;
 const died = /MachPortRendezvousServer|exited with signal SIG(?:ABRT|TRAP)/;
 
@@ -259,7 +338,7 @@ export function stopped(out, p) {
   const hits = lines.filter((l) => bad.test(l)).flatMap((l) => judge(l, p) || []);
   const first = hits.find((h) => h.kind === "path");
   if (first) return first;
-  if (!p.net && lines.some((l) => offline.test(l))) return { kind: "net" };
+  if (!p.net && lines.some((l) => offline.test(l))) return { kind: "net", ...(p.sites && { sites: true }) };
   const crashed = system === "win32" && out.startsWith("exit code 3221225477") && /electron/i.test(p.command + out);
   if (crashed || lines.some((l) => beyond.test(l) || (system === "darwin" && died.test(l)))) return { kind: "loose" };
   if (hits[0]) return hits[0];
@@ -269,7 +348,7 @@ export function stopped(out, p) {
 }
 
 export function told(stop) {
-  if (stop.kind === "net") return "The internet is off for commands.";
+  if (stop.kind === "net") return stop.sites ? "Something here goes online in a way mun can't ask about site by site." : "The internet is off for commands.";
   if (stop.kind === "loose") return "This needs more than mun's wall around commands allows.";
   return `mun's wall stopped this command from ${stop.act === "write" ? "changing" : "reading"} ${stop.target}.${stop.kind === "note" ? " Commands can't get to that place." : ""}`;
 }

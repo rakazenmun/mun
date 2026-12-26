@@ -306,7 +306,7 @@ test("a setup runs with your proxy and home folder, and none of your other setti
   const repo = repoOf();
   const a = await make(repo, { ready: [{ folder: repo, files: [], setup: node("console.log(process.env.HTTPS_PROXY,require('os').homedir(),process.env.MY_TOKEN)") }] });
   await settled(a.id);
-  assert.equal((await setups(a.id))[0].output, `http://proxy.here:81 ${os.homedir()} undefined`);
+  assert.match((await setups(a.id))[0].output.replace(os.homedir(), "HOME"), /^http:\/\/(proxy\.here:81|mun:\w+@127\.0\.0\.1:\d+) HOME undefined$/);
   for (const k of ["HTTPS_PROXY", "MY_TOKEN"]) old[k] === undefined ? delete process.env[k] : (process.env[k] = old[k]);
 });
 

@@ -64,10 +64,18 @@ export const real = (p) => {
   }
 };
 
-const stat = (p) => fs.lstatSync(p, { throwIfNoEntry: false });
+const stat = (p) => {
+  try {
+    return fs.lstatSync(p, { throwIfNoEntry: false });
+  } catch {
+    return undefined;
+  }
+};
 const uniq = (list) => [...new Set(list.filter(Boolean))];
 export const user = real(os.homedir()) || os.homedir();
 const at = (list) => list.map((p) => path.join(user, p));
+
+export const secrets = () => at(secret);
 
 export const homes = () => uniq([user, ...(win ? [] : mac ? [real("/Users")] : ["/home", "/root"].map(real))]);
 

@@ -8,7 +8,7 @@ const calls = {
   arm64: { arch: 0xc00000b7, connect: 203, socket: 198, keys: [217, 218, 219] },
 }[process.arch];
 const RING = [425, 426, 427];
-const VSOCK = 40;
+const [UNIX, VSOCK] = [1, 40];
 const [ALLOW, NO, NONE] = [0x7fff0000, 0x00050001, 0x00050026];
 
 function doors() {
@@ -20,7 +20,7 @@ function doors() {
   }
 }
 
-function filter() {
+function filter(alone) {
   const out = [];
   const op = (code, k, yes = 0, no = 0) => out.push([code, yes, no, k >>> 0]);
   const load = (at) => op(0x20, at);
@@ -41,9 +41,10 @@ function filter() {
   load(32);
   for (const n of lens) when(n, NO);
   end(ALLOW);
-  op(0x15, calls.socket, 0, 3);
+  const bad = alone ? [UNIX, VSOCK] : [VSOCK];
+  op(0x15, calls.socket, 0, bad.length * 2 + 1);
   load(16);
-  when(VSOCK, NO);
+  for (const n of bad) when(n, NO);
   end(ALLOW);
   const buf = Buffer.alloc(out.length * 8);
   out.forEach(([code, yes, no, k], i) => {
@@ -55,18 +56,28 @@ function filter() {
   return buf;
 }
 
-function own(name, data, mode) {
+export function own(name, data, mode) {
   const file = path.join(home, "wall", name);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   if (!fs.existsSync(file) || (data.length && !fs.readFileSync(file).equals(data))) write(file, data, mode);
   return file;
 }
 
+const me = { uid: process.getuid?.(), gid: process.getgid?.() };
+
+function inReach(p) {
+  for (let at = path.dirname(p); ; at = path.dirname(at)) {
+    const s = fs.statSync(at);
+    if (!(s.mode & (s.uid === me.uid ? 0o100 : s.gid === me.gid ? 0o010 : 0o001))) return false;
+    if (path.dirname(at) === at) return true;
+  }
+}
+
 function sockets(p) {
   try {
     const all = fs.readFileSync("/proc/net/unix", "utf8").split("\n").flatMap((l) => /^\S+ \S+ \S+ 00010000 .* (\/.+)$/.exec(l)?.[1] ?? []);
-    const hidden = [...p.homes, "/run", "/tmp", "/var/tmp", "/mnt", "/media"];
-    return [...new Set(all.map(real))].filter((s) => s && ![...hidden, ...p.write].some((d) => within(d, s)) && fs.lstatSync(s, { throwIfNoEntry: false })?.isSocket());
+    const hidden = [...p.homes, "/run", "/proc", "/dev", "/tmp", "/var/tmp", "/mnt", "/media", ...p.write];
+    return [...new Set(all.map(real))].filter((s) => s && !hidden.some((d) => within(d, s)) && fs.lstatSync(s, { throwIfNoEntry: false })?.isSocket() && inReach(s));
   } catch {
     return [];
   }
@@ -80,8 +91,19 @@ const isDir = (p) => fs.statSync(p, { throwIfNoEntry: false })?.isDirectory();
 
 const loose = (p, d) => p.write.some((w) => w !== d && within(w, d) && ![...p.lock, ...p.deny, ...p.homes].some((x) => within(w, x) && x !== w && within(x, d)) && !p.lock.some((l) => within(d, l)));
 
+function whole(bin, p, command) {
+  const args = ["--unshare-user", "--unshare-pid", "--unshare-ipc", ...(p.net ? [] : ["--unshare-net"]), "--die-with-parent", "--cap-drop", "ALL", "--bind", "/", "/", "--dev", "/dev", "--proc", "/proc"];
+  const run = real("/run");
+  if (run) args.push("--perms", "0755", "--tmpfs", run);
+  const dns = real("/etc/resolv.conf");
+  for (const f of [...KEEP, ...(dns.startsWith("/run/") ? [dns] : []), "/run/media"]) if (fs.existsSync(f)) args.push("--bind", f, f);
+  args.push("--chdir", p.folder, "--seccomp", "4", "--", "/bin/sh", "-c", KEEPER, "sh", command);
+  return { file: bin, args, open: [own("calls-alone.bpf", filter(true))], keeps: true };
+}
+
 export function wrap(bin, p, command) {
-  const args = ["--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-cgroup-try", ...(p.net ? [] : ["--unshare-net"]), "--die-with-parent", "--cap-drop", "ALL", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"];
+  if (p.all) return whole(bin, p, command);
+  const args = ["--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-cgroup-try", ...(p.net || p.room ? [] : ["--unshare-net"]), "--die-with-parent", "--cap-drop", "ALL", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"];
   const shut = [];
   const empty = (d, perms = "0111") => {
     args.push("--perms", perms, "--tmpfs", d);
@@ -100,5 +122,6 @@ export function wrap(bin, p, command) {
   }
   for (const d of shut) args.push("--remount-ro", d);
   args.push("--chdir", p.folder, "--seccomp", "4", "--", "/bin/sh", "-c", KEEPER, "sh", command);
-  return { file: bin, args, open: [own("calls.bpf", filter())], keeps: true };
+  const [file, ...way] = p.room ? [...p.room, bin] : [bin];
+  return { file, args: [...way, ...args], open: [own("calls.bpf", filter())], keeps: true };
 }

@@ -6,7 +6,7 @@ import { moves, resolve, seek, spread, sent, SEARCH } from "./tools.js";
 import { roots, relOf } from "./roots.js";
 import { isUrl, link } from "./page/tool.js";
 import { spot as place } from "./page/gate.js";
-import { closes } from "./wall/wall.js";
+import { asks, closes } from "./wall/wall.js";
 
 // models put never or ask first in the text too and the card then said it twice
 const lead = {
@@ -246,6 +246,7 @@ export function shut(a) {
 }
 
 // at is the folder a command runs in, and a test runs in a copy of the agent's own
+asks({ says: (agent, key) => hit(agent, { name: "fetch_url", input: { url: `https://${key}` } }) });
 closes((a, at) => {
   const list = forAgent(a).filter((r) => r.kind === "path" && r.how === "never");
   if (!list.length) return [];

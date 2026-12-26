@@ -78,7 +78,7 @@ const wide = (r, t) => (roots(r.data).length > 1 && ["list_files", "search_files
 
 const temp = process.platform === "linux" ? "/tmp" : "the temp folder";
 const unread = process.platform === "win32" ? "the user's keys or browser data" : "the rest of the user's home folder";
-const offline = () => (wall.online() || process.platform === "win32" ? "" : " and has no internet");
+const offline = () => (process.platform === "win32" ? "" : { off: " and has no internet", ask: ", and mun asks the user before it reaches a new site, except for packages and git" }[wall.net()] || "");
 
 function command(r, t) {
   const all = roots(r.data);

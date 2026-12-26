@@ -3,7 +3,7 @@ import * as store from "./store.js";
 import { send, clean } from "./bus.js";
 import { runs } from "./checks.js";
 import { roots, inRepo } from "./roots.js";
-import { up, facts, LOOSE } from "./wall/wall.js";
+import { up, facts, asks, LOOSE } from "./wall/wall.js";
 import { gone } from "./shown.js";
 import { hit } from "./rules.js";
 import { canEdit, isOdd } from "../web/asks.js";
@@ -50,6 +50,11 @@ export function ask(agent, { kind, target, act, repo, reason, detail, test, git,
     send({ op: "request", request: req });
   });
 }
+
+asks({
+  has: (agent, key) => allowed(agent, "web", key),
+  ask: async (agent, target, detail, command, rule) => (await ask(agent, { kind: "web", target, detail, command, rule })).choice !== "deny",
+});
 
 export function answer(id, choice, note, edited) {
   const item = pending.get(id);

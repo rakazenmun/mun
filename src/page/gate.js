@@ -26,7 +26,7 @@ export function spot(url) {
   return { name, port, own, folder: name === FOLDER, key: [80, 443].includes(port) ? show : `${show}:${port}` };
 }
 
-async function reach({ name, port, own }, box) {
+export async function reach({ name, port, own }, box) {
   if (own && box) return box(port);
   if (own) return dial({ host: net.isIP(name) ? name : "localhost", port });
   if (net.isIP(name)) return dial({ host: name, port });

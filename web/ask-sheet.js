@@ -20,13 +20,14 @@ function warnings(r, many) {
     r.test && !many && `${r.race ? "" : "mun asks before each try. "}Allow Always also lets ${esc(r.agent)} run this command itself without asking.`,
     r.kind === "helper" && `The helper uses the same API key and model, so it spends from the same account.${many ? "" : ` Allow Always lets ${esc(r.agent)} make more without asking.`}`,
     r.kind === "path" && !r.rule && !r.missing && !many && `Allow Always covers ${{ list: "looking through this folder, not opening its files", read: "reading this file", delete: "this path and everything inside it" }[r.act] || "changing this file"}, for ${esc(r.agent)} only.`,
+    r.kind === "web" && r.command && !r.rule && !many && `Allow Always lets ${esc(r.agent)} go there with any command.`,
     r.kind === "command" && !r.rule && !r.test && r.act !== "setup" && !many && `Allow Always covers this exact command, for ${esc(r.agent)} only.`,
   ].filter(Boolean).map((t) => `<div class="muted">${t}</div>`).join("");
 }
 
 export function factsHtml(r, change, many) {
   const link = change ? ` <button class="link" data-act="ask-change">Change</button>` : "";
-  return `<dl><dt>${names[r.kind] || "What"}</dt><dd class="mono">${esc(r.target)}${link}</dd>${r.kind === "web" && r.detail ? `<dt>URL</dt>${mono(r.detail)}` : ""}${["mcp", "text"].includes(r.kind) ? `<dt>Input</dt>${mono(r.detail)}` : ""}${r.kind === "open" ? `<dt>Links</dt><dd class="mono">${r.detail.split("\n").map(esc).join("<br>")}</dd>` : ""}${r.test || r.act === "setup" ? "" : `<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd>`}${r.rule ? `<dt>Your rule</dt><dd>Ask first: ${ruleText(r.rule)}</dd>` : ""}${r.command ? `<dt>Command</dt>${mono(r.command)}` : ""}${many ? "" : `<dt>Agent</dt><dd>${esc(r.agent)}${r.race ? ", in the race" : ""}</dd>`}</dl>
+  return `<dl><dt>${names[r.kind] || "What"}</dt><dd class="mono">${esc(r.target)}${link}</dd>${r.kind === "web" && r.detail && r.detail !== `https://${r.target}` ? `<dt>URL</dt>${mono(r.detail)}` : ""}${["mcp", "text"].includes(r.kind) ? `<dt>Input</dt>${mono(r.detail)}` : ""}${r.kind === "open" ? `<dt>Links</dt><dd class="mono">${r.detail.split("\n").map(esc).join("<br>")}</dd>` : ""}${r.test || r.act === "setup" ? "" : `<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd>`}${r.rule ? `<dt>Your rule</dt><dd>Ask first: ${ruleText(r.rule)}</dd>` : ""}${r.command ? `<dt>Command</dt>${mono(r.command)}` : ""}${many ? "" : `<dt>Agent</dt><dd>${esc(r.agent)}${r.race ? ", in the race" : ""}</dd>`}</dl>
   ${warnings(r, many)}`;
 }
 

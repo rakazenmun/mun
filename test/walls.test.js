@@ -629,7 +629,7 @@ test("no internet means no internet, and one command can get it", { skip: on.ski
     const local = agent(node(`require("http").createServer((q,r)=>r.end("own server")).listen(0,"127.0.0.1",function(){fetch("http://127.0.0.1:"+this.address().port).then(r=>r.text()).then(t=>{console.log(t);process.exit()})})`));
     assert.match(await run(local, "node x.cjs"), /own server/);
   } finally {
-    await wall.change({ wallNet: true });
+    await wall.change({ wallNet: "ask" });
   }
 });
 
@@ -653,7 +653,7 @@ test("an Always given behind the wall asks again when the wall is off", on, asyn
   const broker = await import("../src/broker.js");
   const a = agent();
   const first = broker.ask(a, { kind: "command", target: "echo hi" });
-  assert.deepEqual(broker.list()[0].walled, { net: true, ...(win && { home: true }) });
+  assert.deepEqual(broker.list()[0].walled, { net: win ? "any" : "ask", ...(win && { home: true }) });
   broker.answer(broker.list()[0].id, "always");
   await first;
   assert.ok(broker.allowed(a, "command", "echo hi"));

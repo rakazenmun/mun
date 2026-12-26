@@ -351,7 +351,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       if (b.editor !== undefined) return store.setSettings({ editor: String(b.editor || "") });
       if (b.askReads !== undefined) return store.setSettings({ askReads: b.askReads === true });
       if (b.boxNet !== undefined) return store.setSettings({ boxNet: b.boxNet === true });
-      if (b.wallNet !== undefined) return wall.change({ wallNet: b.wallNet === true });
+      if (b.wallNet !== undefined) return wall.change({ wallNet: { any: true, true: true, off: false, false: false }[b.wallNet] ?? "ask" });
       if (b.walls !== undefined) return wall.change({ walls: b.walls === true });
       if (b.boxes !== undefined) {
         const s = store.setSettings({ boxes: b.boxes === true, boxMemory: Math.min(16, Math.max(0.25, Number(b.boxMemory) || 1)) });

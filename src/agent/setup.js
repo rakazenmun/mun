@@ -77,7 +77,7 @@ async function go(r, place, signal) {
     }
     if (signal.aborted) return end("cut", "failed", "stopped", "");
     const before = at.git && new Set((await git.made(folder)).map(([p]) => p).filter((p) => !place.made?.some(([m]) => m === p)));
-    if (!inside) await wall.ready();
+    if (!inside) await wall.online();
     const w = !inside && !loose && wall.up(r.data) ? wall.setup(at, folder, command) : null;
     const said = await (inside ? box.run(at, command, { signal, timeout: LONGEST }) : run(command, folder, signal, full || "user", id, LONGEST, id, w));
     // git would run what a planted .git/commondir points to

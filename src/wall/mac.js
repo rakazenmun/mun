@@ -36,9 +36,10 @@ function profile(p) {
   add("(allow pseudo-tty)", '(allow file-read* file-write* file-ioctl (literal "/dev/ptmx"))', '(deny file-read* file-write* file-ioctl (regex #"^/dev/ttys"))', '(allow file-read* file-write* file-ioctl (require-all (regex #"^/dev/ttys[0-9]+") (extension "com.apple.sandbox.pty")))');
   add(`(allow file-write* ${sub("/private/tmp")} ${sub("/private/var/tmp")})`, '(deny file-read* file-write* (regex #"^/private/(var/)?tmp/(tmux-|com\\.apple\\.|ssh-)"))');
 
-  add(`(allow file-read-metadata ${[...new Set([...p.read, ...p.write].flatMap((d) => ups(d, "/")))].map(lit).join(" ")})`);
+  if (p.all) add("(allow file-read* file-write* file-ioctl)");
+  else add(`(allow file-read-metadata ${[...new Set([...p.read, ...p.write].flatMap((d) => ups(d, "/")))].map(lit).join(" ")})`);
 
-  const all = [...p.read.map((d) => [d, "read"]), ...p.write.map((d) => [d, "write"]), ...p.lock.map((d) => [d, "lock"]), ...p.deny.map((d) => [d, "no"])].sort((a, b) => a[0].length - b[0].length);
+  const all = p.all ? [] : [...p.read.map((d) => [d, "read"]), ...p.write.map((d) => [d, "write"]), ...p.lock.map((d) => [d, "lock"]), ...p.deny.map((d) => [d, "no"])].sort((a, b) => a[0].length - b[0].length);
   for (const [d, how] of all) add({ read: `(allow file-read* ${sub(d)})`, write: `(allow file-read* file-write* ${sub(d)})`, lock: `(deny file-write* ${sub(d)})`, no: `(deny file-read* file-write* ${sub(d)})` }[how]);
   for (const d of p.gits.map((g) => path.join(g, "commondir"))) add(`(deny file-write* ${lit(d)})`);
   const still = new Set([...p.write.filter(isDir), ...p.gits, ...[...p.lock, ...p.deny].flatMap((d) => p.write.filter((w) => w !== d && within(w, d)).flatMap((w) => ups(d, path.dirname(w))))]);
@@ -46,7 +47,8 @@ function profile(p) {
 
   add("(allow system-socket)");
   for (const d of p.write) add(`(allow network-bind network-inbound (local unix-socket ${sub(d)}))`, `(allow network-outbound (remote unix-socket ${sub(d)}))`);
-  add('(allow network-bind network-inbound (local ip "*:*"))', '(allow network-outbound (remote ip "localhost:*"))');
+  add('(allow network-bind network-inbound (local ip "*:*"))', ...(p.alone ? [] : ['(allow network-outbound (remote ip "localhost:*"))']));
+  if (p.sites) add(`(deny network-outbound ${p.sites.map((n) => `(remote ip "localhost:${n}")`).join(" ")})`);
   if (p.net) add('(allow network-outbound (remote ip "*:*"))', '(allow network-outbound (literal "/private/var/run/mDNSResponder"))');
   return say.join("\n");
 }

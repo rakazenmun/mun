@@ -139,7 +139,7 @@ document.addEventListener("change", async (ev) => {
     $("[data-loose]", sheet).hidden = ev.target.checked;
   }
   if (ev.target.matches("[data-wall]")) {
-    Object.assign(app.settings, await api("PATCH", "/api/settings", { [ev.target.dataset.wall]: ev.target.checked }));
+    Object.assign(app.settings, await api("PATCH", "/api/settings", { [ev.target.dataset.wall]: ev.target.type === "checkbox" ? ev.target.checked : ev.target.value }));
     return;
   }
   if (ev.target.matches("[data-askreads]")) {

@@ -503,7 +503,12 @@ function flush() {
 }
 
 flush();
-process.on("exit", flush);
+const leaving = [];
+export const atExit = (go) => leaving.push(go);
+process.on("exit", () => {
+  flush();
+  for (const go of leaving) go();
+});
 
 // tasks
 export function listTasks() {

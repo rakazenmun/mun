@@ -841,10 +841,19 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w =
     for (const s of [child.stdout, child.stderr]) s.setEncoding("utf8").on("data", add);
     let late = false;
     let over = false;
-    const timer = setTimeout(() => {
+    const ring = () => {
       late = true;
       kill();
-    }, most);
+    };
+    let timer = setTimeout(ring, most);
+    let spent = 0;
+    let since = Date.now();
+    if (w?.who) w.who.hold = (on) => {
+      if (on) spent += Date.now() - since;
+      else since = Date.now();
+      clearTimeout(timer);
+      if (!on && !over) timer = setTimeout(ring, Math.max(5000, most - spent));
+    };
     signal.addEventListener("abort", kill, { once: true });
     child.on("error", (e) => add(`\n${e.message}`));
     const end = (code, held) => {
@@ -872,22 +881,29 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w =
   });
 }
 
-async function walled(agent, { command, reason }, ctx, sweep) {
+async function walled(agent, { command, reason, saw }, ctx, sweep) {
   const { folder } = agent;
-  await wall.ready();
+  await wall.online();
   if (!wall.up(agent) || allowed(agent, "command", command, wall.LOOSE)) return run(command, folder, ctx.signal, agent.full, agent.id);
   const more = [];
   const tidy = [];
   let net;
   let said = "";
+  let who;
   try {
     for (let tries = 0; ; tries++) {
-      const w = wall.build(agent, folder, command, { more, net, list: paths.get(agent.id) });
+      const w = wall.build(agent, folder, command, { more, net, saw, list: paths.get(agent.id) });
+      who = w.who;
+      if (who) Object.assign(who, { late: false, no: new Map(), ask: (key, url, rule) => site(ctx, agent, key, url, rule, reason, command) });
       said = await run(command, folder, ctx.signal, false, agent.id, LONGEST, agent.id, w);
-      const out = said + sweep();
+      const open = who ? await Promise.all(who.waits.values()) : [];
+      if ((who?.late || open.some(Boolean)) && tries < 4 && !ctx.signal.aborted && !/^exit code 0\n/.test(said)) continue;
+      const no = who && [...who.no.keys()];
+      const out = said + sweep() + (no?.length ? `\n[mun] The user said no to ${no.join(", ")}, so leave ${no.length > 1 ? "them" : "it"} alone.` : "");
       const stop = wall.stopped(said, w.p);
       if (!stop || ctx.signal.aborted) return out;
       const line = wall.told(stop);
+      if (no?.length && stop.kind === "net") return out;
       if (stop.kind === "note" || tries > 3 || (stop.act !== "write" && /^exit code 0\n/.test(said))) return `${out}\n[mun] ${line}`;
       const res = await ctx.ask({ ...wall.asking(stop, command), repo: agent.spot, reason }).catch((err) => err.message);
       if (res !== "allow") return `${out}\n[mun] ${line} ${res === "deny" ? "The user said no, so leave it alone." : res}`;
@@ -899,8 +915,14 @@ async function walled(agent, { command, reason }, ctx, sweep) {
       }
     }
   } finally {
+    if (who) wall.again(who);
     for (const fn of tidy) fn(said);
   }
+}
+
+async function site(ctx, agent, target, detail, rule, reason, command) {
+  if (rule) ctx.rule = rule.text;
+  return (await ctx.ask({ kind: "web", target, detail, repo: agent.spot, reason, command })) === "allow";
 }
 
 // a server the agent left running could swap a file for a link after the check
@@ -1247,7 +1269,7 @@ export async function runTool(agent, name, input, ctx) {
     let output;
     let files;
     try {
-      output = inBox ? (await box.run(at, command, { signal: ctx.signal })) + sweepAll() : quick ? await peek(at, quick, ctx) : agent.full ? await run(command, at.folder, ctx.signal, true, agent.id) : await walled(at, { ...input, command }, ctx, sweepAll);
+      output = inBox ? (await box.run(at, command, { signal: ctx.signal })) + sweepAll() : quick ? await peek(at, quick, ctx) : agent.full ? await run(command, at.folder, ctx.signal, true, agent.id) : await walled(at, { ...input, command, saw: true }, ctx, sweepAll);
     } finally {
       files = await done(label);
       over(files);
