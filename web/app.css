@@ -121,7 +121,7 @@ code, .mono { font-family: var(--mono); font-size: calc(12.5px * var(--text)); }
 .req-pill { margin-top: 10px; border: 0; background: var(--orange); color: #1d1d1f; border-radius: calc(9px * var(--round)); padding: 9px 12px; font-weight: 600; text-align: left; cursor: pointer; }
 
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink3); flex: none; }
-.dot.working, .dot.testing { background: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 25%, transparent); }
+.dot.working, .dot.testing, .dot.checking { background: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 25%, transparent); }
 .dot.waiting { background: var(--orange); }
 .dot.error { background: var(--red); }
 .dot.paused { background: var(--blue); }
@@ -154,7 +154,7 @@ main { overflow-y: auto; height: 100vh; }
 #live-pill { display: inline-flex; flex: none; }
 .caret { font-size: calc(10px * var(--text)); margin-left: 2px; opacity: 0.7; }
 .pill { font-size: calc(12px * var(--text)); font-weight: 500; display: inline-flex; align-items: center; gap: 6px; color: var(--ink2); }
-.pill.working, .pill.testing { color: var(--green-ink); }
+.pill.working, .pill.testing, .pill.checking { color: var(--green-ink); }
 .pill.waiting { color: var(--orange-ink); }
 .pill.error { color: var(--red-ink); }
 .pill.paused { color: var(--blue-ink); }
@@ -282,10 +282,13 @@ main { overflow-y: auto; height: 100vh; }
 .goal-files { margin-top: 6px; font-size: calc(12.5px * var(--text)); }
 .goal-files .cf { cursor: default; padding: 2px 0; }
 .goal-files .warn, .lane-test .warn { color: var(--orange-ink); }
+.goal-problem { margin-top: 8px; font-size: calc(12.5px * var(--text)); }
+.goal-problem .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .goal-note { font-size: calc(12px * var(--text)); color: var(--ink2); margin: 4px 6px 0; }
 .mine .goal-note { text-align: right; }
 .goal-cmd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .goal-state { margin-top: 4px; font-size: calc(12.5px * var(--text)); color: var(--ink2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.goal-cmd + .goal-cmd { margin-top: 2px; }
 .goal-state.pass { color: var(--green-ink); }
 .goal-state.stop, .goal-state.hold { color: var(--red-ink); }
 .goal-state.ask { color: var(--orange-ink); }
@@ -562,6 +565,10 @@ pre.peek { max-height: 60vh; overflow: auto; white-space: pre-wrap; font-size: c
 .until { flex-basis: 100%; min-width: 0; margin: 0; border: 0; padding: 4px 6px 0; animation: rise calc(0.16s * var(--speed)) ease-out; }
 .until-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; color: var(--ink2); }
 .sheet .until-line input, .until-line input { width: auto; min-width: 0; border: 0; background: var(--fill); color: var(--ink); border-radius: calc(8px * var(--round)); padding: 5px 9px; font-size: calc(13px * var(--text)); }
+.sheet .check-by { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--ink2); }
+.sheet .check-by select, .sheet .check-by input[name="checkModel"] { flex: 1 1 160px; width: auto; min-width: 0; }
+.sheet .check-by input[name="checkRounds"] { width: 64px; margin: 0 8px; }
+.sheet .check-by.off > :not(select) { display: none; }
 .until-line input[name="command"] { flex: 0 1 280px; font-family: var(--mono); }
 .until-line input[name="tries"] { flex: none; width: 58px; }
 .until-line input:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; }

@@ -11,6 +11,7 @@ export function agentSheet(keyId, edit, tpl) {
   const from = tpl || edit;
   const last = here("agents").at(-1)?.keyId;
   const key = app.keys.find((k) => k.id === (from?.keyId || keyId || last)) || cloud()[0] || app.keys[0];
+  const check = from?.check || (from?.checkKey ? { keyId: from.checkKey, model: from.checkModel, rounds: from.checkRounds } : null);
   const free = tpl && !here("agents").some((a) => a.name.toLowerCase() === tpl.name.toLowerCase()) ? tpl.name : "";
   openSheet(`<h2>${edit ? "Edit Agent" : "New Agent"}</h2><p>${edit ? "Changes apply from its next step." : "It gets its own folder and asks you before going outside it."}</p>
   <form data-form="${edit ? "edit" : "agent"}">${edit ? `<input type="hidden" name="id" value="${edit.id}">` : ""}
@@ -40,6 +41,8 @@ export function agentSheet(keyId, edit, tpl) {
     ${app.mcp.length ? `<label>MCP servers</label><div class="checks">${app.mcp.map((s) => `<label class="check"><input type="checkbox" name="mcp" value="${s.id}" ${from?.mcp?.includes(s.id) ? "checked" : ""}>${esc(s.name)}</label>`).join("")}</div>` : ""}
     <label class="check"><input type="checkbox" name="plan" ${from?.plan ? "checked" : ""}>Plan first</label>
     <div class="hint">Before it changes anything, it shows you its plan and waits for your OK.</div>
+    <label>Checked by</label><div class="check-by"><select name="checkKey" aria-label="Key for the check"><option value="">Nobody</option>${app.keys.map((k) => `<option value="${k.id}" ${k.id === check?.keyId ? "selected" : ""}>${keyName(k)}</option>`).join("")}</select><input name="checkModel" list="check-models" aria-label="Model for the check" autocomplete="off" value="${esc(check?.model || "")}" placeholder="Pick or type a model"><datalist id="check-models"></datalist><span>Up to<input name="checkRounds" type="number" aria-label="Rounds" min="1" max="5" value="${esc(check?.rounds || 2)}">rounds</span></div>
+    <div class="hint">When this agent says it's done, another model reads the lines it changed and sends back what's wrong. It sees your message and those lines, also when it's from another company. It can't change files or allow anything. Each round is one extra call.</div>
     <label class="check danger"><input type="checkbox" name="full" ${from?.full ? "checked" : ""}>Full access</label>
     <div class="hint danger">It runs any command and reaches any file or site on this computer without asking. Only turn this on for an agent you trust.</div>
     </details>
@@ -51,6 +54,7 @@ export function agentSheet(keyId, edit, tpl) {
   paintExtra();
   appNote(key.id);
   loadModels(key.id);
+  checkModels();
   loadScores().catch(() => {});
 }
 
@@ -66,6 +70,7 @@ export function paintExtra() {
   if (f.screen.checked) on.push("Screen");
   if ($('input[name="mcp"]:checked', sheet)) on.push("MCP servers");
   if (f.plan.checked) on.push("Plan first");
+  if (f.checkKey.value) on.push("Checked");
   box.innerHTML = [...on.map(esc), ...(f.full.checked ? [`<b class="red">Full access</b>`] : [])].join(", ");
 }
 
@@ -103,6 +108,21 @@ export async function loadModels(keyId) {
     input.placeholder = "Type a model name";
     showErr(`Couldn't load models: ${err.message}`);
   }
+}
+
+export async function checkModels() {
+  const { checkKey, checkModel, checkRounds } = $("form", sheet).elements;
+  const list = $("#check-models", sheet);
+  const id = checkKey.value;
+  for (const el of [checkModel, checkRounds]) el.disabled = !id;
+  checkModel.required = !!id;
+  $(".check-by", sheet).classList.toggle("off", !id);
+  list.innerHTML = "";
+  if (!id) return;
+  const { models = [], best } = await api("GET", `/api/keys/${id}/models`).catch(() => ({}));
+  if (!list.isConnected || checkKey.value !== id) return;
+  list.innerHTML = models.map((m) => `<option value="${esc(m)}">`).join("");
+  if (best && !checkModel.value) checkModel.value = best;
 }
 
 document.addEventListener("input", paintExtra);

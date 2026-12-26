@@ -1,5 +1,5 @@
 import { shade, md as mark } from "./md.js";
-import { testOn } from "./goal.js";
+import { checkOn, testOn } from "./goal.js";
 import { app, goalOf, here, names, token } from "./state.js";
 
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -60,14 +60,14 @@ export const day = (at) => new Date(at).toLocaleDateString("sv");
 export const ago = (at) => `<span data-at="${at}">${since(at)}</span>`;
 
 // agents
-export const words = { idle: "Idle", working: "Working", waiting: "Waiting on you", paused: "Paused", error: "Error", limit: "Waiting", budget: "Over budget", testing: "Testing" };
+export const words = { idle: "Idle", working: "Working", waiting: "Waiting on you", paused: "Paused", error: "Error", limit: "Waiting", budget: "Over budget", testing: "Testing", checking: "Being checked" };
 export const thinks = { off: "Off", low: "Low", medium: "Medium", high: "High" };
-export const doing = (a) => (a.status !== "idle" ? a.status : testOn(goalOf(a.id)) ? "testing" : goalOf(a.id)?.state === "ask" ? "waiting" : a.status);
+export const doing = (a) => (a.status !== "idle" ? a.status : checkOn(goalOf(a.id)) ? "checking" : testOn(goalOf(a.id)) ? "testing" : goalOf(a.id)?.state === "ask" ? "waiting" : a.status);
 export const pill = (s, until) => `<span class="pill ${s}"><span class="dot ${s}"></span>${words[s] || s}${s === "limit" && until ? ` · ${left(until)}` : ""}</span>`;
 
 export function controls(a, small) {
   const now = doing(a);
-  const busy = ["working", "waiting", "paused", "testing"].includes(now) || a.paused;
+  const busy = ["working", "waiting", "paused", "testing", "checking"].includes(now) || a.paused;
   const cls = small ? "btn small" : "btn";
   if (a.status === "limit") return `<button class="${cls}" data-act="stop" data-id="${a.id}" ${aria(`Stop Waiting ${a.name}`)}>Stop Waiting</button>`;
   if (!busy) return "";
@@ -75,7 +75,7 @@ export function controls(a, small) {
 }
 
 export function allControls(list) {
-  const busy = list.filter((a) => ["working", "waiting", "paused", "limit", "testing"].includes(doing(a)) || a.paused);
+  const busy = list.filter((a) => ["working", "waiting", "paused", "limit", "testing", "checking"].includes(doing(a)) || a.paused);
   if (!busy.length) return "";
   const paused = busy.every((a) => a.paused);
   return `<button class="btn" data-act="all" data-do="${paused ? "resume" : "pause"}">${paused ? "Resume All" : "Pause All"}</button><button class="btn" data-act="all" data-do="stop">Stop All</button>`;

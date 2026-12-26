@@ -12,7 +12,7 @@ import { showLog } from "../pages/log.js";
 import { showRun } from "../pages/replay.js";
 import { sharePreview, gifPreview } from "../sheets/share.js";
 import { loadOllama } from "../pages/local.js";
-import { agentSheet, appNote, loadModels } from "../sheets/agent.js";
+import { agentSheet, appNote, checkModels, loadModels } from "../sheets/agent.js";
 import { teamModel, showNeeds, teamSheet } from "../sheets/team.js";
 import { routerModels } from "../pages/settings.js";
 
@@ -62,6 +62,10 @@ document.addEventListener("change", (ev) => {
     const tick = $('[name="open"]', ev.target.closest(".rule-card"));
     if (tick) tick.parentElement.hidden = !!ev.target.value;
     return;
+  }
+  if (ev.target.name === "checkKey") {
+    ev.target.form.elements.checkModel.value = "";
+    return checkModels();
   }
   if (ev.target.name === "tpl") return agentSheet(null, null, app.templates.find((t) => t.id === ev.target.value));
   if (ev.target.name === "keyId" && ev.target.form?.dataset.form === "router") return routerModels(ev.target.value);

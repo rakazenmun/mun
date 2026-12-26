@@ -28,7 +28,7 @@ const parts = {
   think: ["Thinking", "Lower Thinking in this agent's settings to cut this."],
   reply: ["Reply and tool calls", "What the agent writes and the tools it calls."],
 };
-const kinds = { step: "Step", router: "Router", summary: "Summary" };
+const kinds = { step: "Step", router: "Router", summary: "Summary", check: "Check" };
 
 function callBar(p) {
   const all = Object.values(p).reduce((a, b) => a + b, 0) || 1;

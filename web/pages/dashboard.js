@@ -59,7 +59,7 @@ function dashStats() {
   const tokens = list.reduce((n, a) => n + (a.spent ? a.spent.input + a.spent.output : 0), 0);
   const tile = (n, label) => `<div class="stat"><b>${n}</b><span>${label}</span></div>`;
   return [
-    tile(`${list.filter((a) => ["working", "testing"].includes(doing(a))).length} of ${list.length}`, "Agents working"),
+    tile(`${list.filter((a) => ["working", "testing", "checking"].includes(doing(a))).length} of ${list.length}`, "Agents working"),
     tile(list.filter((a) => ["idle", "paused"].includes(doing(a)) || a.paused).length, "Idle or paused"),
     tile(total(list), `Spent · ${kilo(tokens)} tokens`),
     app.settings.boxes ? tile(gbs(b.used || 0), `RAM in ${b.boxes?.length || 0} box${b.boxes?.length === 1 ? "" : "es"}${b.vm ? ` · Linux VM ${gbs(b.vm)}` : ""}`) : tile("Off", "Boxes"),

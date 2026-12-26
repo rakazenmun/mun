@@ -30,7 +30,7 @@ export const offersHere = () => (app.find ? [] : app.offers.filter((o) => here("
 
 function busyHtml() {
   const list = here("agents").filter((a) => !a.race);
-  const names = (on) => list.filter((a) => doing(a) === on || (on === "working" && doing(a) === "testing")).map((a) => `<a href="#/agent/${a.id}">${esc(a.name)}</a>`);
+  const names = (on) => list.filter((a) => doing(a) === on || (on === "working" && ["testing", "checking"].includes(doing(a)))).map((a) => `<a href="#/agent/${a.id}">${esc(a.name)}</a>`);
   const and = (all) => (all.length > 2 ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all.join(" and "));
   const is = (all) => `${and(all)} ${all.length === 1 ? "is" : "are"}`;
   const [work, wait] = [names("working"), names("waiting")];

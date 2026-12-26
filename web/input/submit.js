@@ -28,6 +28,7 @@ document.addEventListener("submit", async (ev) => {
   if (form.elements.plan) data.plan = form.elements.plan.checked;
   if (form.dataset.form === "agent" || form.dataset.form === "edit") data.mcp = [...form.querySelectorAll('input[name="mcp"]:checked')].map((i) => i.value);
   if (form.elements.lead) data.lead = form.elements.lead.checked;
+  if (form.elements.checkKey) data.check = data.checkKey ? { keyId: data.checkKey, model: data.checkModel, rounds: data.checkRounds } : null;
   // a slow save closed whatever the user had opened since
   const shut = () => form.isConnected && closeSheet();
   let back = null;

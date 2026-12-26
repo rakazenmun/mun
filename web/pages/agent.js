@@ -25,7 +25,7 @@ export function livePage(id) {
       <div class="feed" id="feed"><div class="ev-note">Loading…</div></div>
       <div class="panel">
         ${a.screen && app.settings.boxes ? `<div class="box"><h3 aria-level="2">Screen<span class="screen-tools"><button class="btn small" data-act="full">Fullscreen</button><span class="screen-ctl">${screenCtl(a)}</span></span></h3><div class="screen ${a.held ? "held" : ""} ${shown(a) ? "on" : ""}" tabindex="0" role="group" ${aria(`${a.name}'s screen`)} data-id="${a.id}"><img alt="" src="/api/agents/${a.id}/screen?token=${token}"><div class="screen-state">${screenState(a)}</div><span class="screen-live">Live</span><div class="screen-bar"><span class="screen-ctl">${screenCtl(a)}</span><button class="btn small" data-act="unfull">Exit Fullscreen</button></div></div><div class="muted" id="screen-note">${screenNote(a)}</div></div>` : ""}
-        <div class="box" id="goal" ${goalOf(a.id) ? "" : "hidden"}>${goalPart(a.id)}</div>
+        <div class="box" id="goal" ${goalPart(a.id) ? "" : "hidden"}>${goalPart(a.id)}</div>
         <div class="box"><h3 aria-level="2">Setup<button class="link" data-act="edit-agent" aria-label="Edit setup">Edit</button></h3><div>${a.role ? esc(a.role) : `<span class="muted">No role yet</span>`}</div></div>
         <div class="box"><h3 aria-level="2">Cost<span class="muted">Thinking: ${thinks[a.think] || "Medium"}</span></h3><div id="spend"><span class="muted">Loading…</span></div></div>
         <div class="box"><h3 aria-level="2">Folder${window.mun?.show ? `<button class="link" data-act="show" aria-label="Show folder">Show</button>` : ""}</h3><div class="muted mono path" title="${esc(a.folder)}">${esc(short(a.folder))}</div><div class="files" id="files" style="margin-top:8px"></div></div>
@@ -89,7 +89,8 @@ export function notesHtml(notes) {
 }
 
 // test
-const goalPart = (id) => (goalOf(id) ? `<h3 aria-level="2">Test</h3>${goalBox(goalOf(id), span)}` : "");
+const shows = (g) => g && (g.command || g.round || g.state === "check" || g.state === "stop");
+const goalPart = (id) => (shows(goalOf(id)) ? `<h3 aria-level="2">${goalOf(id).command ? "Test" : "Check"}</h3>${goalBox(goalOf(id), span)}` : "");
 
 export function untilRow(on) {
   const row = document.getElementById("until");
@@ -103,8 +104,8 @@ export function paintGoal(g) {
   if (!a) return;
   if (app.live?.id === a.id) {
     const box = document.getElementById("goal");
-    box.hidden = false;
     box.innerHTML = goalPart(a.id);
+    box.hidden = !box.innerHTML;
     document.getElementById("live-pill").innerHTML = pill(doing(a), a.until);
     $(`[data-ctl="${a.id}"]`, main).innerHTML = controls(a);
   }
