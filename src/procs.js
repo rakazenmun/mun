@@ -2,15 +2,26 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 
-if (process.platform === "win32") process.env.NoDefaultCurrentDirectoryInExePath = "1";
+const win = process.platform === "win32";
+if (win) process.env.NoDefaultCurrentDirectoryInExePath = "1";
 
 // a pid can be reused so mun checks the start time before it kills one it left behind
 export function startedAt(pid) {
   try {
-    if (process.platform === "win32") return Date.parse(execFileSync("powershell.exe", ["-NoProfile", "-Command", `(Get-Process -Id ${Number(pid)}).StartTime.ToUniversalTime().ToString('o')`], { windowsHide: true, timeout: 10000, stdio: ["ignore", "pipe", "ignore"] }).toString().trim());
+    if (win) return Date.parse(execFileSync("powershell.exe", ["-NoProfile", "-Command", `[Diagnostics.Process]::GetProcessById(${Number(pid)}).StartTime.ToUniversalTime().ToString('o')`], { windowsHide: true, timeout: 10000, stdio: ["ignore", "pipe", "ignore"] }).toString().trim());
     return Date.parse(execFileSync("ps", ["-o", "lstart=", "-p", String(Number(pid))], { env: { ...process.env, LC_ALL: "C" }, timeout: 10000, stdio: ["ignore", "pipe", "ignore"] }).toString().trim());
   } catch {
     return NaN;
+  }
+}
+
+export function kids(pid, from, to) {
+  if (!win) return [];
+  try {
+    const rows = execFileSync("powershell.exe", ["-NoProfile", "-Command", `([wmisearcher]'SELECT ProcessId, CreationDate FROM Win32_Process WHERE ParentProcessId = ${Number(pid)}').Get() | ForEach-Object { "$($_.ProcessId) $([Management.ManagementDateTimeConverter]::ToDateTime($_.CreationDate).ToUniversalTime().ToString('o'))" }`], { windowsHide: true, timeout: 10000, stdio: ["ignore", "pipe", "ignore"] }).toString().trim().split(/\r?\n/);
+    return rows.map((l) => l.split(" ")).filter(([, at]) => Date.parse(at) >= from && Date.parse(at) <= to).map(([id]) => Number(id));
+  } catch {
+    return [];
   }
 }
 

@@ -578,9 +578,8 @@ test("a server left running answers the next command and ends with its agent", o
   assert.match(await run(a, win ? "start /b node s.cjs & ping -n 2 127.0.0.1 >nul" : "node s.cjs & sleep 1"), /still running/);
   fs.writeFileSync(path.join(a.folder, "x.cjs"), `fetch("http://127.0.0.1:"+require("fs").readFileSync("port","utf8")).then(r=>r.text()).then(console.log,e=>console.log(e.message))`);
   assert.match(await run(a, "node x.cjs"), /hello/);
-  if (win) return void execFileSync("powershell", ["-NoProfile", "-Command", "Get-NetTCPConnection -LocalPort (Get-Content port) -State Listen | % { taskkill /f /pid $_.OwningProcess }"], { cwd: a.folder });
   endLeft(a.id);
-  await new Promise((r) => setTimeout(r, 500));
+  await new Promise((r) => setTimeout(r, win ? 1500 : 500));
   await assert.rejects(fetch(`http://127.0.0.1:${fs.readFileSync(path.join(a.folder, "port"), "utf8")}`));
 });
 

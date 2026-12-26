@@ -222,6 +222,7 @@ static class Wall {
     start.Desktop = Room();
     Proc made;
     Check(CreateProcessAsUserW(held, null, new StringBuilder(line), IntPtr.Zero, IntPtr.Zero, true, UNICODE_ENV, IntPtr.Zero, cwd, ref start, out made), "start");
+    File.WriteAllText(file + ".pid", made.Pid.ToString());
     uint code = Wait(made.Process);
 
     use.Close();

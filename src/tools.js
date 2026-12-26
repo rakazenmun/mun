@@ -3,7 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import { isUtf8 } from "node:buffer";
 import { spawn, execFileSync } from "node:child_process";
-import { same } from "./procs.js";
+import { kids, same } from "./procs.js";
 import { track, trackAll, watch } from "./undo.js";
 import * as box from "./box.js";
 import * as docs from "./docs.js";
@@ -679,17 +679,33 @@ async function search(spots, query, { signal, shut }) {
 const jobs = new Map();
 const boot = Math.round(Date.now() / 1000 - os.uptime());
 const LONGEST = Number(process.env.MUN_COMMAND_LIMIT) || 120000;
+const win = process.platform === "win32";
+const SEEN = 5000;
+let pulse = null;
+
+const keepJobs = () => save("commands.json", [...jobs.values()]);
 
 function note(child, on) {
-  if (on) jobs.set(child.pid, { pid: child.pid, at: Date.now(), ...on });
+  if (on) jobs.set(child.pid, { pid: child.pid, at: Date.now(), ...on, ...(win && { seen: Date.now() }) });
   else jobs.delete(child.pid);
-  for (const j of jobs.values()) if (j.left && !alive(j.pid)) jobs.delete(j.pid);
-  save("commands.json", [...jobs.values()]);
+  for (const j of jobs.values()) if (j.left && !win && !alive(j.pid)) jobs.delete(j.pid);
+  keepJobs();
+  if (win) pulse ||= setInterval(beat, SEEN).unref();
 }
+
+function beat() {
+  const on = [...jobs.values()].filter((j) => !j.left);
+  for (const j of on) j.seen = Date.now();
+  if (on.length) return keepJobs();
+  clearInterval(pulse);
+  pulse = null;
+}
+
+const endOrphans = (j) => kids(j.shell || j.pid, j.at - 3000, (j.seen || j.at) + SEEN + 1000).forEach(killGroup);
 
 function killGroup(pid) {
   try {
-    if (process.platform === "win32") spawn("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true }).on("error", () => {});
+    if (win) spawn("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true }).on("error", () => {});
     else process.kill(-pid, "SIGKILL");
   } catch {}
 }
@@ -709,8 +725,8 @@ export function sweep() {
   for (const j of left) {
     try {
       // the shell of a background command is gone so its start time can't be checked, but its group number isn't reused while it runs
-      if (!(j.left && Math.abs(j.boot - boot) < 5) && !same(j.pid, j.at)) continue;
-      if (process.platform === "win32") execFileSync("taskkill", ["/pid", String(j.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+      if (!(j.left && !win && Math.abs(j.boot - boot) < 5) && !same(j.pid, j.at)) endOrphans(j);
+      else if (win) execFileSync("taskkill", ["/pid", String(j.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
       else process.kill(-j.pid, "SIGKILL");
     } catch {}
   }
@@ -722,10 +738,11 @@ export function endLeft(id) {
   const left = [...jobs.values()].filter((j) => j.left && (!id || j.id === id));
   if (!left.length) return;
   for (const j of left) {
-    killGroup(j.pid);
+    if (win) endOrphans(j);
+    else killGroup(j.pid);
     jobs.delete(j.pid);
   }
-  save("commands.json", [...jobs.values()]);
+  keepJobs();
 }
 
 process.on("exit", () => endLeft());
@@ -742,7 +759,7 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w =
     const user = full === "user";
     let env = { ...(by && !user && { ...caches(cacheOf(by), cwd), ...rust() }), PATH: paths.get(by) || process.env.PATH, HOME: cwd, LANG: process.env.LANG || "en_US.UTF-8", TERM: "dumb" };
     // windows powershell takes about 20s to start without psmodulepath and its list of commands
-    if (process.platform === "win32") {
+    if (win) {
       for (const k of folders) env[k] = process.env[k];
       env.PSModuleAnalysisCachePath = process.env.PSModuleAnalysisCachePath || `${process.env.LOCALAPPDATA}\\Microsoft\\Windows\\PowerShell\\ModuleAnalysisCache`;
       if (by) env.APPDATA = path.join(cacheOf(by), "roaming");
@@ -750,7 +767,6 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w =
     // husky would switch on hooks in the config your own copy shares
     if (user) Object.assign(env, likeYours(), { HUSKY: "0" });
     else if (full) env = { ...process.env, TERM: "dumb" };
-    const win = process.platform === "win32";
     if (win) env.NoDefaultCurrentDirectoryInExePath = "1";
     if (command.env) env = { ...command.env };
     if (w) Object.assign(env, w.env);
@@ -777,9 +793,12 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w =
       over = true;
       clearTimeout(timer);
       signal.removeEventListener("abort", kill);
-      if (!id) kill();
+      if (!id && win && held) endOrphans(jobs.get(child.pid));
+      else if (!id) kill();
       const left = id && held && !signal.aborted && !late;
-      if (child.pid) note(child, left && !win && alive(child.pid) && { left: true, boot, id });
+      const shell = w?.shell && Number(fs.existsSync(w.shell) && fs.readFileSync(w.shell, "utf8"));
+      if (w?.shell) fs.rmSync(w.shell, { force: true });
+      if (child.pid) note(child, left && (win || alive(child.pid)) && { left: true, boot, id, at: jobs.get(child.pid)?.at, shell });
       const how = signal.aborted ? "stopped" : late ? `stopped after ${Math.round(most / 1000)} seconds` : `exit code ${code}`;
       done(`${how}\n${out.text()}${left ? "\n[mun] The command ended, but something it started is still running." : ""}`);
     };

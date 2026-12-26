@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawn } from "node:child_process";
 
 process.env.MUN_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "mun-cmd-"));
 process.env.MUN_COMMAND_LIMIT = "2000";
 const engine = path.join(process.env.MUN_HOME, "engine");
-const { runTool, endLeft } = await import("../src/tools.js");
+const { runTool, endLeft, sweep } = await import("../src/tools.js");
 
 const agent = { id: "c1", name: "C", folder: fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-cmd-f-"))), full: true };
 const run = (command, signal = new AbortController().signal) => runTool(agent, "run_command", { command, reason: "test" }, { signal, ask: async () => "allow" });
@@ -19,18 +20,20 @@ const alive = (pid) => {
     return err.code === "ENOENT" && err.path && process.platform !== "linux";
   }
 };
-const until = async (check) => {
-  for (let i = 0; i < 200; i++) {
+const until = async (check, tries = 200) => {
+  for (let i = 0; i < tries; i++) {
     if (await check()) return;
     await new Promise((r) => setTimeout(r, 20));
   }
   throw new Error("timed out");
 };
-const unix = { skip: process.platform === "win32" };
+const win = process.platform === "win32";
+const unix = { skip: win };
 
-test("a server started with & doesn't hang the agent, keeps running, and ends with it", unix, async () => {
+test("a server started with & doesn't hang the agent, keeps running, and ends with it", async () => {
+  fs.writeFileSync(path.join(agent.folder, "s.cjs"), 'console.log("pid", process.pid); setTimeout(() => {}, 30000);');
   const start = Date.now();
-  const res = await run("sleep 30 & echo pid $!");
+  const res = await run(win ? "start /b node s.cjs" : "node s.cjs &");
   assert.ok(Date.now() - start < 1900);
   assert.match(res.output, /^\[host\]\nexit code 0\npid \d+/);
   assert.match(res.output, /still running/);
@@ -38,6 +41,32 @@ test("a server started with & doesn't hang the agent, keeps running, and ends wi
   assert.ok(alive(pid));
   endLeft("c1");
   await until(() => !alive(pid));
+});
+
+test("what a command started ends when mun opens again after it was killed", async () => {
+  const file = path.join(agent.folder, "pid");
+  fs.writeFileSync(path.join(agent.folder, "hold.cjs"), `require("fs").writeFileSync(${JSON.stringify(file)}, String(process.pid)); setTimeout(() => {}, 60000);`);
+  const code = `const { runTool } = await import(${JSON.stringify(new URL("../src/tools.js", import.meta.url).href)}); await runTool(${JSON.stringify(agent)}, "run_command", { command: "node hold.cjs", reason: "test" }, { signal: new AbortController().signal, ask: async () => "allow" });`;
+  const mun = spawn(process.execPath, ["--input-type=module", "-e", code], { env: { ...process.env, MUN_COMMAND_LIMIT: "60000" }, stdio: "ignore" });
+  const over = new Promise((r) => mun.on("exit", r));
+  await until(() => fs.existsSync(file) && fs.readFileSync(file, "utf8"), 1000);
+  const pid = Number(fs.readFileSync(file, "utf8"));
+  mun.kill("SIGKILL");
+  await over;
+  await new Promise((r) => setTimeout(r, 300));
+  assert.ok(alive(pid));
+  sweep();
+  await until(() => !alive(pid));
+});
+
+test("mun leaves a program alone when it started long after the command it noted", async () => {
+  const other = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore" });
+  const old = Date.now() - 6e5;
+  fs.writeFileSync(path.join(process.env.MUN_HOME, "commands.json"), JSON.stringify([{ pid: process.pid, at: old, seen: old }, { pid: process.pid, at: old, seen: old, left: true, boot: 1 }]));
+  sweep();
+  await new Promise((r) => setTimeout(r, 1000));
+  assert.ok(alive(other.pid));
+  other.kill();
 });
 
 test("a process that left the command's group doesn't hang the agent", unix, async () => {

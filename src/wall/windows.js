@@ -90,5 +90,5 @@ export function wrap(bin, p, command) {
   const file = path.join(dir, `run-${crypto.randomBytes(6).toString("hex")}.txt`);
   fs.writeFileSync(file, lines.join("\n"));
   setTimeout(() => fs.rm(file, { force: true }, () => {}), 60000).unref();
-  return { file: bin, args: [file], env: { TEMP: p.tmp, TMP: p.tmp, TMPDIR: p.tmp } };
+  return { file: bin, args: [file], shell: `${file}.pid`, env: { TEMP: p.tmp, TMP: p.tmp, TMPDIR: p.tmp } };
 }

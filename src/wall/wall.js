@@ -66,7 +66,10 @@ function once(w, cwd, env) {
       clearTimeout(timer);
       done({ code, out });
     });
-  }).finally(() => open.forEach((fd) => fs.closeSync(fd)));
+  }).finally(() => {
+    open.forEach((fd) => fs.closeSync(fd));
+    if (w.shell) fs.rmSync(w.shell, { force: true });
+  });
 }
 
 async function look() {
