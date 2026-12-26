@@ -9,7 +9,7 @@ import { launch } from "./launch.js";
 const axe = fs.readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-asks-"));
 const shots = process.env.MUN_E2E_SHOTS;
-const names = ["Ada", "Bo"];
+const names = ["Ada", "Bo", "Cy", "Di", "Eve", "Flo", "Gus"];
 const errors = [];
 let app;
 let page;
@@ -23,6 +23,7 @@ const api = (method, url, data) => page.evaluate(async ([method, url, data]) => 
 const ask = () => page.frameLocator("#ask");
 const waiting = async () => (await api("GET", "/api/state")).requests;
 const tell = (to) => api("POST", "/api/chat", { to, text: "run a command", project: "main" });
+const row = (name) => ask().locator(".ask-one", { hasText: name });
 const live = () => ask().locator(".actions:not([inert])").waitFor();
 
 async function until(check) {
@@ -82,6 +83,7 @@ test.after(async () => {
 
 test("you can change a command before you allow it, and only that runs", async () => {
   await open("Ada");
+  assert.equal(await ask().locator('[data-act="ask-all"]').isVisible(), false);
   await ask().locator('[data-act="ask-change"]').click();
   const box = ask().getByRole("textbox", { name: "Command" });
   assert.equal(await box.inputValue(), "echo hello from mun");
@@ -111,6 +113,54 @@ test("you can change a command before you allow it, and only that runs", async (
   const line = page.locator("#log .logrow.k-ask").first();
   await line.locator("summary").click();
   assert.match(await line.locator("pre").textContent(), /^You changed it from: echo hello from mun/);
+});
+
+test("several asks are listed whole, and only the picked ones are answered", async () => {
+  await open("Ada", "Bo", "Cy");
+  await ask().locator('[data-act="ask-all"]', { hasText: "See all 3 waiting" }).click();
+  await live();
+  assert.equal(await ask().locator("h2").textContent(), "3 asks are waiting");
+  assert.equal(await ask().locator(".ask-one dd.mono", { hasText: "echo hello from mun" }).count(), 3);
+  for (const c of ["once", "deny"]) assert.equal(await ask().locator(`[data-c="${c}"]`).isDisabled(), true);
+  assert.equal(await ask().locator('[data-c="always"]').count(), 0);
+  await row("Ada").locator("input").check();
+  await row("Cy").locator("input").check();
+  await snap("several");
+  await ask().getByLabel("If you deny, say why").fill("not now");
+  await ask().locator('[data-c="deny"]', { hasText: "Deny 2" }).click();
+  await until(async () => (await waiting()).length === 1);
+  assert.equal((await waiting())[0].agent, "Bo");
+  assert.equal(await ask().locator("h2").textContent(), "1 ask is waiting");
+  await live();
+  await row("Bo").locator("input").check();
+  await ask().locator('[data-c="once"]', { hasText: "Allow 1 Once" }).click();
+  await page.locator("#ask").waitFor({ state: "detached" });
+  assert.equal((await waiting()).length, 0);
+});
+
+test("one that comes in while the list is open isn't picked, and nothing below the fold is allowed unread", async () => {
+  await open("Ada", "Bo", "Cy", "Di", "Eve", "Flo");
+  await ask().locator('[data-act="ask-all"]').click();
+  await live();
+  await ask().locator('[data-act="ask-pick"]').click();
+  await tell("Gus");
+  await row("Gus").waitFor();
+  assert.equal(await row("Gus").locator("input").isChecked(), false);
+  await live();
+  await ask().locator('[data-c="once"]', { hasText: "Allow 6 Once" }).click();
+  await ask().locator("#ask-unread:not([hidden])").waitFor();
+  assert.equal((await waiting()).length, 7);
+  await ask().locator(".ask-list").evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await page.waitForTimeout(100);
+  await ask().locator('[data-c="once"]').click();
+  await until(async () => (await waiting()).length === 1);
+  assert.equal((await waiting())[0].agent, "Gus");
+  await live();
+  await ask().locator('[data-act="ask-back"]').click();
+  await ask().locator("h2", { hasText: "Gus wants to run a command" }).waitFor();
+  await live();
+  await ask().locator('[data-c="deny"]').click();
+  await page.locator("#ask").waitFor({ state: "detached" });
 });
 
 test("the click that brings mun to the front can't answer an ask", async () => {

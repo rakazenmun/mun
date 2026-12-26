@@ -1,5 +1,5 @@
-import { bare, asking, closeAsk, openAsk } from "./ask.js";
-import { editAsk, factsHtml, whyField } from "./ask-sheet.js";
+import { bare, askDoc, asking, closeAsk, openAsk } from "./ask.js";
+import { editAsk, factsHtml, openAll, syncAll, whyField } from "./ask-sheet.js";
 import { unhide, askLine, canEdit, guideNotes } from "./asks.js";
 import { app, api } from "./state.js";
 import { $, esc, md } from "./text.js";
@@ -68,12 +68,22 @@ export async function copy(el) {
 }
 
 // asks
+const waiting = () => app.requests.filter((r) => r.kind !== "plan" && !r.guide);
+
+function countAll() {
+  const el = askDoc().querySelector('[data-act="ask-all"]');
+  if (!el) return;
+  el.hidden = waiting().length < 2;
+  el.textContent = `See all ${waiting().length} waiting`;
+}
+
 export function showRequest() {
   const was = asking();
   if (was === "sure") return;
-  if (was && !app.requests.some((r) => r.id === was)) closeAsk();
+  if (was === "all" ? !syncAll(waiting()) : was && !app.requests.some((r) => r.id === was)) closeAsk();
+  if (asking() === "all") return;
   const r = app.requests[0] && unhide(app.requests[0]);
-  if (asking()) return;
+  if (asking()) return countAll();
   if (!r || !sheet.hidden) return was && handBack();
   const on = document.activeElement;
   if (on !== document.body) keep(on);
@@ -98,10 +108,11 @@ export function showRequest() {
     <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="off">${own ? "Turn Off" : "Turn Off Here"}</button><button class="btn" data-act="answer" data-c="deny">Don't Use</button><button class="btn blue" data-act="answer" data-c="once">Allow</button></div>`, { click: pickAsk, keydown: askKey }, !inText());
     return;
   }
-  openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} ${esc(askLine(r))}</h2><p>${r.test ? `Your test runs the code ${esc(r.agent)} just wrote.` : "It's paused until you answer."}</p>
+  openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} ${esc(askLine(r))}</h2><p>${r.test ? `Your test runs the code ${esc(r.agent)} just wrote.` : "It's paused until you answer."} <button class="link" data-act="ask-all" hidden></button></p>
   ${factsHtml(r, canEdit(r))}
   ${r.test ? "" : whyField("If you deny, say why")}
   <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny">Deny</button>${r.rule || r.act === "setup" ? "" : `<button class="btn" data-act="answer" data-c="always">Allow Always</button>`}<button class="btn blue" data-act="answer" data-c="once">${r.act === "setup" ? "Allow" : "Allow Once"}</button></div>`, { click: pickAsk, keydown: askKey }, !inText());
+  countAll();
 }
 
 function askKey(ev) {
@@ -114,6 +125,10 @@ async function pickAsk(ev) {
   const act = el?.dataset.act;
   if (act === "copy") return copy(el);
   if (act === "ask-change") return editAsk(el);
+  if (act === "ask-all") {
+    closeAsk();
+    return openAll(waiting(), showRequest);
+  }
   if (act !== "answer") return;
   const box = el.ownerDocument.getElementById("ask-edit");
   const command = box && box.value !== box.defaultValue ? box.value : undefined;
