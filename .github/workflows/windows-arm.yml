@@ -25,7 +25,7 @@ jobs:
       fail-fast: false
       matrix:
         app: [code, installed]
-        do: [clicks, model]
+        do: [1/3, 2/3, 3/3, model]
     runs-on: windows-11-arm
     timeout-minutes: 60
     env:
@@ -49,15 +49,15 @@ jobs:
           $app = Join-Path $env:LOCALAPPDATA "Programs\mun\mun.exe"
           if (!(Test-Path $app)) { throw "no mun.exe at $app" }
           "MUN_APP=$app" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-      - if: matrix.app == 'installed' && matrix.do == 'clicks'
+      - if: matrix.app == 'installed' && matrix.do == '1/3'
         run: npm run test:walk
-      - if: matrix.do == 'clicks'
-        run: npm run test:app
+      - if: matrix.do != 'model'
+        run: npm run test:app -- --test-shard=${{ matrix.do }}
       - if: matrix.do == 'model'
         run: node test/run.mjs test/windows/ollama.e2e.js
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: windows-arm-${{ matrix.app }}-${{ matrix.do }}
+          name: windows-arm-${{ matrix.app }}-${{ strategy.job-index }}
           path: e2e-shots
           if-no-files-found: ignore
