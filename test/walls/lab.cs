@@ -53,6 +53,14 @@ static class Lab {
   [DllImport("ntdll")] static extern uint NtQueryDirectoryObject(IntPtr h, IntPtr buf, int size, bool one, bool again, ref uint at, out uint got);
   [DllImport("ntdll")] static extern uint NtQuerySecurityObject(IntPtr h, int what, IntPtr buf, int size, out int need);
   [DllImport("ntdll")] static extern uint NtQueryInformationProcess(IntPtr h, int what, IntPtr buf, int size, out int need);
+  [DllImport("ntdll")] static extern uint NtCreateLowBoxToken(out IntPtr made, IntPtr token, uint access, IntPtr it, IntPtr pack, int nCaps, SidAttr[] caps, int nHandles, IntPtr handles);
+  [DllImport("kernel32", SetLastError = true)] static extern IntPtr CreateJobObjectW(IntPtr sec, IntPtr name);
+  [DllImport("kernel32", SetLastError = true)] static extern bool SetInformationJobObject(IntPtr job, int what, byte[] value, int size);
+  [DllImport("kernel32", SetLastError = true)] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+  [DllImport("kernel32")] static extern uint ResumeThread(IntPtr h);
+  [DllImport("kernel32")] static extern bool TerminateProcess(IntPtr h, uint code);
+  [DllImport("kernel32", SetLastError = true)] static extern IntPtr OpenFileById(Microsoft.Win32.SafeHandles.SafeFileHandle near, byte[] id, uint access, uint share, IntPtr sec, uint flags);
+  [DllImport("advapi32", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool SetFileSecurityW(string name, int what, byte[] desc);
   [DllImport("ntdll")] static extern uint NtClose(IntPtr h);
 
   static readonly string me = WindowsIdentity.GetCurrent().User.Value;
@@ -127,7 +135,8 @@ static class Lab {
   }
 
   static int Run(string file) {
-    string mode = "", level = "low", cwd = "", line = "", pack = "";
+    string mode = "", level = "low", cwd = "", line = "", pack = "", rate = "";
+    bool walk = true;
     List<string> limit = new List<string>(), caps = new List<string>(), who = new List<string>();
     foreach (string row in File.ReadAllLines(file, Encoding.UTF8)) {
       int cut = row.IndexOf(' ');
@@ -137,6 +146,8 @@ static class Lab {
       if (key == "cwd") cwd = val;
       if (key == "run") line = Encoding.UTF8.GetString(Convert.FromBase64String(val));
       if (key == "pack") pack = val;
+      if (key == "rate") rate = val;
+      if (key == "walk") walk = val == "yes";
       if (key == "limit") limit.Add(val);
       if (key == "cap") caps.Add(val);
       if (key == "who") who.Add(val);
@@ -146,7 +157,10 @@ static class Lab {
     Check(OpenProcessToken(GetCurrentProcess(), 0xF01FF, out mine), "token");
     SidAttr[] off = { Sid("S-1-5-32-544", 0), Sid("S-1-5-114", 0) };
     SidAttr[] only = mode == "sid" ? limit.ConvertAll(s => Sid(s, 0)).ToArray() : null;
-    Check(CreateRestrictedToken(mine, 1, off.Length, off, 0, IntPtr.Zero, only == null ? 0 : only.Length, only, out held), "restricted token");
+    IntPtr step = Marshal.AllocHGlobal(12);
+    Marshal.WriteInt64(step, 23);
+    Marshal.WriteInt32(step, 8, 0);
+    Check(CreateRestrictedToken(mine, 1, off.Length, off, walk ? 0 : 1, walk ? IntPtr.Zero : step, only == null ? 0 : only.Length, only, out held), "restricted token");
     Check(SetTokenInformation(held, 4, Box(Sid(me, 0)), IntPtr.Size), "owner");
     string dacl = "D:(A;;GA;;;" + me + ")(A;;GA;;;SY)";
     foreach (string s in who) dacl += "(A;;GA;;;" + s + ")";
@@ -157,7 +171,8 @@ static class Lab {
     Start start = Pipes();
     start.Desktop = Room(who);
     uint flags = 0x400;
-    if (mode == "box") {
+    IntPtr holder = IntPtr.Zero;
+    if (mode == "box" || mode == "raw") {
       IntPtr size = IntPtr.Zero, all = Marshal.AllocHGlobal(Math.Max(1, caps.Count) * Marshal.SizeOf(typeof(SidAttr)));
       for (int i = 0; i < caps.Count; i++) Marshal.StructureToPtr(Sid(caps[i], 4), new IntPtr(all.ToInt64() + i * Marshal.SizeOf(typeof(SidAttr))), false);
       Caps c = new Caps { Package = Sid(pack, 0).Sid, List = all, Count = caps.Count };
@@ -169,8 +184,36 @@ static class Lab {
       flags |= 0x80000;
     }
     Proc made;
+    if (mode == "raw") {
+      Check(CreateProcessAsUserW(held, null, new StringBuilder("cmd.exe"), IntPtr.Zero, IntPtr.Zero, false, flags | 4, IntPtr.Zero, cwd, ref start, out made), "holder");
+      holder = made.Process;
+      List<SidAttr> list = caps.ConvertAll(s => Sid(s, 4));
+      foreach (string s in limit) list.Add(Sid(s, 4));
+      IntPtr boxed;
+      uint r = NtCreateLowBoxToken(out boxed, held, 0xF01FF, IntPtr.Zero, Sid(pack, 0).Sid, list.Count, list.ToArray(), 0, IntPtr.Zero);
+      if (r != 0) {
+        TerminateProcess(holder, 1);
+        throw new Exception("container token " + r.ToString("x"));
+      }
+      held = boxed;
+      flags = 0x400;
+      start.Size -= IntPtr.Size;
+      start.List = IntPtr.Zero;
+    }
+    if (rate != "") flags |= 4;
     Check(CreateProcessAsUserW(held, null, new StringBuilder(line), IntPtr.Zero, IntPtr.Zero, true, flags, IntPtr.Zero, cwd, ref start, out made), "start");
-    return Wait(made);
+    if (rate != "") {
+      IntPtr job = CreateJobObjectW(IntPtr.Zero, IntPtr.Zero);
+      byte[] net = new byte[16];
+      BitConverter.GetBytes(long.Parse(rate)).CopyTo(net, 0);
+      net[8] = 3;
+      Check(SetInformationJobObject(job, 32, net, 16), "rate");
+      Check(AssignProcessToJobObject(job, made.Process), "job");
+      ResumeThread(made.Thread);
+    }
+    int code = Wait(made);
+    if (holder != IntPtr.Zero) TerminateProcess(holder, 1);
+    return code;
   }
 
   static void Grant(string path, string sid, int mask, bool deep, bool label) {
@@ -186,6 +229,25 @@ static class Lab {
       File.SetAccessControl(path, s);
     }
     if (label) SetNamedSecurityInfoW(path, 1, 0x10, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, Sacl("S:(ML;OICI;NW;;;LW)"));
+  }
+
+  static void Fence(string path, string sid, int mask, bool below) {
+    var id = new SecurityIdentifier(sid);
+    var flow = below ? InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit : InheritanceFlags.None;
+    FileSystemSecurity s = Directory.Exists(path) ? (FileSystemSecurity)Directory.GetAccessControl(path, AccessControlSections.Access) : File.GetAccessControl(path, AccessControlSections.Access);
+    s.AddAccessRule(new FileSystemAccessRule(id, (FileSystemRights)mask, Directory.Exists(path) ? flow : InheritanceFlags.None, PropagationFlags.None, AccessControlType.Deny));
+    Check(SetFileSecurityW(path, 4, s.GetSecurityDescriptorBinaryForm()), "fence");
+  }
+
+  static string ById(string near, long id) {
+    byte[] desc = new byte[24];
+    BitConverter.GetBytes(24).CopyTo(desc, 0);
+    BitConverter.GetBytes(id).CopyTo(desc, 8);
+    using (var hint = File.OpenRead(near)) {
+      IntPtr h = OpenFileById(hint.SafeFileHandle, desc, 0x80000000, 7, IntPtr.Zero, 0);
+      if (h == new IntPtr(-1)) return "error " + Marshal.GetLastWin32Error();
+      using (var f = new StreamReader(new FileStream(new Microsoft.Win32.SafeHandles.SafeFileHandle(h, true), FileAccess.Read))) return "READ " + f.ReadToEnd();
+    }
   }
 
   static Thing Named(string name) {
@@ -254,6 +316,8 @@ static class Lab {
       if (a[0] == "run") return Apart(a[1]);
       if (a[0] == "in") return Run(a[1]);
       if (a[0] == "grant") Grant(a[1], a[2], Convert.ToInt32(a[3], 16), a[4].Contains("deep"), a[4].Contains("low"));
+      if (a[0] == "fence") Fence(a[1], a[2], Convert.ToInt32(a[3], 16), a[4] == "below");
+      if (a[0] == "byid") Console.WriteLine(ById(a[1], long.Parse(a[2])));
       if (a[0] == "list") foreach (string s in In(a[1])) Console.WriteLine(s);
       if (a[0] == "who") foreach (string s in File.ReadAllLines(a[1])) Console.WriteLine(s + " " + Who(s));
       if (a[0] == "look") Look(a[1]);
