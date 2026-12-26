@@ -1,8 +1,8 @@
 import { askDoc, closeAsk, openAsk, rest } from "./ask.js";
 import { askLine, unhide, wallNotes } from "./asks.js";
-import { api } from "./state.js";
+import { app, api } from "./state.js";
 import { esc, ruleText } from "./text.js";
-import { nextKey, palKey, toast } from "./draw.js";
+import { nextKey, palKey, say, toast } from "./draw.js";
 
 const names = { web: "Website", command: "Command", path: "Path", open: "Sites", helper: "Covers", mcp: "Tool", text: "Tool" };
 const mono = (text) => `<dd class="mono">${esc(text)}</dd>`;
@@ -47,7 +47,7 @@ export function editAsk(el) {
 
 // several
 let back;
-let low = 0;
+let moved = 0;
 
 const rows = () => [...askDoc().querySelectorAll(".ask-one")];
 const picked = () => rows().filter((el) => el.querySelector("input").checked);
@@ -65,31 +65,49 @@ function count() {
   doc.querySelector('[data-act="ask-pick"]').textContent = n && n === rows().length ? "Pick None" : "Pick All";
 }
 
+const topOf = (el) => el.getBoundingClientRect().top;
+
 function look() {
   const list = askDoc().querySelector(".ask-list");
-  low = Math.max(low, list.scrollTop + list.clientHeight);
+  const end = Math.min(innerHeight, ...[list, list.closest(".sheet")].map((el) => el.getBoundingClientRect().bottom));
+  for (const el of rows()) if (el.getBoundingClientRect().bottom <= end + 12) el.dataset.read = "1";
+}
+
+// an ask answered somewhere else must not pull another one under the finger
+function hold(stay, change) {
+  const list = askDoc().querySelector(".ask-list");
+  const sheet = list.closest(".sheet");
+  const box = list.scrollHeight > list.clientHeight ? list : sheet;
+  const edge = topOf(box);
+  const still = rows().find((el) => stay.has(el.dataset.id) && el.getBoundingClientRect().bottom > edge) || sheet.querySelector(".actions");
+  const at = topOf(still);
+  change(list);
+  box.scrollTop += topOf(still) - at;
 }
 
 export function openAll(list, done) {
   back = done;
-  low = 0;
   openAsk("all", `<h2 id="ask-title">Asks are waiting</h2><p>Pick the ones to answer. The rest keep waiting.</p>
   <div class="ask-list" tabindex="0" role="region" aria-label="Asks">${list.map(unhide).map(rowHtml).join("")}</div>
   <div class="warn" role="alert" id="ask-unread" hidden>Scroll down and read all the ones you picked first.</div>
   ${whyField("If you deny, say why")}
   <div class="actions"><button class="btn" data-act="ask-back">One by One</button><button class="btn" data-act="ask-pick"></button><button class="btn" data-c="deny"></button><button class="btn blue" data-c="once"></button></div>`, { click: pick, change: count, keydown: (ev) => palKey(ev) || nextKey(ev) }, true);
-  askDoc().querySelector(".ask-list").addEventListener("scroll", look);
+  const doc = askDoc();
+  doc.addEventListener("scroll", look, true);
+  doc.querySelector(".ask-list").addEventListener("click", (ev) => ev.detail && Date.now() - moved < 500 && ev.preventDefault(), true);
   count();
 }
 
 export function syncAll(list) {
-  const box = askDoc().querySelector(".ask-list");
   const had = new Set(rows().map((el) => el.dataset.id));
   const now = new Set(list.map((r) => r.id));
   if (had.size === now.size && list.every((r) => had.has(r.id))) return true;
   if (!list.length) return false;
-  for (const el of rows()) if (!now.has(el.dataset.id)) el.remove();
-  for (const r of list) if (!had.has(r.id)) box.insertAdjacentHTML("beforeend", rowHtml(unhide(r)));
+  hold(now, (box) => {
+    for (const el of rows()) if (!now.has(el.dataset.id)) el.remove();
+    for (const r of list) if (!had.has(r.id)) box.insertAdjacentHTML("beforeend", rowHtml(unhide(r)));
+  });
+  if (!askDoc().querySelector("[data-sent]") && [...had].some((id) => !now.has(id))) moved = Date.now();
   count();
   rest();
   return true;
@@ -110,10 +128,25 @@ async function pick(ev) {
   look();
   const choice = el.dataset.c;
   const list = picked();
-  const unread = choice === "once" && list.find((r) => r.offsetTop + r.offsetHeight > low + 12);
+  const unread = choice === "once" && list.find((r) => !r.dataset.read);
   const doc = askDoc();
   doc.getElementById("ask-unread").hidden = !unread;
   if (unread) return unread.scrollIntoView({ block: "nearest" });
   const why = doc.getElementById("ask-why").value;
-  for (const r of list) await api("POST", `/api/requests/${r.dataset.id}`, { choice, why }).catch((err) => toast(err.message));
+  const row = el.parentElement;
+  row.dataset.sent = "1";
+  row.inert = true;
+  doc.querySelector(".err")?.remove();
+  for (const { dataset } of list) {
+    const err = await api("POST", `/api/requests/${dataset.id}`, { choice, why }, { wait: 20000 }).then(() => null, (e) => e);
+    if (err && !/already ended/.test(err.message)) {
+      say(err.message, true);
+      row.insertAdjacentHTML("beforebegin", `<div class="err">${esc(err.message)}</div>`);
+      break;
+    }
+    if (err) toast(err.message);
+    app.requests = app.requests.filter((r) => r.id !== dataset.id);
+  }
+  back();
+  delete row.dataset.sent;
 }

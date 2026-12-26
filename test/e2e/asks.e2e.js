@@ -90,10 +90,10 @@ test("you can change a command before you allow it, and only that runs", async (
   await snap("change");
   await box.fill("   ");
   await ask().locator('[data-c="once"]').click();
-  await page.locator("#toast", { hasText: "Write a command first." }).waitFor();
+  await ask().locator(".err", { hasText: "Write a command first." }).waitFor();
   await box.fill("echo a\u202eb");
   await ask().locator('[data-c="once"]').click();
-  await page.locator("#toast", { hasText: "hidden characters" }).waitFor();
+  await ask().locator(".err", { hasText: "hidden characters" }).waitFor();
   assert.equal((await waiting()).length, 1);
   await box.fill("echo changed by you");
   await box.press("Enter");

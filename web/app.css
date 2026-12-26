@@ -473,7 +473,7 @@ a.row:hover { background: var(--fill); }
 .ask dd .muted { font-family: var(--font); font-size: calc(12px * var(--text)); margin-top: 5px; }
 .ask dd .link, .ask p .link { font-family: var(--font); }
 .sheet:has(.ask-list) { width: min(620px, 94vw); overflow: hidden; display: flex; flex-direction: column; }
-.ask-list { position: relative; overflow: auto; min-height: 90px; margin: 0 -6px; padding: 0 6px; }
+.ask-list { position: relative; overflow: auto; overflow-anchor: none; min-height: 90px; margin: 0 -6px; padding: 0 6px; }
 .ask-one { border-top: var(--border-w) solid var(--line); padding: 4px 0 12px; }
 .ask-one dl { margin: 8px 0 6px 24px; }
 .ask-one .warn, .ask-one > .muted { margin-left: 24px; }

@@ -151,11 +151,11 @@ test("a keyboard that lies over the page moves the message box up with the last 
 test("the whole command comes before the buttons, and a tap answers", async () => {
   await size(320, 568);
   const id = await wants("Bo", long);
-  assert.equal(await sheet().locator("dd.mono").first().innerText(), long);
+  assert.equal(await sheet().locator("dd.mono").first().evaluate((el) => el.firstChild.textContent.trim()), long);
   assert.ok((await button("deny").boundingBox()).y > 568);
   await button("once").scrollIntoViewIfNeeded();
-  await wait(700);
   await snap("ask");
+  await wait(700);
   await tap(await middle("once"));
   await until(async () => !(await pending(id)));
   await size(390, 844);
@@ -189,6 +189,45 @@ test("a second tap doesn't allow the ask that slides in", async () => {
   await wait(300);
   assert.equal(await pending(first), false);
   assert.equal(await pending(next), true);
+  await deny();
+});
+
+test("an ask answered somewhere else doesn't pull another one under the finger", async () => {
+  const ids = {};
+  for (const name of ["Cy", "Di", "Eve", "Flo"]) {
+    await call("POST", "/api/agents", { keyId: "k1", name, model: "claude-test" });
+    ids[name] = await wants(name, `echo ${name} ${"and more words ".repeat(12)}`);
+  }
+  await wait(700);
+  await sheet().locator('[data-act="ask-all"]').click();
+  const row = (name) => sheet().locator(`.ask-one[data-id="${ids[name]}"]`);
+  await row("Flo").waitFor();
+  await wait(700);
+  const over = await page.evaluate(() => {
+    const el = document.getElementById("ask").contentDocument.querySelector(".sheet");
+    return [el.scrollWidth - el.clientWidth, el.scrollHeight > el.clientHeight];
+  });
+  assert.deepEqual(over, [0, true]);
+  await snap("asks");
+  const press = (sel) => sheet().locator(sel).evaluate((el) => el.click());
+  await press('[data-act="ask-pick"]');
+  await press('[data-c="once"]');
+  await wait(300);
+  assert.ok(await pending(ids.Flo));
+  assert.equal(await sheet().locator("#ask-unread").isHidden(), false);
+  await press('[data-act="ask-pick"]');
+  await row("Eve").evaluate((el) => (el.closest(".sheet").scrollTop += el.getBoundingClientRect().top - 150));
+  await wait(700);
+  const label = await row("Eve").locator("label").boundingBox();
+  const at = [label.x + 40, label.y + label.height / 2];
+  await call("POST", `/api/requests/${ids.Cy}`, { choice: "deny" });
+  await row("Cy").waitFor({ state: "detached" });
+  await tap(at);
+  assert.ok(Math.abs((await row("Eve").locator("label").boundingBox()).y - label.y) < 2);
+  assert.equal(await sheet().locator(".ask-one input:checked").count(), 0);
+  await wait(700);
+  await tap(at);
+  assert.equal(await row("Eve").locator("input").isChecked(), true);
   await deny();
 });
 

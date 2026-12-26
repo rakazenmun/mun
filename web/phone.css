@@ -182,3 +182,10 @@ input.num { width: 84px; min-height: 40px; margin: 0; }
 .door .btn { align-self: stretch; }
 .keyed { display: none; }
 .ideas .btn { width: 100%; }
+.sheet:has(.ask-list) { display: block; overflow: auto; overflow-anchor: none; }
+.ask-list { overflow: visible; }
+.ask-one dl, .ask-one .warn, .ask-one > .muted { margin-left: 0; }
+.ask .sheet:has(.ask-list) .actions { display: grid; grid-template-columns: 1fr 1fr; }
+.sheet .ask-one label.check { min-height: 44px; align-items: center; }
+.sheet .ask-one label.check input { margin-top: 0; }
+#ask-edit { font-size: 16px; }
