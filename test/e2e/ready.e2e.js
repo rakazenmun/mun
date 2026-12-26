@@ -73,6 +73,7 @@ test.before(async () => {
 
 test.afterEach(async (t) => {
   if (!t.passed && page) await snap(`failed-${t.name.replace(/\W+/g, "-")}`);
+  if (!t.passed && page) t.diagnostic((await page.locator("main").innerText()).slice(0, 1500));
 });
 
 test.after(async () => {
