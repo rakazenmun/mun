@@ -6,12 +6,13 @@ import path from "node:path";
 import { log } from "../src/log.js";
 
 const REST = 60000;
+const LATE = Number(process.env.MUN_PAGES_MS) || 30000;
 let host = null;
 let n = 0;
 
 function start() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mun-page-"));
-  const args = [...(app.isPackaged ? [] : [app.getAppPath()]), `--user-data-dir=${dir}`, ...(app.commandLine.hasSwitch("no-sandbox") ? ["--no-sandbox"] : [])];
+  const args = [...(app.isPackaged ? [] : [app.getAppPath()]), `--user-data-dir=${dir}`, "--use-mock-keychain", "--password-store=basic", ...(app.commandLine.hasSwitch("no-sandbox") ? ["--no-sandbox"] : [])];
   const child = spawn(process.execPath, args, { env: { ...process.env, MUN_PAGES: "1" }, stdio: ["ignore", "ignore", "ignore", "ipc"], windowsHide: true });
   const h = { child, dir, waiting: new Map(), ears: new Map() };
   child.on("message", ({ n, id, out, err, method, params }) => {
@@ -64,11 +65,14 @@ export async function windowFor(to) {
     tell({ act: "close" });
     if (!h.ears.size) h.rest = setTimeout(() => h.child.kill(), REST);
   };
+  const late = setTimeout(() => h.child.kill("SIGKILL"), LATE);
   try {
     await ask(h, { act: "open", id, to });
   } catch (err) {
     close();
     throw err;
+  } finally {
+    clearTimeout(late);
   }
   return {
     send: (method, params) => ask(h, { act: "send", id, method, params }),
