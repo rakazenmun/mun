@@ -1,4 +1,5 @@
-import Anthropic from "@anthropic-ai/sdk";
+let Anthropic;
+const load = async () => (Anthropic ||= (await import("@anthropic-ai/sdk")).default);
 
 const noThinking = new Set();
 const noOff = new Set();
@@ -10,7 +11,8 @@ const own = (m) => Object.keys(m).every((k) => fields.includes(k)) && m.role !==
 const filled = (history) => history.map((m) => (Array.isArray(m.content) ? { ...m, content: m.content.filter((b) => b.type !== "text" || b.text) } : m)).filter((m) => m.content.length);
 
 export function anthropic(secret, baseURL) {
-  const client = new Anthropic({ apiKey: secret, baseURL: baseURL || "https://api.anthropic.com" });
+  let made;
+  const connect = async () => (made ||= new (await load())({ apiKey: secret, baseURL: baseURL || "https://api.anthropic.com" }));
 
   async function step(args, retried = false) {
     const { model, system, history, tools, signal, on, think = "medium" } = args;
@@ -26,6 +28,7 @@ export function anthropic(secret, baseURL) {
     else if (!noThinking.has(model)) body.thinking = { type: "adaptive", display: "summarized" };
     if (!noEffort.has(model)) body.output_config = { effort: think === "off" ? "low" : think };
 
+    const client = await connect();
     let last;
     const watched = (...a) => fetch(...a).catch((err) => {
       last = err;
@@ -105,12 +108,14 @@ export function anthropic(secret, baseURL) {
   }
 
   async function ask({ model, system, text, max = 16, signal }) {
+    const client = await connect();
     const msg = await client.messages.create({ model, max_tokens: max, system, messages: [{ role: "user", content: text }] }, { signal });
     const u = msg.usage || {};
     return { text: msg.content.filter((b) => b.type === "text").map((b) => b.text).join(""), usage: { input: u.input_tokens || 0, output: u.output_tokens || 0 } };
   }
 
   async function models() {
+    const client = await connect();
     const list = [];
     for await (const m of client.models.list()) list.push(m.id);
     return list;

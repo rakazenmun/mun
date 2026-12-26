@@ -1,8 +1,3 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
-import { ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -22,6 +17,17 @@ let home = "";
 const live = new Map();
 const waiting = new Map();
 const verifiers = new Map();
+
+let kit;
+async function load() {
+  kit ||= Object.assign({}, ...(await Promise.all([
+    import("@modelcontextprotocol/sdk/client/index.js"),
+    import("@modelcontextprotocol/sdk/client/stdio.js"),
+    import("@modelcontextprotocol/sdk/client/streamableHttp.js"),
+    import("@modelcontextprotocol/sdk/client/auth.js"),
+    import("@modelcontextprotocol/sdk/types.js"),
+  ])));
+}
 
 const LONGEST = 30 * 60000;
 const wait = () => Number(process.env.MUN_MCP_WAIT_MS) || 300000;
@@ -146,27 +152,28 @@ function lineOf(s) {
 
 export async function connect(s, again) {
   const old = live.get(s.id)?.client;
-  const client = new Client({ name: "mun", version: "0.1.0" });
-  const mine = { status: "starting", client };
+  const mine = { status: "starting" };
   const off = () => live.get(s.id) !== mine;
   live.set(s.id, mine);
   changed();
   await old?.close().catch(() => {});
+  await load();
   if (off()) return;
+  const client = (mine.client = new kit.Client({ name: "mun", version: "0.1.0" }));
   let signin = "";
   let transport;
   try {
     if (s.url) {
       const oauth = !Object.keys(s.headers || {}).length;
-      transport = new StreamableHTTPClientTransport(new URL(s.url), { requestInit: { headers: s.headers || {} }, ...(oauth ? { authProvider: signer(s, (u) => (signin = u), () => transport) } : {}) });
+      transport = new kit.StreamableHTTPClientTransport(new URL(s.url), { requestInit: { headers: s.headers || {} }, ...(oauth ? { authProvider: signer(s, (u) => (signin = u), () => transport) } : {}) });
       await client.connect(transport, { timeout: wait() });
     } else {
       const [command, ...args] = lineOf(s);
-      const env = getDefaultEnvironment();
+      const env = kit.getDefaultEnvironment();
       if (process.platform === "win32") env.NoDefaultCurrentDirectoryInExePath = "1";
       if (process.platform === "darwin") env.PATH = `${env.PATH}:/opt/homebrew/bin:/usr/local/bin`;
       for (const k of ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE"]) if (process.env[k]) env[k] = process.env[k];
-      await client.connect(new StdioClientTransport({ command, args, cwd: s.cwd, env: { ...env, ...s.env }, stderr: "ignore" }), { timeout: wait() });
+      await client.connect(new kit.StdioClientTransport({ command, args, cwd: s.cwd, env: { ...env, ...s.env }, stderr: "ignore" }), { timeout: wait() });
     }
     const tools = [];
     let page = {};
@@ -182,11 +189,11 @@ export async function connect(s, again) {
     client.close().catch(() => {});
     if (off()) return;
     const had = auth[s.id];
-    if (err instanceof UnauthorizedError && !again && had?.client && had.redirect !== `${home}/mcp/callback`) {
+    if (err instanceof kit.UnauthorizedError && !again && had?.client && had.redirect !== `${home}/mcp/callback`) {
       keep(s.id, { client: undefined, tokens: undefined });
       return connect(s, true);
     }
-    if (err instanceof UnauthorizedError && signin) live.set(s.id, { status: "signin", signin });
+    if (err instanceof kit.UnauthorizedError && signin) live.set(s.id, { status: "signin", signin });
     else live.set(s.id, { status: "error", error: plain(err, s) });
   }
   changed();
@@ -207,8 +214,8 @@ function back(s, at) {
 function plain(err, s) {
   if (err.code === "ENOENT" && s.cwd && !fs.existsSync(s.cwd)) return `The folder ${s.name} runs in is gone.`;
   if (err.code === "ENOENT") return clean(`Couldn't find ${parts(s)[0]}. Check that it's installed and on your PATH.`);
-  if (err.code === ErrorCode.RequestTimeout) return `${s.name} took too long to start. Press Reconnect to try again.`;
-  if (err.code === ErrorCode.ConnectionClosed) return `${s.name} stopped before it was ready. Check the command and its settings, then press Reconnect.`;
+  if (err.code === kit.ErrorCode.RequestTimeout) return `${s.name} took too long to start. Press Reconnect to try again.`;
+  if (err.code === kit.ErrorCode.ConnectionClosed) return `${s.name} stopped before it was ready. Check the command and its settings, then press Reconnect.`;
   return clean(String(err.message).replace(/^MCP error -?\d+: /, ""));
 }
 

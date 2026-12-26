@@ -1,4 +1,5 @@
-import OpenAI from "openai";
+let OpenAI;
+const load = async () => (OpenAI ||= (await import("openai")).default);
 
 const noReasoning = new Set();
 const noEffort = new Set();
@@ -14,8 +15,11 @@ const tally = (u) => ({ input: u?.input_tokens || 0, cached: u?.input_tokens_det
 
 export function openai(secret, baseURL, plan) {
   const base = baseURL || "https://api.openai.com/v1";
-  const made = new OpenAI({ apiKey: secret || "none", baseURL: base });
-  const connect = async () => (plan ? new OpenAI({ apiKey: await plan.token(), baseURL: base }) : made);
+  let made;
+  async function connect() {
+    await load();
+    return plan ? new OpenAI({ apiKey: await plan.token(), baseURL: base }) : (made ||= new OpenAI({ apiKey: secret || "none", baseURL: base }));
+  }
 
   async function step(args) {
     const { model, system, history, tools, signal, on, think = "medium", cacheKey } = args;
@@ -133,7 +137,7 @@ export function openai(secret, baseURL, plan) {
     if (!noReasoning.has(model) && quick.get(model) !== "off") body.reasoning = { effort: quick.get(model) || "minimal" };
     let res;
     try {
-      res = await made.responses.create(body, { signal });
+      res = await (await connect()).responses.create(body, { signal });
     } catch (err) {
       if (!(err instanceof OpenAI.BadRequestError) || !body.reasoning) throw err;
       // dropping reasoning left the model on medium and the router's answer could run out of tokens
@@ -150,7 +154,7 @@ export function openai(secret, baseURL, plan) {
       const body = await res.json();
       return (body.models || []).filter((m) => m.visibility === "list").map((m) => m.slug);
     }
-    const client = made;
+    const client = await connect();
     const list = [];
     for await (const m of client.models.list()) list.push(m.id);
     return list.filter((id) => /^(gpt|o\d|chatgpt)/.test(id));

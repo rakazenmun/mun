@@ -1,4 +1,3 @@
-import { GoogleGenAI } from "@google/genai";
 import crypto from "node:crypto";
 
 const noThoughts = new Set();
@@ -12,7 +11,8 @@ function sign(m) {
 }
 
 export function gemini(secret, baseURL) {
-  const ai = new GoogleGenAI({ apiKey: secret, httpOptions: baseURL ? { baseUrl: baseURL } : undefined });
+  let made;
+  const connect = async () => (made ||= new (await import("@google/genai")).GoogleGenAI({ apiKey: secret, httpOptions: baseURL ? { baseUrl: baseURL } : undefined }));
 
   async function step(args) {
     const { model, system, history, tools, signal, on, think = "medium" } = args;
@@ -23,6 +23,7 @@ export function gemini(secret, baseURL) {
     };
     if (!noThoughts.has(model)) config.thinkingConfig = { includeThoughts: think !== "off", ...level(model, think) };
 
+    const ai = await connect();
     const parts = [];
     let usage = {};
     let last = null;
@@ -101,6 +102,7 @@ export function gemini(secret, baseURL) {
   async function ask({ model, system, text, max = 16, schema, signal }) {
     const config = { systemInstruction: system, maxOutputTokens: max, thinkingConfig: { thinkingBudget: 0 }, abortSignal: signal };
     if (schema) Object.assign(config, { responseMimeType: "application/json", responseJsonSchema: schema });
+    const ai = await connect();
     let res;
     try {
       res = await ai.models.generateContent({ model, contents: text, config });
@@ -114,6 +116,7 @@ export function gemini(secret, baseURL) {
 
   async function models() {
     const list = [];
+    const ai = await connect();
     const pager = await ai.models.list();
     for await (const m of pager) {
       if (!m.supportedActions || m.supportedActions.includes("generateContent")) list.push(m.name.replace(/^models\//, ""));
