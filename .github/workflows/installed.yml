@@ -17,24 +17,15 @@ permissions:
   contents: read
 
 concurrency:
-  group: installed-${{ github.ref }}-${{ inputs.tag }}-${{ inputs.all }}
-  cancel-in-progress: false
+  group: installed-${{ github.event_name }}-${{ github.ref }}-${{ inputs.tag }}-${{ inputs.all }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   walk:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: macos-latest
-            make: --mac dmg --arm64
-            file: mun-*-mac-arm64.dmg
-          - os: windows-latest
-            make: --win nsis --x64
-            file: mun-*-win-x64.exe
-          - os: ubuntu-latest
-            make: --linux deb --x64
-            file: mun-*-linux-*.deb
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     defaults:
@@ -43,6 +34,8 @@ jobs:
     env:
       MUN_E2E_SHOTS: ${{ github.workspace }}/e2e-shots
       TAG: ${{ inputs.tag }}
+      PACK: ${{ matrix.os == 'macos-latest' && '--mac dmg --arm64' || matrix.os == 'windows-latest' && '--win nsis --x64' || '--linux deb --x64' }}
+      FILE: ${{ matrix.os == 'macos-latest' && 'mun-*-mac-arm64.dmg' || matrix.os == 'windows-latest' && 'mun-*-win-x64.exe' || 'mun-*-linux-*.deb' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -55,13 +48,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           CSC_IDENTITY_AUTO_DISCOVERY: false
-          FILE: ${{ matrix.file }}
         run: |
           mkdir got
           if [ -n "$TAG" ]; then
             gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$FILE" --dir got
           else
-            npx electron-builder ${{ matrix.make }} --publish never
+            npx electron-builder $PACK --publish never
             cp dist/$FILE got/
           fi
           ls -la got

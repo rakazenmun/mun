@@ -1,0 +1,67 @@
+name: mac before a release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths:
+      - package.json
+      - package-lock.json
+      - build/**
+      - desktop/**
+      - bin/**
+      - src/clis.js
+      - src/providers/apps/**
+      - test/walk/**
+      - test/light/**
+      - test/apps/**
+      - .github/workflows/mac-release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-release-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: false
+      MUN_E2E_SHOTS: ${{ github.workspace }}/e2e-shots
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: git config --global user.name ci && git config --global user.email ci@localhost
+      - run: npx electron-builder --mac dmg --arm64 --publish never
+      - name: Install it like a user
+        run: |
+          mnt=$(hdiutil attach dist/*-mac-arm64.dmg -nobrowse -readonly | awk -F'\t' '/\/Volumes\//{print $NF}')
+          ditto "$mnt/mun.app" /Applications/mun.app
+          hdiutil detach "$mnt"
+      - run: MUN_LIGHT_NAME=now MUN_APP="$PWD/dist/mac-arm64/mun.app/Contents/MacOS/mun" MUN_LIGHT_FILES="$(ls dist/*.dmg)" npm run test:light
+      - if: ${{ !cancelled() }}
+        run: npm run test:walk
+        env:
+          MUN_APP: /Applications/mun.app/Contents/MacOS/mun
+      - if: ${{ !cancelled() }}
+        run: npm install -g @anthropic-ai/claude-code @openai/codex @github/copilot @opencode/cli @earendil-works/pi-coding-agent @google/gemini-cli @qwen-code/qwen-code
+      - if: ${{ !cancelled() }}
+        run: npm run test:apps
+      - if: ${{ !cancelled() }}
+        run: |
+          npm install --prefix "$RUNNER_TEMP/one" opencode-ai@1
+          MUN_REAL_APP=opencode MUN_OPENCODE_BIN="$RUNNER_TEMP/one/node_modules/.bin/opencode" node test/run.mjs test/apps/real.e2e.js
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-release-shots
+          path: e2e-shots
+          if-no-files-found: ignore
