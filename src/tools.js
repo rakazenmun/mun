@@ -226,6 +226,13 @@ export function seek(a, p) {
   return { ...spot, root, rel: spot.show, show: showOf(root, spot.show) };
 }
 
+// a file sent along lands in attachments, and models ask for it by its bare name
+function attached(a, spot) {
+  if (!spot.inside || fs.existsSync(spot.full)) return spot;
+  const at = seek(a, `attachments/${path.basename(spot.full)}`);
+  return at.inside && fs.existsSync(at.full) ? at : spot;
+}
+
 function linkAt(a, p) {
   const { pre, rest } = aim(a, p);
   const up = seek(a, pre + path.dirname(rest));
@@ -1016,7 +1023,7 @@ export async function runTool(agent, name, input, ctx) {
   }
 
   if (name === "read_file") {
-    const spot = seek(agent, input.path);
+    const spot = attached(agent, seek(agent, input.path));
     if (!kept(agent, spot)) await gate(ctx, spot, input.reason, "read", "read this file");
     if (ctx.help && spot.inside) lost(agent, spot);
     const data = grab(spot);

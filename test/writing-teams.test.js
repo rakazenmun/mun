@@ -94,7 +94,7 @@ test("the local writing team passes the draft to the editor as a file", async ()
   mock.queue.ollama.push(
     [{ tool: "write_file", input: { path: "draft.md", content: draft } }],
     [{ tool: "send_message", input: { to: "Editor", text: "Draft attached.", files: ["draft.md"] } }],
-    [{ tool: "read_file", input: { path: "attachments/draft.md" } }],
+    [{ tool: "read_file", input: { path: "draft.md" } }],
     [{ tool: "write_file", input: { path: "final.md", content: final } }],
     [{ tool: "send_message", input: { to: "user", text: final } }],
   );
