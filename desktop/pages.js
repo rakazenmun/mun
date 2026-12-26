@@ -55,13 +55,17 @@ async function windowFor({ port, id, scale }) {
   await wc.debugger.sendCommand("Page.addScriptToEvaluateOnNewDocument", { source: fixes });
   wc.debugger.on("message", (ev, method, params) => tell(method, params));
   return {
-    send: async (method, params) => wc.debugger.sendCommand(method, params),
+    send: async (method, params) => {
+      if (process.platform === "darwin" && method === "Input.dispatchTouchEvent" && !params.touchPoints.length) await still();
+      return wc.debugger.sendCommand(method, params);
+    },
     on: (fn) => ears.push(fn),
     size: (w, h) => win.isDestroyed() || win.setContentSize(w, h),
     close: () => win.isDestroyed() || win.destroy(),
   };
 }
 
+const still = () => new Promise((done) => setTimeout(done, 80));
 const say = (m) => process.connected && process.send(m);
 
 const acts = {
