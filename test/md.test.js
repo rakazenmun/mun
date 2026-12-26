@@ -102,3 +102,14 @@ test("a link inside brackets starts at its own bracket", () => {
   md("[".repeat(1e5));
   assert.ok(performance.now() - at < 2000);
 });
+
+test("text with Windows line breaks shows, and doesn't freeze the window", () => {
+  assert.equal(md("# Title\r\nhello\r\n- one\r\n- two\r\n"), "<h3>Title</h3><p>hello</p><ul><li>one</li><li>two</li></ul>");
+  for (const br of ["\r", "\u2028", "\u2029"]) assert.equal(md(`# Title${br}hello`), "<h3>Title</h3><p>hello</p>");
+  assert.equal(md("```js\r\nlet a\r\n```\r\nx"), md("```js\nlet a\n```\nx"));
+});
+
+test("an address that runs into code keeps both", () => {
+  assert.equal(md("Open http://localhost:`PORT` now"), '<p>Open <a href="http://localhost" target="_blank" rel="noopener">http://localhost</a>:<code>PORT</code> now</p>');
+  assert.equal(md("a \u00001\u0000 b"), "<p>a 1 b</p>");
+});
