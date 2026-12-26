@@ -245,8 +245,36 @@ test("what needs you is on the dashboard with its reason, and boxes say how far 
   assert.match(await row.nth(0).textContent(), /Too big for your 1 GB memory cap/);
   assert.match(await row.nth(1).textContent(), /Failed\. The disk is full.*Download/);
   assert.match(await page.textContent('[data-models="local"]'), /Other models.*mine:1b/s);
+  const tag = row.nth(0).locator("input.tag");
+  const was = await tag.inputValue();
+  await tag.fill(" ");
+  await tag.blur();
+  assert.equal(await tag.inputValue(), was);
+  await tag.fill("mine:1b");
+  const saved = page.waitForResponse("**/api/settings");
+  await tag.blur();
+  assert.equal((await (await saved).json()).models[0].tag, "mine:1b");
   await page.unroute("**/api/state");
   await page.unroute("**/api/keys/local/models");
+});
+
+test("the router and box logs show what happened, newest first, as plain text", async () => {
+  const at = Date.now();
+  await page.route("**/api/router", (r) => r.fulfill({ json: { log: [
+    { from: "user", to: "everyone", text: "First", at, decisions: [{ name: "Ada", yes: true, reason: "It's hers" }] },
+    { from: "user", to: "everyone", text: "<b>Second</b>", at, model: "small", ms: 1500, decisions: [{ name: "Ada", yes: false, reason: "Not hers" }], error: "It timed out", raw: "{}" },
+  ] } }));
+  await page.route("**/api/box/log", (r) => r.fulfill({ json: { log: [{ kind: "setup", text: "Started", at }, { kind: "command", text: "npm test", out: "<i>ok</i>", at }] } }));
+  await go("#/router");
+  await page.locator("#routes .route").nth(1).waitFor();
+  assert.deepEqual(await page.$$eval("#routes .route-text", (all) => all.map((x) => x.textContent)), ["<b>Second</b>", "First"]);
+  assert.deepEqual(await page.$$eval("#routes .turn", (all) => all.map((x) => x.textContent)), ["QuietAdaNot hers", "No oneIt timed out", "Steps inAdaIt's hers"]);
+  assert.match(await page.locator("#routes .top").first().textContent(), /small · 1\.5s/);
+  await go("#/boxlog");
+  await page.locator("#boxlog .route").nth(1).waitFor();
+  assert.deepEqual(await page.$$eval("#boxlog .route", (all) => all.map((x) => x.querySelector(".route-text").textContent + (x.querySelector("pre")?.textContent || ""))), ["npm test<i>ok</i>", "Started"]);
+  await page.unroute("**/api/router");
+  await page.unroute("**/api/box/log");
 });
 
 test("the page threw no errors", () => {
