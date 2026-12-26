@@ -8,7 +8,9 @@ import { send, clean } from "../bus.js";
 import { hasLong, pack, runTool, tools, trees, written } from "../tools.js";
 import * as rules from "../rules.js";
 import { provider } from "../providers/index.js";
+import { picks } from "../providers/ollama.js";
 import * as plugins from "../plugins.js";
+import { pulling } from "../pull.js";
 import { explain, disk } from "../errors.js";
 import { free } from "../prices.js";
 import { adopt } from "../switch.js";
@@ -230,6 +232,11 @@ async function wake(r) {
         if (help) aid.begin(help, r.asked);
       }
       r.again = false;
+      const got = key.provider === "ollama" && pulling(key.id, r.data.model);
+      if (got) {
+        addEvent(r, { type: "note", text: `${r.data.name} starts when ${(store.settings().models || picks).find((m) => m.tag === r.data.model)?.name || r.data.model} is downloaded.` });
+        await Promise.race([got, new Promise((ok, no) => signal.addEventListener("abort", () => no(new Error("Stopped.")), { once: true }))]);
+      }
       let told = false;
       let since = false;
       let failed = false;
@@ -574,10 +581,10 @@ async function wake(r) {
         why.until = 0;
         why.fix = `It waited for the limit ${MAX_WAITS} times and it's still there, so it stopped. Press Retry or send a message to try again.`;
       }
-      addEvent(r, { type: "error", text: clean(why.line), fix: clean(why.fix), until: why.until, raw: clean(why.raw), ...(why.odd && { odd: true }) });
+      addEvent(r, { type: "error", text: clean(why.line), fix: clean(why.fix), until: why.until, raw: clean(why.raw), ...(why.odd && { odd: true }), ...(why.way && { way: why.way }) });
       if (!why.until) oopsModel(err, key, r.data.model, words(systemPrompt(r), r.history, r.events.filter((e) => e.type !== "error"), toolsFor(r).map((t) => t.name).filter((n) => !tools.some((t) => t.name === n))));
       log(r, { kind: "error", text: clean(why.line), output: clean(why.raw) });
-      if (r.asker === "user" && !why.until && !r.data.race) warn(pid(r), `${r.data.name} stopped. ${clean(why.line)}${why.fix ? ` ${clean(why.fix)}` : ""}`);
+      if (r.asker === "user" && !why.until && !r.data.race) warn(pid(r), `${r.data.name} stopped. ${clean(why.line)}${why.fix ? ` ${clean(why.fix)}` : ""}`, why.way && { way: why.way, agentId: r.data.id });
       if (why.until) {
         hold(key, r.data.model, why.until);
         r.until = why.until;
