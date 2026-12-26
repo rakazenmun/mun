@@ -8,6 +8,7 @@ import * as broker from "../broker.js";
 import * as git from "../git.js";
 import * as goal from "../goal.js";
 import * as guide from "../guide.js";
+import * as skills from "../skills.js";
 import * as issue from "../issue.js";
 import * as local from "../local.js";
 import * as rules from "../rules.js";
@@ -187,7 +188,7 @@ function feed(job, out) {
     const ok = granted(job, r);
     if (!ok && job.watch) return say({ type: "ask", ...r }, clean);
     say({ type: "ask", ...r, alone: true }, clean);
-    if (r.guide) job.guides.push([r.guide.at, r.guide.file || r.target]);
+    if (r.guide) job.guides.push([r.guide, r.guide.file || r.target]);
     setImmediate(() => broker.answer(r.id, ok ? "once" : "deny", ok ? "" : NOBODY));
   };
 
@@ -361,7 +362,7 @@ export async function serve(res, b) {
       Object.assign(r, { alone: false, check: null });
       if (["limit", "waiting", "budget"].includes(r.status)) agents.stop(r.data.id);
     }
-    for (const [at, file] of job.guides) guide.forget(at, file);
+    for (const [g, file] of job.guides) g.skill ? skills.forget(g.at, g.paths, g.skill === "file" ? "" : g.skill) : guide.forget(g.at, file);
     if (agents.get(job.id)?.data.term) store.updateAgent(job.id, { term: { ...agents.get(job.id).data.term, end: Date.now() } });
     if (job.cap !== undefined && store.getProject(job.project)?.before !== undefined) uncap(job.project, job.cap);
     live.delete(job.key);

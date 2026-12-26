@@ -7,7 +7,7 @@ const plans = { once: "Go ahead.", deny: "Not yet." };
 
 const flagOf = (r) => ({ command: r.test ? "" : "commands", web: "web", guide: "notes" })[r.kind] ?? (r.kind === "path" && !r.git ? (["list", "read"].includes(r.act) ? "read" : "write") : "all");
 
-export const verdict = (r, a) => (r.kind === "plan" ? plans[a.choice] : words[a.choice]);
+export const verdict = (r, a) => (r.kind === "plan" ? plans[a.choice] : a.choice === "off" && r.guide?.own ? "Turned off." : words[a.choice]);
 
 function facts(r) {
   const more = {
@@ -40,7 +40,7 @@ const notes = (r) => [
 
 function keysOf(r) {
   if (r.kind === "plan") return { y: ["once", "go ahead"], n: ["deny", "not yet"] };
-  if (r.guide) return { y: ["once", "allow"], n: ["deny", "don't use"], o: ["off", "turn off here"] };
+  if (r.guide) return { y: ["once", "allow"], n: ["deny", "don't use"], o: ["off", r.guide.own ? "turn off" : "turn off here"] };
   return { y: ["once", "allow once"], ...(!r.rule && { a: ["always", "allow always"] }), n: ["deny", "deny"] };
 }
 

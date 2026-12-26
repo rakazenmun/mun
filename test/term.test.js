@@ -379,6 +379,18 @@ test("project notes wait for a person, and a flag doesn't decide for later", asy
   assert.deepEqual(load(env, "guide.json").flatMap((p) => p.files), []);
 });
 
+test("a command works from the terminal, and a flag doesn't decide for later", async () => {
+  const env = fresh();
+  const cwd = folder(top, "slash", { ".claude/commands/fix.md": "---\ndescription: Fix it\nallowed-tools: Bash\n---\nFix issue $0.\n" });
+  queue(say("a"), say("b"));
+  const no = await mun(["run", "/fix 12"], { cwd, env }).done;
+  assert.match(no.out, /\? Ada wants to use \/fix\n {2}\| Fix issue \$0\.\n {2}It lists tools to use without asking\. mun ignores that and asks as usual\.\n {2}Denied\. Add --allow notes to allow this\./);
+  assert.doesNotMatch(JSON.stringify(seen().at(-1).body.messages), /Fix issue/);
+  await mun(["run", "/fix 12", "--allow", "notes"], { cwd, env }).done;
+  assert.match(JSON.stringify(seen().at(-1).body.messages), /> Fix issue 12\./);
+  assert.deepEqual(load(env, "skills.json").flatMap((p) => p.files), []);
+});
+
 test("the job can come from a file", async () => {
   const env = fresh();
   queue(say("ok"));
