@@ -415,6 +415,21 @@ test("a never rule closes a file in every repo", on, async () => {
   rules.remove(r.id);
 });
 
+test("a never rule about a file in your repo closes the agent's own copy of it too", on, async () => {
+  const repo = path.join(top, `mine${++n}`);
+  const a = agent({ "plans.txt": "SECRET-TEXT", "ok.txt": "fine" });
+  fs.mkdirSync(repo);
+  fs.writeFileSync(path.join(repo, "plans.txt"), "SECRET-TEXT");
+  store.listAgents().find((x) => x.id === a.id).git = { repo, base: "main", branch: "mun/x" };
+  a.git = { repo, base: "main", branch: "mun/x" };
+  fs.writeFileSync(path.join(a.folder, "x.cjs"), `console.log(require("fs").readFileSync("plans"+".txt","utf8"))`);
+  assert.match(await run(a, "node x.cjs"), /SECRET-TEXT/);
+  const r = rules.add({ how: "never", text: "Touch my plans", kind: "path", target: path.join(repo, "plans.txt"), agentId: a.id });
+  assert.doesNotMatch(await run(a, "node x.cjs", { path: "allow" }), /SECRET-TEXT/);
+  assert.match(await run(a, `${show} ok.txt`), /fine/);
+  rules.remove(r.id);
+});
+
 test("changing git's settings asks as git's own files", on, async () => {
   const a = agent();
   git(a.folder, "init", "-q");

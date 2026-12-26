@@ -230,7 +230,7 @@ export function shut(a) {
 closes((a) => {
   const list = forAgent(a).filter((r) => r.kind === "path" && r.how === "never");
   if (!list.length) return [];
-  const out = list.flatMap((r) => spots(a, r.target)).map((s) => s.full);
+  const out = list.flatMap((r) => spots(a, r.target)).flatMap((s) => [s.full, ...copies(a, s.full)]);
   const loose = list.some((r) => !/[\\/~]/.test(r.target));
   const dirs = loose ? roots(a).map((r) => r.folder) : [];
   for (let n = 0; dirs.length && n < 20000; ) {
