@@ -176,7 +176,7 @@ export function tip(call, out, read) {
   if (gone) return say(`${gone} isn't installed. Do it with what Python comes with, or ask the user before you install anything.`);
   if (/ReferenceError: (?:test|describe|it|expect) is not defined/.test(text)) return say('Nothing here runs that kind of test. Use const assert = require("node:assert") and plain calls like assert.equal(add(1, 2), 3), so node can run the file by itself.');
   const name = /(?:TypeError: |named ')([\w$]+)(?: is not a function|' not found|'\.?$)/m.exec(text)?.[1];
-  const file = name && /^(?:file:\/\/)?(.+\.[cm]?js):\d+/m.exec(text)?.[1];
+  const file = name && /^(?:file:\/\/(?:\/(?=[a-z]:))?)?(.+\.[cm]?js):\d+/im.exec(text)?.[1];
   return file ? borrowed(name, file, read, say) : "";
 }
 

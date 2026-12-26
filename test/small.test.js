@@ -9,7 +9,7 @@ const top = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mun-sm
 const mock = await mockServer();
 Object.assign(process.env, { MUN_HOME: path.join(top, ".mun"), MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_ANTHROPIC_URL: mock.url });
 const { start } = await import("../src/server.js");
-const { unfold, overlap } = await import("../src/small.js");
+const { overlap, tip, unfold } = await import("../src/small.js");
 const { mend } = await import("../src/providers/mend.js");
 const { tools } = await import("../src/tools.js");
 const server = await start({ port: 0 });
@@ -202,6 +202,14 @@ test("a failed command comes back with what usually fixes it", async () => {
   assert.match(got[1], /require\("node:assert"\)/);
   assert.match(got[2], /bare\.js doesn't export anything.*module\.exports = \{ tag \};/);
   assert.match(got[3], /bare\.mjs doesn't export anything.*export \{ tag \};/);
+});
+
+test("the hint finds the file however node writes its address", () => {
+  for (const [said, file] of [["/w/c.mjs", "/w/c.mjs"], ["file:///w/c.mjs", "/w/c.mjs"], ["C:\\w\\c.mjs", "C:\\w\\c.mjs"], ["file:///C:/w/c.mjs", "C:/w/c.mjs"]]) {
+    const seen = [];
+    tip({ name: "run_command", input: { command: "node c.mjs" } }, { output: `[host]\nexit code 1\n${said}:1\nSyntaxError: The requested module './a.mjs' does not provide an export named 'tag'` }, (f) => (seen.push(f), ""));
+    assert.deepEqual(seen, [file]);
+  }
 });
 
 test("one call moves every file that fits, and a never rule still holds for each", async () => {
