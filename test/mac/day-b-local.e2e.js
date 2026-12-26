@@ -59,7 +59,7 @@ test(`4.3 a ${model} agent on the Local key writes a file with tools and costs $
   id = await newAgent(it, { name: "Local", key: "local", model });
   const at = (sent = Date.now());
   await send(it, "make a file called hello.txt that says hi");
-  const tool = page.locator("main details.ev-tool", { hasText: "hello.txt" });
+  const tool = page.locator("main details.ev-tool", { hasText: "hello.txt" }).first();
   await tool.waitFor({ state: "attached", timeout: 35 * 60000 });
   it.note(`tool call after ${Math.round((Date.now() - at) / 1000)}s: ${(await tool.locator("summary").innerText()).replace(/\s+/g, " ")}`);
   const file = await until(() => fs.readdirSync(path.join(it.home, "sandboxes"), { recursive: true }).find((f) => path.basename(String(f)) === "hello.txt"), 60000);
