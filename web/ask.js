@@ -1,5 +1,6 @@
 import { steady } from "./steady.js";
 import { track } from "./here.js";
+import { room } from "./phone.js";
 
 const root = document.documentElement;
 const box = {
@@ -13,7 +14,6 @@ const usual = dark.mediaText;
 let open = null;
 let off = [];
 let away = !document.hasFocus();
-let room = [0, 0];
 
 const pin = (el, css) => Object.entries(css).forEach(([k, v]) => el.style.setProperty(k, v, "important"));
 
@@ -46,10 +46,8 @@ function watch(win) {
 }
 watch(window);
 
-export function roomFor(top, low) {
-  room = [top, low];
-  if (open) pin(open.frame, { top: `${top}px`, height: `calc(100% - ${top + low}px)` });
-}
+const fit = () => open && pin(open.frame, { top: `${room.top}px`, height: `calc(100% - ${room.top + room.low}px)` });
+addEventListener("resize", fit);
 
 export function openAsk(id, html, hear, take) {
   const frame = document.createElement("iframe");
@@ -72,7 +70,7 @@ export function openAsk(id, html, hear, take) {
   open.rest = steady(doc, doc.querySelector(".sheet"), doc.querySelector(".actions"));
   for (const k in hear) doc.addEventListener(k, hear[k]);
   frame.showPopover();
-  roomFor(...room);
+  fit();
   if (take) focusAsk();
 }
 

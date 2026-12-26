@@ -1,5 +1,3 @@
-import { roomFor } from "./ask.js";
-
 export const touch = matchMedia("(pointer: coarse)");
 // an iPad says it is a Mac
 export const apple = /iPhone|iPad/.test(navigator.userAgent) || (/^Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
@@ -7,6 +5,7 @@ export const phone = apple || /Android/.test(navigator.userAgent);
 const view = window.visualViewport;
 const root = document.documentElement;
 const tall = new Map();
+export const room = { top: 0, low: 0 };
 let was = "";
 
 const writes = (el) => el?.matches("textarea, input:not([type=checkbox], [type=radio], [type=range], [type=file])");
@@ -28,7 +27,7 @@ function look() {
   root.style.setProperty("--top", `${top}px`);
   root.style.setProperty("--low", `${low}px`);
   document.body.classList.toggle("typing", typing);
-  roomFor(top, low);
+  Object.assign(room, { top, low });
   dispatchEvent(new Event("resize"));
   if (top + low === 0) return;
   const at = document.activeElement;
