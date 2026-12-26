@@ -220,7 +220,10 @@ test("mun's own folder stays out of the file list and out of Undo", async () => 
   fs.writeFileSync(keys, "[]");
   assert.doesNotMatch((await tool(s, "list_files", {})).output, /keys\.json/);
   const more = 'node -e "fs.writeFileSync(\'.mun/keys.json\', \'[1]\'); fs.writeFileSync(\'mine.txt\', \'x\')"';
+  // the wall on windows keeps a command out of this folder
+  process.env.MUN_WALLS = "off";
   await tool(s, "run_command", { command: more, reason: "x" });
+  delete process.env.MUN_WALLS;
   assert.equal(fs.readFileSync(keys, "utf8"), "[1]");
   assert.deepEqual(undo.list(s.agent.id).at(-1).files.map((f) => f.show), ["mine.txt"]);
   const inner = setup();
