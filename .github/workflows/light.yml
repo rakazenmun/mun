@@ -50,15 +50,16 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
       - if: inputs.before
         env:
           BEFORE: ${{ inputs.before }}
         run: |
-          git worktree add ../before "$BEFORE"
+          cp -R . ../before
           cd ../before
+          git checkout -q "$BEFORE"
           npm ci
           npx electron-builder ${{ matrix.build }} --publish never
+      - run: npm ci
       - run: npx electron-builder ${{ matrix.build }} --publish never
       - if: runner.os == 'Linux'
         run: |
