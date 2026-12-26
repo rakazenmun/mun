@@ -27,7 +27,7 @@ export function logHtml(e) {
   if (e.kind === "join") kind = "stepped in";
   if (e.kind === "file") kind = "attachment";
   const row = `<span class="when">${esc(when)}</span><span class="kind">${esc(kind)}</span><span class="what ${e.kind === "tool" || e.kind === "ask" ? "mono" : ""}">${esc(what)}</span><span class="r">${esc(r)}</span>`;
-  const more = [e.reason && `Reason: ${e.reason}`, e.why && `Denied because: ${e.why}`].filter(Boolean).join("\n") || e.output;
+  const more = [e.was && `You changed it from: ${e.was}`, e.reason && `Reason: ${e.reason}`, e.why && `Denied because: ${e.why}`].filter(Boolean).join("\n") || e.output;
   return more ? `<details class="logrow k-${e.kind} ${esc(e.status || "")}"><summary>${row}</summary><pre>${esc(more)}</pre></details>` : `<div class="logrow k-${e.kind}">${row}</div>`;
 }
 

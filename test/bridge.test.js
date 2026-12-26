@@ -452,3 +452,15 @@ test("a message from telegram goes to the project you opened last, not the one i
   await page(side.id)("PATCH", "/api/projects/main", { current: true });
   await api("DELETE", "/api/bridge/telegram");
 });
+
+test("the phone says what really runs when you changed the command in the app", async () => {
+  await api("DELETE", "/api/bridge/discord");
+  await api("POST", "/api/bridge/discord", { token: "GOOD", owner: "111111111111111111" });
+  const wait = broker.ask(builder, { kind: "command", target: "echo first", reason: "try" });
+  await until(() => sent("/dc", "echo first"));
+  const { id } = broker.list().at(-1);
+  await api("POST", `/api/requests/${id}`, { choice: "once", command: "echo second" });
+  assert.equal((await wait).command, "echo second");
+  await until(() => calls.some((c) => c.method === "PATCH" && c.body.content?.includes("Allowed once. You changed it, so this runs instead:\necho second")));
+  await api("DELETE", "/api/bridge/discord");
+});

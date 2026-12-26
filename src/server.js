@@ -630,7 +630,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["DELETE", /^\/api\/plugins\/([\w-]+)$/, async (b, id) => (await plugins.remove(id), { plugins: plugins.list() })],
     ["POST", /^\/api\/requests\/(\w+)$/, (b, id) => {
       if (!["once", "always", "deny", "off"].includes(b.choice)) throw new Error("Bad choice.");
-      if (!broker.answer(id, b.choice, b.why)) throw new Error("That request already ended.");
+      if (!broker.answer(id, b.choice, b.why, b.command)) throw new Error("That request already ended.");
       return {};
     }],
   ];

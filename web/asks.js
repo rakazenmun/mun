@@ -11,6 +11,9 @@ const signs = { add: ["+", "New"], edit: ["~", "Changed"], gone: ["−", "Delete
 export const sign = (how) => `<span class="sign">${signs[how] ? `<span aria-hidden="true">${signs[how][0]}</span><span class="sr"> ${signs[how][1]} </span>` : how}</span>`;
 export const unhide = (r) => ({ ...r, target: seen(r.target), detail: seen(r.detail), reason: seen(r.reason), ...(r.command && { command: seen(r.command) }), ...(r.guide && { guide: { ...r.guide, at: seen(r.guide.at), ...(r.guide.name && { name: seen(r.guide.name) }), ...(r.guide.files && { files: r.guide.files.map(seen) }) } }) });
 
+// the others ask about a command that already ran or that you picked
+export const canEdit = (r) => r.kind === "command" && !r.test && (!r.act || r.act === "box not ready");
+
 export function askLine(r) {
   if (r.kind === "web") return `wants to reach ${r.target}`;
   const at = r.repo ? ` in ${r.repo}` : "";
@@ -66,7 +69,7 @@ export function askParts(e) {
     line: askLine(e),
     what: ["path", "command", "open", "rule"].includes(e.kind) ? e.target : "",
     plan: e.kind === "plan" ? e.detail : "",
-    more: [e.reason && `Reason: ${e.reason}`, e.why && `${e.kind === "plan" ? "Change" : "Denied because"}: ${e.why}`].filter(Boolean),
+    more: [e.was && `You changed it from: ${e.was}`, e.reason && `Reason: ${e.reason}`, e.why && `${e.kind === "plan" ? "Change" : "Denied because"}: ${e.why}`].filter(Boolean),
     answer: e.answer[0].toUpperCase() + e.answer.slice(1),
     no: ["denied", "not yet", "stopped", "not used", "turned off"].includes(e.answer),
   };
@@ -74,5 +77,5 @@ export function askParts(e) {
 
 export function askHtml(e, name) {
   const p = askParts(e);
-  return `<div class="ev-ask${p.no ? " no" : ""}"><div class="line"><span><b>${esc(name)}</b> ${esc(p.line)}</span><span class="r">${esc(p.answer)}</span></div>${p.what ? `<div class="mono">${odd(p.what)}</div>` : ""}${p.plan ? `<div class="md">${md(p.plan)}</div>` : ""}${p.more.map((m) => `<div class="sub">${esc(m)}</div>`).join("")}</div>`;
+  return `<div class="ev-ask${p.no ? " no" : ""}"><div class="line"><span><b>${esc(name)}</b> ${esc(p.line)}</span><span class="r">${esc(p.answer)}</span></div>${p.what ? `<div class="mono">${odd(p.what)}</div>` : ""}${p.plan ? `<div class="md">${md(p.plan)}</div>` : ""}${p.more.map((m) => `<div class="sub">${odd(m)}</div>`).join("")}</div>`;
 }

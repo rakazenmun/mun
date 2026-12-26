@@ -206,7 +206,7 @@ function feed(job, out) {
       const r = job.asks.get(p.id);
       job.asks.delete(p.id);
       if (p.choice === "deny" && !job.stopped) job.denied++;
-      say({ type: "answer", id: p.id, choice: p.choice, why: p.why || "" });
+      say({ type: "answer", id: p.id, choice: p.choice, why: p.why || "", ...(p.command && { command: p.command }) });
       if (r.guide && p.choice === "off") job.guides = job.guides.filter(([, f]) => f !== (r.guide.file || r.target));
     }
     if (p.op === "agent" && p.agent.project === project) say({ type: "status", agent: p.agent.name, status: p.agent.status, ...(p.agent.until && { until: p.agent.until }) });

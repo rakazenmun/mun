@@ -50,7 +50,7 @@ function open(r, { wait = 600, rows } = {}) {
   const now = Date.now;
   let at = 0;
   Date.now = () => at;
-  const a = asker(s, { on: (fn) => (press = fn) }, (r, choice, why) => got.push([r.id, choice, why]));
+  const a = asker(s, { on: (fn) => (press = fn) }, (r, choice, why) => void got.push([r.id, choice, why]));
   a.open(ask(r));
   at = wait;
   return { a, s, got, keys: (...list) => list.forEach((k) => press(k)), end: () => (Date.now = now) };
@@ -58,7 +58,7 @@ function open(r, { wait = 600, rows } = {}) {
 
 test("one key answers once, and only a key that's on the line", () => {
   const x = open({});
-  assert.equal(x.s.low.at(-1), "y allow once   a allow always   n deny");
+  assert.equal(x.s.low.at(-1), "y allow once   a allow always   e change it   n deny");
   assert.equal(x.a.id(), "r1");
   x.keys("q", "\r", "yes");
   assert.deepEqual([x.got, x.a.mine()], [[], false]);
@@ -95,7 +95,7 @@ test("a long reason shows the end you're typing", () => {
 
 test("a rule's ask can't be allowed for good, and a plan asks what to change", () => {
   const rule = open({ rule: "Touch main" });
-  assert.equal(rule.s.low.at(-1), "y allow once   n deny");
+  assert.equal(rule.s.low.at(-1), "y allow once   e change it   n deny");
   rule.keys("a");
   assert.deepEqual(rule.got, []);
   rule.end();

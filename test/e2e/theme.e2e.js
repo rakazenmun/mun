@@ -326,8 +326,7 @@ test("the ask takes the keyboard and nothing behind it does", async () => {
   await page.keyboard.press("Space");
   await page.waitForTimeout(700);
   assert.equal(await page.locator("#ask").count(), 1);
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
   assert.equal(await ask.locator('[data-c="deny"]').evaluate((el) => el === el.ownerDocument.activeElement), true);
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");

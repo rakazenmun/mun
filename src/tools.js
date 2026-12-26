@@ -978,7 +978,7 @@ export async function runTool(agent, name, input, ctx) {
       if (agent.full) await box.ready();
       else early = await Promise.race([box.ready().then(() => false, () => true), new Promise((r) => setTimeout(r, 4000, true))]);
     }
-    const command = input.command;
+    let command = input.command;
     let quick = null;
     if (!boxed || early) {
       if (!agent.full) await wall.ready();
@@ -986,6 +986,7 @@ export async function runTool(agent, name, input, ctx) {
       const res = await ctx.ask({ kind: "command", ...(early && { act: box.EARLY }), target: command, repo, reason: input.reason, detail: early ? "run this command on this computer while its box sets up" : "run this command", ...(quick && { reads: true }) });
       if (res !== "allow") throw new Error("The user denied this command.");
       if (early) early = box.info().status !== "ready";
+      command = ctx.edited ?? command;
     }
     const inBox = boxed && !early && !quick;
     const done = quick ? () => {} : watch(agent);
@@ -994,13 +995,14 @@ export async function runTool(agent, name, input, ctx) {
     let output;
     let files;
     try {
-      output = inBox ? (await box.run(at, command, { signal: ctx.signal })) + sweepAll() : quick ? await peek(at, quick, ctx) : agent.full ? await run(command, at.folder, ctx.signal, true, agent.id) : await walled(at, input, ctx, sweepAll);
+      output = inBox ? (await box.run(at, command, { signal: ctx.signal })) + sweepAll() : quick ? await peek(at, quick, ctx) : agent.full ? await run(command, at.folder, ctx.signal, true, agent.id) : await walled(at, { ...input, command }, ctx, sweepAll);
       files = done(label);
     } finally {
       over(files);
     }
     const head = inBox ? "[box]" : `[host${early ? ", the box is still setting up" : ""}]`;
-    return { output: `${head}\n${output}`, label, note: output.split("\n")[0], files: !quick };
+    const changed = command === input.command ? "" : `[The user changed your command, so this ran instead: ${command}]\n`;
+    return { output: `${head}\n${changed}${output}`, label, note: output.split("\n")[0], files: !quick };
   }
 
   if (name === "open_url") {

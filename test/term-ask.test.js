@@ -60,7 +60,7 @@ test("you answer an ask with one key and always is kept", tty, async () => {
   const cwd = folder(top, "keys");
   queue(command("echo one >> n.txt"), command("echo one >> n.txt"), say("ok"));
   const job = mun(["run", "do it"], { cwd, env, rows: 30 });
-  const rows = await job.sees(/y allow once {3}a allow always {3}n deny/);
+  const rows = await job.sees(/y allow once {3}a allow always {3}e change it {3}n deny/);
   assert.match(rows.join("\n"), /\n\? Ada wants to run a command\n {2}\| echo one >> n\.txt\n {2}Reason: The job needs it\.\n {2}It (?:runs with your access|can only change files in (?:its folder|your agents' folders))[^|]*\.\n {2}y allow once/);
   await pause(600);
   job.key("a");
@@ -70,6 +70,31 @@ test("you answer an ask with one key and always is kept", tty, async () => {
   assert.equal(fs.readFileSync(path.join(cwd, "n.txt"), "utf8").trim().split(/\s+/).length, 2);
   assert.deepEqual(Object.values(load(env, "rules.json")).flat().map((r) => [r.kind, r.target]), [["command", "echo one >> n.txt"]]);
   assert.doesNotMatch(JSON.stringify(seen().at(-1).body.system), /Nobody can answer/);
+});
+
+test("you can change a command before you allow it, and always keeps the changed one", tty, async () => {
+  const env = fresh();
+  const cwd = folder(top, "change");
+  queue(command("echo one >> n.txt"), command("echo two >> n.txt"), say("ok"));
+  const job = mun(["run", "do it"], { cwd, env, rows: 30 });
+  await job.sees(/e change it/);
+  await pause(600);
+  job.key("e");
+  await job.sees(/Change it: echo one >> n\.txt/);
+  for (const k of ["\x1b[H", "\x1b[C", "\x1b[C", "\x1b[C", "\x1b[C", "\x1b[C", "t", "w", "o", "\x1b[C", "\x1b[C", "\x1b[C", "\x7f", "\x7f", "\x7f", "\r"]) {
+    job.key(k);
+    await pause(30);
+  }
+  await job.sees(/Changed to: echo two >> n\.txt\n {2}y allow once/);
+  assert.ok(!fs.existsSync(path.join(cwd, "n.txt")));
+  await pause(600);
+  job.key("a");
+  const { code, out } = await job.done;
+  assert.equal(code, 0);
+  assert.match(look(out).join("\n"), /Allowed always\.\n {2}This runs instead: echo two >> n\.txt/);
+  assert.equal(fs.readFileSync(path.join(cwd, "n.txt"), "utf8"), "two\ntwo\n");
+  assert.deepEqual(Object.values(load(env, "rules.json")).flat().map((r) => r.target), ["echo two >> n.txt"]);
+  assert.match(JSON.stringify(seen().at(-1).body.messages), /The user changed your command, so this ran instead: echo two >> n\.txt/);
 });
 
 test("a no takes a reason and the agent gets it", tty, async () => {

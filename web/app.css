@@ -469,6 +469,9 @@ a.row:hover { background: var(--fill); }
 .sheet dt { color: var(--ink2); }
 .sheet dd { margin: 0; overflow-wrap: anywhere; }
 .ask dd { white-space: pre-wrap; }
+.ask dd textarea { display: block; resize: vertical; font-size: calc(12.5px * var(--text)); }
+.ask dd .muted { font-family: var(--font); font-size: calc(12px * var(--text)); margin-top: 5px; }
+.ask dd .link { font-family: var(--font); }
 .sheet .warn { color: var(--orange-ink); font-size: calc(12.5px * var(--text)); }
 .seg { display: flex; background: var(--fill); border-radius: calc(9px * var(--round)); padding: 2px; }
 .seg.many { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }

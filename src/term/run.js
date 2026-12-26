@@ -26,7 +26,7 @@ export async function run(words, o, version) {
   let stops = 0;
   let left = false;
 
-  const answer = (r, choice, why) => call(door, "POST", `/api/requests/${r.id}`, { choice, why }).catch(() => {});
+  const answer = (r, choice, why, command) => call(door, "POST", `/api/requests/${r.id}`, { choice, why, command }).then(() => "", (err) => err.message);
   const ui = o.json ? { on: (x) => !["line", "status", "beat"].includes(x.type) && stdout.write(`${json(x)}\n`), say: () => {}, end: () => {} } : drawer(s, { keyboard: keys, answer });
 
   const stop = () => {

@@ -358,6 +358,8 @@ test("an ask doesn't take keys from someone typing, and Enter never allows it", 
   await page.waitForTimeout(300);
   assert.equal((await api("GET", "/api/state")).requests.length, 1);
   await page.keyboard.press("Tab");
+  assert.equal((await on()).act, "ask-change");
+  await page.keyboard.press("Tab");
   assert.equal((await on()).id, "ask-why");
   await page.keyboard.press("Enter");
   await page.waitForTimeout(300);

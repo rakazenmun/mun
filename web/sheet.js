@@ -1,7 +1,8 @@
 import { bare, asking, closeAsk, openAsk } from "./ask.js";
-import { unhide, askLine, guideNotes, wallNotes } from "./asks.js";
+import { editAsk, factsHtml, whyField } from "./ask-sheet.js";
+import { unhide, askLine, canEdit, guideNotes } from "./asks.js";
 import { app, api } from "./state.js";
-import { $, esc, md, ruleText } from "./text.js";
+import { $, esc, md } from "./text.js";
 import { sheet, toast, say, palKey, nextKey } from "./draw.js";
 import { keep, inText, handBack } from "./focus.js";
 
@@ -67,8 +68,6 @@ export async function copy(el) {
 }
 
 // asks
-const whyField = (label) => `<label for="ask-why">${label}</label><input id="ask-why" maxlength="500" autocomplete="off" placeholder="Optional">`;
-
 export function showRequest() {
   const was = asking();
   if (was === "sure") return;
@@ -99,16 +98,8 @@ export function showRequest() {
     <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="off">${own ? "Turn Off" : "Turn Off Here"}</button><button class="btn" data-act="answer" data-c="deny">Don't Use</button><button class="btn blue" data-act="answer" data-c="once">Allow</button></div>`, { click: pickAsk, keydown: askKey }, !inText());
     return;
   }
-  const what = { web: "Website", command: "Command", path: "Path", open: "Sites", helper: "Covers", mcp: "Tool", text: "Tool" }[r.kind] || "What";
   openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} ${esc(askLine(r))}</h2><p>${r.test ? `Your test runs the code ${esc(r.agent)} just wrote.` : "It's paused until you answer."}</p>
-  <dl><dt>${what}</dt><dd class="mono">${esc(r.target)}</dd>${r.kind === "web" && r.detail ? `<dt>URL</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${["mcp", "text"].includes(r.kind) ? `<dt>Input</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${r.kind === "open" ? `<dt>Links</dt><dd class="mono">${r.detail.split("\n").map(esc).join("<br>")}</dd>` : ""}${r.test || r.act === "setup" ? "" : `<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd>`}${r.rule ? `<dt>Your rule</dt><dd>Ask first: ${ruleText(r.rule)}</dd>` : ""}${r.command ? `<dt>Command</dt><dd class="mono">${esc(r.command)}</dd>` : ""}<dt>Agent</dt><dd>${esc(r.agent)}${r.race ? ", in the race" : ""}</dd></dl>
-  ${wallNotes(r).map((l) => `<div class="${r.walled && !r.again ? "muted" : "warn"}">${esc(l)}</div>`).join("")}
-  ${r.test && r.detail ? `<div class="warn">${esc(r.detail)}</div>` : ""}
-  ${r.test ? `<div class="muted">${r.race ? "" : "mun asks before each try. "}Allow Always also lets ${esc(r.agent)} run this command itself without asking.</div>` : ""}
-  ${r.kind === "helper" ? `<div class="muted">The helper uses the same API key and model, so it spends from the same account. Allow Always lets ${esc(r.agent)} make more without asking.</div>` : ""}
-  ${r.kind === "text" ? `<div class="warn">Local models can copy a tool call from a page or file they read. Check that you expected this one.</div>` : ""}
-  ${r.git ? `<div class="warn">Git can run code from these files the next time you use it in this folder.</div>` : ""}
-  ${r.kind === "path" && !r.rule ? `<div class="muted">Allow always covers this path and everything inside it, for ${esc(r.agent)} only.</div>` : ""}
+  ${factsHtml(r, canEdit(r))}
   ${r.test ? "" : whyField("If you deny, say why")}
   <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny">Deny</button>${r.rule || r.act === "setup" ? "" : `<button class="btn" data-act="answer" data-c="always">Allow Always</button>`}<button class="btn blue" data-act="answer" data-c="once">${r.act === "setup" ? "Allow" : "Allow Once"}</button></div>`, { click: pickAsk, keydown: askKey }, !inText());
 }
@@ -120,7 +111,11 @@ function askKey(ev) {
 
 async function pickAsk(ev) {
   const el = ev.target.closest("[data-act]");
-  if (el?.dataset.act === "copy") return copy(el);
-  if (el?.dataset.act !== "answer") return;
-  await api("POST", `/api/requests/${el.parentElement.dataset.req}`, { choice: el.dataset.c, why: el.ownerDocument.getElementById("ask-why")?.value }).catch((err) => toast(err.message));
+  const act = el?.dataset.act;
+  if (act === "copy") return copy(el);
+  if (act === "ask-change") return editAsk(el);
+  if (act !== "answer") return;
+  const box = el.ownerDocument.getElementById("ask-edit");
+  const command = box && box.value !== box.defaultValue ? box.value : undefined;
+  await api("POST", `/api/requests/${el.parentElement.dataset.req}`, { choice: el.dataset.c, why: el.ownerDocument.getElementById("ask-why")?.value, command }).catch((err) => toast(err.message));
 }

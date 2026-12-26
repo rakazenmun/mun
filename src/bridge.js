@@ -3,7 +3,7 @@ import * as store from "./store.js";
 import * as agents from "./agent.js";
 import * as broker from "./broker.js";
 import { bus, send, clean } from "./bus.js";
-import { unhide, guideNotes, askLine, wallNotes } from "../web/asks.js";
+import { unhide, guideNotes, askLine, wallNotes, seen } from "../web/asks.js";
 
 const tgApi = () => process.env.MUN_TELEGRAM_API || "https://api.telegram.org";
 const dcApi = () => process.env.MUN_DISCORD_API || "https://discord.com/api/v10";
@@ -361,7 +361,7 @@ async function deliver(kind, p) {
     (asks.get(p.request.id) || asks.set(p.request.id, { req: p.request }).get(p.request.id))[kind] = id;
   }
   const a = p.op === "answered" && asks.get(p.id);
-  if (a?.[kind]) await d.ended(c, a[kind], `${askText(a.req).replace(/\n\nReply [^\n]+$/, "")}\n\n${said(a.req, p.choice)}.${p.why ? ` Reason: ${p.why}` : ""}`);
+  if (a?.[kind]) await d.ended(c, a[kind], `${askText(a.req).replace(/\n\nReply [^\n]+$/, "")}\n\n${said(a.req, p.choice)}.${p.command ? ` You changed it, so this runs instead:\n${seen(p.command)}` : ""}${p.why ? ` Reason: ${p.why}` : ""}`);
 }
 
 async function drain(kind) {

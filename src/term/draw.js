@@ -97,6 +97,7 @@ export function drawer(s, { keyboard, answer } = {}) {
       ask.close();
       const said = `${mine ? "" : "Answered somewhere else: "}${verdict(r, x)}${x.why ? ` ${x.why}` : ""}`;
       s.block(said, lead, x.choice === "deny" || x.choice === "off" ? s.yellow : s.green);
+      if (x.command) s.block(`This runs instead: ${x.command}`, lead);
     },
     status(x) {
       if (state?.status !== x.status || state?.agent !== x.agent) state = { ...x, since: Date.now() };

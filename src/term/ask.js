@@ -1,5 +1,5 @@
-import { askLine, guideNotes, unhide, wallNotes } from "../../web/asks.js";
-import { spaced } from "./text.js";
+import { askLine, canEdit, guideNotes, isOdd, unhide, wallNotes } from "../../web/asks.js";
+import { cut, spaced, width } from "./text.js";
 
 const SOON = 500;
 const words = { once: "Allowed once.", always: "Allowed always.", deny: "Denied.", off: "Turned off for this project." };
@@ -40,7 +40,8 @@ function keysOf(r) {
   if (r.kind === "plan") return { y: ["once", "go ahead"], n: ["deny", "not yet"] };
   if (r.guide) return { y: ["once", "allow"], n: ["deny", "don't use"], o: ["off", r.guide.own ? "turn off" : "turn off here"] };
   if (r.act === "setup") return { y: ["once", "allow"], n: ["deny", "deny"] };
-  return { y: ["once", "allow once"], ...(!r.rule && { a: ["always", "allow always"] }), n: ["deny", "deny"] };
+  const edit = canEdit(r) && !isOdd(r.target) && !r.target.includes("\n");
+  return { y: ["once", "allow once"], ...(!r.rule && { a: ["always", "allow always"] }), ...(edit && { e: ["edit", "change it"] }), n: ["deny", "deny"] };
 }
 
 export function showAsk(s, raw) {
@@ -62,20 +63,61 @@ export function noFlag(r) {
 export function asker(s, keyboard, answer) {
   let now = null;
 
+  const line = ({ text, at }) => {
+    const room = s.cols() - 20;
+    const left = text.slice(0, at);
+    while (width(left.join("")) > room - 8) left.shift();
+    return cut(`${left.join("")}\u258f${text.slice(at).join("")}`, room);
+  };
+
   const draw = () => {
+    if (now.edit) return s.bottom(`Change it: ${line(now.edit)}`, s.bold);
     if (now.why !== undefined) return s.bottom(`${now.r.kind === "plan" ? "What should change?" : "Why not?"} Press Enter to skip. ${now.why.slice(-(s.cols() - 50))}`, s.bold);
     s.bottom(Object.entries(now.keys).map(([k, [, text]]) => `${k} ${text}`).join("   "), s.bold);
   };
 
   const send = (choice, why) => {
     const { r } = now;
+    const mine = now;
     now.sent = true;
     s.bottom("");
-    answer(r, choice, why);
+    answer(r, choice, why, choice === "deny" ? undefined : now.command)?.then((err) => {
+      if (!err || now !== mine) return;
+      s.block(err, "  ", s.yellow);
+      now.sent = false;
+      draw();
+    });
+  };
+
+  const type = (key) => {
+    const e = now.edit;
+    const move = { "\x1b[D": e.at - 1, "\x1b[C": e.at + 1, "\x1b[H": 0, "\x1b[F": e.text.length, "\x01": 0, "\x05": e.text.length }[key];
+    if (move !== undefined) e.at = Math.max(0, Math.min(e.text.length, move));
+    else if (key === "\x7f" || key === "\b") {
+      if (e.at) e.text.splice(--e.at, 1);
+    } else if (key[0] !== "\x1b") {
+      const [add, ...more] = key.split(/[\r\n]/);
+      const text = [...add.replace(/\p{Cc}/gu, "")];
+      e.text.splice(e.at, 0, ...text);
+      e.at += text.length;
+      if (more.length) return changed(e.text.join(""));
+    }
+    draw();
+  };
+
+  const changed = (text) => {
+    const was = now.command ?? now.r.target;
+    Object.assign(now, { edit: null, at: Date.now() });
+    if (text.trim() && text !== was) {
+      now.command = text === now.r.target ? undefined : text;
+      s.block(`Changed to: ${spaced(unhide({ target: text }).target)}`, "  ");
+    }
+    draw();
   };
 
   keyboard.on((key) => {
     if (!now || now.sent) return;
+    if (now.edit) return type(key);
     if (now.why !== undefined) {
       if (key === "\x7f" || key === "\b") now.why = [...now.why].slice(0, -1).join("");
       else if (key[0] !== "\x1b") now.why = (now.why + key.replace(/[\r\n]+/g, " ").replace(/\p{Cc}/gu, "")).slice(0, 500);
@@ -83,6 +125,11 @@ export function asker(s, keyboard, answer) {
     }
     const pick = now.keys[key.toLowerCase()];
     if (!pick || Date.now() - now.at < SOON) return;
+    if (pick[0] === "edit") {
+      const text = [...(now.command ?? now.r.target)];
+      now.edit = { text, at: text.length };
+      return draw();
+    }
     if (pick[0] !== "deny" || now.r.guide) return send(pick[0]);
     now.why = "";
     draw();

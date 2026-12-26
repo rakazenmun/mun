@@ -95,7 +95,7 @@ export function cleaner(folders, events = []) {
 }
 
 function askOf(e, hide, opts) {
-  return { ...e, target: hide(e.target), reason: hide(e.reason), detail: hide(e.detail), why: opts.output ? hide(e.why) : "" };
+  return { ...e, target: hide(e.target), reason: hide(e.reason), detail: hide(e.detail), why: opts.output ? hide(e.why) : "", ...(e.was && { was: hide(e.was) }) };
 }
 
 function thought(e) {

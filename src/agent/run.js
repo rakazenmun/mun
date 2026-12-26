@@ -140,6 +140,7 @@ async function wake(r) {
       req = rest;
       const rule = ctx.rule;
       ctx.rule = "";
+      ctx.edited = undefined;
       if (rule) req = { ...req, rule };
       else if (r.data.full) {
         log(r, { ...entry, answer: "allowed, full access" });
@@ -161,13 +162,15 @@ async function wake(r) {
       }
       setStatus(r, "waiting");
       const n = tool?.n || r.seq + 1;
-      const { choice, why } = await broker.ask(r.data, req);
+      const { choice, why, command } = await broker.ask(r.data, req);
       ctx.why = why;
+      ctx.edited = command;
       const res = choice === "deny" ? "deny" : "allow";
-      log(r, { ...entry, n, answer: asks.verdict(req, choice, signal.aborted), ...(why && { why }) });
+      log(r, { ...entry, ...(command && { target: command, was: req.target }), n, answer: asks.verdict(req, choice, signal.aborted), ...(why && { why }) });
       if (tool) {
         tool.status = res === "allow" ? "running" : "denied";
         tool.why = why;
+        if (command) Object.assign(tool, { label: req.repo ? `${req.repo}: ${command}` : command, was: req.target });
         updateEvent(r, tool, false);
       }
       goOn(r);

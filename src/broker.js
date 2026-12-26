@@ -3,6 +3,9 @@ import { send, clean } from "./bus.js";
 import { runs } from "./checks.js";
 import { roots, inRepo } from "./roots.js";
 import { up, facts, LOOSE } from "./wall/wall.js";
+import { gone } from "./shown.js";
+import { hit } from "./rules.js";
+import { canEdit, isOdd } from "../web/asks.js";
 
 const pending = new Map();
 
@@ -34,22 +37,36 @@ export function ask(agent, { kind, target, act, repo, reason, detail, test, git,
   const walled = kind === "command" && act !== LOOSE && !rule && up(agent) && facts(agent);
   const req = { id: store.newId(), agentId: agent.id, ...(agent.race && { race: agent.race }), ...(repo && { repo }), ...(test && { test }), ...(git && { git }), ...(rule && { rule }), ...(guide && { guide }), ...(again && { again }), ...(walled && { walled }), ...(command && { command }), agent: agent.name, kind, target, act, reason: reason || "", detail: detail || "", at: Date.now() };
   return new Promise((resolve) => {
-    pending.set(req.id, { req, resolve, keep: agent.as || agent.id, extra: repo && agent.extra, runs: kind === "command" ? runs(agent.folder, target) : undefined });
+    pending.set(req.id, { req, resolve, agent, keep: agent.as || agent.id, extra: repo && agent.extra, runs: kind === "command" ? runs(agent.folder, target) : undefined });
     send({ op: "request", request: req });
   });
 }
 
-export function answer(id, choice, note) {
+export function answer(id, choice, note, edited) {
   const item = pending.get(id);
   if (!item || !["once", "deny", item.req.guide ? "off" : "always"].includes(choice)) return false;
   if (choice === "always" && item.req.rule) return false;
-  pending.delete(id);
   const { req, resolve } = item;
-  if (choice === "always") store.addRule(item.keep, { kind: req.kind, target: req.target, ...(req.act && { act: req.act }), ...(item.extra && { repo: item.extra }), runs: item.runs, ...(req.walled && { walled: true }), at: Date.now() });
+  const command = choice === "deny" ? undefined : change(item, edited);
+  pending.delete(id);
+  const target = command ?? req.target;
+  if (choice === "always") store.addRule(item.keep, { kind: req.kind, target, ...(req.act && { act: req.act }), ...(item.extra && { repo: item.extra }), runs: command ? runs(item.agent.folder, command) : item.runs, ...(req.walled && { walled: true }), at: Date.now() });
   const why = choice === "deny" ? clean(note).replace(/\s+/g, " ").trim().slice(0, 500) : "";
-  send({ op: "answered", id, choice, ...(why && { why }) });
-  resolve({ choice, why, ...(item.dropped && { dropped: true }) });
+  send({ op: "answered", id, choice, ...(why && { why }), ...(command && { command }) });
+  resolve({ choice, why, ...(command && { command }), ...(item.dropped && { dropped: true }) });
   return true;
+}
+
+function change({ req, agent }, edited) {
+  if (edited === undefined || edited === null || edited === req.target) return undefined;
+  if (!canEdit(req)) throw new Error("Only a command can be changed.");
+  const text = String(edited);
+  if (!text.trim()) throw new Error("Write a command first.");
+  if (clean(req.target) !== req.target && text.includes(gone)) throw new Error("This command has a saved key in it, so change it in the app.");
+  if (isOdd(text)) throw new Error("That has hidden characters in it. Take them out first.");
+  const stop = hit(agent, { name: "run_command", input: { command: text } });
+  if (stop?.how === "never") throw new Error(`Your rule stops this: ${stop.text}`);
+  return text;
 }
 
 export function dropFor(agentId) {

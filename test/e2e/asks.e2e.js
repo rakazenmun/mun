@@ -1,11 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { launch } from "./launch.js";
 
+const axe = fs.readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-asks-"));
+const shots = process.env.MUN_E2E_SHOTS;
 const names = ["Ada", "Bo"];
 const errors = [];
 let app;
@@ -40,6 +43,23 @@ async function open(...who) {
   await live();
 }
 
+async function snap(name) {
+  const bad = [];
+  for (const colorScheme of ["dark", "light"]) {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await page.waitForTimeout(150);
+    if (shots) {
+      fs.mkdirSync(shots, { recursive: true });
+      await page.screenshot({ path: path.join(shots, `${name}-${colorScheme}.png`) });
+    }
+    bad.push(...(await page.locator("#ask").evaluate(async (f, axe) => {
+      f.contentWindow.eval(axe);
+      return (await f.contentWindow.axe.run()).violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.html.slice(0, 160)}`));
+    }, axe)));
+  }
+  assert.deepEqual(bad, [], name);
+}
+
 test.before(async () => {
   app = await launch({ env: { ...process.env, MUN_HOME: home, MUN_TEST_MODEL: "1", MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" } });
   page = await app.firstWindow();
@@ -58,6 +78,39 @@ test.afterEach(async () => {
 test.after(async () => {
   await app?.close();
   fs.rmSync(home, { recursive: true, force: true });
+});
+
+test("you can change a command before you allow it, and only that runs", async () => {
+  await open("Ada");
+  await ask().locator('[data-act="ask-change"]').click();
+  const box = ask().getByRole("textbox", { name: "Command" });
+  assert.equal(await box.inputValue(), "echo hello from mun");
+  await snap("change");
+  await box.fill("   ");
+  await ask().locator('[data-c="once"]').click();
+  await page.locator("#toast", { hasText: "Write a command first." }).waitFor();
+  await box.fill("echo a\u202eb");
+  await ask().locator('[data-c="once"]').click();
+  await page.locator("#toast", { hasText: "hidden characters" }).waitFor();
+  assert.equal((await waiting()).length, 1);
+  await box.fill("echo changed by you");
+  await box.press("Enter");
+  await box.press("Backspace");
+  await ask().locator('[data-c="always"]').click();
+  await page.locator("#ask").waitFor({ state: "detached" });
+  const { rules } = await until(async () => {
+    const all = await api("GET", "/api/rules");
+    return all.allowed && { rules: Object.values(all.allowed).flat() };
+  });
+  assert.deepEqual(rules.map((r) => r.target), ["echo changed by you"]);
+  const a = (await api("GET", "/api/state")).agents.find((x) => x.name === "Ada");
+  const step = await until(async () => (await api("GET", `/api/agents/${a.id}`)).events.find((e) => e.type === "tool" && e.status === "done"));
+  assert.equal(step.label, "echo changed by you");
+  assert.match(step.output, /The user changed your command, so this ran instead: echo changed by you\]\nexit code 0\nchanged by you/);
+  await page.evaluate((id) => (location.hash = `#/agent/${id}/log`), a.id);
+  const line = page.locator("#log .logrow.k-ask").first();
+  await line.locator("summary").click();
+  assert.match(await line.locator("pre").textContent(), /^You changed it from: echo hello from mun/);
 });
 
 test("the click that brings mun to the front can't answer an ask", async () => {
