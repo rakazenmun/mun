@@ -10,7 +10,7 @@ export function boxLogPage() {
 
 function boxLogHtml(e) {
   return `<div class="route"><div class="top"><span class="who"><b>${esc(e.kind)}</b></span><span class="muted">${new Date(e.at).toLocaleTimeString()}</span></div>
-    <div class="said mono">${esc(e.text)}</div>${e.out ? `<pre>${esc(e.out)}</pre>` : ""}</div>`;
+    <div class="route-text mono">${esc(e.text)}</div>${e.out ? `<pre>${esc(e.out)}</pre>` : ""}</div>`;
 }
 
 export const boxLogText = () => app.boxlog.map((e) => `[${new Date(e.at).toLocaleTimeString()}] ${e.kind}: ${e.text}${e.out ? `\n${e.out}` : ""}`).join("\n\n");

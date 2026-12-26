@@ -574,10 +574,12 @@ form.row .btn { margin-left: 10px; }
 .routes { display: flex; flex-direction: column; gap: 10px; }
 .route { background: var(--card); border-radius: calc(12px * var(--round)); padding: 12px 14px; }
 .route .top { display: flex; justify-content: space-between; gap: 12px; font-size: calc(12.5px * var(--text)); color: var(--ink2); }
-.route .said { margin: 4px 0 8px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
-.route .pick { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; border-top: var(--border-w) solid var(--line); font-size: calc(13px * var(--text)); }
-.route .mark { flex: none; width: 64px; font-size: calc(11.5px * var(--text)); font-weight: 600; color: var(--ink2); }
-.route .pick.yes .mark { color: var(--green-ink); }
+.route-text { margin: 4px 0 8px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
+.turn { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; padding: 6px 0; border-top: var(--border-w) solid var(--line); font-size: calc(13px * var(--text)); }
+.turn b { flex: none; max-width: 100%; overflow-wrap: anywhere; }
+.turn .muted { flex: 1 1 220px; overflow-wrap: anywhere; }
+.turn-how { flex: none; width: calc(64px * var(--text)); font-size: calc(11.5px * var(--text)); font-weight: 600; color: var(--ink2); }
+.turn.yes .turn-how { color: var(--green-ink); }
 .route details { margin-top: 6px; }
 .route summary { color: var(--ink2); font-size: calc(12px * var(--text)); cursor: pointer; }
 .route pre { font-size: calc(11.5px * var(--text)); white-space: pre-wrap; background: var(--bg); border-radius: calc(8px * var(--round)); padding: 8px 10px; }

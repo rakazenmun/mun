@@ -98,6 +98,40 @@ test("a long name leaves room for the dot, the word and the menu on its card", a
   assert.ok(name.right <= pill.left && pill.right <= menu.left && menu.right <= box.right, JSON.stringify({ name, pill, menu, box }));
 });
 
+test("the router's reasons stay clear of the names, long ones too", async () => {
+  const make = (name) => page.evaluate(async ([name]) => {
+    const headers = { "x-mun-token": document.querySelector('meta[name="mun-token"]').content, "content-type": "application/json" };
+    await fetch("/api/agents", { method: "POST", headers, body: JSON.stringify({ keyId: "k1", name, model: "claude-test" }) });
+  }, [name]);
+  await make("Main");
+  await make("Nappy");
+  const why = { Main: "The user wants the screen ability shown off, which requires capturing the sandbox Linux environment and improving the page's look with AURA.", Nappy: "Nappy's role is to style the prototype and run checks, which is next after the screenshot is done." };
+  mock.queue.check = (body) => JSON.stringify({ agents: [...body.messages.at(-1).content.matchAll(/^- (\w+)/gm)].map(([, name]) => ({ name, step_in: name === "Main", reason: why[name] || "Someone else has to go first, so there is nothing to do here until the page is up." })) });
+  mock.queue.by.Main = [[{ text: "On it." }]];
+  await go("chat");
+  await page.locator(".composer textarea").fill("page better look AURA");
+  await page.locator(".composer .send").click();
+  await page.locator(".bubble", { hasText: "On it." }).waitFor();
+  await go("router");
+  const rows = page.locator(".route").first().locator("b", { hasText: /^(Main|Nappy|Ada|Quarterly.*)$/ });
+  await rows.nth(3).waitFor();
+  const clear = async (how) => {
+    for (const { name, words, next, box } of await rows.evaluateAll((all) => all.map((b) => {
+      const text = document.createRange();
+      text.selectNodeContents(b);
+      const r = (x) => x.getBoundingClientRect().toJSON();
+      return { name: b.textContent, words: r(text), next: r(b.nextElementSibling), box: r(b.closest(".route")) };
+    }))) assert.ok(words.right <= box.right && (words.right <= next.left || words.bottom <= next.top + 1), `${how} ${name} ${JSON.stringify({ words, next })}`);
+  };
+  await clear("small");
+  await page.evaluate(() => document.documentElement.style.setProperty("--text", "1.5"));
+  await clear("big text");
+  await page.evaluate(() => document.documentElement.style.removeProperty("--text"));
+  await size(1240, 820);
+  await clear("wide");
+  await size(900, 600);
+});
+
 test("a tall form shows what went wrong, and a toast stays off its buttons", async () => {
   await go("agents");
   await page.locator('.head [data-act="add-agent"]').click();
