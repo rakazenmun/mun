@@ -112,7 +112,7 @@ test("an ask fits, says when nothing is there and what Allow Always covers", asy
     [{ tool: "read_file", input: { path: gone, reason: "Read the recipe" } }],
     [{ tool: "run_command", input: { command: "echo hi", reason: "Say hi" } }],
     [{ tool: "write_file", input: { path: "list.txt", content: "2 onions\n" } }],
-    [{ text: "Done." }],
+    [{ text: "Done. It's in `list.txt`." }],
   ];
   await page.locator(".composer textarea").fill("Make a list");
   await page.locator(".composer .send").click();
@@ -151,6 +151,12 @@ test("a text file opens in a sheet and its folder is one press away", async () =
   await sheet.getByRole("button", { name: "Show in Folder" }).click();
   await page.waitForTimeout(200);
   assert.equal((await app.evaluate(() => globalThis.shown)).length, 1);
+  await page.keyboard.press("Escape");
+  const name = page.locator("#feed code.file-link");
+  assert.equal(await name.innerText(), "list.txt");
+  await name.focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await sheet.locator("pre").innerText(), "2 onions\n");
   await page.keyboard.press("Escape");
 });
 

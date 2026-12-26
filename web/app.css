@@ -328,7 +328,8 @@ main { overflow-y: auto; height: 100vh; }
 }
 .files .fresh { color: var(--blue-ink); }
 .files .file { border: 0; background: none; padding: 0; color: inherit; font: inherit; cursor: pointer; }
-.files .file:hover { text-decoration: underline; }
+.files .file:hover, .file-link:hover { text-decoration: underline; }
+.file-link { cursor: pointer; }
 .ideas { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 14px; }
 .empty .ideas .btn { margin-top: 0; }
 .ideas .btn { white-space: normal; text-align: left; font-weight: 400; }

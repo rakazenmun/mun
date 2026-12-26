@@ -14,6 +14,10 @@ import { closePalette, pal, typePalette, movePalette, runPalette } from "./palet
 document.addEventListener("keydown", (ev) => {
   if (ev.repeat && ev.key === "Enter" && ev.target.matches("button, a, summary")) return ev.preventDefault();
   if (palKey(ev) || nextKey(ev)) return;
+  if (["Enter", " "].includes(ev.key) && ev.target.matches(".file-link")) {
+    ev.preventDefault();
+    return ev.target.click();
+  }
   if (sheet.dataset.pal) {
     if (ev.key === "Escape") return closePalette();
     if (ev.key === "Tab") return ev.preventDefault();

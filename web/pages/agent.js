@@ -67,6 +67,7 @@ export async function loadLive(id) {
   app.git = {};
   loadGit(id).then(() => checkPr(id));
   late.forEach(feedLive);
+  linkFiles();
   paintNow();
   paintGetting();
   if (app.place?.view === app.view) for (const n of app.place.open) $(`#feed > details[data-n="${n}"]`, main)?.setAttribute("open", "");
@@ -96,6 +97,20 @@ function filesHtml(files, fresh = new Set()) {
   }).join("");
 }
 
+// the file names in what it wrote open the file too
+function linkFiles() {
+  const own = app.live.files.filter((f) => !f.endsWith("/"));
+  for (const el of document.querySelectorAll("#feed :not(pre) > code")) {
+    const name = el.textContent.trim().replace(/^\.\//, "");
+    const hits = own.filter((f) => f === name || f.endsWith(`/${name}`));
+    if (hits.length !== 1 || el.closest("button, a, summary")) continue;
+    Object.assign(el, { className: "file-link", tabIndex: 0, title: `Open ${name}` });
+    el.setAttribute("role", "button");
+    el.dataset.act = "peek-file";
+    el.dataset.path = hits[0];
+  }
+}
+
 // a page an agent made is only pointed at, it never opens in here
 export async function peekFile(id, file) {
   const name = file.split("/").pop();
@@ -112,6 +127,7 @@ export async function refreshFiles(id) {
   const fresh = new Set(data.files.filter((f) => !app.live.prev.has(f)));
   app.live.files = data.files;
   document.getElementById("files").innerHTML = filesHtml(data.files, fresh);
+  linkFiles();
 }
 
 export function notesHtml(notes) {
@@ -181,6 +197,7 @@ export function feedLive(p) {
       old.nextElementSibling.open = open;
       old.remove();
     } else document.getElementById("feed").insertAdjacentHTML("beforeend", html);
+    linkFiles();
     const feed = document.getElementById("feed");
     if (stick && feed.children.length > ROWS + 100) while (feed.children.length > ROWS) feed.firstChild.remove();
     return scrollEnd(stick);
