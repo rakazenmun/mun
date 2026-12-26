@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 
 const win = process.platform === "win32";
 if (win) process.env.NoDefaultCurrentDirectoryInExePath = "1";
@@ -15,11 +15,16 @@ export function startedAt(pid) {
   }
 }
 
-export function kids(pid, from, to) {
+const asks = (pid) => ["powershell.exe", ["-NoProfile", "-Command", `([wmisearcher]'SELECT ProcessId, CreationDate FROM Win32_Process WHERE ParentProcessId = ${Number(pid)}').Get() | ForEach-Object { "$($_.ProcessId) $([Management.ManagementDateTimeConverter]::ToDateTime($_.CreationDate).ToUniversalTime().ToString('o'))" }`]];
+const within = (out, from, to) => out.trim().split(/\r?\n/).map((l) => l.split(" ")).filter(([, at]) => Date.parse(at) >= from && Date.parse(at) <= to).map(([id]) => Number(id));
+
+// powershell can take seconds to start and mun has to keep answering meanwhile
+export const kids = (pid, from, to) => new Promise((done) => execFile(...asks(pid), { windowsHide: true, timeout: 10000 }, (err, out) => done(err ? [] : within(out, from, to))));
+
+export function kidsNow(pid, from, to) {
   if (!win) return [];
   try {
-    const rows = execFileSync("powershell.exe", ["-NoProfile", "-Command", `([wmisearcher]'SELECT ProcessId, CreationDate FROM Win32_Process WHERE ParentProcessId = ${Number(pid)}').Get() | ForEach-Object { "$($_.ProcessId) $([Management.ManagementDateTimeConverter]::ToDateTime($_.CreationDate).ToUniversalTime().ToString('o'))" }`], { windowsHide: true, timeout: 10000, stdio: ["ignore", "pipe", "ignore"] }).toString().trim().split(/\r?\n/);
-    return rows.map((l) => l.split(" ")).filter(([, at]) => Date.parse(at) >= from && Date.parse(at) <= to).map(([id]) => Number(id));
+    return within(execFileSync(...asks(pid), { windowsHide: true, timeout: 10000, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }), from, to);
   } catch {
     return [];
   }

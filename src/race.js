@@ -326,7 +326,7 @@ async function clean(r, halted) {
     const a = l.id && agents.get(l.id);
     if (!a) continue;
     l.spent = { ...a.spend.total };
-    agents.stop(l.id);
+    await agents.stop(l.id);
     while (a.running) await new Promise((done) => setTimeout(done, 20));
     closeFor(l.id);
     await box.remove(l.id).catch(() => {});
@@ -470,7 +470,7 @@ export async function keep(id, n) {
   await halt(l);
   try {
     await box.remove(l.id).catch(() => {});
-    endLeft(l.id);
+    await endLeft(l.id);
     const got = await mine(r, l);
     if ((got.files.length || got.dirs.length) && sum(r, l, got) !== l.sum) {
       const seen = l.sum;

@@ -3,7 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import { isUtf8 } from "node:buffer";
 import { spawn, execFileSync } from "node:child_process";
-import { kids, same } from "./procs.js";
+import { kids, kidsNow, same } from "./procs.js";
 import { track, trackAll, watch } from "./undo.js";
 import * as box from "./box.js";
 import * as docs from "./docs.js";
@@ -710,7 +710,9 @@ function beat() {
   pulse = null;
 }
 
-const endOrphans = (j) => kids(j.shell || j.pid, j.at - 3000, (j.seen || j.at) + SEEN + 1000).forEach(killGroup);
+const born = (j) => [j.shell || j.pid, j.at - 3000, (j.seen || j.at) + SEEN + 1000];
+const endOrphans = async (j) => (await kids(...born(j))).forEach(killGroup);
+const endNow = (j) => kidsNow(...born(j)).forEach(killGroup);
 
 function killGroup(pid) {
   try {
@@ -734,7 +736,7 @@ export function sweep() {
   for (const j of left) {
     try {
       // the shell of a background command is gone so its start time can't be checked, but its group number isn't reused while it runs
-      if (!(j.left && !win && Math.abs(j.boot - boot) < 5) && !same(j.pid, j.at)) endOrphans(j);
+      if (!(j.left && !win && Math.abs(j.boot - boot) < 5) && !same(j.pid, j.at)) endNow(j);
       else if (win) execFileSync("taskkill", ["/pid", String(j.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
       else process.kill(-j.pid, "SIGKILL");
     } catch {}
@@ -743,18 +745,24 @@ export function sweep() {
 }
 
 // what a command left running ends when its agent stops or mun quits
-export function endLeft(id) {
+export async function endLeft(id) {
   const left = [...jobs.values()].filter((j) => j.left && (!id || j.id === id));
   if (!left.length) return;
-  for (const j of left) {
-    if (win) endOrphans(j);
-    else killGroup(j.pid);
-    jobs.delete(j.pid);
-  }
+  if (win) await Promise.all(left.map(endOrphans));
+  else for (const j of left) killGroup(j.pid);
+  for (const j of left) if (jobs.get(j.pid) === j) jobs.delete(j.pid);
   keepJobs();
 }
 
-process.on("exit", () => endLeft());
+process.on("exit", () => {
+  const left = [...jobs.values()].filter((j) => j.left);
+  for (const j of left) {
+    if (win) endNow(j);
+    else killGroup(j.pid);
+    jobs.delete(j.pid);
+  }
+  if (left.length) keepJobs();
+});
 
 export const paths = new Map();
 const folders = ["SystemRoot", "COMSPEC", "PSModulePath", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"];
@@ -797,14 +805,14 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w =
     }, most);
     signal.addEventListener("abort", kill, { once: true });
     child.on("error", (e) => add(`\n${e.message}`));
-    const end = (code, held) => {
+    const end = async (code, held) => {
       if (over) return;
       over = true;
       clearTimeout(timer);
       signal.removeEventListener("abort", kill);
       const shell = w?.shell && Number(fs.existsSync(w.shell) && fs.readFileSync(w.shell, "utf8"));
       if (w?.shell) fs.rmSync(w.shell, { force: true });
-      if (!id && win && held) endOrphans({ ...jobs.get(child.pid), shell });
+      if (!id && win && held) await endOrphans(Object.assign(jobs.get(child.pid), { left: true, shell }));
       else if (!id) kill();
       const left = id && held && !signal.aborted && !late;
       if (child.pid) note(child, left && (win || alive(child.pid)) && { left: true, boot, id, at: jobs.get(child.pid)?.at, shell });

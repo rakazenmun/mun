@@ -383,13 +383,14 @@ export async function index(dir) {
 
 const leaving = new Set();
 
-export function drop(agent) {
-  const end = away(agent).finally(() => leaving.delete(end));
+export function drop(agent, left) {
+  const end = away(agent, left).finally(() => leaving.delete(end));
   leaving.add(end);
   return end;
 }
 
-async function away(agent) {
+async function away(agent, left) {
+  await left;
   if (!(await commit(agent, "last changes").then(() => true, () => false))) return;
   await git(agent.git.repo, "worktree", "remove", "--force", agent.folder).catch(() => {});
 }

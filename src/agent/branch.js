@@ -90,11 +90,11 @@ export function dropFolder(id, name) {
   const r = runners.get(id);
   const at = r?.data.more?.find((m) => m.name === name);
   if (!at) throw new Error("That folder isn't there anymore.");
-  stop(id);
+  const left = stop(id);
   closePage(id);
   closeFor(id);
   if (at.git) {
-    git.drop(inRepo(r.data, name)).then(() => forget(at.folder));
+    git.drop(inRepo(r.data, name), left).then(() => forget(at.folder));
     undo.forget(id, at.folder);
   }
   store.dropRules(id, (x) => x.repo === name);

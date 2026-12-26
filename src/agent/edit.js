@@ -104,14 +104,14 @@ function passOn(r) {
 
 export function remove(id) {
   const r = runners.get(id);
-  stop(id);
-  for (const a of r ? eachRepo(r.data) : []) if (a.git) git.drop(a).then(() => forget(a.folder));
+  const left = stop(id);
+  for (const a of r ? eachRepo(r.data) : []) if (a.git) git.drop(a, left).then(() => forget(a.folder));
   box.remove(id).catch(() => {});
   if (r && !r.data.race) passOn(r);
   closePage(id);
   runners.delete(id);
   store.removeAgent(id);
-  if (r && !r.running) wipe(r);
+  if (r && !r.running) left.then(() => wipe(r));
   send({ op: "removed", agentId: id });
   sendAll();
 }
@@ -148,10 +148,11 @@ export function stop(id) {
   r.release?.();
   r.release = null;
   halt(id);
-  endLeft(id);
+  const left = endLeft(id);
   broker.dropFor(id);
   if (!r.running) setStatus(r, "idle");
   send({ op: "stopped", agentId: id });
+  return left;
 }
 
 // projects
