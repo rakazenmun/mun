@@ -5,7 +5,7 @@ import { verb } from "./events.js";
 
 const acts = { list_files: "Looking in", read_file: "Reading", search_files: "Searching for", write_file: "Writing", edit_file: "Editing", delete_file: "Deleting", run_command: "Running", fetch_url: "Opening", web_search: "Searching the web for", view_page: "Looking at", make_agent: "Making", computer: "Using the screen:" };
 
-const time = (at) => (at ? ` · <span class="time" data-since="${at}"></span>` : "");
+export const time = (at) => (at ? ` · <span class="time" data-since="${at}"></span>` : "");
 const mono = (s) => `<span class="mono">${odd(short(String(s)))}</span>`;
 
 function act(n) {

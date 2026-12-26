@@ -14,6 +14,7 @@ import { lead, log, addEvent, wake, members } from "./runners.js";
 import { over, turn, count } from "./spend.js";
 import { held, hold } from "./limits.js";
 import { deliver } from "./inbox.js";
+import { pulling } from "../pull.js";
 
 export const MAX_TALK = 12;
 export const talk = {};
@@ -38,8 +39,21 @@ export function caught(r) {
 
 export function route(msg, list) {
   if (!list.length) return;
-  send({ op: "routing", project: msg.project, id: msg.id, on: true });
-  routing = routing.then(() => decide(msg, list)).catch(() => {}).then(() => send({ op: "routing", project: msg.project, id: msg.id, on: false }));
+  const { keyId, model } = store.settings().router?.keyId ? store.settings().router : lead(msg.project).data;
+  const local = store.getKey(keyId)?.provider === "ollama";
+  const tell = (gets) => send({ op: "routing", project: msg.project, id: msg.id, on: true, at: Date.now(), near: local, gets });
+  const got = local && pulling(keyId, model);
+  if (got) {
+    tell((store.settings().models || picks).find((m) => m.tag === model)?.name || model);
+    // the line moves on meanwhile, so another project isn't stuck behind a download
+    return got.catch(() => {}).then(() => next(msg, list.filter((r) => members(msg.project).includes(r)), tell));
+  }
+  next(msg, list, tell);
+}
+
+function next(msg, list, tell) {
+  tell();
+  routing = routing.then(() => list.length && decide(msg, list)).catch(() => {}).then(() => send({ op: "routing", project: msg.project, id: msg.id, on: false }));
 }
 
 async function routerFor(p) {

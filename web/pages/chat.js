@@ -8,7 +8,7 @@ import { atEnd, scrollEnd, main, render, toast } from "../draw.js";
 import { clip } from "../composer.js";
 import { offerHtml } from "./rules.js";
 import { point } from "./old.js";
-import { failLine, nowLine, put, slow, slowLine } from "../now.js";
+import { failLine, nowLine, put, slow, slowLine, time } from "../now.js";
 
 export function showChat() {
   const q = app.find;
@@ -45,7 +45,8 @@ function busyHtml() {
     const rows = on.flatMap((a) => [nowLine(a), on.length === 1 && slow(a) && slowLine, failLine(a)].filter(Boolean).map((x) => `<br><span class="hint">${on.length > 1 ? `<b>${esc(a.name)}</b> ` : ""}${x}</span>`));
     return `<span class="dot working"></span><span>${is(work)} working. Click ${work.length === 1 ? "the name" : "a name"} to watch.${rows.join("")}${on.length > 1 && on.some(slow) ? `<br><span class="hint">${slowLine}</span>` : ""}</span>`;
   }
-  if (app.routing.size) return `<span class="dot working"></span><span>Picking who answers…</span>`;
+  const [next] = app.routing.values();
+  if (next) return `<span class="dot working"></span><span>${next.gets ? `This goes out when ${esc(next.gets)} is downloaded.` : `Picking who answers${time(next.at)}`}${next.near && !next.gets ? `<br><span class="hint">${slowLine}</span>` : ""}</span>`;
   return "";
 }
 

@@ -61,16 +61,15 @@ test("with no key one button starts a demo team on a local model", async () => {
   await offer.click();
   await page.waitForURL(/#\/chat$/);
   await page.locator("#demo .demo-wait").waitFor();
-  const send = page.locator('form[data-form="post"] .send');
-  assert.equal(await send.isDisabled(), true);
-  assert.match(await page.locator("#demo").innerText(), /You can send the message below once it's done\./);
+  assert.match(await page.locator("#demo").innerText(), /Write your message now if you like\. They start on it when it's done\./);
   assert.equal(await page.locator('form[data-form="post"] textarea').inputValue(), "");
   assert.equal(await page.locator("#room .ideas button").count(), 3);
   await page.locator("#room .ideas button", { hasText: "Coder" }).click();
   assert.match(await page.locator('form[data-form="post"] textarea').inputValue(), /^Coder, /);
+  await page.locator('form[data-form="post"] textarea').fill("what can you do?");
   await page.locator('form[data-form="post"] textarea').press("Enter");
-  await page.locator("#toast", { hasText: "still downloading" }).waitFor();
-  assert.equal(await page.locator("#room .msg").count(), 0);
+  await page.locator("#busy", { hasText: "This goes out when Granite is downloaded." }).waitFor();
+  assert.equal(await page.locator("#room .msg").count(), 1);
   assert.match(await page.locator(".side-agents").innerText(), /Helper[\s\S]*Coder/);
   await snap("demo-2-downloading");
   await app.evaluate(({ BrowserWindow }) => {
@@ -83,11 +82,13 @@ test("with no key one button starts a demo team on a local model", async () => {
   while (!mock.queue.release) await new Promise((r) => setTimeout(r, 50));
   await page.waitForTimeout(300);
   assert.doesNotMatch(await page.locator("#demo").innerText(), /0 MB of 0 MB/);
-  mock.queue.release();
+  mock.queue.check = () => '{"Helper":{"reason":"its job","step_in":true},"Coder":{"reason":"no","step_in":false}}';
+  mock.queue.ollama.push([{ text: "Lots of small things." }]);
   const box = page.locator('form[data-form="post"] textarea');
-  await page.waitForFunction(() => !document.querySelector('form[data-form="post"] .send').disabled);
+  await box.fill("Coder, write hello.py that prints today's date, then run it with python3.");
+  mock.queue.release();
   await page.locator("#demo .demo-wait").waitFor({ state: "detached" });
-  assert.match(await box.inputValue(), /hello\.(py|html)/);
+  await page.locator("#room .msg", { hasText: "Lots of small things." }).waitFor();
   assert.ok(await box.evaluate((el) => el.scrollHeight <= el.clientHeight + 1), "the starter text is cut off");
   const toast = await page.locator("#toast").boundingBox();
   const form = await page.locator(".composer form").boundingBox();
@@ -117,7 +118,7 @@ test("the chat says when it is still picking who answers", async () => {
   mock.queue.fail.ollama = { hang: true };
   await page.locator('form[data-form="post"] textarea').fill("what can you do?");
   await page.locator('form[data-form="post"] .send').click();
-  await page.locator("#busy").getByText("Picking who answers…").waitFor();
+  await page.locator("#busy").getByText("Picking who answers").waitFor();
 });
 
 test("the page threw no errors", () => {

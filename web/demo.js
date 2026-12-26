@@ -1,13 +1,30 @@
-import { app, here } from "./state.js";
+import { app, here, api } from "./state.js";
 import { gbs, esc, $ } from "./text.js";
 import { main } from "./draw.js";
 
 export const granite = () => app.settings.models.find((m) => m.name === "Granite");
 export const setup = () => (app.local.installed || app.local.status === "outside" ? 0 : app.local.size);
 
+let got = false;
+let looked = "";
+
+const offer = () => `No key? Try two agents on a free model that runs on this computer.${got ? ` You already have ${granite().name}.` : granite() ? ` It downloads about ${gbs(granite().size + setup())} first.` : ""}`;
+
+// someone with their own ollama was told to download a model they had
+function look() {
+  const { status } = app.local;
+  if (status === looked || !["outside", "running"].includes(status) || !granite()) return;
+  looked = status;
+  api("GET", "/api/keys/local/models").then(({ models }) => {
+    got = models.includes(granite().tag);
+    const box = document.getElementById("offer");
+    if (box) box.textContent = offer();
+  }).catch(() => (looked = ""));
+}
+
 export function demoOffer() {
-  const g = granite();
-  return `<div class="demo"><span class="muted">No key? Try two agents on a free model that runs on this computer.${g ? ` It downloads about ${gbs(g.size + setup())} first.` : ""}</span><button type="button" class="btn" data-act="demo">Try Without a Key</button></div><div class="err" role="alert" hidden></div>`;
+  look();
+  return `<div class="demo"><span class="muted" id="offer">${esc(offer())}</span><button type="button" class="btn" data-act="demo">Try Without a Key</button></div><div class="err" role="alert" hidden></div>`;
 }
 
 const starter = () => (app.python ? `Coder, write hello.py that prints today's date, then run it with ${app.python}.` : "Coder, make a page called hello.html with a button that counts how many times I click it.");
@@ -19,8 +36,6 @@ export function noMessages() {
   return `<div class="empty"><h2>No messages yet</h2><div>Write a message below, or start from one of these.</div><div class="ideas">${ideas.map((t) => `<button class="btn" data-act="idea">${esc(t)}</button>`).join("")}</div></div>`;
 }
 
-export const loading = () => app.demo?.status === "downloading" && app.demo.project === app.project;
-
 export function barHtml(model, after, keyId = "local") {
   const l = app.local;
   const p = app.pulls[`${keyId} ${model}`];
@@ -28,9 +43,9 @@ export function barHtml(model, after, keyId = "local") {
   let line = `Getting ${pick?.name || model} ready…`;
   let done = 0;
   let total = 0;
-  const setting = keyId === "local" && ["downloading", "unpacking", "starting"].includes(l.status);
+  const setting = keyId === "local" && ["downloading", "checking", "unpacking", "starting"].includes(l.status);
   if (setting) {
-    line = { downloading: "Getting Ollama…", unpacking: "Unpacking Ollama…", starting: "Starting Ollama…" }[l.status];
+    line = { downloading: "Getting Ollama…", checking: "Checking the Ollama download…", unpacking: "Unpacking Ollama…", starting: "Starting Ollama…" }[l.status];
     if (l.status === "downloading") [done, total] = [l.done, l.total];
     if (l.lost) line = "Can't reach the download. Trying again…";
   } else if (p?.total > 1e6) {
@@ -46,12 +61,11 @@ function demoHtml() {
   const d = app.demo;
   if (!d || d.project !== app.project) return "";
   if (d.status === "failed") return `<div class="banner"><span class="bad">${esc(d.error || "The download stopped.")}</span><button class="btn small" data-act="demo-retry">Try Again</button></div>`;
-  return `<div class="banner calm demo-wait"><div class="grow">${barHtml(d.model, "You can send the message below once it's done.")}</div></div>`;
+  return `<div class="banner calm demo-wait"><div class="grow">${barHtml(d.model, "Write your message now if you like. They start on it when it's done.")}</div></div>`;
 }
 
 export function paintDemo() {
   const box = document.getElementById("demo");
   if (!box) return;
   box.innerHTML = demoHtml();
-  $('form[data-form="post"] .send', main).disabled = loading();
 }

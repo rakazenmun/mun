@@ -233,7 +233,8 @@ export function onEvent(p) {
   }
   if (p.op === "routing") {
     if (p.project !== app.project) return;
-    app.routing[p.on ? "add" : "delete"](p.id);
+    if (p.on) app.routing.set(p.id, p);
+    else app.routing.delete(p.id);
     return paintBusy();
   }
   if (p.op === "route") {

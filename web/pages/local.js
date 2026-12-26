@@ -59,13 +59,14 @@ export function runtimeHtml() {
   const line = {
     off: l.installed ? "Ollama starts when an agent needs it." : "Your first download also gets Ollama, the free program that runs these models. mun keeps it in its own folder and starts and stops it for you.",
     downloading: l.lost ? "Can't reach the download. Trying again…" : "Getting Ollama…",
+    checking: "Checking the Ollama download…",
     unpacking: "Unpacking Ollama…",
     starting: "Starting Ollama…",
     running: "Ollama is running inside mun.",
     outside: "Using the Ollama app that's already running on this computer.",
     error: l.error,
   }[l.status];
-  const bar = l.status === "downloading" && l.total ? `<div class="meter"><span style="width:${Math.round((l.done / l.total) * 100)}%"></span></div>` : ["downloading", "unpacking", "starting"].includes(l.status) ? `<div class="meter busy"><span style="width:30%"></span></div>` : "";
+  const bar = l.status === "downloading" && l.total ? `<div class="meter"><span style="width:${Math.round((l.done / l.total) * 100)}%"></span></div>` : ["downloading", "checking", "unpacking", "starting"].includes(l.status) ? `<div class="meter busy"><span style="width:30%"></span></div>` : "";
   const size = l.status === "downloading" && l.total ? ` ${gbs(l.done)} of ${gbs(l.total)}` : "";
   return `<div class="row"><div class="grow">${bar}<span class="${l.status === "error" ? "bad" : "muted"}">${esc(line + size)}</span></div>${l.status === "error" ? `<button class="btn small" data-act="local-start">Try Again</button>${reportBtn}` : ""}</div>`;
 }

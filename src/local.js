@@ -208,6 +208,7 @@ async function download() {
     await wait(Math.min(30000, 1000 * 2 ** misses));
   }
   if (!whole) fs.renameSync(file + ".part", file);
+  set({ status: "checking" });
   const sums = await fetch(`${meta.base}/sha256sum.txt`).then((r) => (r.ok ? r.text() : "")).catch(() => "");
   const line = sums.split("\n").find((l) => l.trim().endsWith(asset));
   if (line && line.split(/\s+/)[0] !== (await sha(file))) {

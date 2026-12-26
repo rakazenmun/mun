@@ -75,6 +75,21 @@ test("a failed download says why and tries again", async () => {
   assert.ok(mock.queue.tags.includes("granite4:3b"));
 });
 
+test("a message sent while the model downloads is answered when it's there", async () => {
+  drop();
+  mock.queue.pullWait = true;
+  const made = await api("POST", "/api/demo");
+  await until(() => mock.queue.release);
+  mock.queue.check = () => '{"Helper":{"reason":"its job","step_in":true},"Coder":{"reason":"not code","step_in":false}}';
+  mock.queue.ollama.push([{ text: "Hi there" }]);
+  await api("POST", "/api/chat", { to: "everyone", text: "say hi", project: made.project });
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(mock.seen.filter((x) => x.url === "/api/chat" && JSON.stringify(x.body).includes("say hi")).length, 0);
+  mock.queue.pullWait = false;
+  mock.queue.release();
+  await until(async () => (await api("GET", "/api/state")).chat.some((m) => m.from === "Helper" && m.project === made.project));
+});
+
 test("a restart picks up a demo download and forgets one whose project is gone", async () => {
   drop();
   const had = pulls();

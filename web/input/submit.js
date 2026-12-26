@@ -5,7 +5,6 @@ import { $, day } from "../text.js";
 import { render, toast } from "../draw.js";
 import { closeSheet, showErr } from "../sheet.js";
 import { fit, tray } from "../composer.js";
-import { loading } from "../demo.js";
 import { sure } from "../pages/rules.js";
 import { fixRead } from "../sheets/pr.js";
 import { untilRow } from "../pages/agent.js";
@@ -298,7 +297,6 @@ document.addEventListener("submit", async (ev) => {
       arrived(sent);
     } else if (kind === "say" || kind === "post") {
       if (!data.text.trim() && !app.tray.length) return;
-      if (kind === "post" && loading()) return toast("The model is still downloading.");
       const to = kind === "say" ? agentById(app.live.id).name : data.to;
       if (app.tray.some((t) => t.kind === "file" && !t.id)) return toast("Wait for the files to finish adding.");
       const text = [data.text.trim(), ...app.tray.filter((t) => t.kind === "paste").map((t) => t.text)].filter(Boolean).join("\n\n");

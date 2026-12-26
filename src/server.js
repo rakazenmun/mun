@@ -444,7 +444,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["GET", /^\/api\/keys\/(\w+)\/models$/, async (b, id) => {
       const key = store.getKey(id);
       if (!key) throw new Error("No such key.");
-      if (key.local && (["downloading", "unpacking", "starting"].includes(local.info().status) || (local.busy() && !local.info().installed))) return { models: [] };
+      if (key.local && (["downloading", "checking", "unpacking", "starting"].includes(local.info().status) || (local.busy() && !local.info().installed))) return { models: [] };
       if (key.local && !local.info().installed && !(await local.ready().catch(() => null))) return { models: [] };
       const list = await provider(key).models().catch((err) => {
         if (!chats.includes(key.provider)) throw err;
