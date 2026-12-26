@@ -5,7 +5,7 @@ import { rate } from "./rates.js";
 import { when } from "../web/left.js";
 
 const GAP = Number(process.env.MUN_LEFT_MS) || 300000;
-const NEAR = GAP * 2;
+const NEAR = Number(process.env.MUN_LEFT_NEAR_MS) || GAP * 2;
 const readers = new Map();
 const tried = new Map();
 const timers = new Map();

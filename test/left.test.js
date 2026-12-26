@@ -7,7 +7,7 @@ import path from "node:path";
 import { fakeApps } from "./apps/setup.js";
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-left-"));
-Object.assign(process.env, { MUN_HOME: home, MUN_TEST_MODEL: "1", MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_LEFT_MS: "300", MUN_LOOK_MS: "50" });
+Object.assign(process.env, { MUN_HOME: home, MUN_TEST_MODEL: "1", MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_LEFT_MS: "300", MUN_LEFT_NEAR_MS: "60000", MUN_LOOK_MS: "50" });
 
 // a stand-in for the companies that says what their docs say
 const said = { headers: {}, status: 200, key: {}, error: "", calls: [] };
@@ -192,14 +192,15 @@ test("a plan learns what jobs take and warns before the next one", async () => {
   assert.deepEqual(jobs.usual(store.getKey("claudecode"), "sonnet", true), {});
 });
 
-test("use from outside mun doesn't count for a job that ended long before", async () => {
+test("use from outside mun doesn't count for a job that ended long before", async (t) => {
   const id = jobs.all().at(-1).id;
   const was = jobs.all().at(-1).left.five;
   fake.set("claude", [], { limits: plan(92, 10) });
   await left.read("claudecode");
   left.use(store.getKey("claudecode"), id, { input: 1000, output: 10 });
   await until(() => fake.log("claude").filter((x) => x.usage !== undefined).length);
-  await new Promise((r) => setTimeout(r, 900));
+  const { now } = Date;
+  t.mock.method(Date, "now", () => now() + 61000);
   change("claude", { limits: plan(99, 10) });
   await left.read("claudecode");
   assert.equal(jobs.all().find((j) => j.id === id).left.five, was);
