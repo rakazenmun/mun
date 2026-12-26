@@ -11,7 +11,10 @@ process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
 const mock = await mockServer();
 process.env.MUN_ANTHROPIC_URL = mock.url;
 const { start } = await import("../src/server.js");
+const wall = await import("../src/wall/wall.js");
 const server = await start({ port: 0 });
+// what the command tool says of itself changes once the walls are up
+await wall.ready();
 
 async function api(method, url, data) {
   const res = await fetch(`http://localhost:${server.address().port}${url}`, { method, headers: { "x-mun-token": server.token, "content-type": "application/json" }, body: data ? JSON.stringify(data) : undefined });
