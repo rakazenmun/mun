@@ -335,6 +335,27 @@ test("an issue gets fixed from its link", async () => {
   await look("36-issue-done");
 });
 
+test("an agent hears what its edit broke and tries its own page", async () => {
+  await visit(ada);
+  const page = (script) => `<!doctype html><title>Totals</title><h1>Totals for the quarter</h1><img src="https://charts.example.com/quarterly/overview.png"><button onclick="add()">Add</button><p id="n">0</p><script>${script}</script>`;
+  mock.queue.by[ada] = [
+    write("src/chart.js", "export const bars = (list) => list.map((n) => n * 2;\n"),
+    write("src/chart.js", "export const bars = (list) => list.map((n) => n * 2);\n"),
+    write("totals.html", page("const add = () => (n.textContent = Number(n.textContent) + 1);")),
+    [{ tool: "view_page", input: { page: "totals.html", do: ["click Add"], picture: true } }],
+    say("The page adds up."),
+  ];
+  await tell("Make a page with the totals and try it");
+  await ask().locator("h2", { hasText: "wants to reach charts.example.com" }).waitFor();
+  await look("37-page-ask");
+  await answer("deny", "wants to reach charts.example.com");
+  await it.page.locator(".bubble", { hasText: "The page adds up." }).waitFor();
+  await it.page.locator(".ev-tool", { hasText: "src/chart.js" }).getByText("1 error").first().waitFor();
+  const saw = it.page.locator(".ev-tool", { hasText: "totals.html · click Add" });
+  await saw.click();
+  await look("38-page-seen");
+});
+
 // other models
 test("Claude Code, Codex, OpenRouter, LM Studio and a custom address all answer", async () => {
   apps.set("claude", [[{ think: "A quick look first." }, { tool: "list_files", input: {} }], [{ tool: "write_file", input: { path: "hello.md", content: "# Hi\n" } }], [{ text: "Claude Code wrote hello.md." }]]);

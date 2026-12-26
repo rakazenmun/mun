@@ -78,7 +78,7 @@ export function looker(it) {
   const found = [];
   const seen = new Set();
   const size = async (w, h) => {
-    await it.app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setSize(w, h), [w, h]);
+    await (await it.app.browserWindow(it.page)).evaluate((win, [w, h]) => win.setSize(w, h), [w, h]);
     await it.page.waitForFunction((w) => Math.abs(innerWidth - w) < 40, w);
   };
 
