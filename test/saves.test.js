@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 
 const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-saves-")));
-Object.assign(process.env, { MUN_HOME: home, MUN_SAVE_MS: "30" });
+Object.assign(process.env, { MUN_HOME: home, MUN_SAVE_MS: "30", MUN_FOLD_MS: "300" });
 const files = await import("../src/files.js");
 const store = await import("../src/store.js");
 const saves = await import("../src/saves.js");
@@ -97,6 +97,14 @@ test("a chat message on a full disk isn't lost when the journal is folded in", a
   await until(() => !files.trouble());
   const again = await import("../src/store.js?after");
   assert.equal(again.chatLog().length, 251);
+});
+
+test("the chat leaves the journal after a while, so an older mun can read it after a crash", async () => {
+  store.pushChat({ id: "old", at: 4999, text: "x", project: "main" });
+  store.pushChat({ id: "older", at: 5000, text: "for the old one", project: "main" });
+  assert.match(text("chat-new.jsonl"), /for the old one/);
+  await until(() => !fs.existsSync(at("chat-new.jsonl")));
+  assert.match(text("chat.json"), /for the old one/);
 });
 
 test("a folder that disappears is said, and mun doesn't start over in an empty one", async () => {

@@ -437,11 +437,16 @@ function loadChat() {
 }
 
 function fold() {
+  clearTimeout(resting);
+  resting = null;
   // a delete works on a full disk, and then the new messages were in neither file
   if (save("chat.json", state.chat)) return;
   drop(news);
   added = 0;
 }
+
+const REST = Number(process.env.MUN_FOLD_MS) || 30000;
+let resting = null;
 
 export function pushChat(msg) {
   state.chat.push(msg);
@@ -453,6 +458,8 @@ export function pushChat(msg) {
   if (added >= 200) return fold();
   add(news, `\n${JSON.stringify(msg)}`);
   added++;
+  // a mun from before 0.2.4 doesn't read the journal, so it doesn't stay in there for long
+  resting ??= setTimeout(fold, REST).unref();
 }
 
 function flush() {
