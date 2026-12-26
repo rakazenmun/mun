@@ -109,6 +109,7 @@ input.num { width: 84px; min-height: 40px; margin: 0; }
 .ev-tool pre, .ev-error pre, .logrow pre { max-height: 60dvh; overscroll-behavior: auto; overflow-wrap: anywhere; }
 .ev-think summary { min-height: 40px; }
 .ev-ask .line { flex-wrap: wrap; }
+.md .code pre { padding-top: calc(16px + 18px * var(--text)); }
 .rule-card { width: 100%; }
 .rule-acts .btn { flex: 1; }
 .cmp { grid-auto-columns: minmax(82%, 1fr); }
@@ -126,6 +127,7 @@ input.num { width: 84px; min-height: 40px; margin: 0; }
 .mention { width: 100%; max-height: min(232px, 34dvh); }
 .mention-row { min-height: 44px; }
 .tray .x { min-width: 40px; min-height: 40px; font-size: 20px; }
+.composer textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tray .thumb .x { width: 32px; height: 32px; min-width: 0; min-height: 0; top: -10px; right: -10px; font-size: 18px; }
 .tray { padding: 8px 8px 0; gap: 10px; }
 .until-line input { min-height: 40px; }
