@@ -99,6 +99,8 @@ test("a chatgpt agent sends plan-safe requests and refreshes its token", async (
   assert.deepEqual(refresh, { grant_type: "refresh_token", client_id: "oaiapp_test", refresh_token: "rt-0", resource: "https://api.openai.com/v1" });
   req = mock.seen.filter((s) => s.url === "/cg/responses").at(-1);
   assert.equal(req.headers.authorization, "Bearer at-1");
+  const kept = JSON.parse(fs.readFileSync(file, "utf8")).creds[key.id];
+  assert.deepEqual([kept.access, kept.refresh, kept.expires > Date.now() + 60000], ["at-1", "rt-1", true]);
   const replay = req.body.input.find((i) => i.type === "function_call");
   assert.ok(replay && !replay.id && replay.namespace === "mun");
   assert.ok(req.body.input.some((i) => i.type === "reasoning" && i.encrypted_content === "enc"));

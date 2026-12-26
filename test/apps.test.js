@@ -298,6 +298,20 @@ test("claude code runs with its own tools, hooks, connectors and folder settings
   assert.ok(s.tools.includes("write_file") && s.tools.includes("send_message"));
 });
 
+test("a picture and a PDF you send reach claude code", async () => {
+  fake.wipe("claude");
+  const a = await api("POST", "/api/agents", { keyId: "claudecode", name: "Eye", model: "opus" });
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const pdf = Buffer.from("%PDF-1.4").toString("base64");
+  const files = [];
+  for (const f of [{ name: "a.png", type: "image/png", data: png }, { name: "b.pdf", type: "application/pdf", data: pdf }]) files.push((await api("POST", "/api/uploads", f)).id);
+  await api("POST", "/api/chat", { to: "Eye", text: "what's this", files });
+  await idle(a.id, 1);
+  const [sent] = fake.log("claude").find((x) => x.heard).heard;
+  assert.deepEqual(sent.slice(0, 2), [{ type: "image", source: { type: "base64", media_type: "image/png", data: png } }, { type: "document", source: { type: "base64", media_type: "application/pdf", data: pdf } }]);
+  assert.match(sent[2].text, /what's this/);
+});
+
 test("claude code stops if it ever loads a tool that isn't mun's", async () => {
   fake.set("claude", [[{ text: "nope" }]], { extra: ["Bash"] });
   const a = await api("POST", "/api/agents", { keyId: "claudecode", name: "Odd", model: "opus" });
@@ -390,6 +404,17 @@ test("the router can use either app", async () => {
   const x = await provider(store.getKey("codex")).ask({ model: "default", system: "You route.", text: "who?", schema: { type: "object" } });
   assert.match(x.text, /false/);
   assert.equal(x.usage.output, 30);
+  assert.deepEqual([c.usage.as, x.usage.as], [undefined, undefined]);
+  fake.set("claude", [], { auth: { loggedIn: true, authMethod: "api_key" } });
+  fake.set("codex", [], { account: { account: { type: "apiKey" } } });
+  shut("codex");
+  await api("POST", "/api/clis");
+  const paid = async (id) => (await provider(store.getKey(id)).ask({ model: "default", system: "You route.", text: "who?" })).usage.as;
+  assert.deepEqual([await paid("claudecode"), await paid("codex")], [{ provider: "anthropic", model: "claude-sonnet-5-6" }, { provider: "openai", model: "gpt-6.2-sol" }]);
+  fake.set("claude");
+  fake.set("codex");
+  shut("codex");
+  await api("POST", "/api/clis");
   assert.deepEqual(await provider(store.getKey("codex")).models(), ["default", "gpt-6.2-sol"]);
 });
 
