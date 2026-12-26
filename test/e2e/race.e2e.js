@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { mockServer } from "../mock.js";
 import { launch } from "./launch.js";
 
@@ -173,9 +173,11 @@ test("a test command shows which copy passes, with its output one press away", a
   await ask.locator('[data-c="once"]').click({ delay: 600 });
   const steps = [];
   const start = Date.now();
+  let on = null;
   const look = async () => {
     const now = (await stateOf()).races.at(-1).lanes.map((l) => `${l.name} ${l.test?.state}${l.test?.ms ? ` in ${l.test.ms} ms` : ""}`).join(", ");
     if (!steps.at(-1)?.endsWith(now)) steps.push(`${Date.now() - start} ms: ${now}`);
+    if (process.platform === "win32" && Date.now() - start > 4000) on ||= execFile("powershell.exe", ["-NoProfile", "-Command", "Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'cmd|node|powershell|taskkill|wall|git' } | ForEach-Object { \"$($_.CreationDate.ToString('HH:mm:ss.fff')) $($_.ProcessId) under $($_.ParentProcessId) $($_.Name) $($_.CommandLine)\" }"], (err, out) => console.log(`what ran after 4 seconds, seen at ${new Date().toISOString()}\n${out.split(/\r?\n/).map((l) => l.slice(0, 200)).join("\n")}`));
   };
   const watch = setInterval(() => look().catch(() => {}), 100);
   t.after(() => {
