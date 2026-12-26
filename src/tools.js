@@ -3,7 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import { isUtf8 } from "node:buffer";
 import { spawn, execFileSync } from "node:child_process";
-import { kids, kidsNow, print, same, thisBoot } from "./procs.js";
+import { groupsUnder, kids, kidsNow, print, same, thisBoot } from "./procs.js";
 import { track, trackAll, watch } from "./undo.js";
 import * as box from "./box.js";
 import * as docs from "./docs.js";
@@ -767,6 +767,9 @@ function killGroup(pid) {
   } catch {}
 }
 
+// a program can move itself out of its group, and then stop left it running
+const killAll = (pid) => [pid, ...groupsUnder(pid)].forEach(killGroup);
+
 function alive(pid) {
   try {
     process.kill(-pid, 0);
@@ -784,7 +787,7 @@ export function sweep() {
       // the shell of a background command is gone so its start time can't be checked, but its group number isn't reused while it runs
       if (!(j.left && !win && thisRun(j)) && !same(j.pid, j.at, j.print)) endNow(j);
       else if (win) execFileSync("taskkill", ["/pid", String(j.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
-      else process.kill(-j.pid, "SIGKILL");
+      else killAll(j.pid);
     } catch {}
   }
   save("commands.json", [...jobs.values()]);
@@ -803,10 +806,10 @@ export async function endLeft(id) {
 }
 
 process.on("exit", () => {
-  const left = [...jobs.values()].filter((j) => j.left);
+  const left = [...jobs.values()];
   for (const j of left) {
-    if (win) endNow(j);
-    else killGroup(j.pid);
+    if (win && j.left) endNow(j);
+    else killAll(j.pid);
     jobs.delete(j.pid);
   }
   if (left.length) keepJobs();
@@ -856,7 +859,7 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w =
       : spawn(command.file || command, command.args || [], { cwd: command.cwd || cwd, env, shell: !command.file, detached: !win, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
     for (const fd of open) fs.closeSync(fd);
     if (child.pid) note(child, {});
-    const kill = () => killGroup(child.pid);
+    const kill = () => killAll(child.pid);
     const out = keeper();
     const add = (d) => out.add(d);
     for (const s of [child.stdout, child.stderr]) s.setEncoding("utf8").on("data", add);

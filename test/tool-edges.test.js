@@ -248,3 +248,21 @@ test("a full disk in the middle of a write leaves your file as it was, and no ha
   assert.equal(fs.readFileSync(path.join(folder, "full.txt"), "utf8"), "yours\n");
   assert.ok(!fs.existsSync(path.join(folder, "fresh.txt")));
 });
+
+const loner = `"${process.execPath}" -e "const c = require('child_process').spawn('sleep', ['60'], { detached: true, stdio: 'ignore' }); console.log('pid ' + c.pid); setInterval(() => {}, 1000)"`;
+
+test("stop ends a program that moved out of its command's group", unix, async () => {
+  const stop = new AbortController();
+  const out = path.join(folder, "loner.txt");
+  const job = go("run_command", { command: `${loner} > loner.txt` }, { signal: stop.signal });
+  while (!/pid \d+/.test(fs.existsSync(out) ? fs.readFileSync(out, "utf8") : "")) await new Promise((r) => setTimeout(r, 20));
+  stop.abort();
+  await job.catch(() => {});
+  assert.ok(await gone(pidIn(fs.readFileSync(out, "utf8"))));
+});
+
+test("a command that's still running ends when mun quits", unix, async () => {
+  const code = `const { runTool } = await import(${JSON.stringify(new URL("../src/tools.js", import.meta.url).href)}); runTool({ id: "q", folder: ${JSON.stringify(folder)} }, "run_command", { command: "echo pid $$ > quit.txt; sleep 60", reason: "t" }, { signal: new AbortController().signal, ask: async () => "allow" }); const fs = await import("node:fs"); setInterval(() => fs.existsSync("quit.txt") && fs.readFileSync("quit.txt", "utf8").includes("pid ") && process.exit(0), 20);`;
+  await promisify(execFile)(process.execPath, ["--input-type=module", "-e", code], { cwd: folder, env: { ...process.env, MUN_HOME: path.join(top, "quit2") } });
+  assert.ok(await gone(pidIn(fs.readFileSync(path.join(folder, "quit.txt"), "utf8"))));
+});

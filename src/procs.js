@@ -30,6 +30,21 @@ export function kidsNow(pid, from, to) {
   }
 }
 
+export function groupsUnder(pid) {
+  if (win) return [];
+  try {
+    const all = execFileSync("ps", ["-Ao", "pid=,ppid=,pgid="], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] }).trim().split("\n").map((l) => l.trim().split(/\s+/).map(Number));
+    const under = new Set([pid]);
+    for (let n = 0; n !== under.size; ) {
+      n = under.size;
+      for (const [id, up] of all) if (under.has(up)) under.add(id);
+    }
+    return [...new Set(all.filter(([id, , group]) => under.has(id) && id !== pid && group !== pid).map(([, , group]) => group))];
+  } catch {
+    return [];
+  }
+}
+
 const file = (p) => {
   try {
     return fs.readFileSync(p, "utf8").trim();
