@@ -153,7 +153,11 @@ document.addEventListener("change", async (ev) => {
   if (!ev.target.matches(".composer input[type=file]")) return;
   attach(ev.target.form, [...ev.target.files]);
   ev.target.value = "";
+  $("textarea", ev.target.form).focus();
 });
+
+// a space after picking a file opened the file window again
+document.addEventListener("cancel", (ev) => ev.target.matches(".composer input[type=file]") && $("textarea", ev.target.form).focus(), true);
 
 let told;
 function sayFound() {
