@@ -1,0 +1,46 @@
+name: walls
+
+on:
+  workflow_dispatch:
+    inputs:
+      patch:
+        description: Changes to try on top of main, as base64 of a brotli git diff.
+        required: false
+      run:
+        description: What to run.
+        default: node --test test/walls.test.js
+      os:
+        description: Which machines.
+        default: '["ubuntu-latest", "macos-latest", "windows-latest"]'
+
+permissions:
+  contents: read
+
+jobs:
+  walls:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.os) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    env:
+      RUN: ${{ inputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git config --global core.autocrlf false && git rm -rqf --cached . && git reset -q --hard
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - if: inputs.patch != ''
+        run: node -e 'process.stdout.write(zlib.brotliDecompressSync(Buffer.from(JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH)).inputs.patch, "base64")))' | git apply --whitespace=nowarn
+      - run: npm ci --ignore-scripts
+      - if: runner.os == 'Linux'
+        run: sudo apt-get install -y bubblewrap
+      - run: eval "$RUN"
