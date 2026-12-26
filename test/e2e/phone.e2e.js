@@ -77,6 +77,20 @@ async function deny() {
   });
   await page.locator("#ask").waitFor({ state: "detached" });
 }
+const still = async (fn) => {
+  await page.evaluate(() => {
+    const now = performance.now();
+    const day = Date.now();
+    window.clock = Date.now;
+    performance.now = () => now;
+    Date.now = () => day;
+  });
+  await fn();
+  await page.evaluate(() => {
+    delete performance.now;
+    Date.now = window.clock;
+  });
+};
 const middle = async (c) => {
   const b = await button(c).boundingBox();
   return [b.x + b.width / 2, b.y + b.height / 2];
@@ -237,9 +251,11 @@ test("an ask answered somewhere else doesn't pull another one under the finger",
   await wait(700);
   const label = await row("Eve").locator("label").boundingBox();
   const at = [label.x + 40, label.y + label.height / 2];
-  await call("POST", `/api/requests/${ids.Cy}`, { choice: "deny" });
-  await row("Cy").waitFor({ state: "detached" });
-  await tap(at);
+  await still(async () => {
+    await call("POST", `/api/requests/${ids.Cy}`, { choice: "deny" });
+    await row("Cy").waitFor({ state: "detached" });
+    await tap(at);
+  });
   assert.ok(Math.abs((await row("Eve").locator("label").boundingBox()).y - label.y) < 2);
   assert.equal(await sheet().locator(".ask-one input:checked").count(), 0);
   await wait(700);
@@ -256,8 +272,11 @@ test("a finger that was already down, or buttons that just moved, don't answer",
   await wait(200);
   assert.ok(await pending(id));
   for (const [w, h] of [[844, 390], [390, 844], [390, 500], [390, 844]]) {
-    await cdp.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, mobile: true, deviceScaleFactor: 1 });
-    await tap(await middle("always"));
+    await wait(700);
+    await still(async () => {
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, mobile: true, deviceScaleFactor: 1 });
+      await tap(await middle("always"));
+    });
     await wait(200);
     assert.ok(await pending(id), `${w} by ${h}`);
   }
@@ -284,8 +303,10 @@ test("a button that just slid under the finger does nothing", async () => {
   await wait(700);
   const b = await box('[data-act="drop-task"]');
   const at = [b.x + b.width / 2, b.y + b.height / 2];
-  await page.evaluate(() => document.querySelector("main .head").insertAdjacentHTML("afterend", "<div style='height:120px'></div>"));
-  await tap([at[0], at[1] + 120]);
+  await still(async () => {
+    await page.evaluate(() => document.querySelector("main .head").insertAdjacentHTML("afterend", "<div style='height:120px'></div>"));
+    await tap([at[0], at[1] + 120]);
+  });
   await wait(300);
   assert.equal((await state()).tasks.length, 1);
   await wait(400);
