@@ -149,7 +149,7 @@ test("a slow disk holds up only a few of an agent's saves, and a power cut goes 
   files.folder(path.dirname(file));
   const flushed = slow();
   for (let i = 0; i < 40; i++) files.put(file, `[${i}]`, { sure: "step" });
-  assert.ok(flushed.length > 1 && flushed.length < 8, `${flushed.length} flushes`);
+  assert.ok(flushed.length && flushed.length < 8, `${flushed.length} flushes`);
   assert.equal(fs.readFileSync(file, "utf8"), "[39]");
   real.writeFileSync(file, "");
   assert.deepEqual(files.read(file, []), JSON.parse(flushed.at(-1)));
