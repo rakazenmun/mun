@@ -255,6 +255,8 @@ async function gate(ctx, spot, reason, act, what) {
   if (res !== "allow") throw new Error(`The user denied access to ${spot.full}.`);
 }
 
+const kept = (agent, spot) => within(path.join(real(home), "agents", agent.id, "cache"), spot.full);
+
 export function sent(list) {
   if (list == null || list === "") return [];
   if (typeof list === "string" && list.trim().startsWith("[")) {
@@ -755,7 +757,7 @@ export async function runTool(agent, name, input, ctx) {
 
   if (name === "list_files") {
     const spot = resolve(folder, input.path);
-    await gate(ctx, spot, input.reason, "list", "list this folder");
+    if (!kept(agent, spot)) await gate(ctx, spot, input.reason, "list", "list this folder");
     still(spot);
     const out = [];
     walk(spot.full, "", 3, out, !ctx.local);
@@ -765,7 +767,7 @@ export async function runTool(agent, name, input, ctx) {
 
   if (name === "read_file") {
     const spot = resolve(folder, input.path);
-    await gate(ctx, spot, input.reason, "read", "read this file");
+    if (!kept(agent, spot)) await gate(ctx, spot, input.reason, "read", "read this file");
     const text = docs.isDoc(spot.full) ? await docs.text(spot.full, grab(spot)) : open(grab(spot)).text;
     return { output: ctx.local ? cut(text) : part(text, Number(input.from), Number(input.to)), label: spot.show };
   }
