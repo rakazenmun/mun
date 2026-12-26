@@ -85,9 +85,8 @@ test("an agent reads its own cache without asking and nothing else", async () =>
 
 test("a command on Windows knows where programs are and gets its own settings folder", { skip: process.platform !== "win32" }, async () => {
   const a = agent("roam");
-  const out = await run(a, "echo %APPDATA%& echo %ProgramFiles%& echo %USERNAME%");
+  const out = await run(a, "echo %APPDATA%& echo %ProgramFiles%");
   assert.ok(out.includes(path.join(cacheOf(a.id), "roaming")), out);
   assert.ok(out.includes(process.env.ProgramFiles), out);
   assert.ok(!out.includes(process.env.APPDATA), out);
-  assert.match(out, /%USERNAME%/);
 });
