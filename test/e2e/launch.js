@@ -29,8 +29,8 @@ process.on("exit", () => {
   for (const d of kept) try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
 });
 
-export function own({ MUN_HOME }) {
-  const dir = path.join(os.tmpdir(), `mun-window-${createHash("sha1").update(String(MUN_HOME)).digest("hex").slice(0, 12)}`);
+export function own({ MUN_HOME, HOME, USERPROFILE }) {
+  const dir = path.join(os.tmpdir(), `mun-window-${createHash("sha1").update(String(MUN_HOME || USERPROFILE || HOME)).digest("hex").slice(0, 12)}`);
   kept.add(dir);
   return `--user-data-dir=${dir}`;
 }
