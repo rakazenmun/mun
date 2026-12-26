@@ -61,7 +61,7 @@ test("you answer an ask with one key and always is kept", tty, async () => {
   queue(command("echo one >> n.txt"), command("echo one >> n.txt"), say("ok"));
   const job = mun(["run", "do it"], { cwd, env, rows: 30 });
   const rows = await job.sees(/y allow once {3}a allow always {3}n deny/);
-  assert.match(rows.join("\n"), /\n\? Ada wants to run a command\n {2}\| echo one >> n\.txt\n {2}Reason: The job needs it\.\n {2}It runs with your access, so it can reach outside the folder\.\n {2}y allow once/);
+  assert.match(rows.join("\n"), /\n\? Ada wants to run a command\n {2}\| echo one >> n\.txt\n {2}Reason: The job needs it\.\n {2}It (?:runs with your access|can only change files in its folder)[^|]*\.\n {2}y allow once/);
   await pause(600);
   job.key("a");
   const { code, out } = await job.done;
@@ -145,20 +145,17 @@ test("a command can't hide a part of itself", tty, async () => {
 test("Ctrl+C stops the job and its command", tty, async () => {
   const env = fresh();
   const cwd = folder(top, "stop");
-  queue(command("echo $$ > pid.txt; sleep 60"));
+  queue(command("while :; do echo x >> beat.txt; sleep 0.1; done"));
   const job = mun(["run", "wait", "--allow", "commands"], { cwd, env, rows: 30 });
-  const pid = Number(await until(() => fs.existsSync(path.join(cwd, "pid.txt")) && fs.readFileSync(path.join(cwd, "pid.txt"), "utf8").trim()));
+  const beats = () => fs.statSync(path.join(cwd, "beat.txt"), { throwIfNoEntry: false })?.size;
+  await until(beats);
   job.key("\x03");
   const { code, out } = await job.done;
   assert.equal(code, 130);
   assert.match(look(out).join("\n"), /Stopping\.[\s\S]*Stopped after/);
-  await until(() => {
-    try {
-      process.kill(pid, 0);
-    } catch {
-      return true;
-    }
-  });
+  const last = beats();
+  await new Promise((r) => setTimeout(r, 600));
+  assert.equal(beats(), last);
   queue(command("sleep 60"));
   const plain = mun(["run", "wait", "--allow", "commands"], { cwd, env });
   await until(() => plain.out.includes("Allowed."));

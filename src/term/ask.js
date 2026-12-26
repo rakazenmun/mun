@@ -1,11 +1,11 @@
-import { askLine, guideNotes, unhide } from "../../web/asks.js";
+import { askLine, guideNotes, unhide, wallNotes } from "../../web/asks.js";
 import { spaced } from "./text.js";
 
 const SOON = 500;
 const words = { once: "Allowed once.", always: "Allowed always.", deny: "Denied.", off: "Turned off for this project." };
 const plans = { once: "Go ahead.", deny: "Not yet." };
 
-const flagOf = (r) => ({ command: r.test ? "" : "commands", web: "web", guide: "notes" })[r.kind] ?? (r.kind === "path" && !r.git ? (["list", "read"].includes(r.act) ? "read" : "write") : "all");
+const flagOf = (r) => ({ command: r.test ? "" : { "no walls": "all", internet: "web" }[r.act] || "commands", web: "web", guide: "notes" })[r.kind] ?? (r.kind === "path" && !r.git ? (["list", "read"].includes(r.act) ? "read" : "write") : "all");
 
 export const verdict = (r, a) => (r.kind === "plan" ? plans[a.choice] : a.choice === "off" && r.guide?.own ? "Turned off." : words[a.choice]);
 
@@ -26,11 +26,9 @@ function facts(r) {
 }
 
 const notes = (r) => [
-  r.act && r.kind === "command" && "Its box is still setting up, so this runs on this computer, not in the box.",
-  r.kind === "command" && !r.act && !r.test && "It runs with your access, so it can reach outside the folder.",
+  ...wallNotes(r),
   r.test && "This runs the code it just wrote.",
   r.test && r.detail,
-  r.again && "You always allow this, but what it runs in package.json changed since then.",
   r.rule && `Your rule: ${r.rule}`,
   r.kind === "text" && "Local models can copy a tool call from a page or file they read. Check that you expected this one.",
   r.git && "Git can run code from these files the next time you use it in this folder.",
