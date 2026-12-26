@@ -2,7 +2,7 @@ import { main, jumped } from "./draw.js";
 import { touch } from "./phone.js";
 
 const REST = 500;
-const risky = `:is(button, a)[data-act]:is(${["stop", "pause", "resume", "all", "offer", "said-drop", "drop-rule", "undo", "rollback", "merge", "retry", "goal-again", "race-keep", "race-undo", "race-stop", "race-retry", "race-test", "mg-keep", "line-more", "mg-drop", "mg-pick", "mg-again", "mg-leave", "mg-stop", "drop-task", "move-task", "guide-turn", "guide-drop", "pull", "forget"].map((a) => `[data-act="${a}"]`).join()})`;
+const risky = `:is(button, a)[data-act]:is(${["stop", "pause", "resume", "all", "offer", "said-drop", "drop-rule", "drop-kind", "undo", "rollback", "merge", "retry", "goal-again", "race-keep", "race-undo", "race-stop", "race-retry", "race-test", "mg-keep", "line-more", "mg-drop", "mg-pick", "mg-again", "mg-leave", "mg-stop", "drop-task", "move-task", "guide-turn", "guide-drop", "pull", "forget"].map((a) => `[data-act="${a}"]`).join()})`;
 const spots = new Map();
 let shown = 0;
 

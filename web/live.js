@@ -366,6 +366,10 @@ export function onEvent(p) {
     if (app.live?.id === p.agentId) document.getElementById("schedules").innerHTML = schedulesHtml(p.schedules);
     return;
   }
+  if (p.op === "kinds") {
+    if (app.view === "rules") loadRules().catch(() => {});
+    return;
+  }
   if (p.op === "skills") {
     if (app.live) loadSkills(app.live.id).catch(() => {});
     if (app.view === "rules") loadRules().catch(() => {});

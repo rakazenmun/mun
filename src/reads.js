@@ -31,7 +31,7 @@ const specs = {
   grep: { letters: "rniIlLcvwxoqEFPHhsab", withs: "ABCm", withsText: "e", long: "recursive line-number ignore-case files-with-matches files-without-match count invert-match word-regexp line-regexp only-matching extended-regexp fixed-strings perl-regexp with-filename no-filename no-messages quiet color colour", needs: "include exclude exclude-dir after-context before-context context max-count", needsText: "regexp", num: true, values: size, pattern: true },
   rg: { letters: "niIlcvwxoqFPHhsSuUN.", withs: "ABCmgtTd", withsText: "e", long: "line-number no-line-number ignore-case smart-case case-sensitive files files-with-matches files-without-match count count-matches invert-match word-regexp line-regexp only-matching fixed-strings pcre2 with-filename no-filename hidden no-ignore no-heading heading multiline color json stats", needs: "after-context before-context context max-count glob iglob type type-not max-depth sort", needsText: "regexp", pattern: true },
 };
-const known = Object.fromEntries(Object.entries(specs).map(([k, s]) => [k, spec({ ...s, withs: (s.withs || "") + (s.withsText || ""), needs: `${s.needs || ""} ${s.needsText || ""}` })]));
+export const known = Object.fromEntries(Object.entries(specs).map(([k, s]) => [k, spec({ ...s, withs: (s.withs || "") + (s.withsText || ""), needs: `${s.needs || ""} ${s.needsText || ""}` })]));
 
 const tests = new Set("-name -iname -path -ipath -type -maxdepth -mindepth -size -mtime -mmin -newermt".split(" "));
 const alone = new Set("-print -print0 -prune -empty -not -o -or -a -and ! ( ) -ls -depth".split(" "));

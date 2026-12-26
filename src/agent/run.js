@@ -166,6 +166,7 @@ async function wake(r) {
       ctx.rule = "";
       ctx.edited = undefined;
       ctx.saw = false;
+      ctx.held = false;
       if (rule) req = { ...req, rule };
       else if (r.data.full) {
         log(r, { ...entry, answer: "allowed, full access" });
@@ -175,6 +176,12 @@ async function wake(r) {
       if (!rule && broker.allowed(at, req.kind, req.target, req.act)) {
         ctx.saw = req.kind === "command" && broker.saw(at, req.target, req.act);
         log(r, { ...entry, answer: "allowed always" });
+        return "allow";
+      }
+      const held = !rule && !reads && req.kind === "command" && !req.act && broker.held(req.repo ? inRepo(r.data, req.repo) : r.data, req.target);
+      if (held) {
+        ctx.held = true;
+        log(r, { ...entry, answer: held === "kind" ? "allowed always" : "allowed, the wall holds it" });
         return "allow";
       }
       if (!rule && reads) {

@@ -240,14 +240,16 @@ async function runTest(r, l, signal) {
     if (signal.aborted) return;
     l.packs = comparePacks(store.read(kits(r, l), now), now);
     let saw = broker.saw(a, r.test);
-    if (!inside && !a.full && !broker.allowed(a, "command", r.test)) {
+    const allowed = inside || a.full || broker.allowed(a, "command", r.test);
+    const held = !allowed && !!broker.held(a, r.test);
+    if (!allowed && !held) {
       set({ state: "ask" });
       const { choice, saw: seen } = await broker.ask(a, { kind: "command", target: r.test, test: true, detail: edits({ packs: l.packs }) });
       if (choice === "deny") return set({ state: "denied" });
       saw = seen;
     }
     set({ state: "line" });
-    const { out, rest, ...got } = await trial(a, r.test, inside, path.join(root, r.id, "test", r.name), signal, (since) => set({ state: "running", since }), saw);
+    const { out, rest, ...got } = await trial(a, r.test, inside, path.join(root, r.id, "test", r.name), signal, (since) => set({ state: "running", since }), saw, held);
     if (!signal.aborted) fs.writeFileSync(report(r, l), out);
     set(got);
     soon(r, l);

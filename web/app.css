@@ -1171,3 +1171,7 @@ div.cf:hover .mono { text-decoration: none; }
 .land .grow { display: flex; gap: 8px; }
 .land.whole .land-one { display: none; }
 .land .seg { margin-bottom: 12px; }
+.ask .btn[data-key]::after { content: attr(data-key) / ""; margin-left: 7px; font-size: calc(11px * var(--text)); opacity: 0.6; }
+@media (pointer: coarse) { .ask .btn[data-key]::after { content: none; } }
+.ask .muted > .check { margin: 0; font-weight: 400; }
+#ask-tab { color: var(--orange-ink); }

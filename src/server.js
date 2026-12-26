@@ -10,6 +10,7 @@ import * as store from "./store.js";
 import * as agents from "./agent.js";
 import * as broker from "./broker.js";
 import * as rules from "./rules.js";
+import * as kinds from "./kinds.js";
 import * as undo from "./undo.js";
 import * as back from "./back.js";
 import * as editor from "./editor.js";
@@ -271,8 +272,9 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["POST", /^\/api\/oops$/, ({ name, message, stack }) => (oops("Page", { name, message, stack }), {})],
     ["DELETE", /^\/api\/oops$/, () => (forget(), {})],
     ["DELETE", /^\/api\/saves$/, () => (saves.calm(), {})],
-    ["GET", /^\/api\/rules$/, () => ({ ...rules.view(), guide: guide.view(), skills: skills.view(), allowed: Object.fromEntries(agents.all().map((a) => [a.id, store.rulesFor(a.id)])) })],
+    ["GET", /^\/api\/rules$/, () => ({ ...rules.view(), kinds: kinds.all(), guide: guide.view(), skills: skills.view(), allowed: Object.fromEntries(agents.all().map((a) => [a.id, store.rulesFor(a.id)])) })],
     ["POST", /^\/api\/rules$/, (b) => rules.add(b)],
+    ["DELETE", /^\/api\/kinds\/(\w+)$/, (b, id) => (kinds.remove(id), {})],
     ["DELETE", /^\/api\/rules\/(\w+)$/, (b, id) => (rules.remove(id), {})],
     ["POST", /^\/api\/offers\/(\w+)$/, (b, id) => (rules.answer(id, b), {})],
     ["GET", /^\/api\/agents\/(\w+)\/guide$/, (b, id) => {
@@ -372,6 +374,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       if (b.editor !== undefined) return store.setSettings({ editor: String(b.editor || "") });
       if (b.askReads !== undefined) return store.setSettings({ askReads: b.askReads === true });
       if (b.boxNet !== undefined) return store.setSettings({ boxNet: b.boxNet === true });
+      if (b.wallFree !== undefined) return store.setSettings({ wallFree: b.wallFree === true });
       if (b.wallNet !== undefined) return wall.change({ wallNet: { any: true, true: true, off: false, false: false }[b.wallNet] ?? "ask" });
       if (b.walls !== undefined) {
         const s = await wall.change({ walls: b.walls === true });
@@ -766,7 +769,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["DELETE", /^\/api\/plugins\/([\w-]+)$/, async (b, id) => (await plugins.remove(id), { plugins: plugins.list() })],
     ["POST", /^\/api\/requests\/(\w+)$/, (b, id) => {
       if (!["once", "always", "deny", "off"].includes(b.choice)) throw new Error("Bad choice.");
-      if (!broker.answer(id, b.choice, b.why, b.command, true)) throw new Error("That request already ended.");
+      if (!broker.answer(id, b.choice, b.why, b.command, true, b.wide === true)) throw new Error("That request already ended.");
       return {};
     }],
   ];

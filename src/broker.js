@@ -6,6 +6,7 @@ import { roots, inRepo } from "./roots.js";
 import { up, facts, asks, LOOSE } from "./wall/wall.js";
 import { gone } from "./shown.js";
 import { hit } from "./rules.js";
+import * as kinds from "./kinds.js";
 import { canEdit, isOdd } from "../web/asks.js";
 
 const pending = new Map();
@@ -30,6 +31,14 @@ export function allowed(agent, kind, target, act) {
   return store.rulesFor(agent.as || agent.id).some((r) => covered(agent, r, kind, target, act));
 }
 
+// the wall on windows holds less, and no wall means no skipped ask
+const holds = (agent) => process.platform !== "win32" && up(agent);
+
+export function held(agent, command) {
+  if (!holds(agent)) return "";
+  return store.settings().wallFree === true ? "wall" : kinds.fits(agent, command) ? "kind" : "";
+}
+
 // only the ask shows this, telling the agent would say which files exist outside its folder
 const missing = (kind, target, act) => kind === "path" && reads.includes(act) && !fs.existsSync(target);
 
@@ -46,9 +55,11 @@ export function ask(agent, { kind, target, act, repo, reason, detail, test, git,
   if (repo) agent = inRepo(agent, repo);
   repo = kind === "command" && agent.spot;
   const old = kind === "command" && !rule && store.rulesFor(agent.as || agent.id).find((r) => r.kind === kind && r.target === target && r.act === act && (r.repo || "") === (agent.extra || "") && stale(agent, r));
-  const again = old && (open(agent, old) ? "wall" : true);
+  const kin = kind === "command" && !act && !rule && !old && process.platform !== "win32" && kinds.has(agent, target);
+  const again = old ? (open(agent, old) ? "wall" : true) : kin && (!up(agent) ? "wall" : kinds.changed(agent, target));
   const walled = kind === "command" && act !== LOOSE && !rule && up(agent) && facts(agent);
-  const req = { id: store.newId(), agentId: agent.id, ...(agent.race && { race: agent.race }), ...(agent.fix && { fix: agent.fix }), ...(repo && { repo }), ...(test && { test }), ...(git && { git }), ...(rule && { rule }), ...(guide && { guide }), ...(again && { again }), ...(walled && { walled }), ...(missing(kind, target, act) && { missing: true }), ...(whole && size(target) !== undefined && { over: size(target) }), ...(command && { command }), ...(server && { server }), agent: agent.name, kind, target, act, reason: reason || "", detail: detail || "", at: Date.now() };
+  const like = walled && !act && holds(agent) && kinds.kindOf(target);
+  const req = { id: store.newId(), agentId: agent.id, ...(agent.race && { race: agent.race }), ...(agent.fix && { fix: agent.fix }), ...(repo && { repo }), ...(test && { test }), ...(git && { git }), ...(rule && { rule }), ...(guide && { guide }), ...(again && { again }), ...(walled && { walled }), ...(like && { like, where: kinds.where(agent) }), ...(missing(kind, target, act) && { missing: true }), ...(whole && size(target) !== undefined && { over: size(target) }), ...(command && { command }), ...(server && { server }), agent: agent.name, kind, target, act, reason: reason || "", detail: detail || "", at: Date.now() };
   return new Promise((resolve) => {
     pending.set(req.id, { req, resolve, agent, keep: agent.as || agent.id, extra: repo && agent.extra, runs: kind === "command" ? runs(agent.folder, target) : undefined });
     send({ op: "request", request: req });
@@ -62,7 +73,7 @@ asks({
 
 export const keeps = {};
 
-export function answer(id, choice, note, edited, person = false) {
+export function answer(id, choice, note, edited, person = false, wide = false) {
   const item = pending.get(id);
   if (!item || !["once", "deny", item.req.guide ? "off" : "always"].includes(choice)) return false;
   if (choice === "always" && item.req.rule) return false;
@@ -70,7 +81,9 @@ export function answer(id, choice, note, edited, person = false) {
   const command = choice === "deny" ? undefined : change(item, edited);
   pending.delete(id);
   const target = command ?? req.target;
+  const like = choice === "always" && wide && req.like && kinds.kindOf(target);
   if (choice === "always" && keeps[req.kind]) keeps[req.kind](req);
+  else if (like) kinds.add(item.agent, like);
   else if (choice === "always") store.addRule(item.keep, { kind: req.kind, target, ...(req.act && { act: req.act }), ...(item.extra && { repo: item.extra }), runs: command ? runs(item.agent.folder, command) : item.runs, ...(req.walled && { walled: true }), ...(person && req.kind === "command" && { saw: true }), at: Date.now() });
   const why = choice === "deny" ? clean(note).replace(/\s+/g, " ").trim().slice(0, 500) : "";
   send({ op: "answered", id, choice, ...(why && { why }), ...(command && { command }) });

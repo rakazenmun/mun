@@ -70,11 +70,26 @@ export function openAsk(id, html, hear, take) {
   for (const k in hear) doc.addEventListener(k, hear[k]);
   frame.showPopover();
   fit();
-  if (take) focusAsk();
+  take ? focusAsk() : late(true);
+}
+
+// says how to get here while you're still typing a message
+const late = (on) => {
+  const el = open.frame.contentDocument.getElementById("ask-tab");
+  if (el) el.hidden = !on;
+};
+
+// what you type while an ask comes up is for the message box
+export function toPage(box, text) {
+  document.body.inert = false;
+  box.focus();
+  document.execCommand("insertText", false, text);
+  late(true);
 }
 
 export function focusAsk() {
   document.body.inert = true;
+  late(false);
   open.frame.focus();
   open.frame.contentDocument.querySelector(".sheet").focus();
 }

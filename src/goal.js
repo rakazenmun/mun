@@ -184,7 +184,9 @@ function halt(g) {
 const slashed = (p) => p.replaceAll("\\", "/");
 const home = (text, from, to) => text.replaceAll(from, to).replaceAll(slashed(from), slashed(to));
 
-const free = (r, g) => box.on() || r.data.full || broker.allowed(placeOf(g), "command", g.command);
+const yours = (r, g) => box.on() || r.data.full || broker.allowed(placeOf(g), "command", g.command);
+const walled = (r, g) => !yours(r, g) && !!broker.held(placeOf(g), g.command);
+const free = (r, g) => yours(r, g) || walled(r, g);
 
 const spots = (at, id) => {
   const inside = box.on() && !at.full;
@@ -207,7 +209,7 @@ async function peek(g) {
   const stop = new AbortController();
   peeks.set(g.agentId, stop);
   const timer = setTimeout(() => stop.abort(), EARLY);
-  const got = await trial(at, g.command, inside, to, stop.signal, () => {}, broker.saw(at, g.command)).catch(() => null);
+  const got = await trial(at, g.command, inside, to, stop.signal, () => {}, broker.saw(at, g.command), walled(r, g)).catch(() => null);
   clearTimeout(timer);
   if (stop.signal.aborted || !r.running || g.state !== "work" || !["pass", "fail"].includes(got?.state)) return;
   const text = read(got.out);
@@ -246,6 +248,7 @@ async function check(g) {
   let got;
   let now;
   let saw = broker.saw(at, g.command);
+  const wall = walled(r, g);
   try {
     if (!free(r, g)) {
       const found = changed(g, await scan(at.folder, g.command, g.base));
@@ -261,7 +264,7 @@ async function check(g) {
       }
     }
     set("line", "running");
-    got = await trial(at, g.command, inside, to, signal, (since) => set("running", "running", { since }), saw);
+    got = await trial(at, g.command, inside, to, signal, (since) => set("running", "running", { since }), saw, wall);
     if (!signal.aborted) now = await scan(at.folder, g.command, g.base);
   } catch (err) {
     if (signal.aborted) return over("stopped", "stopped");

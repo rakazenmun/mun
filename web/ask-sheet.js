@@ -17,12 +17,15 @@ function warnings(r, many) {
     r.over !== undefined && `There's already a file here, ${bytes(r.over)}. This replaces everything in it.`,
     r.git && "Git can run code from these files the next time you use it in this folder.",
   ].filter(Boolean).map((t) => `<div class="warn">${t}</div>`).join("") + [
-    r.test && !many && `${r.race ? "" : "mun asks before each try. "}Allow Always also lets ${esc(r.agent)} run this command itself without asking.`,
+    r.test && !many && !r.race && "mun asks before each try.",
+    r.like && !many && `<label class="check"><input type="checkbox" id="ask-wide" checked><span>Allow Always covers every <span class="mono">${esc(r.like)}</span> in ${r.where ? `${esc(r.where)}, for all agents` : "its folder"}</span></label>`,
+    r.test && !r.like && !many && `Allow Always also lets ${esc(r.agent)} run this command itself without asking.`,
     r.kind === "helper" && `The helper uses the same API key and model, so it spends from the same account.${many ? "" : ` Allow Always lets ${esc(r.agent)} make more without asking.`}`,
     r.kind === "path" && !r.rule && !r.missing && !many && `Allow Always covers ${{ list: "looking through this folder, not opening its files", read: "reading this file", delete: "this path and everything inside it" }[r.act] || "changing this file"}, for ${esc(r.agent)} only.`,
     r.kind === "server" && !many && `Allow Always keeps it for ${esc(r.server)}, whichever agent uses it. You can change it in Settings.`,
     r.kind === "web" && r.command && !r.rule && !many && `Allow Always lets ${esc(r.agent)} go there with any command.`,
-    r.kind === "command" && !r.rule && !r.test && r.act !== "setup" && !many && `Allow Always covers this exact command, for ${esc(r.agent)} only.`,
+    r.kind === "command" && !r.rule && !r.like && !r.test && r.act !== "setup" && !many && `Allow Always covers this exact command, for ${esc(r.agent)} only.`,
+    r.kind === "command" && r.walled && !many && !r.rule && !app.settings.wallFree && app.wall.system !== "win32" && "Don't want these asks? You can turn them off under Walls in Settings.",
   ].filter(Boolean).map((t) => `<div class="muted">${t}</div>`).join("");
 }
 

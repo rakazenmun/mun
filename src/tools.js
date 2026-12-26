@@ -907,7 +907,9 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w =
 
 async function walled(agent, { command, reason, saw }, ctx, sweep) {
   const { folder } = agent;
+  const { held } = ctx;
   await wall.online();
+  if (held && !wall.up(agent)) throw new Error("The wall went off just now, so mun didn't run this. Run it again and mun asks the user.");
   if (!wall.up(agent) || allowed(agent, "command", command, wall.LOOSE)) return run(command, folder, ctx.signal, agent.full, agent.id);
   const more = [];
   const tidy = [];

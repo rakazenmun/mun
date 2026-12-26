@@ -43,21 +43,22 @@ export function rulesPage() {
     <div class="head"><div><h1>Rules</h1><div class="sub">For agents in every project. mun's own asks come first.</div></div>
     <div class="tools"><button class="btn blue" data-act="add-rule">Add Rule</button></div></div>
     <div class="list" id="said-list"></div>
-    <section class="group allowed"><div class="group-head"><h2>Allowed always</h2></div><div class="muted">Exact things you pressed Allow Always on. mun doesn't ask about these again.</div><div class="grid" id="allowed"><span class="muted">Loading…</span></div></section>
+    <section class="group allowed"><div class="group-head"><h2>Allowed always</h2></div><div class="muted">Things you pressed Allow Always on. mun doesn't ask about these again.</div><div class="grid" id="allowed"><span class="muted">Loading…</span></div></section>
     <section class="group allowed"><div class="group-head"><h2>Project notes</h2></div><div class="muted">AGENTS.md or CLAUDE.md files you answered for. Remove one and mun asks again.</div><div class="grid" id="guides"><span class="muted">Loading…</span></div></section>
     <section class="group allowed"><div class="group-head"><h2>Skills and commands</h2></div><div class="muted">Files you answered for. Remove one and mun asks again.</div><div class="grid" id="skill-list"><span class="muted">Loading…</span></div></section>
   </div>`;
 }
 
 export async function loadRules() {
-  const { rules, allowed, guide, skills } = await api("GET", "/api/rules");
+  const { rules, allowed, kinds, guide, skills } = await api("GET", "/api/rules");
   app.rules = rules;
   if (app.view !== "rules") return;
   document.getElementById("said-list").innerHTML = rules.length ? rules.map(ruleRow).join("") : `<div class="row muted">No rules yet. Tell an agent something like "never touch the main branch", or add one here.</div>`;
   document.getElementById("guides").innerHTML = guide.length ? guide.map((g) => `<div class="card"><div class="top"><b class="mono path">${esc(short(g.at))}</b>${guideSwitch(g)}</div>${guideRows(g, true)}</div>`).join("") : `<span class="muted">Nothing yet.</span>`;
   document.getElementById("skill-list").innerHTML = skills.length ? skills.map((g) => `<div class="card"><div class="top"><b class="mono path">${g.own ? "Yours" : esc(short(g.at))}</b>${skillSwitch(g)}</div>${g.off ? `<div class="muted">Off. Agents don't get these, and / doesn't show them.</div>` : g.files.map((f) => skillRow(f, g.at)).join("")}</div>`).join("") : `<span class="muted">Nothing yet.</span>`;
   const list = app.agents.filter((a) => a.full || allowed[a.id]?.length);
-  document.getElementById("allowed").innerHTML = list.length ? list.map((a) => `<div class="card"><div class="top"><b>${esc(a.name)}</b>${app.projects.length > 1 ? `<span class="muted">${esc(app.projects.find((p) => p.id === (a.project || "main"))?.name || "")}</span>` : ""}</div>${a.full ? `<div class="muted">Everything. This agent has full access.</div>` : rulesHtml(allowed[a.id], a.id)}</div>`).join("") : `<span class="muted">Nothing yet.</span>`;
+  const shared = [...new Set(kinds.map((k) => k.at))].map((at) => `<div class="card"><div class="top"><b class="mono path">${esc(short(at))}</b><span class="muted">Every agent</span></div>${kinds.filter((k) => k.at === at).map((k) => `<div class="rule"><div class="what"><div class="kind">Behind the wall</div><div class="mono">${esc(k.name)}</div></div><button class="link" data-act="drop-kind" data-id="${k.id}" ${aria(`Remove ${k.name}`)}>Remove</button></div>`).join("")}</div>`).join("");
+  document.getElementById("allowed").innerHTML = shared + (list.length ? list.map((a) => `<div class="card"><div class="top"><b>${esc(a.name)}</b>${app.projects.length > 1 ? `<span class="muted">${esc(app.projects.find((p) => p.id === (a.project || "main"))?.name || "")}</span>` : ""}</div>${a.full ? `<div class="muted">Everything. This agent has full access.</div>` : rulesHtml(allowed[a.id], a.id)}</div>`).join("") : shared ? "" : `<span class="muted">Nothing yet.</span>`);
 }
 
 export function rulesHtml(rules, id = app.live?.id) {
