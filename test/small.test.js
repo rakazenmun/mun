@@ -374,3 +374,18 @@ test("a rewrite that loses lines says which ones", async () => {
   assert.match(sent[2].messages.at(-1).content, /gone now:\nfor \(const o of orders\) \{\n  print\(o\.id\);\n  print\(o\.total\);\nIf the user/);
   assert.doesNotMatch(sent[3].messages.at(-1).content, /gone now/);
 });
+
+test("a rename that never happened is brought up with the call that does it", async () => {
+  const { file, sent, said } = await job("Rename the function getUser to findUser everywhere in this project.", { "a.js": "function getUser() {}\n", "b.js": "getUser();\n" }, [use("read_file", { path: "a.js" }), say("getUser is now findUser in every file."), use("edit_file", { path: "*", old: "getUser", new: "findUser" }), use("run_command", { command: "node --check b.js", reason: "check" }), say("It's findUser now.")]);
+  assert.ok(sent[2].messages.at(-1).content.includes('still in a.js, b.js. If the user wants it changed everywhere, do it in one call: edit_file with {"path":"*","old":"getUser","new":"findUser"}'));
+  assert.doesNotMatch(file("a.js") + file("b.js"), /getUser/);
+  assert.deepEqual(said, ["It's findUser now."]);
+  const other = await job("Rename notes.txt to ideas.txt", { "notes.txt": "notes" }, [use("move_file", { path: "notes.txt", to: "ideas.txt" }), say("It's ideas.txt now.")]);
+  assert.equal(other.sent.length, 2);
+});
+
+test("a page that doesn't load the style file the user asked for gets the line to add", async () => {
+  const { sent } = await job("Make menu.html with the heading Menu and put the styles in style.css", {}, [use("write_file", { path: "menu.html", content: "<h1>Menu</h1>\n" }), use("write_file", { path: "style.css", content: "h1 { color: red; }\n" }), say("The page is ready."), use("edit_file", { path: "menu.html", old: "<h1>", new: '<link rel="stylesheet" href="style.css">\n<h1>' }), say("The page uses style.css now.")]);
+  assert.match(sent[3].messages.at(-1).content, /menu\.html doesn't load style\.css\. If it should, add <link rel="stylesheet" href="style\.css">/);
+  assert.equal(sent.length, 5);
+});

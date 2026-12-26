@@ -235,7 +235,17 @@ function unread(text) {
 }
 
 // ends
-export function more(help, text, { wrong, there, read, sent, plan }) {
+const renames = /\brenam(?:e|ing)\b(?![^.\n]{0,20}\b(?:file|folder)\b)[^.\n]{0,60}?(?<![\w.])([A-Za-z_$][\w$]{2,})(?:\(\))?[`'"]?\s+(?:to|into|as)\s+[`'"]?([A-Za-z_$][\w$]{2,})(?![\w.])/i;
+
+function kept(help, files, read) {
+  const [, old, next] = help.ask.match(renames) || [];
+  if (!old) return "";
+  const word = new RegExp(`(?<![\\w$])${old.replace(/\$/g, "\\$")}(?![\\w$])`);
+  const at = files().filter((f) => !/[/)]$/.test(f)).slice(0, 300).filter((f) => word.test(read(f)));
+  return at.length ? `${old} is still in ${at.slice(0, 8).join(", ")}. If the user wants it changed everywhere, do it in one call: edit_file with ${JSON.stringify({ path: "*", old, new: next })}` : "";
+}
+
+export function more(help, text, { wrong, there, read, sent, plan, files }) {
   const t = help.turn;
   if (t.told.size >= MOST) return "";
   const orders = !/\?/.test(help.ask) && help.ask.match(names);
@@ -252,6 +262,11 @@ export function more(help, text, { wrong, there, read, sent, plan }) {
   }
   if (t.left?.files.some((f) => read(f).includes(t.left.word))) {
     const out = say("left", `${t.left.text}\nIf the user asked to change them all, change these now, then answer.`);
+    if (out) return out;
+  }
+  const still = !t.quiet && !/\?\s*$/.test(text) && kept(help, files, read);
+  if (still) {
+    const out = say("left", still);
     if (out) return out;
   }
   if (t.failed && !/\?\s*$/.test(text)) {
@@ -282,6 +297,14 @@ export function more(help, text, { wrong, there, read, sent, plan }) {
     const all = read(shut);
     const made = [...t.wrote.keys()].join(" and ");
     const out = say("shut", `The user's message names ${shut} and you never opened it. ${all && all.length < SHOWN ? `This is all of it:\n${all.trimEnd()}\n\n${made ? `Check every line of ${made} against it. Fix what doesn't match with edit_file or write_file, then answer.` : "If your answer doesn't match it, answer again."}` : "Read it now with read_file. If what you said or wrote doesn't match it, fix that, then answer."}`);
+    if (out) return out;
+  }
+  const asked = [...new Set(help.ask.match(names) || [])];
+  for (const page of [...t.wrote.keys()].filter((f) => /\.html?$/i.test(f))) {
+    const loose = asked.find((f) => /\.(?:css|js)$/i.test(f) && there(f) && !read(page).includes(path.basename(f)));
+    if (!loose) continue;
+    const href = path.relative(path.dirname(page), loose).split(path.sep).join("/");
+    const out = say("link", `${page} doesn't load ${loose}. If it should, add ${/css$/i.test(loose) ? `<link rel="stylesheet" href="${href}">` : `<script src="${href}"></script>`} to ${page} with edit_file, then answer.`);
     if (out) return out;
   }
   const gone = t.wrote.size && [...new Set(help.ask.match(names) || [])].filter((f) => !there(f));
