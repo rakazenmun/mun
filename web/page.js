@@ -101,7 +101,7 @@ class Page extends HTMLElement {
       <div class="pv-tell" role="status" hidden></div>
       <div class="pv-stage"><canvas aria-hidden="true" width="1" height="1"></canvas><textarea class="pv-keys" aria-label="The page, as a picture. Typing goes into it." autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea><div class="pv-box" hidden><span></span></div><div class="pv-state"></div></div>`;
     const find = (s) => this.querySelector(s);
-    Object.assign(this, { stage: find(".pv-stage"), canvas: find("canvas"), keys: find(".pv-keys"), box: find(".pv-box"), over: find(".pv-state"), told: find(".pv-tell"), form: find(".pv-go") });
+    Object.assign(this, { stage: find(".pv-stage"), canvas: find("canvas"), keys: find(".pv-keys"), box: find(".pv-box"), over: find(".pv-state"), told: find(".pv-tell"), form: find(".pv-go"), list: find('[data-pv="more"]') });
     this.ink = this.canvas.getContext("2d");
     this.addEventListener("click", (ev) => this.click(ev));
     this.form.addEventListener("submit", (ev) => (ev.preventDefault(), this.go(this.form.address.value)));
@@ -141,20 +141,23 @@ class Page extends HTMLElement {
     if (this.race) this.pages = (await api("GET", this.url).catch(() => ({}))).pages || [];
     else if (!app.live?.pages) await findPages(this.who).catch(() => {});
     if (!this.race) this.pages = app.live?.pages || [];
-    if (this.gone || this.page) return;
+    if (!this.gone && !this.page) this.first();
+  }
+
+  first() {
     const was = kept(this.who).page;
-    const { pages } = this;
-    this.querySelector('[data-pv="more"]').hidden = pages.length < 2;
-    const next = pages.find((p) => p.page === was) || pages[0];
-    if (next) this.go(next.page);
+    const next = this.pages.find((p) => p.page === was) || this.pages[0];
+    this.list.hidden = this.pages.length < 2;
+    if (next) this.go(next.page, false, true);
     else this.paint();
   }
 
   found(pages) {
     this.pages = pages;
-    this.querySelector('[data-pv="more"]').hidden = pages.length < 2;
+    if (!this.page) return this.first();
+    this.list.hidden = pages.length < 2;
     const now = pages.find((p) => p.page === this.page);
-    if (pages[0] && (!this.page || (this.asks && (!now?.needs || pages[0].kind === "server")))) this.go(pages[0].page);
+    if (pages[0] && this.asks && (!now?.needs || pages[0].kind === "server")) this.go(pages[0].page);
   }
 
   measure() {
@@ -174,10 +177,10 @@ class Page extends HTMLElement {
     Object.assign(this.canvas.style, { width: `${m.w * this.scale}px`, height: `${m.h * this.scale}px` });
     this.drawBox();
     clearTimeout(this.soon);
-    if (this.page && !this.asks && this.sized && JSON.stringify(m) !== this.sized) this.soon = setTimeout(() => this.send(), 120);
+    if (this.page && !this.asks && this.sized && JSON.stringify(m) !== this.sized) this.soon = setTimeout(() => this.send(false), 120);
   }
 
-  go(page, sure) {
+  go(page, sure, back) {
     page = String(page || "").trim();
     if (!page) return;
     const needs = !sure && this.pages.find((p) => p.page === page)?.needs;
@@ -187,10 +190,10 @@ class Page extends HTMLElement {
     this.unpick();
     this.paint();
     if (needs) return this.stop();
-    return this.send(true);
+    return this.send(back ? undefined : true);
   }
 
-  async send(again = false) {
+  async send(again) {
     const m = this.measure();
     this.sized = JSON.stringify(m);
     try {
@@ -225,7 +228,7 @@ class Page extends HTMLElement {
     this.line = null;
     if (this.gone || document.hidden) return;
     clearTimeout(this.soon);
-    this.soon = setTimeout(() => this.send(), 1000);
+    this.soon = setTimeout(() => this.send(false), 1000);
   }
 
   stop() {
@@ -343,7 +346,7 @@ class Page extends HTMLElement {
       else if (act === "allow") {
         el.disabled = true;
         await api("POST", `${this.url}/allow`, { host: el.dataset.host });
-      } else if (act === "more") this.list(el);
+      } else if (act === "more") this.drop(el);
       else if (act === "ask") {
         el.disabled = true;
         await api("POST", "/api/chat", { to: this.name, project: agentById(this.who).project || "main", text: `Start the server for ${this.page} and leave it running, so I can see the page. Then tell me its address.` });
@@ -354,7 +357,7 @@ class Page extends HTMLElement {
     }
   }
 
-  list(el) {
+  drop(el) {
     const r = el.getBoundingClientRect();
     openMenu(this.pages.slice(0, 15).map((p, i) => `<button data-page="${i}">${odd(p.page)}</button>`).join(""), r.right - 220, r.bottom + 6, (b) => this.go(this.pages[b.dataset.page].page));
   }

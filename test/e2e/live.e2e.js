@@ -152,6 +152,7 @@ test("phone and desktop sizes give the page that width, and it comes back after 
   await page.locator('[data-nav="tasks"]').click();
   await page.locator(`#side-agents [data-agent="${ada.id}"]`).click();
   await shows(1270, 10, [102, 51, 153], "The page again");
+  await until(async () => (await live()).title === "Bought", "What was done on it");
   await page.locator('[data-size="fit"]').click();
   await until(async () => (await live()).w < 700, "The full size");
 });

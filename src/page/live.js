@@ -288,7 +288,7 @@ function later(p) {
 async function reload(p) {
   if (p.problem || p.shut) return;
   if (p.busy) return (p.more = true);
-  p.busy = true;
+  Object.assign(p, { busy: true, old: false });
   hold(p, true);
   p.gate.stopped.clear();
   p.gate.failed.clear();
@@ -326,7 +326,9 @@ bus.on("out", (e) => {
   edits.set(e.agentId, setTimeout(() => {
     edits.delete(e.agentId);
     const p = open.get(e.agentId);
-    if (p?.views.size && !p.wires.size) reload(p);
+    if (!p || p.wires.size) return;
+    if (p.views.size) reload(p);
+    else p.old = true;
   }, 700));
 });
 
@@ -385,6 +387,7 @@ export function watch(id, res, name) {
   res.write(pack(state(p)));
   cast(p, true).catch((err) => stuck(p, err));
   if (p.last) push(p, v);
+  if (p.old) reload(p);
   res.on("close", () => {
     if (p.views.get(name) !== v) return;
     p.views.delete(name);
