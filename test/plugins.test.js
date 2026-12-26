@@ -23,7 +23,7 @@ async function api(method, url, data) {
   return { status: res.status, body: await res.json() };
 }
 
-const signed = async () => ({ cookie: (await fetch(`${base}/?k=${token}`)).headers.get("set-cookie").split(";")[0] });
+const signed = async () => ({ "x-mun-token": token });
 
 async function until(check, ms = 8000) {
   const end = Date.now() + ms;
@@ -104,10 +104,14 @@ test("a plugin shows its access before install and turns on after", async () => 
 });
 
 test("a plugin serves its own files and routes", async () => {
-  const cookie = await signed();
+  const headers = await signed();
   assert.equal((await fetch(`${base}/plugins/kit/web.js`)).status, 401);
-  assert.equal((await fetch(`${base}/plugins/kit/web.js`, { headers: cookie })).status, 200);
-  assert.equal((await fetch(`${base}/plugins/kit/%2e%2e%2fplugins.json`, { headers: cookie })).status, 404);
+  const { pass } = (await api("GET", "/api/state")).body;
+  assert.equal((await fetch(`${base}/look/${pass}/kit/web.js`)).status, 200);
+  assert.equal((await fetch(`${base}/look/${token}/kit/web.js`)).status, 401);
+  assert.equal((await fetch(`${base}/look/${pass}/kit/%2e%2e%2fplugins.json`)).status, 404);
+  assert.equal((await fetch(`${base}/plugins/kit/web.js`, { headers })).status, 200);
+  assert.equal((await fetch(`${base}/plugins/kit/%2e%2e%2fplugins.json`, { headers })).status, 404);
   assert.equal((await fetch(`${base}/api/p/kit/hello?name=Ben`)).status, 401);
   assert.deepEqual((await api("GET", "/api/p/kit/hello?name=Ben")).body, { hi: "Ben" });
   assert.equal((await api("GET", "/api/p/kit/nope")).status, 404);
@@ -118,8 +122,8 @@ test("a plugin serves its own files and routes", async () => {
   } catch {
     return;
   }
-  assert.equal((await fetch(`${base}/plugins/kit/leak.css`, { headers: cookie })).status, 404);
-  assert.equal((await fetch(`${base}/plugins/kit/up/plugins.json`, { headers: cookie })).status, 404);
+  assert.equal((await fetch(`${base}/plugins/kit/leak.css`, { headers })).status, 404);
+  assert.equal((await fetch(`${base}/plugins/kit/up/plugins.json`, { headers })).status, 404);
 });
 
 test("plugin tools run, asks get answered and tool calls get blocked", async () => {

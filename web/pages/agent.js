@@ -1,6 +1,6 @@
 import { odd } from "../asks.js";
 import { goalButton, goalBox, goalLine } from "../goal.js";
-import { agentById, names, app, token, goalOf, short, api, reposOf } from "../state.js";
+import { agentById, names, app, goalOf, short, api, reposOf } from "../state.js";
 import { esc, pill, doing, controls, aria, thinks, span, $, md } from "../text.js";
 import { scrollEnd, main, rerender, atEnd, drawSoon } from "../draw.js";
 import { screenCtl, shown, screenState, screenNote } from "../screen.js";
@@ -25,7 +25,7 @@ export function livePage(id) {
     <div class="split ${a.screen && app.settings.boxes ? "has-screen" : ""}">
       <div class="feed" id="feed"><div class="ev-note">Loading…</div></div>
       <div class="panel">
-        ${a.screen && app.settings.boxes ? `<div class="box"><h3 aria-level="2">Screen<span class="screen-tools"><button class="btn small" data-act="full">Fullscreen</button><span class="screen-ctl">${screenCtl(a)}</span></span></h3><div class="screen ${a.held ? "held" : ""} ${shown(a) ? "on" : ""}" tabindex="0" role="group" ${aria(`${a.name}'s screen`)} data-id="${a.id}"><img alt="" src="/api/agents/${a.id}/screen?token=${token}"><div class="screen-state">${screenState(a)}</div><span class="screen-live">Live</span><div class="screen-bar"><span class="screen-ctl">${screenCtl(a)}</span><button class="btn small" data-act="unfull">Exit Fullscreen</button></div></div><div class="muted" id="screen-note">${screenNote(a)}</div></div>` : ""}
+        ${a.screen && app.settings.boxes ? `<div class="box"><h3 aria-level="2">Screen<span class="screen-tools"><button class="btn small" data-act="full">Fullscreen</button><span class="screen-ctl">${screenCtl(a)}</span></span></h3><div class="screen ${a.held ? "held" : ""} ${shown(a) ? "on" : ""}" tabindex="0" role="group" ${aria(`${a.name}'s screen`)} data-id="${a.id}"><img alt="" src="/api/agents/${a.id}/screen?files=${app.pass}"><div class="screen-state">${screenState(a)}</div><span class="screen-live">Live</span><div class="screen-bar"><span class="screen-ctl">${screenCtl(a)}</span><button class="btn small" data-act="unfull">Exit Fullscreen</button></div></div><div class="muted" id="screen-note">${screenNote(a)}</div></div>` : ""}
         <div class="box" id="goal" ${goalPart(a.id) ? "" : "hidden"}>${goalPart(a.id)}</div>
         <div class="box"><h3 aria-level="2">Setup<button class="link" data-act="edit-agent" aria-label="Edit setup">Edit</button></h3><div>${a.role ? esc(a.role) : `<span class="muted">No role yet</span>`}</div></div>
         <div class="box"><h3 aria-level="2">Cost<span class="muted">Thinking: ${thinks[a.think] || "Medium"}</span></h3><div id="spend"><span class="muted">Loading…</span></div><div data-left="${a.keyId}" data-of="${a.id}"></div></div>

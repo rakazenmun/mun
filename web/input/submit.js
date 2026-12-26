@@ -130,6 +130,12 @@ document.addEventListener("submit", async (ev) => {
       Object.assign(app.settings, await api("PATCH", "/api/settings", { boxes: data.boxes === "on", boxMemory: Number(data.boxMemory) }));
       toast(app.settings.boxes ? `Boxes on, ${app.settings.boxMemory} GB each` : "Boxes off");
       render();
+    } else if (kind === "at") {
+      const { at } = await api("PATCH", "/api/settings", { at: data.at.trim() });
+      app.settings.at = at;
+      app.at = at;
+      toast(at ? "Saved. Press New Link to sign in a phone" : "Off. mun only answers on this computer");
+      render();
     } else if (kind === "cap") {
       Object.assign(app.settings, await api("PATCH", "/api/settings", { cap: Number(data.cap) }));
       toast(`Memory cap set to ${app.settings.cap} GB`);

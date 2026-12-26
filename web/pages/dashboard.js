@@ -1,5 +1,5 @@
 import { askLine } from "../asks.js";
-import { projectName, here, app, agentById, token, api } from "../state.js";
+import { projectName, here, app, agentById, api } from "../state.js";
 import { esc, aria, plain, doing, total, kilo, gbs, spentLine, pill, $ } from "../text.js";
 import { main } from "../draw.js";
 import { shown, screenState, paintScreen } from "../screen.js";
@@ -80,7 +80,7 @@ function dashScreens() {
   const ids = list.map((a) => a.id).join();
   if (box.dataset.ids !== ids) {
     box.dataset.ids = ids;
-    box.innerHTML = list.map((a) => `<div class="card mini go"><div class="top"><b><a class="open" href="#/agent/${a.id}">${esc(a.name)}</a></b>${pill(doing(a), a.until)}</div><div class="screen ${shown(a) ? "on" : ""}" data-id="${a.id}"><img alt="" src="/api/agents/${a.id}/screen?token=${token}"><div class="screen-state">${screenState(a)}</div><span class="screen-live">Live</span></div></div>`).join("");
+    box.innerHTML = list.map((a) => `<div class="card mini go"><div class="top"><b><a class="open" href="#/agent/${a.id}">${esc(a.name)}</a></b>${pill(doing(a), a.until)}</div><div class="screen ${shown(a) ? "on" : ""}" data-id="${a.id}"><img alt="" src="/api/agents/${a.id}/screen?files=${app.pass}"><div class="screen-state">${screenState(a)}</div><span class="screen-live">Live</span></div></div>`).join("");
   }
   paintScreen();
 }

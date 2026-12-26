@@ -1,4 +1,4 @@
-const token = document.querySelector('meta[name="mun-token"]').content;
+import { app, token } from "./state.js";
 
 export function listen(open, close) {
   const show = (ev) => {
@@ -6,7 +6,7 @@ export function listen(open, close) {
     if (ev.type === "keydown" && (ev.key !== "Enter" || !document.querySelector(".pal-row.on[data-report]"))) return;
     if (ev.type === "click" && !ev.target.closest("[data-report]")) return;
     if (ev.target.closest(".pal")) ev.stopImmediatePropagation(), ev.preventDefault();
-    open(`<iframe class="report-frame" title="Report a Problem" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" src="/report?token=${token}"></iframe>`, "Report a Problem");
+    open(`<iframe class="report-frame" title="Report a Problem" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" src="/report?files=${app.pass}"></iframe>`, "Report a Problem");
     document.querySelector(".report-frame").onload = (e) => e.target.focus();
   };
   document.addEventListener("click", show, true);

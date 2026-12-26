@@ -37,13 +37,15 @@ import { shut } from "./providers/apps/codex.js";
 import * as pr from "./pr.js";
 import * as hosts from "./hosts/list.js";
 import * as branch from "./branch.js";
+import * as devices from "./devices.js";
 import * as comments from "./comments.js";
 import * as issue from "./issue.js";
 import * as follow from "./follow.js";
 import * as term from "./term/serve.js";
+import * as far from "./far.js";
 import * as install from "./term/install.js";
 import { pull } from "./pull.js";
-import { bus, clean, send } from "./bus.js";
+import { bus, clean, send, tellProjects } from "./bus.js";
 import { explain, disk } from "./errors.js";
 import * as chatgpt from "./chatgpt.js";
 import { trees, sweep } from "./tools.js";
@@ -51,7 +53,9 @@ import { roots } from "./roots.js";
 import { provider, providers, extraNames, chats, best } from "./providers/index.js";
 import { picks, setCap } from "./providers/ollama.js";
 import { address } from "./providers/chat.js";
-import { guard } from "./who.js";
+import { guard, user } from "./who.js";
+import { viewer, within } from "./viewer.js";
+import { hints } from "./folders.js";
 import { mine } from "./page/gate.js";
 
 const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "web");
@@ -106,9 +110,13 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 const titles = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", openrouter: "OpenRouter" };
 const BEHIND = 2e7;
 
-export function start({ port = 4747, quiet = false } = {}) {
+const locals = ["localhost", "127.0.0.1", "[::1]"];
+const passed = ["x-forwarded-for", "x-forwarded-host", "forwarded", "via"];
+
+export function start({ port = 4747, quiet = false, at = null } = {}) {
+  const fixed = !!at;
   const token = crypto.randomBytes(24).toString("hex");
-  const pass = crypto.createHash("sha256").update(`files ${token}`).digest("hex");
+  const passOf = (id = "") => crypto.createHash("sha256").update(`files ${token} ${id}`).digest("hex");
   if (!quiet) opened(`mun ${version} on ${process.platform} ${process.arch}`, !!process.versions.electron);
   store.hide("door", [token]);
   sweep();
@@ -155,6 +163,13 @@ export function start({ port = 4747, quiet = false } = {}) {
       names: extraNames(),
       plugins: plugins.list(),
       version,
+      pass: viewer().pass,
+      devices: devices.view(),
+      device: viewer().device,
+      at: at?.origin || "",
+      hooks: at?.origin || `http://localhost:${server.address().port}`,
+      host: os.hostname(),
+      user: user(),
       keys: store.listKeys(),
       home: os.homedir(),
       agents: agents.all(),
@@ -182,6 +197,10 @@ export function start({ port = 4747, quiet = false } = {}) {
       goals: goal.all(),
       ...rules.view(),
     })],
+    ["POST", /^\/api\/devices\/code$/, (b) => ({ ...devices.code(b), at: at?.origin || "" })],
+    ["DELETE", /^\/api\/devices\/(\w+)$/, (b, id) => (devices.drop(id), {})],
+    ["POST", /^\/api\/alive$/, () => (send({ op: "alive" }), {})],
+    ["POST", /^\/api\/folders$/, (b) => ({ folders: hints(b.at) })],
     ["POST", /^\/api\/oops$/, ({ name, message, stack }) => (oops("Page", { name, message, stack }), {})],
     ["DELETE", /^\/api\/oops$/, () => (forget(), {})],
     ["GET", /^\/api\/rules$/, () => ({ ...rules.view(), guide: guide.view(), allowed: Object.fromEntries(agents.all().map((a) => [a.id, store.rulesFor(a.id)])) })],
@@ -251,6 +270,12 @@ export function start({ port = 4747, quiet = false } = {}) {
         if (s.boxes) box.ready().catch(() => {});
         return s;
       }
+      if (b.at !== undefined) {
+        if (fixed) throw new Error("mun was started with --at, so change it there.");
+        const next = b.at ? far.read(b.at) : null;
+        await face(next);
+        return store.setSettings({ at: next?.origin || "" });
+      }
       if (b.theme !== undefined) return store.setSettings({ theme: String(b.theme || "") });
       if (b.skipGranite !== undefined) return store.setSettings({ skipGranite: b.skipGranite === true });
       if (b.cap !== undefined) {
@@ -267,25 +292,25 @@ export function start({ port = 4747, quiet = false } = {}) {
       const name = String(b.name || "").trim();
       if (!name) throw new Error("Give the project a name.");
       const p = store.addProject(name);
-      store.setSettings({ project: p.id });
-      send({ op: "projects", projects: store.listProjects(), project: p.id });
+      store.openProject(p.id);
+      tellProjects();
       return p;
     }],
     ["PATCH", /^\/api\/projects\/(\w+)$/, (b, id) => {
       if (!store.getProject(id)) throw new Error("That project is gone.");
-      if (b.current) store.setSettings({ project: id });
+      if (b.current) store.openProject(id);
       if (String(b.name || "").trim()) store.setProject(id, { name: b.name.trim() });
       if (b.cap !== undefined) {
         store.setProject(id, { cap: Number(b.cap) > 0 ? Number(b.cap) : 0, before: undefined });
         agents.unblock(id);
       }
-      send({ op: "projects", projects: store.listProjects(), project: store.current() });
+      tellProjects();
       return {};
     }],
     ["POST", /^\/api\/projects\/(\w+)\/(stop|pause|resume)$/, (b, id, act) => (agents.every(id, act), {})],
     ["DELETE", /^\/api\/projects\/(\w+)$/, (b, id) => {
       agents.dropProject(id);
-      send({ op: "projects", projects: store.listProjects(), project: store.current() });
+      tellProjects();
       return {};
     }],
     ["PATCH", /^\/api\/tasks\/(\w+)$/, (b, id) => agents.changeTask(id, b)],
@@ -547,29 +572,58 @@ export function start({ port = 4747, quiet = false } = {}) {
         return json(res, 400, { error: "Bad payload." });
       }
     }
-    const host = (req.headers.host || "").replace(/:\d+$/, "");
-    if (!["localhost", "127.0.0.1", "[::1]"].includes(host)) return json(res, 403, { error: "mun only answers on localhost." });
-    if (req.socket.stranger) return json(res, 403, { error: "mun only answers to the user who opened it." });
+    const { host = "" } = req.headers;
+    const away = !!at && host === at.host;
+    if (!away && !locals.includes(host.replace(/:\d+$/, ""))) return json(res, 403, { error: "mun only answers on localhost." });
+    if (!away && req.socket.stranger) return json(res, 403, { error: "mun only answers to the user who opened it." });
+    if (!away && passed.some((h) => req.headers[h])) return json(res, 403, { error: "This came through a proxy. Add the address you open mun with in Settings, or start it with mun serve --at." });
     const url = URL.canParse(req.url, "http://localhost") && new URL(req.url, "http://localhost");
     if (!url) return json(res, 400, { error: "Bad address." });
+    const origin = away ? at.origin : `http://${host}`;
+    if (req.method !== "GET" && req.headers.origin && req.headers.origin !== origin) return json(res, 403, { error: "Another site can't use mun." });
+    if (away) res.setHeader("strict-transport-security", "max-age=31536000");
+
+    if (url.pathname === "/api/devices" && req.method === "POST") {
+      const b = await body(req, 1000).catch(() => ({}));
+      const key = devices.enter(b.code, devices.browser(req.headers["user-agent"]));
+      return key ? json(res, 200, { token: key }) : json(res, 401, { error: "That code is wrong, used or older than 10 minutes. Get a new one with mun link." });
+    }
+
+    const given = req.headers["x-mun-token"];
+    const root = !away && given === token;
+    const device = root ? null : devices.find(given);
+    const signed = root || !!device;
+    const opens = (pass) => !!pass && [undefined, ...devices.view().map((d) => d.id)].some((id) => passOf(id) === pass);
+    const seen = signed || opens(url.searchParams.get("files"));
 
     if (url.pathname === "/api/events") {
-      if (url.searchParams.get("token") !== token) return json(res, 401, { error: "Reload the page." });
+      if (!signed) return json(res, 401, { error: "Sign in again." });
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
       res.write(": hi\n\n");
       const out = (p) => (res.writableLength > BEHIND ? res.destroy() : res.write(`data: ${JSON.stringify(p)}\n\n`));
       const ping = setInterval(() => res.write(": ping\n\n"), 20000);
+      const off = device && devices.watch(device.id, () => res.destroy());
       bus.on("out", out);
       req.on("close", () => {
         clearInterval(ping);
         bus.off("out", out);
+        off?.();
       });
       return;
     }
 
+    if (url.pathname === "/api/quit" && req.method === "POST") {
+      if (!root) return json(res, 401, { error: "Sign in again." });
+      const b = await body(req).catch(() => ({}));
+      const busy = agents.all().filter((a) => ["working", "waiting"].includes(a.status)).map((a) => a.name);
+      if (busy.length && !b.now) return json(res, 200, { busy });
+      res.on("finish", () => process.exit());
+      return json(res, 200, {});
+    }
+
     const up = url.pathname.match(/^\/api\/uploads\/(\w+)$/);
     if (up && req.method === "GET") {
-      if (url.searchParams.get("token") !== token) return json(res, 401, { error: "Reload the page." });
+      if (!seen) return json(res, 401, { error: "Sign in again." });
       const f = store.getUpload(up[1]);
       if (!f) return json(res, 404, { error: "Not found." });
       res.writeHead(200, { "content-type": f.image ? f.type : "application/octet-stream", "cache-control": "no-store", "content-security-policy": "default-src 'none'", "x-content-type-options": "nosniff" });
@@ -578,10 +632,16 @@ export function start({ port = 4747, quiet = false } = {}) {
 
     const scr = url.pathname.match(/^\/api\/agents\/(\w+)\/screen$/);
     if (scr && req.method === "GET") {
-      if (url.searchParams.get("token") !== token) return json(res, 401, { error: "Reload the page." });
+      if (!seen) return json(res, 401, { error: "Sign in again." });
       const a = store.getAgentData(scr[1]);
       if (!a?.screen || !box.on()) return json(res, 404, { error: "This agent has no screen." });
       return box.watchScreen(a, res).catch((err) => (res.headersSent ? res.end() : json(res, 503, { error: err.message })));
+    }
+
+    if (url.pathname === "/auth/callback" && req.method === "GET") {
+      const { code, text } = await chatgpt.finish(url.searchParams);
+      res.writeHead(code, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'" });
+      return res.end(text);
     }
 
     if (url.pathname === "/mcp/callback" && req.method === "GET") {
@@ -597,19 +657,17 @@ export function start({ port = 4747, quiet = false } = {}) {
     }
 
     if (url.pathname === "/report" && req.method === "GET") {
-      const from = `http://${req.headers.host}`;
-      if (url.searchParams.get("token") !== token) return json(res, 401, { error: "Reload the page." });
-      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": `default-src 'none'; style-src ${from}; script-src ${from}; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox` });
+            if (!seen) return json(res, 401, { error: "Sign in again." });
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": `default-src 'none'; style-src ${origin}; script-src ${origin}; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox` });
       return res.end(reportPage(version));
     }
 
-    const signed = (req.headers.cookie || "").split(/;\s*/).includes(`mun=${pass}`);
-    const pf = url.pathname.match(/^\/plugins\/([\w-]+)\/(.+)$/);
+    const pf = url.pathname.match(/^\/(?:plugins|look\/(\w+))\/([\w-]+)\/(.+)$/);
     if (pf && req.method === "GET") {
-      if (!signed && req.headers["x-mun-token"] !== token) return json(res, 401, { error: "Reload the page." });
+      if (!signed && !opens(pf[1])) return json(res, 401, { error: "Sign in again." });
       let full = null;
       try {
-        full = plugins.file(pf[1], decodeURIComponent(pf[2]));
+        full = plugins.file(pf[2], decodeURIComponent(pf[3]));
       } catch {}
       if (!full) return json(res, 404, { error: "Not found." });
       res.writeHead(200, { "content-type": types[path.extname(full)] || "application/octet-stream", "cache-control": "no-store", "content-security-policy": "sandbox allow-scripts allow-forms allow-popups" });
@@ -618,7 +676,7 @@ export function start({ port = 4747, quiet = false } = {}) {
 
     const pr = url.pathname.match(/^\/api\/p\/([\w-]+)\/(.*)$/);
     if (pr) {
-      if (req.headers["x-mun-token"] !== token) return json(res, 401, { error: "Reload the page." });
+      if (!signed) return json(res, 401, { error: "Sign in again." });
       try {
         const b = req.method === "GET" ? {} : await body(req);
         return json(res, 200, (await plugins.route(pr[1], req.method, pr[2], b, Object.fromEntries(url.searchParams))) ?? {});
@@ -628,13 +686,14 @@ export function start({ port = 4747, quiet = false } = {}) {
     }
 
     if (url.pathname.startsWith("/api/")) {
-      if (req.headers["x-mun-token"] !== token) return json(res, 401, { error: "Reload the page." });
+      if (!signed) return json(res, 401, { error: "Sign in again." });
       if (url.pathname === "/api/term" && req.method === "POST") return term.serve(res, await body(req).catch(() => ({})));
       const route = routes.find(([m, re]) => m === req.method && re.test(url.pathname));
       if (!route) return json(res, 404, { error: "Not found." });
       try {
         const b = ["POST", "PATCH", "DELETE"].includes(req.method) ? await body(req, url.pathname === "/api/uploads" ? 3e7 : 2e6) : {};
-        const out = await route[2](b, ...url.pathname.match(route[1]).slice(1));
+        const from = { origin, far: away, tab: req.headers["x-mun-tab"], project: req.headers["x-mun-project"], pass: passOf(device?.id), device: device?.id };
+        const out = await within(from, () => route[2](b, ...url.pathname.match(route[1]).slice(1)));
         return json(res, 200, out ?? {});
       } catch (err) {
         refused(`${req.method} ${route[1].source.replace(/\\|[\^$]/g, "").replace(/\([^)]*\)/g, "*")}`, err);
@@ -645,21 +704,21 @@ export function start({ port = 4747, quiet = false } = {}) {
     const file = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
     const full = path.join(web, path.normalize(file));
     if (!full.startsWith(web) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) return json(res, 404, { error: "Not found." });
-    let data = fs.readFileSync(full);
     const head = { "content-type": types[path.extname(full)] || "application/octet-stream", "cache-control": "no-store" };
-    if (file === "index.html") {
-      const key = url.searchParams.get("k") === token;
-      if (!key) {
-        res.writeHead(401, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-        return res.end(`<!doctype html><meta charset="utf-8"><title>mun</title><body style="font:15px -apple-system,system-ui,sans-serif;max-width:420px;margin:80px auto;text-align:center;color:#333"><h2>Open mun from its own link</h2><p>Use the link mun printed when it started, or open the mun app.</p></body><script src="/back.js"></script>`);
-      }
-      head["content-security-policy"] = "script-src 'self' 'unsafe-eval'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
-      head["set-cookie"] = `mun=${pass}; HttpOnly; SameSite=Strict; Path=/`;
-      data = String(data).replace("__TOKEN__", token);
-    }
+    if (file === "index.html") head["content-security-policy"] = "script-src 'self' 'unsafe-eval'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
     res.writeHead(200, head);
-    res.end(data);
+    res.end(fs.readFileSync(full));
   });
+
+  async function face(next) {
+    const side = await far.front(next, server);
+    at = next;
+    if (side) {
+      mine.add(side.address().port);
+      guard(side);
+    }
+    door({ out: at?.origin });
+  }
 
   return new Promise((done, fail) => server.once("error", fail).listen(port, "127.0.0.1", () => {
     mcp.setHome(`http://127.0.0.1:${server.address().port}`);
@@ -669,8 +728,9 @@ export function start({ port = 4747, quiet = false } = {}) {
     });
     mine.add(server.address().port);
     server.token = token;
-    door(server.address().port, token);
+    door({ port: server.address().port, token, version: pkg.version, out: at?.origin });
     guard(server);
-    ready.then(() => done(server));
+    const want = at || (!quiet && store.settings().at ? far.read(store.settings().at) : null);
+    (want ? ready.then(() => face(want)).catch(told) : ready).then(() => done(server));
   }));
 }

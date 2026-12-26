@@ -1,5 +1,6 @@
 import * as lines from "./lines.js";
-import { token, api, app, names } from "./state.js";
+import { headers, api, app, names } from "./state.js";
+import { draft, lost, reload } from "./key.js";
 import { $, span, since, esc } from "./text.js";
 import { toast, main, atEnd, render } from "./draw.js";
 import { showRequest } from "./sheet.js";
@@ -12,41 +13,101 @@ import "./input/change.js";
 import "./input/submit.js";
 import "./input/composer.js";
 import "./input/screen.js";
+import "./folders.js";
 
-function connect(on) {
-  return new Promise((ok, fail) => {
-    const src = new EventSource(`/api/events?token=${token}`);
-    let open = false;
-    src.onopen = () => {
-      open = true;
-      ok(src);
-    };
-    src.onmessage = (m) => on(JSON.parse(m.data));
-    src.onerror = () => {
-      src.close();
-      open ? setTimeout(again, 2000) : api("GET", "/api/state").then(() => fail(new Error("mun isn't answering.")), fail);
-    };
+const QUIET = 45000;
+const bar = document.getElementById("cut");
+let line = null;
+let shown = null;
+
+function cut(on) {
+  clearTimeout(shown);
+  if (on) shown = setTimeout(() => (bar.hidden = false), 1500);
+  else bar.hidden = true;
+}
+
+// two in one go redrew the page twice before the keyboard was given back
+const { port1, port2 } = new MessageChannel();
+const turns = [];
+port1.onmessage = () => turns.shift()();
+const turn = () => new Promise((done) => (turns.push(done), port2.postMessage(0)));
+
+function hear(p, on) {
+  try {
+    on(p);
+  } catch (err) {
+    reportError(err);
+  }
+}
+
+async function connect(on) {
+  const stop = new AbortController();
+  const src = { at: Date.now(), close: () => stop.abort() };
+  const slow = setTimeout(src.close, 15000);
+  const res = await fetch("/api/events", { headers: headers(), signal: stop.signal }).catch(() => {
+    throw new Error("mun isn't answering.");
   });
+  clearTimeout(slow);
+  if (res.status === 401) lost();
+  if (!res.ok) throw new Error((await res.json()).error);
+  line = src;
+  const read = async () => {
+    const text = new TextDecoder();
+    let left = "";
+    for (const from = res.body.getReader(); ; ) {
+      const { done, value } = await from.read();
+      if (done) return;
+      src.at = Date.now();
+      const all = (left + text.decode(value, { stream: true })).split("\n");
+      left = all.pop();
+      for (const l of all.filter((l) => l.startsWith("data: "))) {
+        hear(JSON.parse(l.slice(6)), on);
+        await turn();
+      }
+    }
+  };
+  read().catch(() => {}).then(() => {
+    if (line !== src) return;
+    line = null;
+    cut(true);
+    again();
+  });
+  return src;
 }
 
 // one failed try after sleep or a restart left the window frozen on old news
 async function again() {
   try {
     await boot();
-  } catch (err) {
-    if (err.message === "Reload the page.") return toast(err.message);
+    cut(false);
+  } catch {
     setTimeout(again, 2000);
   }
 }
+
+// a laptop that slept can keep a dead line open for minutes
+setInterval(() => line && Date.now() - line.at > QUIET && line.close(), 5000);
+
+let hid = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return (hid = Date.now());
+  const now = line;
+  if (!now || Date.now() - hid < 30000) return;
+  const at = Date.now();
+  api("POST", "/api/alive").catch(() => {});
+  setTimeout(() => line === now && now.at < at && now.close(), 4000);
+});
 
 async function boot() {
   const early = [];
   let hear = (p) => early.push(p);
   const src = await connect((p) => hear(p));
   const s = await api("GET", "/api/state").catch((err) => {
+    line = null;
     src.close();
     throw err;
   });
+  if (app.version && s.version !== app.version) return reload();
   Object.assign(app, s);
   app.routing.clear();
   lines.forget();
@@ -67,6 +128,11 @@ async function boot() {
     const box = $(".tray", now);
     if (box) box.innerHTML = tray();
     if (was.top !== null) main.scrollTop = was.top;
+  }
+  const text = !was && now && draft();
+  if (text) {
+    now.text.value = text;
+    fit(now.text);
   }
   showRequest();
   hear = (p) => (loads ? pile.push(p) : onEvent(p));

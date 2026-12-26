@@ -14,14 +14,14 @@ test.after(() => fs.rmSync(home, { recursive: true, force: true }));
 
 test("showing a file stays inside the agent's folder", () => {
   const a = store.addAgent({ keyId: "local", name: "Ada", model: "m" });
-  assert.equal(inside(a.id), a.folder);
+  assert.equal(inside(a.folder), a.folder);
   fs.writeFileSync(path.join(a.folder, "todo.html"), "hi");
-  assert.equal(inside(a.id, "todo.html"), path.join(a.folder, "todo.html"));
-  assert.equal(inside(a.id), path.join(a.folder, "todo.html"));
-  assert.equal(inside(a.id, "gone.html"), "");
-  assert.equal(inside(a.id, "../"), "");
-  assert.equal(inside(a.id, path.join(home, "agents.json")), "");
-  assert.equal(inside("nope", "todo.html"), "");
+  assert.equal(inside(a.folder, "todo.html"), path.join(a.folder, "todo.html"));
+  assert.equal(inside(a.folder), path.join(a.folder, "todo.html"));
+  assert.equal(inside(a.folder, "gone.html"), "");
+  assert.equal(inside(a.folder, "../"), "");
+  assert.equal(inside(a.folder, path.join(home, "agents.json")), "");
+  assert.equal(inside(undefined, "todo.html"), "");
 });
 
 test("the demo names the python this computer has", () => {

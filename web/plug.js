@@ -58,10 +58,10 @@ export async function loadPlugins() {
   for (const p of want.values()) {
     if (plug.mods.has(p.id)) continue;
     plug.mods.set(p.id, p.at);
-    if (p.style) css(`plug-${p.id}`, `/plugins/${p.id}/${p.style}?v=${p.at}`);
+    if (p.style) css(`plug-${p.id}`, `/look/${app.pass}/${p.id}/${p.style}?v=${p.at}`);
     if (!p.web) continue;
     try {
-      const mod = await import(`/plugins/${p.id}/${p.web}?v=${p.at}`);
+      const mod = await import(`/look/${app.pass}/${p.id}/${p.web}?v=${p.at}`);
       const stop = await (mod.default || mod.activate)?.(plugApi(p));
       if (typeof stop === "function") plug.stops.set(p.id, stop);
     } catch (err) {
@@ -78,7 +78,7 @@ export function theme() {
   const [pid, tid] = String(app.settings.theme || "").split("/");
   const p = app.plugins.find((x) => x.id === pid && x.on);
   const t = p?.themes.find((x) => x.id === tid);
-  css("theme", t ? `/plugins/${pid}/${t.css}?v=${p.at}` : null);
+  css("theme", t ? `/look/${app.pass}/${pid}/${t.css}?v=${p.at}` : null);
 }
 
 function draw(el, fn, ctx) {

@@ -1,6 +1,6 @@
 import { askLine } from "./asks.js";
 import * as lines from "./lines.js";
-import { app, api, names, agentById, raceNow, inHere, cloud, here } from "./state.js";
+import { app, api, names, agentById, raceNow, inHere, cloud, here, tab } from "./state.js";
 import { $, words, pill, doing, controls, spentLine, found, plain } from "./text.js";
 import { toast, render, say, main, rerender, sheet, atEnd, scrollEnd } from "./draw.js";
 import { showRequest } from "./sheet.js";
@@ -25,12 +25,13 @@ import { loadOllama, runtimeHtml } from "./pages/local.js";
 import { appNote } from "./sheets/agent.js";
 import { backTo } from "./sheets/key.js";
 import { paintShelf } from "./pages/plugins.js";
-import { mcpHtml, bridgeHtml } from "./pages/settings.js";
+import { mcpHtml, bridgeHtml, devicesHtml } from "./pages/settings.js";
 import { routeHtml } from "./pages/router.js";
 import { paintBoxLog } from "./pages/boxlog.js";
 import { side } from "./side.js";
 import { dashSoon } from "./render.js";
 import { paintPlans } from "./plans.js";
+import { notify } from "./notify.js";
 
 const LOGS = 3000;
 
@@ -43,7 +44,14 @@ export function onEvent(p) {
   for (const h of [...plug.hears]) if (h.op === p.op || h.op === "*") try {
     h.fn(p);
   } catch {}
+  notify(p);
   if (p.op === "toast") return toast(p.text);
+  if (p.op === "devices") {
+    app.devices = p.devices;
+    const box = document.getElementById("devices");
+    if (box) box.innerHTML = devicesHtml();
+    return;
+  }
   if (p.op === "plugins") {
     app.plugins = p.plugins;
     return api("GET", "/api/state").then(async (s) => {
@@ -333,8 +341,9 @@ export function onEvent(p) {
     return paintDebate();
   }
   if (p.op === "projects") {
-    const moved = p.project !== app.project;
-    Object.assign(app, { projects: p.projects, project: p.project });
+    const mine = p.by === tab || (p.by === "app" && window.mun && !window.mun.far) || !p.projects.some((x) => x.id === app.project);
+    const moved = mine && p.project !== app.project;
+    Object.assign(app, { projects: p.projects, ...(mine && { project: p.project }) });
     if (moved) app.routing.clear();
     return moved ? render() : rerender();
   }

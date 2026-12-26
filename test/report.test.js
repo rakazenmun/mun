@@ -180,7 +180,8 @@ test("the log stays small and only mun's own lines count", async () => {
 
 test("the page needs mun's token, can't be framed elsewhere and holds the whole report", async () => {
   assert.equal((await fetch(`${base}/report`)).status, 401);
-  const res = await fetch(`${base}/report?token=${server.token}`);
+  const { pass } = await (await call("GET", "/api/state")).json();
+  const res = await fetch(`${base}/report?files=${pass}`);
   const csp = res.headers.get("content-security-policy");
   assert.match(csp, /frame-ancestors 'self'/);
   assert.match(csp, /sandbox allow-scripts/);

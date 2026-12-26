@@ -40,13 +40,13 @@ export function triggersHtml(list) {
   if (!list.length) return `<div class="muted">Nothing set. A push or a new issue on GitHub, GitLab or Gitea, or a webhook from any app, can start this agent.</div>`;
   return list.map((t) => {
     if (t.source === "web") {
-      const url = `${location.origin}/hook/${t.id}`;
+      const url = `${app.hooks}/hook/${t.id}`;
       const example = `curl -X POST ${url} -H "x-mun-secret: ${t.secret}" -H "content-type: application/json" -d '{"note":"hello"}'`;
       return `<div class="rule"><div><div class="kind">Webhook from any app</div><div class="what">${esc(t.text)}</div><div class="kind">URL <button class="link" data-act="copy" data-text="${esc(url)}" aria-label="Copy URL">Copy</button></div><div class="mono val">${esc(url)}</div><div class="kind">Secret <button class="link" data-act="copy" data-text="${esc(t.secret)}" aria-label="Copy secret">Copy</button> · <button class="link" data-act="copy" data-text="${esc(example)}">Copy example</button></div><div class="mono val">${esc(t.secret)}</div><div class="kind">${t.last ? `Last started ${ago(t.last)}` : "Not called yet"}</div></div><button class="link" data-act="drop-trigger" data-id="${t.id}" ${aria(`Remove ${t.text}`)}>Remove</button></div>`;
     }
     const what = t.on.length === 2 ? "Pushes and new issues" : t.on[0] === "push" ? "Pushes" : "New issues";
     const how = t.how === "hook"
-      ? `<div class="kind">Webhook URL</div><div class="mono val">${esc(location.origin)}/hook/${t.id}</div><div class="kind">Secret <button class="link" data-act="copy" data-text="${esc(t.secret)}" aria-label="Copy secret">Copy</button></div><div class="mono val">${esc(t.secret)}</div>`
+      ? `<div class="kind">Webhook URL</div><div class="mono val">${esc(app.hooks)}/hook/${t.id}</div><div class="kind">Secret <button class="link" data-act="copy" data-text="${esc(t.secret)}" aria-label="Copy secret">Copy</button></div><div class="mono val">${esc(t.secret)}</div>`
       : `<div class="kind ${t.error ? "danger" : ""}">${t.error ? esc(t.error) : `Checks every minute${t.last ? ` · last started ${ago(t.last)}` : ""}`}</div>`;
     return `<div class="rule"><div><div class="kind">${what} on ${esc(t.repo)}${t.site ? ` in ${esc(t.site)}` : ""}${t.branch ? ` (${esc(t.branch)})` : ""}</div><div class="what">${esc(t.text)}</div>${how}</div><button class="link" data-act="drop-trigger" data-id="${t.id}" ${aria(`Remove ${t.text}`)}>Remove</button></div>`;
   }).join("");

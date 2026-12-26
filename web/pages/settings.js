@@ -1,5 +1,7 @@
 import { app, api } from "../state.js";
-import { esc, keyName, gbs, $, aria } from "../text.js";
+import { esc, keyName, gbs, $, aria, ago } from "../text.js";
+import { can, on } from "../notify.js";
+import { qrSvg } from "../qr.js";
 import { main } from "../draw.js";
 import { openSheet } from "../sheet.js";
 import { boxHtml } from "../box.js";
@@ -15,18 +17,25 @@ export function routerName() {
 
 export function settingsPage() {
   return `<div class="page">
-    <div class="head"><div><h1>Settings</h1><div class="sub">Saved on this computer.</div></div></div>
+    <div class="head"><div><h1>Settings</h1><div class="sub">Saved on ${app.device ? esc(app.host) : "this computer"}.</div></div></div>
     <section class="group"><div class="group-head"><h2>Router</h2><div class="tools"><a class="btn small" href="#/router" aria-label="Log of the router">Log</a></div></div>
       <div class="list"><form class="row" data-form="router"><span class="grow">Model that decides who steps in</span><select name="keyId" aria-label="Router API key"><option value="">Automatic</option>${app.keys.map((k) => `<option value="${k.id}" ${k.id === app.settings.router?.keyId ? "selected" : ""}>${keyName(k)}</option>`).join("")}</select><select name="model" aria-label="Router model" hidden></select><input name="typed" aria-label="Router model" placeholder="Type a model name" autocomplete="off" hidden><button class="btn small" aria-label="Save router">Save</button></form>
       <div class="row muted" id="router-note">Automatic uses Granite once it's downloaded in Local Models, otherwise the lead's own model. Every decision goes in the router log.</div></div></section>
     ${window.mun ? `<section class="group"><div class="group-head"><h2>Alerts</h2></div>
       <div class="list"><label class="row check"><span class="grow">Tell me when an agent needs my OK, messages me, hits an error or reaches its budget, while mun is in the background</span><input type="checkbox" data-alerts ${app.settings.alerts === false ? "" : "checked"}></label></div></section>` : ""}
+    ${can() ? `<section class="group"><div class="group-head"><h2>Alerts in this browser</h2></div>
+      <div class="list"><label class="row check"><span class="grow">Tell me when an agent needs my OK, messages me, hits an error or reaches its budget, while this page is in the background</span><input type="checkbox" data-notify ${on() ? "checked" : ""}></label></div></section>` : ""}
     <section class="group"><div class="group-head"><h2>Sandbox</h2></div>
       <div class="list"><form class="row" data-form="box"><span class="grow">Run agent commands in a Linux box that holds only their folder</span><label class="check"><input type="checkbox" name="boxes" aria-label="On, run commands in a Linux box" ${app.settings.boxes ? "checked" : ""}>On</label><input name="boxMemory" type="number" min="0.25" max="16" step="0.25" value="${app.settings.boxMemory || 1}" class="num" aria-label="Memory for each box, GB"><span>GB each</span><button class="btn small" aria-label="Save sandbox">Save</button></form>
       <label class="row check"><span class="grow">Internet in boxes<span class="muted"> · Nothing leaves the box without your OK. Turn this on to give that OK for every box.</span></span><input type="checkbox" data-boxnet ${app.settings.boxNet === false ? "" : "checked"}></label>
       <div class="row" id="box">${boxHtml()}</div>
       <div class="row muted">${{ darwin: "On a Mac, mun runs one small Linux VM with Apple's virtualization (through Lima). The first setup downloads about 1 GB.", win32: "On Windows, mun uses WSL2 with Podman. The first setup may ask you to restart.", linux: "On Linux, mun uses Docker or Podman." }[app.box.system] || ""} Agents with full access still run commands on this computer.</div></div></section>
     ${commandHtml()}
+    <section class="group"><div class="group-head"><h2>Other computers</h2><div class="tools"><button class="btn small" data-act="new-link">New Link</button></div></div>
+      <div class="list"><div class="row"><span class="grow">Use this mun from another computer over SSH. With mun installed there, type <span class="mono">mun connect ${esc(app.user)}@${esc(app.host)}</span></span></div>
+      <form class="row" data-form="at"><span class="grow">On a phone or any browser, through Tailscale or your own https address</span><input name="at" type="url" value="${esc(app.at)}" placeholder="https://homepc.example.ts.net" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Address for other browsers"><button class="btn small" aria-label="Save address">Save</button></form>
+      ${app.at ? `<div class="row muted">mun itself stays on this computer. Send ${esc(new URL(app.at).host)} to http://127.0.0.1:4747. With Tailscale: tailscale serve --bg 4747. Then press New Link.</div>` : ""}
+      <div id="devices">${devicesHtml()}</div></div></section>
     <section class="group"><div class="group-head"><h2>Phone</h2></div><div id="bridge">${bridgeHtml()}</div></section>
     <section class="group"><div class="group-head"><h2>Plugins</h2><div class="tools"><a class="btn small" href="#/plugins">Browse</a><button class="btn small" data-act="plug-add">Add Plugin</button></div></div><div class="list" id="plugins">${pluginsHtml()}</div></section>
     ${themeHtml()}
@@ -91,7 +100,7 @@ export function mcpHtml() {
   if (!app.mcp.length) return `<div class="row muted">No servers yet.</div>`;
   return app.mcp.map((s) => {
     const state = s.status === "on" ? `<span class="dot on"></span>${s.tools.length} tool${s.tools.length === 1 ? "" : "s"}` : s.status === "error" ? `<span class="dot err"></span><span class="red">${esc(s.error)}</span>` : s.status === "signin" ? `<span class="dot waiting"></span>Sign in to connect` : `<span class="dot"></span>Connecting…`;
-    return `<div class="row"><span class="grow"><b>${esc(s.name)}</b> <span class="mono muted">${esc(s.url || s.command)}</span><br><span class="muted small">${state}${s.env.length ? ` · sets ${esc(s.env.join(", "))}` : ""}${s.headers?.length ? ` · sends ${esc(s.headers.join(", "))}` : ""}${s.cwd ? ` · runs in ${esc(s.cwd)}` : ""}</span>${s.changers.length ? `<br><span class="red small">${esc(changerText(s.changers))}</span>` : ""}</span>${s.status === "signin" ? `<button class="btn small blue" data-act="signin-mcp" data-url="${esc(s.signin)}" ${aria(`Sign In to ${s.name}`)}>Sign In</button>` : ""}<button class="btn small" data-act="retry-mcp" data-id="${s.id}" ${aria(`Reconnect ${s.name}`)}>Reconnect</button><button class="btn small" data-act="drop-mcp" data-id="${s.id}" ${aria(`Remove ${s.name}`)}>Remove</button></div>`;
+    return `<div class="row"><span class="grow"><b>${esc(s.name)}</b> <span class="mono muted">${esc(s.url || s.command)}</span><br><span class="muted small">${state}${s.env.length ? ` · sets ${esc(s.env.join(", "))}` : ""}${s.headers?.length ? ` · sends ${esc(s.headers.join(", "))}` : ""}${s.cwd ? ` · runs in ${esc(s.cwd)}` : ""}</span>${s.changers.length ? `<br><span class="red small">${esc(changerText(s.changers))}</span>` : ""}</span>${s.status === "signin" ? `<button class="btn small blue" data-act="signin-mcp" data-id="${s.id}" data-url="${esc(s.signin)}" ${aria(`Sign In to ${s.name}`)}>Sign In</button>` : ""}<button class="btn small" data-act="retry-mcp" data-id="${s.id}" ${aria(`Reconnect ${s.name}`)}>Reconnect</button><button class="btn small" data-act="drop-mcp" data-id="${s.id}" ${aria(`Remove ${s.name}`)}>Remove</button></div>`;
   }).join("");
 }
 
@@ -111,6 +120,19 @@ export function mcpSheet() {
     <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Server</button></div>
   </form>`);
+}
+
+// other computers
+export function devicesHtml() {
+  return app.devices.map((d) => `<div class="row"><span class="grow"><b>${esc(d.name)}</b> <span class="muted">${d.id === app.device ? "This browser" : d.on ? "Open now" : `Last used ${ago(d.seen)}`}</span></span><button class="btn small red" data-act="drop-device" data-id="${d.id}" ${aria(`Sign out ${d.name}`)}>Sign Out</button></div>`).join("");
+}
+
+export function linkSheet({ code, minutes, at }) {
+  const link = `${at || location.origin}/#in=${code}`;
+  openSheet(`<h2>Sign in another browser</h2><p>This link works once, for ${minutes} minutes. Whoever opens it can do everything you can do in mun, and run commands on ${esc(app.host)}.</p>
+  ${at ? qrSvg(link) : `<p>It only opens on this computer. For a phone, add an address under Other computers first.</p>`}
+  <div class="mono val">${esc(link)}</div><button class="link" data-act="copy" data-text="${esc(link)}">Copy</button>
+  <div class="actions"><button class="btn blue" data-act="close">Done</button></div>`);
 }
 
 // phone

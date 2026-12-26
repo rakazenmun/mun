@@ -46,21 +46,6 @@ test("api needs the page token and localhost", async () => {
   assert.equal(code, 403);
 });
 
-test("the page only hands out its token with mun's own link", async () => {
-  const bare = await fetch(base);
-  assert.equal(bare.status, 401);
-  assert.ok(!(await bare.text()).includes(token));
-  const res = await fetch(`${base}/?k=${token}`);
-  assert.equal(res.status, 200);
-  assert.ok((await res.text()).includes(token));
-  const cookie = res.headers.get("set-cookie");
-  assert.match(cookie, /HttpOnly/);
-  assert.match(cookie, /SameSite=Strict/);
-  const again = await fetch(base, { headers: { cookie: cookie.split(";")[0] } });
-  assert.equal(again.status, 401);
-  assert.equal((await fetch(`${base}/?k=wrong`)).status, 401);
-});
-
 test("agent runs, stays in its folder, asks to go outside, and chats", async () => {
   const key = await api("POST", "/api/keys", { provider: "anthropic", label: "mine", secret: SECRET });
   assert.equal(key.status, 200);
@@ -556,7 +541,8 @@ test("images go to the model and files land in the agent's folder", async () => 
   assert.match(big.body.error, /Images can be up to 5 MB/);
 
   assert.equal((await fetch(`${base}/api/uploads/${pic.id}`)).status, 401);
-  const got = await fetch(`${base}/api/uploads/${pic.id}?token=${token}`);
+  assert.equal((await fetch(`${base}/api/uploads/${pic.id}?files=${token}`)).status, 401);
+  const got = await fetch(`${base}/api/uploads/${pic.id}?files=${(await api("GET", "/api/state")).body.pass}`);
   assert.equal(got.headers.get("content-type"), "image/png");
 
   const from = mock.seen.length;

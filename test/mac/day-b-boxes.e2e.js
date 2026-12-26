@@ -291,5 +291,5 @@ test("5.7 Dashboard lists the screen", async () => {
 });
 
 test("the page threw no errors", () => {
-  assert.deepEqual(it.errors.filter((e) => !/screen\?token=|503/.test(e)), []);
+  assert.deepEqual(it.errors.filter((e) => !/screen\?files=|503/.test(e)), []);
 });

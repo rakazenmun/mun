@@ -4,7 +4,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawn } from "node:child_process";
-import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { mockServer } from "../mock.js";
 import { fakeGithub } from "../fake-github.js";
@@ -22,7 +21,6 @@ const gh = await fakeGithub();
 const mock = await mockServer();
 const env = { ...process.env, MUN_HOME: home, MUN_ANTHROPIC_URL: mock.url, MUN_OLLAMA_HOST: mock.url, MUN_RELEASES_URL: "http://127.0.0.1:9", MUN_GITHUB_API: gh.api, MUN_GITHUB_GIT: gh.git };
 const args = exe ? base : ["-r", quiet, ...base];
-const electron = createRequire(import.meta.url)("electron");
 let app;
 let page;
 let pid;
@@ -104,9 +102,9 @@ test("mun opens the moment the web one closes", async () => {
   if (exe) return open();
   const web = spawn(process.execPath, [path.join(root, "bin", "mun.js")], { env: { ...env, PORT: "0", MUN_NO_OPEN: "1" }, stdio: ["ignore", "pipe", "inherit"] });
   await new Promise((done) => web.stdout.once("data", done));
-  const two = spawn(electron, args, { cwd, env, stdio: "ignore" });
-  await new Promise((done) => two.once("exit", done));
-  assert.match(said(), /^mun is already open Close the other one first\.\n$/);
+  await open();
+  assert.equal(await page.evaluate(() => window.mun.far), true);
+  await close();
   const gone = new Promise((done) => web.once("exit", done));
   web.kill("SIGKILL");
   await gone;
@@ -155,5 +153,5 @@ test("a pull request opens, mun restarts, and the next one opens", async () => {
     await until(() => !fs.readdirSync(pulls).length);
   }
   assert.deepEqual(gh.pulls.map((p) => p.title), ["Pat0", "Pat1", "Pat2"]);
-  assert.equal(said().split("\n").length, exe ? 1 : 2);
+  assert.equal(said().split("\n").length, 1);
 });

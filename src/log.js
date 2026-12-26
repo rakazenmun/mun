@@ -86,13 +86,20 @@ export function oopsModel(err, key, model, chat) {
 }
 
 // runs
+let sure = {};
+
 function alive({ pid, at }) {
   try {
     process.kill(pid, 0);
   } catch (err) {
     if (err.code !== "EPERM") return false;
   }
-  return same(pid, at);
+  const who = `${pid} ${at}`;
+  if (sure.was !== who || Date.now() - sure.at > 60000) {
+    if (!same(pid, at)) return false;
+    sure = { was: who, at: Date.now() };
+  }
+  return true;
 }
 
 export function holder() {
@@ -112,9 +119,9 @@ function save(x) {
   } catch {}
 }
 
-export function door(port, token) {
+export function door(x) {
   if (!me) return;
-  Object.assign(me, { port, token });
+  Object.assign(me, x);
   save(me);
 }
 

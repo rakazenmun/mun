@@ -9,6 +9,7 @@ import { real } from "./tools.js";
 import { here } from "./into.js";
 import { roots } from "./roots.js";
 import { bus, clean, send } from "./bus.js";
+import { viewer } from "./viewer.js";
 
 export { words };
 
@@ -71,6 +72,8 @@ export function setHome(url) {
   home = url;
 }
 
+const landing = () => `${viewer().origin?.replace("//localhost", "//127.0.0.1") || home}/mcp/callback`;
+
 function keep(id, patch) {
   auth = { ...auth, [id]: { ...auth[id], ...patch } };
   store.save("mcp-auth.json", auth);
@@ -78,7 +81,7 @@ function keep(id, patch) {
 }
 
 function signer(s, link, transport) {
-  const redirect = `${home}/mcp/callback`;
+  const redirect = landing();
   const mine = () => auth[s.id] || {};
   return {
     get redirectUrl() {
@@ -190,7 +193,7 @@ export async function connect(s, again) {
     client.close().catch(() => {});
     if (off()) return;
     const had = auth[s.id];
-    if (err instanceof kit.UnauthorizedError && !again && had?.client && had.redirect !== `${home}/mcp/callback`) {
+    if (err instanceof kit.UnauthorizedError && !again && had?.client && had.redirect !== landing()) {
       keep(s.id, { client: undefined, tokens: undefined });
       return connect(s, true);
     }

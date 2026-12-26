@@ -135,3 +135,17 @@ test("a sign-in without plan sharing makes no model calls", async () => {
   assert.ok(err);
   assert.equal(mock.seen.filter((s) => s.url === "/cg/responses").length, before);
 });
+
+test("sign-in comes back to the port mun was opened on, and not through an address", async () => {
+  const { request } = await import("node:http");
+  const ask = (host) => new Promise((done) => request({ host: "127.0.0.1", port: server.address().port, method: "POST", path: "/api/chatgpt", headers: { host, "x-mun-token": token } }, async (res) => {
+    let text = "";
+    for await (const d of res) text += d;
+    done(JSON.parse(text));
+  }).end("{}"));
+  const { url } = await ask("127.0.0.1:5093");
+  assert.equal(new URL(url).searchParams.get("redirect_uri"), "http://127.0.0.1:5093/auth/callback");
+  const old = await fetch(`${base}/auth/callback?state=nope&code=x`);
+  assert.equal(old.status, 400);
+  assert.match(await old.text(), /This sign-in link is old/);
+});

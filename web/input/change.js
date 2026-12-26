@@ -16,6 +16,7 @@ import { loadOllama } from "../pages/local.js";
 import { agentSheet, appNote, checkModels, loadModels } from "../sheets/agent.js";
 import { teamModel, showNeeds, teamSheet } from "../sheets/team.js";
 import { routerModels } from "../pages/settings.js";
+import { on, turn } from "../notify.js";
 
 document.addEventListener("focusout", async (ev) => {
   const el = ev.target;
@@ -104,6 +105,10 @@ document.addEventListener("change", async (ev) => {
   if (ev.target.matches("[data-alerts]")) {
     Object.assign(app.settings, await api("PATCH", "/api/settings", { alerts: ev.target.checked }));
     return toast(app.settings.alerts ? "Alerts on" : "Alerts off");
+  }
+  if (ev.target.matches("[data-notify]")) {
+    await turn(ev.target.checked).catch((err) => toast(err.message));
+    return (ev.target.checked = on());
   }
   if (ev.target.matches("[data-boxnet]")) {
     Object.assign(app.settings, await api("PATCH", "/api/settings", { boxNet: ev.target.checked }));

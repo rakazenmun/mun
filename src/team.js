@@ -5,7 +5,7 @@ import * as store from "./store.js";
 import * as agents from "./agent.js";
 import { providers } from "./providers/index.js";
 import { cleaner } from "./share.js";
-import { send } from "./bus.js";
+import { tellProjects } from "./bus.js";
 
 const shipped = fileURLToPath(new URL("../teams/", import.meta.url));
 const levels = ["off", "low", "medium", "high"];
@@ -76,7 +76,7 @@ export function unpack(input, { keyId, model }) {
     let name = t.name;
     for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${t.name} ${n}`;
     project = store.addProject(name).id;
-    store.setSettings({ project });
+    store.openProject(project);
   }
   const made = t.agents.map((a) => {
     const { allow, provider, ...rest } = a;
@@ -85,6 +85,6 @@ export function unpack(input, { keyId, model }) {
     for (const rule of allow) store.addRule(r.id, { ...rule, at: Date.now() });
     return r;
   });
-  send({ op: "projects", projects: store.listProjects(), project });
+  tellProjects();
   return { project, agents: made };
 }

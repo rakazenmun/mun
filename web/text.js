@@ -1,6 +1,6 @@
 import { shade, md as mark } from "./md.js";
 import { checkOn, testOn } from "./goal.js";
-import { app, goalOf, here, names, token } from "./state.js";
+import { app, goalOf, here, names } from "./state.js";
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -112,7 +112,7 @@ export function bubble(text, k) {
   return `<div class="bubble md long ${open ? "open" : ""}">${md(text)}</div><button class="link more" data-act="more" data-k="${esc(k)}" aria-expanded="${open}">${open ? "Show less" : "Show more"}</button>`;
 }
 
-export const src = (id) => `/api/uploads/${id}?token=${token}`;
+export const src = (id) => `/api/uploads/${id}?files=${app.pass}`;
 
 export function filesOf(list = []) {
   if (!list.length) return "";

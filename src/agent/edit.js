@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import * as store from "../store.js";
 import * as broker from "../broker.js";
-import { send } from "../bus.js";
+import { send, tellProjects } from "../bus.js";
 import { endLeft } from "../tools.js";
 import * as box from "../box.js";
 import * as git from "../git.js";
@@ -96,7 +96,7 @@ function passOn(r) {
   add(past, r.spend.total);
   if (r.spend.total.priced === false) past.priced = false;
   store.setProject(p.id, { past });
-  send({ op: "projects", projects: store.listProjects(), project: store.current() });
+  tellProjects();
 }
 
 export function remove(id) {

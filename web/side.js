@@ -15,12 +15,14 @@ function count(id, n, what) {
 }
 
 export function side() {
-  document.getElementById("version").textContent = app.version ? `mun ${app.version}` : "";
+  document.getElementById("version").textContent = app.version ? `mun ${app.version}${app.device ? ` on ${app.host}` : ""}` : "";
   document.getElementById("sudden").hidden = !app.sudden;
   const hash = location.hash;
   for (const a of document.querySelectorAll("[data-nav]")) {
+    const was = a.classList.contains("on");
     a.classList.toggle("on", hash.startsWith("#/" + a.dataset.nav) || (!hash && a.dataset.nav === "agents"));
     current(a, a.classList.contains("on"));
+    if (!was && a.classList.contains("on")) a.scrollIntoView({ block: "nearest", inline: "center" });
   }
   document.getElementById("side-project").textContent = projectName();
   const box = document.getElementById("side-agents");

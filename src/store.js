@@ -4,6 +4,7 @@ import os from "node:os";
 import crypto from "node:crypto";
 import "./procs.js";
 import { runs } from "./checks.js";
+import { viewer } from "./viewer.js";
 
 export const home = path.resolve(process.env.MUN_HOME || path.join(os.homedir(), ".mun"));
 const boxes = path.join(home, "sandboxes");
@@ -133,8 +134,12 @@ export function getProject(id) {
 }
 
 export function current() {
-  const id = state.settings.project;
-  return getProject(id) ? id : state.projects[0].id;
+  return [viewer().project, state.settings.project].find((id) => getProject(id)) || state.projects[0].id;
+}
+
+export function openProject(id) {
+  viewer().project = id;
+  setSettings({ project: id });
 }
 
 export function addProject(name) {

@@ -13,7 +13,7 @@ import * as local from "../local.js";
 import * as rules from "../rules.js";
 import * as undo from "../undo.js";
 import { junkIn } from "../copies.js";
-import { bus, clean, send } from "../bus.js";
+import { bus, clean, send, tellProjects } from "../bus.js";
 import { explain, names } from "../errors.js";
 import { veil } from "../shown.js";
 import { free } from "../prices.js";
@@ -108,7 +108,7 @@ const lately = (folder) => mine(folder).toSorted((a, b) => b.term.at - a.term.at
 
 function group(name) {
   const p = store.addProject(name);
-  send({ op: "projects", projects: store.listProjects(), project: store.current() });
+  tellProjects();
   return p.id;
 }
 

@@ -1,6 +1,6 @@
-import http from "node:http";
 import crypto from "node:crypto";
 import * as store from "./store.js";
+import { viewer } from "./viewer.js";
 
 const auth = process.env.MUN_CHATGPT_AUTH || "https://auth.openai.com";
 const resource = "https://api.openai.com/v1";
@@ -64,58 +64,56 @@ function page(text) {
   return `<!doctype html><meta charset="utf-8"><title>mun</title><body style="font:16px -apple-system,system-ui,sans-serif;display:grid;place-items:center;height:90vh;color:#222"><p>${text}</p></body>`;
 }
 
+const waiting = new Map();
+
 export function signIn(keyId, done) {
+  const { origin, far } = viewer();
+  if (far) throw new Error("ChatGPT can only send you back to your own computer. Sign in on the computer mun runs on, or open mun with mun connect.");
   const verifier = b64(crypto.randomBytes(32));
   const state = b64(crypto.randomBytes(16));
   const nonce = b64(crypto.randomBytes(16));
   const d = data();
   const old = keyId && d.creds[keyId];
-  const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url, "http://127.0.0.1");
-    if (url.pathname !== "/auth/callback") return res.writeHead(404).end();
-    const q = url.searchParams;
-    if (q.get("state") !== state) return res.writeHead(400, { "content-type": "text/html" }).end(page("This sign-in link is old. Start again from mun."));
-    server.close();
-    clearTimeout(timer);
-    try {
-      if (q.get("error")) throw new Error(q.get("error_description") || "ChatGPT sign-in was cancelled.");
-      const clientId = q.get("client_id") || old?.clientId;
-      const conf = await discover();
-      const t = await post(conf.token_endpoint || `${auth}/api/accounts/oauth/token`, { grant_type: "authorization_code", client_id: clientId, code: q.get("code"), code_verifier: verifier, redirect_uri: redirect, resource });
-      const claims = await check(t.id_token, clientId, nonce);
-      const granted = String(t.scope || "").split(" ").filter(Boolean);
-      const plan = granted.includes("chatgpt.tokens.use.direct");
-      const key = store.putKey({ provider: "chatgpt", label: claims.email || "ChatGPT", account: claims.sub, plan });
-      keep(key.id, { clientId, issuer: conf.issuer, sub: claims.sub, email: claims.email || "", access: t.access_token, refresh: t.refresh_token, idToken: t.id_token, expires: Date.now() + (t.expires_in || 3600) * 1000, scopes: granted, saved: new Date().toISOString() });
-      res.writeHead(200, { "content-type": "text/html" }).end(page(plan ? "You're signed in. You can close this tab and go back to mun." : "You're signed in, but plan usage wasn't shared, so mun can't use it yet. You can close this tab."));
-      done(null, key);
-    } catch (err) {
-      res.writeHead(400, { "content-type": "text/html" }).end(page("Sign-in didn't finish. Go back to mun to try again."));
-      done(err);
-    }
+  const redirect = `http://127.0.0.1:${new URL(origin).port}/auth/callback`;
+  waiting.set(state, { verifier, nonce, old, redirect, done });
+  setTimeout(() => waiting.delete(state), 10 * 60 * 1000).unref();
+  const q = new URLSearchParams({
+    client_id: old?.clientId || "dynamic_agent_client",
+    ext_agent_host_id: d.host,
+    response_type: "code",
+    redirect_uri: redirect,
+    scope: scopes,
+    resource,
+    state,
+    nonce,
+    code_challenge_method: "S256",
+    code_challenge: b64(crypto.createHash("sha256").update(verifier).digest()),
   });
-  const timer = setTimeout(() => server.close(), 10 * 60 * 1000);
-  let redirect;
-  return new Promise((ok, fail) => {
-    server.on("error", fail);
-    server.listen(0, "127.0.0.1", () => {
-      redirect = `http://127.0.0.1:${server.address().port}/auth/callback`;
-      const q = new URLSearchParams({
-        client_id: old?.clientId || "dynamic_agent_client",
-        ext_agent_host_id: d.host,
-        response_type: "code",
-        redirect_uri: redirect,
-        scope: scopes,
-        resource,
-        state,
-        nonce,
-        code_challenge_method: "S256",
-        code_challenge: b64(crypto.createHash("sha256").update(verifier).digest()),
-      });
-      if (!old) q.set("agent_name_hint", "mun");
-      ok(`${auth}/api/accounts/authorize?${q}`);
-    });
-  });
+  if (!old) q.set("agent_name_hint", "mun");
+  return `${auth}/api/accounts/authorize?${q}`;
+}
+
+export async function finish(q) {
+  const w = waiting.get(q.get("state"));
+  if (!w) return { code: 400, text: page("This sign-in link is old. Start again from mun.") };
+  waiting.delete(q.get("state"));
+  const { verifier, nonce, old, redirect, done } = w;
+  try {
+    if (q.get("error")) throw new Error(q.get("error_description") || "ChatGPT sign-in was cancelled.");
+    const clientId = q.get("client_id") || old?.clientId;
+    const conf = await discover();
+    const t = await post(conf.token_endpoint || `${auth}/api/accounts/oauth/token`, { grant_type: "authorization_code", client_id: clientId, code: q.get("code"), code_verifier: verifier, redirect_uri: redirect, resource });
+    const claims = await check(t.id_token, clientId, nonce);
+    const granted = String(t.scope || "").split(" ").filter(Boolean);
+    const plan = granted.includes("chatgpt.tokens.use.direct");
+    const key = store.putKey({ provider: "chatgpt", label: claims.email || "ChatGPT", account: claims.sub, plan });
+    keep(key.id, { clientId, issuer: conf.issuer, sub: claims.sub, email: claims.email || "", access: t.access_token, refresh: t.refresh_token, idToken: t.id_token, expires: Date.now() + (t.expires_in || 3600) * 1000, scopes: granted, saved: new Date().toISOString() });
+    done(null, key);
+    return { code: 200, text: page(plan ? "You're signed in. You can close this tab and go back to mun." : "You're signed in, but plan usage wasn't shared, so mun can't use it yet. You can close this tab.") };
+  } catch (err) {
+    done(err);
+    return { code: 400, text: page("Sign-in didn't finish. Go back to mun to try again.") };
+  }
 }
 
 async function renew(keyId) {

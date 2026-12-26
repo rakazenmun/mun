@@ -188,7 +188,7 @@ test("a slow GitHub answer that comes late doesn't send old commits again", asyn
 
 test("a page that stopped reading is let go instead of piling up in memory", async () => {
   const before = bus.listenerCount("out");
-  const req = http.get(`${base}/api/events?token=${server.token}`, (res) => res.pause());
+  const req = http.get(`${base}/api/events`, { headers: { "x-mun-token": server.token } }, (res) => res.pause());
   req.on("error", () => {});
   await until(() => bus.listenerCount("out") === before + 1);
   for (let i = 0; i < 40; i++) send({ op: "toast", text: "x".repeat(1e6) });

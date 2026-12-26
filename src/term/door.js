@@ -7,7 +7,7 @@ import { closed, holder, opened } from "../log.js";
 const home = path.resolve(process.env.MUN_HOME || path.join(os.homedir(), ".mun"));
 const turn = path.join(home, "opening");
 const agent = new http.Agent({ keepAlive: false });
-const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+export const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 async function alone(fn) {
   fs.mkdirSync(home, { recursive: true, mode: 0o700 });

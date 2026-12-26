@@ -25,7 +25,7 @@ import { issueLook, issueSheet } from "../sheets/issue.js";
 import { teamSheet, importSheet, exportTeam } from "../sheets/team.js";
 import { accountFields, accountSheet, keyFields, keySheet } from "../sheets/key.js";
 import { plugAddSheet, getPlugin, addedToast, plugSetSheet } from "../pages/plugins.js";
-import { mcpSheet, signIn, bridgeSheet } from "../pages/settings.js";
+import { mcpSheet, signIn, bridgeSheet, linkSheet } from "../pages/settings.js";
 import { boxLogText } from "../pages/boxlog.js";
 import { closeMenu, menu, actions } from "./menu.js";
 import { runPalette, closePalette } from "./palette.js";
@@ -347,7 +347,14 @@ document.addEventListener("click", async (ev) => {
       app.mcp = (await api("POST", `/api/mcp/${el.dataset.id}/retry`)).servers;
       signIn(app.mcp.find((s) => s.id === el.dataset.id));
     } else if (act === "signin-mcp") {
-      window.open(el.dataset.url);
+      const back = new URL(el.dataset.url).searchParams.get("redirect_uri");
+      if (!back || new URL(back).port === location.port) return window.open(el.dataset.url);
+      app.mcp = (await api("POST", `/api/mcp/${el.dataset.id}/retry`)).servers;
+      signIn(app.mcp.find((s) => s.id === el.dataset.id));
+    } else if (act === "new-link") {
+      linkSheet(await api("POST", "/api/devices/code", {}));
+    } else if (act === "drop-device") {
+      await api("DELETE", `/api/devices/${el.dataset.id}`);
     } else if (act === "bridge") {
       bridgeSheet(el.dataset.kind);
     } else if (act === "plug-add") plugAddSheet();
