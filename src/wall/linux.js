@@ -86,7 +86,7 @@ function sockets(p) {
 const KEEP = ["/run/current-system", "/run/booted-system", "/run/wrappers", "/run/opengl-driver", "/run/nscd"];
 
 // dotnet's first run takes a lock that needs a home folder it can see, so its mark is there already
-const FIRST = 'm=$XDG_DATA_HOME/NuGet/Migrations; [ -z "$XDG_DATA_HOME" ] || [ -e "$m/1" ] || ! command -v dotnet >/dev/null || { mkdir -p "$m" && : > "$m/1"; }; ';
+const FIRST = 'm=$XDG_DATA_HOME/NuGet/Migrations; [ -z "$XDG_DATA_HOME" ] || [ -e "$m/1" ] || ! command -v dotnet >/dev/null || { mkdir -p "$m" && : > "$m/1"; } 2>/dev/null; ';
 
 const KEEPER = FIRST + 'sh -c "$1" 3>&-; code=$?; echo $code >&3; exec 3>&- >/dev/null 2>&1; while :; do set -- /proc/[0-9]*; [ $# -gt 2 ] || exit $code; sleep 1; done';
 
