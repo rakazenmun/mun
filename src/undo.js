@@ -70,10 +70,18 @@ export function mark(full) {
 
 const current = new Map();
 
+function stamp(all, files) {
+  for (const { path: p } of files.filter((f) => f.after === "big")) {
+    const time = fs.lstatSync(p, { throwIfNoEntry: false })?.mtimeMs;
+    for (const f of all.flatMap((c) => c.files)) if (f.path === p && f.after === "big") f.time = time;
+  }
+}
+
 function add(id, change, now) {
   if (now) current.set(id, new Set(now));
   if (!change.files.length) return;
   const all = [...list(id), { id: newId(), at: Date.now(), ...change }];
+  stamp(all, change.files);
   all.splice(0, Math.max(0, all.length - KEEP));
   clean(id, all, current.get(id) || new Set());
   save(id, all);
@@ -157,6 +165,7 @@ export function watch(agent) {
   }
   return (label) => {
     const files = [];
+    const grown = [];
     const now = lists();
     for (const [f, r] of new Map(all.flatMap((r, i) => [...old[i], ...now[i]].map((f) => [f, r])))) {
       const was = before.get(f) ?? null;
@@ -165,9 +174,15 @@ export function watch(agent) {
       if (was === "big" && same(had || {}, stat || {})) continue;
       let is = look(f);
       if (was !== is && is && is.length === 64) is = look(f, agent.id);
+      if (was === "big" && is === "big") grown.push({ path: f, after: is });
       const mode = turned(had, stat) ? { mode: had.mode, now: stat.mode } : modeOf(had, is);
       const shut = is === "big" && was && was !== "big" && (!stat || (stat.isFile() && stat.size <= BIG));
       if (was !== is || turned(had, stat)) files.push({ path: f, show: showOf(r, path.relative(r.folder, f)), before: was, after: shut ? "shut" : is, ...mode });
+    }
+    if (grown.length) {
+      const saved = list(agent.id);
+      stamp(saved, grown);
+      save(agent.id, saved);
     }
     add(agent.id, { tool: "run_command", label, files, over: over(old) || over(now) }, before.values());
   };
@@ -245,7 +260,7 @@ const no = (f, why) => new Error(`${f.show} ${why}, so mun left it alone. Nothin
 
 function sure(f, was) {
   if (!straight(f.path, isLink(was))) throw no(f, "is behind a link now");
-  if (look(f.path) !== was) throw no(f, "changed since then");
+  if (look(f.path) !== was || (was === "big" && f.time && peek(f.path).mtimeMs !== f.time)) throw no(f, "changed since then");
 }
 
 function unlock(files) {
@@ -337,6 +352,7 @@ export function land(id, race, label, items) {
   const all = list(id);
   const mine = all.find((c) => c.id === change.id);
   mine.files = mine.files.filter((f) => f.before !== "dir" || !fs.existsSync(f.path));
+  stamp(all, mine.files);
   save(id, all);
   send({ op: "changes", agentId: id });
   return mine;
