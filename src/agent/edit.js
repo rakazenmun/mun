@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import * as store from "../store.js";
 import * as broker from "../broker.js";
+import * as seen from "../seen.js";
 import { send, tellProjects } from "../bus.js";
 import { endLeft } from "../tools.js";
 import * as box from "../box.js";
@@ -120,6 +121,7 @@ export function fresh(id) {
   Object.assign(r, { history: [], marks: [], told: untold(), memo: null, sumAt: 0, roster: null, inbox: [], again: false, owe: undefined });
   saveHistory(r);
   saveInbox(r);
+  seen.forget(id);
 }
 
 export function clear(id) {

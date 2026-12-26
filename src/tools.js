@@ -22,6 +22,7 @@ import { viewPage } from "./page/tool.js";
 import { view, asksFor } from "./page/view.js";
 import { allowed } from "./broker.js";
 import * as reads from "./reads.js";
+import * as seen from "./seen.js";
 
 const LIMIT = 60000;
 const big = "That page is over 32 MB, so mun didn't read it.";
@@ -892,7 +893,9 @@ export async function runTool(agent, name, input, ctx) {
   if (name === "read_file") {
     const spot = seek(agent, input.path);
     if (!kept(agent, spot)) await gate(ctx, spot, input.reason, "read", "read this file");
-    const text = docs.isDoc(spot.full) ? await docs.text(spot.full, grab(spot)) : textOf(spot, grab(spot));
+    const data = grab(spot);
+    const text = docs.isDoc(spot.full) ? await docs.text(spot.full, data) : textOf(spot, data);
+    seen.saw(agent, spot.full, data);
     return { output: ctx.local ? cut(text) : part(text, Number(input.from), Number(input.to)), label: spot.show };
   }
 
@@ -911,9 +914,12 @@ export async function runTool(agent, name, input, ctx) {
     const had = fs.existsSync(spot.full);
     if (had && fs.statSync(spot.full).isDirectory()) throw new Error("That path is a folder. Add the file's name to the end of it.");
     unbroken(spot, input.content);
+    const clash = had && seen.clash(agent, spot.full, spot.show, grab(spot));
+    if (clash) throw new Error(clash);
     const was = had ? before(spot) : null;
     const done = track(agent, "write_file", spot.show, spot.full, spot.show);
     put(spot, input.content);
+    seen.saw(agent, spot.full, input.content);
     done();
     const n = input.content.split("\n").length - (input.content.endsWith("\n") ? 1 : 0);
     const lines = `${n} line${n === 1 ? "" : "s"}`;
@@ -923,7 +929,8 @@ export async function runTool(agent, name, input, ctx) {
   if (name === "edit_file") {
     const spot = seek(agent, input.path);
     if (!temp(agent, spot)) await gate(ctx, spot, input.reason, "write", "edit this file");
-    const { text, back } = open(grab(spot));
+    const data = grab(spot);
+    const { text, back } = open(data);
     if (!back) throw new Error(`Some of ${spot.show} isn't text, and edit_file would break that part. Change it with a command instead.`);
     if (!input.old) throw new Error("old is empty. Copy the exact text to replace from the file.");
     if ((input.old + input.new).includes(gone) && env.has(text)) throw new Error(`${spot.show} has the real value where you see [key hidden]. Pick old from a part without it, and leave it out of new.`);
@@ -936,6 +943,7 @@ export async function runTool(agent, name, input, ctx) {
     const next = back(after);
     const done = track(agent, "edit_file", spot.show, spot.full, spot.show);
     put(spot, next);
+    seen.edited(agent, spot.full, data, next);
     done();
     const line = text.slice(0, text.indexOf(old)).split("\n").length;
     return { output: `Changed ${hits > 1 ? `${hits} places in ${spot.show}` : `1 place in ${spot.show}, line ${line}`}.`, label: spot.show, note: `edit · ${hits > 1 ? `${hits} places` : "1 place"}`, files: true, edit: { full: spot.full, show: spot.show, rel: spot.rel, repo: spot.root, was: text, now: after } };
@@ -981,9 +989,16 @@ export async function runTool(agent, name, input, ctx) {
     }
     const inBox = boxed && !early && !quick;
     const done = quick ? () => {} : watch(agent);
+    const over = quick ? () => {} : seen.job(agent);
     const label = repo ? `${repo}: ${command}` : command;
-    const output = inBox ? (await box.run(at, command, { signal: ctx.signal })) + sweepAll() : quick ? await peek(at, quick, ctx) : agent.full ? await run(command, at.folder, ctx.signal, true, agent.id) : await walled(at, input, ctx, sweepAll);
-    done(label);
+    let output;
+    let files;
+    try {
+      output = inBox ? (await box.run(at, command, { signal: ctx.signal })) + sweepAll() : quick ? await peek(at, quick, ctx) : agent.full ? await run(command, at.folder, ctx.signal, true, agent.id) : await walled(at, input, ctx, sweepAll);
+      files = done(label);
+    } finally {
+      over(files);
+    }
     const head = inBox ? "[box]" : `[host${early ? ", the box is still setting up" : ""}]`;
     return { output: `${head}\n${output}`, label, note: output.split("\n")[0], files: !quick };
   }

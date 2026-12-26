@@ -5,6 +5,7 @@ import { agentDir, newId, read, mine, within } from "./store.js";
 import { send } from "./bus.js";
 import { diff } from "./diff.js";
 import { into } from "./into.js";
+import { undone } from "./seen.js";
 import { roots, showOf } from "./roots.js";
 
 export const KEEP = 200;
@@ -185,6 +186,7 @@ export function watch(agent) {
       save(agent.id, saved);
     }
     add(agent.id, { tool: "run_command", label, files, over: over(old) || over(now) }, before.values());
+    return files;
   };
 }
 
@@ -394,6 +396,7 @@ export function undo(id, changeId, back) {
   try {
     for (const c of todo) {
       skipped.push(...undoOne(id, c));
+      undone(id, c.files);
       done++;
     }
   } catch (err) {
