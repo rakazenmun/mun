@@ -231,7 +231,6 @@ test("2.2 an edit shows as edit and the Changes page shows its diff", async () =
   assert.equal((await card.locator(".k").innerText()).trim(), "edit");
   await page.locator('#changes a.link, .box h3 a[href$="/changes"]').first().click();
   await page.waitForURL(/\/changes$/);
-  await page.locator(".change", { hasText: "edited" }).first().locator('[data-act="diff"]').click();
   const diff = page.locator(".diff.mono").first();
   await diff.locator(".del", { hasText: "color: black;" }).waitFor();
   await diff.locator(".add", { hasText: "color: red;" }).waitFor();
