@@ -6,7 +6,7 @@ import { toast, render, say, main, rerender, sheet, atEnd, scrollEnd } from "./d
 import { showRequest } from "./sheet.js";
 import { boxHtml, wallHtml, setting, boxBar } from "./box.js";
 import { screenCtl, screenNote, paintScreen, retryScreen } from "./screen.js";
-import { paintDemo, fillStarter } from "./demo.js";
+import { paintDemo } from "./demo.js";
 import { born, paintOffers, saidHtml, loadRules, loadGuide, loadSkills, rulesHtml } from "./pages/rules.js";
 import { missed } from "./events.js";
 import { plug, loadPlugins } from "./plug.js";
@@ -189,8 +189,6 @@ export function onEvent(p) {
     app.demo = p.demo?.status === "ready" ? null : p.demo;
     paintDemo();
     if (p.demo?.status !== "ready") return;
-    app.starter = p.demo.project;
-    fillStarter();
     return toast("The demo team is ready");
   }
   if (p.op === "pull") {

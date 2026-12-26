@@ -311,7 +311,6 @@ document.addEventListener("submit", async (ev) => {
       form.querySelector("textarea").value = "";
       fit(form.querySelector("textarea"));
       app.tray = [];
-      app.starter = null;
       $(".tray", form).innerHTML = "";
       const { id } = app.live || {};
       if (until) await tell(`/api/agents/${id}/goal`, { text, files, ...until });

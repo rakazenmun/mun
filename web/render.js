@@ -3,7 +3,7 @@ import { $ } from "./text.js";
 import { main, toast, scrollEnd, sheet, drawSoon, later } from "./draw.js";
 import { focusPage } from "./focus.js";
 import { label } from "./sheet.js";
-import { paintDemo, fillStarter } from "./demo.js";
+import { paintDemo } from "./demo.js";
 import { rulesPage, loadRules } from "./pages/rules.js";
 import { plugPage, paintPanels } from "./plug.js";
 import { projectsPage } from "./pages/projects.js";
@@ -62,7 +62,6 @@ function render() {
     main.innerHTML = chatPage();
     paintDemo();
     paintBusy();
-    fillStarter();
     scrollEnd(true);
   } else if (hash === "old") {
     main.innerHTML = oldPage();

@@ -1,5 +1,6 @@
 import * as lines from "../lines.js";
 import { nextHtml } from "../free.js";
+import { noMessages } from "../demo.js";
 import { goalNote } from "../goal.js";
 import { app, api, here, PAGE, agentById } from "../state.js";
 import { found, esc, doing, $, ago, tint, nick, bubble, filesOf, long } from "../text.js";
@@ -12,7 +13,7 @@ import { failLine, nowLine, put, slow, slowLine } from "../now.js";
 export function showChat() {
   const q = app.find;
   const list = here("chat").filter((m) => found([m.from, m.to, m.text, (m.files || []).map((f) => f.name)], q));
-  document.getElementById("room").innerHTML = list.length ? chatRows(list) : q ? `<div class="empty"><h2>Nothing matches</h2></div>` : `<div class="empty"><h2>No messages yet</h2><div>Post to everyone or to one agent.</div></div>`;
+  document.getElementById("room").innerHTML = list.length ? chatRows(list) : q ? `<div class="empty"><h2>Nothing matches</h2></div>` : noMessages();
 }
 
 export function chatPage() {
@@ -23,7 +24,7 @@ export function chatPage() {
     <div class="head"><div><h1>Chat</h1><div class="sub">${head ? `The router picks who answers messages to everyone. ${esc(head.name)}, the lead, answers when it's unclear whose part it is.` : "Every message between agents, and yours."}</div></div>
     <div class="tools"><input class="search" type="search" data-search="chat" placeholder="Search" aria-label="Search"><button class="btn" data-act="find">Search All</button><a class="btn" href="#/old">Old Chats</a></div></div>
     <div id="demo"></div>
-    <div class="room" id="room">${chat.length ? chatRows(chat) : `<div class="empty"><h2>No messages yet</h2><div>Post to everyone or to one agent.</div></div>`}</div>
+    <div class="room" id="room">${chat.length ? chatRows(chat) : noMessages()}</div>
     <div class="busy" id="busy" hidden></div>
     <div class="composer"><form data-form="post"><div class="fits" id="fits" hidden></div><div class="tray"></div><label class="to"><span>Everyone</span><svg viewBox="0 0 10 6"><path d="M1 1l4 4 4-4"/></svg><select name="to" aria-label="To"><option value="everyone">Everyone</option>${here("agents").length > 1 ? `<option value="all">Each agent</option>` : ""}${here("agents").map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}</select></label>${clip}<textarea rows="1" placeholder="Message" aria-label="Message" aria-autocomplete="list" name="text"></textarea><button class="send" title="Send" aria-label="Send">↑</button></form></div>
   </div>`;

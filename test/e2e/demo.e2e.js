@@ -64,6 +64,9 @@ test("with no key one button starts a demo team on a local model", async () => {
   const send = page.locator('form[data-form="post"] .send');
   assert.equal(await send.isDisabled(), true);
   assert.match(await page.locator("#demo").innerText(), /You can send the message below once it's done\./);
+  assert.equal(await page.locator('form[data-form="post"] textarea').inputValue(), "");
+  assert.equal(await page.locator("#room .ideas button").count(), 3);
+  await page.locator("#room .ideas button", { hasText: "Coder" }).click();
   assert.match(await page.locator('form[data-form="post"] textarea').inputValue(), /^Coder, /);
   await page.locator('form[data-form="post"] textarea').press("Enter");
   await page.locator("#toast", { hasText: "still downloading" }).waitFor();

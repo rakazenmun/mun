@@ -136,7 +136,6 @@ document.addEventListener("click", async (ev) => {
         await api("POST", "/api/demo");
         await refresh();
         location.hash = "#/chat";
-        app.starter = app.project;
         render();
       } catch (err) {
         el.disabled = false;
@@ -214,7 +213,7 @@ document.addEventListener("click", async (ev) => {
     else if (act === "sound") await sample();
     else if (act === "edit-file") await api("POST", `/api/agents/${app.live.id}/open`, { path: el.dataset.edit });
     else if (act === "idea") {
-      const box = $('form[data-form="say"] textarea', main);
+      const box = $(".composer textarea", main);
       box.value = el.textContent;
       fit(box);
       box.focus();

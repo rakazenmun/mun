@@ -1,7 +1,6 @@
-import { app } from "./state.js";
+import { app, here } from "./state.js";
 import { gbs, esc, $ } from "./text.js";
 import { main } from "./draw.js";
-import { fit } from "./composer.js";
 
 export const granite = () => app.settings.models.find((m) => m.name === "Granite");
 export const setup = () => (app.local.installed || app.local.status === "outside" ? 0 : app.local.size);
@@ -12,6 +11,14 @@ export function demoOffer() {
 }
 
 const starter = () => (app.python ? `Coder, write hello.py that prints today's date, then run it with ${app.python}.` : "Coder, make a page called hello.html with a button that counts how many times I click it.");
+const demoTeam = () => ["Helper", "Coder"].every((n) => here("agents").some((a) => a.name === n && a.provider === "ollama"));
+
+export function noMessages() {
+  if (!demoTeam()) return `<div class="empty"><h2>No messages yet</h2><div>Post to everyone or to one agent.</div></div>`;
+  const ideas = ["Write a short, friendly text asking my neighbor to turn the music down", "Give me 5 names for a small bakery, with a line about each", starter()];
+  return `<div class="empty"><h2>No messages yet</h2><div>Write a message below, or start from one of these.</div><div class="ideas">${ideas.map((t) => `<button class="btn" data-act="idea">${esc(t)}</button>`).join("")}</div></div>`;
+}
+
 export const loading = () => app.demo?.status === "downloading" && app.demo.project === app.project;
 
 export function barHtml(model, after, keyId = "local") {
@@ -40,13 +47,6 @@ function demoHtml() {
   if (!d || d.project !== app.project) return "";
   if (d.status === "failed") return `<div class="banner"><span class="bad">${esc(d.error || "The download stopped.")}</span><button class="btn small" data-act="demo-retry">Try Again</button></div>`;
   return `<div class="banner calm demo-wait"><div class="grow">${barHtml(d.model, "You can send the message below once it's done.")}</div></div>`;
-}
-
-export function fillStarter() {
-  const box = app.view === "chat" && (app.starter === app.project || loading()) && $('form[data-form="post"] textarea', main);
-  if (!box || box.value) return;
-  box.value = starter();
-  fit(box);
 }
 
 export function paintDemo() {
