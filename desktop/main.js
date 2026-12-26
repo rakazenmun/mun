@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, powerMonitor, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, powerMonitor, screen, shell } from "electron";
 import { fileURLToPath } from "node:url";
 import { closed, log, oops, crash, holder } from "../src/log.js";
 import { updates } from "./update.js";
@@ -22,11 +22,14 @@ app.setName("mun");
 if (process.platform === "linux") app.commandLine.appendSwitch("enable-speech-dispatcher");
 
 function open(hash = "") {
+  const { width, height } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workAreaSize;
+  // linux adds its title bar on top of this height
+  const bar = process.platform === "linux" ? 40 : 0;
   win = new BrowserWindow({
-    width: 1240,
-    height: 820,
-    minWidth: 900,
-    minHeight: 600,
+    width: Math.min(1240, width),
+    height: Math.min(820, height - bar),
+    minWidth: 700,
+    minHeight: 440,
     title: "mun",
     icon,
     show: false,
