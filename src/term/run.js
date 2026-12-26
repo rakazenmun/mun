@@ -55,6 +55,7 @@ export async function run(words, o, version) {
     commands: o["allow-command"],
     go: o.continue,
     old: o.old,
+    branch: o.branch,
     watch,
     lines: live,
     path: process.env.PATH,

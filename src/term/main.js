@@ -27,6 +27,7 @@ inside your clone.
   -k, --key name              pick a key
   -c, --continue              go on from the last job in this folder
   -b, --budget 2              stop when the job has cost this many dollars
+      --branch fix/dates      name the branch for an issue
       --old                   start an issue from an older copy of the repo
 
 In scripts nobody can answer, so every ask is denied unless you allow it:

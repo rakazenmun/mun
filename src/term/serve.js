@@ -282,6 +282,7 @@ async function begin(job, b, from) {
   const budget = Number(b.budget) || 0;
   if (job.test) goal.read(job.test, b.tries);
   const link = b.link && !!issue.pick(text);
+  if (b.branch && !link) throw new Error("--branch names the branch for an issue, so it needs an issue link.");
   const old = link ? null : b.go ? lately(from) : mine(from).find((a) => alike(a.folder, from));
   if (b.go && !old) throw new Error("There's no earlier job in this folder to go on with.");
   if (old && active(old.project)) throw new Error(`${old.name} is still working on another job in this folder.`);
@@ -315,7 +316,7 @@ async function begin(job, b, from) {
   };
   if (seen) {
     const folder = inRepo(from) || seen.folder || from;
-    const a = await issue.start({ id: seen.id, folder, keyId, model, old: b.old === true, project: p.id, command: job.test, tries: b.tries, ready: (a) => start(a, { issue: { number: seen.number, called: seen.called, title: seen.title, by: seen.by, closed: seen.closed } }) });
+    const a = await issue.start({ id: seen.id, folder, keyId, model, old: b.old === true, branch: b.branch, project: p.id, command: job.test, tries: b.tries, ready: (a) => start(a, { issue: { number: seen.number, called: seen.called, title: seen.title, by: seen.by, closed: seen.closed } }) });
     if (a.old) throw new Error(`Your ${a.base} is older than the one on ${a.on || "GitHub"}. Run git pull first, or add --old to start from what you have.`);
     return tight(job, keyId, model);
   }

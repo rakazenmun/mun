@@ -9,6 +9,7 @@ const flags = {
   allow: ["", "list"],
   "allow-command": ["", "list"],
   continue: ["c", "on"],
+  branch: ["", "text"],
   old: ["", "on"],
   "no-ask": ["", "on"],
   at: ["", "text"],

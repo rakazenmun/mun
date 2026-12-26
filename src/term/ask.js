@@ -41,6 +41,7 @@ const notes = (r) => [
 function keysOf(r) {
   if (r.kind === "plan") return { y: ["once", "go ahead"], n: ["deny", "not yet"] };
   if (r.guide) return { y: ["once", "allow"], n: ["deny", "don't use"], o: ["off", r.guide.own ? "turn off" : "turn off here"] };
+  if (r.act === "setup") return { y: ["once", "allow"], n: ["deny", "deny"] };
   return { y: ["once", "allow once"], ...(!r.rule && { a: ["always", "allow always"] }), n: ["deny", "deny"] };
 }
 

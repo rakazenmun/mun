@@ -109,3 +109,30 @@ test("a Linear link works the same way once mun has a key for it", async () => {
   assert.equal(sh(dir, "show", "mun/eng-9:a.txt"), "two");
   assert.equal((got.out + got.err).includes(token), false);
 });
+
+test("--branch names the branch, and the setup command you saved runs there first", async () => {
+  const dir = repo("me/named", "Named");
+  fs.writeFileSync(path.join(dir, ".gitignore"), ".env\nmade.txt\n");
+  fs.writeFileSync(path.join(dir, "setup.js"), "require('fs').writeFileSync('made.txt', 'x'); console.log('set up here')");
+  sh(dir, "add", "-A");
+  sh(dir, "commit", "-qm", "setup");
+  sh(dir, "push", "-q", gh.dir("me/named"), "main");
+  fs.writeFileSync(path.join(dir, ".env"), "API_KEY=q8Zr2LmX0pTn5VbY7cWd\n");
+  const save = `import * as ready from ${JSON.stringify(new URL("../src/ready.js", import.meta.url).href)}; await ready.set(${JSON.stringify(dir)}, { files: [".env"], setup: "node setup.js" });`;
+  execFileSync(process.execPath, ["--input-type=module", "-e", save], { env: { ...process.env, ...env } });
+
+  queue(write("a.txt", "two\n"), say("Fixed."));
+  const got = await mun(["run", "me/named#7", "--branch", "fix/named"], { cwd: dir, env }).done;
+  assert.equal(got.code, 0, got.err + got.out);
+  assert.match(got.out, /setup[^\n]*node setup\.js[\s\S]*set up here[\s\S]*The work is on the branch fix\/named\./);
+  assert.doesNotMatch(got.out, /q8Zr2LmX0pTn5VbY7cWd/);
+  assert.deepEqual(sh(dir, "ls-tree", "-r", "--name-only", "fix/named").split("\n"), [".gitignore", "a.txt", "check.js", "lib/b.txt", "setup.js"]);
+  assert.equal(fs.existsSync(path.join(dir, "made.txt")), false);
+
+  const bad = await mun(["run", "me/named#7", "--branch", "HEAD"], { cwd: dir, env }).done;
+  assert.equal(bad.code, 1);
+  assert.match(bad.err, /can't be a branch name/);
+  const lost = await mun(["run", "tidy up", "--branch", "x"], { cwd: dir, env }).done;
+  assert.equal(lost.code, 1);
+  assert.match(lost.err, /needs an issue link/);
+});

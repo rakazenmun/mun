@@ -2,7 +2,7 @@ import { asker, noFlag, showAsk, verdict } from "./ask.js";
 import { when } from "../../web/left.js";
 import { money, span, width, wrap, safe } from "./text.js";
 
-const TAIL = { run_command: 5, test: 12, check: 40 };
+const TAIL = { run_command: 5, test: 12, setup: 5, check: 40 };
 const signs = { add: "+", edit: "~", gone: "-" };
 const states = { working: "is working", waiting: "is waiting", testing: "is waiting for the test", checking: "is waiting for the check", limit: "is waiting for its limit to reset", paused: "is paused in the app" };
 
