@@ -201,6 +201,7 @@ test("a program in your project never runs in place of Windows' own", { skip: pr
   fs.mkdirSync(env.MUN_HOME, { recursive: true });
   fs.writeFileSync(path.join(env.MUN_HOME, "running.json"), JSON.stringify({ pid: process.pid, at: Date.now() - process.uptime() * 1000 }));
   const { NoDefaultCurrentDirectoryInExePath: off, ...rest } = process.env;
+  assert.equal(execFileSync(process.execPath, ["-p", 'require("node:child_process").execFileSync("powershell.exe", ["-p", "7*7"], { encoding: "utf8" })'], { cwd, env: { ...rest, ...env }, encoding: "utf8" }).trim(), "49");
   const code = `import(${JSON.stringify(new URL("../src/log.js", import.meta.url).href)}).then((l) => console.log(l.holder()?.pid))`;
   assert.equal(execFileSync(process.execPath, ["-e", code], { cwd, env: { ...rest, ...env }, encoding: "utf8" }).trim(), String(process.pid));
 });
