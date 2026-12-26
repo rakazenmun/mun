@@ -365,6 +365,17 @@ test("a no says what was stopped, and a yes to a new file writes it", on, async 
   assert.equal(asked[0].act, "write", made);
 });
 
+test("what was stopped is named too when Windows holds on to a folder for a moment", { skip: on.skip || !win }, async (t) => {
+  const { rmdirSync } = fs;
+  t.after(() => (fs.rmdirSync = rmdirSync));
+  fs.rmdirSync = () => {
+    throw Object.assign(new Error("EBUSY"), { code: "EBUSY" });
+  };
+  const out = path.join(top, "held.txt");
+  assert.match(await run(agent(), `echo hi> "${out}"`), /stopped this command from changing .*held\.txt/);
+  assert.ok(!fs.existsSync(out));
+});
+
 test("a path you always allow is open to commands too, and taking it back closes it", on, async () => {
   const a = agent();
   const dir = path.join(vault, "shared");

@@ -190,7 +190,12 @@ function deep(full) {
 
 function tries(at) {
   if (!fs.statSync(at).isDirectory()) return fs.closeSync(fs.openSync(at, "r+"));
-  fs.rmdirSync(fs.mkdtempSync(path.join(at, "mun-")));
+  const made = fs.mkdtempSync(path.join(at, "mun-"));
+  try {
+    fs.rmdirSync(made);
+  } catch {
+    fs.rm(made, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }, () => {});
+  }
 }
 
 function mayWrite(full) {
