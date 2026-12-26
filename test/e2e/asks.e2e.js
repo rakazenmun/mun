@@ -188,11 +188,63 @@ test("the click that brings mun to the front can't answer an ask", async () => {
   await page.locator("#ask").waitFor({ state: "detached" });
 });
 
+test("an ask from another agent waits in the sidebar, and Esc puts one off", async () => {
+  const [ada, bo] = (await api("GET", "/api/state")).agents;
+  await page.evaluate((id) => (location.hash = `#/agent/${id}`), ada.id);
+  await page.locator("main h1", { hasText: "Ada" }).waitFor();
+  await tell("Bo");
+  await page.locator("#toast", { hasText: "Bo wants to run a command" }).waitFor();
+  await page.locator("#req-pill", { hasText: "1 request waiting" }).waitFor();
+  assert.equal(await page.locator("#ask").count(), 0);
+  await page.evaluate((id) => (location.hash = `#/agent/${id}`), bo.id);
+  await live();
+  await page.keyboard.press("Escape");
+  await page.locator("#ask").waitFor({ state: "detached" });
+  await page.keyboard.press("ControlOrMeta+n");
+  await page.locator('#sheet [name="task"]').waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator("#ask").count(), 0);
+  await page.locator("#req-pill").click();
+  await live();
+  await page.keyboard.press("ControlOrMeta+n");
+  await page.locator('#sheet [name="task"]').waitFor();
+  await page.keyboard.type("for the new one");
+  assert.equal(await page.locator('#sheet [name="task"]').inputValue(), "for the new one");
+  await page.keyboard.press("Escape");
+  await ask().locator("h2", { hasText: "Bo wants to run a command" }).waitFor();
+  await live();
+  assert.equal((await waiting()).length, 1);
+  await ask().locator('[data-c="deny"]').click();
+  await page.locator("#ask").waitFor({ state: "detached" });
+});
+
+test("Ctrl+Enter while you type only brings you to the ask", async () => {
+  await page.evaluate((id) => (location.hash = `#/agent/${id}`), (await api("GET", "/api/state")).agents[0].id);
+  await page.locator(".composer textarea").pressSequentially("half a thought");
+  await open("Ada");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await page.waitForTimeout(100);
+  assert.equal((await waiting()).length, 1);
+  await live();
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await page.locator("#ask").waitFor({ state: "detached" });
+  assert.equal(await page.locator(".composer textarea").inputValue(), "half a thought");
+  await page.locator(".composer textarea").fill("");
+  await open("Ada");
+  await page.locator(".composer textarea").evaluate((el) => {
+    document.body.inert = false;
+    el.focus();
+  });
+  await live();
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await page.locator("#ask").waitFor({ state: "detached" });
+});
+
 test("a click from the page behind into the ask still answers it", async () => {
   await page.evaluate((id) => (location.hash = `#/agent/${id}`), (await api("GET", "/api/state")).agents[0].id);
   const box = page.locator(".composer textarea");
   await box.pressSequentially("half a thought");
-  await open("Bo");
+  await open("Ada");
   assert.equal(await page.evaluate(() => document.activeElement.localName), "textarea");
   await ask().locator('[data-c="deny"]').click();
   await page.locator("#ask").waitFor({ state: "detached" });

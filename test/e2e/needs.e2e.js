@@ -116,6 +116,8 @@ test("an ask right after you answered one stays quiet", async () => {
   await page.evaluate(() => (document.hasFocus = () => true));
   await page.waitForTimeout(500);
   await ask().locator('[data-c="deny"]').click();
+  await page.locator("#ask").waitFor({ state: "detached" });
+  await page.keyboard.press("ControlOrMeta+j");
   await until(async () => /^Bo /.test(await ask().locator("h2").innerText()));
   await make("Cy", { plan: true });
   plan("Cy");

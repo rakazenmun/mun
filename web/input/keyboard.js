@@ -1,4 +1,4 @@
-import { asking, focusAsk } from "../ask.js";
+import { asking, focusAsk, pressAsk } from "../ask.js";
 import { app } from "../state.js";
 import { $ } from "../text.js";
 import { main, palKey, nextKey, sheet } from "../draw.js";
@@ -15,6 +15,15 @@ import { closePalette, pal, typePalette, movePalette, runPalette } from "./palet
 document.addEventListener("keydown", (ev) => {
   if (ev.repeat && ev.key === "Enter" && ev.target.matches("button, a, summary")) return ev.preventDefault();
   if (palKey(ev) || nextKey(ev) || keyPress(ev)) return;
+  // with words in the box this only brings you to the ask, so a message sent this way can't allow it
+  if (asking() && (ev.ctrlKey || ev.metaKey) && ev.key === "Enter") {
+    ev.preventDefault();
+    return ev.target.value?.trim() || ev.repeat ? focusAsk() : pressAsk(ev.shiftKey ? "always" : "once");
+  }
+  if (!sheet.hidden && !sheet.dataset.pal && (ev.ctrlKey || ev.metaKey) && ev.key === "Enter" && !ev.isComposing && ev.target.closest?.("form")) {
+    ev.preventDefault();
+    return ev.repeat || ev.target.closest("form").requestSubmit();
+  }
   if (["Enter", " "].includes(ev.key) && ev.target.matches(".file-link")) {
     ev.preventDefault();
     return ev.target.click();

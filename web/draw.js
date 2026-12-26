@@ -77,3 +77,4 @@ export const render = () => set.render();
 export const rerender = () => set.rerender();
 export const palKey = (ev) => set.palKey(ev);
 export const nextKey = (ev) => set.nextKey(ev);
+export const shortcut = (ev) => set.shortcut(ev);

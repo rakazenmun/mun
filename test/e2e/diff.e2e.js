@@ -94,12 +94,9 @@ test("the keys keep working in a diff while other agents ask and this one commit
   const bo = await api("POST", "/api/agents", { keyId: key, name: "Bo", model: "claude-test" });
   mock.queue.anthropic = [[{ tool: "run_command", input: { command: "echo hi > a.txt", reason: "try" } }], [{ tool: "send_message", input: { to: "user", text: "Done, is that ok?" } }]];
   await api("POST", "/api/chat", { to: "Bo", text: "go" });
-  const ask = page.frameLocator('#ask');
-  const deny = ask.locator('[data-c="deny"]');
-  await deny.waitFor();
-  await page.waitForTimeout(900);
-  await deny.click();
-  await deny.waitFor({ state: "detached" });
+  await page.locator("#req-pill", { hasText: "1 request waiting" }).waitFor();
+  assert.equal(await page.locator("#ask").count(), 0);
+  await api("POST", `/api/requests/${(await api("GET", "/api/state")).requests[0].id}`, { choice: "deny" });
   await until(async () => (await api("GET", "/api/state")).agents.find((a) => a.id === bo.id).status === "idle");
   await page.keyboard.press("ArrowDown");
   assert.match(await spot(), /const n77 = /);

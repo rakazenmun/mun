@@ -347,6 +347,7 @@ test("the ask takes the keyboard and nothing behind it does", async () => {
 
 test("a double click allows one ask, not the next one too", async () => {
   const waiting = () => page.evaluate(async () => (await (await fetch("/api/state", { headers: { "x-mun-token": document.querySelector('meta[name="mun-token"]').content } })).json()).requests.length);
+  await page.evaluate(() => (location.hash = "#/chat"));
   await page.evaluate(async (to) => {
     const post = (url, data) => fetch(url, { method: "POST", headers: { "x-mun-token": document.querySelector('meta[name="mun-token"]').content, "content-type": "application/json" }, body: JSON.stringify(data) });
     await post("/api/agents", { keyId: "test", name: "Bea", model: "mun-test" });

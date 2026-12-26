@@ -42,7 +42,7 @@ export async function goNext() {
   if (!r) return;
   if (open && open !== r.id) closeAsk();
   app.requests = [r, ...app.requests.filter((o) => o !== r)];
-  showRequest();
+  showRequest(true);
   if (asking()) focusAsk();
 }
 

@@ -3,6 +3,8 @@ import * as lines from "./lines.js";
 import { app, api, names, agentById, raceNow, inHere, cloud, here, tab, reposOf } from "./state.js";
 import { $, words, statusPill, controls, spentLine, found, plain } from "./text.js";
 import { toast, render, say, main, rerender, sheet, atEnd, scrollEnd } from "./draw.js";
+import { asking } from "./ask.js";
+import { keyHint } from "./needs.js";
 import { showRequest } from "./sheet.js";
 import { boxHtml, wallHtml, setting, boxBar } from "./box.js";
 import { screenCtl, screenNote, paintScreen, retryScreen } from "./screen.js";
@@ -443,8 +445,8 @@ export function onEvent(p) {
   if (p.op === "request") {
     if (app.requests.some((r) => r.id === p.request.id)) return;
     app.requests.push(p.request);
-    if (!sheet.hidden) say(`${p.request.agent} ${askLine(p.request)}`, true);
     showRequest();
+    if (!asking()) sheet.hidden ? toast(`${p.request.agent} ${askLine(p.request)}. ${keyHint} to answer.`) : say(`${p.request.agent} ${askLine(p.request)}`, true);
     return rerender();
   }
   if (p.op === "answered") {

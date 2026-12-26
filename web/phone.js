@@ -1,4 +1,5 @@
 export const touch = matchMedia("(pointer: coarse)");
+export const small = matchMedia("(max-width: 700px), (max-height: 500px) and (pointer: coarse)");
 // an iPad says it is a Mac
 export const apple = /iPhone|iPad/.test(navigator.userAgent) || (/^Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
 export const phone = apple || /Android/.test(navigator.userAgent);

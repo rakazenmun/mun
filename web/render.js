@@ -29,6 +29,8 @@ import { dashPage, paintDash, countBoxes, reading } from "./pages/dashboard.js";
 import { boxLogPage, loadBoxLog } from "./pages/boxlog.js";
 import { rest } from "./screen.js";
 import { side } from "./side.js";
+import { asking } from "./ask.js";
+import { showRequest } from "./sheet.js";
 import { askLeft, paintPlans } from "./plans.js";
 
 function render() {
@@ -135,6 +137,7 @@ function render() {
   const h = $("h1", main);
   document.title = h ? `${($("[data-agent]", h) || h).textContent} · mun` : "mun";
   if (moved && sheet.hidden) focusPage();
+  if (moved && !asking()) showRequest();
   const to = app.jump;
   app.jump = null;
   if (to && hash === "chat") jump(to);

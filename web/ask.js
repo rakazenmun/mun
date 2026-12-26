@@ -97,6 +97,12 @@ export function focusAsk() {
   open.frame.contentDocument.querySelector(".sheet").focus();
 }
 
+export function pressAsk(c) {
+  focusAsk();
+  const el = askDoc().querySelector(`.actions [data-c="${c}"]`);
+  if (el && !el.parentElement.inert) el.click();
+}
+
 export function closeAsk() {
   open.frame.remove();
   open = null;

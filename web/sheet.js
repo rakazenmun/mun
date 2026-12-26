@@ -1,10 +1,11 @@
 import { bare, askDoc, asking, closeAsk, openAsk, toPage } from "./ask.js";
 import { editAsk, factsHtml, openAll, syncAll, whyField } from "./ask-sheet.js";
 import { unhide, askLine, canEdit, guideNotes } from "./asks.js";
-import { app, api } from "./state.js";
+import { app, api, agentById } from "./state.js";
 import { $, esc, md } from "./text.js";
-import { main, sheet, toast, say, palKey, nextKey, rerender } from "./draw.js";
+import { main, sheet, toast, say, palKey, nextKey, shortcut, rerender } from "./draw.js";
 import { keep, inText, handBack } from "./focus.js";
+import { small } from "./phone.js";
 
 let ids = 0;
 
@@ -77,12 +78,22 @@ function countAll() {
   el.textContent = `See all ${waiting().length} waiting`;
 }
 
-export function showRequest() {
+// put off with Esc, or from an agent you aren't looking at. a phone has no sidebar to show it in
+const off = new Set();
+
+function elsewhere(r) {
+  const id = /^agent\/(\w+)/.exec(app.view || "")?.[1];
+  return !small.matches && !!id && id !== r.agentId && !!agentById(id) && !!agentById(r.agentId);
+}
+
+export function showRequest(all) {
+  if (all) off.clear();
   const was = asking();
   if (was === "sure") return;
   if (was === "all" ? !syncAll(waiting()) : was && !app.requests.some((r) => r.id === was)) closeAsk();
   if (asking() === "all") return;
-  const r = app.requests[0] && unhide(app.requests[0]);
+  const next = all ? app.requests[0] : app.requests.find((x) => !off.has(x.id) && !elsewhere(x));
+  const r = next && unhide(next);
   if (asking()) return countAll();
   if (!r || !sheet.hidden) return was && handBack();
   const on = document.activeElement;
@@ -108,20 +119,27 @@ export function showRequest() {
     <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="off">${own ? "Turn Off" : "Turn Off Here"}</button><button class="btn" data-act="answer" data-c="deny" data-key="${keys.deny}">Don't Use</button><button class="btn blue" data-act="answer" data-c="once" data-key="${keys.once}">Allow</button></div>`, { click: pickAsk, keydown: askKey }, !inText());
     return;
   }
-  openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} ${esc(askLine(r))}</h2><p>${r.test ? `Your test runs the code ${esc(r.agent)} just wrote.` : `<span id="ask-tab" data-typing="You're still typing. Press Tab to answer.">It's paused until you answer.</span>`} <button class="link" data-act="ask-all" hidden></button></p>
+  openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} ${esc(askLine(r))}</h2><p>${r.test ? `Your test runs the code ${esc(r.agent)} just wrote.` : `<span id="ask-tab" data-typing="You're still typing. Press Tab to answer.">It's paused until you answer. Press Esc to do that later.</span>`} <button class="link" data-act="ask-all" hidden></button></p>
   ${factsHtml(r, canEdit(r))}
   ${r.test ? "" : whyField("If you deny, say why")}
-  <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny" data-key="${keys.deny}">Deny</button>${r.rule || r.act === "setup" ? "" : `<button class="btn" data-act="answer" data-c="always">Allow Always</button>`}<button class="btn blue" data-act="answer" data-c="once" data-key="${keys.once}">${r.act === "setup" ? "Allow" : "Allow Once"}</button></div>`, { click: pickAsk, keydown: askKey }, !inText());
+  <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny" data-key="${keys.deny}">Deny</button>${r.rule || r.act === "setup" ? "" : `<button class="btn" data-act="answer" data-c="always" data-key="${keys.always}">Allow Always</button>`}<button class="btn blue" data-act="answer" data-c="once" data-key="${keys.once}">${r.act === "setup" ? "Allow" : "Allow Once"}</button></div>`, { click: pickAsk, keydown: askKey }, !inText());
   countAll();
 }
 
 const mac = /^Mac/.test(navigator.platform);
-const keys = { once: mac ? "⌘⏎" : "Ctrl+⏎", deny: mac ? "⌘⌫" : "Ctrl+⌫" };
+const keys = { once: mac ? "⌘⏎" : "Ctrl+⏎", always: mac ? "⌘⇧⏎" : "Ctrl+⇧+⏎", deny: mac ? "⌘⌫" : "Ctrl+⌫" };
 
 function askKey(ev) {
   if (palKey(ev) || nextKey(ev)) return;
+  if (shortcut(ev)) return ev.preventDefault();
   const doc = ev.target.ownerDocument;
   const field = ev.target.matches("input, textarea, select");
+  if (ev.key === "Escape" && !field && !ev.repeat) {
+    off.add(asking());
+    closeAsk();
+    showRequest();
+    return asking() || handBack();
+  }
   if ((mac ? ev.metaKey : ev.ctrlKey) && !ev.altKey && (ev.key === "Enter" || (ev.key === "Backspace" && !field))) {
     ev.preventDefault();
     const el = doc.querySelector(`.actions [data-c="${ev.key === "Backspace" ? "deny" : ev.shiftKey ? "always" : "once"}"]`);
@@ -144,7 +162,7 @@ async function pickAsk(ev) {
   if (act === "ask-change") return editAsk(el);
   if (act === "ask-all") {
     closeAsk();
-    return openAll(waiting(), showRequest);
+    return openAll(waiting(), () => showRequest(true));
   }
   if (act !== "answer") return;
   const row = el.parentElement;
