@@ -22,6 +22,7 @@ static class Lab {
 
   [DllImport("advapi32", SetLastError = true)] static extern bool OpenProcessToken(IntPtr p, uint access, out IntPtr token);
   [DllImport("advapi32", SetLastError = true)] static extern bool CreateRestrictedToken(IntPtr token, uint flags, int nDeny, SidAttr[] deny, int nPriv, IntPtr priv, int nLimit, SidAttr[] limit, out IntPtr made);
+  [DllImport("advapi32", SetLastError = true)] static extern bool GetTokenInformation(IntPtr token, int kind, IntPtr data, int size, out int need);
   [DllImport("advapi32", SetLastError = true)] static extern bool SetTokenInformation(IntPtr token, int kind, IntPtr data, int size);
   [DllImport("advapi32", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool CreateProcessAsUserW(IntPtr token, string app, StringBuilder line, IntPtr pa, IntPtr ta, bool inherit, uint flags, IntPtr env, string cwd, ref Start start, out Proc made);
   [DllImport("advapi32", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool CreateProcessWithLogonW(string user, string domain, string pass, int how, string app, StringBuilder line, uint flags, IntPtr env, string cwd, ref Start start, out Proc made);
@@ -61,6 +62,7 @@ static class Lab {
   [DllImport("kernel32")] static extern bool TerminateProcess(IntPtr h, uint code);
   [DllImport("kernel32", SetLastError = true)] static extern IntPtr OpenFileById(Microsoft.Win32.SafeHandles.SafeFileHandle near, byte[] id, uint access, uint share, IntPtr sec, uint flags);
   [DllImport("advapi32", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool SetFileSecurityW(string name, int what, byte[] desc);
+  [DllImport("advapi32", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool SetFileSecurityW(string name, int what, IntPtr desc);
   [DllImport("ntdll")] static extern uint NtClose(IntPtr h);
 
   static readonly string me = WindowsIdentity.GetCurrent().User.Value;
@@ -134,8 +136,61 @@ static class Lab {
     return Wait(made);
   }
 
+  static IntPtr Powers(IntPtr token, out int n) {
+    int need;
+    GetTokenInformation(token, 3, IntPtr.Zero, 0, out need);
+    IntPtr buf = Marshal.AllocHGlobal(need);
+    Check(GetTokenInformation(token, 3, buf, need, out need), "privileges");
+    n = Marshal.ReadInt32(buf);
+    return new IntPtr(buf.ToInt64() + 4);
+  }
+
+  static List<string> Same(IntPtr token) {
+    int need;
+    List<string> all = new List<string> { me };
+    GetTokenInformation(token, 2, IntPtr.Zero, 0, out need);
+    IntPtr buf = Marshal.AllocHGlobal(need);
+    Check(GetTokenInformation(token, 2, buf, need, out need), "groups");
+    for (int i = 0; i < Marshal.ReadInt32(buf); i++) {
+      SidAttr it = (SidAttr)Marshal.PtrToStructure(new IntPtr(buf.ToInt64() + IntPtr.Size + i * Marshal.SizeOf(typeof(SidAttr))), typeof(SidAttr));
+      if ((it.Attr & 0x34) == 4) all.Add(new SecurityIdentifier(it.Sid).Value);
+    }
+    return all;
+  }
+
+  static void Groups() {
+    IntPtr token;
+    int need, n;
+    OpenProcessToken(GetCurrentProcess(), 8, out token);
+    GetTokenInformation(token, 2, IntPtr.Zero, 0, out need);
+    IntPtr buf = Marshal.AllocHGlobal(need);
+    Check(GetTokenInformation(token, 2, buf, need, out need), "groups");
+    string all = "";
+    for (int i = 0; i < Marshal.ReadInt32(buf); i++) {
+      SidAttr it = (SidAttr)Marshal.PtrToStructure(new IntPtr(buf.ToInt64() + IntPtr.Size + i * Marshal.SizeOf(typeof(SidAttr))), typeof(SidAttr));
+      all += new SecurityIdentifier(it.Sid).Value + ":" + it.Attr.ToString("x") + " ";
+    }
+    Powers(token, out n);
+    Console.WriteLine("groups " + all + "privileges " + n);
+  }
+
+  static int Plain(string[] a) {
+    IntPtr mine, held;
+    Check(OpenProcessToken(GetCurrentProcess(), 0xF01FF, out mine), "token");
+    SidAttr[] off = { Sid("S-1-5-32-544", 0), Sid("S-1-5-114", 0) };
+    Check(CreateRestrictedToken(mine, 1, off.Length, off, 0, IntPtr.Zero, 0, null, out held), "plain token");
+    Check(SetTokenInformation(held, 4, Box(Sid(me, 0)), IntPtr.Size), "owner");
+    Check(SetTokenInformation(held, 25, Box(Sid("S-1-16-8192", 0x20)), Marshal.SizeOf(typeof(SidAttr)) + 12), "level");
+    string exe = System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName, line = "\"" + exe + "\"";
+    for (int i = 1; i < a.Length; i++) line += " \"" + a[i] + "\"";
+    Start start = Pipes();
+    Proc made;
+    Check(CreateProcessAsUserW(held, null, new StringBuilder(line), IntPtr.Zero, IntPtr.Zero, true, 0x08000400, IntPtr.Zero, null, ref start, out made), "plain");
+    return Wait(made);
+  }
+
   static int Run(string file) {
-    string mode = "", level = "low", cwd = "", line = "", pack = "", rate = "";
+    string mode = "", level = "low", cwd = "", line = "", pack = "", rate = "", deny = "";
     bool walk = true;
     List<string> limit = new List<string>(), caps = new List<string>(), who = new List<string>();
     foreach (string row in File.ReadAllLines(file, Encoding.UTF8)) {
@@ -147,6 +202,7 @@ static class Lab {
       if (key == "run") line = Encoding.UTF8.GetString(Convert.FromBase64String(val));
       if (key == "pack") pack = val;
       if (key == "rate") rate = val;
+      if (key == "deny") deny = val;
       if (key == "walk") walk = val == "yes";
       if (key == "limit") limit.Add(val);
       if (key == "cap") caps.Add(val);
@@ -156,11 +212,19 @@ static class Lab {
     bool has, usual;
     Check(OpenProcessToken(GetCurrentProcess(), 0xF01FF, out mine), "token");
     SidAttr[] off = { Sid("S-1-5-32-544", 0), Sid("S-1-5-114", 0) };
-    SidAttr[] only = mode == "sid" ? limit.ConvertAll(s => Sid(s, 0)).ToArray() : null;
-    IntPtr step = Marshal.AllocHGlobal(12);
-    Marshal.WriteInt64(step, 23);
-    Marshal.WriteInt32(step, 8, 0);
-    Check(CreateRestrictedToken(mine, 1, off.Length, off, walk ? 0 : 1, walk ? IntPtr.Zero : step, only == null ? 0 : only.Length, only, out held), "restricted token");
+    if (mode == "same") limit = Same(mine);
+    SidAttr[] only = mode == "sid" || mode == "same" ? limit.ConvertAll(s => Sid(s, 0)).ToArray() : null;
+    int nPriv;
+    IntPtr step = Powers(mine, out nPriv);
+    if (deny != "") {
+      IntPtr copy;
+      Check(CreateRestrictedToken(mine, 0, 0, null, 0, IntPtr.Zero, 0, null, out copy), "copy");
+      Check(SetTokenInformation(copy, 25, Box(Sid(deny, 0x20)), Marshal.SizeOf(typeof(SidAttr)) + 12), "level first");
+      mine = copy;
+      off = new[] { off[0], off[1], Sid(deny, 0) };
+      level = "kept";
+    }
+    Check(CreateRestrictedToken(mine, walk ? 1u : 0, off.Length, off, walk ? 0 : nPriv, walk ? IntPtr.Zero : step, only == null ? 0 : only.Length, only, out held), "restricted token");
     Check(SetTokenInformation(held, 4, Box(Sid(me, 0)), IntPtr.Size), "owner");
     string dacl = "D:(A;;GA;;;" + me + ")(A;;GA;;;SY)";
     foreach (string s in who) dacl += "(A;;GA;;;" + s + ")";
@@ -315,6 +379,10 @@ static class Lab {
     try {
       if (a[0] == "run") return Apart(a[1]);
       if (a[0] == "in") return Run(a[1]);
+      if (a[0] == "plain") return Plain(a);
+      if (a[0] == "groups") Groups();
+      if (a[0] == "label") Check(SetFileSecurityW(a[1], 0x10, Desc(a[2])), "label");
+      if (a[0] == "deny") Fence(a[1], a[2], 0x1f01ff, false);
       if (a[0] == "grant") Grant(a[1], a[2], Convert.ToInt32(a[3], 16), a[4].Contains("deep"), a[4].Contains("low"));
       if (a[0] == "fence") Fence(a[1], a[2], Convert.ToInt32(a[3], 16), a[4] == "below");
       if (a[0] == "byid") Console.WriteLine(ById(a[1], long.Parse(a[2])));

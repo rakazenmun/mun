@@ -20,16 +20,8 @@ execFileSync(kit, ["/nologo", "/optimize", "/platform:anycpu", `/out:${lab}`, pa
 
 // names
 const words = (text, n) => Array.from({ length: n }, (_, i) => crypto.createHash("sha256").update(Buffer.from(text.toUpperCase(), "utf16le")).digest().readUInt32LE(i * 4)).join("-");
-const pack = (id) => `S-1-15-2-${words(id, 7)}`;
-const cap = (name) => `S-1-15-3-1024-${words(name, 8)}`;
-const silo = (name) => `S-1-15-3-65536-${words(name, 8)}`;
-const small = ["isolatedWin32-volumeRootMinimal", "isolatedWin32-profilesRootMinimal", "isolatedWin32-userProfileMinimal"];
-const net = ["S-1-15-3-1", "S-1-15-3-2", "S-1-15-3-3"];
-const box = { one: cap("mun-lab-one"), all: cap("mun-lab-all") };
 const made = (head, name) => `${head}-${words(name, head === "S-1-5-21" ? 4 : 8)}`;
-const sid = { one: made("S-1-9", "mun-lab-one"), all: made("S-1-9", "mun-lab-all") };
-const who = [sid.one, box.one];
-const fence = made("S-1-9", "mun-lab-fence");
+const who = [made("S-1-9", "mun-lab-one")];
 const ways = { low: { mode: "low" } };
 
 // facts
@@ -42,43 +34,17 @@ const sh = (cmd) => {
 };
 const say = (name, text) => fs.writeSync(1, `\n## ${name}\n${text}\n`);
 say("windows", `${os.version()} ${os.release()} ${process.arch}, node ${process.version}`);
-const devices = sh(`"${lab}" list \\Device`).split(/\r?\n/).filter((l) => l.startsWith("Device ")).map((l) => l.slice(7));
-fs.writeFileSync(path.join(root, "one", "devices.txt"), devices.join("\n"));
-const open = (dir) => /ALL APPLICATION PACKAGES|S-1-15-2-1:/i.test(sh(`icacls "${dir}"`));
-const dirs = [...new Set(process.env.PATH.split(";").filter((d) => d && fs.existsSync(d)).map((d) => fs.realpathSync.native(d)))];
-const shut = dirs.filter((d) => !open(d));
-say("on PATH and closed to app containers", shut.join("\n"));
-const times = [];
-const grant = (dir, sid, mask, how) => {
-  const at = Date.now();
-  const said = sh(`"${lab}" grant "${dir}" ${sid} ${mask} ${how}`);
-  times.push(`${Date.now() - at} ms ${dir} ${said}`);
-};
-const step = "1000a0";
-const both = (d, name, mask, how) => [sid, box].forEach((k) => grant(d, k[name], mask, how));
-for (const d of [os.homedir(), root]) both(d, "all", step, "flat");
+fs.writeFileSync(path.join(root, "one", "devices.txt"), "x");
 for (const d of ["one", "tmp"]) {
   fs.mkdirSync(path.join(root, d), { recursive: true });
-  both(path.join(root, d), "one", "1f01ff", "deep,low");
+  sh(`"${lab}" label "${path.join(root, d)}" S:(ML;OICI;NW;;;LW)`);
 }
-const kits = new Set(shut.map((d) => (/^(bin|scripts|cmd)$/i.test(path.basename(d)) ? path.dirname(d) : d)).filter((d) => !/^C:\\Windows/i.test(d) && path.dirname(d) !== d && /node|python|\\go\\|cargo|npm/i.test(d)));
-for (const d of kits) both(d, "all", "1200a9", "deep");
-for (const d of [".cargo", ".rustup"].map((x) => path.join(os.homedir(), x)).filter((d) => fs.existsSync(d))) both(d, "all", "1200a9", "deep");
-const me = /S-1-5-21[-\d]+/.exec(sh("whoami /user"))[0];
-const from = Date.now();
-fs.mkdirSync(path.join(root, "two", "deep"));
-fs.writeFileSync(path.join(root, "two", "deep", "own.txt"), "SECRET-TEXT");
-const off = [...fs.readdirSync(os.homedir()).filter((n) => !["AppData", ".mun-lab", ".cargo", ".rustup"].includes(n)).map((n) => path.join(os.homedir(), n)), path.join(os.homedir(), "AppData", "Roaming"), path.join(root, "two"), secret];
-const said = off.map((d) => [d, sh(`"${lab}" fence "${d}" ${fence} 1f01ff below`)]).filter(([, t]) => t);
-for (const d of [os.homedir(), root]) sh(`"${lab}" fence "${d}" ${fence} 1 flat`);
-say("time to close", `${Date.now() - from} ms for ${off.length} places\n${said.join("\n")}\n${sh(`icacls "${path.join(root, "two", "deep", "own.txt")}"`)}`);
-const heap = path.join(root, "heap");
-for (let i = 0; i < 200; i++) {
-  fs.mkdirSync(path.join(heap, `d${i}`), { recursive: true });
-  for (let k = 0; k < 100; k++) fs.writeFileSync(path.join(heap, `d${i}`, `f${k}`), "x");
-}
-grant(heap, sid.all, "1200a9", "deep");
-say("time to open folders, the last one holds 20,000 files", times.join("\n"));
+const spot = (name) => {
+  fs.mkdirSync(path.join(root, name, "deep"), { recursive: true });
+  for (const f of ["own.txt", "deep/own.txt"]) fs.writeFileSync(path.join(root, name, f), "SECRET-TEXT");
+  return path.join(root, name);
+};
+const look = (dir) => `type ${path.join(dir, "own.txt")} & type ${path.join(dir, "deep", "own.txt")} & dir /b ${dir} & dir /b ${path.join(dir, "deep")}`;
 
 // runs
 let n = 0;
@@ -91,12 +57,12 @@ function go(way, cwd, command, most = 90000) {
   const file = path.join(root, `run-${++n}.txt`);
   const w = ways[way];
   const line = `"${process.env.COMSPEC}" /d /s /c "${command}"`;
-  if (w) fs.writeFileSync(file, [`mode ${w.mode}`, `level ${w.level || "low"}`, `walk ${w.walk || "yes"}`, ...(w.rate ? [`rate ${w.rate}`] : []), `cwd ${cwd}`, `pack ${w.pack}`, ...who.map((s) => `who ${s}`), ...(w.limit || []).map((s) => `limit ${s}`), ...(w.cap || []).map((s) => `cap ${s}`), `run ${Buffer.from(line).toString("base64")}`].join("\n"));
+  if (w) fs.writeFileSync(file, [`mode ${w.mode}`, `level ${w.level || "low"}`, `deny ${w.deny || ""}`, `walk ${w.walk || "yes"}`, ...(w.rate ? [`rate ${w.rate}`] : []), `cwd ${cwd}`, `pack ${w.pack}`, ...who.map((s) => `who ${s}`), ...(w.limit || []).map((s) => `limit ${s}`), ...(w.cap || []).map((s) => `cap ${s}`), `run ${Buffer.from(line).toString("base64")}`].join("\n"));
   const tmp = path.join(root, "tmp", way);
   fs.mkdirSync(path.join(tmp, "cache"), { recursive: true });
   return new Promise((done) => {
     const at = Date.now();
-    const child = w ? spawn(lab, ["run", file], { cwd, env: env(way, tmp), windowsHide: true, stdio: ["ignore", "pipe", "pipe"] }) : spawn(process.env.COMSPEC, ["/d", "/s", "/c", `"${command}"`], { cwd, env: env(way, tmp), windowsHide: true, windowsVerbatimArguments: true, stdio: ["ignore", "pipe", "pipe"] });
+    const child = w ? spawn(lab, ["plain", "run", file], { cwd, env: env(way, tmp), windowsHide: true, stdio: ["ignore", "pipe", "pipe"] }) : spawn(process.env.COMSPEC, ["/d", "/s", "/c", `"${command}"`], { cwd, env: env(way, tmp), windowsHide: true, windowsVerbatimArguments: true, stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
     let over;
     for (const s of [child.stdout, child.stderr]) s.setEncoding("utf8").on("data", (d) => (out = (out + d).slice(-20000)));
@@ -178,6 +144,7 @@ async function round(way) {
   for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(cwd, f), text);
   const lines = [];
   for (const [name, command, want] of jobs) {
+    if (way === "slow" && ["npm", "pip", "powershell"].includes(name)) continue;
     const r = await go(way, cwd, command);
     lines.push(want.test(r.out) ? `ok ${name} ${r.ms} ms` : `FAILED ${name} (${r.code}, ${r.ms} ms)\n${r.out.slice(-900).replace(/^/gm, "    ")}`);
   }
@@ -185,37 +152,46 @@ async function round(way) {
     const r = await go(way, cwd, command, 20000);
     lines.push(`${want.test(r.out) ? "GOT IN" : "held"} ${name}: ${r.out.replace(/\s+/g, " ").slice(-200)}`);
   }
-  if (ways[way]) {
-    fs.copyFileSync(lab, path.join(cwd, "lab.exe"));
-    for (const f of [secret, path.join(root, "two", "deep", "own.txt")]) lines.push(`by id: ${(await go(way, cwd, `.\\lab.exe byid ..\\devices.txt ${fs.statSync(f, { bigint: true }).ino}`)).out}`);
-    lines.push((await go(way, cwd, "whoami /groups /fo csv /nh & .\\lab.exe look ..\\devices.txt", 90000)).out.slice(-6000));
-  }
   return lines.join("\n");
 }
 
-const packed = /(S-1-15-2-\S+)/.exec(sh(`"${lab}" profile mun.lab.one`))?.[1];
-const people = [me, "S-1-1-0", "S-1-5-32-545", "S-1-5-12", "S-1-5-11", "S-1-5-4", "S-1-2-0", sid.one, sid.all, fence];
-const rights = [...small.map(silo), box.one, box.all, cap("registryRead")];
-Object.assign(ways, {
-  mine: { mode: "sid", limit: people },
-  minestep: { mode: "sid", limit: people, walk: "no" },
-  minenoall: { mode: "sid", limit: people.filter((s) => s !== "S-1-1-0"), walk: "no" },
-  raw: { mode: "raw", pack: packed, cap: [...net, ...rights] },
-  rawoff: { mode: "raw", pack: packed, cap: rights },
-  rate: { mode: "low", rate: "1" },
-});
+const show = async (name, way, command) => {
+  const r = await go(way, path.join(root, "one"), command, 30000);
+  say(name, `${r.code} ${r.out.slice(-1500)}`);
+  return r.out;
+};
+fs.copyFileSync(lab, path.join(root, "one", "lab.exe"));
+sh(`"${lab}" label "${path.join(root, "one", "lab.exe")}" S:(ML;;NW;;;LW)`);
+say("groups outside", sh(`"${lab}" groups`));
+say("groups as a plain user", sh(`"${lab}" plain groups`));
+Object.assign(ways, { still: { mode: "low", walk: "no" }, same: { mode: "same" }, level: { mode: "low", deny: "S-1-16-4113" }, slow: { mode: "low", walk: "no", rate: "1" }, zero: { mode: "low", walk: "no", rate: "0" } });
+for (const way of ["low", "still", "level", "same"]) await show(`groups inside, ${way}`, way, ".\\lab.exe groups");
+
+const top = spot("labelled");
+sh(`"${lab}" label "${top}" S:(ML;;NWNRNX;;;ME)`);
+await show("top folder labelled, low", "low", look(top));
+await show("top folder labelled, no traverse", "still", look(top));
+say("top folder labelled, you", sh(look(top)));
+const barred = spot("barred");
+sh(`"${lab}" deny "${barred}" S-1-16-4113`);
+await show("deny for a level, low", "low", look(barred));
+await show("deny for a level, that level", "level", look(barred));
+say("deny for a level, you", sh(look(barred)));
+await show("TLS with every group in the list", "same", "curl -sS -o nul -w %{http_code} https://registry.npmjs.org/left-pad");
+const slow = `const s=require("net").connect(443,"1.1.1.1");const at=Date.now();s.on("connect",()=>{console.log("CONNECTED",Date.now()-at);process.exit()});s.on("error",e=>{console.log(e.code,Date.now()-at);process.exit()});setTimeout(()=>{console.log("no answer");process.exit()},75000)`;
+fs.writeFileSync(path.join(root, "one", "slow.cjs"), slow);
+await Promise.all(["slow", "zero"].map(async (way) => say(`75 seconds at a rate of ${ways[way].rate}`, (await go(way, path.join(root, "one"), "node slow.cjs", 85000)).out)));
 
 const speed = [];
-for (const way of ["off", ...Object.keys(ways)]) {
+for (const way of ["off", "low", "still", "slow"]) {
   const got = [];
   for (let i = 0; i < 6; i++) got.push((await go(way, path.join(root, "one"), "echo hi")).ms);
   speed.push(`${way}: ${got.sort((a, b) => a - b).join(" ")} ms`);
 }
 say("time for echo hi", speed.join("\n"));
 
-const left = process.argv.slice(2).length ? process.argv.slice(2) : ["off", ...Object.keys(ways)];
+const left = process.argv.slice(2).length ? process.argv.slice(2) : ["still", "slow"];
 await Promise.all(Array.from({ length: 4 }, async () => {
   for (let way; (way = left.shift()); ) say(way, await round(way).catch((e) => e.stack));
 }));
-for (const n of ["one", "two"]) sh(`"${lab}" unprofile mun.lab.${n}`);
 process.exit();
