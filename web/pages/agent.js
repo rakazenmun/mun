@@ -1,7 +1,7 @@
 import { odd } from "../asks.js";
 import { goalButton, goalBox, goalLine } from "../goal.js";
 import { agentById, names, app, goalOf, short, api, reposOf, editor } from "../state.js";
-import { esc, pill, doing, controls, aria, thinks, span, $, md } from "../text.js";
+import { esc, pill, doing, controls, aria, thinks, span, $, md, src } from "../text.js";
 import { scrollEnd, main, rerender, atEnd, drawSoon, toast } from "../draw.js";
 import { openSheet } from "../sheet.js";
 import { screenCtl, shown, screenState, screenNote } from "../screen.js";
@@ -119,6 +119,13 @@ export async function peekFile(id, file) {
   const { text, more } = await api("POST", `/api/agents/${id}/peek`, { path: file });
   if (text === null) return window.mun?.show ? show() : toast(`${name} isn't text, so mun can't show it.`);
   openSheet(`<h2>${odd(name)}</h2><p class="mono">${agentById(id).repos ? "" : `${odd(short(agentById(id).folder))}/`}${odd(file)}</p><pre class="peek whole" tabindex="0">${text ? odd(text) : `<span class="muted">Empty</span>`}</pre>${more ? `<div class="hint">This is the start of it. The file is longer.</div>` : ""}<div class="actions">${window.mun?.show ? `<button class="btn" data-act="show" data-path="${esc(file)}">Show in Folder</button>` : ""}<button class="btn blue" data-act="close">Done</button></div>`);
+}
+
+export async function openDoc(id, name) {
+  const text = await fetch(src(id)).then((r) => (r.ok ? r.text() : null));
+  if (text === null) return toast("That file is gone.");
+  if (text.includes("\0") || text.includes("\ufffd")) return toast(`${name} isn't text, so mun can't show it.`);
+  openSheet(`<h2>${odd(name)}</h2><pre class="peek whole" tabindex="0">${text ? odd(text.slice(0, 200000)) : `<span class="muted">Empty</span>`}</pre>${text.length > 200000 ? `<div class="hint">This is the start of it. The file is longer.</div>` : ""}<div class="actions"><button class="btn blue" data-act="close">Done</button></div>`);
 }
 
 export async function refreshFiles(id) {

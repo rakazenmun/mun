@@ -16,7 +16,7 @@ import { spotOf, loadGit, siteOf, prSheet, fileRow, checkPr, prSign, fixSheet, c
 import { callsSheet } from "../sheets/spend.js";
 import { showOlder } from "../pages/chat.js";
 import { clearOld, dropOld, goSheet, moreOld, morePicks, oldPart, oldSheet } from "../pages/old.js";
-import { untilRow, peekFile } from "../pages/agent.js";
+import { untilRow, peekFile, openDoc } from "../pages/agent.js";
 import { stopPlay, showStep, sayStep } from "../pages/replay.js";
 import { shareSheet, gifSheet } from "../sheets/share.js";
 import { raceOn, laneFiles } from "../pages/race.js";
@@ -114,6 +114,7 @@ document.addEventListener("click", async (ev) => {
       el.setAttribute("aria-expanded", app.open.has(k));
     } else if (act === "attach") el.nextElementSibling.click();
     else if (act === "view") openSheet(`<img class="full" src="${src(el.dataset.id)}" alt="${esc(el.dataset.name)}"><div class="actions"><button class="btn blue" data-act="close">Done</button></div>`, { name: el.dataset.name });
+    else if (act === "open-doc") await openDoc(el.dataset.id, el.dataset.name);
     else if (act === "peek") openSheet(`<h2>Pasted text</h2><pre class="peek">${esc(app.tray[el.dataset.i].text)}</pre><div class="actions"><button class="btn blue" data-act="close">Done</button></div>`);
     else if (act === "unpaste") {
       app.tray.splice(el.dataset.i, 1);

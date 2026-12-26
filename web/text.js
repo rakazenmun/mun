@@ -116,7 +116,7 @@ export const src = (id) => `/api/uploads/${id}?files=${app.pass}`;
 
 export function filesOf(list = []) {
   if (!list.length) return "";
-  return `<div class="atts">${list.map((f) => (f.image ? `<button class="shot" data-act="view" data-id="${f.id}" data-name="${esc(f.name)}"><img class="pic" src="${src(f.id)}" alt="${esc(f.name)}"></button>` : `<span class="doc" title="${esc(f.path || "")}">${esc(f.name)} <span class="muted">${bytes(f.size)}</span></span>`)).join("")}</div>`;
+  return `<div class="atts">${list.map((f) => (f.image ? `<button class="shot" data-act="view" data-id="${f.id}" data-name="${esc(f.name)}"><img class="pic" src="${src(f.id)}" alt="${esc(f.name)}"></button>` : `<button class="doc" data-act="open-doc" data-id="${f.id}" data-name="${esc(f.name)}" title="Open ${esc(f.name)}">${esc(f.name)} <span class="muted">${bytes(f.size)}</span></button>`)).join("")}</div>`;
 }
 
 export const ruleText = (t) => esc(t).replace(/`([^`]+)`/g, `<span class="mono">$1</span>`);
