@@ -9,11 +9,13 @@ import path from "node:path";
 
 const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.homedir(), ".mun-added-")));
 const steps = [];
+const asked = [];
 const model = http.createServer((req, res) => {
   const parts = [];
   req.on("data", (d) => parts.push(d)).on("end", () => {
     const body = parts.length ? JSON.parse(Buffer.concat(parts)) : {};
     const s = body.tools?.length ? steps.shift() || { text: "end" } : { text: "{}" };
+    asked.push(`${req.url.split("?")[0]} with ${body.tools?.length || 0} tools, last heard ${JSON.stringify((body.messages || body.contents || []).at(-1))?.slice(-200)}, got ${JSON.stringify(s)}`);
     const sse = (list) => res.writeHead(200, { "content-type": "text/event-stream" }).end(list.map((x) => `data: ${typeof x === "string" ? x : JSON.stringify(x)}\n\n`).join(""));
     if (req.url.includes("chat/completions")) {
       const delta = s.tool ? { tool_calls: [{ index: 0, id: `c${Math.random()}`, type: "function", function: { name: s.tool, arguments: JSON.stringify(s.input) } }] } : { content: s.text };
@@ -51,7 +53,7 @@ async function until(check, ms = 40000) {
     if (out) return out;
     await new Promise((r) => setTimeout(r, 50));
   }
-  throw new Error("timed out");
+  throw new Error(`timed out, the model was asked:\n${asked.slice(-12).join("\n")}`);
 }
 
 test.after(async () => {
