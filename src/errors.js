@@ -90,7 +90,7 @@ export function explain(err, key, model) {
   const odd = (x) => ({ ...x, odd: true });
 
   if (err.code === "signin") return out(err.message);
-  if (err.app) return out(err.message, err.fix, err.until);
+  if (err.app) return { ...out(err.message, err.fix, err.until), ...(err.way && { way: err.way }) };
   if (plan[err.code]) return out(plan[err.code][0], plan[err.code][1], plan[err.code][2] ? Date.now() + plan[err.code][2] : 0);
   if (key.provider === "chatgpt" && status === 401) return out(plan.subscription_sharing_invalid_user[0], plan.subscription_sharing_invalid_user[1]);
   if (key.provider === "chatgpt" && /subscription_sharing|chatpass/.test(String(err.code))) return out(`ChatGPT plan usage refused this request (${err.code}).`, e.param || err.param ? `It doesn't support \`${e.param || err.param}\`.` : "");
@@ -116,7 +116,7 @@ export function explain(err, key, model) {
   if (key.provider === "openrouter" && status === 403) return out(text.split("\n")[0].slice(0, 300));
   if (["lmstudio", "custom"].includes(key.provider) && (status === 401 || status === 403)) return out(key.secret ? `${who} didn't accept this API key.` : `${who} needs an API key.`, "Add it again with the right key on the API Keys page, then move the agent to it.");
   if (status === 401 || status === 403 || /authentication|permission_denied|API_KEY_INVALID|invalid.api.key|incorrect api key/i.test(`${kind} ${text}`)) {
-    return out(`${who} didn't accept this API key.`, "Check the key on the API Keys page, or add a new one.");
+    return { ...out(`${who} didn't accept this API key.`, "Check the key on the API Keys page, or add a new one."), way: "key" };
   }
   if (status === 413 || /prompt is too long|context.length|context.size|context window|input token count|maximum context|too many tokens/i.test(`${kind} ${text}`)) {
     if (key.provider === "lmstudio") return out(`This chat is too long for ${model}.`, "Load the model in LM Studio with a longer context, or clear the chat from the agent's ··· menu.");
@@ -127,7 +127,7 @@ export function explain(err, key, model) {
     return out(`${who} has no model called ${model}.`, "Edit the agent and pick another model.");
   }
   if (status === 402 || /insufficient_quota|credit balance/i.test(`${kind} ${text}`) || (/billing/i.test(text) && !/RESOURCE_EXHAUSTED/.test(kind))) {
-    return out(`${who} says this key is out of credit.`, "Add credit on the provider's site, or use another key.");
+    return { ...out(`${who} says this key is out of credit.`, "Add credit on the provider's site, or use another key."), way: "credit" };
   }
   if (status === 429 || /rate_limit|RESOURCE_EXHAUSTED/i.test(kind)) {
     const until = Date.now() + delay(err, details, key.provider);
@@ -142,7 +142,7 @@ export function explain(err, key, model) {
   }
   if (key.provider === "openrouter" && status === 404 && /no endpoints/i.test(text)) return out(text.split("\n")[0].slice(0, 300), "Pick another model, or check the privacy settings of your OpenRouter account.");
   if (status === 404 || /not_found/i.test(kind)) {
-    if (key.local) return out(`${model} isn't downloaded yet.`, "Download it in Local Models, then send the message again.");
+    if (key.local) return { ...out(`${model} isn't downloaded yet.`, "Download it in Local Models, then send the message again."), way: "local" };
     if (key.provider === "ollama") return out(`Ollama doesn't have ${model}.`, `Run \`ollama pull ${model}\`, or pick another model.`);
     return out(`${who} has no model called ${model}.`, "Edit the agent and pick another model.");
   }

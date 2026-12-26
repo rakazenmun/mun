@@ -18,6 +18,7 @@ import { taken, who } from "./chat.js";
 import { pause, resume } from "./pause.js";
 import { halt } from "./setup.js";
 import { forget } from "../env.js";
+import { looksKey } from "../../web/secret.js";
 
 const levels = ["off", "low", "medium", "high"];
 export const ROUNDS = 5;
@@ -32,9 +33,15 @@ export function checker(input) {
   return { keyId: input.keyId, model, rounds };
 }
 
+function noKeys({ name, model, cheap }) {
+  if (looksKey(name)) throw new Error("That's an API key, not a name. Give the agent a name.");
+  if (looksKey(model) || looksKey(cheap)) throw new Error("That's an API key, not a model. Add it with Add API Key, then pick a model.");
+}
+
 export function create(input) {
   const name = String(input.name || "").trim();
   if (!name) throw new Error("Give the agent a name.");
+  noKeys({ ...input, name });
   const project = store.getProject(input.project) ? input.project : store.current();
   if (taken(name, project)) throw new Error(`The name '${name}' is taken.`);
   if (!store.getKey(input.keyId)) throw new Error("Pick an API key.");
@@ -58,6 +65,7 @@ export function racer(id, race, folder, off, ready) {
 export function edit(id, patch) {
   const r = runners.get(id);
   const clean = {};
+  noKeys({ model: patch.model, cheap: patch.cheap });
   if (patch.project && patch.project !== pid(r)) {
     const to = store.getProject(patch.project);
     if (!to) throw new Error("That project is gone.");

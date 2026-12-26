@@ -249,6 +249,8 @@ async function untar(file, app) {
   if (cut && !["EPIPE", "ERR_STREAM_PREMATURE_CLOSE"].includes(cut.code)) throw cut;
 }
 
+export const busy = () => !!starting;
+
 export function ready({ install = false } = {}) {
   if (state.status === "running" || state.status === "outside") return Promise.resolve(state.url);
   if (starting) return starting;
@@ -258,7 +260,7 @@ export function ready({ install = false } = {}) {
       return outside;
     }
     let bin = installed();
-    if (!bin && !install) throw new Error("Local models aren't set up yet. Open Local Models and download one.");
+    if (!bin && !install) throw Object.assign(new Error("Local models aren't set up yet. Open Local Models and download one."), { app: true, way: "local" });
     if (!bin) bin = await download();
     set({ status: "starting" });
     await launch(bin);

@@ -68,6 +68,7 @@ import { guard, user } from "./who.js";
 import { viewer, within } from "./viewer.js";
 import { hints } from "./folders.js";
 import { mine } from "./page/gate.js";
+import { looksKey } from "../web/secret.js";
 
 const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "web");
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -119,6 +120,25 @@ function json(res, code, data) {
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 const titles = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", openrouter: "OpenRouter" };
+const kindOf = (secret) => (secret.startsWith("sk-ant-") ? "anthropic" : secret.startsWith("AIza") ? "gemini" : secret.startsWith("sk-or-") ? "openrouter" : secret.startsWith("sk-") ? "openai" : "");
+const unsure = "mun can't tell which company this key is from. Add it in API Keys and pick the company there.";
+
+// a company that's down or a key that can't list models still gets added, only a clear no stops it
+async function vet(key) {
+  if (!titles[key.provider]) return;
+  let timer;
+  const late = new Promise((ok) => (timer = setTimeout(ok, 8000)));
+  try {
+    await Promise.race([provider(key).models(), late]);
+  } catch (err) {
+    const why = explain(err, key);
+    if (why.way !== "key" || err.status === 403 || /scope|permission/i.test(why.raw)) return;
+    const real = titles[kindOf(key.secret)];
+    throw new Error(real && real !== titles[key.provider] ? `${why.line} It looks like one from ${real}. Pick ${real} above.` : `${why.line} Copy the whole key again, or make a new one on their site.`);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 const BEHIND = 2e7;
 
 const locals = ["localhost", "127.0.0.1", "[::1]"];
@@ -345,6 +365,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
         for (const k of store.listKeys().filter((k) => k.provider === "ollama")) await provider(store.getKey(k.id)).trim().catch(() => {});
         return store.setSettings({ cap });
       }
+      if (looksKey(b.router?.model)) throw new Error("That's an API key, not a model. Add it with Add API Key, then pick a model.");
       return store.setSettings({ router: b.router?.keyId ? { keyId: b.router.keyId, model: b.router.model.trim() } : null });
     }],
     ["POST", /^\/api\/tasks$/, (b) => agents.addTask({ title: b.title, notes: b.notes, to: b.to, project: store.current() })],
@@ -375,7 +396,14 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     }],
     ["PATCH", /^\/api\/tasks\/(\w+)$/, (b, id) => agents.changeTask(id, b)],
     ["DELETE", /^\/api\/tasks\/(\w+)$/, (b, id) => (agents.dropTask(id), {})],
-    ["POST", /^\/api\/keys$/, (b) => {
+    ["POST", /^\/api\/keys$/, async (b) => {
+      const secret = String(b.secret || "").trim().replace(/^["']|["']$/g, "");
+      if (b.guess) {
+        const old = store.listKeys().find((k) => store.getKey(k.id)?.secret === secret);
+        if (old) return { id: old.id };
+        b = { ...b, secret, provider: kindOf(secret) };
+        if (!b.provider) throw new Error(unsure);
+      }
       if (!providers.includes(b.provider) || b.provider === "test" || clis.apps[b.provider]) throw new Error("Pick a provider.");
       if (b.provider === "ollama") {
         const url = String(b.url || "").trim() || "http://localhost:11434";
@@ -388,6 +416,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
         return { id: store.addKey({ provider: b.provider, label: b.label || (own ? new URL(url).hostname : "LM Studio"), secret: b.secret, url, free: own && !!b.free }) };
       }
       if (!b.secret || b.secret.trim().length < 10) throw new Error("Paste the full API key.");
+      if (b.check) await vet({ provider: b.provider, secret: b.secret.trim() });
       return { id: store.addKey({ provider: b.provider, label: b.label || titles[b.provider], secret: b.secret }) };
     }],
     ["POST", /^\/api\/chatgpt$/, async (b) => {
@@ -415,7 +444,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["GET", /^\/api\/keys\/(\w+)\/models$/, async (b, id) => {
       const key = store.getKey(id);
       if (!key) throw new Error("No such key.");
-      if (key.local && ["downloading", "unpacking", "starting"].includes(local.info().status)) return { models: [] };
+      if (key.local && (["downloading", "unpacking", "starting"].includes(local.info().status) || (local.busy() && !local.info().installed))) return { models: [] };
       if (key.local && !local.info().installed && !(await local.ready().catch(() => null))) return { models: [] };
       const list = await provider(key).models().catch((err) => {
         if (!chats.includes(key.provider)) throw err;
@@ -426,14 +455,15 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     }],
     ["POST", /^\/api\/try$/, async (b) => {
       const secret = String(b.secret || "").trim();
-      const kind = secret.startsWith("sk-ant-") ? "anthropic" : secret.startsWith("AIza") ? "gemini" : secret.startsWith("sk-or-") ? "openrouter" : secret.startsWith("sk-") ? "openai" : "";
-      if (!b.keyId && !kind) throw new Error("mun can't tell which company this key is from. Add it in API Keys and pick the company there.");
+      const kind = kindOf(secret);
+      if (!b.keyId && !kind) throw new Error(unsure);
       const keyId = b.keyId || store.addKey({ provider: kind, label: titles[kind], secret });
       const key = store.getKey(keyId);
       if (!key) throw new Error("No such key.");
       const list = await provider(key).models().catch((err) => {
         if (!b.keyId) store.removeKey(keyId);
-        throw new Error(`This key didn't work. ${explain(err, key).line}`);
+        const why = explain(err, key);
+        throw new Error(`This key didn't work. ${why.line}${why.way === "key" ? " Copy the whole key again, or make a new one on their site." : ""}`);
       });
       const model = best(list) || list.sort()[0];
       if (!model) throw new Error("This key has no models mun can use.");
@@ -462,6 +492,19 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["GET", /^\/api\/agents\/(\w+)\/git(?:\/([\w.-]+))?$/, (b, id, repo) => follow.info(id, repo)],
     ["POST", /^\/api\/agents\/(\w+)\/git\/merge$/, (b, id) => agents.merge(id, b.spot)],
     ["POST", /^\/api\/agents\/(\w+)\/pr$/, (b, id) => agents.lookPr(id, b.into, b.spot)],
+    ["POST", /^\/api\/agents\/(\w+)\/switch$/, async (b, id) => {
+      const key = store.getKey(b.keyId);
+      if (!key) throw new Error("Pick an API key.");
+      if (!agents.get(id)) throw new Error("No such agent.");
+      const list = b.model ? [] : await provider(key).models().catch((err) => {
+        throw new Error(explain(err, key).line);
+      });
+      const model = b.model || best(list) || list.sort()[0];
+      if (!model) throw new Error("This key has no models mun can use.");
+      agents.edit(id, { keyId: key.id, model, cheap: "" });
+      agents.retry(id);
+      return {};
+    }],
     ["GET", /^\/api\/agents\/(\w+)\/pr\/(\w+)\/(\d+)$/, async (b, id, look, n) => branch.shown(id, await pr.lines(id, look, Number(n)))],
     ["GET", /^\/api\/agents\/(\w+)\/branch(?:\/([\w.-]+))?$/, (b, id, repo) => branch.look(id, repo)],
     ["GET", /^\/api\/agents\/(\w+)\/branch\/(\w+)\/(\d+)$/, async (b, id, look, n) => branch.shown(id, await branch.lines(id, look, Number(n)))],

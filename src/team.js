@@ -7,6 +7,7 @@ import { providers } from "./providers/index.js";
 import { cleaner } from "./share.js";
 import { tellProjects } from "./bus.js";
 import { LOOSE, NET } from "./wall/wall.js";
+import { looksKey } from "../web/secret.js";
 
 const shipped = fileURLToPath(new URL("../teams/", import.meta.url));
 const levels = ["off", "low", "medium", "high"];
@@ -71,6 +72,7 @@ export function unpack(input, { keyId, model }) {
   if (!key) throw new Error("Pick a key for the team.");
   const other = t.agents.some((a) => a.provider !== key.provider || !a.model);
   if (other && !String(model || "").trim()) throw new Error("Pick a model for the agents made for another provider.");
+  if (looksKey(model)) throw new Error("That's an API key, not a model. Add it with Add API Key, then pick a model.");
   let project = store.current();
   if (agents.all().some((a) => store.inProject(a, project))) {
     const taken = new Set(store.listProjects().map((p) => p.name.toLowerCase()));
