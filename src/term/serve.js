@@ -35,7 +35,10 @@ const uncap = (id, cap) => store.setProject(id, { cap, before: undefined });
 
 export function boot(own) {
   quiet = !!own;
-  for (const p of store.listProjects()) if (p.before !== undefined) uncap(p.id, p.before);
+  for (const p of store.listProjects().filter((p) => p.before !== undefined)) {
+    uncap(p.id, p.before);
+    for (const a of agents.all()) if (a.project === p.id && a.status === "budget") agents.stop(a.id);
+  }
   for (const a of store.listAgents()) if (a.term && !a.term.end) store.updateAgent(a.id, { term: { ...a.term, end: Date.now() } });
 }
 

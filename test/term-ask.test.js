@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { once } from "node:events";
 import { execFileSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { folder, look, mun, place, records, wipe } from "./term-run.js";
@@ -298,7 +299,18 @@ test("an agent isn't over budget once its job is over", async () => {
   const [a] = (await api("GET", "/api/state")).agents;
   assert.equal(a.status, "idle");
   assert.equal(mock.queue.anthropic.length, 1);
-  child.kill("SIGTERM");
+  child.kill("SIGKILL");
+  await once(child, "exit");
+
+  const projects = load(env, "projects.json").map((p) => (p.id === a.project ? { ...p, cap: 0.0001, before: 0 } : p));
+  fs.writeFileSync(path.join(env.MUN_HOME, "projects.json"), JSON.stringify(projects));
+  fs.writeFileSync(path.join(env.MUN_HOME, "agents", a.id, "rest.json"), JSON.stringify({ status: "budget", until: 0, again: true }));
+  const next = await app(env);
+  const now = await next.api("GET", "/api/state");
+  assert.equal(now.agents[0].status, "idle");
+  assert.equal(now.projects.find((p) => p.id === a.project).cap, 0);
+  assert.equal(mock.queue.anthropic.length, 1);
+  next.child.kill("SIGTERM");
 });
 
 test("closing the app in the middle ends the job with 1", async () => {
