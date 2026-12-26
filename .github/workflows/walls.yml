@@ -72,10 +72,11 @@ jobs:
         run: node test/walls/day.mjs
       - if: matrix.part == 'user'
         run: |
-          $word = [guid]::NewGuid().ToString() + "aA1"
-          net user walls $word /add
+          $word = ConvertTo-SecureString ([guid]::NewGuid().ToString() + "aA1") -AsPlainText -Force
+          New-LocalUser walls -Password $word | Out-Null
+          Add-LocalGroupMember -Group Users -Member walls
           icacls (Get-Location).Path /grant "walls:(OI)(CI)F" /T /Q | Out-Null
-          $who = [pscredential]::new("walls", (ConvertTo-SecureString $word -AsPlainText -Force))
+          $who = [pscredential]::new("walls", $word)
           $run = Start-Process (Get-Command node).Source -ArgumentList "test/run.mjs", "--test-force-exit", "test/walls.test.js" -Credential $who -LoadUserProfile -UseNewEnvironment -WorkingDirectory (Get-Location).Path -RedirectStandardOutput out.txt -RedirectStandardError err.txt -NoNewWindow -Wait -PassThru
           Get-Content out.txt, err.txt
           exit $run.ExitCode
