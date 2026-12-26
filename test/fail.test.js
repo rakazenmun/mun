@@ -283,6 +283,10 @@ test("timeouts, missing models and long chats read plainly from every provider's
   assert.match(explain(quiet, key, "g").line, /took too long/);
   const sdk = Object.assign(new Error("Request timed out."), { name: "APIConnectionTimeoutError" });
   assert.match(explain(sdk, { provider: "anthropic" }, "c").line, /Anthropic took too long/);
+  for (const at of ["/opt/mun/src/providers/chat.js:80:5", "C:\\mun\\node_modules\\openai\\streaming.mjs:9:1"]) {
+    const stray = Object.assign(new TypeError("Cannot read properties of null (reading 'error')"), { stack: `TypeError: x\n    at read (${at})` });
+    assert.match(explain(stray, { provider: "openrouter" }, "m").line, /sent a reply mun couldn't read/);
+  }
   const gone = Object.assign(new Error("400 The requested model 'gpt-9' does not exist."), { status: 400, error: { message: "The requested model 'gpt-9' does not exist.", type: "invalid_request_error", code: "model_not_found" } });
   assert.match(explain(gone, { provider: "openai" }, "gpt-9").line, /no model called gpt-9/);
   const long = Object.assign(new Error("400"), { status: 400, error: { message: "Your input exceeds the context window of this model.", code: "context_length_exceeded" } });

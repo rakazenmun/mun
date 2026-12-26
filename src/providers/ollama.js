@@ -260,7 +260,7 @@ export function ollama(secret, baseURL) {
 
   async function loaded() {
     const d = JSON.parse(await whole(await call("/api/ps")));
-    return (d.models || []).map((m) => ({ name: m.name, size: m.size }));
+    return (d.models || []).map((m) => ({ name: m.name, size: Number(m.size) || 0 }));
   }
 
   async function unload(name) {
