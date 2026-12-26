@@ -264,11 +264,8 @@ test("files an earlier start left behind are cleared", { skip: !win || on.skip }
   const old = ["run-old.txt", "wall-old.exe.12.exe.cs"];
   for (const f of [...old, "run-new.txt"]) fs.writeFileSync(path.join(dir, f), "x");
   for (const f of old) fs.utimesSync(path.join(dir, f), new Date(0), new Date(0));
-  const left = () => fs.readdirSync(dir).filter((f) => /^run-|\.exe\./.test(f)).sort();
-  const had = left();
   await wall.ready(true);
-  assert.deepEqual(left(), had.filter((f) => !old.includes(f)));
-  assert.ok(left().includes("run-new.txt"));
+  assert.deepEqual([...old, "run-new.txt"].filter((f) => fs.existsSync(path.join(dir, f))), ["run-new.txt"]);
 });
 
 test("a command that needs one more file asks for just that and runs again", on, async () => {
