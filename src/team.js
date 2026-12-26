@@ -6,6 +6,7 @@ import * as agents from "./agent.js";
 import { providers } from "./providers/index.js";
 import { cleaner } from "./share.js";
 import { tellProjects } from "./bus.js";
+import { LOOSE, NET } from "./wall/wall.js";
 
 const shipped = fileURLToPath(new URL("../teams/", import.meta.url));
 const levels = ["off", "low", "medium", "high"];
@@ -14,7 +15,7 @@ const MOST = 20;
 const reserved = ["user", "you", "human", "everyone", "all", "@everyone", "mun"];
 
 // path rules point at the sharer's own folders
-const open = (r) => !["path", "text"].includes(r.kind) && cleaner([]).hide(r.target) === r.target;
+const open = (r) => !["path", "text"].includes(r.kind) && ![LOOSE, NET].includes(r.act) && cleaner([]).hide(r.target) === r.target;
 
 export function pack(projectId) {
   const p = store.getProject(projectId);
@@ -27,7 +28,7 @@ export function pack(projectId) {
     agents: list.map((a) => ({
       name: a.name, role: a.role, provider: a.provider === "custom" ? "" : a.provider, model: a.model, cheap: a.cheap || "", think: a.think, lead: a.lead,
       full: a.full, plan: a.plan, screen: a.screen, cap: a.cap,
-      allow: store.rulesFor(a.id).filter(open).map(({ kind, target, act }) => ({ kind, target, ...(act && { act }) })),
+      allow: store.rulesFor(a.id).filter(open).map(({ kind, target, act, walled }) => ({ kind, target, ...(act && { act }), ...(walled && { walled }) })),
     })),
   };
 }
@@ -53,7 +54,7 @@ export function read(team) {
       name, role: String(a.role || "").slice(0, 4000), provider: providers.includes(a.provider) ? a.provider : "", model: String(a.model || ""), cheap: String(a.cheap || ""),
       think: levels.includes(a.think) ? a.think : "medium", lead: a.lead === true, full: a.full === true, plan: a.plan === true, screen: a.screen === true,
       cap: Number(a.cap) > 0 ? Number(a.cap) : 0,
-      allow: (Array.isArray(a.allow) ? a.allow : []).filter((r) => typeof r?.kind === "string" && typeof r?.target === "string" && !["path", "text"].includes(r.kind)).map((r) => ({ kind: r.kind, target: r.target, ...(acts.includes(r.act) && { act: r.act }) })),
+      allow: (Array.isArray(a.allow) ? a.allow : []).filter((r) => typeof r?.kind === "string" && typeof r?.target === "string" && !["path", "text"].includes(r.kind) && ![LOOSE, NET].includes(r.act)).map((r) => ({ kind: r.kind, target: r.target, ...(acts.includes(r.act) && { act: r.act }), ...(r.walled === true && { walled: true }) })),
     };
   });
   return { mun: 1, name: String(team.name || "Team").trim().slice(0, 60) || "Team", about: String(team.about || "").slice(0, 400), agents: list };
