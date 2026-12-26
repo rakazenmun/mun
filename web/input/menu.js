@@ -5,6 +5,8 @@ import { agentSheet } from "../sheets/agent.js";
 
 let menuFrom = null;
 
+export const near = () => window.mun && !window.mun.far;
+
 function placeMenu(box, x, y) {
   menuFrom = hold(document.activeElement);
   menuFrom.el.setAttribute("aria-expanded", true);
@@ -26,7 +28,7 @@ export function closeMenu() {
 
 export function actions(id, x, y) {
   const box = document.getElementById("menu");
-  box.innerHTML = `<button data-act="edit-agent" data-id="${id}">Edit…</button><button data-act="save-tpl" data-id="${id}">Save as Template…</button><button data-act="export" data-id="${id}">Export Chat</button><button data-act="share-run" data-id="${id}">Share Run…</button><button data-act="gif-run" data-id="${id}">Save as GIF…</button><button data-act="clear" data-id="${id}">Clear</button><hr><button class="red" data-act="del-agent" data-id="${id}">Delete</button>`;
+  box.innerHTML = `<button data-act="edit-agent" data-id="${id}">Edit…</button>${near() ? `<button data-act="terminal" data-id="${id}">Open in Terminal</button>` : ""}<button data-act="save-tpl" data-id="${id}">Save as Template…</button><button data-act="export" data-id="${id}">Export Chat</button><button data-act="share-run" data-id="${id}">Share Run…</button><button data-act="gif-run" data-id="${id}">Save as GIF…</button><button data-act="clear" data-id="${id}">Clear</button><hr><button class="red" data-act="del-agent" data-id="${id}">Delete</button>`;
   placeMenu(box, x, y);
 }
 

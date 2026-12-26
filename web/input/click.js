@@ -262,7 +262,7 @@ document.addEventListener("click", async (ev) => {
     else if (act === "catchup-close") await closeAway();
     else if (act === "catchup-all") showAll();
     else if (act === "saves-seen") await api("DELETE", "/api/saves");
-    else if (act === "review") showRequest();
+    else if (act === "review") showRequest(true);
     else if (["stop", "pause", "resume"].includes(act)) await api("POST", `/api/agents/${id}/${act}`);
     else if (act === "export") {
       const { name, text } = await api("GET", `/api/agents/${id}/export`);
@@ -312,6 +312,7 @@ document.addEventListener("click", async (ev) => {
       app.files.set(`${r.id}/${i}/${r.status}/${l.sum}`, (await api("GET", `/api/races/${r.id}/files/${i}`)).files);
       $(`.lane[data-lane="${i}"] .lane-files`, main).innerHTML = laneFiles(r, l, i);
     }
+    else if (act === "terminal") await api("POST", `/api/agents/${el.dataset.id}/terminal`);
     else if (act === "mg-fix") {
       const spot = spotOf(el);
       const { how } = el.dataset;
@@ -520,5 +521,5 @@ document.addEventListener("click", async (ev) => {
   }
 });
 
-document.getElementById("req-pill").onclick = showRequest;
+document.getElementById("req-pill").onclick = () => showRequest(true);
 document.getElementById("skip").onclick = focusTop;

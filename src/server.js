@@ -15,6 +15,7 @@ import * as kinds from "./kinds.js";
 import * as undo from "./undo.js";
 import * as back from "./back.js";
 import * as editor from "./editor.js";
+import * as terminal from "./terminal.js";
 import * as git from "./git.js";
 import * as schedule from "./schedule.js";
 import * as trigger from "./trigger.js";
@@ -656,6 +657,10 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["POST", /^\/api\/agents\/(\w+)\/open$/, (b, id) => {
       if (viewer().device) throw new Error("Files only open on the computer mun runs on.");
       return editor.open(id, b);
+    }],
+    ["POST", /^\/api\/agents\/(\w+)\/terminal$/, (b, id) => {
+      if (viewer().device) throw new Error("A terminal only opens on the computer mun runs on.");
+      return terminal.open(id);
     }],
     ["POST", /^\/api\/agents\/(\w+)\/undo$/, async (b, id) => {
       const r = agents.get(id);
