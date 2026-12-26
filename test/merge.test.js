@@ -509,6 +509,38 @@ test("two agents on the same lines are named early, once", async () => {
   assert.deepEqual(await said(), [`${bo.name} and ${s.a.name} are changing the same lines in a.txt. The one you merge second will have conflicts to fix.`]);
 });
 
+test("several branches go in one after another, and it stops at the one that breaks the test", async () => {
+  const s = await setup(code, { "ada.txt": "ada\n" }, { "me.txt": "me\n" });
+  const project = (await api("POST", "/api/projects", { name: "Line" })).id;
+  await api("PATCH", `/api/agents/${s.id}`, { project });
+  const more = [];
+  for (const [name, files] of [["Good", { "good.txt": "g\n" }], ["Bad", { "price.js": code["price.js"].replace("n * 2", "n * 3") }], ["Last", { "last.txt": "l\n" }]]) {
+    const a = await api("POST", "/api/agents", { keyId: key.id, name: `${name} ${++n}`, model: "claude-test", repo: s.repo, project });
+    put(a.folder, files);
+    sh(a.folder, "add", "-A");
+    sh(a.folder, "commit", "-qm", name);
+    more.push(a);
+  }
+  const { branches } = await api("GET", `/api/projects/${project}/branches`);
+  assert.deepEqual(branches.map((b) => [b.name, b.ahead, b.clash, b.hint]), [s.a, ...more].map((a) => [a.name, 1, false, "npm test"]));
+  const l = () => api("GET", "/api/state").then((x) => x.lines.find((l) => l.project === project));
+  const over = () => until(async () => ((x) => !x.on && x)(await l()));
+  assert.equal((await api("POST", `/api/projects/${project}/branches`, { branches: branches.map(({ id, spot }) => ({ id, spot })), command: "node check.js" })).error, undefined);
+  const got = await over();
+  assert.deepEqual(got.list.map((x) => x.state), ["done", "done", "stuck", "waits"]);
+  assert.match(got.why, /fails on .* without the merge too/);
+  assert.deepEqual(["ada.txt", "good.txt", "last.txt"].map((f) => fs.existsSync(path.join(s.repo, f))), [true, true, false]);
+  assert.equal(execFileSync(process.execPath, ["check.js"], { cwd: s.repo, encoding: "utf8" }), "old\n");
+  await post(got.list[2].merge, "drop");
+  put(more[1].folder, { "price.js": code["price.js"].replace("old", "new") });
+  sh(more[1].folder, "commit", "-qam", "fixed");
+  await api("POST", `/api/projects/${project}/branches/more`);
+  assert.deepEqual((await over()).list.map((x) => x.state), ["done", "done", "done", "done"]);
+  assert.equal(execFileSync(process.execPath, ["check.js"], { cwd: s.repo, encoding: "utf8" }), "new\n");
+  await api("POST", `/api/projects/${project}/branches/stop`);
+  assert.equal(await l(), undefined);
+});
+
 test("mun puts two changes together itself when they touch other words, and never makes up a version", async () => {
   const { fit, doubt } = await import("../src/merge/parts.js");
   const both = (start, mine, theirs) => fit({ start, mine, theirs });

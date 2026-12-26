@@ -28,6 +28,7 @@ import * as debate from "./debate.js";
 import * as race from "./race.js";
 import * as fix from "./merge/fix.js";
 import { clashes } from "./merge/near.js";
+import * as line from "./merge/line.js";
 import * as jobs from "./jobs.js";
 import * as left from "./left.js";
 import * as scores from "./scores.js";
@@ -250,6 +251,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       debates: debate.all(),
       races: race.all(),
       merges: fix.list(),
+      lines: line.list(),
       goals: goal.all(),
       ...rules.view(),
     })],
@@ -533,6 +535,10 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["POST", /^\/api\/merges\/(\w+)\/stop$/, (b, id) => fix.stop(id)],
     ["POST", /^\/api\/merges\/(\w+)\/keep$/, (b, id) => fix.keep(id)],
     ["POST", /^\/api\/merges\/(\w+)\/drop$/, (b, id) => fix.drop(id)],
+    ["GET", /^\/api\/projects\/(\w+)\/branches$/, (b, id) => line.ready(id)],
+    ["POST", /^\/api\/projects\/(\w+)\/branches$/, (b, id) => line.begin({ ...b, project: id })],
+    ["POST", /^\/api\/projects\/(\w+)\/branches\/more$/, (b, id) => line.more(id)],
+    ["POST", /^\/api\/projects\/(\w+)\/branches\/stop$/, (b, id) => line.stop(id)],
     ["POST", /^\/api\/agents\/(\w+)\/pr$/, (b, id) => agents.lookPr(id, b.into, b.spot)],
     ["POST", /^\/api\/agents\/(\w+)\/switch$/, async (b, id) => {
       const key = store.getKey(b.keyId);
