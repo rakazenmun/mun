@@ -69,6 +69,7 @@ function faults() {
       if (next !== node && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - b.top > 3) tell(`text on "${other.textContent.trim().slice(0, 30)}"`, el);
     }
   });
+  for (const el of root.querySelectorAll("*")) if (/auto|scroll/.test(css(el).overflowX) && el.scrollWidth > el.clientWidth + 1 && seen(el) && !el.matches("pre, textarea, .diff, table, #main")) tell("scrolls sideways", el);
   const main = doc.getElementById("main");
   if (main && main.scrollWidth > main.clientWidth + 1) out.add(`the page scrolls sideways by ${main.scrollWidth - main.clientWidth}px`);
   for (const el of root.querySelectorAll("button, a[href], input:not([type=hidden]), select, textarea")) {
