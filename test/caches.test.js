@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 
 const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-caches-")));
 process.env.MUN_HOME = path.join(top, "home");
+process.env.RUSTUP_HOME = path.join(top, "no-rust");
 const { runTool } = await import("../src/tools.js");
 const { caches, cacheOf, inBox } = await import("../src/caches.js");
 const { clear } = await import("../src/copies.js");

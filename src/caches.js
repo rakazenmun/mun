@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { agentDir } from "./store.js";
 
@@ -31,6 +32,11 @@ export function caches(dir, folder) {
     NUGET_PACKAGES: at("nuget"),
     DOTNET_CLI_HOME: at("dotnet"),
   };
+}
+
+export function rust() {
+  const dir = process.env.RUSTUP_HOME || path.join(os.homedir(), ".rustup");
+  return fs.existsSync(dir) ? { RUSTUP_HOME: dir, RUSTUP_AUTO_INSTALL: "0" } : {};
 }
 
 const BOX = "/tmp/mun-cache";

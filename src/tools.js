@@ -11,7 +11,7 @@ import { within, under, mine, home, addUpload, load, save } from "./store.js";
 import { keeper } from "./output.js";
 import { gitty } from "./copies.js";
 import { swept } from "./git.js";
-import { cacheOf, caches } from "./caches.js";
+import { cacheOf, caches, rust } from "./caches.js";
 import { whole, bytes as all } from "./providers/most.js";
 import { into, far, items as itemsIn } from "./into.js";
 import { viewPage } from "./page/tool.js";
@@ -587,7 +587,7 @@ export const paths = new Map();
 
 export function run(command, cwd, signal, full, id, most = LONGEST, by = id) {
   return new Promise((done) => {
-    let env = { ...(by && caches(cacheOf(by), cwd)), PATH: paths.get(by) || process.env.PATH, HOME: cwd, LANG: process.env.LANG || "en_US.UTF-8", TERM: "dumb" };
+    let env = { ...(by && { ...caches(cacheOf(by), cwd), ...rust() }), PATH: paths.get(by) || process.env.PATH, HOME: cwd, LANG: process.env.LANG || "en_US.UTF-8", TERM: "dumb" };
     // windows powershell takes about 20s to start without psmodulepath
     if (process.platform === "win32") Object.assign(env, { SystemRoot: process.env.SystemRoot, COMSPEC: process.env.COMSPEC, PSModulePath: process.env.PSModulePath });
     if (full) env = { ...process.env, TERM: "dumb" };
