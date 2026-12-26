@@ -199,7 +199,7 @@ export async function look(agent, into, said = "") {
   const commits = await commitsIn(dir, sha, from);
   const start = await git(dir, ["merge-base", from, sha]);
   const files = await changes(dir, start, sha);
-  if (await carries(dir, sha, from)) throw new Error(`A commit on ${branch} has a value from your .env or another hidden file in it, so mun won't send it to GitHub. Take it out of the commits first.`);
+  if (await carries(dir, sha, from)) throw new Error(`A commit on ${branch} has a value from your .env or another hidden file in it, so mun won't send it to ${name}. Take it out of the commits first.`);
   const { touched, past, older } = await inside(dir, sha, from, files);
   const runs = [...new Set([...files.map((f) => f.path), ...touched])].filter((f) => host.ci.test(f));
   const mine = await run("git", ["-C", repo, "rev-parse", "--verify", `refs/heads/${base}`]).then((r) => r.stdout.trim(), () => from);
@@ -276,13 +276,13 @@ export async function both(p, f) {
 export async function send(agent, { id, title, text }) {
   const p = looks.get(agent.id);
   if (p?.id !== id || !p.own || p.spot !== agent.spot) throw new Error(lost);
-  title = String(title || "").trim();
+  title = clean(title).trim();
   if (!p.pr && !title) throw new Error("Give it a title.");
   looks.delete(agent.id);
   const { server } = p.who;
   try {
     await git(p.dir, ["push", "-q", "--no-follow-tags", "--no-signed", "--recurse-submodules=no", `${place(server)}/${p.own.name}.git`, `${p.sha}:refs/heads/${p.branch}`], { who: p.who });
-    const number = p.pr || (await create(p, title, String(text || "").trim()));
+    const number = p.pr || (await create(p, title, clean(text).trim()));
     clear(p.dir);
     return { number, repo: p.to.name, ...(server.kind !== "github" && { host: server.url }), url: hosts.host(server).link(server, p.to.name, number), sha: p.sha };
   } catch (err) {

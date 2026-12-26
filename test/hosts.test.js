@@ -281,6 +281,35 @@ test("a public GitLab issue opens without a token, and says the comments are mis
 
 const talk = (id, who, text, more = {}) => ({ id: `d${id}`, individual_note: false, notes: [{ id, type: null, body: text, author: { id: who === "me" ? 1 : who === "ann" ? 41 : 42, username: who }, created_at: `2026-12-20T10:00:0${id}Z`, system: false, resolvable: false, ...more }] });
 
+for (const k of Object.values(kinds)) test(`${k.kind}: a value from a copied .env stays out of the ${k.word}`, async () => {
+  const value = `v9Kd2mQx7Rt${k.kind}4bNc`;
+  const r = await repo(k);
+  fs.writeFileSync(path.join(r.dir, ".gitignore"), ".env\n");
+  sh(r.dir, "add", "-A");
+  sh(r.dir, "commit", "-qm", "ignore");
+  sh(r.dir, "push", "-q", k.it.dir(r.name), "main");
+  fs.writeFileSync(path.join(r.dir, ".env"), `API_KEY=${value}\n`);
+  await api("POST", "/api/ready", { folder: r.dir });
+  const bot = `Bot ${++n}`;
+  const a = await api("POST", "/api/agents", { keyId: key.id, name: bot, model: "claude-test", repo: r.dir, branch: "fix/keys", ready: [{ folder: r.dir, files: [".env"], setup: "" }] });
+  mock.queue.by[bot] = [[{ tool: "write_file", input: { path: "conf.js", content: `key = "${value}"` } }, { tool: "edit_file", input: { path: "a.txt", old: "two", new: "2" } }], [{ text: "ok" }]];
+  await api("POST", "/api/chat", { to: bot, text: "go" });
+  await until(async () => !mock.queue.by[bot].length && (await api("GET", `/api/agents/${a.id}`)).agent.status === "idle");
+  const p = await api("POST", `/api/agents/${a.id}/pr`, {});
+  assert.deepEqual(p.files.map((f) => f.path), ["a.txt"]);
+  const done = await api("POST", `/api/agents/${a.id}/pr/send`, { id: p.id, title: `use ${value}`, text: `It is ${value}.` });
+  assert.equal(done.repo, r.name);
+  const made = JSON.stringify(k.it.pulls.at(-1));
+  assert.deepEqual([made.includes("[key hidden]"), made.includes(value)], [true, false]);
+  assert.equal(sh(k.it.dir(r.name), "log", "-p", "--all").includes(value), false);
+  fs.writeFileSync(path.join(a.folder, "conf.js"), value);
+  sh(a.folder, "add", "-f", "conf.js");
+  sh(a.folder, "commit", "-qm", "by hand");
+  const no = await api("POST", `/api/agents/${a.id}/pr`, {});
+  assert.match(no.error, new RegExp(`won't send it to ${p.site.name}`));
+  assert.equal(sh(k.it.dir(r.name), "log", "-p", "--all").includes(value), false);
+});
+
 test("one agent with repos on two services opens each request on its own", async () => {
   const [lab, tea] = [await repo(kinds.gitlab), await repo(kinds.gitea)];
   const bot = `Bot ${++n}`;
