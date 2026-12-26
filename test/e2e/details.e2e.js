@@ -147,11 +147,16 @@ test("an alert from another project opens that project", async () => {
   const { id } = await call("POST", "/api/projects", { name: "Second" });
   const state = await call("GET", "/api/state");
   assert.equal(state.project, id);
-  await call("POST", "/api/chat", { to: "Ada", text: "hello", project: "main" });
-  await until(() => app.evaluate(() => globalThis.notes.some((n) => n.title === "Ada")));
-  await app.evaluate(() => globalThis.notes.find((n) => n.title === "Ada").emit("click"));
-  await page.locator("#room .msg", { hasText: "Ada" }).first().waitFor();
   assert.equal(await page.locator("#side-project").innerText(), "Main");
+  await call("POST", "/api/agents", { name: "Di", keyId: "test", model: "mun-test", project: id });
+  for (const [to, project, name] of [["Di", id, "Second"], ["Ada", "main", "Main"]]) {
+    await call("POST", "/api/chat", { to, text: "hello", project });
+    await until(() => app.evaluate((_, to) => globalThis.notes.some((n) => n.title === to), to));
+    await app.evaluate((_, to) => globalThis.notes.find((n) => n.title === to).emit("click"), to);
+    await page.locator("#side-project", { hasText: name }).waitFor();
+    await page.locator("#room .msg", { hasText: to }).first().waitFor();
+    assert.equal((await call("GET", "/api/state")).project, project);
+  }
 });
 
 test("a shared run is named after today's date here", async () => {

@@ -9,7 +9,7 @@ export function alerts(show) {
     if (store.settings().alerts === false || !Notification.isSupported() || show.focused()) return;
     const n = new Notification({ title, body, silent: store.settings().sound === "off" || (!!rings && show.up()) });
     n.on("click", () => {
-      if (store.getProject(project) && project !== store.current()) {
+      if (store.getProject(project)) {
         store.setSettings({ project });
         send({ op: "projects", projects: store.listProjects(), project, by: "app" });
       }
