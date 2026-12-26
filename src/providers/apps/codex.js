@@ -246,7 +246,7 @@ async function open(id, args) {
 }
 
 // one answer
-async function ask(id, { model, system, text, schema, think = "low" }) {
+async function ask(id, { model, system, text, schema, think = "low", signal }) {
   const s = new Codex(id, { agent: { id: "", folder: clis.place() }, model, system, tools: [], think });
   s.link = await connect(id);
   const got = await begin(s.link, { model, system, tools: [] });
@@ -257,7 +257,7 @@ async function ask(id, { model, system, text, schema, think = "low" }) {
     s.active = true;
     const { turn } = await s.link.call("turn/start", { threadId: s.thread, input: s.input(text, []), effort: think, ...(schema && { outputSchema: schema }) });
     s.turn = turn.id;
-    const out = await s.next();
+    const out = await s.next(null, signal);
     return { text: out.text, usage: { ...out.usage, [clis.plan(id) ? "like" : "as"]: { provider: "openai", model: got.model || model } } };
   } finally {
     s.end();

@@ -368,6 +368,18 @@ test("a codex without isolated tools is refused, and so is one that uses its own
   closeAll();
 });
 
+test("Stop ends a check that codex is still writing", async () => {
+  const { id } = await api("POST", "/api/agents", { keyId: "codex", name: "Ives", model: "default", check: { keyId: "codex", model: "gpt-6.2-sol" } });
+  fake.set("codex", [[{ tool: "write_file", input: { path: "a.txt", content: "1" } }], [{ text: "Done." }], [{ hang: true }]]);
+  fake.wipe("codex");
+  await say("Ives", "Write a.txt");
+  await until(() => heard("codex").some((t) => t.includes("a.txt (new file)")));
+  await api("POST", `/api/agents/${id}/stop`);
+  await until(() => fake.log("codex").some((x) => x.interrupt));
+  const row = await until(async () => (await open(id)).events.find((e) => e.name === "check" && e.status !== "running"));
+  assert.equal(row.status, "stopped");
+});
+
 test("the router can use either app", async () => {
   const { provider } = await import("../src/providers/index.js");
   fake.set("claude", [[{ text: '{"Ada":{"step_in":true}}' }]]);
