@@ -492,7 +492,7 @@ async function wake(r) {
             r.fail = null;
             if (!quietly.has(call.name)) since = true;
             const no = tool.status === "denied";
-            Object.assign(tool, { status: no ? "denied" : "done", label: out.label ?? tool.label, note: out.note || "", ...(out.change && { change: out.change }), output: no ? because(clean(out.output), tool.why) : clean(env.hide(out.output)) });
+            Object.assign(tool, { status: no ? "denied" : "done", label: out.label ?? tool.label, note: out.note || "", ...(out.change && { change: out.change }), ...((out.wide || call.name === "make_agent" || call.name.startsWith("mcp_") || plugins.has(call.name)) && { wide: true }), output: no ? because(clean(out.output), tool.why) : clean(env.hide(out.output)) });
             results.push({ id: call.id, name: call.name, output: no ? denied(out.output, tool.why) : out.output });
             if (help) {
               aid.saw(help, call, out, no);

@@ -52,6 +52,7 @@ import * as devices from "./devices.js";
 import * as prep from "./ready.js";
 import * as push from "./push.js";
 import * as once from "./once.js";
+import * as catchup from "./catchup.js";
 import * as comments from "./comments.js";
 import * as issue from "./issue.js";
 import * as follow from "./follow.js";
@@ -233,6 +234,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       demo: demo.info(),
       python: demo.python(),
       sudden: sudden(),
+      catchup: catchup.view(),
       clis: clis.list(),
       left: left.view(),
       box: box.info(),
@@ -248,7 +250,10 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["GET", /^\/api\/once\/([\w-]+)$/, async (b, id) => ({ done: await once.landed(id) })],
     ["POST", /^\/api\/push$/, (b) => (push.add(viewer().device, b, viewer().origin), {})],
     ["DELETE", /^\/api\/push$/, () => (push.remove(viewer().device), {})],
-    ["POST", /^\/api\/here$/, () => (push.seen(), {})],
+    ["POST", /^\/api\/here$/, () => (push.seen(), { catchup: catchup.here() })],
+    ["POST", /^\/api\/catchup\/seen$/, () => (catchup.seen(), {})],
+    ["POST", /^\/api\/catchup\/close$/, () => (catchup.close(), {})],
+    ["POST", /^\/api\/news$/, () => catchup.news()],
     ["POST", /^\/api\/alive$/, () => (send({ op: "alive" }), {})],
     ["POST", /^\/api\/folders$/, (b) => ({ folders: hints(b.at) })],
     ["POST", /^\/api\/oops$/, ({ name, message, stack }) => (oops("Page", { name, message, stack }), {})],

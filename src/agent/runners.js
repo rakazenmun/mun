@@ -5,6 +5,7 @@ import { send } from "../bus.js";
 import * as box from "../box.js";
 import { append, keep, safe, slim } from "./disk.js";
 import { roots } from "../roots.js";
+import { ended } from "../ends.js";
 
 export const MAX_HOP = 10;
 
@@ -69,7 +70,7 @@ function saveRest(r) {
 // news
 export function summary(r) {
   const key = store.getKey(r.data.keyId);
-  return { ...r.data, ...(r.data.more?.length && { repos: roots(r.data) }), lead: lead(pid(r)) === r, paused: !!r.paused, provider: key?.provider, keyLabel: key?.label, free: !!key?.free, status: r.status, line: !!r.line, held: box.holding(r.data.id), last: r.last, since: r.since || 0, now: r.now || null, fail: r.fail || null, queued: r.inbox.length, until: r.until || 0, spent: r.spend.total };
+  return { ...r.data, ...(r.data.more?.length && { repos: roots(r.data) }), lead: lead(pid(r)) === r, paused: !!r.paused, provider: key?.provider, keyLabel: key?.label, free: !!key?.free, status: r.status, line: !!r.line, held: box.holding(r.data.id), last: r.last, since: r.since || 0, ended: ended(r), now: r.now || null, fail: r.fail || null, queued: r.inbox.length, until: r.until || 0, spent: r.spend.total };
 }
 
 export function sendAll() {
@@ -107,6 +108,7 @@ export function addEvent(r, ev, open = false) {
   if (old?.output?.length > 4000 && !["running", "waiting"].includes(old.status)) old.output = old.output.slice(0, 4000) + "…";
   if (!open) persist(r, ev);
   send({ op: "event", event: ev });
+  if (ev.type === "goal") send({ op: "ended", agentId: ev.agentId, ended: ended(r) });
   return ev;
 }
 

@@ -294,7 +294,7 @@ export async function watch(agent) {
     add(id, { tool: "run_command", label, from, files, over: old.over || now.over, ...(grown.length && { big: grown.map((f) => f.show) }) });
     await settle(id);
     fs.rmSync(half(id), { force: true });
-    return files;
+    return Object.assign(files, { wide: old.over || now.over });
   };
 }
 
@@ -371,6 +371,9 @@ function joined(id, at, end = Infinity) {
   }
   return [...found.values()].filter((f) => (f.before !== f.after || (f.now && (f.mode ^ f.now) & 0o777)) && f.before !== "dir" && f.after !== "dir");
 }
+
+export const wrote = (id, at) => list(id).some((c) => c.at >= at && !["back", "part"].includes(c.tool));
+export const touched = (id, at, end) => joined(id, at, end).map((f) => f.show);
 
 export function rows(id, at, near, end) {
   return joined(id, at, end).map((f) => {

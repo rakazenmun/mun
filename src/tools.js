@@ -1266,7 +1266,7 @@ export async function runTool(agent, name, input, ctx) {
       command = ctx.edited ?? command;
     }
     const inBox = boxed && !early && !quick;
-    const done = quick ? () => {} : await watch(agent);
+    const done = quick ? () => [] : await watch(agent);
     const over = quick ? () => {} : seen.job(agent);
     const label = repo ? `${repo}: ${command}` : command;
     let output;
@@ -1279,7 +1279,7 @@ export async function runTool(agent, name, input, ctx) {
     }
     const head = inBox ? "[box]" : `[host${early ? ", the box is still setting up" : ""}]`;
     const changed = command === input.command ? "" : `[The user changed your command, so this ran instead: ${command}]\n`;
-    return { output: `${head}\n${changed}${output}`, label, note: output.split("\n")[0], files: !quick };
+    return { output: `${head}\n${changed}${output}`, label, note: output.split("\n")[0], files: !quick, wide: files.wide };
   }
 
   if (name === "open_url") {
