@@ -125,7 +125,7 @@ function mistake({ id, resets }, e = {}) {
     return err;
   }
   if (kind === "usageLimitExceeded" && resets > Date.now()) return Object.assign(clis.trouble(id, "limit"), { until: resets });
-  if (kind === "usageLimitExceeded") return clis.trouble(id, "limit", e.message);
+  if (/^(usage|rate|\w+Spend)LimitExceeded$/.test(kind)) return clis.trouble(id, "limit", e.message);
   return clis.trouble(id, "failed", `Codex stopped. ${e.message || ""}`.trim());
 }
 
