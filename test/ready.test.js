@@ -401,6 +401,15 @@ test("a git file a setup plants in a race copy is gone before mun uses git there
   }
 });
 
+test("other line endings in the agent's copy don't make mun ask again, and a new line does", async () => {
+  const repo = repoOf({ "setup.js": "console.log(1)\nconsole.log(2)\n" });
+  const before = await ready.print(repo, "node setup.js");
+  fs.writeFileSync(path.join(repo, "setup.js"), "console.log(1)\r\nconsole.log(2)\r\n");
+  assert.equal(await ready.print(repo, "node setup.js"), before);
+  fs.writeFileSync(path.join(repo, "setup.js"), "console.log(1)\r\nconsole.log(3)\r\n");
+  assert.notEqual(await ready.print(repo, "node setup.js"), before);
+});
+
 test("values are found in each kind of file and plain ones stay readable", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mun-env-"));
   put(dir, {

@@ -49,7 +49,8 @@ export async function print(folder, command) {
   const named = [...new Set(words.map((w) => path.relative(folder, path.resolve(folder, w)).replaceAll("\\", "/")))].filter((w) => w && !w.startsWith("../") && !path.isAbsolute(w) && fs.statSync(path.join(folder, w), { throwIfNoEntry: false })?.isFile());
   // cp .env.example .env names a file that only one of the copies has
   const ours = named.length ? new Set(await out(folder, "ls-files", "-z", "--", ...named.map((w) => `:(literal)${w}`))) : new Set();
-  const used = named.filter((w) => ours.has(w)).sort().map((w) => [w, crypto.createHash("sha256").update(fs.readFileSync(path.join(folder, w))).digest("hex")]);
+  // git on windows can give the copy other line endings
+  const used = named.filter((w) => ours.has(w)).sort().map((w) => [w, crypto.createHash("sha256").update(fs.readFileSync(path.join(folder, w), "latin1").replaceAll("\r\n", "\n")).digest("hex")]);
   return JSON.stringify([command, runs(folder, command), used]);
 }
 
