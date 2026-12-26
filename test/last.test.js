@@ -10,7 +10,7 @@ process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
 const said = { type: "msg", dir: "out", from: "Ada", to: "user", text: "Done.", files: [] };
 const asked = { type: "msg", dir: "in", from: "user", to: "Ada", text: "Hi", files: [] };
 const ran = { type: "tool", name: "run_command", label: "npm test", status: "done", output: "" };
-const chats = { Ada: [asked, said], Bo: [asked, ran], Cy: [said, asked], Di: [asked], Eve: [{ ...said, to: "Bo" }], Fay: [asked, said, { type: "tool", name: "test", label: "npm test", status: "done", try: 1, most: 5, output: "" }] };
+const chats = { Ada: [asked, said], Bo: [asked, ran], Cy: [said, asked], Di: [asked], Eve: [{ ...said, to: "Bo" }], Fay: [asked, said, { type: "tool", name: "test", label: "npm test", status: "done", try: 1, most: 5, output: "" }], Gus: [asked, said, { type: "tool", name: "check", label: "claude-test", status: "done", try: 1, most: 2, output: "" }] };
 const put = (file, text) => {
   fs.mkdirSync(path.dirname(path.join(home, file)), { recursive: true });
   fs.writeFileSync(path.join(home, file), text);
@@ -24,5 +24,5 @@ agents.boot?.();
 
 test("a card still says what its agent did last after mun opens again", () => {
   const last = Object.fromEntries(agents.all().map((a) => [a.name, a.last]));
-  assert.deepEqual(last, { Ada: "message to you", Bo: "run command npm test", Cy: "message to you", Di: "", Eve: "message to Bo", Fay: "message to you" });
+  assert.deepEqual(last, { Ada: "message to you", Bo: "run command npm test", Cy: "message to you", Di: "", Eve: "message to Bo", Fay: "message to you", Gus: "message to you" });
 });
