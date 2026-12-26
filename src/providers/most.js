@@ -3,6 +3,8 @@ const BODY = 32e6;
 
 export const endless = (why = "The reply didn't end") => Object.assign(new Error(why), { code: "endless" });
 
+export const declined = (why) => Object.assign(new Error(why || "The model declined"), { code: "declined", why: why || "" });
+
 export async function bytes(res, why) {
   const parts = [];
   let size = 0;

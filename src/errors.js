@@ -69,6 +69,9 @@ export function disk(err) {
   return "";
 }
 
+const spent = /spend_limit|usage_limit_exceeded|reached your (specified )?(workspace )?API usage limits|spending cap/i;
+const barred = /misalignment_policy|bio_policy|cyber_policy|content_policy|invalid_prompt/;
+
 const clouds = ["anthropic", "openai", "gemini", "chatgpt", "openrouter"];
 const nowhere = /\b(ECONNRESET|EPIPE|ENETDOWN|ENETUNREACH|EHOSTDOWN|EHOSTUNREACH|EADDRNOTAVAIL|ETIMEDOUT|UND_ERR_CONNECT_TIMEOUT)\b/;
 const codes = (err) => [err?.code, err?.cause?.code, err?.cause?.cause?.code].join(" ");
@@ -97,6 +100,7 @@ export function explain(err, key, model) {
 
   if (err.code === "timeout") return out(`${model} sent nothing for ${err.minutes} minutes, so mun stopped waiting.`, `${who} is running but busy or slow. Send the message again, or pick a smaller model.`);
   if (err.code === "endless") return out(`${model}'s reply didn't end, so mun stopped it.`, "Send the message again, or pick another model.");
+  if (err.code === "declined" || barred.test(`${err.code} ${kind}`)) return out(`${model} declined this message.${(err.code === "declined" ? err.why : text) ? ` ${err.code === "declined" ? err.why : text}` : ""}`.slice(0, 400), "It can say no again while this stays in the chat. Clear the chat from the agent's ··· menu, or pick another model.");
   if (disk(err)) return out(disk(err));
   const away = () => ({ ...lost(`Couldn't reach ${who}.`, "Check your internet connection, then send the message again."), away: true });
   if (clouds.includes(key.provider) && nowhere.test(codes(err)) && !/\bterminated\b/i.test(said(err))) return away();
@@ -114,6 +118,14 @@ export function explain(err, key, model) {
   if (err.web && status < 500 && status !== 401 && status !== 403) return out(`${who} sent back a web page, not a model's answer.`, "Check its address. It usually ends in /v1.");
   // openrouter sends 403 for its own rules and key limits too, and its text says which
   if (key.provider === "openrouter" && status === 403) return out(text.split("\n")[0].slice(0, 300));
+  if (spent.test(`${kind} ${e.details?.error_code || ""} ${text}`)) {
+    const back = /regain access on (\d{4}-\d\d-\d\d)/.exec(text)?.[1];
+    return { ...out(`${who} says this key reached its spend limit.`, `Raise the limit on the provider's site, or use another key.${back ? ` It opens again on ${back}.` : ""}`), way: "credit" };
+  }
+  if (/FAILED_PRECONDITION/.test(kind)) return out(text.split("\n")[0].slice(0, 300), "Set up billing on the provider's site, or use another key.");
+  if (clouds.includes(key.provider) && ((status === 403 && !/not valid|leaked|revoked|disabled/i.test(text)) || (status === 401 && /missing scopes|insufficient permissions/i.test(text)))) {
+    return { ...out(`${who} won't let this key do that. ${text.split("\n")[0].slice(0, 300)}`, "Check what the key may do on the provider's site, or use another key."), way: "key" };
+  }
   if (["lmstudio", "custom"].includes(key.provider) && (status === 401 || status === 403)) return out(key.secret ? `${who} didn't accept this API key.` : `${who} needs an API key.`, "Add it again with the right key on the API Keys page, then move the agent to it.");
   if (status === 401 || status === 403 || /authentication|permission_denied|API_KEY_INVALID|invalid.api.key|incorrect api key/i.test(`${kind} ${text}`)) {
     return { ...out(`${who} didn't accept this API key.`, "Check the key on the API Keys page, or add a new one."), way: "key" };
@@ -126,7 +138,7 @@ export function explain(err, key, model) {
     if (key.provider === "ollama") return out(`Ollama doesn't have ${model}.`, `Run \`ollama pull ${model}\`, or pick another model.`);
     return out(`${who} has no model called ${model}.`, "Edit the agent and pick another model.");
   }
-  if (status === 402 || /insufficient_quota|credit balance/i.test(`${kind} ${text}`) || (/billing/i.test(text) && !/RESOURCE_EXHAUSTED/.test(kind))) {
+  if (status === 402 || /insufficient_quota|credit_balance|credit balance|credits are depleted/i.test(`${kind} ${text}`) || (/billing/i.test(text) && !/RESOURCE_EXHAUSTED/.test(kind))) {
     return { ...out(`${who} says this key is out of credit.`, "Add credit on the provider's site, or use another key."), way: "credit" };
   }
   if (status === 429 || /rate_limit|RESOURCE_EXHAUSTED/i.test(kind)) {
