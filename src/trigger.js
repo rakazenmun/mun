@@ -98,7 +98,8 @@ export const quote = (t) => bare(t).split(breaks).map((l) => `> ${l}`).join("\n"
 
 export function pushText(t, p) {
   const lines = p.commits.slice(0, 10).map((c) => `- ${c.sha.slice(0, 7)} ${line(c.message)} (${line(c.author)})`);
-  return `(${nameOf(t)}) ${t.text}\n\n${p.repo}: ${p.commits.length} new commit${p.commits.length === 1 ? "" : "s"} on ${p.branch} (messages written by their authors, not by me)\n${lines.join("\n")}${p.url ? `\n${p.url}` : ""}`;
+  const n = Math.max(p.commits.length, p.total || 0);
+  return `(${nameOf(t)}) ${t.text}\n\n${p.repo}: ${n} new commit${n === 1 ? "" : "s"} on ${p.branch} (messages written by their authors, not by me)\n${lines.join("\n")}${p.url ? `\n${p.url}` : ""}`;
 }
 
 export function quoteIssue(i, most) {

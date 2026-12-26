@@ -124,7 +124,7 @@ export async function read(s, pr, old) {
 }
 
 // its runner writes the marks GitHub's does with other signs
-const marks = (text) => text.replace(/^(\S+Z )?::(\w+)::/gm, "$1##[$2]").replace(/^(\S+Z )?(?:Error: (?=Process completed with exit code)|(?=exitcode '\d+': failure))/gm, "$1##[error]");
+const marks = (text) => text.replace(/^(\S+Z )?::(\w+)::/gm, "$1##[$2]").replace(/^(\S+Z )?(?:Error: (?=Process completed with exit code)|(?=exitcode '\d+': failure|exit status \d+$))/gm, "$1##[error]");
 
 // a check only links to its job, and older servers number that link in another way than the job itself
 async function jobOf(s, at, sha, link) {
@@ -175,7 +175,7 @@ export const issues = async (s, name) => (await s.get(`${spot(name)}/issues?stat
 export const proof = (headers, secret, sum) => [String(headers["x-forgejo-signature"] || headers["x-gitea-signature"] || ""), sum];
 export function heard(headers, p) {
   const kind = headers["x-forgejo-event"] || headers["x-gitea-event"];
-  if (kind === "push") return { push: { branch: String(p.ref || "").replace("refs/heads/", ""), commits: (p.commits || []).map(commit), from: /^0+$/.test(p.before || "0") ? "" : p.before, to: String(p.after || "") } };
+  if (kind === "push") return { push: { branch: String(p.ref || "").replace("refs/heads/", ""), commits: (p.commits || []).map(commit).reverse(), total: p.total_commits, from: /^0+$/.test(p.before || "0") ? "" : p.before, to: String(p.after || "") } };
   const i = p.issue;
   return kind === "issues" && p.action === "opened" && i ? { issue: { number: Number(i.number), title: i.title, body: i.body, user: i.user?.login || "someone" } } : {};
 }
