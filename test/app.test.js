@@ -135,9 +135,15 @@ test("agents talk to each other without looping forever", async () => {
     mock.queue.anthropic.push([{ tool: "send_message", input: { to: i % 2 ? "Coder" : "Tester", text: `ping ${i}` } }]);
   }
   await api("POST", "/api/chat", { to: "everyone", text: "talk" });
-  await new Promise((r) => setTimeout(r, 1200));
-  const state = (await api("GET", "/api/state")).body;
-  assert.ok(state.agents.every((a) => a.status === "idle"));
+  let state;
+  let said = -1;
+  await until(async () => {
+    const was = said;
+    state = (await api("GET", "/api/state")).body;
+    said = state.chat.length;
+    await new Promise((r) => setTimeout(r, 300));
+    return said === was && said > 1 && state.agents.every((a) => a.status === "idle");
+  });
   const hops = state.chat.filter((m) => m.from !== "user").map((m) => m.hop);
   assert.ok(Math.max(...hops) <= 11);
 });

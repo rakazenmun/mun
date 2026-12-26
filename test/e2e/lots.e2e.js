@@ -20,6 +20,7 @@ const put = (file, data) => fs.writeFileSync(path.join(home, file), JSON.stringi
 fs.mkdirSync(home);
 fs.mkdirSync(work);
 fs.writeFileSync(path.join(work, "a.txt"), "a");
+put("settings.json", { walls: false });
 put("keys.json", [{ id: "k1", provider: "anthropic", label: "one", secret: "sk-ant-first-key-1", added: at }]);
 put("agents.json", names.map((name, i) => {
   const folder = path.join(top, name);
