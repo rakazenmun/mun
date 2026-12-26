@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { args, cwd, exe, launch } from "./launch.js";
+import { args, cwd, exe, launch, own } from "./launch.js";
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-report-"));
 const shots = process.env.MUN_E2E_SHOTS;
@@ -187,7 +187,7 @@ test("opening mun again while it's open changes nothing", async () => {
   const races = JSON.stringify([{ id: "r1", status: "copying", lanes: [] }]);
   fs.writeFileSync(file, races);
   const env = { ...process.env, MUN_HOME: home, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" };
-  const two = spawnSync(app.process().spawnfile, args, { cwd, env, timeout: 20000 });
+  const two = spawnSync(app.process().spawnfile, [...args, own(env)], { cwd, env, timeout: 20000 });
   assert.equal(two.status, 0);
   assert.equal(fs.readFileSync(file, "utf8"), races);
   fs.rmSync(file);

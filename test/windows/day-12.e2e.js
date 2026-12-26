@@ -7,6 +7,7 @@ import http from "node:http";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { _electron } from "playwright-core";
+import { own, watched } from "../e2e/launch.js";
 import { mockServer } from "../mock.js";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -112,11 +113,11 @@ test.before(async () => {
   mock = await mockServer();
   tg = await fakeTelegram();
   const exe = process.env.MUN_APP;
-  app = await _electron.launch({
-    ...(exe ? { executablePath: exe, args: [] } : { cwd: root, args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])] }),
+  app = watched(await _electron.launch({
+    ...(exe ? { executablePath: exe, args: [own({ MUN_HOME: home })] } : { cwd: root, args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : []), own({ MUN_HOME: home })] }),
     env: { ...process.env, MUN_HOME: home, MUN_CHATGPT_AUTH: mock.url, MUN_CHATGPT_URL: mock.url + "/cg", MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9", MUN_TELEGRAM_API: `http://127.0.0.1:${tg.address().port}/tg`, MUN_BRIDGE_WAIT: "0" },
     timeout: 60000,
-  });
+  }), home);
   page = await app.firstWindow();
   page.setDefaultTimeout(15000);
   page.on("pageerror", (e) => errors.push(e.message));
@@ -127,7 +128,6 @@ test.before(async () => {
 test.afterEach(async (t) => {
   if (t.passed || !page) return;
   await snap(`failed-${t.name.replace(/\W+/g, "-")}`);
-  console.log(`page when "${t.name}" failed:\n${(await page.locator("body").innerText().catch(() => "")).slice(0, 3000)}`);
 });
 
 test.after(async () => {

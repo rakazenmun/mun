@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron } from "playwright-core";
+import { own, watched } from "../e2e/launch.js";
 import { mockServer } from "../mock.js";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -68,11 +69,11 @@ async function newAgent(name, role, lead) {
 test.before(async () => {
   mock = await mockServer();
   const exe = process.env.MUN_APP;
-  app = await _electron.launch({
-    ...(exe ? { executablePath: exe, args: [] } : { cwd: root, args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])] }),
+  app = watched(await _electron.launch({
+    ...(exe ? { executablePath: exe, args: [own({ MUN_HOME: home })] } : { cwd: root, args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : []), own({ MUN_HOME: home })] }),
     env: { ...process.env, MUN_HOME: home, MUN_CHATGPT_AUTH: mock.url, MUN_CHATGPT_URL: mock.url + "/cg", MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" },
     timeout: 60000,
-  });
+  }), home);
   page = await app.firstWindow();
   page.setDefaultTimeout(15000);
   page.on("pageerror", (e) => errors.push(e.message));

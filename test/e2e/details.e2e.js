@@ -3,11 +3,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { _electron } from "playwright-core";
 import { mockServer } from "../mock.js";
+import { launch } from "./launch.js";
 
-const root = fileURLToPath(new URL("../..", import.meta.url));
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-details-"));
 const mock = await mockServer();
 const errors = [];
@@ -32,11 +30,8 @@ async function until(fn, ms = 10000) {
 }
 
 test.before(async () => {
-  app = await _electron.launch({
-    cwd: root,
-    args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
+  app = await launch({
     env: { ...process.env, MUN_HOME: home, MUN_TEST_MODEL: "1", MUN_ANTHROPIC_URL: mock.url, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9", TZ: "Pacific/Kiritimati" },
-    timeout: 60000,
   });
   page = await app.firstWindow();
   page.setDefaultTimeout(10000);
@@ -251,6 +246,33 @@ test("the dashboard shows a message that went to every agent", async () => {
   await page.locator("#dash-chat .msg", { hasText: "Say hi, all of you" }).waitFor();
   assert.equal(await page.locator("#dash-chat .cmp").count(), 1);
   await until(async () => (await call("GET", "/api/state")).agents.every((a) => a.status === "idle"));
+});
+
+test("a debate, a race and the chat that are open take in an agent made somewhere else", async () => {
+  for (const p of ["debate", "race"]) {
+    await go(`#/${p}`);
+    await page.locator(`form[data-form="${p}"]`).waitFor();
+    await page.evaluate(async () => {
+      const [{ app }, { render }] = await Promise.all([import("/state.js"), import("/draw.js")]);
+      app.agents = app.agents.slice(0, 1);
+      render();
+    });
+    await page.locator("h2", { hasText: "Add two agents first" }).waitFor();
+    const { agents } = await call("GET", "/api/state");
+    await call("PATCH", `/api/agents/${agents[1].id}`, { role: p });
+    await page.locator(`form[data-form="${p}"]`).waitFor();
+  }
+  await go("#/chat");
+  const to = page.locator('form[data-form="post"] select[name="to"]');
+  await to.selectOption("Ada");
+  const { id } = await call("POST", "/api/agents", { name: "Late", keyId: "test", model: "mun-test" });
+  await to.locator("option", { hasText: "Late" }).waitFor({ state: "attached" });
+  assert.equal(await to.inputValue(), "Ada");
+  await to.selectOption("Late");
+  await call("DELETE", `/api/agents/${id}`);
+  await to.locator("option", { hasText: "Late" }).waitFor({ state: "detached" });
+  assert.equal(await to.inputValue(), "everyone");
+  assert.equal(await page.locator('form[data-form="post"] .to span').innerText(), "Everyone");
 });
 
 test("leaving fullscreen waits for a slow Mac's window", { skip: process.platform !== "darwin" && "only a Mac takes that long" }, async () => {

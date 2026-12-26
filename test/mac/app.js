@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron } from "playwright-core";
+import { own, watched } from "../e2e/launch.js";
 import { mockServer } from "../mock.js";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -31,12 +32,12 @@ export const say = (to, text) => call("send_message", { to, text });
 export async function open(tag, env = {}) {
   const home = fs.mkdtempSync(path.join(process.platform === "darwin" ? os.homedir() : os.tmpdir(), `.mun-${tag}-`));
   const mock = await mockServer();
-  const app = await _electron.launch({
+  const app = watched(await _electron.launch({
     cwd: root,
-    args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
+    args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : []), own({ MUN_HOME: home })],
     env: { ...process.env, MUN_HOME: home, MUN_CHATGPT_AUTH: mock.url, MUN_CHATGPT_URL: mock.url + "/cg", MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9", ...env },
     timeout: 60000,
-  });
+  }), home);
   const page = await app.firstWindow();
   page.setDefaultTimeout(15000);
   const errors = [];
