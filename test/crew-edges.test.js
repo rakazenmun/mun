@@ -12,6 +12,7 @@ const { helperTool, taskTool } = await import("../src/agent/tools.js");
 const { memoryTool } = await import("../src/agent/memory.js");
 const { hasBoard } = await import("../src/agent/tasks.js");
 const { take, trail } = await import("../src/agent/inbox.js");
+const { saveHistory } = await import("../src/agent/runners.js");
 const { MAX_TALK } = await import("../src/agent/router.js");
 
 let n = 0;
@@ -94,6 +95,7 @@ test("each agent hears who else is here, who leads and what they do", async () =
   tell({ from: "user", to: "Solo", text: "hi" });
   assert.match(await read(one), /^\[agents\] There are no other agents right now\./);
   assert.deepEqual(one.inbox, []);
+  saveHistory(one);
   assert.ok(!fs.existsSync(path.join(one.dir, "inbox.json")));
 });
 
@@ -197,4 +199,31 @@ test("only the lead makes helpers, once you say yes, and never more than eight a
   const sent = store.chatLog().findLast((m) => m.to === "Dot");
   assert.deepEqual([sent.from, sent.text, sent.hop], ["Ada", "say hi", 1]);
   await assert.rejects(make(ada, { ...job, name: "Eli" }), /already has 8 agents/);
+});
+
+const { make: reopen } = await import("../src/agent/start.js");
+
+test("a message is kept in the inbox until the chat that has it is saved, and then it's told once", async () => {
+  const { list: [ada], say } = crew("Ada");
+  say({ from: "user", to: "Ada", text: "fix the \"menu\"\nplease" });
+  const inbox = path.join(ada.dir, "inbox.json");
+  await read(ada);
+  assert.match(fs.readFileSync(inbox, "utf8"), /menu/);
+  assert.equal(reopen(ada.data).inbox.length, 1);
+  const saved = fs.readFileSync(inbox);
+  saveHistory(ada);
+  fs.writeFileSync(inbox, saved);
+  const text = (r) => JSON.stringify(r.history).match(/menu/g)?.length || 0;
+  const again = reopen(ada.data);
+  assert.deepEqual([again.inbox.length, text(again)], [0, 1]);
+});
+
+test("an agent whose saved chat was damaged gets back what the page still has", () => {
+  const { list: [ada], say } = crew("Ada");
+  say({ from: "user", to: "Ada", text: "the logo is blue" });
+  fs.writeFileSync(path.join(ada.dir, "history.json"), '[{"role":"us');
+  const { history } = reopen(ada.data);
+  assert.equal(history.length, 1);
+  assert.match(history[0].content, /^\[mun\] The saved copy of this chat was damaged\./);
+  assert.match(history[0].content, /- user to you: the logo is blue/);
 });

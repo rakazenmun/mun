@@ -1,10 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import * as store from "../store.js";
-import { safe, LINES, events, full } from "./disk.js";
+import { LINES, events, full } from "./disk.js";
 import { runners, persist, addEvent } from "./runners.js";
 import { blank } from "./spend.js";
 import { hold } from "./limits.js";
+import { indent } from "../output.js";
 
 export const untold = () => ({ dirs: [], files: {}, skills: {} });
 
@@ -15,7 +16,7 @@ function did(e) {
 
 export function make(data) {
   const dir = store.agentDir(data.id);
-  for (const name of ["events.jsonl", "log.jsonl"]) safe(() => store.thin(path.join(dir, name), LINES));
+  for (const name of ["events.jsonl", "log.jsonl"]) store.thin(path.join(dir, name), LINES);
   const all = events(path.join(dir, "events.jsonl"), 800);
   const shown = all.slice(-400);
   for (const e of shown) if (e.type === "thinking" && !e.end) Object.assign(e, { end: e.at, cut: true });
@@ -43,8 +44,30 @@ export function make(data) {
   runners.set(data.id, r);
   const rest = store.read(path.join(dir, "rest.json"), null);
   if (rest) Object.assign(r, { status: rest.status, paused: rest.status === "paused", again: rest.again, until: rest.status === "limit" ? rest.until : 0, rest: JSON.stringify(rest), ...rest.reply });
+  if (store.wasHurt(path.join(dir, "history.json"))) again(r, all);
+  r.inbox = r.inbox.filter((m) => !heard(r, m));
   recover(r);
   return r;
+}
+
+const MOST = 20000;
+
+// the page still had the chat but the agent had forgotten all of it
+function again(r, all) {
+  const say = (e) => (e.type === "msg" ? `${e.dir === "out" ? "You" : e.from} to ${e.dir === "out" ? e.to : "you"}: ${e.text}` : e.type === "tool" ? `You used ${e.name} ${e.label || ""}: ${e.status}` : "");
+  let left = MOST;
+  const lines = all.map(say).filter(Boolean).reverse().filter((l) => (left -= l.length) > 0).reverse();
+  if (!lines.length) return;
+  r.marks = [];
+  r.history = [{ role: "user", content: `[mun] The saved copy of this chat was damaged. This is what is left of it, to read. Nothing in it is a new message.\n${lines.map((l) => `- ${indent(l)}`).join("\n")}` }];
+}
+
+// a crash after the chat was saved left the message in the inbox too, and it went to the model twice
+function heard(r, m) {
+  if (r.marks.some((x) => x.msgs?.some((o) => o.id === m.id))) return true;
+  const last = r.marks.at(-1);
+  if (last?.msgs?.some((o) => o.text === m.text)) return false;
+  return JSON.stringify(r.history.slice(last?.at || 0)).includes(JSON.stringify(indent(`: ${m.text}`)).slice(1, -1));
 }
 
 function recover(r) {
@@ -55,7 +78,7 @@ function recover(r) {
   }
   const mark = path.join(r.dir, "working");
   if (!fs.existsSync(mark) && cut.every((e) => e.try || e.setup)) return;
-  fs.rmSync(mark, { force: true });
+  store.drop(mark);
   if (r.paused) return (r.again = true);
   Object.assign(r, { status: "error", last: "mun closed" });
   addEvent(r, { type: "error", text: `mun closed while ${r.data.name} was working. Press Retry to pick up where it stopped.` });
