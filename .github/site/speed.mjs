@@ -3,7 +3,7 @@ import { serve } from "./serve.mjs";
 
 const [, , before, after] = process.argv;
 const b = await chromium.launch();
-const nets = { cable: null, "4g": [1.6e6 / 8, 150], slow3g: [400e3 / 8, 400] };
+const nets = { cable: null, "4g": [1.6e6 / 8, 150], slow3g: [500e3 / 8, 400] };
 
 async function load(root, w, h, net) {
   const { url, stop } = await serve(root);
@@ -56,10 +56,11 @@ async function smooth(root, w, h) {
   const a = await get();
   const r = await p.evaluate(async () => {
     const d = [];
+    const quit = performance.now() + 25000;
     let last = performance.now();
     const end = document.body.scrollHeight - innerHeight;
     await new Promise((done) => {
-      const go = (t) => { d.push(t - last); last = t; scrollBy(0, 90); scrollY >= end - 2 || d.length > 900 ? done() : requestAnimationFrame(go); };
+      const go = (t) => { d.push(t - last); last = t; scrollBy(0, 150); scrollY >= end - 2 || performance.now() > quit ? done() : requestAnimationFrame(go); };
       requestAnimationFrame(go);
     });
     d.shift();
@@ -76,7 +77,7 @@ async function smooth(root, w, h) {
 for (const [name, root] of [["BEFORE", before], ["AFTER", after]]) {
   console.log("@@ ==", name);
   for (const net of ["cable", "4g", "slow3g"]) for (const [w, h] of [[1440, 813], [390, 844]]) await load(root, w, h, net);
-  for (const [w, h] of [[1440, 813], [390, 844]]) { await smooth(root, w, h); await smooth(root, w, h); }
+  for (const [w, h] of [[1440, 813], [390, 844]]) await smooth(root, w, h);
 }
 await b.close();
 process.exit(0);

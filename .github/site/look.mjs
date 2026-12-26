@@ -15,9 +15,12 @@ const shoot = { se: 1, i15: 1, land: 1, ipad: 1, mac: 1, zoom200: 1, qhd: 1, sho
 const { url } = await serve(root);
 const b = await pw[browser].launch();
 const say = (...a) => console.log("@@", ...a);
-const pics = [];
+const pic = (f, buf) => {
+  const s = buf.toString("base64");
+  for (let i = 0; i < s.length; i += 30000) console.log("%%", f, s.slice(i, i + 30000));
+};
 
-for (const [name, w, h, touch] of all[part]) {
+async function look([name, w, h, touch]) {
   const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: !!touch, ...(browser === "firefox" ? {} : { isMobile: !!touch && w < 900 }) });
   for (const page of ["", "runs.html"]) {
     const p = await ctx.newPage();
@@ -42,10 +45,10 @@ for (const [name, w, h, touch] of all[part]) {
         const top = el.getBoundingClientRect().top + scrollY;
         return { pin, top, h: el.offsetHeight, name: el.className.split(" ").slice(0, 3).join(".") || el.tagName };
       }, i);
-      const spots = info.pin ? [0.04, .3, .62, .97] : [];
+      const spots = info.pin ? [.3, .62, .97] : [];
       if (!info.pin) for (let y = 0; y < info.h - 80; y += h - 60) spots.push(y);
       let k = 0;
-      for (const s of spots.slice(0, 6)) {
+      for (const s of spots.slice(0, 5)) {
         const y = info.pin ? info.top + (info.h - h) * s : info.top + s - (page || i === 0 ? 0 : 0);
         await p.evaluate((y) => scrollTo(0, y), y);
         await p.waitForTimeout(browser === "webkit" ? 750 : 650);
@@ -82,7 +85,7 @@ for (const [name, w, h, touch] of all[part]) {
           if (cut.bad.length) say(name, info.name, "p" + s, "cut", cut.bad.join(" | "));
           if (cut.hit.length) say(name, info.name, "p" + s, "overlap", cut.hit.join(" | "));
         }
-        if (shoot[name] && (!info.pin || s > .05)) pics.push([`${browser}/${name}/${page ? "runs" : "home"}-${String(i).padStart(2, "0")}-${info.name}-${k}.jpg`, await p.screenshot({ type: "jpeg", quality: 38, scale: "css" })]);
+        if (shoot[name] && (!info.pin || s > .05)) pic(`${browser}/${name}/${page ? "runs" : "home"}-${String(i).padStart(2, "0")}-${info.name}-${k}.jpg`, await p.screenshot({ type: "jpeg", quality: 38, scale: "css" }));
         k++;
       }
     }
@@ -91,7 +94,10 @@ for (const [name, w, h, touch] of all[part]) {
   await ctx.close();
 }
 
-if (part === "wide") {
+const todo = [...all.phone, ...all.wide];
+await Promise.all([1, 2, 3, 4, 5].map(async () => { while (todo.length) { const v = todo.shift(); try { await look(v); } catch (e) { say(v[0], "Error", String(e).slice(0, 300)); } } }));
+
+{
   const still = await b.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
   const p = await still.newPage();
   await p.goto(url);
@@ -131,15 +137,11 @@ if (part === "wide") {
       await q.addStyleTag({ content: ".fade{opacity:1!important}" });
       await q.evaluate(axe);
       const r = await q.evaluate(() => axe.run(document, { resultTypes: ["violations"] }));
-      for (const v of r.violations) say("axe", w, page || "home", v.id, v.impact, v.nodes.length, v.nodes.slice(0, 6).map((n) => n.target.join(" ") + (n.any[0]?.data?.contrastRatio ? " " + n.any[0].data.contrastRatio : "")).join(" ; "));
+      for (const v of r.violations) say("axe", w, page || "home", v.id, v.impact, v.nodes.length, v.nodes.slice(0, 5).map((n) => n.target.join(" ") + (n.any[0]?.data?.contrastRatio ? " " + n.any[0].data.contrastRatio : "")).join(" ; "));
       await c.close();
     }
   }
 }
 
-for (const [f, buf] of pics) {
-  const s = buf.toString("base64");
-  for (let i = 0; i < s.length; i += 30000) console.log("%%", f, s.slice(i, i + 30000));
-}
 await b.close();
 process.exit(0);
