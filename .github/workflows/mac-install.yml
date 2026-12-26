@@ -27,13 +27,16 @@ jobs:
           brew tap rakazenmun/mun https://github.com/rakazenmun/mun
           brew install --cask rakazenmun/mun/mun
           brew info --cask rakazenmun/mun/mun
+      - name: Look for a newer version
+        run: brew livecheck --cask rakazenmun/mun/mun
+        env:
+          HOMEBREW_GITHUB_API_TOKEN: ${{ github.token }}
       - name: Check the install
         run: |
           want=$(sed -n 's/^  version "\(.*\)"/\1/p' Casks/mun.rb)
           got=$(defaults read /Applications/mun.app/Contents/Info CFBundleShortVersionString)
           echo "want $want, got $got"
           [ "$got" = "$want" ]
-          brew livecheck --cask rakazenmun/mun/mun
           xattr -dr com.apple.quarantine /Applications/mun.app
           mun version | tee said
           grep -qF "$want" said
