@@ -23,7 +23,7 @@ main { grid-row: 2; height: auto; overflow-x: hidden; overscroll-behavior: conta
 .page { padding: 16px 16px 28px; }
 .head { flex-wrap: wrap; gap: 10px 12px; margin-bottom: 16px; }
 .head h1 { font-size: calc(24px * var(--text)); flex-wrap: wrap; gap: 4px 10px; overflow-wrap: anywhere; }
-.head > :first-child { flex: 1 1 100%; min-width: 0; }
+.head > :first-child, .head.sticky > :first-child { flex: 1 1 100%; min-width: 0; }
 .head .tools { flex: 1 1 100%; justify-content: flex-start; }
 .head .tools > .search { flex: 1 1 140px; width: auto; min-height: 44px; }
 .head .tools > .search:has(~ .btn ~ .btn) { flex-basis: 100%; }
