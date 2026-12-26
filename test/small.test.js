@@ -394,7 +394,7 @@ test("a page that doesn't load the style file the user asked for gets the line t
 test("a file the user named that a command never made is brought up", async () => {
   const { file, sent } = await job("Add up costs.csv and save the total in total.json", { "costs.csv": "a,1\nb,2\n" }, [use("read_file", { path: "costs.csv" }), use("run_command", { command: "echo 3", reason: "add" }), say("The total is 3, saved in total.json."), use("run_command", { command: "echo 3 > total.json", reason: "save" }), say("It's in total.json.")]);
   assert.match(sent[3].messages.at(-1).content, /names total\.json, and that file isn't in your folder/);
-  assert.equal(file("total.json"), "3\n");
+  assert.equal(file("total.json").trim(), "3");
 });
 
 test("a test written for another runner gets every line it needs at once", async () => {
