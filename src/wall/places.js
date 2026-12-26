@@ -33,6 +33,13 @@ const startup = [
 
 const named = ["RUSTUP_HOME", "NVM_DIR", "PYENV_ROOT", "RBENV_ROOT", "ASDF_DATA_DIR", "MISE_DATA_DIR", "VOLTA_HOME", "FNM_DIR", "SDKMAN_DIR", "JAVA_HOME", "GOROOT", "ANDROID_HOME", "ANDROID_SDK_ROOT", "DOTNET_ROOT", "CONDA_PREFIX", "BUN_INSTALL", "DENO_INSTALL", "PNPM_HOME", "FLUTTER_ROOT"];
 
+const logins = [
+  [/\b(?:npm|npx|pnpm|pnpx|yarn|bun|bunx|corepack)\b/, [".npmrc", ".yarnrc", ".yarnrc.yml"], "NPM_CONFIG_USERCONFIG"],
+  [/\b(?:pip3?|pipx|pipenv|poetry|uv|go)\b/, [".netrc", ".config/pip/pip.conf", ".pip/pip.conf"], "NETRC"],
+  [/\bmvnw?\b/, [".m2/settings.xml", ".m2/settings-security.xml"]],
+  [/\bbundle\b/, [".bundle/config"], "BUNDLE_USER_CONFIG"],
+];
+
 export const real = (p) => {
   try {
     return fs.realpathSync.native(p);
@@ -78,6 +85,18 @@ function linked(dot, dir) {
   }
   const tree = /^\s*worktree = (.+)$/m.exec(read(path.join(own, "config")))?.[1].trim();
   return /[\\/]\.git[\\/]modules[\\/]/.test(own) && tree && same(path.resolve(own, tree), dir) ? own : "";
+}
+
+export function login(command) {
+  const files = [];
+  const env = {};
+  for (const [tool, names, key] of logins) {
+    if (!tool.test(command)) continue;
+    const found = [process.env[key], ...at(names)].filter((f) => f && stat(real(f))?.isFile()).map(real);
+    files.push(...found);
+    if (key && found[0]) env[key] = found[0];
+  }
+  return { files, env };
 }
 
 export function planted(p) {

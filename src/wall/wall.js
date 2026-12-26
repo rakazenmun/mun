@@ -4,7 +4,8 @@ import { spawn } from "node:child_process";
 import * as store from "../store.js";
 import { send } from "../bus.js";
 import { log } from "../log.js";
-import { policy, reach, real, user, tmpOf, repo, spaces } from "./places.js";
+import { caches, cacheOf, rust } from "../caches.js";
+import { policy, reach, real, user, tmpOf, repo, spaces, login } from "./places.js";
 import * as linux from "./linux.js";
 import * as darwin from "./mac.js";
 
@@ -113,6 +114,13 @@ export function build(agent, folder, command, { more = [], net, list = process.e
   const p = policy(agent, folder, { rules: [...store.rulesFor(agent.as || agent.id), ...more], shut: closed(agent), list, net: net ?? (online() || store.rulesFor(agent.as || agent.id).some((r) => r.kind === "command" && r.target === command && r.act === NET && (r.repo || "") === (agent.extra || ""))) });
   const w = kinds[system].wrap(bin, p, command);
   return { ...w, env: { ...javas(p.cache), ...w.env }, p: { ...p, command } };
+}
+
+// setup
+export function setup(agent, folder, command) {
+  const { files, env } = login(command);
+  const w = build(agent, folder, command, { more: files.map((target) => ({ kind: "path", target, act: "read" })), net: true });
+  return { ...w, env: { ...caches(cacheOf(agent.id), folder), ...rust(), ...(system === "linux" && { TMPDIR: "/tmp" }), HOME: user, ...env, ...w.env } };
 }
 
 const bad = /read-only file system|EROFS|permission denied|EACCES|operation not permitted|EPERM|access is denied|resource busy|EBUSY|no such file or directory|ENOENT|could not (?:lock|write) config file|(?:could not|failed to|unable to) (?:create|write|open|save|delete)/i;

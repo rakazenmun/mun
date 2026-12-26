@@ -486,6 +486,29 @@ test("an Always given behind the wall asks again when the wall is off", on, asyn
   assert.ok(!store.rulesFor(a.id)[0].walled);
 });
 
+test("a setup command gets the login of its own package manager and no other", on, async () => {
+  const a = agent();
+  const { run: go } = await import("../src/tools.js");
+  const [npm, net] = [".npmrc", ".netrc"].map((f) => path.join(top, f));
+  for (const f of [npm, net]) fs.writeFileSync(f, "SECRET-TEXT");
+  Object.assign(process.env, { NPM_CONFIG_USERCONFIG: npm, NETRC: net });
+  fs.writeFileSync(path.join(a.folder, "x.cjs"), `const fs=require("fs");for(const f of ${JSON.stringify([npm, net, hidden])})try{fs.readFileSync(f);console.log("got",require("path").basename(f))}catch{}`);
+  const set = async (command) => {
+    const w = wall.setup(a, a.folder, command);
+    return { p: w.p, out: await go(command, a.folder, new AbortController().signal, false, a.id, 60000, a.id, w) };
+  };
+  const got = async (command) => [...(await set(command)).out.matchAll(/^got (.+?)\r?$/gm)].map((m) => m[1]);
+  assert.deepEqual(await got("node x.cjs"), []);
+  assert.deepEqual(await got("node x.cjs && npm config get userconfig"), [".npmrc"]);
+  assert.deepEqual(await got("node x.cjs || go version"), [".netrc"]);
+  assert.match((await set("npm config get userconfig")).out, /\.npmrc/);
+  const { out, p } = await set(`echo x> "${path.join(top, "setup.txt")}"`);
+  assert.match(wall.told(wall.stopped(out, p)), /stopped this command from changing .*setup\.txt/);
+  assert.ok(!fs.existsSync(path.join(top, "setup.txt")));
+  delete process.env.NPM_CONFIG_USERCONFIG;
+  delete process.env.NETRC;
+});
+
 test("your keys and what an agent built still work outside the wall", { skip: on.skip || !win }, async () => {
   const dir = path.join(os.homedir(), ".ssh");
   fs.mkdirSync(dir, { recursive: true });
