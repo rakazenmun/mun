@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { mockServer } from "./mock.js";
 
-const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-small-test-")));
+const top = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mun-small-test-")));
 const mock = await mockServer();
 Object.assign(process.env, { MUN_HOME: path.join(top, ".mun"), MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_ANTHROPIC_URL: mock.url });
 const { start } = await import("../src/server.js");
@@ -131,7 +131,7 @@ test("a local model can move files, undo puts them back and a paid model never s
   assert.equal(file("notes/a.txt"), "hi\n");
   assert.equal(file("b.txt"), "yo\n");
   const got = sent.at(-1).messages.filter((m) => m.role === "tool").map((m) => m.content);
-  assert.deepEqual(got, ["Moved a.txt to notes/a.txt. Your top folder still has: b.txt.", "There already is a notes/a.txt, so nothing was moved.", "move_file only moves files in your own folder. Use run_command for anything else."]);
+  assert.deepEqual(got, [`Moved a.txt to ${path.join("notes", "a.txt")}. Your top folder still has: b.txt.`, `There already is a ${path.join("notes", "a.txt")}, so nothing was moved.`, "move_file only moves files in your own folder. Use run_command for anything else."]);
   const cloud = await job("hi", {}, [say("hi")], { key: paid });
   assert.ok(!cloud.sent[0].tools.some((t) => t.name === "move_file"));
   const folder = path.join(top, "undone");
@@ -209,7 +209,7 @@ test("one call moves every file that fits, and a never rule still holds for each
   const { sent, file } = await job("Tidy up", items, [use("move_file", { path: "*.jpg", to: "photos" }), use("move_file", { path: "a.jpg", to: "photos/" }), use("move_file", { path: "*.png", to: "photos" }), say("Tidy?")]);
   assert.equal(file("photos/a.jpg") + file("photos/b.JPG") + file("c.txt"), "123");
   const got = sent.at(-1).messages.filter((m) => m.role === "tool").map((m) => m.content);
-  assert.deepEqual(got, ["Moved a.jpg, b.JPG to photos. Your top folder still has: c.txt.", "There is no a.jpg, because it's already at photos/a.jpg. Go on with the next one. Your top folder still has: c.txt.", "No file fits *.png. Your top folder still has: c.txt."]);
+  assert.deepEqual(got, ["Moved a.jpg, b.JPG to photos. Your top folder still has: c.txt.", `There is no a.jpg, because it's already at ${path.join("photos", "a.jpg")}. Go on with the next one. Your top folder still has: c.txt.`, "No file fits *.png. Your top folder still has: c.txt."]);
   await api("POST", "/api/rules", { how: "never", text: "Touch b.txt", kind: "path", target: "b.txt" });
   const held = await job("Tidy up", { "a.txt": "1", "b.txt": "2" }, [use("move_file", { path: "*.txt", to: "notes" }), say("Stopped?")]);
   assert.equal(held.file("b.txt"), "2");
