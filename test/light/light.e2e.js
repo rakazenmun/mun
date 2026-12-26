@@ -48,9 +48,10 @@ const weigh = (p) => {
   return s.isDirectory() ? fs.readdirSync(p).reduce((n, f) => n + weigh(path.join(p, f)), 0) : s.isFile() ? s.size : 0;
 };
 const middle = (list) => list.toSorted((a, b) => a - b)[Math.floor(list.length / 2)];
+// mun touches running.json once a minute, so another computer on the same folder knows it's still open
 const files = () => fs.readdirSync(home, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => {
   const s = fs.statSync(path.join(f.parentPath, f.name));
-  return `${f.name} ${s.size} ${s.mtimeMs}`;
+  return `${f.name} ${s.size} ${f.name === "running.json" ? "" : s.mtimeMs}`;
 }).sort().join("\n");
 
 function switches(pids) {
