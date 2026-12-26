@@ -1,6 +1,5 @@
 import { app, here, api } from "./state.js";
 import { gbs, esc, $ } from "./text.js";
-import { main } from "./draw.js";
 
 export const granite = () => app.settings.models.find((m) => m.name === "Granite");
 export const setup = () => (app.local.installed || app.local.status === "outside" ? 0 : app.local.size);

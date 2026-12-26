@@ -1,6 +1,5 @@
 import { app, api, agentById } from "./state.js";
 import { esc, gbs, $ } from "./text.js";
-import { main, toast } from "./draw.js";
 import { openSheet } from "./sheet.js";
 import { granite, setup, barHtml } from "./demo.js";
 import { looksKey } from "./secret.js";
