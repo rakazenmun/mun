@@ -89,7 +89,7 @@ test("every page and its buttons work on a fresh install", async () => {
   await page.locator(".composer .send").click();
   await page.locator("main", { hasText: "Test reply" }).waitFor();
   const plugins = await page.evaluate(() => [...document.querySelectorAll('a[href^="#/p/"]')].map((a) => a.getAttribute("href")));
-  const pages = ["#/agents", "#/projects", "#/dashboard", "#/chat", "#/debate", "#/race", "#/scores", "#/tasks", "#/keys", "#/local", "#/router", "#/plugins", "#/settings", "#/boxlog", `#/agent/${ada}`, `#/agent/${ada}/changes`, `#/agent/${ada}/replay`, `#/agent/${ada}/log`, ...plugins];
+  const pages = ["#/agents", "#/projects", "#/dashboard", "#/chat", "#/old", "#/debate", "#/race", "#/scores", "#/tasks", "#/keys", "#/local", "#/router", "#/plugins", "#/settings", "#/boxlog", `#/agent/${ada}`, `#/agent/${ada}/changes`, `#/agent/${ada}/replay`, `#/agent/${ada}/log`, ...plugins];
   for (const p of pages) await sweep(p);
   toasts.push(...(await page.evaluate(() => window.seen)));
   assert.deepEqual(toasts.filter((t) => /cannot|undefined|null|not a function|TypeError/i.test(t)), []);
