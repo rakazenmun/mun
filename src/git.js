@@ -191,10 +191,38 @@ export async function join(agent, from, sha, there) {
   }
 }
 
-export function swept(folder) {
+const caught = new Set();
+
+function sweep(folder) {
   const file = path.join(folder, ".git", "commondir");
-  if (!fs.lstatSync(path.dirname(file), { throwIfNoEntry: false })?.isDirectory() || !fs.lstatSync(file, { throwIfNoEntry: false })) return "";
-  fs.rmSync(file, { recursive: true, force: true });
+  if (!fs.lstatSync(path.dirname(file), { throwIfNoEntry: false })?.isDirectory() || !fs.lstatSync(file, { throwIfNoEntry: false })) return false;
+  fs.rmSync(file, { recursive: true, force: true, maxRetries: 3 });
+  return true;
+}
+
+// a program left running in a box can put it back after its command ends. an open watch on windows would stop you from moving the folder
+export function lookout(folder, found) {
+  const dot = path.join(folder, ".git");
+  if (process.platform === "win32" || !fs.lstatSync(dot, { throwIfNoEntry: false })?.isDirectory()) return null;
+  const check = () => {
+    try {
+      if (!sweep(folder)) return;
+      caught.add(folder);
+      found();
+    } catch {}
+  };
+  try {
+    const eye = fs.watch(dot, check);
+    eye.on("error", () => {});
+    return eye.unref();
+  } catch {
+    return null;
+  }
+}
+
+export function swept(folder) {
+  if (!sweep(folder) && !caught.has(folder)) return "";
+  caught.delete(folder);
   return "\n[mun] mun removed .git/commondir, because a repo in your folder doesn't need it.";
 }
 

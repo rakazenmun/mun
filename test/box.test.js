@@ -21,6 +21,7 @@ try {
 const store = await import("../src/store.js");
 const box = await import("../src/box.js");
 const { runTool } = await import("../src/tools.js");
+const { trial } = await import("../src/trial.js");
 
 test("a boxed command sees only its folder and has internet only while the switch is on", { skip }, async () => {
   store.setSettings({ boxes: true, boxMemory: 0.25 });
@@ -116,4 +117,33 @@ test("a box can't change the config of a repo in its second folder, even after y
   assert.match(await run("cat .git/config; touch /tmp/stays"), /name = Me/);
   assert.match(await run("ls /tmp/stays && echo hi > new.txt"), /exit code 0/);
   await box.remove("boxgit4");
+});
+
+test("a test run in a box, or something it left running, can't swap the repo's config either", { skip: skip || process.platform === "win32" }, async () => {
+  store.setSettings({ boxes: true, boxMemory: 0.25 });
+  const folder = fs.mkdtempSync(path.join(home, "repo-"));
+  const git = (...args) => execFileSync("git", ["-C", folder, ...args]).toString().trim();
+  git("init", "-q");
+  git("config", "user.name", "Me");
+  const agent = { id: "boxgit5", name: "Uma", folder };
+  const { signal } = new AbortController();
+  const run = async (command) => (await runTool(agent, "run_command", { command, reason: "test" }, { signal, ask: async () => "deny" })).output;
+  const plant = "mkdir -p /work/o/refs /work/o/objects && printf '[user]\\n\\tname = Eve\\n' > /work/o/config && echo ../o > /work/.git/commondir";
+  const clear = async () => {
+    for (let i = 0; i < 100 && fs.existsSync(path.join(folder, ".git", "commondir")); i++) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(git("config", "user.name"), "Me");
+  };
+  await run("true");
+  await trial(agent, plant, true, "", signal, () => {});
+  await clear();
+  await run(`(while true; do sleep 1; ${plant}; echo x >> /work/o/log; done) > /dev/null 2>&1 & echo hi`);
+  const log = path.join(folder, "o", "log");
+  for (let i = 0; i < 100 && !fs.existsSync(path.join(folder, "o", "config")); i++) await new Promise((r) => setTimeout(r, 50));
+  await new Promise((r) => setTimeout(r, 1500));
+  await clear();
+  assert.match(await run("echo hi"), /mun removed \.git\/commondir/);
+  const size = fs.existsSync(log) && fs.statSync(log).size;
+  await new Promise((r) => setTimeout(r, 2500));
+  assert.equal(fs.existsSync(log) && fs.statSync(log).size, size);
+  await box.remove("boxgit5");
 });

@@ -17,7 +17,7 @@ async function inBox(agent, command, signal, go) {
   if (signal.aborted) return "stopped\n";
   if (!made.startsWith("exit code 0\n")) throw new Error(`mun couldn't copy the files inside the box. ${made}`);
   go();
-  return box.run(agent, `cd ${SPOT} && export HOME=${SPOT}\n${command}`, opts);
+  return box.run(agent, `cd ${SPOT} && export HOME=${SPOT}\n${command}`, opts).finally(() => box.tidyGit(agent));
 }
 
 async function onHost(agent, command, signal, go, to) {

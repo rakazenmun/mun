@@ -10,6 +10,7 @@ import { keeper } from "./output.js";
 import { log } from "./log.js";
 import { inBox } from "./caches.js";
 import { roots } from "./roots.js";
+import { lookout, swept } from "./git.js";
 
 const LIMIT = 60000;
 const lima = path.join(store.home, "lima");
@@ -351,6 +352,21 @@ async function rows(agent) {
   return now.out.split("\n").map((l) => l.trim().split(/\s+/)).filter((r) => r[0]);
 }
 
+const eyes = new Map();
+
+function eyesOn(agent, n) {
+  const mine = eyes.get(agent.id) || new Map();
+  eyes.set(agent.id, mine);
+  for (const { folder } of roots(agent)) if (!mine.get(folder)) mine.set(folder, lookout(folder, () => again.set(n, sh(["restart", "-t", "0", n], { quiet: true }))));
+}
+
+export const tidyGit = (agent) => roots(agent).forEach((r) => swept(r.folder));
+
+function eyesOff(id) {
+  for (const eye of eyes.get(id)?.values() || []) eye?.close();
+  eyes.delete(id);
+}
+
 async function start(agent) {
   if (process.platform === "darwin" && !process.env.MUN_BOX_ENGINE && !roots(agent).every((r) => r.folder.startsWith(os.homedir()))) throw new Error("On a Mac, boxes can only use folders inside your home folder.");
   await ready();
@@ -377,6 +393,8 @@ async function start(agent) {
   else if (!/running|up/i.test(mine[1] || "")) await must(["start", want]);
   else if (old?.setup !== locked.get(agent.id).setup) await must(["restart", "-t", "0", want]);
   ran.add(want);
+  if (old?.setup !== locked.get(agent.id).setup) eyesOff(agent.id);
+  eyesOn(agent, want);
   const fresh = !/running|up/i.test(mine?.[1] || "");
   if (fresh) measured = 0;
   if (agent.screen && (fresh || !["live", "error"].includes(state.screens[agent.id]?.stage))) stage(agent.id, "ready");
@@ -426,6 +444,7 @@ export async function reach(agent, port) {
 }
 
 export async function remove(id) {
+  eyesOff(id);
   const { [id]: gone, ...rest } = state.screens;
   set({ screens: rest });
   if (state.status !== "ready") return;
