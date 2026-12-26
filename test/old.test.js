@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import zlib from "node:zlib";
 import { claude, claudeAt, codex, codexAt, ids, put } from "./old-files.js";
 
@@ -164,4 +165,25 @@ test("three years of chats stay quick to search and cost nothing until someone l
   assert.deepEqual([hits.length, hits[0].n], [1, 7]);
   assert.ok(took < 1500, `${Math.round(took)} ms`);
   assert.ok(freeze < 400, `stood still for ${Math.round(freeze)} ms`);
+});
+
+test("an old chat an agent goes on with stays out of its branch", async () => {
+  reset();
+  const agents = await import("../src/agent.js");
+  const git = await import("../src/git.js");
+  const repo = fs.mkdtempSync(path.join(home, "repo-"));
+  const sh = (...args) => execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8" }).trim();
+  sh("init", "-q", "-b", "main");
+  sh("commit", "-q", "--allow-empty", "-m", "first");
+  put(claudeAt(home, ids(1)), claude({ talk: [{ you: "The password for staging is hunter2" }, { it: "Ok." }] }));
+  await bringAll();
+  const { id } = agents.create({ name: "Gus", keyId: "test", model: "mun-test" });
+  const a = await agents.useGit(id, repo);
+  old.goOn(old.list().chats[0].id, { agentId: id, text: "Go on" });
+  const [file] = fs.readdirSync(path.join(a.folder, "attachments"));
+  assert.match(file, /^old-chat-/);
+  assert.equal(await git.loose(a), 0);
+  fs.writeFileSync(path.join(a.folder, "attachments", "logo.txt"), "logo");
+  await git.commit(a, "work");
+  assert.equal(sh("ls-tree", "-r", "--name-only", a.git.branch), "attachments/logo.txt");
 });

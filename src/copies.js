@@ -8,7 +8,8 @@ const SMALL = 200000;
 const own = new Set([".git", "node_modules"]);
 const junk = new Set([".npm", "npm-cache", ".cache", ".local", "__pycache__", ".DS_Store", ".bash_history", ".python_history", ".node_repl_history"]);
 const kits = ["go/pkg/mod", "go/pkg/sumdb", ".cargo/registry", ".cargo/git", ".rustup", ".gradle/caches", ".gradle/wrapper", ".m2/repository", ".nuget/packages", ".pub-cache", "Library/Caches", "Library/Application Support/go"];
-export const ignores = [...junk, ...kits.map((k) => `/${k}/`)];
+// an old chat can hold private things, and a branch ends up in the repo and on GitHub
+export const ignores = [...junk, ...kits.map((k) => `/${k}/`), "/attachments*/old-chat-*.md"];
 export const junkIn = (p) => {
   const at = p.replaceAll("\\", "/");
   return kits.find((k) => at === k || at.startsWith(`${k}/`)) || at.split("/").find((n) => junk.has(n));
