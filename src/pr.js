@@ -220,7 +220,7 @@ export async function look(agent, into, said = "") {
   const yours = count - Number(await git(dir, ["rev-list", "--count", sha, "--not", from, mine]));
 
   const id = store.newId();
-  looks.set(agent.id, { id, token, dir, sha, start, from, files, past, older, branch, base, own: own.full_name, head: to === own ? branch : `${own.owner.login}:${branch}`, to: to.full_name, pr: pr?.number });
+  looks.set(agent.id, { id, spot: agent.spot, token, dir, sha, start, from, files, past, older, branch, base, own: own.full_name, head: to === own ? branch : `${own.owner.login}:${branch}`, to: to.full_name, pr: pr?.number });
   return {
     id, count, commits, files: files.slice(0, 200), total: files.length, past, older, runs, yours, branch,
     loose: await loose(agent),
@@ -242,7 +242,7 @@ export async function lines(agentId, id, n) {
   const p = looks.get(agentId);
   const f = p?.id === id && p.files[n];
   if (!f) throw new Error("Close this and open it again to see the files.");
-  const out = await both(p, f);
+  const out = { ...(await both(p, f)), repo: p.spot };
   return p.own ? out : { ...out, file: undefined };
 }
 
@@ -289,7 +289,7 @@ export async function both(p, f) {
 
 export async function send(agent, { id, title, text }) {
   const p = looks.get(agent.id);
-  if (p?.id !== id || !p.own) throw new Error(lost);
+  if (p?.id !== id || !p.own || p.spot !== agent.spot) throw new Error(lost);
   title = String(title || "").trim();
   if (!p.pr && !title) throw new Error("Give it a title.");
   looks.delete(agent.id);
@@ -328,13 +328,13 @@ export async function coming(agent) {
   const files = await changes(dir, start, sha);
   await git(dir, ["bundle", "create", "-q", path.join(dir, "new.bundle"), "refs/there", "--not", mine]);
   const id = store.newId();
-  looks.set(agent.id, { id, dir, sha, start, files });
+  looks.set(agent.id, { id, spot: agent.spot, dir, sha, start, files });
   return { id, count, branch, commits: await commitsIn(dir, sha, mine), files: files.slice(0, 200), total: files.length };
 }
 
 export async function take(agent, id) {
   const p = looks.get(agent.id);
-  if (p?.id !== id || p.own) throw new Error(lost);
+  if (p?.id !== id || p.own || p.spot !== agent.spot) throw new Error(lost);
   await join(agent, path.join(p.dir, "new.bundle"), p.sha);
   forget(agent.id);
 }
