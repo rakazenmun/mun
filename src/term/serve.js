@@ -343,6 +343,7 @@ export async function serve(res, b) {
       if (["limit", "waiting"].includes(r.status)) agents.stop(r.data.id);
     }
     for (const [at, file] of job.guides) guide.forget(at, file);
+    if (agents.get(job.id)?.data.term) store.updateAgent(job.id, { term: { ...agents.get(job.id).data.term, end: Date.now() } });
     if (job.cap !== undefined && store.getProject(job.project)) uncap(job.project, job.cap);
     live.delete(job.key);
     res.end();
@@ -354,14 +355,27 @@ export async function undoLast(folder) {
   const a = lately(spot(folder));
   if (!a) throw new Error("mun hasn't run a job in this folder yet.");
   if (active(a.project)) throw new Error(`${a.name} is still working. Wait until it's done, or stop it first.`);
-  const all = crew(a).flatMap((r) => undo.list(r.data.id).filter((c) => c.at >= a.term.at && !c.undone).slice(0, 1).map((c) => [r.data.id, c.id]));
-  if (!all.length) throw new Error("There's nothing to undo from the last job here.");
-  const files = all.flatMap(([id]) => undo.since(id, a.term.at).map((f) => f.path));
+  const { at, end = Infinity } = a.term;
+  const all = crew(a).flatMap((r) => undo.list(r.data.id).filter((c) => c.at >= at && !c.undone).map((c) => ({ ...c, by: r.data.id })));
+  const todo = all.filter((c) => c.at <= end).sort((x, y) => y.at - x.at);
+  if (!todo.length) throw new Error("There's nothing to undo from the last job here.");
+  const paths = new Set(todo.flatMap((c) => c.files.map((f) => f.path)));
+  const again = all.filter((c) => c.at > end).flatMap((c) => c.files).find((f) => paths.has(f.path));
+  if (again) throw new Error(`${again.show} changed again after that job. Undo that in the app first.`);
+  const ids = [...new Set(todo.map((c) => c.by))];
+  const files = ids.flatMap((id) => undo.since(id, at, end).map((f) => f.path));
+  const skipped = [];
+  let done = 0;
   try {
-    const skipped = all.flatMap(([id, change]) => undo.undo(id, change, true).skipped);
+    for (const c of todo) {
+      skipped.push(...undo.undo(c.by, c.id).skipped);
+      done++;
+    }
     return { files: files.filter((f) => !skipped.includes(f)), skipped };
+  } catch (err) {
+    throw undo.partly(done, err);
   } finally {
-    for (const [id] of all) {
+    for (const id of ids) {
       const { data } = agents.get(id);
       if (data.git && (await git.commit(data, "undo").catch(() => false))) send({ op: "git", agentId: id });
     }

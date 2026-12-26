@@ -234,6 +234,36 @@ test("closing the terminal leaves the job to the app, and your rules still ask",
   child.kill("SIGTERM");
 });
 
+test("undo leaves what the agent did later in the app alone", async () => {
+  const env = fresh();
+  const { api, child } = await app(env);
+  await api("POST", "/api/keys", { provider: "anthropic", label: "Mine", secret });
+  const cwd = folder(top, "after", { "a.txt": "1", "b.txt": "1" });
+  const has = (f) => fs.readFileSync(path.join(cwd, f), "utf8");
+  queue(command('node -e "setTimeout(() => {}, 1500)"'), use("write_file", { path: "a.txt", content: "job" }), say("ok"));
+  const job = mun(["run", "go", "--allow", "all"], { cwd, env });
+  const p = await until(async () => (await api("GET", "/api/state")).projects.find((p) => p.name === "after"));
+  await api("PATCH", `/api/projects/${p.id}`, { current: true });
+  assert.equal((await job.done).code, 0, job.out + job.err);
+
+  const tell = async (path, content) => {
+    queue(use("write_file", { path, content }), say("ok"));
+    await api("POST", "/api/chat", { to: "Ada", text: "more", project: p.id });
+    await until(async () => has(path) === content && (await api("GET", "/api/state")).agents[0].status === "idle");
+  };
+  await tell("b.txt", "app");
+  await tell("a.txt", "app");
+  const no = await mun(["undo"], { cwd, env }).done;
+  assert.match(no.err, /a\.txt changed again after that job\. Undo that in the app first\./);
+  const [a] = (await api("GET", "/api/state")).agents;
+  const { changes } = await api("GET", `/api/agents/${a.id}/changes`);
+  await api("POST", `/api/agents/${a.id}/undo`, { change: changes.at(-1).id });
+  const yes = await mun(["undo"], { cwd, env }).done;
+  assert.equal(yes.out, "Put back 1 file.\n  a.txt\n", yes.err);
+  assert.deepEqual([has("a.txt"), has("b.txt")], ["1", "app"]);
+  child.kill("SIGTERM");
+});
+
 test("closing the app in the middle ends the job with 1", async () => {
   const env = fresh();
   const { api, child } = await app(env);

@@ -180,9 +180,9 @@ export function lines(id, changeId, n) {
   return { ...text(a, b), path: f.path };
 }
 
-export function since(id, at) {
+export function since(id, at, end = Infinity) {
   const found = new Map();
-  for (const f of list(id).filter((c) => c.at >= at && !c.undone).flatMap((c) => c.files)) {
+  for (const f of list(id).filter((c) => c.at >= at && c.at <= end && !c.undone).flatMap((c) => c.files)) {
     const old = found.get(f.path);
     if (old) old.after = f.after;
     else found.set(f.path, { ...f });
@@ -302,6 +302,8 @@ export function revert(id, changeId) {
   send({ op: "changes", agentId: id });
 }
 
+export const partly = (done, err) => (done ? new Error(`Undid ${done} change${done === 1 ? "" : "s"}, then stopped. ${err.message.replace(" Nothing from this change was undone.", "")}`) : err);
+
 export function undo(id, changeId, back) {
   const all = list(id);
   const at = all.findIndex((c) => c.id === changeId);
@@ -322,7 +324,7 @@ export function undo(id, changeId, back) {
       done++;
     }
   } catch (err) {
-    throw new Error(done ? `Undid ${done} change${done === 1 ? "" : "s"}, then stopped. ${err.message.replace(" Nothing from this change was undone.", "")}` : err.message);
+    throw partly(done, err);
   } finally {
     save(id, all);
     send({ op: "changes", agentId: id });
