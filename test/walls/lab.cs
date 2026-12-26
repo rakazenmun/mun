@@ -53,6 +53,11 @@ static class Lab {
   [DllImport("ntdll")] static extern uint NtOpenDirectoryObject(out IntPtr h, uint access, ref Thing it);
   [DllImport("ntdll")] static extern uint NtQueryDirectoryObject(IntPtr h, IntPtr buf, int size, bool one, bool again, ref uint at, out uint got);
   [DllImport("ntdll")] static extern uint NtQuerySecurityObject(IntPtr h, int what, IntPtr buf, int size, out int need);
+  [DllImport("ntdll")] static extern uint NtQueryInformationFile(IntPtr h, out Io io, IntPtr buf, int size, int what);
+  [DllImport("ntdll")] static extern uint NtQueryObject(IntPtr h, int what, IntPtr buf, int size, out int need);
+  [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)] static extern IntPtr CreateFileW(string name, uint access, uint share, IntPtr sec, uint how, uint flags, IntPtr t);
+  [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)] static extern int GetFinalPathNameByHandleW(IntPtr h, StringBuilder text, int size, int flags);
+  [DllImport("kernel32", SetLastError = true)] static extern bool DeviceIoControl(IntPtr h, uint code, byte[] give, int nGive, byte[] take, int nTake, out int got, IntPtr o);
   [DllImport("ntdll")] static extern uint NtSetSecurityObject(IntPtr h, int what, IntPtr desc);
   [DllImport("ntdll")] static extern uint NtCreateDirectoryObject(out IntPtr h, uint access, ref Thing it);
   [DllImport("ntdll")] static extern uint NtSetInformationProcess(IntPtr h, int what, ref IntPtr value, int size);
@@ -161,7 +166,7 @@ static class Lab {
     return all;
   }
 
-  static void Groups() {
+  static string Groups() {
     IntPtr token;
     int need, n;
     OpenProcessToken(GetCurrentProcess(), 8, out token);
@@ -174,7 +179,7 @@ static class Lab {
       all += new SecurityIdentifier(it.Sid).Value + ":" + it.Attr.ToString("x") + " ";
     }
     Powers(token, out n);
-    Console.WriteLine("groups " + all + "privileges " + n);
+    return "groups " + all + "privileges " + n;
   }
 
   static int Plain(string[] a) {
@@ -217,7 +222,7 @@ static class Lab {
       said += "\nmake " + s.ToString("x");
       if (s == 0) said += " use " + NtSetInformationProcess(GetCurrentProcess(), 23, ref h, IntPtr.Size).ToString("x");
     }
-    return said;
+    return said + "\n" + Groups();
   }
 
   static int Run(string file) {
@@ -240,6 +245,7 @@ static class Lab {
       if (key == "cap") caps.Add(val);
       if (key == "who") who.Add(val);
     }
+    Start start = Pipes();
     if (street != "") File.WriteAllText(file + ".street", Street(street));
     IntPtr mine, held, acl;
     bool has, usual;
@@ -249,7 +255,14 @@ static class Lab {
     SidAttr[] only = mode == "sid" || mode == "same" ? limit.ConvertAll(s => Sid(s, 0)).ToArray() : null;
     int nPriv;
     IntPtr step = Powers(mine, out nPriv);
-    if (deny != "") {
+    if (deny.StartsWith("first ")) off = new[] { off[0], off[1], Sid("S-1-16-8192", 0) };
+    else if (deny.StartsWith("self ")) {
+      start.Desktop = Room(who);
+      Check(SetTokenInformation(mine, 25, Box(Sid(deny.Substring(5), 0x20)), Marshal.SizeOf(typeof(SidAttr)) + 12), "level of itself");
+      off = new[] { off[0], off[1], Sid(deny.Substring(5), 0) };
+      level = "kept";
+    }
+    else if (deny != "") {
       IntPtr copy;
       Check(CreateRestrictedToken(mine, 0, 0, null, 0, IntPtr.Zero, 0, null, out copy), "copy");
       Check(SetTokenInformation(copy, 25, Box(Sid(deny, 0x20)), Marshal.SizeOf(typeof(SidAttr)) + 12), "level first");
@@ -263,10 +276,10 @@ static class Lab {
     foreach (string s in who) dacl += "(A;;GA;;;" + s + ")";
     Check(GetSecurityDescriptorDacl(Desc(dacl), out has, out acl, out usual), "dacl");
     Check(SetTokenInformation(held, 6, Box(new SidAttr { Sid = acl }), IntPtr.Size), "default dacl");
-    if (level == "low") Check(SetTokenInformation(held, 25, Box(Sid("S-1-16-4096", 0x20)), Marshal.SizeOf(typeof(SidAttr)) + 12), "level");
+    if (deny.StartsWith("first ")) Check(SetTokenInformation(held, 25, Box(Sid(deny.Substring(6), 0x20)), Marshal.SizeOf(typeof(SidAttr)) + 12), "level after");
+    else if (level == "low") Check(SetTokenInformation(held, 25, Box(Sid("S-1-16-4096", 0x20)), Marshal.SizeOf(typeof(SidAttr)) + 12), "level");
 
-    Start start = Pipes();
-    start.Desktop = Room(who);
+    if (start.Desktop == null) start.Desktop = Room(who);
     uint flags = 0x400;
     IntPtr holder = IntPtr.Zero;
     if (mode == "box" || mode == "raw") {
@@ -388,6 +401,21 @@ static class Lab {
     return s.ToString("x");
   }
 
+  static void Path1(string p) {
+    IntPtr h = CreateFileW(p, 0, 7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero), buf = Marshal.AllocHGlobal(65536);
+    Io io;
+    int need;
+    foreach (int what in new[] { 9, 48, 21 }) Console.WriteLine(p + " info " + what + " " + NtQueryInformationFile(h, out io, buf, 65536, what).ToString("x") + " " + Marshal.PtrToStringUni(new IntPtr(buf.ToInt64() + 4), Math.Min(120, Marshal.ReadInt32(buf) / 2)));
+    Console.WriteLine("object " + NtQueryObject(h, 1, buf, 65536, out need).ToString("x"));
+    foreach (int flags in new[] { 0, 1, 2, 4, 8, 9, 10, 12 }) {
+      StringBuilder text = new StringBuilder(1000);
+      int n = GetFinalPathNameByHandleW(h, text, 1000, flags);
+      Console.WriteLine("final " + flags + " " + (n == 0 ? "error " + Marshal.GetLastWin32Error() : text.ToString()));
+    }
+    IntPtr m = CreateFileW("\\\\.\\MountPointManager", 0, 7, IntPtr.Zero, 3, 0, IntPtr.Zero);
+    Console.WriteLine("mount manager " + (m == new IntPtr(-1) ? "error " + Marshal.GetLastWin32Error() : "open"));
+  }
+
   static string Door(string name, uint access) {
     IntPtr h;
     Thing it = Named(name);
@@ -406,7 +434,7 @@ static class Lab {
       if (a[0] == "run") return Apart(a[1]);
       if (a[0] == "in") return Run(a[1]);
       if (a[0] == "plain") return Plain(a);
-      if (a[0] == "groups") Groups();
+      if (a[0] == "groups") Console.WriteLine(Groups());
       if (a[0] == "label") Check(SetFileSecurityW(a[1], 0x10, Desc(a[2])), "label");
       if (a[0] == "deny") Fence(a[1], a[2], 0x1f01ff, false);
       if (a[0] == "grant") Grant(a[1], a[2], Convert.ToInt32(a[3], 16), a[4].Contains("deep"), a[4].Contains("low"));
@@ -415,6 +443,7 @@ static class Lab {
       if (a[0] == "list") foreach (string s in In(a[1])) Console.WriteLine(s);
       if (a[0] == "who") foreach (string s in File.ReadAllLines(a[1])) Console.WriteLine(s + " " + Who(s));
       if (a[0] == "look") Look();
+      if (a[0] == "path") Path1(a[1]);
       if (a[0] == "names") foreach (string n in new[] { "isolatedWin32-volumeRootMinimal", "isolatedWin32-profilesRootMinimal", "isolatedWin32-userProfileMinimal", "isolatedWin32-accessFromLowIntegrityLevel", "registryRead" }) {
         IntPtr g, c;
         int ng, nc;

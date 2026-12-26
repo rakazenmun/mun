@@ -165,36 +165,36 @@ sh(`"${lab}" label "${path.join(root, "one", "lab.exe")}" S:(ML;;NW;;;LW)`);
 say("groups outside", sh(`"${lab}" groups`));
 say("groups as a plain user", sh(`"${lab}" plain groups`));
 Object.assign(ways, { still: { mode: "low", walk: "no" }, same: { mode: "same" }, level: { mode: "low", deny: "S-1-16-4113" }, slow: { mode: "low", walk: "no", rate: "1" }, zero: { mode: "low", walk: "no", rate: "0" } });
-for (const way of ["low", "still", "level", "same"]) await show(`groups inside, ${way}`, way, ".\\lab.exe groups");
 
-fs.writeFileSync(path.join(root, "names.txt"), ["d\\", "d\\Device", "d\\GLOBAL??", "d\\RPC Control", "\\Device\\Null", "\\Device\\NamedPipe", "\\Device\\NamedPipe\\", "\\Device\\CNG", "\\Device\\Afd", "\\Device\\HarddiskVolume1"].join("\n"));
-say("rights", sh(`"${lab}" who "${path.join(root, "names.txt")}"`));
-Object.assign(ways, { rights: { mode: "low", walk: "no", street: "rights" }, own: { mode: "low", walk: "no", street: "own" } });
-for (const way of ["rights", "own"]) {
-  await show(`what opens, ${way}`, way, ".\\lab.exe look");
-  say(`how, ${way}`, fs.readFileSync(path.join(root, `run-${n}.txt.street`), "utf8"));
-}
-
-const top = spot("labelled");
-sh(`"${lab}" label "${top}" S:(ML;;NWNRNX;;;ME)`);
-await show("top folder labelled, low", "low", look(top));
-for (const way of ["rights", "own"]) await show(`top folder labelled, ${way}`, way, look(top));
-say("top folder labelled, you", sh(look(top)));
+const open = { mode: "low", walk: "no", street: "rights" };
+Object.assign(ways, { rights: open, first: { ...open, deny: "first S-1-16-4113" }, self: { ...open, deny: "self S-1-16-4113" } });
+for (const way of ["low", "rights"]) await show(`paths, ${way}`, way, ".\\lab.exe path .");
+say("the wall itself", fs.readFileSync(path.join(root, `run-${n}.txt.street`), "utf8"));
 const barred = spot("barred");
 sh(`"${lab}" deny "${barred}" S-1-16-4113`);
-await show("deny for a level, low", "low", look(barred));
-await show("deny for a level, that level", "level", look(barred));
+for (const way of ["rights", "first", "self"]) await show(`deny for a level, ${way}`, way, `.\\lab.exe groups & ${look(barred)}`);
 say("deny for a level, you", sh(look(barred)));
-await show("TLS with every group in the list", "same", "curl -sS -o nul -w %{http_code} https://registry.npmjs.org/left-pad");
+const nets = { anycpu: "anycpu", x64: "x64", ...(process.arch === "arm64" && { arm64: "arm64" }) };
+for (const [name, kind] of Object.entries(nets)) {
+  const exe = path.join(root, "bin", `${name}.exe`);
+  say(`built for ${name}`, sh(`"${kit}" /nologo /optimize /platform:${kind} /out:"${exe}" "${path.join(import.meta.dirname, "lab.cs")}"`));
+  const took = Array.from({ length: 6 }, () => {
+    const at = Date.now();
+    sh(`"${exe}" groups`);
+    return Date.now() - at;
+  });
+  say(`starts, ${name}`, took.sort((a, b) => a - b).join(" "));
+}
+
 const speed = [];
-for (const way of ["off", "low", "rights", "own"]) {
+for (const way of ["off", "low"]) {
   const got = [];
   for (let i = 0; i < 6; i++) got.push((await go(way, path.join(root, "one"), "echo hi")).ms);
   speed.push(`${way}: ${got.sort((a, b) => a - b).join(" ")} ms`);
 }
 say("time for echo hi", speed.join("\n"));
 
-const left = process.argv.slice(2).length ? process.argv.slice(2) : ["rights", "own"];
+const left = process.argv.slice(2).length ? process.argv.slice(2) : ["self"];
 await Promise.all(Array.from({ length: 4 }, async () => {
   for (let way; (way = left.shift()); ) say(way, await round(way).catch((e) => e.stack));
 }));
