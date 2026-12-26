@@ -51,7 +51,8 @@ try {
     url = page.url();
   }
   const at = new URL(url);
-  const headers = { "x-mun-token": at.searchParams.get("k"), "content-type": "application/json" };
+  const token = page ? await page.locator('meta[name="mun-token"]').getAttribute("content") : at.searchParams.get("k");
+  const headers = { "x-mun-token": token, "content-type": "application/json" };
   const api = async (method, to, data) => {
     const res = await fetch(at.origin + to, { method, headers, body: data && JSON.stringify(data) });
     const out = await res.json();

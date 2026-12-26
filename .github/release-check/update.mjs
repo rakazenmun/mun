@@ -78,7 +78,7 @@ async function open(file, extra = {}) {
   await page.waitForLoadState("domcontentloaded");
   const api = (method, url, body) =>
     page.evaluate(async ([method, url, body]) => {
-      const k = new URLSearchParams(location.search).get("k");
+      const k = document.querySelector('meta[name="mun-token"]').content;
       const res = await fetch(url, { method, headers: { "x-mun-token": k, "content-type": "application/json" }, body: body && JSON.stringify(body) });
       const out = await res.json();
       if (!res.ok) throw new Error(`${method} ${url}: ${out.error || res.status}`);

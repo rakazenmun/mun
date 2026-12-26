@@ -52,7 +52,7 @@ export async function open(tag, env = {}) {
     errors,
     go: (hash) => page.evaluate((h) => (location.hash = h), hash),
     api: (method, url, body) => page.evaluate(async ([method, url, body]) => {
-      const k = new URLSearchParams(location.search).get("k");
+      const k = document.querySelector('meta[name="mun-token"]').content;
       const res = await fetch(url, { method, headers: { "x-mun-token": k, "content-type": "application/json" }, body: body && JSON.stringify(body) });
       return res.json();
     }, [method, url, body]),

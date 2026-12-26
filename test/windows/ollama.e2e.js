@@ -22,7 +22,7 @@ async function snap(name) {
 
 async function state() {
   return page.evaluate(async () => {
-    const k = new URLSearchParams(location.search).get("k");
+    const k = document.querySelector('meta[name="mun-token"]').content;
     return (await fetch("/api/state", { headers: { "x-mun-token": k } })).json();
   });
 }

@@ -249,7 +249,7 @@ test("12.5 turning boxes on sets them up or says plainly what to do", { skip: ag
   await form.locator("button").click();
   const state = await until(async () => {
     const b = await page.evaluate(async () => {
-      const k = new URLSearchParams(location.search).get("k");
+      const k = document.querySelector('meta[name="mun-token"]').content;
       return (await (await fetch("/api/state", { headers: { "x-mun-token": k } })).json()).box;
     });
     return ["ready", "error"].includes(b?.status) && b;
@@ -261,7 +261,7 @@ test("12.5 turning boxes on sets them up or says plainly what to do", { skip: ag
 });
 
 const boxes = () => page.evaluate(async () => {
-  const k = new URLSearchParams(location.search).get("k");
+  const k = document.querySelector('meta[name="mun-token"]').content;
   return (await (await fetch("/api/state", { headers: { "x-mun-token": k } })).json()).box;
 });
 
@@ -288,7 +288,7 @@ test("12.6 uname -a in a box says Linux", { skip: again ? "second start" : proce
 test("12.6 a box can't change the config or hooks of the repo in its folder", { skip: again ? "second start" : process.env.MUN_DAY12_BOXES !== "1" && "set MUN_DAY12_BOXES=1 to try boxes", timeout: 600000 }, async (t) => {
   if ((await boxes()).status !== "ready") return t.skip("boxes aren't ready on this runner");
   const api = (method, url, body) => page.evaluate(async ([method, url, body]) => {
-    const k = new URLSearchParams(location.search).get("k");
+    const k = document.querySelector('meta[name="mun-token"]').content;
     return (await fetch(url, { method, headers: { "x-mun-token": k, "content-type": "application/json" }, body: body && JSON.stringify(body) })).json();
   }, [method, url, body]);
   const me = (await api("GET", "/api/state")).agents.find((a) => a.id === ada);
@@ -313,7 +313,7 @@ test("12.6 a box can't change the config or hooks of the repo in its folder", { 
 test("12.6 a race runs its test in each agent's box", { skip: again ? "second start" : process.env.MUN_DAY12_BOXES !== "1" && "set MUN_DAY12_BOXES=1 to try boxes", timeout: 600000 }, async (t) => {
   if ((await boxes()).status !== "ready") return t.skip("boxes aren't ready on this runner");
   const api = (method, url, body) => page.evaluate(async ([method, url, body]) => {
-    const k = new URLSearchParams(location.search).get("k");
+    const k = document.querySelector('meta[name="mun-token"]').content;
     return (await fetch(url, { method, headers: { "x-mun-token": k, "content-type": "application/json" }, body: body && JSON.stringify(body) })).json();
   }, [method, url, body]);
   const me = (await api("GET", "/api/state")).agents.find((a) => a.id === ada);
@@ -380,14 +380,14 @@ test("12.7 a Screen agent shows its live screen, and Take Control, Hand Back and
     await until(() => page.evaluate(() => !document.fullscreenElement));
   } catch (err) {
     const journal = await page.evaluate(async () => {
-      const k = new URLSearchParams(location.search).get("k");
+      const k = document.querySelector('meta[name="mun-token"]').content;
       return (await (await fetch("/api/box/log", { headers: { "x-mun-token": k } })).json()).log;
     });
     console.log(journal.slice(-25).map((e) => `${e.kind}: ${e.text}\n${e.out}`).join("\n\n"));
     throw err;
   } finally {
     await page.evaluate(async (id) => {
-      const k = new URLSearchParams(location.search).get("k");
+      const k = document.querySelector('meta[name="mun-token"]').content;
       await fetch(`/api/agents/${id}`, { method: "DELETE", headers: { "x-mun-token": k } });
     }, scr);
   }

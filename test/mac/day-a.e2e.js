@@ -177,7 +177,7 @@ test("3.14 an ask in the background makes a desktop alert, and clicking it opens
   });
   mock.queue.cgBy.Ada = [call("read_file", { path: path.join(os.tmpdir(), "outside.txt"), reason: "check a file" }), say("user", "I couldn't read it.")];
   await page.evaluate(async () => {
-    const k = new URLSearchParams(location.search).get("k");
+    const k = document.querySelector('meta[name="mun-token"]').content;
     await fetch("/api/chat", { method: "POST", headers: { "x-mun-token": k, "content-type": "application/json" }, body: JSON.stringify({ to: "Ada", text: "read the file outside your folder" }) });
   });
   const note = await until(() => app.evaluate(() => globalThis.notes.map((x) => ({ title: x.title, body: x.body }))[0]));

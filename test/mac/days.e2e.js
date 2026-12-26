@@ -79,7 +79,7 @@ async function until(check, ms = 15000) {
 
 function api(method, url, data) {
   return page.evaluate(async ({ method, url, data }) => {
-    const k = new URLSearchParams(location.search).get("k");
+    const k = document.querySelector('meta[name="mun-token"]').content;
     const res = await fetch(url, { method, headers: { "x-mun-token": k, "content-type": "application/json" }, body: data ? JSON.stringify(data) : undefined });
     return res.json();
   }, { method, url, data });
