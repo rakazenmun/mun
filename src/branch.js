@@ -15,10 +15,10 @@ export async function look(id, name) {
   const data = agents.get(id)?.data;
   const agent = data && inRepo(data, name);
   if (!agent?.git) throw new Error("This agent doesn't use a git branch.");
-  const { repo, base, branch } = agent.git;
+  const { repo, base, branch, up } = agent.git;
   const dir = (await run("git", ["-C", repo, "rev-parse", "--path-format=absolute", "--git-common-dir"])).stdout.trim();
   const sha = await git(dir, ["rev-parse", "--verify", `refs/heads/${branch}`]);
-  const start = await git(dir, ["merge-base", `refs/heads/${base}`, sha]);
+  const start = await git(dir, ["merge-base", sha, `refs/heads/${base}`, ...(up ? [up] : [])]);
   const files = await changes(dir, start, sha);
   const p = { id: store.newId(), repo: agent.spot, dir, sha, start, files };
   looks.set(id, p);

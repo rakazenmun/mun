@@ -546,7 +546,7 @@ export function boot() {
   }
   store.save("races.json", races);
   const open = new Set(races.filter((r) => r.status === "open").map((r) => r.id));
-  for (const a of store.listAgents().filter((a) => a.race && !open.has(a.race))) bury(a.id);
+  for (const a of store.listAgents().filter((a) => a.race && !a.fix && !open.has(a.race))) bury(a.id);
   // with the list of races gone, every copy looks like one nobody needs
   if (store.wasHurt(path.join(store.home, "races.json"))) return;
   if (fs.existsSync(root)) for (const d of fs.readdirSync(root)) if (!open.has(d)) wipe({ id: d });

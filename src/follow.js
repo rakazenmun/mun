@@ -77,6 +77,11 @@ async function run(a, s, all) {
   }
 }
 
+export function baseOf(id, repo) {
+  const a = view(id, repo);
+  return (a?.git?.pr && memo(a).data?.base) || "";
+}
+
 export async function check(id, all, repo) {
   const a = view(id, repo);
   if (!a?.git?.pr) return;

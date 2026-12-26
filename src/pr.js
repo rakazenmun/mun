@@ -7,7 +7,7 @@ import * as undo from "./undo.js";
 import { clean } from "./bus.js";
 import * as env from "./env.js";
 import { clear } from "./copies.js";
-import { safe, loose, join } from "./git.js";
+import { safe, loose, join, mirror } from "./git.js";
 import * as hosts from "./hosts/list.js";
 import * as github from "./hosts/github.js";
 import { of, titled } from "./sources/list.js";
@@ -94,19 +94,12 @@ export async function origin(repo) {
 // what the page calls it before anyone looks, also on a server mun doesn't know yet
 export const where = (repo) => origin(repo).then((p) => (p.server ? hosts.site(p.server) : { site: { name: p.away, pull: "pull request", mark: "#" } }), () => ({}));
 
-// a clean copy of the setup, so nothing in the repo's own git config can send the code or the token elsewhere
 async function desk(id, repo) {
   forget(id);
   const dir = path.join(root, store.newId());
   desks.set(id, dir);
   fs.mkdirSync(root, { recursive: true });
-  const ask = async (name) => (await run("git", ["-C", repo, "rev-parse", "--path-format=absolute", "--git-path", name])).stdout.trim();
-  await run("git", ["init", "-q", "--bare", "--template=", dir]);
-  fs.mkdirSync(path.join(dir, "objects", "info"), { recursive: true });
-  fs.writeFileSync(path.join(dir, "objects", "info", "alternates"), (await ask("objects")).replaceAll("\\", "/") + "\n");
-  const cut = await ask("shallow");
-  if (fs.existsSync(cut)) fs.copyFileSync(cut, path.join(dir, "shallow"));
-  return dir;
+  return mirror(repo, dir);
 }
 
 const fetcher = (dir, who) => (name, ref, as) => git(dir, ["fetch", "-q", "--no-tags", "--no-recurse-submodules", `${place(who.server)}/${name}.git`, `+refs/heads/${ref}:${as}`], { who }).then(() => true, (err) => {
@@ -297,6 +290,19 @@ function create({ who, to, own, branch, base }, title, body) {
   return host.create(who, { to, own, branch, base, title, body }).catch((err) => {
     throw new Error(`${branch} is on ${name} now, but the ${host.pull} didn't open. ${err.message}`);
   });
+}
+
+// what a merge needs from the server, into a repo of its own
+export async function bring(agent, dir, what, on) {
+  const { repo, base, branch, pr } = agent.git;
+  const { server, name: at, away } = await origin(repo);
+  if (!server) return { signin: true, repo: away, ...hosts.unknown(away) };
+  const who = await hosts.session(server);
+  if (!who) return { signin: true, repo: at, ...hosts.service(server) };
+  const from = what === "get" ? at : pr?.repo || at;
+  const ref = what === "get" ? branch : on || base;
+  if (!(await fetcher(dir, who)(from, ref, "refs/theirs"))) throw new Error(`${from} has no ${ref} branch on ${server.name} anymore.`);
+  return { sha: await git(dir, ["rev-parse", "refs/theirs"]), base: ref, name: server.name };
 }
 
 // commits someone else added

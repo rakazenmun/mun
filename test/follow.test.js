@@ -78,6 +78,12 @@ async function setup() {
   return s;
 }
 
+const keep = async (id, file) => {
+  const { files } = await api("GET", `/api/merges/${id}`);
+  await api("POST", `/api/merges/${id}/pick`, { file, n: 1, pick: files[0].clashes[0].pick });
+  return api("POST", `/api/merges/${id}/keep`, {});
+};
+const settled = (take) => [{ text: JSON.stringify({ conflicts: [{ n: 1, a: "x", b: "y", take, text: "", why: "Both stay." }] }) }];
 const run = (id, name, conclusion, more) => ({ id, name, status: conclusion ? "completed" : "in_progress", conclusion, app: { slug: "github-actions" }, output: { title: null, summary: null, annotations_count: 0 }, ...more });
 const person = (login, more = {}) => ({ user: { id: login.length * 1000, login }, author_association: "COLLABORATOR", ...more });
 const at = (sec) => `2026-12-24T10:00:${String(sec).padStart(2, "0")}`;
@@ -230,10 +236,46 @@ test("commits someone else added are shown first, then joined, and never pushed 
   await s.write("b.txt", "bot's words\n");
   const mine = s.tip();
   const clash = await s.pr("/coming");
-  assert.match((await s.pr("/take", { id: clash.id })).error, /clash with Bot \d+'s work in b\.txt, so nothing changed/);
+  mock.queue.anthropic = [settled("A then B")];
+  const m = await s.pr("/take", { id: clash.id });
+  assert.deepEqual([m.how, m.from], ["get", `${s.branch} on GitHub`]);
+  await until(async () => (await api("GET", `/api/merges/${m.id}`)).merge.status === "open");
   assert.equal(s.tip(), mine);
   assert.equal(sh(s.folder, "status", "--porcelain"), "");
   assert.equal(fs.readFileSync(path.join(s.folder, "b.txt"), "utf8"), "bot's words\n");
+  assert.equal((await keep(m.id, "b.txt")).status, "done");
+  assert.equal(fs.readFileSync(path.join(s.folder, "b.txt"), "utf8"), "bot's words\nann's words\n");
+  assert.equal((await s.pr("/coming")).count, 0);
+});
+
+test("a pull request that can't merge gets main's commits from GitHub, and only yours count as new", async () => {
+  const s = await setup();
+  const other = tmp("mun-follow-other-");
+  sh(other, "clone", "-q", "-b", "main", gh.dir(s.name), ".");
+  for (const [f, text] of [["b.txt", "main's words\n"], ["c.txt", "c\n"]]) {
+    fs.writeFileSync(path.join(other, f), text);
+    sh(other, "add", "-A");
+    sh(other, "commit", "-qm", `main ${f}`);
+  }
+  sh(other, "push", "-q", "origin", "main");
+  s.pull.mergeable = false;
+  s.pull.updated_at = new Date(Date.now() + 1000).toISOString();
+  assert.equal((await s.look()).clash, true);
+  const main = sh(s.repo, "rev-parse", "main");
+  mock.queue.anthropic = [settled("B then A")];
+  const m = await api("POST", `/api/agents/${s.id}/git/fix`, { how: "pr" });
+  assert.deepEqual([m.how, m.from], ["pr", "main on GitHub"]);
+  await until(async () => (await api("GET", `/api/merges/${m.id}`)).merge.status === "open");
+  assert.equal((await keep(m.id, "b.txt")).status, "done");
+  assert.equal(fs.readFileSync(path.join(s.folder, "b.txt"), "utf8"), "main's words\nnew\n");
+  const g = await s.git();
+  assert.deepEqual([g.ahead, g.commits.length, g.now.clash], [2, 2, true]);
+  assert.deepEqual((await api("GET", `/api/agents/${s.id}/branch`)).files.map((f) => f.path), ["b.txt"]);
+  assert.equal(sh(s.repo, "rev-parse", "main"), main);
+  const sent = s.tip();
+  await s.push();
+  assert.equal(sh(gh.dir(s.name), "rev-parse", s.branch), sent);
+  assert.equal(sh(gh.dir(s.name), "merge-base", "main", s.branch), sh(gh.dir(s.name), "rev-parse", "main"));
 });
 
 test("it asks GitHub little, stops at the limit, and lets a finished one go", async () => {

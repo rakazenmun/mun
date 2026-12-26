@@ -26,6 +26,7 @@ import { page as reportPage } from "./report.js";
 import { oops, refused, opened, door, sudden, forget } from "./log.js";
 import * as debate from "./debate.js";
 import * as race from "./race.js";
+import * as fix from "./merge/fix.js";
 import * as jobs from "./jobs.js";
 import * as left from "./left.js";
 import * as scores from "./scores.js";
@@ -166,6 +167,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
   agents.boot(quiet);
   agents.bootSetup();
   race.boot();
+  fix.boot();
   jobs.boot(store.listAgents().map((a) => agents.get(a.id)), race.all());
   goal.boot();
   back.boot();
@@ -246,6 +248,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       mcp: mcp.list(),
       debates: debate.all(),
       races: race.all(),
+      merges: fix.list(),
       goals: goal.all(),
       ...rules.view(),
     })],
@@ -513,8 +516,22 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["POST", /^\/api\/agents\/(\w+)\/setup$/, (b, id) => (agents.setUpAgain(id, b.folder, b.loose), {})],
     ["POST", /^\/api\/agents\/(\w+)\/folders$/, async (b, id) => (await prep.keep(b.ready), agents.addFolder(id, b.folder, { branch: b.branch }))],
     ["DELETE", /^\/api\/agents\/(\w+)\/folders\/([\w.-]+)$/, (b, id, name) => agents.dropFolder(id, name)],
-    ["GET", /^\/api\/agents\/(\w+)\/git(?:\/([\w.-]+))?$/, (b, id, repo) => follow.info(id, repo)],
+    ["GET", /^\/api\/agents\/(\w+)\/git(?:\/([\w.-]+))?$/, async (b, id, repo) => {
+      const g = await follow.info(id, repo);
+      return { ...g, ...(await fix.state(id, repo, g.ahead && g.behind)) };
+    }],
     ["POST", /^\/api\/agents\/(\w+)\/git\/merge$/, (b, id) => agents.merge(id, b.spot)],
+    ["POST", /^\/api\/agents\/(\w+)\/git\/fix$/, (b, id) => fix.begin(id, b)],
+    ["GET", /^\/api\/merges\/(\w+)$/, (b, id) => fix.show(id)],
+    ["GET", /^\/api\/merges\/(\w+)\/events$/, (b, id) => fix.events(id)],
+    ["GET", /^\/api\/merges\/(\w+)\/test$/, (b, id) => fix.output(id)],
+    ["POST", /^\/api\/merges\/(\w+)\/pick$/, (b, id) => fix.pick(id, b)],
+    ["POST", /^\/api\/merges\/(\w+)\/leave$/, (b, id) => fix.leave(id, b)],
+    ["POST", /^\/api\/merges\/(\w+)\/test$/, (b, id) => fix.run(id, b)],
+    ["POST", /^\/api\/merges\/(\w+)\/again$/, (b, id) => fix.again(id, b)],
+    ["POST", /^\/api\/merges\/(\w+)\/stop$/, (b, id) => fix.stop(id)],
+    ["POST", /^\/api\/merges\/(\w+)\/keep$/, (b, id) => fix.keep(id)],
+    ["POST", /^\/api\/merges\/(\w+)\/drop$/, (b, id) => fix.drop(id)],
     ["POST", /^\/api\/agents\/(\w+)\/pr$/, (b, id) => agents.lookPr(id, b.into, b.spot)],
     ["POST", /^\/api\/agents\/(\w+)\/switch$/, async (b, id) => {
       const key = store.getKey(b.keyId);
@@ -552,7 +569,10 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["POST", /^\/api\/agents\/(\w+)\/pr\/read$/, (b, id) => follow.read(id, b)],
     ["POST", /^\/api\/agents\/(\w+)\/pr\/fix$/, (b, id) => follow.fix(id, b)],
     ["POST", /^\/api\/agents\/(\w+)\/pr\/coming$/, (b, id) => agents.comingPr(id, b.spot)],
-    ["POST", /^\/api\/agents\/(\w+)\/pr\/take$/, (b, id) => agents.takePr(id, b)],
+    ["POST", /^\/api\/agents\/(\w+)\/pr\/take$/, (b, id) => agents.takePr(id, b).catch((err) => {
+      if (!err.clash) throw err;
+      return fix.begin(id, { spot: b.spot, how: "get" });
+    })],
     ["POST", /^\/api\/term\/command$/, () => ({ command: install.add() })],
     ["DELETE", /^\/api\/term\/command$/, () => ({ command: install.remove() })],
     ["GET", /^\/api\/term\/models$/, () => term.models()],
@@ -790,7 +810,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     if (url.pathname === "/api/quit" && req.method === "POST") {
       if (!root) return json(res, 401, { error: "Sign in again." });
       const b = await body(req).catch(() => ({}));
-      const busy = [...(race.busy() ? ["The race"] : []), ...agents.all().filter((a) => ["working", "waiting"].includes(a.status) || goal.checking(a.id)).map((a) => a.name)];
+      const busy = [...(race.busy() ? ["The race"] : []), ...(fix.working() ? ["A merge"] : []), ...agents.all().filter((a) => ["working", "waiting"].includes(a.status) || goal.checking(a.id)).map((a) => a.name)];
       if (busy.length && !b.now) return json(res, 200, { busy });
       res.on("finish", () => process.exit());
       return json(res, 200, {});

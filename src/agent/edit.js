@@ -55,10 +55,10 @@ export function create(input) {
   return summary(r);
 }
 
-export function racer(id, race, folder, off, ready) {
+export function racer(id, race, folder, off, ready, more) {
   const { keyId, name, model, cheap, role, full, think, plan, mcp } = runners.get(id).data;
   const a = store.addAgent({ keyId, name, model, cheap, role, full, think, plan, mcp, folder, project: `race-${store.newId()}` });
-  const r = make(Object.assign(a, { as: id, race, off, ...(ready && { ready }) }));
+  const r = make(Object.assign(a, { as: id, race, off, ...(ready && { ready }), ...more }));
   store.updateAgent(a.id, {});
   return r;
 }

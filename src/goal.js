@@ -145,14 +145,28 @@ const guesses = [
   ["Gemfile", "bundle exec rake test"],
 ];
 
-export function hint(id, repo) {
+const runner = /^(?:(?:npm|pnpm|yarn|bun)(?: run)? test\b|(?:(?:npx|bunx|yarn|pnpm)(?: exec| dlx)? )?(?:vitest|jest|mocha|ava|tap)\b|node (?:--\S+ )*--test\b|(?:python3? -m |uv run |poetry run )?(?:pytest|unittest)\b|go test\b|cargo (?:nextest|test)\b|(?:bundle exec )?(?:rspec|rake test)\b|(?:\.\/gradlew|gradle|mvn|dotnet|make|deno|swift) test\b)/;
+
+// the whole suite can take minutes, and the agent often ran just the part that matters
+function ran(id, repo, whole) {
+  const { data, events } = agents.get(id);
+  const { folder } = inRepo(data, repo);
+  const front = repo ? `${repo}: ` : "";
+  const all = events
+    .filter((e) => e.type === "tool" && e.name === "run_command" && /^exit code 0\b/.test(e.note || e.output) && String(e.label).startsWith(front))
+    .map((e) => e.label.slice(front.length).trim().replace(/\s*\|\s*(?:tail|head)\b[^|;&]*$/, "").replace(/\s*2>&1$/, ""))
+    .filter((c) => runner.test(c) && !/[|;&<>`$\n]/.test(c) && !c.includes(folder));
+  return all.includes(whole) ? whole : all.at(-1) || whole;
+}
+
+export function hint(id, repo, seen) {
   const g = goals[id];
   const used = (g?.repo || "") === (repo || g?.repo || "") && (g?.command || g?.usual);
   if (used) return used;
   const { folder } = inRepo(agents.get(id).data, repo);
   const has = (f) => fs.existsSync(path.join(folder, f));
-  if (pack(folder)?.scripts?.test) return "npm test";
-  return guesses.find(([f]) => has(f))?.[1] || "";
+  const whole = pack(folder)?.scripts?.test ? "npm test" : guesses.find(([f]) => has(f))?.[1] || "";
+  return seen ? ran(id, repo, whole) : whole;
 }
 
 const changed = (g, { checks, packs }) => ({ files: compare(g.base, checks).map((f) => ({ ...f, path: showOf({ name: g.repo }, f.path) })), packs: comparePacks((g.deps ||= packs), packs) });
