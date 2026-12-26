@@ -14,7 +14,7 @@ let full = Promise.resolve();
 
 if (!app.requestSingleInstanceLock()) app.exit();
 
-fixPath();
+const path = fixPath();
 
 app.setName("mun");
 
@@ -133,6 +133,7 @@ app.whenReady().then(async () => {
     const { awake } = await import("./awake.js");
     const { use } = await import("../src/page/view.js");
     use(windowFor);
+    await path;
     const server = await start({ port: 0 });
     url = `http://127.0.0.1:${server.address().port}/`;
     key = `?k=${server.token}`;
