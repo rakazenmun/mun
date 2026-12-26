@@ -485,7 +485,7 @@ export function ollama(secret, baseURL) {
     return { text: history.at(-1).content, usage };
   }
 
-  async function ask({ model, system, text, max = 16, schema }) {
+  async function ask({ model, system, text, max = 16, schema, signal }) {
     const can = await info(model);
     let ctx = size(model, system.length + text.length + JSON.stringify(schema || "").length + max * 3, can.most);
     const g = gates.get(base);
@@ -493,7 +493,7 @@ export function ollama(secret, baseURL) {
     const body = { model, messages: [{ role: "system", content: system }, { role: "user", content: text }], stream: false, keep_alive: -1, options: { num_ctx: ctx, num_predict: max } };
     if (can.has("thinking")) body.think = false;
     if (schema) body.format = schema;
-    const d = JSON.parse(await whole(await call("/api/chat", body)));
+    const d = JSON.parse(await whole(await call("/api/chat", body, signal)));
     if (!pinned.has(base)) pinned.set(base, new Set());
     pinned.get(base).add(model);
     return { text: d.message?.content || "", usage: { input: d.prompt_eval_count || 0, output: d.eval_count || 0 } };

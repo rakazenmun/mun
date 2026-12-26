@@ -192,18 +192,28 @@ export function lines(id, changeId, n) {
   return { ...text(a, b), path: f.path };
 }
 
-export function since(id, at, end = Infinity) {
+function joined(id, at, end = Infinity) {
   const found = new Map();
   for (const f of list(id).filter((c) => c.at >= at && c.at <= end && !c.undone).flatMap((c) => c.files)) {
     const old = found.get(f.path);
     if (old) Object.assign(old, { after: f.after, mode: old.mode ?? f.mode, now: f.now ?? old.now });
     else found.set(f.path, { ...f });
   }
-  return [...found.values()].filter((f) => (f.before !== f.after || (f.now && (f.mode ^ f.now) & 0o777)) && f.before !== "dir" && f.after !== "dir").map((f) => {
+  return [...found.values()].filter((f) => (f.before !== f.after || (f.now && (f.mode ^ f.now) & 0o777)) && f.before !== "dir" && f.after !== "dir");
+}
+
+export function rows(id, at, near, end) {
+  return joined(id, at, end).map((f) => {
     const both = [f.before, f.after].some((x) => x === "big" || x === "shut" || isLink(x)) ? [null] : [blob(id, f.before, f.path), blob(id, f.after, f.path)];
-    const lines = both.includes(null) || both.some((b) => b.includes(0)) ? null : diff(...both.map(String), 0);
+    const lines = both.includes(null) || both.some((b) => b.includes(0)) ? null : diff(...both.map(String), near);
+    return { path: f.show, how: !f.before ? "add" : !f.after ? "gone" : "edit", lines, same: f.before === f.after };
+  });
+}
+
+export function since(id, at, end) {
+  return rows(id, at, 0, end).map(({ lines, same, ...f }) => {
     const count = (t) => lines.filter((l) => l.t === t).length;
-    return { path: f.show, how: !f.before ? "add" : !f.after ? "gone" : "edit", ...(lines && f.before !== f.after && { plus: count("+"), minus: count("-") }) };
+    return { ...f, ...(lines && !same && { plus: count("+"), minus: count("-") }) };
   });
 }
 

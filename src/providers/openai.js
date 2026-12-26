@@ -31,7 +31,7 @@ export function openai(secret, baseURL, plan) {
       tools: tools.map((t) => ({ type: "function", name: t.name, description: t.description, parameters: t.params, strict: false })),
       stream: true,
     };
-    if (plan) Object.assign(body, { store: false, include: ["reasoning.encrypted_content"], tools: [{ type: "namespace", name: "mun", description: "Tools for working in the agent's folder and talking to the others.", tools: body.tools }] });
+    if (plan) Object.assign(body, { store: false, include: ["reasoning.encrypted_content"], tools: body.tools.length ? [{ type: "namespace", name: "mun", description: "Tools for working in the agent's folder and talking to the others.", tools: body.tools }] : [] });
     if (cacheKey) body.prompt_cache_key = cacheKey;
     if (!noReasoning.has(model)) body.reasoning = noEffort.has(model) ? { summary: "auto" } : { summary: "auto", effort };
 

@@ -105,10 +105,10 @@ function settle(r, make) {
 }
 
 function goal(g) {
-  const j = jobs.findLast((j) => j.goal === g.id) || opened(g.agentId);
+  const j = jobs.findLast((j) => j.goal === g.id) || opened(g.agentId) || (!g.command && jobs.findLast((j) => j.agent === g.agentId));
   if (!j) return;
-  const over = g.state === "pass" || (g.state === "stop" && /^It (still fails|failed)/.test(g.why));
-  Object.assign(j, { goal: g.id, long: !over, ...(over && { test: g.state === "stop" ? "fail" : [...g.files, ...(g.packs || [])].some((f) => f.how !== "add") ? "" : "pass" }) });
+  const over = g.state === "pass" || (g.state === "stop" && (g.ok || /^It (still fails|failed)/.test(g.why)));
+  Object.assign(j, { goal: g.id, long: !over, ...(over && g.command && { test: g.state === "stop" && !g.ok ? "fail" : [...g.files, ...(g.packs || [])].some((f) => f.how !== "add") ? "" : "pass" }) });
   if (j.state !== "open") j.state = over ? "done" : "stopped";
   tell();
 }

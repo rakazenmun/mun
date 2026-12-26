@@ -15,6 +15,14 @@ import { clear } from "./copies.js";
 import { real } from "./tools.js";
 import { arguing } from "./debate.js";
 import { named, quote } from "./trigger.js";
+import * as review from "./review.js";
+import * as undo from "./undo.js";
+import { junkIn } from "./copies.js";
+import { provider } from "./providers/index.js";
+import { explain } from "./errors.js";
+import { count, over as broke, turn } from "./agent/spend.js";
+import { held, hold as pause } from "./agent/limits.js";
+import { answers } from "./comments.js";
 
 const TRIES = 5;
 const MOST = 30;
@@ -25,7 +33,8 @@ const root = path.join(fs.realpathSync(store.home), "tests");
 const goals = store.load("goals.json", {});
 const tests = new Map();
 const peeks = new Map();
-const testing = ["ask", "line", "running"];
+const since = new Map();
+const testing = ["ask", "line", "running", "check"];
 const open = ["work", "wait", "hold", ...testing];
 
 const many = (n, what, more = `${what}s`) => `${n} ${n === 1 ? what : more}`;
@@ -34,7 +43,7 @@ export const checking = (id) => ["wait", ...testing].includes(goals[id]?.state);
 const isOn = (g) => !!g && open.includes(g.state);
 
 function view(g) {
-  const { base, deps, mark, last, seen, first, ...rest } = g;
+  const { base, deps, mark, last, seen, first, start, looked, ...rest } = g;
   return rest;
 }
 
@@ -61,7 +70,7 @@ const intro = (g) => `When you finish your turn, mun runs \`${g.command}\` on a 
 
 function begin(r, { command, most }, base, deps, mark) {
   if (isOn(goals[r.data.id])) halt(goals[r.data.id]);
-  const g = { id: store.newId(), agentId: r.data.id, command, most, try: 0, state: "work", why: "", at: Date.now(), files: [], packs: [], base, deps, mark, last: null, seen: {} };
+  const g = { id: store.newId(), agentId: r.data.id, command, most, try: 0, state: "work", why: "", at: Date.now(), start: r.seq, round: 0, problems: [], files: [], packs: [], base, deps, mark, last: null, seen: {} };
   goals[r.data.id] = g;
   return g;
 }
@@ -100,8 +109,8 @@ export function again(id) {
   const g = goals[id];
   if (!g || !(g.state === "stop" || g.state === "hold")) throw new Error("There's nothing to go on with.");
   if (agents.get(id).running) throw new Error(`${nameOf(g)} is working on something else. Wait until it's done.`);
-  Object.assign(g, { try: 0, seen: {}, last: null, why: "", end: 0, n: 0, from: agents.get(id).seq });
-  check(g);
+  Object.assign(g, { try: 0, seen: {}, last: null, why: "", end: 0, n: 0, round: 0, problems: [], looked: 0, ok: false, from: agents.get(id).seq });
+  next(g);
 }
 
 // a first guess at the command, for the form
@@ -115,7 +124,8 @@ const guesses = [
 ];
 
 export function hint(id) {
-  if (goals[id]) return goals[id].command;
+  const used = goals[id]?.command || goals[id]?.usual;
+  if (used) return used;
   const { folder } = agents.get(id).data;
   const has = (f) => fs.existsSync(path.join(folder, f));
   if (pack(folder)?.scripts?.test) return "npm test";
@@ -222,7 +232,7 @@ async function check(g) {
   const text = read(got.out);
   Object.assign(g, { try: n, ...changed(g, now) });
   over(got.state === "pass" ? "done" : "failed", { pass: "passed", fail: "failed", late: "took too long" }[got.state], text.trim() || "It printed nothing.");
-  if (got.state === "pass") return finish(g);
+  if (got.state === "pass") return checker(r) ? look(Object.assign(g, { ok: true })) : finish(g);
   const print = same(got.how, text);
   const still = print === g.last && now.mark === g.mark;
   g.seen[print] = (g.seen[print] || 0) + 1;
@@ -234,6 +244,118 @@ async function check(g) {
   save(g);
   tell(g, `${g.command} failed on try ${n} of ${g.most}, so ${nameOf(g)} keeps working.`, { quiet: true });
   agents.nudge(id, `\`${g.command}\` ${got.state === "late" ? `didn't finish and was ${got.how}` : `failed with ${got.how}`}. That was try ${n} of ${g.most}. ${g.seen[print] > 1 || print === g.first ? "It's the same failure as before, so your last change didn't fix it. Look for a different cause, or say why the code can't pass it and finish your turn." : "Find the cause and fix it, or say why the code can't pass it. Then finish your turn and mun runs it again."} ${quoted(r, text, inside)}`);
+}
+
+// check
+const checker = (r) => !r.data.race && r.data.check;
+const plain = (r) => (f) => !junkIn(f.show ?? f.path) && !rules.shut(r.data)?.(f.show ?? f.path);
+
+function asked(r, from) {
+  const mine = r.events.filter((e) => e.type === "msg" && e.dir === "in" && (e.n > from.start || e.msg === from.msg));
+  const text = mine.map((e) => (e.from === "user" ? e.text : `${e.from}: ${e.text}`)).join("\n\n");
+  if (text.length > 200 || !mine.length) return { job: text };
+  // "yes, do that" means nothing to someone who didn't see what came before it
+  const old = r.events.filter((e) => e.type === "msg" && e.n < mine[0].n).slice(-2);
+  return { job: text, before: old.map((e) => `${e.dir === "out" ? r.data.name : e.from}: ${e.text}`).join("\n\n") };
+}
+
+function changes(r, g) {
+  const all = undo.rows(r.data.id, g.at, review.NEAR).filter(plain(r));
+  if (!g.looked) return all;
+  const now = undo.rows(r.data.id, g.looked, review.NEAR).filter(plain(r));
+  const open = (f) => g.problems.some((p) => p.file === f.path) && !now.some((x) => x.path === f.path);
+  return [...now, ...all.filter(open)];
+}
+
+async function look(g) {
+  const r = agents.get(g.agentId);
+  const { keyId, model, rounds } = checker(r);
+  const key = store.getKey(keyId);
+  const files = changes(r, g);
+  if (!files.length) return finish(g);
+  const stop = new AbortController();
+  halt(g);
+  tests.set(g.agentId, stop);
+  const { signal } = stop;
+  const ev = agents.addEvent(r, { type: "tool", name: "check", label: model, status: "running", try: g.round + 1, most: rounds });
+  Object.assign(g, { state: "check", since: Date.now(), checker: model, rounds });
+  save(g);
+  const over = (status, note, output = "") => {
+    if (agents.get(g.agentId) !== r) return;
+    Object.assign(ev, { status, note, output, end: Date.now() });
+    agents.updateEvent(r, ev);
+    agents.log(r, { kind: "tool", tool: "check", target: model, status, output: output || note });
+  };
+  const fail = (why) => {
+    over("failed", "didn't check", why);
+    finish(g, `Nobody checked it. ${why}`);
+  };
+  if (!key) return fail("The key for the check was removed. Pick another one for this agent.");
+  if (held(key, model)) return fail(`${key.label} is waiting for its limit to reset.`);
+  let land;
+  let got;
+  let parts;
+  let left;
+  try {
+    const api = provider(key);
+    const room = await api.room?.(model).catch(() => 0);
+    ({ parts, left } = review.fit(files, room ? room * 2 : undefined));
+    if (!parts.length) return over("done", "nothing to read"), finish(g);
+    const ask = review.compose({ ...asked(r, g), end: r.events.findLast((e) => e.type === "msg" && e.dir === "out" && e.n > g.start)?.text, parts, left, past: g.looked && g.problems });
+    const sent = { system: ask.system.length, chat: ask.text.length };
+    land = await turn(r, key, [model], sent);
+    if (signal.aborted) return over("stopped", "stopped");
+    if (!land) return fail(broke(r) || "The budget is used up.");
+    const res = await review.call(api, { model, ...ask, think: ["ollama", "lmstudio"].includes(key.provider) ? "off" : "medium", signal });
+    count(key, model, res.usage, r, null, "check", sent, res.text.length);
+    got = review.read(res.text, parts);
+  } catch (err) {
+    if (signal.aborted) return over("stopped", "stopped");
+    const why = explain(err, key, model);
+    if (why.until) pause(key, model, why.until);
+    return fail(clean(`${why.line} ${why.fix}`.trim()));
+  } finally {
+    land?.();
+  }
+  if (signal.aborted) return over("stopped", "stopped");
+  tests.delete(g.agentId);
+  if (!got) return fail(`${model} didn't answer in a way mun can read.`);
+  const before = g.problems;
+  got = got.map((p) => ({ ...before.find((x) => x.file === p.file && x.line === p.line), ...p }));
+  Object.assign(g, { round: g.round + 1, problems: got, looked: Date.now(), left });
+  over(got.length ? "failed" : "done", got.length ? many(got.length, "problem") : "no problems", got.map((p) => `${p.file}:${p.at}\n  ${p.line}\n  ${p.why}`).join("\n\n"));
+  if (!got.length) return finish(g);
+  if (g.round >= rounds) return finish(g, `${model} still sees ${many(got.length, "problem")} after ${many(g.round, "round")}.`);
+  Object.assign(g, { state: "work", since: 0, from: r.seq, ok: false });
+  save(g);
+  tell(g, `${model} found ${many(got.length, "problem")}, so ${nameOf(g)} keeps working.`, { quiet: true });
+  agents.nudge(g.agentId, review.back(got, model), "check");
+}
+
+function next(g) {
+  if (g.command) return check(g);
+  g.ok = true;
+  return look(g);
+}
+
+// a job with no test still gets its check when files changed
+function done(r, from) {
+  if (r.events.at(-1)?.text?.startsWith("Paused after")) return;
+  since.delete(r.data.id);
+  const test = (f) => !review.made.test(f.show) && plain(r)(f);
+  if (!undo.list(r.data.id).some((c) => c.at >= from.at && !c.undone && c.files.some(test))) return;
+  const usual = hint(r.data.id);
+  const g = begin(r, { command: "", most: 0 });
+  Object.assign(g, { usual, ...from, from: from.start, state: "check", rounds: checker(r).rounds, checker: checker(r).model });
+  save(g);
+  setImmediate(() => goals[r.data.id] === g && g.state === "check" && next(g));
+}
+
+function watch(r) {
+  if (since.has(r.data.id)) return;
+  const ids = r.inbox.map((m) => m.id);
+  const first = r.events.find((e) => ids.includes(e.msg)) || r.events.findLast((e) => e.type === "msg" && e.dir === "in");
+  if (first) since.set(r.data.id, { start: first.n - 1, at: first.at, msg: "" });
 }
 
 // end
@@ -258,10 +380,12 @@ function finish(g, why = "") {
   const r = agents.get(g.agentId);
   const name = r.data.name;
   const passed = !why;
-  const line = passed ? `${g.command} passed on try ${g.try} of ${g.most}.` : `${g.command} hasn't passed. ${why}`;
+  const clear = g.checker && g.round && `${g.checker} ${g.round > 1 ? "found no more problems" : "found no problems"}.${g.left?.length ? ` It didn't get to read ${listed(g.left.map((path) => ({ path })))}.` : ""}`;
+  const line = [g.command && (passed || g.ok ? `${g.command} passed on try ${g.try} of ${g.most}.` : `${g.command} hasn't passed.`), why || clear].filter(Boolean).join(" ");
   const extra = edits(g);
   Object.assign(g, { state: passed ? "pass" : "stop", why, since: 0, end: Date.now() });
-  g.n = agents.addEvent(r, { type: "goal", passed, text: line, files: g.files, packs: g.packs }).n;
+  if (!line) return save(g);
+  g.n = agents.addEvent(r, { type: "goal", passed, text: line, files: g.files, packs: g.packs, ...(!passed && g.problems.length && { problems: g.problems }) }).n;
   agents.log(r, { kind: "note", text: `${line}${extra ? ` ${extra}` : ""}` });
   save(g);
   tell(g, `${name}: ${line}${extra ? ` ${extra}` : ""}`, { passed, quiet: passed || why === MINE });
@@ -273,7 +397,7 @@ function hold(g, why) {
 }
 
 // follow
-const busy = (r) => r.running || r.inbox.length > 0;
+const busy = (r) => r.running || r.inbox.length > 0 || goals[r.data.id]?.state === "check";
 
 function helpers(g) {
   const r = agents.get(g.agentId);
@@ -286,9 +410,16 @@ function settle(g) {
   if (r.running || r.inbox.length) return;
   const plan = r.events.findLast((e) => e.type === "tool" && e.name === "show_plan" && e.n > g.from);
   if (plan?.note === "not yet") return hold(g, `${r.data.name} is waiting for your OK on its plan.`);
-  if (!helpers(g).length) return check(g);
+  if (g.problems.length) hear(g, r);
+  if (!helpers(g).length) return next(g);
   g.state = "wait";
   save(g);
+}
+
+function hear(g, r) {
+  const said = r.events.filter((e) => e.n > g.from && (e.type === "text" || (e.type === "msg" && e.dir === "out"))).map((e) => e.text).join("\n");
+  const got = answers(said, g.problems.length);
+  g.problems = g.problems.map((p, i) => ({ ...p, ...got.get(i + 1) }));
 }
 
 const soon = (g) => setImmediate(() => goals[g.agentId] === g && ["work", "wait"].includes(g.state) && settle(g));
@@ -299,6 +430,7 @@ bus.on("out", (p) => {
     delete goals[p.agentId];
     save();
   }
+  if (p.op === "stopped" || p.op === "removed" || p.op === "cleared") since.delete(p.agentId);
   if (p.op === "stopped" && isOn(goals[p.agentId])) {
     halt(goals[p.agentId]);
     finish(goals[p.agentId], MINE);
@@ -307,6 +439,11 @@ bus.on("out", (p) => {
   const { id, status } = p.agent;
   for (const g of Object.values(goals)) if (g.state === "wait" && g.agentId !== id && status === "idle") soon(g);
   const g = goals[id];
+  const r = agents.get(id);
+  if (!isOn(g) && r && checker(r) && !arguing(id)) {
+    if (status === "working") watch(r);
+    if (status === "idle" && since.has(id) && !r.inbox.length) done(r, since.get(id));
+  }
   if (!isOn(g)) return;
   if (["working", "limit"].includes(status) && g.state !== "work") {
     halt(g);

@@ -82,7 +82,7 @@ function inboxText(r) {
   const now = roster(r);
   r.room ||= r.inbox.some((m) => m.room);
   const local = ["ollama", "test", "codex", ...chats].includes(store.getKey(r.data.keyId)?.provider);
-  const lines = r.inbox.map((m) => m.from === "mun" ? `[test] ${indent(m.text)}` : [`[chat] ${m.from === "user" ? "user" : m.from} to ${m.all || m.to === r.data.name ? "you" : m.to}: ${m.text}`, ...(m.files || []).map((f) => `[attached] ${f.name} (${size(f.size)}) ${f.path ? `saved at ${f.path}${f.type === "application/pdf" && !local ? ", also shown to you" : docs.isDoc(f.name) ? ", read_file gives its text" : ""}` : "image, shown to you"}`), ...(m.test ? [`[test] ${m.test.note}`] : [])].map((l) => indent(l)).join("\n"));
+  const lines = r.inbox.map((m) => m.from === "mun" ? `[${m.by || "test"}] ${indent(m.text)}` : [`[chat] ${m.from === "user" ? "user" : m.from} to ${m.all || m.to === r.data.name ? "you" : m.to}: ${m.text}`, ...(m.files || []).map((f) => `[attached] ${f.name} (${size(f.size)}) ${f.path ? `saved at ${f.path}${f.type === "application/pdf" && !local ? ", also shown to you" : docs.isDoc(f.name) ? ", read_file gives its text" : ""}` : "image, shown to you"}`), ...(m.test ? [`[test] ${m.test.note}`] : [])].map((l) => indent(l)).join("\n"));
   const images = r.inbox.flatMap((m) => m.files || []).filter((f) => f.image || (f.type === "application/pdf" && !local)).map((f) => ({ type: f.type, name: f.name, data: fs.readFileSync(store.getUpload(f.id).file).toString("base64") }));
   const last = r.inbox.at(-1);
   const end = last.from === "mun" ? { ...last, from: "user" } : last;

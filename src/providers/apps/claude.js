@@ -208,12 +208,12 @@ async function open(args, fresh) {
 }
 
 // one answer
-async function ask({ model, system, text }) {
+async function ask({ model, system, text, think = "low", signal }) {
   const file = path.join(clis.place(), `ask-${crypto.randomBytes(6).toString("hex")}.md`);
   store.write(file, system);
   try {
-    const args = ["-p", "--output-format", "json", ...locked, "--no-session-persistence", "--settings", JSON.stringify(settings), "--system-prompt-file", file, "--effort", "low", ...(model === "default" ? [] : ["--model", model])];
-    const { out, tail } = await clis.capture(ID, args, { input: text, extra: { ...extra, CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1" } });
+    const args = ["-p", "--output-format", "json", ...locked, "--no-session-persistence", "--settings", JSON.stringify(settings), "--system-prompt-file", file, "--effort", think, ...(model === "default" ? [] : ["--model", model])];
+    const { out, tail } = await clis.capture(ID, args, { input: text, signal, ms: 300000, extra: { ...extra, CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1" } });
     let m;
     try {
       m = [JSON.parse(out)].flat().findLast((x) => x.type === "result");

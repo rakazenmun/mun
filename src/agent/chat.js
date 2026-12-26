@@ -28,10 +28,10 @@ export function tell(id, text, extra = {}) {
 }
 
 // a failed test comes back as mun's line, so nobody mistakes what it printed for the user's words
-export function nudge(id, text) {
+export function nudge(id, text, by = "test") {
   const r = runners.get(id);
   r.waits = 0;
-  r.inbox.push({ id: store.newId(), from: "mun", to: r.data.name, text, hop: 0, at: Date.now(), room: false, project: pid(r), answer: ["user"] });
+  r.inbox.push({ id: store.newId(), from: "mun", to: r.data.name, text, hop: 0, at: Date.now(), room: false, project: pid(r), answer: ["user"], by });
   saveInbox(r);
   wake(r);
 }

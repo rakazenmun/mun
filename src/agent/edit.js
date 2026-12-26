@@ -15,6 +15,17 @@ import { taken, who } from "./chat.js";
 import { pause, resume } from "./pause.js";
 
 const levels = ["off", "low", "medium", "high"];
+export const ROUNDS = 5;
+
+export function checker(input) {
+  if (!input?.keyId) return null;
+  if (!store.getKey(input.keyId)) throw new Error("Pick one of your keys for the check.");
+  const model = String(input.model || "").trim();
+  if (!model) throw new Error("Pick a model for the check.");
+  const rounds = Number(input.rounds || 2);
+  if (!Number.isInteger(rounds) || rounds < 1 || rounds > ROUNDS) throw new Error(`Pick 1 to ${ROUNDS} rounds.`);
+  return { keyId: input.keyId, model, rounds };
+}
 
 export function create(input) {
   const name = String(input.name || "").trim();
@@ -23,7 +34,9 @@ export function create(input) {
   if (taken(name, project)) throw new Error(`The name '${name}' is taken.`);
   if (!store.getKey(input.keyId)) throw new Error("Pick an API key.");
   if (!input.model) throw new Error("Pick a model.");
+  const check = checker(input.check);
   const r = make(store.addAgent({ ...input, name, project }));
+  if (check) store.updateAgent(r.data.id, { check });
   if (input.lead === true) edit(r.data.id, { lead: true });
   sendAll();
   return summary(r);
@@ -58,6 +71,7 @@ export function edit(id, patch) {
   if (Array.isArray(patch.mcp)) clean.mcp = patch.mcp.map(String);
   if (levels.includes(patch.think)) clean.think = patch.think;
   if (typeof patch.lead === "boolean" && !clean.project) clean.lead = patch.lead;
+  if (patch.check !== undefined) clean.check = checker(patch.check);
   if (patch.cap !== undefined) clean.cap = Number(patch.cap) > 0 ? Number(patch.cap) : 0;
   if (patch.lead === true) for (const x of members(pid(r))) if (x !== r && x.data.lead) store.updateAgent(x.data.id, { lead: false });
   store.updateAgent(id, clean);

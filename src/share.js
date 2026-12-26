@@ -108,7 +108,7 @@ function item(e, me, hide, opts) {
   if (e.type === "text") return e.text?.trim() ? `<div class="ev-text md">${md(hide(e.text))}</div>` : "";
   if (e.type === "ask") return askHtml(askOf(e, hide, opts), me);
   if (e.type === "tool") {
-    const r = e.status === "done" && e.note ? hide(e.note) : results[e.status] || e.status;
+    const r = (e.status === "done" || e.name === "check") && e.note ? hide(e.note) : results[e.status] || e.status;
     const out = opts.output && e.output ? `<pre>${esc(hide(e.output))}</pre>` : "";
     return `<details class="ev-tool ${esc(e.status)}"><summary><span class="k">${esc(verbs[e.name] || e.name)}</span><span class="what mono">${esc(hide(e.label))}</span><span class="r">${esc(r)}</span></summary>${out}</details>`;
   }
@@ -211,7 +211,7 @@ export function reel(agent, events, opts = {}) {
       const { plan, ...p } = askParts(askOf(e, hide, opts));
       items.push({ k: "ask", by: agent.name, ...p, plan: plain(plan) });
     } else if (e.type === "tool") {
-      const r = e.status === "done" && e.note ? hide(e.note) : results[e.status] || e.status;
+      const r = (e.status === "done" || e.name === "check") && e.note ? hide(e.note) : results[e.status] || e.status;
       items.push({ k: "tool", verb: verbs[e.name] || e.name, label: hide(e.label), status: e.status, result: r, out: opts.output && e.output ? hide(e.output) : "" });
     } else if (e.type === "msg") {
       const mine = e.dir !== "out" && e.from === "user";

@@ -77,7 +77,9 @@ export function count(key, model, usage, r, main, kind, sent, said) {
   if (!r) return;
   if (kind && !(key.app && !u.input && !u.output)) note(r, key, model, u, kind, sent, said);
   add(r.spend.total, u);
-  if (r.running) {
+  // nobody runs while a checker reads, so it goes with the work it read
+  if (kind === "check" && r.spend.runs.length) add(r.spend.runs.at(-1), u);
+  else if (r.running) {
     add(r.run, u);
     r.run.steps++;
     if (kind !== "router") jobs.spend(r.data.id, key, main || model, helper(r, key), u);

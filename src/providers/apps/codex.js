@@ -202,8 +202,8 @@ async function open(args) {
 }
 
 // one answer
-async function ask({ model, system, text, schema }) {
-  const s = new Codex({ agent: { id: "", folder: clis.place() }, model, system, tools: [], think: "low" });
+async function ask({ model, system, text, schema, think = "low" }) {
+  const s = new Codex({ agent: { id: "", folder: clis.place() }, model, system, tools: [], think });
   s.link = await connect();
   const got = await begin(s.link, { model, system, tools: [] });
   if (!got.isolatedDynamicTools) throw clis.trouble(ID, "old");
@@ -211,7 +211,7 @@ async function ask({ model, system, text, schema }) {
   threads.set(s.thread, s);
   try {
     s.active = true;
-    const { turn } = await s.link.call("turn/start", { threadId: s.thread, input: s.input(text, []), effort: "low", ...(schema && { outputSchema: schema }) });
+    const { turn } = await s.link.call("turn/start", { threadId: s.thread, input: s.input(text, []), effort: think, ...(schema && { outputSchema: schema }) });
     s.turn = turn.id;
     const out = await s.next();
     return { text: out.text, usage: { ...out.usage, ...(!clis.plan(ID) && { as: { provider: "openai", model: got.model || model } }) } };
