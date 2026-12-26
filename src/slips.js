@@ -44,6 +44,14 @@ function place(folder, shut) {
       return false;
     }
   };
+  const items = (rel) => {
+    try {
+      const spot = resolve(top, rel);
+      return new Set(spot.inside ? fs.readdirSync(spot.full) : []);
+    } catch {
+      return new Set();
+    }
+  };
   let all;
   const list = () => {
     if (all) return all;
@@ -65,7 +73,7 @@ function place(folder, shut) {
     if (dirs.length) all.cut = true;
     return all;
   };
-  return { text, dir, list };
+  return { text, dir, items, list };
 }
 
 const above = (file) => {
@@ -123,7 +131,8 @@ const lookers = {
     for (const dir of spots) {
       const base = dir + rest.join("/");
       const inside = base.replace(/\/$/, "");
-      const parts = names.filter((n) => at.text(`${inside && `${inside}/`}${n}.py`) !== null || at.dir(`${inside && `${inside}/`}${n}`));
+      const there = at.items(inside || ".");
+      const parts = names.filter((n) => there.has(`${n}.py`) || there.has(n));
       for (const f of [`${base}.py`, `${inside && `${inside}/`}__init__.py`]) {
         const text = rest.length || f.endsWith("__init__.py") ? at.text(f) : null;
         if (text !== null) return { file: f, text, parts };
@@ -161,9 +170,18 @@ const lookers = {
     if (!p || p.deps.some((d) => magic.test(d))) return names;
     const dirs = above(file);
     const pages = at.list().filter((f) => /\.html?$/.test(f) && dirs.includes(f.includes("/") ? `${path.posix.dirname(f)}/` : ""));
-    if (pages.some((f) => /<script\b[^>]*\bsrc\s*=(?![^>]*type\s*=\s*["']?module)/i.test(at.text(f) || ""))) return names;
-    const hints = at.list().filter((f) => /\.d\.[mc]?ts$|(?:^|\/)(?:\.eslintrc[^/]*|eslint\.config\.\w+|[^/]*(?:globals?|setup)[^/]*\.\w+)$/i.test(f)).slice(0, 40).map((f) => at.text(f) || "");
-    return names.filter((n) => hints.some((t) => new RegExp(`(?<![\\w$])${n.replace(/\$/g, "\\$")}(?![\\w$])`).test(t)));
+    const hints = at.list().filter((f) => /\.d\.[mc]?ts$|(?:^|\/)(?:\.eslintrc[^/]*|eslint\.config\.\w+|[^/]*(?:globals?|setup)[^/]*\.\w+)$/i.test(f)).slice(0, 40);
+    const end = Date.now() + 200;
+    for (const f of pages) {
+      const tags = (at.text(f) || "").match(/<script\b[^<>]*/gi) || [];
+      if (Date.now() > end || tags.some((t) => /\bsrc\s*=/i.test(t) && !/type\s*=\s*["']?module/i.test(t))) return names;
+    }
+    const known = new Set();
+    for (const f of hints) {
+      if (Date.now() > end) return names;
+      for (const w of (at.text(f) || "").match(/[\p{ID_Continue}$]+/gu) || []) known.add(w);
+    }
+    return names.filter((n) => known.has(n));
   },
 };
 

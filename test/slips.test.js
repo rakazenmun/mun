@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { monitorEventLoopDelay } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 
 const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-slips-")));
@@ -226,4 +227,17 @@ test("types on their own aren't called errors", () => {
   assert.deepEqual(js(types, ".ts", true).errors, []);
   assert.deepEqual(js("export default function (a: string): void;\nexport default function (a: any) {}\n", ".ts").errors, []);
   assert.match(js("export const on: boolean;\n", ".ts").errors[0].text, /Missing initializer/);
+});
+
+test("odd files in the project don't hold mun up", async () => {
+  const start = 'import fs from "node:fs";\nfs.x();\n';
+  const pages = agent({ "index.html": "<script ".repeat(48000) });
+  const many = agent({ "a.d.ts": "declare const abc: string;\n".repeat(14000), "m.py": "x = 1\n" });
+  const delay = monitorEventLoopDelay({ resolution: 10 });
+  delay.enable();
+  await pages.write("a.js", `${start}foo();\n`);
+  await many.write("a.js", start + Array.from({ length: 5000 }, (_, i) => `zz${i}();`).join("\n"));
+  await many.write("b.py", `from m import (${Array.from({ length: 20000 }, (_, i) => `n${i}`).join(", ")})\n`);
+  delay.disable();
+  assert.ok(delay.max < 1e9, `${Math.round(delay.max / 1e6)} ms`);
 });
