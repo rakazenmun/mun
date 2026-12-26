@@ -545,7 +545,7 @@ a.row:hover { background: var(--fill); }
 @media (max-height: 520px) {
   .head.sticky, .notes-bar { position: static; }
 }
-@media (max-height: 640px) {
+@media (max-height: 820px) {
   .sheet { scroll-padding-bottom: 64px; }
   body:not(.ask) .sheet:not(:has(.report-frame)) .actions:last-child { position: sticky; bottom: calc(-22px * var(--space)); margin: 10px 0 calc(-22px * var(--space)); padding: 10px 0 calc(14px * var(--space)); background: var(--card); }
 }

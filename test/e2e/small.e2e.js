@@ -127,7 +127,7 @@ test("an ask fits, says when nothing is there and what Allow Always covers", asy
   assert.doesNotMatch(await ask.innerText(), /There's no/);
   await page.waitForTimeout(600);
   assert.ok(await seen(ask.locator('[data-c="once"]')));
-  await size(1240, 820);
+  await size(1000, 680);
   await snap("4-ask-command");
   const [box, feed] = [await ask.boundingBox(), await page.evaluate(() => innerHeight)];
   assert.ok(box.y + box.height < feed - 150, "the last steps are covered");

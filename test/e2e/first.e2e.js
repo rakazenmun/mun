@@ -109,8 +109,10 @@ test("New Agent shows five fields, and More options keeps what was set", async (
   const sheet = page.locator("#sheet");
   const shown = () => sheet.locator("form").evaluate((f) => [...f.elements].filter((x) => x.name && x.checkVisibility({ contentVisibilityAuto: true })).map((x) => x.name));
   assert.deepEqual(await shown(), ["keyId", "name", "model", "role", "repo"]);
-  const fits = await sheet.locator(".sheet").evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
+  const fits = await sheet.locator(".sheet").evaluate((el) => innerHeight < 780 || el.scrollHeight <= el.clientHeight + 1);
   assert.ok(fits, "the short form needs no scrolling");
+  const low = await sheet.locator("button.blue").evaluate((b) => b.getBoundingClientRect().bottom <= b.closest(".sheet").getBoundingClientRect().bottom);
+  assert.ok(low, "Create Agent is in sight");
   await snap("5-short");
   await audit("short form");
 
