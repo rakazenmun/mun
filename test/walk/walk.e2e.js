@@ -19,6 +19,7 @@ const code = path.join(user, "My Code");
 const repo = path.join(code, "quarterly-report");
 const local = path.join(user, ".local", "bin");
 const ada = "Priyadarshini Venkataraman";
+const desk = "Reportswriterforthewholefinanceteam";
 const errors = [];
 const it = {};
 let mock;
@@ -362,13 +363,13 @@ test("Claude Code, Codex, OpenRouter, LM Studio and a custom address all answer"
   apps.set("codex", [[{ tool: "write_file", input: { path: "hello.md", content: "# Hi\n" } }], [{ text: "Codex wrote hello.md." }]]);
   chats.scripts["Open Router"] = [[{ tool: "write_file", input: { path: "hello.md", content: "# Hi\n" } }], [{ text: "OpenRouter wrote hello.md." }]];
   chats.scripts.Studio = [[{ think: "They said hi." }, { text: "LM Studio says hi." }]];
-  chats.scripts.Desk = [[{ text: "The desk says hi." }]];
+  chats.scripts[desk] = [[{ text: "The desk says hi." }]];
   for (const [name, key, model, said] of [
     ["Claude", { value: "claudecode" }, "default", "Claude Code wrote"],
     ["Codex", { value: "codex" }, "default", "Codex wrote"],
     ["Open Router", { label: "OpenRouter" }, "anthropic/claude-sonnet-5.5", "OpenRouter wrote"],
     ["Studio", { label: "LM Studio" }, "qwen/qwen3.8-27b", "LM Studio says"],
-    ["Desk", { label: "Inference box under the desk · Custom" }, "some-model", "The desk says"],
+    [desk, { label: "Inference box under the desk · Custom" }, "some-model", "The desk says"],
   ]) {
     await newAgent(name, key, model);
     await tell("Say hi in hello.md");
@@ -410,6 +411,17 @@ test("a race with a test shows who passed, and Scores counts it", async () => {
   await nav("scores");
   await it.page.locator("table.scores").waitFor();
   await look("54-scores");
+});
+
+test("the router says who steps in when you write to everyone", async () => {
+  mock.queue.check = (body) => JSON.stringify({ agents: [...body.messages.at(-1).content.matchAll(/^- ([^:(\n]+)/gm)].map(([, name]) => ({ name: name.trim(), step_in: name.trim() === ada, reason: name.trim() === ada ? "The user wants the totals page to look better, and this agent wrote that page and knows how the numbers get there." : "Its role is to answer hello, which nobody asked for." })) });
+  await nav("chat");
+  await tell("Make the totals page look better before Monday");
+  await it.page.locator(".bubble", { hasText: "ok" }).last().waitFor();
+  await look("55-chat-everyone");
+  await nav("router");
+  await it.page.locator(".route", { hasText: "Steps in" }).first().waitFor();
+  await look("56-router");
 });
 
 // long jobs
@@ -524,6 +536,63 @@ test("the rest of the pages with a full app", async () => {
   await wait(800);
   await look("74-report");
   await it.page.keyboard.press("Escape");
+});
+
+test("the sheets and pages you open less often", async () => {
+  const act = (name) => it.page.locator(`main [data-act="${name}"]`).first();
+  const veil = it.page.locator("#sheet");
+  const peek = async (name, open) => {
+    await open();
+    await veil.waitFor();
+    await wait(200);
+    await look(name);
+    await it.page.keyboard.press("Escape");
+    await veil.waitFor({ state: "hidden" });
+  };
+  await visit(ada);
+  for (const name of ["add-schedule", "add-hook", "add-folder", "calls"]) await peek(`75-${name}`, () => act(name).click());
+  for (const name of ["save-tpl", "move-agent"]) {
+    await peek(`75-${name}`, async () => {
+      await it.page.locator(".side-agents a", { hasText: ada }).click({ button: "right" });
+      await it.page.locator(`#menu [data-act="${name}"]`).click();
+    });
+  }
+  await it.page.locator('#main a[href$="/replay"]').first().click();
+  await peek("76-share", () => act("share-run").click());
+  await peek("76-gif", () => act("gif-run").click());
+  await nav("agents");
+  await peek("77-team", async () => {
+    await act("import-team").click();
+    await sheet().locator('input[type="file"]').setInputFiles(fileURLToPath(new URL("../../teams/2-dev.mun", import.meta.url)));
+    await sheet().locator("#team-add").waitFor();
+  });
+  await nav("projects");
+  await peek("77-project", () => act("rename-project").click());
+  await nav("keys");
+  await peek("78-account", () => act("add-account").click());
+  await nav("settings");
+  await peek("78-server", () => act("add-mcp").click());
+  await peek("78-phone", () => act("bridge").click());
+  await peek("78-plugin", () => act("plug-set").click());
+  await peek("79-find", () => it.page.keyboard.press("ControlOrMeta+k"));
+  await it.page.route(/\/api\/box\/log/, (r) => r.fulfill({ json: { log: [{ at: Date.now(), kind: "box", text: `${ada} ran npm install --save-dev @company/very-long-package-name-that-never-ends in /home/mun/work/quarterly-report`, out: "added 212 packages in 9s" }, { at: Date.now(), kind: "error", text: "Boxes: couldn't reach the download" }] } }));
+  await it.page.evaluate(() => (location.hash = "#/boxlog"));
+  await it.page.locator(".route").first().waitFor();
+  await look("79-box-log");
+});
+
+test("a debate between two long names", async () => {
+  await nav("debate");
+  const form = it.page.locator('form[data-form="debate"]');
+  await form.locator('[name="question"]').fill("Should the Monday export move to a database, or stay in the files the finance team already opens every week?");
+  await form.locator('[name="rounds"]').selectOption("1");
+  const [a] = await form.locator('[name="a"] option').allTextContents();
+  await form.locator('[name="b"]').selectOption({ label: "Issue 12" });
+  mock.queue.by[a] = [say("A database keeps one copy, so nobody edits last week's file by mistake.")];
+  mock.queue.by["Issue 12"] = [say("They know the files. Moving costs a week and fixes nothing they asked for.")];
+  await form.locator(".btn.blue").click();
+  await it.page.locator(".ev-note", { hasText: "Debate over." }).waitFor();
+  await look("79-debate");
 });
 
 test("the page threw no errors", () => assert.deepEqual(errors, []));

@@ -23,6 +23,7 @@ function faults() {
     return { left: l, top: t, right, bottom: b };
   };
   const pressed = [...root.querySelectorAll("button, a.btn, input:not([type=hidden]), select, textarea")].filter((el) => seen(el) && css(el).opacity !== "0" && !el.closest(".sr, .skip, .composer, .head.sticky, .notes-bar, .money")).map((el) => [el, cut(el, el.getBoundingClientRect())]);
+  const texts = [];
   const walk = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) {
     const node = walk.currentNode;
@@ -33,7 +34,9 @@ function faults() {
     for (const r of range.getClientRects()) {
       if (r.width < 1) continue;
       const v = cut(el, r);
-      if (!el.closest(".composer, .head.sticky, #toast")) for (const [b, q] of pressed) if (Math.min(v.right, q.right) - Math.max(v.left, q.left) > 2 && Math.min(v.bottom, q.bottom) - Math.max(v.top, q.top) > 2 && !b.contains(el) && !el.contains(b)) tell(`on top of "${b.textContent.trim().slice(0, 20)}"`, el);
+      if (v.right - v.left > 2 && v.bottom - v.top > 2 && !el.closest(".composer, .head.sticky, .notes-bar, #toast")) texts.push([v, el, node]);
+      if (!el.closest(".composer, .head.sticky, .notes-bar, #toast")) for (const [b, q] of pressed) if (Math.min(v.right, q.right) - Math.max(v.left, q.left) > 2 && Math.min(v.bottom, q.bottom) - Math.max(v.top, q.top) > 2 && !b.contains(el) && !el.contains(b)) tell(`on top of "${b.textContent.trim().slice(0, 20)}"`, el);
+      if (css(el).display !== "inline" && css(el).overflowX === "visible" && r.right > el.getBoundingClientRect().right + (css(el).whiteSpace === "pre-wrap" ? 8 : 1)) tell("squeezed", el);
       for (let p = el; p && p !== doc.documentElement; p = p.parentElement) {
         const s = css(p);
         const b = p.getBoundingClientRect();
@@ -54,6 +57,13 @@ function faults() {
       }
     }
   }
+  texts.sort((a, b) => a[0].top - b[0].top);
+  texts.forEach(([a, el, node], i) => {
+    for (let k = i + 1; k < texts.length && texts[k][0].top < a.bottom - 3; k++) {
+      const [b, other, next] = texts[k];
+      if (next !== node && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - b.top > 3) tell(`text on "${other.textContent.trim().slice(0, 30)}"`, el);
+    }
+  });
   const main = doc.getElementById("main");
   if (main && main.scrollWidth > main.clientWidth + 1) out.add(`the page scrolls sideways by ${main.scrollWidth - main.clientWidth}px`);
   for (const el of root.querySelectorAll("button, a[href], input:not([type=hidden]), select, textarea")) {
@@ -107,6 +117,9 @@ export function looker(it) {
     if (!small) return;
     await size(900, 600);
     await one(name, "small");
+    await it.page.evaluate(() => [document, document.getElementById("ask")?.contentDocument].forEach((d) => d?.documentElement.style.setProperty("--text", "1.3")));
+    await one(name, "big text");
+    await it.page.evaluate(() => [document, document.getElementById("ask")?.contentDocument].forEach((d) => d?.documentElement.style.removeProperty("--text")));
     await size(1240, 820);
   }
   return { look, snap, found };
