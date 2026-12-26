@@ -36,7 +36,8 @@ for (const [code, says] of [["ENOSPC", /disk is full/], ["EROFS", /can only be r
     files.put(file, "[1]");
     broken(code);
     const err = files.put(file, "[2]");
-    assert.match(files.stuck(err), says);
+    if (process.platform !== "win32" || code !== "EACCES") assert.match(files.stuck(err), says);
+    await until(() => saves.view().stuck);
     assert.match(saves.view().stuck, /^mun can't save right now\. .+ Keep mun open and it saves once it can\.$/);
     assert.match(saves.view().stuck, says);
     assert.equal(real.readFileSync(file, "utf8"), "[1]");

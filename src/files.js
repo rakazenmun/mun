@@ -125,9 +125,12 @@ function tell(next) {
 function wait(file, job, err) {
   const how = kindOf(err);
   if (!how) throw err;
+  // a virus scanner on windows holds a file for a second and then lets go
+  const brief = process.platform === "win32" && how === "no" && !kind && !late.has(file);
   late.set(file, job);
-  tell(how);
+  if (!brief) tell(how);
   timer ||= setInterval(again, Number(process.env.MUN_SAVE_MS) || 3000).unref();
+  return brief ? null : err;
 }
 
 function again() {
@@ -163,8 +166,7 @@ export function put(file, text, { mode = 0o600, sure = false, keep = false } = {
   try {
     write(file, text, mode, sure);
   } catch (err) {
-    wait(file, { text, mode, sure, keep }, err);
-    return err;
+    return wait(file, { text, mode, sure, keep }, err);
   }
   if (keep) spare(file, text);
   return null;
