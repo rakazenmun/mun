@@ -28,8 +28,15 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: npm install -g @anthropic-ai/claude-code @openai/codex @github/copilot opencode-ai @earendil-works/pi-coding-agent
+      - run: npm install -g @anthropic-ai/claude-code @openai/codex @github/copilot @opencode/cli @earendil-works/pi-coding-agent
       - run: npm run test:apps
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/one" opencode-ai@1
+          bin="$RUNNER_TEMP/one/node_modules/.bin/opencode"
+          [ "$RUNNER_OS" = Windows ] && bin="$bin.cmd"
+          MUN_REAL_APP=opencode MUN_OPENCODE_BIN="$bin" npm run test:apps
+        shell: bash
+        if: always()
       - run: node --test test/apps-attack.test.js test/race-attack.test.js test/escape-paths.test.js test/guide.test.js test/guide-attack.test.js test/planted-attack.test.js test/mcp.test.js
         if: always()
       - run: node --test --test-timeout=120000 test/page-gate.test.js test/page-offer.test.js test/page.test.js
