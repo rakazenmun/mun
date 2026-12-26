@@ -190,3 +190,30 @@ test("a debate goes on when the speaker's budget is raised", async () => {
   assert.equal(x.why, "");
   assert.deepEqual(x.entries.map((e) => e.text), ["Cats clean themselves.", "Dogs guard the house."]);
 });
+
+test("a debate says why it ended when an agent fails or is deleted", async () => {
+  mock.queue.by.Pro = [{ fail: "Your credit balance is too low" }];
+  const a = await api("POST", "/api/debates", { question: "Cats or dogs?", a: pro.id, b: con.id, rounds: 99, sideA: " Cats " });
+  assert.deepEqual([a.rounds, a.sides[0].side, a.sides[1].side], [5, "Cats", "Against"]);
+  const x = await until(async () => {
+    const x = await find(a.id);
+    return x.status === "stopped" && x;
+  });
+  assert.equal(x.why, "Pro hit an error.");
+  assert.ok(x.end >= x.at);
+  await api("POST", `/api/agents/${pro.id}/pause`);
+  const temp = await api("POST", "/api/agents", { keyId: pro.keyId, name: "Temp", model: "claude-test" });
+  const b = await api("POST", "/api/debates", { question: "Sun or rain?", a: pro.id, b: temp.id });
+  await api("DELETE", `/api/agents/${temp.id}`);
+  assert.equal((await find(b.id)).why, "One of the agents was deleted.");
+  assert.equal((await find(b.id)).status, "stopped");
+});
+
+test("only the agent whose turn it is can speak in a debate", async () => {
+  await api("POST", `/api/agents/${pro.id}/pause`);
+  const d = await api("POST", "/api/debates", { question: "Left or right?", a: pro.id, b: con.id });
+  const agents = await import("../src/agent.js");
+  assert.throws(() => agents.post({ from: "Con", to: "user", text: "Me first", project: "main" }), /It's Pro's turn/);
+  assert.equal((await find(d.id)).entries.length, 0);
+  await api("POST", `/api/debates/${d.id}/stop`);
+});
