@@ -30,8 +30,25 @@ export function kidsNow(pid, from, to) {
   }
 }
 
+const file = (p) => {
+  try {
+    return fs.readFileSync(p, "utf8").trim();
+  } catch {
+    return "";
+  }
+};
+
+export const thisBoot = file("/proc/sys/kernel/random/boot_id");
+
+// ps on linux counts back from the clock so every start time moves when the clock does
+export function print(pid) {
+  const stat = thisBoot && file(`/proc/${Number(pid)}/stat`);
+  return stat ? `${thisBoot} ${stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19]}` : "";
+}
+
 // mun notes the time after the start and a busy computer can take seconds in between, while a reused pid always started later
-export function same(pid, at) {
+export function same(pid, at, was) {
+  if (was) return print(pid) === was;
   const off = startedAt(pid) - at;
   return off > -30000 && off <= 3000;
 }

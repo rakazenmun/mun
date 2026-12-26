@@ -5,7 +5,7 @@ import { updates } from "./update.js";
 import { fixPath } from "./path.js";
 import { broken } from "./broken.js";
 import { closePages, windowFor } from "./page.js";
-import { call } from "../src/term/door.js";
+import { call, claim } from "../src/term/door.js";
 
 const icon = nativeImage.createFromPath(fileURLToPath(new URL("icon.png", import.meta.url)));
 let url;
@@ -134,9 +134,15 @@ app.whenReady().then(async () => {
     oops("Unhandled", err);
   });
   powerMonitor.on("shutdown", () => closed(0));
-  for (let i = 0; i < 6 && holder(); i++) await new Promise((r) => setTimeout(r, 500));
-  const other = holder();
-  if (other?.version && other.port && !other.term && !other.app) {
+  let other = null;
+  for (let i = 0; !(await claim(true)); i++) {
+    other = holder();
+    // one that's still starting has no port yet
+    if (other && i > 5 && (other.port || other.away || i > 40)) break;
+    other = null;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  if (other?.version && other.port && !other.term && !other.app && !other.away) {
     door = other;
     url = `http://127.0.0.1:${door.port}/`;
     key = `#in=${(await call(door, "POST", "/api/devices/code", { name: "the mun app" })).code}`;
@@ -144,7 +150,7 @@ app.whenReady().then(async () => {
     return updates(() => win);
   }
   if (other) {
-    dialog.showErrorBox(...(other.term ? ["A mun job is running in a terminal", "Open mun again when it's done."] : ["mun is already open", "Close the other one first."]));
+    dialog.showErrorBox(...(other.away ? [`mun is open on ${other.away}`, "It uses this same folder. Close it there first."] : other.term ? ["A mun job is running in a terminal", "Open mun again when it's done."] : ["mun is already open", "Close the other one first."]));
     return app.exit();
   }
   try {

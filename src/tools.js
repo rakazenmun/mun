@@ -3,7 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import { isUtf8 } from "node:buffer";
 import { spawn, execFileSync } from "node:child_process";
-import { kids, kidsNow, same } from "./procs.js";
+import { kids, kidsNow, print, same, thisBoot } from "./procs.js";
 import { track, trackAll, watch } from "./undo.js";
 import * as box from "./box.js";
 import * as docs from "./docs.js";
@@ -730,7 +730,9 @@ async function search(spots, query, { signal, shut }) {
 
 // commands outlive a crash because they run in their own group so mun kills them next time it opens
 const jobs = new Map();
-const boot = Math.round(Date.now() / 1000 - os.uptime());
+const since = Math.round(Date.now() / 1000 - os.uptime());
+const boot = thisBoot || since;
+const thisRun = (j) => j.boot === boot || Math.abs(j.boot - since) < 5;
 const LONGEST = Number(process.env.MUN_COMMAND_LIMIT) || 120000;
 const win = process.platform === "win32";
 const SEEN = 5000;
@@ -739,7 +741,7 @@ let pulse = null;
 const keepJobs = () => save("commands.json", [...jobs.values()]);
 
 function note(child, on) {
-  if (on) jobs.set(child.pid, { pid: child.pid, at: Date.now(), ...on, ...(win && { seen: Date.now() }) });
+  if (on) jobs.set(child.pid, { pid: child.pid, at: Date.now(), print: print(child.pid), ...on, ...(win && { seen: Date.now() }) });
   else jobs.delete(child.pid);
   for (const j of jobs.values()) if (j.left && !win && !alive(j.pid)) jobs.delete(j.pid);
   keepJobs();
@@ -780,7 +782,7 @@ export function sweep() {
   for (const j of left) {
     try {
       // the shell of a background command is gone so its start time can't be checked, but its group number isn't reused while it runs
-      if (!(j.left && !win && Math.abs(j.boot - boot) < 5) && !same(j.pid, j.at)) endNow(j);
+      if (!(j.left && !win && thisRun(j)) && !same(j.pid, j.at, j.print)) endNow(j);
       else if (win) execFileSync("taskkill", ["/pid", String(j.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
       else process.kill(-j.pid, "SIGKILL");
     } catch {}

@@ -4,7 +4,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { bare, unsaid } from "./hide.js";
 import { facts, names } from "./errors.js";
-import { same } from "./procs.js";
+import { print, same } from "./procs.js";
+import { lose } from "./files.js";
 
 const here = new URL("..", import.meta.url);
 const root = fileURLToPath(here);
@@ -88,7 +89,14 @@ export function oopsModel(err, key, model, chat) {
 // runs
 let sure = {};
 
-function alive({ pid, at }) {
+const host = os.hostname();
+const BEAT = 60000;
+const beatAt = () => fs.statSync(mark, { throwIfNoEntry: false })?.mtimeMs || 0;
+
+// a home folder on a network can be open on another computer, and its pids mean nothing here
+const far = (x) => !!x.host && x.host !== host && Math.abs(Date.now() - beatAt()) < BEAT * 3;
+
+function alive({ pid, at, print: was }) {
   try {
     process.kill(pid, 0);
   } catch (err) {
@@ -96,7 +104,7 @@ function alive({ pid, at }) {
   }
   const who = `${pid} ${at}`;
   if (sure.was !== who || Date.now() - sure.at > 60000) {
-    if (!same(pid, at)) return false;
+    if (!same(pid, at, was)) return false;
     sure = { was: who, at: Date.now() };
   }
   return true;
@@ -105,7 +113,7 @@ function alive({ pid, at }) {
 export function holder() {
   try {
     const x = JSON.parse(fs.readFileSync(mark, "utf8"));
-    return alive(x) ? x : null;
+    return alive(x) ? x : far(x) ? { ...x, away: x.host } : null;
   } catch {
     return null;
   }
@@ -125,8 +133,27 @@ export function door(x) {
   save(me);
 }
 
+// another mun that took this folder while this computer slept would lose what it saved to this one's old copy
+function beat() {
+  let x = null;
+  try {
+    x = JSON.parse(fs.readFileSync(mark, "utf8"));
+  } catch {}
+  const other = !x || x.pid !== process.pid || (x.host && x.host !== host);
+  if (x && other && (x.host && x.host !== host ? far(x) : alive(x))) return lose();
+  if (other) return save(me);
+  try {
+    fs.utimesSync(mark, new Date(), new Date());
+  } catch {}
+}
+
 export function opened(what, app, term) {
-  me = { pid: process.pid, at: Date.now() - process.uptime() * 1000, app, ...(term && { term }) };
+  if (!me) take(app, term);
+  if (what) log("start", what);
+}
+
+function take(app, term) {
+  me = { pid: process.pid, at: Date.now() - process.uptime() * 1000, print: print(process.pid), host, app, ...(term && { term }) };
   let left = null;
   try {
     left = JSON.parse(fs.readFileSync(mark, "utf8"));
@@ -136,7 +163,7 @@ export function opened(what, app, term) {
     log("end", left.fatal ? "mun crashed" : "mun closed without shutting down");
   }
   save(me);
-  log("start", what);
+  setInterval(beat, Number(process.env.MUN_BEAT_MS) || BEAT).unref();
   process.on("uncaughtExceptionMonitor", (err) => {
     oops("Crash", err);
     save({ ...me, fatal: true });

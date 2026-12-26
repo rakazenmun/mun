@@ -6,7 +6,7 @@ import zlib from "node:zlib";
 import { pipeline } from "node:stream/promises";
 import { spawn, execFileSync } from "node:child_process";
 import { home, load as loadJson, save as saveJson, write } from "./store.js";
-import { same, tar } from "./procs.js";
+import { print, same, tar } from "./procs.js";
 import { send } from "./bus.js";
 import { log } from "./log.js";
 
@@ -76,7 +76,7 @@ async function adopt() {
   const left = loadJson("ollama-serve.json", null);
   if (!left) return false;
   const url = `http://127.0.0.1:${left.port}`;
-  if (left.pid && same(left.pid, left.at) && (await alive(url))) {
+  if (left.pid && same(left.pid, left.at, left.print) && (await alive(url))) {
     kept = left.pid;
     set({ status: "running", url, error: "" });
     return true;
@@ -91,7 +91,7 @@ async function launch(bin) {
   const url = `http://127.0.0.1:${p}`;
   fs.mkdirSync(models, { recursive: true });
   child = spawn(bin, ["serve"], { env: { ...process.env, OLLAMA_HOST: `127.0.0.1:${p}`, OLLAMA_MODELS: models }, stdio: "ignore", windowsHide: true });
-  if (child.pid) saveJson("ollama-serve.json", { pid: child.pid, port: p, at: Date.now() });
+  if (child.pid) saveJson("ollama-serve.json", { pid: child.pid, port: p, at: Date.now(), print: print(child.pid) });
   child.on("exit", () => {
     fs.rmSync(path.join(home, "ollama-serve.json"), { force: true });
     child = null;

@@ -1,6 +1,6 @@
-import { holder, lines, oops, tell } from "../log.js";
+import { closed, holder, lines, oops, tell } from "../log.js";
 import { machine, recent } from "../machine.js";
-import { wait } from "./door.js";
+import { claim, wait } from "./door.js";
 import { keep } from "./install.js";
 import { open } from "../open.js";
 
@@ -14,6 +14,7 @@ export async function web(version, { stay = false, at = null } = {}) {
     }
     console.error(err);
     oops("Start", err);
+    closed(0);
     console.error(`\nmun couldn't start. To report it, look over the text below and paste it in a new issue at https://github.com/rakazenmun/mun/issues/new\n\n${machine(version).join("\n")}\n\nmun couldn't start\n${tell(err)}\n\n${recent(lines())}`);
     process.exit(1);
   };
@@ -23,8 +24,17 @@ export async function web(version, { stay = false, at = null } = {}) {
     oops("Unhandled", err);
   });
 
-  while (stay && holder()?.term) await wait(1000);
-  const other = holder();
+  let other = null;
+  while (!(await claim())) {
+    other = holder();
+    if (other && !(stay && other.term)) break;
+    other = null;
+    await wait(1000);
+  }
+  if (other?.away) {
+    console.error(`mun is open on ${other.away} with this same folder. Close it there first.`);
+    process.exit(1);
+  }
   if (other && stay) {
     console.log("mun is already running here. To end it: mun stop");
     process.exit(0);
@@ -39,6 +49,7 @@ export async function web(version, { stay = false, at = null } = {}) {
   const server = await Promise.resolve({ port, at }).then(start).catch((err) => {
     if (err.code !== "EADDRINUSE") return broken(err);
     if (stay && !at && !process.env.PORT) return start({ port: 0 });
+    closed(0);
     console.error(`Port ${port} is taken, so mun may already be running. Close it, or set PORT to another number, like ${port + 1}.`);
     process.exit(1);
   });

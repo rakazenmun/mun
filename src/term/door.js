@@ -16,7 +16,9 @@ async function alone(fn) {
       fs.mkdirSync(turn);
       break;
     } catch (err) {
-      if (!["EEXIST", "EPERM", "EBUSY"].includes(err.code) || Date.now() > end) throw err;
+      // no room for the lock is no reason not to open
+      if (!["EEXIST", "EPERM", "EBUSY"].includes(err.code)) return fn();
+      if (Date.now() > end) throw err;
       if (Date.now() - (fs.statSync(turn, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > 15000) fs.rmSync(turn, { recursive: true, force: true });
       await wait(50);
     }
@@ -27,6 +29,9 @@ async function alone(fn) {
     fs.rmSync(turn, { recursive: true, force: true });
   }
 }
+
+// two muns that started in the same second both opened, and each wrote over what the other saved
+export const claim = (app = false) => alone(() => !holder() && (opened("", app), true));
 
 const names = { ANTHROPIC_API_KEY: ["anthropic", "Anthropic"], OPENAI_API_KEY: ["openai", "OpenAI"], GEMINI_API_KEY: ["gemini", "Gemini"], OPENROUTER_API_KEY: ["openrouter", "OpenRouter"] };
 
