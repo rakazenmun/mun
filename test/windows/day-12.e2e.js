@@ -187,7 +187,7 @@ test("12.2 sign in with ChatGPT, then Ada writes a file in a subfolder", { skip:
   assert.equal(fs.readFileSync(path.join(folder, "notes", "hello.txt"), "utf8"), "hi");
   const files = page.locator("#files");
   await files.locator("div", { hasText: /^notes\/$/ }).waitFor();
-  const entry = files.locator("div", { hasText: /^hello\.txt$/ });
+  const entry = files.locator("div", { hasText: /^hello\.txt(Open)?$/ });
   await entry.waitFor();
   assert.equal(await entry.evaluate((el) => el.style.paddingLeft), "14px");
 
