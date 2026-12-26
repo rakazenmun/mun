@@ -175,9 +175,21 @@ test("pointing at a part while the page loads again still asks, and what you typ
     assert.equal(await box.count(), 1, `it went away after ${wait} ms`);
     await page.keyboard.press("Escape");
   }
+  for (const wait of [0, 30, 90]) {
+    await tap(100, 140, 200);
+    await until(async () => !(await live()).busy && (await box.count()), "The question");
+    await page.waitForTimeout(300);
+    await page.locator('mun-page [data-pv="again"]').evaluate((b) => b.click());
+    await page.waitForTimeout(wait);
+    await page.keyboard.type("Make it green", { delay: 25 });
+    await until(async () => !(await live()).busy, "The page");
+    await page.waitForTimeout(300);
+    assert.equal(await box.inputValue(), "Make it green", `typed ${wait} ms into it`);
+    assert.equal(await page.locator(".composer textarea").inputValue(), "");
+    await page.keyboard.press("Escape");
+  }
   await tap(100, 140, 0);
   await box.waitFor();
-  await until(async () => !(await live()).busy, "The page");
   await box.fill("Make it blue");
   fs.appendFileSync(path.join(folder, "index.html"), "<!-- saved -->");
   await page.waitForTimeout(1500);
@@ -191,12 +203,20 @@ test("many new sizes in a row end on the last one", async () => {
   const size = () => page.evaluate(() => [document.querySelector("mun-page").canvas].map((c) => `${c.width} ${c.height}`)[0]);
   for (let i = 0; i < 10; i++) {
     for (const h of [600, 480, 610, 500 + i]) {
-      call("POST", `/api/agents/${ada.id}/page`, { page: "index.html", w: 400, h, dpr: 1, again: false });
+      page.evaluate((h) => {
+        const el = document.querySelector("mun-page");
+        el.measure = () => ({ w: 400, h, dpr: 1, touch: false, mobile: false });
+        el.send(false);
+      }, h);
       await page.waitForTimeout(60);
     }
     await until(async () => (await size()) === `400 ${500 + i}`, `Size ${500 + i}`);
   }
-  await page.evaluate(() => document.querySelector("mun-page").send(false));
+  await page.evaluate(() => {
+    const el = document.querySelector("mun-page");
+    delete el.measure;
+    el.send(false);
+  });
   await until(async () => (await live()).w !== 400, "Its own size");
 });
 

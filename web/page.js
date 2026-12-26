@@ -272,10 +272,9 @@ class Page extends HTMLElement {
     if (document.activeElement !== this.form.address) this.form.address.value = s.page;
     this.form.address.title = s.title;
     if (s.page && s.page !== old.page && !s.problem) this.page = s.page;
-    if (s.busy && !old.busy && !this.ask?.querySelector("textarea").value.trim()) {
-      const { at } = this;
-      this.unpick();
-      this.later = at;
+    if (s.busy && !old.busy) {
+      this.later = this.wrote ? null : this.at;
+      if (!this.ask) this.drawBox(null);
     }
     if (!s.busy && this.later) this.pick(false, this.later);
     this.paint();
@@ -564,15 +563,18 @@ class Page extends HTMLElement {
     this.drawBox(null);
   }
 
+  get wrote() {
+    return !!this.ask?.querySelector("textarea").value.trim();
+  }
+
   async pick(wider, at = this.at) {
     if (this.sending) return;
     this.later = this.state.busy && !wider ? at : null;
     if (this.later) return;
-    const text = this.ask?.querySelector("textarea").value || "";
     this.at = at;
     const got = await api("POST", `${this.url}/point`, { ...at, pick: true, up: wider });
     if (!this.on || this.at !== at) return;
-    if (!got.at) return this.unpick();
+    if (!got.at) return this.wrote || this.unpick();
     this.picked = got.at.id;
     this.drawBox(got.at);
     this.shot = this.crop(got.at.rect);
@@ -580,7 +582,6 @@ class Page extends HTMLElement {
       this.stage.insertAdjacentHTML("beforeend", `<form class="pv-ask note write"><textarea rows="2" maxlength="4000" placeholder="What should change here?" aria-label="What should change here?"></textarea><div class="note-acts"><button type="button" class="link" data-pv="wider">Pick What's Around It</button><button class="btn small blue">Send</button></div></form>`);
       this.ask = this.querySelector(".pv-ask");
       const box = this.ask.querySelector("textarea");
-      box.value = text;
       this.ask.addEventListener("submit", (ev) => (ev.preventDefault(), this.note()));
       box.addEventListener("input", () => {
         box.style.height = "";
