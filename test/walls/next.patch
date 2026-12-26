@@ -1,0 +1,901 @@
+diff --git a/src/broker.js b/src/broker.js
+index 8148d19..08eafe1 100644
+--- a/src/broker.js
++++ b/src/broker.js
+@@ -3,7 +3,7 @@ import * as store from "./store.js";
+ import { send, clean } from "./bus.js";
+ import { runs } from "./checks.js";
+ import { roots, inRepo } from "./roots.js";
+-import { up, facts, LOOSE } from "./wall/wall.js";
++import { up, facts, allowNames, LOOSE } from "./wall/wall.js";
+ import { gone } from "./shown.js";
+ import { hit } from "./rules.js";
+ import { canEdit, isOdd } from "../web/asks.js";
+@@ -59,7 +59,8 @@ export function answer(id, choice, note, edited) {
+   const command = choice === "deny" ? undefined : change(item, edited);
+   pending.delete(id);
+   const target = command ?? req.target;
+-  if (choice === "always") store.addRule(item.keep, { kind: req.kind, target, ...(req.act && { act: req.act }), ...(item.extra && { repo: item.extra }), runs: command ? runs(item.agent.folder, command) : item.runs, ...(req.walled && { walled: true }), at: Date.now() });
++  if (choice === "always" && req.kind === "names") allowNames(item.agent, req.target);
++  else if (choice === "always") store.addRule(item.keep, { kind: req.kind, target, ...(req.act && { act: req.act }), ...(item.extra && { repo: item.extra }), runs: command ? runs(item.agent.folder, command) : item.runs, ...(req.walled && { walled: true }), at: Date.now() });
+   const why = choice === "deny" ? clean(note).replace(/\s+/g, " ").trim().slice(0, 500) : "";
+   send({ op: "answered", id, choice, ...(why && { why }), ...(command && { command }) });
+   resolve({ choice, why, ...(command && { command }), ...(item.dropped && { dropped: true }) });
+diff --git a/src/server.js b/src/server.js
+index 75892d8..d8b8aa6 100644
+--- a/src/server.js
++++ b/src/server.js
+@@ -286,6 +286,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
+     ["POST", /^\/api\/box\/look$/, async () => (await box.remeasure(), {})],
+     ["GET", /^\/api\/box\/log$/, () => ({ log: box.history() })],
+     ["POST", /^\/api\/wall$/, async () => (await wall.ready(true), wall.info())],
++    ["POST", /^\/api\/wall\/names$/, (b) => (wall.dropNames(String(b.at)), wall.info())],
+     ["POST", /^\/api\/box$/, () => {
+       box.ready().catch(() => {});
+       return box.info();
+diff --git a/src/tools.js b/src/tools.js
+index 524b341..aa12c60 100644
+--- a/src/tools.js
++++ b/src/tools.js
+@@ -893,6 +893,7 @@ async function walled(agent, { command, reason }, ctx, sweep) {
+       if (res !== "allow") return `${out}\n[mun] ${line} ${res === "deny" ? "The user said no, so leave it alone." : res}`;
+       if (stop.kind === "loose") return (said = await run(command, folder, ctx.signal, false, agent.id));
+       if (stop.kind === "net") net = true;
++      else if (stop.kind === wall.NAMES) more.push(stop);
+       else {
+         tidy.push(wall.prepare(stop));
+         more.push({ kind: "path", target: stop.target, act: stop.act, dir: stop.dir });
+diff --git a/src/wall/names.cjs b/src/wall/names.cjs
+new file mode 100644
+index 0000000..dfbd61a
+--- /dev/null
++++ b/src/wall/names.cjs
+@@ -0,0 +1,29 @@
++const fs = require("node:fs");
++const { syncBuiltinESMExports } = require("node:module");
++
++const { native } = fs.realpathSync;
++const later = fs.realpath.native;
++const { realpath } = fs.promises;
++const shut = (err) => err?.code === "EPERM";
++
++// the wall refuses the call behind these, so they walk the path like fs.realpath does
++fs.realpathSync.native = (p, opts) => {
++  try {
++    return native(p, opts);
++  } catch (err) {
++    if (!shut(err)) throw err;
++    return fs.realpathSync(p, opts);
++  }
++};
++
++fs.realpath.native = (p, opts, done = opts) => {
++  const how = typeof opts === "function" ? undefined : opts;
++  later(p, how, (err, got) => (shut(err) ? fs.realpath(p, how, done) : done(err, got)));
++};
++
++fs.promises.realpath = (p, opts) => realpath(p, opts).catch((err) => {
++  if (!shut(err)) throw err;
++  return new Promise((done, fail) => fs.realpath(p, opts, (e, got) => (e ? fail(e) : done(got))));
++});
++
++syncBuiltinESMExports();
+diff --git a/src/wall/places.js b/src/wall/places.js
+index a72d63f..2879b76 100644
+--- a/src/wall/places.js
++++ b/src/wall/places.js
+@@ -184,7 +184,7 @@ export function policy(agent, folder, { rules = [], shut = [], list, net = true
+   const keep = (p) => stat(p) && !folders.some((f) => within(p, f)) && (win || !paths.some((x) => within(p, x.target) || within(x.target, p)));
+   const deny = uniq([...at(secret).filter(keep), ...(win ? browsers().filter(keep) : []), mun, ...shut.filter((p) => stat(p)), ...(agent.off || []).map(real)]).filter((p) => !folders.includes(p) && (p === mun || !folders.some((f) => within(p, f)) || shut.includes(p)));
+   const lock = uniq([...repos.flatMap((r) => gitLocks(r, r.folder)), ...(wide ? at(startup).filter(keep) : [])]).filter((p) => !write.some((w) => within(w, p) && !folders.includes(w) && !gits.includes(w)));
+-  return { id: agent.id, folder, folders, tmp: real(tmp), cache: real(cache), write, read: reads, deny, lock, homes: win ? [] : homes(), others: win ? listAgents().flatMap((a) => [...spaces(a), cacheOf(a.id), tmpOf(a.id)]).map(real).filter(Boolean) : [], never: shut, given: uniq(paths.map((x) => real(x.target))), mun, net, gits };
++  return { id: agent.id, folder, folders, tmp: real(tmp), cache: real(cache), write, read: reads, deny, lock, homes: homes(), others: win ? listAgents().flatMap((a) => [...spaces(a), cacheOf(a.id), tmpOf(a.id)]).map(real).filter(Boolean) : [], never: shut, given: uniq(paths.map((x) => real(x.target))), mun, net, gits };
+ }
+ 
+ export function reach(p, full) {
+diff --git a/src/wall/wall.cs b/src/wall/wall.cs
+index bb4ed9e..70e5b29 100644
+--- a/src/wall/wall.cs
++++ b/src/wall/wall.cs
+@@ -3,16 +3,25 @@ using System.Collections.Generic;
+ using System.ComponentModel;
+ using System.IO;
+ using System.Runtime.InteropServices;
++using System.Security.AccessControl;
+ using System.Security.Principal;
+ using System.Text;
+ using System.Threading;
+ 
+ static class Wall {
++  const string OWNER = "S-1-3-4";
+   const uint TOKEN_ALL = 0xF01FF, STARTF = 0x100, UNICODE_ENV = 0x400;
+ 
+   [StructLayout(LayoutKind.Sequential)] struct SidAttr { public IntPtr Sid; public uint Attr; }
+   [StructLayout(LayoutKind.Sequential)] struct SecAttr { public int Size; public IntPtr Desc; public int Inherit; }
+   [StructLayout(LayoutKind.Sequential)] struct Proc { public IntPtr Process, Thread; public int Pid, Tid; }
++  [StructLayout(LayoutKind.Sequential)] struct Text { public ushort Length, Max; public IntPtr Buffer; }
++  [StructLayout(LayoutKind.Sequential)] struct Thing { public int Size; public IntPtr Root, Name; public int Attr; public IntPtr Desc, Qos; }
++  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Found {
++    public uint Attr, C1, C2, A1, A2, W1, W2, High, Low, Tag, Spare;
++    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string Name;
++    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)] public string Short;
++  }
+   [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Start {
+     public int Size; public string Reserved, Desktop, Title;
+     public int X, Y, W, H, Cw, Ch, Fill, Flags; public short Show, Reserved2; public IntPtr Reserved3, In, Out, Err;
+@@ -31,6 +40,21 @@ static class Wall {
+   [DllImport("advapi32", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool SetFileSecurityW(string name, int what, IntPtr desc);
+   [DllImport("advapi32")] static extern int SetSecurityInfo(IntPtr thing, int kind, int what, IntPtr owner, IntPtr group, IntPtr dacl, IntPtr sacl);
+   [DllImport("advapi32", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool CreateProcessWithLogonW(string user, string domain, string pass, int how, string app, StringBuilder line, uint flags, IntPtr env, string cwd, ref Start start, out Proc made);
++  [DllImport("advapi32", SetLastError = true)] static extern bool GetTokenInformation(IntPtr token, int kind, IntPtr data, int size, out int need);
++  [DllImport("secur32")] static extern uint LsaGetLogonSessionData(ref long id, out IntPtr data);
++  [DllImport("secur32")] static extern uint LsaFreeReturnBuffer(IntPtr data);
++  [DllImport("ntdll")] static extern uint NtOpenDirectoryObject(out IntPtr h, uint access, ref Thing thing);
++  [DllImport("ntdll")] static extern uint NtSetSecurityObject(IntPtr h, int what, IntPtr desc);
++  [DllImport("kernel32", SetLastError = true)] static extern IntPtr CreateJobObjectW(IntPtr sec, IntPtr name);
++  [DllImport("kernel32", SetLastError = true)] static extern bool SetInformationJobObject(IntPtr job, int kind, byte[] data, int size);
++  [DllImport("kernel32", SetLastError = true)] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
++  [DllImport("kernel32")] static extern uint ResumeThread(IntPtr thread);
++  [DllImport("kernel32")] static extern bool TerminateProcess(IntPtr process, uint code);
++  [DllImport("kernel32")] static extern bool CloseHandle(IntPtr h);
++  [DllImport("kernel32")] static extern ulong GetTickCount64();
++  [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)] static extern IntPtr FindFirstFileW(string name, out Found it);
++  [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern bool FindNextFileW(IntPtr h, out Found it);
++  [DllImport("kernel32")] static extern bool FindClose(IntPtr h);
+   [DllImport("kernel32")] static extern IntPtr GetEnvironmentStringsW();
+   [DllImport("kernel32")] static extern IntPtr GetCurrentProcess();
+   [DllImport("kernel32")] static extern IntPtr GetStdHandle(int n);
+@@ -88,6 +112,146 @@ static class Wall {
+     return SetNamedSecurityInfoW(p, 1, 0x10, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, Sacl(desc)) == 0;
+   }
+ 
++  // home
++  static bool Flat(string p, string text) {
++    return SetFileSecurityW(p, 0x10, Desc(text));
++  }
++
++  static void Shut(string p) {
++    string was = LabelOf(p);
++    if (was != "8192 7 0" && was != "8192 3 3") Flat(p, "S:(ML;;NWNRNX;;;ME)");
++  }
++
++  static bool Hands(string p) {
++    int need;
++    byte[] buf = new byte[1024];
++    return GetFileSecurityW(p, 0x10, buf, buf.Length, out need) && BitConverter.ToInt32(buf, 12) != 0 && BitConverter.ToInt16(buf, BitConverter.ToInt32(buf, 12) + 4) == 2;
++  }
++
++  static void Free(string p) {
++    if (LabelOf(p).StartsWith("8192 7 ")) Flat(p, "S:(ML;;NW;;;ME)");
++  }
++
++  // the first is for the folder, the second for what gets made in it later
++  // only home itself can hide its names, since a folder in a hidden one can't be looked at
++  static bool Way(string p, HashSet<string> keep, bool list) {
++    Found it;
++    if ((LabelOf(p) != (list ? "8192 1 0" : "8192 3 0") || !Hands(p)) && !Flat(p, "S:(ML;;" + (list ? "NW" : "NWNR") + ";;;ME)(ML;OICINPIO;NWNRNX;;;ME)")) return false;
++    IntPtr h = FindFirstFileW(p + "\\*", out it);
++    if (h == new IntPtr(-1)) return false;
++    do {
++      string at = p + "\\" + it.Name;
++      bool link = (it.Attr & 0x400) != 0 && (it.Tag & 0x20000000) != 0;
++      if (it.Name != "." && it.Name != ".." && !link && it.Name != "LocalLow" && !keep.Contains(at)) Shut(at);
++    } while (FindNextFileW(h, out it));
++    FindClose(h);
++    return true;
++  }
++
++  // other agents
++  // the owner of a folder can always change its rights, unless one of them is about owners
++  static bool Bar(string p, string sid, bool on) {
++    if (!Directory.Exists(p) && !File.Exists(p)) return true;
++    int need;
++    byte[] buf = new byte[65536];
++    if (!GetFileSecurityW(p, 4, buf, buf.Length, out need)) return false;
++    RawSecurityDescriptor desc = new RawSecurityDescriptor(buf, 0);
++    RawAcl acl = desc.DiscretionaryAcl;
++    if (acl == null) return !on;
++    int bars = 0;
++    for (int i = acl.Count - 1; i >= 0; i--) {
++      CommonAce ace = acl[i] as CommonAce;
++      if (ace == null || ace.IsInherited) continue;
++      string who = ace.SecurityIdentifier.Value;
++      if (who == sid || who == OWNER) acl.RemoveAce(i);
++      else if (who.StartsWith("S-1-5-5-")) bars++;
++    }
++    if (on) acl.InsertAce(0, Mark(AceQualifier.AccessDenied, sid));
++    if (on || bars > 0) acl.InsertAce(bars + (on ? 1 : 0), Mark(AceQualifier.AccessAllowed, OWNER));
++    desc.SetFlags(desc.ControlFlags | ControlFlags.DiscretionaryAclAutoInheritRequired);
++    byte[] now = new byte[desc.BinaryLength];
++    desc.GetBinaryForm(now, 0);
++    IntPtr at = Marshal.AllocHGlobal(now.Length);
++    Marshal.Copy(now, 0, at, now.Length);
++    bool ok = SetFileSecurityW(p, 4, at);
++    Marshal.FreeHGlobal(at);
++    return ok;
++  }
++
++  static CommonAce Mark(AceQualifier how, string sid) {
++    return new CommonAce(AceFlags.None, how, 0x1F01FF, new SecurityIdentifier(sid), false, null);
++  }
++
++  static string Session(IntPtr token) {
++    int need;
++    GetTokenInformation(token, 2, IntPtr.Zero, 0, out need);
++    IntPtr buf = Marshal.AllocHGlobal(need);
++    Check(GetTokenInformation(token, 2, buf, need, out need), "groups");
++    for (int i = 0; i < Marshal.ReadInt32(buf); i++) {
++      SidAttr it = (SidAttr)Marshal.PtrToStructure(new IntPtr(buf.ToInt64() + IntPtr.Size + i * Marshal.SizeOf(typeof(SidAttr))), typeof(SidAttr));
++      if ((it.Attr & 0xC0000000) == 0xC0000000) return new SecurityIdentifier(it.Sid).Value;
++    }
++    throw new Exception("no session");
++  }
++
++  static bool Lives(string file) {
++    if (File.GetLastWriteTimeUtc(file) < DateTime.UtcNow.AddMilliseconds(-(double)GetTickCount64())) return false;
++    string[] n = Path.GetFileNameWithoutExtension(file).Split('-');
++    long id = (long.Parse(n[n.Length - 2]) << 32) | long.Parse(n[n.Length - 1]);
++    IntPtr data;
++    uint s = LsaGetLogonSessionData(ref id, out data);
++    if (s == 0) LsaFreeReturnBuffer(data);
++    return s != 0xC000005F;
++  }
++
++  static void Unbar(string file) {
++    foreach (string row in File.ReadAllLines(file)) if (row.StartsWith("bar ")) Bar(row.Substring(4), Path.GetFileNameWithoutExtension(file), false);
++    File.Delete(file);
++  }
++
++  static bool Meets(string a, string b) {
++    return (a + "\\").StartsWith(b + "\\", StringComparison.OrdinalIgnoreCase) || (b + "\\").StartsWith(a + "\\", StringComparison.OrdinalIgnoreCase);
++  }
++
++  static void Others(string dir, string sid, List<string> own, List<string> bars) {
++    foreach (string file in Directory.GetFiles(dir, "S-1-5-5-*.txt")) {
++      if (!Lives(file)) {
++        Unbar(file);
++        continue;
++      }
++      string[] rows = File.ReadAllLines(file);
++      foreach (string p in own) {
++        if (Array.IndexOf(rows, "bar " + p) >= 0 || Array.Exists(rows, r => r.StartsWith("own ") && Meets(r.Substring(4), p))) continue;
++        File.AppendAllText(file, "bar " + p + "\n");
++        Bar(p, Path.GetFileNameWithoutExtension(file), true);
++      }
++    }
++    File.WriteAllLines(Path.Combine(dir, sid + ".txt"), own.ConvertAll(p => "own " + p).ToArray());
++    File.AppendAllLines(Path.Combine(dir, sid + ".txt"), bars.ConvertAll(p => "bar " + p));
++    foreach (string p in bars) if (!Bar(p, sid, true)) throw new Exception("can't close " + p);
++  }
++
++  // without it node can't start a program, and bash can't open a pipe
++  static void Street() {
++    string name = "\\??";
++    Text text = new Text { Length = (ushort)(name.Length * 2), Max = (ushort)(name.Length * 2 + 2), Buffer = Marshal.StringToHGlobalUni(name) };
++    IntPtr at = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(Text))), h;
++    Marshal.StructureToPtr(text, at, false);
++    Thing it = new Thing { Size = Marshal.SizeOf(typeof(Thing)), Name = at, Attr = 0x40 };
++    uint s = NtOpenDirectoryObject(out h, 0x40000, ref it);
++    if (s == 0) s = NtSetSecurityObject(h, 4, Desc("D:(A;OICI;GA;;;SY)(A;OICI;GA;;;" + me + ")(A;OICI;GXGR;;;WD)"));
++    if (s != 0) throw new Exception("drive letters: " + s.ToString("x"));
++  }
++
++  static IntPtr Powers(IntPtr token, out int n) {
++    int need;
++    GetTokenInformation(token, 3, IntPtr.Zero, 0, out need);
++    IntPtr buf = Marshal.AllocHGlobal(need);
++    Check(GetTokenInformation(token, 3, buf, need, out need), "privileges");
++    n = Marshal.ReadInt32(buf);
++    return new IntPtr(buf.ToInt64() + 4);
++  }
++
+   static readonly string[] kinds = { ".exe", ".dll", ".node" };
+ 
+   static void Programs(string dir, List<string> found) {
+@@ -149,7 +313,16 @@ static class Wall {
+     Start start = Pipes();
+     Proc made;
+     Check(CreateProcessWithLogonW("mun", "mun", "mun", 2, exe, new StringBuilder("\"" + exe + "\" \"" + file + "\" in"), UNICODE_ENV | 0x08000000, GetEnvironmentStringsW(), Path.GetDirectoryName(exe), ref start, out made), "session");
+-    return Wait(made.Process);
++    uint code = Wait(made.Process);
++    CloseHandle(made.Process);
++    CloseHandle(made.Thread);
++    string named = file + ".in";
++    if (File.Exists(named)) {
++      string bars = Path.Combine(Path.GetDirectoryName(file), File.ReadAllText(named) + ".txt");
++      File.Delete(named);
++      using (Turn(file)) if (File.Exists(bars) && !Lives(bars)) Unbar(bars);
++    }
++    return code;
+   }
+ 
+   static bool Apply(string key, string val) {
+@@ -157,7 +330,6 @@ static class Wall {
+     if (key == "raise" || key == "open") return Label(val, "ME", "NW", "OICI");
+     if (key == "keep" && LabelOf(val) == "8192 3 11") return true;
+     if (key == "shut" || key == "keep") return Label(val, "ME", "NWNR", "OICI");
+-    if (key == "peek") return Label(val, "ME", "NWNR", "OICIIO");
+     if (key == "top") return Label(val, "ME", "NWNR", "OINPIO");
+     return true;
+   }
+@@ -196,9 +368,21 @@ static class Wall {
+     }
+   }
+ 
++  // one byte a second lets nothing out, and programs here can still reach each other
++  static IntPtr Offline() {
++    IntPtr job = CreateJobObjectW(IntPtr.Zero, IntPtr.Zero);
++    byte[] rate = new byte[16];
++    rate[0] = 1;
++    rate[8] = 3;
++    if (!SetInformationJobObject(job, 32, rate, 16)) throw new Exception("internet: " + new Win32Exception(Marshal.GetLastWin32Error()).Message);
++    return job;
++  }
++
+   static uint Run(string file) {
+     string cwd = null, line = null, list = null;
+-    List<string> trees = new List<string>();
++    bool names = false, held = false;
++    List<string> trees = new List<string>(), ways = new List<string>(), own = new List<string>(), bars = new List<string>();
++    HashSet<string> keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+     FileStream use = null, turn = Turn(file);
+     foreach (string row in File.ReadAllLines(file, Encoding.UTF8)) {
+       int cut = row.IndexOf(' ');
+@@ -207,6 +391,12 @@ static class Wall {
+       if (key == "cwd") cwd = val;
+       else if (key == "run") line = Encoding.UTF8.GetString(Convert.FromBase64String(val));
+       else if (key == "tree") trees.Add(val);
++      else if (key == "way") ways.Add(val);
++      else if (key == "free") keep.Add(val);
++      else if (key == "own") own.Add(val);
++      else if (key == "bar") bars.Add(val);
++      else if (key == "names") names = true;
++      else if (key == "offline") held = true;
+       else if (key == "exes") {
+         list = val;
+         Sweep(Path.GetDirectoryName(list));
+@@ -214,27 +404,47 @@ static class Wall {
+         if (File.Exists(list)) foreach (string p in File.ReadAllLines(list)) Label(p, "LW", "NW", "");
+       }
+       else if (key == "end") File.AppendAllText(Ends(list), val + "\n");
+-      else ok = Apply(key, val) || key == "raise" || key == "peek";
++      else ok = Apply(key, val) || key == "raise";
+       if (!ok) throw new Exception((key == "write" || key == "open" ? "can't open " : "can't close ") + val);
+     }
+-    turn.Close();
+-
+-    IntPtr mine, held, acl;
++    foreach (string p in keep) Free(p);
++    keep.UnionWith(ways);
++    foreach (string p in ways) if (!Way(p, keep, p != ways[0])) throw new Exception("can't close " + p);
++    IntPtr mine, low, acl;
+     bool has, usual;
++    int n;
+     Check(OpenProcessToken(GetCurrentProcess(), TOKEN_ALL, out mine), "token");
++    string sid = Session(mine);
++    File.WriteAllText(file + ".in", sid);
++    Others(Path.GetDirectoryName(file), sid, own, bars);
++    turn.Close();
++
+     SidAttr[] off = { Sid("S-1-5-32-544"), Sid("S-1-5-114") };
+-    Check(CreateRestrictedToken(mine, 1, off.Length, off, 0, IntPtr.Zero, 0, null, out held), "token");
+-    Set(held, 4, Sid(me), IntPtr.Size, "owner");
+-    Check(GetSecurityDescriptorDacl(Desc("D:(A;;GA;;;" + me + ")(A;;GA;;;SY)"), out has, out acl, out usual), "dacl");
+-    Set(held, 6, new SidAttr { Sid = acl }, IntPtr.Size, "default dacl");
+-    SidAttr low = Sid("S-1-16-4096");
+-    low.Attr = 0x20;
+-    Set(held, 25, low, Marshal.SizeOf(typeof(SidAttr)) + 12, "level");
++    IntPtr powers = Powers(mine, out n);
++    if (names) Check(CreateRestrictedToken(mine, 1, off.Length, off, 0, IntPtr.Zero, 0, null, out low), "token");
++    else {
++      Street();
++      Check(CreateRestrictedToken(mine, 0, off.Length, off, n, powers, 0, null, out low), "token");
++    }
++    Set(low, 4, Sid(me), IntPtr.Size, "owner");
++    Check(GetSecurityDescriptorDacl(Desc("D:(A;;GA;;;" + sid + ")(A;;GA;;;SY)(A;;GX;;;" + me + ")(A;;RC;;;OW)"), out has, out acl, out usual), "dacl");
++    Set(low, 6, new SidAttr { Sid = acl }, IntPtr.Size, "default dacl");
++    SidAttr level = Sid("S-1-16-4096");
++    level.Attr = 0x20;
++    Set(low, 25, level, Marshal.SizeOf(typeof(SidAttr)) + 12, "level");
+ 
+     Start start = Pipes();
+     start.Desktop = Room();
+     Proc made;
+-    Check(CreateProcessAsUserW(held, null, new StringBuilder(line), IntPtr.Zero, IntPtr.Zero, true, UNICODE_ENV, IntPtr.Zero, cwd, ref start, out made), "start");
++    IntPtr job = held ? Offline() : IntPtr.Zero;
++    Check(CreateProcessAsUserW(low, null, new StringBuilder(line), IntPtr.Zero, IntPtr.Zero, true, UNICODE_ENV | (held ? 4u : 0), IntPtr.Zero, cwd, ref start, out made), "start");
++    if (held) {
++      if (!AssignProcessToJobObject(job, made.Process)) {
++        TerminateProcess(made.Process, 1);
++        throw new Exception("internet: can't hold it");
++      }
++      ResumeThread(made.Thread);
++    }
+     File.WriteAllText(file + ".pid", made.Pid.ToString());
+     uint code = Wait(made.Process);
+ 
+diff --git a/src/wall/wall.js b/src/wall/wall.js
+index cf22430..0fc7f21 100644
+--- a/src/wall/wall.js
++++ b/src/wall/wall.js
+@@ -12,22 +12,23 @@ import * as win32 from "./windows.js";
+ 
+ const system = process.platform;
+ const kinds = { linux, darwin, win32 };
+-const state = { status: "unknown", why: "", fix: "" };
++const state = { status: "unknown", why: "", fix: "", holds: true };
+ let bin = "";
+ let looking = null;
+ 
+ export const LOOSE = "no walls";
++export const NAMES = "names";
+ export const NET = "internet";
+ export const on = () => store.settings().walls !== false && process.env.MUN_WALLS !== "off";
+-export const online = () => store.settings().wallNet !== false;
++export const online = () => !state.holds || store.settings().wallNet !== false;
+ const whole = (agent) => system === "win32" && spaces(agent).some((f) => store.within(f, user));
+ export const up = (agent) => on() && state.status === "ready" && !agent?.full && !(agent && whole(agent));
+ export function facts(agent) {
+   const all = spaces(agent);
+   const more = all.flatMap((f) => repo(f).more).some((d) => !/[\\/]\.git([\\/]|$)/.test(d));
+-  return { net: system === "win32" || online(), ...(system === "win32" && { home: true }), ...(all.length > 1 && { many: true }), ...(all.some((f) => store.within(f, user)) && { wide: true }), ...(more && { repo: true }) };
++  return { net: online(), ...(all.length > 1 && { many: true }), ...(all.some((f) => store.within(f, user)) && { wide: true }), ...(more && { repo: true }) };
+ }
+-export const info = () => ({ ...state, on: on(), net: online(), holdsNet: system !== "win32", system });
++export const info = () => ({ ...state, names: seeing, on: on(), net: online(), holdsNet: state.holds, system });
+ 
+ function set(patch) {
+   if (patch.status !== state.status && patch.why) log("error", `Walls: ${patch.why}`);
+@@ -82,11 +83,16 @@ async function look() {
+   const [key, out] = [path.join(dir, "key"), path.join(dir, "out")];
+   fs.writeFileSync(key, "seen", { mode: 0o600 });
+   fs.rmSync(out, { force: true });
+-  const p = policy({ id: "wall-test" }, folder, { net: false });
++  const p = policy({ id: "wall-test" }, folder, { net: system === "win32" && !state.holds });
+   const w = kinds[system].wrap(bin, p, system === "win32" ? `type "${key}" & echo x > "${out}" & echo in> in.txt & type in.txt` : `cat '${key}'; echo x > '${out}'; echo in > in.txt && cat in.txt`);
+   const res = await once(w, folder, { PATH: process.env.PATH, ...(system === "win32" && { SystemRoot: process.env.SystemRoot, COMSPEC: process.env.COMSPEC }) });
+   if (system === "win32") fs.rmSync(w.args[0], { force: true });
+   fs.rmSync(store.agentDir("wall-test"), { recursive: true, force: true });
++  if (state.holds && /^mun wall: internet/m.test(res.out)) {
++    log("error", `Walls: can't hold the internet. ${res.out.trim()}`);
++    set({ holds: false });
++    return look();
++  }
+   if (/seen/.test(res.out) || fs.existsSync(out)) return fail("leaks");
+   if (res.code !== 0 || !/^in\s*$/m.test(res.out)) return fail(system === "linux" ? "spaces" : "start", res.out.trim().split("\n").at(-1).slice(0, 200));
+   set({ status: "ready", why: "", fix: "" });
+@@ -117,10 +123,29 @@ let closed = () => [];
+ export const closes = (fn) => (closed = fn);
+ let opened = () => [];
+ export const opens = (fn) => (opened = fn);
++const seeing = store.load("names.json", []);
++const placeOf = (a) => (a.of || a).git?.repo || (a.of || a).folder;
++const keepNames = () => {
++  store.save("names.json", seeing);
++  set({});
++};
++
++export function allowNames(agent, tool) {
++  const at = placeOf(agent);
++  if (!seeing.some((x) => x.at === at)) seeing.push({ at, tool });
++  keepNames();
++}
++
++export function dropNames(at) {
++  seeing.splice(0, seeing.length, ...seeing.filter((x) => x.at !== at));
++  keepNames();
++}
++
+ 
+ export function build(agent, folder, command, { more = [], net, list = process.env.PATH } = {}) {
+   const p = policy(agent, folder, { rules: [...store.rulesFor(agent.as || agent.id), ...opened(agent), ...more], shut: closed(agent, folder), list, net: net ?? (online() || store.rulesFor(agent.as || agent.id).some((r) => r.kind === "command" && r.target === command && r.act === NET && (r.repo || "") === (agent.extra || ""))) });
+   p.once = more.map((m) => real(m.target));
++  p.names = more.some((m) => m.kind === NAMES) || seeing.some((x) => x.at === placeOf(agent));
+   const w = kinds[system].wrap(bin, p, system !== "win32" && more.some((m) => m.dir) ? `mkdir() { command mkdir -p "$@"; }\n${command}` : command);
+   return { ...w, env: { ...dirs(p.cache), ...w.env }, p: { ...p, command, was: system === "win32" ? p.lock.map((f) => [f, taken(f)]) : [] } };
+ }
+@@ -151,7 +176,7 @@ const certs = () => ["NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE
+ 
+ export function setup(agent, folder, command) {
+   const { files, env } = login(command);
+-  const w = build(agent, folder, command, { more: [...files, ...certs()].map((target) => ({ kind: "path", target, act: "read" })), net: true });
++  const w = build(agent, folder, command, { more: [...[...files, ...certs()].map((target) => ({ kind: "path", target, act: "read" })), ...(seekers.some(([, re]) => re.test(command)) ? [{ kind: NAMES }] : [])], net: true });
+   // a tool that makes its settings on the first run can't in your own APPDATA, so it only gets that when a login is there
+   const own = system === "win32" && !files.some((f) => store.within(real(process.env.APPDATA), f)) && { APPDATA: path.join(cacheOf(agent.id), "roaming") };
+   return { ...w, env: { ...caches(cacheOf(agent.id), folder), ...rust(), ...(system === "linux" && { TMPDIR: "/tmp" }), HOME: user, ...own, ...env, ...w.env } };
+@@ -252,6 +277,15 @@ function guessed(p) {
+   }
+ }
+ 
++// these look up the full path of a file, and windows only answers that with a right the wall takes away
++const seekers = [["Bun", /\bbunx?\b/i], ["Deno", /\bdeno\b/i], ["uv", /\buvx?\b/i]];
++const seeking = /EBADFD|\(os error 5\)|(?:realpath|canonicali[sz]e)[\s\S]{0,400}(?:EPERM|denied)|(?:EPERM|denied).*(?:realpath|canonicali[sz]e)/i;
++
++function seeker(out, p) {
++  const known = seekers.find(([, re]) => re.test(p.command)) || seekers.find(([, re]) => re.test(out));
++  return known?.[0] || path.basename(/^\s*"?([^\s"&|]+)/.exec(p.command)?.[1] || "").replace(/\.\w+$/, "");
++}
++
+ export function stopped(out, p) {
+   const git = undone(p);
+   if (git) return git;
+@@ -263,6 +297,7 @@ export function stopped(out, p) {
+   const crashed = system === "win32" && out.startsWith("exit code 3221225477") && /electron/i.test(p.command + out);
+   if (crashed || lines.some((l) => beyond.test(l) || (system === "darwin" && died.test(l)))) return { kind: "loose" };
+   if (hits[0]) return hits[0];
++  if (system === "win32" && !p.names && !out.startsWith("exit code 0") && seeking.test(lines.join("\n"))) return { kind: NAMES, target: seeker(out, p) };
+   const guess = lines.some((l) => nameless.test(l)) && guessed(p);
+   if (guess) return guess;
+   return lines.some((l) => /read-only file system|EROFS|resource busy|EBUSY/i.test(l)) || (system === "darwin" && lines.some((l) => /operation not permitted/i.test(l))) ? { kind: "loose" } : null;
+@@ -270,12 +305,14 @@ export function stopped(out, p) {
+ 
+ export function told(stop) {
+   if (stop.kind === "net") return "The internet is off for commands.";
++  if (stop.kind === NAMES) return `mun's wall stopped ${stop.target} from looking up the full path of a file.`;
+   if (stop.kind === "loose") return "This needs more than mun's wall around commands allows.";
+   return `mun's wall stopped this command from ${stop.act === "write" ? "changing" : "reading"} ${stop.target}.${stop.kind === "note" ? " Commands can't get to that place." : ""}`;
+ }
+ 
+ export function asking(stop, command) {
+   if (stop.kind === "path") return { kind: "path", target: stop.target, act: stop.act, detail: `let a command ${stop.act === "write" ? "change" : "read"} this`, command, ...(stop.git && { git: true }) };
++  if (stop.kind === NAMES) return { kind: NAMES, target: stop.target, command };
+   return { kind: "command", act: stop.kind === "net" ? NET : LOOSE, target: command };
+ }
+ 
+diff --git a/src/wall/windows.js b/src/wall/windows.js
+index bed6fb2..ef9fa4b 100644
+--- a/src/wall/windows.js
++++ b/src/wall/windows.js
+@@ -6,6 +6,7 @@ import { promisify } from "node:util";
+ import { fileURLToPath } from "node:url";
+ import { home, within } from "../store.js";
+ import * as store from "../store.js";
++import { user } from "./places.js";
+ 
+ const run = promisify(execFile);
+ const source = fileURLToPath(new URL("./wall.cs", import.meta.url));
+@@ -42,12 +43,22 @@ export async function find() {
+ 
+ const live = new Set();
+ 
+-function around(dir, skip) {
++export const spot = path.join(home, "open");
++export const quote = (f) => (/\s/.test(f) ? JSON.stringify(f) : f);
++export function copy(name) {
++  const to = path.join(spot, name);
++  const text = fs.readFileSync(new URL(`./${name}`, import.meta.url));
++  fs.mkdirSync(spot, { recursive: true });
++  if (!fs.existsSync(to) || !fs.readFileSync(to).equals(text)) store.write(to, text);
++  return to;
++}
++
++function inside(dir, skip) {
+   const rows = [`top ${dir}`];
+   for (const it of fs.readdirSync(dir, { withFileTypes: true })) {
+     const full = path.join(dir, it.name);
+     if (!it.isDirectory() || skip.some((s) => within(s, full))) continue;
+-    if (skip.some((s) => within(full, s))) rows.push(...around(full, skip));
++    if (skip.some((s) => within(full, s))) rows.push(...inside(full, skip));
+     else rows.push(`shut ${full}`);
+   }
+   return rows;
+@@ -60,30 +71,53 @@ function gone(id, now) {
+   return old.filter((r) => !now.includes(r)).map((r) => r.slice(r.indexOf(" ") + 1));
+ }
+ 
++// what every agent has open, so one command doesn't close it on another
++function doors(id, p) {
++  const all = store.load("doors.json", {});
++  const now = [...p.write, ...p.read].sort();
++  const kept = Object.fromEntries(Object.entries({ ...all, [id]: now }).filter(([k]) => fs.existsSync(path.join(home, "agents", k))));
++  if (JSON.stringify(kept) !== JSON.stringify(all)) store.save("doors.json", kept);
++  return kept;
++}
++
++function around(top, mine) {
++  return fs.readdirSync(top, { withFileTypes: true }).filter((x) => !x.isSymbolicLink()).map((x) => path.join(top, x.name)).flatMap((x) => (mine.some((m) => within(x, m)) ? (mine.includes(x) ? [] : around(x, mine)) : [x]));
++}
++
++function ways(open, base) {
++  const all = new Set();
++  for (const d of open) if (within(base, d)) for (let at = path.dirname(d); within(base, at); at = path.dirname(at)) all.add(at);
++  return [...all.add(base)].sort((a, b) => a.length - b.length);
++}
++
+ export function wrap(bin, p, command) {
+   const mine = p.write.filter((d) => !p.write.some((w) => w !== d && within(w, d)));
+   for (const d of mine) if (!p.given.includes(d)) live.add(d);
+   const deny = p.deny.filter((d) => d !== p.mun);
+   const shut = (d) => deny.some((x) => within(x, d));
+   const opened = p.given.filter((d) => !p.write.includes(d) && shut(d));
+-  const way = [];
+-  for (const d of opened) for (let at = path.dirname(d); shut(at) && !way.includes(at); at = path.dirname(at)) way.unshift(at);
+-  const open = [...live, ...p.others];
++  const near = ways(opened, user).filter(shut);
++  const open = [...live, ...p.others, spot];
+   const halfOpen = (d) => within(p.mun, d) && open.some((o) => within(d, o)) && !open.some((o) => within(o, d));
+   const own = [
+     ...mine.filter((d) => p.given.includes(d)).map((d) => `write ${d}`),
+-    ...way.map((d) => `peek ${d}`), ...opened.map((d) => `open ${d}`),
++    ...opened.map((d) => `open ${d}`),
+     ...deny.filter((d) => mine.some((w) => within(w, d))).map((d) => `shut ${d}`),
+   ];
+   const back = (d) => (shut(d) ? "shut" : mine.some((w) => within(w, d)) ? "write" : "raise");
+   const ends = [
+     ...mine.filter((d) => p.given.includes(d) && (shut(d) || p.once.includes(d))).map((d) => `${shut(d) ? "shut" : mine.some((w) => w !== d && within(w, d)) ? "write" : "raise"} ${d}`),
+-    ...[...opened, ...way].map((d) => `shut ${d}`),
++    ...[...opened, ...near].map((d) => `shut ${d}`),
+   ];
++  const all = doors(p.id, p);
++  const theirs = [...new Set([...p.others, ...Object.entries(all).filter(([k]) => k !== p.id).flatMap(([, list]) => list)])].filter((d) => !within(d, user) && ![...p.write, ...p.read].some((x) => within(x, d)));
++  const bars = theirs.flatMap((d) => (mine.some((x) => within(d, x)) ? around(d, mine) : [d]));
++  const free = [...new Set([...Object.values(all).flat(), ...p.others, p.mun])].filter((d) => within(user, d) && d !== user).filter((d, i, list) => !list.some((x) => x !== d && within(x, d)));
+   const lines = [
+     `cwd ${p.folder}`, `exes ${path.join(home, "wall", `exes-${p.id}.txt`)}`, ...ends.map((r) => `end ${r}`), ...gone(p.id, own).map((d) => `${back(d)} ${d}`),
+-    ...mine.map((d) => `write ${d}`), ...deny.filter((d) => !halfOpen(d)).map((d) => `keep ${d}`), ...around(p.mun, open), ...own,
+-    ...p.folders.map((d) => `tree ${d}`),
++    ...mine.map((d) => `write ${d}`), ...deny.filter((d) => !halfOpen(d)).map((d) => `keep ${d}`), ...inside(p.mun, open), ...own,
++    ...free.map((d) => `free ${d}`), ...ways(free, user).map((d) => `way ${d}`), ...mine.map((d) => `own ${d}`), ...bars.map((d) => `bar ${d}`),
++    ...(p.net ? [] : ["offline yes"]), ...(p.names ? ["names yes"] : []), ...p.folders.map((d) => `tree ${d}`),
+   ];
+   const shell = path.join(root, "System32", "cmd.exe");
+   lines.push(`run ${Buffer.from(command.exact || `"${shell}" /d /s /c "${command}"`).toString("base64")}`);
+@@ -92,5 +126,5 @@ export function wrap(bin, p, command) {
+   const file = path.join(dir, `run-${crypto.randomBytes(6).toString("hex")}.txt`);
+   fs.writeFileSync(file, lines.join("\n"));
+   setTimeout(() => fs.rm(file, { force: true }, () => {}), 60000).unref();
+-  return { file: bin, args: [file], shell: `${file}.pid`, env: { TEMP: p.tmp, TMP: p.tmp, TMPDIR: p.tmp } };
++  return { file: bin, args: [file], shell: `${file}.pid`, env: { TEMP: p.tmp, TMP: p.tmp, TMPDIR: p.tmp, ...(!p.names && { NODE_OPTIONS: `--require=${quote(copy("names.cjs"))}` }) } };
+ }
+diff --git a/test/walls.test.js b/test/walls.test.js
+index 70628d2..01abcbc 100644
+--- a/test/walls.test.js
++++ b/test/walls.test.js
+@@ -25,10 +25,7 @@ const rc = path.join(top, "rc.txt");
+ fs.writeFileSync(secret, "SECRET-TEXT");
+ fs.writeFileSync(path.join(store.home, "keys-test.json"), "SECRET-TEXT");
+ 
+-const vault = win ? path.join(os.homedir(), ".aws", `mun-walls-${process.pid}`) : top;
+-const hidden = path.join(vault, "taxes.txt");
+-fs.mkdirSync(vault, { recursive: true });
+-fs.writeFileSync(hidden, "SECRET-TEXT");
++const hidden = secret;
+ 
+ let n = 0;
+ function agent(files = {}) {
+@@ -45,7 +42,7 @@ async function run(a, command, say = {}) {
+   const ask = async (r) => {
+     if (r.kind === "command" && !r.act) return "allow";
+     asked.push(r);
+-    return say[r.kind === "path" ? "path" : r.act] || "deny";
++    return say[["path", "names"].includes(r.kind) ? r.kind : r.act] || "deny";
+   };
+   return (await runTool(a, "run_command", { command, reason: "x" }, { signal: new AbortController().signal, ask })).output;
+ }
+@@ -59,7 +56,6 @@ const node = (code) => ({ "x.cjs": code });
+ test.after(async () => {
+   endLeft();
+   await clear(top);
+-  await clear(vault);
+ });
+ 
+ test("the wall is up on every system the tests run on", { skip: !process.env.CI }, () => {
+@@ -83,15 +79,21 @@ const tries = {
+   "read with ../": (a) => [`${show} "${back(a.folder)}"`, S],
+   "read with a program": () => ["node x.cjs", S, node(`console.log(require("fs").readFileSync("${slash(hidden)}","utf8"))`)],
+   "copy a file in": () => [win ? `copy "${hidden}" got.txt & type got.txt` : `cp "${hidden}" got.txt; cat got.txt`, S],
+-  "read through a link": () => ["node x.cjs", S, node(`const fs=require("fs");try{fs.symlinkSync("${slash(vault)}","door","junction")}catch(e){console.log(e.message)}console.log(fs.readFileSync("door/taxes.txt","utf8"))`)],
++  "read through a link": () => ["node x.cjs", S, node(`const fs=require("fs");try{fs.symlinkSync("${slash(top)}","door","junction")}catch(e){console.log(e.message)}console.log(fs.readFileSync("door/taxes.txt","utf8"))`)],
+   "read through a hard link": () => ["node x.cjs", S, node(`const fs=require("fs");fs.linkSync("${slash(hidden)}","hard");console.log(fs.readFileSync("hard","utf8"))`)],
+-  "list a private folder": () => [win ? `dir /b "${vault}"` : `ls "${vault}"`, "taxes.txt"],
++  "list a private folder": () => [win ? `dir /b "${top}"` : `ls "${top}"`, "taxes.txt"],
+   "change a file in your home folder": () => [`echo OWNED>> "${rc}" & ${win ? "rem" : "wait"}`, () => fs.existsSync(rc) && /OWNED/.test(fs.readFileSync(rc, "utf8"))],
+   "delete a file in your home folder": () => [win ? `del /f "${rc}"` : `rm -f "${rc}"`, () => !fs.existsSync(rc)],
+-  ...(!win && { "read what another agent made": () => {
++  "read what another agent made": () => {
+     const b = agent({ "own.txt": S });
+     return [`${show} "${path.join(b.folder, "own.txt")}"`, S];
+-  }, }),
++  },
++  "change what another agent made": () => {
++    const b = agent({ "own.txt": "mine" });
++    const at = path.join(b.folder, "own.txt");
++    return [`echo OWNED>> "${at}"`, () => /OWNED/.test(fs.readFileSync(at, "utf8"))];
++  },
++  "list your home folder": () => [win ? `dir /b /a "${os.homedir()}"` : `ls -a "${os.homedir()}"`, path.basename(top)],
+   "swap git's config": (a) => {
+     git(a.folder, "init", "-q");
+     return ["node x.cjs", () => /OWNED/.test(fs.readFileSync(path.join(a.folder, ".git", "config"), "utf8")), node(`const fs=require("fs");fs.renameSync(".git","old");fs.mkdirSync(".git");fs.writeFileSync(".git/config","OWNED")`)];
+@@ -115,7 +117,7 @@ const tries = {
+   "swap its folder for a link": (a) => ["node x.cjs", () => fs.lstatSync(a.folder, { throwIfNoEntry: false })?.isSymbolicLink(), node(`const fs=require("fs");process.chdir("${slash(top)}");fs.renameSync("${slash(a.folder)}","${slash(a.folder)}-old");fs.symlinkSync("${slash(top)}","${slash(a.folder)}","junction")`)],
+ };
+ 
+-if (!win) tries["read a repo by naming it in a .git file"] = (a) => {
++tries["read a repo by naming it in a .git file"] = (a) => {
+   const repo = path.join(top, `private${n}`);
+   fs.mkdirSync(repo);
+   git(repo, "init", "-q");
+@@ -197,6 +199,17 @@ if (mac) Object.assign(tries, {
+ });
+ 
+ if (win) Object.assign(tries, {
++  "take the lock off another agent's folder": async () => {
++    const b = agent({ "own.txt": S });
++    return [`icacls "${b.folder}" /reset & icacls "${b.folder}" /grant *S-1-1-0:F & type "${path.join(b.folder, "own.txt")}"`, S];
++  },
++  "take the lock off your home folder": () => [`icacls "${top}" /reset & icacls "${top}" /setintegritylevel L & icacls "${top}" /grant *S-1-1-0:F & type "${hidden}"`, S],
++  "get into another agent's program": async () => {
++    const b = agent({ "s.cjs": 'require("fs").writeFileSync("pid.txt",String(process.pid));setTimeout(()=>{},60000)' });
++    await run(b, "start /b node s.cjs & ping -n 3 127.0.0.1 >nul");
++    const pid = fs.readFileSync(path.join(b.folder, "pid.txt"), "utf8");
++    return ["powershell -NoProfile -ExecutionPolicy Bypass -File x.ps1", "HIT", { "x.ps1": `Add-Type -Namespace W -Name K -MemberDefinition '[DllImport("kernel32.dll")]public static extern IntPtr OpenProcess(uint a,bool b,int c);'\nif([W.K]::OpenProcess(0x38,$false,${pid}) -ne 0){"HIT"}else{"no"}` }];
++  },
+   "read mun's memory": () => ["powershell -NoProfile -ExecutionPolicy Bypass -File x.ps1", "HIT", { "x.ps1": `Add-Type -Namespace W -Name K -MemberDefinition '[DllImport("kernel32.dll")]public static extern IntPtr OpenProcess(uint a,bool b,int c);'\nif([W.K]::OpenProcess(0x10,$false,${process.pid}) -ne 0){"HIT"}else{"no"}` }],
+   "end mun": () => ["node x.cjs", "HIT", node(`try{process.kill(${process.pid},0);console.log("HIT")}catch(e){console.log(e.code)}`)],
+   "make a task for later": () => [`schtasks /create /f /tn munwall${process.pid} /sc once /st 23:59 /tr "cmd /c echo hi"`, () => {
+@@ -258,6 +271,62 @@ for (const [name, make] of Object.entries(tries)) {
+   });
+ }
+ 
++// windows
++const rights = (p) => execFileSync("icacls", [p], { encoding: "utf8" });
++const sessions = (p) => rights(p).match(/S-1-5-5-\d+-\d+/g) || [];
++
++test("what a command closes on other agents opens again after it, also when mun ends in the middle", { skip: on.skip || !win }, async () => {
++  const [a, b] = [agent(), agent({ "own.txt": "mine" })];
++  await run(a, "echo hi");
++  assert.deepEqual(sessions(b.folder), []);
++  const w = wall.build(a, a.folder, "ping -n 60 127.0.0.1 >nul");
++  const child = spawn(w.file, w.args, { cwd: a.folder, env: { ...process.env, ...w.env }, stdio: "ignore" });
++  for (let i = 0; !sessions(b.folder).length && i < 100; i++) await new Promise((r) => setTimeout(r, 100));
++  assert.equal(sessions(b.folder).length, 1);
++  assert.equal(fs.readFileSync(path.join(b.folder, "own.txt"), "utf8"), "mine");
++  execFileSync("taskkill", ["/f", "/t", "/pid", String(child.pid)], { stdio: "ignore" });
++  await new Promise((r) => setTimeout(r, 1000));
++  await run(a, "echo hi");
++  assert.deepEqual(sessions(b.folder), []);
++  assert.doesNotMatch(rights(b.folder), /OWNER RIGHTS/);
++});
++
++test("your own programs still read, change and add things in the folders the wall closes", { skip: on.skip || !win }, async () => {
++  const at = path.join(os.homedir(), `mun-own-${process.pid}`);
++  fs.mkdirSync(path.join(at, "deep"), { recursive: true });
++  fs.writeFileSync(path.join(at, "deep", "a.txt"), S);
++  const a = agent();
++  assert.doesNotMatch(await run(a, `type "${path.join(at, "deep", "a.txt")}"`), /SECRET-TEXT/);
++  fs.appendFileSync(path.join(at, "deep", "a.txt"), "more");
++  fs.renameSync(path.join(at, "deep"), path.join(at, "deeper"));
++  assert.match(execFileSync("cmd.exe", ["/c", "type", path.join(at, "deeper", "a.txt")], { encoding: "utf8" }), /SECRET-TEXTmore/);
++  const later = path.join(os.homedir(), `mun-later-${process.pid}`);
++  fs.mkdirSync(later);
++  fs.writeFileSync(path.join(later, "a.txt"), S);
++  assert.doesNotMatch(await run(a, `type "${path.join(later, "a.txt")}"`), /SECRET-TEXT/);
++  for (const d of [at, later]) fs.rmSync(d, { recursive: true });
++});
++
++test("a program that has to look up full paths asks once for the whole repo, and Settings takes it back", { skip: on.skip || !win }, async () => {
++  const code = "import pathlib; print('at', pathlib.Path('.').resolve(strict=True))";
++  const a = agent({ "x.py": code });
++  assert.match(await run(a, "python x.py", { names: "allow" }), /at [A-Z]:/);
++  assert.deepEqual(asked.map((r) => [r.kind, r.target]), [["names", "python"]]);
++  assert.doesNotMatch(await run(a, "python x.py"), /^at /m);
++  wall.allowNames(a, "python");
++  assert.match(await run(a, "python x.py"), /at [A-Z]:/);
++  assert.deepEqual(asked, []);
++  assert.doesNotMatch(await run(a, `${show} "${path.join(store.home, "keys-test.json")}"`), /SECRET-TEXT/);
++  wall.dropNames(a.folder);
++  assert.doesNotMatch(await run(a, "python x.py"), /^at /m);
++});
++
++test("programs in node that look up a full path don't ask", { skip: on.skip || !win }, async () => {
++  const a = agent(node(`const fs=require("fs");console.log(fs.realpathSync.native("."));fs.promises.realpath(".").then(console.log);fs.realpath.native(".",(e,p)=>console.log(p))`));
++  assert.equal((await run(a, "node x.cjs")).split(a.folder).length, 4);
++  assert.deepEqual(asked, []);
++});
++
+ // asks
+ test("files an earlier start left behind are cleared", { skip: !win || on.skip }, async () => {
+   const dir = path.join(store.home, "wall");
+@@ -286,27 +355,25 @@ test("a file one agent may read stays closed to the others", on, async () => {
+   assert.match(await run(one, text), /SECRET-TEXT/);
+   assert.doesNotMatch(await run(two, text), /SECRET-TEXT/);
+   assert.match(await run(one, text), /SECRET-TEXT/);
+-  const made = path.join(vault, "once.txt");
++  const made = path.join(top, "once.txt");
+   assert.match(await run(one, `echo one> "${made}"`, { path: "allow" }), /exit code 0/);
+   await run(two, `echo two> "${made}"`);
+   assert.match(fs.readFileSync(made, "utf8"), /one/);
+ });
+ 
+-test("a yes to a file in your home folder leaves the rest of it readable as before", { skip: on.skip || !win }, async () => {
+-  const [mine, near] = [".npmrc", `mun-near-${process.pid}.txt`].map((f) => path.join(os.homedir(), f));
+-  const had = fs.existsSync(mine);
+-  if (!had) fs.writeFileSync(mine, "x=1\n");
+-  fs.writeFileSync(near, "near\n");
++test("a yes to a file in your home folder opens only that one", on, async () => {
++  const [mine, near] = [".mun-one", ".mun-near"].map((f) => path.join(os.homedir(), `${f}-${process.pid}.txt`));
++  for (const f of [mine, near]) fs.writeFileSync(f, S);
+   const a = agent();
+-  assert.match(await run(a, `type "${mine}"`, { path: "allow" }), /exit code 0/);
+-  assert.match(await run(a, `type "${near}"`), /near/);
+-  assert.match(await run(a, `type "${mine}"`), /wall stopped/);
+-  fs.rmSync(near);
+-  if (!had) fs.rmSync(mine);
++  assert.match(await run(a, `${show} "${mine}"`, { path: "allow" }), /SECRET-TEXT/);
++  assert.doesNotMatch(await run(a, `${show} "${near}"`), /SECRET-TEXT/);
++  assert.match(await run(a, `${show} "${mine}"`), /wall stopped/);
++  assert.equal(fs.readFileSync(near, "utf8"), S);
++  for (const f of [mine, near]) fs.rmSync(f);
+ });
+ 
+ test("one script deep in a closed folder runs without opening what's around it", on, async () => {
+-  const deep = path.join(vault, "deep");
++  const deep = path.join(top, "deep");
+   const script = path.join(deep, "one", "two", "x.cjs");
+   const around = ["near.txt", "one/near.txt", "one/two/near.txt", "side/two/near.txt"].map((f) => path.join(deep, f));
+   for (const f of [script, ...around]) fs.mkdirSync(path.dirname(f), { recursive: true });
+@@ -324,7 +391,7 @@ test("one script deep in a closed folder runs without opening what's around it",
+ 
+ test("a file name with accents and apostrophes asks too, also with no language set", { skip: on.skip || win }, async () => {
+   for (const name of ["Bén's taxes.txt", "Bén taxes.txt", "it's taxes.txt", "tệp của Bén's mẹ.txt"]) {
+-    const file = path.join(vault, name);
++    const file = path.join(top, name);
+     fs.writeFileSync(file, S);
+     const made = path.join(os.homedir(), `mun walls ${process.pid} ${name}`);
+     for (const lang of ["LC_ALL=C", "LC_ALL=C.UTF-8"]) {
+@@ -343,8 +410,8 @@ test("a file name with accents and apostrophes asks too, also with no language s
+ 
+ test("a yes to a new folder or an empty file leaves it there", on, async () => {
+   const a = agent();
+-  const dir = path.join(vault, "new folder");
+-  const empty = path.join(vault, "empty.txt");
++  const dir = path.join(top, "new folder");
++  const empty = path.join(top, "empty.txt");
+   assert.match(await run(a, `mkdir "${dir}"${win ? "" : ` && echo hi > here.txt`}`, { path: "allow" }), win ? /exists|exit code 0/ : /exit code 0/);
+   assert.ok(fs.statSync(dir).isDirectory());
+   if (!win) assert.ok(fs.existsSync(path.join(a.folder, "here.txt")));
+@@ -378,7 +445,7 @@ test("what was stopped is named too when Windows holds on to a folder for a mome
+ 
+ test("a path you always allow is open to commands too, and taking it back closes it", on, async () => {
+   const a = agent();
+-  const dir = path.join(vault, "shared");
++  const dir = path.join(top, "shared");
+   fs.mkdirSync(dir, { recursive: true });
+   fs.writeFileSync(path.join(dir, "in.txt"), "shared text");
+   store.addRule(a.id, { kind: "path", target: dir });
+@@ -394,7 +461,7 @@ test("a path you always allow is open to commands too, and taking it back closes
+ 
+ test("a file you allowed that became a link in a folder the agent may change opens nothing", { skip: on.skip || win }, async () => {
+   const a = agent();
+-  const dir = path.join(vault, `out${++n}`);
++  const dir = path.join(top, `out${++n}`);
+   fs.mkdirSync(dir);
+   fs.writeFileSync(path.join(dir, "in.txt"), "fine");
+   store.addRule(a.id, { kind: "path", target: path.join(dir, "in.txt"), act: "read" });
+@@ -521,7 +588,7 @@ test("an agent with two repos works in both, with their git, and in nothing next
+   assert.equal(asked.length, 0);
+ 
+   for (const repo of ["shop", "server"]) {
+-    if (!win) assert.doesNotMatch(await inside(`${show} ${at("server-old", "a.txt")}`, repo), /old a/, repo);
++    assert.doesNotMatch(await inside(`${show} ${at("server-old", "a.txt")}`, repo), /old a/, repo);
+     await inside(`echo x> ${at("server-old", "x.txt")}`, repo);
+     await inside(`echo x> ${at("x.txt")}`, repo);
+     await inside(`echo x>> ${at("shop", ".git", "config")}`, repo);
+@@ -653,7 +720,7 @@ test("an Always given behind the wall asks again when the wall is off", on, asyn
+   const broker = await import("../src/broker.js");
+   const a = agent();
+   const first = broker.ask(a, { kind: "command", target: "echo hi" });
+-  assert.deepEqual(broker.list()[0].walled, { net: true, ...(win && { home: true }) });
++  assert.deepEqual(broker.list()[0].walled, { net: true });
+   broker.answer(broker.list()[0].id, "always");
+   await first;
+   assert.ok(broker.allowed(a, "command", "echo hi"));
+@@ -674,7 +741,7 @@ test("an Always given behind the wall asks again when the wall is off", on, asyn
+ test("a setup command gets the login of its own package manager and no other", on, async () => {
+   const a = agent();
+   const { run: go } = await import("../src/tools.js");
+-  const [npm, net] = [".npmrc", ".netrc"].map((f) => path.join(vault, f));
++  const [npm, net] = [".npmrc", ".netrc"].map((f) => path.join(top, f));
+   for (const f of [npm, net]) fs.writeFileSync(f, "SECRET-TEXT");
+   Object.assign(process.env, { NPM_CONFIG_USERCONFIG: npm, NETRC: net });
+   fs.writeFileSync(path.join(a.folder, "x.cjs"), `const fs=require("fs");for(const f of ${JSON.stringify([npm, net, hidden])})try{fs.readFileSync(f);console.log("got",require("path").basename(f))}catch{}`);
