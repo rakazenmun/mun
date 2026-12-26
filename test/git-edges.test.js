@@ -83,9 +83,13 @@ test("a merge leaves your own unsaved work and other branches alone", async () =
   const dir = repo();
   const a = await agent("Merger", dir);
   put(a.folder, "b.txt", "b\n");
+  put(a.folder, "a.txt", "theirs\n");
   await git.commit(a, "add b");
   put(dir, "a.txt", "mine\n");
+  await assert.rejects(git.merge(a), /a\.txt in your repo has changes that aren't committed/);
+  sh(dir, "add", "a.txt");
   await assert.rejects(git.merge(a), /main has changes that aren't committed/);
+  sh(dir, "reset", "-q");
   assert.equal(fs.readFileSync(path.join(dir, "a.txt"), "utf8"), "mine\n");
   sh(dir, "checkout", "-q", "--", "a.txt");
   sh(dir, "checkout", "-q", "-b", "other");
@@ -262,6 +266,24 @@ for (const [how, cut] of [
     sh(dir, "merge", "-q", "--no-edit", a.git.branch);
   });
 }
+
+test("your own loose changes stay when a merge that was cut off is put back", async () => {
+  const { dir } = await half("Loose");
+  put(dir, "mine.txt", "one\n");
+  sh(dir, "add", "mine.txt");
+  sh(dir, "commit", "-qm", "mine");
+  const file = path.join(process.env.MUN_HOME, "merging.json");
+  const [x] = JSON.parse(fs.readFileSync(file, "utf8"));
+  fs.writeFileSync(file, JSON.stringify([{ ...x, head: sh(dir, "rev-parse", "HEAD"), loose: ["mine.txt"] }]));
+  put(dir, "mine.txt", "not saved yet\n");
+  put(dir, "a.txt", "two\n");
+  put(dir, "new.txt", "new\n");
+  const said = [];
+  await git.mend((t) => said.push(t));
+  assert.deepEqual(said, []);
+  assert.equal(sh(dir, "status", "--porcelain"), "M mine.txt");
+  assert.equal(fs.readFileSync(path.join(dir, "mine.txt"), "utf8"), "not saved yet\n");
+});
 
 test("a file you changed after a merge was cut off is left for you to look at", async () => {
   const { dir } = await half("Yours");
