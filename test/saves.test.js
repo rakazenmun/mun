@@ -94,18 +94,23 @@ test("something saved while the disk was full and then deleted stays deleted", a
   assert.deepEqual(files.read(file, []), []);
 });
 
-test("a new chat message is put on the disk right away", async () => {
+test("a new chat message is on the disk right away, and its file can be replaced at once", () => {
+  const { openSync, fsyncSync, closeSync } = fs;
+  const open = new Map();
   const synced = [];
-  const open = fs.open;
-  const sync = fs.fsync;
-  const names = new Map();
-  fs.open = (p, how, done) => open(p, how, (err, fd) => (names.set(fd, path.basename(String(p))), done(err, fd)));
-  fs.fsync = (fd, done) => (synced.push(names.get(fd)), sync(fd, done));
+  fs.openSync = (p, ...rest) => {
+    const fd = openSync(p, ...rest);
+    open.set(fd, path.basename(String(p)));
+    return fd;
+  };
+  fs.fsyncSync = (fd) => (synced.push(open.get(fd)), fsyncSync(fd));
+  fs.closeSync = (fd) => (open.delete(fd), closeSync(fd));
   try {
     store.pushChat({ id: "now", from: "user", to: "everyone", text: "hi", at: Date.now(), project: "main" });
-    await until(() => synced.includes("chat-new.jsonl"));
+    assert.ok(synced.includes("chat-new.jsonl"));
+    assert.ok(![...open.values()].includes("chat-new.jsonl"));
   } finally {
-    Object.assign(fs, { open, fsync: sync });
+    Object.assign(fs, { openSync, fsyncSync, closeSync });
   }
 });
 

@@ -227,7 +227,15 @@ export function add(file, text) {
 
 // added lines sat in memory for up to half a minute, and a power cut took them
 export function firm(file) {
-  fs.open(file, "r+", (err, fd) => err || fs.fsync(fd, () => fs.close(fd, () => {})));
+  try {
+    // not in the background, Windows can't replace a file that's still open
+    const fd = fs.openSync(file, "r+");
+    try {
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {}
 }
 
 // spare copies
