@@ -1241,15 +1241,15 @@ export async function runTool(agent, name, input, ctx) {
       command = ctx.edited ?? command;
     }
     const inBox = boxed && !early && !quick;
-    const done = quick ? () => {} : watch(agent);
+    const done = quick ? () => {} : await watch(agent);
     const over = quick ? () => {} : seen.job(agent);
     const label = repo ? `${repo}: ${command}` : command;
     let output;
     let files;
     try {
       output = inBox ? (await box.run(at, command, { signal: ctx.signal })) + sweepAll() : quick ? await peek(at, quick, ctx) : agent.full ? await run(command, at.folder, ctx.signal, true, agent.id) : await walled(at, { ...input, command }, ctx, sweepAll);
-      files = done(label);
     } finally {
+      files = await done(label);
       over(files);
     }
     const head = inBox ? "[box]" : `[host${early ? ", the box is still setting up" : ""}]`;

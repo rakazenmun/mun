@@ -228,10 +228,10 @@ test("the app opens only the agent's own folders", () => {
 
 test("one undo covers a command that changed both, and removing a folder drops only its files", async () => {
   const s = setup();
-  const done = undo.watch(s.agent);
+  const done = await undo.watch(s.agent);
   fs.writeFileSync(path.join(s.shop, "a.txt"), "1");
   fs.writeFileSync(path.join(s.server, "b.txt"), "2");
-  done("npm run both");
+  await done("npm run both");
   const [c] = undo.list(s.agent.id);
   assert.deepEqual(c.files.map((f) => f.show).sort(), ["server:b.txt", "shop:a.txt"]);
   undo.undo(s.agent.id, c.id);

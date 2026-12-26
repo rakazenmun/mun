@@ -8,13 +8,20 @@ import { trail } from "./inbox.js";
 import { who, taken, post } from "./chat.js";
 import { board, addTask, changeTask } from "./tasks.js";
 import { create } from "./edit.js";
+import { watch } from "../undo.js";
 
 export async function mcpTool(r, call, ctx) {
   const t = mcp.toolsFor(r.data.mcp).find((t) => t.name === call.name);
   if (!t) throw new Error(`${call.name} isn't available. Its MCP server may be off.`);
   const res = await ctx.ask({ kind: "mcp", target: `${t.mcp.server} · ${t.mcp.tool}`, reason: "", detail: JSON.stringify(call.input) });
   if (res !== "allow") throw new Error(`The user denied ${t.mcp.tool}.`);
-  return { output: await mcp.call(t.mcp.id, t.mcp.tool, call.input, ctx.signal), label: `${t.mcp.server} · ${t.mcp.tool}` };
+  const label = `${t.mcp.server} · ${t.mcp.tool}`;
+  const done = await watch(r.data);
+  try {
+    return { output: await mcp.call(t.mcp.id, t.mcp.tool, call.input, ctx.signal), label };
+  } finally {
+    await done(label);
+  }
 }
 
 const MOST = 8;

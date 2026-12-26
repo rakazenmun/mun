@@ -14,6 +14,7 @@ import { more } from "./sources/list.js";
 import { drop } from "./sources/added.js";
 import { tools as core } from "./tools.js";
 import { tidy } from "./shown.js";
+import { watch } from "./undo.js";
 
 export const access = {
   read: "Read your agents, projects and chats",
@@ -532,11 +533,17 @@ export async function call(agent, c, ctx) {
   const p = owner(c.name);
   if (!p) throw new Error(`${c.name} isn't available. Its plugin may be off.`);
   const t = p.tools.get(c.name);
-  const res = await t.run(c.input || {}, {
-    agent: pub(agent),
-    signal: ctx.signal,
-    ask: async ({ target, reason, detail } = {}) => (await ctx.ask({ kind: "plugin", target: `${p.m.name} · ${target || t.name}`, reason, detail: detail || "" })) === "allow",
-  });
+  const done = await watch(agent);
+  let res;
+  try {
+    res = await t.run(c.input || {}, {
+      agent: pub(agent),
+      signal: ctx.signal,
+      ask: async ({ target, reason, detail } = {}) => (await ctx.ask({ kind: "plugin", target: `${p.m.name} · ${target || t.name}`, reason, detail: detail || "" })) === "allow",
+    });
+  } finally {
+    await done(`${p.m.name} · ${t.name}`);
+  }
   if (typeof res === "string") return { output: res, label: t.name };
   if (res && typeof res === "object" && "output" in res) return { output: String(res.output ?? ""), label: res.label ?? t.name, note: res.note || "", files: !!res.files };
   return { output: res === undefined ? "Done." : JSON.stringify(res), label: t.name };

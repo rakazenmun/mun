@@ -13,10 +13,10 @@ const make = (id) => ({ id, folder: fs.mkdtempSync(path.join(top, "f-")) });
 const at = (a, p) => path.join(a.folder, p);
 const read = (a, p) => fs.readFileSync(at(a, p), "utf8");
 
-function step(a, label, change) {
-  const done = undo.watch(a);
+async function step(a, label, change) {
+  const done = await undo.watch(a);
   change();
-  done(label);
+  await done(label);
   return undo.list(a.id).at(-1);
 }
 
@@ -33,42 +33,42 @@ test("copies of versions you can't go back to anymore don't pile up", () => {
   assert.equal(read(a, "a.txt"), "version 19");
 });
 
-test("each command's lines stay readable after later commands change the file again", () => {
+test("each command's lines stay readable after later commands change the file again", async () => {
   const a = make("lines");
-  for (const text of ["one\n", "two\n", "three\n"]) step(a, text, () => fs.writeFileSync(at(a, "a.txt"), text));
+  for (const text of ["one\n", "two\n", "three\n"]) await step(a, text, () => fs.writeFileSync(at(a, "a.txt"), text));
   const [, second] = undo.list("lines");
   const out = undo.lines("lines", second.id, 0);
   assert.deepEqual(out.lines.map((l) => l.t + l.text), ["-one", "+two"]);
   assert.equal(out.path, at(a, "a.txt"));
 });
 
-test("a script still runs after its change is undone", { skip: process.platform === "win32" }, () => {
+test("a script still runs after its change is undone", { skip: process.platform === "win32" }, async () => {
   const a = make("mode");
   fs.writeFileSync(at(a, "go.sh"), "#!/bin/sh\n", { mode: 0o755 });
-  const c = step(a, "break it", () => fs.writeFileSync(at(a, "go.sh"), "oops", { mode: 0o755 }));
+  const c = await step(a, "break it", () => fs.writeFileSync(at(a, "go.sh"), "oops", { mode: 0o755 }));
   undo.undo("mode", c.id);
   assert.equal(fs.statSync(at(a, "go.sh")).mode & 0o777, 0o755);
-  const gone = step(a, "delete it", () => fs.rmSync(at(a, "go.sh")));
+  const gone = await step(a, "delete it", () => fs.rmSync(at(a, "go.sh")));
   undo.undo("mode", gone.id);
   assert.equal(fs.statSync(at(a, "go.sh")).mode & 0o777, 0o755);
   assert.equal(read(a, "go.sh"), "#!/bin/sh\n");
 });
 
-test("undo puts back a deleted folder with everything in it, links too", { skip: process.platform === "win32" }, () => {
+test("undo puts back a deleted folder with everything in it, links too", { skip: process.platform === "win32" }, async () => {
   const a = make("tree");
   fs.mkdirSync(at(a, "src/deep"), { recursive: true });
   fs.writeFileSync(at(a, "src/deep/a.js"), "a");
   fs.symlinkSync("deep/a.js", at(a, "src/link.js"));
-  const c = step(a, "rm -rf src", () => fs.rmSync(at(a, "src"), { recursive: true }));
+  const c = await step(a, "rm -rf src", () => fs.rmSync(at(a, "src"), { recursive: true }));
   assert.deepEqual(c.files.map((f) => f.show).sort(), ["src", "src/deep", "src/deep/a.js", "src/link.js"]);
   assert.deepEqual(undo.undo("tree", c.id), { done: 1, skipped: [] });
   assert.equal(read(a, "src/deep/a.js"), "a");
   assert.equal(fs.readlinkSync(at(a, "src/link.js")), "deep/a.js");
 });
 
-test("undoing a new folder keeps what you put in it since, and says so", () => {
+test("undoing a new folder keeps what you put in it since, and says so", async () => {
   const a = make("mine");
-  const c = step(a, "mkdir out", () => {
+  const c = await step(a, "mkdir out", () => {
     fs.mkdirSync(at(a, "out"));
     fs.writeFileSync(at(a, "out/made.txt"), "agent");
   });
@@ -78,9 +78,9 @@ test("undoing a new folder keeps what you put in it since, and says so", () => {
   assert.equal(read(a, "out/notes.txt"), "yours");
 });
 
-test("undo leaves a file you changed since alone, and nothing else moves", () => {
+test("undo leaves a file you changed since alone, and nothing else moves", async () => {
   const a = make("since");
-  const c = step(a, "make two", () => {
+  const c = await step(a, "make two", () => {
     fs.writeFileSync(at(a, "a.txt"), "agent a");
     fs.writeFileSync(at(a, "b.txt"), "agent b");
   });
@@ -90,10 +90,11 @@ test("undo leaves a file you changed since alone, and nothing else moves", () =>
   assert.ok(!undo.list("since")[0].undone);
 });
 
-test("one change can't be undone twice, under a later one, or once it's gone", () => {
+test("one change can't be undone twice, under a later one, or once it's gone", async () => {
   const a = make("order");
-  const [one, two] = ["1", "2"].map((t) => step(a, t, () => fs.writeFileSync(at(a, "a.txt"), t)));
-  const side = step(a, "side", () => fs.writeFileSync(at(a, "b.txt"), "b"));
+  const one = await step(a, "1", () => fs.writeFileSync(at(a, "a.txt"), "1"));
+  const two = await step(a, "2", () => fs.writeFileSync(at(a, "a.txt"), "2"));
+  const side = await step(a, "side", () => fs.writeFileSync(at(a, "b.txt"), "b"));
   assert.throws(() => undo.undo("order", one.id), /A later change touched a\.txt/);
   undo.undo("order", side.id);
   assert.throws(() => undo.undo("order", side.id), /already undone/);
@@ -103,21 +104,21 @@ test("one change can't be undone twice, under a later one, or once it's gone", (
   assert.deepEqual(fs.readdirSync(a.folder), []);
 });
 
-test("rolling back stops at the first change that can't be undone and says how far it got", () => {
+test("rolling back stops at the first change that can't be undone and says how far it got", async () => {
   const a = make("part");
-  const first = step(a, "a", () => fs.writeFileSync(at(a, "a.txt"), "a"));
-  step(a, "b", () => fs.writeFileSync(at(a, "b.txt"), "b"));
+  const first = await step(a, "a", () => fs.writeFileSync(at(a, "a.txt"), "a"));
+  await step(a, "b", () => fs.writeFileSync(at(a, "b.txt"), "b"));
   fs.writeFileSync(at(a, "a.txt"), "yours");
   assert.throws(() => undo.undo("part", first.id, true), /^Error: Undid 1 change, then stopped\. a\.txt changed since then, so mun left it alone\.$/);
   assert.ok(!fs.existsSync(at(a, "b.txt")));
   assert.deepEqual(undo.list("part").map((c) => !!c.undone), [false, true]);
 });
 
-test("a file over 10 MB is left alone and named, and the rest goes back", () => {
+test("a file over 10 MB is left alone and named, and the rest goes back", async () => {
   const a = make("big");
   fs.writeFileSync(at(a, "movie.bin"), Buffer.alloc(undo.BIG + 1));
   fs.writeFileSync(at(a, "a.txt"), "one");
-  const c = step(a, "edit both", () => {
+  const c = await step(a, "edit both", () => {
     fs.appendFileSync(at(a, "movie.bin"), "x");
     fs.writeFileSync(at(a, "a.txt"), "two");
     fs.rmSync(at(a, "movie.bin"));
@@ -171,12 +172,12 @@ test("a race copy that fails halfway leaves your folder as it was", () => {
 
 test.after(() => fs.rmSync(top, { recursive: true, force: true }));
 
-test("undo never writes through a link that took a folder's place", { skip: process.platform === "win32" }, () => {
+test("undo never writes through a link that took a folder's place", { skip: process.platform === "win32" }, async () => {
   const a = make("behind");
   const out = fs.mkdtempSync(path.join(top, "yours-"));
   fs.mkdirSync(at(a, "sub"));
   fs.writeFileSync(at(a, "sub/a.txt"), "one");
-  const c = step(a, "edit it", () => fs.writeFileSync(at(a, "sub/a.txt"), "two"));
+  const c = await step(a, "edit it", () => fs.writeFileSync(at(a, "sub/a.txt"), "two"));
   fs.writeFileSync(path.join(out, "a.txt"), "two");
   fs.rmSync(at(a, "sub"), { recursive: true });
   fs.symlinkSync(out, at(a, "sub"));
@@ -184,16 +185,31 @@ test("undo never writes through a link that took a folder's place", { skip: proc
   assert.equal(fs.readFileSync(path.join(out, "a.txt"), "utf8"), "two");
 });
 
-test("a file over 10 MB that you changed since isn't deleted by Undo", () => {
+test("a file over 10 MB that you changed since isn't deleted by Undo", async () => {
   const a = make("grown");
   const file = at(a, "data.db");
-  const c = step(a, "make it", () => fs.writeFileSync(file, Buffer.alloc(undo.BIG + 1)));
-  step(a, "add to it", () => fs.appendFileSync(file, "agent"));
+  const c = await step(a, "make it", () => fs.writeFileSync(file, Buffer.alloc(undo.BIG + 1)));
+  await step(a, "add to it", () => fs.appendFileSync(file, "agent"));
   fs.appendFileSync(file, "yours");
   fs.utimesSync(file, new Date(), new Date(Date.now() + 5000));
   assert.throws(() => undo.undo("grown", c.id), /data\.db changed since then, so mun left it alone/);
   assert.equal(fs.statSync(file).size, undo.BIG + 11);
-  step(a, "add more", () => fs.appendFileSync(file, "agent"));
+  await step(a, "add more", () => fs.appendFileSync(file, "agent"));
   undo.undo("grown", c.id);
   assert.ok(!fs.existsSync(file));
+});
+
+const nums = (n, f = (i) => `line ${i}`) => Array.from({ length: n }, (_, i) => f(i + 1)).join("\n") + "\n";
+
+test("an edit whose row was lost when mun was killed is found again", async () => {
+  const a = make("lostrow");
+  fs.writeFileSync(at(a, "a.txt"), "1");
+  undo.track(a, "write_file", "a.txt", at(a, "a.txt"), "a.txt");
+  fs.writeFileSync(at(a, "a.txt"), "2");
+  assert.equal(undo.list("lostrow").length, 0);
+  await undo.catchUp(a);
+  const [c] = undo.list("lostrow");
+  assert.deepEqual([c.tool, c.label, c.loose], ["write_file", "a.txt", true]);
+  undo.undo("lostrow", c.id);
+  assert.equal(read(a, "a.txt"), "1");
 });

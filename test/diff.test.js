@@ -16,7 +16,7 @@ test("diff shows changed lines with a little around them", () => {
   assert.deepEqual(diff("same\n", "same\n"), []);
 });
 
-test("each change keeps both versions so its lines can be shown", () => {
+test("each change keeps both versions so its lines can be shown", async () => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "mun-diff-f-"));
   const agent = { id: "d1", folder };
   const file = path.join(folder, "a.txt");
@@ -31,9 +31,9 @@ test("each change keeps both versions so its lines can be shown", () => {
   assert.deepEqual(undo.lines("d1", first.id, 0).lines.map((l) => l.t + l.text), [" hi", "-there", "+you"]);
   assert.deepEqual(undo.lines("d1", second.id, 0).lines.map((l) => l.t + l.text), ["-hi", "-you", "+bye"]);
   fs.writeFileSync(path.join(folder, "b.bin"), Buffer.from([1, 0, 2]));
-  const ran = undo.watch(agent);
+  const ran = await undo.watch(agent);
   fs.writeFileSync(path.join(folder, "b.bin"), Buffer.from([1, 0, 3]));
-  ran("touch b.bin");
+  await ran("touch b.bin");
   assert.match(undo.lines("d1", undo.list("d1")[2].id, 0).note, /isn't a text file/);
   assert.throws(() => undo.lines("d1", "nope", 0), /That change is gone/);
 });
