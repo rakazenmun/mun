@@ -19,7 +19,7 @@ export function find(input) {
   const cloud = /^[a-z\d-]+\.youtrack\.cloud$/.test(u.hostname) ? `https://${u.hostname}` : /^[a-z\d-]+\.myjetbrains\.com$/.test(u.hostname) ? `https://${u.hostname}/youtrack` : "";
   const known = cloud || trackers.under(u, id);
   const [, root, key] = /^(.*?)\/issue\/([A-Za-z]\w*-\d{1,9})(?:\/[^/]*)?\/?$/.exec(u.pathname) || [];
-  if (!known) return key ? { base: u.origin + root, key: key.toUpperCase(), cloud: false } : null;
+  if (!known) return key ? { base: u.origin + root, key: key.toUpperCase(), cloud: false, guess: true } : null;
   const picked = [key, u.searchParams.get("issue")].find((k) => KEY.test(k));
   if (!picked) throw new Error("Paste a link to a YouTrack issue, like https://acme.youtrack.cloud/issue/WEB-42.");
   return { base: known, key: picked.toUpperCase(), cloud: !!cloud };

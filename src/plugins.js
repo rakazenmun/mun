@@ -10,6 +10,8 @@ import * as broker from "./broker.js";
 import * as agents from "./agent.js";
 import { bus, send, clean } from "./bus.js";
 import { addMaker, dropMaker } from "./providers/index.js";
+import { more } from "./sources/list.js";
+import { drop } from "./sources/added.js";
 import { tools as core } from "./tools.js";
 import { tidy } from "./shown.js";
 
@@ -20,6 +22,7 @@ export const access = {
   asks: "Answer permission asks and block tool calls",
   tools: "Give your agents new tools",
   models: "Add new model providers",
+  issues: "Start agents from issues in another tracker",
   ui: "Add pages, panels, commands and settings to mun",
   theme: "Change how mun looks",
   network: "Use the internet",
@@ -215,6 +218,14 @@ function makeApi(p) {
         return () => dropMaker(def.id);
       },
     },
+    issues: {
+      add(def) {
+        need(p, "issues");
+        const { id } = more(def);
+        p.issues.push(id);
+        return () => drop(id);
+      },
+    },
     routes: {
       add(method, route, fn) {
         p.routes.set(`${String(method).toUpperCase()} ${("/" + route).replace(/^\/+/, "/")}`, fn);
@@ -267,7 +278,7 @@ function owner(name) {
 async function activate(id) {
   const hit = installed().find((x) => x.m.id === id);
   if (!hit || hit.broken) return;
-  const p = { m: hit.m, dir: hit.folder, tools: new Map(), hooks: {}, routes: new Map(), providers: [], stops: [], log: [], error: "", at: Date.now() };
+  const p = { m: hit.m, dir: hit.folder, tools: new Map(), hooks: {}, routes: new Map(), providers: [], issues: [], stops: [], log: [], error: "", at: Date.now() };
   live.set(id, p);
   if (hit.m.main) {
     try {
@@ -289,6 +300,7 @@ async function activate(id) {
 async function unwind(p) {
   for (const stop of p.stops.splice(0).reverse()) await Promise.resolve().then(stop).catch((err) => note(p, "Failed to stop:", err.message));
   for (const id of p.providers.splice(0)) dropMaker(id);
+  for (const id of p.issues.splice(0)) drop(id);
   p.tools.clear();
   p.hooks = {};
   p.routes.clear();

@@ -20,7 +20,7 @@ export function find(input) {
   const cloud = /^[a-z\d-]+\.atlassian\.net$/.test(u.hostname);
   const known = cloud ? `https://${u.hostname}` : trackers.under(u, id);
   const [, root, key] = new RegExp(`^(.*?)/browse/(${KEY})/?$`).exec(u.pathname) || [];
-  if (!known) return key ? { base: u.origin + root, key: key.toUpperCase(), cloud } : null;
+  if (!known) return key ? { base: u.origin + root, key: key.toUpperCase(), cloud, guess: true } : null;
   const picked = [key, u.searchParams.get("selectedIssue"), u.pathname.split("/").filter(Boolean).at(-1)].find((k) => isKey.test(k));
   if (!picked) throw new Error("Paste a link to a Jira issue, like https://acme.atlassian.net/browse/ENG-42.");
   return { base: known, key: picked.toUpperCase(), cloud };

@@ -68,7 +68,7 @@ async function main(folder) {
   return name && github.main(name);
 }
 
-const saved = ({ source, repo, number, title, key, place, url, code }) => (source.id === "github" ? { repo, number, title } : { source: source.id, ...(code?.host && { host: code.host }), repo, number, key, place, title, url });
+const saved = ({ source, repo, number, title, key, tag, place, url, code }) => (source.id === "github" ? { repo, number, title } : { source: source.id, ...(code?.host && { host: code.host }), repo, number, key, tag, place, title, url });
 
 async function nameFor(repo, key, project) {
   const used = agents.all().filter((a) => (a.project || "main") === project).map((a) => a.name.toLowerCase());

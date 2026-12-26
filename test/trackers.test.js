@@ -89,8 +89,8 @@ test("links to Linear and Jira issues get in, and look-alikes don't", () => {
   const want = { base: "https://acme.atlassian.net", key: "ENG-42", cloud: true };
   for (const t of ["https://acme.atlassian.net/browse/ENG-42", "acme.atlassian.net/browse/eng-42?focusedCommentId=1", "http://acme.atlassian.net/browse/ENG-42", "https://acme.atlassian.net/jira/software/projects/ENG/boards/1?selectedIssue=ENG-42", "https://acme.atlassian.net/jira/software/c/projects/ENG/issues/ENG-42", "https://acme.atlassian.net/projects/ENG/queues/custom/3/ENG-42", "https://ACME.atlassian.net/jira/software/c/projects/ENG/boards/7/backlog?selectedIssue=ENG-42#x"]) assert.deepEqual(at(t), want, t);
   for (const t of ["https://acme.atlassian.net/wiki/spaces/X", "https://acme.atlassian.net", "https://acme.atlassian.net/browse/ENG", "https://acme.atlassian.net/browse/ENG-42/../../x"]) assert.throws(() => pick(t), /link to a Jira issue/, t);
-  assert.deepEqual(at("https://jira.acme.com:8443/tools/jira/browse/ENG_X-7"), { base: "https://jira.acme.com:8443/tools/jira", key: "ENG_X-7", cloud: false });
-  assert.deepEqual(at("https://acme.atlassian.net.evil.test/browse/ENG-42"), { base: "https://acme.atlassian.net.evil.test", key: "ENG-42", cloud: false });
+  assert.deepEqual(at("https://jira.acme.com:8443/tools/jira/browse/ENG_X-7"), { base: "https://jira.acme.com:8443/tools/jira", key: "ENG_X-7", cloud: false, guess: true });
+  assert.deepEqual(at("https://acme.atlassian.net.evil.test/browse/ENG-42"), { base: "https://acme.atlassian.net.evil.test", key: "ENG-42", cloud: false, guess: true });
   for (const t of ["https://jira.acme.com/projects/ENG/issues/ENG-42", "https://jira.acme.com/secure/RapidBoard.jspa?selectedIssue=ENG-42", "https://me:pw@jira.acme.com/browse/ENG-42", "ftp://jira.acme.com/browse/ENG-42", "https://jira.acme.com/browse/ENG-42 now"]) assert.equal(pick(t), null, t);
 });
 

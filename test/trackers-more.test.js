@@ -82,7 +82,7 @@ test("their links get in, and look-alikes don't", () => {
   for (const t of ["https://app.plane.so/acme/projects/1/issues/2", "https://app.plane.so"]) assert.throws(() => pick(t), /link to a Plane work item/, t);
   for (const t of ["https://acme.youtrack.cloud/issue/WEB-42/some-title", "acme.youtrack.cloud/issue/web-42#focus=Comments-1", "https://acme.youtrack.cloud/agiles/1-2/current?issue=WEB-42"]) assert.deepEqual(at(t), { from: "youtrack", base: "https://acme.youtrack.cloud", key: "WEB-42", cloud: true }, t);
   assert.deepEqual(at("https://acme.myjetbrains.com/youtrack/issue/WEB-42"), { from: "youtrack", base: "https://acme.myjetbrains.com/youtrack", key: "WEB-42", cloud: true });
-  assert.deepEqual(at("https://yt.acme.com/x/issue/WEB-42"), { from: "youtrack", base: "https://yt.acme.com/x", key: "WEB-42", cloud: false });
+  assert.deepEqual(at("https://yt.acme.com/x/issue/WEB-42"), { from: "youtrack", base: "https://yt.acme.com/x", key: "WEB-42", cloud: false, guess: true });
   assert.throws(() => pick("https://acme.youtrack.cloud/dashboard"), /link to a YouTrack issue/);
   for (const t of ["https://dev.azure.com/Acme/Web%20Shop/_workitems/edit/42", "dev.azure.com/acme/web/_workitems/edit/42/", "https://acme.visualstudio.com/web/_workitems/edit/42", "https://dev.azure.com/acme/web/_boards/board/t/Team/Stories?workitem=42"]) assert.deepEqual(at(t), { from: "azure", base: "https://dev.azure.com/acme", key: "42" }, t);
   for (const t of ["https://dev.azure.com/acme/web/_git/web/pullrequest/42", "https://dev.azure.com/acme/web/_workitems/edit/42x", "https://dev.azure.com"]) assert.throws(() => pick(t), /link to an Azure DevOps work item/, t);

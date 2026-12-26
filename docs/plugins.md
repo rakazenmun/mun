@@ -102,6 +102,7 @@ Every plugin lists the access it uses. mun shows the list in plain words before 
 | `asks` | Answer permission asks and block tool calls | `asks.answer`, answering from an `ask` hook, and the `toolcall` hook |
 | `tools` | Give your agents new tools | `tools.add` |
 | `models` | Add new model providers | `providers.add` |
+| `issues` | Start agents from issues in another tracker | `issues.add` |
 | `ui` | Add pages, panels, commands and settings to mun | the `web` and `style` files |
 | `theme` | Change how mun looks | `themes` |
 | `network` | Use the internet | declared only |
@@ -216,6 +217,29 @@ The provider shows up in API Keys like the built-in ones. People add a key for i
 - `addUser(history, text)` adds a user message. `addResults(history, results)` adds tool results, each `{ id, name, output, isError }`.
 - `models()` lists model ids for the model picker.
 - `ask({ text })` is optional. mun uses it for small side jobs like the router and summaries, and expects `{ text, usage }`.
+
+### Issues
+
+```js
+mun.issues.add({
+  id: "acme",
+  name: "Acme Tracker",
+  link: "https://tracker.acme.com/t/{key}",
+  closes: "Fixes {key}",
+  async read(key) {
+    const res = await fetch(`https://tracker.acme.com/api/t/${key}`, { headers: { authorization: mun.settings.get("token") } });
+    const t = await res.json();
+    return { title: t.title, by: t.author, body: t.text, closed: t.done, comments: t.replies.map((r) => ({ by: r.author, text: r.text })) };
+  },
+});
+```
+
+A link like that works in **Fix an Issue** and `mun run`, the same way a GitHub issue does.
+
+- `link` is the issue's address with `{key}` where its number or name goes. mun's own trackers come first.
+- `read(key)` returns the issue. Only `title` is required. Comments go oldest first, and mun uses the last 100. Throw to show an error.
+- `closes` is optional. mun adds it to the pull request's text.
+- `id` and `name` can't be ones mun or another plugin uses.
 
 ### Routes
 
