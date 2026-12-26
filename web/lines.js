@@ -159,7 +159,7 @@ class Notes extends HTMLElement {
     ev.stopPropagation();
     const box = el.closest(".note");
     const id = box?.dataset.note || box?.dataset.edit;
-    const act = el.dataset.noteAct;
+    const act = el.dataset.noteAct + (el.dataset.cut || "");
     try {
       el.disabled = true;
       await this.act(act, id, box);
@@ -273,7 +273,8 @@ function oddHtml(n) {
 
 function rowHtml(l, i, v) {
   if (l.t === "gap") return `<div class="gap">⋯</div>`;
-  return `<div class="ln ${l.t === "+" ? "add" : l.t === "-" ? "del" : ""}" data-i="${i}" ${v.path ? `role="button" tabindex="${i === v.cur ? 0 : -1}"` : ""}><span class="no">${l.a ?? ""}</span><span class="no">${l.b ?? ""}</span>${sign(l.t)}<span class="txt">${odd(bare(l))}</span></div>`;
+  const cut = v.cuts?.includes(i) ? `<div class="cut-bar">${v.cut.includes(i) ? `<span class="muted">Undone</span>` : `<button type="button" class="link" data-note-act="cut" data-cut="${i}">Undo This Part</button>`}</div>` : "";
+  return `${cut}<div class="ln ${l.t === "+" ? "add" : l.t === "-" ? "del" : ""}" data-i="${i}" ${v.path ? `role="button" tabindex="${i === v.cur ? 0 : -1}"` : ""}><span class="no">${l.a ?? ""}</span><span class="no">${l.b ?? ""}</span>${sign(l.t)}<span class="txt">${odd(bare(l))}</span></div>`;
 }
 
 export function linesHtml(k, out) {
@@ -281,7 +282,7 @@ export function linesHtml(k, out) {
   if (!out.lines.length) return `<div class="diff muted">No line changed.</div>`;
   const old = views.get(k);
   const same = old && old.lines.length === out.lines.length && old.lines.every((l, i) => l.t === out.lines[i].t && l.text === out.lines[i].text);
-  const v = { shown: PIECE, cur: out.lines.findIndex((l) => l.t !== "gap"), top: 0, left: 0, ...(same && old), ...out };
+  const v = { shown: PIECE, cur: out.lines.findIndex((l) => l.t !== "gap"), top: 0, left: 0, ...(same && old), cuts: null, ...out };
   if (old?.write && !same) {
     const last = old.lines[old.write.to];
     const hits = out.lines.map((l, i) => (l.text === last.text && l.t === last.t ? i : -1)).filter((i) => i >= 0);
@@ -480,6 +481,7 @@ class Lines extends Notes {
   async act(act, id, box) {
     const { v } = this;
     if (act === "open") return on.open(v.agentId, v.path, this.lineNow());
+    if (act.startsWith("cut")) return on.cut(v.agentId, v.of, Number(act.slice(3)));
     if (id || !["save", "cancel"].includes(act)) return super.act(act, id, box);
     const { from, to, text } = v.write;
     if (act === "cancel") v.kept = { from, text };

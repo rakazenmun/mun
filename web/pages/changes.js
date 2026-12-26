@@ -11,12 +11,25 @@ function how(f) {
   return "edit";
 }
 
-function changeHtml(c, full) {
-  const files = c.files.map((f, n) => `<button class="cf ${how(f)}" data-act="diff" data-id="${c.id}" data-n="${n}" aria-expanded="${app.diffs.has(`${c.id}/${n}`)}">${sign(how(f))}<span class="mono">${odd(f.show)}</span>${f.before === "big" && f.after !== "big" ? `<span class="muted"> · over 10 MB, no copy kept</span>` : ""}</button>${app.diffs.get(`${c.id}/${n}`) ?? ""}`).join("");
-  const label = c.tool === "race" ? `kept from the race <span class="mono">${odd(c.label)}</span>` : c.tool === "run_command" ? `ran <span class="mono">${odd(c.label)}</span>` : c.tool === "move_file" ? `moved <span class="mono">${odd(c.label)}</span>` : `${c.tool === "edit_file" ? "edited" : c.tool === "write_file" ? (c.files[0].before === null ? "created" : "wrote") : "deleted"} <span class="mono">${odd(c.label)}</span>`;
-  const tools = c.undone ? `<span class="tag">Undone</span>` : `<button class="btn small" data-act="undo" data-id="${c.id}" ${aria(`Undo ${c.label}`)}>Undo</button>${full ? `<button class="btn small" data-act="rollback" data-id="${c.id}" ${aria(`Roll Back to Here, ${c.label}`)}>Roll Back to Here</button>` : ""}`;
-  return `<div class="change ${c.undone ? "done" : ""}" data-change="${c.id} ${!!c.undone}"><div class="top"><span class="what" title="${esc(c.label)}">${label}</span><span class="muted when">${new Date(c.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span></div>${full ? files : `<div class="muted">${c.files.length} file${c.files.length === 1 ? "" : "s"}</div>`}${c.over ? `<div class="muted">The folder has over 2,000 files, so some may be missing here.</div>` : ""}<div class="tools">${tools}</div></div>`;
+let cuts = [];
+const keyOf = (c) => `${c.id} ${!!c.undone} ${cuts.filter((x) => x.of[0] === c.id).map((x) => x.of.slice(1).join("/"))}`;
+const cutOf = (c, n) => cuts.filter((x) => x.of[0] === c.id && x.of[1] === n);
+
+function fileUndo(c, f, n) {
+  if (c.undone || c.files.length < 2 || ["back", "part"].includes(c.tool) || f.before === "big" || [f.before, f.after].includes("dir")) return "";
+  return cutOf(c, n).some((x) => x.of[2] === null) ? `<span class="muted">Undone</span>` : `<button class="link" data-act="undo-file" data-id="${c.id}" data-n="${n}" ${aria(`Undo ${f.show}`)}>Undo</button>`;
 }
+
+const wrap = (c, f, n, html) => (fileUndo(c, f, n) ? `<div class="cf-row">${html}${fileUndo(c, f, n)}</div>` : html);
+
+function changeHtml(c, full) {
+  const files = c.files.map((f, n) => `${wrap(c, f, n, `<button class="cf ${how(f)}" data-act="diff" data-id="${c.id}" data-n="${n}" aria-expanded="${app.diffs.has(`${c.id}/${n}`)}">${sign(how(f))}<span class="mono">${odd(f.show)}</span>${f.before === "big" && f.after !== "big" ? `<span class="muted"> · over 10 MB, no copy kept</span>` : ""}</button>`)}${app.diffs.get(`${c.id}/${n}`) ?? ""}`).join("");
+  const label = c.tool === "part" ? `you undid ${c.of[2] === null ? "" : "part of "}<span class="mono">${odd(c.label)}</span>` : c.tool === "back" ? `went back to <span class="mono">${odd(c.label)}</span>` : c.tool === "race" ? `kept from the race <span class="mono">${odd(c.label)}</span>` : c.tool === "run_command" ? `ran <span class="mono">${odd(c.label)}</span>` : c.tool === "move_file" ? `moved <span class="mono">${odd(c.label)}</span>` : `${c.tool === "edit_file" ? "edited" : c.tool === "write_file" ? (c.files[0].before === null ? "created" : "wrote") : "deleted"} <span class="mono">${odd(c.label)}</span>`;
+  const tools = c.undone ? `<span class="tag">Undone</span>` : c.tool === "back" ? `<span class="muted">Undo this one in the chat.</span>` : `<button class="btn small" data-act="undo" data-id="${c.id}" ${aria(`Undo ${c.label}`)}>Undo</button>${full ? `<button class="btn small" data-act="rollback" data-id="${c.id}" ${aria(`Roll Back to Here, ${c.label}`)}>Roll Back to Here</button>` : ""}`;
+  return `<div class="change ${c.undone ? "done" : ""}" data-change="${keyOf(c)}"><div class="top"><span class="what" title="${esc(c.label)}">${label}</span><span class="muted when">${new Date(c.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span></div>${full ? files : `<div class="muted">${c.files.length} file${c.files.length === 1 ? "" : "s"}</div>`}${c.big ? `<div class="muted">${c.big.map(odd).join(", ")} changed too. mun keeps no copy of files that big.</div>` : ""}${c.over ? `<div class="muted">The folder has over 20,000 files, so some may be missing here.</div>` : ""}<div class="tools">${tools}</div></div>`;
+}
+
+const spotOf = (el) => el.closest(".cf-row") || el;
 
 export async function flip(el, most = Infinity) {
   // a press while the newest change loads by itself still opens it, however long it is
@@ -25,7 +38,7 @@ export async function flip(el, most = Infinity) {
   const open = el.getAttribute("aria-expanded") === "true";
   if (open) {
     app.diffs.delete(k);
-    el.nextElementSibling.remove();
+    spotOf(el).nextElementSibling.remove();
     lines.drop(k);
   } else {
     el.dataset.busy = 1;
@@ -33,7 +46,7 @@ export async function flip(el, most = Infinity) {
     if ((out.lines?.length > most && !el.dataset.pressed) || !el.isConnected) return;
     const html = lines.linesHtml(k, out);
     app.diffs.set(k, html);
-    el.insertAdjacentHTML("afterend", html);
+    spotOf(el).insertAdjacentHTML("afterend", html);
   }
   el.setAttribute("aria-expanded", !open);
 }
@@ -57,8 +70,8 @@ export function changesPage(id) {
   return `<div class="page">
     <div class="head"><div><h1>${esc(a.name)} Changes</h1><div class="sub">File changes ${esc(a.name)} made, newest first</div></div>
     <div class="tools"><span class="ctl" data-ctl="${a.id}">${controls(a)}</span>${a.repos ? `<button class="btn" data-act="undo-job">Undo Last Job…</button>` : ""}<a class="btn" href="#/agent/${a.id}">Back</a></div></div>
-    <div class="banner plain"><div><b>Undo</b> puts back one change. <b>Roll Back to Here</b> undoes that change and everything after it. ${esc(a.name)} has to be stopped first.
-    <ul class="muted"><li><b>Covered:</b> files ${esc(a.name)} writes or deletes, anywhere, and files its commands change inside its ${a.repos ? "folders" : "folder"}.${a.repos ? ` <b>Undo Last Job</b> puts back all it changed since your last message, in every folder.` : ""}</li><li><b>Not covered:</b> what a command changes outside the folder (installs, other folders, settings), messages, web requests, node_modules, .git, files over 10 MB.</li><li>A file that changed again since, by you or another agent, is left alone.</li><li>Undone changes can't be redone. mun keeps the last 200.</li></ul></div></div>
+    <div class="banner plain"><div><b>Undo</b> puts back one change, one file or one part of a file. <b>Roll Back to Here</b> undoes that change and everything after it. ${esc(a.name)} has to be stopped first.
+    <ul class="muted"><li><b>Covered:</b> files ${esc(a.name)} writes or deletes, anywhere, and files its commands change inside its ${a.repos ? "folders" : "folder"}.${a.repos ? ` <b>Undo Last Job</b> puts back all it changed since your last message, in every folder.` : ""}</li><li><b>Not covered:</b> what a command changes outside the folder (installs, other folders, settings), messages, web requests, node_modules, .git, caches, files over 10 MB, and what comes after the first 20,000 files.</li><li>A file that changed again since, by you or another agent, is left alone.</li><li>Undoing one file or one part can be undone again. Undoing a whole change can't. mun keeps the last 1,000.</li><li>To take the chat back too, use <b>Go Back</b> on a message.</li></ul></div></div>
     <mun-notes class="notes full" data-agent="${a.id}" data-tip></mun-notes>
     <div class="changes full" id="changes"><div class="muted">Loading…</div></div>
     <mun-notes class="notes-bar" data-agent="${a.id}" data-bar></mun-notes>
@@ -70,6 +83,7 @@ export async function loadChanges(id) {
   const box = document.getElementById("changes");
   if (!box) return;
   const list = changes.slice().reverse();
+  cuts = changes.filter((c) => c.tool === "part" && !c.undone);
   if (app.view.endsWith("/changes")) {
     const left = !app.goto && !box.querySelector(".change") && list.filter((c) => !c.undone);
     paintChanges(box, list);
@@ -84,7 +98,7 @@ export async function loadChanges(id) {
 
 function paintChanges(box, list) {
   if (!list.length) return void (box.innerHTML = `<div class="muted">No file changes yet.</div>`);
-  const want = new Map(list.map((c) => [`${c.id} ${!!c.undone}`, c]));
+  const want = new Map(list.map((c) => [keyOf(c), c]));
   for (const el of [...box.children]) if (!want.has(el.dataset.change)) el.remove();
   [...want].forEach(([k, c], i) => {
     if (box.children[i]?.dataset.change !== k) box.insertBefore(Object.assign(document.createElement("template"), { innerHTML: changeHtml(c, true) }).content, box.children[i] || null);
@@ -149,12 +163,24 @@ async function showLine(root, c) {
   const el = lineUp(root, c);
   if (!el) return toast("That change is gone.");
   if (el.getAttribute("aria-expanded") !== "true") await flip(el);
-  const box = el.nextElementSibling;
+  const box = spotOf(el).nextElementSibling;
   box.show ? box.show(c.id, c.at) : box.scrollIntoView({ block: "center" });
+}
+
+export async function undoFile(id, change, file, part) {
+  await api("POST", `/api/agents/${id}/undo`, { change, file, ...(part !== undefined && { part }) });
+  const k = `${change}/${file}`;
+  await loadChanges(id);
+  if (!app.diffs.has(k)) return;
+  const html = lines.linesHtml(k, await api("GET", `/api/agents/${id}/changes/${change}/${file}`));
+  app.diffs.set(k, html);
+  const el = [...main.querySelectorAll("mun-lines")].find((x) => x.dataset.k === k);
+  if (el) el.outerHTML = html;
 }
 
 lines.setup({
   api,
+  cut: (id, [change, n], part) => undoFile(id, change, n, part),
   toast,
   short,
   editor,

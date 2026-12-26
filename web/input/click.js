@@ -10,7 +10,7 @@ import { paintDemo } from "../demo.js";
 import { rulePart, ruleSheet, fresh, takeOffer, rulesHtml, loadRules } from "../pages/rules.js";
 import { projectSheet } from "../pages/projects.js";
 import { taskSheet } from "../pages/tasks.js";
-import { flip } from "../pages/changes.js";
+import { flip, undoFile } from "../pages/changes.js";
 import { triggerSheet, hookSheet, scheduleSheet } from "../sheets/schedule.js";
 import { spotOf, loadGit, siteOf, prSheet, fileRow, checkPr, prSign, fixSheet, comingSheet } from "../sheets/pr.js";
 import { callsSheet } from "../sheets/spend.js";
@@ -157,7 +157,8 @@ document.addEventListener("click", async (ev) => {
       if (!confirm(`Undo ${many(job.count, "change")} in ${new Intl.ListFormat("en").format(job.repos)}? That's everything since "${job.text}".`)) return;
       const out = await api("POST", `/api/agents/${owner}/undo`, { change: job.change, back: true });
       toast(`Undid ${many(out.done, "change")}${out.skipped.length ? `. Left alone: ${out.skipped.join(", ")}` : ""}`);
-    } else if (act === "undo" || act === "rollback") {
+    } else if (act === "undo-file") await undoFile(app.view.split("/")[1], el.dataset.id, Number(el.dataset.n));
+    else if (act === "undo" || act === "rollback") {
       const owner = app.view.split("/")[1];
       const out = await api("POST", `/api/agents/${owner}/undo`, { change: el.dataset.id, back: act === "rollback" });
       toast(`Undid ${out.done} change${out.done === 1 ? "" : "s"}${out.skipped.length ? `. Left alone: ${out.skipped.join(", ")}` : ""}`);

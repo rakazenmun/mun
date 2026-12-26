@@ -201,6 +201,76 @@ test("a file over 10 MB that you changed since isn't deleted by Undo", async () 
 
 const nums = (n, f = (i) => `line ${i}`) => Array.from({ length: n }, (_, i) => f(i + 1)).join("\n") + "\n";
 
+test("one file of a change goes back alone, and that can be undone too", async () => {
+  const a = make("onefile");
+  fs.writeFileSync(at(a, "a.txt"), "a1");
+  fs.writeFileSync(at(a, "b.txt"), "b1");
+  const c = await step(a, "both", () => ["a", "b"].forEach((n) => fs.writeFileSync(at(a, `${n}.txt`), `${n}2`)));
+  const n = c.files.findIndex((f) => f.show === "b.txt");
+  undo.undoPart("onefile", c.id, n);
+  assert.deepEqual([read(a, "a.txt"), read(a, "b.txt")], ["a2", "b1"]);
+  assert.throws(() => undo.undoPart("onefile", c.id, n), /already undone/);
+  undo.undo("onefile", undo.list("onefile").at(-1).id);
+  assert.equal(read(a, "b.txt"), "b2");
+  undo.undoPart("onefile", c.id, n);
+  undo.undo("onefile", c.id, true);
+  assert.deepEqual([read(a, "a.txt"), read(a, "b.txt")], ["a1", "b1"]);
+  fs.writeFileSync(at(a, "a.txt"), "mine");
+  const d = await step(a, "again", () => ["a", "b"].forEach((n) => fs.writeFileSync(at(a, `${n}.txt`), `${n}3`)));
+  fs.writeFileSync(at(a, "a.txt"), "mine again");
+  assert.throws(() => undo.undoPart("onefile", d.id, d.files.findIndex((f) => f.show === "a.txt")), /changed since then/);
+  assert.equal(read(a, "a.txt"), "mine again");
+});
+
+test("parts of a file go back in any order and keep what you wrote around them", async () => {
+  const a = make("parts");
+  const old = nums(40);
+  fs.writeFileSync(at(a, "a.txt"), old, { mode: 0o755 });
+  const next = old.replace("line 5\n", "five\nfive and a half\n").replace("line 20\n", "").replace("line 35\n", "line 35\nnew\n");
+  const c = await step(a, "edit", () => fs.writeFileSync(at(a, "a.txt"), next));
+  const { cuts } = undo.lines("parts", c.id, 0);
+  assert.equal(cuts.length, 3);
+  fs.writeFileSync(at(a, "a.txt"), `top\n${read(a, "a.txt")}`);
+  undo.undoPart("parts", c.id, 0, cuts[2]);
+  assert.equal(read(a, "a.txt"), `top\n${next.replace("new\n", "")}`);
+  undo.undoPart("parts", c.id, 0, cuts[0]);
+  assert.deepEqual(undo.lines("parts", c.id, 0).cut, [cuts[2], cuts[0]]);
+  undo.undoPart("parts", c.id, 0, cuts[1]);
+  assert.equal(read(a, "a.txt"), `top\n${old}`);
+  if (process.platform !== "win32") assert.equal(fs.statSync(at(a, "a.txt")).mode & 0o777, 0o755);
+  assert.throws(() => undo.undoPart("parts", c.id, 0, cuts[1]), /already undone/);
+});
+
+test("a part you changed yourself is left alone", async () => {
+  const a = make("partmine");
+  const old = nums(30);
+  fs.writeFileSync(at(a, "a.txt"), old);
+  const c = await step(a, "edit", () => fs.writeFileSync(at(a, "a.txt"), old.replace("line 5\n", "five\n").replace("line 25\n", "")));
+  const { cuts } = undo.lines("partmine", c.id, 0);
+  const mine = read(a, "a.txt").replace("five\n", "FIVE\n").replace("line 24\n", "line 24\nmine\n");
+  fs.writeFileSync(at(a, "a.txt"), mine);
+  for (const i of cuts) assert.throws(() => undo.undoPart("partmine", c.id, 0, i), /changed since then/);
+  assert.equal(read(a, "a.txt"), mine);
+});
+
+test("random edits taken back part by part end where they started", async () => {
+  const a = make("random");
+  let seed = 7;
+  const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
+  for (let k = 0; k < 60; k++) {
+    const lines = Array.from({ length: rnd(12) }, () => "abcd"[rnd(4)]);
+    const text = (l) => (l.length ? l.join("\n") + "\n" : "");
+    const next = lines.flatMap((l) => (rnd(3) ? [l] : rnd(2) ? [] : ["x" + rnd(9), l]));
+    if (rnd(2)) next.push("end");
+    if (text(lines) === text(next)) continue;
+    fs.writeFileSync(at(a, "r.txt"), text(lines));
+    const c = await step(a, `r${k}`, () => fs.writeFileSync(at(a, "r.txt"), text(next)));
+    const { cuts } = undo.lines("random", c.id, 0);
+    for (const i of cuts || []) undo.undoPart("random", c.id, 0, i);
+    if (cuts) assert.equal(read(a, "r.txt"), text(lines), JSON.stringify([lines, next]));
+  }
+});
+
 test("an edit whose row was lost when mun was killed is found again", async () => {
   const a = make("lostrow");
   fs.writeFileSync(at(a, "a.txt"), "1");

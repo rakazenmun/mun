@@ -284,7 +284,9 @@ export function lines(id, changeId, n) {
   const a = blob(id, f.before, f.path);
   const b = blob(id, f.after, f.path);
   if (a === null || b === null) return { note: "mun didn't keep a copy of this version. Changes made from now on show their lines." };
-  return { ...text(a, b), path: f.path };
+  const out = text(a, b);
+  const cuts = out.lines && !c.undone && f.before && f.after ? runs(out.lines) : [];
+  return { ...out, path: f.path, ...(cuts.length > 1 && !partsOf(id, changeId, n).includes(null) && { cuts, cut: partsOf(id, changeId, n), of: [changeId, n] }) };
 }
 
 function joined(id, at, end = Infinity) {
@@ -457,9 +459,73 @@ export function revert(id, changeId) {
   send({ op: "changes", agentId: id });
 }
 
-// back
+// parts
 const flip = ({ stat, ...f }) => ({ path: f.path, show: f.show, before: f.after === "shut" ? f.before : f.after, after: f.before, ...(stat && { mode: stat.mode }), ...(f.now && { now: f.mode }) });
 
+const partsOf = (id, cid, n) => list(id).filter((c) => c.tool === "part" && !c.undone && c.of[0] === cid && c.of[1] === n).map((c) => c.of[2]);
+
+const runs = (rows) => rows.flatMap((l, i) => ("+-".includes(l.t) && !"+-".includes(rows[i - 1]?.t ?? "gap") ? [i] : []));
+
+const split = (text) => (text === "" ? [] : text.replace(/\n$/, "").split("\n"));
+
+function without(rows, i, was, now, show) {
+  let end = i;
+  while ("+-".includes(rows[end]?.t ?? "gap")) end++;
+  const run = rows.slice(i, end);
+  const put = run.filter((l) => l.t === "-").map((l) => l.text);
+  const out = run.filter((l) => l.t === "+").map((l) => l.b);
+  const map = diff(was, now, Infinity);
+  if (!map) throw new Error(`${show} is too big for this. Undo the whole file.`);
+  const to = new Map([[0, 0], [split(was).length + 1, split(now).length + 1], ...(map.length ? map.filter((l) => l.t === " ").map((l) => [l.a, l.b]) : split(was).map((_, k) => [k + 1, k + 1]))]);
+  const from = out.length ? out[0] : rows[i - 1]?.t === " " ? rows[i - 1].b + 1 : rows[end]?.t === " " ? rows[end].b : 1;
+  const spots = Array.from({ length: out.length + 2 }, (_, k) => to.get(from - 1 + k));
+  if (spots.some((s, k) => s === undefined || s !== spots[0] + k)) throw new Error(`This part of ${show} changed since then, so mun left it alone.`);
+  const lines = split(now);
+  lines.splice(spots[0], out.length, ...put);
+  return lines.length ? lines.join("\n") + (now.endsWith("\n") || !now ? "\n" : "") : "";
+}
+
+export function undoPart(id, changeId, n, i) {
+  const c = list(id).find((c) => c.id === changeId);
+  const f = c?.files[n];
+  if (!f) throw new Error("That change is gone.");
+  if (c.undone || partsOf(id, changeId, n).some((p) => p === null || p === i)) throw new Error("That's already undone.");
+  if ([f.before, f.after].includes("dir")) throw new Error("Undo the whole change to put a folder back.");
+  if (f.before === "big") throw new Error(`mun has no copy of how ${f.show} was, because it was too big.`);
+  const of = [changeId, n, i ?? null];
+  const label = f.show;
+  const done = (file) => {
+    add(id, { tool: "part", of, label, files: [file] });
+    send({ op: "files", agentId: id });
+    return [file];
+  };
+  if (i === undefined) {
+    const turn = flip({ ...f, stat: peek(f.path) });
+    undoOne(id, { files: [f] });
+    undone(id, [f]);
+    return done(turn);
+  }
+  const [a, b] = [f.before, f.after].map((s) => blob(id, s, f.path)?.toString("utf8"));
+  const rows = a === undefined || b === undefined ? null : diff(a, b);
+  if (!rows || !runs(rows).includes(i)) throw new Error("That part is gone.");
+  if (!straight(f.path)) throw no(f, "is behind a link now");
+  const before = look(f.path, id);
+  if (before?.length !== 64) throw new Error(`${f.show} changed since then, so mun left it alone.`);
+  const now = blob(id, before, f.path);
+  const text = now.toString("utf8");
+  if (!Buffer.from(text).equals(now)) throw new Error(`${f.show} isn't a text file. Undo the whole file.`);
+  const next = without(rows, i, b, text, f.show);
+  const { mode } = peek(f.path);
+  into(spotOf(f), (p) => {
+    fs.rmSync(part(p), { force: true });
+    fs.writeFileSync(part(p), next, { flag: "wx", mode });
+    fs.chmodSync(part(p), mode);
+    move(part(p), p);
+  });
+  return done({ path: f.path, show: f.show, before, after: look(f.path, id), mode });
+}
+
+// back
 export function goBack(id, cid, at, label, files) {
   const turn = files.map(flip);
   for (const f of files) if (f.after?.length === 64) look(f.path, id);

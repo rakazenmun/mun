@@ -693,6 +693,9 @@ img.full { max-width: 100%; max-height: 70vh; border-radius: calc(10px * var(--r
 .changes .cf[aria-expanded]::after { content: "›"; color: var(--ink2); }
 .changes .cf[aria-expanded="true"]::after { transform: rotate(90deg); }
 .cf:hover .mono { text-decoration: underline; }
+.cf-row { display: flex; align-items: center; gap: 10px; }
+.cf-row .cf { flex: 1; min-width: 0; }
+.cf-row .link, .cf-row .muted { flex: none; font-size: calc(12px * var(--text)); }
 .diff { margin: 4px 0 8px; border: var(--border-w) solid var(--line); border-radius: calc(8px * var(--round)); overflow: auto; max-height: 420px; font-size: calc(12px * var(--text)); line-height: 1.5; }
 .diff.muted { padding: 8px 10px; font-family: inherit; }
 .diff > div { display: flex; white-space: pre; min-width: max-content; }
@@ -702,6 +705,7 @@ img.full { max-width: 100%; max-height: 70vh; border-radius: calc(10px * var(--r
 .diff .add { background: color-mix(in srgb, var(--green) 16%, transparent); }
 .diff .del { background: color-mix(in srgb, var(--red) 16%, transparent); }
 .diff .diff-open { display: block; position: sticky; left: 0; width: 100cqw; min-width: 0; padding: 6px 10px; text-align: right; font-family: var(--font); border-bottom: var(--border-w) solid var(--line); }
+.diff .cut-bar { display: block; position: sticky; left: 0; width: 100cqw; min-width: 0; padding: 4px 10px; text-align: right; font-family: var(--font); border-top: var(--border-w) solid var(--line); }
 .diff .diff-odd { display: block; position: sticky; left: 0; width: 100cqw; min-width: 0; white-space: normal; padding: 6px 10px; color: var(--orange-ink); font-family: var(--font); }
 .odd { padding: 0 3px; margin: 0 1px; border-radius: 4px; background: color-mix(in srgb, var(--orange) 30%, transparent); color: var(--ink); font: calc(10.5px * var(--text)) var(--mono); user-select: none; }
 .diff .gap { color: var(--ink2); padding-left: 90px; background: var(--bg); }

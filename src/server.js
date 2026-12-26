@@ -595,10 +595,13 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       if (!r) throw new Error("No such agent.");
       if (["working", "waiting", "limit", "paused"].includes(r.status) || r.paused || goal.checking(id)) throw new Error(`Stop ${r.data.name} first. Undo only runs while it isn't working.`);
       const at = Date.now();
+      const parts = [];
       try {
-        return undo.undo(id, b.change, b.back === true);
+        if (b.file === undefined) return undo.undo(id, b.change, b.back === true);
+        parts.push(...undo.undoPart(id, b.change, Number(b.file), b.part === undefined ? undefined : Number(b.part)));
+        return { done: 1, skipped: [] };
       } finally {
-        await git.undone(undo.list(id).filter((c) => c.undone >= at).flatMap((c) => c.files));
+        await git.undone([...parts, ...undo.list(id).filter((c) => c.undone >= at).flatMap((c) => c.files)]);
       }
     }],
     ["POST", /^\/api\/agents\/(\w+)\/schedules$/, (b, id) => ({ schedules: schedule.add(id, b) })],
