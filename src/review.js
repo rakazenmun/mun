@@ -9,7 +9,9 @@ const WIDE = 400;
 const JOB = 6000;
 const TALK = 1500;
 const FOUND = 5;
-export const made = /(?:^|[\\/])(?:package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Cargo\.lock|poetry\.lock|uv\.lock|Pipfile\.lock|Gemfile\.lock|composer\.lock|go\.sum)$|\.(?:map|snap|min\.\w+)$|(?:^|[\\/])(?:dist|build|out|vendor|node_modules|__pycache__)[\\/]/;
+const byTool = /(?:^|[\\/])(?:package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Cargo\.lock|poetry\.lock|uv\.lock|Pipfile\.lock|Gemfile\.lock|composer\.lock|go\.sum)$|\.(?:map|snap|min\.\w+)$/;
+export const tooled = (file) => byTool.test(file);
+export const made = new RegExp(`${byTool.source}|(?:^|[\\\\/])(?:dist|build|out|vendor|node_modules|__pycache__)[\\\\/]`);
 
 const system = `You check the work of another coding agent before its job counts as done. You get the job and the change it made. You can't run or change anything. Someone fixes what you report, so a false report wastes their time and a missed bug reaches the user.
 
@@ -115,9 +117,9 @@ export function read(text, parts) {
 }
 
 // call
-export async function call(api, { model, system, text, think, signal, on = () => {} }) {
+export async function call(api, { model, system, text, think, signal, schema: shape = schema, max = 3000, on = () => {} }) {
   // an app like Claude Code only answers one question at a time this way, and a local model that thinks takes minutes
-  if (think === "off" || api.loops) return api.ask({ model, system, text, max: 3000, schema, think, signal });
+  if (think === "off" || api.loops) return api.ask({ model, system, text, max, schema: shape, think, signal });
   let said = "";
   const hear = (kind, t) => {
     if (kind === "text") said += t;

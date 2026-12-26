@@ -1,8 +1,6 @@
 export const LIMIT = 4e6;
 
-export function diff(a, b, near = 3) {
-  const x = a === "" ? [] : a.replace(/\n$/, "").split("\n");
-  const y = b === "" ? [] : b.replace(/\n$/, "").split("\n");
+export function steps(x, y) {
   let top = 0;
   while (top < x.length && top < y.length && x[top] === y[top]) top++;
   let end = 0;
@@ -25,6 +23,14 @@ export function diff(a, b, near = 3) {
     else ops.push(["+", ys[j++], null, top + j]);
   }
   for (let k = 0; k < end; k++) ops.push([" ", x[x.length - end + k], x.length - end + k + 1, y.length - end + k + 1]);
+  return ops;
+}
+
+export function diff(a, b, near = 3) {
+  const x = a === "" ? [] : a.replace(/\n$/, "").split("\n");
+  const y = b === "" ? [] : b.replace(/\n$/, "").split("\n");
+  const ops = steps(x, y);
+  if (!ops) return null;
   const keep = ops.map(() => false);
   ops.forEach((o, k) => {
     if (o[0] === " ") return;
