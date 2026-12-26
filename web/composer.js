@@ -16,14 +16,15 @@ export function tray() {
 }
 
 export async function attach(form, files) {
+  const list = app.tray;
   for (const f of files) {
+    if (list !== app.tray) return;
     const limit = ["image/png", "image/jpeg", "image/gif", "image/webp"].includes(f.type) ? 5e6 : 20e6;
     if (f.size > limit) {
       toast(`${f.name} is ${bytes(f.size)}. ${limit === 5e6 ? "Images can be up to 5 MB." : "Files can be up to 20 MB."}`);
       continue;
     }
     const t = { kind: "file", name: f.name };
-    const list = app.tray;
     list.push(t);
     $(".tray", form).innerHTML = tray();
     try {
