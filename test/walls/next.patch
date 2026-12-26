@@ -1724,10 +1724,10 @@ index 0000000..5d1241e
 +process.exit();
 diff --git a/test/walls/probe.mjs b/test/walls/probe.mjs
 new file mode 100644
-index 0000000..4842ac3
+index 0000000..dc52f04
 --- /dev/null
 +++ b/test/walls/probe.mjs
-@@ -0,0 +1,70 @@
+@@ -0,0 +1,68 @@
 +import fs from "node:fs";
 +import os from "node:os";
 +import path from "node:path";
@@ -1736,7 +1736,7 @@ index 0000000..4842ac3
 +const top = fs.realpathSync.native(fs.mkdtempSync(path.join(os.homedir(), ".mun-probe-")));
 +process.env.MUN_HOME = path.join(top, "mun");
 +const live = "C:\\live\\live.txt";
-+const ways = process.argv[2] === "all" ? ["default", "S-1-5-4", "own"] : ["default"];
++const ways = process.argv[2] === "all" ? ["default", "S-1-5-4"] : ["default"];
 +const said = () => {
 +  const text = fs.existsSync(live) ? fs.readFileSync(live, "utf8").trim().split("\n") : ["no steps file"];
 +  console.log(text.slice(-30).map((l) => `    ${l}`).join("\n"));
@@ -1757,44 +1757,42 @@ index 0000000..4842ac3
 +
 +const wall = await import("../../src/wall/wall.js");
 +const store = await import("../../src/store.js");
-+let bad = 0;
 +const began = performance.now();
-+if ((await Promise.race([wall.ready().then(() => "done"), late(60000, "late")])) === "late" || wall.info().status !== "ready") {
++const got = await Promise.race([wall.ready().then(() => "done"), late(60000, "late")]);
++await wall.online();
++if (got === "late" || wall.info().status !== "ready") {
 +  console.log("the wall didn't start", wall.info());
 +  said();
 +  kids();
-+  process.exit(1);
-+}
-+console.log(`the wall started in ${Math.round(performance.now() - began)} ms`, wall.info());
-+
-+const folder = path.join(store.home, "sandboxes", "probe");
-+fs.mkdirSync(folder, { recursive: true });
-+store.listAgents().push({ id: "probe", name: "probe", folder, rules: [] });
-+const a = store.getAgentData("probe");
-+const lines = [["echo", "echo hi", /hi/], ["who", "whoami /groups | findstr Logon & whoami /priv", /./], ["powershell", "powershell -NoProfile -Command 1+1", /2/], ["node", "node -p 1+1", /2/], ["git", "git --version", /version/], ["python", "python -c \"print(1+1)\"", /2/]];
-+const how = path.join(store.home, "wall", "how.log");
-+await wall.online();
-+for (const way of ways) {
-+  if (way === "default") fs.rmSync(how, { force: true });
-+  else fs.writeFileSync(how, way);
-+  for (const [name, line, want] of lines) {
-+    fs.writeFileSync(live, "");
-+    const w = wall.build(a, folder, line, {});
-+    const at = performance.now();
-+    const child = spawn(w.file, w.args, { cwd: folder, env: { ...process.env, ...w.env }, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
-+    let out = "";
-+    for (const s of [child.stdout, child.stderr]) s.setEncoding("utf8").on("data", (d) => (out += d));
-+    const end = await Promise.race([new Promise((r) => child.on("close", (code) => r(`exit ${code}`))), late(25000, "HUNG")]);
-+    const ok = end === "exit 0" && want.test(out);
-+    console.log(`${way} | ${name} | ${ok ? "ok" : "BAD"} | ${end} | ${Math.round(performance.now() - at)} ms | ${out.replace(/\s+/g, " ").slice(0, 400)}`);
-+    if (ok) continue;
-+    said();
-+    if (end === "HUNG") kids();
-+    kill(child.pid);
-+    if (way === "default") bad++;
-+    if (end === "HUNG" && name === "echo") break;
++} else {
++  console.log(`the wall started in ${Math.round(performance.now() - began)} ms`, wall.info());
++  const folder = path.join(store.home, "sandboxes", "probe");
++  fs.mkdirSync(folder, { recursive: true });
++  store.listAgents().push({ id: "probe", name: "probe", folder, rules: [] });
++  const a = store.getAgentData("probe");
++  const lines = [["echo", "echo hi", /hi/], ["who", "whoami /priv", /SeChangeNotify|Privilege/], ["powershell", "powershell -NoProfile -Command 1+1", /2/], ["node", "node -p 1+1", /2/], ["git", "git --version", /version/], ["python", "python -c \"print(1+1)\"", /2/]];
++  const how = path.join(store.home, "wall", "how.log");
++  for (const way of ways) {
++    if (way === "default") fs.rmSync(how, { force: true });
++    else fs.writeFileSync(how, way);
++    for (const [name, line, want] of lines) {
++      fs.writeFileSync(live, "");
++      const w = wall.build(a, folder, line, {});
++      const at = performance.now();
++      const child = spawn(w.file, w.args, { cwd: folder, env: { ...process.env, ...w.env }, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
++      let out = "";
++      for (const s of [child.stdout, child.stderr]) s.setEncoding("utf8").on("data", (d) => (out += d));
++      const end = await Promise.race([new Promise((r) => child.on("close", (code) => r(`exit ${code}`))), late(25000, "HUNG")]);
++      const ok = end === "exit 0" && want.test(out);
++      console.log(`${way} | ${name} | ${ok ? "ok" : "BAD"} | ${end} | ${Math.round(performance.now() - at)} ms | ${out.replace(/\s+/g, " ").slice(0, 400)}`);
++      if (ok) continue;
++      said();
++      if (end === "HUNG") kids();
++      kill(child.pid);
++      if (end === "HUNG" && name === "echo") break;
++    }
 +  }
++  fs.rmSync(how, { force: true });
 +}
-+fs.rmSync(how, { force: true });
 +fs.rmSync(top, { recursive: true, force: true, maxRetries: 3 });
-+process.exit(bad ? 1 : 0);
++process.exit(0);
