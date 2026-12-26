@@ -127,7 +127,7 @@ export function look(full, id) {
 
 export function mark(full) {
   const sha = look(full);
-  const stat = fs.lstatSync(full, { throwIfNoEntry: false });
+  const stat = peek(full);
   return [sha, stat?.mode & 0o111, sha === "big" && [stat?.size, stat?.mtimeMs, stat?.ctimeMs]];
 }
 
@@ -202,7 +202,7 @@ export const track = (agent, tool, label, full, show) => trackAll(agent, tool, l
 
 export function trackAll(agent, tool, label, spots) {
   late(agent);
-  const was = spots.map(({ full, show }) => ({ full, show, before: first(agent.id, full, show), stat: fs.lstatSync(full, { throwIfNoEntry: false }) }));
+  const was = spots.map(({ full, show }) => ({ full, show, before: first(agent.id, full, show), stat: peek(full) }));
   note(half(agent.id), { tool, label, files: was.map(({ full, show, before, stat }) => ({ path: full, show, before, mode: stat?.mode })) });
   return () => {
     const files = was.map(({ full, show, before, stat }) => {
@@ -448,7 +448,7 @@ function place(f, make) {
       try {
         move(part(p), p);
       } catch (err) {
-        if (process.platform !== "win32") throw err;
+        if (process.platform !== "win32" || !["EPERM", "EACCES"].includes(err.code)) throw err;
         fs.chmodSync(p, 0o666);
         move(part(p), p);
       }
