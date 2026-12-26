@@ -252,7 +252,7 @@ main { overflow-y: auto; height: 100vh; }
 .ev-tool .k { color: var(--ink2); font-size: calc(12px * var(--text)); }
 .ev-tool .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ev-tool .r { font-size: calc(12px * var(--text)); color: var(--ink2); white-space: nowrap; }
-.ev-tool.failed .r, .ev-tool.denied .r { color: var(--red-ink); }
+.ev-tool.failed .r, .ev-tool.denied .r, .ev-tool.bad .r { color: var(--red-ink); }
 .ev-tool.waiting { border-color: var(--orange); background: color-mix(in srgb, var(--orange) 9%, var(--card)); }
 .ev-tool.waiting .r { color: var(--orange-ink); }
 .ev-tool.running .r { color: var(--green-ink); }

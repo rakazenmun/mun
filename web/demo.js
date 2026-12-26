@@ -27,7 +27,7 @@ export function demoOffer() {
   return `<div class="demo"><span class="muted" id="offer">${esc(offer())}</span><button type="button" class="btn" data-act="demo">Try Without a Key</button></div><div class="err" role="alert" hidden></div>`;
 }
 
-const starter = () => (app.python ? `Coder, write hello.py that prints today's date, then run it with ${app.python}.` : "Coder, make a page called hello.html with a button that counts how many times I click it.");
+const starter = () => (app.python && !app.settings.boxes ? `Coder, write hello.py that prints today's date, then run it with ${app.python}.` : "Coder, make a page called hello.html with a button that counts how many times I click it.");
 const demoTeam = () => ["Helper", "Coder"].every((n) => here("agents").some((a) => a.name === n && a.provider === "ollama"));
 
 export function noMessages() {

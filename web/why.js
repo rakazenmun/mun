@@ -19,6 +19,11 @@ export function why(name, text) {
   return plain.find(([re]) => re.test(s))?.[1](name) || "";
 }
 
+export function absent(output) {
+  const [, at, bin] = /^\[(\w+)[^\]]*\]\nexit code 127\n[^]*?([\w.+-]+): (?:command )?not found/.exec(output || "") || [];
+  return bin ? `no ${bin} ${at === "box" ? "in the box" : "on this computer"}` : "";
+}
+
 // the error names the first folder that's missing, so the path it asked for comes from the label
 export function more(e, short) {
   const s = String(e.output || "");
