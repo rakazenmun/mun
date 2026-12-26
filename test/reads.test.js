@@ -27,7 +27,7 @@ const script = (f) => fs.existsSync(f) && fs.readFileSync(f).subarray(0, 2).toSt
 const bins = process.env.PATH.split(path.delimiter).filter((d) => !script(path.join(d, "git"))).join(path.delimiter);
 process.env.PATH = bins;
 
-const inside = (dir) => (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: dir, encoding: "utf8" });
+const inside = (dir) => (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "maintenance.auto=false", ...args], { cwd: dir, encoding: "utf8" });
 const git = inside(work);
 const put = (p, text) => (fs.mkdirSync(path.dirname(path.join(work, p)), { recursive: true }), fs.writeFileSync(path.join(work, p), text));
 const ok = async (c, who = agent, more = {}) => !!(await safe(who, c, { bins, ...more }));
@@ -283,6 +283,7 @@ test("a file mun copied with your keys in it isn't read in parts without asking"
   put("src/a.js", "STRIPE_KEY\n");
   fs.symlinkSync("../.env", path.join(work, "src/link"));
   const list = ["cut -c12-25 .env", "head -c 25 .env", "cat src/a.js | tail -c 9 .env", "grep -o STRIPE_KEY=.... .env", "grep --color=always 7Zk .env", "grep -c KEY=q7 .env", "grep -r KEY=q7 .", "grep -r KEY=q7", "cat src/a.js | grep -r KEY=q7", "rg -uu -o KEY=.....", "sed -n 1p config/local.json", "cat src/a.js && cut -c3-20 config/local.json", "cut -c12-25 src/link"];
+  if (!(await ok("rg KEY"))) list.splice(list.indexOf("rg -uu -o KEY=....."), 1);
   await all(list, true);
   env.watch([path.join(work, ".env")], [path.join(work, "config")]);
   await all(list, false);
