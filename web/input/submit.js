@@ -249,7 +249,8 @@ document.addEventListener("submit", async (ev) => {
       shut();
     } else if (kind === "note") {
       await make(`/api/agents/${app.live.id}/memory`, { note: data.note });
-      form.reset();
+      // the next note can be half typed by the time this one is saved
+      if (form.elements.note.value === data.note) form.reset();
     } else if (kind === "rewind") {
       await make(`/api/agents/${app.live.id}/rewind`, { n: Number(data.n), text: data.text });
       shut();
