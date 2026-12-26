@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { agentDir, newId, read, mine, within } from "./store.js";
+import { agentDir, newId, read, mine, move, within } from "./store.js";
 import { send } from "./bus.js";
 import { diff } from "./diff.js";
 import { into } from "./into.js";
@@ -26,7 +26,7 @@ export function list(id) {
 function save(id, changes) {
   const file = path.join(where(id), "changes.json");
   fs.writeFileSync(file + ".tmp", JSON.stringify(changes), { mode: 0o600 });
-  fs.renameSync(file + ".tmp", file);
+  move(file + ".tmp", file);
 }
 
 const seen = new Map();
@@ -52,7 +52,7 @@ function look(full, id) {
       const blob = path.join(where(id), "blobs", sha);
       if (!fs.existsSync(blob)) {
         fs.writeFileSync(blob + ".tmp", data, { mode: 0o600 });
-        fs.renameSync(blob + ".tmp", blob);
+        move(blob + ".tmp", blob);
       }
     }
     return sha;
@@ -348,7 +348,7 @@ export function land(id, race, label, items) {
       into(spotOf(x), (p) => {
         fs.rmSync(half(p), { force: true });
         fs.copyFileSync(x.from, half(p), fs.constants.COPYFILE_EXCL);
-        fs.renameSync(half(p), p);
+        move(half(p), p);
       });
     }
     for (const x of items.filter((x) => x.dir && !x.from).sort(short).reverse()) if (!fs.readdirSync(x.path).length) fs.rmdirSync(x.path);

@@ -47,11 +47,24 @@ export const rows = (text) => text.split("\n").filter(Boolean).flatMap((l) => {
   }
 });
 
+const locks = ["EPERM", "EACCES", "EBUSY"];
+
+export function move(from, to) {
+  for (let n = 1; ; n++) {
+    try {
+      return fs.renameSync(from, to);
+    } catch (err) {
+      if (process.platform !== "win32" || n > 10 || !locks.includes(err.code)) throw err;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, n * 10);
+    }
+  }
+}
+
 export function write(file, text, mode = 0o600) {
   const tmp = file + ".tmp";
   try {
     fs.writeFileSync(tmp, text, { mode });
-    fs.renameSync(tmp, file);
+    move(tmp, file);
   } catch (err) {
     fs.rmSync(tmp, { force: true });
     throw err;

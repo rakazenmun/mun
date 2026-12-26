@@ -36,7 +36,7 @@ export async function find() {
     throw new Error((err.stdout || err.message).trim().split("\n").at(-1));
   });
   fs.rmSync(src, { force: true });
-  fs.renameSync(next, exe);
+  store.move(next, exe);
   return exe;
 }
 

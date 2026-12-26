@@ -101,7 +101,7 @@ export async function tidy(force) {
     fs.closeSync(fd);
   }
   if (mine !== turn || reading) return fs.rmSync(tmp, { force: true });
-  fs.renameSync(tmp, words);
+  store.move(tmp, words);
   for (const [c, a, b] of spots) Object.assign(c, { from: a, size: b });
   stale = false;
   later();
