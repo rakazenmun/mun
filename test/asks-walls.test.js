@@ -214,7 +214,7 @@ test("the walls move with an agent to the first repo it gets, and open for the s
   };
   await run("echo hi");
   const { folder, git } = await api("POST", `/api/agents/${b.id}/folders`, { folder: one });
-  assert.equal(git.repo, one);
+  assert.ok(store.sameDir(git.repo, one));
   await run("echo mine> here.txt");
   assert.ok(fs.existsSync(path.join(folder, "here.txt")));
   await run(`echo no> "${path.join(one, "bad.txt")}"`);

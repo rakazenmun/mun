@@ -269,7 +269,7 @@ test("a repo added to an agent with an empty folder is where it works, and Git r
   sh(repo, "commit", "-qm", "first");
   const a = await api("POST", "/api/agents", { keyId: "local", name: "Wren", model: "x" });
   const on = await api("POST", `/api/agents/${a.id}/folders`, { folder: repo });
-  assert.deepEqual(on.git, { repo, base: "main", branch: "mun/wren" });
+  assert.deepEqual({ ...on.git, repo: fs.realpathSync.native(on.git.repo) }, { repo: fs.realpathSync.native(repo), base: "main", branch: "mun/wren" });
   assert.equal(fs.readFileSync(path.join(on.folder, "a.txt"), "utf8"), "one\n");
   const b = await api("POST", "/api/agents", { keyId: "local", name: "Finch", model: "x" });
   fs.writeFileSync(path.join(b.folder, "mine.txt"), "x");

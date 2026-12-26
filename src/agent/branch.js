@@ -53,7 +53,7 @@ export async function useGit(id, repo, { base, issue, branch, later } = {}) {
   const r = runners.get(id);
   if (r.data.git) throw new Error(`${r.data.name} already works on ${r.data.git.branch}.`);
   const at = wanted(await git.find(repo));
-  const twin = r.data.more?.find((m) => m.git?.repo === at);
+  const twin = r.data.more?.find((m) => m.git && store.sameDir(m.git.repo, at));
   // its work is on the branch it had there
   const same = twin && (!branch?.trim() || branch.trim() === twin.git.branch) && twin.git;
   if (twin && !same) await git.named(branch);
