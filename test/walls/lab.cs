@@ -180,6 +180,10 @@ static class Lab {
     SidAttr[] off = { Sid("S-1-5-32-544", 0), Sid("S-1-5-114", 0) };
     Check(CreateRestrictedToken(mine, 1, off.Length, off, 0, IntPtr.Zero, 0, null, out held), "plain token");
     Check(SetTokenInformation(held, 4, Box(Sid(me, 0)), IntPtr.Size), "owner");
+    IntPtr acl;
+    bool has, usual;
+    Check(GetSecurityDescriptorDacl(Desc("D:(A;;GA;;;" + me + ")(A;;GA;;;SY)"), out has, out acl, out usual), "dacl");
+    Check(SetTokenInformation(held, 6, Box(new SidAttr { Sid = acl }), IntPtr.Size), "default dacl");
     Check(SetTokenInformation(held, 25, Box(Sid("S-1-16-8192", 0x20)), Marshal.SizeOf(typeof(SidAttr)) + 12), "level");
     string exe = System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName, line = "\"" + exe + "\"";
     for (int i = 1; i < a.Length; i++) line += " \"" + a[i] + "\"";
