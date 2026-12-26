@@ -28,7 +28,7 @@ export function make(data) {
     told: store.read(path.join(dir, "told.json"), untold()),
     inbox: store.read(path.join(dir, "inbox.json"), []),
     status: "idle",
-    last: did(shown.findLast((e) => e.type === "tool" || (e.type === "msg" && e.dir === "out"))),
+    last: did(shown.findLast((e) => (e.type === "tool" && e.name !== "test") || (e.type === "msg" && e.dir === "out"))),
     hop: 0,
     waits: 0,
     heard: store.read(path.join(dir, "heard.json"), []),
