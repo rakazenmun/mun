@@ -9,6 +9,8 @@ const dark = [...own.cssRules].find((r) => /prefers-color-scheme/.test(r.media?.
 const usual = dark.mediaText;
 let open = null;
 let off = [];
+let away = !document.hasFocus();
+let timer;
 
 const pin = (el, css) => Object.entries(css).forEach(([k, v]) => el.style.setProperty(k, v, "important"));
 
@@ -27,6 +29,29 @@ export function bare(on) {
 }
 
 export const asking = () => open?.id;
+export const askDoc = () => open.frame.contentDocument;
+
+export function rest() {
+  const doc = askDoc();
+  const row = doc.querySelector(".actions");
+  const on = row.contains(doc.activeElement) && doc.activeElement;
+  row.inert = true;
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    row.inert = false;
+    if (on && doc.activeElement === doc.body) on.focus();
+  }, 500);
+}
+
+// the click that brings mun to the front landed on Allow
+function watch(win) {
+  win.addEventListener("blur", () => setTimeout(() => (away ||= !document.hasFocus())));
+  win.addEventListener("focus", () => {
+    if (away && open) rest();
+    away = false;
+  });
+}
+watch(window);
 
 export function openAsk(id, html, hear, take) {
   const frame = document.createElement("iframe");
@@ -44,9 +69,8 @@ export function openAsk(id, html, hear, take) {
   frame.title = doc.title = doc.querySelector("h2").textContent;
   for (const k in hear) doc.addEventListener(k, hear[k]);
   doc.addEventListener("keydown", (ev) => ev.repeat && ev.key === "Enter" && ev.preventDefault());
-  const row = doc.querySelector(".actions");
-  row.inert = true;
-  setTimeout(() => (row.inert = false), 500);
+  watch(frame.contentWindow);
+  rest();
   frame.showPopover();
   if (take) focusAsk();
 }
@@ -58,6 +82,7 @@ export function focusAsk() {
 }
 
 export function closeAsk() {
+  clearTimeout(timer);
   open.frame.remove();
   open = null;
   document.body.inert = false;
