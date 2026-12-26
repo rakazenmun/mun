@@ -132,6 +132,7 @@ export async function fakeGithub(token = "ghp_testtoken1234567890abcdef") {
     const parts = [];
     req.on("data", (d) => parts.push(d));
     req.on("end", () => {
+      if (!server.listening) return res.destroy();
       const body = Buffer.concat(parts);
       gh.hits.push({ method: req.method, url: req.url, auth: req.headers.authorization || "", body: req.url.startsWith("/api") ? body.toString() : "" });
       (req.url.startsWith("/api") ? rest : serve)(req, res, body);
