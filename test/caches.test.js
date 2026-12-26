@@ -45,9 +45,9 @@ test("every cache is in the agent's own folder of mun and home stays the project
   const got = JSON.parse((await node(a, "console.log(JSON.stringify(process.env))")).split("\n").find((l) => l[0] === "{"));
   const want = caches(cacheOf("one"), a.folder);
   for (const [k, v] of Object.entries(want)) assert.equal(got[k], v, k);
-  for (const [k, v] of Object.entries(want)) if (k !== "npm_config_logs_max") assert.ok(v.startsWith(path.join(process.env.MUN_HOME, "agents", "one", "cache")), k);
+  for (const [k, v] of Object.entries(want)) if (/[\\/]/.test(v)) assert.ok(v.startsWith(path.join(process.env.MUN_HOME, "agents", "one", "cache")), k);
   assert.equal(got.HOME, a.folder);
-  assert.ok(Object.values(inBox(a.folder)).every((v) => v === "0" || v.includes("/tmp/mun-cache/")));
+  assert.ok(Object.values(inBox(a.folder)).every((v) => !v.includes("/") || v.includes("/tmp/mun-cache/")));
 });
 
 test("a project that keeps yarn's cache itself still does", () => {

@@ -31,6 +31,9 @@ export function caches(dir, folder) {
     BUNDLE_USER_HOME: at("bundle"),
     NUGET_PACKAGES: at("nuget"),
     DOTNET_CLI_HOME: at("dotnet"),
+    // its first run left a certificate with a key in the repo, and every restore asked about seven certificate sites
+    DOTNET_GENERATE_ASPNET_CERTIFICATE: "false",
+    NUGET_CERT_REVOCATION_MODE: "offline",
   };
 }
 

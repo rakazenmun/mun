@@ -463,6 +463,21 @@ test("temp files, caches and the folder work, and stay the agent's own", on, asy
   assert.ok(fs.existsSync(path.join(a.folder, "here")));
 });
 
+test("dotnet finds its first run done, as it can't finish one behind the wall", { skip: on.skip || !linux }, async () => {
+  const a = agent();
+  const bin = path.join(a.folder, "bin");
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, "dotnet"), "#!/bin/sh\n", { mode: 0o755 });
+  const was = process.env.PATH;
+  process.env.PATH = `${bin}:${was}`;
+  try {
+    assert.match(await run(a, 'ls "$XDG_DATA_HOME/NuGet/Migrations"'), /^1$/m);
+    assert.equal(asked.length, 0);
+  } finally {
+    process.env.PATH = was;
+  }
+});
+
 test("what a command puts in /tmp is there for the file tools and the next command", { skip: on.skip || !linux }, async () => {
   const a = agent();
   const ctx = { signal: new AbortController().signal, ask: async (r) => (r.kind === "command" ? "allow" : "deny") };
