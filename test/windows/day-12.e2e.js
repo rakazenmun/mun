@@ -81,7 +81,7 @@ async function answer(choice, check) {
 async function command(cmd, reply) {
   mock.queue.cgBy.Ada = [call("run_command", { command: cmd, reason: "check the shell" }), say("user", reply)];
   await tell(`run ${cmd}`);
-  await answer("once", async (sheet) => assert.equal((await sheet.locator("dd.mono").first().innerText()).trim(), cmd));
+  await answer("once", async (sheet) => assert.equal((await sheet.locator("dd.mono").first().evaluate((el) => el.firstChild.textContent)).trim(), cmd));
   await page.locator("main .ev-msg", { hasText: reply }).waitFor();
   const out = lastOutput();
   log.push(`${cmd}\n${out}`);
