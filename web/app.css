@@ -315,7 +315,7 @@ main { overflow-y: auto; height: 100vh; }
 .files { max-height: 340px; overflow: auto; font: calc(12.5px * var(--text))/1.7 var(--mono); }
 .files div { display: flex; gap: 10px; white-space: nowrap; }
 .files div > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.files .link { margin-left: auto; padding-right: 2px; font: calc(12px * var(--text)) var(--font); }
+.files .link { flex: none; margin-left: auto; padding-right: 2px; font: calc(12px * var(--text)) var(--font); }
 @media (hover: hover) {
   .files .link { opacity: 0; }
   .files div:hover .link, .files .link:focus-visible { opacity: 1; }
