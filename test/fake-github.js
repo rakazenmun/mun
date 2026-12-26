@@ -18,7 +18,7 @@ export async function fakeGithub(token = "ghp_testtoken1234567890abcdef") {
   };
 
   const running = new Set();
-  const tip = (name, branch) => execFileSync("git", ["-C", gh.dir(name), "rev-parse", branch], { encoding: "utf8" }).trim();
+  const tip = (name, branch) => (gh.repos[name] ? execFileSync("git", ["-C", gh.dir(name), "rev-parse", branch], { encoding: "utf8" }).trim() : "0".repeat(40));
 
   // what GitHub shows without a sign-in, and only for a public repo
   function open(req, res) {
