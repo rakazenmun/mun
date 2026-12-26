@@ -136,7 +136,7 @@ process.stdout.write("\\x1b[?1049h"); draw(); process.stdout.on("resize", draw);
   await el(".xterm-helper-textarea").focus();
   await enter(node("full.cjs"));
   await shows(/red green size \d+x\d+/);
-  const red = await el(".xterm-rows span", { hasText: /^red$/ }).evaluate((x) => getComputedStyle(x).color);
+  const red = await el(".xterm-rows span", { hasText: /^red\s*$/ }).evaluate((x) => getComputedStyle(x).color);
   assert.notEqual(red, await el(".xterm-rows").evaluate((x) => getComputedStyle(x).color));
   await page.keyboard.press("ArrowUp");
   await shows(/key "ESC\[A" end/);
