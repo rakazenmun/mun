@@ -102,13 +102,18 @@ app.on("activate", () => {
   if (!win && url) open();
 });
 
+let sure = false;
+
+function mayQuit() {
+  if (settle()) return true;
+  sure ||= dialog.showMessageBoxSync({ type: "warning", buttons: ["Keep Open", "Quit Anyway"], defaultId: 0, cancelId: 0, message: "mun couldn't save everything yet", detail: `${trouble().text} If you quit now, what isn't saved is lost.` }) === 1;
+  return sure;
+}
+
 app.on("before-quit", (ev) => {
-  if (!settle() && dialog.showMessageBoxSync({ type: "warning", buttons: ["Keep Open", "Quit Anyway"], defaultId: 0, cancelId: 0, message: "mun couldn't save everything yet", detail: `${trouble().text} If you quit now, what isn't saved is lost.` }) === 0) {
-    ev.preventDefault();
-    if (!win) open();
-    return;
-  }
-  closePages();
+  if (mayQuit()) return closePages();
+  ev.preventDefault();
+  if (!win) open();
 });
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
@@ -155,7 +160,7 @@ app.whenReady().then(async () => {
     url = `http://127.0.0.1:${door.port}/`;
     key = `#in=${(await call(door, "POST", "/api/devices/code", { name: "the mun app" })).code}`;
     open();
-    return updates(() => win);
+    return updates(() => win, mayQuit);
   }
   if (other) {
     dialog.showErrorBox(...(other.away ? [`mun is open on ${other.away}`, "It uses this same folder. Close it there first."] : other.term ? ["A mun job is running in a terminal", "Open mun again when it's done."] : ["mun is already open", "Close the other one first."]));
@@ -174,7 +179,7 @@ app.whenReady().then(async () => {
     open();
     awake();
     alerts({ focused: () => !!win?.isFocused(), up: () => !!win, open: show });
-    updates(() => win);
+    updates(() => win, mayQuit);
   } catch (err) {
     console.error(err);
     oops("Start", err);

@@ -90,9 +90,11 @@ test("a Mac says once that a new version is out and opens its download only when
   assert.deepEqual([el.boxes.length, el.opened], [2, ["https://x/page"]]);
 }));
 
+let ready = true;
+
 test("Windows and Linux restart into an update only when you say so, and being offline is fine", () => on("win32", async () => {
   Object.assign(el, { boxes: [], press: 1 });
-  updates(() => null);
+  updates(() => null, () => ready);
   mock.timers.tick(10000);
   mock.timers.tick(6 * 3600e3);
   assert.equal(up.asked, 2);
@@ -103,9 +105,14 @@ test("Windows and Linux restart into an update only when you say so, and being o
   await settle();
   assert.deepEqual([el.boxes.length, up.restarts], [1, 0]);
   el.press = 0;
+  ready = false;
   up.emit("update-downloaded", { version: "0.5.1" });
   await settle();
-  assert.deepEqual([el.boxes.length, up.restarts], [2, 1]);
+  assert.deepEqual([el.boxes.length, up.restarts], [2, 0]);
+  ready = true;
+  up.emit("update-downloaded", { version: "0.5.2" });
+  await settle();
+  assert.deepEqual([el.boxes.length, up.restarts], [3, 1]);
 }));
 
 test("a notification says who needs you and opens the right place", () => {

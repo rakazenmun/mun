@@ -17,22 +17,22 @@ async function mac(win) {
   if (response === 0) shell.openExternal(r.url);
 }
 
-function auto(win) {
+function auto(win, mayQuit) {
   const { autoUpdater } = updater;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.on("update-downloaded", async (info) => {
     if (info.version === told) return;
     told = info.version;
     const { response } = await ask(win, { type: "info", buttons: ["Restart Now", "Later"], defaultId: 0, message: `mun ${info.version} is ready`, detail: "Restart mun to finish updating, or it updates the next time you quit." });
-    if (response === 0) autoUpdater.quitAndInstall();
+    if (response === 0 && mayQuit()) autoUpdater.quitAndInstall();
   });
   autoUpdater.on("error", () => {});
   return () => autoUpdater.checkForUpdates().catch(() => {});
 }
 
-export function updates(win) {
+export function updates(win, mayQuit) {
   if (!app.isPackaged) return;
-  const check = process.platform === "darwin" ? () => mac(win) : auto(win);
+  const check = process.platform === "darwin" ? () => mac(win) : auto(win, mayQuit);
   setTimeout(check, 10000);
   setInterval(check, EVERY).unref();
 }
