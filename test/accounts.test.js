@@ -201,3 +201,13 @@ test("a codex sign-in that runs out is read again after you sign in, with an idl
   await api("POST", "/api/chat", { to: "Idle", text: "again" });
   await until(async () => (await said("Idle")) === "Back in.");
 });
+
+test("a message sent right after a codex sign-in runs out doesn't go to the closing program", async () => {
+  const a = await api("POST", "/api/agents", { keyId: "codex", name: "Quick", model: "default" });
+  fake.set("codex", [{ error: { message: "Signed out.", codexErrorInfo: "unauthorized" } }, [{ text: "Heard you." }]], { linger: 1500 });
+  await api("POST", "/api/chat", { to: "Quick", text: "hi" });
+  await until(async () => (await open(a.id)).agent.status === "error");
+  assert.match((await open(a.id)).events.at(-1).text, /isn't signed in/);
+  await api("POST", "/api/chat", { to: "Quick", text: "again" });
+  await until(async () => (await said("Quick")) === "Heard you.", 5000);
+});

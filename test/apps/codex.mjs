@@ -116,4 +116,4 @@ readline.createInterface({ input: process.stdin }).on("line", (l) => {
   } catch (err) {
     out({ id: m.id, error: { code: -32600, message: err.message } });
   }
-}).on("close", () => process.exit(0));
+}).on("close", () => setTimeout(() => process.exit(0), plan().linger || 0));

@@ -120,8 +120,9 @@ function mistake({ id, resets }, e = {}) {
   const kind = typeof e.codexErrorInfo === "string" ? e.codexErrorInfo : Object.keys(e.codexErrorInfo || {})[0];
   if (kind === "unauthorized") {
     clis.mark(id, { status: "signedout" });
-    shut(id);
-    return clis.trouble(id, "signedout");
+    const err = clis.trouble(id, "signedout");
+    shut(id, err);
+    return err;
   }
   if (kind === "usageLimitExceeded" && resets > Date.now()) return Object.assign(clis.trouble(id, "limit"), { until: resets });
   if (kind === "usageLimitExceeded") return clis.trouble(id, "limit", e.message);
@@ -231,9 +232,9 @@ function quiet(l) {
   setTimeout(() => links.get(l.id) === l && !busy(l) && shut(l.id), 60000).unref();
 }
 
-export function shut(id) {
+export function shut(id, err) {
   for (const l of id ? [links.get(id)].filter(Boolean) : [...links.values()]) {
-    links.delete(l.id);
+    l.drop(err || clis.trouble(l.id, "closed"));
     l.child.stdin.end();
   }
 }
