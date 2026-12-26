@@ -92,8 +92,11 @@ const host = os.hostname();
 const BEAT = 60000;
 const beatAt = () => fs.statSync(mark, { throwIfNoEntry: false })?.mtimeMs || 0;
 
+// a mac gets another name on another wi-fi
+const kit = `${os.cpus()[0]?.model} ${os.totalmem()} ${os.release()}`;
+const elsewhere = (x) => !!x.host && x.host !== host && x.kit !== kit;
 // a home folder on a network can be open on another computer, and its pids mean nothing here
-const far = (x) => !!x.host && x.host !== host && Math.abs(Date.now() - beatAt()) < BEAT * 3;
+const far = (x) => elsewhere(x) && Math.abs(Date.now() - beatAt()) < BEAT * 3;
 
 function alive({ pid, at, print: was }) {
   try {
@@ -138,8 +141,8 @@ function beat() {
   try {
     x = JSON.parse(fs.readFileSync(mark, "utf8"));
   } catch {}
-  const other = !x || x.pid !== process.pid || (x.host && x.host !== host);
-  if (x && other && (x.host && x.host !== host ? far(x) : alive(x))) return lose();
+  const other = !x || x.pid !== process.pid || elsewhere(x);
+  if (x && other && (elsewhere(x) ? far(x) : alive(x))) return lose();
   if (other) return save(me);
   try {
     fs.utimesSync(mark, new Date(), new Date());
@@ -152,7 +155,7 @@ export function opened(what, app, term) {
 }
 
 function take(app, term) {
-  me = { pid: process.pid, at: Date.now() - process.uptime() * 1000, print: print(process.pid), host, app, ...(term && { term }) };
+  me = { pid: process.pid, at: Date.now() - process.uptime() * 1000, print: print(process.pid), host, kit, app, ...(term && { term }) };
   let left = null;
   try {
     left = JSON.parse(fs.readFileSync(mark, "utf8"));

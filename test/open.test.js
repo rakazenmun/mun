@@ -66,6 +66,10 @@ test("a folder that's open on another computer isn't opened here too", async () 
   const x = await start(home);
   assert.equal(x.code, 1);
   assert.match(x.out, /mun is open on studio-mac with this same folder\. Close it there first\./);
+  const kit = `${os.cpus()[0]?.model} ${os.totalmem()} ${os.release()}`;
+  const same = await start(folder({ "running.json": { pid: 999999, at: 1, host: "my-mac.lan", kit } }));
+  assert.ok(same.api);
+  await end(same);
   fs.utimesSync(path.join(home, "running.json"), 1, 1);
   const later = await start(home);
   assert.ok(later.api);
