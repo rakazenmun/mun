@@ -11,7 +11,7 @@ import { apps, put as putApp } from "./providers/apps/list.js";
 export { folder, home, move, put, drop, add, read, write, wasHurt };
 const boxes = path.join(home, "sandboxes");
 
-if (!fs.existsSync(home)) throw Object.assign(new Error(`mun can't make its folder at ${short(home)}. If that's on another drive, plug it in, then open mun again.`), { code: "unread" });
+if (!fs.statSync(home, { throwIfNoEntry: false })?.isDirectory()) throw Object.assign(new Error(fs.existsSync(home) ? `There's a file at ${short(home)}, where mun keeps its folder. Move that file, then open mun again.` : `mun can't make its folder at ${short(home)}. If that's on another drive, plug it in, then open mun again.`), { code: "unread", title: "mun can't start" });
 
 export const rows = (text) => text.split("\n").filter(Boolean).flatMap((l) => {
   try {

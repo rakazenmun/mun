@@ -179,7 +179,7 @@ app.whenReady().then(async () => {
     console.error(err);
     oops("Start", err);
     if (err.code === "unread") {
-      dialog.showErrorBox("mun can't open a file", err.message);
+      dialog.showErrorBox(err.title || "mun can't open a file", err.message);
       return app.exit();
     }
     broken(err, icon);

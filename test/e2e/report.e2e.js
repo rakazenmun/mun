@@ -197,11 +197,12 @@ test("opening mun again while it's open changes nothing", async () => {
 });
 
 test("when mun can't start, a window says why and can report it", async () => {
-  const file = path.join(home, "not-a-folder");
-  fs.writeFileSync(file, "x");
-  await open(file);
+  const odd = path.join(home, "odd");
+  fs.mkdirSync(odd);
+  fs.writeFileSync(path.join(odd, "agents.json"), '[{"id":7}]');
+  await open(odd);
   await page.locator("h2", { hasText: "mun couldn't start" }).waitFor();
-  assert.match(await page.locator("#text").inputValue(), /mun couldn't start\nError E\w+ mkdir, at src\/store\.js:\d+/);
+  assert.match(await page.locator("#text").inputValue(), /mun couldn't start\nTypeError.*, at src\/store\.js:\d+/);
   await snap("report-broken");
   await page.locator("#open").click();
   await page.waitForTimeout(500);

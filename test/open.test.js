@@ -118,3 +118,14 @@ syncBuiltinESMExports();`);
   assert.match(s.saves.stuck, /^mun can't save right now\. Your disk is full, so free up some space\./);
   await end(x);
 });
+
+test("a file where mun's folder should be is said, and left alone", async () => {
+  const file = path.join(top, "a-file");
+  fs.writeFileSync(file, "yours");
+  for (const [home, says] of [[file, /^There's a file at .+a-file, where mun keeps its folder\. Move that file, then open mun again\.\s*$/], [path.join(file, "mun"), /^mun can't make its folder at .+mun\. If that's on another drive, plug it in, then open mun again\.\s*$/]]) {
+    const x = await start(home);
+    assert.equal(x.code, 1);
+    assert.match(x.out, says);
+  }
+  assert.equal(fs.readFileSync(file, "utf8"), "yours");
+});

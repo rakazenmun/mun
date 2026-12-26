@@ -10,7 +10,6 @@ const agent = new http.Agent({ keepAlive: false });
 export const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 async function alone(fn) {
-  fs.mkdirSync(home, { recursive: true, mode: 0o700 });
   for (const end = Date.now() + 30000; ; ) {
     try {
       fs.mkdirSync(turn);
