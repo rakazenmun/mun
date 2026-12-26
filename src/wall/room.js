@@ -38,7 +38,18 @@ const place = () => {
   }
 };
 
+function clear() {
+  for (const name of fs.readdirSync(place()).filter((x) => x.startsWith("mun-net-"))) {
+    const at = path.join(place(), name);
+    const s = fs.lstatSync(at, { throwIfNoEntry: false });
+    if (at === dir || !s?.isDirectory() || s.uid !== process.getuid() || Date.now() - s.mtimeMs < 60000) continue;
+    const c = net.connect(path.join(at, "p"), () => c.destroy()).unref();
+    c.on("error", (err) => /^(ECONNREFUSED|ENOENT)$/.test(err.code) && fs.rmSync(at, { recursive: true, force: true }));
+  }
+}
+
 async function begin(bin, enter) {
+  if (!dir) clear();
   dir ||= fs.mkdtempSync(path.join(place(), "mun-net-"));
   const [proxy, outs, ins] = ["p", "o", "i"].map((n) => path.join(dir, n));
   await listen(proxy);
