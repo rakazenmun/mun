@@ -354,6 +354,37 @@ test("undo names what a helper changed too", async () => {
   assert.match(back.out, /^Put back 1 file\.\n {2}.*from-bo\.txt\n$/);
 });
 
+test("undo takes back all of the last job and none of the one before, and waits when you changed a file since", async () => {
+  const env = fresh();
+  const cwd = folder(top, "twice", { "a.txt": "mine\n" });
+  const put = (file, content) => use("write_file", { path: file, content });
+  const text = (file) => fs.existsSync(path.join(cwd, file)) && fs.readFileSync(path.join(cwd, file), "utf8");
+  const none = await mun(["undo"], { cwd, env }).done;
+  assert.deepEqual([none.code, /hasn't run a job in this folder yet/.test(none.err)], [1, true]);
+  queue(put("a.txt", "one\n"), say("ok"), put("a.txt", "two\n"), put("b.txt", "b\n"), put("a.txt", "three\n"), put("c.txt", "c\n"), say("ok"));
+  await mun(["run", "first"], { cwd, env }).done;
+  await mun(["run", "second"], { cwd, env }).done;
+  assert.deepEqual([text("a.txt"), text("b.txt"), text("c.txt")], ["three\n", "b\n", "c\n"]);
+  fs.writeFileSync(path.join(cwd, "c.txt"), "mine now\n");
+  const held = await mun(["undo"], { cwd, env }).done;
+  assert.deepEqual([held.code, text("a.txt"), text("b.txt"), text("c.txt")], [1, "three\n", "b\n", "mine now\n"]);
+  assert.match(held.err, /c\.txt changed since then, so mun left it alone/);
+  fs.writeFileSync(path.join(cwd, "c.txt"), "c\n");
+  const back = await mun(["undo"], { cwd, env }).done;
+  assert.deepEqual([back.code, text("a.txt"), text("b.txt"), text("c.txt")], [0, "one\n", false, false]);
+});
+
+test("a key is picked by its name or its company", async () => {
+  const env = fresh();
+  const cwd = folder(top, "pick");
+  queue(say("Hi."));
+  const got = await mun(["run", "-k", "Anthropic", "-m", "claude-new", "hello"], { cwd, env }).done;
+  assert.equal(got.code, 1, got.out);
+  assert.match(got.err, /No key has a model called claude-new/);
+  assert.equal((await mun(["run", "-k", "ANTHROPIC", "hello"], { cwd, env }).done).code, 0);
+  assert.match((await mun(["run", "-k", "work", "hello"], { cwd, env }).done).err, /mun has no key called work/);
+});
+
 test("a budget stops the job and is gone afterwards", async () => {
   const env = fresh();
   const cwd = folder(top, "budget");
