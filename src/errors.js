@@ -1,3 +1,5 @@
+import { length, rate } from "./rates.js";
+
 export const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", chatgpt: "ChatGPT", claudecode: "Claude Code", codex: "Codex", openrouter: "OpenRouter", lmstudio: "LM Studio" };
 
 const plan = {
@@ -27,14 +29,22 @@ export function facts(err) {
   return { status: Number(err.status) || code || "", kind: [e.type, e.status, code ? "" : e.code, e.param].filter((x) => typeof x === "string" && x).join(" "), text: String(e.message || (typeof info?.error === "string" && info.error) || err.message || "") };
 }
 
-function delay(err, details) {
+function reset(err, provider) {
+  const r = rate(provider, err.headers);
+  if (r?.used >= 100) return r.until - Date.now();
+  const at = provider === "openrouter" && Number(err.headers?.get?.("x-ratelimit-reset"));
+  return at ? (at > 1e11 ? at : at * 1000) - Date.now() : 0;
+}
+
+function delay(err, details, provider) {
   const info = details.find((d) => d.retryDelay);
   if (info) return parseFloat(info.retryDelay) * 1000;
   const h = err.headers?.get?.("retry-after") ?? err.headers?.["retry-after"];
   if (h) return isNaN(h) ? Date.parse(h) - Date.now() : h * 1000;
   const m = String(err.message).match(/try again in ((?:[\d.]+\s*(?:ms|h|m|s)[a-z]*\s*)+)/i);
-  if (m) return [...m[1].matchAll(/([\d.]+)\s*(ms|h|m|s)/gi)].reduce((all, [, n, unit]) => all + parseFloat(n) * { ms: 1, s: 1000, m: 60000, h: 3600000 }[unit.toLowerCase()], 0);
-  return 60000;
+  if (m) return length(m[1]);
+  const wait = reset(err, provider);
+  return wait > 0 && wait < 32 * 864e5 ? wait : 60000;
 }
 
 export function span(ms) {
@@ -119,7 +129,7 @@ export function explain(err, key, model) {
     return out(`${who} says this key is out of credit.`, "Add credit on the provider's site, or use another key.");
   }
   if (status === 429 || /rate_limit|RESOURCE_EXHAUSTED/i.test(kind)) {
-    const until = Date.now() + delay(err, details);
+    const until = Date.now() + delay(err, details, key.provider);
     const v = details.flatMap((d) => d.violations || []).find((x) => x.quotaValue);
     if (v) {
       const free = /free/i.test(`${v.quotaId} ${v.quotaMetric}`);
