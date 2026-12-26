@@ -1,0 +1,279 @@
+import path from "node:path";
+
+// local models only, a paid one never needs these and would pay for the words
+const code = /\.(?:[cm]?js|py|sh|rb|php|pl)$/i;
+const sums = /\b(?:sort\w*|sum\w*|add(?:ed|ing)? up|total\w*|count\w*|how many|average|mean|median|most|least|largest|smallest|highest|lowest|unique|duplicates?|(?:more than )?once|alphabetical\w*|cheapest|order(?:ed)? by|rank\w*)\b/i;
+const data = /\.(?:csv|tsv|log|txt|json|jsonl|ndjson)$/i;
+const later = /\b(?:I(?:['’]?m| am) (?:now |currently )?(?!done|missing|having)\w+ing|I['’]?ll|I will|I['’]?m going to|let me|let['’]?s|would you like me to|like me to|shall I|should I|want me to|to proceed)\b|^\s*(?:okay, |sure[,!] )?(?:now )?(?!(?:no|some|any|every)thing|during|according|regarding|assuming|string)\w+ing /i;
+const names = /(?<![\w/@.:-])(?:[\w-]+\/)*[\w-]+\.(?:[cm]?[jt]sx?|py|sh|rb|php|html?|css|json|csv|tsv|txt|md|ya?ml|toml|ini|sql|xml|svg)\b(?!\.\w)/gi;
+const SHOWN = 12000;
+const MOST = 5;
+
+export const kit = () => ({ seen: new Set(), ran: "", ask: "", turn: blank() });
+
+const blank = () => ({ wrote: new Map(), missed: new Map(), steps: new Map(), failed: "", left: "", tripped: false, looked: false, counted: false, told: new Set(), idles: 0, touched: "" });
+
+export function begin(help, ask) {
+  help.ask = String(ask || "");
+  help.turn = blank();
+}
+
+// repairs
+const strict = /\.(?:[cm]?[jt]sx?|py|html?|css|json|rb|php|java|go|rs|c|cpp|h|cs)$/i;
+const quoted = /"(?:\\[^n]|[^"\\])*"|'(?:\\[^n]|[^'\\])*'|`(?:\\[^n]|[^`\\])*`/g;
+const single = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/g;
+
+const open = (s) => s.replace(/\\(r\\n|n|t|"|\\)/g, (m, c) => ({ "r\\n": "\n", n: "\n", t: "\t", '"': '"', "\\": "\\" })[c]);
+
+// some write every line break as a backslash and an n, so the file came out as one long line
+export function unfold(text, file = "") {
+  if (strict.test(file)) text = text.split("\n").map((l) => (l.includes('\\"') && l.replace(single, "").includes('\\"') && !l.includes("\\n") ? l.replaceAll('\\"', '"') : l)).join("\n");
+  if (/\n./.test(text) || !text.includes("\\n")) return text;
+  return text.replace(single, "").includes("\\n") || (text.match(/\\n/g).length > 2 && !text.replace(quoted, "").includes("\n")) ? open(text) : text;
+}
+
+const worn = (l) => l.replace(/\\(?=["'`])/g, "").replace(/["'`]/g, '"').replace(/[\s;]+/g, "");
+const deep = (l) => /^[ \t]*/.exec(l)[0];
+
+// new held lines the file already has around old, so they came out twice
+export function overlap(text, old, now) {
+  const at = text.indexOf(old);
+  const lines = text.split("\n");
+  const a = text.slice(0, at).split("\n").length - 1;
+  const b = a + old.split("\n").length - 1;
+  const from = text.lastIndexOf("\n", at - 1) + 1;
+  const close = text.indexOf("\n", at + old.length);
+  const to = close < 0 ? text.length : close;
+  const fresh = (text.slice(from, at) + now.replace(/\s+$/, "") + text.slice(at + old.length, to)).split("\n");
+  const seen = lines.map(worn);
+  const got = fresh.map(worn);
+  const had = seen.slice(a, b + 1);
+  const twice = (n, x, y) => {
+    for (; n > 0; n--) {
+      const part = got.slice(...x(n));
+      if (part.some((l) => l.length > 5 && !had.includes(l)) && part.join("\n") === seen.slice(...y(n)).join("\n")) return n;
+    }
+    return 0;
+  };
+  const most = Math.min(got.length - 1, 60);
+  const pre = twice(Math.min(most, a), (n) => [0, n], (n) => [a - n, a]);
+  const post = twice(Math.min(most - pre, lines.length - 1 - b), (n) => [got.length - n], (n) => [b + 1, b + 1 + n]);
+  return pre || post ? { old: text.slice(from, to), now: fresh.slice(pre, fresh.length - post).join("\n") } : { old, now };
+}
+
+// small models get the quotes or the spaces wrong and then send the same edit until their steps run out
+export function loose(text, old, now) {
+  const lines = text.split("\n");
+  const want = old.replace(/^\s*\n|\s+$/g, "").split("\n");
+  const plain = want.map(worn);
+  if (!plain.some((l) => l.length > 5)) return null;
+  const seen = lines.map(worn);
+  const at = seen.flatMap((_, i) => (plain.every((w, k) => seen[i + k] === w) ? [i] : []));
+  if (at.length !== 1) return null;
+  const part = lines.slice(at[0], at[0] + want.length);
+  const [has, gave] = [deep(part[0]), deep(want[0])];
+  const add = has.startsWith(gave) ? has.slice(gave.length) : "";
+  const fresh = now.replace(/^\s*\n|\s+$/g, "").split("\n").map((l) => (l && add ? add + l : l)).join("\n");
+  return { old: part.join("\n"), now: fresh };
+}
+
+// old left empty meant the whole file, or one more part at its end
+export function whole(show, text, now) {
+  const has = text.split("\n").map(worn).filter((l) => l.length > 3);
+  const got = new Set(now.split("\n").map(worn));
+  if (!has.length || has.filter((l) => got.has(l)).length * 2 >= has.length) return now;
+  return /\.(?:md|txt)$/i.test(show) ? `${text.replace(/\s*$/, "")}\n\n${now.replace(/^\s*\n/, "")}` : null;
+}
+
+export function again(help, spot, text, why, tip = "", now = "") {
+  if (now.trim().length > 8 && text.includes(now.trim())) return `${why} ${spot.show} already has the text in new, so that change is in. Go on with the next step.`;
+  const n = (help.turn.missed.get(spot.show) || 0) + 1;
+  help.turn.missed.set(spot.show, n);
+  if ((n < 2 && tip && help.seen.has(spot.full)) || text.length > 8000) return `${why} ${tip}`.trim();
+  help.seen.add(spot.full);
+  return `${why} This is all of ${spot.show} right now:\n${text}\n\nIf your change isn't in it yet, call write_file with the whole new text of ${spot.show}.`;
+}
+
+// a rename across files stopped after the first line of each
+export function swapped(help, old, now) {
+  const words = (s) => new Set(s.match(/[\p{L}_$][\p{L}\p{N}_$]{3,}/gu) || []);
+  const [a, b] = [words(old), words(now)];
+  const gone = [...a].filter((w) => !b.has(w) && help.ask.includes(w));
+  return gone.length === 1 && [...b].some((w) => !a.has(w) && help.ask.includes(w)) ? gone[0] : "";
+}
+
+export function rest(help, word, { all, text }) {
+  help.turn.left = all && text.length < 3000 ? `${word} is still in ${all === 1 ? "this line" : "these lines"}:\n${text}` : "";
+  return help.turn.left && `\n\n${help.turn.left}\nIf the user wants ${all === 1 ? "it" : "them"} changed too, do that next.`;
+}
+
+export function around(text, at, size) {
+  const lines = text.split("\n");
+  const from = text.slice(0, at).split("\n").length - 1;
+  const to = from + text.slice(at, at + size).split("\n").length;
+  const a = Math.max(0, from - 3);
+  const b = Math.min(lines.length, to + 3);
+  if (b - a > 40) return "";
+  return `\n${a || b < lines.length ? `Lines ${a + 1} to ${b} are` : "The file is"} now:\n${lines.slice(a, b).join("\n")}`;
+}
+
+// a model wrote over a file it never read and everything else in it was gone
+export function blind(help, spot, was) {
+  if (typeof was !== "string" || !was.trim() || help.seen.has(spot.full) || help.ran.includes(path.basename(spot.full))) return "";
+  help.seen.add(spot.full);
+  const text = was.length > SHOWN ? "Read it first." : `It says:\n${was}`;
+  return `${spot.show} already exists and you haven't read it, so nothing was written. ${text}\n\nCall write_file again with everything that should stay, or use edit_file to change one part.`;
+}
+
+const packed = /\.(?:jpe?g|png|gif|webp|bmp|ico|heic|pdf|docx?|xlsx?|pptx?|zip|gz|mp[34]|mov|wav|m4a|woff2?)$/i;
+
+// asked to move files, a small model wrote new ones with only the old name in them
+export function fake(show, content) {
+  const name = path.basename(show);
+  if (packed.test(name)) return `write_file only writes text, so it can't make ${name}. To move or rename a file, use move_file. For anything else use run_command.`;
+  if (content.trim() === name && /\.\w+$/.test(name)) return `That would make a file with only the words ${name} in it, so nothing was written. To move or rename a file, use move_file.`;
+  return "";
+}
+
+// steps
+export function saw(help, call, out, denied) {
+  const t = help.turn;
+  if (denied) return void (t.quiet = true);
+  // it needed a push for every file it read, so pushes only count while nothing gets done
+  for (const k of t.told) if (k.startsWith("idle")) t.told.delete(k);
+  const input = call.input || {};
+  if (call.name !== "list_files") t.touched += `\n${JSON.stringify(input)}${call.name === "search_files" ? out.output : ""}`;
+  if (["read_file", "list_files", "search_files"].includes(call.name)) t.looked = true;
+  else t.did = true;
+  if (["write_file", "edit_file"].includes(call.name) && !denied) for (const e of out.edits || (out.edit ? [out.edit] : [])) t.wrote.set(e.show, { full: e.full, ran: false });
+  if (call.name !== "run_command") return;
+  help.ran = (help.ran + "\n" + input.command).slice(-20000);
+  t.counted = true;
+  const text = String(out.output);
+  t.failed = /^(?:\[[^\n]*\]\n)?exit code (?!0\n|0$)\d+/.test(text) ? input.command : "";
+  for (const [f, w] of t.wrote) if (input.command.includes(path.basename(f)) || /\b(?:test|run|build|make|start)\b/.test(input.command)) w.ran = true;
+}
+
+export function hint(help, call, out) {
+  const t = help.turn;
+  if (call.name !== "read_file" || t.counted || t.told.has("sums") || !data.test(call.input?.path || "") || !sums.test(help.ask) || String(out.output).split("\n").length < 5) return "";
+  t.told.add("sums");
+  return "\n\n[mun] Do sorting, counting and math with a short script, because your own count is often wrong. Save it with write_file and run it with run_command, and have it write the file or print the answer.";
+}
+
+// the same few mistakes stopped small models over and over
+export function tip(call, out, read) {
+  const text = String(out.output);
+  const cmd = call.input?.command || "";
+  if (call.name !== "run_command" || !/exit code (?!0\b)\d+/.test(text.slice(0, 200))) return "";
+  const say = (s) => `\n\n[mun] ${s}`;
+  if (/SyntaxError/.test(text) && /python3?(?:\.exe)?\s+-c/.test(cmd) && /;\s*(?:for|with|if|def|while|try|class)\b/.test(cmd)) return say("python -c can't have for, with, if or def after a ; so this can't work on one line. Save the script to a file with write_file and run that file.");
+  if (/\bpython: (?:command )?not found/.test(text)) return say("Python is called python3 here.");
+  const gone = /ModuleNotFoundError: No module named '([\w.]+)'/.exec(text)?.[1];
+  if (gone) return say(`${gone} isn't installed. Do it with what Python comes with, or ask the user before you install anything.`);
+  if (/ReferenceError: (?:test|describe|it|expect) is not defined/.test(text)) return say('Nothing here runs that kind of test. Use const assert = require("node:assert") and plain calls like assert.equal(add(1, 2), 3), so node can run the file by itself.');
+  const name = /(?:TypeError: |named ')([\w$]+)(?: is not a function|' not found|'\.?$)/m.exec(text)?.[1];
+  const file = name && /^(?:file:\/\/)?(.+\.[cm]?js):\d+/m.exec(text)?.[1];
+  return file ? borrowed(name, file, read, say) : "";
+}
+
+function borrowed(name, file, read, say) {
+  const x = name.replace(/\$/g, "\\$");
+  const text = read(file);
+  const here = (re) => new RegExp(re).exec(text);
+  const from = here(`(?:const|let|var)\\s+(${x}|\\{[^}]*\\b${x}\\b[^}]*\\})\\s*=\\s*require\\(["'](\\.{1,2}/[^"']+)["']\\)`) || here(`import\\s+(${x}|\\{[^}]*\\b${x}\\b[^}]*\\})\\s+from\\s+["'](\\.{1,2}/[^"']+)["']`);
+  if (!from) return "";
+  const at = path.join(path.dirname(file), from[2]);
+  const other = read(at) || read(`${at}.js`);
+  const show = path.basename(at).replace(/^([^.]+)$/, "$1.js");
+  if (!other) return "";
+  const esm = from[0].startsWith("import");
+  if (new RegExp(`exports\\s*=\\s*\\{[^}]*\\b${x}\\b|exports\\.${x}\\s*=|export\\s+(?:async\\s+)?(?:function|const|let|class)\\s+${x}\\b|export\\s*\\{[^}]*\\b${x}\\b`).test(other)) return from[1] === name ? say(`${show} exports ${name} by name, so write ${esm ? `import { ${name} } from "${from[2]}"` : `const { ${name} } = require("${from[2]}")`}.`) : "";
+  if (/\bexports\b|^export\b/m.test(other)) return "";
+  return say(`${show} doesn't export anything, so ${path.basename(file)} can't get ${name} from it. Add this line at the end of ${show}: ${esm ? `export { ${name} };` : `module.exports = { ${name} };`} And in ${path.basename(file)} write: ${esm ? `import { ${name} } from "${from[2]}";` : `const { ${name} } = require("${from[2]}");`}`);
+}
+
+const runs = { py: process.platform === "win32" ? "python" : "python3", sh: "sh", rb: "ruby", php: "php", pl: "perl" };
+const how = (f) => `${runs[f.split(".").at(-1).toLowerCase()] || "node"} ${/\s/.test(f) ? `"${f}"` : f}`;
+
+function unread(text) {
+  try {
+    if (text) JSON.parse(text);
+    return "";
+  } catch (err) {
+    return err.message.split("\n")[0].slice(0, 160);
+  }
+}
+
+// ends
+export function more(help, text, { wrong, there, read, sent, plan }) {
+  const t = help.turn;
+  if (t.told.size >= MOST) return "";
+  const orders = !/\?/.test(help.ask) && help.ask.match(names);
+  const say = (kind, words, act = false) => {
+    if (t.told.has(kind)) return "";
+    t.told.add(kind);
+    help.act = act && !t.did;
+    return `[mun] ${words}`;
+  };
+  const bad = [...t.wrote].find(([, w]) => wrong(w.full))?.[0];
+  if (bad) {
+    const out = say("bad", `${bad} still has an error, so it won't run. Fix it with edit_file or write_file, then answer.`);
+    if (out) return out;
+  }
+  if (t.left) {
+    const out = say("left", `${t.left}\nIf the user asked to change them all, change these now, then answer.`);
+    if (out) return out;
+  }
+  if (t.failed && !/\?\s*$/.test(text)) {
+    const out = say("failed", `The last command failed: ${t.failed}\nThe job isn't done until it works. Writing a fix in your answer changes no file, so call edit_file or write_file and then run the command again.`);
+    if (out) return out;
+  }
+  if (!t.wrote.size && /```[^\n]*\n[^\n]+\n[^\n]/.test(text) && (t.looked || help.ask.match(names))) {
+    const out = say("text", "The code in your answer isn't in any file. If the user asked for a file to be made or changed, do that now with write_file or edit_file. If they only asked a question, send your answer again.", orders);
+    if (out) return out;
+  }
+  // some say what they'll do next and stop there
+  const idle = !t.did && !t.quiet;
+  const plans = later.test((t.did ? text.trim().split(/\n+/).at(-1).slice(-300) : text).replace(/let me know(?! if you(?:'d| would) like me to)/gi, ""));
+  const odd = t.did && !bad && [...new Set(help.ask.match(names) || [])].find((f) => /\.json$/i.test(f) && unread(read(f)));
+  if (odd) {
+    const out = say("json", `${odd} isn't valid JSON: ${unread(read(odd))}\nFix it so a program can read it, then answer.`);
+    if (out) return out;
+  }
+  // a question it sent on purpose is for the user to answer
+  const asks = plan || (sent && /\?\s*$/.test(text));
+  if (!asks && (plans || (idle && !sent && (!/\?\s*$/.test(text) && (orders || (t.tripped && !/\?/.test(help.ask))))))) {
+    const n = [...t.told].filter((k) => k.startsWith("idle")).length;
+    if (n < 3 && t.idles++ < 15) return say(`idle${n}`, plans ? `You said what you'll do next, but you didn't do it. Nothing happens until you call a tool. Do the next step now with a tool call, and keep going until the job is done. Don't ask first.${t.did ? " If the job is done, say what you did and nothing about next steps." : ""}` : "No file has changed and no command has run. If the user asked for something to be done, do it now with your tools. If not, send your answer again.", plans);
+  }
+  // it made up what the file says without opening it
+  const shut = !asks && !t.quiet && [...new Set(help.ask.match(names) || [])].find((f) => there(f) && !t.touched.includes(path.basename(f)) && ![...help.seen].some((x) => path.basename(x) === path.basename(f)));
+  if (shut) {
+    const out = say("shut", `The user's message names ${shut} and you never opened it. Read it now with read_file. If what you said or wrote doesn't match it, fix that, then answer.`);
+    if (out) return out;
+  }
+  const gone = t.wrote.size && [...new Set(help.ask.match(names) || [])].filter((f) => !there(f));
+  if (gone?.length) {
+    const out = say("gone", `The user's message names ${gone.join(" and ")}, and ${gone.length > 1 ? "those files aren't" : "that file isn't"} in your folder. If the user asked for ${gone.length > 1 ? "them" : "it"}, make ${gone.length > 1 ? "them" : "it"} now, then answer.`);
+    if (out) return out;
+  }
+  const cold = !t.quiet && [...t.wrote].find(([f, w]) => !w.ran && code.test(f))?.[0];
+  if (cold) return say("run", `You changed ${cold} and haven't run it. Run it now to see if it works, like: ${how(cold)}\nFix what's wrong, then answer.`);
+  return "";
+}
+
+const flat = (s) => String(s).toLowerCase().replace(/^\s*(?:\[chat\])?\s*(?:user to you:)?/, "").replace(/[\s.!*]+/g, " ").trim();
+export const echo = (help, text) => !!text?.trim() && help.ask.length > 12 && flat(text) === flat(help.ask);
+
+// loops
+const key = (calls) => JSON.stringify(calls.map((c) => [c.name, Object.entries(c.input || {}).filter(([k]) => k !== "reason").sort()]));
+
+// a call that failed stays in the chat and a small model copies it over and over
+export function stuck(help, calls, results) {
+  const t = help.turn;
+  const id = `${key(calls)} ${JSON.stringify(results.map((x) => x.output))}`;
+  const n = (t.steps.get(id) || 0) + 1;
+  t.steps.set(id, n);
+  return n;
+}

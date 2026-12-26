@@ -238,6 +238,8 @@ function send(job, at) {
 }
 
 // check
+export const wrong = (agent, full) => broken.has(`${agent.id} ${full}`);
+
 const said = (e) => `Line ${e.line}: ${line(e.text)}.${e.more ? ` It looks like ${e.more}.` : ""}${e.code ? `\n${e.line}: ${e.code}` : ""}`;
 
 export async function tell(agent, edits, results, shut) {

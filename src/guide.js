@@ -16,8 +16,8 @@ const ALL = 48000;
 const BYTES = MOST * 4;
 const OLD = 4;
 const names = ["AGENTS.md", "CLAUDE.md"];
-const tools = ["list_files", "read_file", "search_files", "write_file", "edit_file", "delete_file"];
-const writes = ["write_file", "edit_file", "delete_file"];
+const tools = ["list_files", "read_file", "search_files", "write_file", "edit_file", "delete_file", "move_file"];
+const writes = ["write_file", "edit_file", "delete_file", "move_file"];
 const state = store.load("guide.json", []);
 const open = new Map();
 

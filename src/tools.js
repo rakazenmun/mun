@@ -4,7 +4,7 @@ import os from "node:os";
 import { isUtf8 } from "node:buffer";
 import { spawn, execFileSync } from "node:child_process";
 import { same } from "./procs.js";
-import { track, watch } from "./undo.js";
+import { track, trackAll, watch } from "./undo.js";
 import * as box from "./box.js";
 import * as docs from "./docs.js";
 import { within, under, mine, home, addUpload, load, save } from "./store.js";
@@ -18,6 +18,7 @@ import * as env from "./env.js";
 import { gone } from "./shown.js";
 import { into, far, items as itemsIn } from "./into.js";
 import { roots, inRepo, showOf, join } from "./roots.js";
+import * as small from "./small.js";
 import { viewPage } from "./page/tool.js";
 import { view, asksFor, ready } from "./page/view.js";
 import { allowed } from "./broker.js";
@@ -25,6 +26,7 @@ import * as reads from "./reads.js";
 import * as seen from "./seen.js";
 
 const LIMIT = 60000;
+const MOVED = 500e6;
 const big = "That page is over 32 MB, so mun didn't read it.";
 export const host = { darwin: "Host commands run in sh on macOS, where Python is python3, not python.", win32: "Host commands run in cmd.exe on Windows, so use Windows commands. A program in your folder needs .\\ in front, like .\\build.bat." }[process.platform] || "Host commands run in sh on Linux.";
 
@@ -58,6 +60,11 @@ export const tools = [
     name: "delete_file",
     description: "Delete a file or an empty folder.",
     params: { type: "object", properties: { path: { type: "string" }, reason: { type: "string" } }, required: ["path"] },
+  },
+  {
+    name: "move_file",
+    description: "Move or rename files in your folder. path is one file, or a pattern like *.jpg for every file that fits. to is the new path, or a folder like photos/, and folders are made for you.",
+    params: { type: "object", properties: { path: { type: "string" }, to: { type: "string" }, reason: { type: "string" } }, required: ["path", "to"] },
   },
   {
     name: "run_command",
@@ -151,7 +158,7 @@ const short = {
 // a local model read the first 60,000 characters of a long file and had no way to the rest
 const forLong = ["list_files", "read_file"];
 
-export const fit = (list, local, long) => list.filter((t) => !local || long || t.name !== "search_files").map((t) => ((local && !(long && forLong.includes(t.name))) || !short[t.name] ? t : { ...t, ...short[t.name] }));
+export const fit = (list, local, long) => list.filter((t) => (local ? long || t.name !== "search_files" : t.name !== "move_file")).map((t) => ((local && !(long && forLong.includes(t.name))) || !short[t.name] ? t : { ...t, ...short[t.name] }));
 
 const needed = Object.fromEntries(tools.map((t) => [t.name, (t.params.required || []).filter((k) => t.params.properties[k].type === "string")]));
 
@@ -288,6 +295,88 @@ function western(text) {
   const odd = [...new Set(text)].filter((c) => !bytes.has(c));
   if (odd.length) throw new Error(`This file is in an old Windows encoding that has no ${odd.slice(0, 5).join(" ")}. Write it without ${odd.length > 1 ? "those characters" : "that character"}.`);
   return Buffer.from(Array.from(text, (c) => bytes.get(c)));
+}
+
+function filesIn(a, dir) {
+  const at = seek(a, dir);
+  if (!at.inside || !fs.statSync(at.full, { throwIfNoEntry: false })?.isDirectory()) return [];
+  return itemsIn(at.full).filter((it) => it.isFile() && !gitty(it.name)).map((it) => it.name).sort();
+}
+
+// it listed notes and then asked for transport.md without the folder
+function lost(a, spot) {
+  if (fs.existsSync(spot.full)) return;
+  const all = trees(a).filter((f) => !f.endsWith("/"));
+  const like = all.filter((f) => path.basename(f).toLowerCase() === path.basename(spot.full).toLowerCase());
+  throw new Error(`There is no ${spot.show}. ${like.length ? `Did you mean ${like.slice(0, 5).join(" or ")}?` : `Files here: ${all.slice(0, 60).join(", ") || "none"}`}`);
+}
+
+const wide = (a, p) => /\*/.test(p) || !!fs.statSync(seek(a, p).full, { throwIfNoEntry: false })?.isDirectory();
+
+export function spread(a, p) {
+  if (!wide(a, p)) return [seek(a, p)];
+  const { at: root, rest, pre } = aim(a, p);
+  const folder = root.folder;
+  const at = String(rest).trim().replace(/\\/g, "/").replace(/^\.\//, "");
+  const dir = /\*/.test(at) ? "" : resolve(folder, at).show.split(path.sep).join("/");
+  const parts = at.split(/(\*+\/?)/).map((s) => (/^\*\*+\/?$/.test(s) ? ".*" : /^\*/.test(s) ? `[^/]*${s.endsWith("/") ? "/" : ""}` : s.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))).join("");
+  const fits = new RegExp(`^${at.includes("/") ? "" : "(?:.*/)?"}${parts}$`, "i");
+  const out = [];
+  walk(real(folder), "", 6, out, true);
+  return out.filter((f) => !/\/( \(folded\))?$|\)$/.test(f) && !noise.test(path.basename(f)) && (dir ? dir === "." || f.startsWith(`${dir}/`) : fits.test(f))).map((f) => seek(a, pre + f)).filter((s) => s.inside && !s.git);
+}
+
+// asked to rename something everywhere, a small model gave one edit for the path *
+async function everywhere(agent, input, ctx) {
+  const { path: at, old } = input;
+  const now = input.new;
+  if (old.trim().length < 3) throw new Error("To change many files at once, old has to be at least 3 characters.");
+  if (old === now) throw new Error("old and new are the same, so nothing changed.");
+  const word = /^[\w$]+$/.test(old) ? new RegExp(`(?<![\\w$])${old.replace(/\$/g, "\\$")}(?![\\w$])`, "g") : null;
+  const list = [];
+  for (const spot of spread(agent, at)) {
+    const was = before(spot);
+    if (!was || was.includes("\0") || !open(grab(spot)).back) continue;
+    if ((old + now).includes(gone) && env.has(was)) throw new Error(`${spot.show} has the real value where you see [key hidden]. Pick old from a part without it, and leave it out of new.`);
+    const hits = word ? (was.match(word) || []).length : was.split(old).length - 1;
+    if (hits) list.push({ spot, was, hits, next: word ? was.replace(word, () => now) : was.split(old).join(now) });
+  }
+  if (!list.length) throw new Error(`No file that fits ${at} has old in it. Files here: ${trees(agent).slice(0, 60).join(", ")}`);
+  const label = `${list.length} file${list.length === 1 ? "" : "s"}`;
+  const done = trackAll(agent, "edit_file", label, list.map((x) => x.spot));
+  try {
+    for (const { spot, next } of list) {
+      const data = grab(spot);
+      const text = open(data).back(next);
+      put(spot, text);
+      seen.edited(agent, spot.full, data, text);
+    }
+  } finally {
+    done();
+  }
+  for (const x of list) ctx.help.seen.add(x.spot.full);
+  return { output: `Changed ${list.map((x) => `${x.spot.show} (${x.hits} place${x.hits === 1 ? "" : "s"})`).join(", ")}.`, label, note: `edit · ${label}`, files: true, edits: list.map((x) => ({ full: x.spot.full, show: x.spot.show, rel: x.spot.rel, repo: x.spot.root, was: x.was, now: x.next })) };
+}
+
+export function moves(a, input) {
+  const { pre, rest } = aim(a, input.path ?? "");
+  const to = String(input.to ?? "").trim();
+  const last = path.basename(rest);
+  const up = pre + path.dirname(rest);
+  const many = last.includes("*");
+  const fits = many && new RegExp(`^${last.split(/\*+/).map((p) => p.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`, "i");
+  const list = many ? filesIn(a, up).filter((n) => fits.test(n)).map((n) => pre + path.join(path.dirname(rest), n)) : [pre + rest];
+  const dir = many || /[\\/]$/.test(to) || fs.statSync(seek(a, to).full, { throwIfNoEntry: false })?.isDirectory();
+  return list.map((f) => ({ from: seek(a, f), to: seek(a, dir ? join(to.replace(/[\\/]+$/, ""), path.basename(aim(a, f).rest)) : to) }));
+}
+
+export function written(a, file) {
+  try {
+    const spot = seek(a, file);
+    return spot.inside && !spot.git ? before(spot) || "" : "";
+  } catch {
+    return "";
+  }
 }
 
 function before(spot) {
@@ -741,6 +830,7 @@ const peek = (at, quick, ctx) => run(quick, at.folder, ctx.signal, false, at.id,
 // whether runTool asks the user itself
 export function asks(agent, name, input) {
   if (name === "run_command") return !box.on() || (agent.full && input.where !== "box");
+  if (name === "move_file") return moves(agent, input).some((m) => [m.from, m.to].some((x) => !x.inside || x.git));
   if (["write_file", "edit_file", "delete_file"].includes(name)) {
     const spot = (name === "delete_file" ? linkAt : seek)(agent, box.on() ? input.path : wall.temp(agent, input.path));
     return (!spot.inside && !temp(agent, spot)) || spot.git;
@@ -909,9 +999,11 @@ export async function runTool(agent, name, input, ctx) {
   if (name === "read_file") {
     const spot = seek(agent, input.path);
     if (!kept(agent, spot)) await gate(ctx, spot, input.reason, "read", "read this file");
+    if (ctx.help && spot.inside) lost(agent, spot);
     const data = grab(spot);
     const text = docs.isDoc(spot.full) ? await docs.text(spot.full, data) : textOf(spot, data);
     seen.saw(agent, spot.full, data);
+    ctx.help?.seen.add(spot.full);
     return { output: ctx.local ? cut(text) : part(text, Number(input.from), Number(input.to)), label: spot.show };
   }
 
@@ -933,6 +1025,13 @@ export async function runTool(agent, name, input, ctx) {
     const clash = had && seen.clash(agent, spot.full, spot.show, grab(spot));
     if (clash) throw new Error(clash);
     const was = had ? before(spot) : null;
+    if (ctx.help) {
+      const stop = small.fake(spot.show, input.content) || small.blind(ctx.help, spot, was);
+      if (stop) throw new Error(stop);
+      input = { ...input, content: small.unfold(input.content, spot.show) };
+      if (was?.trim() && was.trim() === input.content.trim()) throw new Error(`${spot.show} already says exactly this, so nothing changed.`);
+      ctx.help.seen.add(spot.full);
+    }
     const done = track(agent, "write_file", spot.show, spot.full, spot.show);
     put(spot, input.content);
     seen.saw(agent, spot.full, input.content);
@@ -942,19 +1041,37 @@ export async function runTool(agent, name, input, ctx) {
     return { output: `${had ? "Replaced" : "Created"} ${spot.show} (${lines}).`, label: spot.show, note: `${had ? "edit" : "new"} · ${lines}`, files: true, edit: { full: spot.full, show: spot.show, rel: spot.rel, repo: spot.root, was, now: input.content } };
   }
 
+  if (name === "edit_file" && ctx.help && wide(agent, input.path)) return everywhere(agent, input, ctx);
+
   if (name === "edit_file") {
     const spot = seek(agent, input.path);
     if (!temp(agent, spot)) await gate(ctx, spot, input.reason, "write", "edit this file");
+    if (ctx.help && spot.inside) lost(agent, spot);
     const data = grab(spot);
     const { text, back } = open(data);
     if (!back) throw new Error(`Some of ${spot.show} isn't text, and edit_file would break that part. Change it with a command instead.`);
-    if (!input.old) throw new Error("old is empty. Copy the exact text to replace from the file.");
-    if ((input.old + input.new).includes(gone) && env.has(text)) throw new Error(`${spot.show} has the real value where you see [key hidden]. Pick old from a part without it, and leave it out of new.`);
+    const full = ctx.help && !input.old && spot.inside ? small.whole(spot.show, text, small.unfold(input.new, spot.show)) : null;
+    if (full !== null) {
+      const clash = seen.clash(agent, spot.full, spot.show, data);
+      if (clash) throw new Error(clash);
+      input = { ...input, old: text, new: full };
+    }
+    if (!input.old && (text || !ctx.help)) throw new Error(ctx.help && spot.inside ? small.again(ctx.help, spot, text, "old is empty, so nothing changed.") : "old is empty. Copy the exact text to replace from the file.");
+    if ((full ?? input.old + input.new).includes(gone) && env.has(text)) throw new Error(`${spot.show} has the real value where you see [key hidden]. Pick old from a part without it, and leave it out of new.`);
     const crlf = text.includes("\r\n") && !/(?<!\r)\n/.test(text);
-    const [old, now] = [input.old, input.new].map((s) => (crlf ? s.replace(/\r?\n/g, "\r\n") : s));
+    if (ctx.help && !text.includes(input.old)) input = { ...input, old: small.unfold(input.old) };
+    if (ctx.help) input = { ...input, new: small.unfold(input.new, spot.show) };
+    const like = ctx.help && !text.includes(input.old) && small.loose(text.replace(/\r\n/g, "\n"), input.old, input.new);
+    if (like) input = { ...input, old: like.old, new: like.now };
+    const twin = input.old === input.new;
+    if (twin && ctx.help && spot.inside) throw new Error(small.again(ctx.help, spot, text, "old and new are the same, so nothing changed."));
+    if (twin) throw new Error("old and new are the same, so nothing changed.");
+    let [old, now] = [input.old, input.new].map((s) => (crlf ? s.replace(/\r?\n/g, "\r\n") : s));
     const hits = text.split(old).length - 1;
-    if (!hits) throw new Error(`Couldn't find old in ${spot.show}. ${near(text, old, spot.inside)}`);
+    if (!hits) throw new Error(ctx.help && spot.inside ? small.again(ctx.help, spot, text, `Couldn't find old in ${spot.show}.`, near(text, old, true), now) : `Couldn't find old in ${spot.show}. ${near(text, old, spot.inside)}`);
     if (hits > 1 && !input.all) throw new Error(`old appears ${hits} times in ${spot.show}. Add nearby lines so it appears once, or set all to true.`);
+    if (ctx.help && hits === 1 && !crlf) ({ old, now } = small.overlap(text, old, now));
+    ctx.help?.seen.add(spot.full);
     const after = input.all ? text.split(old).join(now) : text.replace(old, () => now);
     const next = back(after);
     const done = track(agent, "edit_file", spot.show, spot.full, spot.show);
@@ -962,7 +1079,9 @@ export async function runTool(agent, name, input, ctx) {
     seen.edited(agent, spot.full, data, next);
     done();
     const line = text.slice(0, text.indexOf(old)).split("\n").length;
-    return { output: `Changed ${hits > 1 ? `${hits} places in ${spot.show}` : `1 place in ${spot.show}, line ${line}`}.`, label: spot.show, note: `edit · ${hits > 1 ? `${hits} places` : "1 place"}`, files: true, edit: { full: spot.full, show: spot.show, rel: spot.rel, repo: spot.root, was: text, now: after } };
+    const word = ctx.help && spot.inside && small.swapped(ctx.help, input.old, input.new);
+    const more = word ? small.rest(ctx.help, word, await search([seek(agent, spot.root?.name ? `${spot.root.name}:` : ".")], word, ctx)) : "";
+    return { output: `Changed ${hits > 1 ? `${hits} places in ${spot.show}` : `1 place in ${spot.show}, line ${line}`}.${ctx.help && hits === 1 ? small.around(after, text.indexOf(old), now.length) : ""}${more}`, label: spot.show, note: `edit · ${hits > 1 ? `${hits} places` : "1 place"}`, files: true, edit: { full: spot.full, show: spot.show, rel: spot.rel, repo: spot.root, was: text, now: after } };
   }
 
   if (name === "delete_file") {
@@ -974,6 +1093,40 @@ export async function runTool(agent, name, input, ctx) {
     into(spot, (p) => (fs.lstatSync(p).isDirectory() ? fs.rmdirSync(p) : fs.unlinkSync(p)));
     done();
     return { output: `Deleted ${spot.show}.`, label: spot.show, files: true };
+  }
+
+  if (name === "move_file") {
+    const list = moves(agent, input);
+    const aimed = aim(agent, input.path);
+    const here = aimed.pre + path.dirname(aimed.rest);
+    const now = () => {
+      const left = filesIn(agent, here).slice(0, 60);
+      return left.length ? ` ${here === "." ? "Your top folder" : seek(agent, here).show} still has: ${left.join(", ")}.` : "";
+    };
+    if (!list.length) throw new Error(`No file fits ${input.path}.${now()}`);
+    for (const { from, to } of list) {
+      if (!from.inside || !to.inside) throw new Error("move_file only moves files in your own folder. Use run_command for anything else.");
+      const stat = fs.lstatSync(from.full, { throwIfNoEntry: false });
+      if (!stat) throw new Error(`There is no ${from.show}${fs.existsSync(to.full) ? `, because it's already at ${to.show}. Go on with the next one` : " in your folder"}.${now()}`);
+      if (!stat.isFile() || stat.size > MOVED) throw new Error(`${from.show} is ${stat.isFile() ? "too big for move_file" : "not a file, and move_file only moves files"}. Use run_command for it.`);
+      if (fs.existsSync(to.full)) throw new Error(`There already is a ${to.show}, so nothing was moved.`);
+      await gate(ctx, from, input.reason, "delete", "move this");
+      await gate(ctx, to, input.reason, "write", "move a file here");
+    }
+    const to = list.length === 1 ? list[0].to.show : path.dirname(list[0].to.show);
+    const label = `${list.length === 1 ? list[0].from.show : `${list.length} files`} to ${to}`;
+    const done = trackAll(agent, "move_file", label, list.flatMap((m) => [m.from, m.to]));
+    try {
+      for (const { from, to } of list) {
+        const { mode } = fs.lstatSync(from.full);
+        put(to, grab(from));
+        into(to, (p) => fs.chmodSync(p, mode));
+        into(from, (p) => fs.unlinkSync(p));
+      }
+    } finally {
+      done();
+    }
+    return { output: `Moved ${list.map((m) => m.from.show).join(", ")} to ${to}.${now()}`, label, files: true };
   }
 
   if (name === "computer") {

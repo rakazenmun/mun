@@ -1,4 +1,4 @@
-const acts = { list_files: "list this folder", read_file: "read this file", write_file: "write this file", edit_file: "edit this file", delete_file: "delete this" };
+const acts = { list_files: "list this folder", read_file: "read this file", write_file: "write this file", edit_file: "edit this file", delete_file: "delete this", move_file: "move this" };
 const answers = { once: "allowed once", always: "allowed always", deny: "denied" };
 const guided = { once: "allowed", deny: "not used", off: "turned off" };
 

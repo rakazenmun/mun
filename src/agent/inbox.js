@@ -96,6 +96,7 @@ function inboxText(r, ran) {
   r.worked = false;
   r.debating = !!end.debate;
   r.ask = end.all ? end.id : null;
+  r.asked = r.inbox.filter((m) => m.from === "user").map((m) => m.text).join("\n");
   r.said = r.inbox.some((m) => m.marks) ? "" : r.inbox.filter((m) => m.typed).map((m) => m.text).join("\n");
   r.hop = Math.max(...r.inbox.map((m) => m.hop), 0);
   r.inbox = [];

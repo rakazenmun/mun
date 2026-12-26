@@ -67,7 +67,7 @@ export function stopped(r, call, rule) {
   return { id: call.id, name: call.name, output: text, isError: true };
 }
 
-const doing = { run_command: "run a command", write_file: "write a file", edit_file: "edit a file", delete_file: "delete a file", computer: "type on its screen" };
+const doing = { run_command: "run a command", write_file: "write a file", edit_file: "edit a file", delete_file: "delete a file", move_file: "move a file", computer: "type on its screen" };
 
 export async function first(r, { name, input }, rule, ctx) {
   ctx.rule = rule.text;

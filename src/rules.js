@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import * as store from "./store.js";
 import { bus, send } from "./bus.js";
-import { resolve, seek, sent, SEARCH } from "./tools.js";
+import { moves, resolve, seek, spread, sent, SEARCH } from "./tools.js";
 import { roots, relOf } from "./roots.js";
 import { isUrl, link } from "./page/tool.js";
 import { spot as place } from "./page/gate.js";
@@ -16,7 +16,7 @@ const lead = {
 };
 const hows = ["never", "ask", "go"];
 const kinds = ["command", "path", "site"];
-const changes = ["write_file", "edit_file", "delete_file"];
+const changes = ["write_file", "edit_file", "delete_file", "move_file"];
 const files = ["list_files", "read_file", "search_files", ...changes];
 const MOST = 40;
 const LONG = 200;
@@ -197,9 +197,27 @@ const same = (host, target) => [host, host.replace(/:\d+$/, "")].some((h) => h =
 const targetOf = (r) => hostOf(`http://${r.target}`) || r.target;
 const strings = (v) => (typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(strings) : []);
 
-function uses(name, input) {
+function many(a, p) {
+  try {
+    return spread(a, p).map((s) => s.full);
+  } catch {
+    return [];
+  }
+}
+
+function moved(a, input) {
+  try {
+    return [input.path, input.to, ...moves(a, input).flatMap((m) => [m.from.full, m.to.full])].map((f) => f ?? ".");
+  } catch {
+    return [input.path, input.to].map((f) => f ?? ".");
+  }
+}
+
+function uses(a, name, input) {
   if (name === "run_command") return { text: [input.command] };
   if (name === "computer") return { text: [input.text] };
+  if (name === "move_file") return { files: moved(a, input) };
+  if (name === "edit_file") return { files: [input.path ?? ".", ...many(a, input.path)] };
   if (files.includes(name)) return { files: [input.path ?? "."] };
   if (name === "send_message") return { files: sent(input.files) };
   if (name === "fetch_url") return { hosts: [hostOf(input.url)] };
@@ -215,7 +233,7 @@ const own = new Set(["use_skill", "offer_rule", "show_plan", "make_agent", "reme
 function hits(a, r, name, input) {
   if (r.how === "ask" && files.includes(name) && !changes.includes(name)) return false;
   if (r.how === "ask" && r.kind === "path" && name === "view_page") return false;
-  const { text = [], files: list = [], hosts = [] } = uses(name, input || {});
+  const { text = [], files: list = [], hosts = [] } = uses(a, name, input || {});
   if (text.some((t) => t && (within(t, r.target) || (r.kind === "path" && within(t, relOf(a, r.target) || r.target))))) return true;
   if (r.kind === "path") return list.some((f) => touches(a, f, r.target));
   return r.kind === "site" && hosts.some((h) => same(h, targetOf(r)));

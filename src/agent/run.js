@@ -5,7 +5,7 @@ import * as broker from "../broker.js";
 import { roots, inRepo } from "../roots.js";
 import * as asks from "../asks.js";
 import { send, clean } from "../bus.js";
-import { hasLong, pack, runTool, tools } from "../tools.js";
+import { hasLong, pack, runTool, tools, trees, written } from "../tools.js";
 import * as rules from "../rules.js";
 import { provider } from "../providers/index.js";
 import * as plugins from "../plugins.js";
@@ -16,6 +16,7 @@ import { refused, oopsModel } from "../log.js";
 import { words } from "../hide.js";
 import { madeUp } from "../output.js";
 import * as slips from "../slips.js";
+import * as aid from "../small.js";
 import { safe, keep, past } from "./disk.js";
 import { setStatus, goOn, addEvent, payer, saveHistory, isLocal, updateEvent, log, pid, members, due, gone, runners, saveInbox, onWake } from "./runners.js";
 import { over, block, blank, sizes, helper, count, bill, turn } from "./spend.js";
@@ -126,8 +127,13 @@ async function wake(r) {
     send({ op: "delta", agentId: r.data.id, n: open.n, text, at: open.text.length - text.length });
   };
 
+  if (isLocal(r)) r.help ||= aid.kit();
+  const help = isLocal(r) && !api.loops ? r.help : null;
+  const lacks = (text, sent) => (help && r.owe?.to === "user" && !r.debating ? aid.more(help, text, { sent, plan: r.data.plan, read: (f) => (rules.shut(r.data)?.(f) ? "" : written(r.data, f)), wrong: (full) => slips.wrong(r.data, full), there: (f) => trees(r.data).some((x) => x === f || x.endsWith(`/${f}`)) }) : "");
+
   const ctx = {
     signal,
+    help,
     local: isLocal(r) && !r.long,
     get shut() {
       return rules.shut(r.data);
@@ -213,6 +219,7 @@ async function wake(r) {
         else if (cold(r, key) || pays(r.history, key, r.data.model)) shorten(r.history, r.history.length);
         await take(r, api, signal);
         saveHistory(r);
+        if (help) aid.begin(help, r.asked);
       }
       r.again = false;
       let told = false;
@@ -225,6 +232,8 @@ async function wake(r) {
       let misses = 0;
       let same = 0;
       let before = "";
+      let warm = false;
+      let force = false;
       let i = 0;
       for (; i < MAX_STEPS; i++) {
         await wait();
@@ -252,7 +261,7 @@ async function wake(r) {
           const model = cheap ? r.data.cheap : r.data.model;
           const main = cheap && r.data.model;
           try {
-            const res = await api.step({ agent: r.data, model, system: systemPrompt(r), history: r.history, tools: toolsFor(r), signal, on, think: cheap && r.data.think !== "off" ? "low" : r.data.think || "medium", cacheKey: cheap ? `${r.data.id}-cheap` : r.data.id });
+            const res = await api.step({ agent: r.data, model, system: systemPrompt(r), history: r.history, tools: toolsFor(r), signal, on, warm, force, think: cheap && r.data.think !== "off" ? "low" : r.data.think || "medium", cacheKey: cheap ? `${r.data.id}-cheap` : r.data.id });
             on("break");
             count(key, model, res.usage, r, main, "step", sent, out + JSON.stringify(res.calls || []).length);
             return res;
@@ -328,6 +337,7 @@ async function wake(r) {
           updateEvent(r, said);
           addEvent(r, { type: "note", text: "mun cut the end of this reply, because it had a line that looks like a message or test result from mun." });
         }
+        if (help && aid.echo(help, said?.text)) said = null;
         // a small model's cut off thoughts went out as its answer and ended the job
         if (!res.calls.length && res.stop === "length" && said?.text.trim() && !told && !res.reply && !r.debating && longer < 2) {
           longer++;
@@ -336,6 +346,13 @@ async function wake(r) {
           continue;
         }
         if (!res.calls.length) {
+          const todo = said?.text.trim() && !told && !res.reply && lacks(start + said.text);
+          if (todo) {
+            api.addUser(r.history, todo);
+            start = "";
+            force = help.act ? "act" : "any";
+            continue;
+          }
           if (since && r.owe?.to === "user") told = false;
           const to = r.owe && (!r.owe.small || r.worked) && who(r.owe.to, pid(r));
           if (said?.text.trim() && !told && !res.reply && to) {
@@ -352,7 +369,7 @@ async function wake(r) {
           } else if (!said?.text.trim() && !told && !res.reply && !r.debating) {
             if (!blank && !nudged) {
               blank = true;
-              api.addUser(r.history, "[mun] You ended your turn with no reply and no tool call. Answer now with send_message, or use a tool.");
+              api.addUser(r.history, res.lost ? "[mun] Your tool call was broken, so nothing happened. Send it again as valid JSON, with line breaks written as \\n and quotes as \\\"." : "[mun] You ended your turn with no reply and no tool call. Answer now with send_message, or use a tool.");
               continue;
             }
             const why = res.full ? " Its thinking filled the whole context window." : "";
@@ -362,6 +379,7 @@ async function wake(r) {
           break;
         }
         start = "";
+        force = false;
         waiting = res.calls;
         results = [];
         const shots = [];
@@ -394,8 +412,14 @@ async function wake(r) {
             }
           }
           if (call.name === "send_message") {
+            if (help && typeof call.input?.text === "string") call.input.text = aid.unfold(call.input.text);
             try {
               const to = String(call.input?.to ?? "").trim() || r.back;
+              const todo = who(to, pid(r)) === "user" && String(call.input?.text ?? "").trim() && lacks(call.input.text, true);
+              if (todo) {
+                results.push({ id: call.id, name: call.name, output: `Not sent yet. ${todo.replace("[mun] ", "")}` });
+                continue;
+              }
               const sent = ctx.message(to, call.input?.text, call.input?.files);
               const output = sent.text;
               const files = sent.files.map((f) => ({ id: f.id, name: f.name, type: f.type, size: f.size, image: f.image }));
@@ -446,15 +470,21 @@ async function wake(r) {
             const no = tool.status === "denied";
             Object.assign(tool, { status: no ? "denied" : "done", label: out.label ?? tool.label, note: out.note || "", output: no ? because(clean(out.output), tool.why) : clean(env.hide(out.output)) });
             results.push({ id: call.id, name: call.name, output: no ? denied(out.output, tool.why) : out.output });
+            if (help) {
+              aid.saw(help, call, out, no);
+              results.at(-1).output += aid.hint(help, call, out) + aid.tip(call, out, (f) => (ctx.shut?.(f) ? "" : written(r.data, f)));
+            }
             if (out.image) shots.push(out.image);
-            if (out.edit) edits.push({ ...out.edit, id: call.id, tool });
+            for (const e of out.edits || (out.edit ? [out.edit] : [])) edits.push({ ...e, id: call.id, tool });
             if (out.follow) loaded.push(out.follow);
             if (out.files) send({ op: "files", agentId: r.data.id });
           } catch (err) {
-            const text = signal.aborted ? "Stopped by the user." : clean(err.message);
+            const text = signal.aborted ? "Stopped by the user." : clean(env.hide(err.message));
             const no = tool.status === "denied" && !signal.aborted;
             Object.assign(tool, { status: tool.status === "denied" ? "denied" : "failed", output: no ? because(text, tool.why) : text });
             results.push({ id: call.id, name: call.name, output: no ? denied(text, tool.why) : text, isError: true });
+            if (help && no) aid.saw(help, call, {}, no);
+            if (help) help.turn.tripped = true;
           }
           updateEvent(r, tool);
           log(r, { kind: "tool", tool: call.name, target: tool.label, status: tool.status, output: tool.output || "" });
@@ -472,6 +502,9 @@ async function wake(r) {
         const step = JSON.stringify([res.calls.map((c) => [c.name, c.input]), results.map((x) => x.output)]);
         same = step === before ? same + 1 : 1;
         before = step;
+        if (help && aid.stuck(help, res.calls, results) > 1) same = Math.max(same, ...help.turn.steps.values());
+        warm = !!help && same > 1;
+        if (warm) results.at(-1).output += "\n\nYou already did this and got the same answer. Do something else.";
         if (r.tested && same === 3) results.at(-1).output += "\n\nYou did this 3 times and got the same answer. Do something else, or say what's stopping you and finish your turn.";
         let size = 0;
         for (const x of results) if ((size += String(x.output).length) > MOST_AT_ONCE) x.output = trim(x.output);
@@ -483,7 +516,7 @@ async function wake(r) {
           addEvent(r, { type: "error", text: `${r.data.name} failed to send a message twice in a row, so it stopped. Try again or pick a stronger model.` });
           break;
         }
-        if (r.tested && same >= MAX_SAME) {
+        if ((r.tested || help) && same >= MAX_SAME) {
           addEvent(r, { type: "note", text: `${r.data.name} did the same thing ${MAX_SAME} times in a row, so its turn ended.` });
           break;
         }

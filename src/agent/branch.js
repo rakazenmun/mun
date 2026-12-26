@@ -14,7 +14,7 @@ import { closeFor } from "../providers/apps/session.js";
 import { start } from "./setup.js";
 import { forget } from "../env.js";
 
-export const saves = new Map([["write_file", "write"], ["edit_file", "edit"], ["delete_file", "delete"], ["run_command", "run:"]]);
+export const saves = new Map([["write_file", "write"], ["edit_file", "edit"], ["delete_file", "delete"], ["move_file", "move"], ["run_command", "run:"]]);
 
 // the history of a repo doesn't need its own name
 const own = ({ spot }, message) => (spot ? message.replace(new RegExp(`^(\\S+ )${spot.replaceAll(".", "\\.")}: ?`), "$1") : message);

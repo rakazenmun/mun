@@ -120,12 +120,16 @@ function peek(full) {
   } catch {}
 }
 
-export function track(agent, tool, label, full, show) {
-  const before = look(full, agent.id);
-  const stat = fs.lstatSync(full, { throwIfNoEntry: false });
+export const track = (agent, tool, label, full, show) => trackAll(agent, tool, label, [{ full, show }]);
+
+export function trackAll(agent, tool, label, spots) {
+  const was = spots.map(({ full, show }) => ({ full, show, before: look(full, agent.id), stat: fs.lstatSync(full, { throwIfNoEntry: false }) }));
   return () => {
-    const after = look(full, agent.id);
-    add(agent.id, { tool, label, files: before === after ? [] : [{ path: full, show, before, after, ...modeOf(stat, after) }] });
+    const files = was.map(({ full, show, before, stat }) => {
+      const after = look(full, agent.id);
+      return { path: full, show, before, after, ...modeOf(stat, after) };
+    });
+    add(agent.id, { tool, label, files: files.filter((f) => f.before !== f.after) });
   };
 }
 
