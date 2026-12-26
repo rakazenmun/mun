@@ -154,10 +154,11 @@ test("no key: the demo team downloads and answers", async () => {
   await it.page.locator("#demo .demo-wait").waitFor();
   await until(() => mock.queue.release);
   await look("02-demo-wait");
-  mock.queue.ollama.push([{ thinking: "A page with a counter." }, { tool: "write_file", input: { path: "hello.py", content: "from datetime import date\nprint(date.today())\n" } }], [{ tool: "send_message", input: { to: "user", text: "Here's hello.py." } }], [{ text: "ok" }], [{ text: "ok" }], [{ text: "ok" }]);
+  mock.queue.ollama.push([{ thinking: "A page with a counter." }, { tool: "write_file", input: { path: "hello.py", content: "from datetime import date\nprint(date.today())\n" } }], [{ tool: "run_command", input: { command: "python3 hello.py", reason: "See the date" } }], [{ tool: "send_message", input: { to: "user", text: "Here's hello.py." } }], [{ text: "ok" }], [{ text: "ok" }], [{ text: "ok" }]);
   mock.queue.release();
   await it.page.locator("#demo .demo-wait").waitFor({ state: "detached" });
   await it.page.locator('form[data-form="post"] .send').click();
+  await answer("deny", "wants to run a command");
   await it.page.locator("#room .msg", { hasText: "Here's hello.py." }).waitFor();
   await it.page.locator("#busy").waitFor({ state: "hidden" });
   await look("03-demo-done");
@@ -363,7 +364,7 @@ test("Claude Code, Codex, OpenRouter, LM Studio and a custom address all answer"
   apps.set("claude", [[{ think: "A quick look first." }, { tool: "list_files", input: {} }], [{ tool: "write_file", input: { path: "hello.md", content: "# Hi\n" } }], [{ text: "Claude Code wrote hello.md." }]]);
   apps.set("codex", [[{ tool: "write_file", input: { path: "hello.md", content: "# Hi\n" } }], [{ text: "Codex wrote hello.md." }]]);
   chats.scripts["Open Router"] = [[{ tool: "write_file", input: { path: "hello.md", content: "# Hi\n" } }], [{ text: "OpenRouter wrote hello.md." }]];
-  chats.scripts.Studio = [[{ think: "They said hi." }, { text: "LM Studio says hi." }]];
+  chats.scripts.Studio = [[{ think: "They said hi." }, { tool: "write_file", input: { path: "hello.md", content: "# Hi\n" } }], [{ text: "LM Studio says hi." }]];
   chats.scripts[desk] = [[{ text: "The desk says hi." }]];
   for (const [name, key, model, said] of [
     ["Claude", { value: "claudecode" }, "default", "Claude Code wrote"],
