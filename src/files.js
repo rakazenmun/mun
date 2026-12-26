@@ -301,6 +301,14 @@ export function read(file, fallback) {
   }
 }
 
+const bare = (file) => {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch {
+    return "";
+  }
+};
+
 const met = new Set();
 
 // a key taken out by an older mun must leave the copy too
@@ -310,6 +318,6 @@ export function kept(file, fallback) {
   met.add(file);
   const now = text(file);
   if (now === null) unspare(file);
-  else if (second(file, fallback)?.data !== now) spare(file, now);
+  else if (bare(spareOf(file)) !== now) spare(file, now);
   return x;
 }
