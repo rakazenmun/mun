@@ -84,7 +84,7 @@ export async function loadMemory() {
   box.innerHTML = `<div class="grow"><div class="meter ${used > m.cap ? "over" : ""}"><span style="width:${Math.min(100, (used / m.cap) * 100)}%"></span></div><div class="muted">${gbs(used)} of ${gbs(m.cap)} · mun ${gbs(m.mun)}${m.vm ? ` · Linux VM ${gbs(m.vm)}` : ""}${m.boxes.length ? ` · ${m.boxes.length} box${m.boxes.length === 1 ? "" : "es"} ${gbs(boxes)}` : ""}${m.models.map((x) => ` · ${esc(x.name)} ${gbs(x.size)}`).join("")}</div></div>`;
 }
 
-setInterval(() => app.view === "settings" && loadMemory().catch(() => {}), 5000);
+setInterval(() => app.view === "settings" && !document.hidden && loadMemory().catch(() => {}), 5000);
 
 // mcp
 export function mcpHtml() {

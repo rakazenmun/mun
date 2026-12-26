@@ -22,7 +22,7 @@ import { agentsPage } from "./pages/agents.js";
 import { shelfPage, loadShelf } from "./pages/plugins.js";
 import { settingsPage, routerModels, loadMemory } from "./pages/settings.js";
 import { routerPage, loadRoutes } from "./pages/router.js";
-import { dashPage, paintDash } from "./pages/dashboard.js";
+import { dashPage, paintDash, countBoxes } from "./pages/dashboard.js";
 import { boxLogPage, loadBoxLog } from "./pages/boxlog.js";
 import { side } from "./side.js";
 
@@ -72,6 +72,7 @@ function render() {
   } else if (hash === "dashboard") {
     main.innerHTML = dashPage();
     paintDash();
+    countBoxes();
   } else if (hash === "tasks") main.innerHTML = tasksPage();
   else if (hash === "rules") {
     main.innerHTML = rulesPage();

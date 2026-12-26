@@ -17,7 +17,8 @@ const state = { status: "off", error: "", pct: null, used: 0, vm: 0, boxes: [], 
 const ups = new Map();
 let starting = null;
 let stopper = null;
-let ticker = null;
+let measured = 0;
+let measuring = null;
 let step = "";
 let rootless = false;
 
@@ -261,7 +262,7 @@ export function ready() {
       await must(["pull", image()], { timeout: 900000, signal: guard() });
     }
     set({ status: "ready", error: "", pct: null });
-    watch();
+    measure();
   })()
     .catch((err) => {
       const why = stopper?.signal.aborted ? "You cancelled the box setup." : err.name === "TimeoutError" || err.message === "stopped" ? `Boxes aren't ready. ${step} took over 30 minutes, so mun stopped it.` : fix(err.message) ? `Boxes aren't ready. ${fix(err.message)}` : `Boxes aren't ready. mun couldn't finish ${step}: ${err.message}`;
@@ -296,6 +297,7 @@ async function build() {
 }
 
 const locked = new Map();
+const ran = new Set();
 const spot = (p) => fs.lstatSync(p, { throwIfNoEntry: false });
 
 function locks(folder) {
@@ -367,7 +369,9 @@ async function start(agent) {
   }
   else if (!/running|up/i.test(mine[1] || "")) await must(["start", want]);
   else if (git && old?.setup !== locked.get(agent.id).setup) await must(["restart", "-t", "0", want]);
+  ran.add(want);
   const fresh = !/running|up/i.test(mine?.[1] || "");
+  if (fresh) measured = 0;
   if (agent.screen && (fresh || !["live", "error"].includes(state.screens[agent.id]?.stage))) stage(agent.id, "ready");
   return want;
 }
@@ -392,7 +396,6 @@ export async function run(agent, command, { signal, timeout = 120000 } = {}) {
   } finally {
     mark(n, -1);
   }
-  measure();
   return `${res.stopped ? "stopped" : res.late ? `stopped after ${timeout / 1000} seconds` : `exit code ${res.code}`}\n${res.both}`;
 }
 
@@ -446,8 +449,14 @@ async function vm() {
   return 0;
 }
 
-export async function measure() {
+export const measure = () => (measuring ||= count().finally(() => (measuring = null)));
+
+// it starts three programs, so it only runs when someone needs the number
+export const remeasure = () => measuring || (Date.now() - measured > 9000 && measure());
+
+async function count() {
   if (state.status !== "ready") return;
+  measured = Date.now();
   const res = await sh(["stats", "--no-stream", "--format", "{{.ID}}\t{{.MemUsage}}"], { timeout: 20000, quiet: true });
   const ps = await sh(["ps", "--format", "{{.ID}}\t{{.Names}}"], { timeout: 20000, quiet: true });
   const names = ps.out.split("\n").map((l) => l.trim().split("\t")).filter((r) => r[1]?.startsWith("mun-"));
@@ -457,13 +466,6 @@ export async function measure() {
   });
   const v = await vm().catch(() => 0);
   set({ boxes, used: boxes.reduce((t, b) => t + b.size, 0), vm: v });
-}
-
-function watch() {
-  if (ticker) return;
-  ticker = setInterval(() => measure().catch(() => {}), 10000);
-  ticker.unref();
-  measure().catch(() => {});
 }
 
 export function boot() {
@@ -482,7 +484,7 @@ export function shutdown() {
   if (state.status !== "ready" || !cmd) return;
   const go = (bin, args) => spawn(bin, args, { detached: true, stdio: "ignore", windowsHide: true }).unref();
   if (process.platform === "darwin" && !process.env.MUN_BOX_ENGINE) return go(limactl(), ["stop", "mun"]);
-  for (const b of state.boxes) go(cmd[0], [...cmd.slice(1), "stop", "-t", "0", b.name]);
+  for (const n of new Set([...state.boxes.map((b) => b.name), ...ran])) go(cmd[0], [...cmd.slice(1), "stop", "-t", "0", n]);
 }
 
 process.on("exit", shutdown);
@@ -560,7 +562,7 @@ export const grab = (tag, display = ":1") => ["ffmpeg", "-loglevel", "error", "-
 
 export async function watchScreen(agent, res) {
   let s = streams.get(agent.id);
-  if (!s) {
+  if (!s || s.quit) {
     const n = name(agent);
     const was = state.screens[agent.id]?.stage;
     const live = state.status === "ready" && (await rows(agent).catch((err) => {
@@ -603,6 +605,7 @@ export async function watchScreen(agent, res) {
     child.on("close", (code, sig) => {
       note("stream", `Stream ended: exit ${code ?? sig}${s.seen ? "" : ", no picture"}${s.late ? ", stopped after 20 seconds" : ""}${s.quit ? ", nobody watching" : ""}`, s.err);
       clearTimeout(late);
+      if (streams.get(agent.id) !== s) return;
       streams.delete(agent.id);
       const why = tidy(s.err);
       if (s.seen || s.quit) stage(agent.id, "ready");

@@ -1,5 +1,5 @@
 import { askLine } from "../asks.js";
-import { projectName, here, app, agentById, token } from "../state.js";
+import { projectName, here, app, agentById, token, api } from "../state.js";
 import { esc, aria, plain, doing, total, kilo, gbs, spentLine, pill, $ } from "../text.js";
 import { main } from "../draw.js";
 import { shown, screenState, paintScreen } from "../screen.js";
@@ -82,6 +82,10 @@ function dashScreens() {
   }
   paintScreen();
 }
+
+export const countBoxes = () => app.view === "dashboard" && app.settings.boxes && !document.hidden && api("POST", "/api/box/look").catch(() => {});
+setInterval(countBoxes, 10000);
+document.addEventListener("visibilitychange", countBoxes);
 
 export function paintDash() {
   if (app.view !== "dashboard") return;

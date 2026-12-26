@@ -195,6 +195,7 @@ export function start({ port = 4747, quiet = false } = {}) {
     ["DELETE", /^\/api\/mcp\/(\w+)$/, (b, id) => ({ servers: mcp.remove(id) })],
     ["POST", /^\/api\/mcp\/(\w+)\/retry$/, async (b, id) => ({ servers: await mcp.retry(id) })],
     ["POST", /^\/api\/box\/cancel$/, () => (box.cancel(), box.info())],
+    ["POST", /^\/api\/box\/look$/, async () => (await box.remeasure(), {})],
     ["GET", /^\/api\/box\/log$/, () => ({ log: box.history() })],
     ["POST", /^\/api\/box$/, () => {
       box.ready().catch(() => {});
@@ -219,6 +220,7 @@ export function start({ port = 4747, quiet = false } = {}) {
     ["GET", /^\/api\/memory$/, async () => {
       const list = [];
       for (const k of store.listKeys().filter((k) => k.provider === "ollama")) list.push(...((await provider(store.getKey(k.id)).memory().catch(() => null))?.models || []));
+      await box.remeasure();
       const b = box.info();
       return { mun: process.memoryUsage().rss, models: list, vm: b.vm, boxes: b.boxes, cap: (store.settings().cap || 10) * 1e9 };
     }],

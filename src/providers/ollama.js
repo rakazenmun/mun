@@ -265,6 +265,7 @@ export function ollama(secret, baseURL) {
     const size = sizes.get(base + model);
     if (!size) return ctx;
     const kv = (await info(model)).kv;
+    await box.remeasure();
     let now = (await loaded()).filter((m) => m.name !== model);
     const total = () => now.reduce((t, m) => t + m.size, 0) + process.memoryUsage().rss + box.used();
     const pin = (m) => (pinned.get(base)?.has(m.name) ? 1 : 0);
@@ -541,6 +542,7 @@ export function ollama(secret, baseURL) {
   }
 
   async function trim() {
+    await box.remeasure();
     const list = (await loaded()).sort((a, b) => b.size - a.size);
     let used = list.reduce((t, m) => t + m.size, 0) + process.memoryUsage().rss + box.used();
     for (const m of list) {
