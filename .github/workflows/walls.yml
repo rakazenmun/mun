@@ -1,46 +1,41 @@
 name: walls
 
 on:
+  push:
+    branches: ["**"]
+    paths: ["src/wall/**", "src/tools.js", "src/caches.js", "test/walls.test.js", ".github/workflows/walls.yml"]
   workflow_dispatch:
     inputs:
-      patch:
-        description: Changes to try on top of main, as base64 of a brotli git diff.
-        required: false
-      run:
-        description: What to run.
-        default: node --test test/walls.test.js
-      os:
-        description: Which machines.
-        default: '["ubuntu-latest", "macos-latest", "windows-latest"]'
+      day:
+        description: Compare everyday tools with the walls on and off too.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+
+concurrency:
+  group: walls-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   walls:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.os) }}
+        os: [ubuntu-latest, ubuntu-24.04, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
-    defaults:
-      run:
-        shell: bash
-    env:
-      RUN: ${{ inputs.run }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - run: git config --global core.autocrlf false && git rm -rqf --cached . && git reset -q --hard
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - if: inputs.patch != ''
-        run: node -e 'process.stdout.write(zlib.brotliDecompressSync(Buffer.from(JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH)).inputs.patch, "base64")))' | git apply --whitespace=nowarn
       - run: npm ci --ignore-scripts
       - if: runner.os == 'Linux'
         run: sudo apt-get install -y bubblewrap
-      - run: eval "$RUN"
+      - run: git config --global user.name ci && git config --global user.email ci@localhost
+      - run: node --test --test-force-exit test/walls.test.js
+      - if: inputs.day
+        run: node test/walls/day.mjs
