@@ -13,15 +13,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  look:
+  safari:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
-        what: [next]
-        part: [phone, wide]
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -29,22 +27,8 @@ jobs:
           node-version: 22
       - run: |
           mkdir -p /tmp/t && cp .github/site/*.mjs /tmp/t/
-          if [ ${{ matrix.what }} = next ]; then git apply .github/site/next.patch; fi
-          cd /tmp/t && npm init -y >/dev/null && npm i --silent playwright axe-core
-          npx playwright install --with-deps ${{ matrix.browser }} >/dev/null 2>&1
-      - run: node /tmp/t/look.mjs ${{ matrix.browser }} ${{ matrix.part }} "$PWD"
-  speed:
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-      - run: |
-          mkdir -p /tmp/t && cp .github/site/*.mjs /tmp/t/
-          cp -r . /tmp/old
-          if [ -f .github/site/next.patch ]; then git apply .github/site/next.patch; fi
-          cd /tmp/t && npm init -y >/dev/null && npm i --silent playwright axe-core
-          npx playwright install --with-deps chromium >/dev/null 2>&1
-      - run: node /tmp/t/speed.mjs /tmp/old "$PWD"
+          cp -R . /tmp/old
+          git apply .github/site/next.patch
+          cd /tmp/t && npm init -y >/dev/null && npm i --silent playwright
+          npx playwright install --with-deps webkit >/dev/null 2>&1
+      - run: node /tmp/t/safari.mjs /tmp/old "$PWD"
