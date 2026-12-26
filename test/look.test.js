@@ -7,7 +7,7 @@ import path from "node:path";
 const user = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-look-")));
 process.env.HOME = process.env.USERPROFILE = user;
 process.env.MUN_HOME = path.join(user, ".mun");
-const { peek } = await import("../src/tools.js");
+const { glance, seek } = await import("../src/tools.js");
 const broker = await import("../src/broker.js");
 const work = path.join(process.env.MUN_HOME, "sandboxes", "ada");
 fs.mkdirSync(work, { recursive: true });
@@ -44,4 +44,15 @@ test("a file in the folder can be looked at and nothing outside it", () => {
   if (process.platform === "win32") return;
   fs.symlinkSync(path.join(user, "secret.txt"), path.join(work, "link.txt"));
   assert.throws(() => glance(ada, "link.txt"), /outside the folder/);
+});
+
+test("Documents means the person's own folder when the agent has none", () => {
+  const docs = path.join(user, "Documents");
+  fs.mkdirSync(docs, { recursive: true });
+  const mine = path.join(docs, "lasagna.txt");
+  for (const p of ["Documents/lasagna.txt", "./documents/lasagna.txt", "../Documents/lasagna.txt", path.join(process.env.MUN_HOME, "Documents", "lasagna.txt")]) assert.deepEqual([seek(ada, p).full, seek(ada, p).inside], [mine, false], p);
+  assert.equal(seek(ada, "Pictures/a.png").inside, true);
+  assert.equal(seek(ada, "notes/lasagna.txt").inside, true);
+  fs.mkdirSync(path.join(work, "Documents"));
+  assert.equal(seek(ada, "Documents/lasagna.txt").inside, true);
 });

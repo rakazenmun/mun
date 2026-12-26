@@ -217,9 +217,26 @@ function meant(all, from, p, alone) {
   if (at && !fs.existsSync(path.join(from.folder, lead))) return { at, pre: `${at.name}:`, rest: `./${rest}` };
 }
 
+const theirs = /^(desktop|documents|downloads|pictures|music|movies|videos)$/i;
+
+// people say Documents and mean their own, and the agent looked for one in its folder or right beside it
+function homeward(folder, full) {
+  const user = real(os.homedir());
+  const base = real(folder);
+  for (const from of [base, path.dirname(base), real(home)]) {
+    if (!within(from, full)) continue;
+    const [first, ...rest] = path.relative(from, full).split(path.sep);
+    if (!theirs.test(first) || fs.existsSync(path.join(from, first))) continue;
+    const at = fs.readdirSync(user).find((n) => n.toLowerCase() === first.toLowerCase());
+    if (at) return path.join(user, at, ...rest);
+  }
+}
+
 export function seek(a, p) {
-  const { at, rest } = aim(a, p);
-  const first = resolve(at.folder, rest);
+  const { at, pre, rest } = aim(a, p);
+  const near = resolve(at.folder, rest);
+  const own = !pre && homeward(at.folder, near.full);
+  const first = own ? resolve(at.folder, own) : near;
   const root = first.inside ? at : roots(a).find((r) => r !== at && resolve(r.folder, first.full).inside);
   if (!root) return { ...first, root: at };
   const spot = root === at ? first : resolve(root.folder, first.full);
