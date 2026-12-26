@@ -10,7 +10,7 @@ import { launch } from "./launch.js";
 const axe = fs.readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-apps-"));
 const shots = process.env.MUN_E2E_SHOTS;
-const fake = fakeApps();
+const fake = fakeApps(["claude", "codex", "copilot", "opencode", "pi"]);
 const errors = [];
 let app;
 let page;
@@ -51,20 +51,25 @@ test.after(async () => {
 test("a person with Claude Code signed in can start with it right away", async () => {
   const quick = page.locator('form.quick[data-form="try"]');
   await quick.locator('option[value="claudecode"]').waitFor({ state: "attached" });
-  assert.equal(await quick.locator("option").count(), 2);
+  assert.equal(await quick.locator("option").count(), 5);
   await snap("1-first-run");
   await audit("first run");
 });
 
-test("API Keys lists both apps and says when one isn't ready", async () => {
+test("API Keys lists every app and says when one isn't ready", async () => {
   await go("#/keys");
   const row = (name) => page.locator(".list .row", { hasText: name });
   await row("Claude Code").getByText("Ready. Uses its own sign-in and plan.").waitFor();
+  await row("GitHub Copilot").getByText("Ready. Uses its own sign-in and plan.").waitFor();
+  for (const name of ["OpenCode", "Pi"]) await page.locator(".list .row", { has: page.locator("b", { hasText: new RegExp(`^${name}$`) }) }).getByText("Ready. Uses the accounts and keys you set up in it.").waitFor();
   await snap("2-keys");
   await audit("keys");
   fake.set("codex", [], { account: { account: null } });
   await page.locator('main [data-act="check-apps"]').click();
   await row("Codex").getByText("Codex isn't signed in.").waitFor();
+  for (const id of ["copilot", "opencode", "pi"]) fake.set(id, [], { auth: false });
+  await page.locator('main [data-act="check-apps"]').click();
+  for (const text of ["Run copilot login in a terminal, sign in there, then", "Run opencode auth login in a terminal, sign in there, then", "Run pi in a terminal, sign in there with /login, then"]) await page.getByText(text).waitFor();
   await snap("3-signed-out");
 });
 
