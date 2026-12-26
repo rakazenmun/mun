@@ -425,3 +425,15 @@ test("a race finds the setup command however the folder is typed", async (t) => 
   assert.equal((await ready.look({ folder: repo, race: true })).setup, "npm ci");
   assert.equal((await ready.look({ folder: loud, race: true })).setup, "npm ci");
 });
+
+test("a saved setup command is found however the folder is written", async () => {
+  const repo = repoOf({}, {});
+  const link = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mun-link-")), "repo");
+  fs.symlinkSync(repo, link, "junction");
+  const ways = [repo, link, path.join(repo, "."), ...(process.platform === "linux" ? [] : [repo.toUpperCase()])];
+  for (const way of ways) {
+    await ready.set(way, { setup: `echo ${ways.indexOf(way)}` });
+    for (const other of ways) assert.equal(ready.get(other).setup, `echo ${ways.indexOf(way)}`, `${way} ${other}`);
+  }
+  assert.equal(Object.keys(JSON.parse(fs.readFileSync(path.join(home, "ready.json"), "utf8"))).filter((f) => path.basename(f).toLowerCase() === path.basename(repo).toLowerCase()).length, 1);
+});

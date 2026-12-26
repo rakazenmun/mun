@@ -81,6 +81,16 @@ export function within(base, p) {
   return rel === "" || (rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel));
 }
 
+export function native(p) {
+  try {
+    return fs.realpathSync.native(p);
+  } catch {
+    return path.resolve(p);
+  }
+}
+
+export const sameDir = (a, b) => a === b || native(a) === native(b);
+
 const mark = (p) => {
   const s = fs.statSync(p, { bigint: true, throwIfNoEntry: false });
   return s && `${s.dev} ${s.ino}`;

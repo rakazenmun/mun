@@ -12,7 +12,7 @@ import { diff } from "./diff.js";
 import { items } from "./into.js";
 import { named, quote } from "./trigger.js";
 import { resolve, grab, real } from "./tools.js";
-import { cut, gone, hides, native, place, slash, splitter, steps, tidy, wrote } from "./guide.js";
+import { cut, gone, hides, place, slash, splitter, steps, tidy, wrote } from "./guide.js";
 import { eachRepo, roots } from "./roots.js";
 
 export const MOST = 40000;
@@ -128,7 +128,7 @@ function yours(shut) {
   const top = os.homedir();
   const claude = process.env.CLAUDE_CONFIG_DIR || path.join(top, ".claude");
   const codex = process.env.CODEX_HOME || path.join(top, ".codex");
-  const at = native(top);
+  const at = store.native(top);
   const tell = (p) => (store.within(top, p) ? `~/${slash(path.relative(top, p))}` : p);
   const safe = (p) => {
     try {
@@ -261,7 +261,7 @@ export function forget(at, paths, part) {
   save();
 }
 
-const mine = (at) => at === native(os.homedir());
+const mine = (at) => at === store.native(os.homedir());
 
 export function view() {
   return state.filter((p) => p.off || p.files.length).map((p) => {

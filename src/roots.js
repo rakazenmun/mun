@@ -54,27 +54,20 @@ export function setGit(a, name, git) {
 }
 
 // pick
-export const native = (p) => {
-  try {
-    return fs.realpathSync.native(p);
-  } catch {
-    return p;
-  }
-};
 const over = (a, b) => store.under(a, b) || store.under(b, a);
 
 export function wanted(folder) {
   const full = String(folder || "").trim().replace(/^~(?=$|[\\/])/, os.homedir());
   if (!path.isAbsolute(full)) throw new Error("Pick a full folder path, like ~/work or /Users/you/work.");
   if (!fs.statSync(full, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`There's no folder at ${full}.`);
-  return native(full);
+  return store.native(full);
 }
 
 export function clash(a, full, others) {
-  if (path.dirname(full) === full || store.under(full, native(os.homedir()))) throw new Error(`${full} is too much for one agent. Pick a folder inside it.`);
-  if (over(native(store.home), full)) throw new Error("mun keeps its own files in there. Pick another folder.");
-  const hit = roots(a).slice(others ? 1 : 0).find((r) => [r.folder, r.git?.repo].some((f) => f && over(native(f), full)));
+  if (path.dirname(full) === full || store.under(full, store.native(os.homedir()))) throw new Error(`${full} is too much for one agent. Pick a folder inside it.`);
+  if (over(store.native(store.home), full)) throw new Error("mun keeps its own files in there. Pick another folder.");
+  const hit = roots(a).slice(others ? 1 : 0).find((r) => [r.folder, r.git?.repo].some((f) => f && over(store.native(f), full)));
   if (!hit) return;
   const at = hit.git?.repo || hit.folder;
-  throw new Error(native(at) === full ? `${a.name} already works in ${full}.` : `${full} and ${at} overlap. Pick folders that don't sit inside each other.`);
+  throw new Error(store.native(at) === full ? `${a.name} already works in ${full}.` : `${full} and ${at} overlap. Pick folders that don't sit inside each other.`);
 }

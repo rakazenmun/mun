@@ -11,7 +11,7 @@ import { runs } from "./checks.js";
 import { list, copy, gitty } from "./copies.js";
 import { straight } from "./undo.js";
 import { hidden } from "./shown.js";
-import { eachRepo, native, roots, showOf } from "./roots.js";
+import { eachRepo, roots, showOf } from "./roots.js";
 import * as box from "./box.js";
 import * as wall from "./wall/wall.js";
 import { login, user } from "./wall/places.js";
@@ -22,7 +22,7 @@ const HUGE = 200e6;
 const SHOW = 40;
 const saved = store.load("ready.json", {});
 
-export const get = (top) => ({ files: [], setup: "", ...saved[top] });
+export const get = (top) => ({ files: [], setup: "", ...saved[store.native(top)] });
 
 export async function set(top, { files, setup }) {
   const now = get(top);
@@ -32,7 +32,7 @@ export async function set(top, { files, setup }) {
     if (now.setup.length > 1000) throw new Error("Keep the setup command under 1,000 characters.");
     now.ok = now.setup ? [await print(top, now.setup)] : [];
   }
-  saved[top] = now;
+  saved[store.native(top)] = now;
   store.save("ready.json", saved);
   return now;
 }
@@ -59,7 +59,7 @@ export async function allow(top, folder, command) {
   const ok = await print(folder, command);
   const now = get(top);
   now.ok = [...(now.ok || []), ok].slice(-10);
-  saved[top] = now;
+  saved[store.native(top)] = now;
   store.save("ready.json", saved);
 }
 
@@ -160,11 +160,11 @@ export async function look({ folder, name, branch, race, setup }) {
 
 // a race can start from a repo, an agent's own copy of one, or any folder
 export async function place(folder) {
-  const dir = fs.realpathSync.native(folder);
-  const own = store.listAgents().flatMap(eachRepo).find((a) => a.git && native(a.folder) === dir);
+  const dir = store.native(folder);
+  const own = store.listAgents().flatMap(eachRepo).find((a) => a.git && store.sameDir(a.folder, dir));
   if (own) return own.git.repo;
   const top = await git.find(dir).catch(() => dir);
-  return native(top) === dir ? top : dir;
+  return store.sameDir(top, dir) ? top : dir;
 }
 
 // bring

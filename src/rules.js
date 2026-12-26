@@ -189,7 +189,7 @@ function touches(a, file, target) {
 
 // a rule about a file in the user's repo holds for the agent's own copy of it
 function copies(a, full) {
-  const from = [...(a.off ? [[a.off[0], a.folder]] : []), ...roots(a).filter((r) => r.git && r.git.repo !== full).map((r) => [r.git.repo, r.folder])];
+  const from = [...(a.off ? [[a.off[0], a.folder]] : []), ...roots(a).filter((r) => r.git && !store.sameDir(r.git.repo, full)).map((r) => [r.git.repo, r.folder])];
   return from.filter(([home]) => store.within(home, full)).map(([home, folder]) => path.join(fs.realpathSync(folder), path.relative(home, full)));
 }
 

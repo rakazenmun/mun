@@ -78,7 +78,7 @@ function pick(folder) {
   if (!fs.statSync(full, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`There's no folder at ${full}.`);
   const dir = fs.realpathSync(full);
   const home = fs.realpathSync(store.home);
-  const ours = store.within(home, dir) && !store.listAgents().some((a) => !a.race && roots(a).some((f) => f.folder === dir));
+  const ours = store.within(home, dir) && !store.listAgents().some((a) => !a.race && roots(a).some((f) => store.sameDir(f.folder, dir)));
   if (ours || store.within(dir, home)) throw new Error("mun keeps its own files in there. Pick another folder.");
   return dir;
 }
@@ -220,7 +220,7 @@ function settle(r, l, a) {
   else Object.assign(l, { state: "done", why: "" });
 }
 
-const ownerOf = (r) => store.listAgents().flatMap(eachRepo).find((a) => a.git && a.folder === r.folder);
+const ownerOf = (r) => store.listAgents().flatMap(eachRepo).find((a) => a.git && store.sameDir(a.folder, r.folder));
 const kits = (r, l) => path.join(root, r.id, `${l.dir}-packs.json`);
 const packs = async (r, l) => (await scan(spot(r, l), r.test, {})).packs;
 const report = (r, l) => path.join(root, r.id, `${l.dir}.txt`);
@@ -494,7 +494,7 @@ export async function keep(id, n) {
     l.files = files.slice(0, SHOW).map((t) => got.files.find((f) => f.path === t.show));
     if (todo.length) {
       await snap(r, `race: ${first}`);
-      for (const a of store.listAgents()) if (roots(a).some((f) => f.folder === r.folder)) send({ op: "files", agentId: a.id });
+      for (const a of store.listAgents()) if (roots(a).some((f) => store.sameDir(f.folder, r.folder))) send({ op: "files", agentId: a.id });
     }
   } catch (err) {
     r.status = "open";

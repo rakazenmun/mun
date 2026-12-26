@@ -212,15 +212,20 @@ test("the branch of an agent in git gets a commit when you keep a copy", async (
   await api("DELETE", `/api/agents/${g.id}`);
 });
 
-test("undoing another agent's copy takes it off the branch too", async () => {
-  const repo = folder("lent", { "a.txt": "a\n" });
+for (const loud of [false, true]) test(`undoing another agent's copy takes it off the branch too${loud ? ", with its folder in capitals" : ""}`, async (t) => {
+  const repo = folder(loud ? "loud" : "lent", { "a.txt": "a\n" });
   git(repo, "init", "-q", "-b", "main");
   git(repo, "add", "-A");
   git(repo, "commit", "-qm", "first");
   const g = await api("POST", "/api/agents", { keyId: ada.keyId, name: "Lou", model: "claude-test", repo });
+  const typed = loud ? path.join(path.dirname(g.folder), path.basename(g.folder).toUpperCase()) : g.folder;
+  if (!fs.existsSync(typed)) {
+    await api("DELETE", `/api/agents/${g.id}`);
+    return t.skip("letter case matters here");
+  }
   mock.queue.by.Ada = [write("g.txt", "g\n"), say("ok")];
   mock.queue.by.Bo = [say("ok")];
-  const made = await api("POST", "/api/races", { job: "Add g.txt", ids: [ada.id, bo.id], folder: g.folder });
+  const made = await api("POST", "/api/races", { job: "Add g.txt", ids: [ada.id, bo.id], folder: typed });
   await over(made.id);
   await files(made.id, 0, 1);
   await api("POST", `/api/races/${made.id}/0/keep`);

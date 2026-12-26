@@ -25,14 +25,6 @@ export const slash = (p) => p.split(path.sep).join("/");
 export const steps = (dir) => dir.split("/").filter(Boolean).map((_, i, all) => all.slice(0, i + 1).join("/"));
 
 // place
-export function native(p) {
-  try {
-    return fs.realpathSync.native(p);
-  } catch {
-    return path.resolve(p);
-  }
-}
-
 function top(dir) {
   if (store.under(store.home, dir)) return dir;
   for (let at = dir; path.dirname(at) !== at; at = path.dirname(at)) if (fs.existsSync(path.join(at, ".git"))) return at;
@@ -41,10 +33,10 @@ function top(dir) {
 
 export function place(a) {
   const home = a.race ? a.off[0] : a.folder;
-  const owner = a.git ? a : store.listAgents().flatMap(roots).find((x) => x.git && x.folder === home);
-  if (owner) return { at: native(owner.git.repo), root: home, sub: "" };
+  const owner = a.git ? a : store.listAgents().flatMap(roots).find((x) => x.git && store.sameDir(x.folder, home));
+  if (owner) return { at: store.native(owner.git.repo), root: home, sub: "" };
   const root = top(home);
-  return { at: native(root), root, sub: slash(path.relative(root, home)) };
+  return { at: store.native(root), root, sub: slash(path.relative(root, home)) };
 }
 
 // text

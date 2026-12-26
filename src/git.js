@@ -3,7 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { home, listAgents, under, within, write } from "./store.js";
+import { home, listAgents, under, write } from "./store.js";
 import { send } from "./bus.js";
 import { ignores, junkIn, gitty } from "./copies.js";
 import { eachRepo } from "./roots.js";
@@ -202,7 +202,7 @@ export async function commit(agent, message) {
 }
 
 export async function undone(files) {
-  for (const a of listAgents().flatMap(eachRepo)) if (a.git && files.some((f) => within(a.folder, f.path)) && (await commit(a, "undo").catch(() => false))) send({ op: "git", agentId: a.id });
+  for (const a of listAgents().flatMap(eachRepo)) if (a.git && files.some((f) => under(a.folder, f.path)) && (await commit(a, "undo").catch(() => false))) send({ op: "git", agentId: a.id });
 }
 
 export async function loose(agent) {
