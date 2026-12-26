@@ -12,7 +12,6 @@ const { ollama, setCap, textCalls, untag, flat, need, room } = await import("../
 const tools = [{ name: "read_file", description: "Read", params: { type: "object", properties: { path: {}, from: {} }, required: ["path"] } }];
 const names = new Set(["read_file", "write_file"]);
 const user = (content) => [{ role: "user", content }];
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const servers = [];
 async function fake(models) {
@@ -33,6 +32,7 @@ async function fake(models) {
         return send({});
       }
       f.chats.push(body);
+      f.started?.();
       if (!f.loaded.includes(body.model)) f.loaded.push(body.model);
       await f.hold;
       const next = f.replies.shift() || [{ message: { content: "ok" } }, { done: true, done_reason: "stop", prompt_eval_count: 5, eval_count: 2 }];
@@ -112,8 +112,10 @@ test("agents on two local models swap them only as often as it has to", async ()
   f.hold = new Promise((r) => (free = r));
   const jobs = [];
   for (const m of ["a", "b", "a", "a", "a", "a", "b"]) {
-    jobs.push(f.step(m));
-    await wait(15);
+    await new Promise((queued) => {
+      jobs.push(f.step(m, { on: (k) => k === "line" && queued() }));
+      if (jobs.length === 1) f.started = queued;
+    });
   }
   free();
   await Promise.all(jobs);
