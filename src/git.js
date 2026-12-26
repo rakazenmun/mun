@@ -9,13 +9,54 @@ import { ignores, junkIn, gitty } from "./copies.js";
 import { eachRepo } from "./roots.js";
 import * as env from "./env.js";
 import { mark } from "./undo.js";
+import { harmless as keys } from "./reads/keys.js";
 
 const run = promisify(execFile);
 
+const hooks = path.join(home, "no-hooks");
+export const safe = () => (fs.mkdirSync(hooks, { recursive: true }), ["-c", "core.fsmonitor=false", "-c", `core.hooksPath=${hooks}`]);
+
+function store(dir) {
+  let at = path.join(dir, ".git");
+  const stat = fs.statSync(at, { throwIfNoEntry: false });
+  if (!stat) at = dir;
+  else if (stat.isFile()) at = path.resolve(dir, /^gitdir: (.+)$/m.exec(fs.readFileSync(at, "utf8"))?.[1].trim() || "");
+  const main = path.join(at, "commondir");
+  return fs.existsSync(main) ? path.resolve(at, fs.readFileSync(main, "utf8").trim()) : at;
+}
+
+function theirs(dir) {
+  const real = (p) => fs.realpathSync(p);
+  if (!fs.existsSync(dir) || !fs.existsSync(home)) return false;
+  const mun = real(home);
+  const at = store(dir);
+  return under(mun, fs.existsSync(at) ? real(at) : at) || (under(mun, real(dir)) && !under(path.join(mun, "worktrees"), real(dir)));
+}
+
+const plain = /^(?:lfs\.repositoryformatversion|lfs\..+\.(?:locksverify|access)|submodule\..+\.(?:url|active)|advice\..+|remote\.pushdefault)$/;
+
+async function tame(dir) {
+  if (!theirs(dir)) return [];
+  const { stdout } = await run("git", ["-C", dir, ...safe(), "config", "--list", "--no-includes", "--show-scope", "-z"], { maxBuffer: 5e6 });
+  const flags = safe();
+  const parts = stdout.split("\0");
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    if (!["local", "worktree"].includes(parts[i])) continue;
+    const key = parts[i + 1].split("\n")[0];
+    const filter = /^filter\.[^=]+\.(clean|smudge|process|required)$/.exec(key);
+    if (filter) flags.push("-c", `${key}=${filter[1] === "required" ? "false" : ""}`);
+    else if (!keys.test(key) && !plain.test(key)) throw new Odd(`mun won't use the git repo in ${dir}: its settings have ${key.slice(0, 60)}, and that can run a program on your computer.`);
+  }
+  return flags;
+}
+
+class Odd extends Error {}
+
 async function git(dir, ...args) {
   const env = args[0]?.env && { ...process.env, ...args.shift().env };
+  const more = await tame(dir);
   try {
-    return (await run("git", ["-C", dir, ...args], { maxBuffer: 10e6, ...(env && { env }) })).stdout.trim();
+    return (await run("git", ["-C", dir, ...more, ...args], { maxBuffer: 10e6, ...(env && { env }) })).stdout.trim();
   } catch (err) {
     throw new Error((err.stderr || err.message).trim().split("\n").pop());
   }
@@ -57,7 +98,8 @@ export const has = (repo, branch) => yes(repo, "rev-parse", "--verify", "-q", `r
 export const holds = (repo, branch, sha) => yes(repo, "merge-base", "--is-ancestor", sha, `refs/heads/${branch}`);
 
 async function feed(dir, args, text, env) {
-  const got = run("git", ["-C", dir, ...args], { maxBuffer: 50e6, ...(env && { env: { ...process.env, ...env } }) });
+  const more = await tame(dir);
+  const got = run("git", ["-C", dir, ...more, ...args], { maxBuffer: 50e6, ...(env && { env: { ...process.env, ...env } }) });
   got.child.stdin.on("error", () => {});
   got.child.stdin.end(text);
   return (await got).stdout;
@@ -92,7 +134,8 @@ export async function lines(repo, { sha, path: file, line }) {
 
 export function find(repo) {
   repo = String(repo).trim().replace(/^~(?=$|[\\/])/, os.homedir());
-  return git(repo, "rev-parse", "--show-toplevel").catch(() => {
+  return git(repo, "rev-parse", "--show-toplevel").catch((err) => {
+    if (err instanceof Odd) throw err;
     throw new Error(`${repo} isn't a git repo. Run git init there first, or pick another folder.`);
   });
 }
@@ -121,9 +164,6 @@ export async function setup(agent, repo, from, name) {
   else await git(top, "worktree", "add", "--no-track", "-b", branch, dir, `refs/heads/${base}`);
   return { repo: top, base, branch, dir: fs.realpathSync(dir) };
 }
-
-const hooks = path.join(home, "no-hooks");
-export const safe = () => (fs.mkdirSync(hooks, { recursive: true }), ["-c", "core.fsmonitor=false", "-c", `core.hooksPath=${hooks}`]);
 
 export async function genuine(agent) {
   const dot = path.join(agent.folder, ".git");

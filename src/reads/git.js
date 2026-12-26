@@ -4,6 +4,7 @@ import { execFile } from "node:child_process";
 import { genuine } from "../git.js";
 import { eachRepo } from "../roots.js";
 import { parse, spec } from "./flags.js";
+import { harmless as keys } from "./keys.js";
 
 const MOST = 50000;
 
@@ -42,8 +43,6 @@ const subs = {
 const specs = Object.fromEntries(Object.entries(subs).map(([k, s]) => [k, spec(s)]));
 const patches = ["diff", "log", "show"];
 const bare = ["branch", "tag", "remote", "version"];
-
-const keys = /^(?:core\.(?:hookspath|fsmonitor|editor|repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|autocrlf|eol|safecrlf|quotepath|abbrev|longpaths|protecthfs|protectntfs|compression|bigfilethreshold|sparsecheckout|sparsecheckoutcone|fscache|untrackedcache|commitgraph|preloadindex|trustctime|checkstat)|extensions\.(?:objectformat|refstorage)|user\.(?:name|email|signingkey|useconfigonly)|init\.defaultbranch|branch\..+\.(?:remote|merge|rebase|description|pushremote|vscode-merge-base|gh-merge-base|github-pr-owner-number|github-pr-base-branch)|branch\.(?:autosetupmerge|autosetuprebase|sort)|remote\..+\.(?:url|pushurl|fetch|push|tagopt|prune|prunetags|gh-resolved)|pull\.(?:rebase|ff)|push\.(?:default|autosetupremote|followtags)|fetch\.prune(?:tags)?|rebase\.(?:autostash|autosquash|updaterefs)|merge\.(?:ff|conflictstyle)|color\.[a-z.]+|gc\.auto|commit\.gpgsign|tag\.gpgsign|rerere\.enabled)$/;
 
 const run = (file, args, opts) => new Promise((done) => execFile(file, args, { ...opts, windowsHide: true, timeout: 5000, maxBuffer: 5e6, encoding: "utf8" }, (err, out) => done(err ? null : out)));
 const stat = (p) => fs.lstatSync(p, { throwIfNoEntry: false });
