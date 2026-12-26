@@ -77,7 +77,8 @@ try {
   } else await until("The browser opening", () => fs.readFileSync(opened, "utf8").includes(url));
   if (process.env.SANDBOX) assert.doesNotMatch(execFileSync("ps", ["-ww", "-u", String(process.getuid()), "-o", "args"], { encoding: "utf8" }), /--no-sandbox/);
   const log = fs.readFileSync(path.join(home, ".mun", "log.txt"), "utf8");
-  assert.doesNotMatch(log, / error /);
+  // a container can lack what the wall needs, and mun says so there
+  assert.deepEqual(log.split("\n").filter((l) => / error (?!Walls: Commands aren't walled in, because (?:bubblewrap isn't installed|this Linux doesn't let bubblewrap start))/.test(l)), []);
   ok = true;
   console.log(`ok ${[cmd, ...args].join(" ")}`);
 } catch (err) {
