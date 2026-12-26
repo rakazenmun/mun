@@ -43,6 +43,9 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; }
 .md .link, .bubble .link, p .link, .keys .link { margin: -11px 0; padding: 11px 0; }
 .link.more { padding: 12px 8px; margin: -4px 0 -8px; }
 input[type="checkbox"], input[type="radio"] { width: 22px !important; height: 22px; flex: none; }
+.bring .fix, .pr .fix { align-items: flex-start; }
+.fix > :not(input) { padding-top: 2px; }
+.row .check, .shelf-card .check { display: flex; align-items: center; gap: 6px; }
 .card .more { min-width: 44px; min-height: 44px; margin: -12px -10px -12px -4px; }
 .card.go:hover, .card.project:hover { transform: none; }
 .menu { min-width: 200px; max-height: calc(100dvh - 16px); overflow-y: auto; }
@@ -87,6 +90,7 @@ input.num { width: 84px; min-height: 40px; margin: 0; }
 .logrow .kind { grid-area: 1 / 1; }
 .logrow .what { grid-area: 2 / 1; }
 .logrow .r { grid-area: 2 / 2; }
+.route .top { flex-wrap: wrap; gap: 2px 12px; }
 
 .split, .split.has-screen { grid-template-columns: minmax(0, 1fr); gap: 0; }
 .panel { position: static; max-height: none; overflow: visible; padding-bottom: 96px; }
@@ -100,16 +104,17 @@ input.num { width: 84px; min-height: 40px; margin: 0; }
 .rule button.val { min-height: 32px; }
 .files, .commits { max-height: none; }
 .files .file { min-height: 36px; }
+.files .link { margin-right: 0; }
 .note-add input { min-height: 44px; }
 .ev-msg, .msg { max-width: 92%; }
 .ev-msg .edit { opacity: 1; padding: 12px 10px; margin: -12px -4px; }
 .md .code .copy { opacity: 1; top: 0; right: 0; margin: 0; padding: 10px 12px; background: var(--code-bg); border-radius: calc(10px * var(--round)); }
+.md .code pre { padding-top: calc(16px + 18px * var(--text)); }
 .ev-tool summary { grid-template-columns: 52px minmax(0, 1fr) auto; min-height: 44px; }
 .ev-tool[open] .what { white-space: pre-wrap; overflow-wrap: anywhere; text-overflow: clip; }
 .ev-tool pre, .ev-error pre, .logrow pre { max-height: 60dvh; overscroll-behavior: auto; overflow-wrap: anywhere; }
 .ev-think summary { min-height: 40px; }
 .ev-ask .line { flex-wrap: wrap; }
-.md .code pre { padding-top: calc(16px + 18px * var(--text)); }
 .rule-card { width: 100%; }
 .rule-acts .btn { flex: 1; }
 .cmp { grid-auto-columns: minmax(82%, 1fr); }
@@ -122,12 +127,12 @@ input.num { width: 84px; min-height: 40px; margin: 0; }
 .composer .clip, .composer .send { flex: none; width: 44px; height: 44px; }
 .composer .send { font-size: calc(20px * var(--text)); }
 .composer textarea { flex: 1 1 80px; padding: 12px 4px; line-height: 20px; max-height: min(140px, 30dvh); }
+.composer textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .composer form[data-form="post"]:has(textarea:is(:focus, :not(:placeholder-shown))) textarea { order: -1; flex-basis: 100%; padding-left: 12px; }
 .composer form[data-form="post"]:has(textarea:is(:focus, :not(:placeholder-shown))) .send { margin-left: auto; }
 .mention { width: 100%; max-height: min(232px, 34dvh); }
 .mention-row { min-height: 44px; }
 .tray .x { min-width: 40px; min-height: 40px; font-size: 20px; }
-.composer textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tray .thumb .x { width: 32px; height: 32px; min-width: 0; min-height: 0; top: -10px; right: -10px; font-size: 18px; }
 .tray { padding: 8px 8px 0; gap: 10px; }
 .until-line input { min-height: 40px; }
