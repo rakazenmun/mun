@@ -147,6 +147,38 @@ static class Wall {
     return Wait(made.Process);
   }
 
+  static bool Apply(string key, string val) {
+    if (key == "write") return Label(val, "LW", "NW", "OICI");
+    if (key == "raise" || key == "open") return Label(val, "ME", "NW", "OICI");
+    if (key == "shut") return Label(val, "ME", "NWNR", "OICI");
+    if (key == "peek") return Label(val, "ME", "NWNR", "OICIIO");
+    if (key == "top") return Label(val, "ME", "NWNR", "OINPIO");
+    return true;
+  }
+
+  static string Ends(string list) {
+    return Path.Combine(Path.GetDirectoryName(list), Path.GetFileName(list).Replace("exes-", "ends-"));
+  }
+
+  static void Close(string list) {
+    string ends = Ends(list);
+    if (!File.Exists(ends)) return;
+    foreach (string row in File.ReadAllLines(ends)) {
+      int cut = row.IndexOf(' ');
+      Apply(row.Substring(0, cut), row.Substring(cut + 1));
+    }
+    File.Delete(ends);
+  }
+
+  static void Sweep(string dir) {
+    foreach (string ends in Directory.GetFiles(dir, "ends-*.txt")) {
+      string list = Path.Combine(dir, Path.GetFileName(ends).Replace("ends-", "exes-"));
+      try {
+        using (new FileStream(list + ".use", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None)) Close(list);
+      } catch (IOException) {}
+    }
+  }
+
   static uint Run(string file) {
     string cwd = null, line = null, list = null;
     List<string> trees = new List<string>();
@@ -158,17 +190,14 @@ static class Wall {
       if (key == "cwd") cwd = val;
       else if (key == "run") line = Encoding.UTF8.GetString(Convert.FromBase64String(val));
       else if (key == "tree") trees.Add(val);
-      else if (key == "write") ok = Label(val, "LW", "NW", "OICI");
-      else if (key == "raise") Label(val, "ME", "NW", "OICI");
-      else if (key == "open") ok = Label(val, "ME", "NW", "OICI");
-      else if (key == "shut") ok = Label(val, "ME", "NWNR", "OICI");
-      else if (key == "peek") Label(val, "ME", "NWNR", "OICIIO");
-      else if (key == "top") ok = Label(val, "ME", "NWNR", "OINPIO");
       else if (key == "exes") {
         list = val;
+        Sweep(Path.GetDirectoryName(list));
         use = new FileStream(val + ".use", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
         if (File.Exists(list)) foreach (string p in File.ReadAllLines(list)) Label(p, "LW", "NW", "");
       }
+      else if (key == "end") File.AppendAllText(Ends(list), val + "\n");
+      else ok = Apply(key, val) || key == "raise" || key == "peek";
       if (!ok) throw new Exception((key == "write" || key == "open" ? "can't open " : "can't close ") + val);
     }
 
@@ -193,6 +222,7 @@ static class Wall {
     use.Close();
     try {
       using (new FileStream(list + ".use", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None)) {
+        Close(list);
         List<string> found = new List<string>();
         foreach (string dir in trees) Programs(dir, found);
         if (File.Exists(list)) {

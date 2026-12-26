@@ -267,6 +267,34 @@ test("a command that needs one more file asks for just that and runs again", on,
   assert.match(await run(a, `${show} "${hidden}"`), new RegExp(`mun's wall stopped this command from reading .*taxes\\.txt\\. The user said no`));
 });
 
+test("a file one agent may read stays closed to the others", on, async () => {
+  const [one, two] = [agent(), agent()];
+  const text = `${show} "${hidden}"`;
+  assert.match(await run(one, text, { path: "allow" }), /SECRET-TEXT/);
+  assert.doesNotMatch(await run(two, text), /SECRET-TEXT/);
+  store.addRule(one.id, { kind: "path", target: hidden });
+  assert.match(await run(one, text), /SECRET-TEXT/);
+  assert.doesNotMatch(await run(two, text), /SECRET-TEXT/);
+  assert.match(await run(one, text), /SECRET-TEXT/);
+  const made = path.join(vault, "once.txt");
+  assert.match(await run(one, `echo one> "${made}"`, { path: "allow" }), /exit code 0/);
+  await run(two, `echo two> "${made}"`);
+  assert.match(fs.readFileSync(made, "utf8"), /one/);
+});
+
+test("a yes to a file in your home folder leaves the rest of it readable as before", { skip: on.skip || !win }, async () => {
+  const [mine, near] = [".npmrc", `mun-near-${process.pid}.txt`].map((f) => path.join(os.homedir(), f));
+  const had = fs.existsSync(mine);
+  if (!had) fs.writeFileSync(mine, "x=1\n");
+  fs.writeFileSync(near, "near\n");
+  const a = agent();
+  assert.match(await run(a, `type "${mine}"`, { path: "allow" }), /exit code 0/);
+  assert.match(await run(a, `type "${near}"`), /near/);
+  assert.match(await run(a, `type "${mine}"`), /wall stopped/);
+  fs.rmSync(near);
+  if (!had) fs.rmSync(mine);
+});
+
 test("a file name with accents and apostrophes asks too, also with no language set", { skip: on.skip || win }, async () => {
   for (const name of ["Bén's taxes.txt", "Bén taxes.txt", "it's taxes.txt", "tệp của Bén's mẹ.txt"]) {
     const file = path.join(vault, name);
