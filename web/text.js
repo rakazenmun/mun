@@ -1,6 +1,7 @@
 import { shade, md as mark } from "./md.js";
 import { checkOn, testOn } from "./goal.js";
 import { app, goalOf, here, names } from "./state.js";
+export { plain } from "./plain.js";
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -93,17 +94,6 @@ export const keyLinks = () => `<button type="button" class="link" data-act="add-
 
 // messages
 export const md = (text) => mark(text, here("agents").map((a) => a.name));
-export const plain = (text) => String(text || "")
-  .replace(/```[\w-]*\n?/g, "")
-  .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-  .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
-  .replace(/^\s*\|?[\s:|-]+\|[\s:|-]*$/gm, "")
-  .replace(/\|/g, " ")
-  .replace(/(\*\*|__|~~|`)/g, "")
-  .replace(/(^|\W)[*_]([^*_\n]+)[*_](?=\W|$)/g, "$1$2")
-  .replace(/\s+/g, " ")
-  .trim();
-
 export const long = (t) => String(t).split("\n").length > 12 || String(t).length > 1400;
 
 export function bubble(text, k, draw = md) {

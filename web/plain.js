@@ -1,0 +1,10 @@
+export const plain = (text) => String(text || "")
+  .replace(/```[\w-]*\n?/g, "")
+  .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+  .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
+  .replace(/^\s*\|?[\s:|-]+\|[\s:|-]*$/gm, "")
+  .replace(/\|/g, " ")
+  .replace(/(\*\*|__|~~|`)/g, "")
+  .replace(/(^|\W)[*_]([^*_\n]+)[*_](?=\W|$)/g, "$1$2")
+  .replace(/\s+/g, " ")
+  .trim();
