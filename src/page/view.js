@@ -21,6 +21,7 @@ let engine = null;
 
 export const use = (fn) => (engine = fn);
 export const ready = () => !!engine || !!find();
+export const begin = (to) => (engine || chrome)(to);
 
 const many = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const read = (s) => {
@@ -30,7 +31,7 @@ const read = (s) => {
     return s;
   }
 };
-const cut = (s, n) => (s.length > n ? `${s.slice(0, n)}…` : s);
+export const cut = (s, n) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
 export function shut(id) {
   const p = open.get(id);
@@ -41,10 +42,18 @@ export function shut(id) {
   p.gate.close();
 }
 
+const also = [];
+export const onClose = (fn) => also.push(fn);
+
+export function close(id) {
+  shut(id);
+  for (const fn of also) fn(id);
+}
+
 export const shutAll = () => [...open.keys()].forEach(shut);
 
 // where
-function place(agent, page) {
+export function place(agent, page) {
   const s = page.trim();
   if (isUrl(s)) {
     if (!URL.canParse(link(s))) throw new Error(`${s} isn't a web address.`);
@@ -70,7 +79,7 @@ export const boxed = (agent) => box.on() && !agent.full && ["ready", "building"]
 export const asksFor = (agent, page) => isUrl(page) && !(boxed(agent) && spot(link(page)).own);
 
 const ruled = (agent, url) => rules.hit(agent, { name: "fetch_url", input: { url } });
-const barred = (agent, key) => ruled(agent, `http://${key}`)?.how === "never";
+export const barred = (agent, key) => ruled(agent, `http://${key}`)?.how === "never";
 
 async function may(p, key, url, ctx, reason) {
   const rule = ruled(p.agent, url);
@@ -87,6 +96,13 @@ async function may(p, key, url, ctx, reason) {
   return yes;
 }
 
+export const shortFor = (p) => (url) => {
+  const top = new URL(p.to.url).origin;
+  if (!url.startsWith(`${top}/`)) return cut(url, 200);
+  const way = url.slice(top.length).replace(/\?[vt]=\w+$/, "");
+  return cut(p.group === "folder" ? read(way.slice(1)) : way, 200);
+};
+
 async function start(agent, to, ctx) {
   const inBox = to.group !== "folder" && boxed(agent);
   const p = { agent, to, full: agent.full, name: to.name, group: to.group, inBox, sent: new Set(), ok: new Set(), no: new Map(), asked: 0, ctx };
@@ -98,12 +114,7 @@ async function start(agent, to, ctx) {
     box: inBox && ((port) => box.reach(agent, port)),
   });
   open.set(agent.id, p);
-  const short = (url) => {
-    const top = new URL(p.to.url).origin;
-    if (!url.startsWith(`${top}/`)) return cut(url, 200);
-    const way = url.slice(top.length).replace(/\?[vt]=\w+$/, "");
-    return cut(p.group === "folder" ? read(way.slice(1)) : way, 200);
-  };
+  const short = shortFor(p);
   const allow = async (url, top) => {
     if (!/^https?:/.test(url)) return /^(about|data|blob):/.test(url);
     const at = spot(url);
@@ -115,7 +126,7 @@ async function start(agent, to, ctx) {
     return false;
   };
   try {
-    const begun = (engine || chrome)({ port: p.gate.port, id: agent.id });
+    const begun = begin({ port: p.gate.port, id: agent.id });
     const got = await within(SLOW, begun);
     if (got === within || ctx.signal.aborted) {
       begun.then((l) => l.close(), () => {});

@@ -23,11 +23,19 @@ export function nearby(folder, rel, shut) {
   return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => !f.startsWith(".")).find(like) : "";
 }
 
-export function files(agent, base, shut) {
+const stamp = (full) => {
+  const f = fs.statSync(full, { throwIfNoEntry: false });
+  return f?.isFile() ? `${f.mtimeMs} ${f.size}` : "";
+};
+
+export const stale = (seen) => [...seen].some(([full, was]) => stamp(full) !== was);
+
+export function files(agent, base, shut, seen = new Map()) {
   const find = (rel) => {
     const spot = resolve(agent.folder, `./${rel}`);
     if (!spot.inside || hidden(spot.show) || shut()?.(spot.show)) return null;
     const stat = fs.statSync(spot.full, { throwIfNoEntry: false });
+    if (!stat?.isDirectory() && seen.size < 500) seen.set(spot.full, stamp(spot.full));
     if (stat?.isDirectory()) return find(path.join(spot.show, "index.html"));
     return stat?.isFile() && stat.size <= MOST ? spot : null;
   };

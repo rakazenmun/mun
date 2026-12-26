@@ -8,7 +8,7 @@ import { endLeft } from "../tools.js";
 import * as box from "../box.js";
 import * as git from "../git.js";
 import { clear as sweep } from "../copies.js";
-import { shut as closePage } from "../page/view.js";
+import { close as closePage } from "../page/view.js";
 import { eachRepo, clash } from "../roots.js";
 import { sendAll, summary, runners, pid, members, wake, saveHistory, log, saveInbox, setStatus, spenders } from "./runners.js";
 import { unblock, blank, add, land } from "./spend.js";

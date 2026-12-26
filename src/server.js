@@ -71,6 +71,7 @@ import { guard, user } from "./who.js";
 import { viewer, within } from "./viewer.js";
 import { hints } from "./folders.js";
 import { mine } from "./page/gate.js";
+import * as live from "./page/live.js";
 import { looksKey } from "../web/secret.js";
 
 // node gives an address 250 ms to connect, so a busy mun or a slow network lost a call that was on its way
@@ -521,6 +522,14 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["GET", /^\/api\/agents\/(\w+)\/pr\/(\w+)\/(\d+)$/, async (b, id, look, n) => branch.shown(id, await pr.lines(id, look, Number(n)))],
     ["GET", /^\/api\/agents\/(\w+)\/branch(?:\/([\w.-]+))?$/, (b, id, repo) => branch.look(id, repo)],
     ["GET", /^\/api\/agents\/(\w+)\/branch\/(\w+)\/(\d+)$/, async (b, id, look, n) => branch.shown(id, await branch.lines(id, look, Number(n)))],
+    ["GET", /^\/api\/agents\/(\w+)\/page$/, (b, id) => live.look(id)],
+    ["POST", /^\/api\/agents\/(\w+)\/page$/, (b, id) => live.go(id, b)],
+    ["DELETE", /^\/api\/agents\/(\w+)\/page$/, (b, id) => (live.shut(id), {})],
+    ["POST", /^\/api\/agents\/(\w+)\/page\/input$/, (b, id) => live.input(id, b)],
+    ["POST", /^\/api\/agents\/(\w+)\/page\/point$/, (b, id) => live.point(id, b)],
+    ["POST", /^\/api\/agents\/(\w+)\/page\/copy$/, (b, id) => live.copied(id)],
+    ["POST", /^\/api\/agents\/(\w+)\/page\/note$/, (b, id) => live.note(id, b)],
+    ["POST", /^\/api\/agents\/(\w+)\/page\/allow$/, (b, id) => live.letIn(id, b)],
     ["GET", /^\/api\/agents\/(\w+)\/comments$/, (b, id) => ({ comments: comments.view(id) })],
     ["POST", /^\/api\/agents\/(\w+)\/comments$/, (b, id) => comments.add(id, b)],
     ["POST", /^\/api\/agents\/(\w+)\/comments\/send$/, (b, id) => comments.send(id)],
@@ -793,6 +802,17 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       if (!a?.screen || !box.on()) return json(res, 404, { error: "This agent has no screen." });
       if (holder.id) res.on("close", devices.watch(holder.id, () => res.destroy()));
       return box.watchScreen(a, res).catch((err) => (res.headersSent ? res.end() : json(res, 503, { error: err.message })));
+    }
+
+    const pg = url.pathname.match(/^\/api\/agents\/(\w+)\/page\/live$/);
+    if (pg && req.method === "GET") {
+      if (!signed) return json(res, 401, { error: "Sign in again." });
+      if (device) res.on("close", devices.watch(device.id, () => res.destroy()));
+      try {
+        return live.watch(pg[1], res, String(url.searchParams.get("v") || "").slice(0, 40));
+      } catch (err) {
+        return json(res, 404, { error: err.message });
+      }
     }
 
     if (url.pathname === "/auth/callback" && req.method === "GET") {

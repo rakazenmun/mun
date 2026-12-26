@@ -11,7 +11,7 @@ import { addEvent, log, runners, sendAll, summary } from "./runners.js";
 import { stop } from "./edit.js";
 import { eachRepo, inRepo, setGit, wanted, clash, nameFor, roots } from "../roots.js";
 import * as undo from "../undo.js";
-import { shut as closePage } from "../page/view.js";
+import { close as closePage } from "../page/view.js";
 import { closeFor } from "../providers/apps/session.js";
 import { start } from "./setup.js";
 import { forget } from "../env.js";

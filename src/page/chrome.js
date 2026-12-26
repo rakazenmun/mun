@@ -56,10 +56,10 @@ process.on("exit", () => {
   }
 });
 
-export async function chrome({ port }) {
+export async function chrome({ port, scale }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mun-page-"));
   const root = process.getuid?.() === 0 ? ["--no-sandbox"] : [];
-  const child = spawn(find(), [...flags, ...root, `--proxy-server=http://127.0.0.1:${port}`, `--user-data-dir=${dir}`, "about:blank"], { windowsHide: true, stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
+  const child = spawn(find(), [...flags, ...root, ...(scale > 1 ? [`--force-device-scale-factor=${scale}`] : []), `--proxy-server=http://127.0.0.1:${port}`, `--user-data-dir=${dir}`, "about:blank"], { windowsHide: true, stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
   running.set(child, dir);
   const waiting = new Map();
   const ears = [];

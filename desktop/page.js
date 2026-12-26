@@ -5,7 +5,7 @@ const fixes = "window.prompt = (text = '', value = '') => (alert(text), String(v
 
 export const closePages = () => [...open].forEach((w) => w.destroy());
 
-export async function windowFor({ port, id }) {
+export async function windowFor({ port, id, scale }) {
   const ses = session.fromPartition(`page-${id}`);
   await ses.clearStorageData();
   await ses.clearCache();
@@ -21,13 +21,14 @@ export async function windowFor({ port, id }) {
     skipTaskbar: true,
     width: 1280,
     height: 800,
-    webPreferences: { offscreen: true, session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false, additionalArguments: ["--blink-settings=dnsPrefetchingEnabled=false"] },
+    webPreferences: { offscreen: scale ? { deviceScaleFactor: scale } : true, session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false, additionalArguments: ["--blink-settings=dnsPrefetchingEnabled=false"] },
   });
   open.add(win);
   const wc = win.webContents;
   const ears = [];
   const tell = (method, params) => ears.forEach((fn) => fn(method, params));
   wc.setAudioMuted(true);
+  if (scale) wc.setFrameRate(60);
   wc.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
   wc.setWindowOpenHandler(({ url }) => {
     tell("mun.popup", { url });
@@ -55,6 +56,7 @@ export async function windowFor({ port, id }) {
   return {
     send: async (method, params) => wc.debugger.sendCommand(method, params),
     on: (fn) => ears.push(fn),
+    size: (w, h) => win.isDestroyed() || win.setContentSize(w, h),
     close: () => win.isDestroyed() || win.destroy(),
   };
 }
