@@ -36,13 +36,16 @@ export function anthropic(secret, baseURL, heard = () => {}) {
 
   async function step(args, retried = false) {
     const { model, system, history, tools, signal, on, think = "medium" } = args;
+    const keep = { cache_control: { type: "ephemeral" } };
+    // teammates send the same tools up to here, so a company reads them once for the whole team
+    const both = tools.findIndex((t) => t.name === "send_message") - 1;
     const body = {
       model,
       max_tokens: 32000,
-      cache_control: { type: "ephemeral" },
-      system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+      ...keep,
+      system: [{ type: "text", text: system, ...keep }],
       messages: filled(history),
-      tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.params, eager_input_streaming: true })),
+      tools: tools.map((t, i) => ({ name: t.name, description: t.description, input_schema: t.params, eager_input_streaming: true, ...(i === both && keep) })),
     };
     if (think === "off" && !noOff.has(model)) body.thinking = { type: "disabled" };
     else if (!noAdaptive.has(model)) body.thinking = { type: "adaptive", display: "summarized" };
