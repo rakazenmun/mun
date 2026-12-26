@@ -329,8 +329,8 @@ test("a model that needs a push for every file still gets through all of them", 
 });
 
 test("an agent that never opened the file it was asked about is sent to read it", async () => {
-  const { said, sent } = await job("README.md is missing the flags that backup.py takes. Add them.", { "README.md": "# Backup\n", "backup.py": "# --zip\n" }, [use("read_file", { path: "README.md" }), use("edit_file", { path: "README.md", old: "# Backup", new: "# Backup\n\nbackup.py takes --force" }), say("Added."), use("read_file", { path: "backup.py" }), say("Fixed.")]);
-  assert.match(JSON.stringify(sent[3].messages.at(-1)), /names backup\.py and you never opened it/);
+  const { said, sent } = await job("README.md is missing the flags that backup.py takes. Add them.", { "README.md": "# Backup\n", "backup.py": "# --zip\n" }, [use("read_file", { path: "README.md" }), use("edit_file", { path: "README.md", old: "# Backup", new: "# Backup\n\nbackup.py takes --force" }), say("Added."), use("edit_file", { path: "README.md", old: "--force", new: "--zip" }), say("Fixed.")]);
+  assert.match(sent[3].messages.at(-1).content, /names backup\.py and you never opened it\. This is all of it:\n# --zip\n\nCheck every line of README\.md/);
   assert.deepEqual(said, ["Fixed."]);
   const open = await job("README.md is missing the flags that backup.py takes. Add them.", { "README.md": "# Backup\n", "backup.py": "# --zip\n" }, [use("run_command", { command: "cat backup.py", reason: "look" }), use("edit_file", { path: "README.md", old: "# Backup", new: "# Backup\n\n--zip" }), say("Added.")]);
   assert.equal(open.sent.length, 3);
@@ -348,4 +348,29 @@ test("a hidden key stays hidden from a local model and survives its rewrites", a
   const { file, sent } = await job("Set PORT to 2 in .env", { ".env": text }, [use("write_file", { path: ".env", content: veiled }), use("write_file", { path: ".env", content: veiled }), edit(".env", "", veiled), edit("*", "API_KEY=", "KEY=[key hidden]"), edit(".env", "PORT=9", "PORT=2"), edit(".env", "PORT=8", "PORT=2"), edit(".env", "PORT=1", "PORT=2"), say("PORT is 2 in .env now.")]);
   assert.equal(file(".env"), text.replace("PORT=1", "PORT=2"));
   assert.doesNotMatch(JSON.stringify(sent), new RegExp(key));
+});
+
+test("a list sorted by hand is turned down once, and a script's file goes in", async () => {
+  const csv = "name,price\nlamp,24\nmug,7\ndesk,180\npen,1\nrug,110\n";
+  const { file, sent } = await job("Sort products.csv by price and save it as sorted.csv", { "products.csv": csv }, [use("read_file", { path: "products.csv" }), use("write_file", { path: "sorted.csv", content: csv }), use("run_command", { command: "sort -t, -k2n products.csv > sorted.csv", reason: "sort" }), say("Sorted by price in sorted.csv.")]);
+  assert.match(JSON.stringify(sent[2].messages.at(-1)), /nothing was written. Make sorted\.csv with run_command/);
+  assert.match(file("sorted.csv"), /pen,1\nmug,7\nlamp,24\nrug,110\ndesk,180/);
+});
+
+test("a rename that leaves the old name in more places names the one call that changes them all", async () => {
+  const { file, sent } = await job("Rename getUser to findUser everywhere", { "a.js": "function getUser() {}\nmodule.exports = { getUser };\n", "b.js": 'const { getUser } = require("./a.js");\ngetUser();\n' }, [use("edit_file", { path: "a.js", old: "function getUser()", new: "function findUser()" }), use("edit_file", { path: "*", old: "getUser", new: "findUser" }), use("run_command", { command: "node b.js", reason: "check" }), say("Renamed.")]);
+  assert.ok(sent[1].messages.at(-1).content.includes('use edit_file with {"path":"*","old":"getUser","new":"findUser"}'));
+  assert.doesNotMatch(file("a.js") + file("b.js"), /getUser/);
+});
+
+test("a file moved to a folder that isn't there yet makes the folder", async () => {
+  const { file } = await job("Put the pictures in photos", { "a.jpg": "1", "b.jpg": "2" }, [use("move_file", { path: "a.jpg", to: "photos" }), use("move_file", { path: "b.jpg", to: "photos" }), say("Both are in photos.")]);
+  assert.equal(file("photos/a.jpg") + file("photos/b.jpg"), "12");
+});
+
+test("a rewrite that loses lines says which ones", async () => {
+  const was = "const orders = load();\nfor (const o of orders) {\n  print(o.id);\n  print(o.total);\n}\n";
+  const { sent } = await job("Say No orders when the list is empty in report.js", { "report.js": was }, [use("read_file", { path: "report.js" }), use("write_file", { path: "report.js", content: 'const orders = load();\nif (!orders.length) print("No orders");\n' }), use("write_file", { path: "report.js", content: `${was}if (!orders.length) print("No orders");\n` }), use("run_command", { command: "node --check report.js", reason: "check" }), say("It says No orders now.")]);
+  assert.match(sent[2].messages.at(-1).content, /gone now:\nfor \(const o of orders\) \{\n  print\(o\.id\);\n  print\(o\.total\);\nIf the user/);
+  assert.doesNotMatch(sent[3].messages.at(-1).content, /gone now/);
 });

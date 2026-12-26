@@ -11,7 +11,7 @@ const MOST = 5;
 
 export const kit = () => ({ seen: new Set(), ran: "", ask: "", turn: blank() });
 
-const blank = () => ({ wrote: new Map(), missed: new Map(), steps: new Map(), failed: "", left: "", tripped: false, looked: false, counted: false, told: new Set(), idles: 0, touched: "" });
+const blank = () => ({ wrote: new Map(), missed: new Map(), steps: new Map(), failed: "", left: null, tripped: false, looked: false, counted: false, told: new Set(), idles: 0, touched: "" });
 
 export function begin(help, ask) {
   help.ask = String(ask || "");
@@ -100,12 +100,16 @@ export function swapped(help, old, now) {
   const words = (s) => new Set(s.match(/[\p{L}_$][\p{L}\p{N}_$]{3,}/gu) || []);
   const [a, b] = [words(old), words(now)];
   const gone = [...a].filter((w) => !b.has(w) && help.ask.includes(w));
-  return gone.length === 1 && [...b].some((w) => !a.has(w) && help.ask.includes(w)) ? gone[0] : "";
+  const next = [...b].find((w) => !a.has(w) && help.ask.includes(w));
+  return gone.length === 1 && next ? [gone[0], next] : null;
 }
 
-export function rest(help, word, { all, text }) {
-  help.turn.left = all && text.length < 3000 ? `${word} is still in ${all === 1 ? "this line" : "these lines"}:\n${text}` : "";
-  return help.turn.left && `\n\n${help.turn.left}\nIf the user wants ${all === 1 ? "it" : "them"} changed too, do that next.`;
+// one by one a small model lost track of which files it had done
+export function rest(help, [word, next], { all, text }) {
+  const how = all > 1 ? `To change them all in one call, use edit_file with ${JSON.stringify({ path: "*", old: word, new: next })}` : "";
+  const left = all && text.length < 3000 ? `${word} is still in ${all === 1 ? "this line" : "these lines"}:\n${text}${how && `\n${how}`}` : "";
+  help.turn.left = !left ? null : { word, text: left, files: text.split("\n").filter((l) => l && !/^\d+: /.test(l)) };
+  return left && `\n\n${left}\nIf the user wants ${all === 1 ? "it" : "them"} changed too, do that next.`;
 }
 
 export function around(text, at, size) {
@@ -116,6 +120,17 @@ export function around(text, at, size) {
   const b = Math.min(lines.length, to + 3);
   if (b - a > 40) return "";
   return `\n${a || b < lines.length ? `Lines ${a + 1} to ${b} are` : "The file is"} now:\n${lines.slice(a, b).join("\n")}`;
+}
+
+// it wrote a file again for one small change and left out the rest
+export function dropped(show, was, now) {
+  const real = (s) => s.split("\n").filter((l) => /[\p{L}\p{N}]/u.test(l));
+  const bare = (l) => l.trim().replace(/[;,]$/, "");
+  const all = real(was);
+  const has = new Set(real(now).map(bare));
+  const gone = all.filter((l) => !has.has(bare(l)));
+  if (gone.length < 2 || gone.length < all.length / 3 || real(now).length > all.length * 0.8) return "";
+  return `\nThese lines were in ${show} and are gone now:\n${gone.slice(0, 20).join("\n")}\nIf the user didn't ask for that, put back what they still need.`;
 }
 
 // a model wrote over a file it never read and everything else in it was gone
@@ -136,6 +151,14 @@ export function fake(show, content) {
   return "";
 }
 
+// it wrote the sorted list from its head and got it wrong
+export function byHand(help, show) {
+  const t = help.turn;
+  if (!t.told.has("sums") || t.counted || t.told.has("hand") || !data.test(show)) return "";
+  t.told.add("hand");
+  return `Sorting and counting by hand often goes wrong, so nothing was written. Make ${show} with run_command, like a short script that reads the data and writes the file.`;
+}
+
 // steps
 export function saw(help, call, out, denied) {
   const t = help.turn;
@@ -154,14 +177,15 @@ export function saw(help, call, out, denied) {
   t.counted = true;
   const text = String(out.output);
   t.failed = /^(?:\[[^\n]*\]\n)?exit code (?!0\n|0$)\d+/.test(text) ? input.command : "";
-  for (const [f, w] of t.wrote) if (input.command.includes(path.basename(f)) || /\b(?:test|run|build|make|start)\b/.test(input.command)) w.ran = true;
+  // running one file runs what it imports too
+  if (/\b(?:test|run|build|make|start)\b/.test(input.command) || [...t.wrote.keys()].some((f) => code.test(f) && input.command.includes(path.basename(f)))) for (const w of t.wrote.values()) w.ran = true;
 }
 
 export function hint(help, call, out) {
   const t = help.turn;
   if (call.name !== "read_file" || t.counted || t.told.has("sums") || !data.test(call.input?.path || "") || !sums.test(help.ask) || String(out.output).split("\n").length < 5) return "";
   t.told.add("sums");
-  return "\n\n[mun] Do sorting, counting and math with a short script, because your own count is often wrong. Save it with write_file and run it with run_command, and have it write the file or print the answer.";
+  return "\n\n[mun] Do sorting, counting and math with run_command, like a short script, and have it write the file or print the answer. Your own count is often wrong.";
 }
 
 // the same few mistakes stopped small models over and over
@@ -174,7 +198,9 @@ export function tip(call, out, read) {
   if (/\bpython: (?:command )?not found/.test(text)) return say("Python is called python3 here.");
   const gone = /ModuleNotFoundError: No module named '([\w.]+)'/.exec(text)?.[1];
   if (gone) return say(`${gone} isn't installed. Do it with what Python comes with, or ask the user before you install anything.`);
-  if (/ReferenceError: (?:test|describe|it|expect) is not defined/.test(text)) return say('Nothing here runs that kind of test. Use const assert = require("node:assert") and plain calls like assert.equal(add(1, 2), 3), so node can run the file by itself.');
+  const own = /ReferenceError: (test|describe|it) is not defined/.exec(text)?.[1];
+  if (own) return say(`Node has ${own}, but the file has to load it. Add this line at the top: ${/^import /m.test(read(/^(?:file:\/\/)?(.+\.[cm]?js):\d+/m.exec(text)?.[1] || "") || "") ? `import { ${own} } from "node:test";` : `const { ${own} } = require("node:test");`}`);
+  if (/ReferenceError: expect is not defined/.test(text)) return say('Node has no expect. Use const assert = require("node:assert") and calls like assert.equal(add(1, 2), 3).');
   const name = /(?:TypeError: |named ')([\w$]+)(?: is not a function|' not found|'\.?$)/m.exec(text)?.[1];
   const file = name && /^(?:file:\/\/(?:\/(?=[a-z]:))?)?(.+\.[cm]?js):\d+/im.exec(text)?.[1];
   return file ? borrowed(name, file, read, say) : "";
@@ -224,8 +250,8 @@ export function more(help, text, { wrong, there, read, sent, plan }) {
     const out = say("bad", `${bad} still has an error, so it won't run. Fix it with edit_file or write_file, then answer.`);
     if (out) return out;
   }
-  if (t.left) {
-    const out = say("left", `${t.left}\nIf the user asked to change them all, change these now, then answer.`);
+  if (t.left?.files.some((f) => read(f).includes(t.left.word))) {
+    const out = say("left", `${t.left.text}\nIf the user asked to change them all, change these now, then answer.`);
     if (out) return out;
   }
   if (t.failed && !/\?\s*$/.test(text)) {
@@ -253,7 +279,9 @@ export function more(help, text, { wrong, there, read, sent, plan }) {
   // it made up what the file says without opening it
   const shut = !asks && !t.quiet && [...new Set(help.ask.match(names) || [])].find((f) => there(f) && !t.touched.includes(path.basename(f)) && ![...help.seen].some((x) => path.basename(x) === path.basename(f)));
   if (shut) {
-    const out = say("shut", `The user's message names ${shut} and you never opened it. Read it now with read_file. If what you said or wrote doesn't match it, fix that, then answer.`);
+    const all = read(shut);
+    const made = [...t.wrote.keys()].join(" and ");
+    const out = say("shut", `The user's message names ${shut} and you never opened it. ${all && all.length < SHOWN ? `This is all of it:\n${all.trimEnd()}\n\n${made ? `Check every line of ${made} against it. Fix what doesn't match with edit_file or write_file, then answer.` : "If your answer doesn't match it, answer again."}` : "Read it now with read_file. If what you said or wrote doesn't match it, fix that, then answer."}`);
     if (out) return out;
   }
   const gone = t.wrote.size && [...new Set(help.ask.match(names) || [])].filter((f) => !there(f));

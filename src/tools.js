@@ -392,7 +392,7 @@ export function moves(a, input) {
   const many = last.includes("*");
   const fits = many && new RegExp(`^${last.split(/\*+/).map((p) => p.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`, "i");
   const list = many ? filesIn(a, up).filter((n) => fits.test(n)).map((n) => pre + path.join(path.dirname(rest), n)) : [pre + rest];
-  const dir = many || /[\\/]$/.test(to) || fs.statSync(seek(a, to).full, { throwIfNoEntry: false })?.isDirectory();
+  const dir = many || /[\\/]$/.test(to) || fs.statSync(seek(a, to).full, { throwIfNoEntry: false })?.isDirectory() || (path.extname(last) && !path.extname(to) && !fs.existsSync(seek(a, to).full));
   return list.map((f) => ({ from: seek(a, f), to: seek(a, dir ? join(to.replace(/[\\/]+$/, ""), path.basename(aim(a, f).rest)) : to) }));
 }
 
@@ -1108,7 +1108,7 @@ export async function runTool(agent, name, input, ctx) {
     if (clash) throw new Error(clash);
     const was = had ? before(spot) : null;
     if (ctx.help) {
-      const stop = small.fake(spot.show, input.content) || small.blind(ctx.help, spot, was);
+      const stop = small.fake(spot.show, input.content) || small.byHand(ctx.help, spot.show) || small.blind(ctx.help, spot, was);
       if (stop) throw new Error(stop);
       input = { ...input, content: small.unfold(input.content, spot.show) };
       if (was?.trim() && was.trim() === input.content.trim()) throw new Error(`${spot.show} already says exactly this, so nothing changed.`);
@@ -1120,7 +1120,7 @@ export async function runTool(agent, name, input, ctx) {
     const change = done();
     const n = input.content.split("\n").length - (input.content.endsWith("\n") ? 1 : 0);
     const lines = `${n} line${n === 1 ? "" : "s"}`;
-    return { output: `${had ? "Replaced" : "Created"} ${spot.show} (${lines}).`, label: spot.show, note: `${had ? "edit" : "new"} · ${lines}`, files: true, change, edit: { full: spot.full, show: spot.show, rel: spot.rel, repo: spot.root, was, now: input.content } };
+    return { output: `${had ? "Replaced" : "Created"} ${spot.show} (${lines}).${ctx.help && was ? small.dropped(spot.show, was, input.content) : ""}`, label: spot.show, note: `${had ? "edit" : "new"} · ${lines}`, files: true, change, edit: { full: spot.full, show: spot.show, rel: spot.rel, repo: spot.root, was, now: input.content } };
   }
 
   if (name === "edit_file" && ctx.help && wide(agent, input.path)) return everywhere(agent, input, ctx);
@@ -1162,7 +1162,7 @@ export async function runTool(agent, name, input, ctx) {
     const change = done();
     const line = text.slice(0, text.indexOf(old)).split("\n").length;
     const word = ctx.help && spot.inside && small.swapped(ctx.help, input.old, input.new);
-    const more = word ? small.rest(ctx.help, word, await search([seek(agent, spot.root?.name ? `${spot.root.name}:` : ".")], word, ctx)) : "";
+    const more = word ? small.rest(ctx.help, word, await search([seek(agent, spot.root?.name ? `${spot.root.name}:` : ".")], word[0], ctx)) : "";
     return { output: `Changed ${hits > 1 ? `${hits} places in ${spot.show}` : `1 place in ${spot.show}, line ${line}`}.${ctx.help && hits === 1 ? small.around(after, text.indexOf(old), now.length) : ""}${more}`, label: spot.show, note: `edit · ${hits > 1 ? `${hits} places` : "1 place"}`, files: true, change, edit: { full: spot.full, show: spot.show, rel: spot.rel, repo: spot.root, was: text, now: after } };
   }
 

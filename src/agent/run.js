@@ -365,7 +365,7 @@ async function wake(r) {
         if (!res.calls.length) {
           const todo = said?.text.trim() && !told && !res.reply && lacks(start + said.text);
           if (todo) {
-            api.addUser(r.history, todo);
+            api.addUser(r.history, env.hide(todo));
             start = "";
             force = help.act ? "act" : "any";
             continue;
