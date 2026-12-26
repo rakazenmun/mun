@@ -1,3 +1,5 @@
+import { steady } from "./steady.js";
+
 const root = document.documentElement;
 const box = {
   all: "initial", display: "block", position: "fixed", inset: "0", width: "100%", height: "100%",
@@ -10,7 +12,6 @@ const usual = dark.mediaText;
 let open = null;
 let off = [];
 let away = !document.hasFocus();
-let timer;
 let room = [0, 0];
 
 const pin = (el, css) => Object.entries(css).forEach(([k, v]) => el.style.setProperty(k, v, "important"));
@@ -32,23 +33,13 @@ export function bare(on) {
 export const asking = () => open?.id;
 export const askDoc = () => open.frame.contentDocument;
 
-export function rest() {
-  const doc = askDoc();
-  const row = doc.querySelector(".actions");
-  const on = row.contains(doc.activeElement) && doc.activeElement;
-  row.inert = true;
-  clearTimeout(timer);
-  timer = setTimeout(() => {
-    row.inert = false;
-    if (on && doc.activeElement === doc.body) on.focus();
-  }, 500);
-}
+export const rest = () => open.rest();
 
 // the click that brings mun to the front landed on Allow
 function watch(win) {
   win.addEventListener("blur", () => setTimeout(() => (away ||= !document.hasFocus())));
   win.addEventListener("focus", () => {
-    if (away && open) rest();
+    if (away) open?.rest?.();
     away = false;
   });
 }
@@ -70,12 +61,13 @@ export function openAsk(id, html, hear, take) {
   root.append(frame);
   const doc = frame.contentDocument;
   doc.open();
-  doc.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/phone.css" media="${phone.media.mediaText}"></head><body class="ask"><div class="veil"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ask-title" tabindex="-1">${html}</div></div></body></html>`);
+  doc.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/phone.css" media="${phone.media.mediaText}"></head><body class="ask" style="opacity:0"><div class="veil"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ask-title" tabindex="-1">${html}</div></div></body></html>`);
   doc.close();
   frame.title = doc.title = doc.querySelector("h2").textContent;
   doc.addEventListener("keydown", (ev) => ev.repeat && ev.key === "Enter" && ev.preventDefault());
   watch(frame.contentWindow);
-  rest();
+  frame.contentWindow.onload = () => (doc.body.style.opacity = "");
+  open.rest = steady(doc, doc.querySelector(".sheet"), doc.querySelector(".actions"));
   for (const k in hear) doc.addEventListener(k, hear[k]);
   frame.showPopover();
   roomFor(...room);
@@ -89,7 +81,6 @@ export function focusAsk() {
 }
 
 export function closeAsk() {
-  clearTimeout(timer);
   open.frame.remove();
   open = null;
   document.body.inert = false;

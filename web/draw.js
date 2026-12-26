@@ -35,9 +35,13 @@ function endTop() {
 
 export const atEnd = () => Math.abs(endTop() - main.scrollTop) < 240;
 
+export let jumped = 0;
+
 export function scrollEnd(force) {
   if (!force && !atEnd()) return;
+  const was = main.scrollTop;
   main.scrollTop = endTop();
+  if (main.scrollTop !== was) jumped = Date.now();
   low = true;
 }
 

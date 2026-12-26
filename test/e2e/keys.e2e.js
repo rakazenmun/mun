@@ -378,12 +378,14 @@ test("keys pressed as an ask opens can't allow it, and a held Enter answers one"
   await go("#/agents");
   await page.locator('[data-act="add-agent"]').focus();
   await api("POST", "/api/agents", { keyId: "test", name: "Cy", model: "mun-test" });
-  await page.evaluate(() => {
-    const usual = window.setTimeout;
-    window.setTimeout = (f, ms, ...rest) => (ms === 500 ? (window.wake = () => (f(), (window.setTimeout = usual))) : usual(f, ms, ...rest));
-  });
   await api("POST", "/api/chat", { to: "Cy", text: "run a command", project: "main" });
   await page.locator("#ask").waitFor();
+  await page.evaluate(() => {
+    const { style } = document.getElementById("ask").contentDocument.querySelector(".sheet");
+    let n = 0;
+    const moves = setInterval(() => (style.marginTop = `${(n = (n + 3) % 30)}px`), 20);
+    window.wake = () => clearInterval(moves);
+  });
   for (let i = 0; i < 4; i++) await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await page.evaluate(() => window.wake());

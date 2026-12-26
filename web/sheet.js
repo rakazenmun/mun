@@ -3,7 +3,7 @@ import { editAsk, factsHtml, openAll, syncAll, whyField } from "./ask-sheet.js";
 import { unhide, askLine, canEdit, guideNotes } from "./asks.js";
 import { app, api } from "./state.js";
 import { $, esc, md } from "./text.js";
-import { sheet, toast, say, palKey, nextKey } from "./draw.js";
+import { sheet, toast, say, palKey, nextKey, rerender } from "./draw.js";
 import { keep, inText, handBack } from "./focus.js";
 
 let ids = 0;
@@ -130,7 +130,22 @@ async function pickAsk(ev) {
     return openAll(waiting(), showRequest);
   }
   if (act !== "answer") return;
-  const box = el.ownerDocument.getElementById("ask-edit");
+  const row = el.parentElement;
+  const id = row.dataset.req;
+  const doc = el.ownerDocument;
+  const box = doc.getElementById("ask-edit");
   const command = box && box.value !== box.defaultValue ? box.value : undefined;
-  await api("POST", `/api/requests/${el.parentElement.dataset.req}`, { choice: el.dataset.c, why: el.ownerDocument.getElementById("ask-why")?.value, command }).catch((err) => toast(err.message));
+  row.dataset.sent = "1";
+  row.inert = true;
+  $(".err", doc)?.remove();
+  const err = await api("POST", `/api/requests/${id}`, { choice: el.dataset.c, why: doc.getElementById("ask-why")?.value, command }, { wait: 20000 }).then(() => null, (e) => e);
+  if (err && !/already ended/.test(err.message)) {
+    delete row.dataset.sent;
+    say(err.message, true);
+    return row.insertAdjacentHTML("beforebegin", `<div class="err">${esc(err.message)}</div>`);
+  }
+  if (err) toast(err.message);
+  app.requests = app.requests.filter((r) => r.id !== id);
+  showRequest();
+  rerender();
 }
