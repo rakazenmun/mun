@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import * as store from "../store.js";
 import * as agents from "../agent.js";
+import { checker } from "../agent/edit.js";
 import * as broker from "../broker.js";
 import * as git from "../git.js";
 import * as goal from "../goal.js";
@@ -21,7 +22,7 @@ import { best, provider } from "../providers/index.js";
 
 const ROLE = "A general helper. Works in its own folder and asks before going outside it.";
 const NOBODY = "Nobody is there to answer, and this wasn't allowed when the job started.";
-const testing = ["work", "wait", "ask", "line", "running"];
+const testing = ["work", "wait", "ask", "line", "running", "check"];
 const live = new Map();
 let quiet = false;
 
@@ -197,7 +198,7 @@ function feed(job, out) {
       if (r.guide && p.choice === "off") job.guides = job.guides.filter(([, f]) => f !== r.target);
     }
     if (p.op === "agent" && p.agent.project === project) say({ type: "status", agent: p.agent.name, status: p.agent.status, ...(p.agent.until && { until: p.agent.until }) });
-    if (p.op === "goal" && p.goal.agentId === job.id) say({ type: "status", agent: name(job.id), status: testing.slice(2).includes(p.goal.state) ? "testing" : agents.get(job.id).status });
+    if (p.op === "goal" && p.goal.agentId === job.id) say({ type: "status", agent: name(job.id), status: p.goal.state === "check" ? "checking" : testing.slice(2).includes(p.goal.state) ? "testing" : agents.get(job.id).status });
     job.look();
   };
   bus.on("out", hear);
@@ -235,17 +236,18 @@ function result(job) {
   const cut = /^Paused after \d+ steps/.exec(last?.text)?.[0];
   const trouble = { budget: "It ran out of budget.", limit: job.bad, error: job.bad }[stuck?.status] || (last?.type === "error" && job.bad);
   const why = job.stopped ? "It was stopped." : !r ? "The agent was removed." : trouble || (cut ? `${cut}. Run mun run -c "go on" to keep it going.` : "");
-  const state = job.stopped ? "stopped" : why ? "failed" : g && g.state !== "pass" ? "test failed" : "done";
+  const state = job.stopped ? "stopped" : why ? "failed" : g && g.state !== "pass" ? (g.ok ? "check failed" : "test failed") : "done";
   const files = all.flatMap((x) => undo.since(x.data.id, job.at).map((f) => ({ ...f, ...(x !== r && { agent: x.data.name }) }))).filter((f) => !junkIn(f.path));
   const { git } = r?.data || {};
   return {
     type: "end",
     state,
-    why: why || (state === "test failed" ? g.why : ""),
+    why: why || (/^(test|check) failed$/.test(state) ? g.why : ""),
     said: job.said || "",
     files,
-    test: g ? { command: g.command, passed: g.state === "pass", tries: g.try, why: g.why, edits: goal.edits(g) } : null,
-    hint: r && !g ? goal.hint(job.id) : "",
+    test: g?.command ? { command: g.command, passed: g.ok || g.state === "pass", tries: g.try, why: g.ok ? "" : g.why, edits: goal.edits(g) } : null,
+    check: g?.checker ? { model: g.checker, passed: g.state === "pass", rounds: g.round, problems: g.problems } : null,
+    hint: r && !g?.command ? goal.hint(job.id) : "",
     spent: bill(job),
     denied: job.denied,
     ms: Date.now() - job.at,
@@ -278,6 +280,7 @@ async function begin(job, b, from) {
   const seen = b.link && (await issue.look(text));
   if (seen?.signin) throw new Error(`${seen.why} Sign in with gh auth login, or add a token in the app.`);
   const { keyId, model } = await pick(b, old || mine(from).at(-1));
+  const check = b.check ? checker({ ...(await pick({ model: b.check })), rounds: b.rounds }) : null;
   job.project ||= group(seen ? `${seen.repo} #${seen.number}` : path.basename(from));
   job.fresh = !old;
   const p = store.getProject(job.project);
@@ -294,7 +297,7 @@ async function begin(job, b, from) {
   job.close = feed(job, job.out);
   const start = (a, more) => {
     job.id = a.id;
-    agents.get(a.id).alone = !job.watch;
+    Object.assign(agents.get(a.id), { alone: !job.watch, check });
     job.was = goal.all().find((g) => g.agentId === a.id && g.at < job.at)?.id;
     store.updateAgent(a.id, { term: { from, at: job.at } });
     if (b.path) paths.set(a.id, String(b.path));
@@ -341,7 +344,7 @@ export async function serve(res, b) {
     clearInterval(beat);
     job.close?.();
     for (const r of job.id ? crew(job) : []) {
-      r.alone = false;
+      Object.assign(r, { alone: false, check: null });
       if (["limit", "waiting", "budget"].includes(r.status)) agents.stop(r.data.id);
     }
     for (const [at, file] of job.guides) guide.forget(at, file);

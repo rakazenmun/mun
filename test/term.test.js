@@ -65,7 +65,7 @@ test("nothing in a job can draw outside its place on the screen", () => {
     { type: "note", agent: nasty, text: nasty },
     { type: "error", agent: nasty, text: nasty },
     ...asks.flatMap((r) => [r, { type: "answer", id: r.id, choice: "deny", why: nasty }]),
-    { type: "end", state: "failed", why: nasty, said: nasty, ms: 1, spent: { dollars: 0, known: true, pay: "free", input: 0, output: 0 }, files: [{ path: nasty, how: "add" }], test: { command: nasty, passed: true, tries: 1, edits: nasty }, denied: 0, git },
+    { type: "end", state: "failed", why: nasty, said: nasty, ms: 1, spent: { dollars: 0, known: true, pay: "free", input: 0, output: 0 }, files: [{ path: nasty, how: "add" }], test: { command: nasty, passed: true, tries: 1, edits: nasty }, check: { model: nasty, passed: true, rounds: 1, problems: [] }, denied: 0, git },
     { type: "end", state: "done", why: "", ms: 1, spent: { dollars: 0, known: true, pay: "free", input: 0, output: 0 }, files: [{ path: nasty, how: "add" }], test: null, hint: nasty, denied: 0 },
   ];
   for (const live of [true, false]) {
@@ -179,6 +179,29 @@ test("the test runs after each turn and its result is the exit code", async () =
   const end = records(bad).at(-1);
   assert.equal(end.state, "test failed");
   assert.deepEqual([end.test.passed, end.test.tries, end.why], [false, 2, "It still fails after 2 tries."]);
+});
+
+test("another model reads the change and its answer is the exit code", async () => {
+  const env = fresh();
+  const cwd = folder(top, "second", {});
+  const answer = (...problems) => [{ text: JSON.stringify({ notes: "", problems }) }];
+  const wrong = answer({ file: "sum.js", line: "a - b", why: "It subtracts." });
+  queue(use("write_file", { path: "sum.js", content: "a - b" }), say("Done."), wrong, use("write_file", { path: "sum.js", content: "a + b" }), say("1. Fixed: it adds"), answer());
+  const good = await mun(["run", "write sum.js", "--check", "claude-test"], { cwd, env }).done;
+  assert.equal(good.code, 0, good.err + good.out);
+  assert.match(good.out, /\* check 1 of 2 by claude-test {2}1 problem\n {6}sum\.js:1\n {8}a - b\n {8}It subtracts\.\n[\s\S]*\* check 2 of 2 by claude-test {2}no problems\n/);
+  assert.match(good.out, /^claude-test read the change and found no more problems\.\n1 file changed$/m);
+  queue(use("write_file", { path: "sum.js", content: "a - b" }), say("Done."), wrong);
+  const bad = await mun(["run", "break it", "--check", "claude-test", "--rounds", "1", "--json"], { cwd, env }).done;
+  assert.equal(bad.code, 3, bad.err + bad.out);
+  const end = records(bad).at(-1);
+  assert.equal(end.state, "check failed");
+  assert.equal(end.why, "claude-test still sees 1 problem after 1 round.");
+  assert.deepEqual([end.test, end.check.passed, end.check.problems.length], [null, false, 1]);
+  queue(use("write_file", { path: "sum.js", content: "a * b" }), say("Done."));
+  const off = await mun(["run", "change it"], { cwd, env }).done;
+  assert.equal(off.code, 0, off.err + off.out);
+  assert.doesNotMatch(off.out, /\bcheck\b/);
 });
 
 test("JSON is one object per line with the whole story", async () => {

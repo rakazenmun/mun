@@ -5,7 +5,7 @@ import { screen } from "./screen.js";
 import { json, safe } from "./text.js";
 import { isLink } from "../link.js";
 
-const codes = { done: 0, failed: 1, refused: 1, "test failed": 3, stopped: 130 };
+const codes = { done: 0, failed: 1, refused: 1, "test failed": 3, "check failed": 3, stopped: 130 };
 
 async function piped() {
   let text = "";
@@ -49,6 +49,8 @@ export async function run(words, o, version) {
     key: o.key,
     test: o.test,
     tries: o.tries,
+    check: o.check,
+    rounds: o.rounds,
     budget: o.budget,
     allow: o.allow,
     commands: o["allow-command"],

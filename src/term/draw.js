@@ -1,9 +1,9 @@
 import { asker, noFlag, showAsk, verdict } from "./ask.js";
 import { money, span, width, wrap, safe } from "./text.js";
 
-const TAIL = { run_command: 5, test: 12 };
+const TAIL = { run_command: 5, test: 12, check: 40 };
 const signs = { add: "+", edit: "~", gone: "-" };
-const states = { working: "is working", waiting: "is waiting", testing: "is waiting for the test", limit: "is waiting for its limit to reset", paused: "is paused in the app" };
+const states = { working: "is working", waiting: "is waiting", testing: "is waiting for the test", checking: "is waiting for the check", limit: "is waiting for its limit to reset", paused: "is paused in the app" };
 
 const filled = (text) => text.split("\n").filter((l) => l.trim());
 const tail = (text, n) => {
@@ -54,7 +54,7 @@ export function drawer(s, { keyboard, answer } = {}) {
     if (x.status === "running") return (state = { agent: x.agent, status: "working", since: Date.now() });
     gap("tool");
     const bad = x.status === "failed" || (x.name === "run_command" && /^exit code (?!0$)/.test(x.note));
-    const name = x.name === "test" ? `test${x.try ? ` ${x.try} of ${x.most}` : ""}` : x.name.replaceAll("_", " ");
+    const name = x.name === "check" ? `check ${x.try} of ${x.most} by` : x.name === "test" ? `test${x.try ? ` ${x.try} of ${x.most}` : ""}` : x.name.replaceAll("_", " ");
     const end = x.status === "done" ? x.note : x.note || x.status;
     s.item((bad ? s.red : x.status === "denied" ? s.yellow : s.green)("*"), `${name} ${x.label}${end ? `  ${end}` : ""}`);
     const said = x.status === "denied" ? "" : TAIL[x.name] ? tail(x.output.replace(/^\[(host|box)[^\n]*\]\n[^\n]*\n?/, ""), TAIL[x.name]) : x.status === "failed" ? filled(x.output)[0] : "";
@@ -107,11 +107,12 @@ export function drawer(s, { keyboard, answer } = {}) {
       s.bottom("");
       if (x.state === "refused") return;
       s.print();
-      const how = { done: s.green("Done"), stopped: s.yellow("Stopped"), failed: s.red("Didn't finish"), "test failed": s.red("Done, but the test didn't pass") }[x.state];
+      const how = { done: s.green("Done"), stopped: s.yellow("Stopped"), failed: s.red("Didn't finish"), "test failed": s.red("Done, but the test didn't pass"), "check failed": s.red("Done, but the check isn't happy") }[x.state];
       s.print(s.t`${how} after ${span(x.ms)}. ${money(x.spent)}.`);
       if (x.why && x.state !== "stopped") s.head(x.why, s.red);
       if (x.test?.passed) s.head(`${x.test.command} passed on try ${x.test.tries}.`);
       if (x.test?.edits) s.head(x.test.edits, s.yellow);
+      if (x.check?.passed && x.check.rounds) s.head(`${x.check.model} read the change and found no${x.check.rounds > 1 ? " more" : ""} problems.`);
       const n = x.files.length;
       s.print(n ? `${n} file${n === 1 ? "" : "s"} changed` : "No files changed.");
       for (const f of x.files.slice(0, 30)) s.item(signs[f.how], `${f.path}${f.plus === undefined ? "" : `  +${f.plus} -${f.minus}`}`);

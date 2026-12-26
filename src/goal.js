@@ -247,7 +247,7 @@ async function check(g) {
 }
 
 // check
-const checker = (r) => !r.data.race && r.data.check;
+const checker = (r) => !r.data.race && (r.check || r.data.check);
 const plain = (r) => (f) => !junkIn(f.show ?? f.path) && !rules.shut(r.data)?.(f.show ?? f.path);
 
 function asked(r, from) {

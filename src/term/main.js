@@ -16,6 +16,9 @@ inside your clone.
   -t, --test "npm test"       run this after each turn, on a copy of the
                               folder, and keep going until it passes
       --tries 5               how many times it may fail
+      --check name            another model reads the change and sends back
+                              what's wrong before the job is done
+      --rounds 2              how many times it may read it
   -m, --model name            pick a model
   -k, --key name              pick a key
   -c, --continue              go on from the last job in this folder
@@ -30,7 +33,8 @@ In scripts nobody can answer, so every ask is denied unless you allow it:
       --json                  print one JSON object per line
 
 It ends with 0 when the job is done, 1 when it couldn't finish, 2 when the
-command was wrong, 3 when the test didn't pass and 130 when you stopped it.
+command was wrong, 3 when the test or the check didn't pass and 130 when you
+stopped it.
 
 Other commands:
 

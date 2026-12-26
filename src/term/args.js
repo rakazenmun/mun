@@ -3,6 +3,8 @@ const flags = {
   key: ["k", "text"],
   test: ["t", "text"],
   tries: ["", "number"],
+  check: ["", "text"],
+  rounds: ["", "number"],
   budget: ["b", "number"],
   allow: ["", "list"],
   "allow-command": ["", "list"],
