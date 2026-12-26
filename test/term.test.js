@@ -151,7 +151,7 @@ test("with nobody there every ask is denied unless a flag allows it", async () =
   };
   const none = await run();
   assert.deepEqual(none.did, [false, false, false, false]);
-  assert.match(none.out, /\? Ada wants to run a command\n {2}\| echo ran > ran\.txt\n {2}Reason: The job needs it\.\n {2}It (?:runs with your access, so it can reach outside the folder|can only change files in its folder, .*)\.\n {2}Denied\. Add --allow commands to allow this\.\n/);
+  assert.match(none.out, /\? Ada wants to run a command\n {2}\| echo ran > ran\.txt\n {2}Reason: The job needs it\.\n {2}It (?:runs with your access, so it can reach outside the folder|can only change files in (?:its folder|your agents' folders), .*)\.\n {2}Denied\. Add --allow commands to allow this\.\n/);
   assert.match(none.out, /5 asks were denied because nobody was there/);
   assert.match(JSON.stringify(seen().at(-1).body.messages), /Nobody is there to answer/);
   assert.deepEqual((await run("--allow-command", "echo two > two.txt")).did, [false, true, true, false]);

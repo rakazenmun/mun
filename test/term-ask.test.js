@@ -61,7 +61,7 @@ test("you answer an ask with one key and always is kept", tty, async () => {
   queue(command("echo one >> n.txt"), command("echo one >> n.txt"), say("ok"));
   const job = mun(["run", "do it"], { cwd, env, rows: 30 });
   const rows = await job.sees(/y allow once {3}a allow always {3}n deny/);
-  assert.match(rows.join("\n"), /\n\? Ada wants to run a command\n {2}\| echo one >> n\.txt\n {2}Reason: The job needs it\.\n {2}It (?:runs with your access|can only change files in its folder)[^|]*\.\n {2}y allow once/);
+  assert.match(rows.join("\n"), /\n\? Ada wants to run a command\n {2}\| echo one >> n\.txt\n {2}Reason: The job needs it\.\n {2}It (?:runs with your access|can only change files in (?:its folder|your agents' folders))[^|]*\.\n {2}y allow once/);
   await pause(600);
   job.key("a");
   const { code, out } = await job.done;

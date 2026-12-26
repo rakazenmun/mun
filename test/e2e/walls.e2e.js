@@ -18,7 +18,9 @@ let page;
 let mock;
 let up;
 
-const secret = path.join(top, "taxes.txt");
+const vault = win ? path.join(os.homedir(), ".aws", `mun-e2e-${process.pid}`) : top;
+const secret = path.join(vault, "taxes.txt");
+fs.mkdirSync(vault, { recursive: true });
 fs.writeFileSync(secret, "from outside");
 
 async function both(name) {
@@ -74,7 +76,7 @@ test.before(async () => {
 test.after(async () => {
   await app?.close();
   mock?.server.close();
-  fs.rmSync(top, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  for (const d of [top, vault]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
 test("Settings says if commands are walled in and turns it off and on", async () => {
@@ -96,7 +98,7 @@ test("the ask says what a command can reach, and a stopped one asks for the file
   await page.locator(".composer textarea").fill("Ada, look at my taxes");
   await page.locator(".composer .send").click();
   await page.locator("#ask").waitFor();
-  assert.match(await sheet().locator(".sheet").textContent(), /can only change files in its folder, and it can't read the rest of your home folder/);
+  assert.match(await sheet().locator(".sheet").textContent(), win ? /can only change files in your agents' folders, and it can't read your keys or browser data/ : /can only change files in its folder, and it can't read the rest of your home folder/);
   await both("walls-ask");
   await press("Allow Once");
   await sheet().locator("h2", { hasText: "wants to let a command read this" }).waitFor();
