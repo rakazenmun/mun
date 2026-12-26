@@ -78,6 +78,7 @@ test("the first press asks for a GitHub token", async () => {
   await page.locator("#git", { hasText: "2 commits ahead" }).waitFor();
   await page.locator(".bubble", { hasText: "I added a test" }).waitFor();
   await snap("pr-1-panel");
+  await page.waitForFunction(() => !/Working|Thinking/i.test(document.querySelector("#live-pill").textContent));
   await press("Open Pull Request");
   await sheet.locator("h2", { hasText: "Sign In to GitHub" }).waitFor();
   await snap("pr-2-token");

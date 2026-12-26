@@ -125,6 +125,7 @@ test("a Linear link asks for a key, shows the issue and starts the agent", async
 });
 
 test("the pull request names it the way Linear links it", async () => {
+  await page.waitForFunction(() => !/Working|Thinking/i.test(document.querySelector("#live-pill").textContent));
   await page.locator("#git").getByRole("button", { name: "Open Pull Request" }).click();
   await sheet.locator('[name="token"]').fill(gh.token);
   await sheet.getByRole("button", { name: "Continue" }).click();

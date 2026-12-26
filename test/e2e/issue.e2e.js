@@ -123,6 +123,7 @@ test("the wrong folder is turned down, and the right one starts the agent", asyn
 });
 
 test("the pull request is filled in, and waits for the press", async () => {
+  await page.waitForFunction(() => !/Working|Thinking/i.test(document.querySelector("#live-pill").textContent));
   await page.locator("#git").getByRole("button", { name: "Open Pull Request" }).click();
   await sheet.locator('[name="token"]').fill(gh.token);
   await sheet.getByRole("button", { name: "Continue" }).click();

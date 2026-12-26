@@ -68,8 +68,10 @@ test("the button shows the whole report and opens it filled in, in the browser",
   await page.emulateMedia({ colorScheme: null });
   const all = await text.inputValue();
   await text.fill(all.replace(/^System: .*$/m, "System: mine"));
-  await frame().locator("#copy").click();
-  await frame().locator("#copy", { hasText: "Copied" }).waitFor();
+  const copy = frame().locator("#copy");
+  await copy.evaluate((el) => new MutationObserver(() => (el.dataset.said ||= el.textContent)).observe(el, { childList: true }));
+  await copy.click();
+  await frame().locator('#copy[data-said="Copied"]').waitFor();
   assert.match(await app.evaluate(({ clipboard }) => clipboard.readText()), /I pressed the thing[\s\S]*System: mine/);
   assert.deepEqual(await urls(), []);
   await frame().locator("#open").click();
