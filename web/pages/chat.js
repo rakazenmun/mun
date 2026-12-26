@@ -26,7 +26,7 @@ export function chatPage() {
     <div id="demo"></div>
     <div class="room" id="room">${chat.length ? chatRows(chat) : noMessages()}</div>
     <div class="busy" id="busy" hidden></div>
-    <div class="composer"><form data-form="post"><div class="fits" id="fits" hidden></div><div class="tray"></div><label class="to"><span>Everyone</span><svg viewBox="0 0 10 6"><path d="M1 1l4 4 4-4"/></svg><select name="to" aria-label="To"><option value="everyone">Everyone</option>${here("agents").length > 1 ? `<option value="all">Each agent</option>` : ""}${here("agents").map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}</select></label>${clip}<textarea rows="1" placeholder="Message" aria-label="Message" aria-autocomplete="list" name="text"></textarea><button class="send" title="Send" aria-label="Send">↑</button></form></div>
+    <div class="composer"><form data-form="post"><div class="fits" id="fits" hidden></div><div class="tray"></div><label class="to"><span>Everyone</span><svg viewBox="0 0 10 6"><path d="M1 1l4 4 4-4"/></svg><select name="to" aria-label="To">${toHtml()}</select></label>${clip}<textarea rows="1" placeholder="Message" aria-label="Message" aria-autocomplete="list" name="text"></textarea><button class="send" title="Send" aria-label="Send">↑</button></form></div>
   </div>`;
 }
 
@@ -112,6 +112,17 @@ export function cmpHtml(m, list = here("chat")) {
     return `<section class="col" data-col="${esc(name)}"><div class="who" role="heading" aria-level="2"><b class="${tint(name)}">${esc(name)}</b>${a ? ` · ${esc(a.model)}` : ""}</div>${body}</section>`;
   });
   return `<div class="cmp" data-cmp="${m.id}">${cols.join("")}</div>`;
+}
+
+const toHtml = () => `<option value="everyone">Everyone</option>${here("agents").length > 1 ? `<option value="all">Each agent</option>` : ""}${here("agents").map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}`;
+
+export function paintTo() {
+  const to = $('form[data-form="post"] select[name="to"]', main);
+  if (!to) return;
+  const was = to.value;
+  to.innerHTML = toHtml();
+  to.value = [...to.options].some((o) => o.value === was) ? was : "everyone";
+  if (to.value !== was) to.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
 export function paintCmp() {

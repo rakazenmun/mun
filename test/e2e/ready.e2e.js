@@ -38,10 +38,7 @@ async function until(check, ms = 20000) {
   throw new Error("timed out");
 }
 
-async function visit(a) {
-  await page.evaluate((id) => (location.hash = `#/agent/${id}`), a.id);
-  await page.reload();
-}
+const visit = (a) => page.evaluate((id) => (location.hash = `#/agent/${id}`), a.id);
 
 test.before(async () => {
   gh = await fakeGithub();
@@ -73,7 +70,6 @@ test.before(async () => {
 
 test.afterEach(async (t) => {
   if (!t.passed && page) await snap(`failed-${t.name.replace(/\W+/g, "-")}`);
-  if (!t.passed && page) t.diagnostic((await page.locator("main").innerText()).slice(0, 1500));
 });
 
 test.after(async () => {
@@ -192,6 +188,30 @@ test("what the wall stops shows on the page, and runs without it on a press", as
   await box.getByText("done").waitFor();
   assert.equal(await box.getByRole("button", { name: "Run without the wall once" }).count(), 0);
   assert.ok(fs.existsSync(path.join(out, "made")));
+});
+
+test("an agent's page opened too early catches up, and keeps what was typed", async () => {
+  const a = (await api("GET", "/api/state")).agents.find((x) => x.name === "Bob");
+  await visit(a);
+  await page.locator(".git-setup").waitFor({ state: "attached" });
+  const early = (id, gone) => page.evaluate(async ([id, gone]) => {
+    const [{ app }, { render }] = await Promise.all([import("/state.js"), import("/draw.js")]);
+    if (gone) app.agents = app.agents.filter((x) => x.id !== id);
+    else for (const r of [app.agents.find((x) => x.id === id)]) app.agents[app.agents.indexOf(r)] = { ...r, git: null, repos: null };
+    render();
+  }, [id, gone]);
+  await early(a.id, true);
+  await page.locator("h2", { hasText: "That agent is gone" }).waitFor();
+  await api("PATCH", `/api/agents/${a.id}`, { role: "one" });
+  await page.locator(".git-setup").waitFor({ state: "attached" });
+  await early(a.id, false);
+  assert.equal(await page.locator(".git").count(), 0);
+  await page.locator(".composer textarea").fill("half a thought");
+  await api("PATCH", `/api/agents/${a.id}`, { role: "two" });
+  await page.locator(".git-setup").waitFor({ state: "attached" });
+  assert.equal(await page.locator(".composer textarea").inputValue(), "half a thought");
+  assert.equal(await page.evaluate(() => document.activeElement.name), "text");
+  await page.locator(".composer textarea").fill("");
 });
 
 test("a race takes a setup command too", async () => {

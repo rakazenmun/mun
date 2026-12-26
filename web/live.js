@@ -1,6 +1,6 @@
 import { askLine } from "./asks.js";
 import * as lines from "./lines.js";
-import { app, api, names, agentById, raceNow, inHere, cloud, here, tab } from "./state.js";
+import { app, api, names, agentById, raceNow, inHere, cloud, here, tab, reposOf } from "./state.js";
 import { $, words, pill, doing, controls, spentLine, found, plain } from "./text.js";
 import { toast, render, say, main, rerender, sheet, atEnd, scrollEnd } from "./draw.js";
 import { showRequest } from "./sheet.js";
@@ -16,7 +16,7 @@ import { loadGit } from "./sheets/pr.js";
 import { paintSetup } from "./sheets/ready.js";
 import { showSpend } from "./sheets/spend.js";
 import { oldNews } from "./pages/old.js";
-import { offersHere, paintCmp, paintBusy, cmpHtml, chatHtml, showChat } from "./pages/chat.js";
+import { offersHere, paintCmp, paintTo, paintBusy, cmpHtml, chatHtml, showChat } from "./pages/chat.js";
 import { paintGoal, paintNow, feedLive, refreshFiles, notesHtml, loadLive } from "./pages/agent.js";
 import { logHtml } from "./pages/log.js";
 import { debateLive, debateNow, paintDebate, paintUp } from "./pages/debate.js";
@@ -36,12 +36,21 @@ import { hear } from "./sound.js";
 import { dashSoon } from "./render.js";
 import { paintPlans } from "./plans.js";
 import { notify } from "./notify.js";
+import { look, putLook } from "./kept.js";
 
 const LOGS = 3000;
 
 function trim(list, box) {
   if (list.length > LOGS) list.shift();
   while (box.children.length > LOGS) box.lastChild.remove();
+}
+
+const parts = (a) => a && JSON.stringify([!!a.screen, reposOf(a).map((r) => [r.name, r.folder, !!r.git])]);
+
+function redraw() {
+  const was = look();
+  render();
+  putLook(was);
 }
 
 export function onEvent(p) {
@@ -115,8 +124,12 @@ export function onEvent(p) {
     const i = app.agents.findIndex((a) => a.id === p.agent.id);
     if (["error", "budget", "limit"].includes(p.agent.status) && app.agents[i]?.status !== p.agent.status) say(`${p.agent.name}: ${words[p.agent.status]}`);
     const broke = (app.agents[i]?.status === "budget") !== (p.agent.status === "budget");
+    // a page opened right as its agent was made stayed "gone", or never got its branch
+    const early = i < 0 ? app.view.startsWith(`agent/${p.agent.id}`) || (["debate", "race"].includes(app.view) && $(".empty", main)) : app.view === `agent/${p.agent.id}` && parts(app.agents[i]) !== parts(p.agent);
     if (i < 0) app.agents.push(p.agent);
     else app.agents[i] = p.agent;
+    if (early) redraw();
+    if (i < 0) paintTo();
     if (broke && app.view === "debate") paintDebate();
     if (app.view === "agent/" + p.agent.id) {
       const box = document.getElementById("live-pill");
@@ -255,6 +268,7 @@ export function onEvent(p) {
   if (p.op === "removed") {
     app.agents = app.agents.filter((a) => a.id !== p.agentId);
     app.goals = app.goals.filter((g) => g.agentId !== p.agentId);
+    paintTo();
     paintBusy();
     return app.view === "agent/" + p.agentId ? (location.hash = "#/agents") : rerender();
   }
