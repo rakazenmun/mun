@@ -95,7 +95,7 @@ test("the agent's page speaks of merge requests, and one opens only on your pres
   await sheet.locator(".btn.blue").click();
   const box = page.locator("#git");
   await box.locator('[data-act="pr"]', { hasText: "Open Merge Request" }).waitFor();
-  await page.waitForFunction(() => /idle/i.test(document.querySelector("main, #app, body").textContent));
+  await page.waitForFunction(() => /answered/i.test(document.querySelector("main, #app, body").textContent));
   await snap("4-branch");
   await box.locator('[data-act="pr"]').click();
   await sheet.locator("h2", { hasText: "Open a Merge Request" }).waitFor();

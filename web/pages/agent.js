@@ -1,7 +1,7 @@
 import { odd } from "../asks.js";
 import { goalButton, goalBox, goalLine } from "../goal.js";
 import { agentById, names, app, goalOf, short, api, reposOf, editor } from "../state.js";
-import { esc, pill, doing, controls, aria, thinks, span, $, md, src } from "../text.js";
+import { esc, statusPill, doing, controls, aria, thinks, span, $, md, src } from "../text.js";
 import { scrollEnd, main, rerender, atEnd, drawSoon, toast } from "../draw.js";
 import { openSheet } from "../sheet.js";
 import { screenCtl, shown, screenState, screenNote } from "../screen.js";
@@ -24,7 +24,7 @@ export function livePage(id) {
   const a = agentById(id);
   if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
   return `<div class="page">
-    <div class="head sticky"><div><h1><span data-agent="${a.id}" title="Double-click to edit">${esc(a.name)}</span> <span id="live-pill">${pill(doing(a), a.until)}</span>${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</h1><div class="sub mono" id="live-model">${esc(a.model)} · ${esc(app.clis[a.keyId] ? a.keyLabel : names[a.provider] || "")}</div></div>
+    <div class="head sticky"><div><h1><span data-agent="${a.id}" title="Double-click to edit">${esc(a.name)}</span> <span id="live-pill">${statusPill(a)}</span>${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</h1><div class="sub mono" id="live-model">${esc(a.model)} · ${esc(app.clis[a.keyId] ? a.keyLabel : names[a.provider] || "")}</div></div>
     <div class="tools"><span class="ctl" data-ctl="${a.id}">${controls(a)}</span><button class="btn" id="page-btn" data-act="page" aria-pressed="false" title="See the page it makes" hidden>Page</button><a class="btn" href="#/agent/${a.id}/log">Log</a><a class="btn" href="#/agent/${a.id}/replay">Replay</a><button class="btn" data-act="actions" aria-haspopup="menu">Actions <span class="caret" aria-hidden="true">▾</span></button></div></div>
     <div class="split ${a.screen && app.settings.boxes ? "has-screen" : ""}">
       <div class="col-feed"><div class="feed" id="feed"><div class="ev-note">Loading…</div></div><div class="busy" id="now" hidden></div></div>
@@ -173,7 +173,7 @@ export function paintGoal(g) {
     const box = document.getElementById("goal");
     box.innerHTML = goalPart(a.id);
     box.hidden = !box.innerHTML;
-    document.getElementById("live-pill").innerHTML = pill(doing(a), a.until);
+    document.getElementById("live-pill").innerHTML = statusPill(a);
     $(`[data-ctl="${a.id}"]`, main).innerHTML = controls(a);
   }
   paintBusy();

@@ -94,7 +94,7 @@ test("a problem goes back to the agent before the job is done", async () => {
   await page.locator(".ev-goal.pass", { hasText: "claude-test found no more problems." }).waitFor();
   assert.equal(await page.locator("#goal h3").textContent(), "Check");
   assert.equal(await page.locator("#goal .goal-state").textContent(), "No problems found");
-  assert.equal(await page.locator("#live-pill").textContent(), "Idle");
+  assert.equal(await page.locator("#live-pill").textContent(), "Done");
   await page.locator(".ev-tool.failed[data-test] summary").click();
   assert.match(await page.locator(".ev-tool.failed[data-test] pre").textContent(), /pages\.js:2\n {2}return Math\.floor[\s\S]*never shown/);
   await snap("review-2-fixed");

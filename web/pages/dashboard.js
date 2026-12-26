@@ -1,6 +1,6 @@
 import { askLine } from "../asks.js";
 import { projectName, here, app, agentById, api } from "../state.js";
-import { esc, aria, plain, doing, total, kilo, gbs, spentLine, pill, $ } from "../text.js";
+import { esc, aria, plain, doing, total, kilo, gbs, spentLine, statusPill, dotOf, $ } from "../text.js";
 import { main } from "../draw.js";
 import { shown, screenState, paintScreen } from "../screen.js";
 import { offersHere, chatHtml } from "./chat.js";
@@ -71,7 +71,7 @@ function dashStats() {
 
 function dashAgent(a) {
   const ram = ramOf(a);
-  return `<a class="row" href="#/agent/${a.id}"><span class="dot ${doing(a)}"></span><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span><div class="muted one">${esc(a.last || a.role || "No activity yet")}</div></span><span class="muted">${ram ? `${gbs(ram)} RAM` : ""}</span><span class="muted">${spentLine(a)}</span>${pill(doing(a), a.until)}<span class="chev" aria-hidden="true">›</span></a>`;
+  return `<a class="row" href="#/agent/${a.id}"><span class="dot ${dotOf(a)}"></span><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span><div class="muted one">${esc(a.last || a.role || "No activity yet")}</div></span><span class="muted">${ram ? `${gbs(ram)} RAM` : ""}</span><span class="muted">${spentLine(a)}</span>${statusPill(a)}<span class="chev" aria-hidden="true">›</span></a>`;
 }
 
 function dashScreens() {
@@ -81,7 +81,7 @@ function dashScreens() {
   const ids = list.map((a) => a.id).join();
   if (box.dataset.ids !== ids) {
     box.dataset.ids = ids;
-    box.innerHTML = list.map((a) => `<div class="card mini go"><div class="top"><b><a class="open" href="#/agent/${a.id}">${esc(a.name)}</a></b>${pill(doing(a), a.until)}</div><div class="screen ${shown(a) ? "on" : ""}" data-id="${a.id}"><img alt="" src="/api/agents/${a.id}/screen?files=${app.pass}"><div class="screen-state">${screenState(a)}</div><span class="screen-live">Live</span></div></div>`).join("");
+    box.innerHTML = list.map((a) => `<div class="card mini go"><div class="top"><b><a class="open" href="#/agent/${a.id}">${esc(a.name)}</a></b>${statusPill(a)}</div><div class="screen ${shown(a) ? "on" : ""}" data-id="${a.id}"><img alt="" src="/api/agents/${a.id}/screen?files=${app.pass}"><div class="screen-state">${screenState(a)}</div><span class="screen-live">Live</span></div></div>`).join("");
   }
   paintScreen();
 }

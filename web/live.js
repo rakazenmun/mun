@@ -1,7 +1,7 @@
 import { askLine } from "./asks.js";
 import * as lines from "./lines.js";
 import { app, api, names, agentById, raceNow, inHere, cloud, here, tab, reposOf } from "./state.js";
-import { $, words, pill, doing, controls, spentLine, found, plain } from "./text.js";
+import { $, words, statusPill, controls, spentLine, found, plain } from "./text.js";
 import { toast, render, say, main, rerender, sheet, atEnd, scrollEnd } from "./draw.js";
 import { showRequest } from "./sheet.js";
 import { boxHtml, wallHtml, setting, boxBar } from "./box.js";
@@ -135,7 +135,7 @@ export function onEvent(p) {
     if (broke && app.view === "debate") paintDebate();
     if (app.view === "agent/" + p.agent.id) {
       const box = document.getElementById("live-pill");
-      if (box) box.innerHTML = pill(doing(p.agent), p.agent.until);
+      if (box) box.innerHTML = statusPill(p.agent);
       paintSetup(p.agent);
       const on = document.getElementById("live-model");
       if (on) on.textContent = `${p.agent.model} · ${app.clis[p.agent.keyId] ? p.agent.keyLabel : names[p.agent.provider] || ""}`;
@@ -261,6 +261,11 @@ export function onEvent(p) {
     if (app.routes.length === 1) box.innerHTML = "";
     box.insertAdjacentHTML("afterbegin", routeHtml(p.entry));
     trim(app.routes, box);
+    return;
+  }
+  if (p.op === "ended") {
+    const a = agentById(p.agentId);
+    if (a) a.ended = p.ended;
     return;
   }
   if (p.op === "goal") {

@@ -1,6 +1,6 @@
 import { listen } from "./report.js";
 import { app, projectName, here, api } from "./state.js";
-import { esc, left, doing, words } from "./text.js";
+import { esc, left, dotOf, wordOf } from "./text.js";
 import { sheet } from "./draw.js";
 import { openSheet, closeSheet } from "./sheet.js";
 import { offersHere } from "./pages/chat.js";
@@ -30,7 +30,7 @@ export function side() {
   const box = document.getElementById("side-agents");
   const list = here("agents");
   box.innerHTML = list.length
-    ? list.map((a) => `<a href="#/agent/${a.id}" data-agent="${a.id}" ${hash.split("/")[2] === a.id ? `class="on" aria-current="page"` : ""}><span>${esc(a.name)}</span>${a.status === "limit" && a.until ? `<span class="wait">${left(a.until)}</span>` : ""}<span class="dot ${doing(a)}"></span><span class="sr">${words[doing(a)] || a.status}</span></a>`).join("")
+    ? list.map((a) => `<a href="#/agent/${a.id}" data-agent="${a.id}" ${hash.split("/")[2] === a.id ? `class="on" aria-current="page"` : ""}><span>${esc(a.name)}</span>${a.status === "limit" && a.until ? `<span class="wait">${left(a.until)}</span>` : ""}<span class="dot ${dotOf(a)}" title="${wordOf(a)}"></span><span class="sr">${wordOf(a)}</span></a>`).join("")
     : `<div class="none">None yet</div>`;
   const chat = here("chat").length;
   app.seen[app.project] ??= chat;

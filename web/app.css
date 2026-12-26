@@ -129,6 +129,10 @@ code, .mono { font-family: var(--mono); font-size: calc(12.5px * var(--text)); }
 .side-agents .wait { margin-left: auto; font-size: calc(11px * var(--text)); color: var(--ink2); font-variant-numeric: tabular-nums; }
 .side-agents a.on .wait { color: var(--on-blue); }
 .side-agents a.on .dot { box-shadow: 0 0 0 2px #fff; }
+.dot.end-new { background: none; box-shadow: inset 0 0 0 1.5px var(--ink3); }
+.dot.end-passed { background: var(--green); }
+.dot.end-asked, .dot.end-check, .dot.end-empty { background: var(--orange); }
+.dot.end-undone { background: var(--red); }
 
 main { overflow-y: auto; height: 100vh; }
 .page { padding: calc(28px * var(--space)) calc(36px * var(--space)) calc(40px * var(--space)); max-width: 1800px; margin: 0 auto; }
@@ -484,6 +488,7 @@ mun-page.busy .pv-bar::after { content: ""; position: absolute; left: 0; bottom:
 .list { background: var(--card); border: var(--border-w) solid var(--line); border-radius: calc(12px * var(--round)); overflow: hidden; }
 .row { display: flex; align-items: center; gap: 12px; padding: 11px 16px; border-top: var(--border-w) solid var(--line); }
 .row:first-child { border-top: 0; }
+.head.sticky .tag:not(.danger) { background: color-mix(in srgb, var(--ink) 6%, var(--bg)); }
 .row .grow { flex: 1; }
 .row .chev { color: var(--ink3); }
 a.row:hover { background: var(--fill); }

@@ -92,7 +92,7 @@ test("the message box takes a test command and the agent works until it passes",
   await page.locator(".ev-goal.pass", { hasText: "npm test passed on try 2 of 4." }).waitFor();
   assert.equal(await page.locator(".ev-goal .again").count(), 0);
   assert.equal(await page.locator("#goal .goal-state").textContent(), "Passed on try 2 of 4");
-  assert.equal(await page.locator("#live-pill").textContent(), "Idle");
+  assert.equal(await page.locator("#live-pill").textContent(), "Done");
   assert.match(await page.locator(".ev-msg.mine .goal-note").textContent(), /Until npm test passes/);
   await page.locator('.ev-tool.failed[data-test] summary').click();
   assert.match(await page.locator('.ev-tool.failed[data-test] pre').textContent(), /nothing adds up to 0/);
@@ -195,7 +195,7 @@ test("Testing shows with a Stop button while the test runs", async () => {
   await page.locator("#goal .goal-state.running", { hasText: "Try 1 of 4 · Running" }).waitFor();
   await snap("goal-6-testing");
   await page.locator('.tools [data-act="stop"]').click();
-  await page.locator("#live-pill", { hasText: "Idle" }).waitFor();
+  await page.locator("#live-pill", { hasText: "Stopped" }).waitFor();
   await page.locator('.ev-tool.stopped[data-test] .r', { hasText: "stopped · try 1 of 4" }).waitFor();
 });
 

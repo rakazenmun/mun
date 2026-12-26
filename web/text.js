@@ -68,8 +68,13 @@ export const ago = (at) => `<span data-at="${at}">${since(at)}</span>`;
 
 // agents
 export const words = { idle: "Idle", working: "Working", waiting: "Waiting on you", paused: "Paused", error: "Error", limit: "Waiting", budget: "Over budget", testing: "Testing", checking: "Being checked" };
+const rests = { new: "New", passed: "Done", said: "Answered", empty: "No changes", asked: "Asked you", check: "Check its test", undone: "Not done", stopped: "Stopped" };
 export const thinks = { off: "Off", low: "Low", medium: "Medium", high: "High" };
 export const doing = (a) => (a.status !== "idle" ? a.status : checkOn(goalOf(a.id)) ? "checking" : testOn(goalOf(a.id)) ? "testing" : goalOf(a.id)?.state === "ask" ? "waiting" : a.status);
+export const rest = (a) => (doing(a) === "idle" && !a.paused && rests[a.ended] ? a.ended : "");
+export const dotOf = (a) => `${doing(a)}${rest(a) ? ` end-${rest(a)}` : ""}`;
+export const wordOf = (a) => rests[rest(a)] || words[doing(a)] || a.status;
+export const statusPill = (a) => `<span class="pill ${doing(a)}"><span class="dot ${dotOf(a)}"></span>${wordOf(a)}${a.status === "limit" && a.until ? ` · ${left(a.until)}` : ""}</span>`;
 export const pill = (s, until) => `<span class="pill ${s}"><span class="dot ${s}"></span>${words[s] || s}${s === "limit" && until ? ` · ${left(until)}` : ""}</span>`;
 
 export function controls(a, small) {
