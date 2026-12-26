@@ -2,6 +2,7 @@ import { here, agentById, app, api } from "../state.js";
 import { esc, ago, bubble, tint, $, md } from "../text.js";
 import { main, render, scrollEnd, drawSoon, atEnd } from "../draw.js";
 import { eventHtml, steps, catchUp } from "../events.js";
+import { nowLine, put, slow, slowLine } from "../now.js";
 
 export const debateNow = () => here("debates").at(-1);
 const sideName = (d, i) => agentById(d.sides[i].id)?.name || d.sides[i].name;
@@ -28,7 +29,7 @@ function debateTalk(d) {
     return `<div class="msg side-${i}"><div class="who" role="heading" aria-level="2"><b class="${tint(e.by)}">${esc(e.by)}</b> · Round ${e.round}</div>${bubble(e.text, `${d.id}:${e.at}`)}</div>`;
   });
   const broke = agentById(d.sides[d.turn % 2].id)?.status === "budget";
-  if (d.status === "running") rows.push(`<div class="ev-note">${esc(sideName(d, d.turn % 2))} ${broke ? "is over budget. Raise it to go on" : "is up"}. Round ${Math.floor(d.turn / 2) + 1} of ${d.rounds}.</div>`);
+  if (d.status === "running") rows.push(`<div class="ev-note">${esc(sideName(d, d.turn % 2))} ${broke ? "is over budget. Raise it to go on" : "is up"}. Round ${Math.floor(d.turn / 2) + 1} of ${d.rounds}.</div><div class="ev-note" id="up" hidden></div>`);
   else rows.push(`<div class="ev-note">${d.status === "done" ? "Debate over." : esc(d.why || "Stopped.")}</div>`);
   return rows.join("");
 }
@@ -71,11 +72,19 @@ export async function loadDebate() {
   late.forEach(debateLive);
 }
 
+export function paintUp() {
+  const box = document.getElementById("up");
+  const d = debateNow();
+  const a = box && agentById(d.sides[d.turn % 2].id);
+  if (a) put(box, `${nowLine(a)}${slow(a) ? `<br>${slowLine}` : ""}`);
+}
+
 export function paintDebate() {
   const d = debateNow();
   if (app.view !== "debate" || !d || app.newDebate || !$("#talk", main)) return render();
   const keep = [...main.querySelectorAll(".think-col details[open]")].map((x) => x.dataset.n);
   $("#talk", main).innerHTML = debateTalk(d);
+  paintUp();
   for (const i of [0, 1]) {
     const box = $(`#side-${i}`, main);
     box.innerHTML = debateSide(d, i);

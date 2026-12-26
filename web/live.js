@@ -19,7 +19,7 @@ import { oldNews } from "./pages/old.js";
 import { offersHere, paintCmp, paintBusy, cmpHtml, chatHtml, showChat } from "./pages/chat.js";
 import { paintGoal, paintNow, feedLive, refreshFiles, notesHtml, loadLive } from "./pages/agent.js";
 import { logHtml } from "./pages/log.js";
-import { debateLive, debateNow, paintDebate } from "./pages/debate.js";
+import { debateLive, debateNow, paintDebate, paintUp } from "./pages/debate.js";
 import { laneWords, testWords, paintRace, lanePill, laneNums, laneSpend, raceLive } from "./pages/race.js";
 import { loadScores } from "./pages/scores.js";
 import { usageLine } from "./pages/keys.js";
@@ -144,6 +144,7 @@ export function onEvent(p) {
     if (!a) return;
     Object.assign(a, { now: p.now, fail: p.fail });
     paintBusy();
+    paintUp();
     return paintNow();
   }
   if (p.op === "usage") {
