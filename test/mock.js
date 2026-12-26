@@ -153,6 +153,10 @@ export function mockServer() {
         const mine = Object.keys(queue.by).find((k) => JSON.stringify(body.system).includes(`You are ${k},`) && queue.by[k].length);
         let next = mine ? queue.by[mine].shift() : queue.anthropic.shift();
         if (typeof next === "function") next = next(JSON.stringify(body.messages));
+        if (!next) {
+          console.log(`No reply was queued for: ${JSON.stringify(body.messages.at(-1)).slice(0, 300)}`);
+          return json(400, { type: "error", error: { type: "invalid_request_error", message: "No reply was queued in this test." } });
+        }
         if (next.limit) {
           res.writeHead(429, { "content-type": "application/json", "retry-after": String(next.limit), "x-should-retry": "false" });
           return res.end(JSON.stringify({ type: "error", error: { type: "rate_limit_error", message: "This request would exceed your rate limit." } }));
