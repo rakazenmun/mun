@@ -80,10 +80,10 @@ test("the short step-in check works on openai and gemini", async () => {
 
   const gm = gemini("g-test", mock.url);
   mock.queue.check = () => "NO";
-  assert.equal((await gm.ask({ model: "flash", system: "sys", text: "step in?" })).text, "NO");
+  assert.equal((await gm.ask({ model: "gemini-2.5-flash", system: "sys", text: "step in?" })).text, "NO");
   assert.equal(bodies().at(-1).generationConfig.thinkingConfig.thinkingBudget, 0);
   mock.queue.mustThink = true;
-  assert.equal((await gm.ask({ model: "pro", system: "sys", text: "step in?" })).text, "NO");
+  assert.equal((await gm.ask({ model: "gemini-2.5-pro", system: "sys", text: "step in?" })).text, "NO");
   assert.equal(bodies().at(-1).generationConfig.thinkingConfig.thinkingBudget, 128);
 });
 

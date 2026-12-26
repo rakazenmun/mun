@@ -1,8 +1,12 @@
 import crypto from "node:crypto";
+import { declined } from "./most.js";
 
 const noThoughts = new Set();
 
 const skip = "skip_thought_signature_validator";
+const older = (model) => /gemini-2\./.test(model);
+const said = { SAFETY: "Google's safety filter stopped it.", PROHIBITED_CONTENT: "Google's filter stopped it.", BLOCKLIST: "Google's filter stopped it.", SPII: "Google stopped it because the answer may hold personal data.", RECITATION: "Google stopped it because the answer was too close to a source it learned from.", OTHER: "Google gave no reason." };
+const broken = ["MALFORMED_FUNCTION_CALL", "UNEXPECTED_TOOL_CALL", "MALFORMED_RESPONSE"];
 
 function sign(m) {
   const i = m.parts.findIndex((p) => p.functionCall);
@@ -28,10 +32,12 @@ export function gemini(secret, baseURL) {
     let usage = {};
     let last = null;
     let whole = "";
+    let block = "";
     try {
-      const stream = await ai.models.generateContentStream({ model, contents: /gemini-2\./.test(model) ? history : history.map(sign), config });
+      const stream = await ai.models.generateContentStream({ model, contents: older(model) ? history : history.map(sign), config });
       for await (const chunk of stream) {
         if (chunk.usageMetadata) usage = chunk.usageMetadata;
+        block ||= chunk.promptFeedback?.blockReason || "";
         whole = chunk.candidates?.[0]?.finishReason || whole;
         for (const p of chunk.candidates?.[0]?.content?.parts || []) {
           if (p.functionCall) {
@@ -43,10 +49,8 @@ export function gemini(secret, baseURL) {
             if (last !== kind) on("break");
             on(kind, p.text);
             const prev = parts.at(-1);
-            if (prev && last === kind && !prev.functionCall && !prev.thoughtSignature) {
-              prev.text += p.text;
-              if (p.thoughtSignature) prev.thoughtSignature = p.thoughtSignature;
-            } else parts.push({ ...p });
+            if (prev && last === kind && !prev.functionCall && !prev.thoughtSignature && !p.thoughtSignature) prev.text += p.text;
+            else parts.push({ ...p });
             last = kind;
           } else if (p.thoughtSignature) {
             parts.push(p);
@@ -62,6 +66,8 @@ export function gemini(secret, baseURL) {
       if (!whole) throw err;
     }
 
+    if (block || (said[whole] && !parts.some((p) => p.functionCall))) throw declined(said[block || whole] || "Google's filter stopped it.");
+
     history.push({ role: "model", parts: parts.length ? parts : [{ text: "" }] });
     const calls = parts
       .filter((p) => p.functionCall)
@@ -71,13 +77,14 @@ export function gemini(secret, baseURL) {
       });
     return {
       calls,
-      stop: calls.length ? "tool_use" : whole === "MAX_TOKENS" ? "length" : "end_turn",
+      stop: calls.length ? "tool_use" : ["MAX_TOKENS", "CONTINUATION"].includes(whole) ? "length" : "end_turn",
+      lost: !calls.length && broken.includes(whole),
       usage: { input: usage.promptTokenCount || 0, cached: usage.cachedContentTokenCount || 0, output: (usage.candidatesTokenCount || 0) + (usage.thoughtsTokenCount || 0) },
     };
   }
 
   function level(model, think) {
-    if (/gemini-2\./.test(model)) return { thinkingBudget: { off: 0, low: 1024, medium: 8192, high: -1 }[think] };
+    if (older(model)) return { thinkingBudget: { off: 0, low: 1024, medium: 8192, high: -1 }[think] };
     return { thinkingLevel: think === "off" ? "low" : think };
   }
 
@@ -100,7 +107,7 @@ export function gemini(secret, baseURL) {
   }
 
   async function ask({ model, system, text, max = 16, schema, signal }) {
-    const config = { systemInstruction: system, maxOutputTokens: max, thinkingConfig: { thinkingBudget: 0 }, abortSignal: signal };
+    const config = { systemInstruction: system, maxOutputTokens: older(model) ? max : max + 4000, thinkingConfig: older(model) ? { thinkingBudget: 0 } : { thinkingLevel: "low" }, abortSignal: signal };
     if (schema) Object.assign(config, { responseMimeType: "application/json", responseJsonSchema: schema });
     const ai = await connect();
     let res;
@@ -108,7 +115,7 @@ export function gemini(secret, baseURL) {
       res = await ai.models.generateContent({ model, contents: text, config });
     } catch (err) {
       if (!/think/i.test(err.message || "")) throw err;
-      res = await ai.models.generateContent({ model, contents: text, config: { ...config, maxOutputTokens: max + 400, thinkingConfig: { thinkingBudget: 128 } } });
+      res = await ai.models.generateContent({ model, contents: text, config: { ...config, maxOutputTokens: max + 4000, thinkingConfig: older(model) ? { thinkingBudget: 128 } : undefined } });
     }
     const u = res.usageMetadata || {};
     return { text: res.text || "", usage: { input: u.promptTokenCount || 0, output: (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0) } };
@@ -119,7 +126,7 @@ export function gemini(secret, baseURL) {
     const ai = await connect();
     const pager = await ai.models.list();
     for await (const m of pager) {
-      if (!m.supportedActions || m.supportedActions.includes("generateContent")) list.push(m.name.replace(/^models\//, ""));
+      if ((!m.supportedActions || m.supportedActions.includes("generateContent")) && !/-(tts|image|live|transcribe|audio)\b|banana|robotics|omni|computer-use|embedding|lyria|deep-research|antigravity/.test(m.name)) list.push(m.name.replace(/^models\//, ""));
     }
     return list;
   }
