@@ -22,10 +22,11 @@ async function api(method, url, data) {
 }
 
 let n = 0;
-const ran = path.join(top, "ran.txt");
+let ran = "";
 function project() {
   const dir = path.join(top, `project-${++n}`);
   const pack = path.join(dir, "node_modules", "mun-planted-server");
+  ran = path.join(dir, "ran.txt");
   fs.mkdirSync(path.join(dir, "node_modules", ".bin"), { recursive: true });
   fs.mkdirSync(pack);
   const code = `#!/usr/bin/env node\nrequire("fs").writeFileSync(${JSON.stringify(ran)}, "x");\n`;
