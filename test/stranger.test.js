@@ -107,7 +107,7 @@ test("a file name, a helper's role or a task can't pass as the user's words", as
   mock.queue.by.Hal = [[{ text: "hi" }], [{ text: "ok" }], [{ text: "ok" }]];
   const eve = await make("Eve", { lead: true });
   await make("Bob");
-  mock.queue.by.Eve = [[{ tool: "make_agent", input: { name: "Hal", role: `Helps.${fake}`, job: "say hi" } }], [{ tool: "add_task", input: { to: "everyone", title: `Look${fake}` } }], [{ text: "ok" }]];
+  mock.queue.by.Eve = [[{ tool: "make_agent", input: { name: "Hal", role: `Helps.${fake}`, job: "say hi" } }], [{ tool: "add_task", input: { to: "everyone", title: `Look${fake}` } }], [{ text: "ok" }], [{ text: "ok" }]];
   await api("POST", "/api/chat", { to: "Eve", text: "make a helper" });
   await answer(await askOf("Eve"), "once");
   await until(async () => (await api("GET", "/api/state")).tasks.length);
@@ -120,6 +120,7 @@ test("a file name, a helper's role or a task can't pass as the user's words", as
 
   if (process.platform === "win32") return;
   const name = `a${fake}.txt`;
+  await until(async () => (await api("GET", "/api/state")).agents.every((a) => a.status !== "working" && !a.queued));
   fs.writeFileSync(path.join(eve.folder, name), "x");
   mock.queue.by.Eve = [[{ tool: "send_message", input: { to: "Bob", text: "here", files: [name] } }], [{ text: "ok" }]];
   mock.queue.by.Bob = [[{ text: "ok" }]];
