@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFileSync, fork } from "node:child_process";
 import { mockServer } from "./mock.js";
 
 const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-back-")));
@@ -156,6 +156,42 @@ test("a change of yours in between the agent's own is found", async () => {
   const [f] = (await a.look({ n })).files;
   assert.equal(f.on, false);
   assert.match(f.why, /in between/);
+});
+
+test("what a left-running program changes between commands stays unless you tick it", async () => {
+  const a = await make("Server");
+  const file = path.join(home, "left.mjs");
+  fs.writeFileSync(file, `import fs from "node:fs";process.on("message",(m)=>{for(const [f,t] of m)t===null?fs.rmSync(f):fs.writeFileSync(f,t);process.send("ok")})`);
+  const left = fork(file);
+  const does = (files) => new Promise((done) => {
+    left.once("message", done);
+    left.send(Object.entries(files).map(([f, t]) => [a.at(f), t]));
+  });
+  try {
+    for (const f of ["log.txt", "old.txt", "never.txt"]) a.put(f, "0");
+    await a.ask("start");
+    const n = await a.ask("build", write("built.js", "agent"), write("mid.js", "agent"), write("gone.js", "agent"), write("plain.js", "agent"), run(js("fs.mkdirSync('out');fs.writeFileSync('out/a.js','agent');fs.rmSync('old.txt')")));
+    await does({ "built.js": "server", "mid.js": "server", "gone.js": null, "old.txt": "server", "never.txt": "server", "log.txt": "server", "out/b.js": "server" });
+    await a.ask("more", run(js("for(const f of ['mid.js','log.txt'])fs.appendFileSync(f,' agent')")));
+    const p = await a.look({ n });
+    assert.deepEqual(p.files.filter((f) => !f.on).map((f) => f.show).sort(), ["built.js", "mid.js", "old.txt"]);
+    assert.deepEqual(p.files.filter((f) => f.on).map((f) => f.show).sort(), ["log.txt", path.join("out", "a.js"), "plain.js"].sort());
+    for (const f of p.files.filter((f) => !f.on)) assert.match(f.why, /by you or another program/);
+    assert.deepEqual(p.dirs, [{ show: "out", has: "b.js" }]);
+    const was = Object.fromEntries(["built.js", "mid.js", "old.txt", "never.txt"].map((f) => [f, a.read(f)]));
+    await a.go({ n });
+    for (const [f, text] of Object.entries(was)) assert.equal(a.read(f), text, f);
+    assert.equal(a.read("log.txt"), "server");
+    assert.deepEqual(a.ls(), ["built.js", "log.txt", "mid.js", "never.txt", "old.txt", "out", path.join("out", "b.js")]);
+    await a.go({ undo: a.note().back });
+    assert.equal(a.read("log.txt"), "server agent");
+    await a.go({ n, also: ["built.js", "mid.js", "old.txt"] });
+    assert.deepEqual(a.ls(), ["log.txt", "never.txt", "old.txt", "out", path.join("out", "b.js")]);
+    assert.equal(a.read("old.txt"), "0");
+    assert.equal(a.read("never.txt"), "server");
+  } finally {
+    left.kill();
+  }
 });
 
 test("a file you change while the sheet is open isn't touched before you see it again", async () => {
