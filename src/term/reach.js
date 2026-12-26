@@ -32,13 +32,13 @@ async function ready() {
 export async function reach([port, name, again], version) {
   try {
     const fresh = !holder();
-    if (fresh && !again) start();
-    const x = fresh && again ? null : await ready();
-    let here = !!x;
     await relay({ port: Number(port), to: () => {
       const now = holder();
       return now?.port && !now.term ? { host: "127.0.0.1", port: now.port } : null;
     } });
+    if (fresh && !again) start();
+    const x = fresh && again ? null : await ready();
+    let here = !!x;
     const { code } = again ? {} : await call(x, "POST", "/api/devices/code", { name, how: "ssh" });
     say({ host: os.hostname(), code, fresh, app: !!x?.app, running: x?.version, version, up: here });
     setInterval(() => {
