@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { isIP } from "node:net";
 import { flat, spell, teller, textCalls, untag } from "./ollama.js";
-import { lines, meter, whole } from "./most.js";
+import { declined, lines, meter, whole } from "./most.js";
 import { rates } from "../prices.js";
 
 const homes = { openrouter: "https://openrouter.ai/api/v1", lmstudio: "http://localhost:1234/v1" };
@@ -169,7 +169,7 @@ export function chat(kind, secret, url) {
     }
     if (res.ok && !/text\/html/.test(res.headers.get("content-type"))) return res;
     const wait = Number(res.headers.get("retry-after")) || 1;
-    if (tries && wait <= 10 && [408, 429, 502, 503, 504].includes(res.status)) {
+    if (tries && wait <= 10 && ([408, 429, 502, 503, 504].includes(res.status) || (res.status === 402 && res.headers.get("retry-after")))) {
       await res.body?.cancel();
       await sleep(wait * 700);
       return call(path, body, signal, tries - 1);
@@ -391,6 +391,7 @@ export function chat(kind, secret, url) {
         field = key;
         think(m[key]);
       } else for (const x of m.reasoning_details || []) think(x.text || x.summary);
+      if (typeof m.refusal === "string") feed(m.refusal);
       if (typeof m.content === "string") feed(m.content);
       else for (const b of m.content || []) b.type === "thinking" ? think([b.thinking].flat().map((x) => x?.text ?? x).join("")) : feed(b.text || "");
       for (const x of m.tool_calls || []) {
@@ -423,6 +424,7 @@ export function chat(kind, secret, url) {
     feed("", true);
     if (finish === "error" || (!finish && !told.done && (router || !(told.text || slots.length)))) throw new Error("The stream ended early");
 
+    if (finish === "content_filter" && !told.text.trim() && !slots.length) throw declined();
     const calls = slots.filter((s) => s.name).map((s) => ({ id: s.id || newId(), name: s.name, input: parse(s.args) }));
     let { text, held, shown } = told;
     if (loose) {

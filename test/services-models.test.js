@@ -4,6 +4,7 @@ import http from "node:http";
 import { anthropic } from "../src/providers/anthropic.js";
 import { openai } from "../src/providers/openai.js";
 import { gemini } from "../src/providers/gemini.js";
+import { chat } from "../src/providers/chat.js";
 import { explain } from "../src/errors.js";
 
 const seen = [];
@@ -206,4 +207,64 @@ test("gemini's money errors say what to do", async () => {
   assert.match((await say(400, "FAILED_PRECONDITION", "Gemini API free tier is not available in your country. Please enable billing on your project in Google AI Studio.")).line, /free tier is not available/);
   assert.match((await say(403, "PERMISSION_DENIED", "Your project has been denied access")).line, /denied access/);
   assert.equal((await say(403, "PERMISSION_DENIED", "Your API key was reported as leaked. Please use another API key.")).line, "Gemini didn't accept this API key.");
+});
+
+// openrouter
+const router = chat("openrouter", "made-up", url);
+const or = { provider: "openrouter" };
+const list = { body: { data: [{ id: "openai/gpt-4o", supported_parameters: ["tools"] }] } };
+const send = (history) => router.step({ model: "openai/gpt-4o", system: "s", history, tools: [], on });
+
+test("openrouter's flagged message names the reasons", async () => {
+  reply(list, { status: 403, body: { error: { code: 403, message: "Input flagged by moderation", metadata: { reasons: ["violence"], flagged_input: "...text segment...", provider_name: "OpenAI", model_slug: "openai/gpt-4o" } } } });
+  const { line } = explain(await err(send(user(router))), or, "openai/gpt-4o");
+  assert.equal(line, "openai/gpt-4o declined this message. Input flagged by moderation: violence");
+});
+
+test("openrouter tries again by itself while its other requests finish", async () => {
+  const busy = { status: 402, headers: { "retry-after": "1" }, body: { error: { code: 402, message: "In-flight budget exceeded", metadata: { limit_source: "openrouter_in_flight_budget" } } } };
+  const done = `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: "hello" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`;
+  reply(busy, done);
+  assert.equal((await send(user(router))).text, "hello");
+  reply({ ...busy, headers: { "retry-after": "60" } });
+  const { line, until } = explain(await err(send(user(router))), or, "openai/gpt-4o");
+  assert.equal(line, "OpenRouter is waiting for your other requests to finish.");
+  assert.ok(until - Date.now() > 50000);
+});
+
+test("openrouter's used up key asks for a higher limit, not for credit", async () => {
+  reply({ status: 402, body: { error: { code: 402, message: "Key limit exceeded", metadata: { limit_source: "openrouter_key_limit" } } } });
+  assert.match(explain(await err(send(user(router))), or, "openai/gpt-4o").line, /spend limit/);
+  reply({ status: 402, body: { error: { code: 402, message: "Insufficient credits", metadata: { limit_source: "openrouter_credits" } } } });
+  assert.match(explain(await err(send(user(router))), or, "openai/gpt-4o").line, /out of credit/);
+});
+
+test("openrouter's error in the middle of a stream is told as it is", async () => {
+  reply(`data: ${JSON.stringify({ id: "gen-xyz789", object: "chat.completion.chunk", created: 1718000000, model: "openai/gpt-4o", provider: "OpenAI", error: { code: 502, message: "Provider disconnected", metadata: { error_type: "provider_unavailable", provider_code: "conn_reset" } }, choices: [{ index: 0, delta: { content: "" }, finish_reason: "error" }] })}\n\n`);
+  assert.equal(explain(await err(send(user(router))), or, "openai/gpt-4o").line, "OpenRouter had a server error.");
+});
+
+test("a filtered or refused answer is shown", async () => {
+  reply(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: "" }, finish_reason: "content_filter" }] })}\n\ndata: [DONE]\n\n`);
+  const history = user(router);
+  assert.match(explain(await err(send(history)), or, "openai/gpt-4o").line, /declined this message/);
+  assert.equal(history.length, 1);
+  reply(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { refusal: "I can't help with that." }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`);
+  assert.equal((await send(user(router))).text, "I can't help with that.");
+});
+
+test("openrouter's budgets come from the key's own answer", async () => {
+  reply({ body: { data: { limit: null, limit_remaining: null, effective_budget: { limit_usd: 20, remaining_usd: 5, reset_interval: "monthly", resets_at: "2027-01-01T00:00:00Z", scope: "member", spend_usd: 15 }, free_model_daily_requests: { limit: 50, remaining: 40, used: 10 } } } });
+  const [spend, free] = await router.left();
+  assert.deepEqual([spend.used, spend.until, spend.say], [75, Date.parse("2027-01-01T00:00:00Z"), "$5.00 of $20.00 left"]);
+  assert.deepEqual([free.used, free.say], [20, "40 of 50 requests left"]);
+});
+
+// ollama
+test("ollama's cloud models say how to sign in", () => {
+  const no = (status, body) => explain(Object.assign(new Error(`${status} ${JSON.stringify(body)}`), { status }), { provider: "ollama" }, "gpt-oss:120b-cloud");
+  const a = no(401, { error: "unauthorized", signin_url: "https://ollama.com/connect?name=x" });
+  assert.equal(a.line, "gpt-oss:120b-cloud runs on Ollama's servers, and Ollama isn't signed in.");
+  assert.match(a.fix, /ollama signin/);
+  assert.match(no(403, { error: "ollama cloud is disabled: remote model inference is unavailable" }).line, /cloud is disabled/);
 });
