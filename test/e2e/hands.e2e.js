@@ -204,6 +204,82 @@ test("a saved template makes the same agent again", async () => {
   await page.locator(".saved").waitFor({ state: "detached" });
 });
 
+test("schedules, triggers and notes save from their forms, and Remove takes them off", async () => {
+  await go(`#/agent/${ids.Ada}`);
+  await page.locator("#schedules .muted").waitFor();
+  const plan = async (repeat, more) => {
+    await page.click('[data-act="add-schedule"]');
+    await page.fill('#sheet [name="text"]', `Check ${repeat}`);
+    await page.selectOption('#sheet [name="repeat"]', repeat);
+    await more();
+    await page.click("#sheet .btn.blue");
+    await page.locator("#sheet").waitFor({ state: "hidden" });
+  };
+  const time = () => page.fill('#sheet [name="time"]', "14:05");
+  await plan("day", time);
+  await plan("weekday", time);
+  await plan("week", async () => {
+    await time();
+    await page.selectOption('#sheet [name="day"]', "3");
+  });
+  await plan("hour", time);
+  await plan("once", async () => {
+    assert.equal(await page.isVisible('#sheet [name="time"]'), false);
+    await page.fill('#sheet [name="at"]', "2031-05-06T07:08");
+  });
+  const list = async (id) => (await page.$$eval(`${id} .rule`, (all) => all.map((r) => [...r.querySelectorAll(".kind, .what")].map((x) => x.textContent.trim()).slice(0, 2).join(" | ")))).map((x) => x.replace(/\u202f/g, " "));
+  const all = await list("#schedules");
+  const pm = /(2:05 PM|14:05)/;
+  assert.equal(all.length, 5);
+  for (const [i, re] of [/^Every day at .* \| Check day$/, /^Weekdays at .* \| Check weekday$/, /^Wednesdays at .* \| Check week$/, /^Every hour at :05 \| Check hour$/, /May 6.* 7:08|6 May.* 0?7:08/].entries()) assert.match(all[i], re);
+  for (const i of [0, 1, 2]) assert.match(all[i], pm);
+  await page.click('[aria-label="Remove Check weekday"]');
+  await page.waitForFunction(() => document.querySelectorAll("#schedules .rule").length === 4);
+
+  await page.click('[data-act="add-hook"]');
+  await page.fill('#sheet [name="text"]', "Add the order");
+  await page.click("#sheet .btn.blue");
+  await page.click('[data-act="add-trigger"]');
+  await page.fill('#sheet [name="repo"]', "me/app");
+  await page.fill('#sheet [name="text"]', "Run the tests");
+  await page.check('#sheet [value="issue"]');
+  await page.selectOption('#sheet [name="how"]', "hook");
+  assert.equal(await page.isVisible('#sheet [name="token"]'), false);
+  await page.click("#sheet .btn.blue");
+  await page.locator("#triggers .rule").nth(1).waitFor();
+  assert.deepEqual(await list("#triggers"), ["Webhook from any app | Add the order", "Pushes and new issues on me/app | Run the tests"]);
+  await page.click('[aria-label="Remove Run the tests"]');
+  await page.locator("#triggers", { hasText: "me/app" }).waitFor({ state: "detached" });
+
+  for (const note of ["Use tabs", "Ship <b>Friday</b>"]) {
+    await page.fill('.note-add [name="note"]', note);
+    await page.press('.note-add [name="note"]', "Enter");
+    await page.locator("#notes .what", { hasText: note }).waitFor();
+  }
+  await page.click('[aria-label="Remove Use tabs"]');
+  await page.locator("#notes .what", { hasText: "Use tabs" }).waitFor({ state: "detached" });
+  assert.deepEqual(await page.$$eval("#notes .what", (l) => l.map((x) => x.textContent)), ["Ship <b>Friday</b>"]);
+});
+
+test("a task moves across the board and says whose it is", async () => {
+  await go("#/tasks");
+  await page.click('[data-act="add-task"]');
+  await page.fill('#sheet [name="title"]', "Buy paint");
+  await page.fill('#sheet [name="notes"]', "The **blue** one");
+  await page.click("#sheet .btn.blue");
+  const col = (n) => page.locator(".board .col").nth(n).locator(".task", { hasText: "Buy paint" });
+  await col(0).waitFor();
+  assert.match(await col(0).textContent(), /Unassigned/);
+  assert.equal(await col(0).locator("strong, b").textContent(), "blue");
+  await col(0).locator('[data-act="move-task"]').click();
+  await col(1).waitFor();
+  await col(1).locator('[data-act="move-task"]').click();
+  await col(2).waitFor();
+  await col(2).locator('[data-act="move-task"]').click();
+  await col(0).locator('[data-act="drop-task"]').click();
+  await col(0).waitFor({ state: "detached" });
+});
+
 test("what needs you is on the dashboard with its reason, and boxes say how far they are", async () => {
   let set = (s) => s;
   await page.route("**/api/state", async (r) => {
