@@ -171,6 +171,19 @@ test("a race copy that fails halfway leaves your folder as it was", () => {
 
 test.after(() => fs.rmSync(top, { recursive: true, force: true }));
 
+test("undo never writes through a link that took a folder's place", { skip: process.platform === "win32" }, () => {
+  const a = make("behind");
+  const out = fs.mkdtempSync(path.join(top, "yours-"));
+  fs.mkdirSync(at(a, "sub"));
+  fs.writeFileSync(at(a, "sub/a.txt"), "one");
+  const c = step(a, "edit it", () => fs.writeFileSync(at(a, "sub/a.txt"), "two"));
+  fs.writeFileSync(path.join(out, "a.txt"), "two");
+  fs.rmSync(at(a, "sub"), { recursive: true });
+  fs.symlinkSync(out, at(a, "sub"));
+  assert.throws(() => undo.undo("behind", c.id), /behind a link now, so mun left it alone/);
+  assert.equal(fs.readFileSync(path.join(out, "a.txt"), "utf8"), "two");
+});
+
 test("a file over 10 MB that you changed since isn't deleted by Undo", () => {
   const a = make("grown");
   const file = at(a, "data.db");
