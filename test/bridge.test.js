@@ -438,3 +438,17 @@ test("a name with spaces or other letters can be reached from the phone", async 
   assert.equal(go("Issue 42 is still open"), "everyone: Issue 42 is still open");
   assert.match(go("@Nobody hi"), /^No agent called Nobody\. Try Builder, .*Issue 42/);
 });
+
+test("a message from telegram goes to the project you opened last, not the one it was set up in", async () => {
+  const page = (project) => (method, url, data) => fetch(base + url, { method, headers: { "x-mun-token": token, "x-mun-project": project, "content-type": "application/json" }, body: data && JSON.stringify(data) }).then((r) => r.json());
+  const { bridge } = await page("main")("POST", "/api/bridge/telegram", { token: "123:abc" });
+  tgQueue.push({ update_id: 200, message: { text: `/start ${bridge.telegram.code}`, from: { id: 7, username: "ben" }, chat: { id: 70, type: "private" } } });
+  await until(() => store.load("bridge.json", {}).telegram?.owner === "7");
+  const side = await page("main")("POST", "/api/projects", { name: "Side" });
+  agents.create({ name: "Sid", keyId: "test", model: "mun-test", project: side.id });
+  tgQueue.push({ update_id: 201, message: { text: "@Sid look at the side project", from: { id: 7 }, chat: { id: 70, type: "private" } } });
+  await until(() => store.chatLog().some((m) => m.text === "look at the side project") || sent("/tg/", "No agent called Sid"));
+  assert.equal(store.chatLog().find((m) => m.text === "look at the side project")?.project, side.id);
+  await page(side.id)("PATCH", "/api/projects/main", { current: true });
+  await api("DELETE", "/api/bridge/telegram");
+});
