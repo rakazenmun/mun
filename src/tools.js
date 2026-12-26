@@ -259,7 +259,7 @@ function linkAt(a, p) {
   return { ...up, full, link: true, git: up.git || (up.inside && gitty(path.basename(rest))), rel, show: up.inside ? showOf(up.root, rel) : full };
 }
 
-const { O_RDONLY, O_WRONLY, O_CREAT, O_TRUNC, O_NOFOLLOW = 0, O_NONBLOCK = 0 } = fs.constants;
+const { O_RDONLY, O_RDWR, O_CREAT, O_NOFOLLOW = 0, O_NONBLOCK = 0 } = fs.constants;
 
 function still(spot) {
   const dir = path.dirname(spot.full);
@@ -281,14 +281,30 @@ export function grab(spot, most) {
   });
 }
 
+function lay(fd, data) {
+  for (let at = 0; at < data.length; ) at += fs.writeSync(fd, data, at, data.length - at, at);
+  fs.ftruncateSync(fd, data.length);
+  fs.fsyncSync(fd);
+}
+
+// emptying a file before the new text was safe left it empty when the disk was full
 function put(spot, data) {
   fs.mkdirSync(path.dirname(spot.full), { recursive: true });
   still(spot);
+  data = Buffer.from(data);
   into(spot, (p) => {
-    const fd = fs.openSync(p, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_NONBLOCK, 0o666);
+    const old = fs.existsSync(p);
+    const fd = fs.openSync(p, O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK, 0o666);
     try {
       if (!fs.fstatSync(fd).isFile()) throw new Error(`${spot.show} isn't a file.`);
-      fs.writeFileSync(fd, data);
+      const was = old && fs.readFileSync(fd);
+      try {
+        lay(fd, data);
+      } catch (err) {
+        if (old) lay(fd, was);
+        else fs.unlinkSync(p);
+        throw err;
+      }
     } finally {
       fs.closeSync(fd);
     }

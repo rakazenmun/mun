@@ -214,3 +214,37 @@ test("search results skip ads, stop at eight and point at the real page", () => 
   assert.deepEqual(list.slice(0, 2), [{ title: "Page 1 & co", link: "https://one.example/?a=1&b", text: "About 1" }, { title: "Page 2 & co", link: "https://two.example/x", text: "About 2" }]);
   assert.deepEqual(list.map((r) => r.link).slice(2), [3, 4, 5, 6, 7, 8].map((n) => `https://n${n}.example`));
 });
+
+test("a full disk in the middle of a write leaves your file as it was, and no half of a new one", async () => {
+  put("full.txt", "yours\n");
+  await go("read_file", { path: "full.txt" });
+  const { openSync, writeSync } = fs;
+  let left = 3;
+  let yours;
+  fs.openSync = (p, ...rest) => {
+    const fd = openSync(p, ...rest);
+    if (["full.txt", "fresh.txt"].includes(path.basename(String(p)))) yours = fd;
+    else if (fd === yours) yours = null;
+    return fd;
+  };
+  fs.writeSync = (fd, data, at, size, pos) => {
+    if (fd !== yours) return writeSync(fd, data, at, size, pos);
+    if (left < 1) {
+      left = Infinity;
+      throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
+    }
+    const n = Math.min(left, size);
+    left -= n;
+    return writeSync(fd, data, at, n, pos);
+  };
+  try {
+    for (const p of ["full.txt", "fresh.txt"]) {
+      left = 3;
+      await assert.rejects(go("write_file", { path: p, content: "a much longer text\n" }), /ENOSPC|disk is full/);
+    }
+  } finally {
+    Object.assign(fs, { openSync, writeSync });
+  }
+  assert.equal(fs.readFileSync(path.join(folder, "full.txt"), "utf8"), "yours\n");
+  assert.ok(!fs.existsSync(path.join(folder, "fresh.txt")));
+});
