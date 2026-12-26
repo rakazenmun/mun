@@ -205,7 +205,7 @@ test("when mun can't start, a window says why and can report it", async () => {
   await page.waitForTimeout(500);
   assert.match((await urls())[0], /^https:\/\/github\.com\/rakazenmun\/mun\/issues\/new\?title=Problem/);
   const done = new Promise((r) => app.process().once("exit", r));
-  await page.locator("#close").click();
+  await page.locator("#close").click().catch((e) => assert.match(e.message, /has been closed/));
   await done;
   app = null;
 });
