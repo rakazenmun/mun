@@ -1,0 +1,72 @@
+name: light
+
+on:
+  push:
+    branches: ["**"]
+    paths: ["src/**", "web/**", "desktop/**", "build/**", "test/light/**", "package.json", "package-lock.json", ".github/workflows/light.yml"]
+  workflow_dispatch:
+    inputs:
+      before:
+        description: A commit to measure next to this one
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: light-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  light:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            build: --linux deb --x64
+            app: linux-unpacked/mun
+            file: "*.deb"
+          - os: macos-latest
+            build: --mac dmg --arm64
+            app: mac-arm64/mun.app/Contents/MacOS/mun
+            file: "*.dmg"
+          - os: windows-latest
+            build: --win nsis --x64
+            app: win-unpacked/mun.exe
+            file: "*.exe"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ inputs.before && '0' || '1' }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - if: inputs.before
+        env:
+          BEFORE: ${{ inputs.before }}
+        run: |
+          git worktree add ../before "$BEFORE"
+          cd ../before
+          npm ci
+          npx electron-builder ${{ matrix.build }} --publish never
+      - run: npx electron-builder ${{ matrix.build }} --publish never
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y openbox
+          Xvfb :7 -screen 0 1440x900x24 &
+          sleep 2
+          DISPLAY=:7 openbox &
+          echo DISPLAY=:7 >> "$GITHUB_ENV"
+      - if: inputs.before
+        run: MUN_LIGHT_LOOK=1 MUN_LIGHT_NAME=before MUN_APP="$(node -p 'path.resolve("../before/dist/${{ matrix.app }}")')" MUN_LIGHT_FILES="$(ls ../before/dist/${{ matrix.file }})" npm run test:light
+      - run: MUN_LIGHT_NAME=now MUN_APP="$(node -p 'path.resolve("dist/${{ matrix.app }}")')" MUN_LIGHT_FILES="$(ls dist/${{ matrix.file }})" npm run test:light
