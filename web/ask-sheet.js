@@ -19,7 +19,7 @@ function warnings(r, many) {
   ].filter(Boolean).map((t) => `<div class="warn">${t}</div>`).join("") + [
     r.test && !many && `${r.race ? "" : "mun asks before each try. "}Allow Always also lets ${esc(r.agent)} run this command itself without asking.`,
     r.kind === "helper" && `The helper uses the same API key and model, so it spends from the same account.${many ? "" : ` Allow Always lets ${esc(r.agent)} make more without asking.`}`,
-    r.kind === "path" && !r.rule && !r.missing && !many && `Allow Always covers ${r.act === "read" ? "this file" : "this path and everything inside it"}, for ${esc(r.agent)} only.`,
+    r.kind === "path" && !r.rule && !r.missing && !many && `Allow Always covers ${{ list: "looking through this folder, not opening its files", read: "reading this file", delete: "this path and everything inside it" }[r.act] || "changing this file"}, for ${esc(r.agent)} only.`,
     r.kind === "command" && !r.rule && !r.test && r.act !== "setup" && !many && `Allow Always covers this exact command, for ${esc(r.agent)} only.`,
   ].filter(Boolean).map((t) => `<div class="muted">${t}</div>`).join("");
 }
