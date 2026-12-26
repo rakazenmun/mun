@@ -92,6 +92,11 @@ test("a branch whose change is in main already says so before you type a title",
   assert.match((await s.look()).error, /nothing left to merge/);
 });
 
+test("a database or a key that a command left is marked, a picture isn't", async () => {
+  const s = await setup([{ "a.txt": "ONE\ntwo\nthree\n", "shop.db": "SQLite\0\x01", "logo.png": "\x89PNG\0" }]);
+  assert.deepEqual((await s.look()).files.map((f) => [f.path, f.stray]), [["a.txt", false], ["logo.png", false], ["shop.db", true]]);
+});
+
 test("a merge can be undone until main moves on or is pushed", async () => {
   for (const how of ["one", "all"]) {
     const s = await setup([{ "a.txt": "ONE\ntwo\nthree\n" }, { "new.txt": "new\n" }]);
@@ -164,6 +169,8 @@ test("the title comes from what you asked, in the style of your repo", () => {
   assert.equal(t("Can you fix the redirect with a query string? The test is in test/a.js."), "Fix the redirect with a query string");
   assert.equal(t("hey, could you please add a --json flag to the CLI.\nIt should print one line."), "Add a --json flag to the CLI");
   assert.equal(t("Bump v1.2.3 of e.g. the parser"), "Bump v1.2.3 of e.g. the parser");
+  assert.equal(t("@index.html add an Undo button next to @src/a.js"), "Add an Undo button next to src/a.js");
+  assert.equal(t("bump @trpc/server"), "Bump @trpc/server");
   assert.ok(t("make " + "very ".repeat(40) + "long").length <= 72);
   const subjects = ["fix(cli): one", "feat: two", "docs: three", "Merge things"];
   assert.equal(t("Fix the redirect", { subjects }), "fix: the redirect");

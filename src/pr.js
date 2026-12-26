@@ -8,7 +8,7 @@ import { clean } from "./bus.js";
 import * as env from "./env.js";
 import { clear } from "./copies.js";
 import { safe, loose, join, mirror, jump, tip } from "./git.js";
-import { write, titleFor, subjects } from "./land.js";
+import { stray, write, titleFor, subjects } from "./land.js";
 import * as hosts from "./hosts/list.js";
 import * as github from "./hosts/github.js";
 import { of, titled } from "./sources/list.js";
@@ -116,7 +116,7 @@ async function commitsIn(dir, to, from) {
 export async function changes(dir, from, sha) {
   const span = ["--no-renames", "--no-ext-diff", "--no-textconv", "-z", from, sha];
   const kinds = list(await git(dir, ["diff", "--name-status", ...span]));
-  const nums = new Map(list(await git(dir, ["diff", "--numstat", ...span])).map((l) => l.split("\t")).map(([plus, minus, name]) => [name, { plus: Number(plus) || 0, minus: Number(minus) || 0 }]));
+  const nums = new Map(list(await git(dir, ["diff", "--numstat", ...span])).map((l) => l.split("\t")).map(([plus, minus, name]) => [name, { plus: Number(plus) || 0, minus: Number(minus) || 0, ...(plus === "-" && { binary: true }) }]));
   const out = [];
   for (let i = 0; i < kinds.length; i += 2) out.push({ path: kinds[i + 1], how: { A: "add", D: "gone" }[kinds[i]] || "edit", ...nums.get(kinds[i + 1]) });
   return out;
@@ -224,7 +224,7 @@ export async function look(agent, into, said = "", { one, ask } = {}) {
   const id = store.newId();
   looks.set(agent.id, { id, spot: agent.spot, who, dir, sha, start, from, files, past, older, branch, base, own, to, pr: pr?.number, ...(sha !== real && { real, git: agent.git }) });
   return {
-    id, count, all, one: sha !== real, nobody, commits, files: files.slice(0, 200), total: files.length, past, older, runs, yours, branch,
+    id, count, all, one: sha !== real, nobody, commits, files: files.slice(0, 200), total: files.length, strays: files.filter(stray).map((f) => f.path), past, older, runs, yours, branch,
     loose: await loose(agent),
     base: pr?.base || base,
     to: to.name,

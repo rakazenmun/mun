@@ -22,7 +22,7 @@ export function boot() {
 
 // title
 function short(ask) {
-  const first = clean(ask).replace(/^\s*\/\S+\s+/, "").trim().split(/\n|(?<=[^.\s]{2}[.!?])\s/)[0].replace(opening, "").replace(/[.!?:\s]+$/, "");
+  const first = clean(ask).replace(/^\s*\/\S+\s+/, "").trim().replace(/^(?:@\S+\.\w+[,:]?\s+)+/, "").replace(/(^|\s)@(?=\S+\.\w)/g, "$1").split(/\n|(?<=[^.\s]{2}[.!?])\s/)[0].replace(opening, "").replace(/[.!?:\s]+$/, "");
   if (first.length <= LONG) return first;
   const cut = first.slice(0, LONG + 1);
   return cut.slice(0, cut.lastIndexOf(" ") > 20 ? cut.lastIndexOf(" ") : LONG).replace(/[,;:\s]+$/, "");
@@ -42,12 +42,17 @@ export function titleFor({ ask = "", issue, files, subjects = [], to = { open: t
 export const subjects = async (repo, on) => (await git.git(repo, "log", "--no-show-signature", "--no-merges", "--format=%s", "-n", "15", on)).split("\n").filter(Boolean);
 
 // look
+const media = /\.(?:png|jpe?g|gif|webp|avif|ico|icns|bmp|woff2?|ttf|otf|mp[34]|webm|wav|ogg|pdf)$/i;
+
+// a database or a key a test run left behind
+export const stray = (f) => f.how === "add" && f.binary && !media.test(f.path);
+
 const paths = (text) => text.split("\0").filter(Boolean);
 
 async function changed(repo, a, b) {
   const span = ["diff", "--no-renames", "--no-ext-diff", "--no-textconv", "-z", a, b];
   const [how, nums] = await Promise.all([git.git(repo, ...span, "--name-status"), git.git(repo, ...span, "--numstat")]);
-  const count = new Map(paths(nums).map((l) => l.split("\t")).map(([plus, minus, ...name]) => [name.join("\t"), { plus: Number(plus) || 0, minus: Number(minus) || 0 }]));
+  const count = new Map(paths(nums).map((l) => l.split("\t")).map(([plus, minus, ...name]) => [name.join("\t"), { plus: Number(plus) || 0, minus: Number(minus) || 0, ...(plus === "-" && { binary: true }) }]));
   const all = paths(how);
   return Array.from({ length: all.length / 2 }, (_, i) => ({ path: all[i * 2 + 1], how: { A: "add", D: "gone" }[all[i * 2]] || "edit", ...count.get(all[i * 2 + 1]) }));
 }
@@ -63,7 +68,7 @@ export async function look(agent, ask) {
   const files = await changed(repo, await git.git(repo, "merge-base", on, sha), sha);
   const one = ahead === 1 && (await git.git(repo, "log", "-1", "--format=%ae%x09%s", sha)).split("\t");
   const own = one && one[0] !== "agent@mun.local" && one.slice(1).join("\t");
-  return { sha, base, branch, count: ahead, files, title: own || titleFor({ ask, issue, files: files.map((f) => f.path), subjects: await subjects(repo, on) }), kept: git.keptOut(agent.folder) };
+  return { sha, base, branch, count: ahead, files: files.map((f) => ({ ...f, stray: stray(f) })), title: own || titleFor({ ask, issue, files: files.map((f) => f.path), subjects: await subjects(repo, on) }), kept: git.keptOut(agent.folder) };
 }
 
 // one commit

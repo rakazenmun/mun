@@ -192,6 +192,7 @@ function prHtml(p) {
     <h4 aria-level="3">${many(p.total, "file")} changed</h4>${fileRows(p)}
     ${p.past.length ? `<div class="warn">Not in the end result, but still in the commits, so ${at} gets ${p.past.length === 1 ? "it" : "them"} too:</div>${oldRows(p.past, "past")}` : ""}
     ${p.older.length ? `<div class="hint">${at} also gets older lines of ${p.older.length === 1 ? "this file" : "these files"}, because they're still in the commits:</div>${oldRows(p.older, "older")}` : ""}
+    ${p.strays?.length ? `<div class="warn">A command left ${p.strays.length === 1 ? "this file" : "these files"} on the branch: ${p.strays.slice(0, 5).map((f) => `<span class="mono">${odd(inSpot(app.pr.spot, f))}</span>`).join(", ")}. Tell ${esc(who)} to delete what doesn't belong there.</div>` : ""}
     ${p.runs.length ? `<div class="warn">${at} can run ${p.runs.length === 1 ? "this file" : "these files"} as soon as ${p.runs.length === 1 ? "it's" : "they're"} sent, with the repo's secrets. Read ${p.runs.length === 1 ? "it" : "them"} first: ${p.runs.map((f) => `<span class="mono">${odd(inSpot(app.pr.spot, f))}</span>`).join(", ")}</div>` : ""}
     ${p.loose ? `<div class="warn">${many(p.loose, "changed file")} in ${esc(who)}'s folder ${p.loose === 1 ? "isn't" : "aren't"} committed yet, so ${p.loose === 1 ? "it stays" : "they stay"} here.</div>` : ""}`}
     <mun-notes class="notes" data-agent="${p.agent}"></mun-notes>

@@ -10,7 +10,7 @@ export const oneOrAll = (one, count) => `<div class="seg" data-seg="how">${[["on
 export const keepHow = async (how) => Object.assign(app.settings, await api("PATCH", "/api/settings", { merge: how }));
 
 const nameOf = (spot, f) => (spot ? `${spot}:${f}` : f);
-const row = (spot, f) => `<label class="fix"><input type="checkbox" name="in" value="${esc(f.path)}" checked><span class="grow">${sign(f.how)}<span class="mono">${odd(nameOf(spot, f.path))}</span></span><span class="muted nums">${f.plus ? `<span class="plus">+${f.plus}</span>` : ""}${f.minus ? ` <span class="minus">−${f.minus}</span>` : ""}</span></label>`;
+const row = (spot, f, keep) => `<label class="fix"><input type="checkbox" name="in" value="${esc(f.path)}" ${keep ? "checked" : ""}><span class="grow">${sign(f.how)}<span class="mono">${odd(nameOf(spot, f.path))}</span></span><span class="muted nums">${f.plus ? `<span class="plus">+${f.plus}</span>` : ""}${f.minus ? ` <span class="minus">−${f.minus}</span>` : ""}</span></label>`;
 
 export async function mergeSheet(id, spot = "") {
   const g = app.git?.[spot] || {};
@@ -24,13 +24,15 @@ export async function mergeSheet(id, spot = "") {
   const goal = goalOf(id);
   const red = goal?.command && (goal.state === "hold" || (goal.state === "stop" && !goal.ok));
   const one = p.count === 1 || asOne();
+  const all = p.files.every((f) => f.stray);
   openSheet(`<h2>Merge into ${esc(p.base)}</h2>
   <p><span class="mono">${esc(p.branch)}</span>${spot ? ` in ${spot}` : ""} · ${many(p.count, "commit")}, ${many(p.files.length, "file")}</p>
   <form data-form="merge" class="pr land ${one ? "" : "whole"}">
     ${p.count > 1 ? oneOrAll(one, p.count) : `<input type="hidden" name="how" value="one">`}
     <div class="land-one"><label>Title</label><input name="title" maxlength="200" autocomplete="off" value="${esc(p.title)}" placeholder="What changed">
     <label>Text</label><textarea name="text" rows="3" maxlength="60000" placeholder="Optional"></textarea></div>
-    <h4 aria-level="3">Files</h4><div class="lane-files">${p.files.map((f) => row(spot, f)).join("")}</div>
+    <h4 aria-level="3">Files</h4><div class="lane-files">${p.files.map((f) => row(spot, f, !f.stray || all)).join("")}</div>
+    ${all || !p.files.some((f) => f.stray) ? "" : `<div class="hint land-one">A command left ${p.files.filter((f) => f.stray).length === 1 ? "the file" : "the files"} without a tick. Tick what belongs in ${esc(p.base)}.</div>`}
     <div class="hint land-one">Files you untick stay on ${name}'s branch.</div>
     ${red ? `<div class="warn">${name}'s test hasn't passed yet: <span class="mono">${esc(goal.command)}</span></div>` : ""}
     ${p.kept.length ? `<div class="warn">${p.kept.map(odd).join(", ")} ${p.kept.length === 1 ? "has a value" : "have values"} from a hidden file, so ${p.kept.length === 1 ? "it isn't" : "they aren't"} on the branch.</div>` : ""}
