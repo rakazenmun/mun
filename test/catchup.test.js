@@ -288,7 +288,11 @@ test("only an ask is left to Needs You", async () => {
 
 test("news from a pull request is told, and a merged one counts as done", async () => {
   const { id } = store.listAgents().find((a) => a.name === "Rex");
+  // what the last test left was told here too on a slow machine
+  await until(() => store.chatLog().filter((m) => m.text === "Then I won't.").length === 2);
+  await rested(store.listAgents().find((a) => a.name === "Zed").id);
   await here();
+  await api("POST", "/api/catchup/close");
   await wait(320);
   send({ op: "pr", agentId: id, name: "Rex", text: "2 checks failed, 1 new comment" });
   send({ op: "pr", agentId: id, name: "Rex", text: "It was merged" });
