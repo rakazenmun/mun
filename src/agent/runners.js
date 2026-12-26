@@ -87,6 +87,8 @@ export function setStatus(r, status) {
   send({ op: "agent", agent: summary(r) });
 }
 
+export const goOn = (r) => setStatus(r, r.paused ? "paused" : "working");
+
 export function addEvent(r, ev, open = false) {
   ev.n = ++r.seq;
   ev.at = Date.now();

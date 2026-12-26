@@ -1,5 +1,6 @@
 import { send } from "../bus.js";
 import * as box from "../box.js";
+import * as broker from "../broker.js";
 import { setStatus, runners, summary, addEvent, log, due, wake } from "./runners.js";
 
 export function halt(r) {
@@ -36,7 +37,7 @@ export function resume(id) {
   if (go) {
     setStatus(r, "working");
     go();
-  } else if (r.running) setStatus(r, "working");
+  } else if (r.running) setStatus(r, broker.list().some((q) => q.agentId === id) ? "waiting" : "working");
   else if (due(r) || r.again) wake(r);
   else setStatus(r, "idle");
 }

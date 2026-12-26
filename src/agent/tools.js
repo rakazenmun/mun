@@ -3,7 +3,7 @@ import * as asks from "../asks.js";
 import { asks as asksItself } from "../tools.js";
 import * as rules from "../rules.js";
 import * as mcp from "../mcp.js";
-import { lead, pid, members, addEvent, log, updateEvent, setStatus } from "./runners.js";
+import { lead, pid, members, addEvent, log, updateEvent, setStatus, goOn } from "./runners.js";
 import { trail } from "./inbox.js";
 import { who, taken, post } from "./chat.js";
 import { board, addTask, changeTask } from "./tasks.js";
@@ -93,7 +93,7 @@ export async function planTool(r, input, tool) {
   const req = { kind: "plan", target: plan.split("\n")[0].slice(0, 120), detail: plan };
   const { choice, why } = await broker.ask(r.data, req);
   log(r, { ...asks.entry(req), n: tool.n, answer: asks.verdict(req, choice, r.abort?.signal.aborted), ...(why && { why }) });
-  setStatus(r, "working");
+  goOn(r);
   r.planned = choice === "once";
   tool.why = why;
   const n = plan.split("\n").filter((l) => l.trim()).length;

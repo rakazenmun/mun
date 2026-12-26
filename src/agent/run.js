@@ -17,7 +17,7 @@ import { words } from "../hide.js";
 import { madeUp } from "../output.js";
 import * as slips from "../slips.js";
 import { safe, keep, past } from "./disk.js";
-import { setStatus, addEvent, payer, saveHistory, isLocal, updateEvent, log, pid, members, due, gone, runners, saveInbox, onWake } from "./runners.js";
+import { setStatus, goOn, addEvent, payer, saveHistory, isLocal, updateEvent, log, pid, members, due, gone, runners, saveInbox, onWake } from "./runners.js";
 import { over, block, blank, sizes, helper, count, bill, turn } from "./spend.js";
 import { held, hold } from "./limits.js";
 import * as left from "../left.js";
@@ -163,9 +163,10 @@ async function wake(r) {
         tool.why = why;
         updateEvent(r, tool, false);
       }
-      setStatus(r, "working");
+      goOn(r);
       return res;
     },
+    stuck: (on) => (on ? setStatus(r, "waiting") : goOn(r)),
     message: (name, text, list) => {
       let to = String(name ?? "").trim() || r.back;
       if (!String(text ?? "").trim()) throw new Error("send_message needs some text.");
@@ -493,6 +494,7 @@ async function wake(r) {
         saveHistory(r);
       }
       if (i === MAX_STEPS) addEvent(r, { type: "note", text: `Paused after ${MAX_STEPS} steps. Post a message to keep it going.` });
+      if (i === MAX_STEPS && r.asker === "user" && !r.tested && !r.data.race) warn(pid(r), `${r.data.name} stopped after ${MAX_STEPS} steps. Send it a message to keep it going.`, { about: r.data.id });
       saveHistory(r);
     }
     if (capped) block(r, capped);

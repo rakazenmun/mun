@@ -25,7 +25,7 @@ export function unanswered() {
   const out = [];
   for (const m of here("chat").reverse()) {
     if (m.from === "user") told.add(m.to);
-    else if (m.to === "user" && !m.quiet && !told.has(m.from) && !told.has("everyone")) out.push(m);
+    else if (m.to === "user" && !m.quiet && !(m.from === "mun" ? told.size : told.has(m.from)) && !told.has("everyone")) out.push(m);
   }
   return out.reverse();
 }

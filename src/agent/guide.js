@@ -8,7 +8,7 @@ export async function guided(r, signal, near) {
   const done = (req, choice, stopped) => log(r, { ...asks.entry(req), n: r.seq + 1, answer: asks.verdict(req, choice, stopped) });
   const list = await guide.ready(r.data, r.told, near, { signal, wait, done });
   if (signal.aborted) throw new Error("Stopped.");
-  if (r.status !== was) setStatus(r, was);
+  if (r.status !== was) setStatus(r, r.paused ? "paused" : was);
   return list;
 }
 
