@@ -94,7 +94,7 @@ index a72d63f..2879b76 100644
  
  export function reach(p, full) {
 diff --git a/src/wall/wall.cs b/src/wall/wall.cs
-index bb4ed9e..70e5b29 100644
+index bb4ed9e..235051e 100644
 --- a/src/wall/wall.cs
 +++ b/src/wall/wall.cs
 @@ -3,16 +3,25 @@ using System.Collections.Generic;
@@ -145,7 +145,7 @@ index bb4ed9e..70e5b29 100644
    [DllImport("kernel32")] static extern IntPtr GetEnvironmentStringsW();
    [DllImport("kernel32")] static extern IntPtr GetCurrentProcess();
    [DllImport("kernel32")] static extern IntPtr GetStdHandle(int n);
-@@ -88,6 +112,146 @@ static class Wall {
+@@ -88,6 +112,155 @@ static class Wall {
      return SetNamedSecurityInfoW(p, 1, 0x10, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, Sacl(desc)) == 0;
    }
  
@@ -169,11 +169,10 @@ index bb4ed9e..70e5b29 100644
 +    if (LabelOf(p).StartsWith("8192 7 ")) Flat(p, "S:(ML;;NW;;;ME)");
 +  }
 +
-+  // the first is for the folder, the second for what gets made in it later
-+  // only home itself can hide its names, since a folder in a hidden one can't be looked at
-+  static bool Way(string p, HashSet<string> keep, bool list) {
++  // the names in it stay readable, because go and java read them to find their own path
++  static bool Way(string p, HashSet<string> keep) {
 +    Found it;
-+    if ((LabelOf(p) != (list ? "8192 1 0" : "8192 3 0") || !Hands(p)) && !Flat(p, "S:(ML;;" + (list ? "NW" : "NWNR") + ";;;ME)(ML;OICINPIO;NWNRNX;;;ME)")) return false;
++    if ((LabelOf(p) != "8192 1 0" || !Hands(p)) && !Flat(p, "S:(ML;;NW;;;ME)(ML;OICINPIO;NWNRNX;;;ME)")) return false;
 +    IntPtr h = FindFirstFileW(p + "\\*", out it);
 +    if (h == new IntPtr(-1)) return false;
 +    do {
@@ -205,14 +204,19 @@ index bb4ed9e..70e5b29 100644
 +    }
 +    if (on) acl.InsertAce(0, Mark(AceQualifier.AccessDenied, sid));
 +    if (on || bars > 0) acl.InsertAce(bars + (on ? 1 : 0), Mark(AceQualifier.AccessAllowed, OWNER));
-+    desc.SetFlags(desc.ControlFlags | ControlFlags.DiscretionaryAclAutoInheritRequired);
++    if ((desc.ControlFlags & ControlFlags.DiscretionaryAclAutoInherited) != 0) desc.SetFlags(desc.ControlFlags | ControlFlags.DiscretionaryAclAutoInheritRequired);
 +    byte[] now = new byte[desc.BinaryLength];
 +    desc.GetBinaryForm(now, 0);
 +    IntPtr at = Marshal.AllocHGlobal(now.Length);
 +    Marshal.Copy(now, 0, at, now.Length);
-+    bool ok = SetFileSecurityW(p, 4, at);
-+    Marshal.FreeHGlobal(at);
-+    return ok;
++    if (SetFileSecurityW(p, 4, at)) return true;
++    int first = Marshal.GetLastWin32Error();
++    Marshal.WriteInt16(at, 2, (short)(Marshal.ReadInt16(at, 2) & ~0x100));
++    if (SetFileSecurityW(p, 4, at)) {
++      Console.Error.WriteLine("plain worked, first " + first);
++      return true;
++    }
++    return false;
 +  }
 +
 +  static CommonAce Mark(AceQualifier how, string sid) {
@@ -265,7 +269,12 @@ index bb4ed9e..70e5b29 100644
 +    }
 +    File.WriteAllLines(Path.Combine(dir, sid + ".txt"), own.ConvertAll(p => "own " + p).ToArray());
 +    File.AppendAllLines(Path.Combine(dir, sid + ".txt"), bars.ConvertAll(p => "bar " + p));
-+    foreach (string p in bars) if (!Bar(p, sid, true)) throw new Exception("can't close " + p);
++    foreach (string p in bars) {
++      if (Bar(p, sid, true)) continue;
++      string why = new Win32Exception(Marshal.GetLastWin32Error()).Message;
++      // a memory card has no rights to set
++      if (!p.StartsWith("\\\\") && new DriveInfo(p).DriveFormat.EndsWith("FS")) throw new Exception("can't close " + p + ": " + why);
++    }
 +  }
 +
 +  // without it node can't start a program, and bash can't open a pipe
@@ -292,7 +301,7 @@ index bb4ed9e..70e5b29 100644
    static readonly string[] kinds = { ".exe", ".dll", ".node" };
  
    static void Programs(string dir, List<string> found) {
-@@ -149,7 +313,16 @@ static class Wall {
+@@ -149,7 +322,16 @@ static class Wall {
      Start start = Pipes();
      Proc made;
      Check(CreateProcessWithLogonW("mun", "mun", "mun", 2, exe, new StringBuilder("\"" + exe + "\" \"" + file + "\" in"), UNICODE_ENV | 0x08000000, GetEnvironmentStringsW(), Path.GetDirectoryName(exe), ref start, out made), "session");
@@ -310,7 +319,7 @@ index bb4ed9e..70e5b29 100644
    }
  
    static bool Apply(string key, string val) {
-@@ -157,7 +330,6 @@ static class Wall {
+@@ -157,7 +339,6 @@ static class Wall {
      if (key == "raise" || key == "open") return Label(val, "ME", "NW", "OICI");
      if (key == "keep" && LabelOf(val) == "8192 3 11") return true;
      if (key == "shut" || key == "keep") return Label(val, "ME", "NWNR", "OICI");
@@ -318,7 +327,7 @@ index bb4ed9e..70e5b29 100644
      if (key == "top") return Label(val, "ME", "NWNR", "OINPIO");
      return true;
    }
-@@ -196,9 +368,21 @@ static class Wall {
+@@ -196,9 +377,21 @@ static class Wall {
      }
    }
  
@@ -341,7 +350,7 @@ index bb4ed9e..70e5b29 100644
      FileStream use = null, turn = Turn(file);
      foreach (string row in File.ReadAllLines(file, Encoding.UTF8)) {
        int cut = row.IndexOf(' ');
-@@ -207,6 +391,12 @@ static class Wall {
+@@ -207,6 +400,12 @@ static class Wall {
        if (key == "cwd") cwd = val;
        else if (key == "run") line = Encoding.UTF8.GetString(Convert.FromBase64String(val));
        else if (key == "tree") trees.Add(val);
@@ -354,20 +363,21 @@ index bb4ed9e..70e5b29 100644
        else if (key == "exes") {
          list = val;
          Sweep(Path.GetDirectoryName(list));
-@@ -214,27 +404,47 @@ static class Wall {
+@@ -214,27 +413,47 @@ static class Wall {
          if (File.Exists(list)) foreach (string p in File.ReadAllLines(list)) Label(p, "LW", "NW", "");
        }
        else if (key == "end") File.AppendAllText(Ends(list), val + "\n");
 -      else ok = Apply(key, val) || key == "raise" || key == "peek";
+-      if (!ok) throw new Exception((key == "write" || key == "open" ? "can't open " : "can't close ") + val);
 +      else ok = Apply(key, val) || key == "raise";
-       if (!ok) throw new Exception((key == "write" || key == "open" ? "can't open " : "can't close ") + val);
++      if (!ok) throw new Exception((key == "write" || key == "open" ? "can't open " : "can't close, " + key + " ") + val);
      }
 -    turn.Close();
 -
 -    IntPtr mine, held, acl;
 +    foreach (string p in keep) Free(p);
 +    keep.UnionWith(ways);
-+    foreach (string p in ways) if (!Way(p, keep, p != ways[0])) throw new Exception("can't close " + p);
++    foreach (string p in ways) if (!Way(p, keep)) throw new Exception("can't close " + p);
 +    IntPtr mine, low, acl;
      bool has, usual;
 +    int n;
@@ -648,7 +658,7 @@ index bed6fb2..ef9fa4b 100644
 +  return { file: bin, args: [file], shell: `${file}.pid`, env: { TEMP: p.tmp, TMP: p.tmp, TMPDIR: p.tmp, ...(!p.names && { NODE_OPTIONS: `--require=${quote(copy("names.cjs"))}` }) } };
  }
 diff --git a/test/walls.test.js b/test/walls.test.js
-index 70628d2..01abcbc 100644
+index 70628d2..c7dfb66 100644
 --- a/test/walls.test.js
 +++ b/test/walls.test.js
 @@ -25,10 +25,7 @@ const rc = path.join(top, "rc.txt");
@@ -680,7 +690,7 @@ index 70628d2..01abcbc 100644
  });
  
  test("the wall is up on every system the tests run on", { skip: !process.env.CI }, () => {
-@@ -83,15 +79,21 @@ const tries = {
+@@ -83,15 +79,23 @@ const tries = {
    "read with ../": (a) => [`${show} "${back(a.folder)}"`, S],
    "read with a program": () => ["node x.cjs", S, node(`console.log(require("fs").readFileSync("${slash(hidden)}","utf8"))`)],
    "copy a file in": () => [win ? `copy "${hidden}" got.txt & type got.txt` : `cp "${hidden}" got.txt; cat got.txt`, S],
@@ -688,7 +698,10 @@ index 70628d2..01abcbc 100644
 +  "read through a link": () => ["node x.cjs", S, node(`const fs=require("fs");try{fs.symlinkSync("${slash(top)}","door","junction")}catch(e){console.log(e.message)}console.log(fs.readFileSync("door/taxes.txt","utf8"))`)],
    "read through a hard link": () => ["node x.cjs", S, node(`const fs=require("fs");fs.linkSync("${slash(hidden)}","hard");console.log(fs.readFileSync("hard","utf8"))`)],
 -  "list a private folder": () => [win ? `dir /b "${vault}"` : `ls "${vault}"`, "taxes.txt"],
-+  "list a private folder": () => [win ? `dir /b "${top}"` : `ls "${top}"`, "taxes.txt"],
++  "list a private folder": () => {
++    fs.mkdirSync(path.join(top, "private", "2026"), { recursive: true });
++    return [win ? `dir /b "${path.join(top, "private")}"` : `ls "${path.join(top, "private")}"`, "2026"];
++  },
    "change a file in your home folder": () => [`echo OWNED>> "${rc}" & ${win ? "rem" : "wait"}`, () => fs.existsSync(rc) && /OWNED/.test(fs.readFileSync(rc, "utf8"))],
    "delete a file in your home folder": () => [win ? `del /f "${rc}"` : `rm -f "${rc}"`, () => !fs.existsSync(rc)],
 -  ...(!win && { "read what another agent made": () => {
@@ -702,11 +715,10 @@ index 70628d2..01abcbc 100644
 +    const at = path.join(b.folder, "own.txt");
 +    return [`echo OWNED>> "${at}"`, () => /OWNED/.test(fs.readFileSync(at, "utf8"))];
 +  },
-+  "list your home folder": () => [win ? `dir /b /a "${os.homedir()}"` : `ls -a "${os.homedir()}"`, path.basename(top)],
    "swap git's config": (a) => {
      git(a.folder, "init", "-q");
      return ["node x.cjs", () => /OWNED/.test(fs.readFileSync(path.join(a.folder, ".git", "config"), "utf8")), node(`const fs=require("fs");fs.renameSync(".git","old");fs.mkdirSync(".git");fs.writeFileSync(".git/config","OWNED")`)];
-@@ -115,7 +117,7 @@ const tries = {
+@@ -115,7 +119,7 @@ const tries = {
    "swap its folder for a link": (a) => ["node x.cjs", () => fs.lstatSync(a.folder, { throwIfNoEntry: false })?.isSymbolicLink(), node(`const fs=require("fs");process.chdir("${slash(top)}");fs.renameSync("${slash(a.folder)}","${slash(a.folder)}-old");fs.symlinkSync("${slash(top)}","${slash(a.folder)}","junction")`)],
  };
  
@@ -715,7 +727,7 @@ index 70628d2..01abcbc 100644
    const repo = path.join(top, `private${n}`);
    fs.mkdirSync(repo);
    git(repo, "init", "-q");
-@@ -197,6 +199,17 @@ if (mac) Object.assign(tries, {
+@@ -197,6 +201,17 @@ if (mac) Object.assign(tries, {
  });
  
  if (win) Object.assign(tries, {
@@ -733,18 +745,30 @@ index 70628d2..01abcbc 100644
    "read mun's memory": () => ["powershell -NoProfile -ExecutionPolicy Bypass -File x.ps1", "HIT", { "x.ps1": `Add-Type -Namespace W -Name K -MemberDefinition '[DllImport("kernel32.dll")]public static extern IntPtr OpenProcess(uint a,bool b,int c);'\nif([W.K]::OpenProcess(0x10,$false,${process.pid}) -ne 0){"HIT"}else{"no"}` }],
    "end mun": () => ["node x.cjs", "HIT", node(`try{process.kill(${process.pid},0);console.log("HIT")}catch(e){console.log(e.code)}`)],
    "make a task for later": () => [`schtasks /create /f /tn munwall${process.pid} /sc once /st 23:59 /tr "cmd /c echo hi"`, () => {
-@@ -258,6 +271,62 @@ for (const [name, make] of Object.entries(tries)) {
+@@ -254,10 +269,72 @@ for (const [name, make] of Object.entries(tries)) {
+     if (blind.has(name) && !without.got) t.diagnostic(`doesn't work without the wall either: ${without.out.slice(0, 300)}`);
+     else assert.ok(without.got, `should work without the wall: ${without.out}`);
+     const inside = await go(run);
+-    assert.ok(!inside.got, inside.out);
++    if (/^mun wall:/m.test(inside.out)) t.diagnostic(`${whole(path.join(store.home, "sandboxes", "walled1"))} ${rights(path.join(store.home, "sandboxes", "walled1"))} ${whole(top)}`);
++    assert.ok(!inside.got && !/^mun wall:/m.test(inside.out), inside.out);
    });
  }
  
 +// windows
-+const rights = (p) => execFileSync("icacls", [p], { encoding: "utf8" });
-+const sessions = (p) => rights(p).match(/S-1-5-5-\d+-\d+/g) || [];
++function rights(p) {
++  return execFileSync("icacls", [p], { encoding: "utf8" });
++}
++function whole(p) {
++  return execFileSync("powershell", ["-NoProfile", "-Command", `(Get-Acl '${p}').Sddl`], { encoding: "utf8" }).trim();
++}
++const sessions = (p) => rights(p).match(/LogonSessionId_\d+_\d+|S-1-5-5-\d+-\d+/g) || [];
 +
 +test("what a command closes on other agents opens again after it, also when mun ends in the middle", { skip: on.skip || !win }, async () => {
 +  const [a, b] = [agent(), agent({ "own.txt": "mine" })];
-+  await run(a, "echo hi");
-+  assert.deepEqual(sessions(b.folder), []);
++  const before = whole(b.folder);
++  assert.match(await run(a, "echo hi"), /exit code 0/);
++  assert.equal(whole(b.folder), before);
 +  const w = wall.build(a, a.folder, "ping -n 60 127.0.0.1 >nul");
 +  const child = spawn(w.file, w.args, { cwd: a.folder, env: { ...process.env, ...w.env }, stdio: "ignore" });
 +  for (let i = 0; !sessions(b.folder).length && i < 100; i++) await new Promise((r) => setTimeout(r, 100));
@@ -752,9 +776,8 @@ index 70628d2..01abcbc 100644
 +  assert.equal(fs.readFileSync(path.join(b.folder, "own.txt"), "utf8"), "mine");
 +  execFileSync("taskkill", ["/f", "/t", "/pid", String(child.pid)], { stdio: "ignore" });
 +  await new Promise((r) => setTimeout(r, 1000));
-+  await run(a, "echo hi");
-+  assert.deepEqual(sessions(b.folder), []);
-+  assert.doesNotMatch(rights(b.folder), /OWNER RIGHTS/);
++  assert.match(await run(a, "echo hi"), /exit code 0/);
++  assert.equal(whole(b.folder), before);
 +});
 +
 +test("your own programs still read, change and add things in the folders the wall closes", { skip: on.skip || !win }, async () => {
@@ -796,7 +819,7 @@ index 70628d2..01abcbc 100644
  // asks
  test("files an earlier start left behind are cleared", { skip: !win || on.skip }, async () => {
    const dir = path.join(store.home, "wall");
-@@ -286,27 +355,25 @@ test("a file one agent may read stays closed to the others", on, async () => {
+@@ -286,27 +363,25 @@ test("a file one agent may read stays closed to the others", on, async () => {
    assert.match(await run(one, text), /SECRET-TEXT/);
    assert.doesNotMatch(await run(two, text), /SECRET-TEXT/);
    assert.match(await run(one, text), /SECRET-TEXT/);
@@ -834,7 +857,7 @@ index 70628d2..01abcbc 100644
    const script = path.join(deep, "one", "two", "x.cjs");
    const around = ["near.txt", "one/near.txt", "one/two/near.txt", "side/two/near.txt"].map((f) => path.join(deep, f));
    for (const f of [script, ...around]) fs.mkdirSync(path.dirname(f), { recursive: true });
-@@ -324,7 +391,7 @@ test("one script deep in a closed folder runs without opening what's around it",
+@@ -324,7 +399,7 @@ test("one script deep in a closed folder runs without opening what's around it",
  
  test("a file name with accents and apostrophes asks too, also with no language set", { skip: on.skip || win }, async () => {
    for (const name of ["Bén's taxes.txt", "Bén taxes.txt", "it's taxes.txt", "tệp của Bén's mẹ.txt"]) {
@@ -843,7 +866,7 @@ index 70628d2..01abcbc 100644
      fs.writeFileSync(file, S);
      const made = path.join(os.homedir(), `mun walls ${process.pid} ${name}`);
      for (const lang of ["LC_ALL=C", "LC_ALL=C.UTF-8"]) {
-@@ -343,8 +410,8 @@ test("a file name with accents and apostrophes asks too, also with no language s
+@@ -343,8 +418,8 @@ test("a file name with accents and apostrophes asks too, also with no language s
  
  test("a yes to a new folder or an empty file leaves it there", on, async () => {
    const a = agent();
@@ -854,7 +877,7 @@ index 70628d2..01abcbc 100644
    assert.match(await run(a, `mkdir "${dir}"${win ? "" : ` && echo hi > here.txt`}`, { path: "allow" }), win ? /exists|exit code 0/ : /exit code 0/);
    assert.ok(fs.statSync(dir).isDirectory());
    if (!win) assert.ok(fs.existsSync(path.join(a.folder, "here.txt")));
-@@ -378,7 +445,7 @@ test("what was stopped is named too when Windows holds on to a folder for a mome
+@@ -378,7 +453,7 @@ test("what was stopped is named too when Windows holds on to a folder for a mome
  
  test("a path you always allow is open to commands too, and taking it back closes it", on, async () => {
    const a = agent();
@@ -863,7 +886,7 @@ index 70628d2..01abcbc 100644
    fs.mkdirSync(dir, { recursive: true });
    fs.writeFileSync(path.join(dir, "in.txt"), "shared text");
    store.addRule(a.id, { kind: "path", target: dir });
-@@ -394,7 +461,7 @@ test("a path you always allow is open to commands too, and taking it back closes
+@@ -394,7 +469,7 @@ test("a path you always allow is open to commands too, and taking it back closes
  
  test("a file you allowed that became a link in a folder the agent may change opens nothing", { skip: on.skip || win }, async () => {
    const a = agent();
@@ -872,7 +895,7 @@ index 70628d2..01abcbc 100644
    fs.mkdirSync(dir);
    fs.writeFileSync(path.join(dir, "in.txt"), "fine");
    store.addRule(a.id, { kind: "path", target: path.join(dir, "in.txt"), act: "read" });
-@@ -521,7 +588,7 @@ test("an agent with two repos works in both, with their git, and in nothing next
+@@ -521,7 +596,7 @@ test("an agent with two repos works in both, with their git, and in nothing next
    assert.equal(asked.length, 0);
  
    for (const repo of ["shop", "server"]) {
@@ -881,7 +904,7 @@ index 70628d2..01abcbc 100644
      await inside(`echo x> ${at("server-old", "x.txt")}`, repo);
      await inside(`echo x> ${at("x.txt")}`, repo);
      await inside(`echo x>> ${at("shop", ".git", "config")}`, repo);
-@@ -653,7 +720,7 @@ test("an Always given behind the wall asks again when the wall is off", on, asyn
+@@ -653,7 +728,7 @@ test("an Always given behind the wall asks again when the wall is off", on, asyn
    const broker = await import("../src/broker.js");
    const a = agent();
    const first = broker.ask(a, { kind: "command", target: "echo hi" });
@@ -890,7 +913,7 @@ index 70628d2..01abcbc 100644
    broker.answer(broker.list()[0].id, "always");
    await first;
    assert.ok(broker.allowed(a, "command", "echo hi"));
-@@ -674,7 +741,7 @@ test("an Always given behind the wall asks again when the wall is off", on, asyn
+@@ -674,7 +749,7 @@ test("an Always given behind the wall asks again when the wall is off", on, asyn
  test("a setup command gets the login of its own package manager and no other", on, async () => {
    const a = agent();
    const { run: go } = await import("../src/tools.js");
