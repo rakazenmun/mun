@@ -101,7 +101,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: $MUN_BOX_ENGINE pull -q $MUN_BOX_IMAGE
-      - run: node --test test/box.test.js
+      - run: node --test --test-concurrency=1 test/box.test.js test/ready-box.test.js
 
   fedora-boxes:
     runs-on: ubuntu-latest
