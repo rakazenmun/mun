@@ -107,8 +107,20 @@ test("a clash gets fixed on a copy, and nothing of yours moves until you merge",
   const want = doc({ 3: "ada 3 and me 3", 8: "ada 8", 10: "me 10" });
   assert.equal(read(s.repo, "a.txt"), want);
   assert.equal(read(s.a.folder, "a.txt"), want);
-  assert.equal(sh(s.repo, "merge-base", "--is-ancestor", was[1], "main"), "");
+  assert.equal(sh(s.repo, "log", "--format=%ae", `${was[0]}..main`), "me@x");
+  assert.equal(sh(s.repo, "rev-parse", s.a.git.branch), sh(s.repo, "rev-parse", "main"));
   assert.equal(fs.existsSync(path.join(top, ".mun", "merges", m.id)), false);
+});
+
+test("with All Commits picked, a merge with conflicts keeps every commit", async () => {
+  await api("PATCH", "/api/settings", { merge: "all" });
+  const s = await setup({ "a.txt": doc() }, { "a.txt": doc({ 3: "ada 3" }) }, { "a.txt": doc({ 3: "me 3" }) });
+  const was = sh(s.repo, "rev-parse", s.a.git.branch);
+  mock.queue.anthropic = [said({ take: "A then B" })];
+  const { merge: m } = await calm((await s.begin()).id);
+  assert.equal((await keep(m.id)).merged, true);
+  assert.equal(sh(s.repo, "merge-base", "--is-ancestor", was, "main"), "");
+  await api("PATCH", "/api/settings", { merge: "one" });
 });
 
 test("what the model isn't sure about waits for you, and your own lines win", async () => {
@@ -364,12 +376,24 @@ test("your own loose changes stay when the branch doesn't touch those files", as
   assert.equal(read(s.repo, "a.txt"), doc({ 1: "ada", 9: "loose" }));
 });
 
-test("a lock from a git that was killed doesn't lose the fix", async () => {
+test("picking main's side everywhere is done, with nothing new on main", async () => {
   const s = await setup({ "a.txt": "1\n2\n3\n" }, { "a.txt": "one\n2\n3\n" }, { "a.txt": "uno\n2\n3\n" });
+  const was = sh(s.repo, "rev-parse", "main");
   mock.queue.anthropic = [said({ take: "B" })];
   const { merge: m } = await calm((await s.begin()).id);
+  await post(m.id, "pick", { file: "a.txt", n: 1, pick: "theirs" });
+  const done = await post(m.id, "keep");
+  assert.deepEqual([done.status, done.merged, done.why], ["done", true, ""]);
+  assert.equal(sh(s.repo, "rev-parse", "main"), was);
+  assert.equal(read(s.a.folder, "a.txt"), "uno\n2\n3\n");
+});
+
+test("a lock from a git that was killed doesn't lose the fix", async () => {
+  const s = await setup({ "a.txt": "1\n2\n3\n" }, { "a.txt": "one\n2\n3\n" }, { "a.txt": "uno\n2\n3\n" });
+  mock.queue.anthropic = [said({ take: "A" })];
+  const { merge: m } = await calm((await s.begin()).id);
   mock.queue.anthropic = [];
-  if (m.left) await post(m.id, "pick", { file: "a.txt", n: 1, pick: "theirs" });
+  if (m.left) await post(m.id, "pick", { file: "a.txt", n: 1, pick: "mine" });
   const stale = (dir) => {
     const file = path.join(sh(dir, "rev-parse", "--absolute-git-dir"), "index.lock");
     fs.writeFileSync(file, "");
