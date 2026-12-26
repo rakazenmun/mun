@@ -25,7 +25,8 @@ test("a Claude that turns down a setting still answers, and isn't asked for it a
   mock.queue.anthropic.push({ fail: "This model does not support the effort parameter." }, { fail: "adaptive thinking is not supported on this model" }, [{ text: "Hi" }], [{ text: "Hi" }]);
   assert.equal((await step("claude-old")).stop, "end_turn");
   await step("claude-old");
-  assert.deepEqual(sent().map((b) => [!!b.output_config, !!b.thinking]), [[true, true], [false, true], [false, false], [false, false]]);
+  assert.deepEqual(sent().map((b) => [!!b.output_config, !!b.thinking]), [[true, true], [false, true], [false, true], [false, true]]);
+  assert.deepEqual(sent().at(-1).thinking.type, "enabled");
   mock.queue.anthropic.push({ fail: "max_tokens: too large" });
   await assert.rejects(step("claude-new"), /too large/);
   assert.equal(sent().length, 5);
@@ -79,7 +80,7 @@ test("a Gemini that can't think still answers, and each signed thought goes back
   mock.queue.fail.gemini = null;
   mock.queue.gemini.push([bit([{ text: "a", thought: true }]), bit([{ text: "b", thought: true, thoughtSignature: "c2ln" }]), bit([{ text: "c", thought: true }]), bit([{ text: "", thoughtSignature: "ZW5k" }]), bit([{ functionCall: { name: "read_file" } }, { functionCall: { name: "read_file", args: { path: "x" } } }], { finishReason: "STOP" })]);
   const out = await api.step({ model: "gemini-3-new", system: "s", history, tools, on: () => {} });
-  assert.deepEqual(history.at(-1).parts.filter((p) => p.thought).map((p) => [p.text, p.thoughtSignature]), [["ab", "c2ln"], ["c", undefined]]);
+  assert.deepEqual(history.at(-1).parts.filter((p) => p.thought).map((p) => [p.text, p.thoughtSignature]), [["a", undefined], ["b", "c2ln"], ["c", undefined]]);
   assert.ok(history.at(-1).parts.some((p) => p.thoughtSignature === "ZW5k"));
   assert.deepEqual(out.calls.map((c) => c.input), [{}, { path: "x" }]);
   assert.notEqual(out.calls[0].id, out.calls[1].id);
