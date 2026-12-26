@@ -219,6 +219,26 @@ test("a saved file shows right away, and one nobody loaded doesn't disturb the p
   p.close();
 });
 
+test("a new size never starts the page over, also after it moved to another address by itself", { skip }, async () => {
+  const web = http.createServer((req, res) => res.writeHead(200, { "content-type": "text/html" }).end(`<!doctype html><title>fresh</title><button style="position:absolute;left:0;top:0;width:100px;height:40px" onclick="history.pushState({}, '', '/cart'); document.title = 'cart ' + innerWidth; window.onresize = () => document.title = 'cart ' + innerWidth">Cart</button>`)).listen(0, "127.0.0.1");
+  await new Promise((done) => web.once("listening", done));
+  const url = `http://localhost:${web.address().port}/`;
+  const p = await show(make({}), url);
+  await p.click(20, 20);
+  await p.is((s) => s.title === "cart 600" && s.page === `${url}cart`, "The cart");
+  await api("POST", p.url, { page: p.state.page, w: 500, h: 400, dpr: 1, again: false });
+  await p.is((s) => s.title === "cart 500" && s.w === 500, "The smaller cart");
+  p.close();
+  web.close();
+  const b = make({ "index.html": page('<title>fresh</title><a href="#low" style="position:absolute;left:0;top:0;width:100px;height:40px" onclick="document.title = \'went\'">Low</a><p id="low" style="margin-top:2000px">Low</p>') });
+  const q = await show(b, "index.html");
+  await q.click(20, 20);
+  await q.is((s) => s.title === "went", "The jump");
+  assert.deepEqual(await api("POST", q.url, { page: q.state.page, w: 500, h: 400, dpr: 1, again: false }), { page: q.state.page });
+  await q.is((s) => s.title === "went" && s.w === 500, "The smaller page");
+  q.close();
+});
+
 test("a server that isn't up yet shows once it is", { skip }, async () => {
   const late = http.createServer((req, res) => res.writeHead(200, { "content-type": "text/html" }).end(page("<h1>Up</h1>", "Up")));
   await new Promise((done) => late.listen(0, "127.0.0.1", done));

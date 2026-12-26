@@ -150,7 +150,7 @@ function heard(p, method, d) {
     allow(p, d.url, true).then((yes) => yes && /^https?:/.test(d.url) && p.tab.quiet("Page.navigate", { url: d.url }));
   }
   if (method === "mun.gone" || method === "Inspector.targetCrashed") Object.assign(p, { dead: true, problem: "The page crashed." });
-  if (/^(Page\.(frame|javascriptDialog)|Network\.(loading|response)|mun\.|Inspector)/.test(method)) {
+  if (/^(Page\.(frame|navigated|javascriptDialog)|Network\.(loading|response)|mun\.|Inspector)/.test(method)) {
     if (p.tab.url && !p.tab.lost && p.tab.url !== "about:blank") p.name = nameOf(p);
     calm(p);
     tell(p);
@@ -222,6 +222,7 @@ async function resize(p, size) {
   await p.tab.send("Emulation.setTouchEmulationEnabled", { enabled: touch, ...(touch && { maxTouchPoints: 5 }) });
   await p.tab.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: dpr, mobile });
   if (p.on) await cast(p, true, true);
+  calm(p);
 }
 
 async function cast(p, on, again) {
@@ -363,7 +364,7 @@ async function enter(id, b) {
   p ||= await start(agent, to, size);
   p.agent = agent;
   await resize(p, size);
-  if (p.to.url !== to.url || !p.tab.url || p.problem || b.again) load(p, to);
+  if (!p.tab.url || (b.again ?? (p.to.url !== to.url || !!p.problem))) load(p, to);
   rest(p);
   return { page: to.name };
 }

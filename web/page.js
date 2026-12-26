@@ -190,7 +190,7 @@ class Page extends HTMLElement {
     return this.send(true);
   }
 
-  async send(again) {
+  async send(again = false) {
     const m = this.measure();
     this.sized = JSON.stringify(m);
     try {

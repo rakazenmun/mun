@@ -81,6 +81,7 @@ export class Tab {
       if (this.said.length < 5) this.said.push(`The page showed ${p.type === "beforeunload" ? "a leave page question" : `${p.type === "alert" ? "an alert" : `a ${p.type} box`} saying "${p.message.slice(0, 200)}"`} and mun pressed OK.`);
       return this.quiet("Page.handleJavaScriptDialog", { accept: true, ...(p.type === "prompt" && { promptText: p.defaultPrompt }) });
     }
+    if (method === "Page.navigatedWithinDocument" && p.frameId === this.frame) this.url = p.url;
     if (method === "Network.requestWillBeSent" || method === "Network.webSocketCreated") this.sent(p.request?.url || p.url);
     if (method === "Network.requestWillBeSent" && !["EventSource", "Ping", "WebSocket"].includes(p.type) && /^https?:/.test(p.request.url)) this.busy.set(p.requestId, { url: p.request.url, method: p.request.method, frame: p.frameId, page: p.type === "Document" });
     if (method === "Page.frameDetached") for (const [id, r] of this.busy) if (r.page && r.frame === p.frameId) this.busy.delete(id);
