@@ -122,6 +122,10 @@ export function mockServer() {
       }
       if (req.url === "/api/chat") {
         const next = queue.ollama.shift();
+        if (!next) {
+          console.log(`No reply was queued for: ${JSON.stringify(body.messages.at(-1)).slice(0, 300)}`);
+          return json(400, { error: "No reply was queued in this test." });
+        }
         queue.live = (queue.live || 0) + 1;
         queue.most = Math.max(queue.most || 0, queue.live);
         res.on("close", () => queue.live--);
