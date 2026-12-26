@@ -367,6 +367,18 @@ test("a path you always allow is open to commands too, and taking it back closes
   assert.doesNotMatch(await run(a, `${show} "${path.join(dir, "in.txt")}"`), /shared text/);
 });
 
+test("a file you allowed that became a link in a folder the agent may change opens nothing", { skip: on.skip || win }, async () => {
+  const a = agent();
+  const dir = path.join(vault, `out${++n}`);
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, "in.txt"), "fine");
+  store.addRule(a.id, { kind: "path", target: path.join(dir, "in.txt"), act: "read" });
+  store.addRule(a.id, { kind: "path", target: dir, act: "write" });
+  fs.unlinkSync(path.join(dir, "in.txt"));
+  fs.symlinkSync(hidden, path.join(dir, "in.txt"));
+  assert.doesNotMatch(await run(a, `${show} "${hidden}"`), /SECRET-TEXT/);
+});
+
 test("a script outside the folder leads to an ask, however its language words the error", { skip: on.skip || win }, async () => {
   const dir = path.join(top, `tools${++n}`);
   fs.mkdirSync(dir);

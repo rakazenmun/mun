@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { home, agentDir, within, under, listAgents } from "../store.js";
+import { home, agentDir, within, under, listAgents, rulesFor } from "../store.js";
 import { cacheOf } from "../caches.js";
 
 const win = process.platform === "win32";
@@ -123,7 +123,8 @@ export function login(command) {
   return { files: uniq(files), env };
 }
 
-const areasOf = () => listAgents().flatMap(spaces).map((f) => real(f) || f);
+const areasOf = (more = () => []) => listAgents().flatMap((a) => [...spaces(a), ...more(a)]).map((f) => real(f) || f);
+const given = (a) => rulesFor(a.id).filter((r) => r.kind === "path" && r.act === "write").map((r) => r.target);
 
 // an agent can swap a folder of its own for a link, like the .venv/bin on your PATH
 function ours(p) {
@@ -133,7 +134,7 @@ function ours(p) {
 }
 
 export function planted(p) {
-  const areas = areasOf();
+  const areas = areasOf(given);
   for (let at = p; path.dirname(at) !== at; at = path.dirname(at)) if (stat(at)?.isSymbolicLink() && areas.some((a) => within(a, path.dirname(at)))) return at;
   return "";
 }
