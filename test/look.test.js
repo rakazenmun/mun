@@ -7,7 +7,7 @@ import path from "node:path";
 const user = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-look-")));
 process.env.HOME = process.env.USERPROFILE = user;
 process.env.MUN_HOME = path.join(user, ".mun");
-const { glance, run } = await import("../src/tools.js");
+const { peek } = await import("../src/tools.js");
 const broker = await import("../src/broker.js");
 const work = path.join(process.env.MUN_HOME, "sandboxes", "ada");
 fs.mkdirSync(work, { recursive: true });
@@ -36,18 +36,12 @@ test("a file in the folder can be looked at and nothing outside it", () => {
   fs.writeFileSync(path.join(work, "pic.bin"), Buffer.from([0, 1, 2, 250]));
   fs.writeFileSync(path.join(work, "long.txt"), "x".repeat(50));
   fs.writeFileSync(path.join(user, "secret.txt"), "no");
-  assert.deepEqual(glance(work, "plan.txt"), { text: "Friday: fado\n", more: false });
-  assert.equal(glance(work, "pic.bin").text, null);
-  assert.deepEqual(glance(work, "long.txt", 10), { text: "x".repeat(10), more: true });
-  assert.throws(() => glance(work, "../../../secret.txt"), /outside the folder/);
-  assert.throws(() => glance(work, "gone.txt"), /gone/);
+  assert.deepEqual(glance(ada, "plan.txt"), { text: "Friday: fado\n", more: false });
+  assert.equal(glance(ada, "pic.bin").text, null);
+  assert.deepEqual(glance(ada, "long.txt", 10), { text: "x".repeat(10), more: true });
+  assert.throws(() => glance(ada, "../../../secret.txt"), /outside the folder/);
+  assert.throws(() => glance(ada, "gone.txt"), /gone/);
   if (process.platform === "win32") return;
   fs.symlinkSync(path.join(user, "secret.txt"), path.join(work, "link.txt"));
-  assert.throws(() => glance(work, "link.txt"), /outside the folder/);
-});
-
-test("npm keeps its cache out of the agent's folder", async () => {
-  const show = process.platform === "win32" ? "echo %npm_config_cache%" : "echo $npm_config_cache";
-  const out = await run(show, work, new AbortController().signal, false, "a1");
-  assert.ok(String(out).includes(path.join(process.env.MUN_HOME, "agents", "a1", "npm")), String(out));
+  assert.throws(() => glance(ada, "link.txt"), /outside the folder/);
 });

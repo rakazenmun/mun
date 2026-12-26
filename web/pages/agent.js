@@ -103,7 +103,7 @@ export async function peekFile(id, file) {
   if (window.mun?.show && /\.(html?|svg)$/i.test(name)) return show();
   const { text, more } = await api("POST", `/api/agents/${id}/peek`, { path: file });
   if (text === null) return window.mun?.show ? show() : toast(`${name} isn't text, so mun can't show it.`);
-  openSheet(`<h2>${odd(name)}</h2><p class="mono">${odd(short(agentById(id).folder))}/${odd(file)}</p><pre class="peek whole" tabindex="0">${text ? odd(text) : `<span class="muted">Empty</span>`}</pre>${more ? `<div class="hint">This is the start of it. The file is longer.</div>` : ""}<div class="actions">${window.mun?.show ? `<button class="btn" data-act="show" data-path="${esc(file)}">Show in Folder</button>` : ""}<button class="btn blue" data-act="close">Done</button></div>`);
+  openSheet(`<h2>${odd(name)}</h2><p class="mono">${agentById(id).repos ? "" : `${odd(short(agentById(id).folder))}/`}${odd(file)}</p><pre class="peek whole" tabindex="0">${text ? odd(text) : `<span class="muted">Empty</span>`}</pre>${more ? `<div class="hint">This is the start of it. The file is longer.</div>` : ""}<div class="actions">${window.mun?.show ? `<button class="btn" data-act="show" data-path="${esc(file)}">Show in Folder</button>` : ""}<button class="btn blue" data-act="close">Done</button></div>`);
 }
 
 export async function refreshFiles(id) {
