@@ -11,6 +11,7 @@ import { isKey } from "./shown.js";
 const host = fs.readFileSync(new URL("./plugin-host.mjs", import.meta.url));
 const app = process.versions.electron ? path.dirname(process.platform === "darwin" ? path.dirname(process.execPath) : process.execPath) : process.execPath;
 const LONG = 60000;
+const shell = /^\[[\d/:.]+:ERROR:electron\/shell\/.*\n?/gm;
 const MOST = 64e6;
 const denied = { FileSystemRead: "files", FileSystemWrite: "files", ChildProcess: "commands", WorkerThreads: "", Net: "network" };
 
@@ -38,7 +39,7 @@ export function launch({ dir, main, own, has, api, tried, note, gone, bare }) {
   const child = spawn(w.file, w.args, { cwd: own, env: { ...env, PATH: env.PATH || "/usr/bin:/bin", ...w.env }, windowsHide: true, stdio: ["ignore", "pipe", "pipe", w.keeps ? "pipe" : "ignore", fds[0] ?? "ignore", "pipe", "pipe", "pipe"] });
   for (const fd of fds) fs.closeSync(fd);
   for (const s of child.stdio) s?.on("error", () => {});
-  for (const s of [child.stdout, child.stderr]) s.setEncoding("utf8").on("data", (d) => d.trim() && note(d.trim()));
+  for (const s of [child.stdout, child.stderr]) s.setEncoding("utf8").on("data", (d) => (d = d.replace(shell, "").trim()) && note(d));
 
   const waits = new Map();
   const hold = (on) => [child, ...child.stdio].forEach((x) => x?.[on ? "ref" : "unref"]?.());
@@ -181,7 +182,9 @@ export function launch({ dir, main, own, has, api, tried, note, gone, bare }) {
       send({ stop: true });
       await Promise.race([bye, new Promise((r) => setTimeout(r, 3000).unref())]);
       gone = () => {};
+      const dead = new Promise((done) => child.once("exit", done));
       end();
+      await dead;
     },
   };
 }

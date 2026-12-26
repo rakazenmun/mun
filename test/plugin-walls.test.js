@@ -35,7 +35,7 @@ test.after(async () => {
   site.close();
   server.close();
   mock.server.close();
-  fs.rmSync(top, { recursive: true, force: true, maxRetries: 5 });
+  fs.rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
 const code = `
