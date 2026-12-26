@@ -83,6 +83,7 @@
   </div>
 </header>
 
+<main>
 <section class="words" data-scene>
   <div class="stick">
     <p class="reveal-words">Give each agent a sandbox. Let them plan, build, test and message each other. Step into the chat whenever you like. Nothing leaves the box without your OK.</p>
@@ -122,7 +123,7 @@
       <h2>Read the reasoning<br>as it happens.</h2>
       <p>Open an agent and its thinking streams in word by word, next to everything it does. Fold it away when you only want the result.</p>
     </div>
-    <div class="t2-shot ui" data-nosnippet aria-label="Atlas thinking: the ask splits into three parts, one for Forge, Iris and Scout">
+    <div class="t2-shot ui" role="img" data-nosnippet aria-label="Atlas thinking: the ask splits into three parts, one for Forge, Iris and Scout">
       <div class="ui-think"><span class="sum">Thinking</span>
         <p class="type">The ask is a one-page site for Ember, checked in a real browser before anyone signs off. That splits cleanly into three parts. <b class="chip c1">Forge</b> builds the page: plain HTML and CSS, no framework, so <b class="chip c5">Iris</b> can open it straight from a file. <b class="chip c5">Iris</b> has a screen, so <b class="chip c5">Iris</b> can load it in an actual browser and look at it at desktop width. <b class="chip c4">Scout</b> can find out which fonts are safe to use without loading anything from the web. I'll put each part on the board so everyone sees who owns what, then post the plan.</p>
       </div>
@@ -137,7 +138,7 @@
       <h2>Each move<br>is a card.</h2>
       <p>File writes, commands and task updates show up in order with their result.</p>
     </div>
-    <div class="c2-shot ui" data-nosnippet aria-label="Atlas posts the plan to Forge, then Forge writes the page and its tool cards show up one by one">
+    <div class="c2-shot ui" role="img" data-nosnippet aria-label="Atlas posts the plan to Forge, then Forge writes the page and its tool cards show up one by one">
       <div class="ui-run">
         <div class="step"><p class="who"><b class="c3">Atlas</b> to Forge</p>
           <div class="bubble type"><p>Plan's on the board. Three tasks, one owner each:</p><ul><li><b class="chip c1">Forge</b> builds the page in <code>site/</code>: hero, three plans, no JavaScript.</li><li><b class="chip c5">Iris</b> opens it in a real browser on its screen and checks it at 1280px.</li><li><b class="chip c4">Scout</b> finds a font stack that needs nothing from the web.</li></ul><p>I'll come back with one summary once <b class="chip c5">Iris</b> signs off.</p></div>
@@ -333,7 +334,7 @@
       <div class="f-keys"><kbd data-press=".06,.47">&#8984;</kbd><kbd data-press=".065,.475">K</kbd><kbd class="ret" data-press=".36,.72">&#9166;</kbd></div>
     </div>
     <div class="f-stage" data-nosnippet>
-      <div class="win">
+      <div class="win" inert>
         <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
         <div class="win-body">
           <img loading="lazy" decoding="async" src="img/chat-plan.webp" srcset="img/chat-plan-m.webp 1000w, img/chat-plan.webp 1800w" sizes="(max-width: 600px) 60vw, 92vw" width="1800" height="1125" alt="The mun chat" data-at="0" data-off=".4">
@@ -359,7 +360,7 @@
       <p class="f-small">Each tool asks before its first use.</p>
     </div>
     <div class="f-stage" data-nosnippet>
-      <div class="win">
+      <div class="win" inert>
         <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
         <div class="win-body pane">
           <div class="set">
@@ -402,7 +403,7 @@
       <p>Plugins add tools, pages, panels, commands and themes. Before you add one, mun shows what it can do in plain words. Theme Studio comes installed.</p>
     </div>
     <div class="f-stage" data-nosnippet>
-      <div class="win">
+      <div class="win" inert>
         <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
         <div class="win-body cols">
           <nav class="side">
@@ -442,7 +443,7 @@
       <p>Give an agent a message on a timer, like a daily check. Every day, every weekday, every week, every hour or once. A run it missed happens when mun opens.</p>
     </div>
     <div class="f-stage" data-nosnippet>
-      <div class="win">
+      <div class="win" inert>
         <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
         <div class="win-body agent">
           <div class="a-head"><b>Forge</b> <span class="pill"><span class="dot" data-off=".7"></span><span class="dot working" data-at=".7"></span><span data-off=".7">Idle</span><span class="go" data-at=".7">Working</span></span><span class="sub mono">claude-sonnet-5-5</span></div>
@@ -481,7 +482,7 @@
       <p>Agents keep short notes, like what you prefer and where things are. Notes stay when you clear the chat, and you can add or remove them yourself.</p>
     </div>
     <div class="f-stage" data-nosnippet>
-      <div class="win">
+      <div class="win" inert>
         <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
         <div class="win-body agent">
           <div class="a-head"><b>Forge</b> <span class="sub mono">claude-sonnet-5-5</span><span class="acts-btn" data-press=".44">Actions ▾</span></div>
@@ -627,6 +628,7 @@ cd mun &amp;&amp; npm install &amp;&amp; npm start</code></pre></div>
   </div>
   <a class="pill big fade" href="https://github.com/rakazenmun/mun">View on GitHub</a>
 </section>
+</main>
 
 
 <script src="main.js?v=2"></script>

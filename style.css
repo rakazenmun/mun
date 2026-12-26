@@ -60,12 +60,12 @@ body::before {
   display: inline-block;
   padding: 6px 14px;
   border-radius: 999px;
-  background: var(--blue);
+  background: #0071e3;
   color: #fff;
   font-weight: 500;
   transition: transform .3s var(--ease), background .3s;
 }
-.pill:hover { background: #2b95ff; transform: scale(1.04); }
+.pill:hover { background: #0077ed; transform: scale(1.04); }
 .pill.big { padding: 14px 30px; font-size: 17px; margin-top: 36px; }
 
 .eyebrow {
@@ -85,6 +85,9 @@ h1, h2 { font-weight: 600; letter-spacing: -.045em; line-height: 1.02; }
 h2 { font-size: clamp(40px, 6vw, 80px); }
 .split h2 { font-size: clamp(38px, 4.4vw, 64px); }
 h3 { font-size: 21px; font-weight: 600; letter-spacing: -.02em; }
+
+:focus-visible { outline: 3px solid #7ab8ff; outline-offset: 3px; }
+.pill:focus-visible, .dl-btn:focus-visible { outline-color: #fff; }
 
 [data-scene] { --p: 0; }
 .stick { position: sticky; top: 0; height: 100vh; overflow: hidden; }
@@ -577,7 +580,7 @@ footer {
 .dl-btn svg { width: 28px; height: 28px; fill: currentColor; flex: none; }
 .dl-btn b { display: block; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
 .dl-btn small { display: block; font-size: 13px; color: #6e6e73; }
-.cta .dl-note { font-size: 14px; max-width: 520px; margin: 20px auto 0; color: #6e6e73; }
+.cta .dl-note { font-size: 14px; max-width: 520px; margin: 20px auto 0; color: var(--dim); }
 .alt { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; max-width: 980px; margin: 56px auto 0; text-align: left; }
 .alt-k { display: block; font-size: 13px; font-weight: 600; color: var(--dim); margin: 0 0 8px 4px; }
 .alt pre { display: block; margin: 0; width: 100%; font-size: 12px; padding: 18px 20px; scrollbar-width: none; }
@@ -663,6 +666,7 @@ footer {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .fade { opacity: 1; transform: none; filter: none; }
 }
