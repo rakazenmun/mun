@@ -5,8 +5,10 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { home, listAgents, under, within, write } from "./store.js";
 import { send } from "./bus.js";
-import { ignores, junkIn } from "./copies.js";
+import { ignores, junkIn, gitty } from "./copies.js";
 import { eachRepo } from "./roots.js";
+import * as env from "./env.js";
+import { mark } from "./undo.js";
 
 const run = promisify(execFile);
 
@@ -21,6 +23,33 @@ async function git(dir, ...args) {
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "agent";
 
 export const branchFor = (name) => `mun/${slug(name)}`;
+
+const device = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
+
+export async function named(text) {
+  const name = String(text).normalize("NFC").trim().replace(/^refs\/heads\//, "")
+    .replace(/[\s\p{C}~^:?*[\]\\"'`<>|;&$(){}!#%,]+/gu, "-").replace(/@\{/g, "-").replace(/-{2,}/g, "-").replace(/\.{2,}/g, ".")
+    .split("/").map((p) => p.replace(/^[.-]+|[.-]+$/g, "").replace(/(\.lock)+$/i, "")).filter(Boolean).map((p) => (device.test(p) ? `branch-${p}` : p)).join("/").slice(0, 100).replace(/[/.-]+$/, "");
+  const fits = name && !/^(HEAD|@)$/i.test(name) && (await run("git", ["check-ref-format", "--branch", name]).then(() => true, () => false));
+  if (!fits) throw new Error("That can't be a branch name. Use letters, numbers, - and /, like fix/login.");
+  return name;
+}
+
+// a branch called fix leaves no room for fix/login, and a mac or windows disk takes Fix and fix for the same one
+export async function free(top, want, reuse) {
+  const heads = (await git(top, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads")).split("\n").filter(Boolean);
+  const low = heads.map((h) => h.toLowerCase());
+  const used = await trees(top);
+  if (low.some((h) => want.toLowerCase().startsWith(`${h}/`))) want = want.replaceAll("/", "-");
+  const taken = (b, n) => {
+    if (used.includes(`branch refs/heads/${b}`) || low.some((h) => h.startsWith(`${b.toLowerCase()}/`))) return true;
+    return !(reuse && n === 1 && heads.includes(b)) && low.includes(b.toLowerCase());
+  };
+  for (let n = 1; ; n++) {
+    const b = n > 1 ? `${want}-${n}` : want;
+    if (!taken(b, n)) return b;
+  }
+}
 
 const yes = (dir, ...args) => git(dir, ...args).then(() => true, () => false);
 export const has = (repo, branch) => yes(repo, "rev-parse", "--verify", "-q", `refs/heads/${branch}`);
@@ -80,18 +109,15 @@ async function trees(top) {
   return (await list()).split("\n");
 }
 
-export async function setup(agent, repo, from) {
+export async function setup(agent, repo, from, name) {
   const top = await find(repo);
   const base = from || (await current(top));
   await Promise.all(leaving);
-  const first = branchFor(agent.name);
-  const used = await trees(top);
-  let branch = first;
-  for (let n = 2; used.includes(`branch refs/heads/${branch}`) || (n > 2 && (await has(top, branch))); n++) branch = `${first}-${n}`;
+  const branch = await free(top, name ? await named(name) : branchFor(agent.name), !name);
   const dir = path.join(home, "worktrees", agent.id);
   fs.mkdirSync(path.dirname(dir), { recursive: true });
   if (await has(top, branch)) await git(top, "worktree", "add", dir, branch);
-  else await git(top, "worktree", "add", "-b", branch, dir, `refs/heads/${base}`);
+  else await git(top, "worktree", "add", "--no-track", "-b", branch, dir, `refs/heads/${base}`);
   return { repo: top, base, branch, dir: fs.realpathSync(dir) };
 }
 
@@ -134,9 +160,44 @@ export async function tidy(agent) {
   return save(agent, `delete ${[...new Set(old.map(junkIn))].join(", ")}`);
 }
 
+const print = (full) => JSON.stringify(mark(full));
+
+// what mun or a setup command put there isn't the agent's work
+async function own({ folder, ready }) {
+  const put = ready?.find((x) => x.folder === folder);
+  const made = (put?.made || []).filter(([p, was]) => !was || was === print(path.join(folder, p))).map(([p]) => p);
+  const all = [...(put?.files || []), ...made].map((p) => p.replace(/\/$/, ""));
+  // git add fails when it's told to skip a file it ignores anyway
+  const skip = all.length ? new Set((await feed(folder, ["check-ignore", "-z", "--stdin"], all.join("\0")).catch(() => "")).split("\0")) : new Set();
+  return ["--", ".", ...all.filter((p) => !skip.has(p)).map((p) => `:(exclude,literal)${p}`)];
+}
+
+export async function made(folder) {
+  const out = await git(folder, ...safe(), "status", "--porcelain", "--no-renames", "-z").catch(() => "");
+  return out.split("\0").filter(Boolean).slice(0, 1000).map((l) => l.trimStart().replace(/^\S+\s+/, "")).map((p) => [p, p.endsWith("/") ? "" : print(path.join(folder, p))]);
+}
+
+const kept = new Map();
+export const keptOut = (folder) => kept.get(folder) || [];
+
+async function leaks(folder) {
+  if (!env.list().length) return [];
+  const out = [];
+  for (const f of (await git(folder, ...safe(), "diff", "--cached", "--name-only", "--no-renames", "--diff-filter=d", "-z")).split("\0").filter(Boolean)) {
+    const show = (at) => run("git", ["-C", folder, "cat-file", "blob", `${at}:${f}`], { encoding: "buffer", maxBuffer: 50e6 }).then((r) => r.stdout, () => Buffer.alloc(0));
+    const now = await show("");
+    if (env.brought(path.join(folder, f)) || (env.has(now) && env.added(now, await show("HEAD")))) out.push(f);
+  }
+  return out;
+}
+
 export async function commit(agent, message) {
+  const { folder } = agent;
   await tidy(agent);
-  await git(agent.folder, ...(await leave(agent.folder)), "add", "-A");
+  await git(folder, ...(await leave(folder)), "add", "-A", ...(await own(agent)));
+  const left = await leaks(folder);
+  if (left.length) await feed(folder, ["--literal-pathspecs", ...safe(), "reset", "-q", "--pathspec-from-file=-", "--pathspec-file-nul"], left.join("\0"));
+  kept.set(folder, left);
   return save(agent, message);
 }
 
@@ -146,7 +207,7 @@ export async function undone(files) {
 
 export async function loose(agent) {
   await genuine(agent);
-  const out = await git(agent.folder, ...(await leave(agent.folder)), "status", "--porcelain");
+  const out = await git(agent.folder, ...(await leave(agent.folder)), "status", "--porcelain", ...(await own(agent)));
   return out ? out.split("\n").length : 0;
 }
 
@@ -255,6 +316,7 @@ const leaving = new Set();
 export function drop(agent) {
   const end = away(agent).finally(() => leaving.delete(end));
   leaving.add(end);
+  return end;
 }
 
 async function away(agent) {
