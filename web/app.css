@@ -478,6 +478,7 @@ a.row:hover { background: var(--fill); }
 .ask-one { border-top: var(--border-w) solid var(--line); padding: 4px 0 12px; }
 .ask-one dl { margin: 8px 0 6px 24px; }
 .ask-one .warn, .ask-one > .muted { margin-left: 24px; }
+#ask-edit { field-sizing: content; min-height: 56px; max-height: 40vh; }
 .sheet .ask-one label.check { margin-top: 8px; align-items: flex-start; font-weight: 400; }
 .sheet .ask-one label.check input { margin-top: 3px; }
 .sheet .warn { color: var(--orange-ink); font-size: calc(12.5px * var(--text)); }
@@ -829,9 +830,9 @@ mun-lines { display: block; container-type: inline-size; }
 .pal-row.on { background: var(--blue); color: var(--on-blue); }
 .pal-row.on .muted { color: var(--on-blue); }
 .pal-none { padding: 14px 12px; }
-.pal-row.found { display: grid; gap: 2px; }
 .pal-row:not(.found) > :first-child:not(:last-child) { flex-shrink: 0; max-width: 70%; overflow-wrap: anywhere; }
 .pal-row:not(.found) > .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pal-row.found { display: grid; gap: 2px; }
 .pal-row.found > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pal-row.found .hit-text { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .pal-row.found .muted { font-size: calc(12px * var(--text)); }
