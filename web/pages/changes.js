@@ -19,7 +19,8 @@ function changeHtml(c, full) {
 }
 
 export async function flip(el, most = Infinity) {
-  if (el.dataset.busy) return;
+  // a press while the newest change loads by itself still opens it, however long it is
+  if (el.dataset.busy) return void (el.dataset.pressed = 1);
   const [k, url] = linesAt(el);
   const open = el.getAttribute("aria-expanded") === "true";
   if (open) {
@@ -29,7 +30,7 @@ export async function flip(el, most = Infinity) {
   } else {
     el.dataset.busy = 1;
     const out = await api("GET", url).finally(() => delete el.dataset.busy);
-    if (out.lines?.length > most || !el.isConnected) return;
+    if ((out.lines?.length > most && !el.dataset.pressed) || !el.isConnected) return;
     const html = lines.linesHtml(k, out);
     app.diffs.set(k, html);
     el.insertAdjacentHTML("afterend", html);
