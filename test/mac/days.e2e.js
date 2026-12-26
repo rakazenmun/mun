@@ -7,6 +7,7 @@ import http from "node:http";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { _electron } from "playwright-core";
+import { own, watched } from "../e2e/launch.js";
 import { mockServer } from "../mock.js";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -90,8 +91,8 @@ const tool = (name, input) => [{ tool: name, input }];
 const sentTo = (name) => mock.seen.filter((s) => s.url.startsWith("/v1/messages") && s.body.stream && JSON.stringify(s.body.system).includes(`You are ${name},`));
 
 async function launch() {
-  app = await _electron.launch({
-    ...(process.env.MUN_APP ? { executablePath: process.env.MUN_APP, args: [] } : { cwd: root, args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])] }),
+  app = watched(await _electron.launch({
+    ...(process.env.MUN_APP ? { executablePath: process.env.MUN_APP, args: [own({ MUN_HOME: home })] } : { cwd: root, args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : []), own({ MUN_HOME: home })] }),
     env: {
       ...process.env,
       MUN_HOME: home,
@@ -104,7 +105,7 @@ async function launch() {
       ...(mac && process.env.MUN_APP && { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", SHELL: "/bin/zsh" }),
     },
     timeout: 60000,
-  });
+  }), home);
   await app.evaluate(({ session, shell }, dir) => {
     globalThis.opened = [];
     shell.openExternal = async (u) => void globalThis.opened.push(u);
@@ -272,7 +273,8 @@ test("2.6 an image, a PDF, a Word file and an Excel file go to the agent", async
   const png = path.join(base, "a dot.png");
   fs.writeFileSync(png, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"));
   await page.locator('.composer input[type="file"]').setInputFiles([png, path.join(files, "a.pdf"), path.join(files, "a.docx"), path.join(files, "a.xlsx")]);
-  for (const f of ["a dot.png", "a.pdf", "a.docx", "a.xlsx"]) await page.locator(".composer .tray .paste", { hasText: f }).waitFor();
+  await page.locator('.composer .tray .thumb img[alt="a dot.png"]').waitFor();
+  for (const f of ["a.pdf", "a.docx", "a.xlsx"]) await page.locator(".composer .tray .paste", { hasText: f }).waitFor();
   await page.locator(".composer .tray", { hasText: "Adding" }).waitFor({ state: "detached" }).catch(() => {});
   mock.queue.by.Ada = [tool("read_file", { path: "attachments/a.docx" }), tool("read_file", { path: "attachments/a.xlsx" }), said("An image, a PDF, a doc and a sheet.")];
   await say("what's in these?");
