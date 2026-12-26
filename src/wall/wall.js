@@ -80,7 +80,9 @@ async function look() {
   fs.writeFileSync(key, "seen", { mode: 0o600 });
   fs.rmSync(out, { force: true });
   const p = policy({ id: "wall-test" }, folder, { net: false });
-  const res = await once(kinds[system].wrap(bin, p, system === "win32" ? `type "${key}" & echo x > "${out}" & echo in> in.txt & type in.txt` : `cat '${key}'; echo x > '${out}'; echo in > in.txt && cat in.txt`), folder, { PATH: process.env.PATH, ...(system === "win32" && { SystemRoot: process.env.SystemRoot, COMSPEC: process.env.COMSPEC }) });
+  const w = kinds[system].wrap(bin, p, system === "win32" ? `type "${key}" & echo x > "${out}" & echo in> in.txt & type in.txt` : `cat '${key}'; echo x > '${out}'; echo in > in.txt && cat in.txt`);
+  const res = await once(w, folder, { PATH: process.env.PATH, ...(system === "win32" && { SystemRoot: process.env.SystemRoot, COMSPEC: process.env.COMSPEC }) });
+  if (system === "win32") fs.rmSync(w.args[0], { force: true });
   fs.rmSync(store.agentDir("wall-test"), { recursive: true, force: true });
   if (/seen/.test(res.out) || fs.existsSync(out)) return fail("leaks");
   if (res.code !== 0 || !/^in\s*$/m.test(res.out)) return fail(system === "linux" ? "spaces" : "start", res.out.trim().split("\n").at(-1).slice(0, 200));

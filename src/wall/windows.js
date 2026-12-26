@@ -12,14 +12,23 @@ const source = fileURLToPath(new URL("./wall.cs", import.meta.url));
 const root = process.env.SystemRoot || "C:\\Windows";
 
 // setup
+// mun can close before it clears these
+function sweep(dir) {
+  for (const f of fs.readdirSync(dir).filter((f) => /^run-|\.exe\./.test(f))) {
+    const { mtimeMs } = fs.statSync(path.join(dir, f), { throwIfNoEntry: false }) || {};
+    if (mtimeMs < Date.now() - 120000) fs.rmSync(path.join(dir, f), { force: true });
+  }
+}
+
 export async function find() {
   const code = fs.readFileSync(source);
   const dir = path.join(home, "wall");
   const exe = path.join(dir, `wall-${crypto.createHash("sha256").update(code).digest("hex").slice(0, 10)}.exe`);
+  fs.mkdirSync(dir, { recursive: true });
+  sweep(dir);
   if (fs.existsSync(exe)) return exe;
   const kit = ["FrameworkArm64", "Framework64", "Framework"].map((f) => path.join(root, "Microsoft.NET", f, "v4.0.30319", "csc.exe")).find((f) => fs.existsSync(f));
   if (!kit) return "";
-  fs.mkdirSync(dir, { recursive: true });
   const next = `${exe}.${process.pid}.exe`;
   const src = `${next}.cs`;
   fs.writeFileSync(src, code);
