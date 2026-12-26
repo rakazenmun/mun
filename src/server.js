@@ -47,6 +47,7 @@ import * as hosts from "./hosts/list.js";
 import * as branch from "./branch.js";
 import * as devices from "./devices.js";
 import * as prep from "./ready.js";
+import * as once from "./once.js";
 import * as comments from "./comments.js";
 import * as issue from "./issue.js";
 import * as follow from "./follow.js";
@@ -213,6 +214,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     })],
     ["POST", /^\/api\/devices\/code$/, (b) => ({ ...devices.code(b, viewer().device), at: at?.origin || "" })],
     ["DELETE", /^\/api\/devices\/(\w+)$/, (b, id) => ({ more: devices.drop(id) })],
+    ["GET", /^\/api\/once\/([\w-]+)$/, async (b, id) => ({ done: await once.landed(id) })],
     ["POST", /^\/api\/alive$/, () => (send({ op: "alive" }), {})],
     ["POST", /^\/api\/folders$/, (b) => ({ folders: hints(b.at) })],
     ["POST", /^\/api\/oops$/, ({ name, message, stack }) => (oops("Page", { name, message, stack }), {})],
@@ -584,7 +586,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["DELETE", /^\/api\/agents\/(\w+)$/, (b, id) => (agents.remove(id), {})],
     ["POST", /^\/api\/agents\/(\w+)\/stop$/, (b, id) => (agents.stop(id), {})],
     ["POST", /^\/api\/agents\/(\w+)\/rewind$/, (b, id) => goal.rewind(id, Number(b.n), b.text)],
-    ["POST", /^\/api\/agents\/(\w+)\/goal$/, (b, id) => goal.start(id, { ...b, files: (b.files || []).map((f) => store.getUpload(f)).filter(Boolean), typed: true })],
+    ["POST", /^\/api\/agents\/(\w+)\/goal$/, (b, id) => goal.start(id, { ...b, files: (b.files || []).map((f) => store.getUpload(f)).filter(Boolean), typed: true, once: viewer().once })],
     ["POST", /^\/api\/agents\/(\w+)\/goal\/again$/, (b, id) => goal.again(id)],
     ["POST", /^\/api\/agents\/(\w+)\/retry$/, (b, id) => (agents.retry(id), {})],
     ["POST", /^\/api\/agents\/(\w+)\/pause$/, (b, id) => (agents.pause(id), {})],
@@ -612,7 +614,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["POST", /^\/api\/chat$/, (b) => {
       const files = (b.files || []).map((id) => store.getUpload(id)).filter(Boolean);
       if (!String(b.text || "").trim() && !files.length) throw new Error("Write a message first.");
-      const msg = agents.post({ from: "user", to: b.to || "everyone", text: String(b.text || "").trim(), hop: 0, files, typed: true, all: !!b.all, project: store.getProject(b.project) ? b.project : store.current() });
+      const msg = agents.post({ from: "user", to: b.to || "everyone", text: String(b.text || "").trim(), hop: 0, files, typed: true, all: !!b.all, once: viewer().once, project: store.getProject(b.project) ? b.project : store.current() });
       if (!msg) throw new Error("No agent has that name.");
       return msg;
     }],
@@ -768,8 +770,8 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       if (!route) return json(res, 404, { error: "Not found." });
       try {
         const b = ["POST", "PATCH", "DELETE"].includes(req.method) ? await body(req, url.pathname === "/api/uploads" ? 3e7 : 2e6) : {};
-        const from = { origin, far: away, tab: req.headers["x-mun-tab"], project: req.headers["x-mun-project"], pass: passOf(device?.id), device: device?.id };
-        const out = await within(from, () => route[2](b, ...url.pathname.match(route[1]).slice(1)));
+        const from = { origin, far: away, tab: req.headers["x-mun-tab"], project: req.headers["x-mun-project"], pass: passOf(device?.id), device: device?.id, once: once.read(req.headers["x-mun-once"]) };
+        const out = await within(from, () => once.once(from.once, `${req.method} ${url.pathname}`, () => route[2](b, ...url.pathname.match(route[1]).slice(1))));
         return json(res, 200, out ?? {});
       } catch (err) {
         refused(`${req.method} ${route[1].source.replace(/\\|[\^$]/g, "").replace(/\([^)]*\)/g, "*")}`, err);

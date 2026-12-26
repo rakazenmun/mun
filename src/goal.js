@@ -83,7 +83,7 @@ function begin(r, { command, most, repo }, base, deps, mark) {
   return g;
 }
 
-export async function start(id, { text, files = [], command, tries, typed, spot }) {
+export async function start(id, { text, files = [], command, tries, typed, spot, once }) {
   const r = agents.get(id);
   if (!r || r.data.race) throw new Error("No such agent.");
   if (arguing(id)) throw new Error(`${r.data.name} is in a debate. Stop it first, or wait until it's over.`);
@@ -95,7 +95,7 @@ export async function start(id, { text, files = [], command, tries, typed, spot 
   let found = await scan(at.folder, set.command);
   if (early && !agents.settingUp(id)) found = await scan(at.folder, set.command);
   const g = begin(r, { ...set, repo: at.spot }, found.checks, found.packs, found.mark);
-  g.msg = agents.post({ from: "user", to: r.data.name, text: job, files, typed, project: r.data.project || "main", test: { command: g.command, note: `${intro(g)}${free(r, g) ? "" : " Run it yourself first to see how it fails."}` } }).id;
+  g.msg = agents.post({ from: "user", to: r.data.name, text: job, files, typed, once, project: r.data.project || "main", test: { command: g.command, note: `${intro(g)}${free(r, g) ? "" : " Run it yourself first to see how it fails."}` } }).id;
   g.from = r.seq;
   save(g);
   if (!agents.settingUp(id)) peek(g);

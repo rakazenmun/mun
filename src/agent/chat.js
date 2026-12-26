@@ -45,7 +45,7 @@ function runs(text, p) {
   return [head, ...members(p).filter((r) => r !== head)].filter(has).slice(0, 1);
 }
 
-export function post({ from, to, text, hop = 0, room = false, files = [], project = "main", task, all: each = false, re, trail, typed, marks, test }) {
+export function post({ from, to, text, hop = 0, room = false, files = [], project = "main", task, all: each = false, re, trail, typed, marks, test, once }) {
   const target = who(to, project);
   if (!target) return null;
   if (target === from && !["user", "everyone"].includes(target)) return null;
@@ -59,6 +59,7 @@ export function post({ from, to, text, hop = 0, room = false, files = [], projec
   if (each) Object.assign(msg, { all: true, ask: members(project).map((r) => r.data.name) });
   if (re) msg.re = re;
   if (typed) msg.typed = true;
+  if (once) msg.once = once;
   if (marks) msg.marks = marks;
   if (test) msg.test = test;
   if (files.length) msg.files = files.map((f) => ({ id: f.id, name: f.name, type: f.type, size: f.size, image: f.image }));
