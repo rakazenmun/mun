@@ -6,6 +6,7 @@ import * as broker from "../broker.js";
 import * as env from "../env.js";
 import * as git from "../git.js";
 import * as ready from "../ready.js";
+import * as wall from "../wall/wall.js";
 import { run } from "../tools.js";
 import { gist } from "../output.js";
 import { eachRepo, roots } from "../roots.js";
@@ -36,7 +37,7 @@ function put(r, folder, patch) {
 async function sure(r, { repo, folder, setup: command }) {
   const key = (await ready.print(folder, command)) + repo;
   if (!asked.has(key)) {
-    const req = { kind: "command", act: "setup", target: command, detail: "set up its folder" };
+    const req = { kind: "command", act: "setup", target: command, detail: ready.reads(command) };
     asked.set(key, broker.ask(r.data, req).then(async ({ choice, why, dropped }) => {
       log(r, { ...asks.entry(req), answer: asks.verdict(req, choice, dropped), ...(why && { why }) });
       if (choice !== "deny") await ready.allow(repo, folder, command);
@@ -48,19 +49,19 @@ async function sure(r, { repo, folder, setup: command }) {
 
 async function go(r, place, signal) {
   const { id, full } = r.data;
-  const { setup: command, repo, folder } = place;
+  const { setup: command, repo, folder, loose } = place;
   const at = eachRepo(r.data).find((a) => a.folder === folder);
   const inside = box.on() && !full;
   const show = (status) => !r.paused && !signal.aborted && setStatus(r, status);
   const ev = addEvent(r, { type: "tool", name: "setup", label: at.spot ? `${at.spot}: ${command}` : command, status: "running", setup: true });
-  const end = (state, status, note, output) => {
+  const end = (state, status, note, output, stop = "") => {
     if (gone(r)) return;
     Object.assign(ev, { status, note, output, end: Date.now() });
     updateEvent(r, ev);
     log(r, { kind: "tool", tool: "setup", target: command, status, output: output || note });
-    put(r, folder, { state, why: note, said: state === "fail" ? `${note}\n${gist(output)}` : "" });
+    put(r, folder, { state, why: note, stop, said: state === "fail" ? [note, stop, gist(output)].filter(Boolean).join("\n") : "" });
   };
-  put(r, folder, { state: "run", why: "" });
+  put(r, folder, { state: "run", why: "", stop: "" });
   show("working");
   try {
     if (inside) await Promise.race([box.ready(), new Promise((done) => signal.addEventListener("abort", done, { once: true }))]);
@@ -76,14 +77,18 @@ async function go(r, place, signal) {
     }
     if (signal.aborted) return end("cut", "failed", "stopped", "");
     const before = at.git && new Set((await git.made(folder)).map(([p]) => p).filter((p) => !place.made?.some(([m]) => m === p)));
-    const said = await (inside ? box.run(at, command, { signal, timeout: LONGEST }) : run(command, folder, signal, full || "user", id, LONGEST));
+    if (!inside) await wall.ready();
+    const w = !inside && !loose && wall.up(r.data) ? wall.setup(at, folder, command) : null;
+    const said = await (inside ? box.run(at, command, { signal, timeout: LONGEST }) : run(command, folder, signal, full || "user", id, LONGEST, id, w));
     const [how] = said.split("\n", 1);
     const text = clean(env.hide(said.slice(how.length + 1))).trim();
     if (before) put(r, folder, { made: (await git.made(folder)).filter(([p]) => !before.has(p)) });
     if (signal.aborted) return end("cut", "failed", "stopped", text);
     if (how === "exit code 0") return end("ok", "done", "done", text || "It printed nothing.");
-    end("fail", "failed", how.startsWith("exit code") ? `failed, ${how}` : how, text || "It printed nothing.");
-    addEvent(r, { type: "note", text: `The setup command failed, so ${r.data.name}'s folder may be missing something. Open the setup line above to see what it printed.` });
+    const stop = w && wall.stopped(said, w.p);
+    const why = stop ? wall.told(stop) : "";
+    end("fail", "failed", how.startsWith("exit code") ? `failed, ${how}` : how, text || "It printed nothing.", why);
+    addEvent(r, { type: "note", text: `The setup command failed, so ${r.data.name}'s folder may be missing something. ${why || "Open the setup line above to see what it printed."}` });
   } catch (err) {
     if (signal.aborted) return end("cut", "failed", "stopped", "");
     end("fail", "failed", "didn't run", clean(err.message));
@@ -123,12 +128,12 @@ export function news(r) {
 
 export const halt = (id) => going.get(id)?.stop.abort();
 
-export function again(id, folder) {
+export function again(id, folder, loose) {
   const r = runners.get(id);
   const x = r && spots(r).find((x) => x.folder === folder);
   if (!x) throw new Error("This agent has no setup command.");
   if (r.running || going.has(id)) throw new Error(`${r.data.name} is working. Stop it first, or wait until it's done.`);
-  put(r, folder, { state: "", told: false, setup: ready.get(x.repo).setup || x.setup });
+  put(r, folder, { state: "", told: false, loose: loose === true, setup: ready.get(x.repo).setup || x.setup });
   start(r);
 }
 

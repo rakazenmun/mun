@@ -651,7 +651,8 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w =
     let env = { ...(by && !user && { ...caches(cacheOf(by), cwd), ...rust() }), PATH: paths.get(by) || process.env.PATH, HOME: cwd, LANG: process.env.LANG || "en_US.UTF-8", TERM: "dumb" };
     // windows powershell takes about 20s to start without psmodulepath
     if (process.platform === "win32") Object.assign(env, { SystemRoot: process.env.SystemRoot, COMSPEC: process.env.COMSPEC, PSModulePath: process.env.PSModulePath });
-    if (user) Object.assign(env, likeYours());
+    // husky would switch on hooks in the config your own copy shares
+    if (user) Object.assign(env, likeYours(), { HUSKY: "0" });
     else if (full) env = { ...process.env, TERM: "dumb" };
     const win = process.platform === "win32";
     if (win) env.NoDefaultCurrentDirectoryInExePath = "1";

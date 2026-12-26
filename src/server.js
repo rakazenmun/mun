@@ -421,7 +421,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       }
     }],
     ["POST", /^\/api\/ready$/, (b) => prep.look(b)],
-    ["POST", /^\/api\/agents\/(\w+)\/setup$/, (b, id) => (agents.setUpAgain(id, b.folder), {})],
+    ["POST", /^\/api\/agents\/(\w+)\/setup$/, (b, id) => (agents.setUpAgain(id, b.folder, b.loose), {})],
     ["POST", /^\/api\/agents\/(\w+)\/folders$/, async (b, id) => (await prep.keep(b.ready), agents.addFolder(id, b.folder, { branch: b.branch }))],
     ["DELETE", /^\/api\/agents\/(\w+)\/folders\/([\w.-]+)$/, (b, id, name) => agents.dropFolder(id, name)],
     ["GET", /^\/api\/agents\/(\w+)\/git(?:\/([\w.-]+))?$/, (b, id, repo) => follow.info(id, repo)],

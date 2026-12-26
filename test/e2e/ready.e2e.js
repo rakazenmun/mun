@@ -171,6 +171,23 @@ test("a setup that fails says why and can run again", async () => {
   await page.locator(".git-setup").getByText("done").waitFor();
 });
 
+test("what the wall stops shows on the page, and runs without it on a press", async (t) => {
+  const { wall, keys } = await api("GET", "/api/state");
+  if (wall.status !== "ready") return t.skip("no wall here");
+  const out = fs.mkdtempSync(path.join(os.homedir(), ".mun-out-"));
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }));
+  const repo = path.join(path.dirname(work), "broken");
+  const a = await api("POST", "/api/agents", { keyId: keys.find((k) => k.label === "mine").id, name: "Cat", model: "claude-test", repo, ready: [{ folder: repo, setup: `echo x > ${path.join(out, "made")}` }] });
+  await page.evaluate((id) => (location.hash = `#/agent/${id}`), a.id);
+  const box = page.locator(".git-setup");
+  await box.getByText("mun's wall stopped this command from changing").waitFor();
+  await snap("ready-9-wall");
+  await box.getByRole("button", { name: "Run without the wall once" }).click();
+  await box.getByText("done").waitFor();
+  assert.equal(await box.getByRole("button", { name: "Run without the wall once" }).count(), 0);
+  assert.ok(fs.existsSync(path.join(out, "made")));
+});
+
 test("a race takes a setup command too", async () => {
   await page.evaluate(() => (location.hash = "#/race"));
   await page.locator('select[name="spot"]').selectOption("");

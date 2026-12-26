@@ -15,6 +15,7 @@ const { start } = await import("../src/server.js");
 const git = await import("../src/git.js");
 const env = await import("../src/env.js");
 const ready = await import("../src/ready.js");
+const wall = await import("../src/wall/wall.js");
 const server = await start({ port: 0 });
 const base = `http://localhost:${server.address().port}`;
 
@@ -307,6 +308,42 @@ test("a setup runs with your proxy and home folder, and none of your other setti
   await settled(a.id);
   assert.equal((await setups(a.id))[0].output, `http://proxy.here:81 ${os.homedir()} undefined`);
   for (const k of ["HTTPS_PROXY", "MY_TOKEN"]) old[k] === undefined ? delete process.env[k] : (process.env[k] = old[k]);
+});
+
+test("the wall stops a setup outside its folder, and one press runs it without the wall", async (t) => {
+  await wall.ready();
+  if (!wall.up()) return t.skip("no wall here");
+  const out = fs.mkdtempSync(path.join(os.homedir(), ".mun-out-"));
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }));
+  const repo = repoOf();
+  const setup = `echo ok > inside.txt && echo x > ${path.join(out, "made")}`;
+  const a = await make(repo, { ready: [{ folder: repo, files: [], setup }] });
+  const { agent, events } = await settled(a.id);
+  const [x] = agent.ready;
+  assert.equal(x.state, "fail");
+  assert.match(x.stop, /mun's wall stopped this command from changing .*made/);
+  assert.ok(events.some((e) => e.type === "note" && e.text.includes(x.stop)));
+  assert.deepEqual([fs.existsSync(path.join(out, "made")), fs.existsSync(path.join(a.folder, "inside.txt"))], [false, true]);
+  await api("POST", `/api/agents/${a.id}/setup`, { folder: a.folder });
+  assert.equal((await settled(a.id)).agent.ready[0].state, "fail");
+  await api("POST", `/api/agents/${a.id}/setup`, { folder: a.folder, loose: true });
+  const after = (await settled(a.id)).agent.ready[0];
+  assert.deepEqual([after.state, after.stop, fs.existsSync(path.join(out, "made"))], ["ok", "", true]);
+});
+
+test("the form says which login a package manager can read, and ./setup.sh gets none", async (t) => {
+  await wall.ready();
+  if (!wall.up()) return t.skip("no wall here");
+  const old = process.env.NPM_CONFIG_USERCONFIG;
+  const rc = path.join(home, "npmrc");
+  fs.writeFileSync(rc, "color=true\n");
+  process.env.NPM_CONFIG_USERCONFIG = rc;
+  t.after(() => (old === undefined ? delete process.env.NPM_CONFIG_USERCONFIG : (process.env.NPM_CONFIG_USERCONFIG = old)));
+  const repo = repoOf();
+  const said = async (setup) => (await api("POST", "/api/ready", { folder: repo, setup })).reads;
+  assert.match(await said("npm ci"), /^It can read your .*npmrc/);
+  assert.equal(await said("./setup.sh"), "");
+  assert.equal(await said(""), "");
 });
 
 test("race copies are set up, and only the agent's own work counts", async () => {

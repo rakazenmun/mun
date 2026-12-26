@@ -12,6 +12,9 @@ import { list, copy, gitty } from "./copies.js";
 import { straight } from "./undo.js";
 import { hidden } from "./shown.js";
 import { eachRepo, roots, showOf } from "./roots.js";
+import * as box from "./box.js";
+import * as wall from "./wall/wall.js";
+import { login, user } from "./wall/places.js";
 
 const run = promisify(execFile);
 const MOST = 2000;
@@ -131,17 +134,24 @@ export function offers(top) {
 }
 
 // form
-export async function look({ folder, name, branch, race }) {
+export function reads(command) {
+  const files = box.on() || !wall.up() ? [] : login(command).files.map((f) => path.relative(user, f)).map((f) => (f.startsWith("..") ? path.join(user, f) : f));
+  return files.length ? `It can read your ${files.join(" and ")}.` : "";
+}
+
+export async function look({ folder, name, branch, race, setup }) {
   const dir = full(folder);
   const top = race ? await place(dir) : await git.find(dir);
   const now = get(top);
-  if (race) return { repo: top, setup: now.setup, offers: offers(dir) };
+  const read = reads(setup ?? now.setup);
+  if (race) return { repo: top, setup: now.setup, reads: read, offers: offers(dir) };
   const typed = String(branch || "").trim();
   const want = typed ? await git.named(typed).catch((err) => ({ why: err.message })) : git.branchFor(name || "agent");
   const names = [...new Set([...now.files, ...(await ignored(top))])];
   return {
     repo: top,
     setup: now.setup,
+    reads: read,
     offers: offers(top),
     files: names.map((f) => ({ path: f, on: now.files.includes(f), gone: !fs.existsSync(path.join(top, f)) })),
     ...(want.why ? { why: want.why } : { branch: await git.free(top, want, !typed), want, typed }),

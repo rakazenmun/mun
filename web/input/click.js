@@ -197,7 +197,7 @@ document.addEventListener("click", async (ev) => {
     }
     else if (act === "ready-add") addFile(el);
     else if (act === "ready-use") useSetup(el);
-    else if (act === "setup-again") await api("POST", `/api/agents/${id}/setup`, { folder: el.dataset.folder });
+    else if (act === "setup-again") await api("POST", `/api/agents/${id}/setup`, { folder: el.dataset.folder, loose: !!el.dataset.loose });
     else if (act === "show") {
       if (!(await window.mun.show(app.live.id, el.dataset.path || ""))) toast("That file is gone.");
     }
