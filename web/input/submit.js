@@ -6,6 +6,7 @@ import { render, toast } from "../draw.js";
 import { closeSheet, showErr } from "../sheet.js";
 import { fit, tray } from "../composer.js";
 import { sure } from "../pages/rules.js";
+import { mergeNow } from "../sheets/merge.js";
 import { fixRead } from "../sheets/pr.js";
 import { untilRow } from "../pages/agent.js";
 import { issueLook } from "../sheets/issue.js";
@@ -76,6 +77,8 @@ document.addEventListener("submit", async (ev) => {
       $(".err", form).hidden = true;
       await api("POST", kind === "host" ? "/api/hosts" : "/api/issues/signin", data).finally(() => (go.disabled = false));
       if (form.isConnected) await app.next();
+    } else if (kind === "merge") {
+      await mergeNow(form);
     } else if (kind === "pr-fix") {
       const go = form.querySelector(".btn.blue");
       go.disabled = true;

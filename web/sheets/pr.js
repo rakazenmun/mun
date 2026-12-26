@@ -3,6 +3,7 @@ import { api, app, agentById, reposOf } from "../state.js";
 import { many, esc, $ } from "../text.js";
 import { sheet } from "../draw.js";
 import { openSheet } from "../sheet.js";
+import { asOne, oneOrAll } from "./merge.js";
 import { hostSign } from "./host.js";
 import { setupHtml } from "./ready.js";
 
@@ -69,6 +70,7 @@ async function loadOne(id, spot) {
   const lines = g.commits.map((c) => `<div class="commit"><span class="mono muted">${esc(c.sha)}</span> ${esc(c.text)}</div>`).join("");
   box.innerHTML = `<div><span class="mono">${esc(g.branch)}</span> · ${g.landed ? `everything here is in ${esc(g.base)} already` : g.ahead ? `${g.ahead} commit${g.ahead === 1 ? "" : "s"} ahead of ${esc(g.base)}` : `nothing new since ${esc(g.base)}`}</div>
   ${g.behind ? `<div class="muted">${esc(g.base)} has ${g.behind} newer commit${g.behind === 1 ? "" : "s"}.</div>` : ""}
+  ${g.last?.back ? `<div class="muted">Merged into ${esc(g.base)} as <span class="mono">${esc(g.last.sha)}</span> · <button class="link" data-act="unmerge">Undo Merge</button></div>` : ""}
   ${lines ? `<div class="commits">${lines}</div>` : ""}
   ${g.issue ? `<div>Fixing <a class="link" href="${esc(g.issue.url)}" target="_blank" rel="noreferrer">${esc(g.issue.called.replace(/^I/, "i"))}</a> <span class="muted">in ${esc(g.issue.place)}</span></div>` : ""}
   <div class="git-setup" data-folder="${esc(spot.folder)}">${setupHtml(agentById(id), spot.folder)}</div>
@@ -140,7 +142,7 @@ export async function comingSheet(id, spot) {
 export async function prSheet(id, spot, into, typed) {
   openSheet(`<h2>Open a ${big(siteOf(app.git[spot]).pull)}</h2><p>Checking ${esc(siteOf(app.git[spot]).name)}…</p><div class="actions"><button class="btn" data-act="close">Cancel</button></div>`, { plain: true });
   const box = $(".sheet", sheet);
-  const p = await api("POST", `/api/agents/${id}/pr`, { into, spot }).catch((err) => ({ error: err.message }));
+  const p = await api("POST", `/api/agents/${id}/pr`, { into, spot, one: asOne() }).catch((err) => ({ error: err.message }));
   if (!box.isConnected) return;
   if (p.error) return void ($("p", box).textContent = p.error);
   if (p.signin) return prSign(p, () => prSheet(id, spot));
@@ -182,6 +184,7 @@ function prHtml(p) {
     <dl><dt>Repo</dt><dd>${to}${p.site ? ` <span class="muted">on ${esc(new URL(p.site.url).host)}</span>` : ""}${p.open ? ` <span class="muted">${p.site ? "· " : ""}Public, so anyone can see this</span>` : ""}</dd><dt>Branch</dt><dd><span class="mono">${esc(p.branch)}</span>${p.to === p.places[0] ? "" : ` in ${esc(p.places[0])}`} into <span class="mono">${esc(p.base)}</span></dd><dt>As</dt><dd>${esc(p.login)}${p.saved ? ` <button type="button" class="link" data-act="pr-out">Forget Token</button>` : ` <span class="muted">from gh on this computer</span>`}</dd>${p.pr ? `<dt>Title</dt><dd>${esc(p.pr.title)}</dd>` : ""}</dl>
     ${p.pr ? "" : `<label>Title</label><input name="title" maxlength="256" autocomplete="off" value="${esc(p.title)}">
     <label>Text</label><textarea name="text" rows="5" maxlength="60000" placeholder="What changed and why">${esc(p.text)}</textarea>`}
+    ${p.all ? `<label>Commits</label>${oneOrAll(p.one, p.all)}${p.nobody ? `<div class="hint">${esc(p.nobody)}</div>` : ""}` : ""}
     ${same ? "" : `<h4 aria-level="3">${many(p.count, "commit")}</h4>${commitRows(p)}
     ${p.yours ? `<div class="warn">${p.yours === 1 ? "1 of these is" : `${p.yours} of these are`} from your own ${esc(p.base)} and not on ${at} yet. ${p.yours === 1 ? "It goes" : "They go"} too.</div>` : ""}
     <h4 aria-level="3">${many(p.total, "file")} changed</h4>${fileRows(p)}

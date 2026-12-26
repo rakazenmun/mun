@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -12,6 +12,7 @@ const git = await import("../src/git.js");
 const { copy } = await import("../src/copies.js");
 const sh = (dir, ...args) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" }).trim();
 const put = (dir, file, text) => (fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }), fs.writeFileSync(path.join(dir, file), text));
+const win = process.platform === "win32";
 let n = 0;
 
 function repo() {
@@ -278,6 +279,38 @@ test("your own loose changes stay when a merge that was cut off is put back", as
   put(dir, "mine.txt", "not saved yet\n");
   put(dir, "a.txt", "two\n");
   put(dir, "new.txt", "new\n");
+  const said = [];
+  await git.mend((t) => said.push(t));
+  assert.deepEqual(said, []);
+  assert.equal(sh(dir, "status", "--porcelain"), "M mine.txt");
+  assert.equal(fs.readFileSync(path.join(dir, "mine.txt"), "utf8"), "not saved yet\n");
+});
+
+const real = win ? "" : execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+
+test("a one commit merge that mun was killed in is put back when mun opens", { skip: win }, async () => {
+  const a = await agent("Killed", repo());
+  put(a.folder, "a.txt", "two\n");
+  put(a.folder, "new.txt", "new\n");
+  await git.commit(a, "two");
+  const { repo: dir } = a.git;
+  put(dir, "mine.txt", "one\n");
+  sh(dir, "add", "mine.txt");
+  sh(dir, "commit", "-qm", "mine");
+  put(dir, "mine.txt", "not saved yet\n");
+  const bin = fs.mkdtempSync(path.join(top, "cut-"));
+  fs.writeFileSync(path.join(bin, "git"), `#!/bin/sh
+case "$*" in *--ff-only*)
+  for to; do :; done
+  for f in a.txt new.txt; do "${real}" -C "${dir}" show "$to:$f" > "${dir}/$f"; done
+  kill -9 $PPID; exit 1;;
+esac
+exec "${real}" "$@"
+`, { mode: 0o755 });
+  const code = `const { land } = await import(${JSON.stringify(new URL("../src/land.js", import.meta.url).href)}); await land(${JSON.stringify(a)}, { how: "one", title: "feat: two" });`;
+  const out = spawnSync(process.execPath, ["--input-type=module", "-e", code], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, encoding: "utf8" });
+  assert.equal(out.signal, "SIGKILL", out.stderr);
+  assert.equal(fs.readFileSync(path.join(dir, "a.txt"), "utf8"), "two\n");
   const said = [];
   await git.mend((t) => said.push(t));
   assert.deepEqual(said, []);

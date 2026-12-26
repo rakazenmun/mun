@@ -20,6 +20,7 @@ import { untilRow, peekFile, openDoc } from "../pages/agent.js";
 import { stopPlay, showStep, sayStep } from "../pages/replay.js";
 import { shareSheet, gifSheet } from "../sheets/share.js";
 import { raceOn, laneFiles, flipRace } from "../pages/race.js";
+import { howShown, keepHow, mergeSheet } from "../sheets/merge.js";
 import { mergeById, editSheet, loadMerge } from "../pages/merge.js";
 import { loadOllama, paintModels } from "../pages/local.js";
 import { moveTo, toFree } from "../free.js";
@@ -59,6 +60,12 @@ document.addEventListener("click", async (ev) => {
     if (seg.closest("form")?.dataset.form === "key") keyFields(seg.dataset.v);
     if (seg.closest("form")?.dataset.form === "account") accountFields(seg.dataset.v);
     if (seg.closest("form")?.dataset.form === "rule") rulePart();
+    if (seg.closest("form")?.dataset.form === "merge") howShown(seg.closest("form"));
+    if (seg.dataset.v !== undefined && ["merge", "pr"].includes(seg.closest("form")?.dataset.form)) await keepHow(seg.dataset.v);
+    if (seg.closest("form")?.dataset.form === "pr") {
+      const { title, text } = Object.fromEntries(new FormData(seg.closest("form")));
+      await prSheet(app.pr.agent, app.pr.spot, app.pr.to, { title, text });
+    }
     return;
   }
   if (ev.target === sheet) return closeSheet();
@@ -365,10 +372,10 @@ document.addEventListener("click", async (ev) => {
     } else if (act === "expand") {
       el.setAttribute("aria-expanded", el.classList.toggle("open"));
     } else if (act === "merge") {
-      const spot = spotOf(el);
-      const g = await api("POST", `/api/agents/${app.live.id}/git/merge`, { spot });
-      toast(`Merged into ${g.base}${spot ? ` in ${spot}` : ""}`);
-      loadGit(app.live.id);
+      await mergeSheet(app.live.id, spotOf(el));
+    } else if (act === "unmerge") {
+      const g = await api("POST", `/api/agents/${app.live.id}/git/unmerge`, { spot: spotOf(el) });
+      toast(`${g.base} is back to before the merge`);
     } else if (act === "pr") {
       await prSheet(app.live.id, spotOf(el));
     } else if (act === "pr-files") {

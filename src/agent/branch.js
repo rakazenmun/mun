@@ -4,6 +4,7 @@ import * as store from "../store.js";
 import { send } from "../bus.js";
 import * as git from "../git.js";
 import * as pr from "../pr.js";
+import * as land from "../land.js";
 import * as jobs from "../jobs.js";
 import { shown } from "../sources/list.js";
 import * as ready from "../ready.js";
@@ -146,26 +147,56 @@ function branchOf(id, repo) {
 }
 
 export async function gitInfo(id, repo) {
-  const out = await git.info(branchOf(id, repo));
-  return { ...out, issue: out.issue && shown(out.issue) };
+  const a = branchOf(id, repo);
+  const { last } = a.git;
+  const [out, back] = await Promise.all([git.info(a), land.undoable(a)]);
+  return { ...out, last: last && { sha: last.sha.slice(0, 7), at: last.at, back }, issue: out.issue && shown(out.issue) };
 }
 
-export function merge(id, repo) {
+// what you asked for since the last merge says best what the branch is for
+const askOf = (r, a) => r.events.find((e) => e.type === "msg" && e.dir === "in" && e.from === "user" && e.at > (a.git.last?.at || 0) && e.text?.trim().length > 11)?.text;
+
+function resting(id) {
   const r = runners.get(id);
-  if (r.running) throw new Error(`Stop ${r.data.name} first, so it doesn't change files during the merge.`);
-  return git.merge(branchOf(id, repo));
+  if (r?.running) throw new Error(`Stop ${r.data.name} first, so it doesn't change files during the merge.`);
+  return r;
 }
 
-export async function lookPr(id, into, repo) {
+export function lookMerge(id, repo) {
+  const r = resting(id);
+  const a = branchOf(id, repo);
+  return land.look(a, askOf(r, a));
+}
+
+export async function merge(id, { spot, ...how }) {
+  resting(id);
+  const a = branchOf(id, spot);
+  const out = await land.land(a, how);
+  jobs.sent(a);
+  send({ op: "git", agentId: id });
+  send({ op: "files", agentId: id });
+  return out;
+}
+
+export async function unmerge(id, repo) {
+  resting(id);
+  const out = await land.back(branchOf(id, repo));
+  send({ op: "git", agentId: id });
+  send({ op: "files", agentId: id });
+  return out;
+}
+
+export async function lookPr(id, into, repo, { one } = {}) {
   const r = quiet(id);
   const a = branchOf(id, repo);
   await git.tidy(a).catch(() => {});
-  const p = await pr.look(a, into || a.git.pr?.repo || a.git.issue?.repo, r.events.findLast((e) => e.type === "msg" && e.dir === "out" && e.to === "user" && !/^\s*1\. (Fixed|Not changed)\b/im.test(e.text))?.text);
+  const p = await pr.look(a, into || a.git.pr?.repo || a.git.issue?.repo, r.events.findLast((e) => e.type === "msg" && e.dir === "out" && e.to === "user" && !/^\s*1\. (Fixed|Not changed)\b/im.test(e.text))?.text, { one, ask: askOf(r, a) });
   if (p.pr) keepPr(id, { number: p.pr.number, repo: p.to, ...(p.site && { host: p.site.url }), url: p.pr.url }, repo);
   return p;
 }
 
 export async function sendPr(id, input) {
+  quiet(id);
   const a = branchOf(id, input.spot);
   const { sha, ...out } = await pr.send(a, input);
   keepPr(id, out, input.spot);

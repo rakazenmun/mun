@@ -11,7 +11,7 @@ export { shorten, pays, tidy, lighten } from "./agent/trim.js";
 export { compact } from "./agent/compact.js";
 export { control, pause, resume } from "./agent/pause.js";
 export { stop, create, racer, edit, remove, fresh, clear, dropProject, every } from "./agent/edit.js";
-export { useGit, addFolder, dropFolder, gitInfo, merge, lookPr, sendPr, keepPr, comingPr, takePr } from "./agent/branch.js";
+export { useGit, addFolder, dropFolder, gitInfo, merge, lookMerge, unmerge, lookPr, sendPr, keepPr, comingPr, takePr } from "./agent/branch.js";
 export { start as setUp, again as setUpAgain, boot as bootSetup, settingUp, onSetUp } from "./agent/setup.js";
 export { retry, rewind } from "./agent/run.js";
 export * as back from "./agent/back.js";

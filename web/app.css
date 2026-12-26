@@ -1167,3 +1167,7 @@ div.cf:hover .mono { text-decoration: none; }
 .merges-why { margin-bottom: 10px; color: var(--orange-ink); }
 .mg-said { font-size: calc(13px * var(--text)); }
 @media (max-width: 700px) { .mg-sides { grid-template-columns: minmax(0, 1fr); } }
+.land .lane-files { max-height: 220px; overflow: auto; }
+.land .grow { display: flex; gap: 8px; }
+.land.whole .land-one { display: none; }
+.land .seg { margin-bottom: 12px; }

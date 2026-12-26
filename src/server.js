@@ -29,6 +29,7 @@ import * as race from "./race.js";
 import * as fix from "./merge/fix.js";
 import { clashes } from "./merge/near.js";
 import * as line from "./merge/line.js";
+import * as land from "./land.js";
 import * as jobs from "./jobs.js";
 import * as left from "./left.js";
 import * as scores from "./scores.js";
@@ -170,6 +171,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
   agents.bootSetup();
   race.boot();
   fix.boot();
+  land.boot();
   jobs.boot(store.listAgents().map((a) => agents.get(a.id)), race.all());
   goal.boot();
   back.boot();
@@ -366,6 +368,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       if (Array.isArray(b.models)) return store.setSettings({ models: b.models.map((m) => ({ name: String(m.name), tag: String(m.tag).trim(), size: Number(m.size) || 0, note: String(m.note || "") })) });
       if (b.alerts !== undefined) return store.setSettings({ alerts: b.alerts === true });
       if (b.sound !== undefined) return store.setSettings({ sound: ["tune", "name", "off"].includes(b.sound) ? b.sound : "tune" });
+      if (b.merge !== undefined) return store.setSettings({ merge: b.merge === "all" ? "all" : "one" });
       if (b.editor !== undefined) return store.setSettings({ editor: String(b.editor || "") });
       if (b.askReads !== undefined) return store.setSettings({ askReads: b.askReads === true });
       if (b.boxNet !== undefined) return store.setSettings({ boxNet: b.boxNet === true });
@@ -523,7 +526,13 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       const g = await follow.info(id, repo);
       return { ...g, ...(await clashes(id, repo, g)) };
     }],
-    ["POST", /^\/api\/agents\/(\w+)\/git\/merge$/, (b, id) => agents.merge(id, b.spot)],
+    ["POST", /^\/api\/agents\/(\w+)\/git\/merge$/, (b, id) => agents.merge(id, b)],
+    ["POST", /^\/api\/agents\/(\w+)\/git\/look$/, async (b, id) => {
+      const p = await agents.lookMerge(id, b.spot);
+      if ((await fix.state(id, b.spot, true)).landed) throw new Error(`There's nothing left to merge. ${p.base} has all of it already.`);
+      return p;
+    }],
+    ["POST", /^\/api\/agents\/(\w+)\/git\/unmerge$/, (b, id) => agents.unmerge(id, b.spot)],
     ["POST", /^\/api\/agents\/(\w+)\/git\/fix$/, (b, id) => fix.begin(id, b)],
     ["GET", /^\/api\/merges\/(\w+)$/, (b, id) => fix.show(id)],
     ["GET", /^\/api\/merges\/(\w+)\/events$/, (b, id) => fix.events(id)],
@@ -539,7 +548,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["POST", /^\/api\/projects\/(\w+)\/branches$/, (b, id) => line.begin({ ...b, project: id })],
     ["POST", /^\/api\/projects\/(\w+)\/branches\/more$/, (b, id) => line.more(id)],
     ["POST", /^\/api\/projects\/(\w+)\/branches\/stop$/, (b, id) => line.stop(id)],
-    ["POST", /^\/api\/agents\/(\w+)\/pr$/, (b, id) => agents.lookPr(id, b.into, b.spot)],
+    ["POST", /^\/api\/agents\/(\w+)\/pr$/, (b, id) => agents.lookPr(id, b.into, b.spot, b)],
     ["POST", /^\/api\/agents\/(\w+)\/switch$/, async (b, id) => {
       const key = store.getKey(b.keyId);
       if (!key) throw new Error("Pick an API key.");
