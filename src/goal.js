@@ -431,7 +431,7 @@ function hold(g, why) {
 }
 
 // follow
-const busy = (r) => r.running || r.inbox.length > 0 || goals[r.data.id]?.state === "check";
+const busy = (r) => r.running || (agents.due(r) && !["error", "budget"].includes(r.status)) || goals[r.data.id]?.state === "check";
 
 function helpers(g) {
   const r = agents.get(g.agentId);
@@ -441,7 +441,7 @@ function helpers(g) {
 
 function settle(g) {
   const r = agents.get(g.agentId);
-  if (r.running || r.inbox.length) return;
+  if (r.running || agents.due(r)) return;
   const plan = r.events.findLast((e) => e.type === "tool" && e.name === "show_plan" && e.n > g.from);
   if (plan?.note === "not yet") return hold(g, `${r.data.name} is waiting for your OK on its plan.`);
   if (g.problems.length) hear(g, r);

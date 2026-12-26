@@ -327,6 +327,32 @@ test("it goes on when a helper it asked ends in an error, runs out of budget or 
   await when(a.id, "pass");
 });
 
+test("messages nobody will read don't hold a job up for good", async (t) => {
+  const other = (await state()).keys.find((k) => k.label === "other");
+  t.after(() => (mock.queue.fail.openai = null));
+  let sent = 0;
+  mock.queue.fail.openai = () => {
+    if (!sent++) agents.post({ from: "user", to: "Lou", text: "And this too" });
+    return { status: 400, message: "no" };
+  };
+  const a = await agent("Kip", {});
+  const b = await agent("Lou", {}, { keyId: other.id, model: "gpt-test" });
+  mock.queue.by.Kip = [[{ tool: "send_message", input: { to: "Lou", text: "Write sum.js" } }], say("It's on the way.")];
+  await api("POST", `/api/agents/${a.id}/goal`, { text: "Get sum.js written", command: "node -e 0" });
+  await when(a.id, "pass");
+  assert.deepEqual([agents.get(b.id).status, agents.get(b.id).inbox.length], ["error", 1]);
+
+  // it waits until you post, so the job can't wait for it
+  const far = { id: "far", from: "Kip", to: "Hop", text: "thanks", hop: 11, at: Date.now() };
+  const c = await agent("Hop", {});
+  mock.queue.by.Hop = [say("Done.")];
+  mock.queue.fail.anthropic = () => void (agents.get(c.id).inbox.length || agents.get(c.id).inbox.push(far));
+  t.after(() => (mock.queue.fail.anthropic = null));
+  await go(c, "node -e 0");
+  await when(c.id, "pass");
+  assert.equal(agents.get(c.id).inbox.length, 1);
+});
+
 test("it waits for a helper it asked before it runs the test", async () => {
   const a = await agent("Ned", { "check.js": check });
   const b = await agent("Ora", {});
