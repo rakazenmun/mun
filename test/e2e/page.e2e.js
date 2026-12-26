@@ -157,12 +157,18 @@ test("a site never learns who you are from your computer's own sign-in or certif
   const out = await wait("Di", 2);
   assert.match(out[0], /Who are you\?/);
   assert.deepEqual(who.filter(Boolean), []);
-  const picked = await app.evaluate(({ BrowserWindow }) => {
-    const { webContents } = BrowserWindow.getAllWindows().find((w) => !w.isVisible());
+});
+
+test("a page's own window picks no certificate for a site", async () => {
+  const pages = await launch({ env: { ...process.env, NODE_TEST_CONTEXT: "", MUN_HOME: path.join(top, "pages"), MUN_PAGES: "1" } });
+  const picked = await pages.evaluate(async ({ BrowserWindow }) => {
+    process.emit("message", { n: 1, act: "open", id: 1, to: { port: 9, id: "x" } });
+    while (!BrowserWindow.getAllWindows().length) await new Promise((r) => setTimeout(r, 50));
     const got = [];
-    webContents.emit("select-client-certificate", { preventDefault: () => got.push("stopped") }, "https://a.test", [{}], (c) => got.push(c));
+    BrowserWindow.getAllWindows()[0].webContents.emit("select-client-certificate", { preventDefault: () => got.push("stopped") }, "https://a.test", [{}], (c) => got.push(c));
     return got;
   });
+  await pages.close();
   assert.deepEqual(picked, ["stopped", null]);
 });
 

@@ -297,4 +297,14 @@ test("on a phone the page fills the screen, a finger scrolls it and a tap points
   await page.locator(".ev-msg .mark", { hasText: "More room here" }).waitFor();
 });
 
+test("when the browser that runs the page dies, mun stays and opens it again", async () => {
+  await page.locator("#page-btn").click();
+  await until(async () => (await live()).title === "Shop" && !(await live()).busy, "The page");
+  await app.evaluate(() => process._getActiveHandles().filter((h) => h.spawnfile === process.execPath).forEach((h) => h.kill("SIGKILL")));
+  await page.locator(".pv-state", { hasText: "The page crashed." }).waitFor();
+  await page.locator('.pv-state [data-pv="again"]').click();
+  await shows(10, 10, [102, 51, 153], "The page after the crash");
+  assert.match(fs.readFileSync(path.join(top, ".mun", "log.txt"), "utf8"), /The browser that runs pages ended: /);
+});
+
 test("it broke nothing", () => assert.deepEqual(errors, []));

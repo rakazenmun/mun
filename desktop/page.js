@@ -1,62 +1,79 @@
-import { BrowserWindow, session } from "electron";
+import { app } from "electron";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { log } from "../src/log.js";
 
-const open = new Set();
-const fixes = "window.prompt = (text = '', value = '') => (alert(text), String(value)); window.close = () => {}";
+const REST = 60000;
+let host = null;
+let n = 0;
 
-export const closePages = () => [...open].forEach((w) => w.destroy());
-
-export async function windowFor({ port, id, scale }) {
-  const ses = session.fromPartition(`page-${id}`);
-  await ses.clearStorageData();
-  await ses.clearCache();
-  await ses.clearAuthCache();
-  ses.setSpellCheckerEnabled(false);
-  ses.setPermissionRequestHandler((wc, what, done) => done(false));
-  ses.setPermissionCheckHandler(() => false);
-  ses.setDevicePermissionHandler(() => false);
-  ses.allowNTLMCredentialsForDomains("_");
-  await ses.setProxy({ proxyRules: `http://127.0.0.1:${port}`, proxyBypassRules: "<-loopback>" });
-  const win = new BrowserWindow({
-    show: false,
-    skipTaskbar: true,
-    width: 1280,
-    height: 800,
-    webPreferences: { offscreen: scale ? { deviceScaleFactor: scale } : true, session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false, additionalArguments: ["--blink-settings=dnsPrefetchingEnabled=false"] },
+function start() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mun-page-"));
+  const args = [...(app.isPackaged ? [] : [app.getAppPath()]), `--user-data-dir=${dir}`, ...(app.commandLine.hasSwitch("no-sandbox") ? ["--no-sandbox"] : [])];
+  const child = spawn(process.execPath, args, { env: { ...process.env, MUN_PAGES: "1" }, stdio: ["ignore", "ignore", "ignore", "ipc"], windowsHide: true });
+  const h = { child, dir, waiting: new Map(), ears: new Map() };
+  child.on("message", ({ n, id, out, err, method, params }) => {
+    if (method) return h.ears.get(id)?.forEach((fn) => fn(method, params));
+    const w = h.waiting.get(n);
+    h.waiting.delete(n);
+    if (err) w?.fail(new Error(err));
+    else w?.done(out);
   });
-  open.add(win);
-  const wc = win.webContents;
-  const ears = [];
-  const tell = (method, params) => ears.forEach((fn) => fn(method, params));
-  wc.setAudioMuted(true);
-  if (scale) wc.setFrameRate(60);
-  wc.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
-  wc.setWindowOpenHandler(({ url }) => {
-    tell("mun.popup", { url });
-    return { action: "deny" };
-  });
-  wc.on("select-client-certificate", (ev, url, list, done) => {
-    ev.preventDefault();
-    done(null);
-  });
-  const download = (ev, item) => {
-    ev.preventDefault();
-    tell("mun.download", { url: item.getURL() });
+  const gone = (why) => {
+    if (host === h) host = null;
+    clearTimeout(h.rest);
+    for (const w of h.waiting.values()) w.fail(new Error(why));
+    h.waiting.clear();
+    for (const list of h.ears.values()) list.forEach((fn) => fn("mun.gone", {}));
+    fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }, () => {});
   };
-  ses.on("will-download", download);
-  win.on("closed", () => {
-    open.delete(win);
-    ses.off("will-download", download);
-    tell("mun.gone", {});
+  child.on("error", (err) => gone(err.message));
+  child.on("exit", (code, signal) => {
+    if (host === h && h.ears.size) log("error", `The browser that runs pages ended: ${signal || code}`);
+    gone("The browser closed.");
   });
-  await win.loadURL("about:blank");
-  wc.debugger.attach("1.3");
-  await wc.debugger.sendCommand("Page.enable");
-  await wc.debugger.sendCommand("Page.addScriptToEvaluateOnNewDocument", { source: fixes });
-  wc.debugger.on("message", (ev, method, params) => tell(method, params));
+  return h;
+}
+
+const ask = (h, m) => new Promise((done, fail) => {
+  h.waiting.set(++n, { done, fail });
+  h.child.send({ n, ...m }, (err) => err && fail(err));
+});
+
+export function closePages() {
+  if (!host) return;
+  const { child, dir } = host;
+  host = null;
+  child.kill("SIGKILL");
+  try {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+  } catch {}
+}
+
+export async function windowFor(to) {
+  const h = (host ||= start());
+  const id = ++n;
+  const list = [];
+  h.ears.set(id, list);
+  clearTimeout(h.rest);
+  const tell = (m) => ask(h, { id, ...m }).catch(() => {});
+  const close = () => {
+    if (!h.ears.delete(id)) return;
+    tell({ act: "close" });
+    if (!h.ears.size) h.rest = setTimeout(() => h.child.kill(), REST);
+  };
+  try {
+    await ask(h, { act: "open", id, to });
+  } catch (err) {
+    close();
+    throw err;
+  }
   return {
-    send: async (method, params) => wc.debugger.sendCommand(method, params),
-    on: (fn) => ears.push(fn),
-    size: (w, h) => win.isDestroyed() || win.setContentSize(w, h),
-    close: () => win.isDestroyed() || win.destroy(),
+    send: (method, params) => ask(h, { act: "send", id, method, params }),
+    on: (fn) => list.push(fn),
+    size: (w, h) => tell({ act: "size", w, h }),
+    close,
   };
 }
