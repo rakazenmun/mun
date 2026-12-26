@@ -149,7 +149,7 @@ async function tg(c, method, body) {
     await sleep((data.parameters?.retry_after || 1) * 1000);
     return tg(c, method, body);
   }
-  if (!data.ok) throw (res.status < 500 && !res.ok ? Error : lost)(res.status === 401 || res.status === 404 ? "Telegram turned down that bot token." : data.description || `Telegram answered ${res.status}.`);
+  if (!data.ok) throw (res.status < 500 && !res.ok ? Error : lost)(res.status === 401 || res.status === 404 ? "Telegram turned down that bot token." : res.status === 409 ? "Another program is using this bot. Stop it there, or make a new bot for mun with @BotFather." : data.description || `Telegram answered ${res.status}.`);
   return data.result;
 }
 
