@@ -1,6 +1,6 @@
 const DEEP = 60;
 const signs = { b: "\b", t: "\t", n: "\n", f: "\f", r: "\r", e: "\x1b", '"': '"', "\\": "\\" };
-const unescape = (s) => s.replace(/\\(?:u([0-9a-f]{4})|U([0-9a-f]{8})|x([0-9a-f]{2})|([\s\S]))/gi, (_, a, b, c, one) => (one ? signs[one] ?? bad() : String.fromCodePoint(parseInt(a || b || c, 16))));
+const unescape = (s) => s.replace(/\\(?:u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|x([0-9a-fA-F]{2})|([\s\S]))/g, (_, a, b, c, one) => (one ? signs[one] ?? bad() : String.fromCodePoint(parseInt(a || b || c, 16))));
 const table = () => Object.create(null);
 const isTable = (x) => x && typeof x === "object" && !Array.isArray(x);
 

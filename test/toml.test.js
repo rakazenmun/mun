@@ -69,3 +69,7 @@ test("odd files can't reach past the parser or hang it", () => {
     assert.ok(Date.now() - at < 2000, `${text.slice(0, 12)} took ${Date.now() - at} ms`);
   }
 });
+
+test("emoji and other long letter codes read as one letter", () => {
+  same('a = "\\U0001F600 \\u00E9\\x41 \\u00e9"', { a: "😀 éA é" });
+});
