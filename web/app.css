@@ -547,7 +547,7 @@ a.row:hover { background: var(--fill); }
 }
 @media (max-height: 640px) {
   .sheet { scroll-padding-bottom: 64px; }
-  .sheet:not(:has(.report-frame)) .actions:last-child { position: sticky; bottom: calc(-22px * var(--space)); margin: 10px 0 calc(-22px * var(--space)); padding: 10px 0 calc(14px * var(--space)); background: var(--card); }
+  body:not(.ask) .sheet:not(:has(.report-frame)) .actions:last-child { position: sticky; bottom: calc(-22px * var(--space)); margin: 10px 0 calc(-22px * var(--space)); padding: 10px 0 calc(14px * var(--space)); background: var(--card); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
