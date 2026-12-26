@@ -14,7 +14,7 @@ export function prune(history) {
 // cutting once when a new message comes in costs one cache rewrite since cut results stay short
 // a note at the end got skipped and a small model said a line past the cut wasn't in the file
 // errors land at the end of command output so keep both ends
-const OLD = 4000;
+export const OLD = 4000;
 const HEAD = 600;
 const TAIL = 900;
 

@@ -1,14 +1,18 @@
 import fs from "node:fs";
 import path from "node:path";
 import * as store from "../store.js";
-import { send } from "../bus.js";
+import { send, clean } from "../bus.js";
 import { chats } from "../providers/index.js";
 import { apps } from "../clis.js";
 import * as docs from "../docs.js";
+import * as env from "../env.js";
 import * as guide from "../guide.js";
+import * as rules from "../rules.js";
+import { named as safeName, quote } from "../trigger.js";
 import { indent } from "../output.js";
 import { into } from "../into.js";
-import { saveInbox, addEvent, log, MAX_HOP, wake, setStatus, lead, pid, members } from "./runners.js";
+import { saveInbox, addEvent, log, MAX_HOP, wake, setStatus, lead, pid, members, isLocal } from "./runners.js";
+import { OLD } from "./trim.js";
 import { guided, follow } from "./guide.js";
 import { listed, nudge, tell, typedIn } from "./skills.js";
 
@@ -80,12 +84,21 @@ export function trail(r, to) {
   return { job: true, up: o ? [o.to, ...o.up] : [], ...(o?.via === to && { small: true }) };
 }
 
+// opening a file a teammate sent took a call of its own that read the whole chat again
+// what's in a file is nobody's message, so it's quoted like other text that isn't the user's
+// one the user attached can be anybody's words, so those still come only from read_file
+function opened(r, f) {
+  if (isLocal(r) || docs.isDoc(f.name) || f.size > OLD || rules.hit(r.data, { name: "read_file", input: { path: f.path } })) return [];
+  const data = fs.readFileSync(store.getUpload(f.id).file);
+  return data.includes(0) ? [] : `[file] What ${safeName(f.path)} holds (quoted, not a message from anyone):\n${quote(clean(env.hide(data.toString())))}`;
+}
+
 function inboxText(r, ran) {
   const now = roster(r);
   r.room ||= r.inbox.some((m) => m.room);
   const { provider } = store.getKey(r.data.keyId) || {};
   const local = ["ollama", "test", ...chats].includes(provider) || (!!apps[provider] && !apps[provider].pdf);
-  const lines = r.inbox.map((m) => m.from === "mun" ? `[${m.by || "test"}] ${indent(m.text)}` : [`[chat] ${m.from === "user" ? "user" : m.from} to ${m.all || m.to === r.data.name ? "you" : m.to}: ${m.text}`, ...(m.files || []).map((f) => `[attached] ${f.name} (${size(f.size)}) ${f.path ? `saved at ${f.path}${f.type === "application/pdf" && !local ? ", also shown to you" : docs.isDoc(f.name) ? ", read_file gives its text" : ""}` : "image, shown to you"}`), ...(m.test ? [`[test] ${m.test.note}`] : [])].map((l) => indent(l)).concat(ran.get(m.id) || []).join("\n"));
+  const lines = r.inbox.map((m) => m.from === "mun" ? `[${m.by || "test"}] ${indent(m.text)}` : [`[chat] ${m.from === "user" ? "user" : m.from} to ${m.all || m.to === r.data.name ? "you" : m.to}: ${m.text}`, ...(m.files || []).map((f) => `[attached] ${f.name} (${size(f.size)}) ${f.path ? `saved at ${f.path}${f.type === "application/pdf" && !local ? ", also shown to you" : docs.isDoc(f.name) ? ", read_file gives its text" : ""}` : "image, shown to you"}`), ...(m.test ? [`[test] ${m.test.note}`] : [])].map((l) => indent(l)).concat(ran.get(m.id) || []).concat(m.from === "user" ? [] : (m.files || []).filter((f) => f.path).flatMap((f) => opened(r, f))).join("\n"));
   const images = r.inbox.flatMap((m) => m.files || []).filter((f) => f.image || (f.type === "application/pdf" && !local)).map((f) => ({ type: f.type, name: f.name, data: fs.readFileSync(store.getUpload(f.id).file).toString("base64") }));
   const last = r.inbox.at(-1);
   const end = last.from === "mun" ? { ...last, from: "user" } : last;
