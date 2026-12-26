@@ -143,7 +143,9 @@ export function saw(help, call, out, denied) {
   // it needed a push for every file it read, so pushes only count while nothing gets done
   for (const k of t.told) if (k.startsWith("idle")) t.told.delete(k);
   const input = call.input || {};
-  if (call.name !== "list_files") t.touched += `\n${JSON.stringify(input)}${call.name === "search_files" ? out.output : ""}`;
+  // a readme that names backup.py doesn't show it was read, a script that names it may well read it
+  const { content, old, new: now, ...rest } = input;
+  if (call.name !== "list_files") t.touched += `\n${JSON.stringify(code.test(input.path || "") ? input : rest)}${call.name === "search_files" ? out.output : ""}`;
   if (["read_file", "list_files", "search_files"].includes(call.name)) t.looked = true;
   else t.did = true;
   if (["write_file", "edit_file"].includes(call.name) && !denied) for (const e of out.edits || (out.edit ? [out.edit] : [])) t.wrote.set(e.show, { full: e.full, ran: false });

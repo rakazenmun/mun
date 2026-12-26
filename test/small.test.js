@@ -321,11 +321,13 @@ test("a model that needs a push for every file still gets through all of them", 
 });
 
 test("an agent that never opened the file it was asked about is sent to read it", async () => {
-  const { said, sent } = await job("README.md is missing the flags that backup.py takes. Add them.", { "README.md": "# Backup\n", "backup.py": "# --zip\n" }, [use("read_file", { path: "README.md" }), use("edit_file", { path: "README.md", old: "# Backup", new: "# Backup\n\n--force" }), say("Added."), use("read_file", { path: "backup.py" }), say("Fixed.")]);
+  const { said, sent } = await job("README.md is missing the flags that backup.py takes. Add them.", { "README.md": "# Backup\n", "backup.py": "# --zip\n" }, [use("read_file", { path: "README.md" }), use("edit_file", { path: "README.md", old: "# Backup", new: "# Backup\n\nbackup.py takes --force" }), say("Added."), use("read_file", { path: "backup.py" }), say("Fixed.")]);
   assert.match(JSON.stringify(sent[3].messages.at(-1)), /names backup\.py and you never opened it/);
   assert.deepEqual(said, ["Fixed."]);
   const open = await job("README.md is missing the flags that backup.py takes. Add them.", { "README.md": "# Backup\n", "backup.py": "# --zip\n" }, [use("run_command", { command: "cat backup.py", reason: "look" }), use("edit_file", { path: "README.md", old: "# Backup", new: "# Backup\n\n--zip" }), say("Added.")]);
   assert.equal(open.sent.length, 3);
+  const made = await job("Count the lines in log.txt", { "log.txt": "a\n" }, [use("write_file", { path: "count.js", content: 'console.log(require("fs").readFileSync("log.txt", "utf8").length);\n' }), use("run_command", { command: "node count.js", reason: "count" }), say("There is 1 line.")]);
+  assert.equal(made.sent.length, 3);
 });
 
 test("a hidden key stays hidden from a local model and survives its rewrites", async () => {
