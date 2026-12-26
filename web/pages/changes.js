@@ -71,9 +71,12 @@ export async function loadChanges(id) {
   if (!box) return;
   const list = changes.slice().reverse();
   if (app.view.endsWith("/changes")) {
-    const first = !app.goto && !box.querySelector(".change") && list.findIndex((c) => !c.undone);
+    const left = !app.goto && !box.querySelector(".change") && list.filter((c) => !c.undone);
     paintChanges(box, list);
-    const el = first === false ? null : box.children[first]?.querySelector(".cf");
+    // a test run leaves a cache folder behind, and that was all it showed
+    const first = left && (left.find((c) => c.tool !== "run_command") || left[0]);
+    const n = first ? Math.max(0, first.files.findIndex((f) => ![f.before, f.after].includes("dir"))) : 0;
+    const el = first ? box.children[list.indexOf(first)].querySelectorAll(".cf")[n] : null;
     if (el?.getAttribute("aria-expanded") === "false") await flip(el, 1000).catch(() => {});
     await arrive();
   } else box.innerHTML = list.length ? list.slice(0, 3).map((c) => changeHtml(c)).join("") : `<div class="muted">No file changes yet.</div>`;
