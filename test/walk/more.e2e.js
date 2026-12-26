@@ -409,6 +409,41 @@ test("what a command can reach", async () => {
   await main("#feed", { hasText: "Read it." }).waitFor();
 });
 
+// clearer asks
+test("a command you can change, and several asks at once", async () => {
+  const k = (await call("GET", "/api/state")).agents.find((a) => a.id === id).keyId;
+  for (const name of ["Ben", "Reportswriterforthewholefinanceteam"]) await call("POST", "/api/agents", { keyId: k, name, model: "claude-sonnet-5-5" });
+  const all = [ada, "Ben", "Reportswriterforthewholefinanceteam"];
+  const wants = {
+    [ada]: "npm install --save-dev @company/very-long-package-name-that-never-ends && node scripts/build-the-quarterly-report.js --year 2026 --office berlin",
+    Ben: "node -e \"console.log(1)\"",
+    Reportswriterforthewholefinanceteam: "node scripts/a-very-long-file-name-with-no-spaces-in-it-at-all-that-builds-the-quarterly-report.js",
+  };
+  for (const name of all) {
+    mock.queue.by[name] = [[{ tool: "run_command", input: { command: wants[name], reason: "It builds the report so I can check the totals against last year" } }], [{ text: "ok" }]];
+    await call("POST", "/api/chat", { to: name, text: "Build the report" });
+    await ask().locator("h2", { hasText: "wants to run a command" }).waitFor();
+  }
+  await ask().locator('[data-act="ask-all"]', { hasText: "See all 3 waiting" }).waitFor();
+  await look("m86-ask");
+  await ask().locator('[data-act="ask-change"]').click();
+  await ask().locator("#ask-edit").waitFor();
+  await look("m87-ask-change");
+  await ask().locator("#ask-edit").fill(" ");
+  await it.page.waitForTimeout(550);
+  await ask().locator('[data-c="once"]').click();
+  await ask().locator(".err", { hasText: "Write a command first." }).waitFor();
+  await look("m88-ask-empty");
+  await ask().locator('[data-act="ask-all"]').click();
+  await ask().locator("h2", { hasText: "3 asks are waiting" }).waitFor();
+  await look("m89-asks");
+  await ask().locator('[data-act="ask-pick"]').click();
+  await look("m89-asks-picked");
+  await it.page.waitForTimeout(550);
+  await ask().locator('[data-c="deny"]').click();
+  await it.page.locator("#ask").waitFor({ state: "detached" });
+});
+
 // more agent apps
 test("other agent apps", async () => {
   for (const n of ["copilot", "opencode", "pi"]) apps.set(n, [], { auth: false });
@@ -463,7 +498,10 @@ test("other computers and phones", async () => {
   await it.page.evaluate(() => (document.getElementById("cut").hidden = true));
 });
 
+let ticket;
+
 test("a browser that isn't signed in", async () => {
+  ticket = (await call("POST", "/api/devices/code", {})).code;
   const back = await it.page.evaluate(() => {
     const kept = sessionStorage.getItem("mun-key");
     sessionStorage.removeItem("mun-key");
@@ -477,6 +515,28 @@ test("a browser that isn't signed in", async () => {
   await main(".btn.blue").click();
   await main(".err").waitFor();
   await look("m64-wrong-code");
+});
+
+test("alerts on a phone", async () => {
+  await it.page.route("**/api/state*", async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...(await res.json()), pushKey: "none" } });
+  });
+  for (const [name, agent] of [["android", "Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"], ["iphone", "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1"]]) {
+    await it.cdp.send("Network.setUserAgentOverride", { userAgent: agent });
+    if (name === "iphone") await it.page.addInitScript(() => delete window.PushManager);
+    await it.page.reload();
+    if (name === "android") {
+      await main("#code").fill(ticket);
+      await main(".btn.blue").click();
+    }
+    await main("h1").first().waitFor();
+    await go("#/settings");
+    const row = main(".row", { hasText: name === "android" ? "even when mun is closed" : "Add to Home Screen" });
+    await row.waitFor();
+    await row.scrollIntoViewIfNeeded();
+    await look(`m65-alerts-${name}`);
+  }
 });
 
 test("the page threw no errors", () => assert.deepEqual(errors, []));
