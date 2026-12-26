@@ -3,6 +3,7 @@ import { send } from "../bus.js";
 import * as git from "../git.js";
 import * as pr from "../pr.js";
 import * as jobs from "../jobs.js";
+import { shown } from "../sources/list.js";
 import { runners, sendAll, summary } from "./runners.js";
 import { stop } from "./edit.js";
 import { eachRepo, inRepo, setGit, wanted, clash, nameFor, roots } from "../roots.js";
@@ -89,7 +90,10 @@ function branchOf(id, repo) {
   return a;
 }
 
-export const gitInfo = (id, repo) => git.info(branchOf(id, repo));
+export async function gitInfo(id, repo) {
+  const out = await git.info(branchOf(id, repo));
+  return { ...out, issue: out.issue && shown(out.issue) };
+}
 
 export function merge(id, repo) {
   const r = runners.get(id);

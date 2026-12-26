@@ -81,7 +81,7 @@ test("a pasted link shows the issue before anything starts", async () => {
   await snap("issue-1-link");
   await sheet.locator('[name="link"]').fill("https://example.com/12");
   await sheet.getByRole("button", { name: "Continue" }).click();
-  await sheet.locator(".err", { hasText: "Paste a link to a GitHub issue" }).waitFor();
+  await sheet.locator(".err", { hasText: "Paste a link to an issue in GitHub" }).waitFor();
   await sheet.locator('[name="link"]').fill("https://github.com/me/report/issues/12");
   await sheet.locator('[name="link"]').press("Enter");
   await sheet.locator("h2", { hasText: "Issue #12 in me/report" }).waitFor();

@@ -3,7 +3,6 @@ import { drawer } from "./draw.js";
 import { keyboard, typed } from "./keyboard.js";
 import { screen } from "./screen.js";
 import { json, safe } from "./text.js";
-import { isLink } from "../link.js";
 
 const codes = { done: 0, failed: 1, refused: 1, "test failed": 3, "check failed": 3, stopped: 130 };
 
@@ -44,7 +43,7 @@ export async function run(words, o, version) {
   const body = {
     folder: process.cwd(),
     job: text,
-    link: words.length === 1 && isLink(text),
+    link: words.length === 1,
     model: o.model,
     key: o.key,
     test: o.test,

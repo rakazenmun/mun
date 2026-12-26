@@ -277,16 +277,17 @@ async function begin(job, b, from) {
   if (!text) throw new Error("Write the job first.");
   const budget = Number(b.budget) || 0;
   if (job.test) goal.read(job.test, b.tries);
-  const old = b.link ? null : b.go ? lately(from) : mine(from).find((a) => alike(a.folder, from));
+  const link = b.link && !!issue.pick(text);
+  const old = link ? null : b.go ? lately(from) : mine(from).find((a) => alike(a.folder, from));
   if (b.go && !old) throw new Error("There's no earlier job in this folder to go on with.");
   if (old && active(old.project)) throw new Error(`${old.name} is still working on another job in this folder.`);
   job.project = old?.project;
   if (old) for (const a of agents.all()) if (a.project === old.project && a.status !== "idle") agents.stop(a.id);
-  const seen = b.link && (await issue.look(text));
-  if (seen?.signin) throw new Error(`${seen.why} Sign in with gh auth login, or add a token in the app.`);
+  const seen = link && (await issue.look(text));
+  if (seen?.signin) throw new Error(`${seen.why} ${seen.service ? "Open mun, press Fix an Issue and paste the link there to sign in." : "Sign in with gh auth login, or add a token in the app."}`);
   const { keyId, model } = await pick(b, old || mine(from).at(-1));
   const check = b.check ? checker({ ...(await pick({ model: b.check })), rounds: b.rounds }) : null;
-  job.project ||= group(seen ? `${seen.repo} #${seen.number}` : path.basename(from));
+  job.project ||= group(seen ? `${seen.repo} ${seen.called.replace(/^Issue /, "")}` : path.basename(from));
   job.fresh = !old;
   const p = store.getProject(job.project);
   if (budget) {
@@ -310,7 +311,7 @@ async function begin(job, b, from) {
   };
   if (seen) {
     const folder = inRepo(from) || seen.folder || from;
-    const a = await issue.start({ id: seen.id, folder, keyId, model, old: b.old === true, project: p.id, command: job.test, tries: b.tries, ready: (a) => start(a, { issue: { number: seen.number, title: seen.title, by: seen.by, closed: seen.closed } }) });
+    const a = await issue.start({ id: seen.id, folder, keyId, model, old: b.old === true, project: p.id, command: job.test, tries: b.tries, ready: (a) => start(a, { issue: { number: seen.number, called: seen.called, title: seen.title, by: seen.by, closed: seen.closed } }) });
     if (a.old) throw new Error(`Your ${a.base} is older than the one on GitHub. Run git pull first, or add --old to start from what you have.`);
     return tight(job, keyId, model);
   }

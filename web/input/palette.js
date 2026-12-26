@@ -37,7 +37,7 @@ function palItems() {
   }
   out.push({ label: "Add Rule", hint: "Action", run: () => ruleSheet() });
   out.push({ label: "Add Agent", hint: "Action", run: () => agentSheet() });
-  out.push({ label: "Fix a GitHub Issue", hint: "Action", run: issueSheet });
+  out.push({ label: "Fix an Issue", hint: "Action", run: issueSheet });
   out.push({ label: "Add API Key", hint: "Action", run: () => keySheet() });
   out.push({ label: "New Project", hint: "Action", run: () => projectSheet() });
   out.push({ label: "Import Team", hint: "Action", run: () => importSheet() });

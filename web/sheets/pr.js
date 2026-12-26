@@ -57,7 +57,7 @@ async function loadOne(id, name) {
   box.innerHTML = `<div><span class="mono">${esc(g.branch)}</span> · ${g.ahead ? `${g.ahead} commit${g.ahead === 1 ? "" : "s"} ahead of ${esc(g.base)}` : `nothing new since ${esc(g.base)}`}</div>
   ${g.behind ? `<div class="muted">${esc(g.base)} has ${g.behind} newer commit${g.behind === 1 ? "" : "s"}.</div>` : ""}
   ${lines ? `<div class="commits">${lines}</div>` : ""}
-  ${g.issue ? `<div>Fixing <a class="link" href="https://github.com/${esc(g.issue.repo)}/issues/${g.issue.number}" target="_blank" rel="noreferrer">issue #${g.issue.number}</a> <span class="muted">in ${esc(g.issue.repo)}</span></div>` : ""}
+  ${g.issue ? `<div>Fixing <a class="link" href="${esc(g.issue.url)}" target="_blank" rel="noreferrer">${esc(g.issue.called.replace(/^I/, "i"))}</a> <span class="muted">in ${esc(g.issue.place)}</span></div>` : ""}
   ${g.pr ? nowHtml(g) : ""}
   ${g.ahead ? `<div class="git-do"><a class="btn small" href="#/agent/${id}/branch${at}">See Changes</a><button class="btn small" data-act="merge">Merge into ${esc(g.base)}</button>${prLabel(g) ? `<button class="btn small" data-act="pr">${prLabel(g)}</button>` : ""}</div>` : ""}`;
 }

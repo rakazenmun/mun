@@ -65,7 +65,7 @@ export function drawer(s, { keyboard, answer } = {}) {
   const show = {
     start(x) {
       s.head(`${x.agent} works in ${x.folder} with ${x.model} (${x.key})`, s.bold);
-      if (x.issue) s.head(`Issue #${x.issue.number}: ${x.issue.title}, by ${x.issue.by}${x.issue.closed ? " (closed)" : ""}`);
+      if (x.issue) s.head(`${x.issue.called}: ${x.issue.title}, by ${x.issue.by}${x.issue.closed ? " (closed)" : ""}`);
       last = "start";
     },
     line,

@@ -6,9 +6,10 @@ import * as goal from "./goal.js";
 import { remotes } from "./pr.js";
 import { quoteIssue, talkText, line } from "./trigger.js";
 import { roots } from "./roots.js";
-import { find, tag } from "./sources/list.js";
+import { called, find, pick, tag } from "./sources/list.js";
 
 export { parse } from "./link.js";
+export { pick };
 
 const looks = new Map();
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
@@ -36,7 +37,7 @@ export async function look(link) {
   const p = { ...i, title: line(i.title).trim(), source, text };
   looks.clear();
   looks.set(id, p);
-  return { id, repo: repo || place, number: number ?? key, title: p.title, by, comments, closed, text, folder: await guess(p) };
+  return { id, repo: repo || place, number: number ?? key, called: called(i), title: p.title, by, comments, closed, text, folder: await guess(p) };
 }
 
 async function fits(folder, { code, place, copy }) {
