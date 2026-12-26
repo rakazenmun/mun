@@ -204,7 +204,7 @@ test("signing in with ChatGPT from New Agent picks that key", async () => {
   await page.keyboard.press("Escape");
 });
 
-test("a first idea fills the box, and the file it makes can be shown", async () => {
+test("a first idea fills the box, and the page it makes opens in mun", async () => {
   await page.locator('form.quick [name="keyId"]').selectOption({ label: "Anthropic" });
   await page.locator("form.quick button.blue").click();
   await page.locator("main h1", { hasText: "Ada" }).waitFor();
@@ -223,11 +223,13 @@ test("a first idea fills the box, and the file it makes can be shown", async () 
     shell.showItemInFolder = (p) => globalThis.shown.push(p);
   });
   await file.click();
+  await page.waitForFunction(() => document.querySelector("mun-page")?.state.page === "todo.html" && document.querySelector("mun-page").drawn);
+  await page.locator('mun-page [data-pv="close"]').click();
   await page.locator('[data-act="show"]').first().click();
   await page.waitForTimeout(300);
   const shown = await app.evaluate(() => globalThis.shown.map((p) => p.replaceAll("\\", "/")));
-  assert.equal(shown.length, 2);
-  for (const p of shown) assert.match(p, /sandboxes\/ada\/todo\.html$/);
+  assert.equal(shown.length, 1);
+  assert.match(shown[0], /sandboxes\/ada\/todo\.html$/);
   mock.queue.by.Ada = [[{ tool: "write_file", input: { path: "list.txt", content: "2 onions\n" } }], [{ tool: "send_message", input: { to: "user", text: "Here's the list.", files: ["list.txt"] } }]];
   await page.locator(".composer textarea").fill("And a list");
   await page.locator(".composer .send").click();
