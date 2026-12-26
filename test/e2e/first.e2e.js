@@ -103,12 +103,12 @@ test("a team sheet picks up a key added from it", async () => {
   await page.keyboard.press("Escape");
 });
 
-test("New Agent shows five fields, and More options keeps what was set", async () => {
+test("New Agent shows six fields, and More options keeps what was set", async () => {
   await page.evaluate(() => (location.hash = "#/agents"));
   await page.locator('.head [data-act="add-agent"]').click();
   const sheet = page.locator("#sheet");
   const shown = () => sheet.locator("form").evaluate((f) => [...f.elements].filter((x) => x.name && x.checkVisibility({ contentVisibilityAuto: true })).map((x) => x.name));
-  assert.deepEqual(await shown(), ["keyId", "name", "model", "role", "repo"]);
+  assert.deepEqual(await shown(), ["task", "repo", "keyId", "name", "model", "role"]);
   const fits = await sheet.locator(".sheet").evaluate((el) => innerHeight < 780 || el.scrollHeight <= el.clientHeight + 1);
   assert.ok(fits, "the short form needs no scrolling");
   const low = await sheet.locator("button.blue").evaluate((b) => b.getBoundingClientRect().bottom <= b.closest(".sheet").getBoundingClientRect().bottom);
@@ -116,7 +116,7 @@ test("New Agent shows five fields, and More options keeps what was set", async (
   await snap("5-short");
   await audit("short form");
 
-  await sheet.locator('[data-into="repo"]').focus();
+  await sheet.locator('[name="role"]').focus();
   await page.keyboard.press("Tab");
   assert.equal(await page.evaluate(() => document.activeElement.localName), "summary");
   await page.keyboard.press("Tab");
@@ -133,7 +133,7 @@ test("New Agent shows five fields, and More options keeps what was set", async (
   await sheet.locator('[name="folder"]').fill("~/work");
   await sheet.locator('[name="full"]').check();
   await sheet.locator(".extra summary").click();
-  assert.deepEqual(await shown(), ["keyId", "name", "model", "role", "repo"]);
+  assert.deepEqual(await shown(), ["task", "repo", "keyId", "name", "model", "role"]);
   assert.equal(await sheet.locator(".extra .set").innerText(), "Budget, Folder, Full access");
   await snap("7-closed");
   await audit("closed with things set");

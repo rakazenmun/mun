@@ -1,4 +1,4 @@
-import { here, app, api, goodKey } from "../state.js";
+import { here, app, api, goodKey, short } from "../state.js";
 import { esc, keyName, keyLinks, thinks, $ } from "../text.js";
 import { sheet } from "../draw.js";
 import { openSheet, showErr } from "../sheet.js";
@@ -16,19 +16,24 @@ export function agentSheet(keyId, edit, tpl) {
   const key = app.keys.find((k) => k.id === (from?.keyId || keyId)) || goodKey();
   const check = from?.check || (from?.checkKey ? { keyId: from.checkKey, model: from.checkModel, rounds: from.checkRounds } : null);
   const free = tpl && !here("agents").some((a) => a.name.toLowerCase() === tpl.name.toLowerCase()) ? tpl.name : "";
+  // most people keep adding agents to the repo they're in
+  const last = edit || tpl ? "" : here("agents").at(-1)?.git?.repo || "";
+  const repoHtml = `<label>Git repo</label><div class="pick"><input name="repo" autocomplete="off" placeholder="Optional, like ~/code/myapp" value="${esc(short(last))}">${window.mun ? `<button type="button" class="btn" data-act="pick-folder" data-into="repo" aria-label="Choose a git repo">Choose…</button>` : ""}</div>
+    <div class="hint">It works on its own branch, in its own copy. You merge it.</div>`;
   openSheet(`<h2>${edit ? "Edit Agent" : "New Agent"}</h2><p>${edit ? "Changes apply from its next step." : "It gets its own folder and asks you before going outside it."}</p>
   <form data-form="${edit ? "edit" : "agent"}">${edit ? `<input type="hidden" name="id" value="${edit.id}">` : ""}
     ${!edit && app.templates.length ? `<label>Start from</label><select name="tpl"><option value="">Blank</option>${app.templates.map((t) => `<option value="${t.id}" ${t.id === tpl?.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select>` : ""}
+    ${edit ? "" : `<label>Task</label><textarea name="task" rows="2" placeholder="What should it do? You can also leave this empty">${esc(tpl?.task || "")}</textarea>
+    ${repoHtml}`}
     <label>API key or app</label><select name="keyId">${app.keys.map((k) => `<option value="${k.id}" ${k.id === key.id ? "selected" : ""}>${keyName(k)}</option>`).join("")}</select>
     <div class="hint" id="app-note" hidden></div>
     ${edit ? "" : `<div class="hint">${keyLinks()}</div>`}
-    ${edit ? "" : `<label>Name</label><input name="name" placeholder="planner" autocomplete="off" value="${esc(free)}">`}
+    ${edit ? "" : `<label>Name</label><input name="name" placeholder="Optional, picked from the task" autocomplete="off" value="${esc(free)}">`}
     <label>Model</label><input name="model" list="models" autocomplete="off" value="${esc(from?.model || first(key)[0] || "")}" placeholder="Loading models…"><datalist id="models"></datalist>
     <div class="hint" id="model-need" hidden></div>
     <div class="hint" id="model-score" hidden></div>
-    <label>Role</label><textarea name="role" rows="3" placeholder="What this agent is for">${esc(from?.role || "")}</textarea>
-    ${edit?.git ? `<div class="hint">Works on the branch <span class="mono">${esc(edit.git.branch)}</span> of <span class="mono">${esc(edit.git.repo)}</span>.</div>` : `<label>Git repo</label><div class="pick"><input name="repo" autocomplete="off" placeholder="Optional, like ~/code/myapp">${window.mun ? `<button type="button" class="btn" data-act="pick-folder" data-into="repo" aria-label="Choose a git repo">Choose…</button>` : ""}</div>
-    <div class="hint">It works on its own branch, in its own copy. You merge it.</div>`}
+    <label>Role</label><textarea name="role" rows="${edit ? 3 : 1}" placeholder="What this agent is for">${esc(from?.role || "")}</textarea>
+    ${edit?.git ? `<div class="hint">Works on the branch <span class="mono">${esc(edit.git.branch)}</span> of <span class="mono">${esc(edit.git.repo)}</span>.</div>` : edit ? repoHtml : ""}
     <details class="extra" ${edit || tpl?.extra ? "open" : ""}><summary>More options<span class="set"></span></summary>
     <label>Thinking</label><select name="think">${Object.entries(thinks).map(([v, t]) => `<option value="${v}" ${v === (from?.think || "medium") ? "selected" : ""}>${t}</option>`).join("")}</select>
     <div class="hint">Less thinking costs less and answers faster. A model that can't turn thinking off uses its lowest level.</div>
@@ -59,7 +64,8 @@ export function agentSheet(keyId, edit, tpl) {
   if (tpl?.lead !== undefined) $('input[name="lead"]', sheet).checked = tpl.lead;
   if (tpl?.repo) $('input[name="repo"]', sheet).value = tpl.repo;
   paintExtra();
-  if (tpl?.repo) paintReady($("form", sheet));
+  if (tpl?.repo || last) paintReady($("form", sheet));
+  if (!edit) $("textarea[name=task]", sheet).focus();
   appNote(key.id);
   loadModels(key.id);
   checkModels();

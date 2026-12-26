@@ -18,6 +18,7 @@ import { nowLine, put, slow, slowLine } from "../now.js";
 import { paintGetting } from "../free.js";
 import { findPages, isOpen, showPage } from "../page.js";
 
+const repoIdeas = ["Tell me how this repo is laid out and where to start", "Run the tests and fix what fails", "Find a bug, show me where it is and fix it"];
 const ideas = ["Make a page called todo.html with a todo list I can use", "Find the 5 biggest files in my Downloads folder", "Read news.ycombinator.com and tell me the top 5 stories"];
 
 export function livePage(id) {
@@ -55,7 +56,7 @@ export async function loadLive(id) {
   if (app.view !== "agent/" + id) return;
   app.live = { id, events: data.events, files: data.files, rules: data.rules, command: data.command, commands: data.commands, prev: new Set(data.files), raw: new Map() };
   const feed = document.getElementById("feed");
-  feed.innerHTML = data.events.length ? data.events.map((e) => eventHtml(e, data.agent.name)).join("") : `<div id="hint"><div class="ev-note">Send a message below to give ${esc(data.agent.name)} its first task, or start from one of these.</div><div class="ideas">${ideas.map((t) => `<button class="btn" data-act="idea">${esc(t)}</button>`).join("")}</div></div>`;
+  feed.innerHTML = data.events.length ? data.events.map((e) => eventHtml(e, data.agent.name)).join("") : `<div id="hint"><div class="ev-note">Send a message below to give ${esc(data.agent.name)} its first task, or start from one of these.</div><div class="ideas">${(data.agent.git ? repoIdeas : ideas).map((t) => `<button class="btn" data-act="idea">${esc(t)}</button>`).join("")}</div></div>`;
   document.getElementById("files").innerHTML = filesHtml(data.files);
   showSpend(data.agent, data.spend);
   const rules = document.getElementById("rules");

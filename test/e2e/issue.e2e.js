@@ -236,7 +236,7 @@ test("with no key, one can be added from the issue and the folder stays", async 
   assert.equal(await sheet.locator('[name="model"]').inputValue(), "claude-opus-5-5");
   await page.waitForTimeout(600);
   await snap("issue-6-key");
-  mock.queue.by["Issue 12 try 4"] = [[{ text: "Looked at it with the new key." }]];
+  mock.queue.by["Issue 12 try 2"] = [[{ text: "Looked at it with the new key." }]];
   await sheet.getByRole("button", { name: "Start Agent" }).click();
   await page.locator(".bubble", { hasText: "Looked at it with the new key." }).waitFor();
 });

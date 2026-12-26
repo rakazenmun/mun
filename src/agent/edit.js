@@ -4,6 +4,7 @@ import * as store from "../store.js";
 import * as broker from "../broker.js";
 import * as seen from "../seen.js";
 import { send, tellProjects } from "../bus.js";
+import { nameFor } from "./named.js";
 import { endLeft } from "../tools.js";
 import * as box from "../box.js";
 import * as git from "../git.js";
@@ -40,15 +41,15 @@ function noKeys({ name, model, cheap }) {
 }
 
 export function create(input) {
-  const name = String(input.name || "").trim();
+  const project = store.getProject(input.project) ? input.project : store.current();
+  const name = String(input.name || "").trim() || (typeof input.task === "string" ? nameFor(input.task, (n) => taken(n, project)) : "");
   if (!name) throw new Error("Give the agent a name.");
   noKeys({ ...input, name });
-  const project = store.getProject(input.project) ? input.project : store.current();
   if (taken(name, project)) throw new Error(`The name '${name}' is taken.`);
   if (!store.getKey(input.keyId)) throw new Error("Pick an API key.");
   if (!input.model) throw new Error("Pick a model.");
   const check = checker(input.check);
-  const r = make(store.addAgent({ ...input, name, project }));
+  const r = make(store.addAgent({ ...input, task: undefined, name, project }));
   if (check) store.updateAgent(r.data.id, { check });
   if (input.lead === true) edit(r.data.id, { lead: true });
   sendAll();

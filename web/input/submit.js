@@ -164,6 +164,7 @@ document.addEventListener("submit", async (ev) => {
       await refresh();
       shut();
       location.hash = `#/agent/${a.id}`;
+      if (data.task?.trim()) await api("POST", "/api/chat", { to: a.name, text: data.task.trim(), project: a.project || "main" }).catch((err) => toast(err.message));
     } else if (kind === "folder") {
       const go = form.querySelector(".btn.blue");
       go.disabled = true;
