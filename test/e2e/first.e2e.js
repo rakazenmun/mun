@@ -97,18 +97,18 @@ test("a team sheet picks up a key added from it", async () => {
   await page.keyboard.press("Escape");
 });
 
-test("New Agent shows four fields, and More options keeps what was set", async () => {
+test("New Agent shows five fields, and More options keeps what was set", async () => {
   await page.evaluate(() => (location.hash = "#/agents"));
   await page.locator('.head [data-act="add-agent"]').click();
   const sheet = page.locator("#sheet");
   const shown = () => sheet.locator("form").evaluate((f) => [...f.elements].filter((x) => x.name && x.checkVisibility({ contentVisibilityAuto: true })).map((x) => x.name));
-  assert.deepEqual(await shown(), ["keyId", "name", "model", "role"]);
+  assert.deepEqual(await shown(), ["keyId", "name", "model", "role", "repo"]);
   const fits = await sheet.locator(".sheet").evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
   assert.ok(fits, "the short form needs no scrolling");
   await snap("5-short");
   await audit("short form");
 
-  await sheet.locator('[name="role"]').focus();
+  await sheet.locator('[data-into="repo"]').focus();
   await page.keyboard.press("Tab");
   assert.equal(await page.evaluate(() => document.activeElement.localName), "summary");
   await page.keyboard.press("Tab");
@@ -125,7 +125,7 @@ test("New Agent shows four fields, and More options keeps what was set", async (
   await sheet.locator('[name="folder"]').fill("~/work");
   await sheet.locator('[name="full"]').check();
   await sheet.locator(".extra summary").click();
-  assert.deepEqual(await shown(), ["keyId", "name", "model", "role"]);
+  assert.deepEqual(await shown(), ["keyId", "name", "model", "role", "repo"]);
   assert.equal(await sheet.locator(".extra .set").innerText(), "Budget, Folder, Full access");
   await snap("7-closed");
   await audit("closed with things set");
@@ -146,7 +146,7 @@ test("New Agent shows four fields, and More options keeps what was set", async (
 test("finding a word on the page opens More options", async () => {
   await page.locator('.head [data-act="add-agent"]').click();
   assert.equal(await page.locator("#sheet .extra[open]").count(), 0);
-  await app.evaluate(({ BrowserWindow }) => void BrowserWindow.getAllWindows()[0].webContents.findInPage("Git repo"));
+  await app.evaluate(({ BrowserWindow }) => void BrowserWindow.getAllWindows()[0].webContents.findInPage("Plan first"));
   await page.locator("#sheet .extra[open]").waitFor();
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.stopFindInPage("clearSelection"));
   await page.keyboard.press("Escape");

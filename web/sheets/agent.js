@@ -27,6 +27,8 @@ export function agentSheet(keyId, edit, tpl) {
     <div class="hint" id="model-need" hidden></div>
     <div class="hint" id="model-score" hidden></div>
     <label>Role</label><textarea name="role" rows="3" placeholder="What this agent is for">${esc(from?.role || "")}</textarea>
+    ${edit?.git ? `<div class="hint">Works on the branch <span class="mono">${esc(edit.git.branch)}</span> of <span class="mono">${esc(edit.git.repo)}</span>.</div>` : `<label>Git repo</label><div class="pick"><input name="repo" autocomplete="off" placeholder="Optional, like ~/code/myapp">${window.mun ? `<button type="button" class="btn" data-act="pick-folder" data-into="repo" aria-label="Choose a git repo">Choose…</button>` : ""}</div>
+    <div class="hint">It works on its own branch, in its own copy. You merge it.</div>`}
     <details class="extra" ${edit || tpl?.extra ? "open" : ""}><summary>More options<span class="set"></span></summary>
     <label>Thinking</label><select name="think">${Object.entries(thinks).map(([v, t]) => `<option value="${v}" ${v === (from?.think || "medium") ? "selected" : ""}>${t}</option>`).join("")}</select>
     <div class="hint">Less thinking costs less and answers faster. A model that can't turn thinking off uses its lowest level.</div>
@@ -35,9 +37,7 @@ export function agentSheet(keyId, edit, tpl) {
     <label>Budget</label><div class="money"><span>$</span><input name="cap" type="number" min="0" step="0.5" value="${from?.cap || ""}" placeholder="No cap"></div>
     <div class="hint">It stops when it has spent this much in total, and warns you at 80%. Free and local models cost $0. On a plan, mun counts what the tokens would cost with an API key.</div>
     <label>Folder</label><div class="pick"><input name="folder" autocomplete="off" value="${esc(from?.folder || "")}" placeholder="New folder in ~/.mun/sandboxes">${window.mun ? `<button type="button" class="btn" data-act="pick-folder">Choose…</button>` : ""}</div>
-    <div class="hint">${edit ? "Moving it doesn't copy files over." : "Leave empty and mun makes one. The agent works freely inside it."}</div>
-    ${edit?.git ? `<div class="hint">Works on the branch <span class="mono">${esc(edit.git.branch)}</span> of <span class="mono">${esc(edit.git.repo)}</span>.</div>` : `<label>Git repo</label><input name="repo" autocomplete="off" placeholder="Optional, like ~/code/myapp">
-    <div class="hint">mun gives the agent its own branch, mun/name, in a separate copy of the repo, and commits after each change. You merge it from its side panel. This replaces the folder above.</div>`}
+    <div class="hint">${edit ? "Moving it doesn't copy files over." : "Leave empty and mun makes one. The agent works freely inside it. A git repo above is used instead."}</div>
     ${edit ? "" : `<label>More folders</label><textarea name="more" class="mono" rows="2" autocomplete="off" spellcheck="false" placeholder="Optional, like ~/code/server"></textarea>${window.mun ? `<button type="button" class="link" data-act="pick-folder" data-into="more">Choose…</button>` : ""}
     <div class="hint">One on each line. It works in these without asking too. A git repo gets its own branch, like above.</div>`}
     ${edit?.git ? "" : readyHtml(true)}
@@ -85,7 +85,7 @@ export function paintExtra() {
   const f = form.elements;
   const on = [];
   if (f.think.value !== "medium") on.push(`Thinking ${thinks[f.think.value]}`);
-  for (const [k, name] of [["cheap", "Cheap model"], ["cap", "Budget"], ["folder", "Folder"], ["repo", "Git repo"], ["more", "More folders"]]) if (f[k]?.value.trim() && !f[k].closest("#cheap[hidden]")) on.push(name);
+  for (const [k, name] of [["cheap", "Cheap model"], ["cap", "Budget"], ["folder", "Folder"], ["more", "More folders"]]) if (f[k]?.value.trim() && !f[k].closest("#cheap[hidden]")) on.push(name);
   on.push(...readyWords(form));
   if (f.lead.checked !== f.lead.defaultChecked) on.push(f.lead.checked ? "Lead" : "Not the lead");
   if (f.screen.checked) on.push("Screen");
