@@ -187,6 +187,11 @@ export class Session {
 }
 
 // provider
+export function paid(s, usage) {
+  const by = { provider: s.maker, model: s.used || s.model };
+  return { ...usage, ...(s.priced ? usage.cost && { as: by } : { [clis.plan(s.id) ? "like" : "as"]: by }) };
+}
+
 export function app(id, via, { open, models, ask }) {
   const own = (m) => m.via === via;
 
@@ -228,9 +233,7 @@ export function app(id, via, { open, models, ask }) {
     const turn = out.end && s.save();
     s.last = { role: "assistant", via, text: out.text, calls: out.calls, ...(turn && { turn }) };
     history.push(s.last);
-    const by = { provider: s.maker, model: s.used || args.model };
-    const paid = s.priced ? out.usage.cost && { as: by } : { [clis.plan(id) ? "like" : "as"]: by };
-    return { calls: out.calls, stop: out.calls.length ? "tool_use" : "end_turn", usage: { ...out.usage, ...paid } };
+    return { calls: out.calls, stop: out.calls.length ? "tool_use" : "end_turn", usage: paid(s, out.usage) };
   }
 
   return {
