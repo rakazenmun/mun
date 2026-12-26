@@ -51,7 +51,7 @@ let n = 0;
 const env = (way, tmp) => {
   const cache = path.join(tmp, "cache");
   const kept = Object.fromEntries(["SystemRoot", "SystemDrive", "windir", "COMSPEC", "PATHEXT", "PATH", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "USERNAME", "COMPUTERNAME", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData", "ALLUSERSPROFILE", "PUBLIC", "LOCALAPPDATA", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "PSModulePath", "CommonProgramFiles", "CommonProgramFiles(x86)", "CommonProgramW6432"].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
-  return { ...kept, ...caches(cache, tmp), RUSTUP_HOME: path.join(os.homedir(), ".rustup"), HOME: tmp, TEMP: tmp, TMP: tmp, APPDATA: path.join(cache, "roaming"), NoDefaultCurrentDirectoryInExePath: "1", TERM: "dumb", LANG: "en_US.UTF-8", GIT_CONFIG_NOSYSTEM: "0" };
+  return { ...kept, ...caches(cache, tmp), UV_CACHE_DIR: path.join(cache, "uv"), RUSTUP_HOME: path.join(os.homedir(), ".rustup"), HOME: tmp, TEMP: tmp, TMP: tmp, APPDATA: path.join(cache, "roaming"), NoDefaultCurrentDirectoryInExePath: "1", TERM: "dumb", LANG: "en_US.UTF-8", GIT_CONFIG_NOSYSTEM: "0" };
 };
 function go(way, cwd, command, most = 90000) {
   const file = path.join(root, `run-${++n}.txt`);
@@ -140,12 +140,12 @@ const tries = [
 
 async function round(way) {
   const cwd = path.join(root, "one", way);
-  for (const d of ["src", "e", "v"]) fs.mkdirSync(path.join(cwd, d), { recursive: true });
+  for (const d of ["src", "e", "v", "t", "nx/app", "tw", "es"]) fs.mkdirSync(path.join(cwd, d), { recursive: true });
   for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(cwd, f), text);
   const lines = [];
   for (const [name, command, want] of jobs) {
     if (way === "slow" && ["npm", "pip", "powershell"].includes(name)) continue;
-    const r = await go(way, cwd, command, 150000);
+    const r = await go(way, cwd, command, 120000);
     lines.push(want.test(r.out) ? `ok ${name} ${r.ms} ms` : `FAILED ${name} (${r.code}, ${r.ms} ms)\n${r.out.slice(-900).replace(/^/gm, "    ")}`);
   }
   for (const [name, command, want] of tries) {
@@ -175,7 +175,7 @@ p.realpath=(f,o)=>k(f,o).catch(e=>{if(!own(e))throw e;return fs.realpathSync(f,o
 const barred = spot("barred");
 Object.assign(ways, { rights: open, asleep: { ...open, walk: "asleep" }, writes: { ...open, mode: "writes" }, bar: { ...open, bar: [barred] }, fixed: { ...open, env: { NODE_OPTIONS: `--require=${fix.replace(/\\/g, "/")}` } } });
 const spots = ["C:\\", "C:\\Windows", "C:\\Windows\\System32\\cmd.exe", "C:\\Users", os.homedir(), root, path.join(root, "one"), "D:\\", process.cwd()].map((p) => (p.endsWith("\\") ? p : `"${p}"`)).join(" ");
-for (const way of ["low", "rights", "asleep", "writes"]) await show(`names, ${way}`, way, `.\\lab.exe norm ${spots} & .\\lab.exe groups & curl -sS -o nul -w %{http_code} https://registry.npmjs.org/left-pad`);
+for (const way of []) await show(`names, ${way}`, way, `.\\lab.exe norm ${spots} & .\\lab.exe groups & curl -sS -o nul -w %{http_code} https://registry.npmjs.org/left-pad`);
 await show("deny for the session, bar", "bar", `.\\lab.exe groups & ${look(barred)}`);
 say("deny for the session, you", sh(look(barred)));
 await show("deny for the session, another", "rights", look(barred));
@@ -190,28 +190,46 @@ Object.assign(files, {
   "v/package.json": `{"name":"v","private":true,"type":"module"}`,
   "n.mjs": `import fs from "fs";import {realpath} from "fs/promises";console.log("native",fs.realpathSync.native("."),await realpath("."));fs.realpath.native(".",(e,r)=>console.log("back",e?.code||r))`,
 });
+Object.assign(files, {
+  "t/test_a.py": `from pathlib import Path\ndef test_a(tmp_path):\n    assert Path(__file__).exists()\n`,
+  "e/build.rs": `fn main(){let p=std::env::var("CARGO_MANIFEST_DIR").unwrap();println!("cargo:rerun-if-changed={}",std::path::Path::new(&p).display());}`,
+  "nx/package.json": `{"name":"nx","private":true,"type":"module"}`,
+  "nx/app/page.jsx": `export default function P(){return <p>hi</p>}`,
+  "nx/app/layout.jsx": `export default function L({children}){return <html><body>{children}</body></html>}`,
+  "tw/in.css": `@import "tailwindcss";`,
+  "tw/a.html": `<p class="text-red-500">x</p>`,
+  "es/a.ts": `export const n: number = 1; console.log("es", n);`,
+});
+const pip = (what) => `python -m venv p${what} && p${what}\\Scripts\\python -m pip install -q --disable-pip-version-check ${what}`;
+const npm = (dir, what) => `mkdir ${dir} 2>nul & cd ${dir} && (if not exist package.json npm init -y >nul) && npm i --no-audit --no-fund ${what} >nul`;
 jobs.length = 0;
 jobs.push(
-  ["node native", "node n.mjs", /native C[\s\S]*back C/],
-  ["rust", "rustc c.rs && .\\c.exe", /canon Ok/],
-  ["go", "go run e/e.go", /nil/],
-  ["java", "java R.java", /java C/],
-  ["python", "python r.py", /py C/],
-  ["ruby", `ruby -e "puts 'ruby '+File.realpath('.')"`, /ruby C/i],
-  ["vite", "cd v && npm i --no-audit --no-fund -D vite typescript && npx vite build && npx tsc --noEmit m.ts", /built in/],
-  ["pnpm", "mkdir pn && cd pn && npm init -y >nul && npx -y pnpm@10 add is-odd && node -p require('is-odd')(3)", /true/],
-  ["bun", "mkdir bn && cd bn && npm init -y >nul && npm i --no-audit --no-fund bun && npx bun add is-odd && npx bun -e \"console.log('bun',require('is-odd')(3))\"", /bun true/],
-  ["uv", "python -m venv u && u\\Scripts\\python -m pip install -q uv && u\\Scripts\\uv init -q uvp && cd uvp && ..\\u\\Scripts\\uv add -q six && ..\\u\\Scripts\\uv run -q python -c \"import six;print('uv ran')\"", /uv ran/],
-  ["git", "git init -q g && cd g && git config user.name x && git config user.email x@x && echo 1 > a && git add -A && git commit -qm first && git status -s && git log --oneline", /first/],
-  ["bash", `"C:\\Program Files\\Git\\bin\\bash.exe" -c "pwd; realpath .; ls | wc -l"`, /\/c\/Users[\s\S]*\d/],
+  ["pnpm", "mkdir pn && cd pn && npm init -y >nul && npx -y pnpm@10 add is-odd && dir /al /s node_modules & node -p require('is-odd')(3)", /\btrue/],
+  ["yarn", "mkdir ya && cd ya && npm init -y >nul && npx -y yarn@1 add is-odd && node -p require('is-odd')(3)", /\btrue/],
+  ["bun", `${npm("bn", "bun")} && npx bun add is-odd && npx bun -e "console.log('bun',require('is-odd')(3))"`, /bun true/],
+  ["bun runs a file", `cd bn && echo console.log("bun file") > a.ts && npx bun a.ts && npx bun test --help >nul`, /bun file/],
+  ["deno", `${npm("dn", "deno")} && echo console.log("deno runs") > a.ts && npx deno run a.ts`, /deno runs/],
+  ["uv", `${pip("uv")} && puv\\Scripts\\uv init -q uvp && cd uvp && ..\\puv\\Scripts\\uv add -q six && ..\\puv\\Scripts\\uv run -q python -c "import six;print('uv ran')"`, /uv ran/],
+  ["ruff", `${pip("ruff")} && pruff\\Scripts\\ruff check a.py && pruff\\Scripts\\ruff format --check t`, /passed|formatted/],
+  ["pytest", `${pip("pytest")} && ppytest\\Scripts\\pytest -q t`, /1 passed/],
+  ["mypy", `${pip("mypy")} && pmypy\\Scripts\\mypy a.py`, /Success/],
+  ["black", `${pip("black")} && pblack\\Scripts\\black t`, /unchanged|reformatted/],
+  ["biome", `${npm("bi", "@biomejs/biome")} && copy ..\\es\\a.ts . >nul && npx biome lint a.ts`, /Checked 1/],
+  ["esbuild", `${npm("es", "esbuild")} && npx esbuild a.ts --bundle --outfile=o.js && node o.js`, /es 1/],
+  ["tailwind", `${npm("tw", "tailwindcss @tailwindcss/cli")} && npx @tailwindcss/cli -i in.css -o out.css && findstr red-500 out.css`, /text-red-500/],
+  ["eslint", `${npm("el", "eslint @eslint/js")} && echo export default []; > eslint.config.mjs && echo var a = 1; > a.js && npx eslint a.js && echo linted`, /linted/],
+  ["jest", `${npm("je", "jest")} && echo test("a",()=^>{}) > a.test.js && npx jest`, /1 passed/],
+  ["vitest", `${npm("vi", "vitest")} && echo import {test} from "vitest";test("a",()=^>{}) > a.test.mjs && npx vitest run`, /1 passed/],
+  ["next", `${npm("nx", "next react react-dom")} && npx next build`, /Generating static pages|Route \(app\)/],
+  ["cargo with a build script", "mkdir cb\\src && copy e\\build.rs cb >nul && copy src\\main.rs cb\\src >nul && copy Cargo.toml cb >nul && cd cb && cargo run -q && cargo test -q", /rust runs/],
+  ["dotnet", "dotnet new console -o app --no-restore && dotnet run --project app", /Hello, World/],
 );
 tries.length = 1;
-const all = async (list) => {
-  await Promise.all(list.map(async (way) => say(way, await round(way).catch((e) => e.stack))));
-};
-await all(["rights", "fixed", "asleep"]);
-for (const d of [os.homedir(), root]) say(`way ${d}`, sh(`"${lab}" label "${d}" S:(ML;;NR;;;ME)`));
-fs.rmSync(path.join(root, "one", "fixed"), { recursive: true, force: true });
-say("with the way shut", await round("fixed"));
-for (const d of [os.homedir(), root]) sh(`"${lab}" label "${d}" S:(ML;;NW;;;ME)`);
+await Promise.all(["low", "fixed"].map(async (way) => say(way, await round(way).catch((e) => e.stack))));
+const shut = [os.homedir(), root, path.join(root, "one")];
+for (const d of shut) sh(`"${lab}" label "${d}" S:(ML;;NR;;;${d.endsWith("one") ? "LW" : "ME"})`);
+Object.assign(ways, { again: ways.fixed });
+jobs.splice(0, jobs.length, ...jobs.filter(([n]) => /^(yarn|esbuild|pytest|dotnet|cargo|jest)/.test(n)), ["go", "go run e/e.go", /nil/], ["git", "git init -q g && cd g && git config user.name x && git config user.email x@x && echo 1 > a && git add -A && git commit -qm first && git log --oneline", /first/], ["bash", `"C:\\Program Files\\Git\\bin\\bash.exe" -c "pwd; cd ..; ls | wc -l"`, /\/c\/Users[\s\S]*\d/], ["python", "python r.py", /py C/], ["node", "node n.mjs", /native C[\s\S]*back C/]);
+say("again, with the folders above shut", await round("again"));
+for (const d of shut) sh(`"${lab}" label "${d}" S:(ML;;NW;;;ME)`);
 process.exit();
