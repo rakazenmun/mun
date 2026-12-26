@@ -100,7 +100,8 @@ export async function finish(q) {
   const { verifier, nonce, old, redirect, done } = w;
   try {
     if (q.get("error")) throw new Error(q.get("error_description") || "ChatGPT sign-in was cancelled.");
-    const clientId = q.get("client_id") || old?.clientId;
+    const clientId = old?.clientId || q.get("client_id");
+    if (q.get("client_id") && q.get("client_id") !== clientId) throw new Error("ChatGPT's sign-in reply didn't check out, so mun didn't keep it.");
     const conf = await discover();
     const t = await post(conf.token_endpoint || `${auth}/api/accounts/oauth/token`, { grant_type: "authorization_code", client_id: clientId, code: q.get("code"), code_verifier: verifier, redirect_uri: redirect, resource });
     const claims = await check(t.id_token, clientId, nonce);
