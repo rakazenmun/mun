@@ -1,18 +1,19 @@
 import * as store from "./store.js";
 import { send, clean } from "./bus.js";
 import { runs } from "./checks.js";
+import { roots, inRepo } from "./roots.js";
 
 const pending = new Map();
 
 const reads = ["list", "read"];
 
-const own = (agent, target) => store.under(store.home, agent.folder) && store.within(agent.folder, target);
+const own = (agent, target) => roots(agent).some((r) => store.under(store.home, r.folder) && store.within(r.folder, target));
 
 function covered(agent, rule, kind, target, act) {
   if (rule.kind !== kind) return false;
   if (kind === "path" && store.under(store.home, target) && !own(agent, target)) return false;
   if (kind === "path") return (rule.act ? rule.act === act : reads.includes(act)) && store.within(rule.target, target);
-  if (kind === "command" && act && rule.act !== act) return false;
+  if (kind === "command" && ((act && rule.act !== act) || (rule.repo || "") !== (agent.extra || ""))) return false;
   return rule.target === target && !stale(agent, rule);
 }
 
@@ -22,11 +23,13 @@ export function allowed(agent, kind, target, act) {
   return store.rulesFor(agent.as || agent.id).some((r) => covered(agent, r, kind, target, act));
 }
 
-export function ask(agent, { kind, target, act, reason, detail, test, git, rule, guide }) {
-  const again = kind === "command" && !rule && store.rulesFor(agent.as || agent.id).some((r) => r.kind === kind && r.target === target && r.act === act && stale(agent, r));
-  const req = { id: store.newId(), agentId: agent.id, ...(agent.race && { race: agent.race }), ...(test && { test }), ...(git && { git }), ...(rule && { rule }), ...(guide && { guide }), ...(again && { again }), agent: agent.name, kind, target, act, reason: reason || "", detail: detail || "", at: Date.now() };
+export function ask(agent, { kind, target, act, repo, reason, detail, test, git, rule, guide }) {
+  if (repo) agent = inRepo(agent, repo);
+  repo = kind === "command" && agent.spot;
+  const again = kind === "command" && !rule && store.rulesFor(agent.as || agent.id).some((r) => r.kind === kind && r.target === target && r.act === act && (r.repo || "") === (agent.extra || "") && stale(agent, r));
+  const req = { id: store.newId(), agentId: agent.id, ...(agent.race && { race: agent.race }), ...(repo && { repo }), ...(test && { test }), ...(git && { git }), ...(rule && { rule }), ...(guide && { guide }), ...(again && { again }), agent: agent.name, kind, target, act, reason: reason || "", detail: detail || "", at: Date.now() };
   return new Promise((resolve) => {
-    pending.set(req.id, { req, resolve, keep: agent.as || agent.id, runs: kind === "command" ? runs(agent.folder, target) : undefined });
+    pending.set(req.id, { req, resolve, keep: agent.as || agent.id, extra: repo && agent.extra, runs: kind === "command" ? runs(agent.folder, target) : undefined });
     send({ op: "request", request: req });
   });
 }
@@ -37,7 +40,7 @@ export function answer(id, choice, note) {
   if (choice === "always" && item.req.rule) return false;
   pending.delete(id);
   const { req, resolve } = item;
-  if (choice === "always") store.addRule(item.keep, { kind: req.kind, target: req.target, ...(req.act && { act: req.act }), runs: item.runs, at: Date.now() });
+  if (choice === "always") store.addRule(item.keep, { kind: req.kind, target: req.target, ...(req.act && { act: req.act }), ...(item.extra && { repo: item.extra }), runs: item.runs, at: Date.now() });
   const why = choice === "deny" ? clean(note).replace(/\s+/g, " ").trim().slice(0, 500) : "";
   send({ op: "answered", id, choice, ...(why && { why }) });
   resolve({ choice, why, ...(item.dropped && { dropped: true }) });

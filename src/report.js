@@ -9,6 +9,7 @@ import { cleaner } from "./share.js";
 import { plain } from "./hide.js";
 import { cleanWith, lines } from "./log.js";
 import { names } from "./errors.js";
+import { roots } from "./roots.js";
 import { machine, most, recent } from "./machine.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -46,7 +47,7 @@ const short = (s) => (s.length > 4000 ? s.slice(0, 4000).replace(/\S*$/, "…") 
 
 export function clean(text) {
   let s = short(String(text ?? "")).replaceAll("[path hidden]", "\u2060path\u2060");
-  for (const f of store.listAgents().map((a) => a.folder).sort((a, b) => b.length - a.length)) for (const p of [f, f.replaceAll("\\", "/")]) if (!store.within(store.home, f)) s = s.replaceAll(p, "[folder]");
+  for (const f of store.listAgents().flatMap((a) => roots(a).map((r) => r.folder)).sort((a, b) => b.length - a.length)) for (const p of [f, f.replaceAll("\\", "/")]) if (!store.within(store.home, f)) s = s.replaceAll(p, "[folder]");
   for (const p of [store.home, real(store.home)]) for (const q of [p, p.replaceAll("\\", "/")]) s = s.replaceAll(q, KEEP);
   s = cleaner([]).hide(s.replaceAll("~/.mun", KEEP));
   s = s.replace(/\b[a-z][a-z+]{1,9}:\/\/[^\s"'`<>)\]]+/gi, (u) => (known.test(host(u)) ? `https://${host(u)}` : "[address hidden]"));

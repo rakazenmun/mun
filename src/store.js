@@ -369,11 +369,12 @@ export function rulesFor(id) {
   return state.rules[id] || [];
 }
 
-const meant = (id, rule) => (rule.kind === "command" ? runs(getAgentData(id)?.folder || home, rule.target) : undefined);
+const folderOf = (a, name) => (name ? a?.more?.find((m) => m.name === name) : a)?.folder;
+const meant = (id, rule) => (rule.kind === "command" ? runs(folderOf(getAgentData(id), rule.repo) || home, rule.target) : undefined);
 
 export function addRule(id, rule) {
   const list = (state.rules[id] ||= []);
-  const old = !rule.by && list.find((r) => ["kind", "target", "act"].every((k) => r[k] === rule[k]));
+  const old = !rule.by && list.find((r) => ["kind", "target", "act", "repo"].every((k) => r[k] === rule[k]));
   if (!old) list.push(rule);
   (old || rule).runs = rule.runs ?? meant(id, rule);
   save("rules.json", state.rules);

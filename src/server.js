@@ -42,7 +42,8 @@ import { pull } from "./pull.js";
 import { bus, clean, send } from "./bus.js";
 import { explain, disk } from "./errors.js";
 import * as chatgpt from "./chatgpt.js";
-import { tree, sweep } from "./tools.js";
+import { trees, sweep } from "./tools.js";
+import { roots } from "./roots.js";
 import { provider, providers, extraNames, chats, best } from "./providers/index.js";
 import { picks, setCap } from "./providers/ollama.js";
 import { address } from "./providers/chat.js";
@@ -331,18 +332,23 @@ export function start({ port = 4747, quiet = false } = {}) {
       return agents.create({ keyId, name, model, role: "A general helper. Works in its own folder and asks before going outside it." });
     }],
     ["POST", /^\/api\/agents$/, async (b) => {
-      const a = agents.create(b);
-      if (!b.repo?.trim()) return a;
-      return agents.useGit(a.id, b.repo).catch((err) => {
+      let a = agents.create(b);
+      try {
+        if (b.repo?.trim()) a = await agents.useGit(a.id, b.repo);
+        for (const f of Array.isArray(b.more) ? b.more : []) if (String(f).trim()) a = await agents.addFolder(a.id, f);
+        return a;
+      } catch (err) {
         agents.remove(a.id);
         throw err;
-      });
+      }
     }],
-    ["GET", /^\/api\/agents\/(\w+)\/git$/, (b, id) => follow.info(id)],
-    ["POST", /^\/api\/agents\/(\w+)\/git\/merge$/, (b, id) => agents.merge(id)],
-    ["POST", /^\/api\/agents\/(\w+)\/pr$/, (b, id) => agents.lookPr(id, b.into)],
+    ["POST", /^\/api\/agents\/(\w+)\/folders$/, (b, id) => agents.addFolder(id, b.folder)],
+    ["DELETE", /^\/api\/agents\/(\w+)\/folders\/([\w.-]+)$/, (b, id, name) => agents.dropFolder(id, name)],
+    ["GET", /^\/api\/agents\/(\w+)\/git(?:\/([\w.-]+))?$/, (b, id, repo) => follow.info(id, repo)],
+    ["POST", /^\/api\/agents\/(\w+)\/git\/merge$/, (b, id) => agents.merge(id, b.spot)],
+    ["POST", /^\/api\/agents\/(\w+)\/pr$/, (b, id) => agents.lookPr(id, b.into, b.spot)],
     ["GET", /^\/api\/agents\/(\w+)\/pr\/(\w+)\/(\d+)$/, async (b, id, look, n) => branch.shown(id, await pr.lines(id, look, Number(n)))],
-    ["GET", /^\/api\/agents\/(\w+)\/branch$/, (b, id) => branch.look(id)],
+    ["GET", /^\/api\/agents\/(\w+)\/branch(?:\/([\w.-]+))?$/, (b, id, repo) => branch.look(id, repo)],
     ["GET", /^\/api\/agents\/(\w+)\/branch\/(\w+)\/(\d+)$/, async (b, id, look, n) => branch.shown(id, await branch.lines(id, look, Number(n)))],
     ["GET", /^\/api\/agents\/(\w+)\/comments$/, (b, id) => ({ comments: comments.view(id) })],
     ["POST", /^\/api\/agents\/(\w+)\/comments$/, (b, id) => comments.add(id, b)],
@@ -352,10 +358,10 @@ export function start({ port = 4747, quiet = false } = {}) {
     ["GET", /^\/api\/agents\/(\w+)\/pr\/(\w+)\/files$/, (b, id, look) => pr.files(id, look)],
     ["GET", /^\/api\/agents\/(\w+)\/pr\/(\w+)\/(past|older)\/(\d+)$/, (b, id, look, kind, n) => pr.older(id, look, kind, Number(n))],
     ["POST", /^\/api\/agents\/(\w+)\/pr\/send$/, (b, id) => follow.send(id, b)],
-    ["POST", /^\/api\/agents\/(\w+)\/pr\/check$/, (b, id) => follow.check(id, b.all === true)],
+    ["POST", /^\/api\/agents\/(\w+)\/pr\/check$/, (b, id) => follow.check(id, b.all === true, b.spot)],
     ["POST", /^\/api\/agents\/(\w+)\/pr\/read$/, (b, id) => follow.read(id, b)],
     ["POST", /^\/api\/agents\/(\w+)\/pr\/fix$/, (b, id) => follow.fix(id, b)],
-    ["POST", /^\/api\/agents\/(\w+)\/pr\/coming$/, (b, id) => agents.comingPr(id)],
+    ["POST", /^\/api\/agents\/(\w+)\/pr\/coming$/, (b, id) => agents.comingPr(id, b.spot)],
     ["POST", /^\/api\/agents\/(\w+)\/pr\/take$/, (b, id) => agents.takePr(id, b)],
     ["POST", /^\/api\/term\/command$/, () => ({ command: install.add() })],
     ["DELETE", /^\/api\/term\/command$/, () => ({ command: install.remove() })],
@@ -377,12 +383,12 @@ export function start({ port = 4747, quiet = false } = {}) {
     ["GET", /^\/api\/agents\/(\w+)$/, (b, id) => {
       const r = agents.get(id);
       if (!r) throw new Error("No such agent.");
-      return { agent: agents.summary(r), events: r.events, files: tree(r.data.folder), rules: store.rulesFor(id), spend: r.spend, notes: agents.notes(r), guide: guide.forAgent(r.data, r.told), command: goal.hint(id), schedules: schedule.forAgent(id), triggers: trigger.forAgent(id) };
+      return { agent: agents.summary(r), events: r.events, files: trees(r.data), rules: store.rulesFor(id), spend: r.spend, notes: agents.notes(r), guide: guide.forAgent(r.data, r.told), command: goal.hint(id), ...(r.data.more && { commands: Object.fromEntries(roots(r.data).map((f) => [f.name, goal.hint(id, f.name)])) }), schedules: schedule.forAgent(id), triggers: trigger.forAgent(id) };
     }],
     ["GET", /^\/api\/agents\/(\w+)\/files$/, (b, id) => {
       const r = agents.get(id);
       if (!r) throw new Error("No such agent.");
-      return { files: tree(r.data.folder), rules: store.rulesFor(id) };
+      return { files: trees(r.data), rules: store.rulesFor(id) };
     }],
     ["GET", /^\/api\/agents\/(\w+)\/calls$/, (b, id) => {
       if (!agents.get(id)) throw new Error("No such agent.");
@@ -400,6 +406,10 @@ export function start({ port = 4747, quiet = false } = {}) {
     ["GET", /^\/api\/agents\/(\w+)\/changes$/, (b, id) => {
       if (!agents.get(id)) throw new Error("No such agent.");
       return { changes: undo.list(id) };
+    }],
+    ["GET", /^\/api\/agents\/(\w+)\/job$/, (b, id) => {
+      if (!agents.get(id)) throw new Error("No such agent.");
+      return { job: agents.lastJob(id) };
     }],
     ["POST", /^\/api\/agents\/(\w+)\/undo$/, async (b, id) => {
       const r = agents.get(id);

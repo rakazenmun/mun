@@ -4,6 +4,7 @@ import { Worker } from "node:worker_threads";
 import { resolve, grab, real, folded } from "./tools.js";
 import { clean } from "./bus.js";
 import { line, named } from "./trigger.js";
+import { showOf } from "./roots.js";
 
 const LIMIT = Number(process.env.MUN_CHECK_LIMIT) || 2000;
 const REST = 60000;
@@ -243,11 +244,11 @@ export async function tell(agent, edits, results, shut) {
   const files = new Map();
   for (const e of edits) files.set(e.full, { ...e, was: files.has(e.full) ? files.get(e.full).was : e.was });
   for (const e of files.values()) {
-    const file = e.show.split(path.sep).join("/");
+    const file = (e.rel || e.show).split(path.sep).join("/");
     if (e.was === undefined || e.was === e.now || slow.has(e.full) || !kinds.test(file)) continue;
     const id = `${agent.id} ${e.full}`;
     const mine = broken.get(id);
-    const got = await send({ full: e.full, file, was: e.was, now: e.now, good: mine?.good, mine: !!mine }, place(agent.folder, shut));
+    const got = await send({ full: e.full, file, was: e.was, now: e.now, good: mine?.good, mine: !!mine }, place(e.repo?.name ? e.repo.folder : agent.folder, e.repo?.name && shut ? (p) => shut(showOf(e.repo, p)) : shut));
     if (!got) continue;
     if (!got.list.length) {
       if (got.state === "ok") broken.delete(id);
@@ -261,7 +262,7 @@ export async function tell(agent, edits, results, shut) {
     if (broken.size > 200) broken.delete(broken.keys().next().value);
     if (now.times > AGAIN) continue;
     const n = `${got.all} error${got.all === 1 ? "" : "s"}`;
-    const text = `\n${named(file)} ${now.times > 1 ? "still has" : "has"} ${n}${now.times > 1 ? "" : " now"}${got.all > got.list.length ? `, and these are the first ${got.list.length}` : ""}:\n${got.list.map(said).join("\n")}`;
+    const text = `\n${named(e.show.split(path.sep).join("/"))} ${now.times > 1 ? "still has" : "has"} ${n}${now.times > 1 ? "" : " now"}${got.all > got.list.length ? `, and these are the first ${got.list.length}` : ""}:\n${got.list.map(said).join("\n")}`;
     results.find((x) => x.id === e.id).output += text;
     e.tool.output += clean(text);
     e.tool.note += ` · ${n}`;

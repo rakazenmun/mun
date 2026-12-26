@@ -72,7 +72,7 @@ export function start({ question, a, b, sideA, sideB, rounds, project }) {
   if (a === b) throw new Error("Pick two different agents.");
   if (![ra, rb].every((r) => store.inProject(r.data, project))) throw new Error("Both agents need to be in this project.");
   if (live(project)) throw new Error("A debate is already running here.");
-  const side = (r, s, fallback) => ({ id: r.data.id, name: r.data.name, side: String(s || "").trim().slice(0, 200) || fallback, folder: r.data.folder });
+  const side = (r, s, fallback) => ({ id: r.data.id, name: r.data.name, side: String(s || "").trim().slice(0, 200) || fallback, folder: r.data.folder, ...(r.data.more?.length && { git: r.data.git, more: r.data.more.map(({ name, folder }) => ({ name, folder })) }) });
   const d = {
     id: store.newId(),
     project,

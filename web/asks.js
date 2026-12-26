@@ -13,8 +13,9 @@ export const unhide = (r) => ({ ...r, target: seen(r.target), detail: seen(r.det
 
 export function askLine(r) {
   if (r.kind === "web") return `wants to reach ${r.target}`;
-  if (r.test) return "has a copy ready to test";
-  if (r.kind === "command") return r.act ? "wants to run a command on this computer" : "wants to run a command";
+  const at = r.repo ? ` in ${r.repo}` : "";
+  if (r.test) return r.repo ? `has a copy of ${r.repo} ready to test` : "has a copy ready to test";
+  if (r.kind === "command") return `wants to run a command${at}${r.act ? " on this computer" : ""}`;
   if (r.kind === "plan") return "has a plan for you to check";
   if (r.kind === "guide") return `wants to follow ${r.target}`;
   if (["mcp", "plugin"].includes(r.kind)) return `wants to use ${r.target}`;
@@ -35,7 +36,7 @@ export const guideNotes = ({ guide: g }) => [
 
 export function freeLine(r) {
   if (r.kind === "web") return ["Read from and send data to", r.target];
-  if (r.kind === "command") return ["Run this on your computer", r.target];
+  if (r.kind === "command") return [`Run this ${r.repo ? `in ${r.repo} ` : ""}on your computer`, r.target];
   if (r.kind === "open") return ["Open links in your browser to", r.target];
   if (r.kind === "helper") return ["Make more agents", ""];
   if (["mcp", "plugin"].includes(r.kind)) return ["Use the tool", r.target];

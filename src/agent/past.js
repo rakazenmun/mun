@@ -1,7 +1,9 @@
 import path from "node:path";
 import * as asks from "../asks.js";
 import { past, lines } from "./disk.js";
+import * as undo from "../undo.js";
 import { runners } from "./runners.js";
+import { roots, rootOf } from "../roots.js";
 
 export function calls(id) {
   return runners.get(id).calls;
@@ -18,6 +20,18 @@ export function runs(id) {
     prev = e;
   }
   return out.slice(-30).map((events) => ({ start: events[0].at, end: events.at(-1).end || events.at(-1).at, events }));
+}
+
+// what one undo takes back
+export function lastJob(id) {
+  const r = runners.get(id);
+  const left = undo.list(id).filter((c) => !c.undone);
+  const start = past(r).findLast((e) => e.type === "msg" && e.dir === "in" && e.from === "user" && left.some((c) => c.at >= e.at));
+  if (!start) return null;
+  const todo = left.filter((c) => c.at >= start.at);
+  const names = todo.flatMap((c) => c.files.map((f) => rootOf(r.data, f.path)?.name ?? "other folders"));
+  const order = [...roots(r.data).map((x) => x.name), "other folders"];
+  return { change: todo[0].id, count: todo.length, repos: order.filter((n) => names.includes(n)), text: start.text.trim().split("\n")[0].slice(0, 80) };
 }
 
 export function withAsks(id, list) {

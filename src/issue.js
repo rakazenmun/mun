@@ -6,6 +6,7 @@ import * as goal from "./goal.js";
 import { hub, signed, remotes } from "./pr.js";
 import { quoteIssue, talkText, line } from "./trigger.js";
 import { parse } from "./link.js";
+import { roots } from "./roots.js";
 
 export { parse };
 
@@ -46,7 +47,7 @@ async function read(at) {
 }
 
 async function guess(repo) {
-  for (const { git: g } of agents.all().filter((a) => a.git).reverse()) {
+  for (const { git: g } of agents.all().reverse().flatMap(roots).filter((r) => r.git)) {
     if (fs.existsSync(g.repo) && ((g.issue && same(g.issue.repo, repo)) || (await remotes(g.repo)).some((r) => same(r, repo)))) return g.repo;
   }
   return "";

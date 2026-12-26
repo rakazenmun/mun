@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import { home, listAgents, under, within, write } from "./store.js";
 import { send } from "./bus.js";
 import { ignores, junkIn } from "./copies.js";
+import { eachRepo } from "./roots.js";
 
 const run = promisify(execFile);
 
@@ -130,7 +131,7 @@ export async function commit(agent, message) {
 }
 
 export async function undone(files) {
-  for (const a of listAgents()) if (a.git && files.some((f) => within(a.folder, f.path)) && (await commit(a, "undo").catch(() => false))) send({ op: "git", agentId: a.id });
+  for (const a of listAgents().flatMap(eachRepo)) if (a.git && files.some((f) => within(a.folder, f.path)) && (await commit(a, "undo").catch(() => false))) send({ op: "git", agentId: a.id });
 }
 
 export async function loose(agent) {

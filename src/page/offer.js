@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { folded, real } from "../tools.js";
 import { ready } from "./view.js";
+import { roots } from "../roots.js";
 
 const made = /\.(html?|jsx|tsx|vue|svelte|astro)$/i;
 const said = /\b(web ?(page|site|app)s?|landing page|front-?end|html|css|react|vue|svelte|next\.?js|vite|tailwind|localhost)\b/i;
@@ -30,7 +31,7 @@ export function forPages(r) {
   const s = seen.get(r) || { at: 0 };
   seen.set(r, s);
   if (s.on || !ready()) return !!s.on;
-  if (!s.at) s.on = hasPages(r.data.folder);
+  if (!s.at) s.on = roots(r.data).some((x) => hasPages(x.folder));
   s.on ||= r.events.some((e) => e.n > s.at && hints(e));
   s.at = r.seq || 1;
   return s.on;

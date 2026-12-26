@@ -1,10 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { agentDir, newId, read, mine } from "./store.js";
+import { agentDir, newId, read, mine, within } from "./store.js";
 import { send } from "./bus.js";
 import { diff } from "./diff.js";
 import { into } from "./into.js";
+import { roots, showOf } from "./roots.js";
 
 export const KEEP = 200;
 export const BIG = 10e6;
@@ -141,8 +142,11 @@ function scan(folder) {
 }
 
 export function watch(agent) {
-  const folder = agent.folder;
-  const first = scan(folder);
+  const all = roots(agent);
+  const lists = () => all.map((r) => scan(r.folder));
+  const over = (l) => l.some((x) => x.length >= MANY);
+  const old = lists();
+  const first = old.flat();
   const stats = new Map(first.map((f) => [f, peek(f)]));
   const before = new Map();
   let size = 0;
@@ -153,19 +157,19 @@ export function watch(agent) {
   }
   return (label) => {
     const files = [];
-    const now = scan(folder);
-    for (const f of new Set([...first, ...now])) {
+    const now = lists();
+    for (const [f, r] of new Map(all.flatMap((r, i) => [...old[i], ...now[i]].map((f) => [f, r])))) {
       const was = before.get(f) ?? null;
-      const old = stats.get(f);
+      const had = stats.get(f);
       const stat = peek(f);
-      if (was === "big" && same(old || {}, stat || {})) continue;
+      if (was === "big" && same(had || {}, stat || {})) continue;
       let is = look(f);
       if (was !== is && is && is.length === 64) is = look(f, agent.id);
-      const mode = turned(old, stat) ? { mode: old.mode, now: stat.mode } : modeOf(old, is);
+      const mode = turned(had, stat) ? { mode: had.mode, now: stat.mode } : modeOf(had, is);
       const shut = is === "big" && was && was !== "big" && (!stat || (stat.isFile() && stat.size <= BIG));
-      if (was !== is || turned(old, stat)) files.push({ path: f, show: path.relative(folder, f), before: was, after: shut ? "shut" : is, ...mode });
+      if (was !== is || turned(had, stat)) files.push({ path: f, show: showOf(r, path.relative(r.folder, f)), before: was, after: shut ? "shut" : is, ...mode });
     }
-    add(agent.id, { tool: "run_command", label, files, over: first.length >= MANY || now.length >= MANY }, before.values());
+    add(agent.id, { tool: "run_command", label, files, over: over(old) || over(now) }, before.values());
   };
 }
 
@@ -336,6 +340,12 @@ export function land(id, race, label, items) {
   save(id, all);
   send({ op: "changes", agentId: id });
   return mine;
+}
+
+export function forget(id, folder) {
+  const all = list(id).map((c) => ({ ...c, files: c.files.filter((f) => !within(folder, f.path)) }));
+  save(id, all.filter((c) => c.files.length));
+  send({ op: "changes", agentId: id });
 }
 
 export function revert(id, changeId) {

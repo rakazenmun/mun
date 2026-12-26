@@ -1,7 +1,7 @@
 export { get, crew, summary, all, addEvent, updateEvent, log, wake } from "./agent/runners.js";
 export { projectSpent, unblock } from "./agent/spend.js";
 export { boot } from "./agent/start.js";
-export { calls, runs, withAsks, readLog, exportChat } from "./agent/past.js";
+export { calls, runs, withAsks, lastJob, readLog, exportChat } from "./agent/past.js";
 export { warn } from "./agent/router.js";
 export { onPost, tell, nudge, post } from "./agent/chat.js";
 export { addTask, changeTask, dropTask } from "./agent/tasks.js";
@@ -11,5 +11,5 @@ export { shorten, pays, tidy, lighten } from "./agent/trim.js";
 export { compact } from "./agent/compact.js";
 export { control, pause, resume } from "./agent/pause.js";
 export { stop, create, racer, edit, remove, fresh, clear, dropProject, every } from "./agent/edit.js";
-export { useGit, gitInfo, merge, lookPr, sendPr, keepPr, comingPr, takePr } from "./agent/branch.js";
+export { useGit, addFolder, dropFolder, gitInfo, merge, lookPr, sendPr, keepPr, comingPr, takePr } from "./agent/branch.js";
 export { retry, rewind } from "./agent/run.js";

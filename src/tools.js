@@ -14,6 +14,7 @@ import { swept } from "./git.js";
 import { cacheOf, caches, rust } from "./caches.js";
 import { whole, bytes as all } from "./providers/most.js";
 import { into, far, items as itemsIn } from "./into.js";
+import { roots, inRepo, showOf, join } from "./roots.js";
 import { viewPage } from "./page/tool.js";
 import { view, asksFor } from "./page/view.js";
 
@@ -178,12 +179,42 @@ export function resolve(folder, p = ".") {
   return { full, inside, git, show: inside ? path.relative(base, full) || "." : full };
 }
 
-function linkAt(folder, p) {
-  const raw = String(p).trim();
-  const up = resolve(folder, path.dirname(raw));
-  const full = path.join(up.full, path.basename(raw));
-  if (!fs.lstatSync(full, { throwIfNoEntry: false })?.isSymbolicLink()) return resolve(folder, p);
-  return { ...up, full, link: true, git: up.git || (up.inside && gitty(path.basename(raw))), show: up.inside ? path.relative(real(folder), full) : full };
+// several repos
+function aim(a, p) {
+  const all = roots(a);
+  const raw = String(p ?? ".").trim();
+  const at = all.length > 1 && all.find((r) => raw.toLowerCase().startsWith(`${r.name.toLowerCase()}:`));
+  const rest = at && raw.slice(at.name.length + 1).trim().replace(/^[\\/]+/, "");
+  const from = at || all.find((r) => r.name === a.spot) || all[0];
+  const slip = all.length > 1 && meant(all, from, at ? rest : raw, !!at);
+  if (slip) return slip;
+  if (at) return { at, pre: `${at.name}:`, rest: `./${rest}` };
+  return { at: from, pre: "", rest: raw };
+}
+
+// small models write server/src or shop:server for server:src
+function meant(all, from, p, alone) {
+  const [, lead, , rest = ""] = p.match(/^(?:\.?[\\/])?([\w.-]+)([\\/]+(.*))?$/) || [];
+  const at = lead && !(alone && rest) && all.find((r) => r !== from && r.name.toLowerCase() === lead.toLowerCase());
+  if (at && !fs.existsSync(path.join(from.folder, lead))) return { at, pre: `${at.name}:`, rest: `./${rest}` };
+}
+
+export function seek(a, p) {
+  const { at, rest } = aim(a, p);
+  const first = resolve(at.folder, rest);
+  const root = first.inside ? at : roots(a).find((r) => r !== at && resolve(r.folder, first.full).inside);
+  if (!root) return { ...first, root: at };
+  const spot = root === at ? first : resolve(root.folder, first.full);
+  return { ...spot, root, rel: spot.show, show: showOf(root, spot.show) };
+}
+
+function linkAt(a, p) {
+  const { pre, rest } = aim(a, p);
+  const up = seek(a, pre + path.dirname(rest));
+  const full = path.join(up.full, path.basename(rest));
+  if (!fs.lstatSync(full, { throwIfNoEntry: false })?.isSymbolicLink()) return seek(a, p);
+  const rel = up.inside && path.relative(real(up.root.folder), full);
+  return { ...up, full, link: true, git: up.git || (up.inside && gitty(path.basename(rest))), rel, show: up.inside ? showOf(up.root, rel) : full };
 }
 
 const { O_RDONLY, O_WRONLY, O_CREAT, O_TRUNC, O_NOFOLLOW = 0, O_NONBLOCK = 0 } = fs.constants;
@@ -267,11 +298,11 @@ export function sent(list) {
   return (Array.isArray(list) ? list : [list]).map((p) => String(p ?? "").trim()).filter(Boolean);
 }
 
-export function pack(folder, list) {
+export function pack(agent, list) {
   const paths = sent(list);
   if (paths.length > 10) throw new Error("send_message can carry up to 10 files. Send the rest in another message.");
   return paths.map((p) => {
-    const spot = resolve(folder, p);
+    const spot = seek(agent, p);
     if (!spot.inside) throw new Error(`${p} is outside your folder. You can only send files from your own folder, so copy it in first.`);
     if (!fs.lstatSync(spot.full, { throwIfNoEntry: false })) throw new Error(`There is no ${spot.show} in your folder.`);
     const data = grab(spot);
@@ -296,8 +327,8 @@ export const folded = (name) => heavy.has(name) || built.has(name) || gitty(name
 
 const WIDE = 1000;
 
-function walk(dir, base, depth, out, fold, ours = mine(dir)) {
-  if (out.length > 400) return (out.cut ??= base);
+function walk(dir, base, depth, out, fold, ours = mine(dir), most = 400) {
+  if (out.length > most) return (out.cut ??= base);
   let items;
   try {
     items = itemsIn(dir);
@@ -310,7 +341,7 @@ function walk(dir, base, depth, out, fold, ours = mine(dir)) {
     const rel = base ? `${base}/${it.name}` : it.name;
     const shut = fold && it.isDirectory() && built.has(it.name);
     out.push(it.isDirectory() ? rel + (shut ? "/ (folded)" : "/") : rel);
-    if (it.isDirectory() && depth > 0 && !shut) walk(path.join(dir, it.name), rel, depth - 1, out, fold, ours);
+    if (it.isDirectory() && depth > 0 && !shut) walk(path.join(dir, it.name), rel, depth - 1, out, fold, ours, most);
   }
   if (more > 0) out.push(`${base ? `${base}/` : ""}(${more.toLocaleString("en-US")} more)`);
 }
@@ -320,6 +351,8 @@ export function tree(folder) {
   walk(real(folder), "", 4, out);
   return out;
 }
+
+export const trees = (a) => (roots(a).length < 2 ? tree(a.folder) : roots(a).flatMap((r) => [`${r.name}:/`, ...tree(r.folder).map((f) => `${r.name}:/${f}`)]));
 
 // a fix to one line read a 50,000 character file whole and it rode along on every later call
 const WHOLE = 24000;
@@ -447,9 +480,9 @@ function finder(query) {
   return [(line) => line.indexOf(low), loose];
 }
 
-async function search(spot, query, { signal, shut }) {
+async function search(spots, query, { signal, shut }) {
   const mine = real(home);
-  const inner = under(mine, spot.full);
+  let inner;
   const files = [];
   let kept = false;
   const add = (dir, rel) => {
@@ -459,7 +492,7 @@ async function search(spot, query, { signal, shut }) {
     } catch {}
     for (const it of items.sort((a, b) => a.name.localeCompare(b.name))) {
       const full = path.join(dir, it.name);
-      const show = rel ? `${rel}/${it.name}` : it.name;
+      const show = join(rel, it.name);
       if (shut?.(show)) {
         kept = true;
         continue;
@@ -468,11 +501,15 @@ async function search(spot, query, { signal, shut }) {
       else if (it.isFile() && !noise.test(it.name)) files.push({ full, show });
     }
   };
-  still(spot);
-  const base = spot.show === "." ? "" : spot.show.split(path.sep).join("/");
-  const one = !fs.statSync(spot.full).isDirectory();
-  if (!one) add(spot.full, base);
-  else files.push({ full: spot.full, show: base });
+  let one = false;
+  for (const spot of spots) {
+    still(spot);
+    inner = under(mine, spot.full);
+    const base = spot.show === "." ? "" : spot.show.split(path.sep).join("/");
+    one = !fs.statSync(spot.full).isDirectory();
+    if (!one) add(spot.full, base);
+    else files.push({ full: spot.full, show: base });
+  }
   const tests = finder(query);
   const hits = tests.map(() => []);
   const end = Date.now() + 20000;
@@ -631,7 +668,7 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id) {
 export function asks(agent, name, input) {
   if (name === "run_command") return !box.on() || (agent.full && input.where !== "box");
   if (["write_file", "edit_file", "delete_file"].includes(name)) {
-    const spot = (name === "delete_file" ? linkAt : resolve)(agent.folder, input.path);
+    const spot = (name === "delete_file" ? linkAt : seek)(agent, input.path);
     return !spot.inside || spot.git;
   }
   if (name === "view_page") return asksFor(agent, input.page);
@@ -753,10 +790,23 @@ export async function runTool(agent, name, input, ctx) {
   if (!needed[name]) throw new Error(`There is no tool called ${name}.`);
   if (!input || typeof input !== "object") throw new Error("The tool input was not valid JSON.");
   for (const k of needed[name]) if (typeof input[k] !== "string") throw new Error(`${name} needs '${k}' as text.`);
-  const folder = agent.folder;
+  const repos = roots(agent);
+  const every = repos.length > 1 && !String(input.path || "").trim();
+  // a command in a box can reach every folder of its agent
+  const sweepAll = () => repos.map((r) => swept(r.folder)).find(Boolean) || "";
+
+  if (name === "list_files" && every) {
+    const lists = repos.map((r) => {
+      const out = [];
+      walk(real(r.folder), "", 3, out, !ctx.local, undefined, Math.round(400 / repos.length));
+      if (out.cut) out.push(`(${r.name}:${out.cut}/ and more aren't listed here. Give a path to list one folder.)`);
+      return `${r.name}:\n${out.join("\n") || "(empty)"}`;
+    });
+    return { output: lists.join("\n\n"), label: repos.map((r) => r.name).join(", ") };
+  }
 
   if (name === "list_files") {
-    const spot = resolve(folder, input.path);
+    const spot = seek(agent, input.path);
     if (!kept(agent, spot)) await gate(ctx, spot, input.reason, "list", "list this folder");
     still(spot);
     const out = [];
@@ -766,7 +816,7 @@ export async function runTool(agent, name, input, ctx) {
   }
 
   if (name === "read_file") {
-    const spot = resolve(folder, input.path);
+    const spot = seek(agent, input.path);
     if (!kept(agent, spot)) await gate(ctx, spot, input.reason, "read", "read this file");
     const text = docs.isDoc(spot.full) ? await docs.text(spot.full, grab(spot)) : open(grab(spot)).text;
     return { output: ctx.local ? cut(text) : part(text, Number(input.from), Number(input.to)), label: spot.show };
@@ -775,14 +825,14 @@ export async function runTool(agent, name, input, ctx) {
   if (name === "search_files") {
     if (!input.query.trim()) throw new Error("search_files needs some text to look for.");
     if (input.query.length > 1000) throw new Error("Keep the query under 1,000 characters.");
-    const spot = resolve(folder, input.path);
-    if (!spot.inside) throw new Error("search_files only looks in your own folder. Use run_command to search anywhere else.");
-    const { all, text } = await search(spot, input.query.trim(), ctx);
-    return { output: text, label: input.query, note: `${all} line${all === 1 ? "" : "s"}` };
+    const spots = every ? repos.map((r) => seek(agent, `${r.name}:`)) : [seek(agent, input.path)];
+    if (!spots.every((s) => s.inside)) throw new Error("search_files only looks in your own folder. Use run_command to search anywhere else.");
+    const { all: n, text } = await search(spots, input.query.trim(), ctx);
+    return { output: text, label: input.query, note: `${n} line${n === 1 ? "" : "s"}` };
   }
 
   if (name === "write_file") {
-    const spot = resolve(folder, input.path);
+    const spot = seek(agent, input.path);
     await gate(ctx, spot, input.reason, "write", "write this file");
     const had = fs.existsSync(spot.full);
     if (had && fs.statSync(spot.full).isDirectory()) throw new Error("That path is a folder. Add the file's name to the end of it.");
@@ -792,11 +842,11 @@ export async function runTool(agent, name, input, ctx) {
     done();
     const n = input.content.split("\n").length - (input.content.endsWith("\n") ? 1 : 0);
     const lines = `${n} line${n === 1 ? "" : "s"}`;
-    return { output: `${had ? "Replaced" : "Created"} ${spot.show} (${lines}).`, label: spot.show, note: `${had ? "edit" : "new"} · ${lines}`, files: true, edit: { full: spot.full, show: spot.show, was, now: input.content } };
+    return { output: `${had ? "Replaced" : "Created"} ${spot.show} (${lines}).`, label: spot.show, note: `${had ? "edit" : "new"} · ${lines}`, files: true, edit: { full: spot.full, show: spot.show, rel: spot.rel, repo: spot.root, was, now: input.content } };
   }
 
   if (name === "edit_file") {
-    const spot = resolve(folder, input.path);
+    const spot = seek(agent, input.path);
     await gate(ctx, spot, input.reason, "write", "edit this file");
     const { text, back } = open(grab(spot));
     if (!back) throw new Error(`Some of ${spot.show} isn't text, and edit_file would break that part. Change it with a command instead.`);
@@ -812,12 +862,12 @@ export async function runTool(agent, name, input, ctx) {
     put(spot, next);
     done();
     const line = text.slice(0, text.indexOf(old)).split("\n").length;
-    return { output: `Changed ${hits > 1 ? `${hits} places in ${spot.show}` : `1 place in ${spot.show}, line ${line}`}.`, label: spot.show, note: `edit · ${hits > 1 ? `${hits} places` : "1 place"}`, files: true, edit: { full: spot.full, show: spot.show, was: text, now: after } };
+    return { output: `Changed ${hits > 1 ? `${hits} places in ${spot.show}` : `1 place in ${spot.show}, line ${line}`}.`, label: spot.show, note: `edit · ${hits > 1 ? `${hits} places` : "1 place"}`, files: true, edit: { full: spot.full, show: spot.show, rel: spot.rel, repo: spot.root, was: text, now: after } };
   }
 
   if (name === "delete_file") {
-    const spot = linkAt(folder, input.path);
-    if (spot.inside && spot.show === ".") throw new Error("You can't delete your own folder.");
+    const spot = linkAt(agent, input.path);
+    if (spot.inside && spot.rel === ".") throw new Error("You can't delete your own folder.");
     await gate(ctx, spot, input.reason, "delete", "delete this");
     still(spot);
     const done = track(agent, "delete_file", spot.show, spot.full, spot.show);
@@ -829,13 +879,15 @@ export async function runTool(agent, name, input, ctx) {
   if (name === "computer") {
     if (!box.on() || !agent.screen) throw new Error("This agent has no screen. The user can turn it on in the agent's settings once boxes are on.");
     const { image, waited } = await box.act(agent, input, ctx.signal);
-    swept(folder);
+    sweepAll();
     if (waited) return { output: `The user took control of your screen and has handed it back, so ${input.action === "screenshot" ? "here is" : "your action was skipped. Here is"} the screen now.`, label: "after the user", image };
     const what = input.action === "type" ? `type "${String(input.text || "").slice(0, 40)}"` : input.action === "key" ? `key ${input.text}` : ["screenshot", "wait"].includes(input.action) ? input.action : `${input.action.replace("_", " ")} ${Math.round(input.x || 0)},${Math.round(input.y || 0)}`;
     return { output: `Done: ${what}. The screenshot follows, scaled to 1024x640; give x and y on the 1280x800 screen.`, label: what, image };
   }
 
   if (name === "run_command") {
+    const at = inRepo(agent, input.repo);
+    const repo = at.spot;
     const boxed = box.on() && (!agent.full || input.where === "box");
     let early = false;
     if (boxed && !["ready", "building"].includes(box.info().status)) {
@@ -843,25 +895,25 @@ export async function runTool(agent, name, input, ctx) {
       else early = await Promise.race([box.ready().then(() => false, () => true), new Promise((r) => setTimeout(r, 4000, true))]);
     }
     if (early) {
-      const res = await ctx.ask({ kind: "command", act: box.EARLY, target: input.command, reason: input.reason, detail: "run this command on this computer while its box sets up" });
+      const res = await ctx.ask({ kind: "command", act: box.EARLY, target: input.command, repo, reason: input.reason, detail: "run this command on this computer while its box sets up" });
       if (res !== "allow") throw new Error("The user denied this command.");
       early = box.info().status !== "ready";
     }
     if (boxed && !early) {
       const done = watch(agent);
-      const said = await box.run(agent, input.command, { signal: ctx.signal });
-      const output = said + swept(folder);
-      done(input.command);
-      return { output: `[box]\n${output}`, label: input.command, note: output.split("\n")[0], files: true };
+      const said = await box.run(at, input.command, { signal: ctx.signal });
+      const output = said + sweepAll();
+      done(repo ? `${repo}: ${input.command}` : input.command);
+      return { output: `[box]\n${output}`, label: repo ? `${repo}: ${input.command}` : input.command, note: output.split("\n")[0], files: true };
     }
     if (!early) {
-      const res = await ctx.ask({ kind: "command", target: input.command, reason: input.reason, detail: "run this command" });
+      const res = await ctx.ask({ kind: "command", target: input.command, repo, reason: input.reason, detail: "run this command" });
       if (res !== "allow") throw new Error("The user denied this command.");
     }
     const done = watch(agent);
-    const output = await run(input.command, folder, ctx.signal, agent.full, agent.id);
-    done(input.command);
-    return { output: `[host${early ? ", the box is still setting up" : ""}]\n${output}`, label: input.command, note: output.split("\n")[0], files: true };
+    const output = await run(input.command, at.folder, ctx.signal, agent.full, agent.id);
+    done(repo ? `${repo}: ${input.command}` : input.command);
+    return { output: `[host${early ? ", the box is still setting up" : ""}]\n${output}`, label: repo ? `${repo}: ${input.command}` : input.command, note: output.split("\n")[0], files: true };
   }
 
   if (name === "open_url") {

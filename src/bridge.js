@@ -47,7 +47,7 @@ function askText(req) {
   if (r.guide) return `${r.agent} wants to follow ${r.target} in ${r.guide.at}.${guideNotes(r).map((l) => ` ${l}`).join("")}\n\n${r.detail}\n\nReply to this message with allow or deny.`;
   const what = {
     web: `wants to reach ${r.target}${r.detail ? `:\n${r.detail}` : ""}`,
-    command: r.test ? `has a copy ready to test:\n${r.target}${r.detail ? `\n\n${r.detail}` : ""}` : `wants to run a command${r.act ? " on this computer, because its box is still setting up" : ""}:\n${r.target}`,
+    command: r.test ? `has a copy${r.repo ? ` of ${r.repo}` : ""} ready to test:\n${r.target}${r.detail ? `\n\n${r.detail}` : ""}` : `wants to run a command${r.repo ? ` in ${r.repo}` : ""}${r.act ? " on this computer, because its box is still setting up" : ""}:\n${r.target}`,
     mcp: `wants to use ${r.target}:\n${r.detail}`,
     text: `wrote a ${r.target} call in its text:\n${r.detail}`,
     rule: `wants to ${r.detail}:\n${r.target}`,

@@ -8,6 +8,7 @@ import * as box from "../box.js";
 import * as git from "../git.js";
 import { clear as sweep } from "../copies.js";
 import { shut as closePage } from "../page/view.js";
+import { eachRepo, clash } from "../roots.js";
 import { sendAll, summary, runners, pid, members, wake, saveHistory, log, saveInbox, setStatus, spenders } from "./runners.js";
 import { unblock, blank, add, land } from "./spend.js";
 import { make, untold } from "./start.js";
@@ -66,6 +67,7 @@ export function edit(id, patch) {
   if (typeof patch.role === "string") clean.role = patch.role;
   if (patch.keyId && store.getKey(patch.keyId)) clean.keyId = patch.keyId;
   if (patch.folder?.trim()) clean.folder = store.place(patch.folder);
+  if (clean.folder && clean.folder !== r.data.folder && r.data.more) clash(r.data, clean.folder, true);
   if (typeof patch.full === "boolean") clean.full = patch.full;
   if (typeof patch.screen === "boolean") clean.screen = patch.screen;
   if (typeof patch.plan === "boolean") clean.plan = patch.plan;
@@ -100,7 +102,7 @@ function passOn(r) {
 export function remove(id) {
   const r = runners.get(id);
   stop(id);
-  if (r?.data.git) git.drop(r.data);
+  for (const a of r ? eachRepo(r.data) : []) if (a.git) git.drop(a);
   box.remove(id).catch(() => {});
   if (r && !r.data.race) passOn(r);
   closePage(id);

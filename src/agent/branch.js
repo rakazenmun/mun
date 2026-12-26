@@ -5,16 +5,26 @@ import * as pr from "../pr.js";
 import * as jobs from "../jobs.js";
 import { runners, sendAll, summary } from "./runners.js";
 import { stop } from "./edit.js";
+import { eachRepo, inRepo, setGit, wanted, clash, nameFor, roots } from "../roots.js";
+import * as undo from "../undo.js";
+import { shut as closePage } from "../page/view.js";
+import { closeFor } from "../providers/apps/session.js";
 
 export const saves = new Map([["write_file", "write"], ["edit_file", "edit"], ["delete_file", "delete"], ["run_command", "run:"]]);
 
+// the history of a repo doesn't need its own name
+const own = ({ spot }, message) => (spot ? message.replace(new RegExp(`^(\\S+ )${spot.replaceAll(".", "\\.")}: ?`), "$1") : message);
+
 export async function snap(r, message) {
-  if (await git.commit(r.data, message).catch(() => false)) send({ op: "git", agentId: r.data.id });
+  let news = false;
+  for (const a of eachRepo(r.data)) if (a.git && (await git.commit(a, own(a, message)).catch(() => false))) news = true;
+  if (news) send({ op: "git", agentId: r.data.id });
 }
 
 export async function useGit(id, repo, { base, issue } = {}) {
   const r = runners.get(id);
   if (r.data.git) throw new Error(`${r.data.name} already works on ${r.data.git.branch}.`);
+  if (r.data.more) clash(r.data, wanted(await git.find(repo)), true);
   stop(id);
   const g = await git.setup(r.data, repo, base);
   store.updateAgent(id, { folder: g.dir, git: { repo: g.repo, base: g.base, branch: g.branch, ...(issue && { issue }) } });
@@ -22,52 +32,108 @@ export async function useGit(id, repo, { base, issue } = {}) {
   return summary(r);
 }
 
-export function gitInfo(id) {
+// more folders
+const adding = new Set();
+
+export async function addFolder(id, folder) {
   const r = runners.get(id);
-  if (!r.data.git) throw new Error(`${r.data.name} doesn't use a git branch.`);
-  return git.info(r.data);
+  if (!r || r.data.race) throw new Error("No such agent.");
+  if (adding.has(id)) throw new Error("mun is still adding the last folder. Wait a moment.");
+  adding.add(id);
+  try {
+    const full = wanted(folder);
+    const repo = await git.find(full).catch(() => "");
+    const at = repo ? wanted(repo) : full;
+    clash(r.data, at);
+    const used = roots(r.data);
+    const name = nameFor(at, [nameFor(used[0].git?.repo || used[0].folder), ...used.map((x) => x.name)]);
+    stop(id);
+    const g = repo && (await git.setup({ ...r.data, id: `${name}-${id}` }, at));
+    if (runners.get(id) !== r) return g && git.drop({ ...r.data, folder: g.dir, git: g });
+    const more = { name, folder: g ? g.dir : at, ...(g && { git: { repo: g.repo, base: g.base, branch: g.branch } }) };
+    closeFor(id);
+    store.updateAgent(id, { more: [...(r.data.more || []), more] });
+    sendAll();
+    send({ op: "files", agentId: id });
+    return summary(r);
+  } finally {
+    adding.delete(id);
+  }
 }
 
-export function merge(id) {
+export function dropFolder(id, name) {
+  const r = runners.get(id);
+  const at = r?.data.more?.find((m) => m.name === name);
+  if (!at) throw new Error("That folder isn't there anymore.");
+  stop(id);
+  closePage(id);
+  closeFor(id);
+  if (at.git) {
+    git.drop(inRepo(r.data, name));
+    undo.forget(id, at.folder);
+  }
+  store.dropRules(id, (x) => x.repo === name);
+  r.told.dirs = r.told.dirs.filter((d) => !d.startsWith(`${name}:`));
+  const rest = r.data.more.filter((m) => m !== at);
+  store.updateAgent(id, { more: rest.length ? rest : undefined });
+  sendAll();
+  send({ op: "files", agentId: id });
+  return summary(r);
+}
+
+function branchOf(id, repo) {
+  const r = runners.get(id);
+  if (r && repo && !roots(r.data).some((x) => x.name === repo)) throw new Error("That folder isn't there anymore.");
+  const a = r && inRepo(r.data, repo);
+  if (!a?.git) throw new Error(r ? `${r.data.name} doesn't use a git branch.` : "No such agent.");
+  return a;
+}
+
+export const gitInfo = (id, repo) => git.info(branchOf(id, repo));
+
+export function merge(id, repo) {
   const r = runners.get(id);
   if (r.running) throw new Error(`Stop ${r.data.name} first, so it doesn't change files during the merge.`);
-  return git.merge(r.data);
+  return git.merge(branchOf(id, repo));
 }
 
-export async function lookPr(id, into) {
+export async function lookPr(id, into, repo) {
   const r = quiet(id);
-  await git.tidy(r.data).catch(() => {});
-  const p = await pr.look(r.data, into || r.data.git.pr?.repo || r.data.git.issue?.repo, r.events.findLast((e) => e.type === "msg" && e.dir === "out" && e.to === "user" && !/^\s*1\. (Fixed|Not changed)\b/im.test(e.text))?.text);
-  if (p.pr) keepPr(id, { number: p.pr.number, repo: p.to, url: p.pr.url });
+  const a = branchOf(id, repo);
+  await git.tidy(a).catch(() => {});
+  const p = await pr.look(a, into || a.git.pr?.repo || a.git.issue?.repo, r.events.findLast((e) => e.type === "msg" && e.dir === "out" && e.to === "user" && !/^\s*1\. (Fixed|Not changed)\b/im.test(e.text))?.text);
+  if (p.pr) keepPr(id, { number: p.pr.number, repo: p.to, url: p.pr.url }, repo);
   return p;
 }
 
 export async function sendPr(id, input) {
-  const { data } = runners.get(id);
-  const { sha, ...out } = await pr.send(data, input);
-  keepPr(id, out);
-  jobs.sent(data);
+  const a = branchOf(id, input.spot);
+  const { sha, ...out } = await pr.send(a, input);
+  keepPr(id, out, input.spot);
+  jobs.sent(a);
   send({ op: "git", agentId: id });
   return { out, sha };
 }
 
-export function keepPr(id, input) {
-  const { git } = runners.get(id).data;
+export function keepPr(id, input, repo) {
+  const a = branchOf(id, repo);
+  const { git } = a;
   const same = git.pr?.number === input.number && git.pr.repo === input.repo;
-  store.updateAgent(id, { git: { ...git, pr: { ...(same && git.pr), ...input } } });
+  setGit(a, a.extra, { ...git, pr: { ...(same && git.pr), ...input } });
 }
 
 function quiet(id) {
   const r = runners.get(id);
-  if (!r?.data.git) throw new Error("This agent doesn't use a git branch.");
+  if (!roots(r?.data || {}).some((x) => x.git)) throw new Error("This agent doesn't use a git branch.");
   if (r.running) throw new Error(`${r.data.name} is still working. Wait until it's done, or stop it first.`);
   return r;
 }
 
-export const comingPr = (id) => pr.coming(quiet(id).data);
+export const comingPr = (id, repo) => pr.coming((quiet(id), branchOf(id, repo)));
 
 export async function takePr(id, input) {
-  await pr.take(quiet(id).data, input.id);
+  quiet(id);
+  await pr.take(branchOf(id, input.spot), input.id);
   send({ op: "git", agentId: id });
   send({ op: "files", agentId: id });
 }

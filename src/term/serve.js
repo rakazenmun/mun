@@ -18,6 +18,7 @@ import { explain } from "../errors.js";
 import { veil } from "../shown.js";
 import { free } from "../prices.js";
 import { paths } from "../tools.js";
+import { roots } from "../roots.js";
 import { best, provider } from "../providers/index.js";
 
 const ROLE = "A general helper. Works in its own folder and asks before going outside it.";
@@ -110,7 +111,7 @@ function group(name) {
 // asks
 function granted({ allow, commands, test }, r) {
   const all = allow.includes("all");
-  if (r.rule || (r.kind === "path" && store.under(store.home, r.target) && !store.under(agents.get(r.agentId).data.folder, r.target))) return false;
+  if (r.rule || (r.kind === "path" && store.under(store.home, r.target) && !roots(agents.get(r.agentId).data).some((x) => store.under(x.folder, r.target)))) return false;
   if (r.kind === "command") return all || allow.includes("commands") || [test, ...commands].includes(r.target);
   if (r.kind === "path" && !r.git) return all || allow.includes(["list", "read"].includes(r.act) ? "read" : "write");
   if (r.kind === "guide") return all || allow.includes("notes");
@@ -182,7 +183,7 @@ function feed(job, out) {
     const ok = granted(job, r);
     if (!ok && job.watch) return say({ type: "ask", ...r }, clean);
     say({ type: "ask", ...r, alone: true }, clean);
-    if (r.guide) job.guides.push([r.guide.at, r.target]);
+    if (r.guide) job.guides.push([r.guide.at, r.guide.file || r.target]);
     setImmediate(() => broker.answer(r.id, ok ? "once" : "deny", ok ? "" : NOBODY));
   };
 
@@ -195,7 +196,7 @@ function feed(job, out) {
       job.asks.delete(p.id);
       if (p.choice === "deny" && !job.stopped) job.denied++;
       say({ type: "answer", id: p.id, choice: p.choice, why: p.why || "" });
-      if (r.guide && p.choice === "off") job.guides = job.guides.filter(([, f]) => f !== r.target);
+      if (r.guide && p.choice === "off") job.guides = job.guides.filter(([, f]) => f !== (r.guide.file || r.target));
     }
     if (p.op === "agent" && p.agent.project === project) say({ type: "status", agent: p.agent.name, status: p.agent.status, ...(p.agent.until && { until: p.agent.until }) });
     if (p.op === "goal" && p.goal.agentId === job.id) say({ type: "status", agent: name(job.id), status: p.goal.state === "check" ? "checking" : testing.slice(2).includes(p.goal.state) ? "testing" : agents.get(job.id).status });

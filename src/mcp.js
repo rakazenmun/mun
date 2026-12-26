@@ -7,6 +7,7 @@ import { fill, holesIn, look, quote, scheme, secretish, words } from "./shown.js
 import { where as whereIs, place } from "./clis.js";
 import { real } from "./tools.js";
 import { here } from "./into.js";
+import { roots } from "./roots.js";
 import { bus, clean, send } from "./bus.js";
 
 export { words };
@@ -118,7 +119,7 @@ export async function finish(state, code) {
 }
 
 // agents
-const mayWrite = (p) => store.listAgents().filter((a) => a.folder && store.under(real(a.folder), real(p))).map((a) => a.name);
+const mayWrite = (p) => store.listAgents().filter((a) => a.folder && roots(a).some((r) => store.under(real(r.folder), real(p)))).map((a) => a.name);
 const isNpx = (p) => /(^|[\\/])npx(\.\w+)?$/i.test(p);
 const fetches = (line) => line.slice(0, 4).some((p) => isNpx(p) || /(^|[\\/])(uvx|docker|podman)(\.\w+)?$/i.test(p)) && !line.includes("compose");
 
@@ -132,7 +133,7 @@ function changers(s) {
 let crew = "";
 bus.on("out", (p) => {
   if (!servers.length || !["agent", "removed"].includes(p.op)) return;
-  const now = JSON.stringify(store.listAgents().map((a) => [a.name, a.folder]));
+  const now = JSON.stringify(store.listAgents().map((a) => [a.name, ...roots(a).map((r) => r.folder)]));
   if (now === crew) return;
   crew = now;
   changed();

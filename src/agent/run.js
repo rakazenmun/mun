@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import * as store from "../store.js";
 import * as broker from "../broker.js";
+import { roots, inRepo } from "../roots.js";
 import * as asks from "../asks.js";
 import { send, clean } from "../bus.js";
 import { hasLong, pack, runTool, tools } from "../tools.js";
@@ -80,7 +81,7 @@ async function wake(r) {
   r.spend.runs.push(r.run);
   if (r.spend.runs.length > 50) r.spend.runs.splice(0, r.spend.runs.length - 50);
   r.running = true;
-  r.long = isLocal(r) && hasLong(r.data.folder);
+  r.long = isLocal(r) && roots(r.data).some((x) => hasLong(x.folder));
   safe(() => fs.writeFileSync(path.join(r.dir, "working"), ""));
   if (!r.again) r.room = false;
   const feed = r.events;
@@ -135,7 +136,7 @@ async function wake(r) {
         log(r, { ...entry, answer: "allowed, full access" });
         return "allow";
       }
-      if (!rule && broker.allowed(r.data, req.kind, req.target, req.act)) {
+      if (!rule && broker.allowed(req.repo ? inRepo(r.data, req.repo) : r.data, req.kind, req.target, req.act)) {
         log(r, { ...entry, answer: "allowed always" });
         return "allow";
       }
@@ -166,7 +167,7 @@ async function wake(r) {
       if (who(to, pid(r)) === r.data.name) throw new Error(`You can't send a message to yourself. Use 'user', 'everyone' or another agent${members(pid(r)).length > 1 ? `: ${members(pid(r)).filter((x) => x !== r).map((x) => x.data.name).join(", ")}` : ""}.`);
       if (r.ask && who(to, pid(r)) === "everyone") to = "user";
       const re = r.ask && who(to, pid(r)) === "user" ? r.ask : undefined;
-      const files = pack(r.data.folder, list);
+      const files = pack(r.data, list);
       post({ from: r.data.name, to, text, hop: r.hop + 1, room: r.room && who(to, pid(r)) === "user", project: pid(r), re, files, trail: trail(r, who(to, pid(r))) });
       return { text: files.length ? `Sent with ${files.map((f) => f.name).join(", ")}.` : "Sent.", files };
     },
@@ -416,7 +417,7 @@ async function wake(r) {
           }
           updateEvent(r, tool);
           log(r, { kind: "tool", tool: call.name, target: tool.label, status: tool.status, output: tool.output || "" });
-          if (r.data.git && tool.status === "done" && saves.has(call.name)) await snap(r, `${saves.get(call.name)} ${tool.label}`);
+          if (roots(r.data).some((x) => x.git) && tool.status === "done" && saves.has(call.name)) await snap(r, `${saves.get(call.name)} ${tool.label}`);
           r.last = `${call.name.replace("_", " ")} ${tool.label}`.trim();
         }
         for (const tool of await slips.tell(r.data, edits, results, ctx.shut)) updateEvent(r, tool);

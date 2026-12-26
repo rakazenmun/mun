@@ -13,7 +13,7 @@ export async function guided(r, signal, near) {
 }
 
 export function follow(r, news, old = []) {
-  if (news.length) addEvent(r, { type: "note", text: `Follows ${news.map((n) => n.path).join(" and ")}.` });
+  if (news.length) addEvent(r, { type: "note", text: `Follows ${news.map((n) => n.key).join(" and ")}.` });
   if (old.length) addEvent(r, { type: "note", text: `No longer follows ${old.join(" and ")}.` });
   return guide.brief(r.told, news, old);
 }

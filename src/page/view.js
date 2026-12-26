@@ -4,7 +4,8 @@ import * as box from "../box.js";
 import * as rules from "../rules.js";
 import { diff } from "../diff.js";
 import { pointed } from "../frames.js";
-import { resolve } from "../tools.js";
+import { seek } from "../tools.js";
+import { eachRepo, inRepo } from "../roots.js";
 import { line, quote } from "../trigger.js";
 import { chrome, find } from "./chrome.js";
 import { nearby, files, isPage } from "./files.js";
@@ -54,13 +55,13 @@ function place(agent, page) {
   }
   if (/^[a-z][\w+.-]+:\/\//i.test(s) && !/^file:/i.test(s)) throw new Error("Only files in your folder and http or https addresses work.");
   const [, file, more] = /^(?:file:\/\/)?([^?#]*)(.*)$/is.exec(s);
-  let at = resolve(agent.folder, file || ".");
+  let at = seek(agent, file || ".");
   if (!at.inside) throw new Error("view_page only opens pages in your own folder. For anything else, give the address of a server.");
-  if (fs.statSync(at.full, { throwIfNoEntry: false })?.isDirectory()) at = resolve(agent.folder, path.join(at.full, "index.html"));
-  const show = at.show.split(path.sep).join("/");
-  if (!fs.existsSync(at.full)) throw new Error(`There's no ${show} in your folder.`);
+  if (fs.statSync(at.full, { throwIfNoEntry: false })?.isDirectory()) at = seek(agent, path.join(at.full, "index.html"));
+  const show = at.rel.split(path.sep).join("/");
+  if (!fs.existsSync(at.full)) throw new Error(`There's no ${at.show} in your folder.`);
   if (!isPage(show) && !/\.svg$/i.test(show)) throw new Error(`${show} isn't a page a browser can open. Give an .html file, or start the project's server and give its address.`);
-  return { url: `http://${FOLDER}/${show.split("/").map(encodeURIComponent).join("/")}${more}`, name: show + more, group: "folder", top: path.dirname(at.show) };
+  return { url: `http://${FOLDER}/${show.split("/").map(encodeURIComponent).join("/")}${more}`, name: at.show.split(path.sep).join("/") + more, group: "folder", repo: at.root.name, top: path.dirname(at.rel) };
 }
 
 export const boxed = (agent) => box.on() && !agent.full && ["ready", "building"].includes(box.info().status);
@@ -89,7 +90,8 @@ async function may(p, key, url, ctx, reason) {
 async function start(agent, to, ctx) {
   const inBox = to.group !== "folder" && boxed(agent);
   const p = { agent, to, full: agent.full, name: to.name, group: to.group, inBox, sent: new Set(), ok: new Set(), no: new Map(), asked: 0, ctx };
-  const serve = files(agent, () => p.to.top || ".", () => rules.shut(agent));
+  p.home = inRepo(agent, to.repo);
+  const serve = files(p.home, () => p.to.top || ".", () => rules.shut(p.home));
   p.gate = await gate({
     ok: (key) => (p.ok.has(key) || (inBox && /^localhost(:|$)/.test(key))) && !barred(agent, key),
     serve: (url, res) => (p.group === "folder" ? serve(url, res) : res.writeHead(404).end()),
@@ -187,7 +189,7 @@ function text(p, lines) {
 }
 
 function trouble(p, { lines, notes, broken }, page, steps) {
-  const { tab, agent } = p;
+  const { tab, home } = p;
   const out = [];
   const add = (head, list, most = 10) => list.length && out.push(`${head}\n${quote(list.slice(0, most).map((s) => cut(s.replace(/\n/g, "\n  "), 500)).join("\n"))}${list.length > most ? `\n(${list.length - most} more)` : ""}`);
   const [stopped, lost] = [from(p, p.gate.stopped), from(p, p.gate.failed)];
@@ -195,11 +197,11 @@ function trouble(p, { lines, notes, broken }, page, steps) {
   const cors = (e) => /^Access to .* at '(https?:[^']+)'/.exec(e.text)?.[1];
   const errors = tab.errors.filter((e) => !(cors(e) && own({ url: cors(e) })));
   add("Errors:", errors.map((e) => `${e.text}${e.n > 1 ? ` (${e.n} times)` : ""}${e.at.length ? `\nat ${e.at.join(", ")}` : ""}`));
-  const code = pointed(agent.folder, errors.flatMap((e) => e.at.slice(0, 1).filter((at) => !/^(\/|https?:)/.test(at))).join("\n"), rules.shut(agent));
+  const code = pointed(home.folder, errors.flatMap((e) => e.at.slice(0, 1).filter((at) => !/^(\/|https?:)/.test(at))).join("\n"), rules.shut(home), (f) => (home.spot ? `${home.spot}:${f}` : f));
   if (code) out.push(`The lines they point at:\n${code}`);
   const failed = tab.failed.filter((r) => !own(r));
   const hint = (r) => {
-    const near = p.group === "folder" && r.why === "404" && spot(r.url).folder && nearby(agent.folder, `./${tab.short(r.url)}`, rules.shut(agent));
+    const near = p.group === "folder" && r.why === "404" && spot(r.url).folder && nearby(home.folder, `./${tab.short(r.url)}`, rules.shut(home));
     return near ? `, there's no such file. Did the page mean ${near}?` : "";
   };
   add("Didn't load:", [...new Set([...failed.map((r) => `${r.method === "GET" ? "" : `${r.method} `}${tab.short(r.url)}: ${r.why}${hint(r)}`), ...lost.map(([key, why]) => `${key}: ${why}`)])]);
@@ -242,11 +244,12 @@ async function go(agent, input, ctx) {
     shut(agent.id);
     p = null;
   }
-  if (!page && !p && fs.existsSync(path.join(agent.folder, "index.html"))) page = "index.html";
+  const first = page || p ? null : eachRepo(agent).find((r) => fs.existsSync(path.join(r.folder, "index.html")));
+  if (first) page = `${first.spot ? `${first.spot}:` : ""}index.html`;
   if (!page && !p) throw new Error("No page is open. Give page, like index.html or http://localhost:5173.");
   const to = page ? place(agent, page) : p.to;
   if (to.key && !boxed(agent) && spot(to.url).own && mine.has(spot(to.url).port)) throw new Error("That address is mun itself, which agents can't open.");
-  if (p && (p.group !== to.group || (page && p.inBox !== (to.group !== "folder" && boxed(agent))))) {
+  if (p && (p.group !== to.group || (to.repo && to.repo !== p.home.spot) || (page && p.inBox !== (to.group !== "folder" && boxed(agent))))) {
     shut(agent.id);
     p = null;
   }
@@ -291,7 +294,7 @@ async function go(agent, input, ctx) {
       if (ctx.signal.aborted) throw new Error("Stopped.");
     }
     if (page && steps.length) old = null;
-    const parts = [`${tab.lost ? line(p.name) : line(p.group === "folder" ? tab.short(tab.url) : tab.url)}, ${tab.width}x${tab.height}${seen.title ? `, titled "${cut(line(seen.title), 100)}"` : ""}`];
+    const parts = [`${tab.lost ? line(p.name) : line(p.group === "folder" ? `${p.home.spot ? `${p.home.spot}:` : ""}${tab.short(tab.url)}` : tab.url)}, ${tab.width}x${tab.height}${seen.title ? `, titled "${cut(line(seen.title), 100)}"` : ""}`];
     if (done.length) parts.push(`Done: ${done.map(line).join(", ")}`);
     if (stop) parts.push(stop);
     if (extra(/^more$/i)) p.from = p.end;

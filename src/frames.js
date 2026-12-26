@@ -15,7 +15,7 @@ function code(spot, n) {
 }
 
 // the lines a failure points at, so the agent doesn't spend a step on each
-export function pointed(folder, text, shut) {
+export function pointed(folder, text, shut, name = (p) => p) {
   const top = real(folder);
   const found = new Map();
   for (const line of text.split("\n")) {
@@ -28,7 +28,7 @@ export function pointed(folder, text, shut) {
       try {
         const spot = resolve(top, file);
         const got = spot.inside && spot.full === file && code(spot, Number(n));
-        if (got) found.set(id, `${show}\n${got}`);
+        if (got) found.set(id, `${name(show)}\n${got}`);
       } catch {}
     }
   }

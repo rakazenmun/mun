@@ -7,6 +7,7 @@ import { bus, send } from "./bus.js";
 import { disk } from "./errors.js";
 import { free } from "./prices.js";
 import { nameOf } from "../web/scores.js";
+import { roots } from "./roots.js";
 
 const file = path.join(store.home, "jobs.json");
 const MOST = 1000;
@@ -55,7 +56,9 @@ function begin(a) {
   if (more && (a.race || more.long || !fresh || more.last !== "error")) return Object.assign(more, { state: "open", end: 0, long: false, halted: false });
   if (more) close(more, "stopped");
   const j = { id: store.newId(), agent: a.id, at: Date.now(), state: "open", ms: 0, since: 0, by: [], ...(a.race && { race: a.race }) };
-  if (a.git && !a.race) j.git = { repo: a.git.repo, base: a.git.base, branch: a.git.branch };
+  const [one, ...others] = a.race ? [] : roots(a).filter((r) => r.git).map(({ git: { repo, base, branch } }) => ({ repo, base, branch }));
+  if (one) j.git = one;
+  if (others.length) j.more = others;
   jobs.push(j);
   return j;
 }
@@ -65,7 +68,22 @@ function close(j, state) {
   Object.assign(j, { state, end: Date.now() });
   if (j.race) return;
   if (!j.changed && !j.goal) jobs = jobs.filter((x) => x !== j);
+  else if (j.more) tips(j).catch(() => {});
   else if (j.git) git.tip(j.git.repo, j.git.branch).then((sha) => ((j.git.sha = sha), save()), () => {});
+}
+
+const gits = (j) => [j.git, ...(j.more || [])].filter(Boolean);
+
+// a repo the job didn't touch would count as merged at once
+async function tips(j) {
+  const out = [];
+  for (const g of gits(j)) {
+    g.sha = await git.tip(g.repo, g.branch).catch(() => "");
+    if (g.sha && !(await git.merged(g.repo, g.base, [g.sha])).size) out.push(g);
+  }
+  if (!out.length) return;
+  [j.git, ...j.more] = out;
+  save();
 }
 
 function status(a) {
@@ -161,21 +179,21 @@ export function spend(id, key, model, helper, u) {
 }
 
 export function sent(a) {
-  for (const j of jobs) if (j.git?.repo === a.git.repo && j.git.branch === a.git.branch && j.state === "done") j.kept = true;
+  for (const j of jobs) if (j.state === "done" && gits(j).some((g) => g.repo === a.git.repo && g.branch === a.git.branch)) j.kept = true;
   tell();
 }
 
 export async function merged() {
-  const wait = jobs.filter((j) => j.git?.sha && !j.kept && !j.undone && j.state === "done").reverse();
+  const wait = jobs.filter((j) => j.git?.sha && !j.kept && !j.undone && j.state === "done").reverse().flatMap((j) => gits(j).map((git) => ({ j, git })));
   const hit = new Set();
-  const into = (j) => `${j.git.repo}\n${j.git.base}`;
+  const into = (x) => `${x.git.repo}\n${x.git.base}`;
   for (const place of new Set(wait.map(into))) {
-    const here = wait.filter((j) => into(j) === place);
+    const here = wait.filter((x) => into(x) === place);
     const { repo, base } = here[0].git;
-    const done = await git.merged(repo, base, [...new Set(here.map((j) => j.git.sha))]);
-    for (const j of here) {
-      const line = `${place}\n${j.git.branch}`;
-      if (hit.has(line) || done.has(j.git.sha)) hit.add(line) && (j.kept = true);
+    const done = await git.merged(repo, base, [...new Set(here.map((x) => x.git.sha))]);
+    for (const { j, git: g } of here) {
+      const line = `${place}\n${g.branch}`;
+      if (hit.has(line) || done.has(g.sha)) hit.add(line) && (j.kept = true);
     }
   }
   if (hit.size) save();

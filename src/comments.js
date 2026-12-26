@@ -6,6 +6,7 @@ import * as undo from "./undo.js";
 import * as debate from "./debate.js";
 import { bus, clean, send as tell } from "./bus.js";
 import { named, bare, quote } from "./trigger.js";
+import { shown as nameOf } from "./roots.js";
 
 export const MOST = 200;
 const KEEP = 100;
@@ -167,7 +168,7 @@ const one = (id, cid) => view(id).find((c) => c.id === cid);
 export function add(id, { path: file, key, at, rows, text }) {
   const a = agent(id);
   const all = list(id);
-  const c = { id: store.newId(), path: file, show: store.within(a.folder, file) ? path.relative(a.folder, file) : file, key, at, rows: around(rows), text: words(text), made: Date.now() };
+  const c = { id: store.newId(), path: file, show: nameOf(a, file), key, at, rows: around(rows), text: words(text), made: Date.now() };
   if (all.filter((c) => !c.sent).length >= KEEP) throw new Error(`Send these first. mun holds ${KEEP} unsent comments for each agent.`);
   save(id, [...all, c]);
   return one(id, c.id);
@@ -201,7 +202,7 @@ export function move(from, to, where, change) {
   const files = undo.list(to).find((c) => c.id === change)?.files || [];
   save(to, [...list(to), ...mine.map((c) => {
     const file = where(c.path);
-    return { ...c, path: file, key: `change/${change}/${files.findIndex((f) => f.path === file)}`, show: store.within(a.folder, file) ? path.relative(a.folder, file) : file };
+    return { ...c, path: file, key: `change/${change}/${files.findIndex((f) => f.path === file)}`, show: nameOf(a, file) };
   })]);
 }
 

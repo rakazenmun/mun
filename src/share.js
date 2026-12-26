@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import * as store from "./store.js";
 import { md } from "../web/md.js";
 import { askHtml, askParts } from "../web/asks.js";
+import { roots } from "./roots.js";
 import { keyish, homes, quoted, rest, stop } from "./hide.js";
 
 const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "web");
@@ -53,6 +54,8 @@ function icon() {
   return `data:image/svg+xml;base64,${fs.readFileSync(path.join(web, "icon.svg")).toString("base64")}`;
 }
 
+const foldersOf = (agent) => roots(agent).map((r) => (r.name ? [r.folder, r.name] : [r.folder]));
+
 export function cleaner(folders, events = []) {
   const hid = { keys: 0, paths: 0 };
   const secrets = store.secrets().filter((s) => s.length > 6).sort((a, b) => b.length - a.length);
@@ -84,7 +87,7 @@ export function cleaner(folders, events = []) {
     let s = String(text ?? "");
     for (const k of secrets) s = swap(s, k, "[key hidden]", "keys");
     for (const re of keyish) s = s.replace(re, () => (hid.keys++, "[key hidden]"));
-    for (const folder of folders) for (const f of [folder, slash(folder)]) s = swap(s, f, path.basename(folder), "paths");
+    for (const [folder, name = path.basename(folder)] of folders) for (const f of [folder, slash(folder)]) s = swap(s, f, name, "paths");
     for (const p of [...asked, ...places.flatMap((p) => [p, slash(p)])]) s = wipe(s, p);
     return s.replace(homes, () => (hid.paths++, "[path hidden]"));
   };
@@ -127,7 +130,7 @@ function item(e, me, hide, opts) {
 
 export function page(agent, events, opts = {}) {
   opts = { thinking: opts.thinking !== false, output: opts.output !== false };
-  const { hide, hid } = cleaner([agent.folder], events);
+  const { hide, hid } = cleaner(foldersOf(agent), events);
   const body = events.map((e) => item(e, agent.name, hide, opts)).filter(Boolean).join("\n");
   const start = events[0]?.at || Date.now();
   const when = new Date(start).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
@@ -164,7 +167,7 @@ ${inner}
 
 export function debate(d, opts = {}) {
   opts = { thinking: opts.thinking !== false, output: opts.output !== false };
-  const { hide, hid } = cleaner(d.sides.map((s) => s.folder).filter(Boolean), d.entries.flatMap((e) => e.steps || []));
+  const { hide, hid } = cleaner(d.sides.flatMap((s) => (s.folder ? foldersOf(s) : [])), d.entries.flatMap((e) => e.steps || []));
   const names = Object.fromEntries(d.sides.map((s) => [s.id, s.name]));
   const body = d.entries.map((e) => {
     if (e.kind === "user") return `<div class="ev-msg mine"><div class="who">You</div><div class="bubble md">${md(hide(e.text))}</div></div>`;
@@ -198,7 +201,7 @@ export function plain(text) {
 
 export function reel(agent, events, opts = {}) {
   opts = { thinking: opts.thinking !== false, output: opts.output !== false };
-  const { hide, hid } = cleaner([agent.folder], events);
+  const { hide, hid } = cleaner(foldersOf(agent), events);
   const name = (n) => (n === "user" ? "You" : n);
   const names = (e) => (e.files || []).map((f) => hide(f.name));
   const items = [];

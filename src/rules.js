@@ -2,7 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import * as store from "./store.js";
 import { bus, send } from "./bus.js";
-import { resolve, sent, SEARCH } from "./tools.js";
+import { resolve, seek, sent, SEARCH } from "./tools.js";
+import { roots, relOf } from "./roots.js";
 import { isUrl, link } from "./page/tool.js";
 import { spot as place } from "./page/gate.js";
 
@@ -157,20 +158,34 @@ function within(text, target) {
 
 const spot = (a, p) => {
   try {
-    return resolve(a.folder, p);
+    return seek(a, p);
   } catch {
     return null;
   }
 };
 
+// a rule about src means src in every repo
+function spots(a, p) {
+  const all = roots(a);
+  if (all.length < 2 || all.some((r) => p.toLowerCase().startsWith(`${r.name.toLowerCase()}:`))) return [spot(a, p)].filter(Boolean);
+  return all.flatMap((r) => {
+    try {
+      return [resolve(r.folder, p)];
+    } catch {
+      return [];
+    }
+  });
+}
+
 function touches(a, file, target) {
   const at = spot(a, file);
-  const to = spot(a, target);
-  if (!at || !to) return false;
-  const inside = at.show.split(/[\\/]/).map((s) => s.toLowerCase());
+  const all = spots(a, target);
+  if (!at || !all.length) return false;
+  const inside = (at.rel ?? at.show).split(/[\\/]/).map((s) => s.toLowerCase());
   if (!/[\\/~]/.test(target) && inside.includes(target.toLowerCase())) return true;
-  if (store.under(to.full, at.full)) return true;
+  if (all.some((to) => store.under(to.full, at.full))) return true;
   const [home] = a.off || [];
+  const [to] = all;
   return !!home && store.within(home, to.full) && store.under(path.join(fs.realpathSync(a.folder), path.relative(home, to.full)), at.full);
 }
 
@@ -197,7 +212,7 @@ function hits(a, r, name, input) {
   if (r.how === "ask" && files.includes(name) && !changes.includes(name)) return false;
   if (r.how === "ask" && r.kind === "path" && name === "view_page") return false;
   const { text = [], files: list = [], hosts = [] } = uses(name, input || {});
-  if (text.some((t) => t && within(t, r.target))) return true;
+  if (text.some((t) => t && (within(t, r.target) || (r.kind === "path" && within(t, relOf(a, r.target) || r.target))))) return true;
   if (r.kind === "path") return list.some((f) => touches(a, f, r.target));
   return r.kind === "site" && hosts.some((h) => same(h, targetOf(r)));
 }
