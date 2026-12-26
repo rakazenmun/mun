@@ -516,7 +516,7 @@ index d942999..66cdf67 100644
  </head>
  <body class="sb">
 diff --git a/style.css b/style.css
-index 8dd1729..cf9705a 100644
+index 8dd1729..1fe7122 100644
 --- a/style.css
 +++ b/style.css
 @@ -1,3 +1,8 @@
@@ -631,7 +631,16 @@ index 8dd1729..cf9705a 100644
  .db-main .window { box-shadow: 0 0 0 1px rgba(255, 255, 255, .04), 0 40px 120px -30px rgba(94, 92, 230, .5), 0 30px 80px rgba(0, 0, 0, .7); }
  .db-sides { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; font-size: 15px; }
  .db-sides b { font-weight: 600; opacity: .45; transition: opacity .6s; }
-@@ -950,3 +972,42 @@ footer {
+@@ -902,7 +924,7 @@ footer {
+ .db-frames { position: relative; aspect-ratio: 16 / 10; }
+ .db-frames img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; visibility: hidden; }
+ .db-frames img.on { visibility: visible; }
+-.db-note { margin-top: 14px; font-size: 14px; color: #8e8e93; }
++.db-note { width: max-content; max-width: 88vw; margin: 14px 0 0 50%; translate: -50%; font-size: 14px; color: #8e8e93; }
+ 
+ @media (max-width: 900px) {
+   .debate { height: 380vh; }
+@@ -950,3 +972,54 @@ footer {
  @media (max-width: 900px) {
    .tile .ea-view img { width: calc(100% - 30px); margin: 0 0 0 30px; border-radius: 12px 0 0; border-right: 0; }
  }
@@ -672,5 +681,17 @@ index 8dd1729..cf9705a 100644
 +  .cta .moon.small .disc { width: 1300px; height: 1300px; }
 +}
 +@media (max-width: 600px) {
++  .th-name { display: block; }
 +  .alt pre { white-space: pre-wrap; overflow-wrap: anywhere; }
++}
++@media (max-height: 760px) and (min-height: 601px) and (min-width: 901px) {
++  .debate .stick { gap: 14px; }
++  .db-head h2 { font-size: 44px; }
++  .db-head p:not(.eyebrow) { font-size: 17px; margin-top: 10px; }
++  .debate .eyebrow, .themes .eyebrow { margin-bottom: 6px; }
++  .db-main { width: min(88vw, (100vh - 360px) * 1.6); }
++  .themes .stick { gap: 20px; }
++  .th-head h2 { font-size: 52px; }
++  .th-head p { font-size: 17px; margin-top: 10px; }
++  .th-win { width: min(86vw, (100vh - 345px) * 1.6); }
 +}

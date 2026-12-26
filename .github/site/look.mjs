@@ -52,7 +52,9 @@ async function look([name, w, h, touch]) {
         const y = info.pin ? info.top + (info.h - h) * s : info.top + s - (page || i === 0 ? 0 : 0);
         await p.evaluate((y) => scrollTo(0, y), y);
         await p.waitForTimeout(browser === "webkit" ? 750 : 650);
-        if (info.pin && s > .05) {
+        if (info.pin) {
+          const got = await p.evaluate((i) => { const e = document.querySelectorAll("body > header, section, .rn-room")[i]; return [+e.style.getPropertyValue("--p"), -e.getBoundingClientRect().top / (e.offsetHeight - innerHeight)]; }, i);
+          if (Math.abs(got[0] - got[1]) > .02) say(name, info.name, "late", got.join(" "));
           const cut = await p.evaluate((i) => {
             const st = document.querySelectorAll("body > header, section, .rn-room")[i].querySelector(".stick");
             const box = st.getBoundingClientRect();
@@ -94,10 +96,10 @@ async function look([name, w, h, touch]) {
   await ctx.close();
 }
 
-const todo = [...all.phone, ...all.wide];
+const todo = [...all[part]];
 await Promise.all([1, 2, 3, 4, 5].map(async () => { while (todo.length) { const v = todo.shift(); try { await look(v); } catch (e) { say(v[0], "Error", String(e).slice(0, 300)); } } }));
 
-{
+if (part === "wide") {
   const still = await b.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
   const p = await still.newPage();
   await p.goto(url);
@@ -128,7 +130,7 @@ await Promise.all([1, 2, 3, 4, 5].map(async () => { while (todo.length) { const 
     await q.close();
   }
 
-  if (browser === "chromium") {
+  if (browser === "chromium" && part === "wide") {
     const axe = fs.readFileSync("/tmp/t/node_modules/axe-core/axe.min.js", "utf8");
     for (const [w, h] of [[1280, 800], [390, 844]]) for (const page of ["", "runs.html"]) {
       const c = await b.newContext({ viewport: { width: w, height: h }, reducedMotion: "reduce" });

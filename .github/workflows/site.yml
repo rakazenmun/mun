@@ -19,6 +19,7 @@ jobs:
       matrix:
         browser: [chromium, firefox, webkit]
         what: [next]
+        part: [phone, wide]
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -31,7 +32,7 @@ jobs:
           if [ ${{ matrix.what }} = next ]; then git apply .github/site/next.patch; fi
           cd /tmp/t && npm init -y >/dev/null && npm i --silent playwright axe-core
           npx playwright install --with-deps ${{ matrix.browser }} >/dev/null 2>&1
-      - run: node /tmp/t/look.mjs ${{ matrix.browser }} all "$PWD"
+      - run: node /tmp/t/look.mjs ${{ matrix.browser }} ${{ matrix.part }} "$PWD"
   speed:
     runs-on: ubuntu-latest
     timeout-minutes: 12
