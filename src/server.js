@@ -191,7 +191,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       tasks: store.listTasks(),
       templates: store.listTemplates(),
       teams: team.builtin(),
-      editors: editor.list(),
+      editors: viewer().device ? [] : editor.list(),
       settings: { models: picks, cap: 10, ...store.settings() },
       memory: os.totalmem(),
       local: local.info(),
