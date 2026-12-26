@@ -715,6 +715,7 @@ test("9.1 to 9.3 an agent on a git repo with spaces gets its own branch and merg
   await git1.locator("div", { hasText: "1 commit ahead of main" }).first().waitFor();
   await idle(bo);
   await git1.locator('[data-act="merge"]').click();
+  await page.locator('#sheet form[data-form="merge"] .btn.blue').click();
   await page.locator("#toast", { hasText: "Merged into main" }).waitFor();
   assert.equal(fs.readFileSync(path.join(repo, "a.txt"), "utf8"), "hello\n");
   assert.ok(git("log", "--oneline").split("\n").filter(Boolean).length >= 2);
