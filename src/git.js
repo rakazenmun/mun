@@ -77,7 +77,8 @@ const bornAt = (file) => fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs;
 
 // a git that was stopped halfway leaves its lock, and then nothing more got on the branch and nobody heard about it
 async function unlock(agent, err) {
-  const lock = lockOf(err);
+  // git writes / on windows too, and mun didn't know its own lock there
+  const lock = lockOf(err) && path.normalize(lockOf(err));
   if (!lock || !agent.git || fs.statSync(lock, { throwIfNoEntry: false })?.isDirectory()) return false;
   const at = path.dirname(lock);
   const own = under(path.join(await git(agent.git.repo, "rev-parse", "--path-format=absolute", "--git-common-dir"), "worktrees"), at) || lock.endsWith(path.join("refs", "heads", ...`${agent.git.branch}.lock`.split("/")));
