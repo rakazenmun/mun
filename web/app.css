@@ -717,7 +717,7 @@ mun-lines { display: block; container-type: inline-size; }
 .change .when { flex: none; }
 .pulling { display: flex; align-items: center; gap: 8px; white-space: nowrap; font-size: calc(12px * var(--text)); }
 #runtime .bad { margin-left: 0; font-size: calc(13px * var(--text)); }
-.banner .tools { flex-wrap: nowrap; }
+.banner .tools, .banner .btn { flex: none; }
 .row select, .row input[name="typed"], .row input[type="url"] { padding: 4px 8px; border: var(--border-w) solid var(--line); border-radius: calc(7px * var(--round)); background: var(--bg); color: var(--ink); max-width: 240px; }
 .row input[type="url"] { flex: 0 1 340px; max-width: none; }
 .screen-tools { display: flex; gap: 6px; }
