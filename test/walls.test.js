@@ -367,6 +367,18 @@ test("a path you always allow is open to commands too, and taking it back closes
   assert.doesNotMatch(await run(a, `${show} "${path.join(dir, "in.txt")}"`), /shared text/);
 });
 
+test("a script outside the folder leads to an ask, however its language words the error", { skip: on.skip || win }, async () => {
+  const dir = path.join(top, `tools${++n}`);
+  fs.mkdirSync(dir);
+  for (const [bin, file, text] of [[py, "x.py", "print('it ran')"], ["node", "x.cjs", "console.log('it ran')"], ["sh", "x.sh", "echo it ran"]]) {
+    const full = path.join(dir, file);
+    fs.writeFileSync(full, text);
+    const said = await run(agent(), `${bin} ${full}`, { path: "allow" });
+    assert.deepEqual(asked.map((r) => [r.kind, r.act, r.target]), [["path", "read", full]], said);
+    assert.match(said, /it ran/);
+  }
+});
+
 test("a never rule keeps commands out of a file in the folder", on, async () => {
   const a = agent({ ".env": "KEY=SECRET-TEXT", "ok.txt": "fine" });
   fs.mkdirSync(path.join(a.folder, "sub"));
