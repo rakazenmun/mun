@@ -158,6 +158,34 @@ test("phone and desktop sizes give the page that width, and it comes back after 
   await until(async () => (await live()).w < 700, "The full size");
 });
 
+test("pointing at a part while the page loads again still asks, and what you typed stays", async () => {
+  const tap = (x, y, wait) => page.evaluate(async ([x, y, wait]) => {
+    const el = document.querySelector("mun-page");
+    if (!el.on) el.pointing(true);
+    el.querySelector('[data-pv="again"]').click();
+    await new Promise((r) => setTimeout(r, wait));
+    el.pick(false, { x, y });
+  }, [x, y, wait]);
+  const box = page.locator(".pv-ask textarea");
+  for (const wait of [0, 20, 60, 150]) {
+    await tap(100, 140, wait);
+    await until(async () => !(await live()).busy && (await box.count()), `The question after ${wait} ms`);
+    await page.waitForTimeout(400);
+    assert.equal(await box.count(), 1, `it went away after ${wait} ms`);
+    await page.keyboard.press("Escape");
+  }
+  await tap(100, 140, 0);
+  await box.waitFor();
+  await until(async () => !(await live()).busy, "The page");
+  await box.fill("Make it blue");
+  fs.appendFileSync(path.join(folder, "index.html"), "<!-- saved -->");
+  await page.waitForTimeout(1500);
+  assert.equal(await box.inputValue(), "Make it blue");
+  await box.fill("");
+  await page.keyboard.press("Escape");
+  await page.locator('mun-page [data-pv="point"][aria-pressed="true"]').click();
+});
+
 test("many new sizes in a row end on the last one", async () => {
   const size = () => page.evaluate(() => [document.querySelector("mun-page").canvas].map((c) => `${c.width} ${c.height}`)[0]);
   for (let i = 0; i < 10; i++) {

@@ -272,7 +272,12 @@ class Page extends HTMLElement {
     if (document.activeElement !== this.form.address) this.form.address.value = s.page;
     this.form.address.title = s.title;
     if (s.page && s.page !== old.page && !s.problem) this.page = s.page;
-    if (s.busy && !old.busy) this.unpick();
+    if (s.busy && !old.busy && !this.ask?.querySelector("textarea").value.trim()) {
+      const { at } = this;
+      this.unpick();
+      this.later = at;
+    }
+    if (!s.busy && this.later) this.pick(false, this.later);
     this.paint();
   }
 
@@ -553,7 +558,7 @@ class Page extends HTMLElement {
   }
 
   unpick() {
-    this.at = null;
+    this.at = this.later = null;
     this.ask?.remove();
     this.ask = null;
     this.drawBox(null);
@@ -561,6 +566,8 @@ class Page extends HTMLElement {
 
   async pick(wider, at = this.at) {
     if (this.sending) return;
+    this.later = this.state.busy && !wider ? at : null;
+    if (this.later) return;
     const text = this.ask?.querySelector("textarea").value || "";
     this.at = at;
     const got = await api("POST", `${this.url}/point`, { ...at, pick: true, up: wider });
