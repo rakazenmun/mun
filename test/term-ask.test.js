@@ -288,6 +288,19 @@ test("undo leaves later work alone after a job that was cut off", { skip: proces
   child.kill("SIGTERM");
 });
 
+test("an agent isn't over budget once its job is over", async () => {
+  const env = fresh();
+  const { api, child } = await app(env);
+  await api("POST", "/api/keys", { provider: "anthropic", label: "Mine", secret });
+  queue(command("echo hi"), say("never"));
+  const got = await mun(["run", "go", "-b", "0.0001", "--allow", "all"], { cwd: folder(top, "spent"), env }).done;
+  assert.match(got.out, /It ran out of budget/);
+  const [a] = (await api("GET", "/api/state")).agents;
+  assert.equal(a.status, "idle");
+  assert.equal(mock.queue.anthropic.length, 1);
+  child.kill("SIGTERM");
+});
+
 test("closing the app in the middle ends the job with 1", async () => {
   const env = fresh();
   const { api, child } = await app(env);

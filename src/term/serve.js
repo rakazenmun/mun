@@ -342,7 +342,7 @@ export async function serve(res, b) {
     job.close?.();
     for (const r of job.id ? crew(job) : []) {
       r.alone = false;
-      if (["limit", "waiting"].includes(r.status)) agents.stop(r.data.id);
+      if (["limit", "waiting", "budget"].includes(r.status)) agents.stop(r.data.id);
     }
     for (const [at, file] of job.guides) guide.forget(at, file);
     if (agents.get(job.id)?.data.term) store.updateAgent(job.id, { term: { ...agents.get(job.id).data.term, end: Date.now() } });
