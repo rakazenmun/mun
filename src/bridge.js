@@ -3,7 +3,7 @@ import * as store from "./store.js";
 import * as agents from "./agent.js";
 import * as broker from "./broker.js";
 import { bus, send, clean } from "./bus.js";
-import { unhide, askLine, guideNotes } from "../web/asks.js";
+import { unhide, guideNotes, askLine, wallNotes } from "../web/asks.js";
 
 const tgApi = () => process.env.MUN_TELEGRAM_API || "https://api.telegram.org";
 const dcApi = () => process.env.MUN_DISCORD_API || "https://discord.com/api/v10";
@@ -47,15 +47,15 @@ function askText(req) {
   if (r.guide) return `${r.agent} ${askLine(r)}${r.guide.own ? "" : ` in ${r.guide.at}`}.${guideNotes(r).map((l) => ` ${l}`).join("")}\n\n${r.detail}\n\nReply to this message with allow or deny.`;
   const what = {
     web: `wants to reach ${r.target}${r.detail ? `:\n${r.detail}` : ""}`,
-    command: r.test ? `has a copy${r.repo ? ` of ${r.repo}` : ""} ready to test:\n${r.target}${r.detail ? `\n\n${r.detail}` : ""}` : `wants to run a command${r.repo ? ` in ${r.repo}` : ""}${r.act ? " on this computer, because its box is still setting up" : ""}:\n${r.target}`,
+    command: r.test ? `has a copy${r.repo ? ` of ${r.repo}` : ""} ready to test:\n${r.target}${r.detail ? `\n\n${r.detail}` : ""}` : `${askLine(r)}:\n${r.target}\n\n${wallNotes(r).join("\n\n")}`,
     mcp: `wants to use ${r.target}:\n${r.detail}`,
     text: `wrote a ${r.target} call in its text:\n${r.detail}`,
     rule: `wants to ${r.detail}:\n${r.target}`,
     helper: `wants to make a helper called ${r.detail}`,
     git: `wants to change git's own files:\n${r.target}\nGit can run code from these the next time you use it in this folder.`,
     open: `wants to open in your browser:\n${r.detail}`,
-  }[r.git ? "git" : r.kind] || `wants to ${r.detail || "use"} outside its folder:\n${r.target}`;
-  return `${r.agent} ${what}${r.again ? "\n\nYou always allow this, but what it runs in package.json changed since then, so mun asks again." : ""}${r.reason ? `\n\nReason: ${r.reason}` : ""}${r.rule ? `\n\nYour rule: ask first. ${r.rule}` : ""}\n\nReply to this message with allow${r.rule ? "" : ", always"} or deny. You can say why after deny.`;
+  }[r.git ? "git" : r.kind] || (r.command ? `${askLine(r)}:\n${r.target}\n\n${wallNotes(r)[0]}\nCommand: ${r.command}` : "") || `wants to ${r.detail || "use"} outside its folder:\n${r.target}`;
+  return `${r.agent} ${what}${r.reason ? `\n\nReason: ${r.reason}` : ""}${r.rule ? `\n\nYour rule: ask first. ${r.rule}` : ""}\n\nReply to this message with allow${r.rule ? "" : ", always"} or deny. You can say why after deny.`;
 }
 
 const room = { telegram: 4000, discord: 1990 };

@@ -25,5 +25,13 @@ export function boxHtml() {
   return `<span class="grow ${b.status === "error" ? "danger" : ""}">${esc(line || "")}</span>${b.status === "error" ? `<button class="btn small" data-act="box-setup">Try Again</button>${boxReport(b)}` : ""}<a class="btn small" href="#/boxlog" aria-label="Log of the boxes">Log</a>`;
 }
 
+export function wallHtml() {
+  const w = app.wall;
+  const more = w.holdsNet ? "" : " Windows can't hold back the internet, so they can always go online.";
+  if (!w.on) return `<span class="muted">Off. Commands run with your access and can reach outside the folder.</span>`;
+  if (w.status === "error") return `<span class="grow danger">${esc(w.why)}${w.fix ? ` ${esc(w.fix)}` : ""}</span><button class="btn small" data-act="wall-check">Try Again</button>`;
+  return `<span class="muted">${w.status === "ready" ? `On.${more} Agents with full access aren't walled in.` : "Checking…"}</span>`;
+}
+
 export const reportBtn = `<button class="btn small" data-report>Report a Problem</button>`;
 export const boxReport = (b) => (b.error.startsWith("You cancelled") ? "" : reportBtn);

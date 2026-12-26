@@ -1,5 +1,5 @@
 import { bare, asking, closeAsk, openAsk } from "./ask.js";
-import { unhide, askLine, guideNotes } from "./asks.js";
+import { unhide, askLine, guideNotes, wallNotes } from "./asks.js";
 import { app, api } from "./state.js";
 import { $, esc, md, ruleText } from "./text.js";
 import { sheet, toast, say, palKey, nextKey } from "./draw.js";
@@ -101,9 +101,8 @@ export function showRequest() {
   }
   const what = { web: "Website", command: "Command", path: "Path", open: "Sites", helper: "Covers", mcp: "Tool", text: "Tool" }[r.kind] || "What";
   openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} ${esc(askLine(r))}</h2><p>${r.test ? `Your test runs the code ${esc(r.agent)} just wrote.` : "It's paused until you answer."}</p>
-  <dl><dt>${what}</dt><dd class="mono">${esc(r.target)}</dd>${r.kind === "web" && r.detail ? `<dt>URL</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${["mcp", "text"].includes(r.kind) ? `<dt>Input</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${r.kind === "open" ? `<dt>Links</dt><dd class="mono">${r.detail.split("\n").map(esc).join("<br>")}</dd>` : ""}${r.test || r.act === "setup" ? "" : `<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd>`}${r.rule ? `<dt>Your rule</dt><dd>Ask first: ${ruleText(r.rule)}</dd>` : ""}<dt>Agent</dt><dd>${esc(r.agent)}${r.race ? ", in the race" : ""}</dd></dl>
-  ${r.kind === "command" ? `<div class="warn">${r.act && r.act !== "setup" ? "Its box is still setting up, so this runs on this computer, not in the box. " : ""}Commands run with your user's access, so they can reach outside the folder.</div>` : ""}
-  ${r.again ? `<div class="warn">You always allow this, but what it runs in package.json changed since then, so mun asks again.</div>` : ""}
+  <dl><dt>${what}</dt><dd class="mono">${esc(r.target)}</dd>${r.kind === "web" && r.detail ? `<dt>URL</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${["mcp", "text"].includes(r.kind) ? `<dt>Input</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${r.kind === "open" ? `<dt>Links</dt><dd class="mono">${r.detail.split("\n").map(esc).join("<br>")}</dd>` : ""}${r.test || r.act === "setup" ? "" : `<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd>`}${r.rule ? `<dt>Your rule</dt><dd>Ask first: ${ruleText(r.rule)}</dd>` : ""}${r.command ? `<dt>Command</dt><dd class="mono">${esc(r.command)}</dd>` : ""}<dt>Agent</dt><dd>${esc(r.agent)}${r.race ? ", in the race" : ""}</dd></dl>
+  ${wallNotes(r).map((l) => `<div class="${r.walled && !r.again ? "muted" : "warn"}">${esc(l)}</div>`).join("")}
   ${r.test && r.detail ? `<div class="warn">${esc(r.detail)}</div>` : ""}
   ${r.test ? `<div class="muted">${r.race ? "" : "mun asks before each try. "}Allow Always also lets ${esc(r.agent)} run this command itself without asking.</div>` : ""}
   ${r.kind === "helper" ? `<div class="muted">The helper uses the same API key and model, so it spends from the same account. Allow Always lets ${esc(r.agent)} make more without asking.</div>` : ""}

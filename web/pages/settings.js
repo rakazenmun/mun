@@ -4,7 +4,7 @@ import { can, on } from "../notify.js";
 import { qrSvg } from "../qr.js";
 import { main } from "../draw.js";
 import { openSheet } from "../sheet.js";
-import { boxHtml } from "../box.js";
+import { boxHtml, wallHtml } from "../box.js";
 import { starters } from "../sheets/agent.js";
 import { changerText } from "../bring.js";
 import { keyHint } from "../needs.js";
@@ -32,6 +32,10 @@ export function settingsPage() {
       <div class="list"><label class="row check"><span class="grow">Tell me when an agent needs my OK, messages me, hits an error or reaches its budget, while this page is in the background</span><input type="checkbox" data-notify ${on() ? "checked" : ""}></label></div></section>` : ""}
     <section class="group"><div class="group-head"><h2>Editor</h2></div>
       <div class="list"><div class="row"><span class="grow">Open agents' files in</span>${app.editors.length ? `<select data-editor aria-label="Editor for agents' files">${app.editors.map((e) => `<option value="${e.id}" ${e.name === editor() ? "selected" : ""}>${esc(e.name)}</option>`).join("")}</select>` : `<span class="muted">No editor found on this computer</span>`}</div></div></section>
+    <section class="group"><div class="group-head"><h2>Walls</h2></div>
+      <div class="list"><label class="row check"><span class="grow">Wall in commands that run on this computer<span class="muted"> · They can only change files in the agent's folder, and can't read ${app.wall.system === "win32" ? "your keys or browser data" : "the rest of your home folder"}. mun asks when one needs more.</span></span><input type="checkbox" data-wall="walls" ${app.wall.on ? "checked" : ""}></label>
+      ${app.wall.holdsNet ? `<label class="row check"><span class="grow">Internet for these commands<span class="muted"> · When it's off, mun asks before a command goes online.</span></span><input type="checkbox" data-wall="wallNet" ${app.wall.net ? "checked" : ""}></label>` : ""}
+      <div class="row" id="wall">${wallHtml()}</div></div></section>
     <section class="group"><div class="group-head"><h2>Sandbox</h2></div>
       <div class="list"><form class="row" data-form="box"><span class="grow">Run agent commands in a Linux box that holds only their folder</span><label class="check"><input type="checkbox" name="boxes" aria-label="On, run commands in a Linux box" ${app.settings.boxes ? "checked" : ""}>On</label><input name="boxMemory" type="number" min="0.25" max="16" step="0.25" value="${app.settings.boxMemory || 1}" class="num" aria-label="Memory for each box, GB"><span>GB each</span><button class="btn small" aria-label="Save sandbox">Save</button></form>
       <label class="row check"><span class="grow">Internet in boxes<span class="muted"> · Nothing leaves the box without your OK. Turn this on to give that OK for every box.</span></span><input type="checkbox" data-boxnet ${app.settings.boxNet === false ? "" : "checked"}></label>

@@ -9,14 +9,14 @@ export const isOdd = (s) => s.search(hidden) >= 0;
 export const odd = (s) => swap(esc(s), (c) => `<span class="odd" title="Hidden character">U+${c.toUpperCase().padStart(4, "0")}</span>`);
 const signs = { add: ["+", "New"], edit: ["~", "Changed"], gone: ["−", "Deleted"], "+": ["+", "Added"], "-": ["-", "Removed"] };
 export const sign = (how) => `<span class="sign">${signs[how] ? `<span aria-hidden="true">${signs[how][0]}</span><span class="sr"> ${signs[how][1]} </span>` : how}</span>`;
-export const unhide = (r) => ({ ...r, target: seen(r.target), detail: seen(r.detail), reason: seen(r.reason), ...(r.guide && { guide: { ...r.guide, at: seen(r.guide.at), ...(r.guide.name && { name: seen(r.guide.name) }), ...(r.guide.files && { files: r.guide.files.map(seen) }) } }) });
+export const unhide = (r) => ({ ...r, target: seen(r.target), detail: seen(r.detail), reason: seen(r.reason), ...(r.command && { command: seen(r.command) }), ...(r.guide && { guide: { ...r.guide, at: seen(r.guide.at), ...(r.guide.name && { name: seen(r.guide.name) }), ...(r.guide.files && { files: r.guide.files.map(seen) }) } }) });
 
 export function askLine(r) {
   if (r.kind === "web") return `wants to reach ${r.target}`;
   const at = r.repo ? ` in ${r.repo}` : "";
   if (r.test) return r.repo ? `has a copy of ${r.repo} ready to test` : "has a copy ready to test";
   if (r.act === "setup") return "wants to run your setup command again, because the repo changed what it does";
-  if (r.kind === "command") return `wants to run a command${at}${r.act ? " on this computer" : ""}`;
+  if (r.kind === "command") return r.act === "no walls" ? `wants to run a command${at} without the wall` : r.act === "internet" ? `wants internet for a command${at}` : `wants to run a command${at}${r.act ? " on this computer" : ""}`;
   if (r.kind === "plan") return "has a plan for you to check";
   if (r.guide?.skill === "about") return `wants to see ${r.guide.own ? "your" : "this project's"} ${r.guide.news ? "new " : ""}${r.guide.n === 1 ? "skill" : "skills"}`;
   if (r.guide?.skill === "file") return `wants to read a file of ${r.guide.name}`;
@@ -28,7 +28,18 @@ export function askLine(r) {
   if (r.kind === "rule") return `wants to ${r.detail}`;
   if (r.kind === "open") return `wants to open ${r.detail?.split("\n").length === 1 ? "a link" : "links"} in your browser`;
   if (r.git) return "wants to change git's own files";
+  if (/^let a command /.test(r.detail)) return `wants to ${r.detail}`;
   return `wants to ${r.detail || "use a path"} outside its folder`;
+}
+
+export function wallNotes(r) {
+  if (r.command) return ["The wall stopped the command here. If you allow this, it runs again."];
+  if (r.kind !== "command") return [];
+  if (r.act === "internet") return ["If you allow this, it runs again with internet."];
+  const box = r.act === "box not ready" && "Its box is still setting up, so this runs on this computer, not in the box.";
+  const reach = r.walled ? `${r.walled.wide ? "Its folder is your home folder, so it can change most files there, but not read your keys or browser data." : `It can only change files in its folder${r.walled.many ? "s" : ""}, and it can't read ${r.walled.home ? "your keys or browser data" : "the rest of your home folder"}.`}${r.walled.repo ? ` It can read the repo ${r.walled.many ? "each" : "its"} folder is in.` : ""} ${r.walled.net ? "It can use the internet." : "It has no internet."}` : r.act === "no walls" ? "The wall stopped it. If you allow this, it runs again with your access, so it can reach outside the folder." : r.test ? "" : "It runs with your access, so it can reach outside the folder.";
+  const again = r.again === "wall" ? "You always allow this behind the wall, but the wall is off now, so mun asks again." : r.again && "You always allow this, but what it runs in package.json changed since then, so mun asks again.";
+  return [box, reach, again].filter(Boolean);
 }
 
 export const guideNotes = ({ guide: g }) => [
@@ -42,7 +53,7 @@ export const guideNotes = ({ guide: g }) => [
 
 export function freeLine(r) {
   if (r.kind === "web") return ["Read from and send data to", r.target];
-  if (r.kind === "command") return [`Run this ${r.repo ? `in ${r.repo} ` : ""}on your computer`, r.target];
+  if (r.kind === "command") return [r.walled ? `Run this in ${r.repo || "the folder"}` : `Run this ${r.repo ? `in ${r.repo} ` : ""}on your computer`, r.target];
   if (r.kind === "open") return ["Open links in your browser to", r.target];
   if (r.kind === "helper") return ["Make more agents", ""];
   if (["mcp", "plugin"].includes(r.kind)) return ["Use the tool", r.target];

@@ -219,6 +219,7 @@ document.addEventListener("click", async (ev) => {
       el.focus();
     } else if (act === "unfull") await leaveFull();
     else if (act === "box-setup") app.box = await api("POST", "/api/box");
+    else if (act === "wall-check") app.wall = await api("POST", "/api/wall");
     else if (act === "box-cancel") app.box = await api("POST", "/api/box/cancel");
     else if (act === "copy-boxlog") {
       await navigator.clipboard.writeText(boxLogText());

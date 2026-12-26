@@ -4,7 +4,7 @@ import { app, api, names, agentById, raceNow, inHere, cloud, here, tab } from ".
 import { $, words, pill, doing, controls, spentLine, found, plain } from "./text.js";
 import { toast, render, say, main, rerender, sheet, atEnd, scrollEnd } from "./draw.js";
 import { showRequest } from "./sheet.js";
-import { boxHtml, setting, boxBar } from "./box.js";
+import { boxHtml, wallHtml, setting, boxBar } from "./box.js";
 import { screenCtl, screenNote, paintScreen, retryScreen } from "./screen.js";
 import { paintDemo, fillStarter } from "./demo.js";
 import { born, paintOffers, saidHtml, loadRules, loadGuide, loadSkills, rulesHtml } from "./pages/rules.js";
@@ -192,6 +192,12 @@ export function onEvent(p) {
     app.boxlog.push(p.entry);
     if (app.boxlog.length > 400) app.boxlog.shift();
     return paintBoxLog();
+  }
+  if (p.op === "wall") {
+    app.wall = p.wall;
+    const row = document.getElementById("wall");
+    if (row) row.innerHTML = wallHtml();
+    return dashSoon();
   }
   if (p.op === "box") {
     app.box = p.box;

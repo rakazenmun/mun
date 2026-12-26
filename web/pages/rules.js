@@ -167,7 +167,7 @@ export function sure(name, r) {
     };
     openAsk("sure", `<h2 id="ask-title">Let ${esc(name)} do this without asking?</h2><p>${ruleText(r.text)}</p>
     <dl><dt>${r.kind === "site" ? "Website" : "Command"}</dt><dd class="mono">${esc(r.target)}</dd><dt>Agent</dt><dd>${esc(name)}</dd></dl>
-    <div class="warn">${r.kind === "site" ? `${esc(name)} can read from this site and send things to it.` : "It runs on this computer with your access, so it can reach outside the folder."}</div>
+    <div class="warn">${r.kind === "site" ? `${esc(name)} can read from this site and send things to it.` : app.wall.on && app.wall.status === "ready" ? "It runs on this computer, behind the wall. If the wall is off, it runs with your access." : "It runs on this computer with your access, so it can reach outside the folder."}</div>
     <div class="actions"><button class="btn" data-c="no">Cancel</button><button class="btn blue" data-c="yes">Add Rule</button></div>`, {
       click: (ev) => ev.target.closest("[data-c]") && end(ev.target.closest("[data-c]").dataset.c === "yes"),
       keydown: (ev) => ev.key === "Escape" && end(false),
