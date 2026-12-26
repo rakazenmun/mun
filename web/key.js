@@ -19,6 +19,7 @@ function keep(key) {
 const tidy = (hash) => history.replaceState(null, "", location.pathname + hash);
 
 async function trade(code) {
+  if (!isSecureContext) throw new Error("This page came without https, so anyone on the way could read your code. Open mun's https address.");
   const res = await fetch("/api/devices", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) });
   const out = await res.json();
   if (!res.ok) throw new Error(out.error);
@@ -30,7 +31,7 @@ function ask(why) {
   document.title = "Sign in · mun";
   const main = document.getElementById("main");
   main.innerHTML = `<form class="signin"><img src="icon.svg" alt=""><h1>This browser isn't signed in</h1>
-    <p>Open mun with the link it printed when it started. For a new link, type <span class="mono">mun link</span> on the computer mun runs on.</p>
+    <p>Open mun with the link it printed when it started. For a new link, press New Link in Settings on the computer mun runs on, or type <span class="mono">mun link</span> there.</p>
     <label for="code">Or type the code from the link</label><input id="code" class="mono" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="abcde-12345" maxlength="20" required>
     <div class="err" role="alert"></div><button class="btn blue">Sign In</button></form>`;
   const form = main.querySelector("form");

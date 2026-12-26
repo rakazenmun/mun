@@ -33,6 +33,10 @@ const set = async (at) => {
   const res = await fetch(`http://localhost:${port}/api/settings`, { method: "PATCH", headers: { "x-mun-token": server.token }, body: JSON.stringify({ at }) });
   return { status: res.status, body: await res.json() };
 };
+const from = (host, method, url, body, token = "") => new Promise((done) => {
+  const req = http.request({ host: "127.0.0.1", port: spare, path: url, method, headers: { host, "x-mun-token": token }, agent: false }, async (res) => done({ status: res.statusCode, body: JSON.parse(Buffer.concat(await res.toArray()).toString()) }));
+  req.end(JSON.stringify(body));
+});
 
 test("an address for a phone goes on and off while mun runs", async () => {
   assert.equal(await get(spare, "home.example.ts.net"), "ECONNREFUSED");
@@ -47,6 +51,18 @@ test("an address for a phone goes on and off while mun runs", async () => {
   await set("");
   assert.equal(await get(spare, "home.example.ts.net"), "ECONNREFUSED");
   assert.equal(await get(port, "home.example.ts.net"), 403);
+});
+
+test("a browser can't change the address it came through", async () => {
+  await set("https://home.example.ts.net");
+  const { code } = await (await fetch(`http://localhost:${port}/api/devices/code`, { method: "POST", headers: { "x-mun-token": server.token }, body: "{}" })).json();
+  const { token } = (await from("home.example.ts.net", "POST", "/api/devices", { code })).body;
+  assert.equal((await from("home.example.ts.net", "PATCH", "/api/settings", { alerts: true }, token)).status, 200);
+  const res = await from("home.example.ts.net", "PATCH", "/api/settings", { at: "" }, token);
+  assert.equal(res.status, 400);
+  assert.match(res.body.error, /through this address/);
+  assert.equal(await get(spare, "home.example.ts.net"), 200);
+  await set("");
 });
 
 test("a taken port says so and changes nothing", async () => {
