@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
 const top = fs.realpathSync.native(fs.mkdtempSync(path.join(os.homedir(), ".mun-ends-")));
+process.env.MUN_HOME = path.join(top, "mun");
 test.after(() => fs.rmSync(top, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
 
 const src = (f) => JSON.stringify(pathToFileURL(path.resolve("src", f)).href);
@@ -49,4 +50,17 @@ for (const [name, code] of Object.entries(jobs)) test(`a program that used ${nam
   clearTimeout(slow);
   assert.match(said, /done[\s\S]*over/);
   assert.equal(exit, 0, said);
+});
+
+test("a command stopped before it starts never runs", async () => {
+  const { run } = await import("../src/tools.js");
+  const file = path.join(folder, "ran.txt");
+  assert.equal(await run(`echo ran > "${file}"`, folder, AbortSignal.abort(), false, "ends2"), "stopped\n");
+  assert.ok(!fs.existsSync(file));
+});
+
+test("a run in a terminal stays under the exit listeners Node warns at", async () => {
+  await import("../src/server.js");
+  await import("../src/term/serve.js");
+  assert.ok(process.listenerCount("exit") + ["log", "keyboard"].length <= 10, `${process.listenerCount("exit")}`);
 });
