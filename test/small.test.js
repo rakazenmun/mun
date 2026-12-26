@@ -352,7 +352,8 @@ test("a hidden key stays hidden from a local model and survives its rewrites", a
 
 test("a list sorted by hand is turned down once, and a script's file goes in", async () => {
   const csv = "name,price\nlamp,24\nmug,7\ndesk,180\npen,1\nrug,110\n";
-  const { file, sent } = await job("Sort products.csv by price and save it as sorted.csv", { "products.csv": csv }, [use("read_file", { path: "products.csv" }), use("write_file", { path: "sorted.csv", content: csv }), use("run_command", { command: "sort -t, -k2n products.csv > sorted.csv", reason: "sort" }), say("Sorted by price in sorted.csv.")]);
+  const script = 'const [head, ...rows] = require("fs").readFileSync("products.csv", "utf8").trim().split("\\n");\nconsole.log([head, ...rows.sort((a, b) => a.split(",")[1] - b.split(",")[1])].join("\\n"));\n';
+  const { file, sent } = await job("Sort products.csv by price and save it as sorted.csv", { "products.csv": csv, "byprice.js": script }, [use("read_file", { path: "products.csv" }), use("write_file", { path: "sorted.csv", content: csv }), use("run_command", { command: "node byprice.js > sorted.csv", reason: "sort" }), say("Sorted by price in sorted.csv.")]);
   assert.match(JSON.stringify(sent[2].messages.at(-1)), /nothing was written. Make sorted\.csv with run_command/);
   assert.match(file("sorted.csv"), /pen,1\nmug,7\nlamp,24\nrug,110\ndesk,180/);
 });
