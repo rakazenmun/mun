@@ -162,8 +162,9 @@ function show(r, q, p, moved) {
   };
 }
 
-export function look(id, q) {
+export async function look(id, q) {
   const r = who(id);
+  await undo.late(r.data);
   return show(r, q, make(r, q));
 }
 
@@ -187,6 +188,7 @@ export async function go(id, q) {
   busy.add(id);
   try {
     aim(r, q);
+    await undo.late(r.data);
     await agents.stop(id);
     while (r.running) await new Promise((done) => setTimeout(done, 20));
     const p = make(r, q);

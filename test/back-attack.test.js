@@ -44,7 +44,7 @@ function make(name, more = {}) {
       return e.n;
     },
     async go(q) {
-      const p = back.look(a.id, q);
+      const p = await back.look(a.id, q);
       return back.go(a.id, { ...q, take: p.files.map((f) => f.key), leave: [] });
     },
   };
@@ -66,7 +66,7 @@ test("a folder swapped for a link outside is named, and nothing is written or de
   fs.writeFileSync(path.join(a.outside, "new.txt"), "new");
   fs.renameSync(a.at("d"), a.at("e"));
   link(a.outside, a.at("d"));
-  const p = back.look(a.id, { n: m });
+  const p = await back.look(a.id, { n: m });
   assert.deepEqual(p.stuck.map((s) => s.show).sort(), ["key.txt", "new.txt", "old.txt"].map((f) => path.join("d", f)));
   await a.go({ n: m });
   assert.deepEqual(fs.readdirSync(a.outside).sort(), ["key.txt", "new.txt"]);
@@ -140,7 +140,7 @@ test("other spellings of .git aren't copied or put back", async () => {
   const m = a.say("go");
   await pause();
   await a.step("plant", () => ["x/.GIT/config", "x/git~1/config", "x/ok.txt"].forEach((f) => a.put(f, "evil")));
-  assert.deepEqual(back.look(a.id, { n: m }).files.map((f) => f.show), [path.join("x", "ok.txt")]);
+  assert.deepEqual((await back.look(a.id, { n: m })).files.map((f) => f.show), [path.join("x", "ok.txt")]);
 });
 
 test("a command that was running when mun closed is found on the next start, and starts out unticked", async () => {
@@ -153,7 +153,7 @@ test("a command that was running when mun closed is found on the next start, and
   fs.writeFileSync(script, `const undo=await import(${JSON.stringify(new URL("../src/undo.js", import.meta.url).href)});const fs=await import("node:fs");await undo.watch(${JSON.stringify({ id: a.id, folder: a.folder })});fs.writeFileSync(${JSON.stringify(a.at("a.txt"))},"2");fs.rmSync(${JSON.stringify(a.at("b.txt"))});fs.writeFileSync(${JSON.stringify(a.at("c.txt"))},"3");process.exit(1)`);
   assert.equal(spawnSync(process.execPath, [script], { env: process.env }).status, 1);
   await a.step("next", () => {});
-  const p = back.look(a.id, { n: m });
+  const p = await back.look(a.id, { n: m });
   assert.deepEqual(p.files.map((f) => [f.show, f.how, f.on]).sort(), [["a.txt", "edit", false], ["b.txt", "add", false], ["c.txt", "gone", false]]);
   await a.go({ n: m });
   assert.deepEqual(fs.readdirSync(a.folder).sort(), ["a.txt", "b.txt"]);

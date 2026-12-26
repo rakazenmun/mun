@@ -578,8 +578,10 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       return b.repo?.trim() && !a.git ? prep.keep(b.ready).then(() => agents.useGit(id, b.repo, { branch: b.branch })) : a;
     }],
     ["GET", /^\/api\/agents\/(\w+)\/changes\/(\w+)\/(\d+)$/, (b, id, c, n) => comments.change(id, c, Number(n))],
-    ["GET", /^\/api\/agents\/(\w+)\/changes$/, (b, id) => {
-      if (!agents.get(id)) throw new Error("No such agent.");
+    ["GET", /^\/api\/agents\/(\w+)\/changes$/, async (b, id) => {
+      const r = agents.get(id);
+      if (!r) throw new Error("No such agent.");
+      await undo.late(r.data);
       return { changes: undo.list(id) };
     }],
     ["GET", /^\/api\/agents\/(\w+)\/job$/, (b, id) => {
@@ -594,6 +596,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       const r = agents.get(id);
       if (!r) throw new Error("No such agent.");
       if (["working", "waiting", "limit", "paused"].includes(r.status) || r.paused || goal.checking(id)) throw new Error(`Stop ${r.data.name} first. Undo only runs while it isn't working.`);
+      await undo.late(r.data);
       const at = Date.now();
       const parts = [];
       try {
