@@ -709,6 +709,17 @@ test("a setup command gets the login of its own package manager and no other", o
   delete process.env.NETRC;
 });
 
+test("the cache of Apple's own tools stays shut without an ask, and anything next to it still asks", { skip: on.skip || (!mac && "only on a Mac") }, async () => {
+  const file = path.join(execFileSync("getconf", ["DARWIN_USER_TEMP_DIR"], { encoding: "utf8" }).trim(), `xcrun_db-${process.pid}`);
+  const a = agent();
+  await run(a, `echo x > "${file}"`);
+  assert.deepEqual([asked, fs.existsSync(file)], [[], false]);
+  await run(a, `echo x > "${file}"; cat "${secret}"`);
+  assert.deepEqual(asked.map((r) => [r.act, r.target]), [["read", secret]]);
+  await run(a, `echo x > "${file}.sh"`);
+  assert.deepEqual(asked.map((r) => r.act), ["write"]);
+});
+
 test("your keys and what an agent built still work outside the wall", { skip: on.skip || !win }, async () => {
   const dir = path.join(os.homedir(), ".ssh");
   fs.mkdirSync(dir, { recursive: true });

@@ -332,10 +332,13 @@ function guessed(p) {
   }
 }
 
+// apple's git, make and python work without saving this. it says which program to run, so opening it up would let a command swap yours
+const spare = /(?:^|[\s'"=(])(?:\/private)?\/var\/folders\/[^/\s'"]+\/[^/\s'"]+\/T\/xcrun_db(?:-\w+)?(?=$|[\s'"):,])/;
+
 export function stopped(out, p) {
   const git = undone(p);
   if (git) return git;
-  const lines = out.split("\n").slice(1).filter((l) => l.length < 2000).slice(-3000);
+  const lines = out.split("\n").slice(1).filter((l) => l.length < 2000 && !spare.test(l)).slice(-3000);
   const hits = lines.filter((l) => bad.test(l)).flatMap((l) => judge(l, p) || []);
   const first = hits.find((h) => h.kind === "path");
   if (first) return first;
