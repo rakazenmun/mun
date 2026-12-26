@@ -1,7 +1,7 @@
 import { odd, sign } from "../asks.js";
 import * as lines from "../lines.js";
 import { app, api, agentById, raceNow, short, here, reposOf, editor } from "../state.js";
-import { aria, esc, many, $ } from "../text.js";
+import { aria, esc, many, $, controls } from "../text.js";
 import { toast, sheet, main } from "../draw.js";
 import { closeSheet } from "../sheet.js";
 
@@ -56,7 +56,7 @@ export function changesPage(id) {
   if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
   return `<div class="page">
     <div class="head"><div><h1>${esc(a.name)} Changes</h1><div class="sub">File changes ${esc(a.name)} made, newest first</div></div>
-    <div class="tools">${a.repos ? `<button class="btn" data-act="undo-job">Undo Last Job…</button>` : ""}<a class="btn" href="#/agent/${a.id}">Back</a></div></div>
+    <div class="tools"><span class="ctl" data-ctl="${a.id}">${controls(a)}</span>${a.repos ? `<button class="btn" data-act="undo-job">Undo Last Job…</button>` : ""}<a class="btn" href="#/agent/${a.id}">Back</a></div></div>
     <div class="banner plain"><div><b>Undo</b> puts back one change. <b>Roll Back to Here</b> undoes that change and everything after it. ${esc(a.name)} has to be stopped first.
     <ul class="muted"><li><b>Covered:</b> files ${esc(a.name)} writes or deletes, anywhere, and files its commands change inside its ${a.repos ? "folders" : "folder"}.${a.repos ? ` <b>Undo Last Job</b> puts back all it changed since your last message, in every folder.` : ""}</li><li><b>Not covered:</b> what a command changes outside the folder (installs, other folders, settings), messages, web requests, node_modules, .git, files over 10 MB.</li><li>A file that changed again since, by you or another agent, is left alone.</li><li>Undone changes can't be redone. mun keeps the last 200.</li></ul></div></div>
     <mun-notes class="notes full" data-agent="${a.id}" data-tip></mun-notes>
