@@ -81,6 +81,9 @@ import { viewer, within } from "./viewer.js";
 import { hints } from "./folders.js";
 import { mine } from "./page/gate.js";
 import * as live from "./page/live.js";
+import * as shells from "./shell/keys.js";
+import { csp } from "./shell/csp.js";
+import { serve as serveShell } from "./shell/serve.js";
 import { looksKey } from "../web/secret.js";
 
 // node gives an address 250 ms to connect, so a busy mun or a slow network lost a call that was on its way
@@ -182,6 +185,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
   wall.ready();
   pr.boot();
   term.boot(quiet);
+  shells.boot();
   if (!quiet) for (const x of [debate, local, demo, bridge, push, router]) x.boot();
   const ready = plugins.boot().catch(() => {});
   setCap(store.settings().cap || 10);
@@ -244,6 +248,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       memory: os.totalmem(),
       local: local.info(),
       demo: demo.info(),
+      shell: { why: shells.why(viewer().device) },
       python: demo.python(),
       sudden: sudden(),
       catchup: catchup.view(),
@@ -368,6 +373,12 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     }],
     ["PATCH", /^\/api\/settings$/, async (b) => {
       if (b.at !== undefined && viewer().far) throw new Error("You're using mun through this address. Change it on the computer mun runs on or over SSH.");
+      if (b.farShell !== undefined) {
+        if (viewer().far) throw new Error("You're using mun through its https address. Change this on the computer mun runs on or over SSH.");
+        store.setSettings({ farShell: b.farShell === true });
+        shells.check();
+        return store.settings();
+      }
       if (b.router?.keyId && !store.getKey(b.router.keyId)) throw new Error("Pick one of your keys.");
       if (b.router?.keyId && !String(b.router.model || "").trim()) throw new Error("Pick a model for the router.");
       if (Array.isArray(b.models)) return store.setSettings({ models: b.models.map((m) => ({ name: String(m.name), tag: String(m.tag).trim(), size: Number(m.size) || 0, note: String(m.note || "") })) });
@@ -571,6 +582,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["GET", /^\/api\/agents\/(\w+)\/pr\/(\w+)\/(\d+)(?:\/(\d+))?$/, async (b, id, look, n, near) => branch.shown(id, await pr.lines(id, look, Number(n), near && Number(near)))],
     ["GET", /^\/api\/agents\/(\w+)\/branch(?:\/([\w.-]+))?$/, (b, id, repo) => branch.look(id, repo)],
     ["GET", /^\/api\/agents\/(\w+)\/branch\/(\w+)\/(\d+)(?:\/(\d+))?$/, async (b, id, look, n, near) => branch.shown(id, await branch.lines(id, look, Number(n), near && Number(near)))],
+    ["POST", /^\/api\/shell$/, () => shells.make()],
     ["GET", /^\/api\/agents\/(\w+)\/page$/, (b, id) => live.look(id)],
     ["POST", /^\/api\/agents\/(\w+)\/page$/, (b, id) => live.go(id, b)],
     ["DELETE", /^\/api\/agents\/(\w+)\/page$/, (b, id) => (live.shut(id), {})],
@@ -817,6 +829,8 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     const holder = signed ? device || {} : opens(url.searchParams.get("files"));
     const seen = !!holder;
 
+    if (/^\/shell\/(run\/|[\w.]+$)/.test(url.pathname) && !(req.method === "GET" && fs.existsSync(path.join(web, url.pathname)))) return serveShell(req, res, url, body);
+
     if (url.pathname === "/api/events") {
       if (!signed) return json(res, 401, { error: "Sign in again." });
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
@@ -939,6 +953,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     if (!full.startsWith(web) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) return json(res, 404, { error: "Not found." });
     const head = { "content-type": types[path.extname(full)] || "application/octet-stream", "cache-control": "no-store" };
     if (file === "index.html") head["content-security-policy"] = "script-src 'self' 'unsafe-eval'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+    if (file === "shell/index.html") head["content-security-policy"] = csp("'self'");
     res.writeHead(200, head);
     res.end(fs.readFileSync(full));
   });
@@ -964,7 +979,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     });
     mine.add(server.address().port);
     server.token = token;
-    door({ port: server.address().port, token, version: pkg.version, out: at?.origin });
+    door({ port: server.address().port, token, ...(!process.versions.electron && { shell: shells.forApp() }), version: pkg.version, out: at?.origin });
     guard(server);
     const want = at || (!quiet && store.settings().at ? far.read(store.settings().at) : null);
     (want ? ready.then(() => face(want)).catch(told) : ready).then(() => done(server));

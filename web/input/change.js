@@ -150,6 +150,10 @@ document.addEventListener("change", async (ev) => {
     Object.assign(app.settings, await api("PATCH", "/api/settings", { [ev.target.dataset.wall]: ev.target.type === "checkbox" ? ev.target.checked : ev.target.value }));
     return;
   }
+  if (ev.target.matches("[data-farshell]")) {
+    Object.assign(app.settings, await api("PATCH", "/api/settings", { farShell: ev.target.checked }));
+    return Object.assign(app, { shell: (await api("GET", "/api/state")).shell });
+  }
   if (ev.target.matches("[data-askreads]")) {
     Object.assign(app.settings, await api("PATCH", "/api/settings", { askReads: ev.target.checked }));
     return toast(app.settings.askReads ? "mun asks before every command" : "Commands that only read run without asking");

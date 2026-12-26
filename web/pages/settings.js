@@ -51,6 +51,7 @@ export function settingsPage() {
       <div class="list"><div class="row"><span class="grow">Use this mun from another computer over SSH. With mun installed there, type <span class="mono">mun connect ${esc(app.user)}@${esc(app.host)}</span></span></div>
       <form class="row" data-form="at"><span class="grow">On a phone or any browser, through Tailscale or your own https address</span><input name="at" type="url" value="${esc(app.at)}" placeholder="https://homepc.example.ts.net" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Address for other browsers"><button class="btn small" aria-label="Save address">Save</button></form>
       ${app.at ? `<div class="row muted">mun itself stays on this computer. Send ${esc(new URL(app.at).host)} to http://127.0.0.1:4747. With Tailscale: tailscale serve --bg 4747. Then press New Link.</div>` : ""}
+      ${viewedFar() ? "" : `<label class="row check"><span class="grow">Let them open terminals too<span class="muted"> · Anyone signed in there could then type commands on this computer as you.</span></span><input type="checkbox" data-farshell ${app.settings.farShell ? "checked" : ""}></label>`}
       <div id="devices">${devicesHtml()}</div></div></section>
     <section class="group"><div class="group-head"><h2>Phone</h2></div><div id="bridge">${bridgeHtml()}</div></section>
     <section class="group"><div class="group-head"><h2>Plugins</h2><div class="tools"><a class="btn small" href="#/plugins">Browse</a><button class="btn small" data-act="plug-add">Add Plugin</button></div></div><div class="list" id="plugins">${pluginsHtml()}</div></section>
@@ -65,6 +66,8 @@ export function settingsPage() {
       <div class="row muted">This computer has ${gbs(app.memory)} of memory. mun runs one big Ollama model at a time and won't load one that goes over the cap.</div></div></section>
   </div>`;
 }
+
+const viewedFar = () => !!app.at && location.origin === app.at;
 
 function commandHtml() {
   const c = app.command;
