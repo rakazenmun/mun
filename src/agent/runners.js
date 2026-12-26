@@ -3,7 +3,7 @@ import path from "node:path";
 import * as store from "../store.js";
 import { send } from "../bus.js";
 import * as box from "../box.js";
-import { append, keep, safe } from "./disk.js";
+import { append, keep, safe, slim } from "./disk.js";
 import { roots } from "../roots.js";
 
 export const MAX_HOP = 10;
@@ -46,7 +46,7 @@ export function persist(r, ev) {
 
 export function saveHistory(r) {
   keep(r, "history.json", r.history);
-  keep(r, "marks.json", r.marks);
+  keep(r, "marks.json", slim(r.marks));
   keep(r, "told.json", r.told);
 }
 

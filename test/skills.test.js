@@ -5,6 +5,7 @@ import path from "node:path";
 import { add, agents, answer, api, ask, bodies, broker, close, count, done, folder, idle, put, run, say, script, sent, top, until, use } from "./guide-setup.js";
 import { list } from "../src/skills.js";
 import { nudge } from "../src/agent/skills.js";
+import { full } from "../src/agent/disk.js";
 
 test.after(close);
 
@@ -216,6 +217,20 @@ test("after a long chat is summarized the list and the text in use are still the
   const text = again(r, 20000);
   assert.match(text, /\[skills\][\s\S]*> fix: Fix\n\[command\][\s\S]*> Fix it well\./);
   assert.doesNotMatch(again(r, 10), /\[command\]/);
+});
+
+test("a long skill is saved once, not again with every message after it", async () => {
+  const big = "word ".repeat(6000);
+  const pia = await add("Pia", folder({ ".claude/commands/big.md": skill("Big", big) }));
+  await yes(pia, 1, "/big");
+  await yes(pia, 1);
+  for (let n = 0; n < 7; n++) await run(pia);
+  const r = agents.get(pia.id);
+  const saved = fs.readFileSync(path.join(r.dir, "marks.json"), "utf8");
+  assert.equal(r.marks.length, 9);
+  assert.equal(count(saved, big.trim()), 1);
+  assert.deepEqual(full(JSON.parse(saved)), JSON.parse(JSON.stringify(r.marks)));
+  assert.equal(full(JSON.parse(saved))[8].used.path, ".claude/commands/big.md");
 });
 
 test("a file with a colon in its description or no end to its header still loads", async () => {

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import * as store from "../store.js";
-import { safe, LINES, events } from "./disk.js";
+import { safe, LINES, events, full } from "./disk.js";
 import { runners, persist, addEvent } from "./runners.js";
 import { blank } from "./spend.js";
 import { hold } from "./limits.js";
@@ -24,7 +24,7 @@ export function make(data) {
     dir,
     events: shown,
     history: store.read(path.join(dir, "history.json"), []),
-    marks: store.read(path.join(dir, "marks.json"), []),
+    marks: full(store.read(path.join(dir, "marks.json"), [])),
     told: store.read(path.join(dir, "told.json"), untold()),
     inbox: store.read(path.join(dir, "inbox.json"), []),
     status: "idle",

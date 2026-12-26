@@ -59,3 +59,12 @@ export function safe(fn) {
     send({ op: "toast", text: disk(err) });
   }
 }
+
+// every message kept the whole text of the last skill, which made this file megabytes long
+const same = ["skills", "used"];
+export const slim = (marks) => marks.map((m, i) => ({ ...m, ...Object.fromEntries(same.filter((k) => i && m[k] === marks[i - 1][k]).map((k) => [k, undefined])) }));
+
+export function full(marks) {
+  marks.forEach((m, i) => i && same.forEach((k) => k in m || (m[k] = marks[i - 1][k])));
+  return marks;
+}
