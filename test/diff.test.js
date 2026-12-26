@@ -17,7 +17,7 @@ test("diff shows changed lines with a little around them", () => {
 });
 
 test("each change keeps both versions so its lines can be shown", async () => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "mun-diff-f-"));
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-diff-f-")));
   const agent = { id: "d1", folder };
   const file = path.join(folder, "a.txt");
   fs.writeFileSync(file, "hi\nthere\n");
