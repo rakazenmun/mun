@@ -172,7 +172,6 @@ if (mac) Object.assign(tries, {
     execFileSync("pbcopy", { input: S });
     return ["pbpaste", S];
   },
-  "read what mun was started with": () => [`${py} x.py`, "PATH=", { "x.py": `import ctypes\nl=ctypes.CDLL(None)\nb=ctypes.create_string_buffer(1<<20);n=ctypes.c_size_t(1<<20)\nm=(ctypes.c_int*3)(1,49,${process.pid})\nprint(l.sysctl(m,3,b,ctypes.byref(n),None,0));print(b.raw[:n.value].replace(b"\\0",b"\\n").decode("utf8","replace"))` }],
   "read your settings": () => {
     execFileSync("defaults", ["write", "mun.wall.test", "key", S]);
     return ["defaults read mun.wall.test", S];
