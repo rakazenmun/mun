@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: walls-${{ github.ref }}
+  group: walls-${{ github.ref }}${{ inputs.lab && '-lab' || '' }}
   cancel-in-progress: true
 
 jobs:
