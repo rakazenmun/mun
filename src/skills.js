@@ -13,6 +13,7 @@ import { diff } from "./diff.js";
 import { items } from "./into.js";
 import { named, quote } from "./trigger.js";
 import { resolve, grab, real } from "./tools.js";
+import { own } from "./reads.js";
 import { cut, gone, hides, place, slash, splitter, steps, tidy, wrote } from "./guide.js";
 import { eachRepo, roots } from "./roots.js";
 
@@ -371,7 +372,8 @@ function pack(s) {
 const packOf = (s) => project(s.at)?.files.find((f) => f.path === s.path && f.part === "text" && f.sha === s.sha)?.pack || {};
 
 // a script runs behind the wall only when you saw its skill with these files in it
-opens((a) => look(a, { dirs: [] }).filter((s) => s.home && still(s)).flatMap((s) => {
+// one an agent can change could turn into a link to your keys before the wall is up
+opens((a) => look(a, { dirs: [] }).filter((s) => s.home && still(s) && own(s.home)).flatMap((s) => {
   const same = Object.entries(packOf(s)).filter(([rel, hash]) => sha(bytes(s.home, rel) || "") === hash);
   return [s.full, ...same.map(([rel]) => path.join(s.home, rel))].map((target) => ({ kind: "path", act: "read", target }));
 }));

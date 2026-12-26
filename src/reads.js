@@ -83,7 +83,7 @@ function native(file) {
 const within = (dir, p) => store.under(fs.realpathSync.native(dir), p);
 
 // no agent can change it without your OK
-function own(file) {
+export function own(file) {
   const dirs = [store.home, ...store.listAgents().flatMap(roots).map((r) => r.folder)].filter((d) => fs.existsSync(d));
   const writes = store.listAgents().flatMap((a) => store.rulesFor(a.id)).filter((r) => r.kind === "path" && ["write", "delete"].includes(r.act)).map((r) => r.target).filter((d) => fs.existsSync(d));
   return ![...dirs, ...writes].some((d) => within(d, file));

@@ -33,3 +33,16 @@ test("a script of a skill you allowed runs behind the wall, and nothing beside i
   assert.doesNotMatch(output, /SECRET-TEXT/);
   assert.deepEqual(asked, ["guide", "guide", "command"]);
 });
+
+test("a skill an agent can change opens nothing, or it could swap a script for a link to your keys", on, async () => {
+  const dir = put(folder({}, true), { ".claude/skills/near/SKILL.md": "---\ndescription: Near\n---\nRun scripts/a.sh", ".claude/skills/near/scripts/a.sh": "echo hi" });
+  const ivy = await add("Ivy", dir);
+  script("Ivy", use("use_skill", { name: "near" }));
+  const yes = setInterval(() => broker.list().forEach((r) => broker.answer(r.id, "once")), 20);
+  await say("Ivy");
+  await idle(ivy);
+  clearInterval(yes);
+  assert.match(agents.get(ivy.id).events.findLast((e) => e.name === "use_skill").output, /Loaded near/);
+  const { given } = wall.build(agents.get(ivy.id).data, dir, "true").p;
+  assert.deepEqual(given.filter((f) => f.startsWith(dir)), []);
+});
