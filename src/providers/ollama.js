@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import * as box from "../box.js";
 import { lines, meter, whole } from "./most.js";
+import { mend } from "./mend.js";
 
 const caps = new Map();
 const ctxs = new Map();
@@ -190,6 +191,8 @@ export function spell(tools) {
   return `You can use these tools. To use one, reply with only a JSON object like {"name": "read_file", "arguments": {"path": "notes.txt"}} and nothing else. mun runs it and sends back what happened as a [result] message. Use one tool per reply. Arguments with ? can be left out.\n${list.join("\n")}`;
 }
 
+const shape = (tools) => ({ anyOf: tools.map((t) => ({ type: "object", properties: { name: { type: "string", enum: [t.name] }, arguments: { type: "object", properties: {}, ...t.params } }, required: ["name", "arguments"] })) });
+
 const tame = (text) => String(text).replace(/^(?=\[(?:chat|test|agents|attached|debate|summary|screen|result|mun)\])/gim, "  ");
 
 // its chat template has no place for tool calls or results, so they go in as plain turns
@@ -214,6 +217,10 @@ export const need = (size, ctx, kv) => (kv ? size + kv * ctx + 3e8 : size * (1 +
 // context sizes come in a few steps because ollama reloads the model when num_ctx changes
 const steps = [8192, 16384, 32768];
 const BRIEF = 1500;
+// ollama falls back to 0.8, which makes a small model slip in code and file names
+const COOL = 0.2;
+const PUSHED = 4000;
+const chats = new Set(["send_message", "remember", "forget", "offer_rule", "make_agent", "add_task", "update_task", "list_tasks"]);
 const LONG = 24576;
 const PIC = " ".repeat(3000);
 
@@ -326,6 +333,7 @@ export function ollama(secret, baseURL) {
       const keyLen = mi[`${arch}.attention.key_length`] || mi[`${arch}.embedding_length`] / [mi[`${arch}.attention.head_count`]].flat()[0];
       const kv = kvHeads.reduce((t, n) => t + (n || 0), 0) * (kvHeads.length > 1 ? 1 : mi[`${arch}.block_count`] || 0) * keyLen * 4;
       can.stop = [...String(data.parameters || "").matchAll(/^stop\s+"(.*)"\s*$/gm)].map((m) => m[1]);
+      can.heat = /^temperature\s/m.test(String(data.parameters || ""));
       can.most = mi[`${arch}.context_length`] || 32768;
       can.kv = Number.isFinite(kv) && kv > 0 ? kv : 0;
       caps.set(id, can);
@@ -364,14 +372,18 @@ export function ollama(secret, baseURL) {
   }
 
   async function run(args) {
-    const { model, system, history, tools, signal, on, think = "medium", ctx = 8192 } = args;
+    const { model, system, history, tools, signal, on, think = "medium", ctx = 8192, warm, force } = args;
     const can = await info(model);
     const words = !can.has("tools") && tools.length > 0;
     const pics = can.has("vision") ? history : history.map(({ images, ...m }) => (images ? { ...m, content: `${m.content}\n[${images.length} image${images.length === 1 ? "" : "s"} left out: ${model} can't read images]` } : m));
     const seen = words ? flat(pics) : pics;
-    const body = { model, messages: [{ role: "system", content: words ? `${system}\n\n${spell(tools)}` : system }, ...seen], stream: true, shift: false, options: { num_ctx: ctx, stop: can.stop || [], ...(args.max && { num_predict: args.max, repeat_penalty: 1.2 }) } };
+    const body = { model, messages: [{ role: "system", content: words ? `${system}\n\n${spell(tools)}` : system }, ...seen], stream: true, shift: false, options: { num_ctx: ctx, stop: can.stop || [], ...(warm ? { temperature: 1 } : !can.heat && { temperature: COOL }), ...(args.max && { num_predict: args.max, repeat_penalty: 1.2 }) } };
     if (can.has("tools")) body.tools = tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.params } }));
     const using = !!body.tools || words;
+    if (body.tools) body.logprobs = true;
+    // qwen coder says what it will do and stops, so after a nudge its next words have to be a call
+    const pushed = force && using && !(can.has("thinking") && think !== "off");
+    if (pushed) Object.assign(body, { format: shape(force === "act" ? tools.filter((t) => !chats.has(t.name)) : tools), options: { ...body.options, num_predict: PUSHED } });
     if (can.has("thinking")) body.think = think === "off" ? false : /gpt-oss/.test(model) ? think : true;
 
     let res;
@@ -389,6 +401,7 @@ export function ollama(secret, baseURL) {
     const calls = [];
     let usage = {};
     let last = null;
+    const raw = [];
     const grow = meter();
     const read = async function* () {
       try {
@@ -406,6 +419,7 @@ export function ollama(secret, baseURL) {
       if (!line) continue;
       const d = JSON.parse(line);
       if (d.error) throw new Error(d.error);
+      for (const l of d.logprobs || []) raw.push(l.bytes ? Buffer.from(l.bytes) : Buffer.from(l.token || ""));
       const m = d.message || {};
       grow((m.thinking || "").length + (m.content || "").length + (m.tool_calls ? JSON.stringify(m.tool_calls).length : 0));
       if (m.thinking) {
@@ -432,10 +446,17 @@ export function ollama(secret, baseURL) {
     }
 
     const tags = new Set(tools.map((t) => t.name));
+    // ollama drops a tool call whose json is broken without a word, and the file in it was often right
+    const all = Buffer.concat(raw).toString("utf8");
+    const lost = body.tools && !calls.length && all.includes("<tool_call>") && !msg.content.includes("<tool_call>");
+    if (lost) {
+      calls.push(...mend(all.slice(all.indexOf("<tool_call>")), tools));
+      if (calls.length) on("break");
+    }
     if (using && !calls.length) {
       const got = textCalls(msg.content, tags);
       if (got) {
-        calls.push(...got.calls.map((c) => ({ ...c, text: true })));
+        calls.push(...got.calls.map((c) => (pushed ? c : { ...c, text: true })));
         msg.content = untag(got.rest, tags);
         if (held && msg.content) {
           on("break");
@@ -454,6 +475,7 @@ export function ollama(secret, baseURL) {
       stop: calls.length ? "tool_use" : usage.done_reason === "length" ? "length" : "end_turn",
       reply: using ? "" : msg.content.trim(),
       notools: !using,
+      lost: lost && !calls.length,
       full: usage.done_reason === "length" && !calls.length && !msg.content.trim(),
       usage: { input: usage.prompt_eval_count || 0, output: usage.eval_count || 0 },
     };

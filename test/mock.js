@@ -133,7 +133,7 @@ export function mockServer() {
             const message = { role: "assistant", content: b.text || "" };
             if (b.thinking) message.thinking = b.thinking;
             if (b.tool) message.tool_calls = [{ function: { name: b.tool, arguments: b.input } }];
-            res.write(JSON.stringify({ message, done: false }) + "\n");
+            res.write(JSON.stringify({ message, done: false, ...(b.raw && { logprobs: [...Buffer.from(b.raw)].map((x) => ({ token: "?", bytes: [x] })) }) }) + "\n");
           }
           res.write(JSON.stringify({ message: { role: "assistant", content: "" }, done: true, done_reason: next.some((b) => b.full) ? "length" : "stop", prompt_eval_count: 80, eval_count: 12 }) + "\n");
           res.end();
