@@ -65,7 +65,7 @@ test("the dashboard says what's left of each plan and when it's back", async () 
   const row = (name) => page.locator("#dash-limits .row", { hasText: name });
   await row("Claude Code").getByText("5-hour limit 9% left").waitFor();
   await row("Codex").getByText("Weekly limit 56% left").waitFor();
-  assert.match(await row("Claude Code").innerText(), /Read \d.*Resets \d/s);
+  assert.match(await row("Claude Code").innerText(), /Read \d.*Resets (?:\w+ )?\d/s);
   assert.doesNotMatch(await row("Claude Code").innerText(), /Opus/, "nobody here uses Opus");
   assert.equal(await row("Claude Code").locator(".plan-row.low").count(), 1);
   await snap("1-dashboard");
