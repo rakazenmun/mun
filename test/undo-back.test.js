@@ -283,3 +283,25 @@ test("an edit whose row was lost when mun was killed is found again", async () =
   undo.undo("lostrow", c.id);
   assert.equal(read(a, "a.txt"), "1");
 });
+
+test("a big file mun couldn't look at for a moment stays when you changed it since", () => {
+  const a = make("blink");
+  const big = at(a, "clip.bin");
+  const done = undo.track(a, "write_file", "clip.bin", big, "clip.bin");
+  fs.writeFileSync(big, Buffer.alloc(undo.BIG + 1));
+  const { lstatSync } = fs;
+  // a Mac says this when a folder on the way turns into a link at that moment
+  fs.lstatSync = (p, ...rest) => {
+    if (String(p) === big) throw Object.assign(new Error("EINVAL: invalid argument, lstat"), { code: "EINVAL" });
+    return lstatSync(p, ...rest);
+  };
+  let id;
+  try {
+    id = done();
+  } finally {
+    fs.lstatSync = lstatSync;
+  }
+  fs.appendFileSync(big, "mine");
+  assert.throws(() => undo.undo("blink", id), /changed since then/);
+  assert.equal(fs.statSync(big).size, undo.BIG + 5);
+});

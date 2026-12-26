@@ -116,7 +116,8 @@ export function mark(full) {
 
 function stamp(all, files) {
   for (const { path: p } of files.filter((f) => f.after === "big")) {
-    const time = fs.lstatSync(p, { throwIfNoEntry: false })?.mtimeMs;
+    // with no time the file passed for unchanged, and Undo took what you did to it since
+    const time = peek(p)?.mtimeMs ?? -1;
     for (const f of all.flatMap((c) => c.files)) if (f.path === p && f.after === "big") f.time = time;
   }
 }
@@ -403,7 +404,7 @@ const no = (f, why) => new Error(`${f.show} ${why}, so mun left it alone. Nothin
 
 function sure(f, was) {
   if (!straight(f.path, isLink(was))) throw no(f, "is behind a link now");
-  if (look(f.path) !== was || (was === "big" && f.time && peek(f.path).mtimeMs !== f.time)) throw no(f, "changed since then");
+  if (look(f.path) !== was || (was === "big" && f.time && peek(f.path)?.mtimeMs !== f.time)) throw no(f, "changed since then");
 }
 
 function unlock(files) {

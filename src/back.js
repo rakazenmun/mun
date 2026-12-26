@@ -62,7 +62,7 @@ function row(r, o, near) {
   const shut = o.after === "shut" && now === "big";
   const file = { path: o.path, show: o.show, before: o.before, after: shut ? "shut" : now, stat, ...(o.mode && { mode: o.mode }), ...(mode && { now: stat.mode }), ...(now === "big" && stat && { time: stat.mtimeMs }) };
   const dir = [o.before, now].every((x) => x === "dir" || x === null);
-  const moved = !shut && (now !== o.after || (now === "big" && o.time && stat.mtimeMs !== o.time));
+  const moved = !shut && (now !== o.after || (now === "big" && o.time && stat?.mtimeMs !== o.time));
   const own = (x) => x.from && x.after === o.after && o.writes.some((t) => t >= x.from && t <= x.at);
   const mates = near.filter((x) => !own(x));
   const hit = mates.find((x) => o.spans.some(([a, b]) => x.at >= a && (x.from || x.at) <= b)) || (moved && mates.find((x) => x.at > o.last)) || (o.mixed && mates[0]);
