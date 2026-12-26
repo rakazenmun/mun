@@ -175,6 +175,13 @@ export async function join(agent, from, sha) {
   }
 }
 
+export function swept(folder) {
+  const file = path.join(folder, ".git", "commondir");
+  if (!fs.lstatSync(path.dirname(file), { throwIfNoEntry: false })?.isDirectory() || !fs.lstatSync(file, { throwIfNoEntry: false })) return "";
+  fs.rmSync(file, { recursive: true, force: true });
+  return "\n[mun] mun removed .git/commondir, because a repo in your folder doesn't need it.";
+}
+
 // a full copy with no way back, because a worktree or a remote would let a racing agent change your real repo
 export async function fork(from, to, agent) {
   const dot = path.join(from, ".git");

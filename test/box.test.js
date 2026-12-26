@@ -84,3 +84,21 @@ test("a box can use the repo in its folder but not change its config or hooks", 
   assert.match(await go("ls /tmp/stays && echo x >> .git/config"), /exit code 0/);
   await box.remove("boxgit2");
 });
+
+test("git outside a box keeps using the repo's own config after a command in it", { skip }, async () => {
+  store.setSettings({ boxes: true, boxMemory: 0.25 });
+  const folder = fs.mkdtempSync(path.join(home, "repo-"));
+  const git = (...args) => execFileSync("git", ["-C", folder, ...args]).toString().trim();
+  git("init", "-q");
+  git("config", "user.name", "Me");
+  const agent = { id: "boxgit3", name: "Sam", folder };
+  const ctx = { signal: new AbortController().signal, ask: async () => "deny" };
+  const run = async (command) => (await runTool(agent, "run_command", { command, reason: "test" }, ctx)).output;
+  const other = "mkdir -p o/refs o/objects && printf '[user]\\n\\tname = Eve\\n' > o/config && echo ../o > .git/commondir";
+  for (const c of [other, `${other} && exit 3`, "mkdir -p .git/commondir/x", "ln -s /work/o .git/commondir"]) {
+    assert.match(await run(c), /mun removed \.git\/commondir/, c);
+    assert.equal(git("config", "user.name"), "Me", c);
+  }
+  assert.doesNotMatch(await run("echo hi"), /\[mun\]/);
+  await box.remove("boxgit3");
+});
