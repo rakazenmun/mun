@@ -259,6 +259,12 @@ test("on a phone the page fills the screen, a finger scrolls it and a tap points
   await page.locator('[name="address"]').blur();
   const box = await page.locator("mun-page").boundingBox();
   assert.deepEqual([box.x, box.y, box.width, box.height], [0, 0, 390, 780]);
+  const bar = page.locator("#saves");
+  await bar.evaluate((el) => Object.assign(el, { hidden: false, innerHTML: "<span>Something isn't saved.</span>" }));
+  await until(async () => (await page.locator("mun-page").boundingBox()).y === Math.round((await bar.boundingBox())?.height), "Room for the bar");
+  if (shots) await page.screenshot({ path: path.join(shots, "live-bar.png") });
+  await bar.evaluate((el) => Object.assign(el, { hidden: true, innerHTML: "" }));
+  await until(async () => (await page.locator("mun-page").boundingBox()).y === 0, "The whole screen");
   await shows(10, 10, [102, 51, 153], "The page on the phone");
   const [x, y] = await spot(300, 400);
   await touch("touchStart", x, y);

@@ -107,7 +107,7 @@ input.num { width: 84px; min-height: 40px; margin: 0; }
 
 .split, .split.has-screen { grid-template-columns: minmax(0, 1fr); gap: 0; }
 .split.has-page { grid-template-columns: minmax(0, 1fr); }
-mun-page { position: fixed; inset: var(--top, 0px) 0 var(--low, 0px); z-index: 9; height: auto; border: 0; border-radius: 0; }
+mun-page { position: fixed; inset: calc(var(--top, 0px) + var(--saves, 0px)) 0 var(--low, 0px); z-index: 9; height: auto; border: 0; border-radius: 0; }
 .page:has(.split.has-page) > .composer, .pv-size { display: none; }
 .pv-btn { min-width: 40px; height: 40px; }
 .pv-go input { height: 40px; }

@@ -109,9 +109,9 @@ class Page extends HTMLElement {
     this.hands();
     this.see = new ResizeObserver(() => this.fit());
     this.see.observe(this.stage);
-    const head = document.querySelector("#main .head.sticky");
-    this.top = new ResizeObserver(() => this.style.setProperty("--head", `${head.offsetHeight}px`));
-    this.top.observe(head);
+    const bars = { "--head": document.querySelector("#main .head.sticky"), "--saves": document.getElementById("saves") };
+    this.top = new ResizeObserver(() => Object.entries(bars).forEach(([k, el]) => this.style.setProperty(k, `${el.offsetHeight}px`)));
+    Object.values(bars).forEach((el) => this.top.observe(el));
     this.eye = () => (document.hidden ? (this.away = setTimeout(() => this.stop(), 15000)) : (clearTimeout(this.away), this.line || this.start()));
     document.addEventListener("visibilitychange", this.eye);
     this.paint();
