@@ -26,6 +26,7 @@ class Acp extends Child {
     const { args, env } = this.def.run(this, mun);
     this.launch(args, env, mun.token);
     const hi = await this.ask("initialize", { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: "mun", title: "mun", version: "1" } });
+    this.def.hello?.(hi.agentInfo.version);
     this.steers = !!hi._meta?.steering?.supported;
     const where = { cwd: this.cwd, mcpServers: [] };
     const again = hi.agentCapabilities?.sessionCapabilities?.resume ? "session/resume" : "session/load";
@@ -145,7 +146,7 @@ export function acp(def) {
 
   clis.checker(def.id, async () => {
     const version = await clis.version(def.id, def.needs);
-    await def.ready?.(true);
+    await def.ready?.(version);
     had = await list();
     if (!had.length) throw clis.trouble(def.id, "signedout");
     return { version, plan: def.plan?.() ?? false };

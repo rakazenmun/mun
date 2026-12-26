@@ -87,6 +87,27 @@ test("every app shows as signed in, and the ones that aren't say why", async () 
   await api("POST", "/api/clis");
 });
 
+test("opencode: version 2 works too, with nothing of the person's own on and no server left behind", async () => {
+  const v2 = { version: "opencode v2.6.7" };
+  fake.set("opencode", [], v2);
+  const a = await api("POST", "/api/agents", { keyId: "opencode", name: "Newer", model: "default" });
+  await say("Newer", "hi");
+  await until(async () => (await open(a.id)).agent.status === "error");
+  assert.equal((await open(a.id)).events.at(-1).text, "OpenCode was updated. Send the message again.");
+  assert.deepEqual(heard("opencode"), []);
+  fake.wipe("opencode");
+  fake.set("opencode", [[{ tool: "write_file", input: { path: "a.txt", content: "hi" } }], [{ text: "Wrote it." }]], v2);
+  await say("Newer", "write a.txt");
+  await until(async () => (await mail("Newer")).at(-1)?.[1] === "Wrote it.");
+  assert.equal((await idle(a.id)).spend.total.input, 2000);
+  assert.deepEqual(fake.log("opencode").filter((x) => x.off !== undefined), [{ off: true, plugins: ["-*", "opencode.*"] }]);
+  assert.deepEqual(fake.log("opencode").filter((x) => x.background), []);
+  fake.set("opencode", [], v2);
+  assert.equal((await api("POST", "/api/clis")).clis.opencode.version, "2.6.7");
+  fake.set("opencode");
+  await api("POST", "/api/clis");
+});
+
 for (const app of Object.keys(file)) {
   const name = { claudecode: "Clo", codex: "Cody", copilot: "Cope", opencode: "Opie", pi: "Pia" }[app];
   const f = file[app];
@@ -380,7 +401,7 @@ test("copilot and opencode get mun's tools only, and the person's own servers st
       assert.equal(s.env.all, "false");
     } else {
       assert.deepEqual(s.config.agent.mun.tools, { "*": false, "mun_*": true });
-      assert.deepEqual(s.config.mcp.mine, { enabled: false });
+      assert.deepEqual(s.config.mcp.mine, { type: "local", command: ["true"], enabled: false });
       assert.equal(s.env.project, "1");
       assert.ok(s.env.password.length > 40);
     }

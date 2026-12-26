@@ -115,7 +115,7 @@ export function run(id, args, { cwd = place(), extra } = {}) {
 
 export async function version(id, needs) {
   const { out, tail } = await capture(id, ["--version"], { ms: 20000 });
-  const v = /\b\d+\.\d+\.\d+\b/.exec(out)?.[0];
+  const v = /\bv?(\d+\.\d+\.\d+)\b/.exec(out)?.[1];
   if (!v) throw trouble(id, "failed", `This ${kind(id).bin} program didn't say its version, so it may not be ${kind(id).name}. ${tail.trim().split("\n")[0].slice(0, 200)}`.trim());
   const at = v.split(".").map(Number);
   const i = needs.findIndex((n, k) => n !== at[k]);

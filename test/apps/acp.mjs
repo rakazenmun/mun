@@ -23,8 +23,12 @@ const end = (text) => {
 };
 
 if (args[0] === "--version") end(plan().version || (cop ? "GitHub Copilot CLI 1.0.129.\nRun 'copilot update' to check for updates." : "1.19.6"));
+const two = !cop && plan().version?.includes("v2");
+if (two && args[0] !== "acp" && args.pop() !== "--standalone") log({ background: args });
+if (two && args[0] === "session" && args[1] === "export") args.shift();
 if (args[0] === "mcp") end(JSON.stringify({ mcpServers: { mine: { source: "user", command: "x", enabled: true }, off: { source: "builtin", enabled: false } } }));
-if (args[0] === "debug") end(JSON.stringify({ mcp: { mine: { type: "local", command: ["x"] } } }));
+const own = { mine: { type: "local", command: ["x"] } };
+if (args[0] === "debug") end(JSON.stringify(two ? [{ type: "document", info: { mcp: { servers: own } } }, { type: "directory" }] : { mcp: own }));
 if (args[0] === "models") end(plan().auth === false ? "" : "opencode/big-pickle\nfake/one\nfake/limited");
 if (args[0] === "export") end(JSON.stringify({ info: JSON.parse(fs.readFileSync(`${dir}/${args[1]}`, "utf8")) }));
 if (args[0] === "session") {
@@ -35,6 +39,7 @@ if (args[0] === "session") {
 const config = cop ? JSON.parse(fs.readFileSync(flag("--additional-mcp-config").slice(1), "utf8")) : JSON.parse(process.env.OPENCODE_CONFIG_CONTENT);
 const mun = (config.mcpServers || config.mcp).mun;
 const prefix = cop ? "mun-" : "mun_";
+if (!cop) log({ off: config.mcp.mine.enabled === false, plugins: config.plugins });
 let n = 0;
 async function mcp(method, params, signal) {
   const res = await fetch(mun.url, { method: "POST", signal, headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...mun.headers }, body: JSON.stringify({ jsonrpc: "2.0", id: ++n, method, params }) });
@@ -94,7 +99,7 @@ async function turn(s) {
 }
 
 const does = {
-  initialize: () => ({ protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: cop ? {} : { resume: {} } }, ...(cop && { _meta: { steering: { supported: true } } }) }),
+  initialize: () => ({ protocolVersion: 1, agentInfo: { name: cop ? "Copilot" : "OpenCode", version: two ? "2.6.7" : "1.19.6" }, agentCapabilities: { loadSession: true, sessionCapabilities: cop ? {} : { resume: {} } }, ...(cop && { _meta: { steering: { supported: true } } }) }),
   "session/new": (p) => {
     if (plan().auth === false) throw { code: -32000, message: "Authentication required" };
     const s = { id: crypto.randomUUID(), queue: [], ...none() };
