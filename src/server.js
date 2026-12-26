@@ -525,7 +525,10 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       if (!agents.get(id)) throw new Error("No such agent.");
       return { job: agents.lastJob(id) };
     }],
-    ["POST", /^\/api\/agents\/(\w+)\/open$/, (b, id) => editor.open(id, b)],
+    ["POST", /^\/api\/agents\/(\w+)\/open$/, (b, id) => {
+      if (viewer().device) throw new Error("Files only open on the computer mun runs on.");
+      return editor.open(id, b);
+    }],
     ["POST", /^\/api\/agents\/(\w+)\/undo$/, async (b, id) => {
       const r = agents.get(id);
       if (!r) throw new Error("No such agent.");

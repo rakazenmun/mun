@@ -219,3 +219,17 @@ exit 0
   assert.equal((await watch(pass)).res.statusCode, 401);
   store.setSettings({ boxes: false });
 });
+
+test("a browser on another computer can't open files on this one", async () => {
+  const agent = (await ask("POST", "/api/agents", { token: server.token, body: { keyId: "test", name: "Ada", model: "mun-test" } })).body;
+  const open = async (o) => (await ask("POST", `/api/agents/${agent.id}/open`, { body: { path: "none.txt" }, ...o })).body.error;
+  const see = async (o) => (await ask("GET", "/api/state", o)).body;
+  const phone = { token: await signIn(), host: at.host };
+  const ssh = { token: await signIn({ how: "ssh" }) };
+  const tunnel = { token: await signIn() };
+  for (const o of [phone, ssh, tunnel]) {
+    assert.equal(await open(o), "Files only open on the computer mun runs on.");
+    assert.deepEqual((await see(o)).editors, []);
+  }
+  assert.equal(await open({ token: server.token }), "That file is gone.");
+});
