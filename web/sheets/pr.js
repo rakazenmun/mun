@@ -138,7 +138,7 @@ export async function prSheet(id, spot, into, typed) {
   if (p.error) return void ($("p", box).textContent = p.error);
   if (p.signin) return prSign(p, () => prSheet(id, spot));
   app.pr = { ...p, agent: id, spot };
-  openSheet(prHtml({ ...p, ...typed }), { plain: true });
+  openSheet(prHtml({ ...app.pr, ...typed }), { plain: true });
   const go = $('[data-act="pr-send"]', sheet);
   if (!go) return;
   go.disabled = true;

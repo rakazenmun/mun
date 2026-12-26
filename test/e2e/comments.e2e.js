@@ -186,6 +186,7 @@ test("the pull request sheet shows them too and Escape only closes the comment",
   await page.keyboard.press("Escape");
   await composer("#sheet").waitFor({ state: "detached" });
   assert.ok(await sheet.isVisible());
+  await sheet.locator("mun-notes").getByRole("button", { name: "Send 3 Comments to Ada" }).waitFor();
   await snap("6-sheet");
   await check("#sheet mun-lines");
   await check("#sheet mun-notes");

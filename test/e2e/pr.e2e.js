@@ -104,6 +104,25 @@ test("the sheet shows what goes out, and Enter or Cancel sends nothing", async (
   assert.deepEqual(gh.sent(), []);
 });
 
+test("everything else that goes to GitHub is said before you send", async () => {
+  await page.route("**/api/agents/*/pr", async (r) => {
+    const p = await (await r.fetch()).json();
+    await r.fulfill({ json: { ...p, open: true, yours: 2, past: ["old/key.txt"], runs: [".github/workflows/go.yml"], loose: 1, count: p.commits.length + 3 } });
+  });
+  await press("Open Pull Request");
+  await sheet.locator('[name="title"]').waitFor();
+  const warn = (await sheet.locator(".warn").allInnerTexts()).join("\n");
+  assert.match(warn, /2 of these are from your own main and not on GitHub yet/);
+  assert.match(warn, /still in the commits, so GitHub gets it too/);
+  assert.match(warn, /GitHub can run this file as soon as it's sent, with the repo's secrets.*go\.yml/);
+  assert.match(warn, /1 changed file in Ada's folder isn't committed yet, so it stays here/);
+  assert.match(await sheet.innerText(), /old\/key\.txt/);
+  assert.match(await sheet.innerText(), /and 3 more/);
+  assert.match(await sheet.innerText(), /Public, so anyone can see this/);
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await page.unroute("**/api/agents/*/pr");
+});
+
 test("edits and the picked repo are what get sent", async () => {
   await press("Open Pull Request");
   await sheet.locator('[name="title"]').fill("Put the year first");
