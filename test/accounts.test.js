@@ -169,6 +169,10 @@ test("a folder that already has an account, or that an agent can read, is refuse
   const a = await api("POST", "/api/agents", { keyId: "test", name: "Near", model: "mun-test", folder: path.join(root, "work") });
   await assert.rejects(add({ dir: path.join(a.folder, "acc") }), /could read/);
   assert.ok(!fs.existsSync(path.join(a.folder, "acc")));
+  const side = path.join(root, "side");
+  fs.mkdirSync(side);
+  await api("POST", `/api/agents/${a.id}/folders`, { folder: side });
+  await assert.rejects(add({ dir: path.join(side, "acc") }), /could read/);
   const { id } = await add({});
   await assert.rejects(add({ name: "side", dir: "~/other" }), /already a Claude Code side/);
   await assert.rejects(add({ name: "Third", dir: "~/.claude-side" }), /Another account/);

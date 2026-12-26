@@ -4,6 +4,7 @@ import path from "node:path";
 import spawn from "cross-spawn";
 import * as store from "./store.js";
 import { send } from "./bus.js";
+import { roots } from "./roots.js";
 
 const win = process.platform === "win32";
 
@@ -98,7 +99,7 @@ export function account({ provider, name, dir }) {
   const main = real(process.env[app.home] || path.join(os.homedir(), app.main));
   if (same(main)) throw new Error(`Your first ${app.name} account is in that folder. Pick another one.`);
   if (all.some((k) => k.dir && same(real(k.dir)))) throw new Error("Another account is in that folder. Pick another one.");
-  if ([store.home, ...store.listAgents().map((a) => a.folder)].map(real).some((x) => (store.under(x, to) && !store.under(x, main)) || store.under(to, x))) throw new Error("An agent could read the sign-in there. Pick a folder away from mun's and your agents' folders.");
+  if ([store.home, ...store.listAgents().flatMap(roots).map((r) => r.folder)].map(real).some((x) => (store.under(x, to) && !store.under(x, main)) || store.under(to, x))) throw new Error("An agent could read the sign-in there. Pick a folder away from mun's and your agents' folders.");
   fs.mkdirSync(to, { recursive: true, mode: 0o700 });
   return store.addAccount({ provider, label, dir: to });
 }
