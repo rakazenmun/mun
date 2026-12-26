@@ -298,6 +298,8 @@ function unbroken(spot, text) {
   if (text.includes(gone) && env.has(before(spot) || "")) throw new Error(`Some values in ${spot.show} are hidden from you, so writing [key hidden] would lose them. Use edit_file on just the lines you want to change.`);
 }
 
+const binary = (data) => !open(data).back || (data.includes(0) && !(data[0] === 0xff && data[1] === 0xfe));
+
 function western(text) {
   const odd = [...new Set(text)].filter((c) => !bytes.has(c));
   if (odd.length) throw new Error(`This file is in an old Windows encoding that has no ${odd.slice(0, 5).join(" ")}. Write it without ${odd.length > 1 ? "those characters" : "that character"}.`);
@@ -394,9 +396,9 @@ function before(spot) {
   }
 }
 
-async function gate(ctx, spot, reason, act, what) {
+async function gate(ctx, spot, reason, act, what, whole) {
   if (spot.inside && !(spot.git && ["write", "delete"].includes(act))) return;
-  const res = await ctx.ask({ kind: "path", target: spot.full, act, reason, detail: what, ...(spot.git && { git: true }) });
+  const res = await ctx.ask({ kind: "path", target: spot.full, act, reason, detail: what, ...(spot.git && { git: true }), ...(whole && { whole }) });
   if (res !== "allow") throw new Error(`The user denied access to ${spot.full}.`);
 }
 
@@ -1044,9 +1046,12 @@ export async function runTool(agent, name, input, ctx) {
 
   if (name === "write_file") {
     const spot = seek(agent, input.path);
-    if (!temp(agent, spot)) await gate(ctx, spot, input.reason, "write", "write this file");
+    if (small.packed.test(spot.full)) throw new Error(ctx.help ? small.fake(spot.show, "") : `write_file only writes text, so ${path.basename(spot.full)} would come out broken. To copy or rename a file, use run_command.`);
+    if (!temp(agent, spot)) await gate(ctx, spot, input.reason, "write", "write this file", true);
     const had = fs.existsSync(spot.full);
     if (had && fs.statSync(spot.full).isDirectory()) throw new Error("That path is a folder. Add the file's name to the end of it.");
+    // asked to rename a photo, a model wrote one line of text over it
+    if (had && !input.content.includes("\0") && binary(grab(spot))) throw new Error(`${spot.show} isn't text, and writing would replace all of it. To copy or rename a file, use run_command.`);
     unbroken(spot, input.content);
     const clash = had && seen.clash(agent, spot.full, spot.show, grab(spot));
     if (clash) throw new Error(clash);

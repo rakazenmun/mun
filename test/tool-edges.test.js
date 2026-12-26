@@ -115,7 +115,7 @@ test("each way out of the folder asks, and a no leaves everything as it was", as
     ["delete_file", { path: out }, "delete"],
   ]) {
     await assert.rejects(go(name, input, { answer: "deny" }), /The user denied access to/, name);
-    assert.deepEqual(asked.pop(), { kind: "path", target: act === "list" ? path.dirname(out) : out, act, reason: "t", detail: { list: "list this folder", read: "read this file", delete: "delete this" }[act] || (name === "edit_file" ? "edit this file" : "write this file") });
+    assert.deepEqual(asked.pop(), { kind: "path", target: act === "list" ? path.dirname(out) : out, act, reason: "t", detail: { list: "list this folder", read: "read this file", delete: "delete this" }[act] || (name === "edit_file" ? "edit this file" : "write this file"), ...(name === "write_file" && { whole: true }) });
     assert.equal(fs.readFileSync(out, "utf8"), "yours", name);
   }
   assert.deepEqual(asked, []);

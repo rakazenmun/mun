@@ -126,7 +126,7 @@ export function blind(help, spot, was) {
   return `${spot.show} already exists and you haven't read it, so nothing was written. ${text}\n\nCall write_file again with everything that should stay, or use edit_file to change one part.`;
 }
 
-const packed = /\.(?:jpe?g|png|gif|webp|bmp|ico|heic|pdf|docx?|xlsx?|pptx?|zip|gz|mp[34]|mov|wav|m4a|woff2?)$/i;
+export const packed = /\.(?:jpe?g|png|gif|webp|bmp|ico|heic|pdf|docx?|xlsx?|pptx?|zip|gz|mp[34]|mov|wav|m4a|woff2?)$/i;
 
 // asked to move files, a small model wrote new ones with only the old name in them
 export function fake(show, content) {

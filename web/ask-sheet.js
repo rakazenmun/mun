@@ -1,7 +1,7 @@
 import { askDoc, closeAsk, openAsk, rest } from "./ask.js";
 import { askLine, unhide, wallNotes } from "./asks.js";
 import { app, api } from "./state.js";
-import { esc, ruleText } from "./text.js";
+import { bytes, esc, ruleText } from "./text.js";
 import { nextKey, palKey, say, toast } from "./draw.js";
 
 const names = { web: "Website", command: "Command", path: "Path", open: "Sites", helper: "Covers", mcp: "Tool", text: "Tool" };
@@ -13,6 +13,7 @@ function warnings(r, many) {
   return wallNotes(r).map((t) => `<div class="${r.walled && !r.again ? "muted" : "warn"}">${esc(t)}</div>`).join("") + [
     r.test && r.detail && esc(r.detail),
     r.kind === "text" && "Local models can copy a tool call from a page or file they read. Check that you expected this one.",
+    r.over !== undefined && `There's already a file here, ${bytes(r.over)}. This replaces everything in it.`,
     r.git && "Git can run code from these files the next time you use it in this folder.",
   ].filter(Boolean).map((t) => `<div class="warn">${t}</div>`).join("") + [
     r.test && !many && `${r.race ? "" : "mun asks before each try. "}Allow Always also lets ${esc(r.agent)} run this command itself without asking.`,

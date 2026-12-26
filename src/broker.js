@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import * as store from "./store.js";
 import { send, clean } from "./bus.js";
 import { runs } from "./checks.js";
@@ -29,13 +30,18 @@ export function allowed(agent, kind, target, act) {
   return store.rulesFor(agent.as || agent.id).some((r) => covered(agent, r, kind, target, act));
 }
 
-export function ask(agent, { kind, target, act, repo, reason, detail, test, git, rule, guide, command }) {
+const size = (target) => {
+  const f = fs.statSync(target, { throwIfNoEntry: false });
+  return f?.isFile() ? f.size : undefined;
+};
+
+export function ask(agent, { kind, target, act, repo, reason, detail, test, git, rule, guide, command, whole }) {
   if (repo) agent = inRepo(agent, repo);
   repo = kind === "command" && agent.spot;
   const old = kind === "command" && !rule && store.rulesFor(agent.as || agent.id).find((r) => r.kind === kind && r.target === target && r.act === act && (r.repo || "") === (agent.extra || "") && stale(agent, r));
   const again = old && (open(agent, old) ? "wall" : true);
   const walled = kind === "command" && act !== LOOSE && !rule && up(agent) && facts(agent);
-  const req = { id: store.newId(), agentId: agent.id, ...(agent.race && { race: agent.race }), ...(repo && { repo }), ...(test && { test }), ...(git && { git }), ...(rule && { rule }), ...(guide && { guide }), ...(again && { again }), ...(walled && { walled }), ...(command && { command }), agent: agent.name, kind, target, act, reason: reason || "", detail: detail || "", at: Date.now() };
+  const req = { id: store.newId(), agentId: agent.id, ...(agent.race && { race: agent.race }), ...(repo && { repo }), ...(test && { test }), ...(git && { git }), ...(rule && { rule }), ...(guide && { guide }), ...(again && { again }), ...(walled && { walled }), ...(whole && size(target) !== undefined && { over: size(target) }), ...(command && { command }), agent: agent.name, kind, target, act, reason: reason || "", detail: detail || "", at: Date.now() };
   return new Promise((resolve) => {
     pending.set(req.id, { req, resolve, agent, keep: agent.as || agent.id, extra: repo && agent.extra, runs: kind === "command" ? runs(agent.folder, target) : undefined });
     send({ op: "request", request: req });
