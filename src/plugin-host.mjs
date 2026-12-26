@@ -160,6 +160,7 @@ const on = {
   },
 };
 
+process.on("exit", () => say({ bye: true }));
 for (const e of ["uncaughtException", "unhandledRejection"]) process.on(e, (err) => say({ note: `Error: ${why(err)}`, ...plain(err) }));
 
 let text = "";

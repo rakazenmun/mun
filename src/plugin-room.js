@@ -23,6 +23,7 @@ const kept = () => Object.fromEntries(Object.entries(process.env).filter(([k]) =
 export const loose = (bare) => (wall.rooms() && !bare ? [] : ["network"]);
 
 export function launch({ dir, main, own, has, api, tried, note, gone, bare }) {
+  [dir, own] = [dir, own].map(real);
   const walls = wall.rooms() && !bare;
   const file = copy("plugin-host.mjs", host);
   const files = has("files");
@@ -141,6 +142,7 @@ export function launch({ dir, main, own, has, api, tried, note, gone, bare }) {
       note(String(m.note));
     },
     stopped: () => stopped?.(),
+    bye: () => setTimeout(end, 200),
   };
 
   child.stdio[5].setEncoding("utf8").on("data", lines((l) => {
