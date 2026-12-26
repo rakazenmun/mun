@@ -38,7 +38,7 @@ const covered = () => {
   const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
   if (top && (el.contains(top) || (top.contains(el) && !top.matches(".composer")) || top.closest("label")?.contains(el))) return "";
   const short = (x) => x?.outerHTML.slice(0, 110);
-  return `${short(el)} at ${[r.left, r.top, r.width, r.height].map(Math.round)} is under ${short(top)}`;
+  return `${short(el)} at ${[r.left, r.top, r.width, r.height].map(Math.round)} is under ${short(top)}, with main at ${Math.round(main.getBoundingClientRect().top)} scrolled to ${Math.round(main.scrollTop)} in a page scrolled to ${document.scrollingElement.scrollTop}`;
 };
 
 const on = () => page.evaluate(() => {
