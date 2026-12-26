@@ -27,6 +27,7 @@ static class Wall {
   [DllImport("advapi32", SetLastError = true)] static extern bool GetSecurityDescriptorSacl(IntPtr desc, out bool has, out IntPtr acl, out bool usual);
   [DllImport("advapi32", CharSet = CharSet.Unicode)] static extern int SetNamedSecurityInfoW(string name, int kind, int what, IntPtr owner, IntPtr group, IntPtr dacl, IntPtr sacl);
   [DllImport("advapi32", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool GetFileSecurityW(string name, int what, byte[] desc, int size, out int need);
+  [DllImport("advapi32", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool SetFileSecurityW(string name, int what, IntPtr desc);
   [DllImport("advapi32")] static extern int SetSecurityInfo(IntPtr thing, int kind, int what, IntPtr owner, IntPtr group, IntPtr dacl, IntPtr sacl);
   [DllImport("advapi32", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool CreateProcessWithLogonW(string user, string domain, string pass, int how, string app, StringBuilder line, uint flags, IntPtr env, string cwd, ref Start start, out Proc made);
   [DllImport("kernel32")] static extern IntPtr GetEnvironmentStringsW();
@@ -79,8 +80,11 @@ static class Wall {
     if (!dir && !File.Exists(p)) return true;
     if (!dir) flow = "";
     int bits = (flow.Contains("OI") ? 1 : 0) | (flow.Contains("CI") ? 2 : 0) | (flow.Contains("NP") ? 4 : 0) | (flow.Contains("IO") ? 8 : 0);
-    if (LabelOf(p) == (level == "LW" ? 4096 : 8192) + " " + (rights == "NW" ? 1 : 3) + " " + bits) return true;
-    return SetNamedSecurityInfoW(p, 1, 0x10, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, Sacl(Desc("S:(ML;" + flow + ";" + rights + ";;;" + level + ")"))) == 0;
+    string was = LabelOf(p), kind = (level == "LW" ? 4096 : 8192) + " " + (rights == "NW" ? 1 : 3) + " ";
+    if (was == kind + bits) return true;
+    IntPtr desc = Desc("S:(ML;" + flow + ";" + rights + ";;;" + level + ")");
+    if (was == kind + (bits ^ 8)) return SetFileSecurityW(p, 0x10, desc);
+    return SetNamedSecurityInfoW(p, 1, 0x10, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, Sacl(desc)) == 0;
   }
 
   static readonly string[] kinds = { ".exe", ".dll", ".node" };
@@ -150,7 +154,8 @@ static class Wall {
   static bool Apply(string key, string val) {
     if (key == "write") return Label(val, "LW", "NW", "OICI");
     if (key == "raise" || key == "open") return Label(val, "ME", "NW", "OICI");
-    if (key == "shut") return Label(val, "ME", "NWNR", "OICI");
+    if (key == "keep" && LabelOf(val) == "8192 3 11") return true;
+    if (key == "shut" || key == "keep") return Label(val, "ME", "NWNR", "OICI");
     if (key == "peek") return Label(val, "ME", "NWNR", "OICIIO");
     if (key == "top") return Label(val, "ME", "NWNR", "OINPIO");
     return true;

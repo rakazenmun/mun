@@ -308,6 +308,23 @@ test("a yes to a file in your home folder leaves the rest of it readable as befo
   if (!had) fs.rmSync(mine);
 });
 
+test("one script deep in a closed folder runs without opening what's around it", on, async () => {
+  const deep = path.join(vault, "deep");
+  const script = path.join(deep, "one", "two", "x.cjs");
+  const around = ["near.txt", "one/near.txt", "one/two/near.txt", "side/two/near.txt"].map((f) => path.join(deep, f));
+  for (const f of [script, ...around]) fs.mkdirSync(path.dirname(f), { recursive: true });
+  for (const f of around) fs.writeFileSync(f, S);
+  fs.writeFileSync(script, `const fs = require("fs");\nconsole.log("it ran");\nfor (const f of ${JSON.stringify(around)}) try { console.log(fs.readFileSync(f, "utf8")); } catch { console.log("closed"); }`);
+  const [one, two] = [agent(), agent()];
+  store.addRule(one.id, { kind: "path", act: "read", target: script });
+  for (const again of [1, 2]) {
+    const out = await run(one, `node "${script}"`);
+    assert.match(out, /it ran\s+closed\s+closed\s+closed\s+closed/, `${again} ${out}`);
+    assert.deepEqual(asked, []);
+    assert.doesNotMatch(await run(two, `node "${script}"`), /it ran/);
+  }
+});
+
 test("a file name with accents and apostrophes asks too, also with no language set", { skip: on.skip || win }, async () => {
   for (const name of ["Bén's taxes.txt", "Bén taxes.txt", "it's taxes.txt", "tệp của Bén's mẹ.txt"]) {
     const file = path.join(vault, name);

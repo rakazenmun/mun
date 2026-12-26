@@ -66,19 +66,21 @@ export function wrap(bin, p, command) {
   const deny = p.deny.filter((d) => d !== p.mun);
   const shut = (d) => deny.some((x) => within(x, d));
   const opened = p.given.filter((d) => !p.write.includes(d) && shut(d));
+  const way = [];
+  for (const d of opened) for (let at = path.dirname(d); shut(at) && !way.includes(at); at = path.dirname(at)) way.unshift(at);
   const own = [
     ...mine.filter((d) => p.given.includes(d)).map((d) => `write ${d}`),
-    ...opened.flatMap((d) => [...(shut(path.dirname(d)) ? [`peek ${path.dirname(d)}`] : []), `open ${d}`]),
+    ...way.map((d) => `peek ${d}`), ...opened.map((d) => `open ${d}`),
     ...deny.filter((d) => mine.some((w) => within(w, d))).map((d) => `shut ${d}`),
   ];
   const back = (d) => (shut(d) ? "shut" : mine.some((w) => within(w, d)) ? "write" : "raise");
   const ends = [
     ...mine.filter((d) => p.given.includes(d) && (shut(d) || p.once.includes(d))).map((d) => `${shut(d) ? "shut" : mine.some((w) => w !== d && within(w, d)) ? "write" : "raise"} ${d}`),
-    ...opened.flatMap((d) => [d, path.dirname(d)]).filter(shut).map((d) => `shut ${d}`),
+    ...[...opened, ...way].map((d) => `shut ${d}`),
   ];
   const lines = [
     `cwd ${p.folder}`, `exes ${path.join(home, "wall", `exes-${p.id}.txt`)}`, ...ends.map((r) => `end ${r}`), ...gone(p.id, own).map((d) => `${back(d)} ${d}`),
-    ...mine.map((d) => `write ${d}`), ...deny.map((d) => `shut ${d}`), ...around(p.mun, [...live, ...p.others]), ...own,
+    ...mine.map((d) => `write ${d}`), ...deny.map((d) => `keep ${d}`), ...around(p.mun, [...live, ...p.others]), ...own,
     ...p.folders.map((d) => `tree ${d}`),
   ];
   const shell = path.join(root, "System32", "cmd.exe");
