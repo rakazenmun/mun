@@ -666,8 +666,9 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     const root = !away && given === token;
     const device = root ? null : devices.find(given);
     const signed = root || !!device;
-    const opens = (pass) => !!pass && [undefined, ...devices.view().map((d) => d.id)].some((id) => passOf(id) === pass);
-    const seen = signed || opens(url.searchParams.get("files"));
+    const opens = (pass) => [{}, ...devices.view()].find((d) => passOf(d.id) === pass);
+    const holder = signed ? device || {} : opens(url.searchParams.get("files"));
+    const seen = !!holder;
 
     if (url.pathname === "/api/events") {
       if (!signed) return json(res, 401, { error: "Sign in again." });
@@ -708,6 +709,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       if (!seen) return json(res, 401, { error: "Sign in again." });
       const a = store.getAgentData(scr[1]);
       if (!a?.screen || !box.on()) return json(res, 404, { error: "This agent has no screen." });
+      if (holder.id) res.on("close", devices.watch(holder.id, () => res.destroy()));
       return box.watchScreen(a, res).catch((err) => (res.headersSent ? res.end() : json(res, 503, { error: err.message })));
     }
 

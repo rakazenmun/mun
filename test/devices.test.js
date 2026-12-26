@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 
 const home = (process.env.MUN_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "mun-devices-")));
+process.env.MUN_TEST_MODEL = "1";
 process.env.MUN_OUT_PORT = "47471";
 process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
 const { start } = await import("../src/server.js");
@@ -182,4 +183,39 @@ test("folder names come up as you type and stay names", async () => {
   assert.deepEqual(await hints("relative/x"), []);
   assert.deepEqual(await hints(`${top}/nowhere/`), []);
   assert.equal((await ask("POST", "/api/folders", { body: { at: "/" } })).status, 401);
+});
+
+test("signing a browser out ends the screen it's watching", { skip: process.platform === "win32" }, async () => {
+  const engine = path.join(home, "engine.sh");
+  fs.writeFileSync(engine, `#!/bin/sh
+case "$1" in
+  ps) echo "$(cat "${home}/box") Up 1 second" ;;
+  exec) case "$*" in *ffmpeg*pkill*|*pkill*) ;; *ffmpeg*) while :; do printf '\\377\\330x\\377\\331'; sleep 0.1; done ;; esac ;;
+esac
+while [ $# -gt 0 ]; do [ "$1" = --name ] && printf %s "$2" > "${home}/box"; shift; done
+exit 0
+`, { mode: 0o755 });
+  process.env.MUN_BOX_ENGINE = engine;
+  const agents = await import("../src/agent.js");
+  const box = await import("../src/box.js");
+  store.setSettings({ boxes: true });
+  const a = agents.create({ name: "Pix", keyId: "test", model: "mun-test" });
+  store.updateAgent(a.id, { screen: true });
+  await box.run(store.getAgentData(a.id), "true");
+  const token = await signIn();
+  const { pass, device } = (await ask("GET", "/api/state", { token })).body;
+  const watch = (files) => new Promise((done, fail) => http.get({ host: "127.0.0.1", port, path: `/api/agents/${a.id}/screen?files=${files}`, agent: false, headers: { host: local } }, (res) => {
+    const got = { res, end: new Promise((r) => res.on("close", r)) };
+    res.once("data", () => done(got)).on("error", () => {});
+    if (res.statusCode !== 200) done(got);
+  }).on("error", fail));
+  const phone = await watch(pass);
+  const mine = await watch((await ask("GET", "/api/state", { token: server.token })).body.pass);
+  assert.equal(phone.res.statusCode, 200);
+  await ask("DELETE", `/api/devices/${device}`, { token: server.token });
+  assert.equal(await Promise.race([phone.end.then(() => "ended"), new Promise((r) => setTimeout(r, 3000, "still open"))]), "ended");
+  assert.equal(mine.res.destroyed, false);
+  mine.res.destroy();
+  assert.equal((await watch(pass)).res.statusCode, 401);
+  store.setSettings({ boxes: false });
 });
