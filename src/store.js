@@ -3,12 +3,12 @@ import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
 import "./procs.js";
-import { home, move, put, drop, add, read, write, kept, text, wasHurt, short } from "./files.js";
+import { folder, home, move, put, drop, add, read, write, kept, text, wasHurt, short } from "./files.js";
 import { runs } from "./checks.js";
 import { viewer } from "./viewer.js";
 import { apps, put as putApp } from "./providers/apps/list.js";
 
-export { home, move, put, drop, add, read, write, wasHurt };
+export { folder, home, move, put, drop, add, read, write, wasHurt };
 const boxes = path.join(home, "sandboxes");
 
 if (!fs.existsSync(home)) throw Object.assign(new Error(`mun can't make its folder at ${short(home)}. If that's on another drive, plug it in, then open mun again.`), { code: "unread" });
@@ -232,8 +232,7 @@ export function addUsage(keyId, add, count = true) {
 }
 
 // uploads
-const uploads = path.join(home, "uploads");
-fs.mkdirSync(uploads, { recursive: true });
+const uploads = folder(path.join(home, "uploads"));
 export const pics = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
 export function addUpload({ name, type, data }) {
@@ -243,6 +242,7 @@ export function addUpload({ name, type, data }) {
   if (!bytes.length) throw new Error(`${file.name} is empty.`);
   if (file.image && bytes.length > 5e6) throw new Error(`${file.name} is ${(bytes.length / 1e6).toFixed(1)} MB. Images can be up to 5 MB.`);
   if (bytes.length > 20e6) throw new Error(`${file.name} is ${(bytes.length / 1e6).toFixed(1)} MB. Files can be up to 20 MB.`);
+  folder(uploads);
   write(path.join(uploads, file.id), bytes, 0o600, true);
   write(path.join(uploads, file.id + ".json"), JSON.stringify(file), 0o600, true);
   return file;

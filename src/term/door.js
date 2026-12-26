@@ -26,7 +26,9 @@ async function alone(fn) {
   try {
     return fn();
   } finally {
-    fs.rmSync(turn, { recursive: true, force: true });
+    try {
+      fs.rmSync(turn, { recursive: true, force: true });
+    } catch {}
   }
 }
 

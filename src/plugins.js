@@ -47,7 +47,7 @@ const stages = new Map();
 let conf = store.load("plugins.json", {});
 const shipped = fileURLToPath(new URL("../plugins/", import.meta.url));
 
-fs.mkdirSync(dir, { recursive: true });
+store.folder(dir);
 await clear(path.join(dir, ".stage"));
 
 // only npm needs a shell on windows and its args are fixed

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { print, same } from "../src/procs.js";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -92,4 +92,25 @@ test("a clock that jumps doesn't make a running program look like another one", 
   assert.ok(was);
   assert.ok(same(process.pid, Date.now() - 1e9, was));
   assert.ok(!same(process.pid, Date.now() - process.uptime() * 1000, `${was}1`));
+});
+
+test("mun opens on a full disk and says it can't save", async () => {
+  const home = folder({ "keys.json": [{ id: "k1", provider: "ollama", label: "Ollama", secret: "", added: 1 }], "agents.json": [{ id: "a1", keyId: "k1", name: "Ada", model: "x", folder: top, added: 1 }] });
+  const full = path.join(top, "full.mjs");
+  fs.writeFileSync(full, `import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+for (const name of ["writeFileSync", "appendFileSync", "mkdirSync", "copyFileSync"]) {
+  const real = fs[name];
+  fs[name] = (p, ...more) => {
+    if (String(p).startsWith(process.env.MUN_HOME) && !(name === "mkdirSync" && fs.existsSync(p))) throw Object.assign(new Error("ENOSPC: no space left on device, " + name), { code: "ENOSPC", path: String(p) });
+    return real(p, ...more);
+  };
+}
+syncBuiltinESMExports();`);
+  const x = await start(home, { NODE_OPTIONS: `--import ${pathToFileURL(full).href}` });
+  assert.ok(x.api, x.out);
+  const s = await x.api("/api/state");
+  assert.deepEqual(s.agents.map((a) => a.name), ["Ada"]);
+  assert.match(s.saves.stuck, /^mun can't save right now\. Your disk is full, so free up some space\./);
+  await end(x);
 });

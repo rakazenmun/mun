@@ -23,6 +23,14 @@ const kindOf = (err) => {
   return kind === "gone" && String(err.path || "").startsWith(home) && away() ? kind : "";
 };
 
+// a folder that can't be made on a full disk is no reason not to open
+export function folder(dir) {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+  } catch {}
+  return dir;
+}
+
 export const stuck = (err) => words[kindOf(err)]?.[0] || "";
 
 const node = () => {
