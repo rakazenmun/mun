@@ -416,3 +416,12 @@ test("values are found in each kind of file and plain ones stay readable", () =>
   assert.equal(env.hide("a development build of postgres"), "a development build of postgres");
   assert.equal(env.hide(encodeURIComponent('a#b c!d"e12')), "[key hidden]");
 });
+
+test("a race finds the setup command however the folder is typed", async (t) => {
+  const repo = repoOf();
+  const loud = path.join(path.dirname(repo), path.basename(repo).toUpperCase());
+  if (!fs.existsSync(loud)) return t.skip("letter case matters here");
+  await ready.keep([{ folder: repo, setup: "npm ci" }]);
+  assert.equal((await ready.look({ folder: repo, race: true })).setup, "npm ci");
+  assert.equal((await ready.look({ folder: loud, race: true })).setup, "npm ci");
+});

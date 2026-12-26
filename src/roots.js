@@ -54,7 +54,7 @@ export function setGit(a, name, git) {
 }
 
 // pick
-const native = (p) => {
+export const native = (p) => {
   try {
     return fs.realpathSync.native(p);
   } catch {

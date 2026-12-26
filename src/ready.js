@@ -11,7 +11,7 @@ import { runs } from "./checks.js";
 import { list, copy, gitty } from "./copies.js";
 import { straight } from "./undo.js";
 import { hidden } from "./shown.js";
-import { eachRepo, roots, showOf } from "./roots.js";
+import { eachRepo, native, roots, showOf } from "./roots.js";
 import * as box from "./box.js";
 import * as wall from "./wall/wall.js";
 import { login, user } from "./wall/places.js";
@@ -160,11 +160,11 @@ export async function look({ folder, name, branch, race, setup }) {
 
 // a race can start from a repo, an agent's own copy of one, or any folder
 export async function place(folder) {
-  const dir = fs.realpathSync(folder);
-  const own = store.listAgents().flatMap(eachRepo).find((a) => a.git && a.folder === dir);
+  const dir = fs.realpathSync.native(folder);
+  const own = store.listAgents().flatMap(eachRepo).find((a) => a.git && native(a.folder) === dir);
   if (own) return own.git.repo;
   const top = await git.find(dir).catch(() => dir);
-  return fs.realpathSync(top) === dir ? top : dir;
+  return native(top) === dir ? top : dir;
 }
 
 // bring
