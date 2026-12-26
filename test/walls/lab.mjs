@@ -156,8 +156,8 @@ async function round(way) {
 }
 
 const show = async (name, way, command) => {
-  const r = await go(way, path.join(root, "one"), command, 30000);
-  say(name, `${r.code} ${r.out.slice(-1500)}`);
+  const r = await go(way, path.join(root, "one"), command, 70000);
+  say(name, `${r.code} ${r.out.slice(-4000)}`);
   return r.out;
 };
 fs.copyFileSync(lab, path.join(root, "one", "lab.exe"));
@@ -166,6 +166,10 @@ say("groups outside", sh(`"${lab}" groups`));
 say("groups as a plain user", sh(`"${lab}" plain groups`));
 Object.assign(ways, { still: { mode: "low", walk: "no" }, same: { mode: "same" }, level: { mode: "low", deny: "S-1-16-4113" }, slow: { mode: "low", walk: "no", rate: "1" }, zero: { mode: "low", walk: "no", rate: "0" } });
 for (const way of ["low", "still", "level", "same"]) await show(`groups inside, ${way}`, way, ".\\lab.exe groups");
+
+fs.writeFileSync(path.join(root, "names.txt"), ["d\\", "d\\Device", "d\\GLOBAL??", "d\\RPC Control", "\\Device\\Null", "\\Device\\NamedPipe", "\\Device\\NamedPipe\\", "\\Device\\CNG", "\\Device\\Afd", "\\Device\\HarddiskVolume1"].join("\n"));
+say("rights", sh(`"${lab}" who "${path.join(root, "names.txt")}"`));
+for (const way of ["low", "still"]) await show(`what opens, ${way}`, way, ".\\lab.exe look");
 
 const top = spot("labelled");
 sh(`"${lab}" label "${top}" S:(ML;;NWNRNX;;;ME)`);
@@ -178,9 +182,11 @@ await show("deny for a level, low", "low", look(barred));
 await show("deny for a level, that level", "level", look(barred));
 say("deny for a level, you", sh(look(barred)));
 await show("TLS with every group in the list", "same", "curl -sS -o nul -w %{http_code} https://registry.npmjs.org/left-pad");
-const slow = `const s=require("net").connect(443,"1.1.1.1");const at=Date.now();s.on("connect",()=>{console.log("CONNECTED",Date.now()-at);process.exit()});s.on("error",e=>{console.log(e.code,Date.now()-at);process.exit()});setTimeout(()=>{console.log("no answer");process.exit()},75000)`;
-fs.writeFileSync(path.join(root, "one", "slow.cjs"), slow);
-await Promise.all(["slow", "zero"].map(async (way) => say(`75 seconds at a rate of ${ways[way].rate}`, (await go(way, path.join(root, "one"), "node slow.cjs", 85000)).out)));
+const send = `const net=require("net");const at=Date.now();let n=0;const go=(i)=>{if(i>20){console.log("done",Date.now()-at);process.exit()}const s=net.connect(443,"1.1.1.1");let up=0;s.setTimeout(2500,()=>s.destroy());s.on("connect",()=>{up=1;console.log(i,"CONNECTED",Date.now()-at);s.write("GET / HTTP/1.0\\r\\nX: "+"a".repeat(3000)+"\\r\\n\\r\\n")});s.on("data",()=>{console.log(i,"ANSWERED",Date.now()-at);s.destroy()});s.on("error",e=>console.log(i,e.code));s.on("close",()=>setTimeout(go,100,i+1))};go(1)`;
+fs.writeFileSync(path.join(root, "one", "send.cjs"), send);
+Object.assign(ways, { slow: { mode: "low", rate: "1" } });
+await show("sending at a rate of 1, first", "slow", "node send.cjs");
+await show("sending at a rate of 1, again", "slow", "node send.cjs");
 
 const speed = [];
 for (const way of ["off", "low", "still", "slow"]) {
@@ -190,7 +196,7 @@ for (const way of ["off", "low", "still", "slow"]) {
 }
 say("time for echo hi", speed.join("\n"));
 
-const left = process.argv.slice(2).length ? process.argv.slice(2) : ["still", "slow"];
+const left = process.argv.slice(2).length ? process.argv.slice(2) : ["low"];
 await Promise.all(Array.from({ length: 4 }, async () => {
   for (let way; (way = left.shift()); ) say(way, await round(way).catch((e) => e.stack));
 }));

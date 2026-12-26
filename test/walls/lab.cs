@@ -342,13 +342,13 @@ static class Lab {
     IntPtr h, text, buf = Marshal.AllocHGlobal(8192);
     Io io;
     int need;
-    Thing it = Named(name);
-    uint s = NtOpenFile(out h, 0x20000, ref it, out io, 7, 0);
+    Thing it = Named(name.TrimStart('d'));
+    uint s = name.StartsWith("d") ? NtOpenDirectoryObject(out h, 0x20000, ref it) : NtOpenFile(out h, 0x20000, ref it, out io, 7, 0);
     if (s != 0) return s.ToString("x");
-    s = NtQuerySecurityObject(h, 4, buf, 8192, out need);
+    s = NtQuerySecurityObject(h, 0x14, buf, 8192, out need);
     NtClose(h);
     if (s != 0) return s.ToString("x");
-    return ConvertSecurityDescriptorToStringSecurityDescriptorW(buf, 1, 4, out text, IntPtr.Zero) ? Marshal.PtrToStringUni(text) : "?";
+    return ConvertSecurityDescriptorToStringSecurityDescriptorW(buf, 1, 0x14, out text, IntPtr.Zero) ? Marshal.PtrToStringUni(text) : "?";
   }
 
   static string Try(string name, uint access) {
@@ -360,24 +360,17 @@ static class Lab {
     return s.ToString("x");
   }
 
-  static void Look(string file) {
-    List<string> rw = new List<string>(), r = new List<string>();
-    foreach (string name in File.ReadAllLines(file)) {
-      if (Try(name, 0xC0100000) != "c0000022") rw.Add(name.Substring(8));
-      else if (Try(name, 0x80100000) != "c0000022") r.Add(name.Substring(8));
-    }
-    Console.WriteLine("devices read+write: " + string.Join(" ", rw.ToArray()));
-    Console.WriteLine("devices read: " + string.Join(" ", r.ToArray()));
-    int seen = 0, lines = 0, mem = 0;
-    foreach (var p in System.Diagnostics.Process.GetProcesses()) {
-      seen++;
-      int need;
-      IntPtr h = OpenProcess(0x1000, false, p.Id), buf = Marshal.AllocHGlobal(65536);
-      if (h != IntPtr.Zero && NtQueryInformationProcess(h, 60, buf, 65536, out need) == 0) lines++;
-      if (OpenProcess(0x10, false, p.Id) != IntPtr.Zero) mem++;
-    }
-    Console.WriteLine("processes " + seen + ", command lines " + lines + ", memory " + mem);
-    foreach (string dir in new[] { "\\RPC Control", "\\BaseNamedObjects", "\\Sessions" }) Console.WriteLine(dir + " " + In(dir).Count);
+  static string Door(string name, uint access) {
+    IntPtr h;
+    Thing it = Named(name);
+    uint s = NtOpenDirectoryObject(out h, access, ref it);
+    if (s == 0) NtClose(h);
+    return s.ToString("x");
+  }
+
+  static void Look() {
+    foreach (string n in new[] { "\\", "\\Device", "\\GLOBAL??", "\\??", "\\RPC Control", "\\BaseNamedObjects", "\\Sessions", "\\KnownDlls", "\\Security", "\\Windows" }) Console.WriteLine("dir " + n + " traverse " + Door(n, 2) + " query " + Door(n, 1));
+    foreach (string n in new[] { "\\Device\\Null", "\\??\\NUL", "\\GLOBAL??\\NUL", "\\Device\\CNG", "\\Device\\KsecDD", "\\Device\\NamedPipe", "\\Device\\NamedPipe\\", "\\Device\\MountPointManager", "\\??\\MountPointManager", "\\Device\\Nsi", "\\Device\\Afd", "\\Device\\Afd\\x", "\\Device\\ConDrv\\Reference" }) Console.WriteLine("open " + n + " read " + Try(n, 0x80100000) + " write " + Try(n, 0x40100000) + " attributes " + Try(n, 0x100080));
   }
 
   static int Main(string[] a) {
@@ -393,7 +386,7 @@ static class Lab {
       if (a[0] == "byid") Console.WriteLine(ById(a[1], long.Parse(a[2])));
       if (a[0] == "list") foreach (string s in In(a[1])) Console.WriteLine(s);
       if (a[0] == "who") foreach (string s in File.ReadAllLines(a[1])) Console.WriteLine(s + " " + Who(s));
-      if (a[0] == "look") Look(a[1]);
+      if (a[0] == "look") Look();
       if (a[0] == "names") foreach (string n in new[] { "isolatedWin32-volumeRootMinimal", "isolatedWin32-profilesRootMinimal", "isolatedWin32-userProfileMinimal", "isolatedWin32-accessFromLowIntegrityLevel", "registryRead" }) {
         IntPtr g, c;
         int ng, nc;
