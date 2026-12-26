@@ -16,11 +16,12 @@ import { keySheet } from "../sheets/key.js";
 import { plugAddSheet } from "../pages/plugins.js";
 import { goNext, keyHint, waiting } from "../needs.js";
 import { closeMenu } from "./menu.js";
+import { actions, hint, keysSheet } from "./keys.js";
 
 export const pal = { items: [], at: 0, hits: [], n: 0 };
 
 function palItems() {
-  const out = [];
+  const out = actions();
   for (const a of app.agents) {
     const p = app.projects.find((x) => x.id === (a.project || "main"));
     out.push({ label: a.name, hint: p ? p.name : "Agent", run: async () => {
@@ -40,16 +41,17 @@ function palItems() {
     out.push({ label: "Stop All", hint: "Action", run: () => api("POST", `/api/projects/${app.project}/stop`) });
   }
   out.push({ label: "Add Rule", hint: "Action", run: () => ruleSheet() });
-  out.push({ label: "Add Agent", hint: "Action", run: () => agentSheet() });
+  out.push({ label: "New Agent", hint: hint("new"), more: "add create", run: () => agentSheet() });
   out.push({ label: "Fix an Issue", hint: "Action", run: issueSheet });
   out.push({ label: "Add API Key", hint: "Action", run: () => keySheet() });
   out.push({ label: "New Project", hint: "Action", run: () => projectSheet() });
   out.push({ label: "Import Team", hint: "Action", run: () => importSheet() });
   if (here("agents").length) out.push({ label: "Export Team", hint: "Action", run: exportTeam });
-  out.push({ label: "Import Old Chats", hint: "Action", run: oldSheet });
+  out.push({ label: "Import Old Chats", hint: "Action", more: "claude code codex cursor history", run: oldSheet });
   out.push({ label: "Old Chats", hint: "Page", run: () => (location.hash = "#/old") });
   document.querySelectorAll("[data-nav]").forEach((a) => out.push({ label: a.textContent.trim(), hint: "Page", run: () => (location.hash = a.getAttribute("href")) }));
-  for (const h of ["Router", "Alerts", "Editor", "Sandbox", "Phone", "Plugins", "MCP Servers", "Memory cap"]) out.push({ label: `${h} Settings`, hint: "Settings", run: () => openSettings(h) });
+  out.push({ label: "Keyboard Shortcuts", hint: hint("keys"), more: "keys help", run: keysSheet });
+  for (const h of ["Router", "Alerts", "Editor", "Sandbox", "Phone", "Plugins", "MCP Servers", "Memory cap"]) out.push({ label: `${h} Settings`, hint: "Settings", ...(h === "MCP Servers" && { more: "import claude code codex cursor" }), run: () => openSettings(h) });
   out.push({ label: "Add Plugin", hint: "Action", run: plugAddSheet });
   out.push({ label: "Report a Problem", hint: "Action", report: true, run: () => {} });
   for (const c of plug.commands) out.push({ label: c.title, hint: c.hint || c.name, run: c.run });
@@ -136,7 +138,7 @@ function palFound() {
   if (!q) return pal.items;
   const found = pal.items
     .map((it) => {
-      const t = `${it.label} ${it.hint}`.toLowerCase();
+      const t = `${it.label} ${it.hint} ${it.more || ""}`.toLowerCase();
       let i = 0;
       for (const c of q) {
         i = t.indexOf(c, i);

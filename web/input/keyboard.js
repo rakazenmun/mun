@@ -9,11 +9,12 @@ import { touch } from "../phone.js";
 import { ment, showMention, pickMention, hideMention, fit } from "../composer.js";
 import { untilRow } from "../pages/agent.js";
 import { stopPlay, showStep, sayStep } from "../pages/replay.js";
+import { keyPress, stopKey } from "./keys.js";
 import { closePalette, pal, typePalette, movePalette, runPalette } from "./palette.js";
 
 document.addEventListener("keydown", (ev) => {
   if (ev.repeat && ev.key === "Enter" && ev.target.matches("button, a, summary")) return ev.preventDefault();
-  if (palKey(ev) || nextKey(ev)) return;
+  if (palKey(ev) || nextKey(ev) || keyPress(ev)) return;
   if (["Enter", " "].includes(ev.key) && ev.target.matches(".file-link")) {
     ev.preventDefault();
     return ev.target.click();
@@ -51,6 +52,10 @@ document.addEventListener("keydown", (ev) => {
     ev.preventDefault();
     ev.target.form.requestSubmit();
   }
+  if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing && ev.target.matches('textarea[name="task"]') && !touch.matches) {
+    ev.preventDefault();
+    return ev.target.form.requestSubmit();
+  }
   if (["PageUp", "PageDown"].includes(ev.key) && ev.target.matches(".composer textarea")) {
     ev.preventDefault();
     main.scrollBy(0, main.clientHeight * (ev.key === "PageUp" ? -0.8 : 0.8));
@@ -67,6 +72,7 @@ document.addEventListener("keydown", (ev) => {
     ev.preventDefault();
     leaveFull().catch(() => {});
   }
+  if (stopKey(ev)) return;
   if (app.replay && app.view?.endsWith("/replay") && sheet.hidden && ["ArrowLeft", "ArrowRight"].includes(ev.key) && !ev.target.matches("input, select, textarea")) {
     stopPlay();
     showStep(app.replay.step + (ev.key === "ArrowRight" ? 1 : -1));

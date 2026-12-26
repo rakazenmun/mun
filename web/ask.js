@@ -73,10 +73,13 @@ export function openAsk(id, html, hear, take) {
   take ? focusAsk() : late(true);
 }
 
-// says how to get here while you're still typing a message
+// says how to get here while you're still typing. a line more would move the buttons
 const late = (on) => {
   const el = open.frame.contentDocument.getElementById("ask-tab");
-  if (el) el.hidden = !on;
+  if (!el) return;
+  el.dataset.rest ??= el.textContent;
+  el.textContent = on ? el.dataset.typing : el.dataset.rest;
+  el.classList.toggle("on", on);
 };
 
 // what you type while an ask comes up is for the message box

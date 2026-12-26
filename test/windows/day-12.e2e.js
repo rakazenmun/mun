@@ -400,7 +400,7 @@ test("12.10 Ctrl+K opens the palette", { skip: again && "second start" }, async 
   const sheet = page.locator("#sheet[data-pal]");
   await sheet.waitFor();
   await sheet.locator("#pal-q").waitFor();
-  assert.match(await sheet.innerText(), /Add Agent/);
+  assert.match(await sheet.innerText(), /New Agent/);
   await snap("12.10-palette");
   await page.keyboard.press("Escape");
   await page.locator("#sheet").waitFor({ state: "hidden" });

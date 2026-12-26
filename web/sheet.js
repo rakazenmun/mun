@@ -89,7 +89,7 @@ export function showRequest() {
   if (on !== document.body) keep(on);
   if (inText()) say(`${r.agent} ${askLine(r)}. Press Tab to answer.`, true);
   if (r.kind === "plan") {
-    openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} has a plan</h2><p>It waits until you say go ahead. ${tabLine}</p><div class="plan md">${md(r.detail)}</div>
+    openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} has a plan</h2><p>It waits until you say go ahead.</p><div class="plan md">${md(r.detail)}</div>
     ${whyField("If not yet, say what to change")}
     <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny" data-key="${keys.deny}">Not Yet</button><button class="btn blue" data-act="answer" data-c="once" data-key="${keys.once}">Go Ahead</button></div>`, { click: pickAsk, keydown: askKey }, !inText());
     return;
@@ -100,7 +100,7 @@ export function showRequest() {
     const top = skill === "about" ? "Agents get these names and descriptions to know what they can use. mun shows you a skill's whole text before the first agent uses it." : `${from} Read it first.`;
     const end = skill === "about" ? "If you don't, you can still type / and a name to use one yourself." : skill ? `If you allow it, ${own ? "every agent" : "every agent in this project"} can use it. It can't give them access or skip an ask. mun asks again when the file changes.` : "If you allow it, every agent in this project gets this text and works by it. It can't give them access or skip an ask. mun asks again when the file changes.";
     const text = r.guide.lines ? r.guide.lines.map((l) => `<div class="${{ "+": "add", "-": "del" }[l.t] || ""}">${esc(l.text) || "&nbsp;"}</div>`).join("") : esc(r.detail);
-    openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} ${esc(askLine(r))}</h2><p>${top} ${tabLine}</p>
+    openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} ${esc(askLine(r))}</h2><p>${top}</p>
     <dl>${own ? "" : `<dt>Project</dt><dd class="mono">${esc(r.guide.at)}</dd>`}${["text", "file"].includes(skill) ? `<dt>File</dt><dd class="mono">${esc(r.target)}</dd>` : ""}</dl>
     ${guideNotes(r).map((l) => `<div class="warn">${esc(l)}</div>`).join("")}
     <div class="guide mono" tabindex="0" role="region" aria-label="${esc(r.target)}">${text}</div>
@@ -108,16 +108,15 @@ export function showRequest() {
     <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="off">${own ? "Turn Off" : "Turn Off Here"}</button><button class="btn" data-act="answer" data-c="deny" data-key="${keys.deny}">Don't Use</button><button class="btn blue" data-act="answer" data-c="once" data-key="${keys.once}">Allow</button></div>`, { click: pickAsk, keydown: askKey }, !inText());
     return;
   }
-  openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} ${esc(askLine(r))}</h2><p>${r.test ? `Your test runs the code ${esc(r.agent)} just wrote.` : "It's paused until you answer."} ${tabLine} <button class="link" data-act="ask-all" hidden></button></p>
+  openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} ${esc(askLine(r))}</h2><p>${r.test ? `Your test runs the code ${esc(r.agent)} just wrote.` : `<span id="ask-tab" data-typing="You're still typing. Press Tab to answer.">It's paused until you answer.</span>`} <button class="link" data-act="ask-all" hidden></button></p>
   ${factsHtml(r, canEdit(r))}
   ${r.test ? "" : whyField("If you deny, say why")}
-  <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny" data-key="${keys.deny}">Deny</button>${r.rule || r.act === "setup" ? "" : `<button class="btn" data-act="answer" data-c="always" data-key="${keys.always}">Allow Always</button>`}<button class="btn blue" data-act="answer" data-c="once" data-key="${keys.once}">${r.act === "setup" ? "Allow" : "Allow Once"}</button></div>`, { click: pickAsk, keydown: askKey }, !inText());
+  <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny" data-key="${keys.deny}">Deny</button>${r.rule || r.act === "setup" ? "" : `<button class="btn" data-act="answer" data-c="always">Allow Always</button>`}<button class="btn blue" data-act="answer" data-c="once" data-key="${keys.once}">${r.act === "setup" ? "Allow" : "Allow Once"}</button></div>`, { click: pickAsk, keydown: askKey }, !inText());
   countAll();
 }
 
 const mac = /^Mac/.test(navigator.platform);
-const keys = { once: mac ? "⌘⏎" : "Ctrl+⏎", always: mac ? "⇧⌘⏎" : "Ctrl+Shift+⏎", deny: mac ? "⌘⌫" : "Ctrl+⌫" };
-const tabLine = `<span id="ask-tab" hidden>You're still typing. Press Tab to answer this.</span>`;
+const keys = { once: mac ? "⌘⏎" : "Ctrl+⏎", deny: mac ? "⌘⌫" : "Ctrl+⌫" };
 
 function askKey(ev) {
   if (palKey(ev) || nextKey(ev)) return;

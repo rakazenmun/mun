@@ -121,7 +121,7 @@ export async function fixRead(id, spot, ids) {
 }
 
 export async function comingSheet(id, spot) {
-  openSheet(`<h2>Get Commits</h2><p>Checking ${esc(siteOf(app.git[spot]).name)}…</p><div class="actions"><button class="btn" data-act="close">Cancel</button></div>`, { plain: true });
+  openSheet(`<h2>Get Commits</h2><p>Checking ${esc(siteOf(app.git?.[spot]).name)}…</p><div class="actions"><button class="btn" data-act="close">Cancel</button></div>`, { plain: true });
   const box = $(".sheet", sheet);
   const p = await api("POST", `/api/agents/${id}/pr/coming`, { spot }).catch((err) => ({ error: err.message }));
   if (!box.isConnected) return;
@@ -140,7 +140,7 @@ export async function comingSheet(id, spot) {
 
 // send
 export async function prSheet(id, spot, into, typed) {
-  openSheet(`<h2>Open a ${big(siteOf(app.git[spot]).pull)}</h2><p>Checking ${esc(siteOf(app.git[spot]).name)}…</p><div class="actions"><button class="btn" data-act="close">Cancel</button></div>`, { plain: true });
+  openSheet(`<h2>Open a ${big(siteOf(app.git?.[spot]).pull)}</h2><p>Checking ${esc(siteOf(app.git?.[spot]).name)}…</p><div class="actions"><button class="btn" data-act="close">Cancel</button></div>`, { plain: true });
   const box = $(".sheet", sheet);
   const p = await api("POST", `/api/agents/${id}/pr`, { into, spot, one: asOne() }).catch((err) => ({ error: err.message }));
   if (!box.isConnected) return;

@@ -198,6 +198,7 @@ export function feedLive(p) {
   if (p.op === "event") {
     if (!app.live || app.live.id !== p.event.agentId) return;
     document.getElementById("hint")?.remove();
+    if (p.event.type === "msg") app.live.events = app.live.events.filter((e) => e.n !== p.event.n).concat(p.event);
     const html = eventHtml(p.event);
     const old = [...main.querySelectorAll(`#feed > [data-n="${p.event.n}"]`)].at(-1);
     const stick = atEnd() || (!old && p.event.type === "msg" && p.event.from === "user" && p.event.dir !== "out");

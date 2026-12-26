@@ -1174,4 +1174,11 @@ div.cf:hover .mono { text-decoration: none; }
 .ask .btn[data-key]::after { content: attr(data-key) / ""; margin-left: 7px; font-size: calc(11px * var(--text)); opacity: 0.6; }
 @media (pointer: coarse) { .ask .btn[data-key]::after { content: none; } }
 .ask .muted > .check { margin: 0; font-weight: 400; }
-#ask-tab { color: var(--orange-ink); }
+#ask-tab.on { color: var(--orange-ink); }
+.ask .sheet { width: min(480px, 92vw); }
+.keys { display: grid; grid-template-columns: 1fr auto; gap: 9px 16px; margin: 12px 0 4px; font-size: calc(13px * var(--text)); }
+.keys dt { color: var(--ink); }
+.keys dd { margin: 0; text-align: right; }
+.keys kbd { font: inherit; font-size: calc(12px * var(--text)); color: var(--ink2); background: var(--fill); border-radius: calc(5px * var(--round)); padding: 2px 7px; }
+.file-dir { margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; font-size: calc(12px * var(--text)); }
+.mention-row.on .file-dir { color: inherit; }
