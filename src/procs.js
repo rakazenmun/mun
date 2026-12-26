@@ -30,7 +30,11 @@ export function kidsNow(pid, from, to) {
   }
 }
 
-export const same = (pid, at) => Math.abs(startedAt(pid) - at) <= 3000;
+// mun notes the time after the start and a busy computer can take seconds in between, while a reused pid always started later
+export function same(pid, at) {
+  const off = startedAt(pid) - at;
+  return off > -30000 && off <= 3000;
+}
 
 // with git's tools first in PATH plain tar is git's own, and it takes C: for another computer
 export function tarOn(platform, root, exists) {

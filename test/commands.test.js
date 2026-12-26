@@ -10,6 +10,8 @@ process.env.MUN_COMMAND_LIMIT = "2000";
 const engine = path.join(process.env.MUN_HOME, "engine");
 const { runTool, endLeft, sweep } = await import("../src/tools.js");
 
+const { same, startedAt } = await import("../src/procs.js");
+
 const agent = { id: "c1", name: "C", folder: fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-cmd-f-"))), full: true };
 const run = (command, signal = new AbortController().signal) => runTool(agent, "run_command", { command, reason: "test" }, { signal, ask: async () => "allow" });
 const alive = (pid) => {
@@ -51,12 +53,19 @@ test("what a command started ends when mun opens again after it was killed", asy
   const over = new Promise((r) => mun.on("exit", r));
   await until(() => fs.existsSync(file) && fs.readFileSync(file, "utf8"), 1000);
   const pid = Number(fs.readFileSync(file, "utf8"));
+  const noted = path.join(process.env.MUN_HOME, "commands.json");
+  await until(() => fs.existsSync(noted) && fs.readFileSync(noted, "utf8").includes('"pid"'));
   mun.kill("SIGKILL");
   await over;
   await new Promise((r) => setTimeout(r, 300));
   assert.ok(alive(pid));
   sweep();
   await until(() => !alive(pid));
+});
+
+test("a command counts as the same one when a slow start put its note seconds late", () => {
+  const at = startedAt(process.pid);
+  assert.deepEqual([-60000, -4000, 0, 2000, 10000, 60000].map((ms) => same(process.pid, at + ms)), [false, false, true, true, true, false]);
 });
 
 test("mun leaves a program alone when it started long after the command it noted", async () => {
