@@ -41,6 +41,14 @@ import * as setup from "./setup.js";
 import * as env from "../env.js";
 import { stopped, because, denied, ruleTool, looks, first, mcpTool, helperTool, planTool, taskTool, quietly } from "./tools.js";
 
+// nothing these answer changes what an agent does after its message went out
+// a task alone isn't enough, an agent that said it sent an outline was cut off before it did
+const gives = (r, { name, input }) => name === "add_task" && ![null, "user", r.data.name].includes(who(input?.to, pid(r)));
+const closing = (r, calls) => {
+  const at = calls.findLastIndex((c) => c.name === "send_message");
+  return calls.every((c, i) => ["send_message", "offer_rule", "remember", "forget"].includes(c.name) || gives(r, c) || (c.name === "update_task" && c.input?.status === "done") || (i < at && ["write_file", "edit_file", "delete_file"].includes(c.name)));
+};
+
 const MAX_STEPS = 40;
 const MAX_WAITS = 3;
 const MAX_SAME = 5;
@@ -549,7 +557,7 @@ async function wake(r) {
           api.addUser(r.history, "[screen] The screenshot from your last action.", shots.slice(-1));
           prune(r.history);
         }
-        if (!api.loops && !due(r) && told && res.calls.every((c) => ["send_message", "offer_rule"].includes(c.name)) && results.every((x) => !x.isError)) break;
+        if (!api.loops && !due(r) && told && closing(r, res.calls) && results.every((x) => !x.isError)) break;
         if (due(r)) {
           // a message near the last step was read and then never answered
           if (r.inbox.some((m) => m.from === "user")) i = -1;
