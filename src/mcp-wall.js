@@ -94,5 +94,5 @@ export function pipe(s, line, env, { n, net, sites }) {
   for (const rel of [...tools.filter((t) => fs.existsSync(path.join(user, t))), ...n.links]) if (fs.existsSync(path.join(user, rel))) link(own, rel);
   const w = wall.program(`mcp-${s.id}`, own, n, { argv: line, cwd: s.cwd && real(s.cwd), net, sites, list: env.PATH });
   const more = path.sep === "/" ? { HOME: own } : {};
-  return Object.assign(new Pipe({ ...w, cwd: own, env: { ...env, ...more, ...w.env } }), { p: w.p, who: w.who });
+  return Object.assign(new Pipe({ ...w, cwd: w.p.folder, env: { ...env, ...more, ...w.env } }), { p: w.p, who: w.who });
 }

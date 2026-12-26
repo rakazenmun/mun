@@ -22,6 +22,7 @@ fs.writeFileSync(path.join(docs, "a.txt"), "a letter");
 const line = (...more) => [process.execPath, script, ...more].map((x) => `"${x}"`).join(" ");
 fs.writeFileSync(path.join(home, "mcp.json"), JSON.stringify([
   { id: "old1", name: "Old fine", env: {}, headers: {}, command: line() },
+  { id: "in1", name: "Inside", env: {}, headers: {}, wall: {}, cwd: kit, parts: [process.execPath, "reach.cjs"], command: "node reach.cjs" },
   { id: "old2", name: "Old needy", env: { START_READ: `AT:${secret}` }, headers: {}, command: line() },
 ]));
 
@@ -60,6 +61,11 @@ test("a server gets the folder its command names and nothing else of yours", on,
   assert.match(await call("Files", "read", { path: path.join(home, "mcp.json") }), /^ERR/);
   assert.match(await call("Files", "run", { command: `cat ${JSON.stringify(secret)}` }), /^ERR/);
   assert.equal(fs.existsSync(path.join(top, "new.txt")), false);
+});
+
+test("a server with a folder of its own runs in it", on, async () => {
+  await mcp.retry("in1");
+  assert.deepEqual([row("Inside").status, row("Inside").access.how], ["on", "wall"], row("Inside").error);
 });
 
 test("it has a home folder of its own that stays", on, async () => {
