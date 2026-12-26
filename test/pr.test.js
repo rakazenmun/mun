@@ -136,6 +136,17 @@ test("it goes as one commit of yours when you pick that, and the next ones follo
   assert.equal(s.ref(`refs/heads/${p.branch}`), sh(s.repo, "rev-parse", p.branch));
 });
 
+test("a branch with one edit goes in your name with your title too", async () => {
+  const s = await setup();
+  for (const [k, v] of [["user.name", "Me"], ["user.email", "me@x"]]) sh(s.repo, "config", k, v);
+  sh(s.agent.folder, "reset", "-q", "--soft", "main");
+  sh(s.agent.folder, "-c", "user.name=Bot (mun)", "-c", "user.email=agent@mun.local", "commit", "-qm", "edit a.txt");
+  const p = await s.look({ one: false });
+  assert.deepEqual([p.count, p.all, p.one, p.commits.map((c) => c.by)], [1, 0, true, ["Me"]]);
+  await s.send({ id: p.id, title: "Swap one for two", text: "" });
+  assert.equal(sh(s.repo, "log", "-1", "--format=%an|%s", s.ref(`refs/heads/${p.branch}`)), "Me|Swap one for two");
+});
+
 test("the text it starts with is about the work, not an answer to your line comments", async () => {
   const s = await setup();
   await s.go([{ tool: "write_file", input: { path: "b.txt", content: "newer\n" } }], [{ tool: "send_message", input: { to: "user", text: "1. Fixed. b.txt says newer.\n2. Not changed. It's right." } }]);

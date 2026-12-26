@@ -28,8 +28,8 @@ function short(ask) {
   return cut.slice(0, cut.lastIndexOf(" ") > 20 ? cut.lastIndexOf(" ") : LONG).replace(/[,;:\s]+$/, "");
 }
 
-export function titleFor({ ask = "", issue, files, subjects = [] }) {
-  const plain = (issue && titled(issue)) || short(ask);
+export function titleFor({ ask = "", issue, files, subjects = [], to = { open: true } }) {
+  const plain = (issue && titled(issue, to)) || short(ask);
   const text = plain && plain[0].toUpperCase() + plain.slice(1);
   if (styled.test(plain)) return plain;
   if (!text || subjects.filter((s) => styled.test(s)).length * 2 <= subjects.length) return text;

@@ -198,10 +198,12 @@ export async function look(agent, into, said = "", { one, ask } = {}) {
   const from = pr && there ? "refs/there" : "refs/base";
   const own1 = !pr && !there && (await run("git", ["-C", repo, "rev-list", "--count", `refs/heads/${base}..${real}`]).then((r) => Number(r.stdout), () => 0));
   const all = own1 > 1 ? own1 : 0;
-  const names = all && (await changes(dir, await git(dir, ["merge-base", "refs/base", sha]), sha)).map((f) => f.path);
-  const head = all && titleFor({ ask, issue, files: names, subjects: await subjects(repo, `refs/heads/${base}`) });
+  const lone = own1 === 1 && (await git(dir, ["log", "-1", "--format=%ae", sha])) === "agent@mun.local";
+  const names = (all || lone) && (await changes(dir, await git(dir, ["merge-base", "refs/base", sha]), sha)).map((f) => f.path);
+  const here = { name: to.name, open: to.open, host: server.url };
+  const head = names && titleFor({ ask, issue, to: here, files: names, subjects: await subjects(repo, `refs/heads/${base}`) });
   let nobody = "";
-  if (all && one) {
+  if ((all && one) || lone) {
     sha = await squash(agent.git, real, head || titleOf([], names.map((path) => ({ path })))).catch((err) => {
       if (!err.nobody) throw err;
       return (nobody = err.message), real;
@@ -219,7 +221,6 @@ export async function look(agent, into, said = "", { one, ask } = {}) {
   const mine = await run("git", ["-C", repo, "rev-parse", "--verify", `refs/heads/${base}`]).then((r) => r.stdout.trim(), () => from);
   const yours = count - Number(await git(dir, ["rev-list", "--count", sha, "--not", from, mine]));
 
-  const here = { name: to.name, open: to.open, host: server.url };
   const id = store.newId();
   looks.set(agent.id, { id, spot: agent.spot, who, dir, sha, start, from, files, past, older, branch, base, own, to, pr: pr?.number, ...(sha !== real && { real, git: agent.git }) });
   return {

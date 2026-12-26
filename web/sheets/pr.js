@@ -186,7 +186,7 @@ function prHtml(p) {
     <dl><dt>Repo</dt><dd>${to}${p.site ? ` <span class="muted">on ${esc(new URL(p.site.url).host)}</span>` : ""}${p.open ? ` <span class="muted">${p.site ? "· " : ""}Public, so anyone can see this</span>` : ""}</dd><dt>Branch</dt><dd><span class="mono">${esc(p.branch)}</span>${p.to === p.places[0] ? "" : ` in ${esc(p.places[0])}`} into <span class="mono">${esc(p.base)}</span></dd><dt>As</dt><dd>${esc(p.login)}${p.saved ? ` <button type="button" class="link" data-act="pr-out">Forget Token</button>` : ` <span class="muted">from gh on this computer</span>`}</dd>${p.pr ? `<dt>Title</dt><dd>${esc(p.pr.title)}</dd>` : ""}</dl>
     ${p.pr ? "" : `<label>Title</label><input name="title" maxlength="256" autocomplete="off" value="${esc(p.title)}">
     <label>Text</label><textarea name="text" rows="5" maxlength="60000" placeholder="What changed and why">${esc(p.text)}</textarea>`}
-    ${p.all ? `<label>Commits</label>${oneOrAll(p.one, p.all)}${p.nobody ? `<div class="hint">${esc(p.nobody)}</div>` : ""}` : ""}
+    ${p.all ? `<label>Commits</label>${oneOrAll(p.one, p.all)}` : ""}${p.nobody ? `<div class="hint">${esc(p.nobody)}</div>` : ""}
     ${same ? "" : `<h4 aria-level="3">${many(p.count, "commit")}</h4>${commitRows(p)}
     ${p.yours ? `<div class="warn">${p.yours === 1 ? "1 of these is" : `${p.yours} of these are`} from your own ${esc(p.base)} and not on ${at} yet. ${p.yours === 1 ? "It goes" : "They go"} too.</div>` : ""}
     <h4 aria-level="3">${many(p.total, "file")} changed</h4>${fileRows(p)}
