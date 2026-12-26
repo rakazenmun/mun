@@ -217,7 +217,7 @@ test("one call moves every file that fits, and a never rule still holds for each
   const { sent, file } = await job("Tidy up", items, [use("move_file", { path: "*.jpg", to: "photos" }), use("move_file", { path: "a.jpg", to: "photos/" }), use("move_file", { path: "*.png", to: "photos" }), say("Tidy?")]);
   assert.equal(file("photos/a.jpg") + file("photos/b.JPG") + file("c.txt"), "123");
   const got = sent.at(-1).messages.filter((m) => m.role === "tool").map((m) => m.content);
-  assert.deepEqual(got, ["Moved a.jpg, b.JPG to photos. Your top folder still has: c.txt.", `There is no a.jpg, because it's already at ${path.join("photos", "a.jpg")}. Go on with the next one. Your top folder still has: c.txt.`, "No file fits *.png. Your top folder still has: c.txt."]);
+  assert.deepEqual(got, ["Moved a.jpg, b.JPG to photos. Your top folder still has: c.txt. Leave those there unless the user asked for them too.", `There is no a.jpg, because it's already at ${path.join("photos", "a.jpg")}. Go on with the next one. Your top folder still has: c.txt.`, "No file fits *.png. Your top folder still has: c.txt."]);
   await api("POST", "/api/rules", { how: "never", text: "Touch b.txt", kind: "path", target: "b.txt" });
   const held = await job("Tidy up", { "a.txt": "1", "b.txt": "2" }, [use("move_file", { path: "*.txt", to: "notes" }), say("Stopped?")]);
   assert.equal(held.file("b.txt"), "2");
@@ -387,5 +387,18 @@ test("a rename that never happened is brought up with the call that does it", as
 test("a page that doesn't load the style file the user asked for gets the line to add", async () => {
   const { sent } = await job("Make menu.html with the heading Menu and put the styles in style.css", {}, [use("write_file", { path: "menu.html", content: "<h1>Menu</h1>\n" }), use("write_file", { path: "style.css", content: "h1 { color: red; }\n" }), say("The page is ready."), use("edit_file", { path: "menu.html", old: "<h1>", new: '<link rel="stylesheet" href="style.css">\n<h1>' }), say("The page uses style.css now.")]);
   assert.match(sent[3].messages.at(-1).content, /menu\.html doesn't load style\.css\. If it should, add <link rel="stylesheet" href="style\.css">/);
+  assert.equal(sent.length, 5);
+});
+
+test("a file the user named that a command never made is brought up", async () => {
+  const { file, sent } = await job("Add up costs.csv and save the total in total.json", { "costs.csv": "a,1\nb,2\n" }, [use("read_file", { path: "costs.csv" }), use("run_command", { command: "echo 3", reason: "add" }), say("The total is 3, saved in total.json."), use("run_command", { command: "echo 3 > total.json", reason: "save" }), say("It's in total.json.")]);
+  assert.match(sent[3].messages.at(-1).content, /names total\.json, and that file isn't in your folder/);
+  assert.equal(file("total.json"), "3\n");
+});
+
+test("a test written for another runner gets every line it needs at once", async () => {
+  const body = 'test("adds", () => {\n  expect(1 + 1).toBe(2);\n});\n';
+  const { sent } = await job("Write a.test.js", {}, [use("write_file", { path: "a.test.js", content: body }), use("run_command", { command: "node a.test.js", reason: "try" }), use("write_file", { path: "a.test.js", content: `const { test } = require("node:test");\nconst assert = require("node:assert");\n${body.replace("expect(1 + 1).toBe(2)", "assert.equal(1 + 1, 2)")}` }), use("run_command", { command: "node a.test.js", reason: "try" }), say("The test passes.")]);
+  assert.match(sent[2].messages.at(-1).content, /require\("node:test"\);\nconst assert = require\("node:assert"\);\nNode has no expect/);
   assert.equal(sent.length, 5);
 });

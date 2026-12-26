@@ -1181,9 +1181,9 @@ export async function runTool(agent, name, input, ctx) {
     const list = moves(agent, input);
     const aimed = aim(agent, input.path);
     const here = aimed.pre + path.dirname(aimed.rest);
-    const now = () => {
+    const now = (moved) => {
       const left = filesIn(agent, here).slice(0, 60);
-      return left.length ? ` ${here === "." ? "Your top folder" : seek(agent, here).show} still has: ${left.join(", ")}.` : "";
+      return left.length ? ` ${here === "." ? "Your top folder" : seek(agent, here).show} still has: ${left.join(", ")}.${!moved || left.some((f) => path.extname(f).toLowerCase() === path.extname(input.path).toLowerCase()) ? "" : " Leave those there unless the user asked for them too."}` : "";
     };
     if (!list.length) throw new Error(`No file fits ${input.path}.${now()}`);
     for (const { from, to } of list) {
@@ -1209,7 +1209,7 @@ export async function runTool(agent, name, input, ctx) {
     } finally {
       done();
     }
-    return { output: `Moved ${list.map((m) => m.from.show).join(", ")} to ${to}.${now()}`, label, files: true };
+    return { output: `Moved ${list.map((m) => m.from.show).join(", ")} to ${to}.${now(true)}`, label, files: true };
   }
 
   if (name === "computer") {

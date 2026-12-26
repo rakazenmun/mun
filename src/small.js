@@ -11,7 +11,7 @@ const MOST = 5;
 
 export const kit = () => ({ seen: new Set(), ran: "", ask: "", turn: blank() });
 
-const blank = () => ({ wrote: new Map(), missed: new Map(), steps: new Map(), failed: "", left: null, tripped: false, looked: false, counted: false, told: new Set(), idles: 0, touched: "" });
+const blank = () => ({ wrote: new Map(), missed: new Map(), steps: new Map(), failed: "", left: null, tripped: false, looked: false, counted: false, told: new Set(), idles: 0, touched: "", away: "" });
 
 export function begin(help, ask) {
   help.ask = String(ask || "");
@@ -169,6 +169,7 @@ export function saw(help, call, out, denied) {
   // a readme that names backup.py doesn't show it was read, a script that names it may well read it
   const { content, old, new: now, ...rest } = input;
   if (call.name !== "list_files") t.touched += `\n${JSON.stringify(code.test(input.path || "") ? input : rest)}${call.name === "search_files" ? out.output : ""}`;
+  if (["move_file", "delete_file", "run_command"].includes(call.name)) t.away += `\n${input.path || ""} ${input.command || ""}`;
   if (["read_file", "list_files", "search_files"].includes(call.name)) t.looked = true;
   else t.did = true;
   if (["write_file", "edit_file"].includes(call.name) && !denied) for (const e of out.edits || (out.edit ? [out.edit] : [])) t.wrote.set(e.show, { full: e.full, ran: false });
@@ -198,9 +199,14 @@ export function tip(call, out, read) {
   if (/\bpython: (?:command )?not found/.test(text)) return say("Python is called python3 here.");
   const gone = /ModuleNotFoundError: No module named '([\w.]+)'/.exec(text)?.[1];
   if (gone) return say(`${gone} isn't installed. Do it with what Python comes with, or ask the user before you install anything.`);
-  const own = /ReferenceError: (test|describe|it) is not defined/.exec(text)?.[1];
-  if (own) return say(`Node has ${own}, but the file has to load it. Add this line at the top: ${/^import /m.test(read(/^(?:file:\/\/)?(.+\.[cm]?js):\d+/m.exec(text)?.[1] || "") || "") ? `import { ${own} } from "node:test";` : `const { ${own} } = require("node:test");`}`);
-  if (/ReferenceError: expect is not defined/.test(text)) return say('Node has no expect. Use const assert = require("node:assert") and calls like assert.equal(add(1, 2), 3).');
+  const own = /ReferenceError: (test|describe|it|expect) is not defined/.exec(text)?.[1];
+  if (own) {
+    const all = read(/^(?:file:\/\/)?(.+\.[cm]?js):\d+/m.exec(text)?.[1] || "") || "";
+    const load = (what, from) => (/^import /m.test(all) ? `import ${what} from "${from}";` : `const ${what} = require("${from}");`);
+    const odd = own === "expect" || /\bexpect\(/.test(all);
+    const lines = [own !== "expect" && load(`{ ${own} }`, "node:test"), odd && load("assert", "node:assert")].filter(Boolean);
+    return say(`Add ${lines.length > 1 ? "these lines" : "this line"} at the top of the file:\n${lines.join("\n")}${odd ? "\nNode has no expect, so write assert.equal(actual, expected) where it says expect(actual).toBe(expected)." : ""}`);
+  }
   const name = /(?:TypeError: |named ')([\w$]+)(?: is not a function|' not found|'\.?$)/m.exec(text)?.[1];
   const file = name && /^(?:file:\/\/(?:\/(?=[a-z]:))?)?(.+\.[cm]?js):\d+/im.exec(text)?.[1];
   return file ? borrowed(name, file, read, say) : "";
@@ -307,7 +313,7 @@ export function more(help, text, { wrong, there, read, sent, plan, files }) {
     const out = say("link", `${page} doesn't load ${loose}. If it should, add ${/css$/i.test(loose) ? `<link rel="stylesheet" href="${href}">` : `<script src="${href}"></script>`} to ${page} with edit_file, then answer.`);
     if (out) return out;
   }
-  const gone = t.wrote.size && [...new Set(help.ask.match(names) || [])].filter((f) => !there(f));
+  const gone = t.did && !t.quiet && asked.filter((f) => !there(f) && !t.away.includes(path.basename(f)));
   if (gone?.length) {
     const out = say("gone", `The user's message names ${gone.join(" and ")}, and ${gone.length > 1 ? "those files aren't" : "that file isn't"} in your folder. If the user asked for ${gone.length > 1 ? "them" : "it"}, make ${gone.length > 1 ? "them" : "it"} now, then answer.`);
     if (out) return out;
