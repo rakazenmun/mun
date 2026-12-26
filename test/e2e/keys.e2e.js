@@ -412,7 +412,7 @@ test("a reason typed in an ask goes to the agent, and Enter there denies", async
   await page.locator("#ask").waitFor({ state: "detached" });
   await page.locator("main", { hasText: "That didn't work: The user denied this command. The user decided this, not you." }).waitFor();
   const step = page.locator("main .ev-tool.denied pre").last();
-  assert.equal(await step.isVisible(), true);
+  await step.waitFor();
   assert.equal(await step.textContent(), "The user denied this command.\nTheir reason: not <b>now</b>");
   await snap("ask-reason-chat");
   await go(`#/agent/${ada}/log`);

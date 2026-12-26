@@ -39,7 +39,7 @@ async function audit(where, name) {
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
 }
 
-const parser = path.join(home, "parser");
+const parser = path.join(fs.realpathSync.native(home), "parser");
 const long = Array.from({ length: 700 }, (_, i) => (i % 2 ? { it: `Answer ${i} about the parser.` } : { you: `Question ${i} about the parser.` }));
 
 test.before(async () => {

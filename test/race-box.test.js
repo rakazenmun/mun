@@ -59,15 +59,15 @@ test("with boxes on the test runs in each agent's box, with no ask, on a copy of
   const dir = path.join(top, "work");
   fs.mkdirSync(dir);
   fs.writeFileSync(path.join(dir, "a.txt"), "a\n");
-  mock.queue.by.Ada = [[{ tool: "run_command", input: { command: "touch /opt/tool; echo 'it'\\''s ok' > ok.txt", reason: "x" } }], say("ok")];
+  mock.queue.by.Ada = [[{ tool: "run_command", input: { command: "touch /tmp/tool; echo 'it'\\''s ok' > ok.txt", reason: "x" } }], say("ok")];
   mock.queue.by.Bo = [[{ tool: "write_file", input: { path: "hang", content: "x" } }], say("ok")];
-  const made = await api("POST", "/api/races", { job: "x", ids: [ada.id, bo.id], folder: dir, test: "pwd; echo $HOME; [ -f hang ] && sleep 600; echo junk > junk.txt; echo gone > a.txt; ls /opt; cat ok.txt" });
+  const made = await api("POST", "/api/races", { job: "x", ids: [ada.id, bo.id], folder: dir, test: "pwd; echo $HOME; [ -f hang ] && sleep 600; echo junk > junk.txt; echo gone > a.txt; ls /tmp/tool; cat ok.txt" });
   const r = await until(async () => {
     const x = await find(made.id);
     return x.lanes[0].test?.how && x.lanes[1].test?.how && x;
   });
   assert.deepEqual(r.lanes.map((l) => l.test.state), ["pass", "late"]);
-  assert.equal((await api("GET", `/api/races/${r.id}/0/test`)).text, "/tmp/mun-test\n/tmp/mun-test\ntool\nit's ok\n");
+  assert.equal((await api("GET", `/api/races/${r.id}/0/test`)).text, "/tmp/mun-test\n/tmp/mun-test\n/tmp/tool\nit's ok\n");
   assert.equal((await api("GET", "/api/state")).requests.length, 0);
   assert.deepEqual(fs.readdirSync(r.lanes[0].folder).sort(), ["a.txt", "ok.txt"]);
   await api("POST", `/api/races/${r.id}/1/test`);

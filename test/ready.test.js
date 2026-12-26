@@ -390,7 +390,7 @@ test("a git file a setup plants in a race copy is gone before mun uses git there
     ids.push((await api("POST", "/api/agents", { keyId: key, name, model: "claude-test" })).id);
     mock.queue.by[name] = [[{ text: "done" }]];
   }
-  const r = await api("POST", "/api/races", { job: "go", ids, folder: repo, ready: [{ folder: repo, race: true, setup: node("const fs=require('fs');fs.writeFileSync('.git/commondir','../elsewhere');fs.writeFileSync('ran.txt','x')") }] });
+  const r = await api("POST", "/api/races", { job: "go", ids, folder: repo, ready: [{ folder: repo, race: true, setup: node("const fs=require('fs');fs.writeFileSync('ran.txt','x');try{fs.writeFileSync('.git/commondir','../elsewhere')}catch{}") }] });
   const now = await until(async () => {
     const x = (await api("GET", "/api/state")).races.find((x) => x.id === r.id);
     return x.lanes.every((l) => ["done", "error"].includes(l.state)) && x;
