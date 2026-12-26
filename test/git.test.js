@@ -264,6 +264,7 @@ test("undoing a change takes it off the agent's branch too", async () => {
 test("a repo added to an agent with an empty folder is where it works, and Git repo takes over one that sits beside it", async () => {
   const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-repo-")));
   sh(repo, "init", "-q", "-b", "main");
+  sh(repo, "config", "core.autocrlf", "false");
   fs.writeFileSync(path.join(repo, "a.txt"), "one\n");
   sh(repo, "add", "-A");
   sh(repo, "commit", "-qm", "first");
