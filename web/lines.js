@@ -111,7 +111,7 @@ class Notes extends HTMLElement {
 
   giveBack({ note, row, act, typed }) {
     const box = note === null ? null : this.querySelector(note ? `[data-note="${note}"], [data-edit="${note}"]` : ".write:not([data-edit])");
-    const el = row !== undefined ? this.querySelector(`.ln[data-i="${row}"]`) : (typed && box?.querySelector("textarea")) || (act && box?.querySelector(`[data-note-act="${act}"]`)) || box;
+    const el = row !== undefined ? this.querySelector(`.ln[data-i="${row}"]`) : (typed && box?.querySelector("textarea")) || (act && (box || this).querySelector(`[data-note-act="${act}"]`)) || box;
     el?.focus({ preventScroll: true });
     if (typed && el?.matches("textarea")) el.setSelectionRange(...typed);
   }
@@ -293,6 +293,12 @@ export function linesHtml(k, out) {
   return `<mun-lines class="diff mono" data-k="${esc(k)}" role="group" aria-label="Changed lines${out.path ? ` in ${esc(out.path.split(/[\\/]/).pop())}` : ""}"></mun-lines>`;
 }
 
+function openHtml(v) {
+  const name = on.editor();
+  if (!name || !v.path || !v.lines.some((l) => l.b)) return "";
+  return `<div class="diff-open"><button type="button" class="link" data-note-act="open" aria-label="${esc(`Open ${v.path.split(/[\\/]/).pop()} in ${name}`)}">Open in ${esc(name)}</button></div>`;
+}
+
 class Lines extends Notes {
   constructor() {
     super();
@@ -311,7 +317,7 @@ class Lines extends Notes {
 
   connectedCallback() {
     const { v } = this;
-    this.innerHTML = oddHtml(v.odd) + v.lines.slice(0, v.shown).map((l, i) => rowHtml(l, i, v)).join("");
+    this.innerHTML = openHtml(v) + oddHtml(v.odd) + v.lines.slice(0, v.shown).map((l, i) => rowHtml(l, i, v)).join("");
     this.drawn = Math.min(v.shown, v.lines.length);
     this.mark();
     if (v.path && !notes.has(v.agentId)) load(v.agentId).catch(() => {});
@@ -353,6 +359,12 @@ class Lines extends Notes {
       el?.classList.add("on");
       el?.setAttribute("aria-pressed", true);
     }
+  }
+
+  lineNow() {
+    const { lines, cur, went } = this.v;
+    const from = went ? cur : Math.max(0, lines.findIndex((l) => ["+", "-"].includes(l.t)));
+    return lines.slice(from).find((l) => l.b)?.b || lines.findLast((l) => l.b).b;
   }
 
   range(a, b) {
@@ -419,6 +431,7 @@ class Lines extends Notes {
     if (i >= this.drawn) this.more(i + PIECE);
     this.row(v.cur)?.setAttribute("tabindex", -1);
     v.cur = i;
+    v.went = true;
     const el = this.row(i);
     el.tabIndex = 0;
     if (focus) el.focus();
@@ -465,6 +478,7 @@ class Lines extends Notes {
 
   async act(act, id, box) {
     const { v } = this;
+    if (act === "open") return on.open(v.agentId, v.path, this.lineNow());
     if (id || !["save", "cancel"].includes(act)) return super.act(act, id, box);
     const { from, to, text } = v.write;
     if (act === "cancel") v.kept = { from, text };

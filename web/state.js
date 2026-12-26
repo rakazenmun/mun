@@ -5,7 +5,7 @@ export const tab = Math.random().toString(36).slice(2);
 
 // drawing a chat of 2000 messages took over a second
 export const PAGE = 300;
-export const app = { rows: PAGE, providers: [], keys: [], agents: [], teams: [], chat: [], requests: [], goals: [], rules: [], offers: [], tasks: [], projects: [], project: "main", view: null, live: null, seen: {}, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [], diffs: new Map(), files: new Map(), mcp: [], bridge: {}, plugins: [], clis: {}, routing: new Set() };
+export const app = { rows: PAGE, providers: [], keys: [], agents: [], teams: [], chat: [], requests: [], goals: [], rules: [], offers: [], tasks: [], projects: [], project: "main", view: null, live: null, seen: {}, asked: new Set(), pulls: {}, routes: null, open: new Set(), tray: [], diffs: new Map(), files: new Map(), mcp: [], bridge: {}, plugins: [], editors: [], clis: {}, routing: new Set() };
 export const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", chatgpt: "ChatGPT", claudecode: "Claude Code", codex: "Codex", openrouter: "OpenRouter", lmstudio: "LM Studio", custom: "Custom", test: "Test" };
 
 // lookups
@@ -17,6 +17,7 @@ export const here = (list) => app[list].filter(inHere);
 export const projectName = () => app.projects.find((p) => p.id === app.project)?.name || "";
 export const raceNow = () => here("races").at(-1);
 export const cloud = () => app.keys.filter((k) => k.provider !== "ollama" && (!k.app || app.clis[k.id]?.status === "ready"));
+export const editor = () => (app.editors.find((e) => e.id === app.settings.editor) || app.editors[0])?.name || "";
 export const short = (p) => (app.home && String(p).startsWith(app.home) ? "~" + String(p).slice(app.home.length) : p);
 
 // server

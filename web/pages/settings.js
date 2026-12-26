@@ -1,4 +1,4 @@
-import { app, api } from "../state.js";
+import { app, api, editor } from "../state.js";
 import { esc, keyName, gbs, $, aria, ago } from "../text.js";
 import { can, on } from "../notify.js";
 import { qrSvg } from "../qr.js";
@@ -25,6 +25,8 @@ export function settingsPage() {
       <div class="list"><label class="row check"><span class="grow">Tell me when an agent needs my OK, messages me, hits an error or reaches its budget, while mun is in the background</span><input type="checkbox" data-alerts ${app.settings.alerts === false ? "" : "checked"}></label></div></section>` : ""}
     ${can() ? `<section class="group"><div class="group-head"><h2>Alerts in this browser</h2></div>
       <div class="list"><label class="row check"><span class="grow">Tell me when an agent needs my OK, messages me, hits an error or reaches its budget, while this page is in the background</span><input type="checkbox" data-notify ${on() ? "checked" : ""}></label></div></section>` : ""}
+    <section class="group"><div class="group-head"><h2>Editor</h2></div>
+      <div class="list"><div class="row"><span class="grow">Open agents' files in</span>${app.editors.length ? `<select data-editor aria-label="Editor for agents' files">${app.editors.map((e) => `<option value="${e.id}" ${e.name === editor() ? "selected" : ""}>${esc(e.name)}</option>`).join("")}</select>` : `<span class="muted">No editor found on this computer</span>`}</div></div></section>
     <section class="group"><div class="group-head"><h2>Sandbox</h2></div>
       <div class="list"><form class="row" data-form="box"><span class="grow">Run agent commands in a Linux box that holds only their folder</span><label class="check"><input type="checkbox" name="boxes" aria-label="On, run commands in a Linux box" ${app.settings.boxes ? "checked" : ""}>On</label><input name="boxMemory" type="number" min="0.25" max="16" step="0.25" value="${app.settings.boxMemory || 1}" class="num" aria-label="Memory for each box, GB"><span>GB each</span><button class="btn small" aria-label="Save sandbox">Save</button></form>
       <label class="row check"><span class="grow">Internet in boxes<span class="muted"> · Nothing leaves the box without your OK. Turn this on to give that OK for every box.</span></span><input type="checkbox" data-boxnet ${app.settings.boxNet === false ? "" : "checked"}></label>

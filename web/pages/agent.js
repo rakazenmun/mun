@@ -1,6 +1,6 @@
 import { odd } from "../asks.js";
 import { goalButton, goalBox, goalLine } from "../goal.js";
-import { agentById, names, app, goalOf, short, api, reposOf } from "../state.js";
+import { agentById, names, app, goalOf, short, api, reposOf, editor } from "../state.js";
 import { esc, pill, doing, controls, aria, thinks, span, $, md } from "../text.js";
 import { scrollEnd, main, rerender, atEnd, drawSoon } from "../draw.js";
 import { screenCtl, shown, screenState, screenNote } from "../screen.js";
@@ -76,8 +76,9 @@ function filesHtml(files, fresh = new Set()) {
   return files.map((f) => {
     const depth = f.replace(/\/$/, "").split("/").length - 1;
     const name = f.replace(/:?\/$/, "").split("/").pop() + (f.endsWith("/") && !f.endsWith(":/") ? "/" : "");
-    const show = window.mun?.show && !f.endsWith("/") && !/^\([\d,]+ more\)$/.test(name);
-    return `<div style="padding-left:${depth * 14}px" class="${fresh.has(f) ? "fresh" : ""}">${show ? `<button class="file" data-act="show" data-path="${esc(f)}" title="Show ${esc(name)} in its folder">${odd(name)}</button>` : odd(name)}</div>`;
+    const file = !f.endsWith("/") && !/^\([\d,]+ more\)$/.test(name);
+    const show = window.mun?.show && file;
+    return `<div style="padding-left:${depth * 14}px" class="${fresh.has(f) ? "fresh" : ""}">${show ? `<button class="file" data-act="show" data-path="${esc(f)}" title="Show ${esc(name)} in its folder">${odd(name)}</button>` : `<span>${odd(name)}</span>`}${file && editor() ? `<button class="link" data-act="edit-file" data-path="${esc(f)}" ${aria(`Open ${name} in ${editor()}`)}>Open</button>` : ""}</div>`;
   }).join("");
 }
 

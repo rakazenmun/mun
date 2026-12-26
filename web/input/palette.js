@@ -47,7 +47,7 @@ function palItems() {
   out.push({ label: "Import Old Chats", hint: "Action", run: oldSheet });
   out.push({ label: "Old Chats", hint: "Page", run: () => (location.hash = "#/old") });
   document.querySelectorAll("[data-nav]").forEach((a) => out.push({ label: a.textContent.trim(), hint: "Page", run: () => (location.hash = a.getAttribute("href")) }));
-  for (const h of ["Router", "Alerts", "Sandbox", "Phone", "Plugins", "MCP Servers", "Memory cap"]) out.push({ label: `${h} Settings`, hint: "Settings", run: () => openSettings(h) });
+  for (const h of ["Router", "Alerts", "Editor", "Sandbox", "Phone", "Plugins", "MCP Servers", "Memory cap"]) out.push({ label: `${h} Settings`, hint: "Settings", run: () => openSettings(h) });
   out.push({ label: "Add Plugin", hint: "Action", run: plugAddSheet });
   out.push({ label: "Report a Problem", hint: "Action", report: true, run: () => {} });
   for (const c of plug.commands) out.push({ label: c.title, hint: c.hint || c.name, run: c.run });

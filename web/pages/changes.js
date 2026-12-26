@@ -1,6 +1,6 @@
 import { odd, sign } from "../asks.js";
 import * as lines from "../lines.js";
-import { app, api, agentById, raceNow, short, here, reposOf } from "../state.js";
+import { app, api, agentById, raceNow, short, here, reposOf, editor } from "../state.js";
 import { aria, esc, many, $ } from "../text.js";
 import { toast, sheet, main } from "../draw.js";
 import { closeSheet } from "../sheet.js";
@@ -134,6 +134,8 @@ lines.setup({
   api,
   toast,
   short,
+  editor,
+  open: (id, path, line) => api("POST", `/api/agents/${id}/open`, { path, line }),
   name: (id) => agentById(id)?.name || here("races").flatMap((r) => r.lanes).find((l) => l.id === id)?.name || "The agent",
   sent: (el) => sheet.contains(el) && closeSheet(),
   go: async (el, c) => {

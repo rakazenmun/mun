@@ -10,6 +10,7 @@ import * as agents from "./agent.js";
 import * as broker from "./broker.js";
 import * as rules from "./rules.js";
 import * as undo from "./undo.js";
+import * as editor from "./editor.js";
 import * as git from "./git.js";
 import * as schedule from "./schedule.js";
 import * as trigger from "./trigger.js";
@@ -188,6 +189,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       tasks: store.listTasks(),
       templates: store.listTemplates(),
       teams: team.builtin(),
+      editors: editor.list(),
       settings: { models: picks, cap: 10, ...store.settings() },
       memory: os.totalmem(),
       local: local.info(),
@@ -287,6 +289,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       if (b.router?.keyId && !String(b.router.model || "").trim()) throw new Error("Pick a model for the router.");
       if (Array.isArray(b.models)) return store.setSettings({ models: b.models.map((m) => ({ name: String(m.name), tag: String(m.tag).trim(), size: Number(m.size) || 0, note: String(m.note || "") })) });
       if (b.alerts !== undefined) return store.setSettings({ alerts: b.alerts === true });
+      if (b.editor !== undefined) return store.setSettings({ editor: String(b.editor || "") });
       if (b.boxNet !== undefined) return store.setSettings({ boxNet: b.boxNet === true });
       if (b.boxes !== undefined) {
         const s = store.setSettings({ boxes: b.boxes === true, boxMemory: Math.min(16, Math.max(0.25, Number(b.boxMemory) || 1)) });
@@ -485,6 +488,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       if (!agents.get(id)) throw new Error("No such agent.");
       return { job: agents.lastJob(id) };
     }],
+    ["POST", /^\/api\/agents\/(\w+)\/open$/, (b, id) => editor.open(id, b)],
     ["POST", /^\/api\/agents\/(\w+)\/undo$/, async (b, id) => {
       const r = agents.get(id);
       if (!r) throw new Error("No such agent.");

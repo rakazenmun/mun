@@ -1,7 +1,7 @@
 import { ownHint } from "../sheets/tracker.js";
 import { pickRow } from "../bring.js";
 import { filterPicks, pickOld } from "../pages/old.js";
-import { app, api, PAGE } from "../state.js";
+import { app, api, PAGE, editor } from "../state.js";
 import { $ } from "../text.js";
 import { toast, sheet, main, say } from "../draw.js";
 import { showErr } from "../sheet.js";
@@ -113,6 +113,10 @@ document.addEventListener("change", async (ev) => {
   if (ev.target.matches("[data-notify]")) {
     await turn(ev.target.checked).catch((err) => toast(err.message));
     return (ev.target.checked = on());
+  }
+  if (ev.target.matches("[data-editor]")) {
+    Object.assign(app.settings, await api("PATCH", "/api/settings", { editor: ev.target.value }));
+    return toast(`Files open in ${editor()}`);
   }
   if (ev.target.matches("[data-boxnet]")) {
     Object.assign(app.settings, await api("PATCH", "/api/settings", { boxNet: ev.target.checked }));

@@ -200,6 +200,7 @@ document.addEventListener("click", async (ev) => {
     else if (act === "show") {
       if (!(await window.mun.show(app.live.id, el.dataset.path || ""))) toast("That file is gone.");
     }
+    else if (act === "edit-file") await api("POST", `/api/agents/${app.live.id}/open`, { path: el.dataset.path });
     else if (act === "idea") {
       const box = $('form[data-form="say"] textarea', main);
       box.value = el.textContent;
