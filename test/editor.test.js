@@ -181,3 +181,24 @@ test("each editor gets the line the way it wants it", () => {
   assert.deepEqual(args("kate", 9), ["-l", "9", "/w/pom.xml"]);
   assert.deepEqual(args("textedit", 9), ["-e", "/w/pom.xml"]);
 });
+
+test("Windows starts the program itself, never a .cmd", { skip: process.platform !== "win32" }, () => {
+  const at = (...p) => path.join(home, "win", ...p);
+  for (const f of [at("Programs", "Microsoft VS Code", "bin", "code.cmd"), at("Programs", "cursor", "Cursor.exe"), at("Programs", "WebStorm", "bin", "webstorm64.exe"), at("own", "bin", "code.cmd"), at("own", "Code.exe")]) {
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, "");
+  }
+  const seen = editor.found({ LOCALAPPDATA: at(), PATH: [at("own", "bin"), at("Programs", "Microsoft VS Code", "bin")].join(";") });
+  const bins = Object.fromEntries(seen.map((e) => [e.id, e.bin]));
+  assert.equal(bins.vscode, at("own", "Code.exe"));
+  assert.equal(bins.cursor, at("Programs", "cursor", "Cursor.exe"));
+  assert.equal(bins.webstorm, at("Programs", "WebStorm", "bin", "webstorm64.exe"));
+  assert.ok(seen.every((e) => e.bin.endsWith(".exe")));
+  const cmd = editor.command(seen.find((e) => e.id === "vscode"), "C:\\w\\a & calc.js", 4);
+  assert.deepEqual(cmd, [at("own", "Code.exe"), ["-g", "C:\\w\\a & calc.js:4"]]);
+});
+
+test("a Mac opens JetBrains apps with the line", { skip: process.platform !== "darwin" }, () => {
+  const idea = editor.known.find((e) => e.id === "idea");
+  assert.deepEqual(editor.command({ ...idea, bin: "/Applications/IntelliJ IDEA CE.app/Contents/MacOS/idea" }, "/w/a.js", 4), ["/usr/bin/open", ["-na", "/Applications/IntelliJ IDEA CE.app", "--args", "--line", "4", "/w/a.js"]]);
+});
