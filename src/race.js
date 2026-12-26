@@ -9,6 +9,7 @@ import * as undo from "./undo.js";
 import * as box from "./box.js";
 import * as broker from "./broker.js";
 import * as comments from "./comments.js";
+import * as ready from "./ready.js";
 import { list, copy, clear, compare, same, MANY } from "./copies.js";
 import { trial } from "./trial.js";
 import { scan, comparePacks } from "./checks.js";
@@ -34,7 +35,7 @@ const names = (l) => (l.length > 3 ? `${l.slice(0, 3).join(", ")} and ${l.length
 
 export function view(r) {
   const undone = !!r.change && !!undo.list(r.lanes[r.winner].as).find((c) => c.id === r.change)?.undone;
-  const lanes = r.lanes.map((l) => {
+  const lanes = r.lanes.map(({ made, ...l }) => {
     const now = r.status === "open" && agents.get(l.id);
     return { ...l, ...(now && { spent: now.spend.total, now: { status: now.status, line: !!now.line, paused: !!now.paused, until: now.until || 0 } }), folder: spot(r, l) };
   });
@@ -123,23 +124,38 @@ async function prepare(r) {
   const deps = new Map([...items].filter(([p]) => p.split(path.sep).includes("node_modules")));
   const owner = ownerOf(r);
   r.git = !!(await git.fork(r.folder, path.join(root, r.id, "repo"), owner));
+  const top = await ready.place(r.folder);
+  const command = ready.get(top).setup;
+  const files = await ready.found(r.folder, top, [...items].filter(([, x]) => x.kind === "file").map(([p]) => p.split(path.sep).join("/")));
+  ready.hush(r.folder, files);
   for (const l of r.lanes) {
     if (off()) return;
     await copy(start(r), spot(r, l), { stop: off });
     await copy(r.folder, spot(r, l), { items: deps, stop: off });
-    if (r.test && !off()) fs.writeFileSync(kits(r, l), JSON.stringify(await packs(r, l)));
     if (!r.git) continue;
     await copy(repo(r), path.join(spot(r, l), ".git"), { stop: off });
     await git.index(spot(r, l));
   }
   if (off()) return;
-  r.status = "open";
-  r.go = Date.now();
   const hide = [r.folder, root];
   for (const l of r.lanes) {
     if (!agents.get(l.as)) Object.assign(l, { state: "error", why: `${l.name} was deleted.` });
-    else l.id = agents.racer(l.as, r.id, spot(r, l), hide).data.id;
+    else l.id = agents.racer(l.as, r.id, spot(r, l), hide, (files.length || command) && [{ repo: top, folder: spot(r, l), files, setup: command }]).data.id;
+    ready.hush(spot(r, l), files);
   }
+  if (command) {
+    r.setup = command;
+    save(r);
+    await Promise.all(r.lanes.map((l) => l.id && agents.setUp(agents.get(l.id))));
+  }
+  for (const l of r.lanes) {
+    if (off()) return;
+    if (r.test) fs.writeFileSync(kits(r, l), JSON.stringify(await packs(r, l)));
+    if (command) l.made = prints(r, l, await compare(start(r), spot(r, l), repo(r)));
+  }
+  if (off()) return;
+  r.status = "open";
+  r.go = Date.now();
   save(r);
   for (const l of r.lanes) if (l.id) agents.tell(l.id, r.job, { typed: true });
 }
@@ -152,8 +168,20 @@ function clock(l, on) {
   }
 }
 
+const printOf = (r, l, f) => [f.path, f.how, f.how !== "gone" && undo.mark(path.join(spot(r, l), f.path))];
+const prints = (r, l, got) => [...got.files.map((f) => JSON.stringify(printOf(r, l, f))), ...[...got.dirs, ...got.left].map((f) => f.path)];
+
+// what the setup command did isn't the agent's work
+async function mine(r, l) {
+  const got = await compare(start(r), spot(r, l), repo(r));
+  if (!l.made?.length) return got;
+  const made = new Set(l.made);
+  const rest = (list) => list.filter((f) => !made.has(f.path));
+  return { files: got.files.filter((f) => !made.has(JSON.stringify(printOf(r, l, f)))), dirs: rest(got.dirs), left: rest(got.left) };
+}
+
 function sum(r, l, got) {
-  const now = got.files.map((f) => [f.path, f.how, f.how !== "gone" && undo.mark(path.join(spot(r, l), f.path))]);
+  const now = got.files.map((f) => printOf(r, l, f));
   return crypto.createHash("sha256").update(JSON.stringify([now, got.dirs])).digest("hex");
 }
 
@@ -167,7 +195,7 @@ function show(r, l, got) {
 }
 
 async function look(r, l) {
-  const got = await compare(start(r), spot(r, l), repo(r)).catch(() => null);
+  const got = await mine(r, l).catch(() => null);
   if (!got || r.status !== "open") return;
   show(r, l, got);
   save(r);
@@ -442,7 +470,7 @@ export async function keep(id, n) {
   try {
     await box.remove(l.id).catch(() => {});
     endLeft(l.id);
-    const got = await compare(start(r), spot(r, l), repo(r));
+    const got = await mine(r, l);
     if ((got.files.length || got.dirs.length) && sum(r, l, got) !== l.sum) {
       const seen = l.sum;
       show(r, l, got);
