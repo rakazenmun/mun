@@ -37,7 +37,7 @@ export function scheduleSheet() {
 
 // triggers
 export function triggersHtml(list) {
-  if (!list.length) return `<div class="muted">Nothing set. A push or a new issue on a GitHub repo, or a webhook from any app, can start this agent.</div>`;
+  if (!list.length) return `<div class="muted">Nothing set. A push or a new issue on GitHub, GitLab or Gitea, or a webhook from any app, can start this agent.</div>`;
   return list.map((t) => {
     if (t.source === "web") {
       const url = `${location.origin}/hook/${t.id}`;
@@ -48,19 +48,19 @@ export function triggersHtml(list) {
     const how = t.how === "hook"
       ? `<div class="kind">Webhook URL</div><div class="mono val">${esc(location.origin)}/hook/${t.id}</div><div class="kind">Secret <button class="link" data-act="copy" data-text="${esc(t.secret)}" aria-label="Copy secret">Copy</button></div><div class="mono val">${esc(t.secret)}</div>`
       : `<div class="kind ${t.error ? "danger" : ""}">${t.error ? esc(t.error) : `Checks every minute${t.last ? ` · last started ${ago(t.last)}` : ""}`}</div>`;
-    return `<div class="rule"><div><div class="kind">${what} on ${esc(t.repo)}${t.branch ? ` (${esc(t.branch)})` : ""}</div><div class="what">${esc(t.text)}</div>${how}</div><button class="link" data-act="drop-trigger" data-id="${t.id}" ${aria(`Remove ${t.text}`)}>Remove</button></div>`;
+    return `<div class="rule"><div><div class="kind">${what} on ${esc(t.repo)}${t.site ? ` in ${esc(t.site)}` : ""}${t.branch ? ` (${esc(t.branch)})` : ""}</div><div class="what">${esc(t.text)}</div>${how}</div><button class="link" data-act="drop-trigger" data-id="${t.id}" ${aria(`Remove ${t.text}`)}>Remove</button></div>`;
   }).join("");
 }
 
 export function triggerSheet() {
-  openSheet(`<h2>Start From GitHub</h2><p>${esc(agentById(app.live.id).name)} gets this message, with the commits or the issue added, and starts work.</p>
+  openSheet(`<h2>Start From a Repo</h2><p>${esc(agentById(app.live.id).name)} gets this message, with the commits or the issue added, and starts work.</p>
   <form data-form="trigger">
-    <label>Repo</label><input name="repo" placeholder="owner/name" required autocomplete="off" spellcheck="false">
+    <label>Repo</label><input name="repo" placeholder="owner/name" required autocomplete="off" spellcheck="false"><div class="hint">owner/name is on GitHub. For GitLab, Gitea or Forgejo, paste the repo's address.</div>
     <label>When</label><div class="checks"><label class="check"><input type="checkbox" name="on" value="push" checked> Someone pushes</label><label class="check"><input type="checkbox" name="on" value="issue"> Someone opens an issue</label></div>
     <label>Branch</label><input name="branch" placeholder="The main branch" autocomplete="off" spellcheck="false">
     <label>Message</label><textarea name="text" rows="3" placeholder="Pull the new commits, run the tests and tell me if anything broke" required></textarea>
-    <label>How mun hears about it</label><select name="how"><option value="poll">Check GitHub every minute</option><option value="hook">Webhook (needs a tunnel to this computer)</option></select>
-    <div class="trg trg-poll"><label>GitHub token</label><input name="token" type="password" placeholder="Only for private repos" autocomplete="off"><div class="muted small">Saved only on this computer. A token with read access to the repo is enough, and it raises GitHub's limit too.</div></div>
+    <label>How mun hears about it</label><select name="how"><option value="poll">Check it every minute</option><option value="hook">Webhook (needs a tunnel to this computer)</option></select>
+    <div class="trg trg-poll"><label>Token</label><input name="token" type="password" placeholder="Only for private repos" autocomplete="off"><div class="muted small">Saved only on this computer. A token with read access to the repo is enough, and it raises GitHub's limit too. For a server you already signed in to, leave it empty.</div></div>
     <div class="trg trg-hook muted small" hidden>mun gives you a URL and a secret. Point a tunnel like ngrok or Cloudflare Tunnel at mun, then add a webhook in the repo's settings with the tunnel's address plus /hook/…, content type application/json, and the secret.</div>
     <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Trigger</button></div>

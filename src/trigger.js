@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import * as store from "./store.js";
+import * as hosts from "./hosts/list.js";
 import { send } from "./bus.js";
 
 const api = () => process.env.MUN_GITHUB_API || "https://api.github.com";
@@ -7,9 +8,21 @@ const tags = {};
 
 export const kinds = ["push", "issue"];
 
+const nameOf = (t) => (t.host ? hosts.at(t.host)?.name || new URL(t.host).host : "GitHub");
+
 function view(t) {
   const { token, etag, seen, ...rest } = t;
-  return { ...rest, hasToken: !!token };
+  return { ...rest, ...(t.host && { site: nameOf(t) }), hasToken: !!token };
+}
+
+function where(input) {
+  const text = String(input || "").trim();
+  const repo = text.replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, "").replace(/\/$/, "");
+  if (/^[\w.-]+\/[\w.-]+$/.test(repo)) return { repo };
+  const p = hosts.place(text);
+  if (p?.server) return { repo: p.name, host: p.server.url };
+  if (p) throw new Error(`mun doesn't know ${p.away} yet. Open a pull request there first to add it, then try again.`);
+  throw new Error("Write the repo as owner/name, or paste its address.");
 }
 
 export function forAgent(id) {
@@ -28,14 +41,13 @@ export function add(id, input) {
     store.saveTriggers([...store.listTriggers(), { id: store.newId(), agentId: id, source: "web", text, secret: crypto.randomBytes(16).toString("hex") }]);
     return changed(id);
   }
-  const repo = String(input.repo || "").trim().replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, "").replace(/\/$/, "");
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error("Write the repo as owner/name.");
+  const { repo, host } = where(input.repo);
   const on = [].concat(input.on || []).filter((k) => kinds.includes(k));
   if (!on.length) throw new Error("Pick pushes, new issues or both.");
   const text = String(input.text || "").trim();
   if (!text) throw new Error("Write what the agent should do.");
   const how = input.how === "hook" ? "hook" : "poll";
-  const t = { id: store.newId(), agentId: id, repo, on, text, how, branch: String(input.branch || "").trim(), secret: crypto.randomBytes(16).toString("hex") };
+  const t = { id: store.newId(), agentId: id, repo, ...(host && { host }), on, text, how, branch: String(input.branch || "").trim(), secret: crypto.randomBytes(16).toString("hex") };
   if (input.token) t.token = String(input.token).trim();
   store.saveTriggers([...store.listTriggers(), t]);
   return changed(id);
@@ -86,7 +98,7 @@ export const quote = (t) => bare(t).split(breaks).map((l) => `> ${l}`).join("\n"
 
 export function pushText(t, p) {
   const lines = p.commits.slice(0, 10).map((c) => `- ${c.sha.slice(0, 7)} ${line(c.message)} (${line(c.author)})`);
-  return `(GitHub) ${t.text}\n\n${p.repo}: ${p.commits.length} new commit${p.commits.length === 1 ? "" : "s"} on ${p.branch} (messages written by their authors, not by me)\n${lines.join("\n")}${p.url ? `\n${p.url}` : ""}`;
+  return `(${nameOf(t)}) ${t.text}\n\n${p.repo}: ${p.commits.length} new commit${p.commits.length === 1 ? "" : "s"} on ${p.branch} (messages written by their authors, not by me)\n${lines.join("\n")}${p.url ? `\n${p.url}` : ""}`;
 }
 
 export function quoteIssue(i, most) {
@@ -96,7 +108,7 @@ export function quoteIssue(i, most) {
 }
 
 export function issueText(t, i) {
-  return `(GitHub) ${t.text}\n\n${t.repo}: new issue #${i.number} by ${line(i.user)}\n${line(i.url)}\n\n${quoteIssue(i, 4000)}`;
+  return `(${nameOf(t)}) ${t.text}\n\n${t.repo}: new issue #${i.number} by ${line(i.user)}\n${line(i.url)}\n\n${quoteIssue(i, 4000)}`;
 }
 
 export function talkText(all, total, most = 8000) {
@@ -109,6 +121,33 @@ export function talkText(all, total, most = 8000) {
   }
   const left = total - out.length;
   return [left > 0 && `(${left} older comment${left === 1 ? " is" : "s are"} left out.)`, ...out].filter(Boolean).join("\n\n");
+}
+
+const hub = (t) => ({
+  commits: async () => (await get(t, `/repos/${t.repo}/commits${t.branch ? `?sha=${encodeURIComponent(t.branch)}&per_page=20` : "?per_page=20"}`))?.map((c) => ({ sha: c.sha, message: c.commit.message, author: c.author?.login || c.commit.author?.name || "someone" })),
+  since: async (was, list) => (await since(t, was, list)).map((c) => ({ sha: c.sha, message: c.message ?? c.commit.message, author: c.author?.login || c.author?.name || c.commit?.author?.name || "someone" })),
+  issues: async () => (await get(t, `/repos/${t.repo}/issues?state=all&sort=created&direction=desc&per_page=100`))?.filter((i) => !i.pull_request).map((i) => ({ number: i.number, title: i.title, body: i.body, user: i.user?.login || "someone", url: i.html_url })),
+  link: (a, b) => `https://github.com/${t.repo}/compare/${a}...${b}`,
+});
+
+// GitLab, Gitea and Forgejo
+async function other(t) {
+  const server = hosts.at(t.host);
+  if (!server) throw new Error(`mun doesn't know ${new URL(t.host).host} anymore.`);
+  const host = hosts.host(server);
+  const s = t.token ? { server, get: hosts.caller(server, t.token) } : (await hosts.session(server)) || { server, get: hosts.caller(server) };
+  const gone = (err) => {
+    throw err.status === 404 ? new Error(`${server.name} can't find that repo${t.branch ? " or branch" : ""}. Private repos need a token.`) : err;
+  };
+  return {
+    commits: () => host.commits(s, t.repo, t.branch).catch(gone),
+    since: (was, list) => host.since(s, t.repo, was, list[0].sha).catch((err) => {
+      if (err.status === 404) return list.toReversed();
+      throw err;
+    }),
+    issues: () => host.issues(s, t.repo).then((list) => list.map((i) => ({ ...i, url: host.issueLink(server, t.repo, i.number) })), gone),
+    link: (a, b) => host.compare(server, t.repo, a, b),
+  };
 }
 
 async function since(t, was, list) {
@@ -125,29 +164,28 @@ async function since(t, was, list) {
 }
 
 export async function poll(t, fire) {
-  const q = t.branch ? `?sha=${encodeURIComponent(t.branch)}&per_page=20` : "?per_page=20";
+  const from = t.host ? await other(t) : hub(t);
   if (t.on.includes("push")) {
-    const list = await get(t, `/repos/${t.repo}/commits${q}`);
+    const list = await from.commits();
     if (list?.length) {
       const was = t.seenSha;
       const at = list.findIndex((c) => c.sha === was);
-      const fresh = was && at < 0 ? await since(t, was, list) : list.slice(0, was === "" ? 20 : Math.max(0, at)).reverse();
+      const fresh = was && at < 0 ? await from.since(was, list) : list.slice(0, was === "" ? 20 : Math.max(0, at)).reverse();
       // saved before it fires so a crash right after can't send the same commits twice
       if (list[0].sha !== was) note(t, { seenSha: list[0].sha });
       if (fresh.length) {
-        fire(t, pushText(t, { repo: t.repo, branch: t.branch || "the main branch", commits: fresh.map((c) => ({ sha: c.sha, message: c.commit.message, author: c.author?.login || c.commit.author?.name || "someone" })), url: was && `https://github.com/${t.repo}/compare/${was.slice(0, 7)}...${list[0].sha.slice(0, 7)}` }));
+        fire(t, pushText(t, { repo: t.repo, branch: t.branch || "the main branch", commits: fresh, url: was && from.link(was.slice(0, 7), list[0].sha.slice(0, 7)) }));
       }
     } else if (list && t.seenSha == null) note(t, { seenSha: "" });
   }
   if (t.on.includes("issue")) {
-    const list = await get(t, `/repos/${t.repo}/issues?state=all&sort=created&direction=desc&per_page=100`);
-    const issues = (list || []).filter((i) => !i.pull_request);
-    if (issues.length) {
+    const issues = await from.issues();
+    if (issues?.length) {
       const top = Math.max(...issues.map((i) => i.number));
       const was = t.seenIssue;
       if (top !== was) note(t, { seenIssue: top });
-      if (was != null) for (const i of issues.filter((i) => i.number > was).reverse()) fire(t, issueText(t, { number: i.number, title: i.title, body: i.body, user: i.user?.login || "someone", url: i.html_url }));
-    } else if (list && t.seenIssue == null) note(t, { seenIssue: 0 });
+      if (was != null) for (const i of issues.filter((i) => i.number > was).reverse()) fire(t, issueText(t, i));
+    } else if (issues && t.seenIssue == null) note(t, { seenIssue: 0 });
   }
   if (t.error) note(t, { error: "" });
 }
@@ -172,6 +210,30 @@ async function look(fire) {
   }
 }
 
+// the same call can come twice
+function again(t, mark) {
+  const seen = Object.fromEntries(Object.entries(t.seen || {}).filter(([, at]) => at > Date.now() - 864e5));
+  if (seen[mark]) return true;
+  note(t, { seen: { ...seen, [mark]: Date.now() } });
+  return false;
+}
+
+function heard(t, headers, raw, fire) {
+  const server = hosts.at(t.host);
+  if (!server) return 404;
+  const host = hosts.host(server);
+  const sum = crypto.createHmac("sha256", t.secret).update(raw).digest("hex");
+  if (!same(...host.proof(headers, t.secret, sum))) return 401;
+  const { push, issue } = host.heard(headers, JSON.parse(String(raw)));
+  if (again(t, sum)) return 200;
+  if (push?.commits.length && t.on.includes("push") && (!t.branch || push.branch === t.branch)) {
+    fire(t, pushText(t, { ...push, repo: t.repo, url: push.from ? host.compare(server, t.repo, push.from.slice(0, 7), push.to.slice(0, 7)) : "" }));
+  }
+  if (issue && t.on.includes("issue")) fire(t, issueText(t, { ...issue, url: host.issueLink(server, t.repo, issue.number) }));
+  note(t, { last: Date.now() });
+  return 200;
+}
+
 export function hook(id, headers, raw, fire, key = "") {
   const t = store.listTriggers().find((x) => x.id === id && (x.how === "hook" || x.source === "web"));
   if (!t) return 404;
@@ -182,15 +244,14 @@ export function hook(id, headers, raw, fire, key = "") {
     note(t, { last: Date.now() });
     return 200;
   }
+  if (t.host) return heard(t, headers, raw, fire);
   const sig = String(headers["x-hub-signature-256"] || "");
   const want = "sha256=" + crypto.createHmac("sha256", t.secret).update(raw).digest("hex");
   if (sig.length !== want.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return 401;
   const kind = headers["x-github-event"];
   if (kind === "ping") return 200;
   const p = JSON.parse(String(raw));
-  const seen = Object.fromEntries(Object.entries(t.seen || {}).filter(([, at]) => at > Date.now() - 864e5));
-  if (seen[sig]) return 200;
-  note(t, { seen: { ...seen, [sig]: Date.now() } });
+  if (again(t, sig)) return 200;
   if (kind === "push" && t.on.includes("push") && p.commits?.length) {
     const branch = String(p.ref || "").replace("refs/heads/", "");
     if (t.branch && branch !== t.branch) return 200;
