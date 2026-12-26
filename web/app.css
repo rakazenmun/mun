@@ -522,7 +522,7 @@ a.row:hover { background: var(--fill); }
 .col .none { padding: 4px; }
 .task { background: var(--card); border: var(--border-w) solid var(--line); border-radius: calc(12px * var(--round)); box-shadow: var(--shadow); padding: 12px; display: flex; flex-direction: column; gap: 6px; animation: pop calc(0.2s * var(--speed)) ease; }
 .task .title { font-weight: 600; }
-.task .notes { color: var(--ink2); font-size: calc(13px * var(--text)); }
+.task-notes { color: var(--ink2); font-size: calc(13px * var(--text)); }
 .task .meta { display: flex; align-items: center; gap: 8px; font-size: calc(12px * var(--text)); }
 .task .ctl { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
 .link.red { color: var(--red-ink); font-size: calc(12.5px * var(--text)); }
