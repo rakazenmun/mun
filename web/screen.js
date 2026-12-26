@@ -38,8 +38,9 @@ export async function leaveFull() {
   if (document.fullscreenElement) await document.exitFullscreen();
 }
 
-export function retryScreen() {
-  for (const img of document.querySelectorAll(".screen.off img")) {
+export function retryScreen(started) {
+  for (const img of document.querySelectorAll(".screen.off img[src]")) {
+    if (started && !app.box.screens?.[img.closest(".screen").dataset.id]) continue;
     img.closest(".screen").classList.remove("off");
     img.src = img.src.replace(/&t=\d+$/, "") + `&t=${Date.now()}`;
   }
@@ -51,4 +52,28 @@ document.addEventListener("error", (ev) => {
   ev.target.closest(".screen").classList.remove("on");
 }, true);
 document.addEventListener("load", (ev) => ev.target.matches?.(".screen img") && ev.target.closest(".screen").classList.add("on"), true);
-setInterval(retryScreen, 5000);
+
+// nobody sees it in a hidden window
+const REST = 15000;
+let away = 0;
+
+function rest() {
+  if (document.hidden) away ||= Date.now();
+  else away = 0;
+  const off = away && Date.now() - away > REST;
+  for (const img of document.querySelectorAll(".screen img")) {
+    if (off && img.src) {
+      img.dataset.src = img.src;
+      img.removeAttribute("src");
+    } else if (!off && img.dataset.src) {
+      img.src = `${img.dataset.src.replace(/&t=\d+$/, "")}&t=${Date.now()}`;
+      delete img.dataset.src;
+    }
+  }
+}
+
+document.addEventListener("visibilitychange", rest);
+setInterval(() => {
+  rest();
+  if (!document.hidden) retryScreen(true);
+}, 5000);
