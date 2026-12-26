@@ -19,6 +19,7 @@ if (args[0] === "--version") {
   process.exit(0);
 }
 if (args[0] === "auth") {
+  log({ args, home });
   const { auth = { loggedIn: true, authMethod: "claude.ai", apiProvider: "firstParty" } } = plan();
   if (typeof auth === "string") console.error(auth);
   else console.log(JSON.stringify(auth));

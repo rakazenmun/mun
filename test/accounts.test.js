@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { fakeApps } from "./apps/setup.js";
 
 const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-accounts-")));
@@ -73,6 +74,12 @@ for (const [app, file, dir, env, login] of [["claudecode", "claude", ".claude-wo
     assert.deepEqual([clis[app].status, clis[id].status], ["ready", "signedout"]);
     assert.equal(clis[id].run, win ? `cmd /c "set ${env}=${at}&& ${login}"` : `${env}='${at}' ${login}`);
     assert.equal(clis[app].run, undefined);
+    fake.wipe(file);
+    const PATH = [fake.dir, process.env.PATH].join(path.delimiter);
+    const shells = win ? [["cmd", ["/d", "/s", "/c", `"${clis[id].run}"`]], ["powershell", ["-NoProfile", "-Command", clis[id].run]]] : [["sh", ["-c", clis[id].run]]];
+    for (const [sh, args] of shells) spawnSync(sh, args, { env: { ...process.env, PATH }, input: "", windowsVerbatimArguments: sh === "cmd" });
+    const ran = fake.log(file).filter((x) => (x.args || x.start)?.join(" ") === login.split(" ").slice(1).join(" "));
+    assert.deepEqual(ran.map((x) => x.home), shells.map(() => dir), "the command works as shown");
     fake.set(file);
     assert.equal((await api("POST", "/api/clis")).clis[id].status, "ready");
     assert.deepEqual(fs.readdirSync(at), [], "mun puts nothing in the account's folder");
