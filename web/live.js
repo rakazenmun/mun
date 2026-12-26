@@ -14,6 +14,7 @@ import { loadChanges, loadBranch } from "./pages/changes.js";
 import { triggersHtml, schedulesHtml } from "./sheets/schedule.js";
 import { loadGit } from "./sheets/pr.js";
 import { showSpend } from "./sheets/spend.js";
+import { oldNews } from "./pages/old.js";
 import { offersHere, paintCmp, paintBusy, cmpHtml, chatHtml, showChat } from "./pages/chat.js";
 import { paintGoal, feedLive, refreshFiles, notesHtml, loadLive } from "./pages/agent.js";
 import { logHtml } from "./pages/log.js";
@@ -52,6 +53,7 @@ export function onEvent(p) {
     if (box) box.innerHTML = devicesHtml();
     return;
   }
+  if (p.op === "old") return oldNews(p);
   if (p.op === "plugins") {
     app.plugins = p.plugins;
     return api("GET", "/api/state").then(async (s) => {

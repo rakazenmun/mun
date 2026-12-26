@@ -106,10 +106,10 @@ export const plain = (text) => String(text || "")
 
 export const long = (t) => String(t).split("\n").length > 12 || String(t).length > 1400;
 
-export function bubble(text, k) {
-  if (!long(text)) return `<div class="bubble md">${md(text)}</div>`;
+export function bubble(text, k, draw = md) {
+  if (!long(text)) return `<div class="bubble md">${draw(text)}</div>`;
   const open = app.open.has(k);
-  return `<div class="bubble md long ${open ? "open" : ""}">${md(text)}</div><button class="link more" data-act="more" data-k="${esc(k)}" aria-expanded="${open}">${open ? "Show less" : "Show more"}</button>`;
+  return `<div class="bubble md long ${open ? "open" : ""}">${draw(text)}</div><button class="link more" data-act="more" data-k="${esc(k)}" aria-expanded="${open}">${open ? "Show less" : "Show more"}</button>`;
 }
 
 export const src = (id) => `/api/uploads/${id}?files=${app.pass}`;

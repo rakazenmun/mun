@@ -9,7 +9,8 @@ import { plugPage, paintPanels } from "./plug.js";
 import { projectsPage } from "./pages/projects.js";
 import { tasksPage } from "./pages/tasks.js";
 import { changesPage, loadChanges, branchPage, loadBranch } from "./pages/changes.js";
-import { chatPage, paintBusy } from "./pages/chat.js";
+import { chatPage, jump, paintBusy } from "./pages/chat.js";
+import { loadOld, loadOldList, oldChatPage, oldPage } from "./pages/old.js";
 import { livePage, loadLive } from "./pages/agent.js";
 import { logPage, loadLog } from "./pages/log.js";
 import { stopPlay, replayPage, loadReplay } from "./pages/replay.js";
@@ -63,6 +64,13 @@ function render() {
     paintBusy();
     fillStarter();
     scrollEnd(true);
+  } else if (hash === "old") {
+    main.innerHTML = oldPage();
+    loadOldList().catch((e) => toast(e.message));
+  } else if (/^old\/\w+\/\d+$/.test(hash)) {
+    const [, id, n] = hash.split("/");
+    main.innerHTML = oldChatPage();
+    loadOld(id, Number(n)).catch((e) => toast(e.message));
   } else if (hash === "race") {
     main.innerHTML = racePage();
     loadRace().catch((e) => toast(e.message));
@@ -115,11 +123,14 @@ function render() {
   const h = $("h1", main);
   document.title = h ? `${($("[data-agent]", h) || h).textContent} · mun` : "mun";
   if (moved && sheet.hidden) focusPage();
+  const to = app.jump;
+  app.jump = null;
+  if (to && hash === "chat") jump(to);
 }
 
 function rerender() {
   if (app.view === "dashboard") dashSoon(), side();
-  else if (!/^(agent\/|p\/)/.test(app.view || "") && !["chat", "debate", "race", "rules", "scores", "plugins"].includes(app.view)) render();
+  else if (!/^(agent\/|p\/|old)/.test(app.view || "") && !["chat", "debate", "race", "rules", "scores", "plugins"].includes(app.view)) render();
   else side();
 }
 

@@ -1,4 +1,5 @@
 import { picksOf, broughtText } from "../bring.js";
+import { bringOld, goOn } from "../pages/old.js";
 import { api, app, agentById } from "../state.js";
 import { $, day } from "../text.js";
 import { render, toast } from "../draw.js";
@@ -151,6 +152,13 @@ document.addEventListener("submit", async (ev) => {
       toast(broughtText(picks.length));
       const box = document.getElementById("mcp");
       if (box) box.innerHTML = mcpHtml();
+    } else if (kind === "old-bring") {
+      await bringOld();
+      shut();
+      if (app.view !== "old") location.hash = "#/old";
+    } else if (kind === "old-go") {
+      await goOn(data);
+      shut();
     } else if (kind === "plug-look") {
       plugReviewSheet(await api("POST", "/api/plugins/inspect", { from: data.from }));
     } else if (kind === "plug-set") {

@@ -20,7 +20,7 @@ export function side() {
   const hash = location.hash;
   for (const a of document.querySelectorAll("[data-nav]")) {
     const was = a.classList.contains("on");
-    a.classList.toggle("on", hash.startsWith("#/" + a.dataset.nav) || (!hash && a.dataset.nav === "agents"));
+    a.classList.toggle("on", hash.startsWith("#/" + a.dataset.nav) || (hash.startsWith("#/old") && a.dataset.nav === "chat") || (!hash && a.dataset.nav === "agents"));
     current(a, a.classList.contains("on"));
     if (!was && a.classList.contains("on")) a.scrollIntoView({ block: "nearest", inline: "center" });
   }

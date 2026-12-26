@@ -15,6 +15,7 @@ import { triggerSheet, hookSheet, scheduleSheet } from "../sheets/schedule.js";
 import { spotOf, loadGit, siteOf, prSheet, fileRow, checkPr, prSign, fixSheet, comingSheet } from "../sheets/pr.js";
 import { callsSheet } from "../sheets/spend.js";
 import { showOlder } from "../pages/chat.js";
+import { clearOld, dropOld, goSheet, moreOld, morePicks, oldPart, oldSheet } from "../pages/old.js";
 import { untilRow } from "../pages/agent.js";
 import { stopPlay, showStep, sayStep } from "../pages/replay.js";
 import { shareSheet, gifSheet } from "../sheets/share.js";
@@ -88,6 +89,13 @@ document.addEventListener("click", async (ev) => {
       document.getElementById("granite").innerHTML = "";
     }
     else if (act === "older") showOlder();
+    else if (act === "old-look") await oldSheet();
+    else if (act === "old-more") moreOld();
+    else if (act === "old-picks") morePicks();
+    else if (act === "old-part") await oldPart("up" in el.dataset);
+    else if (act === "old-go") goSheet();
+    else if (act === "old-drop") await dropOld();
+    else if (act === "old-clear") await clearOld();
     else if (act === "more") {
       const k = el.dataset.k;
       app.open.has(k) ? app.open.delete(k) : app.open.add(k);
