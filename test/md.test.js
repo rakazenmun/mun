@@ -121,3 +121,15 @@ test("long or deep text from anywhere doesn't hold the window up", () => {
   assert.equal(md(`${">".repeat(30)} hi`).match(/<blockquote>/g).length, 21);
   assert.match(md(`${"> ".repeat(30)}hi`), /<p>hi<\/p>/);
 });
+
+test("a table keeps its columns, even with a | inside code or after a backslash", () => {
+  const out = md("| Flag | What |\n|:--|--:|\n| `a|b` | one \\| two |\n| -v |\n\nAfter");
+  assert.equal(out.match(/<th /g).length, 2);
+  assert.match(out, /<td style="text-align:left"><code>a\|b<\/code><\/td><td style="text-align:right">one \| two<\/td>/);
+  assert.match(out, /<td style="text-align:left">-v<\/td><td style="text-align:right"><\/td>/);
+  assert.match(out, /<\/table><\/div><p>After<\/p>$/);
+});
+
+test("a quote, a line and small headings show as what they are", () => {
+  assert.match(md("> one\n> two\n\n---\n\n###### Small"), /^<blockquote><p>one<br>two<\/p><\/blockquote><hr><h6>Small<\/h6>$/);
+});

@@ -131,3 +131,34 @@ test("keys mun doesn't hold are hidden by their shape, asks included", async () 
     assert.ok(out.includes("SOME_API_KEY=[key hidden]") && out.includes("const key = makeKey();"));
   }
 });
+
+test("no part of a shared run, gif or debate lets a saved key or a folder of yours through", async () => {
+  const share = await import("../src/share.js");
+  const away = path.join(os.homedir(), "private place", "plan.txt");
+  const leak = `the <b>key</b> ${secret} in "${away}"`;
+  const at = Date.now();
+  const events = [
+    { type: "thinking", at, end: at + 2000, text: leak },
+    { type: "text", at, text: leak },
+    ...["path", "command", "web", "plan", "guide", "mcp", "helper", "rule", "open"].map((kind) => ({ type: "ask", at, kind, answer: "denied", target: leak, detail: leak, reason: leak, why: leak })),
+    { type: "tool", at, name: "run_command", label: leak, status: "done", note: leak, output: leak },
+    { type: "tool", at, name: "read_file", label: away, status: "failed", output: leak },
+    { type: "msg", at, dir: "in", from: "user", to: "Writer", text: leak, files: [{ name: leak }] },
+    { type: "msg", at, dir: "in", from: "user", to: "Writer", text: "x", marks: [{ show: leak, line: "line 1", text: leak }] },
+    { type: "msg", at, dir: "out", to: "user", text: leak, files: [{ name: leak }] },
+    { type: "msg", at, dir: "in", from: "Bo", to: "everyone", text: leak },
+    { type: "error", at, text: leak },
+    { type: "note", at, text: leak },
+  ];
+  const who = { name: "Writer", model: leak, folder };
+  const side = (id) => ({ id, name: id, side: leak, folder });
+  const talk = { at, question: leak, why: leak, sides: [side("a"), side("b")], entries: [{ kind: "user", text: leak }, { agentId: "a", by: "a", round: 1, text: leak, steps: events }] };
+  for (const out of [share.page(who, events).html, JSON.stringify(share.reel(who, events)), share.debate(talk).html]) {
+    assert.ok(!out.includes(secret));
+    assert.ok(!out.includes("private place"), out.slice(out.indexOf("private place") - 200, out.indexOf("private place") + 20));
+    assert.ok(!out.includes(os.homedir() + path.sep));
+  }
+  for (const html of [share.page(who, events).html, share.debate(talk).html]) assert.ok(!html.includes("<b>key</b>"));
+  const { items } = share.reel(who, events);
+  assert.deepEqual(items.filter((i) => ["me", "msg"].includes(i.k)).map((i) => [i.by, i.to, i.files.length]), [[undefined, undefined, 1], [undefined, undefined, 0], ["Writer", "You", 1], ["Bo", "everyone", 0]]);
+});
