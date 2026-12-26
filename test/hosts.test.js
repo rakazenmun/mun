@@ -281,6 +281,39 @@ test("a public GitLab issue opens without a token, and says the comments are mis
 
 const talk = (id, who, text, more = {}) => ({ id: `d${id}`, individual_note: false, notes: [{ id, type: null, body: text, author: { id: who === "me" ? 1 : who === "ann" ? 41 : 42, username: who }, created_at: `2026-12-20T10:00:0${id}Z`, system: false, resolvable: false, ...more }] });
 
+test("one agent with repos on two services opens each request on its own", async () => {
+  const [lab, tea] = [await repo(kinds.gitlab), await repo(kinds.gitea)];
+  const bot = `Bot ${++n}`;
+  const a = await api("POST", "/api/agents", { keyId: key.id, name: bot, model: "claude-test", repo: lab.dir, more: [tea.dir] });
+  const [first, second] = a.repos.map((r) => r.name);
+  mock.queue.by[bot] = [[first, second].map((r) => ({ tool: "edit_file", input: { path: `${r}:a.txt`, old: "two", new: "2" } })), [{ text: "ok" }]];
+  await api("POST", "/api/chat", { to: bot, text: "go" });
+  await until(async () => !mock.queue.by[bot].length && (await api("GET", `/api/agents/${a.id}`)).agent.status === "idle");
+  const at = `/api/agents/${a.id}`;
+  const sites = [["GitLab", lab, "merge request"], ["Forgejo", tea, "pull request"]];
+  for (const [i, spot] of [first, second].entries()) {
+    const g = await api("GET", `${at}/git/${spot}`);
+    assert.deepEqual([g.site.name, g.site.pull], [sites[i][0], sites[i][2]]);
+  }
+  const p = await api("POST", `${at}/pr`, { spot: second });
+  assert.deepEqual([p.to, p.site.name], [tea.name, "Forgejo"]);
+  const before = gl.pulls.length;
+  assert.match((await api("POST", `${at}/pr/send`, { id: p.id, spot: first, title: "x" })).error, /./);
+  assert.equal((await api("POST", `${at}/pr/send`, { id: p.id, spot: second, title: "x" })).repo, tea.name);
+  assert.equal(gl.pulls.length, before);
+  const m = await api("POST", `${at}/pr`, { spot: first });
+  assert.deepEqual([m.to, m.site.name, m.pr], [lab.name, "GitLab", undefined]);
+  assert.equal((await api("POST", `${at}/pr/send`, { id: m.id, spot: first, title: "y" })).repo, lab.name);
+  const { git: g, more } = store.getAgentData(a.id);
+  assert.deepEqual([g.pr.host, more[0].git.pr.host], [gl.url, gt.url]);
+  gt.pulls.at(-1).merged = true;
+  gt.pulls.at(-1).state = "closed";
+  await api("POST", `${at}/pr/check`, { all: true, spot: first });
+  await api("POST", `${at}/pr/check`, { all: true, spot: second });
+  const now = store.getAgentData(a.id);
+  assert.deepEqual([now.git.pr.done || "", now.more[0].git.pr.done], ["", "merged"]);
+});
+
 test("gitlab: jobs, other checks and threads show where the merge request stands", async () => {
   const k = kinds.gitlab;
   const r = await repo(k);

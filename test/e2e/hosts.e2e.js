@@ -154,3 +154,27 @@ test("Forget Token signs out of that server, and the sheet asks only for a token
   assert.equal(JSON.stringify(fs.readFileSync(path.join(home, "hosts.json"), "utf8")).includes(gl.token), false);
   assert.deepEqual(errors, []);
 });
+
+test("a second repo on GitHub keeps GitHub's words beside the GitLab one", async () => {
+  const other = path.join(path.dirname(work), "site");
+  fs.cpSync(work, other, { recursive: true });
+  execFileSync("git", ["-C", other, "remote", "set-url", "origin", "https://github.com/me/site.git"]);
+  await page.evaluate(async (folder) => {
+    const headers = { "x-mun-token": document.querySelector('meta[name="mun-token"]').content, "content-type": "application/json" };
+    await fetch(`/api/agents/${location.hash.split("/")[2]}/folders`, { method: "POST", headers, body: JSON.stringify({ folder }) });
+  }, other);
+  await sheet.locator('[data-act="close"]').first().click();
+  mock.queue.by["Issue 7"] = [[{ tool: "write_file", input: { path: "site:c.txt", content: "c" } }], [{ text: "ok" }]];
+  await page.evaluate(async () => {
+    const headers = { "x-mun-token": document.querySelector('meta[name="mun-token"]').content, "content-type": "application/json" };
+    await fetch("/api/chat", { method: "POST", headers, body: JSON.stringify({ to: "Issue 7", text: "go" }) });
+  });
+  await page.reload();
+  const site = page.locator('.git[data-repo="site"]');
+  await site.locator('[data-act="pr"]', { hasText: "Open Pull Request" }).waitFor();
+  await page.locator('.git[data-repo="app"] [data-act="pr"]', { hasText: "Merge Request" }).waitFor();
+  await snap("10-two-services");
+  await site.locator('[data-act="pr"]').click();
+  await sheet.locator("h2", { hasText: "Sign In to GitHub" }).waitFor();
+  assert.deepEqual(errors, []);
+});
