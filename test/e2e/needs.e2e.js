@@ -242,11 +242,14 @@ test("the system's own text editor opens a file", { skip: process.platform === "
   const name = win ? "a & calc b.txt" : "$(touch ran) b.txt";
   fs.writeFileSync(path.join(agent.folder, name), "hello\n");
   assert.equal((await call("POST", `/api/agents/${hal}/open`, { path: name, line: 1 })).name, win ? "Notepad" : "TextEdit");
-  const list = () => execFileSync(win ? "tasklist" : "ps", win ? ["/v", "/fo", "csv"] : ["-axo", "comm="], { encoding: "utf8" });
-  await until(() => (win ? /notepad/i : /TextEdit/).test(list()), 20000);
-  assert.ok(!/calc/i.test(list().replaceAll(name, "")));
-  assert.ok(!fs.existsSync(path.join(agent.folder, "ran")));
-  execFileSync(win ? "taskkill" : "pkill", win ? ["/f", "/im", "notepad.exe"] : ["-x", "TextEdit"]);
+  const list = () => execFileSync(win ? "tasklist" : "ps", win ? ["/fo", "csv"] : ["-axo", "comm="], { encoding: "utf8" });
+  try {
+    await until(() => (win ? /notepad/i : /TextEdit/).test(list()), 20000);
+    assert.doesNotMatch(list(), /\bcalc/i);
+    assert.ok(!fs.existsSync(path.join(agent.folder, "ran")));
+  } finally {
+    execFileSync(win ? "taskkill" : "pkill", win ? ["/f", "/im", "notepad.exe"] : ["-x", "TextEdit"]);
+  }
 });
 
 test("the page threw no errors", () => {
