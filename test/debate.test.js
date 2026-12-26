@@ -171,3 +171,22 @@ test("work that comes in during a debate waits until it's over", async () => {
   debate.boot();
   await until(() => asked("Con").some((t) => t.includes("Kept while mun was closed")));
 });
+
+test("a debate goes on when the speaker's budget is raised", async () => {
+  const status = async (id) => (await api("GET", `/api/agents/${id}`)).agent.status;
+  mock.queue.by.Pro = [Object.assign([{ thinking: "Hm." }], { usage: { input_tokens: 150000, output_tokens: 0 } })];
+  const { spend } = await api("GET", `/api/agents/${pro.id}`);
+  await api("PATCH", `/api/agents/${pro.id}`, { cap: spend.total.cost + 0.01 });
+  const d = await api("POST", "/api/debates", { question: "Cats or dogs?", a: pro.id, b: con.id, rounds: 1 });
+  await until(async () => (await status(pro.id)) === "budget");
+  assert.equal((await find(d.id)).status, "running");
+  mock.queue.by.Pro = [[{ tool: "send_message", input: { to: "user", text: "Cats clean themselves." } }]];
+  mock.queue.by.Con = [[{ tool: "send_message", input: { to: "user", text: "Dogs guard the house." } }]];
+  await api("PATCH", `/api/agents/${pro.id}`, { cap: 0 });
+  const x = await until(async () => {
+    const x = await find(d.id);
+    return x.status !== "running" && x;
+  });
+  assert.equal(x.why, "");
+  assert.deepEqual(x.entries.map((e) => e.text), ["Cats clean themselves.", "Dogs guard the house."]);
+});

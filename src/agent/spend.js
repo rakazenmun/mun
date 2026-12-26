@@ -168,8 +168,8 @@ export function block(r, why) {
 
 export function unblock(p) {
   for (const r of spenders(p)) if (r.status === "budget" && !over(payer(r))) {
-    setStatus(r, "idle");
     if (due(r) || r.again) wake(r);
+    else setStatus(r, "idle");
   }
   land();
 }
