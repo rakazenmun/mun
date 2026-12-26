@@ -57,7 +57,7 @@ function go(way, cwd, command, most = 90000) {
   const file = path.join(root, `run-${++n}.txt`);
   const w = ways[way];
   const line = `"${process.env.COMSPEC}" /d /s /c "${command}"`;
-  if (w) fs.writeFileSync(file, [`mode ${w.mode}`, `level ${w.level || "low"}`, `deny ${w.deny || ""}`, `walk ${w.walk || "yes"}`, ...(w.rate ? [`rate ${w.rate}`] : []), `cwd ${cwd}`, `pack ${w.pack}`, ...who.map((s) => `who ${s}`), ...(w.limit || []).map((s) => `limit ${s}`), ...(w.cap || []).map((s) => `cap ${s}`), `run ${Buffer.from(line).toString("base64")}`].join("\n"));
+  if (w) fs.writeFileSync(file, [`mode ${w.mode}`, `level ${w.level || "low"}`, `deny ${w.deny || ""}`, `street ${w.street || ""}`, `walk ${w.walk || "yes"}`, ...(w.rate ? [`rate ${w.rate}`] : []), `cwd ${cwd}`, `pack ${w.pack}`, ...who.map((s) => `who ${s}`), ...(w.limit || []).map((s) => `limit ${s}`), ...(w.cap || []).map((s) => `cap ${s}`), `run ${Buffer.from(line).toString("base64")}`].join("\n"));
   const tmp = path.join(root, "tmp", way);
   fs.mkdirSync(path.join(tmp, "cache"), { recursive: true });
   return new Promise((done) => {
@@ -169,12 +169,16 @@ for (const way of ["low", "still", "level", "same"]) await show(`groups inside, 
 
 fs.writeFileSync(path.join(root, "names.txt"), ["d\\", "d\\Device", "d\\GLOBAL??", "d\\RPC Control", "\\Device\\Null", "\\Device\\NamedPipe", "\\Device\\NamedPipe\\", "\\Device\\CNG", "\\Device\\Afd", "\\Device\\HarddiskVolume1"].join("\n"));
 say("rights", sh(`"${lab}" who "${path.join(root, "names.txt")}"`));
-for (const way of ["low", "still"]) await show(`what opens, ${way}`, way, ".\\lab.exe look");
+Object.assign(ways, { rights: { mode: "low", walk: "no", street: "rights" }, own: { mode: "low", walk: "no", street: "own" } });
+for (const way of ["rights", "own"]) {
+  await show(`what opens, ${way}`, way, ".\\lab.exe look");
+  say(`how, ${way}`, fs.readFileSync(path.join(root, `run-${n}.txt.street`), "utf8"));
+}
 
 const top = spot("labelled");
 sh(`"${lab}" label "${top}" S:(ML;;NWNRNX;;;ME)`);
 await show("top folder labelled, low", "low", look(top));
-await show("top folder labelled, no traverse", "still", look(top));
+for (const way of ["rights", "own"]) await show(`top folder labelled, ${way}`, way, look(top));
 say("top folder labelled, you", sh(look(top)));
 const barred = spot("barred");
 sh(`"${lab}" deny "${barred}" S-1-16-4113`);
@@ -182,21 +186,15 @@ await show("deny for a level, low", "low", look(barred));
 await show("deny for a level, that level", "level", look(barred));
 say("deny for a level, you", sh(look(barred)));
 await show("TLS with every group in the list", "same", "curl -sS -o nul -w %{http_code} https://registry.npmjs.org/left-pad");
-const send = `const net=require("net");const at=Date.now();let n=0;const go=(i)=>{if(i>20){console.log("done",Date.now()-at);process.exit()}const s=net.connect(443,"1.1.1.1");let up=0;s.setTimeout(2500,()=>s.destroy());s.on("connect",()=>{up=1;console.log(i,"CONNECTED",Date.now()-at);s.write("GET / HTTP/1.0\\r\\nX: "+"a".repeat(3000)+"\\r\\n\\r\\n")});s.on("data",()=>{console.log(i,"ANSWERED",Date.now()-at);s.destroy()});s.on("error",e=>console.log(i,e.code));s.on("close",()=>setTimeout(go,100,i+1))};go(1)`;
-fs.writeFileSync(path.join(root, "one", "send.cjs"), send);
-Object.assign(ways, { slow: { mode: "low", rate: "1" } });
-await show("sending at a rate of 1, first", "slow", "node send.cjs");
-await show("sending at a rate of 1, again", "slow", "node send.cjs");
-
 const speed = [];
-for (const way of ["off", "low", "still", "slow"]) {
+for (const way of ["off", "low", "rights", "own"]) {
   const got = [];
   for (let i = 0; i < 6; i++) got.push((await go(way, path.join(root, "one"), "echo hi")).ms);
   speed.push(`${way}: ${got.sort((a, b) => a - b).join(" ")} ms`);
 }
 say("time for echo hi", speed.join("\n"));
 
-const left = process.argv.slice(2).length ? process.argv.slice(2) : ["low"];
+const left = process.argv.slice(2).length ? process.argv.slice(2) : ["rights", "own"];
 await Promise.all(Array.from({ length: 4 }, async () => {
   for (let way; (way = left.shift()); ) say(way, await round(way).catch((e) => e.stack));
 }));

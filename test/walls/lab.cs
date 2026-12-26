@@ -53,6 +53,9 @@ static class Lab {
   [DllImport("ntdll")] static extern uint NtOpenDirectoryObject(out IntPtr h, uint access, ref Thing it);
   [DllImport("ntdll")] static extern uint NtQueryDirectoryObject(IntPtr h, IntPtr buf, int size, bool one, bool again, ref uint at, out uint got);
   [DllImport("ntdll")] static extern uint NtQuerySecurityObject(IntPtr h, int what, IntPtr buf, int size, out int need);
+  [DllImport("ntdll")] static extern uint NtSetSecurityObject(IntPtr h, int what, IntPtr desc);
+  [DllImport("ntdll")] static extern uint NtCreateDirectoryObject(out IntPtr h, uint access, ref Thing it);
+  [DllImport("ntdll")] static extern uint NtSetInformationProcess(IntPtr h, int what, ref IntPtr value, int size);
   [DllImport("ntdll")] static extern uint NtQueryInformationProcess(IntPtr h, int what, IntPtr buf, int size, out int need);
   [DllImport("ntdll")] static extern uint NtCreateLowBoxToken(out IntPtr made, IntPtr token, uint access, IntPtr it, IntPtr pack, int nCaps, SidAttr[] caps, int nHandles, IntPtr handles);
   [DllImport("kernel32", SetLastError = true)] static extern IntPtr CreateJobObjectW(IntPtr sec, IntPtr name);
@@ -194,8 +197,31 @@ static class Lab {
     return Wait(made);
   }
 
+  static string Street(string how) {
+    IntPtr h, text, buf = Marshal.AllocHGlobal(8192);
+    int need;
+    string said = "";
+    Thing it = Named("\\??");
+    uint s = NtOpenDirectoryObject(out h, 0x20000, ref it);
+    said += "read " + s.ToString("x");
+    if (s == 0 && NtQuerySecurityObject(h, 0x17, buf, 8192, out need) == 0 && ConvertSecurityDescriptorToStringSecurityDescriptorW(buf, 1, 0x17, out text, IntPtr.Zero)) said += " " + Marshal.PtrToStringUni(text);
+    IntPtr desc = Desc("D:(A;OICI;GA;;;SY)(A;OICI;GA;;;" + me + ")(A;OICI;GXGR;;;WD)S:(ML;OICI;NW;;;LW)");
+    if (how == "rights") {
+      s = NtOpenDirectoryObject(out h, 0x40000, ref it);
+      said += "\nopen to change " + s.ToString("x");
+      if (s == 0) said += " change " + NtSetSecurityObject(h, 4, desc).ToString("x");
+    }
+    if (how == "own") {
+      Thing none = new Thing { Size = Marshal.SizeOf(typeof(Thing)), Desc = desc };
+      s = NtCreateDirectoryObject(out h, 0xF000F, ref none);
+      said += "\nmake " + s.ToString("x");
+      if (s == 0) said += " use " + NtSetInformationProcess(GetCurrentProcess(), 23, ref h, IntPtr.Size).ToString("x");
+    }
+    return said;
+  }
+
   static int Run(string file) {
-    string mode = "", level = "low", cwd = "", line = "", pack = "", rate = "", deny = "";
+    string mode = "", level = "low", cwd = "", line = "", pack = "", rate = "", deny = "", street = "";
     bool walk = true;
     List<string> limit = new List<string>(), caps = new List<string>(), who = new List<string>();
     foreach (string row in File.ReadAllLines(file, Encoding.UTF8)) {
@@ -208,11 +234,13 @@ static class Lab {
       if (key == "pack") pack = val;
       if (key == "rate") rate = val;
       if (key == "deny") deny = val;
+      if (key == "street") street = val;
       if (key == "walk") walk = val == "yes";
       if (key == "limit") limit.Add(val);
       if (key == "cap") caps.Add(val);
       if (key == "who") who.Add(val);
     }
+    if (street != "") File.WriteAllText(file + ".street", Street(street));
     IntPtr mine, held, acl;
     bool has, usual;
     Check(OpenProcessToken(GetCurrentProcess(), 0xF01FF, out mine), "token");
