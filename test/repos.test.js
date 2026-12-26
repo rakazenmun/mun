@@ -199,13 +199,16 @@ test("removing a folder takes its rules and access, and leaves the branch and th
   assert.equal(log(shop)[0], "write cart.js");
 });
 
-test("deleting an agent takes its copies and keeps every branch", async () => {
+test("deleting an agent takes its copies and keeps every branch with work on it", async () => {
   const di = await add("Di", "", { repo: shop, more: [server] });
   const all = [di.folder, di.more[0].folder];
   assert.ok(all.every((d) => fs.existsSync(d)));
+  for (const d of all) fs.writeFileSync(path.join(d, "own.txt"), "mine\n");
   await api("DELETE", `/api/agents/${di.id}`);
   await until(() => all.every((d) => !fs.existsSync(d)));
   for (const dir of [shop, server]) assert.ok(git(dir, "branch").includes("mun/di"));
+  await new Promise((r) => setTimeout(r, 300));
+  for (const dir of [shop, server]) assert.equal(git(dir, "show", "mun/di:own.txt").trim(), "mine");
 });
 
 test("an agent saved before this opens as it was", () => {
