@@ -1,6 +1,6 @@
 import { odd, sign } from "../asks.js";
 import * as lines from "../lines.js";
-import { here, short, app, agentById, raceNow, api } from "../state.js";
+import { here, short, app, agentById, raceNow, api, reposOf } from "../state.js";
 import { esc, pill, isFree, planned, spentText, span, kilo, many, aria, bubble, filesOf, tint, $, md } from "../text.js";
 import { main, render, drawSoon } from "../draw.js";
 import { eventHtml, catchUp, steps } from "../events.js";
@@ -14,12 +14,13 @@ export const laneWords = { ready: "Starting", done: "Done", stopped: "Stopped", 
 function raceForm() {
   const list = here("agents");
   if (list.length < 2) return `<div class="empty"><h2>Add two agents first</h2><div>A race needs at least two agents in this project.</div><a class="btn blue" href="#/agents">Agents</a></div>`;
-  const spots = [...new Set(list.map((a) => a.folder))];
+  const all = list.flatMap((a) => reposOf(a).map((r) => ({ folder: r.folder, name: r.name ? `${a.name} in ${r.name}` : a.name })));
+  const spots = [...new Set(all.map((x) => x.folder))];
   return `<form class="debate-new" data-form="race">
     <label>Job</label><textarea name="job" rows="3" placeholder="Fix the date bug in report.py" required></textarea>
     <label>Agents</label><div class="checks racers">${list.map((a, i) => `<label class="check"><input type="checkbox" name="ids" value="${a.id}" ${i < 2 ? "checked" : ""}><span>${esc(a.name)} <span class="muted mono">${esc(a.model)}</span>${a.full ? ` <span class="tag danger">Full access</span>` : ""}</span></label>`).join("")}</div>
     <div class="hint">Each one does the whole job, so three agents use about three times the tokens. Local models take turns.</div>
-    <label>Folder</label><select name="spot">${spots.map((f) => `<option value="${esc(f)}">${esc(list.filter((a) => a.folder === f).map((a) => a.name).join(", "))} · ${esc(short(f))}</option>`).join("")}<option value="">Another folder…</option></select>
+    <label>Folder</label><select name="spot">${spots.map((f) => `<option value="${esc(f)}">${esc(all.filter((x) => x.folder === f).map((x) => x.name).join(", "))} · ${esc(short(f))}</option>`).join("")}<option value="">Another folder…</option></select>
     <div class="pick" hidden><input name="folder" autocomplete="off" spellcheck="false" aria-label="Folder path" placeholder="~/code/myapp">${window.mun ? `<button type="button" class="btn" data-act="pick-folder">Choose…</button>` : ""}</div>
     <div class="hint">Every agent gets its own copy. Your folder stays as it is until you keep one.</div>
     ${list.some((a) => a.full) ? `<div class="hint danger">An agent with full access can still change your real folder with a command.</div>` : ""}

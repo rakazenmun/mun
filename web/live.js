@@ -249,7 +249,7 @@ export function onEvent(p) {
     return;
   }
   if (p.op === "git") {
-    if (app.view === `agent/${p.agentId}/branch`) loadBranch(p.agentId).catch((e) => toast(e.message));
+    if (app.view.startsWith(`agent/${p.agentId}/branch`)) loadBranch(p.agentId).catch((e) => toast(e.message));
     if (app.live?.id === p.agentId) loadGit(p.agentId);
     return;
   }

@@ -61,7 +61,7 @@ export async function loadRules() {
 export function rulesHtml(rules, id = app.live?.id) {
   if (!rules.length) return `<div class="muted">Nothing yet. "Allow always" answers show up here.</div>`;
   const kinds = { path: "Path", web: "Site", command: "Command", open: "Open links", helper: "Helpers", text: "Tool in text" };
-  return rules.map((r, i) => `<div class="rule"><div class="what"><div class="kind">${kinds[r.kind] || "Tool"}${r.act ? ` · ${r.act}` : ""}</div><button class="mono val" data-act="expand" aria-expanded="false" title="${esc(short(r.target))}">${esc(short(r.target))}</button></div><button class="link" data-act="drop-rule" data-id="${id}" data-i="${i}" ${aria(`Remove ${short(r.target)}`)}>Remove</button></div>`).join("");
+  return rules.map((r, i) => `<div class="rule"><div class="what"><div class="kind">${kinds[r.kind] || "Tool"}${r.act ? ` · ${r.act}` : ""}${r.repo ? ` · in ${r.repo}` : ""}</div><button class="mono val" data-act="expand" aria-expanded="false" title="${esc(short(r.target))}">${esc(short(r.target))}</button></div><button class="link" data-act="drop-rule" data-id="${id}" data-i="${i}" ${aria(`Remove ${short(r.target)}`)}>Remove</button></div>`).join("");
 }
 
 const saidFor = (id) => app.rules.filter((r) => !r.agentId || r.agentId === id);
@@ -187,8 +187,9 @@ const guideSwitch = (g) => `<button class="link" data-act="guide-turn" data-dir=
 export function showGuide(g) {
   const box = document.getElementById("guide");
   if (!box) return;
-  box.hidden = !g.off && !g.files.length;
-  box.innerHTML = `<h3 aria-level="2">Project notes${guideSwitch(g)}</h3>${guideRows(g)}`;
+  const all = [g, ...(g.more || [])].filter((x) => x.off || x.files.length);
+  box.hidden = !all.length;
+  box.innerHTML = all.map((x) => `<h3 aria-level="2">Project notes${x.name ? ` in ${x.name}` : ""}${guideSwitch(x)}</h3>${guideRows(x)}`).join("");
 }
 
 export const loadGuide = (id) => api("GET", `/api/agents/${id}/guide`).then((g) => app.live?.id === id && showGuide(g));

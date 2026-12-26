@@ -40,10 +40,10 @@ function render() {
     const id = hash.split("/")[1];
     main.innerHTML = changesPage(id);
     if (agentById(id)) loadChanges(id).catch((e) => toast(e.message));
-  } else if (hash.startsWith("agent/") && hash.endsWith("/branch")) {
+  } else if (/^agent\/\w+\/branch(\/|$)/.test(hash)) {
     const id = hash.split("/")[1];
     main.innerHTML = branchPage(id);
-    if (agentById(id)?.git) loadBranch(id).catch((e) => toast(e.message));
+    if ($("#branch", main)) loadBranch(id).catch((e) => toast(e.message));
   } else if (hash.startsWith("agent/") && hash.endsWith("/replay")) {
     const id = hash.split("/")[1];
     main.innerHTML = replayPage(id);

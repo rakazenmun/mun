@@ -1,6 +1,6 @@
 import { odd } from "../asks.js";
 import { goalButton, goalBox, goalLine } from "../goal.js";
-import { agentById, names, app, token, goalOf, short, api } from "../state.js";
+import { agentById, names, app, token, goalOf, short, api, reposOf } from "../state.js";
 import { esc, pill, doing, controls, aria, thinks, span, $, md } from "../text.js";
 import { scrollEnd, main, rerender, atEnd, drawSoon } from "../draw.js";
 import { screenCtl, shown, screenState, screenNote } from "../screen.js";
@@ -28,9 +28,9 @@ export function livePage(id) {
         <div class="box" id="goal" ${goalPart(a.id) ? "" : "hidden"}>${goalPart(a.id)}</div>
         <div class="box"><h3 aria-level="2">Setup<button class="link" data-act="edit-agent" aria-label="Edit setup">Edit</button></h3><div>${a.role ? esc(a.role) : `<span class="muted">No role yet</span>`}</div></div>
         <div class="box"><h3 aria-level="2">Cost<span class="muted">Thinking: ${thinks[a.think] || "Medium"}</span></h3><div id="spend"><span class="muted">Loading…</span></div></div>
-        <div class="box"><h3 aria-level="2">Folder${window.mun?.show ? `<button class="link" data-act="show" aria-label="Show folder">Show</button>` : ""}</h3><div class="muted mono path" title="${esc(a.folder)}">${esc(short(a.folder))}</div><div class="files" id="files" style="margin-top:8px"></div></div>
+        <div class="box"><h3 aria-level="2">${a.repos ? "Folders" : "Folder"}<span>${window.mun?.show && !a.repos ? `<button class="link" data-act="show" aria-label="Show folder">Show</button> · ` : ""}<button class="link" data-act="add-folder" aria-label="Add folder">Add</button></span></h3>${a.repos ? a.repos.map(repoRow).join("") : `<div class="muted mono path" title="${esc(a.folder)}">${esc(short(a.folder))}</div>`}<div class="files" id="files" style="margin-top:8px"></div></div>
         <div class="box"><h3 aria-level="2">Changes<a class="link" href="#/agent/${a.id}/changes" aria-label="See All changes">See All</a></h3><div id="changes"><span class="muted">Loading…</span></div><mun-notes class="notes-short" data-agent="${a.id}" data-short></mun-notes></div>
-        ${a.git ? `<div class="box"><h3 aria-level="2">Git</h3><div id="git"><span class="muted">Loading…</span></div></div>` : ""}
+        ${reposOf(a).filter((r) => r.git).map((r) => `<div class="box"><h3 aria-level="2">${r.name ? `Git in ${r.name}` : "Git"}</h3><div class="git" ${r.name ? "" : `id="git" `}data-repo="${r.name}"><span class="muted">Loading…</span></div></div>`).join("")}
         <div class="box"><h3 aria-level="2">Schedules<button class="link" data-act="add-schedule" aria-label="Add schedule">Add</button></h3><div id="schedules"></div></div>
         <div class="box"><h3 aria-level="2">Triggers<span><button class="link" data-act="add-hook" aria-label="Webhook trigger">Webhook</button> · <button class="link" data-act="add-trigger" aria-label="GitHub trigger">GitHub</button></span></h3><div id="triggers"></div></div>
         <div class="box"><h3 aria-level="2">Memory</h3><div id="notes"></div><form class="note-add" data-form="note"><input name="note" placeholder="Add a note" aria-label="Note" autocomplete="off"><button class="btn small" aria-label="Add note">Add</button></form></div>
@@ -47,7 +47,7 @@ export function livePage(id) {
 export async function loadLive(id) {
   const [data, late] = await catchUp(api("GET", `/api/agents/${id}`));
   if (app.view !== "agent/" + id) return;
-  app.live = { id, events: data.events, files: data.files, rules: data.rules, command: data.command, prev: new Set(data.files), raw: new Map() };
+  app.live = { id, events: data.events, files: data.files, rules: data.rules, command: data.command, commands: data.commands, prev: new Set(data.files), raw: new Map() };
   const feed = document.getElementById("feed");
   feed.innerHTML = data.events.length ? data.events.map((e) => eventHtml(e, data.agent.name)).join("") : `<div id="hint"><div class="ev-note">Send a message below to give ${esc(data.agent.name)} its first task, or start from one of these.</div><div class="ideas">${ideas.map((t) => `<button class="btn" data-act="idea">${esc(t)}</button>`).join("")}</div></div>`;
   document.getElementById("files").innerHTML = filesHtml(data.files);
@@ -58,18 +58,21 @@ export async function loadLive(id) {
   showGuide(data.guide);
   document.getElementById("schedules").innerHTML = schedulesHtml(data.schedules);
   document.getElementById("triggers").innerHTML = triggersHtml(data.triggers);
-  if (data.agent.git) loadGit(id).then(() => checkPr(id));
+  app.git = {};
+  loadGit(id).then(() => checkPr(id));
   late.forEach(feedLive);
   scrollEnd(true);
   loadChanges(id);
 }
 
 // boxes
+const repoRow = (r, i) => `<div class="rule repo"><div class="what"><b>${r.name}</b><div class="muted mono path" title="${esc(r.folder)}">${esc(short(r.git?.repo || r.folder))}</div></div><span>${window.mun?.show ? `<button class="link" data-act="show" data-path="${r.name}:" aria-label="Show ${r.name}">Show</button>` : ""}${i && window.mun?.show ? " · " : ""}${i ? `<button class="link" data-act="drop-folder" data-repo="${r.name}" aria-label="Remove ${r.name}">Remove</button>` : ""}</span></div>`;
+
 function filesHtml(files, fresh = new Set()) {
   if (!files.length) return `<div class="muted">Empty</div>`;
   return files.map((f) => {
     const depth = f.replace(/\/$/, "").split("/").length - 1;
-    const name = f.replace(/\/$/, "").split("/").pop() + (f.endsWith("/") ? "/" : "");
+    const name = f.replace(/:?\/$/, "").split("/").pop() + (f.endsWith("/") && !f.endsWith(":/") ? "/" : "");
     const show = window.mun?.show && !f.endsWith("/") && !/^\([\d,]+ more\)$/.test(name);
     return `<div style="padding-left:${depth * 14}px" class="${fresh.has(f) ? "fresh" : ""}">${show ? `<button class="file" data-act="show" data-path="${esc(f)}" title="Show ${esc(name)} in its folder">${odd(name)}</button>` : odd(name)}</div>`;
   }).join("");
@@ -92,9 +95,18 @@ export function notesHtml(notes) {
 const shows = (g) => g && (g.command || g.round || g.state === "check" || g.state === "stop");
 const goalPart = (id) => (shows(goalOf(id)) ? `<h3 aria-level="2">${goalOf(id).command ? "Test" : "Check"}</h3>${goalBox(goalOf(id), span)}` : "");
 
+function untilNow() {
+  const { id, command, commands } = app.live;
+  const g = goalOf(id);
+  if (!commands) return { command, tries: g?.most };
+  const repos = Object.keys(commands);
+  const repo = repos.find((n) => n === g?.repo) || repos.find((n) => commands[n]) || repos[0];
+  return { command: commands[repo], tries: g?.most, repo, repos };
+}
+
 export function untilRow(on) {
   const row = document.getElementById("until");
-  Object.assign(row, { hidden: !on, disabled: !on, innerHTML: on ? goalLine({ command: app.live.command, tries: goalOf(app.live.id)?.most }, true) : "" });
+  Object.assign(row, { hidden: !on, disabled: !on, innerHTML: on ? goalLine(untilNow(), true) : "" });
   $(".until-open", main).setAttribute("aria-expanded", on);
   if (on) $("input", row).focus();
 }

@@ -703,10 +703,10 @@ mun-lines { display: block; container-type: inline-size; }
 .bring .asks label { margin-top: 6px; overflow-wrap: anywhere; }
 .bring > .hint { margin-top: 12px; }
 .checks { display: flex; flex-wrap: wrap; gap: 4px 16px; }
-#git { display: grid; gap: 6px; font-size: calc(12.5px * var(--text)); }
+.git { display: grid; gap: 6px; font-size: calc(12.5px * var(--text)); }
 .commits { display: grid; gap: 2px; max-height: 160px; overflow: auto; }
 .commit { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#git .btn { justify-self: start; }
+.git .btn { justify-self: start; }
 .git-do { display: flex; flex-wrap: wrap; gap: 6px; }
 .pr-now { display: grid; gap: 6px; border-top: var(--border-w) solid var(--line); padding-top: 8px; margin-top: 2px; }
 .pr-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }
@@ -731,7 +731,7 @@ mun-lines { display: block; container-type: inline-size; }
 .pr dl { align-items: baseline; }
 .peek.issue { max-height: 34vh; margin: 0; overflow-wrap: anywhere; }
 .sheet:has(.issue) { width: min(620px, 94vw); }
-#git .red { color: var(--red-ink); }
+.git .red { color: var(--red-ink); }
 .grid.teams { margin-top: 18px; }
 .card.team { font: inherit; color: inherit; text-align: left; border: none; cursor: pointer; width: 100%; }
 .team-model[hidden] { display: none; }

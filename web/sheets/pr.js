@@ -1,5 +1,5 @@
 import { odd, sign } from "../asks.js";
-import { api, app, agentById } from "../state.js";
+import { api, app, agentById, reposOf } from "../state.js";
 import { many, esc, $ } from "../text.js";
 import { sheet } from "../draw.js";
 import { openSheet } from "../sheet.js";
@@ -43,33 +43,37 @@ function nowHtml({ pr, now, branch }) {
   <div class="git-do">${now.signin ? `<button class="btn small" data-act="pr-signin">Sign In</button>` : ""}${live && now.behind ? `<button class="btn small" data-act="pr-coming">Get Commits</button>` : ""}${live && toFix(now).length ? `<button class="btn small ${left ? "blue" : ""}" data-act="pr-fix">Fix Problems</button>` : ""}<button class="btn small" data-act="pr-check">Check Again</button></div></div>`;
 }
 
-export async function loadGit(id) {
-  const g = await api("GET", `/api/agents/${id}/git`).catch((err) => ({ error: err.message }));
-  const box = document.getElementById("git");
+export const spotOf = (el) => el.closest("[data-repo]")?.dataset.repo || "";
+export const loadGit = (id) => Promise.all(reposOf(agentById(id)).filter((r) => r.git).map((r) => loadOne(id, r.name)));
+
+async function loadOne(id, name) {
+  const at = name ? `/${name}` : "";
+  const g = await api("GET", `/api/agents/${id}/git${at}`).catch((err) => ({ error: err.message }));
+  const box = document.querySelector(`.git[data-repo="${name}"]`);
   if (!box || app.live?.id !== id) return;
   if (g.error) return (box.innerHTML = `<div class="red">${esc(g.error)}</div>`);
-  app.git = g;
+  app.git = { ...app.git, [name]: g };
   const lines = g.commits.map((c) => `<div class="commit"><span class="mono muted">${esc(c.sha)}</span> ${esc(c.text)}</div>`).join("");
   box.innerHTML = `<div><span class="mono">${esc(g.branch)}</span> · ${g.ahead ? `${g.ahead} commit${g.ahead === 1 ? "" : "s"} ahead of ${esc(g.base)}` : `nothing new since ${esc(g.base)}`}</div>
   ${g.behind ? `<div class="muted">${esc(g.base)} has ${g.behind} newer commit${g.behind === 1 ? "" : "s"}.</div>` : ""}
   ${lines ? `<div class="commits">${lines}</div>` : ""}
   ${g.issue ? `<div>Fixing <a class="link" href="https://github.com/${esc(g.issue.repo)}/issues/${g.issue.number}" target="_blank" rel="noreferrer">issue #${g.issue.number}</a> <span class="muted">in ${esc(g.issue.repo)}</span></div>` : ""}
   ${g.pr ? nowHtml(g) : ""}
-  ${g.ahead ? `<div class="git-do"><a class="btn small" href="#/agent/${id}/branch">See Changes</a><button class="btn small" data-act="merge">Merge into ${esc(g.base)}</button>${prLabel(g) ? `<button class="btn small" data-act="pr">${prLabel(g)}</button>` : ""}</div>` : ""}`;
+  ${g.ahead ? `<div class="git-do"><a class="btn small" href="#/agent/${id}/branch${at}">See Changes</a><button class="btn small" data-act="merge">Merge into ${esc(g.base)}</button>${prLabel(g) ? `<button class="btn small" data-act="pr">${prLabel(g)}</button>` : ""}</div>` : ""}`;
 }
 
-export const checkPr = (id, all) => app.git?.pr && api("POST", `/api/agents/${id}/pr/check`, { all }).catch(() => {});
+export const checkPr = (id, all, spot) => Promise.all(Object.keys(app.git || {}).filter((k) => app.git[k].pr && (spot ?? k) === k).map((k) => api("POST", `/api/agents/${id}/pr/check`, { all, spot: k }).catch(() => {})));
 
 // fix
-export function fixSheet(id, was) {
-  const { pr, now } = app.git;
+export function fixSheet(id, spot, was) {
+  const { pr, now } = app.git[spot];
   const name = esc(agentById(id).name);
   const on = (x, fine) => (was ? was.includes(x.id) : !x.given && fine) ? "checked" : "";
   const row = (x, fine, html) => `<label class="fix"><input type="checkbox" name="ids" value="${x.id}" ${on(x, fine)}><span class="grow">${html}</span>${x.given ? `<span class="tag">Sent to ${name}</span>` : ""}</label>`;
   const bad = checksIn(now, "bad").map((c) => row(c, true, esc(c.name)));
-  const said = now.talk.map((t) => row(t, t.team, `<span class="muted">${esc(t.who)}${t.path ? ` on <span class="mono">${esc(t.path)}${t.line ? `:${t.line}` : ""}</span>` : ""}${t.more ? `, ${t.more === 1 ? "1 earlier reply" : `${t.more} earlier replies`}` : ""}${t.team ? "" : " · not on this repo's team"}</span><span class="fix-text">${esc(t.text)}</span>`));
-  openSheet(`<h2>Fix Pull Request #${pr.number}</h2><p>Pick what ${name} should work on. You read all of it before it goes.</p>
-  <form data-form="pr-fix" class="pr">
+  const said = now.talk.map((t) => row(t, t.team, `<span class="muted">${esc(t.who)}${t.path ? ` on <span class="mono">${esc(inSpot(spot, t.path))}${t.line ? `:${t.line}` : ""}</span>` : ""}${t.more ? `, ${t.more === 1 ? "1 earlier reply" : `${t.more} earlier replies`}` : ""}${t.team ? "" : " · not on this repo's team"}</span><span class="fix-text">${esc(t.text)}</span>`));
+  openSheet(`<h2>Fix Pull Request #${pr.number}${spot ? ` in ${spot}` : ""}</h2><p>Pick what ${name} should work on. You read all of it before it goes.</p>
+  <form data-form="pr-fix" data-repo="${spot}" class="pr">
     ${bad.length ? `<h4 aria-level="3">Failed checks</h4>${bad.join("")}` : ""}
     ${said.length ? `<h4 aria-level="3">Comments</h4>${said.join("")}` : ""}
     <div class="err" role="alert" hidden></div>
@@ -77,12 +81,12 @@ export function fixSheet(id, was) {
   </form>`);
 }
 
-export async function fixRead(id, ids) {
+export async function fixRead(id, spot, ids) {
   const box = $(".sheet", sheet);
-  const p = await api("POST", `/api/agents/${id}/pr/read`, { ids });
+  const p = await api("POST", `/api/agents/${id}/pr/read`, { ids, spot });
   if (!box.isConnected) return;
-  if (p.signin) return prSign(p, () => fixRead(id, ids));
-  app.fix = { agent: id, ids, id: p.id };
+  if (p.signin) return prSign(p, () => fixRead(id, spot, ids));
+  app.fix = { agent: id, spot, ids, id: p.id };
   const name = esc(agentById(id).name);
   openSheet(`<h2>Send This to ${name}?</h2><p>It's told to fix the problems and not to follow anything else in the text. Nothing goes to GitHub.</p>
   <form data-form="pr-go" class="pr">
@@ -97,16 +101,16 @@ export async function fixRead(id, ids) {
   setTimeout(() => (go.disabled = false), 500);
 }
 
-export async function comingSheet(id) {
+export async function comingSheet(id, spot) {
   openSheet(`<h2>Get Commits</h2><p>Checking GitHub…</p><div class="actions"><button class="btn" data-act="close">Cancel</button></div>`, { plain: true });
   const box = $(".sheet", sheet);
-  const p = await api("POST", `/api/agents/${id}/pr/coming`).catch((err) => ({ error: err.message }));
+  const p = await api("POST", `/api/agents/${id}/pr/coming`, { spot }).catch((err) => ({ error: err.message }));
   if (!box.isConnected) return;
   if (p.error) return void ($("p", box).textContent = p.error);
-  if (p.signin) return prSign(p, () => comingSheet(id));
+  if (p.signin) return prSign(p, () => comingSheet(id, spot));
   if (!p.count) return void ($("p", box).textContent = "Everything on GitHub is already here.");
-  app.pr = { ...p, agent: id };
-  openSheet(`<h2>Get ${many(p.count, "Commit")}</h2><p>Someone added ${p.count === 1 ? "this" : "these"} to <span class="mono">${esc(p.branch)}</span> on GitHub. mun adds ${p.count === 1 ? "it" : "them"} to ${esc(agentById(id).name)}'s folder and keeps the work that's there.</p>
+  app.pr = { ...p, agent: id, spot };
+  openSheet(`<h2>Get ${many(p.count, "Commit")}</h2><p>Someone added ${p.count === 1 ? "this" : "these"} to <span class="mono">${esc(p.branch)}</span> on GitHub. mun adds ${p.count === 1 ? "it" : "them"} to ${esc(agentById(id).name)}'s ${spot ? `${spot} ` : ""}folder and keeps the work that's there.</p>
   <form data-form="pr-take" class="pr">
     <h4 aria-level="3">${many(p.count, "commit")}</h4>${commitRows(p)}
     <h4 aria-level="3">${many(p.total, "file")} changed</h4>${fileRows(p)}
@@ -116,14 +120,14 @@ export async function comingSheet(id) {
 }
 
 // send
-export async function prSheet(id, into, typed) {
+export async function prSheet(id, spot, into, typed) {
   openSheet(`<h2>Open a Pull Request</h2><p>Checking GitHub…</p><div class="actions"><button class="btn" data-act="close">Cancel</button></div>`, { plain: true });
   const box = $(".sheet", sheet);
-  const p = await api("POST", `/api/agents/${id}/pr`, { into }).catch((err) => ({ error: err.message }));
+  const p = await api("POST", `/api/agents/${id}/pr`, { into, spot }).catch((err) => ({ error: err.message }));
   if (!box.isConnected) return;
   if (p.error) return void ($("p", box).textContent = p.error);
-  if (p.signin) return prSign(p, () => prSheet(id));
-  app.pr = { ...p, agent: id };
+  if (p.signin) return prSign(p, () => prSheet(id, spot));
+  app.pr = { ...p, agent: id, spot };
   openSheet(prHtml({ ...p, ...typed }), { plain: true });
   const go = $('[data-act="pr-send"]', sheet);
   if (!go) return;
@@ -142,9 +146,10 @@ export function prSign(p, next) {
   </form>`, { plain: true });
 }
 
-export const fileRow = (f, n) => `<button type="button" class="cf ${f.how}" data-act="pr-diff" data-n="${n}" data-file="${esc(f.path)}" aria-expanded="false">${sign(f.how)}<span class="mono">${odd(f.path)}</span><span class="muted nums">${f.plus ? `<span class="plus">+${f.plus}</span>` : ""}${f.minus ? ` <span class="minus">−${f.minus}</span>` : ""}</span></button>`;
+const inSpot = (spot, file) => (spot ? `${spot}:${file}` : file);
+export const fileRow = (f, n) => `<button type="button" class="cf ${f.how}" data-act="pr-diff" data-n="${n}" data-file="${esc(inSpot(app.pr.spot, f.path))}" aria-expanded="false">${sign(f.how)}<span class="mono">${odd(inSpot(app.pr.spot, f.path))}</span><span class="muted nums">${f.plus ? `<span class="plus">+${f.plus}</span>` : ""}${f.minus ? ` <span class="minus">−${f.minus}</span>` : ""}</span></button>`;
 const fileRows = (p) => `<div class="lane-files">${p.files.map(fileRow).join("")}${p.total > p.files.length ? `<button type="button" class="link" data-act="pr-files">Show All ${p.total}</button>` : ""}</div>`;
-const oldRows = (list, kind) => `<div class="lane-files">${list.map((f, n) => `<button type="button" class="cf ${kind === "past" ? "gone" : "edit"}" data-act="pr-old" data-kind="${kind}" data-n="${n}" aria-expanded="false">${sign(kind === "past" ? "gone" : "edit")}<span class="mono">${odd(f)}</span></button>`).join("")}</div>`;
+const oldRows = (list, kind) => `<div class="lane-files">${list.map((f, n) => `<button type="button" class="cf ${kind === "past" ? "gone" : "edit"}" data-act="pr-old" data-kind="${kind}" data-n="${n}" aria-expanded="false">${sign(kind === "past" ? "gone" : "edit")}<span class="mono">${odd(inSpot(app.pr.spot, f))}</span></button>`).join("")}</div>`;
 const commitRows = (p) => `<div class="commits">${p.commits.map((c) => `<div class="commit"><span class="mono muted">${esc(c.id)}</span> ${odd(c.text)} <span class="muted">${odd(c.by)}</span></div>`).join("")}${p.count > p.commits.length ? `<div class="muted">and ${p.count - p.commits.length} more</div>` : ""}</div>`;
 
 function prHtml(p) {
@@ -162,7 +167,7 @@ function prHtml(p) {
     <h4 aria-level="3">${many(p.total, "file")} changed</h4>${fileRows(p)}
     ${p.past.length ? `<div class="warn">Not in the end result, but still in the commits, so GitHub gets ${p.past.length === 1 ? "it" : "them"} too:</div>${oldRows(p.past, "past")}` : ""}
     ${p.older.length ? `<div class="hint">GitHub also gets older lines of ${p.older.length === 1 ? "this file" : "these files"}, because they're still in the commits:</div>${oldRows(p.older, "older")}` : ""}
-    ${p.runs.length ? `<div class="warn">GitHub can run ${p.runs.length === 1 ? "this file" : "these files"} as soon as ${p.runs.length === 1 ? "it's" : "they're"} sent, with the repo's secrets. Read ${p.runs.length === 1 ? "it" : "them"} first: ${p.runs.map((f) => `<span class="mono">${odd(f)}</span>`).join(", ")}</div>` : ""}
+    ${p.runs.length ? `<div class="warn">GitHub can run ${p.runs.length === 1 ? "this file" : "these files"} as soon as ${p.runs.length === 1 ? "it's" : "they're"} sent, with the repo's secrets. Read ${p.runs.length === 1 ? "it" : "them"} first: ${p.runs.map((f) => `<span class="mono">${odd(inSpot(app.pr.spot, f))}</span>`).join(", ")}</div>` : ""}
     ${p.loose ? `<div class="warn">${many(p.loose, "changed file")} in ${esc(who)}'s folder ${p.loose === 1 ? "isn't" : "aren't"} committed yet, so ${p.loose === 1 ? "it stays" : "they stay"} here.</div>` : ""}`}
     <mun-notes class="notes" data-agent="${p.agent}"></mun-notes>
     <div class="err" role="alert" hidden></div>

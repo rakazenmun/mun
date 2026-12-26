@@ -1,6 +1,6 @@
 import { odd, sign } from "../asks.js";
 import * as lines from "../lines.js";
-import { app, api, agentById, raceNow, short, here } from "../state.js";
+import { app, api, agentById, raceNow, short, here, reposOf } from "../state.js";
 import { aria, esc, many, $ } from "../text.js";
 import { toast, sheet, main } from "../draw.js";
 import { closeSheet } from "../sheet.js";
@@ -39,9 +39,9 @@ export function changesPage(id) {
   if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
   return `<div class="page">
     <div class="head"><div><h1>${esc(a.name)} Changes</h1><div class="sub">File changes ${esc(a.name)} made, newest first</div></div>
-    <div class="tools"><a class="btn" href="#/agent/${a.id}">Back</a></div></div>
+    <div class="tools">${a.repos ? `<button class="btn" data-act="undo-job">Undo Last Job…</button>` : ""}<a class="btn" href="#/agent/${a.id}">Back</a></div></div>
     <div class="banner plain"><div><b>Undo</b> puts back one change. <b>Roll Back to Here</b> undoes that change and everything after it. ${esc(a.name)} has to be stopped first.
-    <ul class="muted"><li><b>Covered:</b> files ${esc(a.name)} writes or deletes, anywhere, and files its commands change inside its folder.</li><li><b>Not covered:</b> what a command changes outside the folder (installs, other folders, settings), messages, web requests, node_modules, .git, files over 10 MB.</li><li>A file that changed again since, by you or another agent, is left alone.</li><li>Undone changes can't be redone. mun keeps the last 200.</li></ul></div></div>
+    <ul class="muted"><li><b>Covered:</b> files ${esc(a.name)} writes or deletes, anywhere, and files its commands change inside its ${a.repos ? "folders" : "folder"}.${a.repos ? ` <b>Undo Last Job</b> puts back all it changed since your last message, in every folder.` : ""}</li><li><b>Not covered:</b> what a command changes outside the folder (installs, other folders, settings), messages, web requests, node_modules, .git, files over 10 MB.</li><li>A file that changed again since, by you or another agent, is left alone.</li><li>Undone changes can't be redone. mun keeps the last 200.</li></ul></div></div>
     <mun-notes class="notes full" data-agent="${a.id}" data-tip></mun-notes>
     <div class="changes full" id="changes"><div class="muted">Loading…</div></div>
     <mun-notes class="notes-bar" data-agent="${a.id}" data-bar></mun-notes>
@@ -69,11 +69,15 @@ function paintChanges(box, list) {
 }
 
 // branch
+const branchAt = () => app.view.split("/")[3] || "";
+
 export function branchPage(id) {
   const a = agentById(id);
-  if (!a?.git) return `<div class="page"><div class="empty"><h2>That branch is gone</h2></div></div>`;
+  const at = branchAt();
+  const { git } = reposOf(a).find((r) => !at || r.name === at) || {};
+  if (!git) return `<div class="page"><div class="empty"><h2>That branch is gone</h2></div></div>`;
   return `<div class="page">
-    <div class="head"><div><h1>${esc(a.name)} Branch</h1><div class="sub" id="branch-line">Everything on <span class="mono">${esc(a.git.branch)}</span> that isn't on <span class="mono">${esc(a.git.base)}</span></div></div>
+    <div class="head"><div><h1>${esc(a.name)} Branch</h1><div class="sub" id="branch-line">Everything on <span class="mono">${esc(git.branch)}</span> that isn't on <span class="mono">${esc(git.base)}</span>${at ? ` in ${at}` : ""}</div></div>
     <div class="tools"><a class="btn" href="#/agent/${a.id}">Back</a></div></div>
     <mun-notes class="notes full" data-agent="${a.id}" data-tip></mun-notes>
     <div class="changes full" id="branch"><div class="muted">Loading…</div></div>
@@ -85,16 +89,18 @@ const nums = (f) => `<span class="muted nums">${f.plus ? `<span class="plus">+${
 
 export async function loadBranch(id) {
   const box = document.getElementById("branch");
-  const p = await api("GET", `/api/agents/${id}/branch`);
+  const at = branchAt();
+  const p = await api("GET", `/api/agents/${id}/branch${at ? `/${at}` : ""}`);
   if (!box.isConnected) return;
   const first = !box.querySelector(".cf");
   app.branch = p;
   const html = await Promise.all(p.files.map(async (f, n) => {
-    const k = `branch/${id}/${f.path}`;
+    const file = at ? `${at}:${f.path}` : f.path;
+    const k = `branch/${id}/${file}`;
     const open = first ? n < 10 && f.plus + f.minus < 1000 : app.diffs.has(k);
     app.diffs.delete(k);
     if (open) app.diffs.set(k, lines.linesHtml(k, await api("GET", `/api/agents/${id}/branch/${p.id}/${n}`)));
-    return `<button class="cf ${f.how}" data-act="branch-diff" data-n="${n}" data-file="${esc(f.path)}" aria-expanded="${open}">${sign(f.how)}<span class="mono">${odd(f.path)}</span>${nums(f)}</button>${app.diffs.get(k) ?? ""}`;
+    return `<button class="cf ${f.how}" data-act="branch-diff" data-n="${n}" data-file="${esc(file)}" aria-expanded="${open}">${sign(f.how)}<span class="mono">${odd(file)}</span>${nums(f)}</button>${app.diffs.get(k) ?? ""}`;
   }));
   if (!box.isConnected || app.branch !== p) return;
   box.innerHTML = `${html.join("") || `<div class="muted">Nothing new since ${esc(p.base)}.</div>`}${p.loose ? `<div class="muted">${many(p.loose, "changed file")} in the folder ${p.loose === 1 ? "isn't" : "aren't"} committed yet, so ${p.loose === 1 ? "it isn't" : "they aren't"} here.</div>` : ""}`;
@@ -135,7 +141,8 @@ lines.setup({
     if (near) return showLine(near, { ...c, key: c.was || c.key });
     if (lineUp(main, c)) return showLine(main, c);
     app.goto = c;
-    location.hash = `#/agent/${el.agent}/${c.key.startsWith("change/") ? "changes" : "branch"}`;
+    const [, at] = (agentById(el.agent)?.repos && c.key.match(/^branch\/([\w.-]{2,}):/)) || [];
+    location.hash = `#/agent/${el.agent}/${c.key.startsWith("change/") ? "changes" : `branch${at ? `/${at}` : ""}`}`;
   },
 });
 

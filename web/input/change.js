@@ -37,7 +37,7 @@ document.addEventListener("change", (ev) => {
   if (ev.target.name === "pick" && ev.target.form?.dataset.form === "bring") return pickRow(ev.target);
   if (ev.target.name === "into") {
     const { title, text } = Object.fromEntries(new FormData(ev.target.form));
-    return prSheet(app.pr.agent, ev.target.value, { title, text });
+    return prSheet(app.pr.agent, app.pr.spot, ev.target.value, { title, text });
   }
   if (ev.target.name === "how" && ev.target.form?.dataset.form === "trigger") {
     $(".trg-poll", sheet).hidden = ev.target.value !== "poll";

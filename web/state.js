@@ -12,6 +12,7 @@ export const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini
 export const agentById = (id) => app.agents.find((a) => a.id === id);
 export const goalOf = (id) => app.goals.find((g) => g.agentId === id);
 export const inHere = (x) => (x.project || "main") === app.project;
+export const reposOf = (a) => a?.repos || [{ name: "", folder: a?.folder, git: a?.git }];
 export const here = (list) => app[list].filter(inHere);
 export const projectName = () => app.projects.find((p) => p.id === app.project)?.name || "";
 export const raceNow = () => here("races").at(-1);

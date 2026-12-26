@@ -34,6 +34,8 @@ export function agentSheet(keyId, edit, tpl) {
     <div class="hint">${edit ? "Moving it doesn't copy files over." : "Leave empty and mun makes one. The agent works freely inside it."}</div>
     ${edit?.git ? `<div class="hint">Works on the branch <span class="mono">${esc(edit.git.branch)}</span> of <span class="mono">${esc(edit.git.repo)}</span>.</div>` : `<label>Git repo</label><input name="repo" autocomplete="off" placeholder="Optional, like ~/code/myapp">
     <div class="hint">mun gives the agent its own branch, mun/name, in a separate copy of the repo, and commits after each change. You merge it from its side panel. This replaces the folder above.</div>`}
+    ${edit ? "" : `<label>More folders</label><textarea name="more" class="mono" rows="2" autocomplete="off" spellcheck="false" placeholder="Optional, like ~/code/server"></textarea>${window.mun ? `<button type="button" class="link" data-act="pick-folder" data-into="more">Choose…</button>` : ""}
+    <div class="hint">One on each line. It works in these without asking too. A git repo gets its own branch, like above.</div>`}
     <label class="check"><input type="checkbox" name="lead" ${edit?.lead || (!edit && !here("agents").length) ? "checked" : ""}>Lead</label>
     <div class="hint">The router sends the lead messages to everyone only when it's unclear whose part they are, so the lead doesn't spend tokens on every message.</div>
     <label class="check"><input type="checkbox" name="screen" ${from?.screen ? "checked" : ""}>Screen</label>
@@ -58,6 +60,16 @@ export function agentSheet(keyId, edit, tpl) {
   loadScores().catch(() => {});
 }
 
+export function folderSheet(a) {
+  openSheet(`<h2>Add a Folder</h2><p>${esc(a.name)} works in it without asking, next to the folder it has. What it's doing now stops.</p>
+  <form data-form="folder"><input type="hidden" name="id" value="${a.id}">
+    <label>Folder</label><div class="pick"><input name="folder" autocomplete="off" spellcheck="false" placeholder="~/code/server" required>${window.mun ? `<button type="button" class="btn" data-act="pick-folder">Choose…</button>` : ""}</div>
+    <div class="hint">In a git repo it gets its own branch in a separate copy, and you merge it from the side panel. Other folders are used as they are.</div>
+    <div class="err" role="alert" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Folder</button></div>
+  </form>`);
+}
+
 // what is set under More options still shows when it's closed
 export function paintExtra() {
   const box = $(".extra .set", sheet);
@@ -65,7 +77,7 @@ export function paintExtra() {
   const f = box.closest("form").elements;
   const on = [];
   if (f.think.value !== "medium") on.push(`Thinking ${thinks[f.think.value]}`);
-  for (const [k, name] of [["cheap", "Cheap model"], ["cap", "Budget"], ["folder", "Folder"], ["repo", "Git repo"]]) if (f[k]?.value.trim() && !f[k].closest("#cheap[hidden]")) on.push(name);
+  for (const [k, name] of [["cheap", "Cheap model"], ["cap", "Budget"], ["folder", "Folder"], ["repo", "Git repo"], ["more", "More folders"]]) if (f[k]?.value.trim() && !f[k].closest("#cheap[hidden]")) on.push(name);
   if (f.lead.checked !== f.lead.defaultChecked) on.push(f.lead.checked ? "Lead" : "Not the lead");
   if (f.screen.checked) on.push("Screen");
   if ($('input[name="mcp"]:checked', sheet)) on.push("MCP servers");

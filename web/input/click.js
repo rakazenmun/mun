@@ -1,6 +1,6 @@
 import { bringHtml } from "../bring.js";
-import { app, api, agentById, raceNow } from "../state.js";
-import { $, src, esc, day } from "../text.js";
+import { app, api, agentById, raceNow, reposOf } from "../state.js";
+import { $, src, esc, day, many } from "../text.js";
 import { sheet, toast, main, render } from "../draw.js";
 import { focusTop } from "../focus.js";
 import { closeSheet, openSheet, copy, showRequest, showErr } from "../sheet.js";
@@ -12,7 +12,7 @@ import { projectSheet } from "../pages/projects.js";
 import { taskSheet } from "../pages/tasks.js";
 import { flip } from "../pages/changes.js";
 import { triggerSheet, hookSheet, scheduleSheet } from "../sheets/schedule.js";
-import { loadGit, prSheet, fileRow, checkPr, prSign, fixSheet, comingSheet } from "../sheets/pr.js";
+import { spotOf, loadGit, prSheet, fileRow, checkPr, prSign, fixSheet, comingSheet } from "../sheets/pr.js";
 import { callsSheet } from "../sheets/spend.js";
 import { showOlder } from "../pages/chat.js";
 import { untilRow } from "../pages/agent.js";
@@ -20,7 +20,7 @@ import { stopPlay, showStep, sayStep } from "../pages/replay.js";
 import { shareSheet, gifSheet } from "../sheets/share.js";
 import { raceOn, laneFiles } from "../pages/race.js";
 import { loadOllama } from "../pages/local.js";
-import { agentSheet, paintExtra } from "../sheets/agent.js";
+import { agentSheet, folderSheet, paintExtra } from "../sheets/agent.js";
 import { issueSheet } from "../sheets/issue.js";
 import { teamSheet, importSheet, exportTeam } from "../sheets/team.js";
 import { keyFields, keySheet } from "../sheets/key.js";
@@ -128,7 +128,14 @@ document.addEventListener("click", async (ev) => {
       paintDemo();
     }
     else if (["diff", "race-diff", "pr-diff", "pr-old", "branch-diff"].includes(act)) await flip(el);
-    else if (act === "undo" || act === "rollback") {
+    else if (act === "undo-job") {
+      const owner = app.view.split("/")[1];
+      const { job } = await api("GET", `/api/agents/${owner}/job`);
+      if (!job) return toast("There's nothing left to undo.");
+      if (!confirm(`Undo ${many(job.count, "change")} in ${new Intl.ListFormat("en").format(job.repos)}? That's everything since "${job.text}".`)) return;
+      const out = await api("POST", `/api/agents/${owner}/undo`, { change: job.change, back: true });
+      toast(`Undid ${many(out.done, "change")}${out.skipped.length ? `. Left alone: ${out.skipped.join(", ")}` : ""}`);
+    } else if (act === "undo" || act === "rollback") {
       const owner = app.view.split("/")[1];
       const out = await api("POST", `/api/agents/${owner}/undo`, { change: el.dataset.id, back: act === "rollback" });
       toast(`Undid ${out.done} change${out.done === 1 ? "" : "s"}${out.skipped.length ? `. Left alone: ${out.skipped.join(", ")}` : ""}`);
@@ -141,6 +148,14 @@ document.addEventListener("click", async (ev) => {
       <form data-form="tpl"><input type="hidden" name="agentId" value="${id}"><label>Name</label><input name="name" value="${esc(agentById(id).name)}" autocomplete="off"><div class="err" role="alert" hidden></div>
       <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Save</button></div></form>`);
     else if (act === "edit-agent") agentSheet(null, agentById(id));
+    else if (act === "add-folder") folderSheet(agentById(id));
+    else if (act === "drop-folder") {
+      const at = reposOf(agentById(id)).find((x) => x.name === el.dataset.repo);
+      if (!confirm(`Remove ${at.name} from ${agentById(id).name}? ${at.git ? `The branch ${at.git.branch} stays in your repo.` : "The folder stays as it is."}`)) return;
+      await api("DELETE", `/api/agents/${id}/folders/${at.name}`);
+      await refresh();
+      render();
+    }
     else if (act === "move-agent") openSheet(`<h2>Move ${esc(agentById(id).name)}</h2><p>It keeps its folder, history and cost. Anything it's doing now stops, and it leaves this project's chat.</p>
       <form data-form="move"><input type="hidden" name="id" value="${id}"><label>Project</label><select name="project">${app.projects.filter((p) => p.id !== (agentById(id).project || "main")).map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select><div class="err" role="alert" hidden></div>
       <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Move</button></div></form>`);
@@ -162,7 +177,8 @@ document.addEventListener("click", async (ev) => {
     }
     else if (act === "pick-folder") {
       const dir = await window.mun.pickFolder();
-      if (dir) $(`input[name="${el.dataset.into || "folder"}"]`, el.closest("form")).value = dir;
+      const to = el.closest("form").elements[el.dataset.into || "folder"];
+      if (dir) to.value = to.localName === "textarea" && to.value.trim() ? `${to.value.trim()}\n${dir}` : dir;
       paintExtra();
     }
     else if (act === "show") {
@@ -258,11 +274,12 @@ document.addEventListener("click", async (ev) => {
     } else if (act === "expand") {
       el.setAttribute("aria-expanded", el.classList.toggle("open"));
     } else if (act === "merge") {
-      const g = await api("POST", `/api/agents/${app.live.id}/git/merge`);
-      toast(`Merged into ${g.base}`);
+      const spot = spotOf(el);
+      const g = await api("POST", `/api/agents/${app.live.id}/git/merge`, { spot });
+      toast(`Merged into ${g.base}${spot ? ` in ${spot}` : ""}`);
       loadGit(app.live.id);
     } else if (act === "pr") {
-      await prSheet(app.live.id);
+      await prSheet(app.live.id, spotOf(el));
     } else if (act === "pr-files") {
       const had = app.pr.files.length;
       app.pr.files = (await api("GET", `/api/agents/${app.pr.agent}/pr/${app.pr.id}/files`)).files;
@@ -271,27 +288,29 @@ document.addEventListener("click", async (ev) => {
       el.remove();
     } else if (act === "pr-out") {
       await api("DELETE", "/api/github");
-      await prSheet(app.pr.agent);
+      await prSheet(app.pr.agent, app.pr.spot);
     } else if (act === "pr-check") {
       const id = app.live.id;
+      const spot = spotOf(el);
       el.textContent = "Checking…";
-      await checkPr(id, true);
+      await checkPr(id, true, spot);
       await loadGit(id);
     } else if (act === "pr-signin") {
       const id = app.live.id;
-      prSign({ repo: app.git.pr.repo }, () => (closeSheet(), checkPr(id, true)));
+      const spot = spotOf(el);
+      prSign({ repo: app.git[spot].pr.repo }, () => (closeSheet(), checkPr(id, true, spot)));
     } else if (act === "pr-fix") {
-      fixSheet(app.live.id);
+      fixSheet(app.live.id, spotOf(el));
     } else if (act === "pr-back") {
-      fixSheet(app.fix.agent, app.fix.ids);
+      fixSheet(app.fix.agent, app.fix.spot, app.fix.ids);
     } else if (act === "pr-coming") {
-      await comingSheet(app.live.id);
+      await comingSheet(app.live.id, spotOf(el));
     } else if (act === "pr-send") {
       const form = el.closest("form");
       const { title, text } = Object.fromEntries(new FormData(form));
       el.disabled = true;
       $(".err", form).hidden = true;
-      const out = await api("POST", `/api/agents/${app.pr.agent}/pr/send`, { id: app.pr.id, title, text }).catch((err) => showErr(err.message, form)).finally(() => (el.disabled = false));
+      const out = await api("POST", `/api/agents/${app.pr.agent}/pr/send`, { id: app.pr.id, spot: app.pr.spot, title, text }).catch((err) => showErr(err.message, form)).finally(() => (el.disabled = false));
       if (!out) return;
       if (form.isConnected) closeSheet();
       toast(app.pr.pr ? `Added to pull request #${out.number}` : `Opened pull request #${out.number}`);

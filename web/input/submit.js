@@ -47,7 +47,7 @@ document.addEventListener("submit", async (ev) => {
       const go = form.querySelector(".btn.blue");
       go.disabled = true;
       $(".err", form).hidden = true;
-      await fixRead(app.live.id, new FormData(form).getAll("ids")).finally(() => (go.disabled = false));
+      await fixRead(app.live.id, form.dataset.repo, new FormData(form).getAll("ids")).finally(() => (go.disabled = false));
     } else if (kind === "pr-go") {
       await api("POST", `/api/agents/${app.fix.agent}/pr/fix`, { id: app.fix.id });
       shut();
@@ -55,7 +55,7 @@ document.addEventListener("submit", async (ev) => {
       const go = form.querySelector(".btn.blue");
       go.disabled = true;
       $(".err", form).hidden = true;
-      await api("POST", `/api/agents/${app.pr.agent}/pr/take`, { id: app.pr.id }).finally(() => (go.disabled = false));
+      await api("POST", `/api/agents/${app.pr.agent}/pr/take`, { id: app.pr.id, spot: app.pr.spot }).finally(() => (go.disabled = false));
       shut();
     } else if (kind === "issue") {
       const go = form.querySelector(".btn.blue");
@@ -96,10 +96,20 @@ document.addEventListener("submit", async (ev) => {
       location.hash = "#/agents";
       render();
     } else if (kind === "agent") {
-      const a = await api("POST", "/api/agents", data);
+      const go = form.querySelector(".btn.blue");
+      go.disabled = true;
+      const a = await api("POST", "/api/agents", { ...data, more: data.more.split("\n") }).finally(() => (go.disabled = false));
       await refresh();
       shut();
       location.hash = `#/agent/${a.id}`;
+    } else if (kind === "folder") {
+      const go = form.querySelector(".btn.blue");
+      go.disabled = true;
+      $(".err", form).hidden = true;
+      await api("POST", `/api/agents/${data.id}/folders`, { folder: data.folder }).finally(() => (go.disabled = false));
+      await refresh();
+      shut();
+      render();
     } else if (kind === "router") {
       Object.assign(app.settings, await api("PATCH", "/api/settings", { router: data.keyId ? { keyId: data.keyId, model: data.model || data.typed } : null }));
       toast(data.keyId ? `The router now uses ${data.model || data.typed}` : "The router is back to automatic");
@@ -223,9 +233,10 @@ document.addEventListener("submit", async (ev) => {
       if (app.tray.some((t) => t.kind === "file" && !t.id)) return toast("Wait for the files to finish adding.");
       const text = [data.text.trim(), ...app.tray.filter((t) => t.kind === "paste").map((t) => t.text)].filter(Boolean).join("\n\n");
       const files = app.tray.filter((t) => t.id).map((t) => t.id);
-      const until = kind === "say" && data.command && { command: data.command, tries: data.tries };
+      const until = kind === "say" && data.command && { command: data.command, tries: data.tries, spot: data.repo };
       back = { text: data.text, tray: app.tray, until };
-      if (until) app.live.command = data.command.trim();
+      if (until && data.repo) app.live.commands[data.repo] = data.command.trim();
+      else if (until) app.live.command = data.command.trim();
       if (until) untilRow(false);
       form.querySelector("textarea").value = "";
       fit(form.querySelector("textarea"));

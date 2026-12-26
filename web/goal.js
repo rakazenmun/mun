@@ -9,7 +9,7 @@ export const checkOn = (g) => g?.state === "check";
 // form
 export const goalButton = `<button type="button" class="clip until-open" data-act="until" title="Work until a test passes" aria-label="Work until a test passes" aria-expanded="false" aria-controls="until">${icon}</button>`;
 
-export const goalLine = ({ command = "", tries = 5 } = {}, need) => `<div class="until-line"><span>Work until</span><input name="command" class="mono" aria-label="Test command" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="1000" placeholder="npm test" value="${esc(command)}" ${need ? "required" : ""}><span>passes, up to</span><input name="tries" type="number" aria-label="Tries" min="1" max="30" value="${esc(tries)}" ${need ? "required" : ""}><span>tries</span></div>`;
+export const goalLine = ({ command = "", tries = 5, repo, repos = [] } = {}, need) => `<div class="until-line"><span>Work until</span><input name="command" class="mono" aria-label="Test command" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="1000" placeholder="npm test" value="${esc(command)}" ${need ? "required" : ""}>${repos.length ? `<span>in</span><select name="repo" aria-label="Folder for the test">${repos.map((n) => `<option ${n === repo ? "selected" : ""}>${n}</option>`).join("")}</select>` : ""}<span>passes, up to</span><input name="tries" type="number" aria-label="Tries" min="1" max="30" value="${esc(tries)}" ${need ? "required" : ""}><span>tries</span></div>`;
 
 // feed
 const how = { running: "running", waiting: "waiting on you", stopped: "stopped" };
@@ -45,7 +45,7 @@ export function goalBox(g, span) {
     stop: g.ok ? esc(g.why) : `Hasn't passed · ${esc(g.why)}`,
   }[g.state];
   const by = g.checker && (g.state === "check" || g.round) ? `<div class="mono goal-cmd" title="${esc(g.checker)}">${esc(g.checker)}</div>` : "";
-  return `${g.command ? `<div class="mono goal-cmd" title="${esc(g.command)}">${esc(g.command)}</div>` : ""}${by}<div class="goal-state ${g.state}">${line}</div>${["hold", "stop"].includes(g.state) ? `<button class="btn small" data-act="goal-again" data-id="${g.agentId}">Keep Going</button>` : ""}`;
+  return `${g.command ? `<div class="mono goal-cmd" title="${esc(g.command)}">${esc(g.command)}</div>${g.repo ? `<div class="muted">in ${g.repo}</div>` : ""}` : ""}${by}<div class="goal-state ${g.state}">${line}</div>${["hold", "stop"].includes(g.state) ? `<button class="btn small" data-act="goal-again" data-id="${g.agentId}">Keep Going</button>` : ""}`;
 }
 
 export const goalNote = (command) => `<div class="goal-note">Until <span class="mono">${esc(command)}</span> passes</div>`;
