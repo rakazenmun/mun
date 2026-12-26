@@ -58,6 +58,16 @@ test("an issue link works on its own branch from anywhere in the clone", async (
   assert.equal(records(again).at(-1).git.branch, "mun/issue-7-try-2");
 });
 
+test("undo takes the work off the issue's branch too", async () => {
+  const dir = repo("me/back", "Back");
+  queue(write("a.txt", "wrong\n"), say("Changed."));
+  assert.equal((await mun(["run", "me/back#7"], { cwd: dir, env }).done).code, 0);
+  assert.equal(sh(dir, "show", "mun/issue-7:a.txt"), "wrong");
+  const back = await mun(["undo"], { cwd: dir, env }).done;
+  assert.equal(back.out, "Put back 1 file.\n  a.txt\n", back.err);
+  assert.equal(sh(dir, "show", "mun/issue-7:a.txt"), "one");
+});
+
 test("an issue mun can't start says why and leaves nothing behind", async () => {
   const dir = repo("me/old", "Old");
   const ahead = folder(top, "ahead");

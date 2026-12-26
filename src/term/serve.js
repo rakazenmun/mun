@@ -4,6 +4,7 @@ import path from "node:path";
 import * as store from "../store.js";
 import * as agents from "../agent.js";
 import * as broker from "../broker.js";
+import * as git from "../git.js";
 import * as goal from "../goal.js";
 import * as guide from "../guide.js";
 import * as issue from "../issue.js";
@@ -347,13 +348,20 @@ export async function serve(res, b) {
 }
 
 // undo
-export function undoLast(folder) {
+export async function undoLast(folder) {
   const a = lately(spot(folder));
   if (!a) throw new Error("mun hasn't run a job in this folder yet.");
   if (active(a.project)) throw new Error(`${a.name} is still working. Wait until it's done, or stop it first.`);
   const all = crew(a).flatMap((r) => undo.list(r.data.id).filter((c) => c.at >= a.term.at && !c.undone).slice(0, 1).map((c) => [r.data.id, c.id]));
   if (!all.length) throw new Error("There's nothing to undo from the last job here.");
   const files = all.flatMap(([id]) => undo.since(id, a.term.at).map((f) => f.path));
-  const skipped = all.flatMap(([id, change]) => undo.undo(id, change, true).skipped);
-  return { files: files.filter((f) => !skipped.includes(f)), skipped };
+  try {
+    const skipped = all.flatMap(([id, change]) => undo.undo(id, change, true).skipped);
+    return { files: files.filter((f) => !skipped.includes(f)), skipped };
+  } finally {
+    for (const [id] of all) {
+      const { data } = agents.get(id);
+      if (data.git && (await git.commit(data, "undo").catch(() => false))) send({ op: "git", agentId: id });
+    }
+  }
 }
