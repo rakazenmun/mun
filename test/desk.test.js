@@ -111,7 +111,7 @@ test("Windows and Linux restart into an update only when you say so, and being o
 test("a notification says who needs you and opens the right place", () => {
   const seen = [];
   let focused = false;
-  alerts({ focused: () => focused, open: (h) => seen.push(h) });
+  alerts({ focused: () => focused, up: () => true, open: (h) => seen.push(h) });
   const other = store.addProject("Other").id;
   store.setSettings({ project: "main" });
   const last = () => [el.shown.at(-1).title, el.shown.at(-1).body];

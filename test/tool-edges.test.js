@@ -10,6 +10,7 @@ import { promisify } from "node:util";
 const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-edges-")));
 process.env.MUN_HOME = path.join(top, ".mun");
 process.env.EDGE_SECRET = "from-your-shell";
+process.env.MUN_WALLS = "off";
 const { asks, endLeft, pack, results, runTool, sweep, tree } = await import("../src/tools.js");
 const folder = path.join(top, "work");
 fs.mkdirSync(path.join(folder, "sub"), { recursive: true });

@@ -20,8 +20,8 @@ const shown = (r) => {
 test("the terminal says what an ask can reach before you answer", () => {
   const plain = "It runs with your access, so it can reach outside the folder.";
   assert.equal(shown({}), `? Ada wants to run a command\n  | ls\n  ${plain}`);
-  assert.equal(shown({ act: "early" }), "? Ada wants to run a command on this computer\n  | ls\n  Its box is still setting up, so this runs on this computer, not in the box.");
-  assert.match(shown({ again: true }), /You always allow this, but what it runs in package\.json changed since then\./);
+  assert.equal(shown({ act: "box not ready" }), `? Ada wants to run a command on this computer\n  | ls\n  Its box is still setting up, so this runs on this computer, not in the box.\n  ${plain}`);
+  assert.match(shown({ again: true }), /You always allow this, but what it runs in package\.json changed since then, so mun asks again\./);
   assert.equal(shown({ test: true, detail: "npm test" }), "? Ada has a copy ready to test\n  | ls\n  This runs the code it just wrote.\n  npm test");
   assert.equal(shown({ kind: "text", target: "run_command", detail: "rm -rf x" }), "? Ada wrote a run_command call in its text\n  | rm -rf x\n  Local models can copy a tool call from a page or file they read. Check that you expected this one.");
   assert.match(shown({ kind: "path", target: "/x/.git/config", git: true }), /git's own files\n {2}\| \/x\/\.git\/config\n {2}Git can run code from these files/);
