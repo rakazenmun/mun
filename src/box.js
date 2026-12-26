@@ -9,6 +9,7 @@ import { send } from "./bus.js";
 import { keeper } from "./output.js";
 import { log } from "./log.js";
 import { inBox } from "./caches.js";
+import { roots } from "./roots.js";
 
 const LIMIT = 60000;
 const lima = path.join(store.home, "lima");
@@ -301,9 +302,14 @@ const locked = new Map();
 const ran = new Set();
 const spot = (p) => fs.lstatSync(p, { throwIfNoEntry: false });
 
-function locks(folder) {
+const main = (agent) => roots(agent)[0].folder;
+const extras = (agent) => roots(agent).slice(1);
+const side = (name) => `/repos/${name}`;
+export const spotIn = (agent) => (agent.extra ? side(agent.extra) : "/work");
+
+function locks(folder, at = "/work") {
   const dot = path.join(folder, ".git");
-  const mount = (p, ro) => ["-v", `${inside(dot)}${p}:/work/.git${p}${ro}`];
+  const mount = (p, ro) => ["-v", `${inside(dot)}${p}:${at}/.git${p}${ro}`];
   if (spot(dot)?.isFile()) return mount("", ":ro");
   if (!spot(dot)?.isDirectory() || !spot(path.join(dot, "config"))?.isFile()) return [];
   const hooks = path.join(dot, "hooks");
@@ -316,13 +322,13 @@ function setup(folder) {
   return s ? `${s.ino} ${s.mtimeMs}` : "";
 }
 
-function name(agent, git = locked.get(agent.id)?.git ?? !!locks(agent.folder).length) {
-  const tag = crypto.createHash("sha1").update(`${agent.folder}|${mem()}|${online() ? "net" : "off"}|${agent.screen ? desk() + startDesk : image()}|${git ? "git" : "none"}${rootless ? "|rootless" : ""}${selinux ? "|selinux" : ""}`).digest("hex").slice(0, 6);
+function name(agent, git = locked.get(agent.id)?.git ?? !!locks(main(agent)).length) {
+  const tag = crypto.createHash("sha1").update(`${main(agent)}${extras(agent).map((r) => `|${r.name}=${r.folder}`).join("")}|${mem()}|${online() ? "net" : "off"}|${agent.screen ? desk() + startDesk : image()}|${git ? "git" : "none"}${rootless ? "|rootless" : ""}${selinux ? "|selinux" : ""}`).digest("hex").slice(0, 6);
   return `mun-${agent.id}-${tag}`;
 }
 
 function base(agent) {
-  const args = ["--memory", `${mem()}m`, "-v", `${inside(agent.folder)}:/work`, ...(locked.get(agent.id).git ? locks(agent.folder) : []), "-w", "/work", "-e", "HOME=/work", "--label", `mun.agent=${agent.id}`, ...(online() ? [] : ["--network", "none"])];
+  const args = ["--memory", `${mem()}m`, "-v", `${inside(main(agent))}:/work`, ...(locked.get(agent.id).git ? locks(main(agent)) : []), ...extras(agent).flatMap((r) => ["-v", `${inside(r.folder)}:${side(r.name)}`, ...locks(r.folder, side(r.name))]), "-w", "/work", "-e", "HOME=/work", "--label", `mun.agent=${agent.id}`, ...(online() ? [] : ["--network", "none"])];
   if (linux && docker() && !rootless) args.push("--user", `${process.getuid()}:${process.getgid()}`);
   if (linux && podman() && process.getuid() !== 0) args.push("--userns=keep-id");
   if (selinux) args.push("--security-opt", "label=disable");
@@ -346,12 +352,12 @@ async function rows(agent) {
 }
 
 async function start(agent) {
-  if (process.platform === "darwin" && !process.env.MUN_BOX_ENGINE && !agent.folder.startsWith(os.homedir())) throw new Error("On a Mac, boxes can only use folders inside your home folder.");
+  if (process.platform === "darwin" && !process.env.MUN_BOX_ENGINE && !roots(agent).every((r) => r.folder.startsWith(os.homedir()))) throw new Error("On a Mac, boxes can only use folders inside your home folder.");
   await ready();
   const all = await rows(agent);
   const old = locked.get(agent.id);
-  const git = !!locks(agent.folder).length && !all.some((r) => r[0] === name(agent, false));
-  locked.set(agent.id, { git, setup: git && setup(agent.folder) });
+  const git = !!locks(main(agent)).length && !all.some((r) => r[0] === name(agent, false));
+  locked.set(agent.id, { git, setup: git && setup(main(agent)) });
   const want = name(agent);
   for (const [n] of all) if (n !== want) await sh(["rm", "-f", n]);
   const mine = all.find((r) => r[0] === want);
@@ -393,7 +399,7 @@ export async function run(agent, command, { signal, timeout = 120000 } = {}) {
   mark(n, 1);
   let res;
   try {
-    res = await sh(["exec", "-w", "/work", ...Object.entries(inBox(agent.folder)).flatMap(([k, v]) => ["-e", `${k}=${v}`]), n, "sh", "-c", command], { signal, timeout, on: () => again.set(n, sh(["restart", "-t", "0", n], { quiet: true })) });
+    res = await sh(["exec", "-w", spotIn(agent), ...Object.entries(inBox(agent.folder)).flatMap(([k, v]) => ["-e", `${k}=${v}`]), n, "sh", "-c", command], { signal, timeout, on: () => again.set(n, sh(["restart", "-t", "0", n], { quiet: true })) });
   } finally {
     mark(n, -1);
   }

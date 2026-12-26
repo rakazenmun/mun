@@ -19,6 +19,7 @@ process.env.MUN_BOX_ENGINE = docker;
 
 const store = await import("../src/store.js");
 const box = await import("../src/box.js");
+const { inRepo } = await import("../src/roots.js");
 const skip = process.platform !== "linux";
 
 test.before(() => store.setSettings({ boxes: true }));
@@ -36,6 +37,22 @@ test("a box engine that can't start says what to do", { skip }, async () => {
     await assert.rejects(box.ready(), want);
   }
   fs.rmSync(say);
+});
+
+test("more folders are mounted by name with their own git files locked", { skip }, async () => {
+  const [folder, server] = ["shop", "server"].map((n) => path.join(home, "more", n));
+  for (const dir of [folder, server]) {
+    fs.mkdirSync(path.join(dir, ".git", "hooks"), { recursive: true });
+    fs.writeFileSync(path.join(dir, ".git", "config"), "");
+  }
+  const eve = { id: "a2", name: "Eve", folder, more: [{ name: "server", folder: server }] };
+  await box.run(inRepo(eve, "server"), "npm test");
+  await box.run(inRepo(eve, "shop"), "npm test");
+  const lines = fs.readFileSync(ran, "utf8").split("\n");
+  const made = lines.filter((l) => l.startsWith("run -d")).at(-1);
+  for (const m of [`${folder}:/work `, `${server}:/repos/server `, `${folder}/.git/config:/work/.git/config:ro`, `${server}/.git/config:/repos/server/.git/config:ro`, `${server}/.git/hooks:/repos/server/.git/hooks:ro`]) assert.ok(made.includes(m), m);
+  assert.deepEqual(lines.filter((l) => l.startsWith("exec")).slice(-2).map((l) => l.match(/-w (\S+)/)[1]), ["/repos/server", "/work"]);
+  assert.equal(new Set(lines.filter((l) => l.startsWith("exec")).slice(-2).map((l) => l.match(/mun-a2-\w+/)[0])).size, 1);
 });
 
 test("a rootless docker box runs as its own root, which is you", { skip }, async () => {

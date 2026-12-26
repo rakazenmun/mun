@@ -13,7 +13,7 @@ const gone = (signal) => new Promise((done) => (signal.aborted ? done() : signal
 
 async function inBox(agent, command, signal, go) {
   const opts = { signal, timeout: LONGEST };
-  const made = await box.run(agent, `rm -rf ${SPOT} && cp -a /work ${SPOT}`, opts);
+  const made = await box.run(agent, `rm -rf ${SPOT} && cp -a ${box.spotIn(agent)} ${SPOT}`, opts);
   if (signal.aborted) return "stopped\n";
   if (!made.startsWith("exit code 0\n")) throw new Error(`mun couldn't copy the files inside the box. ${made}`);
   go();
