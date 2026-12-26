@@ -38,6 +38,11 @@ async function until(check, ms = 20000) {
   throw new Error("timed out");
 }
 
+async function visit(a) {
+  await page.evaluate((id) => (location.hash = `#/agent/${id}`), a.id);
+  await page.reload();
+}
+
 test.before(async () => {
   gh = await fakeGithub();
   gh.add("me/shop", { private: false });
@@ -155,7 +160,7 @@ test("a setup that fails says why and can run again", async () => {
   git(repo, "commit", "-qm", "first");
   const keyId = (await api("GET", "/api/state")).keys.find((k) => k.label === "mine").id;
   const a = await api("POST", "/api/agents", { keyId, name: "Bob", model: "claude-test", repo, ready: [{ folder: repo, setup: "node setup.js" }] });
-  await page.evaluate((id) => (location.hash = `#/agent/${id}`), a.id);
+  await visit(a);
   await page.locator(".git-setup").getByText("failed").waitFor();
   await page.getByText("The setup command failed, so Bob's folder may be missing something").waitFor();
   await page.locator(".ev-tool", { hasText: "node setup.js" }).locator("summary").click();
@@ -178,7 +183,7 @@ test("what the wall stops shows on the page, and runs without it on a press", as
   t.after(() => fs.rmSync(out, { recursive: true, force: true }));
   const repo = path.join(path.dirname(work), "broken");
   const a = await api("POST", "/api/agents", { keyId: keys.find((k) => k.label === "mine").id, name: "Cat", model: "claude-test", repo, ready: [{ folder: repo, setup: `echo x > ${path.join(out, "made")}` }] });
-  await page.evaluate((id) => (location.hash = `#/agent/${id}`), a.id);
+  await visit(a);
   const box = page.locator(".git-setup");
   await box.getByText("mun's wall stopped this command from changing").waitFor();
   await snap("ready-9-wall");
