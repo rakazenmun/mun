@@ -7,7 +7,7 @@ export const MANY = 20000;
 const SMALL = 200000;
 const own = new Set([".git", "node_modules"]);
 const junk = new Set([".npm", "npm-cache", ".cache", ".local", "__pycache__", ".DS_Store", ".bash_history", ".python_history", ".node_repl_history"]);
-const kits = ["go/pkg/mod", "go/pkg/sumdb", ".cargo/registry", ".cargo/git", ".rustup", ".gradle/caches", ".gradle/wrapper", ".m2/repository", ".nuget/packages", ".pub-cache"];
+const kits = ["go/pkg/mod", "go/pkg/sumdb", ".cargo/registry", ".cargo/git", ".rustup", ".gradle/caches", ".gradle/wrapper", ".m2/repository", ".nuget/packages", ".pub-cache", "Library/Caches", "Library/Application Support/go"];
 export const ignores = [...junk, ...kits.map((k) => `/${k}/`)];
 export const junkIn = (p) => {
   const at = p.replaceAll("\\", "/");

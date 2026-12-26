@@ -131,7 +131,8 @@ test("npm's logs stay off the branch, and files the project tracks don't", async
   const [ask] = await until(async () => ((r) => r.length && r)((await api("GET", "/api/state")).requests));
   await api("POST", `/api/requests/${ask.id}`, { choice: "once" });
   await until(async () => !mock.queue.by.Logs.length && (await api("GET", `/api/agents/${id}`)).agent.status === "idle", 20000);
-  assert.ok(fs.existsSync(path.join(data.folder, ".npm", "_logs")));
+  assert.deepEqual([".npm", "npm-cache"].filter((n) => fs.existsSync(path.join(data.folder, n))), []);
+  put(data.folder, ".npm/_logs/1.log", "x");
   put(data.folder, "a.tmp", "x");
   assert.deepEqual(files(), [".cache/kept.json", "mine", "new.js", "package.json"]);
   assert.deepEqual((await api("GET", `/api/agents/${id}/git`)).commits.map((c) => c.text), ["write new.js", "write .cache/kept.json"].map((t) => t.replaceAll("/", path.sep)));

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import * as box from "./box.js";
-import { run, paths } from "./tools.js";
+import { run } from "./tools.js";
 import { copy, clear } from "./copies.js";
 import { fork, index } from "./git.js";
 
@@ -30,7 +30,7 @@ async function onHost(agent, command, signal, go, to) {
     else if (git && agent.git && (await fork(agent.folder, to, agent))) await index(to);
     if (signal.aborted) return "stopped\n";
     go();
-    return await run(command, to, signal, agent.full, "", LONGEST, paths.get(agent.id));
+    return await run(command, to, signal, agent.full, "", LONGEST, agent.id);
   } finally {
     await clear(path.dirname(to));
   }

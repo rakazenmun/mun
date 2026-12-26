@@ -6,6 +6,7 @@ import { send } from "../bus.js";
 import { endLeft } from "../tools.js";
 import * as box from "../box.js";
 import * as git from "../git.js";
+import { clear as sweep } from "../copies.js";
 import { shut as closePage } from "../page/view.js";
 import { sendAll, summary, runners, pid, members, wake, saveHistory, log, saveInbox, setStatus, spenders } from "./runners.js";
 import { unblock, blank, add, land } from "./spend.js";
@@ -83,7 +84,7 @@ export function edit(id, patch) {
 }
 
 export function wipe(r) {
-  fs.rm(r.dir, { recursive: true, force: true, maxRetries: 5 }, () => {});
+  sweep(r.dir);
 }
 
 function passOn(r) {
