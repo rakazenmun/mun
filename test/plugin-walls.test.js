@@ -97,6 +97,7 @@ test("without internet in its list it stays offline", walled, async () => {
 
 test("with files in its list it opens yours, and still can't go online", async () => {
   await add("filer", ["files"]);
+  if (wall.rooms()) assert.deepEqual([row("filer").log, row("filer").access.some((x) => x.free)], [[], false]);
   assert.equal(await ask("filer", "read", { path: secret }), "SECRET-TEXT");
   assert.equal(await ask("filer", "write", { path: path.join(top, "made.txt"), text: "x" }), "written");
   assert.equal(fs.readFileSync(path.join(top, "made.txt"), "utf8"), "x");

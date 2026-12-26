@@ -30,13 +30,14 @@ function profile(p) {
   add("(allow ipc-posix-shm ipc-posix-sem)", "(allow iokit-get-properties)", '(allow iokit-open (iokit-registry-entry-class "IOSurfaceRootUserClient") (iokit-registry-entry-class "RootDomainUserClient") (iokit-user-client-class "IOSurfaceSendRight"))');
   add("(allow sysctl-read)", '(allow sysctl-write (sysctl-name "kern.tcsm_enable"))', "(allow system-socket (require-all (socket-domain AF_SYSTEM) (socket-protocol 2)))");
 
-  add("(allow file-read* file-test-existence)", `(deny file-read* ${[...p.homes, "/Volumes", "/private/var/folders"].map(sub).join(" ")})`);
+  add("(allow file-read* file-test-existence)");
+  if (!p.all) add(`(deny file-read* ${[...p.homes, "/Volumes", "/private/var/folders"].map(sub).join(" ")})`);
   add('(allow file-read* (regex #"^/private/var/folders/[^/]+/[^/]+/T/xcrun_db$"))');
   add('(allow file-write-data file-ioctl (literal "/dev/null") (literal "/dev/zero") (literal "/dev/random") (literal "/dev/urandom") (literal "/dev/dtracehelper"))', '(allow file-write* (literal "/dev/null") (regex #"^/dev/fd/"))');
   add("(allow pseudo-tty)", '(allow file-read* file-write* file-ioctl (literal "/dev/ptmx"))', '(deny file-read* file-write* file-ioctl (regex #"^/dev/ttys"))', '(allow file-read* file-write* file-ioctl (require-all (regex #"^/dev/ttys[0-9]+") (extension "com.apple.sandbox.pty")))');
   add(`(allow file-write* ${sub("/private/tmp")} ${sub("/private/var/tmp")})`, '(deny file-read* file-write* (regex #"^/private/(var/)?tmp/(tmux-|com\\.apple\\.|ssh-)"))');
 
-  if (p.all) add("(allow file-read* file-write* file-ioctl)");
+  if (p.all) add(`(allow file-read* file-write* file-ioctl ${sub("/")})`);
   else add(`(allow file-read-metadata ${[...new Set([...p.read, ...p.write].flatMap((d) => ups(d, "/")))].map(lit).join(" ")})`);
 
   const all = p.all ? [] : [...p.read.map((d) => [d, "read"]), ...p.write.map((d) => [d, "write"]), ...p.lock.map((d) => [d, "lock"]), ...p.deny.map((d) => [d, "no"])].sort((a, b) => a[0].length - b[0].length);

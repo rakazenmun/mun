@@ -184,11 +184,13 @@ test("a plugin's row says what it tried, and Allow gives it that", async () => {
   const row = page.locator("#plugins .row", { hasText: "Nosy" });
   await row.locator(".wants").waitFor().catch(async () => assert.fail(JSON.stringify((await api("GET", "/api/plugins")).plugins.find((p) => p.id === "nosy"))));
   assert.match(await row.textContent(), /It tried to open files outside its own folder, which it doesn't list\. AllowIt isn't allowed to open files outside its own folder: .*taxes\.txt/);
+  if (held()) assert.ok(!(await api("GET", "/api/plugins")).plugins.find((p) => p.id === "nosy").access.some((x) => x.free), "the wall holds it");
   await row.scrollIntoViewIfNeeded();
   await both("access-plugin");
   await row.getByRole("button", { name: "Allow Nosy to open files outside its own folder" }).click();
   await row.locator(".access", { hasText: "because you allowed it" }).waitFor();
   assert.equal(await row.locator(".wants, .danger").count(), 0);
+  if (held()) assert.ok(!(await api("GET", "/api/plugins")).plugins.find((p) => p.id === "nosy").access.some((x) => x.free), "the wall holds it");
   assert.deepEqual((await api("GET", "/api/plugins")).plugins.find((p) => p.id === "nosy").log.map((l) => l.text), ["from outside"]);
 });
 
