@@ -37,6 +37,8 @@ import { calm } from "../side.js";
 import { refresh } from "../live.js";
 import { sample } from "../sound.js";
 import { flipPage } from "../page.js";
+import { closeAway, showAll } from "../away.js";
+import { open } from "../notify.js";
 
 document.addEventListener("click", async (ev) => {
   if (sheet.dataset.pal) {
@@ -244,6 +246,9 @@ document.addEventListener("click", async (ev) => {
       toast("Copied the box log");
     }
     else if (act === "calm") await calm();
+    else if (act === "catchup-go") await open(el.dataset.to, el.dataset.project);
+    else if (act === "catchup-close") await closeAway();
+    else if (act === "catchup-all") showAll();
     else if (act === "review") showRequest();
     else if (["stop", "pause", "resume"].includes(act)) await api("POST", `/api/agents/${id}/${act}`);
     else if (act === "export") {

@@ -6,10 +6,12 @@ import { shown, screenState, paintScreen } from "../screen.js";
 import { offersHere, chatHtml } from "./chat.js";
 import { raceWaits } from "./race.js";
 import { limitsHtml } from "../plans.js";
+import { paintAway, read, told } from "../away.js";
 
 export function dashPage() {
   return `<div class="page">
     <div class="head"><div><h1>Dashboard</h1><div class="sub">Everything in ${esc(projectName())}, and what needs you.</div></div></div>
+    <div id="dash-catchup"></div>
     <div id="dash-needs"></div>
     <div class="stats" id="dash-stats"></div>
     <div id="dash-limits"></div>
@@ -25,7 +27,7 @@ export function unanswered() {
   const out = [];
   for (const m of here("chat").reverse()) {
     if (m.from === "user") told.add(m.to);
-    else if (m.to === "user" && !m.quiet && !(m.from === "mun" ? told.size : told.has(m.from)) && !told.has("everyone")) out.push(m);
+    else if (m.to === "user" && !m.quiet && !(m.from === "mun" ? told.size : told.has(m.from)) && !told.has("everyone") && !read(m)) out.push(m);
   }
   return out.reverse();
 }
@@ -34,18 +36,19 @@ const WROTE = 50;
 
 function needs() {
   const b = app.box;
-  const out = app.requests.map((r) => `<div class="row"><span class="grow"><b>${esc(r.agent)}</b> ${esc(askLine(r))}</span><button class="btn blue small" data-act="review" ${aria(`Review ${r.agent}'s request`)}>Review</button></div>`);
+  const said = told();
+  const out = app.requests.filter((r) => !said.ask(r)).map((r) => `<div class="row"><span class="grow"><b>${esc(r.agent)}</b> ${esc(askLine(r))}</span><button class="btn blue small" data-act="review" ${aria(`Review ${r.agent}'s request`)}>Review</button></div>`);
   for (const a of here("agents")) {
     const go = (text) => out.push(`<a class="row" href="#/agent/${a.id}"><span class="grow"><b>${esc(a.name)}</b> ${esc(text)}</span><span class="chev" aria-hidden="true">›</span></a>`);
-    if (a.status === "error") go(a.last ? `stopped with an error: ${a.last}` : "stopped with an error");
-    if (a.status === "budget") go("is over its budget");
+    if (a.status === "error" && !said.agent(a)) go(a.last ? `stopped with an error: ${a.last}` : "stopped with an error");
+    if (a.status === "budget" && !said.agent(a)) go("is over its budget");
     if (a.held) go("is waiting for you to hand its screen back");
     const s = b.screens?.[a.id];
     if (a.screen && s?.stage === "error") go(`has a screen error: ${s.error}`);
   }
   for (const o of offersHere()) if (o.state === "open") out.push(`<a class="row" href="#/chat"><span class="grow"><b>${esc(agentById(o.agentId).name)}</b> has a rule for you: ${esc(o.text)}</span><span class="chev" aria-hidden="true">›</span></a>`);
-  if (raceWaits()) out.push(`<a class="row" href="#/race"><span class="grow"><b>Race</b> is done. Pick the copy to keep.</span><span class="chev" aria-hidden="true">›</span></a>`);
-  const wrote = unanswered();
+  if (raceWaits() && !said.race) out.push(`<a class="row" href="#/race"><span class="grow"><b>Race</b> is done. Pick the copy to keep.</span><span class="chev" aria-hidden="true">›</span></a>`);
+  const wrote = unanswered().filter((m) => !said.msg(m));
   const older = Math.max(0, wrote.length - WROTE);
   if (older) out.push(`<a class="row" href="#/chat"><span class="grow muted">${older.toLocaleString("en-US")} older message${older === 1 ? "" : "s"}</span><span class="chev" aria-hidden="true">›</span></a>`);
   for (const m of wrote.slice(older)) out.push(`<a class="row" href="#/chat"><span class="grow"><b>${esc(m.from)}</b> wrote to you: ${esc(plain(m.text).slice(0, 140))}</span><span class="chev" aria-hidden="true">›</span></a>`);
@@ -92,6 +95,7 @@ document.addEventListener("visibilitychange", countBoxes);
 
 export function paintDash() {
   if (app.view !== "dashboard") return;
+  paintAway();
   $("#dash-needs", main).innerHTML = needs();
   $("#dash-stats", main).innerHTML = dashStats();
   const list = here("agents");

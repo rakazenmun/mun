@@ -7,6 +7,7 @@ import { offersHere } from "./pages/chat.js";
 import { raceWaits } from "./pages/race.js";
 import { unanswered } from "./pages/dashboard.js";
 import { closePalette } from "./input/palette.js";
+import { awayPill } from "./away.js";
 
 matchMedia("(orientation: portrait)").addEventListener("change", () => document.querySelector(".side nav .on")?.scrollIntoView({ block: "nearest", inline: "center" }));
 
@@ -40,6 +41,7 @@ export function side() {
   count("task-count", open, "open");
   const need = app.requests.length + here("agents").filter((a) => ["error", "budget"].includes(a.status)).length + unanswered().length + (raceWaits() ? 1 : 0) + offersHere().filter((o) => o.state === "open").length;
   count("need-count", hash.startsWith("#/dashboard") ? 0 : need, "waiting on you");
+  awayPill();
   const pillBtn = document.getElementById("req-pill");
   pillBtn.hidden = !app.requests.length;
   pillBtn.textContent = `${app.requests.length} request${app.requests.length === 1 ? "" : "s"} waiting`;

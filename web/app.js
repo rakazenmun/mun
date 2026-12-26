@@ -10,7 +10,8 @@ import { fit } from "./composer.js";
 import { loadPlugins } from "./plug.js";
 import { touch } from "./phone.js";
 import { keepPush } from "./push.js";
-import "./here.js";
+import { here } from "./here.js";
+import { away } from "./away.js";
 import { loads, pile, onEvent } from "./live.js";
 import "./input/click.js";
 import "./input/keyboard.js";
@@ -119,6 +120,7 @@ async function boot() {
   const early = [];
   let hear = (p) => early.push(p);
   const src = await connect((p) => hear(p));
+  if (!app.settings && document.hasFocus()) here();
   const s = await api("GET", "/api/state").catch((err) => {
     line = null;
     src.close();
@@ -132,6 +134,7 @@ async function boot() {
   Object.assign(names, s.names);
   await loadPlugins();
   const was = app.view && look();
+  if (!location.hash && away()) history.replaceState(null, "", "#/dashboard");
   render();
   if (was) putLook(was);
   giveLeft();

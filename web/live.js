@@ -38,6 +38,7 @@ import { paintPlans } from "./plans.js";
 import { notify } from "./notify.js";
 import { look, putLook } from "./kept.js";
 import { pagesSoon } from "./page.js";
+import { onCatchup } from "./away.js";
 
 const LOGS = 3000;
 
@@ -67,6 +68,11 @@ export function onEvent(p) {
     const box = document.getElementById("devices");
     if (box) box.innerHTML = devicesHtml();
     return;
+  }
+  if (p.op === "catchup") {
+    onCatchup(p.catchup);
+    dashSoon();
+    return side();
   }
   if (p.op === "old") return oldNews(p);
   if (p.op === "plugins") {

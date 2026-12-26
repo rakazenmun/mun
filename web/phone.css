@@ -8,8 +8,11 @@ input:not([type="checkbox"], [type="radio"]), select, textarea { font-size: 16px
 .side nav a { flex: none; min-height: 44px; padding: 0 12px; white-space: nowrap; }
 .side nav em:not(:empty) { margin-left: 0; }
 .side .brand, .side .side-label, .side .side-agents, .side .foot { display: none; }
-.req-pill, .sudden { flex: none; margin: 0 8px 0 0; white-space: nowrap; }
+.req-pill, .sudden, .catchup-pill { flex: none; margin: 0 8px 0 0; white-space: nowrap; }
 .req-pill { order: -1; min-height: 44px; }
+.catchup-pill { order: -1; position: sticky; left: 0; z-index: 1; min-height: 44px; align-content: center; }
+.catchup-pill span { display: none; }
+.side:has(.catchup-pill:not([hidden])) { scroll-padding-left: 168px; }
 .sudden { order: -1; align-items: center; padding: 4px 12px; grid-template-columns: auto auto auto; }
 .sudden .link { grid-column: auto; order: -1; min-height: 40px; }
 .sudden .x { min-width: 40px; min-height: 40px; font-size: 20px; }
@@ -70,7 +73,13 @@ summary { min-height: 40px; align-content: center; }
 form.row > .grow { flex: 1 0 100%; }
 form.row .btn { margin-left: 0; }
 .row.check { flex-wrap: nowrap; }
-.needs .row { flex-wrap: nowrap; }
+.needs .row, .row.go { flex-wrap: nowrap; }
+.catchup .group-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0; }
+.catchup .group-head > .muted { grid-row: 2; font-size: calc(12px * var(--text)); }
+.catchup .x { flex: none; min-width: 44px; min-height: 44px; margin: -10px -12px -10px auto; }
+.row.go > .chev { display: none; }
+.row.go > .muted { font-size: calc(12px * var(--text)); }
+.row.go .link { padding: 4px 0; margin: 0; }
 .row select, .row input[name="typed"], .row input[type="url"] { flex: 1 1 160px; min-height: 40px; max-width: 100%; }
 .row.model input.tag { width: 100%; min-height: 40px; margin: 3px 0 0; padding: 4px 8px; border-color: var(--line); }
 input.num { width: 84px; min-height: 40px; margin: 0; }
