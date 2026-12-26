@@ -23,6 +23,8 @@ async function api(method, url, data) {
   return { status: res.status, body: await res.json() };
 }
 
+const signed = async () => ({ cookie: (await fetch(`${base}/?k=${token}`)).headers.get("set-cookie").split(";")[0] });
+
 async function until(check, ms = 8000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
@@ -102,7 +104,7 @@ test("a plugin shows its access before install and turns on after", async () => 
 });
 
 test("a plugin serves its own files and routes", async () => {
-  const cookie = { cookie: `mun=${token}` };
+  const cookie = await signed();
   assert.equal((await fetch(`${base}/plugins/kit/web.js`)).status, 401);
   assert.equal((await fetch(`${base}/plugins/kit/web.js`, { headers: cookie })).status, 200);
   assert.equal((await fetch(`${base}/plugins/kit/%2e%2e%2fplugins.json`, { headers: cookie })).status, 404);
@@ -173,7 +175,7 @@ test("turning a plugin off takes its tools and providers away", async () => {
   assert.equal(state.plugins.find((x) => x.id === "kit").on, false);
   assert.deepEqual(state.plugins.find((x) => x.id === "kit").tools, []);
   assert.ok(!state.providers.includes("kitai"));
-  assert.equal((await fetch(`${base}/plugins/kit/web.js`, { headers: { cookie: `mun=${token}` } })).status, 404);
+  assert.equal((await fetch(`${base}/plugins/kit/web.js`, { headers: await signed() })).status, 404);
   await api("PATCH", "/api/plugins/kit", { on: true });
   assert.deepEqual((await api("GET", "/api/plugins")).body.plugins.find((x) => x.id === "kit").tools, ["kit_echo"]);
 });
@@ -274,7 +276,7 @@ test("the example plugins install and work", async () => {
   }
   const list = (await api("GET", "/api/plugins")).body.plugins;
   assert.deepEqual(list.find((p) => p.id === "midnight").themes, [{ id: "midnight", name: "Midnight", css: "midnight.css" }]);
-  assert.equal((await fetch(`${base}/plugins/midnight/midnight.css`, { headers: { cookie: `mun=${token}` } })).status, 200);
+  assert.equal((await fetch(`${base}/plugins/midnight/midnight.css`, { headers: await signed() })).status, 200);
 
   const key = (await api("POST", "/api/keys", { provider: "anthropic", label: "k2", secret: "sk-ant-example-key" })).body;
   const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Tick", model: "claude-sonnet-5-5" })).body;
@@ -298,7 +300,7 @@ test("theme studio comes installed, keeps themes and stays gone once removed", a
   const ts = (await api("GET", "/api/plugins")).body.plugins.find((p) => p.id === "theme-studio");
   assert.equal(ts.on, true);
   assert.deepEqual(ts.access.map((a) => a.id), ["ui", "theme"]);
-  for (const f of ["web.js", "presets.js", "style.css"]) assert.equal((await fetch(`${base}/plugins/theme-studio/${f}`, { headers: { cookie: `mun=${token}` } })).status, 200, f);
+  for (const f of ["web.js", "presets.js", "style.css"]) assert.equal((await fetch(`${base}/plugins/theme-studio/${f}`, { headers: await signed() })).status, 200, f);
 
   assert.deepEqual((await api("GET", "/api/p/theme-studio/state")).body, { themes: [], active: null });
   const t = { name: "Mine", scheme: "dark", vars: { "--bg": "#000000", "--round": "2" }, css: ".side { border: 0; }" };

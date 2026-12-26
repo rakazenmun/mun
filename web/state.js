@@ -1,4 +1,7 @@
 export const token = document.querySelector('meta[name="mun-token"]').content;
+try {
+  if (!window.mun) localStorage.setItem("mun-key", token);
+} catch {}
 
 // drawing a chat of 2000 messages took over a second
 export const PAGE = 300;

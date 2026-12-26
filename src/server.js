@@ -103,6 +103,7 @@ const BEHIND = 2e7;
 
 export function start({ port = 4747, quiet = false } = {}) {
   const token = crypto.randomBytes(24).toString("hex");
+  const pass = crypto.createHash("sha256").update(`files ${token}`).digest("hex");
   if (!quiet) opened(`mun ${version} on ${process.platform} ${process.arch}`, !!process.versions.electron);
   store.hide("door", [token]);
   sweep();
@@ -567,7 +568,7 @@ export function start({ port = 4747, quiet = false } = {}) {
       return res.end(reportPage(version));
     }
 
-    const signed = (req.headers.cookie || "").split(/;\s*/).includes(`mun=${token}`);
+    const signed = (req.headers.cookie || "").split(/;\s*/).includes(`mun=${pass}`);
     const pf = url.pathname.match(/^\/plugins\/([\w-]+)\/(.+)$/);
     if (pf && req.method === "GET") {
       if (!signed && req.headers["x-mun-token"] !== token) return json(res, 401, { error: "Reload the page." });
@@ -613,12 +614,12 @@ export function start({ port = 4747, quiet = false } = {}) {
     const head = { "content-type": types[path.extname(full)] || "application/octet-stream", "cache-control": "no-store" };
     if (file === "index.html") {
       const key = url.searchParams.get("k") === token;
-      if (!signed && !key) {
+      if (!key) {
         res.writeHead(401, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-        return res.end(`<!doctype html><meta charset="utf-8"><title>mun</title><body style="font:15px -apple-system,system-ui,sans-serif;max-width:420px;margin:80px auto;text-align:center;color:#333"><h2>Open mun from its own link</h2><p>Use the link mun printed when it started, or open the mun app.</p></body>`);
+        return res.end(`<!doctype html><meta charset="utf-8"><title>mun</title><body style="font:15px -apple-system,system-ui,sans-serif;max-width:420px;margin:80px auto;text-align:center;color:#333"><h2>Open mun from its own link</h2><p>Use the link mun printed when it started, or open the mun app.</p></body><script src="/back.js"></script>`);
       }
-      head["content-security-policy"] = "script-src 'self' 'unsafe-eval'; object-src 'none'; base-uri 'none'";
-      if (key) head["set-cookie"] = `mun=${token}; HttpOnly; SameSite=Strict; Path=/`;
+      head["content-security-policy"] = "script-src 'self' 'unsafe-eval'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+      head["set-cookie"] = `mun=${pass}; HttpOnly; SameSite=Strict; Path=/`;
       data = String(data).replace("__TOKEN__", token);
     }
     res.writeHead(200, head);

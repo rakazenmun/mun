@@ -57,7 +57,7 @@ test("the page only hands out its token with mun's own link", async () => {
   assert.match(cookie, /HttpOnly/);
   assert.match(cookie, /SameSite=Strict/);
   const again = await fetch(base, { headers: { cookie: cookie.split(";")[0] } });
-  assert.equal(again.status, 200);
+  assert.equal(again.status, 401);
   assert.equal((await fetch(`${base}/?k=wrong`)).status, 401);
 });
 
