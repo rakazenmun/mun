@@ -6,7 +6,7 @@ import zlib from "node:zlib";
 import { pipeline } from "node:stream/promises";
 import { spawn, execFileSync } from "node:child_process";
 import { home, load as loadJson, save as saveJson, write } from "./store.js";
-import { same } from "./procs.js";
+import { same, tar } from "./procs.js";
 import { send } from "./bus.js";
 import { log } from "./log.js";
 
@@ -222,7 +222,7 @@ async function download() {
   set({ status: "unpacking" });
   try {
     if (asset.endsWith(".zst") && zlib.createZstdDecompress) await untar(file, next);
-    else execFileSync("tar", ["-xf", file, "-C", next], { stdio: "pipe" });
+    else execFileSync(tar(), ["-xf", file, "-C", next], { stdio: "pipe" });
   } catch (err) {
     forget(file);
     fs.rmSync(next, { recursive: true, force: true });
@@ -239,11 +239,11 @@ async function download() {
 
 // most linux boxes have no zstd program so node unpacks it
 async function untar(file, app) {
-  const tar = spawn("tar", ["-xf", "-", "-C", app], { stdio: ["pipe", "ignore", "pipe"] });
+  const out = spawn(tar(), ["-xf", "-", "-C", app], { stdio: ["pipe", "ignore", "pipe"] });
   let err = "";
-  tar.stderr.on("data", (d) => (err += d));
-  const done = new Promise((ok) => tar.on("close", ok));
-  const cut = await pipeline(fs.createReadStream(file), zlib.createZstdDecompress(), tar.stdin).catch((e) => e);
+  out.stderr.on("data", (d) => (err += d));
+  const done = new Promise((ok) => out.on("close", ok));
+  const cut = await pipeline(fs.createReadStream(file), zlib.createZstdDecompress(), out.stdin).catch((e) => e);
   const code = await done;
   if (code) throw Object.assign(new Error(err || cut?.message), { stderr: err });
   if (cut && !["EPIPE", "ERR_STREAM_PREMATURE_CLOSE"].includes(cut.code)) throw cut;

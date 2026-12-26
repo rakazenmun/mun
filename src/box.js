@@ -4,6 +4,7 @@ import os from "node:os";
 import crypto from "node:crypto";
 import { Duplex } from "node:stream";
 import { spawn, execFile, execFileSync } from "node:child_process";
+import { tar } from "./procs.js";
 import * as store from "./store.js";
 import { send } from "./bus.js";
 import { keeper } from "./output.js";
@@ -197,7 +198,7 @@ async function getLima() {
   const next = lima + ".new";
   fs.rmSync(next, { recursive: true, force: true });
   fs.mkdirSync(next, { recursive: true });
-  execFileSync("tar", ["-xzf", file, "-C", next]);
+  execFileSync(tar(), ["-xzf", file, "-C", next]);
   fs.rmSync(file, { force: true });
   fs.rmSync(lima, { recursive: true, force: true });
   fs.renameSync(next, lima);
