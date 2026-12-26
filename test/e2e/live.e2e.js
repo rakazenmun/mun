@@ -1,4 +1,5 @@
 import test from "node:test";
+import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -328,7 +329,16 @@ test("on a phone the page fills the screen, a finger scrolls it and a tap points
 test("when the browser that runs the page dies, mun stays and opens it again", async () => {
   await page.locator("#page-btn").click();
   await until(async () => (await live()).title === "Shop" && !(await live()).busy, "The page");
-  await app.evaluate(() => process._getActiveHandles().filter((h) => h.spawnfile === process.execPath).forEach((h) => h.kill("SIGKILL")));
+  const pids = await app.evaluate(() => process._getActiveHandles().filter((h) => h.spawnfile === process.execPath).map((h) => h.pid));
+  assert.equal(pids.length, 1);
+  if (process.platform === "darwin") {
+    const icons = [...execFileSync("lsappinfo", ["list"], { encoding: "utf8" }).matchAll(/pid = (\d+) type="(\w+)"/g)].map(([, pid, type]) => [Number(pid), type]);
+    const of = (id) => icons.find(([pid]) => pid === id)?.[1];
+    console.log(`Dock: mun is ${of(app.process().pid)}, the page's browser is ${of(pids[0])}`);
+    assert.equal(of(app.process().pid), "Foreground");
+    assert.notEqual(of(pids[0]), "Foreground", "a second Dock icon");
+  }
+  process.kill(pids[0], "SIGKILL");
   await page.locator(".pv-state", { hasText: "The page crashed." }).waitFor();
   await page.locator('.pv-state [data-pv="again"]').click();
   await shows(10, 10, [102, 51, 153], "The page after the crash");
