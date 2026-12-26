@@ -168,7 +168,8 @@ test("a repo that borrows from outside, links out or holds others asks", async (
   assert.equal(await ok("git log"), false);
   fs.rmSync(path.join(dot, "commondir"));
   if (!win) {
-    fs.symlinkSync(path.join(other, ".git/objects"), path.join(dot, "objects", "ab"));
+    const free = ["ab", "cd", "ef", "12", "34", "56"].find((d) => !fs.existsSync(path.join(dot, "objects", d)));
+    fs.symlinkSync(path.join(other, ".git/objects"), path.join(dot, "objects", free));
     assert.equal(await ok("git log"), false);
   }
   fs.rmSync(dot, { recursive: true });
