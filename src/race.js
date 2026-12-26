@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { spawnSync } from "node:child_process";
 import os from "node:os";
 import * as store from "./store.js";
 import * as agents from "./agent.js";
@@ -438,13 +439,32 @@ export function lines(id, n, i) {
   return comments.shown(l.id, b, `race/${f.path}`, undo.text(...[a, b].map((x) => (plain(x) ? fs.readFileSync(x) : Buffer.alloc(0)))));
 }
 
+// you changed the file too, and git puts both in one when the lines don't touch
+function joined(r, l, file) {
+  const [real, was, mine] = [r.folder, start(r), spot(r, l)].map((d) => path.join(d, file));
+  if (![real, was, mine].every((x) => plain(x) && fs.statSync(x).size < 1e6)) return null;
+  const to = path.join(root, r.id, "joined", file);
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.copyFileSync(real, to);
+  if (spawnSync("git", ["merge-file", "-q", to, was, mine], { cwd: root, windowsHide: true }).status !== 0) return null;
+  fs.chmodSync(to, fs.statSync(mine).mode);
+  return to;
+}
+
 function plan(r, l, got) {
   const todo = [];
   const moved = [];
+  l.joined = [];
   for (const f of got.files) {
     const [real, was, mine] = [r.folder, start(r), spot(r, l)].map((d) => path.join(d, f.path));
     const now = fs.lstatSync(real, { throwIfNoEntry: false });
     if (f.how === "gone" ? !now : same(real, mine) && !((now.mode ^ fs.lstatSync(mine).mode) & 0o111)) continue;
+    if (undo.straight(real) && f.how === "edit" && now && !same(real, was)) {
+      const from = joined(r, l, f.path);
+      if (from) l.joined.push(f.path);
+      from ? todo.push({ path: real, show: f.path, from }) : moved.push(f.path);
+      continue;
+    }
     if (!undo.straight(real) || (f.how === "add" ? now : !same(real, was))) moved.push(f.path);
     else todo.push({ path: real, show: f.path, from: f.how === "gone" ? null : mine });
   }

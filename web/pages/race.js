@@ -95,6 +95,7 @@ export function laneFiles(r, l, i) {
   const all = app.files.get(`${r.id}/${i}/${r.status}/${l.sum}`) || l.files;
   const out = [];
   if (l.left?.some((x) => x.why !== "ignored")) out.push(`Left out: ${l.left.filter((x) => x.why !== "ignored").map((x) => `${odd(x.path)} (${x.why === "link" ? "a link" : "a file that became a folder, or the other way"})`).join(", ")}`);
+  if (r.status === "kept" && l.joined?.length) out.push(`Your own changes stayed in ${l.joined.map((f) => odd(f)).join(", ")}`);
   if (l.ignored) out.push(`Left out: ${many(l.ignored, "new file")} that git ignores`);
   return `<h4 aria-level="3">${n ? many(n, "file") + " changed" : "No files changed"}</h4>${all.map(row).join("")}${n > all.length ? can ? `<button class="link" data-act="race-files" data-lane="${i}">Show All ${n}</button>` : `<div class="muted">and ${n - all.length} more</div>` : ""}${out.map((t) => `<div class="muted">${t}</div>`).join("")}`;
 }

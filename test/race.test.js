@@ -257,6 +257,22 @@ test("a file that changed in the real folder is never overwritten", async () => 
   assert.equal(read(dir, "c.txt"), "me too\n");
 });
 
+test("your own changes stay in a file when the copy changed other lines", async () => {
+  const text = (a, b) => `${a}\n2\n3\n4\n5\n${b}\n`;
+  const dir = folder("joined", { "a.txt": text("one", "six"), "b.txt": "b\n" });
+  mock.queue.by.Ada = [[{ tool: "write_file", input: { path: "a.txt", content: text("ada", "six") } }], say("ok")];
+  mock.queue.by.Bo = [write("b.txt", "bo\n"), say("ok")];
+  const made = await api("POST", "/api/races", { job: "x", ids: [ada.id, bo.id], folder: dir });
+  await over(made.id);
+  await files(made.id, 0, 1);
+  fs.writeFileSync(path.join(dir, "a.txt"), text("one", "me"));
+  const kept = await api("POST", `/api/races/${made.id}/0/keep`);
+  assert.deepEqual([kept.status, kept.lanes[0].joined], ["kept", ["a.txt"]]);
+  assert.equal(read(dir, "a.txt"), text("ada", "me"));
+  await api("POST", `/api/races/${made.id}/undo`);
+  assert.equal(read(dir, "a.txt"), text("one", "me"));
+});
+
 test("a racer can't reach the real folder or another copy, even with full access", async () => {
   const dir = folder("walls", { "a.txt": "a\n" });
   await api("PATCH", `/api/agents/${ada.id}`, { full: true });
