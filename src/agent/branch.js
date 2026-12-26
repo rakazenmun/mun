@@ -54,13 +54,16 @@ export async function useGit(id, repo, { base, issue, branch, later } = {}) {
   if (r.data.git) throw new Error(`${r.data.name} already works on ${r.data.git.branch}.`);
   const at = wanted(await git.find(repo));
   const twin = r.data.more?.find((m) => m.git?.repo === at);
+  // its work is on the branch it had there
+  const same = twin && (!branch?.trim() || branch.trim() === twin.git.branch) && twin.git;
+  if (twin && !same) await git.named(branch);
   if (twin) dropFolder(id, twin.name);
   if (r.data.more) clash(r.data, at, true);
   stop(id);
-  const g = await git.setup(r.data, repo, base, branch);
-  const place = { folder: g.dir, git: { repo: g.repo, base: g.base, branch: g.branch, ...(issue && { issue }) } };
+  const g = await git.setup(r.data, repo, base || twin?.git.base, same ? "" : branch, same?.branch);
+  const place = { folder: g.dir, git: { ...(same?.branch === g.branch && same), repo: g.repo, base: g.base, branch: g.branch, ...(issue && { issue }) } };
   store.updateAgent(id, place);
-  oldBranch(r, g);
+  if (!same) oldBranch(r, g);
   await fill(r, place, later);
   sendAll();
   return summary(r);
@@ -70,7 +73,7 @@ export async function useGit(id, repo, { base, issue, branch, later } = {}) {
 const adding = new Set();
 
 // it kept working in its empty folder and never saw the repo that was added beside it
-const bare = (dir) => store.under(path.join(store.home, "sandboxes"), dir) && !fs.readdirSync(dir).length;
+const bare = (dir) => store.under(path.join(store.home, "sandboxes"), dir) && !(fs.existsSync(dir) && fs.readdirSync(dir).length);
 
 export async function addFolder(id, folder, { branch, later } = {}) {
   const r = runners.get(id);

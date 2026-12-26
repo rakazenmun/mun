@@ -277,6 +277,18 @@ test("a repo added to an agent with an empty folder is where it works, and Git r
   assert.deepEqual([beside.git, beside.repos.length], [undefined, 2]);
   const moved = await api("PATCH", `/api/agents/${b.id}`, { repo });
   assert.deepEqual([moved.git?.branch, moved.repos], ["mun/finch", undefined]);
+  const c = await api("POST", "/api/agents", { keyId: "local", name: "Lark", model: "x" });
+  fs.writeFileSync(path.join(c.folder, "mine.txt"), "x");
+  const { repos } = await api("POST", `/api/agents/${c.id}/folders`, { folder: repo, branch: "fix/login" });
+  fs.writeFileSync(path.join(repos[1].folder, "work.txt"), "half done");
+  assert.match((await api("PATCH", `/api/agents/${c.id}`, { repo, branch: "@" })).error, /can't be a branch name/);
+  assert.equal((await api("GET", "/api/state")).agents.find((x) => x.id === c.id).repos.length, 2);
+  const kept = await api("PATCH", `/api/agents/${c.id}`, { repo });
+  assert.equal(kept.git.branch, "fix/login");
+  assert.equal(fs.readFileSync(path.join(kept.folder, "work.txt"), "utf8"), "half done");
+  const d = await api("POST", "/api/agents", { keyId: "local", name: "Dove", model: "x" });
+  fs.rmSync(d.folder, { recursive: true });
+  assert.equal((await api("POST", `/api/agents/${d.id}/folders`, { folder: repo })).git?.branch, "mun/dove");
 });
 
 test("a team can start in a git repo, each on its own branch", async () => {

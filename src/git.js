@@ -153,11 +153,11 @@ async function trees(top) {
   return (await list()).split("\n");
 }
 
-export async function setup(agent, repo, from, name) {
+export async function setup(agent, repo, from, name, keep) {
   const top = await find(repo);
   const base = from || (await current(top));
   await Promise.all(leaving);
-  const branch = await free(top, name ? await named(name) : branchFor(agent.name), !name);
+  const branch = await free(top, name ? await named(name) : keep || branchFor(agent.name), !name);
   const dir = path.join(home, "worktrees", agent.id);
   fs.mkdirSync(path.dirname(dir), { recursive: true });
   const old = (await has(top, branch)) && (await since(top, `refs/heads/${base}`, branch));

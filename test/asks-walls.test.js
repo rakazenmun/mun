@@ -195,3 +195,32 @@ test("what a command changed is the agent's own, also when the wall stopped it o
   await runTool(a, "write_file", { path: "own.txt", content: "three\n" }, ctx);
   assert.equal(fs.readFileSync(file("own.txt"), "utf8"), "three\n");
 });
+
+test("the walls move with an agent to the first repo it gets, and open for the second", on, async () => {
+  const sh = (dir, ...args) => execFileSync("git", ["-C", dir, "-c", "user.name=Me", "-c", "user.email=me@x", ...args]);
+  const [one, two] = ["one", "two"].map((name) => {
+    const dir = path.join(top, name);
+    fs.mkdirSync(dir);
+    sh(dir, "init", "-q", "-b", "main");
+    sh(dir, "commit", "-q", "--allow-empty", "-m", "first");
+    return dir;
+  });
+  const b = await api("POST", "/api/agents", { keyId: key.id, name: "Bo", model: "qwen3:8b" });
+  const run = async (command) => {
+    const asked = [];
+    const ask = async (r) => (r.kind === "path" ? (asked.push(r.target), "deny") : "allow");
+    await runTool(store.getAgentData(b.id), "run_command", { command, reason: "x" }, { signal: new AbortController().signal, ask });
+    return asked;
+  };
+  await run("echo hi");
+  const { folder, git } = await api("POST", `/api/agents/${b.id}/folders`, { folder: one });
+  assert.equal(git.repo, one);
+  await run("echo mine> here.txt");
+  assert.ok(fs.existsSync(path.join(folder, "here.txt")));
+  await run(`echo no> "${path.join(one, "bad.txt")}"`);
+  assert.deepEqual(fs.readdirSync(one), [".git"]);
+  assert.deepEqual(await run(show), [secret]);
+  const { repos } = await api("POST", `/api/agents/${b.id}/folders`, { folder: two });
+  await run(`echo mine> "${path.join(repos[1].folder, "there.txt")}"`);
+  assert.ok(fs.existsSync(path.join(repos[1].folder, "there.txt")));
+});
