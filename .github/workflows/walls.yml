@@ -53,9 +53,11 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, windows-2022, windows-11-arm]
-        part: [walls, user, attack]
+        part: [walls, user, attack, servers, day]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 45
+    env:
+      MUN_COMMAND_LIMIT: 45000
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
@@ -66,10 +68,20 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: git config --global user.name ci && git config --global user.email ci@localhost
       - run: git apply test/walls/next.patch
+      - run: |
+          New-Item -ItemType Directory C:\live | Out-Null
+          icacls C:\live /grant "*S-1-1-0:(OI)(CI)F" /Q | Out-Null
+          Set-Content C:\live\live.txt "" -NoNewline
+      - run: node test/walls/probe.mjs ${{ matrix.part == 'attack' && 'all' || '' }}
+        timeout-minutes: 8
       - if: matrix.part == 'walls'
         run: node test/run.mjs --test-force-exit test/walls.test.js
+        timeout-minutes: 15
       - if: matrix.part == 'day'
         run: node test/walls/day.mjs
+        env:
+          MUN_COMMAND_LIMIT: 200000
+        timeout-minutes: 35
       - if: matrix.part == 'user'
         run: |
           $word = ConvertTo-SecureString ([guid]::NewGuid().ToString() + "aA1") -AsPlainText -Force
@@ -77,8 +89,21 @@ jobs:
           Add-LocalGroupMember -Group Users -Member walls
           icacls (Get-Location).Path /grant "walls:(OI)(CI)F" /T /Q | Out-Null
           $who = [pscredential]::new("walls", $word)
-          $run = Start-Process (Get-Command node).Source -ArgumentList "test/run.mjs", "--test-force-exit", "test/walls.test.js" -Credential $who -LoadUserProfile -UseNewEnvironment -WorkingDirectory (Get-Location).Path -RedirectStandardOutput out.txt -RedirectStandardError err.txt -NoNewWindow -Wait -PassThru
-          Get-Content out.txt, err.txt
-          exit $run.ExitCode
+          $node = (Get-Command node).Source
+          foreach ($line in @("test/walls/probe.mjs"), @("test/run.mjs", "--test-force-exit", "test/walls.test.js")) {
+            $run = Start-Process $node -ArgumentList $line -Credential $who -LoadUserProfile -UseNewEnvironment -WorkingDirectory (Get-Location).Path -RedirectStandardOutput out.txt -RedirectStandardError err.txt -NoNewWindow -PassThru
+            $null = $run.Handle
+            $ended = $run.WaitForExit(840000)
+            Get-Content out.txt, err.txt
+            if (-not $ended) { "it didn't end"; exit 1 }
+            if ($run.ExitCode) { exit $run.ExitCode }
+          }
+        timeout-minutes: 20
       - if: matrix.part == 'attack'
         run: node test/walls/attack.mjs
+        timeout-minutes: 30
+      - if: matrix.part == 'servers'
+        run: node test/run.mjs --test-force-exit --test-concurrency=1 test/mcp-walls.test.js test/plugin-walls.test.js test/mcp.test.js test/plugins.test.js test/asks-walls.test.js test/sites.test.js
+        timeout-minutes: 15
+      - if: failure()
+        run: if (Test-Path C:\live\live.txt) { Get-Content C:\live\live.txt -Tail 60 }
