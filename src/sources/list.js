@@ -1,8 +1,11 @@
+import * as azure from "./azure.js";
 import * as github from "./github.js";
 import * as jira from "./jira.js";
 import * as linear from "./linear.js";
+import * as plane from "./plane.js";
+import * as youtrack from "./youtrack.js";
 
-export const sources = [github, linear, jira];
+export const sources = [github, linear, plane, jira, azure, youtrack];
 export const of = (id) => sources.find((s) => s.id === id) || github;
 export const tag = ({ number, key = String(number) }) => (/^\d+$/.test(key) ? `#${key}` : key);
 export const called = (issue) => (/^#/.test(tag(issue)) ? `Issue ${tag(issue)}` : tag(issue));

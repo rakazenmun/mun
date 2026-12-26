@@ -1,6 +1,8 @@
 import * as trackers from "../trackers.js";
+import { no } from "../trackers.js";
 import { reach } from "../reach.js";
 import { line } from "../trigger.js";
+import { title } from "./words.js";
 
 export const id = "linear";
 export const name = "Linear";
@@ -37,7 +39,6 @@ async function ask(token, key) {
   });
   if (out?.data?.issue) return out.data;
   const { message, extensions: { code, type } = {} } = out?.errors?.[0] || {};
-  const no = (status, text) => Object.assign(new Error(text), { status });
   if (status === 401 || code === "AUTHENTICATION_ERROR" || type === "authentication error") throw no(401, "Linear turned down this key. It may have been removed.");
   if (status === 429 || code === "RATELIMITED") throw no(429, "Linear's rate limit was hit. Try again in a few minutes.");
   if (!message || code === "FORBIDDEN" || /not found|could not find/i.test(message)) throw no(404, `This key can't see ${key}. Check the link, or paste a key that can.`);
@@ -49,9 +50,9 @@ const who = (user, guest, bot) => line(user?.displayName || guest?.displayName |
 async function load(token, { place, key }) {
   const { organization: { urlKey, previousUrlKeys }, issue: i } = await ask(token, key);
   const team = place.split("/")[1];
-  if (![urlKey, ...previousUrlKeys].some((k) => k.toLowerCase() === team)) throw Object.assign(new Error(`This key is for linear.app/${line(urlKey)}, and the link is in ${place}.`), { status: 404 });
+  if (![urlKey, ...previousUrlKeys].some((k) => k.toLowerCase() === team)) throw no(404, `This key is for linear.app/${line(urlKey)}, and the link is in ${place}.`);
   const at = `linear.app/${encodeURIComponent(urlKey)}`;
-  const talk = i.comments.nodes.toSorted((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  const talk = trackers.newest(i.comments.nodes, (c) => c.createdAt);
   return {
     key: i.identifier.toUpperCase(), place: at, url: link(at, encodeURIComponent(i.identifier)),
     title: i.title, body: i.description, by: who(i.creator, i.externalUserCreator, i.botActor),
@@ -80,4 +81,4 @@ export async function signIn(at, { token }) {
 
 export const signOut = (at) => trackers.drop(at.place);
 export const closes = ({ key }) => `Fixes ${key}`;
-export const title = ({ key }, to) => (to.open ? `Fix ${key}` : undefined);
+export { title };

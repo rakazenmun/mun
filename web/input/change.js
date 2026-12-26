@@ -1,3 +1,4 @@
+import { ownHint } from "../sheets/tracker.js";
 import { pickRow } from "../bring.js";
 import { app, api, PAGE } from "../state.js";
 import { $ } from "../text.js";
@@ -39,6 +40,7 @@ document.addEventListener("change", (ev) => {
     const { title, text } = Object.fromEntries(new FormData(ev.target.form));
     return prSheet(app.pr.agent, app.pr.spot, ev.target.value, { title, text });
   }
+  if (ev.target.name === "app" && ev.target.form?.dataset.form === "tracker") return ownHint(ev.target);
   if (ev.target.name === "how" && ev.target.form?.dataset.form === "trigger") {
     $(".trg-poll", sheet).hidden = ev.target.value !== "poll";
     $(".trg-hook", sheet).hidden = ev.target.value !== "hook";

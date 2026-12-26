@@ -64,11 +64,11 @@ export function reach(base, { headers = {}, own } = {}) {
     }).catch((err) => {
       throw new Error(err.big ? `${at.host} sent back too much for mun to read.` : why(err, at.host));
     });
-    if (raw && (got.status < 300 || got.status === 304)) return got;
     let out = null;
     try {
       out = JSON.parse(got.text);
     } catch {}
+    if (raw && (got.status < 300 || got.status === 304)) return { ...got, out };
     if (got.status < 300) {
       if (out === null) throw new Error(`${at.host} sent back something mun couldn't read. Check the address.`);
       return out;

@@ -95,3 +95,82 @@ export async function fakeJira() {
   at.site = (name, more) => (sites[name] = { issues: {}, moved: {}, ...more });
   return at;
 }
+
+export async function fakePlane() {
+  const teams = {};
+  const at = await serve((req, res) => {
+    if (at.next) return at.next(req, res);
+    const [url, query] = req.url.split("?");
+    const q = new URLSearchParams(query);
+    const [, team, rest] = /^(?:\/plane)?\/api\/v1\/workspaces\/([\w-]+)\/(.+)$/.exec(url) || [];
+    const t = teams[team];
+    if (req.method !== "GET" || !t) return json(res, 404, { error: "The requested resource does not exist." });
+    if (!req.headers["x-api-key"]) return json(res, 401, { detail: "Authentication credentials were not provided." });
+    if (req.headers["x-api-key"] !== t.token) return json(res, 401, { detail: "Given API token is not valid" });
+    const [, key] = /^work-items\/([A-Z]+-\d+)\/$/.exec(rest) || [];
+    const [, pid, id] = /^projects\/([\w-]+)\/work-items\/([\w-]+)\/comments\/$/.exec(rest) || [];
+    const [found, i] = Object.entries(t.issues).find(([k, x]) => (key ? k === key : x.id === id && x.project === pid)) || [];
+    if (!i) return json(res, 404, { error: "The requested resource does not exist." });
+    const { comments = [], ...more } = i;
+    if (key) {
+      const wide = (q.get("expand") || "").split(",");
+      return json(res, 200, { sequence_id: Number(found.split("-")[1]), description_html: "<p></p>", ...more, state: wide.includes("state") ? { id: "s", name: "Todo", color: "#fff", group: more.group || "unstarted" } : "s", created_by: wide.includes("created_by") ? more.created_by : "u" });
+    }
+    const list = q.get("order_by") === "-created_at" ? comments.toReversed() : comments;
+    const most = Number(q.get("per_page") || 20);
+    json(res, 200, { total_results: comments.length, next_page_results: comments.length > most, results: list.slice(0, most).map((c) => ({ ...c, actor: q.get("expand") === "actor" ? c.actor : "u" })) });
+  });
+  at.teams = teams;
+  return at;
+}
+
+export async function fakeYoutrack() {
+  const sites = {};
+  const at = await serve((req, res) => {
+    if (at.next) return at.next(req, res);
+    const [url, query] = req.url.split("?");
+    const q = new URLSearchParams(query);
+    const name = Object.keys(sites).find((n) => url.startsWith(`${n}/`));
+    const s = sites[name];
+    const auth = req.headers.authorization;
+    if (!s || req.method !== "GET") return json(res, 404, {});
+    if (auth && auth !== `Bearer ${s.token}`) return json(res, 401, { error: "Unauthorized", error_description: "Token not found" });
+    const [, id, talk] = /^\/api\/issues\/([\w-]+)(\/comments)?$/.exec(url.slice(name.length)) || [];
+    const key = s.moved?.[id] || id;
+    const i = s.issues[key];
+    if (!i) return json(res, 404, { error: "Not Found", error_description: `Entity with id ${id} not found` });
+    if (!auth && !i.open) return json(res, 403, { error: "Forbidden", error_description: "HTTP 403 Forbidden" });
+    const { comments = [], open, ...more } = i;
+    if (talk) {
+      const skip = Number(q.get("$skip") || 0);
+      return json(res, 200, comments.slice(skip, skip + Number(q.get("$top") || 42)).map((c) => ({ deleted: false, author: null, ...c, $type: "IssueComment" })));
+    }
+    json(res, 200, { idReadable: key, description: null, resolved: null, reporter: null, commentsCount: comments.filter((c) => !c.deleted).length, ...more, $type: "Issue" });
+  });
+  at.site = (name, more) => (sites[name] = { issues: {}, ...more });
+  return at;
+}
+
+export async function fakeAzure() {
+  const teams = {};
+  const at = await serve((req, res) => {
+    if (at.next) return at.next(req, res);
+    const [url, query] = req.url.split("?");
+    const q = new URLSearchParams(query);
+    const [, team, project, id, talk] = /^\/([\w-]+)(?:\/([^/]+))?\/_apis\/wit\/workitems\/(\d+)(\/comments)?$/i.exec(url) || [];
+    const t = teams[team];
+    if (req.method !== "GET" || !t || !q.get("api-version")) return json(res, 404, {});
+    if (req.headers.authorization !== `Basic ${Buffer.from(`:${t.token}`).toString("base64")}`) {
+      if (at.page) return res.writeHead(203, { "content-type": "text/html" }).end("<html>Sign in to your account</html>");
+      return req.headers["x-tfs-fedauthredirect"] === "Suppress" ? res.writeHead(401).end() : res.writeHead(302, { location: "https://spsprodcus1.vssps.visualstudio.com/_signin" }).end();
+    }
+    const i = t.items[id];
+    if (!i || (project && decodeURIComponent(project) !== i["System.TeamProject"])) return json(res, 404, { message: `TF401232: Work item ${id} does not exist, or you do not have permissions to read it.` });
+    const { comments = [], ...all } = i;
+    if (!talk) return json(res, 200, { id: Number(id), rev: 1, ...(all.how && { multilineFieldsFormat: all.how }), fields: Object.fromEntries(q.get("fields").split(",").filter((f) => all[f] != null).map((f) => [f, all[f]])) });
+    const list = q.get("order") === "asc" ? comments : comments.toReversed();
+    json(res, 200, { totalCount: comments.length, count: comments.length, comments: list.slice(0, Number(q.get("$top") || 200)) });
+  });
+  at.teams = teams;
+  return at;
+}

@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { mockServer } from "../mock.js";
 import { fakeGithub } from "../fake-github.js";
-import { fakeJira, fakeLinear } from "../fake-trackers.js";
+import { fakeAzure, fakeJira, fakeLinear, fakePlane, fakeYoutrack } from "../fake-trackers.js";
 import { launch } from "./launch.js";
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-trackers-"));
@@ -19,6 +19,9 @@ let mock;
 let gh;
 let linear;
 let jira;
+let plane;
+let youtrack;
+let azure;
 let app;
 let page;
 let sheet;
@@ -49,7 +52,10 @@ async function paste(link) {
 }
 
 test.before(async () => {
-  [gh, linear, jira, mock] = await Promise.all([fakeGithub(), fakeLinear(), fakeJira(), mockServer()]);
+  [gh, linear, jira, plane, youtrack, azure, mock] = await Promise.all([fakeGithub(), fakeLinear(), fakeJira(), fakePlane(), fakeYoutrack(), fakeAzure(), mockServer()]);
+  plane.teams.acme = { token: "plane_api_e2e", issues: { "WEB-1": { id: "i", project: "p", name: "Plane one", created_by: null } } };
+  youtrack.site("/acme.youtrack.cloud", { token: "perm:e2e" }).issues["WEB-2"] = { summary: "YouTrack one" };
+  azure.teams.acme = { token: "azpat", items: { 3: { "System.Title": "Azure one", "System.State": "New", "System.TeamProject": "Web" } } };
   gh.add("me/report", { private: true });
   const acme = linear.team("acme", lin);
   acme.issues["ENG-12"] = { title: "Dates sort in the wrong order", description: "Reports are named 24-12-26, so December comes before January.\n\n<img src=x onerror=\"document.title='owned'\">", creator: { displayName: "bob" }, talk: [{ body: "Year first would fix it.", createdAt: "2026-12-24T10:00:00.000Z", user: { displayName: "ann" } }] };
@@ -62,7 +68,7 @@ test.before(async () => {
   git("push", "-q", gh.dir("me/report"), "main");
   git("remote", "add", "origin", "https://github.com/me/report.git");
   app = await launch({
-    env: { ...process.env, MUN_HOME: home, MUN_ANTHROPIC_URL: mock.url, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9", MUN_GITHUB_API: gh.api, MUN_GITHUB_GIT: gh.git, MUN_GH_BIN: "", MUN_LINEAR_API: linear.url, MUN_JIRA_CLOUD: jira.url },
+    env: { ...process.env, MUN_HOME: home, MUN_ANTHROPIC_URL: mock.url, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9", MUN_GITHUB_API: gh.api, MUN_GITHUB_GIT: gh.git, MUN_GH_BIN: "", MUN_LINEAR_API: linear.url, MUN_JIRA_CLOUD: jira.url, MUN_PLANE_API: plane.url, MUN_YOUTRACK_CLOUD: youtrack.url, MUN_AZURE_API: azure.url },
   });
   page = await app.firstWindow();
   page.setDefaultTimeout(20000);
@@ -88,7 +94,7 @@ test.afterEach(async (t) => {
 test.after(async () => {
   await app?.close();
   mock?.server.close();
-  await Promise.all([gh?.close(), linear?.close(), jira?.close()]);
+  await Promise.all([gh?.close(), linear?.close(), jira?.close(), plane?.close(), youtrack?.close(), azure?.close()]);
   fs.rmSync(home, { recursive: true, force: true, maxRetries: 5 });
   fs.rmSync(work, { recursive: true, force: true, maxRetries: 5 });
 });
@@ -153,8 +159,12 @@ test("Jira Cloud asks for an email and a token", async () => {
 
 test("your own Jira asks you to type its address", async () => {
   await paste(`${jira.url}/jira/browse/OPS-3`);
-  await sheet.locator("h2", { hasText: "Sign In to Jira" }).waitFor();
+  await sheet.locator("h2", { hasText: "Sign In" }).waitFor();
   await looks("trackers-7-own");
+  await sheet.locator('[name="app"]').selectOption("plane");
+  await sheet.locator(".hint", { hasText: "open Profile Settings" }).waitFor();
+  assert.equal(await sheet.locator('[name="address"]').getAttribute("placeholder"), "https://plane.example.com");
+  await sheet.locator('[name="app"]').selectOption("jira");
   assert.equal(await sheet.locator('[name="address"]').inputValue(), "");
   await sheet.locator('[name="address"]').fill("jira.acme.com");
   await sheet.locator('[name="token"]').fill("NjE0testtesttesttest");
@@ -165,6 +175,20 @@ test("your own Jira asks you to type its address", async () => {
   await sheet.getByRole("button", { name: "Continue" }).click();
   await sheet.locator("h2", { hasText: "OPS-3 in" }).waitFor();
   assert.match(await sheet.locator("pre.issue").innerText(), /> Own one/);
+  await sheet.locator('[data-act="close"]').click();
+});
+
+test("Plane, YouTrack and Azure DevOps ask for one token", async () => {
+  for (const [name, link, token, title] of [["Plane", "https://app.plane.so/acme/browse/WEB-1/", "plane_api_e2e", "WEB-1 in app.plane.so/acme"], ["YouTrack", "https://acme.youtrack.cloud/issue/WEB-2", "perm:e2e", "WEB-2 in acme.youtrack.cloud"], ["Azure DevOps", "https://dev.azure.com/acme/Web/_workitems/edit/3", "azpat", "AB#3 in dev.azure.com/acme/Web"]]) {
+    await paste(link);
+    await sheet.locator("h2", { hasText: `Sign In to ${name}` }).waitFor();
+    await looks(`trackers-9-${name.split(" ")[0]}`);
+    await sheet.locator('[name="token"]').fill(token);
+    await sheet.getByRole("button", { name: "Continue" }).click();
+    await sheet.locator("h2", { hasText: title }).waitFor();
+    assert.match(await sheet.locator("pre.issue").innerText(), new RegExp(`> ${name.split(" ")[0]} one`));
+    await sheet.locator('[data-act="close"]').click();
+  }
 });
 
 test("the page threw no errors", () => {
