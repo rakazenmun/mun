@@ -62,9 +62,12 @@ async function wants(name, command = "echo hi") {
   return r.id;
 }
 async function deny() {
-  for (const r of (await state()).requests) await call("POST", `/api/requests/${r.id}`, { choice: "deny" });
+  await until(async () => {
+    const { requests, agents } = await state();
+    for (const r of requests) await call("POST", `/api/requests/${r.id}`, { choice: "deny" });
+    return !requests.length && agents.every((a) => a.status === "idle");
+  });
   await page.locator("#ask").waitFor({ state: "detached" });
-  await until(async () => (await state()).agents.every((a) => a.status === "idle"));
 }
 const middle = async (c) => {
   const b = await button(c).boundingBox();
@@ -86,6 +89,11 @@ test.before(async () => {
   mock.queue.by.Ada = [[{ thinking: "Let me see. ".repeat(80) }, { tool: "write_file", input: { path: "a-file-with-a-really-long-name-that-does-not-fit.js", content: "const a = 1;\n".repeat(20) } }], say(`Done.\n\n| File | What | Lines |\n|---|---|---|\n| a.js | It has a long story to tell | 20 |\n\nhttps://example.com/${"long/".repeat(30)}`)];
   await call("POST", "/api/chat", { to: "Ada", text: "Write a file" });
   await until(async () => !mock.queue.by.Ada.length && (await state()).agents.every((a) => a.status === "idle"));
+});
+
+test.afterEach(async () => {
+  await size(390, 844);
+  await deny();
 });
 
 test.after(async () => {
