@@ -37,7 +37,7 @@ jobs:
           MUN_REAL_APP=opencode MUN_OPENCODE_BIN="$bin" node --test test/apps/real.e2e.js
         shell: bash
         if: always()
-      - run: node --test test/apps-attack.test.js test/race-attack.test.js test/escape-paths.test.js test/guide.test.js test/guide-attack.test.js test/planted-attack.test.js test/mcp.test.js
+      - run: node --test test/apps-attack.test.js test/apps-wall.test.js test/race-attack.test.js test/escape-paths.test.js test/guide.test.js test/guide-attack.test.js test/planted-attack.test.js test/mcp.test.js
         if: always()
       - run: node --test --test-timeout=120000 test/page-gate.test.js test/page-offer.test.js test/page.test.js
         if: always()
