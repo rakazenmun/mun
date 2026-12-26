@@ -175,7 +175,7 @@ document.addEventListener("submit", async (ev) => {
       shut();
       if (app.view !== "old") location.hash = "#/old";
     } else if (kind === "old-go") {
-      await goOn(data);
+      await goOn(data, make);
       shut();
     } else if (kind === "plug-look") {
       plugReviewSheet(await api("POST", "/api/plugins/inspect", { from: data.from }));

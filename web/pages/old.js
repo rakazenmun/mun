@@ -143,8 +143,8 @@ export function goSheet() {
   </form>`);
 }
 
-export async function goOn(data) {
-  await api("POST", `/api/old/${app.old.chat.id}/go`, data);
+export async function goOn(data, make) {
+  await make(`/api/old/${app.old.chat.id}/go`, data);
   const p = agentById(data.agentId)?.project || "main";
   if (p !== app.project) await api("PATCH", `/api/projects/${p}`, { current: true });
   location.hash = `#/agent/${data.agentId}`;
