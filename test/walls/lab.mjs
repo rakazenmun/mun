@@ -57,12 +57,12 @@ function go(way, cwd, command, most = 90000) {
   const file = path.join(root, `run-${++n}.txt`);
   const w = ways[way];
   const line = `"${process.env.COMSPEC}" /d /s /c "${command}"`;
-  if (w) fs.writeFileSync(file, [`mode ${w.mode}`, `level ${w.level || "low"}`, `deny ${w.deny || ""}`, `street ${w.street || ""}`, `walk ${w.walk || "yes"}`, ...(w.rate ? [`rate ${w.rate}`] : []), `cwd ${cwd}`, `pack ${w.pack}`, ...who.map((s) => `who ${s}`), ...(w.limit || []).map((s) => `limit ${s}`), ...(w.cap || []).map((s) => `cap ${s}`), `run ${Buffer.from(line).toString("base64")}`].join("\n"));
+  if (w) fs.writeFileSync(file, [`mode ${w.mode}`, `level ${w.level || "low"}`, `deny ${w.deny || ""}`, `street ${w.street || ""}`, `walk ${w.walk || "yes"}`, ...(w.bar || []).map((d) => `bar ${d}`), ...(w.rate ? [`rate ${w.rate}`] : []), `cwd ${cwd}`, `pack ${w.pack}`, ...who.map((s) => `who ${s}`), ...(w.limit || []).map((s) => `limit ${s}`), ...(w.cap || []).map((s) => `cap ${s}`), `run ${Buffer.from(line).toString("base64")}`].join("\n"));
   const tmp = path.join(root, "tmp", way);
   fs.mkdirSync(path.join(tmp, "cache"), { recursive: true });
   return new Promise((done) => {
     const at = Date.now();
-    const child = w ? spawn(lab, ["plain", "run", file], { cwd, env: env(way, tmp), windowsHide: true, stdio: ["ignore", "pipe", "pipe"] }) : spawn(process.env.COMSPEC, ["/d", "/s", "/c", `"${command}"`], { cwd, env: env(way, tmp), windowsHide: true, windowsVerbatimArguments: true, stdio: ["ignore", "pipe", "pipe"] });
+    const child = w ? spawn(lab, ["plain", "run", file], { cwd, env: { ...env(way, tmp), ...w.env }, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] }) : spawn(process.env.COMSPEC, ["/d", "/s", "/c", `"${command}"`], { cwd, env: env(way, tmp), windowsHide: true, windowsVerbatimArguments: true, stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
     let over;
     for (const s of [child.stdout, child.stderr]) s.setEncoding("utf8").on("data", (d) => (out = (out + d).slice(-20000)));
@@ -140,12 +140,12 @@ const tries = [
 
 async function round(way) {
   const cwd = path.join(root, "one", way);
-  fs.mkdirSync(path.join(cwd, "src"), { recursive: true });
+  for (const d of ["src", "e", "v"]) fs.mkdirSync(path.join(cwd, d), { recursive: true });
   for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(cwd, f), text);
   const lines = [];
   for (const [name, command, want] of jobs) {
     if (way === "slow" && ["npm", "pip", "powershell"].includes(name)) continue;
-    const r = await go(way, cwd, command);
+    const r = await go(way, cwd, command, 150000);
     lines.push(want.test(r.out) ? `ok ${name} ${r.ms} ms` : `FAILED ${name} (${r.code}, ${r.ms} ms)\n${r.out.slice(-900).replace(/^/gm, "    ")}`);
   }
   for (const [name, command, want] of tries) {
@@ -167,35 +167,51 @@ say("groups as a plain user", sh(`"${lab}" plain groups`));
 Object.assign(ways, { still: { mode: "low", walk: "no" }, same: { mode: "same" }, level: { mode: "low", deny: "S-1-16-4113" }, slow: { mode: "low", walk: "no", rate: "1" }, zero: { mode: "low", walk: "no", rate: "0" } });
 
 const open = { mode: "low", walk: "no", street: "rights" };
-Object.assign(ways, { rights: open, first: { ...open, deny: "first S-1-16-4113" }, self: { ...open, deny: "self S-1-16-4113" } });
-for (const way of ["low", "rights"]) await show(`paths, ${way}`, way, ".\\lab.exe path .");
-say("the wall itself", fs.readFileSync(path.join(root, `run-${n}.txt.street`), "utf8"));
+const fix = path.join(root, "one", "fix.cjs");
+fs.writeFileSync(fix, `const fs=require("fs"),n=fs.realpathSync.native,m=fs.realpath.native,p=fs.promises,k=p.realpath;const own=e=>e.code==="EPERM";
+fs.realpathSync.native=(f,o)=>{try{return n(f,o)}catch(e){if(!own(e))throw e;return fs.realpathSync(f,o)}};
+fs.realpath.native=(f,o,d=o)=>m(f,typeof o==="function"?{}:o,(e,r)=>e&&own(e)?fs.realpath(f,typeof o==="function"?{}:o,d):d(e,r));
+p.realpath=(f,o)=>k(f,o).catch(e=>{if(!own(e))throw e;return fs.realpathSync(f,o)});require("module").syncBuiltinESMExports()`);
 const barred = spot("barred");
-sh(`"${lab}" deny "${barred}" S-1-16-4113`);
-for (const way of ["rights", "first", "self"]) await show(`deny for a level, ${way}`, way, `.\\lab.exe groups & ${look(barred)}`);
-say("deny for a level, you", sh(look(barred)));
-const nets = { anycpu: "anycpu", x64: "x64", ...(process.arch === "arm64" && { arm64: "arm64" }) };
-for (const [name, kind] of Object.entries(nets)) {
-  const exe = path.join(root, "bin", `${name}.exe`);
-  say(`built for ${name}`, sh(`"${kit}" /nologo /optimize /platform:${kind} /out:"${exe}" "${path.join(import.meta.dirname, "lab.cs")}"`));
-  const took = Array.from({ length: 6 }, () => {
-    const at = Date.now();
-    sh(`"${exe}" groups`);
-    return Date.now() - at;
-  });
-  say(`starts, ${name}`, took.sort((a, b) => a - b).join(" "));
-}
+Object.assign(ways, { rights: open, asleep: { ...open, walk: "asleep" }, writes: { ...open, mode: "writes" }, bar: { ...open, bar: [barred] }, fixed: { ...open, env: { NODE_OPTIONS: `--require=${fix.replace(/\\/g, "/")}` } } });
+const spots = ["C:\\", "C:\\Windows", "C:\\Windows\\System32\\cmd.exe", "C:\\Users", os.homedir(), root, path.join(root, "one"), "D:\\", process.cwd()].map((p) => (p.endsWith("\\") ? p : `"${p}"`)).join(" ");
+for (const way of ["low", "rights", "asleep", "writes"]) await show(`names, ${way}`, way, `.\\lab.exe norm ${spots} & .\\lab.exe groups & curl -sS -o nul -w %{http_code} https://registry.npmjs.org/left-pad`);
+await show("deny for the session, bar", "bar", `.\\lab.exe groups & ${look(barred)}`);
+say("deny for the session, you", sh(look(barred)));
+await show("deny for the session, another", "rights", look(barred));
 
-const speed = [];
-for (const way of ["off", "low"]) {
-  const got = [];
-  for (let i = 0; i < 6; i++) got.push((await go(way, path.join(root, "one"), "echo hi")).ms);
-  speed.push(`${way}: ${got.sort((a, b) => a - b).join(" ")} ms`);
-}
-say("time for echo hi", speed.join("\n"));
-
-const left = process.argv.slice(2).length ? process.argv.slice(2) : ["self"];
-await Promise.all(Array.from({ length: 4 }, async () => {
-  for (let way; (way = left.shift()); ) say(way, await round(way).catch((e) => e.stack));
-}));
+Object.assign(files, {
+  "c.rs": `fn main(){println!("canon {:?}",std::fs::canonicalize("."));}`,
+  "e/e.go": `package main\nimport ("fmt";"path/filepath")\nfunc main(){a,_:=filepath.Abs(".");fmt.Println(filepath.EvalSymlinks(a))}\n`,
+  "R.java": `public class R{public static void main(String[] a)throws Exception{System.out.println("java "+java.nio.file.Path.of(".").toRealPath());}}`,
+  "r.py": `import os,pathlib\nprint("py",os.path.realpath("."),pathlib.Path(".").resolve(strict=True))`,
+  "v/index.html": `<script type="module" src="/m.ts"></script>`,
+  "v/m.ts": `const n: number = 1; console.log("built", n);`,
+  "v/package.json": `{"name":"v","private":true,"type":"module"}`,
+  "n.mjs": `import fs from "fs";import {realpath} from "fs/promises";console.log("native",fs.realpathSync.native("."),await realpath("."));fs.realpath.native(".",(e,r)=>console.log("back",e?.code||r))`,
+});
+jobs.length = 0;
+jobs.push(
+  ["node native", "node n.mjs", /native C[\s\S]*back C/],
+  ["rust", "rustc c.rs && .\\c.exe", /canon Ok/],
+  ["go", "go run e/e.go", /nil/],
+  ["java", "java R.java", /java C/],
+  ["python", "python r.py", /py C/],
+  ["ruby", `ruby -e "puts 'ruby '+File.realpath('.')"`, /ruby C/i],
+  ["vite", "cd v && npm i --no-audit --no-fund -D vite typescript && npx vite build && npx tsc --noEmit m.ts", /built in/],
+  ["pnpm", "mkdir pn && cd pn && npm init -y >nul && npx -y pnpm@10 add is-odd && node -p require('is-odd')(3)", /true/],
+  ["bun", "mkdir bn && cd bn && npm init -y >nul && npm i --no-audit --no-fund bun && npx bun add is-odd && npx bun -e \"console.log('bun',require('is-odd')(3))\"", /bun true/],
+  ["uv", "python -m venv u && u\\Scripts\\python -m pip install -q uv && u\\Scripts\\uv init -q uvp && cd uvp && ..\\u\\Scripts\\uv add -q six && ..\\u\\Scripts\\uv run -q python -c \"import six;print('uv ran')\"", /uv ran/],
+  ["git", "git init -q g && cd g && git config user.name x && git config user.email x@x && echo 1 > a && git add -A && git commit -qm first && git status -s && git log --oneline", /first/],
+  ["bash", `"C:\\Program Files\\Git\\bin\\bash.exe" -c "pwd; realpath .; ls | wc -l"`, /\/c\/Users[\s\S]*\d/],
+);
+tries.length = 1;
+const all = async (list) => {
+  await Promise.all(list.map(async (way) => say(way, await round(way).catch((e) => e.stack))));
+};
+await all(["rights", "fixed", "asleep"]);
+for (const d of [os.homedir(), root]) say(`way ${d}`, sh(`"${lab}" label "${d}" S:(ML;;NR;;;ME)`));
+fs.rmSync(path.join(root, "one", "fixed"), { recursive: true, force: true });
+say("with the way shut", await round("fixed"));
+for (const d of [os.homedir(), root]) sh(`"${lab}" label "${d}" S:(ML;;NW;;;ME)`);
 process.exit();

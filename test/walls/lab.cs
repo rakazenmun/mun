@@ -23,6 +23,7 @@ static class Lab {
   [DllImport("advapi32", SetLastError = true)] static extern bool OpenProcessToken(IntPtr p, uint access, out IntPtr token);
   [DllImport("advapi32", SetLastError = true)] static extern bool CreateRestrictedToken(IntPtr token, uint flags, int nDeny, SidAttr[] deny, int nPriv, IntPtr priv, int nLimit, SidAttr[] limit, out IntPtr made);
   [DllImport("advapi32", SetLastError = true)] static extern bool GetTokenInformation(IntPtr token, int kind, IntPtr data, int size, out int need);
+  [DllImport("advapi32", SetLastError = true)] static extern bool AdjustTokenPrivileges(IntPtr token, bool all, IntPtr set, int size, IntPtr was, IntPtr need);
   [DllImport("advapi32", SetLastError = true)] static extern bool SetTokenInformation(IntPtr token, int kind, IntPtr data, int size);
   [DllImport("advapi32", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool CreateProcessAsUserW(IntPtr token, string app, StringBuilder line, IntPtr pa, IntPtr ta, bool inherit, uint flags, IntPtr env, string cwd, ref Start start, out Proc made);
   [DllImport("advapi32", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool CreateProcessWithLogonW(string user, string domain, string pass, int how, string app, StringBuilder line, uint flags, IntPtr env, string cwd, ref Start start, out Proc made);
@@ -227,7 +228,8 @@ static class Lab {
 
   static int Run(string file) {
     string mode = "", level = "low", cwd = "", line = "", pack = "", rate = "", deny = "", street = "";
-    bool walk = true;
+    bool walk = true, asleep = false;
+    List<string> bar = new List<string>();
     List<string> limit = new List<string>(), caps = new List<string>(), who = new List<string>();
     foreach (string row in File.ReadAllLines(file, Encoding.UTF8)) {
       int cut = row.IndexOf(' ');
@@ -240,7 +242,9 @@ static class Lab {
       if (key == "rate") rate = val;
       if (key == "deny") deny = val;
       if (key == "street") street = val;
-      if (key == "walk") walk = val == "yes";
+      if (key == "walk") walk = val != "no";
+      if (key == "walk") asleep = val == "asleep";
+      if (key == "bar") bar.Add(val);
       if (key == "limit") limit.Add(val);
       if (key == "cap") caps.Add(val);
       if (key == "who") who.Add(val);
@@ -251,8 +255,9 @@ static class Lab {
     bool has, usual;
     Check(OpenProcessToken(GetCurrentProcess(), 0xF01FF, out mine), "token");
     SidAttr[] off = { Sid("S-1-5-32-544", 0), Sid("S-1-5-114", 0) };
-    if (mode == "same") limit = Same(mine);
-    SidAttr[] only = mode == "sid" || mode == "same" ? limit.ConvertAll(s => Sid(s, 0)).ToArray() : null;
+    if (mode == "same" || mode == "writes") limit = Same(mine);
+    foreach (string d in bar) Fence(d, Mine(mine), 0x1f01ff, false);
+    SidAttr[] only = mode == "sid" || mode == "same" || mode == "writes" ? limit.ConvertAll(s => Sid(s, 0)).ToArray() : null;
     int nPriv;
     IntPtr step = Powers(mine, out nPriv);
     if (deny.StartsWith("first ")) off = new[] { off[0], off[1], Sid("S-1-16-8192", 0) };
@@ -270,7 +275,8 @@ static class Lab {
       off = new[] { off[0], off[1], Sid(deny, 0) };
       level = "kept";
     }
-    Check(CreateRestrictedToken(mine, walk ? 1u : 0, off.Length, off, walk ? 0 : nPriv, walk ? IntPtr.Zero : step, only == null ? 0 : only.Length, only, out held), "restricted token");
+    Check(CreateRestrictedToken(mine, (walk ? 1u : 0) | (mode == "writes" ? 8u : 0), off.Length, off, walk ? 0 : nPriv, walk ? IntPtr.Zero : step, only == null ? 0 : only.Length, only, out held), "restricted token");
+    if (asleep) Check(AdjustTokenPrivileges(held, true, IntPtr.Zero, 0, IntPtr.Zero, IntPtr.Zero), "asleep");
     Check(SetTokenInformation(held, 4, Box(Sid(me, 0)), IntPtr.Size), "owner");
     string dacl = "D:(A;;GA;;;" + me + ")(A;;GA;;;SY)";
     foreach (string s in who) dacl += "(A;;GA;;;" + s + ")";
@@ -416,6 +422,36 @@ static class Lab {
     Console.WriteLine("mount manager " + (m == new IntPtr(-1) ? "error " + Marshal.GetLastWin32Error() : "open"));
   }
 
+  static void Norm(string[] a) {
+    IntPtr buf = Marshal.AllocHGlobal(65536);
+    Io io;
+    for (int i = 1; i < a.Length; i++) {
+      string said = "";
+      foreach (uint access in new uint[] { 0, 1, 0x20, 0x80, 0x120089, 0x1200a9, 0x02000000 }) {
+        IntPtr h = CreateFileW(a[i], access, 7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero);
+        said += " " + access.ToString("x") + ":" + (h == new IntPtr(-1) ? "shut " + Marshal.GetLastWin32Error() : NtQueryInformationFile(h, out io, buf, 65536, 48).ToString("x"));
+      }
+      IntPtr up = CreateFileW(Path.GetDirectoryName(a[i].TrimEnd('\\')) ?? a[i], 0x20, 7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero), near;
+      Thing it = Named(Path.GetFileName(a[i]));
+      it.Root = up;
+      uint s = NtOpenFile(out near, 0x100080, ref it, out io, 7, 0x20);
+      said += " near:" + (s != 0 ? "shut " + s.ToString("x") : NtQueryInformationFile(near, out io, buf, 65536, 48).ToString("x"));
+      Console.WriteLine(a[i] + said);
+    }
+  }
+
+  static string Mine(IntPtr token) {
+    int need;
+    GetTokenInformation(token, 2, IntPtr.Zero, 0, out need);
+    IntPtr buf = Marshal.AllocHGlobal(need);
+    Check(GetTokenInformation(token, 2, buf, need, out need), "groups");
+    for (int i = 0; i < Marshal.ReadInt32(buf); i++) {
+      SidAttr it = (SidAttr)Marshal.PtrToStructure(new IntPtr(buf.ToInt64() + IntPtr.Size + i * Marshal.SizeOf(typeof(SidAttr))), typeof(SidAttr));
+      if ((it.Attr & 0xC0000000) == 0xC0000000) return new SecurityIdentifier(it.Sid).Value;
+    }
+    throw new Exception("no session");
+  }
+
   static string Door(string name, uint access) {
     IntPtr h;
     Thing it = Named(name);
@@ -444,6 +480,7 @@ static class Lab {
       if (a[0] == "who") foreach (string s in File.ReadAllLines(a[1])) Console.WriteLine(s + " " + Who(s));
       if (a[0] == "look") Look();
       if (a[0] == "path") Path1(a[1]);
+      if (a[0] == "norm") Norm(a);
       if (a[0] == "names") foreach (string n in new[] { "isolatedWin32-volumeRootMinimal", "isolatedWin32-profilesRootMinimal", "isolatedWin32-userProfileMinimal", "isolatedWin32-accessFromLowIntegrityLevel", "registryRead" }) {
         IntPtr g, c;
         int ng, nc;
