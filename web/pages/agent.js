@@ -5,7 +5,7 @@ import { esc, pill, doing, controls, aria, thinks, span, $, md } from "../text.j
 import { scrollEnd, main, rerender, atEnd, drawSoon } from "../draw.js";
 import { screenCtl, shown, screenState, screenNote } from "../screen.js";
 import { clip } from "../composer.js";
-import { saidHtml, rulesHtml, showGuide } from "./rules.js";
+import { saidHtml, rulesHtml, showGuide, showSkills } from "./rules.js";
 import { catchUp, eventHtml } from "../events.js";
 import { loadChanges } from "./changes.js";
 import { schedulesHtml, triggersHtml } from "../sheets/schedule.js";
@@ -37,6 +37,7 @@ export function livePage(id) {
         <div class="box"><h3 aria-level="2">Memory</h3><div id="notes"></div><form class="note-add" data-form="note"><input name="note" placeholder="Add a note" aria-label="Note" autocomplete="off"><button class="btn small" aria-label="Add note">Add</button></form></div>
         <div class="box"><h3 aria-level="2">Rules<a class="link" href="#/rules" aria-label="See All rules">See All</a></h3><div id="said">${saidHtml(a.id)}</div></div>
         <div class="box" id="guide" hidden></div>
+        <div class="box" id="skills" hidden></div>
         <div class="box"><h3 aria-level="2">Allowed always</h3>${a.full ? `<div class="muted">Everything. This agent has full access.</div>` : `<div id="rules"></div>`}</div>
         <div id="plug-panels"></div>
       </div>
@@ -57,6 +58,7 @@ export async function loadLive(id) {
   if (rules) rules.innerHTML = rulesHtml(data.rules);
   document.getElementById("notes").innerHTML = notesHtml(data.notes);
   showGuide(data.guide);
+  showSkills(data.skills);
   document.getElementById("schedules").innerHTML = schedulesHtml(data.schedules);
   document.getElementById("triggers").innerHTML = triggersHtml(data.triggers);
   app.git = {};

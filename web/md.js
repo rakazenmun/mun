@@ -33,6 +33,23 @@ export function mentionAt(text, caret) {
   return m ? { start: caret - m[2].length - 1, query: m[2] } : null;
 }
 
+export function commandAt(text, caret) {
+  const m = text.slice(0, caret).match(/^\s*(?:@\S+\s+)?\/([^\s/]*)$/u);
+  return m ? { start: caret - m[1].length - 1, query: m[1] } : null;
+}
+
+export function commandList(all, query) {
+  const q = query.toLowerCase();
+  const rank = (c) => {
+    const names = [c.name, ...c.alias].map((n) => n.toLowerCase());
+    if (names.includes(q)) return -1;
+    if (names.some((n) => n.startsWith(q))) return 0;
+    if (names.some((n) => n.includes(q))) return 1;
+    return q.length > 2 && c.about.toLowerCase().includes(q) ? 2 : 3;
+  };
+  return all.map((c) => [rank(c), c]).filter(([n]) => n < 3).sort((a, b) => a[0] - b[0]).map(([, c]) => c);
+}
+
 export function mentionList(names, query) {
   const q = query.toLowerCase();
   const hit = names.filter((n) => n.toLowerCase().includes(q));

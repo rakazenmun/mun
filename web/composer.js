@@ -1,4 +1,4 @@
-import { mentionAt, mentionList, shade, putMention } from "./md.js";
+import { mentionAt, mentionList, commandAt, commandList, shade, putMention } from "./md.js";
 import { app, api, here } from "./state.js";
 import { aria, esc, src, bytes, $ } from "./text.js";
 import { toast, main, say } from "./draw.js";
@@ -53,21 +53,36 @@ export function fit(box = $(".composer textarea", main)) {
 export const ment = { list: [], at: 0, start: 0, box: null };
 
 export function showMention(box, keep) {
-  const hit = box.selectionStart === box.selectionEnd && mentionAt(box.value, box.selectionStart);
+  const one = box.selectionStart === box.selectionEnd;
+  const cmd = one && commandAt(box.value, box.selectionStart);
+  if (cmd) return showCommands(box, cmd, keep);
+  const hit = one && mentionAt(box.value, box.selectionStart);
   const list = hit ? mentionList(here("agents").map((a) => a.name), hit.query) : [];
   if (!list.length) return hideMention(box.form);
+  const pop = popup(box, "Agents");
+  ment.at = keep && ment.box === box ? Math.min(ment.at, list.length - 1) : 0;
+  Object.assign(ment, { list, start: hit.start, box, whole: false });
+  pop.innerHTML = list.map((n, i) => row(i, `<span class="mention-dot ${shade(n)}" aria-hidden="true">${esc(n[0].toUpperCase())}</span><span>${esc(n)}</span>`)).join("");
+  point(pop, box);
+}
+
+const row = (i, html, more = "") => `<button type="button" class="mention-row ${more} ${i === ment.at ? "on" : ""}" role="option" id="mention-${i}" aria-selected="${i === ment.at}" tabindex="-1" data-mention="${i}">${html}</button>`;
+
+function popup(box, label) {
   let pop = $(".mention", box.form);
   if (!pop) {
     pop = document.createElement("div");
     pop.className = "mention";
     pop.id = "mention";
-    pop.setAttribute("role", "listbox");
-    pop.setAttribute("aria-label", "Agents");
     box.form.append(pop);
   }
-  ment.at = keep && ment.box === box ? Math.min(ment.at, list.length - 1) : 0;
-  Object.assign(ment, { list, start: hit.start, box });
-  pop.innerHTML = list.map((n, i) => `<button type="button" class="mention-row ${i === ment.at ? "on" : ""}" role="option" id="mention-${i}" aria-selected="${i === ment.at}" tabindex="-1" data-mention="${i}"><span class="mention-dot ${shade(n)}" aria-hidden="true">${esc(n[0].toUpperCase())}</span><span>${esc(n)}</span></button>`).join("");
+  pop.setAttribute("role", "listbox");
+  pop.setAttribute("aria-label", label);
+  pop.classList.toggle("wide", label === "Commands");
+  return pop;
+}
+
+function point(pop, box) {
   $(".mention-row.on", pop).scrollIntoView({ block: "nearest" });
   box.setAttribute("aria-controls", "mention");
   box.setAttribute("aria-activedescendant", `mention-${ment.at}`);
@@ -75,16 +90,55 @@ export function showMention(box, keep) {
 
 export function hideMention(form) {
   $(".mention", form)?.remove();
-  ment.box?.removeAttribute("aria-activedescendant");
+  for (const k of ["aria-activedescendant", "aria-controls"]) ment.box?.removeAttribute(k);
   ment.box = null;
 }
 
 export function pickMention(i) {
   const box = ment.box;
-  const r = putMention(box.value, ment.start, box.selectionStart, ment.list[i]);
+  const pick = ment.list[i];
+  const rest = pick.name && box.value.slice(box.selectionStart).replace(/^\S*\s?/, "");
+  const start = pick.name && `${box.value.slice(0, ment.start)}/${pick.name} `;
+  const r = pick.name ? { text: start + rest, caret: start.length } : putMention(box.value, ment.start, box.selectionStart, pick);
   box.value = r.text;
   box.setSelectionRange(r.caret, r.caret);
   box.focus();
   fit(box);
   hideMention(box.form);
+}
+
+// commands
+let known = { url: "", list: [] };
+
+function whose(form) {
+  const to = form.elements.to && here("agents").find((a) => a.name === form.elements.to.value)?.id;
+  const id = form.dataset.form === "say" ? app.view.split("/")[1] : to;
+  return id ? `/api/agents/${id}/commands` : `/api/projects/${app.project}/commands`;
+}
+
+async function learn(box, url) {
+  known = { url, list: known.url === url ? known.list : [], ready: known.url === url && known.ready, at: Date.now() };
+  const { commands } = await api("GET", url).catch(() => ({ commands: [] }));
+  if (known.url !== url) return;
+  known = { ...known, list: commands, ready: true };
+  if (document.activeElement === box) showMention(box, true);
+}
+
+function showCommands(box, { start, query }, keep) {
+  const url = whose(box.form);
+  if (known.url !== url || Date.now() - known.at > 5000) learn(box, url);
+  const list = commandList(known.list, query);
+  if (!list.length) {
+    hideMention(box.form);
+    if (query || known.list.length || !known.ready) return;
+    const pop = popup(box, "Commands");
+    pop.setAttribute("role", "note");
+    pop.innerHTML = `<div class="muted">No commands yet. Put a file in .claude/commands or .claude/skills to make one.</div>`;
+    return;
+  }
+  ment.at = keep && ment.box === box ? Math.min(ment.at, list.length - 1) : 0;
+  Object.assign(ment, { list, start, box, whole: [list[ment.at].name, ...list[ment.at].alias].some((n) => n.toLowerCase() === query.toLowerCase()) });
+  const pop = popup(box, "Commands");
+  pop.innerHTML = list.map((c, i) => row(i, `<span class="cmd-top"><b>/${esc(c.name)}</b>${c.hint ? `<span>${esc(c.hint)}</span>` : ""}<span class="cmd-by">${c.own ? "Yours" : "Project"}</span></span>${c.about ? `<span class="cmd-about">${esc(c.about)}</span>` : ""}`, "cmd")).join("");
+  point(pop, box);
 }

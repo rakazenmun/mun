@@ -7,7 +7,7 @@ import { showRequest } from "./sheet.js";
 import { boxHtml, setting, boxBar } from "./box.js";
 import { screenCtl, screenNote, paintScreen, retryScreen } from "./screen.js";
 import { paintDemo, fillStarter } from "./demo.js";
-import { born, paintOffers, saidHtml, loadRules, loadGuide, rulesHtml } from "./pages/rules.js";
+import { born, paintOffers, saidHtml, loadRules, loadGuide, loadSkills, rulesHtml } from "./pages/rules.js";
 import { missed } from "./events.js";
 import { plug, loadPlugins } from "./plug.js";
 import { loadChanges, loadBranch } from "./pages/changes.js";
@@ -286,6 +286,11 @@ export function onEvent(p) {
   }
   if (p.op === "schedules") {
     if (app.live?.id === p.agentId) document.getElementById("schedules").innerHTML = schedulesHtml(p.schedules);
+    return;
+  }
+  if (p.op === "skills") {
+    if (app.live) loadSkills(app.live.id).catch(() => {});
+    if (app.view === "rules") loadRules().catch(() => {});
     return;
   }
   if (p.op === "guide") {

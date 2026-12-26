@@ -9,7 +9,7 @@ export const isOdd = (s) => s.search(hidden) >= 0;
 export const odd = (s) => swap(esc(s), (c) => `<span class="odd" title="Hidden character">U+${c.toUpperCase().padStart(4, "0")}</span>`);
 const signs = { add: ["+", "New"], edit: ["~", "Changed"], gone: ["−", "Deleted"], "+": ["+", "Added"], "-": ["-", "Removed"] };
 export const sign = (how) => `<span class="sign">${signs[how] ? `<span aria-hidden="true">${signs[how][0]}</span><span class="sr"> ${signs[how][1]} </span>` : how}</span>`;
-export const unhide = (r) => ({ ...r, target: seen(r.target), detail: seen(r.detail), reason: seen(r.reason), ...(r.guide && { guide: { ...r.guide, at: seen(r.guide.at) } }) });
+export const unhide = (r) => ({ ...r, target: seen(r.target), detail: seen(r.detail), reason: seen(r.reason), ...(r.guide && { guide: { ...r.guide, at: seen(r.guide.at), ...(r.guide.name && { name: seen(r.guide.name) }), ...(r.guide.files && { files: r.guide.files.map(seen) }) } }) });
 
 export function askLine(r) {
   if (r.kind === "web") return `wants to reach ${r.target}`;
@@ -17,6 +17,9 @@ export function askLine(r) {
   if (r.test) return r.repo ? `has a copy of ${r.repo} ready to test` : "has a copy ready to test";
   if (r.kind === "command") return `wants to run a command${at}${r.act ? " on this computer" : ""}`;
   if (r.kind === "plan") return "has a plan for you to check";
+  if (r.guide?.skill === "about") return `wants to see ${r.guide.own ? "your" : "this project's"} ${r.guide.news ? "new " : ""}${r.guide.n === 1 ? "skill" : "skills"}`;
+  if (r.guide?.skill === "file") return `wants to read a file of ${r.guide.name}`;
+  if (r.guide?.skill) return `wants to use /${r.guide.name}`;
   if (r.kind === "guide") return `wants to follow ${r.target}`;
   if (["mcp", "plugin"].includes(r.kind)) return `wants to use ${r.target}`;
   if (r.kind === "text") return `wrote a ${r.target} call in its text`;
@@ -29,9 +32,11 @@ export function askLine(r) {
 
 export const guideNotes = ({ guide: g }) => [
   g.changed && (g.by ? `${g.by} changed it since you allowed it.` : "It changed since you allowed it."),
-  !g.changed && g.by && `${g.by} wrote this file.`,
+  !g.changed && g.by && (g.skill === "about" ? `${g.by} wrote or changed one of these.` : `${g.by} wrote this file.`),
   g.more && "The file is longer than this. Agents only get the part you see.",
   g.hid && "It had hidden characters, so mun took them out.",
+  g.tools && "It lists tools to use without asking. mun ignores that and asks as usual.",
+  g.files?.length > 0 && `Agents can also read its other files: ${g.files.slice(0, 8).join(", ")}${g.files.length > 8 ? ` and ${g.files.length - 8} more` : ""}.`,
 ].filter(Boolean);
 
 export function freeLine(r) {

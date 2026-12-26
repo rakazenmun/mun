@@ -86,13 +86,17 @@ export function showRequest() {
     return;
   }
   if (r.guide) {
+    const { skill, own } = r.guide;
+    const from = own ? "The file is in your own folder, but an agent with full access could have changed it." : "The file is part of the project, and anyone who can change the project can write in it.";
+    const top = skill === "about" ? "Agents get these names and descriptions to know what they can use. mun shows you a skill's whole text before the first agent uses it." : `${from} Read it first.`;
+    const end = skill === "about" ? "If you don't, you can still type / and a name to use one yourself." : skill ? `If you allow it, ${own ? "every agent" : "every agent in this project"} can use it. It can't give them access or skip an ask. mun asks again when the file changes.` : "If you allow it, every agent in this project gets this text and works by it. It can't give them access or skip an ask. mun asks again when the file changes.";
     const text = r.guide.lines ? r.guide.lines.map((l) => `<div class="${{ "+": "add", "-": "del" }[l.t] || ""}">${esc(l.text) || "&nbsp;"}</div>`).join("") : esc(r.detail);
-    openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} ${esc(askLine(r))}</h2><p>The file is part of the project, and anyone who can change the project can write in it. Read it first.</p>
-    <dl><dt>Project</dt><dd class="mono">${esc(r.guide.at)}</dd></dl>
+    openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} ${esc(askLine(r))}</h2><p>${top}</p>
+    <dl>${own ? "" : `<dt>Project</dt><dd class="mono">${esc(r.guide.at)}</dd>`}${["text", "file"].includes(skill) ? `<dt>File</dt><dd class="mono">${esc(r.target)}</dd>` : ""}</dl>
     ${guideNotes(r).map((l) => `<div class="warn">${esc(l)}</div>`).join("")}
     <div class="guide mono" tabindex="0" role="region" aria-label="${esc(r.target)}">${text}</div>
-    <div class="muted">If you allow it, every agent in this project gets this text and works by it. It can't give them access or skip an ask. mun asks again when the file changes.</div>
-    <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="off">Turn Off Here</button><button class="btn" data-act="answer" data-c="deny">Don't Use</button><button class="btn blue" data-act="answer" data-c="once">Allow</button></div>`, { click: pickAsk, keydown: askKey }, !inText());
+    <div class="muted">${end}</div>
+    <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="off">${own ? "Turn Off" : "Turn Off Here"}</button><button class="btn" data-act="answer" data-c="deny">Don't Use</button><button class="btn blue" data-act="answer" data-c="once">Allow</button></div>`, { click: pickAsk, keydown: askKey }, !inText());
     return;
   }
   const what = { web: "Website", command: "Command", path: "Path", open: "Sites", helper: "Covers", mcp: "Tool", text: "Tool" }[r.kind] || "What";

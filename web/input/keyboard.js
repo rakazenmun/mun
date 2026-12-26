@@ -32,7 +32,8 @@ document.addEventListener("keydown", (ev) => {
       ment.at = (ment.at + (ev.key === "ArrowDown" ? 1 : -1) + ment.list.length) % ment.list.length;
       return showMention(ev.target, true);
     }
-    if ((ev.key === "Enter" && !ev.shiftKey) || ev.key === "Tab") {
+    if (ev.key === "Enter" && !ev.shiftKey && ment.whole) hideMention(ev.target.form);
+    else if ((ev.key === "Enter" && !ev.shiftKey) || ev.key === "Tab") {
       ev.preventDefault();
       return pickMention(ment.at);
     }

@@ -45,15 +45,17 @@ export function rulesPage() {
     <div class="list" id="said-list"></div>
     <section class="group allowed"><div class="group-head"><h2>Allowed always</h2></div><div class="muted">Exact things you pressed Allow Always on. mun doesn't ask about these again.</div><div class="grid" id="allowed"><span class="muted">Loading…</span></div></section>
     <section class="group allowed"><div class="group-head"><h2>Project notes</h2></div><div class="muted">AGENTS.md or CLAUDE.md files you answered for. Remove one and mun asks again.</div><div class="grid" id="guides"><span class="muted">Loading…</span></div></section>
+    <section class="group allowed"><div class="group-head"><h2>Skills and commands</h2></div><div class="muted">Files you answered for. Remove one and mun asks again.</div><div class="grid" id="skill-list"><span class="muted">Loading…</span></div></section>
   </div>`;
 }
 
 export async function loadRules() {
-  const { rules, allowed, guide } = await api("GET", "/api/rules");
+  const { rules, allowed, guide, skills } = await api("GET", "/api/rules");
   app.rules = rules;
   if (app.view !== "rules") return;
   document.getElementById("said-list").innerHTML = rules.length ? rules.map(ruleRow).join("") : `<div class="row muted">No rules yet. Tell an agent something like "never touch the main branch", or add one here.</div>`;
   document.getElementById("guides").innerHTML = guide.length ? guide.map((g) => `<div class="card"><div class="top"><b class="mono path">${esc(short(g.at))}</b>${guideSwitch(g)}</div>${guideRows(g, true)}</div>`).join("") : `<span class="muted">Nothing yet.</span>`;
+  document.getElementById("skill-list").innerHTML = skills.length ? skills.map((g) => `<div class="card"><div class="top"><b class="mono path">${g.own ? "Yours" : esc(short(g.at))}</b>${skillSwitch(g)}</div>${g.off ? `<div class="muted">Off. Agents don't get these, and / doesn't show them.</div>` : g.files.map((f) => skillRow(f, g.at)).join("")}</div>`).join("") : `<span class="muted">Nothing yet.</span>`;
   const list = app.agents.filter((a) => a.full || allowed[a.id]?.length);
   document.getElementById("allowed").innerHTML = list.length ? list.map((a) => `<div class="card"><div class="top"><b>${esc(a.name)}</b>${app.projects.length > 1 ? `<span class="muted">${esc(app.projects.find((p) => p.id === (a.project || "main"))?.name || "")}</span>` : ""}</div>${a.full ? `<div class="muted">Everything. This agent has full access.</div>` : rulesHtml(allowed[a.id], a.id)}</div>`).join("") : `<span class="muted">Nothing yet.</span>`;
 }
@@ -193,3 +195,18 @@ export function showGuide(g) {
 }
 
 export const loadGuide = (id) => api("GET", `/api/agents/${id}/guide`).then((g) => app.live?.id === id && showGuide(g));
+
+// skills
+const skillWords = { yes: "Allowed", listed: "Asks before the first use", typed: "Only when you type it", no: "Not used", new: "Asks you first" };
+const skillRow = (f, at) => `<div class="rule"><div class="what"><div class="kind">${skillWords[f.state]}</div>${f.name ? `<div class="mono" title="${esc(f.path)}">/${esc(f.name)}</div>` : `<button class="mono val" data-act="expand" aria-expanded="false" title="${esc(f.path)}">${esc(f.path)}</button>`}</div>${at ? `<button class="link" data-act="skill-drop" data-dir="${esc(at)}" data-path="${esc(f.path)}" ${aria(`Remove ${f.path}`)}>Remove</button>` : ""}</div>`;
+const skillSwitch = (g) => `<button class="link" data-act="skill-turn" data-dir="${esc(g.at)}" data-off="${g.off ? "" : 1}" ${aria(`Turn ${g.off ? "On" : "Off"} ${g.own ? "your skills" : "this project's skills"}`)}>Turn ${g.off ? "On" : "Off"}</button>`;
+
+export function showSkills({ off, list }) {
+  const box = document.getElementById("skills");
+  if (!box) return;
+  box.hidden = !off.length && !list.length;
+  const [top, more] = [list.slice(0, 6), list.slice(6)];
+  box.innerHTML = `<h3 aria-level="2">Skills<a class="link" href="#/rules" aria-label="See All skills">See All</a></h3>${off.map((g) => `<div class="rule"><div class="what">${g.own ? "Yours" : "This project's"} are off</div>${skillSwitch({ ...g, off: true })}</div>`).join("")}${top.map((f) => skillRow(f)).join("")}${more.length ? `<details><summary>${more.length} more</summary>${more.map((f) => skillRow(f)).join("")}</details>` : ""}`;
+}
+
+export const loadSkills = (id) => api("GET", `/api/agents/${id}/skills`).then((s) => app.live?.id === id && showSkills(s));

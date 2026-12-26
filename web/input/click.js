@@ -413,6 +413,8 @@ document.addEventListener("click", async (ev) => {
     } else if (act === "forget") {
       await api("DELETE", `/api/agents/${app.live.id}/memory/${el.dataset.i}`);
     } else if (act === "guide-turn") await api("PATCH", "/api/guide", { at: el.dataset.dir, off: !!el.dataset.off });
+    else if (act === "skill-turn") await api("PATCH", "/api/skills", { at: el.dataset.dir, off: !!el.dataset.off });
+    else if (act === "skill-drop") await api("DELETE", "/api/skills", { at: el.dataset.dir, path: el.dataset.path });
     else if (act === "guide-drop") await api("DELETE", "/api/guide", { at: el.dataset.dir, path: el.dataset.path });
     else if (act === "drop-rule") {
       const d = await api("DELETE", `/api/agents/${id}/rules/${el.dataset.i}`);

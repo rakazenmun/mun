@@ -364,6 +364,15 @@ main { overflow-y: auto; height: 100vh; }
 .mention-row { display: flex; align-items: center; gap: 9px; width: 100%; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; padding: 6px 8px; border-radius: calc(8px * var(--round)); cursor: pointer; }
 .mention-row:hover { background: var(--fill); }
 .mention-row.on { background: var(--blue); color: var(--on-blue); }
+.mention.wide { width: min(520px, 100%); max-height: 300px; }
+.mention > .muted { padding: 6px 8px; }
+.mention-row.cmd { flex-direction: column; align-items: stretch; gap: 1px; }
+.cmd-top { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.cmd-top b { overflow-wrap: anywhere; }
+.cmd-top > span, .cmd-about { color: var(--ink2); font-size: calc(12.5px * var(--text)); }
+.cmd-by { margin-left: auto; flex: none; }
+.cmd-about { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mention-row.on .cmd-top > span, .mention-row.on .cmd-about { color: inherit; }
 .mention-dot { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: calc(11px * var(--text)); font-weight: 700; background: color-mix(in srgb, currentColor 16%, transparent); }
 .mention-row.on .mention-dot { color: var(--on-blue); background: rgba(255, 255, 255, 0.22); }
 
