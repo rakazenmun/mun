@@ -406,12 +406,14 @@ test("a race with a test shows who passed, and Scores counts it", async () => {
   apps.set("claude", [[{ tool: "write_file", input: { path: "src/total.js", content: total.replace("a + b)", "a + b, 1)") } }], [{ text: "It starts at 1." }]]);
   chats.scripts["Open Router"] = [[{ tool: "write_file", input: { path: "src/total.js", content: `${fixed}\n` } }], [{ text: "Done." }]];
   await form.locator(".btn.blue").click();
-  for (let i = 0; i < 2; i++) {
-    if (!i) await ask().locator("h2", { hasText: "has a copy ready to test" }).waitFor();
-    if (!i) await look("51-race-running");
-    await answer("once", "has a copy ready to test");
-  }
-  await until(async () => (await it.page.locator(".lane-test .pass").count()) === 2 && (await it.page.locator(".lane-test .fail").count()) === 1);
+  await ask().locator("h2", { hasText: "has a copy ready to test" }).waitFor();
+  await look("51-race-running");
+  // two asks or three, by whether the walls work here
+  const tested = async () => (await it.page.locator(".lane-test .pass").count()) === 2 && (await it.page.locator(".lane-test .fail").count()) === 1;
+  await until(async () => {
+    if (await tested()) return true;
+    if (await ask().locator("h2", { hasText: "has a copy ready to test" }).isVisible()) await answer("once", "has a copy ready to test");
+  }, 60000);
   await look("52-race-tested");
   await it.page.locator(".lane", { hasText: ada }).locator('[data-act="race-keep"]').click();
   await it.page.locator("#race-line", { hasText: `Kept ${ada}'s copy` }).waitFor();
