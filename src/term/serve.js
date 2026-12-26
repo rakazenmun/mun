@@ -26,7 +26,12 @@ const live = new Map();
 let quiet = false;
 
 export const busy = () => live.size;
-export const boot = (own) => (quiet = !!own);
+const uncap = (id, cap) => store.setProject(id, { cap, before: undefined });
+
+export function boot(own) {
+  quiet = !!own;
+  for (const p of store.listProjects()) if (p.before !== undefined) uncap(p.id, p.before);
+}
 
 const wash = (x, fn) => (typeof x === "string" ? fn(x) : Array.isArray(x) ? x.map((v) => wash(v, fn)) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, wash(v, fn)])) : x);
 
@@ -276,7 +281,7 @@ async function begin(job, b, from) {
   const p = store.getProject(job.project);
   if (budget) {
     job.cap = p.cap || 0;
-    store.setProject(p.id, { cap: agents.projectSpent(p.id) + budget });
+    store.setProject(p.id, { cap: agents.projectSpent(p.id) + budget, before: job.cap });
   }
   const role = job.watch ? ROLE : `${ROLE} ${ALONE}`;
   const make = () => agents.create({ keyId, model, name: "Ada", role, folder: from, project: p.id });
@@ -335,7 +340,7 @@ export async function serve(res, b) {
     job.close?.();
     for (const r of job.id ? crew(job) : []) if (["limit", "waiting"].includes(r.status)) agents.stop(r.data.id);
     for (const [at, file] of job.guides) guide.forget(at, file);
-    if (job.cap !== undefined && store.getProject(job.project)) store.setProject(job.project, { cap: job.cap });
+    if (job.cap !== undefined && store.getProject(job.project)) uncap(job.project, job.cap);
     live.delete(job.key);
     res.end();
   }

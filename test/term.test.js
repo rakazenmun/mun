@@ -253,6 +253,19 @@ test("an error from the company ends the job with 1", async () => {
   assert.equal((await mun(["run", "hello"], { cwd, env }).done).code, 0);
 });
 
+test("a budget is gone after a job that was cut off too", { skip: process.platform === "win32" }, async () => {
+  const env = fresh();
+  const cwd = folder(top, "cut-off");
+  queue(command("sleep 30"), say("Done."), say("Done again."));
+  const job = mun(["run", "-b", "0.000001", "--allow", "commands", "wait"], { cwd, env });
+  while (!(fs.existsSync(path.join(env.MUN_HOME, "projects.json")) && load(env, "projects.json").some((p) => p.cap))) await new Promise((r) => setTimeout(r, 50));
+  job.child.kill("SIGKILL");
+  await job.done;
+  const got = await mun(["run", "go"], { cwd, env }).done;
+  assert.equal(got.code, 0, got.out);
+  assert.ok(load(env, "projects.json").every((p) => !p.cap));
+});
+
 test("a budget stops the job and is gone afterwards", async () => {
   const env = fresh();
   const cwd = folder(top, "budget");
