@@ -276,6 +276,8 @@ main { overflow-y: auto; height: 100vh; }
 .ev-msg:hover .edit, .ev-msg .edit:focus-visible { opacity: 1; }
 .bubble { background: var(--bubble); border-radius: calc(16px * var(--round)); padding: calc(10px * var(--space)) calc(14px * var(--space)); line-height: 1.5; overflow-wrap: anywhere; }
 .out .bubble, .mine .bubble { background: var(--bubble-me); color: var(--bubble-me-ink); }
+.ev-tool .tell { margin: 0; padding: 10px 12px; border-top: var(--border-w) solid var(--line); font-size: calc(13px * var(--text)); line-height: 1.45; }
+.ev-tool .tell + pre { border-top: 0; padding-top: 0; }
 .ev-note { text-align: center; color: var(--ink2); font-size: calc(12.5px * var(--text)); }
 .ev-goal { background: var(--card); border: var(--border-w) solid var(--line); border-left: 3px solid var(--red); border-radius: calc(10px * var(--round)); padding: 10px 14px; overflow-wrap: anywhere; line-height: 1.45; }
 .ev-goal.pass { border-left-color: var(--green); }

@@ -1,7 +1,8 @@
 import { askHtml, odd } from "./asks.js";
 import * as lines from "./lines.js";
 import { testNote, goalNote, goalEvent } from "./goal.js";
-import { agentById, app } from "./state.js";
+import { agentById, app, short } from "./state.js";
+import { more, why } from "./why.js";
 import { md, nick, esc, tint, bubble, filesOf, left } from "./text.js";
 import { setting, boxBar } from "./box.js";
 import { when } from "./left.js";
@@ -21,9 +22,10 @@ export function eventHtml(e, me = agentById(app.live?.id)?.name || "") {
   if (e.type === "ask") return askHtml(e, nick(me));
   if (e.type === "rule") return offerHtml(app.offers.find((o) => o.id === e.offer));
   if (e.type === "tool") {
-    const r = e.try || e.early ? testNote(e) : e.status === "done" && e.note ? e.note : results[e.status] || e.status;
+    const r = e.try || e.early ? testNote(e) : e.status === "done" && e.note ? e.note : (e.status === "failed" && why(e.name, e.output) && `failed, ${why(e.name, e.output)}`) || results[e.status] || e.status;
+    const tell = e.status === "failed" ? more(e, short) : "";
     const wait = e.status === "running" && ["computer", "run_command", "setup"].includes(e.name) && app.settings.boxes ? `<div class="box-wait">${setting(app.box) ? boxBar(app.box) : ""}</div>` : "";
-    return `<details class="ev-tool ${e.status}" data-n="${e.n}"${e.try || e.early ? " data-test" : ""}${e.why || e.rule ? " open" : ""}><summary><span class="k">${esc(verb(e.name))}</span><span class="what mono">${odd(e.label)}</span><span class="r">${esc(r)}</span></summary>${e.output ? `<pre>${esc(e.output)}${e.rule ? `\n${esc(e.rule)}` : ""}</pre>` : ""}</details>${wait}`;
+    return `<details class="ev-tool ${e.status}" data-n="${e.n}"${e.try || e.early ? " data-test" : ""}${e.why || e.rule ? " open" : ""}><summary><span class="k">${esc(verb(e.name))}</span><span class="what mono">${odd(e.label)}</span><span class="r">${esc(r)}</span></summary>${tell ? `<p class="tell">${esc(tell)}</p>` : ""}${e.output ? `<pre>${esc(e.output)}${e.rule ? `\n${esc(e.rule)}` : ""}</pre>` : ""}</details>${wait}`;
   }
   if (e.type === "msg") {
     const mine = e.dir !== "out" && e.from === "user";
