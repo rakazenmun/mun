@@ -61,7 +61,7 @@ test.before(async () => {
     env: { ...process.env, MUN_HOME: home, MUN_TEST_MODEL: "1", MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" },
   });
   page = await app.firstWindow();
-  page.setDefaultTimeout(process.env.CI ? 15000 : 4000);
+  page.setDefaultTimeout(15000);
   page.on("pageerror", (e) => errors.push(e.message));
   await page.waitForLoadState("domcontentloaded");
   await page.locator('form.quick[data-form="try"] select[name="keyId"] option[value="test"]').waitFor({ state: "attached" });

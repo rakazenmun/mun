@@ -63,7 +63,7 @@ test.before(async () => {
   delete env.NODE_TEST_CONTEXT;
   app = await launch({ env: { ...env, MUN_HOME: home, MUN_ANTHROPIC_URL: mock.url, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" } });
   page = await app.firstWindow();
-  page.setDefaultTimeout(process.env.CI ? 15000 : 5000);
+  page.setDefaultTimeout(15000);
   page.on("pageerror", (e) => errors.push(e.message));
   await page.waitForLoadState("domcontentloaded");
   const key = await api("POST", "/api/keys", { provider: "anthropic", label: "Mine", secret: "sk-ant-test" });

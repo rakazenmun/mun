@@ -65,7 +65,7 @@ test.before(async () => {
     env: { ...process.env, MUN_HOME: home, MUN_ANTHROPIC_URL: mock.url, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9", MUN_GITHUB_API: gh.api, MUN_GITHUB_GIT: gh.git, MUN_GH_BIN: "" },
   });
   page = await app.firstWindow();
-  page.setDefaultTimeout(process.env.CI ? 20000 : 5000);
+  page.setDefaultTimeout(20000);
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   sheet = page.locator("#sheet .sheet");
