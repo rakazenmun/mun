@@ -124,7 +124,7 @@ export function mcpSheet() {
 
 // other computers
 export function devicesHtml() {
-  return app.devices.map((d) => `<div class="row"><span class="grow"><b>${esc(d.name)}</b> <span class="muted">${d.id === app.device ? "This browser" : d.on ? "Open now" : `Last used ${ago(d.seen)}`}</span></span><button class="btn small red" data-act="drop-device" data-id="${d.id}" ${aria(`Sign out ${d.name}`)}>Sign Out</button></div>`).join("");
+  return app.devices.map((d) => `<div class="row"><span class="grow"><b>${esc(d.name)}</b> <span class="muted">${d.id === app.device ? "This browser" : d.on ? "Open now" : `Last used ${ago(d.seen)}`}${d.by ? ` · Let in from ${esc(d.by)}` : ""}</span></span><button class="btn small red" data-act="drop-device" data-id="${d.id}" ${aria(`Sign out ${d.name}`)}>Sign Out</button></div>`).join("");
 }
 
 export function linkSheet({ code, minutes, at }) {

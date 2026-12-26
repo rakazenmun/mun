@@ -354,7 +354,8 @@ document.addEventListener("click", async (ev) => {
     } else if (act === "new-link") {
       linkSheet(await api("POST", "/api/devices/code", {}));
     } else if (act === "drop-device") {
-      await api("DELETE", `/api/devices/${el.dataset.id}`);
+      const { more } = await api("DELETE", `/api/devices/${el.dataset.id}`);
+      if (more) toast(`Signed out, and ${more} more that it let in`);
     } else if (act === "bridge") {
       bridgeSheet(el.dataset.kind);
     } else if (act === "plug-add") plugAddSheet();

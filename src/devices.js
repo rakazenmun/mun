@@ -18,12 +18,12 @@ let list = store.load("devices.json", []);
 const save = () => store.save("devices.json", list);
 const fresh = () => list.filter((d) => Date.now() - d.seen < REST);
 
-export const view = () => fresh().map(({ id, name, at, seen, how }) => ({ id, name, at, seen, how, on: lines.has(id) }));
+export const view = () => fresh().map(({ id, name, at, seen, how, by }) => ({ id, name, at, seen, how, on: lines.has(id), by: list.find((d) => d.id === by)?.name }));
 
-export function code({ name = "", how = "link" } = {}) {
+export function code({ name = "", how = "link" } = {}, by) {
   for (const [k, c] of codes) if (c.until < Date.now()) codes.delete(k);
   const text = Array.from(crypto.randomBytes(10), (b) => letters[b % 32]).join("");
-  codes.set(hash(text), { name: String(name).slice(0, 60), how: how === "ssh" ? "ssh" : "link", until: Date.now() + LAST });
+  codes.set(hash(text), { name: String(name).slice(0, 60), how: how === "ssh" ? "ssh" : "link", until: Date.now() + LAST, by });
   return { code: `${text.slice(0, 5)}-${text.slice(5)}`, minutes: LAST / 60000 };
 }
 
@@ -31,11 +31,11 @@ export function enter(text, browser) {
   const key = hash(read(text));
   const c = codes.get(key);
   codes.delete(key);
-  if (!c || c.until < Date.now()) return null;
+  if (!c || c.until < Date.now() || (c.by && !list.some((d) => d.id === c.by))) return null;
   const token = crypto.randomBytes(32).toString("hex");
   const name = c.name ? `${browser} on ${c.name}` : browser;
-  if (c.how === "ssh") for (const d of list.filter((d) => d.how === "ssh" && d.name === name && !lines.has(d.id))) drop(d.id, true);
-  list = [...fresh(), { id: store.newId(), name, how: c.how, at: Date.now(), seen: Date.now(), hash: hash(token) }];
+  const old = c.how === "ssh" && list.find((d) => d.how === "ssh" && d.name === name && !lines.has(d.id));
+  list = [...fresh().filter((d) => d !== old), { id: old?.id || store.newId(), name, how: c.how, at: Date.now(), seen: Date.now(), hash: hash(token), by: c.by }];
   save();
   log("start", "A browser signed in");
   tell();
@@ -54,12 +54,14 @@ export function find(token) {
   return d;
 }
 
-export function drop(id, quiet) {
-  list = list.filter((d) => d.id !== id);
-  for (const end of lines.get(id) || []) end();
-  if (quiet) return;
+export function drop(id) {
+  const gone = new Set([id]);
+  for (const x of gone) for (const d of list) if (d.by === x) gone.add(d.id);
+  list = list.filter((d) => !gone.has(d.id));
   save();
+  for (const x of gone) for (const end of lines.get(x) || []) end();
   tell();
+  return gone.size - 1;
 }
 
 export function watch(id, end) {

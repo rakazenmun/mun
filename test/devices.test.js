@@ -103,6 +103,31 @@ test("connecting again from the same computer takes the old place", async () => 
   assert.deepEqual((await list()).filter((d) => d.how === "ssh").map((d) => d.name), ["Chrome (Mac) on macbook"]);
 });
 
+test("signing out a lost device takes everything it let in with it", async () => {
+  const lost = await signIn();
+  const mint = async (token) => (await ask("POST", "/api/devices/code", { token, body: {} })).body.code;
+  const second = (await enter(await mint(lost))).body.token;
+  const third = (await enter(await mint(second))).body.token;
+  const spare = await mint(third);
+  const mine = await signIn();
+  const { device } = (await ask("GET", "/api/state", { token: lost })).body;
+  assert.equal((await ask("DELETE", `/api/devices/${device}`, { token: server.token })).body.more, 2);
+  for (const token of [lost, second, third]) assert.equal((await ask("GET", "/api/state", { token })).status, 401);
+  assert.equal((await enter(spare)).status, 401);
+  assert.equal((await ask("GET", "/api/state", { token: mine })).status, 200);
+});
+
+test("a laptop that connects again keeps the phone it let in", async () => {
+  const laptop = await signIn({ name: "air", how: "ssh" });
+  const phone = (await enter((await ask("POST", "/api/devices/code", { token: laptop, body: {} })).body.code)).body.token;
+  const again = await signIn({ name: "air", how: "ssh" });
+  assert.equal((await ask("GET", "/api/state", { token: laptop })).status, 401);
+  assert.equal((await ask("GET", "/api/state", { token: phone })).status, 200);
+  const { device } = (await ask("GET", "/api/state", { token: again })).body;
+  await ask("DELETE", `/api/devices/${device}`, { token: server.token });
+  assert.equal((await ask("GET", "/api/state", { token: phone })).status, 401);
+});
+
 test("other sites and other names get nothing", async () => {
   for (const host of ["evil.example", `evil.example:${port}`, "localhost.evil.example", "homepc.example.ts.net.evil.example", "127.0.0.1.nip.io"]) assert.equal((await ask("GET", "/", { host })).status, 403, host);
   for (const origin of ["https://evil.example", "http://localhost:5173", "null", `https://${local}`]) {

@@ -197,8 +197,8 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       goals: goal.all(),
       ...rules.view(),
     })],
-    ["POST", /^\/api\/devices\/code$/, (b) => ({ ...devices.code(b), at: at?.origin || "" })],
-    ["DELETE", /^\/api\/devices\/(\w+)$/, (b, id) => (devices.drop(id), {})],
+    ["POST", /^\/api\/devices\/code$/, (b) => ({ ...devices.code(b, viewer().device), at: at?.origin || "" })],
+    ["DELETE", /^\/api\/devices\/(\w+)$/, (b, id) => ({ more: devices.drop(id) })],
     ["POST", /^\/api\/alive$/, () => (send({ op: "alive" }), {})],
     ["POST", /^\/api\/folders$/, (b) => ({ folders: hints(b.at) })],
     ["POST", /^\/api\/oops$/, ({ name, message, stack }) => (oops("Page", { name, message, stack }), {})],
@@ -260,6 +260,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       return { mun: process.memoryUsage().rss, models: list, vm: b.vm, boxes: b.boxes, cap: (store.settings().cap || 10) * 1e9 };
     }],
     ["PATCH", /^\/api\/settings$/, async (b) => {
+      if (b.at !== undefined && viewer().far) throw new Error("You're using mun through this address. Change it on the computer mun runs on or over SSH.");
       if (b.router?.keyId && !store.getKey(b.router.keyId)) throw new Error("Pick one of your keys.");
       if (b.router?.keyId && !String(b.router.model || "").trim()) throw new Error("Pick a model for the router.");
       if (Array.isArray(b.models)) return store.setSettings({ models: b.models.map((m) => ({ name: String(m.name), tag: String(m.tag).trim(), size: Number(m.size) || 0, note: String(m.note || "") })) });
@@ -580,7 +581,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     const url = URL.canParse(req.url, "http://localhost") && new URL(req.url, "http://localhost");
     if (!url) return json(res, 400, { error: "Bad address." });
     const origin = away ? at.origin : `http://${host}`;
-    if (req.method !== "GET" && req.headers.origin && req.headers.origin !== origin) return json(res, 403, { error: "Another site can't use mun." });
+    if (req.method !== "GET" && req.headers.origin && req.headers.origin !== origin) return json(res, 403, { error: "Another site can't use mun. If this is your own address, add it in Settings under Other computers." });
     if (away) res.setHeader("strict-transport-security", "max-age=31536000");
 
     if (url.pathname === "/api/devices" && req.method === "POST") {
