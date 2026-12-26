@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 
-const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-caches-")));
+const top = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mun-caches-")));
 process.env.MUN_HOME = path.join(top, "home");
 process.env.RUSTUP_HOME = path.join(top, "no-rust");
 const { runTool } = await import("../src/tools.js");
