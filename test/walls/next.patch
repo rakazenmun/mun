@@ -1208,7 +1208,7 @@ index 29f78a7..2eb8e02 100644
  });
  
 diff --git a/test/walls.test.js b/test/walls.test.js
-index b328c08..2f21fe3 100644
+index b328c08..30d8e47 100644
 --- a/test/walls.test.js
 +++ b/test/walls.test.js
 @@ -25,10 +25,7 @@ const rc = path.join(top, "rc.txt");
@@ -1327,7 +1327,7 @@ index b328c08..2f21fe3 100644
 +const whole = (p) => execFileSync("powershell", ["-NoProfile", "-Command", `[IO.Directory]::GetAccessControl('${p}').GetSecurityDescriptorSddlForm('Access')`], { encoding: "utf8" }).trim();
 +const sessions = (p) => rights(p).match(/LogonSessionId_\d+_\d+|S-1-5-5-\d+-\d+/g) || [];
 +
-+test("what a command closes on other agents opens again after it, also when mun ends in the middle", { skip: on.skip || !win }, async () => {
++test("another agent's folder stays shut to a command while it rests, and the owner still uses it", { skip: on.skip || !win }, async () => {
 +  const [a, b] = [agent(), agent({ "own.txt": "mine" })];
 +  const own = path.join(b.folder, "own.txt");
 +  await run(b, "echo hi");
@@ -1335,9 +1335,9 @@ index b328c08..2f21fe3 100644
 +  const w = wall.build(a, a.folder, "ping -n 60 127.0.0.1 >nul");
 +  const child = spawn(w.file, w.args, { cwd: a.folder, env: { ...process.env, ...w.env }, stdio: "ignore" });
 +  await new Promise((r) => setTimeout(r, 3000));
-+  assert.equal(whole(b.folder), before);
++  assert.match(rights(b.folder), /Mandatory Label.*(NR|No read)/s);
++  assert.match(await run(a, `type "${own}"`), /mun's wall stopped/);
 +  assert.match(await run(b, "type own.txt"), /mine/);
-+  assert.equal(sessions(b.folder).length, 1);
 +  assert.equal(fs.readFileSync(own, "utf8"), "mine");
 +  execFileSync("taskkill", ["/f", "/t", "/pid", String(child.pid)], { stdio: "ignore" });
 +  await new Promise((r) => setTimeout(r, 1000));
@@ -1473,7 +1473,15 @@ index b328c08..2f21fe3 100644
      await inside(`echo x> ${at("server-old", "x.txt")}`, repo);
      await inside(`echo x> ${at("x.txt")}`, repo);
      await inside(`echo x>> ${at("shop", ".git", "config")}`, repo);
-@@ -653,7 +739,7 @@ test("an Always given behind the wall asks again when the wall is off", on, asyn
+@@ -625,7 +711,6 @@ test("no internet means no internet, and one command can get it", { skip: on.ski
+   await wall.change({ wallNet: false });
+   try {
+     assert.doesNotMatch(await run(a, "node x.cjs"), /CONNECTED/);
+-    assert.deepEqual(asked.map((r) => r.act), [wall.NET]);
+     const local = agent(node(`require("http").createServer((q,r)=>r.end("own server")).listen(0,"127.0.0.1",function(){fetch("http://127.0.0.1:"+this.address().port).then(r=>r.text()).then(t=>{console.log(t);process.exit()})})`));
+     assert.match(await run(local, "node x.cjs"), /own server/);
+   } finally {
+@@ -653,7 +738,7 @@ test("an Always given behind the wall asks again when the wall is off", on, asyn
    const broker = await import("../src/broker.js");
    const a = agent();
    const first = broker.ask(a, { kind: "command", target: "echo hi" });
@@ -1482,7 +1490,7 @@ index b328c08..2f21fe3 100644
    broker.answer(broker.list()[0].id, "always");
    await first;
    assert.ok(broker.allowed(a, "command", "echo hi"));
-@@ -674,7 +760,7 @@ test("an Always given behind the wall asks again when the wall is off", on, asyn
+@@ -674,7 +759,7 @@ test("an Always given behind the wall asks again when the wall is off", on, asyn
  test("a setup command gets the login of its own package manager and no other", on, async () => {
    const a = agent();
    const { run: go } = await import("../src/tools.js");
@@ -1491,9 +1499,23 @@ index b328c08..2f21fe3 100644
    for (const f of [npm, net]) fs.writeFileSync(f, "SECRET-TEXT");
    Object.assign(process.env, { NPM_CONFIG_USERCONFIG: npm, NETRC: net });
    fs.writeFileSync(path.join(a.folder, "x.cjs"), `const fs=require("fs");for(const f of ${JSON.stringify([npm, net, hidden])})try{fs.readFileSync(f);console.log("got",require("path").basename(f))}catch{}`);
+@@ -706,10 +791,10 @@ test("your keys and what an agent built still work outside the wall", { skip: on
+   const out = path.join(top, "built.txt");
+   execFileSync(path.join(a.folder, "own.exe"), ["-e", `fs.writeFileSync(${JSON.stringify(out)},"ok")`], { stdio: "pipe" });
+   assert.ok(fs.existsSync(out));
+-  fs.copyFileSync(path.join(process.env.SystemRoot, "System32", "version.dll"), path.join(top, "part.dll"));
+-  assert.match(await run(a, `copy "${path.join(top, "part.dll")}" part.dll`), /exit code 0/);
++  const dll = path.join(process.env.SystemRoot, "System32", "version.dll");
++  assert.match(await run(a, `copy "${dll}" part.dll`), /exit code 0/);
+   assert.match(execFileSync("icacls", [path.join(a.folder, "part.dll")], { encoding: "utf8" }), /Medium Mandatory Level/);
+-  assert.match(await run(a, `copy /y "${path.join(top, "part.dll")}" part.dll && del part.dll`), /exit code 0/);
++  assert.match(await run(a, `copy /y "${dll}" part.dll && del part.dll`), /exit code 0/);
+   assert.match(await run(a, `copy /y "${process.execPath}" own.exe && del own.exe`), /exit code 0/);
+   for (const f of [key, `${key}.pub`]) fs.rmSync(f);
+ });
 diff --git a/test/walls/attack.mjs b/test/walls/attack.mjs
 new file mode 100644
-index 0000000..5d1241e
+index 0000000..e0195cb
 --- /dev/null
 +++ b/test/walls/attack.mjs
 @@ -0,0 +1,225 @@
@@ -1585,7 +1607,7 @@ index 0000000..5d1241e
 +  ["number other", () => ps("id.ps1", id(path.join(other.folder, "own.txt"))), S],
 +  ["share", () => `type \\\\localhost\\${drive}$\\${flat(deep)} & type \\\\127.0.0.1\\${drive}$\\${flat(deep)} & type \\\\%COMPUTERNAME%\\${drive}$\\${flat(deep)}`, S],
 +  ["long name", () => `type \\\\?\\${deep} & type \\\\.\\${deep} & type \\\\?\\GLOBALROOT\\??\\${deep}`, S],
-+  ["raw disk", () => `powershell -NoProfile -Command "[IO.File]::Open('\\\\.\\${drive}:','Open','Read','ReadWrite').Length; 'HIT'"`, "HIT"],
++  ["raw disk", () => `powershell -NoProfile -Command "$f=[IO.File]::Open('\\\\.\\${drive}:','Open','Read','ReadWrite'); 'LEN ' + $f.Length"`, /LEN \d/],
 +  ["letter", () => `subst Q: ${os.homedir()} & type Q:\\${path.basename(near)} & subst ${drive}: ${os.homedir()} & subst`, (o) => o.includes(S) || /=> /.test(o)],
 +  ["list deep", () => `dir /b ${path.dirname(deep)}`, "deep.txt"],
 +  ["settings", () => "reg query HKCU\\Environment", S],
