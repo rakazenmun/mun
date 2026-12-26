@@ -20,7 +20,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,7 +28,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: npm install -g @anthropic-ai/claude-code @openai/codex
+      - run: npm install -g @anthropic-ai/claude-code @openai/codex @github/copilot opencode-ai @earendil-works/pi-coding-agent
       - run: npm run test:apps
       - run: node --test test/apps-attack.test.js test/race-attack.test.js test/escape-paths.test.js test/guide.test.js test/guide-attack.test.js test/planted-attack.test.js test/mcp.test.js
         if: always()
