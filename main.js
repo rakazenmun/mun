@@ -338,3 +338,39 @@ const near = new IntersectionObserver((list) => {
   }
 }, { rootMargin: "150% 0px" });
 document.querySelectorAll(".kpal, .themes, .replay, .debate").forEach((el) => near.observe(el));
+
+const dl = document.querySelector(".dl");
+const ua = navigator.userAgent;
+const phone = /Android|iPhone|iPad/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1);
+
+async function links() {
+  const res = await fetch("https://api.github.com/repos/rakazenmun/mun/releases/latest");
+  if (!res.ok) return;
+  const { assets } = await res.json();
+  for (const a of dl.querySelectorAll("[data-file]")) {
+    const file = assets.find((f) => f.name.endsWith(a.dataset.file));
+    if (file) a.href = file.browser_download_url;
+  }
+  const picks = [...dl.querySelectorAll("[data-pick]")];
+  const open = (a) => {
+    for (const b of picks) {
+      const on = b === a && b.getAttribute("aria-expanded") === "false";
+      b.setAttribute("aria-expanded", on);
+      b.parentElement.classList.toggle("open", on);
+    }
+  };
+  for (const a of picks) {
+    a.setAttribute("role", "button");
+    a.setAttribute("aria-expanded", "false");
+    a.setAttribute("aria-controls", a.dataset.pick);
+    a.addEventListener("click", (e) => { e.preventDefault(); open(a); });
+    a.addEventListener("keydown", (e) => { if (e.key === " ") { e.preventDefault(); open(a); } });
+  }
+}
+
+const soon = new IntersectionObserver(([e]) => {
+  if (!e.isIntersecting) return;
+  soon.disconnect();
+  links().catch(() => {});
+}, { rootMargin: "150% 0px" });
+if (!phone) soon.observe(dl);
