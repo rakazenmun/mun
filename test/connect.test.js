@@ -84,8 +84,8 @@ test("one command starts mun there, signs this browser in and leaves mun running
 test("the page comes back after the connection drops and after mun restarts", opts, async () => {
   const job = connect("me@far");
   const page = await signIn(job);
-  const kids = execFileSync("ps", ["-o", "pid=,args=", "-A"], { encoding: "utf8" }).split("\n").filter((l) => l.includes(ssh) && l.includes("me@far"));
-  for (const k of kids) process.kill(Number(k.trim().split(" ")[0]));
+  const kids = execFileSync("ps", ["-o", "pid=,ppid=", "-A"], { encoding: "utf8" }).split("\n").map((l) => l.trim().split(/\s+/).map(Number)).filter(([, up]) => up === job.child.pid);
+  for (const [pid] of kids) process.kill(pid);
   await job.sees(/Connection lost\. Trying again\./);
   await assert.rejects(page.state());
   await job.sees(/Connected again\./);
@@ -112,6 +112,19 @@ test("the port stays taken while the connection is down, so no other program get
   });
   assert.equal(free, false);
   await job.end();
+});
+
+test("connections started at once each get a port and share the mun they start", opts, async () => {
+  assert.match((await mun("stop")).out, /mun stopped|isn't running/);
+  const said = path.join(far, ".mun", "log.txt");
+  const starts = () => (fs.readFileSync(said, "utf8").match(/ start mun /g) || []).length;
+  const was = starts();
+  const all = Array.from({ length: 4 }, () => connect("me@far"));
+  const ports = await Promise.all(all.map(async (j) => (await j.sees(link))[1]));
+  assert.equal(new Set(ports).size, 4);
+  for (const p of ports) assert.equal((await fetch(`http://127.0.0.1:${p}/icon.svg`)).status, 200);
+  assert.equal(starts(), was + 1);
+  for (const j of all) await j.end();
 });
 
 test("what the other computer prints can't draw in the terminal or pick the link", opts, async () => {
