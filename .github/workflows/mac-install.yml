@@ -35,6 +35,8 @@ jobs:
           [ "$got" = "$want" ]
           brew livecheck --cask rakazenmun/mun/mun
           xattr -dr com.apple.quarantine /Applications/mun.app
+          mun version | tee said
+          grep -qF "$want" said
           /Applications/mun.app/Contents/MacOS/mun &
           sleep 20
           kill $!

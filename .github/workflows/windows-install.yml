@@ -39,6 +39,10 @@ jobs:
           if (Test-Path "$app\resources\app-update.yml") { throw "app-update.yml still there" }
           if (Test-Path "$app\`$PLUGINSDIR") { throw "installer files still there" }
           if (!(Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Scoop Apps\mun.lnk")) { throw "shortcut missing" }
+          $want = (Get-Content bucket\mun.json -Raw | ConvertFrom-Json).version
+          $said = mun version | Out-String
+          $said
+          if (!$said.Contains($want)) { throw "mun version didn't say $want" }
           $p = Start-Process "$app\mun.exe" -PassThru
           Start-Sleep 20
           if ($p.HasExited) { throw "mun quit with $($p.ExitCode)" }
