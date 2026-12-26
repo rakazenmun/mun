@@ -20,7 +20,7 @@ class Acp extends Child {
     this.titles = new Map();
     this.seen = new Map();
     this.told = [];
-    this.more = "";
+    this.more = [];
   }
 
   async start(resume) {
@@ -123,26 +123,25 @@ class Acp extends Child {
   async over(r, err) {
     if (this.halting || this.gone) return this.finish();
     for (const u of r.usage ? [r.usage] : this.told.length ? this.told : [{}]) this.spend(await this.def.tally(this, u));
-    if (this.more && !err) {
-      const text = this.more.trim();
-      this.more = "";
-      return this.say(text, []);
+    if (this.more.length && !err) {
+      const late = this.more.splice(0);
+      return this.say(late.map((m) => m.text).join("\n\n"), late.flatMap((m) => m.images));
     }
     const wrong = err || this.wrong;
     this.finish(!wrong || wrong.state ? wrong : mistake(this.id, wrong));
   }
 
   async steer(text, images) {
-    if (this.def.lead && !this.steers) return void (this.more += `\n\n${text}`);
+    if (!this.steers && (this.def.lead || (this.waiting.size && !images.length))) return void this.more.push({ text, images });
     const sent = this.ask(this.steers ? "_session/steering" : "session/prompt", this.prompt(text, images)).then((r) => !r.outcome || r.outcome === "injected", () => false);
-    if (!(await Promise.race([sent, pause(this.steers ? 10000 : 150).then(() => true)]))) this.more = text;
+    if (!(await Promise.race([sent, pause(this.steers ? 10000 : 150).then(() => true)]))) this.more.push({ text, images });
   }
 
-  // a message the app wouldn't take mid-turn goes in with the next result
+  // a message the app wouldn't take mid-turn goes in with the next result, or starts a turn of its own
   called(id, name, input, reply) {
     super.called(id, name, input, (text, bad) => {
-      reply(this.more ? `${text}\n\n${this.more.trim()}` : text, bad);
-      this.more = "";
+      const late = this.more.some((m) => m.images.length) ? [] : this.more.splice(0);
+      reply([text, ...late.map((m) => m.text)].join("\n\n"), bad);
     });
   }
 

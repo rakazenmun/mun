@@ -252,7 +252,7 @@ for (const app of Object.keys(file)) {
     await answer(r, "once");
     await until(async () => (await mail(name)).at(-1)[1] === "Both done.");
     await idle(id);
-    assert.ok(heard(app).slice(1).some((h) => h.includes("also this")));
+    assert.ok([...heard(app).slice(1), ...fake.log(f).filter((l) => l.tool).map((l) => JSON.stringify(l.res))].some((h) => h.includes("also this")));
   });
 
   test(`${app}: an edited message starts a new session with the older chat in it`, async () => {
