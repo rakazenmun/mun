@@ -374,3 +374,16 @@ test("deleting the agent while its test runs leaves nothing behind", async () =>
   assert.equal(await goalOf(a.id), undefined);
   await until(() => !fs.readdirSync(path.join(home, "tests")).length);
 });
+
+test("mun stop says a test is still running", async (t) => {
+  let left = 0;
+  t.mock.method(process, "exit", () => left++);
+  const a = await agent("Pim", { "check.js": "setTimeout(() => {}, 5000);\n" });
+  mock.queue.by.Pim = [say("Done.")];
+  await go(a);
+  await when(a.id, "running");
+  assert.deepEqual((await api("POST", "/api/quit", {})).busy, ["Pim"]);
+  assert.equal(left, 0);
+  await api("DELETE", `/api/agents/${a.id}`);
+  await until(() => !fs.readdirSync(path.join(home, "tests")).length);
+});

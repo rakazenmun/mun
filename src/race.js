@@ -43,6 +43,7 @@ export function view(r) {
 }
 
 export const all = () => races.map(view);
+export const busy = () => races.some((r) => ["copying", "keeping"].includes(r.status) || (r.status === "open" && r.lanes.some((l) => ["working", "waiting"].includes(agents.get(l.id)?.status) || testing.includes(l.test?.state))));
 
 function save(r) {
   while (races.length > 30) {

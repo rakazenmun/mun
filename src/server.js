@@ -689,7 +689,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     if (url.pathname === "/api/quit" && req.method === "POST") {
       if (!root) return json(res, 401, { error: "Sign in again." });
       const b = await body(req).catch(() => ({}));
-      const busy = agents.all().filter((a) => ["working", "waiting"].includes(a.status)).map((a) => a.name);
+      const busy = [...(race.busy() ? ["The race"] : []), ...agents.all().filter((a) => ["working", "waiting"].includes(a.status) || goal.checking(a.id)).map((a) => a.name)];
       if (busy.length && !b.now) return json(res, 200, { busy });
       res.on("finish", () => process.exit());
       return json(res, 200, {});

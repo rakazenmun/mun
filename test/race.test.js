@@ -85,6 +85,23 @@ test("a race needs a job, two agents and a folder that exists", async () => {
   assert.ok(!fs.existsSync(path.join(top, "missing")));
 });
 
+test("mun stop says a race is still on", async (t) => {
+  let left = 0;
+  t.mock.method(process, "exit", () => left++);
+  const quit = () => api("POST", "/api/quit", {});
+  const dir = folder("stop", { "a.txt": "a\n" });
+  mock.queue.by.Ada = [[{ tool: "run_command", input: { command: "echo hi", reason: "look" } }], say("Ok.")];
+  mock.queue.by.Bo = [say("Done.")];
+  const { id } = await api("POST", "/api/races", { job: "Look", ids: [ada.id, bo.id], folder: dir });
+  await until(async () => (await state()).requests.length);
+  assert.deepEqual(await quit(), { busy: ["The race"] });
+  await api("POST", `/api/races/${id}/stop`);
+  await over(id);
+  await api("POST", `/api/races/${id}/drop`);
+  await quit();
+  assert.equal(left, 1);
+});
+
 test("each agent works in its own copy and only the one you keep lands", async () => {
   const dir = folder("plain", { "notes.md": "one\ntwo\nthree\n", "old.txt": "bye\n", "src/a.js": "1\n", "node_modules/dep/index.js": "dep\n" });
   fs.chmodSync(path.join(dir, "src/a.js"), 0o755);
