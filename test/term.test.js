@@ -279,6 +279,21 @@ test("a job with nobody there leaves the agent's role as it was", async () => {
   assert.match(JSON.stringify(seen().at(-1).body.system), /Your role: Writes Rust\.[\s\S]*Nobody can answer questions during this job/);
 });
 
+test("undo takes back two changes from the same moment, newest first", async () => {
+  const env = fresh();
+  const cwd = folder(top, "moment", { "a.txt": "1" });
+  queue(use("write_file", { path: "a.txt", content: "2" }), use("write_file", { path: "a.txt", content: "3" }), say("ok"));
+  await mun(["run", "go"], { cwd, env }).done;
+  const [a] = load(env, "agents.json");
+  const file = path.join(env.MUN_HOME, "agents", a.id, "undo", "changes.json");
+  const list = JSON.parse(fs.readFileSync(file, "utf8"));
+  assert.equal(list.length, 2);
+  fs.writeFileSync(file, JSON.stringify(list.map((c) => ({ ...c, at: list[0].at }))));
+  const back = await mun(["undo"], { cwd, env }).done;
+  assert.equal(back.code, 0, back.err);
+  assert.equal(fs.readFileSync(path.join(cwd, "a.txt"), "utf8"), "1");
+});
+
 test("undo names what a helper changed too", async () => {
   const env = fresh();
   const cwd = folder(top, "helped");
