@@ -29,7 +29,7 @@ import { plugAddSheet, getPlugin, addedToast, plugSetSheet } from "../pages/plug
 import { mcpSheet, signIn, bridgeSheet, linkSheet } from "../pages/settings.js";
 import { boxLogText } from "../pages/boxlog.js";
 import { closeMenu, menu, actions } from "./menu.js";
-import { runPalette, closePalette } from "./palette.js";
+import { runPalette, closePalette, openPalette } from "./palette.js";
 import { calm } from "../side.js";
 import { refresh } from "../live.js";
 
@@ -89,6 +89,7 @@ document.addEventListener("click", async (ev) => {
       document.getElementById("granite").innerHTML = "";
     }
     else if (act === "older") showOlder();
+    else if (act === "find") openPalette(el.parentElement.querySelector(".search")?.value.trim());
     else if (act === "old-look") await oldSheet();
     else if (act === "old-more") moreOld();
     else if (act === "old-picks") morePicks();

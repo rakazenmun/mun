@@ -1,12 +1,14 @@
 import { asking, closeAsk } from "../ask.js";
-import { app, api, here } from "../state.js";
-import { $, esc } from "../text.js";
+import { app, api, here, names, short } from "../state.js";
+import { $, ago, esc, nick, plain } from "../text.js";
 import { main, sheet, say, toast, later } from "../draw.js";
 import { keep } from "../focus.js";
 import { closeSheet } from "../sheet.js";
 import { ruleSheet } from "../pages/rules.js";
 import { plug } from "../plug.js";
 import { projectSheet } from "../pages/projects.js";
+import { openMessage } from "../pages/chat.js";
+import { oldSheet } from "../pages/old.js";
 import { agentSheet } from "../sheets/agent.js";
 import { issueSheet } from "../sheets/issue.js";
 import { importSheet, exportTeam } from "../sheets/team.js";
@@ -14,7 +16,7 @@ import { keySheet } from "../sheets/key.js";
 import { plugAddSheet } from "../pages/plugins.js";
 import { closeMenu } from "./menu.js";
 
-export const pal = { items: [], at: 0 };
+export const pal = { items: [], at: 0, hits: [], n: 0 };
 
 function palItems() {
   const out = [];
@@ -42,6 +44,8 @@ function palItems() {
   out.push({ label: "New Project", hint: "Action", run: () => projectSheet() });
   out.push({ label: "Import Team", hint: "Action", run: () => importSheet() });
   if (here("agents").length) out.push({ label: "Export Team", hint: "Action", run: exportTeam });
+  out.push({ label: "Import Old Chats", hint: "Action", run: oldSheet });
+  out.push({ label: "Old Chats", hint: "Page", run: () => (location.hash = "#/old") });
   document.querySelectorAll("[data-nav]").forEach((a) => out.push({ label: a.textContent.trim(), hint: "Page", run: () => (location.hash = a.getAttribute("href")) }));
   for (const h of ["Router", "Alerts", "Sandbox", "Phone", "Plugins", "MCP Servers", "Memory cap"]) out.push({ label: `${h} Settings`, hint: "Settings", run: () => openSettings(h) });
   out.push({ label: "Add Plugin", hint: "Action", run: plugAddSheet });
@@ -61,17 +65,55 @@ function openSettings(h) {
   }, 50);
 }
 
-function openPalette() {
+export function openPalette(q = "") {
   if (asking()) closeAsk();
   pal.items = palItems();
-  pal.at = 0;
+  Object.assign(pal, { at: 0, hits: [], more: false, busy: false });
   const on = document.activeElement;
   if (on !== document.body && !sheet.contains(on)) keep(on);
-  sheet.innerHTML = `<div class="pal" role="dialog" aria-modal="true" aria-label="Search"><input id="pal-q" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list" aria-label="Search agents, projects, pages and actions" placeholder="Search agents, projects, pages and actions" autocomplete="off" spellcheck="false"><div class="pal-list" id="pal-list" role="listbox" aria-label="Results"></div></div>`;
+  sheet.innerHTML = `<div class="pal" role="dialog" aria-modal="true" aria-label="Search"><input id="pal-q" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list" aria-label="Search chats, agents, projects, pages and actions" placeholder="Search chats, agents, projects, pages and actions" autocomplete="off" spellcheck="false"><div class="pal-list" id="pal-list" role="listbox" aria-label="Results"></div><div class="pal-end muted" id="pal-end" hidden></div></div>`;
   sheet.hidden = false;
   sheet.dataset.pal = "1";
+  const box = $("#pal-q", sheet);
+  box.value = q;
+  box.focus();
+  q ? typePalette() : drawPalette();
+}
+
+const wait = () => new Promise((r) => setTimeout(r, 120));
+
+export async function typePalette() {
+  const mine = ++pal.n;
+  const q = $("#pal-q", sheet).value.trim();
+  const go = q.length > 1 || /[^\x00-\x7f]/.test(q);
+  Object.assign(pal, { at: 0, busy: go, ...(!go && { hits: [], more: false }) });
   drawPalette();
-  $("#pal-q", sheet).focus();
+  if (!go) return;
+  await wait();
+  if (mine !== pal.n || !sheet.dataset.pal) return;
+  const got = await api("POST", "/api/search", { q }).catch(() => ({ hits: [] }));
+  if (mine !== pal.n || !sheet.dataset.pal) return;
+  const on = pal.at && palFound()[pal.at];
+  Object.assign(pal, { busy: false, more: got.more, hits: got.hits.map((hit) => ({ hit, run: () => openHit(hit) })) });
+  if (on) pal.at = Math.max(0, palFound().indexOf(on));
+  drawPalette();
+}
+
+function openHit(hit) {
+  if (hit.kind === "chat") return openMessage(hit);
+  location.hash = `#/old/${hit.id}/${hit.n}`;
+}
+
+function lit(text) {
+  const words = $("#pal-q", sheet).value.trim().split(/\s+/).filter(Boolean).sort((a, b) => b.length - a.length).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return plain(text).split(new RegExp(`(${words.join("|")})`, "gi")).map((t, i) => (i % 2 ? `<mark>${esc(t)}</mark>` : esc(t))).join("");
+}
+
+const said = { user: "You", tool: "Tool call", note: "Summary" };
+
+function hitHtml(h) {
+  const who = h.kind === "chat" ? [`${nick(h.from)} to ${nick(h.to)}`, app.projects.find((p) => p.id === h.project)?.name] : [h.from && (said[h.from] || names[h.app]), h.from !== "" && h.title, names[h.app], short(h.folder)];
+  return `<span class="hit-text">${lit(h.text)}</span><span class="muted">${[...new Set(who.filter(Boolean))].map(esc).join(" · ")} · ${ago(h.at)}</span>`;
 }
 
 function palKey(ev) {
@@ -90,7 +132,7 @@ export function closePalette() {
 function palFound() {
   const q = ($("#pal-q", sheet)?.value || "").toLowerCase().trim();
   if (!q) return pal.items;
-  return pal.items
+  const found = pal.items
     .map((it) => {
       const t = `${it.label} ${it.hint}`.toLowerCase();
       let i = 0;
@@ -102,20 +144,24 @@ function palFound() {
       return { it, score: t.startsWith(q) ? 0 : t.includes(q) ? 1 : 2 };
     })
     .filter(Boolean)
-    .sort((a, b) => a.score - b.score)
-    .map((x) => x.it);
+    .sort((a, b) => a.score - b.score);
+  const near = found.filter((x) => x.score < 2);
+  return [...near, ...pal.hits.map((it) => ({ it })), ...found.slice(near.length)].map((x) => x.it);
 }
 
 export function drawPalette() {
   const list = palFound();
   pal.at = Math.max(0, Math.min(pal.at, list.length - 1));
   $("#pal-list", sheet).innerHTML = list.length
-    ? list.map((it, i) => `<button class="pal-row ${i === pal.at ? "on" : ""}" role="option" id="pal-${i}" aria-selected="${i === pal.at}" tabindex="-1" data-pal="${i}"${it.report ? " data-report" : ""}><span>${esc(it.label)}</span><span class="muted">${esc(it.hint)}</span></button>`).join("")
-    : `<div class="pal-none muted">Nothing matches</div>`;
+    ? list.map((it, i) => `<button class="pal-row ${it.hit ? "found" : ""} ${i === pal.at ? "on" : ""}" role="option" id="pal-${i}" aria-selected="${i === pal.at}" tabindex="-1" data-pal="${i}"${it.report ? " data-report" : ""}>${it.hit ? hitHtml(it.hit) : `<span>${esc(it.label)}</span><span class="muted">${esc(it.hint)}</span>`}</button>`).join("")
+    : `<div class="pal-none muted">${pal.busy ? "Searching…" : "Nothing matches"}</div>`;
+  const end = $("#pal-end", sheet);
+  end.hidden = !pal.more;
+  end.textContent = "These are the newest messages that match. Type more to narrow it down.";
   const q = $("#pal-q", sheet);
   if (list.length) q.setAttribute("aria-activedescendant", `pal-${pal.at}`);
   else {
-    if (q.hasAttribute("aria-activedescendant")) say("Nothing matches");
+    if (!pal.busy) say("Nothing matches");
     q.removeAttribute("aria-activedescendant");
   }
   $(".pal-row.on", sheet)?.scrollIntoView({ block: "nearest" });

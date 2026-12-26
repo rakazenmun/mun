@@ -8,7 +8,7 @@ import { leaveFull } from "../screen.js";
 import { ment, showMention, pickMention, hideMention, fit } from "../composer.js";
 import { untilRow } from "../pages/agent.js";
 import { stopPlay, showStep, sayStep } from "../pages/replay.js";
-import { closePalette, pal, drawPalette, movePalette, runPalette } from "./palette.js";
+import { closePalette, pal, typePalette, movePalette, runPalette } from "./palette.js";
 
 document.addEventListener("keydown", (ev) => {
   if (ev.repeat && ev.key === "Enter" && ev.target.matches("button, a, summary")) return ev.preventDefault();
@@ -69,10 +69,7 @@ document.addEventListener("keydown", (ev) => {
 });
 
 document.addEventListener("input", (ev) => {
-  if (ev.target.id === "pal-q") {
-    pal.at = 0;
-    return drawPalette();
-  }
+  if (ev.target.id === "pal-q") return typePalette();
   if (ev.target.id === "step") {
     stopPlay();
     showStep(Number(ev.target.value));

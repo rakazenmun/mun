@@ -30,6 +30,7 @@ import * as goal from "./goal.js";
 import * as guide from "./guide.js";
 import * as local from "./local.js";
 import * as old from "./old.js";
+import { search } from "./find.js";
 import * as box from "./box.js";
 import * as demo from "./demo.js";
 import * as clis from "./clis.js";
@@ -537,6 +538,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       const { file, ...meta } = store.addUpload(b);
       return meta;
     }],
+    ["POST", /^\/api\/search$/, (b) => search(b.q)],
     ["GET", /^\/api\/old$/, () => old.list()],
     ["DELETE", /^\/api\/old$/, () => (old.clear(), {})],
     ["POST", /^\/api\/old\/look$/, () => old.look()],

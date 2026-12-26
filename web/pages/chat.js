@@ -1,10 +1,11 @@
 import * as lines from "../lines.js";
 import { goalNote } from "../goal.js";
-import { app, here, PAGE } from "../state.js";
-import { found, esc, doing, $, ago, tint, nick, bubble, filesOf } from "../text.js";
-import { atEnd, scrollEnd, main } from "../draw.js";
+import { app, api, here, PAGE } from "../state.js";
+import { found, esc, doing, $, ago, tint, nick, bubble, filesOf, long } from "../text.js";
+import { atEnd, scrollEnd, main, render, toast } from "../draw.js";
 import { clip } from "../composer.js";
 import { offerHtml } from "./rules.js";
+import { point } from "./old.js";
 
 export function showChat() {
   const q = app.find;
@@ -18,7 +19,7 @@ export function chatPage() {
   app.seen[app.project] = chat.length;
   return `<div class="page">
     <div class="head"><div><h1>Chat</h1><div class="sub">${head ? `The router picks who answers messages to everyone. ${esc(head.name)}, the lead, answers when it's unclear whose part it is.` : "Every message between agents, and yours."}</div></div>
-    <div class="tools"><input class="search" type="search" data-search="chat" placeholder="Search" aria-label="Search"></div></div>
+    <div class="tools"><input class="search" type="search" data-search="chat" placeholder="Search" aria-label="Search"><button class="btn" data-act="find">Search All</button><a class="btn" href="#/old">Old Chats</a></div></div>
     <div id="demo"></div>
     <div class="room" id="room">${chat.length ? chatRows(chat) : `<div class="empty"><h2>No messages yet</h2><div>Post to everyone or to one agent.</div></div>`}</div>
     <div class="busy" id="busy" hidden></div>
@@ -66,10 +67,35 @@ export function showOlder() {
   ($(".older", main) || $(".search", main)).focus({ preventScroll: true });
 }
 
+export async function openMessage(hit) {
+  if (hit.project !== app.project) {
+    await api("PATCH", `/api/projects/${hit.project}`, { current: true });
+    app.project = hit.project;
+    app.routing.clear();
+  }
+  app.jump = hit.id;
+  if (app.view === "chat") return render();
+  location.hash = "#/chat";
+}
+
+export function jump(id) {
+  const list = here("chat");
+  const m = list.find((x) => x.id === id);
+  if (!m) return toast("That message is gone.");
+  const asks = new Set(list.filter((x) => x.all).map((x) => x.id));
+  const rows = list.filter((x) => !asks.has(x.re));
+  const of = asks.has(m.re) ? m.re : id;
+  app.rows = Math.max(PAGE, rows.length - rows.findIndex((x) => x.id === of) + 20);
+  if (long(m.text)) app.open.add(id);
+  showChat();
+  const spot = of === id ? `#room [data-m="${id}"]` : `#room [data-cmp="${of}"] [data-col="${CSS.escape(m.from)}"]`;
+  point($(spot, main));
+}
+
 export function chatHtml(m, list = here("chat")) {
-  if (m.from === "mun") return `<div class="msg sys ${m.passed ? "pass" : m.quiet ? "quiet" : ""}"><div class="who" role="heading" aria-level="2"><b>mun</b> · ${ago(m.at)}</div><div class="bubble">${esc(m.text)}</div></div>`;
+  if (m.from === "mun") return `<div data-m="${m.id}" class="msg sys ${m.passed ? "pass" : m.quiet ? "quiet" : ""}"><div class="who" role="heading" aria-level="2"><b>mun</b> · ${ago(m.at)}</div><div class="bubble">${esc(m.text)}</div></div>`;
   const mine = m.from === "user";
-  return `<div class="msg ${mine ? "mine" : ""}"><div class="who" role="heading" aria-level="2"><b class="${tint(m.from)}">${esc(nick(m.from))}</b> to ${m.all ? "each agent" : esc(nick(m.to))} · ${ago(m.at)}</div>${m.marks ? lines.marksHtml(m.marks) : m.text ? bubble(m.text, m.id) : ""}${filesOf(m.files)}${m.test ? goalNote(m.test.command) : ""}</div>${m.all ? cmpHtml(m, list) : ""}`;
+  return `<div data-m="${m.id}" class="msg ${mine ? "mine" : ""}"><div class="who" role="heading" aria-level="2"><b class="${tint(m.from)}">${esc(nick(m.from))}</b> to ${m.all ? "each agent" : esc(nick(m.to))} · ${ago(m.at)}</div>${m.marks ? lines.marksHtml(m.marks) : m.text ? bubble(m.text, m.id) : ""}${filesOf(m.files)}${m.test ? goalNote(m.test.command) : ""}</div>${m.all ? cmpHtml(m, list) : ""}`;
 }
 
 export function cmpHtml(m, list = here("chat")) {
