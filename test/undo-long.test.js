@@ -154,3 +154,17 @@ test("undo opens a folder a command locked with chmod -R", { skip: process.platf
   assert.equal(fs.statSync(dir).mode & 0o777, 0o755);
   assert.equal(fs.statSync(path.join(dir, "a.js")).mode & 0o777, 0o644);
 });
+
+test("a file that was put back has a new time, so git sees it", () => {
+  const a = make("u20");
+  const file = path.join(a.folder, "price.js");
+  fs.writeFileSync(file, "five");
+  const done = undo.watch(a);
+  fs.writeFileSync(file, "nine");
+  done("edit");
+  const blobs = path.join(home, "agents", "u20", "undo", "blobs");
+  for (const b of fs.readdirSync(blobs)) fs.utimesSync(path.join(blobs, b), new Date(5000), new Date(5000));
+  undo.undo("u20", undo.list("u20")[0].id);
+  assert.equal(fs.readFileSync(file, "utf8"), "five");
+  assert.ok(Date.now() - fs.statSync(file).mtimeMs < 60000);
+});

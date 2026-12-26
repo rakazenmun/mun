@@ -314,6 +314,7 @@ function undoOne(id, c) {
       const mode = f.mode ?? fs.lstatSync(p, { throwIfNoEntry: false })?.mode ?? 0o644;
       fs.rmSync(p, { force: true });
       fs.copyFileSync(kept, p, fs.constants.COPYFILE_EXCL);
+      fs.utimesSync(p, new Date(), new Date());
       fs.chmodSync(p, mode);
     });
   }
