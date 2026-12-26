@@ -76,8 +76,10 @@ export async function scan(folder, command, old) {
   const checks = {};
   const all = [];
   const found = {};
-  for (const [p, x] of await list(folder, new Set([".git"]))) {
-    if (x.kind === "dir") continue;
+  const has = await list(folder, new Set([".git"]));
+  const built = [...has.keys()].filter((p) => path.basename(p) === "CACHEDIR.TAG" && path.basename(path.dirname(p)) === "target").map((p) => path.dirname(p) + path.sep);
+  for (const [p, x] of has) {
+    if (x.kind === "dir" || built.some((d) => p.startsWith(d))) continue;
     const bits = p.split(path.sep);
     const id = packOf(bits);
     if (id) (found[id] ||= []).push([p, x.link ? fs.readlinkSync(path.join(folder, p)) : x.size, x.at, x.set]);

@@ -84,3 +84,9 @@ test("a package that turns into a link is seen", { skip: process.platform === "w
   });
   assert.deepEqual(got, ["edit ok"]);
 });
+
+test("what Rust builds isn't a test file, a folder that only has the name is", async () => {
+  const at = path.join(top, "rust");
+  put(at, { "Cargo.toml": "[package]", "tests/a.rs": "1", "target/CACHEDIR.TAG": "Signature: 8a477f597d28d172789f06886806bc55", "target/debug/build/x/out/tests-d1a": "bin", "web/target/a.test.js": "1" });
+  assert.deepEqual(Object.keys((await scan(at, "cargo test")).checks).map((p) => p.replaceAll("\\", "/")).sort(), ["tests/a.rs", "web/target/a.test.js"]);
+});
