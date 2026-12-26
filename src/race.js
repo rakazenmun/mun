@@ -16,6 +16,7 @@ import { checking, edits } from "./goal.js";
 import { closeFor } from "./providers/apps/session.js";
 import { bus, send } from "./bus.js";
 import { endLeft } from "./tools.js";
+import { roots, eachRepo, rootOf, shown } from "./roots.js";
 
 const MOST = 6;
 const HUGE = 5e9;
@@ -75,7 +76,7 @@ function pick(folder) {
   if (!fs.statSync(full, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`There's no folder at ${full}.`);
   const dir = fs.realpathSync(full);
   const home = fs.realpathSync(store.home);
-  const ours = store.within(home, dir) && !store.listAgents().some((a) => !a.race && a.folder === dir);
+  const ours = store.within(home, dir) && !store.listAgents().some((a) => !a.race && roots(a).some((f) => f.folder === dir));
   if (ours || store.within(dir, home)) throw new Error("mun keeps its own files in there. Pick another folder.");
   return dir;
 }
@@ -120,7 +121,7 @@ async function prepare(r) {
   if (all > disk.bavail * disk.bsize * 0.9) throw new Error(`The copies need ${gb(all)} and this disk has ${gb(disk.bavail * disk.bsize)} free.`);
   await copy(r.folder, start(r), { items: new Map([...items].filter(([p]) => !p.split(path.sep).includes("node_modules"))), stop: off });
   const deps = new Map([...items].filter(([p]) => p.split(path.sep).includes("node_modules")));
-  const owner = store.listAgents().find((a) => a.git && a.folder === r.folder);
+  const owner = ownerOf(r);
   r.git = !!(await git.fork(r.folder, path.join(root, r.id, "repo"), owner));
   for (const l of r.lanes) {
     if (off()) return;
@@ -190,6 +191,7 @@ function settle(r, l, a) {
   else Object.assign(l, { state: "done", why: "" });
 }
 
+const ownerOf = (r) => store.listAgents().flatMap(eachRepo).find((a) => a.git && a.folder === r.folder);
 const kits = (r, l) => path.join(root, r.id, `${l.dir}-packs.json`);
 const packs = async (r, l) => (await scan(spot(r, l), r.test, {})).packs;
 const report = (r, l) => path.join(root, r.id, `${l.dir}.txt`);
@@ -425,7 +427,7 @@ function plan(r, l, got) {
 }
 
 async function snap(r, message) {
-  const owner = store.listAgents().find((a) => a.git && a.folder === r.folder);
+  const owner = ownerOf(r);
   if (owner && (await git.commit(owner, message).catch(() => false))) send({ op: "git", agentId: owner.id });
 }
 
@@ -454,14 +456,16 @@ export async function keep(id, n) {
     r.winner = n;
     if (todo.length) {
       store.save("races.json", races);
-      r.change = undo.land(l.as, r.id, first, todo).id;
+      const a = store.getAgentData(l.as);
+      const named = a.more && rootOf(a, r.folder);
+      r.change = undo.land(l.as, r.id, first, named ? todo.map((t) => ({ ...t, show: shown(a, t.path) })) : todo).id;
     }
     const files = todo.filter((t) => !t.dir);
     l.count = files.length;
     l.files = files.slice(0, SHOW).map((t) => got.files.find((f) => f.path === t.show));
     if (todo.length) {
       await snap(r, `race: ${first}`);
-      for (const a of store.listAgents()) if (a.folder === r.folder) send({ op: "files", agentId: a.id });
+      for (const a of store.listAgents()) if (roots(a).some((f) => f.folder === r.folder)) send({ op: "files", agentId: a.id });
     }
   } catch (err) {
     r.status = "open";
