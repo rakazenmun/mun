@@ -15,15 +15,25 @@ export function replayPage(id) {
 }
 
 export async function loadReplay(id) {
+  const had = () => (app.replay?.id === id && app.replay.runs.length ? app.replay : null);
+  if (had()) fill();
   const { runs } = await api("GET", `/api/agents/${id}/runs`);
   if (app.view !== `agent/${id}/replay`) return;
-  app.replay = { id, runs, run: runs.length - 1, step: 0, timer: null };
-  const pick = $("#run", main);
+  const old = had();
+  const at = old ? runs.findIndex((r) => r.start === old.runs[old.run].start) : -1;
+  app.replay = { timer: null, ...old, id, runs, run: at < 0 ? runs.length - 1 : at, step: at < 0 ? 0 : old.step };
   if (!runs.length) return ($("#replay", main).innerHTML = `<div class="empty"><h2>Nothing to replay yet</h2><div>Runs show up here once the agent has worked.</div></div>`);
+  fill();
+}
+
+function fill() {
+  const { runs, run, step } = app.replay;
+  const pick = $("#run", main);
   pick.innerHTML = runOptions(runs);
-  pick.value = app.replay.run;
+  pick.value = run;
   $(".player", main).hidden = false;
-  showRun(app.replay.run);
+  $("#step", main).max = runs[run].events.length - 1;
+  showStep(step);
 }
 
 export function runOptions(runs) {

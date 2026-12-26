@@ -33,6 +33,7 @@ function render() {
   const hash = location.hash.slice(2) || "agents";
   stopPlay();
   const moved = app.view && app.view !== hash;
+  if (moved) app.replay = null;
   app.view = hash;
   if (moved) main.scrollTop = 0;
   if (moved) app.rows = PAGE;

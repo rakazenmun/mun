@@ -171,6 +171,18 @@ test("replay steps through the agent's last run", async () => {
   assert.match(await ask.innerText(), /Ada wants to run a command\s+Allowed once\s+echo hello from mun\s+Reason: /);
   assert.equal(await page.locator("#replay > .ev-ask + .ev-tool.done").count(), 1);
   await snap("5-replay");
+  await player.locator('[data-act="step"][data-by="-1"]').click();
+  const at = await line.innerText();
+  const again = page.waitForResponse((r) => r.url().endsWith("/runs"));
+  await page.evaluate(async () => (await import("/draw.js")).render());
+  assert.deepEqual([await line.innerText(), await page.locator("#run").inputValue()], [at, run]);
+  await (await again).finished();
+  await page.waitForTimeout(100);
+  assert.deepEqual([await line.innerText(), await page.locator("#run").inputValue()], [at, run]);
+  await go("#/agents");
+  await go(`#/agent/${ada}/replay`);
+  await player.waitFor();
+  assert.match(await line.innerText(), /^Step 1 of/);
 });
 
 test("pages fill a wide window and the chat scrolls after a long message opens", async () => {
