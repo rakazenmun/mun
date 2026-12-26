@@ -17,6 +17,7 @@
     "test:app": "node --test --test-concurrency=1 \"test/e2e/*.e2e.js\"",
     "test:day-a": "node --test test/mac/day-a.e2e.js",
     "test:day-12": "node --test test/windows/day-12.e2e.js",
+    "test:light": "node --test test/light/light.e2e.js",
     "test:days": "node --test test/mac/days.e2e.js",
     "app": "electron-builder --dir",
     "dist": "electron-builder"
@@ -60,7 +61,9 @@
       "plugins/**",
       "examples/plugins/**",
       "package.json",
-      "!node_modules/@babel/types/**"
+      "!node_modules/@babel/types/**",
+      "!node_modules/**/*.{map,ts,mts,cts,tsbuildinfo}",
+      "!node_modules/{openai,@anthropic-ai/sdk}/src/**"
     ],
     "mac": {
       "target": [
