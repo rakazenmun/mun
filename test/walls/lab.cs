@@ -1,0 +1,263 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Text;
+
+static class Lab {
+  [StructLayout(LayoutKind.Sequential)] struct SidAttr { public IntPtr Sid; public uint Attr; }
+  [StructLayout(LayoutKind.Sequential)] struct SecAttr { public int Size; public IntPtr Desc; public int Inherit; }
+  [StructLayout(LayoutKind.Sequential)] struct Proc { public IntPtr Process, Thread; public int Pid, Tid; }
+  [StructLayout(LayoutKind.Sequential)] struct Caps { public IntPtr Package, List; public int Count, Reserved; }
+  [StructLayout(LayoutKind.Sequential)] struct Text { public ushort Length, Max; public IntPtr Buffer; }
+  [StructLayout(LayoutKind.Sequential)] struct Thing { public int Size; public IntPtr Root, Name; public int Attr; public IntPtr Desc, Qos; }
+  [StructLayout(LayoutKind.Sequential)] struct Io { public IntPtr Status, Info; }
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Start {
+    public int Size; public string Reserved, Desktop, Title;
+    public int X, Y, W, H, Cw, Ch, Fill, Flags; public short Show, Reserved2; public IntPtr Reserved3, In, Out, Err, List;
+  }
+
+  [DllImport("advapi32", SetLastError = true)] static extern bool OpenProcessToken(IntPtr p, uint access, out IntPtr token);
+  [DllImport("advapi32", SetLastError = true)] static extern bool CreateRestrictedToken(IntPtr token, uint flags, int nDeny, SidAttr[] deny, int nPriv, IntPtr priv, int nLimit, SidAttr[] limit, out IntPtr made);
+  [DllImport("advapi32", SetLastError = true)] static extern bool SetTokenInformation(IntPtr token, int kind, IntPtr data, int size);
+  [DllImport("advapi32", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool CreateProcessAsUserW(IntPtr token, string app, StringBuilder line, IntPtr pa, IntPtr ta, bool inherit, uint flags, IntPtr env, string cwd, ref Start start, out Proc made);
+  [DllImport("advapi32", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool CreateProcessWithLogonW(string user, string domain, string pass, int how, string app, StringBuilder line, uint flags, IntPtr env, string cwd, ref Start start, out Proc made);
+  [DllImport("advapi32", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool ConvertStringSecurityDescriptorToSecurityDescriptorW(string text, int rev, out IntPtr desc, IntPtr size);
+  [DllImport("advapi32", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool ConvertSecurityDescriptorToStringSecurityDescriptorW(IntPtr desc, int rev, int what, out IntPtr text, IntPtr size);
+  [DllImport("advapi32", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool ConvertStringSidToSidW(string text, out IntPtr sid);
+  [DllImport("advapi32", SetLastError = true)] static extern bool GetSecurityDescriptorDacl(IntPtr desc, out bool has, out IntPtr acl, out bool usual);
+  [DllImport("advapi32", SetLastError = true)] static extern bool GetSecurityDescriptorSacl(IntPtr desc, out bool has, out IntPtr acl, out bool usual);
+  [DllImport("advapi32")] static extern int SetSecurityInfo(IntPtr thing, int kind, int what, IntPtr owner, IntPtr group, IntPtr dacl, IntPtr sacl);
+  [DllImport("advapi32", CharSet = CharSet.Unicode)] static extern int SetNamedSecurityInfoW(string name, int kind, int what, IntPtr owner, IntPtr group, IntPtr dacl, IntPtr sacl);
+  [DllImport("kernel32")] static extern IntPtr GetEnvironmentStringsW();
+  [DllImport("kernel32")] static extern IntPtr GetCurrentProcess();
+  [DllImport("kernel32")] static extern IntPtr GetStdHandle(int n);
+  [DllImport("kernel32")] static extern uint WaitForSingleObject(IntPtr h, uint ms);
+  [DllImport("kernel32")] static extern bool GetExitCodeProcess(IntPtr h, out uint code);
+  [DllImport("kernel32", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+  [DllImport("kernel32", SetLastError = true)] static extern bool InitializeProcThreadAttributeList(IntPtr list, int count, int flags, ref IntPtr size);
+  [DllImport("kernel32", SetLastError = true)] static extern bool UpdateProcThreadAttribute(IntPtr list, uint flags, IntPtr what, IntPtr value, IntPtr size, IntPtr was, IntPtr back);
+  [DllImport("user32", SetLastError = true, CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowStationW(string name, int flags, uint access, ref SecAttr sec);
+  [DllImport("user32", SetLastError = true, CharSet = CharSet.Unicode)] static extern IntPtr CreateDesktopW(string name, IntPtr dev, IntPtr mode, int flags, uint access, ref SecAttr sec);
+  [DllImport("user32")] static extern IntPtr GetProcessWindowStation();
+  [DllImport("user32", SetLastError = true)] static extern bool SetProcessWindowStation(IntPtr h);
+  [DllImport("user32", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool GetUserObjectInformationW(IntPtr h, int what, StringBuilder text, int size, out int need);
+  [DllImport("ntdll")] static extern uint NtOpenFile(out IntPtr h, uint access, ref Thing it, out Io io, uint share, uint options);
+  [DllImport("ntdll")] static extern uint NtOpenDirectoryObject(out IntPtr h, uint access, ref Thing it);
+  [DllImport("ntdll")] static extern uint NtQueryDirectoryObject(IntPtr h, IntPtr buf, int size, bool one, bool again, ref uint at, out uint got);
+  [DllImport("ntdll")] static extern uint NtQuerySecurityObject(IntPtr h, int what, IntPtr buf, int size, out int need);
+  [DllImport("ntdll")] static extern uint NtQueryInformationProcess(IntPtr h, int what, IntPtr buf, int size, out int need);
+  [DllImport("ntdll")] static extern uint NtClose(IntPtr h);
+
+  static readonly string me = WindowsIdentity.GetCurrent().User.Value;
+
+  static void Check(bool ok, string what) {
+    if (!ok) throw new Exception(what + ": " + new Win32Exception(Marshal.GetLastWin32Error()).Message);
+  }
+
+  static SidAttr Sid(string text, uint attr) {
+    IntPtr sid;
+    Check(ConvertStringSidToSidW(text, out sid), "sid " + text);
+    return new SidAttr { Sid = sid, Attr = attr };
+  }
+
+  static IntPtr Desc(string sddl) {
+    IntPtr desc;
+    Check(ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, 1, out desc, IntPtr.Zero), "sddl");
+    return desc;
+  }
+
+  static IntPtr Sacl(string sddl) {
+    IntPtr acl;
+    bool has, usual;
+    Check(GetSecurityDescriptorSacl(Desc(sddl), out has, out acl, out usual), "sacl");
+    return acl;
+  }
+
+  static IntPtr Box(object value) {
+    IntPtr at = Marshal.AllocHGlobal(Marshal.SizeOf(value));
+    Marshal.StructureToPtr(value, at, false);
+    return at;
+  }
+
+  static string Room(List<string> who) {
+    string rights = "(A;;GA;;;" + me + ")(A;;GA;;;SY)";
+    foreach (string s in who) rights += "(A;;GA;;;" + s + ")";
+    SecAttr sec = new SecAttr { Size = Marshal.SizeOf(typeof(SecAttr)), Inherit = 1, Desc = Desc("D:" + rights + "S:(ML;;NW;;;LW)") };
+    IntPtr was = GetProcessWindowStation(), made = CreateWindowStationW(null, 0, 0xE037F, ref sec);
+    Check(made != IntPtr.Zero, "window station");
+    SetSecurityInfo(made, 7, 0x10, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, Sacl("S:(ML;;NW;;;LW)"));
+    StringBuilder name = new StringBuilder(256);
+    int need;
+    Check(GetUserObjectInformationW(made, 2, name, 512, out need), "window station name");
+    Check(SetProcessWindowStation(made), "window station");
+    string desktop = "lab" + System.Diagnostics.Process.GetCurrentProcess().Id;
+    IntPtr desk = CreateDesktopW(desktop, IntPtr.Zero, IntPtr.Zero, 0, 0x1FF, ref sec);
+    int err = Marshal.GetLastWin32Error();
+    SetProcessWindowStation(was);
+    if (desk == IntPtr.Zero) throw new Exception("desktop: " + new Win32Exception(err).Message);
+    return name + "\\" + desktop;
+  }
+
+  static Start Pipes() {
+    Start start = new Start { Flags = 0x100, In = GetStdHandle(-10), Out = GetStdHandle(-11), Err = GetStdHandle(-12) };
+    start.Size = Marshal.SizeOf(typeof(Start)) - IntPtr.Size;
+    return start;
+  }
+
+  static int Wait(Proc made) {
+    uint code;
+    WaitForSingleObject(made.Process, 0xFFFFFFFF);
+    GetExitCodeProcess(made.Process, out code);
+    return (int)code;
+  }
+
+  static int Apart(string file) {
+    string exe = System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName;
+    Start start = Pipes();
+    Proc made;
+    Check(CreateProcessWithLogonW("lab", "lab", "lab", 2, exe, new StringBuilder("\"" + exe + "\" in \"" + file + "\""), 0x08000400, GetEnvironmentStringsW(), Path.GetDirectoryName(exe), ref start, out made), "session");
+    return Wait(made);
+  }
+
+  static int Run(string file) {
+    string mode = "", level = "low", cwd = "", line = "", pack = "";
+    List<string> limit = new List<string>(), caps = new List<string>(), who = new List<string>();
+    foreach (string row in File.ReadAllLines(file, Encoding.UTF8)) {
+      int cut = row.IndexOf(' ');
+      string key = row.Substring(0, cut), val = row.Substring(cut + 1);
+      if (key == "mode") mode = val;
+      if (key == "level") level = val;
+      if (key == "cwd") cwd = val;
+      if (key == "run") line = Encoding.UTF8.GetString(Convert.FromBase64String(val));
+      if (key == "pack") pack = val;
+      if (key == "limit") limit.Add(val);
+      if (key == "cap") caps.Add(val);
+      if (key == "who") who.Add(val);
+    }
+    IntPtr mine, held, acl;
+    bool has, usual;
+    Check(OpenProcessToken(GetCurrentProcess(), 0xF01FF, out mine), "token");
+    SidAttr[] off = { Sid("S-1-5-32-544", 0), Sid("S-1-5-114", 0) };
+    SidAttr[] only = mode == "sid" ? limit.ConvertAll(s => Sid(s, 0)).ToArray() : null;
+    Check(CreateRestrictedToken(mine, 1, off.Length, off, 0, IntPtr.Zero, only == null ? 0 : only.Length, only, out held), "restricted token");
+    Check(SetTokenInformation(held, 4, Box(Sid(me, 0)), IntPtr.Size), "owner");
+    string dacl = "D:(A;;GA;;;" + me + ")(A;;GA;;;SY)";
+    foreach (string s in who) dacl += "(A;;GA;;;" + s + ")";
+    Check(GetSecurityDescriptorDacl(Desc(dacl), out has, out acl, out usual), "dacl");
+    Check(SetTokenInformation(held, 6, Box(new SidAttr { Sid = acl }), IntPtr.Size), "default dacl");
+    if (level == "low") Check(SetTokenInformation(held, 25, Box(Sid("S-1-16-4096", 0x20)), Marshal.SizeOf(typeof(SidAttr)) + 12), "level");
+
+    Start start = Pipes();
+    start.Desktop = Room(who);
+    uint flags = 0x400;
+    if (mode == "box") {
+      IntPtr size = IntPtr.Zero, all = Marshal.AllocHGlobal(Math.Max(1, caps.Count) * Marshal.SizeOf(typeof(SidAttr)));
+      for (int i = 0; i < caps.Count; i++) Marshal.StructureToPtr(Sid(caps[i], 4), new IntPtr(all.ToInt64() + i * Marshal.SizeOf(typeof(SidAttr))), false);
+      Caps c = new Caps { Package = Sid(pack, 0).Sid, List = all, Count = caps.Count };
+      InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref size);
+      start.List = Marshal.AllocHGlobal(size);
+      Check(InitializeProcThreadAttributeList(start.List, 1, 0, ref size), "attributes");
+      Check(UpdateProcThreadAttribute(start.List, 0, new IntPtr(0x20009), Box(c), new IntPtr(Marshal.SizeOf(typeof(Caps))), IntPtr.Zero, IntPtr.Zero), "capabilities");
+      start.Size += IntPtr.Size;
+      flags |= 0x80000;
+    }
+    Proc made;
+    Check(CreateProcessAsUserW(held, null, new StringBuilder(line), IntPtr.Zero, IntPtr.Zero, true, flags, IntPtr.Zero, cwd, ref start, out made), "start");
+    return Wait(made);
+  }
+
+  static void Grant(string path, string sid, int mask, bool deep, bool label) {
+    var id = new SecurityIdentifier(sid);
+    var how = deep ? InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit : InheritanceFlags.None;
+    if (Directory.Exists(path)) {
+      var s = Directory.GetAccessControl(path, AccessControlSections.Access);
+      s.AddAccessRule(new FileSystemAccessRule(id, (FileSystemRights)mask, how, PropagationFlags.None, AccessControlType.Allow));
+      Directory.SetAccessControl(path, s);
+    } else {
+      var s = File.GetAccessControl(path, AccessControlSections.Access);
+      s.AddAccessRule(new FileSystemAccessRule(id, (FileSystemRights)mask, AccessControlType.Allow));
+      File.SetAccessControl(path, s);
+    }
+    if (label) SetNamedSecurityInfoW(path, 1, 0x10, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, Sacl("S:(ML;OICI;NW;;;LW)"));
+  }
+
+  static Thing Named(string name) {
+    Text t = new Text { Length = (ushort)(name.Length * 2), Max = (ushort)(name.Length * 2 + 2), Buffer = Marshal.StringToHGlobalUni(name) };
+    return new Thing { Size = Marshal.SizeOf(typeof(Thing)), Name = Box(t), Attr = 0x40 };
+  }
+
+  static List<string> In(string dir) {
+    List<string> all = new List<string>();
+    IntPtr h, buf = Marshal.AllocHGlobal(65536);
+    Thing it = Named(dir);
+    if (NtOpenDirectoryObject(out h, 1, ref it) != 0) return all;
+    uint at = 0, got;
+    while (NtQueryDirectoryObject(h, buf, 65536, true, all.Count == 0, ref at, out got) == 0) {
+      Text name = (Text)Marshal.PtrToStructure(buf, typeof(Text)), kind = (Text)Marshal.PtrToStructure(new IntPtr(buf.ToInt64() + Marshal.SizeOf(typeof(Text))), typeof(Text));
+      all.Add(Marshal.PtrToStringUni(kind.Buffer, kind.Length / 2) + " " + dir.TrimEnd('\\') + "\\" + Marshal.PtrToStringUni(name.Buffer, name.Length / 2));
+    }
+    NtClose(h);
+    return all;
+  }
+
+  static string Who(string name) {
+    IntPtr h, text, buf = Marshal.AllocHGlobal(8192);
+    Io io;
+    int need;
+    Thing it = Named(name);
+    uint s = NtOpenFile(out h, 0x20000, ref it, out io, 7, 0);
+    if (s != 0) return s.ToString("x");
+    s = NtQuerySecurityObject(h, 4, buf, 8192, out need);
+    NtClose(h);
+    if (s != 0) return s.ToString("x");
+    return ConvertSecurityDescriptorToStringSecurityDescriptorW(buf, 1, 4, out text, IntPtr.Zero) ? Marshal.PtrToStringUni(text) : "?";
+  }
+
+  static string Try(string name, uint access) {
+    IntPtr h;
+    Io io;
+    Thing it = Named(name);
+    uint s = NtOpenFile(out h, access, ref it, out io, 7, 0);
+    if (s == 0) NtClose(h);
+    return s.ToString("x");
+  }
+
+  static void Look(string file) {
+    List<string> rw = new List<string>(), r = new List<string>();
+    foreach (string name in File.ReadAllLines(file)) {
+      if (Try(name, 0xC0100000) != "c0000022") rw.Add(name.Substring(8));
+      else if (Try(name, 0x80100000) != "c0000022") r.Add(name.Substring(8));
+    }
+    Console.WriteLine("devices read+write: " + string.Join(" ", rw.ToArray()));
+    Console.WriteLine("devices read: " + string.Join(" ", r.ToArray()));
+    int seen = 0, lines = 0, mem = 0;
+    foreach (var p in System.Diagnostics.Process.GetProcesses()) {
+      seen++;
+      int need;
+      IntPtr h = OpenProcess(0x1000, false, p.Id), buf = Marshal.AllocHGlobal(65536);
+      if (h != IntPtr.Zero && NtQueryInformationProcess(h, 60, buf, 65536, out need) == 0) lines++;
+      if (OpenProcess(0x10, false, p.Id) != IntPtr.Zero) mem++;
+    }
+    Console.WriteLine("processes " + seen + ", command lines " + lines + ", memory " + mem);
+    foreach (string dir in new[] { "\\RPC Control", "\\BaseNamedObjects", "\\Sessions" }) Console.WriteLine(dir + " " + In(dir).Count);
+  }
+
+  static int Main(string[] a) {
+    try {
+      if (a[0] == "run") return Apart(a[1]);
+      if (a[0] == "in") return Run(a[1]);
+      if (a[0] == "grant") Grant(a[1], a[2], Convert.ToInt32(a[3], 16), a[4].Contains("deep"), a[4].Contains("low"));
+      if (a[0] == "list") foreach (string s in In(a[1])) Console.WriteLine(s);
+      if (a[0] == "who") foreach (string s in File.ReadAllLines(a[1])) Console.WriteLine(s + " " + Who(s));
+      if (a[0] == "look") Look(a[1]);
+      return 0;
+    } catch (Exception e) {
+      Console.Error.WriteLine("lab: " + e.Message);
+      return 97;
+    }
+  }
+}
