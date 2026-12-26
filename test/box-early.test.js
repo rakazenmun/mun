@@ -19,7 +19,7 @@ case "$1 $2" in
     exit 0 ;;
   "pull "*) exit 1 ;;
   "build "*) sleep 2; exit 0 ;;
-  "exec "*) echo "in the fake box"; exit 0 ;;
+  "exec "*) echo "$*" >> "${home}/said"; echo "in the fake box"; exit 0 ;;
 esac
 exit 0
 `,
@@ -66,20 +66,23 @@ test("an old Allow Always for a command doesn't cover running it while the box s
   store.removeRule("e1", 0);
 });
 
-test("a box that gets ready while you decide runs the command in the box", async () => {
+test("a box that gets ready while you decide runs the command in the box, and the one you changed it to", async () => {
   fs.writeFileSync(mode, "slow");
   const asked = [];
   const ask = async (r) => {
     asked.push(r);
+    ctx.edited = "echo changed";
     while (box.info().status !== "ready") await new Promise((res) => setTimeout(res, 50));
     return "allow";
   };
+  const ctx = { ask, signal };
   const [mine, full] = await Promise.all([
-    runTool(agent, "run_command", { command: cmd, reason: "test" }, { ask, signal }),
+    runTool(agent, "run_command", { command: cmd, reason: "test" }, ctx),
     runTool({ ...agent, id: "e2", full: true }, "run_command", { command: cmd, reason: "test", where: "box" }, { ask, signal }),
   ]);
   assert.equal(asked.length, 1);
-  assert.match(mine.output, /^\[box\]\nexit code 0\nin the fake box/);
+  assert.match(mine.output, /^\[box\]\n\[The user changed your command, so this ran instead: echo changed\]\nexit code 0\nin the fake box/);
+  assert.match(fs.readFileSync(path.join(home, "said"), "utf8"), /echo changed$/m);
   assert.match(full.output, /^\[box\]\nexit code 0\nin the fake box/);
   assert.ok(!fs.existsSync(mark));
 });

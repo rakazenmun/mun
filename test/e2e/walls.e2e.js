@@ -111,4 +111,45 @@ test("the ask says what a command can reach, and a stopped one asks for the file
   assert.ok(runs !== null);
 });
 
+test("the list says which command already ran, and an answer there runs nothing twice", async (t) => {
+  if (!up) return t.skip("no wall here");
+  const [{ keyId }] = (await api("GET", "/api/state")).agents;
+  const bo = await api("POST", "/api/agents", { keyId, name: "Bo", model: "claude-test", role: "Writes code" });
+  mock.queue.by.Bo = [use("echo one>> first.txt"), say("Done.")];
+  mock.queue.by.Ada = [use("echo two>> plain.txt"), say("Done.")];
+  const waiting = async (n) => {
+    for (let i = 0; i < 100 && (await api("GET", "/api/state")).requests.length !== n; i++) await page.waitForTimeout(50);
+    return (await api("GET", "/api/state")).requests;
+  };
+  await api("POST", "/api/chat", { to: "Bo", text: "go", project: "main" });
+  await waiting(1);
+  const text = `echo ran>> times.txt && ${win ? "type" : "cat"} "${secret}"`;
+  await sheet().locator('[data-act="ask-change"]').click();
+  await sheet().getByRole("textbox", { name: "Command" }).fill(text);
+  await press("Allow Once");
+  await sheet().locator("h2", { hasText: "wants to let a command read this" }).waitFor();
+  assert.equal(await sheet().locator('[data-act="ask-change"]').count(), 0);
+  await api("POST", "/api/chat", { to: "Ada", text: "go", project: "main" });
+  await waiting(2);
+  await sheet().locator('[data-act="ask-all"]', { hasText: "See all 2 waiting" }).click();
+  const row = (name) => sheet().locator(".ask-one", { hasText: name });
+  assert.match(await row("Bo").textContent(), /The wall stopped the command here\. If you allow this, it runs again\./);
+  assert.ok((await row("Bo").textContent()).includes(text));
+  assert.match(await row("Ada").textContent(), /echo two>> plain\.txt[\s\S]*It can only change files in/);
+  await both("walls-several");
+  await row("Bo").locator("input").check();
+  await press("Deny 1");
+  await waiting(1);
+  await row("Ada").locator("input").check();
+  await press("Allow 1 Once");
+  await page.locator("#ask").waitFor({ state: "detached" });
+  await waiting(0);
+  const file = (a, f) => path.join(a.folder, f);
+  const ada = (await api("GET", "/api/state")).agents.find((a) => a.name === "Ada");
+  for (let i = 0; i < 100 && !fs.existsSync(file(ada, "plain.txt")); i++) await page.waitForTimeout(50);
+  assert.equal(fs.readFileSync(file(ada, "plain.txt"), "utf8").trim(), "two");
+  assert.equal(fs.readFileSync(file(bo, "times.txt"), "utf8").trim(), "ran");
+  assert.ok(!fs.existsSync(file(bo, "first.txt")));
+});
+
 test("no page errors", () => assert.deepEqual(errors, []));
