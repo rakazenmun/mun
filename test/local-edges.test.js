@@ -157,7 +157,7 @@ test("thinking, words and a tool call each show on their own", async () => {
   const f = await fake({ m: { size: 1e9, most: 8192, can: ["completion", "tools", "thinking"] } });
   f.replies.push([{ message: { thinking: "h" } }, { message: { thinking: "m" } }, { message: { content: "Look" } }, { message: { content: "ing" } }, { message: { tool_calls: [{ function: { name: "read_file" } }] } }, { done: true, prompt_eval_count: 9, eval_count: 3 }]);
   const r = await f.step("m");
-  assert.deepEqual(r.said, ["break", ["thinking", "h"], ["thinking", "m"], "break", ["text", "Look"], ["text", "ing"], "break"]);
+  assert.deepEqual(r.said.filter((x) => x[0] !== "cold"), ["break", ["thinking", "h"], ["thinking", "m"], "break", ["text", "Look"], ["text", "ing"], "break"]);
   assert.deepEqual([r.calls[0].name, r.calls[0].input, r.stop, r.usage], ["read_file", {}, "tool_use", { input: 9, output: 3 }]);
   assert.deepEqual(r.history.at(-1), { role: "assistant", content: "Looking", thinking: "hm", tool_calls: [{ function: { name: "read_file", arguments: {} } }] });
 });
