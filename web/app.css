@@ -121,8 +121,6 @@ code, .mono { font-family: var(--mono); font-size: calc(12.5px * var(--text)); }
 .catchup-pill { display: grid; gap: 2px; margin-bottom: 12px; background: color-mix(in srgb, var(--blue) 10%, var(--card)); border-radius: calc(9px * var(--round)); padding: 9px 12px; font-size: calc(12.5px * var(--text)); }
 .catchup-pill:hover { background: color-mix(in srgb, var(--blue) 16%, var(--card)); }
 .catchup-pill b { font-weight: 600; }
-#saves span { grid-column: 1; overflow-wrap: anywhere; }
-#saves .x { grid-area: 1 / 2; align-self: start; }
 .req-pill { margin-top: 10px; border: 0; background: var(--orange); color: #1d1d1f; border-radius: calc(9px * var(--round)); padding: 9px 12px; font-weight: 600; text-align: left; cursor: pointer; }
 
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink3); flex: none; }
@@ -577,6 +575,12 @@ a.row:hover { background: var(--fill); }
 
 .cut { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 30; padding: 6px 14px; border-radius: calc(16px * var(--round)); background: var(--orange); color: #1d1d1f; font-size: calc(13px * var(--text)); font-weight: 600; white-space: nowrap; box-shadow: var(--shadow); }
 .out .side { display: none; }
+.saves { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 9px 14px 9px 20px; background: color-mix(in srgb, var(--orange) 22%, var(--card)); border-bottom: var(--border-w) solid var(--line); font-size: calc(13px * var(--text)); overflow-wrap: anywhere; }
+.saves[hidden] { display: none; }
+.saves span { grid-column: 1; }
+.saves .x { grid-area: 1 / 2; align-self: start; border: 0; background: none; padding: 0 6px; color: var(--ink2); cursor: pointer; }
+.shell:has(> .saves:not([hidden])) { grid-template-rows: auto minmax(0, 1fr); }
+.saves:not([hidden]) ~ main { height: auto; }
 .out .shell { grid-template-columns: 1fr; grid-template-rows: 1fr; }
 .door { max-width: 380px; margin: 12vh auto 40px; padding: 0 20px; display: flex; flex-direction: column; gap: 10px; }
 .door img { width: 44px; }
@@ -611,7 +615,6 @@ a.row:hover { background: var(--fill); }
   .side nav a { flex: none; white-space: nowrap; }
   .side .brand, .side .side-label, .side .side-agents, .side .foot { display: none; }
   .req-pill, .sudden, .catchup-pill { margin: 0 0 0 10px; white-space: nowrap; }
-  #saves { position: fixed; z-index: 30; left: 10px; right: 10px; bottom: calc(84px + env(safe-area-inset-bottom)); margin: 0; white-space: normal; background: color-mix(in srgb, var(--orange) 22%, var(--card)); }
   main { height: auto; }
   .composer { left: 0; }
   form.row { flex-wrap: wrap; }
