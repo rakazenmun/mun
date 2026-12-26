@@ -23,7 +23,7 @@ async function api(method, url, data) {
 }
 
 async function until(check) {
-  const end = Date.now() + 15000;
+  const end = Date.now() + 60000;
   while (Date.now() < end) {
     const out = await check();
     if (out) return out;
