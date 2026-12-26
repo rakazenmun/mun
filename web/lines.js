@@ -475,13 +475,16 @@ class Lines extends Notes {
       const near = (list) => (wall(list) < 0 ? list : list.slice(0, wall(list)));
       const rows = [...near(up).reverse(), ...v.lines.slice(from, to + 1).map((l) => ({ ...l, on: true })), ...near(down)].map((l) => ({ ...l, text: l.text.slice(0, 2001) }));
       const c = await on.api("POST", `/api/agents/${v.agentId}/comments`, { path: v.path, key: v.key, at: to, rows, text });
-      v.seats = [...v.seats, { id: c.id, at: to }];
-      v.kept = null;
+      // the change can be drawn again while the comment is on its way
+      const now = this.v;
+      if (!now.seats.some((s) => s.id === c.id)) now.seats = [...now.seats, { id: c.id, at: now.write?.to ?? to }];
+      now.kept = null;
     }
-    v.write = null;
-    this.mark();
-    this.refresh();
-    this.row(v.cur)?.focus({ preventScroll: true });
+    const el = this.isConnected ? this : [...document.querySelectorAll("mun-lines")].find((x) => x.dataset.k === this.dataset.k);
+    this.v.write = null;
+    el?.mark();
+    el?.refresh();
+    el?.row(this.v.cur)?.focus({ preventScroll: true });
   }
 
   after() {

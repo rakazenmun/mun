@@ -255,7 +255,20 @@ test("a race copy takes comments and goes back to work on them", async () => {
   });
   await page.keyboard.type("not ");
   assert.equal(await composer(lane).locator("textarea").inputValue(), "Year not last");
+  let slow;
+  await page.route("**/comments", (r) => {
+    if (r.request().method() !== "POST") return r.continue();
+    slow = (async () => {
+      await page.locator(lane).locator(".cf").click();
+      await page.locator(lane).locator(".cf").click();
+      await composer(lane).waitFor();
+      await r.continue();
+    })();
+    return slow;
+  });
   await write("Year first", lane);
+  await slow;
+  await page.unroute("**/comments");
   await snap("10-race");
   mock.queue.by.Bo = [[{ tool: "write_file", input: { path: "report.py", content: mid.replace("%m-%d-%Y", "%Y-%m-%d") } }], [{ text: "Fixed: the year is first" }]];
   await page.locator(lane).getByRole("button", { name: "Send Comment to Bo" }).click();
