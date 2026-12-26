@@ -6,17 +6,17 @@ import * as store from "./store.js";
 import * as undo from "./undo.js";
 import { clean } from "./bus.js";
 import { clear } from "./copies.js";
-import { where } from "./clis.js";
 import { safe, loose, join } from "./git.js";
+import * as hosts from "./hosts/list.js";
+import * as github from "./hosts/github.js";
 import { of, titled } from "./sources/list.js";
 
+export { hub, signed, signIn } from "./hosts/github.js";
+
 const run = promisify(execFile);
-export const api = () => process.env.MUN_GITHUB_API || "https://api.github.com";
-const site = () => process.env.MUN_GITHUB_GIT || "https://github.com";
 const root = path.join(store.home, "pulls");
 const looks = new Map();
 const desks = new Map();
-const needs = "GitHub didn't let this sign-in do that. A token needs Contents and Pull requests set to read and write for this repo.";
 const lost = "mun lost track of this one. Close it and open it again.";
 const many = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
 
@@ -24,29 +24,9 @@ export function boot() {
   if (fs.existsSync(root)) for (const d of fs.readdirSync(root)) clear(path.join(root, d));
 }
 
-// sign in
-export async function signed() {
-  const token = store.load("github.json", {}).token;
-  if (token) return { token, saved: true };
-  const bin = where("gh");
-  const found = bin && (await run(bin, ["auth", "token", "--hostname", "github.com"], { timeout: 10000, windowsHide: true }).then((r) => r.stdout.trim(), () => ""));
-  if (!found) return null;
-  store.hide("gh", [found]);
-  return { token: found, saved: false };
-}
-
-export async function signIn(input) {
-  const token = String(input || "").trim();
-  if (!/^[\w.-]{20,}$/.test(token)) throw new Error("That doesn't look like a GitHub token. It starts with github_pat_ or ghp_.");
-  const me = await hub(token, "/user").catch((err) => {
-    throw err.status === 401 ? new Error("GitHub turned down this token.") : err;
-  });
-  store.save("github.json", { token });
-  return { login: me.login };
-}
-
-export function signOut() {
-  store.save("github.json", {});
+export function signOut(url) {
+  if (url) hosts.signOut(url);
+  else github.signOut();
   for (const id of desks.keys()) forget(id);
 }
 
@@ -56,75 +36,62 @@ function forget(id) {
   looks.delete(id);
 }
 
-// github
-export async function hub(token, url, data, kept) {
-  const old = kept?.get(url);
-  const res = await fetch(api() + url, {
-    method: data ? "POST" : "GET",
-    headers: { accept: "application/vnd.github+json", "user-agent": "mun", ...(token && { authorization: `Bearer ${token}` }), ...(data && { "content-type": "application/json" }), ...(old && { "if-none-match": old.tag }) },
-    body: data && JSON.stringify(data),
-    redirect: data ? "error" : "follow",
-    signal: AbortSignal.timeout(30000),
-  }).catch(() => {
-    throw new Error("Couldn't reach GitHub. Check your internet, then try again.");
-  });
-  if (res.status === 304) return old.out;
-  const out = await res.json().catch(() => ({}));
-  const tag = res.headers.get("etag");
-  if (res.ok && kept && tag) kept.set(url, { tag, out });
-  if (res.ok) return out;
-  if (res.status === 401) throw Object.assign(new Error("GitHub turned down the sign-in."), { status: 401 });
-  const wait = Number(res.headers.get("retry-after"));
-  if (res.status === 429 || wait || res.headers.get("x-ratelimit-remaining") === "0") throw Object.assign(new Error("GitHub's rate limit was hit. Try again in a few minutes."), { status: 429, until: wait ? Date.now() + wait * 1000 : Number(res.headers.get("x-ratelimit-reset")) * 1000 });
-  if (/not accessible by/.test(out.message)) throw Object.assign(new Error(needs), { status: 403 });
-  const why = [out.message, ...(out.errors || []).map((e) => e.message)].filter(Boolean).join(". ");
-  throw Object.assign(new Error(`GitHub said no: ${why || res.status}`), { status: res.status });
-}
-
 // git
-export async function git(dir, args, { token, raw } = {}) {
-  const asked = token ? ["-c", "credential.helper=", "-c", `credential.${site()}.helper=!f() { echo username=x-access-token; echo "password=$MUN_GH"; }; f`] : [];
+const place = ({ kind, url }) => (kind === "github" ? github.site() : url);
+
+export async function git(dir, args, { who, raw } = {}) {
+  const { token, server } = who || {};
+  const asked = token ? ["-c", "credential.helper=", "-c", `credential.${place(server)}.helper=!f() { echo username=${hosts.host(server).as}; echo "password=$MUN_GH"; }; f`, ...(server.kind === "github" ? [] : ["-c", "http.followRedirects=false"])] : [];
   const env = { ...process.env, LC_ALL: "C", GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "", ...(token && { MUN_GH: token }) };
   try {
     const { stdout } = await run("git", ["--git-dir", dir, ...safe(), "-c", "gc.auto=0", "-c", "maintenance.auto=false", ...asked, ...args], { env, maxBuffer: undo.BIG, timeout: 180000, windowsHide: true, encoding: raw ? "buffer" : "utf8" });
     return raw ? stdout : stdout.trim();
   } catch (err) {
-    throw new Error(trouble(String(err.stderr || ""), err));
+    throw new Error(trouble(String(err.stderr || ""), err, server));
   }
 }
 
-function trouble(text, err) {
+function trouble(text, err, server = hosts.hub) {
+  const { name } = server;
   const no = /\[remote rejected\].*\((.+)\)/.exec(text)?.[1];
-  if (no) return `GitHub refused the branch: ${no}.`;
-  if (/non-fast-forward|fetch first/.test(text)) return "The branch on GitHub changed since you looked. Close this and open it again.";
-  if (/Authentication failed|could not read Username|returned error: 40[13]|Permission .*denied|Permission denied/i.test(text)) return needs;
-  if (/Could not resolve host|Failed to connect|unable to access/i.test(text)) return "Couldn't reach GitHub. Check your internet, then try again.";
-  if (err.killed) return "GitHub took too long to answer. Try again.";
+  if (no) return `${name} refused the branch: ${no}.`;
+  if (/non-fast-forward|fetch first/.test(text)) return `The branch on ${name} changed since you looked. Close this and open it again.`;
+  if (/Authentication failed|could not read Username|returned error: 40[13]|Permission .*denied|Permission denied/i.test(text)) return hosts.host(server).needs(name);
+  if (/Could not resolve host|Failed to connect|unable to access/i.test(text)) return `Couldn't reach ${name}. Check your internet, then try again.`;
+  if (err.killed) return `${name} took too long to answer. Try again.`;
   return text.trim().split("\n").pop() || "Git didn't work.";
 }
 
 const list = (text) => text.split("\0").filter(Boolean);
-const hub404 = (name) => (err) => {
-  throw err.status === 404 ? new Error(`GitHub can't find ${name} with this sign-in.`) : err;
+const none404 = (server, name) => (err) => {
+  throw err.status === 404 ? new Error(`${server.name} can't find ${name} with this sign-in.`) : err;
 };
 
-const nameIn = (url) => /^(?:https?:\/\/(?:[^@/]+@)?(?:www\.)?github\.com\/|(?:ssh:\/\/)?(?:[^@/]+@)?github\.com[:/])([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i.exec(url)?.[1];
+const spot = (url, only) => {
+  const name = github.nameIn(url);
+  return name ? { server: hosts.hub, name } : hosts.place(url, only);
+};
 
-export async function remotes(repo) {
+// the repo's names on one server, on GitHub when there's no url
+export async function remotes(repo, url = hosts.hub.url) {
   const out = await run("git", ["-C", repo, "remote", "-v"]).then((r) => r.stdout, () => "");
-  return [...new Set(out.split("\n").map((l) => nameIn(l.split("\t")[1]?.replace(/ \(\w+\).*$/, ""))).filter(Boolean))];
+  const all = out.split("\n").map((l) => spot(l.split("\t")[1]?.replace(/ \(\w+\).*$/, ""), url));
+  return [...new Set(all.filter((p) => p?.server?.url === url).map((p) => p.name))];
 }
 
 export async function origin(repo) {
   const ask = (...args) => run("git", ["-C", repo, ...args]).then((r) => r.stdout.trim(), () => "");
   const names = (await ask("remote")).split("\n").filter(Boolean);
   const name = (await ask("config", "remote.pushDefault")) || (names.includes("origin") ? "origin" : names[0]);
-  if (!name) throw new Error("This repo has no remote yet. Put it on GitHub first, then try again.");
+  if (!name) throw new Error("This repo has no remote yet. Add one first, then try again.");
   const url = await ask("remote", "get-url", "--push", name);
-  const at = nameIn(url);
-  if (!at) throw new Error(`This repo's ${name} remote isn't on github.com, so mun can't open a pull request for it.`);
+  const at = spot(url);
+  if (!at) throw new Error(`This repo's ${name} remote isn't a web or ssh address, so mun can't open a pull request for it.`);
   return at;
 }
+
+// what the page calls it before anyone looks, also on a server mun doesn't know yet
+export const where = (repo) => origin(repo).then((p) => (p.server ? hosts.site(p.server) : { site: { name: p.away, pull: "pull request", mark: "#" } }), () => ({}));
 
 // a clean copy of the setup, so nothing in the repo's own git config can send the code or the token elsewhere
 async function desk(id, repo) {
@@ -141,7 +108,7 @@ async function desk(id, repo) {
   return dir;
 }
 
-const fetcher = (dir, token) => (name, ref, as) => git(dir, ["fetch", "-q", "--no-tags", "--no-recurse-submodules", `${site()}/${name}.git`, `+refs/heads/${ref}:${as}`], { token }).then(() => true, (err) => {
+const fetcher = (dir, who) => (name, ref, as) => git(dir, ["fetch", "-q", "--no-tags", "--no-recurse-submodules", `${place(who.server)}/${name}.git`, `+refs/heads/${ref}:${as}`], { who }).then(() => true, (err) => {
   if (/couldn't find remote ref/.test(err.message)) return false;
   throw err;
 });
@@ -183,62 +150,63 @@ function titleOf(commits, files) {
 
 export async function look(agent, into, said = "") {
   const { repo, base, branch, issue } = agent.git;
-  const at = await origin(repo);
-  const who = await signed();
-  if (!who) return { signin: true, repo: at };
-  const { token } = who;
+  const { server, name: at, away } = await origin(repo);
+  if (!server) return { signin: true, repo: away, ...hosts.unknown(away) };
+  const who = await hosts.session(server);
+  const { name } = server;
+  const again = { signin: true, repo: at, ...hosts.service(server) };
+  if (!who) return again;
+  const host = hosts.host(server);
   let me;
   try {
-    me = await hub(token, "/user");
+    me = await host.user(who);
   } catch (err) {
     if (err.status !== 401) throw err;
-    if (who.saved) return { signin: true, repo: at, why: "GitHub turned down the saved token. It may have expired." };
-    return { signin: true, repo: at, why: "GitHub turned down the gh sign-in on this computer. Run gh auth login, or paste a token." };
+    return { ...again, why: who.saved ? `${name} turned down the saved token. It may have expired.` : "GitHub turned down the gh sign-in on this computer. Run gh auth login, or paste a token." };
   }
-  const own = await hub(token, `/repos/${at}`).catch(hub404(at));
-  if (own.permissions?.push === false) throw new Error(`${me.login} can't push to ${own.full_name}. Fork it on GitHub and point origin at your fork, then try again.`);
-  const to = into && into === own.parent?.full_name ? own.parent : own;
+  const own = await host.repo(who, at).catch(none404(server, at));
+  if (!host.named(own.name)) throw new Error(`${name} sent back a repo name mun can't use.`);
+  if (!own.push) throw new Error(`${me} can't push to ${own.name}. Fork it on ${name} and point origin at your fork, then try again.`);
+  const to = into && into === own.parent ? own.up || (await host.repo(who, into).catch(none404(server, into))) : own;
   const sha = (await run("git", ["-C", repo, "rev-parse", "--verify", `refs/heads/${branch}`])).stdout.trim();
 
   const dir = await desk(agent.id, repo);
-  const get = fetcher(dir, token);
+  const get = fetcher(dir, who);
   await git(dir, ["update-ref", "refs/heads/mine", sha]);
-  if (!(await get(to.full_name, base, "refs/base"))) throw new Error(`${to.full_name} has no ${base} branch on GitHub. Push ${base} there first, then try again.`);
-  const there = await get(own.full_name, branch, "refs/there");
-  if (there && !(await git(dir, ["merge-base", "--is-ancestor", "refs/there", sha]).then(() => true, () => false))) throw new Error(agent.git.pr ? `GitHub has commits on ${branch} that aren't here. Get those first, then try again.` : `GitHub already has a ${branch} branch with other commits on it. Delete or rename it there, then try again.`);
-  const pulls = await hub(token, `/repos/${to.full_name}/pulls?state=open&head=${encodeURIComponent(`${own.owner.login}:${branch}`)}`);
-  const pr = pulls.find((p) => p.base.ref === base) || pulls[0];
+  if (!(await get(to.name, base, "refs/base"))) throw new Error(`${to.name} has no ${base} branch on ${name}. Push ${base} there first, then try again.`);
+  const there = await get(own.name, branch, "refs/there");
+  if (there && !(await git(dir, ["merge-base", "--is-ancestor", "refs/there", sha]).then(() => true, () => false))) throw new Error(agent.git.pr ? `${name} has commits on ${branch} that aren't here. Get those first, then try again.` : `${name} already has a ${branch} branch with other commits on it. Delete or rename it there, then try again.`);
+  const pr = await host.openFor(who, to, own, branch, base);
 
   const from = pr && there ? "refs/there" : "refs/base";
   const count = Number(await git(dir, ["rev-list", "--count", sha, "--not", from]));
-  if (!count && !pr) throw new Error(`${to.full_name} already has everything on ${branch}.`);
+  if (!count && !pr) throw new Error(`${to.name} already has everything on ${branch}.`);
   const commits = await commitsIn(dir, sha, from);
   const start = await git(dir, ["merge-base", from, sha]);
   const files = await changes(dir, start, sha);
   const { touched, past, older } = await inside(dir, sha, from, files);
-  const runs = [...new Set([...files.map((f) => f.path), ...touched])].filter((f) => /^\.github\/(workflows|actions)\//i.test(f));
+  const runs = [...new Set([...files.map((f) => f.path), ...touched])].filter((f) => host.ci.test(f));
   const mine = await run("git", ["-C", repo, "rev-parse", "--verify", `refs/heads/${base}`]).then((r) => r.stdout.trim(), () => from);
   const yours = count - Number(await git(dir, ["rev-list", "--count", sha, "--not", from, mine]));
 
-  const spot = { name: to.full_name, open: to.private === false };
+  const here = { name: to.name, open: to.open, host: server.url };
   const id = store.newId();
-  looks.set(agent.id, { id, spot: agent.spot, token, dir, sha, start, from, files, past, older, branch, base, own: own.full_name, head: to === own ? branch : `${own.owner.login}:${branch}`, to: to.full_name, pr: pr?.number });
+  looks.set(agent.id, { id, spot: agent.spot, who, dir, sha, start, from, files, past, older, branch, base, own, to, pr: pr?.number });
   return {
     id, count, commits, files: files.slice(0, 200), total: files.length, past, older, runs, yours, branch,
     loose: await loose(agent),
-    base: pr?.base.ref || base,
-    to: to.full_name,
-    open: spot.open,
-    places: [own.full_name, own.parent?.full_name].filter(Boolean),
-    login: me.login,
+    base: pr?.base || base,
+    to: to.name,
+    open: to.open,
+    places: [own.name, own.parent].filter(Boolean),
+    login: me,
     saved: who.saved,
-    pr: pr && { number: pr.number, title: pr.title, url: link(to.full_name, pr.number) },
-    title: clean((issue && titled(issue, spot)) || titleOf(commits, files)).slice(0, 200),
-    text: [clean(said).trim(), issue && of(issue.source).closes(issue, spot)].filter(Boolean).join("\n\n"),
+    pr: pr && { number: pr.number, title: pr.title, url: host.link(server, to.name, pr.number) },
+    title: clean((issue && titled(issue, here)) || titleOf(commits, files)).slice(0, 200),
+    text: [(host.tame || String)(clean(said).trim()), issue && of(issue.source).closes(issue, here)].filter(Boolean).join("\n\n"),
+    ...hosts.site(server),
   };
 }
-
-export const link = (repo, number) => `https://github.com/${repo}/pull/${Number(number)}`;
 
 export async function lines(agentId, id, n) {
   const p = looks.get(agentId);
@@ -295,48 +263,52 @@ export async function send(agent, { id, title, text }) {
   title = String(title || "").trim();
   if (!p.pr && !title) throw new Error("Give it a title.");
   looks.delete(agent.id);
+  const { server } = p.who;
   try {
-    await git(p.dir, ["push", "-q", "--no-follow-tags", "--no-signed", "--recurse-submodules=no", `${site()}/${p.own}.git`, `${p.sha}:refs/heads/${p.branch}`], { token: p.token });
-    const number = p.pr || (await create(p, title, String(text || "").trim())).number;
+    await git(p.dir, ["push", "-q", "--no-follow-tags", "--no-signed", "--recurse-submodules=no", `${place(server)}/${p.own.name}.git`, `${p.sha}:refs/heads/${p.branch}`], { who: p.who });
+    const number = p.pr || (await create(p, title, String(text || "").trim()));
     clear(p.dir);
-    return { number, repo: p.to, url: link(p.to, number), sha: p.sha };
+    return { number, repo: p.to.name, ...(server.kind !== "github" && { host: server.url }), url: hosts.host(server).link(server, p.to.name, number), sha: p.sha };
   } catch (err) {
     looks.set(agent.id, p);
     throw err;
   }
 }
 
-function create(p, title, body) {
-  return hub(p.token, `/repos/${p.to}/pulls`, { title, body, head: p.head, base: p.base }).catch((err) => {
-    throw new Error(`${p.branch} is on GitHub now, but the pull request didn't open. ${err.message}`);
+function create({ who, to, own, branch, base }, title, body) {
+  const { name } = who.server;
+  const host = hosts.host(who.server);
+  return host.create(who, { to, own, branch, base, title, body }).catch((err) => {
+    throw new Error(`${branch} is on ${name} now, but the ${host.pull} didn't open. ${err.message}`);
   });
 }
 
-// commits someone else added on GitHub
+// commits someone else added
 export async function coming(agent) {
   const { repo, branch } = agent.git;
-  const at = await origin(repo);
-  const who = await signed();
-  if (!who) return { signin: true, repo: at };
+  const { server, name: at, away } = await origin(repo);
+  if (!server) return { signin: true, repo: away, ...hosts.unknown(away) };
+  const who = await hosts.session(server);
+  if (!who) return { signin: true, repo: at, ...hosts.service(server) };
   const mine = (await run("git", ["-C", repo, "rev-parse", "--verify", `refs/heads/${branch}`])).stdout.trim();
   const dir = await desk(agent.id, repo);
-  if (!(await fetcher(dir, who.token)(at, branch, "refs/there"))) throw new Error(`${branch} isn't on GitHub anymore.`);
+  if (!(await fetcher(dir, who)(at, branch, "refs/there"))) throw new Error(`${branch} isn't on ${server.name} anymore.`);
   const sha = await git(dir, ["rev-parse", "refs/there"]);
   const count = Number(await git(dir, ["rev-list", "--count", sha, "--not", mine]));
-  if (!count) return { count, branch };
+  if (!count) return { count, branch, ...hosts.site(server) };
   const start = await git(dir, ["merge-base", mine, sha]).catch(() => {
-    throw new Error(`${branch} on GitHub has nothing in common with the one here, so mun can't put them together.`);
+    throw new Error(`${branch} on ${server.name} has nothing in common with the one here, so mun can't put them together.`);
   });
   const files = await changes(dir, start, sha);
   await git(dir, ["bundle", "create", "-q", path.join(dir, "new.bundle"), "refs/there", "--not", mine]);
   const id = store.newId();
-  looks.set(agent.id, { id, spot: agent.spot, dir, sha, start, files });
-  return { id, count, branch, commits: await commitsIn(dir, sha, mine), files: files.slice(0, 200), total: files.length };
+  looks.set(agent.id, { id, spot: agent.spot, dir, sha, start, files, from: server.name });
+  return { id, count, branch, commits: await commitsIn(dir, sha, mine), files: files.slice(0, 200), total: files.length, ...hosts.site(server) };
 }
 
 export async function take(agent, id) {
   const p = looks.get(agent.id);
   if (p?.id !== id || p.own || p.spot !== agent.spot) throw new Error(lost);
-  await join(agent, path.join(p.dir, "new.bundle"), p.sha);
+  await join(agent, path.join(p.dir, "new.bundle"), p.sha, p.from);
   forget(agent.id);
 }

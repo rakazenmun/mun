@@ -35,6 +35,7 @@ import * as clis from "./clis.js";
 import { closeOn } from "./providers/apps/session.js";
 import { shut } from "./providers/apps/codex.js";
 import * as pr from "./pr.js";
+import * as hosts from "./hosts/list.js";
 import * as branch from "./branch.js";
 import * as comments from "./comments.js";
 import * as issue from "./issue.js";
@@ -391,6 +392,8 @@ export function start({ port = 4747, quiet = false } = {}) {
     ["DELETE", /^\/api\/issues\/signin$/, (b) => issue.signOut(b)],
     ["POST", /^\/api\/github$/, (b) => pr.signIn(b.token)],
     ["DELETE", /^\/api\/github$/, () => pr.signOut()],
+    ["POST", /^\/api\/hosts$/, (b) => hosts.signIn(b)],
+    ["POST", /^\/api\/hosts\/out$/, (b) => pr.signOut(String(b.url))],
     ["POST", /^\/api\/templates$/, (b) => {
       const a = store.getAgentData(b.agentId);
       if (!a) throw new Error("No such agent.");

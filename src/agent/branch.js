@@ -106,7 +106,7 @@ export async function lookPr(id, into, repo) {
   const a = branchOf(id, repo);
   await git.tidy(a).catch(() => {});
   const p = await pr.look(a, into || a.git.pr?.repo || a.git.issue?.repo, r.events.findLast((e) => e.type === "msg" && e.dir === "out" && e.to === "user" && !/^\s*1\. (Fixed|Not changed)\b/im.test(e.text))?.text);
-  if (p.pr) keepPr(id, { number: p.pr.number, repo: p.to, url: p.pr.url }, repo);
+  if (p.pr) keepPr(id, { number: p.pr.number, repo: p.to, ...(p.site && { host: p.site.url }), url: p.pr.url }, repo);
   return p;
 }
 
@@ -122,7 +122,7 @@ export async function sendPr(id, input) {
 export function keepPr(id, input, repo) {
   const a = branchOf(id, repo);
   const { git } = a;
-  const same = git.pr?.number === input.number && git.pr.repo === input.repo;
+  const same = git.pr?.number === input.number && git.pr.repo === input.repo && git.pr.host === input.host;
   setGit(a, a.extra, { ...git, pr: { ...(same && git.pr), ...input } });
 }
 

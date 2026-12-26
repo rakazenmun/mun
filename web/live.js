@@ -250,7 +250,7 @@ export function onEvent(p) {
     return;
   }
   if (p.op === "pr") {
-    if (app.live?.id !== p.agentId) toast(`${p.name}'s pull request: ${p.text}`);
+    if (app.live?.id !== p.agentId) toast(`${p.name}'s ${p.what || "pull request"}: ${p.text}`);
     return;
   }
   if (p.op === "git") {

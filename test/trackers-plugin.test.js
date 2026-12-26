@@ -47,7 +47,7 @@ test("a plugin has to say it adds issues, also when an update starts to", async 
   const quiet = await inspect(plugin("acme", acme(), ["tools"]));
   assert.equal(quiet.quiet, true);
   assert.match((await api("POST", "/api/plugins/install", { stage: quiet.stage })).error, /didn't list 'issues' access/);
-  assert.match((await look("https://tracker.acme.com/t/AB-1")).error, /Paste a link to an issue in GitHub, Linear, Plane, Jira, Azure DevOps, or YouTrack, like/);
+  assert.match((await look("https://tracker.acme.com/t/AB-1")).error, /Paste a link to an issue in GitHub, GitLab, Gitea, Linear, Plane, Jira, Azure DevOps, or YouTrack, like/);
   const more = await inspect(plugin("acme", acme()));
   assert.deepEqual([more.quiet, more.needs.filter((n) => n.more).map((n) => n.label)], [false, ["Start agents from issues in another tracker"]]);
   assert.equal((await api("POST", "/api/plugins/install", { stage: more.stage })).error, "");

@@ -1,4 +1,4 @@
-import { hub, signed } from "../pr.js";
+import { hub, signed } from "../hosts/github.js";
 import { line } from "../trigger.js";
 import { parse, isLink } from "../link.js";
 

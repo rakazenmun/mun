@@ -11,7 +11,7 @@ export function issueSheet() {
   openSheet(`<h2>Fix an Issue</h2><p>A new agent works on it in its own branch of your repo. mun shows you the issue before it starts.</p>
   <form data-form="issue">
     <label>Issue link</label><input name="link" required autocomplete="off" spellcheck="false" placeholder="https://github.com/owner/name/issues/42">
-    <div class="hint">From GitHub, Linear, Plane, Jira, Azure DevOps or YouTrack.</div>
+    <div class="hint">From GitHub, GitLab, Gitea, Linear, Plane, Jira, Azure DevOps or YouTrack.</div>
     <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Continue</button></div>
   </form>`);
@@ -21,7 +21,7 @@ export async function issueLook(link) {
   const box = $(".sheet", sheet);
   const p = await api("POST", "/api/issues", { link });
   if (!box.isConnected) return;
-  if (p.signin) return (p.service ? trackSign : prSign)(p, () => issueLook(link), link);
+  if (p.signin) return (p.service && p.service.kind !== "host" ? trackSign : prSign)(p, () => issueLook(link), link);
   issueForm({ ...p, link });
 }
 

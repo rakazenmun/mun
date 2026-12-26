@@ -55,6 +55,11 @@ export async function main(repo) {
   return name && (await has(repo, name)) ? name : "";
 }
 
+export async function lines(repo, { sha, path: file, line }) {
+  if (!/^[0-9a-f]{40,64}$/.test(sha)) return "";
+  return (await git(repo, "cat-file", "blob", `${sha}:${file}`)).split("\n").slice(Math.max(0, line - 4), line).join("\n");
+}
+
 export function find(repo) {
   repo = String(repo).trim().replace(/^~(?=$|[\\/])/, os.homedir());
   return git(repo, "rev-parse", "--show-toplevel").catch(() => {
@@ -171,18 +176,18 @@ export async function merge(agent) {
   return info(agent);
 }
 
-export async function join(agent, from, sha) {
+export async function join(agent, from, sha, there) {
   const { folder, name } = agent;
   const { branch } = agent.git;
   await genuine(agent);
   const at = [...safe(), "-c", `user.name=${name} (mun)`, "-c", "user.email=agent@mun.local"];
   await git(folder, ...at, "fetch", "-q", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", from, "refs/there");
   try {
-    await git(folder, ...at, "merge", "-q", "--no-verify", "--no-gpg-sign", "-m", `Merge ${branch} from GitHub`, sha);
+    await git(folder, ...at, "merge", "-q", "--no-verify", "--no-gpg-sign", "-m", `Merge ${branch} from ${there}`, sha);
   } catch (err) {
     const clash = (await git(folder, ...at, "diff", "--name-only", "--diff-filter=U").catch(() => "")).split("\n").join(", ");
     await git(folder, ...at, "merge", "--abort").catch(() => {});
-    throw new Error(clash ? `The commits on GitHub clash with ${name}'s work in ${clash}, so nothing changed here. Merge ${branch} yourself in a terminal.` : `Git couldn't add them, so nothing changed here: ${err.message}`);
+    throw new Error(clash ? `The commits on ${there} clash with ${name}'s work in ${clash}, so nothing changed here. Merge ${branch} yourself in a terminal.` : `Git couldn't add them, so nothing changed here: ${err.message}`);
   }
 }
 

@@ -6,6 +6,7 @@ import * as goal from "./goal.js";
 import { origin, remotes } from "./pr.js";
 import { quoteIssue, talkText, line } from "./trigger.js";
 import { roots } from "./roots.js";
+import * as hosts from "./hosts/list.js";
 import * as github from "./sources/github.js";
 import { called, find, of, pick, tag } from "./sources/list.js";
 
@@ -25,7 +26,7 @@ async function guess({ code, source, place, key }) {
   for (const { git: g } of agents.all().reverse().flatMap(roots).filter((r) => r.git)) {
     if (!fs.existsSync(g.repo)) continue;
     const was = g.issue && ((g.issue.source || "github") === source.id) && same(g.issue.place || g.issue.repo, place) && (code || team(g.issue.key) === team(key));
-    if (was || (code && (await remotes(g.repo)).some((r) => same(r, code.repo)))) return g.repo;
+    if (was || (code && (await remotes(g.repo, code.host)).some((r) => same(r, code.repo)))) return g.repo;
   }
   return "";
 }
@@ -57,18 +58,21 @@ export async function look(link) {
 
 async function fits(folder, { code, place, copy }) {
   if (!code) return;
-  const names = await remotes(folder);
+  const names = await remotes(folder, code.host);
   if (names.some((n) => same(n, code.repo))) return;
   for (const n of names) if (await copy(n)) return;
   throw new Error(`${folder} isn't a copy of ${place}. Pick the folder where you cloned it, or clone it first.`);
 }
 
 async function main(folder) {
-  const name = await origin(folder).catch(() => null);
-  return name && github.main(name);
+  const at = await origin(folder).catch(() => null);
+  if (!at?.server) return null;
+  if (at.server.kind === "github") return github.main(at.name);
+  const got = await hosts.main(at.server, at.name).catch(() => null);
+  return got && { ...got, on: at.server.name };
 }
 
-const saved = ({ source, repo, number, title, key, tag, place, url, code }) => (source.id === "github" ? { repo, number, title } : { source: source.id, ...(code?.host && { host: code.host }), repo, number, key, tag, place, title, url });
+const saved = ({ source, repo, number, title, key, tag, place, url, code, hidden }) => (source.id === "github" ? { repo, number, title } : { source: source.id, ...(code?.host && { host: code.host }), repo, number, key, tag, place, title, url, ...(hidden && { hidden }) });
 
 async function nameFor(repo, key, project) {
   const used = agents.all().filter((a) => (a.project || "main") === project).map((a) => a.name.toLowerCase());
@@ -92,7 +96,7 @@ export async function start({ id, folder, keyId, model, old, project, command, t
     const base = code && (await git.has(repo, code.base)) ? code.base : (!p.code && (await git.main(repo))) || (await git.current(repo));
     if (code && !old && !(await git.holds(repo, base, code.sha))) {
       looks.set(id, p);
-      return { old: true, base };
+      return { old: true, base, ...((p.from || code.on) && { on: p.from || code.on }) };
     }
     const a = agents.create({ keyId, model, name: await nameFor(repo, p.key, project), role: `Fixes issue ${tag(p)} in ${p.place}.`, project });
     const out = await agents.useGit(a.id, repo, { base, issue: saved(p) }).catch((err) => {
@@ -100,7 +104,7 @@ export async function start({ id, folder, keyId, model, old, project, command, t
       throw err;
     });
     ready?.(out);
-    const text = `${job(p.source.name)}\n\n${p.text}`;
+    const text = `${job(p.from || p.source.name)}\n\n${p.text}`;
     if (test) await goal.start(a.id, { text, command, tries });
     else agents.post({ from: "user", to: a.name, text, project });
     return out;

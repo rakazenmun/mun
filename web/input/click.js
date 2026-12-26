@@ -12,7 +12,7 @@ import { projectSheet } from "../pages/projects.js";
 import { taskSheet } from "../pages/tasks.js";
 import { flip } from "../pages/changes.js";
 import { triggerSheet, hookSheet, scheduleSheet } from "../sheets/schedule.js";
-import { spotOf, loadGit, prSheet, fileRow, checkPr, prSign, fixSheet, comingSheet } from "../sheets/pr.js";
+import { spotOf, loadGit, siteOf, prSheet, fileRow, checkPr, prSign, fixSheet, comingSheet } from "../sheets/pr.js";
 import { callsSheet } from "../sheets/spend.js";
 import { showOlder } from "../pages/chat.js";
 import { untilRow } from "../pages/agent.js";
@@ -289,7 +289,8 @@ document.addEventListener("click", async (ev) => {
       $(`[data-act="pr-diff"][data-n="${had}"]`, sheet).focus();
       el.remove();
     } else if (act === "pr-out") {
-      await api("DELETE", "/api/github");
+      if (app.pr.site) await api("POST", "/api/hosts/out", { url: app.pr.site.url });
+      else await api("DELETE", "/api/github");
       await prSheet(app.pr.agent, app.pr.spot);
     } else if (act === "track-out") {
       await api("DELETE", "/api/issues/signin", { link: app.issue.link });
@@ -303,7 +304,8 @@ document.addEventListener("click", async (ev) => {
     } else if (act === "pr-signin") {
       const id = app.live.id;
       const spot = spotOf(el);
-      prSign({ repo: app.git[spot].pr.repo }, () => (closeSheet(), checkPr(id, true, spot)));
+      const { pr, site, now } = app.git[spot];
+      prSign({ repo: pr.repo, site, service: now.service }, () => (closeSheet(), checkPr(id, true, spot)));
     } else if (act === "pr-fix") {
       fixSheet(app.live.id, spotOf(el));
     } else if (act === "pr-back") {
@@ -318,7 +320,8 @@ document.addEventListener("click", async (ev) => {
       const out = await api("POST", `/api/agents/${app.pr.agent}/pr/send`, { id: app.pr.id, spot: app.pr.spot, title, text }).catch((err) => showErr(err.message, form)).finally(() => (el.disabled = false));
       if (!out) return;
       if (form.isConnected) closeSheet();
-      toast(app.pr.pr ? `Added to pull request #${out.number}` : `Opened pull request #${out.number}`);
+      const { pull, mark } = siteOf(app.pr);
+      toast(`${app.pr.pr ? "Added to" : "Opened"} ${pull} ${mark}${out.number}`);
     } else if (act === "step") {
       stopPlay();
       showStep(app.replay.step + Number(el.dataset.by));

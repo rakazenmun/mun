@@ -249,7 +249,8 @@ test("a fork opens in your fork unless you pick the original", async () => {
 
 test("it says why when it can't open one", async () => {
   assert.match((await (await setup({ url: null })).look()).error, /no remote yet/);
-  for (const url of ["https://gitlab.com/me/app.git", "https://github.com.evil.test/me/app", "https://evil.test/github.com/me/app", "https://evil.test@x/github.com:me/app"]) assert.match((await (await setup({ url: () => url, work: false })).look()).error, /isn't on github\.com/, url);
+  assert.match((await (await setup({ url: () => "/srv/app.git" })).look()).error, /isn't a web or ssh address/);
+  for (const [url, host] of [["https://github.com.evil.test/me/app", "github.com.evil.test"], ["https://evil.test/github.com/me/app", "evil.test"], ["https://evil.test@x/github.com:me/app", "x"]]) assert.deepEqual((await (await setup({ url: () => url, work: false })).look()).service, { kind: "host", host, runs: "" }, url);
   assert.match((await (await setup({ work: false })).look()).error, /already has everything/);
   assert.match((await (await setup({ more: { permissions: { push: false } } })).look()).error, /me can't push to/);
   assert.match((await (await setup({ url: () => "https://github.com/me/gone" })).look()).error, /can't find me\/gone/);

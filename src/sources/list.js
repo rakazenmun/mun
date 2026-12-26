@@ -1,5 +1,6 @@
 import * as azure from "./azure.js";
 import * as github from "./github.js";
+import { gitlab, gitea } from "./hosts.js";
 import * as jira from "./jira.js";
 import * as linear from "./linear.js";
 import * as plane from "./plane.js";
@@ -7,7 +8,7 @@ import * as youtrack from "./youtrack.js";
 import { add, added } from "./added.js";
 import { title } from "./words.js";
 
-export const sources = [github, linear, plane, jira, azure, youtrack];
+export const sources = [github, gitlab, gitea, linear, plane, jira, azure, youtrack];
 const gone = { title, closes: () => "" };
 export const more = (def) => add(def, sources);
 export const of = (id) => (id ? [...sources, ...added()].find((s) => s.id === id) || gone : github);

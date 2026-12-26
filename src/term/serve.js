@@ -312,7 +312,7 @@ async function begin(job, b, from) {
   if (seen) {
     const folder = inRepo(from) || seen.folder || from;
     const a = await issue.start({ id: seen.id, folder, keyId, model, old: b.old === true, project: p.id, command: job.test, tries: b.tries, ready: (a) => start(a, { issue: { number: seen.number, called: seen.called, title: seen.title, by: seen.by, closed: seen.closed } }) });
-    if (a.old) throw new Error(`Your ${a.base} is older than the one on GitHub. Run git pull first, or add --old to start from what you have.`);
+    if (a.old) throw new Error(`Your ${a.base} is older than the one on ${a.on || "GitHub"}. Run git pull first, or add --old to start from what you have.`);
     return tight(job, keyId, model);
   }
   start(agents.get(job.id).data, {});

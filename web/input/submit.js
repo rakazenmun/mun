@@ -43,11 +43,11 @@ document.addEventListener("submit", async (ev) => {
     } else if (kind === "github") {
       await api("POST", "/api/github", data);
       if (form.isConnected) await app.next();
-    } else if (kind === "tracker") {
+    } else if (["tracker", "host"].includes(kind)) {
       const go = form.querySelector(".btn.blue");
       go.disabled = true;
       $(".err", form).hidden = true;
-      await api("POST", "/api/issues/signin", data).finally(() => (go.disabled = false));
+      await api("POST", kind === "host" ? "/api/hosts" : "/api/issues/signin", data).finally(() => (go.disabled = false));
       if (form.isConnected) await app.next();
     } else if (kind === "pr-fix") {
       const go = form.querySelector(".btn.blue");
@@ -76,7 +76,7 @@ document.addEventListener("submit", async (ev) => {
       if (a.old) {
         form.elements.old.value = "1";
         go.textContent = "Start Anyway";
-        return showErr(`Your ${a.base} is missing commits that GitHub has, so the agent would work on old code. Pull them first, or start anyway.`, form);
+        return showErr(`Your ${a.base} is missing commits that ${a.on || "GitHub"} has, so the agent would work on old code. Pull them first, or start anyway.`, form);
       }
       await refresh();
       shut();
