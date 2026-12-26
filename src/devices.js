@@ -11,14 +11,16 @@ const lines = new Map();
 const seen = new Set();
 const hash = (s) => crypto.createHash("sha256").update(s).digest("hex");
 const read = (code) => String(code || "").toLowerCase().replace(/o/g, "0").replace(/[il]/g, "1").replace(/[^0-9a-z]/g, "");
+const hidePush = () => store.hide("phones", list.flatMap((d) => (d.push ? [d.push.at, d.push.auth] : [])));
 const tell = () => send({ op: "devices", devices: view() });
 
 let list = store.load("devices.json", []);
+hidePush();
 
 const save = () => store.save("devices.json", list);
 const fresh = () => list.filter((d) => Date.now() - d.seen < REST);
 
-export const view = () => fresh().map(({ id, name, at, seen, how, by }) => ({ id, name, at, seen, how, on: lines.has(id), by: list.find((d) => d.id === by)?.name }));
+export const view = () => fresh().map(({ id, name, at, seen, how, by, push }) => ({ id, name, at, seen, how, alerts: !!push, on: lines.has(id), by: list.find((d) => d.id === by)?.name }));
 
 export function code({ name = "", how = "link" } = {}, by) {
   for (const [k, c] of codes) if (c.until < Date.now()) codes.delete(k);
@@ -59,6 +61,7 @@ export function drop(id) {
   for (const x of gone) for (const d of list) if (d.by === x) gone.add(d.id);
   list = list.filter((d) => !gone.has(d.id));
   save();
+  hidePush();
   for (const x of gone) for (const end of lines.get(x) || []) end();
   tell();
   return gone.size - 1;
@@ -74,6 +77,19 @@ export function watch(id, end) {
     lines.delete(id);
     tell();
   };
+}
+
+export const withPush = () => fresh().filter((d) => d.push);
+
+// a browser that signed in again leaves its old row behind, and both would ring the same phone
+export function setPush(id, push) {
+  for (const d of list) if (d.id === id || (push && d.push?.at === push.at)) delete d.push;
+  const d = list.find((d) => d.id === id);
+  if (push && !d) throw new Error("Alerts are for a phone that signed in with a link.");
+  if (push) d.push = push;
+  save();
+  hidePush();
+  tell();
 }
 
 export function browser(agent) {

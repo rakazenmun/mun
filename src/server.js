@@ -47,6 +47,7 @@ import * as hosts from "./hosts/list.js";
 import * as branch from "./branch.js";
 import * as devices from "./devices.js";
 import * as prep from "./ready.js";
+import * as push from "./push.js";
 import * as once from "./once.js";
 import * as comments from "./comments.js";
 import * as issue from "./issue.js";
@@ -140,7 +141,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
   wall.ready();
   pr.boot();
   term.boot(quiet);
-  if (!quiet) for (const x of [debate, local, demo, bridge]) x.boot();
+  if (!quiet) for (const x of [debate, local, demo, bridge, push]) x.boot();
   const ready = plugins.boot().catch(() => {});
   setCap(store.settings().cap || 10);
   const told = (err) => send({ op: "toast", text: clean(disk(err) || `A scheduled run or trigger couldn't start. ${err.message}`) });
@@ -179,6 +180,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       pass: viewer().pass,
       devices: devices.view(),
       device: viewer().device,
+      pushKey: viewer().far ? push.key() : "",
       at: at?.origin || "",
       hooks: at?.origin || `http://localhost:${server.address().port}`,
       host: os.hostname(),
@@ -215,6 +217,9 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["POST", /^\/api\/devices\/code$/, (b) => ({ ...devices.code(b, viewer().device), at: at?.origin || "" })],
     ["DELETE", /^\/api\/devices\/(\w+)$/, (b, id) => ({ more: devices.drop(id) })],
     ["GET", /^\/api\/once\/([\w-]+)$/, async (b, id) => ({ done: await once.landed(id) })],
+    ["POST", /^\/api\/push$/, (b) => (push.add(viewer().device, b, viewer().origin), {})],
+    ["DELETE", /^\/api\/push$/, () => (push.remove(viewer().device), {})],
+    ["POST", /^\/api\/here$/, () => (push.seen(), {})],
     ["POST", /^\/api\/alive$/, () => (send({ op: "alive" }), {})],
     ["POST", /^\/api\/folders$/, (b) => ({ folders: hints(b.at) })],
     ["POST", /^\/api\/oops$/, ({ name, message, stack }) => (oops("Page", { name, message, stack }), {})],
