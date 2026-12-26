@@ -680,9 +680,9 @@ footer {
   opacity: clamp(0, calc(var(--p) * 6), 1);
   scale: calc(.7 + var(--p) * .4 + var(--flash) * .06);
   pointer-events: none;
-  animation: breathe 7s ease-in-out infinite;
+  animation: shine 7s ease-in-out infinite;
 }
-@keyframes breathe { 50% { filter: hue-rotate(18deg) brightness(1.15); } }
+@keyframes shine { 50% { filter: hue-rotate(18deg) brightness(1.15); } }
 .f-copy { position: relative; opacity: clamp(0, calc(var(--p) * 8), 1); transform: translateY(calc((1 - clamp(0, calc(var(--p) * 8), 1)) * 30px)); }
 .f-copy h2 { font-size: clamp(40px, 4.2vw, 58px); line-height: 1.04; letter-spacing: -.035em; }
 .f-copy h2 { background: linear-gradient(100deg, #fff 30%, rgb(var(--tone)) 75%, #fff 110%); background-size: 220% 100%; background-position: calc(100% - var(--p) * 100%) 0; -webkit-background-clip: text; background-clip: text; color: transparent; }
