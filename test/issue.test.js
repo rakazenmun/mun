@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { fakeGithub } from "./fake-github.js";
 import { mockServer } from "./mock.js";
 
-const tmp = (name) => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), name)));
+const tmp = (name) => fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), name)));
 const home = tmp("mun-issue-");
 const gh = await fakeGithub();
 const mock = await mockServer();
@@ -180,7 +180,7 @@ test("an agent that falls for it still has to ask, and gets no rules from your o
     [{ tool: "write_file", input: { path: ".github/workflows/x.yml", content: "on: push\n" } }],
     [{ text: "done" }],
   ]);
-  assert.deepEqual([p.folder, a.full], [r.dir, false]);
+  assert.deepEqual([path.normalize(p.folder), a.full], [r.dir, false]);
   const asked = [];
   for (let i = 0; i < 5; i++) {
     const q = await until(async () => (await api("GET", "/api/state")).requests[0]);
@@ -258,7 +258,7 @@ test("the folder has to be a copy of that repo, or of a fork of it", async () =>
   mock.queue.by[r.bot] = [[{ tool: "write_file", input: { path: "a.txt", content: "two\n" } }], [{ text: "ok" }]];
   const a = await go(p.id, r.dir);
   await idle(a);
-  assert.equal((await look(r.link)).folder, r.dir);
+  assert.equal(path.normalize((await look(r.link)).folder), r.dir);
   await api("POST", "/api/github", { token: gh.token });
   const pr = await api("POST", `/api/agents/${a.id}/pr`, {});
   assert.deepEqual([pr.to, pr.places], [r.name, ["fan/copy", r.name]]);

@@ -65,7 +65,7 @@ test("sign in with chatgpt uses pkce and keeps tokens in a private file", async 
   assert.equal(crypto.createHash("sha256").update(swap.code_verifier).digest("base64url"), q.get("code_challenge"));
   assert.equal(swap.redirect_uri, q.get("redirect_uri"));
   const file = path.join(home, "chatgpt.json");
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  if (process.platform !== "win32") assert.equal(fs.statSync(file).mode & 0o777, 0o600);
   const keys = (await api("GET", "/api/state")).body.keys;
   const key = keys.find((k) => k.provider === "chatgpt");
   assert.equal(key.label, "ben@example.com");

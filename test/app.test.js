@@ -16,6 +16,7 @@ const { start } = await import("../src/server.js");
 const server = await start({ port: 0 });
 const base = `http://localhost:${server.address().port}`;
 const token = server.token;
+const win = process.platform === "win32";
 const SECRET = "sk-ant-test-0123456789-secret";
 
 async function api(method, url, data) {
@@ -50,7 +51,7 @@ test("agent runs, stays in its folder, asks to go outside, and chats", async () 
   const key = await api("POST", "/api/keys", { provider: "anthropic", label: "mine", secret: SECRET });
   assert.equal(key.status, 200);
   const keyFile = path.join(home, "keys.json");
-  assert.equal(fs.statSync(keyFile).mode & 0o777, 0o600);
+  if (!win) assert.equal(fs.statSync(keyFile).mode & 0o777, 0o600);
 
   const state = await api("GET", "/api/state");
   assert.ok(!JSON.stringify(state.body).includes(SECRET));
@@ -186,7 +187,7 @@ test("a full access agent goes outside its folder without asking", async () => {
   const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Root", model: "claude-test", full: true })).body;
   assert.equal(a.full, true);
   const outside = path.join(home, "outside.txt");
-  mock.queue.anthropic.push([{ tool: "read_file", input: { path: outside } }], [{ tool: "run_command", input: { command: "echo $MUN_HOME", reason: "check" } }], [{ text: "ok" }]);
+  mock.queue.anthropic.push([{ tool: "read_file", input: { path: outside } }], [{ tool: "run_command", input: { command: win ? "echo %MUN_HOME%" : "echo $MUN_HOME", reason: "check" } }], [{ text: "ok" }]);
   await api("POST", "/api/chat", { to: "Root", text: "go" });
   const tools = await until(async () => {
     const ev = (await api("GET", `/api/agents/${a.id}`)).body.events.filter((e) => e.type === "tool");
@@ -375,7 +376,7 @@ test("pause holds an agent at its next step and stop kills a running command", a
   await until(async () => (await status()) === "idle");
   assert.ok(fs.existsSync(path.join(a.folder, "two.txt")));
 
-  mock.queue.anthropic.push([{ tool: "run_command", input: { command: "sleep 30; echo late > late.txt", reason: "wait" } }], [{ text: "never" }]);
+  mock.queue.anthropic.push([{ tool: "run_command", input: { command: `node -e "setTimeout(() => {}, 30000)" && echo late > late.txt`, reason: "wait" } }], [{ text: "never" }]);
   await api("POST", "/api/chat", { to: "Sleepy", text: "wait" });
   await until(async () => (await api("GET", `/api/agents/${a.id}`)).body.events.some((e) => e.type === "tool" && e.name === "run_command"));
   await new Promise((r) => setTimeout(r, 200));

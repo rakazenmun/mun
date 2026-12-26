@@ -14,7 +14,7 @@ const work = (name, files, repo) => {
 };
 const shop = work("shop", { "cart.js": "one\n", "check.js": "process.exit(1);\n" }, true);
 const server = work("server", { "api.js": "one\n", "package.json": '{"scripts":{"test":"node check.js"}}', "check.js": "const fs = require('fs');\nif (fs.readFileSync('api.js', 'utf8') !== 'three\\n') throw new Error('wanted three');\n" }, true);
-for (const dir of [shop, server]) git(dir, "config", "user.name", "t"), git(dir, "config", "user.email", "t@t");
+for (const dir of [shop, server]) git(dir, "config", "user.name", "t"), git(dir, "config", "user.email", "t@t"), git(dir, "config", "core.autocrlf", "false");
 const docs = work("docs", { "shop.md": "# Shop\n" });
 const write = (file, content) => use("write_file", { path: file, content });
 const read = (dir, f) => fs.readFileSync(path.join(dir, f), "utf8");
@@ -24,7 +24,7 @@ let ada;
 
 test("extra git repos get their own branch and plain folders are used as they are", async () => {
   ada = await add("Ada", "", { repo: shop, full: true, more: [server, "", docs] });
-  assert.deepEqual(ada.more.map((m) => [m.name, m.git?.repo, m.git?.branch]), [["server", server, "mun/ada"], ["docs", undefined, undefined]]);
+  assert.deepEqual(ada.more.map((m) => [m.name, m.git && path.normalize(m.git.repo), m.git?.branch]), [["server", server, "mun/ada"], ["docs", undefined, undefined]]);
   assert.deepEqual(ada.repos.map((r) => r.name), ["shop", "server", "docs"]);
   assert.equal(ada.more[1].folder, docs);
   assert.ok(store.within(store.home, ada.more[0].folder));

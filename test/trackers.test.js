@@ -8,7 +8,7 @@ import { fakeGithub } from "./fake-github.js";
 import { fakeJira, fakeLinear } from "./fake-trackers.js";
 import { mockServer } from "./mock.js";
 
-const tmp = (name) => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), name)));
+const tmp = (name) => fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), name)));
 const home = tmp("mun-trackers-");
 const gh = await fakeGithub();
 const linear = await fakeLinear();
@@ -137,7 +137,7 @@ test("a Linear issue asks for a key once, then the agent works on it in the fold
 
   acme.issues["ENG-43"] = { title: "Two", creator: { displayName: "bob" } };
   acme.issues["OPS-1"] = { title: "Three", creator: { displayName: "bob" }, state: { type: "canceled" } };
-  assert.equal((await look("https://linear.app/acme/issue/ENG-43")).folder, dir);
+  assert.equal(path.normalize((await look("https://linear.app/acme/issue/ENG-43")).folder), dir);
   const ops = await look("https://linear.app/acme/issue/OPS-1");
   assert.deepEqual([ops.folder, ops.closed, ops.text.endsWith("> Three")], ["", true, true]);
   assert.equal(linear.hits.every((h) => h.auth.startsWith(lin) && h.url === "/graphql" && !/mutation/.test(h.body)), true);

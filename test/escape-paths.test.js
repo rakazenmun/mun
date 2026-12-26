@@ -214,7 +214,7 @@ test("file tools work after the folder mun was opened from is gone", { skip: pro
 test("mun's own folder stays out of the file list and out of Undo", async () => {
   const undo = await import("../src/undo.js");
   const s = setup();
-  s.agent.folder = home;
+  Object.assign(s.agent, { folder: home, full: true });
   s.ctx.ask = async () => "allow";
   const keys = path.join(home, ".mun", "keys.json");
   fs.writeFileSync(keys, "[]");

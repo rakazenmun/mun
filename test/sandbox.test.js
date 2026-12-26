@@ -8,7 +8,8 @@ const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-box-"));
 process.env.MUN_HOME = home;
 const { resolve } = await import("../src/tools.js");
 
-const box = fs.realpathSync(fs.mkdirSync(path.join(home, "box"), { recursive: true }) || path.join(home, "box"));
+fs.mkdirSync(path.join(home, "box"));
+const box = fs.realpathSync(path.join(home, "box"));
 
 test("paths inside the folder pass", () => {
   assert.equal(resolve(box, "a/b.txt").inside, true);

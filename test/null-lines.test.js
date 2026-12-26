@@ -26,9 +26,10 @@ const { start } = await import("../src/server.js");
 const server = await start({ port: 0 });
 const api = async (url) => (await fetch(`http://localhost:${server.address().port}${url}`, { headers: { "x-mun-token": server.token } })).json();
 
-test.after(() => {
+test.after(async () => {
+  const { clear } = await import("../src/copies.js");
   server.close();
-  fs.rmSync(home, { recursive: true, force: true });
+  await clear(home);
 });
 
 test("mun opens with null and other odd lines in its files, and keeps the rest", async () => {

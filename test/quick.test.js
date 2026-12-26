@@ -9,7 +9,7 @@ const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-quick-"));
 process.env.MUN_HOME = home;
 const fake = path.join(home, "engine.sh");
 fs.writeFileSync(fake, "#!/bin/sh\ncase \"$1 $2\" in\n  \"image inspect\") exec sleep 20 ;;\nesac\nexit 0\n", { mode: 0o755 });
-process.env.MUN_BOX_ENGINE = fake;
+process.env.MUN_BOX_ENGINE = process.platform === "win32" ? `sh ${fake}` : fake;
 process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
 const mock = await mockServer();
 process.env.MUN_ANTHROPIC_URL = mock.url;

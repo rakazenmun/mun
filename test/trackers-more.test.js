@@ -8,7 +8,7 @@ import { fakeGithub } from "./fake-github.js";
 import { fakeAzure, fakeJira, fakePlane, fakeYoutrack } from "./fake-trackers.js";
 import { mockServer } from "./mock.js";
 
-const tmp = (name) => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), name)));
+const tmp = (name) => fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), name)));
 const home = tmp("mun-more-");
 const [gh, plane, youtrack, azure, evil, mock] = await Promise.all([fakeGithub(), fakePlane(), fakeYoutrack(), fakeAzure(), fakeJira(), mockServer()]);
 Object.assign(process.env, { MUN_HOME: home, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_ANTHROPIC_URL: mock.url, MUN_GITHUB_API: gh.api, MUN_GITHUB_GIT: gh.git, MUN_GH_BIN: "", MUN_PLANE_API: plane.url, MUN_YOUTRACK_CLOUD: youtrack.url, MUN_AZURE_API: azure.url });
@@ -194,7 +194,7 @@ test("an Azure DevOps work item", async () => {
   azure.teams.acme.items[45] = { ...azure.teams.acme.items[42], "System.Description": "`List<String>` **breaks**", how: { "System.Description": "markdown" } };
   assert.match((await look("https://dev.azure.com/acme/x/_workitems/edit/45")).text, /> `List<String>` \*\*breaks\*\*/);
   const [done, other] = [await look("https://dev.azure.com/acme/x/_workitems/edit/43"), await look("https://dev.azure.com/acme/x/_workitems/edit/44")];
-  assert.deepEqual([done.closed, done.folder, other.folder], [true, dir, ""]);
+  assert.deepEqual([done.closed, path.normalize(done.folder), other.folder], [true, dir, ""]);
 });
 
 test("a token stays with its own service, whatever the link or the answer says", async () => {

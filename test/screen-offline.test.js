@@ -14,7 +14,7 @@ esac
 exit 0
 `, { mode: 0o755 });
 process.env.MUN_HOME = home;
-process.env.MUN_BOX_ENGINE = fake;
+process.env.MUN_BOX_ENGINE = process.platform === "win32" ? `sh ${fake}` : fake;
 const store = await import("../src/store.js");
 const box = await import("../src/box.js");
 store.setSettings({ boxes: true });

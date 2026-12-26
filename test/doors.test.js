@@ -24,10 +24,11 @@ function ask(method, url, headers = {}, body) {
 }
 const key = { "x-mun-token": server.token };
 
-test.after(() => {
+test.after(async () => {
+  const { clear } = await import("../src/copies.js");
   server.closeAllConnections();
   server.close();
-  fs.rmSync(home, { recursive: true, force: true });
+  await clear(home);
 });
 
 test("another page or program on this computer gets nothing without mun's token", async () => {

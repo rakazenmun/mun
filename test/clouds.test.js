@@ -13,6 +13,7 @@ process.env.MUN_OPENAI_URL = fake.openaiUrl;
 process.env.MUN_GEMINI_URL = fake.geminiUrl;
 const { start } = await import("../src/server.js");
 const { price, cost } = await import("../src/prices.js");
+await (await import("../src/wall/wall.js")).ready();
 const server = await start({ port: 0 });
 const base = `http://localhost:${server.address().port}`;
 

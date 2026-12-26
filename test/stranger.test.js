@@ -147,7 +147,7 @@ test("the ask before a test says when the agent changed what it runs", async () 
   mock.queue.by.Pam = [[...more, { tool: "write_file", input: { path: "package.json", content: '{ "scripts": { "test": "node other.js" } }' } }], [{ text: "done" }], [{ text: "done" }]];
   await api("POST", `/api/agents/${a.id}/goal`, { text: "fix it", command: "npm test", tries: 1 });
   const req = await askOf("Pam");
-  assert.equal(req.detail, "It changed the tests, so check them: package.json. It added tests: test/a.js, test/b.js, test/c.js and 1 more.");
+  assert.equal(req.detail.replaceAll("\\", "/"), "It changed the tests, so check them: package.json. It added tests: test/a.js, test/b.js, test/c.js and 1 more.");
   await answer(req, "deny");
 });
 

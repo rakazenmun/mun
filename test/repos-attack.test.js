@@ -196,9 +196,10 @@ test("a never rule written as folder/file or with the path in your repo holds to
   fs.mkdirSync(path.join(repo, "keys"), { recursive: true });
   const git = { repo, base: "main", branch: "mun/eve" };
   const one = { ...s.agent, more: undefined, git };
+  const asGit = { ...one, git: { ...git, repo: repo.replaceAll("\\", "/") } };
   fs.mkdirSync(path.join(s.shop, "keys"));
   for (const target of ["keys", "keys/live.json"]) assert.deepEqual(never(path.join(repo, target), one, ["keys/live.json", "a.txt"]), [true, false], target);
-  assert.deepEqual(never(repo, one, ["a.txt"]), [false]);
+  assert.deepEqual(never(repo, asGit, ["a.txt"]), [false]);
   const two = { ...s.agent, more: [{ name: "server", folder: s.server, git }] };
   assert.deepEqual(never(path.join(repo, "keys"), two, ["server:keys/live.json", "shop:keys/live.json"]), [true, false]);
 });

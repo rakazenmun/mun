@@ -29,7 +29,7 @@ const gl = await fakeGitlab({ under: "/git" });
 const gt = await fakeGitea();
 
 async function api(method, url, data) {
-  const res = await fetch(`http://localhost:${server.address().port}${url}`, { method, headers: { "x-mun-token": server.token, "content-type": "application/json" }, body: data ? JSON.stringify(data) : undefined });
+  const res = await fetch(`http://localhost:${server.address().port}${url}`, { method, headers: { "x-mun-token": server.token, "content-type": "application/json", connection: "close" }, body: data ? JSON.stringify(data) : undefined });
   return res.json();
 }
 
@@ -517,7 +517,7 @@ test("the same repo name on another GitLab doesn't bring up this one's folder", 
   mock.queue.anthropic.push([{ tool: "send_message", input: { to: "user", text: "Fixed it." } }]);
   const a = await api("POST", "/api/issues/start", { id: p.id, folder: r.dir, keyId: key.id, model: "claude-test" });
   await until(async () => !mock.queue.anthropic.length && (await api("GET", `/api/agents/${a.id}`)).agent.status === "idle");
-  assert.equal((await api("POST", "/api/issues", { link: k.issue(r.name) })).folder, fs.realpathSync(r.dir));
+  assert.equal(path.normalize((await api("POST", "/api/issues", { link: k.issue(r.name) })).folder), fs.realpathSync.native(r.dir));
   two.add(r.name);
   sh(r.dir, "push", "-q", two.dir(r.name), "main");
   two.issues[`${r.name}#7`] = k.title("There");

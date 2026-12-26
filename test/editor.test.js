@@ -49,11 +49,12 @@ const got = async () => {
   return out;
 };
 
-test.after(() => {
+test.after(async () => {
+  const { clear } = await import("../src/copies.js");
   server.close();
   server.closeAllConnections();
   process.env.PATH = was;
-  fs.rmSync(home, { recursive: true, force: true });
+  await clear(home);
 });
 
 test("a system always has something to open a text file with", { skip: process.platform === "linux" }, () => {
@@ -61,7 +62,7 @@ test("a system always has something to open a text file with", { skip: process.p
 });
 
 test("a file from the agent's second folder opens too, and a link out of it doesn't", async () => {
-  const more = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-more-")));
+  const more = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mun-more-")));
   fs.writeFileSync(path.join(more, "b.js"), "b\n");
   const eve = agents.create({ keyId: "test", name: "Eve", model: "mun-test", folder: path.join(home, "eve") });
   await agents.addFolder(eve.id, more);

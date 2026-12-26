@@ -45,10 +45,11 @@ async function until(check, ms = 60000) {
 const find = async (id) => (await api("GET", "/api/state")).races.find((r) => r.id === id);
 const say = (text) => [{ tool: "send_message", input: { to: "user", text } }];
 
-test.after(() => {
+test.after(async () => {
+  const { clear } = await import("../src/copies.js");
   server.close();
   mock.server.close();
-  fs.rmSync(top, { recursive: true, force: true });
+  await clear(top);
 });
 
 const sh = (dir, ...args) => execFileSync("git", ["-C", dir, "-c", "user.name=Me", "-c", "user.email=me@x", ...args], { encoding: "utf8" }).trim();

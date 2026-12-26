@@ -51,7 +51,7 @@ test("an agent works on its own branch and the user merges it", async () => {
   assert.match((await api("POST", "/api/agents", { keyId: key.id, name: "Nope", model: "claude-test", repo: empty })).error, /isn't a git repo/);
   assert.equal((await api("GET", "/api/state")).agents.some((a) => a.name === "Nope"), false);
   const agent = await api("POST", "/api/agents", { keyId: key.id, name: "Coder Bot", model: "claude-test", repo });
-  assert.deepEqual(agent.git, { repo: fs.realpathSync(repo), base: "main", branch: "mun/coder-bot" });
+  assert.deepEqual({ ...agent.git, repo: path.normalize(agent.git.repo) }, { repo: fs.realpathSync.native(repo), base: "main", branch: "mun/coder-bot" });
   assert.equal(fs.readFileSync(path.join(agent.folder, "a.txt"), "utf8"), "one\n");
   mock.queue.by["Coder Bot"] = [
     [{ tool: "write_file", input: { path: "b.txt", content: "new" } }],

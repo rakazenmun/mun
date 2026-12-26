@@ -103,6 +103,7 @@ test("mun won't run git where the agent swapped its .git file", async () => {
   fs.mkdirSync(evil);
   sh(evil, "init", "-q");
   for (const text of [`gitdir: ${path.join(evil, ".git")}\n`, "gitdir: /nowhere\n", "nothing"]) {
+    fs.rmSync(dot);
     fs.writeFileSync(dot, text);
     await assert.rejects(git.loose(a), /\.git file was changed/, text);
     await assert.rejects(git.commit(a, "x"), /\.git file was changed/, text);

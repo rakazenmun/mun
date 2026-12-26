@@ -49,6 +49,7 @@ test("a .git file pointed at a folder the agent made is refused", async () => {
   const fake = path.join(agent.folder, "fake");
   execFileSync("git", ["init", "-q", "--bare", fake]);
   execFileSync("git", ["-C", fake, "config", "core.fsmonitor", `touch ${s.mark}`]);
+  fs.rmSync(path.join(agent.folder, ".git"));
   fs.writeFileSync(path.join(agent.folder, ".git"), `gitdir: ${fake}\n`);
   await assert.rejects(git.commit(agent, "x"), /\.git file was changed/);
   assert.ok(!fs.existsSync(s.mark));

@@ -11,7 +11,9 @@ fs.writeFileSync(shell, "#!/bin/sh\necho 'Last login: today'\nprintf '__mun_path
 
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-test("a mac app opened from finder takes the login shell's path and the homebrew folders", async () => {
+const win = process.platform === "win32";
+
+test("a mac app opened from finder takes the login shell's path and the homebrew folders", { skip: win }, async () => {
   const env = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", SHELL: shell };
   await fixPath(env, "darwin");
   const parts = env.PATH.split(":");
@@ -26,7 +28,7 @@ test("a shell that fails keeps the old path and adds the homebrew folders", asyn
   assert.equal(env.PATH, "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/sbin");
 });
 
-test("linux takes the shell's path when mun opens from the menu, not from a terminal", async () => {
+test("linux takes the shell's path when mun opens from the menu, not from a terminal", { skip: win }, async () => {
   const env = { PATH: "/opt/tools:/usr/bin", SHELL: shell };
   await fixPath(env, "linux");
   assert.equal(env.PATH, "/Users/ben/.nvm/versions/node/v22/bin:/usr/bin:/bin:/opt/tools");

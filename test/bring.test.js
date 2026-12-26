@@ -64,10 +64,11 @@ async function drop() {
 }
 
 test.after(async () => {
+  const { clear } = await import("../src/copies.js");
   await drop();
   server.close();
   mock.server.close();
-  fs.rmSync(home, { recursive: true, force: true });
+  await clear(home);
 });
 
 test("each app's file is where its docs say on Mac, Windows and Linux", () => {

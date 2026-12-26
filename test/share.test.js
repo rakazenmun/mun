@@ -70,7 +70,7 @@ test("a shared run is one escaped page with keys and outside paths taken out", a
   assert.ok(!html.includes(secret));
   assert.ok(html.includes("[key hidden]"));
   assert.ok(!html.includes(folder));
-  assert.ok(html.includes(`${path.basename(folder)}/a.txt`));
+  assert.ok(html.includes(path.join(path.basename(folder), "a.txt")));
   assert.ok(!html.includes(os.homedir() + path.sep));
   assert.ok(!html.includes(home));
   assert.ok(html.includes("[path hidden]"));
@@ -106,7 +106,7 @@ test("a gif run is plain steps with keys and outside paths taken out", async () 
   assert.ok(out.hidden.keys >= 2);
   const text = out.items.findLast((i) => i.k === "msg").text;
   assert.ok(!text.includes("```"));
-  assert.ok(text.includes(`${path.basename(folder)}/a.txt`));
+  assert.ok(text.includes(path.join(path.basename(folder), "a.txt")));
   const bare = await api("POST", `/api/agents/${agent.id}/reel`, { run: 0, thinking: false, output: false });
   assert.ok(!bare.items.some((i) => i.k === "think"));
   assert.ok(bare.items.filter((i) => i.k === "tool").every((i) => !i.out));
