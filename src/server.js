@@ -567,9 +567,9 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       agents.retry(id);
       return {};
     }],
-    ["GET", /^\/api\/agents\/(\w+)\/pr\/(\w+)\/(\d+)$/, async (b, id, look, n) => branch.shown(id, await pr.lines(id, look, Number(n)))],
+    ["GET", /^\/api\/agents\/(\w+)\/pr\/(\w+)\/(\d+)(?:\/(\d+))?$/, async (b, id, look, n, near) => branch.shown(id, await pr.lines(id, look, Number(n), near && Number(near)))],
     ["GET", /^\/api\/agents\/(\w+)\/branch(?:\/([\w.-]+))?$/, (b, id, repo) => branch.look(id, repo)],
-    ["GET", /^\/api\/agents\/(\w+)\/branch\/(\w+)\/(\d+)$/, async (b, id, look, n) => branch.shown(id, await branch.lines(id, look, Number(n)))],
+    ["GET", /^\/api\/agents\/(\w+)\/branch\/(\w+)\/(\d+)(?:\/(\d+))?$/, async (b, id, look, n, near) => branch.shown(id, await branch.lines(id, look, Number(n), near && Number(near)))],
     ["GET", /^\/api\/agents\/(\w+)\/page$/, (b, id) => live.look(id)],
     ["POST", /^\/api\/agents\/(\w+)\/page$/, (b, id) => live.go(id, b)],
     ["DELETE", /^\/api\/agents\/(\w+)\/page$/, (b, id) => (live.shut(id), {})],

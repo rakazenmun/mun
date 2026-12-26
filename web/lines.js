@@ -162,7 +162,7 @@ class Notes extends HTMLElement {
     const act = el.dataset.noteAct + (el.dataset.cut || "");
     try {
       el.disabled = true;
-      await this.act(act, id, box);
+      await this.act(act, id, box, el);
     } catch (err) {
       on.toast(err.message);
     } finally {
@@ -272,17 +272,17 @@ function oddHtml(n) {
 }
 
 function rowHtml(l, i, v) {
-  if (l.t === "gap") return `<div class="gap">⋯</div>`;
+  if (l.t === "gap") return `<div class="gap">⋯${v.near ? ` <button type="button" class="link" data-note-act="more">Show More Lines</button>` : ""}</div>`;
   const cut = v.cuts?.includes(i) ? `<div class="cut-bar">${v.cut.includes(i) ? `<span class="muted">Undone</span>` : `<button type="button" class="link" data-note-act="cut" data-cut="${i}">Undo This Part</button>`}</div>` : "";
   return `${cut}<div class="ln ${l.t === "+" ? "add" : l.t === "-" ? "del" : ""}" data-i="${i}" ${v.path ? `role="button" tabindex="${i === v.cur ? 0 : -1}"` : ""}><span class="no">${l.a ?? ""}</span><span class="no">${l.b ?? ""}</span>${sign(l.t)}<span class="txt">${odd(bare(l))}</span></div>`;
 }
 
-export function linesHtml(k, out) {
+export function linesHtml(k, out, near = 0) {
   if (out.note) return `<div class="diff muted">${esc(out.note)}</div>`;
   if (!out.lines.length) return `<div class="diff muted">No line changed.</div>`;
   const old = views.get(k);
   const same = old && old.lines.length === out.lines.length && old.lines.every((l, i) => l.t === out.lines[i].t && l.text === out.lines[i].text);
-  const v = { shown: PIECE, cur: out.lines.findIndex((l) => l.t !== "gap"), top: 0, left: 0, ...(same && old), cuts: null, ...out };
+  const v = { shown: PIECE, cur: out.lines.findIndex((l) => l.t !== "gap"), top: 0, left: 0, ...(same && old), cuts: null, ...out, near };
   if (old?.write && !same) {
     const last = old.lines[old.write.to];
     const hits = out.lines.map((l, i) => (l.text === last.text && l.t === last.t ? i : -1)).filter((i) => i >= 0);
@@ -478,9 +478,10 @@ class Lines extends Notes {
     this.v.write.text = text;
   }
 
-  async act(act, id, box) {
+  async act(act, id, box, el) {
     const { v } = this;
     if (act === "open") return on.open(v.agentId, v.path, this.lineNow());
+    if (act === "more") return on.more(this, el.closest(".gap"));
     if (act.startsWith("cut")) return on.cut(v.agentId, v.of, Number(act.slice(3)));
     if (id || !["save", "cancel"].includes(act)) return super.act(act, id, box);
     const { from, to, text } = v.write;
@@ -497,11 +498,11 @@ class Lines extends Notes {
       if (!now.seats.some((s) => s.id === c.id)) now.seats = [...now.seats, { id: c.id, at: now.write?.to ?? to }];
       now.kept = null;
     }
-    const el = this.isConnected ? this : [...document.querySelectorAll("mun-lines")].find((x) => x.dataset.k === this.dataset.k);
+    const now = this.isConnected ? this : [...document.querySelectorAll("mun-lines")].find((x) => x.dataset.k === this.dataset.k);
     this.v.write = null;
-    el?.mark();
-    el?.refresh();
-    el?.row(this.v.cur)?.focus({ preventScroll: true });
+    now?.mark();
+    now?.refresh();
+    now?.row(this.v.cur)?.focus({ preventScroll: true });
   }
 
   after() {
@@ -525,6 +526,15 @@ class Lines extends Notes {
       const n = v.write.to - v.write.from + 1;
       spot.insertAdjacentHTML("afterend", editor(v.write.text, n > 1 ? `Comment on ${n} lines` : "Comment on this line", "Add Comment", `data-spot="${v.write.to}"`));
     });
+  }
+
+  // the line under the button stays where it was
+  grew(row, y) {
+    const i = this.v.lines.findIndex((l) => l.a === row.a && l.b === row.b);
+    this.at(i, false);
+    const el = this.row(i);
+    this.scrollTop += el.getBoundingClientRect().top - this.getBoundingClientRect().top - y;
+    el.focus({ preventScroll: true });
   }
 
   show(id, at) {

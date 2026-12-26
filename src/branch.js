@@ -25,10 +25,10 @@ export async function look(id, name) {
   return { id: p.id, repo: agent.spot, base, branch, files, loose: await loose(agent) };
 }
 
-export async function lines(id, look, n) {
+export async function lines(id, look, n, near) {
   const p = looks.get(id);
   if (p?.id !== look) throw new Error("This list is old. Open the page again.");
-  return { ...(await both(p, p.files[n])), repo: p.repo };
+  return { ...(await both(p, p.files[n], near)), repo: p.repo };
 }
 
 export function shown(id, { file, repo, ...out }) {

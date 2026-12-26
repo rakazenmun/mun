@@ -42,6 +42,8 @@ import { flipPage } from "../page.js";
 import { closeAway, showAll } from "../away.js";
 import { open } from "../notify.js";
 
+const agentNow = () => app.live?.id || app.view.split("/")[1];
+
 const mergeId = () => app.view.split("/")[1];
 
 document.addEventListener("click", async (ev) => {
@@ -314,11 +316,11 @@ document.addEventListener("click", async (ev) => {
       const spot = spotOf(el);
       const { how } = el.dataset;
       el.disabled = true;
-      const m = await api("POST", `/api/agents/${app.live.id}/git/fix`, { spot, how }).finally(() => (el.disabled = false));
-      if (m.signin) return prSign(m, () => (closeSheet(), checkPr(app.live.id, true, spot)));
+      const m = await api("POST", `/api/agents/${agentNow()}/git/fix`, { spot, how }).finally(() => (el.disabled = false));
+      if (m.signin) return prSign(m, () => (closeSheet(), checkPr(agentNow(), true, spot)));
       if (m.status !== "done") return void (location.hash = `#/merge/${m.id}`);
       toast(m.why || (m.merged ? `Merged into ${m.base}` : `${m.branch} is up to date with ${m.from}`));
-      loadGit(app.live.id);
+      loadGit(agentNow());
     }
     else if (act === "line-stop" || act === "line-more") await api("POST", `/api/projects/${app.project}/branches/${act.slice(5)}`);
     else if (act === "mg-load") await loadMerge();
@@ -372,12 +374,12 @@ document.addEventListener("click", async (ev) => {
     } else if (act === "expand") {
       el.setAttribute("aria-expanded", el.classList.toggle("open"));
     } else if (act === "merge") {
-      await mergeSheet(app.live.id, spotOf(el));
+      await mergeSheet(agentNow(), spotOf(el));
     } else if (act === "unmerge") {
       const g = await api("POST", `/api/agents/${app.live.id}/git/unmerge`, { spot: spotOf(el) });
       toast(`${g.base} is back to before the merge`);
     } else if (act === "pr") {
-      await prSheet(app.live.id, spotOf(el));
+      await prSheet(agentNow(), spotOf(el));
     } else if (act === "pr-files") {
       const had = app.pr.files.length;
       app.pr.files = (await api("GET", `/api/agents/${app.pr.agent}/pr/${app.pr.id}/files`)).files;

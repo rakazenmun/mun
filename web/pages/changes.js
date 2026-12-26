@@ -4,6 +4,7 @@ import { app, api, agentById, raceNow, short, here, reposOf, editor } from "../s
 import { aria, esc, many, $, controls } from "../text.js";
 import { toast, sheet, main } from "../draw.js";
 import { closeSheet } from "../sheet.js";
+import { gitButtons } from "../sheets/pr.js";
 
 function how(f) {
   if (f.before === null) return "add";
@@ -29,6 +30,29 @@ function changeHtml(c, full) {
   return `<div class="change ${c.undone ? "done" : ""}" data-change="${keyOf(c)}"><div class="top"><span class="what" title="${esc(c.label)}">${label}</span><span class="muted when">${new Date(c.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span></div>${full ? files : `<div class="muted">${c.files.length} file${c.files.length === 1 ? "" : "s"}</div>`}${c.big ? `<div class="muted">${c.big.map(odd).join(", ")} changed too. mun keeps no copy of files that big.</div>` : ""}${c.over ? `<div class="muted">The folder has over 20,000 files, so some may be missing here.</div>` : ""}<div class="tools">${tools}</div></div>`;
 }
 
+const NEAR = [3, 25, 1e6];
+const wide = new Map();
+const nearOf = (k) => wide.get(k) || NEAR[0];
+const grows = (k) => /^(branch|pr)\//.test(k);
+
+async function getLines(k, url) {
+  if (!grows(k)) return lines.linesHtml(k, await api("GET", url));
+  return lines.linesHtml(k, await api("GET", `${url}/${nearOf(k)}`), nearOf(k));
+}
+
+async function moreLines(box, gap) {
+  const { k } = box.dataset;
+  const next = gap.nextElementSibling || gap.previousElementSibling;
+  const row = box.v.lines[next.dataset.i];
+  const y = next.getBoundingClientRect().top - box.getBoundingClientRect().top;
+  wide.set(k, NEAR.find((n) => n > nearOf(k)));
+  const html = await getLines(k, linesAt(box.previousElementSibling)[1]);
+  app.diffs.set(k, html);
+  const head = box.previousElementSibling;
+  box.outerHTML = html;
+  head.nextElementSibling.grew(row, y);
+}
+
 const spotOf = (el) => el.closest(".cf-row") || el;
 
 export async function flip(el, most = Infinity) {
@@ -40,11 +64,12 @@ export async function flip(el, most = Infinity) {
     app.diffs.delete(k);
     spotOf(el).nextElementSibling.remove();
     lines.drop(k);
+    wide.delete(k);
   } else {
     el.dataset.busy = 1;
-    const out = await api("GET", url).finally(() => delete el.dataset.busy);
+    const out = await api("GET", grows(k) ? `${url}/${nearOf(k)}` : url).finally(() => delete el.dataset.busy);
     if ((out.lines?.length > most && !el.dataset.pressed) || !el.isConnected) return;
-    const html = lines.linesHtml(k, out);
+    const html = lines.linesHtml(k, out, grows(k) && nearOf(k));
     app.diffs.set(k, html);
     spotOf(el).insertAdjacentHTML("afterend", html);
   }
@@ -115,7 +140,7 @@ export function branchPage(id) {
   if (!git) return `<div class="page"><div class="empty"><h2>That branch is gone</h2></div></div>`;
   return `<div class="page">
     <div class="head"><div><h1>${esc(a.name)} Branch</h1><div class="sub" id="branch-line">Everything on <span class="mono">${esc(git.branch)}</span> that isn't on <span class="mono">${esc(git.base)}</span>${at ? ` in ${at}` : ""}</div></div>
-    <div class="tools"><a class="btn" href="#/agent/${a.id}">Back</a></div></div>
+    <div class="tools"><span class="git-do" id="branch-do" data-repo="${at}"></span><a class="btn" href="#/agent/${a.id}">Back</a></div></div>
     <mun-notes class="notes full" data-agent="${a.id}" data-tip></mun-notes>
     <div class="changes full" id="branch"><div class="muted">Loading…</div></div>
     <mun-notes class="notes-bar" data-agent="${a.id}" data-bar></mun-notes>
@@ -136,12 +161,16 @@ export async function loadBranch(id) {
     const k = `branch/${id}/${file}`;
     const open = first ? n < 10 && f.plus + f.minus < 1000 : app.diffs.has(k);
     app.diffs.delete(k);
-    if (open) app.diffs.set(k, lines.linesHtml(k, await api("GET", `/api/agents/${id}/branch/${p.id}/${n}`)));
+    if (open) app.diffs.set(k, await getLines(k, `/api/agents/${id}/branch/${p.id}/${n}`));
     return `<button class="cf ${f.how}" data-act="branch-diff" data-n="${n}" data-file="${esc(file)}" aria-expanded="${open}">${sign(f.how)}<span class="mono">${odd(file)}</span>${nums(f)}</button>${app.diffs.get(k) ?? ""}`;
   }));
   if (!box.isConnected || app.branch !== p) return;
   box.innerHTML = `${html.join("") || `<div class="muted">Nothing new since ${esc(p.base)}.</div>`}${p.loose ? `<div class="muted">${many(p.loose, "changed file")} in the folder ${p.loose === 1 ? "isn't" : "aren't"} committed yet, so ${p.loose === 1 ? "it isn't" : "they aren't"} here.</div>` : ""}`;
   await arrive();
+  const g = await api("GET", `/api/agents/${id}/git${at ? `/${at}` : ""}`);
+  if (!box.isConnected) return;
+  app.git = { ...app.git, [at]: g };
+  document.getElementById("branch-do").innerHTML = g.ahead ? gitButtons(g, "btn") : "";
 }
 
 // comments
@@ -181,6 +210,7 @@ export async function undoFile(id, change, file, part) {
 lines.setup({
   api,
   cut: (id, [change, n], part) => undoFile(id, change, n, part),
+  more: moreLines,
   toast,
   short,
   editor,

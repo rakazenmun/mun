@@ -238,11 +238,11 @@ export async function look(agent, into, said = "", { one, ask } = {}) {
   };
 }
 
-export async function lines(agentId, id, n) {
+export async function lines(agentId, id, n, near) {
   const p = looks.get(agentId);
   const f = p?.id === id && p.files[n];
   if (!f) throw new Error("Close this and open it again to see the files.");
-  const out = { ...(await both(p, f)), repo: p.spot };
+  const out = { ...(await both(p, f, near)), repo: p.spot };
   return p.own ? out : { ...out, file: undefined };
 }
 
@@ -278,10 +278,10 @@ export async function older(agentId, id, kind, n) {
   }
 }
 
-export async function both(p, f) {
+export async function both(p, f, near) {
   try {
     const [a, b] = await Promise.all([p.start, p.sha].map((at, i) => (f.how === (i ? "gone" : "add") ? Buffer.alloc(0) : git(p.dir, ["cat-file", "blob", `${at}:${f.path}`], { raw: true }))));
-    return { ...undo.text(a, b), file: f.path };
+    return { ...undo.text(a, b, near), file: f.path };
   } catch {
     return { note: "This file is too big to show here." };
   }
