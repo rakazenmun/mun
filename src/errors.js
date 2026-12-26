@@ -1,4 +1,5 @@
 import { length, rate } from "./rates.js";
+import { stuck } from "./files.js";
 import { names as apps } from "./providers/apps/list.js";
 
 export const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", chatgpt: "ChatGPT", openrouter: "OpenRouter", lmstudio: "LM Studio", ...apps };
@@ -64,10 +65,7 @@ function per(id = "") {
   return "";
 }
 
-export function disk(err) {
-  if (/^(ENOSPC|EDQUOT)$/.test(err?.code)) return "Your disk is full, so mun couldn't save. Free up some space, then try again.";
-  return "";
-}
+export const disk = stuck;
 
 const spent = /spend_limit|openrouter_key_limit|usage_limit_exceeded|reached your (specified )?(workspace )?API usage limits|spending cap/i;
 const barred = /misalignment_policy|bio_policy|cyber_policy|content_policy|invalid_prompt|\brefusal\b/;

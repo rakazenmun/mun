@@ -57,12 +57,12 @@ export class Session {
   save() {
     if (!this.dir || this.broken || !this.sid) return null;
     const turn = { sid: this.sid, key: this.id, n: crypto.randomBytes(6).toString("hex") };
-    store.write(path.join(this.dir, "session.json"), JSON.stringify(turn));
+    store.put(path.join(this.dir, "session.json"), JSON.stringify(turn));
     return turn;
   }
 
   spoil() {
-    fs.rmSync(path.join(this.dir, "session.json"), { force: true });
+    store.drop(path.join(this.dir, "session.json"));
   }
 
   // events

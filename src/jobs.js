@@ -4,7 +4,6 @@ import * as store from "./store.js";
 import * as undo from "./undo.js";
 import * as git from "./git.js";
 import { bus, send } from "./bus.js";
-import { disk } from "./errors.js";
 import { free, planned } from "./prices.js";
 import { nameOf } from "../web/scores.js";
 import { roots } from "./roots.js";
@@ -27,11 +26,7 @@ function save() {
   clearTimeout(later);
   later = 0;
   while (jobs.length > MOST) jobs.splice(Math.max(0, jobs.findIndex((j) => j.state !== "open")), 1);
-  try {
-    store.write(file, JSON.stringify(jobs));
-  } catch (err) {
-    if (!disk(err)) throw err;
-  }
+  store.put(file, JSON.stringify(jobs));
 }
 
 const soon = () => (later ||= setTimeout(save, 10000).unref());

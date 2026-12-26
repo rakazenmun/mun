@@ -139,7 +139,7 @@ export function clear(id) {
   stop(id);
   fresh(id);
   r.events = [];
-  store.write(path.join(r.dir, "events.jsonl"), "");
+  store.put(path.join(r.dir, "events.jsonl"), "");
   send({ op: "cleared", agentId: id });
 }
 

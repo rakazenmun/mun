@@ -9,7 +9,7 @@ import { calls as talksTo } from "../../web/md.js";
 import { oopsModel } from "../log.js";
 import { words } from "../hide.js";
 import { indent } from "../output.js";
-import { safe, keep } from "./disk.js";
+import { keep } from "./disk.js";
 import { lead, log, addEvent, wake, members } from "./runners.js";
 import { over, turn, count } from "./spend.js";
 import { held, hold } from "./limits.js";
@@ -22,18 +22,18 @@ let routing = Promise.resolve();
 
 export function warn(project, text, extra = {}) {
   const msg = { id: store.newId(), from: "mun", to: "user", text, hop: 0, at: Date.now(), room: false, project, ...extra };
-  safe(() => store.pushChat(msg));
+  store.pushChat(msg);
   send({ op: "chat", msg });
 }
 
 export function hear(r, msg) {
   r.heard.push(msg);
   if (r.heard.length > 30) r.heard.splice(0, r.heard.length - 30);
-  safe(() => keep(r, "heard.json", r.heard));
+  keep(r, "heard.json", r.heard);
 }
 
 export function caught(r) {
-  if (r.heard.length) fs.rmSync(path.join(r.dir, "heard.json"), { force: true });
+  if (r.heard.length) store.drop(path.join(r.dir, "heard.json"));
   return r.heard.splice(0);
 }
 
@@ -64,7 +64,7 @@ export function route(msg, list) {
 // a message that waited for a download was lost when mun closed before it was done
 const file = path.join(store.home, "waits.json");
 const waits = () => store.read(file, []);
-const note = (change) => store.write(file, JSON.stringify(change(waits())));
+const note = (change) => store.put(file, JSON.stringify(change(waits())));
 
 export function boot() {
   const all = waits();

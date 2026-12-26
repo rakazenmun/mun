@@ -50,6 +50,7 @@ import * as hosts from "./hosts/list.js";
 import * as branch from "./branch.js";
 import * as devices from "./devices.js";
 import * as prep from "./ready.js";
+import * as saves from "./saves.js";
 import * as push from "./push.js";
 import * as once from "./once.js";
 import * as catchup from "./catchup.js";
@@ -158,6 +159,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
   const passOf = (id = "") => crypto.createHash("sha256").update(`files ${token} ${id}`).digest("hex");
   if (!quiet) opened(`mun ${version} on ${process.platform} ${process.arch}`, !!process.versions.electron);
   store.hide("door", [token]);
+  saves.boot();
   sweep();
   prep.boot();
   agents.boot(quiet);
@@ -236,6 +238,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       sudden: sudden(),
       catchup: catchup.view(),
       clis: clis.list(),
+      saves: saves.view(),
       left: left.view(),
       box: box.info(),
       wall: wall.info(),
@@ -259,6 +262,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["POST", /^\/api\/oops$/, ({ name, message, stack }) => (oops("Page", { name, message, stack }), {})],
     ["DELETE", /^\/api\/oops$/, () => (forget(), {})],
     ["GET", /^\/api\/rules$/, () => ({ ...rules.view(), guide: guide.view(), skills: skills.view(), allowed: Object.fromEntries(agents.all().map((a) => [a.id, store.rulesFor(a.id)])) })],
+    ["DELETE", /^\/api\/saves$/, () => (saves.calm(), {})],
     ["POST", /^\/api\/rules$/, (b) => rules.add(b)],
     ["DELETE", /^\/api\/rules\/(\w+)$/, (b, id) => (rules.remove(id), {})],
     ["POST", /^\/api\/offers\/(\w+)$/, (b, id) => (rules.answer(id, b), {})],

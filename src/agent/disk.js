@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import * as store from "../store.js";
-import { send } from "../bus.js";
 import { disk } from "../errors.js";
 
 function end(file, n) {
@@ -42,23 +41,20 @@ export const past = (r) => events(path.join(r.dir, "events.jsonl"), LINES);
 
 export function append(r, name, data) {
   const file = path.join(r.dir, name);
-  safe(() => fs.appendFileSync(file, JSON.stringify(data) + "\n"));
+  store.add(file, JSON.stringify(data) + "\n");
   const wrote = (r.wrote[name] = (r.wrote[name] || 0) + 1);
-  if (wrote % 500 === 0) safe(() => store.thin(file, LINES));
+  if (wrote % 500 === 0) store.thin(file, LINES);
 }
 
-export const keep = (r, name, data) => store.write(path.join(r.dir, name), JSON.stringify(data));
-let warned = 0;
 export function safe(fn) {
   try {
     fn();
   } catch (err) {
     if (!disk(err)) throw err;
-    if (Date.now() - warned < 60000) return;
-    warned = Date.now();
-    send({ op: "toast", text: disk(err) });
   }
 }
+
+export const keep = (r, name, data, how) => store.put(path.join(r.dir, name), JSON.stringify(data), how);
 
 // every message kept the whole text of the last skill, which made this file megabytes long
 const same = ["skills", "used"];

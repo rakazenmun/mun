@@ -33,7 +33,7 @@ function list(id) {
 
 function save(id, all) {
   lists.set(id, all);
-  store.write(fileOf(id), JSON.stringify(all));
+  store.put(fileOf(id), JSON.stringify(all));
   tell({ op: "comments", agentId: id, comments: view(id) });
 }
 

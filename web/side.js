@@ -20,6 +20,7 @@ function count(id, n, what) {
 export function side() {
   document.getElementById("version").textContent = app.version ? `mun ${app.version}${app.device ? ` on ${app.host}` : ""}` : "";
   document.getElementById("sudden").hidden = !app.sudden;
+  paintSaves();
   const hash = location.hash;
   for (const a of document.querySelectorAll("[data-nav]")) {
     const was = a.classList.contains("on");
@@ -45,6 +46,14 @@ export function side() {
   const pillBtn = document.getElementById("req-pill");
   pillBtn.hidden = !app.requests.length;
   pillBtn.textContent = `${app.requests.length} request${app.requests.length === 1 ? "" : "s"} waiting`;
+}
+
+export function paintSaves() {
+  const { stuck, hurt } = app.saves;
+  const box = document.getElementById("saves");
+  const html = [stuck, ...hurt].filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join("") + (hurt.length ? `<button class="x" data-act="saves-seen" title="Close" aria-label="Close">×</button>` : "");
+  if (box.innerHTML !== html) box.innerHTML = html;
+  box.hidden = !html;
 }
 
 export function calm() {

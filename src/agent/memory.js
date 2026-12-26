@@ -9,7 +9,7 @@ export function notes(r) {
 }
 
 function setNotes(r, list, own) {
-  keep(r, "memory.json", list);
+  keep(r, "memory.json", list, { sure: true, keep: true });
   if (!own) r.memo = null;
   send({ op: "memory", agentId: r.data.id, notes: list });
   return list;

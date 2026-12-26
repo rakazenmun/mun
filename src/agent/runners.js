@@ -1,9 +1,8 @@
-import fs from "node:fs";
 import path from "node:path";
 import * as store from "../store.js";
 import { send } from "../bus.js";
 import * as box from "../box.js";
-import { append, keep, safe, slim } from "./disk.js";
+import { append, keep, slim } from "./disk.js";
 import { roots } from "../roots.js";
 import { ended } from "../ends.js";
 
@@ -46,14 +45,14 @@ export function persist(r, ev) {
 }
 
 export function saveHistory(r) {
-  keep(r, "history.json", r.history);
-  keep(r, "marks.json", slim(r.marks));
-  keep(r, "told.json", r.told);
+  const lost = [keep(r, "history.json", r.history, { sure: true }), keep(r, "marks.json", slim(r.marks)), keep(r, "told.json", r.told)].find(Boolean);
+  if (lost) throw lost;
+  saveInbox(r);
 }
 
 export function saveInbox(r) {
-  if (r.inbox.length) safe(() => keep(r, "inbox.json", r.inbox));
-  else fs.rmSync(path.join(r.dir, "inbox.json"), { force: true });
+  if (r.inbox.length) keep(r, "inbox.json", r.inbox, { sure: true });
+  else store.drop(path.join(r.dir, "inbox.json"));
 }
 
 // a job that was paused or waiting for a limit was dropped when mun closed
@@ -64,7 +63,8 @@ function saveRest(r) {
   if (rest === (r.rest || "")) return;
   r.rest = rest;
   const file = path.join(r.dir, "rest.json");
-  safe(() => (rest ? store.write(file, rest) : fs.rmSync(file, { force: true })));
+  if (rest) store.put(file, rest);
+  else store.drop(file);
 }
 
 // news

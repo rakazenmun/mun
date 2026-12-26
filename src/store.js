@@ -3,40 +3,15 @@ import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
 import "./procs.js";
+import { home, move, put, drop, add, read, write, kept, text, wasHurt, short } from "./files.js";
 import { runs } from "./checks.js";
 import { viewer } from "./viewer.js";
-import { apps, put } from "./providers/apps/list.js";
+import { apps, put as putApp } from "./providers/apps/list.js";
 
-export const home = path.resolve(process.env.MUN_HOME || path.join(os.homedir(), ".mun"));
+export { home, move, put, drop, add, read, write, wasHurt };
 const boxes = path.join(home, "sandboxes");
 
-fs.mkdirSync(home, { recursive: true, mode: 0o700 });
-fs.mkdirSync(boxes, { recursive: true });
-fs.chmodSync(home, 0o700);
-
-function open(file) {
-  try {
-    return fs.readFileSync(file, "utf8");
-  } catch (err) {
-    if (err.code === "ENOENT") return null;
-    throw Object.assign(new Error(`mun can't open ${file}. Nothing in it changed. Make sure your account can read that file, then open mun again.`), { code: "unread", cause: err });
-  }
-}
-
-// a crash mid write left half a file and the next save wiped what was in it
-export function read(file, fallback) {
-  const text = open(file);
-  if (text === null) return fallback;
-  try {
-    const x = JSON.parse(text);
-    if (fallback !== null && (x === null || typeof x !== typeof fallback || Array.isArray(x) !== Array.isArray(fallback))) throw new Error("not what mun wrote");
-    return Array.isArray(x) ? x.filter((v) => v !== null) : x;
-  } catch {
-    if (text.trim()) fs.renameSync(file, `${file}.broken-${Date.now()}`);
-    else fs.rmSync(file, { force: true });
-    return fallback;
-  }
-}
+if (!fs.existsSync(home)) throw Object.assign(new Error(`mun can't make its folder at ${short(home)}. If that's on another drive, plug it in, then open mun again.`), { code: "unread" });
 
 export const rows = (text) => text.split("\n").filter(Boolean).flatMap((l) => {
   try {
@@ -47,46 +22,26 @@ export const rows = (text) => text.split("\n").filter(Boolean).flatMap((l) => {
   }
 });
 
-const locks = ["EPERM", "EACCES", "EBUSY"];
-
-export function move(from, to) {
-  for (let n = 1; ; n++) {
-    try {
-      return fs.renameSync(from, to);
-    } catch (err) {
-      if (process.platform !== "win32" || n > 10 || !locks.includes(err.code)) throw err;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, n * 10);
-    }
-  }
-}
-
-export function write(file, text, mode = 0o600) {
-  const tmp = file + ".tmp";
-  try {
-    fs.writeFileSync(tmp, text, { mode });
-    move(tmp, file);
-  } catch (err) {
-    fs.rmSync(tmp, { force: true });
-    throw err;
-  }
-}
-
 // logs only ever grew, and mun reads them whole
 const FAT = 20e6;
 
 export function thin(file, lines) {
   if ((fs.statSync(file, { throwIfNoEntry: false })?.size || 0) < FAT) return;
-  write(file, fs.readFileSync(file, "utf8").split("\n").filter(Boolean).slice(-lines).join("\n") + "\n");
+  put(file, fs.readFileSync(file, "utf8").split("\n").filter(Boolean).slice(-lines).join("\n") + "\n");
 }
 
+// these change with every step and mun can do without them
+const busy = ["usage.json", "commands.json", "box-jobs.json", "left.json"];
+const quick = busy.slice(1);
+
 export function load(name, fallback) {
-  return read(path.join(home, name), fallback);
+  const file = path.join(home, name);
+  return quick.includes(name) ? read(file, fallback) : kept(file, fallback);
 }
 
 export function save(name, data, mode = 0o600) {
-  const file = path.join(home, name);
-  write(file, JSON.stringify(data, null, 2), mode);
-  fs.chmodSync(file, mode);
+  const keep = !busy.includes(name);
+  return put(path.join(home, name), JSON.stringify(data, null, 2), { mode, sure: keep, keep });
 }
 
 export function within(base, p) {
@@ -194,13 +149,13 @@ export function removeProject(id) {
 const local = { id: "local", provider: "ollama", label: "Local", local: true };
 const free = { id: "test", provider: "test", label: "Test", fixed: true };
 const lent = [];
-for (const x of state.apps) put(x);
+for (const x of state.apps) putApp(x);
 const ran = () => Object.entries(apps).map(([id, a]) => ({ id, provider: id, label: a.name, app: true, ...(a.other && { other: true }) }));
 
 export function addApp(x) {
   state.apps.push({ id: newId(), ...x });
   save("apps.json", state.apps);
-  put(state.apps.at(-1));
+  putApp(state.apps.at(-1));
   return state.apps.at(-1).id;
 }
 
@@ -304,7 +259,7 @@ export function getUpload(id) {
 
 // router
 export function addRoute(entry) {
-  fs.appendFileSync(path.join(home, "router.jsonl"), JSON.stringify(entry) + "\n");
+  add(path.join(home, "router.jsonl"), JSON.stringify(entry) + "\n");
   thin(path.join(home, "router.jsonl"), 500);
 }
 
@@ -411,7 +366,9 @@ export function removeTemplate(id) {
 
 export function agentDir(id) {
   const dir = path.join(home, "agents", id);
-  fs.mkdirSync(dir, { recursive: true });
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+  } catch {}
   return dir;
 }
 
@@ -474,14 +431,15 @@ export function chatLog() {
 function loadChat() {
   const list = load("chat.json", []);
   const had = new Set(list.map((m) => m.id));
-  const more = rows(open(news) || "").filter((m) => m.id && !had.has(m.id));
+  const more = rows(text(news) || "").filter((m) => m.id && !had.has(m.id));
   added = more.length;
   return more.length ? [...list, ...more].sort((a, b) => a.at - b.at) : list;
 }
 
 function fold() {
-  save("chat.json", state.chat);
-  fs.rmSync(news, { force: true });
+  // a delete works on a full disk, and then the new messages were in neither file
+  if (save("chat.json", state.chat)) return;
+  drop(news);
   added = 0;
 }
 
@@ -493,14 +451,12 @@ export function pushChat(msg) {
     state.chat = state.chat.filter((m) => !old.has(m));
   }
   if (added >= 200) return fold();
-  fs.appendFileSync(news, `\n${JSON.stringify(msg)}`, { mode: 0o600 });
+  add(news, `\n${JSON.stringify(msg)}`);
   added++;
 }
 
 function flush() {
-  try {
-    if (added) fold();
-  } catch {}
+  if (added) fold();
 }
 
 flush();

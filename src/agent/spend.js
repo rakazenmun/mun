@@ -4,7 +4,7 @@ import { chats, provider } from "../providers/index.js";
 import { cost, price, free, known } from "../prices.js";
 import * as jobs from "../jobs.js";
 import * as left from "../left.js";
-import { safe, keep } from "./disk.js";
+import { keep } from "./disk.js";
 import { payer, pid, members, addEvent, log, setStatus, setNow, spenders, due, wake } from "./runners.js";
 
 export const blank = () => ({ input: 0, cached: 0, written: 0, output: 0, cost: 0, priced: true, saved: 0, cheap: 0 });
@@ -52,7 +52,7 @@ function note(r, key, model, u, kind, sent, said = 0) {
   for (const k of Object.keys(parts)) costs[k] = ["think", "reply"].includes(k) ? (parts[k] * p[2]) / 1e6 : u.input ? (ins * sent[k]) / all : 0;
   r.calls.push({ at: Date.now(), kind, model, input: u.input, cached: u.cached || 0, output: u.output, cost: u.cost, guess: u.guess, parts, costs });
   if (r.calls.length > 200) r.calls.splice(0, r.calls.length - 200);
-  safe(() => keep(r, "calls.json", r.calls));
+  keep(r, "calls.json", r.calls);
   send({ op: "call", agentId: r.data.id, call: r.calls.at(-1) });
 }
 
@@ -93,12 +93,12 @@ export function count(key, model, usage, r, main, kind, sent, said) {
     if (kind !== "router") job = jobs.spend(r.data.id, key, main || model, helper(r, key), u);
   }
   left.use(key, job, u);
-  safe(() => keep(r, "spend.json", r.spend));
+  keep(r, "spend.json", r.spend, { sure: true });
   send({ op: "spend", agentId: r.data.id, spend: r.spend });
   const p = payer(r);
   if (p !== r) {
     add(p.spend.total, u);
-    safe(() => keep(p, "spend.json", p.spend));
+    keep(p, "spend.json", p.spend, { sure: true });
     send({ op: "spend", agentId: p.data.id, spend: p.spend });
   }
   near(p);

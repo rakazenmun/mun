@@ -31,7 +31,7 @@ import { paintShelf } from "./pages/plugins.js";
 import { mcpHtml, bridgeHtml, devicesHtml } from "./pages/settings.js";
 import { routeHtml } from "./pages/router.js";
 import { paintBoxLog } from "./pages/boxlog.js";
-import { side } from "./side.js";
+import { side, paintSaves } from "./side.js";
 import { hear } from "./sound.js";
 import { dashSoon } from "./render.js";
 import { paintPlans } from "./plans.js";
@@ -63,6 +63,11 @@ export function onEvent(p) {
   notify(p);
   hear(p);
   if (p.op === "toast") return toast(p.text);
+  if (p.op === "saves") {
+    if (app.saves.stuck && !p.saves.stuck) toast("Everything is saved again");
+    app.saves = p.saves;
+    return paintSaves();
+  }
   if (p.op === "devices") {
     app.devices = p.devices;
     const box = document.getElementById("devices");

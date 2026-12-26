@@ -14,7 +14,7 @@ const closed = await new Promise((done) => {
     s.close(() => done(`http://127.0.0.1:${port}`));
   });
 });
-process.env.MUN_HOME = home;
+Object.assign(process.env, { MUN_HOME: home, MUN_SAVE_MS: "50" });
 process.env.MUN_OLLAMA_HOST = closed;
 process.env.MUN_ANTHROPIC_URL = mock.url;
 process.env.MUN_OPENAI_URL = mock.url + "/oa";
@@ -255,19 +255,24 @@ test("a disk that fills up in the middle of a job stops the agent, and mun stays
   assert.ok(!fs.existsSync(path.join(home, "chat.json.tmp")));
 });
 
-test("a full disk when saving the chat is a plain error", async () => {
+test("a message you send on a full disk is saved once there's room, and mun says so", async () => {
   const a = await agent(cases.anthropic);
+  mock.queue.anthropic.push(cases.anthropic.send("Saved?"));
   const write = fs.writeFileSync;
   fs.writeFileSync = (file, ...rest) => {
     if (String(file).startsWith(home)) throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
     return write(file, ...rest);
   };
   try {
-    const sent = await api("POST", "/api/chat", { to: a.name, text: "hey" });
-    assert.match(sent.error, /disk is full/);
+    await api("POST", "/api/chat", { to: a.name, text: "keep me please" });
+    await settle(a, 0);
+    assert.match((await api("GET", "/api/state")).saves.stuck, /can't save right now\. Your disk is full/);
   } finally {
     fs.writeFileSync = write;
   }
+  for (let i = 0; i < 100 && (await api("GET", "/api/state")).saves.stuck; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.equal((await api("GET", "/api/state")).saves.stuck, null);
+  assert.ok(["chat.json", "chat-new.jsonl"].some((f) => fs.existsSync(path.join(home, f)) && fs.readFileSync(path.join(home, f), "utf8").includes("keep me please")));
 });
 
 test("timeouts, missing models and long chats read plainly from every provider's wording", () => {

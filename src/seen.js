@@ -25,7 +25,7 @@ function save(id) {
   dirty.add(id);
   setImmediate(() => {
     dirty.delete(id);
-    if (store.getAgentData(id)) store.write(file(id), JSON.stringify([...of(id)]));
+    if (store.getAgentData(id)) store.put(file(id), JSON.stringify([...of(id)]));
   });
 }
 

@@ -40,15 +40,11 @@ export function flush() {
   if (!dirty) return;
   clearTimeout(dirty);
   dirty = null;
-  store.write(index, JSON.stringify(chats));
+  store.put(index, JSON.stringify(chats));
 }
 
 const later = () => (dirty ||= setTimeout(flush, 1000));
-process.on("exit", () => {
-  try {
-    flush();
-  } catch {}
-});
+process.on("exit", flush);
 
 // words
 const flat = (text) => text.normalize("NFC").toLowerCase().replace(/\s+/g, " ");

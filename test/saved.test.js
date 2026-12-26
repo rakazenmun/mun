@@ -20,7 +20,7 @@ test("a key you remove is gone from the disk, and the others stay", async () => 
   const kept = store.addKey({ provider: "gemini", secret: "  AIza-keep-me-5678\n" });
   assert.deepEqual((await reopen()).listKeys().filter((k) => [gone, kept].includes(k.id)).map((k) => [k.label, k.hint]), [["Work", "…1234"], ["gemini", "…5678"]]);
   store.removeKey(gone);
-  assert.doesNotMatch(file("keys.json"), /remove-me/);
+  for (const name of ["keys.json", "good/keys.json"]) assert.doesNotMatch(file(name), /remove-me/);
   const again = await reopen();
   assert.equal(again.getKey(gone), undefined);
   assert.equal(again.getKey(kept).secret, "AIza-keep-me-5678");
@@ -141,18 +141,20 @@ test("a long chat keeps its newest 2,000 messages and every other project's", as
   assert.equal(ids.at(-1), "last");
 });
 
-test("a full disk says so and keeps the old file whole", () => {
+test("a full disk keeps the old file whole, and the new one goes in once there's room", () => {
   store.setSettings({ theme: "candy" });
   const { renameSync } = fs;
   fs.renameSync = () => {
     throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" });
   };
   try {
-    assert.throws(() => store.setSettings({ theme: "sunset" }), /ENOSPC/);
+    store.setSettings({ theme: "sunset" });
+    assert.equal(JSON.parse(file("settings.json")).theme, "candy");
   } finally {
     fs.renameSync = renameSync;
   }
-  assert.equal(JSON.parse(file("settings.json")).theme, "candy");
+  store.setSettings({ sound: false });
+  assert.equal(JSON.parse(file("settings.json")).theme, "sunset");
   assert.ok(!fs.readdirSync(home).some((f) => f.endsWith(".tmp")));
 });
 

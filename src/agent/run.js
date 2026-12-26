@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import path from "node:path";
 import * as store from "../store.js";
 import * as broker from "../broker.js";
@@ -104,7 +103,7 @@ async function wake(r) {
   const doing = (kind, more) => setNow(r, api.loops ? "app" : kind, api.loops ? { at: r.run.at } : more);
   doing("start");
   r.long = isLocal(r) && roots(r.data).some((x) => hasLong(x.folder));
-  safe(() => fs.writeFileSync(path.join(r.dir, "working"), ""));
+  store.put(path.join(r.dir, "working"), "");
   if (!r.again) r.room = false;
   const feed = r.events;
   r.abort = new AbortController();
@@ -617,10 +616,10 @@ async function wake(r) {
     r.fail = null;
     setNow(r, null);
     if (gone(r)) return wipe(r);
-    fs.rmSync(path.join(r.dir, "working"), { force: true });
+    store.drop(path.join(r.dir, "working"));
     r.run.end = Date.now();
     if (!r.run.steps) r.spend.runs.pop();
-    safe(() => keep(r, "spend.json", r.spend));
+    keep(r, "spend.json", r.spend);
     send({ op: "spend", agentId: r.data.id, spend: r.spend });
     if (moved && !signal.aborted) wake(r);
     if (signal.aborted) due(r) ? wake(r) : setStatus(r, r.paused ? "paused" : "idle");

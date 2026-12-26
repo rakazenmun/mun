@@ -121,6 +121,8 @@ code, .mono { font-family: var(--mono); font-size: calc(12.5px * var(--text)); }
 .catchup-pill { display: grid; gap: 2px; margin-bottom: 12px; background: color-mix(in srgb, var(--blue) 10%, var(--card)); border-radius: calc(9px * var(--round)); padding: 9px 12px; font-size: calc(12.5px * var(--text)); }
 .catchup-pill:hover { background: color-mix(in srgb, var(--blue) 16%, var(--card)); }
 .catchup-pill b { font-weight: 600; }
+#saves span { grid-column: 1; overflow-wrap: anywhere; }
+#saves .x { grid-area: 1 / 2; align-self: start; }
 .req-pill { margin-top: 10px; border: 0; background: var(--orange); color: #1d1d1f; border-radius: calc(9px * var(--round)); padding: 9px 12px; font-weight: 600; text-align: left; cursor: pointer; }
 
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink3); flex: none; }
@@ -609,6 +611,7 @@ a.row:hover { background: var(--fill); }
   .side nav a { flex: none; white-space: nowrap; }
   .side .brand, .side .side-label, .side .side-agents, .side .foot { display: none; }
   .req-pill, .sudden, .catchup-pill { margin: 0 0 0 10px; white-space: nowrap; }
+  #saves { position: fixed; z-index: 30; left: 10px; right: 10px; bottom: calc(84px + env(safe-area-inset-bottom)); margin: 0; white-space: normal; background: color-mix(in srgb, var(--orange) 22%, var(--card)); }
   main { height: auto; }
   .composer { left: 0; }
   form.row { flex-wrap: wrap; }
