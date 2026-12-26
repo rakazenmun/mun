@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import * as box from "./box.js";
-import { run } from "./tools.js";
+import { run, looked } from "./tools.js";
 import { copy, clear } from "./copies.js";
 import { fork, index } from "./git.js";
 import * as wall from "./wall/wall.js";
@@ -26,27 +26,23 @@ async function onHost(agent, command, signal, go, to) {
   const stop = () => signal.aborted;
   await wall.ready();
   const git = fs.lstatSync(path.join(agent.folder, ".git"), { throwIfNoEntry: false });
-  try {
-    await clear(path.dirname(to));
-    await copy(agent.folder, to, { stop });
-    if (git?.isDirectory()) await copy(path.join(agent.folder, ".git"), path.join(to, ".git"), { stop });
-    else if (git && agent.git && (await fork(agent.folder, to, agent))) await index(to);
-    if (signal.aborted) return "stopped\n";
-    go();
-    const w = wall.up(agent) && !allowed(agent, "command", command, wall.LOOSE) ? wall.build(agent, to, command) : null;
-    const said = await run(command, to, signal, agent.full, "", LONGEST, agent.id, w);
-    const block = w && wall.stopped(said, w.p);
-    return block && !said.startsWith("exit code 0\n") ? `${said}\n[mun] ${wall.told(block)}` : said;
-  } finally {
-    await clear(path.dirname(to));
-  }
+  await clear(path.dirname(to));
+  await copy(agent.folder, to, { stop });
+  if (git?.isDirectory()) await copy(path.join(agent.folder, ".git"), path.join(to, ".git"), { stop });
+  else if (git && agent.git && (await fork(agent.folder, to, agent))) await index(to);
+  if (signal.aborted) return "stopped\n";
+  go();
+  const w = wall.up(agent) && !allowed(agent, "command", command, wall.LOOSE) ? wall.build(agent, to, command) : null;
+  const said = await run(command, to, signal, agent.full, "", LONGEST, agent.id, w);
+  const block = w && wall.stopped(said, w.p);
+  return block && !said.startsWith("exit code 0\n") ? `${said}\n[mun] ${wall.told(block)}` : said;
 }
 
 export async function trial(agent, command, inside, to, signal, begin) {
   if (inside) await Promise.race([box.ready(), gone(signal)]);
   const before = line;
   let free;
-  line = new Promise((done) => (free = done));
+  const rest = (line = new Promise((done) => (free = done)));
   await Promise.race([before, gone(signal)]);
   if (signal.aborted) {
     before.then(free);
@@ -61,8 +57,13 @@ export async function trial(agent, command, inside, to, signal, begin) {
     const said = await (inside ? inBox : onHost)(agent, command, signal, go, to);
     const [how] = said.split("\n", 1);
     const state = how === "exit code 0" ? "pass" : how.startsWith("exit code") ? "fail" : how === "stopped" ? "stopped" : "late";
-    return { state, ms: Date.now() - at, how, out: said.slice(how.length + 1) };
+    return { state, ms: Date.now() - at, how, out: said.slice(how.length + 1), rest };
   } finally {
-    free();
+    const tidy = async () => inside || clear(path.dirname(to));
+    if (looked()) looked().then(tidy).then(free);
+    else {
+      await tidy();
+      free();
+    }
   }
 }

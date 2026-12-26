@@ -792,6 +792,20 @@ process.on("exit", () => {
   if (left.length) keepJobs();
 });
 
+// windows can take 10 seconds to say what a test left running, and the result is known before that
+let looking = null;
+export const looked = () => looking;
+
+function lookFor(j) {
+  const mine = Promise.all([looking, endOrphans(j)]).then(() => {
+    if (looking === mine) looking = null;
+    if (jobs.get(j.pid) !== j) return;
+    jobs.delete(j.pid);
+    keepJobs();
+  });
+  looking = mine;
+}
+
 export const paths = new Map();
 const folders = ["SystemRoot", "COMSPEC", "PSModulePath", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"];
 
@@ -833,17 +847,18 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w =
     }, most);
     signal.addEventListener("abort", kill, { once: true });
     child.on("error", (e) => add(`\n${e.message}`));
-    const end = async (code, held) => {
+    const end = (code, held) => {
       if (over) return;
       over = true;
       clearTimeout(timer);
       signal.removeEventListener("abort", kill);
       const shell = w?.shell && Number(fs.existsSync(w.shell) && fs.readFileSync(w.shell, "utf8"));
       if (w?.shell) fs.rmSync(w.shell, { force: true });
-      if (!id && win && held) await endOrphans(Object.assign(jobs.get(child.pid), { left: true, shell }));
+      const look = !id && win && held;
+      if (look) lookFor(Object.assign(jobs.get(child.pid), { left: true, shell }));
       else if (!id) kill();
       const left = id && held && !signal.aborted && !late;
-      if (child.pid) note(child, left && (win || alive(child.pid)) && { left: true, boot, id, at: jobs.get(child.pid)?.at, shell });
+      if (child.pid && !look) note(child, left && (win || alive(child.pid)) && { left: true, boot, id, at: jobs.get(child.pid)?.at, shell });
       const how = signal.aborted ? "stopped" : late ? `stopped after ${Math.round(most / 1000)} seconds` : `exit code ${code}`;
       done(`${how}\n${out.text()}${left ? "\n[mun] The command ended, but something it started is still running." : ""}`);
     };

@@ -29,20 +29,21 @@ function mun(code) {
   const kid = path.join(dir, "kid");
   fs.rmSync(kid, { force: true });
   const text = `
-    const { run, endLeft } = await import(${JSON.stringify(new URL("../src/tools.js", import.meta.url).href)});
+    const { run, endLeft, looked } = await import(${JSON.stringify(new URL("../src/tools.js", import.meta.url).href)});
     let last = performance.now();
     let stood = 0;
+    let early = false;
     const look = () => { stood = Math.max(stood, performance.now() - last); last = performance.now(); };
     const go = (id) => run("sleep 60 & echo $! > kid; echo hi", ${JSON.stringify(dir)}, new AbortController().signal, true, id, 30000);
     setInterval(look, 20);
     ${code}
     look();
-    console.log(JSON.stringify({ stood }));
+    console.log(JSON.stringify({ stood, early }));
     process.exit();`;
   const env = { ...process.env, MUN_HOME: path.join(dir, "home"), MUN_KID: kid, PATH: `${bin}${path.delimiter}${process.env.PATH}` };
   const got = spawnSync(process.execPath, ["--import", path.join(dir, "win.mjs"), "--input-type=module", "-e", text], { env, encoding: "utf8" });
   assert.equal(got.status, 0, got.stderr);
-  return { stood: JSON.parse(got.stdout).stood, pid: Number(fs.readFileSync(kid, "utf8")) };
+  return { ...JSON.parse(got.stdout), pid: Number(fs.readFileSync(kid, "utf8")) };
 }
 
 async function ended(pid) {
@@ -55,8 +56,9 @@ async function ended(pid) {
 const fake = { skip: process.platform === "win32" };
 
 test("mun keeps answering while Windows looks for what a test left running", fake, async () => {
-  const { stood, pid } = mun('await go("");');
+  const { stood, early, pid } = mun('let done = false; await go(""); looked().then(() => (done = true)); await new Promise((r) => setTimeout(r, 50)); early = !done; await looked();');
   assert.ok(stood < 1000, `it stood still for ${Math.round(stood)} ms`);
+  assert.ok(early, "the result waited for the look");
   assert.ok(await ended(pid));
 });
 

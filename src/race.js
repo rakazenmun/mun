@@ -244,10 +244,11 @@ async function runTest(r, l, signal) {
       if (choice === "deny") return set({ state: "denied" });
     }
     set({ state: "line" });
-    const { out, ...got } = await trial(a, r.test, inside, path.join(root, r.id, "test", r.name), signal, (since) => set({ state: "running", since }));
+    const { out, rest, ...got } = await trial(a, r.test, inside, path.join(root, r.id, "test", r.name), signal, (since) => set({ state: "running", since }));
     if (!signal.aborted) fs.writeFileSync(report(r, l), out);
     set(got);
     soon(r, l);
+    await rest;
   } catch (err) {
     set({ state: "error", why: err.message });
   }
@@ -390,7 +391,7 @@ export function check(id, n) {
   const l = lane(r, n);
   if (r.status !== "open" || !r.test || !agents.get(l.id)) throw new Error("That copy is gone.");
   if (l.state === "running") throw new Error(`${l.name} is still working. Stop it first, or wait until it's done.`);
-  if (!tests.has(l.id)) test(r, l);
+  if (!tests.has(l.id) || !testing.includes(l.test?.state)) test(r, l);
   return view(r);
 }
 
