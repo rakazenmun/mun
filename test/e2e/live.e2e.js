@@ -114,8 +114,9 @@ test("the page an agent made shows next to the chat, and clicks and typing go in
 test("a saved change shows at once, without a click", async () => {
   fs.writeFileSync(path.join(folder, "index.html"), html("rebeccapurple"));
   await shows(10, 10, [102, 51, 153], "The new color");
-  await shows(420, 210, [102, 51, 153], "The whole page");
-  assert.ok(!near(await color(420, 230), [102, 51, 153]), "the page is stretched");
+  const side = (await live()).w - 10;
+  await shows(side, 210, [102, 51, 153], "The whole page");
+  assert.ok(!near(await color(side, 230), [102, 51, 153]), "the page is stretched");
 });
 
 test("pointing at a part sends the agent its words, its place in the code and a picture", async () => {
