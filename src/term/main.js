@@ -3,7 +3,7 @@ import { read } from "./args.js";
 import { boot } from "./boot.js";
 import { connect } from "./connect.js";
 import { reach } from "./reach.js";
-import { models, run, undo } from "./run.js";
+import { models, news, run, undo } from "./run.js";
 import { serve, show, stop } from "./stay.js";
 import { json, safe } from "./text.js";
 
@@ -46,6 +46,7 @@ Other commands:
   mun           open mun in the browser
   mun models    list the models you can use
   mun undo      put back the files the last job here changed
+  mun news      what your agents did since you were last here
 
 mun on another computer:
 
@@ -67,6 +68,7 @@ export async function main(argv, version) {
     if (command === "run") return await run(words, opts, version);
     if (command === "models") return await models(version);
     if (command === "undo") return await undo(version);
+    if (command === "news") return await news(version, opts);
     if (command === "connect") return await connect(words, version);
     if (command === "serve") return await (opts.boot ? boot(opts.boot, opts) : serve(version, opts));
     if (command === "link") return await show();

@@ -2,6 +2,7 @@ import { call, follow, leave, quit, reach } from "./door.js";
 import { drawer } from "./draw.js";
 import { keyboard, typed } from "./keyboard.js";
 import { screen } from "./screen.js";
+import { costLine, filesLine, headline, rowsOf, some, span, when } from "../../web/catchup.js";
 import { json, safe } from "./text.js";
 
 const codes = { done: 0, failed: 1, refused: 1, "test failed": 3, "check failed": 3, stopped: 130 };
@@ -107,4 +108,37 @@ export async function undo(version) {
   for (const f of files) s.print(`  ${f}`);
   for (const f of skipped) s.print(`Couldn't put back ${f}.`);
   return leave(door, skipped.length ? 1 : 0, () => {});
+}
+
+const MOST = 12;
+
+export async function news(version, o) {
+  const s = screen(process.stdout, { live: !!process.stdout.isTTY && !o.json && process.env.TERM !== "dumb", color: !!process.stdout.isTTY && !process.env.NO_COLOR });
+  const door = await reach(version);
+  const { live, ...catchup } = await call(door, "POST", "/api/news");
+  const { rows, busy, helped, files } = rowsOf(catchup, live);
+  const cost = rows.length ? costLine(catchup.cost) : "";
+  const leaves = () => leave(door, 0, () => {});
+  if (o.json) {
+    s.print({ raw: json({ from: catchup.from, to: catchup.to, cost: catchup.cost, busy, helped, rows: rows.map(({ name, project, group, text, more, files, extra, at }) => ({ agent: name, project, group, text, more, files, extra, at })) }) });
+    return leaves();
+  }
+  if (!rows.length) {
+    s.print(`Nothing new since ${when(catchup.from)}.${busy.length ? ` ${some(busy)} ${busy.length > 1 ? "are" : "is"} still working.` : ""}`);
+    return leaves();
+  }
+  const colors = { needs: s.yellow, stuck: s.red, done: s.green, wrote: (x) => x };
+  const place = (r) => (live.projects.length > 1 ? ` (${live.projects.find((p) => p.id === r.project)?.name})` : "");
+  s.head(span(catchup), s.dim);
+  s.head(`${headline(rows)} ${cost}`.trim());
+  s.print();
+  for (const r of rows.slice(0, MOST)) {
+    s.item(colors[r.group]("*"), `${r.name}${place(r)} ${r.text}`);
+    if (r.more) s.block(r.more, "    ", s.dim);
+    if (r.files?.length) s.block(filesLine(r), "    ", s.dim);
+  }
+  if (rows.length > MOST) s.print(`  and ${rows.length - MOST} more. mun news --json has them all.`);
+  if (helped.length) s.print(`  ${some(helped)} helped${files ? ` and changed ${files} file${files === 1 ? "" : "s"}` : ""}.`);
+  if (busy.length) s.print(`  ${some(busy)} ${busy.length > 1 ? "are" : "is"} still working.`);
+  return leaves();
 }

@@ -13,6 +13,7 @@ import * as issue from "../issue.js";
 import * as local from "../local.js";
 import * as rules from "../rules.js";
 import * as undo from "../undo.js";
+import * as catchup from "../catchup.js";
 import { junkIn } from "../copies.js";
 import { bus, clean, send, tellProjects } from "../bus.js";
 import { explain, names } from "../errors.js";
@@ -348,6 +349,7 @@ export async function serve(res, b) {
   const write = (x) => res.write(`${JSON.stringify(x)}\n`);
   const job = { key: store.newId(), at: Date.now(), watch: b.watch === true, lines: b.lines === true, allow: listOf(b.allow), commands: listOf(b.commands), test: String(b.test || "").trim(), tools: new Set(), asks: new Map(), guides: [], denied: 0, out: write, look: () => {} };
   live.set(job.key, job);
+  if (job.watch) catchup.here();
   res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
   const beat = setInterval(() => write({ type: "beat" }), 15000);
   res.on("error", () => {});
