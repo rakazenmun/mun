@@ -790,6 +790,8 @@ export function sweep() {
   save("commands.json", [...jobs.values()]);
 }
 
+export const holding = (id) => [...jobs.values()].some((j) => j.id === id);
+
 // what a command left running ends when its agent stops or mun quits
 export async function endLeft(id) {
   const left = [...jobs.values()].filter((j) => j.left && (!id || j.id === id));

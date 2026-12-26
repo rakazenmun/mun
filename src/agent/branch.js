@@ -24,7 +24,13 @@ const own = ({ spot }, message) => (spot ? message.replace(new RegExp(`^(\\S+ )$
 export async function snap(r, message) {
   let news = false;
   const all = eachRepo(r.data).filter((a) => a.git);
-  for (const a of all) if (await git.commit(a, own(a, message)).catch(() => false)) news = true;
+  let why = "";
+  for (const a of all) {
+    const done = await git.commit(a, own(a, message)).catch((err) => void (why = `mun couldn't save ${r.data.name}'s changes on ${a.git.branch}. ${err.message}`));
+    if (done) news = true;
+  }
+  if (why && why !== r.unsaved) addEvent(r, { type: "note", text: `${why} It tries again after the next change.` });
+  r.unsaved = why;
   if (news) send({ op: "git", agentId: r.data.id });
   const now = all.flatMap((a) => git.keptOut(a.folder).map((f) => (a.spot ? `${a.spot}:${f}` : f)));
   const fresh = now.filter((f) => !r.kept?.has(f));

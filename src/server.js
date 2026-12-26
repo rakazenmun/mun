@@ -161,6 +161,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
   store.hide("door", [token]);
   saves.boot();
   sweep();
+  git.mend((text) => router.warn("main", text)).catch((err) => oops("Merge", err));
   prep.boot();
   agents.boot(quiet);
   agents.bootSetup();
@@ -237,8 +238,8 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       python: demo.python(),
       sudden: sudden(),
       catchup: catchup.view(),
-      clis: clis.list(),
       saves: saves.view(),
+      clis: clis.list(),
       left: left.view(),
       box: box.info(),
       wall: wall.info(),
@@ -261,8 +262,8 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["POST", /^\/api\/folders$/, (b) => ({ folders: hints(b.at) })],
     ["POST", /^\/api\/oops$/, ({ name, message, stack }) => (oops("Page", { name, message, stack }), {})],
     ["DELETE", /^\/api\/oops$/, () => (forget(), {})],
-    ["GET", /^\/api\/rules$/, () => ({ ...rules.view(), guide: guide.view(), skills: skills.view(), allowed: Object.fromEntries(agents.all().map((a) => [a.id, store.rulesFor(a.id)])) })],
     ["DELETE", /^\/api\/saves$/, () => (saves.calm(), {})],
+    ["GET", /^\/api\/rules$/, () => ({ ...rules.view(), guide: guide.view(), skills: skills.view(), allowed: Object.fromEntries(agents.all().map((a) => [a.id, store.rulesFor(a.id)])) })],
     ["POST", /^\/api\/rules$/, (b) => rules.add(b)],
     ["DELETE", /^\/api\/rules\/(\w+)$/, (b, id) => (rules.remove(id), {})],
     ["POST", /^\/api\/offers\/(\w+)$/, (b, id) => (rules.answer(id, b), {})],

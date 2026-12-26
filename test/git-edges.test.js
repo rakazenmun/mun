@@ -52,11 +52,11 @@ test("deleting an agent keeps its folder when git can't save its last work", asy
   const a = await agent("Stuck", repo());
   put(a.folder, "a.txt", "an hour of work\n");
   const lock = path.join(sh(a.folder, "rev-parse", "--git-dir"), "index.lock");
-  fs.writeFileSync(lock, "");
+  fs.mkdirSync(lock);
   git.drop(a);
   await agent("After", a.git.repo);
   assert.equal(fs.readFileSync(path.join(a.folder, "a.txt"), "utf8"), "an hour of work\n");
-  fs.rmSync(lock);
+  fs.rmdirSync(lock);
   git.drop(a);
   await until(() => !fs.existsSync(a.folder));
   assert.equal(sh(a.git.repo, "show", "mun/stuck:a.txt"), "an hour of work");
@@ -193,4 +193,89 @@ test("an edit of the same length right after a commit is saved too", async () =>
     assert.equal(await git.commit(a, `turn ${i}`), true, `turn ${i}`);
     assert.equal(sh(a.folder, "show", "HEAD:a.txt"), text);
   }
+});
+
+const lockIn = (dir, name = "index.lock") => path.join(sh(dir, "rev-parse", "--absolute-git-dir"), name);
+const old = (file) => (fs.writeFileSync(file, ""), fs.utimesSync(file, 1, 1));
+
+test("a lock left by a git that was killed doesn't keep new work off the branch", async () => {
+  const a = await agent("Lock", repo());
+  put(a.folder, "a.txt", "two\n");
+  old(lockIn(a.folder));
+  assert.equal(await git.commit(a, "two"), true);
+  put(a.folder, "a.txt", "three\n");
+  old(path.join(a.git.repo, ".git", "refs", "heads", "mun", "lock.lock"));
+  assert.equal(await git.commit(a, "three"), true);
+  assert.equal(sh(a.git.repo, "show", "mun/lock:a.txt"), "three");
+});
+
+test("a lock in your own repo is left alone, and mun says which one it is", async () => {
+  const a = await agent("Busy", repo());
+  put(a.folder, "a.txt", "two\n");
+  const lock = lockIn(a.git.repo);
+  old(lock);
+  await assert.rejects(git.merge(a), (err) => /^Git is busy in .+ delete .+index\.lock and merge again\.$/.test(err.message));
+  assert.ok(fs.existsSync(lock));
+  fs.rmSync(lock);
+  await git.merge(a);
+  assert.equal(sh(a.git.repo, "show", "main:a.txt"), "two");
+});
+
+test("a merge takes the newest changes, or says why it can't and merges nothing", async () => {
+  const a = await agent("Newest", repo());
+  put(a.folder, "a.txt", "two\n");
+  await git.commit(a, "two");
+  put(a.folder, "b.txt", "new\n");
+  const lock = lockIn(a.folder);
+  fs.mkdirSync(lock);
+  await assert.rejects(git.merge(a), /couldn't put Newest's newest changes on mun\/newest, so nothing was merged/);
+  assert.equal(sh(a.git.repo, "show", "main:a.txt"), "one");
+  fs.rmdirSync(lock);
+  await git.merge(a);
+  assert.equal(sh(a.git.repo, "show", "main:b.txt"), "new");
+});
+
+const half = async (name) => {
+  const a = await agent(name, repo());
+  put(a.folder, "a.txt", "two\n");
+  put(a.folder, "new.txt", "new\n");
+  await git.commit(a, "two");
+  const { repo: dir, base, branch } = a.git;
+  fs.writeFileSync(path.join(process.env.MUN_HOME, "merging.json"), JSON.stringify([{ repo: dir, base, branch, head: sh(dir, "rev-parse", "HEAD"), at: 1 }]));
+  return { a, dir };
+};
+
+for (const [how, cut] of [
+  ["before git wrote anything down", (dir) => (put(dir, "a.txt", "two\n"), put(dir, "new.txt", "new\n"), old(lockIn(dir)))],
+  ["right before the commit", (dir) => sh(dir, "merge", "--no-ff", "--no-commit", "-q", "mun/half")],
+]) {
+  test(`a merge that was cut off ${how} is put back when mun opens`, async () => {
+    const { a, dir } = await half("Half");
+    put(dir, "notes.txt", "mine\n");
+    cut(dir);
+    const said = [];
+    await git.mend((t) => said.push(t));
+    assert.deepEqual(said, []);
+    assert.equal(sh(dir, "status", "--porcelain"), "?? notes.txt");
+    assert.equal(fs.readFileSync(path.join(dir, "a.txt"), "utf8"), "one\n");
+    sh(dir, "merge", "-q", "--no-edit", a.git.branch);
+  });
+}
+
+test("a file you changed after a merge was cut off is left for you to look at", async () => {
+  const { dir } = await half("Yours");
+  put(dir, "a.txt", "yours\n");
+  const said = [];
+  await git.mend((t) => said.push(t));
+  assert.equal(said.length, 1);
+  assert.match(said[0], /^mun closed while it merged mun\/yours into main\. Look at git status in .+ before you go on\.$/);
+  assert.equal(fs.readFileSync(path.join(dir, "a.txt"), "utf8"), "yours\n");
+});
+
+test("the last changes of an agent you deleted right before a crash get on its branch", async () => {
+  const a = await agent("Stray", repo());
+  put(a.folder, "a.txt", "last\n");
+  await git.mend(() => {});
+  assert.equal(sh(a.git.repo, "show", "mun/stray:a.txt"), "last");
+  assert.ok(!fs.existsSync(a.folder));
 });

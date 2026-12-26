@@ -3,13 +3,14 @@ import path from "node:path";
 import os from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { home, listAgents, newId, under, write } from "./store.js";
+import { home, listAgents, newId, put as keep, read, under, write } from "./store.js";
 import { send } from "./bus.js";
 import { ignores, junkIn, gitty } from "./copies.js";
 import { eachRepo } from "./roots.js";
 import * as env from "./env.js";
 import { mark } from "./undo.js";
 import { harmless as keys } from "./reads/keys.js";
+import { holding } from "./tools.js";
 
 const run = promisify(execFile);
 
@@ -58,7 +59,38 @@ async function git(dir, ...args) {
   try {
     return (await run("git", ["-C", dir, ...more, ...args], { maxBuffer: 10e6, ...(env && { env }) })).stdout.trim();
   } catch (err) {
-    throw new Error((err.stderr || err.message).trim().split("\n").pop());
+    const full = (err.stderr || err.message).trim();
+    throw Object.assign(new Error(full.split("\n").pop()), { full });
+  }
+}
+
+// locks
+const opened = Date.now() - process.uptime() * 1000;
+const OLD = 5000;
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+const lockOf = (err) => (err.code === "EEXIST" && err.dest?.endsWith(".lock") ? err.dest : /Unable to create '(.+\.lock)': File exists/i.exec(err.full || err.stderr || "")?.[1]);
+const bornAt = (file) => fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs;
+
+// a git that was stopped halfway leaves its lock, and then nothing more got on the branch and nobody heard about it
+async function unlock(agent, err) {
+  const lock = lockOf(err);
+  if (!lock || !agent.git || fs.statSync(lock, { throwIfNoEntry: false })?.isDirectory()) return false;
+  const at = path.dirname(lock);
+  const own = under(path.join(await git(agent.git.repo, "rev-parse", "--path-format=absolute", "--git-common-dir"), "worktrees"), at) || lock.endsWith(path.join("refs", "heads", ...`${agent.git.branch}.lock`.split("/")));
+  if (!own) return false;
+  for (let n = 0; bornAt(lock) > opened && n < OLD / 200; n++) await pause(200);
+  const age = Date.now() - bornAt(lock);
+  if (bornAt(lock) > opened && (age < OLD || holding(agent.id))) return false;
+  fs.rmSync(lock, { force: true });
+  return true;
+}
+
+async function sure(agent, fn) {
+  try {
+    return await fn();
+  } catch (err) {
+    if (!(await unlock(agent, err))) throw err;
+    return fn();
   }
 }
 
@@ -262,7 +294,9 @@ async function stage(agent) {
   }
 }
 
-export async function commit(agent, message) {
+export const commit = (agent, message) => sure(agent, () => put(agent, message));
+
+async function put(agent, message) {
   const { folder } = agent;
   await tidy(agent);
   await stage(agent);
@@ -295,7 +329,13 @@ export async function merge(agent) {
   const now = await git(repo, "rev-parse", "--abbrev-ref", "HEAD");
   if (now !== base) throw new Error(`Your repo is on ${now}, not ${base}. Switch it back to ${base} first.`);
   if (await git(repo, "status", "--porcelain", "--ignore-submodules=dirty", "--untracked-files=no")) throw new Error(`${base} has changes that aren't committed. Commit or stash them first.`);
-  await tidy(agent).catch(() => {});
+  await commit(agent, "last changes").catch((err) => {
+    throw new Error(`mun couldn't put ${agent.name}'s newest changes on ${branch}, so nothing was merged. ${err.message}`);
+  });
+  const lock = path.join(await git(repo, "rev-parse", "--absolute-git-dir"), "index.lock");
+  for (let n = 0; fs.existsSync(lock) && n < 10; n++) await pause(200);
+  if (fs.existsSync(lock)) throw new Error(`Git is busy in ${repo}, or a Git command was stopped halfway there, so nothing was merged. If nothing else is using it, delete ${lock} and merge again.`);
+  const note = begin({ repo, base, branch, head: await git(repo, "rev-parse", "HEAD") });
   try {
     await git(repo, "merge", "--no-ff", "-m", `Merge ${branch}`, branch);
   } catch (err) {
@@ -304,8 +344,58 @@ export async function merge(agent) {
     if (/auto-detect|empty ident|no (name|email) was given/i.test(err.message)) throw new Error(`Git doesn't know your name and email in ${repo}, so nothing was merged. Run git config user.name "Your Name" and git config user.email you@example.com there, then try again.`);
     if (!clash) throw new Error(`Git couldn't merge ${branch} into ${base}, so nothing was merged: ${err.message}`);
     throw new Error(`${branch} conflicts with ${base}, so nothing was merged. Merge it yourself in a terminal, or ask ${agent.name} to fix it.`);
+  } finally {
+    note();
   }
   return info(agent);
+}
+
+// merges mun closed in the middle of
+const halves = path.join(home, "merging.json");
+
+function begin(x) {
+  const one = { ...x, at: Date.now() };
+  const rest = () => read(halves, []).filter((o) => o.repo !== x.repo);
+  keep(halves, JSON.stringify([...rest(), one]));
+  return () => keep(halves, JSON.stringify(rest()));
+}
+
+async function back({ repo, head, branch }) {
+  const dot = await git(repo, "rev-parse", "--absolute-git-dir");
+  const lock = path.join(dot, "index.lock");
+  for (let n = 0; fs.existsSync(lock) && n < OLD / 200; n++) await pause(200);
+  fs.rmSync(lock, { force: true });
+  if ((await git(repo, "rev-parse", "HEAD")) !== head) return "";
+  if (fs.existsSync(path.join(dot, "MERGE_HEAD"))) return git(repo, "merge", "--abort");
+  const changed = (await git(repo, ...safe(), "diff", "--name-only", "--no-renames", "-z", "HEAD")).split("\0").filter(Boolean);
+  for (const f of changed) {
+    const now = fs.existsSync(path.join(repo, f)) ? await git(repo, "hash-object", "--", f) : "";
+    if (now !== (await git(repo, "rev-parse", "-q", "--verify", `refs/heads/${branch}:${f}`).catch(() => ""))) throw new Error(`${f} is not what either side has`);
+  }
+  if (changed.length) await git(repo, "reset", "--hard", "-q", "HEAD");
+  const added = (await git(repo, ...safe(), "diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", "HEAD", `refs/heads/${branch}`)).split("\0").filter((f) => f && fs.existsSync(path.join(repo, f)));
+  for (const f of added) if ((await git(repo, "hash-object", "--", f)) === (await git(repo, "rev-parse", `refs/heads/${branch}:${f}`))) fs.rmSync(path.join(repo, f));
+}
+
+export async function mend(tell) {
+  for (const x of read(halves, [])) await back(x).then(() => "", () => `mun closed while it merged ${x.branch} into ${x.base}. Look at git status in ${x.repo} before you go on.`).then((t) => t && tell(t));
+  if (fs.existsSync(halves)) fs.rmSync(halves);
+  await strays();
+}
+
+// an agent you deleted right before a crash still had its last changes only in its folder
+async function strays() {
+  const all = path.join(home, "worktrees");
+  if (!fs.existsSync(all)) return;
+  const used = new Set(listAgents().flatMap(eachRepo).filter((a) => a.git).map((a) => path.basename(a.folder)));
+  for (const d of fs.readdirSync(all).filter((d) => !used.has(d))) {
+    const folder = path.join(all, d);
+    const at = await git(folder, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir", "--abbrev-ref", "HEAD").catch(() => "");
+    const [dir, common, branch] = at.split("\n");
+    // a copy that was cut off while git made it would be saved as if every missing file was deleted
+    if (!branch || !fs.existsSync(path.join(dir, "index")) || fs.existsSync(path.join(dir, "index.lock"))) continue;
+    await away({ id: d, name: "mun", folder, git: { repo: common, base: branch, branch } }).catch(() => {});
+  }
 }
 
 export async function join(agent, from, sha, there) {
