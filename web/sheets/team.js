@@ -34,6 +34,8 @@ export function teamSheet(t, keyId) {
     <div class="hint">${keyLinks()}</div>
     <div class="team-model"><label>Model</label><input name="model" list="models" autocomplete="off" placeholder="Loading models…"><datalist id="models"></datalist>
     <div class="hint">For the agents made for another provider. The rest keep their own model.</div></div>
+    ${t.agents.some((a) => /\b(code|repo|tests?)\b/i.test(a.role)) ? `<label>Git repo</label><div class="pick"><input name="repo" autocomplete="off" placeholder="Optional, like ~/code/myapp">${window.mun ? `<button type="button" class="btn" data-act="pick-folder" data-into="repo" aria-label="Choose a git repo">Choose…</button>` : ""}</div>
+    <div class="hint">Each agent works on its own branch, in its own copy. You merge it.</div>` : ""}
     <div class="hint">${here("agents").length ? "The team goes in a new project." : `The team goes in ${esc(projectName())}.`} No keys are in a team file.</div>
     <div class="hint" id="team-needs" hidden></div>
     <div class="err" role="alert" hidden></div>

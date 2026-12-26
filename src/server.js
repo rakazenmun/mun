@@ -539,7 +539,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       if (!a) throw new Error("No such agent.");
       return store.addTemplate(a, String(b.name || "").trim() || a.name);
     }],
-    ["POST", /^\/api\/teams$/, (b) => (b.check ? team.read(b.team) : team.unpack(b.team, { keyId: b.keyId, model: b.model }))],
+    ["POST", /^\/api\/teams$/, (b) => (b.check ? team.read(b.team) : team.unpack(b.team, b))],
     ["GET", /^\/api\/projects\/(\w+)\/team$/, (b, id) => team.pack(id)],
     ["DELETE", /^\/api\/templates\/(\w+)$/, (b, id) => (store.removeTemplate(id), {})],
     ["GET", /^\/api\/agents\/(\w+)$/, (b, id) => {

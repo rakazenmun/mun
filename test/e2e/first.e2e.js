@@ -94,6 +94,12 @@ test("a team sheet picks up a key added from it", async () => {
   await page.locator("#sheet button.blue").click();
   await page.locator("#sheet h2", { hasText: "Dev Team" }).waitFor();
   assert.equal(await page.locator('#sheet [name="keyId"] option:checked').innerText(), "Work · Anthropic");
+  assert.ok(await page.locator('#sheet [name="repo"]').isVisible());
+  await snap("5-team");
+  await page.keyboard.press("Escape");
+  await page.locator("button.team", { hasText: "Research Team" }).click();
+  await page.locator("#sheet h2", { hasText: "Research Team" }).waitFor();
+  assert.equal(await page.locator('#sheet [name="repo"]').count(), 0);
   await page.keyboard.press("Escape");
 });
 
@@ -220,6 +226,12 @@ test("a first idea fills the box, and the file it makes can be shown", async () 
   const shown = await app.evaluate(() => globalThis.shown.map((p) => p.replaceAll("\\", "/")));
   assert.equal(shown.length, 2);
   for (const p of shown) assert.match(p, /sandboxes\/ada\/todo\.html$/);
+  mock.queue.by.Ada = [[{ tool: "write_file", input: { path: "list.txt", content: "2 onions\n" } }], [{ tool: "send_message", input: { to: "user", text: "Here's the list.", files: ["list.txt"] } }]];
+  await page.locator(".composer textarea").fill("And a list");
+  await page.locator(".composer .send").click();
+  await page.locator('#feed [data-act="open-doc"]').click();
+  assert.equal(await page.locator("#sheet pre").innerText(), "2 onions\n");
+  await page.keyboard.press("Escape");
   await snap("4-done");
   await audit("after a job");
 });

@@ -132,7 +132,7 @@ document.addEventListener("submit", async (ev) => {
       render();
     } else if (kind === "team") {
       const need = await teamNeeds(data.keyId, data.model);
-      const { agents } = await make("/api/teams", { team: app.team, keyId: data.keyId, model: data.model });
+      const { agents } = await make("/api/teams", { team: app.team, keyId: data.keyId, model: data.model, repo: data.repo });
       for (const m of need) {
         app.pulls[`${data.keyId} ${m}`] = { status: "starting", total: 0, done: 0 };
         await api("POST", `/api/keys/${data.keyId}/pull`, { model: m });

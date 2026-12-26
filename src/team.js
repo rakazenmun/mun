@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as store from "./store.js";
 import * as agents from "./agent.js";
+import * as git from "./git.js";
 import { providers } from "./providers/index.js";
 import { cleaner } from "./share.js";
 import { tellProjects } from "./bus.js";
@@ -66,13 +67,15 @@ export function builtin() {
   return fs.readdirSync(shipped).filter((f) => f.endsWith(".mun")).sort().map((f) => ({ id: path.basename(f, ".mun"), ...read(fs.readFileSync(path.join(shipped, f), "utf8")) }));
 }
 
-export function unpack(input, { keyId, model }) {
+export async function unpack(input, { keyId, model, repo }) {
   const t = read(input);
   const key = store.getKey(keyId);
   if (!key) throw new Error("Pick a key for the team.");
   const other = t.agents.some((a) => a.provider !== key.provider || !a.model);
   if (other && !String(model || "").trim()) throw new Error("Pick a model for the agents made for another provider.");
   if (looksKey(model)) throw new Error("That's an API key, not a model. Add it with Add API Key, then pick a model.");
+  const top = repo?.trim() && (await git.find(repo));
+  if (top) await git.current(top);
   let project = store.current();
   if (agents.all().some((a) => store.inProject(a, project))) {
     const taken = new Set(store.listProjects().map((p) => p.name.toLowerCase()));
@@ -88,6 +91,7 @@ export function unpack(input, { keyId, model }) {
     for (const rule of allow) store.addRule(r.id, { ...rule, at: Date.now() });
     return r;
   });
+  if (top) for (const [i, a] of made.entries()) made[i] = await agents.useGit(a.id, top);
   tellProjects();
   return { project, agents: made };
 }
