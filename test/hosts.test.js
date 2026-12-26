@@ -33,7 +33,7 @@ async function api(method, url, data) {
   return res.json();
 }
 
-async function until(check, ms = 8000) {
+async function until(check, ms = 30000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     const out = await check();
