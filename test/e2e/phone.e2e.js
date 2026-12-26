@@ -31,7 +31,9 @@ const call = (method, url, data) => page.evaluate(async ([m, u, d]) => {
 }, [method, url, data]);
 const state = () => call("GET", "/api/state");
 const box = (sel) => page.locator(sel).first().boundingBox();
+let now;
 const size = async (width, height) => {
+  now = [width, height];
   await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, mobile: true, deviceScaleFactor: 1 });
   await page.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, [width, height]);
   await wait(100);
@@ -41,7 +43,13 @@ const tap = async ([x, y]) => {
   await touch("touchStart", x, y);
   await touch("touchEnd");
 };
-const snap = async (name) => shots && (fs.mkdirSync(shots, { recursive: true }), page.screenshot({ path: path.join(shots, `phone-${name}.png`) }));
+// a picture takes the phone's screen away, and on Windows a wide scrollbar then moves the buttons
+const snap = async (name) => {
+  if (!shots) return;
+  fs.mkdirSync(shots, { recursive: true });
+  await page.screenshot({ path: path.join(shots, `phone-${name}.png`) });
+  await size(...now);
+};
 
 async function until(fn) {
   for (const end = Date.now() + 15000; Date.now() < end; await wait(50)) {
@@ -163,6 +171,7 @@ test("the whole command comes before the buttons, and a tap answers", async () =
   assert.ok((await button("deny").boundingBox()).y > 568);
   await button("once").scrollIntoViewIfNeeded();
   await snap("ask");
+  await button("once").scrollIntoViewIfNeeded();
   await wait(700);
   await tap(await middle("once"));
   await until(async () => !(await pending(id)));
