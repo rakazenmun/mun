@@ -1277,7 +1277,9 @@ export async function runTool(agent, name, input, ctx) {
     if (res !== "allow") throw new Error(`The user denied access to ${host}.`);
     const reply = await fetch(SEARCH, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "user-agent": "Mozilla/5.0 mun" }, body: new URLSearchParams({ q: input.query }), signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(20000)]) });
     if (!reply.ok) throw new Error(`The search failed with HTTP ${reply.status}.`);
-    const list = results(await whole(reply, big));
+    const page = await whole(reply, big);
+    if (reply.status === 202 || /anomaly-modal|challenge-form/.test(page)) throw new Error(`${host} is turning searches away for now. Try again in a while, or open a page you know with fetch_url.`);
+    const list = results(page);
     const output = list.length ? list.map((r, i) => `${i + 1}. ${r.title}\n${r.link}${r.text ? `\n${r.text}` : ""}`).join("\n\n") : "No results.";
     return { output, label: input.query, note: `${list.length} result${list.length === 1 ? "" : "s"}` };
   }
