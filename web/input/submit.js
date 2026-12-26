@@ -16,6 +16,8 @@ import { signIn, mcpHtml } from "../pages/settings.js";
 import { refresh } from "../live.js";
 import { readyOf } from "../sheets/ready.js";
 import { mark, unmark, markText, putBack, arrived, waits, settle } from "../kept.js";
+import { looksKey } from "../secret.js";
+import { lacks, fetchModel, moveTo } from "../free.js";
 
 const SOON = 20000;
 const sending = new WeakSet();
@@ -46,7 +48,18 @@ document.addEventListener("submit", async (ev) => {
     sent = markText(view, [url, what]);
     return api("POST", url, what, { once: sent.id, wait });
   };
+  let wasKey = false;
   try {
+    // a key pasted as the model gets added as a key, and the form goes on with it
+    if (["agent", "edit"].includes(kind) && looksKey(data.model)) {
+      const secret = data.model;
+      form.elements.model.value = "";
+      data.keyId = (await api("POST", "/api/keys", { secret, guess: true, check: true })).id;
+      const { models, best } = await api("GET", `/api/keys/${data.keyId}/models`);
+      data.model = best || models[0];
+      data.cheap = "";
+      wasKey = true;
+    }
     if (kind === "try") {
       $(".err", form).hidden = true;
       form.querySelector("button").disabled = true;
@@ -97,7 +110,11 @@ document.addEventListener("submit", async (ev) => {
       location.hash = `#/agent/${a.id}`;
     } else if (kind === "key") {
       const next = form.isConnected && app.next;
-      const { id } = await api("POST", "/api/keys", data);
+      const go = form.querySelector(".btn.blue");
+      go.disabled = true;
+      $(".err", form).hidden = true;
+      const { id } = await api("POST", "/api/keys", { ...data, check: true }).finally(() => (go.disabled = false));
+      app.fresh = id;
       await refresh();
       shut();
       render();
@@ -129,7 +146,10 @@ document.addEventListener("submit", async (ev) => {
     } else if (kind === "agent") {
       const go = form.querySelector(".btn.blue");
       go.disabled = true;
+      const need = await lacks(data.keyId, data.model);
       const a = await make("/api/agents", { ...data, more: data.more.split("\n"), ready: readyOf(form) }).finally(() => (go.disabled = false));
+      if (need) await fetchModel(data.keyId, data.model);
+      app.fresh = null;
       await refresh();
       shut();
       location.hash = `#/agent/${a.id}`;
@@ -248,9 +268,14 @@ document.addEventListener("submit", async (ev) => {
       await make("/api/tasks", data);
       shut();
     } else if (kind === "edit") {
+      const need = await lacks(data.keyId, data.model);
       await api("PATCH", `/api/agents/${data.id}`, { ...data, ready: readyOf(form) });
+      if (need) await fetchModel(data.keyId, data.model);
       shut();
       render();
+    } else if (kind === "free") {
+      await moveTo(data.id, "local", data.model);
+      shut();
     } else if (kind === "debate") {
       await make("/api/debates", { ...data, project: app.project });
       app.newDebate = false;
@@ -294,6 +319,7 @@ document.addEventListener("submit", async (ev) => {
       arrived(sent);
     }
     unmark(key);
+    if (wasKey) setTimeout(() => toast("That was an API key, so mun added it and uses it for this agent"), 100);
   } catch (err) {
     if (sent) {
       putBack(sent, back);

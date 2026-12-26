@@ -1,18 +1,19 @@
-import { here, app, cloud, api } from "../state.js";
+import { here, app, api, goodKey } from "../state.js";
 import { esc, keyName, keyLinks, thinks, $ } from "../text.js";
 import { sheet } from "../draw.js";
 import { openSheet, showErr } from "../sheet.js";
 import { loadScores, paintScore } from "../pages/scores.js";
 import { appLine, signIn, source } from "../pages/keys.js";
 import { readyHtml, paintReady, readyWords } from "./ready.js";
+import { granite } from "../demo.js";
+import { called, has, weighs } from "../free.js";
 
 const starters = { anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], openai: [], gemini: [], ollama: [], chatgpt: [], openrouter: [], lmstudio: [], custom: [] };
 export const first = (key) => (key.app ? ["default"] : starters[key.provider] || []);
 
 export function agentSheet(keyId, edit, tpl) {
   const from = tpl || edit;
-  const last = here("agents").at(-1)?.keyId;
-  const key = app.keys.find((k) => k.id === (from?.keyId || keyId || last)) || cloud()[0] || app.keys[0];
+  const key = app.keys.find((k) => k.id === (from?.keyId || keyId)) || goodKey();
   const check = from?.check || (from?.checkKey ? { keyId: from.checkKey, model: from.checkModel, rounds: from.checkRounds } : null);
   const free = tpl && !here("agents").some((a) => a.name.toLowerCase() === tpl.name.toLowerCase()) ? tpl.name : "";
   openSheet(`<h2>${edit ? "Edit Agent" : "New Agent"}</h2><p>${edit ? "Changes apply from its next step." : "It gets its own folder and asks you before going outside it."}</p>
@@ -23,6 +24,7 @@ export function agentSheet(keyId, edit, tpl) {
     ${edit ? "" : `<div class="hint">${keyLinks()}</div>`}
     ${edit ? "" : `<label>Name</label><input name="name" placeholder="planner" autocomplete="off" value="${esc(free)}">`}
     <label>Model</label><input name="model" list="models" autocomplete="off" value="${esc(from?.model || first(key)[0] || "")}" placeholder="Loading models…"><datalist id="models"></datalist>
+    <div class="hint" id="model-need" hidden></div>
     <div class="hint" id="model-score" hidden></div>
     <label>Role</label><textarea name="role" rows="3" placeholder="What this agent is for">${esc(from?.role || "")}</textarea>
     <details class="extra" ${edit || tpl?.extra ? "open" : ""}><summary>More options<span class="set"></span></summary>
@@ -110,6 +112,20 @@ export function appNote(keyId) {
     : `${esc(appLine(keyId))} <button type="button" class="link" data-act="check-apps">Check Again</button>${signIn(keyId)}`;
 }
 
+let listed = {};
+
+function paintNeed() {
+  const box = $("#model-need", sheet);
+  if (!box) return;
+  const f = box.closest("form").elements;
+  const tag = f.model.value.trim();
+  const need = listed.keyId === f.keyId.value && tag && !has(listed.models, tag);
+  box.hidden = !need;
+  if (!need) return;
+  const size = listed.keyId === "local" && weighs(tag);
+  box.innerHTML = `${esc(called(tag))} isn't downloaded yet. ${f.id ? "Save" : "Create Agent"} downloads it first${size ? `, about ${size}` : ""}. <button type="button" class="link" data-act="see-models">See all free models</button>`;
+}
+
 export async function loadModels(keyId) {
   const list = $("#models", sheet);
   const input = $('input[name="model"]', sheet);
@@ -117,12 +133,18 @@ export async function loadModels(keyId) {
   const key = app.keys.find((k) => k.id === keyId);
   const stale = () => $("#models", sheet) !== list || input.form.elements.keyId.value !== keyId;
   list.innerHTML = first(key).map((m) => `<option value="${m}">`).join("");
+  $(".err", sheet).hidden = true;
+  listed = {};
+  paintNeed();
   try {
     const { models, best } = await api("GET", `/api/keys/${keyId}/models`);
     if (stale()) return;
     if (best && !input.value) input.value = best;
+    if (key.local && !input.value) input.value = ["Granite", "Qwen", "Qwen Coder"].map((n) => app.settings.models.find((m) => m.name === n)?.tag).find((t) => t && has(models, t)) || granite()?.tag || "";
+    if (key.provider === "ollama") listed = { keyId, models };
     list.innerHTML = models.map((m) => `<option value="${esc(m)}">`).join("");
-    input.placeholder = models.length ? "Pick or type a model" : key.local ? "None yet, get one in Local Models" : "Type a model name";
+    input.placeholder = models.length ? "Pick or type a model" : "Type a model name";
+    paintNeed();
     paintScore();
   } catch (err) {
     if (stale()) return;
@@ -147,6 +169,7 @@ export async function checkModels() {
 }
 
 document.addEventListener("input", paintExtra);
+document.addEventListener("input", paintNeed);
 
 // the browser can't point at a wrong value in a closed part, so Create did nothing
 document.addEventListener("invalid", (ev) => {

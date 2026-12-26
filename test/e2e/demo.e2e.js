@@ -50,7 +50,7 @@ test("start with an empty key field sends nothing", async () => {
   await quick.locator("button.blue").click();
   await page.waitForTimeout(500);
   assert.equal(sent, false);
-  assert.equal(await quick.locator(".err").isVisible(), false);
+  assert.equal(await quick.locator(".go + .err").isVisible(), false);
   assert.equal(await quick.locator('input[name="secret"]').evaluate((i) => i.validity.valueMissing), true);
 });
 

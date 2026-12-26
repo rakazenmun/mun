@@ -23,7 +23,8 @@ import { debateLive, debateNow, paintDebate } from "./pages/debate.js";
 import { laneWords, testWords, paintRace, lanePill, laneNums, laneSpend, raceLive } from "./pages/race.js";
 import { loadScores } from "./pages/scores.js";
 import { usageLine } from "./pages/keys.js";
-import { loadOllama, runtimeHtml } from "./pages/local.js";
+import { loadOllama, paintModels, runtimeHtml } from "./pages/local.js";
+import { paintGetting } from "./free.js";
 import { appNote } from "./sheets/agent.js";
 import { backTo } from "./sheets/key.js";
 import { paintShelf } from "./pages/plugins.js";
@@ -121,6 +122,8 @@ export function onEvent(p) {
       const box = document.getElementById("live-pill");
       if (box) box.innerHTML = pill(doing(p.agent), p.agent.until);
       paintSetup(p.agent);
+      const on = document.getElementById("live-model");
+      if (on) on.textContent = `${p.agent.model} · ${names[p.agent.provider] || ""}`;
       const ctl = $(`[data-ctl="${p.agent.id}"]`, main);
       if (ctl) ctl.innerHTML = controls(p.agent);
       const sc = main.querySelectorAll(".screen-ctl");
@@ -133,6 +136,7 @@ export function onEvent(p) {
     paintCmp();
     paintBusy();
     paintNow();
+    paintGetting();
     return rerender();
   }
   if (p.op === "now") {
@@ -154,6 +158,7 @@ export function onEvent(p) {
     if (p.error) return toast(`ChatGPT sign-in didn't finish: ${p.error}`);
     refresh().then(() => {
       const next = p.key.plan && backTo();
+      if (p.key.plan) app.fresh = p.key.id;
       render();
       if (next) next(p.key.id);
     });
@@ -191,6 +196,7 @@ export function onEvent(p) {
   if (p.op === "pull") {
     app.pulls[`${p.keyId} ${p.model}`] = p;
     if (p.keyId === "local" && p.model === app.demo?.model) paintDemo();
+    paintGetting();
     if (p.error) toast(p.error);
     if (app.view === "keys" || app.view === "local") loadOllama(p.keyId);
     return;
@@ -222,8 +228,9 @@ export function onEvent(p) {
     app.local = p.local;
     const box = document.getElementById("runtime");
     if (box) box.innerHTML = runtimeHtml();
-    if (app.view === "local" && was !== p.local.status && ["running", "outside"].includes(p.local.status)) loadOllama("local");
+    if (app.view === "local" && was !== p.local.status) ["running", "outside"].includes(p.local.status) ? loadOllama("local") : paintModels("local");
     if (app.demo) paintDemo();
+    paintGetting();
     return;
   }
   if (p.op === "routing") {

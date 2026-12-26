@@ -14,6 +14,7 @@ import { showSpend } from "../sheets/spend.js";
 import { paintBusy } from "./chat.js";
 import { paintPlans } from "../plans.js";
 import { nowLine, put, slow, slowLine } from "../now.js";
+import { paintGetting } from "../free.js";
 
 const ideas = ["Make a page called todo.html with a todo list I can use", "Find the 5 biggest files in my Downloads folder", "Read news.ycombinator.com and tell me the top 5 stories"];
 
@@ -21,7 +22,7 @@ export function livePage(id) {
   const a = agentById(id);
   if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
   return `<div class="page">
-    <div class="head sticky"><div><h1><span data-agent="${a.id}" title="Double-click to edit">${esc(a.name)}</span> <span id="live-pill">${pill(doing(a), a.until)}</span>${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</h1><div class="sub mono">${esc(a.model)} · ${esc(app.clis[a.keyId] ? a.keyLabel : names[a.provider] || "")}</div></div>
+    <div class="head sticky"><div><h1><span data-agent="${a.id}" title="Double-click to edit">${esc(a.name)}</span> <span id="live-pill">${pill(doing(a), a.until)}</span>${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</h1><div class="sub mono" id="live-model">${esc(a.model)} · ${esc(app.clis[a.keyId] ? a.keyLabel : names[a.provider] || "")}</div></div>
     <div class="tools"><span class="ctl" data-ctl="${a.id}">${controls(a)}</span><a class="btn" href="#/agent/${a.id}/log">Log</a><a class="btn" href="#/agent/${a.id}/replay">Replay</a><button class="btn" data-act="actions" aria-haspopup="menu">Actions <span class="caret" aria-hidden="true">▾</span></button></div></div>
     <div class="split ${a.screen && app.settings.boxes ? "has-screen" : ""}">
       <div class="col-feed"><div class="feed" id="feed"><div class="ev-note">Loading…</div></div><div class="busy" id="now" hidden></div></div>
@@ -43,7 +44,7 @@ export function livePage(id) {
         <div id="plug-panels"></div>
       </div>
     </div>
-    <div class="composer"><form data-form="say"><div class="fits" id="fits" hidden></div><div class="tray"></div><fieldset class="until" id="until" disabled hidden></fieldset>${clip}${goalButton}<textarea rows="1" placeholder="Message ${esc(a.name)}" ${aria(`Message ${a.name}`)} aria-autocomplete="list" name="text"></textarea><button class="send" title="Send" aria-label="Send">↑</button></form></div>
+    <div class="composer"><div id="getting"></div><form data-form="say"><div class="fits" id="fits" hidden></div><div class="tray"></div><fieldset class="until" id="until" disabled hidden></fieldset>${clip}${goalButton}<textarea rows="1" placeholder="Message ${esc(a.name)}" ${aria(`Message ${a.name}`)} aria-autocomplete="list" name="text"></textarea><button class="send" title="Send" aria-label="Send">↑</button></form></div>
   </div>`;
 }
 
@@ -66,6 +67,7 @@ export async function loadLive(id) {
   loadGit(id).then(() => checkPr(id));
   late.forEach(feedLive);
   paintNow();
+  paintGetting();
   if (app.place?.view === app.view) for (const n of app.place.open) $(`#feed > details[data-n="${n}"]`, main)?.setAttribute("open", "");
   else scrollEnd(true);
   loadChanges(id);

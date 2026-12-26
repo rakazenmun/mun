@@ -18,6 +18,13 @@ export const projectName = () => app.projects.find((p) => p.id === app.project)?
 export const raceNow = () => here("races").at(-1);
 export const cloud = () => app.keys.filter((k) => k.provider !== "ollama" && (!k.app || app.clis[k.id]?.status === "ready"));
 export const editor = () => (app.editors.find((e) => e.id === app.settings.editor) || app.editors[0])?.name || "";
+const tried = (a) => a.status !== "error" || a.spent?.output > 0;
+// the key a person means for a new agent: the one just added, then one that works
+export function goodKey() {
+  const by = (id) => app.keys.find((k) => k.id === id);
+  const fits = (k) => !app.agents.some((a) => a.keyId === k.id) || app.agents.some((a) => a.keyId === k.id && tried(a));
+  return by(app.fresh) || by(here("agents").findLast(tried)?.keyId) || cloud().find(fits) || app.keys[0];
+}
 export const short = (p) => (app.home && String(p).startsWith(app.home) ? "~" + String(p).slice(app.home.length) : p);
 
 // server

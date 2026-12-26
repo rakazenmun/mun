@@ -1,6 +1,7 @@
 import * as lines from "../lines.js";
+import { nextHtml } from "../free.js";
 import { goalNote } from "../goal.js";
-import { app, api, here, PAGE } from "../state.js";
+import { app, api, here, PAGE, agentById } from "../state.js";
 import { found, esc, doing, $, ago, tint, nick, bubble, filesOf, long } from "../text.js";
 import { atEnd, scrollEnd, main, render, toast } from "../draw.js";
 import { clip } from "../composer.js";
@@ -95,7 +96,7 @@ export function jump(id) {
 }
 
 export function chatHtml(m, list = here("chat")) {
-  if (m.from === "mun") return `<div data-m="${m.id}" class="msg sys ${m.passed ? "pass" : m.quiet ? "quiet" : ""}"><div class="who" role="heading" aria-level="2"><b>mun</b> · ${ago(m.at)}</div><div class="bubble">${esc(m.text)}</div></div>`;
+  if (m.from === "mun") return `<div data-m="${m.id}" class="msg sys ${m.passed ? "pass" : m.quiet ? "quiet" : ""}"><div class="who" role="heading" aria-level="2"><b>mun</b> · ${ago(m.at)}</div><div class="bubble">${esc(m.text)}${m.way && agentById(m.agentId)?.status !== "idle" ? `<div class="ways">${nextHtml(m.way, m.agentId)}</div>` : ""}</div></div>`;
   const mine = m.from === "user";
   return `<div data-m="${m.id}" class="msg ${mine ? "mine" : ""}"><div class="who" role="heading" aria-level="2"><b class="${tint(m.from)}">${esc(nick(m.from))}</b> to ${m.all ? "each agent" : esc(nick(m.to))} · ${ago(m.at)}</div>${m.marks ? lines.marksHtml(m.marks) : m.text ? bubble(m.text, m.id) : ""}${filesOf(m.files)}${m.test ? goalNote(m.test.command) : ""}</div>${m.all ? cmpHtml(m, list) : ""}`;
 }

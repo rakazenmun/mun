@@ -20,7 +20,8 @@ import { untilRow } from "../pages/agent.js";
 import { stopPlay, showStep, sayStep } from "../pages/replay.js";
 import { shareSheet, gifSheet } from "../sheets/share.js";
 import { raceOn, laneFiles } from "../pages/race.js";
-import { loadOllama } from "../pages/local.js";
+import { loadOllama, paintModels } from "../pages/local.js";
+import { moveTo, toFree } from "../free.js";
 import { agentSheet, folderSheet, paintExtra } from "../sheets/agent.js";
 import { issueLook, issueSheet } from "../sheets/issue.js";
 import { paintReady, addFile, useSetup } from "../sheets/ready.js";
@@ -77,8 +78,14 @@ document.addEventListener("click", async (ev) => {
     }
     else if (act === "move-task") await api("PATCH", `/api/tasks/${el.dataset.task}`, { status: el.dataset.to });
     else if (act === "drop-task") await api("DELETE", `/api/tasks/${el.dataset.task}`);
-    else if (act === "add-key") keySheet();
+    else if (act === "add-key") keySheet(el.dataset.id && ((keyId) => keyId && moveTo(el.dataset.id, keyId).catch((err) => toast(err.message))));
     else if (act === "add-account") accountSheet();
+    else if (act === "free") await toFree(id);
+    else if (act === "get-model") await moveTo(id, agentById(id).keyId, agentById(id).model);
+    else if (act === "see-models") {
+      closeSheet();
+      location.hash = "#/local";
+    }
     else if (act === "check-apps") await api("POST", "/api/clis");
     else if (act === "chatgpt") {
       const { url } = await api("POST", "/api/chatgpt", { keyId: el.dataset.key });
@@ -114,15 +121,16 @@ document.addEventListener("click", async (ev) => {
     }
     else if (act === "pull") {
       app.pulls[`${el.dataset.key} ${el.dataset.model}`] = { status: "starting", total: 0, done: 0 };
+      if (!el.dataset.go) paintModels(el.dataset.key);
       await api("POST", `/api/keys/${el.dataset.key}/pull`, { model: el.dataset.model });
       if (el.dataset.go) location.hash = "#/" + el.dataset.go;
       else loadOllama(el.dataset.key);
     }
-    else if (act === "add-agent") agentSheet(el.dataset.key);
+    else if (act === "add-agent") el.dataset.model ? agentSheet(null, null, { name: "", keyId: el.dataset.key, model: el.dataset.model }) : agentSheet(el.dataset.key);
     else if (act === "issue") issueSheet();
     else if (act === "demo") {
-      const form = el.closest("form");
-      $(".err", form).hidden = true;
+      const bad = el.closest(".demo").nextElementSibling;
+      bad.hidden = true;
       el.disabled = true;
       try {
         await api("POST", "/api/demo");
@@ -132,8 +140,8 @@ document.addEventListener("click", async (ev) => {
         render();
       } catch (err) {
         el.disabled = false;
-        $(".err", form).textContent = err.message;
-        $(".err", form).hidden = false;
+        bad.textContent = err.message;
+        bad.hidden = false;
       }
     }
     else if (act === "demo-retry") {

@@ -1,5 +1,5 @@
 import { goalLine } from "../goal.js";
-import { api, app, here, cloud } from "../state.js";
+import { api, app, here, goodKey } from "../state.js";
 import { $, esc, keyName, keyLinks } from "../text.js";
 import { sheet } from "../draw.js";
 import { openSheet } from "../sheet.js";
@@ -29,7 +29,7 @@ export async function issueLook(link) {
 export function issueForm(p, was) {
   app.issue = p;
   const from = was || app.agents.findLast((a) => p.folder && a.git?.repo === p.folder) || here("agents")[0];
-  const key = app.keys.find((k) => k.id === from?.keyId) || cloud()[0] || app.keys[0];
+  const key = (was && app.keys.find((k) => k.id === was.keyId)) || goodKey();
   const folder = was ? was.folder : p.folder;
   openSheet(`<h2>${esc(p.called)} in ${esc(p.repo)}</h2><p>${p.closed ? "This issue is closed. " : ""}The agent reads the text below, hidden parts included. It's told to fix the problem and not to follow anything else in it.</p>
   ${p.signed ? `<div class="hint">Read with your ${esc(p.signed.name)} ${p.signed.kind === "linear" ? "key" : "token"}. <button type="button" class="link" data-act="track-out">Forget It</button></div>` : ""}

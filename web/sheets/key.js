@@ -22,8 +22,8 @@ export function backTo() {
   return (keyId) => agentSheet(null, null, keyId ? { ...was, keyId, model: "", cheap: "" } : was);
 }
 
-export function keySheet() {
-  app.next = backTo();
+export function keySheet(next) {
+  app.next = next || backTo();
   const list = app.providers.filter((p) => p !== "ollama" && !app.clis[p]);
   openSheet(`<h2>Add API Key</h2><p>It's saved in a private file on this computer and never shown again in full.</p>
   <form data-form="key">
