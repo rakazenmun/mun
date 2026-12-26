@@ -43,6 +43,7 @@ async function turn(t, id, params) {
       break;
     }
     if (step.die) process.exit(3);
+    if (step[0]?.rate) out({ method: "account/rateLimits/updated", params: { rateLimits: step.shift().rate } });
     for (const b of step) {
       const item = { type: b.think ? "reasoning" : b.text ? "agentMessage" : b.own || "dynamicToolCall", id: crypto.randomUUID() };
       say("item/started", { item });
@@ -69,6 +70,11 @@ async function turn(t, id, params) {
 const does = {
   initialize: () => ({ userAgent: `mun/${plan().version || "0.180.0"} (Linux) unknown (mun; 1)` }),
   "account/read": () => ({ account: { type: "chatgpt", email: "a@b.c" }, requiresOpenaiAuth: true, ...plan().account }),
+  "account/rateLimits/read": (p) => {
+    log({ limits: p });
+    if (!plan().limits) throw new Error("codex account authentication required to read rate limits");
+    return plan().limits;
+  },
   "model/list": () => ({ data: [{ model: "gpt-6.2-sol" }, { model: "gpt-old", hidden: true }] }),
   "thread/start": (p) => {
     const t = { id: crypto.randomUUID(), total: { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 } };

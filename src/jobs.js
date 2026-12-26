@@ -176,6 +176,28 @@ export function spend(id, key, model, helper, u) {
   add(by, u, payFor(key, u));
   clock(j, !!j.since);
   soon();
+  return j.id;
+}
+
+// plans
+export function share(id, row, n) {
+  const j = jobs.find((j) => j.id === id);
+  if (!j) return;
+  (j.left ||= {})[row] = (j.left[row] || 0) + n;
+  soon();
+}
+
+const ENOUGH = 3;
+
+export function usual(key, model, goal) {
+  const mine = (b) => b.provider === key.provider && b.model === nameOf(key.provider, model);
+  const list = jobs.filter((j) => j.left && j.state !== "open" && !!j.goal === goal && j.by.length === 1 && mine(j.by[0])).slice(-20);
+  const out = {};
+  for (const row of new Set(list.flatMap((j) => Object.keys(j.left)))) {
+    const all = list.map((j) => j.left[row]).filter((n) => n !== undefined).sort((a, b) => a - b);
+    if (all.length >= ENOUGH) out[row] = all[Math.floor(all.length / 2)];
+  }
+  return out;
 }
 
 export function sent(a) {

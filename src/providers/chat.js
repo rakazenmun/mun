@@ -238,6 +238,18 @@ export function chat(kind, secret, url) {
     return list.filter(([, m]) => !router || !m.supported_parameters || m.supported_parameters.includes("tools")).map(([id]) => id);
   }
 
+  async function left() {
+    const { data } = JSON.parse(await whole(await call("/key", null, AbortSignal.timeout(10000), 0)));
+    const usd = (n) => `$${n.toFixed(2)}`;
+    const own = data.effective_budget || (data.limit > 0 && { limit_usd: data.limit, remaining_usd: data.limit_remaining });
+    const free = data.free_model_daily_requests;
+    const day = new Date().setUTCHours(24, 0, 0, 0);
+    return [
+      ...(own?.limit_usd > 0 ? [{ id: "spend", name: "Spending limit", used: 100 - (own.remaining_usd / own.limit_usd) * 100, until: Date.parse(own.resets_at) || 0, say: `${usd(Math.max(0, own.remaining_usd))} of ${usd(own.limit_usd)} left`, stops: true }] : []),
+      ...(free?.limit > 0 ? [{ id: "free", name: "Daily free limit", used: 100 - (free.remaining / free.limit) * 100, until: day, say: `${free.remaining} of ${free.limit} requests left`, model: ":free" }] : []),
+    ];
+  }
+
   const loaded = { at: 0, list: [] };
   async function room(model) {
     if (kind !== "lmstudio") {
@@ -467,5 +479,5 @@ export function chat(kind, secret, url) {
     return m.role === "user" && (typeof m.content === "string" || !!m.content?.every((b) => ["text", "image_url"].includes(b.type)));
   }
 
-  return { step, ask, addUser, addResults, addReply, own, models, room, warm: catalog };
+  return { step, ask, addUser, addResults, addReply, own, models, room, left, warm: catalog };
 }

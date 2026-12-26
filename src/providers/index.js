@@ -9,6 +9,7 @@ import { codex } from "./apps/codex.js";
 import { ready } from "../local.js";
 import { token } from "../chatgpt.js";
 import { more } from "../prices.js";
+import * as left from "../left.js";
 
 // these speak the older chat completions format
 export const chats = ["openrouter", "lmstudio", "custom"];
@@ -16,8 +17,9 @@ export const chats = ["openrouter", "lmstudio", "custom"];
 const good = ["default", "claude-sonnet-5-5", "gpt-6.2-sol", "gemini-4-neon", "anthropic/claude-sonnet-5.5", "openai/gpt-6.2-sol", "google/gemini-4-neon"];
 export const best = (list) => good.find((m) => list.includes(m)) || "";
 
-const makers = { anthropic, openai, gemini, ollama, claudecode, codex, ...Object.fromEntries(chats.map((id) => [id, (secret, url) => chat(id, secret, url)])), ...(process.env.MUN_TEST_MODEL ? { test } : {}) };
+const makers = { anthropic, openai: (secret, url, heard) => openai(secret, url, null, heard), gemini, ollama, claudecode, codex, ...Object.fromEntries(chats.map((id) => [id, (secret, url) => chat(id, secret, url)])), ...(process.env.MUN_TEST_MODEL ? { test } : {}) };
 const extra = new Map();
+left.reader("openrouter", (key) => provider(key).left());
 
 export const providers = Object.keys(makers);
 
@@ -42,5 +44,5 @@ export function provider(key) {
   if (extra.has(key.provider)) return extra.get(key.provider).make(key.secret, key.url);
   if (!makers[key.provider]) throw new Error(`The ${key.provider} provider comes from a plugin that's off or removed. Turn it on in Settings > Plugins.`);
   const base = process.env[`MUN_${key.provider.toUpperCase()}_URL`];
-  return makers[key.provider](key.secret, key.url || base);
+  return makers[key.provider](key.secret, key.url || base, (h) => left.heard(key.id, key.provider, h));
 }

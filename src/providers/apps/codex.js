@@ -1,4 +1,5 @@
 import * as clis from "../../clis.js";
+import * as left from "../../left.js";
 import { app, Session } from "./session.js";
 
 const ID = "codex";
@@ -6,7 +7,45 @@ const levels = { off: "low", low: "low", medium: "medium", high: "high" };
 const fine = ["userMessage", "agentMessage", "reasoning", "plan", "dynamicToolCall", "contextCompaction"];
 const threads = new Map();
 let link = null;
+const buckets = new Map();
 let resets = 0;
+
+// plan
+const MAIN = "codex";
+const spans = { 300: ["five", "5-hour limit"], 1440: ["day", "Daily limit"], 10080: ["week", "Weekly limit"] };
+
+function rowsOf(b) {
+  const other = b.limitId && b.limitId !== MAIN && b.limitName;
+  const rows = [b.primary, b.secondary].filter((w) => w && w.usedPercent >= 0).map((w) => {
+    const n = w.windowDurationMins;
+    const [id, name] = spans[n] || (n >= 2880 ? [`${n}m`, `${Math.round(n / 1440)}-day limit`] : n ? [`${n}m`, `${Math.round(n / 60) || 1}-hour limit`] : ["plan", "Plan limit"]);
+    return { id: other ? `${id}:${b.limitId}` : id, name: other ? `${name} for ${other}` : name, used: w.usedPercent, until: (w.resetsAt || 0) * 1000, ...(other && { model: b.normalModelSlug || other }) };
+  });
+  const own = b.individualLimit;
+  if (own && own.limit !== "unlimited" && own.remainingPercent >= 0) rows.push({ id: "spend", name: "Spending limit", used: 100 - own.remainingPercent, until: (own.resetsAt || 0) * 1000 });
+  return rows;
+}
+
+// the updates leave out what didn't change
+function hear(b) {
+  const id = b.limitId || MAIN;
+  const now = { ...buckets.get(id), ...Object.fromEntries(Object.entries(b).filter(([, v]) => v !== null && v !== undefined)) };
+  buckets.set(id, now);
+  const full = [now.primary, now.secondary].filter((x) => x?.usedPercent >= 100);
+  resets = Math.max(0, ...full.map((x) => (x.resetsAt || 0) * 1000));
+  return rowsOf(now);
+}
+
+export async function look() {
+  const l = await connect();
+  const { rateLimits, rateLimitsByLimitId } = await l.call("account/rateLimits/read", { excludeResetCreditDetails: true });
+  if (!threads.size) quiet();
+  buckets.clear();
+  const more = Object.values(rateLimitsByLimitId || {}).filter((b) => b && (b.limitId || MAIN) !== (rateLimits.limitId || MAIN));
+  return [...more, rateLimits].flatMap(hear);
+}
+
+left.reader(ID, async () => ((await clis.ready(ID)) ? look() : null));
 
 // app server
 class Link {
@@ -64,10 +103,7 @@ class Link {
   }
 
   told(method, p) {
-    if (method === "account/rateLimits/updated") {
-      const full = [p.rateLimits?.primary, p.rateLimits?.secondary].filter((x) => x?.usedPercent >= 100);
-      resets = Math.max(0, ...full.map((x) => (x.resetsAt || 0) * 1000));
-    }
+    if (method === "account/rateLimits/updated" && p.rateLimits) left.patch(ID, hear(p.rateLimits));
     threads.get(p.threadId)?.got(method, p);
   }
 }
@@ -131,7 +167,13 @@ class Codex extends Session {
     else if (method === "item/reasoning/summaryTextDelta") this.hear("thinking", p.delta);
     else if (method === "item/agentMessage/delta") this.hear("text", p.delta);
     else if (method === "thread/tokenUsage/updated") this.tally(p.tokenUsage.total);
-    else if (method === "turn/completed") this.finish(p.turn.status === "failed" ? mistake(p.turn.error) : null);
+    else if (method === "turn/completed") this.over(p.turn);
+  }
+
+  async over({ status, error }) {
+    if (status !== "failed") return this.finish();
+    if (error?.codexErrorInfo === "usageLimitExceeded" && resets <= Date.now()) await Promise.race([look().catch(() => {}), new Promise((done) => setTimeout(done, 5000).unref())]);
+    this.finish(mistake(error));
   }
 
   tally(t) {

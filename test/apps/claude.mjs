@@ -12,7 +12,7 @@ const flag = (n) => args[args.indexOf(n) + 1];
 const out = (m) => process.stdout.write(JSON.stringify(m) + "\n");
 
 if (args[0] === "--version") {
-  console.log("2.1.357 (Claude Code)");
+  console.log(`${plan().version || "2.1.357"} (Claude Code)`);
   process.exit(0);
 }
 if (args[0] === "auth") {
@@ -30,7 +30,16 @@ const next = () => {
 };
 const usage = { input_tokens: 100, cache_read_input_tokens: 900, cache_creation_input_tokens: 50, output_tokens: 1 };
 
-if (flag("--output-format") === "json") {
+if (flag("--output-format") === "stream-json" && !args.includes("--mcp-config")) {
+  let text = "";
+  process.stdin.on("data", (d) => (text += d)).on("end", () => {
+    log({ args, usage: text });
+    const { limits } = plan();
+    out({ type: "system", subtype: "init", tools: [] });
+    out({ type: "assistant", message: { model: "<synthetic>", content: [{ type: "text", text: "Usage" }] }, ...(limits && { usage_report: { session: {}, rate_limits: { limits } } }) });
+    out({ type: "result", subtype: "success", is_error: false, num_turns: 0, result: "Usage" });
+  });
+} else if (flag("--output-format") === "json") {
   let text = "";
   process.stdin.on("data", (d) => (text += d)).on("end", () => {
     log({ args, ask: text, system: fs.readFileSync(flag("--system-prompt-file"), "utf8") });
@@ -79,6 +88,8 @@ if (flag("--output-format") === "json") {
         break;
       }
       if (step.die) process.exit(3);
+      if (step[0]?.event) out({ type: "rate_limit_event", rate_limit_info: step.shift().event });
+      if (step[0]?.limits) fs.writeFileSync(`${dir}/claude.json`, JSON.stringify({ ...plan(), limits: step.shift().limits }));
       ev({ type: "message_start", message: { model: "claude-sonnet-5-6", usage } });
       for (const b of step) {
         ev({ type: "content_block_start", content_block: {} });

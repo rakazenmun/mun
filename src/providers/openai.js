@@ -13,12 +13,17 @@ const fail = (r) => Object.assign(new Error(r?.error?.message || "OpenAI run fai
 
 const tally = (u) => ({ input: u?.input_tokens || 0, cached: u?.input_tokens_details?.cached_tokens || 0, written: u?.input_tokens_details?.cache_write_tokens || 0, output: u?.output_tokens || 0 });
 
-export function openai(secret, baseURL, plan) {
+export function openai(secret, baseURL, plan, heard = () => {}) {
   const base = baseURL || "https://api.openai.com/v1";
+  const reach = async (...a) => {
+    const res = await fetch(...a);
+    heard(res.headers);
+    return res;
+  };
   let made;
   async function connect() {
     await load();
-    return plan ? new OpenAI({ apiKey: await plan.token(), baseURL: base }) : (made ||= new OpenAI({ apiKey: secret || "none", baseURL: base }));
+    return plan ? new OpenAI({ apiKey: await plan.token(), baseURL: base }) : (made ||= new OpenAI({ apiKey: secret || "none", baseURL: base, fetch: reach }));
   }
 
   async function step(args) {

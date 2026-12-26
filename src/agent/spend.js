@@ -3,6 +3,7 @@ import { send } from "../bus.js";
 import { chats, provider } from "../providers/index.js";
 import { cost, price, free, known } from "../prices.js";
 import * as jobs from "../jobs.js";
+import * as left from "../left.js";
 import { safe, keep } from "./disk.js";
 import { payer, pid, members, addEvent, log, setStatus, spenders, due, wake } from "./runners.js";
 
@@ -74,16 +75,18 @@ export function count(key, model, usage, r, main, kind, sent, said) {
   u.guess ||= !u.real && !known(by.provider, by.model);
   if (main) Object.assign(u, { main, saved: u.guess || !known(bill(key), main) ? 0 : Math.max(0, cost(bill(key), main, u) - u.cost) });
   send({ op: "usage", keyId: key.id, usage: store.addUsage(key.id, u, !["ollama", "test"].includes(key.provider)) });
-  if (!r) return;
+  if (!r) return left.use(key, "", u);
   if (kind && !(key.app && !u.input && !u.output)) note(r, key, model, u, kind, sent, said);
   add(r.spend.total, u);
+  let job = "";
   // nobody runs while a checker reads, so it goes with the work it read
   if (kind === "check" && r.spend.runs.length) add(r.spend.runs.at(-1), u);
   else if (r.running) {
     add(r.run, u);
     r.run.steps++;
-    if (kind !== "router") jobs.spend(r.data.id, key, main || model, helper(r, key), u);
+    if (kind !== "router") job = jobs.spend(r.data.id, key, main || model, helper(r, key), u);
   }
+  left.use(key, job, u);
   safe(() => keep(r, "spend.json", r.spend));
   send({ op: "spend", agentId: r.data.id, spend: r.spend });
   const p = payer(r);

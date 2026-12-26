@@ -19,6 +19,7 @@ import { safe, keep, past } from "./disk.js";
 import { setStatus, addEvent, payer, saveHistory, isLocal, updateEvent, log, pid, members, due, gone, runners, saveInbox, onWake } from "./runners.js";
 import { over, block, blank, sizes, helper, count, bill, turn } from "./spend.js";
 import { held, hold } from "./limits.js";
+import * as left from "../left.js";
 import { nearby } from "./guide.js";
 import { trail, take, deliver } from "./inbox.js";
 import { warn } from "./router.js";
@@ -81,6 +82,7 @@ async function wake(r) {
   r.spend.runs.push(r.run);
   if (r.spend.runs.length > 50) r.spend.runs.splice(0, r.spend.runs.length - 50);
   r.running = true;
+  left.fresh(key);
   r.long = isLocal(r) && roots(r.data).some((x) => hasLong(x.folder));
   safe(() => fs.writeFileSync(path.join(r.dir, "working"), ""));
   if (!r.again) r.room = false;
@@ -473,6 +475,7 @@ async function wake(r) {
       setStatus(r, "idle");
     } else {
       const why = explain(err, key, r.data.model);
+      if (key.provider === "openrouter" && [402, 403].includes(err.status)) why.fix = (await left.ends(key)) || why.fix;
       if (why.lost && drops) why.fix = `mun tried ${drops} more times. ${why.fix}`;
       if (why.until && ++r.waits > MAX_WAITS) {
         why.until = 0;

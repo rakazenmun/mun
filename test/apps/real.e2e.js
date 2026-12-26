@@ -194,6 +194,19 @@ for (const [id, name] of [["claudecode", "Clo"], ["codex", "Cody"]]) {
   });
 }
 
+test("claudecode: its usage report still runs with no model", { skip: clis.claudecode.status === "missing" && "not installed here" }, async () => {
+  const { usage } = await import("../../src/providers/apps/claude.js");
+  const from = cloud.seen.length;
+  const last = (await usage()).split("\n").filter(Boolean).map((l) => JSON.parse(l)).findLast((m) => m.type === "result");
+  assert.deepEqual([last.is_error, last.num_turns, last.usage.input_tokens], [false, 0, 0]);
+  assert.equal(cloud.seen.length, from);
+});
+
+test("codex: still knows the call that reads a plan's limits", { skip: clis.codex.status === "missing" && "not installed here" }, async () => {
+  const { look } = await import("../../src/providers/apps/codex.js");
+  await assert.rejects(look(), /authentication required to read rate limits/);
+});
+
 test("nothing the person or the folder set up ran on its own", () => {
   assert.deepEqual(fs.readdirSync(base).filter((f) => f.startsWith("ran-")), []);
 });

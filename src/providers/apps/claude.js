@@ -3,6 +3,7 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import * as clis from "../../clis.js";
+import * as left from "../../left.js";
 import * as store from "../../store.js";
 import { app, Session } from "./session.js";
 
@@ -69,6 +70,41 @@ function listen() {
   });
   return host;
 }
+
+// plan
+const weekly = (name) => ({ id: `week:${name.toLowerCase()}`, name: `Weekly limit for ${name}`, model: name });
+const windows = {
+  five_hour: { id: "five", name: "5-hour limit" },
+  seven_day: { id: "week", name: "Weekly limit" },
+  seven_day_opus: weekly("Opus"),
+  seven_day_sonnet: weekly("Sonnet"),
+};
+
+function rowOf({ kind, scope, percent, resets_at }) {
+  const name = scope?.model?.display_name;
+  const row = { session: windows.five_hour, weekly_all: windows.seven_day, weekly_scoped: name && weekly(name) }[kind];
+  return row ? [{ ...row, used: percent, until: Date.parse(resets_at) || 0 }] : [];
+}
+
+const REPORTS = [2, 1, 273];
+
+// an older one could take /usage for a message and spend tokens on it
+function reports() {
+  const now = String(clis.list()[ID].version || "").split(".").map(Number);
+  const at = REPORTS.findIndex((n, i) => now[i] !== n);
+  return at < 0 || now[at] > REPORTS[at];
+}
+
+export async function usage() {
+  const { out } = await clis.capture(ID, ["-p", "--output-format", "stream-json", "--verbose", ...locked, "--no-session-persistence", "--settings", JSON.stringify(settings)], { input: "/usage", ms: 20000, extra: { ...extra, CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1" } });
+  return out;
+}
+
+left.reader(ID, async () => {
+  if (!(await clis.ready(ID)) || !reports()) return null;
+  for (const l of (await usage()).split("\n")) if (l.includes('"usage_report"')) return (JSON.parse(l).usage_report?.rate_limits?.limits || []).flatMap(rowOf);
+  throw new Error("Claude Code didn't say how much is left.");
+});
 
 // session
 function mistake(kind, text, until) {
@@ -137,7 +173,7 @@ class Claude extends Session {
       }
     } else if (m.type === "stream_event" && !m.parent_tool_use_id) this.stream(m.event);
     else if (m.type === "assistant" && m.error) this.wrong = m.error;
-    else if (m.type === "rate_limit_event" && m.rate_limit_info?.status === "rejected") this.until = m.rate_limit_info.resetsAt * 1000;
+    else if (m.type === "rate_limit_event") this.limit(m.rate_limit_info || {});
     else if (m.type === "result") {
       if (m.session_id) this.sid = m.session_id;
       const lost = !!m.is_error && /No conversation found/i.test(JSON.stringify([m.result, m.errors]));
@@ -145,6 +181,14 @@ class Claude extends Session {
       this.wrong = null;
       this.finish(err);
     }
+  }
+
+  limit(x) {
+    const until = x.resetsAt * 1000 || 0;
+    if (x.status === "rejected") this.until = until;
+    const row = windows[x.rateLimitType];
+    const used = x.status === "rejected" ? 100 : x.utilization * 100;
+    if (row && used >= 0) left.patch(ID, [{ ...row, used, until }]);
   }
 
   stream(ev) {

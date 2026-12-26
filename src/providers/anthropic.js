@@ -10,9 +10,14 @@ const own = (m) => Object.keys(m).every((k) => fields.includes(k)) && m.role !==
 
 const filled = (history) => history.map((m) => (Array.isArray(m.content) ? { ...m, content: m.content.filter((b) => b.type !== "text" || b.text) } : m)).filter((m) => m.content.length);
 
-export function anthropic(secret, baseURL) {
+export function anthropic(secret, baseURL, heard = () => {}) {
+  const reach = async (...a) => {
+    const res = await fetch(...a);
+    heard(res.headers);
+    return res;
+  };
   let made;
-  const connect = async () => (made ||= new (await load())({ apiKey: secret, baseURL: baseURL || "https://api.anthropic.com" }));
+  const connect = async () => (made ||= new (await load())({ apiKey: secret, baseURL: baseURL || "https://api.anthropic.com", fetch: reach }));
 
   async function step(args, retried = false) {
     const { model, system, history, tools, signal, on, think = "medium" } = args;
@@ -30,7 +35,7 @@ export function anthropic(secret, baseURL) {
 
     const client = await connect();
     let last;
-    const watched = (...a) => fetch(...a).catch((err) => {
+    const watched = (...a) => reach(...a).catch((err) => {
       last = err;
       throw err;
     });

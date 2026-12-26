@@ -24,6 +24,7 @@ import { oops, refused, opened, door, sudden, forget } from "./log.js";
 import * as debate from "./debate.js";
 import * as race from "./race.js";
 import * as jobs from "./jobs.js";
+import * as left from "./left.js";
 import * as scores from "./scores.js";
 import * as goal from "./goal.js";
 import * as guide from "./guide.js";
@@ -170,6 +171,7 @@ export function start({ port = 4747, quiet = false } = {}) {
       python: demo.python(),
       sudden: sudden(),
       clis: clis.list(),
+      left: left.view(),
       box: box.info(),
       mcp: mcp.list(),
       debates: debate.all(),
@@ -210,7 +212,12 @@ export function start({ port = 4747, quiet = false } = {}) {
       pull(id, model).catch(() => {});
       return {};
     }],
-    ["POST", /^\/api\/clis$/, async () => ({ clis: await clis.check() })],
+    ["POST", /^\/api\/clis$/, async () => {
+      const now = await clis.check();
+      left.look();
+      return { clis: now };
+    }],
+    ["POST", /^\/api\/left$/, () => (left.look(), {})],
     ["POST", /^\/api\/demo$/, () => demo.start()],
     ["POST", /^\/api\/demo\/retry$/, () => ({ demo: demo.retry() })],
     ["POST", /^\/api\/local$/, () => {
@@ -299,6 +306,7 @@ export function start({ port = 4747, quiet = false } = {}) {
       if (store.listAgents().some((a) => a.keyId === id)) throw new Error("Remove or move this key's agents first.");
       if (store.getKey(id)?.provider === "chatgpt") await chatgpt.signOut(id);
       store.removeKey(id);
+      left.forget(id);
       return {};
     }],
     ["GET", /^\/api\/keys\/(\w+)\/models$/, async (b, id) => {

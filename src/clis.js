@@ -130,6 +130,11 @@ export function mark(id, patch) {
   send({ op: "clis", clis: state });
 }
 
+export async function ready(id) {
+  if (state[id].status === "unknown") await check();
+  return state[id].status === "ready" && plan(id);
+}
+
 async function look(id) {
   if (!find(id)) return { status: "missing" };
   try {
