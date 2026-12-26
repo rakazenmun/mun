@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import * as store from "./store.js";
+import { holds } from "./env.js";
 import { resolve } from "./tools.js";
 import { roots } from "./roots.js";
 import { git } from "./reads/git.js";
@@ -48,7 +49,7 @@ function finds(args, inside) {
 
 const seds = (args, inside) => args[0] === "-n" && /^(?:\d+|\$)(?:,(?:\d+|\$))?p$/.test(args[1] || "") && args.slice(2).every((a) => a[0] !== "-" && inside(a));
 
-function reads(name, args, inside) {
+function reads(name, args, inside, piped) {
   if (["pwd", "true"].includes(name)) return !args.length;
   if (name === "echo") return true;
   if (name === "find") return finds(args, inside);
@@ -61,6 +62,8 @@ function reads(name, args, inside) {
   const free = [...got.free, ...got.rest];
   const files = s.pattern && !asked ? free.slice(1) : free;
   if (s.none && files.length) return false;
+  const deep = got.opts.some(([k]) => ["r", "recursive"].includes(k));
+  if (s.pattern && !files.length && (deep || !piped) && !inside(".")) return false;
   const values = got.opts.filter(([k, v]) => v !== undefined && !text.includes(k)).map(([, v]) => v);
   return files.every((f) => inside(f)) && values.every((v) => (s.values?.test(v) && !v.startsWith("/")) || inside(v));
 }
@@ -122,6 +125,8 @@ async function look(agent, command, bins, shut, stops) {
     const at = path.resolve(cwd, p);
     return mine.some((d) => resolve(d, at).inside) && (!there || fs.existsSync(at));
   };
+  // part of a key gets past what hides the whole one
+  const open = (p) => inside(p) && !holds(resolve(folder, path.resolve(cwd, p)).full);
   const out = [];
   let env = { ...base, HOME: folder };
   let gits = "";
@@ -150,7 +155,7 @@ async function look(agent, command, bins, shut, stops) {
       [words, said] = [g.args, g.text];
       env = { ...env, ...g.env };
       if (win) return stops?.(said) ? null : { file: run, args: words, env, cwd, line: { exact: [run, ...words].map(quoteWin).join(" ") } };
-    } else if (!reads(name, args, inside)) return null;
+    } else if (!reads(name, args, ["find", "ls"].includes(name) ? inside : open, all[i - 1]?.op === "|")) return null;
     if (stops?.(said)) return null;
     out.push([name, [run === name ? name : quote(run), ...words.map(quote), ...c.quiet, c.op].filter(Boolean).join(" ")]);
     if (i === all.length - 1 && c.op) return null;

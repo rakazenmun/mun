@@ -17,6 +17,7 @@ process.env.MUN_HOME = home;
 const { safe } = await import("../src/reads.js");
 const { split, splitWin } = await import("../src/reads/words.js");
 const store = await import("../src/store.js");
+const env = await import("../src/env.js");
 const { runTool, paths } = await import("../src/tools.js");
 
 const win = process.platform === "win32";
@@ -272,6 +273,20 @@ test("an agent on its own branch sees its branch and the one it came from, nothi
   const got = await safe(who, "git status", { bins });
   spawnSync(got.file, got.args, { cwd: got.cwd, env: got.env });
   assert.ok(!fs.existsSync(mark));
+});
+
+test("a file mun copied with your keys in it isn't read in parts without asking", posix, async () => {
+  reset();
+  put(".env", "STRIPE_KEY=q7Zk2mXw9RtY4bNc8LpV\n");
+  put("config/local.json", '{"token":"w8Rt5kLm2QxZ7vBn4JhD"}');
+  put("src/a.js", "STRIPE_KEY\n");
+  fs.symlinkSync("../.env", path.join(work, "src/link"));
+  const list = ["cut -c12-25 .env", "head -c 25 .env", "cat src/a.js | tail -c 9 .env", "grep -o STRIPE_KEY=.... .env", "grep --color=always 7Zk .env", "grep -c KEY=q7 .env", "grep -r KEY=q7 .", "grep -r KEY=q7", "cat src/a.js | grep -r KEY=q7", "rg -uu -o KEY=.....", "sed -n 1p config/local.json", "cat src/a.js && cut -c3-20 config/local.json", "cut -c12-25 src/link"];
+  await all(list, true);
+  env.watch([path.join(work, ".env")], [path.join(work, "config")]);
+  await all(list, false);
+  await all(["cat src/a.js", "grep -n KEY src/a.js", "cat src/a.js | grep KEY", "ls -la", "ls config", "find . -name .env", "git status", "git log | grep KEY"], true);
+  env.forget(work);
 });
 
 test("words split the way a shell does or not at all", () => {

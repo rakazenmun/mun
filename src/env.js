@@ -112,6 +112,8 @@ export function forget(folder) {
 
 export const brought = (full) => files.has(full) || [...dirs].some((d) => store.within(d, full));
 
+export const holds = (at) => brought(at) || [...files.keys(), ...dirs].some((f) => store.within(at, f));
+
 export function hide(text) {
   if (!files.size && !all.size) return text;
   look();
