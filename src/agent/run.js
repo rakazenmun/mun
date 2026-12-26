@@ -551,7 +551,7 @@ async function wake(r) {
     if (waiting.length) api.addResults(r.history, [...results, ...waiting.filter((c) => !got.has(c.id)).map((c) => ({ id: c.id, name: c.name, output: "Stopped before this ran.", isError: true }))]);
     safe(() => saveHistory(r));
     if (signal.aborted) {
-      addEvent(r, { type: "note", text: "Stopped." });
+      addEvent(r, { type: "note", text: "Stopped.", stopped: true });
       setStatus(r, "idle");
     } else {
       const why = explain(err, key, r.data.model);
@@ -591,10 +591,14 @@ export function retry(id) {
   const r = runners.get(id);
   const last = r.history.at(-1);
   // Retry on an old error sent a finished chat again, which some companies refuse
-  if (r.running || (!due(r) && (!last || mine(last)))) return;
+  if (r.running) return true;
+  if (!due(r) && (!last || mine(last))) return false;
   r.waits = 0;
   r.again = true;
+  // the old error stayed last with its button, so it read as still broken
+  if (!r.paused && !r.data.race) addEvent(r, { type: "note", text: "Trying again." });
   wake(r);
+  return true;
 }
 
 export async function rewind(id, n, text) {

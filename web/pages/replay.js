@@ -50,7 +50,7 @@ export function showStep(n) {
   const me = agentById(p.id)?.name || "";
   const box = $("#replay", main);
   box.innerHTML = run.events.slice(0, p.step + 1).map((e) => eventHtml(e, me)).join("");
-  box.querySelectorAll(".edit, .retry").forEach((b) => b.remove());
+  box.querySelectorAll(".edit, .retry, .go").forEach((b) => b.remove());
   const now = box.lastElementChild;
   now?.classList.add("now");
   if (now?.tagName === "DETAILS") now.open = true;

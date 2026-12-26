@@ -182,7 +182,9 @@ document.addEventListener("click", async (ev) => {
     else if (act === "edit-msg") openSheet(`<h2>Edit Message</h2><p>${esc(agentById(app.live.id).name)} goes back to this message and runs again from there. Files it changed since then stay as they are.</p>
       <form data-form="rewind"><input type="hidden" name="n" value="${el.dataset.n}"><textarea name="text" rows="5" aria-label="Message">${esc(el.dataset.text)}</textarea><div class="err" role="alert" hidden></div>
       <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Save and Rerun</button></div></form>`);
-    else if (act === "retry") await api("POST", `/api/agents/${app.live.id}/retry`);
+    else if (act === "retry") {
+      if (!(await api("POST", `/api/agents/${app.live.id}/retry`)).again) toast("There's nothing to try again. Send a message instead.");
+    }
     else if (act === "close") {
       const next = $('form[data-form="key"]', sheet) && app.next;
       closeSheet();

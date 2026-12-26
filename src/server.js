@@ -596,7 +596,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["POST", /^\/api\/agents\/(\w+)\/rewind$/, (b, id) => goal.rewind(id, Number(b.n), b.text)],
     ["POST", /^\/api\/agents\/(\w+)\/goal$/, (b, id) => goal.start(id, { ...b, files: (b.files || []).map((f) => store.getUpload(f)).filter(Boolean), typed: true, once: viewer().once })],
     ["POST", /^\/api\/agents\/(\w+)\/goal\/again$/, (b, id) => goal.again(id)],
-    ["POST", /^\/api\/agents\/(\w+)\/retry$/, (b, id) => (agents.retry(id), {})],
+    ["POST", /^\/api\/agents\/(\w+)\/retry$/, (b, id) => ({ again: agents.retry(id) })],
     ["POST", /^\/api\/agents\/(\w+)\/pause$/, (b, id) => (agents.pause(id), {})],
     ["POST", /^\/api\/agents\/(\w+)\/screen\/control$/, (b, id) => (agents.control(id, b.on === true), {})],
     ["POST", /^\/api\/agents\/(\w+)\/screen\/input$/, async (b, id) => {
