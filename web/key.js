@@ -71,15 +71,17 @@ async function open() {
 export const token = await open();
 document.querySelector('meta[name="mun-token"]').content = token;
 
-export function reload() {
+// what you typed and didn't send is there again after a restart
+addEventListener("pagehide", () => {
   const text = document.querySelector(".composer textarea")?.value;
-  if (text) sessionStorage.setItem("mun-draft", JSON.stringify([location.hash, text]));
-  location.reload();
-}
+  if (text) localStorage.setItem("mun-draft", JSON.stringify([location.hash, text]));
+});
+
+export const reload = () => location.reload();
 
 export function draft() {
-  const [hash, text] = JSON.parse(sessionStorage.getItem("mun-draft") || "[]");
-  sessionStorage.removeItem("mun-draft");
+  const [hash, text] = JSON.parse(localStorage.getItem("mun-draft") || "[]");
+  localStorage.removeItem("mun-draft");
   return hash === location.hash ? text : "";
 }
 
