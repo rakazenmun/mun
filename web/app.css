@@ -197,6 +197,49 @@ main { overflow-y: auto; height: 100vh; }
 .screen { position: relative; border-radius: calc(8px * var(--round)); overflow: hidden; background: #000; margin-bottom: 8px; }
 .screen img { display: block; width: 100%; aspect-ratio: 1280 / 800; object-fit: contain; }
 .screen.held { box-shadow: 0 0 0 2px var(--blue); cursor: crosshair; }
+.split.has-page { grid-template-columns: minmax(280px, 2fr) minmax(0, 3fr); }
+.split.has-page > .panel { display: none; }
+.page:has(.split.has-page) { padding-bottom: 16px; }
+.page:has(.split.has-page) > .composer { right: auto; width: calc((100vw - var(--side-w) - 72px * var(--space) - 26px) * 0.4 + 36px * var(--space) + 10px); padding-right: 10px; }
+#page-btn.on { background: color-mix(in srgb, var(--blue) 14%, transparent); color: var(--blue-ink); }
+#page-btn:not([hidden]) { animation: pop calc(0.25s * var(--speed)) ease; }
+mun-page { position: sticky; top: calc(var(--head, 98px) + 14px); height: calc(100vh - var(--head, 98px) - 32px); display: flex; flex-direction: column; background: var(--card); border: var(--border-w) solid var(--line); border-radius: calc(14px * var(--round)); box-shadow: var(--shadow); overflow: hidden; animation: page-in calc(0.22s * var(--speed)) cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes page-in { from { opacity: 0; transform: translateX(24px); } }
+.pv-bar { flex: none; display: flex; align-items: center; gap: 4px; padding: 7px 8px; border-bottom: var(--border-w) solid var(--line); background: var(--panel); }
+.pv-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 28px; height: 28px; padding: 0 5px; border: 0; border-radius: calc(7px * var(--round)); background: none; color: var(--ink2); font-weight: 500; cursor: pointer; }
+.pv-btn:hover { background: var(--fill); color: var(--ink); }
+.pv-bar svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.pv-point { padding: 0 10px 0 7px; background: var(--fill); color: var(--ink); }
+.pv-point.on, .pv-point.on:hover { background: var(--blue); color: var(--on-blue); }
+.pv-go { flex: 1; position: relative; display: flex; }
+.pv-go input { width: 100%; height: 28px; padding: 0 28px 0 10px; border: var(--border-w) solid transparent; border-radius: calc(8px * var(--round)); background: var(--fill); text-align: center; text-overflow: ellipsis; font-size: calc(12.5px * var(--text)); }
+.pv-go input:focus { text-align: left; background: var(--bg); }
+.pv-go .pv-btn { position: absolute; right: 0; top: 0; }
+.pv-size { flex: none; }
+.pv-size button { display: grid; place-items: center; width: 30px; height: 24px; padding: 0; color: var(--ink2); }
+.pv-size button.on { color: var(--ink); }
+.pv-tell { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 14px; border-bottom: var(--border-w) solid var(--line); background: color-mix(in srgb, var(--orange) 10%, var(--card)); font-size: calc(12.5px * var(--text)); }
+.pv-tell > span { flex: 1; overflow-wrap: anywhere; }
+.pv-tell b { font-weight: 600; }
+.pv-x { border: 0; background: none; padding: 0 6px; color: var(--ink2); font-size: calc(16px * var(--text)); cursor: pointer; }
+.pv-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; display: flex; justify-content: center; background: var(--panel); }
+.pv-stage canvas { flex: none; display: block; background: #fff; touch-action: none; }
+mun-page.blank canvas { visibility: hidden; }
+mun-page.pointing canvas { cursor: crosshair; }
+.pv-keys { position: absolute; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; pointer-events: none; }
+.pv-stage:has(.pv-keys:focus-visible)::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--focus) 55%, transparent); pointer-events: none; }
+.pv-box { position: absolute; border-radius: 4px; background: color-mix(in srgb, #0071e3 12%, transparent); box-shadow: 0 0 0 2px #0071e3; pointer-events: none; transition: left calc(0.09s * var(--speed)), top calc(0.09s * var(--speed)), width calc(0.09s * var(--speed)), height calc(0.09s * var(--speed)); }
+.pv-box span { position: absolute; left: -2px; bottom: calc(100% + 4px); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 7px; border-radius: 5px; background: #0071e3; color: #fff; font-size: calc(11.5px * var(--text)); font-weight: 500; }
+.pv-box.low span { bottom: auto; top: calc(var(--cut, 0px) + 4px); left: 4px; }
+.pv-ask { position: absolute; z-index: 2; width: min(320px, calc(100% - 16px)); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.22); animation: rise calc(0.14s * var(--speed)) ease-out; }
+.pv-ask .note-acts { justify-content: space-between !important; align-items: center; }
+.pv-ask .note-acts .btn { margin-left: auto; }
+.pv-state { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; text-align: center; color: var(--ink2); }
+.pv-state p { margin: 0; max-width: 340px; overflow-wrap: anywhere; }
+.pv-state > div:not(.meter) { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.pv-state .meter { width: 160px; }
+mun-page.busy .pv-bar { position: relative; }
+mun-page.busy .pv-bar::after { content: ""; position: absolute; left: 0; bottom: -1px; width: 30%; height: 2px; background: var(--blue); animation: busy calc(1.2s * var(--speed)) ease-in-out infinite; }
 .feed { display: flex; flex-direction: column; gap: 10px; padding-bottom: 110px; }
 .ev-think summary { list-style: none; cursor: pointer; color: var(--ink2); font-size: calc(13px * var(--text)); display: inline-flex; align-items: center; gap: 6px; user-select: none; }
 .ev-think summary::-webkit-details-marker { display: none; }
@@ -543,7 +586,10 @@ a.row:hover { background: var(--fill); }
 @keyframes fade { from { opacity: 0; } }
 @keyframes rise { from { transform: translateY(12px) scale(0.98); opacity: 0; } }
 @media (max-width: 900px) {
-  .split { grid-template-columns: 1fr; }
+  .split, .split.has-page { grid-template-columns: 1fr; }
+  mun-page { position: fixed; inset: 0; z-index: 9; height: auto; border: 0; border-radius: 0; }
+  .page:has(.split.has-page) > .composer { display: none; }
+  .pv-size { display: none; }
   .panel { position: static; max-height: none; overflow: visible; }
 }
 @media (max-width: 700px) {

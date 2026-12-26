@@ -37,6 +37,13 @@ export function menu(id, x, y) {
   placeMenu(box, x, y);
 }
 
+export function openMenu(html, x, y, pick) {
+  const box = document.getElementById("menu");
+  box.innerHTML = html;
+  for (const b of box.querySelectorAll("button")) b.onclick = () => pick(b);
+  placeMenu(box, x, y);
+}
+
 document.getElementById("menu").addEventListener("keydown", (ev) => {
   const all = [...ev.currentTarget.querySelectorAll("a, button")];
   const at = all.indexOf(document.activeElement);

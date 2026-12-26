@@ -16,6 +16,7 @@ import { paintBusy } from "./chat.js";
 import { paintPlans } from "../plans.js";
 import { nowLine, put, slow, slowLine } from "../now.js";
 import { paintGetting } from "../free.js";
+import { findPages, isOpen, showPage } from "../page.js";
 
 const ideas = ["Make a page called todo.html with a todo list I can use", "Find the 5 biggest files in my Downloads folder", "Read news.ycombinator.com and tell me the top 5 stories"];
 
@@ -24,7 +25,7 @@ export function livePage(id) {
   if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
   return `<div class="page">
     <div class="head sticky"><div><h1><span data-agent="${a.id}" title="Double-click to edit">${esc(a.name)}</span> <span id="live-pill">${pill(doing(a), a.until)}</span>${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</h1><div class="sub mono" id="live-model">${esc(a.model)} · ${esc(app.clis[a.keyId] ? a.keyLabel : names[a.provider] || "")}</div></div>
-    <div class="tools"><span class="ctl" data-ctl="${a.id}">${controls(a)}</span><a class="btn" href="#/agent/${a.id}/log">Log</a><a class="btn" href="#/agent/${a.id}/replay">Replay</a><button class="btn" data-act="actions" aria-haspopup="menu">Actions <span class="caret" aria-hidden="true">▾</span></button></div></div>
+    <div class="tools"><span class="ctl" data-ctl="${a.id}">${controls(a)}</span><button class="btn" id="page-btn" data-act="page" aria-pressed="false" title="See the page it makes" hidden>Page</button><a class="btn" href="#/agent/${a.id}/log">Log</a><a class="btn" href="#/agent/${a.id}/replay">Replay</a><button class="btn" data-act="actions" aria-haspopup="menu">Actions <span class="caret" aria-hidden="true">▾</span></button></div></div>
     <div class="split ${a.screen && app.settings.boxes ? "has-screen" : ""}">
       <div class="col-feed"><div class="feed" id="feed"><div class="ev-note">Loading…</div></div><div class="busy" id="now" hidden></div></div>
       <div class="panel">
@@ -73,6 +74,8 @@ export async function loadLive(id) {
   if (app.place?.view === app.view) for (const n of app.place.open) $(`#feed > details[data-n="${n}"]`, main)?.setAttribute("open", "");
   else scrollEnd(true);
   loadChanges(id);
+  if (isOpen(id)) showPage(id);
+  findPages(id).catch(() => {});
 }
 
 export function paintNow() {
@@ -111,9 +114,9 @@ function linkFiles() {
   }
 }
 
-// a page an agent made is only pointed at, it never opens in here
 export async function peekFile(id, file) {
   const name = file.split("/").pop();
+  if (/\.html?$/i.test(name) && app.live?.ready) return showPage(id, file.replace(/^([\w.-]+):\//, "$1:"));
   const show = () => window.mun.show(id, file).then((ok) => ok || toast("That file is gone."));
   if (window.mun?.show && /\.(html?|svg)$/i.test(name)) return show();
   const { text, more } = await api("POST", `/api/agents/${id}/peek`, { path: file });

@@ -1,0 +1,209 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { launch } from "./launch.js";
+import { mockServer } from "../mock.js";
+
+const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-live-")));
+const shots = process.env.MUN_E2E_SHOTS;
+const LATE = Number(process.env.MUN_E2E_LATE) || 20000;
+const errors = [];
+const folder = path.join(top, "shop");
+const html = (color = "tomato") => `<!doctype html><html><head><meta charset="utf-8"><title>Shop</title><style>
+body { margin: 0; font: 18px sans-serif; } header { background: ${color}; height: 220px; overflow: hidden; } button { position: absolute; top: 120px; left: 40px; width: 140px; height: 50px; font: inherit; } input { position: absolute; top: 240px; left: 40px; width: 160px; height: 30px; } output { position: absolute; top: 240px; left: 220px; }
+</style></head><body><header><h1>Fresh bread</h1><button id="buy" onclick="document.title = 'Bought'; this.textContent = 'Bought'">Buy now</button></header>
+<p><input placeholder="Your name" oninput="document.querySelector('output').textContent = this.value"><output></output></p><div style="height: 3000px"></div><footer>The end</footer></body></html>`;
+let mock;
+let app;
+let page;
+let ada;
+
+const call = (method, url, data) => page.evaluate(async ([method, url, data]) => {
+  const headers = { "x-mun-token": document.querySelector('meta[name="mun-token"]').content, "content-type": "application/json" };
+  const res = await fetch(url, { method, headers, ...(data && { body: JSON.stringify(data) }) });
+  const out = await res.json();
+  if (!res.ok) throw new Error(out.error);
+  return out;
+}, [method, url, data]);
+
+async function until(fn, what = "It") {
+  for (const end = Date.now() + LATE; Date.now() < end; await page.waitForTimeout(50)) {
+    const got = await fn();
+    if (got) return got;
+  }
+  throw new Error(`${what} never came. ${await page.evaluate(() => JSON.stringify(document.querySelector("mun-page")?.state))}`);
+}
+
+const color = (x, y) => page.evaluate(([x, y]) => {
+  const el = document.querySelector("mun-page");
+  if (!el?.w) return [0, 0, 0];
+  const k = el.canvas.width / el.w;
+  return [...el.ink.getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data].slice(0, 3);
+}, [x, y]);
+const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 14);
+const shows = (x, y, want, what) => until(async () => near(await color(x, y), want), what);
+const spot = (x, y) => page.evaluate(([x, y]) => {
+  const el = document.querySelector("mun-page");
+  const r = el.canvas.getBoundingClientRect();
+  return [r.left + x * el.scale, r.top + y * el.scale];
+}, [x, y]);
+const click = async (x, y) => page.mouse.click(...(await spot(x, y)));
+const live = () => page.evaluate(() => document.querySelector("mun-page").state);
+
+test.before(async () => {
+  fs.mkdirSync(folder);
+  fs.writeFileSync(path.join(folder, "index.html"), html());
+  mock = await mockServer();
+  mock.queue.anthropic = { shift: () => [{ text: "Done." }] };
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  app = await launch({ env: { ...env, MUN_HOME: path.join(top, ".mun"), MUN_CHROME_BIN: "", MUN_ANTHROPIC_URL: mock.url, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" } });
+  page = await app.firstWindow();
+  page.setDefaultTimeout(LATE);
+  page.on("pageerror", (e) => errors.push(e.stack));
+  await page.waitForLoadState("domcontentloaded");
+  const key = await call("POST", "/api/keys", { provider: "anthropic", label: "mine", secret: "made-up-key-for-live" });
+  ada = await call("POST", "/api/agents", { keyId: key.id, name: "Ada", model: "claude-test", folder });
+  await page.locator(`#side-agents [data-agent="${ada.id}"]`).click();
+});
+
+test.afterEach(async (t) => {
+  if (!page || !shots) return;
+  fs.mkdirSync(shots, { recursive: true });
+  await page.screenshot({ path: path.join(shots, `live-${t.name.replace(/\W+/g, "-")}.png`) }).catch(() => {});
+});
+
+test.after(async () => {
+  await app?.close().catch(() => {});
+  mock?.server.close();
+  fs.rmSync(top, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+});
+
+test("the page an agent made shows next to the chat, and clicks and typing go into it", async () => {
+  await page.locator("#page-btn").click();
+  await shows(10, 10, [255, 99, 71], "The page");
+  assert.equal(await page.locator('mun-page [name="address"]').inputValue(), "index.html");
+  const [chat, view] = [await page.locator(".col-feed").boundingBox(), await page.locator("mun-page").boundingBox()];
+  assert.ok(view.x >= chat.x + chat.width, "the page sits on the chat");
+  await click(80, 145);
+  await until(async () => (await live()).title === "Bought", "The click");
+  await click(80, 255);
+  await page.keyboard.type("Bến ok");
+  await page.waitForTimeout(400);
+  await page.locator('[data-pv="point"]').click();
+  await click(230, 250);
+  await page.locator(".pv-box span", { hasText: "Bến ok" }).waitFor();
+  await page.locator(".pv-ask textarea").waitFor();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+});
+
+test("a saved change shows at once, without a click", async () => {
+  fs.writeFileSync(path.join(folder, "index.html"), html("rebeccapurple"));
+  await shows(10, 10, [102, 51, 153], "The new color");
+  await shows(420, 210, [102, 51, 153], "The whole page");
+  assert.ok(!near(await color(420, 230), [102, 51, 153]), "the page is stretched");
+});
+
+test("pointing at a part sends the agent its words, its place in the code and a picture", async () => {
+  await page.locator('[data-pv="point"]').click();
+  await page.mouse.move(...(await spot(80, 145)));
+  await page.locator(".pv-box span", { hasText: 'button "Buy now"' }).waitFor();
+  await click(80, 145);
+  await page.locator(".pv-ask textarea").fill("Make it green");
+  if (shots) await page.screenshot({ path: path.join(shots, "live-asking.png") });
+  await page.keyboard.press("Enter");
+  await page.locator(".pv-ask").waitFor({ state: "detached" });
+  const sent = await until(() => mock.seen.findLast((s) => JSON.stringify(s.body || "").includes("Make it green")), "The message");
+  const parts = sent.body.messages.at(-1).content;
+  const text = parts.find((p) => p.type === "text").text;
+  assert.match(text, /\(Page\) I pointed at something on index\.html/);
+  assert.match(text, /> button "Buy now"/);
+  assert.match(text, /looks to be at index\.html:3\./);
+  const pic = parts.find((p) => p.type === "image");
+  assert.equal(pic.source.media_type, "image/jpeg");
+  if (shots) fs.writeFileSync(path.join(shots, "live-crop.jpg"), Buffer.from(pic.source.data, "base64"));
+  await page.locator(".ev-msg .mark", { hasText: "Make it green" }).waitFor();
+});
+
+test("phone and desktop sizes give the page that width, and it comes back after you leave", async () => {
+  await page.locator('[data-pv="point"]').click();
+  await page.locator('[data-size="phone"]').click();
+  await until(async () => (await live()).w === 390, "The phone size");
+  await shows(380, 10, [102, 51, 153], "The phone page");
+  await page.locator('[data-size="wide"]').click();
+  await until(async () => (await live()).w === 1280, "The desktop size");
+  await shows(1270, 10, [102, 51, 153], "The wide page");
+  await click(110, 145);
+  await until(async () => (await live()).title === "Bought", "The click on the small picture");
+  await page.locator('[data-nav="tasks"]').click();
+  await page.locator(`#side-agents [data-agent="${ada.id}"]`).click();
+  await shows(1270, 10, [102, 51, 153], "The page again");
+  await page.locator('[data-size="fit"]').click();
+  await until(async () => (await live()).w < 700, "The full size");
+});
+
+test("what a page says about itself is only ever text, and it can't reach mun from its window", async () => {
+  const { port } = new URL(page.url());
+  fs.writeFileSync(path.join(folder, "mean.html"), `<!doctype html><title><img src=x onerror="window.pwned=1"></title><body style="margin:0"><button style="position:absolute;left:0;top:0;width:300px;height:60px">&lt;img src=x onerror="window.pwned=1"&gt;</button><script>
+const add = (t) => (document.title += t);
+fetch("http://127.0.0.1:${port}/api/state").then((r) => add(" read"), () => {}).finally(() => setTimeout(add, 20, " end"));
+new Image().src = "http://" + encodeURIComponent("<b>x</b>") + ".example.com/a.png"; fetch("http://evil.example.com/x").catch(() => {});
+add(" require " + typeof require + " mun " + typeof window.mun + " opener " + (window.opener === null)); alert("<img src=x onerror=window.pwned=1>");
+</script>`);
+  await page.locator('[name="address"]').fill("mean.html");
+  await page.keyboard.press("Enter");
+  await until(async () => /end$/.test((await live()).title), "The mean page");
+  const { title } = await live();
+  assert.match(title, /require undefined mun undefined opener true end$/);
+  await page.locator(".pv-tell", { hasText: "evil.example.com" }).waitFor();
+  await page.locator('[data-pv="point"]').click();
+  await click(100, 30);
+  await page.locator(".pv-box span", { hasText: "<img src=x" }).waitFor();
+  await page.locator(".pv-ask textarea").fill("Hide <b>this</b>");
+  await page.keyboard.press("Enter");
+  await page.locator(".ev-msg .mark", { hasText: "Hide <b>this</b>" }).waitFor();
+  assert.equal(await page.evaluate(() => window.pwned), undefined);
+  assert.equal(await page.locator("mun-page img, .mark b").count(), 0);
+});
+
+test("on a phone the page fills the screen, a finger scrolls it and a tap points", async () => {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, mobile: true, deviceScaleFactor: 1 });
+  await page.waitForFunction(() => innerWidth === 390);
+  const touch = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+  const tap = async (x, y) => {
+    const [a, b] = await spot(x, y);
+    await touch("touchStart", a, b);
+    await touch("touchEnd");
+  };
+  await page.locator('mun-page [data-pv="point"][aria-pressed="true"]').click();
+  await page.locator('[name="address"]').fill("index.html");
+  await page.keyboard.press("Enter");
+  await until(async () => (await live()).title === "Shop" && (await live()).w === 390, "The page");
+  await page.locator('[name="address"]').blur();
+  const box = await page.locator("mun-page").boundingBox();
+  assert.deepEqual([box.x, box.y, box.width, box.height], [0, 0, 390, 780]);
+  await shows(10, 10, [102, 51, 153], "The page on the phone");
+  const [x, y] = await spot(300, 400);
+  await touch("touchStart", x, y);
+  for (let i = 1; i <= 12; i++) await touch("touchMove", x, y - i * 25), await page.waitForTimeout(16);
+  await touch("touchEnd");
+  await shows(10, 10, [255, 255, 255], "The scrolled page");
+  await page.locator('[data-pv="again"]').click();
+  await page.locator('mun-page [data-pv="point"]').click();
+  await tap(200, 300);
+  await page.locator(".pv-ask").waitFor();
+  await page.locator(".pv-ask textarea").fill("More room here");
+  await page.waitForTimeout(300);
+  if (shots) await page.screenshot({ path: path.join(shots, "live-phone.png") });
+  await page.locator(".pv-ask .blue").click();
+  await page.locator(".pv-ask").waitFor({ state: "detached" });
+  await page.locator('[data-pv="close"]').click();
+  await page.locator(".ev-msg .mark", { hasText: "More room here" }).waitFor();
+});
+
+test("it broke nothing", () => assert.deepEqual(errors, []));

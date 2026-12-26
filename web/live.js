@@ -37,6 +37,7 @@ import { dashSoon } from "./render.js";
 import { paintPlans } from "./plans.js";
 import { notify } from "./notify.js";
 import { look, putLook } from "./kept.js";
+import { pagesSoon } from "./page.js";
 
 const LOGS = 3000;
 
@@ -54,6 +55,7 @@ function redraw() {
 }
 
 export function onEvent(p) {
+  if (app.live && app.live.id === (p.agentId || p.agent?.id) && ["files", "changes", "agent", "now"].includes(p.op)) pagesSoon(app.live.id);
   for (const h of [...plug.hears]) if (h.op === p.op || h.op === "*") try {
     h.fn(p);
   } catch {}

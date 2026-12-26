@@ -36,6 +36,7 @@ import { runPalette, closePalette, openPalette } from "./palette.js";
 import { calm } from "../side.js";
 import { refresh } from "../live.js";
 import { sample } from "../sound.js";
+import { flipPage } from "../page.js";
 
 document.addEventListener("click", async (ev) => {
   if (sheet.dataset.pal) {
@@ -218,6 +219,7 @@ document.addEventListener("click", async (ev) => {
     }
     else if (act === "sound") await sample();
     else if (act === "edit-file") await api("POST", `/api/agents/${app.live.id}/open`, { path: el.dataset.edit });
+    else if (act === "page") flipPage(id);
     else if (act === "peek-file") await peekFile(app.live.id, el.dataset.path);
     else if (act === "idea") {
       const box = $(".composer textarea", main);
