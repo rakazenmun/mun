@@ -166,7 +166,8 @@ test("an Excel sheet keeps empty cells and empty texts in place", async () => {
   assert.deepEqual(lines, ["Sheet 1", "Name\t\tPhone ✆", "", `1${"\t".repeat(27)}28`]);
 });
 
-test("limits are waited out for as long as the company says", () => {
+test("limits are waited out for as long as the company says", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const wait = (message) => Math.round((explain(Object.assign(new Error(message), { status: 429 }), { provider: "openai" }, "m").until - Date.now()) / 1000);
   assert.equal(wait("Rate limit reached. Please try again in 1h6m2s."), 3962);
   assert.equal(wait("Please try again in 6m0s."), 360);
