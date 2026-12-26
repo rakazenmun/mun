@@ -90,3 +90,15 @@ test("a command on Windows knows where programs are and gets its own settings fo
   assert.ok(out.includes(process.env.ProgramFiles), out);
   assert.ok(!out.includes(process.env.APPDATA), out);
 });
+
+test("a PowerShell command on Windows uses the list of commands the computer already has", { skip: process.platform !== "win32" }, async () => {
+  const mine = `${process.env.LOCALAPPDATA}\\Microsoft\\Windows\\PowerShell\\ModuleAnalysisCache`;
+  const was = process.env.PSModuleAnalysisCachePath;
+  const seen = () => run(agent("shell"), "echo %PSModuleAnalysisCachePath%");
+  delete process.env.PSModuleAnalysisCachePath;
+  assert.ok((await seen()).includes(mine));
+  process.env.PSModuleAnalysisCachePath = "C:\\lists\\one";
+  assert.ok((await seen()).includes("C:\\lists\\one"));
+  if (was === undefined) delete process.env.PSModuleAnalysisCachePath;
+  else process.env.PSModuleAnalysisCachePath = was;
+});

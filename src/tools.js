@@ -650,9 +650,10 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w =
   return new Promise((done) => {
     const user = full === "user";
     let env = { ...(by && !user && { ...caches(cacheOf(by), cwd), ...rust() }), PATH: paths.get(by) || process.env.PATH, HOME: cwd, LANG: process.env.LANG || "en_US.UTF-8", TERM: "dumb" };
-    // windows powershell takes about 20s to start without psmodulepath
+    // windows powershell takes about 20s to start without psmodulepath and its list of commands
     if (process.platform === "win32") {
       for (const k of folders) env[k] = process.env[k];
+      env.PSModuleAnalysisCachePath = process.env.PSModuleAnalysisCachePath || `${process.env.LOCALAPPDATA}\\Microsoft\\Windows\\PowerShell\\ModuleAnalysisCache`;
       if (by) env.APPDATA = path.join(cacheOf(by), "roaming");
     }
     // husky would switch on hooks in the config your own copy shares
