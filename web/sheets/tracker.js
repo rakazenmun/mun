@@ -20,7 +20,7 @@ const cloud = {
     <div class="hint">Make one in ${out("https://id.atlassian.com/manage-profile/security/api-tokens", "your Atlassian account")}. If it asks for scopes, pick read:jira-work. ${kept}</div>`,
   plane: () => `${secret("Token", `required placeholder="plane_api_…"`)}<div class="hint">${how.plane} ${kept}</div>`,
   youtrack: () => `${secret("Token", "required")}<div class="hint">In YouTrack, open your profile, then Account Security. Pick the YouTrack scope. ${kept}</div>`,
-  azure: () => `${secret("Token", "required")}<div class="hint">In Azure DevOps, open User settings, then Personal access tokens. It only needs to read work items. ${kept}</div>`,
+  azure: () => `${secret("Token", "required")}<div class="hint">In Azure DevOps, open User settings, then Personal access tokens. Pick your organization, not all of them, because Microsoft turns those tokens off on January 27, 2027. It only needs to read work items. ${kept}</div>`,
 };
 
 const own = ({ kind, name, open, either }) => `${either ? `<label>App</label><select name="app"><option value="jira">Jira</option><option value="plane">Plane</option></select>` : ""}

@@ -32,7 +32,7 @@ export async function load({ base, token }, key) {
   const get = reach(cloud ? api() : root, { headers: { "x-api-key": token }, own: !cloud });
   const read = async (path) => {
     const got = await trackers.ask(get, `/api/v1/workspaces/${encodeURIComponent(team)}/${path}`);
-    if (got.status === 401) throw no(401, "Plane turned down this token. It may have expired.");
+    if (got.status === 401 || /token is not valid/i.test(got.out?.detail)) throw no(401, "Plane turned down this token. It may have expired.");
     if (got.status === 403 || got.status === 404) throw no(404, `This token can't see ${key}. Check the link, or use one that can.`);
     if (got.status === 429) throw no(429, "Plane's rate limit was hit. Try again in a few minutes.");
     if (!(got.status < 300)) throw got;
