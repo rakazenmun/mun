@@ -1,5 +1,5 @@
 import { askLine } from "../asks.js";
-import { projectName, here, app, agentById, api } from "../state.js";
+import { projectName, here, app, agentById, api, reposOf } from "../state.js";
 import { esc, aria, plain, doing, total, kilo, gbs, spentLine, statusPill, dotOf, $ } from "../text.js";
 import { main } from "../draw.js";
 import { shown, screenState, paintScreen } from "../screen.js";
@@ -8,6 +8,7 @@ import { raceWaits } from "./race.js";
 import { mergesHere, waits } from "./merge.js";
 import { limitsHtml } from "../plans.js";
 import { paintAway, read, told } from "../away.js";
+import { asksYou } from "../catchup.js";
 
 export function dashPage() {
   return `<div class="page">
@@ -23,12 +24,30 @@ export function dashPage() {
   </div>`;
 }
 
+// a report you read is done with, a question still waits for you
+const reads = JSON.parse(localStorage.getItem("mun-read") || "{}");
+
+export function reading() {
+  const id = app.view === "chat" ? `chat ${app.project}` : /^agent\/\w+$/.test(app.view || "") && app.view.split("/")[1];
+  if (!id) return;
+  reads[id] = Date.now();
+  localStorage.setItem("mun-read", JSON.stringify(reads));
+}
+
+function settled(m) {
+  if (m.from === "mun") return false;
+  const a = here("agents").find((x) => x.name === m.from);
+  if (!a) return true;
+  if (reposOf(a).some((r) => r.git?.last?.at > m.at)) return true;
+  return !asksYou(m.text) && Math.max(reads[a.id] || 0, reads[`chat ${app.project}`] || 0) > m.at;
+}
+
 export function unanswered() {
   const told = new Set();
   const out = [];
   for (const m of here("chat").reverse()) {
     if (m.from === "user") told.add(m.to);
-    else if (m.to === "user" && !m.quiet && !(m.from === "mun" ? told.size : told.has(m.from)) && !told.has("everyone") && !read(m)) out.push(m);
+    else if (m.to === "user" && !m.quiet && !(m.from === "mun" ? told.size : told.has(m.from)) && !told.has("everyone") && !read(m) && !settled(m)) out.push(m);
   }
   return out.reverse();
 }
@@ -64,12 +83,14 @@ const ramOf = (a) => app.box.boxes?.find((x) => x.name.startsWith(`mun-${a.id}-`
 function dashStats() {
   const list = here("agents");
   const b = app.box;
-  const tokens = list.reduce((n, a) => n + (a.spent ? a.spent.input + a.spent.output : 0), 0);
+  const { past } = app.projects.find((p) => p.id === app.project) || {};
+  const all = past ? [...list, { spent: past }] : list;
+  const tokens = all.reduce((n, a) => n + (a.spent ? (a.spent.input || 0) + (a.spent.output || 0) : 0), 0);
   const tile = (n, label) => `<div class="stat"><b>${n}</b><span>${label}</span></div>`;
   return [
     tile(`${list.filter((a) => ["working", "testing", "checking"].includes(doing(a))).length} of ${list.length}`, "Agents working"),
     tile(list.filter((a) => ["idle", "paused"].includes(doing(a)) || a.paused).length, "Idle or paused"),
-    tile(total(list), `Spent · ${kilo(tokens)} tokens`),
+    tile(total(all), `Spent · ${kilo(tokens)} tokens`),
     app.settings.boxes ? tile(gbs(b.used || 0), `RAM in ${b.boxes?.length || 0} box${b.boxes?.length === 1 ? "" : "es"}${b.vm ? ` · Linux VM ${gbs(b.vm)}` : ""}`) : tile("Off", "Boxes"),
   ].join("");
 }
