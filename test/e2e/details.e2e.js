@@ -73,7 +73,7 @@ test("a message that couldn't be sent goes back in the box", async () => {
   assert.equal(await box.inputValue(), "a long message I don't want to type again");
   await page.unroute("**/api/chat");
   await box.press("Enter");
-  assert.equal(await box.inputValue(), "");
+  await page.waitForFunction((el) => !el.value, await box.elementHandle());
 });
 
 test("a slow upload that fails leaves the files on the next page alone", async () => {
