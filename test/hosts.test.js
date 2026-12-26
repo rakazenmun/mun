@@ -365,7 +365,7 @@ test("gitlab: jobs, other checks and threads show where the merge request stands
   m.pipe = {};
   gl.jobs = [{ id: 31, name: "unit", status: "failed", allow_failure: false }, { id: 32, name: "lint", status: "success" }, { id: 33, name: "flaky", status: "failed", allow_failure: true }, { id: 34, name: "deploy", status: "manual" }, { id: 35, name: "slow", status: "running" }];
   gl.bridges = [{ id: 36, name: "child", status: "success" }];
-  gl.states = [{ id: 31, name: "unit", status: "failed", target_url: `${gl.url}/${r.name}/-/jobs/31` }, { id: 37, name: "jenkins", status: "canceled", target_url: "https://ci.test/1", description: "Stopped" }];
+  gl.states = [{ id: 31, name: "unit", status: "failed", target_url: null, description: null, pipeline_id: 2 }, { id: 37, name: "jenkins", status: "canceled", target_url: "https://ci.test/1", description: "Stopped" }];
   gl.logs = { 31: "2026-12-26T01:00:00.123456Z 00O \x1b[0KRunning with gitlab-runner 18.0\n2026-12-26T01:00:00.223456Z 00O section_start:1:prepare_script\r\x1b[0KPreparing\n2026-12-26T01:00:01.123456Z 00O section_start:2:step_script\r\x1b[0K\x1b[0K\x1b[36;1mExecuting \"step_script\"\x1b[0;m\n2026-12-26T01:00:01.223456Z 01O \x1b[32;1m$ npm test\x1b[0;m\n2026-12-26T01:00:02.123456Z 01E+expected 2, got two\n2026-12-26T01:00:03.123456Z 00O section_end:3:step_script\r\x1b[0Ksection_start:3:cleanup_file_variables\r\x1b[0KCleaning up\n2026-12-26T01:00:03.223456Z 00O \x1b[31;1mERROR: Job failed: exit code 1\n" };
   await a.check();
   const { now, site } = await a.git();

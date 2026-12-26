@@ -15,7 +15,7 @@ export const link = ({ url }, name, number) => `${url}/${name}/-/merge_requests/
 export const issueLink = ({ url }, name, number) => `${url}/${name}/-/issues/${Number(number)}`;
 
 const flat = (x) => (x && typeof x === "object" ? Object.entries(x).map(([k, v]) => (Array.isArray(x) || k === "base" ? flat(v) : `${k} ${flat(v)}`)).join(". ") : String(x ?? ""));
-export const said = (out) => flat(out.message ?? out.error_description ?? out.error ?? "").replace(/^\d{3} /, "");
+export const said = (out) => (out.error === "insufficient_scope" ? "scope" : flat(out.message ?? out.error_description ?? out.error ?? "").replace(/^\d{3} /, ""));
 const id = (name) => encodeURIComponent(name);
 
 export const user = async (s) => (await s.get("/user")).username;
@@ -36,8 +36,13 @@ export async function openFor(s, to, own, branch, base) {
   return m && { number: Number(m.iid), title: m.title, base: m.target_branch };
 }
 
-export async function create(s, { to, own, branch, base, title, body }) {
-  const m = await s.get(`/projects/${own.id}/merge_requests`, { data: { source_branch: branch, target_branch: base, target_project_id: to.id, title, description: body } });
+export async function create(s, { to, own, branch, base, title, body }, tries = 5) {
+  const data = { source_branch: branch, target_branch: base, target_project_id: to.id, title, description: body };
+  const m = await s.get(`/projects/${own.id}/merge_requests`, { data }).catch(async (err) => {
+    if (!tries || !/source_branch does not exist/.test(err.message)) throw err;
+    await new Promise((done) => setTimeout(done, 1000));
+    return { iid: await create(s, { to, own, branch, base, title, body }, tries - 1) };
+  });
   return Number(m.iid);
 }
 
@@ -69,13 +74,18 @@ async function checksOf(s, p) {
     now && s.get(`${from}/pipelines/${now.id}/bridges?per_page=100`).catch(shut),
     s.get(`${from}/repository/commits/${p.sha}/statuses?per_page=100`).catch(shut),
   ]);
+  const mine = [...(jobs || []), ...(others || [])];
+  const twice = (x) => mine.some((j) => j.id === x.id || (!x.target_url && j.name === x.name));
   const list = [
     ...(jobs || []).map((j) => ({ id: `c${j.id}`, name: j.name, kind: kindOf(j), log: `${from}/jobs/${j.id}/trace` })),
     ...(others || []).map((j) => ({ id: `c${j.id}`, name: j.name, kind: kindOf(j), text: j.failure_reason || "" })),
-    ...(all || []).filter((x) => !/\/-\/jobs\/\d+$/.test(x.target_url || "")).map((x) => ({ id: `s${x.id}`, name: x.name, kind: kindOf(x), text: x.description || "" })),
+    ...(all || []).filter((x) => !twice(x)).map((x) => ({ id: `s${x.id}`, name: x.name, kind: kindOf(x), text: x.description || "" })),
   ];
   // a broken .gitlab-ci.yml fails before there is a job
-  if (now?.status === "failed" && jobs && !list.some((c) => c.kind === "bad")) list.push({ id: `p${now.id}`, name: "Pipeline", kind: "bad", text: now.yaml_errors || "It failed before a job started." });
+  if (now?.status === "failed" && jobs && !list.some((c) => c.kind === "bad")) {
+    const lint = now.yaml_errors ? null : await s.get(`${from}/ci/lint?content_ref=${p.sha}`).catch(shut);
+    list.push({ id: `p${now.id}`, name: "Pipeline", kind: "bad", text: now.yaml_errors || (lint?.errors || []).join("\n") || "It failed before a job started." });
+  }
   return { list, blind: (!!now && !jobs) || (!all && !now) };
 }
 
@@ -149,7 +159,7 @@ export const issues = async (s, name) => (await s.get(`/projects/${id(name)}/iss
 // GitLab sends the secret as it is, with no signature
 export const proof = (headers, secret) => [String(headers["x-gitlab-token"] || ""), secret];
 export function heard(headers, p) {
-  if (p.object_kind === "push") return { push: { branch: String(p.ref || "").replace("refs/heads/", ""), commits: (p.commits || []).map(commit), from: /^0+$/.test(p.before || "0") ? "" : p.before, to: String(p.after || "") } };
+  if (p.object_kind === "push") return { push: { branch: String(p.ref || "").replace("refs/heads/", ""), commits: (p.commits || []).map(commit), total: p.total_commits_count, from: /^0+$/.test(p.before || "0") ? "" : p.before, to: String(p.after || "") } };
   const i = p.object_attributes;
   return p.object_kind === "issue" && i?.action === "open" ? { issue: { number: Number(i.iid), title: i.title, body: i.description, user: p.user?.username || "someone" } } : {};
 }
