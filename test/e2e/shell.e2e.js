@@ -317,7 +317,13 @@ test("a link says where it goes before it opens", async () => {
 });
 
 test("code in mun's page, like a plugin's, can't type, read or open one behind your back", async () => {
-  const before = await screen();
+  let before;
+  await until(async () => {
+    const was = before;
+    before = await screen();
+    await page.waitForTimeout(400);
+    return was === before;
+  }, "A still screen");
   const got = await page.evaluate(async (id) => {
     const out = {};
     const go = async (name, fn) => (out[name] = await fn().catch((err) => `no: ${err.name}`));
