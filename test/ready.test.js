@@ -293,7 +293,7 @@ test("every repo of an agent gets its own name, files and setup", async () => {
   assert.deepEqual([a.git.branch, a.more[0].git.branch], ["ben/both", "ben/both"]);
   const p = await settled(a.id);
   assert.deepEqual(p.agent.ready.map((x) => [x.folder, x.state]), [[a.folder, "ok"], [a.more[0].folder, "ok"]]);
-  for (const f of [a.folder, a.more[0].folder]) assert.equal(fs.realpathSync(fs.readFileSync(path.join(f, "ran"), "utf8")), f);
+  for (const f of [a.folder, a.more[0].folder]) assert.equal(fs.realpathSync.native(fs.readFileSync(path.join(f, "ran"), "utf8")), fs.realpathSync.native(f));
   const seen = await job(a, [[{ tool: "read_file", input: { path: `${a.more[0].name}:.env` } }], [{ tool: "write_file", input: { path: `${a.more[0].name}:b.txt`, content: "x" } }]]);
   assert.equal(seen.includes("k3Jd8sLq0PzX7vBn"), false);
   assert.equal(sh(two, "diff", "--name-only", "main...ben/both"), "b.txt");
