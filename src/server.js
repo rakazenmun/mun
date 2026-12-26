@@ -59,7 +59,7 @@ import { pull } from "./pull.js";
 import { bus, clean, send, tellProjects } from "./bus.js";
 import { explain, disk } from "./errors.js";
 import * as chatgpt from "./chatgpt.js";
-import { trees, sweep } from "./tools.js";
+import { trees, sweep, glance } from "./tools.js";
 import { roots } from "./roots.js";
 import { provider, providers, extraNames, chats, best } from "./providers/index.js";
 import { picks, setCap } from "./providers/ollama.js";
@@ -551,6 +551,11 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       const r = agents.get(id);
       if (!r) throw new Error("No such agent.");
       return { files: trees(r.data), rules: store.rulesFor(id) };
+    }],
+    ["POST", /^\/api\/agents\/(\w+)\/peek$/, (b, id) => {
+      const r = agents.get(id);
+      if (!r) throw new Error("No such agent.");
+      return glance(r.data, String(b.path || ""));
     }],
     ["GET", /^\/api\/agents\/(\w+)\/calls$/, (b, id) => {
       if (!agents.get(id)) throw new Error("No such agent.");

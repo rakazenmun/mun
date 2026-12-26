@@ -2,7 +2,8 @@ import { odd } from "../asks.js";
 import { goalButton, goalBox, goalLine } from "../goal.js";
 import { agentById, names, app, goalOf, short, api, reposOf, editor } from "../state.js";
 import { esc, pill, doing, controls, aria, thinks, span, $, md } from "../text.js";
-import { scrollEnd, main, rerender, atEnd, drawSoon } from "../draw.js";
+import { scrollEnd, main, rerender, atEnd, drawSoon, toast } from "../draw.js";
+import { openSheet } from "../sheet.js";
 import { screenCtl, shown, screenState, screenNote } from "../screen.js";
 import { clip } from "../composer.js";
 import { saidHtml, rulesHtml, showGuide, showSkills } from "./rules.js";
@@ -91,9 +92,18 @@ function filesHtml(files, fresh = new Set()) {
     const depth = f.replace(/\/$/, "").split("/").length - 1;
     const name = f.replace(/:?\/$/, "").split("/").pop() + (f.endsWith("/") && !f.endsWith(":/") ? "/" : "");
     const file = !f.endsWith("/") && !/^\([\d,]+ more\)$/.test(name);
-    const show = window.mun?.show && file;
-    return `<div style="padding-left:${depth * 14}px" class="${fresh.has(f) ? "fresh" : ""}">${show ? `<button class="file" data-act="show" data-path="${esc(f)}" title="Show ${esc(name)} in its folder">${odd(name)}</button>` : `<span>${odd(name)}</span>`}${file && editor() ? `<button class="link" data-act="edit-file" data-edit="${esc(f)}" ${aria(`Open ${name} in ${editor()}`)}>Open</button>` : ""}</div>`;
+    return `<div style="padding-left:${depth * 14}px" class="${fresh.has(f) ? "fresh" : ""}">${file ? `<button class="file" data-act="peek-file" data-path="${esc(f)}" title="Open ${esc(name)}">${odd(name)}</button>` : `<span>${odd(name)}</span>`}${file && editor() ? `<button class="link" data-act="edit-file" data-edit="${esc(f)}" ${aria(`Open ${name} in ${editor()}`)}>Open</button>` : ""}</div>`;
   }).join("");
+}
+
+// a page an agent made is only pointed at, it never opens in here
+export async function peekFile(id, file) {
+  const name = file.split("/").pop();
+  const show = () => window.mun.show(id, file).then((ok) => ok || toast("That file is gone."));
+  if (window.mun?.show && /\.(html?|svg)$/i.test(name)) return show();
+  const { text, more } = await api("POST", `/api/agents/${id}/peek`, { path: file });
+  if (text === null) return window.mun?.show ? show() : toast(`${name} isn't text, so mun can't show it.`);
+  openSheet(`<h2>${odd(name)}</h2><p class="mono">${odd(short(agentById(id).folder))}/${odd(file)}</p><pre class="peek whole" tabindex="0">${text ? odd(text) : `<span class="muted">Empty</span>`}</pre>${more ? `<div class="hint">This is the start of it. The file is longer.</div>` : ""}<div class="actions">${window.mun?.show ? `<button class="btn" data-act="show" data-path="${esc(file)}">Show in Folder</button>` : ""}<button class="btn blue" data-act="close">Done</button></div>`);
 }
 
 export async function refreshFiles(id) {

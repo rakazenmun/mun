@@ -16,7 +16,7 @@ import { spotOf, loadGit, siteOf, prSheet, fileRow, checkPr, prSign, fixSheet, c
 import { callsSheet } from "../sheets/spend.js";
 import { showOlder } from "../pages/chat.js";
 import { clearOld, dropOld, goSheet, moreOld, morePicks, oldPart, oldSheet } from "../pages/old.js";
-import { untilRow } from "../pages/agent.js";
+import { untilRow, peekFile } from "../pages/agent.js";
 import { stopPlay, showStep, sayStep } from "../pages/replay.js";
 import { shareSheet, gifSheet } from "../sheets/share.js";
 import { raceOn, laneFiles } from "../pages/race.js";
@@ -212,6 +212,7 @@ document.addEventListener("click", async (ev) => {
     }
     else if (act === "sound") await sample();
     else if (act === "edit-file") await api("POST", `/api/agents/${app.live.id}/open`, { path: el.dataset.edit });
+    else if (act === "peek-file") await peekFile(app.live.id, el.dataset.path);
     else if (act === "idea") {
       const box = $(".composer textarea", main);
       box.value = el.textContent;

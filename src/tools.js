@@ -473,6 +473,17 @@ export function tree(folder) {
 
 export const trees = (a) => (roots(a).length < 2 ? tree(a.folder) : roots(a).flatMap((r) => [`${r.name}:/`, ...tree(r.folder).map((f) => `${r.name}:/${f}`)]));
 
+// the first part of a file for the person to read, null when it isn't text
+export function glance(a, p, most = 200000) {
+  const at = roots(a).find((r) => r.name && p.startsWith(`${r.name}:/`)) || roots(a)[0];
+  const spot = resolve(at.folder, at.name ? p.slice(at.name.length + 2) : p);
+  if (!spot.inside) throw new Error("That file is outside the folder.");
+  const size = fs.lstatSync(spot.full, { throwIfNoEntry: false })?.size;
+  if (size === undefined) throw new Error("That file is gone.");
+  const { text } = open(grab(spot, most));
+  return { text: text.includes("\0") ? null : text, more: size > most };
+}
+
 // a fix to one line read a 50,000 character file whole and it rode along on every later call
 const WHOLE = 24000;
 const START = 10000;
