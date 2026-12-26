@@ -138,7 +138,7 @@ test("Use a Free Model downloads it and does the same message", async () => {
   await sheet().locator("button.blue").click();
   await page.locator("#getting .demo-wait", { hasText: "Jo starts when it's done." }).waitFor();
   assert.match(await page.locator(".head .sub").innerText(), /granite4:3b/);
-  assert.equal((await page.locator("#getting .meter").boundingBox()).height, 6);
+  assert.equal(await page.locator("#getting .meter").evaluate((x) => x.getBoundingClientRect().height), 6);
   await snap("7-getting");
   await audit("getting a model");
   while (!mock.queue.release) await page.waitForTimeout(50);
