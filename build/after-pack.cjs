@@ -14,7 +14,7 @@ here="$(dirname "$(readlink -f "$0")")"
 first="$1"
 if [ "$1" = --no-sandbox ]; then first="$2"; fi
 case "$first" in
-  run|models|undo|web|help|version|--help|--version|-h|-v)
+  run|models|undo|web|connect|serve|link|stop|reach|help|version|--help|--version|-h|-v)
     if [ "$1" = --no-sandbox ]; then shift; fi
     ELECTRON_RUN_AS_NODE=1 exec "$here/${name}.bin" "$here/resources/app.asar/bin/mun.js" "$@" ;;
 esac

@@ -1,8 +1,10 @@
 import { holder, lines, oops, tell } from "../log.js";
 import { machine, recent } from "../machine.js";
+import { wait } from "./door.js";
+import { keep } from "./install.js";
 import { open } from "../open.js";
 
-export async function web(version) {
+export async function web(version, { stay = false, at = null } = {}) {
   const port = Number(process.env.PORT || 4747);
 
   const broken = (err) => {
@@ -21,19 +23,27 @@ export async function web(version) {
     oops("Unhandled", err);
   });
 
+  while (stay && holder()?.term) await wait(1000);
   const other = holder();
+  if (other && stay) {
+    console.log("mun is already running here. To end it: mun stop");
+    process.exit(0);
+  }
   if (other) {
-    console.error(other.term ? "A mun job is running in a terminal. Open mun again when it's done." : "mun is already open. Close it first.");
+    console.error(other.term ? "A mun job is running in a terminal. Open mun again when it's done." : "mun is already open. Close it first, or type mun link for a link to it.");
     process.exit(1);
   }
 
   const { home } = await import("../store.js").catch(broken);
   const { start } = await import("../server.js").catch(broken);
-  const server = await Promise.resolve({ port }).then(start).catch((err) => {
+  const server = await Promise.resolve({ port, at }).then(start).catch((err) => {
     if (err.code !== "EADDRINUSE") return broken(err);
+    if (stay && !at && !process.env.PORT) return start({ port: 0 });
     console.error(`Port ${port} is taken, so mun may already be running. Close it, or set PORT to another number, like ${port + 1}.`);
     process.exit(1);
   });
+  keep();
+  if (stay) return server;
   const url = `http://localhost:${server.address().port}/?k=${server.token}`;
   console.log(`mun is running at ${url}`);
   console.log(`data lives in ${home}`);

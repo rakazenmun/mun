@@ -78,3 +78,19 @@ export function remove(o) {
   }
   return view(o);
 }
+
+// own launcher
+export const own = (o) => path.join(process.env.MUN_HOME || path.join(os.homedir(), ".mun"), setup(o).system === "win32" ? "mun.cmd" : "mun");
+
+export function keep(o) {
+  const at = setup(o);
+  const to = launcher(at);
+  const app = process.versions.electron ? "ELECTRON_RUN_AS_NODE=1" : "";
+  const bin = path.join(at.root, "bin", "mun.js");
+  const quote = (s) => `'${s.replaceAll("'", "'\\''")}'`;
+  const code = at.system === "win32" ? `@echo off\r\n${app && `set ${app}\r\n`}"${process.execPath}" "${bin}" %*\r\n` : `#!/bin/sh\n${app && `${app} `}exec ${quote(process.execPath)} ${quote(bin)} "$@"\n`;
+  try {
+    fs.writeFileSync(own(at), to ? text(to, at.system) : code, { mode: 0o755 });
+    fs.chmodSync(own(at), 0o755);
+  } catch {}
+}

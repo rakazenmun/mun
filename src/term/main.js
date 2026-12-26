@@ -1,6 +1,10 @@
 import { closed } from "../log.js";
 import { read } from "./args.js";
+import { boot } from "./boot.js";
+import { connect } from "./connect.js";
+import { reach } from "./reach.js";
 import { models, run, undo } from "./run.js";
+import { serve, show, stop } from "./stay.js";
 import { json, safe } from "./text.js";
 
 const help = `Give an agent a job in the folder you're in:
@@ -40,7 +44,19 @@ Other commands:
 
   mun           open mun in the browser
   mun models    list the models you can use
-  mun undo      put back the files the last job here changed`;
+  mun undo      put back the files the last job here changed
+
+mun on another computer:
+
+  mun connect me@homepc    use the mun on that computer from here, over SSH.
+                           It starts mun there if it isn't running.
+                           SSH's own options go after --, like -- -p 2222
+  mun serve                run mun here with no window
+      --boot on            start it with this computer from now on, or off
+      --at https://name    also answer at this address, behind Tailscale
+                           Serve or your own https server
+  mun link                 a new link to sign in a browser
+  mun stop                 end the mun that runs here`;
 
 export async function main(argv, version) {
   try {
@@ -50,6 +66,11 @@ export async function main(argv, version) {
     if (command === "run") return await run(words, opts, version);
     if (command === "models") return await models(version);
     if (command === "undo") return await undo(version);
+    if (command === "connect") return await connect(words, version);
+    if (command === "serve") return await (opts.boot ? boot(opts.boot, opts) : serve(version, opts));
+    if (command === "link") return await show();
+    if (command === "stop") return await stop(opts);
+    if (command === "reach") return await reach(words, version);
     throw Object.assign(new Error(`mun has no command called ${command}. To give an agent a job, use mun run "${argv.join(" ")}".`), { usage: true });
   } catch (err) {
     console.error(safe(err.message));
