@@ -97,3 +97,13 @@ test("a new message lands at the end, and leaving the page goes back to 300", as
   assert.equal(await rows().count(), 300);
   assert.deepEqual(errors, []);
 });
+
+test("odd text in a message shows and the window keeps going", async () => {
+  mock.queue.anthropic.push([{ tool: "send_message", input: { to: "user", text: `${">".repeat(30000)} deep` } }], [{ tool: "send_message", input: { to: "user", text: "# Title\r\nWindows lines.\r\n" } }]);
+  await api("POST", "/api/chat", { to: "Ada", text: "odd one" });
+  await page.locator("#room > .msg", { hasText: "deep" }).waitFor();
+  await api("POST", "/api/chat", { to: "Ada", text: "next one" });
+  await page.locator("#room > .msg h3", { hasText: "Title" }).waitFor();
+  await page.locator("#room > .msg p", { hasText: "Windows lines." }).waitFor();
+  assert.deepEqual(errors, []);
+});

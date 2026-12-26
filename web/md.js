@@ -50,7 +50,7 @@ function inline(s, names) {
   const hold = (html) => `\u0000${keep.push(html) - 1}\u0000`;
   const put = (html) => html.replace(/\u0000(\d+)\u0000/g, (_, i) => keep[i]);
   s = s.replace(/`([^`]+)`/g, (_, c) => hold(`<code>${esc(c)}</code>`));
-  s = s.replace(/\[([^[\]]+)\]\((https?:\/\/[^\s)\0]+)\)/g, (_, t, url) => hold(`<a href="${esc(url)}" target="_blank" rel="noopener">${put(esc(t))}</a>`));
+  s = s.replace(/\[([^[\]]+)\]\((https?:\/\/[^\s)\0]{1,2000})\)/g, (_, t, url) => hold(`<a href="${esc(url)}" target="_blank" rel="noopener">${put(esc(t))}</a>`));
   s = s.replace(/https?:\/\/[^\s<)\0]+[^\s<).,;:!?'"\0]/g, (url) => hold(`<a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>`));
   s = s.replace(file, (_, pre, path) => pre + hold(`<code>${esc(path)}</code>`));
   s = esc(s);
@@ -58,7 +58,7 @@ function inline(s, names) {
     s = s.replace(whole(names, "g"), (n, _, at, all) => (called(n, all.slice(0, at), all.slice(at + n.length)) ? `<span class="chip ${shade(n)}">${n}</span>` : n));
   }
   s = s.replace(/\*\*(.+?)\*\*|__(.+?)__/g, (_, a, b) => `<b>${a ?? b}</b>`);
-  s = s.replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?!\w)|(^|\W)_(?!\s)(.+?)_(?!\w)/g, (m, p1, a, p2, b) => `${p1 ?? p2}<i>${a ?? b}</i>`);
+  if (s.length < 5000) s = s.replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?!\w)|(^|\W)_(?!\s)(.+?)_(?!\w)/g, (m, p1, a, p2, b) => `${p1 ?? p2}<i>${a ?? b}</i>`);
   s = s.replace(/~~(.+?)~~/g, "<s>$1</s>");
   return put(s);
 }
@@ -99,7 +99,7 @@ function table(lines, names) {
   return `<div class="table"><table><thead><tr>${head.map((c, i) => td("th", c, i)).join("")}</tr></thead><tbody>${body.map((r) => `<tr>${head.map((_, i) => td("td", r[i] ?? "", i)).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
 
-function blocks(text, names) {
+function blocks(text, names, deep = 0) {
   const out = [];
   const lines = text.split("\n");
   let i = 0;
@@ -113,8 +113,8 @@ function blocks(text, names) {
     if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { out.push("<hr>"); i++; continue; }
     if (line.startsWith(">")) {
       const q = [];
-      while (i < lines.length && lines[i].startsWith(">")) q.push(lines[i++].replace(/^>\s?/, ""));
-      out.push(`<blockquote>${blocks(q.join("\n"), names)}</blockquote>`);
+      while (i < lines.length && lines[i].startsWith(">")) q.push(lines[i++].replace(deep < 20 ? /^>\s?/ : /^[>\s]+/, ""));
+      out.push(`<blockquote>${blocks(q.join("\n"), names, deep + 1)}</blockquote>`);
       continue;
     }
     if (isTable(i)) {
@@ -146,7 +146,7 @@ const plain = new Set(["", "text", "txt", "plain", "output", "log", "md", "markd
 
 function paint(code, lang) {
   if (lang === "diff") return code.split("\n").map((l) => `<span class="${/^\+/.test(l) ? "t-add" : /^-/.test(l) ? "t-del" : /^@@/.test(l) ? "t-com" : ""}">${esc(l)}</span>`).join("\n");
-  if (plain.has(lang)) return esc(code);
+  if (plain.has(lang) || code.length > 50000) return esc(code);
   const note = hash.has(lang) ? "#.*" : dash.has(lang) ? "--.*" : "\\/\\/.*|\\/\\*[\\s\\S]*?\\*\\/";
   const re = new RegExp(`(${note})|("(?:\\\\.|[^"\\\\\\n])*"|'(?:\\\\.|[^'\\\\\\n])*'|\`(?:\\\\.|[^\`\\\\])*\`)|\\b(0x[\\da-f]+|\\d[\\d_]*(?:\\.\\d+)?(?:e[+-]?\\d+)?)\\b|([A-Za-z_$][\\w$]*)(\\s*\\()?`, "gi");
   let out = "";

@@ -113,3 +113,11 @@ test("an address that runs into code keeps both", () => {
   assert.equal(md("Open http://localhost:`PORT` now"), '<p>Open <a href="http://localhost" target="_blank" rel="noopener">http://localhost</a>:<code>PORT</code> now</p>');
   assert.equal(md("a \u00001\u0000 b"), "<p>a 1 b</p>");
 });
+
+test("long or deep text from anywhere doesn't hold the window up", () => {
+  const at = performance.now();
+  for (const [bit, before] of [[">", ""], ["> ", ""], ["_a ", ""], ["[a](http://x", ""], ["'\\", "```js\n"]]) md(before + bit.repeat(40000));
+  assert.ok(performance.now() - at < 4000, `${Math.round(performance.now() - at)} ms`);
+  assert.equal(md(`${">".repeat(30)} hi`).match(/<blockquote>/g).length, 21);
+  assert.match(md(`${"> ".repeat(30)}hi`), /<p>hi<\/p>/);
+});
