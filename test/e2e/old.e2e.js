@@ -4,6 +4,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { launch } from "./launch.js";
 import { claude, claudeAt, codex, codexAt, ids, put } from "../old-files.js";
 
@@ -38,6 +39,7 @@ async function audit(where, name) {
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
 }
 
+const parser = path.join(home, "parser");
 const long = Array.from({ length: 700 }, (_, i) => (i % 2 ? { it: `Answer ${i} about the parser.` } : { you: `Question ${i} about the parser.` }));
 
 test.before(async () => {
@@ -45,7 +47,7 @@ test.before(async () => {
     talk: [{ you: "The cart total ignores the count, fix it" }, { it: "I'll read the cart." }, { tool: "Read", input: { file_path: "/work/shop/cart.js" }, out: "export const total = 1;" }, { it: "The total now counts how many of each. **Done.**" }],
     more: [{ type: "ai-title", aiTitle: "Fix the cart total", sessionId: ids(1) }],
   }), Date.parse("2026-03-02T11:00:00Z"));
-  put(claudeAt(home, ids(3)), claude({ id: ids(3), cwd: "/work/parser", talk: long }), Date.parse("2026-02-01T11:00:00Z"));
+  put(claudeAt(home, ids(3)), claude({ id: ids(3), cwd: parser, talk: long }), Date.parse("2026-02-01T11:00:00Z"));
   put(codexAt(home, ids(2)), codex({ talk: [{ you: "<img src=x onerror=boom()> add a health check" }, { tool: "exec_command", input: { cmd: "curl localhost/health" }, out: "ok" }, { it: "The health check answers now." }] }), Date.parse("2026-04-05T11:00:00Z"));
   const env = { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, ".config"), MUN_HOME: path.join(home, ".mun"), MUN_TEST_MODEL: "1", MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" };
   for (const k of ["CLAUDE_CONFIG_DIR", "CODEX_HOME"]) delete env[k];
@@ -157,6 +159,20 @@ test("an agent can go on from an old chat", async () => {
   await page.click("#sheet .btn.blue");
   await page.waitForSelector("#feed .ev-msg.mine");
   assert.match(await page.innerText("#feed .ev-msg.mine"), /Add a test for it\s+old-chat-2026-03-02\.md/);
+});
+
+test("an agent on its own branch of the old chat's repo comes first", async () => {
+  fs.mkdirSync(parser);
+  for (const args of [["init", "-q", "-b", "main"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "first"]]) execFileSync("git", ["-C", parser, ...args]);
+  const zoe = await api("POST", "/api/agents", { name: "Zoe", keyId: "test", model: "mun-test", repo: parser });
+  assert.equal(path.normalize(zoe.git.repo), parser);
+  await page.evaluate(() => (location.hash = "#/old"));
+  await page.locator("#old-list .row", { hasText: "Question 0" }).click();
+  await page.waitForSelector("#old-room .msg");
+  await page.click('[data-act="old-go"]');
+  assert.match(await page.locator('#sheet [name="agentId"] option').first().innerText(), /^Zoe/);
+  assert.equal(await page.locator("#sheet .hint").count(), 0);
+  await page.click('#sheet [data-act="close"]');
 });
 
 test("deleting an old chat takes it out of the search and leaves the original", async () => {

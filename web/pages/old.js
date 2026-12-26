@@ -1,6 +1,6 @@
 import { md } from "../md.js";
 import { odd } from "../asks.js";
-import { app, api, agentById, names, short } from "../state.js";
+import { app, api, agentById, names, reposOf, short } from "../state.js";
 import { $, ago, bubble, esc, long, many } from "../text.js";
 import { main, sheet, toast } from "../draw.js";
 import { closeSheet, openSheet } from "../sheet.js";
@@ -127,9 +127,12 @@ export async function oldPart(up) {
 // go on
 export function goSheet() {
   const { chat } = app.old;
-  const all = [...app.agents].sort((a, b) => (b.folder === chat.folder) - (a.folder === chat.folder) || ((b.project || "main") === app.project) - ((a.project || "main") === app.project));
+  // git writes C:/shop where Windows says C:\shop
+  const flat = (p) => String(p || "").replaceAll("\\", "/");
+  const works = (a) => !!chat.folder && reposOf(a).some((r) => [r.folder, r.git?.repo].map(flat).includes(flat(chat.folder)));
+  const all = [...app.agents].sort((a, b) => works(b) - works(a) || ((b.project || "main") === app.project) - ((a.project || "main") === app.project));
   if (!all.length) return openSheet(`<h2>Go On With an Agent</h2><p>You have no agents yet. Add one, then come back to this chat.</p><div class="actions"><button class="btn" data-act="close">Cancel</button><button class="btn blue" data-act="add-agent">Add Agent</button></div>`);
-  const near = all[0].folder === chat.folder;
+  const near = works(all[0]);
   const where = (a) => app.projects.find((p) => p.id === (a.project || "main"))?.name || "";
   openSheet(`<h2>Go On With an Agent</h2><p>The agent gets this chat as a file in its folder, then your message. Its model can read all of it.</p>
   <form data-form="old-go"><label>Agent</label><select name="agentId">${all.map((a) => `<option value="${a.id}">${esc(a.name)}${app.projects.length > 1 ? ` · ${esc(where(a))}` : ""}</option>`).join("")}</select>
