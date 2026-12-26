@@ -263,6 +263,12 @@ test("it works until the tests pass", async () => {
   await answer("always", "has a copy ready to test");
   await it.page.locator(".ev-goal.pass", { hasText: "npm test passed on try 2 of 5." }).waitFor();
   await look("22-passed");
+  // behind a wall that yes holds for every agent in this repo, and the next tests want to be asked
+  await it.page.evaluate(async () => {
+    const headers = { "x-mun-token": document.querySelector('meta[name="mun-token"]').content };
+    const { kinds } = await (await fetch("/api/rules", { headers })).json();
+    for (const k of kinds) await fetch(`/api/kinds/${k.id}`, { method: "DELETE", headers });
+  });
 });
 
 test("line comments go out and come back answered", async () => {
