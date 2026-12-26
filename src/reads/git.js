@@ -69,10 +69,10 @@ async function repo(agent, cwd, root) {
     if (["modules", "lfs", "commondir", "objects/info/alternates", "objects/info/http-alternates"].some((f) => stat(path.join(dot, f))) || linked(dot)) return null;
     return { top, dir: dot, config: path.join(dot, "config") };
   }
-  const own = eachRepo(agent).find((a) => fs.realpathSync(a.folder) === top);
+  const own = eachRepo(agent).find((a) => fs.realpathSync.native(a.folder) === top);
   if (!own?.git) return null;
   await genuine(own);
-  const dir = fs.realpathSync(/^gitdir: (.+)$/m.exec(fs.readFileSync(dot, "utf8"))[1].trim());
+  const dir = fs.realpathSync.native(/^gitdir: (.+)$/m.exec(fs.readFileSync(dot, "utf8"))[1].trim());
   const main = path.resolve(dir, "../..");
   if (stat(path.join(main, "modules")) || stat(path.join(main, "lfs"))) return null;
   return { top, dir, config: path.join(main, "config"), own: [own.git.base, own.git.branch] };
@@ -102,7 +102,7 @@ async function settings(bin, cwd, at, base) {
     run(bin, [...flags(over(bin)), "config", "--list", "--no-includes", "--show-scope", "-z"], opts),
     run(bin, [...flags(over(bin)), "rev-parse", "--absolute-git-dir"], opts),
   ]);
-  if (!list || !dir || fs.realpathSync(dir.trim()) !== fs.realpathSync(at.dir)) return null;
+  if (!list || !dir || fs.realpathSync.native(dir.trim()) !== fs.realpathSync.native(at.dir)) return null;
   const out = over(bin);
   const parts = list.split("\0");
   for (let i = 0; i + 1 < parts.length; i += 2) {

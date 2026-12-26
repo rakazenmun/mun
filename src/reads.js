@@ -77,7 +77,7 @@ function native(file) {
   return head.toString() !== "#!";
 }
 
-const within = (dir, p) => store.under(fs.realpathSync(dir), p);
+const within = (dir, p) => store.under(fs.realpathSync.native(dir), p);
 
 // no agent can change it without your OK
 function own(file) {
@@ -91,7 +91,7 @@ function program(name, bins) {
     if (!path.isAbsolute(dir)) return null;
     const file = path.join(dir, win ? `${name}.exe` : name);
     if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) continue;
-    const real = fs.realpathSync(file);
+    const real = fs.realpathSync.native(file);
     const base = path.basename(real).toLowerCase().replace(/\.exe$/, "");
     return (base === name || kits.includes(base)) && own(real) && own(file) && native(real) ? file : null;
   }
@@ -109,13 +109,13 @@ export async function safe(agent, command, { bins = process.env.PATH, shut, stop
 
 async function look(agent, command, bins, shut, stops) {
   if (shut || command.length > 2000 || store.settings().askReads) return null;
-  const folder = fs.realpathSync(agent.folder);
-  const mine = roots(agent).map((r) => fs.realpathSync(r.folder));
-  if (mine.some((d) => store.under(d, fs.realpathSync(store.home)))) return null;
+  const folder = fs.realpathSync.native(agent.folder);
+  const mine = roots(agent).map((r) => fs.realpathSync.native(r.folder));
+  if (mine.some((d) => store.under(d, fs.realpathSync.native(store.home)))) return null;
   const all = (win ? splitWin : split)(command);
   if (!all || all.length > 8) return null;
   const dirs = bins.split(path.delimiter).filter(Boolean);
-  const base = { PATH: dirs.filter((d) => path.isAbsolute(d) && fs.existsSync(d) && own(fs.realpathSync(d))).join(path.delimiter), LANG: process.env.LANG || "en_US.UTF-8", TERM: "dumb", ...(win && { SystemRoot: process.env.SystemRoot }) };
+  const base = { PATH: dirs.filter((d) => path.isAbsolute(d) && fs.existsSync(d) && own(fs.realpathSync.native(d))).join(path.delimiter), LANG: process.env.LANG || "en_US.UTF-8", TERM: "dumb", ...(win && { SystemRoot: process.env.SystemRoot }) };
   let cwd = folder;
   const inside = (p, there) => {
     if (!p || p !== p.trim() || p.includes("\n") || climbs(p)) return false;
@@ -129,7 +129,7 @@ async function look(agent, command, bins, shut, stops) {
     const [name, ...args] = c.words;
     if (name === "cd") {
       if (args.length !== 1 || args[0][0] === "-" || c.op !== "&&" || c.quiet.length || out.some((x) => x[0] !== "cd") || !inside(args[0], true)) return null;
-      cwd = fs.realpathSync(path.resolve(cwd, args[0]));
+      cwd = fs.realpathSync.native(path.resolve(cwd, args[0]));
       if (!fs.statSync(cwd).isDirectory()) return null;
       out.push(["cd", `cd ${quote(cwd)} ${c.op}`]);
       continue;
