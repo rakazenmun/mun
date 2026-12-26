@@ -211,10 +211,13 @@ async function start(agent, to, size) {
   return p;
 }
 
+const alone = (p, work) => (p.queue = (p.queue || Promise.resolve()).then(work, work));
+
 async function resize(p, size) {
   const { w, h, dpr, touch, mobile } = size;
   if (p.set === JSON.stringify(size)) return;
   p.set = JSON.stringify(size);
+  p.turn = null;
   Object.assign(p, size);
   Object.assign(p.tab, { width: w, height: h });
   p.tab.line.size?.(w, h);
@@ -222,26 +225,38 @@ async function resize(p, size) {
   await p.tab.send("Emulation.setTouchEmulationEnabled", { enabled: touch, ...(touch && { maxTouchPoints: 5 }) });
   await p.tab.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: dpr, mobile });
   await drawn(p);
-  if (p.on) await cast(p, true, true);
+  if (p.on) still(p, 60);
   calm(p);
 }
 
 const drawn = (p) => within(500, p.tab.line.send("Runtime.evaluate", { expression: "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))", awaitPromise: true }).catch(() => {}));
 
-async function cast(p, on, again) {
-  if (p.on === on && !again) return;
+async function cast(p, on) {
+  if (p.on === on) return;
   p.on = on;
-  if (again || !on) await p.tab.send("Page.stopScreencast");
-  if (on) await p.tab.send("Page.startScreencast", { format: "jpeg", quality: 88, everyNthFrame: 1, maxWidth: Math.ceil(p.w * p.dpr), maxHeight: Math.ceil(p.h * p.dpr) });
-  if (on) still(p);
+  if (!on) return p.tab.send("Page.stopScreencast");
+  await drawn(p);
+  if (!p.on) return;
+  await p.tab.send("Page.startScreencast", { format: "jpeg", quality: 88, everyNthFrame: 1, maxWidth: 5200, maxHeight: 4800 });
+  still(p);
 }
 
-async function still(p) {
+function fits(p) {
+  const { pic } = p.last || {};
+  for (let i = 2; i < pic?.length; i += 2 + pic.readUInt16BE(i + 2)) {
+    if (pic[i + 1] < 0xc0 || pic[i + 1] > 0xc2) continue;
+    return Math.abs(pic.readUInt16BE(i + 7) - p.w * p.dpr) < 1 && Math.abs(pic.readUInt16BE(i + 5) - p.h * p.dpr) < 1;
+  }
+}
+
+async function still(p, ms = 250) {
   const since = Date.now();
-  await sleep(250);
-  if (p.shut || !p.on || p.dead || p.fresh >= since) return;
-  const { data } = await p.tab.send("Page.captureScreenshot", { format: "jpeg", quality: 88 }).catch(() => ({}));
-  if (data && !(p.fresh >= since) && !p.shut) frame(p, data);
+  const turn = (p.turn = {});
+  await sleep(ms);
+  if (p.turn !== turn || p.shut || !p.on || p.dead || (p.fresh >= since && fits(p))) return;
+  const { fresh } = p;
+  const { data } = await alone(p, () => (p.turn === turn ? p.tab.send("Page.captureScreenshot", { format: "jpeg", quality: 88 }) : {})).catch(() => ({}));
+  if (data && (p.fresh === fresh || !fits(p)) && !p.shut) frame(p, data);
 }
 
 function rest(p) {
@@ -368,7 +383,7 @@ async function enter(id, b) {
   const size = sized(b);
   p ||= await start(agent, to, size);
   p.agent = agent;
-  await resize(p, size);
+  await alone(p, () => resize(p, size));
   if (!p.tab.url || (b.again ?? (p.to.url !== to.url || !!p.problem))) load(p, to);
   rest(p);
   return { page: to.name };
@@ -437,7 +452,8 @@ export async function input(id, b) {
   const list = (Array.isArray(b.events) ? b.events : []).slice(0, 400);
   if (!list.length || p.dead) return {};
   try {
-    await Promise.all(list.map((e) => act(p, e)));
+    const work = () => Promise.all(list.map((e) => act(p, e)));
+    await (list.some((e) => e.k === "reload") ? work() : alone(p, work));
     const last = list.findLast((e) => e.x !== undefined);
     const now = p.tab.lost ? {} : await p.tab.run(feel, last?.x ?? p.at?.x ?? 0, last?.y ?? p.at?.y ?? 0);
     if (last) p.at = last;
