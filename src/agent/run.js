@@ -14,6 +14,7 @@ import { free } from "../prices.js";
 import { adopt } from "../switch.js";
 import { refused, oopsModel } from "../log.js";
 import { words } from "../hide.js";
+import { madeUp } from "../output.js";
 import * as slips from "../slips.js";
 import { safe, keep, past } from "./disk.js";
 import { setStatus, addEvent, payer, saveHistory, isLocal, updateEvent, log, pid, members, due, gone, runners, saveInbox, onWake } from "./runners.js";
@@ -297,6 +298,12 @@ async function wake(r) {
           log(r, { kind: "msg", dir: "out", from: r.data.name, to: who(r.back, pid(r)), text: res.reply });
           r.last = `message to ${who(r.back, pid(r)) === "user" ? "you" : who(r.back, pid(r))}`;
         }
+        const fake = said ? madeUp(said.text) : -1;
+        if (fake >= 0) {
+          said.text = said.text.slice(0, fake).trimEnd();
+          updateEvent(r, said);
+          addEvent(r, { type: "note", text: "mun cut the end of this reply, because it had a line that looks like a message or test result from mun." });
+        }
         // a small model's cut off thoughts went out as its answer and ended the job
         if (!res.calls.length && res.stop === "length" && said?.text.trim() && !told && !res.reply && !r.debating && longer < 2) {
           longer++;
@@ -338,6 +345,12 @@ async function wake(r) {
         const offered = new Set(toolsFor(r).map((t) => t.name));
         for (const call of res.calls) {
           await wait();
+          if (fake >= 0) {
+            const text = "This call didn't run. You wrote a [chat], [test] or [mun] line yourself, but nobody sent it and no test ran, so don't act on it. If the job is done, end your turn with your answer.";
+            addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || "", status: "failed", output: text });
+            results.push({ id: call.id, name: call.name, output: text, isError: true });
+            continue;
+          }
           const rule = rules.hit(r.data, call);
           if (rule?.how === "never") {
             results.push(stopped(r, call, rule));
