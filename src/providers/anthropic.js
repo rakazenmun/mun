@@ -1,9 +1,24 @@
+import { declined } from "./most.js";
+
 let Anthropic;
 const load = async () => (Anthropic ||= (await import("@anthropic-ai/sdk")).default);
 
 const noThinking = new Set();
+const noAdaptive = new Set();
 const noOff = new Set();
 const noEffort = new Set();
+const noFormat = new Set();
+const budgets = { low: 2048, medium: 8192, high: 16000 };
+
+function learn(err, body) {
+  if (!(err instanceof Anthropic.BadRequestError)) return false;
+  const add = (set) => !!set.add(body.model);
+  if (body.output_config?.format && /format|schema/i.test(err.message)) return add(noFormat);
+  if (body.output_config?.effort && /effort|output_config/i.test(err.message)) return add(noEffort);
+  if (body.thinking?.type === "disabled" && /thinking|disabled/i.test(err.message)) return add(noOff);
+  if (body.thinking?.type === "adaptive" && /thinking|adaptive/i.test(err.message)) return add(noAdaptive);
+  return !!body.thinking && /thinking|budget/i.test(err.message) && add(noThinking);
+}
 
 const fields = ["role", "content"];
 const own = (m) => Object.keys(m).every((k) => fields.includes(k)) && m.role !== "tool" && !!m.content && (typeof m.content === "string" || m.content.every((b) => !/^(input_|output_|refusal|image_url)/.test(b.type)));
@@ -30,7 +45,8 @@ export function anthropic(secret, baseURL, heard = () => {}) {
       tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.params, eager_input_streaming: true })),
     };
     if (think === "off" && !noOff.has(model)) body.thinking = { type: "disabled" };
-    else if (!noThinking.has(model)) body.thinking = { type: "adaptive", display: "summarized" };
+    else if (!noAdaptive.has(model)) body.thinking = { type: "adaptive", display: "summarized" };
+    else if (!noThinking.has(model) && budgets[think]) body.thinking = { type: "enabled", budget_tokens: budgets[think] };
     if (!noEffort.has(model)) body.output_config = { effort: think === "off" ? "low" : think };
 
     const client = await connect();
@@ -54,18 +70,7 @@ export function anthropic(secret, baseURL, heard = () => {}) {
         dropThinking(history);
         return step(args, true);
       }
-      if (err instanceof Anthropic.BadRequestError && body.output_config && /effort|output_config/i.test(err.message)) {
-        noEffort.add(model);
-        return step(args, retried);
-      }
-      if (err instanceof Anthropic.BadRequestError && body.thinking?.type === "disabled" && /thinking|disabled/i.test(err.message)) {
-        noOff.add(model);
-        return step(args, retried);
-      }
-      if (err instanceof Anthropic.BadRequestError && body.thinking && /thinking/i.test(err.message)) {
-        noThinking.add(model);
-        return step(args, retried);
-      }
+      if (learn(err, body)) return step(args, retried);
       if (err instanceof Anthropic.APIConnectionTimeoutError) err.cause ??= last;
       throw err;
     }
@@ -74,12 +79,13 @@ export function anthropic(secret, baseURL, heard = () => {}) {
   }
 
   function finish(history, msg) {
+    if (msg.stop_reason === "refusal") throw declined(msg.stop_details?.explanation);
     history.push({ role: "assistant", content: msg.content });
     const calls = msg.content.filter((b) => b.type === "tool_use").map((b) => ({ id: b.id, name: b.name, input: b.input }));
     const u = msg.usage || {};
     return {
       calls,
-      stop: msg.stop_reason === "max_tokens" ? "length" : msg.stop_reason,
+      stop: ["max_tokens", "model_context_window_exceeded"].includes(msg.stop_reason) ? "length" : msg.stop_reason,
       usage: { input: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0), cached: u.cache_read_input_tokens || 0, written: u.cache_creation_input_tokens || 0, output: u.output_tokens || 0 },
     };
   }
@@ -112,9 +118,20 @@ export function anthropic(secret, baseURL, heard = () => {}) {
     history.push({ role: "assistant", content: [...(text ? [{ type: "text", text }] : []), ...calls.map((c) => ({ type: "tool_use", ...c }))] });
   }
 
-  async function ask({ model, system, text, max = 16, signal }) {
+  async function ask(args) {
+    const { model, system, text, max = 16, schema, signal } = args;
     const client = await connect();
-    const msg = await client.messages.create({ model, max_tokens: max, system, messages: [{ role: "user", content: text }] }, { signal });
+    const body = { model, max_tokens: max + 4000, system, messages: [{ role: "user", content: text }] };
+    if (!noOff.has(model)) body.thinking = { type: "disabled" };
+    const how = { ...(!noEffort.has(model) && { effort: "low" }), ...(schema && !noFormat.has(model) && { format: { type: "json_schema", schema } }) };
+    if (Object.keys(how).length) body.output_config = how;
+    let msg;
+    try {
+      msg = await client.messages.create(body, { signal });
+    } catch (err) {
+      if (learn(err, body)) return ask(args);
+      throw err;
+    }
     const u = msg.usage || {};
     return { text: msg.content.filter((b) => b.type === "text").map((b) => b.text).join(""), usage: { input: u.input_tokens || 0, output: u.output_tokens || 0 } };
   }
