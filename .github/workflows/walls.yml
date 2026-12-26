@@ -43,7 +43,7 @@ jobs:
       - if: matrix.os == 'ubuntu-24.04'
         run: sudo apt-get install -y apparmor-profiles && sudo ln -s /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/ && sudo systemctl reload apparmor
       - run: git config --global user.name ci && git config --global user.email ci@localhost
-      - run: node --test --test-force-exit test/walls.test.js
+      - run: node test/run.mjs --test-force-exit test/walls.test.js
       - if: inputs.day
         run: node test/walls/day.mjs
 

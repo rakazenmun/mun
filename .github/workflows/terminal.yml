@@ -37,10 +37,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: git config --global user.name ci && git config --global user.email ci@localhost
-      - run: node --test --test-concurrency=2 test/term.test.js test/term-ask.test.js test/term-issue.test.js test/term-install.test.js
+      - run: node test/run.mjs --test-concurrency=2 test/term.test.js test/term-ask.test.js test/term-issue.test.js test/term-install.test.js
       - run: npx electron-builder --dir
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
-      - run: node --test test/term/packed.e2e.js
+      - run: node test/run.mjs test/term/packed.e2e.js
         env:
           MUN_PACKED: 1

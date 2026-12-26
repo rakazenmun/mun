@@ -34,7 +34,7 @@ jobs:
       - name: Which tar mun gets
         shell: pwsh
         run: Get-Command tar -All | Format-Table Source
-      - run: node --test test/windows/ollama.e2e.js
+      - run: node test/run.mjs test/windows/ollama.e2e.js
       - if: always()
         uses: actions/upload-artifact@v4
         with:
