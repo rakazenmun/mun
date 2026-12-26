@@ -294,6 +294,17 @@ test("undo takes back two changes from the same moment, newest first", async () 
   assert.equal(fs.readFileSync(path.join(cwd, "a.txt"), "utf8"), "1");
 });
 
+test("undo puts back a file a command only made runnable", { skip: process.platform === "win32" }, async () => {
+  const env = fresh();
+  const cwd = folder(top, "runs", { "go.sh": "echo hi\n" });
+  fs.chmodSync(path.join(cwd, "go.sh"), 0o644);
+  queue(command("chmod +x go.sh"), say("Done."));
+  const got = await mun(["run", "--allow", "commands", "make it run"], { cwd, env }).done;
+  assert.match(got.out, /1 file changed\n {2}~ go\.sh\n/);
+  assert.equal((await mun(["undo"], { cwd, env }).done).out, "Put back 1 file.\n  go.sh\n");
+  assert.equal(fs.statSync(path.join(cwd, "go.sh")).mode & 0o777, 0o644);
+});
+
 test("undo names what a helper changed too", async () => {
   const env = fresh();
   const cwd = folder(top, "helped");
