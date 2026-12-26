@@ -20,6 +20,7 @@ import { untilRow, peekFile, openDoc } from "../pages/agent.js";
 import { stopPlay, showStep, sayStep } from "../pages/replay.js";
 import { shareSheet, gifSheet } from "../sheets/share.js";
 import { raceOn, laneFiles, flipRace } from "../pages/race.js";
+import { mergeById, editSheet, loadMerge } from "../pages/merge.js";
 import { loadOllama, paintModels } from "../pages/local.js";
 import { moveTo, toFree } from "../free.js";
 import { agentSheet, folderSheet, paintExtra } from "../sheets/agent.js";
@@ -39,6 +40,8 @@ import { sample } from "../sound.js";
 import { flipPage } from "../page.js";
 import { closeAway, showAll } from "../away.js";
 import { open } from "../notify.js";
+
+const mergeId = () => app.view.split("/")[1];
 
 document.addEventListener("click", async (ev) => {
   if (sheet.dataset.pal) {
@@ -299,6 +302,41 @@ document.addEventListener("click", async (ev) => {
       const l = r.lanes[i];
       app.files.set(`${r.id}/${i}/${r.status}/${l.sum}`, (await api("GET", `/api/races/${r.id}/files/${i}`)).files);
       $(`.lane[data-lane="${i}"] .lane-files`, main).innerHTML = laneFiles(r, l, i);
+    }
+    else if (act === "mg-fix") {
+      const spot = spotOf(el);
+      const { how } = el.dataset;
+      el.disabled = true;
+      const m = await api("POST", `/api/agents/${app.live.id}/git/fix`, { spot, how }).finally(() => (el.disabled = false));
+      if (m.signin) return prSign(m, () => (closeSheet(), checkPr(app.live.id, true, spot)));
+      if (m.status !== "done") return void (location.hash = `#/merge/${m.id}`);
+      toast(m.why || (m.merged ? `Merged into ${m.base}` : `${m.branch} is up to date with ${m.from}`));
+      loadGit(app.live.id);
+    }
+    else if (act === "line-stop" || act === "line-more") await api("POST", `/api/projects/${app.project}/branches/${act.slice(5)}`);
+    else if (act === "mg-load") await loadMerge();
+    else if (act === "mg-stop") await api("POST", `/api/merges/${mergeId()}/stop`);
+    else if (act === "mg-again") await api("POST", `/api/merges/${mergeId()}/again`, { by: el.dataset.by });
+    else if (act === "mg-drop") {
+      const m = mergeById(mergeId());
+      if (confirm(`Drop this merge? The fixes are deleted, and ${m.branch} stays as it is.`)) await api("POST", `/api/merges/${m.id}/drop`);
+    }
+    else if (act === "mg-keep") {
+      el.disabled = true;
+      const m = await api("POST", `/api/merges/${mergeId()}/keep`).finally(() => (el.disabled = false));
+      toast(m.why || (m.merged ? `Merged into ${m.base}` : `${m.branch} is updated`));
+      location.hash = `#/agent/${m.agentId}`;
+    }
+    else if (act === "mg-pick") await api("POST", `/api/merges/${mergeId()}/pick`, { file: el.dataset.file, n: el.dataset.n, pick: el.dataset.pick });
+    else if (act === "mg-leave") await api("POST", `/api/merges/${mergeId()}/leave`, { file: el.dataset.file, off: !!el.dataset.off });
+    else if (act === "mg-edit") editSheet(el.dataset.file, Number(el.dataset.n));
+    else if (act === "mg-out") {
+      const { k } = el.dataset;
+      if (app.diffs.delete(k)) return el.nextElementSibling.remove();
+      const { text } = await api("GET", `/api/merges/${mergeId()}/test`);
+      const html = `<pre>${esc(text.trim() || "It printed nothing.")}</pre>`;
+      app.diffs.set(k, html);
+      el.insertAdjacentHTML("afterend", html);
     }
     else if (act === "debate-new" || act === "debate-back") {
       app.newDebate = act === "debate-new";

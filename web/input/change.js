@@ -101,6 +101,10 @@ document.addEventListener("change", async (ev) => {
     await api("PATCH", `/api/plugins/${ev.target.dataset.plug}`, { on: ev.target.checked }).catch((err) => toast(err.message));
     return;
   }
+  if (ev.target.matches("[data-mg-by]")) {
+    if (ev.target.value) await api("POST", `/api/merges/${app.view.split("/")[1]}/again`, { by: ev.target.value }).catch((err) => toast(err.message));
+    return;
+  }
   if (ev.target.matches("[data-theme]")) {
     Object.assign(app.settings, await api("PATCH", "/api/settings", { theme: ev.target.value }));
     for (const h of [...plug.hears]) if (h.op === "theme") try {

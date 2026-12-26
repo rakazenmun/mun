@@ -21,6 +21,8 @@ import { paintGoal, paintNow, feedLive, refreshFiles, notesHtml, loadLive } from
 import { logHtml } from "./pages/log.js";
 import { debateLive, debateNow, paintDebate, paintUp } from "./pages/debate.js";
 import { laneWords, testWords, paintRace, lanePill, laneNums, laneSpend, raceLive } from "./pages/race.js";
+import { mergeById, mergeOn, waits, paintMerge, mergeLive } from "./pages/merge.js";
+import { loadMerges } from "./pages/merges.js";
 import { loadScores } from "./pages/scores.js";
 import { usageLine } from "./pages/keys.js";
 import { loadOllama, paintModels, runtimeHtml } from "./pages/local.js";
@@ -117,7 +119,25 @@ export function onEvent(p) {
     dashSoon();
     return side();
   }
+  if (p.op === "merge") {
+    const m = p.merge;
+    const old = mergeById(m.id);
+    app.merges = app.merges.filter((x) => x.id !== m.id).concat(m).sort((a, b) => a.at - b.at);
+    if (inHere(m) && old && mergeOn(old) && m.status === "open") say(`${m.name} ${waits(m)}`);
+    paintMerge(m);
+    if (app.view === "merges") loadMerges().catch(() => {});
+    if (app.live?.id === m.agentId && old?.status !== m.status && app.view === `agent/${m.agentId}`) loadGit(m.agentId);
+    dashSoon();
+    return side();
+  }
+  if (p.op === "clash") return app.live?.id === p.agentId && app.view === `agent/${p.agentId}` && loadGit(p.agentId);
+  if (p.op === "line") {
+    app.lines = app.lines.filter((l) => l.project !== p.line.project).concat(p.line.list.length ? p.line : []);
+    if (app.view === "merges") loadMerges().catch(() => {});
+    return;
+  }
   if (p.op === "scores") return app.view === "scores" && loadScores().catch(() => {});
+  if (p.op === "agent" && p.agent.fix) return;
   if (p.op === "agent" && p.agent.race) {
     const r = app.races.find((r) => r.id === p.agent.race);
     const i = r?.status === "open" ? r.lanes.findIndex((l) => l.id === p.agent.id) : -1;
@@ -294,6 +314,7 @@ export function onEvent(p) {
     missed?.push(p);
     if (app.view === "debate") return debateLive(p);
     if (app.view === "race") return raceLive(p);
+    if (app.view.startsWith("merge/")) return mergeLive(p);
     return feedLive(p);
   }
   if (p.op === "log") {

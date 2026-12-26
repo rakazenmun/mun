@@ -16,6 +16,8 @@ import { logPage, loadLog } from "./pages/log.js";
 import { stopPlay, replayPage, loadReplay } from "./pages/replay.js";
 import { debatePage, loadDebate } from "./pages/debate.js";
 import { racePage, loadRace } from "./pages/race.js";
+import { mergesPage, loadMerges } from "./pages/merges.js";
+import { mergePage, loadMerge } from "./pages/merge.js";
 import { scoresPage, loadScores } from "./pages/scores.js";
 import { keysPage } from "./pages/keys.js";
 import { loadOllama, localPage, graniteBanner } from "./pages/local.js";
@@ -76,6 +78,12 @@ function render() {
   } else if (hash === "race") {
     main.innerHTML = racePage();
     loadRace().catch((e) => toast(e.message));
+  } else if (hash === "merges") {
+    main.innerHTML = mergesPage();
+    loadMerges().catch((e) => toast(e.message));
+  } else if (hash.startsWith("merge/")) {
+    main.innerHTML = mergePage(hash.slice(6));
+    loadMerge().catch((e) => toast(e.message));
   } else if (hash === "debate") {
     main.innerHTML = debatePage();
     scrollEnd(true);
@@ -119,7 +127,7 @@ function render() {
   }
   paintPanels(hash);
   paintPlans();
-  if (/^(dashboard|keys|chat|race|agent\/\w+)$/.test(hash)) askLeft();
+  if (/^(dashboard|keys|chat|race|merge\/\w+|agent\/\w+)$/.test(hash)) askLeft();
   side();
   if (hash === "debate" || hash === "race") label(main);
   const h = $("h1", main);
@@ -132,7 +140,7 @@ function render() {
 
 function rerender() {
   if (app.view === "dashboard") dashSoon(), side();
-  else if (!/^(agent\/|p\/|old)/.test(app.view || "") && !["chat", "debate", "race", "rules", "scores", "plugins"].includes(app.view)) render();
+  else if (!/^(agent\/|merge\/|p\/|old)/.test(app.view || "") && !["chat", "debate", "race", "merges", "rules", "scores", "plugins"].includes(app.view)) render();
   else side();
 }
 

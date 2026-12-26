@@ -51,9 +51,10 @@ function nowHtml(g) {
   ${now.ahead ? `<div class="muted">${many(now.ahead, "new commit")} here, not on ${esc(name)} yet.</div>` : ""}
   ${now.blind ? `<div class="muted">This token can't read every check.${where !== "github" ? "" : ` Set Actions and Commit statuses to read in <a class="link" href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noreferrer">GitHub's settings</a>.`}</div>` : ""}` : ""}
   ${now.error ? `<div class="red">${esc(now.error)}</div>` : now.signin ? `<div class="muted">Sign in to ${esc(name)} to see its checks and comments.</div>` : ""}
-  <div class="git-do">${now.signin ? `<button class="btn small" data-act="pr-signin">Sign In</button>` : ""}${live && now.behind ? `<button class="btn small" data-act="pr-coming">Get Commits</button>` : ""}${live && toFix(now).length ? `<button class="btn small ${left ? "blue" : ""}" data-act="pr-fix">Fix Problems</button>` : ""}<button class="btn small" data-act="pr-check">Check Again</button></div></div>`;
+  <div class="git-do">${now.signin ? `<button class="btn small" data-act="pr-signin">Sign In</button>` : ""}${live && now.behind ? `<button class="btn small" data-act="pr-coming">Get Commits</button>` : ""}${live && toFix(now).length ? `<button class="btn small ${left ? "blue" : ""}" data-act="pr-fix">Fix Problems</button>` : ""}${live && now.clash && !g.fix ? `<button class="btn small" data-act="mg-fix" data-how="pr">Fix Conflicts</button>` : ""}<button class="btn small" data-act="pr-check">Check Again</button></div></div>`;
 }
 
+const fixWords = (m) => (m.status !== "open" ? "Fixing Conflicts…" : m.left ? "Check the Conflicts" : "See the Fix");
 export const spotOf = (el) => el.closest("[data-repo]")?.dataset.repo || "";
 export const loadGit = (id) => Promise.all(reposOf(agentById(id)).filter((r) => r.git).map((r) => loadOne(id, r)));
 
@@ -66,13 +67,16 @@ async function loadOne(id, spot) {
   if (g.error) return (box.innerHTML = `<div class="red">${esc(g.error)}</div>`);
   app.git = { ...app.git, [name]: g };
   const lines = g.commits.map((c) => `<div class="commit"><span class="mono muted">${esc(c.sha)}</span> ${esc(c.text)}</div>`).join("");
-  box.innerHTML = `<div><span class="mono">${esc(g.branch)}</span> · ${g.ahead ? `${g.ahead} commit${g.ahead === 1 ? "" : "s"} ahead of ${esc(g.base)}` : `nothing new since ${esc(g.base)}`}</div>
+  box.innerHTML = `<div><span class="mono">${esc(g.branch)}</span> · ${g.landed ? `everything here is in ${esc(g.base)} already` : g.ahead ? `${g.ahead} commit${g.ahead === 1 ? "" : "s"} ahead of ${esc(g.base)}` : `nothing new since ${esc(g.base)}`}</div>
   ${g.behind ? `<div class="muted">${esc(g.base)} has ${g.behind} newer commit${g.behind === 1 ? "" : "s"}.</div>` : ""}
   ${lines ? `<div class="commits">${lines}</div>` : ""}
   ${g.issue ? `<div>Fixing <a class="link" href="${esc(g.issue.url)}" target="_blank" rel="noreferrer">${esc(g.issue.called.replace(/^I/, "i"))}</a> <span class="muted">in ${esc(g.issue.place)}</span></div>` : ""}
   <div class="git-setup" data-folder="${esc(spot.folder)}">${setupHtml(agentById(id), spot.folder)}</div>
   ${g.pr ? nowHtml(g) : ""}
-  ${g.ahead ? `<div class="git-do"><a class="btn small" href="#/agent/${id}/branch${at}">See Changes</a><button class="btn small" data-act="merge">Merge into ${esc(g.base)}</button>${prLabel(g) ? `<button class="btn small" data-act="pr">${prLabel(g)}</button>` : ""}</div>` : ""}`;
+  ${g.checking ? `<div class="muted">Looking for conflicts…</div>` : ""}
+  ${g.clash?.length ? `<div class="pr-line"><span class="dot error"></span>${g.clash[0] === "?" ? `It conflicts with ${esc(g.base)}` : `It conflicts with ${esc(g.base)} in ${listed(g.clash.slice(0, 3))}${g.clash.length > 3 ? ` and ${g.clash.length - 3} more` : ""}`}</div>` : ""}
+  ${(g.near || []).map((n) => `<div class="pr-line"><span class="dot waiting"></span>${esc(n.name)} is changing the same lines in ${listed(n.files.slice(0, 3))}</div>`).join("")}
+  ${g.ahead ? `<div class="git-do"><a class="btn small" href="#/agent/${id}/branch${at}">See Changes</a>${g.fix ? `<a class="btn small blue" href="#/merge/${g.fix.id}">${fixWords(g.fix)}</a>` : g.clash?.length ? `<button class="btn small blue" data-act="mg-fix" data-how="merge">Fix Conflicts</button>` : g.landed ? "" : `<button class="btn small" data-act="merge">Merge into ${esc(g.base)}</button>`}${prLabel(g) ? `<button class="btn small" data-act="pr">${prLabel(g)}</button>` : ""}${g.behind && !g.fix && !g.clash?.length ? `<button class="btn small" data-act="mg-fix" data-how="update">Update from ${esc(g.base)}</button>` : ""}</div>` : g.behind ? `<div class="git-do"><button class="btn small" data-act="mg-fix" data-how="update">Update from ${esc(g.base)}</button></div>` : ""}`;
 }
 
 export const checkPr = (id, all, spot) => Promise.all(Object.keys(app.git || {}).filter((k) => app.git[k].pr && (spot ?? k) === k).map((k) => api("POST", `/api/agents/${id}/pr/check`, { all, spot: k }).catch(() => {})));

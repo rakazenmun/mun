@@ -6,11 +6,12 @@ export function alerts({ say, projectOf, count = () => {} }) {
   const waiting = new Set();
   const was = new Map();
   const racing = new Set();
+  const merging = new Set();
   return (p) => {
     if (p.op === "request") {
       waiting.add(p.request.id);
       const r = p.request;
-      say(`${r.agent} needs your OK`, cut(askLine(unhide(r))), r.race ? "#/race" : `#/agent/${r.agentId}`, projectOf(r.agentId), true);
+      say(`${r.agent} needs your OK`, cut(askLine(unhide(r))), r.fix ? `#/merge/${r.fix}` : r.race ? "#/race" : `#/agent/${r.agentId}`, projectOf(r.agentId), true);
     }
     if (p.op === "answered") waiting.delete(p.id);
     if (p.op === "request" || p.op === "answered") count(waiting.size);
@@ -20,13 +21,19 @@ export function alerts({ say, projectOf, count = () => {} }) {
       if (racing.delete(p.race.id) && !on && p.race.status === "open") say("The race is done", "Pick the copy to keep.", "#/race", p.race.project);
       if (on) racing.add(p.race.id);
     }
+    if (p.op === "merge") {
+      const m = p.merge;
+      const on = !["open", "done", "dropped"].includes(m.status);
+      if (merging.delete(m.id) && m.status === "open") say(m.left ? "A merge needs you" : "A merge is ready", m.left ? `Pick what to keep in ${m.branch}.` : `The conflicts in ${m.branch} are fixed.`, `#/merge/${m.id}`, m.project);
+      if (on) merging.add(m.id);
+    }
     if (p.op === "demo" && p.demo?.status === "ready") say("The demo team is ready", "Its model finished downloading.", "#/chat", p.demo.project);
     if (p.op === "demo" && p.demo?.status === "failed") say("The demo team's download stopped", cut(p.demo.error), "#/chat", p.demo.project);
     if (p.op === "pr") say(`${p.name}'s ${p.what || "pull request"}`, `${p.text}.`, `#/agent/${p.agentId}`);
     if (p.op === "budget") say("Budget", p.text, "#/projects");
     if (p.op === "agent") {
       const a = p.agent;
-      const at = [a.race ? "#/race" : `#/agent/${a.id}`, a.project];
+      const at = [a.fix ? `#/merge/${a.fix}` : a.race ? "#/race" : `#/agent/${a.id}`, a.project];
       const before = was.get(a.id);
       was.set(a.id, a.status);
       if (before === a.status) return;

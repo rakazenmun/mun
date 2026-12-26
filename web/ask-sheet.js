@@ -56,7 +56,7 @@ let moved = 0;
 
 const rows = () => [...askDoc().querySelectorAll(".ask-one")];
 const picked = () => rows().filter((el) => el.querySelector("input").checked);
-const rowHtml = (r) => `<div class="ask-one" data-id="${r.id}"><label class="check"><input type="checkbox"><span><b>${esc(r.agent)}</b>${r.race ? " (race)" : ""} ${esc(askLine(r))}</span></label>${factsHtml(r, false, true)}</div>`;
+const rowHtml = (r) => `<div class="ask-one" data-id="${r.id}"><label class="check"><input type="checkbox"><span><b>${esc(r.agent)}</b>${r.fix ? " (merge)" : r.race ? " (race)" : ""} ${esc(askLine(r))}</span></label>${factsHtml(r, false, true)}</div>`;
 
 function count() {
   const doc = askDoc();

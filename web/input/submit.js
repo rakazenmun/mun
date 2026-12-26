@@ -88,8 +88,16 @@ document.addEventListener("submit", async (ev) => {
       const go = form.querySelector(".btn.blue");
       go.disabled = true;
       $(".err", form).hidden = true;
-      await api("POST", `/api/agents/${app.pr.agent}/pr/take`, { id: app.pr.id, spot: app.pr.spot }).finally(() => (go.disabled = false));
+      const m = await api("POST", `/api/agents/${app.pr.agent}/pr/take`, { id: app.pr.id, spot: app.pr.spot }).finally(() => (go.disabled = false));
       shut();
+      if (m.status) location.hash = `#/merge/${m.id}`;
+    } else if (kind === "mg-own") {
+      await api("POST", `/api/merges/${view.split("/")[1]}/pick`, { file: form.dataset.file, n: form.dataset.n, pick: "own", text: data.text });
+      shut();
+    } else if (kind === "merges") {
+      await api("POST", `/api/projects/${app.project}/branches`, { command: data.command, branches: new FormData(form).getAll("at").map((x) => x.split("/")).map(([id, spot]) => ({ id, spot })) });
+    } else if (kind === "mg-test") {
+      await api("POST", `/api/merges/${view.split("/")[1]}/test`, { command: data.command });
     } else if (kind === "issue") {
       const go = form.querySelector(".btn.blue");
       go.disabled = true;

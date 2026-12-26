@@ -5,6 +5,7 @@ import { main } from "../draw.js";
 import { shown, screenState, paintScreen } from "../screen.js";
 import { offersHere, chatHtml } from "./chat.js";
 import { raceWaits } from "./race.js";
+import { mergesHere, waits } from "./merge.js";
 import { limitsHtml } from "../plans.js";
 import { paintAway, read, told } from "../away.js";
 
@@ -48,6 +49,7 @@ function needs() {
   }
   for (const o of offersHere()) if (o.state === "open") out.push(`<a class="row" href="#/chat"><span class="grow"><b>${esc(agentById(o.agentId).name)}</b> has a rule for you: ${esc(o.text)}</span><span class="chev" aria-hidden="true">›</span></a>`);
   if (raceWaits() && !said.race) out.push(`<a class="row" href="#/race"><span class="grow"><b>Race</b> is done. Pick the copy to keep.</span><span class="chev" aria-hidden="true">›</span></a>`);
+  for (const m of mergesHere()) out.push(`<a class="row" href="#/merge/${m.id}"><span class="grow"><b>${esc(m.name)}</b> ${esc(waits(m))}</span><span class="chev" aria-hidden="true">›</span></a>`);
   const wrote = unanswered().filter((m) => !said.msg(m));
   const older = Math.max(0, wrote.length - WROTE);
   if (older) out.push(`<a class="row" href="#/chat"><span class="grow muted">${older.toLocaleString("en-US")} older message${older === 1 ? "" : "s"}</span><span class="chev" aria-hidden="true">›</span></a>`);
