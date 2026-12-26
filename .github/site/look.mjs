@@ -5,13 +5,13 @@ import { serve } from "./serve.mjs";
 const [, , browser, part, root] = process.argv;
 const all = {
   phone: [
-    ["se", 320, 568, 1], ["i8", 375, 667, 1], ["i15", 390, 844, 1], ["max", 430, 932, 1], ["pixel", 412, 780, 1], ["land", 844, 390, 1], ["landse", 667, 320, 1],
+    ["se", 320, 568, 1], ["i8", 375, 667, 1], ["i15", 390, 844, 1], ["max", 430, 932, 1], ["safari", 393, 745, 1], ["bars", 393, 659, 1], ["pixel", 412, 780, 1], ["land", 844, 390, 1], ["landse", 667, 320, 1],
   ],
   wide: [
-    ["ipad", 768, 1024, 1], ["ipadland", 1024, 768, 1], ["mid", 901, 700, 0], ["laptop", 1280, 720, 0], ["mac", 1440, 813, 0], ["fhd", 1920, 1080, 0], ["qhd", 2560, 1300, 0], ["zoom200", 640, 400, 0], ["zoom200b", 720, 406, 0], ["short", 1280, 560, 0],
+    ["ipad", 768, 1024, 1], ["ipadland", 1024, 768, 1], ["mid", 901, 700, 0], ["laptop", 1280, 720, 0], ["mac", 1440, 813, 0], ["fhd", 1920, 1080, 0], ["qhd", 2560, 1300, 0], ["zoom200", 640, 400, 0], ["zoom200b", 720, 406, 0], ["short", 1280, 560, 0], ["book", 1366, 641, 0],
   ],
 };
-const shoot = { se: 1, i15: 1, land: 1, ipad: 1, mac: 1, zoom200: 1, qhd: 1, short: 1 };
+const shoot = { se: 1, i8: 1, safari: 1, land: 1, laptop: 1, mac: 1, book: 1, short: 1 };
 const { url } = await serve(root);
 const b = await pw[browser].launch();
 const say = (...a) => console.log("@@", ...a);
@@ -36,10 +36,10 @@ async function look([name, w, h, touch]) {
       return out;
     });
     if (over.length) say(name, page || "home", "sideways", over.join(" "));
-    const n = await p.evaluate(() => { document.documentElement.style.scrollBehavior = "auto"; return document.querySelectorAll("body > header, body > section, body > main").length; });
+    const n = await p.evaluate(() => { document.documentElement.style.scrollBehavior = "auto"; return document.querySelectorAll("body > header, section, .rn-room").length; });
     for (let i = 0; i < n; i++) {
       const info = await p.evaluate((i) => {
-        const el = document.querySelectorAll("body > header, body > section, body > main")[i];
+        const el = document.querySelectorAll("body > header, section, .rn-room")[i];
         const st = el.querySelector(":scope > .stick");
         const pin = !!st && getComputedStyle(st).position === "sticky" && el.offsetHeight > innerHeight * 1.2;
         const top = el.getBoundingClientRect().top + scrollY;
@@ -54,7 +54,7 @@ async function look([name, w, h, touch]) {
         await p.waitForTimeout(browser === "webkit" ? 750 : 650);
         if (info.pin && s > .05) {
           const cut = await p.evaluate((i) => {
-            const st = document.querySelectorAll("body > header, body > section, body > main")[i].querySelector(".stick");
+            const st = document.querySelectorAll("body > header, section, .rn-room")[i].querySelector(".stick");
             const box = st.getBoundingClientRect();
             const bad = [];
             const texts = [];

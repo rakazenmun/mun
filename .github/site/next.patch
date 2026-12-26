@@ -1,5 +1,5 @@
 diff --git a/index.html b/index.html
-index 21ec2c3..2697435 100644
+index 21ec2c3..db4ce28 100644
 --- a/index.html
 +++ b/index.html
 @@ -22,8 +22,8 @@
@@ -13,7 +13,7 @@ index 21ec2c3..2697435 100644
  <script type="application/ld+json">
  {
    "@context": "https://schema.org",
-@@ -77,7 +77,7 @@
+@@ -77,12 +77,13 @@
      <div class="stage">
        <div class="window">
          <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
@@ -22,7 +22,13 @@ index 21ec2c3..2697435 100644
        </div>
      </div>
    </div>
-@@ -104,10 +104,10 @@
+ </header>
+ 
++<main>
+ <section class="words" data-scene>
+   <div class="stick">
+     <p class="reveal-words">Give each agent a sandbox. Let them plan, build, test and message each other. Step into the chat whenever you like. Nothing leaves the box without your OK.</p>
+@@ -104,10 +105,10 @@
        <div class="window">
          <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
          <div class="swap">
@@ -37,7 +43,25 @@ index 21ec2c3..2697435 100644
          </div>
        </div>
        <div class="dots"><i></i><i></i><i></i><i></i></div>
-@@ -167,20 +167,20 @@
+@@ -122,7 +123,7 @@
+       <h2>Read the reasoning<br>as it happens.</h2>
+       <p>Open an agent and its thinking streams in word by word, next to everything it does. Fold it away when you only want the result.</p>
+     </div>
+-    <div class="t2-shot ui" data-nosnippet aria-label="Atlas thinking: the ask splits into three parts, one for Forge, Iris and Scout">
++    <div class="t2-shot ui" role="img" data-nosnippet aria-label="Atlas thinking: the ask splits into three parts, one for Forge, Iris and Scout">
+       <div class="ui-think"><span class="sum">Thinking</span>
+         <p class="type">The ask is a one-page site for Ember, checked in a real browser before anyone signs off. That splits cleanly into three parts. <b class="chip c1">Forge</b> builds the page: plain HTML and CSS, no framework, so <b class="chip c5">Iris</b> can open it straight from a file. <b class="chip c5">Iris</b> has a screen, so <b class="chip c5">Iris</b> can load it in an actual browser and look at it at desktop width. <b class="chip c4">Scout</b> can find out which fonts are safe to use without loading anything from the web. I'll put each part on the board so everyone sees who owns what, then post the plan.</p>
+       </div>
+@@ -137,7 +138,7 @@
+       <h2>Each move<br>is a card.</h2>
+       <p>File writes, commands and task updates show up in order with their result.</p>
+     </div>
+-    <div class="c2-shot ui" data-nosnippet aria-label="Atlas posts the plan to Forge, then Forge writes the page and its tool cards show up one by one">
++    <div class="c2-shot ui" role="img" data-nosnippet aria-label="Atlas posts the plan to Forge, then Forge writes the page and its tool cards show up one by one">
+       <div class="ui-run">
+         <div class="step"><p class="who"><b class="c3">Atlas</b> to Forge</p>
+           <div class="bubble type"><p>Plan's on the board. Three tasks, one owner each:</p><ul><li><b class="chip c1">Forge</b> builds the page in <code>site/</code>: hero, three plans, no JavaScript.</li><li><b class="chip c5">Iris</b> opens it in a real browser on its screen and checks it at 1280px.</li><li><b class="chip c4">Scout</b> finds a font stack that needs nothing from the web.</li></ul><p>I'll come back with one summary once <b class="chip c5">Iris</b> signs off.</p></div>
+@@ -167,20 +168,20 @@
        <div class="window">
          <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
          <div class="db-frames">
@@ -72,7 +96,7 @@ index 21ec2c3..2697435 100644
          </div>
        </div>
        <p class="db-note">A real run. Both agents use qwen3:8b, a free model that runs on your computer.</p>
-@@ -196,8 +196,8 @@
+@@ -196,8 +197,8 @@
        <p>An agent works inside its own box. When it wants a file outside it, or a website, it stops and asks.</p>
      </div>
      <div class="cards">
@@ -83,7 +107,7 @@ index 21ec2c3..2697435 100644
      </div>
      <div class="choices">
        <div><b>Allow Once</b><span>Just this time.</span></div>
-@@ -232,11 +232,11 @@
+@@ -232,11 +233,11 @@
        <div class="window">
          <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
          <div class="swap">
@@ -100,7 +124,7 @@ index 21ec2c3..2697435 100644
          </div>
        </div>
        <div class="dots"><i></i><i></i><i></i><i></i><i></i></div>
-@@ -255,15 +255,15 @@
+@@ -255,15 +256,15 @@
      <div class="th-win window">
        <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
        <div class="th-stack">
@@ -125,7 +149,7 @@ index 21ec2c3..2697435 100644
        </div>
      </div>
      <div class="th-chips"></div>
-@@ -282,16 +282,16 @@
+@@ -282,16 +283,16 @@
      <div class="window rp-win">
        <div class="bar"><i></i><i></i><i></i><span>Forge Replay</span></div>
        <div class="rp-frames">
@@ -152,7 +176,7 @@ index 21ec2c3..2697435 100644
        </div>
      </div>
    </div>
-@@ -333,12 +333,12 @@
+@@ -333,12 +334,12 @@
        <div class="f-keys"><kbd data-press=".06,.47">&#8984;</kbd><kbd data-press=".065,.475">K</kbd><kbd class="ret" data-press=".36,.72">&#9166;</kbd></div>
      </div>
      <div class="f-stage" data-nosnippet>
@@ -169,7 +193,7 @@ index 21ec2c3..2697435 100644
            <div class="dim" data-at=".08" data-off=".4"></div>
            <div class="dim" data-at=".48" data-off=".78"></div>
            <div class="k-pal" data-at=".08" data-off=".4"><div class="k-q" data-q="0:.14:.3:iris"></div><div class="k-list"></div></div>
-@@ -359,7 +359,7 @@
+@@ -359,7 +360,7 @@
        <p class="f-small">Each tool asks before its first use.</p>
      </div>
      <div class="f-stage" data-nosnippet>
@@ -178,7 +202,7 @@ index 21ec2c3..2697435 100644
          <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
          <div class="win-body pane">
            <div class="set">
-@@ -402,7 +402,7 @@
+@@ -402,7 +403,7 @@
        <p>Plugins add tools, pages, panels, commands and themes. Before you add one, mun shows what it can do in plain words. Theme Studio comes installed.</p>
      </div>
      <div class="f-stage" data-nosnippet>
@@ -187,7 +211,7 @@ index 21ec2c3..2697435 100644
          <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
          <div class="win-body cols">
            <nav class="side">
-@@ -442,7 +442,7 @@
+@@ -442,7 +443,7 @@
        <p>Give an agent a message on a timer, like a daily check. Every day, every weekday, every week, every hour or once. A run it missed happens when mun opens.</p>
      </div>
      <div class="f-stage" data-nosnippet>
@@ -196,7 +220,7 @@ index 21ec2c3..2697435 100644
          <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
          <div class="win-body agent">
            <div class="a-head"><b>Forge</b> <span class="pill"><span class="dot" data-off=".7"></span><span class="dot working" data-at=".7"></span><span data-off=".7">Idle</span><span class="go" data-at=".7">Working</span></span><span class="sub mono">claude-sonnet-5-5</span></div>
-@@ -481,7 +481,7 @@
+@@ -481,7 +482,7 @@
        <p>Agents keep short notes, like what you prefer and where things are. Notes stay when you clear the chat, and you can add or remove them yourself.</p>
      </div>
      <div class="f-stage" data-nosnippet>
@@ -205,7 +229,7 @@ index 21ec2c3..2697435 100644
          <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
          <div class="win-body agent">
            <div class="a-head"><b>Forge</b> <span class="sub mono">claude-sonnet-5-5</span><span class="acts-btn" data-press=".44">Actions ▾</span></div>
-@@ -549,7 +549,7 @@
+@@ -549,7 +550,7 @@
    <div class="tilt">
      <figure class="window wide">
        <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
@@ -214,7 +238,7 @@ index 21ec2c3..2697435 100644
      </figure>
    </div>
  </section>
-@@ -563,31 +563,31 @@
+@@ -563,31 +564,31 @@
      </article>
      <article class="tile t-wide fade">
        <div class="t-copy"><h3>A task board</h3><p>Give work to an agent or to everyone. Agents can edit the task as necessary.</p></div>
@@ -253,8 +277,11 @@ index 21ec2c3..2697435 100644
      </article>
    </div>
  </section>
-@@ -629,6 +629,6 @@ cd mun &amp;&amp; npm install &amp;&amp; npm start</code></pre></div>
+@@ -627,8 +628,9 @@ cd mun &amp;&amp; npm install &amp;&amp; npm start</code></pre></div>
+   </div>
+   <a class="pill big fade" href="https://github.com/rakazenmun/mun">View on GitHub</a>
  </section>
++</main>
  
  
 -<script src="main.js"></script>
@@ -262,7 +289,7 @@ index 21ec2c3..2697435 100644
  </body>
  </html>
 diff --git a/main.js b/main.js
-index c7149b4..7ec1ad2 100644
+index c7149b4..ab3c6dd 100644
 --- a/main.js
 +++ b/main.js
 @@ -68,7 +68,12 @@ for (const step of runEl.querySelectorAll(".step")) {
@@ -438,12 +465,12 @@ index c7149b4..7ec1ad2 100644
 +  for (const e of list) {
 +    if (!e.isIntersecting) continue;
 +    near.unobserve(e.target);
-+    e.target.querySelectorAll(".win-body > img").forEach((img) => (img.loading = "eager"));
++    e.target.querySelectorAll("img").forEach((img) => (img.loading = "eager"));
 +  }
 +}, { rootMargin: "150% 0px" });
-+document.querySelectorAll(".kpal").forEach((el) => near.observe(el));
++document.querySelectorAll(".kpal, .themes, .replay, .debate").forEach((el) => near.observe(el));
 diff --git a/runs.html b/runs.html
-index a4199ed..7924216 100644
+index a4199ed..4e2ce39 100644
 --- a/runs.html
 +++ b/runs.html
 @@ -15,7 +15,7 @@
@@ -455,6 +482,26 @@ index a4199ed..7924216 100644
  <link rel="stylesheet" href="runs.css?v=3">
  </head>
  <body class="rn">
+@@ -99,6 +99,6 @@ ok   $47.85 for 4, got $47.85
+ ok   $250 for 7, got $250</pre></details></li></ul>
+ </main>
+ 
+-<script src="runs.js?v=3"></script>
++<script src="runs.js?v=4"></script>
+ </body>
+ </html>
+diff --git a/runs.js b/runs.js
+index 582c90b..81a9915 100644
+--- a/runs.js
++++ b/runs.js
+@@ -59,6 +59,7 @@ function ready() {
+   list = [...view.contentDocument.querySelectorAll(".feed > *")];
+   if (!list.length) return;
+   view.contentDocument.querySelectorAll("a").forEach((l) => (l.target = "_blank"));
++  for (const css of view.contentDocument.styleSheets) for (const rule of css.cssRules) if (rule.media?.mediaText === "(prefers-color-scheme: dark)") rule.media.mediaText = "all";
+   bar.max = list.length - 1;
+   show(0);
+   if (auto) play();
 diff --git a/sandbox.html b/sandbox.html
 index d942999..66cdf67 100644
 --- a/sandbox.html
@@ -469,7 +516,7 @@ index d942999..66cdf67 100644
  </head>
  <body class="sb">
 diff --git a/style.css b/style.css
-index 8dd1729..81da110 100644
+index 8dd1729..cf9705a 100644
 --- a/style.css
 +++ b/style.css
 @@ -1,3 +1,8 @@
@@ -498,6 +545,21 @@ index 8dd1729..81da110 100644
  a { color: inherit; text-decoration: none; }
  
  body::before {
+@@ -56,12 +60,12 @@ body::before {
+   display: inline-block;
+   padding: 6px 14px;
+   border-radius: 999px;
+-  background: var(--blue);
++  background: #0071e3;
+   color: #fff;
+   font-weight: 500;
+   transition: transform .3s var(--ease), background .3s;
+ }
+-.pill:hover { background: #2b95ff; transform: scale(1.04); }
++.pill:hover { background: #0077ed; transform: scale(1.04); }
+ .pill.big { padding: 14px 30px; font-size: 17px; margin-top: 36px; }
+ 
+ .eyebrow {
 @@ -82,6 +86,9 @@ h2 { font-size: clamp(40px, 6vw, 80px); }
  .split h2 { font-size: clamp(38px, 4.4vw, 64px); }
  h3 { font-size: 21px; font-weight: 600; letter-spacing: -.02em; }
@@ -517,15 +579,38 @@ index 8dd1729..81da110 100644
  .alt { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; max-width: 980px; margin: 56px auto 0; text-align: left; }
  .alt-k { display: block; font-size: 13px; font-weight: 600; color: var(--dim); margin: 0 0 8px 4px; }
  .alt pre { display: block; margin: 0; width: 100%; font-size: 12px; padding: 18px 20px; scrollbar-width: none; }
-@@ -645,6 +652,7 @@ footer {
+@@ -637,14 +644,29 @@ footer {
+   footer { flex-direction: column; }
  }
+ 
+-@media (max-height: 800px) and (min-width: 901px) {
++@media (max-height: 860px) and (min-width: 901px) {
+   .walls h2 { font-size: 52px; }
+   .walls-head p:not(.eyebrow) { font-size: 18px; margin-top: 14px; }
+   .cards { height: 250px; margin: 3vh 0; }
+   .ask { width: min(390px, 42vw); }
+ }
++@media (max-height: 760px) and (min-width: 901px) {
++  .walls h2, .plan2 h2 { font-size: 46px; }
++  .walls-head p:not(.eyebrow) { font-size: 17px; margin-top: 10px; }
++  .cards { height: 215px; margin: 2.5vh 0; }
++  .ask { width: min(320px, 36vw); }
++  .choices div { padding: 12px 16px; }
++  .walls .eyebrow, .plan2 .eyebrow { margin-bottom: 8px; }
++  .plan2 .stick { gap: 28px; }
++  .p2-cards figure { width: 370px; }
++  .p2-cards figcaption { margin-top: 16px; font-size: 15px; }
++}
++@media (min-width: 901px) {
++  .room-screen .window, .rp-win { width: min(100%, (100vh - 150px) * 1.6); margin: 0 auto; }
++}
  
  @media (prefers-reduced-motion: reduce) {
 +  html { scroll-behavior: auto; }
    *, *::before, *::after { animation: none !important; transition: none !important; }
    .fade { opacity: 1; transform: none; filter: none; }
  }
-@@ -662,9 +670,9 @@ footer {
+@@ -662,9 +684,9 @@ footer {
    opacity: clamp(0, calc(var(--p) * 6), 1);
    scale: calc(.7 + var(--p) * .4 + var(--flash) * .06);
    pointer-events: none;
@@ -537,12 +622,21 @@ index 8dd1729..81da110 100644
  .f-copy { position: relative; opacity: clamp(0, calc(var(--p) * 8), 1); transform: translateY(calc((1 - clamp(0, calc(var(--p) * 8), 1)) * 30px)); }
  .f-copy h2 { font-size: clamp(40px, 4.2vw, 58px); line-height: 1.04; letter-spacing: -.035em; }
  .f-copy h2 { background: linear-gradient(100deg, #fff 30%, rgb(var(--tone)) 75%, #fff 110%); background-size: 220% 100%; background-position: calc(100% - var(--p) * 100%) 0; -webkit-background-clip: text; background-clip: text; color: transparent; }
-@@ -950,3 +958,24 @@ footer {
+@@ -888,7 +910,7 @@ footer {
+ .db-head, .db-main { position: relative; }
+ .db-head h2 { font-size: clamp(38px, 5vw, 68px); }
+ .db-head p:not(.eyebrow) { color: var(--dim); font-size: 19px; max-width: 640px; margin: 14px auto 0; line-height: 1.45; }
+-.db-main { width: min(1060px, 88vw, calc((100vh - 400px) * 1.6)); transform: translateY(calc((1 - min(1, var(--p) * 9)) * 60px)) scale(calc(.94 + min(1, var(--p) * 9) * .06)); }
++.db-main { width: min(1060px, 88vw, calc((100vh - 446px) * 1.6)); transform: translateY(calc((1 - min(1, var(--p) * 9)) * 60px)) scale(calc(.94 + min(1, var(--p) * 9) * .06)); }
+ .db-main .window { box-shadow: 0 0 0 1px rgba(255, 255, 255, .04), 0 40px 120px -30px rgba(94, 92, 230, .5), 0 30px 80px rgba(0, 0, 0, .7); }
+ .db-sides { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; font-size: 15px; }
+ .db-sides b { font-weight: 600; opacity: .45; transition: opacity .6s; }
+@@ -950,3 +972,42 @@ footer {
  @media (max-width: 900px) {
    .tile .ea-view img { width: calc(100% - 30px); margin: 0 0 0 30px; border-radius: 12px 0 0; border-right: 0; }
  }
 +
-+@media (max-height: 540px) {
++@media (max-height: 600px) {
 +  .hero, .words, .room, .boxroom, .think2, .cards2, .debate, .walls, .themes, .replay, .sharing, .plan2, .feat { height: auto; }
 +  .stick, .room .stick, .think2 .stick, .cards2 .stick, .plan2 .stick { position: relative; height: auto; }
 +  .words .stick, .room .stick, .think2 .stick, .cards2 .stick, .debate .stick, .walls .stick, .themes .stick, .replay .stick, .sharing .stick, .plan2 .stick, .feat .stick { padding-top: 84px; padding-bottom: 84px; }
@@ -556,9 +650,27 @@ index 8dd1729..81da110 100644
 +  .f-stage { height: 480px; }
 +  .sh-stage { height: 480px; --h: 420px; }
 +  .sh-gif img { width: min(300px, 36vw); }
++  .hgal { height: auto !important; }
++  .hgal .stick { height: auto; padding: 84px 0; }
++  .hg-track { flex-wrap: wrap; width: auto; transform: none; }
 +}
-+@media (max-height: 540px) and (max-width: 900px) {
++@media (max-height: 600px) and (max-width: 900px) {
 +  .db-main { width: min(88vw, 360px); }
 +  .f-stage { height: 460px; }
 +  .sh-stage { height: 440px; --h: 360px; }
++}
++@media (max-height: 760px) and (max-width: 900px) {
++  .walls h2 { font-size: 34px; }
++  .walls .eyebrow { margin-bottom: 6px; }
++  .walls-head p:not(.eyebrow) { font-size: 16px; margin-top: 12px; }
++  .cards { margin: 3vh 0; }
++  .choices { gap: 8px; }
++  .choices div { padding: 8px 14px; }
++  .choices b { font-size: 16px; }
++}
++@media (max-width: 900px) {
++  .cta .moon.small .disc { width: 1300px; height: 1300px; }
++}
++@media (max-width: 600px) {
++  .alt pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 +}

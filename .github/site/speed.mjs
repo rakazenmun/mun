@@ -20,7 +20,7 @@ async function load(root, w, h, net) {
   await p.addInitScript(() => {
     window.vit = { lcp: 0, cls: 0 };
     new PerformanceObserver((l) => l.getEntries().forEach((e) => (window.vit.lcp = e.startTime))).observe({ type: "largest-contentful-paint", buffered: true });
-    new PerformanceObserver((l) => l.getEntries().forEach((e) => { if (!e.hadRecentInput) window.vit.cls += e.value; })).observe({ type: "layout-shift", buffered: true });
+    new PerformanceObserver((l) => l.getEntries().forEach((e) => { if (!e.hadRecentInput) { window.vit.cls += e.value; if (e.value > .01) (window.vit.who ??= []).push(e.value.toFixed(3) + " " + e.sources.slice(0, 2).map((s) => s.node?.parentElement?.className + ">" + (s.node?.className || s.node?.nodeName)).join(",")); } })).observe({ type: "layout-shift", buffered: true });
   });
   const t = Date.now();
   await p.goto(url, { waitUntil: "load" });
@@ -33,7 +33,7 @@ async function load(root, w, h, net) {
     await p.evaluate(async () => { document.documentElement.style.scrollBehavior = "auto"; for (let y = 0; y < document.body.scrollHeight; y += innerHeight / 2) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 40)); } });
     await p.waitForTimeout(1200);
     total = bytes;
-    v.cls = await p.evaluate(() => window.vit.cls);
+    Object.assign(v, await p.evaluate(() => window.vit)); console.log("@@  shifts", (v.who || []).slice(0, 8).join(" ; "));
   }
   console.log("@@ load", net, w + "x" + h, `fcp ${Math.round(v.fcp)} lcp ${Math.round(v.lcp)} load ${loaded} ms, first ${(first / 1024).toFixed(0)} KB, whole page ${(total / 1024).toFixed(0)} KB, files ${files.size}, cls ${v.cls.toFixed(4)}`);
   if (net === "4g" ) console.log("@@   first files", [...files].map(([u, n]) => u?.split("/").pop() + ":" + Math.round(n / 1024)).join(" "));

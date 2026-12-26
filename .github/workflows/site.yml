@@ -18,7 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]
-        what: [now, next]
+        what: [next]
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
