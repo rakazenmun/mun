@@ -54,7 +54,7 @@ function recover(r) {
     persist(r, e);
   }
   const mark = path.join(r.dir, "working");
-  if (!fs.existsSync(mark) && cut.every((e) => e.try)) return;
+  if (!fs.existsSync(mark) && cut.every((e) => e.try || e.setup)) return;
   fs.rmSync(mark, { force: true });
   if (r.paused) return (r.again = true);
   Object.assign(r, { status: "error", last: "mun closed" });

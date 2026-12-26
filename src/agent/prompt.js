@@ -4,6 +4,7 @@ import * as rules from "../rules.js";
 import * as plugins from "../plugins.js";
 import * as box from "../box.js";
 import * as mcp from "../mcp.js";
+import { note } from "../ready.js";
 import { apps } from "../clis.js";
 import { forPages } from "../page/offer.js";
 import { isLocal, members, pid, lead } from "./runners.js";
@@ -46,6 +47,7 @@ export function systemPrompt(r) {
     `The user watches you live. You can say in a sentence what you are doing and why, but make the tool call in the same reply, because text alone ends your turn. Keep messages short.`,
     many && branches.length && `mun commits your changes on ${branches.length > 1 ? "each branch" : "the branch"} after each step, so don't commit, switch branches or push yourself. The user merges ${branches.map((f) => `${f.name} into ${f.git.base}`).join(" and ")} when they're happy with it.`,
     !many && a.git && `Your folder is your own copy of a git repo, on the branch ${a.git.branch}. mun commits your changes after each step, so don't commit, switch branches or push yourself. The user merges your branch into ${a.git.base} when they're happy with it.`,
+    note(a),
     a.plan && "Plan first is on. Before you change a file, run a command or use the screen, call show_plan with a short numbered plan and wait for the user's OK. Reading, listing and fetching are fine before that. Each new message from the user needs a new plan.",
     rules.prompt(a),
     memo(r),

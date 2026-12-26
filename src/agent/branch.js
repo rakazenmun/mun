@@ -4,12 +4,15 @@ import * as git from "../git.js";
 import * as pr from "../pr.js";
 import * as jobs from "../jobs.js";
 import { shown } from "../sources/list.js";
-import { runners, sendAll, summary } from "./runners.js";
+import * as ready from "../ready.js";
+import { addEvent, log, runners, sendAll, summary } from "./runners.js";
 import { stop } from "./edit.js";
 import { eachRepo, inRepo, setGit, wanted, clash, nameFor, roots } from "../roots.js";
 import * as undo from "../undo.js";
 import { shut as closePage } from "../page/view.js";
 import { closeFor } from "../providers/apps/session.js";
+import { start } from "./setup.js";
+import { forget } from "../env.js";
 
 export const saves = new Map([["write_file", "write"], ["edit_file", "edit"], ["delete_file", "delete"], ["run_command", "run:"]]);
 
@@ -18,17 +21,37 @@ const own = ({ spot }, message) => (spot ? message.replace(new RegExp(`^(\\S+ )$
 
 export async function snap(r, message) {
   let news = false;
-  for (const a of eachRepo(r.data)) if (a.git && (await git.commit(a, own(a, message)).catch(() => false))) news = true;
+  const all = eachRepo(r.data).filter((a) => a.git);
+  for (const a of all) if (await git.commit(a, own(a, message)).catch(() => false)) news = true;
   if (news) send({ op: "git", agentId: r.data.id });
+  const now = all.flatMap((a) => git.keptOut(a.folder).map((f) => (a.spot ? `${a.spot}:${f}` : f)));
+  const fresh = now.filter((f) => !r.kept?.has(f));
+  r.kept = new Set(now);
+  if (!fresh.length) return "";
+  const text = `${fresh.join(", ")} has a value from one of your hidden files in it, so mun kept it out of the branch.`;
+  addEvent(r, { type: "note", text });
+  log(r, { kind: "note", text });
+  return `[mun] ${fresh.join(", ")} has a secret value in it, so mun won't commit it. Read the value from the environment there instead of writing it down.`;
 }
 
-export async function useGit(id, repo, { base, issue } = {}) {
+// what the user picked for this repo goes in the copy before anything runs there
+async function fill(r, place, later) {
+  const { files, missed } = await ready.bring(place);
+  const { setup } = ready.get(place.git.repo);
+  if (files.length || setup) store.updateAgent(r.data.id, { ready: [...(r.data.ready || []), { repo: place.git.repo, folder: place.folder, files, setup }] });
+  if (missed.length) addEvent(r, { type: "note", text: `mun didn't copy ${missed.map((m) => `${m.path} (${m.why})`).join(", ")}.` });
+  if (!later) setTimeout(() => start(r));
+}
+
+export async function useGit(id, repo, { base, issue, branch, later } = {}) {
   const r = runners.get(id);
   if (r.data.git) throw new Error(`${r.data.name} already works on ${r.data.git.branch}.`);
   if (r.data.more) clash(r.data, wanted(await git.find(repo)), true);
   stop(id);
-  const g = await git.setup(r.data, repo, base);
-  store.updateAgent(id, { folder: g.dir, git: { repo: g.repo, base: g.base, branch: g.branch, ...(issue && { issue }) } });
+  const g = await git.setup(r.data, repo, base, branch);
+  const place = { folder: g.dir, git: { repo: g.repo, base: g.base, branch: g.branch, ...(issue && { issue }) } };
+  store.updateAgent(id, place);
+  await fill(r, place, later);
   sendAll();
   return summary(r);
 }
@@ -36,7 +59,7 @@ export async function useGit(id, repo, { base, issue } = {}) {
 // more folders
 const adding = new Set();
 
-export async function addFolder(id, folder) {
+export async function addFolder(id, folder, { branch, later } = {}) {
   const r = runners.get(id);
   if (!r || r.data.race) throw new Error("No such agent.");
   if (adding.has(id)) throw new Error("mun is still adding the last folder. Wait a moment.");
@@ -49,11 +72,12 @@ export async function addFolder(id, folder) {
     const used = roots(r.data);
     const name = nameFor(at, [nameFor(used[0].git?.repo || used[0].folder), ...used.map((x) => x.name)]);
     stop(id);
-    const g = repo && (await git.setup({ ...r.data, id: `${name}-${id}` }, at));
+    const g = repo && (await git.setup({ ...r.data, id: `${name}-${id}` }, at, "", branch));
     if (runners.get(id) !== r) return g && git.drop({ ...r.data, folder: g.dir, git: g });
     const more = { name, folder: g ? g.dir : at, ...(g && { git: { repo: g.repo, base: g.base, branch: g.branch } }) };
     closeFor(id);
     store.updateAgent(id, { more: [...(r.data.more || []), more] });
+    if (g) await fill(r, more, later);
     sendAll();
     send({ op: "files", agentId: id });
     return summary(r);
@@ -70,7 +94,7 @@ export function dropFolder(id, name) {
   closePage(id);
   closeFor(id);
   if (at.git) {
-    git.drop(inRepo(r.data, name));
+    git.drop(inRepo(r.data, name)).then(() => forget(at.folder));
     undo.forget(id, at.folder);
   }
   store.dropRules(id, (x) => x.repo === name);

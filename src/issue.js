@@ -83,7 +83,7 @@ async function nameFor(repo, key, project) {
   }
 }
 
-export async function start({ id, folder, keyId, model, old, project, command, tries, ready }) {
+export async function start({ id, folder, keyId, model, old, project, command, tries, ready, branch }) {
   const p = looks.get(id);
   if (!p) throw new Error("mun lost track of this issue. Close this and paste the link again.");
   if (!String(folder || "").trim()) throw new Error(`Pick the folder ${p.code ? `where you cloned ${p.code.repo}` : "with the code for this issue"}.`);
@@ -99,7 +99,7 @@ export async function start({ id, folder, keyId, model, old, project, command, t
       return { old: true, base, ...((p.from || code.on) && { on: p.from || code.on }) };
     }
     const a = agents.create({ keyId, model, name: await nameFor(repo, p.key, project), role: `Fixes issue ${tag(p)} in ${p.place}.`, project });
-    const out = await agents.useGit(a.id, repo, { base, issue: saved(p) }).catch((err) => {
+    const out = await agents.useGit(a.id, repo, { base, branch, issue: saved(p) }).catch((err) => {
       agents.remove(a.id);
       throw err;
     });

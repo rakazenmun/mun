@@ -33,6 +33,8 @@ import { compact, LONG, KEEP } from "./compact.js";
 import { halt } from "./pause.js";
 import { wipe, stop } from "./edit.js";
 import { saves, snap } from "./branch.js";
+import * as setup from "./setup.js";
+import * as env from "../env.js";
 import { stopped, because, denied, ruleTool, looks, first, mcpTool, helperTool, planTool, taskTool, quietly } from "./tools.js";
 
 const MAX_STEPS = 40;
@@ -177,12 +179,22 @@ async function wake(r) {
     },
   };
 
+  const hush = () => {
+    for (const x of results) x.output = env.hide(x.output);
+  };
+
   setStatus(r, "working");
   let capped = null;
   let moved = false;
   let drops = 0;
   let away = 0;
   try {
+    if (setup.settingUp(r.data.id)) {
+      await setup.wait(r, signal);
+      await wait();
+    }
+    const news = setup.news(r);
+    if (news) api.addUser(r.history, news);
     run: while ((r.again || due(r)) && !signal.aborted) {
       if (due(r)) {
         if (cold(r, key)) r.memo = null;
@@ -421,7 +433,7 @@ async function wake(r) {
             r.worked = true;
             if (!quietly.has(call.name)) since = true;
             const no = tool.status === "denied";
-            Object.assign(tool, { status: no ? "denied" : "done", label: out.label ?? tool.label, note: out.note || "", output: no ? because(clean(out.output), tool.why) : clean(out.output) });
+            Object.assign(tool, { status: no ? "denied" : "done", label: out.label ?? tool.label, note: out.note || "", output: no ? because(clean(out.output), tool.why) : clean(env.hide(out.output)) });
             results.push({ id: call.id, name: call.name, output: no ? denied(out.output, tool.why) : out.output });
             if (out.image) shots.push(out.image);
             if (out.edit) edits.push({ ...out.edit, id: call.id, tool });
@@ -435,10 +447,14 @@ async function wake(r) {
           }
           updateEvent(r, tool);
           log(r, { kind: "tool", tool: call.name, target: tool.label, status: tool.status, output: tool.output || "" });
-          if (roots(r.data).some((x) => x.git) && tool.status === "done" && saves.has(call.name)) await snap(r, `${saves.get(call.name)} ${tool.label}`);
+          if (roots(r.data).some((x) => x.git) && tool.status === "done" && saves.has(call.name)) {
+            const kept = await snap(r, `${saves.get(call.name)} ${tool.label}`);
+            if (kept) results.at(-1).output += `\n\n${kept}`;
+          }
           r.last = `${call.name.replace("_", " ")} ${tool.label}`.trim();
         }
         for (const tool of await slips.tell(r.data, edits, results, ctx.shut)) updateEvent(r, tool);
+        hush();
         waiting = [];
         failed = results.some((x) => x.isError);
         misses = results.some((x) => x.isError && x.name === "send_message") ? misses + 1 : 0;
@@ -486,6 +502,7 @@ async function wake(r) {
     if (r.events !== feed || gone(r)) return;
     if (open) updateEvent(r, Object.assign(open, { end: Date.now(), cut: true }));
     const got = new Set(results.map((x) => x.id));
+    hush();
     if (waiting.length) api.addResults(r.history, [...results, ...waiting.filter((c) => !got.has(c.id)).map((c) => ({ id: c.id, name: c.name, output: "Stopped before this ran.", isError: true }))]);
     safe(() => saveHistory(r));
     if (signal.aborted) {

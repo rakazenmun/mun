@@ -91,14 +91,26 @@ export async function start(id, { text, files = [], command, tries, typed, spot 
   const job = String(text || "").trim();
   if (!job) throw new Error("Write the job first.");
   const at = inRepo(r.data, spot);
-  const { checks, packs, mark } = await scan(at.folder, set.command);
-  const g = begin(r, { ...set, repo: at.spot }, checks, packs, mark);
+  const early = agents.settingUp(id);
+  let found = await scan(at.folder, set.command);
+  if (early && !agents.settingUp(id)) found = await scan(at.folder, set.command);
+  const g = begin(r, { ...set, repo: at.spot }, found.checks, found.packs, found.mark);
   g.msg = agents.post({ from: "user", to: r.data.name, text: job, files, typed, project: r.data.project || "main", test: { command: g.command, note: `${intro(g)}${free(r, g) ? "" : " Run it yourself first to see how it fails."}` } }).id;
   g.from = r.seq;
   save(g);
-  peek(g);
+  if (!agents.settingUp(id)) peek(g);
   return view(g);
 }
+
+// what the setup command put there isn't the agent's doing
+agents.onSetUp(async (id) => {
+  const g = goals[id];
+  if (g?.state !== "work" || g.try) return;
+  const { checks, packs, mark } = await scan(inRepo(agents.get(id).data, g.repo).folder, g.command);
+  Object.assign(g, { base: checks, deps: packs, mark });
+  save(g);
+  peek(g);
+});
 
 export async function rewind(id, n, text) {
   const g = goals[id];

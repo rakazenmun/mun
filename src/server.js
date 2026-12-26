@@ -41,6 +41,7 @@ import * as pr from "./pr.js";
 import * as hosts from "./hosts/list.js";
 import * as branch from "./branch.js";
 import * as devices from "./devices.js";
+import * as prep from "./ready.js";
 import * as comments from "./comments.js";
 import * as issue from "./issue.js";
 import * as follow from "./follow.js";
@@ -123,7 +124,9 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
   if (!quiet) opened(`mun ${version} on ${process.platform} ${process.arch}`, !!process.versions.electron);
   store.hide("door", [token]);
   sweep();
+  prep.boot();
   agents.boot(quiet);
+  agents.bootSetup();
   race.boot();
   jobs.boot(store.listAgents().map((a) => agents.get(a.id)), race.all());
   goal.boot();
@@ -397,15 +400,19 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["POST", /^\/api\/agents$/, async (b) => {
       let a = agents.create(b);
       try {
-        if (b.repo?.trim()) a = await agents.useGit(a.id, b.repo);
-        for (const f of Array.isArray(b.more) ? b.more : []) if (String(f).trim()) a = await agents.addFolder(a.id, f);
+        await prep.keep(b.ready);
+        if (b.repo?.trim()) a = await agents.useGit(a.id, b.repo, { branch: b.branch, later: true });
+        for (const f of Array.isArray(b.more) ? b.more : []) if (String(f).trim()) a = await agents.addFolder(a.id, f, { branch: b.branch, later: true });
+        agents.setUp(agents.get(a.id));
         return a;
       } catch (err) {
         agents.remove(a.id);
         throw err;
       }
     }],
-    ["POST", /^\/api\/agents\/(\w+)\/folders$/, (b, id) => agents.addFolder(id, b.folder)],
+    ["POST", /^\/api\/ready$/, (b) => prep.look(b)],
+    ["POST", /^\/api\/agents\/(\w+)\/setup$/, (b, id) => (agents.setUpAgain(id, b.folder), {})],
+    ["POST", /^\/api\/agents\/(\w+)\/folders$/, async (b, id) => (await prep.keep(b.ready), agents.addFolder(id, b.folder, { branch: b.branch }))],
     ["DELETE", /^\/api\/agents\/(\w+)\/folders\/([\w.-]+)$/, (b, id, name) => agents.dropFolder(id, name)],
     ["GET", /^\/api\/agents\/(\w+)\/git(?:\/([\w.-]+))?$/, (b, id, repo) => follow.info(id, repo)],
     ["POST", /^\/api\/agents\/(\w+)\/git\/merge$/, (b, id) => agents.merge(id, b.spot)],
@@ -432,7 +439,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["POST", /^\/api\/term\/undo$/, (b) => term.undoLast(b.folder)],
     ["POST", /^\/api\/term\/(\w+)\/stop$/, (b, id) => term.stop(id)],
     ["POST", /^\/api\/issues$/, (b) => issue.look(b.link)],
-    ["POST", /^\/api\/issues\/start$/, (b) => issue.start({ ...b, project: store.getProject(b.project) ? b.project : store.current() })],
+    ["POST", /^\/api\/issues\/start$/, async (b) => (await prep.keep(b.ready), issue.start({ ...b, ready: undefined, project: store.getProject(b.project) ? b.project : store.current() }))],
     ["POST", /^\/api\/issues\/signin$/, (b) => issue.signIn(b)],
     ["DELETE", /^\/api\/issues\/signin$/, (b) => issue.signOut(b)],
     ["POST", /^\/api\/github$/, (b) => pr.signIn(b.token)],
@@ -467,7 +474,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     }],
     ["PATCH", /^\/api\/agents\/(\w+)$/, async (b, id) => {
       const a = agents.edit(id, b);
-      return b.repo?.trim() && !a.git ? agents.useGit(id, b.repo) : a;
+      return b.repo?.trim() && !a.git ? prep.keep(b.ready).then(() => agents.useGit(id, b.repo, { branch: b.branch })) : a;
     }],
     ["GET", /^\/api\/agents\/(\w+)\/changes\/(\w+)\/(\d+)$/, (b, id, c, n) => comments.change(id, c, Number(n))],
     ["GET", /^\/api\/agents\/(\w+)\/changes$/, (b, id) => {
@@ -518,7 +525,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["POST", /^\/api\/debates$/, (b) => debate.start({ ...b, project: store.getProject(b.project) ? b.project : store.current() })],
     ["POST", /^\/api\/debates\/(\w+)\/stop$/, (b, id) => debate.stop(id)],
     ["POST", /^\/api\/debates\/(\w+)\/share$/, (b, id) => share.debate(debate.get(id), { thinking: b.thinking, output: b.output })],
-    ["POST", /^\/api\/races$/, (b) => race.begin({ ...b, project: store.getProject(b.project) ? b.project : store.current() })],
+    ["POST", /^\/api\/races$/, async (b) => (await prep.keep(b.ready), race.begin({ ...b, project: store.getProject(b.project) ? b.project : store.current() }))],
     ["GET", /^\/api\/scores$/, () => scores.view()],
     ["GET", /^\/api\/races\/(\w+)\/events$/, (b, id) => race.events(id)],
     ["GET", /^\/api\/races\/(\w+)\/files\/(\d+)$/, (b, id, n) => race.files(id, Number(n))],

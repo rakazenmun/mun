@@ -15,6 +15,8 @@ import { make, untold } from "./start.js";
 import { caught, talk } from "./router.js";
 import { taken, who } from "./chat.js";
 import { pause, resume } from "./pause.js";
+import { halt } from "./setup.js";
+import { forget } from "../env.js";
 
 const levels = ["off", "low", "medium", "high"];
 export const ROUNDS = 5;
@@ -44,10 +46,10 @@ export function create(input) {
   return summary(r);
 }
 
-export function racer(id, race, folder, off) {
+export function racer(id, race, folder, off, ready) {
   const { keyId, name, model, cheap, role, full, think, plan, mcp } = runners.get(id).data;
   const a = store.addAgent({ keyId, name, model, cheap, role, full, think, plan, mcp, folder, project: `race-${store.newId()}` });
-  const r = make(Object.assign(a, { as: id, race, off }));
+  const r = make(Object.assign(a, { as: id, race, off, ...(ready && { ready }) }));
   store.updateAgent(a.id, {});
   return r;
 }
@@ -102,7 +104,7 @@ function passOn(r) {
 export function remove(id) {
   const r = runners.get(id);
   stop(id);
-  for (const a of r ? eachRepo(r.data) : []) if (a.git) git.drop(a);
+  for (const a of r ? eachRepo(r.data) : []) if (a.git) git.drop(a).then(() => forget(a.folder));
   box.remove(id).catch(() => {});
   if (r && !r.data.race) passOn(r);
   closePage(id);
@@ -143,6 +145,7 @@ export function stop(id) {
   land();
   r.release?.();
   r.release = null;
+  halt(id);
   endLeft(id);
   broker.dropFor(id);
   if (!r.running) setStatus(r, "idle");
