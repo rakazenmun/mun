@@ -19,11 +19,11 @@ let app;
 // about twice what mun takes on GitHub's machines, so only a real change fails
 const most = {
   code: 45e6,
-  start: 6000,
-  open: 4,
-  hidden: 2,
-  wakes: { linux: 25, darwin: 40 }[system] || Infinity,
-  memory: 900,
+  ...{
+    linux: { download: 125e6, start: 1800, open: 1.5, hidden: 1, wakes: 15, memory: 900 },
+    darwin: { download: 145e6, start: 5000, open: 1.5, hidden: 1, wakes: 15, memory: 750 },
+    win32: { download: 145e6, start: 2500, open: 1.5, hidden: 1, wakes: Infinity, memory: 550 },
+  }[system],
 };
 
 fs.mkdirSync(home);
@@ -104,7 +104,7 @@ test("the app holds every file it can reach for, and not much else", { skip: !ex
   const { reached, missing } = JSON.parse(execFileSync(process.execPath, ["--experimental-import-meta-resolve", fileURLToPath(new URL("files.js", import.meta.url)), code], { encoding: "utf8" }));
   assert.ok(reached > 800, `only ${reached} files looked at`);
   if (!look) assert.deepEqual(missing, []);
-  for (const f of (process.env.MUN_LIGHT_FILES || "").split("\n").filter(Boolean)) tell(path.basename(f), mb(fs.statSync(f).size));
+  for (const f of (process.env.MUN_LIGHT_FILES || "").split("\n").filter(Boolean)) tell(path.basename(f), mb(fs.statSync(f).size), fs.statSync(f).size < most.download);
 });
 
 test("the window opens fast", async () => {
@@ -126,7 +126,7 @@ test("mun does next to nothing while nobody uses it", async () => {
   await sleep(40000);
   const files1 = files();
   const seen = await idle(20);
-  tell("idle in view", `${seen.cpu.toFixed(2)}% of one core, ${seen.wakes.toFixed(1)} wake-ups a second`, seen.cpu < most.open);
+  tell("idle in view", `${seen.cpu.toFixed(2)}% of one core, ${seen.wakes.toFixed(1)} wake-ups a second`, seen.cpu < most.open && seen.wakes < most.wakes);
   await app.window("minimize");
   await sleep(3000);
   const away = await idle(20);
