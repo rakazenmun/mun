@@ -25,7 +25,7 @@ const team = (key) => String(key).replace(/[-#]\d+$/, "");
 async function guess({ code, source, place, key }) {
   for (const { git: g } of agents.all().reverse().flatMap(roots).filter((r) => r.git)) {
     if (!fs.existsSync(g.repo)) continue;
-    const was = g.issue && ((g.issue.source || "github") === source.id) && same(g.issue.place || g.issue.repo, place) && (code || team(g.issue.key) === team(key));
+    const was = g.issue && ((g.issue.source || "github") === source.id) && same(g.issue.place || g.issue.repo, place) && (code ? g.issue.host === code.host : team(g.issue.key) === team(key));
     if (was || (code && (await remotes(g.repo, code.host)).some((r) => same(r, code.repo)))) return g.repo;
   }
   return "";

@@ -507,3 +507,22 @@ for (const [id, k] of Object.entries(kinds)) {
     trigger.remove("t1", t.id);
   });
 }
+
+test("the same repo name on another GitLab doesn't bring up this one's folder", async () => {
+  const k = kinds.gitlab;
+  const two = await fakeGitlab({ under: "/two" });
+  const r = await repo(k);
+  k.it.issues[`${r.name}#7`] = k.title("Here");
+  const p = await api("POST", "/api/issues", { link: k.issue(r.name) });
+  mock.queue.anthropic.push([{ tool: "send_message", input: { to: "user", text: "Fixed it." } }]);
+  const a = await api("POST", "/api/issues/start", { id: p.id, folder: r.dir, keyId: key.id, model: "claude-test" });
+  await until(async () => !mock.queue.anthropic.length && (await api("GET", `/api/agents/${a.id}`)).agent.status === "idle");
+  assert.equal((await api("POST", "/api/issues", { link: k.issue(r.name) })).folder, fs.realpathSync(r.dir));
+  two.add(r.name);
+  sh(r.dir, "push", "-q", two.dir(r.name), "main");
+  two.issues[`${r.name}#7`] = k.title("There");
+  await api("POST", "/api/hosts", { url: two.url, kind: "gitlab", token: two.token });
+  const other = await api("POST", "/api/issues", { link: `${two.url}/${r.name}/-/issues/7` });
+  assert.deepEqual([other.title, other.folder], ["There", ""]);
+  await two.close();
+});
