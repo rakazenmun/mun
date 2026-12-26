@@ -23,6 +23,8 @@ export function toast(text) {
 }
 
 // scroll
+let low = true;
+
 function endTop() {
   const feed = $("#feed", main);
   const panel = $(".split > .panel", main);
@@ -34,10 +36,11 @@ function endTop() {
 export const atEnd = () => Math.abs(endTop() - main.scrollTop) < 240;
 
 export function scrollEnd(force) {
-  if (force || atEnd()) main.scrollTop = endTop();
+  if (!force && !atEnd()) return;
+  main.scrollTop = endTop();
+  low = true;
 }
 
-let low = true;
 main.addEventListener("scroll", () => (low = atEnd()));
 addEventListener("resize", () => low && $(".composer", main) && scrollEnd(true));
 

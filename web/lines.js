@@ -381,6 +381,7 @@ class Lines extends Notes {
     if (!el || !v.path || ev.button) return;
     const i = Number(el.dataset.i);
     const gutter = !ev.target.closest(".txt");
+    if (ev.target.hasPointerCapture(ev.pointerId)) ev.target.releasePointerCapture(ev.pointerId);
     if (ev.shiftKey && v.write) {
       Object.assign(v.write, this.range(v.start, i));
       this.mark();

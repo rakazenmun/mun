@@ -1,5 +1,6 @@
 import { $ } from "./text.js";
 import { main, sheet } from "./draw.js";
+import { touch } from "./phone.js";
 
 let held = null;
 let back = null;
@@ -43,7 +44,7 @@ export function focusTop() {
 }
 
 export function focusPage() {
-  const box = $(".composer textarea:not(:disabled)", main);
+  const box = !touch.matches && $(".composer textarea:not(:disabled)", main);
   box ? box.focus({ preventScroll: true }) : focusTop();
 }
 

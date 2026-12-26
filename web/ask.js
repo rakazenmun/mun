@@ -4,13 +4,14 @@ const box = {
   "backdrop-filter": "blur(14px)",
 };
 const page = { zoom: "1", display: "block", "content-visibility": "visible", animation: "none", transition: "none" };
-const own = document.styleSheets[0];
+const [own, phone] = document.styleSheets;
 const dark = [...own.cssRules].find((r) => /prefers-color-scheme/.test(r.media?.mediaText)).media;
 const usual = dark.mediaText;
 let open = null;
 let off = [];
 let away = !document.hasFocus();
 let timer;
+let room = [0, 0];
 
 const pin = (el, css) => Object.entries(css).forEach(([k, v]) => el.style.setProperty(k, v, "important"));
 
@@ -21,7 +22,7 @@ export function bare(on) {
   root.style.removeProperty("color-scheme");
   if (!on) return;
   const scheme = getComputedStyle(root).colorScheme;
-  off = [...document.styleSheets].filter((s) => s !== own && !s.disabled);
+  off = [...document.styleSheets].filter((s) => ![own, phone].includes(s) && !s.disabled);
   for (const s of off) s.disabled = true;
   if (!/^(light|dark)$/.test(scheme)) return;
   dark.mediaText = scheme === "dark" ? "all" : "not all";
@@ -53,6 +54,11 @@ function watch(win) {
 }
 watch(window);
 
+export function roomFor(top, low) {
+  room = [top, low];
+  if (open) pin(open.frame, { top: `${top}px`, height: `calc(100% - ${top + low}px)` });
+}
+
 export function openAsk(id, html, hear, take) {
   const frame = document.createElement("iframe");
   const scheme = getComputedStyle(root).colorScheme;
@@ -64,14 +70,15 @@ export function openAsk(id, html, hear, take) {
   root.append(frame);
   const doc = frame.contentDocument;
   doc.open();
-  doc.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="/app.css"></head><body class="ask"><div class="veil"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ask-title" tabindex="-1">${html}</div></div></body></html>`);
+  doc.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/phone.css" media="${phone.media.mediaText}"></head><body class="ask"><div class="veil"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ask-title" tabindex="-1">${html}</div></div></body></html>`);
   doc.close();
   frame.title = doc.title = doc.querySelector("h2").textContent;
-  for (const k in hear) doc.addEventListener(k, hear[k]);
   doc.addEventListener("keydown", (ev) => ev.repeat && ev.key === "Enter" && ev.preventDefault());
   watch(frame.contentWindow);
   rest();
+  for (const k in hear) doc.addEventListener(k, hear[k]);
   frame.showPopover();
+  roomFor(...room);
   if (take) focusAsk();
 }
 

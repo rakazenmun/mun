@@ -5,6 +5,7 @@ import { main, palKey, nextKey, sheet } from "../draw.js";
 import { typing, tab } from "../focus.js";
 import { closeSheet } from "../sheet.js";
 import { leaveFull } from "../screen.js";
+import { touch } from "../phone.js";
 import { ment, showMention, pickMention, hideMention, fit } from "../composer.js";
 import { untilRow } from "../pages/agent.js";
 import { stopPlay, showStep, sayStep } from "../pages/replay.js";
@@ -42,7 +43,7 @@ document.addEventListener("keydown", (ev) => {
       return hideMention(ev.target.form);
     }
   }
-  if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing && ev.target.matches(".composer textarea")) {
+  if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing && ev.target.matches(".composer textarea") && !touch.matches) {
     ev.preventDefault();
     ev.target.form.requestSubmit();
   }
