@@ -23,6 +23,12 @@ function mixed(list) {
 }
 
 const kids = new Set();
+const win = process.platform === "win32";
+const end = (kid) => {
+  try {
+    win ? kid.kill() : process.kill(-kid.pid);
+  } catch {}
+};
 const slow = Array.from({ length: busy }, () => spawn(process.execPath, ["-e", "for(;;);"], { stdio: "ignore" }));
 const todo = Array.from({ length: times }, (_, n) => mixed(files).map((file) => ({ file, n: n + 1 }))).flat();
 const seen = new Map(files.map((f) => [f, { runs: 0, red: 0, ms: [], why: new Map() }]));
@@ -42,11 +48,11 @@ function one({ file, n }, slot) {
     if (cpu) line.unshift("taskset", "-c", cpu);
     if (process.platform === "linux" && file.includes("e2e")) line.unshift("xvfb-run", "-a", "-n", String(200 + slot * 20), "-s", "-screen 0 1440x900x24");
     const at = Date.now();
-    const kid = spawn(line[0], line.slice(1), { env: { ...env, NODE_TEST_CONTEXT: "" }, windowsHide: true });
+    const kid = spawn(line[0], line.slice(1), { env: { ...env, NODE_TEST_CONTEXT: "" }, windowsHide: true, detached: !win });
     kids.add(kid);
     let out = "";
     for (const s of [kid.stdout, kid.stderr]) s.setEncoding("utf8").on("data", (d) => (out += d));
-    const stop = setTimeout(() => ((out += `\nnot ok 0 - ${file} was still running after ${limit / 60000} minutes\n`), kid.kill("SIGKILL")), limit);
+    const stop = setTimeout(() => ((out += `\nnot ok 0 - ${file} was still running after ${limit / 60000} minutes\n`), end(kid)), limit);
     kid.on("close", (code) => {
       clearTimeout(stop);
       kids.delete(kid);
@@ -54,7 +60,7 @@ function one({ file, n }, slot) {
       const ms = Date.now() - at;
       s.runs++;
       s.ms.push(ms);
-      if (code) {
+      if (code !== 0) {
         s.red++;
         const why = first(out);
         s.why.set(why, (s.why.get(why) || 0) + 1);
@@ -68,7 +74,7 @@ function one({ file, n }, slot) {
 }
 
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(1));
-process.on("exit", () => [...slow, ...kids].forEach((k) => k.kill()));
+process.on("exit", () => (slow.forEach((k) => k.kill()), kids.forEach(end)));
 await Promise.all(Array.from({ length: side }, async (_, slot) => {
   while (todo.length) await one(todo.shift(), slot);
 }));
