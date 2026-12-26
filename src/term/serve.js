@@ -125,6 +125,7 @@ function granted({ allow, commands, test }, r) {
   if (r.kind === "command" && r.act === NET) return all || allow.includes("web");
   if (r.kind === "command") return all || allow.includes("commands") || [test, ...commands].includes(r.target);
   if (r.kind === "path" && !r.git) return all || allow.includes(["list", "read"].includes(r.act) ? "read" : "write");
+  if (r.kind === "server" && ["reach", "internet"].includes(r.act)) return all || allow.includes("web");
   if (r.kind === "guide") return all || allow.includes("notes");
   return all || allow.includes(r.kind);
 }

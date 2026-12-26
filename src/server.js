@@ -283,6 +283,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["POST", /^\/api\/mcp\/look$/, () => ({ apps: mcp.lookAround() })],
     ["POST", /^\/api\/mcp\/bring$/, (b) => ({ servers: mcp.bring(b.picks) })],
     ["DELETE", /^\/api\/mcp\/(\w+)$/, (b, id) => ({ servers: mcp.remove(id) })],
+    ["PATCH", /^\/api\/mcp\/(\w+)$/, async (b, id) => ({ servers: await mcp.change(id, b) })],
     ["POST", /^\/api\/mcp\/(\w+)\/retry$/, async (b, id) => ({ servers: await mcp.retry(id) })],
     ["POST", /^\/api\/box\/cancel$/, () => (box.cancel(), box.info())],
     ["POST", /^\/api\/box\/look$/, async () => (await box.remeasure(), {})],
@@ -352,7 +353,11 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       if (b.askReads !== undefined) return store.setSettings({ askReads: b.askReads === true });
       if (b.boxNet !== undefined) return store.setSettings({ boxNet: b.boxNet === true });
       if (b.wallNet !== undefined) return wall.change({ wallNet: { any: true, true: true, off: false, false: false }[b.wallNet] ?? "ask" });
-      if (b.walls !== undefined) return wall.change({ walls: b.walls === true });
+      if (b.walls !== undefined) {
+        const s = await wall.change({ walls: b.walls === true });
+        mcp.boot();
+        return s;
+      }
       if (b.boxes !== undefined) {
         const s = store.setSettings({ boxes: b.boxes === true, boxMemory: Math.min(16, Math.max(0.25, Number(b.boxMemory) || 1)) });
         if (s.boxes) box.ready().catch(() => {});

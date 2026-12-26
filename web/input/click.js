@@ -29,7 +29,7 @@ import { backSheet, undoBack, backLines } from "../sheets/back.js";
 import { teamSheet, importSheet, exportTeam } from "../sheets/team.js";
 import { accountFields, accountSheet, appSheet, keyFields, keySheet } from "../sheets/key.js";
 import { plugAddSheet, getPlugin, addedToast, plugSetSheet } from "../pages/plugins.js";
-import { mcpSheet, signIn, bridgeSheet, linkSheet } from "../pages/settings.js";
+import { mcpSheet, mcpAccessSheet, signIn, bridgeSheet, linkSheet } from "../pages/settings.js";
 import { boxLogText } from "../pages/boxlog.js";
 import { closeMenu, menu, actions } from "./menu.js";
 import { runPalette, closePalette, openPalette } from "./palette.js";
@@ -381,6 +381,8 @@ document.addEventListener("click", async (ev) => {
       await exportTeam();
     } else if (act === "add-mcp") {
       mcpSheet();
+    } else if (act === "mcp-access") {
+      mcpAccessSheet(app.mcp.find((s) => s.id === el.dataset.id));
     } else if (act === "bring-mcp") {
       openSheet(bringHtml((await api("POST", "/api/mcp/look")).apps));
     } else if (act === "drop-mcp") {

@@ -794,6 +794,7 @@ mun-lines { display: block; container-type: inline-size; }
 #mcp .dot.on { background: var(--green); }
 #mcp .dot.err { background: var(--red); }
 #mcp .red { color: var(--red-ink); }
+#mcp .warnish { color: var(--orange-ink); }
 #mcp .small { font-size: calc(12px * var(--text)); }
 #mcp .row { gap: 8px; }
 .sheet:has(.bring) { width: min(620px, 94vw); }

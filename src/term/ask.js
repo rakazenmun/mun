@@ -5,7 +5,7 @@ const SOON = 500;
 const words = { once: "Allowed once.", always: "Allowed always.", deny: "Denied.", off: "Turned off for this project." };
 const plans = { once: "Go ahead.", deny: "Not yet." };
 
-const flagOf = (r) => ({ command: r.test ? "" : { "no walls": "all", internet: "web" }[r.act] || "commands", web: "web", guide: "notes" })[r.kind] ?? (r.kind === "path" && !r.git ? (["list", "read"].includes(r.act) ? "read" : "write") : "all");
+const flagOf = (r) => ({ command: r.test ? "" : { "no walls": "all", internet: "web" }[r.act] || "commands", web: "web", server: ["reach", "internet"].includes(r.act) ? "web" : "all", guide: "notes" })[r.kind] ?? (r.kind === "path" && !r.git ? (["list", "read"].includes(r.act) ? "read" : "write") : "all");
 
 export const verdict = (r, a) => (r.kind === "plan" ? plans[a.choice] : a.choice === "off" && r.guide?.own ? "Turned off." : words[a.choice]);
 
@@ -14,6 +14,7 @@ function facts(r) {
     web: r.detail,
     open: r.detail,
     mcp: r.detail,
+    server: r.target,
     text: r.detail,
     command: r.target,
     path: r.target,

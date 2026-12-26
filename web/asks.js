@@ -26,6 +26,7 @@ export function askLine(r) {
   if (r.guide?.skill) return `wants to use /${r.guide.name}`;
   if (r.kind === "guide") return `wants to follow ${r.target}`;
   if (["mcp", "plugin"].includes(r.kind)) return `wants to use ${r.target}`;
+  if (r.kind === "server") return `is using ${r.server}, which ${{ reach: `wants to reach ${r.target}`, internet: "wants to use the internet", "no walls": "needs to run without the wall", write: "wants to change this" }[r.act] || "wants to read this"}`;
   if (r.kind === "text") return `wrote a ${r.target} call in its text`;
   if (r.kind === "helper") return `wants to make a helper called ${r.detail}`;
   if (r.kind === "rule") return `wants to ${r.detail}`;
@@ -37,6 +38,7 @@ export function askLine(r) {
 
 export function wallNotes(r) {
   if (r.kind === "web" && r.command) return ["The command waits while you decide."];
+  if (r.kind === "server") return [r.act === "no walls" ? `If you allow this, ${r.server} runs with your full access.` : `If you allow this, ${r.server} starts again and the tool runs once more.`];
   if (r.command) return ["The wall stopped the command here. If you allow this, it runs again."];
   if (r.kind !== "command") return [];
   if (r.act === "internet") return ["If you allow this, it runs again with internet."];
@@ -68,7 +70,7 @@ export function freeLine(r) {
 export function askParts(e) {
   return {
     line: askLine(e),
-    what: ["path", "command", "open", "rule"].includes(e.kind) ? e.target : "",
+    what: ["path", "command", "open", "rule"].includes(e.kind) || (e.kind === "server" && ["read", "write"].includes(e.act)) ? e.target : "",
     plan: e.kind === "plan" ? e.detail : "",
     more: [e.was && `You changed it from: ${e.was}`, e.reason && `Reason: ${e.reason}`, e.why && `${e.kind === "plan" ? "Change" : "Denied because"}: ${e.why}`].filter(Boolean),
     answer: e.answer[0].toUpperCase() + e.answer.slice(1),

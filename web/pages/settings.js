@@ -36,7 +36,7 @@ export function settingsPage() {
     ${app.device ? "" : `<section class="group"><div class="group-head"><h2>Editor</h2></div>
       <div class="list"><div class="row"><span class="grow">Open agents' files in</span>${app.editors.length ? `<select data-editor aria-label="Editor for agents' files">${app.editors.map((e) => `<option value="${e.id}" ${e.name === editor() ? "selected" : ""}>${esc(e.name)}</option>`).join("")}</select>` : `<span class="muted">No editor found on this computer</span>`}</div></div></section>`}
     <section class="group"><div class="group-head"><h2>Walls</h2></div>
-      <div class="list"><label class="row check"><span class="grow">Wall in commands that run on this computer<span class="muted"> · They can only change files in ${app.wall.system === "win32" ? "your agents' folders" : "the agent's folder"}, and can't read ${app.wall.system === "win32" ? "your keys or browser data" : "the rest of your home folder"}. mun asks when one needs more.</span></span><input type="checkbox" data-wall="walls" ${app.wall.on ? "checked" : ""}></label>
+      <div class="list"><label class="row check"><span class="grow">Wall in commands${app.wall.system === "win32" ? "" : " and MCP servers"} that run on this computer<span class="muted"> · They can only change files in ${app.wall.system === "win32" ? "your agents' folders" : "the agent's folder"}, and can't read ${app.wall.system === "win32" ? "your keys or browser data" : "the rest of your home folder"}. mun asks when one needs more.</span></span><input type="checkbox" data-wall="walls" ${app.wall.on ? "checked" : ""}></label>
       ${app.wall.holdsNet ? `<div class="row"><span class="grow">Internet for these commands<span class="muted"> · ${netText[app.wall.net]}</span></span><select data-wall="wallNet" aria-label="Internet for these commands">${[["ask", "Ask for each site"], ["any", "Any site"], ["off", "Off"]].filter(([v]) => v !== "ask" || app.wall.sites).map(([v, t]) => `<option value="${v}" ${v === app.wall.net ? "selected" : ""}>${t}</option>`).join("")}</select></div>` : ""}
       <div class="row" id="wall">${wallHtml()}</div></div></section>
     <section class="group"><div class="group-head"><h2>Sandbox</h2></div>
@@ -57,7 +57,7 @@ export function settingsPage() {
     <div id="plug-sections"></div>
     <section class="group"><div class="group-head"><h2>MCP Servers</h2><div class="tools"><button class="btn small" data-act="bring-mcp" aria-label="Import MCP servers from other apps">Import</button><button class="btn small" data-act="add-mcp">Add Server</button></div></div>
       <div class="list"><div id="mcp">${mcpHtml()}</div>
-      <div class="row muted">MCP servers give agents more tools, like GitHub, a database or a browser. A command runs on this computer, outside the box. Turn a server on for an agent in its Edit sheet. Each tool asks before its first use.</div></div></section>
+      <div class="row muted">MCP servers give agents more tools, like GitHub, a database or a browser. A command runs on this computer, outside the box${app.wall.system === "win32" ? "" : " but behind the wall"}. Turn a server on for an agent in its Edit sheet. Each tool asks before its first use.</div></div></section>
     <section class="group"><div class="group-head"><h2>Memory cap</h2></div>
       <div class="list"><form class="row" data-form="cap"><span class="grow">Ollama models, boxes and mun together stay under</span><input name="cap" type="number" min="1" max="1024" step="1" value="${app.settings.cap}" class="num" aria-label="Memory cap, GB"><span>GB</span><button class="btn small" aria-label="Save memory cap">Save</button></form>
       <div class="row" id="memory"><span class="muted">Checking…</span></div>
@@ -111,11 +111,40 @@ export async function loadMemory() {
 setInterval(() => app.view === "settings" && !document.hidden && loadMemory().catch(() => {}), 5000);
 
 // mcp
+const whyFull = { browser: ", because it opens a browser", hands: ", because it works in your other apps and files", old: ", because it didn't start behind the wall", docker: ", because of what its Docker command opens" };
+const list = (names) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]);
+
+function canText(a) {
+  if (!a) return "";
+  if (a.how === "full") return `Runs with your full access${whyFull[a.why] || ""}.`;
+  const of = (act) => a.can.filter((x) => (x.act === "write") === act).map((x) => x.name);
+  const files = [of(true).length && `Can change ${list(of(true))}.`, of(false).length && `Can read ${list(of(false))}.`].filter(Boolean).join(" ");
+  if (a.how === "docker") return `Runs in its own Docker container. ${files}`;
+  return `${files || "Can't see your files."} ${{ any: "Can go to any site.", some: `Can only go to sites with packages and git${a.sites.length ? `, and ${list(a.sites)}` : ""}.`, off: "Has no internet." }[a.net]}`;
+}
+
+const accessHtml = (s) => (s.access ? `<br><span class="small ${s.access.how === "full" && s.access.why !== "none" ? "warnish" : "muted"}">${esc(canText(s.access))}${s.access.tried ? ` It tried to reach ${esc(list(s.access.tried))}.` : ""}</span>` : "");
+
+export function mcpAccessSheet(s) {
+  const a = s.access;
+  const walled = a.how === "wall";
+  openSheet(`<h2>What ${esc(s.name)} can reach</h2><p>${esc(canText(a))}</p>
+  <form data-form="mcp-access" data-id="${s.id}">
+    <label class="check"><input type="checkbox" name="walled" ${walled ? "checked" : ""}>Keep it behind the wall</label>
+    ${walled ? `${a.can.length ? `<label>Your files</label><div class="checks">${a.can.map((x) => `<label class="check"><input type="checkbox" name="keep" value="${esc(x.path)}" checked><span><span class="mono">${esc(x.name)}</span> <span class="muted">${x.act === "write" ? "Change" : "Read"}</span></span></label>`).join("")}</div>` : ""}
+    <label>Add a file or folder</label><div class="pick"><input name="add" class="mono" autocomplete="off" spellcheck="false" placeholder="~/Documents">${window.mun ? `<button type="button" class="btn" data-act="pick-folder" data-into="add">Choose…</button>` : ""}<select name="act" aria-label="What it can do there"><option value="read">Read</option><option value="write">Change</option></select></div>
+    <label>Internet</label><select name="net">${[["any", "Any site"], ["some", "Only packages, git and the sites below"], ["off", "Off"]].filter(([v]) => v !== "some" || app.wall.sites).map(([v, t]) => `<option value="${v}" ${v === a.net ? "selected" : ""}>${t}</option>`).join("")}</select>
+    ${app.wall.sites ? `<textarea name="sites" rows="2" class="mono" aria-label="Sites" placeholder="api.example.com" ${a.net === "some" ? "" : "hidden"}>${esc(a.sites.join("\n"))}</textarea>` : ""}` : ""}
+    <div class="err" role="alert" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Save</button></div>
+  </form>`);
+}
+
 export function mcpHtml() {
   if (!app.mcp.length) return `<div class="row muted">No servers yet.</div>`;
   return app.mcp.map((s) => {
     const state = s.status === "on" ? `<span class="dot on"></span>${s.tools.length} tool${s.tools.length === 1 ? "" : "s"}` : s.status === "error" ? `<span class="dot err"></span><span class="red">${esc(s.error)}</span>` : s.status === "signin" ? `<span class="dot waiting"></span>Sign in to connect` : `<span class="dot"></span>Connecting…`;
-    return `<div class="row"><span class="grow"><b>${esc(s.name)}</b> <span class="mono muted">${esc(s.url || s.command)}</span><br><span class="muted small">${state}${s.env.length ? ` · sets ${esc(s.env.join(", "))}` : ""}${s.headers?.length ? ` · sends ${esc(s.headers.join(", "))}` : ""}${s.cwd ? ` · runs in ${esc(s.cwd)}` : ""}</span>${s.changers.length ? `<br><span class="red small">${esc(changerText(s.changers))}</span>` : ""}</span>${s.status === "signin" ? `<button class="btn small blue" data-act="signin-mcp" data-id="${s.id}" data-url="${esc(s.signin)}" ${aria(`Sign In to ${s.name}`)}>Sign In</button>` : ""}<button class="btn small" data-act="retry-mcp" data-id="${s.id}" ${aria(`Reconnect ${s.name}`)}>Reconnect</button><button class="btn small" data-act="drop-mcp" data-id="${s.id}" ${aria(`Remove ${s.name}`)}>Remove</button></div>`;
+    return `<div class="row"><span class="grow"><b>${esc(s.name)}</b> <span class="mono muted">${esc(s.url || s.command)}</span><br><span class="muted small">${state}${s.env.length ? ` · sets ${esc(s.env.join(", "))}` : ""}${s.headers?.length ? ` · sends ${esc(s.headers.join(", "))}` : ""}${s.cwd ? ` · runs in ${esc(s.cwd)}` : ""}</span>${s.changers.length ? `<br><span class="red small">${esc(changerText(s.changers))}</span>` : ""}${accessHtml(s)}</span>${s.access && !["none"].includes(s.access.why) && s.access.how !== "docker" ? `<button class="btn small" data-act="mcp-access" data-id="${s.id}" ${aria(`Access of ${s.name}`)}>Access</button>` : ""}${s.status === "signin" ? `<button class="btn small blue" data-act="signin-mcp" data-id="${s.id}" data-url="${esc(s.signin)}" ${aria(`Sign In to ${s.name}`)}>Sign In</button>` : ""}<button class="btn small" data-act="retry-mcp" data-id="${s.id}" ${aria(`Reconnect ${s.name}`)}>Reconnect</button><button class="btn small" data-act="drop-mcp" data-id="${s.id}" ${aria(`Remove ${s.name}`)}>Remove</button></div>`;
   }).join("");
 }
 

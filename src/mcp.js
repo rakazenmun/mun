@@ -1,22 +1,29 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import * as store from "./store.js";
 import * as setups from "./setups.js";
 import { fill, holesIn, look, quote, scheme, secretish, words } from "./shown.js";
-import { where as whereIs, place } from "./clis.js";
+import { where as whereIs, place as ownPlace } from "./clis.js";
 import { real } from "./tools.js";
 import { here } from "./into.js";
 import { roots } from "./roots.js";
+import { spot as place } from "./page/gate.js";
 import { bus, clean, send } from "./bus.js";
+import * as broker from "./broker.js";
 import { viewer } from "./viewer.js";
+import * as wall from "./wall/wall.js";
+import * as walls from "./mcp-wall.js";
+import { Pipe } from "./pipe.js";
 
 export { words };
 
-let servers = store.load("mcp.json", []);
+let servers = store.load("mcp.json", []).map((s) => (s.url || s.wall ? s : { ...s, wall: { old: true } }));
 let auth = store.load("mcp-auth.json", {});
 let home = "";
 const live = new Map();
+const loans = new Map();
 const waiting = new Map();
 const verifiers = new Map();
 
@@ -24,7 +31,6 @@ let kit;
 async function load() {
   kit ||= Object.assign({}, ...(await Promise.all([
     import("@modelcontextprotocol/sdk/client/index.js"),
-    import("@modelcontextprotocol/sdk/client/stdio.js"),
     import("@modelcontextprotocol/sdk/client/streamableHttp.js"),
     import("@modelcontextprotocol/sdk/client/auth.js"),
     import("@modelcontextprotocol/sdk/types.js"),
@@ -59,8 +65,13 @@ export function list() {
   return servers.map((s) => {
     const l = live.get(s.id) || {};
     const { text } = shown(s);
-    return { id: s.id, name: s.name, ...(s.url ? { url: text } : { command: text }), cwd: s.cwd, env: Object.keys(s.env || {}), headers: Object.keys(s.headers || {}), changers: changers(s), status: l.status || "off", error: l.error || "", signin: l.signin || "", tools: (l.tools || []).map((t) => t.name) };
+    return { id: s.id, name: s.name, ...(s.url ? { url: text } : { command: text }), cwd: s.cwd, env: Object.keys(s.env || {}), headers: Object.keys(s.headers || {}), access: accessOf(s, l), changers: changers(s), status: l.status || "off", error: l.error || "", signin: l.signin || "", tools: (l.tools || []).map((t) => t.name) };
   });
+}
+
+function accessOf(s, l) {
+  const a = walls.facts(s, parts(s), foundOf(s), loans.get(s.id));
+  return a && { ...a, ...(l.pipe?.who?.no.size && { tried: [...l.pipe.who.no.keys()].slice(0, 5) }) };
 }
 
 function changed() {
@@ -143,15 +154,63 @@ bus.on("out", (p) => {
 });
 
 // connect
-function lineOf(s) {
+function lineOf(s, own) {
   const line = [...parts(s)];
   const at = line.slice(0, 4).findIndex(isNpx);
-  if (at >= 0 && mayWrite(s.cwd || here()).length) line.splice(at + 1, 0, "--prefix", place());
+  if (at >= 0 && mayWrite(s.cwd || own || here()).length) line.splice(at + 1, 0, "--prefix", own || ownPlace());
   if (process.platform !== "win32" || /[\\/]/.test(line[0])) return line;
   const key = Object.keys(s.env || {}).find((k) => /^path$/i.test(k));
   const found = whereIs(line[0], key && s.env[key]);
   if (!found) throw Object.assign(new Error("missing"), { code: "ENOENT" });
   return [found, ...line.slice(1)];
+}
+
+const kept = process.platform === "win32" ? ["APPDATA", "HOMEDRIVE", "HOMEPATH", "LOCALAPPDATA", "PATH", "PROCESSOR_ARCHITECTURE", "SYSTEMDRIVE", "SYSTEMROOT", "TEMP", "USERNAME", "USERPROFILE", "PROGRAMFILES"] : ["HOME", "LOGNAME", "PATH", "SHELL", "TERM", "USER"];
+const basics = () => Object.fromEntries(kept.filter((k) => process.env[k] !== undefined && !process.env[k].startsWith("()")).map((k) => [k, process.env[k]]));
+
+const foundOf = (s) => whereIs(parts(s)[0], s.env?.PATH);
+
+function keepWall(s, wall) {
+  s.wall = wall;
+  servers = servers.map((x) => (x.id === s.id ? s : x));
+  store.save("mcp.json", servers);
+}
+
+const unreached = /ENOTFOUND|EAI_AGAIN|ENETUNREACH|ECONNREFUSED|ETIMEDOUT|dns error|name resolution|error sending request|network is unreachable|offline/i;
+
+async function open(s, client, mine, line, env) {
+  const loose = () => new Pipe({ file: line[0], args: line.slice(1), cwd: s.cwd, env });
+  const go = (pipe) => client().connect((mine.pipe = pipe), { timeout: wait() });
+  await wall.ready();
+  const plan = wall.rooms() && walls.plan(s, line, foundOf(s), loans.get(s.id));
+  if (plan?.how !== "wall") return go(loose());
+  const walled = lineOf(s, walls.homeOf(s.id));
+  if (plan.net === "some") await wall.online(true);
+  if (!wall.perSite() && plan.net === "some") plan.net = "any";
+  try {
+    try {
+      await go(walls.pipe(s, walled, env, plan));
+    } catch (err) {
+      if (!s.wall?.old || !mine.pipe.who?.no.size || live.get(s.id) !== mine) throw err;
+      await mine.pipe.close();
+      await go(walls.pipe(s, walled, env, { ...plan, net: "any" }));
+      s.wall.net = "any";
+    }
+    if (s.wall?.old) keepWall(s, { ...s.wall, old: undefined });
+  } catch (err) {
+    if (!s.wall?.old || live.get(s.id) !== mine) throw err;
+    const { said } = mine.pipe;
+    const first = mine.pipe;
+    await first.close();
+    try {
+      await go(loose());
+    } catch {
+      mine.pipe = first;
+      throw err;
+    }
+    if (!unreached.test(said)) keepWall(s, { off: true, why: "old" });
+    else mine.loose = true;
+  }
 }
 
 export async function connect(s, again) {
@@ -163,7 +222,9 @@ export async function connect(s, again) {
   await old?.close().catch(() => {});
   await load();
   if (off()) return;
-  const client = (mine.client = new kit.Client({ name: "mun", version: "0.1.0" }));
+  let client;
+  const make = () => (client = mine.client = new kit.Client({ name: "mun", version: "0.1.0" }));
+  make();
   let signin = "";
   let transport;
   try {
@@ -172,12 +233,12 @@ export async function connect(s, again) {
       transport = new kit.StreamableHTTPClientTransport(new URL(s.url), { requestInit: { headers: s.headers || {} }, ...(oauth ? { authProvider: signer(s, (u) => (signin = u), () => transport) } : {}) });
       await client.connect(transport, { timeout: wait() });
     } else {
-      const [command, ...args] = lineOf(s);
-      const env = kit.getDefaultEnvironment();
+      const line = lineOf(s);
+      const env = basics();
       if (process.platform === "win32") env.NoDefaultCurrentDirectoryInExePath = "1";
       if (process.platform === "darwin") env.PATH = `${env.PATH}:/opt/homebrew/bin:/usr/local/bin`;
       for (const k of ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE"]) if (process.env[k]) env[k] = process.env[k];
-      await client.connect(new kit.StdioClientTransport({ command, args, cwd: s.cwd, env: { ...env, ...s.env }, stderr: "ignore" }), { timeout: wait() });
+      await open(s, make, mine, line, { ...env, ...s.env });
     }
     const tools = [];
     let page = {};
@@ -187,7 +248,7 @@ export async function connect(s, again) {
     } while (page.nextCursor && page.tools.length && tools.length < 1000 && !off());
     if (off()) return await client.close();
     const at = Date.now();
-    live.set(s.id, { status: "on", client, tools });
+    live.set(s.id, { status: "on", client, tools, pipe: mine.pipe });
     client.onclose = () => live.get(s.id)?.client === client && back(s, at);
   } catch (err) {
     client.close().catch(() => {});
@@ -198,7 +259,7 @@ export async function connect(s, again) {
       return connect(s, true);
     }
     if (err instanceof kit.UnauthorizedError && signin) live.set(s.id, { status: "signin", signin });
-    else live.set(s.id, { status: "error", error: plain(err, s) });
+    else live.set(s.id, { status: "error", error: plain(err, s), pipe: mine.pipe });
   }
   changed();
 }
@@ -243,7 +304,7 @@ export async function add(input) {
     if (at < 1) throw new Error(`Write each header as Name: value. "${l}" has no colon.`);
     return [l.slice(0, at).trim(), l.slice(at + 1).trim()];
   }));
-  const s = { id: store.newId(), name, env, headers, ...(/^https?:\/\//.test(where) ? { url: where } : { command: where }) };
+  const s = { id: store.newId(), name, env, headers, wall: {}, ...(/^https?:\/\//.test(where) ? { url: where } : { command: where }) };
   servers = [...servers, s];
   store.save("mcp.json", servers);
   hide();
@@ -300,7 +361,7 @@ export function bring(picks) {
     taken.add(slug(name));
     const line = s.parts?.map((p) => fill(p, given));
     const flat = line?.map(quote).join(" ");
-    const out = { id: store.newId(), name, from: s.at, env: put(s.env), headers: put(s.headers), ...(s.url ? { url: fill(s.url, given) } : JSON.stringify(words(flat)) === JSON.stringify(line) ? { command: flat } : { command: flat, parts: line }), ...(s.cwd && { cwd: fill(s.cwd, given) }) };
+    const out = { id: store.newId(), name, from: s.at, wall: {}, env: put(s.env), headers: put(s.headers), ...(s.url ? { url: fill(s.url, given) } : JSON.stringify(words(flat)) === JSON.stringify(line) ? { command: flat } : { command: flat, parts: line }), ...(s.cwd && { cwd: fill(s.cwd, given) }) };
     const typed = s.secret.map((k) => given[k]).filter(Boolean);
     if (typed.length) out.typed = typed;
     if (out.url && !(URL.canParse(out.url) && /^https?:$/.test(new URL(out.url).protocol))) throw new Error(`The address of ${s.name} isn't a web address.`);
@@ -324,6 +385,8 @@ export function remove(id) {
   servers = servers.filter((s) => s.id !== id);
   store.save("mcp.json", servers);
   for (const a of gone ? store.listAgents() : []) store.dropRules(a.id, (r) => r.kind === "mcp" && r.target.startsWith(`${gone.name} · `));
+  loans.delete(id);
+  walls.drop(id);
   delete auth[id];
   store.save("mcp-auth.json", auth);
   hide();
@@ -331,12 +394,63 @@ export function remove(id) {
   return list();
 }
 
-export function retry(id) {
+const byId = (id) => {
   const s = servers.find((s) => s.id === id);
   if (!s) throw new Error("That server is gone.");
+  return s;
+};
+
+export function retry(id) {
+  const s = byId(id);
   drops.delete(id);
+  loans.delete(id);
   return connect(s).then(list);
 }
+
+// access
+const spot = (p) => {
+  const full = real(path.resolve(String(p || "").trim().replace(/^~(?=$|[\\/])/, os.homedir())));
+  if (!path.isAbsolute(String(p || "").trim().replace(/^~/, "/")) || !fs.existsSync(full)) throw new Error(`There's nothing at ${p}.`);
+  if (store.under(store.home, full) || store.under(full, store.home)) throw new Error("mun's own folder is in there, so a server can't have it.");
+  return full;
+};
+
+const hostOf = (text) => {
+  const url = /^https?:\/\//i.test(text) ? text : `https://${text}`;
+  if (!URL.canParse(url)) throw new Error(`${text} isn't a website, like example.com.`);
+  return place(url).key;
+};
+
+export async function change(id, { off, net, sites, keep, add, act, site }) {
+  const s = byId(id);
+  const w = { ...s.wall, old: undefined, why: undefined };
+  if (off !== undefined) w.off = off === true;
+  if (["any", "some", "off"].includes(net)) w.net = net;
+  if (sites !== undefined) w.sites = [...new Set(String(sites).split(/[\s,]+/).filter(Boolean).map(hostOf))];
+  if (site) w.sites = [...new Set([...(w.sites || []), hostOf(site)])];
+  if (Array.isArray(keep)) {
+    const gone = (accessOf(s, {}).can || []).filter((x) => !keep.includes(x.path));
+    w.more = (w.more || []).filter((x) => !gone.some((g) => g.path === x.target));
+    w.less = [...new Set([...(w.less || []), ...gone.filter((g) => !g.mine).map((g) => g.path)])];
+  }
+  if (String(add || "").trim()) {
+    const target = spot(add);
+    w.more = [...(w.more || []).filter((x) => x.target !== target), { target, act: act === "write" ? "write" : "read" }];
+    w.less = (w.less || []).filter((x) => x !== target);
+  }
+  keepWall(s, w);
+  await retry(id);
+  return list();
+}
+
+const asked = (stop, server) => ({ kind: "server", server, target: stop.target || server, act: { site: "reach", net: "internet", loose: "no walls" }[stop.kind] || stop.act });
+const given = (req) => ({ reach: { sites: [req.target] }, internet: { net: "any" }, "no walls": { off: true } })[req.act] || { more: [{ target: req.target, act: req.act }] };
+const both = (a = {}, b) => ({ ...a, ...b, ...(b.more && { more: [...(a.more || []), ...b.more] }), ...(b.sites && { sites: [...(a.sites || []), ...b.sites] }) });
+
+broker.keeps.server = (req) => {
+  const s = servers.find((s) => s.name === req.server);
+  if (s) keepWall(s, both(s.wall, given(req)));
+};
 
 function short(name, taken) {
   const base = name.replace(/[^a-zA-Z0-9_-]/g, "_");
@@ -357,19 +471,45 @@ export function toolsFor(ids = []) {
   return out;
 }
 
-export async function call(id, tool, args, signal) {
+const said = (res) => (res.content || []).map((c) => (c.type === "text" ? c.text : c.type === "resource" ? c.resource?.text || c.resource?.uri : `[${c.type}]`)).join("\n") || JSON.stringify(res.structuredContent ?? "");
+
+export async function call(id, tool, args, signal, ask) {
+  let pipe;
+  let from = 0;
+  let noes = 0;
   const go = () => {
     const l = live.get(id);
     if (l?.status !== "on") throw new Error("That MCP server isn't connected. The user can reconnect it in Settings.");
+    pipe = l.pipe;
+    from = pipe?.said.length;
+    noes = pipe?.who?.noes;
     return l.client.callTool({ name: tool, arguments: args || {} }, undefined, { signal, timeout: LONGEST });
   };
-  const res = await go().catch(async (err) => {
-    const s = servers.find((s) => s.id === id);
-    if (err.code !== 404 || !s?.url) throw err;
-    await connect(s);
-    return go();
-  });
-  const text = (res.content || []).map((c) => (c.type === "text" ? c.text : c.type === "resource" ? c.resource?.text || c.resource?.uri : `[${c.type}]`)).join("\n") || JSON.stringify(res.structuredContent ?? "");
-  if (res.isError) throw new Error(text || "The tool failed.");
-  return text;
+  const once = async () => {
+    const res = await go().catch(async (err) => {
+      const s = servers.find((s) => s.id === id);
+      if (err.code !== 404 || !s?.url) throw err;
+      await connect(s);
+      return go();
+    });
+    if (res.isError) throw new Error(said(res) || "The tool failed.");
+    return said(res);
+  };
+  for (let tries = 0; ; tries++) {
+    try {
+      return await once();
+    } catch (err) {
+      const no = pipe?.who?.noes !== noes && pipe.who.lastNo;
+      const stop = pipe?.p && !signal?.aborted && no ? { kind: "site", target: no } : pipe?.p && !signal?.aborted && wall.stopped(`\n${err.message}\n${pipe.said.slice(from)}`, pipe.p);
+      if (!stop) throw err;
+      if (stop.kind === "site") changed();
+      const s = byId(id);
+      const line = stop.kind === "site" ? `mun's wall kept ${s.name} from reaching ${no}.` : stop.kind === "net" ? `The internet is off for ${s.name}.` : stop.kind === "loose" ? `${s.name} needs more than mun's wall allows.` : `mun's wall stopped ${s.name} from ${stop.act === "write" ? "changing" : "reading"} ${stop.target}.`;
+      if (!ask || tries > 3 || stop.kind === "note") throw new Error(`${err.message}\n[mun] ${line}`);
+      const req = asked(stop, s.name);
+      if ((await ask(req)) !== "allow") throw new Error(`${err.message}\n[mun] ${line} The user said no, so leave it alone.`);
+      loans.set(id, both(loans.get(id), given(req)));
+      await connect(byId(id));
+    }
+  }
 }

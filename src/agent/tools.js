@@ -18,7 +18,7 @@ export async function mcpTool(r, call, ctx) {
   const label = `${t.mcp.server} · ${t.mcp.tool}`;
   const done = await watch(r.data);
   try {
-    return { output: await mcp.call(t.mcp.id, t.mcp.tool, call.input, ctx.signal), label };
+    return { output: await mcp.call(t.mcp.id, t.mcp.tool, call.input, ctx.signal, ctx.ask), label };
   } finally {
     await done(label);
   }

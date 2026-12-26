@@ -41,6 +41,11 @@ test.after(() => {
   mock.server.close();
 });
 
+function noWall(t) {
+  process.env.MUN_WALLS = "off";
+  t.after(() => delete process.env.MUN_WALLS);
+}
+
 test("command lines split like a shell", () => {
   assert.deepEqual(mcp.words(`npx -y "my server" 'a b' c`), ["npx", "-y", "my server", "a b", "c"]);
 });
@@ -77,7 +82,8 @@ test("an agent uses tools from an MCP server", async () => {
   assert.deepEqual(other.mcp, []);
 });
 
-test("a server that stops comes back by itself, and one that keeps stopping says so", async () => {
+test("a server that stops comes back by itself, and one that keeps stopping says so", async (t) => {
+  noWall(t);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mun-mcp-stop-"));
   const script = path.join(dir, "stop.mjs");
   fs.writeFileSync(script, `import fs from "node:fs";\nfs.appendFileSync(${JSON.stringify(path.join(dir, "pids"))}, process.pid + "\\n");\nawait import(${JSON.stringify(pathToFileURL(path.resolve("test/files/echo-mcp.js")).href)});\n`);
@@ -208,7 +214,8 @@ test("removing a server forgets the tools you always allowed", async () => {
   assert.deepEqual(store.rulesFor(id).map((r) => r.target), ["Notes too · save"]);
 });
 
-test("a server you remove while it's starting doesn't stay on", async () => {
+test("a server you remove while it's starting doesn't stay on", async (t) => {
+  noWall(t);
   const pid = path.join(home, "pid.txt");
   const slow = path.join(home, "slow.mjs");
   fs.writeFileSync(slow, `import fs from "node:fs"; fs.writeFileSync(${JSON.stringify(pid)}, String(process.pid)); await import(${JSON.stringify(pathToFileURL(path.resolve("test/files/slow-mcp.js")).href)});`);

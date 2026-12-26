@@ -138,6 +138,10 @@ document.addEventListener("change", async (ev) => {
     $("[data-walled]", sheet).hidden = !ev.target.checked;
     $("[data-loose]", sheet).hidden = ev.target.checked;
   }
+  if (ev.target.matches('form[data-form="mcp-access"] [name="net"]')) {
+    const sites = ev.target.form.elements.sites;
+    if (sites) sites.hidden = ev.target.value !== "some";
+  }
   if (ev.target.matches("[data-wall]")) {
     Object.assign(app.settings, await api("PATCH", "/api/settings", { [ev.target.dataset.wall]: ev.target.type === "checkbox" ? ev.target.checked : ev.target.value }));
     return;

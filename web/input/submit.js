@@ -183,6 +183,11 @@ document.addEventListener("submit", async (ev) => {
       app.mcp = (await api("POST", "/api/mcp", data)).servers;
       shut();
       signIn(app.mcp.find((s) => s.name === data.name.trim()));
+    } else if (kind === "mcp-access") {
+      const picked = (name) => [...form.querySelectorAll(`[name="${name}"]:checked`)].map((i) => i.value);
+      const more = form.elements.net ? { keep: picked("keep"), add: data.add, act: data.act, net: data.net, ...(form.elements.sites && { sites: data.sites }) } : {};
+      app.mcp = (await api("PATCH", `/api/mcp/${form.dataset.id}`, { off: !form.elements.walled.checked, ...more })).servers;
+      shut();
     } else if (kind === "bring") {
       const picks = picksOf(form);
       app.mcp = (await api("POST", "/api/mcp/bring", { picks })).servers;
