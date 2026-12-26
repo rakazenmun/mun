@@ -289,6 +289,18 @@ test("a file mun copied with your keys in it isn't read in parts without asking"
   env.forget(work);
 });
 
+test("a copy of your keys under another name isn't read in parts without asking either", posix, async () => {
+  put(".env", "STRIPE_KEY=q7Zk2mXw9RtY4bNc8LpV\n");
+  put("src/a.js", "STRIPE_KEY\n");
+  env.watch([path.join(work, ".env")]);
+  fs.copyFileSync(path.join(work, ".env"), path.join(work, "copy.txt"));
+  await all(["head -c 25 copy.txt", "cut -c12-25 copy.txt"], false);
+  await runTool(agent, "move_file", { path: ".env", to: "notes/env.txt" }, { signal: new AbortController().signal, ask: async () => "allow" });
+  await all(["head -c 25 notes/env.txt", "grep -r KEY=q7 notes"], false);
+  await all(["cat src/a.js", "ls notes"], true);
+  env.forget(work);
+});
+
 test("words split the way a shell does or not at all", () => {
   const words = (s) => split(s)?.map((c) => c.words);
   assert.deepEqual(words(`grep "a\\|b" 'c d'\\*e x`), [["grep", "a\\|b", "c d*e", "x"]]);

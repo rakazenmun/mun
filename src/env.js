@@ -112,7 +112,12 @@ export function forget(folder) {
 
 export const brought = (full) => files.has(full) || [...dirs].some((d) => store.within(d, full));
 
-export const holds = (at) => brought(at) || [...files.keys(), ...dirs].some((f) => store.within(at, f));
+const keyed = (at) => {
+  const stat = fs.statSync(at, { throwIfNoEntry: false });
+  return !!stat?.isFile() && stat.size <= BIG && has(fs.readFileSync(at, "utf8"));
+};
+
+export const holds = (at) => brought(at) || [...files.keys(), ...dirs].some((f) => store.within(at, f)) || keyed(at);
 
 export function hide(text) {
   if (!files.size && !all.size) return text;

@@ -1121,6 +1121,7 @@ export async function runTool(agent, name, input, ctx) {
         const { mode } = fs.lstatSync(from.full);
         put(to, grab(from));
         into(to, (p) => fs.chmodSync(p, mode));
+        if (env.brought(from.full)) env.watch([to.full]);
         into(from, (p) => fs.unlinkSync(p));
       }
     } finally {
