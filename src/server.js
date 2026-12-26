@@ -404,7 +404,7 @@ export function start({ port = 4747, quiet = false } = {}) {
     ["POST", /^\/api\/agents\/(\w+)\/undo$/, async (b, id) => {
       const r = agents.get(id);
       if (!r) throw new Error("No such agent.");
-      if (["working", "waiting", "limit", "paused"].includes(r.status) || r.paused) throw new Error(`Stop ${r.data.name} first. Undo only runs while it isn't working.`);
+      if (["working", "waiting", "limit", "paused"].includes(r.status) || r.paused || goal.checking(id)) throw new Error(`Stop ${r.data.name} first. Undo only runs while it isn't working.`);
       try {
         return undo.undo(id, b.change, b.back === true);
       } finally {

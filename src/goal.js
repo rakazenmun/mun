@@ -30,6 +30,7 @@ const open = ["work", "wait", "hold", ...testing];
 
 const many = (n, what, more = `${what}s`) => `${n} ${n === 1 ? what : more}`;
 const nameOf = (g) => agents.get(g.agentId).data.name;
+export const checking = (id) => ["wait", ...testing].includes(goals[id]?.state);
 const isOn = (g) => !!g && open.includes(g.state);
 
 function view(g) {

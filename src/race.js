@@ -12,7 +12,7 @@ import * as comments from "./comments.js";
 import { list, copy, clear, compare, same, MANY } from "./copies.js";
 import { trial } from "./trial.js";
 import { scan, comparePacks } from "./checks.js";
-import { edits } from "./goal.js";
+import { checking, edits } from "./goal.js";
 import { closeFor } from "./providers/apps/session.js";
 import { bus, send } from "./bus.js";
 import { endLeft } from "./tools.js";
@@ -479,7 +479,7 @@ export async function back(id) {
   if (!r.change) throw new Error("There's nothing to undo.");
   const l = r.lanes[r.winner];
   const a = agents.all().find((a) => a.id === l.as);
-  if (a && (live.includes(a.status) || a.paused)) throw new Error(`Stop ${a.name} first. Undo only runs while it isn't working.`);
+  if (a && (live.includes(a.status) || a.paused || checking(a.id))) throw new Error(`Stop ${a.name} first. Undo only runs while it isn't working.`);
   const got = undo.undo(l.as, r.change, false);
   await snap(r, `undo race: ${r.job.split("\n")[0].slice(0, 80)}`);
   return got;

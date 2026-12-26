@@ -311,7 +311,7 @@ async function begin(job, b, from) {
   else agents.post({ from: "user", to: agents.get(job.id).data.name, text, typed: true, project: p.id });
 }
 
-const active = (project) => [...live.values()].some((j) => j.project === project) || agents.all().some((a) => a.project === project && ["working", "waiting", ...(quiet ? [] : ["limit", "paused"])].includes(a.status));
+const active = (project) => [...live.values()].some((j) => j.project === project) || agents.all().some((a) => a.project === project && (goal.checking(a.id) || ["working", "waiting", ...(quiet ? [] : ["limit", "paused"])].includes(a.status)));
 
 function inRepo(from) {
   for (let at = from; path.dirname(at) !== at; at = path.dirname(at)) if (fs.existsSync(path.join(at, ".git"))) return at;

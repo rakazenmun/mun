@@ -233,6 +233,18 @@ test("Stop ends it while the test runs, and your message lets the agent go on fi
   assert.deepEqual((await tries(a.id)).map((e) => e.status), ["stopped", "stopped", "done"]);
 });
 
+test("undo waits while the test runs, so a pass is about the files you have", async () => {
+  mock.queue.by.Una = [write("a.txt", "2"), say("Done.")];
+  const a = await agent("Una", { "a.txt": "1" });
+  await api("POST", `/api/agents/${a.id}/goal`, { text: "Fix it", command: 'node -e "setTimeout(() => {}, 1500)"' });
+  await when(a.id, "running");
+  const { changes } = await api("GET", `/api/agents/${a.id}/changes`);
+  assert.match((await api("POST", `/api/agents/${a.id}/undo`, { change: changes[0].id })).error, /^Stop Una first/);
+  assert.equal(fs.readFileSync(path.join(a.folder, "a.txt"), "utf8"), "2");
+  await when(a.id, "pass");
+  assert.equal((await api("POST", `/api/agents/${a.id}/undo`, { change: changes[0].id })).done, 1);
+});
+
 test("Stop while mun asks takes the ask away", async () => {
   const a = await agent("Ida", { "check.js": check }, { full: false });
   mock.queue.by.Ida = [say("ok")];
