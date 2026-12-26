@@ -10,7 +10,7 @@ import { asksYou, claims, costLine, filesLine, headline, rowsOf } from "../web/c
 
 const home = (process.env.MUN_HOME = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-catchup-"))));
 const mock = await mockServer();
-Object.assign(process.env, { MUN_ANTHROPIC_URL: mock.url, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_TEST_GONE: "300", MUN_TEST_MODEL: "1" });
+Object.assign(process.env, { MUN_ANTHROPIC_URL: mock.url, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_TEST_GONE: "1500", MUN_TEST_MODEL: "1" });
 const { start } = await import("../src/server.js");
 const store = await import("../src/store.js");
 const catchup = await import("../src/catchup.js");
@@ -187,7 +187,7 @@ test("a night with every kind of end is told right", async () => {
   const full = { full: true };
   const [rex, kit, bo, zed, ivy] = [await make("Rex", full), await make("Kit", full), await make("Bo", full), await make("Zed"), await make("Ivy", full)];
   await make("Idle");
-  await wait(320);
+  await wait(1520);
   answer("Rex", [{ tool: "write_file", input: { path: "ok.txt", content: "yes" } }], say("It's in."));
   await api("POST", `/api/agents/${rex}/goal`, { text: "Make ok.txt", command: "node -e \"require('fs').readFileSync('ok.txt')\"", tries: 2 });
   answer("Kit", [{ tool: "write_file", input: { path: "a.txt", content: "yes" } }], say("All done!"), say("Done now!"));
@@ -237,12 +237,12 @@ test("what you dealt with since leaves on its own", async () => {
 
 test("one nobody read goes on from where you left, one you read doesn't", async () => {
   const { from } = (await state()).catchup;
-  await wait(320);
+  await wait(1520);
   const again = await here();
   assert.equal(again.from, from);
   assert.ok(again.rows.some((r) => r.name === "Rex"));
   await api("POST", "/api/catchup/seen");
-  await wait(320);
+  await wait(1520);
   answer("Rex", say("Hello."));
   await tell("Rex", "Say hello");
   await rested(again.rows.find((r) => r.name === "Rex").id);
@@ -266,7 +266,7 @@ test("closing it closes it everywhere and stays closed", async () => {
 
 test("a night when nothing ended says nothing, and neither does a short break", async () => {
   await here();
-  await wait(320);
+  await wait(1520);
   assert.equal((await here()).rows, undefined);
   answer("Rex", say("Hello again."));
   await tell("Rex", "Say hello again");
@@ -277,7 +277,7 @@ test("a night when nothing ended says nothing, and neither does a short break", 
 
 test("only an ask is left to Needs You", async () => {
   await here();
-  await wait(320);
+  await wait(1520);
   answer("Zed", [{ tool: "run_command", input: { command: "echo hi > hi.txt", reason: "to test" } }]);
   await tell("Zed", "Say hi again");
   const [ask] = await until(async () => ((await state()).requests.length ? (await state()).requests : null));
@@ -293,7 +293,7 @@ test("news from a pull request is told, and a merged one counts as done", async 
   await rested(store.listAgents().find((a) => a.name === "Zed").id);
   await here();
   await api("POST", "/api/catchup/close");
-  await wait(320);
+  await wait(1520);
   send({ op: "pr", agentId: id, name: "Rex", text: "2 checks failed, 1 new comment" });
   send({ op: "pr", agentId: id, name: "Rex", text: "It was merged" });
   await here();
