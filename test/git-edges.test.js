@@ -17,6 +17,7 @@ function repo() {
   const dir = path.join(top, `repo${++n}`);
   fs.mkdirSync(dir);
   sh(dir, "init", "-q", "-b", "main");
+  sh(dir, "config", "core.autocrlf", "false");
   for (const [k, v] of [["user.name", "Me"], ["user.email", "me@x"]]) sh(dir, "config", k, v);
   put(dir, "a.txt", "one\n");
   sh(dir, "add", "-A");

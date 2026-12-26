@@ -43,6 +43,7 @@ const sh = (dir, ...args) => execFileSync("git", ["-C", dir, "-c", "user.name=Me
 test("an agent works on its own branch and the user merges it", async () => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "mun-repo-"));
   sh(repo, "init", "-q", "-b", "main");
+  sh(repo, "config", "core.autocrlf", "false");
   fs.writeFileSync(path.join(repo, "a.txt"), "one\n");
   sh(repo, "add", "-A");
   sh(repo, "commit", "-qm", "first");
@@ -83,6 +84,7 @@ test("an agent works on its own branch and the user merges it", async () => {
 test("a merge with no git name and email says so instead of conflicts", async () => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "mun-repo-"));
   sh(repo, "init", "-q", "-b", "main");
+  sh(repo, "config", "core.autocrlf", "false");
   sh(repo, "config", "user.useConfigOnly", "true");
   fs.writeFileSync(path.join(repo, "a.txt"), "one\n");
   sh(repo, "add", "-A");
@@ -112,6 +114,7 @@ const put = (dir, file, text) => (fs.mkdirSync(path.dirname(path.join(dir, file)
 async function branched(name) {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "mun-repo-"));
   sh(repo, "init", "-q", "-b", "main");
+  sh(repo, "config", "core.autocrlf", "false");
   for (const [k, v] of [["user.name", "Me"], ["user.email", "me@x"], ["core.excludesFile", path.join(repo, "mine")]]) sh(repo, "config", k, v);
   put(repo, "mine", "*.tmp");
   put(repo, "package.json", JSON.stringify({ name: "x", scripts: { test: "node -e 1" } }));
@@ -179,6 +182,7 @@ for (const how of ["step", "merge"]) test(`logs an older mun put on the branch g
 test("two agents whose names give the same branch each get their own", async () => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "mun-repo-"));
   sh(repo, "init", "-q", "-b", "main");
+  sh(repo, "config", "core.autocrlf", "false");
   sh(repo, "commit", "-q", "--allow-empty", "-m", "first");
   const list = [];
   for (const name of ["李", "王", "Agent"]) list.push(await api("POST", "/api/agents", { keyId: "local", name, model: "x", repo }));
@@ -193,6 +197,7 @@ test("making a branch forgets mun's own missing folders and leaves yours alone",
   const repo = path.join(top, "repo");
   fs.mkdirSync(repo);
   sh(repo, "init", "-q", "-b", "main");
+  sh(repo, "config", "core.autocrlf", "false");
   sh(repo, "commit", "-q", "--allow-empty", "-m", "first");
   sh(repo, "worktree", "add", "-q", "-b", "trip", path.join(top, "disk"));
   fs.renameSync(path.join(top, "disk"), path.join(top, "unplugged"));
@@ -207,6 +212,7 @@ test("making a branch forgets mun's own missing folders and leaves yours alone",
 test("deleting an agent keeps what wasn't committed yet on its branch", async () => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "mun-repo-"));
   sh(repo, "init", "-q", "-b", "main");
+  sh(repo, "config", "core.autocrlf", "false");
   sh(repo, "commit", "-q", "--allow-empty", "-m", "first");
   const a = await api("POST", "/api/agents", { keyId: "local", name: "Leftover", model: "x", repo });
   fs.writeFileSync(path.join(a.folder, "mine.txt"), "an hour of work");
@@ -218,6 +224,7 @@ test("deleting an agent keeps what wasn't committed yet on its branch", async ()
 test("a commit with a tab in its text keeps its time", async () => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "mun-repo-"));
   sh(repo, "init", "-q", "-b", "main");
+  sh(repo, "config", "core.autocrlf", "false");
   sh(repo, "commit", "-q", "--allow-empty", "-m", "first");
   const a = await api("POST", "/api/agents", { keyId: "local", name: "Tab", model: "x", repo });
   sh(a.folder, "commit", "-q", "--allow-empty", "-m", "run: cut -d'\t' -f1");
@@ -229,6 +236,7 @@ test("a commit with a tab in its text keeps its time", async () => {
 test("undoing a change takes it off the agent's branch too", async () => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "mun-repo-"));
   sh(repo, "init", "-q", "-b", "main");
+  sh(repo, "config", "core.autocrlf", "false");
   sh(repo, "config", "user.name", "Me");
   sh(repo, "config", "user.email", "me@x");
   sh(repo, "commit", "-q", "--allow-empty", "-m", "first");
