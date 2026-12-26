@@ -40,6 +40,13 @@ export async function signIn(input) {
 export const signOut = () => store.save("github.json", {});
 
 // github
+export function limit({ status, headers }, out) {
+  const wait = Number(headers.get("retry-after"));
+  const none = headers.get("x-ratelimit-remaining") === "0";
+  if (![403, 429].includes(status) || (status === 403 && !wait && !none && !/rate limit/i.test(out?.message))) return 0;
+  return wait ? Date.now() + wait * 1000 : (none && Number(headers.get("x-ratelimit-reset")) * 1000) || Date.now() + MINUTE;
+}
+
 export async function hub(token, url, data, kept) {
   const old = kept?.get(url);
   const res = await fetch(api() + url, {
@@ -57,8 +64,8 @@ export async function hub(token, url, data, kept) {
   if (res.ok && kept && tag) kept.set(url, { tag, out });
   if (res.ok) return out;
   if (res.status === 401) throw Object.assign(new Error("GitHub turned down the sign-in."), { status: 401 });
-  const wait = Number(res.headers.get("retry-after"));
-  if (res.status === 429 || wait || res.headers.get("x-ratelimit-remaining") === "0") throw Object.assign(new Error("GitHub's rate limit was hit. Try again in a few minutes."), { status: 429, until: wait ? Date.now() + wait * 1000 : Number(res.headers.get("x-ratelimit-reset")) * 1000 });
+  const until = limit(res, out);
+  if (until) throw Object.assign(new Error("GitHub's rate limit was hit. Try again in a few minutes."), { status: 429, until });
   if (/not accessible by/.test(out.message)) throw Object.assign(new Error(needs()), { status: 403 });
   const why = [out.message, ...(out.errors || []).map((e) => e.message)].filter(Boolean).join(". ");
   throw Object.assign(new Error(`GitHub said no: ${why || res.status}`), { status: res.status });

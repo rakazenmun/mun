@@ -1,10 +1,12 @@
 import crypto from "node:crypto";
 import * as store from "./store.js";
 import * as hosts from "./hosts/list.js";
+import { limit } from "./hosts/github.js";
 import { send } from "./bus.js";
 
 const api = () => process.env.MUN_GITHUB_API || "https://api.github.com";
 const tags = {};
+const rests = new Map();
 
 export const kinds = ["push", "issue"];
 
@@ -56,6 +58,7 @@ export function add(id, input) {
 export function remove(id, tid) {
   store.saveTriggers(store.listTriggers().filter((t) => t.id !== tid));
   delete tags[tid];
+  rests.delete(tid);
   return changed(id);
 }
 
@@ -77,9 +80,14 @@ async function get(t, path) {
   const what = t.branch && path.includes("/commits") ? "that repo or branch" : "that repo";
   if (res.status === 404) throw Object.assign(new Error(t.token ? `GitHub can't find ${what} with this token.` : `GitHub can't find ${what}. Private repos need a token.`), { gone: true });
   if (res.status === 409) return [];
-  if (res.status === 401) throw new Error("GitHub turned down the token.");
-  if (res.status === 403 || res.status === 429) throw new Error("GitHub's rate limit was hit. A token raises it.");
-  if (!res.ok) throw new Error(`GitHub answered ${res.status}.`);
+  if (res.status === 401) throw new Error("GitHub turned down the token. It may have expired. Remove this and add it again with a new one.");
+  if (!res.ok) {
+    const out = await res.json().catch(() => null);
+    const until = limit(res, out);
+    if (until) throw Object.assign(new Error(`GitHub's rate limit was hit. ${t.token ? "mun tries again when it's over." : "A token raises it."}`), { until });
+    if (/not accessible by/.test(out?.message)) throw new Error(`This token can't read that repo's ${path.includes("/issues") ? "issues. Set Issues" : "commits. Set Contents"} to read for it on GitHub.`);
+    throw new Error(out?.message ? `GitHub said no: ${out.message}` : `GitHub answered ${res.status}.`);
+  }
   const data = await res.json().catch(() => {
     throw new Error("GitHub sent back something mun couldn't read. mun tries again in a minute.");
   });
@@ -206,8 +214,11 @@ let busy = null;
 export const tick = (fire) => (busy ||= look(fire).finally(() => (busy = null)));
 
 async function look(fire) {
-  for (const t of store.listTriggers().filter((t) => t.how === "poll")) {
-    await poll(t, fire).catch((err) => t.error !== err.message && note(t, { error: err.message }));
+  for (const t of store.listTriggers().filter((t) => t.how === "poll" && !(rests.get(t.id) > Date.now()))) {
+    await poll(t, fire).catch((err) => {
+      rests.set(t.id, err.until);
+      if (t.error !== err.message) note(t, { error: err.message });
+    });
   }
 }
 
