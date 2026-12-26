@@ -465,13 +465,13 @@ a.row:hover { background: var(--fill); }
 .cut { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 30; padding: 6px 14px; border-radius: calc(16px * var(--round)); background: var(--orange); color: #1d1d1f; font-size: calc(13px * var(--text)); font-weight: 600; white-space: nowrap; box-shadow: var(--shadow); }
 .out .side { display: none; }
 .out .shell { grid-template-columns: 1fr; grid-template-rows: 1fr; }
-.signin { max-width: 380px; margin: 12vh auto 40px; padding: 0 20px; display: flex; flex-direction: column; gap: 10px; }
-.signin img { width: 44px; }
-.signin h1 { font-size: calc(22px * var(--text)); margin: 6px 0 0; }
-.signin p { color: var(--ink2); margin: 0 0 8px; line-height: 1.5; }
-.signin input { border: var(--border-w) solid var(--line); background: var(--bg); border-radius: calc(8px * var(--round)); padding: 9px 12px; font-size: calc(16px * var(--text)); }
-.signin .err { margin: 0; }
-.signin .btn { align-self: flex-start; }
+.door { max-width: 380px; margin: 12vh auto 40px; padding: 0 20px; display: flex; flex-direction: column; gap: 10px; }
+.door img { width: 44px; }
+.door h1 { font-size: calc(22px * var(--text)); margin: 6px 0 0; }
+.door p { color: var(--ink2); margin: 0 0 8px; line-height: 1.5; }
+.door input { border: var(--border-w) solid var(--line); background: var(--bg); border-radius: calc(8px * var(--round)); padding: 9px 12px; font-size: calc(16px * var(--text)); }
+.door .err { margin: 0; }
+.door .btn { align-self: flex-start; }
 .qr { display: block; width: 200px; max-width: 100%; margin: 4px auto 12px; border-radius: calc(8px * var(--round)); }
 .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 9px 16px; border-radius: calc(10px * var(--round)); z-index: 20; }
 .veil:not([hidden]) ~ .toast { top: 12px; bottom: auto !important; }
@@ -566,6 +566,7 @@ a.row:hover { background: var(--fill); }
 .signin code { user-select: all; overflow-wrap: anywhere; }
 .box .limits, .row .limits { margin-top: 10px; gap: 10px 28px; }
 .fits { flex-basis: 100%; padding: 5px 9px 1px; font-size: calc(12px * var(--text)); color: var(--ink2); }
+.signin .link { flex: none; }
 .debate-new .fits { padding: 5px 0 0; }
 .meter.small { display: inline-block; width: 90px; margin: 0; }
 input.num { width: 64px; margin: 0 6px; padding: 4px 8px; border: var(--border-w) solid var(--line); border-radius: calc(7px * var(--round)); background: var(--bg); color: var(--ink); font: inherit; }

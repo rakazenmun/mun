@@ -30,7 +30,7 @@ function ask(why) {
   document.body.classList.add("out");
   document.title = "Sign in · mun";
   const main = document.getElementById("main");
-  main.innerHTML = `<form class="signin"><img src="icon.svg" alt=""><h1>This browser isn't signed in</h1>
+  main.innerHTML = `<form class="door"><img src="icon.svg" alt=""><h1>This browser isn't signed in</h1>
     <p>Open mun with the link it printed when it started. For a new link, press New Link in Settings on the computer mun runs on, or type <span class="mono">mun link</span> there.</p>
     <label for="code">Or type the code from the link</label><input id="code" class="mono" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="abcde-12345" maxlength="20" required>
     <div class="err" role="alert"></div><button class="btn blue">Sign In</button></form>`;
