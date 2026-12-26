@@ -68,4 +68,30 @@ test("the window says when the background mun is gone and comes back with it", a
   await heading("Chat");
 });
 
+test("what was typed in a form and the message box is still there after a restart", async () => {
+  const agent = { keyId: "test", name: "Ada", model: "mun-test" };
+  await page.evaluate(async (a) => {
+    const headers = { "x-mun-token": document.querySelector('meta[name="mun-token"]').content, "content-type": "application/json" };
+    for (const name of ["Ada", "Bo"]) await fetch("/api/agents", { method: "POST", headers, body: JSON.stringify({ ...a, name }) });
+  }, agent);
+  const again = async () => {
+    back.kill();
+    await ended(back);
+    await page.locator("#cut").waitFor({ timeout: 10000 });
+    await serve();
+    await page.locator("#cut").waitFor({ state: "hidden", timeout: 15000 });
+  };
+  await page.locator("#side-agents", { hasText: "Bo" }).waitFor();
+  await page.evaluate(() => (location.hash = "#/race"));
+  await page.locator('[name="job"]').fill("Fix the bug");
+  await page.locator('[name="ids"]').last().uncheck();
+  await again();
+  assert.equal(await page.locator('[name="job"]').inputValue(), "Fix the bug");
+  assert.equal(await page.locator('[name="ids"]').last().isChecked(), false);
+  await page.evaluate(() => (location.hash = "#/chat"));
+  await page.locator(".composer textarea").fill("half a thought");
+  await again();
+  assert.equal(await page.locator(".composer textarea").inputValue(), "half a thought");
+});
+
 test("the page threw no errors", () => assert.deepEqual(errors, []));

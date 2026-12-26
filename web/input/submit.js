@@ -15,12 +15,17 @@ import { plugReviewSheet } from "../pages/plugins.js";
 import { signIn, mcpHtml } from "../pages/settings.js";
 import { refresh } from "../live.js";
 import { readyOf } from "../sheets/ready.js";
+import { mark, unmark, markText, putBack, arrived, waits, settle } from "../kept.js";
 
+const SOON = 20000;
 const sending = new WeakSet();
 
 document.addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const form = ev.target;
+  const { view } = app;
+  if (form.closest(".composer") && waits(view)) await settle().catch(() => {});
+  if (!form.isConnected) return;
   const data = Object.fromEntries(new FormData(form));
   const kind = form.dataset.form;
   if (sending.has(form)) return;
@@ -34,6 +39,13 @@ document.addEventListener("submit", async (ev) => {
   // a slow save closed whatever the user had opened since
   const shut = () => form.isConnected && closeSheet();
   let back = null;
+  let sent = null;
+  const key = `${kind} ${view}`;
+  const make = (url, what) => api("POST", url, what, { once: mark(key, [url, what]) });
+  const tell = (url, what, wait) => {
+    sent = markText(view, [url, what]);
+    return api("POST", url, what, { once: sent.id, wait });
+  };
   try {
     if (kind === "try") {
       $(".err", form).hidden = true;
@@ -74,7 +86,7 @@ document.addEventListener("submit", async (ev) => {
       const go = form.querySelector(".btn.blue");
       go.disabled = true;
       $(".err", form).hidden = true;
-      const a = await api("POST", "/api/issues/start", { ...data, ready: readyOf(form), project: app.project }).finally(() => (go.disabled = false));
+      const a = await make("/api/issues/start", { ...data, ready: readyOf(form), project: app.project }).finally(() => (go.disabled = false));
       if (a.old) {
         form.elements.old.value = "1";
         go.textContent = "Start Anyway";
@@ -92,19 +104,19 @@ document.addEventListener("submit", async (ev) => {
       if (next) next(id);
       toast("Key added");
     } else if (kind === "account") {
-      const { id } = await api("POST", "/api/accounts", data);
+      const { id } = await make("/api/accounts", data);
       await refresh();
       shut();
       render();
       toast(app.clis[id].status === "signedout" ? "Account added. Sign in to it next." : "Account added");
     } else if (kind === "app") {
-      await api("POST", "/api/clis/add", { ...data, paid: form.elements.paid.checked, wall: form.elements.wall?.checked });
+      await make("/api/clis/add", { ...data, paid: form.elements.paid.checked, wall: form.elements.wall?.checked });
       await refresh();
       shut();
       render();
     } else if (kind === "team") {
       const need = await teamNeeds(data.keyId, data.model);
-      const { agents } = await api("POST", "/api/teams", { team: app.team, keyId: data.keyId, model: data.model });
+      const { agents } = await make("/api/teams", { team: app.team, keyId: data.keyId, model: data.model });
       for (const m of need) {
         app.pulls[`${data.keyId} ${m}`] = { status: "starting", total: 0, done: 0 };
         await api("POST", `/api/keys/${data.keyId}/pull`, { model: m });
@@ -117,7 +129,7 @@ document.addEventListener("submit", async (ev) => {
     } else if (kind === "agent") {
       const go = form.querySelector(".btn.blue");
       go.disabled = true;
-      const a = await api("POST", "/api/agents", { ...data, more: data.more.split("\n"), ready: readyOf(form) }).finally(() => (go.disabled = false));
+      const a = await make("/api/agents", { ...data, more: data.more.split("\n"), ready: readyOf(form) }).finally(() => (go.disabled = false));
       await refresh();
       shut();
       location.hash = `#/agent/${a.id}`;
@@ -178,15 +190,15 @@ document.addEventListener("submit", async (ev) => {
       shut();
       render();
     } else if (kind === "hook") {
-      await api("POST", `/api/agents/${app.live.id}/triggers`, { source: "web", text: data.text });
+      await make(`/api/agents/${app.live.id}/triggers`, { source: "web", text: data.text });
       shut();
     } else if (kind === "trigger") {
       data.on = [...form.querySelectorAll('input[name="on"]:checked')].map((i) => i.value);
-      await api("POST", `/api/agents/${app.live.id}/triggers`, data);
+      await make(`/api/agents/${app.live.id}/triggers`, data);
       shut();
     } else if (kind === "schedule") {
       if (data.at) data.at = new Date(data.at).toISOString();
-      await api("POST", `/api/agents/${app.live.id}/schedules`, data);
+      await make(`/api/agents/${app.live.id}/schedules`, data);
       shut();
     } else if (kind === "share") {
       const { name, html, at } = app.share.out;
@@ -208,16 +220,16 @@ document.addEventListener("submit", async (ev) => {
       const open = data.how === "go" && !!data.kind && !!data.target.trim();
       if (!data.text.trim()) throw new Error("Write the rule first.");
       if (open && !(await sure(agentById(data.agentId).name, data))) return;
-      await api("POST", "/api/rules", { ...data, open });
+      await make("/api/rules", { ...data, open });
       shut();
     } else if (kind === "note") {
-      await api("POST", `/api/agents/${app.live.id}/memory`, { note: data.note });
+      await make(`/api/agents/${app.live.id}/memory`, { note: data.note });
       form.reset();
     } else if (kind === "rewind") {
-      await api("POST", `/api/agents/${app.live.id}/rewind`, { n: Number(data.n), text: data.text });
+      await make(`/api/agents/${app.live.id}/rewind`, { n: Number(data.n), text: data.text });
       shut();
     } else if (kind === "tpl") {
-      const t = await api("POST", "/api/templates", data);
+      const t = await make("/api/templates", data);
       app.templates.push(t);
       shut();
       render();
@@ -228,19 +240,19 @@ document.addEventListener("submit", async (ev) => {
       shut();
       location.hash = `#/agent/${data.id}`;
     } else if (kind === "project") {
-      const p = data.id ? { id: data.id } : await api("POST", "/api/projects", { name: data.name });
+      const p = data.id ? { id: data.id } : await make("/api/projects", { name: data.name });
       await api("PATCH", `/api/projects/${p.id}`, { name: data.name, cap: Number(data.cap) || 0 });
       shut();
       if (!data.id) location.hash = "#/agents";
     } else if (kind === "task") {
-      await api("POST", "/api/tasks", data);
+      await make("/api/tasks", data);
       shut();
     } else if (kind === "edit") {
       await api("PATCH", `/api/agents/${data.id}`, { ...data, ready: readyOf(form) });
       shut();
       render();
     } else if (kind === "debate") {
-      await api("POST", "/api/debates", { ...data, project: app.project });
+      await make("/api/debates", { ...data, project: app.project });
       app.newDebate = false;
       app.dlive = {};
       render();
@@ -248,16 +260,17 @@ document.addEventListener("submit", async (ev) => {
       const go = form.querySelector(".btn.blue");
       go.disabled = true;
       $(".err", form).hidden = true;
-      await api("POST", "/api/races", { job: data.job, ids: new FormData(form).getAll("ids"), folder: data.spot || data.folder, test: data.test, ready: readyOf(form), project: app.project }).finally(() => (go.disabled = false));
+      await make("/api/races", { job: data.job, ids: new FormData(form).getAll("ids"), folder: data.spot || data.folder, test: data.test, ready: readyOf(form), project: app.project }).finally(() => (go.disabled = false));
       app.newRace = false;
       render();
     } else if (kind === "debate-say") {
       const text = data.text.trim();
       if (!text) return;
-      back = { text: data.text, tray: [] };
+      back = { text: data.text, files: [] };
       form.querySelector("textarea").value = "";
       fit(form.querySelector("textarea"));
-      await api("POST", "/api/chat", { to: "everyone", text, project: app.project });
+      await tell("/api/chat", { to: "everyone", text, project: app.project }, SOON);
+      arrived(sent);
     } else if (kind === "say" || kind === "post") {
       if (!data.text.trim() && !app.tray.length) return;
       if (kind === "post" && loading()) return toast("The model is still downloading.");
@@ -266,7 +279,7 @@ document.addEventListener("submit", async (ev) => {
       const text = [data.text.trim(), ...app.tray.filter((t) => t.kind === "paste").map((t) => t.text)].filter(Boolean).join("\n\n");
       const files = app.tray.filter((t) => t.id).map((t) => t.id);
       const until = kind === "say" && data.command && { command: data.command, tries: data.tries, spot: data.repo };
-      back = { text: data.text, tray: app.tray, until };
+      back = { text: data.text, files: app.tray, until };
       if (until && data.repo) app.live.commands[data.repo] = data.command.trim();
       else if (until) app.live.command = data.command.trim();
       if (until) untilRow(false);
@@ -275,16 +288,16 @@ document.addEventListener("submit", async (ev) => {
       app.tray = [];
       app.starter = null;
       $(".tray", form).innerHTML = "";
-      if (until) await api("POST", `/api/agents/${app.live.id}/goal`, { text, files, ...until });
-      else await api("POST", "/api/chat", { to: to === "all" ? "everyone" : to, all: to === "all", text, files, project: kind === "say" ? agentById(app.live.id).project : app.project });
+      const { id } = app.live || {};
+      if (until) await tell(`/api/agents/${id}/goal`, { text, files, ...until });
+      else await tell("/api/chat", { to: to === "all" ? "everyone" : to, all: to === "all", text, files, project: kind === "say" ? agentById(id).project : app.project }, SOON);
+      arrived(sent);
     }
+    unmark(key);
   } catch (err) {
-    if (back && form.isConnected && !form.text.value) {
-      form.text.value = back.text;
-      fit(form.text);
-      app.tray.unshift(...back.tray);
-      if (back.tray.length) $(".tray", form).innerHTML = tray();
-      if (back.until) untilRow(true);
+    if (sent) {
+      putBack(sent, back);
+      setTimeout(() => settle().catch(() => {}), 1500);
     }
     showErr(err.message, form);
   } finally {

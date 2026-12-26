@@ -64,7 +64,8 @@ export async function loadLive(id) {
   app.git = {};
   loadGit(id).then(() => checkPr(id));
   late.forEach(feedLive);
-  scrollEnd(true);
+  if (app.place?.view === app.view) for (const n of app.place.open) $(`#feed > details[data-n="${n}"]`, main)?.setAttribute("open", "");
+  else scrollEnd(true);
   loadChanges(id);
 }
 
@@ -108,11 +109,11 @@ function untilNow() {
   return { command: commands[repo], tries: g?.most, repo, repos };
 }
 
-export function untilRow(on) {
+export function untilRow(on, quiet) {
   const row = document.getElementById("until");
   Object.assign(row, { hidden: !on, disabled: !on, innerHTML: on ? goalLine(untilNow(), true) : "" });
   $(".until-open", main).setAttribute("aria-expanded", on);
-  if (on) $("input", row).focus();
+  if (on && !quiet) $("input", row).focus();
   paintPlans();
 }
 

@@ -2,10 +2,12 @@ import * as lines from "./lines.js";
 import { headers, api, app, names } from "./state.js";
 import { draft, lost, reload } from "./key.js";
 import { $, span, since, esc } from "./text.js";
-import { toast, main, atEnd, render } from "./draw.js";
+import { main, render } from "./draw.js";
+import { look, putLook, giveLeft, settle } from "./kept.js";
 import { showRequest } from "./sheet.js";
-import { fit, tray } from "./composer.js";
+import { fit } from "./composer.js";
 import { loadPlugins } from "./plug.js";
+import { touch } from "./phone.js";
 import { loads, pile, onEvent } from "./live.js";
 import "./input/click.js";
 import "./input/keyboard.js";
@@ -75,15 +77,26 @@ async function connect(on) {
   return src;
 }
 
+let next = null;
+let trying = false;
+
 // one failed try after sleep or a restart left the window frozen on old news
 async function again() {
+  clearTimeout(next);
+  if (trying) return;
+  trying = true;
   try {
     await boot();
     cut(false);
   } catch {
-    setTimeout(again, 2000);
+    next = setTimeout(again, 2000);
   }
+  trying = false;
 }
+
+const now = () => app.settings && !line && again();
+addEventListener("online", now);
+addEventListener("pageshow", now);
 
 // a laptop that slept can keep a dead line open for minutes
 setInterval(() => line && Date.now() - line.at > QUIET && line.close(), 5000);
@@ -91,11 +104,12 @@ setInterval(() => line && Date.now() - line.at > QUIET && line.close(), 5000);
 let hid = 0;
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return (hid = Date.now());
-  const now = line;
-  if (!now || Date.now() - hid < 30000) return;
+  now();
+  const old = line;
+  if (!old || Date.now() - hid < (touch.matches ? 3000 : 30000)) return;
   const at = Date.now();
-  api("POST", "/api/alive").catch(() => {});
-  setTimeout(() => line === now && now.at < at && now.close(), 4000);
+  api("POST", "/api/alive").catch(() => line === old && old.close());
+  setTimeout(() => line === old && old.at < at && old.close(), 4000);
 });
 
 async function boot() {
@@ -114,26 +128,16 @@ async function boot() {
   lines.forget();
   Object.assign(names, s.names);
   await loadPlugins();
-  const form = $(".composer form", main);
-  const was = form && { text: form.text.value, to: form.to?.value, tray: app.tray, top: atEnd() ? null : main.scrollTop };
+  const was = app.view && look();
   render();
-  const now = $(".composer form", main);
-  if (was && now) {
-    now.text.value = was.text;
-    fit(now.text);
-    if (now.to && [...now.to.options].some((o) => o.value === was.to)) {
-      now.to.value = was.to;
-      now.to.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-    app.tray = was.tray;
-    const box = $(".tray", now);
-    if (box) box.innerHTML = tray();
-    if (was.top !== null) main.scrollTop = was.top;
-  }
-  const text = !was && now && draft();
+  if (was) putLook(was);
+  giveLeft();
+  settle().catch(() => {});
+  const form = !was && $(".composer form", main);
+  const text = form && draft();
   if (text) {
-    now.text.value = text;
-    fit(now.text);
+    form.text.value = text;
+    fit(form.text);
   }
   showRequest();
   hear = (p) => (loads ? pile.push(p) : onEvent(p));
@@ -153,5 +157,9 @@ setInterval(() => {
   }
 }, 1000);
 
-window.addEventListener("hashchange", () => app.settings && render());
-boot().catch((e) => (main.innerHTML = `<div class="page"><div class="empty"><h2>mun isn't reachable</h2><div>${esc(e.message)}</div></div></div>`));
+window.addEventListener("hashchange", () => {
+  if (!app.settings) return;
+  render();
+  giveLeft();
+});
+boot().catch((e) => (next = setTimeout(again, 2000), main.innerHTML = `<div class="page"><div class="empty"><h2>mun isn't reachable</h2><div>${esc(e.message)}</div></div></div>`));

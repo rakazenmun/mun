@@ -23,8 +23,8 @@ export const short = (p) => (app.home && String(p).startsWith(app.home) ? "~" + 
 // server
 export const headers = () => ({ "x-mun-token": token, "x-mun-tab": tab, "content-type": "application/json", ...(app.settings && { "x-mun-project": app.project }) });
 
-export async function api(method, url, data) {
-  const res = await fetch(url, { method, headers: headers(), body: data ? JSON.stringify(data) : undefined }).catch(() => {
+export async function api(method, url, data, { once, wait } = {}) {
+  const res = await fetch(url, { method, headers: { ...headers(), ...(once && { "x-mun-once": once }) }, signal: wait && AbortSignal.timeout(wait), body: data ? JSON.stringify(data) : undefined }).catch(() => {
     throw new Error("Couldn't reach mun. Try again when it's connected.");
   });
   const out = await res.json();
