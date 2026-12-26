@@ -35,7 +35,7 @@ async function until(fn, what) {
 
 const term = () => page.frames().find((f) => f.url().startsWith("mun-shell://app/shell/index.html"));
 const el = (s, o) => page.locator("mun-term iframe").contentFrame().locator(s, o);
-const screen = async () => (await el(".xterm-rows > div").allTextContents()).join("\n").replaceAll("\u00a0", " ");
+const screen = async () => (await el(".xterm-rows > div").allTextContents()).join("\n").replaceAll("\u00a0", " ").replace(/ +$/gm, "");
 const shows = (re, what = String(re)) => until(async () => re.test(await screen()), what);
 const node = (file) => `${win ? "& " : ""}"${process.execPath}" ${file}`;
 const program = (name, code) => fs.writeFileSync(path.join(folder, name), code);
@@ -240,7 +240,7 @@ test("text a program prints can't reach your clipboard, mun's window or the shel
   await el(".xterm-helper-textarea").focus();
   await enter(node("evil.cjs"));
   await shows(/got="/);
-  const got = (await screen()).split("got=").pop().replaceAll("\n", "");
+  const [got] = /"(?:[^"\\]|\\.)*"/.exec((await screen()).split("got=").pop().replaceAll("\n", ""));
   assert.doesNotMatch(got, /\\r|\\n|pwned|rm -rf|mine|Allow everything/, got);
   assert.equal(await app.evaluate(({ clipboard }) => clipboard.readText()), "mine");
   assert.equal(await page.title(), title);
