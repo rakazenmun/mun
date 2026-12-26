@@ -110,7 +110,7 @@ test("a missing file or a folder gets a clear error and nothing is sent", async 
   await until(() => idle(eve.id));
   const last = asked("Eve").at(-1);
   assert.ok(last.includes("There is no nope.md in your folder."));
-  assert.ok(last.includes("stuff isn't a file."));
+  assert.ok(last.includes("stuff isn't a file. Your message wasn't sent. Fix files or leave it out, then send it again."));
   assert.equal((await api("GET", "/api/state")).chat.filter((m) => m.from === "Eve" && m.to === "Bob").length, 0);
   await done(eve, bob);
 });

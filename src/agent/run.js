@@ -212,7 +212,13 @@ async function wake(r) {
       if (who(to, pid(r)) === r.data.name) throw new Error(`You can't send a message to yourself. Use 'user', 'everyone' or another agent${members(pid(r)).length > 1 ? `: ${members(pid(r)).filter((x) => x !== r).map((x) => x.data.name).join(", ")}` : ""}.`);
       if (r.ask && who(to, pid(r)) === "everyone") to = "user";
       const re = r.ask && who(to, pid(r)) === "user" ? r.ask : undefined;
-      const files = pack(r.data, list);
+      let files;
+      try {
+        files = pack(r.data, list);
+      } catch (err) {
+        // an agent read this as a lost attachment and told the user its message had gone out
+        throw new Error(`${err.message} Your message wasn't sent. Fix files or leave it out, then send it again.`);
+      }
       post({ from: r.data.name, to, text, hop: r.hop + 1, room: r.room && who(to, pid(r)) === "user", project: pid(r), re, files, trail: trail(r, who(to, pid(r))) });
       return { text: files.length ? `Sent with ${files.map((f) => f.name).join(", ")}.` : "Sent.", files };
     },
