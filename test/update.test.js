@@ -3,7 +3,13 @@ import assert from "node:assert/strict";
 import http from "node:http";
 
 let release = {};
-const server = http.createServer((req, res) => res.end(JSON.stringify(release)));
+let busy = false;
+let yml = "";
+const server = http.createServer((req, res) => {
+  if (req.url === "/latest/latest/download/latest-mac.yml") return res.end(yml);
+  if (busy) return res.writeHead(403).end(JSON.stringify({ message: "API rate limit exceeded" }));
+  res.end(JSON.stringify(release));
+});
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 process.env.MUN_RELEASES_URL = `http://127.0.0.1:${server.address().port}/latest`;
 const { newer, latest } = await import("../src/release.js");
@@ -34,4 +40,15 @@ test("finds a newer release and the dmg for this chip", async () => {
   assert.equal(await latest("0.1.0", "arm64"), null);
   release = { tag_name: "v0.3.0", html_url: "https://x/page", assets: [] };
   assert.equal((await latest("0.1.0")).url, "https://x/page");
+});
+
+test("finds a newer release when GitHub has answered too often for this address", async (t) => {
+  busy = true;
+  t.after(() => (busy = false));
+  yml = "version: 0.2.7\nfiles:\n  - url: mun-0.2.7-mac-x64.dmg\n    size: 1\n  - url: mun-0.2.7-mac-arm64.dmg\n    size: 1\npath: mun-0.2.7-mac-x64.dmg\n";
+  const at = process.env.MUN_RELEASES_URL;
+  assert.deepEqual(await latest("0.2.6", "arm64"), { version: "0.2.7", url: `${at}/download/v0.2.7/mun-0.2.7-mac-arm64.dmg`, page: `${at}/tag/v0.2.7` });
+  assert.equal(await latest("0.2.7", "arm64"), null);
+  yml = "nothing here";
+  assert.equal(await latest("0.2.6", "arm64"), null);
 });
