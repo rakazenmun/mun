@@ -5,6 +5,7 @@ import { updates } from "./update.js";
 import { fixPath } from "./path.js";
 import { broken } from "./broken.js";
 import { closePages, windowFor } from "./page.js";
+import { settle, trouble } from "../src/files.js";
 import { call, claim } from "../src/term/door.js";
 
 const icon = nativeImage.createFromPath(fileURLToPath(new URL("icon.png", import.meta.url)));
@@ -101,7 +102,14 @@ app.on("activate", () => {
   if (!win && url) open();
 });
 
-app.on("before-quit", closePages);
+app.on("before-quit", (ev) => {
+  if (!settle() && dialog.showMessageBoxSync({ type: "warning", buttons: ["Keep Open", "Quit Anyway"], defaultId: 0, cancelId: 0, message: "mun couldn't save everything yet", detail: `${trouble().text} If you quit now, what isn't saved is lost.` }) === 0) {
+    ev.preventDefault();
+    if (!win) open();
+    return;
+  }
+  closePages();
+});
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });

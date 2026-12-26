@@ -85,6 +85,15 @@ test("a full disk is said while it lasts, and what you changed is saved after", 
     assert.ok(!typing || box.y + box.height <= typing.y || box.x + box.width <= typing.x, `${width} covers the box you type in`);
     await snap(`3-${width}`);
   }
+  const asked = await app.evaluate(({ app, dialog }) => {
+    const said = [];
+    const real = dialog.showMessageBoxSync;
+    dialog.showMessageBoxSync = (o) => (said.push(o), 0);
+    app.quit();
+    dialog.showMessageBoxSync = real;
+    return said;
+  });
+  assert.deepEqual(asked.map((o) => [o.message, o.detail, o.buttons]), [["mun couldn't save everything yet", "Your disk is full, so free up some space. If you quit now, what isn't saved is lost.", ["Keep Open", "Quit Anyway"]]]);
   await app.evaluate(() => (process.getBuiltinModule("node:fs").writeFileSync = globalThis.write, 1));
   await page.getByText("Everything is saved again").first().waitFor();
   await bar().waitFor({ state: "hidden" });

@@ -151,7 +151,13 @@ function again() {
   tell(taken ? "lost" : late.size ? how || kind : "");
 }
 
-process.on("exit", () => late.size && again());
+// false when something still can't be saved
+export function settle() {
+  if (late.size) again();
+  return !late.size || taken;
+}
+
+process.on("exit", () => settle() || console.error(`mun closed before it could save everything. ${words[kind][1]}`));
 
 export function put(file, text, { mode = 0o600, sure = false, keep = false } = {}) {
   try {
