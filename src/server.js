@@ -846,6 +846,9 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     res.end(fs.readFileSync(full));
   });
 
+  // the usual 5 seconds cut a call that went out as the line closed
+  server.keepAliveTimeout = 600000;
+
   async function face(next) {
     const side = await far.front(next, server);
     at = next;

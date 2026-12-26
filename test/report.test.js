@@ -164,7 +164,7 @@ test("a refused request keeps its place and not its words", async () => {
   none(report("0.0.1"), ["marzipan"]);
 });
 
-test("the log stays small and only mun's own lines count", async () => {
+test("the log stays small and only mun's own lines count", () => {
   for (let i = 0; i < 4000; i++) log("box", `Boxes: step ${i} ${"x".repeat(80)}`);
   assert.ok(fs.statSync(path.join(home, "log.txt")).size < 210000);
   assert.match(lines().at(-1).text, /step 3999/);
@@ -175,7 +175,6 @@ test("the log stays small and only mun's own lines count", async () => {
   log("box", "Boxes: again\nand `more`");
   assert.equal(lines().length, n + 1);
   assert.equal(lines().at(-1).text, "Boxes: again and 'more'");
-  await new Promise((r) => setTimeout(r, 100));
 });
 
 test("the page needs mun's token, can't be framed elsewhere and holds the whole report", async () => {

@@ -18,6 +18,7 @@ export async function front(at, server) {
   side = null;
   if (!at || server.address().port === PORT) return null;
   const next = http.createServer(server.listeners("request")[0]);
+  next.keepAliveTimeout = server.keepAliveTimeout;
   await new Promise((done, fail) => next.once("error", (err) => fail(err.code === "EADDRINUSE" ? new Error(`Another program uses port ${PORT}, which mun needs for this. Close it and try again.`) : err)).listen(PORT, "127.0.0.1", done));
   server.once("close", () => next.close());
   return (side = next);
