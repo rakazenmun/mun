@@ -638,26 +638,32 @@ function near(text, old, inside) {
   const flat = (s) => s.replace(/\s+/g, " ").trim();
   const want = old.split("\n").map(flat).filter(Boolean);
   const lines = text.split("\n");
-  for (let i = 0; want.length && i < lines.length; i++) {
+  const seen = lines.map(flat);
+  const end = Date.now() + 300;
+  for (let i = 0; want.length && i < lines.length && Date.now() < end; i++) {
+    if (seen[i] !== want[0]) continue;
     let j = i;
     let k = 0;
-    while (j < lines.length && k < want.length && (!flat(lines[j]) || flat(lines[j]) === want[k])) if (flat(lines[j++])) k++;
-    if (k === want.length && flat(lines[i])) return `Only the spaces or line breaks differ. The file has this at line ${i + 1}, so copy it from here:\n${cut(lines.slice(i, j).join("\n"))}`;
+    while (j < lines.length && k < want.length && (!seen[j] || seen[j] === want[k])) if (seen[j++]) k++;
+    if (k === want.length) return `Only the spaces or line breaks differ. The file has this at line ${i + 1}, so copy it from here:\n${cut(lines.slice(i, j).join("\n"))}`;
   }
-  const like = inside && close(lines, old.split("\n"), flat);
+  const like = inside && close(seen, old.split("\n").map(flat));
   if (like) return `The file is closest at line ${like.at + 1}. Copy old from here:\n${cut(lines.slice(like.at, like.end).join("\n"))}`;
   return "Read those lines again and copy the text exactly, spaces and line breaks included.";
 }
 
-function close(lines, old, flat) {
-  const want = new Map(old.map((l, k) => [flat(l), k]).filter(([l]) => /\w{2}/.test(l)));
+function close(lines, old) {
+  const want = new Map(old.map((l, k) => [l, k]).filter(([l]) => /\w{2}/.test(l)));
   const span = old.length + 5;
+  const at = lines.map((l) => want.get(l));
+  const count = new Map();
   let best = null;
-  const at = lines.map((l) => want.get(flat(l)));
-  for (let i = 0; i < lines.length; i++) {
+  for (let i = at.length - 1; i >= 0; i--) {
+    const gone = at[i + span];
+    if (gone !== undefined && count.set(gone, count.get(gone) - 1).get(gone) === 0) count.delete(gone);
     if (at[i] === undefined) continue;
-    const n = new Set(at.slice(i, i + span).filter((k) => k !== undefined)).size;
-    if (n > (best?.n || 0)) best = { n, i };
+    count.set(at[i], (count.get(at[i]) || 0) + 1);
+    if (count.size >= (best?.n || 1)) best = { n: count.size, i };
   }
   if (!best || best.n * 2 < want.size) return null;
   const from = Math.max(0, best.i - at[best.i]);

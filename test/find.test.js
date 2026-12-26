@@ -159,3 +159,11 @@ test("a long file of code comes back as where its parts start", async () => {
   put("big.txt", "just words\n".repeat(4000));
   assert.match(await run("read_file", { path: "big.txt" }), /^\[lines 1 to \d+ of 4001\. Find the rest/);
 });
+
+test("an edit that misses in a huge file answers quickly", async () => {
+  put("huge.txt", "ab\n".repeat(300000));
+  const at = Date.now();
+  await assert.rejects(run("edit_file", { path: "huge.txt", old: `${"ab \n".repeat(3000)}cd`, new: "x" }), /The file is closest at line 1\./);
+  await assert.rejects(run("edit_file", { path: "huge.txt", old: `ab\ncd${"\nzz".repeat(3000)}`, new: "x" }), /Read those lines again/);
+  assert.ok(Date.now() - at < 5000, `${Date.now() - at} ms`);
+});
