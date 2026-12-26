@@ -413,6 +413,7 @@ a.row:hover { background: var(--fill); }
 .pill.budget { color: var(--red-ink); }
 .dot.budget { background: var(--red); }
 .sheet .hint { margin-top: 5px; font-size: calc(12px * var(--text)); color: var(--ink2); }
+.sheet .hint a.link { text-decoration: underline; }
 .sheet label.check { display: flex; align-items: center; gap: 8px; margin-top: 16px; color: var(--ink); font-size: calc(13px * var(--text)); }
 .sheet label.check input { width: auto; margin: 0; accent-color: var(--blue); }
 .sheet label.check.danger input { accent-color: var(--red); }
