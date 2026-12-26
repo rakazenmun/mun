@@ -640,6 +640,7 @@ export function endLeft(id) {
 process.on("exit", () => endLeft());
 
 export const paths = new Map();
+const folders = ["SystemRoot", "COMSPEC", "PSModulePath", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"];
 
 // npm ci behind a company proxy or with a private registry needs these, and the user picked the command
 const own = ["HOME", "USER", "TMPDIR", "SSH_AUTH_SOCK", "http_proxy", "https_proxy", "no_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "PIP_CERT", "GIT_SSL_CAINFO", "npm_config_registry", "NPM_CONFIG_USERCONFIG", "PNPM_HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "PATHEXT", "PROCESSOR_ARCHITECTURE"];
@@ -650,7 +651,10 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w =
     const user = full === "user";
     let env = { ...(by && !user && { ...caches(cacheOf(by), cwd), ...rust() }), PATH: paths.get(by) || process.env.PATH, HOME: cwd, LANG: process.env.LANG || "en_US.UTF-8", TERM: "dumb" };
     // windows powershell takes about 20s to start without psmodulepath
-    if (process.platform === "win32") Object.assign(env, { SystemRoot: process.env.SystemRoot, COMSPEC: process.env.COMSPEC, PSModulePath: process.env.PSModulePath });
+    if (process.platform === "win32") {
+      for (const k of folders) env[k] = process.env[k];
+      if (by) env.APPDATA = path.join(cacheOf(by), "roaming");
+    }
     // husky would switch on hooks in the config your own copy shares
     if (user) Object.assign(env, likeYours(), { HUSKY: "0" });
     else if (full) env = { ...process.env, TERM: "dumb" };

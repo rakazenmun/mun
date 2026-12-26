@@ -82,3 +82,12 @@ test("an agent reads its own cache without asking and nothing else", async () =>
   assert.deepEqual(await act("read_file", path.join(cacheOf("mine"), "secret.txt")), ["no", 1]);
   assert.deepEqual(await act("list_files", cacheOf("mine")), ["no", 1]);
 });
+
+test("a command on Windows knows where programs are and gets its own settings folder", { skip: process.platform !== "win32" }, async () => {
+  const a = agent("roam");
+  const out = await run(a, "echo %APPDATA%& echo %ProgramFiles%& echo %USERNAME%");
+  assert.ok(out.includes(path.join(cacheOf(a.id), "roaming")), out);
+  assert.ok(out.includes(process.env.ProgramFiles), out);
+  assert.ok(!out.includes(process.env.APPDATA), out);
+  assert.match(out, /%USERNAME%/);
+});
