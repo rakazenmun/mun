@@ -11,6 +11,8 @@ const isMap = (x) => !!x && typeof x === "object" && !Array.isArray(x);
 const list = (x) => (typeof x === "string" ? [{ type: "text", text: x }] : Array.isArray(x) ? x.filter(isMap) : []);
 const cut = (s, n) => (s.length > n ? `${s.slice(0, n)}…` : s);
 const own = /^\s*\[(?:chat|agents|mun|test|debate)\] /;
+const told = /^\s*\[(?:notes|skills)\] /;
+const ours = (t) => own.test(t) || (told.test(t) && t.split("\n").some((l) => own.test(l)));
 
 class Chat {
   constructor(clean = cleaner()) {
@@ -30,7 +32,7 @@ class Chat {
     const row = { r, t, at: at || this.end, ...more };
     this.start ||= row.at;
     this.end = Math.max(this.end, row.at);
-    if (r === "user" && own.test(t)) this.skip = true;
+    if (r === "user" && ours(t)) this.skip = true;
     if (this.rows.length >= MOST * 1.25) this.rows.splice(0, this.rows.length - MOST);
     this.rows.push(row);
     return row;
