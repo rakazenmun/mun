@@ -10,6 +10,10 @@ on:
         description: Compare everyday tools with the walls on and off too.
         type: boolean
         default: false
+      lab:
+        description: Try other ways to wall in commands on Windows too.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -20,6 +24,7 @@ concurrency:
 
 jobs:
   walls:
+    if: ${{ !inputs.lab }}
     strategy:
       fail-fast: false
       matrix:
@@ -41,3 +46,18 @@ jobs:
       - run: node --test --test-force-exit test/walls.test.js
       - if: inputs.day
         run: node test/walls/day.mjs
+
+  lab:
+    if: inputs.lab
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-2022, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node test/walls/lab.mjs
