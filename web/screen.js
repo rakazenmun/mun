@@ -57,7 +57,7 @@ document.addEventListener("load", (ev) => ev.target.matches?.(".screen img") && 
 const REST = 15000;
 let away = 0;
 
-function rest() {
+export function rest() {
   if (document.hidden) away ||= Date.now();
   else away = 0;
   const off = away && Date.now() - away > REST;

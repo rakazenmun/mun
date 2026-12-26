@@ -25,6 +25,7 @@ import { settingsPage, routerModels, loadMemory } from "./pages/settings.js";
 import { routerPage, loadRoutes } from "./pages/router.js";
 import { dashPage, paintDash, countBoxes } from "./pages/dashboard.js";
 import { boxLogPage, loadBoxLog } from "./pages/boxlog.js";
+import { rest } from "./screen.js";
 import { side } from "./side.js";
 import { askLeft, paintPlans } from "./plans.js";
 
@@ -57,6 +58,7 @@ function render() {
   } else if (hash.startsWith("agent/")) {
     const id = hash.split("/")[1];
     main.innerHTML = livePage(id);
+    rest();
     if (agentById(id)) loadLive(id).catch((e) => toast(e.message));
   } else if (hash === "chat") {
     main.innerHTML = chatPage();
