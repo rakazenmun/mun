@@ -37,6 +37,42 @@ test("CLAUDE.md counts only where there's no AGENTS.md", async () => {
   assert.match(sent("One"), /lets CLAUDE\.md guide[\s\S]*> Use spaces\./);
 });
 
+test("Cursor's rules come along, the ones for some files only by name", async () => {
+  const dir = folder({
+    "AGENTS.md": "Use tabs.",
+    ".cursor/rules/style.mdc": "---\ndescription: Style\nalwaysApply: true\n---\nNo semicolons.\n",
+    ".cursor/rules/react.mdc": "---\ndescription: \"How we write components\"\nglobs: src/**/*.tsx\nalwaysApply: false\n---\nUse hooks.\n",
+    ".cursor/rules/mine.mdc": "---\nalwaysApply: false\n---\nOnly when I say so.\n",
+    ".cursor/rules/readme.txt": "Not a rule.",
+  });
+  const eve = await add("Eve", dir);
+  script("Eve", done);
+  await say("Eve", "write a page");
+  const r = await ask();
+  assert.equal(r.target, ".cursor/rules");
+  assert.equal(r.detail, "# style.mdc\n\nNo semicolons.\n\nRead these first when they fit what you do:\n- .cursor/rules/react.mdc: src/**/*.tsx, How we write components");
+  await answer("once");
+  const next = await until(() => broker.list().find((x) => x.target === "AGENTS.md"));
+  await answer("once", next.id);
+  await idle(eve);
+  assert.match(sent("Eve"), /lets \.cursor\/rules guide how you work in this project\.[^\n]*\n> # style\.mdc/);
+  assert.doesNotMatch(sent("Eve"), /Use hooks|Only when I say so|Not a rule/);
+  await run(eve);
+  assert.equal(count(sent("Eve"), "No semicolons."), 1);
+});
+
+test("Cursor's rules that aren't in git still reach an agent on its own branch", async () => {
+  const dir = folder({ "a.js": "1" }, true);
+  put(dir, { ".cursor/rules/style.mdc": "---\nalwaysApply: true\n---\nNo semicolons.\n", ".cursor/rules/x.mdc": "---\nglobs: \"*.js\"\n---\nx\n" });
+  const gil = await add("Gil", "", { repo: dir });
+  script("Gil", done);
+  await say("Gil", "write a page");
+  assert.equal((await ask()).detail, "# style.mdc\n\nNo semicolons.");
+  await answer("once");
+  await idle(gil);
+  assert.match(sent("Gil"), /> No semicolons/);
+});
+
 test("notes in a subfolder come once the agent works there", async () => {
   const dir = folder({ "AGENTS.md": "Use tabs.", "web/AGENTS.md": "Use React.", "web/src/a.js": "1", "api/AGENTS.md": "Use Go.", "node_modules/x/AGENTS.md": "Bad.", "node_modules/x/i.js": "1" });
   const cy = await add("Cy", dir);

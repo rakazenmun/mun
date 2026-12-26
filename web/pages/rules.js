@@ -44,7 +44,7 @@ export function rulesPage() {
     <div class="tools"><button class="btn blue" data-act="add-rule">Add Rule</button></div></div>
     <div class="list" id="said-list"></div>
     <section class="group allowed"><div class="group-head"><h2>Allowed always</h2></div><div class="muted">Things you pressed Allow Always on. mun doesn't ask about these again.</div><div class="grid" id="allowed"><span class="muted">Loading…</span></div></section>
-    <section class="group allowed"><div class="group-head"><h2>Project notes</h2></div><div class="muted">AGENTS.md or CLAUDE.md files you answered for. Remove one and mun asks again.</div><div class="grid" id="guides"><span class="muted">Loading…</span></div></section>
+    <section class="group allowed"><div class="group-head"><h2>Project notes</h2></div><div class="muted">AGENTS.md, CLAUDE.md and .cursor/rules you answered for. Remove one and mun asks again.</div><div class="grid" id="guides"><span class="muted">Loading…</span></div></section>
     <section class="group allowed"><div class="group-head"><h2>Skills and commands</h2></div><div class="muted">Files you answered for. Remove one and mun asks again.</div><div class="grid" id="skill-list"><span class="muted">Loading…</span></div></section>
   </div>`;
 }
@@ -181,7 +181,7 @@ const guideWords = { yes: "Agents follow it", no: "Not used", new: "Asks you fir
 
 function guideRows({ at, off, files }, drop) {
   if (off) return `<div class="muted">Off. Agents don't get this project's notes.</div>`;
-  if (!files.length) return `<div class="muted">No AGENTS.md or CLAUDE.md here yet.</div>`;
+  if (!files.length) return `<div class="muted">No AGENTS.md, CLAUDE.md or .cursor/rules here yet.</div>`;
   return files.map((f) => `<div class="rule"><div class="what"><div class="kind">${guideWords[f.state]}</div><button class="mono val" data-act="expand" aria-expanded="false" title="${esc(f.path)}">${esc(f.path)}</button></div>${drop ? `<button class="link" data-act="guide-drop" data-dir="${esc(at)}" data-path="${esc(f.path)}" ${aria(`Remove ${f.path}`)}>Remove</button>` : ""}</div>`).join("");
 }
 

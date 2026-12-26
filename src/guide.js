@@ -77,6 +77,41 @@ function read(base, dir, show, shut) {
   }
 }
 
+const CURSOR = ".cursor/rules";
+
+function cursor(base, _, show, shut, far) {
+  const dir = resolve(base, CURSOR);
+  if (!dir.inside || shut?.(dir.full) || !fs.statSync(dir.full, { throwIfNoEntry: false })?.isDirectory()) return;
+  const always = [];
+  const rest = [];
+  let raw = "";
+  let long = false;
+  for (const name of fs.readdirSync(dir.full).filter((f) => f.endsWith(".mdc") && tidy(f) === f).sort().slice(0, 50)) {
+    let data;
+    try {
+      const spot = resolve(base, `${CURSOR}/${name}`);
+      if (!spot.inside || spot.git || shut?.(spot.full)) continue;
+      data = grab(spot, BYTES + 1);
+    } catch {
+      continue;
+    }
+    if (data.includes(0)) continue;
+    const one = clean(data.toString("utf8", 0, BYTES)).replace(/\r\n/g, "\n");
+    const [, head = "", body = one] = one.match(/^---\n([^]*?)\n---(?:\n([^]*))?$/) || [];
+    const get = (k) => head.match(new RegExp(`^${k}:[ \\t]*(.+)$`, "m"))?.[1].trim().replace(/^(["'])(.*)\1$/, "$2") || "";
+    raw += one;
+    long ||= data.length > BYTES;
+    if (get("alwaysApply") === "true" || !head) always.push(`# ${name}\n\n${body.trim()}`);
+    else if (!far && (get("globs") || get("description"))) rest.push(`- ${CURSOR}/${name}: ${[get("globs"), get("description")].filter(Boolean).join(", ")}`);
+  }
+  const all = tidy([...always, rest.length ? `Read these first when they fit what you do:\n${rest.join("\n")}` : ""].filter(Boolean).join("\n\n"));
+  if (!all) return;
+  const text = cut(all);
+  return { path: show ? `${show}/${CURSOR}` : CURSOR, dir: show, full: dir.full, text, more: long || text !== all, hid: hides(raw), sha: crypto.createHash("sha256").update(text).digest("hex") };
+}
+
+const dirOf = (p) => (p.endsWith(CURSOR) ? p.slice(0, -CURSOR.length - 1) : path.posix.dirname(p).replace(/^\.$/, ""));
+
 const pre = (a) => (a.spot ? `${a.spot}:` : "");
 
 // server:src belongs to server and a plain src to the first repo
@@ -98,12 +133,18 @@ function look(a, told, near) {
     const shut = rules.shut(v);
     const list = [];
     const known = near ? Object.entries(told.files).filter(([k]) => split(k)[0] === (v.spot || "")).map(([, x]) => x.sha) : [];
-    const add = (base, dir, show) => {
+    const add = (base, dir, show, from = read) => {
       if (show.includes("\n") || tidy(show) !== show) return;
-      const n = read(base, dir, show, shut);
+      const n = from(base, dir, show, shut);
       if (n && !list.some((x) => x.sha === n.sha) && !known.includes(n.sha)) list.push({ ...n, at, key: pre(v) + n.path, repo: v.spot });
     };
     if (sub && !near) for (const dir of ["", ...steps(sub).slice(0, -1)]) add(root, dir, dir);
+    if (!near) {
+      if (sub) add(root, "", "", cursor);
+      add(v.folder, "", sub, cursor);
+      // most people keep these out of git, so the agent's own copy doesn't have them
+      if (v.git && !list.length) add(v.git.repo, "", sub, (...x) => cursor(...x, true));
+    }
     for (const dir of near ? mine(near) : ["", ...mine(told.dirs)]) add(v.folder, dir, [sub, dir].filter(Boolean).join("/"));
     found.push({ at, name: v.spot, list });
   }
@@ -188,7 +229,7 @@ export function forAgent(a, told) {
 export const gone = (signal) => new Promise((done) => signal.addEventListener("abort", done, { once: true }));
 
 export function wrote(full, since) {
-  for (const a of store.listAgents()) if (undo.list(a.id).some((c) => c.at > since && !c.undone && c.files.some((f) => f.path === full))) return a.name;
+  for (const a of store.listAgents()) if (undo.list(a.id).some((c) => c.at > since && !c.undone && c.files.some((f) => f.path === full || f.path.startsWith(full + path.sep)))) return a.name;
   return "";
 }
 
@@ -248,5 +289,5 @@ export function again(a, told) {
     return files.get(repo).filter((f) => f.path === p && f.sha === x.sha && f.ok).map((f) => ({ ...f, repo, key }));
   });
   told.files = {};
-  return brief(told, list.map((f) => ({ ...f, dir: path.posix.dirname(f.path).replace(/^\.$/, "") })));
+  return brief(told, list.map((f) => ({ ...f, dir: dirOf(f.path) })));
 }
