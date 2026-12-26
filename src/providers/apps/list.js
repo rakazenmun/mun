@@ -3,6 +3,7 @@ export const apps = {
   codex: { name: "Codex", bin: "codex", login: "codex", home: "CODEX_HOME", main: ".codex", enter: "login", plan: true },
   copilot: { name: "GitHub Copilot", bin: "copilot", login: "copilot login", plan: true },
   opencode: { name: "OpenCode", bin: "opencode", login: "opencode auth login", dir: [".opencode", "bin"] },
+  pi: { name: "Pi", bin: "pi", login: "pi", type: "/login" },
 };
 
 export const names = Object.fromEntries(Object.entries(apps).map(([id, a]) => [id, a.name]));
