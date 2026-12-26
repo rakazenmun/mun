@@ -43,6 +43,12 @@ document.addEventListener("submit", async (ev) => {
     } else if (kind === "github") {
       await api("POST", "/api/github", data);
       if (form.isConnected) await app.next();
+    } else if (kind === "tracker") {
+      const go = form.querySelector(".btn.blue");
+      go.disabled = true;
+      $(".err", form).hidden = true;
+      await api("POST", "/api/issues/signin", data).finally(() => (go.disabled = false));
+      if (form.isConnected) await app.next();
     } else if (kind === "pr-fix") {
       const go = form.querySelector(".btn.blue");
       go.disabled = true;

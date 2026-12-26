@@ -50,6 +50,11 @@ export const tip = (repo, branch) => git(repo, "rev-parse", "--verify", `refs/he
 
 export const since = async (repo, sha, branch) => Number(await git(repo, "rev-list", "--count", `${sha}..refs/heads/${branch}`));
 
+export async function main(repo) {
+  const name = (await git(repo, "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD").catch(() => "")).replace(/^origin\//, "");
+  return name && (await has(repo, name)) ? name : "";
+}
+
 export function find(repo) {
   repo = String(repo).trim().replace(/^~(?=$|[\\/])/, os.homedir());
   return git(repo, "rev-parse", "--show-toplevel").catch(() => {

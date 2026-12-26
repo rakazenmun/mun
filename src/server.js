@@ -387,6 +387,8 @@ export function start({ port = 4747, quiet = false } = {}) {
     ["POST", /^\/api\/term\/(\w+)\/stop$/, (b, id) => term.stop(id)],
     ["POST", /^\/api\/issues$/, (b) => issue.look(b.link)],
     ["POST", /^\/api\/issues\/start$/, (b) => issue.start({ ...b, project: store.getProject(b.project) ? b.project : store.current() })],
+    ["POST", /^\/api\/issues\/signin$/, (b) => issue.signIn(b)],
+    ["DELETE", /^\/api\/issues\/signin$/, (b) => issue.signOut(b)],
     ["POST", /^\/api\/github$/, (b) => pr.signIn(b.token)],
     ["DELETE", /^\/api\/github$/, () => pr.signOut()],
     ["POST", /^\/api\/templates$/, (b) => {

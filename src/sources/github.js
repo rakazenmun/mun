@@ -48,3 +48,14 @@ export async function read(at) {
     });
   }
 }
+
+export async function main(repo) {
+  try {
+    const token = (await signed())?.token || "";
+    const info = await hub(token, `/repos/${repo}`);
+    const tip = await hub(token, `/repos/${info.full_name}/branches/${encodeURIComponent(info.default_branch)}`);
+    return { repo: info.full_name, base: info.default_branch, sha: tip.commit.sha };
+  } catch {
+    return null;
+  }
+}

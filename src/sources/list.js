@@ -1,6 +1,8 @@
 import * as github from "./github.js";
+import * as jira from "./jira.js";
+import * as linear from "./linear.js";
 
-export const sources = [github];
+export const sources = [github, linear, jira];
 export const of = (id) => sources.find((s) => s.id === id) || github;
 export const tag = ({ number, key = String(number) }) => (/^\d+$/.test(key) ? `#${key}` : key);
 export const called = (issue) => (/^#/.test(tag(issue)) ? `Issue ${tag(issue)}` : tag(issue));

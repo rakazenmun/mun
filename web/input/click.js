@@ -21,7 +21,7 @@ import { shareSheet, gifSheet } from "../sheets/share.js";
 import { raceOn, laneFiles } from "../pages/race.js";
 import { loadOllama } from "../pages/local.js";
 import { agentSheet, folderSheet, paintExtra } from "../sheets/agent.js";
-import { issueSheet } from "../sheets/issue.js";
+import { issueLook, issueSheet } from "../sheets/issue.js";
 import { teamSheet, importSheet, exportTeam } from "../sheets/team.js";
 import { accountFields, accountSheet, keyFields, keySheet } from "../sheets/key.js";
 import { plugAddSheet, getPlugin, addedToast, plugSetSheet } from "../pages/plugins.js";
@@ -291,6 +291,9 @@ document.addEventListener("click", async (ev) => {
     } else if (act === "pr-out") {
       await api("DELETE", "/api/github");
       await prSheet(app.pr.agent, app.pr.spot);
+    } else if (act === "track-out") {
+      await api("DELETE", "/api/issues/signin", { link: app.issue.link });
+      await issueLook(app.issue.link);
     } else if (act === "pr-check") {
       const id = app.live.id;
       const spot = spotOf(el);

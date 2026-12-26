@@ -5,12 +5,14 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { folder, mun, place, records, wipe } from "./term-run.js";
 import { fakeGithub } from "./fake-github.js";
+import { fakeLinear } from "./fake-trackers.js";
 import { mockServer } from "./mock.js";
 
 const top = place("term-issue");
 const mock = await mockServer();
 const gh = await fakeGithub();
-const env = { MUN_HOME: path.join(top, "home", ".mun"), MUN_ANTHROPIC_URL: mock.url, ANTHROPIC_API_KEY: "sk-ant-test-term-issue-1122334455", MUN_GITHUB_API: gh.api, MUN_GITHUB_GIT: gh.git, MUN_GH_BIN: "", MUN_TEST_EARLY: "0" };
+const linear = await fakeLinear();
+const env = { MUN_HOME: path.join(top, "home", ".mun"), MUN_ANTHROPIC_URL: mock.url, ANTHROPIC_API_KEY: "sk-ant-test-term-issue-1122334455", MUN_GITHUB_API: gh.api, MUN_GITHUB_GIT: gh.git, MUN_GH_BIN: "", MUN_LINEAR_API: linear.url, MUN_TEST_EARLY: "0" };
 const queue = (...steps) => mock.queue.anthropic.push(...steps);
 const say = (text) => [{ tool: "send_message", input: { to: "user", text } }];
 const write = (file, content) => [{ tool: "write_file", input: { path: file, content } }];
@@ -20,6 +22,7 @@ test.after(() => {
   mock.server.closeAllConnections();
   mock.server.close();
   gh.close();
+  linear.close();
   wipe(top);
 });
 
@@ -88,4 +91,21 @@ test("an issue mun can't start says why and leaves nothing behind", async () => 
   assert.equal(projects(), before);
   queue(say("ok"));
   assert.equal((await mun(["run", "me/old#7", "--old"], { cwd: dir, env }).done).code, 0);
+});
+
+test("a Linear link works the same way once mun has a key for it", async () => {
+  const dir = repo("me/lin", "x");
+  const token = "lin_api_not_a_real_key_for_tests";
+  linear.team("acme", token).issues["ENG-9"] = { title: "Wrong\nor not", creator: { displayName: "bob" } };
+  const link = "https://linear.app/acme/issue/ENG-9/wrong";
+  const no = await mun(["run", link], { cwd: dir, env }).done;
+  assert.equal(no.code, 1);
+  assert.match(no.err, /mun needs a Linear API key to read ENG-9\. Open mun, press Fix an Issue and paste the link there to sign in\./);
+  fs.writeFileSync(path.join(env.MUN_HOME, "trackers.json"), JSON.stringify({ "linear.app/acme": { kind: "linear", token } }));
+  queue(write("a.txt", "two\n"), say("Fixed."));
+  const got = await mun(["run", link], { cwd: path.join(dir, "lib"), env }).done;
+  assert.equal(got.code, 0, got.err + got.out);
+  assert.match(got.out, /^ENG-9 works in .*\nENG-9: Wrong, by bob\n/);
+  assert.equal(sh(dir, "show", "mun/eng-9:a.txt"), "two");
+  assert.equal((got.out + got.err).includes(token), false);
 });

@@ -115,7 +115,7 @@ export async function remotes(repo) {
   return [...new Set(out.split("\n").map((l) => nameIn(l.split("\t")[1]?.replace(/ \(\w+\).*$/, ""))).filter(Boolean))];
 }
 
-async function origin(repo) {
+export async function origin(repo) {
   const ask = (...args) => run("git", ["-C", repo, ...args]).then((r) => r.stdout.trim(), () => "");
   const names = (await ask("remote")).split("\n").filter(Boolean);
   const name = (await ask("config", "remote.pushDefault")) || (names.includes("origin") ? "origin" : names[0]);
