@@ -27,6 +27,7 @@ import { oops, refused, opened, door, sudden, forget } from "./log.js";
 import * as debate from "./debate.js";
 import * as race from "./race.js";
 import * as fix from "./merge/fix.js";
+import { clashes } from "./merge/near.js";
 import * as jobs from "./jobs.js";
 import * as left from "./left.js";
 import * as scores from "./scores.js";
@@ -518,7 +519,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["DELETE", /^\/api\/agents\/(\w+)\/folders\/([\w.-]+)$/, (b, id, name) => agents.dropFolder(id, name)],
     ["GET", /^\/api\/agents\/(\w+)\/git(?:\/([\w.-]+))?$/, async (b, id, repo) => {
       const g = await follow.info(id, repo);
-      return { ...g, ...(await fix.state(id, repo, g.ahead && g.behind)) };
+      return { ...g, ...(await clashes(id, repo, g)) };
     }],
     ["POST", /^\/api\/agents\/(\w+)\/git\/merge$/, (b, id) => agents.merge(id, b.spot)],
     ["POST", /^\/api\/agents\/(\w+)\/git\/fix$/, (b, id) => fix.begin(id, b)],

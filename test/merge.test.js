@@ -488,6 +488,27 @@ test("a choice that loses lines, or keeps two versions of one line, waits for yo
   assert.equal((await keep(m.id)).merged, true);
 });
 
+test("two agents on the same lines are named early, once", async () => {
+  const s = await setup({ "a.txt": doc(), "b.txt": doc() }, { "a.txt": doc({ 3: "ada" }) }, { "b.txt": doc({ 1: "me" }) });
+  const git = (id) => box(id);
+  const bo = await api("POST", "/api/agents", { keyId: key.id, name: `Bo ${++n}`, model: "claude-test", repo: s.repo });
+  put(bo.folder, { "b.txt": doc({ 9: "bo" }) });
+  sh(bo.folder, "commit", "-qam", "b");
+  assert.deepEqual((await git(s.id)).near, []);
+  const work = async (text) => {
+    mock.queue.by[bo.name] = [[{ tool: "write_file", input: { path: "a.txt", content: doc({ 3: text }) } }], [{ text: "ok" }]];
+    await api("POST", "/api/chat", { to: bo.name, text: "go" });
+    await until(async () => !mock.queue.by[bo.name].length && (await api("GET", `/api/agents/${bo.id}`)).agent.status === "idle");
+  };
+  await work("bo");
+  const said = async () => (await api("GET", "/api/state")).chat.filter((m) => m.from === "mun" && /same lines/.test(m.text)).map((m) => m.text);
+  await until(async () => (await said()).length);
+  assert.deepEqual([(await git(s.id)).near, (await git(bo.id)).near], [[{ id: bo.id, name: bo.name, files: ["a.txt"] }], [{ id: s.id, name: s.a.name, files: ["a.txt"] }]]);
+  await work("bo again");
+  await new Promise((done) => setTimeout(done, 2500));
+  assert.deepEqual(await said(), [`${bo.name} and ${s.a.name} are changing the same lines in a.txt. The one you merge second will have conflicts to fix.`]);
+});
+
 test("mun puts two changes together itself when they touch other words, and never makes up a version", async () => {
   const { fit, doubt } = await import("../src/merge/parts.js");
   const both = (start, mine, theirs) => fit({ start, mine, theirs });
