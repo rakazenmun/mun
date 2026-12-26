@@ -85,8 +85,9 @@ export async function chrome({ port, scale }) {
       }
       const w = waiting.get(m.id);
       waiting.delete(m.id);
-      if (m.error) w.fail(new Error(m.error.message));
-      else w.done(m.result);
+      // an answer can still come in after the browser is gone
+      if (m.error) w?.fail(new Error(m.error.message));
+      else w?.done(m.result);
     }
   });
   const gone = (why) => {
