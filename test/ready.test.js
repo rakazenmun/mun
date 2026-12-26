@@ -346,6 +346,23 @@ test("the form says which login a package manager can read, and ./setup.sh gets 
   assert.equal(await said(""), "");
 });
 
+test("a setup in the wall can read the certificate your company proxy needs", async (t) => {
+  await wall.ready();
+  if (!wall.up()) return t.skip("no wall here");
+  const dir = fs.mkdtempSync(path.join(os.homedir(), ".mun-cert-"));
+  const old = process.env.PIP_CERT;
+  process.env.PIP_CERT = path.join(dir, "ca.pem");
+  t.after(() => {
+    old === undefined ? delete process.env.PIP_CERT : (process.env.PIP_CERT = old);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  put(dir, { "ca.pem": "the cert" });
+  const repo = repoOf();
+  const a = await make(repo, { ready: [{ folder: repo, files: [], setup: node("console.log(require('fs').readFileSync(process.env.PIP_CERT)+'')") }] });
+  await settled(a.id);
+  assert.equal((await setups(a.id))[0].output, "the cert");
+});
+
 test("race copies are set up, and only the agent's own work counts", async () => {
   const repo = repoOf({ "lock.txt": "1\n" });
   const before = state(repo);

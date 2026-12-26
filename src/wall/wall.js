@@ -117,9 +117,11 @@ export function build(agent, folder, command, { more = [], net, list = process.e
 }
 
 // setup
+const certs = () => ["NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "PIP_CERT", "GIT_SSL_CAINFO"].map((k) => real(process.env[k] || "")).filter((f) => f && fs.statSync(f).isFile());
+
 export function setup(agent, folder, command) {
   const { files, env } = login(command);
-  const w = build(agent, folder, command, { more: files.map((target) => ({ kind: "path", target, act: "read" })), net: true });
+  const w = build(agent, folder, command, { more: [...files, ...certs()].map((target) => ({ kind: "path", target, act: "read" })), net: true });
   return { ...w, env: { ...caches(cacheOf(agent.id), folder), ...rust(), ...(system === "linux" && { TMPDIR: "/tmp" }), HOME: user, ...env, ...w.env } };
 }
 
