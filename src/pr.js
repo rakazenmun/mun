@@ -8,6 +8,7 @@ import { clean } from "./bus.js";
 import { clear } from "./copies.js";
 import { where } from "./clis.js";
 import { safe, loose, join } from "./git.js";
+import { of, titled } from "./sources/list.js";
 
 const run = promisify(execFile);
 export const api = () => process.env.MUN_GITHUB_API || "https://api.github.com";
@@ -219,6 +220,7 @@ export async function look(agent, into, said = "") {
   const mine = await run("git", ["-C", repo, "rev-parse", "--verify", `refs/heads/${base}`]).then((r) => r.stdout.trim(), () => from);
   const yours = count - Number(await git(dir, ["rev-list", "--count", sha, "--not", from, mine]));
 
+  const spot = { name: to.full_name, open: to.private === false };
   const id = store.newId();
   looks.set(agent.id, { id, spot: agent.spot, token, dir, sha, start, from, files, past, older, branch, base, own: own.full_name, head: to === own ? branch : `${own.owner.login}:${branch}`, to: to.full_name, pr: pr?.number });
   return {
@@ -226,13 +228,13 @@ export async function look(agent, into, said = "") {
     loose: await loose(agent),
     base: pr?.base.ref || base,
     to: to.full_name,
-    open: to.private === false,
+    open: spot.open,
     places: [own.full_name, own.parent?.full_name].filter(Boolean),
     login: me.login,
     saved: who.saved,
     pr: pr && { number: pr.number, title: pr.title, url: link(to.full_name, pr.number) },
-    title: clean(issue ? `Fix #${issue.number}: ${issue.title}` : titleOf(commits, files)).slice(0, 200),
-    text: [clean(said).trim(), issue && `Fixes ${issue.repo}#${issue.number}`].filter(Boolean).join("\n\n"),
+    title: clean((issue && titled(issue, spot)) || titleOf(commits, files)).slice(0, 200),
+    text: [clean(said).trim(), issue && of(issue.source).closes(issue, spot)].filter(Boolean).join("\n\n"),
   };
 }
 
