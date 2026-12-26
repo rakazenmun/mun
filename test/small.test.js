@@ -402,3 +402,10 @@ test("a test written for another runner gets every line it needs at once", async
   assert.match(sent[2].messages.at(-1).content, /require\("node:test"\);\nconst assert = require\("node:assert"\);\nNode has no expect/);
   assert.equal(sent.length, 5);
 });
+
+test("a readme written over with only the new part says what was lost", async () => {
+  const was = "# backup\n\nCopies a folder to another place.\n\n## Install\n\nYou need Python 3.\n";
+  const { sent } = await job("Add a usage part to README.md", { "README.md": was }, [use("read_file", { path: "README.md" }), use("write_file", { path: "README.md", content: "## Usage\n\nRun it.\n\nIt takes a folder.\n\nIt keeps five copies.\n\nOlder ones go.\n" }), use("write_file", { path: "README.md", content: `${was}\n## Usage\n\nRun it.\n` }), say("Added.")]);
+  assert.match(sent[2].messages.at(-1).content, /gone now:\n# backup\nCopies a folder to another place\.\n## Install/);
+  assert.doesNotMatch(sent[3].messages.at(-1).content, /gone now/);
+});

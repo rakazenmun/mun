@@ -129,7 +129,7 @@ export function dropped(show, was, now) {
   const all = real(was);
   const has = new Set(real(now).map(bare));
   const gone = all.filter((l) => !has.has(bare(l)));
-  if (gone.length < 2 || gone.length < all.length / 3 || real(now).length > all.length * 0.8) return "";
+  if (gone.length < 2 || gone.length < all.length / 3 || (real(now).length > all.length * 0.8 && gone.length < all.length * 0.7)) return "";
   return `\nThese lines were in ${show} and are gone now:\n${gone.slice(0, 20).join("\n")}\nIf the user didn't ask for that, put back what they still need.`;
 }
 
@@ -189,6 +189,8 @@ export function hint(help, call, out) {
   return "\n\n[mun] Do sorting, counting and math with run_command, like a short script, and have it write the file or print the answer. Your own count is often wrong.";
 }
 
+const from = (text) => /^(?:file:\/\/(?:\/(?=[a-z]:))?)?(.+\.[cm]?js):\d+/im.exec(text)?.[1];
+
 // the same few mistakes stopped small models over and over
 export function tip(call, out, read) {
   const text = String(out.output);
@@ -201,14 +203,14 @@ export function tip(call, out, read) {
   if (gone) return say(`${gone} isn't installed. Do it with what Python comes with, or ask the user before you install anything.`);
   const own = /ReferenceError: (test|describe|it|expect) is not defined/.exec(text)?.[1];
   if (own) {
-    const all = read(/^(?:file:\/\/)?(.+\.[cm]?js):\d+/m.exec(text)?.[1] || "") || "";
+    const all = read(from(text) || "") || "";
     const load = (what, from) => (/^import /m.test(all) ? `import ${what} from "${from}";` : `const ${what} = require("${from}");`);
     const odd = own === "expect" || /\bexpect\(/.test(all);
     const lines = [own !== "expect" && load(`{ ${own} }`, "node:test"), odd && load("assert", "node:assert")].filter(Boolean);
     return say(`Add ${lines.length > 1 ? "these lines" : "this line"} at the top of the file:\n${lines.join("\n")}${odd ? "\nNode has no expect, so write assert.equal(actual, expected) where it says expect(actual).toBe(expected)." : ""}`);
   }
   const name = /(?:TypeError: |named ')([\w$]+)(?: is not a function|' not found|'\.?$)/m.exec(text)?.[1];
-  const file = name && /^(?:file:\/\/(?:\/(?=[a-z]:))?)?(.+\.[cm]?js):\d+/im.exec(text)?.[1];
+  const file = name && from(text);
   return file ? borrowed(name, file, read, say) : "";
 }
 
