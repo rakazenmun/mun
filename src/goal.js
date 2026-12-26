@@ -16,7 +16,7 @@ import { real } from "./tools.js";
 import { arguing } from "./debate.js";
 import { named, quote } from "./trigger.js";
 import * as review from "./review.js";
-import { inRepo, nameFor, showOf, relOf } from "./roots.js";
+import { roots, inRepo, nameFor, showOf, relOf } from "./roots.js";
 import * as undo from "./undo.js";
 import { junkIn } from "./copies.js";
 import { provider } from "./providers/index.js";
@@ -43,7 +43,8 @@ const nameOf = (g) => agents.get(g.agentId).data.name;
 export const checking = (id) => ["wait", ...testing].includes(goals[id]?.state);
 const placeOf = (g) => {
   const { data } = agents.get(g.agentId);
-  if (g.repo && !data.more && g.repo !== nameFor(data.git?.repo || data.folder)) throw new Error(`${data.name} doesn't work in ${g.repo} anymore.`);
+  const names = data.more ? roots(data).map((r) => r.name) : [nameFor(data.git?.repo || data.folder)];
+  if (g.repo && !names.includes(g.repo)) throw new Error(`${data.name} doesn't work in ${g.repo} anymore.`);
   return inRepo(data, g.repo);
 };
 const testOf = (g) => (g.repo ? `${g.command} in ${g.repo}` : g.command);
@@ -352,7 +353,7 @@ async function look(g) {
 const second = (g) => look(g).catch((err) => finish(g, `Nobody checked it. ${clean(err.message)}`));
 
 function next(g) {
-  if (g.command) return check(g);
+  if (g.command) return check(g).catch((err) => hold(g, clean(err.message)));
   g.ok = true;
   return checker(agents.get(g.agentId)) ? second(g) : finish(g, "The check was turned off.");
 }

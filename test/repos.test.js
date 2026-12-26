@@ -113,6 +113,17 @@ test("work until a test passes runs it in the folder you pick", async () => {
   await idle(ada);
 });
 
+test("a job goes on hold when the folder its test ran in is moved away", async () => {
+  const [old, extra, fresh] = [work("old", {}), work("extra", {}), work("fresh", {})];
+  const hal = await add("Hal", old, { full: true, more: [extra] });
+  script("Hal", use("run_command", { command: "node -e \"setTimeout(() => {}, 1500)\"", reason: "x" }), done);
+  await api("POST", `/api/agents/${hal.id}/goal`, { text: "Fix it", command: "node -e 0", spot: "old" });
+  assert.equal((await api("PATCH", `/api/agents/${hal.id}`, { folder: fresh })).error, undefined);
+  const g = await until(async () => (await api("GET", "/api/state")).goals.find((x) => x.agentId === hal.id && x.state === "hold"));
+  assert.equal(g.why, "Hal doesn't work in old anymore.");
+  await idle(hal);
+});
+
 test("each repo's AGENTS.md is asked for and named on its own", async () => {
   const [one, two] = [work("one", { "AGENTS.md": "Use tabs." }, true), work("two", { "AGENTS.md": "Use spaces.", "web/AGENTS.md": "Use React.", "web/a.js": "1" }, true)];
   const cy = await add("Cy", one, { more: [two] });
