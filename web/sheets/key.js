@@ -60,13 +60,21 @@ export function accountFields(kind) {
 }
 
 export function appSheet() {
+  const w = app.wall;
+  const can = w.on && w.status === "ready" && w.system !== "win32";
+  const why = w.system === "win32" ? "mun can't put a wall around it on Windows yet." : "mun's wall is off or didn't start, see Settings.";
   openSheet(`<h2>Add an Agent App</h2><p>Any agent that speaks ACP and is already set up on this computer, like Gemini CLI or Qwen Code. Its docs say which command starts it.</p>
   <form data-form="app">
     <label>Name</label><input name="name" placeholder="Gemini CLI" autocomplete="off" required>
     <label>Command</label><input name="command" class="mono" placeholder="gemini --acp" autocomplete="off" spellcheck="false" required>
     <label class="check"><input type="checkbox" name="paid">I use it with a plan</label>
     <div class="hint">Leave it off if you pay by use. mun doesn't know its prices, so a budget goes by a high guess.</div>
-    <div class="hint danger">mun can't switch off this agent's own tools. It says no when the agent asks to use them, and stops the agent if it sees one used without asking, but that can be too late. Only add an agent you trust.</div>
+    ${can ? `<label class="check"><input type="checkbox" name="wall" checked>Keep it inside mun's wall</label>
+    <div data-walled><label>Settings folder</label><input name="homes" class="mono" placeholder="~/.gemini" autocomplete="off" spellcheck="false">
+    <div class="hint">Where it keeps its sign-in. mun checks the usual places, so fill this in only if it doesn't start or says you aren't signed in.</div>
+    <div class="hint">mun can't switch off this agent's own tools, so it says no when the agent asks to use them. If it uses one without asking, the wall keeps it out of your home folder, and mun stops it.</div>
+    <div class="hint">The wall doesn't cover the internet, reading files outside your home folder, or the agent's settings folder. Only add an agent you trust.</div></div>` : ""}
+    <div class="hint danger" data-loose ${can ? "hidden" : ""}>mun can't switch off this agent's own tools. It says no when the agent asks to use them, and stops the agent if it sees one used without asking, but that can be too late. ${can ? "" : `${why} `}Only add an agent you trust.</div>
     <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add</button></div>
   </form>`);

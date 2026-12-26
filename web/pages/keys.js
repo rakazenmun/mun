@@ -24,14 +24,15 @@ export function appLine(id) {
   const c = app.clis[id] || {};
   const key = app.keys.find((k) => k.id === id);
   const name = names[key.provider];
-  return {
+  const line = {
     unknown: "Checking…",
-    ready: c.other ? "Ready. mun can't turn off its own tools." : `Ready. Uses ${source(c)}.`,
+    ready: c.other ? (c.walled ? "Ready. Runs inside mun's wall." : "Ready. mun can't turn off its own tools.") : `Ready. Uses ${source(c)}.`,
     missing: `${name} isn't on this computer. Install it, then press Check Again.`,
     signedout: c.run ? "Not signed in yet. Run this in a terminal, sign in with this account, then press Check Again." : `${name} isn't signed in. Run ${c.login} in a terminal, sign in there${c.type ? ` with ${c.type}` : ""}, then press Check Again.`,
     old: `This ${name} is too old for mun. Update it, then press Check Again.`,
     failed: c.error,
   }[c.status] || "";
+  return c.walled && ["signedout", "failed"].includes(c.status) ? `${line} If it works in a terminal, remove it and add it again with its settings folder.` : line;
 }
 
 export const signIn = (id) => {

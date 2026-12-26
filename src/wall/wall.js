@@ -125,6 +125,15 @@ export function setup(agent, folder, command) {
   return { ...w, env: { ...caches(cacheOf(agent.id), folder), ...rust(), ...(system === "linux" && { TMPDIR: "/tmp" }), HOME: user, ...env, ...w.env } };
 }
 
+// a program that runs for hours, like an agent app
+export const rooms = () => on() && state.status === "ready" && system !== "win32";
+export function room(agent, folder, argv, { write, read }) {
+  const at = (act) => (target) => ({ kind: "path", act, target });
+  const p = policy(agent, folder, { rules: [...write.map(at("write")), ...read.map(at("read"))], shut: agent.folder ? closed(agent) : [], list: process.env.PATH });
+  const w = kinds[system].wrap(bin, p, `exec ${argv.map((x) => `'${x.replaceAll("'", `'\\''`)}'`).join(" ")}`);
+  return { ...w, env: { npm_config_cache: path.join(p.cache, "npm"), ...w.env } };
+}
+
 const bad = /read-only file system|EROFS|permission denied|EACCES|operation not permitted|EPERM|access is denied|resource busy|EBUSY|no such file or directory|directory nonexistent|ENOENT|could not (?:lock|write) config file|(?:could not|failed to|unable to) (?:create|write|open|save|delete)/i;
 const changing = /read-only|EROFS|EBUSY|busy|cannot (?:create|remove|touch|move|make|open .* for writing)|mkdir|unlink|rename|rmdir|touch|(?:could not|failed to|unable to) (?:lock|write|create|save|delete)/i;
 const offline = /could not resolve host|ENOTFOUND|EAI_AGAIN|network is unreachable|ENETUNREACH|temporary failure in name resolution|getaddrinfo|name or service not known/i;

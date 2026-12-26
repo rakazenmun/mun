@@ -27,7 +27,8 @@ class Acp extends Child {
     await this.def.ready?.();
     const mun = await offer(this);
     const { args, env } = this.def.run(this, mun);
-    this.launch(args, env, mun.token);
+    this.room = this.def.room?.(this);
+    this.launch(args, env, mun.token, this.room);
     const hi = await this.ask("initialize", { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: "mun", title: "mun", version: "1" } });
     this.def.hello?.(hi.agentInfo.version);
     this.version = hi.agentInfo?.version || "";
@@ -45,6 +46,11 @@ class Acp extends Child {
     if (this.last) await this.def.resumed?.(this);
     this.options = [...(got.configOptions || []), ...older(got)];
     await this.pick();
+  }
+
+  // a wall turned on or off counts from the next message
+  fits(args) {
+    return super.fits(args) && !this.room === !this.def.room?.(this);
   }
 
   async pick() {

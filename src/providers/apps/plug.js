@@ -1,3 +1,7 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import * as wall from "../../wall/wall.js";
 import { apps } from "./list.js";
 import { acp } from "./acp.js";
 
@@ -25,16 +29,36 @@ function lead(s) {
   return `[mun] Your instructions:\n\n${[s.system, note].filter(Boolean).join("\n\n")}\n\n[mun] The chat starts here.`;
 }
 
+// where agents keep their sign-in and settings
+const under = { agy: "gemini", "cursor-agent": "cursor", auggie: "augment", droid: "factory" };
+const spots = (n) => [`.${n}`, `.config/${n}`, `.local/share/${n}`, `.local/state/${n}`, `.cache/${n}`, `Library/Application Support/${n}`, `Library/Caches/${n}`];
+function homes(app) {
+  const name = path.basename(app.bin).replace(/\.\w+$/, "");
+  const all = [name, under[name] || name].flatMap(spots).map((x) => path.join(os.homedir(), x));
+  return [...app.homes, ...all].filter((x) => fs.existsSync(x));
+}
+
+// the program itself, with the packages around it
+function needs([bin, ...args]) {
+  const real = fs.realpathSync(bin);
+  const pack = (x) => /^.*?[\\/]node_modules(?=[\\/])/.exec(x)?.[0];
+  return [pack(bin) || bin, pack(real) || path.dirname(real), ...args.filter((x) => path.isAbsolute(x) && fs.existsSync(x)).map((x) => pack(x) || x)].filter((x) => x !== os.homedir());
+}
+
 export function plug(id) {
+  const app = apps[id];
+  app.walled = () => app.wall !== false && wall.rooms();
   if (!made.has(id)) made.set(id, acp({
     id,
+    ready: () => wall.ready(),
+    room: (s) => (app.walled() ? (argv) => wall.room(s.agent.id ? s.agent : { id }, s.cwd, argv, { write: homes(app), read: needs(argv) }) : null),
     prefix: own,
     lead,
     allows,
     bad: (s, u) => acts.includes(s.seen.get(u.toolCallId).kind),
-    run: () => ({ args: apps[id].args, env: { GEMINI_CLI_TRUST_WORKSPACE: "true" } }),
+    run: () => ({ args: app.args, env: { GEMINI_CLI_TRUST_WORKSPACE: "true" } }),
     servers: (s, { url, headers }) => (s.tools.length ? [{ type: "http", name: "mun", url, headers: Object.entries(headers).map(([name, value]) => ({ name, value })) }] : []),
-    plan: () => !!apps[id].paid,
+    plan: () => !!app.paid,
     tally: (s, u) => ({ input: u.inputTokens || 0, cached: u.cachedReadTokens || 0, written: u.cachedWriteTokens || 0, output: u.outputTokens || 0 }),
   }));
   return made.get(id)();

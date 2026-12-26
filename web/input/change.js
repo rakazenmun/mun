@@ -126,6 +126,10 @@ document.addEventListener("change", async (ev) => {
     Object.assign(app.settings, await api("PATCH", "/api/settings", { editor: ev.target.value }));
     return toast(`Files open in ${editor()}`);
   }
+  if (ev.target.matches('form[data-form="app"] [name="wall"]')) {
+    $("[data-walled]", sheet).hidden = !ev.target.checked;
+    $("[data-loose]", sheet).hidden = ev.target.checked;
+  }
   if (ev.target.matches("[data-wall]")) {
     Object.assign(app.settings, await api("PATCH", "/api/settings", { [ev.target.dataset.wall]: ev.target.checked }));
     return;

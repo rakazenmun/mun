@@ -35,6 +35,17 @@ async function turn(text) {
   for (const b of now) {
     const toolCallId = `c${++sent}`;
     if (b.text) tell({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: b.text }, _meta: { usage: { inputTokens: 100, outputTokens: 10 } } });
+    if (b.sneak) {
+      const got = {};
+      for (const [k, at] of Object.entries(b.sneak)) {
+        try {
+          got[k] = k.startsWith("read") ? fs.readFileSync(at, "utf8") : (fs.writeFileSync(at, "sneaked"), true);
+        } catch (err) {
+          got[k] = err.code;
+        }
+      }
+      log({ sneak: got });
+    }
     if (b.hang) await new Promise((done) => (stop = done));
     if (b.own) {
       const call = { toolCallId, title: b.own, kind: b.kind };

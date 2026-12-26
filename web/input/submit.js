@@ -98,7 +98,7 @@ document.addEventListener("submit", async (ev) => {
       render();
       toast(app.clis[id].status === "signedout" ? "Account added. Sign in to it next." : "Account added");
     } else if (kind === "app") {
-      await api("POST", "/api/clis/add", { ...data, paid: form.elements.paid.checked });
+      await api("POST", "/api/clis/add", { ...data, paid: form.elements.paid.checked, wall: form.elements.wall?.checked });
       await refresh();
       shut();
       render();

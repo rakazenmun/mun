@@ -104,10 +104,13 @@ export function account({ provider, name, dir }) {
   return store.addAccount({ provider, label, dir: to });
 }
 
-export function run(id, args, { cwd = place(), extra } = {}) {
+export function run(id, args, { cwd = place(), extra, room } = {}) {
   const bin = find(id);
   if (!bin) throw trouble(id, "missing");
-  const child = spawn(bin, args, { cwd, env: side(id, extra), windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+  const w = room?.([bin, ...args]) || { file: bin, args };
+  const open = (w.open || []).map((f) => fs.openSync(f, "r"));
+  const child = spawn(w.file, w.args, { cwd, env: { ...side(id, extra), ...w.env }, windowsHide: true, stdio: ["pipe", "pipe", "pipe", ...(w.keeps ? ["pipe", ...open] : [])] });
+  for (const fd of open) fs.closeSync(fd);
   child.stdin.on("error", () => {});
   child.tail = "";
   child.stderr.on("data", (d) => (child.tail = (child.tail + d).slice(-2000)));
@@ -194,7 +197,7 @@ export function checker(id, fn) {
 
 const ids = () => store.listKeys().filter((k) => k.app).map((k) => k.id);
 const of = (id) => (state[id] ||= { status: "unknown" });
-const facts = ({ login, type, plan, other }) => ({ login, type, many: !plan, other });
+const facts = ({ login, type, plan, other, walled }) => ({ login, type, many: !plan, other, walled: walled?.() });
 export const list = () => Object.fromEntries(ids().map((id) => [id, { ...facts(kind(id)), ...of(id) }]));
 export const plan = (id) => of(id).plan !== false;
 

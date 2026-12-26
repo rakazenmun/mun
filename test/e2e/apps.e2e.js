@@ -115,7 +115,8 @@ test("it thinks, works and asks in mun like any agent", async () => {
 });
 
 test("another agent can be added by its command and removed again", async () => {
-  const steps = path.join(home, "extra.json");
+  const own = fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-extra-"));
+  const steps = path.join(own, "extra.json");
   fs.writeFileSync(steps, "[]");
   const js = fileURLToPath(new URL("../apps/plug.mjs", import.meta.url));
   await go("#/keys");
@@ -123,12 +124,19 @@ test("another agent can be added by its command and removed again", async () => 
   const form = page.locator('#sheet form[data-form="app"]');
   await form.locator('input[name="name"]').fill("Extra");
   await form.locator('input[name="command"]').fill(`"${process.execPath}" "${js}" "${steps}"`);
+  const walled = await form.locator('input[name="wall"]').count();
+  if (walled) {
+    await form.locator('input[name="wall"]').uncheck();
+    await form.getByText("but that can be too late").waitFor();
+    await form.locator('input[name="wall"]').check();
+    await form.locator('input[name="homes"]').fill(own);
+  }
   await page.waitForTimeout(400);
   await snap("8-add-app");
   await audit("add app");
   await form.locator("button.blue").click();
   const row = page.locator(".list .row", { hasText: "Extra" });
-  await row.getByText("Ready. mun can't turn off its own tools.").waitFor();
+  await row.getByText(walled ? "Ready. Runs inside mun's wall." : "Ready. mun can't turn off its own tools.").waitFor();
   await page.waitForTimeout(400);
   await snap("9-added");
   await row.locator('[data-act="add-agent"]').click();
@@ -140,5 +148,6 @@ test("another agent can be added by its command and removed again", async () => 
   page.once("dialog", (d) => d.accept());
   await row.locator('[data-act="del-app"]').click();
   await row.waitFor({ state: "detached" });
+  fs.rmSync(own, { recursive: true, force: true });
   assert.deepEqual(errors, []);
 });

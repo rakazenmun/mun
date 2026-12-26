@@ -27,13 +27,15 @@ const model = http.createServer((req, res) => {
 await new Promise((done) => model.listen(0, "127.0.0.1", done));
 const url = `http://127.0.0.1:${model.address().port}`;
 Object.assign(process.env, { MUN_HOME: path.join(base, "mun"), MUN_OLLAMA_HOST: "http://127.0.0.1:9", HOME: base, USERPROFILE: base, OPENAI_API_KEY: "x", OPENAI_BASE_URL: `${url}/v1`, OPENAI_MODEL: "m", GEMINI_API_KEY: "x", GOOGLE_GEMINI_BASE_URL: url });
-fs.mkdirSync(path.join(base, ".gemini"));
+for (const d of [".gemini", ".qwen"]) fs.mkdirSync(path.join(base, d));
 fs.writeFileSync(path.join(base, ".gemini", "settings.json"), JSON.stringify({ security: { auth: { selectedType: "gemini-api-key" } } }));
 
 const { where } = await import("../../src/clis.js");
+const { ready, rooms } = await import("../../src/wall/wall.js");
 const { start } = await import("../../src/server.js");
 const { closeAll } = await import("../../src/providers/apps/session.js");
 const server = await start({ port: 0 });
+await ready();
 
 async function api(method, at, data) {
   const res = await fetch(`http://localhost:${server.address().port}${at}`, { method, headers: { "x-mun-token": server.token, "content-type": "application/json" }, body: data ? JSON.stringify(data) : undefined });
@@ -66,6 +68,7 @@ for (const [name, bin, args, tool] of [["Gemini CLI", "gemini", "--acp", "mcp_mu
   test(`${name}: works with mun's tools, asks, and can't use its own shell`, { skip: !where(bin) && "not installed here" }, async () => {
     const { id, clis } = await api("POST", "/api/clis/add", { name, command: `${bin} ${args}` });
     assert.equal(clis[id].status, "ready", clis[id].error);
+    assert.equal(clis[id].walled, rooms());
     const a = await api("POST", "/api/agents", { keyId: id, name: bin, model: "default" });
     const last = async () => (await api("GET", "/api/state")).chat.findLast((m) => m.from === bin)?.text;
     const search = bin === "qwen" ? [{ tool: "tool_search", input: { query: `select:${tool}write_file,${tool}run_command` } }] : [];

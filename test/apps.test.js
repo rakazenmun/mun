@@ -631,7 +631,7 @@ function plugged(name, ...opts) {
   fs.writeFileSync(at, "[]");
   fs.writeFileSync(`${at}.log`, "");
   return {
-    add: () => api("POST", "/api/clis/add", { name, command: [`"${process.execPath}"`, `"${js}"`, `"${at}"`, ...opts].join(" ") }),
+    add: () => api("POST", "/api/clis/add", { name, wall: false, command: [`"${process.execPath}"`, `"${js}"`, `"${at}"`, ...opts].join(" ") }),
     set: (...steps) => fs.writeFileSync(at, JSON.stringify(steps)),
     log: (key) => fs.readFileSync(`${at}.log`, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((x) => key in x),
   };

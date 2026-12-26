@@ -282,7 +282,12 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       if (!name) throw new Error("Give the agent a name.");
       if (store.listKeys().some((k) => k.app && k.label.toLowerCase() === name.toLowerCase())) throw new Error(`There is already an agent app called ${name}.`);
       if (!line) throw new Error("Give the command that starts it.");
-      const id = store.addApp({ name, parts: words(line), paid: !!b.paid });
+      const homes = String(b.homes || "").split(",").map((x) => x.trim()).filter(Boolean).map((x) => path.resolve(x.replace(/^~(?=[\\/]|$)/, os.homedir())));
+      for (const x of homes) {
+        if (!fs.existsSync(x)) throw new Error(`There's nothing at ${x}.`);
+        if (store.within(x, os.homedir())) throw new Error("That's your whole home folder. Give only the folder the agent keeps its settings in.");
+      }
+      const id = store.addApp({ name, parts: words(line), paid: !!b.paid, wall: b.wall !== false, homes });
       provider(store.getKey(id));
       await clis.checkOne(id);
       return { id, clis: clis.list() };

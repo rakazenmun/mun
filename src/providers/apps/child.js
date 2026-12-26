@@ -39,9 +39,9 @@ export class Child extends Session {
     return file;
   }
 
-  launch(args, extra, token) {
+  launch(args, extra, token, room) {
     fs.mkdirSync(this.cwd, { recursive: true });
-    this.child = clis.run(this.id, args, { cwd: this.cwd, extra });
+    this.child = clis.run(this.id, args, { cwd: this.cwd, extra, room });
     this.child.on("error", (err) => this.quit(clis.trouble(this.id, err.code === "ENOENT" ? "missing" : "failed", err.message)));
     this.child.on("close", () => {
       drop(token);
