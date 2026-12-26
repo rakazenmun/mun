@@ -1,0 +1,35 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import os from "node:os";
+import path from "node:path";
+
+// a wall hides the home folder, and it can't be inside the temp folder
+for (const k of ["TMPDIR", "TEMP", "TMP"]) process.env[k] = os.homedir();
+const { add, agents, broker, close, folder, idle, put, say, script, top, use } = await import("./guide-setup.js");
+const wall = await import("../src/wall/wall.js");
+await wall.ready();
+const on = { skip: wall.info().status !== "ready" && wall.info().why };
+
+test.after(close);
+
+test("a script of a skill you allowed runs behind the wall, and nothing beside it opens", on, async () => {
+  const at = path.join(top, ".claude", "skills", "mine");
+  put(top, {
+    ".claude/skills/mine/SKILL.md": "---\ndescription: My way\n---\nRun scripts/a.cjs",
+    ".claude/skills/mine/scripts/a.cjs": `const fs = require("fs");\nconsole.log("ran " + require("./b.cjs"));\nfor (const f of ["../../../settings.json", "../../other/SKILL.md"]) try { console.log(fs.readFileSync(__dirname + "/" + f, "utf8")) } catch (e) { console.log("closed") }`,
+    ".claude/skills/mine/scripts/b.cjs": "module.exports = 41 + 1;",
+    ".claude/skills/other/SKILL.md": "---\ndescription: Other\n---\nSECRET-TEXT",
+    ".claude/settings.json": "SECRET-TEXT",
+  });
+  const hal = await add("Hal", folder());
+  script("Hal", use("use_skill", { name: "mine" }), use("run_command", { command: `node "${path.join(at, "scripts", "a.cjs")}"`, reason: "x" }));
+  const asked = [];
+  const yes = setInterval(() => broker.list().forEach((r) => (asked.push(r.kind), broker.answer(r.id, "once"))), 20);
+  await say("Hal");
+  await idle(hal);
+  clearInterval(yes);
+  const { output } = agents.get(hal.id).events.findLast((e) => e.name === "run_command");
+  assert.match(output, /ran 42/);
+  assert.doesNotMatch(output, /SECRET-TEXT/);
+  assert.deepEqual(asked, ["guide", "guide", "command"]);
+});

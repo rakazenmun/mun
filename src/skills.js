@@ -7,6 +7,7 @@ import * as store from "./store.js";
 import * as rules from "./rules.js";
 import * as broker from "./broker.js";
 import * as box from "./box.js";
+import { opens } from "./wall/wall.js";
 import { clean, send } from "./bus.js";
 import { diff } from "./diff.js";
 import { items } from "./into.js";
@@ -367,6 +368,14 @@ function pack(s) {
   return out;
 }
 
+const packOf = (s) => project(s.at)?.files.find((f) => f.path === s.path && f.part === "text" && f.sha === s.sha)?.pack || {};
+
+// a script runs behind the wall only when you saw its skill with these files in it
+opens((a) => look(a, { dirs: [] }).filter((s) => s.home && still(s)).flatMap((s) => {
+  const same = Object.entries(packOf(s)).filter(([rel, hash]) => sha(bytes(s.home, rel) || "") === hash);
+  return [s.full, ...same.map(([rel]) => path.join(s.home, rel))].map((target) => ({ kind: "path", act: "read", target }));
+}));
+
 function bytes(home, rel) {
   try {
     const spot = resolve(home, `./${rel}`);
@@ -386,8 +395,7 @@ export async function part(a, s, name, how) {
   if (data.includes(0)) throw new Error(`${rel} isn't a text file.`);
   const text = clean(data.toString("utf8"));
   const hash = sha(data);
-  const given = project(s.at)?.files.find((f) => f.path === s.path && f.part === "text" && f.sha === s.sha)?.pack;
-  if (given?.[rel] === hash) return { rel, text };
+  if (packOf(s)[rel] === hash) return { rel, text };
   const shown = cut(tidy(text), MOST);
   const kind = `file:${rel}`;
   while (!how.signal.aborted && !verdict(s.at, s.path, kind, hash)) await once(a, JSON.stringify([s.at, s.path, kind, hash]), () => askText(s, kind, shown, hash, shown !== text.trimEnd()), how);
@@ -454,7 +462,7 @@ function body(a, s, args, local) {
   const own = cut(s.text, local ? SMALL : MOST);
   const ran = early(own);
   const text = fill(a, s, ran, args);
-  const files = Object.keys(project(s.at)?.files.find((f) => f.path === s.path && f.part === "text" && f.sha === s.sha)?.pack || {});
+  const files = Object.keys(packOf(s));
   const { rel, away } = s.home ? where(a, s) : {};
   return [
     quote(text),
