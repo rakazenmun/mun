@@ -68,7 +68,12 @@ for (const step of runEl.querySelectorAll(".step")) {
   else { plan.push({ el: step, at: units, kind: "tool" }); units += 5; }
 }
 
+const runWords = plan.filter((i) => i.kind === "w").map((i) => i.el);
+const runAt = plan.filter((i) => i.kind === "w").map((i) => i.at);
+
 function type(list, n) {
+  if (list.shown === n) return;
+  list.shown = n;
   let tip = null;
   list.forEach((w, i) => {
     const on = i < n;
@@ -89,12 +94,15 @@ function fit() {
   }
 }
 
-function pinned(el) {
-  return getComputedStyle(el.querySelector(":scope > .stick")).position === "sticky";
+function pins() {
+  for (const el of scenes) {
+    const st = el.querySelector(":scope > .stick");
+    el.pin = !!st && getComputedStyle(st).position === "sticky";
+  }
 }
 
 function span(p, el) {
-  return pinned(el) ? clamp((p - .08) / .8) : clamp((p - .12) / .4);
+  return el.pin ? clamp((p - .08) / .8) : clamp((p - .12) / .4);
 }
 
 const gal = document.querySelector(".hgal");
@@ -102,19 +110,15 @@ const track = gal.querySelector(".hg-track");
 
 function progress(el) {
   const r = el.getBoundingClientRect();
-  const sticky = el.querySelector(":scope > .stick");
-  if (sticky && getComputedStyle(sticky).position === "sticky") {
-    const run = r.height - vh();
-    return clamp(-r.top / run);
-  }
+  if (el.pin) return clamp(-r.top / (r.height - vh()));
   return clamp((vh() - r.top) / (vh() + r.height));
 }
 
 function size() {
-  const pinned = getComputedStyle(gal.querySelector(".stick")).position === "sticky";
-  const dist = pinned ? Math.max(0, track.scrollWidth - innerWidth) : 0;
+  pins();
+  const dist = gal.pin ? Math.max(0, track.scrollWidth - innerWidth) : 0;
   gal.style.setProperty("--dist", dist + "px");
-  gal.style.height = pinned ? dist + vh() * 1.4 + "px" : "";
+  gal.style.height = gal.pin ? dist + vh() * 1.4 + "px" : "";
 }
 
 const tls = [...document.querySelectorAll("[data-tl]")];
@@ -205,15 +209,24 @@ function stage() {
   }
 }
 
-function frame() {
-  const ps = new Map();
-  for (const el of scenes) {
-    const p = progress(el);
-    ps.set(el, p);
-    el.style.setProperty("--p", p.toFixed(4));
-  }
+const ready = (img) => img.complete && img.naturalWidth > 0;
 
-  for (const el of tls) tlFrame(el, ps.get(el));
+function flip(list, n) {
+  let i = n;
+  while (i > 0 && !ready(list[i])) i--;
+  if (list.up === i) return;
+  list.up = i;
+  list.forEach((img, k) => img.classList.toggle("on", k === i));
+}
+
+function frame() {
+  const ps = new Map(scenes.map((el) => [el, progress(el)]));
+  for (const [el, p] of ps) {
+    if (el.at === p) continue;
+    el.at = p;
+    el.style.setProperty("--p", p.toFixed(4));
+    if (el.marks) tlFrame(el, p);
+  }
 
   const lit = Math.round(ps.get(words.closest("[data-scene]")) * 1.25 * wordEls.length);
   wordEls.forEach((w, i) => w.classList.toggle("on", i < lit));
@@ -221,10 +234,9 @@ function frame() {
   type(thinkWords, Math.round(span(ps.get(thinkEl), thinkEl) * thinkWords.length));
 
   const at = span(ps.get(runEl), runEl) * units;
-  const typedWords = [];
   let fresh = null;
   for (const item of plan) {
-    if (item.kind === "w") { typedWords.push(item.el); continue; }
+    if (item.kind === "w") continue;
     const on = at > item.at;
     item.el.classList.toggle("on", on);
     if (item.kind === "tool") {
@@ -233,7 +245,7 @@ function frame() {
     }
   }
   if (fresh) fresh.classList.add("fresh");
-  type(typedWords, plan.filter((i) => i.kind === "w" && at > i.at).length);
+  type(runWords, runAt.filter((n) => at > n).length);
 
   for (const room of rooms) {
     const n = room.sets[0].length;
@@ -245,7 +257,9 @@ function frame() {
 
   const tp = clamp((ps.get(themes) - .06) / .88) * (looks.length - 1);
   looks.forEach((img, i) => {
-    const w = i === 0 ? 1 : clamp(tp - (i - 1));
+    const w = i === 0 ? 1 : ready(img) ? clamp(tp - (i - 1)) : 0;
+    if (img.wipe === w) return;
+    img.wipe = w;
     img.style.clipPath = `inset(0 ${((1 - w) * 100).toFixed(2)}% 0 0)`;
   });
   const cur = Math.min(looks.length - 1, Math.round(tp));
@@ -260,16 +274,16 @@ function frame() {
   }
 
   const f = Math.min(frames.length - 1, Math.floor(ps.get(replay) * frames.length));
+  flip(frames, f);
   if (f !== lastFrame) {
     lastFrame = f;
-    frames.forEach((img, i) => img.classList.toggle("on", i === f));
     stepText.textContent = `Step ${f + 1} of ${frames.length}`;
   }
 
   const t = Math.min(turns.length - 1, Math.floor(clamp((ps.get(debate) - .04) / .9) * turns.length));
+  flip(turns, t);
   if (t !== lastTurn) {
     lastTurn = t;
-    turns.forEach((img, i) => img.classList.toggle("on", i === t));
     debate.dataset.up = turns[t].dataset.side;
   }
 }
@@ -281,7 +295,14 @@ const ask = () => {
   requestAnimationFrame(() => { frame(); ticking = false; });
 };
 addEventListener("scroll", ask, { passive: true });
-addEventListener("resize", () => { fit(); size(); stage(); ask(); });
+let wide = innerWidth;
+addEventListener("resize", () => {
+  if (innerWidth !== wide) fit();
+  wide = innerWidth;
+  size();
+  stage();
+  ask();
+});
 addEventListener("load", () => { fit(); size(); stage(); ask(); });
 fit();
 size();
@@ -299,8 +320,21 @@ document.querySelectorAll("img").forEach((img) => {
     if (tries >= 5) return;
     tries++;
     const url = img.getAttribute("src").split("?")[0];
-    setTimeout(() => { img.src = url + "?r=" + tries; }, 400 * tries * tries);
+    setTimeout(() => {
+      img.removeAttribute("srcset");
+      img.src = url + "?r=" + tries;
+    }, 400 * tries * tries);
   };
+  img.addEventListener("load", ask);
   img.addEventListener("error", again);
   if (img.complete && !img.naturalWidth) again();
 });
+
+const near = new IntersectionObserver((list) => {
+  for (const e of list) {
+    if (!e.isIntersecting) continue;
+    near.unobserve(e.target);
+    e.target.querySelectorAll("img").forEach((img) => (img.loading = "eager"));
+  }
+}, { rootMargin: "150% 0px" });
+document.querySelectorAll(".kpal, .themes, .replay, .debate").forEach((el) => near.observe(el));
