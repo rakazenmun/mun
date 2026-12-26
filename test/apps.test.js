@@ -269,6 +269,7 @@ for (const app of ["claudecode", "codex"]) {
 
   test(`${app}: a key instead of a plan counts dollars`, async () => {
     fake.set(f, [[{ text: "Paid." }]], app === "codex" ? { account: { account: { type: "apiKey" } } } : { auth: { loggedIn: true, authMethod: "api_key" } });
+    shut();
     await api("POST", "/api/clis");
     const p = await api("POST", "/api/agents", { keyId: app, name: `Paid-${app}`, model: "default" });
     await say(p.name, "hi");
@@ -276,6 +277,7 @@ for (const app of ["claudecode", "codex"]) {
     assert.ok(a.spend.total.cost > 0);
     assert.equal(a.spend.total.priced, true);
     fake.set(f);
+    shut();
     await api("POST", "/api/clis");
   });
 }

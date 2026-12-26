@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import spawn from "cross-spawn";
 import { clouds } from "./clouds.js";
 
 // the real claude and codex, signed in to nothing, talking to fake endpoints on this machine
@@ -30,6 +31,7 @@ fs.writeFileSync(path.join(base, "claude", "settings.json"), hook("user-hook"));
 fs.writeFileSync(path.join(base, "codex", "config.toml"), `model_provider = "fake"\nmodel = "gpt-6.2-sol"\nnotify = ${JSON.stringify(touch("notify"))}\n[model_providers.fake]\nname = "fake"\nbase_url = "${cloud.url}/v1"\nwire_api = "responses"\n[mcp_servers.other]\ncommand = ${JSON.stringify(process.execPath)}\nargs = ${JSON.stringify(touch("codex-mcp").slice(1))}\n`);
 
 const { start } = await import("../../src/server.js");
+const { find } = await import("../../src/clis.js");
 const { closeAll } = await import("../../src/providers/apps/session.js");
 const { shut } = await import("../../src/providers/apps/codex.js");
 const server = await start({ port: 0 });
@@ -212,6 +214,9 @@ for (const [app, dir] of [["claudecode", "claude two"], ["codex", "codex two"]])
   const now = (await api("GET", "/api/state")).clis;
   assert.deepEqual([now[app].status, now[id].status], ["ready", "signedout"]);
   assert.match(now[id].run, app === "codex" ? /CODEX_HOME=.*codex login/ : /CLAUDE_CONFIG_DIR=.*claude auth login/);
+  if (app === "claudecode") return;
+  spawn.sync(find("codex"), ["login", "--with-api-key"], { env: { ...process.env, CODEX_HOME: path.join(base, dir) }, input: "sk-fake-000000000000000000\n" });
+  assert.equal((await api("POST", "/api/clis")).clis[id].status, "ready", "a sign-in made while mun is open counts right away");
 });
 
 test("nothing the person or the folder set up ran on its own", () => {

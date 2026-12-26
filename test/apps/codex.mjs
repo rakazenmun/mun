@@ -23,6 +23,7 @@ const next = () => {
   fs.writeFileSync(`${dir}/codex.json`, JSON.stringify(p));
   return step;
 };
+const { account } = plan();
 const threads = new Map();
 const waiting = new Map();
 let n = 0;
@@ -72,7 +73,7 @@ async function turn(t, id, params) {
 
 const does = {
   initialize: () => ({ userAgent: `mun/${plan().version || "0.180.0"} (Linux) unknown (mun; 1)` }),
-  "account/read": () => ({ account: { type: "chatgpt", email: "a@b.c" }, requiresOpenaiAuth: true, ...plan().account }),
+  "account/read": () => ({ account: { type: "chatgpt", email: "a@b.c" }, requiresOpenaiAuth: true, ...account }),
   "account/rateLimits/read": (p) => {
     log({ limits: p });
     if (!plan().limits) throw new Error("codex account authentication required to read rate limits");

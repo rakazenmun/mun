@@ -120,6 +120,7 @@ function mistake({ id, resets }, e = {}) {
   const kind = typeof e.codexErrorInfo === "string" ? e.codexErrorInfo : Object.keys(e.codexErrorInfo || {})[0];
   if (kind === "unauthorized") {
     clis.mark(id, { status: "signedout" });
+    shut(id);
     return clis.trouble(id, "signedout");
   }
   if (kind === "usageLimitExceeded" && resets > Date.now()) return Object.assign(clis.trouble(id, "limit"), { until: resets });
@@ -224,9 +225,10 @@ function begin(l, { model, system, tools }) {
   });
 }
 
+const busy = (l) => l.open.size || [...threads.values()].some((s) => s.link === l);
+
 function quiet(l) {
-  const busy = () => l.open.size || [...threads.values()].some((s) => s.link === l);
-  setTimeout(() => links.get(l.id) === l && !busy() && shut(l.id), 60000).unref();
+  setTimeout(() => links.get(l.id) === l && !busy(l) && shut(l.id), 60000).unref();
 }
 
 export function shut(id) {
@@ -270,7 +272,9 @@ async function models(id) {
 
 const NEEDS = [0, 179];
 
+// codex only reads the sign-in when it starts
 clis.checker(ID, async (id) => {
+  if (links.has(id) && !busy(links.get(id))) shut(id);
   const l = await connect(id);
   const { userAgent } = await l.ready;
   const version = /\/(\d+\.\d+\.\d+)/.exec(userAgent)?.[1] || "";

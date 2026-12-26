@@ -182,3 +182,15 @@ test("what a job takes is learned for each account, since plans differ in size",
   assert.deepEqual(jobs.usual(one, "default", false), { five: 10 });
   assert.deepEqual(jobs.usual({ ...one, id: "other" }, "default", false), { five: 40 });
 });
+
+test("a codex sign-in that runs out is read again after you sign in, with an idle agent open", async () => {
+  const a = await api("POST", "/api/agents", { keyId: "codex", name: "Idle", model: "default" });
+  fake.set("codex", [{ error: { message: "Signed out.", codexErrorInfo: "unauthorized" } }], { account: { account: null } });
+  await api("POST", "/api/chat", { to: "Idle", text: "hi" });
+  await until(async () => (await open(a.id)).agent.status === "error");
+  assert.equal((await state()).clis.codex.status, "signedout");
+  fake.set("codex", [[{ text: "Back in." }]]);
+  assert.equal((await api("POST", "/api/clis")).clis.codex.status, "ready");
+  await api("POST", "/api/chat", { to: "Idle", text: "again" });
+  await until(async () => (await said("Idle")) === "Back in.");
+});
