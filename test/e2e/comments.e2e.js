@@ -238,6 +238,7 @@ test("a race copy takes comments and goes back to work on them", async () => {
   await page.reload();
   await go("#/race");
   const form = page.locator('form[data-form="race"]');
+  await form.waitFor();
   for (const box of await form.locator('[name="ids"]').all()) await box.setChecked(!/Ada/.test(await box.locator("..").innerText()));
   await form.locator('[name="job"]').fill("Fix the dates");
   await form.locator('[name="spot"]').selectOption("");

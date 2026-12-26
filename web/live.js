@@ -17,7 +17,7 @@ import { paintSetup } from "./sheets/ready.js";
 import { showSpend } from "./sheets/spend.js";
 import { oldNews } from "./pages/old.js";
 import { offersHere, paintCmp, paintBusy, cmpHtml, chatHtml, showChat } from "./pages/chat.js";
-import { paintGoal, feedLive, refreshFiles, notesHtml, loadLive } from "./pages/agent.js";
+import { paintGoal, paintNow, feedLive, refreshFiles, notesHtml, loadLive } from "./pages/agent.js";
 import { logHtml } from "./pages/log.js";
 import { debateLive, debateNow, paintDebate } from "./pages/debate.js";
 import { laneWords, testWords, paintRace, lanePill, laneNums, laneSpend, raceLive } from "./pages/race.js";
@@ -132,7 +132,15 @@ export function onEvent(p) {
     }
     paintCmp();
     paintBusy();
+    paintNow();
     return rerender();
+  }
+  if (p.op === "now") {
+    const a = agentById(p.agentId);
+    if (!a) return;
+    Object.assign(a, { now: p.now, fail: p.fail });
+    paintBusy();
+    return paintNow();
   }
   if (p.op === "usage") {
     const k = app.keys.find((x) => x.id === p.keyId);

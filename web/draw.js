@@ -29,7 +29,7 @@ function endTop() {
   const feed = $("#feed", main);
   const panel = $(".split > .panel", main);
   let end = main.scrollHeight;
-  if (feed && panel && panel.offsetTop >= feed.offsetTop + feed.offsetHeight) end = feed.getBoundingClientRect().bottom - main.getBoundingClientRect().top + main.scrollTop + $(".composer", main).offsetHeight + 16;
+  if (feed && panel && panel.offsetTop >= feed.offsetTop + feed.parentElement.offsetHeight) end = feed.parentElement.getBoundingClientRect().bottom - main.getBoundingClientRect().top + main.scrollTop + $(".composer", main).offsetHeight + 16;
   return Math.max(0, Math.min(end, main.scrollHeight) - main.clientHeight);
 }
 

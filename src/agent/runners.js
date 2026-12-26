@@ -69,7 +69,7 @@ function saveRest(r) {
 // news
 export function summary(r) {
   const key = store.getKey(r.data.keyId);
-  return { ...r.data, ...(r.data.more?.length && { repos: roots(r.data) }), lead: lead(pid(r)) === r, paused: !!r.paused, provider: key?.provider, keyLabel: key?.label, free: !!key?.free, status: r.status, line: !!r.line, held: box.holding(r.data.id), last: r.last, queued: r.inbox.length, until: r.until || 0, spent: r.spend.total };
+  return { ...r.data, ...(r.data.more?.length && { repos: roots(r.data) }), lead: lead(pid(r)) === r, paused: !!r.paused, provider: key?.provider, keyLabel: key?.label, free: !!key?.free, status: r.status, line: !!r.line, held: box.holding(r.data.id), last: r.last, since: r.since || 0, now: r.now || null, fail: r.fail || null, queued: r.inbox.length, until: r.until || 0, spent: r.spend.total };
 }
 
 export function sendAll() {
@@ -81,6 +81,9 @@ export function all() {
 }
 
 export function setStatus(r, status) {
+  if (r.status !== status) r.since = Date.now();
+  // the time you took to answer isn't time the command took
+  if (r.now && r.status === "waiting" && status === "working") r.now = { ...r.now, at: Date.now() };
   r.status = status;
   if (gone(r)) return;
   saveRest(r);
@@ -88,6 +91,10 @@ export function setStatus(r, status) {
 }
 
 export const goOn = (r) => setStatus(r, r.paused ? "paused" : "working");
+export function setNow(r, kind, more) {
+  r.now = kind ? { kind, at: Date.now(), ...more } : null;
+  if (!gone(r)) send({ op: "now", agentId: r.data.id, now: r.now, fail: r.fail || null });
+}
 
 export function addEvent(r, ev, open = false) {
   ev.n = ++r.seq;

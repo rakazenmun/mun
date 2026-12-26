@@ -5,7 +5,7 @@ import { cost, price, free, known } from "../prices.js";
 import * as jobs from "../jobs.js";
 import * as left from "../left.js";
 import { safe, keep } from "./disk.js";
-import { payer, pid, members, addEvent, log, setStatus, spenders, due, wake } from "./runners.js";
+import { payer, pid, members, addEvent, log, setStatus, setNow, spenders, due, wake } from "./runners.js";
 
 export const blank = () => ({ input: 0, cached: 0, written: 0, output: 0, cost: 0, priced: true, saved: 0, cheap: 0 });
 
@@ -136,6 +136,7 @@ export async function turn(r, key, models, sent, wait = () => {}) {
     await wait();
     if (over(p) || r.abort?.signal.aborted) return null;
     if (!tight(p, call.cost)) break;
+    if (r.running) setNow(r, "budget");
     await new Promise((done) => waiters.push(done));
   }
   p.flying.add(call);

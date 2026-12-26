@@ -4,6 +4,7 @@ import { draft, lost, reload } from "./key.js";
 import { $, span, since, esc } from "./text.js";
 import { main, render } from "./draw.js";
 import { look, putLook, giveLeft, settle } from "./kept.js";
+import { tick } from "./now.js";
 import { showRequest } from "./sheet.js";
 import { fit } from "./composer.js";
 import { loadPlugins } from "./plug.js";
@@ -153,7 +154,7 @@ setInterval(() => {
     const ms = el.dataset.until - Date.now();
     el.textContent = ms > 0 ? span(ms) : "now";
   }
-  for (const el of document.querySelectorAll("[data-since]")) el.textContent = span(Date.now() - el.dataset.since);
+  tick();
   for (const el of document.querySelectorAll("[data-at]")) {
     const text = since(Number(el.dataset.at));
     if (el.textContent !== text) el.textContent = text;

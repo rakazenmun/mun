@@ -307,6 +307,7 @@ export function ollama(secret, baseURL) {
       if (g.loaded && g.loaded !== model) await unload(g.loaded);
       ctx = await fits(model, ctx);
       g.loaded = model;
+      if (!(await loaded().catch(() => [{ name: model }])).some((m) => m.name === model || m.name === `${model}:latest`)) on?.("cold", true);
     } catch (err) {
       leave();
       throw err;

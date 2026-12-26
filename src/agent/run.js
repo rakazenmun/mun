@@ -18,7 +18,8 @@ import { madeUp } from "../output.js";
 import * as slips from "../slips.js";
 import * as aid from "../small.js";
 import { safe, keep, past } from "./disk.js";
-import { setStatus, goOn, addEvent, payer, saveHistory, isLocal, updateEvent, log, pid, members, due, gone, runners, saveInbox, onWake } from "./runners.js";
+import { setStatus, goOn, addEvent, payer, saveHistory, isLocal, updateEvent, log, pid, members, due, gone, runners, saveInbox, onWake, setNow } from "./runners.js";
+import { why as plainly } from "../../web/why.js";
 import { over, block, blank, sizes, helper, count, bill, turn } from "./spend.js";
 import { held, hold } from "./limits.js";
 import * as left from "../left.js";
@@ -88,6 +89,10 @@ async function wake(r) {
   if (r.spend.runs.length > 50) r.spend.runs.splice(0, r.spend.runs.length - 50);
   r.running = true;
   left.fresh(key);
+  r.fail = null;
+  const near = isLocal(r) && (!key.url || /\/\/(localhost|127\.|\[::1\])/.test(key.url));
+  const doing = (kind, more) => setNow(r, api.loops ? "app" : kind, api.loops ? { at: r.run.at } : more);
+  doing("start");
   r.long = isLocal(r) && roots(r.data).some((x) => hasLong(x.folder));
   safe(() => fs.writeFileSync(path.join(r.dir, "working"), ""));
   if (!r.again) r.room = false;
@@ -108,8 +113,11 @@ async function wake(r) {
   const on = (kind, text) => {
     if (kind === "line") {
       r.line = text;
+      if (r.now) doing(text ? "line" : "model", { model: r.now.model, near });
       return setStatus(r, r.status);
     }
+    if (kind === "cold") return doing("model", { model: r.now?.model, near, cold: true });
+    if (r.now?.kind === "model") doing("answer", { model: r.now.model });
     heard = (heard || 0) + (text?.length || 0);
     if (kind === "break" || (open && open.type !== kind)) {
       if (open) {
@@ -260,6 +268,7 @@ async function wake(r) {
           heard = null;
           const model = cheap ? r.data.cheap : r.data.model;
           const main = cheap && r.data.model;
+          doing("model", { model, near });
           try {
             const res = await api.step({ agent: r.data, model, system: systemPrompt(r), history: r.history, tools: toolsFor(r), signal, on, warm, force, think: cheap && r.data.think !== "off" ? "low" : r.data.think || "medium", cacheKey: cheap ? `${r.data.id}-cheap` : r.data.id });
             on("break");
@@ -310,6 +319,7 @@ async function wake(r) {
             addEvent(r, { type: "note", text: `${what} mun tries again every minute until it's back.` });
             log(r, { kind: "note", text: `${what} mun tries again every minute.` });
           }
+          doing("nap", { until: Date.now() + (secs ? secs * 1000 : OFFLINE) });
           await nap(r, secs ? secs * 1000 : OFFLINE, signal);
           if (due(r)) {
             await take(r, api, signal);
@@ -462,10 +472,12 @@ async function wake(r) {
           }
           const tool = addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || "", status: "running" });
           ctx.tool = tool;
+          doing("tool", { name: call.name, label: String(tool.label).slice(0, 200) });
           try {
             if (rule) await first(r, call, rule, ctx);
             const out = call.name.startsWith("mcp_") ? await mcpTool(r, call, ctx) : plugins.has(call.name) ? await plugins.call(r.data, call, ctx) : call.name === "make_agent" ? await helperTool(r, call.input, ctx) : call.name === "show_plan" ? await planTool(r, call.input, tool) : call.name.endsWith("_tasks") || call.name.endsWith("_task") ? taskTool(r, call.name, call.input) : call.name === "use_skill" ? await skillTool(r, call.input, signal, api.loops) : ["remember", "forget"].includes(call.name) ? memoryTool(r, call.name, call.input) : await runTool(r.data, call.name, call.input, ctx);
             r.worked = true;
+            r.fail = null;
             if (!quietly.has(call.name)) since = true;
             const no = tool.status === "denied";
             Object.assign(tool, { status: no ? "denied" : "done", label: out.label ?? tool.label, note: out.note || "", ...(out.change && { change: out.change }), output: no ? because(clean(out.output), tool.why) : clean(env.hide(out.output)) });
@@ -485,6 +497,7 @@ async function wake(r) {
             results.push({ id: call.id, name: call.name, output: no ? denied(text, tool.why) : text, isError: true });
             if (help && no) aid.saw(help, call, {}, no);
             if (help) help.turn.tripped = true;
+            if (!no && !signal.aborted) r.fail = { name: call.name, label: String(tool.label).slice(0, 200), why: plainly(call.name, text) };
           }
           updateEvent(r, tool);
           log(r, { kind: "tool", tool: call.name, target: tool.label, status: tool.status, output: tool.output || "" });
@@ -575,6 +588,8 @@ async function wake(r) {
   } finally {
     r.running = false;
     r.abort = null;
+    r.fail = null;
+    setNow(r, null);
     if (gone(r)) return wipe(r);
     fs.rmSync(path.join(r.dir, "working"), { force: true });
     r.run.end = Date.now();

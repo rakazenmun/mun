@@ -13,6 +13,7 @@ import { loadGit, checkPr } from "../sheets/pr.js";
 import { showSpend } from "../sheets/spend.js";
 import { paintBusy } from "./chat.js";
 import { paintPlans } from "../plans.js";
+import { nowLine, put, slow, slowLine } from "../now.js";
 
 const ideas = ["Make a page called todo.html with a todo list I can use", "Find the 5 biggest files in my Downloads folder", "Read news.ycombinator.com and tell me the top 5 stories"];
 
@@ -23,7 +24,7 @@ export function livePage(id) {
     <div class="head sticky"><div><h1><span data-agent="${a.id}" title="Double-click to edit">${esc(a.name)}</span> <span id="live-pill">${pill(doing(a), a.until)}</span>${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</h1><div class="sub mono">${esc(a.model)} · ${esc(app.clis[a.keyId] ? a.keyLabel : names[a.provider] || "")}</div></div>
     <div class="tools"><span class="ctl" data-ctl="${a.id}">${controls(a)}</span><a class="btn" href="#/agent/${a.id}/log">Log</a><a class="btn" href="#/agent/${a.id}/replay">Replay</a><button class="btn" data-act="actions" aria-haspopup="menu">Actions <span class="caret" aria-hidden="true">▾</span></button></div></div>
     <div class="split ${a.screen && app.settings.boxes ? "has-screen" : ""}">
-      <div class="feed" id="feed"><div class="ev-note">Loading…</div></div>
+      <div class="col-feed"><div class="feed" id="feed"><div class="ev-note">Loading…</div></div><div class="busy" id="now" hidden></div></div>
       <div class="panel">
         ${a.screen && app.settings.boxes ? `<div class="box"><h3 aria-level="2">Screen<span class="screen-tools"><button class="btn small" data-act="full">Fullscreen</button><span class="screen-ctl">${screenCtl(a)}</span></span></h3><div class="screen ${a.held ? "held" : ""} ${shown(a) ? "on" : ""}" tabindex="0" role="group" ${aria(`${a.name}'s screen`)} data-id="${a.id}"><img alt="" src="/api/agents/${a.id}/screen?files=${app.pass}"><div class="screen-state">${screenState(a)}</div><span class="screen-live">Live</span><div class="screen-bar"><span class="screen-ctl">${screenCtl(a)}</span><button class="btn small" data-act="unfull">Exit Fullscreen</button></div></div><div class="muted" id="screen-note">${screenNote(a)}</div></div>` : ""}
         <div class="box" id="goal" ${goalPart(a.id) ? "" : "hidden"}>${goalPart(a.id)}</div>
@@ -64,9 +65,19 @@ export async function loadLive(id) {
   app.git = {};
   loadGit(id).then(() => checkPr(id));
   late.forEach(feedLive);
+  paintNow();
   if (app.place?.view === app.view) for (const n of app.place.open) $(`#feed > details[data-n="${n}"]`, main)?.setAttribute("open", "");
   else scrollEnd(true);
   loadChanges(id);
+}
+
+export function paintNow() {
+  const box = document.getElementById("now");
+  const a = agentById(app.live?.id);
+  if (!box || !a) return;
+  const line = nowLine(a);
+  const stick = atEnd();
+  if (put(box, line ? `<span class="dot ${doing(a)}"></span><span>${line}${slow(a) ? `<br><span class="hint">${slowLine}</span>` : ""}</span>` : "")) scrollEnd(stick);
 }
 
 // boxes
@@ -128,6 +139,7 @@ export function paintGoal(g) {
     $(`[data-ctl="${a.id}"]`, main).innerHTML = controls(a);
   }
   paintBusy();
+  paintNow();
   rerender();
 }
 

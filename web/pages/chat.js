@@ -6,6 +6,7 @@ import { atEnd, scrollEnd, main, render, toast } from "../draw.js";
 import { clip } from "../composer.js";
 import { offerHtml } from "./rules.js";
 import { point } from "./old.js";
+import { failLine, nowLine, put, slow, slowLine } from "../now.js";
 
 export function showChat() {
   const q = app.find;
@@ -31,12 +32,17 @@ export const offersHere = () => (app.find ? [] : app.offers.filter((o) => here("
 
 function busyHtml() {
   const list = here("agents").filter((a) => !a.race);
-  const names = (on) => list.filter((a) => doing(a) === on || (on === "working" && ["testing", "checking"].includes(doing(a)))).map((a) => `<a href="#/agent/${a.id}">${esc(a.name)}</a>`);
+  const at = (on) => list.filter((a) => doing(a) === on || (on === "working" && ["testing", "checking"].includes(doing(a))));
+  const names = (on) => at(on).map((a) => `<a href="#/agent/${a.id}">${esc(a.name)}</a>`);
   const and = (all) => (all.length > 2 ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all.join(" and "));
   const is = (all) => `${and(all)} ${all.length === 1 ? "is" : "are"}`;
   const [work, wait] = [names("working"), names("waiting")];
   if (wait.length) return `<span class="dot waiting"></span><span>${is(wait)} waiting for your OK.</span>`;
-  if (work.length) return `<span class="dot working"></span><span>${is(work)} working. Click ${work.length === 1 ? "the name" : "a name"} to watch.</span>`;
+  if (work.length) {
+    const on = at("working");
+    const rows = on.flatMap((a) => [nowLine(a), on.length === 1 && slow(a) && slowLine, failLine(a)].filter(Boolean).map((x) => `<br><span class="hint">${on.length > 1 ? `<b>${esc(a.name)}</b> ` : ""}${x}</span>`));
+    return `<span class="dot working"></span><span>${is(work)} working. Click ${work.length === 1 ? "the name" : "a name"} to watch.${rows.join("")}${on.length > 1 && on.some(slow) ? `<br><span class="hint">${slowLine}</span>` : ""}</span>`;
+  }
   if (app.routing.size) return `<span class="dot working"></span><span>Picking who answers…</span>`;
   return "";
 }
@@ -44,12 +50,8 @@ function busyHtml() {
 export function paintBusy() {
   const box = document.getElementById("busy");
   if (!box) return;
-  const html = busyHtml();
-  if (box.innerHTML === html) return;
   const stick = atEnd();
-  box.innerHTML = html;
-  box.hidden = !html;
-  scrollEnd(stick);
+  if (put(box, busyHtml())) scrollEnd(stick);
 }
 
 function chatRows(list) {

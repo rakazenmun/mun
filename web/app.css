@@ -276,11 +276,11 @@ main { overflow-y: auto; height: 100vh; }
 .ev-msg:hover .edit, .ev-msg .edit:focus-visible { opacity: 1; }
 .bubble { background: var(--bubble); border-radius: calc(16px * var(--round)); padding: calc(10px * var(--space)) calc(14px * var(--space)); line-height: 1.5; overflow-wrap: anywhere; }
 .out .bubble, .mine .bubble { background: var(--bubble-me); color: var(--bubble-me-ink); }
+.ev-note .go { display: none; }
+#feed > .ev-note:last-child .go { display: inline; }
 .ev-tool .tell { margin: 0; padding: 10px 12px; border-top: var(--border-w) solid var(--line); font-size: calc(13px * var(--text)); line-height: 1.45; }
 .ev-tool .tell + pre { border-top: 0; padding-top: 0; }
 .ev-tool > .diff { margin: 0 12px 12px; }
-.ev-note .go { display: none; }
-#feed > .ev-note:last-child .go { display: inline; }
 .ev-note { text-align: center; color: var(--ink2); font-size: calc(12.5px * var(--text)); }
 .ev-goal { background: var(--card); border: var(--border-w) solid var(--line); border-left: 3px solid var(--red); border-radius: calc(10px * var(--round)); padding: 10px 14px; overflow-wrap: anywhere; line-height: 1.45; }
 .ev-goal.pass { border-left-color: var(--green); }
@@ -392,8 +392,12 @@ main { overflow-y: auto; height: 100vh; }
 
 .room { display: flex; flex-direction: column; gap: 12px; padding-bottom: 110px; }
 .room .older { align-self: center; }
-.room:has(+ .busy:not([hidden])) { padding-bottom: 0; }
+:is(.room, .feed):has(+ .busy:not([hidden])) { padding-bottom: 0; }
 .busy:not([hidden]) { display: flex; align-items: center; gap: 10px; padding: 14px 4px 110px; font-size: calc(13px * var(--text)); color: var(--ink2); }
+.busy .dot { align-self: flex-start; margin-top: 6px; }
+.busy .time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.busy .mono { overflow-wrap: anywhere; }
+.busy b { font-weight: 500; color: var(--ink); }
 .busy a { color: var(--ink); font-weight: 500; }
 .msg { align-self: flex-start; max-width: min(80%, 680px); }
 .msg.mine { align-self: flex-end; }
