@@ -8,7 +8,7 @@ const x = (i, name) => `<button type="button" class="x" data-act="unpaste" data-
 
 export function tray() {
   return app.tray.map((t, i) => {
-    if (t.kind === "paste") return `<span class="paste"><button type="button" class="link" data-act="peek" data-i="${i}">Pasted text · ${t.text.split("\n").length} lines</button>${x(i, "pasted text")}</span>`;
+    if (t.kind === "paste") return `<span class="paste"><button type="button" class="link" data-act="peek" data-i="${i}">${t.name || "Pasted text"} · ${t.lines || t.text.split("\n").length} lines</button>${x(i, t.name ? "terminal text" : "pasted text")}</span>`;
     if (!t.id) return `<span class="paste muted">Adding ${esc(t.name)}…</span>`;
     if (t.image) return `<span class="thumb"><img src="${src(t.id)}" alt="${esc(t.name)}">${x(i, t.name)}</span>`;
     return `<span class="paste"><span>${esc(t.name)} <span class="muted">${bytes(t.size)}</span></span>${x(i, t.name)}</span>`;

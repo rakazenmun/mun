@@ -7,15 +7,18 @@ import { broken } from "./broken.js";
 import { closePages, windowFor } from "./page.js";
 import { settle, trouble } from "../src/files.js";
 import { call, claim } from "../src/term/door.js";
+import { register, serve } from "./shell.js";
 
 const icon = nativeImage.createFromPath(fileURLToPath(new URL("icon.png", import.meta.url)));
 let url;
 let key;
 let win;
 let door;
+let shells = false;
 let full = Promise.resolve();
 
 if (!app.requestSingleInstanceLock()) app.exit();
+register();
 
 const path = fixPath();
 
@@ -35,7 +38,7 @@ function open(hash = "") {
     icon,
     show: false,
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#1c1c1e" : "#ffffff",
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: fileURLToPath(new URL("preload.cjs", import.meta.url)), additionalArguments: door ? ["--mun-far"] : [] },
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: fileURLToPath(new URL("preload.cjs", import.meta.url)), additionalArguments: [...(door ? ["--mun-far"] : []), ...(shells ? ["--mun-shell"] : [])] },
   });
   win.once("ready-to-show", () => win.show());
   watchCrash(win);
@@ -158,6 +161,8 @@ app.whenReady().then(async () => {
   if (other?.version && other.port && !other.term && !other.app && !other.away) {
     door = other;
     url = `http://127.0.0.1:${door.port}/`;
+    shells = !!door.shell;
+    if (shells) serve(url, () => holder()?.shell);
     key = `#in=${(await call(door, "POST", "/api/devices/code", { name: "the mun app" })).code}`;
     open();
     return updates(() => win, mayQuit);
@@ -176,6 +181,8 @@ app.whenReady().then(async () => {
     const server = await start({ port: 0 });
     url = `http://127.0.0.1:${server.address().port}/`;
     key = `?k=${server.token}`;
+    serve(url, (await import("../src/shell/keys.js")).forApp);
+    shells = true;
     open();
     awake();
     alerts({ focused: () => !!win?.isFocused(), up: () => !!win, open: show });

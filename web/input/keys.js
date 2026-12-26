@@ -9,6 +9,7 @@ import { prSheet } from "../sheets/pr.js";
 import { fit } from "../composer.js";
 import { openPalette } from "./palette.js";
 import { near as local } from "./menu.js";
+import { canTerm, pressTerm } from "../terminal.js";
 
 const mac = /^Mac/.test(navigator.platform);
 const say = (keys) => keys.map((k) => (mac ? { Mod: "⌘", Shift: "⇧" }[k] || k : { Mod: "Ctrl" }[k] || k)).join(mac ? "" : "+");
@@ -32,7 +33,8 @@ const all = [
   { id: "write", keys: ["Mod", "L"], text: "Go to the message box", run: () => box()?.focus(), when: () => box() },
   { id: "changes", keys: ["Mod", "Shift", "D"], text: "See changes, and back", run: () => changes(agentHere()), when: agentHere },
   { id: "merge", keys: ["Mod", "Shift", "M"], text: "Merge", run: () => mergeSheet(agentHere().id, branches(agentHere())[0].name), when: () => branches(agentHere()).length },
-  { id: "term", keys: ["Ctrl", "`"], text: "Open its folder in a terminal", run: () => terminal(agentHere()), when: () => local() && agentHere() },
+  { id: "shell", keys: ["Ctrl", "`"], text: "Terminal", run: () => pressTerm(agentHere().id), when: () => canTerm() && agentHere() },
+  { id: "term", keys: ["Ctrl", "Shift", "`"], text: "Open its folder in your own terminal app", run: () => terminal(agentHere()), when: () => local() && agentHere() },
   { keys: ["Mod", "K"], text: "Search chats, agents and actions" },
   { keys: ["Mod", "J"], text: "Next agent waiting on you" },
   { id: "all", keys: ["Mod", "Shift", "P"], text: "All actions", run: () => openPalette() },
@@ -43,7 +45,7 @@ const all = [
   { keys: ["Mod", "⌫"], text: "Deny, on an ask" },
   { id: "keys", keys: ["Mod", "/"], text: "This list", run: () => keysSheet() },
 ];
-const shown = (k) => (k.id === "term" ? k.keys.join("+") : k.plain ? k.keys.join(" ") : `${say(k.keys)}${k.to ? ` to ${k.to}` : ""}`);
+const shown = (k) => (["shell", "term"].includes(k.id) ? k.keys.join("+") : k.plain ? k.keys.join(" ") : `${say(k.keys)}${k.to ? ` to ${k.to}` : ""}`);
 export const hint = (id) => shown(all.find((k) => k.id === id));
 
 export function keysSheet() {
@@ -51,7 +53,7 @@ export function keysSheet() {
 }
 
 function shortcut(ev) {
-  const term = ev.ctrlKey && ev.code === "Backquote" && !ev.metaKey && !ev.shiftKey;
+  const term = ev.ctrlKey && ev.code === "Backquote" && !ev.metaKey && (ev.shiftKey ? "term" : "shell");
   if ((!term && !(mac ? ev.metaKey && !ev.ctrlKey : ev.ctrlKey && !ev.metaKey)) || ev.altKey) return false;
   if (!sheet.hidden || asking() === "sure") return false;
   if (!ev.shiftKey && /^Digit[1-9]$/.test(ev.code)) {
@@ -61,7 +63,7 @@ function shortcut(ev) {
     location.hash = `#/agent/${a.id}`;
     return true;
   }
-  const k = term ? all.find((x) => x.id === "term") : all.find((x) => x.run && x.id !== "term" && x.keys.at(-1).toLowerCase() === ev.key.toLowerCase() && x.keys.includes("Shift") === ev.shiftKey);
+  const k = term ? all.find((x) => x.id === term) : all.find((x) => x.run && !["shell", "term"].includes(x.id) && x.keys.at(-1).toLowerCase() === ev.key.toLowerCase() && x.keys.includes("Shift") === ev.shiftKey);
   if (!k || (k.when && !k.when())) return false;
   if (ev.repeat) return true;
   if (asking()) closeAsk();
@@ -119,7 +121,8 @@ export function actions() {
       out.push({ label: `Merge ${a.name}'s Branch${at}`, hint: r.name ? "Action" : hint("merge"), run: () => mergeSheet(a.id, r.name) });
       out.push({ label: `Open a Pull Request${at}`, hint: "Action", run: () => prSheet(a.id, r.name) });
     }
-    if (local()) out.push({ label: `Open ${a.name}'s Folder in a Terminal`, hint: hint("term"), more: "shell console", run: () => terminal(a) });
+    if (canTerm()) out.push({ label: `${a.name}'s Terminal`, hint: hint("shell"), more: "shell console run", run: () => pressTerm(a.id) });
+    if (local()) out.push({ label: `Open ${a.name}'s Folder in Your Terminal App`, hint: hint("term"), more: "shell console", run: () => terminal(a) });
     if (["working", "waiting"].includes(a.status)) out.push({ label: `Stop ${a.name}`, hint: "Esc Esc", run: () => api("POST", `/api/agents/${a.id}/stop`) });
   }
   return out;

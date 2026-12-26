@@ -1,0 +1,39 @@
+[hidden] { display: none !important; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; background: var(--card); color: var(--ink); font: calc(12.5px * var(--text, 1))/1.4 var(--font); overflow: hidden; }
+button { font: inherit; color: inherit; }
+.bar { flex: none; display: flex; align-items: center; gap: 4px; padding: 7px 8px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.tabs { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.tab { flex: none; display: flex; align-items: center; height: 28px; border-radius: 7px; color: var(--ink2); }
+.tab button { border: 0; background: none; height: 100%; padding: 0 2px 0 10px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; border-radius: 7px; }
+.tab button.x { padding: 0 8px 0 5px; color: var(--ink2); }
+.tab.on { background: var(--fill); color: var(--ink); font-weight: 500; }
+.space { flex: 1; }
+.b { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; padding: 0 9px; border: 0; border-radius: 7px; background: none; color: var(--ink2); font-weight: 500; white-space: nowrap; cursor: pointer; }
+.b:has(svg) { padding: 0 5px; }
+.b:hover { background: var(--fill); color: var(--ink); }
+.b.on, .b.add { background: var(--blue); color: var(--on-blue); }
+#copy { background: var(--fill); color: var(--ink); }
+svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.place { flex: none; padding: 5px 14px; border-bottom: 1px solid var(--line); color: var(--ink2); }
+.place.own { background: color-mix(in srgb, var(--orange) 10%, var(--card)); color: var(--ink); }
+.term { flex: 1; min-height: 0; padding: 8px 4px 6px 12px; }
+.term .xterm { height: 100%; }
+.xterm-helper-textarea:focus-visible { outline: none; }
+.note { flex: none; padding: 10px 14px 12px; border-top: 1px solid var(--line); background: var(--panel); }
+.note p { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+.note pre { margin: 8px 0 0; padding: 8px 10px; max-height: 130px; overflow: auto; border-radius: 7px; background: var(--card); font: calc(12px * var(--text, 1))/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+.acts .b { background: var(--fill); color: var(--ink); padding: 0 12px; }
+.acts .b.on { background: var(--blue); color: var(--on-blue); }
+.odd { padding: 0 3px; margin: 0 1px; border-radius: 4px; background: color-mix(in srgb, var(--orange) 30%, transparent); color: var(--ink); }
+.empty { flex: none; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--line); background: var(--panel); }
+.empty p { flex: 1; margin: 0; overflow-wrap: anywhere; }
+.empty.whole { flex: 1; flex-direction: column; justify-content: center; border: 0; text-align: center; background: none; }
+.empty.whole p { flex: none; max-width: 380px; }
+.empty .b.on { padding: 0 12px; }
+.menu { position: fixed; z-index: 5; top: 40px; min-width: 130px; padding: 5px; border-radius: 10px; background: var(--card); box-shadow: 0 0 0 1px var(--line), 0 12px 40px rgba(0, 0, 0, 0.22); }
+.menu button { display: block; width: 100%; padding: 6px 10px; border: 0; border-radius: 6px; background: none; text-align: left; cursor: pointer; }
+.menu button:hover, .menu button:focus-visible { background: var(--fill); }

@@ -106,9 +106,11 @@ input.num { width: 84px; min-height: 40px; margin: 0; }
 .route .top { flex-wrap: wrap; gap: 2px 12px; }
 
 .split, .split.has-screen { grid-template-columns: minmax(0, 1fr); gap: 0; }
-.split.has-page { grid-template-columns: minmax(0, 1fr); }
+.split.has-page, .split.has-term { grid-template-columns: minmax(0, 1fr); }
 mun-page { position: fixed; inset: calc(var(--top, 0px) + var(--saves, 0px)) 0 var(--low, 0px); z-index: 9; height: auto; border: 0; border-radius: 0; }
 .page:has(.split.has-page) > .composer, .pv-size { display: none; }
+.split.has-term > mun-term, .split.has-term.has-page > mun-term { position: fixed; inset: calc(var(--top, 0px) + var(--saves, 0px)) 0 var(--low, 0px); z-index: 10; height: auto; margin: 0; border: 0; border-radius: 0; }
+.page:has(.split.has-term) > .composer { display: none; }
 .pv-btn { min-width: 40px; height: 40px; }
 .pv-go input { height: 40px; }
 .pv-tell { flex-wrap: wrap; }

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Terminal</title>
+<link rel="stylesheet" href="xterm.css">
+<link rel="stylesheet" href="frame.css">
+</head>
+<body>
+<div class="bar"><div class="tabs" id="tabs" role="group" aria-label="Terminals"></div><button type="button" class="b" id="new" title="New terminal" aria-label="New terminal"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg></button><span class="space"></span><button type="button" class="b add" id="add" hidden>Add to Message</button><button type="button" class="b" id="copy" hidden>Copy</button><button type="button" class="b" id="hide" title="Close terminal" aria-label="Close terminal"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg></button></div>
+<div class="place" id="place"></div>
+<div class="term" id="term" role="region" aria-label="Terminal"></div>
+<div class="note" id="note" role="alertdialog" aria-labelledby="note-text" hidden><p id="note-text"></p><pre id="note-more" hidden tabindex="0"></pre><div class="acts" id="acts"></div></div>
+<div class="empty" id="empty" hidden><p id="empty-text"></p><button type="button" class="b on" id="again"></button></div>
+<div class="menu" id="menu" role="menu" hidden></div>
+<script type="module" src="frame.js"></script>
+</body>
+</html>

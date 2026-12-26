@@ -41,6 +41,7 @@ import { sample } from "../sound.js";
 import { flipPage } from "../page.js";
 import { closeAway, showAll } from "../away.js";
 import { open } from "../notify.js";
+import { flipTerm } from "../terminal.js";
 
 const agentNow = () => app.live?.id || app.view.split("/")[1];
 
@@ -234,6 +235,7 @@ document.addEventListener("click", async (ev) => {
     else if (act === "sound") await sample();
     else if (act === "edit-file") await api("POST", `/api/agents/${app.live.id}/open`, { path: el.dataset.edit });
     else if (act === "page") flipPage(id);
+    else if (act === "shell") flipTerm(id);
     else if (act === "peek-file") await peekFile(app.live.id, el.dataset.path);
     else if (act === "idea") {
       const box = $(".composer textarea", main);

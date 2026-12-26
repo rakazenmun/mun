@@ -88,7 +88,7 @@ function uncover(el) {
 
 // keys
 export const typing = () => (typed = Date.now());
-export const inText = () => document.activeElement.matches("textarea, input") && (document.activeElement.value || Date.now() - typed < 2000);
+export const inText = () => document.activeElement.matches("mun-term iframe") || (document.activeElement.matches("textarea, input") && (document.activeElement.value || Date.now() - typed < 2000));
 
 export function tab(ev) {
   const all = [...sheet.querySelectorAll("button, input, select, textarea, a[href], summary, iframe, [tabindex='0']")].filter((el) => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length);
