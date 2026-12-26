@@ -305,6 +305,20 @@ test("undo puts back a file a command only made runnable", { skip: process.platf
   assert.equal(fs.statSync(path.join(cwd, "go.sh")).mode & 0o777, 0o644);
 });
 
+test("two jobs started at once in a folder don't share an agent", async () => {
+  const env = fresh();
+  const cwd = folder(top, "twice");
+  queue(say("first"));
+  await mun(["run", "start"], { cwd, env }).done;
+  mock.queue.by.Ada = [command("sleep 2"), say("one"), say("two")];
+  mock.queue.wait = 1000;
+  const both = await Promise.all(["left", "right"].map((t) => mun(["run", "--allow", "all", "-m", "claude-test", t], { cwd, env }).done));
+  mock.queue.wait = 0;
+  mock.queue.by.Ada = [];
+  assert.deepEqual(both.map((b) => b.code).sort(), [0, 1], both.map((b) => b.out + b.err).join("\n---\n"));
+  assert.match(both.find((b) => b.code).err, /Ada is still working on another job in this folder/);
+});
+
 test("undo names what a helper changed too", async () => {
   const env = fresh();
   const cwd = folder(top, "helped");

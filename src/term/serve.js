@@ -273,11 +273,12 @@ async function begin(job, b, from) {
   const old = b.link ? null : b.go ? lately(from) : mine(from).find((a) => alike(a.folder, from));
   if (b.go && !old) throw new Error("There's no earlier job in this folder to go on with.");
   if (old && active(old.project)) throw new Error(`${old.name} is still working on another job in this folder.`);
+  job.project = old?.project;
   if (old) for (const a of agents.all()) if (a.project === old.project && a.status !== "idle") agents.stop(a.id);
   const seen = b.link && (await issue.look(text));
   if (seen?.signin) throw new Error(`${seen.why} Sign in with gh auth login, or add a token in the app.`);
   const { keyId, model } = await pick(b, old || mine(from).at(-1));
-  job.project = old?.project || group(seen ? `${seen.repo} #${seen.number}` : path.basename(from));
+  job.project ||= group(seen ? `${seen.repo} #${seen.number}` : path.basename(from));
   job.fresh = !old;
   const p = store.getProject(job.project);
   if (budget) {
