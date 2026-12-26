@@ -245,12 +245,16 @@ export function shut(a) {
   return list.length ? (file) => list.some((r) => touches(a, file, r.target)) : null;
 }
 
-closes((a) => {
+// at is the folder a command runs in, and a test runs in a copy of the agent's own
+closes((a, at) => {
   const list = forAgent(a).filter((r) => r.kind === "path" && r.how === "never");
   if (!list.length) return [];
   const out = list.flatMap((r) => spots(a, r.target)).flatMap((s) => [s.full, ...copies(a, s.full)]);
+  const home = fs.realpathSync(a.folder);
+  const copy = at && !roots(a).some((r) => r.folder === at) && fs.realpathSync(at);
+  if (copy) out.push(...out.filter((f) => store.within(home, f)).map((f) => path.join(copy, path.relative(home, f))));
   const loose = list.some((r) => !/[\\/~]/.test(r.target));
-  const dirs = loose ? roots(a).map((r) => r.folder) : [];
+  const dirs = loose ? [...roots(a).map((r) => r.folder), ...(copy ? [copy] : [])] : [];
   for (let n = 0; dirs.length && n < 20000; ) {
     const dir = dirs.pop();
     let items = [];

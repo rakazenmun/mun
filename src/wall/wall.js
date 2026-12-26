@@ -114,7 +114,7 @@ let closed = () => [];
 export const closes = (fn) => (closed = fn);
 
 export function build(agent, folder, command, { more = [], net, list = process.env.PATH } = {}) {
-  const p = policy(agent, folder, { rules: [...store.rulesFor(agent.as || agent.id), ...more], shut: closed(agent), list, net: net ?? (online() || store.rulesFor(agent.as || agent.id).some((r) => r.kind === "command" && r.target === command && r.act === NET && (r.repo || "") === (agent.extra || ""))) });
+  const p = policy(agent, folder, { rules: [...store.rulesFor(agent.as || agent.id), ...more], shut: closed(agent, folder), list, net: net ?? (online() || store.rulesFor(agent.as || agent.id).some((r) => r.kind === "command" && r.target === command && r.act === NET && (r.repo || "") === (agent.extra || ""))) });
   p.once = more.map((m) => real(m.target));
   const w = kinds[system].wrap(bin, p, system !== "win32" && more.some((m) => m.dir) ? `mkdir() { command mkdir -p "$@"; }\n${command}` : command);
   return { ...w, env: { ...dirs(p.cache), ...w.env }, p: { ...p, command, was: system === "win32" ? p.lock.map((f) => [f, taken(f)]) : [] } };

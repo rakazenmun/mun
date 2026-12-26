@@ -14,6 +14,7 @@ const wall = await import("../src/wall/wall.js");
 const store = await import("../src/store.js");
 const rules = await import("../src/rules.js");
 const { clear } = await import("../src/copies.js");
+const { trial } = await import("../src/trial.js");
 await wall.ready();
 const up = wall.info().status === "ready";
 const on = { skip: !up && wall.info().why };
@@ -379,6 +380,29 @@ test("a never rule keeps commands out of a file in the folder", on, async () => 
   assert.match(await run(a, `${show} ok.txt`), /fine/);
   rules.remove(r.id);
   assert.match(await run(a, "node x.cjs"), /SECRET-TEXT/);
+});
+
+test("a never rule about a file in your repo closes the agent's own copy of it to commands", on, async () => {
+  const a = agent({ "notes.txt": "SECRET-TEXT", "x.cjs": `console.log(require("fs").readFileSync("notes." + "txt","utf8"))` });
+  const repo = path.join(top, `repo${n}`);
+  fs.mkdirSync(repo);
+  fs.writeFileSync(path.join(repo, "notes.txt"), "SECRET-TEXT");
+  a.git = { repo, base: "main", branch: "mun/x" };
+  const r = rules.add({ how: "never", text: "Touch my notes", kind: "path", target: path.join(repo, "notes.txt"), agentId: a.id });
+  assert.doesNotMatch(await run(a, "node x.cjs", { path: "allow" }), /SECRET-TEXT/);
+  rules.remove(r.id);
+  assert.match(await run(a, "node x.cjs"), /SECRET-TEXT/);
+});
+
+test("a never rule holds in the copy a test runs in too", on, async () => {
+  const a = agent({ ".env": "KEY=SECRET-TEXT", "x.cjs": `for (const f of ["." + "env", "sub/plan." + "txt"]) try { console.log(require("fs").readFileSync(f, "utf8")) } catch (e) { console.log(e.code) }` });
+  fs.mkdirSync(path.join(a.folder, "sub"));
+  fs.writeFileSync(path.join(a.folder, "sub", "plan.txt"), "SECRET-TEXT");
+  const test = async () => (await trial(a, "node x.cjs", false, path.join(store.home, "tests", a.id, "copy"), new AbortController().signal, () => {})).out;
+  assert.equal((await test()).match(/SECRET-TEXT/g)?.length, 2);
+  const all = [".env", "sub/plan.txt"].map((target) => rules.add({ how: "never", text: `Touch ${target}`, kind: "path", target, agentId: a.id }));
+  assert.doesNotMatch(await test(), /SECRET-TEXT/);
+  for (const r of all) rules.remove(r.id);
 });
 
 // everyday
