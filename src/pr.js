@@ -7,7 +7,8 @@ import * as undo from "./undo.js";
 import { clean } from "./bus.js";
 import * as env from "./env.js";
 import { clear } from "./copies.js";
-import { safe, loose, join, mirror } from "./git.js";
+import { safe, loose, join, mirror, jump, tip } from "./git.js";
+import { write, titleFor, subjects } from "./land.js";
 import * as hosts from "./hosts/list.js";
 import * as github from "./hosts/github.js";
 import { of, titled } from "./sources/list.js";
@@ -156,7 +157,14 @@ function titleOf(commits, files) {
   return files.length === 2 ? `Change ${name} and ${path.posix.basename(files[1].path)}` : `Change ${name} and ${many(files.length - 1, "more file")}`;
 }
 
-export async function look(agent, into, said = "") {
+// your own commits on the base aren't the agent's, so the one commit starts after them
+async function squash({ repo, base }, sha, title, text) {
+  const on = (await run("git", ["-C", repo, "merge-base", `refs/heads/${base}`, sha])).stdout.trim();
+  const tree = (await run("git", ["-C", repo, "rev-parse", `${sha}^{tree}`])).stdout.trim();
+  return write(repo, tree, on, title, text);
+}
+
+export async function look(agent, into, said = "", { one, ask } = {}) {
   const { repo, base, branch, issue } = agent.git;
   const { server, name: at, away } = await origin(repo);
   if (!server) return { signin: true, repo: away, ...hosts.unknown(away) };
@@ -176,7 +184,8 @@ export async function look(agent, into, said = "") {
   if (!host.named(own.name)) throw new Error(`${name} sent back a repo name mun can't use.`);
   if (!own.push) throw new Error(`${me} can't push to ${own.name}. Fork it on ${name} and point origin at your fork, then try again.`);
   const to = into && into === own.parent ? own.up || (await host.repo(who, into).catch(none404(server, into))) : own;
-  const sha = (await run("git", ["-C", repo, "rev-parse", "--verify", `refs/heads/${branch}`])).stdout.trim();
+  const real = await tip(repo, branch);
+  let sha = real;
 
   const dir = await desk(agent.id, repo);
   const get = fetcher(dir, who);
@@ -187,6 +196,18 @@ export async function look(agent, into, said = "") {
   const pr = await host.openFor(who, to, own, branch, base);
 
   const from = pr && there ? "refs/there" : "refs/base";
+  const own1 = !pr && !there && (await run("git", ["-C", repo, "rev-list", "--count", `refs/heads/${base}..${real}`]).then((r) => Number(r.stdout), () => 0));
+  const all = own1 > 1 ? own1 : 0;
+  const names = all && (await changes(dir, await git(dir, ["merge-base", "refs/base", sha]), sha)).map((f) => f.path);
+  const head = all && titleFor({ ask, issue, files: names, subjects: await subjects(repo, `refs/heads/${base}`) });
+  let nobody = "";
+  if (all && one) {
+    sha = await squash(agent.git, real, head || titleOf([], names.map((path) => ({ path })))).catch((err) => {
+      if (!err.nobody) throw err;
+      return (nobody = err.message), real;
+    });
+    await git(dir, ["update-ref", "refs/heads/mine", sha]);
+  }
   const count = Number(await git(dir, ["rev-list", "--count", sha, "--not", from]));
   if (!count && !pr) throw new Error(`${to.name} already has everything on ${branch}.`);
   const commits = await commitsIn(dir, sha, from);
@@ -200,9 +221,9 @@ export async function look(agent, into, said = "") {
 
   const here = { name: to.name, open: to.open, host: server.url };
   const id = store.newId();
-  looks.set(agent.id, { id, spot: agent.spot, who, dir, sha, start, from, files, past, older, branch, base, own, to, pr: pr?.number });
+  looks.set(agent.id, { id, spot: agent.spot, who, dir, sha, start, from, files, past, older, branch, base, own, to, pr: pr?.number, ...(sha !== real && { real, git: agent.git }) });
   return {
-    id, count, commits, files: files.slice(0, 200), total: files.length, past, older, runs, yours, branch,
+    id, count, all, one: sha !== real, nobody, commits, files: files.slice(0, 200), total: files.length, past, older, runs, yours, branch,
     loose: await loose(agent),
     base: pr?.base || base,
     to: to.name,
@@ -211,7 +232,7 @@ export async function look(agent, into, said = "") {
     login: me,
     saved: who.saved,
     pr: pr && { number: pr.number, title: pr.title, url: host.link(server, to.name, pr.number) },
-    title: clean((issue && titled(issue, here)) || titleOf(commits, files)).slice(0, 200),
+    title: clean((issue && titled(issue, here)) || head || titleFor({ ask, files: files.map((f) => f.path) }) || titleOf(commits, files)).slice(0, 200),
     text: [(host.tame || String)(clean(said).trim()), issue && of(issue.source).closes(issue, here)].filter(Boolean).join("\n\n"),
     ...hosts.site(server),
   };
@@ -271,10 +292,13 @@ export async function send(agent, { id, title, text }) {
   if (p?.id !== id || !p.own || p.spot !== agent.spot) throw new Error(lost);
   title = clean(title).trim();
   if (!p.pr && !title) throw new Error("Give it a title.");
+  if (p.real && (await tip(p.git.repo, p.branch)) !== p.real) throw new Error(`${p.branch} changed since you looked. Close this and open it again.`);
   looks.delete(agent.id);
   const { server } = p.who;
   try {
+    if (p.real) p.sha = await squash(p.git, p.real, title, clean(text).trim());
     await git(p.dir, ["push", "-q", "--no-follow-tags", "--no-signed", "--recurse-submodules=no", `${place(server)}/${p.own.name}.git`, `${p.sha}:refs/heads/${p.branch}`], { who: p.who });
+    if (p.real) await jump(agent, p.real, p.sha).then(() => (p.real = ""));
     const number = p.pr || (await create(p, title, clean(text).trim()));
     clear(p.dir);
     return { number, repo: p.to.name, ...(server.kind !== "github" && { host: server.url }), url: hosts.host(server).link(server, p.to.name, number), sha: p.sha };

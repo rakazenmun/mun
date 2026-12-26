@@ -35,6 +35,7 @@ test.before(async () => {
   fs.mkdirSync(work, { recursive: true });
   fs.writeFileSync(path.join(work, "report.py"), old);
   git(work, "init", "-q", "-b", "main");
+  for (const [k, v] of [["user.name", "Me"], ["user.email", "me@x"]]) git(work, "config", k, v);
   git(work, "add", "-A");
   git(work, "commit", "-qm", "first");
   for (const name of ["me/report", "them/report"]) git(work, "push", "-q", gh.dir(name), "main");
@@ -90,11 +91,23 @@ test("the first press asks for a GitHub token", async () => {
   await sheet.locator('[data-act="pr-send"]').waitFor();
 });
 
+test("it goes as one commit unless you want all of them", async () => {
+  await sheet.getByText("Put the year first in the report's dates Me").waitFor();
+  await snap("pr-3-one");
+  await sheet.locator('[name="title"]').fill("Mine");
+  await sheet.getByRole("button", { name: "All 2 Commits" }).click();
+  await sheet.getByText("write report.py").waitFor();
+  assert.equal(await sheet.locator('[name="title"]').inputValue(), "Mine");
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await press("Open Pull Request");
+  await sheet.getByText("write report.py").waitFor();
+});
+
 test("the sheet shows what goes out, and Enter or Cancel sends nothing", async () => {
   const text = await sheet.innerText();
   for (const t of [/me\/report/, /Public/, /mun\/ada into main/, /2 commits/, /write report\.py/, /2 files changed/, /test_report\.py/]) assert.match(text, t);
   assert.equal(text.includes(gh.token), false);
-  assert.equal(await sheet.locator('[name="title"]').inputValue(), "Change report.py and test_report.py");
+  assert.equal(await sheet.locator('[name="title"]').inputValue(), "Put the year first in the report's dates");
   assert.match(await sheet.locator('[name="text"]').inputValue(), /I added a test for it/);
   await sheet.locator('[data-act="pr-diff"]').first().click();
   await sheet.locator(".diff .add", { hasText: "%Y-%m-%d" }).waitFor();

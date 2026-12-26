@@ -118,6 +118,24 @@ test("looking sends nothing, and the pull request is what you saw", async () => 
   assert.equal((await s.look()).count, 0);
 });
 
+test("it goes as one commit of yours when you pick that, and the next ones follow", async () => {
+  const s = await setup();
+  for (const [k, v] of [["user.name", "Me"], ["user.email", "me@x"]]) sh(s.repo, "config", k, v);
+  const was = sh(s.repo, "rev-parse", `mun/bot-${n}`);
+  const p = await s.look({ one: true });
+  assert.deepEqual([p.count, p.all, p.one, p.commits.map((c) => c.by), p.files.map((f) => f.path)], [1, 2, true, ["Me"], ["a.txt", "b.txt"]]);
+  assert.equal(sh(s.repo, "rev-parse", p.branch), was);
+  await s.send({ id: p.id, title: "Swap one for two", text: "By hand" });
+  const there = s.ref(`refs/heads/${p.branch}`);
+  assert.equal(sh(s.repo, "log", "-1", "--format=%an|%s|%b", there), "Me|Swap one for two|By hand");
+  assert.deepEqual([sh(s.repo, "rev-parse", p.branch), sh(s.agent.folder, "status", "--porcelain")], [there, ""]);
+  await s.go([{ tool: "write_file", input: { path: "late.txt", content: "x" } }], [{ text: "ok" }]);
+  const more = await s.look({ one: true });
+  assert.deepEqual([more.count, more.all, more.one], [1, 0, false]);
+  await s.send({ id: more.id });
+  assert.equal(s.ref(`refs/heads/${p.branch}`), sh(s.repo, "rev-parse", p.branch));
+});
+
 test("the text it starts with is about the work, not an answer to your line comments", async () => {
   const s = await setup();
   await s.go([{ tool: "write_file", input: { path: "b.txt", content: "newer\n" } }], [{ tool: "send_message", input: { to: "user", text: "1. Fixed. b.txt says newer.\n2. Not changed. It's right." } }]);
