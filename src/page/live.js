@@ -14,7 +14,7 @@ import { gate, mine, spot } from "./gate.js";
 import { pages, up } from "./pages.js";
 import { given, locate, part, styled } from "./source.js";
 import { aim, boxes, feel, made, picked } from "./spot.js";
-import { Tab } from "./tab.js";
+import { Tab, within } from "./tab.js";
 import { isUrl, link } from "./tool.js";
 import { barred, begin, boxed, cut, onClose, place, ready, shortFor } from "./view.js";
 
@@ -221,9 +221,12 @@ async function resize(p, size) {
   await p.tab.send("Emulation.setScrollbarsHidden", { hidden: true });
   await p.tab.send("Emulation.setTouchEmulationEnabled", { enabled: touch, ...(touch && { maxTouchPoints: 5 }) });
   await p.tab.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: dpr, mobile });
+  await drawn(p);
   if (p.on) await cast(p, true, true);
   calm(p);
 }
+
+const drawn = (p) => within(500, p.tab.line.send("Runtime.evaluate", { expression: "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))", awaitPromise: true }).catch(() => {}));
 
 async function cast(p, on, again) {
   if (p.on === on && !again) return;

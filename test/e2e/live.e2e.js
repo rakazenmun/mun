@@ -158,6 +158,19 @@ test("phone and desktop sizes give the page that width, and it comes back after 
   await until(async () => (await live()).w < 700, "The full size");
 });
 
+test("many new sizes in a row end on the last one", async () => {
+  const size = () => page.evaluate(() => [document.querySelector("mun-page").canvas].map((c) => `${c.width} ${c.height}`)[0]);
+  for (let i = 0; i < 10; i++) {
+    for (const h of [600, 480, 610, 500 + i]) {
+      call("POST", `/api/agents/${ada.id}/page`, { page: "index.html", w: 400, h, dpr: 1, again: false });
+      await page.waitForTimeout(60);
+    }
+    await until(async () => (await size()) === `400 ${500 + i}`, `Size ${500 + i}`);
+  }
+  await page.evaluate(() => document.querySelector("mun-page").send(false));
+  await until(async () => (await live()).w !== 400, "Its own size");
+});
+
 test("what a page says about itself is only ever text, and it can't reach mun from its window", async () => {
   const { port } = new URL(page.url());
   fs.writeFileSync(path.join(folder, "mean.html"), `<!doctype html><title><img src=x onerror="window.pwned=1"></title><body style="margin:0"><button style="position:absolute;left:0;top:0;width:300px;height:60px">&lt;img src=x onerror="window.pwned=1"&gt;</button><script>
