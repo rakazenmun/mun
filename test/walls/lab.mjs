@@ -145,7 +145,7 @@ async function round(way) {
   const lines = [];
   for (const [name, command, want] of jobs) {
     if (way === "slow" && ["npm", "pip", "powershell"].includes(name)) continue;
-    const r = await go(way, cwd, command, 120000);
+    const r = await go(way, cwd, command, 240000);
     lines.push(want.test(r.out) ? `ok ${name} ${r.ms} ms` : `FAILED ${name} (${r.code}, ${r.ms} ms)\n${r.out.slice(-900).replace(/^/gm, "    ")}`);
   }
   for (const [name, command, want] of tries) {
@@ -225,11 +225,35 @@ jobs.push(
   ["dotnet", "dotnet new console -o app --no-restore && dotnet run --project app", /Hello, World/],
 );
 tries.length = 1;
-await Promise.all(["low", "fixed"].map(async (way) => say(way, await round(way).catch((e) => e.stack))));
-const shut = [os.homedir(), root, path.join(root, "one")];
-for (const d of shut) sh(`"${lab}" label "${d}" S:(ML;;NR;;;${d.endsWith("one") ? "LW" : "ME"})`);
-Object.assign(ways, { again: ways.fixed });
-jobs.splice(0, jobs.length, ...jobs.filter(([n]) => /^(yarn|esbuild|pytest|dotnet|cargo|jest)/.test(n)), ["go", "go run e/e.go", /nil/], ["git", "git init -q g && cd g && git config user.name x && git config user.email x@x && echo 1 > a && git add -A && git commit -qm first && git log --oneline", /first/], ["bash", `"C:\\Program Files\\Git\\bin\\bash.exe" -c "pwd; cd ..; ls | wc -l"`, /\/c\/Users[\s\S]*\d/], ["python", "python r.py", /py C/], ["node", "node n.mjs", /native C[\s\S]*back C/]);
-say("again, with the folders above shut", await round("again"));
-for (const d of shut) sh(`"${lab}" label "${d}" S:(ML;;NW;;;ME)`);
+const slow = jobs.filter(([n]) => n === "next");
+const some = [
+  ...jobs.filter(([n]) => /^(yarn|esbuild|pytest|dotnet|cargo|jest|eslint)/.test(n)),
+  ["go", "go run e/e.go && go build -o x.exe ./e && .\\x.exe", /nil[\s\S]*nil/],
+  ["git", "git init -q g && cd g && git config user.name x && git config user.email x@x && echo 1 > a && git add -A && git commit -qm first && git log --oneline && git rev-parse --show-toplevel", /first[\s\S]*C:/],
+  ["bash", `"C:\\Program Files\\Git\\bin\\bash.exe" -c "pwd; ls | wc -l; realpath .; cd .. && ls | wc -l"`, /\/c\/Users[\s\S]*\d/],
+  ["python", `python -c "import os,pathlib,glob;print('py',os.path.realpath('.'),pathlib.Path('.').resolve(),len(glob.glob('*')))"`, /py C/],
+  ["node", "node n.mjs && node a.cjs", /native C[\s\S]*back C[\s\S]*cjs true/],
+  ["java", "java R.java", /java C/],
+  ["ruby", `ruby -e "puts 'ruby '+File.realpath('.')"`, /ruby C/i],
+  ["powershell", `powershell -NoProfile -Command "Set-Location ..; (Get-Location).Path; (Resolve-Path $PWD).Path; (Get-Item .).FullName; Test-Path ."`, /True/],
+  ["pwsh", `pwsh -NoProfile -Command "Set-Location ..; (Get-Item .).FullName; Test-Path ."`, /True/],
+  ["cmd", "cd ..\\.. && cd && cd one\\homeshut 2>nul & cd one && cd && dir /b", /one/],
+  ["npm", "npm init -y >nul && npm i --no-audit --no-fund is-odd && npm ls && npx -y cowsay hi", /is-odd@/],
+  ["msbuild", "dotnet new classlib -o li && dotnet build li", /Build succeeded/],
+];
+const plans = { homeshut: ["NWNR", "NW"], allopen: ["NW", "NW"] };
+for (const way of Object.keys(plans)) ways[way] = ways.fixed;
+for (const [way, [first, second]] of Object.entries(plans)) {
+  sh(`"${lab}" label "${os.homedir()}" S:(ML;;${first};;;ME)`);
+  sh(`"${lab}" label "${root}" S:(ML;;${second};;;ME)`);
+  sh(`"${lab}" label "${path.join(root, "two")}" S:(ML;;NWNRNX;;;ME)`);
+  jobs.splice(0, jobs.length, ...some);
+  say(way, await round(way));
+}
+for (const d of [os.homedir(), root]) sh(`"${lab}" label "${d}" S:(ML;;NW;;;ME)`);
+jobs.splice(0, jobs.length, ["pnpm", "mkdir pn && cd pn && npm init -y >nul && npx -y pnpm@10 add is-odd && dir /al /s node_modules & node -p require('is-odd')(3) & node -p \"require('./node_modules/is-odd/index.js')(3)\" & echo console.log(require('is-odd')(3)) > a.js && node a.js", /\btrue/], ...slow);
+await Promise.all(["off", "fixed"].map(async (way) => {
+  fs.rmSync(path.join(root, "one", way), { recursive: true, force: true, maxRetries: 3 });
+  say(`last, ${way}`, await round(way).catch((e) => e.stack));
+}));
 process.exit();
