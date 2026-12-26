@@ -457,6 +457,45 @@ export function revert(id, changeId) {
   send({ op: "changes", agentId: id });
 }
 
+// back
+const flip = ({ stat, ...f }) => ({ path: f.path, show: f.show, before: f.after === "shut" ? f.before : f.after, after: f.before, ...(stat && { mode: stat.mode }), ...(f.now && { now: f.mode }) });
+
+export function goBack(id, cid, at, label, files) {
+  const turn = files.map(flip);
+  for (const f of files) if (f.after?.length === 64) look(f.path, id);
+  const c = { id: cid, at: Math.max(Date.now(), (list(id).at(-1)?.at || 0) + 1), tool: "back", label, open: true, files: turn };
+  add(id, c);
+  let skipped;
+  try {
+    skipped = undoOne(id, { files });
+  } catch (err) {
+    revert(id, c.id);
+    throw err;
+  }
+  const all = list(id);
+  const mine = all.find((x) => x.id === c.id);
+  delete mine.open;
+  mine.files = turn.filter((f) => !skipped.includes(f.show));
+  stamp(all, mine.files);
+  mine.was = {};
+  const set = (x, undone, by) => {
+    mine.was[x.id] = [x.undone || 0, x.by || ""];
+    Object.assign(x, { undone, by });
+  };
+  const last = all.find((x) => x.tool === "back" && x.at === at);
+  for (const x of all) if (x !== mine && x.at >= at && !x.undone) set(x, mine.at, mine.id);
+  for (const x of all) if (last?.was?.[x.id]) set(x, last.was[x.id][0] || undefined, last.was[x.id][1] || undefined);
+  save(id, all);
+  undone(id, files);
+  send({ op: "changes", agentId: id });
+  send({ op: "files", agentId: id });
+  return skipped;
+}
+
+export function finish(id) {
+  for (const c of list(id).filter((c) => c.open)) revert(id, c.id);
+}
+
 export const partly = (done, err) => (done ? new Error(`Undid ${done} change${done === 1 ? "" : "s"}, then stopped. ${err.message.replace(" Nothing from this change was undone.", "")}`) : err);
 
 export function undo(id, changeId, back) {

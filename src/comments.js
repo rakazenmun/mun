@@ -154,7 +154,7 @@ function seats(id, file, key, rows) {
 // comments
 export function view(id) {
   const seen = new Map();
-  const changes = list(id).some((c) => c.sent) ? undo.list(id).filter((c) => !c.undone) : [];
+  const changes = list(id).some((c) => c.sent) ? undo.list(id).filter((c) => !c.undone && c.tool !== "part") : [];
   return list(id).map(({ rows, ...c }) => {
     const now = place({ ...c, rows }, seen);
     const fix = c.sent && changes.findLast((x) => x.at >= c.sent && x.files.some((f) => f.path === c.path));

@@ -12,6 +12,7 @@ import { nextHtml } from "./free.js";
 export const steps = ["thinking", "text", "tool"];
 export const verb = (name) => verbs[name] || (/^mcp_/.test(name) ? "tool" : name);
 const verbs = { list_files: "list", read_file: "read", search_files: "search", write_file: "write", edit_file: "edit", delete_file: "delete", move_file: "move", run_command: "run", fetch_url: "fetch", web_search: "search", use_skill: "use", make_agent: "make", open_url: "open", view_page: "view", send_message: "message", remember: "remember", forget: "forget", show_plan: "plan" };
+const goBack = (e) => (agentById(e.agentId)?.race ? "" : ` <button class="link edit back" data-act="go-back" data-n="${e.n}">Go Back</button>`);
 const results = { running: "running", waiting: "waiting on you", done: "done", failed: "failed", denied: "denied" };
 
 export function eventHtml(e, me = agentById(app.live?.id)?.name || "") {
@@ -33,14 +34,14 @@ export function eventHtml(e, me = agentById(app.live?.id)?.name || "") {
     const mine = e.dir !== "out" && e.from === "user";
     const by = e.dir === "out" ? me : e.from;
     const to = e.dir === "out" ? e.to : e.to === "everyone" ? "everyone" : me;
-    return `<div class="ev-msg ${mine ? "mine" : e.dir === "out" ? "self" : ""}" data-n="${e.n}"><div class="who" role="heading" aria-level="2">${mine && e.debate ? "Debate" : mine ? `You${to === "everyone" ? " to everyone" : ""}${e.msg && !e.marks ? ` <button class="link edit" data-act="edit-msg" data-n="${e.n}" data-text="${esc(e.text)}">Edit</button>` : ""}` : `<b class="${tint(by)}">${esc(nick(by))}</b> to ${esc(nick(to))}`}</div>${e.marks ? lines.marksHtml(e.marks) : e.text ? bubble(e.text, `${e.agentId}:${e.n}`) : ""}${filesOf(e.files)}${e.test ? goalNote(e.test) : ""}</div>`;
+    return `<div class="ev-msg ${mine ? "mine" : e.dir === "out" ? "self" : ""}" data-n="${e.n}"><div class="who" role="heading" aria-level="2">${mine && e.debate ? "Debate" : mine ? `You${to === "everyone" ? " to everyone" : ""}${e.msg && !e.marks ? ` <button class="link edit" data-act="edit-msg" data-n="${e.n}" data-text="${esc(e.text)}">Edit</button>` : ""}${e.msg ? goBack(e) : ""}` : `<b class="${tint(by)}">${esc(nick(by))}</b> to ${esc(nick(to))}${e.msg || e.dir === "out" ? goBack(e) : ""}`}</div>${e.marks ? lines.marksHtml(e.marks) : e.text ? bubble(e.text, `${e.agentId}:${e.n}`) : ""}${filesOf(e.files)}${e.test ? goalNote(e.test) : ""}</div>`;
   }
   if (e.type === "goal") return goalEvent(e);
   if (e.type === "error") {
     const wait = e.until > Date.now() ? `<div class="fix">Waiting ${left(e.until)}${e.until - Date.now() > 36e5 ? `, until ${when(e.until)}` : ""}, then it tries again.${e.fix ? ` ${esc(e.fix)}` : ""}</div>` : e.fix ? `<div class="fix md">${md(e.fix)}</div>` : "";
     return `<div class="ev-error" data-n="${e.n}"><b>${esc(e.text)}</b>${wait}${e.raw ? `<details><summary>Details</summary><pre>${esc(e.raw)}</pre></details>` : ""}${e.until > Date.now() ? "" : `<button class="btn small retry" data-act="retry">Retry</button>${e.odd ? ` <button class="btn small retry" data-report>Report a Problem</button>` : ""}${nextHtml(e.way, e.agentId)}`}</div>`;
   }
-  return `<div class="ev-note" data-n="${e.n}">${esc(e.text)}${e.stopped ? `<span class="go"> Send a message to go on, or <button class="link retry" data-act="retry">try again</button>.</span>` : ""}</div>`;
+  return `<div class="ev-note" data-n="${e.n}">${esc(e.text)}${e.stopped ? `<span class="go"> Send a message to go on, or <button class="link retry" data-act="retry">try again</button>.</span>` : ""}${e.back ? ` <button class="link" data-act="undo-back" data-back="${e.back}">Undo</button>` : ""}</div>`;
 }
 
 export let missed = null;

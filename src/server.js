@@ -11,6 +11,7 @@ import * as agents from "./agent.js";
 import * as broker from "./broker.js";
 import * as rules from "./rules.js";
 import * as undo from "./undo.js";
+import * as back from "./back.js";
 import * as editor from "./editor.js";
 import * as git from "./git.js";
 import * as schedule from "./schedule.js";
@@ -162,6 +163,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
   race.boot();
   jobs.boot(store.listAgents().map((a) => agents.get(a.id)), race.all());
   goal.boot();
+  back.boot();
   box.boot();
   wall.ready();
   pr.boot();
@@ -648,6 +650,9 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["DELETE", /^\/api\/agents\/(\w+)$/, (b, id) => (agents.remove(id), {})],
     ["POST", /^\/api\/agents\/(\w+)\/stop$/, (b, id) => (agents.stop(id), {})],
     ["POST", /^\/api\/agents\/(\w+)\/rewind$/, (b, id) => goal.rewind(id, Number(b.n), b.text)],
+    ["POST", /^\/api\/agents\/(\w+)\/back\/look$/, (b, id) => back.look(id, b)],
+    ["POST", /^\/api\/agents\/(\w+)\/back\/lines$/, (b, id) => back.lines(id, b)],
+    ["POST", /^\/api\/agents\/(\w+)\/back$/, (b, id) => back.go(id, b)],
     ["POST", /^\/api\/agents\/(\w+)\/goal$/, (b, id) => goal.start(id, { ...b, files: (b.files || []).map((f) => store.getUpload(f)).filter(Boolean), typed: true, once: viewer().once })],
     ["POST", /^\/api\/agents\/(\w+)\/goal\/again$/, (b, id) => goal.again(id)],
     ["POST", /^\/api\/agents\/(\w+)\/retry$/, (b, id) => ({ again: agents.retry(id) })],

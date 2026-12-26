@@ -274,6 +274,23 @@ main { overflow-y: auto; height: 100vh; }
 .ev-msg .who, .msg .who { font-size: calc(12px * var(--text)); color: var(--ink2); margin: 0 4px 3px; }
 .ev-msg .edit { font-size: calc(12px * var(--text)); margin-left: 4px; opacity: 0; }
 .ev-msg:hover .edit, .ev-msg .edit:focus-visible { opacity: 1; }
+@media (hover: none) { .ev-msg .edit { opacity: 1; } }
+#feed > .ev-msg.self:not(:has(~ .ev-msg:not(.self))) .back { display: none; }
+.back blockquote, .sheet blockquote { margin: 0 0 14px; padding: 8px 12px; background: var(--fill); border-radius: calc(10px * var(--round)); overflow-wrap: anywhere; }
+.sheet:has(.back) { width: min(620px, 94vw); }
+.back h3 { margin: 18px 0 4px; font-size: calc(13px * var(--text)); font-weight: 600; }
+.back ul { margin: 0; padding-left: 18px; color: var(--ink2); font-size: calc(12.5px * var(--text)); line-height: 1.5; overflow-wrap: anywhere; }
+.sheet .back .actions { position: sticky; bottom: calc(-22px * var(--space)); margin: 20px calc(-22px * var(--space)) calc(-22px * var(--space)); padding: 14px calc(22px * var(--space)) calc(22px * var(--space)); background: var(--card); border-top: var(--border-w) solid var(--line); z-index: 1; }
+.back-file { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; padding: 5px 0; }
+.back-file + .back-file { border-top: var(--border-w) solid var(--line); }
+.sheet .back-file label.check { margin: 0; font-weight: 400; overflow-wrap: anywhere; }
+.back-file .sign { flex: none; width: 12px; text-align: center; font-weight: 600; }
+.back-file.add .sign { color: var(--green-ink); }
+.back-file.edit .sign { color: var(--orange-ink); }
+.back-file.gone .sign { color: var(--red-ink); }
+.back-file .hint, .back-file .diff { grid-column: 1 / -1; }
+.sheet .back-file .hint { margin: 2px 0 0 41px; overflow-wrap: anywhere; }
+.back-file .by { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bubble { background: var(--bubble); border-radius: calc(16px * var(--round)); padding: calc(10px * var(--space)) calc(14px * var(--space)); line-height: 1.5; overflow-wrap: anywhere; }
 .out .bubble, .mine .bubble { background: var(--bubble-me); color: var(--bubble-me-ink); }
 .ev-note .go { display: none; }

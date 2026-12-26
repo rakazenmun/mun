@@ -25,7 +25,7 @@ export function runs(id) {
 // what one undo takes back
 export function lastJob(id) {
   const r = runners.get(id);
-  const left = undo.list(id).filter((c) => !c.undone);
+  const left = undo.list(id).filter((c) => !c.undone && !["back", "part"].includes(c.tool));
   const start = past(r).findLast((e) => e.type === "msg" && e.dir === "in" && e.from === "user" && left.some((c) => c.at >= e.at));
   if (!start) return null;
   const todo = left.filter((c) => c.at >= start.at);

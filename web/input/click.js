@@ -25,6 +25,7 @@ import { moveTo, toFree } from "../free.js";
 import { agentSheet, folderSheet, paintExtra } from "../sheets/agent.js";
 import { issueLook, issueSheet } from "../sheets/issue.js";
 import { paintReady, addFile, useSetup } from "../sheets/ready.js";
+import { backSheet, undoBack, backLines } from "../sheets/back.js";
 import { teamSheet, importSheet, exportTeam } from "../sheets/team.js";
 import { accountFields, accountSheet, appSheet, keyFields, keySheet } from "../sheets/key.js";
 import { plugAddSheet, getPlugin, addedToast, plugSetSheet } from "../pages/plugins.js";
@@ -187,9 +188,12 @@ document.addEventListener("click", async (ev) => {
       const box = el.getBoundingClientRect();
       actions(id, box.right - 180, box.bottom + 4);
     }
-    else if (act === "edit-msg") openSheet(`<h2>Edit Message</h2><p>${esc(agentById(app.live.id).name)} goes back to this message and runs again from there. Files it changed since then stay as they are.</p>
+    else if (act === "edit-msg") openSheet(`<h2>Edit Message</h2><p>${esc(agentById(app.live.id).name)} goes back to this message and runs again from there. Files it changed since then stay as they are. <button class="link" data-act="go-back" data-n="${el.dataset.n}">Go back with the files too</button></p>
       <form data-form="rewind"><input type="hidden" name="n" value="${el.dataset.n}"><textarea name="text" rows="5" aria-label="Message">${esc(el.dataset.text)}</textarea><div class="err" role="alert" hidden></div>
       <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Save and Rerun</button></div></form>`);
+    else if (act === "go-back") await backSheet(app.live.id, { n: Number(el.dataset.n) });
+    else if (act === "undo-back") await undoBack(app.live.id, el.dataset.back);
+    else if (act === "back-lines") await backLines(el);
     else if (act === "retry") {
       if (!(await api("POST", `/api/agents/${app.live.id}/retry`)).again) toast("There's nothing to try again. Send a message instead.");
     }

@@ -4,6 +4,7 @@ import { addEvent, log, saveHistory, setNow } from "./runners.js";
 import { turn, count } from "./spend.js";
 import { systemPrompt, toolsFor } from "./prompt.js";
 import { weigh, mine, skip } from "./trim.js";
+import { keepOld } from "./back.js";
 
 export const LONG = 200000;
 export const KEEP = 60000;
@@ -51,6 +52,7 @@ export async function compact(r, api, key, long = LONG, keep = KEEP, signal) {
   }).finally(end);
   if (!res.text.trim()) return false;
   r.sumAt = 0;
+  await keepOld(r, cut);
   const head = [];
   api.addUser(head, `[summary] Older messages were cut to keep this chat under your limit. Your summary of them:\n\n${[res.text.trim(), guide.again(r.data, r.told), again(r, long / 4)].filter(Boolean).join("\n\n")}`);
   h.splice(0, cut, ...head);

@@ -121,6 +121,8 @@ export async function take(r, api, signal) {
   const box = inboxText(r, ran);
   const notes = list ? follow(r, guide.fresh(r.told, list), guide.stale(r.told, list)) : "";
   const own = all ? tell(r, all) : "";
-  api.addUser(r.history, [notes, own, box.text, all && nudge(r, ran)].filter(Boolean).join("\n"), box.images);
-  r.marks.push({ at, msgs, told, skills, used, last: r.history.length === at ? last : null });
+  const newer = r.told.kept?.length ? `[mun] The user took this chat back to this point. These files are newer than what you saw here, so read them again before you use them: ${r.told.kept.join(", ")}` : "";
+  delete r.told.kept;
+  api.addUser(r.history, [newer, notes, own, box.text, all && nudge(r, ran)].filter(Boolean).join("\n"), box.images);
+  r.marks.push({ at, time: Date.now(), msgs, told, skills, used, last: r.history.length === at ? last : null });
 }

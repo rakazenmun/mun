@@ -98,7 +98,7 @@ function status(a) {
 }
 
 function changes(id) {
-  const list = undo.list(id).filter((c) => c.tool !== "race");
+  const list = undo.list(id).filter((c) => !["race", "back", "part"].includes(c.tool));
   let news = false;
   for (const j of jobs.filter((j) => j.agent === id && !j.race)) {
     const mine = list.filter((c) => c.at >= j.at && c.at <= (j.end || Infinity));
@@ -226,7 +226,7 @@ function old(r) {
   const a = r.data;
   const key = store.getKey(a.keyId);
   if (!key || a.race || a.git) return;
-  const list = undo.list(a.id).filter((c) => c.tool !== "race");
+  const list = undo.list(a.id).filter((c) => !["race", "back", "part"].includes(c.tool));
   for (const x of r.spend.runs) {
     const mine = list.filter((c) => c.at >= x.at && c.at <= x.end);
     if (!mine.length || x.model !== a.model || (x.cheap && !a.cheap)) continue;

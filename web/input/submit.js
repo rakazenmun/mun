@@ -15,6 +15,7 @@ import { signIn, mcpHtml } from "../pages/settings.js";
 import { refresh } from "../live.js";
 import { readyOf } from "../sheets/ready.js";
 import { mark, unmark, markText, putBack, arrived, waits, settle } from "../kept.js";
+import { goBack } from "../sheets/back.js";
 import { looksKey } from "../secret.js";
 import { lacks, fetchModel, moveTo } from "../free.js";
 
@@ -247,6 +248,8 @@ document.addEventListener("submit", async (ev) => {
     } else if (kind === "rewind") {
       await make(`/api/agents/${app.live.id}/rewind`, { n: Number(data.n), text: data.text });
       shut();
+    } else if (kind === "back") {
+      await goBack(form);
     } else if (kind === "tpl") {
       const t = await make("/api/templates", data);
       app.templates.push(t);

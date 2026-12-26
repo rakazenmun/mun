@@ -14,3 +14,4 @@ export { stop, create, racer, edit, remove, fresh, clear, dropProject, every } f
 export { useGit, addFolder, dropFolder, gitInfo, merge, lookPr, sendPr, keepPr, comingPr, takePr } from "./agent/branch.js";
 export { start as setUp, again as setUpAgain, boot as bootSetup, settingUp, onSetUp } from "./agent/setup.js";
 export { retry, rewind } from "./agent/run.js";
+export * as back from "./agent/back.js";

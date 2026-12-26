@@ -17,6 +17,7 @@ import { caught, talk } from "./router.js";
 import { taken, who } from "./chat.js";
 import { pause, resume } from "./pause.js";
 import { halt } from "./setup.js";
+import { forgetOld } from "./back.js";
 import { forget } from "../env.js";
 import { looksKey } from "../../web/secret.js";
 
@@ -129,6 +130,7 @@ export function fresh(id) {
   Object.assign(r, { history: [], marks: [], told: untold(), memo: null, sumAt: 0, roster: null, inbox: [], again: false, owe: undefined });
   saveHistory(r);
   saveInbox(r);
+  forgetOld(r);
   seen.forget(id);
 }
 

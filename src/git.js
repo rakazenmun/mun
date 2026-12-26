@@ -272,8 +272,8 @@ export async function commit(agent, message) {
   return save(agent, message);
 }
 
-export async function undone(files) {
-  for (const a of listAgents().flatMap(eachRepo)) if (a.git && files.some((f) => under(a.folder, f.path)) && (await commit(a, "undo").catch(() => false))) send({ op: "git", agentId: a.id });
+export async function undone(files, how = "undo") {
+  for (const a of listAgents().flatMap(eachRepo)) if (a.git && files.some((f) => under(a.folder, f.path)) && (await commit(a, how).catch(() => false))) send({ op: "git", agentId: a.id });
 }
 
 export async function loose(agent) {

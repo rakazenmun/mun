@@ -48,7 +48,7 @@ export function forget(id) {
 function lasts(me) {
   const out = new Map();
   for (const a of store.listAgents()) for (const c of list(a.id)) {
-    if (c.undone || (a.id === me?.id && c.at >= me.from)) continue;
+    if (c.undone || c.tool === "part" || (a.id === me?.id && c.at >= me.from)) continue;
     for (const f of c.files) {
       const key = keyOf(f.path);
       if (!(out.get(key)?.at > c.at)) out.set(key, { id: a.id, name: a.name, at: c.at, sha: f.after });
