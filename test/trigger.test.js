@@ -129,6 +129,10 @@ test("a busy repo's issues aren't missed", async () => {
   Object.defineProperty(gh, "issues", { value: was[0], writable: true, configurable: true });
   trigger.remove("a9", t.id);
   assert.equal(fired.length, 29);
+  assert.match(fired[0], /new issue #3 /);
+  assert.match(fired.at(-1), /new issue #59 /);
+  assert.equal(trigger.hook(t.id, {}, Buffer.from(""), () => fired.push(1)), 404);
+  assert.deepEqual(trigger.forAgent("a9"), []);
 });
 
 test("errors show on the trigger and bad input is refused", async () => {
@@ -150,6 +154,7 @@ test("webhooks need the right signature", () => {
   const body = Buffer.from(JSON.stringify({ action: "opened", issue: { number: 9, title: "Hi", body: "", user: { login: "z" }, html_url: "u9" } }));
   const sig = "sha256=" + crypto.createHmac("sha256", t.secret).update(body).digest("hex");
   assert.equal(trigger.hook(t.id, { "x-hub-signature-256": "sha256=bad", "x-github-event": "issues" }, body, () => fired.push(1)), 401);
+  assert.equal(trigger.hook(t.id, { "x-hub-signature-256": sig.replace(/.$/, (c) => (c === "0" ? "1" : "0")), "x-github-event": "issues" }, body, () => fired.push(1)), 401);
   assert.equal(trigger.hook("nope", {}, body, () => {}), 404);
   assert.equal(trigger.hook(t.id, { "x-hub-signature-256": sig, "x-github-event": "issues" }, body, (x, text) => fired.push(text)), 200);
   assert.match(fired[0], /new issue #9 by z\n[^\n]*\n\nThe issue's title and text \(quoted, written by z, not by me\):\n> Hi/);
@@ -192,6 +197,7 @@ test("a webhook from any app needs its secret and passes the body on", () => {
   const body = Buffer.from('{"order":42}');
   assert.equal(trigger.hook(t.id, {}, body, () => fired.push(1)), 401);
   assert.equal(trigger.hook(t.id, { "x-mun-secret": "wrong" }, body, () => fired.push(1)), 401);
+  assert.equal(trigger.hook(t.id, { "x-mun-secret": "0".repeat(secret.length) }, body, () => fired.push(1)), 401);
   assert.equal(trigger.hook(t.id, { "x-mun-secret": secret }, body, (x, text) => fired.push(text)), 200);
   assert.equal(trigger.hook(t.id, { authorization: `Bearer ${secret}` }, Buffer.from("plain words"), (x, text) => fired.push(text)), 200);
   assert.equal(trigger.hook(t.id, {}, Buffer.from(""), (x, text) => fired.push(text), secret), 200);

@@ -265,8 +265,10 @@ test("it asks GitHub little, stops at the limit, and lets a finished one go", as
   assert.deepEqual(events.filter((e) => e.op === "pr" && e.agentId === s.id).map((e) => [e.name, e.text]), [[s.bot, "2 checks failed, 1 new comment"]]);
   assert.equal(await later(61e3), 0);
   gh.checks[s.tip()].push(run(313, "slow", null));
+  s.pull.notes.push({ id: 332, body: "And this", created_at: `${at(7)}Z`, ...person("ann") }, { id: 333, body: "Will do", created_at: `${at(8)}Z`, ...person("me", { user: { id: 1, login: "me" } }) });
   s.pull.updated_at = new Date(real() - 2 * 864e5).toISOString();
   assert.ok(await later(5 * 60e3));
+  assert.deepEqual(events.filter((e) => e.op === "pr" && e.agentId === s.id).map((e) => e.text), ["1 new comment"]);
   assert.equal(await later(20 * 60e3), 0);
 
   gh.limit = Math.ceil((real() + ahead) / 1000) + 3600;
