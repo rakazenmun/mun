@@ -184,6 +184,7 @@ static class Lab {
     string exe = System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName, line = "\"" + exe + "\"";
     for (int i = 1; i < a.Length; i++) line += " \"" + a[i] + "\"";
     Start start = Pipes();
+    start.Desktop = Room(new List<string>());
     Proc made;
     Check(CreateProcessAsUserW(held, null, new StringBuilder(line), IntPtr.Zero, IntPtr.Zero, true, 0x08000400, IntPtr.Zero, null, ref start, out made), "plain");
     return Wait(made);
