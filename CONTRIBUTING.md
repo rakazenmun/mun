@@ -20,7 +20,7 @@ Open an issue and say what you're trying to do. For anything big, please wait fo
 
 ## Setting up
 
-You need Git and Node.js 20.19 or newer.
+You need Git and Node.js 22.12 or newer.
 
 ```
 git clone https://github.com/rakazenmun/mun
