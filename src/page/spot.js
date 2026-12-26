@@ -32,7 +32,7 @@ export function aim(x, y, up) {
   const kind = /^h[1-6]$/.test(el.localName) ? "heading" : el.localName === "input" && /^(submit|button|reset)$/.test(el.type) ? "button" : kinds[el.localName] || el.localName;
   const own = flat([...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.nodeValue).join(" "));
   const all = flat(el.innerText ?? el.textContent);
-  const name = own || (all.length <= 60 && all) || flat(el.getAttribute("aria-label") || el.getAttribute("alt") || el.getAttribute("placeholder") || el.getAttribute("title"));
+  const name = own || (all.length <= 60 && el.childElementCount < 2 && all) || flat(el.getAttribute("aria-label") || el.getAttribute("alt") || el.getAttribute("placeholder") || el.getAttribute("title"));
   const tag = (e) => `${e.localName}${e.id ? `#${e.id}` : ""}${[...e.classList].slice(0, 3).map((c) => `.${c}`).join("")}`;
 
   const r = el.getBoundingClientRect();
@@ -51,8 +51,20 @@ export function aim(x, y, up) {
   const s = getComputedStyle(el);
   const whole = el.outerHTML;
   const attrs = Object.fromEntries(["id", "class", "href", "src", "alt", "placeholder", "name", "aria-label", "title", "for", "data-testid"].filter((k) => el.getAttribute(k)).map((k) => [k, cut(el.getAttribute(k), 300)]));
+  const styles = [];
+  const match = (list, from) => {
+    for (const rule of list) {
+      if (rule.selectorText && !/^[*,:\sa-z]*$/.test(rule.selectorText) && el.matches(rule.selectorText)) styles.push([cut(rule.selectorText, 100), from]);
+      if (rule.cssRules?.length) match(rule.cssRules, from);
+    }
+  };
+  for (const sheet of [...el.ownerDocument.styleSheets].slice(0, 60)) {
+    try {
+      match(sheet.cssRules, sheet.ownerNode?.getAttribute?.("data-vite-dev-id") || sheet.href || "");
+    } catch {}
+  }
   const lead = flat([...el.querySelectorAll("*")].slice(0, 200).map((e) => flat([...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.nodeValue).join(" "))).find((t) => t.length > 2));
-  return { ...out, way: way.map((w) => cut(w, 80)).join(" > "), html: cut(flat(whole), 500), text: cut(all, 300), own: cut(own || lead, 200), attrs, look: { size: `${Math.round(r.width)}x${Math.round(r.height)}`, font: `${s.fontSize} ${s.fontWeight}`, color: s.color, background: s.backgroundColor } };
+  return { ...out, way: way.map((w) => cut(w, 80)).join(" > "), html: cut(flat(whole), 500), text: cut(all, 300), own: cut(own || lead, 200), attrs, styles: styles.slice(-4), look: { size: `${Math.round(r.width)}x${Math.round(r.height)}`, font: `${s.fontSize} ${s.fontWeight}`, color: s.color, background: s.backgroundColor } };
 }
 
 export function made(x, y, ups) {

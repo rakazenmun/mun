@@ -55,22 +55,42 @@ function read(repo, rel) {
 
 const show = (repo, rel, line) => `${showOf({ name: repo.spot }, rel.split(path.sep).join("/"))}${line ? `:${line}` : ""}`;
 
-export function given(agent, files) {
-  const out = [];
-  for (const f of files) {
-    const [, name, line] = /^(.*?)(?::(\d+))?$/.exec(f.replace(/^\/@fs/, "").replace(/\?.*$/, ""));
-    const bits = name.split(/[\\/]/).filter((b) => b && b !== "." && b !== "..");
-    for (const repo of eachRepo(agent)) {
-      for (let i = 0; i < bits.length; i++) {
-        const rel = bits.slice(i).join("/");
-        const at = resolve(repo.folder, `./${rel}`);
-        if (!at.inside || at.git || rules.shut(repo)?.(at.show) || !fs.statSync(at.full, { throwIfNoEntry: false })?.isFile()) continue;
-        out.push(show(repo, at.show, line));
-        break;
-      }
+export function part(agent, name) {
+  const re = new RegExp(`\\b(function|class|const|let|var)\\s+${safe(name)}\\b`);
+  for (const repo of eachRepo(agent)) {
+    for (const rel of walk(repo)) {
+      const text = read(repo, rel);
+      const at = text.search(re);
+      if (at >= 0) return show(repo, rel, text.slice(0, at).split("\n").length);
     }
   }
-  return [...new Set(out)].filter((f) => !/node_modules/.test(f)).slice(0, 2);
+  return "";
+}
+
+function* spots(agent, f) {
+  const [, name, line] = /^(.*?)(?::(\d+))?$/.exec(f.replace(/^\/@fs/, "").replace(/\?.*$/, ""));
+  const bits = name.split(/[\\/]/).filter((b) => b && b !== "." && b !== "..");
+  for (const repo of eachRepo(agent)) {
+    for (let i = 0; i < bits.length; i++) {
+      const at = resolve(repo.folder, `./${bits.slice(i).join("/")}`);
+      if (!at.inside || at.git || rules.shut(repo)?.(at.show) || /node_modules/.test(at.show) || !fs.statSync(at.full, { throwIfNoEntry: false })?.isFile()) continue;
+      yield { repo, rel: at.show, line };
+      break;
+    }
+  }
+}
+
+export const given = (agent, files) => [...new Set(files.flatMap((f) => [...spots(agent, f)].map(({ repo, rel, line }) => show(repo, rel, line))))].slice(0, 2);
+
+export function styled(agent, rule, from) {
+  const [at] = spots(agent, from);
+  if (!at) return {};
+  const text = read(at.repo, at.rel);
+  const i = text.search(new RegExp(`(^|[\\s,}/])${safe(rule).replace(/\s+/g, "\\s*")}\\s*[,{]`));
+  if (i < 0) return { at: show(at.repo, at.rel) };
+  const rest = text.slice(i).replace(/^[\s,}/]+/, "");
+  const [own = ""] = /^[^{}]*\{[^{}]*\}/.exec(rest) || [];
+  return { at: show(at.repo, at.rel, text.slice(0, text.length - rest.length).split("\n").length), own: own.length < 600 ? own : "" };
 }
 
 export function locate(agent, pick, page) {
