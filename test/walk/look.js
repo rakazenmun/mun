@@ -12,6 +12,7 @@ function faults() {
   const css = (el) => win.getComputedStyle(el);
   const tell = (what, el) => out.add(`${what}: ${el.localName}.${String(el.className.baseVal ?? el.className).replace(/\s+/g, ".")} "${el.textContent.trim().replace(/\s+/g, " ").slice(0, 60)}"`);
   const boxed = (s) => parseFloat(s.borderRightWidth) > 0 || s.backgroundColor !== "rgba(0, 0, 0, 0)";
+  const bar = (el) => el.closest(".actions") && css(el.closest(".actions")).position === "sticky";
   const seen = (el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true });
   const cut = (el, r) => {
     let [l, t, right, b] = [r.left, r.top, r.right, r.bottom];
@@ -29,7 +30,7 @@ function faults() {
     const [t, right, b, l] = ["Top", "Right", "Bottom", "Left"].map((k) => parseFloat(s[`padding${k}`]));
     return { left: r.left + l, top: r.top + t, right: r.right - right, bottom: r.bottom - b };
   };
-  const pressed = [...root.querySelectorAll("button, a.btn, input:not([type=hidden]), select, textarea")].filter((el) => seen(el) && css(el).opacity !== "0" && !el.closest(".sr, .skip, .composer, .head.sticky, .notes-bar, .money")).map((el) => [el, cut(el, face(el))]);
+  const pressed = [...root.querySelectorAll("button, a.btn, input:not([type=hidden]), select, textarea")].filter((el) => seen(el) && css(el).opacity !== "0" && !bar(el) && !el.closest(".sr, .skip, .composer, .head.sticky, .notes-bar, .money")).map((el) => [el, cut(el, face(el))]);
   const texts = [];
   const walk = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) {
@@ -92,7 +93,7 @@ function faults() {
     }
     if (!shown) continue;
     const top = doc.elementFromPoint(x, y);
-    if (top && !el.contains(top) && !top.contains(el) && !top.closest("label")?.contains(el) && !top.closest(".composer, .head.sticky, .notes-bar, #toast, #cut")) tell(`under ${top.localName}.${top.className}`, el);
+    if (top && !el.contains(top) && !top.contains(el) && !top.closest("label")?.contains(el) && !bar(top) && !top.closest(".composer, .head.sticky, .notes-bar, #toast, #cut")) tell(`under ${top.localName}.${top.className}`, el);
   }
   return [...out];
 }

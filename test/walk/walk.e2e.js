@@ -157,6 +157,7 @@ test("no key: the demo team downloads and answers", async () => {
   mock.queue.ollama.push([{ thinking: "A page with a counter." }, { tool: "write_file", input: { path: "hello.py", content: "from datetime import date\nprint(date.today())\n" } }], [{ tool: "run_command", input: { command: "python3 hello.py", reason: "See the date" } }], [{ tool: "send_message", input: { to: "user", text: "Here's hello.py." } }], [{ text: "ok" }], [{ text: "ok" }], [{ text: "ok" }]);
   mock.queue.release();
   await it.page.locator("#demo .demo-wait").waitFor({ state: "detached" });
+  await it.page.locator("#room .ideas button", { hasText: "Coder" }).click();
   await it.page.locator('form[data-form="post"] .send').click();
   await answer("deny", "wants to run a command");
   await it.page.locator("#room .msg", { hasText: "Here's hello.py." }).waitFor();
