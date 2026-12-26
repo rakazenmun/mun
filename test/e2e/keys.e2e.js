@@ -209,6 +209,9 @@ test("Tab shows where it is on every page", async () => {
 
 test("Tab never stops behind the message box or the page header", async () => {
   await api("POST", "/api/chat", { to: "Bo", text: Array.from({ length: 24 }, (_, i) => `- [link ${i}](https://example.com/${i})`).join("\n"), project: "main" });
+  await go("#/chat");
+  await page.locator("#room > *", { hasText: "link 23" }).last().waitFor();
+  await page.waitForFunction(async () => (await import("/state.js")).app.agents.every((a) => a.status === "idle"));
   const bad = [];
   const walk = async (p, from, n) => {
     await go(`#/${p}`);
