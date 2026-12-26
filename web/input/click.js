@@ -19,7 +19,7 @@ import { clearOld, dropOld, goSheet, moreOld, morePicks, oldPart, oldSheet } fro
 import { untilRow, peekFile, openDoc } from "../pages/agent.js";
 import { stopPlay, showStep, sayStep } from "../pages/replay.js";
 import { shareSheet, gifSheet } from "../sheets/share.js";
-import { raceOn, laneFiles } from "../pages/race.js";
+import { raceOn, laneFiles, flipRace } from "../pages/race.js";
 import { loadOllama, paintModels } from "../pages/local.js";
 import { moveTo, toFree } from "../free.js";
 import { agentSheet, folderSheet, paintExtra } from "../sheets/agent.js";
@@ -286,6 +286,7 @@ document.addEventListener("click", async (ev) => {
       const out = await api("POST", `/api/races/${raceNow().id}/undo`);
       if (out.skipped.length) toast(`Left alone: ${out.skipped.join(", ")}`);
     }
+    else if (act === "race-pages") flipRace();
     else if (act === "race-files") {
       const r = raceNow();
       const i = Number(el.dataset.lane);

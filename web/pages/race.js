@@ -6,6 +6,29 @@ import { main, render, drawSoon } from "../draw.js";
 import { readyHtml } from "../sheets/ready.js";
 import { eventHtml, catchUp, steps } from "../events.js";
 
+const paged = (r) => r.status === "open" && app.rpages?.id === r.id && app.rpages;
+
+async function findRace(r) {
+  const ids = r.lanes.filter((l) => l.id).map((l) => l.id);
+  const got = await Promise.all(ids.map((id) => api("GET", `/api/agents/${id}/page`).catch(() => ({}))));
+  if (raceNow()?.id !== r.id || !got.some((x) => x.ready && x.pages?.length)) return;
+  app.rpages = { on: false, ...paged(r), id: r.id };
+  const box = app.view === "race" && document.getElementById("race-tools");
+  if (box) box.innerHTML = raceTools(raceNow());
+}
+
+export function flipRace() {
+  const r = raceNow();
+  const now = paged(r);
+  now.on = !now.on;
+  if (!now.on) for (const l of r.lanes) api("DELETE", `/api/agents/${l.id}/page`).catch(() => {});
+  r.lanes.forEach((l, i) => ($(`.lane[data-lane="${i}"] .lane-page`, main).innerHTML = lanePage(r, l)));
+  document.getElementById("race-tools").innerHTML = raceTools(r);
+  $('[data-act="race-pages"]', main).focus();
+}
+
+const lanePage = (r, l) => (paged(r)?.on && l.id ? `<mun-page data-agent="${l.id}" data-name="${esc(l.name)}"></mun-page>` : "");
+
 const testing = (l) => ["ask", "line", "running"].includes(l.test?.state);
 export const raceOn = (r) => r.status === "open" && r.lanes.some((l) => ["ready", "running"].includes(l.state) || testing(l));
 export const raceWaits = () => here("races").some((r) => r.status === "open" && !raceOn(r));
@@ -103,6 +126,7 @@ function laneHtml(r, l, i) {
     <div class="top"><h3 aria-level="2"><b class="${tint(l.name)}">${esc(l.name)}</b> <span class="muted mono">${esc(l.model)}</span>${l.full ? ` <span class="tag danger">Full access</span>` : ""}</h3><span class="lane-pill">${r.winner === i ? `<span class="tag">Kept</span>` : lanePill(l)}</span></div>
     <div class="lane-nums">${laneNums(l)}</div>
     <div class="lane-test">${laneTest(r, l, i)}</div>
+    <div class="lane-page">${lanePage(r, l)}</div>
     ${r.status === "open" ? `<div class="lane-feed" tabindex="0" role="group" ${aria(`${l.name}'s steps`)}>${laneSteps(l, i)}</div>` : ""}
     <div class="lane-end">${laneEnd(r, l, i)}</div>
   </section>`;
@@ -123,7 +147,9 @@ function raceLine(r) {
 function raceTools(r) {
   if (r.status === "keeping") return "";
   if (r.status === "copying") return `<button class="btn" data-act="race-stop">Stop</button>`;
-  if (r.status === "open") return raceOn(r) ? `<button class="btn" data-act="race-stop">Stop All</button>` : `<button class="btn" data-act="race-drop">Keep None</button>`;
+  const now = paged(r);
+  const see = now ? `<button class="btn ${now.on || raceOn(r) ? "" : "blue"}" data-act="race-pages">${now.on ? "Hide Pages" : "See Pages"}</button>` : "";
+  if (r.status === "open") return raceOn(r) ? `${see}<button class="btn" data-act="race-stop">Stop All</button>` : `${see}<button class="btn" data-act="race-drop">Keep None</button>`;
   return `${r.change && !r.undone ? `<button class="btn" data-act="race-undo">Undo</button>` : ""}<button class="btn blue" data-act="race-new">New Race</button>`;
 }
 
@@ -143,6 +169,7 @@ export function racePage() {
 export async function loadRace() {
   const r = raceNow();
   if (!r || r.status !== "open" || app.newRace) return;
+  findRace(r);
   const [{ lanes }, late] = await catchUp(api("GET", `/api/races/${r.id}/events`));
   if (app.view !== "race" || raceNow()?.id !== r.id) return;
   app.rlive = { id: r.id, lanes: lanes.map((l) => l.filter((e) => steps.includes(e.type) && e.name !== "send_message")) };
@@ -167,6 +194,7 @@ export function paintRace(old) {
   document.getElementById("race-line").innerHTML = raceLine(r);
   document.getElementById("race-sum").textContent = raceSum(r);
   document.getElementById("race-tools").innerHTML = raceTools(r);
+  if (r.status === "open" && r.lanes.some((l, i) => l.state !== old.lanes[i].state)) findRace(r);
   r.lanes.forEach((l, i) => {
     const box = $(`.lane[data-lane="${i}"]`, main);
     if (!box) return;

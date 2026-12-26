@@ -19,6 +19,7 @@ let mock;
 let app;
 let page;
 let ada;
+let bo;
 
 const call = (method, url, data) => page.evaluate(async ([method, url, data]) => {
   const headers = { "x-mun-token": document.querySelector('meta[name="mun-token"]').content, "content-type": "application/json" };
@@ -169,6 +170,62 @@ add(" require " + typeof require + " mun " + typeof window.mun + " opener " + (w
   assert.equal(await page.locator("mun-page img, .mark b").count(), 0);
 });
 
+test("with more pages there's a list, and a page that needs its server offers to start it", async () => {
+  const home = path.join(top, "more");
+  fs.mkdirSync(home);
+  fs.writeFileSync(path.join(home, "index.html"), '<script type="module" src="/src/main.tsx"></script>');
+  bo = await call("POST", "/api/agents", { keyId: ada.keyId, name: "Bo", model: "claude-test", folder: home });
+  await page.locator(`#side-agents [data-agent="${bo.id}"]`).click();
+  await page.locator("#page-btn").click();
+  await page.locator('[data-pv="ask"]', { hasText: "Ask Bo to Start It" }).waitFor();
+  assert.ok(await page.locator('[data-pv="point"]').isDisabled());
+  assert.ok(await page.locator('[data-pv="more"]').isHidden());
+  await page.locator('[data-pv="close"]').click();
+  fs.writeFileSync(path.join(home, "about.html"), html());
+  await page.locator(`#side-agents [data-agent="${ada.id}"]`).click();
+  await page.locator(`#side-agents [data-agent="${bo.id}"]`).click();
+  await page.locator("#page-btn").click();
+  await page.locator('[data-pv="ask"]').waitFor();
+  await page.locator('[data-pv="more"]').click();
+  await page.locator('[role="menuitem"]', { hasText: "about.html" }).click();
+  await shows(10, 10, [255, 99, 71], "The other page");
+});
+
+test("the copies in a race show side by side, and pointing at one tells only that agent", async () => {
+  const shared = path.join(top, "shared");
+  fs.mkdirSync(shared);
+  fs.writeFileSync(path.join(shared, "index.html"), html());
+  await call("POST", "/api/races", { job: "Make it nicer", ids: [ada.id, bo.id], folder: shared, project: "main" });
+  await page.locator('[data-nav="race"]').click();
+  await page.locator('[data-act="race-pages"]').click();
+  const both = page.locator(".lane mun-page");
+  await until(() => page.evaluate(() => {
+    const all = [...document.querySelectorAll(".lane mun-page")];
+    return all.length === 2 && all.every((el) => el.w === 1280 && el.drawn && Math.abs(el.ink.getImageData(4, 2, 1, 1).data[1] - 99) < 14);
+  }), "Both pages");
+  const [a, b] = [await both.nth(0).boundingBox(), await both.nth(1).boundingBox()];
+  assert.ok(b.x >= a.x + a.width && a.y === b.y, "they aren't side by side");
+  await page.locator('[data-act="race-keep"]').nth(1).waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, "live-race.png") });
+  await both.nth(1).locator('[data-pv="point"]').click();
+  const at = await both.nth(1).evaluate((el) => {
+    const r = el.canvas.getBoundingClientRect();
+    return [r.left + 80 * el.scale, r.top + 145 * el.scale];
+  });
+  await page.mouse.click(...at);
+  await page.locator(".pv-ask textarea").fill("Rounder please");
+  await page.keyboard.press("Enter");
+  await page.locator(".pv-ask").waitFor({ state: "detached" });
+  const told = await until(() => [mock.seen.filter((s) => JSON.stringify(s.body || "").includes("Rounder please"))].find((l) => l.length), "The words");
+  assert.ok(told.every((s) => JSON.stringify(s.body.system).includes("You are Bo,")), "another agent got the words");
+  await page.locator('[data-act="race-pages"]', { hasText: "Hide Pages" }).click();
+  await both.first().waitFor({ state: "detached" });
+  await page.locator('[data-act="race-drop"]').click();
+  await page.locator(`#side-agents [data-agent="${ada.id}"]`).click();
+  await page.locator("mun-page").waitFor();
+  await page.locator('mun-page [data-pv="point"]').click();
+});
+
 test("on a phone the page fills the screen, a finger scrolls it and a tap points", async () => {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
@@ -183,7 +240,7 @@ test("on a phone the page fills the screen, a finger scrolls it and a tap points
   await page.locator('mun-page [data-pv="point"][aria-pressed="true"]').click();
   await page.locator('[name="address"]').fill("index.html");
   await page.keyboard.press("Enter");
-  await until(async () => (await live()).title === "Shop" && (await live()).w === 390, "The page");
+  await until(async () => (await live()).title === "Shop" && (await live()).w === 390 && !(await live()).busy, "The page");
   await page.locator('[name="address"]').blur();
   const box = await page.locator("mun-page").boundingBox();
   assert.deepEqual([box.x, box.y, box.width, box.height], [0, 0, 390, 780]);

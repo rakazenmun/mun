@@ -23,6 +23,8 @@ const icons = {
 const sizes = { fit: "Fit", phone: "Phone", wide: "Desktop" };
 const btn = (act, text, more = "") => `<button type="button" class="pv-btn" data-pv="${act}" title="${text}" ${aria(text)} ${more}>${icon(icons[act])}</button>`;
 
+const small = matchMedia("(max-width: 900px)");
+
 // saved
 const keyOf = (id) => `mun-page-${id}`;
 const kept = (id) => {
@@ -76,7 +78,7 @@ export async function findPages(id) {
   app.live.pages = got.pages;
   app.live.ready = got.ready;
   b.hidden = !got.pages.length && !view();
-  view()?.found();
+  view()?.found(got.pages);
 }
 
 let soon = 0;
@@ -91,7 +93,7 @@ class Page extends HTMLElement {
     this.who = this.dataset.agent;
     this.v = Math.random().toString(36).slice(2);
     this.url = `/api/agents/${this.who}/page`;
-    Object.assign(this, { queue: [], ack: 0, scale: 1, w: 0, h: 0, held: 0, state: {}, at: null, size: kept(this.who).size || "fit", hushed: new Set() });
+    Object.assign(this, { queue: [], ack: 0, scale: 1, w: 0, h: 0, held: 0, state: {}, at: null, pages: [], race: this.dataset.name, size: this.dataset.name ? "wide" : kept(this.who).size || "fit", hushed: new Set() });
     this.innerHTML = `<div class="pv-bar">${btn("back", "Back")}${btn("again", "Reload")}
       <form class="pv-go"><input name="address" aria-label="Page address" placeholder="Page or address" spellcheck="false" autocapitalize="off" autocomplete="off">${btn("more", "Pages", `aria-haspopup="menu" hidden`)}</form>
       <div class="seg pv-size" role="group" aria-label="Page size">${Object.keys(sizes).map((k) => `<button type="button" data-pv="size" data-size="${k}" title="${sizes[k]}" ${aria(sizes[k])}>${icon(icons[k])}</button>`).join("")}</div>
@@ -126,23 +128,30 @@ class Page extends HTMLElement {
     this.stop();
   }
 
+  keep(more) {
+    if (!this.race) keep(this.who, more);
+  }
+
   get name() {
-    return agentById(this.who)?.name || "";
+    return this.race || agentById(this.who)?.name || "";
   }
 
   // open
   async begin() {
-    if (!app.live?.pages) await findPages(this.who).catch(() => {});
+    if (this.race) this.pages = (await api("GET", this.url).catch(() => ({}))).pages || [];
+    else if (!app.live?.pages) await findPages(this.who).catch(() => {});
+    if (!this.race) this.pages = app.live?.pages || [];
     if (this.gone || this.page) return;
     const was = kept(this.who).page;
-    const { pages = [] } = app.live || {};
+    const { pages } = this;
+    this.querySelector('[data-pv="more"]').hidden = pages.length < 2;
     const next = pages.find((p) => p.page === was) || pages[0];
     if (next) this.go(next.page);
     else this.paint();
   }
 
-  found() {
-    const { pages } = app.live;
+  found(pages) {
+    this.pages = pages;
     this.querySelector('[data-pv="more"]').hidden = pages.length < 2;
     const now = pages.find((p) => p.page === this.page);
     if (pages[0] && (!this.page || (this.asks && (!now?.needs || pages[0].kind === "server")))) this.go(pages[0].page);
@@ -156,7 +165,7 @@ class Page extends HTMLElement {
   }
 
   get small() {
-    return getComputedStyle(this).position === "fixed";
+    return this.race ? small.matches : getComputedStyle(this).position === "fixed";
   }
 
   fit() {
@@ -171,10 +180,10 @@ class Page extends HTMLElement {
   go(page, sure) {
     page = String(page || "").trim();
     if (!page) return;
-    const needs = !sure && app.live?.pages?.find((p) => p.page === page)?.needs;
+    const needs = !sure && this.pages.find((p) => p.page === page)?.needs;
     Object.assign(this, { page, asks: needs, state: {}, error: "", fresh: true });
     this.form.address.value = page;
-    keep(this.who, { page });
+    this.keep({ page });
     this.unpick();
     this.paint();
     if (needs) return this.stop();
@@ -273,13 +282,13 @@ class Page extends HTMLElement {
       b.classList.toggle("on", on);
       b.setAttribute("aria-pressed", on);
     });
-    const ask = `<button type="button" class="btn small blue" data-pv="ask">Ask ${esc(this.name)} to Start It</button>`;
+    const ask = this.race ? "" : `<button type="button" class="btn small blue" data-pv="ask">Ask ${esc(this.name)} to Start It</button>`;
     const html = this.error
       ? `<p>${esc(this.error)}</p><button type="button" class="btn small" data-pv="again">Try Again</button>`
       : this.asks
         ? `<p>This page only works with its server running.</p><div>${ask}<button type="button" class="btn small" data-pv="sure">Open Anyway</button></div>`
         : !this.page
-          ? `<p>No page yet. Ask ${esc(this.name)} to make one.</p>`
+          ? `<p>No page yet.${this.race ? "" : ` Ask ${esc(this.name)} to make one.`}</p>`
           : s.waits
             ? `<p>${esc(s.problem)} It shows up here once the server runs.</p>${ask}`
             : s.problem
@@ -292,6 +301,7 @@ class Page extends HTMLElement {
       this.over.innerHTML = html;
     }
     this.over.hidden = !html;
+    this.querySelector('[data-pv="point"]').disabled = !!(this.error || this.asks || !this.page || s.problem);
     this.classList.toggle("blank", !!html);
     this.tell();
   }
@@ -325,7 +335,7 @@ class Page extends HTMLElement {
       } else if (act === "again") this.state.problem || this.error || !this.line ? this.go(this.page, true) : this.push({ k: "reload" });
       else if (act === "sure") this.go(this.page, true);
       else if (act === "back") this.push({ k: "back" });
-      else if (act === "size") this.resize(el.dataset.size);
+      else if (act === "size") for (const p of this.race ? document.querySelectorAll("mun-page") : [this]) p.resize(el.dataset.size);
       else if (act === "point") this.pointing(!this.on);
       else if (act === "wider") await this.pick(true);
       else if (act === "hush") this.hushed.add(el.dataset.what), this.tell();
@@ -346,12 +356,12 @@ class Page extends HTMLElement {
 
   list(el) {
     const r = el.getBoundingClientRect();
-    openMenu(app.live.pages.slice(0, 15).map((p, i) => `<button data-page="${i}">${odd(p.page)}</button>`).join(""), r.right - 220, r.bottom + 6, (b) => this.go(app.live.pages[b.dataset.page].page));
+    openMenu(this.pages.slice(0, 15).map((p, i) => `<button data-page="${i}">${odd(p.page)}</button>`).join(""), r.right - 220, r.bottom + 6, (b) => this.go(this.pages[b.dataset.page].page));
   }
 
   resize(size) {
     this.size = size;
-    keep(this.who, { size });
+    this.keep({ size });
     this.unpick();
     this.fit();
     this.paint();

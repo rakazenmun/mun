@@ -208,6 +208,7 @@ mun-page { position: sticky; top: calc(var(--head, 98px) + 14px); height: calc(1
 .pv-bar { flex: none; display: flex; align-items: center; gap: 4px; padding: 7px 8px; border-bottom: var(--border-w) solid var(--line); background: var(--panel); }
 .pv-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 28px; height: 28px; padding: 0 5px; border: 0; border-radius: calc(7px * var(--round)); background: none; color: var(--ink2); font-weight: 500; cursor: pointer; }
 .pv-btn:hover { background: var(--fill); color: var(--ink); }
+.pv-btn:disabled { opacity: 0.4; background: none; cursor: default; }
 .pv-bar svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .pv-point { padding: 0 10px 0 7px; background: var(--fill); color: var(--ink); }
 .pv-point.on, .pv-point.on:hover { background: var(--blue); color: var(--on-blue); }
@@ -1022,6 +1023,9 @@ mun-lines { display: block; container-type: inline-size; }
 .lane:not(.on) .lane-feed:empty { display: none; }
 .lane-feed > * { flex: none; }
 .lane-feed .ev-tool summary { grid-template-columns: 52px minmax(0, 1fr) auto; padding: 6px 10px; }
+.lane-page:empty { display: none; }
+.lane-page mun-page { position: relative; inset: auto; z-index: 0; height: min(56vh, 520px); border: var(--border-w) solid var(--line); border-radius: calc(10px * var(--round)); }
+.lane-page [data-pv="close"], .lane-page [data-pv="back"] { display: none; }
 .lane-test { display: flex; flex-direction: column; gap: 8px; }
 .lane-test:empty { display: none; }
 .lane-test .ev-tool summary, .lane-test .ev-tool .row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 12px; border: 0; }
