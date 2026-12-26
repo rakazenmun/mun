@@ -177,7 +177,7 @@ test("a folder that already has an account, or that an agent can read, is refuse
   await assert.rejects(add({ name: "side", dir: "~/other" }), /already a Claude Code side/);
   await assert.rejects(add({ name: "Third", dir: "~/.claude-side" }), /Another account/);
   const third = await add({ name: "Third" });
-  assert.deepEqual((await state()).keys.filter((k) => k.app).map((k) => k.label), ["Claude Code", "Claude Code Side", "Claude Code Third", "Codex"]);
+  assert.deepEqual((await state()).keys.filter((k) => k.app).map((k) => k.label), ["Claude Code", "Claude Code Side", "Claude Code Third", "Codex", "GitHub Copilot", "OpenCode", "Pi"]);
   for (const x of [id, third.id]) await api("DELETE", `/api/keys/${x}`);
 });
 

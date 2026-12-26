@@ -9,6 +9,9 @@ export function clouds() {
   const seen = [];
   const steps = [];
   let n = 0;
+  let names = [];
+  // each app puts its own prefix on mun's tools
+  const full = (tool) => names.find((x) => new RegExp(`^(mcp__mun__|mun[-_])?${tool}$`).test(x)) || tool;
   const server = http.createServer((req, res) => {
     const parts = [];
     req.on("data", (d) => parts.push(d));
@@ -18,9 +21,11 @@ export function clouds() {
       const body = text.startsWith("{") ? JSON.parse(text) : {};
       const a = /^\/v1\/messages(\?|$)/.test(req.url);
       if (req.method !== "POST" || !(a || req.url.endsWith("/responses"))) return res.writeHead(404, { "content-type": "application/json" }).end("{}");
+      names = (body.tools || []).flatMap((t) => t.tools || t).map((t) => t.name);
       seen.push({ body, text });
       const step = steps.shift() || [{ text: "Done." }];
       n++;
+      if (step.fail) return res.writeHead(step.fail, { "content-type": "application/json" }).end(JSON.stringify({ type: "error", error: { type: "error", message: step[0].text } }));
       res.writeHead(200, { "content-type": "text/event-stream" });
       const ev = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
       (a ? anthropic : openai)(step, ev);
@@ -35,7 +40,7 @@ export function clouds() {
         ? [{ type: "thinking", thinking: "", signature: "" }, { type: "thinking_delta", thinking: b.think }]
         : b.text
           ? [{ type: "text", text: "" }, { type: "text_delta", text: b.text }]
-          : [{ type: "tool_use", id: `toolu_${n}_${index}`, name: `mcp__mun__${b.tool}`, input: {} }, { type: "input_json_delta", partial_json: JSON.stringify(b.input) }];
+          : [{ type: "tool_use", id: `toolu_${n}_${index}`, name: full(b.tool), input: {} }, { type: "input_json_delta", partial_json: JSON.stringify(b.input) }];
       ev("content_block_start", { index, content_block });
       ev("content_block_delta", { index, delta });
       if (b.think) ev("content_block_delta", { index, delta: { type: "signature_delta", signature: "c2ln" } });
