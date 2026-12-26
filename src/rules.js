@@ -168,13 +168,13 @@ const spot = (a, p) => {
 function spots(a, p) {
   const all = roots(a);
   if (all.length < 2 || all.some((r) => p.toLowerCase().startsWith(`${r.name.toLowerCase()}:`))) return [spot(a, p)].filter(Boolean);
-  return all.flatMap((r) => {
+  return [spot(a, p), ...all.map((r) => {
     try {
-      return [resolve(r.folder, p)];
+      return resolve(r.folder, p);
     } catch {
-      return [];
+      return null;
     }
-  });
+  })].filter(Boolean);
 }
 
 function touches(a, file, target) {
@@ -183,10 +183,13 @@ function touches(a, file, target) {
   if (!at || !all.length) return false;
   const inside = (at.rel ?? at.show).split(/[\\/]/).map((s) => s.toLowerCase());
   if (!/[\\/~]/.test(target) && inside.includes(target.toLowerCase())) return true;
-  if (all.some((to) => store.under(to.full, at.full))) return true;
-  const [home] = a.off || [];
-  const [to] = all;
-  return !!home && store.within(home, to.full) && store.under(path.join(fs.realpathSync(a.folder), path.relative(home, to.full)), at.full);
+  return all.some((to) => store.under(to.full, at.full) || copies(a, to.full).some((full) => store.under(full, at.full)));
+}
+
+// a rule about a file in the user's repo holds for the agent's own copy of it
+function copies(a, full) {
+  const from = [...(a.off ? [[a.off[0], a.folder]] : []), ...roots(a).filter((r) => r.git && r.git.repo !== full).map((r) => [r.git.repo, r.folder])];
+  return from.filter(([home]) => store.within(home, full)).map(([home, folder]) => path.join(fs.realpathSync(folder), path.relative(home, full)));
 }
 
 const same = (host, target) => [host, host.replace(/:\d+$/, "")].some((h) => h === target || h.endsWith(`.${target}`));

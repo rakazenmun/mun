@@ -181,6 +181,28 @@ test("a never rule on a file holds in every folder", async () => {
   rules.remove(rule.id);
 });
 
+test("a never rule written as folder/file or with the path in your repo holds too", () => {
+  const s = setup();
+  fs.writeFileSync(path.join(s.server, ".env"), "KEY=1");
+  const never = (target, agent, files) => {
+    const rule = rules.add({ how: "never", text: `Never read ${target}`, kind: "path", target });
+    const shut = rules.shut(agent);
+    rules.remove(rule.id);
+    return files.map((f) => !!shut(f));
+  };
+  for (const target of ["server/.env", "./server/.env", "server:.env"]) assert.deepEqual(never(target, s.agent, ["server:.env", "shop:.env", "server:a.txt"]), [true, false, false], target);
+
+  const repo = path.join(s.outside, "repo");
+  fs.mkdirSync(path.join(repo, "keys"), { recursive: true });
+  const git = { repo, base: "main", branch: "mun/eve" };
+  const one = { ...s.agent, more: undefined, git };
+  fs.mkdirSync(path.join(s.shop, "keys"));
+  for (const target of ["keys", "keys/live.json"]) assert.deepEqual(never(path.join(repo, target), one, ["keys/live.json", "a.txt"]), [true, false], target);
+  assert.deepEqual(never(repo, one, ["a.txt"]), [false]);
+  const two = { ...s.agent, more: [{ name: "server", folder: s.server, git }] };
+  assert.deepEqual(never(path.join(repo, "keys"), two, ["server:keys/live.json", "shop:keys/live.json"]), [true, false]);
+});
+
 test("lists and searches cover both and say which", async () => {
   const s = setup();
   const list = (await s.tool("list_files", {})).output;
