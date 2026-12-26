@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
 // a wall hides the home folder, and it can't be inside the temp folder
 for (const k of ["TMPDIR", "TEMP", "TMP"]) process.env[k] = os.homedir();
 const { add, agents, broker, close, folder, idle, put, say, script, top, use } = await import("./guide-setup.js");
+const { paths } = await import("../src/tools.js");
 const wall = await import("../src/wall/wall.js");
 await wall.ready();
 const on = { skip: wall.info().status !== "ready" && wall.info().why };
@@ -45,4 +47,14 @@ test("a skill an agent can change opens nothing, or it could swap a script for a
   assert.match(agents.get(ivy.id).events.findLast((e) => e.name === "use_skill").output, /Loaded near/);
   const { given } = wall.build(agents.get(ivy.id).data, dir, "true").p;
   assert.deepEqual(given.filter((f) => f.startsWith(dir)), []);
+});
+
+test("a folder on your PATH that an agent swapped for a link opens nothing", on, async () => {
+  put(top, { "docs/tax.txt": "PRIVATE-TEXT" });
+  const dir = folder({}, true);
+  const max = await add("Max", dir);
+  fs.symlinkSync(path.join(top, "docs"), path.join(dir, "bin"), "junction");
+  paths.set(max.id, [path.join(dir, "bin"), process.env.PATH].join(path.delimiter));
+  const { read } = wall.build(agents.get(max.id).data, dir, "true", { list: paths.get(max.id) }).p;
+  assert.ok(!read.includes(path.join(top, "docs")));
 });

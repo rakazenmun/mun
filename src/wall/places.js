@@ -86,7 +86,7 @@ export const spaces = (a) => [a.of || a, ...((a.of || a).more || [])].map((x) =>
 export const tmpOf = (id) => path.join(agentDir(id), "tmp");
 
 function fromPath(list) {
-  return String(list || "").split(path.delimiter).filter((d) => path.isAbsolute(d)).flatMap((d) => {
+  return String(list || "").split(path.delimiter).filter((d) => path.isAbsolute(d) && !ours(d)).flatMap((d) => {
     const full = real(d);
     if (!full || !inHomes(full) || homes().includes(full)) return [];
     const up = path.dirname(full);
@@ -123,8 +123,17 @@ export function login(command) {
   return { files: uniq(files), env };
 }
 
+const areasOf = () => listAgents().flatMap(spaces).map((f) => real(f) || f);
+
+// an agent can swap a folder of its own for a link, like the .venv/bin on your PATH
+function ours(p) {
+  const areas = areasOf().filter((a) => !within(a, user));
+  for (let at = p; path.dirname(at) !== at; at = path.dirname(at)) if (areas.includes(real(at))) return true;
+  return !!planted(p);
+}
+
 export function planted(p) {
-  const areas = listAgents().flatMap(spaces).map((f) => real(f) || f);
+  const areas = areasOf();
   for (let at = p; path.dirname(at) !== at; at = path.dirname(at)) if (stat(at)?.isSymbolicLink() && areas.some((a) => within(a, path.dirname(at)))) return at;
   return "";
 }
@@ -168,7 +177,7 @@ export function policy(agent, folder, { rules = [], shut = [], list, net = true 
   const ok = (p) => p && !planted(p) && !(under(mun, p) && !inside(p));
   const paths = rules.filter((x) => x.kind === "path" && ok(x.target));
   const write = uniq([...folders, ...gits, real(cache), real(tmp), ...paths.filter((x) => x.act === "write").map((x) => real(x.target))]);
-  const reads = uniq([...at(kits).map(real), ...named.map((k) => process.env[k]).filter((d) => d && path.isAbsolute(d)).map(real), ...fromPath(list), ...repos.flatMap((r) => r.more), ...paths.filter((x) => x.act !== "write" && x.act !== "delete").map((x) => real(x.target))]).filter((p) => !homes().includes(p) && !within(p, user))
+  const reads = uniq([...[...at(kits), ...named.map((k) => process.env[k]).filter((d) => d && path.isAbsolute(d))].filter((d) => !ours(d)).map(real), ...fromPath(list), ...repos.flatMap((r) => r.more), ...paths.filter((x) => x.act !== "write" && x.act !== "delete").map((x) => real(x.target))]).filter((p) => !homes().includes(p) && !within(p, user))
     .filter((p) => !write.some((w) => within(w, p)));
   const wide = folders.some((f) => within(f, user));
   const keep = (p) => stat(p) && !folders.some((f) => within(p, f)) && (win || !paths.some((x) => within(p, x.target) || within(x.target, p)));
