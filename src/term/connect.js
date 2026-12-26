@@ -20,15 +20,19 @@ const ways = [(args) => `".mun/mun" ${args}`, (args) => `sh -c '${look} ${args}'
 
 const near = (name) => 4800 + (crypto.createHash("sha256").update(name).digest().readUInt16BE() % 1000);
 
-async function free(from) {
+async function pick(from, take) {
   for (let port = from; port < from + 40; port++) {
-    const ok = await new Promise((done) => {
-      const s = net.createServer().once("error", () => done(false)).listen(port, "127.0.0.1", () => s.close(() => done(true)));
+    const got = await take(port).catch((err) => {
+      if (!["EADDRINUSE", "EACCES"].includes(err.code)) throw err;
     });
-    if (ok) return port;
+    if (got) return got;
   }
   throw new Error("Every port mun tried is taken. Close another mun connect first.");
 }
+
+const free = (port) => new Promise((done, fail) => {
+  const s = net.createServer().once("error", fail).listen(port, "127.0.0.1", () => s.close(() => done(port)));
+});
 
 function spotFor() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mun-"));
@@ -110,12 +114,12 @@ export async function connect([host, ...extra], version) {
   if (host.startsWith("-") || /\s/.test(host)) throw wrong("Put the computer first and SSH's own options after --, like mun connect me@homepc -- -p 2222.");
   const name = word(os.hostname());
   const sock = spotFor();
-  const inner = sock ? 0 : await free(46000 + crypto.randomInt(2000));
+  const inner = sock ? 0 : await pick(46000 + crypto.randomInt(2000), free);
   const o = { host, extra, name, sock, port: inner };
   let up = false;
   console.log(`Connecting to ${flat(host)}…`);
-  const mine = await free(near([host, ...extra].join(" ")));
-  const door = await relay({ port: mine, to: () => up && (sock ? { path: sock } : { host: "127.0.0.1", port: inner }) });
+  const door = await pick(near([host, ...extra].join(" ")), (port) => relay({ port, to: () => up && (sock ? { path: sock } : { host: "127.0.0.1", port: inner }) }));
+  const mine = door.port;
   let { line, way } = await begin(o);
   const first = line.said;
   const there = flat(first.host || host);
