@@ -3,6 +3,7 @@ import path from "node:path";
 import { Worker } from "node:worker_threads";
 import { resolve, grab, real, folded } from "./tools.js";
 import { clean } from "./bus.js";
+import { line, named } from "./trigger.js";
 
 const LIMIT = Number(process.env.MUN_CHECK_LIMIT) || 2000;
 const REST = 60000;
@@ -115,7 +116,7 @@ const lookers = {
     const hit = tries.find((f) => at.text(f) !== null);
     if (!hit) {
       const other = at.dir(want) ? "" : near(at, file, want, /\.(?:[mc]?[jt]s|[jt]sx|json|vue|svelte)$/);
-      return other ? { near: route(file, other) } : null;
+      return other ? { near: named(route(file, other)) } : null;
     }
     if (esm && hit !== want && hit.startsWith(want) && /\.[mc]?js$/.test(hit)) {
       const p = pack(at, file);
@@ -141,7 +142,7 @@ const lookers = {
     }
     if (!dots && !spots.some((dir) => at.dir(dir + rest[0]))) return null;
     const other = rest.length ? near(at, file, rest.at(-1), /\.py$/) : "";
-    return other ? { near: other } : null;
+    return other ? { near: named(other) } : null;
   },
   module(at, { file }) {
     return file.endsWith(".mjs") || (/\.js$/.test(file) && pack(at, file)?.type === "module");
@@ -160,7 +161,7 @@ const lookers = {
         if (new RegExp(py ? `^(?:(?:async\\s+)?def|class)\\s+${word}|^${word}\\s*=` : `^export\\s+(?:async\\s+)?(?:function\\*?|class|const|let|var|enum)\\s+${word}`, "m").test(text)) found[n].add(f);
       }
     }
-    return Object.fromEntries(names.filter((n) => found[n].size === 1).map((n) => [n, py ? [...found[n]][0] : route(file, [...found[n]][0])]));
+    return Object.fromEntries(names.filter((n) => found[n].size === 1).map((n) => [n, named(py ? [...found[n]][0] : route(file, [...found[n]][0]))]));
   },
   flow(at, { file }) {
     return above(file).some((dir) => at.text(`${dir}.flowconfig`) !== null) || pack(at, file)?.deps.some((d) => /^(?:flow-bin|react-native|@babel\/preset-flow)$/.test(d));
@@ -236,7 +237,7 @@ function send(job, at) {
 }
 
 // check
-const said = (e) => `Line ${e.line}: ${e.text}.${e.more ? ` It looks like ${e.more}.` : ""}${e.code ? `\n${e.line}: ${e.code}` : ""}`;
+const said = (e) => `Line ${e.line}: ${line(e.text)}.${e.more ? ` It looks like ${e.more}.` : ""}${e.code ? `\n${e.line}: ${e.code}` : ""}`;
 
 export async function tell(agent, edits, results, shut) {
   const files = new Map();
@@ -260,7 +261,7 @@ export async function tell(agent, edits, results, shut) {
     if (broken.size > 200) broken.delete(broken.keys().next().value);
     if (now.times > AGAIN) continue;
     const n = `${got.all} error${got.all === 1 ? "" : "s"}`;
-    const text = `\n${file} ${now.times > 1 ? "still has" : "has"} ${n}${now.times > 1 ? "" : " now"}${got.all > got.list.length ? `, and these are the first ${got.list.length}` : ""}:\n${got.list.map(said).join("\n")}`;
+    const text = `\n${named(file)} ${now.times > 1 ? "still has" : "has"} ${n}${now.times > 1 ? "" : " now"}${got.all > got.list.length ? `, and these are the first ${got.list.length}` : ""}:\n${got.list.map(said).join("\n")}`;
     results.find((x) => x.id === e.id).output += text;
     e.tool.output += clean(text);
     e.tool.note += ` · ${n}`;

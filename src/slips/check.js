@@ -7,6 +7,7 @@ import { json, yml, toml, page } from "./data.js";
 const MOST = 5;
 const LONG = 400000;
 const relaxed = /(?:^|\/)(?:[tj]sconfig[^/]*|\.(?:eslint|babel|swc|jshint|markdownlint)rc[^/]*|devcontainer|deno|biome|turbo|nx|wrangler|language-configuration)\.json$|\.jsonc$|\.code-workspace$|\/\.(?:vscode|zed|devcontainer)\/|^\.(?:vscode|zed|devcontainer)\//;
+const word = /^[\p{ID_Start}$_][\p{ID_Continue}$]*$/u;
 const scripts = /^\.(?:[mc]?[jt]s|[jt]sx)$/;
 const readers = {
   ".json": (text, file) => json(text, relaxed.test(file)),
@@ -45,7 +46,7 @@ async function scriptImports(now, old, file, look) {
     if (!there?.exports || (i.how === "import" && !there.esm)) continue;
     for (const n of names) {
       if (there.exports.has(n.name)) continue;
-      const list = [...there.exports].filter((x) => x !== "default");
+      const list = [...there.exports].filter((x) => x !== "default" && word.test(x));
       out.push({ line: n.line, text: n.name === "default" ? `${i.from} has no default export${list.length ? `. It exports ${some(list)}` : ""}` : `${i.from} doesn't export ${n.name}${list.length ? `. It exports ${some(list)}` : ""}` });
     }
   }
