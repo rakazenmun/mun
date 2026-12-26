@@ -32,3 +32,7 @@ export function caches(dir, folder) {
     DOTNET_CLI_HOME: at("dotnet"),
   };
 }
+
+const BOX = "/tmp/mun-cache";
+
+export const inBox = (folder) => ({ ...caches(BOX, folder), GRADLE_USER_HOME: `${BOX}/gradle`, MAVEN_ARGS: `-Dmaven.repo.local=${BOX}/maven` });

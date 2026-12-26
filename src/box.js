@@ -8,6 +8,7 @@ import * as store from "./store.js";
 import { send } from "./bus.js";
 import { keeper } from "./output.js";
 import { log } from "./log.js";
+import { inBox } from "./caches.js";
 
 const LIMIT = 60000;
 const lima = path.join(store.home, "lima");
@@ -392,7 +393,7 @@ export async function run(agent, command, { signal, timeout = 120000 } = {}) {
   mark(n, 1);
   let res;
   try {
-    res = await sh(["exec", "-w", "/work", n, "sh", "-c", command], { signal, timeout, on: () => again.set(n, sh(["restart", "-t", "0", n], { quiet: true })) });
+    res = await sh(["exec", "-w", "/work", ...Object.entries(inBox(agent.folder)).flatMap(([k, v]) => ["-e", `${k}=${v}`]), n, "sh", "-c", command], { signal, timeout, on: () => again.set(n, sh(["restart", "-t", "0", n], { quiet: true })) });
   } finally {
     mark(n, -1);
   }
