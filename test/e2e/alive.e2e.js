@@ -125,17 +125,17 @@ test("Retry answers the press and the old error keeps no button", async () => {
 });
 
 test("a failed step says why, on its row and in the chat", async () => {
-  mock.queue.ollama.push([{ tool: "read_file", input: { path: "Documents/lasagna.txt" } }], [{ hold: true }]);
+  mock.queue.ollama.push([{ tool: "read_file", input: { path: "recipes/lasagna.txt" } }], [{ hold: true }]);
   await say("Read my lasagna recipe");
   const row = page.locator("#feed > .ev-tool.failed");
   await row.waitFor();
   assert.equal(await row.locator(".r").innerText(), "failed, no such file");
   await row.locator("summary").click();
-  await row.getByText("There's no Documents/lasagna.txt in this agent's own folder. If it's somewhere else on this computer, attach it or give its full path.").waitFor();
+  await row.getByText("There's no recipes/lasagna.txt in this agent's own folder. If it's somewhere else on this computer, attach it or give its full path.").waitFor();
   await snap("5-failed");
   await audit("failed step");
   await page.evaluate(() => (location.hash = "#/chat"));
-  await page.locator("#busy", { hasText: "The last step failed: read Documents/lasagna.txt, no such file" }).waitFor();
+  await page.locator("#busy", { hasText: "The last step failed: read recipes/lasagna.txt, no such file" }).waitFor();
   await snap("6-chat-failed");
   await page.evaluate((id) => (location.hash = `#/agent/${id}`), id);
   await now("Waiting for").waitFor();
