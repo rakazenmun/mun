@@ -99,8 +99,10 @@ export function onEvent(p) {
   if (p.op === "agent") {
     const i = app.agents.findIndex((a) => a.id === p.agent.id);
     if (["error", "budget", "limit"].includes(p.agent.status) && app.agents[i]?.status !== p.agent.status) say(`${p.agent.name}: ${words[p.agent.status]}`);
+    const broke = (app.agents[i]?.status === "budget") !== (p.agent.status === "budget");
     if (i < 0) app.agents.push(p.agent);
     else app.agents[i] = p.agent;
+    if (broke && app.view === "debate") paintDebate();
     if (app.view === "agent/" + p.agent.id) {
       const box = document.getElementById("live-pill");
       if (box) box.innerHTML = pill(doing(p.agent), p.agent.until);

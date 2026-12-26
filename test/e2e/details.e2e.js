@@ -196,6 +196,28 @@ test("a debate that opens mid turn shows each word once", async () => {
   assert.equal(text, "one two three four");
 });
 
+test("a debate says when the speaker is over budget", async () => {
+  const seen = await page.evaluate(async (id) => {
+    const { app } = await import("/state.js");
+    const { onEvent } = await import("/live.js");
+    const was = app.debates;
+    const agent = app.agents.find((a) => a.id === id);
+    app.debates = [{ id: "d2", project: app.project, status: "running", question: "Tabs?", rounds: 3, turn: 0, from: 1e6, entries: [], sides: [{ id, name: "Ada", side: "For" }, { id: "x", name: "Bo", side: "Against" }] }];
+    location.hash = "#/debate";
+    while (!document.querySelector("#talk .ev-note")) await new Promise((r) => setTimeout(r, 20));
+    const said = [];
+    for (const status of ["idle", "budget", "working"]) {
+      onEvent({ op: "agent", agent: { ...agent, status } });
+      said.push(document.querySelector("#talk .ev-note").textContent);
+    }
+    onEvent({ op: "agent", agent });
+    app.debates = was;
+    location.hash = "#/agents";
+    return said;
+  }, ada);
+  assert.deepEqual(seen, ["Ada is up. Round 1 of 3.", "Ada is over budget. Raise it to go on. Round 1 of 3.", "Ada is up. Round 1 of 3."]);
+});
+
 test("a double click makes one task", async () => {
   await go("#/tasks");
   await page.locator('[data-act="add-task"]').click();
