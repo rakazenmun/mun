@@ -33,6 +33,17 @@ export function mentionAt(text, caret) {
   return m ? { start: caret - m[2].length - 1, query: m[2] } : null;
 }
 
+export function fileAt(text, caret) {
+  const m = text.slice(0, caret).match(/(^|[\s(])@([^\s@]*)$/u);
+  return m ? { start: caret - m[2].length - 1, query: m[2] } : null;
+}
+
+export function putFile(text, start, caret, file) {
+  const after = text.slice(caret).replace(/^\S+/, "");
+  const add = `${/\s/.test(file) ? `"${file}"` : file}${/^\s/.test(after) ? "" : " "}`;
+  return { text: text.slice(0, start) + add + after, caret: start + add.length };
+}
+
 export function commandAt(text, caret) {
   const m = text.slice(0, caret).match(/^\s*(?:@\S+\s+)?\/([^\s/]*)$/u);
   return m ? { start: caret - m[1].length - 1, query: m[1] } : null;

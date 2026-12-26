@@ -1,4 +1,4 @@
-import { mentionAt, mentionList, commandAt, commandList, shade, putMention } from "./md.js";
+import { fileAt, putFile, mentionAt, mentionList, commandAt, commandList, shade, putMention } from "./md.js";
 import { app, api, here } from "./state.js";
 import { aria, esc, src, bytes, $ } from "./text.js";
 import { toast, main, say } from "./draw.js";
@@ -59,11 +59,38 @@ export function showMention(box, keep) {
   if (cmd) return showCommands(box, cmd, keep);
   const hit = one && mentionAt(box.value, box.selectionStart);
   const list = hit ? mentionList(here("agents").map((a) => a.name), hit.query) : [];
+  const file = one && box.form.dataset.form === "say" && fileAt(box.value, box.selectionStart);
+  if (file) return showFiles(box, file, list, keep);
   if (!list.length) return hideMention(box.form);
   const pop = popup(box, "Agents");
   ment.at = keep && ment.box === box ? Math.min(ment.at, list.length - 1) : 0;
   Object.assign(ment, { list, start: hit.start, box, whole: false });
-  pop.innerHTML = list.map((n, i) => row(i, `<span class="mention-dot ${shade(n)}" aria-hidden="true">${esc(n[0].toUpperCase())}</span><span>${esc(n)}</span>`)).join("");
+  pop.innerHTML = list.map(whoRow).join("");
+  point(pop, box);
+}
+
+const whoRow = (n, i) => row(i, `<span class="mention-dot ${shade(n)}" aria-hidden="true">${esc(n[0].toUpperCase())}</span><span>${esc(n)}</span>`);
+
+// files of the agent you're writing to, after the agents with that name
+let found = { url: "", q: null, files: [] };
+
+async function seek(box, url, q) {
+  found = { url, q, files: found.url === url ? found.files : [] };
+  const { files } = await api("POST", url, { q }).catch(() => ({ files: [] }));
+  if (found.url !== url || found.q !== q) return;
+  found.files = files;
+  if (document.activeElement === box) showMention(box, true);
+}
+
+function showFiles(box, { start, query }, names, keep) {
+  const url = `/api/agents/${app.view.split("/")[1]}/find`;
+  if (found.url !== url || found.q !== query) seek(box, url, query);
+  const list = [...names, ...found.files.map((file) => ({ file }))];
+  if (!list.length) return hideMention(box.form);
+  const pop = popup(box, "Agents and files");
+  ment.at = keep && ment.box === box ? Math.min(ment.at, list.length - 1) : 0;
+  Object.assign(ment, { list, start, box, whole: false });
+  pop.innerHTML = list.map((x, i) => (x.file ? row(i, `<span class="mono">${esc(x.file.slice(x.file.lastIndexOf("/") + 1))}</span><span class="muted mono file-dir">${esc(x.file.slice(0, x.file.lastIndexOf("/") + 1))}</span>`) : whoRow(x, i))).join("");
   point(pop, box);
 }
 
@@ -79,7 +106,7 @@ function popup(box, label) {
   }
   pop.setAttribute("role", "listbox");
   pop.setAttribute("aria-label", label);
-  pop.classList.toggle("wide", label === "Commands");
+  pop.classList.toggle("wide", label !== "Agents");
   return pop;
 }
 
@@ -100,7 +127,7 @@ export function pickMention(i) {
   const pick = ment.list[i];
   const rest = pick.name && box.value.slice(box.selectionStart).replace(/^\S*\s?/, "");
   const start = pick.name && `${box.value.slice(0, ment.start)}/${pick.name} `;
-  const r = pick.name ? { text: start + rest, caret: start.length } : putMention(box.value, ment.start, box.selectionStart, pick);
+  const r = pick.name ? { text: start + rest, caret: start.length } : pick.file ? putFile(box.value, ment.start, box.selectionStart, pick.file) : putMention(box.value, ment.start, box.selectionStart, pick);
   box.value = r.text;
   box.setSelectionRange(r.caret, r.caret);
   box.focus();

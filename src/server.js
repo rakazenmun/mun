@@ -10,6 +10,7 @@ import * as store from "./store.js";
 import * as agents from "./agent.js";
 import * as broker from "./broker.js";
 import * as rules from "./rules.js";
+import { find } from "./within.js";
 import * as kinds from "./kinds.js";
 import * as undo from "./undo.js";
 import * as back from "./back.js";
@@ -287,6 +288,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       if (!r) throw new Error("No such agent.");
       return skills.forAgent(r.data, r.told);
     }],
+    ["POST", /^\/api\/agents\/(\w+)\/find$/, async (b, id) => ({ files: await find(agents.get(id).data, b.q) })],
     ["GET", /^\/api\/agents\/(\w+)\/commands$/, (b, id) => {
       const r = agents.get(id);
       if (!r) throw new Error("No such agent.");
