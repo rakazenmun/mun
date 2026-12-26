@@ -346,7 +346,7 @@ export async function serve(res, b) {
     }
     for (const [at, file] of job.guides) guide.forget(at, file);
     if (agents.get(job.id)?.data.term) store.updateAgent(job.id, { term: { ...agents.get(job.id).data.term, end: Date.now() } });
-    if (job.cap !== undefined && store.getProject(job.project)) uncap(job.project, job.cap);
+    if (job.cap !== undefined && store.getProject(job.project)?.before !== undefined) uncap(job.project, job.cap);
     live.delete(job.key);
     res.end();
   }

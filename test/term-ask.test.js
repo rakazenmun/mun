@@ -234,17 +234,19 @@ test("closing the terminal leaves the job to the app, and your rules still ask",
   child.kill("SIGTERM");
 });
 
-test("undo leaves what the agent did later in the app alone", async () => {
+test("undo and a budget leave what you did in the app alone", async () => {
   const env = fresh();
   const { api, child } = await app(env);
   await api("POST", "/api/keys", { provider: "anthropic", label: "Mine", secret });
   const cwd = folder(top, "after", { "a.txt": "1", "b.txt": "1" });
   const has = (f) => fs.readFileSync(path.join(cwd, f), "utf8");
   queue(command('node -e "setTimeout(() => {}, 1500)"'), use("write_file", { path: "a.txt", content: "job" }), say("ok"));
-  const job = mun(["run", "go", "--allow", "all"], { cwd, env });
-  const p = await until(async () => (await api("GET", "/api/state")).projects.find((p) => p.name === "after"));
-  await api("PATCH", `/api/projects/${p.id}`, { current: true });
+  const job = mun(["run", "go", "-b", "5", "--allow", "all"], { cwd, env });
+  const p = await until(async () => (await api("GET", "/api/state")).projects.find((p) => p.name === "after" && p.cap));
+  await api("PATCH", `/api/projects/${p.id}`, { cap: 20, current: true });
   assert.equal((await job.done).code, 0, job.out + job.err);
+  const cap = async () => (await api("GET", "/api/state")).projects.find((x) => x.id === p.id).cap;
+  assert.equal(await cap(), 20);
 
   const tell = async (path, content) => {
     queue(use("write_file", { path, content }), say("ok"));

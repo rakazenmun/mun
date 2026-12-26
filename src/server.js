@@ -260,7 +260,7 @@ export function start({ port = 4747, quiet = false } = {}) {
       if (b.current) store.setSettings({ project: id });
       if (String(b.name || "").trim()) store.setProject(id, { name: b.name.trim() });
       if (b.cap !== undefined) {
-        store.setProject(id, { cap: Number(b.cap) > 0 ? Number(b.cap) : 0 });
+        store.setProject(id, { cap: Number(b.cap) > 0 ? Number(b.cap) : 0, before: undefined });
         agents.unblock(id);
       }
       send({ op: "projects", projects: store.listProjects(), project: store.current() });
