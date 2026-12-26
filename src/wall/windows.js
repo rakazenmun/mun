@@ -68,6 +68,8 @@ export function wrap(bin, p, command) {
   const opened = p.given.filter((d) => !p.write.includes(d) && shut(d));
   const way = [];
   for (const d of opened) for (let at = path.dirname(d); shut(at) && !way.includes(at); at = path.dirname(at)) way.unshift(at);
+  const open = [...live, ...p.others];
+  const halfOpen = (d) => within(p.mun, d) && open.some((o) => within(d, o)) && !open.some((o) => within(o, d));
   const own = [
     ...mine.filter((d) => p.given.includes(d)).map((d) => `write ${d}`),
     ...way.map((d) => `peek ${d}`), ...opened.map((d) => `open ${d}`),
@@ -80,7 +82,7 @@ export function wrap(bin, p, command) {
   ];
   const lines = [
     `cwd ${p.folder}`, `exes ${path.join(home, "wall", `exes-${p.id}.txt`)}`, ...ends.map((r) => `end ${r}`), ...gone(p.id, own).map((d) => `${back(d)} ${d}`),
-    ...mine.map((d) => `write ${d}`), ...deny.map((d) => `keep ${d}`), ...around(p.mun, [...live, ...p.others]), ...own,
+    ...mine.map((d) => `write ${d}`), ...deny.filter((d) => !halfOpen(d)).map((d) => `keep ${d}`), ...around(p.mun, open), ...own,
     ...p.folders.map((d) => `tree ${d}`),
   ];
   const shell = path.join(root, "System32", "cmd.exe");

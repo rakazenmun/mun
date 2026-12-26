@@ -607,6 +607,22 @@ test("no internet means no internet, and one command can get it", { skip: on.ski
   }
 });
 
+test("agents side by side can each write in their own folder when they start at the same time", on, async () => {
+  const root = path.join(store.home, "races", "side");
+  const list = [1, 2, 3, 4].map((i) => {
+    const a = agent();
+    const folder = path.join(root, String(i), "work");
+    fs.mkdirSync(path.join(folder, "deep", "er"), { recursive: true });
+    for (let k = 0; k < 100; k++) fs.writeFileSync(path.join(folder, "deep", `f${k}.txt`), "1");
+    fs.writeFileSync(path.join(folder, "a.txt"), "1");
+    return Object.assign(store.listAgents().find((x) => x.id === a.id), { folder, off: [path.join(store.home, "races")] });
+  });
+  for (let turn = 2; turn < 5; turn++) {
+    const said = await Promise.all(list.map((a) => run(a, `echo turn${turn}>a.txt && echo turn${turn}>${path.join("deep", "f99.txt")}`)));
+    for (const [i, a] of list.entries()) for (const f of ["a.txt", "deep/f99.txt"]) assert.equal(fs.readFileSync(path.join(a.folder, f), "utf8").trim(), `turn${turn}`, said[i]);
+  }
+});
+
 test("an Always given behind the wall asks again when the wall is off", on, async () => {
   const broker = await import("../src/broker.js");
   const a = agent();

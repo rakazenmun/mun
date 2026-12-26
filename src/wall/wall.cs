@@ -5,6 +5,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
+using System.Threading;
 
 static class Wall {
   const uint TOKEN_ALL = 0xF01FF, STARTF = 0x100, UNICODE_ENV = 0x400;
@@ -184,10 +185,21 @@ static class Wall {
     }
   }
 
+  static FileStream Turn(string file) {
+    string spot = Path.Combine(Path.GetDirectoryName(file), "turn");
+    while (true) {
+      try {
+        return new FileStream(spot, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+      } catch (IOException) {
+        Thread.Sleep(5);
+      }
+    }
+  }
+
   static uint Run(string file) {
     string cwd = null, line = null, list = null;
     List<string> trees = new List<string>();
-    FileStream use = null;
+    FileStream use = null, turn = Turn(file);
     foreach (string row in File.ReadAllLines(file, Encoding.UTF8)) {
       int cut = row.IndexOf(' ');
       string key = row.Substring(0, cut), val = row.Substring(cut + 1);
@@ -205,6 +217,7 @@ static class Wall {
       else ok = Apply(key, val) || key == "raise" || key == "peek";
       if (!ok) throw new Exception((key == "write" || key == "open" ? "can't open " : "can't close ") + val);
     }
+    turn.Close();
 
     IntPtr mine, held, acl;
     bool has, usual;
@@ -227,6 +240,7 @@ static class Wall {
 
     use.Close();
     try {
+      using (Turn(file))
       using (new FileStream(list + ".use", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None)) {
         Close(list);
         List<string> found = new List<string>();
