@@ -10,8 +10,8 @@ const commonjs = new Set(["require", "module", "exports", "__dirname", "__filena
 
 export const isTs = (ext) => /^\.[mc]?tsx?$/.test(ext);
 
-function tree(text, ext, flow) {
-  const plugins = ["explicitResourceManagement", ...(flow ? [["flow", { all: true }]] : isTs(ext) ? ["typescript"] : []), ...(isTs(ext) && ext !== ".tsx" ? [] : ["jsx"])];
+function tree(text, ext, { flow, dts } = {}) {
+  const plugins = ["explicitResourceManagement", ...(flow ? [["flow", { all: true }]] : isTs(ext) ? [["typescript", { dts }]] : []), ...(isTs(ext) && ext !== ".tsx" ? [] : ["jsx"])];
   const sourceType = /^\.m/.test(ext) ? "module" : ext === ".cjs" ? "script" : "unambiguous";
   let first;
   for (const extra of text.includes("@") ? ["decorators-legacy", "decorators"] : ["decorators"]) {
@@ -220,7 +220,7 @@ function facts(ast) {
   function visit(n) {
     if (!n?.type) return;
     if (named.has(n.type)) {
-      if (n.id.name) declared.add(n.id.name);
+      if (n.id?.name) declared.add(n.id.name);
       if (n.isExport) out.add(n.id.name);
       if (n.type === "TSModuleDeclaration") {
         if (n.id.name === "global") sure = false;
@@ -248,13 +248,14 @@ function facts(ast) {
 
 export function js(text, ext, dts) {
   if (/@flow\b/.test(text.slice(0, 3000))) return null;
-  const { ast, errors } = tree(text, ext);
+  const { ast, errors: all } = tree(text, ext, { dts });
+  const errors = dts ? all.filter((e) => e.reasonCode !== "ModuleExportUndefined") : all;
   if (errors.length) {
     if (errors.some((e) => /^Missing(OneOf)?Plugin/.test(e.reasonCode || e.code))) return null;
     const seen = new Set();
     const list = errors.map((e) => ({ line: e.loc.line, text: e.message.replace(/ \(\d+:\d+\)$/, "").replace(/\.$/, "") })).filter((e) => !seen.has(e.line) && seen.add(e.line));
     if (!ast) list[0].more = unclosed(text, list[0].line);
-    return { errors: list.slice(0, 3), flow: !isTs(ext) && text.includes(":") && !tree(text, ext, true).errors.length };
+    return { errors: list.slice(0, 3), flow: !isTs(ext) && text.includes(":") && !tree(text, ext, { flow: true }).errors.length };
   }
   const got = facts(ast);
   const listed = [...text.matchAll(/\/\*\s*globals?\s+([^*]+)\*\//g)].flatMap((m) => m[1].split(/[\s,:]+/));

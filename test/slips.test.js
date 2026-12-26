@@ -220,3 +220,10 @@ test("nothing in the folder ever runs", async () => {
   for (const [f, text] of [["a.ts", "let a: number = ;"], ["a.py", "import ast\nx = (\n"], ["a.yml", "a: !!js/function 'function () {}'\n"], ["a.js", evil]]) await a.write(f, text);
   assert.ok(!fs.existsSync(path.join(top, "ran")));
 });
+
+test("types on their own aren't called errors", () => {
+  const types = "export const on: boolean;\nexport default function (dir: string): void;\ndeclare module \"x\" {\n  export { a as b };\n}\n";
+  assert.deepEqual(js(types, ".ts", true).errors, []);
+  assert.deepEqual(js("export default function (a: string): void;\nexport default function (a: any) {}\n", ".ts").errors, []);
+  assert.match(js("export const on: boolean;\n", ".ts").errors[0].text, /Missing initializer/);
+});
