@@ -30,12 +30,17 @@ function faults() {
     const el = node.parentElement;
     if (!node.data.trim() || el.closest(".sr, script, style, option, svg, .skip, .bubble.long:not(.open), [aria-hidden=true]") || !seen(el)) continue;
     const range = doc.createRange();
+    for (const { 0: word, index } of node.data.length < 400 && !el.closest("pre, code, .mono") ? node.data.matchAll(/(?<!\S)\p{L}{2,15}(?!\S)/gu) : []) {
+      range.setStart(node, index);
+      range.setEnd(node, index + word.length);
+      if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) tell(`"${word}" is broken in two`, el);
+    }
     range.selectNodeContents(node);
     for (const r of range.getClientRects()) {
       if (r.width < 1) continue;
       const v = cut(el, r);
-      if (v.right - v.left > 2 && v.bottom - v.top > 2 && !el.closest(".composer, .head.sticky, .notes-bar, #toast")) texts.push([v, el, node]);
-      if (!el.closest(".composer, .head.sticky, .notes-bar, #toast")) for (const [b, q] of pressed) if (Math.min(v.right, q.right) - Math.max(v.left, q.left) > 2 && Math.min(v.bottom, q.bottom) - Math.max(v.top, q.top) > 2 && !b.contains(el) && !el.contains(b)) tell(`on top of "${b.textContent.trim().slice(0, 20)}"`, el);
+      if (v.right - v.left > 2 && v.bottom - v.top > 2 && !el.closest(".composer, .head.sticky, .notes-bar, #toast, #cut")) texts.push([v, el, node]);
+      if (!el.closest(".composer, .head.sticky, .notes-bar, #toast, #cut")) for (const [b, q] of pressed) if (Math.min(v.right, q.right) - Math.max(v.left, q.left) > 2 && Math.min(v.bottom, q.bottom) - Math.max(v.top, q.top) > 2 && !b.contains(el) && !el.contains(b)) tell(`on top of "${b.textContent.trim().slice(0, 20)}"`, el);
       if (css(el).display !== "inline" && css(el).overflowX === "visible" && r.right > el.getBoundingClientRect().right + (css(el).whiteSpace === "pre-wrap" ? 8 : 1)) tell("squeezed", el);
       for (let p = el; p && p !== doc.documentElement; p = p.parentElement) {
         const s = css(p);
@@ -50,7 +55,7 @@ function faults() {
         }
         if (/hidden|clip/.test(s.overflowX)) {
           if (r.right > b.right + 1 && s.textOverflow !== "ellipsis") tell("cut on the right", el);
-          if (r.bottom > b.bottom + 3) tell("cut at the bottom", el);
+          if (r.bottom > b.bottom + 3 && s.webkitLineClamp === "none") tell("cut at the bottom", el);
           break;
         }
         if (s.display !== "inline" && boxed(s) && r.right > b.right + 1) tell(`sticks out of ${p.localName}.${p.className}`, el);
@@ -79,7 +84,7 @@ function faults() {
     }
     if (!shown) continue;
     const top = doc.elementFromPoint(x, y);
-    if (top && !el.contains(top) && !top.contains(el) && !top.closest("label")?.contains(el) && !top.closest(".composer, .head.sticky, .notes-bar, #toast")) tell(`under ${top.localName}.${top.className}`, el);
+    if (top && !el.contains(top) && !top.contains(el) && !top.closest("label")?.contains(el) && !top.closest(".composer, .head.sticky, .notes-bar, #toast, #cut")) tell(`under ${top.localName}.${top.className}`, el);
   }
   return [...out];
 }
