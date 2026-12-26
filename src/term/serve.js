@@ -284,7 +284,7 @@ async function begin(job, b, from) {
   if (!text) throw new Error("Write the job first.");
   const budget = Number(b.budget) || 0;
   if (job.test) goal.read(job.test, b.tries);
-  const link = b.link && !!issue.pick(text);
+  const link = b.link && /^\S+$/.test(text) && !!issue.pick(text);
   if (b.branch && !link) throw new Error("--branch names the branch for an issue, so it needs an issue link.");
   const old = link ? null : b.go ? lately(from) : mine(from).find((a) => alike(a.folder, from));
   if (b.go && !old) throw new Error("There's no earlier job in this folder to go on with.");

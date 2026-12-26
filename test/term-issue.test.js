@@ -136,3 +136,13 @@ test("--branch names the branch, and the setup command you saved runs there firs
   assert.equal(lost.code, 1);
   assert.match(lost.err, /needs an issue link/);
 });
+
+test("a job that starts with a link and goes on in words is a job", async () => {
+  const dir = folder(top, "words", { "a.txt": "one\n" });
+  for (const text of ["https://gitlab.com/acme/shop fails in CI, look at a.txt", "https://linear.app/acme looks wrong, look at a.txt"]) {
+    queue(say("Looked."));
+    const got = await mun(["run", text], { cwd: dir, env }).done;
+    assert.equal(got.code, 0, got.err + got.out);
+    assert.match(got.out, /Looked\./);
+  }
+});
