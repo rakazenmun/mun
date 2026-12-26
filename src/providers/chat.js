@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { isIP } from "node:net";
 import { flat, spell, teller, textCalls, untag } from "./ollama.js";
 import { declined, lines, meter, whole } from "./most.js";
+import { unseen } from "./blind.js";
 import { rates } from "../prices.js";
 
 const homes = { openrouter: "https://openrouter.ai/api/v1", lmstudio: "http://localhost:1234/v1" };
@@ -288,7 +289,7 @@ export function chat(kind, secret, url) {
       list = list.map((m) => {
         if (!Array.isArray(m.content)) return m;
         const n = m.content.filter((b) => b.type === "image_url").length;
-        return { ...m, content: `${says(m.content)}${n ? `\n[${n} image${n === 1 ? "" : "s"} left out: ${model} can't read images]` : ""}` };
+        return { ...m, content: n ? unseen(says(m.content), n, model) : says(m.content) };
       });
     }
     if (q.words && tools.length) {

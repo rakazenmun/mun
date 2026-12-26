@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import * as box from "../box.js";
 import { lines, meter, whole } from "./most.js";
 import { mend } from "./mend.js";
+import { unseen } from "./blind.js";
 
 const caps = new Map();
 const ctxs = new Map();
@@ -376,7 +377,7 @@ export function ollama(secret, baseURL) {
     const { model, system, history, tools, signal, on, think = "medium", ctx = 8192, warm, force } = args;
     const can = await info(model);
     const words = !can.has("tools") && tools.length > 0;
-    const pics = can.has("vision") ? history : history.map(({ images, ...m }) => (images ? { ...m, content: `${m.content}\n[${images.length} image${images.length === 1 ? "" : "s"} left out: ${model} can't read images]` } : m));
+    const pics = can.has("vision") ? history : history.map(({ images, ...m }) => (images ? { ...m, content: unseen(m.content, images.length, model) } : m));
     const seen = words ? flat(pics) : pics;
     const body = { model, messages: [{ role: "system", content: words ? `${system}\n\n${spell(tools)}` : system }, ...seen], stream: true, shift: false, options: { num_ctx: ctx, stop: can.stop || [], ...(warm ? { temperature: 1 } : !can.heat && { temperature: COOL }), ...(args.max && { num_predict: args.max, repeat_penalty: 1.2 }) } };
     if (can.has("tools")) body.tools = tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.params } }));

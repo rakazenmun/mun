@@ -16,6 +16,7 @@ const { start } = await import("../src/server.js");
 const { find } = await import("../src/page/chrome.js");
 const { heard } = await import("../src/page/pages.js");
 const { given, locate } = await import("../src/page/source.js");
+const { unseen } = await import("../src/providers/blind.js");
 const { called, shutAll, words } = await import("../src/page/live.js");
 const agents = await import("../src/agent.js");
 const store = await import("../src/store.js");
@@ -164,6 +165,10 @@ test("a page's own words stay marked as the page's in what the agent reads", () 
   assert.match(out, /^\(Page\) I pointed at something on index\.html, 600 pixels wide/);
   assert.match(out, /\n\nMake it blue\n\n/);
   assert.doesNotMatch(out, /\u202e/);
+  const blind = unseen(out, 1, "no-eyes");
+  assert.doesNotMatch(blind, /picture|image/);
+  assert.match(blind, /looks to be at index\.html:3\.\n/);
+  assert.match(unseen(out, 2, "no-eyes"), /\n\[1 image left out: no-eyes can't read images\]$/);
   assert.equal(called({ kind: "<b>", name: "", tag: "div.x" }), "b div.x");
 });
 
