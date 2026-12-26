@@ -114,7 +114,7 @@ test("mun's own port and the gate itself stay shut even with an OK", async () =>
 
 test("a name that points at a private address is refused after an OK too", async (t) => {
   for (const address of ["127.0.0.1", "10.0.0.5", "192.168.1.1", "169.254.169.254", "::1", "fd00::1", "::ffff:10.0.0.1"]) {
-    const mock = t.mock.method(dns.promises, "lookup", async () => [{ address, family: net.isIP(address) }]);
+    const mock = t.mock.method(dns.promises, "lookup", async () => [{ address: "93.184.216.34", family: 4 }, { address, family: net.isIP(address) }]);
     ok.add("evil.test").add(`evil.test:${port}`);
     assert.equal((await get(`http://evil.test:${port}/`)).code, 502, address);
     assert.match(g.failed.get(`evil.test:${port}`), /points at this computer or your network/, address);
