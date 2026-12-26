@@ -1,4 +1,5 @@
 import { steady } from "./steady.js";
+import { track } from "./here.js";
 
 const root = document.documentElement;
 const box = {
@@ -67,6 +68,7 @@ export function openAsk(id, html, hear, take) {
   doc.addEventListener("keydown", (ev) => ev.repeat && ev.key === "Enter" && ev.preventDefault());
   watch(frame.contentWindow);
   frame.contentWindow.onload = () => (doc.body.style.opacity = "");
+  track(doc);
   open.rest = steady(doc, doc.querySelector(".sheet"), doc.querySelector(".actions"));
   for (const k in hear) doc.addEventListener(k, hear[k]);
   frame.showPopover();

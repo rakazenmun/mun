@@ -1,6 +1,9 @@
 import { roomFor } from "./ask.js";
 
 export const touch = matchMedia("(pointer: coarse)");
+// an iPad says it is a Mac
+export const apple = /iPhone|iPad/.test(navigator.userAgent) || (/^Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+export const phone = apple || /Android/.test(navigator.userAgent);
 const view = window.visualViewport;
 const root = document.documentElement;
 const tall = new Map();

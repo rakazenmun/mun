@@ -8,6 +8,8 @@ import { showRequest } from "./sheet.js";
 import { fit } from "./composer.js";
 import { loadPlugins } from "./plug.js";
 import { touch } from "./phone.js";
+import { keepPush } from "./push.js";
+import "./here.js";
 import { loads, pile, onEvent } from "./live.js";
 import "./input/click.js";
 import "./input/keyboard.js";
@@ -133,6 +135,7 @@ async function boot() {
   if (was) putLook(was);
   giveLeft();
   settle().catch(() => {});
+  keepPush().catch(() => {});
   const form = !was && $(".composer form", main);
   const text = form && draft();
   if (text) {

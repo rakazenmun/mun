@@ -180,3 +180,5 @@ input.num { width: 84px; min-height: 40px; margin: 0; }
 .ask .sheet .actions .btn { min-height: 52px; font-size: calc(16px * var(--text)); }
 .door { margin-top: 6vh; }
 .door .btn { align-self: stretch; }
+.keyed { display: none; }
+.ideas .btn { width: 100%; }

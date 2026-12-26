@@ -1,7 +1,8 @@
 import { alerts } from "./alerts.js";
+import { phone } from "./phone.js";
 import { agentById, api, app } from "./state.js";
 
-export const can = () => "Notification" in window && !window.mun && !/Android|iPhone|iPad/.test(navigator.userAgent);
+export const can = () => "Notification" in window && !window.mun && !phone;
 export const on = () => (window.mun ? !!window.mun.far && app.settings.alerts !== false : can() && Notification.permission === "granted" && localStorage.getItem("mun-alerts") === "on");
 
 export async function turn(want) {
@@ -9,7 +10,7 @@ export async function turn(want) {
   localStorage.setItem("mun-alerts", want ? "on" : "off");
 }
 
-async function open(hash, project) {
+export async function open(hash, project) {
   window.focus();
   if (project && project !== app.project && app.projects.some((p) => p.id === project)) await api("PATCH", `/api/projects/${project}`, { current: true });
   location.hash = hash;

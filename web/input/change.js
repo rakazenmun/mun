@@ -8,6 +8,7 @@ import { showErr } from "../sheet.js";
 import { attach } from "../composer.js";
 import { rulePart } from "../pages/rules.js";
 import { plug, theme } from "../plug.js";
+import { turn as turnPush } from "../push.js";
 import { sample, hush } from "../sound.js";
 import { prSheet } from "../sheets/pr.js";
 import { showChat } from "../pages/chat.js";
@@ -114,6 +115,13 @@ document.addEventListener("change", async (ev) => {
   if (ev.target.matches("[data-notify]")) {
     await turn(ev.target.checked).catch((err) => toast(err.message));
     return (ev.target.checked = on());
+  }
+  if (ev.target.matches("[data-push]")) {
+    const want = ev.target.checked;
+    ev.target.disabled = true;
+    ev.target.checked = await turnPush(want).catch((err) => (toast(err.message), !want));
+    ev.target.disabled = false;
+    return;
   }
   if (ev.target.matches("[data-sound]")) {
     Object.assign(app.settings, await api("PATCH", "/api/settings", { sound: ev.target.value }));

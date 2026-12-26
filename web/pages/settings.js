@@ -1,6 +1,7 @@
 import { app, api, editor } from "../state.js";
 import { esc, keyName, gbs, $, aria, ago } from "../text.js";
 import { can, on } from "../notify.js";
+import { pushHtml } from "../push.js";
 import { qrSvg } from "../qr.js";
 import { main } from "../draw.js";
 import { openSheet } from "../sheet.js";
@@ -26,8 +27,9 @@ export function settingsPage() {
       <div class="row muted" id="router-note">Automatic uses Granite once it's downloaded in Local Models, otherwise the lead's own model. Every decision goes in the router log.</div></div></section>
     <section class="group"><div class="group-head"><h2>Alerts</h2></div>
       <div class="list">${window.mun ? `<label class="row check"><span class="grow">Tell me when an agent needs my OK, messages me, hits an error or reaches its budget, while mun is in the background</span><input type="checkbox" data-alerts ${app.settings.alerts === false ? "" : "checked"}></label>` : ""}
+      ${pushHtml()}
       <div class="row"><span class="grow">Sound when an agent starts waiting on you</span><select data-sound aria-label="Sound when an agent starts waiting on you">${sounds.map(([v, t]) => `<option value="${v}" ${v === (app.settings.sound || "tune") ? "selected" : ""}>${t}</option>`).join("")}</select><button class="btn small" data-act="sound" aria-label="Play the sounds" ${app.settings.sound === "off" ? "disabled" : ""}>Play</button></div>
-      <div class="row muted">Press ${keyHint} to go to the next agent waiting on you.</div></div></section>
+      <div class="row muted keyed">Press ${keyHint} to go to the next agent waiting on you.</div></div></section>
     ${can() ? `<section class="group"><div class="group-head"><h2>Alerts in this browser</h2></div>
       <div class="list"><label class="row check"><span class="grow">Tell me when an agent needs my OK, messages me, hits an error or reaches its budget, while this page is in the background</span><input type="checkbox" data-notify ${on() ? "checked" : ""}></label></div></section>` : ""}
     ${app.device ? "" : `<section class="group"><div class="group-head"><h2>Editor</h2></div>
