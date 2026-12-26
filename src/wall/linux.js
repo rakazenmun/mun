@@ -120,6 +120,7 @@ export function wrap(bin, p, command) {
     else if (isDir(d)) empty(d, all.some(([x, k]) => k !== "no" && x !== d && within(d, x)) ? "0111" : "0000");
     else args.push("--ro-bind", own("none", Buffer.alloc(0), 0), d);
   }
+  for (const [at, to] of p.ways || []) args.push("--symlink", to, at);
   for (const d of shut) args.push("--remount-ro", d);
   args.push("--chdir", p.folder, "--seccomp", "4", "--", "/bin/sh", "-c", KEEPER, "sh", command);
   const [file, ...way] = p.room ? [...p.room, bin] : [bin];

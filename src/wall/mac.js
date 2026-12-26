@@ -42,6 +42,7 @@ function profile(p) {
 
   const all = p.all ? [] : [...p.read.map((d) => [d, "read"]), ...p.write.map((d) => [d, "write"]), ...p.lock.map((d) => [d, "lock"]), ...p.deny.map((d) => [d, "no"])].sort((a, b) => a[0].length - b[0].length);
   for (const [d, how] of all) add({ read: `(allow file-read* ${sub(d)})`, write: `(allow file-read* file-write* ${sub(d)})`, lock: `(deny file-write* ${sub(d)})`, no: `(deny file-read* file-write* ${sub(d)})` }[how]);
+  for (const [at] of p.ways || []) add(`(allow file-read* ${lit(at)})`, `(allow file-read-metadata ${ups(at, "/").map(lit).join(" ")})`);
   for (const d of p.gits.map((g) => path.join(g, "commondir"))) add(`(deny file-write* ${lit(d)})`);
   const still = new Set([...p.write.filter(isDir), ...p.gits, ...[...p.lock, ...p.deny].flatMap((d) => p.write.filter((w) => w !== d && within(w, d)).flatMap((w) => ups(d, path.dirname(w))))]);
   add(`(deny file-write-unlink ${[...still].map(lit).join(" ")})`);

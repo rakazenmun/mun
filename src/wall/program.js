@@ -74,6 +74,24 @@ function said(text, cwd) {
   return uniq([...rest.matchAll(loose)].map((m) => full(m[1], "")));
 }
 
+function links(p) {
+  const out = [];
+  const rest = p.split("/").filter(Boolean);
+  let at = "/";
+  while (rest.length && out.length < 20) {
+    const next = path.join(at, rest.shift());
+    if (!fs.lstatSync(next, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      at = next;
+      continue;
+    }
+    const to = fs.readlinkSync(next);
+    out.push([next, to]);
+    rest.unshift(...path.resolve(at, to).split("/").filter(Boolean));
+    at = "/";
+  }
+  return out;
+}
+
 const isHome = (p) => homes().includes(p) || homes().some((h) => within(p, h));
 
 function top(file) {
@@ -105,7 +123,7 @@ export function needs({ line, env = {}, cwd = "", found = "" }) {
   const folders = [];
   const files = [];
   const read = [];
-  const links = [];
+  const rels = [];
   const around = (dir) => {
     for (let at = dir; at && !isHome(at) && path.dirname(at) !== at; at = path.dirname(at)) {
       const packed = real(path.join(at, "node_modules"));
@@ -114,8 +132,10 @@ export function needs({ line, env = {}, cwd = "", found = "" }) {
     }
   };
   if (cwd) folders.push(cwd), around(real(cwd));
+  const ways = [];
   const put = (p, name) => {
     const s = stat(p);
+    if (s) ways.push(...links(p));
     if (!s) {
       const up = path.dirname(p);
       if (homes().some((h) => within(h, p)) && stat(up)?.isDirectory() && !isHome(up) && free(real(up))) folders.push(up);
@@ -141,12 +161,13 @@ export function needs({ line, env = {}, cwd = "", found = "" }) {
   line.forEach((w, i) => {
     if (i === 0) return;
     for (const p of said(w, cwd)) put(p, line[i - 1]);
-    for (const [, rel] of w.matchAll(/(?:^|=|\s|:)(?:~|\$HOME)\/([^\s"':,]+)/g)) links.push(rel);
+    for (const [, rel] of w.matchAll(/(?:^|=|\s|:)(?:~|\$HOME)\/([^\s"':,]+)/g)) rels.push(rel);
   });
   for (const [k, v] of Object.entries(env)) if (!/^path$/i.test(k)) for (const p of said(String(v), cwd)) put(p, k);
 
   const bin = found || (path.isAbsolute(line[0]) ? line[0] : "");
   const own = bin && real(bin);
+  if (own) ways.push(...links(bin));
   if (own) read.push(bin, pack(bin), venv(bin), own, pack(own), venv(own), /^(.+)\/Cellar\//.exec(own)?.[1], !isHome(path.dirname(own)) && path.dirname(own));
 
   const names = packs(line);
@@ -155,20 +176,21 @@ export function needs({ line, env = {}, cwd = "", found = "" }) {
   for (const x of hit) {
     for (const d of at(x.write)) files.push({ target: real(d), act: "write" });
     for (const d of at(x.read)) files.push({ target: real(d), act: "read" });
-    links.push(...[...(x.write || []), ...(x.read || [])]);
+    rels.push(...[...(x.write || []), ...(x.read || [])]);
   }
   const mine = names.map(base).filter((n) => /mcp/i.test(n) && n.length > 5).flatMap((n) => [`.${n}`, `.config/${n}`, `.local/share/${n}`, `Library/Application Support/${n}`]);
   for (const rel of mine) {
     const p = real(path.join(user, rel));
     if (!p || p === user || secrets().some((s) => within(s, p) || within(p, s)) || within(p, real(home))) continue;
     files.push({ target: p, act: "write" });
-    links.push(rel);
+    rels.push(rel);
   }
   return {
     folders: tight(folders),
     files: files.filter((f, i) => files.findIndex((x) => x.target === f.target) === i && !folders.some((d) => within(d, f.target) && !isHome(d))),
     read: uniq(read).filter((p) => !isHome(p)),
-    links: uniq(links),
+    links: uniq(rels),
+    ways: [...new Map(ways).entries()],
     browser: hit.some((x) => x.browser),
     hands: hit.some((x) => x.hands),
   };

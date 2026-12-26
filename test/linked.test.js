@@ -46,6 +46,19 @@ test("a server in a linked folder starts behind the wall", on, async () => {
   assert.deepEqual([s.status, s.access.how], ["on", "wall"], s.error);
 });
 
+test("a server sees a linked folder under the name you gave it", on, async () => {
+  fs.mkdirSync(path.join(top, "disk", "docs"));
+  fs.writeFileSync(path.join(top, "disk", "docs", "a.txt"), "a letter");
+  fs.symlinkSync(path.join(link, "docs"), path.join(top, "papers"));
+  const script = path.join(top, "disk", "kit", "reach.cjs");
+  await mcp.add({ name: "Docs", where: `"${process.execPath}" "${script}" "${path.join(top, "papers")}"`, env: "" });
+  const s = mcp.list().find((x) => x.name === "Docs");
+  assert.deepEqual([s.status, s.access.how], ["on", "wall"], s.error);
+  const read = (p) => mcp.call(s.id, "read", { path: p }).catch((err) => `ERR ${err.message}`);
+  assert.deepEqual([await read(path.join(top, "papers", "a.txt")), await read(path.join(link, "docs", "a.txt"))], ["a letter", "a letter"]);
+  assert.match(await read(path.join(link, "mun", "mcp.json")), /^ERR/);
+});
+
 test("a command runs Node when mun's folder is a link", on, async () => {
   const folder = path.join(top, "work");
   fs.mkdirSync(folder);
