@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { launch } from "./launch.js";
 import { mockServer } from "../mock.js";
 
@@ -10,6 +11,7 @@ const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-live-
 const shots = process.env.MUN_E2E_SHOTS;
 const LATE = Number(process.env.MUN_E2E_LATE) || 20000;
 const errors = [];
+const axe = fs.readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const folder = path.join(top, "shop");
 const html = (color = "tomato") => `<!doctype html><html><head><meta charset="utf-8"><title>Shop</title><style>
 body { margin: 0; font: 18px sans-serif; } header { background: ${color}; height: 220px; overflow: hidden; } button { position: absolute; top: 120px; left: 40px; width: 140px; height: 50px; font: inherit; } input { position: absolute; top: 240px; left: 40px; width: 160px; height: 30px; } output { position: absolute; top: 240px; left: 220px; }
@@ -53,6 +55,12 @@ const spot = (x, y) => page.evaluate(([x, y]) => {
 const click = async (x, y) => page.mouse.click(...(await spot(x, y)));
 const live = () => page.evaluate(() => document.querySelector("mun-page").state);
 
+async function audit(where) {
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => x.effect.getComputedTiming().endTime !== Infinity).map((x) => x.finished.catch(() => {}))));
+  const found = await page.evaluate(async () => (await window.axe.run("mun-page", { resultTypes: ["violations"] })).violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.html.slice(0, 160)}`)));
+  assert.deepEqual(found, [], where);
+}
+
 test.before(async () => {
   fs.mkdirSync(folder);
   fs.writeFileSync(path.join(folder, "index.html"), html());
@@ -65,6 +73,7 @@ test.before(async () => {
   page.setDefaultTimeout(LATE);
   page.on("pageerror", (e) => errors.push(e.stack));
   await page.waitForLoadState("domcontentloaded");
+  await page.evaluate(axe);
   const key = await call("POST", "/api/keys", { provider: "anthropic", label: "mine", secret: "made-up-key-for-live" });
   ada = await call("POST", "/api/agents", { keyId: key.id, name: "Ada", model: "claude-test", folder });
   await page.locator(`#side-agents [data-agent="${ada.id}"]`).click();
@@ -97,6 +106,7 @@ test("the page an agent made shows next to the chat, and clicks and typing go in
   await click(230, 250);
   await page.locator(".pv-box span", { hasText: "Bến ok" }).waitFor();
   await page.locator(".pv-ask textarea").waitFor();
+  await audit("the page and a comment");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
 });
@@ -160,6 +170,7 @@ add(" require " + typeof require + " mun " + typeof window.mun + " opener " + (w
   const { title } = await live();
   assert.match(title, /require undefined mun undefined opener true end$/);
   await page.locator(".pv-tell", { hasText: "evil.example.com" }).waitFor();
+  await page.locator("mun-page:not(.blank)").waitFor();
   await page.locator('[data-pv="point"]').click();
   await click(100, 30);
   await page.locator(".pv-box span", { hasText: "<img src=x" }).waitFor();
@@ -178,6 +189,7 @@ test("with more pages there's a list, and a page that needs its server offers to
   await page.locator(`#side-agents [data-agent="${bo.id}"]`).click();
   await page.locator("#page-btn").click();
   await page.locator('[data-pv="ask"]', { hasText: "Ask Bo to Start It" }).waitFor();
+  await audit("no server");
   assert.ok(await page.locator('[data-pv="point"]').isDisabled());
   assert.ok(await page.locator('[data-pv="more"]').isHidden());
   await page.locator('[data-pv="close"]').click();
@@ -206,6 +218,7 @@ test("the copies in a race show side by side, and pointing at one tells only tha
   const [a, b] = [await both.nth(0).boundingBox(), await both.nth(1).boundingBox()];
   assert.ok(b.x >= a.x + a.width && a.y === b.y, "they aren't side by side");
   await page.locator('[data-act="race-keep"]').nth(1).waitFor();
+  await audit("the race");
   if (shots) await page.screenshot({ path: path.join(shots, "live-race.png") });
   await both.nth(1).locator('[data-pv="point"]').click();
   const at = await both.nth(1).evaluate((el) => {
