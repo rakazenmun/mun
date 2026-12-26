@@ -48,7 +48,7 @@ let made;
 test.after(() => {
   closeAll();
   server.close();
-  fs.rmSync(top, { recursive: true, force: true });
+  fs.rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
 async function go(text, ...list) {
