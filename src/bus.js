@@ -11,8 +11,9 @@ export function send(payload) {
 
 export const tellProjects = () => send({ op: "projects", projects: store.listProjects(), project: store.current(), by: viewer().tab });
 
-export function clean(text) {
-  let out = String(text ?? "");
-  for (const s of store.secrets()) if (s && s.length > 6) out = out.split(s).join("[key hidden]");
-  return out;
+export function cleaner() {
+  const list = store.secrets().filter((s) => s && s.length > 6);
+  return (text) => list.reduce((out, s) => (out.includes(s) ? out.split(s).join("[key hidden]") : out), String(text ?? ""));
 }
+
+export const clean = (text) => cleaner()(text);
