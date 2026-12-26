@@ -89,8 +89,13 @@ export function keep(o) {
   const bin = path.join(at.root, "bin", "mun.js");
   const quote = (s) => `'${s.replaceAll("'", "'\\''")}'`;
   const code = at.system === "win32" ? `@echo off\r\n${app && `set ${app}\r\n`}"${process.execPath}" "${bin}" %*\r\n` : `#!/bin/sh\n${app && `${app} `}exec ${quote(process.execPath)} ${quote(bin)} "$@"\n`;
+  const file = own(at);
+  const want = to ? text(to, at.system) : code;
   try {
-    fs.writeFileSync(own(at), to ? text(to, at.system) : code, { mode: 0o755 });
-    fs.chmodSync(own(at), 0o755);
+    if (fs.existsSync(file) && fs.readFileSync(file, "utf8") === want && (at.system === "win32" || fs.statSync(file).mode & 0o100)) return;
+    const part = `${file}.${process.pid}`;
+    fs.writeFileSync(part, want, { mode: 0o755 });
+    fs.chmodSync(part, 0o755);
+    fs.renameSync(part, file);
   } catch {}
 }
