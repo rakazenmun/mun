@@ -752,7 +752,7 @@ mun-lines { display: block; container-type: inline-size; }
 .hit { outline: 2px solid var(--blue) !important; outline-offset: 5px; border-radius: calc(12px * var(--round)); }
 .checks { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .git { display: grid; gap: 6px; font-size: calc(12.5px * var(--text)); }
-.commits { display: grid; gap: 2px; max-height: 160px; overflow: auto; }
+.commits { display: grid; grid-auto-rows: max-content; gap: 2px; max-height: 160px; overflow: auto; }
 .commit { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .git .btn { justify-self: start; }
 .git-do { display: flex; flex-wrap: wrap; gap: 6px; }
