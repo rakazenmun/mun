@@ -44,6 +44,10 @@ export function watched(app, home) {
     page.on("pageerror", (e) => now.bad.push(e.stack || e.message));
     page.on("console", (m) => m.type() === "error" && now.bad.push(m.text()));
   };
+  app.evaluate(({ app }) => {
+    app.on("child-process-gone", (ev, d) => console.error(`GONE ${JSON.stringify(d)}`));
+    app.on("render-process-gone", (ev, w, d) => console.error(`GONE window ${JSON.stringify(d)}`));
+  }).catch(() => {});
   app.windows().forEach(watch);
   app.on("window", watch);
   return app;
@@ -62,6 +66,8 @@ const state = async () => {
 
 async function look({ app, home, at, out, bad }) {
   const parts = [`${Math.round((Date.now() - at) / 1000)}s after it opened, load ${os.loadavg()[0].toFixed(1)} on ${os.cpus().length} cores, ${(os.freemem() / 1024 ** 3).toFixed(1)} GB free`];
+  const { exitCode, signalCode } = app.process();
+  if (exitCode !== null || signalCode) parts.push(`The app ended with ${signalCode || exitCode}.`);
   const add = async (what, get) => {
     const late = new Promise((done) => setTimeout(done, 5000, "no answer in 5 seconds").unref());
     const text = String(await Promise.race([Promise.resolve().then(get).catch((e) => e.message.split("\n")[0]), late]) || "").trim();
