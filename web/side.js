@@ -8,6 +8,8 @@ import { raceWaits } from "./pages/race.js";
 import { unanswered } from "./pages/dashboard.js";
 import { closePalette } from "./input/palette.js";
 
+matchMedia("(orientation: portrait)").addEventListener("change", () => document.querySelector(".side nav .on")?.scrollIntoView({ block: "nearest", inline: "center" }));
+
 const current = (a, on) => (on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
 
 function count(id, n, what) {
