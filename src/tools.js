@@ -1074,10 +1074,10 @@ export async function runTool(agent, name, input, ctx) {
     const done = track(agent, "write_file", spot.show, spot.full, spot.show);
     put(spot, input.content);
     seen.saw(agent, spot.full, input.content);
-    done();
+    const change = done();
     const n = input.content.split("\n").length - (input.content.endsWith("\n") ? 1 : 0);
     const lines = `${n} line${n === 1 ? "" : "s"}`;
-    return { output: `${had ? "Replaced" : "Created"} ${spot.show} (${lines}).`, label: spot.show, note: `${had ? "edit" : "new"} · ${lines}`, files: true, edit: { full: spot.full, show: spot.show, rel: spot.rel, repo: spot.root, was, now: input.content } };
+    return { output: `${had ? "Replaced" : "Created"} ${spot.show} (${lines}).`, label: spot.show, note: `${had ? "edit" : "new"} · ${lines}`, files: true, change, edit: { full: spot.full, show: spot.show, rel: spot.rel, repo: spot.root, was, now: input.content } };
   }
 
   if (name === "edit_file" && ctx.help && wide(agent, input.path)) return everywhere(agent, input, ctx);
@@ -1116,11 +1116,11 @@ export async function runTool(agent, name, input, ctx) {
     const done = track(agent, "edit_file", spot.show, spot.full, spot.show);
     put(spot, next);
     seen.edited(agent, spot.full, data, next);
-    done();
+    const change = done();
     const line = text.slice(0, text.indexOf(old)).split("\n").length;
     const word = ctx.help && spot.inside && small.swapped(ctx.help, input.old, input.new);
     const more = word ? small.rest(ctx.help, word, await search([seek(agent, spot.root?.name ? `${spot.root.name}:` : ".")], word, ctx)) : "";
-    return { output: `Changed ${hits > 1 ? `${hits} places in ${spot.show}` : `1 place in ${spot.show}, line ${line}`}.${ctx.help && hits === 1 ? small.around(after, text.indexOf(old), now.length) : ""}${more}`, label: spot.show, note: `edit · ${hits > 1 ? `${hits} places` : "1 place"}`, files: true, edit: { full: spot.full, show: spot.show, rel: spot.rel, repo: spot.root, was: text, now: after } };
+    return { output: `Changed ${hits > 1 ? `${hits} places in ${spot.show}` : `1 place in ${spot.show}, line ${line}`}.${ctx.help && hits === 1 ? small.around(after, text.indexOf(old), now.length) : ""}${more}`, label: spot.show, note: `edit · ${hits > 1 ? `${hits} places` : "1 place"}`, files: true, change, edit: { full: spot.full, show: spot.show, rel: spot.rel, repo: spot.root, was: text, now: after } };
   }
 
   if (name === "delete_file") {

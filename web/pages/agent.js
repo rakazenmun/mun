@@ -7,7 +7,7 @@ import { screenCtl, shown, screenState, screenNote } from "../screen.js";
 import { clip } from "../composer.js";
 import { saidHtml, rulesHtml, showGuide, showSkills } from "./rules.js";
 import { catchUp, eventHtml } from "../events.js";
-import { loadChanges } from "./changes.js";
+import { loadChanges, stepLines } from "./changes.js";
 import { schedulesHtml, triggersHtml } from "../sheets/schedule.js";
 import { loadGit, checkPr } from "../sheets/pr.js";
 import { showSpend } from "../sheets/spend.js";
@@ -170,5 +170,6 @@ export function feedLive(p) {
 }
 
 document.addEventListener("toggle", (ev) => {
+  if (ev.target.matches?.(".ev-tool[data-change]")) stepLines(ev.target);
   if (ev.target.matches?.(".ev-think") && ev.target.open) drawText(Number(ev.target.dataset.n));
 }, true);

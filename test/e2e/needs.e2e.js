@@ -222,7 +222,6 @@ test("a file and a change open in the editor at the line", { skip: win }, async 
   await row.getByRole("button", { name: "Open a b.js in Kate" }).click();
   assert.match((await got()).join(), /^\/.*\/a b\.js$/);
   await go(`#/agent/${gus}/changes`);
-  await page.locator('.change .cf[data-act="diff"]').first().click();
   const button = page.locator("mun-lines button", { hasText: "Open in Kate" });
   await button.click();
   assert.deepEqual((await got()).slice(0, 2), ["-l", "30"]);

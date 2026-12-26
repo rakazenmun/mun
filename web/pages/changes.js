@@ -18,7 +18,8 @@ function changeHtml(c, full) {
   return `<div class="change ${c.undone ? "done" : ""}" data-change="${c.id} ${!!c.undone}"><div class="top"><span class="what" title="${esc(c.label)}">${label}</span><span class="muted when">${new Date(c.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span></div>${full ? files : `<div class="muted">${c.files.length} file${c.files.length === 1 ? "" : "s"}</div>`}${c.over ? `<div class="muted">The folder has over 2,000 files, so some may be missing here.</div>` : ""}<div class="tools">${tools}</div></div>`;
 }
 
-export async function flip(el) {
+export async function flip(el, most = Infinity) {
+  if (el.dataset.busy) return;
   const [k, url] = linesAt(el);
   const open = el.getAttribute("aria-expanded") === "true";
   if (open) {
@@ -26,11 +27,26 @@ export async function flip(el) {
     el.nextElementSibling.remove();
     lines.drop(k);
   } else {
-    const html = lines.linesHtml(k, await api("GET", url));
+    el.dataset.busy = 1;
+    const out = await api("GET", url).finally(() => delete el.dataset.busy);
+    if (out.lines?.length > most || !el.isConnected) return;
+    const html = lines.linesHtml(k, out);
     app.diffs.set(k, html);
     el.insertAdjacentHTML("afterend", html);
   }
   el.setAttribute("aria-expanded", !open);
+}
+
+// a step in the chat said it changed 1 place and never showed which
+export async function stepLines(el) {
+  const k = `step/${el.dataset.change}`;
+  if (!el.open) {
+    el.querySelector(".diff")?.remove();
+    return lines.drop(k);
+  }
+  if (el.querySelector(".diff")) return;
+  const out = await api("GET", `/api/agents/${el.dataset.agent}/changes/${el.dataset.change}/0`).catch((err) => ({ note: err.message }));
+  if (el.open && el.isConnected && !el.querySelector(".diff")) $("summary", el).insertAdjacentHTML("afterend", lines.linesHtml(k, { note: out.note, lines: out.lines }));
 }
 
 // page
@@ -54,7 +70,10 @@ export async function loadChanges(id) {
   if (!box) return;
   const list = changes.slice().reverse();
   if (app.view.endsWith("/changes")) {
+    const first = !app.goto && !box.querySelector(".change") && list.findIndex((c) => !c.undone);
     paintChanges(box, list);
+    const el = first === false ? null : box.children[first]?.querySelector(".cf");
+    if (el?.getAttribute("aria-expanded") === "false") await flip(el, 1000).catch(() => {});
     await arrive();
   } else box.innerHTML = list.length ? list.slice(0, 3).map((c) => changeHtml(c)).join("") : `<div class="muted">No file changes yet.</div>`;
 }

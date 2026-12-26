@@ -330,7 +330,6 @@ test("letters you can't see are marked in a change and in file names", async () 
   const row = main(".cf");
   await row.waitFor();
   assert.equal(await row.locator(".mono").textContent(), "notesU+202Eyp.md");
-  await row.click();
   await main("mun-lines .diff-odd", { hasText: "2 lines here have hidden characters." }).waitFor();
   assert.equal(await line("level").locator(".txt").textContent(), "level = 'userU+202E U+2066# only adminsU+2069 U+2066'");
   assert.equal(await line("key").locator(".txt").textContent(), "key = 'aU+200Bb'");

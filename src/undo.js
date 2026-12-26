@@ -81,12 +81,14 @@ function stamp(all, files) {
 function add(id, change, now) {
   if (now) current.set(id, new Set(now));
   if (!change.files.length) return;
-  const all = [...list(id), { id: newId(), at: Date.now(), ...change }];
+  const one = { id: newId(), at: Date.now(), ...change };
+  const all = [...list(id), one];
   stamp(all, change.files);
   all.splice(0, Math.max(0, all.length - KEEP));
   clean(id, all, current.get(id) || new Set());
   save(id, all);
   send({ op: "changes", agentId: id });
+  return one.id;
 }
 
 // a log that every command adds to was kept whole 200 times over
@@ -129,7 +131,7 @@ export function trackAll(agent, tool, label, spots) {
       const after = look(full, agent.id);
       return { path: full, show, before, after, ...modeOf(stat, after) };
     });
-    add(agent.id, { tool, label, files: files.filter((f) => f.before !== f.after) });
+    return add(agent.id, { tool, label, files: files.filter((f) => f.before !== f.after) });
   };
 }
 

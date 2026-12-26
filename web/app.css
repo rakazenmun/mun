@@ -278,6 +278,7 @@ main { overflow-y: auto; height: 100vh; }
 .out .bubble, .mine .bubble { background: var(--bubble-me); color: var(--bubble-me-ink); }
 .ev-tool .tell { margin: 0; padding: 10px 12px; border-top: var(--border-w) solid var(--line); font-size: calc(13px * var(--text)); line-height: 1.45; }
 .ev-tool .tell + pre { border-top: 0; padding-top: 0; }
+.ev-tool > .diff { margin: 0 12px 12px; }
 .ev-note { text-align: center; color: var(--ink2); font-size: calc(12.5px * var(--text)); }
 .ev-goal { background: var(--card); border: var(--border-w) solid var(--line); border-left: 3px solid var(--red); border-radius: calc(10px * var(--round)); padding: 10px 14px; overflow-wrap: anywhere; line-height: 1.45; }
 .ev-goal.pass { border-left-color: var(--green); }
@@ -656,6 +657,8 @@ img.full { max-width: 100%; max-height: 70vh; border-radius: calc(10px * var(--r
 .changes.full { background: var(--card); border: var(--border-w) solid var(--line); border-radius: calc(12px * var(--round)); padding: 14px 16px; }
 .changes.full .change { padding: 12px 0; }
 .cf { display: flex; gap: 8px; font-size: calc(12.5px * var(--text)); background: none; border: 0; padding: 2px 0; color: inherit; text-align: left; cursor: pointer; font-family: inherit; }
+.changes .cf[aria-expanded]::after { content: "›"; color: var(--ink2); }
+.changes .cf[aria-expanded="true"]::after { transform: rotate(90deg); }
 .cf:hover .mono { text-decoration: underline; }
 .diff { margin: 4px 0 8px; border: var(--border-w) solid var(--line); border-radius: calc(8px * var(--round)); overflow: auto; max-height: 420px; font-size: calc(12px * var(--text)); line-height: 1.5; }
 .diff.muted { padding: 8px 10px; font-family: inherit; }
