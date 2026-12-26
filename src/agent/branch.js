@@ -51,6 +51,7 @@ export async function useGit(id, repo, { base, issue, branch, later } = {}) {
   const g = await git.setup(r.data, repo, base, branch);
   const place = { folder: g.dir, git: { repo: g.repo, base: g.base, branch: g.branch, ...(issue && { issue }) } };
   store.updateAgent(id, place);
+  if (g.old) addEvent(r, { type: "note", text: `${g.branch} was in the repo already, so ${r.data.name} carries on from its ${g.old} commit${g.old === 1 ? "" : "s"}.` });
   await fill(r, place, later);
   sendAll();
   return summary(r);

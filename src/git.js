@@ -160,9 +160,10 @@ export async function setup(agent, repo, from, name) {
   const branch = await free(top, name ? await named(name) : branchFor(agent.name), !name);
   const dir = path.join(home, "worktrees", agent.id);
   fs.mkdirSync(path.dirname(dir), { recursive: true });
-  if (await has(top, branch)) await git(top, "worktree", "add", dir, branch);
+  const old = (await has(top, branch)) && (await since(top, `refs/heads/${base}`, branch));
+  if (old !== false) await git(top, "worktree", "add", dir, branch);
   else await git(top, "worktree", "add", "--no-track", "-b", branch, dir, `refs/heads/${base}`);
-  return { repo: top, base, branch, dir: fs.realpathSync(dir) };
+  return { repo: top, base, branch, dir: fs.realpathSync(dir), old: old || 0 };
 }
 
 export async function genuine(agent) {

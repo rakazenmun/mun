@@ -190,6 +190,13 @@ test("two agents whose names give the same branch each get their own", async () 
   await api("DELETE", `/api/agents/${list[0].id}`);
   await until(() => !fs.existsSync(list[0].folder));
   assert.equal((await api("POST", "/api/agents", { keyId: "local", name: "agent", model: "x", project: (await api("POST", "/api/projects", { name: "Two" })).id, repo })).git.branch, "mun/agent");
+  sh(repo, "branch", "mun/old");
+  sh(repo, "checkout", "-q", "mun/old");
+  sh(repo, "commit", "-q", "--allow-empty", "-m", "left over");
+  sh(repo, "checkout", "-q", "main");
+  const back = await api("POST", "/api/agents", { keyId: "local", name: "Old", model: "x", repo });
+  assert.equal(back.git.branch, "mun/old");
+  assert.ok((await api("GET", `/api/agents/${back.id}`)).events.some((e) => e.text === "mun/old was in the repo already, so Old carries on from its 1 commit."));
 });
 
 test("making a branch forgets mun's own missing folders and leaves yours alone", async () => {
