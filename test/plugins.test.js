@@ -276,7 +276,9 @@ test("the example plugins install and work", async () => {
   }
   const list = (await api("GET", "/api/plugins")).body.plugins;
   assert.deepEqual(list.find((p) => p.id === "midnight").themes, [{ id: "midnight", name: "Midnight", css: "midnight.css" }]);
-  assert.equal((await fetch(`${base}/plugins/midnight/midnight.css`, { headers: await signed() })).status, 200);
+  const css = await fetch(`${base}/plugins/midnight/midnight.css`, { headers: await signed() });
+  assert.equal(css.status, 200);
+  assert.match(css.headers.get("content-security-policy"), /^sandbox (?!.*allow-same-origin)/);
 
   const key = (await api("POST", "/api/keys", { provider: "anthropic", label: "k2", secret: "sk-ant-example-key" })).body;
   const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Tick", model: "claude-sonnet-5-5" })).body;

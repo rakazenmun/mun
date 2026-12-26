@@ -577,7 +577,7 @@ export function start({ port = 4747, quiet = false } = {}) {
         full = plugins.file(pf[1], decodeURIComponent(pf[2]));
       } catch {}
       if (!full) return json(res, 404, { error: "Not found." });
-      res.writeHead(200, { "content-type": types[path.extname(full)] || "application/octet-stream", "cache-control": "no-store" });
+      res.writeHead(200, { "content-type": types[path.extname(full)] || "application/octet-stream", "cache-control": "no-store", "content-security-policy": "sandbox allow-scripts allow-forms allow-popups" });
       return fs.createReadStream(full).pipe(res);
     }
 
