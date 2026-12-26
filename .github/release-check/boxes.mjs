@@ -145,6 +145,7 @@ try {
   assert.match(await run(ada, files, "Ada is the same."), /kept\s+again/);
   assert.match(await run(gus, files, "Gus is the same."), /kept\s+again/);
   const live = (await until(async () => {
+    await it.api("POST", "/api/box/look");
     const b = (await state()).box.boxes;
     return b.length >= 2 && b;
   }, 120000, 1000)).map((b) => b.name);
