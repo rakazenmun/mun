@@ -276,8 +276,9 @@ export function ollama(secret, baseURL) {
       now = now.filter((x) => x !== m);
     }
     const used = total();
-    for (let c = ctx; c >= 4096; c /= 2) if (used + need(size, c, kv) <= cap) return c;
-    const want = need(size, 4096, kv);
+    const least = Math.min(ctx, 4096);
+    for (let c = ctx; c >= least; c /= 2) if (used + need(size, c, kv) <= cap) return c;
+    const want = need(size, least, kv);
     const left = cap - used;
     const fit = [...sizes].filter(([id, n]) => id.startsWith(base) && need(n, 4096) <= left).map(([id, n]) => [id.slice(base.length), n]);
     const same = fit.filter(([id]) => id.split(":")[0] === model.split(":")[0]);
