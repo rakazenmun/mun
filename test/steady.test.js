@@ -124,6 +124,29 @@ test("an agent waits out hours with no internet and then goes on", async () => {
   await until(() => heard(r, "Back online.") && !r.running);
 });
 
+test("an answer that died while the computer slept is asked for again right after it wakes", async () => {
+  const r = await make("Sol");
+  const was = process.env.MUN_ANTHROPIC_URL;
+  let got = 0;
+  const line = net.createServer((socket) => {
+    socket.on("error", () => {});
+    if (got++) return socket.pipe(net.connect(new URL(was).port, "127.0.0.1").on("error", () => {})).pipe(socket);
+    socket.write("HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\n\r\n");
+  });
+  await new Promise((go) => line.listen(0, "127.0.0.1", go));
+  process.env.MUN_ANTHROPIC_URL = `http://127.0.0.1:${line.address().port}`;
+  mock.queue.by.Sol = [say("Morning.")];
+  await tell(r, "go");
+  await until(() => got === 1);
+  await new Promise((go) => setTimeout(go, 200));
+  assert.equal(r.status, "working");
+  off += 3 * 36e5;
+  await until(() => heard(r, "Morning.") && !r.running, 3000);
+  process.env.MUN_ANTHROPIC_URL = was;
+  assert.deepEqual(notes(r), ["Couldn't reach Anthropic. Trying again in 0.05 seconds, 1 of 2."]);
+  line.close();
+});
+
 for (const provider of ["anthropic", "openai", "gemini"]) test(`${provider}: a connection cut by the network reads as no internet and is tried again`, async () => {
   const web = net.createServer((socket) => socket.resetAndDestroy());
   await new Promise((go) => web.listen(0, "127.0.0.1", go));

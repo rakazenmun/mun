@@ -38,6 +38,7 @@ import { wipe, stop } from "./edit.js";
 import { saves, snap } from "./branch.js";
 import * as setup from "./setup.js";
 import * as env from "../env.js";
+import { sleepless } from "../wake.js";
 import { stopped, because, denied, ruleTool, looks, first, mcpTool, helperTool, planTool, taskTool, quietly } from "./tools.js";
 
 // nothing these answer changes what an agent does after its message went out
@@ -295,7 +296,8 @@ async function wake(r) {
           const main = cheap && r.data.model;
           doing("model", { model, near });
           try {
-            const res = await api.step({ agent: r.data, model, system: systemPrompt(r), history: r.history, tools: toolsFor(r), signal, on, warm, force, think: cheap && r.data.think !== "off" ? "low" : r.data.think || "medium", cacheKey: cheap ? `${r.data.id}-cheap` : r.data.id });
+            const step = (signal, on) => api.step({ agent: r.data, model, system: systemPrompt(r), history: r.history, tools: toolsFor(r), signal, on, warm, force, think: cheap && r.data.think !== "off" ? "low" : r.data.think || "medium", cacheKey: cheap ? `${r.data.id}-cheap` : r.data.id });
+            const res = await (isLocal(r) || api.loops ? step(signal, on) : sleepless(signal, (signal, beat) => step(signal, (...a) => (beat(), on(...a)))));
             on("break");
             count(key, model, res.usage, r, main, "step", sent, out + JSON.stringify(res.calls || []).length);
             return res;
