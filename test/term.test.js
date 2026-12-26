@@ -266,6 +266,19 @@ test("a budget is gone after a job that was cut off too", { skip: process.platfo
   assert.ok(load(env, "projects.json").every((p) => !p.cap));
 });
 
+test("a job with nobody there leaves the agent's role as it was", async () => {
+  const env = fresh();
+  const cwd = folder(top, "role");
+  queue(say("a"), say("b"));
+  await mun(["run", "one"], { cwd, env }).done;
+  const [a] = load(env, "agents.json");
+  assert.doesNotMatch(a.role, /Nobody can answer/);
+  fs.writeFileSync(path.join(env.MUN_HOME, "agents.json"), JSON.stringify([{ ...a, role: "Writes Rust." }]));
+  await mun(["run", "two"], { cwd, env }).done;
+  assert.equal(load(env, "agents.json")[0].role, "Writes Rust.");
+  assert.match(JSON.stringify(seen().at(-1).body.system), /Your role: Writes Rust\.[\s\S]*Nobody can answer questions during this job/);
+});
+
 test("undo names what a helper changed too", async () => {
   const env = fresh();
   const cwd = folder(top, "helped");

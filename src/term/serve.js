@@ -20,7 +20,6 @@ import { paths } from "../tools.js";
 import { best, provider } from "../providers/index.js";
 
 const ROLE = "A general helper. Works in its own folder and asks before going outside it.";
-const ALONE = "Nobody can answer questions during this job, so when something is unclear, pick a sensible option and say which one.";
 const NOBODY = "Nobody is there to answer, and this wasn't allowed when the job started.";
 const testing = ["work", "wait", "ask", "line", "running"];
 const live = new Map();
@@ -284,16 +283,16 @@ async function begin(job, b, from) {
     job.cap = p.cap || 0;
     store.setProject(p.id, { cap: agents.projectSpent(p.id) + budget, before: job.cap });
   }
-  const role = job.watch ? ROLE : `${ROLE} ${ALONE}`;
-  const make = () => agents.create({ keyId, model, name: "Ada", role, folder: from, project: p.id });
+  const make = () => agents.create({ keyId, model, name: "Ada", role: ROLE, folder: from, project: p.id });
   if (!seen) {
-    const a = old ? agents.edit(old.id, { keyId, model, role: old.git ? undefined : role }) : make();
+    const a = old ? agents.edit(old.id, { keyId, model }) : make();
     job.id = a.id;
     if (!b.go) agents.fresh(a.id);
   }
   job.close = feed(job, job.out);
   const start = (a, more) => {
     job.id = a.id;
+    agents.get(a.id).alone = !job.watch;
     job.was = goal.all().find((g) => g.agentId === a.id && g.at < job.at)?.id;
     store.updateAgent(a.id, { term: { from, at: job.at } });
     if (b.path) paths.set(a.id, String(b.path));
@@ -339,7 +338,10 @@ export async function serve(res, b) {
   } finally {
     clearInterval(beat);
     job.close?.();
-    for (const r of job.id ? crew(job) : []) if (["limit", "waiting"].includes(r.status)) agents.stop(r.data.id);
+    for (const r of job.id ? crew(job) : []) {
+      r.alone = false;
+      if (["limit", "waiting"].includes(r.status)) agents.stop(r.data.id);
+    }
     for (const [at, file] of job.guides) guide.forget(at, file);
     if (job.cap !== undefined && store.getProject(job.project)) uncap(job.project, job.cap);
     live.delete(job.key);
