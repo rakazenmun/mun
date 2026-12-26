@@ -278,7 +278,7 @@ function back(s, at) {
 
 function plain(err, s) {
   if (err.code === "ENOENT" && s.cwd && !fs.existsSync(s.cwd)) return `The folder ${s.name} runs in is gone.`;
-  if (err.code === "ENOENT") return clean(`Couldn't find ${parts(s)[0]}. Check that it's installed and on your PATH.`);
+  if (err.code === "ENOENT" || (err.code === kit.ErrorCode.ConnectionClosed && !s.url && !foundOf(s))) return clean(`Couldn't find ${parts(s)[0]}. Check that it's installed and on your PATH.`);
   if (err.code === kit.ErrorCode.RequestTimeout) return `${s.name} took too long to start. Press Reconnect to try again.`;
   if (err.code === kit.ErrorCode.ConnectionClosed) return `${s.name} stopped before it was ready. Check the command and its settings, then press Reconnect.`;
   return clean(String(err.message).replace(/^MCP error -?\d+: /, ""));

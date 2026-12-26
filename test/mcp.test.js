@@ -270,3 +270,10 @@ test("a tool that works for longer than a minute isn't cut off", async () => {
   assert.ok(waits.some((ms) => ms >= 10 * 60000), String(waits));
   assert.ok(!waits.includes(60000));
 });
+
+test("a command that isn't on the computer says so, behind the wall too", async () => {
+  await mcp.add({ name: "Nowhere", where: "no-such-mcp-command --x", env: "" });
+  const s = mcp.list().find((x) => x.name === "Nowhere");
+  assert.match(s.error, /^Couldn't find no-such-mcp-command\./);
+  mcp.remove(s.id);
+});
