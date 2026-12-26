@@ -225,6 +225,11 @@ export function add(file, text) {
   }
 }
 
+// added lines sat in memory for up to half a minute, and a power cut took them
+export function firm(file) {
+  fs.open(file, "r+", (err, fd) => err || fs.fsync(fd, () => fs.close(fd, () => {})));
+}
+
 // spare copies
 const spareOf = (file) => path.join(good, path.relative(home, file));
 

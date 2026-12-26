@@ -67,6 +67,10 @@ test("half a line left by a crash doesn't take the next one with it", () => {
   assert.deepEqual(store.rows(text("half.jsonl")).map((x) => x.id), [1, 2]);
 });
 
+test("zeros a power cut left at the end don't take the line before them", () => {
+  assert.deepEqual(store.rows(`{"a":1}\n{"a":2}${"\0".repeat(20)}`), [{ a: 1 }, { a: 2 }]);
+});
+
 test("half a line written on a full disk is taken back", () => {
   const file = at("cut.jsonl");
   files.add(file, "one\n");
@@ -90,6 +94,21 @@ test("something saved while the disk was full and then deleted stays deleted", a
   assert.deepEqual(files.read(file, []), []);
 });
 
+test("a new chat message is put on the disk right away", async () => {
+  const synced = [];
+  const open = fs.open;
+  const sync = fs.fsync;
+  const names = new Map();
+  fs.open = (p, how, done) => open(p, how, (err, fd) => (names.set(fd, path.basename(String(p))), done(err, fd)));
+  fs.fsync = (fd, done) => (synced.push(names.get(fd)), sync(fd, done));
+  try {
+    store.pushChat({ id: "now", from: "user", to: "everyone", text: "hi", at: Date.now(), project: "main" });
+    await until(() => synced.includes("chat-new.jsonl"));
+  } finally {
+    Object.assign(fs, { open, fsync: sync });
+  }
+});
+
 test("a chat message on a full disk isn't lost when the journal is folded in", async () => {
   store.pushChat({ id: "a", at: 1, text: "first", project: "main" });
   broken("ENOSPC", (p, how) => how !== "rmSync");
@@ -97,7 +116,7 @@ test("a chat message on a full disk isn't lost when the journal is folded in", a
   fixed();
   await until(() => !files.trouble());
   const again = await import("../src/store.js?after");
-  assert.equal(again.chatLog().length, 251);
+  assert.equal(again.chatLog().length, 252);
 });
 
 test("the chat leaves the journal after a while, so an older mun can read it after a crash", async () => {

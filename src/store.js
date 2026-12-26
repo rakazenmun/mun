@@ -3,17 +3,18 @@ import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
 import "./procs.js";
-import { folder, home, move, put, drop, add, read, write, kept, text, wasHurt, short } from "./files.js";
+import { folder, home, move, put, drop, add, firm, read, write, kept, text, wasHurt, short } from "./files.js";
 import { runs } from "./checks.js";
 import { viewer } from "./viewer.js";
 import { apps, put as putApp } from "./providers/apps/list.js";
 
-export { folder, home, move, put, drop, add, read, write, wasHurt };
+export { folder, home, move, put, drop, add, firm, read, write, wasHurt };
 const boxes = path.join(home, "sandboxes");
 
 if (!fs.statSync(home, { throwIfNoEntry: false })?.isDirectory()) throw Object.assign(new Error(fs.existsSync(home) ? `There's a file at ${short(home)}, where mun keeps its folder. Move that file, then open mun again.` : `mun can't make its folder at ${short(home)}. If that's on another drive, plug it in, then open mun again.`), { code: "unread", title: "mun can't start" });
 
-export const rows = (text) => text.split("\n").filter(Boolean).flatMap((l) => {
+// a power cut can leave zeros where the last lines were
+export const rows = (text) => text.split(/[\n\0]+/).filter(Boolean).flatMap((l) => {
   try {
     const x = JSON.parse(l);
     return x && typeof x === "object" ? [x] : [];
@@ -458,6 +459,7 @@ export function pushChat(msg) {
   }
   if (added >= 200) return fold();
   add(news, `\n${JSON.stringify(msg)}`);
+  firm(news);
   added++;
   // a mun from before 0.2.4 doesn't read the journal, so it doesn't stay in there for long
   resting ??= setTimeout(fold, REST).unref();

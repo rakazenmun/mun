@@ -622,6 +622,7 @@ async function wake(r) {
     r.run.end = Date.now();
     if (!r.run.steps) r.spend.runs.pop();
     keep(r, "spend.json", r.spend);
+    store.firm(path.join(r.dir, "events.jsonl"));
     send({ op: "spend", agentId: r.data.id, spend: r.spend });
     if (moved && !signal.aborted) wake(r);
     if (signal.aborted) due(r) ? wake(r) : setStatus(r, r.paused ? "paused" : "idle");

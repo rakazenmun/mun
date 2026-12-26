@@ -42,6 +42,7 @@ export function persist(r, ev) {
   const keep = { ...ev };
   if (keep.output && keep.output.length > 4000) keep.output = keep.output.slice(0, 4000) + "…";
   append(r, "events.jsonl", keep);
+  if (ev.type === "msg" && ev.from === "user") store.firm(path.join(r.dir, "events.jsonl"));
 }
 
 export function saveHistory(r) {
