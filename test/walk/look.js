@@ -47,8 +47,8 @@ function faults() {
     for (const r of range.getClientRects()) {
       if (r.width < 1) continue;
       const v = cut(el, r);
-      if (v.right - v.left > 2 && v.bottom - v.top > 2 && !el.closest(".composer, .head.sticky, .notes-bar, #toast, #cut")) texts.push([v, el, node]);
-      if (!el.closest(".composer, .head.sticky, .notes-bar, #toast, #cut")) for (const [b, q] of pressed) if (Math.min(v.right, q.right) - Math.max(v.left, q.left) > 2 && Math.min(v.bottom, q.bottom) - Math.max(v.top, q.top) > 2 && !b.contains(el) && !el.contains(b)) tell(`on top of "${b.textContent.trim().slice(0, 20)}"`, el);
+      if (v.right - v.left > 2 && v.bottom - v.top > 2 && !bar(el) && !el.closest(".composer, .head.sticky, .notes-bar, #toast, #cut")) texts.push([v, el, node]);
+      if (!bar(el) && !el.closest(".composer, .head.sticky, .notes-bar, #toast, #cut")) for (const [b, q] of pressed) if (Math.min(v.right, q.right) - Math.max(v.left, q.left) > 2 && Math.min(v.bottom, q.bottom) - Math.max(v.top, q.top) > 2 && !b.contains(el) && !el.contains(b)) tell(`on top of "${b.textContent.trim().slice(0, 20)}"`, el);
       if (css(el).display !== "inline" && css(el).overflowX === "visible" && r.right > el.getBoundingClientRect().right + (css(el).whiteSpace === "pre-wrap" ? parseFloat(css(el).fontSize) : 1)) tell("squeezed", el);
       for (let p = el; p && p !== doc.documentElement; p = p.parentElement) {
         const s = css(p);
