@@ -36,6 +36,8 @@ function theirs(dir) {
 
 const plain = /^(?:lfs\.repositoryformatversion|lfs\..+\.(?:locksverify|access)|submodule\..+\.(?:url|active)|advice\..+|remote\.pushdefault)$/;
 
+const partial = /^(?:remote\..+\.(?:promisor|partialclonefilter)|extensions\.partialclone)$/;
+
 async function tame(dir) {
   if (!theirs(dir)) return [];
   const { stdout } = await run("git", ["-C", dir, ...safe(), "config", "--list", "--no-includes", "--show-scope", "-z"], { maxBuffer: 5e6 });
@@ -46,6 +48,8 @@ async function tame(dir) {
     const key = parts[i + 1].split("\n")[0];
     const filter = /^filter\.[^=]+\.(clean|smudge|process|required)$/.exec(key);
     if (filter) flags.push("-c", `${key}=${filter[1] === "required" ? "false" : ""}`);
+    // git fetches what such a clone left out by itself, from an address the agent picked
+    else if (partial.test(key)) flags.push("-c", "protocol.allow=never", "-c", "protocol.file.allow=never");
     else if (!keys.test(key) && !plain.test(key)) throw new Odd(`mun won't use the git repo in ${dir}: its settings have ${key.slice(0, 60)}, and that can run a program on your computer.`);
   }
   return flags;
@@ -333,7 +337,7 @@ export async function merge(agent) {
     throw new Error(`mun couldn't put ${agent.name}'s newest changes on ${branch}, so nothing was merged. ${err.message}`);
   });
   const lock = path.join(await git(repo, "rev-parse", "--absolute-git-dir"), "index.lock");
-  for (let n = 0; fs.existsSync(lock) && n < 10; n++) await pause(200);
+  for (let n = 0; Date.now() - bornAt(lock) < OLD && n < 10; n++) await pause(200);
   if (fs.existsSync(lock)) throw new Error(`Git is busy in ${repo}, or a Git command was stopped halfway there, so nothing was merged. If nothing else is using it, delete ${lock} and merge again.`);
   const note = begin({ repo, base, branch, head: await git(repo, "rev-parse", "HEAD") });
   try {
@@ -363,7 +367,7 @@ function begin(x) {
 async function back({ repo, head, branch }) {
   const dot = await git(repo, "rev-parse", "--absolute-git-dir");
   const lock = path.join(dot, "index.lock");
-  for (let n = 0; fs.existsSync(lock) && n < OLD / 200; n++) await pause(200);
+  for (let n = 0; bornAt(lock) > opened && n < OLD / 200; n++) await pause(200);
   fs.rmSync(lock, { force: true });
   if ((await git(repo, "rev-parse", "HEAD")) !== head) return "";
   if (fs.existsSync(path.join(dot, "MERGE_HEAD"))) return git(repo, "merge", "--abort");
@@ -403,7 +407,7 @@ export async function join(agent, from, sha, there) {
   const { branch } = agent.git;
   await genuine(agent);
   const at = [...safe(), "-c", `user.name=${name} (mun)`, "-c", "user.email=agent@mun.local"];
-  await git(folder, ...at, "fetch", "-q", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", from, "refs/there");
+  await git(folder, ...at, "-c", "protocol.file.allow=always", "fetch", "-q", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", from, "refs/there");
   try {
     await git(folder, ...at, "merge", "-q", "--no-verify", "--no-gpg-sign", "-m", `Merge ${branch} from ${there}`, sha);
   } catch (err) {

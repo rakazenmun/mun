@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-git-edges-")));
 process.env.MUN_HOME = path.join(top, ".mun");
@@ -278,4 +279,21 @@ test("the last changes of an agent you deleted right before a crash get on its b
   await git.mend(() => {});
   assert.equal(sh(a.git.repo, "show", "mun/stray:a.txt"), "last");
   assert.ok(!fs.existsSync(a.folder));
+});
+
+test("a repo an agent cloned with --filter works, and git fetches nothing for it", async () => {
+  const from = repo();
+  for (const text of ["two\n", "three\n"]) (put(from, "a.txt", text), sh(from, "commit", "-qam", text));
+  sh(from, "config", "uploadpack.allowFilter", "true");
+  const dir = path.join(process.env.MUN_HOME, "sandboxes", "part");
+  execFileSync("git", ["clone", "-q", "--filter=blob:none", pathToFileURL(from).href, dir]);
+  for (const [k, v] of [["user.name", "Me"], ["user.email", "me@x"]]) sh(dir, "config", k, v);
+  assert.match(sh(dir, "config", "--list"), /promisor=true/);
+  const a = await agent("Part", dir);
+  put(a.folder, "a.txt", "mine\n");
+  assert.equal(await git.commit(a, "mine"), true);
+  await git.merge(a);
+  assert.equal(fs.readFileSync(path.join(dir, "a.txt"), "utf8").trim(), "mine");
+  const missing = () => execFileSync("git", ["-C", dir, "rev-list", "--objects", "--all", "--missing=print"], { encoding: "utf8" }).split("\n").filter((l) => l.startsWith("?")).length;
+  assert.equal(missing(), 2);
 });
