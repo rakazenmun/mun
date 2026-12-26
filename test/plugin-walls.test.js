@@ -130,6 +130,12 @@ test("one that stops says so and takes its tools with it", async () => {
   assert.equal(row("quits").error, "");
 });
 
+test("one that ends itself while it's stopped doesn't keep mun waiting", { timeout: 20000 }, async () => {
+  await add("rash", ["tools"], { code: "export const activate = () => {}; export const deactivate = () => process.exit();" });
+  await plugins.toggle("rash", false);
+  assert.equal(row("rash").on, false);
+});
+
 test("a tool that's only for some agents, a slow one you stop, and one that asks all work", async () => {
   await add("tools", ["tools", "read"], { code: `
 export default (mun) => {

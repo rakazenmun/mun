@@ -165,6 +165,8 @@ export function launch({ dir, main, own, has, api, tried, note, gone, bare }) {
     stopped?.();
     if (began || !walls) gone();
   };
+  // on a slow computer it's gone before its goodbye is read
+  const dead = new Promise((done) => child.once("exit", done).once("error", done));
   child.on("error", end);
   child.on("exit", end);
   child.stdio[3]?.on("data", end);
@@ -182,7 +184,6 @@ export function launch({ dir, main, own, has, api, tried, note, gone, bare }) {
       send({ stop: true });
       await Promise.race([bye, new Promise((r) => setTimeout(r, 3000).unref())]);
       gone = () => {};
-      const dead = new Promise((done) => child.once("exit", done));
       end();
       await dead;
     },
