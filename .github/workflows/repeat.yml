@@ -1,0 +1,45 @@
+name: repeat
+
+on:
+  workflow_dispatch:
+    inputs:
+      files:
+        description: Tests to run again and again, like test/e2e/keys.e2e.js
+        required: true
+      times:
+        description: How many times each
+        default: "10"
+      side:
+        description: How many side by side
+        default: "2"
+      busy:
+        description: How many cores to keep busy meanwhile
+        default: "2"
+
+permissions:
+  contents: read
+
+jobs:
+  repeat:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: git config --global user.name ci && git config --global user.email ci@localhost
+        shell: bash
+      - run: node test/repeat.mjs $FILES
+        shell: bash
+        env:
+          FILES: ${{ inputs.files }}
+          TIMES: ${{ inputs.times }}
+          SIDE: ${{ inputs.side }}
+          BUSY: ${{ inputs.busy }}
