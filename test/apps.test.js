@@ -438,6 +438,16 @@ test("pi with a plan someone signed in to costs nothing", async () => {
   assert.deepEqual([got.spend.total.input, got.spend.total.cost, got.spend.total.priced], [1000, 0, true]);
 });
 
+test("copilot's plan costs nothing but counts toward a budget", async () => {
+  fake.set("copilot", [[{ text: "Free." }]]);
+  await api("POST", "/api/clis");
+  const a = await api("POST", "/api/agents", { keyId: "copilot", name: "Capped", model: "default", cap: 50 });
+  await say("Capped", "hi");
+  const { total } = (await idle(a.id, 1)).spend;
+  assert.equal(total.cost, 0);
+  assert.ok(total.worth > 0);
+});
+
 test("claude code runs with its own tools, hooks, connectors and folder settings off", async () => {
   const s = fake.log("claude").find((x) => x.args?.includes("--mcp-config"));
   const val = (f) => s.args[s.args.indexOf(f) + 1];
