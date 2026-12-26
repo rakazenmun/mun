@@ -5,12 +5,14 @@ import { main } from "../draw.js";
 import { shown, screenState, paintScreen } from "../screen.js";
 import { offersHere, chatHtml } from "./chat.js";
 import { raceWaits } from "./race.js";
+import { limitsHtml } from "../plans.js";
 
 export function dashPage() {
   return `<div class="page">
     <div class="head"><div><h1>Dashboard</h1><div class="sub">Everything in ${esc(projectName())}, and what needs you.</div></div></div>
     <div id="dash-needs"></div>
     <div class="stats" id="dash-stats"></div>
+    <div id="dash-limits"></div>
     <section class="group"><div class="group-head"><h2>Agents</h2></div><div class="list" id="dash-agents"></div></section>
     <section class="group" id="dash-screens-box"><div class="group-head"><h2>Screens</h2></div><div class="grid" id="dash-screens"></div></section>
     <section class="group"><div class="group-head"><h2>Chat</h2><a class="link" href="#/chat">Open Chat</a></div><div class="room dash-chat" id="dash-chat"></div></section>
@@ -94,6 +96,7 @@ export function paintDash() {
   const list = here("agents");
   $("#dash-agents", main).innerHTML = list.length ? list.map(dashAgent).join("") : `<div class="row muted">No agents yet.</div>`;
   dashScreens();
+  $("#dash-limits", main).innerHTML = limitsHtml();
   const chat = here("chat").slice(-8);
   $("#dash-chat", main).innerHTML = chat.length ? chat.map((m) => chatHtml(m)).join("") : `<div class="muted">No messages yet.</div>`;
 }

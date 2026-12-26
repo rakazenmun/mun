@@ -13,6 +13,7 @@ function keyGroup(k) {
   return `<section class="group"><div class="group-head"><h2>${esc(k.label)} <span class="tag">${names[k.provider]}</span> <span class="muted mono">${esc(k.url ? k.url : k.provider === "chatgpt" ? (k.plan ? "Uses your ChatGPT plan" : "Plan usage not shared") : k.hint)}</span></h2>
     <div class="tools"><span class="muted" data-usage="${k.id}">${usageLine(k)}</span>${k.provider === "chatgpt" ? `<button class="btn small" data-act="chatgpt" data-key="${k.id}" ${aria(`Sign In Again to ${k.label}`)}>Sign In Again</button>` : ""}<button class="btn small" data-act="add-agent" data-key="${k.id}" ${aria(`Add Agent on ${k.label}`)}>Add Agent</button><button class="btn small red" data-act="del-key" data-key="${k.id}" ${aria(`Remove ${k.label}`)}>Remove</button></div></div>
     ${k.provider === "chatgpt" && !k.plan ? `<div class="hint danger">This sign-in didn't share plan usage, so its agents can't run. Sign in again and allow it. Plan usage works with ChatGPT Plus and Pro.</div>` : ""}
+    <div data-left="${k.id}"></div>
     <div class="list">${mine.length ? mine.map((a) => `<a class="row" href="#/agent/${a.id}"><span class="dot ${a.status}"></span><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span></span><span class="muted">${spentLine(a)}</span><span class="muted">${words[a.status]}</span><span class="chev" aria-hidden="true">›</span></a>`).join("") : `<div class="row muted">No agents on this key yet.</div>`}</div>
     ${k.provider === "ollama" ? `<div class="list models" data-models="${k.id}"><div class="row muted">Loading models…</div></div>` : ""}</section>`;
 }
@@ -32,7 +33,7 @@ export function appLine(id) {
 
 function appsGroup() {
   return `<section class="group"><div class="group-head"><h2>Apps on This Computer</h2><div class="tools"><button class="btn small" data-act="check-apps">Check Again</button></div></div>
-    <div class="list">${app.keys.filter((k) => k.app).map((k) => `<div class="row"><div class="grow"><b>${esc(k.label)}</b> <span class="muted mono">${esc(app.clis[k.id]?.version || "")}</span><div class="${app.clis[k.id]?.status === "failed" ? "bad" : "muted"}">${esc(appLine(k.id))}</div></div><span class="muted" data-usage="${k.id}">${k.usage.today ? usageLine(k) : ""}</span><button class="btn small" data-act="add-agent" data-key="${k.id}" ${aria(`Add Agent on ${k.label}`)}>Add Agent</button></div>`).join("")}
+    <div class="list">${app.keys.filter((k) => k.app).map((k) => `<div class="row"><div class="grow"><b>${esc(k.label)}</b> <span class="muted mono">${esc(app.clis[k.id]?.version || "")}</span><div class="${app.clis[k.id]?.status === "failed" ? "bad" : "muted"}">${esc(appLine(k.id))}</div><div data-left="${k.id}"></div></div><span class="muted" data-usage="${k.id}">${k.usage.today ? usageLine(k) : ""}</span><button class="btn small" data-act="add-agent" data-key="${k.id}" ${aria(`Add Agent on ${k.label}`)}>Add Agent</button></div>`).join("")}
     <div class="row muted">They run as agents with mun's tools in place of their own, so they stay in their folder and ask you like any other agent.</div></div></section>`;
 }
 

@@ -20,6 +20,7 @@ function raceForm() {
     <label>Job</label><textarea name="job" rows="3" placeholder="Fix the date bug in report.py" required></textarea>
     <label>Agents</label><div class="checks racers">${list.map((a, i) => `<label class="check"><input type="checkbox" name="ids" value="${a.id}" ${i < 2 ? "checked" : ""}><span>${esc(a.name)} <span class="muted mono">${esc(a.model)}</span>${a.full ? ` <span class="tag danger">Full access</span>` : ""}</span></label>`).join("")}</div>
     <div class="hint">Each one does the whole job, so three agents use about three times the tokens. Local models take turns.</div>
+    <div class="fits" id="fits" hidden></div>
     <label>Folder</label><select name="spot">${spots.map((f) => `<option value="${esc(f)}">${esc(all.filter((x) => x.folder === f).map((x) => x.name).join(", "))} · ${esc(short(f))}</option>`).join("")}<option value="">Another folder…</option></select>
     <div class="pick" hidden><input name="folder" autocomplete="off" spellcheck="false" aria-label="Folder path" placeholder="~/code/myapp">${window.mun ? `<button type="button" class="btn" data-act="pick-folder">Choose…</button>` : ""}</div>
     <div class="hint">Every agent gets its own copy. Your folder stays as it is until you keep one.</div>

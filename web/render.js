@@ -25,6 +25,7 @@ import { routerPage, loadRoutes } from "./pages/router.js";
 import { dashPage, paintDash, countBoxes } from "./pages/dashboard.js";
 import { boxLogPage, loadBoxLog } from "./pages/boxlog.js";
 import { side } from "./side.js";
+import { askLeft, paintPlans } from "./plans.js";
 
 function render() {
   const hash = location.hash.slice(2) || "agents";
@@ -107,6 +108,8 @@ function render() {
     graniteBanner().catch(() => {});
   }
   paintPanels(hash);
+  paintPlans();
+  if (/^(dashboard|keys|chat|race|agent\/\w+)$/.test(hash)) askLeft();
   side();
   if (hash === "debate" || hash === "race") label(main);
   const h = $("h1", main);

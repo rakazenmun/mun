@@ -30,6 +30,7 @@ import { routeHtml } from "./pages/router.js";
 import { paintBoxLog } from "./pages/boxlog.js";
 import { side } from "./side.js";
 import { dashSoon } from "./render.js";
+import { paintPlans } from "./plans.js";
 
 const LOGS = 3000;
 
@@ -142,6 +143,10 @@ export function onEvent(p) {
     appNote($('select[name="keyId"]', sheet)?.value);
     if (app.view === "keys" || (app.view === "agents" && !here("agents").length && cloud().length !== had)) render();
     return;
+  }
+  if (p.op === "left") {
+    app.left = p.left;
+    return paintPlans();
   }
   if (p.op === "budget") return toast(p.text);
   if (p.op === "spend") {

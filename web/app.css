@@ -534,6 +534,14 @@ a.row:hover { background: var(--fill); }
 .screen-live { display: none; position: absolute; top: 8px; left: 8px; padding: 2px 8px 2px 18px; border-radius: calc(10px * var(--round)); background: #00000099; color: #fff; font-size: calc(11px * var(--text)); font-weight: 600; pointer-events: none; }
 .screen-live::before { content: ""; position: absolute; left: 7px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: #30d158; }
 .screen.on .screen-live { display: block; }
+.limits { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: flex-start; }
+.limits .who { flex: 1 0 140px; }
+.plan-row { flex: 0 1 220px; min-width: 170px; }
+.plan-row .meter { margin: 6px 0; }
+.plan-row.low .meter span { background: var(--red); }
+.box .limits, .row .limits { margin-top: 10px; gap: 10px 28px; }
+.fits { flex-basis: 100%; padding: 5px 9px 1px; font-size: calc(12px * var(--text)); color: var(--ink2); }
+.debate-new .fits { padding: 5px 0 0; }
 .meter.small { display: inline-block; width: 90px; margin: 0; }
 input.num { width: 64px; margin: 0 6px; padding: 4px 8px; border: var(--border-w) solid var(--line); border-radius: calc(7px * var(--round)); background: var(--bg); color: var(--ink); font: inherit; }
 form.row .btn { margin-left: 10px; }

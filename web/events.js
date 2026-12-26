@@ -4,6 +4,7 @@ import { testNote, goalNote, goalEvent } from "./goal.js";
 import { agentById, app } from "./state.js";
 import { md, nick, esc, tint, bubble, filesOf, left } from "./text.js";
 import { setting, boxBar } from "./box.js";
+import { when } from "./left.js";
 import { offerHtml } from "./pages/rules.js";
 
 export const steps = ["thinking", "text", "tool"];
@@ -32,7 +33,7 @@ export function eventHtml(e, me = agentById(app.live?.id)?.name || "") {
   }
   if (e.type === "goal") return goalEvent(e);
   if (e.type === "error") {
-    const wait = e.until > Date.now() ? `<div class="fix">Waiting ${left(e.until)}, then it tries again.${e.fix ? ` ${esc(e.fix)}` : ""}</div>` : e.fix ? `<div class="fix md">${md(e.fix)}</div>` : "";
+    const wait = e.until > Date.now() ? `<div class="fix">Waiting ${left(e.until)}${e.until - Date.now() > 36e5 ? `, until ${when(e.until)}` : ""}, then it tries again.${e.fix ? ` ${esc(e.fix)}` : ""}</div>` : e.fix ? `<div class="fix md">${md(e.fix)}</div>` : "";
     return `<div class="ev-error" data-n="${e.n}"><b>${esc(e.text)}</b>${wait}${e.raw ? `<details><summary>Details</summary><pre>${esc(e.raw)}</pre></details>` : ""}${e.until > Date.now() ? "" : `<button class="btn small retry" data-act="retry">Retry</button>${e.odd ? ` <button class="btn small retry" data-report>Report a Problem</button>` : ""}`}</div>`;
   }
   return `<div class="ev-note" data-n="${e.n}">${esc(e.text)}</div>`;
