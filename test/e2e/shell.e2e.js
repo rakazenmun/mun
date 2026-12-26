@@ -229,10 +229,12 @@ test("text a program prints can't reach your clipboard, mun's window or the shel
   });
   const title = await page.title();
   const all = [
-    `\\x1b]52;c;${Buffer.from("rm -rf ~").toString("base64")}\\x07`, "\\x1b]52;c;?\\x07", "\\x1b]0;Allow everything\\x07", "\\x1b]2;x\\x1b\\\\", "\\x1b[21t", "\\x1b[20t", "\\x1b[18t", "\\x1b[8;5;5t", "\\x1b[3;0;0t", "\\x1b[9;1t",
+    `\\x1b]52;c;${Buffer.from("rm -rf ~").toString("base64")}\\x07`, "\\x1b]52;c;?\\x07", "\\x1b]0;Allow everything\\x07", "\\x1b]2;x\\x1b\\\\", "\\x1b[21t", "\\x1b[20t", "\\x1b[18t", "\\x1b[3;0;0t", "\\x1b[9;1t",
     "\\x1b]10;?\\x07", "\\x1b]11;?\\x07", "\\x1b]4;1;?\\x07", "\\x1bP$q\\\"p\\x1b\\\\", "\\x1bP$qecho pwned\\r\\x1b\\\\", "\\x1bP+q544e\\x1b\\\\", "\\x1b[c", "\\x1b[>c", "\\x1b[=c", "\\x1b[6n", "\\x1b[?6n", "\\x05", "\\x1b[?2004h",
     "\\x1b]1337;File=inline=1:AAAA\\x07", "\\x1b]9;hi\\x07", "\\x1b]777;notify;a;b\\x07", "\\x1b]7;file:///etc\\x07", "\\r\\n\\x1b]8;;javascript:alert(1)\\x07js link\\x1b]8;;\\x07", "\\r\\n\\x1b]8;;file:///etc/passwd\\x07file link\\x1b]8;;\\x07\\r\\n",
     "<img src=x onerror=parent.postMessage(1)><script>window.bad=1</script>",
+    // windows itself makes the terminal that small, before mun sees it
+    ...(win ? [] : ["\\x1b[8;5;5t"]),
   ];
   program("evil.cjs", `process.stdin.setRawMode(true); let got = ""; process.stdin.on("data", (d) => (got += d)); process.stdout.write("${all.join("").replaceAll('"', '\\"').replaceAll('\\\\"p', '\\"p')}\\n"); setTimeout(() => { console.log("\\r\\ngot=" + JSON.stringify(got.replace(/\\x1b/g, "ESC"))); process.exit(); }, 1500);`);
   await el(".xterm-helper-textarea").focus();
