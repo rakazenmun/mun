@@ -303,10 +303,11 @@ test("a very long change opens fast and stays quick to move around in", async ()
   });
   console.log(`# opened in ${Math.round(open)} ms`);
   assert.ok(open < 4000, `${open}`);
-  const count = await main(".ln").count();
-  assert.ok(count <= 300, `${count}`);
-  await main('mun-lines[aria-label*="big.py"]').evaluate((el) => (el.scrollTop = el.scrollHeight));
-  await page.waitForFunction((n) => document.querySelectorAll("#main .ln").length > n, count);
+  const rows = main('mun-lines[aria-label*="big.py"]');
+  const count = await rows.locator(".ln").count();
+  assert.ok(count > 0 && count <= 300, `${count}`);
+  await rows.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await page.waitForFunction((n) => document.querySelectorAll('#main mun-lines[aria-label*="big.py"] .ln').length > n, count);
   await line("row_200 ").locator(".txt").click();
   const typing = await page.evaluate(async () => {
     const box = document.querySelector(".note.write textarea");
