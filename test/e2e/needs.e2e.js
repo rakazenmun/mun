@@ -166,10 +166,10 @@ test("Say its name speaks, and plays the tune on a computer with no voice", asyn
 
 test("off is off", async () => {
   await page.locator("[data-sound]").selectOption("off");
-  assert.equal(await page.locator('[data-act="sound"]').isDisabled(), true);
-  await page.waitForTimeout(1000);
+  await page.locator('[data-act="sound"]:disabled').waitFor();
+  await page.waitForTimeout(200);
   await heard();
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(2500);
   assert.deepEqual(await heard(), []);
   await page.evaluate(() => (document.hasFocus = () => false));
   const eve = await make("Eve", { plan: true });

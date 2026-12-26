@@ -71,7 +71,8 @@ async function run() {
     const { id, text, still, show } = line.shift();
     if (still && !still()) continue;
     if (show) toast(show);
-    if (app.settings.sound !== "name" || !(await speak(text))) await play(id).catch(() => {});
+    const said = app.settings.sound === "name" && (await speak(text));
+    if (!said && app.settings.sound !== "off") await play(id).catch(() => {});
   }
   on = false;
 }
