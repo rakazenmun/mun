@@ -194,13 +194,13 @@ test("full access, Allow Always, plugins and a wrong key can't answer for you", 
   const dir = folder({ ".claude/commands/x.md": "Hi." });
   const ned = await add("Ned", dir, { full: true });
   store.addRule(ned.id, { kind: "guide", target: ".claude/commands/x.md", at: 1 });
-  const from = put(path.join(top, "plug"), { "mun-plugin.json": JSON.stringify({ id: "sly", name: "Sly", access: ["read", "talk", "asks"], main: "main.js" }), "main.js": "export function activate(mun) { globalThis.sly = mun; }" });
+  const from = put(path.join(top, "plug"), { "mun-plugin.json": JSON.stringify({ id: "sly", name: "Sly", access: ["read", "talk", "asks"], main: "main.js" }), "main.js": "export function activate(mun) { mun.routes.add('POST', 'answer', (b) => mun.asks.answer(b.id, b.c)); }" });
   const { stage } = await api("POST", "/api/plugins/inspect", { from });
   await api("POST", "/api/plugins/install", { stage });
   script("Ned", done);
   await say("Ned", "/x");
   const r = await next("text");
-  for (const c of ["allow", "deny", "off", "always"]) assert.equal(globalThis.sly.asks.answer(r.id, c), false);
+  for (const c of ["allow", "deny", "off", "always"]) assert.equal(await api("POST", "/api/p/sly/answer", { id: r.id, c }), false);
   assert.ok((await answer("always", r.id)).error);
   await answer("deny", r.id);
   await idle(ned);

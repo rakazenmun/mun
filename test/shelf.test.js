@@ -89,7 +89,8 @@ test("the plugins that come with mun add without git or internet", async () => {
       const look = (await api("POST", "/api/shelf", { id, commit })).body;
       assert.equal(look.differs, false, id);
       assert.equal(look.update, false);
-      assert.equal((await install(look)).on, true);
+      const got = await install(look);
+      assert.deepEqual([got.on, got.error], [true, ""]);
       assert.equal((await mine(id)).commit, commit);
     }
   } finally {
@@ -196,7 +197,7 @@ test("an update that wants more is shown again with what's new", async () => {
   const look = await get(entry({ commit, access: ["code", "tools", "commands"] }));
   assert.equal(look.quiet, false);
   assert.equal(look.differs, false);
-  assert.deepEqual(look.needs.filter((n) => n.more).map((n) => n.label), ["Run programs on your computer"]);
+  assert.deepEqual(look.needs.filter((n) => n.more).map((n) => n.label), ["Run programs on your computer, with the same access you have"]);
   await api("DELETE", `/api/plugins/stage/${look.stage}`);
   assert.equal((await mine("note")).version, "4");
 });
@@ -206,7 +207,7 @@ test("a plugin that asks for more than the list says is shown as it is", async (
   const look = await get(entry({ commit, access: ["tools"] }));
   assert.equal(look.differs, true);
   assert.equal(look.quiet, false);
-  assert.deepEqual(look.needs.filter((n) => n.unsaid).map((n) => n.label), ["Run its own code on this computer, with the same access you have", "Run programs on your computer"]);
+  assert.deepEqual(look.needs.filter((n) => n.unsaid).map((n) => n.label), ["Run its own code on this computer", "Run programs on your computer, with the same access you have"]);
   await api("DELETE", `/api/plugins/stage/${look.stage}`);
 });
 

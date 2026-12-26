@@ -26,7 +26,7 @@ const dirs = {};
 
 function plugin(id, main, access = ["issues"]) {
   const dir = (dirs[id] ??= tmp("mun-own-src-"));
-  fs.writeFileSync(path.join(dir, "mun-plugin.json"), JSON.stringify({ id, name: `Plugin ${id}`, version: "1.0.0", main: "main.js", access, settings: [{ key: "token", label: "Token", type: "secret" }] }));
+  fs.writeFileSync(path.join(dir, "mun-plugin.json"), JSON.stringify({ id, name: `Plugin ${id}`, version: "1.0.0", main: "main.js", access: [...access, "commands"], settings: [{ key: "token", label: "Token", type: "secret" }] }));
   fs.writeFileSync(path.join(dir, "main.js"), `export function activate(mun) { ${main} }`);
   return dir;
 }

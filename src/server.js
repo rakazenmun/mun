@@ -705,6 +705,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["PATCH", /^\/api\/plugins\/([\w-]+)$/, async (b, id) => {
       if (b.settings) plugins.setValues(id, b.settings);
       if (typeof b.on === "boolean") await plugins.toggle(id, b.on);
+      if (b.allow) await plugins.allow(id, b.allow);
       return { plugins: plugins.list() };
     }],
     ["DELETE", /^\/api\/plugins\/([\w-]+)$/, async (b, id) => (await plugins.remove(id), { plugins: plugins.list() })],

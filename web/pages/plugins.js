@@ -42,10 +42,12 @@ export async function getPlugin(el) {
 export const addedToast = (p) => toast(p.error ? `${p.name} was added but didn't start` : p.on ? `${p.name} is on` : `${p.name} is updated but still off`);
 
 // settings
+const wanted = { files: "open files outside its own folder", network: "use the internet", commands: "run programs" };
+
 export function pluginsHtml() {
   if (!app.plugins.length) return `<div class="row muted">No plugins yet.</div>`;
   return app.plugins.map((p) => `<div class="row plug"><span class="grow"><b>${esc(p.name)}</b> <span class="muted">${esc(p.version)}${p.author ? ` · ${esc(p.author)}` : ""}</span>${p.description ? `<br><span class="small">${esc(p.description)}</span>` : ""}
-    ${accessHtml(p, esc)}${p.error ? `<span class="danger small">${esc(p.error)}</span>` : ""}</span>
+    ${accessHtml(p, esc)}${p.wants.map((w) => `<span class="wants small">It tried to ${wanted[w]}, which it doesn't list. <button class="link" data-act="plug-allow" data-id="${p.id}" data-what="${w}" ${aria(`Allow ${p.name} to ${wanted[w]}`)}>Allow</button></span>`).join("")}${p.error ? `<span class="danger small">${esc(p.error)}</span>` : ""}</span>
     ${p.settings.length ? `<button class="btn small" data-act="plug-set" data-id="${p.id}" ${aria(`Settings for ${p.name}`)}>Settings</button>` : ""}${p.log.length ? `<button class="btn small" data-act="plug-log" data-id="${p.id}" ${aria(`Log for ${p.name}`)}>Log</button>` : ""}<label class="check"><input type="checkbox" data-plug="${p.id}" ${aria(`${p.name} on`)} ${p.on ? "checked" : ""}>On</label><button class="btn small" data-act="plug-drop" data-id="${p.id}" ${aria(`Remove ${p.name}`)}>Remove</button></div>`).join("");
 }
 
@@ -64,12 +66,21 @@ export function plugAddSheet() {
   </form>`);
 }
 
+const lists = (p, id) => p.access.some((a) => a.id === id && !a.free);
+
+function heldText(p) {
+  if (lists(p, "commands")) return "It can run programs, so it can do anything you can on this computer.";
+  if (p.page) return "Its window code can do anything you can do in mun.";
+  if (p.access.some((a) => a.free)) return "mun keeps it from your files and programs if they aren't listed, but can't keep it off the internet on this computer.";
+  return p.code ? "mun keeps it to this list." : "";
+}
+
 export function plugReviewSheet(look) {
   const p = look.plugin;
   openSheet(`<h2>${look.update ? "Update" : "Add"} ${esc(p.name)}?</h2><p>${p.version ? `Version ${esc(p.version)}` : ""}${p.author ? ` · by ${esc(p.author)}` : ""}${p.description ? `<br>${esc(p.description)}` : ""}</p>
   <label>It can</label>${needsHtml(look, esc)}
   ${look.was ? `<div class="hint danger">This replaces the ${esc(p.name)} ${look.was === "built in" ? "that came with mun" : `you added from ${esc(look.was)}`}, and gets its settings and saved data. Secrets you saved for it are deleted.</div>` : ""}
-  <div class="muted small">Plugins run on this computer with full access, like any app you install. Only add ones you trust.</div>
+  <div class="muted small">${heldText(p)} Only add ones you trust.</div>
   <div class="err" role="alert" hidden></div>
   <div class="actions"><button type="button" class="btn" data-act="plug-cancel" data-stage="${look.stage}">Cancel</button><button class="btn blue" data-act="plug-install" data-stage="${look.stage}">${look.update ? "Update" : "Add Plugin"}</button></div>`, { plain: true });
 }

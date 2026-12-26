@@ -1,6 +1,6 @@
 export function accessHtml(p, esc) {
   const code = p.code ? "Runs its own code" : p.page ? "Runs code in mun's window" : "";
-  const all = [...(code ? [`<span>${code}</span>`] : []), ...p.access.map((a) => `<span title="${esc(a.id)}">${esc(a.label)}</span>`)];
+  const all = [...(code ? [`<span>${code}</span>`] : []), ...p.access.map((a) => `<span title="${esc(a.id)}">${esc(a.label)}${a.yours ? ", because you allowed it" : a.free ? ". mun can't stop that here" : ""}</span>`)];
   return `<span class="access">${all.join("") || "<span>Needs no access</span>"}</span>`;
 }
 

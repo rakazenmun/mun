@@ -56,8 +56,10 @@ const kit = plugin({
   "web.js": "export default () => {};",
   "dusk.css": ":root { --blue: purple; }",
   "index.js": `
+import { writeFileSync } from "node:fs";
 export function activate(mun) {
-  const kit = (globalThis.kit = { seen: [], tools: [], settings: [] });
+  const kit = { seen: [], tools: [], settings: [] };
+  mun.routes.add("GET", "/kit", () => kit);
   mun.tools.add({ name: "kit_echo", description: "Echo text back", params: { type: "object", properties: { text: { type: "string" } } }, run: async (input, ctx) => ((await ctx.ask({ target: "echo", reason: "test" })) ? "echo " + input.text + " " + mun.settings.get("greeting") : "denied") });
   mun.on("message", (m) => kit.seen.push(m.text));
   mun.on("tool", (t) => kit.tools.push(t.name + ":" + t.status));
@@ -80,10 +82,12 @@ export function activate(mun) {
   } catch (err) {
     kit.blocked = err.message;
   }
-  return () => (kit.stopped = true);
+  return () => writeFileSync(mun.dataDir + "/stopped", "yes");
 }
 `,
 });
+
+const kitNow = async () => (await api("GET", "/api/p/kit/kit")).body;
 
 test("a plugin shows its access before install and turns on after", async () => {
   const look = await api("POST", "/api/plugins/inspect", { from: kit });
@@ -97,7 +101,7 @@ test("a plugin shows its access before install and turns on after", async () => 
   assert.equal(done.body.on, true);
   assert.deepEqual(done.body.tools, ["kit_echo"]);
   assert.equal(done.body.themes[0].name, "Dusk");
-  assert.match(globalThis.kit.blocked, /didn't list 'talk' access/);
+  assert.match((await kitNow()).blocked, /didn't list 'talk' access/);
   const state = (await api("GET", "/api/state")).body;
   assert.equal(state.names.kitai, "Kit AI");
   assert.ok(state.providers.includes("kitai"));
@@ -143,13 +147,13 @@ test("plugin tools run, asks get answered and tool calls get blocked", async () 
   const del = d.events.find((e) => e.type === "tool" && e.name === "delete_file");
   assert.equal(del.status, "denied");
   assert.equal(del.output, "Kit blocked this: no deleting");
-  assert.ok(globalThis.kit.tools.includes("kit_echo:done"));
-  assert.ok(globalThis.kit.seen.includes("go"));
+  assert.ok((await kitNow()).tools.includes("kit_echo:done"));
+  assert.ok((await kitNow()).seen.includes("go"));
 });
 
 test("plugin settings save, hide secrets and reach the plugin", async () => {
   await api("PATCH", "/api/plugins/kit", { settings: { greeting: "hey", token: "kit-secret-token-1" } });
-  assert.deepEqual(globalThis.kit.settings, ["hey"]);
+  assert.deepEqual((await kitNow()).settings, ["hey"]);
   const p = (await api("GET", "/api/plugins")).body.plugins.find((x) => x.id === "kit");
   const tok = p.settings.find((s) => s.key === "token");
   assert.equal(tok.value, "");
@@ -174,7 +178,7 @@ test("a plugin can add a model provider", async () => {
 
 test("turning a plugin off takes its tools and providers away", async () => {
   await api("PATCH", "/api/plugins/kit", { on: false });
-  assert.equal(globalThis.kit.stopped, true);
+  assert.ok(fs.existsSync(path.join(home, "plugin-data", "kit", "stopped")));
   const state = (await api("GET", "/api/state")).body;
   assert.equal(state.plugins.find((x) => x.id === "kit").on, false);
   assert.deepEqual(state.plugins.find((x) => x.id === "kit").tools, []);

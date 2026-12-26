@@ -269,6 +269,7 @@ async function wake(r) {
         if (i > 0 && !api.loops) tidy(r.history, key.provider === "ollama" || ((await api.room?.(r.data.model)) || Infinity) < 60000 ? small : bulk);
         if (!api.loops) lighten(r.history);
         await compact(r, api, key, LONG, KEEP, signal).catch(() => false);
+        await plugins.settle(r.data);
         const sent = { system: systemPrompt(r).length, tools: JSON.stringify(toolsFor(r)).length, ...sizes(r.history) };
         let easy = !!helper(r, key) && i > 0 && !failed;
         const ask = async (cheap) => {

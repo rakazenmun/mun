@@ -425,6 +425,8 @@ document.addEventListener("click", async (ev) => {
     else if (act === "plug-log") {
       const p = app.plugins.find((x) => x.id === el.dataset.id);
       openSheet(`<h2>${esc(p.name)} Log</h2><pre class="peek">${p.log.map((l) => `${new Date(l.at).toLocaleTimeString()}  ${esc(l.text)}`).join("\n")}</pre><div class="actions"><button class="btn blue" data-act="close">Done</button></div>`);
+    } else if (act === "plug-allow") {
+      await api("PATCH", `/api/plugins/${el.dataset.id}`, { allow: el.dataset.what });
     } else if (act === "plug-drop") {
       const p = app.plugins.find((x) => x.id === el.dataset.id);
       if (confirm(`Remove ${p.name}? Its settings and saved data go too.`)) await api("DELETE", `/api/plugins/${p.id}`);

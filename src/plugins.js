@@ -15,6 +15,8 @@ import { drop } from "./sources/added.js";
 import { tools as core } from "./tools.js";
 import { tidy } from "./shown.js";
 import { watch } from "./undo.js";
+import * as wall from "./wall/wall.js";
+import { holds, launch, loose, maker } from "./plugin-room.js";
 
 export const access = {
   read: "Read your agents, projects and chats",
@@ -28,12 +30,12 @@ export const access = {
   theme: "Change how mun looks",
   network: "Use the internet",
   files: "Read and write files on your computer",
-  commands: "Run programs on your computer",
+  commands: "Run programs on your computer, with the same access you have",
 };
 
 export const needs = {
-  code: "Run its own code on this computer, with the same access you have",
-  page: "Run code in mun's window that can do anything you can do in mun",
+  code: "Run its own code on this computer",
+  page: "Run code in mun's window that can go online and do anything you can do in mun",
   ...access,
 };
 
@@ -85,7 +87,9 @@ function read(folder) {
 const asks = (m) => Object.keys(needs).filter((k) => (k === "code" ? m.main : k === "page" ? m.web : m.access.includes(k)));
 
 function shown(m) {
-  return { id: m.id, name: m.name, version: tidy(m.version || "", 30), description: tidy(m.description || "", 300), author: tidy(m.author || ""), homepage: String(m.homepage || ""), access: m.access.map((a) => ({ id: a, label: access[a] })), code: !!m.main, page: !!m.web };
+  const extra = (conf[m.id]?.more || []).filter((a) => !m.access.includes(a));
+  const free = m.main && conf[m.id]?.from !== "built in" && !m.access.includes("commands") && !extra.includes("commands") ? loose(live.get(m.id)?.bare).filter((a) => !m.access.includes(a) && !extra.includes(a)) : [];
+  return { id: m.id, name: m.name, version: tidy(m.version || "", 30), description: tidy(m.description || "", 300), author: tidy(m.author || ""), homepage: String(m.homepage || ""), access: [...m.access.map((a) => ({ id: a, label: access[a] })), ...extra.map((a) => ({ id: a, label: access[a], yours: true })), ...free.map((a) => ({ id: a, label: access[a], free: true }))], code: !!m.main, page: !!m.web };
 }
 
 function installed() {
@@ -130,6 +134,7 @@ export function list() {
       themes: m.themes.map((t) => ({ id: t.id, name: t.name, css: t.css })),
       settings: m.settings.map((s) => ({ key: s.key, label: s.label || s.key, type: s.type || "text", hint: s.hint || "", options: s.options || [], value: s.type === "secret" ? "" : vals[s.key], set: s.type === "secret" ? !!vals[s.key] : undefined })),
       tools: p ? [...p.tools.keys()] : [],
+      wants: p ? [...p.wants].filter((k) => !p.m.access.includes(k)) : [],
       at: p?.at || 0,
     };
   });
@@ -147,6 +152,14 @@ function note(p, ...args) {
 
 function need(p, a) {
   if (!p.m.access.includes(a)) throw new Error(`${p.m.name} didn't list '${a}' access in mun-plugin.json.`);
+}
+
+function fit(p, patch) {
+  if (patch?.full && !p.m.access.includes("commands")) {
+    p.tried?.("commands");
+    throw new Error(`${p.m.name} didn't list 'commands' access in mun-plugin.json, so it can't give an agent full access.`);
+  }
+  return patch;
 }
 
 const pub = (a) => a && { id: a.id, name: a.name, role: a.role || "", model: a.model, project: a.project || "main", folder: a.folder, status: a.status, provider: a.provider, full: !!a.full };
@@ -205,7 +218,7 @@ function makeApi(p) {
         if (!/^[a-zA-Z0-9_-]{1,64}$/.test(t?.name || "")) throw new Error("A tool name can use letters, numbers, _ and -, up to 64.");
         if (typeof t.run !== "function") throw new Error(`Tool ${t.name} needs a run function.`);
         if (core.some((c) => c.name === t.name) || t.name.startsWith("mcp_") || owner(t.name)) throw new Error(`There's already a tool called ${t.name}.`);
-        p.tools.set(t.name, { name: t.name, description: String(t.description || ""), params: t.params || { type: "object", properties: {} }, run: t.run, when: t.when });
+        p.tools.set(t.name, { name: t.name, description: String(t.description || ""), params: t.params || { type: "object", properties: {} }, run: t.run, when: t.when, test: t.test });
         return () => p.tools.delete(t.name);
       },
     },
@@ -243,8 +256,8 @@ function makeApi(p) {
         if (!msg) throw new Error(`Couldn't send to ${to}.`);
         return msg;
       },
-      create: (a) => (need(p, "control"), pub(agents.create(a))),
-      edit: (x, patch) => (need(p, "control"), pub(agents.edit(sure(x).id, patch))),
+      create: (a) => (need(p, "control"), pub(agents.create(fit(p, a)))),
+      edit: (x, patch) => (need(p, "control"), pub(agents.edit(sure(x).id, fit(p, patch)))),
       stop: (x) => (need(p, "control"), agents.stop(sure(x).id)),
       pause: (x) => (need(p, "control"), agents.pause(sure(x).id)),
       resume: (x) => (need(p, "control"), agents.resume(sure(x).id)),
@@ -276,20 +289,68 @@ function owner(name) {
   return null;
 }
 
+const trusted = (m) => conf[m.id]?.from === "built in" || m.access.includes("commands");
+
+async function within(p) {
+  const real = makeApi(p);
+  const [dir, own] = [p.dir, real.dataDir].map(store.native);
+  const api = {
+    ...real,
+    dir,
+    dataDir: own,
+    tools: { add: (t) => real.tools.add(t.when ? { ...t, when: (a) => p.when.get(`${t.name} ${a.id}`) === true, test: t.when } : t) },
+    providers: { add: (def) => real.providers.add(def?.use ? { ...def, make: maker(def) } : def) },
+  };
+  p.when = new Map();
+  await wall.ready();
+  const go = async (bare) => {
+    p.child = null;
+    p.child = launch({
+      bare, dir, main: p.m.main, own, api,
+      has: (k) => p.m.access.includes(k),
+      tried: p.tried,
+      note: (text) => note(p, text),
+      gone: () => {
+        if (live.get(p.m.id) !== p || p.error) return;
+        p.error = "It stopped. Turn it off and on to start it again.";
+        p.stops = [];
+        unwind(p).then(changed);
+      },
+    });
+    await p.child.ready;
+  };
+  p.stops.push(() => p.child?.stop());
+  await go(false).catch(async (err) => {
+    if (!p.child?.failed() || (await holds((k) => p.m.access.includes(k)))) throw err;
+    p.bare = true;
+    await go(true);
+  });
+}
+
+async function here(p) {
+  const mod = await import(pathToFileURL(path.join(p.dir, p.m.main)).href + "?v=" + Date.now());
+  const start = mod.activate || mod.default;
+  if (typeof start === "function") {
+    const out = await start(makeApi(p));
+    if (typeof out === "function") p.stops.push(out);
+  }
+  if (typeof mod.deactivate === "function") p.stops.push(mod.deactivate);
+}
+
 async function activate(id) {
   const hit = installed().find((x) => x.m.id === id);
   if (!hit || hit.broken) return;
-  const p = { m: hit.m, dir: hit.folder, tools: new Map(), hooks: {}, routes: new Map(), providers: [], issues: [], stops: [], log: [], error: "", at: Date.now() };
+  const m = { ...hit.m, access: [...new Set([...hit.m.access, ...(conf[id]?.more || [])])] };
+  const p = { m, dir: hit.folder, tools: new Map(), hooks: {}, routes: new Map(), providers: [], issues: [], stops: [], log: [], error: "", at: Date.now(), wants: new Set() };
+  p.tried = (what) => {
+    if (p.wants.has(what)) return;
+    p.wants.add(what);
+    changed();
+  };
   live.set(id, p);
-  if (hit.m.main) {
+  if (m.main) {
     try {
-      const mod = await import(pathToFileURL(path.join(hit.folder, hit.m.main)).href + "?v=" + Date.now());
-      const start = mod.activate || mod.default;
-      if (typeof start === "function") {
-        const out = await start(makeApi(p));
-        if (typeof out === "function") p.stops.push(out);
-      }
-      if (typeof mod.deactivate === "function") p.stops.push(mod.deactivate);
+      await (trusted(m) ? here(p) : within(p));
     } catch (err) {
       p.error = clean(err.message);
       note(p, "Failed to start:", err.message);
@@ -441,7 +502,7 @@ export async function install(token) {
   const was = conf[s.m.id] || {};
   if (was.from !== s.from) was.settings = Object.fromEntries((old?.settings || []).filter((x) => x.type !== "secret" && x.key in (was.settings || {})).map((x) => [x.key, was.settings[x.key]]));
   const on = !(old && s.commit) || !!was.on;
-  conf[s.m.id] = { ...was, from: s.from, commit: s.commit };
+  conf[s.m.id] = { ...was, from: s.from, commit: s.commit, ...(was.from !== s.from && { more: [] }) };
   store.save("plugins.json", conf);
   const pkg = path.join(target, "package.json");
   if (s.m.main && fs.existsSync(pkg) && !fs.existsSync(path.join(target, "node_modules"))) {
@@ -455,6 +516,17 @@ export async function install(token) {
   if (on) await activate(s.m.id);
   changed();
   return list().find((x) => x.id === s.m.id);
+}
+
+export async function allow(id, what) {
+  const hit = installed().find((x) => x.m.id === id);
+  if (!hit) throw new Error("No such plugin.");
+  if (!["files", "network", "commands"].includes(what)) throw new Error("Pick an access from its row.");
+  conf[id] = { ...conf[id], more: [...new Set([...(conf[id]?.more || []), what])] };
+  store.save("plugins.json", conf);
+  await deactivate(id);
+  if (conf[id].on) await activate(id);
+  changed();
 }
 
 export async function toggle(id, on) {
@@ -528,6 +600,11 @@ export function tools(agent) {
 }
 
 export const has = (name) => !!owner(name);
+
+export async function settle(agent) {
+  const all = [...live.values()].flatMap((p) => [...p.tools.values()].filter((t) => t.test).map((t) => Promise.resolve(t.test(pub(agent))).then((yes) => p.when.set(`${t.name} ${agent.id}`, !!yes), () => p.when.set(`${t.name} ${agent.id}`, false))));
+  if (all.length) await Promise.race([Promise.all(all), new Promise((r) => setTimeout(r, 2000).unref())]);
+}
 
 export async function call(agent, c, ctx) {
   const p = owner(c.name);
