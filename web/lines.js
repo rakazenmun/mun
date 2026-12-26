@@ -296,7 +296,7 @@ export function linesHtml(k, out) {
 function openHtml(v) {
   const name = on.editor();
   if (!name || !v.path || !v.lines.some((l) => l.b)) return "";
-  return `<div class="diff-open"><button type="button" class="link" data-note-act="open" aria-label="${esc(`Open ${v.path.split(/[\\/]/).pop()} in ${name}`)}">Open in ${esc(name)}</button></div>`;
+  return `<div class="diff-open"><button type="button" class="link" data-note-act="open">Open in ${esc(name)}</button></div>`;
 }
 
 class Lines extends Notes {

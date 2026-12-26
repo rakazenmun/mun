@@ -78,7 +78,7 @@ function filesHtml(files, fresh = new Set()) {
     const name = f.replace(/:?\/$/, "").split("/").pop() + (f.endsWith("/") && !f.endsWith(":/") ? "/" : "");
     const file = !f.endsWith("/") && !/^\([\d,]+ more\)$/.test(name);
     const show = window.mun?.show && file;
-    return `<div style="padding-left:${depth * 14}px" class="${fresh.has(f) ? "fresh" : ""}">${show ? `<button class="file" data-act="show" data-path="${esc(f)}" title="Show ${esc(name)} in its folder">${odd(name)}</button>` : `<span>${odd(name)}</span>`}${file && editor() ? `<button class="link" data-act="edit-file" data-path="${esc(f)}" ${aria(`Open ${name} in ${editor()}`)}>Open</button>` : ""}</div>`;
+    return `<div style="padding-left:${depth * 14}px" class="${fresh.has(f) ? "fresh" : ""}">${show ? `<button class="file" data-act="show" data-path="${esc(f)}" title="Show ${esc(name)} in its folder">${odd(name)}</button>` : `<span>${odd(name)}</span>`}${file && editor() ? `<button class="link" data-act="edit-file" data-edit="${esc(f)}" ${aria(`Open ${name} in ${editor()}`)}>Open</button>` : ""}</div>`;
   }).join("");
 }
 
