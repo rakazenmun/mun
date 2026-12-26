@@ -393,7 +393,7 @@ main { overflow-y: auto; height: 100vh; }
 .room { display: flex; flex-direction: column; gap: 12px; padding-bottom: 110px; }
 .room .older { align-self: center; }
 :is(.room, .feed):has(+ .busy:not([hidden])) { padding-bottom: 0; }
-.busy:not([hidden]) { display: flex; align-items: center; gap: 10px; padding: 14px 4px 110px; font-size: calc(13px * var(--text)); color: var(--ink2); }
+:is(#busy, #now):not([hidden]) { display: flex; align-items: center; gap: 10px; padding: 14px 4px 110px; font-size: calc(13px * var(--text)); color: var(--ink2); }
 .busy .dot { align-self: flex-start; margin-top: 6px; }
 .busy .time { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .busy .mono { overflow-wrap: anywhere; }
