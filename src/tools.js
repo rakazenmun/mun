@@ -19,7 +19,7 @@ import { gone } from "./shown.js";
 import { into, far, items as itemsIn } from "./into.js";
 import { roots, inRepo, showOf, join } from "./roots.js";
 import { viewPage } from "./page/tool.js";
-import { view, asksFor } from "./page/view.js";
+import { view, asksFor, ready } from "./page/view.js";
 import { allowed } from "./broker.js";
 import * as reads from "./reads.js";
 import * as seen from "./seen.js";
@@ -786,6 +786,22 @@ function close(lines, old) {
   return { at: from, end: Math.min(lines.length, from + span) };
 }
 
+// agents opened the page they just made with the link tools and got no hint of the right one
+function better(a, link) {
+  const file = String(link).trim().replace(/^file:\/\/(?:localhost)?/i, "").replace(/[?#].*$/, "");
+  for (const p of [file, file.replace(/^[\\/]+/, "")]) {
+    let spot;
+    try {
+      spot = seek(a, p);
+    } catch {
+      continue;
+    }
+    if (!spot.inside || !fs.statSync(spot.full, { throwIfNoEntry: false })?.isFile()) continue;
+    return /\.html?$/i.test(p) && ready() ? ` ${spot.show} is a page in your folder, so open it with view_page and page set to ${spot.show}.` : ` ${spot.show} is a file in your folder, so read it with read_file.`;
+  }
+  return "";
+}
+
 function browse(url) {
   const [cmd, args] = process.platform === "darwin" ? ["open", [url]] : process.platform === "win32" ? ["rundll32", ["url.dll,FileProtocolHandler", url]] : ["xdg-open", [url]];
   spawn(cmd, args, { detached: true, stdio: "ignore" }).on("error", () => {}).unref();
@@ -1009,7 +1025,7 @@ export async function runTool(agent, name, input, ctx) {
     if (!input.urls?.length) throw new Error("open_url needs 'urls', a list of links.");
     const urls = [].concat(input.urls).map((u) => {
       const url = URL.canParse(u) && new URL(u);
-      if (!/^https?:$/.test(url?.protocol)) throw new Error(`${u} is not an http or https URL.`);
+      if (!/^https?:$/.test(url?.protocol)) throw new Error(`${u} is not an http or https URL.${better(agent, u)}`);
       return url;
     });
     const hosts = [...new Set(urls.map((u) => u.host))].join(", ");
@@ -1035,9 +1051,9 @@ export async function runTool(agent, name, input, ctx) {
     try {
       url = new URL(input.url);
     } catch {
-      throw new Error("That is not a valid URL.");
+      throw new Error(`That is not a valid URL.${better(agent, input.url)}`);
     }
-    if (!/^https?:$/.test(url.protocol)) throw new Error("Only http and https URLs work.");
+    if (!/^https?:$/.test(url.protocol)) throw new Error(`Only http and https URLs work.${better(agent, input.url)}`);
     const res = await ctx.ask({ kind: "web", target: url.host, reason: input.reason, detail: url.href });
     if (res !== "allow") throw new Error(`The user denied access to ${url.host}.`);
     const reply = await fetch(url, { redirect: "manual", signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(20000)]) });

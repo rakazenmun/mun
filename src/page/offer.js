@@ -25,7 +25,7 @@ function hasPages(folder) {
   return false;
 }
 
-const hints = (e) => (e.type === "msg" && e.dir === "in" ? said.test(e.text) : e.type === "tool" && ["write_file", "edit_file"].includes(e.name) && made.test(e.label));
+const hints = (e) => (e.type === "msg" && e.dir === "in" ? said.test(e.text) : e.type === "tool" && ["write_file", "edit_file", "fetch_url"].includes(e.name) && made.test(e.label) && !/^https?:/i.test(e.label));
 
 export function forPages(r) {
   const s = seen.get(r) || { at: 0 };
