@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { agentDir, home, newId, read, move, within } from "./store.js";
+import { agentDir, folder, newId, put, read, move, within } from "./store.js";
 import { send } from "./bus.js";
 import { oops } from "./log.js";
 import { disk } from "./errors.js";
@@ -16,7 +16,7 @@ export const SPACE = 500e6;
 
 function where(id) {
   const dir = path.join(agentDir(id), "undo");
-  fs.mkdirSync(path.join(dir, "blobs"), { recursive: true });
+  folder(path.join(dir, "blobs"));
   return dir;
 }
 
@@ -35,26 +35,9 @@ export function list(id) {
 
 function save(id, changes) {
   const file = path.join(where(id), "changes.json");
-  try {
-    solid(file, JSON.stringify(changes));
-    lists.set(id, { stat: fs.statSync(file), all: changes });
-  } catch (err) {
-    if (!err.code) throw err;
-    lists.set(id, { all: changes, late: true });
-    timer ||= setInterval(again, 3000).unref();
-  }
+  const waits = put(file, JSON.stringify(changes), { sure: true });
+  lists.set(id, waits ? { all: changes, late: true } : { stat: fs.statSync(file, { throwIfNoEntry: false }), all: changes });
 }
-
-let timer = null;
-
-function again() {
-  for (const [id, x] of [...lists]) if (x.late) fs.existsSync(path.join(home, "agents", id)) ? save(id, x.all) : lists.delete(id);
-  if ([...lists.values()].some((x) => x.late)) return;
-  clearInterval(timer);
-  timer = null;
-}
-
-process.on("exit", () => timer && again());
 
 // copies
 const blobOf = (id, sha) => path.join(where(id), "blobs", sha);
