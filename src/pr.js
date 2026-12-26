@@ -1,10 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import * as store from "./store.js";
 import * as undo from "./undo.js";
 import { clean } from "./bus.js";
+import * as env from "./env.js";
 import { clear } from "./copies.js";
 import { safe, loose, join } from "./git.js";
 import * as hosts from "./hosts/list.js";
@@ -141,6 +142,20 @@ async function inside(dir, sha, from, files) {
   return { touched, past: touched.filter((f) => !end.has(f)), older: files.filter((f) => more(sums.get(f.path), f)).map((f) => f.path) };
 }
 
+async function carries(dir, sha, from) {
+  const keys = env.list();
+  if (!keys.length) return false;
+  const most = Math.max(...keys.map((k) => k.length));
+  const log = spawn("git", ["--git-dir", dir, ...safe(), "log", "-p", "-m", "--no-show-signature", "--format=%B", "--unified=0", "--no-ext-diff", "--no-textconv", sha, "--not", from], { windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
+  let left = "";
+  for await (const d of log.stdout.setEncoding("utf8")) {
+    left += d;
+    if (keys.some((k) => left.includes(k))) return log.kill(), true;
+    left = left.slice(-most);
+  }
+  return false;
+}
+
 function titleOf(commits, files) {
   if (commits.length === 1) return commits[0].text;
   const name = path.posix.basename(files[0]?.path || "");
@@ -184,6 +199,7 @@ export async function look(agent, into, said = "") {
   const commits = await commitsIn(dir, sha, from);
   const start = await git(dir, ["merge-base", from, sha]);
   const files = await changes(dir, start, sha);
+  if (await carries(dir, sha, from)) throw new Error(`A commit on ${branch} has a value from your .env or another hidden file in it, so mun won't send it to GitHub. Take it out of the commits first.`);
   const { touched, past, older } = await inside(dir, sha, from, files);
   const runs = [...new Set([...files.map((f) => f.path), ...touched])].filter((f) => host.ci.test(f));
   const mine = await run("git", ["-C", repo, "rev-parse", "--verify", `refs/heads/${base}`]).then((r) => r.stdout.trim(), () => from);

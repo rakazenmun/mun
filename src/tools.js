@@ -13,6 +13,8 @@ import { gitty } from "./copies.js";
 import { swept } from "./git.js";
 import { cacheOf, caches, rust } from "./caches.js";
 import { whole, bytes as all } from "./providers/most.js";
+import * as env from "./env.js";
+import { gone } from "./shown.js";
 import { into, far, items as itemsIn } from "./into.js";
 import { roots, inRepo, showOf, join } from "./roots.js";
 import { viewPage } from "./page/tool.js";
@@ -271,6 +273,13 @@ function open(data) {
   return { text: Array.from(data, (b) => west[b]).join(""), back: western };
 }
 
+// before it's cut to size, or half a key slips through
+const textOf = (spot, data) => (env.brought(spot.full) ? env.hide(open(data).text) : open(data).text);
+
+function unbroken(spot, text) {
+  if (text.includes(gone) && env.has(before(spot) || "")) throw new Error(`Some values in ${spot.show} are hidden from you, so writing [key hidden] would lose them. Use edit_file on just the lines you want to change.`);
+}
+
 function western(text) {
   const odd = [...new Set(text)].filter((c) => !bytes.has(c));
   if (odd.length) throw new Error(`This file is in an old Windows encoding that has no ${odd.slice(0, 5).join(" ")}. Write it without ${odd.length > 1 ? "those characters" : "that character"}.`);
@@ -311,6 +320,7 @@ export function pack(agent, list) {
     if (!spot.inside) throw new Error(`${p} is outside your folder. You can only send files from your own folder, so copy it in first.`);
     if (!fs.lstatSync(spot.full, { throwIfNoEntry: false })) throw new Error(`There is no ${spot.show} in your folder.`);
     const data = grab(spot);
+    if (env.brought(spot.full) || env.has(data)) throw new Error(`${spot.show} has secret values in it, so mun won't send it.`);
     return addUpload({ name: path.basename(spot.full), type: kind(spot.full), data: data.toString("base64") });
   });
 }
@@ -538,7 +548,7 @@ async function search(spots, query, { signal, shut }) {
       continue;
     }
     if (!utf16 && data.subarray(0, 8000).includes(0)) continue;
-    const lines = open(data).text.split("\n");
+    const lines = textOf(f, data).split("\n");
     tests.forEach((fits, k) => {
       if (k && hits[0].length) return;
       const got = [];
@@ -823,7 +833,7 @@ export async function runTool(agent, name, input, ctx) {
   if (name === "read_file") {
     const spot = seek(agent, input.path);
     if (!kept(agent, spot)) await gate(ctx, spot, input.reason, "read", "read this file");
-    const text = docs.isDoc(spot.full) ? await docs.text(spot.full, grab(spot)) : open(grab(spot)).text;
+    const text = docs.isDoc(spot.full) ? await docs.text(spot.full, grab(spot)) : textOf(spot, grab(spot));
     return { output: ctx.local ? cut(text) : part(text, Number(input.from), Number(input.to)), label: spot.show };
   }
 
@@ -841,6 +851,7 @@ export async function runTool(agent, name, input, ctx) {
     await gate(ctx, spot, input.reason, "write", "write this file");
     const had = fs.existsSync(spot.full);
     if (had && fs.statSync(spot.full).isDirectory()) throw new Error("That path is a folder. Add the file's name to the end of it.");
+    unbroken(spot, input.content);
     const was = had ? before(spot) : null;
     const done = track(agent, "write_file", spot.show, spot.full, spot.show);
     put(spot, input.content);
@@ -856,6 +867,7 @@ export async function runTool(agent, name, input, ctx) {
     const { text, back } = open(grab(spot));
     if (!back) throw new Error(`Some of ${spot.show} isn't text, and edit_file would break that part. Change it with a command instead.`);
     if (!input.old) throw new Error("old is empty. Copy the exact text to replace from the file.");
+    if ((input.old + input.new).includes(gone) && env.has(text)) throw new Error(`${spot.show} has the real value where you see [key hidden]. Pick old from a part without it, and leave it out of new.`);
     const crlf = text.includes("\r\n") && !/(?<!\r)\n/.test(text);
     const [old, now] = [input.old, input.new].map((s) => (crlf ? s.replace(/\r?\n/g, "\r\n") : s));
     const hits = text.split(old).length - 1;
