@@ -269,7 +269,7 @@ async function ask({ model, system, text, think = "low", signal }) {
     const cached = u.cache_read_input_tokens || 0;
     const written = u.cache_creation_input_tokens || 0;
     const used = Object.keys(m.modelUsage || {})[0] || model;
-    return { text: m.result || "", usage: { input: (u.input_tokens || 0) + cached + written, cached, written, output: u.output_tokens || 0, ...(!clis.plan(ID) && { as: { provider: "anthropic", model: used } }) } };
+    return { text: m.result || "", usage: { input: (u.input_tokens || 0) + cached + written, cached, written, output: u.output_tokens || 0, [clis.plan(ID) ? "like" : "as"]: { provider: "anthropic", model: used } } };
   } finally {
     fs.rmSync(file, { force: true });
   }

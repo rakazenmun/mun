@@ -13,6 +13,7 @@ export function add(to, u) {
   for (const k of ["input", "cached", "written", "output"]) to[k] += u[k] || 0;
   if (u.guess) to.priced = false;
   to.cost += u.cost;
+  if (u.worth) to.worth = (to.worth || 0) + u.worth;
   if (u.saved) to.saved = (to.saved || 0) + u.saved;
   if (u.main) to.cheap = (to.cheap || 0) + 1;
 }
@@ -56,6 +57,8 @@ function note(r, key, model, u, kind, sent, said = 0) {
 }
 
 export const bill = (key) => (key.free ? "free" : key.provider);
+const like = (key, model, u) => u.like || (key.provider === "chatgpt" && { provider: "openai", model });
+export const spent = (t) => t.cost + (t.worth || 0);
 const tokens = (sent, said) => ({ input: Math.round(Object.values(sent).reduce((a, b) => a + b, 0) / 3), output: Math.round(said / 3) });
 
 const amount = (n) => (Number.isFinite(+n) && n > 0 ? +n : 0);
@@ -73,11 +76,14 @@ export function count(key, model, usage, r, main, kind, sent, said) {
   u.real = u.cost !== undefined;
   u.cost ??= cost(by.provider, by.model, u);
   u.guess ||= !u.real && !known(by.provider, by.model);
+  const twin = like(key, model, u);
+  if (twin) u.worth = cost(twin.provider, twin.model, u);
   if (main) Object.assign(u, { main, saved: u.guess || !known(bill(key), main) ? 0 : Math.max(0, cost(bill(key), main, u) - u.cost) });
   send({ op: "usage", keyId: key.id, usage: store.addUsage(key.id, u, !["ollama", "test"].includes(key.provider)) });
   if (!r) return left.use(key, "", u);
   if (kind && !(key.app && !u.input && !u.output)) note(r, key, model, u, kind, sent, said);
   add(r.spend.total, u);
+  if (twin) r.like = twin;
   let job = "";
   // nobody runs while a checker reads, so it goes with the work it read
   if (kind === "check" && r.spend.runs.length) add(r.spend.runs.at(-1), u);
@@ -100,7 +106,9 @@ export function count(key, model, usage, r, main, kind, sent, said) {
 
 // budgets
 const dollars = (n) => `$${n.toFixed(2)}`;
-const used = (n, list) => (list.every((x) => x.spend.total.priced !== false) ? "" : "~") + dollars(n);
+const used = (n, list) => (list.every((x) => x.spend.total.priced !== false && !x.spend.total.worth) ? "" : "~") + dollars(n);
+// plans have no price a token so a budget on one goes by what a key would cost
+const how = (list) => (list.some((x) => x.spend.total.worth) ? " On a plan, that's what the tokens would cost with an API key." : "");
 const flying = (list) => list.flatMap((x) => [...x.flying]);
 const sum = (list) => list.reduce((n, x) => n + x.cost, 0);
 const waiters = [];
@@ -111,15 +119,18 @@ export function land() {
 
 function tight(r, next) {
   const p = store.getProject(pid(r));
-  const full = (cap, spent, list) => cap && list.length && spent + sum(list) + next > cap;
-  return next > 0 && (full(r.data.cap, r.spend.total.cost, flying([r])) || full(p?.cap, projectSpent(pid(r)), flying(members(pid(r)))));
+  const full = (cap, had, list) => cap && list.length && had + sum(list) + next > cap;
+  return next > 0 && (full(r.data.cap, spent(r.spend.total), flying([r])) || full(p?.cap, projectSpent(pid(r)), flying(members(pid(r)))));
 }
 
 export async function turn(r, key, models, sent, wait = () => {}) {
   if (chats.includes(key.provider)) await provider(key).warm();
   const last = r.calls.findLast((c) => c.kind === "step");
   const guess = { input: Math.max(tokens(sent, 0).input, last?.input || 0), output: last?.output || 1000 };
-  const call = { cost: Math.max(...models.map((m) => cost(bill(key), m, guess))) };
+  const call = { cost: Math.max(...models.map((m) => {
+    const twin = like(key, m, r);
+    return twin ? cost(twin.provider, twin.model, guess) : cost(bill(key), m, guess);
+  })) };
   const p = payer(r);
   while (true) {
     await wait();
@@ -135,23 +146,23 @@ export async function turn(r, key, models, sent, wait = () => {}) {
 }
 
 export function projectSpent(p) {
-  return members(p).reduce((n, x) => n + x.spend.total.cost, store.getProject(p)?.past?.cost || 0);
+  return members(p).reduce((n, x) => n + spent(x.spend.total), spent({ cost: 0, ...store.getProject(p)?.past }));
 }
 
 export function over(r) {
   const cap = r.data.cap;
-  if (cap && r.spend.total.cost >= cap) return `${r.data.name} has spent ${used(r.spend.total.cost, [r])} of its ${dollars(cap)} budget.`;
+  if (cap && spent(r.spend.total) >= cap) return `${r.data.name} has spent ${used(spent(r.spend.total), [r])} of its ${dollars(cap)} budget.${how([r])}`;
   const p = store.getProject(pid(r));
-  const spent = projectSpent(pid(r));
-  if (p?.cap && spent >= p.cap) return `The ${p.name} project has spent ${used(spent, members(pid(r)))} of its ${dollars(p.cap)} budget.`;
+  const all = projectSpent(pid(r));
+  if (p?.cap && all >= p.cap) return `The ${p.name} project has spent ${used(all, members(pid(r)))} of its ${dollars(p.cap)} budget.${how(members(pid(r)))}`;
 }
 
 function near(r) {
   const cap = r.data.cap;
-  const spent = r.spend.total.cost;
-  if (cap && spent >= cap * 0.8 && spent < cap && r.data.warned80 !== cap) {
+  const mine = spent(r.spend.total);
+  if (cap && mine >= cap * 0.8 && mine < cap && r.data.warned80 !== cap) {
     store.updateAgent(r.data.id, { warned80: cap });
-    const text = `${r.data.name} has used ${used(spent, [r])} of its ${dollars(cap)} budget. It stops when it reaches the cap.`;
+    const text = `${r.data.name} has used ${used(mine, [r])} of its ${dollars(cap)} budget. It stops when it reaches the cap.${how([r])}`;
     addEvent(r, { type: "note", text });
     send({ op: "budget", text });
   }
@@ -159,7 +170,7 @@ function near(r) {
   const all = projectSpent(pid(r));
   if (p?.cap && all >= p.cap * 0.8 && all < p.cap && p.warned80 !== p.cap) {
     store.setProject(p.id, { warned80: p.cap });
-    send({ op: "budget", text: `The ${p.name} project has used ${used(all, members(pid(r)))} of its ${dollars(p.cap)} budget. Its agents stop when it reaches the cap.` });
+    send({ op: "budget", text: `The ${p.name} project has used ${used(all, members(pid(r)))} of its ${dollars(p.cap)} budget. Its agents stop when it reaches the cap.${how(members(pid(r)))}` });
   }
 }
 

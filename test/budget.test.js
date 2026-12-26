@@ -12,6 +12,8 @@ process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
 const mock = await mockServer();
 process.env.MUN_ANTHROPIC_URL = mock.url;
 const { start } = await import("../src/server.js");
+const { closeAll } = await import("../src/providers/apps/session.js");
+const { shut } = await import("../src/providers/apps/codex.js");
 const server = await start({ port: 0 });
 const base = `http://localhost:${server.address().port}`;
 const token = server.token;
@@ -32,6 +34,8 @@ async function until(check, ms = 6000) {
 }
 
 test.after(() => {
+  closeAll();
+  shut();
   server.close();
   mock.server.close();
 });
@@ -199,4 +203,45 @@ test("the router's calls count on the lead and stop at its cap", async () => {
   await api("POST", "/api/chat", { to: "everyone", text: "nice again", project: p.id });
   await until(async () => (await api("GET", "/api/state")).body.chat.some((m) => m.text === "No one answered. The budget is used up, so no one stepped in."));
   assert.equal(calls(), before);
+});
+
+test("a budget stops an agent on a plan too, at what a key would cost", async () => {
+  const { fakeApps } = await import("./apps/setup.js");
+  const fake = fakeApps();
+  const pr = await project("Plans", 0);
+  await api("POST", "/api/clis");
+  const list = [{ tool: "list_files", input: {} }];
+  // each step is 100 fresh, 900 cached and 50 written tokens and 20 out on sonnet 5.6, about $0.0006
+  for (const [app, file, cap] of [["claudecode", "claude", 0.0012], ["codex", "codex", 0.0015]]) {
+    fake.set(file, [list, list, list, list, list, [{ text: "Never." }]]);
+    const a = (await api("POST", "/api/agents", { keyId: app, name: `Plan ${app}`, model: "default", cap, project: pr.id })).body;
+    await api("POST", "/api/chat", { to: a.name, text: "look around" });
+    await until(async () => (await live(a.id)).agent.status === "budget");
+    const { agent, events, spend } = await live(a.id);
+    assert.equal(spend.total.cost, 0, "a plan costs nothing a token");
+    assert.ok(agent.spent.worth >= cap && agent.spent.worth < cap * 2.5, `${app} ${agent.spent.worth}`);
+    assert.ok(events.filter((e) => e.type === "tool").length < 5);
+    assert.match(events.at(-1).text, new RegExp(`^Stopped: Plan ${app} has spent ~\\$0\\.00 of its \\$0\\.00 budget\\. On a plan, that's what the tokens would cost with an API key\\. Raise the budget to keep going\\.$`));
+    assert.ok(events.some((e) => e.type === "note" && /It stops when it reaches the cap/.test(e.text)) || agent.spent.worth > cap);
+    fake.set(file, [[{ text: "Went on." }]]);
+    await api("PATCH", `/api/agents/${a.id}`, { cap: 5 });
+    await until(async () => (await live(a.id)).agent.status === "idle");
+    await until(async () => (await api("GET", "/api/state")).body.chat.some((m) => m.from === a.name));
+    await api("PATCH", `/api/projects/${pr.id}`, { cap: 0.0001 });
+    await api("POST", "/api/chat", { to: a.name, text: "more" });
+    await until(async () => (await live(a.id)).agent.status === "budget");
+    await api("PATCH", `/api/projects/${pr.id}`, { cap: 0 });
+    await api("DELETE", `/api/agents/${a.id}`);
+  }
+  const { projects } = (await api("GET", "/api/state")).body;
+  assert.ok(projects.find((p) => p.id === pr.id).past.worth > 0, "a removed agent's plan use stays in the project's budget");
+});
+
+test("a ChatGPT sign-in counts toward a budget too", async () => {
+  const { count } = await import("../src/agent/spend.js");
+  const agents = await import("../src/agent.js");
+  const a = (await api("POST", "/api/agents", { keyId: "test", name: "Chatty", model: "gpt-6.2-sol" })).body;
+  count({ id: "x", provider: "chatgpt" }, "gpt-6.2-sol", { input: 1e6, cached: 0, output: 1e5 }, agents.get(a.id), "", "step", { chat: 1 }, 1);
+  const { total } = agents.get(a.id).spend;
+  assert.deepEqual([total.cost, total.worth > 1], [0, true]);
 });

@@ -201,7 +201,7 @@ export function app(id, { open, models, ask }) {
     const turn = out.end && s.save?.();
     s.last = { role: "assistant", via: id, text: out.text, calls: out.calls, ...(turn && { turn }) };
     history.push(s.last);
-    const paid = !clis.plan(id) && { as: { provider: s.maker, model: s.used || args.model } };
+    const paid = { [clis.plan(id) ? "like" : "as"]: { provider: s.maker, model: s.used || args.model } };
     return { calls: out.calls, stop: out.calls.length ? "tool_use" : "end_turn", usage: { ...out.usage, ...paid } };
   }
 

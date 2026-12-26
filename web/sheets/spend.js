@@ -1,5 +1,5 @@
 import { api } from "../state.js";
-import { isFree, planned, spentText, money, kilo, esc } from "../text.js";
+import { isFree, planned, spentText, worth, money, kilo, esc } from "../text.js";
 import { openSheet } from "../sheet.js";
 
 export function showSpend(a, spend) {
@@ -10,7 +10,9 @@ export function showSpend(a, spend) {
   const t = spend.total;
   if (!t.input && !t.output) return (box.innerHTML = `<div class="muted">Nothing spent yet.${free ? " This model is free." : ""}</div>`);
   const runs = spend.runs.slice(-5).reverse();
-  box.innerHTML = `<div class="spend-total"><b>${price(t)}</b> <span class="muted">${a.cap ? `of ${money(a.cap)} budget` : "in total"}</span></div>
+  const capped = a.cap && planned(a.provider, t);
+  box.innerHTML = `<div class="spend-total"><b>${capped ? worth(t) : price(t)}</b> <span class="muted">${a.cap ? `of ${money(a.cap)} budget` : "in total"}</span></div>
+    ${capped ? `<div class="muted">You're on a plan, so this is what the tokens would cost with an API key.</div>` : ""}
     ${t.priced === false && t.cost ? `<div class="muted">~ is a high guess, for calls mun has no price for.</div>` : ""}
     <div class="muted">${kilo(t.input)} in${t.cached ? `, ${kilo(t.cached)} from cache` : ""} · ${kilo(t.output)} out</div>
     ${t.cheap ? `<div class="saved">${t.saved ? `Saved ${money(t.saved)}` : "Used"} with ${esc(a.cheap || "the cheap model")} on ${t.cheap} step${t.cheap === 1 ? "" : "s"}</div>` : ""}

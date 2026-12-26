@@ -256,7 +256,7 @@ async function ask({ model, system, text, schema, think = "low" }) {
     const { turn } = await s.link.call("turn/start", { threadId: s.thread, input: s.input(text, []), effort: think, ...(schema && { outputSchema: schema }) });
     s.turn = turn.id;
     const out = await s.next();
-    return { text: out.text, usage: { ...out.usage, ...(!clis.plan(ID) && { as: { provider: "openai", model: got.model || model } }) } };
+    return { text: out.text, usage: { ...out.usage, [clis.plan(ID) ? "like" : "as"]: { provider: "openai", model: got.model || model } } };
   } finally {
     s.end();
   }

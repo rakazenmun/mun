@@ -18,8 +18,11 @@ export function money(n) {
 
 export const spentText = (u) => (u.priced !== false ? money(u.cost) : u.cost ? `~${money(u.cost)}` : "Price unknown");
 
-export const total = (list) => {
+export const worth = (s) => `~${money((s.cost || 0) + (s.worth || 0))}`.replace("~<", "<");
+
+export const total = (list, cap) => {
   const on = list.map((a) => a.spent).filter(Boolean);
+  if (cap && on.some((s) => s.worth)) return worth({ cost: on.reduce((n, s) => n + (s.cost || 0) + (s.worth || 0), 0) });
   return spentText({ cost: on.reduce((n, s) => n + (s.cost || 0), 0) || 0, priced: on.every((s) => s.priced !== false || !s.cost) });
 };
 
@@ -34,7 +37,7 @@ export function spentLine(a) {
   const s = a.spent;
   if (!s || !(s.input + s.output)) return "Nothing spent yet";
   const free = isFree(a);
-  return `${planned(a.provider, s) ? "In your plan" : free ? "Free" : spentText(s) + (a.cap ? ` of ${money(a.cap)}` : "")} · ${kilo(s.input + s.output)} tokens`;
+  return `${planned(a.provider, s) ? `In your plan${a.cap ? ` · ${worth(s)} of ${money(a.cap)}` : ""}` : free ? "Free" : spentText(s) + (a.cap ? ` of ${money(a.cap)}` : "")} · ${kilo(s.input + s.output)} tokens`;
 }
 
 // time

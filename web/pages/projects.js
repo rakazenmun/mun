@@ -12,7 +12,7 @@ export function projectsPage() {
       return `<div class="card project ${p.id === app.project ? "on" : ""}" data-act="open-project" data-project="${p.id}">
         <div class="top"><b role="heading" aria-level="2"><button class="open" data-act="open-project" data-project="${p.id}" ${p.id === app.project ? `aria-current="true"` : ""}>${esc(p.name)}</button></b>${p.id === app.project ? `<span class="tag">Open</span>` : ""}</div>
         <div class="meta">${list.length} agent${list.length === 1 ? "" : "s"}${busy ? ` · ${busy} working` : ""}</div>
-        <div class="meta">${total(p.past ? [...list, { spent: p.past }] : list)}${p.cap ? ` of ${money(p.cap)}` : ""} spent</div>
+        <div class="meta">${total(p.past ? [...list, { spent: p.past }] : list, p.cap)}${p.cap ? ` of ${money(p.cap)}` : ""} spent</div>
         <div class="last">${list.map((a) => esc(a.name)).join(", ") || "No agents yet"}</div>
         <div class="ctl"><button class="btn small" data-act="rename-project" data-project="${p.id}" ${aria(`Edit ${p.name}`)}>Edit</button>${app.projects.length > 1 ? `<button class="link red" data-act="del-project" data-project="${p.id}" ${aria(`Delete ${p.name}`)}>Delete</button>` : ""}</div>
       </div>`;
@@ -25,7 +25,7 @@ export function projectSheet(p) {
   <form data-form="project">${p ? `<input type="hidden" name="id" value="${p.id}">` : ""}
     <label>Name</label><input name="name" autocomplete="off" value="${esc(p?.name || "")}" placeholder="Website">
     <label>Budget</label><div class="money"><span>$</span><input name="cap" type="number" min="0" step="1" value="${p?.cap || ""}" placeholder="No cap"></div>
-    <div class="hint">Every agent here stops when the project has spent this much in total, and you get a warning at 80%.</div>
+    <div class="hint">Every agent here stops when the project has spent this much in total, and you get a warning at 80%. For agents on a plan, mun counts what the tokens would cost with an API key.</div>
     <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">${p ? "Save" : "Make Project"}</button></div>
   </form>`);
