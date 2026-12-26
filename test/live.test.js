@@ -242,7 +242,7 @@ test("a new size never starts the page over, also after it moved to another addr
 test("many new sizes in a row end on the last one, in the page and in its picture", { skip }, async () => {
   const p = await show(make({ "index.html": page(`<script>onresize = () => (document.title = innerWidth + " " + innerHeight)</script>`) }), "index.html");
   const wide = (pic) => {
-    for (let i = 2; i < pic.length; i += 2 + pic.readUInt16BE(i + 2)) if (pic[i + 1] >= 0xc0 && pic[i + 1] <= 0xc2) return `${pic.readUInt16BE(i + 7)} ${pic.readUInt16BE(i + 5)}`;
+    for (let i = 2; i < pic?.length; i += 2 + pic.readUInt16BE(i + 2)) if (pic[i + 1] >= 0xc0 && pic[i + 1] <= 0xc2) return `${pic.readUInt16BE(i + 7)} ${pic.readUInt16BE(i + 5)}`;
   };
   for (let i = 0; i < 12; i++) {
     const sizes = [[500, 460 + i], [420, 400], [500, 460], [420 + i, 400 + i]];
@@ -251,7 +251,7 @@ test("many new sizes in a row end on the last one, in the page and in its pictur
       return api("POST", p.url, { page: "index.html", w, h, dpr: 1, again: false });
     }));
     const last = sizes.at(-1).join(" ");
-    await until(() => p.state.title === last && wide(p.pic) === last, `${last}, after ${p.state.title} and ${wide(p.pic)},`);
+    await until(() => p.state?.title === last && wide(p.pic) === last, `${last}, after ${p.state?.title} and ${wide(p.pic)},`);
   }
   p.close();
 });
