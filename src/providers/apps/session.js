@@ -160,11 +160,11 @@ export class Session {
 }
 
 // provider
-export function app(id, { open, models, ask }) {
-  const own = (m) => m.via === id;
+export function app(id, via, { open, models, ask }) {
+  const own = (m) => m.via === via;
 
   async function start(args, fresh) {
-    const s = await open(args, fresh);
+    const s = await open(id, args, fresh);
     live.set(args.agent.id, s);
     return s;
   }
@@ -199,7 +199,7 @@ export function app(id, { open, models, ask }) {
       s.rest();
     }
     const turn = out.end && s.save?.();
-    s.last = { role: "assistant", via: id, text: out.text, calls: out.calls, ...(turn && { turn }) };
+    s.last = { role: "assistant", via, text: out.text, calls: out.calls, ...(turn && { turn }) };
     history.push(s.last);
     const paid = { [clis.plan(id) ? "like" : "as"]: { provider: s.maker, model: s.used || args.model } };
     return { calls: out.calls, stop: out.calls.length ? "tool_use" : "end_turn", usage: { ...out.usage, ...paid } };
@@ -207,17 +207,21 @@ export function app(id, { open, models, ask }) {
 
   return {
     step,
-    ask,
-    models,
+    ask: (x) => ask(id, x),
+    models: () => models(id),
     own,
     loops: true,
-    addUser: (history, content, images = []) => history.push({ role: "user", via: id, content, ...(images.length && { images }) }),
-    addResults: (history, results) => history.push({ role: "tool", via: id, results: results.map(({ id: call, name, output, isError }) => ({ id: call, name, output: String(output), isError: !!isError })) }),
-    addReply: (history, text, calls) => history.push({ role: "assistant", via: id, text, calls }),
+    addUser: (history, content, images = []) => history.push({ role: "user", via, content, ...(images.length && { images }) }),
+    addResults: (history, results) => history.push({ role: "tool", via, results: results.map(({ id: call, name, output, isError }) => ({ id: call, name, output: String(output), isError: !!isError })) }),
+    addReply: (history, text, calls) => history.push({ role: "assistant", via, text, calls }),
   };
 }
 
 export const closeFor = (id) => live.get(id)?.close();
+
+export function closeOn(id) {
+  for (const s of [...live.values()]) if (s.id === id) s.close();
+}
 
 export function closeAll() {
   for (const s of [...live.values()]) s.close();

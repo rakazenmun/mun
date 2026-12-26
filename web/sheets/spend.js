@@ -6,11 +6,11 @@ export function showSpend(a, spend) {
   const box = document.getElementById("spend");
   if (!box) return;
   const free = isFree(a);
-  const price = (x) => (planned(a.provider, spend.total) ? "Plan" : free ? "Free" : spentText(x));
+  const price = (x) => (planned(a, spend.total) ? "Plan" : free ? "Free" : spentText(x));
   const t = spend.total;
   if (!t.input && !t.output) return (box.innerHTML = `<div class="muted">Nothing spent yet.${free ? " This model is free." : ""}</div>`);
   const runs = spend.runs.slice(-5).reverse();
-  const capped = a.cap && planned(a.provider, t);
+  const capped = a.cap && planned(a, t);
   box.innerHTML = `<div class="spend-total"><b>${capped ? worth(t) : price(t)}</b> <span class="muted">${a.cap ? `of ${money(a.cap)} budget` : "in total"}</span></div>
     ${capped ? `<div class="muted">You're on a plan, so this is what the tokens would cost with an API key.</div>` : ""}
     ${t.priced === false && t.cost ? `<div class="muted">~ is a high guess, for calls mun has no price for.</div>` : ""}
@@ -40,7 +40,7 @@ function callBar(p) {
 export async function callsSheet(a) {
   const { calls } = await api("GET", `/api/agents/${a.id}/calls`);
   if (!calls.length) return openSheet(`<h2>What Each Call Sends</h2><p>${esc(a.name)} hasn't called its model yet.</p><div class="actions"><button class="btn" data-act="close">Done</button></div>`);
-  const free = isFree(a) || planned(a.provider, a.spent);
+  const free = isFree(a) || planned(a, a.spent);
   const show = (x) => (free || x === null ? "" : money(x));
   const sum = {};
   const spent = {};

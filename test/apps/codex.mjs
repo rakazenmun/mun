@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import path from "node:path";
 import crypto from "node:crypto";
 import readline from "node:readline";
 
@@ -6,7 +7,9 @@ import readline from "node:readline";
 
 const dir = process.env.FAKE_APPS;
 const log = (m) => fs.appendFileSync(`${dir}/codex.log`, JSON.stringify(m) + "\n");
-const plan = () => JSON.parse(fs.readFileSync(`${dir}/codex.json`, "utf8"));
+const raw = () => JSON.parse(fs.readFileSync(`${dir}/codex.json`, "utf8"));
+const home = path.basename(process.env.CODEX_HOME || "");
+const plan = () => ({ ...raw(), ...raw().homes?.[home] });
 let held = "";
 const out = (m) => {
   held += JSON.stringify(m) + "\n";
@@ -15,7 +18,7 @@ const out = (m) => {
   held = "";
 };
 const next = () => {
-  const p = plan();
+  const p = raw();
   const step = p.steps.shift() || [{ text: "Done." }];
   fs.writeFileSync(`${dir}/codex.json`, JSON.stringify(p));
   return step;
@@ -24,7 +27,7 @@ const threads = new Map();
 const waiting = new Map();
 let n = 0;
 
-log({ start: process.argv.slice(2), cwd: process.cwd() });
+log({ start: process.argv.slice(2), home, key: process.env.OPENAI_API_KEY, cwd: process.cwd() });
 
 async function turn(t, id, params) {
   const say = (method, p) => out({ method, params: { threadId: t.id, turnId: id, ...p } });

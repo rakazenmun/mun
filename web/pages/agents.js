@@ -16,7 +16,7 @@ export function agentsPage() {
           <div class="top"><b role="heading" aria-level="2"><a class="open" href="#/agent/${a.id}">${esc(a.name)}</a></b><span class="right">${pill(doing(a), a.until)}<button class="more" data-act="menu" data-id="${a.id}" title="More" aria-haspopup="menu" ${aria(`More for ${a.name}`)}>···</button></span></div>
           ${a.lead || a.full ? `<div class="meta tags">${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</div>` : ""}
           <div class="meta mono">${esc(a.model)}</div>
-          <div class="meta">${esc(names[a.provider] || "")}${app.clis[a.provider] ? "" : ` · ${esc(a.keyLabel || "no key")}`}</div>
+          <div class="meta">${app.clis[a.keyId] ? esc(a.keyLabel) : `${esc(names[a.provider] || "")} · ${esc(a.keyLabel || "no key")}`}</div>
           <div class="meta" data-spent="${a.id}">${spentLine(a)}</div>
           <div class="last">${esc(a.last || a.role || "No activity yet")}</div>
           <div class="ctl" data-ctl="${a.id}">${controls(a, true)}</div></div>`).join("")}</div>`

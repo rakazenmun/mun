@@ -207,6 +207,13 @@ test("codex: still knows the call that reads a plan's limits", { skip: clis.code
   await assert.rejects(look(), /authentication required to read rate limits/);
 });
 
+for (const [app, dir] of [["claudecode", "claude two"], ["codex", "codex two"]]) test(`${app}: a second account starts signed out, whatever the first one uses`, { skip: clis[app].status === "missing" && "not installed here" }, async () => {
+  const { id } = await api("POST", "/api/accounts", { provider: app, name: "Two", dir: path.join(base, dir) });
+  const now = (await api("GET", "/api/state")).clis;
+  assert.deepEqual([now[app].status, now[id].status], ["ready", "signedout"]);
+  assert.match(now[id].run, app === "codex" ? /CODEX_HOME=.*codex login/ : /CLAUDE_CONFIG_DIR=.*claude auth login/);
+});
+
 test("nothing the person or the folder set up ran on its own", () => {
   assert.deepEqual(fs.readdirSync(base).filter((f) => f.startsWith("ran-")), []);
 });

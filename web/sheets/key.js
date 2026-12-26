@@ -41,6 +41,24 @@ export function keySheet() {
   </form>`);
 }
 
+export function accountSheet() {
+  openSheet(`<h2>Add Account</h2><p>Sign in to a second Claude Code or Codex account and give it to the agents you want.</p>
+  <form data-form="account">
+    <label>App</label><div class="seg" data-seg="provider"><button type="button" data-v="claudecode" class="on" aria-pressed="true">${names.claudecode}</button><button type="button" data-v="codex" aria-pressed="false">${names.codex}</button></div>
+    <input type="hidden" name="provider" value="claudecode">
+    <label>Name</label><input name="name" placeholder="Work" autocomplete="off" required>
+    <label>Folder</label><div class="pick"><input name="dir" class="mono" autocomplete="off" spellcheck="false" placeholder="~/.claude-work">${window.mun ? `<button type="button" class="btn" data-act="pick-folder" data-into="dir">Choose…</button>` : ""}</div>
+    <div class="hint">This account's sign-in is kept there. If you already use a second account, pick its folder. mun doesn't read or copy the sign-in.</div>
+    <div class="hint">An agent stays on the account you pick. mun never moves it to another one when a limit runs out.</div>
+    <div class="err" role="alert" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Account</button></div>
+  </form>`);
+}
+
+export function accountFields(kind) {
+  $('form[data-form="account"]', sheet).elements.dir.placeholder = kind === "codex" ? "~/.codex-work" : "~/.claude-work";
+}
+
 export function keyFields(kind) {
   const form = $('form[data-form="key"]', sheet);
   for (const el of form.querySelectorAll("[data-for]")) el.hidden = !el.dataset.for.split(" ").includes(kind);

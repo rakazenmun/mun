@@ -167,7 +167,7 @@ const lent = [];
 const apps = [{ id: "claudecode", provider: "claudecode", label: "Claude Code", app: true }, { id: "codex", provider: "codex", label: "Codex", app: true }];
 
 export function listKeys() {
-  return [local, ...(process.env.MUN_TEST_MODEL ? [free] : []), ...state.keys, ...lent, ...apps].map(({ secret, ...k }) => ({ ...k, hint: secret ? "…" + (secret.length > 9 ? secret.slice(-4) : "") : "", usage: usage(k.id) }));
+  return [local, ...(process.env.MUN_TEST_MODEL ? [free] : []), ...state.keys.filter((k) => !k.app), ...lent, ...apps.flatMap((x) => [x, ...state.keys.filter((k) => k.app && k.provider === x.id)])].map(({ secret, ...k }) => ({ ...k, hint: secret ? "…" + (secret.length > 9 ? secret.slice(-4) : "") : "", usage: usage(k.id) }));
 }
 
 export function getKey(id) {
@@ -187,6 +187,13 @@ export function addKey({ provider, label, secret, url, free }) {
   state.keys.push(key);
   save("keys.json", state.keys);
   return key.id;
+}
+
+export function addAccount({ provider, label, dir }) {
+  const key = { id: newId(), provider, label, app: true, dir, added: Date.now() };
+  state.keys.push(key);
+  save("keys.json", state.keys);
+  return key;
 }
 
 export function putKey(fields) {

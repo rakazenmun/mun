@@ -323,7 +323,7 @@ async function begin(job, b, from) {
 async function tight(job, keyId, model) {
   const key = store.getKey(keyId);
   await Promise.race([left.now(key), new Promise((done) => setTimeout(done, 5000).unref())]);
-  const text = warning(left.of(keyId), { model, who: names[key.provider], goal: !!job.test });
+  const text = warning(left.of(keyId), { model, who: key.app ? key.label : names[key.provider], goal: !!job.test });
   if (text) job.out({ type: "note", agent: agents.get(job.id).data.name, text });
 }
 

@@ -57,7 +57,7 @@ function share(id, rows) {
       next[r.id] = { at: now, used: r.used, until: r.until, use: new Map() };
       continue;
     }
-    for (const [job, n] of b.use) if (job) jobs.share(job, r.id, (more * n) / sum);
+    for (const [job, n] of b.use) if (job) jobs.share(job, id, r.id, (more * n) / sum);
     next[r.id] = more ? { at: now, used: r.used, until: r.until, use: new Map() } : b;
   }
   bases.set(id, next);

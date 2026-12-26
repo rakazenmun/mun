@@ -22,7 +22,7 @@ const claude = (five, week) => ({ limits: [{ kind: "session", percent: five, res
 const codex = (five) => ({ limits: { rateLimits: { limitId: "codex", primary: { usedPercent: five, windowDurationMins: 300, resetsAt: secs(3) }, secondary: { usedPercent: 44, windowDurationMins: 10080, resetsAt: secs(90) } } } });
 const agent = (id, keyId, name, model) => ({ id, keyId, name, model, cheap: "", role: "", folder: path.join(home, id), full: false, think: "medium", cap: 0, screen: false, plan: false, mcp: [], project: "main", added: Date.now() });
 const put = (file, data) => fs.writeFileSync(path.join(home, file), JSON.stringify(data));
-const job = (n, five) => ({ id: `j${n}`, agent: "clo", at: Date.now() - n * HOUR, end: Date.now() - n * HOUR + 9e4, state: "done", ms: 9e4, since: 0, changed: true, by: [{ provider: "claudecode", host: "", model: "sonnet", helper: "", input: 9000, output: 900, cost: 0, pay: "plan" }], left: { five, week: 2 } });
+const job = (n, five) => ({ id: `j${n}`, agent: "clo", at: Date.now() - n * HOUR, end: Date.now() - n * HOUR + 9e4, state: "done", ms: 9e4, since: 0, changed: true, by: [{ provider: "claudecode", host: "", model: "sonnet", helper: "", input: 9000, output: 900, cost: 0, pay: "plan" }], plan: "claudecode", left: { five, week: 2 } });
 
 async function snap(name) {
   if (!shots) return;
@@ -39,7 +39,7 @@ async function audit(where) {
 
 test.before(async () => {
   for (const id of ["clo", "cody"]) fs.mkdirSync(path.join(home, id));
-  put("agents.json", [agent("clo", "claudecode", "Clo", "sonnet"), agent("cody", "codex", "Cody", "gpt-6.2-sol")]);
+  put("agents.json", [{ ...agent("clo", "claudecode", "Clo", "sonnet"), cap: 5 }, agent("cody", "codex", "Cody", "gpt-6.2-sol")]);
   put("jobs.json", [job(3, 11), job(2, 14), job(1, 12)]);
   fake.set("claude", [], claude(91, 30));
   fake.set("codex", [], codex(35));
@@ -121,4 +121,14 @@ test("a used-up plan says when it's back and the agent goes on by itself", async
   await page.locator("#dash-limits", { hasText: "5-hour limit 98% left" }).waitFor();
   await snap("6-back");
   assert.deepEqual(errors, []);
+});
+
+test("a budget on a plan says what the tokens would cost", async () => {
+  await page.locator(".side-agents a", { hasText: "Clo" }).click();
+  await page.locator("#spend", { hasText: /[~<]\$0\.01 of \$5\.00 budget/ }).waitFor();
+  await page.locator("#spend", { hasText: "You're on a plan, so this is what the tokens would cost with an API key." }).waitFor();
+  await snap("7-budget");
+  await audit("budget");
+  await go("#/dashboard");
+  await page.getByText(/In your plan · [~<]\$0\.01 of \$5\.00/).first().waitFor();
 });

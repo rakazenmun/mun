@@ -3,7 +3,7 @@ import { esc, keyName, keyLinks, thinks, $ } from "../text.js";
 import { sheet } from "../draw.js";
 import { openSheet, showErr } from "../sheet.js";
 import { loadScores, paintScore } from "../pages/scores.js";
-import { appLine } from "../pages/keys.js";
+import { appLine, signIn } from "../pages/keys.js";
 
 export const starters = { anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], openai: [], gemini: [], ollama: [], chatgpt: [], claudecode: ["default"], codex: ["default"], openrouter: [], lmstudio: [], custom: [] };
 
@@ -98,7 +98,7 @@ export function appNote(keyId) {
   box.classList.toggle("danger", !ready && app.clis[keyId]?.status !== "unknown");
   box.innerHTML = ready
     ? `Runs the ${esc(key.label)} you have, with ${app.clis[keyId].plan === false ? "its own API key" : "its own sign-in and plan"}. It gets mun's tools in place of its own, so its folder and your asks hold.`
-    : `${esc(appLine(keyId))} <button type="button" class="link" data-act="check-apps">Check Again</button>`;
+    : `${esc(appLine(keyId))} <button type="button" class="link" data-act="check-apps">Check Again</button>${signIn(keyId)}`;
 }
 
 export async function loadModels(keyId) {

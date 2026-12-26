@@ -89,39 +89,39 @@ function rowOf({ kind, scope, percent, resets_at }) {
 const REPORTS = [2, 1, 273];
 
 // an older one could take /usage for a message and spend tokens on it
-function reports() {
-  const now = String(clis.list()[ID].version || "").split(".").map(Number);
+function reports(id) {
+  const now = String(clis.list()[id].version || "").split(".").map(Number);
   const at = REPORTS.findIndex((n, i) => now[i] !== n);
   return at < 0 || now[at] > REPORTS[at];
 }
 
-export async function usage() {
-  const { out } = await clis.capture(ID, ["-p", "--output-format", "stream-json", "--verbose", ...locked, "--no-session-persistence", "--settings", JSON.stringify(settings)], { input: "/usage", ms: 20000, extra: { ...extra, CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1" } });
+export async function usage(id = ID) {
+  const { out } = await clis.capture(id, ["-p", "--output-format", "stream-json", "--verbose", ...locked, "--no-session-persistence", "--settings", JSON.stringify(settings)], { input: "/usage", ms: 20000, extra: { ...extra, CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1" } });
   return out;
 }
 
-left.reader(ID, async () => {
-  if (!(await clis.ready(ID)) || !reports()) return null;
-  for (const l of (await usage()).split("\n")) if (l.includes('"usage_report"')) return (JSON.parse(l).usage_report?.rate_limits?.limits || []).flatMap(rowOf);
+left.reader(ID, async ({ id }) => {
+  if (!(await clis.ready(id)) || !reports(id)) return null;
+  for (const l of (await usage(id)).split("\n")) if (l.includes('"usage_report"')) return (JSON.parse(l).usage_report?.rate_limits?.limits || []).flatMap(rowOf);
   throw new Error("Claude Code didn't say how much is left.");
 });
 
 // session
-function mistake(kind, text, until) {
+function mistake(id, kind, text, until) {
   if (kind === "authentication_failed" || kind === "oauth_org_not_allowed") {
-    clis.mark(ID, { status: "signedout" });
-    return clis.trouble(ID, "signedout");
+    clis.mark(id, { status: "signedout" });
+    return clis.trouble(id, "signedout");
   }
-  if (kind === "rate_limit" && until > Date.now()) return Object.assign(clis.trouble(ID, "limit"), { until });
-  if (kind === "rate_limit") return clis.trouble(ID, "limit", text);
-  return clis.trouble(ID, "failed", `Claude Code stopped. ${text}`);
+  if (kind === "rate_limit" && until > Date.now()) return Object.assign(clis.trouble(id, "limit"), { until });
+  if (kind === "rate_limit") return clis.trouble(id, "limit", text);
+  return clis.trouble(id, "failed", `Claude Code stopped. ${text}`);
 }
 
 class Claude extends Session {
   maker = "anthropic";
 
-  constructor(args) {
-    super(ID, args);
+  constructor(id, args) {
+    super(id, args);
     this.think = args.think;
     this.folder = args.agent.folder;
     this.token = crypto.randomBytes(24).toString("hex");
@@ -152,12 +152,12 @@ class Claude extends Session {
       ...(this.model === "default" ? [] : ["--model", this.model]),
       ...(resume ? ["--resume", resume] : []),
     ];
-    this.child = clis.run(ID, args, { cwd: this.folder, extra });
+    this.child = clis.run(this.id, args, { cwd: this.folder, extra });
     rooms.set(this.token, this);
-    this.child.on("error", (err) => this.fail(clis.trouble(ID, err.code === "ENOENT" ? "missing" : "failed", err.message)));
+    this.child.on("error", (err) => this.fail(clis.trouble(this.id, err.code === "ENOENT" ? "missing" : "failed", err.message)));
     this.child.on("close", () => {
       rooms.delete(this.token);
-      const err = clis.trouble(ID, /unknown option/.test(this.child.tail) ? "old" : "closed", this.child.tail.trim().split("\n").at(-1).slice(0, 300));
+      const err = clis.trouble(this.id, /unknown option/.test(this.child.tail) ? "old" : "closed", this.child.tail.trim().split("\n").at(-1).slice(0, 300));
       this.fail(Object.assign(err, { lost: !!resume && !this.sid }));
     });
     clis.lines(this.child.stdout, (m) => this.got(m));
@@ -168,7 +168,7 @@ class Claude extends Session {
       this.sid = m.session_id;
       const odd = m.tools?.filter((t) => !t.startsWith("mcp__mun__")) || [];
       if (odd.length) {
-        this.fail(clis.trouble(ID, "tools", odd.join(", ")));
+        this.fail(clis.trouble(this.id, "tools", odd.join(", ")));
         clis.kill(this.child);
       }
     } else if (m.type === "stream_event" && !m.parent_tool_use_id) this.stream(m.event);
@@ -177,7 +177,7 @@ class Claude extends Session {
     else if (m.type === "result") {
       if (m.session_id) this.sid = m.session_id;
       const lost = !!m.is_error && /No conversation found/i.test(JSON.stringify([m.result, m.errors]));
-      const err = m.is_error && !this.halting ? Object.assign(mistake(this.wrong, m.result || m.errors?.join(" ") || m.subtype, this.until), { lost }) : null;
+      const err = m.is_error && !this.halting ? Object.assign(mistake(this.id, this.wrong, m.result || m.errors?.join(" ") || m.subtype, this.until), { lost }) : null;
       this.wrong = null;
       this.finish(err);
     }
@@ -188,7 +188,7 @@ class Claude extends Session {
     if (x.status === "rejected") this.until = until;
     const row = windows[x.rateLimitType];
     const used = x.status === "rejected" ? 100 : x.utilization * 100;
-    if (row && used >= 0) left.patch(ID, [{ ...row, used, until }]);
+    if (row && used >= 0) left.patch(this.id, [{ ...row, used, until }]);
   }
 
   stream(ev) {
@@ -230,7 +230,7 @@ class Claude extends Session {
 
   save() {
     if (this.broken || !this.sid) return null;
-    const turn = { sid: this.sid, n: crypto.randomBytes(6).toString("hex") };
+    const turn = { sid: this.sid, key: this.id, n: crypto.randomBytes(6).toString("hex") };
     store.write(path.join(this.dir, "session.json"), JSON.stringify(turn));
     return turn;
   }
@@ -241,50 +241,50 @@ class Claude extends Session {
   }
 }
 
-async function open(args, fresh) {
-  const s = new Claude(args);
+async function open(id, args, fresh) {
+  const s = new Claude(id, args);
   const tip = args.history.findLast((m) => m.role === "assistant");
   const saved = store.read(path.join(s.dir, "session.json"), null);
-  const resume = !fresh && tip?.turn && tip.turn.n === saved?.n ? saved.sid : null;
+  const resume = !fresh && tip?.turn && tip.turn.n === saved?.n && (saved.key || ID) === id ? saved.sid : null;
   if (resume) s.last = tip;
   await s.start(resume);
   return s;
 }
 
 // one answer
-async function ask({ model, system, text, think = "low", signal }) {
+async function ask(id, { model, system, text, think = "low", signal }) {
   const file = path.join(clis.place(), `ask-${crypto.randomBytes(6).toString("hex")}.md`);
   store.write(file, system);
   try {
     const args = ["-p", "--output-format", "json", ...locked, "--no-session-persistence", "--settings", JSON.stringify(settings), "--system-prompt-file", file, "--effort", think, ...(model === "default" ? [] : ["--model", model])];
-    const { out, tail } = await clis.capture(ID, args, { input: text, signal, ms: 300000, extra: { ...extra, CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1" } });
+    const { out, tail } = await clis.capture(id, args, { input: text, signal, ms: 300000, extra: { ...extra, CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1" } });
     let m;
     try {
       m = [JSON.parse(out)].flat().findLast((x) => x.type === "result");
     } catch {
-      throw clis.trouble(ID, "closed", tail.trim().slice(0, 300));
+      throw clis.trouble(id, "closed", tail.trim().slice(0, 300));
     }
-    if (m.is_error) throw mistake(m.api_error === "no_credential" ? "authentication_failed" : "", m.result);
+    if (m.is_error) throw mistake(id, m.api_error === "no_credential" ? "authentication_failed" : "", m.result);
     const u = m.usage || {};
     const cached = u.cache_read_input_tokens || 0;
     const written = u.cache_creation_input_tokens || 0;
     const used = Object.keys(m.modelUsage || {})[0] || model;
-    return { text: m.result || "", usage: { input: (u.input_tokens || 0) + cached + written, cached, written, output: u.output_tokens || 0, [clis.plan(ID) ? "like" : "as"]: { provider: "anthropic", model: used } } };
+    return { text: m.result || "", usage: { input: (u.input_tokens || 0) + cached + written, cached, written, output: u.output_tokens || 0, [clis.plan(id) ? "like" : "as"]: { provider: "anthropic", model: used } } };
   } finally {
     fs.rmSync(file, { force: true });
   }
 }
 
-clis.checker(ID, async () => {
-  const [{ out }, version] = await Promise.all([clis.capture(ID, ["auth", "status"], { ms: 20000 }), clis.capture(ID, ["--version"], { ms: 20000 })]);
+clis.checker(ID, async (id) => {
+  const [{ out }, version] = await Promise.all([clis.capture(id, ["auth", "status"], { ms: 20000 }), clis.capture(id, ["--version"], { ms: 20000 })]);
   let who;
   try {
     who = JSON.parse(out);
   } catch {
-    throw clis.trouble(ID, "old");
+    throw clis.trouble(id, "old");
   }
-  if (!who.loggedIn) throw clis.trouble(ID, "signedout");
+  if (!who.loggedIn) throw clis.trouble(id, "signedout");
   return { version: version.out.trim().split(" ")[0], plan: ["claude.ai", "oauth_token"].includes(who.authMethod) };
 });
 
-export const claudecode = () => app(ID, { open, ask, models: async () => ["default", "fable", "haiku", "opus", "sonnet"] });
+export const claudecode = (id = ID) => app(id, ID, { open, ask, models: async () => ["default", "fable", "haiku", "opus", "sonnet"] });

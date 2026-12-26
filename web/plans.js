@@ -26,7 +26,7 @@ export function leftHtml(id, agents = app.agents) {
   return rows.length ? `<div class="limits">${rows.map(limit).join("")}<div class="muted">Read ${when(app.left[id].at)}</div></div>` : "";
 }
 
-const warnFor = (a, more) => warning(app.left?.[a.keyId], { model: a.model, who: names[a.provider], ...more });
+const warnFor = (a, more) => warning(app.left?.[a.keyId], { model: a.model, who: app.clis[a.keyId] ? a.keyLabel : names[a.provider], ...more });
 
 function warnings() {
   const race = $('form[data-form="race"]', main);

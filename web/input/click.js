@@ -23,7 +23,7 @@ import { loadOllama } from "../pages/local.js";
 import { agentSheet, folderSheet, paintExtra } from "../sheets/agent.js";
 import { issueSheet } from "../sheets/issue.js";
 import { teamSheet, importSheet, exportTeam } from "../sheets/team.js";
-import { keyFields, keySheet } from "../sheets/key.js";
+import { accountFields, accountSheet, keyFields, keySheet } from "../sheets/key.js";
 import { plugAddSheet, getPlugin, addedToast, plugSetSheet } from "../pages/plugins.js";
 import { mcpSheet, signIn, bridgeSheet } from "../pages/settings.js";
 import { boxLogText } from "../pages/boxlog.js";
@@ -46,6 +46,7 @@ document.addEventListener("click", async (ev) => {
     seg.parentElement.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.classList.toggle("on", b === seg)));
     $(`input[name="${seg.parentElement.dataset.seg}"]`, sheet).value = seg.dataset.v;
     if (seg.closest("form")?.dataset.form === "key") keyFields(seg.dataset.v);
+    if (seg.closest("form")?.dataset.form === "account") accountFields(seg.dataset.v);
     if (seg.closest("form")?.dataset.form === "rule") rulePart();
     return;
   }
@@ -74,6 +75,7 @@ document.addEventListener("click", async (ev) => {
     else if (act === "move-task") await api("PATCH", `/api/tasks/${el.dataset.task}`, { status: el.dataset.to });
     else if (act === "drop-task") await api("DELETE", `/api/tasks/${el.dataset.task}`);
     else if (act === "add-key") keySheet();
+    else if (act === "add-account") accountSheet();
     else if (act === "check-apps") await api("POST", "/api/clis");
     else if (act === "chatgpt") {
       const { url } = await api("POST", "/api/chatgpt", { keyId: el.dataset.key });
@@ -266,7 +268,7 @@ document.addEventListener("click", async (ev) => {
     } else if (act === "del-agent") {
       if (confirm("Delete this agent? Its folder stays on disk.")) await api("DELETE", `/api/agents/${id}`);
     } else if (act === "del-key") {
-      if (confirm("Remove this key from mun?")) {
+      if (confirm(app.clis[el.dataset.key] ? "Remove this account from mun? Its folder and sign-in stay on this computer." : "Remove this key from mun?")) {
         await api("DELETE", `/api/keys/${el.dataset.key}`);
         await refresh();
         render();

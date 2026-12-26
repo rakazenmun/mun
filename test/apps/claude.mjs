@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import path from "node:path";
 import crypto from "node:crypto";
 import readline from "node:readline";
 
@@ -7,7 +8,9 @@ import readline from "node:readline";
 const args = process.argv.slice(2);
 const dir = process.env.FAKE_APPS;
 const log = (m) => fs.appendFileSync(`${dir}/claude.log`, JSON.stringify(m) + "\n");
-const plan = () => JSON.parse(fs.readFileSync(`${dir}/claude.json`, "utf8"));
+const raw = () => JSON.parse(fs.readFileSync(`${dir}/claude.json`, "utf8"));
+const home = path.basename(process.env.CLAUDE_CONFIG_DIR || "");
+const plan = () => ({ ...raw(), ...raw().homes?.[home] });
 const flag = (n) => args[args.indexOf(n) + 1];
 const out = (m) => process.stdout.write(JSON.stringify(m) + "\n");
 
@@ -23,7 +26,7 @@ if (args[0] === "auth") {
 }
 
 const next = () => {
-  const p = plan();
+  const p = raw();
   const step = p.steps.shift() || [{ text: "Done." }];
   fs.writeFileSync(`${dir}/claude.json`, JSON.stringify(p));
   return step;
@@ -33,7 +36,7 @@ const usage = { input_tokens: 100, cache_read_input_tokens: 900, cache_creation_
 if (flag("--output-format") === "stream-json" && !args.includes("--mcp-config")) {
   let text = "";
   process.stdin.on("data", (d) => (text += d)).on("end", () => {
-    log({ args, usage: text });
+    log({ args, usage: text, home });
     const { limits } = plan();
     out({ type: "system", subtype: "init", tools: [] });
     out({ type: "assistant", message: { model: "<synthetic>", content: [{ type: "text", text: "Usage" }] }, ...(limits && { usage_report: { session: {}, rate_limits: { limits } } }) });
@@ -42,7 +45,7 @@ if (flag("--output-format") === "stream-json" && !args.includes("--mcp-config"))
 } else if (flag("--output-format") === "json") {
   let text = "";
   process.stdin.on("data", (d) => (text += d)).on("end", () => {
-    log({ args, ask: text, system: fs.readFileSync(flag("--system-prompt-file"), "utf8") });
+    log({ args, home, ask: text, system: fs.readFileSync(flag("--system-prompt-file"), "utf8") });
     const step = next();
     console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: step[0].text, usage: { ...usage, output_tokens: 9 }, modelUsage: { "claude-sonnet-5-6": {} } }));
   });
@@ -63,7 +66,7 @@ if (flag("--output-format") === "stream-json" && !args.includes("--mcp-config"))
   const ready = (async () => {
     await mcp("initialize", { protocolVersion: "2025-11-25" });
     const { tools } = await mcp("tools/list");
-    log({ args, sid, resume, cwd: process.cwd(), system: fs.readFileSync(flag("--append-system-prompt-file"), "utf8"), settings: JSON.parse(fs.readFileSync(flag("--settings"), "utf8")), tools: tools.map((t) => t.name), stranger: await mcp("tools/list", {}, { authorization: "Bearer nope" }), env: { mentions: process.env.CLAUDE_CODE_DISABLE_FILE_MENTIONS, nested: process.env.CLAUDECODE, mun: process.env.MUN_HOME, skip: process.env.NO_PROXY } });
+    log({ args, home, sid, resume, cwd: process.cwd(), system: fs.readFileSync(flag("--append-system-prompt-file"), "utf8"), settings: JSON.parse(fs.readFileSync(flag("--settings"), "utf8")), tools: tools.map((t) => t.name), stranger: await mcp("tools/list", {}, { authorization: "Bearer nope" }), env: { key: process.env.ANTHROPIC_API_KEY, mentions: process.env.CLAUDE_CODE_DISABLE_FILE_MENTIONS, nested: process.env.CLAUDECODE, mun: process.env.MUN_HOME, skip: process.env.NO_PROXY } });
     return tools.map((t) => `mcp__mun__${t.name}`);
   })();
 
@@ -89,7 +92,7 @@ if (flag("--output-format") === "stream-json" && !args.includes("--mcp-config"))
       }
       if (step.die) process.exit(3);
       if (step[0]?.event) out({ type: "rate_limit_event", rate_limit_info: step.shift().event });
-      if (step[0]?.limits) fs.writeFileSync(`${dir}/claude.json`, JSON.stringify({ ...plan(), limits: step.shift().limits }));
+      if (step[0]?.limits) fs.writeFileSync(`${dir}/claude.json`, JSON.stringify({ ...raw(), limits: step.shift().limits }));
       ev({ type: "message_start", message: { model: "claude-sonnet-5-6", usage } });
       for (const b of step) {
         ev({ type: "content_block_start", content_block: {} });

@@ -32,6 +32,8 @@ import * as local from "./local.js";
 import * as box from "./box.js";
 import * as demo from "./demo.js";
 import * as clis from "./clis.js";
+import { closeOn } from "./providers/apps/session.js";
+import { shut } from "./providers/apps/codex.js";
 import * as pr from "./pr.js";
 import * as branch from "./branch.js";
 import * as comments from "./comments.js";
@@ -217,6 +219,11 @@ export function start({ port = 4747, quiet = false } = {}) {
       left.look();
       return { clis: now };
     }],
+    ["POST", /^\/api\/accounts$/, async (b) => {
+      const { id } = clis.account(b);
+      await clis.checkOne(id);
+      return { id };
+    }],
     ["POST", /^\/api\/left$/, () => (left.look(), {})],
     ["POST", /^\/api\/demo$/, () => demo.start()],
     ["POST", /^\/api\/demo\/retry$/, () => ({ demo: demo.retry() })],
@@ -303,8 +310,10 @@ export function start({ port = 4747, quiet = false } = {}) {
     }],
     ["DELETE", /^\/api\/keys\/(\w+)$/, async (b, id) => {
       if (id === "local" || id === "test" || clis.apps[id]) throw new Error("This one is built in.");
-      if (store.listAgents().some((a) => a.keyId === id)) throw new Error("Remove or move this key's agents first.");
+      if (store.listAgents().some((a) => a.keyId === id)) throw new Error(`Remove or move this ${clis.list()[id] ? "account" : "key"}'s agents first.`);
       if (store.getKey(id)?.provider === "chatgpt") await chatgpt.signOut(id);
+      closeOn(id);
+      shut(id);
       store.removeKey(id);
       left.forget(id);
       return {};

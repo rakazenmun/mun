@@ -4,7 +4,7 @@ import { kilo, isFree, planned, spentText, esc, aria, spentLine, words } from ".
 export function usageLine(k) {
   const tokens = `${kilo(k.usage.input + k.usage.output)} tokens`;
   if (isFree(k)) return `Free · ${tokens}`;
-  if (planned(k.provider, k.usage)) return `${k.usage.today.toLocaleString()} request${k.usage.today === 1 ? "" : "s"} today · ${tokens} · In your plan`;
+  if (planned(k, k.usage)) return `${k.usage.today.toLocaleString()} request${k.usage.today === 1 ? "" : "s"} today · ${tokens} · In your plan`;
   return `${k.usage.today.toLocaleString()} request${k.usage.today === 1 ? "" : "s"} today · ${tokens} · ${spentText(k.usage)}`;
 }
 
@@ -20,20 +20,31 @@ function keyGroup(k) {
 
 export function appLine(id) {
   const c = app.clis[id] || {};
-  const name = names[id];
+  const key = app.keys.find((k) => k.id === id);
+  const name = names[key.provider];
   return {
     unknown: "Checking…",
     ready: c.plan === false ? "Ready. Uses its own API key." : "Ready. Uses its own sign-in and plan.",
     missing: `${name} isn't on this computer. Install it, then press Check Again.`,
-    signedout: `${name} isn't signed in. Run ${id === "codex" ? "codex" : "claude"} in a terminal, sign in there, then press Check Again.`,
+    signedout: c.run ? "Not signed in yet. Run this in a terminal, sign in with this account, then press Check Again." : `${name} isn't signed in. Run ${id === "codex" ? "codex" : "claude"} in a terminal, sign in there, then press Check Again.`,
     old: `This ${name} is too old for mun. Update it, then press Check Again.`,
     failed: c.error,
   }[c.status] || "";
 }
 
+export const signIn = (id) => {
+  const { run, status } = app.clis[id] || {};
+  return run && status === "signedout" ? `<div class="signin"><code>${esc(run)}</code> <button type="button" class="link" data-act="copy" data-text="${esc(run)}" ${aria("Copy the command")}>Copy</button></div>` : "";
+};
+
+const appRow = (k) => {
+  const c = app.clis[k.id] || {};
+  return `<div class="row"><div class="grow"><b>${esc(k.label)}</b> <span class="muted mono">${esc(c.version || "")}</span><div class="${c.status === "failed" ? "bad" : "muted"}">${esc(appLine(k.id))}</div>${signIn(k.id)}${k.dir && c.status !== "signedout" ? `<div class="muted mono">${esc(k.dir)}</div>` : ""}<div data-left="${k.id}"></div></div><span class="muted" data-usage="${k.id}">${k.usage.today ? usageLine(k) : ""}</span><button class="btn small" data-act="add-agent" data-key="${k.id}" ${aria(`Add Agent on ${k.label}`)}>Add Agent</button>${k.dir ? `<button class="btn small red" data-act="del-key" data-key="${k.id}" ${aria(`Remove ${k.label}`)}>Remove</button>` : ""}</div>`;
+};
+
 function appsGroup() {
-  return `<section class="group"><div class="group-head"><h2>Apps on This Computer</h2><div class="tools"><button class="btn small" data-act="check-apps">Check Again</button></div></div>
-    <div class="list">${app.keys.filter((k) => k.app).map((k) => `<div class="row"><div class="grow"><b>${esc(k.label)}</b> <span class="muted mono">${esc(app.clis[k.id]?.version || "")}</span><div class="${app.clis[k.id]?.status === "failed" ? "bad" : "muted"}">${esc(appLine(k.id))}</div><div data-left="${k.id}"></div></div><span class="muted" data-usage="${k.id}">${k.usage.today ? usageLine(k) : ""}</span><button class="btn small" data-act="add-agent" data-key="${k.id}" ${aria(`Add Agent on ${k.label}`)}>Add Agent</button></div>`).join("")}
+  return `<section class="group"><div class="group-head"><h2>Apps on This Computer</h2><div class="tools"><button class="btn small" data-act="check-apps">Check Again</button><button class="btn small" data-act="add-account">Add Account</button></div></div>
+    <div class="list">${app.keys.filter((k) => k.app).map(appRow).join("")}
     <div class="row muted">They run as agents with mun's tools in place of their own, so they stay in their folder and ask you like any other agent.</div></div></section>`;
 }
 

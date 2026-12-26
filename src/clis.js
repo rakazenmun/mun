@@ -8,11 +8,11 @@ import { send } from "./bus.js";
 const win = process.platform === "win32";
 
 export const apps = {
-  claudecode: { name: "Claude Code", bin: "claude" },
-  codex: { name: "Codex", bin: "codex" },
+  claudecode: { name: "Claude Code", bin: "claude", home: "CLAUDE_CONFIG_DIR", main: ".claude", login: "auth login" },
+  codex: { name: "Codex", bin: "codex", home: "CODEX_HOME", main: ".codex", login: "login" },
 };
 
-const state = Object.fromEntries(Object.keys(apps).map((id) => [id, { status: "unknown" }]));
+const state = {};
 const checks = new Map();
 let checking = null;
 
@@ -34,7 +34,16 @@ export function where(bin, from = process.env.PATH) {
   return "";
 }
 
-export const find = (id) => where(apps[id].bin);
+const kinds = new Map();
+
+// a removed account's program can still be closing
+function kind(id) {
+  const p = store.getKey(id)?.provider;
+  if (p) kinds.set(id, p);
+  return apps[p || kinds.get(id)];
+}
+
+export const find = (id) => where(kind(id).bin);
 
 const mine = /^(MUN_.*|CLAUDECODE|CLAUDE_CODE_(ENTRYPOINT|SESSION_ID|CHILD_SESSION|SSE_PORT)|ELECTRON_RUN_AS_NODE)$/;
 
@@ -45,10 +54,59 @@ export function env(extra = {}) {
   return { ...out, NO_PROXY: skip, no_proxy: skip, ...(win && { NoDefaultCurrentDirectoryInExePath: "1" }), ...extra };
 }
 
+// accounts
+const logins = /^(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_CODE_USE_(BEDROCK|VERTEX|FOUNDRY)|OPENAI_API_KEY|CODEX_API_KEY|CODEX_ACCESS_TOKEN)$/i;
+
+// a login set for the whole computer would win over the one in the account's folder
+function side(id, extra) {
+  const all = env(extra);
+  const dir = store.getKey(id)?.dir;
+  if (!dir) return all;
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  return { ...Object.fromEntries(Object.entries(all).filter(([k]) => !logins.test(k))), [kind(id).home]: dir };
+}
+
+export function login(id) {
+  const { bin, home, login } = kind(id);
+  const dir = store.getKey(id)?.dir;
+  if (!dir) return "";
+  return win ? `cmd /c "set ${home}=${dir}&& ${bin} ${login}"` : `${home}='${dir.replaceAll("'", "'\\''")}' ${bin} ${login}`;
+}
+
+const real = (dir) => {
+  try {
+    return fs.realpathSync(dir);
+  } catch {
+    return path.resolve(dir);
+  }
+};
+
+export function account({ provider, name, dir }) {
+  const app = apps[provider];
+  if (!app) throw new Error("Pick an app.");
+  name = String(name || "").trim();
+  if (!name) throw new Error("Give the account a name.");
+  const label = `${app.name} ${name}`;
+  const all = store.listKeys();
+  if (all.some((k) => k.label.toLowerCase() === label.toLowerCase())) throw new Error(`There's already a ${label}.`);
+  const slug = name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "2";
+  const want = (String(dir || "").trim() || `~/${app.main}-${slug}`).replace(/^~(?=$|[\\/])/, os.homedir());
+  if (!path.isAbsolute(want)) throw new Error("Pick a full folder path, like ~/.claude-work.");
+  const to = real(want);
+  if (/["%\r\n]/.test(to)) throw new Error("That folder's name won't work in a terminal. Pick another one.");
+  const same = (x) => store.under(x, to) && store.under(to, x);
+  const main = real(process.env[app.home] || path.join(os.homedir(), app.main));
+  if (same(main)) throw new Error(`Your first ${app.name} account is in that folder. Pick another one.`);
+  if (all.some((k) => k.dir && same(real(k.dir)))) throw new Error("Another account is in that folder. Pick another one.");
+  if ([store.home, ...store.listAgents().map((a) => a.folder)].map(real).some((x) => (store.under(x, to) && !store.under(x, main)) || store.under(to, x))) throw new Error("An agent could read the sign-in there. Pick a folder away from mun's and your agents' folders.");
+  fs.mkdirSync(to, { recursive: true, mode: 0o700 });
+  return store.addAccount({ provider, label, dir: to });
+}
+
 export function run(id, args, { cwd = place(), extra } = {}) {
   const bin = find(id);
   if (!bin) throw trouble(id, "missing");
-  const child = spawn(bin, args, { cwd, env: env(extra), windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+  const child = spawn(bin, args, { cwd, env: side(id, extra), windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
   child.stdin.on("error", () => {});
   child.tail = "";
   child.stderr.on("data", (d) => (child.tail = (child.tail + d).slice(-2000)));
@@ -105,11 +163,12 @@ export function place() {
 
 // status
 export function trouble(id, status, extra = "") {
-  const { name, bin } = apps[id];
+  const { bin } = kind(id);
+  const name = store.getKey(id)?.label || kind(id).name;
   const [line, fix] = {
-    missing: [`${name} isn't on this computer.`, "Install it, then press Check Again on the API Keys page."],
-    signedout: [`${name} isn't signed in.`, `Run \`${bin}\` in a terminal and sign in there. Then send the message again.`],
-    old: [`This ${name} is too old for mun.`, "Update it, then send the message again."],
+    missing: [`${kind(id).name} isn't on this computer.`, "Install it, then press Check Again on the API Keys page."],
+    signedout: [`${name} isn't signed in.`, `Run \`${login(id) || bin}\` in a terminal and sign in there. Then send the message again.`],
+    old: [`This ${kind(id).name} is too old for mun.`, "Update it, then send the message again."],
     tools: [`${name} has tools mun can't hold to your asks, so mun stopped it.`, extra],
     closed: [`${name} closed before it finished.`, extra],
     limit: [`Your ${name} usage limit is reached.`, extra],
@@ -122,35 +181,45 @@ export function checker(id, fn) {
   checks.set(id, fn);
 }
 
-export const list = () => state;
-export const plan = (id) => state[id].plan !== false;
+const ids = () => store.listKeys().filter((k) => k.app).map((k) => k.id);
+const of = (id) => (state[id] ||= { status: "unknown" });
+export const list = () => Object.fromEntries(ids().map((id) => [id, of(id)]));
+export const plan = (id) => of(id).plan !== false;
+
+const tell = () => send({ op: "clis", clis: list() });
 
 export function mark(id, patch) {
-  Object.assign(state[id], patch);
-  send({ op: "clis", clis: state });
+  Object.assign(of(id), patch);
+  tell();
 }
 
 export async function ready(id) {
-  if (state[id].status === "unknown") await check();
-  return state[id].status === "ready" && plan(id);
+  if (of(id).status === "unknown") await check();
+  return of(id).status === "ready" && plan(id);
 }
 
 async function look(id) {
+  const run = login(id);
   if (!find(id)) return { status: "missing" };
   try {
-    return { status: "ready", ...(await checks.get(id)()) };
+    return { status: "ready", ...(await checks.get(store.getKey(id).provider)(id)) };
   } catch (err) {
-    return { status: ["old", "signedout", "missing"].includes(err.state) ? err.state : "failed", error: err.message };
+    return { ...(run && { run }), status: ["old", "signedout", "missing"].includes(err.state) ? err.state : "failed", error: err.message };
   }
 }
 
+export async function checkOne(id) {
+  state[id] = await look(id);
+  tell();
+}
+
 export function check() {
-  checking ||= Promise.all(Object.keys(apps).map(async (id) => {
+  checking ||= Promise.all(ids().map(async (id) => {
     state[id] = await look(id);
   })).then(() => {
     checking = null;
-    send({ op: "clis", clis: state });
-    return state;
+    tell();
+    return list();
   });
   return checking;
 }

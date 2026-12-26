@@ -40,7 +40,7 @@ export function lanePill(l) {
 
 export function laneNums(l) {
   const s = l.spent;
-  const price = isFree(l) ? "Free" : planned(l.provider, s) ? "In your plan" : s ? spentText(s) : "$0";
+  const price = isFree(l) ? "Free" : planned(l, s) ? "In your plan" : s ? spentText(s) : "$0";
   const time = l.since ? `<b data-since="${l.since - l.ms}">${span(l.ms + Date.now() - l.since)}</b>` : `<b>${span(l.ms)}</b>`;
   return `<span title="Time spent working">${time}</span><span><b>${price}</b></span><span>${kilo(s ? s.input + s.output : 0)} tokens</span>`;
 }

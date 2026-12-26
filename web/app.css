@@ -539,6 +539,8 @@ a.row:hover { background: var(--fill); }
 .plan-row { flex: 0 1 220px; min-width: 170px; }
 .plan-row .meter { margin: 6px 0; }
 .plan-row.low .meter span { background: var(--red); }
+.signin { display: flex; gap: 10px; align-items: baseline; margin: 6px 0; }
+.signin code { user-select: all; overflow-wrap: anywhere; }
 .box .limits, .row .limits { margin-top: 10px; gap: 10px 28px; }
 .fits { flex-basis: 100%; padding: 5px 9px 1px; font-size: calc(12px * var(--text)); color: var(--ink2); }
 .debate-new .fits { padding: 5px 0 0; }

@@ -40,6 +40,7 @@ export const extraNames = () => Object.fromEntries([...extra].map(([id, d]) => [
 
 export function provider(key) {
   if (key.local) return ollama("", () => ready());
+  if (key.app) return makers[key.provider](key.id);
   if (key.provider === "chatgpt") return openai("", process.env.MUN_CHATGPT_URL, { token: () => token(key.id) });
   if (extra.has(key.provider)) return extra.get(key.provider).make(key.secret, key.url);
   if (!makers[key.provider]) throw new Error(`The ${key.provider} provider comes from a plugin that's off or removed. Turn it on in Settings > Plugins.`);

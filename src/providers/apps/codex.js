@@ -6,9 +6,7 @@ const ID = "codex";
 const levels = { off: "low", low: "low", medium: "medium", high: "high" };
 const fine = ["userMessage", "agentMessage", "reasoning", "plan", "dynamicToolCall", "contextCompaction"];
 const threads = new Map();
-let link = null;
-const buckets = new Map();
-let resets = 0;
+const links = new Map();
 
 // plan
 const MAIN = "codex";
@@ -27,34 +25,37 @@ function rowsOf(b) {
 }
 
 // the updates leave out what didn't change
-function hear(b) {
+function hear(l, b) {
   const id = b.limitId || MAIN;
-  const now = { ...buckets.get(id), ...Object.fromEntries(Object.entries(b).filter(([, v]) => v !== null && v !== undefined)) };
-  buckets.set(id, now);
+  const now = { ...l.buckets.get(id), ...Object.fromEntries(Object.entries(b).filter(([, v]) => v !== null && v !== undefined)) };
+  l.buckets.set(id, now);
   const full = [now.primary, now.secondary].filter((x) => x?.usedPercent >= 100);
-  resets = Math.max(0, ...full.map((x) => (x.resetsAt || 0) * 1000));
+  l.resets = Math.max(0, ...full.map((x) => (x.resetsAt || 0) * 1000));
   return rowsOf(now);
 }
 
-export async function look() {
-  const l = await connect();
+export async function look(id = ID) {
+  const l = await connect(id);
   const { rateLimits, rateLimitsByLimitId } = await l.call("account/rateLimits/read", { excludeResetCreditDetails: true });
-  if (!threads.size) quiet();
-  buckets.clear();
+  quiet(l);
+  l.buckets.clear();
   const more = Object.values(rateLimitsByLimitId || {}).filter((b) => b && (b.limitId || MAIN) !== (rateLimits.limitId || MAIN));
-  return [...more, rateLimits].flatMap(hear);
+  return [...more, rateLimits].flatMap((b) => hear(l, b));
 }
 
-left.reader(ID, async () => ((await clis.ready(ID)) ? look() : null));
+left.reader(ID, async ({ id }) => ((await clis.ready(id)) ? look(id) : null));
 
 // app server
 class Link {
-  constructor() {
+  constructor(id) {
+    this.id = id;
+    this.buckets = new Map();
+    this.resets = 0;
     this.n = 0;
     this.open = new Map();
-    this.child = clis.run(ID, ["app-server"]);
-    this.child.on("error", (err) => this.drop(clis.trouble(ID, err.code === "ENOENT" ? "missing" : "failed", err.message)));
-    this.child.on("close", () => this.drop(clis.trouble(ID, /unrecognized subcommand|unexpected argument/.test(this.child.tail) ? "old" : "closed", this.child.tail.trim().split("\n").at(-1).slice(0, 300))));
+    this.child = clis.run(id, ["app-server"]);
+    this.child.on("error", (err) => this.drop(clis.trouble(id, err.code === "ENOENT" ? "missing" : "failed", err.message)));
+    this.child.on("close", () => this.drop(clis.trouble(id, /unrecognized subcommand|unexpected argument/.test(this.child.tail) ? "old" : "closed", this.child.tail.trim().split("\n").at(-1).slice(0, 300))));
     clis.lines(this.child.stdout, (m) => this.got(m));
     this.ready = this.hello();
   }
@@ -66,7 +67,7 @@ class Link {
   }
 
   drop(err) {
-    if (link === this) link = null;
+    if (links.get(this.id) === this) links.delete(this.id);
     this.gone = err;
     for (const { fail } of this.open.values()) fail(err);
     this.open.clear();
@@ -91,7 +92,7 @@ class Link {
     if (m.method) return this.told(m.method, m.params || {});
     const w = this.open.get(m.id);
     this.open.delete(m.id);
-    if (m.error) w?.fail(clis.trouble(ID, "failed", `Codex stopped. ${m.error.message}`));
+    if (m.error) w?.fail(clis.trouble(this.id, "failed", `Codex stopped. ${m.error.message}`));
     else w?.done(m.result);
   }
 
@@ -103,35 +104,35 @@ class Link {
   }
 
   told(method, p) {
-    if (method === "account/rateLimits/updated" && p.rateLimits) left.patch(ID, hear(p.rateLimits));
+    if (method === "account/rateLimits/updated" && p.rateLimits) left.patch(this.id, hear(this, p.rateLimits));
     threads.get(p.threadId)?.got(method, p);
   }
 }
 
-async function connect() {
-  link ||= new Link();
-  const l = link;
+async function connect(id) {
+  if (!links.has(id)) links.set(id, new Link(id));
+  const l = links.get(id);
   await l.ready;
   return l;
 }
 
-function mistake(e = {}) {
+function mistake({ id, resets }, e = {}) {
   const kind = typeof e.codexErrorInfo === "string" ? e.codexErrorInfo : Object.keys(e.codexErrorInfo || {})[0];
   if (kind === "unauthorized") {
-    clis.mark(ID, { status: "signedout" });
-    return clis.trouble(ID, "signedout");
+    clis.mark(id, { status: "signedout" });
+    return clis.trouble(id, "signedout");
   }
-  if (kind === "usageLimitExceeded" && resets > Date.now()) return Object.assign(clis.trouble(ID, "limit"), { until: resets });
-  if (kind === "usageLimitExceeded") return clis.trouble(ID, "limit", e.message);
-  return clis.trouble(ID, "failed", `Codex stopped. ${e.message || ""}`.trim());
+  if (kind === "usageLimitExceeded" && resets > Date.now()) return Object.assign(clis.trouble(id, "limit"), { until: resets });
+  if (kind === "usageLimitExceeded") return clis.trouble(id, "limit", e.message);
+  return clis.trouble(id, "failed", `Codex stopped. ${e.message || ""}`.trim());
 }
 
 // session
 class Codex extends Session {
   maker = "openai";
 
-  constructor(args) {
-    super(ID, args);
+  constructor(id, args) {
+    super(id, args);
     this.think = args.think;
     this.names = args.tools.map((t) => t.name).join();
     this.total = null;
@@ -144,7 +145,7 @@ class Codex extends Session {
   }
 
   async start() {
-    this.link = await connect();
+    this.link = await connect(this.id);
     const { thread, model, isolatedDynamicTools } = await begin(this.link, {
       model: this.model,
       system: this.system,
@@ -152,7 +153,7 @@ class Codex extends Session {
     });
     this.thread = thread.id;
     this.used = model;
-    if (!isolatedDynamicTools) throw clis.trouble(ID, "old");
+    if (!isolatedDynamicTools) throw clis.trouble(this.id, "old");
     threads.set(this.thread, this);
   }
 
@@ -160,7 +161,7 @@ class Codex extends Session {
     if (method === "turn/started") this.turn = p.turn.id;
     else if (method === "item/started") {
       if (!fine.includes(p.item.type)) {
-        this.fail(clis.trouble(ID, "tools", p.item.type));
+        this.fail(clis.trouble(this.id, "tools", p.item.type));
         this.interrupt().catch(() => {});
       } else this.stop();
     } else if (method === "item/reasoning/summaryPartAdded") this.stop();
@@ -172,8 +173,8 @@ class Codex extends Session {
 
   async over({ status, error }) {
     if (status !== "failed") return this.finish();
-    if (error?.codexErrorInfo === "usageLimitExceeded" && resets <= Date.now()) await Promise.race([look().catch(() => {}), new Promise((done) => setTimeout(done, 5000).unref())]);
-    this.finish(mistake(error));
+    if (error?.codexErrorInfo === "usageLimitExceeded" && this.link.resets <= Date.now()) await Promise.race([look(this.id).catch(() => {}), new Promise((done) => setTimeout(done, 5000).unref())]);
+    this.finish(mistake(this.link, error));
   }
 
   tally(t) {
@@ -203,7 +204,7 @@ class Codex extends Session {
   end() {
     threads.delete(this.thread);
     if (!this.link?.gone) this.link?.call("thread/unsubscribe", { threadId: this.thread }).catch(() => {});
-    if (!threads.size) quiet();
+    if (this.link) quiet(this.link);
   }
 }
 
@@ -223,32 +224,30 @@ function begin(l, { model, system, tools }) {
   });
 }
 
-function quiet() {
-  const l = link;
-  setTimeout(() => {
-    if (l !== link || threads.size || l?.open.size) return;
-    link = null;
-    l?.child.stdin.end();
-  }, 60000).unref();
+function quiet(l) {
+  const busy = () => l.open.size || [...threads.values()].some((s) => s.link === l);
+  setTimeout(() => links.get(l.id) === l && !busy() && shut(l.id), 60000).unref();
 }
 
-export function shut() {
-  link?.child.stdin.end();
-  link = null;
+export function shut(id) {
+  for (const l of id ? [links.get(id)].filter(Boolean) : [...links.values()]) {
+    links.delete(l.id);
+    l.child.stdin.end();
+  }
 }
 
-async function open(args) {
-  const s = new Codex(args);
+async function open(id, args) {
+  const s = new Codex(id, args);
   await s.start();
   return s;
 }
 
 // one answer
-async function ask({ model, system, text, schema, think = "low" }) {
-  const s = new Codex({ agent: { id: "", folder: clis.place() }, model, system, tools: [], think });
-  s.link = await connect();
+async function ask(id, { model, system, text, schema, think = "low" }) {
+  const s = new Codex(id, { agent: { id: "", folder: clis.place() }, model, system, tools: [], think });
+  s.link = await connect(id);
   const got = await begin(s.link, { model, system, tools: [] });
-  if (!got.isolatedDynamicTools) throw clis.trouble(ID, "old");
+  if (!got.isolatedDynamicTools) throw clis.trouble(id, "old");
   s.thread = got.thread.id;
   threads.set(s.thread, s);
   try {
@@ -256,31 +255,31 @@ async function ask({ model, system, text, schema, think = "low" }) {
     const { turn } = await s.link.call("turn/start", { threadId: s.thread, input: s.input(text, []), effort: think, ...(schema && { outputSchema: schema }) });
     s.turn = turn.id;
     const out = await s.next();
-    return { text: out.text, usage: { ...out.usage, [clis.plan(ID) ? "like" : "as"]: { provider: "openai", model: got.model || model } } };
+    return { text: out.text, usage: { ...out.usage, [clis.plan(id) ? "like" : "as"]: { provider: "openai", model: got.model || model } } };
   } finally {
     s.end();
   }
 }
 
-async function models() {
-  const l = await connect();
+async function models(id) {
+  const l = await connect(id);
   const { data } = await l.call("model/list", {});
-  if (!threads.size) quiet();
+  quiet(l);
   return ["default", ...data.filter((m) => !m.hidden).map((m) => m.model)];
 }
 
 const NEEDS = [0, 179];
 
-clis.checker(ID, async () => {
-  const l = await connect();
+clis.checker(ID, async (id) => {
+  const l = await connect(id);
   const { userAgent } = await l.ready;
   const version = /\/(\d+\.\d+\.\d+)/.exec(userAgent)?.[1] || "";
   const [a, b] = version.split(".").map(Number);
-  if (a === NEEDS[0] && b < NEEDS[1]) throw clis.trouble(ID, "old");
+  if (a === NEEDS[0] && b < NEEDS[1]) throw clis.trouble(id, "old");
   const { account, requiresOpenaiAuth } = await l.call("account/read", {});
-  if (!threads.size) quiet();
-  if (!account && requiresOpenaiAuth) throw clis.trouble(ID, "signedout");
+  quiet(l);
+  if (!account && requiresOpenaiAuth) throw clis.trouble(id, "signedout");
   return { version, plan: account?.type === "chatgpt" };
 });
 
-export const codex = () => app(ID, { open, ask, models });
+export const codex = (id = ID) => app(id, ID, { open, ask, models });

@@ -30,14 +30,17 @@ export function kilo(n) {
   return n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n);
 }
 
-export const planned = (p, spent) => p === "chatgpt" || (!!app.clis[p] && app.clis[p].plan !== false && !spent?.cost);
+export function planned(x, spent) {
+  const c = app.clis[x.keyId] || app.clis[x.id] || app.clis[x.provider];
+  return x.provider === "chatgpt" || (!!c && c.plan !== false && !spent?.cost);
+}
 export const isFree = (x) => ["ollama", "lmstudio"].includes(x.provider) || !!x.free;
 
 export function spentLine(a) {
   const s = a.spent;
   if (!s || !(s.input + s.output)) return "Nothing spent yet";
   const free = isFree(a);
-  return `${planned(a.provider, s) ? `In your plan${a.cap ? ` · ${worth(s)} of ${money(a.cap)}` : ""}` : free ? "Free" : spentText(s) + (a.cap ? ` of ${money(a.cap)}` : "")} · ${kilo(s.input + s.output)} tokens`;
+  return `${planned(a, s) ? `In your plan${a.cap ? ` · ${worth(s)} of ${money(a.cap)}` : ""}` : free ? "Free" : spentText(s) + (a.cap ? ` of ${money(a.cap)}` : "")} · ${kilo(s.input + s.output)} tokens`;
 }
 
 // time
