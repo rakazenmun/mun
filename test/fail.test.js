@@ -228,6 +228,28 @@ test("a full disk stops the agent with a plain error and nothing crashes", async
   }
 });
 
+test("a disk that fails only once the answer is there doesn't make the job look failed", async () => {
+  const a = await agent(cases.anthropic);
+  const write = fs.writeFileSync;
+  mock.queue.by[a.name] = [cases.anthropic.send("All of it is here.")];
+  let failed = 0;
+  fs.writeFileSync = (file, data, ...rest) => {
+    if (String(file).startsWith(path.join(home, "agents", a.id, "history.json")) && String(data).includes("All of it is here.") && failed++ < 1) throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
+    return write(file, data, ...rest);
+  };
+  try {
+    await api("POST", "/api/chat", { to: a.name, text: "is it?" });
+    const s = await until(async () => {
+      const v = await view(a);
+      return failed && v.agent.status !== "working" ? v : null;
+    });
+    assert.equal(s.agent.status, "idle");
+    assert.ok(!s.events.some((e) => e.type === "error"));
+  } finally {
+    fs.writeFileSync = write;
+  }
+});
+
 test("a disk that fills up in the middle of a job stops the agent, and mun stays open", async () => {
   const a = await agent(cases.anthropic);
   const write = fs.writeFileSync;

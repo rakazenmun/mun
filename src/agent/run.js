@@ -578,7 +578,7 @@ async function wake(r) {
       }
       if (i === MAX_STEPS) addEvent(r, { type: "note", text: `Paused after ${MAX_STEPS} steps. Post a message to keep it going.` });
       if (i === MAX_STEPS && r.asker === "user" && !r.tested && !r.data.race) warn(pid(r), `${r.data.name} stopped after ${MAX_STEPS} steps. Send it a message to keep it going.`, { about: r.data.id });
-      saveHistory(r);
+      safe(() => saveHistory(r));
     }
     if (capped) block(r, capped);
     else if (!moved) setStatus(r, "idle");
