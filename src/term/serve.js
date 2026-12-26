@@ -31,6 +31,7 @@ const uncap = (id, cap) => store.setProject(id, { cap, before: undefined });
 export function boot(own) {
   quiet = !!own;
   for (const p of store.listProjects()) if (p.before !== undefined) uncap(p.id, p.before);
+  for (const a of store.listAgents()) if (a.term && !a.term.end) store.updateAgent(a.id, { term: { ...a.term, end: Date.now() } });
 }
 
 const wash = (x, fn) => (typeof x === "string" ? fn(x) : Array.isArray(x) ? x.map((v) => wash(v, fn)) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, wash(v, fn)])) : x);

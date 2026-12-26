@@ -264,6 +264,28 @@ test("undo leaves what the agent did later in the app alone", async () => {
   child.kill("SIGTERM");
 });
 
+test("undo leaves later work alone after a job that was cut off", { skip: process.platform === "win32" }, async () => {
+  const env = fresh();
+  const cwd = folder(top, "cut", { "a.txt": "1", "b.txt": "1" });
+  const has = (f) => fs.readFileSync(path.join(cwd, f), "utf8");
+  queue(use("write_file", { path: "a.txt", content: "job" }), command("sleep 30"));
+  const job = mun(["run", "go", "--allow", "all"], { cwd, env: { ...env, ANTHROPIC_API_KEY: secret } });
+  await until(() => has("a.txt") === "job" && job.out.includes("sleep 30"));
+  job.child.kill("SIGKILL");
+  await job.done;
+  const { api, child } = await app(env);
+  const key = await api("POST", "/api/keys", { provider: "anthropic", label: "Mine", secret });
+  const [a] = (await api("GET", "/api/state")).agents;
+  await api("PATCH", `/api/agents/${a.id}`, { keyId: key.id, model: a.model });
+  queue(use("write_file", { path: "b.txt", content: "app" }), say("ok"));
+  await api("POST", "/api/chat", { to: "Ada", text: "more", project: a.project });
+  await until(async () => has("b.txt") === "app" && (await api("GET", "/api/state")).agents[0].status === "idle");
+  const back = await mun(["undo"], { cwd, env }).done;
+  assert.equal(back.out, "Put back 1 file.\n  a.txt\n", back.err);
+  assert.deepEqual([has("a.txt"), has("b.txt")], ["1", "app"]);
+  child.kill("SIGTERM");
+});
+
 test("closing the app in the middle ends the job with 1", async () => {
   const env = fresh();
   const { api, child } = await app(env);
