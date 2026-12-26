@@ -248,7 +248,7 @@ test("OpenRouter's key says what's left of its spending limit and of the free re
   await api("DELETE", `/api/keys/${id}`);
 });
 
-test("rate limits on API keys come from the headers and only show once half is gone", async () => {
+test("rate limits on API keys come from the headers and only show once half is gone", async (t) => {
   for (const [kind, model, headers] of [
     ["anthropic", "claude-sonnet-5-5", (rest) => ({ "anthropic-ratelimit-requests-limit": "50", "anthropic-ratelimit-requests-remaining": "49", "anthropic-ratelimit-requests-reset": iso(1000), "anthropic-ratelimit-input-tokens-limit": "30000", "anthropic-ratelimit-input-tokens-remaining": String(rest * 300), "anthropic-ratelimit-input-tokens-reset": iso(50000) })],
     ["openai", "gpt-6.2-sol", (rest) => ({ "x-ratelimit-limit-requests": "60", "x-ratelimit-remaining-requests": "59", "x-ratelimit-reset-requests": "1s", "x-ratelimit-limit-tokens": "150000", "x-ratelimit-remaining-tokens": String(rest * 1500), "x-ratelimit-reset-tokens": "50s" })],
@@ -278,6 +278,7 @@ test("rate limits on API keys come from the headers and only show once half is g
   said.headers = {};
   const head = (h) => ({ status: 429, message: "slow down", headers: new Headers(h) });
   const wait = (h, p) => Math.round((explain(head(h), { provider: p }, "m").until - Date.now()) / 1000);
+  t.mock.timers.enable({ apis: ["Date"], now: secs(0) * 1000 });
   assert.equal(wait({ "x-ratelimit-reset": String(Date.now() + 90000) }, "openrouter"), 90);
   assert.equal(wait({ "x-ratelimit-reset": String(secs(90000)) }, "openrouter"), 90);
   assert.equal(wait({ "x-ratelimit-reset": "12" }, "openrouter"), 60);
