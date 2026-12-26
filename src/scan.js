@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { agentDir, mine, move, newId, read, write, home } from "./store.js";
+import { agentDir, mine, move, newId, read, home } from "./store.js";
 import { gitty } from "./copies.js";
 import { inside } from "./into.js";
 
@@ -25,6 +25,7 @@ function shut(name, dir) {
 }
 
 const rest = () => new Promise((done) => setImmediate(done));
+const nap = (ms) => new Promise((done) => setTimeout(done, ms));
 
 function pacer() {
   let from = performance.now();
@@ -35,6 +36,40 @@ function pacer() {
   };
 }
 
+// full disk
+let full = 0;
+
+export async function tries(fn) {
+  for (const ms of [0, ...(Date.now() - full < 30000 ? [] : [100, 300, 900, 2000])]) {
+    if (ms) await nap(ms);
+    try {
+      fn();
+      return true;
+    } catch (err) {
+      if (!err.code) throw err;
+    }
+  }
+  full = Date.now();
+  return false;
+}
+
+export function solid(file, data) {
+  fs.writeFileSync(`${file}.tmp`, data, { mode: 0o600, flush: true });
+  move(`${file}.tmp`, file);
+}
+
+export async function flush(files) {
+  const todo = [...files];
+  const one = async () => {
+    while (todo.length) {
+      const f = await fs.promises.open(todo.pop(), "r+").catch(() => null);
+      await f?.sync().catch(() => {});
+      await f?.close();
+    }
+  };
+  await Promise.all(Array.from({ length: 16 }, one));
+}
+
 // index
 const known = new Map();
 const spot = (id) => path.join(agentDir(id), "undo");
@@ -43,20 +78,26 @@ function base(id) {
   if (known.has(id)) return known.get(id);
   fs.mkdirSync(spot(id), { recursive: true });
   const got = read(path.join(spot(id), "base.json"), null);
-  const b = { bin: "", files: new Map(), spots: new Map(), size: 0, left: [], dirty: false };
+  const b = { bin: "", files: new Map(), spots: new Map(), size: 0, left: [], more: [], dirty: false, wet: false, fresh: true };
   if (got?.bin && fs.existsSync(path.join(spot(id), got.bin))) {
-    Object.assign(b, { bin: got.bin, left: got.left, size: fs.statSync(path.join(spot(id), got.bin)).size });
+    Object.assign(b, { bin: got.bin, left: got.left, more: got.more || [], fresh: false, size: fs.statSync(path.join(spot(id), got.bin)).size });
     for (const [full, sha, at, sig] of got.files) b.files.set(full, { sha, at, sig });
     for (const [sha, from, size] of got.spots) b.spots.set(sha, [from, size]);
   }
+  for (const f of fs.readdirSync(spot(id))) if (/^base-.*\.bin$/.test(f) && f !== b.bin) fs.rmSync(path.join(spot(id), f), { force: true });
   known.set(id, b);
   return b;
 }
 
-function keep(id, b) {
+async function keep(id, b) {
   if (!b.dirty) return;
-  b.dirty = false;
-  write(path.join(spot(id), "base.json"), JSON.stringify({ bin: b.bin, left: b.left, files: [...b.files].map(([full, f]) => [full, f.sha, f.at, f.sig]), spots: [...b.spots].map(([sha, s]) => [sha, ...s]) }));
+  if (b.wet) await flush([path.join(spot(id), b.bin)]);
+  Object.assign(b, { wet: false, dirty: false });
+  try {
+    solid(path.join(spot(id), "base.json"), JSON.stringify({ bin: b.bin, left: b.left, more: b.more, files: [...b.files].map(([full, f]) => [full, f.sha, f.at, f.sig]), spots: [...b.spots].map(([sha, s]) => [sha, ...s]) }));
+  } catch {
+    b.dirty = true;
+  }
 }
 
 export function drop(id) {
@@ -67,14 +108,26 @@ export function drop(id) {
 export const leftOf = (id) => base(id).left;
 
 export function kept(id) {
-  const { files, left } = base(id);
-  return { files: new Map([...files].map(([full, f]) => [full, f.sha])), over: left.some((l) => l.why === "many") };
+  const { files, left, more, fresh } = base(id);
+  return { files: new Map([...more.map((full) => [full, "big"]), ...[...files].map(([full, f]) => [full, f.sha])]), over: left.some((l) => l.why === "many"), fresh };
 }
 
-function put(id, b, parts) {
-  if (!parts.length) return;
+async function put(id, b, parts) {
+  if (!parts.length) return true;
   b.bin ||= `base-${newId()}.bin`;
-  fs.appendFileSync(path.join(spot(id), b.bin), Buffer.concat(parts), { mode: 0o600 });
+  const file = path.join(spot(id), b.bin);
+  const from = fs.statSync(file, { throwIfNoEntry: false })?.size || 0;
+  b.wet = true;
+  return tries(() => {
+    if (fs.existsSync(file)) fs.truncateSync(file, from);
+    fs.appendFileSync(file, Buffer.concat(parts), { mode: 0o600 });
+  });
+}
+
+function lose(b, bad) {
+  for (const [sha, s] of b.spots) if (bad(sha, s)) b.spots.delete(sha);
+  for (const [full, f] of b.files) if (!b.spots.has(f.sha)) b.files.delete(full);
+  b.dirty = true;
 }
 
 function cut(id, bin, [from, size]) {
@@ -93,14 +146,17 @@ function cut(id, bin, [from, size]) {
   }
 }
 
-const hash = (data) => crypto.createHash("sha256").update(data).digest("hex");
+export const hash = (data) => crypto.createHash("sha256").update(data).digest("hex");
 
 export function copyTo(id, sha, file) {
   const b = base(id);
   const at = b.spots.get(sha);
   if (!at) return false;
   const data = cut(id, b.bin, at);
-  if (hash(data) !== sha) return false;
+  if (hash(data) !== sha) {
+    lose(b, (x) => x === sha);
+    return false;
+  }
   fs.writeFileSync(`${file}.tmp`, data, { mode: 0o600 });
   move(`${file}.tmp`, file);
   return true;
@@ -116,6 +172,7 @@ async function pack(id, b) {
   let parts = [];
   let held = 0;
   let at = 0;
+  let ok = true;
   b.bin = "";
   for (const [sha, s] of b.spots) {
     if (!live.has(sha)) continue;
@@ -124,16 +181,21 @@ async function pack(id, b) {
     at += s[1];
     held += s[1];
     if (held > PIECE) {
-      put(id, b, parts);
+      ok = await put(id, b, parts);
+      if (!ok) break;
       parts = [];
       held = 0;
     }
     await pace();
   }
-  put(id, b, parts);
+  if (!ok || !(await put(id, b, parts))) {
+    fs.rmSync(path.join(spot(id), b.bin), { force: true });
+    b.bin = was;
+    return;
+  }
   Object.assign(b, { spots, size: at, dirty: true });
-  keep(id, b);
-  fs.rmSync(path.join(spot(id), was), { force: true });
+  await keep(id, b);
+  if (!b.dirty) fs.rmSync(path.join(spot(id), was), { force: true });
 }
 
 // walk
@@ -246,6 +308,16 @@ export async function shoot(agent, roots) {
   }
   let parts = [];
   let held = 0;
+  let from = b.size;
+  const store = async () => {
+    if (!(await put(id, b, parts))) {
+      lose(b, (_, [at]) => at >= from);
+      b.size = fs.statSync(path.join(spot(id), b.bin), { throwIfNoEntry: false })?.size || 0;
+    }
+    from = b.size;
+    parts = [];
+    held = 0;
+  };
   for (const [dir, list] of dirs) {
     const take = (near) => {
       for (const f of list.splice(0, 64)) {
@@ -271,17 +343,14 @@ export async function shoot(agent, roots) {
       } catch {
         for (const f of list.splice(0)) at.set(f.full, null);
       }
-      if (held > PIECE) {
-        put(id, b, parts);
-        parts = [];
-        held = 0;
-      }
+      if (held > PIECE) await store();
       await pace();
     }
   }
-  put(id, b, parts);
+  await store();
   for (const full of b.files.keys()) if (at.get(full)?.length !== 64) b.files.delete(full), (b.dirty = true);
-  if (JSON.stringify(left) !== JSON.stringify(b.left)) Object.assign(b, { left, dirty: true });
+  const more = [...at].filter(([full, x]) => x && x !== "dir" && !b.files.has(full)).map(([full]) => full);
+  if (JSON.stringify([left, more]) !== JSON.stringify([b.left, b.more])) Object.assign(b, { left, more, dirty: true });
   const stats = new Map(spots.flatMap((w) => [...w.all].map(([full, x]) => [full, x.stat])));
   return { at, stats, spots, over: left.some((l) => l.why === "many") };
 }
@@ -289,7 +358,7 @@ export async function shoot(agent, roots) {
 export async function settle(id) {
   const b = base(id);
   await pack(id, b);
-  keep(id, b);
+  await keep(id, b);
 }
 
 export function sweep() {

@@ -38,7 +38,7 @@ function chain(id, at) {
     const o = out.get(f.path);
     const more = { after: f.after, time: f.time, now: f.now ?? o?.now, last: c.at };
     if (o) Object.assign(o, more, { mode: o.mode ?? f.mode, mixed: o.mixed || !alike(o.after, f.before) });
-    else out.set(f.path, { path: f.path, show: f.show, before: f.before, mode: f.mode, ...more, spans: [], writes: [] });
+    else out.set(f.path, { path: f.path, show: f.show, before: f.before, mode: f.mode, lost: f.lost, ...more, spans: [], writes: [] });
     const now = out.get(f.path);
     if (c.tool === "run_command") Object.assign(now, { by: c.label }), now.spans.push([c.from || c.at, c.at]);
     else now.writes.push(c.at);
@@ -55,6 +55,8 @@ function row(r, o, near) {
   const now = undo.look(o.path, id);
   const mode = o.mode && o.now && stat && !stat.isSymbolicLink() && bits(o.mode, stat.mode);
   if (now === o.before && !mode && now !== "big") return null;
+  if (o.lost) return { stuck: true, show: o.show, why: "mun couldn't save a copy of how it was." };
+  if (sha(o.before) && !undo.keeps(id, o.before)) return { stuck: true, show: o.show, why: "mun's copy of how it was is damaged." };
   if (o.before === "big") return { stuck: true, show: o.show, why: now === null ? "It's deleted, and it was too big for mun to keep a copy." : "It was too big for mun to keep a copy of how it was." };
   if (!undo.straight(o.path, undo.isLink(now))) return { stuck: true, show: o.show, why: "It's behind a link now." };
   const shut = o.after === "shut" && now === "big";
@@ -192,15 +194,17 @@ export async function go(id, q) {
     if (p.rows.some((x) => !x.dir && !x.on && !take.has(x.key) && !leave.has(x.key))) return { again: show(r, q, p, true) };
     const goes = p.rows.filter((x) => x.dir || (!leave.has(x.key) && (x.on || take.has(x.key))));
     const files = goes.filter((x) => !x.dir);
-    const kept = [...p.rows.filter((x) => !goes.includes(x)), ...p.stuck].map((x) => x.show);
+    let kept = [...p.rows.filter((x) => !goes.includes(x)), ...p.stuck].map((x) => x.show);
     const c = store.newId();
     const chat = await (q.undo ? back.bring(r, q.undo) : back.cut(r, Number(q.n)));
     await back.pack(r, c);
-    undo.goBack(id, c, p.at, p.label, goes.map((x) => x.file));
-    const text = `${q.undo ? "You undid going back." : "You went back to here."}${files.length ? ` ${many(files.length, "file")} went back too.` : ""}${kept.length ? ` ${many(kept.length, "file")} stayed as ${kept.length === 1 ? "it was" : "they were"}.` : ""}`;
+    const skipped = undo.goBack(id, c, p.at, p.label, goes.map((x) => x.file));
+    kept = [...kept, ...files.filter((x) => skipped.includes(x.show)).map((x) => x.show)];
+    const went = files.filter((x) => !skipped.includes(x.show)).length;
+    const text = `${q.undo ? "You undid going back." : "You went back to here."}${went ? ` ${many(went, "file")} went back too.` : ""}${kept.length ? ` ${many(kept.length, "file")} stayed as ${kept.length === 1 ? "it was" : "they were"}.` : ""}`;
     chat(c, text, kept);
     await git.undone(goes.map((x) => x.file), q.undo ? "undo going back" : "go back");
-    return { done: true, files: files.length, kept: kept.length, text: !q.undo && p.ev.from === "user" && p.ev.n === Number(q.n) ? p.ev.text : "", attached: (!q.undo && p.ev.n === Number(q.n) && p.ev.files) || [] };
+    return { done: true, files: went, kept: kept.length, text: !q.undo && p.ev.from === "user" && p.ev.n === Number(q.n) ? p.ev.text : "", attached: (!q.undo && p.ev.n === Number(q.n) && p.ev.files) || [] };
   } finally {
     busy.delete(id);
   }

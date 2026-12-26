@@ -1,14 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
-import crypto from "node:crypto";
-import { agentDir, newId, read, move, within } from "./store.js";
+import { agentDir, home, newId, read, move, within } from "./store.js";
 import { send } from "./bus.js";
 import { oops } from "./log.js";
+import { disk } from "./errors.js";
 import { diff } from "./diff.js";
 import { into, inside, Moved } from "./into.js";
 import { undone } from "./seen.js";
 import { roots, showOf } from "./roots.js";
-import { shoot, settle, copyTo, kept, BIG } from "./scan.js";
+import { shoot, settle, copyTo, kept, tries, flush, solid, hash, BIG } from "./scan.js";
 
 export { BIG };
 export const KEEP = 1000;
@@ -26,6 +26,7 @@ export function list(id) {
   const file = path.join(where(id), "changes.json");
   const stat = fs.statSync(file, { throwIfNoEntry: false });
   const old = lists.get(id);
+  if (old?.late) return old.all;
   if (stat && old && same(old.stat, stat)) return old.all;
   const all = read(file, []);
   if (stat) lists.set(id, { stat, all });
@@ -34,9 +35,47 @@ export function list(id) {
 
 function save(id, changes) {
   const file = path.join(where(id), "changes.json");
-  fs.writeFileSync(file + ".tmp", JSON.stringify(changes), { mode: 0o600 });
-  move(file + ".tmp", file);
-  lists.set(id, { stat: fs.statSync(file), all: changes });
+  try {
+    solid(file, JSON.stringify(changes));
+    lists.set(id, { stat: fs.statSync(file), all: changes });
+  } catch (err) {
+    if (!err.code) throw err;
+    lists.set(id, { all: changes, late: true });
+    timer ||= setInterval(again, 3000).unref();
+  }
+}
+
+let timer = null;
+
+function again() {
+  for (const [id, x] of [...lists]) if (x.late) fs.existsSync(path.join(home, "agents", id)) ? save(id, x.all) : lists.delete(id);
+  if ([...lists.values()].some((x) => x.late)) return;
+  clearInterval(timer);
+  timer = null;
+}
+
+process.on("exit", () => timer && again());
+
+// copies
+const blobOf = (id, sha) => path.join(where(id), "blobs", sha);
+const sound = new Set();
+
+function load(id, sha) {
+  try {
+    const data = fs.readFileSync(blobOf(id, sha));
+    if (hash(data) === sha) return data;
+    sound.delete(blobOf(id, sha));
+    fs.rmSync(blobOf(id, sha), { force: true });
+  } catch {}
+  return null;
+}
+
+function has(id, sha) {
+  const file = blobOf(id, sha);
+  if (sound.has(file) && fs.existsSync(file)) return true;
+  if (!load(id, sha)) return false;
+  sound.add(file);
+  return true;
 }
 
 const seen = new Map();
@@ -57,6 +96,8 @@ function grab(full, stat) {
 
 // a file mun can't read or that vanished mid look made every command fail
 export function look(full, id) {
+  let data;
+  let sha;
   try {
     const stat = fs.lstatSync(full, { throwIfNoEntry: false });
     if (!stat) return null;
@@ -65,26 +106,23 @@ export function look(full, id) {
     if (!stat.isFile() || stat.size > BIG) return "big";
     const old = seen.get(full);
     // a file changed in the same moment it was read can keep its time and size
-    if (old && same(old.stat, stat) && stat.mtimeMs < old.at - 2500 && (!id || fs.existsSync(path.join(where(id), "blobs", old.sha)))) return old.sha;
-    const data = grab(full, stat);
+    if (old && same(old.stat, stat) && stat.mtimeMs < old.at - 2500 && (!id || has(id, old.sha))) return old.sha;
+    data = grab(full, stat);
     if (!data) return "big";
-    const sha = crypto.createHash("sha256").update(data).digest("hex");
+    sha = hash(data);
     seen.delete(full);
     seen.set(full, { stat, sha, at: Date.now() });
     if (seen.size > 30000) seen.delete(seen.keys().next().value);
-    if (id) {
-      const blob = path.join(where(id), "blobs", sha);
-      if (!fs.existsSync(blob)) {
-        fs.writeFileSync(blob + ".tmp", data, { mode: 0o600 });
-        move(blob + ".tmp", blob);
-      }
-    }
-    return sha;
   } catch (err) {
     if (/^(ENOENT|ENOTDIR|ELOOP)$/.test(err.code)) return null;
     if (/^(EACCES|EPERM|EBUSY|EINVAL)$/.test(err.code) || err instanceof Moved) return "big";
     throw err;
   }
+  if (id && !has(id, sha)) {
+    solid(blobOf(id, sha), data);
+    sound.add(blobOf(id, sha));
+  }
+  return sha;
 }
 
 export function mark(full) {
@@ -100,6 +138,14 @@ function stamp(all, files) {
   }
 }
 
+function note(file, data) {
+  try {
+    solid(file, JSON.stringify(data));
+  } catch (err) {
+    if (!err.code) throw err;
+  }
+}
+
 const lost = (id) => path.join(where(id), "lost.json");
 export const lostAt = (id) => read(lost(id), { at: 0 }).at;
 
@@ -109,7 +155,7 @@ function add(id, change) {
   const all = [...list(id), one];
   stamp(all, change.files);
   const cut = [...all.splice(0, Math.max(0, all.length - KEEP)), ...clean(id, all)];
-  if (cut.length) fs.writeFileSync(lost(id), JSON.stringify({ at: cut.at(-1).at }), { mode: 0o600 });
+  if (cut.length) note(lost(id), { at: cut.at(-1).at });
   save(id, all);
   send({ op: "changes", agentId: id });
   return one.id;
@@ -125,6 +171,7 @@ function clean(id, all) {
   const drop = (b) => {
     if (uses.get(b) || !sizes.has(b)) return;
     fs.rmSync(path.join(dir, b), { force: true });
+    sound.delete(path.join(dir, b));
     left -= sizes.get(b);
     sizes.delete(b);
   };
@@ -155,11 +202,11 @@ export const track = (agent, tool, label, full, show) => trackAll(agent, tool, l
 
 export function trackAll(agent, tool, label, spots) {
   late(agent);
-  const was = spots.map(({ full, show }) => ({ full, show, before: look(full, agent.id), stat: fs.lstatSync(full, { throwIfNoEntry: false }) }));
-  fs.writeFileSync(half(agent.id), JSON.stringify({ tool, label, files: was.map(({ full, show, before, stat }) => ({ path: full, show, before, mode: stat?.mode })) }), { mode: 0o600 });
+  const was = spots.map(({ full, show }) => ({ full, show, before: first(agent.id, full, show), stat: fs.lstatSync(full, { throwIfNoEntry: false }) }));
+  note(half(agent.id), { tool, label, files: was.map(({ full, show, before, stat }) => ({ path: full, show, before, mode: stat?.mode })) });
   return () => {
     const files = was.map(({ full, show, before, stat }) => {
-      const after = look(full, agent.id);
+      const after = saved(agent.id, full);
       return { path: full, show, before, after, ...modeOf(stat, after) };
     });
     const id = add(agent.id, { tool, label, files: files.filter((f) => f.before !== f.after) });
@@ -168,11 +215,38 @@ export function trackAll(agent, tool, label, spots) {
   };
 }
 
+function first(id, full, show) {
+  try {
+    return look(full, id);
+  } catch (err) {
+    throw new Error(`mun couldn't save a copy of ${show} first, so it left that file alone. ${disk(err) || err.message}`);
+  }
+}
+
+// a full disk after the edit must not lose the row of it
+function saved(id, full) {
+  try {
+    return look(full, id);
+  } catch {
+    return look(full);
+  }
+}
+
 // commands
-const hold = (id, sha) => {
-  const file = path.join(where(id), "blobs", sha);
-  return fs.existsSync(file) || copyTo(id, sha, file);
-};
+async function hold(id, sha) {
+  let ok = false;
+  await tries(() => (ok = has(id, sha) || copyTo(id, sha, blobOf(id, sha))));
+  return ok;
+}
+
+async function copies(id, files) {
+  const had = new Set(fs.readdirSync(path.join(where(id), "blobs")));
+  for (const f of files) {
+    if (f.before?.length === 64 && !(await hold(id, f.before))) Object.assign(f, { before: "big", lost: true });
+    if (f.after?.length === 64 && !(await hold(id, f.after))) f.after = saved(id, f.path);
+  }
+  await flush(new Set(files.flatMap((f) => [f.before, f.after]).filter((sha) => sha?.length === 64 && !had.has(sha)).map((sha) => blobOf(id, sha))));
+}
 
 const dirOf = (p) => (path.dirname(p) === "." ? "" : path.dirname(p));
 
@@ -190,7 +264,7 @@ export async function watch(agent) {
   const from = Date.now();
   const old = await shoot(agent, all);
   await settle(id);
-  fs.writeFileSync(half(id), "{}", { mode: 0o600 });
+  note(half(id), {});
   return async (label) => {
     const now = await shoot(agent, all);
     const files = [];
@@ -201,21 +275,21 @@ export async function watch(agent) {
         const had = old.stats.get(f);
         const stat = now.stats.get(f) || peek(f);
         if (!had && !born(old.spots[i], rel)) continue;
-        let was = old.at.get(f) ?? null;
+        const was = old.at.get(f) ?? null;
         let is = now.at.get(f) ?? look(f, id);
         if (was === "big" && same(had, stat || {})) continue;
         if (is === "big" && stat?.isFile() && stat.size <= BIG) is = same(had || {}, stat) ? was : look(f, id);
-        if (was !== is) for (const sha of [was, is]) if (sha?.length === 64 && !hold(id, sha)) sha === was ? (was = "big") : (is = look(f, id));
         if (was === "big" && is === "big") grown.push({ path: f, show: showOf(r, rel), after: is });
         const mode = turned(had, stat) ? { mode: had.mode, now: stat.mode } : modeOf(had, is);
         const shut = is === "big" && was && was !== "big" && (!stat || (stat.isFile() && stat.size <= BIG));
         if (was !== is || turned(had, stat)) files.push({ path: f, show: showOf(r, rel), before: was, after: shut ? "shut" : is, ...mode });
       }
     });
+    await copies(id, files.filter((f) => f.before !== f.after));
     if (grown.length) {
-      const saved = list(id);
-      stamp(saved, grown);
-      save(id, saved);
+      const all = list(id);
+      stamp(all, grown);
+      save(id, all);
     }
     add(id, { tool: "run_command", label, from, files, over: old.over || now.over, ...(grown.length && { big: grown.map((f) => f.show) }) });
     await settle(id);
@@ -239,7 +313,7 @@ export async function catchUp(agent) {
   const from = fs.statSync(half(id)).mtimeMs;
   const one = read(half(id), {});
   if (one.files) {
-    const files = one.files.map(({ mode, ...f }) => ({ ...f, after: look(f.path, id), ...(mode && { mode }) }));
+    const files = one.files.map(({ mode, ...f }) => ({ ...f, after: saved(id, f.path), ...(mode && { mode }) }));
     add(id, { tool: one.tool, label: one.label, loose: true, files: files.filter((f) => f.before !== f.after) });
     return fs.rmSync(half(id), { force: true });
   }
@@ -249,14 +323,14 @@ export async function catchUp(agent) {
   for (const [i, r] of all.entries()) {
     const mine = [...old.files.keys()].filter((f) => within(r.folder, f));
     for (const f of new Set([...mine, ...(old.over ? [] : now.spots[i].all.keys())])) {
-      let was = old.files.get(f) ?? null;
-      const is = now.at.get(f) ?? look(f, id);
+      const was = old.files.get(f) ?? (old.fresh ? "big" : null);
+      const is = now.at.get(f) ?? saved(id, f);
       const stat = now.stats.get(f);
-      if (was === is || is === "dir" || (!was && (!stat || stat.ctimeMs < from - 1000))) continue;
-      for (const sha of [was, is]) if (sha?.length === 64 && !hold(id, sha) && sha === was) was = "big";
-      files.push({ path: f, show: showOf(r, path.relative(r.folder, f)), before: was, after: is });
+      if (was === is || is === "dir" || ((!was || was === "big") && stat?.ctimeMs < from - 1000)) continue;
+      files.push({ path: f, show: showOf(r, path.relative(r.folder, f)), before: was, after: is, ...(was === "big" && { lost: true }) });
     }
   }
+  await copies(id, files);
   add(id, { tool: "run_command", label: "a command mun closed on", loose: true, from, files });
   await settle(id);
   fs.rmSync(half(id), { force: true });
@@ -264,13 +338,11 @@ export async function catchUp(agent) {
 
 function blob(id, sha, full) {
   if (!sha || sha === "dir") return "";
-  const file = path.join(where(id), "blobs", sha);
-  if (fs.existsSync(file)) return fs.readFileSync(file);
-  if (look(full) === sha) return fs.readFileSync(full);
-  return null;
+  return load(id, sha) || (look(full) === sha ? fs.readFileSync(full) : null);
 }
 
 export const held = blob;
+export const keeps = has;
 
 export function lines(id, changeId, n) {
   const c = list(id).find((c) => c.id === changeId);
@@ -280,6 +352,7 @@ export function lines(id, changeId, n) {
   if (f.before === f.after || f.after === "shut") return { note: "Only its permissions changed." };
   if (f.before === "dir" || f.after === "dir") return { note: "This is a folder." };
   if (isLink(f.before) || isLink(f.after)) return { note: "This is a link." };
+  if (f.lost) return { note: "mun couldn't save a copy of how this file was." };
   if (f.before === "big" || f.after === "big") return { note: "This file is too big for mun to keep a copy." };
   const a = blob(id, f.before, f.path);
   const b = blob(id, f.after, f.path);
@@ -365,12 +438,39 @@ function unlock(files) {
   }
 }
 
+const part = (p) => `${p}.mun-new`;
+
+function place(f, make) {
+  into(spotOf(f), (p) => {
+    try {
+      fs.rmSync(part(p), { force: true });
+      make(part(p));
+      try {
+        move(part(p), p);
+      } catch (err) {
+        if (process.platform !== "win32") throw err;
+        fs.chmodSync(p, 0o666);
+        move(part(p), p);
+      }
+    } catch (err) {
+      fs.rmSync(part(p), { force: true });
+      throw err;
+    }
+  });
+}
+
+const write = (data, mode) => (p) => {
+  fs.writeFileSync(p, data, { flag: "wx", mode });
+  fs.chmodSync(p, mode);
+};
+
 function undoOne(id, c) {
   unlock(c.files);
   const rest = c.files.filter((f) => f.before !== f.after && f.after !== "shut");
-  const skipped = rest.filter((f) => f.before === "big").map((f) => f.show);
+  const none = new Set(rest.filter((f) => f.before === "big" || (f.before?.length === 64 && !load(id, f.before))));
+  const skipped = [...none].map((f) => f.show);
   const stuck = new Set();
-  const order = rest.filter((f) => f.before !== "big").sort(short);
+  const order = rest.filter((f) => !none.has(f)).sort(short);
   const gone = order.filter((f) => f.after && (!f.before || (f.after === "dir") !== (f.before === "dir")));
   for (const f of gone.reverse()) {
     if (f.after !== "dir") cut(f, f.path);
@@ -385,22 +485,14 @@ function undoOne(id, c) {
   for (const f of order.filter((f) => f.before && f.before !== "dir" && !stuck.has(f))) {
     room(path.dirname(f.path), f.show);
     if (isLink(f.before)) {
-      into(spotOf(f), (p) => {
-        fs.rmSync(p, { force: true });
-        fs.symlinkSync(f.before.slice(5), p);
-      });
+      place(f, (p) => fs.symlinkSync(f.before.slice(5), p));
       continue;
     }
     if (!straight(f.path, isLink(f.after))) throw new Error(`${f.show} is behind a link now, so mun stopped.`);
     // the kept copy is private to you so putting it back as is made scripts stop running
-    const kept = path.join(where(id), "blobs", f.before);
-    into(spotOf(f), (p) => {
-      const mode = f.mode ?? fs.lstatSync(p, { throwIfNoEntry: false })?.mode ?? 0o644;
-      fs.rmSync(p, { force: true });
-      fs.copyFileSync(kept, p, fs.constants.COPYFILE_EXCL);
-      fs.utimesSync(p, new Date(), new Date());
-      fs.chmodSync(p, mode);
-    });
+    const data = load(id, f.before);
+    if (!data) throw new Error(`mun's copy of ${f.show} is damaged, so mun stopped.`);
+    place(f, write(data, f.mode ?? peek(f.path)?.mode ?? 0o644));
   }
   for (const f of order.filter((f) => f.before === "dir" && f.mode).reverse()) into(spotOf(f), (p) => fs.chmodSync(p, f.mode));
   c.undone = Date.now();
@@ -408,8 +500,6 @@ function undoOne(id, c) {
 }
 
 // landing
-const part = (p) => `${p}.mun-new`;
-
 export function land(id, race, label, items) {
   const files = items.map((x) => {
     const before = look(x.path, id);
@@ -491,7 +581,7 @@ export function undoPart(id, changeId, n, i) {
   if (!f) throw new Error("That change is gone.");
   if (c.undone || partsOf(id, changeId, n).some((p) => p === null || p === i)) throw new Error("That's already undone.");
   if ([f.before, f.after].includes("dir")) throw new Error("Undo the whole change to put a folder back.");
-  if (f.before === "big") throw new Error(`mun has no copy of how ${f.show} was, because it was too big.`);
+  if (f.before === "big") throw new Error(`mun has no copy of how ${f.show} was${f.lost ? "" : ", because it was too big"}.`);
   const of = [changeId, n, i ?? null];
   const label = f.show;
   const done = (file) => {
@@ -501,7 +591,8 @@ export function undoPart(id, changeId, n, i) {
   };
   if (i === undefined) {
     const turn = flip({ ...f, stat: peek(f.path) });
-    undoOne(id, { files: [f] });
+    if (f.after?.length === 64) look(f.path, id);
+    if (undoOne(id, { files: [f] }).length) throw new Error(`mun's copy of ${f.show} is damaged, so mun left the file alone.`);
     undone(id, [f]);
     return done(turn);
   }
@@ -516,13 +607,8 @@ export function undoPart(id, changeId, n, i) {
   if (!Buffer.from(text).equals(now)) throw new Error(`${f.show} isn't a text file. Undo the whole file.`);
   const next = without(rows, i, b, text, f.show);
   const { mode } = peek(f.path);
-  into(spotOf(f), (p) => {
-    fs.rmSync(part(p), { force: true });
-    fs.writeFileSync(part(p), next, { flag: "wx", mode });
-    fs.chmodSync(part(p), mode);
-    move(part(p), p);
-  });
-  return done({ path: f.path, show: f.show, before, after: look(f.path, id), mode });
+  place(f, write(next, mode));
+  return done({ path: f.path, show: f.show, before, after: saved(id, f.path), mode });
 }
 
 // back

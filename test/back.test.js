@@ -194,6 +194,22 @@ test("what a left-running program changes between commands stays unless you tick
   }
 });
 
+test("a copy that's damaged is named before you press, and its file stays", async () => {
+  const a = await make("Damaged");
+  for (const f of ["a.txt", "b.txt"]) a.put(f, `old ${f}`);
+  await a.ask("start");
+  const n = await a.ask("work", run(js("for(const f of ['a.txt','b.txt'])fs.writeFileSync(f,'new')")));
+  const f = undo.list(a.id).at(-1).files.find((f) => f.show === "a.txt");
+  fs.writeFileSync(path.join(process.env.MUN_HOME, "agents", a.id, "undo", "blobs", f.before), "");
+  undo.held(a.id, f.before, f.path);
+  const p = await a.look({ n });
+  assert.deepEqual(p.stuck, [{ show: "a.txt", why: "mun's copy of how it was is damaged." }]);
+  assert.deepEqual(p.files.map((x) => x.show), ["b.txt"]);
+  const out = await a.go({ n });
+  assert.deepEqual([out.files, out.kept], [1, 1]);
+  assert.deepEqual([a.read("a.txt"), a.read("b.txt")], ["new", "old b.txt"]);
+});
+
 test("a file you change while the sheet is open isn't touched before you see it again", async () => {
   const a = await make("Late");
   await a.ask("start");
