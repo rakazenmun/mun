@@ -243,15 +243,16 @@ export function addUpload({ name, type, data }) {
   if (!bytes.length) throw new Error(`${file.name} is empty.`);
   if (file.image && bytes.length > 5e6) throw new Error(`${file.name} is ${(bytes.length / 1e6).toFixed(1)} MB. Images can be up to 5 MB.`);
   if (bytes.length > 20e6) throw new Error(`${file.name} is ${(bytes.length / 1e6).toFixed(1)} MB. Files can be up to 20 MB.`);
-  fs.writeFileSync(path.join(uploads, file.id), bytes, { mode: 0o600 });
-  fs.writeFileSync(path.join(uploads, file.id + ".json"), JSON.stringify(file), { mode: 0o600 });
+  write(path.join(uploads, file.id), bytes, 0o600, true);
+  write(path.join(uploads, file.id + ".json"), JSON.stringify(file), 0o600, true);
   return file;
 }
 
 export function getUpload(id) {
   if (!/^\w+$/.test(id)) return null;
+  const file = path.join(uploads, id);
   try {
-    return { ...JSON.parse(fs.readFileSync(path.join(uploads, id + ".json"), "utf8")), file: path.join(uploads, id) };
+    return fs.existsSync(file) ? { ...JSON.parse(fs.readFileSync(`${file}.json`, "utf8")), file } : null;
   } catch {
     return null;
   }

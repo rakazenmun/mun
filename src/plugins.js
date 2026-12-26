@@ -393,8 +393,12 @@ function seed() {
     const fresh = !given.includes(id) && !fs.existsSync(target);
     const old = conf[id]?.from === "built in" && fs.existsSync(target) && read(src).version !== read(target).version;
     if (fresh || old) {
+      // half a plugin with the new version on it was never put right
+      const next = path.join(dir, `.${id}`);
+      fs.rmSync(next, { recursive: true, force: true });
+      lay(src, next);
       fs.rmSync(target, { recursive: true, force: true });
-      lay(src, target);
+      store.move(next, target);
     }
     if (fresh) conf[id] = { on: true, from: "built in" };
     if (!given.includes(id)) given.push(id);

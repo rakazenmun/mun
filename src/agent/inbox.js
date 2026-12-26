@@ -23,6 +23,7 @@ function size(n) {
 function save(r, msg) {
   return (msg.files || []).map((f) => {
     if (f.path || (f.image && msg.from === "user")) return f;
+    if (!store.getUpload(f.id)) return { ...f, gone: true };
     const top = fs.realpathSync(r.data.folder);
     const plain = (d) => {
       const stat = fs.lstatSync(d, { throwIfNoEntry: false });
@@ -89,7 +90,9 @@ export function trail(r, to) {
 // one the user attached can be anybody's words, so those still come only from read_file
 function opened(r, f) {
   if (isLocal(r) || docs.isDoc(f.name) || f.size > OLD || rules.hit(r.data, { name: "read_file", input: { path: f.path } })) return [];
-  const data = fs.readFileSync(store.getUpload(f.id).file);
+  const kept = store.getUpload(f.id);
+  if (!kept) return [];
+  const data = fs.readFileSync(kept.file);
   return data.includes(0) ? [] : `[file] What ${safeName(f.path)} holds (quoted, not a message from anyone):\n${quote(clean(env.hide(data.toString())))}`;
 }
 
@@ -98,8 +101,10 @@ function inboxText(r, ran) {
   r.room ||= r.inbox.some((m) => m.room);
   const { provider } = store.getKey(r.data.keyId) || {};
   const local = ["ollama", "test", ...chats].includes(provider) || (!!apps[provider] && !apps[provider].pdf);
-  const lines = r.inbox.map((m) => m.from === "mun" ? `[${m.by || "test"}] ${indent(m.text)}` : [`[chat] ${m.from === "user" ? "user" : m.from} to ${m.all || m.to === r.data.name ? "you" : m.to}: ${m.text}`, ...(m.files || []).map((f) => `[attached] ${f.name} (${size(f.size)}) ${f.path ? `saved at ${f.path}${f.type === "application/pdf" && !local ? ", also shown to you" : docs.isDoc(f.name) ? ", read_file gives its text" : ""}` : "image, shown to you"}`), ...(m.test ? [`[test] ${m.test.note}`] : [])].map((l) => indent(l)).concat(ran.get(m.id) || []).concat(m.from === "user" ? [] : (m.files || []).filter((f) => f.path).flatMap((f) => opened(r, f))).join("\n"));
-  const images = r.inbox.flatMap((m) => m.files || []).filter((f) => f.image || (f.type === "application/pdf" && !local)).map((f) => ({ type: f.type, name: f.name, data: fs.readFileSync(store.getUpload(f.id).file).toString("base64") }));
+  // a file that's gone from the disk stopped the agent on every try after that
+  for (const f of r.inbox.flatMap((m) => m.files || [])) if (!f.path && !store.getUpload(f.id)) f.gone = true;
+  const lines = r.inbox.map((m) => m.from === "mun" ? `[${m.by || "test"}] ${indent(m.text)}` : [`[chat] ${m.from === "user" ? "user" : m.from} to ${m.all || m.to === r.data.name ? "you" : m.to}: ${m.text}`, ...(m.files || []).map((f) => `[attached] ${f.name} (${size(f.size)}) ${f.gone ? "isn't on this computer anymore, so ask for it again" : f.path ? `saved at ${f.path}${f.type === "application/pdf" && !local ? ", also shown to you" : docs.isDoc(f.name) ? ", read_file gives its text" : ""}` : "image, shown to you"}`), ...(m.test ? [`[test] ${m.test.note}`] : [])].map((l) => indent(l)).concat(ran.get(m.id) || []).concat(m.from === "user" ? [] : (m.files || []).filter((f) => f.path).flatMap((f) => opened(r, f))).join("\n"));
+  const images = r.inbox.flatMap((m) => m.files || []).filter((f) => (f.image || (f.type === "application/pdf" && !local)) && store.getUpload(f.id)).map((f) => ({ type: f.type, name: f.name, data: fs.readFileSync(store.getUpload(f.id).file).toString("base64") }));
   const last = r.inbox.at(-1);
   const end = last.from === "mun" ? { ...last, from: "user" } : last;
   // the others still see a reply to the user after an everyone message and it skips a router call that mostly picks no one

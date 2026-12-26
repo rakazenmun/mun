@@ -3,7 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { home, listAgents, newId, put as keep, read, under, write } from "./store.js";
+import { home, listAgents, newId, put as keep, read, under, wasHurt, write } from "./store.js";
 import { send } from "./bus.js";
 import { ignores, junkIn, gitty } from "./copies.js";
 import { eachRepo } from "./roots.js";
@@ -390,7 +390,7 @@ export async function mend(tell) {
 // an agent you deleted right before a crash still had its last changes only in its folder
 async function strays() {
   const all = path.join(home, "worktrees");
-  if (!fs.existsSync(all)) return;
+  if (!fs.existsSync(all) || wasHurt(path.join(home, "agents.json"))) return;
   const used = new Set(listAgents().flatMap(eachRepo).filter((a) => a.git).map((a) => path.basename(a.folder)));
   for (const d of fs.readdirSync(all).filter((d) => !used.has(d))) {
     const folder = path.join(all, d);
