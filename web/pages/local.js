@@ -81,6 +81,7 @@ export function localPage() {
 
 export async function graniteBanner() {
   const g = granite();
+  if (app.local.installed && !["running", "outside"].includes(app.local.status)) return;
   if (!g || here("agents").length < 2 || app.settings.skipGranite || app.settings.router?.keyId || app.pulls[`local ${g.tag}`]) return;
   const { models } = await api("GET", "/api/keys/local/models");
   const box = document.getElementById("granite");

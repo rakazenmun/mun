@@ -102,7 +102,7 @@ export function explain(err, key, model) {
   if (clouds.includes(key.provider) && nowhere.test(codes(err)) && !/\bterminated\b/i.test(said(err))) return away();
   if (/UND_ERR_BODY_TIMEOUT/.test(codes(err))) return lost(`${who} took too long to answer, so mun stopped waiting.`, "Send the message again, or pick a smaller model.");
   if (/UND_ERR_HEADERS_TIMEOUT/.test(codes(err)) || err.name === "APIConnectionTimeoutError" || /^Request timed out/i.test(err.message)) return out(`${who} took too long to answer, so mun stopped waiting.`, "Send the message again, or pick a smaller model.");
-  if (err.code === "dropped") return out(`${who} stopped partway through ${model}'s reply.`, "It may have run out of memory. Send the message again, or pick a smaller model.");
+  if (err.code === "dropped") return out(`${who} stopped partway through ${model}'s reply.`, "It may have run out of memory. Close other programs and send the message again, or pick a smaller model.");
   if (!status && (/\bterminated\b|other side closed/i.test(said(err)) || /UND_ERR_SOCKET/.test(codes(err)))) return lost(`${who} stopped partway through ${model}'s reply.`, "The connection dropped. Send the message again.");
   if (!status && /without sending any chunks|stream ended early|Incomplete JSON|Unexpected token|is not valid JSON|Unexpected end of JSON/i.test(err.message)) return odd((/ended early|any chunks|Incomplete JSON|end of JSON/i.test(err.message) ? lost : out)(`${who} sent a reply mun couldn't read.`, "Send the message again. If it keeps happening, the provider may be having problems."));
   if (/fetch failed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|Connection error|Connection to \S+ failed/i.test(`${err.message} ${err.cause?.code || ""}`)) {
