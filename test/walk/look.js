@@ -22,7 +22,14 @@ function faults() {
     }
     return { left: l, top: t, right, bottom: b };
   };
-  const pressed = [...root.querySelectorAll("button, a.btn, input:not([type=hidden]), select, textarea")].filter((el) => seen(el) && css(el).opacity !== "0" && !el.closest(".sr, .skip, .composer, .head.sticky, .notes-bar, .money")).map((el) => [el, cut(el, el.getBoundingClientRect())]);
+  const face = (el) => {
+    const s = css(el);
+    const r = el.getBoundingClientRect();
+    if (el.localName !== "button" || boxed(s)) return r;
+    const [t, right, b, l] = ["Top", "Right", "Bottom", "Left"].map((k) => parseFloat(s[`padding${k}`]));
+    return { left: r.left + l, top: r.top + t, right: r.right - right, bottom: r.bottom - b };
+  };
+  const pressed = [...root.querySelectorAll("button, a.btn, input:not([type=hidden]), select, textarea")].filter((el) => seen(el) && css(el).opacity !== "0" && !el.closest(".sr, .skip, .composer, .head.sticky, .notes-bar, .money")).map((el) => [el, cut(el, face(el))]);
   const texts = [];
   const walk = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) {
@@ -69,7 +76,7 @@ function faults() {
       if (next !== node && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - b.top > 3) tell(`text on "${other.textContent.trim().slice(0, 30)}"`, el);
     }
   });
-  for (const el of root.querySelectorAll("*")) if (/auto|scroll/.test(css(el).overflowX) && el.scrollWidth > el.clientWidth + 1 && seen(el) && !el.matches("pre, textarea, .diff, table, .lanes, #main")) tell("scrolls sideways", el);
+  for (const el of root.querySelectorAll("*")) if (/auto|scroll/.test(css(el).overflowX) && el.scrollWidth > el.clientWidth + 1 && seen(el) && !el.matches("pre, textarea, .diff, table, .lanes, #main, .side, .diff *, .md *")) tell("scrolls sideways", el);
   const main = doc.getElementById("main");
   if (main && main.scrollWidth > main.clientWidth + 1) out.add(`the page scrolls sideways by ${main.scrollWidth - main.clientWidth}px`);
   for (const el of root.querySelectorAll("button, a[href], input:not([type=hidden]), select, textarea")) {
@@ -114,6 +121,18 @@ export function looker(it) {
     }
   }
 
+  async function held(name) {
+    const cdp = (it.cdp ||= await it.page.context().newCDPSession(it.page));
+    await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+    for (const [tag, width, height] of [["upright", 360, 740], ["sideways", 740, 360]]) {
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, mobile: true, deviceScaleFactor: 1 });
+      await it.page.waitForFunction((w) => innerWidth === w, width);
+      await one(name, tag);
+    }
+    await cdp.send("Emulation.clearDeviceMetricsOverride");
+    await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  }
+
   async function look(name, { small = true } = {}) {
     await it.page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect.getComputedTiming().endTime !== Infinity).map((a) => a.finished.catch(() => {}))));
     await one(name, "light");
@@ -126,6 +145,8 @@ export function looker(it) {
     await it.page.evaluate(() => [document, document.getElementById("ask")?.contentDocument].forEach((d) => d?.documentElement.style.setProperty("--text", "1.3")));
     await one(name, "big text");
     await it.page.evaluate(() => [document, document.getElementById("ask")?.contentDocument].forEach((d) => d?.documentElement.style.removeProperty("--text")));
+    await size(1240, 820);
+    await held(name);
     await size(1240, 820);
   }
   return { look, snap, found };

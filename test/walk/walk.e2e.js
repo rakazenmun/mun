@@ -57,6 +57,7 @@ async function until(check, ms = 20000) {
 }
 
 async function open() {
+  it.cdp = null;
   it.app = await launch({ env });
   await it.app.evaluate(({ shell }) => {
     globalThis.opened = [];
