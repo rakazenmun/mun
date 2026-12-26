@@ -54,9 +54,11 @@ async function windowFor({ port, id, scale }) {
   await wc.debugger.sendCommand("Page.enable");
   await wc.debugger.sendCommand("Page.addScriptToEvaluateOnNewDocument", { source: fixes });
   wc.debugger.on("message", (ev, method, params) => tell(method, params));
+  let end;
   return {
     send: async (method, params) => {
-      if (process.platform === "darwin" && method === "Input.dispatchTouchEvent" && !params.touchPoints.length) await still();
+      if (process.platform === "darwin" && method === "Input.dispatchTouchEvent" && !params.touchPoints.length) end = still();
+      if (method.startsWith("Input.")) await end;
       return wc.debugger.sendCommand(method, params);
     },
     on: (fn) => ears.push(fn),
