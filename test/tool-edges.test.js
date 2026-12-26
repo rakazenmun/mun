@@ -12,6 +12,7 @@ process.env.MUN_HOME = path.join(top, ".mun");
 process.env.EDGE_SECRET = "from-your-shell";
 process.env.MUN_WALLS = "off";
 const { asks, endLeft, pack, results, runTool, sweep, tree } = await import("../src/tools.js");
+process.env.MUN_WALLS = "off";
 const folder = path.join(top, "work");
 fs.mkdirSync(path.join(folder, "sub"), { recursive: true });
 fs.mkdirSync(path.join(top, "out"));
