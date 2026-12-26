@@ -1,0 +1,50 @@
+name: mac live page
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Older code to try, a full commit hash. Empty means this one
+        default: ""
+      times:
+        description: How many times on each of the 3 Macs
+        default: "7"
+      busy:
+        description: How many cores to keep busy meanwhile
+        default: "3"
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: git config --global user.name ci && git config --global user.email ci@localhost
+      - if: inputs.commit
+        run: |
+          git fetch --depth 1 origin "$COMMIT"
+          git rm -rqf desktop src web
+          git checkout "$COMMIT" -- desktop src web package.json test/e2e/live.e2e.js
+        env:
+          COMMIT: ${{ inputs.commit }}
+      - run: node test/repeat.mjs test/e2e/live.e2e.js
+        env:
+          TIMES: ${{ inputs.times }}
+          SIDE: 1
+          BUSY: ${{ inputs.busy }}
+      - if: always()
+        run: |
+          sleep 20
+          node test/crashes.mjs "$HOME/Library/Logs/DiagnosticReports"
