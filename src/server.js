@@ -1,4 +1,5 @@
 import http from "node:http";
+import net from "node:net";
 import os from "node:os";
 import fs from "node:fs";
 import path from "node:path";
@@ -70,6 +71,9 @@ import { viewer, within } from "./viewer.js";
 import { hints } from "./folders.js";
 import { mine } from "./page/gate.js";
 import { looksKey } from "../web/secret.js";
+
+// node gives an address 250 ms to connect, so a busy mun or a slow network lost a call that was on its way
+net.setDefaultAutoSelectFamilyAttemptTimeout(3000);
 
 const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "web");
 const root = fileURLToPath(new URL("..", import.meta.url));
