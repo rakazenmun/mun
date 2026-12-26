@@ -171,16 +171,17 @@ function wait(file, job, err) {
 
 function again() {
   let how = "";
+  // each stays in the list until it's saved, or a look in between finds nothing left to save
   for (const [file, job] of [...late]) {
-    late.delete(file);
     try {
       if (job.gone) saving(file, () => fs.rmSync(file, { force: true }));
       else if (job.text !== undefined) write(file, job.text, job.mode, job.sure);
       else append(file, job.more);
+      late.delete(file);
       if (job.keep) spare(file, job.text);
     } catch (err) {
       how = kindOf(err) || how;
-      if (kindOf(err)) late.set(file, job);
+      if (!kindOf(err)) late.delete(file);
     }
   }
   if (!late.size) {

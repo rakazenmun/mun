@@ -48,6 +48,23 @@ for (const [code, says] of [["ENOSPC", /disk is full/], ["EROFS", /can only be r
   });
 }
 
+test("while mun tries again, what isn't saved still counts as not saved", () => {
+  const file = at("again.json");
+  files.put(file, "[1]");
+  const seen = [];
+  fs.writeFileSync = () => {
+    seen.push(files.read(file, []));
+    throw Object.assign(new Error("ENOSPC: write"), { code: "ENOSPC" });
+  };
+  files.put(file, "[2]");
+  seen.length = 0;
+  assert.equal(files.settle(), false);
+  assert.deepEqual(seen, [[2]]);
+  fixed();
+  assert.equal(files.settle(), true);
+  assert.equal(fs.readFileSync(file, "utf8"), "[2]");
+});
+
 test("lines added on a full disk go in later, in order", async () => {
   const file = at("lines.jsonl");
   files.add(file, "one\n");
