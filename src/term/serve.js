@@ -353,7 +353,7 @@ export function undoLast(folder) {
   if (active(a.project)) throw new Error(`${a.name} is still working. Wait until it's done, or stop it first.`);
   const all = crew(a).flatMap((r) => undo.list(r.data.id).filter((c) => c.at >= a.term.at && !c.undone).slice(0, 1).map((c) => [r.data.id, c.id]));
   if (!all.length) throw new Error("There's nothing to undo from the last job here.");
-  const files = undo.since(a.id, a.term.at).map((f) => f.path);
+  const files = all.flatMap(([id]) => undo.since(id, a.term.at).map((f) => f.path));
   const skipped = all.flatMap(([id, change]) => undo.undo(id, change, true).skipped);
   return { files: files.filter((f) => !skipped.includes(f)), skipped };
 }

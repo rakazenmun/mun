@@ -266,6 +266,17 @@ test("a budget is gone after a job that was cut off too", { skip: process.platfo
   assert.ok(load(env, "projects.json").every((p) => !p.cap));
 });
 
+test("undo names what a helper changed too", async () => {
+  const env = fresh();
+  const cwd = folder(top, "helped");
+  mock.queue.by.Bo = [use("write_file", { path: "from-bo.txt", content: "1\n" }), say("Made it.")];
+  queue(use("make_agent", { name: "Bo", role: "Writes files", job: "Write from-bo.txt" }), say("Bo has it."), say("Done."), say("Done."));
+  const got = await mun(["run", "--allow", "all", "get help"], { cwd, env }).done;
+  assert.match(got.out, /1 file changed\n {2}\+ .*from-bo\.txt/);
+  const back = await mun(["undo"], { cwd, env }).done;
+  assert.match(back.out, /^Put back 1 file\.\n {2}.*from-bo\.txt\n$/);
+});
+
 test("a budget stops the job and is gone afterwards", async () => {
   const env = fresh();
   const cwd = folder(top, "budget");
