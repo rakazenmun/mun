@@ -404,6 +404,7 @@ function finish(g, why = "") {
   const line = [g.command && (passed || g.ok ? `${testOf(g)} passed on try ${g.try} of ${g.most}.` : `${testOf(g)} hasn't passed.`), why || clear].filter(Boolean).join(" ");
   const extra = edits(g);
   Object.assign(g, { state: passed ? "pass" : "stop", why, since: 0, end: Date.now() });
+  waiting().forEach(soon);
   if (!line) return save(g);
   g.n = agents.addEvent(r, { type: "goal", passed, text: line, files: g.files, packs: g.packs, ...(!passed && g.problems.length && { problems: g.problems }) }).n;
   agents.log(r, { kind: "note", text: `${line}${extra ? ` ${extra}` : ""}` });
@@ -442,6 +443,7 @@ function hear(g, r) {
   g.problems = g.problems.map((p, i) => ({ ...p, ...got.get(i + 1) }));
 }
 
+const waiting = () => Object.values(goals).filter((g) => g.state === "wait");
 const soon = (g) => setImmediate(() => goals[g.agentId] === g && ["work", "wait"].includes(g.state) && settle(g));
 
 bus.on("out", (p) => {
@@ -450,6 +452,7 @@ bus.on("out", (p) => {
     delete goals[p.agentId];
     save();
   }
+  if (p.op === "removed") waiting().forEach(soon);
   if (p.op === "stopped" || p.op === "removed" || p.op === "cleared") since.delete(p.agentId);
   if (p.op === "stopped" && isOn(goals[p.agentId])) {
     halt(goals[p.agentId]);
@@ -457,7 +460,7 @@ bus.on("out", (p) => {
   }
   if (p.op !== "agent" || p.agent.race) return;
   const { id, status } = p.agent;
-  for (const g of Object.values(goals)) if (g.state === "wait" && g.agentId !== id && status === "idle") soon(g);
+  if (["idle", "error", "budget"].includes(status)) waiting().filter((g) => g.agentId !== id).forEach(soon);
   const g = goals[id];
   const r = agents.get(id);
   if (!isOn(g) && r && checker(r) && !arguing(id)) {

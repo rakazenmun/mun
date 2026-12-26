@@ -12,6 +12,7 @@ const mock = await mockServer();
 process.env.MUN_HOME = home;
 process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
 process.env.MUN_ANTHROPIC_URL = mock.url;
+process.env.MUN_OPENAI_URL = mock.url + "/oa";
 process.env.MUN_TEST_LIMIT = "6000";
 process.env.MUN_TEST_EARLY = "0";
 const { start } = await import("../src/server.js");
@@ -45,7 +46,7 @@ const say = (text) => [{ tool: "send_message", input: { to: "user", text } }];
 const chat = async (name) => (await state()).chat.filter((m) => m.from === "mun" && m.text.includes(name)).map((m) => m.text);
 const events = async (id) => (await api("GET", `/api/agents/${id}`)).events;
 const tries = async (id) => (await events(id)).filter((e) => e.name === "test");
-const sent = (name) => mock.seen.filter((s) => s.body?.stream && JSON.stringify(s.body.system).includes(`You are ${name},`)).map((s) => s.body.messages);
+const sent = (name) => mock.seen.filter((s) => s.body?.system && s.body.stream && JSON.stringify(s.body.system).includes(`You are ${name},`)).map((s) => s.body.messages);
 const texts = (messages) => messages.flatMap((m) => (typeof m.content === "string" ? [m.content] : m.content.filter((b) => b.type === "text").map((b) => b.text)));
 
 const key = await api("POST", "/api/keys", { provider: "anthropic", label: "mine", secret: "sk-ant-test-goal-112233" });
@@ -300,6 +301,30 @@ test("a test in an agent's own git branch can use git", async () => {
   await when(a.id, "pass");
   assert.equal((await tries(a.id))[0].output, "write a.txt\nmun/mo");
   assert.equal(git("status", "--porcelain"), "");
+});
+
+test("it goes on when a helper it asked ends in an error, runs out of budget or is deleted", async (t) => {
+  const other = await api("POST", "/api/keys", { provider: "openai", label: "other", secret: "sk-test-goal-445566778899" });
+  mock.queue.fail.openai = { status: 400, message: "no" };
+  t.after(() => (mock.queue.fail.openai = null));
+  for (const [boss, helper, more, status] of [["Ann", "Err", { keyId: other.id, model: "gpt-test" }, "error"], ["Abe", "Poor", { cap: 0.000001 }, "budget"]]) {
+    const a = await agent(boss, {});
+    const b = await agent(helper, {}, more);
+    mock.queue.by[boss] = [[{ tool: "send_message", input: { to: helper, text: "Write sum.js" } }], say("It's on the way.")];
+    mock.queue.by[helper] = [write("sum.js", "1"), write("sum.js", "2"), say("ok")];
+    await api("POST", `/api/agents/${a.id}/goal`, { text: "Get sum.js written", command: "node -e 0" });
+    await when(a.id, "pass");
+    assert.equal((await api("GET", `/api/agents/${b.id}`)).agent.status, status);
+  }
+  const a = await agent("Amy", {});
+  const b = await agent("Gone", {});
+  mock.queue.by.Amy = [[{ tool: "send_message", input: { to: "Gone", text: "Write sum.js" } }], say("It's on the way.")];
+  mock.queue.by.Gone = [[{ tool: "run_command", input: { command: 'node -e "setTimeout(() => {}, 20000)"', reason: "x" } }]];
+  await api("POST", `/api/agents/${a.id}/goal`, { text: "Get sum.js written", command: "node -e 0" });
+  await when(a.id, "wait");
+  await until(async () => (await events(b.id)).some((e) => e.name === "run_command"));
+  await api("DELETE", `/api/agents/${b.id}`);
+  await when(a.id, "pass");
 });
 
 test("it waits for a helper it asked before it runs the test", async () => {

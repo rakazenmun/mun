@@ -221,6 +221,17 @@ test("Stop ends the check, and a new message does too", async () => {
   assert.match(words(reads().at(-1)), /> Write sum\.js\. It adds two numbers\.\n> \n> Make it 3/);
 });
 
+test("a check on a helper lets the agent that waits for it go on", async () => {
+  const boss = await agent("Ann", { check: undefined });
+  const helper = await agent("Ben");
+  mock.queue.by.Ann = [[{ tool: "send_message", input: { to: "Ben", text: "Write sum.js" } }], say("Ben does it.")];
+  mock.queue.by.Ben = [write("sum.js", "1"), say("ok")];
+  mock.queue.anthropic = [none];
+  await api("POST", `/api/agents/${boss.id}/goal`, { text: "Get sum.js written", command: "node -e 0" });
+  await when(helper.id, "pass");
+  await when(boss.id, "pass");
+});
+
 test("files a never rule covers aren't sent", async () => {
   const a = await agent("Hal");
   const n = reads().length;
