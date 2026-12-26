@@ -5,6 +5,7 @@ import { LINES, events, full } from "./disk.js";
 import { runners, persist, addEvent } from "./runners.js";
 import { blank } from "./spend.js";
 import { hold } from "./limits.js";
+import { mine } from "./trim.js";
 import { indent } from "../output.js";
 
 export const untold = () => ({ dirs: [], files: {}, skills: {} });
@@ -79,6 +80,8 @@ function recover(r) {
   const mark = path.join(r.dir, "working");
   if (!fs.existsSync(mark) && cut.every((e) => e.try || e.setup)) return;
   store.drop(mark);
+  // killed after the last answer was saved, so there was nothing to pick up and Retry did nothing
+  if (!cut.length && !r.inbox.length && r.history.length && mine(r.history.at(-1))) return;
   if (r.paused) return (r.again = true);
   Object.assign(r, { status: "error", last: "mun closed" });
   addEvent(r, { type: "error", text: `mun closed while ${r.data.name} was working. Press Retry to pick up where it stopped.` });
