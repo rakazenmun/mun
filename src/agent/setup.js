@@ -80,6 +80,8 @@ async function go(r, place, signal) {
     if (!inside) await wall.ready();
     const w = !inside && !loose && wall.up(r.data) ? wall.setup(at, folder, command) : null;
     const said = await (inside ? box.run(at, command, { signal, timeout: LONGEST }) : run(command, folder, signal, full || "user", id, LONGEST, id, w));
+    // git would run what a planted .git/commondir points to
+    git.swept(folder);
     const [how] = said.split("\n", 1);
     const text = clean(env.hide(said.slice(how.length + 1))).trim();
     if (before) put(r, folder, { made: (await git.made(folder)).filter(([p]) => !before.has(p)) });

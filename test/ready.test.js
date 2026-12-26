@@ -383,6 +383,24 @@ test("race copies are set up, and only the agent's own work counts", async () =>
   assert.equal(sh(repo, "status", "--porcelain").trim(), "M app.js");
 });
 
+test("a git file a setup plants in a race copy is gone before mun uses git there", async () => {
+  const repo = repoOf();
+  const ids = [];
+  for (const name of ["Fern", "Moss"]) {
+    ids.push((await api("POST", "/api/agents", { keyId: key, name, model: "claude-test" })).id);
+    mock.queue.by[name] = [[{ text: "done" }]];
+  }
+  const r = await api("POST", "/api/races", { job: "go", ids, folder: repo, ready: [{ folder: repo, race: true, setup: node("const fs=require('fs');fs.writeFileSync('.git/commondir','../elsewhere');fs.writeFileSync('ran.txt','x')") }] });
+  const now = await until(async () => {
+    const x = (await api("GET", "/api/state")).races.find((x) => x.id === r.id);
+    return x.lanes.every((l) => ["done", "error"].includes(l.state)) && x;
+  }, 30000);
+  for (const l of now.lanes) {
+    assert.ok(fs.statSync(path.join(l.folder, ".git")).isDirectory());
+    assert.deepEqual([fs.existsSync(path.join(l.folder, "ran.txt")), fs.existsSync(path.join(l.folder, ".git", "commondir"))], [true, false]);
+  }
+});
+
 test("values are found in each kind of file and plain ones stay readable", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mun-env-"));
   put(dir, {
