@@ -314,6 +314,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       if (b.alerts !== undefined) return store.setSettings({ alerts: b.alerts === true });
       if (b.sound !== undefined) return store.setSettings({ sound: ["tune", "name", "off"].includes(b.sound) ? b.sound : "tune" });
       if (b.editor !== undefined) return store.setSettings({ editor: String(b.editor || "") });
+      if (b.askReads !== undefined) return store.setSettings({ askReads: b.askReads === true });
       if (b.boxNet !== undefined) return store.setSettings({ boxNet: b.boxNet === true });
       if (b.wallNet !== undefined) return wall.change({ wallNet: b.wallNet === true });
       if (b.walls !== undefined) return wall.change({ walls: b.walls === true });

@@ -121,7 +121,7 @@ test("a plan and a tool call written as text show their asks", async () => {
 });
 
 test("an ask you never answered says stopped", async () => {
-  mock.queue.ollama.push([{ tool: "run_command", input: { command: "ls", reason: "look" } }]);
+  mock.queue.ollama.push([{ tool: "run_command", input: { command: "ls > x", reason: "look" } }]);
   await api("POST", "/api/chat", { to: "Ada", text: "go" });
   await until(async () => (await api("GET", "/api/state")).requests[0]);
   await api("POST", `/api/agents/${ada.id}/stop`);

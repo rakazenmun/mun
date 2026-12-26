@@ -82,7 +82,7 @@ export function wrap(bin, p, command) {
     ...p.folders.map((d) => `tree ${d}`),
   ];
   const shell = path.join(root, "System32", "cmd.exe");
-  lines.push(`run ${Buffer.from(`"${shell}" /d /s /c "${command}"`).toString("base64")}`);
+  lines.push(`run ${Buffer.from(command.exact || `"${shell}" /d /s /c "${command}"`).toString("base64")}`);
   const dir = path.join(home, "wall");
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `run-${crypto.randomBytes(6).toString("hex")}.txt`);

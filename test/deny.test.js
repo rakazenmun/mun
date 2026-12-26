@@ -84,7 +84,7 @@ test("an allow drops the reason", async () => {
 });
 
 test("a long reason is cut and a shared run escapes it", async () => {
-  const step = await deny({ tool: "run_command", input: { command: "ls", reason: "look" } }, { why: `<img src=x onerror=alert(1)> ${"y".repeat(900)}` });
+  const step = await deny({ tool: "run_command", input: { command: "ls > x", reason: "look" } }, { why: `<img src=x onerror=alert(1)> ${"y".repeat(900)}` });
   assert.equal(step.why.length, 500);
   const { html } = share.page(ada, [step]);
   assert.ok(html.includes("&lt;img src=x onerror=alert(1)&gt;"));
@@ -103,7 +103,7 @@ test("not yet can say what to change in a plan", async () => {
 });
 
 test("stopping an agent gives no reason", async () => {
-  mock.queue.ollama.push([{ tool: "run_command", input: { command: "ls", reason: "look" } }]);
+  mock.queue.ollama.push([{ tool: "run_command", input: { command: "ls > x", reason: "look" } }]);
   await api("POST", "/api/chat", { to: "Ada", text: "go" });
   await until(async () => (await state()).requests[0]);
   await api("POST", `/api/agents/${ada.id}/stop`);

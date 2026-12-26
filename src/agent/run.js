@@ -132,9 +132,12 @@ async function wake(r) {
     get shut() {
       return rules.shut(r.data);
     },
+    stops: (command) => !!rules.hit(r.data, { name: "run_command", input: { command } }),
     ask: async (req) => {
       if (req.kind === "path" && !req.git && r.data.off?.some((d) => store.under(d, req.target))) throw new Error("That folder is off limits for this job. Your own folder already has a copy of every file, so work there.");
       const entry = asks.entry(req);
+      const { reads, ...rest } = req;
+      req = rest;
       const rule = ctx.rule;
       ctx.rule = "";
       if (rule) req = { ...req, rule };
@@ -144,6 +147,10 @@ async function wake(r) {
       }
       if (!rule && broker.allowed(req.repo ? inRepo(r.data, req.repo) : r.data, req.kind, req.target, req.act)) {
         log(r, { ...entry, answer: "allowed always" });
+        return "allow";
+      }
+      if (!rule && reads) {
+        log(r, { ...entry, answer: "allowed, it only reads" });
         return "allow";
       }
       const tool = ctx.tool;

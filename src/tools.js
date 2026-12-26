@@ -21,6 +21,7 @@ import { roots, inRepo, showOf, join } from "./roots.js";
 import { viewPage } from "./page/tool.js";
 import { view, asksFor } from "./page/view.js";
 import { allowed } from "./broker.js";
+import * as reads from "./reads.js";
 
 const LIMIT = 60000;
 const big = "That page is over 32 MB, so mun didn't read it.";
@@ -661,11 +662,12 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w =
     else if (full) env = { ...process.env, TERM: "dumb" };
     const win = process.platform === "win32";
     if (win) env.NoDefaultCurrentDirectoryInExePath = "1";
+    if (command.env) env = { ...command.env };
     if (w) Object.assign(env, w.env);
     const open = (w?.open || []).map((f) => fs.openSync(f, "r"));
     const child = w
       ? spawn(w.file, w.args, { cwd, env, detached: !win, windowsHide: true, stdio: ["ignore", "pipe", "pipe", w.keeps ? "pipe" : "ignore", ...open] })
-      : spawn(command, { cwd, env, shell: true, detached: !win, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+      : spawn(command.file || command, command.args || [], { cwd: command.cwd || cwd, env, shell: !command.file, detached: !win, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
     for (const fd of open) fs.closeSync(fd);
     if (child.pid) note(child, {});
     const kill = () => killGroup(child.pid);
@@ -731,6 +733,9 @@ async function walled(agent, { command, reason }, ctx, sweep) {
     for (const fn of tidy) fn(said);
   }
 }
+
+// a server the agent left running could swap a file for a link after the check
+const peek = (at, quick, ctx) => run(quick, at.folder, ctx.signal, false, at.id, LONGEST, at.id, wall.up(at) ? wall.build(at, at.folder, quick.line, { net: false, list: paths.get(at.id) }) : null);
 
 // whether runTool asks the user itself
 export function asks(agent, name, input) {
@@ -965,27 +970,22 @@ export async function runTool(agent, name, input, ctx) {
       if (agent.full) await box.ready();
       else early = await Promise.race([box.ready().then(() => false, () => true), new Promise((r) => setTimeout(r, 4000, true))]);
     }
-    if (early) {
-      const res = await ctx.ask({ kind: "command", act: box.EARLY, target: input.command, repo, reason: input.reason, detail: "run this command on this computer while its box sets up" });
+    const command = input.command;
+    let quick = null;
+    if (!boxed || early) {
+      if (!agent.full) await wall.ready();
+      quick = !agent.full && !ctx.rule && (await reads.safe(at, command, { bins: paths.get(agent.id), shut: ctx.shut, stops: ctx.stops }));
+      const res = await ctx.ask({ kind: "command", ...(early && { act: box.EARLY }), target: command, repo, reason: input.reason, detail: early ? "run this command on this computer while its box sets up" : "run this command", ...(quick && { reads: true }) });
       if (res !== "allow") throw new Error("The user denied this command.");
-      early = box.info().status !== "ready";
+      if (early) early = box.info().status !== "ready";
     }
-    if (boxed && !early) {
-      const done = watch(agent);
-      const said = await box.run(at, input.command, { signal: ctx.signal });
-      const output = said + sweepAll();
-      done(repo ? `${repo}: ${input.command}` : input.command);
-      return { output: `[box]\n${output}`, label: repo ? `${repo}: ${input.command}` : input.command, note: output.split("\n")[0], files: true };
-    }
-    if (!agent.full) await wall.ready();
-    if (!early) {
-      const res = await ctx.ask({ kind: "command", target: input.command, repo, reason: input.reason, detail: "run this command" });
-      if (res !== "allow") throw new Error("The user denied this command.");
-    }
-    const done = watch(agent);
-    const output = agent.full ? await run(input.command, at.folder, ctx.signal, true, agent.id) : await walled(at, input, ctx, sweepAll);
-    done(repo ? `${repo}: ${input.command}` : input.command);
-    return { output: `[host${early ? ", the box is still setting up" : ""}]\n${output}`, label: repo ? `${repo}: ${input.command}` : input.command, note: output.split("\n")[0], files: true };
+    const inBox = boxed && !early && !quick;
+    const done = quick ? () => {} : watch(agent);
+    const label = repo ? `${repo}: ${command}` : command;
+    const output = inBox ? (await box.run(at, command, { signal: ctx.signal })) + sweepAll() : quick ? await peek(at, quick, ctx) : agent.full ? await run(command, at.folder, ctx.signal, true, agent.id) : await walled(at, input, ctx, sweepAll);
+    done(label);
+    const head = inBox ? "[box]" : `[host${early ? ", the box is still setting up" : ""}]`;
+    return { output: `${head}\n${output}`, label, note: output.split("\n")[0], files: !quick };
   }
 
   if (name === "open_url") {

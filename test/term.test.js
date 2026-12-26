@@ -208,7 +208,7 @@ test("another model reads the change and its answer is the exit code", async () 
 test("JSON is one object per line with the whole story", async () => {
   const env = fresh();
   const cwd = folder(top, "json");
-  queue([{ thinking: "Hm." }, { text: "Trying." }, ...command("ls")], say("Couldn't."));
+  queue([{ thinking: "Hm." }, { text: "Trying." }, ...command("ls > x")], say("Couldn't."));
   const got = await mun(["run", "list it", "--json"], { cwd, env }).done;
   const all = records(got);
   assert.deepEqual(all.map((x) => x.type), ["start", "thinking", "text", "tool", "ask", "answer", "tool", "message", "end"]);

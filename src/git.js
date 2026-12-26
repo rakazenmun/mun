@@ -124,7 +124,7 @@ export async function setup(agent, repo, from, name) {
 const hooks = path.join(home, "no-hooks");
 export const safe = () => (fs.mkdirSync(hooks, { recursive: true }), ["-c", "core.fsmonitor=false", "-c", `core.hooksPath=${hooks}`]);
 
-async function genuine(agent) {
+export async function genuine(agent) {
   const dot = path.join(agent.folder, ".git");
   const stat = fs.lstatSync(dot, { throwIfNoEntry: false });
   const to = stat?.isFile() && /^gitdir: (.+)$/m.exec(fs.readFileSync(dot, "utf8"))?.[1].trim();

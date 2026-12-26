@@ -271,7 +271,7 @@ test("it says why when it can't open one", async () => {
 
 test("it waits for the agent, and an expired or removed token asks again", async () => {
   const s = await setup();
-  mock.queue.by[s.bot] = [[{ tool: "run_command", input: { command: "ls", reason: "look" } }], [{ text: "ok" }]];
+  mock.queue.by[s.bot] = [[{ tool: "run_command", input: { command: "ls > x", reason: "look" } }], [{ text: "ok" }]];
   await api("POST", "/api/chat", { to: s.bot, text: "go" });
   const ask = await until(async () => (await api("GET", "/api/state")).requests[0]);
   assert.match((await s.look()).error, /still working/);

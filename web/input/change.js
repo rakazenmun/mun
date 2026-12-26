@@ -134,6 +134,10 @@ document.addEventListener("change", async (ev) => {
     Object.assign(app.settings, await api("PATCH", "/api/settings", { [ev.target.dataset.wall]: ev.target.checked }));
     return;
   }
+  if (ev.target.matches("[data-askreads]")) {
+    Object.assign(app.settings, await api("PATCH", "/api/settings", { askReads: ev.target.checked }));
+    return toast(app.settings.askReads ? "mun asks before every command" : "Commands that only read run without asking");
+  }
   if (ev.target.matches("[data-boxnet]")) {
     Object.assign(app.settings, await api("PATCH", "/api/settings", { boxNet: ev.target.checked }));
     return toast(app.settings.boxNet === false ? "Boxes are offline. Running boxes restart offline next time they're used." : "Boxes have internet. Running boxes restart online next time they're used.");
