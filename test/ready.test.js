@@ -299,6 +299,16 @@ test("every repo of an agent gets its own name, files and setup", async () => {
   assert.equal(sh(one, "diff", "--name-only", "main...ben/both"), "");
 });
 
+test("a setup runs with your proxy and home folder, and none of your other settings", async () => {
+  const old = { ...process.env };
+  Object.assign(process.env, { HTTPS_PROXY: "http://proxy.here:81", MY_TOKEN: "not-for-setup" });
+  const repo = repoOf();
+  const a = await make(repo, { ready: [{ folder: repo, files: [], setup: node("console.log(process.env.HTTPS_PROXY,require('os').homedir(),process.env.MY_TOKEN)") }] });
+  await settled(a.id);
+  assert.equal((await setups(a.id))[0].output, `http://proxy.here:81 ${os.homedir()} undefined`);
+  for (const k of ["HTTPS_PROXY", "MY_TOKEN"]) old[k] === undefined ? delete process.env[k] : (process.env[k] = old[k]);
+});
+
 test("race copies are set up, and only the agent's own work counts", async () => {
   const repo = repoOf({ "lock.txt": "1\n" });
   const before = state(repo);

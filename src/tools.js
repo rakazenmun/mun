@@ -637,12 +637,18 @@ process.on("exit", () => endLeft());
 
 export const paths = new Map();
 
+// npm ci behind a company proxy or with a private registry needs these, and the user picked the command
+const own = ["HOME", "USER", "TMPDIR", "SSH_AUTH_SOCK", "http_proxy", "https_proxy", "no_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "PIP_CERT", "GIT_SSL_CAINFO", "npm_config_registry", "NPM_CONFIG_USERCONFIG", "PNPM_HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "PATHEXT", "PROCESSOR_ARCHITECTURE"];
+const likeYours = () => Object.fromEntries(own.filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
+
 export function run(command, cwd, signal, full, id, most = LONGEST, by = id) {
   return new Promise((done) => {
-    let env = { ...(by && { ...caches(cacheOf(by), cwd), ...rust() }), PATH: paths.get(by) || process.env.PATH, HOME: cwd, LANG: process.env.LANG || "en_US.UTF-8", TERM: "dumb" };
+    const user = full === "user";
+    let env = { ...(by && !user && { ...caches(cacheOf(by), cwd), ...rust() }), PATH: paths.get(by) || process.env.PATH, HOME: cwd, LANG: process.env.LANG || "en_US.UTF-8", TERM: "dumb" };
     // windows powershell takes about 20s to start without psmodulepath
     if (process.platform === "win32") Object.assign(env, { SystemRoot: process.env.SystemRoot, COMSPEC: process.env.COMSPEC, PSModulePath: process.env.PSModulePath });
-    if (full) env = { ...process.env, TERM: "dumb" };
+    if (user) Object.assign(env, likeYours());
+    else if (full) env = { ...process.env, TERM: "dumb" };
     const win = process.platform === "win32";
     if (win) env.NoDefaultCurrentDirectoryInExePath = "1";
     const child = spawn(command, { cwd, env, shell: true, detached: !win, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
