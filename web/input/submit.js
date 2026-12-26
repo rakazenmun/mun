@@ -97,6 +97,11 @@ document.addEventListener("submit", async (ev) => {
       shut();
       render();
       toast(app.clis[id].status === "signedout" ? "Account added. Sign in to it next." : "Account added");
+    } else if (kind === "app") {
+      await api("POST", "/api/clis/add", { ...data, paid: form.elements.paid.checked });
+      await refresh();
+      shut();
+      render();
     } else if (kind === "team") {
       const need = await teamNeeds(data.keyId, data.model);
       const { agents } = await api("POST", "/api/teams", { team: app.team, keyId: data.keyId, model: data.model });

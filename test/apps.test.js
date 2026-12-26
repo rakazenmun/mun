@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { fakeApps } from "./apps/setup.js";
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-apps-"));
@@ -620,4 +621,91 @@ test("Claude Code and Codex can race, and both sessions close when it ends", asy
 test("the built-in apps can't be added or removed as keys", async () => {
   await assert.rejects(api("DELETE", "/api/keys/codex"), /built in/);
   await assert.rejects(api("POST", "/api/keys", { provider: "codex", secret: "0123456789abc" }));
+});
+
+// added by the person
+const js = fileURLToPath(new URL("./apps/plug.mjs", import.meta.url));
+
+function plugged(name, ...opts) {
+  const at = path.join(fake.dir, `${name}.steps`);
+  fs.writeFileSync(at, "[]");
+  fs.writeFileSync(`${at}.log`, "");
+  return {
+    add: () => api("POST", "/api/clis/add", { name, command: [`"${process.execPath}"`, `"${js}"`, `"${at}"`, ...opts].join(" ") }),
+    set: (...steps) => fs.writeFileSync(at, JSON.stringify(steps)),
+    log: (key) => fs.readFileSync(`${at}.log`, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((x) => key in x),
+  };
+}
+
+test("an added agent gets mun's tools, and its own are turned down", async () => {
+  const x = plugged("Plug");
+  const { id, clis } = await x.add();
+  assert.deepEqual([clis[id].status, clis[id].version, clis[id].other], ["ready", "9.8.7", true]);
+  assert.deepEqual((await api("GET", `/api/keys/${id}/models`)).models, ["default", "one", "two"]);
+  await assert.rejects(x.add(), /already an agent app called Plug/);
+  const a = await api("POST", "/api/agents", { keyId: id, name: "Pluto", model: "two" });
+  x.set([{ tool: "write_file", input: { path: "a.txt", content: "hi" } }, { own: "touch b.txt", kind: "execute" }, { own: "mun_read_file (x); touch b.txt", kind: "execute" }, { own: "mun_read_file (x); touch b.txt" }, { text: "Wrote it." }]);
+  await say("Pluto", "write a.txt");
+  await until(async () => (await mail("Pluto")).at(-1)?.[1] === "Wrote it.");
+  assert.equal(fs.readFileSync(path.join(a.folder, "a.txt"), "utf8"), "hi");
+  assert.deepEqual(x.log("own").map((l) => l.yes), [false, false, false]);
+  assert.deepEqual([x.log("mode"), x.log("model")], [[{ mode: "default" }, { mode: "default" }], [{ model: "two" }]]);
+  const [first] = x.log("heard");
+  assert.ok(first.tools.every((t) => t.startsWith("mun_")));
+  assert.match(first.heard, /You are Pluto[\s\S]*don't use your own[\s\S]*write a\.txt/);
+  const got = await idle(a.id);
+  assert.deepEqual([got.spend.total.input, got.spend.total.priced], [100, false]);
+  x.set([{ tool: "run_command", input: { command: "echo hi", reason: "Try it." } }, { text: "Ran it." }]);
+  await say("Pluto", "run it");
+  const r = await ask();
+  assert.deepEqual([r.kind, r.target], ["command", "echo hi"]);
+  await answer(r, "deny", "not now");
+  await until(async () => (await mail("Pluto")).at(-1)[1] === "Ran it.");
+  assert.match(x.log("result").at(-1).result, /not now/);
+  assert.ok(!x.log("heard").at(-1).heard.includes("You are Pluto"));
+});
+
+test("an added agent that does something without asking is stopped", async () => {
+  const { keys } = await api("GET", "/api/state");
+  const { id } = keys.find((k) => k.label === "Plug");
+  const at = path.join(fake.dir, "Plug.steps");
+  const a = (await api("GET", "/api/state")).agents.find((x) => x.name === "Pluto");
+  const n = (await idle(a.id)).events.length;
+  fs.writeFileSync(at, JSON.stringify([[{ own: "~/.ssh/id_rsa", kind: "read", quiet: true }, { hang: true }]]));
+  await say("Pluto", "look around");
+  const got = await idle(a.id, n + 1);
+  assert.equal(got.agent.status, "error");
+  assert.match(got.events.at(-1).text, /Plug has tools mun can't hold to your asks/);
+  await assert.rejects(api("DELETE", `/api/keys/${id}`), /Remove or move its agents first/);
+  await api("DELETE", `/api/agents/${a.id}`);
+  await api("DELETE", `/api/keys/${id}`);
+  const s = await api("GET", "/api/state");
+  assert.ok(!s.keys.some((k) => k.id === id) && !s.clis[id]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(process.env.MUN_HOME, "apps.json"), "utf8")), []);
+});
+
+test("an added agent that can't run says why", async () => {
+  const at = async (...x) => {
+    const { id, clis } = await plugged(...x).add();
+    await api("DELETE", `/api/keys/${id}`);
+    return clis[id];
+  };
+  assert.match((await at("Deaf", "--deaf")).error, /Deaf can't take tools from mun/);
+  assert.equal((await at("Out", "--out")).status, "signedout");
+  const { id, clis } = await api("POST", "/api/clis/add", { name: "Gone", command: "no-such-agent --acp" });
+  assert.equal(clis[id].status, "missing");
+  await api("DELETE", `/api/keys/${id}`);
+});
+
+test("a message sent while an added agent works reaches it", async () => {
+  const x = plugged("Busy");
+  const { id } = await x.add();
+  const a = await api("POST", "/api/agents", { keyId: id, name: "Buzz", model: "default" });
+  x.set([{ tool: "run_command", input: { command: "echo hi", reason: "Try it." } }, { text: "One." }], [{ text: "Two." }]);
+  await say("Buzz", "first");
+  const r = await ask();
+  await say("Buzz", "second");
+  await answer(r, "deny");
+  await until(async () => (await mail("Buzz")).length && (await open(a.id)).agent.status === "idle");
+  assert.ok([...x.log("result").map((l) => l.result), ...x.log("heard").map((l) => l.heard)].some((t) => t.includes("second")));
 });

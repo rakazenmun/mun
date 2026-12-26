@@ -103,7 +103,9 @@ export function appNote(keyId) {
   paintExtra();
   if (!key?.app) return;
   box.classList.toggle("danger", !ready && app.clis[keyId]?.status !== "unknown");
-  box.innerHTML = ready
+  box.innerHTML = ready && key.other
+    ? `${esc(key.label)} gets mun's tools, but mun can't switch off the ones it came with. mun says no when it asks to use those, and stops it if it sees one used without asking.`
+    : ready
     ? `Runs the ${esc(key.label)} you have, with ${source(app.clis[keyId])}. It gets mun's tools in place of its own, so its folder and your asks hold.`
     : `${esc(appLine(keyId))} <button type="button" class="link" data-act="check-apps">Check Again</button>${signIn(keyId)}`;
 }

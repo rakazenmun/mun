@@ -25,7 +25,7 @@ import { agentSheet, folderSheet, paintExtra } from "../sheets/agent.js";
 import { issueLook, issueSheet } from "../sheets/issue.js";
 import { paintReady, addFile, useSetup } from "../sheets/ready.js";
 import { teamSheet, importSheet, exportTeam } from "../sheets/team.js";
-import { accountFields, accountSheet, keyFields, keySheet } from "../sheets/key.js";
+import { accountFields, accountSheet, appSheet, keyFields, keySheet } from "../sheets/key.js";
 import { plugAddSheet, getPlugin, addedToast, plugSetSheet } from "../pages/plugins.js";
 import { mcpSheet, signIn, bridgeSheet, linkSheet } from "../pages/settings.js";
 import { boxLogText } from "../pages/boxlog.js";
@@ -287,6 +287,14 @@ document.addEventListener("click", async (ev) => {
       if (confirm("Delete this agent? Its folder stays on disk.")) await api("DELETE", `/api/agents/${id}`);
     } else if (act === "del-key") {
       if (confirm(app.clis[el.dataset.key] ? "Remove this account from mun? Its folder and sign-in stay on this computer." : "Remove this key from mun?")) {
+        await api("DELETE", `/api/keys/${el.dataset.key}`);
+        await refresh();
+        render();
+      }
+    } else if (act === "add-app") {
+      appSheet();
+    } else if (act === "del-app") {
+      if (confirm("Remove this agent app from mun? It stays on this computer.")) {
         await api("DELETE", `/api/keys/${el.dataset.key}`);
         await refresh();
         render();

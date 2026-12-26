@@ -26,7 +26,7 @@ export function appLine(id) {
   const name = names[key.provider];
   return {
     unknown: "Checking…",
-    ready: `Ready. Uses ${source(c)}.`,
+    ready: c.other ? "Ready. mun can't turn off its own tools." : `Ready. Uses ${source(c)}.`,
     missing: `${name} isn't on this computer. Install it, then press Check Again.`,
     signedout: c.run ? "Not signed in yet. Run this in a terminal, sign in with this account, then press Check Again." : `${name} isn't signed in. Run ${c.login} in a terminal, sign in there${c.type ? ` with ${c.type}` : ""}, then press Check Again.`,
     old: `This ${name} is too old for mun. Update it, then press Check Again.`,
@@ -41,13 +41,13 @@ export const signIn = (id) => {
 
 const appRow = (k) => {
   const c = app.clis[k.id] || {};
-  return `<div class="row"><div class="grow"><b>${esc(k.label)}</b> <span class="muted mono">${esc(c.version || "")}</span><div class="${c.status === "failed" ? "bad" : "muted"}">${esc(appLine(k.id))}</div>${signIn(k.id)}${k.dir && c.status !== "signedout" ? `<div class="muted mono">${esc(k.dir)}</div>` : ""}<div data-left="${k.id}"></div></div><span class="muted" data-usage="${k.id}">${k.usage.today ? usageLine(k) : ""}</span><button class="btn small" data-act="add-agent" data-key="${k.id}" ${aria(`Add Agent on ${k.label}`)}>Add Agent</button>${k.dir ? `<button class="btn small red" data-act="del-key" data-key="${k.id}" ${aria(`Remove ${k.label}`)}>Remove</button>` : ""}</div>`;
+  return `<div class="row"><div class="grow"><b>${esc(k.label)}</b> <span class="muted mono">${esc(c.version || "")}</span><div class="${c.status === "failed" ? "bad" : "muted"}">${esc(appLine(k.id))}</div>${signIn(k.id)}${k.dir && c.status !== "signedout" ? `<div class="muted mono">${esc(k.dir)}</div>` : ""}<div data-left="${k.id}"></div></div><span class="muted" data-usage="${k.id}">${k.usage.today ? usageLine(k) : ""}</span><button class="btn small" data-act="add-agent" data-key="${k.id}" ${aria(`Add Agent on ${k.label}`)}>Add Agent</button>${k.dir ? `<button class="btn small red" data-act="del-key" data-key="${k.id}" ${aria(`Remove ${k.label}`)}>Remove</button>` : ""}${k.other ? `<button class="btn small red" data-act="del-app" data-key="${k.id}" ${aria(`Remove ${k.label}`)}>Remove</button>` : ""}</div>`;
 };
 
 function appsGroup() {
-  return `<section class="group"><div class="group-head"><h2>Apps on This Computer</h2><div class="tools"><button class="btn small" data-act="check-apps">Check Again</button><button class="btn small" data-act="add-account">Add Account</button></div></div>
+  return `<section class="group"><div class="group-head"><h2>Apps on This Computer</h2><div class="tools"><button class="btn small" data-act="check-apps">Check Again</button><button class="btn small" data-act="add-account">Add Account</button><button class="btn small" data-act="add-app">Add App</button></div></div>
     <div class="list">${app.keys.filter((k) => k.app).map(appRow).join("")}
-    <div class="row muted">They run as agents with mun's tools in place of their own, so they stay in their folder and ask you like any other agent.</div></div></section>`;
+    <div class="row muted">They run as agents with mun's tools in place of their own, so they stay in their folder and ask you like any other agent.${app.keys.some((k) => k.other) ? " The ones you added yourself still have their own tools too." : ""}</div></div></section>`;
 }
 
 export function keysPage() {

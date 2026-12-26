@@ -10,6 +10,7 @@ import { plain } from "./hide.js";
 import { cleanWith, lines } from "./log.js";
 import { names } from "./errors.js";
 import { roots } from "./roots.js";
+import { apps } from "./clis.js";
 import { machine, most, recent } from "./machine.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -72,7 +73,7 @@ function boxes() {
 
 function services() {
   const used = new Set(store.listAgents().map((a) => store.getKey(a.keyId)?.provider).filter(Boolean));
-  const all = [...used].map((p) => names[p] || (p === "custom" ? "a custom server" : p === "test" ? "the test model" : "a plugin's model"));
+  const all = [...used].map((p) => names[p] || (p === "custom" ? "a custom server" : p === "test" ? "the test model" : apps[p] ? "an added agent" : "a plugin's model"));
   return [...new Set(all)].join(", ") || "none yet";
 }
 

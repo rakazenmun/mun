@@ -4,6 +4,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { fakeApps } from "../apps/setup.js";
 import { launch } from "./launch.js";
 
@@ -110,5 +111,34 @@ test("it thinks, works and asks in mun like any agent", async () => {
   await page.getByText("The page is ready.").first().waitFor();
   await snap("7-done");
   await page.locator("#spend", { hasText: "Plan" }).waitFor();
+  assert.deepEqual(errors, []);
+});
+
+test("another agent can be added by its command and removed again", async () => {
+  const steps = path.join(home, "extra.json");
+  fs.writeFileSync(steps, "[]");
+  const js = fileURLToPath(new URL("../apps/plug.mjs", import.meta.url));
+  await go("#/keys");
+  await page.locator('[data-act="add-app"]').click();
+  const form = page.locator('#sheet form[data-form="app"]');
+  await form.locator('input[name="name"]').fill("Extra");
+  await form.locator('input[name="command"]').fill(`"${process.execPath}" "${js}" "${steps}"`);
+  await page.waitForTimeout(400);
+  await snap("8-add-app");
+  await audit("add app");
+  await form.locator("button.blue").click();
+  const row = page.locator(".list .row", { hasText: "Extra" });
+  await row.getByText("Ready. mun can't turn off its own tools.").waitFor();
+  await page.waitForTimeout(400);
+  await snap("9-added");
+  await row.locator('[data-act="add-agent"]').click();
+  await page.locator("#app-note").getByText("Extra gets mun's tools, but mun can't switch off the ones it came with").waitFor();
+  await page.waitForTimeout(400);
+  await snap("10-extra-sheet");
+  await audit("extra sheet");
+  await page.locator('#sheet [data-act="close"]').click();
+  page.once("dialog", (d) => d.accept());
+  await row.locator('[data-act="del-app"]').click();
+  await row.waitFor({ state: "detached" });
   assert.deepEqual(errors, []);
 });

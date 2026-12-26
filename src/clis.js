@@ -26,6 +26,7 @@ function spots(from) {
 export function where(bin, from = process.env.PATH) {
   const set = process.env[`MUN_${bin.toUpperCase()}_BIN`];
   if (set !== undefined) return set;
+  if (path.isAbsolute(bin)) return bin;
   const ends = !win || /\.(exe|cmd|bat|com)$/i.test(bin) ? [""] : [".exe", ".cmd", ".bat", ".com"];
   for (const dir of spots(from)) for (const ext of ends) {
     const file = path.join(dir, bin + ext);
@@ -67,9 +68,9 @@ function side(id, extra) {
 }
 
 export function login(id) {
-  const { bin, home, enter } = kind(id);
   const dir = store.getKey(id)?.dir;
   if (!dir) return "";
+  const { bin, home, enter } = kind(id);
   return win ? `cmd /c "set ${home}=${dir}&& ${bin} ${enter}"` : `${home}='${dir.replaceAll("'", "'\\''")}' ${bin} ${enter}`;
 }
 
@@ -173,11 +174,11 @@ export function place() {
 
 // status
 export function trouble(id, status, extra = "") {
-  const { name: app, type } = kind(id);
+  const { name: app, type, login: run } = kind(id) || { name: "That app" };
   const name = store.getKey(id)?.label || app;
   const [line, fix] = {
     missing: [`${app} isn't on this computer.`, "Install it, then press Check Again on the API Keys page."],
-    signedout: [`${name} isn't signed in.`, `Run \`${login(id) || kind(id).login}\` in a terminal and sign in there${type ? ` with ${type}` : ""}. Then send the message again.`],
+    signedout: [`${name} isn't signed in.`, `Run \`${login(id) || run}\` in a terminal and sign in there${type ? ` with ${type}` : ""}. Then send the message again.`],
     old: [`This ${app} is too old for mun.`, "Update it, then send the message again."],
     tools: [`${name} has tools mun can't hold to your asks, so mun stopped it.`, extra],
     closed: [`${name} closed before it finished.`, extra],
@@ -193,11 +194,16 @@ export function checker(id, fn) {
 
 const ids = () => store.listKeys().filter((k) => k.app).map((k) => k.id);
 const of = (id) => (state[id] ||= { status: "unknown" });
-const facts = ({ login, type, plan }) => ({ login, type, many: !plan });
+const facts = ({ login, type, plan, other }) => ({ login, type, many: !plan, other });
 export const list = () => Object.fromEntries(ids().map((id) => [id, { ...facts(kind(id)), ...of(id) }]));
 export const plan = (id) => of(id).plan !== false;
 
 const tell = () => send({ op: "clis", clis: list() });
+
+export function drop(id) {
+  delete state[id];
+  checks.delete(id);
+}
 
 export function mark(id, patch) {
   Object.assign(of(id), patch);

@@ -38,8 +38,10 @@ import * as wall from "./wall/wall.js";
 import * as demo from "./demo.js";
 import * as clis from "./clis.js";
 import { names as appNames } from "./providers/apps/list.js";
+import { unplug } from "./providers/apps/plug.js";
 import { closeOn } from "./providers/apps/session.js";
 import { shut } from "./providers/apps/codex.js";
+import { words } from "./shown.js";
 import * as pr from "./pr.js";
 import * as hosts from "./hosts/list.js";
 import * as branch from "./branch.js";
@@ -274,6 +276,17 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       return { id };
     }],
     ["POST", /^\/api\/left$/, () => (left.look(), {})],
+    ["POST", /^\/api\/clis\/add$/, async (b) => {
+      const name = String(b.name || "").trim();
+      const line = String(b.command || "").trim();
+      if (!name) throw new Error("Give the agent a name.");
+      if (store.listKeys().some((k) => k.app && k.label.toLowerCase() === name.toLowerCase())) throw new Error(`There is already an agent app called ${name}.`);
+      if (!line) throw new Error("Give the command that starts it.");
+      const id = store.addApp({ name, parts: words(line), paid: !!b.paid });
+      provider(store.getKey(id));
+      await clis.checkOne(id);
+      return { id, clis: clis.list() };
+    }],
     ["POST", /^\/api\/demo$/, () => demo.start()],
     ["POST", /^\/api\/demo\/retry$/, () => ({ demo: demo.retry() })],
     ["POST", /^\/api\/local$/, () => {
@@ -369,8 +382,16 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       return { url };
     }],
     ["DELETE", /^\/api\/keys\/(\w+)$/, async (b, id) => {
-      if (id === "local" || id === "test" || clis.apps[id]) throw new Error("This one is built in.");
-      if (store.listAgents().some((a) => a.keyId === id)) throw new Error(`Remove or move this ${clis.list()[id] ? "account" : "key"}'s agents first.`);
+      const added = clis.apps[id]?.other;
+      if (id === "local" || id === "test" || (clis.apps[id] && !added)) throw new Error("This one is built in.");
+      if (store.listAgents().some((a) => a.keyId === id)) throw new Error(added ? "Remove or move its agents first." : `Remove or move this ${clis.list()[id] ? "account" : "key"}'s agents first.`);
+      if (added) {
+        closeOn(id);
+        store.removeApp(id);
+        clis.drop(id);
+        unplug(id);
+        return {};
+      }
       if (store.getKey(id)?.provider === "chatgpt") await chatgpt.signOut(id);
       closeOn(id);
       shut(id);

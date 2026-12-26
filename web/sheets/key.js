@@ -59,6 +59,19 @@ export function accountFields(kind) {
   $('form[data-form="account"]', sheet).elements.dir.placeholder = kind === "codex" ? "~/.codex-work" : "~/.claude-work";
 }
 
+export function appSheet() {
+  openSheet(`<h2>Add an Agent App</h2><p>Any agent that speaks ACP and is already set up on this computer, like Gemini CLI or Qwen Code. Its docs say which command starts it.</p>
+  <form data-form="app">
+    <label>Name</label><input name="name" placeholder="Gemini CLI" autocomplete="off" required>
+    <label>Command</label><input name="command" class="mono" placeholder="gemini --acp" autocomplete="off" spellcheck="false" required>
+    <label class="check"><input type="checkbox" name="paid">I use it with a plan</label>
+    <div class="hint">Leave it off if you pay by use. mun doesn't know its prices, so a budget goes by a high guess.</div>
+    <div class="hint danger">mun can't switch off this agent's own tools. It says no when the agent asks to use them, and stops the agent if it sees one used without asking, but that can be too late. Only add an agent you trust.</div>
+    <div class="err" role="alert" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add</button></div>
+  </form>`);
+}
+
 export function keyFields(kind) {
   const form = $('form[data-form="key"]', sheet);
   for (const el of form.querySelectorAll("[data-for]")) el.hidden = !el.dataset.for.split(" ").includes(kind);

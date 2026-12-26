@@ -16,7 +16,10 @@ class Acp extends Child {
     this.def = def;
     this.maker = "custom";
     this.priced = !!def.priced;
+    this.prefix = def.prefix;
     this.titles = new Map();
+    this.seen = new Map();
+    this.told = [];
     this.more = "";
   }
 
@@ -27,8 +30,10 @@ class Acp extends Child {
     this.launch(args, env, mun.token);
     const hi = await this.ask("initialize", { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: "mun", title: "mun", version: "1" } });
     this.def.hello?.(hi.agentInfo.version);
+    this.version = hi.agentInfo?.version || "";
     this.steers = !!hi._meta?.steering?.supported;
-    const where = { cwd: this.cwd, mcpServers: [] };
+    if (this.def.servers && !hi.agentCapabilities?.mcpCapabilities?.http) throw clis.trouble(this.id, "failed", `${clis.apps[this.id].name} can't take tools from mun, so it can't run here.`);
+    const where = { cwd: this.cwd, mcpServers: this.def.servers?.(this, mun) || [] };
     const again = hi.agentCapabilities?.sessionCapabilities?.resume ? "session/resume" : "session/load";
     let got = resume && (await this.ask(again, { sessionId: resume, ...where }).catch(() => null));
     if (got) this.sid = resume;
@@ -38,7 +43,7 @@ class Acp extends Child {
       this.sid = got.sessionId;
     }
     if (this.last) await this.def.resumed?.(this);
-    this.options = got.configOptions || [];
+    this.options = [...(got.configOptions || []), ...older(got)];
     await this.pick();
   }
 
@@ -46,13 +51,14 @@ class Acp extends Child {
     const at = (kind) => this.options.find((x) => x.category === kind);
     const set = async (kind, want) => {
       const o = at(kind);
-      const value = want.find((v) => o?.options?.some((x) => x.value === v));
-      if (value && value !== o.currentValue) await this.ask("session/set_config_option", { sessionId: this.sid, configId: o.id, value });
+      const value = want.find((v) => offers(o).includes(v));
+      if (value && value !== o.currentValue) await (o.old ? this.ask(`session/set_${o.old}`, { sessionId: this.sid, [`${o.old}Id`]: value }) : this.ask("session/set_config_option", { sessionId: this.sid, configId: o.id, value }));
       return value;
     };
     this.used = this.model === "default" ? at("model")?.currentValue || this.model : await set("model", [this.model]);
     if (!this.used) throw clis.trouble(this.id, "failed", `${clis.apps[this.id].name} doesn't have a model called ${this.model}.`);
     await set("thought_level", levels[this.think] || levels.medium);
+    if (this.def.allows) await set("mode", ["default", "ask"]);
   }
 
   // wire
@@ -63,8 +69,10 @@ class Acp extends Child {
   got(m) {
     if (m.method === "session/update") return m.params.sessionId === this.sid && this.update(m.params.update);
     if (m.method === "session/request_permission") {
-      const no = m.params.options?.find((o) => o.kind === "reject_once");
-      return this.write({ jsonrpc: "2.0", id: m.id, result: { outcome: no ? { outcome: "selected", optionId: no.optionId } : { outcome: "cancelled" } } });
+      const call = m.params.toolCall;
+      const kind = this.def.allows?.(this, call) ? "allow_once" : "reject_once";
+      const pick = m.params.options?.find((o) => o.kind === kind);
+      return this.write({ jsonrpc: "2.0", id: m.id, result: { outcome: pick ? { outcome: "selected", optionId: pick.optionId } : { outcome: "cancelled" } } });
     }
     if (!m.method) return this.answered(m.id, m.error, m.result);
     if (m.id !== undefined) this.write({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "mun doesn't do this." } });
@@ -72,6 +80,7 @@ class Acp extends Child {
 
   update(u) {
     const text = u.content?.text;
+    if (u._meta?.usage) this.told.push(u._meta.usage);
     if (u.sessionUpdate === "agent_message_chunk" && text) {
       if (!u.messageId && this.def.notice?.(this, text)) return;
       this.part(`text ${u.messageId}`);
@@ -83,6 +92,7 @@ class Acp extends Child {
       this.part("");
       if (u.title) this.titles.set(u.toolCallId, u.title);
       const title = this.titles.get(u.toolCallId) || "";
+      if (this.def.allows) return !this.def.allows(this, u) && u.status === "completed" && this.def.bad(this, u) && this.ban(title);
       const known = this.def.harmless?.includes(title) || this.tools.some((t) => title === this.def.call(t.name));
       if (!known && u.status === "completed") this.ban(title);
     }
@@ -100,7 +110,11 @@ class Acp extends Child {
 
   say(text, images) {
     this.spoil();
+    if (this.def.lead && !this.led) text = `${this.def.lead(this)}\n\n${text}`;
+    this.led = true;
     this.titles.clear();
+    this.seen.clear();
+    this.told = [];
     this.at = "";
     this.wrong = null;
     this.ask("session/prompt", this.prompt(text, images)).then((r) => this.over(r), (err) => this.over({}, err)).catch((err) => this.finish(err));
@@ -108,12 +122,18 @@ class Acp extends Child {
 
   async over(r, err) {
     if (this.halting || this.gone) return this.finish();
-    this.spend(await this.def.tally(this, r.usage || {}));
+    for (const u of r.usage ? [r.usage] : this.told.length ? this.told : [{}]) this.spend(await this.def.tally(this, u));
+    if (this.more && !err) {
+      const text = this.more.trim();
+      this.more = "";
+      return this.say(text, []);
+    }
     const wrong = err || this.wrong;
     this.finish(!wrong || wrong.state ? wrong : mistake(this.id, wrong));
   }
 
   async steer(text, images) {
+    if (this.def.lead && !this.steers) return void (this.more += `\n\n${text}`);
     const sent = this.ask(this.steers ? "_session/steering" : "session/prompt", this.prompt(text, images)).then((r) => !r.outcome || r.outcome === "injected", () => false);
     if (!(await Promise.race([sent, pause(this.steers ? 10000 : 150).then(() => true)]))) this.more = text;
   }
@@ -121,7 +141,7 @@ class Acp extends Child {
   // a message the app wouldn't take mid-turn goes in with the next result
   called(id, name, input, reply) {
     super.called(id, name, input, (text, bad) => {
-      reply(this.more ? `${text}\n\n${this.more}` : text, bad);
+      reply(this.more ? `${text}\n\n${this.more.trim()}` : text, bad);
       this.more = "";
     });
   }
@@ -129,6 +149,17 @@ class Acp extends Child {
   interrupt() {
     this.write({ jsonrpc: "2.0", method: "session/cancel", params: { sessionId: this.sid } });
   }
+}
+
+const offers = (o) => (o?.options || []).flatMap((x) => x.options || x).map((x) => x.value);
+
+// how models and modes were listed before options
+function older({ models, modes, configOptions = [] }) {
+  const has = (kind) => configOptions?.some((x) => x.category === kind);
+  return [
+    models && !has("model") && { old: "model", category: "model", currentValue: models.currentModelId, options: models.availableModels.map((x) => ({ value: x.modelId })) },
+    modes && !has("mode") && { old: "mode", category: "mode", currentValue: modes.currentModeId, options: modes.availableModes.map((x) => ({ value: x.id })) },
+  ].filter(Boolean);
 }
 
 // the totals an app gives are for the whole session
@@ -140,15 +171,19 @@ export function since(s, t) {
 
 export function acp(def) {
   const make = (args) => new Acp(def, args);
-  const offers = (s) => s.options.find((x) => x.category === "model")?.options.map((x) => x.value) || [];
-  const list = def.models || (() => aside(make, {}, offers, def.wipe));
+  let version = "";
+  const look = (s) => {
+    if (!def.needs) version = s.version;
+    return offers(s.options.find((x) => x.category === "model"));
+  };
+  const list = def.models || (() => aside(make, {}, look, def.wipe));
   let had = null;
 
   clis.checker(def.id, async () => {
-    const version = await clis.version(def.id, def.needs);
+    if (def.needs) version = await clis.version(def.id, def.needs);
     await def.ready?.(version);
     had = await list();
-    if (!had.length) throw clis.trouble(def.id, "signedout");
+    if (!had.length && def.needs) throw clis.trouble(def.id, "signedout");
     return { version, plan: def.plan?.() ?? false };
   });
 

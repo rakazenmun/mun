@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import "./procs.js";
 import { runs } from "./checks.js";
 import { viewer } from "./viewer.js";
-import { names } from "./providers/apps/list.js";
+import { apps, put } from "./providers/apps/list.js";
 
 export const home = path.resolve(process.env.MUN_HOME || path.join(os.homedir(), ".mun"));
 const boxes = path.join(home, "sandboxes");
@@ -116,6 +116,7 @@ const state = {
   schedules: load("schedules.json", []),
   triggers: load("triggers.json", []),
   usage: load("usage.json", {}),
+  apps: load("apps.json", []),
   chat: loadChat(),
   tasks: load("tasks.json", []),
   templates: load("templates.json", []),
@@ -170,16 +171,30 @@ export function removeProject(id) {
 const local = { id: "local", provider: "ollama", label: "Local", local: true };
 const free = { id: "test", provider: "test", label: "Test", fixed: true };
 const lent = [];
-const apps = Object.entries(names).map(([id, label]) => ({ id, provider: id, label, app: true }));
+for (const x of state.apps) put(x);
+const ran = () => Object.entries(apps).map(([id, a]) => ({ id, provider: id, label: a.name, app: true, ...(a.other && { other: true }) }));
+
+export function addApp(x) {
+  state.apps.push({ id: newId(), ...x });
+  save("apps.json", state.apps);
+  put(state.apps.at(-1));
+  return state.apps.at(-1).id;
+}
+
+export function removeApp(id) {
+  state.apps = state.apps.filter((x) => x.id !== id);
+  save("apps.json", state.apps);
+  delete apps[id];
+}
 
 export function listKeys() {
-  return [local, ...(process.env.MUN_TEST_MODEL ? [free] : []), ...state.keys.filter((k) => !k.app), ...lent, ...apps.flatMap((x) => [x, ...state.keys.filter((k) => k.app && k.provider === x.id)])].map(({ secret, ...k }) => ({ ...k, hint: secret ? "…" + (secret.length > 9 ? secret.slice(-4) : "") : "", usage: usage(k.id) }));
+  return [local, ...(process.env.MUN_TEST_MODEL ? [free] : []), ...state.keys.filter((k) => !k.app), ...lent, ...ran().flatMap((x) => [x, ...state.keys.filter((k) => k.app && k.provider === x.id)])].map(({ secret, ...k }) => ({ ...k, hint: secret ? "…" + (secret.length > 9 ? secret.slice(-4) : "") : "", usage: usage(k.id) }));
 }
 
 export function getKey(id) {
   if (id === "local") return local;
   if (id === "test" && process.env.MUN_TEST_MODEL) return free;
-  return apps.find((k) => k.id === id) || state.keys.find((k) => k.id === id) || lent.find((k) => k.id === id);
+  return ran().find((k) => k.id === id) || state.keys.find((k) => k.id === id) || lent.find((k) => k.id === id);
 }
 
 export function lend(key) {

@@ -7,9 +7,9 @@ let host = null;
 function serve(s, m, done) {
   if (m.method === "initialize") return done({ protocolVersion: m.params?.protocolVersion || "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "mun", version: "1" } });
   if (m.method === "ping") return done({});
-  if (m.method === "tools/list") return done({ tools: s.tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.params, _meta: { "anthropic/alwaysLoad": true } })) });
+  if (m.method === "tools/list") return done({ tools: s.tools.map((t) => ({ name: `${s.prefix || ""}${t.name}`, description: t.description, inputSchema: t.params, _meta: { "anthropic/alwaysLoad": true } })) });
   if (m.method !== "tools/call") return done(null, { code: -32601, message: "Method not found" });
-  s.called(m.params._meta?.["claudecode/toolUseId"] || crypto.randomUUID(), m.params.name, m.params.arguments || {}, (text, isError) => done({ content: [{ type: "text", text }], isError }));
+  s.called(m.params._meta?.["claudecode/toolUseId"] || crypto.randomUUID(), m.params.name.slice(s.prefix?.length || 0), m.params.arguments || {}, (text, isError) => done({ content: [{ type: "text", text }], isError }));
 }
 
 // an ask can wait for hours and http clients give up on a quiet answer after 5 minutes

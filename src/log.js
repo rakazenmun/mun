@@ -79,7 +79,7 @@ export const oops = (what, err) => log("error", `${what}: ${tell(err)}`);
 export const refused = (what, err) => log(err.name === "Error" && !err.code ? "refused" : "error", `${what}: ${tell(err)}`);
 
 export function oopsModel(err, key, model, chat) {
-  const who = names[key.provider] || (key.provider === "custom" ? "Custom server" : "Plugin model");
+  const who = names[key.provider] || (key.app ? "Added agent" : key.provider === "custom" ? "Custom server" : "Plugin model");
   const f = facts(err);
   const pick = names[key.provider] && key.provider !== "lmstudio" && !/^ft:/.test(model) ? model : "";
   log("error", [`Model: ${who}`, pick, f.status, unsaid(clean(f.kind), chat), f.status ? "" : tell(err), unsaid(clean(f.text), chat)].filter(Boolean).join(" · "));

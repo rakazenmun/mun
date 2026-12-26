@@ -75,7 +75,7 @@ const codes = (err) => [err?.code, err?.cause?.code, err?.cause?.cause?.code].jo
 const said = (err) => [err?.message, err?.cause?.message, err?.cause?.cause?.message].join(" ");
 
 export function explain(err, key, model) {
-  const who = names[key.provider] || (key.provider === "custom" && key.label) || key.provider;
+  const who = names[key.provider] || ((key.app || key.provider === "custom") && key.label) || key.provider;
   const info = parse(err);
   const e = info?.error && typeof info.error === "object" ? info.error : info || {};
   const status = err.status || (typeof e.code === "number" ? e.code : 0);
