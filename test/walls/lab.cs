@@ -32,6 +32,9 @@ static class Lab {
   [DllImport("advapi32", SetLastError = true)] static extern bool GetSecurityDescriptorSacl(IntPtr desc, out bool has, out IntPtr acl, out bool usual);
   [DllImport("advapi32")] static extern int SetSecurityInfo(IntPtr thing, int kind, int what, IntPtr owner, IntPtr group, IntPtr dacl, IntPtr sacl);
   [DllImport("advapi32", CharSet = CharSet.Unicode)] static extern int SetNamedSecurityInfoW(string name, int kind, int what, IntPtr owner, IntPtr group, IntPtr dacl, IntPtr sacl);
+  [DllImport("kernelbase", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool DeriveCapabilitySidsFromName(string name, out IntPtr groups, out int nGroups, out IntPtr sids, out int nSids);
+  [DllImport("userenv", CharSet = CharSet.Unicode)] static extern int CreateAppContainerProfile(string name, string shown, string about, IntPtr caps, int nCaps, out IntPtr sid);
+  [DllImport("userenv", CharSet = CharSet.Unicode)] static extern int DeleteAppContainerProfile(string name);
   [DllImport("kernel32")] static extern IntPtr GetEnvironmentStringsW();
   [DllImport("kernel32")] static extern IntPtr GetCurrentProcess();
   [DllImport("kernel32")] static extern IntPtr GetStdHandle(int n);
@@ -55,7 +58,7 @@ static class Lab {
   static readonly string me = WindowsIdentity.GetCurrent().User.Value;
 
   static void Check(bool ok, string what) {
-    if (!ok) throw new Exception(what + ": " + new Win32Exception(Marshal.GetLastWin32Error()).Message);
+    if (!ok) throw new Exception(what + ": " + Marshal.GetLastWin32Error() + " " + new Win32Exception(Marshal.GetLastWin32Error()).Message);
   }
 
   static SidAttr Sid(string text, uint attr) {
@@ -254,6 +257,18 @@ static class Lab {
       if (a[0] == "list") foreach (string s in In(a[1])) Console.WriteLine(s);
       if (a[0] == "who") foreach (string s in File.ReadAllLines(a[1])) Console.WriteLine(s + " " + Who(s));
       if (a[0] == "look") Look(a[1]);
+      if (a[0] == "names") foreach (string n in new[] { "isolatedWin32-volumeRootMinimal", "isolatedWin32-profilesRootMinimal", "isolatedWin32-userProfileMinimal", "isolatedWin32-accessFromLowIntegrityLevel", "registryRead" }) {
+        IntPtr g, c;
+        int ng, nc;
+        if (!DeriveCapabilitySidsFromName(n, out g, out ng, out c, out nc)) Console.WriteLine(n + " none");
+        else for (int i = 0; i < nc; i++) Console.WriteLine(n + " " + new SecurityIdentifier(Marshal.ReadIntPtr(c, i * IntPtr.Size)).Value);
+      }
+      if (a[0] == "profile") {
+        IntPtr sid;
+        int r = CreateAppContainerProfile(a[1], a[1], a[1], IntPtr.Zero, 0, out sid);
+        Console.WriteLine(r.ToString("x") + " " + (r == 0 ? new SecurityIdentifier(sid).Value : ""));
+      }
+      if (a[0] == "unprofile") Console.WriteLine(DeleteAppContainerProfile(a[1]).ToString("x"));
       return 0;
     } catch (Exception e) {
       Console.Error.WriteLine("lab: " + e.Message);

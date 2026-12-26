@@ -23,21 +23,14 @@ const words = (text, n) => Array.from({ length: n }, (_, i) => crypto.createHash
 const pack = (id) => `S-1-15-2-${words(id, 7)}`;
 const cap = (name) => `S-1-15-3-1024-${words(name, 8)}`;
 const silo = (name) => `S-1-15-3-65536-${words(name, 8)}`;
-const one = pack("mun-lab-one");
-const all = cap("mun-lab-all");
-const small = ["isolatedWin32-volumeRootMinimal", "isolatedWin32-profilesRootMinimal", "isolatedWin32-userProfileMinimal"].flatMap((n) => [silo(n), cap(n)]);
+const small = ["isolatedWin32-volumeRootMinimal", "isolatedWin32-profilesRootMinimal", "isolatedWin32-userProfileMinimal"];
 const net = ["S-1-15-3-1", "S-1-15-3-2", "S-1-15-3-3"];
-const base = ["S-1-5-32-545", "S-1-5-12", one, all];
-const wide = [...base, "S-1-5-11", "S-1-5-4", "S-1-2-0", "S-1-15-2-1"];
-const ways = {
-  low: { mode: "low" },
-  sid: { mode: "sid", limit: ["S-1-1-0", ...base] },
-  sidwide: { mode: "sid", limit: ["S-1-1-0", ...wide] },
-  sidmedium: { mode: "sid", level: "medium", limit: ["S-1-1-0", ...wide] },
-  sidnoall: { mode: "sid", limit: wide },
-  box: { mode: "box", cap: [...net, ...small, cap("registryRead"), all] },
-  boxoff: { mode: "box", cap: [...small, cap("registryRead"), all] },
-};
+const box = { one: cap("mun-lab-one"), all: cap("mun-lab-all") };
+const made = (head, name) => `${head}-${words(name, head === "S-1-5-21" ? 4 : 8)}`;
+const sid = { one: made("S-1-9", "mun-lab-one"), all: made("S-1-9", "mun-lab-all") };
+const who = [sid.one, box.one];
+const limits = () => ({ sid: ["S-1-1-0", "S-1-5-32-545", "S-1-5-12", sid.one, sid.all], sidwide: ["S-1-1-0", "S-1-5-32-545", "S-1-5-12", "S-1-5-11", "S-1-5-4", "S-1-2-0", sid.one, sid.all], sidnoall: ["S-1-5-32-545", "S-1-5-12", "S-1-5-11", "S-1-5-4", "S-1-2-0", sid.one, sid.all] });
+const ways = { low: { mode: "low" } };
 
 // facts
 const sh = (cmd) => {
@@ -50,7 +43,7 @@ const sh = (cmd) => {
 const say = (name, text) => console.log(`\n## ${name}\n${text}`);
 say("windows", `${os.version()} ${os.release()} ${process.arch}, node ${process.version}`);
 say("me", sh("whoami /groups /fo csv /nh").split("\n").map((l) => l.replace(/"/g, "").trim()).join("\n"));
-for (const d of ["C:\\", "C:\\Users", os.homedir(), "C:\\Program Files", "C:\\ProgramData", "D:\\"]) say(`rights on ${d}`, sh(`icacls ${d}`));
+for (const d of ["C:\\", "C:\\Users", os.homedir(), "C:\\Program Files", "C:\\ProgramData", "D:\\"]) say(`rights on ${d}`, sh(`icacls "${d}"`));
 const devices = sh(`"${lab}" list \\Device`).split(/\r?\n/).filter((l) => l.startsWith("Device ")).map((l) => l.slice(7));
 fs.writeFileSync(path.join(root, "one", "devices.txt"), devices.join("\n"));
 fs.writeFileSync(path.join(root, "names.txt"), ["Afd", "NamedPipe", "NamedPipe\\", "Mup", "CNG", "KsecDD", "ConDrv", "Tcp", "Nsi", "Http\\Communication", "MountPointManager", "Null", "DeviceApi"].map((n) => `\\Device\\${n}`).join("\n"));
@@ -67,14 +60,15 @@ const grant = (dir, sid, mask, how) => {
   times.push(`${Date.now() - at} ms ${dir} ${said}`);
 };
 const step = "1000a0";
-for (const d of [os.homedir(), root]) grant(d, all, step, "flat");
+const both = (d, name, mask, how) => [sid, box].forEach((k) => grant(d, k[name], mask, how));
+for (const d of [os.homedir(), root]) both(d, "all", step, "flat");
 for (const d of ["one", "tmp"]) {
   fs.mkdirSync(path.join(root, d), { recursive: true });
-  grant(path.join(root, d), one, "1f01ff", "deep,low");
+  both(path.join(root, d), "one", "1f01ff", "deep,low");
 }
 const kits = new Set(shut.map((d) => (/^(bin|scripts|cmd)$/i.test(path.basename(d)) ? path.dirname(d) : d)).filter((d) => !/^C:\\Windows/i.test(d) && path.dirname(d) !== d && /node|python|\\go\\|cargo|npm/i.test(d)));
-for (const d of kits) grant(d, all, "1200a9", "deep");
-for (const d of [".cargo", ".rustup"].map((x) => path.join(os.homedir(), x)).filter((d) => fs.existsSync(d))) grant(d, all, "1200a9", "deep");
+for (const d of kits) both(d, "all", "1200a9", "deep");
+for (const d of [".cargo", ".rustup"].map((x) => path.join(os.homedir(), x)).filter((d) => fs.existsSync(d))) both(d, "all", "1200a9", "deep");
 say("time to open folders", times.join("\n"));
 
 // runs
@@ -88,7 +82,7 @@ function go(way, cwd, command, most = 180000) {
   const file = path.join(root, `run-${++n}.txt`);
   const w = ways[way];
   const line = `"${process.env.COMSPEC}" /d /s /c "${command}"`;
-  if (w) fs.writeFileSync(file, [`mode ${w.mode}`, `level ${w.level || "low"}`, `cwd ${cwd}`, `pack ${one}`, `who ${one}`, ...(w.limit || []).map((s) => `limit ${s}`), ...(w.cap || []).map((s) => `cap ${s}`), `run ${Buffer.from(line).toString("base64")}`].join("\n"));
+  if (w) fs.writeFileSync(file, [`mode ${w.mode}`, `level ${w.level || "low"}`, `cwd ${cwd}`, `pack ${w.pack}`, ...who.map((s) => `who ${s}`), ...(w.limit || []).map((s) => `limit ${s}`), ...(w.cap || []).map((s) => `cap ${s}`), `run ${Buffer.from(line).toString("base64")}`].join("\n"));
   const tmp = path.join(root, "tmp", way);
   fs.mkdirSync(path.join(tmp, "cache"), { recursive: true });
   return new Promise((done) => {
@@ -190,6 +184,43 @@ async function round(way) {
   return lines.join("\n");
 }
 
+// which starts work at all
+say("capability names", sh(`"${lab}" names`));
+const kinds = path.join(root, "kinds");
+const marks = { "only a label": [], "a made-up SID": [sid.one], "a capability": [box.one], "a package": [pack("mun-lab-one")] };
+for (const [name, list] of Object.entries(marks)) {
+  const dir = path.join(kinds, name.replace(/\W/g, "-"));
+  fs.mkdirSync(dir, { recursive: true });
+  grant(dir, "S-1-5-18", "1f01ff", "deep,low");
+  for (const s of list) grant(dir, s, "1f01ff", "deep");
+  fs.writeFileSync(path.join(dir, "in.txt"), "inside");
+  const r = await go("low", root, `type ${path.join(dir, "in.txt")}`);
+  say(`a low program reads a folder with ${name}`, r.out);
+}
+const tryOut = async (name, w) => {
+  ways.trial = w;
+  const r = await go("trial", path.join(root, "one"), "echo hi");
+  delete ways.trial;
+  say(`starts with ${name}`, `${r.code} ${r.out}`);
+  return /^hi/.test(r.out);
+};
+for (const head of ["S-1-9", "S-1-4", "S-1-5-21", "S-1-15-2", "S-1-15-3-1024"]) await tryOut(`${head} in the list`, { mode: "sid", limit: ["S-1-1-0", "S-1-5-32-545", "S-1-5-12", made(head, "x")] });
+say("profile", sh(`"${lab}" profile mun.lab.one`));
+const known = /(S-1-15-2-\S+)/.exec(sh(`"${lab}" profile mun.lab.two`))?.[1];
+const packs = { "no profile": pack("mun-lab-one"), ...(known && { "a profile": known }) };
+const more = { "no capabilities": [], internet: net, "small rights by 1024": small.map(cap), "small rights by 65536": small.map(silo), "own names": [box.one, box.all], registry: [cap("registryRead")] };
+const good = [];
+let kept = "";
+for (const [pname, p] of Object.entries(packs)) for (const [cname, c] of Object.entries(more)) {
+  if (!(await tryOut(`${pname}, ${cname}`, { mode: "box", pack: p, cap: c }))) continue;
+  kept ||= p;
+  if (p === kept) good.push(...c);
+}
+say("used for the containers", `${kept}\n${good.join("\n")}`);
+for (const [name, limit] of Object.entries(limits())) ways[name] = { mode: "sid", limit };
+ways.sidmedium = { mode: "sid", level: "medium", limit: limits().sidwide };
+if (kept) Object.assign(ways, { box: { mode: "box", pack: kept, cap: good }, boxoff: { mode: "box", pack: kept, cap: good.filter((s) => !net.includes(s)) } });
+
 const speed = [];
 for (const way of ["off", ...Object.keys(ways)]) {
   const got = [];
@@ -202,4 +233,5 @@ const left = process.argv.slice(2).length ? process.argv.slice(2) : ["off", ...O
 await Promise.all(Array.from({ length: 4 }, async () => {
   for (let way; (way = left.shift()); ) say(way, await round(way).catch((e) => e.stack));
 }));
+for (const n of ["one", "two"]) sh(`"${lab}" unprofile mun.lab.${n}`);
 process.exit();
