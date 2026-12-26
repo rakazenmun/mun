@@ -530,3 +530,27 @@ test("full access and a switched off wall run as before", on, async () => {
   assert.match(await run(a, `${show} "${secret}"`), /SECRET-TEXT/);
   await wall.change({ walls: true });
 });
+
+test("logins a package manager keeps in odd places are closed, and only its own setup command opens them", () => {
+  const fake = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mun-logins-")));
+  const files = ["AppData/Roaming/pip/pip.ini", "AppData/Roaming/NuGet/NuGet.Config", "AppData/Roaming/Composer/auth.json", ".yarnrc", ".config/pip/pip.conf"];
+  for (const f of files) {
+    fs.mkdirSync(path.dirname(path.join(fake, f)), { recursive: true });
+    fs.writeFileSync(path.join(fake, f), "x");
+  }
+  const code = `
+    const { login, policy } = await import(${JSON.stringify(new URL("../src/wall/places.js", import.meta.url).href)});
+    const fs = await import("node:fs");
+    const folder = ${JSON.stringify(path.join(fake, "work"))};
+    fs.mkdirSync(folder);
+    const ask = (c) => { const l = login(c); return [l.files, l.env]; };
+    console.log(JSON.stringify([...["pip install x", "dotnet restore", "composer install", "yarn install", "./setup.sh"].map(ask), policy({ id: "logins", folder }, folder).deny]));`;
+  const env = { ...process.env, HOME: fake, USERPROFILE: fake, MUN_HOME: path.join(fake, ".mun") };
+  for (const k of ["NPM_CONFIG_USERCONFIG", "NETRC", "PIP_CONFIG_FILE"]) for (const n of Object.keys(env)) if (n.toUpperCase() === k) delete env[n];
+  const [pip, dotnet, composer, yarn, script, deny] = JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", code], { env, encoding: "utf8" }));
+  const at = (...list) => list.map((f) => path.join(fake, f));
+  assert.deepEqual(pip, [at(".config/pip/pip.conf", files[0]), { PIP_CONFIG_FILE: at(".config/pip/pip.conf")[0] }]);
+  assert.deepEqual([dotnet, composer, yarn, script], [[at(files[1]), {}], [at(files[2]), {}], [at(".yarnrc"), {}], [[], {}]]);
+  for (const f of at(...files.slice(0, 4))) assert.ok(deny.includes(f), f);
+  fs.rmSync(fake, { recursive: true, force: true });
+});

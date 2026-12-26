@@ -17,7 +17,16 @@ const kits = [
   "AppData/Local/Programs/Python", "AppData/Local/Programs/Git", "AppData/Local/Programs/nodejs", "AppData/Local/Python", "AppData/Local/fnm", "AppData/Local/fnm_multishells", "AppData/Local/Volta", "AppData/Local/pnpm", "AppData/Local/mise", "AppData/Local/uv", "AppData/Roaming/npm", "AppData/Roaming/nvm", "AppData/Roaming/fnm", "AppData/Roaming/Python", "AppData/Roaming/uv", "scoop/apps", "scoop/shims",
 ];
 
+// package managers keep logins here too
+const roaming = {
+  npm: ["AppData/Roaming/npm/etc/npmrc", "AppData/Local/pnpm/config/rc", "AppData/Local/pnpm/config/auth.ini"],
+  pip: ["AppData/Roaming/pip/pip.ini", "AppData/Roaming/pypoetry/auth.toml", "Library/Application Support/pypoetry/auth.toml"],
+  nuget: ["AppData/Roaming/NuGet/NuGet.Config"],
+  composer: ["AppData/Roaming/Composer/auth.json"],
+};
+
 const secret = [
+  ...Object.values(roaming).flat(),
   ".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".netrc", "_netrc", ".npmrc", ".yarnrc", ".pypirc", ".git-credentials", ".password-store", ".vault-token", ".pgpass", ".my.cnf", ".cargo/credentials", ".cargo/credentials.toml", ".gem/credentials", ".terraform.d", ".claude", ".claude.json", ".codex", ".gemini",
   ".config/gcloud", ".config/gh", ".config/hub", ".config/op", ".config/rclone", ".config/doctl", ".config/configstore", ".config/git/credentials",
   ".mozilla", ".thunderbird", ".config/google-chrome", ".config/chromium", ".config/BraveSoftware", ".config/microsoft-edge", ".config/vivaldi", ".config/opera", ".config/Signal", ".config/Slack", ".config/discord", ".local/share/keyrings", ".local/share/kwalletd", "snap/firefox", "snap/chromium", ".var/app",
@@ -37,11 +46,14 @@ const startup = [
 
 const named = ["RUSTUP_HOME", "NVM_DIR", "PYENV_ROOT", "RBENV_ROOT", "ASDF_DATA_DIR", "MISE_DATA_DIR", "VOLTA_HOME", "FNM_DIR", "SDKMAN_DIR", "JAVA_HOME", "GOROOT", "ANDROID_HOME", "ANDROID_SDK_ROOT", "DOTNET_ROOT", "CONDA_PREFIX", "BUN_INSTALL", "DENO_INSTALL", "PNPM_HOME", "FLUTTER_ROOT"];
 
+const plain = (list) => list.map((f) => [f]);
 const logins = [
-  [/\b(?:npm|npx|pnpm|pnpx|yarn|bun|bunx|corepack)\b/, [".npmrc", ".yarnrc", ".yarnrc.yml"], "NPM_CONFIG_USERCONFIG"],
-  [/\b(?:pip3?|pipx|pipenv|poetry|uv|go)\b/, [".netrc", ".config/pip/pip.conf", ".pip/pip.conf"], "NETRC"],
-  [/\bmvnw?\b/, [".m2/settings.xml", ".m2/settings-security.xml"]],
-  [/\bbundle\b/, [".bundle/config"], "BUNDLE_USER_CONFIG"],
+  [/\b(?:npm|npx|pnpm|pnpx|yarn|bun|bunx|corepack)\b/, [[".npmrc", "NPM_CONFIG_USERCONFIG"], ...plain([".yarnrc", ".yarnrc.yml", ...roaming.npm])]],
+  [/\b(?:pip3?|pipx|pipenv|poetry|uv|go)\b/, [[".netrc", "NETRC"], [".config/pip/pip.conf", "PIP_CONFIG_FILE"], [".pip/pip.conf"], ...plain(roaming.pip)]],
+  [/\bmvnw?\b/, plain([".m2/settings.xml", ".m2/settings-security.xml"])],
+  [/\bbundle\b/, [[".bundle/config", "BUNDLE_USER_CONFIG"]]],
+  [/\b(?:dotnet|nuget)\b/, plain(roaming.nuget)],
+  [/\bcomposer\b/, plain(roaming.composer)],
 ];
 
 export const real = (p) => {
@@ -102,13 +114,13 @@ function linked(dot, dir) {
 export function login(command) {
   const files = [];
   const env = {};
-  for (const [tool, names, key] of logins) {
-    if (!tool.test(command)) continue;
-    const found = [process.env[key], ...at(names)].filter((f) => f && stat(real(f))?.isFile()).map(real);
-    files.push(...found);
-    if (key && found[0]) env[key] = found[0];
+  for (const [name, key] of logins.filter(([tool]) => tool.test(command)).flatMap(([, list]) => list)) {
+    const file = [process.env[key], ...at([name])].map((f) => (f ? real(f) : "")).find((f) => f && stat(f).isFile());
+    if (!file) continue;
+    files.push(file);
+    if (key) env[key] = file;
   }
-  return { files, env };
+  return { files: uniq(files), env };
 }
 
 export function planted(p) {
