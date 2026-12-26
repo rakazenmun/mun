@@ -37,7 +37,7 @@ Object.assign(el, {
 });
 const stand = { electron: "export const { app, dialog, shell, Notification, powerSaveBlocker } = globalThis.el;", "electron-updater": "export default { autoUpdater: globalThis.el.up };" };
 register(`data:text/javascript,${encodeURIComponent(`const s = ${JSON.stringify(stand)}; export const resolve = (n, c, next) => s[n] ? { url: "data:text/javascript," + encodeURIComponent(s[n]), shortCircuit: true } : next(n, c);`)}`);
-const { updates } = await import("../desktop/update.js");
+const { swap, updates } = await import("../desktop/update.js");
 const { alerts } = await import("../desktop/alerts.js");
 const { awake } = await import("../desktop/awake.js");
 const { send } = await import("../src/bus.js");
@@ -114,6 +114,45 @@ test("Windows and Linux restart into an update only when you say so, and being o
   await settle();
   assert.deepEqual([el.boxes.length, up.restarts], [3, 1]);
 }));
+
+test("an AppImage update never leaves you without mun", () => {
+  const dir = fs.mkdtempSync(path.join(home, "apps-"));
+  const got = path.join(dir, "got");
+  const told = [];
+  const ran = [];
+  const go = (name, how, wrong) => {
+    fs.mkdirSync(got, { recursive: true });
+    const at = path.join(dir, name);
+    const up = { installerPath: path.join(got, "mun-0.3.0-linux-x86_64.AppImage"), spawnLog: (file) => ran.push(path.basename(file)) };
+    fs.writeFileSync(at, "old");
+    fs.writeFileSync(up.installerPath, "new");
+    const fakes = Object.entries(wrong || {}).map(([fn, code]) => {
+      const real = fs[fn];
+      return mock.method(fs, fn, (from, to) => {
+        if (from !== up.installerPath) return real(from, to);
+        if (fn === "copyFileSync") fs.writeFileSync(to, "ne");
+        throw Object.assign(new Error(code), { code });
+      });
+    });
+    swap(up, at, (text) => told.push(text));
+    const ok = up.doInstall(how);
+    for (const f of fakes) f.mock.restore();
+    const left = Object.fromEntries(fs.readdirSync(dir).filter((f) => f !== "got").map((f) => [f, fs.readFileSync(path.join(dir, f), "utf8")]));
+    for (const f of Object.keys(left)) fs.rmSync(path.join(dir, f));
+    return [ok, left];
+  };
+  const now = { isSilent: false, isForceRunAfter: true };
+  assert.deepEqual(go("mun.AppImage", now), [true, { "mun.AppImage": "new" }]);
+  assert.deepEqual(go("mun-0.2.8-linux-x86_64.AppImage", now), [true, { "mun-0.3.0-linux-x86_64.AppImage": "new" }]);
+  assert.deepEqual(go("mun-0.2.8.AppImage", { isSilent: true }, { renameSync: "EXDEV" }), [true, { "mun-0.3.0-linux-x86_64.AppImage": "new" }]);
+  assert.deepEqual(ran, ["mun.AppImage", "mun-0.3.0-linux-x86_64.AppImage"]);
+  assert.deepEqual(go("mun.AppImage", now, { renameSync: "EACCES" }), [false, { "mun.AppImage": "old" }]);
+  assert.deepEqual(go("mun-0.2.8.AppImage", now, { renameSync: "EXDEV", copyFileSync: "ENOSPC" }), [false, { "mun-0.2.8.AppImage": "old" }]);
+  assert.deepEqual(told, ["The new version couldn't be put in place. This one still works.", "There's no room for the new version. This one still works."]);
+  assert.deepEqual(go("mun.AppImage", { isSilent: true }, { renameSync: "EACCES" }), [false, { "mun.AppImage": "old" }]);
+  assert.equal(told.length, 2);
+  assert.equal(ran.length, 2);
+});
 
 test("a notification says who needs you and opens the right place", () => {
   const seen = [];
