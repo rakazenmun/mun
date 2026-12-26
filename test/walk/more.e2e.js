@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { fakeApps } from "../apps/setup.js";
 import { launch } from "../e2e/launch.js";
 import { fakeGitlab } from "../fake-hosts.js";
@@ -12,13 +13,14 @@ import { mockServer } from "../mock.js";
 import { claude, claudeAt, codex, codexAt, ids, put } from "../old-files.js";
 import { looker } from "./look.js";
 
-const top = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mun-more-")));
+const top = fs.realpathSync.native(fs.mkdtempSync(path.join(os.homedir(), ".mun-more-")));
 const user = path.join(top, "Zoë's computer");
 const code = path.join(user, "My Code");
 const report = path.join(code, "quarterly-report");
 const site = path.join(code, "customer-facing-dashboard-website");
 const ada = "Priyadarshini Venkataraman";
 const key = "lin_api_not_a_real_key_for_tests";
+const win = process.platform === "win32";
 const errors = [];
 const it = {};
 let mock;
@@ -28,8 +30,10 @@ let jira;
 let plane;
 let youtrack;
 let azure;
+let apps;
 let eye;
 let id;
+let mine;
 
 // helpers
 const look = (name, more) => eye.look(name, more);
@@ -90,10 +94,20 @@ test.before(async () => {
   put(claudeAt(user, ids(1)), claude({ cwd: site, talk, more: [{ type: "ai-title", aiTitle: "Fix the cart total so it counts how many of each thing someone buys, discounts and shipping too", sessionId: ids(1) }] }), Date.parse("2026-03-02T11:00:00Z"));
   put(claudeAt(user, ids(3)), claude({ id: ids(3), cwd: "/work/parser", talk: Array.from({ length: 400 }, (_, i) => (i % 2 ? { it: `Answer ${i} about the parser.` } : { you: `Question ${i} about the parser.` })) }), Date.parse("2026-02-01T11:00:00Z"));
   put(codexAt(user, ids(2)), codex({ talk: [{ you: "https://example.com/a/very/long/link/that/has/no/spaces/in/it/and/never/seems/to/end.html add a health check" }, { it: "The health check answers now." }] }), Date.parse("2026-04-05T11:00:00Z"));
-  const apps = fakeApps();
+  for (const [dir, more] of [[report, ".env.production.for-the-berlin-office"], [site, "config/local-settings-for-the-dashboard.json"]]) {
+    put(path.join(dir, ".git", "info", "exclude"), ".env*\nconfig/\n");
+    for (const f of [".env", more]) put(path.join(dir, f), "PORT=3000\n");
+  }
+  git(report, "branch", "fix/the-totals-on-the-page-for-the-finance-team");
+  apps = fakeApps(["claude", "codex", "copilot", "opencode", "pi"]);
   apps.set("claude", [], { ...plan(91, 40), homes: { ".claude-finance": { auth: { loggedIn: false } } } });
+  const bin = path.join(user, "bin");
+  if (!win) {
+    put(path.join(bin, "kate"), "#!/bin/sh\n");
+    fs.chmodSync(path.join(bin, "kate"), 0o755);
+  }
   for (const d of ["Local", "Roaming"]) fs.mkdirSync(path.join(user, "AppData", d), { recursive: true });
-  const env = { ...process.env, HOME: user, USERPROFILE: user, APPDATA: path.join(user, "AppData", "Roaming"), LOCALAPPDATA: path.join(user, "AppData", "Local"), XDG_CONFIG_HOME: path.join(user, ".config"), MUN_LEFT_MS: "300", MUN_ANTHROPIC_URL: mock.url, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9", MUN_PLUGINS_URL: "http://127.0.0.1:9", MUN_GITHUB_API: "http://127.0.0.1:9", MUN_GH_BIN: "", MUN_LINEAR_API: linear.url, MUN_JIRA_CLOUD: jira.url, MUN_PLANE_API: plane.url, MUN_YOUTRACK_CLOUD: youtrack.url, MUN_AZURE_API: azure.url };
+  const env = { LANG: "C.UTF-8", ...process.env, PATH: [bin, process.env.PATH].join(path.delimiter), HOME: user, USERPROFILE: user, APPDATA: path.join(user, "AppData", "Roaming"), LOCALAPPDATA: path.join(user, "AppData", "Local"), XDG_CONFIG_HOME: path.join(user, ".config"), MUN_LEFT_MS: "300", MUN_ANTHROPIC_URL: mock.url, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9", MUN_PLUGINS_URL: "http://127.0.0.1:9", MUN_GITHUB_API: "http://127.0.0.1:9", MUN_GH_BIN: "", MUN_LINEAR_API: linear.url, MUN_JIRA_CLOUD: jira.url, MUN_PLANE_API: plane.url, MUN_YOUTRACK_CLOUD: youtrack.url, MUN_AZURE_API: azure.url };
   for (const k of ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME", "NODE_TEST_CONTEXT", "MUN_HOME"]) delete env[k];
   it.app = await launch({ env });
   it.page = await it.app.firstWindow();
@@ -105,6 +119,7 @@ test.before(async () => {
   const k = await call("POST", "/api/keys", { provider: "anthropic", label: "Work account for the finance team in Berlin", secret: "sk-ant-not-a-real-key" });
   await call("POST", "/api/projects", { name: "Quarterly reports for the finance team in Berlin" });
   await it.page.reload();
+  mine = k.id;
   id = (await call("POST", "/api/agents", { keyId: k.id, name: ada, model: "claude-sonnet-5-5", repo: report, more: [site] })).id;
   assert.ok(id);
 });
@@ -305,6 +320,124 @@ test("a second account and what's left of a plan", async () => {
   await main('.composer select[name="to"]').selectOption("Claude");
   await main("#fits").waitFor();
   await look("m53-fits");
+});
+
+// ready branches
+const ready = () => sheet().locator(".ready");
+
+test("a branch name, files to copy and a setup command", async () => {
+  await go("#/agents");
+  await main(".banner", { hasText: "Download Granite" }).waitFor();
+  await look("m69-agents");
+  await press("New Agent");
+  await sheet().locator('[name="keyId"]').selectOption(mine);
+  await sheet().locator('[name="name"]').fill("Bartholomew");
+  await sheet().locator('[name="model"]').fill("claude-sonnet-5-5");
+  await sheet().locator(".extra summary").click();
+  await sheet().locator('[name="repo"]').fill(report);
+  await sheet().locator('[name="more"]').fill(site);
+  await ready().locator(".ready-repo").nth(1).waitFor();
+  await ready().locator('[name="branch"]').fill("fix/the-totals-on-the-page-for-the-finance-team");
+  await ready().locator("#branch-note", { hasText: "is taken" }).waitFor();
+  for (const c of await ready().locator(".checks input").all()) await c.check();
+  await ready().locator('[name="branch"]').scrollIntoViewIfNeeded();
+  await look("m70-ready");
+  await ready().locator(".ready-setup").first().fill("node -e \"console.log('one long line that installs everything the report needs before it starts')\"");
+  await ready().locator(".ready-setup").nth(1).fill("node nothing-here.js");
+  await ready().locator(".ready-setup").nth(1).scrollIntoViewIfNeeded();
+  await look("m71-ready-more");
+  await sheet().locator(".extra summary").click();
+  await look("m72-ready-closed");
+  await press("Create Agent", sheet());
+  await main("h1", { hasText: "Bartholomew" }).waitFor();
+  await main(".git-setup", { hasText: "failed" }).waitFor();
+  await main(".git-setup").first().scrollIntoViewIfNeeded();
+  await look("m73-setup");
+  await main("#files button").first().waitFor();
+  await main("#files").scrollIntoViewIfNeeded();
+  await main("#files button").nth(1).focus();
+  await look("m74-files");
+});
+
+test("an issue and a race take them too", async () => {
+  await paste(`${gl.url}/finance-team-berlin/reports/quarterly-report/-/issues/7`);
+  await title("Issue #7 in finance-team-berlin");
+  await sheet().locator(".extra summary").click();
+  await ready().locator(".ready-repo").waitFor();
+  await ready().scrollIntoViewIfNeeded();
+  await look("m75-ready-issue");
+  await close();
+  await go("#/race");
+  await main('select[name="spot"]').selectOption("");
+  await main('form[data-form="race"] input[name="folder"]').fill(report);
+  await main('form[data-form="race"] .extra summary').click();
+  await main(".ready-setup").waitFor();
+  await look("m76-ready-race");
+});
+
+// alerts, editor and walls
+test("alerts, the editor and the wall in Settings", async () => {
+  await go("#/settings");
+  for (const [name, shot] of [["Alerts", "m80-alerts"], ["Walls", "m81-walls"]]) {
+    await main("h2", { hasText: name }).first().evaluate((el) => el.scrollIntoView());
+    await look(shot);
+  }
+  await go("#/dashboard");
+  await look("m82-dashboard");
+  await go(`#/agent/${id}/changes`);
+  await main(".change", { hasText: "total.js" }).first().locator("summary, .cf, button").first().click();
+  await look("m83-open-in-editor");
+});
+
+test("what a command can reach", async () => {
+  const secret = path.join(user, "Taxes and other private things for the year 2026.txt");
+  put(secret, "from outside");
+  mock.queue.by[ada] = [
+    [{ tool: "run_command", input: { command: `${win ? "type" : "cat"} "${secret}"`, repo: "quarterly-report", reason: "Reads the numbers" } }],
+    [{ text: "Read it." }],
+  ];
+  await go(`#/agent/${id}`);
+  await tell("Look at my taxes");
+  await ask().locator("h2", { hasText: "wants to run a command" }).waitFor();
+  await look("m84-reach");
+  await answer("wants to run a command", "once");
+  if ((await call("GET", "/api/state")).wall.status === "ready" && !win) {
+    await ask().locator("h2", { hasText: "let a command read this" }).waitFor();
+    await look("m85-wall-stopped");
+    await answer("let a command read this", "once");
+  }
+  await main("#feed", { hasText: "Read it." }).waitFor();
+});
+
+// more agent apps
+test("other agent apps", async () => {
+  for (const n of ["copilot", "opencode", "pi"]) apps.set(n, [], { auth: false });
+  await go("#/keys");
+  await press("Check Again");
+  await main(".row", { hasText: "Run opencode auth login" }).waitFor();
+  await main(".row", { hasText: "Run opencode auth login" }).scrollIntoViewIfNeeded();
+  await look("m90-apps");
+  await press("Add App");
+  await look("m91-add-app");
+  const steps = path.join(top, "extra", "steps.json");
+  put(steps, "[]");
+  await sheet().locator('[name="name"]').fill("Gemini CLI for the finance team");
+  await sheet().locator('[name="command"]').fill(`"${process.execPath}" "${fileURLToPath(new URL("../apps/plug.mjs", import.meta.url))}" "${steps}"`);
+  if (await sheet().locator('[name="wall"]').count()) {
+    await sheet().locator('[name="homes"]').fill(path.dirname(steps));
+    await sheet().locator('[name="wall"]').uncheck();
+    await look("m92-no-wall");
+    await sheet().locator('[name="wall"]').check();
+  }
+  await sheet().locator(".btn.blue").click();
+  const row = main(".row", { hasText: "Gemini CLI for the finance team" });
+  await row.getByText("Ready.").waitFor();
+  await row.scrollIntoViewIfNeeded();
+  await look("m93-app-added");
+  await row.locator('[data-act="add-agent"]').click();
+  await sheet().locator("#app-note", { hasText: "gets mun's tools" }).waitFor();
+  await look("m94-app-agent");
+  await close();
 });
 
 // other computers
