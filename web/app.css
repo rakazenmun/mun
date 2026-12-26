@@ -448,6 +448,12 @@ a.row:hover { background: var(--fill); }
 .extra .set { font-weight: 400; color: var(--ink2); }
 .extra .set .red { font-weight: 500; color: var(--red-ink); }
 .extra[open] .set { display: none; }
+.ready .checks .check { margin-top: 5px; }
+.ready .checks:empty { display: none; }
+.ready .checks + .pick { margin-top: 8px; }
+.ready .mono { font-size: calc(12.5px * var(--text)); }
+.git-setup { overflow-wrap: anywhere; }
+.git-setup:empty { display: none; }
 .role summary { width: fit-content; margin-top: 2px; color: var(--blue-ink); cursor: pointer; }
 .role div { white-space: pre-wrap; overflow-wrap: anywhere; }
 .tag.danger { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red-ink); }

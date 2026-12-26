@@ -15,6 +15,7 @@ export function askLine(r) {
   if (r.kind === "web") return `wants to reach ${r.target}`;
   const at = r.repo ? ` in ${r.repo}` : "";
   if (r.test) return r.repo ? `has a copy of ${r.repo} ready to test` : "has a copy ready to test";
+  if (r.act === "setup") return "wants to run your setup command again, because the repo changed what it does";
   if (r.kind === "command") return `wants to run a command${at}${r.act ? " on this computer" : ""}`;
   if (r.kind === "plan") return "has a plan for you to check";
   if (r.guide?.skill === "about") return `wants to see ${r.guide.own ? "your" : "this project's"} ${r.guide.news ? "new " : ""}${r.guide.n === 1 ? "skill" : "skills"}`;

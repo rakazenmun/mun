@@ -4,6 +4,7 @@ import { many, esc, $ } from "../text.js";
 import { sheet } from "../draw.js";
 import { openSheet } from "../sheet.js";
 import { hostSign } from "./host.js";
+import { setupHtml } from "./ready.js";
 
 const hub = { kind: "github", name: "GitHub", pull: "pull request", mark: "#" };
 export const siteOf = (p) => p?.site || hub;
@@ -54,9 +55,10 @@ function nowHtml(g) {
 }
 
 export const spotOf = (el) => el.closest("[data-repo]")?.dataset.repo || "";
-export const loadGit = (id) => Promise.all(reposOf(agentById(id)).filter((r) => r.git).map((r) => loadOne(id, r.name)));
+export const loadGit = (id) => Promise.all(reposOf(agentById(id)).filter((r) => r.git).map((r) => loadOne(id, r)));
 
-async function loadOne(id, name) {
+async function loadOne(id, spot) {
+  const { name } = spot;
   const at = name ? `/${name}` : "";
   const g = await api("GET", `/api/agents/${id}/git${at}`).catch((err) => ({ error: err.message }));
   const box = document.querySelector(`.git[data-repo="${name}"]`);
@@ -68,6 +70,7 @@ async function loadOne(id, name) {
   ${g.behind ? `<div class="muted">${esc(g.base)} has ${g.behind} newer commit${g.behind === 1 ? "" : "s"}.</div>` : ""}
   ${lines ? `<div class="commits">${lines}</div>` : ""}
   ${g.issue ? `<div>Fixing <a class="link" href="${esc(g.issue.url)}" target="_blank" rel="noreferrer">${esc(g.issue.called.replace(/^I/, "i"))}</a> <span class="muted">in ${esc(g.issue.place)}</span></div>` : ""}
+  <div class="git-setup" data-folder="${esc(spot.folder)}">${setupHtml(agentById(id), spot.folder)}</div>
   ${g.pr ? nowHtml(g) : ""}
   ${g.ahead ? `<div class="git-do"><a class="btn small" href="#/agent/${id}/branch${at}">See Changes</a><button class="btn small" data-act="merge">Merge into ${esc(g.base)}</button>${prLabel(g) ? `<button class="btn small" data-act="pr">${prLabel(g)}</button>` : ""}</div>` : ""}`;
 }

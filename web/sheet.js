@@ -101,8 +101,8 @@ export function showRequest() {
   }
   const what = { web: "Website", command: "Command", path: "Path", open: "Sites", helper: "Covers", mcp: "Tool", text: "Tool" }[r.kind] || "What";
   openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} ${esc(askLine(r))}</h2><p>${r.test ? `Your test runs the code ${esc(r.agent)} just wrote.` : "It's paused until you answer."}</p>
-  <dl><dt>${what}</dt><dd class="mono">${esc(r.target)}</dd>${r.kind === "web" && r.detail ? `<dt>URL</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${["mcp", "text"].includes(r.kind) ? `<dt>Input</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${r.kind === "open" ? `<dt>Links</dt><dd class="mono">${r.detail.split("\n").map(esc).join("<br>")}</dd>` : ""}${r.test ? "" : `<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd>`}${r.rule ? `<dt>Your rule</dt><dd>Ask first: ${ruleText(r.rule)}</dd>` : ""}<dt>Agent</dt><dd>${esc(r.agent)}${r.race ? ", in the race" : ""}</dd></dl>
-  ${r.kind === "command" ? `<div class="warn">${r.act ? "Its box is still setting up, so this runs on this computer, not in the box. " : ""}Commands run with your user's access, so they can reach outside the folder.</div>` : ""}
+  <dl><dt>${what}</dt><dd class="mono">${esc(r.target)}</dd>${r.kind === "web" && r.detail ? `<dt>URL</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${["mcp", "text"].includes(r.kind) ? `<dt>Input</dt><dd class="mono">${esc(r.detail)}</dd>` : ""}${r.kind === "open" ? `<dt>Links</dt><dd class="mono">${r.detail.split("\n").map(esc).join("<br>")}</dd>` : ""}${r.test || r.act === "setup" ? "" : `<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd>`}${r.rule ? `<dt>Your rule</dt><dd>Ask first: ${ruleText(r.rule)}</dd>` : ""}<dt>Agent</dt><dd>${esc(r.agent)}${r.race ? ", in the race" : ""}</dd></dl>
+  ${r.kind === "command" ? `<div class="warn">${r.act && r.act !== "setup" ? "Its box is still setting up, so this runs on this computer, not in the box. " : ""}Commands run with your user's access, so they can reach outside the folder.</div>` : ""}
   ${r.again ? `<div class="warn">You always allow this, but what it runs in package.json changed since then, so mun asks again.</div>` : ""}
   ${r.test && r.detail ? `<div class="warn">${esc(r.detail)}</div>` : ""}
   ${r.test ? `<div class="muted">${r.race ? "" : "mun asks before each try. "}Allow Always also lets ${esc(r.agent)} run this command itself without asking.</div>` : ""}
@@ -111,7 +111,7 @@ export function showRequest() {
   ${r.git ? `<div class="warn">Git can run code from these files the next time you use it in this folder.</div>` : ""}
   ${r.kind === "path" && !r.rule ? `<div class="muted">Allow always covers this path and everything inside it, for ${esc(r.agent)} only.</div>` : ""}
   ${r.test ? "" : whyField("If you deny, say why")}
-  <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny">Deny</button>${r.rule ? "" : `<button class="btn" data-act="answer" data-c="always">Allow Always</button>`}<button class="btn blue" data-act="answer" data-c="once">Allow Once</button></div>`, { click: pickAsk, keydown: askKey }, !inText());
+  <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny">Deny</button>${r.rule || r.act === "setup" ? "" : `<button class="btn" data-act="answer" data-c="always">Allow Always</button>`}<button class="btn blue" data-act="answer" data-c="once">${r.act === "setup" ? "Allow" : "Allow Once"}</button></div>`, { click: pickAsk, keydown: askKey }, !inText());
 }
 
 function askKey(ev) {

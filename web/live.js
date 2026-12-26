@@ -13,6 +13,7 @@ import { plug, loadPlugins } from "./plug.js";
 import { loadChanges, loadBranch } from "./pages/changes.js";
 import { triggersHtml, schedulesHtml } from "./sheets/schedule.js";
 import { loadGit } from "./sheets/pr.js";
+import { paintSetup } from "./sheets/ready.js";
 import { showSpend } from "./sheets/spend.js";
 import { oldNews } from "./pages/old.js";
 import { offersHere, paintCmp, paintBusy, cmpHtml, chatHtml, showChat } from "./pages/chat.js";
@@ -117,6 +118,7 @@ export function onEvent(p) {
     if (app.view === "agent/" + p.agent.id) {
       const box = document.getElementById("live-pill");
       if (box) box.innerHTML = pill(doing(p.agent), p.agent.until);
+      paintSetup(p.agent);
       const ctl = $(`[data-ctl="${p.agent.id}"]`, main);
       if (ctl) ctl.innerHTML = controls(p.agent);
       const sc = main.querySelectorAll(".screen-ctl");

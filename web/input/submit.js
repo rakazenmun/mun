@@ -14,6 +14,7 @@ import { teamNeeds } from "../sheets/team.js";
 import { plugReviewSheet } from "../pages/plugins.js";
 import { signIn, mcpHtml } from "../pages/settings.js";
 import { refresh } from "../live.js";
+import { readyOf } from "../sheets/ready.js";
 
 const sending = new WeakSet();
 
@@ -73,7 +74,7 @@ document.addEventListener("submit", async (ev) => {
       const go = form.querySelector(".btn.blue");
       go.disabled = true;
       $(".err", form).hidden = true;
-      const a = await api("POST", "/api/issues/start", { ...data, project: app.project }).finally(() => (go.disabled = false));
+      const a = await api("POST", "/api/issues/start", { ...data, ready: readyOf(form), project: app.project }).finally(() => (go.disabled = false));
       if (a.old) {
         form.elements.old.value = "1";
         go.textContent = "Start Anyway";
@@ -111,7 +112,7 @@ document.addEventListener("submit", async (ev) => {
     } else if (kind === "agent") {
       const go = form.querySelector(".btn.blue");
       go.disabled = true;
-      const a = await api("POST", "/api/agents", { ...data, more: data.more.split("\n") }).finally(() => (go.disabled = false));
+      const a = await api("POST", "/api/agents", { ...data, more: data.more.split("\n"), ready: readyOf(form) }).finally(() => (go.disabled = false));
       await refresh();
       shut();
       location.hash = `#/agent/${a.id}`;
@@ -119,7 +120,7 @@ document.addEventListener("submit", async (ev) => {
       const go = form.querySelector(".btn.blue");
       go.disabled = true;
       $(".err", form).hidden = true;
-      await api("POST", `/api/agents/${data.id}/folders`, { folder: data.folder }).finally(() => (go.disabled = false));
+      await api("POST", `/api/agents/${data.id}/folders`, { folder: data.folder, branch: data.branch, ready: readyOf(form) }).finally(() => (go.disabled = false));
       await refresh();
       shut();
       render();
@@ -230,7 +231,7 @@ document.addEventListener("submit", async (ev) => {
       await api("POST", "/api/tasks", data);
       shut();
     } else if (kind === "edit") {
-      await api("PATCH", `/api/agents/${data.id}`, data);
+      await api("PATCH", `/api/agents/${data.id}`, { ...data, ready: readyOf(form) });
       shut();
       render();
     } else if (kind === "debate") {
@@ -242,7 +243,7 @@ document.addEventListener("submit", async (ev) => {
       const go = form.querySelector(".btn.blue");
       go.disabled = true;
       $(".err", form).hidden = true;
-      await api("POST", "/api/races", { job: data.job, ids: new FormData(form).getAll("ids"), folder: data.spot || data.folder, test: data.test, project: app.project }).finally(() => (go.disabled = false));
+      await api("POST", "/api/races", { job: data.job, ids: new FormData(form).getAll("ids"), folder: data.spot || data.folder, test: data.test, ready: readyOf(form), project: app.project }).finally(() => (go.disabled = false));
       app.newRace = false;
       render();
     } else if (kind === "debate-say") {

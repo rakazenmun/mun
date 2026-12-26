@@ -3,6 +3,7 @@ import * as lines from "../lines.js";
 import { here, short, app, agentById, raceNow, api, reposOf } from "../state.js";
 import { esc, pill, isFree, planned, spentText, span, kilo, many, aria, bubble, filesOf, tint, $, md } from "../text.js";
 import { main, render, drawSoon } from "../draw.js";
+import { readyHtml } from "../sheets/ready.js";
 import { eventHtml, catchUp, steps } from "../events.js";
 
 const testing = (l) => ["ask", "line", "running"].includes(l.test?.state);
@@ -27,6 +28,7 @@ function raceForm() {
     ${list.some((a) => a.full) ? `<div class="hint danger">An agent with full access can still change your real folder with a command.</div>` : ""}
     <label>Test command</label><input name="test" class="mono" autocomplete="off" spellcheck="false" placeholder="Optional, like npm test">
     <div class="hint">When an agent is done, mun runs this on its copy and shows if it passed.</div>
+    <details class="extra"><summary>More options<span class="set ready-set"></span></summary>${readyHtml()}</details>
     <div class="err" role="alert" hidden></div>
     <div class="actions"><button class="btn blue">Start Race</button></div>
   </form>`;
@@ -108,6 +110,7 @@ function laneHtml(r, l, i) {
 
 function raceLine(r) {
   const where = `<span class="mono">${esc(short(r.folder))}</span>`;
+  if (r.status === "copying" && r.setup) return `Running <span class="mono">${esc(r.setup)}</span> in ${r.lanes.length} copies of ${where}…`;
   if (r.status === "copying") return `Copying ${where} for ${r.lanes.length} agents…`;
   if (r.status === "dropped") return r.why ? esc(r.why) : `You kept none of them. ${where} didn't change.`;
   if (r.status === "kept") {

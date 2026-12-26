@@ -16,6 +16,7 @@ import { sharePreview, gifPreview } from "../sheets/share.js";
 import { loadOllama } from "../pages/local.js";
 import { agentSheet, appNote, checkModels, loadModels } from "../sheets/agent.js";
 import { teamModel, showNeeds, teamSheet } from "../sheets/team.js";
+import { paintReady } from "../sheets/ready.js";
 import { routerModels } from "../pages/settings.js";
 import { on, turn } from "../notify.js";
 
@@ -53,6 +54,7 @@ document.addEventListener("change", (ev) => {
     const row = ev.target.nextElementSibling;
     row.hidden = !!ev.target.value;
     if (!row.hidden) $("input", row).focus();
+    paintReady(ev.target.form);
     return;
   }
   if (ev.target.name === "repeat" && ev.target.form?.dataset.form === "schedule") {

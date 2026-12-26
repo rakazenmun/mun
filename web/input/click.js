@@ -23,6 +23,7 @@ import { raceOn, laneFiles } from "../pages/race.js";
 import { loadOllama } from "../pages/local.js";
 import { agentSheet, folderSheet, paintExtra } from "../sheets/agent.js";
 import { issueLook, issueSheet } from "../sheets/issue.js";
+import { paintReady, addFile, useSetup } from "../sheets/ready.js";
 import { teamSheet, importSheet, exportTeam } from "../sheets/team.js";
 import { accountFields, accountSheet, keyFields, keySheet } from "../sheets/key.js";
 import { plugAddSheet, getPlugin, addedToast, plugSetSheet } from "../pages/plugins.js";
@@ -191,7 +192,11 @@ document.addEventListener("click", async (ev) => {
       const to = el.closest("form").elements[el.dataset.into || "folder"];
       if (dir) to.value = to.localName === "textarea" && to.value.trim() ? `${to.value.trim()}\n${dir}` : dir;
       paintExtra();
+      paintReady(el.closest("form"));
     }
+    else if (act === "ready-add") addFile(el);
+    else if (act === "ready-use") useSetup(el);
+    else if (act === "setup-again") await api("POST", `/api/agents/${id}/setup`, { folder: el.dataset.folder });
     else if (act === "show") {
       if (!(await window.mun.show(app.live.id, el.dataset.path || ""))) toast("That file is gone.");
     }
