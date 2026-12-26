@@ -21,7 +21,7 @@ Open **Plugins** in the sidebar and press **Add**, or use **Add Your Own** there
 - If the plugin has a `package.json` with `dependencies` and no `node_modules`, mun runs `npm install --omit=dev --ignore-scripts`.
 - Adding a plugin with an id that's already installed replaces it.
 
-While you work on a plugin, add it from its folder, then add it again after each change. Turning it off and on also reloads `main` and `web`, but files that `main` imports stay cached until mun restarts.
+While you work on a plugin, add it from its folder, then add it again after each change. Turning it off and on also reloads `main` and `web`. With `commands` access, files that `main` imports stay cached until mun restarts.
 
 ## The list
 
@@ -105,13 +105,13 @@ Every plugin lists the access it uses. mun shows the list in plain words before 
 | `issues` | Start agents from issues in another tracker | `issues.add` |
 | `ui` | Add pages, panels, commands and settings to mun | the `web` and `style` files |
 | `theme` | Change how mun looks | `themes` |
-| `network` | Use the internet | declared only |
-| `files` | Read and write files on your computer | declared only |
-| `commands` | Run programs on your computer | declared only |
+| `network` | Use the internet | the internet for `main` |
+| `files` | Read and write files on your computer | files outside the plugin's folder and `dataDir` |
+| `commands` | Run programs on your computer, with the same access you have | any program, and `main` runs inside mun |
 
 mun enforces access on its own API: a call that needs access the manifest doesn't list throws, for example `Chat Log didn't list 'talk' access in mun-plugin.json.`
 
-It doesn't sandbox the code itself. `main` is a normal Node module and `web` runs in the app window, so a plugin can do anything mun can. That's why the install sheet says to add only plugins you trust. List `network`, `files` and `commands` honestly when you use them, so people see it before they add the plugin.
+`main` runs in its own process, behind the same wall as an agent's commands. Without `files`, `network` or `commands` those calls fail, and the plugin's row in Settings says what it tried, with a link to allow it. What it hands to mun has to be plain data or functions. A plugin that lists `commands` runs inside mun instead and can do anything you can. On Windows mun can't keep `main` off the internet. `web` runs in the app window, so it can go online and do anything you can do in mun.
 
 ## main: the Node side
 
