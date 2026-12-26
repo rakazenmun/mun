@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { mockServer } from "./mock.js";
-import { fakeClouds } from "./fakes.js";
+import { fakeClouds, told } from "./fakes.js";
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-switch-"));
 const mock = await mockServer();
@@ -58,7 +58,7 @@ const png = "iVBORw0KGgo=";
 
 const native = {
   anthropic: (h) => h.push({ role: "assistant", content: [{ type: "thinking", thinking: "secret plan", signature: "sig" }, { type: "text", text: "Reading both." }, { type: "tool_use", id: "toolu_1", name: "read_file", input: { path: "a.txt" } }, { type: "tool_use", id: "toolu_2", name: "read_file", input: { path: "b.txt" } }] }),
-  openai: (h) => h.push({ type: "reasoning", id: "rs_1", summary: [{ type: "summary_text", text: "secret plan" }] }, { type: "message", id: "msg_1", role: "assistant", status: "completed", content: [{ type: "output_text", text: "Reading both.", annotations: [] }] }, { type: "function_call", id: "fc_1", call_id: "toolu_1", name: "read_file", arguments: '{"path":"a.txt"}' }, { type: "function_call", id: "fc_2", call_id: "toolu_2", name: "read_file", arguments: '{"path":"b.txt"}' }),
+  openai: (h) => h.push({ type: "reasoning", id: "rs_1", summary: [{ type: "summary_text", text: "secret plan" }], encrypted_content: "gAAAA" }, { type: "message", role: "assistant", content: [{ type: "output_text", text: "Reading both.", annotations: [] }] }, { type: "function_call", call_id: "toolu_1", name: "read_file", arguments: '{"path":"a.txt"}' }, { type: "function_call", call_id: "toolu_2", name: "read_file", arguments: '{"path":"b.txt"}' }),
   chatgpt: (h) => h.push({ type: "reasoning", id: "rs_1", summary: [], encrypted_content: "secret plan" }, { type: "message", role: "assistant", content: [{ type: "output_text", text: "Reading both.", annotations: [] }] }, { type: "function_call", call_id: "toolu_1", namespace: "mun", name: "read_file", arguments: '{"path":"a.txt"}' }, { type: "function_call", call_id: "toolu_2", namespace: "mun", name: "read_file", arguments: '{"path":"b.txt"}' }),
   gemini: (h) => h.push({ role: "model", parts: [{ text: "secret plan", thought: true }, { text: "Reading both." }, { functionCall: { id: "toolu_1", name: "read_file", args: { path: "a.txt" } }, thoughtSignature: "sig" }, { functionCall: { id: "toolu_2", name: "read_file", args: { path: "b.txt" } } }] }),
   ollama: (h) => h.push({ role: "assistant", content: "Reading both.", thinking: "secret plan", tool_calls: [{ function: { name: "read_file", arguments: { path: "a.txt" } } }, { function: { name: "read_file", arguments: { path: "b.txt" } } }] }),
@@ -163,7 +163,7 @@ test("an agent moved from an anthropic key to an openai key can debate", async (
   assert.equal(d.status, "done", d.why);
   assert.deepEqual(d.entries.map((e) => e.text), ["Yes, two years is enough.", "No, it isn't."]);
   assert.deepEqual(errors(await live(a.id)), []);
-  const { input } = fake.seen.find((s) => s.body?.instructions?.includes("You are Pro,")).body;
+  const { input } = fake.seen.find((s) => told(s.body).includes("You are Pro,")).body;
   assert.match(JSON.stringify(input), /write a\.txt/);
   assert.match(JSON.stringify(input), /alpha/);
 });

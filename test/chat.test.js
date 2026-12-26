@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fakeChats } from "./fake-chats.js";
-import { fakeClouds } from "./fakes.js";
+import { fakeClouds, told } from "./fakes.js";
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-chat-"));
 process.env.MUN_HOME = home;
@@ -214,7 +214,7 @@ test("an agent keeps its chat when it moves between companies", async () => {
   clouds.scripts.Mover = [[{ text: "Back home." }]];
   await api("POST", "/api/chat", { to: "Mover", text: "and back" });
   assert.deepEqual(errors(await finished(a.id, ++runs)), []);
-  const input = JSON.stringify(clouds.seen.filter((s) => s.body?.instructions?.includes("You are Mover,")).at(-1).body.input);
+  const input = JSON.stringify(clouds.seen.filter((s) => told(s.body).includes("You are Mover,")).at(-1).body.input);
   assert.ok(input.includes("Hello from mistral-large-4.") && !input.includes("reasoning_details") && !input.includes("Let me look."));
 });
 

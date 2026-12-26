@@ -3,6 +3,8 @@ import crypto from "node:crypto";
 
 // fake openai responses and gemini generateContent servers that follow the real wire format and reject what the real ones reject
 
+export const told = (body) => body?.instructions || (body?.input?.[0]?.role === "developer" ? body.input[0].content : "");
+
 const id = (p) => p + crypto.randomBytes(12).toString("hex");
 const tokens = (s) => Math.ceil(String(s ?? "").length / 4);
 const chunks = (s, n = 12) => (s ? s.match(new RegExp(`[\\s\\S]{1,${n}}`, "g")) : []);
@@ -88,7 +90,7 @@ export async function fakeClouds() {
     for (const [i, it] of input.entries()) {
       if (it.type === "reasoning") {
         if (body.store === false && !it.encrypted_content) return [404, `Item with id '${it.id}' not found. Items are not persisted when \`store\` is set to false. Try again with \`store\` set to true, or remove this item from your input.`, "input"];
-        if (body.store !== false && !items.has(it.id)) return [404, `Item with id '${it.id}' not found.`, "input"];
+        if (body.store !== false && !it.encrypted_content && !items.has(it.id)) return [404, `Item with id '${it.id}' not found.`, "input"];
         const after = input[i + 1];
         if (!after || !(after.type === "function_call" || (after.type === "message" && after.role === "assistant") || after.role === "assistant")) return [400, `Item '${it.id}' of type 'reasoning' was provided without its required following item.`, "input"];
       }
@@ -132,7 +134,7 @@ export async function fakeClouds() {
       const text = parts.filter((p) => p.think).map((p) => p.think).join("");
       think += tokens(text);
       rs = { id: id("rs_"), type: "reasoning", summary: body.reasoning?.summary && text ? [{ type: "summary_text", text }] : [] };
-      if (body.include?.includes("reasoning.encrypted_content")) rs.encrypted_content = "gAAAA" + crypto.randomBytes(24).toString("base64");
+      rs.encrypted_content = "gAAAA" + crypto.randomBytes(24).toString("base64");
       output.push(rs);
       items.set(rs.id, {});
     }
@@ -212,8 +214,8 @@ export async function fakeClouds() {
     if (url !== "/responses") return oaFail(res, 404, `Invalid URL (${req.method} ${req.url})`);
     const bad = oaCheck(body);
     if (bad) return oaFail(res, bad[0], bad[1], bad[2], "invalid_request_error", bad[3] || null);
-    const router = /^You route messages/.test(body.instructions || "");
-    const parts = router ? [{ text: route(typeof body.input === "string" ? body.input : body.input.at(-1).content) }] : turn(body.instructions, body);
+    const router = /^You route messages/.test(told(body));
+    const parts = router ? [{ text: route(typeof body.input === "string" ? body.input : body.input.at(-1).content) }] : turn(told(body), body);
     const run = oaRun(body, parts);
     const key2 = body.prompt_cache_key || "";
     if (!body.stream) return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(oaResponse(body, run, key2)));

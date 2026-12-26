@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import { execFileSync } from "node:child_process";
-import { fakeClouds } from "./fakes.js";
+import { fakeClouds, told } from "./fakes.js";
 import { claude, claudeAt, codex, codexAt, ids, put } from "./old-files.js";
 
 const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-old-attack-")));
@@ -60,7 +60,7 @@ async function until(check, ms = 8000) {
   throw new Error("timed out");
 }
 
-const asks = () => clouds.seen.filter((s) => s.body?.instructions?.includes("You are Ada,"));
+const asks = () => clouds.seen.filter((s) => told(s.body).includes("You are Ada,"));
 const list = async () => (await call("GET", "/api/old")).chats;
 const search = async (q) => (await call("POST", "/api/search", { q })).hits;
 const onDisk = () => (fs.existsSync(kept) ? fs.readdirSync(kept).map((f) => fs.readFileSync(path.join(kept, f), "latin1")).join("\n") : "");

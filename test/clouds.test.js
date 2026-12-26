@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fakeClouds } from "./fakes.js";
+import { fakeClouds, told } from "./fakes.js";
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-clouds-"));
 process.env.MUN_HOME = home;
@@ -42,7 +42,7 @@ const finished = (id, runs = 1) => until(async () => {
   const d = await live(id);
   return d.spend.runs.length >= runs && d.spend.runs.at(-1).end && d.agent.status === "idle" && d;
 });
-const sent = (name) => fake.seen.filter((s) => s.method === "POST" && JSON.stringify(s.body?.instructions || s.body?.systemInstruction || "").includes(`You are ${name},`)).map((s) => s.body);
+const sent = (name) => fake.seen.filter((s) => s.method === "POST" && JSON.stringify(told(s.body) || s.body?.systemInstruction || "").includes(`You are ${name},`)).map((s) => s.body);
 const errors = (d) => d.events.filter((e) => e.type === "error" || (e.type === "note" && /failed|error|went wrong/i.test(e.text))).map((e) => e.text);
 
 const keys = {};
@@ -247,7 +247,7 @@ test("every step of a bug fix starts with all of the step before it, so the cach
     const d = await finished(a.id);
     assert.deepEqual(errors(d), [], provider);
     assert.match(fs.readFileSync(path.join(a.folder, "sum.js"), "utf8"), /a \+ b;\n$/);
-    const all = sent(name).map((b) => ({ start: JSON.stringify([b.instructions || b.systemInstruction, b.tools]), chat: b.input || b.contents }));
+    const all = sent(name).map((b) => ({ start: JSON.stringify([told(b) || b.systemInstruction, b.tools]), chat: b.input?.slice(1) || b.contents }));
     assert.equal(all.length, 5);
     for (let i = 1; i < all.length; i++) {
       assert.equal(all[i].start, all[0].start, provider);
