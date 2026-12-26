@@ -15,10 +15,11 @@ async function open(hash, project) {
   location.hash = hash;
 }
 
-function say(title, body, hash, project) {
+// the page plays its own sound for these, and two at once is noise
+function say(title, body, hash, project, rings) {
   if (!on() || (!document.hidden && document.hasFocus())) return;
   try {
-    const n = new Notification(title, { body, tag: `${title} ${body}`, icon: "icon.svg" });
+    const n = new Notification(title, { body, tag: `${title} ${body}`, icon: "icon.svg", silent: !!rings || app.settings.sound === "off" });
     n.onclick = () => (n.close(), open(hash, project).catch(() => {}));
   } catch {}
 }

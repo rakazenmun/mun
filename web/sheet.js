@@ -2,7 +2,7 @@ import { bare, asking, closeAsk, openAsk } from "./ask.js";
 import { unhide, askLine, guideNotes } from "./asks.js";
 import { app, api } from "./state.js";
 import { $, esc, md, ruleText } from "./text.js";
-import { sheet, toast, say, palKey } from "./draw.js";
+import { sheet, toast, say, palKey, nextKey } from "./draw.js";
 import { keep, inText, handBack } from "./focus.js";
 
 let ids = 0;
@@ -115,7 +115,7 @@ export function showRequest() {
 }
 
 function askKey(ev) {
-  if (palKey(ev) || ev.key !== "Enter" || ev.isComposing || ev.repeat || ev.target.id !== "ask-why") return;
+  if (palKey(ev) || nextKey(ev) || ev.key !== "Enter" || ev.isComposing || ev.repeat || ev.target.id !== "ask-why") return;
   if (ev.target.value.trim()) ev.target.ownerDocument.querySelector('[data-c="deny"]').click();
 }
 

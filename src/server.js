@@ -289,6 +289,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       if (b.router?.keyId && !String(b.router.model || "").trim()) throw new Error("Pick a model for the router.");
       if (Array.isArray(b.models)) return store.setSettings({ models: b.models.map((m) => ({ name: String(m.name), tag: String(m.tag).trim(), size: Number(m.size) || 0, note: String(m.note || "") })) });
       if (b.alerts !== undefined) return store.setSettings({ alerts: b.alerts === true });
+      if (b.sound !== undefined) return store.setSettings({ sound: ["tune", "name", "off"].includes(b.sound) ? b.sound : "tune" });
       if (b.editor !== undefined) return store.setSettings({ editor: String(b.editor || "") });
       if (b.boxNet !== undefined) return store.setSettings({ boxNet: b.boxNet === true });
       if (b.boxes !== undefined) {

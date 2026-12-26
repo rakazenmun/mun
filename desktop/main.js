@@ -19,6 +19,7 @@ if (!app.requestSingleInstanceLock()) app.exit();
 const path = fixPath();
 
 app.setName("mun");
+if (process.platform === "linux") app.commandLine.appendSwitch("enable-speech-dispatcher");
 
 function open(hash = "") {
   win = new BrowserWindow({
@@ -155,7 +156,7 @@ app.whenReady().then(async () => {
     key = `?k=${server.token}`;
     open();
     awake();
-    alerts({ focused: () => !!win?.isFocused(), open: show });
+    alerts({ focused: () => !!win?.isFocused(), up: () => !!win, open: show });
     updates(() => win);
   } catch (err) {
     console.error(err);

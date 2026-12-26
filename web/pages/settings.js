@@ -7,6 +7,7 @@ import { openSheet } from "../sheet.js";
 import { boxHtml } from "../box.js";
 import { starters } from "../sheets/agent.js";
 import { changerText } from "../bring.js";
+import { keyHint } from "../needs.js";
 import { pluginsHtml, themeHtml } from "./plugins.js";
 
 export function routerName() {
@@ -15,14 +16,18 @@ export function routerName() {
   return key ? `${esc(key.label)} · <span class="mono">${esc(r.model)}</span>` : "Automatic: Granite once it's downloaded in Local Models, otherwise the lead's own model";
 }
 
+const sounds = [["tune", "Each agent's own tune"], ["name", "Say its name"], ["off", "Off"]];
+
 export function settingsPage() {
   return `<div class="page">
     <div class="head"><div><h1>Settings</h1><div class="sub">Saved on ${app.device ? esc(app.host) : "this computer"}.</div></div></div>
     <section class="group"><div class="group-head"><h2>Router</h2><div class="tools"><a class="btn small" href="#/router" aria-label="Log of the router">Log</a></div></div>
       <div class="list"><form class="row" data-form="router"><span class="grow">Model that decides who steps in</span><select name="keyId" aria-label="Router API key"><option value="">Automatic</option>${app.keys.map((k) => `<option value="${k.id}" ${k.id === app.settings.router?.keyId ? "selected" : ""}>${keyName(k)}</option>`).join("")}</select><select name="model" aria-label="Router model" hidden></select><input name="typed" aria-label="Router model" placeholder="Type a model name" autocomplete="off" hidden><button class="btn small" aria-label="Save router">Save</button></form>
       <div class="row muted" id="router-note">Automatic uses Granite once it's downloaded in Local Models, otherwise the lead's own model. Every decision goes in the router log.</div></div></section>
-    ${window.mun ? `<section class="group"><div class="group-head"><h2>Alerts</h2></div>
-      <div class="list"><label class="row check"><span class="grow">Tell me when an agent needs my OK, messages me, hits an error or reaches its budget, while mun is in the background</span><input type="checkbox" data-alerts ${app.settings.alerts === false ? "" : "checked"}></label></div></section>` : ""}
+    <section class="group"><div class="group-head"><h2>Alerts</h2></div>
+      <div class="list">${window.mun ? `<label class="row check"><span class="grow">Tell me when an agent needs my OK, messages me, hits an error or reaches its budget, while mun is in the background</span><input type="checkbox" data-alerts ${app.settings.alerts === false ? "" : "checked"}></label>` : ""}
+      <div class="row"><span class="grow">Sound when an agent starts waiting on you</span><select data-sound aria-label="Sound when an agent starts waiting on you">${sounds.map(([v, t]) => `<option value="${v}" ${v === (app.settings.sound || "tune") ? "selected" : ""}>${t}</option>`).join("")}</select><button class="btn small" data-act="sound" aria-label="Play the sounds" ${app.settings.sound === "off" ? "disabled" : ""}>Play</button></div>
+      <div class="row muted">Press ${keyHint} to go to the next agent waiting on you.</div></div></section>
     ${can() ? `<section class="group"><div class="group-head"><h2>Alerts in this browser</h2></div>
       <div class="list"><label class="row check"><span class="grow">Tell me when an agent needs my OK, messages me, hits an error or reaches its budget, while this page is in the background</span><input type="checkbox" data-notify ${on() ? "checked" : ""}></label></div></section>` : ""}
     <section class="group"><div class="group-head"><h2>Editor</h2></div>

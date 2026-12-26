@@ -14,6 +14,7 @@ import { issueSheet } from "../sheets/issue.js";
 import { importSheet, exportTeam } from "../sheets/team.js";
 import { keySheet } from "../sheets/key.js";
 import { plugAddSheet } from "../pages/plugins.js";
+import { goNext, keyHint, waiting } from "../needs.js";
 import { closeMenu } from "./menu.js";
 
 export const pal = { items: [], at: 0, hits: [], n: 0 };
@@ -31,6 +32,7 @@ function palItems() {
     await api("PATCH", `/api/projects/${p.id}`, { current: true });
     location.hash = "#/agents";
   } });
+  if (waiting().length) out.push({ label: "Go to the Next Agent Waiting on You", hint: keyHint, run: goNext });
   const busy = here("agents").filter((a) => a.status === "working" || a.status === "waiting" || a.paused);
   if (busy.length) {
     const paused = busy.every((a) => a.paused);

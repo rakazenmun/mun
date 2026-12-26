@@ -4,9 +4,10 @@ import * as store from "../src/store.js";
 import { alerts as hear } from "../web/alerts.js";
 
 export function alerts(show) {
-  const say = (title, body, hash, project) => {
+  // the window plays its own sound for these, and two at once is noise
+  const say = (title, body, hash, project, rings) => {
     if (store.settings().alerts === false || !Notification.isSupported() || show.focused()) return;
-    const n = new Notification({ title, body });
+    const n = new Notification({ title, body, silent: store.settings().sound === "off" || (!!rings && show.up()) });
     n.on("click", () => {
       if (store.getProject(project) && project !== store.current()) {
         store.setSettings({ project });

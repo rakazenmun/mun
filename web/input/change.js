@@ -8,6 +8,7 @@ import { showErr } from "../sheet.js";
 import { attach } from "../composer.js";
 import { rulePart } from "../pages/rules.js";
 import { plug, theme } from "../plug.js";
+import { sample, hush } from "../sound.js";
 import { prSheet } from "../sheets/pr.js";
 import { showChat } from "../pages/chat.js";
 import { showLog } from "../pages/log.js";
@@ -113,6 +114,13 @@ document.addEventListener("change", async (ev) => {
   if (ev.target.matches("[data-notify]")) {
     await turn(ev.target.checked).catch((err) => toast(err.message));
     return (ev.target.checked = on());
+  }
+  if (ev.target.matches("[data-sound]")) {
+    Object.assign(app.settings, await api("PATCH", "/api/settings", { sound: ev.target.value }));
+    $('[data-act="sound"]', main).disabled = app.settings.sound === "off";
+    if (app.settings.sound !== "off") return sample();
+    hush();
+    return toast("Sounds off");
   }
   if (ev.target.matches("[data-editor]")) {
     Object.assign(app.settings, await api("PATCH", "/api/settings", { editor: ev.target.value }));

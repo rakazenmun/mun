@@ -10,11 +10,11 @@ export function alerts({ say, projectOf, count = () => {} }) {
     if (p.op === "request") {
       waiting.add(p.request.id);
       const r = p.request;
-      say(`${r.agent} needs your OK`, cut(askLine(unhide(r))), r.race ? "#/race" : `#/agent/${r.agentId}`, projectOf(r.agentId));
+      say(`${r.agent} needs your OK`, cut(askLine(unhide(r))), r.race ? "#/race" : `#/agent/${r.agentId}`, projectOf(r.agentId), true);
     }
     if (p.op === "answered") waiting.delete(p.id);
     if (p.op === "request" || p.op === "answered") count(waiting.size);
-    if (p.op === "chat" && p.msg.to === "user" && p.msg.from !== "user") say(p.msg.from, cut(p.msg.text), "#/chat", p.msg.project);
+    if (p.op === "chat" && p.msg.to === "user" && p.msg.from !== "user") say(p.msg.from, cut(p.msg.text), "#/chat", p.msg.project, p.msg.from !== "mun");
     if (p.op === "race") {
       const on = p.race.status === "open" && p.race.lanes.some((l) => ["ready", "running"].includes(l.state));
       if (racing.delete(p.race.id) && !on && p.race.status === "open") say("The race is done", "Pick the copy to keep.", "#/race", p.race.project);
@@ -30,8 +30,8 @@ export function alerts({ say, projectOf, count = () => {} }) {
       const before = was.get(a.id);
       was.set(a.id, a.status);
       if (before === a.status) return;
-      if (a.status === "error") say(`${a.name} hit an error`, cut(a.last || "Open it to see what went wrong."), ...at);
-      if (a.status === "budget") say(`${a.name} stopped`, "It reached its budget.", ...at);
+      if (a.status === "error") say(`${a.name} hit an error`, cut(a.last || "Open it to see what went wrong."), ...at, !a.race);
+      if (a.status === "budget") say(`${a.name} stopped`, "It reached its budget.", ...at, !a.race);
     }
   };
 }

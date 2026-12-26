@@ -69,3 +69,4 @@ export const later = (tools) => Object.assign(set, tools);
 export const render = () => set.render();
 export const rerender = () => set.rerender();
 export const palKey = (ev) => set.palKey(ev);
+export const nextKey = (ev) => set.nextKey(ev);

@@ -110,6 +110,7 @@ async function boot() {
   if (app.version && s.version !== app.version) return reload();
   Object.assign(app, s);
   app.routing.clear();
+  for (const { id } of app.projects) app.seen[id] ??= app.chat.filter((m) => (m.project || "main") === id).length;
   lines.forget();
   Object.assign(names, s.names);
   await loadPlugins();
