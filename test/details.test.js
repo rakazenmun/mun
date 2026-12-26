@@ -86,8 +86,8 @@ test("list_files says when there is more than it shows", async () => {
 });
 
 test("search_files says which big files it left out", async () => {
-  const s = setup({ "big.log": `${"x".repeat(99)}\n`.repeat(21000) + "needle\n", "big.bin": Buffer.alloc(3e6), "a.txt": "hay" });
-  assert.match(await s.run("search_files", { query: "needle" }), /^\[Files over 2 MB aren't searched: big\.log\.\]\nNo line/);
+  const s = setup({ "big.log": `${"x".repeat(99)}\n`.repeat(21000) + "needle\n", "big.bin": Buffer.alloc(3e6), "a.txt": "hay", "wide.txt": Buffer.from(`\ufeff${"x".repeat(1100000)}`, "utf16le") });
+  assert.match(await s.run("search_files", { query: "needle" }), /^\[Files over 2 MB aren't searched: big\.log, wide\.txt\.\]\nNo line/);
 });
 
 test("letters that arrive in two pieces stay whole", async () => {

@@ -357,7 +357,7 @@ const heads = /^(?:(?:export|default|declare|public|private|protected|internal|s
 function outline(lines) {
   const all = lines.flatMap((l, i) => {
     const t = l.trim();
-    if (!t || flow.test(t) || !(heads.test(t) || starts.test(t) || (t === l && (made.test(t) || cases.test(t))))) return [];
+    if (!t || flow.test(t) || !(heads.test(t) || starts.test(t) || (t === l.trimEnd() && (made.test(t) || cases.test(t))))) return [];
     return [{ deep: l.length - l.trimStart().length, text: `${i + 1}: ${l.slice(0, 120).trimEnd()}` }];
   });
   const size = (list) => list.reduce((n, x) => n + x.text.length + 1, 0);
@@ -482,15 +482,16 @@ async function search(spot, query, { signal, shut }) {
       break;
     }
     let data;
+    let utf16;
     try {
       const big = fs.lstatSync(f.full).size > 2e6;
       data = grab(f, big && 8000);
-      if (big && !data.includes(0) && !docs.isDoc(f.show)) wide.push(f.show);
+      utf16 = data[0] === 0xff && data[1] === 0xfe;
+      if (big && (utf16 || !data.includes(0)) && !docs.isDoc(f.show)) wide.push(f.show);
       if (big) continue;
     } catch {
       continue;
     }
-    const utf16 = data[0] === 0xff && data[1] === 0xfe;
     if (!utf16 && data.subarray(0, 8000).includes(0)) continue;
     const lines = open(data).text.split("\n");
     tests.forEach((fits, k) => {

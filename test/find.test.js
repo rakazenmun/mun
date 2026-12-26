@@ -156,6 +156,8 @@ test("a long file of code comes back as where its parts start", async () => {
   assert.deepEqual(out.slice(1, 3), ["2: export function f0(x) {", "206: export function f1(x) {"]);
   assert.deepEqual(out.slice(-3).map((l) => l.replace(/^\d+/, "n")), ["n: class Shop {", "n:   pay(x) {", "n: const go = async (a) => {"]);
   assert.match(await run("read_file", { path: "big.js", from: 2 }), /^\[lines 2 to /);
+  put("win.js", Array.from({ length: 10 }, (_, i) => `const f${i} = (x) => {\n${body}};\n`).join("").replaceAll("\n", "\r\n"));
+  assert.match(await run("read_file", { path: "win.js" }), /starts?, so read[^\n]*\n1: const f0 = \(x\) => \{\n203: const f1/);
   put("big.txt", "just words\n".repeat(4000));
   assert.match(await run("read_file", { path: "big.txt" }), /^\[lines 1 to \d+ of 4001\. Find the rest/);
 });
