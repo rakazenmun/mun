@@ -182,3 +182,13 @@ test("a repo an agent made in its folder can't run its own filters when mun save
   assert.equal(await git.commit(a, "gone"), true);
   assert.equal(sh(a.folder, "ls-files"), "a.txt");
 });
+
+test("an edit of the same length right after a commit is saved too", async () => {
+  const a = await agent("Quick", repo());
+  for (let i = 0; i < 20; i++) {
+    const text = ["two", "six", "ten"][i % 3];
+    put(a.folder, "a.txt", `${text}\n`);
+    assert.equal(await git.commit(a, `turn ${i}`), true, `turn ${i}`);
+    assert.equal(sh(a.folder, "show", "HEAD:a.txt"), text);
+  }
+});

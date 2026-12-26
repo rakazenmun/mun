@@ -192,6 +192,12 @@ async function leaks(folder) {
   return out;
 }
 
+function twin(from, to, flag = 0) {
+  const { mtimeMs } = fs.statSync(from);
+  fs.copyFileSync(from, to, flag);
+  fs.utimesSync(to, Math.floor(mtimeMs / 1000), Math.floor(mtimeMs / 1000));
+}
+
 // git add looks into a repo inside the folder with the filters of that repo, and an agent can write those
 async function stage(agent) {
   const { folder } = agent;
@@ -199,11 +205,11 @@ async function stage(agent) {
   const mine = path.join(home, `index-${newId()}`);
   const env = { GIT_INDEX_FILE: mine };
   try {
-    if (fs.existsSync(index)) fs.copyFileSync(index, mine);
+    if (fs.existsSync(index)) twin(index, mine);
     const inner = (await git(folder, { env }, ...safe(), "ls-files", "-s", "-z")).split("\0").filter((l) => l.startsWith("160000")).map((l) => l.slice(l.indexOf("\t") + 1));
     await git(folder, { env }, ...(await leave(folder)), "add", "-A", ...(await own(agent)), ...inner.map((p) => `:(exclude,literal)${p}`));
     if (inner.length) await feed(folder, [...safe(), "update-index", "-z", "--add", "--remove", "--stdin"], inner.join("\0") + "\0", env);
-    fs.copyFileSync(mine, `${index}.lock`, fs.constants.COPYFILE_EXCL);
+    twin(mine, `${index}.lock`, fs.constants.COPYFILE_EXCL);
     try {
       fs.renameSync(`${index}.lock`, index);
     } catch (err) {
