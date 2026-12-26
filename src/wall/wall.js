@@ -1,0 +1,230 @@
+import fs from "node:fs";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import * as store from "../store.js";
+import { send } from "../bus.js";
+import { log } from "../log.js";
+import { policy, reach, real, user, tmpOf, repo, spaces } from "./places.js";
+import * as linux from "./linux.js";
+import * as darwin from "./mac.js";
+
+const system = process.platform;
+const kinds = { linux, darwin };
+const state = { status: "unknown", why: "", fix: "" };
+let bin = "";
+let looking = null;
+
+export const LOOSE = "no walls";
+export const NET = "internet";
+export const on = () => store.settings().walls !== false && process.env.MUN_WALLS !== "off";
+export const online = () => store.settings().wallNet !== false;
+const whole = (agent) => system === "win32" && spaces(agent).some((f) => store.within(f, user));
+export const up = (agent) => on() && state.status === "ready" && !agent?.full && !(agent && whole(agent));
+export function facts(agent) {
+  const all = spaces(agent);
+  const more = all.flatMap((f) => repo(f).more).some((d) => !/[\\/]\.git([\\/]|$)/.test(d));
+  return { net: system === "win32" || online(), ...(system === "win32" && { home: true }), ...(all.length > 1 && { many: true }), ...(all.some((f) => store.within(f, user)) && { wide: true }), ...(more && { repo: true }) };
+}
+export const info = () => ({ ...state, on: on(), net: online(), holdsNet: system !== "win32", system });
+
+function set(patch) {
+  if (patch.status !== state.status && patch.why) log("error", `Walls: ${patch.why}`);
+  Object.assign(state, patch);
+  send({ op: "wall", wall: info() });
+}
+
+function which(name) {
+  for (const dir of String(process.env.PATH || "").split(path.delimiter)) {
+    const full = path.join(dir, name);
+    if (path.isAbsolute(dir) && fs.statSync(full, { throwIfNoEntry: false })?.isFile()) return full;
+  }
+  return "";
+}
+
+// check
+const fixes = {
+  missing: ["Commands aren't walled in, because bubblewrap isn't installed.", "Install the bubblewrap package, then press Try Again. On Ubuntu and Debian that's sudo apt install bubblewrap."],
+  spaces: ["Commands aren't walled in, because this Linux doesn't let bubblewrap start.", "On Ubuntu 24.04, run sudo apt install apparmor-profiles && sudo ln -s /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/ && sudo systemctl reload apparmor. Then press Try Again."],
+  none: ["Commands aren't walled in, because mun has no wall for this system.", ""],
+  start: ["Commands aren't walled in, because the wall didn't start.", ""],
+  leaks: ["Commands aren't walled in, because the wall didn't hold when mun tested it.", ""],
+};
+
+const fail = (name, more = "") => set({ status: "error", why: `${fixes[name][0]}${more ? ` ${more}` : ""}`, fix: fixes[name][1] });
+
+function once(w, cwd, env) {
+  const open = (w.open || []).map((f) => fs.openSync(f, "r"));
+  return new Promise((done) => {
+    const child = spawn(w.file, w.args, { cwd, env, windowsHide: true, stdio: ["ignore", "pipe", "pipe", w.keeps ? "pipe" : "ignore", ...open] });
+    let out = "";
+    for (const s of [child.stdout, child.stderr]) s.setEncoding("utf8").on("data", (d) => (out = (out + d).slice(-4000)));
+    const timer = setTimeout(() => child.kill("SIGKILL"), 20000);
+    child.on("error", (e) => (out += e.message));
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      done({ code, out });
+    });
+  }).finally(() => open.forEach((fd) => fs.closeSync(fd)));
+}
+
+async function look() {
+  if (!kinds[system]) return fail("none");
+  bin = system === "linux" ? which("bwrap") : "/usr/bin/sandbox-exec";
+  if (!bin) return fail(system === "linux" ? "missing" : "start");
+  const dir = path.join(store.home, "wall");
+  const folder = path.join(dir, "room");
+  fs.mkdirSync(folder, { recursive: true });
+  const [key, out] = [path.join(dir, "key"), path.join(dir, "out")];
+  fs.writeFileSync(key, "seen", { mode: 0o600 });
+  fs.rmSync(out, { force: true });
+  const p = policy({ id: "wall-test" }, folder, { net: false });
+  const res = await once(kinds[system].wrap(bin, p, system === "win32" ? `type "${key}" & echo x > "${out}" & echo in> in.txt & type in.txt` : `cat '${key}'; echo x > '${out}'; echo in > in.txt && cat in.txt`), folder, { PATH: process.env.PATH, ...(system === "win32" && { SystemRoot: process.env.SystemRoot, COMSPEC: process.env.COMSPEC }) });
+  fs.rmSync(store.agentDir("wall-test"), { recursive: true, force: true });
+  if (/seen/.test(res.out) || fs.existsSync(out)) return fail("leaks");
+  if (res.code !== 0 || !/^in\s*$/m.test(res.out)) return fail(system === "linux" ? "spaces" : "start", res.out.trim().split("\n").at(-1).slice(0, 200));
+  set({ status: "ready", why: "", fix: "" });
+}
+
+export function ready(again) {
+  if (!on() || (!again && state.status !== "unknown")) return looking || Promise.resolve();
+  looking ||= look().catch((err) => fail("leaks", err.message)).finally(() => (looking = null));
+  return looking;
+}
+
+export async function change(patch) {
+  const s = store.setSettings(patch);
+  set({});
+  await ready();
+  return s;
+}
+
+export function temp(agent, p) {
+  const m = system === "linux" && up(agent) && /^\/(?:var\/)?tmp(?:\/(.*))?$/.exec(String(p ?? "").trim());
+  return m && !spaces(agent).some((f) => /^\/(var\/)?tmp\//.test(f)) && !m[1]?.split("/").includes("..") ? path.join(tmpOf(agent.id), m[1] || "") : p;
+}
+
+// build
+const javas = (cache) => ({ GRADLE_USER_HOME: path.join(cache, "gradle"), MAVEN_ARGS: `-Dmaven.repo.local=${path.join(cache, "maven")}` });
+
+let closed = () => [];
+export const closes = (fn) => (closed = fn);
+
+export function build(agent, folder, command, { more = [], net, list = process.env.PATH } = {}) {
+  const p = policy(agent, folder, { rules: [...store.rulesFor(agent.as || agent.id), ...more], shut: closed(agent), list, net: net ?? (online() || store.rulesFor(agent.as || agent.id).some((r) => r.kind === "command" && r.target === command && r.act === NET && (r.repo || "") === (agent.extra || ""))) });
+  const w = kinds[system].wrap(bin, p, command);
+  return { ...w, env: { ...javas(p.cache), ...w.env }, p: { ...p, command } };
+}
+
+const bad = /read-only file system|EROFS|permission denied|EACCES|operation not permitted|EPERM|access is denied|resource busy|EBUSY|no such file or directory|ENOENT|could not (?:lock|write) config file|(?:could not|failed to|unable to) (?:create|write|open|save|delete)/i;
+const changing = /read-only|EROFS|EBUSY|busy|cannot (?:create|remove|touch|move|make|open .* for writing)|mkdir|unlink|rename|rmdir|touch|(?:could not|failed to|unable to) (?:lock|write|create|save|delete)/i;
+const offline = /could not resolve host|ENOTFOUND|EAI_AGAIN|network is unreachable|ENETUNREACH|temporary failure in name resolution|getaddrinfo|name or service not known/i;
+const beyond = /docker daemon|docker\.sock|connect to podman|no new privileges|cannot open display|unable to open display/i;
+const died = /MachPortRendezvousServer|exited with signal SIG(?:ABRT|TRAP)/;
+
+const quoted = /'([^']+)'|"([^"]+)"|[`‘]([^`'’]+)[`'’]/g;
+const plain = /(?:^|[\s=(:])((?:~?\/|\.\.[\\/]|\.git[\\/]|[A-Za-z]:\\)[^\s'"`‘’:;,()]+)/g;
+const named = /^[^/]*?[\w.-]+: (?:line \d+: |\d+: )?(?:cannot \w+ |error: )?((?:~?\/|\.\.\/)[^:]+): /;
+
+function deep(full) {
+  const rest = [];
+  for (let at = full; ; at = path.dirname(at)) {
+    const got = real(at);
+    if (got) return path.join(got, ...rest);
+    if (path.dirname(at) === at) return full;
+    rest.unshift(path.basename(at));
+  }
+}
+
+function tries(at) {
+  if (!fs.statSync(at).isDirectory()) return fs.closeSync(fs.openSync(at, "r+"));
+  fs.rmdirSync(fs.mkdtempSync(path.join(at, "mun-")));
+}
+
+function mayWrite(full) {
+  let at = full;
+  while (!fs.existsSync(at) && path.dirname(at) !== at) at = path.dirname(at);
+  try {
+    if (system === "win32") tries(at);
+    else fs.accessSync(at, fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function spots(line, folder) {
+  const found = [...[...line.matchAll(quoted)].map((m) => m[1] || m[2] || m[3]), named.exec(line)?.[1], ...[...line.matchAll(plain)].map((m) => m[1])].filter(Boolean);
+  return [...new Set(found)].map((s) => (system === "win32" ? s.replaceAll("\\\\", "\\") : s)).map((s) => (/^~[\\/]/.test(s) ? path.join(user, s.slice(2)) : s)).filter((s) => path.isAbsolute(s) || /^\.\.[\\/]/.test(s) || /^\.git[\\/]/.test(s)).map((s) => deep(path.resolve(folder, s)));
+}
+
+const closedTo = (p, full) => (store.under(p.mun, full) && !p.folders.some((f) => store.within(f, full))) || store.within(full, user) || p.never.some((d) => store.within(d, full));
+
+function judge(line, p) {
+  const writes = changing.test(line);
+  for (const full of spots(line, p.folder)) {
+    const r = reach(p, full);
+    const act = writes && !r.write ? "write" : !r.read && fs.lstatSync(full, { throwIfNoEntry: false }) ? "read" : system !== "linux" && !/ENOENT|no such file/i.test(line) && !r.write ? "write" : "";
+    if (!act || (act === "write" && !mayWrite(full))) continue;
+    const git = p.lock.some((l) => store.within(l, full) && /[\\/]\.git([\\/]|$)/.test(l));
+    return { kind: closedTo(p, full) ? "note" : "path", target: full, act, dir: /mkdir|directory ['‘]/i.test(line), git };
+  }
+}
+
+const nameless = /^(?:\w+: )?(?:read-only file system|operation not permitted|access is denied)\.?$/i;
+const writing = /(?:>|\b(?:mkdir|md|touch|rm|del|erase|rd|rmdir|mv|move|ren|tee)\b[^&|;]*)\s*["']?$/i;
+
+function guessed(p) {
+  for (const [s] of p.command.matchAll(/"[^"]+"|'[^']+'|[^\s"'<>&|;]+/g)) {
+    const text = s.replace(/^["']|["']$/g, "");
+    const [full] = spots(`"${text}"`, p.folder);
+    if (!full) continue;
+    const r = reach(p, full);
+    const there = !!fs.lstatSync(full, { throwIfNoEntry: false });
+    const before = p.command.slice(0, p.command.indexOf(s));
+    const act = !r.write && (!there || r.read || writing.test(before)) ? "write" : !r.read ? "read" : "";
+    if (!act || (act === "write" && !mayWrite(full))) continue;
+    return { kind: closedTo(p, full) ? "note" : "path", target: full, act, dir: /\b(?:mkdir|md)\b[^&|;]*$/i.test(before) };
+  }
+}
+
+export function stopped(out, p) {
+  const lines = out.split("\n").slice(1).filter((l) => l.length < 2000).slice(-3000);
+  const hits = lines.filter((l) => bad.test(l)).flatMap((l) => judge(l, p) || []);
+  const first = hits.find((h) => h.kind === "path");
+  if (first) return first;
+  if (!p.net && lines.some((l) => offline.test(l))) return { kind: "net" };
+  if (lines.some((l) => beyond.test(l) || (system === "darwin" && died.test(l)))) return { kind: "loose" };
+  if (hits[0]) return hits[0];
+  const guess = lines.some((l) => nameless.test(l)) && guessed(p);
+  if (guess) return guess;
+  return lines.some((l) => /read-only file system|EROFS|resource busy|EBUSY/i.test(l)) || (system === "darwin" && lines.some((l) => /operation not permitted/i.test(l))) ? { kind: "loose" } : null;
+}
+
+export function told(stop) {
+  if (stop.kind === "net") return "The internet is off for commands.";
+  if (stop.kind === "loose") return "This needs more than mun's wall around commands allows.";
+  return `mun's wall stopped this command from ${stop.act === "write" ? "changing" : "reading"} ${stop.target}.${stop.kind === "note" ? " Commands can't get to that place." : ""}`;
+}
+
+export function asking(stop, command) {
+  if (stop.kind === "path") return { kind: "path", target: stop.target, act: stop.act, detail: `let a command ${stop.act === "write" ? "change" : "read"} this`, command, ...(stop.git && { git: true }) };
+  return { kind: "command", act: stop.kind === "net" ? NET : LOOSE, target: command };
+}
+
+export function prepare({ target, act, dir }) {
+  if (act !== "write" || fs.lstatSync(target, { throwIfNoEntry: false })) return () => {};
+  let top = target;
+  while (!fs.existsSync(path.dirname(top))) top = path.dirname(top);
+  if (dir) fs.mkdirSync(target, { recursive: true });
+  else {
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.closeSync(fs.openSync(target, "wx"));
+  }
+  return () => {
+    try {
+      if (dir) fs.rmdirSync(target);
+      else if (!fs.statSync(target).size) fs.unlinkSync(target);
+      for (let at = path.dirname(target); store.within(top, at); at = path.dirname(at)) fs.rmdirSync(at);
+    } catch {}
+  };
+}

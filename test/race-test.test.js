@@ -9,6 +9,7 @@ import { mockServer } from "./mock.js";
 const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-race-test-")));
 const home = path.join(top, ".mun");
 const mock = await mockServer();
+process.env.MUN_WALLS = "off";
 process.env.MUN_HOME = home;
 process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
 process.env.MUN_ANTHROPIC_URL = mock.url;

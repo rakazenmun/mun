@@ -129,7 +129,11 @@
       "syncDesktopName": true
     },
     "deb": {
-      "appArmorProfile": "build/apparmor-profile.tpl"
+      "appArmorProfile": "build/apparmor-profile.tpl",
+      "recommends": [
+        "libappindicator3-1",
+        "bubblewrap"
+      ]
     },
     "dmg": {
       "title": "mun"

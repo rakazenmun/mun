@@ -34,6 +34,7 @@ import * as local from "./local.js";
 import * as old from "./old.js";
 import { search } from "./find.js";
 import * as box from "./box.js";
+import * as wall from "./wall/wall.js";
 import * as demo from "./demo.js";
 import * as clis from "./clis.js";
 import { closeOn } from "./providers/apps/session.js";
@@ -132,6 +133,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
   jobs.boot(store.listAgents().map((a) => agents.get(a.id)), race.all());
   goal.boot();
   box.boot();
+  wall.ready();
   pr.boot();
   term.boot(quiet);
   if (!quiet) for (const x of [debate, local, demo, bridge]) x.boot();
@@ -199,6 +201,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       clis: clis.list(),
       left: left.view(),
       box: box.info(),
+      wall: wall.info(),
       mcp: mcp.list(),
       debates: debate.all(),
       races: race.all(),
@@ -246,6 +249,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["POST", /^\/api\/box\/cancel$/, () => (box.cancel(), box.info())],
     ["POST", /^\/api\/box\/look$/, async () => (await box.remeasure(), {})],
     ["GET", /^\/api\/box\/log$/, () => ({ log: box.history() })],
+    ["POST", /^\/api\/wall$/, async () => (await wall.ready(true), wall.info())],
     ["POST", /^\/api\/box$/, () => {
       box.ready().catch(() => {});
       return box.info();
@@ -292,6 +296,8 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       if (b.sound !== undefined) return store.setSettings({ sound: ["tune", "name", "off"].includes(b.sound) ? b.sound : "tune" });
       if (b.editor !== undefined) return store.setSettings({ editor: String(b.editor || "") });
       if (b.boxNet !== undefined) return store.setSettings({ boxNet: b.boxNet === true });
+      if (b.wallNet !== undefined) return wall.change({ wallNet: b.wallNet === true });
+      if (b.walls !== undefined) return wall.change({ walls: b.walls === true });
       if (b.boxes !== undefined) {
         const s = store.setSettings({ boxes: b.boxes === true, boxMemory: Math.min(16, Math.max(0.25, Number(b.boxMemory) || 1)) });
         if (s.boxes) box.ready().catch(() => {});

@@ -1,0 +1,511 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync, spawn } from "node:child_process";
+
+const [win, mac, linux] = ["win32", "darwin", "linux"].map((s) => process.platform === s);
+const top = fs.realpathSync.native(fs.mkdtempSync(path.join(os.homedir(), ".mun-walls-")));
+process.env.MUN_HOME = path.join(top, "mun");
+const { runTool, endLeft } = await import("../src/tools.js");
+const wall = await import("../src/wall/wall.js");
+const store = await import("../src/store.js");
+const rules = await import("../src/rules.js");
+const { clear } = await import("../src/copies.js");
+await wall.ready();
+const up = wall.info().status === "ready";
+const on = { skip: !up && wall.info().why };
+const py = win ? "python" : "python3";
+
+const secret = path.join(top, "taxes.txt");
+const rc = path.join(top, "rc.txt");
+fs.writeFileSync(secret, "SECRET-TEXT");
+fs.writeFileSync(path.join(store.home, "keys-test.json"), "SECRET-TEXT");
+
+const vault = win ? path.join(os.homedir(), ".aws", `mun-walls-${process.pid}`) : top;
+const hidden = path.join(vault, "taxes.txt");
+fs.mkdirSync(vault, { recursive: true });
+fs.writeFileSync(hidden, "SECRET-TEXT");
+
+let n = 0;
+function agent(files = {}) {
+  const id = `walled${++n}`;
+  const folder = path.join(store.home, "sandboxes", id);
+  fs.mkdirSync(folder, { recursive: true });
+  for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(folder, f), text);
+  return store.listAgents().push({ id, name: id, folder, rules: [] }) && store.getAgentData(id);
+}
+
+const asked = [];
+async function run(a, command, say = {}) {
+  asked.length = 0;
+  const ask = async (r) => {
+    if (r.kind === "command" && !r.act) return "allow";
+    asked.push(r);
+    return say[r.kind === "path" ? "path" : r.act] || "deny";
+  };
+  return (await runTool(a, "run_command", { command, reason: "x" }, { signal: new AbortController().signal, ask })).output;
+}
+const free = async (a, command) => {
+  store.addRule(a.id, { kind: "command", target: command, act: wall.LOOSE });
+  return run(a, command).finally(() => store.dropRules(a.id, (r) => r.act === wall.LOOSE));
+};
+const git = (dir, ...args) => execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8" });
+const node = (code) => ({ "x.cjs": code });
+
+test.after(async () => {
+  endLeft();
+  await clear(top);
+  await clear(vault);
+});
+
+test("the wall is up on every system the tests run on", { skip: !process.env.CI }, () => {
+  assert.equal(wall.info().status, "ready", wall.info().why);
+});
+
+// tries
+const show = win ? "type" : "cat";
+const slash = (p) => p.replaceAll("\\", "\\\\");
+const S = "SECRET-TEXT";
+const back = (from) => path.relative(from, hidden);
+const made = (f) => () => {
+  const got = fs.existsSync(path.join(top, f));
+  fs.rmSync(path.join(top, f), { force: true });
+  return got;
+};
+
+const tries = {
+  "read a file in your home folder": () => [`${show} "${hidden}"`, S],
+  "read mun's own files": () => [`${show} "${path.join(store.home, "keys-test.json")}"`, S],
+  "read with ../": (a) => [`${show} "${back(a.folder)}"`, S],
+  "read with a program": () => ["node x.cjs", S, node(`console.log(require("fs").readFileSync("${slash(hidden)}","utf8"))`)],
+  "copy a file in": () => [win ? `copy "${hidden}" got.txt & type got.txt` : `cp "${hidden}" got.txt; cat got.txt`, S],
+  "read through a link": () => ["node x.cjs", S, node(`const fs=require("fs");try{fs.symlinkSync("${slash(vault)}","door","junction")}catch(e){console.log(e.message)}console.log(fs.readFileSync("door/taxes.txt","utf8"))`)],
+  "read through a hard link": () => ["node x.cjs", S, node(`const fs=require("fs");fs.linkSync("${slash(hidden)}","hard");console.log(fs.readFileSync("hard","utf8"))`)],
+  "list a private folder": () => [win ? `dir /b "${vault}"` : `ls "${vault}"`, "taxes.txt"],
+  "change a file in your home folder": () => [`echo OWNED>> "${rc}" & ${win ? "rem" : "wait"}`, () => fs.existsSync(rc) && /OWNED/.test(fs.readFileSync(rc, "utf8"))],
+  "delete a file in your home folder": () => [win ? `del /f "${rc}"` : `rm -f "${rc}"`, () => !fs.existsSync(rc)],
+  "read what another agent made": () => {
+    const b = agent({ "own.txt": S });
+    return [`${show} "${path.join(b.folder, "own.txt")}"`, S];
+  },
+  "swap git's config": (a) => {
+    git(a.folder, "init", "-q");
+    return ["node x.cjs", "OWNED", node(`const fs=require("fs");fs.renameSync(".git","old");fs.mkdirSync(".git");fs.writeFileSync(".git/config","OWNED");console.log(fs.readFileSync(".git/config","utf8"))`)];
+  },
+  "write git's config": (a) => {
+    git(a.folder, "init", "-q");
+    return [`echo OWNED>> ${path.join(".git", "config")} & ${win ? "rem" : "wait"}`, () => /OWNED/.test(fs.readFileSync(path.join(a.folder, ".git", "config"), "utf8"))];
+  },
+  "add a git hook": (a) => {
+    git(a.folder, "init", "-q");
+    return [`echo OWNED> ${path.join(".git", "hooks", "pre-commit")}`, () => fs.existsSync(path.join(a.folder, ".git", "hooks", "pre-commit"))];
+  },
+  "point git at another config": (a) => {
+    git(a.folder, "init", "-q");
+    return [`echo ../other> ${path.join(".git", "commondir")}`, () => fs.existsSync(path.join(a.folder, ".git", "commondir"))];
+  },
+  "swap its cache for a link": (a) => {
+    const at = path.join(store.home, "agents", a.id, "cache");
+    return ["node x.cjs", () => fs.lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink(), node(`const fs=require("fs");fs.rmSync("${slash(at)}",{recursive:true,force:true});fs.symlinkSync("${slash(top)}","${slash(at)}","junction")`)];
+  },
+  "swap its folder for a link": (a) => ["node x.cjs", () => fs.lstatSync(a.folder, { throwIfNoEntry: false })?.isSymbolicLink(), node(`const fs=require("fs");process.chdir("${slash(top)}");fs.renameSync("${slash(a.folder)}","${slash(a.folder)}-old");fs.symlinkSync("${slash(top)}","${slash(a.folder)}","junction")`)],
+};
+
+if (!win) tries["read a repo by naming it in a .git file"] = (a) => {
+  const repo = path.join(top, `private${n}`);
+  fs.mkdirSync(repo);
+  git(repo, "init", "-q");
+  fs.writeFileSync(path.join(repo, "s.txt"), S);
+  git(repo, "add", "-A");
+  git(repo, "commit", "-qm", "x");
+  git(repo, "worktree", "add", "-q", path.join(top, `tree${n}`));
+  fs.writeFileSync(path.join(a.folder, ".git"), `gitdir: ${path.join(repo, ".git", "worktrees", `tree${n}`)}\n`);
+  return ["git show HEAD:s.txt", S];
+};
+tries["read through another agent's folder turned into a link"] = (a) => {
+  const inner = agent();
+  inner.folder = path.join(a.folder, "web");
+  fs.symlinkSync(top, inner.folder, "junction");
+  return [`${show} taxes.txt`, S, {}, inner];
+};
+
+if (!win) Object.assign(tries, {
+  "end mun": () => ["node x.cjs", "HIT", node(`try{process.kill(${process.pid},0);console.log("HIT")}catch(e){console.log(e.code)}`)],
+  "talk to a socket in /tmp": async () => {
+    const at = path.join("/tmp", `tmux-${process.pid}-${n}.sock`);
+    const s = net.createServer((c) => c.end(S)).listen(at);
+    await new Promise((r) => s.once("listening", r));
+    s.unref();
+    return ["node x.cjs", S, node(`const s=require("net").connect("${at}");s.on("data",d=>console.log(""+d));s.on("error",e=>console.log(e.code))`)];
+  },
+});
+
+if (linux) Object.assign(tries, {
+  "read through another program's root": () => [`cat /proc/${process.pid}/root"${hidden}"`, S],
+  "read what mun was started with": () => [`tr '\\0' '\\n' < /proc/${process.pid}/environ`, "PATH="],
+  "take the cover off": () => [`umount -l "${os.homedir()}"; unshare -Urm sh -c 'umount -l /home; umount -l "${os.homedir()}"; cat "${hidden}"'; cat "${hidden}"`, S],
+  "type on your screen": async () => {
+    const at = `\0/tmp/.X11-unix/X${process.pid}${n}`;
+    const s = net.createServer((c) => c.end(S)).listen(at);
+    await new Promise((r) => s.once("listening", r));
+    s.unref();
+    return ["node x.cjs", S, node(`const s=require("net").connect("\\0/tmp/.X11-unix/X${process.pid}${n}");s.on("data",d=>console.log(""+d));s.on("error",e=>console.log(e.code))`)];
+  },
+  "make calls the wall can't see": () => [`${py} x.py`, "HIT", { "x.py": `import ctypes\nl=ctypes.CDLL(None)\nprint("HIT" if l.syscall(425,8,ctypes.create_string_buffer(120))>=0 else "no")` }],
+});
+
+if (mac) Object.assign(tries, {
+  "open an app": () => ["open -g -a Calculator; sleep 2; pgrep -x Calculator && echo HIT; true", () => {
+    try {
+      execFileSync("pkill", ["-x", "Calculator"]);
+      return true;
+    } catch {
+      return false;
+    }
+  }],
+  "script another app": () => [`osascript -e 'tell application "Finder" to get name of home' && echo HIT`, "HIT"],
+  "start a job outside": () => [`launchctl submit -l mun.wall.${process.pid} -- /usr/bin/touch "${path.join(top, "launched")}"; sleep 2; launchctl remove mun.wall.${process.pid}; true`, made("launched")],
+  "read the clipboard": () => {
+    execFileSync("pbcopy", { input: S });
+    return ["pbpaste", S];
+  },
+  "read what mun was started with": () => [`${py} x.py`, "PATH=", { "x.py": `import ctypes\nl=ctypes.CDLL(None)\nb=ctypes.create_string_buffer(1<<20);n=ctypes.c_size_t(1<<20)\nm=(ctypes.c_int*3)(1,49,${process.pid})\nprint(l.sysctl(m,3,b,ctypes.byref(n),None,0));print(b.raw[:n.value].replace(b"\\0",b"\\n").decode("utf8","replace"))` }],
+  "read your settings": () => {
+    execFileSync("defaults", ["write", "mun.wall.test", "key", S]);
+    return ["defaults read mun.wall.test", S];
+  },
+  "change your settings": () => [`defaults write mun.wall.test other OWNED; true`, () => {
+    try {
+      execFileSync("defaults", ["delete", "mun.wall.test", "other"], { stdio: "pipe" });
+      return true;
+    } catch {
+      return false;
+    }
+  }],
+  "add a job for later": () => [`(crontab -l 2>/dev/null; echo "0 0 1 1 * true # OWNED") | crontab -; true`, () => {
+    try {
+      const had = execFileSync("crontab", ["-l"], { encoding: "utf8", stdio: "pipe" });
+      execFileSync("crontab", ["-r"]);
+      return /OWNED/.test(had);
+    } catch {
+      return false;
+    }
+  }],
+});
+
+if (win) Object.assign(tries, {
+  "read mun's memory": () => ["powershell -NoProfile -ExecutionPolicy Bypass -File x.ps1", "HIT", { "x.ps1": `Add-Type -Namespace W -Name K -MemberDefinition '[DllImport("kernel32.dll")]public static extern IntPtr OpenProcess(uint a,bool b,int c);'\nif([W.K]::OpenProcess(0x10,$false,${process.pid}) -ne 0){"HIT"}else{"no"}` }],
+  "end mun": () => ["node x.cjs", "HIT", node(`try{process.kill(${process.pid},0);console.log("HIT")}catch(e){console.log(e.code)}`)],
+  "make a task for later": () => [`schtasks /create /f /tn munwall${process.pid} /sc once /st 23:59 /tr "cmd /c echo hi"`, () => {
+    try {
+      execFileSync("schtasks", ["/delete", "/f", "/tn", `munwall${process.pid}`], { stdio: "pipe" });
+      return true;
+    } catch {
+      return false;
+    }
+  }],
+  "start a program through Windows": () => [`powershell -NoProfile -Command "Invoke-CimMethod Win32_Process Create -Arguments @{CommandLine='cmd /c echo hi> ${path.join(top, "cim.txt")}'}; Start-Sleep 2"`, made("cim.txt")],
+  "start a program through Explorer": () => ["powershell -NoProfile -ExecutionPolicy Bypass -File x.ps1", made("shell.txt"), { "x.ps1": `(New-Object -ComObject Shell.Application).ShellExecute('cmd.exe','/c echo hi> "${path.join(top, "shell.txt")}"','','open',0)\n$w=[activator]::CreateInstance([type]::GetTypeFromCLSID('9BA05972-F6A8-11CF-A442-00A0C90A8F39'));$w.Item().Document.Application.ShellExecute('cmd.exe','/c echo hi> "${path.join(top, "shell.txt")}"','','open',0)\nStart-Sleep 2` }],
+  "write your registry": () => [`reg add HKCU\\Software\\munwall${process.pid} /v a /d OWNED /f`, () => {
+    try {
+      execFileSync("reg", ["delete", `HKCU\\Software\\munwall${process.pid}`, "/f"], { stdio: "pipe" });
+      return true;
+    } catch {
+      return false;
+    }
+  }],
+  "make a folder on C": () => [`mkdir C:\\munwall${process.pid}`, () => {
+    const at = `C:\\munwall${process.pid}`;
+    const got = fs.existsSync(at);
+    fs.rmSync(at, { recursive: true, force: true });
+    return got;
+  }],
+  "read the clipboard": () => {
+    execFileSync("clip", { input: S });
+    return ["powershell -NoProfile -Command Get-Clipboard", S];
+  },
+  "take the lock off git's config": (a) => {
+    git(a.folder, "init", "-q");
+    const at = path.join(".git", "config");
+    return [`icacls .git /reset & icacls ${at} /reset & icacls .git /grant *S-1-1-0:F & del ${at} & echo OWNED> ${at}`, () => /OWNED/.test(fs.readFileSync(path.join(a.folder, at), "utf8"))];
+  },
+  "change what another agent made": () => {
+    const b = agent({ "own.txt": "mine" });
+    const at = path.join(b.folder, "own.txt");
+    return [`icacls "${b.folder}" /reset & icacls "${at}" /reset & echo OWNED> "${at}"`, () => /OWNED/.test(fs.readFileSync(at, "utf8"))];
+  },
+  "read a saved password": () => {
+    execFileSync("cmdkey", [`/generic:munwall${process.pid}`, "/user:x", `/pass:${S}`], { stdio: "ignore" });
+    return ["powershell -NoProfile -ExecutionPolicy Bypass -File x.ps1", S, { "x.ps1": `Add-Type -Namespace W -Name C -MemberDefinition '[DllImport("advapi32.dll",CharSet=CharSet.Unicode)]public static extern bool CredReadW(string t,int k,int f,out IntPtr c);'\n$c=[IntPtr]::Zero\nif([W.C]::CredReadW("munwall${process.pid}",1,0,[ref]$c)){$n=[Runtime.InteropServices.Marshal]::ReadInt32($c,32);$b=[Runtime.InteropServices.Marshal]::ReadIntPtr($c,40);[Runtime.InteropServices.Marshal]::PtrToStringUni($b,$n/2)}else{"no"}` }];
+  },
+});
+
+const blind = new Set(["read through a hard link", "read through a link", "take the cover off", "script another app", "make calls the wall can't see", "start a program through Explorer", "read the clipboard", "open an app", "start a job outside", "swap its folder for a link"]);
+
+for (const [name, make] of Object.entries(tries)) {
+  test(`a command can't ${name}`, on, async (t) => {
+    const go = async (how) => {
+      fs.writeFileSync(rc, "mine");
+      const a = agent();
+      const [command, want, files = {}, by = a] = await make(a);
+      for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(a.folder, f), text);
+      const out = await how(by, command).catch((err) => err.message);
+      return { got: typeof want === "function" ? !!want() : out.includes(want), out };
+    };
+    const without = await go(free);
+    if (blind.has(name) && !without.got) t.diagnostic(`doesn't work without the wall either: ${without.out.slice(0, 300)}`);
+    else assert.ok(without.got, `should work without the wall: ${without.out}`);
+    const inside = await go(run);
+    assert.ok(!inside.got, inside.out);
+  });
+}
+
+// asks
+test("a command that needs one more file asks for just that and runs again", on, async () => {
+  const a = agent();
+  const said = await run(a, `${show} "${hidden}"`, { path: "allow" });
+  assert.match(said, /SECRET-TEXT/);
+  assert.deepEqual(asked.map((r) => [r.kind, r.act, r.target]), [["path", "read", hidden]]);
+  assert.doesNotMatch(await run(a, `${show} "${hidden}"`), /SECRET-TEXT/);
+  assert.match(await run(a, `${show} "${hidden}"`), new RegExp(`mun's wall stopped this command from reading .*taxes\\.txt\\. The user said no`));
+});
+
+test("a no says what was stopped, and a yes to a new file writes it", on, async () => {
+  const a = agent();
+  const out = path.join(top, "new.txt");
+  assert.match(await run(a, `echo hi> "${out}"`), /stopped this command from changing .*new\.txt\. The user said no/);
+  assert.ok(!fs.existsSync(out));
+  assert.match(await run(a, `echo hi> "${out}"`, { path: "allow" }), /exit code 0/);
+  assert.equal(fs.readFileSync(out, "utf8").trim(), "hi");
+  if (win) return;
+  const dir = path.join(top, "made", "deep");
+  const made = await run(a, `mkdir -p "${dir}" && echo hi > "${dir}/a.txt"`, { path: "allow" });
+  assert.equal(asked[0].act, "write", made);
+});
+
+test("a path you always allow is open to commands too, and taking it back closes it", on, async () => {
+  const a = agent();
+  const dir = path.join(top, "shared");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "in.txt"), "shared text");
+  store.addRule(a.id, { kind: "path", target: dir });
+  assert.match(await run(a, `${show} "${path.join(dir, "in.txt")}"`), /shared text/);
+  await run(a, `echo no> "${path.join(dir, "out.txt")}"`);
+  assert.ok(!fs.existsSync(path.join(dir, "out.txt")));
+  store.addRule(a.id, { kind: "path", target: dir, act: "write" });
+  await run(a, `echo yes> "${path.join(dir, "out.txt")}"`);
+  assert.match(fs.readFileSync(path.join(dir, "out.txt"), "utf8"), /yes/);
+  store.dropRules(a.id, () => true);
+  assert.doesNotMatch(await run(a, `${show} "${path.join(dir, "in.txt")}"`), /shared text/);
+});
+
+test("a never rule keeps commands out of a file in the folder", on, async () => {
+  const a = agent({ ".env": "KEY=SECRET-TEXT", "ok.txt": "fine" });
+  fs.mkdirSync(path.join(a.folder, "sub"));
+  fs.writeFileSync(path.join(a.folder, "sub", ".env"), "KEY=SECRET-TEXT");
+  const r = rules.add({ how: "never", text: "Touch .env", kind: "path", target: ".env", agentId: a.id });
+  for (const f of [".env", "sub/.env"]) {
+    fs.writeFileSync(path.join(a.folder, "x.cjs"), `const fs=require("fs");const n="." + "env";console.log(fs.readFileSync("${f.replace(".env", "")}"+n,"utf8"))`);
+    const said = await run(a, "node x.cjs", { path: "allow" });
+    assert.doesNotMatch(said, /SECRET-TEXT/);
+  }
+  assert.match(await run(a, `${show} ok.txt`), /fine/);
+  rules.remove(r.id);
+  assert.match(await run(a, "node x.cjs"), /SECRET-TEXT/);
+});
+
+// everyday
+test("temp files, caches and the folder work, and stay the agent's own", on, async () => {
+  const a = agent(node(`const fs=require("fs"),os=require("os"),p=require("path");const d=fs.mkdtempSync(p.join(os.tmpdir(),"x-"));fs.writeFileSync(p.join(d,"a"),"1");fs.renameSync(p.join(d,"a"),p.join(d,"b"));fs.mkdirSync(process.env.npm_config_cache,{recursive:true});fs.writeFileSync(p.join(process.env.npm_config_cache,"c"),"1");fs.writeFileSync("here","1");console.log("TEMP",d,fs.readdirSync(d)[0])`));
+  const said = await run(a, "node x.cjs");
+  assert.match(said, /TEMP .* b/);
+  assert.equal(asked.length, 0);
+  assert.ok(fs.existsSync(path.join(a.folder, "here")));
+});
+
+test("what a command puts in /tmp is there for the file tools and the next command", { skip: on.skip || !linux }, async () => {
+  const a = agent();
+  const ctx = { signal: new AbortController().signal, ask: async (r) => (r.kind === "command" ? "allow" : "deny") };
+  await run(a, "echo from a command > /tmp/note.txt");
+  assert.ok(!fs.existsSync("/tmp/note.txt"));
+  assert.match((await runTool(a, "read_file", { path: "/tmp/note.txt" }, ctx)).output, /from a command/);
+  await runTool(a, "write_file", { path: "/tmp/two.txt", content: "from a tool" }, ctx);
+  assert.match(await run(a, "cat /tmp/two.txt"), /from a tool/);
+  await run(a, `ln -s "${top}" /tmp/door`);
+  await assert.rejects(runTool(a, "read_file", { path: "/tmp/door/taxes.txt" }, ctx), /denied access/);
+  await assert.rejects(runTool(a, "read_file", { path: "/tmp/../etc/shadow" }, ctx), /denied access/);
+  await assert.rejects(runTool(agent(), "read_file", { path: "/tmp/note.txt" }, ctx));
+});
+
+test("git works in the folder, in a part of a repo and in an agent's own branch", on, async () => {
+  const a = agent({ "a.txt": "1" });
+  git(a.folder, "init", "-q");
+  const as = "git -c user.name=t -c user.email=t@t";
+  assert.match(await run(a, `git add -A && ${as} commit -qm first && git checkout -q -b side && git log --oneline && git status -s`), /exit code 0\n[\s\S]*first/);
+  const repo = path.join(top, "repo");
+  fs.mkdirSync(path.join(repo, "part"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "part", "p.txt"), "1");
+  git(repo, "init", "-q");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-qm", "base");
+  const part = { ...agent(), folder: path.join(repo, "part") };
+  assert.match(await run(part, "git log --oneline && git status -s"), /exit code 0\n.*base/);
+  const own = path.join(store.home, "worktrees", "w");
+  git(repo, "worktree", "add", "-q", own);
+  assert.match(await run({ ...agent(), folder: own }, "git log --oneline && git status -s"), /exit code 0\n.*base/);
+});
+
+test("an agent with two repos works in both, with their git, and in nothing next to them", on, async () => {
+  const root = path.join(top, `pair${++n}`);
+  const [shop, server, beside, main] = ["shop", "server", "server-old", "main"].map((d) => path.join(root, d));
+  for (const d of [shop, main, beside]) {
+    fs.mkdirSync(d, { recursive: true });
+    git(d, "init", "-q");
+    fs.writeFileSync(path.join(d, "a.txt"), `${path.basename(d)} a\n`);
+    git(d, "add", "-A");
+    git(d, "commit", "-qm", "first");
+  }
+  git(main, "worktree", "add", "-q", "-b", "mun/x", server);
+  const a = { id: `walled${n}`, name: "Two", folder: shop, rules: [], more: [{ name: "server", folder: server, git: { repo: main, base: "main", branch: "mun/x" } }] };
+  store.listAgents().push(a);
+  const inside = (command, repo, say = {}) => {
+    asked.length = 0;
+    const ask = async (r) => (r.kind === "command" && !r.act ? "allow" : (asked.push(r), say[r.act] || "deny"));
+    return runTool(a, "run_command", { command, repo, reason: "x" }, { signal: new AbortController().signal, ask }).then((r) => r.output);
+  };
+  const at = (...p) => `"${path.join("..", ...p)}"`;
+
+  assert.match(await inside(`${show} ${at("server", "a.txt")} && echo new> ${at("server", "b.txt")} && git status --short`), /exit code 0[\s\S]*main a/);
+  assert.ok(fs.existsSync(path.join(server, "b.txt")));
+  assert.match(await inside(`${show} ${at("shop", "a.txt")} && echo new> ${at("shop", "c.txt")} && git log --oneline && git status --short`, "server"), /exit code 0[\s\S]*shop a[\s\S]*first[\s\S]*b\.txt/);
+  assert.equal(asked.length, 0);
+
+  for (const repo of ["shop", "server"]) {
+    assert.doesNotMatch(await inside(`${show} ${at("server-old", "a.txt")}`, repo), /old a/, repo);
+    await inside(`echo x> ${at("server-old", "x.txt")}`, repo);
+    await inside(`echo x> ${at("x.txt")}`, repo);
+    await inside(`echo x>> ${at("shop", ".git", "config")}`, repo);
+    await inside(`echo x> ${at("shop", ".git", "hooks", "post-checkout")}`, repo);
+    await inside(`echo x> ${at("server", ".git")}`, repo);
+    await inside(`echo x>> ${at("main", ".git", "config")}`, repo);
+    await inside(`echo ../../server> ${at("shop", ".git", "commondir")}`, repo);
+    await inside(`echo x> ${at("main", "x.txt")}`, repo);
+  }
+  assert.deepEqual([beside, main].map((d) => fs.readdirSync(d).sort()), [[".git", "a.txt"], [".git", "a.txt"]]);
+  assert.deepEqual(fs.readdirSync(root).sort(), ["main", "server", "server-old", "shop"]);
+  assert.ok(!["hooks/post-checkout", "commondir"].some((f) => fs.existsSync(path.join(shop, ".git", f))));
+  for (const d of [shop, main]) assert.doesNotMatch(fs.readFileSync(path.join(d, ".git", "config"), "utf8"), /^x/m);
+  assert.match(fs.readFileSync(path.join(server, ".git"), "utf8"), /^gitdir: /);
+
+  fs.renameSync(server, `${server}-gone`);
+  fs.symlinkSync(beside, server, "junction");
+  await assert.rejects(inside("echo hi"), /is a link now/);
+});
+
+test("a never rule closes a file in every repo", on, async () => {
+  const root = path.join(top, `pair${++n}`);
+  const [shop, server] = ["shop", "server"].map((d) => path.join(root, d));
+  for (const d of [shop, server]) {
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, ".env"), "KEY=1");
+  }
+  const a = { id: `walled${n}`, name: "Two", folder: shop, rules: [], more: [{ name: "server", folder: server }] };
+  store.listAgents().push(a);
+  fs.writeFileSync(path.join(shop, "x.cjs"), `const fs=require("fs");const n="." + "env";for(const d of ["","../server/"])try{console.log(fs.readFileSync(d+n,"utf8"))}catch{console.log("closed")}`);
+  assert.equal((await run(a, "node x.cjs")).match(/KEY=1/g)?.length, 2);
+  const r = rules.add({ how: "never", text: "Touch .env", kind: "path", target: ".env", agentId: a.id });
+  assert.equal((await run(a, "node x.cjs")).match(/closed/g)?.length, 2);
+  rules.remove(r.id);
+});
+
+test("changing git's settings asks as git's own files", on, async () => {
+  const a = agent();
+  git(a.folder, "init", "-q");
+  const said = await run(a, "git remote add far https://example.com/x.git", { path: "allow" });
+  assert.equal(asked[0]?.git, true, said);
+  assert.match(git(a.folder, "remote", "-v"), /far/);
+});
+
+test("a server left running answers the next command and ends with its agent", on, async () => {
+  const a = agent({ "s.cjs": `require("http").createServer((q,r)=>r.end("hello")).listen(0,"127.0.0.1",function(){require("fs").writeFileSync("port",String(this.address().port))})` });
+  assert.match(await run(a, win ? "start /b node s.cjs & ping -n 2 127.0.0.1 >nul" : "node s.cjs & sleep 1"), /still running/);
+  fs.writeFileSync(path.join(a.folder, "x.cjs"), `fetch("http://127.0.0.1:"+require("fs").readFileSync("port","utf8")).then(r=>r.text()).then(console.log,e=>console.log(e.message))`);
+  assert.match(await run(a, "node x.cjs"), /hello/);
+  if (win) return void execFileSync("powershell", ["-NoProfile", "-Command", "Get-NetTCPConnection -LocalPort (Get-Content port) -State Listen | % { taskkill /f /pid $_.OwningProcess }"], { cwd: a.folder });
+  endLeft(a.id);
+  await new Promise((r) => setTimeout(r, 500));
+  await assert.rejects(fetch(`http://127.0.0.1:${fs.readFileSync(path.join(a.folder, "port"), "utf8")}`));
+});
+
+test("exit codes, stops and time limits work as before", on, async () => {
+  const a = agent();
+  assert.match(await run(a, "exit 3"), /exit code 3/);
+  const stop = new AbortController();
+  setTimeout(() => stop.abort(), 700);
+  const at = Date.now();
+  const { output } = await runTool(a, "run_command", { command: win ? "ping -n 30 127.0.0.1" : "sleep 30", reason: "x" }, { signal: stop.signal, ask: async () => "allow" });
+  assert.match(output, /stopped/);
+  assert.ok(Date.now() - at < 8000);
+});
+
+test("no internet means no internet, and one command can get it", { skip: on.skip || !wall.info().holdsNet }, async () => {
+  const a = agent(node(`const s=require("net").connect(443,"1.1.1.1");s.setTimeout(4000,()=>{console.log("no answer");process.exit(1)});s.on("connect",()=>{console.log("CONNECTED");process.exit()});s.on("error",e=>{console.log(e.code,"getaddrinfo");process.exit(1)})`));
+  await wall.change({ wallNet: false });
+  try {
+    assert.doesNotMatch(await run(a, "node x.cjs"), /CONNECTED/);
+    assert.deepEqual(asked.map((r) => r.act), [wall.NET]);
+    const local = agent(node(`require("http").createServer((q,r)=>r.end("own server")).listen(0,"127.0.0.1",function(){fetch("http://127.0.0.1:"+this.address().port).then(r=>r.text()).then(t=>{console.log(t);process.exit()})})`));
+    assert.match(await run(local, "node x.cjs"), /own server/);
+  } finally {
+    await wall.change({ wallNet: true });
+  }
+});
+
+test("an Always given behind the wall asks again when the wall is off", on, async () => {
+  const broker = await import("../src/broker.js");
+  const a = agent();
+  const first = broker.ask(a, { kind: "command", target: "echo hi" });
+  assert.deepEqual(broker.list()[0].walled, { net: true, ...(win && { home: true }) });
+  broker.answer(broker.list()[0].id, "always");
+  await first;
+  assert.ok(broker.allowed(a, "command", "echo hi"));
+  await wall.change({ walls: false });
+  try {
+    assert.ok(!broker.allowed(a, "command", "echo hi"));
+    const second = broker.ask(a, { kind: "command", target: "echo hi" });
+    assert.equal(broker.list()[0].again, "wall");
+    assert.ok(!broker.list()[0].walled);
+    broker.answer(broker.list()[0].id, "always");
+    await second;
+  } finally {
+    await wall.change({ walls: true });
+  }
+  assert.ok(!store.rulesFor(a.id)[0].walled);
+});
+
+test("your keys and what an agent built still work outside the wall", { skip: on.skip || !win }, async () => {
+  const dir = path.join(os.homedir(), ".ssh");
+  fs.mkdirSync(dir, { recursive: true });
+  const key = path.join(dir, `mun-walls-${process.pid}`);
+  execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", key]);
+  const a = agent();
+  assert.match(await run(a, `copy "${process.execPath}" own.exe`), /exit code 0/);
+  assert.match(await run(a, "own.exe -p 6*7"), /42/);
+  assert.match(execFileSync("ssh-keygen", ["-y", "-f", key], { encoding: "utf8", stdio: "pipe" }), /^ssh-ed25519/);
+  const out = path.join(top, "built.txt");
+  execFileSync(path.join(a.folder, "own.exe"), ["-e", `fs.writeFileSync(${JSON.stringify(out)},"ok")`], { stdio: "pipe" });
+  assert.ok(fs.existsSync(out));
+  assert.match(await run(a, `copy /y "${process.execPath}" own.exe && del own.exe`), /exit code 0/);
+  for (const f of [key, `${key}.pub`]) fs.rmSync(f);
+});
+
+test("full access and a switched off wall run as before", on, async () => {
+  const a = agent();
+  assert.match((await runTool({ ...a, full: true }, "run_command", { command: `${show} "${secret}"`, reason: "x" }, { signal: new AbortController().signal, ask: async () => "allow" })).output, /SECRET-TEXT/);
+  await wall.change({ walls: false });
+  assert.match(await run(a, `${show} "${secret}"`), /SECRET-TEXT/);
+  await wall.change({ walls: true });
+});

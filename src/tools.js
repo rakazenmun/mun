@@ -12,6 +12,7 @@ import { keeper } from "./output.js";
 import { gitty } from "./copies.js";
 import { swept } from "./git.js";
 import { cacheOf, caches, rust } from "./caches.js";
+import * as wall from "./wall/wall.js";
 import { whole, bytes as all } from "./providers/most.js";
 import * as env from "./env.js";
 import { gone } from "./shown.js";
@@ -19,6 +20,7 @@ import { into, far, items as itemsIn } from "./into.js";
 import { roots, inRepo, showOf, join } from "./roots.js";
 import { viewPage } from "./page/tool.js";
 import { view, asksFor } from "./page/view.js";
+import { allowed } from "./broker.js";
 
 const LIMIT = 60000;
 const big = "That page is over 32 MB, so mun didn't read it.";
@@ -300,7 +302,9 @@ async function gate(ctx, spot, reason, act, what) {
   if (res !== "allow") throw new Error(`The user denied access to ${spot.full}.`);
 }
 
-const kept = (agent, spot) => within(path.join(real(home), "agents", agent.id, "cache"), spot.full);
+const mineAt = (agent, spot, name) => within(path.join(real(home), "agents", agent.id, name), spot.full);
+const temp = (agent, spot) => wall.up(agent) && mineAt(agent, spot, "tmp");
+const kept = (agent, spot) => mineAt(agent, spot, "cache") || temp(agent, spot);
 
 export function sent(list) {
   if (list == null || list === "") return [];
@@ -641,7 +645,7 @@ export const paths = new Map();
 const own = ["HOME", "USER", "TMPDIR", "SSH_AUTH_SOCK", "http_proxy", "https_proxy", "no_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "PIP_CERT", "GIT_SSL_CAINFO", "npm_config_registry", "NPM_CONFIG_USERCONFIG", "PNPM_HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "PATHEXT", "PROCESSOR_ARCHITECTURE"];
 const likeYours = () => Object.fromEntries(own.filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
 
-export function run(command, cwd, signal, full, id, most = LONGEST, by = id) {
+export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w = null) {
   return new Promise((done) => {
     const user = full === "user";
     let env = { ...(by && !user && { ...caches(cacheOf(by), cwd), ...rust() }), PATH: paths.get(by) || process.env.PATH, HOME: cwd, LANG: process.env.LANG || "en_US.UTF-8", TERM: "dumb" };
@@ -651,7 +655,12 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id) {
     else if (full) env = { ...process.env, TERM: "dumb" };
     const win = process.platform === "win32";
     if (win) env.NoDefaultCurrentDirectoryInExePath = "1";
-    const child = spawn(command, { cwd, env, shell: true, detached: !win, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    if (w) Object.assign(env, w.env);
+    const open = (w?.open || []).map((f) => fs.openSync(f, "r"));
+    const child = w
+      ? spawn(w.file, w.args, { cwd, env, detached: !win, windowsHide: true, stdio: ["ignore", "pipe", "pipe", w.keeps ? "pipe" : "ignore", ...open] })
+      : spawn(command, { cwd, env, shell: true, detached: !win, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    for (const fd of open) fs.closeSync(fd);
     if (child.pid) note(child, {});
     const kill = () => killGroup(child.pid);
     const out = keeper();
@@ -678,6 +687,7 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id) {
     };
     // a server started with & kept the output open so the agent hung on it, and Stop couldn't end that either
     child.on("exit", (code) => setTimeout(end, 1000, code, true));
+    child.stdio[3]?.once("data", (code) => setTimeout(end, 1000, parseInt(code), true));
     child.on("close", (code) => {
       end(code, false);
       if (jobs.get(child.pid)?.left && !alive(child.pid)) note(child, false);
@@ -685,12 +695,42 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id) {
   });
 }
 
+async function walled(agent, { command, reason }, ctx, sweep) {
+  const { folder } = agent;
+  await wall.ready();
+  if (!wall.up(agent) || allowed(agent, "command", command, wall.LOOSE)) return run(command, folder, ctx.signal, agent.full, agent.id);
+  const more = [];
+  const tidy = [];
+  let net;
+  try {
+    for (let tries = 0; ; tries++) {
+      const w = wall.build(agent, folder, command, { more, net, list: paths.get(agent.id) });
+      const said = await run(command, folder, ctx.signal, false, agent.id, LONGEST, agent.id, w);
+      const out = said + sweep();
+      const stop = ctx.signal.aborted ? null : wall.stopped(said, w.p);
+      if (!stop) return out;
+      const line = wall.told(stop);
+      if (stop.kind === "note" || tries > 3 || (stop.act !== "write" && /^exit code 0\n/.test(said))) return `${out}\n[mun] ${line}`;
+      const res = await ctx.ask({ ...wall.asking(stop, command), repo: agent.spot, reason }).catch((err) => err.message);
+      if (res !== "allow") return `${out}\n[mun] ${line} ${res === "deny" ? "The user said no, so leave it alone." : res}`;
+      if (stop.kind === "loose") return run(command, folder, ctx.signal, false, agent.id);
+      if (stop.kind === "net") net = true;
+      else {
+        tidy.push(wall.prepare(stop));
+        more.push({ kind: "path", target: stop.target, act: stop.act });
+      }
+    }
+  } finally {
+    for (const fn of tidy) fn();
+  }
+}
+
 // whether runTool asks the user itself
 export function asks(agent, name, input) {
   if (name === "run_command") return !box.on() || (agent.full && input.where !== "box");
   if (["write_file", "edit_file", "delete_file"].includes(name)) {
-    const spot = (name === "delete_file" ? linkAt : seek)(agent, input.path);
-    return !spot.inside || spot.git;
+    const spot = (name === "delete_file" ? linkAt : seek)(agent, box.on() ? input.path : wall.temp(agent, input.path));
+    return (!spot.inside && !temp(agent, spot)) || spot.git;
   }
   if (name === "view_page") return asksFor(agent, input.page);
   return ["fetch_url", "open_url", "web_search"].includes(name) || name.startsWith("mcp_");
@@ -811,6 +851,7 @@ export async function runTool(agent, name, input, ctx) {
   if (!needed[name]) throw new Error(`There is no tool called ${name}.`);
   if (!input || typeof input !== "object") throw new Error("The tool input was not valid JSON.");
   for (const k of needed[name]) if (typeof input[k] !== "string") throw new Error(`${name} needs '${k}' as text.`);
+  if (typeof input.path === "string" && !box.on()) input = { ...input, path: wall.temp(agent, input.path) };
   const repos = roots(agent);
   const every = repos.length > 1 && !String(input.path || "").trim();
   // a command in a box can reach every folder of its agent
@@ -854,7 +895,7 @@ export async function runTool(agent, name, input, ctx) {
 
   if (name === "write_file") {
     const spot = seek(agent, input.path);
-    await gate(ctx, spot, input.reason, "write", "write this file");
+    if (!temp(agent, spot)) await gate(ctx, spot, input.reason, "write", "write this file");
     const had = fs.existsSync(spot.full);
     if (had && fs.statSync(spot.full).isDirectory()) throw new Error("That path is a folder. Add the file's name to the end of it.");
     unbroken(spot, input.content);
@@ -869,7 +910,7 @@ export async function runTool(agent, name, input, ctx) {
 
   if (name === "edit_file") {
     const spot = seek(agent, input.path);
-    await gate(ctx, spot, input.reason, "write", "edit this file");
+    if (!temp(agent, spot)) await gate(ctx, spot, input.reason, "write", "edit this file");
     const { text, back } = open(grab(spot));
     if (!back) throw new Error(`Some of ${spot.show} isn't text, and edit_file would break that part. Change it with a command instead.`);
     if (!input.old) throw new Error("old is empty. Copy the exact text to replace from the file.");
@@ -891,7 +932,7 @@ export async function runTool(agent, name, input, ctx) {
   if (name === "delete_file") {
     const spot = linkAt(agent, input.path);
     if (spot.inside && spot.rel === ".") throw new Error("You can't delete your own folder.");
-    await gate(ctx, spot, input.reason, "delete", "delete this");
+    if (!temp(agent, spot)) await gate(ctx, spot, input.reason, "delete", "delete this");
     still(spot);
     const done = track(agent, "delete_file", spot.show, spot.full, spot.show);
     into(spot, (p) => (fs.lstatSync(p).isDirectory() ? fs.rmdirSync(p) : fs.unlinkSync(p)));
@@ -929,12 +970,13 @@ export async function runTool(agent, name, input, ctx) {
       done(repo ? `${repo}: ${input.command}` : input.command);
       return { output: `[box]\n${output}`, label: repo ? `${repo}: ${input.command}` : input.command, note: output.split("\n")[0], files: true };
     }
+    if (!agent.full) await wall.ready();
     if (!early) {
       const res = await ctx.ask({ kind: "command", target: input.command, repo, reason: input.reason, detail: "run this command" });
       if (res !== "allow") throw new Error("The user denied this command.");
     }
     const done = watch(agent);
-    const output = await run(input.command, at.folder, ctx.signal, agent.full, agent.id);
+    const output = agent.full ? await run(input.command, at.folder, ctx.signal, true, agent.id) : await walled(at, input, ctx, sweepAll);
     done(repo ? `${repo}: ${input.command}` : input.command);
     return { output: `[host${early ? ", the box is still setting up" : ""}]\n${output}`, label: repo ? `${repo}: ${input.command}` : input.command, note: output.split("\n")[0], files: true };
   }

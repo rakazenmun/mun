@@ -1,0 +1,143 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { home, agentDir, within, under, listAgents } from "../store.js";
+import { cacheOf } from "../caches.js";
+
+const win = process.platform === "win32";
+const mac = process.platform === "darwin";
+
+const kits = [
+  ".nvm", ".volta", ".fnm", ".n", ".asdf", ".nodenv", ".pyenv", ".rbenv", ".rvm", ".gem", ".jenv", ".jabba", ".sdkman", ".phpenv", ".goenv", ".plenv",
+  ".bun/bin", ".deno/bin", ".cargo/bin", ".rustup", "go/bin", "go/pkg", "sdk", ".dotnet", ".ghcup", ".elan", ".juliaup", ".julia/juliaup", ".opam", ".swiftly", ".foundry/bin", ".pixi", ".moon", ".proto",
+  ".nix-profile", ".local/state/nix", ".linuxbrew", ".npm-global", ".yarn/bin", ".config/yarn/global", ".composer/vendor", ".poetry", ".local/bin", ".local/lib", ".local/pipx",
+  ".local/share/fnm", ".local/share/mise", ".local/share/rtx", ".local/share/uv", ".local/share/pipx", ".local/share/pnpm", ".local/share/virtualenvs", ".local/share/nvm", ".local/share/zig", ".local/share/swiftly",
+  "miniconda3", "anaconda3", "miniforge3", "mambaforge", "micromamba", "flutter", "Android/Sdk", "development/flutter",
+  "Library/pnpm", "Library/Python", "Library/Android/sdk", "Library/Java", "Library/Application Support/fnm", "Library/Application Support/pypoetry",
+  "AppData/Local/Programs/Python", "AppData/Local/Programs/Git", "AppData/Local/Programs/nodejs", "AppData/Local/Python", "AppData/Local/fnm", "AppData/Local/fnm_multishells", "AppData/Local/Volta", "AppData/Local/pnpm", "AppData/Local/mise", "AppData/Local/uv", "AppData/Roaming/npm", "AppData/Roaming/nvm", "AppData/Roaming/fnm", "AppData/Roaming/Python", "AppData/Roaming/uv", "scoop/apps", "scoop/shims",
+];
+
+const secret = [
+  ".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".netrc", "_netrc", ".npmrc", ".yarnrc", ".pypirc", ".git-credentials", ".password-store", ".vault-token", ".pgpass", ".my.cnf", ".cargo/credentials", ".cargo/credentials.toml", ".gem/credentials", ".terraform.d", ".claude", ".claude.json", ".codex", ".gemini",
+  ".config/gcloud", ".config/gh", ".config/hub", ".config/op", ".config/rclone", ".config/doctl", ".config/configstore", ".config/git/credentials",
+  ".mozilla", ".thunderbird", ".config/google-chrome", ".config/chromium", ".config/BraveSoftware", ".config/microsoft-edge", ".config/vivaldi", ".config/opera", ".config/Signal", ".config/Slack", ".config/discord", ".local/share/keyrings", ".local/share/kwalletd", "snap/firefox", "snap/chromium", ".var/app",
+  "Library/Keychains", "Library/Cookies", "Library/Mail", "Library/Messages", "Library/Safari", "Library/Containers", "Library/Group Containers", "Library/Accounts", "Library/Application Support/Google", "Library/Application Support/Chromium", "Library/Application Support/Firefox", "Library/Application Support/BraveSoftware", "Library/Application Support/Microsoft Edge", "Library/Application Support/Arc", "Library/Application Support/Vivaldi", "Library/Application Support/Signal", "Library/Application Support/Slack", "Library/Application Support/discord", "Library/Application Support/com.apple.TCC", "Library/Application Support/1Password",
+  "AppData/Local/Google", "AppData/Local/Microsoft/Edge", "AppData/Local/Microsoft/Credentials", "AppData/Local/Microsoft/Vault", "AppData/Local/BraveSoftware", "AppData/Local/Vivaldi", "AppData/Roaming/Mozilla", "AppData/Roaming/Microsoft/Credentials", "AppData/Roaming/Microsoft/Protect", "AppData/Roaming/Microsoft/Crypto", "AppData/Roaming/Microsoft/Vault", "AppData/Roaming/gcloud", "AppData/Roaming/GitHub CLI", "AppData/Roaming/discord", "AppData/Roaming/Slack", "AppData/Roaming/Signal",
+];
+
+const startup = [
+  ".bashrc", ".bash_profile", ".bash_login", ".bash_logout", ".bash_aliases", ".profile", ".zshrc", ".zshenv", ".zprofile", ".zlogin", ".zlogout", ".inputrc", ".gitconfig", ".config/git", ".config/fish", ".config/autostart", ".config/systemd", ".config/environment.d", ".config/nushell", ".local/bin", ".local/share/applications", ".tmux.conf", ".vimrc", ".config/nvim", ".pam_environment", ".xprofile", ".xinitrc", ".xsessionrc",
+  "Library/LaunchAgents", "Library/Services", "Library/Application Support/iTerm2", "Library/Preferences",
+  "Documents/PowerShell", "Documents/WindowsPowerShell", "AppData/Roaming/Microsoft/Windows/Start Menu",
+];
+
+const named = ["RUSTUP_HOME", "NVM_DIR", "PYENV_ROOT", "RBENV_ROOT", "ASDF_DATA_DIR", "MISE_DATA_DIR", "VOLTA_HOME", "FNM_DIR", "SDKMAN_DIR", "JAVA_HOME", "GOROOT", "ANDROID_HOME", "ANDROID_SDK_ROOT", "DOTNET_ROOT", "CONDA_PREFIX", "BUN_INSTALL", "DENO_INSTALL", "PNPM_HOME", "FLUTTER_ROOT"];
+
+export const real = (p) => {
+  try {
+    return fs.realpathSync.native(p);
+  } catch {
+    return "";
+  }
+};
+
+const stat = (p) => fs.lstatSync(p, { throwIfNoEntry: false });
+const uniq = (list) => [...new Set(list.filter(Boolean))];
+export const user = real(os.homedir()) || os.homedir();
+const at = (list) => list.map((p) => path.join(user, p));
+
+export const homes = () => uniq([user, ...(win ? [] : mac ? [real("/Users")] : ["/home", "/root"].map(real))]);
+
+const inHomes = (p) => homes().some((h) => within(h, p));
+
+export const spaces = (a) => [a.of || a, ...((a.of || a).more || [])].map((x) => x.folder);
+
+export const tmpOf = (id) => path.join(agentDir(id), "tmp");
+
+function fromPath(list) {
+  return String(list || "").split(path.delimiter).filter((d) => path.isAbsolute(d)).flatMap((d) => {
+    const full = real(d);
+    if (!full || !inHomes(full) || homes().includes(full)) return [];
+    const up = path.dirname(full);
+    const kit = /^(bin|sbin|shims|scripts|condabin)$/i.test(path.basename(full)) && !homes().includes(up) && ![".local", ".cargo"].includes(path.basename(up));
+    return [kit ? up : full];
+  });
+}
+
+const read = (p) => (stat(p)?.isFile() ? fs.readFileSync(p, "utf8") : "");
+const same = (a, b) => !!a && !!b && real(a) === real(b);
+
+function linked(dot, dir) {
+  const link = /^gitdir: (.+)$/m.exec(read(dot))?.[1].trim();
+  const own = link && real(path.resolve(dir, link));
+  if (!own) return "";
+  const common = read(path.join(own, "commondir")).trim();
+  if (common) {
+    const base = real(path.resolve(own, common));
+    return path.basename(base) === ".git" && within(path.join(base, "worktrees"), own) && same(read(path.join(own, "gitdir")).trim(), dot) ? base : "";
+  }
+  const tree = /^\s*worktree = (.+)$/m.exec(read(path.join(own, "config")))?.[1].trim();
+  return /[\\/]\.git[\\/]modules[\\/]/.test(own) && tree && same(path.resolve(own, tree), dir) ? own : "";
+}
+
+export function planted(p) {
+  const areas = listAgents().flatMap(spaces).map((f) => real(f) || f);
+  for (let at = p; path.dirname(at) !== at; at = path.dirname(at)) if (stat(at)?.isSymbolicLink() && areas.some((a) => within(a, path.dirname(at)))) return at;
+  return "";
+}
+
+export function repo(folder) {
+  for (let dir = folder; ; dir = path.dirname(dir)) {
+    const dot = path.join(dir, ".git");
+    const s = stat(dot);
+    if (s?.isDirectory()) return { top: dir, git: dot, more: dir === folder || homes().some((h) => within(dir, h)) ? [] : [dir] };
+    if (s?.isFile()) {
+      const base = linked(dot, dir);
+      return { top: dir, git: dot, file: true, more: [...(base ? [base] : []), ...(dir === folder || homes().some((h) => within(dir, h)) ? [] : [dir])] };
+    }
+    if (path.dirname(dir) === dir) return { more: [] };
+  }
+}
+
+function gitLocks(r, folder) {
+  if (!r.git || !within(folder, r.git)) return [];
+  if (r.file) return [r.git];
+  const hooks = path.join(r.git, "hooks");
+  if (!stat(hooks)) fs.mkdirSync(hooks);
+  return [path.join(r.git, "config"), hooks].filter((p) => stat(p) && !stat(p).isSymbolicLink());
+}
+
+export function policy(agent, folder, { rules = [], shut = [], list, net = true } = {}) {
+  const all = [...new Set([folder, ...(spaces(agent).includes(folder) ? spaces(agent) : [])])];
+  for (const f of all) if (planted(f)) throw new Error(`${f} is a link now, so mun didn't run this. Pick the folder again in the agent's Edit sheet.`);
+  const folders = uniq(all.map(real));
+  folder = folders[0];
+  const inside = (p) => folders.some((f) => within(f, p));
+  const mun = real(home);
+  const cache = cacheOf(agent.id);
+  const tmp = tmpOf(agent.id);
+  for (const d of [cache, tmp]) {
+    if (stat(d)?.isSymbolicLink()) fs.unlinkSync(d);
+    fs.mkdirSync(d, { recursive: true });
+  }
+  const repos = folders.map((f) => ({ folder: f, ...repo(f) }));
+  const gits = repos.filter((r) => r.git && !r.file && within(r.folder, r.git)).map((r) => r.git);
+  const ok = (p) => p && !planted(p) && !(under(mun, p) && !inside(p));
+  const paths = rules.filter((x) => x.kind === "path" && ok(x.target));
+  const write = uniq([...folders, ...gits, real(cache), real(tmp), ...paths.filter((x) => x.act === "write").map((x) => real(x.target))]);
+  const reads = uniq([...at(kits).map(real), ...named.map((k) => process.env[k]).filter((d) => d && path.isAbsolute(d)).map(real), ...fromPath(list), ...repos.flatMap((r) => r.more), ...paths.filter((x) => x.act !== "write" && x.act !== "delete").map((x) => real(x.target))]).filter((p) => !homes().includes(p) && !within(p, user))
+    .filter((p) => !write.some((w) => within(w, p)));
+  const wide = folders.some((f) => within(f, user));
+  const keep = (p) => stat(p) && !folders.some((f) => within(p, f)) && !paths.some((x) => within(p, x.target) || within(x.target, p));
+  const deny = uniq([...at(secret).filter(keep), mun, ...shut.filter((p) => stat(p)), ...(agent.off || []).map(real)]).filter((p) => !folders.includes(p) && (p === mun || !folders.some((f) => within(p, f)) || shut.includes(p)));
+  const lock = uniq([...repos.flatMap((r) => gitLocks(r, r.folder)), ...(wide ? at(startup).filter(keep) : [])]).filter((p) => !write.some((w) => within(w, p) && !folders.includes(w) && !gits.includes(w)));
+  return { id: agent.id, folder, folders, tmp: real(tmp), cache: real(cache), write, read: reads, deny, lock, homes: win ? [] : homes(), others: win ? listAgents().filter((a) => a.id !== agent.id).flatMap(spaces).map(real).filter(Boolean) : [], never: shut, given: uniq(paths.map((x) => real(x.target))), mun, net, gits };
+}
+
+export function reach(p, full) {
+  const best = (list) => list.filter((d) => within(d, full)).sort((a, b) => b.length - a.length)[0]?.length ?? -1;
+  const open = Math.max(best(p.write), best(p.read));
+  const shut = Math.max(best(p.deny), best(p.homes));
+  const writes = best(p.write);
+  return { read: open >= shut, write: writes >= 0 && writes >= shut && writes > best(p.lock) };
+}

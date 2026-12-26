@@ -6,6 +6,7 @@ import { resolve, seek, sent, SEARCH } from "./tools.js";
 import { roots, relOf } from "./roots.js";
 import { isUrl, link } from "./page/tool.js";
 import { spot as place } from "./page/gate.js";
+import { closes } from "./wall/wall.js";
 
 // models put never or ask first in the text too and the card then said it twice
 const lead = {
@@ -225,6 +226,28 @@ export function shut(a) {
   const list = forAgent(a).filter((r) => r.kind === "path" && r.how === "never");
   return list.length ? (file) => list.some((r) => touches(a, file, r.target)) : null;
 }
+
+closes((a) => {
+  const list = forAgent(a).filter((r) => r.kind === "path" && r.how === "never");
+  if (!list.length) return [];
+  const out = list.flatMap((r) => spots(a, r.target)).map((s) => s.full);
+  const loose = list.some((r) => !/[\\/~]/.test(r.target));
+  const dirs = loose ? roots(a).map((r) => r.folder) : [];
+  for (let n = 0; dirs.length && n < 20000; ) {
+    const dir = dirs.pop();
+    let items = [];
+    try {
+      items = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {}
+    for (const it of items) {
+      n++;
+      const full = path.join(dir, it.name);
+      if (list.some((r) => r.target.toLowerCase() === it.name.toLowerCase())) out.push(full);
+      else if (it.isDirectory() && !["node_modules", ".git"].includes(it.name)) dirs.push(full);
+    }
+  }
+  return out;
+});
 
 export function hit(a, { name, input }) {
   const list = forAgent(a).filter((r) => r.kind && r.how !== "go");
