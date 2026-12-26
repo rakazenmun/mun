@@ -20,7 +20,8 @@ export function begin(help, ask) {
 
 // repairs
 const strict = /\.(?:[cm]?[jt]sx?|py|html?|css|json|rb|php|java|go|rs|c|cpp|h|cs)$/i;
-const quoted = /"(?:\\[^n]|[^"\\])*"|'(?:\\[^n]|[^'\\])*'|`(?:\\[^n]|[^`\\])*`/g;
+// it's has a quote that starts no string
+const strings = /"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|(?<!\w)[bfru]{0,2}'(?:\\.|[^'\\])*'(?!\w)/gi;
 const single = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/g;
 
 const open = (s) => s.replace(/\\(r\\n|n|t|"|\\)/g, (m, c) => ({ "r\\n": "\n", n: "\n", t: "\t", '"': '"', "\\": "\\" })[c]);
@@ -29,7 +30,7 @@ const open = (s) => s.replace(/\\(r\\n|n|t|"|\\)/g, (m, c) => ({ "r\\n": "\n", n
 export function unfold(text, file = "") {
   if (strict.test(file)) text = text.split("\n").map((l) => (l.includes('\\"') && l.replace(single, "").includes('\\"') && !l.includes("\\n") ? l.replaceAll('\\"', '"') : l)).join("\n");
   if (/\n./.test(text) || !text.includes("\\n")) return text;
-  return text.replace(single, "").includes("\\n") || (text.match(/\\n/g).length > 2 && !text.replace(quoted, "").includes("\n")) ? open(text) : text;
+  return text.replace(strings, "").includes("\\n") ? open(text) : text;
 }
 
 const worn = (l) => l.replace(/\\(?=["'`])/g, "").replace(/["'`]/g, '"').replace(/[\s;]+/g, "");

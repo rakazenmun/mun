@@ -60,8 +60,15 @@ test("a file written as one long line gets its line breaks back", async () => {
   assert.equal(unfold("| a |\\n|---|\\n| b |\\n"), "| a |\n|---|\n| b |\n");
   assert.equal(unfold('print("a\\nb\\nc")'), 'print("a\\nb\\nc")');
   assert.equal(unfold('x = "a\\n"\ny = 1\n'), 'x = "a\\n"\ny = 1\n');
+  assert.equal(unfold("it's one\\nit's two\\nit's three\\nthat's all"), "it's one\nit's two\nit's three\nthat's all");
   const { file } = await job("Make a table in team.md", {}, [use("write_file", { path: "team.md", content: "| a |\\n|---|\\n| b |" }), say("Done.")]);
   assert.equal(file("team.md"), "| a |\n|---|\n| b |");
+});
+
+test("a line with a text that has breaks of its own stays one line", async () => {
+  for (const x of ['const help = "Usage:\\n  add\\n  list\\n  done\\n";', "print(f'a\\nb\\nc\\nd')", '{"text":"it\'s a\\nb\\nc\\nd"}', "printf 'a\\nb\\nc\\n'"]) assert.equal(unfold(x, "a.js"), x);
+  const { file } = await job("Add done to the help in a.js", { "a.js": 'const help = "Usage:\\n  add\\n  list\\n";\nconsole.log(help);\n' }, [use("edit_file", { path: "a.js", old: 'const help = "Usage:\\n  add\\n  list\\n";', new: 'const help = "Usage:\\n  add\\n  list\\n  done\\n";' }), say("Done."), say("Done.")]);
+  assert.equal(file("a.js"), 'const help = "Usage:\\n  add\\n  list\\n  done\\n";\nconsole.log(help);\n');
 });
 
 test("an edit whose new text runs on into the next lines doesn't write them twice", async () => {
