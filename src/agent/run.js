@@ -457,7 +457,7 @@ async function wake(r) {
           } else if (!said?.text.trim() && !told && !res.reply && !r.debating) {
             if (!blank && !nudged) {
               blank = true;
-              api.addUser(r.history, res.stuck ? "[mun] Your tool call repeated itself without an end, so nothing happened. Make a shorter one, or answer without a tool." : res.lost ? "[mun] Your tool call was broken, so nothing happened. Send it again as valid JSON, with line breaks written as \\n and quotes as \\\"." : "[mun] You ended your turn with no reply and no tool call. Answer now with send_message, or use a tool.");
+              api.addUser(r.history, res.stuck ? "[mun] Your last turn repeated itself without an end, so mun stopped it and nothing happened. Make one short tool call, or answer in a few lines." : res.lost ? "[mun] Your tool call was broken, so nothing happened. Send it again as valid JSON, with line breaks written as \\n and quotes as \\\"." : "[mun] You ended your turn with no reply and no tool call. Answer now with send_message, or use a tool.");
               continue;
             }
             const why = res.full ? " Its thinking filled the whole context window." : "";

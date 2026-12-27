@@ -195,6 +195,11 @@ test("a model that goes round in its thoughts is asked again without them", asyn
   f.replies.push([{ message: { thinking: Array.from({ length: 400 }, (_, i) => `Fact ${i} is new. `).join("") } }, ...end]);
   await f.step("q", { think: "medium" });
   assert.equal(f.chats.length, 5);
+  f.replies.push([{ message: { thinking: "<think>\n" } }, { message: { thinking: "Hm." } }, ...end], [...round, ...end]);
+  const own = await f.step("q", { think: "off" });
+  assert.equal(own.history.at(-1).thinking, "Hm.");
+  assert.equal((await f.step("q", { think: "off" })).stuck, true);
+  assert.equal(f.chats.length, 7);
 });
 
 test("a reply that repeats itself without end is cut to one", async () => {

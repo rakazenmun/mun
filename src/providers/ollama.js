@@ -449,12 +449,20 @@ export function ollama(secret, baseURL) {
         break;
       }
       grow((m.thinking || "").length + (m.content || "").length + (m.tool_calls ? JSON.stringify(m.tool_calls).length : 0));
+      if (m.thinking && !msg.thinking) m.thinking = m.thinking.replace(/^\s*<think>\s*/, "");
       if (m.thinking) {
         if (last !== "thinking") on("break");
         on("thinking", m.thinking);
         msg.thinking = (msg.thinking || "") + m.thinking;
         last = "thinking";
-        if (body.think !== false && (msg.thinking.length > most || round(m.thinking)) && !calls.length && !told.text.trim()) return { usage: {}, circled: true };
+        const circling = round(m.thinking);
+        if ((msg.thinking.length > most || circling) && !calls.length && !told.text.trim()) {
+          if (body.think !== false) return { usage: {}, circled: true };
+          if (circling) {
+            broke = "stuck";
+            break;
+          }
+        }
       }
       if (m.content) told.add(m.content);
       if (m.content && again(m.content)) told.loop = told.done = true;
