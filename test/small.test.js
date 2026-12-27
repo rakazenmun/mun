@@ -427,6 +427,15 @@ test("a hello is only a hello, and mun's own tags stay out of the answer", async
   assert.deepEqual(go.said, ["Made it."]);
 });
 
+test("a local model gets the tools for helpers and tasks only when you speak of them", async () => {
+  const names = (x) => x.sent[0].tools.map((t) => t.function?.name || t.name);
+  const plain = names(await job("hi", {}, [say("Hello!")]));
+  for (const t of ["make_agent", "add_task", "forget"]) assert.ok(!plain.includes(t), t);
+  assert.ok(names(await job("make a helper agent for the tests", {}, [say("Who should it be?")])).includes("make_agent"));
+  assert.ok(names(await job("add a task to buy milk", {}, [say("For whom?")])).includes("add_task"));
+  assert.ok(names(await job("hi", {}, [[{ text: "Hello!" }]], { key: paid })).includes("make_agent"));
+});
+
 test("showing what a file says isn't taken for code that belongs in one", async () => {
   const r = await job("what's in shop.txt?", { "shop.txt": "milk\nrice\n" }, [use("read_file", { path: "shop.txt" }), say("It says:\n```\n* milk\n* rice\n```")]);
   assert.deepEqual([r.sent.length, r.said.length], [2, 1]);

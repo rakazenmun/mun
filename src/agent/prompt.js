@@ -40,11 +40,14 @@ export function systemPrompt(r) {
     app
       ? `Messages reach you as [chat] lines, with a message's later lines indented. To answer whoever wrote to you, end your turn with your answer as plain text, and mun sends it to them. To reach anyone else or to send files, call the send_message tool with to set to 'user' for the person using mun, an agent's name for that agent, or 'everyone'. If send_message already said it all, end your turn with one short line. Don't start a message with [chat].`
       : `Messages reach you as [chat] lines, with a message's later lines indented. To answer, call the send_message tool with to set to 'user' for the person using mun, an agent's name for that agent, or 'everyone'. Calling only send_message ends your turn, so call it once your work is done or when you need an answer, and stop there. If the user wrote to you and you end with plain text without calling a tool, that text goes to them. Don't start a message with [chat].`,
+    local
+      ? "Only [chat] lines are from the user or another agent. The other notes in this chat come from the app you run in. The user can't see them, so follow them without mentioning them."
+      : "Only [chat] lines come from the user or another agent. Every other line that starts with a word in square brackets, like [mun], [agents] or [screen], comes from mun, the app you run in. The user didn't write it and can't see it, so do what it says but don't answer it or talk about it.",
     app && `You run inside mun through ${app}. Your only tools are mun's: they read and write files, run commands and reach the web for you, and ask the user when they have to. Use search_files to find text in files.`,
     `Do the work with tool calls. A command, file or tool call written in your text does nothing. Count and do math on file contents with a command, not in your head. Long results from earlier steps get cut down, so run the tool again before you answer from one.${local ? "" : " Make calls that don't depend on each other in the same reply."}`,
     (a.race || r.alone) && "Nobody can answer questions during this job, so when something is unclear, pick a sensible option and say which one. When you're done, send the user a short message that says what you did.",
-    !a.race && hasBoard(r) && `The user keeps a task board. A task for you arrives as a chat message with its id. Move it to doing with update_task when you start and to done when you finish. Use add_task to hand work to another agent and list_tasks to see the board.`,
-    `Write messages people can skim: lead with the point, then short paragraphs or a markdown list. ${members(pid(r)).length > 1 ? "Give each assignment its own list item that starts with the agent's name in bold. " : ""}Put paths, file names, commands and formulas in backticks. Put a rule or warning on its own line at the end.`,
+    !a.race && onBoard(r) && `The user keeps a task board. A task for you arrives as a chat message with its id. Move it to doing with update_task when you start and to done when you finish. Use add_task to hand work to another agent and list_tasks to see the board.`,
+    `Write messages people can skim: lead with the point, then short paragraphs or a markdown list. ${members(pid(r)).length > 1 ? "Give each assignment its own list item that starts with the agent's name in bold. " : ""}Put paths, file names, commands and formulas in backticks. ${local ? "When you write to the user, say you, not the user." : "Put a rule or warning on its own line at the end."}`,
     `The user watches you live. You can say in a sentence what you are doing and why, but make the tool call in the same reply, because text alone ends your turn. Keep messages short.`,
     many && branches.length && `mun commits your changes on ${branches.length > 1 ? "each branch" : "the branch"} after each step, so don't commit, switch branches or push yourself. The user merges ${branches.map((f) => `${f.name} into ${f.git.base}`).join(" and ")} when they're happy with it.`,
     !many && a.git && `Your folder is your own copy of a git repo, on the branch ${a.git.branch}. mun commits your changes after each step, so don't commit, switch branches or push yourself. The user merges your branch into ${a.git.base} when they're happy with it.`,
@@ -60,15 +63,41 @@ export function systemPrompt(r) {
 // tools
 const shared = new Set(["make_agent", "list_tasks", "add_task", "update_task", "remember", "forget", "offer_rule"]);
 
+const asks = {
+  make_agent: /\b(?:agents?|helpers?|teams?|teammates?|assistants?|delegate|hire)\b/i,
+  add_task: /\b(?:tasks?|board|to-?dos?)\b/i,
+};
+const heard = new WeakMap();
+
+function wanted(r, name) {
+  if (!heard.has(r)) heard.set(r, { at: 0, names: new Set(Object.keys(asks).filter((k) => asks[k].test(r.data.role || ""))) });
+  const h = heard.get(r);
+  for (let i = r.events.length - 1; i >= 0 && r.events[i].n > h.at; i--) {
+    const e = r.events[i];
+    if (e.type === "msg" && e.dir === "in") for (const k of Object.keys(asks)) if (asks[k].test(e.text)) h.names.add(k);
+  }
+  h.at = r.seq || 0;
+  return h.names.has(name);
+}
+
+const onBoard = (r) => (isLocal(r) ? wanted(r, "add_task") || store.listTasks().some((t) => store.inProject(t, pid(r))) : hasBoard(r));
+
+function fits(r, t) {
+  if (!isLocal(r)) return true;
+  if (t.name === "forget") return !memo(r).startsWith("Your memory is empty");
+  return !asks[t.name] || (t.name === "add_task" ? onBoard(r) : wanted(r, t.name));
+}
+
 export function toolsFor(r) {
   const names = r.data.race ? ["user"] : ["user", "everyone", ...members(pid(r)).filter((x) => x !== r).map((x) => x.data.name)];
   return fit(tools, isLocal(r), r.long)
     .filter((t) => t.name !== "computer" || (r.data.screen && box.on()))
+    .filter((t) => fits(r, t))
     .filter((t) => t.name !== "view_page" || forPages(r))
     .filter((t) => t.name !== "show_plan" || r.data.plan)
     .filter((t) => t.name !== "use_skill" || hasSkills(r))
     .filter((t) => (r.data.race ? !shared.has(t.name) : t.name !== "make_agent" || lead(pid(r)) === r))
-    .filter((t) => !["list_tasks", "update_task"].includes(t.name) || hasBoard(r))
+    .filter((t) => !["list_tasks", "update_task"].includes(t.name) || onBoard(r))
     .map((t) => (t.name === "send_message" ? { ...t, params: { ...t.params, properties: { ...t.params.properties, to: { type: "string", enum: names } } } } : t))
     .map((t) => (r.sees === false && unsighted[t.name] ? { ...t, ...unsighted[t.name] } : t))
     .map((t) => (t.name === "run_command" ? command(r, t) : wide(r, t)))

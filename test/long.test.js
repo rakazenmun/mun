@@ -296,6 +296,8 @@ test("a free model working alone isn't told about the task board", async () => {
   const r = await make("Solo", { keyId: free.id, model: "qwen3:8b", project });
   assert.doesNotMatch(agents.systemPrompt(r), /task board|Give each assignment/);
   await make("Duo", { keyId: free.id, model: "qwen3:8b", project });
+  assert.doesNotMatch(agents.systemPrompt(r), /task board/);
+  await api("POST", "/api/tasks", { title: "Buy milk", project });
   assert.match(agents.systemPrompt(r), /task board/);
   assert.match(agents.systemPrompt(r), /Give each assignment/);
 });

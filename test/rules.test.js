@@ -142,7 +142,7 @@ test("a helper gets the strict rules of the agent that made it", async () => {
   await api("POST", "/api/rules", { how: "go", text: "Rename things", agentId: ada.id });
   const n = agents.all().length;
   mock.queue.ollama.push([{ tool: "make_agent", input: { name: "Dot", role: "helper", job: "say hi" } }], say(), say());
-  await api("POST", "/api/chat", { to: "Ada", text: "go" });
+  await api("POST", "/api/chat", { to: "Ada", text: "make a helper" });
   const req = await until(() => broker.list()[0]);
   await api("POST", `/api/requests/${req.id}`, { choice: "once" });
   const dot = await until(() => agents.all().length > n && agents.all().find((a) => a.name === "Dot"));
