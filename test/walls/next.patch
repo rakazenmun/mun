@@ -1,8 +1,8 @@
 diff --git a/src/agent/prompt.js b/src/agent/prompt.js
-index a9c3029..d5eeaed 100644
+index 31c116c..192301d 100644
 --- a/src/agent/prompt.js
 +++ b/src/agent/prompt.js
-@@ -77,15 +77,14 @@ export function toolsFor(r) {
+@@ -77,8 +77,7 @@ export function toolsFor(r) {
  const wide = (r, t) => (roots(r.data).length > 1 && ["list_files", "search_files"].includes(t.name) ? { ...t, description: t.description.replace("your own folder", "all your folders").replace("the files of your folder", "the files of all your folders") } : t);
  
  const temp = process.platform === "linux" ? "/tmp" : "the temp folder";
@@ -12,14 +12,6 @@ index a9c3029..d5eeaed 100644
  
  function command(r, t) {
    const all = roots(r.data);
-   if (all.length > 1) return forRepos(r, t, all);
-   // a failed test read as passed once its output went through tail
-   const whole = isLocal(r) ? "" : " Long output is cut to its start and end for you, so don't pipe it into head or tail, which hides failures and the exit code.";
--  if (!box.on() && wall.up(r.data) && !isLocal(r)) return { ...t, description: `Run a shell command on the user's computer with your folder as the working directory. Times out after 2 minutes.${whole} Give a reason. Every command needs the user's permission. It can change only your folder and ${temp}, can't read ${unread}${offline()}. When it needs more, just run it: mun asks the user for that part and runs it again.${process.platform === "win32" ? ` ${host}` : ""}` };
-+  if (!box.on() && wall.up(r.data) && !isLocal(r)) return { ...t, description: `Run a shell command on the user's computer with your folder as the working directory. Times out after 2 minutes.${whole} Give a reason. Every command needs the user's permission. It can change only your folder and ${temp}, can't read the rest of the user's home folder${offline()}. When it needs more, just run it: mun asks the user for that part and runs it again.${process.platform === "win32" ? ` ${host}` : ""}` };
-   if (!box.on()) return { ...t, description: `Run a shell command on the user's computer with your folder as the working directory. Times out after 2 minutes.${whole} Give a reason. Every command needs the user's permission, because it can reach outside your folder.${process.platform === "win32" ? ` ${host}` : ""}` };
-   if (!r.data.full) return { ...t, description: `Run a shell command in your Linux box, which holds only your folder, mounted at /work, and ${box.online() ? "has internet" : "has no internet"}. Times out after 2 minutes.${whole} Give a reason.` };
-   return { ...t, description: `Run a shell command with your folder as the working directory. Times out after 2 minutes.${whole} Give a reason. You have full access, so it runs on the user's computer by default. Set where to box to run it in your Linux box instead, which holds only your folder, mounted at /work, and ${box.online() ? "has internet" : "has no internet"}. Use the box for installs, network tests and anything risky.`, params: { ...t.params, properties: { ...t.params.properties, where: { type: "string", enum: ["host", "box"] } } } };
 @@ -97,7 +96,7 @@ function forRepos(r, t, all) {
    const inBox = `your Linux box, which holds only your folders, with ${one.name} at /work${rest.map((f) => ` and ${f.name} at /repos/${f.name}`).join("")}, and ${box.online() ? "has internet" : "has no internet"}`;
    const walled = !box.on() && wall.up(r.data) && !isLocal(r);
@@ -30,7 +22,7 @@ index a9c3029..d5eeaed 100644
      ? `on the user's computer. Every command needs the user's permission, because it can reach outside your folders.${process.platform === "win32" ? ` ${host}` : ""}`
      : r.data.full
 diff --git a/src/broker.js b/src/broker.js
-index 739fd77..5b2e4d4 100644
+index c58c385..27bd11f 100644
 --- a/src/broker.js
 +++ b/src/broker.js
 @@ -3,7 +3,7 @@ import * as store from "./store.js";
@@ -41,25 +33,25 @@ index 739fd77..5b2e4d4 100644
 +import { up, facts, asks, allowNames, LOOSE } from "./wall/wall.js";
  import { gone } from "./shown.js";
  import { hit } from "./rules.js";
- import { canEdit, isOdd } from "../web/asks.js";
-@@ -60,7 +60,7 @@ asks({
+ import * as kinds from "./kinds.js";
+@@ -71,7 +71,7 @@ asks({
    ask: async (agent, target, detail, command, rule) => (await ask(agent, { kind: "web", target, detail, command, rule })).choice !== "deny",
  });
  
 -export const keeps = {};
 +export const keeps = { names: (req, agent) => allowNames(agent, req.target) };
  
- export function answer(id, choice, note, edited, person = false) {
+ export function answer(id, choice, note, edited, person = false, wide = false) {
    const item = pending.get(id);
-@@ -70,7 +70,7 @@ export function answer(id, choice, note, edited, person = false) {
-   const command = choice === "deny" ? undefined : change(item, edited);
+@@ -82,7 +82,7 @@ export function answer(id, choice, note, edited, person = false, wide = false) {
    pending.delete(id);
    const target = command ?? req.target;
+   const like = choice === "always" && wide && req.like && kinds.kindOf(target);
 -  if (choice === "always" && keeps[req.kind]) keeps[req.kind](req);
 +  if (choice === "always" && keeps[req.kind]) keeps[req.kind](req, item.agent);
+   else if (like) kinds.add(item.agent, like);
    else if (choice === "always") store.addRule(item.keep, { kind: req.kind, target, ...(req.act && { act: req.act }), ...(item.extra && { repo: item.extra }), runs: command ? runs(item.agent.folder, command) : item.runs, ...(req.walled && { walled: true }), ...(person && req.kind === "command" && { saw: true }), at: Date.now() });
    const why = choice === "deny" ? clean(note).replace(/\s+/g, " ").trim().slice(0, 500) : "";
-   send({ op: "answered", id, choice, ...(why && { why }), ...(command && { command }) });
 diff --git a/src/mcp-wall.js b/src/mcp-wall.js
 index ead2db9..810b3e8 100644
 --- a/src/mcp-wall.js
@@ -102,7 +94,7 @@ index ead2db9..810b3e8 100644
    return Object.assign(new Pipe({ ...w, cwd: w.p.folder, env: { ...env, ...more, ...w.env } }), { p: w.p, who: w.who });
  }
 diff --git a/src/plugin-room.js b/src/plugin-room.js
-index 38d4325..dde605f 100644
+index d749be3..4fd2cd6 100644
 --- a/src/plugin-room.js
 +++ b/src/plugin-room.js
 @@ -2,13 +2,16 @@ import fs from "node:fs";
@@ -180,10 +172,10 @@ index c6fe977..6e88048 100644
      id,
      ready: () => wall.ready(),
 diff --git a/src/server.js b/src/server.js
-index 8fa6ca5..21bbc79 100644
+index 78a6fa5..78ec4d6 100644
 --- a/src/server.js
 +++ b/src/server.js
-@@ -300,6 +300,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
+@@ -318,6 +318,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
      ["POST", /^\/api\/box\/look$/, async () => (await box.remeasure(), {})],
      ["GET", /^\/api\/box\/log$/, () => ({ log: box.history() })],
      ["POST", /^\/api\/wall$/, async () => (await wall.ready(true), wall.info())],
@@ -192,10 +184,10 @@ index 8fa6ca5..21bbc79 100644
        box.ready().catch(() => {});
        return box.info();
 diff --git a/src/tools.js b/src/tools.js
-index a954dbc..96450da 100644
+index be2c5c0..ac9a3a8 100644
 --- a/src/tools.js
 +++ b/src/tools.js
-@@ -933,6 +933,7 @@ async function walled(agent, { command, reason, saw }, ctx, sweep) {
+@@ -939,6 +939,7 @@ async function walled(agent, { command, reason, saw, most }, ctx, sweep) {
        if (res !== "allow") return `${out}\n[mun] ${line} ${res === "deny" ? "The user said no, so leave it alone." : res}`;
        if (stop.kind === "loose") return (said = await run(command, folder, ctx.signal, false, agent.id));
        if (stop.kind === "net") net = true;
@@ -804,7 +796,7 @@ index bb4ed9e..01a96e4 100644
    }
  }
 diff --git a/src/wall/wall.js b/src/wall/wall.js
-index bb1f1af..efa6e56 100644
+index 584d6e9..59aff6e 100644
 --- a/src/wall/wall.js
 +++ b/src/wall/wall.js
 @@ -14,27 +14,28 @@ import * as win32 from "./windows.js";
@@ -944,7 +936,7 @@ index bb1f1af..efa6e56 100644
 +  const w = build(agent, folder, command, { more: [...[...files, ...certs()].map((target) => ({ kind: "path", target, act: "read" })), ...(seekers.some(([, re]) => re.test(command)) ? [{ kind: NAMES }] : [])], net: "ask", saw });
    // a tool that makes its settings on the first run can't in your own APPDATA, so it only gets that when a login is there
    const own = system === "win32" && !files.some((f) => store.within(real(process.env.APPDATA), f)) && { APPDATA: path.join(cacheOf(agent.id), "roaming") };
-   return { ...w, env: { ...caches(cacheOf(agent.id), folder), ...rust(), ...(system === "linux" && { TMPDIR: "/tmp" }), HOME: user, ...own, ...env, ...w.env } };
+   return { ...w, env: { ...caches(w.p.cache, folder), ...rust(), ...(system === "linux" && { TMPDIR: "/tmp" }), HOME: user, ...own, ...env, ...w.env } };
  }
  
  // a program that runs for hours, like an agent app
@@ -1005,10 +997,10 @@ index bb1f1af..efa6e56 100644
      const r = reach(p, full);
      const there = !!fs.lstatSync(full, { throwIfNoEntry: false });
      const before = p.command.slice(0, p.command.indexOf(s));
-@@ -332,6 +368,15 @@ function guessed(p) {
-   }
- }
+@@ -334,6 +370,14 @@ function guessed(p) {
  
+ // apple's git, make and python work without saving this. it says which program to run, so opening it up would let a command swap yours
+ const spare = /(?:^|[\s'"=(])(?:\/private)?\/var\/folders\/[^/\s'"]+\/[^/\s'"]+\/T\/xcrun_db(?:-\w+)?(?=$|[\s'"):,])/;
 +// these look up the full path of a file, and windows only answers that with a right the wall takes away
 +const seekers = [["Bun", /\bbunx?\b/i], ["Deno", /\bdeno\b/i], ["uv", /\buvx?\b/i], ["Cargo", /\bcargo\b/i]];
 +const seeking = /EBADFD|\(os error 5\)|(?:realpath|canonicali[sz]e)[\s\S]{0,400}(?:EPERM|denied)|(?:EPERM|denied).*(?:realpath|canonicali[sz]e)/i;
@@ -1017,11 +1009,10 @@ index bb1f1af..efa6e56 100644
 +  const known = seekers.find(([, re]) => re.test(p.command)) || seekers.find(([, re]) => re.test(out));
 +  return known?.[0] || path.basename(/^\s*"?([^\s"&|]+)/.exec(p.command)?.[1] || "").replace(/\.\w+$/, "");
 +}
-+
+ 
  export function stopped(out, p) {
    const git = undone(p);
-   if (git) return git;
-@@ -343,6 +388,7 @@ export function stopped(out, p) {
+@@ -346,6 +390,7 @@ export function stopped(out, p) {
    const crashed = system === "win32" && out.startsWith("exit code 3221225477") && /electron/i.test(p.command + out);
    if (crashed || lines.some((l) => beyond.test(l) || (system === "darwin" && died.test(l)))) return { kind: "loose" };
    if (hits[0]) return hits[0];
@@ -1029,7 +1020,7 @@ index bb1f1af..efa6e56 100644
    const guess = lines.some((l) => nameless.test(l)) && guessed(p);
    if (guess) return guess;
    return lines.some((l) => /read-only file system|EROFS|resource busy|EBUSY/i.test(l)) || (system === "darwin" && lines.some((l) => /operation not permitted/i.test(l))) ? { kind: "loose" } : null;
-@@ -350,12 +396,14 @@ export function stopped(out, p) {
+@@ -353,12 +398,14 @@ export function stopped(out, p) {
  
  export function told(stop) {
    if (stop.kind === "net") return stop.sites ? "Something here goes online in a way mun can't ask about site by site." : "The internet is off for commands.";
@@ -1208,7 +1199,7 @@ index 29f78a7..2eb8e02 100644
  });
  
 diff --git a/test/walls.test.js b/test/walls.test.js
-index b328c08..30d8e47 100644
+index bcd1123..e4d61ba 100644
 --- a/test/walls.test.js
 +++ b/test/walls.test.js
 @@ -25,10 +25,7 @@ const rc = path.join(top, "rc.txt");
@@ -1464,7 +1455,7 @@ index b328c08..30d8e47 100644
    fs.mkdirSync(dir);
    fs.writeFileSync(path.join(dir, "in.txt"), "fine");
    store.addRule(a.id, { kind: "path", target: path.join(dir, "in.txt"), act: "read" });
-@@ -521,7 +607,7 @@ test("an agent with two repos works in both, with their git, and in nothing next
+@@ -536,7 +622,7 @@ test("an agent with two repos works in both, with their git, and in nothing next
    assert.equal(asked.length, 0);
  
    for (const repo of ["shop", "server"]) {
@@ -1473,7 +1464,7 @@ index b328c08..30d8e47 100644
      await inside(`echo x> ${at("server-old", "x.txt")}`, repo);
      await inside(`echo x> ${at("x.txt")}`, repo);
      await inside(`echo x>> ${at("shop", ".git", "config")}`, repo);
-@@ -625,7 +711,6 @@ test("no internet means no internet, and one command can get it", { skip: on.ski
+@@ -640,7 +726,6 @@ test("no internet means no internet, and one command can get it", { skip: on.ski
    await wall.change({ wallNet: false });
    try {
      assert.doesNotMatch(await run(a, "node x.cjs"), /CONNECTED/);
@@ -1481,7 +1472,7 @@ index b328c08..30d8e47 100644
      const local = agent(node(`require("http").createServer((q,r)=>r.end("own server")).listen(0,"127.0.0.1",function(){fetch("http://127.0.0.1:"+this.address().port).then(r=>r.text()).then(t=>{console.log(t);process.exit()})})`));
      assert.match(await run(local, "node x.cjs"), /own server/);
    } finally {
-@@ -653,7 +738,7 @@ test("an Always given behind the wall asks again when the wall is off", on, asyn
+@@ -668,7 +753,7 @@ test("an Always given behind the wall asks again when the wall is off", on, asyn
    const broker = await import("../src/broker.js");
    const a = agent();
    const first = broker.ask(a, { kind: "command", target: "echo hi" });
@@ -1490,7 +1481,7 @@ index b328c08..30d8e47 100644
    broker.answer(broker.list()[0].id, "always");
    await first;
    assert.ok(broker.allowed(a, "command", "echo hi"));
-@@ -674,7 +759,7 @@ test("an Always given behind the wall asks again when the wall is off", on, asyn
+@@ -689,7 +774,7 @@ test("an Always given behind the wall asks again when the wall is off", on, asyn
  test("a setup command gets the login of its own package manager and no other", on, async () => {
    const a = agent();
    const { run: go } = await import("../src/tools.js");
@@ -1499,7 +1490,7 @@ index b328c08..30d8e47 100644
    for (const f of [npm, net]) fs.writeFileSync(f, "SECRET-TEXT");
    Object.assign(process.env, { NPM_CONFIG_USERCONFIG: npm, NETRC: net });
    fs.writeFileSync(path.join(a.folder, "x.cjs"), `const fs=require("fs");for(const f of ${JSON.stringify([npm, net, hidden])})try{fs.readFileSync(f);console.log("got",require("path").basename(f))}catch{}`);
-@@ -706,10 +791,10 @@ test("your keys and what an agent built still work outside the wall", { skip: on
+@@ -732,10 +817,10 @@ test("your keys and what an agent built still work outside the wall", { skip: on
    const out = path.join(top, "built.txt");
    execFileSync(path.join(a.folder, "own.exe"), ["-e", `fs.writeFileSync(${JSON.stringify(out)},"ok")`], { stdio: "pipe" });
    assert.ok(fs.existsSync(out));
