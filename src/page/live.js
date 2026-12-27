@@ -229,7 +229,7 @@ async function resize(p, size) {
   calm(p);
 }
 
-const drawn = (p) => within(500, p.tab.line.send("Runtime.evaluate", { expression: "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))", awaitPromise: true }).catch(() => {}));
+const drawn = async (p) => (await within(3000, p.tab.line.send("Runtime.evaluate", { expression: "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))", awaitPromise: true }).catch(() => {}))) !== within;
 
 async function cast(p, on) {
   if (p.on === on) return;
@@ -255,7 +255,7 @@ async function still(p, ms = 250) {
   await sleep(ms);
   if (p.turn !== turn || p.shut || !p.on || p.dead || (p.fresh >= since && fits(p))) return;
   const { fresh } = p;
-  const { data } = await alone(p, () => (p.turn === turn ? p.tab.send("Page.captureScreenshot", { format: "jpeg", quality: 88 }) : {})).catch(() => ({}));
+  const { data } = await alone(p, async () => (p.turn === turn && (await drawn(p)) ? p.tab.send("Page.captureScreenshot", { format: "jpeg", quality: 88 }) : {})).catch(() => ({}));
   if (data && (p.fresh === fresh || !fits(p)) && !p.shut) frame(p, data);
 }
 
@@ -275,6 +275,8 @@ async function load(p, to) {
   hold(p, true);
   tell(p);
   try {
+    p.turn = null;
+    await alone(p, () => {});
     const bad = await p.tab.goto(to.url);
     if (p.to !== to || p.shut) return;
     const why = to.key && p.gate.failed.get(to.key);
@@ -314,7 +316,8 @@ async function reload(p) {
   p.tab.fresh();
   try {
     p.tab.loaded = false;
-    await p.tab.send("Page.reload");
+    p.turn = null;
+    await alone(p, () => p.tab.send("Page.reload"));
     await p.tab.settle(3000);
   } catch (err) {
     stuck(p, err);
