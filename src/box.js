@@ -63,7 +63,7 @@ const recipe = `FROM docker.io/library/debian:bookworm-slim
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends xvfb openbox xdotool ffmpeg imagemagick firefox-esr xterm fonts-dejavu-core ca-certificates curl git python3 nodejs npm && rm -rf /var/lib/apt/lists/*
 ENV DISPLAY=:1
 `;
-const startDesk = "rm -f /tmp/.X1-lock /tmp/.X11-unix/X1; Xvfb :1 -screen 0 1280x800x24 -nolisten tcp -s 0 -dpms & for i in $(seq 150); do xdotool getdisplaygeometry >/dev/null 2>&1 && break; sleep 0.2; done; openbox & mkdir -p /tmp/.mun-term; while true; do xterm -xrm '*printerCommand: cat > /tmp/.mun-term/new-$$ && mv /tmp/.mun-term/new-$$ /tmp/.mun-term/at-$$' -xrm '*printerAutoClose: true' -xrm '*printAttributes: 0'; sleep 1; done";
+const startDesk = "rm -f /tmp/.X1-lock /tmp/.X11-unix/X1; Xvfb :1 -screen 0 1280x800x24 -nolisten tcp -s 0 -dpms & for i in $(seq 150); do xdotool getdisplaygeometry >/dev/null 2>&1 && break; sleep 0.2; done; openbox & for i in $(seq 50); do xdotool get_num_desktops >/dev/null 2>&1 && break; sleep 0.1; done; mkdir -p /tmp/.mun-term; while true; do xterm -xrm '*printerCommand: cat > /tmp/.mun-term/new-$$ && mv /tmp/.mun-term/new-$$ /tmp/.mun-term/at-$$' -xrm '*printerAutoClose: true' -xrm '*printAttributes: 0'; sleep 1; done";
 export const W = 1280;
 export const H = 800;
 export const online = () => store.settings().boxNet !== false;
@@ -401,6 +401,7 @@ async function start(agent) {
   eyesOn(agent, want);
   const fresh = !/running|up/i.test(mine?.[1] || "");
   if (fresh) measured = 0;
+  if (fresh) shown.delete(want);
   if (agent.screen && (fresh || !["live", "error"].includes(state.screens[agent.id]?.stage))) stage(agent.id, "ready");
   return want;
 }
@@ -571,8 +572,18 @@ function moves(input) {
   }
 }
 
-export async function look(agent) {
+const shown = new Set();
+const windows = "for i in $(seq 60); do xdotool getactivewindow >/dev/null 2>&1 && break; [ $i -gt 15 ] && xdotool search --class xterm windowactivate >/dev/null 2>&1; sleep 0.2; done; xdotool key Shift_L; sleep 0.4";
+
+async function desktop(agent) {
   const n = await up(agent);
+  if (!shown.has(n)) await sh(["exec", n, "sh", "-c", windows], { timeout: 30000, quiet: true });
+  shown.add(n);
+  return n;
+}
+
+export async function look(agent) {
+  const n = await desktop(agent);
   const res = await sh(["exec", n, "sh", "-c", "import -window root -resize 1024x640 -quality 70 jpg:- | base64 | tr -d '\\n'"], { timeout: 30000, quiet: true });
   if (res.code !== 0 || !res.out) throw new Error(`Couldn't take a screenshot. ${res.err.trim().split("\n").at(-1) || "The screen may still be starting, so wait and try again."}`);
   return { type: "image/jpeg", data: res.out.trim() };
@@ -595,7 +606,7 @@ for f in at-*; do [ -f "$f" ] && cat "$f" && echo "@@mun"; done; true`;
 const TERM = 4000;
 
 export async function read(agent) {
-  const n = await up(agent);
+  const n = await desktop(agent);
   const res = await sh(["exec", n, "sh", "-c", words], { timeout: 30000, quiet: true });
   if (res.code !== 0) throw new Error(`mun couldn't read the screen. ${res.err.trim().split("\n").at(-1) || "It may still be starting, so wait and try again."}`);
   const [names, ...terms] = res.out.split("@@mun\n");
@@ -611,7 +622,7 @@ export async function act(agent, input, signal, stuck = () => {}, see = look) {
   if (signal?.aborted) throw new Error("Stopped.");
   if (waited) stuck(false);
   if (waited && !["screenshot", "look"].includes(input.action)) return { waited, seen: await see(agent) };
-  const n = await up(agent);
+  const n = await desktop(agent);
   if (input.action === "wait") await new Promise((r) => setTimeout(r, Math.min(10, Number(input.amount) || 2) * 1000));
   else if (!["screenshot", "look"].includes(input.action)) {
     const args = moves(input);

@@ -68,6 +68,8 @@ test("a text model gets its screen in words, in the tool's own answer", async ()
   assert.match(two, /^Done: type "ls"\. You didn't press Return\./);
   assert.equal(last.messages.filter((m) => m.role === "user").length, 1);
   assert.equal(last.messages.at(-1).role, "tool");
+  const ran = fs.readFileSync(path.join(home, "typed"), "utf8");
+  assert.ok(ran.indexOf("getactivewindow") >= 0 && ran.indexOf("getactivewindow") < ran.indexOf("xdotool type"));
   const notes = (await events(a)).filter((e) => e.type === "note").map((e) => e.text);
   assert.equal(notes.filter((t) => t.startsWith("qwen3:8b can't see pictures. On its screen Doall")).length, 1);
 });
