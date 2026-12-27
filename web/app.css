@@ -1187,7 +1187,7 @@ div.cf:hover .mono { text-decoration: none; }
 @media (pointer: coarse) { .ask .btn[data-key]::after { content: none; } }
 .ask .muted > .check { margin: 0; font-weight: 400; }
 #ask-tab.on { color: var(--orange-ink); }
-.ask .sheet { width: min(480px, 92vw); }
+.ask .sheet { width: min(540px, 92vw); }
 .keys { display: grid; grid-template-columns: 1fr auto; gap: 9px 16px; margin: 12px 0 4px; font-size: calc(13px * var(--text)); }
 .keys dt { color: var(--ink); }
 .keys dd { margin: 0; text-align: right; }
