@@ -8,7 +8,7 @@ const on = () => !!app.devices.find((d) => d.id === app.device)?.alerts;
 
 export function pushHtml() {
   if (!phone || !app.pushKey) return "";
-  if (!works) return apple && !navigator.standalone ? `<div class="row muted">For alerts on this ${/iPhone/.test(navigator.userAgent) ? "iPhone" : "iPad"}, press New Link in <a class="link" href="#/settings/devices">Other Devices</a> and copy it. Then tap Share, Add to Home Screen, open mun from there and paste the link to sign in.</div>` : "";
+  if (!works) return apple && !navigator.standalone ? `<div class="row muted"><span>For alerts on this ${/iPhone/.test(navigator.userAgent) ? "iPhone" : "iPad"}, press New Link in <a class="link" href="#/settings/devices">Other Devices</a> and copy it. Then tap Share, Add to Home Screen, open mun from there and paste the link to sign in.</span></div>` : "";
   return `<label class="row check"><span class="grow">Tell me here when an agent needs my OK, messages me, hits an error or reaches its budget, even when mun is closed</span><input type="checkbox" data-push ${on() ? "checked" : ""}></label>
     <div class="row muted">${carrier} delivers these. It sees that an alert was sent, when, and from which internet address, but not what it says.</div>`;
 }
