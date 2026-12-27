@@ -1,6 +1,6 @@
 import { askLine } from "../asks.js";
 import { projectName, here, app, agentById, api, reposOf } from "../state.js";
-import { esc, aria, plain, doing, total, kilo, gbs, spentLine, statusPill, dotOf, $ } from "../text.js";
+import { esc, lastOf, aria, plain, doing, total, kilo, gbs, spentLine, statusPill, dotOf, $ } from "../text.js";
 import { main } from "../draw.js";
 import { shown, screenState, paintScreen } from "../screen.js";
 import { offersHere, chatHtml } from "./chat.js";
@@ -97,7 +97,7 @@ function dashStats() {
 
 function dashAgent(a) {
   const ram = ramOf(a);
-  return `<a class="row" href="#/agent/${a.id}"><span class="dot ${dotOf(a)}"></span><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span><div class="muted one">${esc(a.last || a.role || "No activity yet")}</div></span><span class="muted">${ram ? `${gbs(ram)} RAM` : ""}</span><span class="muted">${spentLine(a)}</span>${statusPill(a)}<span class="chev" aria-hidden="true">›</span></a>`;
+  return `<a class="row" href="#/agent/${a.id}"><span class="dot ${dotOf(a)}"></span><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span><div class="muted one">${esc(lastOf(a))}</div></span><span class="muted">${ram ? `${gbs(ram)} RAM` : ""}</span><span class="muted">${spentLine(a)}</span>${statusPill(a)}<span class="chev" aria-hidden="true">›</span></a>`;
 }
 
 function dashScreens() {

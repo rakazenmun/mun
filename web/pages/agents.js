@@ -1,6 +1,6 @@
 import { askLine } from "../asks.js";
 import { app, here, projectName, names, cloud, short } from "../state.js";
-import { esc, allControls, aria, statusPill, spentLine, controls, keyName, keyLinks } from "../text.js";
+import { esc, lastOf, allControls, aria, statusPill, spentLine, controls, keyName, keyLinks } from "../text.js";
 import { demoOffer } from "../demo.js";
 import { canLine } from "./merges.js";
 
@@ -24,7 +24,7 @@ export function agentsPage() {
           <div class="meta mono">${esc(a.model)}</div>
           <div class="meta">${app.clis[a.keyId] ? esc(a.keyLabel) : `${esc(names[a.provider] || "")} · ${esc(a.keyLabel || "no key")}`}</div>
           <div class="meta" data-spent="${a.id}">${spentLine(a)}</div>
-          <div class="last">${esc(a.last || a.role || "No activity yet")}</div>
+          <div class="last">${esc(lastOf(a))}</div>
           <div class="ctl" data-ctl="${a.id}">${controls(a, true)}</div></div>`).join("")}</div>${stuck(list) ? `<div class="quick">${demoOffer()}</div>` : ""}`
       : `<div class="empty"><h2>No agents yet</h2><div>Each agent gets its own folder and asks you before going outside it. Start with a ready-made team, or make your own agent.</div>${cloud().length ? `<button class="btn blue" data-act="add-agent">New Agent</button>` : ""}</div>
         <form class="quick" data-form="try"><b>Try one agent now</b><span class="muted">${cloud().length ? `Pick a key${cloud().some((k) => k.app) ? " or an app" : ""} and start chatting. No box or download needed.` : "Paste an API key from Anthropic, OpenAI, Google or OpenRouter and start chatting. No box or download needed."}</span>

@@ -1,7 +1,8 @@
 import { shade, md as mark } from "./md.js";
 import { checkOn, testOn } from "./goal.js";
 import { app, goalOf, here, names } from "./state.js";
-export { plain } from "./plain.js";
+import { plain } from "./plain.js";
+export { plain };
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -91,6 +92,14 @@ export function allControls(list) {
   if (!busy.length) return "";
   const paused = busy.every((a) => a.paused);
   return `<button class="btn" data-act="all" data-do="${paused ? "resume" : "pause"}">${paused ? "Resume All" : "Pause All"}</button><button class="btn" data-act="all" data-do="stop">Stop All</button>`;
+}
+
+// "message to you" said nothing about what the agent wrote
+export function lastOf(a) {
+  const to = /^message to (.+)$/.exec(a.last || "")?.[1];
+  const m = to && app.chat.findLast((m) => m.from === a.name && (m.project || "main") === (a.project || "main") && nick(m.to).toLowerCase() === to.toLowerCase());
+  if (!m?.text) return a.last || a.role || "No activity yet";
+  return `${to === "you" ? "" : `To ${to}: `}${plain(m.text).slice(0, 200)}`;
 }
 
 export const tint = (n) => (here("agents").some((a) => a.name === n) ? shade(n) : "");
