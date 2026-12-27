@@ -135,6 +135,7 @@ export function looker(it) {
   }
 
   async function look(name, { small = true } = {}) {
+    await it.page.mouse.move(1, 1);
     await it.page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect.getComputedTiming().endTime !== Infinity).map((a) => a.finished.catch(() => {}))));
     await one(name, "light");
     await it.page.emulateMedia({ colorScheme: "dark" });
