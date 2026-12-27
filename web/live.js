@@ -6,7 +6,7 @@ import { toast, render, say, main, rerender, sheet, atEnd, scrollEnd } from "./d
 import { asking } from "./ask.js";
 import { keyHint } from "./needs.js";
 import { showRequest } from "./sheet.js";
-import { boxHtml, wallHtml, setting, boxBar } from "./box.js";
+import { boxHtml, namesHtml, wallHtml, setting, boxBar } from "./box.js";
 import { screenCtl, screenNote, paintScreen, retryScreen } from "./screen.js";
 import { paintDemo } from "./demo.js";
 import { born, paintOffers, saidHtml, loadRules, loadGuide, loadSkills, rulesHtml } from "./pages/rules.js";
@@ -258,6 +258,7 @@ export function onEvent(p) {
     app.wall = p.wall;
     const row = document.getElementById("wall");
     if (row) row.innerHTML = wallHtml();
+    if (row) document.getElementById("wall-names").innerHTML = namesHtml();
     return dashSoon();
   }
   if (p.op === "box") {

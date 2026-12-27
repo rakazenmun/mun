@@ -78,8 +78,7 @@ export function toolsFor(r) {
 const wide = (r, t) => (roots(r.data).length > 1 && ["list_files", "search_files"].includes(t.name) ? { ...t, description: t.description.replace("your own folder", "all your folders").replace("the files of your folder", "the files of all your folders") } : t);
 
 const temp = process.platform === "linux" ? "/tmp" : "the temp folder";
-const unread = process.platform === "win32" ? "the user's keys or browser data" : "the rest of the user's home folder";
-const offline = () => (process.platform === "win32" ? "" : { off: " and has no internet", ask: ", and mun asks the user before it reaches a new site, except for packages and git" }[wall.net()] || "");
+const offline = () => ({ off: " and has no internet", ask: ", and mun asks the user before it reaches a new site, except for packages and git" })[wall.net()] || "";
 
 function command(r, t) {
   const all = roots(r.data);
@@ -98,7 +97,7 @@ function forRepos(r, t, all) {
   const inBox = `your Linux box, which holds only your folders, with ${one.name} at /work${rest.map((f) => ` and ${f.name} at /repos/${f.name}`).join("")}, and ${box.online() ? "has internet" : "has no internet"}`;
   const walled = !box.on() && wall.up(r.data) && !isLocal(r);
   const where = walled
-    ? `on the user's computer. Every command needs the user's permission. It can change only your folders and ${temp}, can't read ${unread}${offline()}. When it needs more, just run it: mun asks the user for that part and runs it again.${process.platform === "win32" ? ` ${host}` : ""}`
+    ? `on the user's computer. Every command needs the user's permission. It can change only your folders and ${temp}, can't read the rest of the user's home folder${offline()}. When it needs more, just run it: mun asks the user for that part and runs it again.${process.platform === "win32" ? ` ${host}` : ""}`
     : !box.on()
     ? `on the user's computer. Every command needs the user's permission, because it can reach outside your folders.${process.platform === "win32" ? ` ${host}` : ""}`
     : r.data.full
