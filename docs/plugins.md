@@ -12,7 +12,7 @@ mun also comes with one plugin already added, **Theme Studio** in [`plugins/them
 
 ## Installing
 
-Open **Plugins** in the sidebar and press **Add**, or use **Add Your Own** there to give a folder or a git URL. mun reads the manifest and shows what the plugin can do before you add it. After that, each plugin has a row in Settings with its access, an On switch, its settings, its log and a Remove button.
+Open **Plugins** in Settings and press **Add**, or use **Add Your Own** there to give a folder or a git URL. mun reads the manifest and shows what the plugin can do before you add it. After that, each plugin has a row on that page with its access, an On switch, its settings, its log and a Remove button.
 
 - Installed plugins live in `~/.mun/plugins/<id>`.
 - Each plugin gets its own data folder at `~/.mun/plugin-data/<id>`.
@@ -276,10 +276,10 @@ export default function (mun) {
 
 | | |
 | --- | --- |
-| `mun.page({ id, title, icon, render(el) })` | Adds a page with a sidebar link at `#/p/<plugin>/<id>`. `icon` is SVG path markup for a 20×20 box. |
+| `mun.page({ id, title, icon, render(el) })` | Adds a page at `#/p/<plugin>/<id>`, with a link in Settings and one in the sidebar that people can take out. `icon` is SVG path markup for a 20×20 box. |
 | `mun.panel({ id, title, where, render(el, { agent }) })` | Adds a panel to each agent's page (`where: "agent"`, the default) or to the Dashboard (`"dashboard"`). |
 | `mun.command({ title, hint, run })` | Adds a Cmd+K command. |
-| `mun.settings({ title, render(el) })` | Adds a section to the Settings page. |
+| `mun.settings({ title, render(el) })` | Adds a section to Settings > General. |
 | `mun.on(op, fn)` | Listens to live updates. Use `"*"` for all of them. |
 | `mun.call(method, path, data)` | Calls one of the plugin's own routes. |
 | `mun.api(method, url, data)` | Calls any of mun's API routes, except the ones that add plugins. |
