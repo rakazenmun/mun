@@ -387,7 +387,10 @@ async function enter(id, b) {
   const size = sized(b);
   p ||= await start(agent, to, size);
   p.agent = agent;
-  await alone(p, () => resize(p, size));
+  await alone(p, () => resize(p, size)).catch((err) => {
+    if (!p.tab.gone) throw err;
+  });
+  if (p.dead) return { page: p.name };
   if (!p.tab.url || (b.again ?? (p.to.url !== to.url || !!p.problem))) load(p, to);
   rest(p);
   return { page: to.name };
