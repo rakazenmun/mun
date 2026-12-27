@@ -80,6 +80,17 @@ test("an agent that keeps failing to send stops after one retry", async () => {
   mock.queue.ollama.length = 0;
 });
 
+test("a hello or a thanks starts no work", async () => {
+  for (const [text, ran] of [["hey Doall!", 0], ["thanks", 0], ["hey Doall look in the folder", 1]]) {
+    const before = (await events(lead)).filter((e) => e.type === "tool").length;
+    mock.queue.ollama.push([{ tool: "list_files", input: {} }], [{ text: `reply ${text.length}` }]);
+    await api("POST", "/api/chat", { to: "Doall", text });
+    await until(async () => (await state()).chat.some((m) => m.text === `reply ${text.length}`));
+    assert.equal((await events(lead)).filter((e) => e.type === "tool").length - before, ran, text);
+    await until(() => idle(lead));
+  }
+});
+
 test("a message that names an agent goes straight to it", async () => {
   const before = (await api("GET", "/api/router")).log.length;
   mock.queue.check = () => JSON.stringify({ agents: [{ name: "Doall", step_in: false, reason: "Coder was asked." }] });
@@ -250,7 +261,7 @@ test("a local model that answers after the nudge shows no note", async () => {
 
 test("a local reply that goes on to write the next [chat] turn is cut there", async () => {
   mock.queue.ollama.push([{ thinking: "The user wrote:\n[chat] user to you: hi" }, { text: "Hello!\n[ch" }, { text: "at] user to you: thanks" }]);
-  await api("POST", "/api/chat", { to: "Doall", text: "hi" });
+  await api("POST", "/api/chat", { to: "Doall", text: "what did you find" });
   await until(async () => (await state()).chat.some((m) => m.from === "Doall" && m.text === "Hello!"));
   await until(() => idle(lead));
   assert.ok(!(await state()).chat.some((m) => m.from === "Doall" && /thanks/.test(m.text)));

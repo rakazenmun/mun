@@ -541,6 +541,10 @@ async function wake(r) {
             results.push({ id: call.id, name: call.name, output: text, isError: true });
             continue;
           }
+          if (help && !r.worked && r.owe?.to === "user" && aid.greeted(help, r.data.name)) {
+            results.push({ id: call.id, name: call.name, output: "The user only said hello or thanks, so there is nothing to do. Answer with one short line and no tool." });
+            continue;
+          }
           const blocked = await plugins.check(r.data, call);
           if (blocked) {
             addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || "", status: "denied", output: blocked });

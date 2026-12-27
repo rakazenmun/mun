@@ -10,6 +10,11 @@ const saves = /(?<!\b(?:do|did|can't|don't) you |\bI )\b(?:remember|keep in mind
 const SHOWN = 12000;
 const MOST = 5;
 
+const chatter = /^\W*(?:(?:hi+|hey+|hello|yo|sup|thanks?|thank you|thx|ty|bye|good (?:morning|night|evening|afternoon|job))\b[^\n]{0,15}|(?:ok(?:ay)?|cool|nice|great|perfect)\W*(?:thanks?|thank you|thx)?\W*)$/i;
+
+const greeting = /^\W*(?:hi+|hey+|hello|yo|sup|thanks?|thank you|thx|ty|bye|good (?:morning|night|evening|afternoon))(?:\s+(?:there|all|everyone|everybody|guys|team|again|so much|a lot))?\W*$/i;
+export const greeted = (help, name) => greeting.test(help.ask.replaceAll("@", "").replace(new RegExp(`\\b${name.replace(/\W/g, "\\$&")}\\b`, "i"), ""));
+
 export const kit = () => ({ seen: new Set(), ran: "", ask: "", turn: blank() });
 
 const blank = () => ({ wrote: new Map(), missed: new Map(), steps: new Map(), failed: "", left: null, tripped: false, looked: false, counted: false, told: new Set(), idles: 0, touched: "", away: "", noted: false });
@@ -263,7 +268,7 @@ function shows(text, files) {
 
 export function more(help, text, { wrong, there, read, sent, plan, race, files }) {
   const t = help.turn;
-  if (t.told.size >= MOST) return "";
+  if (t.told.size >= MOST || (chatter.test(help.ask) && !t.wrote.size)) return "";
   const orders = !/\?/.test(help.ask) && help.ask.match(names);
   const say = (kind, words, act = false) => {
     if (t.told.has(kind)) return "";
@@ -299,7 +304,7 @@ export function more(help, text, { wrong, there, read, sent, plan, race, files }
   }
   // some say what they'll do next and stop there
   const idle = !t.did && !t.quiet;
-  const plans = later.test((t.did ? text.trim().split(/\n+/).at(-1).slice(-300) : text).replace(/let me know(?! if you(?:'d| would) like me to)/gi, ""));
+  const plans = later.test((t.did ? text.trim().split(/\n+/).at(-1).slice(-300) : text).replace(/[^.?!\n]*\b(?:anything|something) (?:else|different)\b[^.?!\n]*/gi, "").replace(/let me know(?! if you(?:'d| would) like me to)/gi, ""));
   const odd = t.did && !bad && [...new Set(help.ask.match(names) || [])].find((f) => /\.json$/i.test(f) && unread(read(f)));
   if (odd) {
     const out = say("json", `${odd} isn't valid JSON: ${unread(read(odd))}\nFix it so a program can read it, then answer.`);

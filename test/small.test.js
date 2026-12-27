@@ -418,6 +418,15 @@ test("a small model that says it remembered something without saving it is asked
   assert.deepEqual((await job("do you remember my dog?", {}, [say("No, tell me.")])).said, ["No, tell me."]);
 });
 
+test("a hello is only a hello, and mun's own tags stay out of the answer", async () => {
+  const hi = await job("hi", {}, [say("Hello! Would you like me to make a file for you? [mun]")]);
+  assert.deepEqual([hi.said, hi.sent.length], [["Hello! Would you like me to make a file for you?"], 1]);
+  const more = await job("make a.txt with hi in it", {}, [use("write_file", { path: "a.txt", content: "hi" }), say("Made a.txt. Is there anything else you'd like me to do?")]);
+  assert.equal(more.sent.length, 2);
+  const go = await job("ok go ahead", {}, [say("I'll make the file."), use("write_file", { path: "a.txt", content: "hi" }), say("Made it.")]);
+  assert.deepEqual(go.said, ["Made it."]);
+});
+
 test("showing what a file says isn't taken for code that belongs in one", async () => {
   const r = await job("what's in shop.txt?", { "shop.txt": "milk\nrice\n" }, [use("read_file", { path: "shop.txt" }), say("It says:\n```\n* milk\n* rice\n```")]);
   assert.deepEqual([r.sent.length, r.said.length], [2, 1]);
