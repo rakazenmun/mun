@@ -31,7 +31,7 @@ const end = (kid) => {
 };
 const slow = Array.from({ length: busy }, () => spawn(process.execPath, ["-e", "for(;;);"], { stdio: "ignore" }));
 const todo = Array.from({ length: times }, (_, n) => mixed(files).map((file) => ({ file, n: n + 1 }))).flat();
-const seen = new Map(files.map((f) => [f, { runs: 0, red: 0, ms: [], why: new Map() }]));
+const seen = new Map(files.map((f) => [f, { runs: 0, red: 0, ms: [], why: new Map(), left: new Map() }]));
 
 function first(out) {
   const at = out.search(/^\s*not ok (?!.*# (SKIP|TODO))/m);
@@ -60,6 +60,7 @@ function one({ file, n }, slot) {
       const ms = Date.now() - at;
       s.runs++;
       s.ms.push(ms);
+      for (const [, why] of out.matchAll(/^ok .* # SKIP (.+)$/gm)) s.left.set(why, (s.left.get(why) || 0) + 1);
       if (code !== 0) {
         s.red++;
         const why = first(out);
@@ -85,5 +86,6 @@ for (const [file, s] of rows) {
   const mid = s.ms.sort((a, b) => a - b)[Math.floor(s.ms.length / 2)];
   console.log(`${s.red} of ${s.runs} red  ${Math.round(mid / 1000)}s  ${file}`);
   for (const [why, n] of s.why) console.log(`    ${n}x ${why}`);
+  for (const [why, n] of s.left) console.log(`    left out ${n}x: ${why}`);
 }
 process.exit(rows.some(([, s]) => s.red) ? 1 : 0);
