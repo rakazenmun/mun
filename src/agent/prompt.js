@@ -1,5 +1,5 @@
 import * as store from "../store.js";
-import { fit, tools, host } from "../tools.js";
+import { fit, tools, unsighted, host } from "../tools.js";
 import * as rules from "../rules.js";
 import * as plugins from "../plugins.js";
 import * as box from "../box.js";
@@ -70,6 +70,7 @@ export function toolsFor(r) {
     .filter((t) => (r.data.race ? !shared.has(t.name) : t.name !== "make_agent" || lead(pid(r)) === r))
     .filter((t) => !["list_tasks", "update_task"].includes(t.name) || hasBoard(r))
     .map((t) => (t.name === "send_message" ? { ...t, params: { ...t.params, properties: { ...t.params.properties, to: { type: "string", enum: names } } } } : t))
+    .map((t) => (r.sees === false && unsighted[t.name] ? { ...t, ...unsighted[t.name] } : t))
     .map((t) => (t.name === "run_command" ? command(r, t) : wide(r, t)))
     .concat(mcp.toolsFor(r.data.mcp), plugins.tools(r.data));
 }

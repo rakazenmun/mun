@@ -155,6 +155,17 @@ const short = {
   update_task: { description: "Move a task on the board." },
 };
 
+export const unsighted = {
+  computer: {
+    description: "Use your screen: a Linux desktop in your box with a terminal and Firefox. The user watches it live in mun and can take control. You can't see pictures, so each action tells you in words which windows are open and what the terminal shows. action is look, type (text), key (text like Return, ctrl+c, alt+Tab) or wait (amount in seconds). type goes into the window in front and doesn't press Return. Start an app from the terminal, like setsid firefox https://example.com &. Only type what belongs in that window. Anything you want to tell the user goes in your answer, never on the screen. To read a website use fetch_url, and use your other tools for files and commands.",
+    params: { type: "object", properties: { action: { type: "string", enum: ["look", "type", "key", "wait"] }, text: { type: "string" }, amount: { type: "number" } }, required: ["action"] },
+  },
+  view_page: {
+    description: viewPage.description.replace(/ picture adds [^.]*\./, ""),
+    params: { ...viewPage.params, properties: Object.fromEntries(Object.entries(viewPage.params.properties).filter(([k]) => k !== "picture")) },
+  },
+};
+
 // a local model read the first 60,000 characters of a long file and had no way to the rest
 const forLong = ["list_files", "read_file"];
 
@@ -1097,6 +1108,16 @@ export function results(html) {
   return out;
 }
 
+function onScreen({ front, open, terms }) {
+  const rest = open.filter((x) => x !== front);
+  return [
+    `The user sees it live in mun. You can't see pictures, so this is what's on it in words.`,
+    front ? `Window in front: ${front}` : "No window is in front.",
+    rest.length && `Other windows: ${rest.join(", ")}`,
+    ...terms.map((t) => `The terminal shows:\n${t}`),
+  ].filter(Boolean).join("\n");
+}
+
 export async function runTool(agent, name, input, ctx) {
   if (!needed[name]) throw new Error(`There is no tool called ${name}.`);
   if (!input || typeof input !== "object") throw new Error("The tool input was not valid JSON.");
@@ -1266,10 +1287,15 @@ export async function runTool(agent, name, input, ctx) {
 
   if (name === "computer") {
     if (!box.on() || !agent.screen) throw new Error("This agent has no screen. The user can turn it on in the agent's settings once boxes are on.");
-    const { image, waited } = await box.act(agent, input, ctx.signal, ctx.stuck);
+    const text = ctx.sees === false;
+    const { seen, waited } = await box.act(agent, input, ctx.signal, ctx.stuck, text ? box.read : box.look);
     sweepAll();
-    if (waited) return { output: `The user took control of your screen and has handed it back, so ${input.action === "screenshot" ? "here is" : "your action was skipped. Here is"} the screen now.`, label: "after the user", image };
-    const what = input.action === "type" ? `type "${String(input.text || "").slice(0, 40)}"` : input.action === "key" ? `key ${input.text}` : ["screenshot", "wait"].includes(input.action) ? input.action : `${input.action.replace("_", " ")} ${Math.round(input.x || 0)},${Math.round(input.y || 0)}`;
+    const image = text ? null : seen;
+    const quiet = ["screenshot", "look"].includes(input.action);
+    if (waited) return { output: `The user took control of your screen and has handed it back, so ${quiet ? "here is" : "your action was skipped. Here is"} the screen now.${text ? `\n${onScreen(seen)}` : ""}`, label: "after the user", image };
+    const what = input.action === "type" ? `type "${String(input.text || "").slice(0, 40)}"` : input.action === "key" ? `key ${input.text}` : ["screenshot", "look", "wait"].includes(input.action) ? input.action : `${input.action.replace("_", " ")} ${Math.round(input.x || 0)},${Math.round(input.y || 0)}`;
+    const open = text && input.action === "type" && !/\n$/.test(input.text || "") ? " You didn't press Return." : "";
+    if (text) return { output: `${quiet ? "Your screen is on." : `Done: ${what}.${open}`} ${onScreen(seen)}`, label: what };
     return { output: `Done: ${what}. The screenshot follows, scaled to 1024x640; give x and y on the 1280x800 screen.`, label: what, image };
   }
 

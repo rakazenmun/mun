@@ -377,7 +377,7 @@ export function ollama(secret, baseURL) {
     const { model, system, history, tools, signal, on, think = "medium", ctx = 8192, warm, force } = args;
     const can = await info(model);
     const words = !can.has("tools") && tools.length > 0;
-    const pics = can.has("vision") ? history : history.map(({ images, ...m }) => (images ? { ...m, content: unseen(m.content, images.length, model) } : m));
+    const pics = can.has("vision") ? history : history.map(({ images, ...m }) => (images ? { ...m, content: unseen(m.content, images.length) } : m));
     const seen = words ? flat(pics) : pics;
     const body = { model, messages: [{ role: "system", content: words ? `${system}\n\n${spell(tools)}` : system }, ...seen], stream: true, shift: false, options: { num_ctx: ctx, stop: can.stop || [], ...(warm ? { temperature: 1 } : !can.heat && { temperature: COOL }), ...(args.max && { num_predict: args.max, repeat_penalty: 1.2 }) } };
     if (can.has("tools")) body.tools = tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.params } }));
@@ -504,6 +504,8 @@ export function ollama(secret, baseURL) {
     return tight.get(`${base} ${model}`) || Math.min((await info(model)).most, LONG);
   }
 
+  const sees = async (model) => (await info(model)).has("vision");
+
   async function brief({ model, system, text, signal }) {
     const history = [{ role: "user", content: text }];
     const { usage } = await step({ model, system, history, tools: [], signal, on: () => {}, think: "off", max: BRIEF });
@@ -577,5 +579,5 @@ export function ollama(secret, baseURL) {
     }
   }
 
-  return { step, ask, brief, room: window, addUser, addResults, addReply, own, models, pull, memory, trim };
+  return { step, ask, brief, sees, room: window, addUser, addResults, addReply, own, models, pull, memory, trim };
 }

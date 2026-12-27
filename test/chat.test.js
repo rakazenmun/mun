@@ -284,7 +284,7 @@ test("images go along, and a model that can't read them gets told", async () => 
   assert.match(q[0].content[0].text, /b\.pdf left out/);
   const n = fake.seen.length;
   await p.step({ model: "blind", system: "s", history: q, tools: [], on() {} });
-  assert.match(fake.seen.slice(n).at(-1).body.messages[1].content, /1 image left out: blind can't read images/);
+  assert.match(fake.seen.slice(n).at(-1).body.messages[1].content, /look\n[\s\S]*\[mun\] The user sent a picture here\. You can't see pictures/);
 });
 
 test("old big pictures and written files come out of the chat in this format too", () => {

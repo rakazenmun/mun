@@ -316,7 +316,9 @@ async function go(agent, input, ctx) {
     parts.push(out);
     Object.assign(p, { last: seen.lines, at: Date.now() });
     let image;
-    if (input.picture === true || input.picture === "true") {
+    const want = input.picture === true || input.picture === "true";
+    if (want && ctx.sees === false) parts.push("You can't see pictures, so go by the words above.");
+    else if (want) {
       const shot = await tab.picture();
       image = shot.image;
       parts.push(`The picture follows${shot.scale < 1 ? `, at ${Math.round(shot.scale * 100)}% of its size. To click a spot in it, use its place on the ${tab.width}x${tab.height} page, like click 640,400` : ""}.`);

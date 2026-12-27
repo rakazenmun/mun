@@ -252,18 +252,28 @@ export function chat(kind, secret, url) {
   }
 
   const loaded = { at: 0, list: [] };
-  async function room(model) {
-    if (kind !== "lmstudio") {
-      const m = await entry(model);
-      return m?.context_length || m?.context_window || m?.max_model_len || m?.max_context_length || 0;
-    }
+  async function studio() {
     if (Date.now() - loaded.at > 15000) {
       const res = await fetch(base.replace(/\/v1$/, "") + "/api/v1/models", { headers, redirect: "error", signal: AbortSignal.timeout(3000) }).catch(() => null);
       loaded.at = Date.now();
       loaded.list = res?.ok ? (await whole(res).then(JSON.parse).catch(() => ({}))).models || [] : [];
     }
-    const all = loaded.list.flatMap((m) => (m.loaded_instances || []).map((x) => ({ ...x, key: m.key })));
+    return loaded.list;
+  }
+
+  async function room(model) {
+    if (kind !== "lmstudio") {
+      const m = await entry(model);
+      return m?.context_length || m?.context_window || m?.max_model_len || m?.max_context_length || 0;
+    }
+    const all = (await studio()).flatMap((m) => (m.loaded_instances || []).map((x) => ({ ...x, key: m.key })));
     return (all.find((x) => x.id === model) || all.find((x) => x.key === model))?.config?.context_length || 0;
+  }
+
+  async function sees(model) {
+    if (quirk(model).blind) return false;
+    if (kind === "lmstudio") return (await studio()).find((m) => m.key === model || (m.loaded_instances || []).some((x) => x.id === model))?.capabilities?.vision;
+    return (await entry(model))?.architecture?.input_modalities?.includes("image");
   }
 
   // body
@@ -289,7 +299,7 @@ export function chat(kind, secret, url) {
       list = list.map((m) => {
         if (!Array.isArray(m.content)) return m;
         const n = m.content.filter((b) => b.type === "image_url").length;
-        return { ...m, content: n ? unseen(says(m.content), n, model) : says(m.content) };
+        return { ...m, content: n ? unseen(says(m.content), n) : says(m.content) };
       });
     }
     if (q.words && tools.length) {
@@ -315,7 +325,7 @@ export function chat(kind, secret, url) {
   async function run({ model, system, history, tools = [], think = "medium", cacheKey, max, schema, signal, on = () => {} }) {
     const q = quirk(model);
     const m = await entry(model);
-    if (m?.architecture?.input_modalities && !m.architecture.input_modalities.includes("image")) q.blind = true;
+    if ((await sees(model)) === false) q.blind = true;
     if (router && m?.supported_parameters && !m.supported_parameters.includes("tools")) q.words = true;
     let limit = max;
     for (let n = 0; ; n++) {
@@ -482,5 +492,5 @@ export function chat(kind, secret, url) {
     return m.role === "user" && (typeof m.content === "string" || !!m.content?.every((b) => ["text", "image_url"].includes(b.type)));
   }
 
-  return { step, ask, addUser, addResults, addReply, own, models, room, left, warm: catalog };
+  return { step, ask, addUser, addResults, addReply, own, models, sees, room, left, warm: catalog };
 }

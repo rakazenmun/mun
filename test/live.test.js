@@ -165,10 +165,10 @@ test("a page's own words stay marked as the page's in what the agent reads", () 
   assert.match(out, /^\(Page\) I pointed at something on index\.html, 600 pixels wide/);
   assert.match(out, /\n\nMake it blue\n\n/);
   assert.doesNotMatch(out, /\u202e/);
-  const blind = unseen(out, 1, "no-eyes");
+  const blind = unseen(out, 1);
   assert.doesNotMatch(blind, /picture|image/);
   assert.match(blind, /looks to be at index\.html:3\.\n/);
-  assert.match(unseen(out, 2, "no-eyes"), /\n\[1 image left out: no-eyes can't read images\]$/);
+  assert.match(unseen(out, 2), /\n\[mun\] The user sent a picture here\. You can't see pictures, .+$/);
   assert.equal(called({ kind: "<b>", name: "", tag: "div.x" }), "b div.x");
 });
 

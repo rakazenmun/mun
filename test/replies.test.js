@@ -111,7 +111,7 @@ test("mun leaves out what a service turns down and keeps the rest", async () => 
   const ok = [bit({ content: "Fine" }, "stop")];
   const pic = [{ role: "user", content: [{ type: "text", text: "Look at this" }, { type: "image_url", image_url: { url: "data:image/png;base64,AA" } }] }];
   const blind = await go([no("this model has no vision"), ok], { model: "no-eyes", history: pic });
-  assert.equal(blind.sent[1].messages[1].content, "Look at this\n[1 image left out: no-eyes can't read images]");
+  assert.match(blind.sent[1].messages[1].content, /^Look at this\n\[mun\] The user sent a picture here\. You can't see pictures/);
   assert.ok(blind.sent[1].tools);
   const past = [{ role: "user", content: "a" }, { role: "assistant", content: null, tool_calls: [{ id: "c1", type: "function", function: { name: "read_file", arguments: "{}" } }] }, { role: "tool", tool_call_id: "c1", content: "x" }];
   const fill = await go([no("reasoning_content is missing and must be passed back"), ok], { history: structuredClone(past) });

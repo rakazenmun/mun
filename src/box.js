@@ -63,7 +63,7 @@ const recipe = `FROM docker.io/library/debian:bookworm-slim
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends xvfb openbox xdotool ffmpeg imagemagick firefox-esr xterm fonts-dejavu-core ca-certificates curl git python3 nodejs npm && rm -rf /var/lib/apt/lists/*
 ENV DISPLAY=:1
 `;
-const startDesk = "rm -f /tmp/.X1-lock /tmp/.X11-unix/X1; Xvfb :1 -screen 0 1280x800x24 -nolisten tcp -s 0 -dpms & for i in $(seq 150); do xdotool getdisplaygeometry >/dev/null 2>&1 && break; sleep 0.2; done; openbox & while true; do xterm; sleep 1; done";
+const startDesk = "rm -f /tmp/.X1-lock /tmp/.X11-unix/X1; Xvfb :1 -screen 0 1280x800x24 -nolisten tcp -s 0 -dpms & for i in $(seq 150); do xdotool getdisplaygeometry >/dev/null 2>&1 && break; sleep 0.2; done; openbox & mkdir -p /tmp/.mun-term; while true; do xterm -xrm '*printerCommand: cat > /tmp/.mun-term/new-$$ && mv /tmp/.mun-term/new-$$ /tmp/.mun-term/at-$$' -xrm '*printerAutoClose: true' -xrm '*printAttributes: 0'; sleep 1; done";
 export const W = 1280;
 export const H = 800;
 export const online = () => store.settings().boxNet !== false;
@@ -578,23 +578,49 @@ export async function look(agent) {
   return { type: "image/jpeg", data: res.out.trim() };
 }
 
-export async function act(agent, input, signal, stuck = () => {}) {
+const words = `cd /tmp/.mun-term 2>/dev/null && rm -f at-* new-*
+echo "$(xdotool getactivewindow getwindowname 2>/dev/null)"
+for w in $(xdotool search --onlyvisible --name '.+' 2>/dev/null); do xdotool getwindowname $w; done | sort -u
+echo "@@mun"
+n=0
+for x in $(grep -lx xterm /proc/[0-9]*/comm 2>/dev/null); do
+  id=\${x#/proc/}; id=\${id%/comm}
+  for s in $(grep -lx "PPid:[[:space:]]*$id" /proc/[0-9]*/status 2>/dev/null); do
+    t=$(readlink "\${s%/status}/fd/0")
+    case "$t" in /dev/pts/*) printf '\\033[i' > "$t"; n=$((n+1));; esac
+  done
+done
+for i in $(seq 20); do [ "$(ls at-* 2>/dev/null | wc -l)" -ge "$n" ] && break; sleep 0.05; done
+for f in at-*; do [ -f "$f" ] && cat "$f" && echo "@@mun"; done; true`;
+const TERM = 4000;
+
+export async function read(agent) {
+  const n = await up(agent);
+  const res = await sh(["exec", n, "sh", "-c", words], { timeout: 30000, quiet: true });
+  if (res.code !== 0) throw new Error(`mun couldn't read the screen. ${res.err.trim().split("\n").at(-1) || "It may still be starting, so wait and try again."}`);
+  const [names, ...terms] = res.out.split("@@mun\n");
+  const [front, ...open] = names.trimEnd().split("\n");
+  const text = terms.map((t) => t.split("\n").map((l) => l.trimEnd()).join("\n").trim()).filter(Boolean).map((t) => t.slice(-TERM));
+  return { front, open: open.filter(Boolean), terms: text };
+}
+
+export async function act(agent, input, signal, stuck = () => {}, see = look) {
   const waited = held.has(agent.id);
   if (waited) stuck(true);
   while (held.has(agent.id) && !signal?.aborted) await new Promise((r) => setTimeout(r, 500));
   if (signal?.aborted) throw new Error("Stopped.");
   if (waited) stuck(false);
-  if (waited && input.action !== "screenshot") return { waited, image: await look(agent) };
+  if (waited && !["screenshot", "look"].includes(input.action)) return { waited, seen: await see(agent) };
   const n = await up(agent);
   if (input.action === "wait") await new Promise((r) => setTimeout(r, Math.min(10, Number(input.amount) || 2) * 1000));
-  else if (input.action !== "screenshot") {
+  else if (!["screenshot", "look"].includes(input.action)) {
     const args = moves(input);
     if (!args) throw new Error("action is one of screenshot, click, double_click, right_click, move, drag, type, key, scroll, wait.");
     const res = await sh(["exec", n, "xdotool", ...args], { timeout: 30000 });
     if (res.code !== 0) throw new Error(res.both.trim() || "That action failed.");
     await new Promise((r) => setTimeout(r, 400));
   }
-  return { waited, image: await look(agent) };
+  return { waited, seen: await see(agent) };
 }
 
 export async function input(agent, ev) {

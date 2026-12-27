@@ -57,6 +57,19 @@ const AGAIN = (process.env.MUN_RETRY_SECONDS || "5,20,60").split(",").map(Number
 const OFFLINE = Number(process.env.MUN_OFFLINE_SECONDS || 60) * 1000;
 const NIGHT = Number(process.env.MUN_OFFLINE_HOURS || 12) * 36e5;
 
+function blindNote(r) {
+  const say = (kind, text) => {
+    r.blindTo ||= new Set();
+    const id = `${kind} ${r.data.model}`;
+    if (r.blindTo.has(id)) return;
+    r.blindTo.add(id);
+    if (!r.events.some((e) => e.type === "note" && e.text === text)) addEvent(r, { type: "note", text });
+  };
+  const last = r.events.findLast((e) => e.type === "msg" && e.dir === "in");
+  if (last?.from === "user" && last.files?.some((f) => f.image)) say("picture", `${r.data.model} can't see pictures, so ${r.data.name} doesn't know what's in yours. Say it in words, or pick a model that reads images.`);
+  if (r.events.at(-1)?.name === "computer") say("screen", `${r.data.model} can't see pictures. On its screen ${r.data.name} only gets the names of the windows and the terminal's text, so it can't click things or read Firefox. For that, pick a model that reads images.`);
+}
+
 // a new message or key ends the wait early
 function nap(r, ms, signal) {
   return new Promise((done) => {
@@ -156,6 +169,9 @@ async function wake(r) {
     local: isLocal(r) && !r.long,
     get shut() {
       return rules.shut(r.data);
+    },
+    get sees() {
+      return r.sees;
     },
     stops: (command) => !!rules.hit(r.data, { name: "run_command", input: { command } }),
     ask: async (req) => {
@@ -298,6 +314,8 @@ async function wake(r) {
         }
         said = null;
         out = 0;
+        r.sees = await api.sees?.(r.data.model).catch(() => undefined);
+        if (r.sees === false) blindNote(r);
         if (i > 0 && !api.loops) tidy(r.history, key.provider === "ollama" || ((await api.room?.(r.data.model)) || Infinity) < 60000 ? small : bulk);
         if (!api.loops) lighten(r.history);
         await compact(r, api, key, LONG, KEEP, signal).catch(() => false);
@@ -527,7 +545,8 @@ async function wake(r) {
               aid.saw(help, call, out, no);
               results.at(-1).output += aid.hint(help, call, out) + aid.tip(call, out, (f) => (ctx.shut?.(f) ? "" : written(r.data, f)));
             }
-            if (out.image) shots.push(out.image);
+            if (out.image && r.sees !== false) shots.push(out.image);
+            else if (out.image) results.at(-1).output += "\n[mun] There was a picture too, but you can't see pictures.";
             for (const e of out.edits || (out.edit ? [out.edit] : [])) edits.push({ ...e, id: call.id, tool });
             if (out.follow) loaded.push(out.follow);
             if (out.files) send({ op: "files", agentId: r.data.id });
@@ -575,7 +594,7 @@ async function wake(r) {
           break;
         }
         if (shots.length) {
-          api.addUser(r.history, "[screen] The screenshot from your last action.", shots.slice(-1));
+          api.addUser(r.history, "[screen] The screenshot from your last action. mun put it here, not the user.", shots.slice(-1));
           prune(r.history);
         }
         if (!api.loops && !due(r) && told && closing(r, res.calls) && results.every((x) => !x.isError)) break;
