@@ -20,9 +20,9 @@ input:not([type="checkbox"], [type="radio"]), select, textarea { font-size: 16px
 .req-pill, .sudden, .catchup-pill { order: 1; flex: 1 1 40%; min-height: 44px; margin: 3px 4px 4px; text-align: center; white-space: nowrap; }
 .catchup-pill { align-content: center; }
 .catchup-pill span { display: none; }
-.sudden { flex-basis: 100%; align-items: center; padding: 4px 12px; grid-template-columns: auto auto auto; }
-.sudden .link { grid-column: auto; order: -1; min-height: 40px; }
-.sudden .x { min-width: 40px; min-height: 40px; font-size: 20px; }
+.sudden { flex-basis: 100%; align-items: center; padding: 2px 2px 2px 12px; grid-template-columns: minmax(0, 1fr) auto auto; text-align: left; white-space: normal; }
+.sudden .link { grid-column: auto; order: 1; min-height: 40px; white-space: nowrap; }
+.sudden .x { order: 2; min-width: 40px; min-height: 40px; font-size: 20px; }
 .typing .side { display: none; }
 main { grid-row: 2; height: auto; overflow-x: hidden; overscroll-behavior: contain; }
 .out main { grid-row: 1; }
