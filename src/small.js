@@ -7,6 +7,7 @@ const data = /\.(?:csv|tsv|log|txt|json|jsonl|ndjson)$/i;
 const later = /\b(?:I(?:['’]?m| am) (?:now |currently )?(?!done|missing|having)\w+ing|I['’]?ll|I will|I['’]?m going to|let me|let['’]?s|would you like me to|like me to|shall I|should I|want me to|to proceed)\b|^\s*(?:okay, |sure[,!] )?(?:now )?(?!(?:no|some|any|every)thing|during|according|regarding|assuming|string)\w+ing /i;
 const names = /(?<![\w/@.:-])(?:[\w-]+\/)*[\w-]+\.(?:[cm]?[jt]sx?|py|sh|rb|php|html?|css|json|csv|tsv|txt|md|ya?ml|toml|ini|sql|xml|svg)\b(?!\.\w)/gi;
 const saves = /(?<!\b(?:do|did|can't|don't) you |\bI )\b(?:remember|keep in mind|make a note|note down)\s+(?:that|this|my|the|to|I|we|it|for)\b|\bdon['’]?t forget\s+(?:that|my|I|we)\b/i;
+const opens = /^[^\n]{0,30}\b(?:open|show|start|launch|turn on)\b[^\n]{0,20}\b(?:screen|desktop)\b[^\n]{0,25}$/i;
 const SHOWN = 12000;
 const MOST = 5;
 
@@ -195,6 +196,10 @@ export function saw(help, call, out, denied) {
 export function hint(help, call, out) {
   const t = help.turn;
   if (t.again && !/error|\[mun\]/i.test(out.output)) return `\n\n[mun] You wrote ${call.input.path} again right after the last time. It is saved, so don't write it once more. If it does what the user asked, answer them now.`;
+  if (call.name === "computer" && !t.told.has("screen") && opens.test(help.ask)) {
+    t.told.add("screen");
+    return "\n\n[mun] The screen is open now and the user sees it. If that was all they asked for, tell them it's open and stop.";
+  }
   if (call.name !== "read_file" || t.counted || t.told.has("sums") || !data.test(call.input?.path || "") || !sums.test(help.ask) || String(out.output).split("\n").length < 5) return "";
   t.told.add("sums");
   return "\n\n[mun] Do sorting, counting and math with run_command, like a short script, and have it write the file or print the answer. Your own count is often wrong.";

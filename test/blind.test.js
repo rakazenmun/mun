@@ -64,7 +64,7 @@ test("a text model gets its screen in words, in the tool's own answer", async ()
   assert.doesNotMatch(tool.description, /screenshot/i);
   const [one, two] = last.messages.filter((m) => m.role === "tool").map((m) => m.content);
   assert.match(one, /^Your screen is on\. The user sees it live in mun\./);
-  assert.match(one, /Window in front: xterm\nOther windows: Example Domain\nThe terminal shows:\nroot@box:~# ls\nnotes\.txt\nroot@box:~#$/);
+  assert.match(one, /Window in front: xterm\nOther windows: Example Domain\nThe terminal shows:\nroot@box:~# ls\nnotes\.txt\nroot@box:~#\n\n\[mun\] The screen is open now and the user sees it\./);
   assert.match(two, /^Done: type "ls"\. You didn't press Return\./);
   assert.equal(last.messages.filter((m) => m.role === "user").length, 1);
   assert.equal(last.messages.at(-1).role, "tool");
@@ -82,6 +82,7 @@ test("a model that sees pictures still gets the screenshot", async () => {
   const last = asked().at(-1);
   assert.deepEqual(last.messages.at(-1).images, ["QUJD"]);
   assert.match(last.messages.at(-1).content, /not the user/);
+  assert.match(last.messages.at(-1).content, /The user asked: "look at your screen"\. Go on with that\.$/);
   assert.ok(!(await events(a)).some((e) => e.type === "note" && /can't see pictures/.test(e.text)));
 });
 

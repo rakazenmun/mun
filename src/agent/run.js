@@ -617,7 +617,7 @@ async function wake(r) {
           break;
         }
         if (shots.length) {
-          api.addUser(r.history, "[screen] The screenshot from your last action. mun put it here, not the user.", shots.slice(-1));
+          api.addUser(r.history, `[screen] The screenshot from your last action. mun put it here, not the user.${help?.ask ? ` The user asked: ${JSON.stringify(help.ask.slice(0, 500))}. Go on with that.` : ""}`, shots.slice(-1));
           prune(r.history);
         }
         if (!api.loops && !due(r) && told && closing(r, res.calls) && results.every((x) => !x.isError)) break;
