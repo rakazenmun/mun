@@ -7,7 +7,15 @@ import { mockServer } from "./mock.js";
 
 const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-slips-live-")));
 const mock = await mockServer();
-Object.assign(process.env, { MUN_HOME: path.join(top, ".mun"), MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_ANTHROPIC_URL: mock.url, MUN_CHECK_LIMIT: "700" });
+const { python } = await import("../src/slips/py.js");
+const long = `(${"for ".repeat(97000)})\n`;
+const took = [1, 2].map(() => {
+  const at = performance.now();
+  python(long);
+  return performance.now() - at;
+});
+const limit = Math.ceil(Math.min(...took) / 2);
+Object.assign(process.env, { MUN_HOME: path.join(top, ".mun"), MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_ANTHROPIC_URL: mock.url, MUN_CHECK_LIMIT: String(limit) });
 const { start } = await import("../src/server.js");
 const { tell } = await import("../src/slips.js");
 const server = await start({ port: 0 });
@@ -44,7 +52,7 @@ test("a file that takes too long is left alone and the next one works", async ()
   };
   await until(async () => (await check(edit(path.join(folder, "a.js"), "let a = ;\n"))).includes("1 error"));
   const at = Date.now();
-  assert.equal(await check(edit(path.join(folder, "b.py"), `(${"for ".repeat(97000)})\n`)), "");
+  assert.equal(await check(edit(path.join(folder, "b.py"), long)), "");
   assert.ok(Date.now() - at < 5000);
   assert.equal(await check(edit(path.join(folder, "b.py"), "x = (\n")), "");
   await until(async () => (await check(edit(path.join(folder, "c.py"), "x = (\n"))).includes("1 error"));
