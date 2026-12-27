@@ -337,6 +337,12 @@ export function more(help, text, { wrong, there, read, sent, plan, race, files }
   return "";
 }
 
+const spoken = /(?:^|\n)[ \t>*`]*\[?send_message\b[^\n]{0,60}?\btext\b['"]?\s*(?:[=:]|is|set to)?\s*(["'])([\s\S]+)\1[\])}\s`.]*$/i;
+export function saying(text) {
+  const m = spoken.exec(text);
+  return m ? `${text.slice(0, m.index)}\n${m[2]}`.trim() : text;
+}
+
 const flat = (s) => String(s).toLowerCase().replace(/^\s*(?:\[chat\])?\s*(?:user to you:)?/, "").replace(/[\s.!*]+/g, " ").trim();
 export const echo = (help, text) => !!text?.trim() && help.ask.length > 12 && flat(text) === flat(help.ask);
 

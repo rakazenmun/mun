@@ -422,3 +422,8 @@ test("showing what a file says isn't taken for code that belongs in one", async 
   const r = await job("what's in shop.txt?", { "shop.txt": "milk\nrice\n" }, [use("read_file", { path: "shop.txt" }), say("It says:\n```\n* milk\n* rice\n```")]);
   assert.deepEqual([r.sent.length, r.said.length], [2, 1]);
 });
+
+test("a message written as a send_message call in words goes out as the message", async () => {
+  assert.deepEqual((await job("hi", {}, [say("Send_message with to set to 'user' and text 'Hi! I'm here to help.'")])).said, ["Hi! I'm here to help."]);
+  assert.deepEqual((await job("how do I talk to you?", {}, [say("I answer with send_message.")])).said, ["I answer with send_message."]);
+});

@@ -16,7 +16,7 @@ import { adopt } from "../switch.js";
 import { once } from "../providers/most.js";
 import { refused, oopsModel } from "../log.js";
 import { words } from "../hide.js";
-import { madeUp } from "../output.js";
+import { madeUp, untold } from "../output.js";
 import * as slips from "../slips.js";
 import * as aid from "../small.js";
 import { safe, keep, past } from "./disk.js";
@@ -408,6 +408,11 @@ async function wake(r) {
           addEvent(r, { type: "msg", dir: "out", from: r.data.name, to: who(r.back, pid(r)), text: res.reply });
           log(r, { kind: "msg", dir: "out", from: r.data.name, to: who(r.back, pid(r)), text: res.reply });
           r.last = `message to ${who(r.back, pid(r)) === "user" ? "you" : who(r.back, pid(r))}`;
+        }
+        const clear = help && said && aid.saying(untold(said.text));
+        if (clear && clear !== said.text) {
+          said.text = clear;
+          updateEvent(r, said);
         }
         const fake = said ? madeUp(said.text) : -1;
         if (fake >= 0) {

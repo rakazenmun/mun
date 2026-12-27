@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import * as box from "../box.js";
 import { circles, once, lines, meter, whole } from "./most.js";
 import { mend } from "./mend.js";
+import { untold } from "../output.js";
 import { unseen } from "./blind.js";
 
 const caps = new Map();
@@ -141,7 +142,7 @@ export function teller(say, { hold, whole }) {
 const said = new Set(["user", "chat", "agents", "result", "assistant", "you"]);
 
 export function untag(text, names) {
-  let s = String(text);
+  let s = untold(text);
   for (;;) {
     const m = s.match(/^\s*\[([A-Za-z_]\w*)\b[^\]\n]*\]\s*/);
     if (!m || !(names.has(m[1]) || said.has(m[1].toLowerCase()))) return s;

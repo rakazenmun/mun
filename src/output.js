@@ -79,6 +79,8 @@ export function shrink(text, most) {
 // a message can't start a new [chat] line by itself
 export const indent = (text, pad = "  ") => String(text).replace(/\r\n?|\n|\u2028|\u2029/g, "\n" + pad);
 
+export const untold = (text) => String(text).replace(/(\S)[ \t]*\[mun\](?=\s|$)/g, "$1");
+
 // where an agent starts writing a message or a test result that never came
 export function madeUp(text) {
   for (const m of text.matchAll(/^\[(?:chat\] .{1,80}? to you:|test\] `|mun\] )/gm)) if (text.slice(0, m.index).split("```").length % 2) return m.index;
