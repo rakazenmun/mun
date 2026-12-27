@@ -53,7 +53,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, windows-2022, windows-11-arm]
-        part: [walls, user, attack, servers, day]
+        part: [walls, user, attack, servers, day, tests]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
@@ -82,6 +82,12 @@ jobs:
         env:
           MUN_COMMAND_LIMIT: 200000
         timeout-minutes: 35
+      - if: matrix.part == 'tests'
+        run: node test/run.mjs "test/*.test.js"
+        timeout-minutes: 25
+      - if: ${{ always() && matrix.part == 'tests' }}
+        run: node test/run.mjs --test-concurrency=1 "test/e2e/*.e2e.js"
+        timeout-minutes: 25
       - if: matrix.part == 'user'
         run: |
           $word = ConvertTo-SecureString ([guid]::NewGuid().ToString() + "aA1") -AsPlainText -Force
