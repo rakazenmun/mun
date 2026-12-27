@@ -13,6 +13,7 @@ import { pulling } from "../pull.js";
 import { explain, disk } from "../errors.js";
 import { free } from "../prices.js";
 import { adopt } from "../switch.js";
+import { once } from "../providers/most.js";
 import { refused, oopsModel } from "../log.js";
 import { words } from "../hide.js";
 import { madeUp } from "../output.js";
@@ -406,6 +407,11 @@ async function wake(r) {
           updateEvent(r, said);
           addEvent(r, { type: "note", text: "mun cut the end of this reply, because it had a line that looks like a message or test result from mun." });
         }
+        if (res.loop && said) {
+          said.text = once(said.text).trimEnd();
+          updateEvent(r, said);
+          addEvent(r, { type: "note", text: `${r.data.name} kept repeating itself, so mun cut its reply there.` });
+        }
         if (help && aid.echo(help, said?.text)) said = null;
         // a small model's cut off thoughts went out as its answer and ended the job
         if (!res.calls.length && res.stop === "length" && said?.text.trim() && !told && !res.reply && !r.debating && longer < 2) {
@@ -438,7 +444,7 @@ async function wake(r) {
           } else if (!said?.text.trim() && !told && !res.reply && !r.debating) {
             if (!blank && !nudged) {
               blank = true;
-              api.addUser(r.history, res.lost ? "[mun] Your tool call was broken, so nothing happened. Send it again as valid JSON, with line breaks written as \\n and quotes as \\\"." : "[mun] You ended your turn with no reply and no tool call. Answer now with send_message, or use a tool.");
+              api.addUser(r.history, res.stuck ? "[mun] Your tool call repeated itself without an end, so nothing happened. Make a shorter one, or answer without a tool." : res.lost ? "[mun] Your tool call was broken, so nothing happened. Send it again as valid JSON, with line breaks written as \\n and quotes as \\\"." : "[mun] You ended your turn with no reply and no tool call. Answer now with send_message, or use a tool.");
               continue;
             }
             const why = res.full ? " Its thinking filled the whole context window." : "";

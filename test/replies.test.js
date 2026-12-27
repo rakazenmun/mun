@@ -131,3 +131,18 @@ test("a list that names its context some other way still counts", async () => {
   assert.deepEqual(await p.models(), ["a", "b", "c"]);
   assert.deepEqual([await p.room("a"), await p.room("b"), await p.room("c"), await p.room("d")], [4096, 8192, 0, 0]);
 });
+
+test("a server's model that goes round in circles is stopped", async () => {
+  const round = Array.from({ length: 80 }, () => bit({ reasoning_content: "Wait, let me check that again. " }));
+  const r = await go([[...round, bit({ content: "Done." }, "stop")], [bit({ content: "Done." }, "stop")]]);
+  assert.deepEqual(r.sent.map((b) => b.reasoning_effort), ["medium", "none"]);
+  assert.equal(r.history.at(-1).content, "Done.");
+  const said = await go([[...Array.from({ length: 900 }, () => bit({ content: "How can I help? " })), bit({}, "stop")]]);
+  assert.deepEqual([said.loop, said.history.at(-1).content.trim()], [true, "How can I help?"]);
+  await assert.rejects(go([round, round]), { code: "endless" });
+  const args = (x, n) => Array.from({ length: n }, () => bit(call(0, undefined, undefined, x)));
+  const torn = await go([[bit(call(0, "a", "read_file", '{"path":"')), ...args("os, sys, ", 900)]]);
+  assert.deepEqual([torn.calls, torn.stuck, torn.history.length], [[], true, 1]);
+  const grid = await go([[bit(call(0, "a", "read_file", '{"path":"')), ...args("<td></td>", 400), ...args('"}', 1), bit({}, "tool_calls")]]);
+  assert.equal(grid.calls[0].input.path.length, 3600);
+});

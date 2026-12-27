@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import * as box from "../box.js";
-import { lines, meter, whole } from "./most.js";
+import { circles, once, lines, meter, whole } from "./most.js";
 import { mend } from "./mend.js";
 import { unseen } from "./blind.js";
 
@@ -224,6 +224,7 @@ const COOL = 0.2;
 const PUSHED = 4000;
 const chats = new Set(["send_message", "remember", "forget", "offer_rule", "make_agent", "add_task", "update_task", "list_tasks"]);
 const LONG = 24576;
+const THINK = { low: 4000, medium: 20000 };
 const PIC = " ".repeat(3000);
 
 export function room(chars, most = 32768) {
@@ -366,6 +367,11 @@ export function ollama(secret, baseURL) {
       } finally {
         leave();
       }
+      if (res.circled) {
+        args.on("break");
+        args = { ...args, think: "off" };
+        continue;
+      }
       if (!res.full || last) return res;
       // the thinking filled the window before any answer so it gets a bigger one, or no thinking when that won't fit
       args.history.pop();
@@ -408,7 +414,10 @@ export function ollama(secret, baseURL) {
     let usage = {};
     let last = null;
     const raw = [];
+    let broke = "";
     const grow = meter();
+    const [round, again, spun] = [circles("thinking"), circles("text"), circles("call")];
+    const most = !words && can.has("thinking") && think !== "off" ? THINK[think] || Infinity : Infinity;
     const read = async function* () {
       try {
         yield* lines(res, false);
@@ -425,16 +434,23 @@ export function ollama(secret, baseURL) {
       if (!line) continue;
       const d = JSON.parse(line);
       if (d.error) throw new Error(d.error);
-      for (const l of d.logprobs || []) raw.push(l.bytes ? Buffer.from(l.bytes) : Buffer.from(l.token || ""));
+      const fresh = (d.logprobs || []).map((l) => Buffer.from(l.bytes || l.token || ""));
+      raw.push(...fresh);
       const m = d.message || {};
+      if (!m.content && !m.thinking && spun(Buffer.concat(fresh).toString("latin1"))) {
+        broke = "stuck";
+        break;
+      }
       grow((m.thinking || "").length + (m.content || "").length + (m.tool_calls ? JSON.stringify(m.tool_calls).length : 0));
       if (m.thinking) {
         if (last !== "thinking") on("break");
         on("thinking", m.thinking);
         msg.thinking = (msg.thinking || "") + m.thinking;
         last = "thinking";
+        if (body.think !== false && (msg.thinking.length > most || round(m.thinking)) && !calls.length && !told.text.trim()) return { usage: {}, circled: true };
       }
       if (m.content) told.add(m.content);
+      if (m.content && again(m.content)) told.loop = told.done = true;
       for (const c of m.tool_calls || []) {
         on("break");
         last = null;
@@ -443,8 +459,8 @@ export function ollama(secret, baseURL) {
       if (d.done) usage = d;
       if (told.done || d.done) break;
     }
-    if ((last || calls.length) && !usage.done && !told.done) throw Object.assign(new Error("Ollama's reply ended early"), { code: "dropped" });
-    msg.content = told.text;
+    if ((last || calls.length) && !usage.done && !told.done && !broke) throw Object.assign(new Error("Ollama's reply ended early"), { code: "dropped" });
+    msg.content = told.loop ? once(told.text) : told.text;
     const { held, shown } = told;
     if (held === null && using && shown < msg.content.length) {
       if (last !== "text") on("break");
@@ -454,8 +470,8 @@ export function ollama(secret, baseURL) {
     const tags = new Set(tools.map((t) => t.name));
     // ollama drops a tool call whose json is broken without a word, and the file in it was often right
     const all = Buffer.concat(raw).toString("utf8");
-    const lost = body.tools && !calls.length && all.includes("<tool_call>") && !msg.content.includes("<tool_call>");
-    if (lost) {
+    const lost = body.tools && !calls.length && (!!broke || (all.includes("<tool_call>") && !msg.content.includes("<tool_call>")));
+    if (lost && broke !== "stuck") {
       calls.push(...mend(all.slice(all.indexOf("<tool_call>")), tools));
       if (calls.length) on("break");
     }
@@ -481,7 +497,9 @@ export function ollama(secret, baseURL) {
       stop: calls.length ? "tool_use" : usage.done_reason === "length" ? "length" : "end_turn",
       reply: using ? "" : msg.content.trim(),
       notools: !using,
+      loop: !!told.loop,
       lost: lost && !calls.length,
+      stuck: broke === "stuck",
       full: usage.done_reason === "length" && !calls.length && !msg.content.trim(),
       usage: { input: usage.prompt_eval_count || 0, output: usage.eval_count || 0 },
     };

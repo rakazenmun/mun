@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { isIP } from "node:net";
 import { flat, spell, teller, textCalls, untag } from "./ollama.js";
-import { declined, lines, meter, whole } from "./most.js";
+import { circles, declined, endless, lines, meter, once, whole } from "./most.js";
 import { unseen } from "./blind.js";
 import { rates } from "../prices.js";
 
@@ -342,6 +342,12 @@ export function chat(kind, secret, url) {
       try {
         return await read(await call("/chat/completions", body, signal), { tools, loose: !router || !!q.words, got, on });
       } catch (err) {
+        if (err.code === "circled" && think !== "off") {
+          on("break");
+          think = "off";
+          continue;
+        }
+        if (err.code === "circled") throw endless();
         if (got.any || signal?.aborted || n > 9) throw err;
         // with little credit left openrouter refuses unless the reply is capped to what the credit covers
         const left = err.status === 402 && Number(/can only afford (\d+)/.exec(err.message)?.[1]);
@@ -361,17 +367,21 @@ export function chat(kind, secret, url) {
     let usage = null;
     let finish = "";
     const grow = meter();
+    const [round, again, spun] = router ? [() => 0, () => 0, () => 0] : [circles("thinking"), circles("text"), circles("call")];
+    let stuck = false;
 
     const think = (s) => {
       if (!s) return;
       got.any = true;
       thought += s;
       on("thinking", s);
+      if (round(s) && !slots.length && !told.text.trim()) throw Object.assign(new Error("The model went round in circles"), { code: "circled" });
     };
     const told = teller((s) => on("text", s), { hold: loose, whole: !loose });
     const say = (s) => {
       got.any = true;
       told.add(s);
+      if (again(s)) told.loop = told.done = true;
     };
     const feed = split((s) => think(s), say);
 
@@ -414,6 +424,10 @@ export function chat(kind, secret, url) {
         const more = args && typeof args === "object" ? JSON.stringify(args) : args || "";
         grow(more.length);
         s.args += more;
+        if (spun(more)) {
+          s.name = "";
+          stuck = told.done = true;
+        }
       }
     };
 
@@ -438,6 +452,7 @@ export function chat(kind, secret, url) {
     if (finish === "content_filter" && !told.text.trim() && !slots.length) throw declined();
     const calls = slots.filter((s) => s.name).map((s) => ({ id: s.id || newId(), name: s.name, input: parse(s.args) }));
     let { text, held, shown } = told;
+    if (told.loop) text = once(text);
     if (loose) {
       const found = calls.length ? null : textCalls(text, names);
       if (found) calls.push(...found.calls.map((c) => ({ ...c, text: true })));
@@ -453,7 +468,7 @@ export function chat(kind, secret, url) {
     else if (field) msg[field] = thought;
     const u = tally(usage);
     if (router && typeof usage?.cost === "number") u.cost = usage.cost + (usage.is_byok ? usage.cost_details?.upstream_inference_cost || 0 : 0);
-    return { msg, text, calls, usage: u, finish, stop: finish, full: finish === "length" && !calls.length && !text.trim() };
+    return { msg, text, calls, stuck: stuck && !calls.length, loop: !!told.loop, usage: u, finish, stop: finish, full: finish === "length" && !calls.length && !text.trim() };
   }
 
   async function step(args) {

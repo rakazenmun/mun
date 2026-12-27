@@ -36,3 +36,36 @@ export function meter() {
     if ((size += n) > REPLY) throw endless();
   };
 }
+
+const LOOK = 400;
+const BACK = 12000;
+
+function turns(s, most, times) {
+  for (let p = 1; p * times <= s.length && p <= 1500; p++) {
+    const need = Math.max(most, p * times);
+    if (need > s.length) return 0;
+    let i = s.length - 1;
+    while (i >= s.length - need + p && s[i] === s[i - p]) i--;
+    if (i < s.length - need + p) return p;
+  }
+  return 0;
+}
+
+export function once(s) {
+  const p = turns(s, 0, 3);
+  while (p && s.slice(-2 * p, -p) === s.slice(-p)) s = s.slice(0, -p);
+  return s;
+}
+
+export function circles(kind) {
+  let s = "";
+  let fresh = 0;
+  return (more) => {
+    s = (s + more).slice(-BACK);
+    if ((fresh += more.length) < LOOK) return 0;
+    fresh = 0;
+    if (kind !== "thinking") return turns(s, kind === "call" ? 6000 : 2000, 8);
+    const last = s.slice(-90);
+    return turns(s, 600, 4) || (s.split(last).length > 5 ? last.length : 0);
+  };
+}

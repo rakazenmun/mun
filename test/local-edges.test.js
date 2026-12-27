@@ -178,3 +178,42 @@ test("a second step doesn't load the model again when the real count fits", asyn
   await step();
   assert.equal(f.chats.at(-1).options.num_ctx, 16384);
 });
+
+test("a model that goes round in its thoughts is asked again without them", async () => {
+  const f = await fake({ q: { size: 1e9, most: 8192, can: ["completion", "tools", "thinking"] } });
+  const round = Array.from({ length: 80 }, () => ({ message: { thinking: "Wait, let me check that again. " } }));
+  const end = [{ message: { content: "Done." } }, { done: true, done_reason: "stop", prompt_eval_count: 5, eval_count: 2 }];
+  f.replies.push([...round, ...end], end);
+  const r = await f.step("q");
+  assert.deepEqual(f.chats.map((c) => c.think), [true, false]);
+  assert.equal(r.history.at(-1).content, "Done.");
+  assert.equal(r.history.length, 2);
+  f.replies.push([{ message: { thinking: Array.from({ length: 400 }, (_, i) => `Fact ${i} is new. `).join("") } }, ...end], end);
+  await f.step("q", { think: "low" });
+  assert.deepEqual(f.chats.slice(2).map((c) => c.think), [true, false]);
+  f.replies.push([{ message: { thinking: Array.from({ length: 400 }, (_, i) => `Fact ${i} is new. `).join("") } }, ...end]);
+  await f.step("q", { think: "medium" });
+  assert.equal(f.chats.length, 5);
+});
+
+test("a reply that repeats itself without end is cut to one", async () => {
+  const f = await fake({ q: { size: 1e9, most: 8192 } });
+  f.replies.push([{ message: { content: "Hello. " } }, ...Array.from({ length: 900 }, () => ({ message: { content: "How can I help? " } })), { done: true, done_reason: "stop", prompt_eval_count: 5, eval_count: 2 }]);
+  const r = await f.step("q");
+  assert.equal(r.loop, true);
+  assert.equal(r.history.at(-1).content.trim(), "Hello. How can I help?");
+  const rows = Array.from({ length: 300 }, (_, i) => `| ${i} | same |`).join("\n");
+  f.replies.push([{ message: { content: rows } }, { done: true, done_reason: "stop", prompt_eval_count: 5, eval_count: 2 }]);
+  assert.equal((await f.step("q")).loop, false);
+});
+
+test("a tool call that never ends is stopped, and a long one with real lines isn't", async () => {
+  const f = await fake({ q: { size: 1e9, most: 8192 } });
+  const call = (text) => [...Buffer.from(text)].reduce((all, x, i) => (i % 9 ? all.at(-1).push(x) : all.push([x]), all), []).map((bytes) => ({ message: { content: "" }, logprobs: [{ token: "", bytes }] }));
+  f.replies.push(call(`<tool_call>\n{"name": "read_file", "arguments": {"path": "os, sys${", multiprocessing".repeat(500)}`));
+  const r = await f.step("q");
+  assert.deepEqual([r.calls, r.lost, r.stuck], [[], true, true]);
+  const text = Array.from({ length: 400 }, (_, i) => `row ${i}`).join(", ");
+  f.replies.push([...call(`<tool_call>\n{"name": "read_file", "arguments": {"path": "${text}"}}\n</tool_call>`), { message: { content: "", tool_calls: [{ function: { name: "read_file", arguments: { path: text } } }] } }, { done: true, done_reason: "stop" }]);
+  assert.equal((await f.step("q")).calls[0].input.path, text);
+});

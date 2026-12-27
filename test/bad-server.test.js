@@ -97,7 +97,7 @@ test("a server can't send your chat on to another address", async () => {
 test("a reply that never ends is stopped, and a long one isn't", async () => {
   const { chat } = await import("../src/providers/chat.js");
   const { ollama } = await import("../src/providers/ollama.js");
-  const bit = "x".repeat(100000);
+  const bit = Array.from({ length: 20000 }, (_, i) => `w${i} `).join("").slice(0, 100000);
   const sse = (delta) => ({ piece: `data: ${JSON.stringify({ choices: [{ delta }] })}\n\n` });
   const line = (message) => ({ piece: `${JSON.stringify({ message })}\n` });
   const file = { type: "application/json", piece: " ".repeat(100000) };
@@ -108,16 +108,16 @@ test("a reply that never ends is stopped, and a long one isn't", async () => {
     assert.ok(poured < limit, `${poured} read`);
   };
   const c = chat("custom", "", `${bad.url}/v1`);
-  for (const d of [{ reasoning: bit }, { content: bit }, { content: " ".repeat(100000) }, { tool_calls: [{ index: 0, function: { name: "write_file", arguments: bit } }] }, { tool_calls: Array(2000).fill({ function: { name: "x" } }) }, { reasoning_details: [{ type: "reasoning.text", text: bit }] }]) await over(() => step(c), "/completions", sse(d), 4e7);
+  for (const d of [{ reasoning: bit }, { content: bit }, { tool_calls: [{ index: 0, function: { name: "write_file", arguments: bit } }] }, { tool_calls: Array(2000).fill({ function: { name: "x" } }) }, { reasoning_details: [{ type: "reasoning.text", text: bit }] }]) await over(() => step(c), "/completions", sse(d), 4e7);
   for (const what of [{ piece: bit }, file, { ...file, code: 400 }]) await over(() => step(c), "/completions", what, 6e7);
   await over(() => c.models(), "/models", file, 6e7);
   const o = ollama("", bad.url);
   for (const m of [{ thinking: bit }, { content: bit }, { tool_calls: Array(2000).fill({ function: { name: "x" } }) }]) await over(() => step(o), "/chat", line(m), 4e7);
   for (const what of [{ piece: bit }, { ...file, code: 400 }]) await over(() => step(o), "/chat", what, 6e7);
   await over(() => o.models(), "/tags", file, 6e7);
-  flood = (u) => u.endsWith("/completions") && { ...sse({ content: "word ".repeat(20) }), most: 3e6 };
+  flood = (u) => u.endsWith("/completions") && { ...sse({ content: bit.slice(0, 5000) }), most: 3e6 };
   const long = await step(c);
-  assert.ok(long.text.length > 1.9e6 && long.text.endsWith("word "));
+  assert.ok(long.text.length > 1.9e6 && long.text.endsWith(bit.slice(4900, 5000)));
   flood = null;
 
   usage = {};

@@ -265,7 +265,7 @@ test("little credit left caps the reply instead of stopping", async () => {
 test("a long chat gets summarized before it outgrows the context lm studio loaded", async () => {
   fake.loaded = 24000;
   const a = await api("POST", "/api/agents", { keyId: keys.lmstudio.id, name: "Longy", model: "qwen/qwen3.8-27b" });
-  fake.scripts.Longy = Array.from({ length: 14 }, () => [{ text: "word ".repeat(1500) }]);
+  fake.scripts.Longy = Array.from({ length: 14 }, () => [{ text: Array.from({ length: 1500 }, (_, i) => `w${i} `).join("") }]);
   for (let i = 1; i < 14; i++) {
     await api("POST", "/api/chat", { to: "Longy", text: `part ${i}` });
     await finished(a.id, i);
