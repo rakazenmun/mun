@@ -114,7 +114,7 @@ test("opening a page before mun has loaded waits for it", async () => {
     await r.continue();
   });
   await page.reload();
-  await page.evaluate(() => (location.hash = "#/settings"));
+  await page.evaluate(() => (location.hash = "#/settings/general"));
   await page.waitForTimeout(100);
   await page.evaluate(() => (location.hash = "#/keys"));
   await page.locator("main h1", { hasText: "API Keys" }).waitFor();

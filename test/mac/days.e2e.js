@@ -838,7 +838,7 @@ test("11.1 to 11.5 and 11.7 plugins from folders with spaces, the clock tool, ch
   assert.match(await card.innerText(), /\d{4}-\d\d-\d\dT/);
   await page.locator(".side nav a", { hasText: /Chat Log/ }).click();
   await page.locator("main", { hasText: "what time is it?" }).waitFor();
-  await go("#/settings");
+  await go("#/settings/general");
   const night = await page.locator("select[data-theme] option", { hasText: "Midnight" }).getAttribute("value");
   await page.locator("select[data-theme]").selectOption(night);
   await until(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor !== "rgb(255, 255, 255)"));

@@ -152,7 +152,7 @@ test("the key opens the other project where an agent waits", async () => {
 });
 
 test("Say its name speaks, and plays the tune on a computer with no voice", async () => {
-  await go("#/settings");
+  await go("#/settings/general");
   const pick = page.locator("[data-sound]");
   await heard();
   await pick.selectOption("name");

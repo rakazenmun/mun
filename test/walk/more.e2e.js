@@ -377,7 +377,7 @@ test("an issue and a race take them too", async () => {
 
 // alerts, editor and walls
 test("alerts, the editor and the wall in Settings", async () => {
-  await go("#/settings");
+  await go("#/settings/general");
   await look("m80-alerts");
   await go("#/settings/walls");
   await look("m81-walls");
@@ -530,7 +530,7 @@ test("alerts on a phone", async () => {
       await main(".btn.blue").click();
     }
     await main("h1:visible").first().waitFor();
-    await go("#/settings");
+    await go("#/settings/general");
     const row = main(".row", { hasText: name === "android" ? "even when mun is closed" : "Add to Home Screen" });
     await row.waitFor();
     await row.scrollIntoViewIfNeeded();
