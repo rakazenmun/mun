@@ -7,7 +7,7 @@ import http from "node:http";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { launch } from "./launch.js";
+import { launch, until } from "./launch.js";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const axe = fs.readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
@@ -140,7 +140,7 @@ test("a plugin from another repo adds, updates and shows when it wants more", as
 test("turning one off and on works from the page", async () => {
   const on = card("Midnight").locator("[data-plug]");
   await on.uncheck();
-  await page.waitForFunction(async () => {
+  await until(page, async () => {
     const s = await (await fetch("/api/state", { headers: { "x-mun-token": document.querySelector('meta[name="mun-token"]').content } })).json();
     return !s.plugins.find((p) => p.id === "midnight").on;
   });

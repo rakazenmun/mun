@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { launch } from "./launch.js";
+import { launch, until } from "./launch.js";
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-hands-"));
 const shots = process.env.MUN_E2E_SHOTS;
@@ -174,7 +174,7 @@ test("right click on an agent opens its menu, and it can move or go", async () =
 test("a run saves as a GIF that moves", async () => {
   await go(`#/agent/${ids.Ada}`);
   await page.locator("main h1", { hasText: "Ada" }).waitFor();
-  await page.waitForFunction(async () => (await (await fetch("/api/state", { headers: { "x-mun-token": document.querySelector('meta[name="mun-token"]').content } })).json()).agents[0].status === "idle");
+  await until(page, async () => (await (await fetch("/api/state", { headers: { "x-mun-token": document.querySelector('meta[name="mun-token"]').content } })).json()).agents[0].status === "idle");
   await page.click('.head [data-act="actions"]');
   await page.click('#menu [data-act="gif-run"]');
   await page.locator('#sheet form[data-form="gif"] .btn.blue:enabled').waitFor({ timeout: 60000 });

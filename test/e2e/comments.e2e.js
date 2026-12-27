@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { mockServer } from "../mock.js";
 import { fakeGithub } from "../fake-github.js";
-import { launch } from "./launch.js";
+import { launch, until } from "./launch.js";
 
 const axe = fs.readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-comments-"));
@@ -177,7 +177,7 @@ test("the whole branch is one page with the same comments on it", async () => {
 
 test("the pull request sheet shows them too and Escape only closes the comment", async () => {
   await go(`#/agent/${ada}`);
-  await page.waitForFunction(async (id) => (await import("/state.js")).agentById(id).status === "idle", ada);
+  await until(page, async (id) => (await import("/state.js")).agentById(id).status === "idle", ada);
   await page.locator("#git").getByRole("button", { name: "Open Pull Request" }).click();
   const sheet = page.locator("#sheet .sheet");
   await sheet.locator(".cf", { hasText: "report.py" }).click();

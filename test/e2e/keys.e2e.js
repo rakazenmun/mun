@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { launch } from "./launch.js";
+import { launch, until } from "./launch.js";
 
 const axe = fs.readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-keys-"));
@@ -211,8 +211,8 @@ test("Tab shows where it is on every page", async () => {
 test("Tab never stops behind the message box or the page header", async () => {
   await api("POST", "/api/chat", { to: "Bo", text: Array.from({ length: 24 }, (_, i) => `- [link ${i}](https://example.com/${i})`).join("\n"), project: "main" });
   await go("#/chat");
-  await page.locator("#room > *", { hasText: "link 23" }).last().waitFor();
-  await page.waitForFunction(async () => (await import("/state.js")).app.agents.every((a) => a.status === "idle"));
+  await page.locator("#room > *", { hasText: "Bo to You" }).waitFor();
+  await until(page, async () => (await import("/state.js")).app.agents.every((a) => a.status === "idle"));
   const bad = [];
   const walk = async (p, from, n) => {
     await go(`#/${p}`);

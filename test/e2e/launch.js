@@ -91,3 +91,9 @@ async function look({ app, home, at, out, bad }) {
 test.afterEach(async (t) => {
   if (!t.passed && last) console.log(`WHAT IT LOOKED LIKE as "${t.name}" failed, ${await look(last)}\n`);
 });
+
+// waitForFunction takes the promise of an async check for a yes and never waits
+export async function until(page, check, arg) {
+  for (const end = Date.now() + 20000; Date.now() < end; await page.waitForTimeout(50)) if (await page.evaluate(check, arg)) return;
+  throw new Error(`This never came true: ${check}`);
+}
