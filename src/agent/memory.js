@@ -32,6 +32,7 @@ export function forget(id, n, own) {
 
 export function memoryTool(r, name, input) {
   if (name === "remember") {
+    if (/^[\x21-\x7e]+$/.test(String(input.note || "").trim())) throw new Error("One word won't make sense later, so nothing was saved. Write the note as a whole sentence, like: The user's cat is called Milo.");
     const list = remember(r.data.id, input.note, true);
     return { output: `Saved as note ${list.length}.`, label: list.at(-1) };
   }

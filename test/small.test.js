@@ -411,6 +411,13 @@ test("a readme written over with only the new part says what was lost", async ()
   assert.doesNotMatch(sent[3].messages.at(-1).content, /gone now/);
 });
 
+test("a small model that says it remembered something without saving it is asked to", async () => {
+  const { said, last, left } = await job("remember that my dog is called Pho", {}, [say("I'll remember that!"), use("remember", { note: "The user's dog is called Pho" }), say("Saved. Pho it is.")]);
+  assert.deepEqual([said, left], [["Saved. Pho it is."], 0]);
+  assert.match(last(), /Saved as note 1/);
+  assert.deepEqual((await job("do you remember my dog?", {}, [say("No, tell me.")])).said, ["No, tell me."]);
+});
+
 test("showing what a file says isn't taken for code that belongs in one", async () => {
   const r = await job("what's in shop.txt?", { "shop.txt": "milk\nrice\n" }, [use("read_file", { path: "shop.txt" }), say("It says:\n```\n* milk\n* rice\n```")]);
   assert.deepEqual([r.sent.length, r.said.length], [2, 1]);

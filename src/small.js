@@ -6,12 +6,13 @@ const sums = /\b(?:sort\w*|sum\w*|add(?:ed|ing)? up|total\w*|count\w*|how many|a
 const data = /\.(?:csv|tsv|log|txt|json|jsonl|ndjson)$/i;
 const later = /\b(?:I(?:['’]?m| am) (?:now |currently )?(?!done|missing|having)\w+ing|I['’]?ll|I will|I['’]?m going to|let me|let['’]?s|would you like me to|like me to|shall I|should I|want me to|to proceed)\b|^\s*(?:okay, |sure[,!] )?(?:now )?(?!(?:no|some|any|every)thing|during|according|regarding|assuming|string)\w+ing /i;
 const names = /(?<![\w/@.:-])(?:[\w-]+\/)*[\w-]+\.(?:[cm]?[jt]sx?|py|sh|rb|php|html?|css|json|csv|tsv|txt|md|ya?ml|toml|ini|sql|xml|svg)\b(?!\.\w)/gi;
+const saves = /(?<!\b(?:do|did|can't|don't) you |\bI )\b(?:remember|keep in mind|make a note|note down)\s+(?:that|this|my|the|to|I|we|it|for)\b|\bdon['’]?t forget\s+(?:that|my|I|we)\b/i;
 const SHOWN = 12000;
 const MOST = 5;
 
 export const kit = () => ({ seen: new Set(), ran: "", ask: "", turn: blank() });
 
-const blank = () => ({ wrote: new Map(), missed: new Map(), steps: new Map(), failed: "", left: null, tripped: false, looked: false, counted: false, told: new Set(), idles: 0, touched: "", away: "" });
+const blank = () => ({ wrote: new Map(), missed: new Map(), steps: new Map(), failed: "", left: null, tripped: false, looked: false, counted: false, told: new Set(), idles: 0, touched: "", away: "", noted: false });
 
 export function begin(help, ask) {
   help.ask = String(ask || "");
@@ -163,6 +164,7 @@ export function byHand(help, show) {
 export function saw(help, call, out, denied) {
   const t = help.turn;
   if (denied) return void (t.quiet = true);
+  if (["remember", "add_task"].includes(call.name)) t.noted = true;
   // it needed a push for every file it read, so pushes only count while nothing gets done
   for (const k of t.told) if (k.startsWith("idle")) t.told.delete(k);
   const input = call.input || {};
@@ -269,6 +271,10 @@ export function more(help, text, { wrong, there, read, sent, plan, race, files }
     help.act = act && !t.did;
     return `[mun] ${words}`;
   };
+  if (saves.test(help.ask) && !/\?\s*$/.test(help.ask) && !t.noted && !t.wrote.size && !plan && !race) {
+    const out = say("note", "The user asked you to remember something and it isn't saved yet. Call remember now with one short note that says it, then answer.");
+    if (out) return out;
+  }
   const bad = [...t.wrote].find(([, w]) => wrong(w.full))?.[0];
   if (bad) {
     const out = say("bad", `${bad} still has an error, so it won't run. Fix it with edit_file or write_file, then answer.`);

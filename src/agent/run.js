@@ -170,7 +170,7 @@ async function wake(r) {
 
   if (isLocal(r)) r.help ||= aid.kit();
   const help = isLocal(r) && !api.loops ? r.help : null;
-  const lacks = (text, sent) => (help && r.owe?.to === "user" && !r.debating ? aid.more(help, text, { sent, plan: r.data.plan, read: (f) => (rules.shut(r.data)?.(f) ? "" : written(r.data, f)), wrong: (full) => slips.wrong(r.data, full), there: (f) => trees(r.data).some((x) => x === f || x.endsWith(`/${f}`)), files: () => trees(r.data) }) : "");
+  const lacks = (text, sent) => (help && r.owe?.to === "user" && !r.debating ? aid.more(help, text, { sent, plan: r.data.plan, race: r.data.race, read: (f) => (rules.shut(r.data)?.(f) ? "" : written(r.data, f)), wrong: (full) => slips.wrong(r.data, full), there: (f) => trees(r.data).some((x) => x === f || x.endsWith(`/${f}`)), files: () => trees(r.data) }) : "");
 
   const ctx = {
     signal,
