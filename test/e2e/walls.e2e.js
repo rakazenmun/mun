@@ -18,10 +18,10 @@ let page;
 let mock;
 let up;
 
-const vault = win ? path.join(os.homedir(), ".aws", `mun-e2e-${process.pid}`) : top;
-const secret = path.join(vault, "taxes.txt");
-fs.mkdirSync(vault, { recursive: true });
+const secret = path.join(top, "taxes.txt");
 fs.writeFileSync(secret, "from outside");
+fs.mkdirSync(home);
+fs.writeFileSync(path.join(home, "names.json"), JSON.stringify([{ at: path.join(top, "shop"), tool: "Bun" }]));
 
 async function both(name) {
   const bad = [];
@@ -76,7 +76,7 @@ test.before(async () => {
 test.after(async () => {
   await app?.close();
   mock?.server.close();
-  for (const d of [top, vault]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  fs.rmSync(top, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
 test("Settings says if commands are walled in and turns it off and on", async () => {
@@ -84,7 +84,12 @@ test("Settings says if commands are walled in and turns it off and on", async ()
   const row = page.locator("#wall");
   if (process.env.CI) assert.ok(up, await row.textContent());
   assert.match(await row.textContent(), up ? /^On\./ : /aren't walled in/);
+  const names = page.locator("#wall-names");
+  await names.scrollIntoViewIfNeeded();
   await both("walls-settings");
+  assert.match(await names.textContent(), /^Bun in shop · Commands there can open files by their exact path\.Take Back$/);
+  await names.getByRole("button").click();
+  await page.waitForFunction(() => !document.querySelector("#wall-names").textContent);
   await page.locator('[data-wall="walls"]').click();
   await page.waitForFunction(() => /^Off\./.test(document.querySelector("#wall").textContent));
   await page.locator('[data-wall="walls"]').click();
@@ -98,7 +103,7 @@ test("the ask says what a command can reach, and a stopped one asks for the file
   await page.locator(".composer textarea").fill("Ada, look at my taxes");
   await page.locator(".composer .send").click();
   await page.locator("#ask").waitFor();
-  assert.match(await sheet().locator(".sheet").textContent(), win ? /can only change files in your agents' folders, and it can't read your keys or browser data/ : /can only change files in its folder, and it can't read the rest of your home folder/);
+  assert.match(await sheet().locator(".sheet").textContent(), /can only change files in its folder, and it can't read the rest of your home folder/);
   await both("walls-ask");
   await press("Allow Once");
   await sheet().locator("h2", { hasText: "wants to let a command read this" }).waitFor();

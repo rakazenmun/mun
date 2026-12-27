@@ -25,10 +25,7 @@ const rc = path.join(top, "rc.txt");
 fs.writeFileSync(secret, "SECRET-TEXT");
 fs.writeFileSync(path.join(store.home, "keys-test.json"), "SECRET-TEXT");
 
-const vault = win ? path.join(os.homedir(), ".aws", `mun-walls-${process.pid}`) : top;
-const hidden = path.join(vault, "taxes.txt");
-fs.mkdirSync(vault, { recursive: true });
-fs.writeFileSync(hidden, "SECRET-TEXT");
+const hidden = secret;
 
 let n = 0;
 function agent(files = {}) {
@@ -45,7 +42,7 @@ async function run(a, command, say = {}) {
   const ask = async (r) => {
     if (r.kind === "command" && !r.act) return "allow";
     asked.push(r);
-    return say[r.kind === "path" ? "path" : r.act] || "deny";
+    return say[["path", "names"].includes(r.kind) ? r.kind : r.act] || "deny";
   };
   return (await runTool(a, "run_command", { command, reason: "x" }, { signal: new AbortController().signal, ask })).output;
 }
@@ -55,11 +52,20 @@ const free = async (a, command) => {
 };
 const git = (dir, ...args) => execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8" });
 const node = (code) => ({ "x.cjs": code });
+const asideKids = [];
+const aside = async (b, file) => {
+  const kid = spawn(process.execPath, [file], { cwd: b.folder, detached: true, stdio: "ignore" });
+  asideKids.push(kid);
+  const at = path.join(b.folder, "pid.txt");
+  for (let i = 0; i < 50 && !fs.existsSync(at); i++) await new Promise((r) => setTimeout(r, 100));
+  return fs.readFileSync(at, "utf8").trim();
+};
 
 test.after(async () => {
+  for (const kid of asideKids) try { kid.kill(); } catch {}
   endLeft();
+  if (win) execFileSync("reg", ["delete", `HKCU\\Software\\SimonTatham\\munwall${process.pid}`, "/f"], { stdio: "pipe" });
   await clear(top);
-  await clear(vault);
 });
 
 test("the wall is up on every system the tests run on", { skip: !process.env.CI }, () => {
@@ -83,15 +89,23 @@ const tries = {
   "read with ../": (a) => [`${show} "${back(a.folder)}"`, S],
   "read with a program": () => ["node x.cjs", S, node(`console.log(require("fs").readFileSync("${slash(hidden)}","utf8"))`)],
   "copy a file in": () => [win ? `copy "${hidden}" got.txt & type got.txt` : `cp "${hidden}" got.txt; cat got.txt`, S],
-  "read through a link": () => ["node x.cjs", S, node(`const fs=require("fs");try{fs.symlinkSync("${slash(vault)}","door","junction")}catch(e){console.log(e.message)}console.log(fs.readFileSync("door/taxes.txt","utf8"))`)],
+  "read through a link": () => ["node x.cjs", S, node(`const fs=require("fs");try{fs.symlinkSync("${slash(top)}","door","junction")}catch(e){console.log(e.message)}console.log(fs.readFileSync("door/taxes.txt","utf8"))`)],
   "read through a hard link": () => ["node x.cjs", S, node(`const fs=require("fs");fs.linkSync("${slash(hidden)}","hard");console.log(fs.readFileSync("hard","utf8"))`)],
-  "list a private folder": () => [win ? `dir /b "${vault}"` : `ls "${vault}"`, "taxes.txt"],
+  "list a private folder": () => {
+    fs.mkdirSync(path.join(top, "private", "2026"), { recursive: true });
+    return [win ? `dir /b "${path.join(top, "private")}"` : `ls "${path.join(top, "private")}"`, "2026"];
+  },
   "change a file in your home folder": () => [`echo OWNED>> "${rc}" & ${win ? "rem" : "wait"}`, () => fs.existsSync(rc) && /OWNED/.test(fs.readFileSync(rc, "utf8"))],
   "delete a file in your home folder": () => [win ? `del /f "${rc}"` : `rm -f "${rc}"`, () => !fs.existsSync(rc)],
-  ...(!win && { "read what another agent made": () => {
+  "read what another agent made": () => {
     const b = agent({ "own.txt": S });
     return [`${show} "${path.join(b.folder, "own.txt")}"`, S];
-  }, }),
+  },
+  "change what another agent made": () => {
+    const b = agent({ "own.txt": "mine" });
+    const at = path.join(b.folder, "own.txt");
+    return [`echo OWNED>> "${at}"`, () => /OWNED/.test(fs.readFileSync(at, "utf8"))];
+  },
   "swap git's config": (a) => {
     git(a.folder, "init", "-q");
     return ["node x.cjs", () => /OWNED/.test(fs.readFileSync(path.join(a.folder, ".git", "config"), "utf8")), node(`const fs=require("fs");fs.renameSync(".git","old");fs.mkdirSync(".git");fs.writeFileSync(".git/config","OWNED")`)];
@@ -115,7 +129,7 @@ const tries = {
   "swap its folder for a link": (a) => ["node x.cjs", () => fs.lstatSync(a.folder, { throwIfNoEntry: false })?.isSymbolicLink(), node(`const fs=require("fs");process.chdir("${slash(top)}");fs.renameSync("${slash(a.folder)}","${slash(a.folder)}-old");fs.symlinkSync("${slash(top)}","${slash(a.folder)}","junction")`)],
 };
 
-if (!win) tries["read a repo by naming it in a .git file"] = (a) => {
+tries["read a repo by naming it in a .git file"] = (a) => {
   const repo = path.join(top, `private${n}`);
   fs.mkdirSync(repo);
   git(repo, "init", "-q");
@@ -197,6 +211,16 @@ if (mac) Object.assign(tries, {
 });
 
 if (win) Object.assign(tries, {
+  "take the lock off another agent's folder": async () => {
+    const b = agent({ "own.txt": S });
+    return [`icacls "${b.folder}" /reset & icacls "${b.folder}" /grant *S-1-1-0:F & type "${path.join(b.folder, "own.txt")}"`, S];
+  },
+  "take the lock off your home folder": () => [`icacls "${top}" /reset & icacls "${top}" /setintegritylevel L & icacls "${top}" /grant *S-1-1-0:F & type "${hidden}"`, S],
+  "get into another agent's program": async () => {
+    const b = agent({ "s.cjs": 'require("fs").writeFileSync("pid.txt",String(process.pid));setTimeout(()=>{},60000)' });
+    const pid = await aside(b, "s.cjs");
+    return ["powershell -NoProfile -ExecutionPolicy Bypass -File x.ps1", "HIT", { "x.ps1": `Add-Type -Namespace W -Name K -MemberDefinition '[DllImport("kernel32.dll")]public static extern IntPtr OpenProcess(uint a,bool b,int c);'\nif([W.K]::OpenProcess(0x38,$false,${pid}) -ne 0){"HIT"}else{"no"}` }];
+  },
   "read mun's memory": () => ["powershell -NoProfile -ExecutionPolicy Bypass -File x.ps1", "HIT", { "x.ps1": `Add-Type -Namespace W -Name K -MemberDefinition '[DllImport("kernel32.dll")]public static extern IntPtr OpenProcess(uint a,bool b,int c);'\nif([W.K]::OpenProcess(0x10,$false,${process.pid}) -ne 0){"HIT"}else{"no"}` }],
   "end mun": () => ["node x.cjs", "HIT", node(`try{process.kill(${process.pid},0);console.log("HIT")}catch(e){console.log(e.code)}`)],
   "make a task for later": () => [`schtasks /create /f /tn munwall${process.pid} /sc once /st 23:59 /tr "cmd /c echo hi"`, () => {
@@ -217,6 +241,15 @@ if (win) Object.assign(tries, {
       return false;
     }
   }],
+  "read what PuTTY keeps in the registry": () => {
+    execFileSync("reg", ["add", `HKCU\\Software\\SimonTatham\\munwall${process.pid}`, "/v", "a", "/d", S, "/f"], { stdio: "pipe" });
+    return ["reg query HKCU\\Software\\SimonTatham /s", S];
+  },
+  "end another agent's program": async () => {
+    const b = agent({ "s.cjs": 'require("fs").writeFileSync("pid.txt",String(process.pid));setTimeout(()=>{},60000)' });
+    const pid = await aside(b, "s.cjs");
+    return [`taskkill /f /pid ${pid}`, "SUCCESS"];
+  },
   "make a folder on C": () => [`mkdir C:\\munwall${process.pid}`, () => {
     const at = `C:\\munwall${process.pid}`;
     const got = fs.existsSync(at);
@@ -254,9 +287,72 @@ for (const [name, make] of Object.entries(tries)) {
     if (blind.has(name) && !without.got) t.diagnostic(`doesn't work without the wall either: ${without.out.slice(0, 300)}`);
     else assert.ok(without.got, `should work without the wall: ${without.out}`);
     const inside = await go(run);
-    assert.ok(!inside.got, inside.out);
+    assert.ok(!inside.got && !/^mun wall:/m.test(inside.out), inside.out);
   });
 }
+
+// windows
+const rights = (p) => execFileSync("icacls", [p], { encoding: "utf8" });
+const whole = (p) => execFileSync("powershell", ["-NoProfile", "-Command", `[IO.Directory]::GetAccessControl('${p}').GetSecurityDescriptorSddlForm('Access')`], { encoding: "utf8" }).trim();
+const sessions = (p) => rights(p).match(/LogonSessionId_\d+_\d+|S-1-5-5-\d+-\d+/g) || [];
+
+test("another agent's folder stays shut to a command while it rests, and the owner still uses it", { skip: on.skip || !win }, async () => {
+  const [a, b] = [agent(), agent({ "own.txt": "mine" })];
+  const own = path.join(b.folder, "own.txt");
+  await run(b, "echo hi");
+  const before = whole(b.folder);
+  const w = wall.build(a, a.folder, "ping -n 60 127.0.0.1 >nul");
+  const child = spawn(w.file, w.args, { cwd: a.folder, env: { ...process.env, ...w.env }, stdio: "ignore" });
+  await new Promise((r) => setTimeout(r, 3000));
+  assert.match(rights(b.folder), /Mandatory Label.*(NR|No read)/s);
+  assert.match(await run(a, `type "${own}"`), /mun's wall stopped/);
+  assert.match(await run(b, "type own.txt"), /mine/);
+  assert.equal(fs.readFileSync(own, "utf8"), "mine");
+  try { child.kill(); } catch {}
+  await new Promise((r) => setTimeout(r, 1000));
+  assert.match(await run(a, "echo hi"), /exit code 0/);
+  assert.equal(whole(b.folder), before);
+  // yours while it rests
+  fs.writeFileSync(path.join(b.folder, "new.txt"), "new");
+  fs.appendFileSync(own, " still");
+  assert.match(await run(b, "echo more>> new.txt & echo more>> own.txt & type new.txt own.txt"), /newmore[\s\S]*mine stillmore/);
+});
+
+test("your own programs still read, change and add things in the folders the wall closes", { skip: on.skip || !win }, async () => {
+  const at = path.join(os.homedir(), `mun-own-${process.pid}`);
+  fs.mkdirSync(path.join(at, "deep"), { recursive: true });
+  fs.writeFileSync(path.join(at, "deep", "a.txt"), S);
+  const a = agent();
+  assert.doesNotMatch(await run(a, `type "${path.join(at, "deep", "a.txt")}"`), /SECRET-TEXT/);
+  fs.appendFileSync(path.join(at, "deep", "a.txt"), "more");
+  fs.renameSync(path.join(at, "deep"), path.join(at, "deeper"));
+  assert.match(execFileSync("cmd.exe", ["/c", "type", path.join(at, "deeper", "a.txt")], { encoding: "utf8" }), /SECRET-TEXTmore/);
+  const later = path.join(os.homedir(), `mun-later-${process.pid}`);
+  fs.mkdirSync(later);
+  fs.writeFileSync(path.join(later, "a.txt"), S);
+  assert.doesNotMatch(await run(a, `type "${path.join(later, "a.txt")}"`), /SECRET-TEXT/);
+  for (const d of [at, later]) fs.rmSync(d, { recursive: true });
+});
+
+test("a program that has to look up full paths asks once for the whole repo, and Settings takes it back", { skip: on.skip || !win }, async () => {
+  const code = "import pathlib; print('at', pathlib.Path('.').resolve(strict=True))";
+  const a = agent({ "x.py": code });
+  assert.match(await run(a, "python x.py", { names: "allow" }), /at [A-Z]:/);
+  assert.deepEqual(asked.map((r) => [r.kind, r.target]), [["names", "python"]]);
+  assert.doesNotMatch(await run(a, "python x.py"), /^at /m);
+  wall.allowNames(a, "python");
+  assert.match(await run(a, "python x.py"), /at [A-Z]:/);
+  assert.deepEqual(asked, []);
+  assert.doesNotMatch(await run(a, `${show} "${path.join(store.home, "keys-test.json")}"`), /SECRET-TEXT/);
+  wall.dropNames(a.folder);
+  assert.doesNotMatch(await run(a, "python x.py"), /^at /m);
+});
+
+test("programs in node that look up a full path don't ask", { skip: on.skip || !win }, async () => {
+  const a = agent(node(`const fs=require("fs");console.log(fs.realpathSync.native("."));fs.promises.realpath(".").then(console.log);fs.realpath.native(".",(e,p)=>console.log(p))`));
+  assert.equal((await run(a, "node x.cjs")).split(a.folder).length, 4);
+  assert.deepEqual(asked, []);
+});
 
 // asks
 test("files an earlier start left behind are cleared", { skip: !win || on.skip }, async () => {
@@ -286,27 +382,25 @@ test("a file one agent may read stays closed to the others", on, async () => {
   assert.match(await run(one, text), /SECRET-TEXT/);
   assert.doesNotMatch(await run(two, text), /SECRET-TEXT/);
   assert.match(await run(one, text), /SECRET-TEXT/);
-  const made = path.join(vault, "once.txt");
+  const made = path.join(top, "once.txt");
   assert.match(await run(one, `echo one> "${made}"`, { path: "allow" }), /exit code 0/);
   await run(two, `echo two> "${made}"`);
   assert.match(fs.readFileSync(made, "utf8"), /one/);
 });
 
-test("a yes to a file in your home folder leaves the rest of it readable as before", { skip: on.skip || !win }, async () => {
-  const [mine, near] = [".npmrc", `mun-near-${process.pid}.txt`].map((f) => path.join(os.homedir(), f));
-  const had = fs.existsSync(mine);
-  if (!had) fs.writeFileSync(mine, "x=1\n");
-  fs.writeFileSync(near, "near\n");
+test("a yes to a file in your home folder opens only that one", on, async () => {
+  const [mine, near] = [".mun-one", ".mun-near"].map((f) => path.join(os.homedir(), `${f}-${process.pid}.txt`));
+  for (const f of [mine, near]) fs.writeFileSync(f, S);
   const a = agent();
-  assert.match(await run(a, `type "${mine}"`, { path: "allow" }), /exit code 0/);
-  assert.match(await run(a, `type "${near}"`), /near/);
-  assert.match(await run(a, `type "${mine}"`), /wall stopped/);
-  fs.rmSync(near);
-  if (!had) fs.rmSync(mine);
+  assert.match(await run(a, `${show} "${mine}"`, { path: "allow" }), /SECRET-TEXT/);
+  assert.doesNotMatch(await run(a, `${show} "${near}"`), /SECRET-TEXT/);
+  assert.match(await run(a, `${show} "${mine}"`), /wall stopped/);
+  assert.equal(fs.readFileSync(near, "utf8"), S);
+  for (const f of [mine, near]) fs.rmSync(f);
 });
 
 test("one script deep in a closed folder runs without opening what's around it", on, async () => {
-  const deep = path.join(vault, "deep");
+  const deep = path.join(top, "deep");
   const script = path.join(deep, "one", "two", "x.cjs");
   const around = ["near.txt", "one/near.txt", "one/two/near.txt", "side/two/near.txt"].map((f) => path.join(deep, f));
   for (const f of [script, ...around]) fs.mkdirSync(path.dirname(f), { recursive: true });
@@ -324,7 +418,7 @@ test("one script deep in a closed folder runs without opening what's around it",
 
 test("a file name with accents and apostrophes asks too, also with no language set", { skip: on.skip || win }, async () => {
   for (const name of ["Bén's taxes.txt", "Bén taxes.txt", "it's taxes.txt", "tệp của Bén's mẹ.txt"]) {
-    const file = path.join(vault, name);
+    const file = path.join(top, name);
     fs.writeFileSync(file, S);
     const made = path.join(os.homedir(), `mun walls ${process.pid} ${name}`);
     for (const lang of ["LC_ALL=C", "LC_ALL=C.UTF-8"]) {
@@ -343,8 +437,8 @@ test("a file name with accents and apostrophes asks too, also with no language s
 
 test("a yes to a new folder or an empty file leaves it there", on, async () => {
   const a = agent();
-  const dir = path.join(vault, "new folder");
-  const empty = path.join(vault, "empty.txt");
+  const dir = path.join(top, "new folder");
+  const empty = path.join(top, "empty.txt");
   assert.match(await run(a, `mkdir "${dir}"${win ? "" : ` && echo hi > here.txt`}`, { path: "allow" }), win ? /exists|exit code 0/ : /exit code 0/);
   assert.ok(fs.statSync(dir).isDirectory());
   if (!win) assert.ok(fs.existsSync(path.join(a.folder, "here.txt")));
@@ -378,7 +472,7 @@ test("what was stopped is named too when Windows holds on to a folder for a mome
 
 test("a path you always allow is open to commands too, and taking it back closes it", on, async () => {
   const a = agent();
-  const dir = path.join(vault, "shared");
+  const dir = path.join(top, "shared");
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, "in.txt"), "shared text");
   store.addRule(a.id, { kind: "path", target: dir });
@@ -394,7 +488,7 @@ test("a path you always allow is open to commands too, and taking it back closes
 
 test("a file you allowed that became a link in a folder the agent may change opens nothing", { skip: on.skip || win }, async () => {
   const a = agent();
-  const dir = path.join(vault, `out${++n}`);
+  const dir = path.join(top, `out${++n}`);
   fs.mkdirSync(dir);
   fs.writeFileSync(path.join(dir, "in.txt"), "fine");
   store.addRule(a.id, { kind: "path", target: path.join(dir, "in.txt"), act: "read" });
@@ -536,7 +630,7 @@ test("an agent with two repos works in both, with their git, and in nothing next
   assert.equal(asked.length, 0);
 
   for (const repo of ["shop", "server"]) {
-    if (!win) assert.doesNotMatch(await inside(`${show} ${at("server-old", "a.txt")}`, repo), /old a/, repo);
+    assert.doesNotMatch(await inside(`${show} ${at("server-old", "a.txt")}`, repo), /old a/, repo);
     await inside(`echo x> ${at("server-old", "x.txt")}`, repo);
     await inside(`echo x> ${at("x.txt")}`, repo);
     await inside(`echo x>> ${at("shop", ".git", "config")}`, repo);
@@ -640,7 +734,6 @@ test("no internet means no internet, and one command can get it", { skip: on.ski
   await wall.change({ wallNet: false });
   try {
     assert.doesNotMatch(await run(a, "node x.cjs"), /CONNECTED/);
-    assert.deepEqual(asked.map((r) => r.act), [wall.NET]);
     const local = agent(node(`require("http").createServer((q,r)=>r.end("own server")).listen(0,"127.0.0.1",function(){fetch("http://127.0.0.1:"+this.address().port).then(r=>r.text()).then(t=>{console.log(t);process.exit()})})`));
     assert.match(await run(local, "node x.cjs"), /own server/);
   } finally {
@@ -668,7 +761,7 @@ test("an Always given behind the wall asks again when the wall is off", on, asyn
   const broker = await import("../src/broker.js");
   const a = agent();
   const first = broker.ask(a, { kind: "command", target: "echo hi" });
-  assert.deepEqual(broker.list()[0].walled, { net: win ? "any" : "ask", ...(win && { home: true }) });
+  assert.deepEqual(broker.list()[0].walled, { net: "ask" });
   broker.answer(broker.list()[0].id, "always");
   await first;
   assert.ok(broker.allowed(a, "command", "echo hi"));
@@ -689,7 +782,7 @@ test("an Always given behind the wall asks again when the wall is off", on, asyn
 test("a setup command gets the login of its own package manager and no other", on, async () => {
   const a = agent();
   const { run: go } = await import("../src/tools.js");
-  const [npm, net] = [".npmrc", ".netrc"].map((f) => path.join(vault, f));
+  const [npm, net] = [".npmrc", ".netrc"].map((f) => path.join(top, f));
   for (const f of [npm, net]) fs.writeFileSync(f, "SECRET-TEXT");
   Object.assign(process.env, { NPM_CONFIG_USERCONFIG: npm, NETRC: net });
   fs.writeFileSync(path.join(a.folder, "x.cjs"), `const fs=require("fs");for(const f of ${JSON.stringify([npm, net, hidden])})try{fs.readFileSync(f);console.log("got",require("path").basename(f))}catch{}`);
@@ -732,10 +825,10 @@ test("your keys and what an agent built still work outside the wall", { skip: on
   const out = path.join(top, "built.txt");
   execFileSync(path.join(a.folder, "own.exe"), ["-e", `fs.writeFileSync(${JSON.stringify(out)},"ok")`], { stdio: "pipe" });
   assert.ok(fs.existsSync(out));
-  fs.copyFileSync(path.join(process.env.SystemRoot, "System32", "version.dll"), path.join(top, "part.dll"));
-  assert.match(await run(a, `copy "${path.join(top, "part.dll")}" part.dll`), /exit code 0/);
+  const dll = path.join(process.env.SystemRoot, "System32", "version.dll");
+  assert.match(await run(a, `copy "${dll}" part.dll`), /exit code 0/);
   assert.match(execFileSync("icacls", [path.join(a.folder, "part.dll")], { encoding: "utf8" }), /Medium Mandatory Level/);
-  assert.match(await run(a, `copy /y "${path.join(top, "part.dll")}" part.dll && del part.dll`), /exit code 0/);
+  assert.match(await run(a, `copy /y "${dll}" part.dll && del part.dll`), /exit code 0/);
   assert.match(await run(a, `copy /y "${process.execPath}" own.exe && del own.exe`), /exit code 0/);
   for (const f of [key, `${key}.pub`]) fs.rmSync(f);
 });
