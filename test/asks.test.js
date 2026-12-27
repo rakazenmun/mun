@@ -112,7 +112,7 @@ test("a plan and a tool call written as text show their asks", async () => {
   for (const s of ["has a plan for you to check", "Not yet", "Go ahead", "Change: write b.txt", "Write <code>b.txt</code>"]) assert.ok(html.includes(s), s);
   assert.ok(!html.includes("Papers"));
 
-  await go([{ text: '{"name": "send_message", "arguments": {"to": "user", "text": "private hello"}}' }], [{ choice: "once" }], []);
+  await go([{ text: 'I would send {"name": "send_message", "arguments": {"to": "user", "text": "private hello"}}' }], [{ choice: "once" }], []);
   run = (await runs()).at(-1);
   const at = run.events.findIndex((e) => e.type === "ask");
   assert.equal(run.events[at].answer, "allowed once");

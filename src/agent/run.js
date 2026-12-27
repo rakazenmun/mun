@@ -7,7 +7,7 @@ import { send, clean } from "../bus.js";
 import { hasLong, pack, runTool, tools, trees, written } from "../tools.js";
 import * as rules from "../rules.js";
 import { provider } from "../providers/index.js";
-import { picks } from "../providers/ollama.js";
+import { picks, textCalls } from "../providers/ollama.js";
 import * as plugins from "../plugins.js";
 import { pulling } from "../pull.js";
 import { explain, disk } from "../errors.js";
@@ -49,6 +49,14 @@ const closing = (r, calls) => {
   const at = calls.findLastIndex((c) => c.name === "send_message");
   return calls.every((c, i) => ["send_message", "offer_rule", "remember", "forget"].includes(c.name) || gives(r, c) || (c.name === "update_task" && c.input?.status === "done") || (i < at && ["write_file", "edit_file", "delete_file"].includes(c.name)));
 };
+
+const known = new WeakMap();
+const plain = (m) => [m.content, ...(Array.isArray(m.content) ? m.content.map((b) => b.text) : [])].filter((t) => typeof t === "string").join("\n");
+const copied = (history, names) => history.some((m) => {
+  if (m.role === "assistant") return false;
+  if (!known.has(m)) known.set(m, !!textCalls(plain(m), names));
+  return known.get(m);
+});
 
 const MAX_STEPS = 40;
 const LIVE = 6000;
@@ -475,7 +483,7 @@ async function wake(r) {
             continue;
           }
           ctx.rule = "";
-          if (call.text) {
+          if (call.text && (call.quoted || copied(r.history, offered))) {
             ctx.tool = null;
             if ((await ctx.ask({ kind: "text", target: call.name, detail: JSON.stringify(call.input) })) !== "allow") {
               const no = `The user denied ${call.name}.`;

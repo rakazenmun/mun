@@ -166,9 +166,6 @@ test("a service with no tool support, usage, thinking or model list still does t
     [{ text: "All done." }],
   ];
   await api("POST", "/api/chat", { to: "Plainy", text: "write a file" });
-  await until(async () => (await live(a.id)).agent.status === "waiting");
-  const [ask] = (await api("GET", "/api/state")).requests;
-  await api("POST", `/api/requests/${ask.id}`, { choice: "once" });
   const d = await finished(a.id);
   assert.deepEqual(errors(d), []);
   assert.equal(fs.readFileSync(path.join(d.agent.folder, "a.txt"), "utf8"), "hi");

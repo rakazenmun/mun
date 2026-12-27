@@ -156,9 +156,10 @@ export function textCalls(text, names) {
   for (const b of blocks(rest).reverse()) {
     // some write the tool name first, like write_file: {"path": ...}
     const before = rest.slice(0, b.at).match(/([A-Za-z_]\w*)\s*[:(]?\s*$/);
+    const quoted = (at) => /[^\s`]/.test(rest.slice(rest.lastIndexOf("\n", at - 1) + 1, at).replace(/<tool_call>|\[TOOL_REQUEST\]|```\w*/g, "")) && { quoted: true };
     if (before && names.has(before[1]) && b.value && typeof b.value === "object" && !Array.isArray(b.value) && !names.has(b.value.name)) {
       const end = rest.slice(b.end).match(/^\s*\)/)?.[0].length || 0;
-      found.unshift({ id: "call_" + crypto.randomBytes(4).toString("hex"), name: before[1], input: b.value });
+      found.unshift({ id: "call_" + crypto.randomBytes(4).toString("hex"), name: before[1], input: b.value, ...quoted(b.at - before[0].length) });
       rest = rest.slice(0, b.at - before[0].length) + rest.slice(b.end + end);
       continue;
     }
@@ -173,7 +174,7 @@ export function textCalls(text, names) {
           input = {};
         }
       }
-      return { id: "call_" + crypto.randomBytes(4).toString("hex"), name: v.name, input };
+      return { id: "call_" + crypto.randomBytes(4).toString("hex"), name: v.name, input, ...quoted(b.at) };
     });
     found.unshift(...got);
     rest = rest.slice(0, b.at) + rest.slice(b.end);

@@ -72,7 +72,7 @@ test("a deny with no reason still says who denied it", async () => {
 });
 
 test("a tool call written as text gets the reason too", async () => {
-  const step = await deny({ text: '{"name": "send_message", "arguments": {"to": "user", "text": "hi"}}' }, { why: "don't send that" });
+  const step = await deny({ text: 'I would send {"name": "send_message", "arguments": {"to": "user", "text": "hi"}}' }, { why: "don't send that" });
   assert.equal(step.output, "The user denied send_message.\nTheir reason: don't send that");
   assert.match(heard(), /not you\.\nTheir reason: don't send that$/);
 });
