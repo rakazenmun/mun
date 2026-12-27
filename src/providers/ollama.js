@@ -9,6 +9,7 @@ const ctxs = new Map();
 const tight = new Map();
 const sizes = new Map();
 const gates = new Map();
+const counts = new WeakMap();
 const pinned = new Map();
 const gb = (n) => (n / 1e9).toFixed(1) + " GB";
 
@@ -346,7 +347,9 @@ export function ollama(secret, baseURL) {
   async function step(args) {
     const can = await info(args.model);
     const chars = args.system.length + JSON.stringify(args.history, (k, v) => (k === "images" ? v.map(() => PIC) : v)).length + JSON.stringify(args.tools).length;
-    let want = size(args.model, chars, can.most);
+    const was = counts.get(args.history);
+    const tokens = was && chars >= was.chars ? was.tokens + (chars - was.chars) / 3 : chars / 3;
+    let want = size(args.model, tokens * 3, can.most);
     let last = 0;
     for (;;) {
       const { leave, ctx } = await enter(args.model, want, args.signal, args.on);
@@ -355,6 +358,7 @@ export function ollama(secret, baseURL) {
       try {
         if (last && ctx <= last) args = { ...args, think: "off" };
         res = await run({ ...args, ctx });
+        if (res.usage.input) counts.set(args.history, { chars, tokens: Math.max(res.usage.input, chars / 6) });
       } catch (err) {
         if (err.code || args.signal?.aborted || !dropped(err)) throw err;
         if (!(await up())) throw err;

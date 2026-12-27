@@ -163,3 +163,18 @@ test("thinking, words and a tool call each show on their own", async () => {
   assert.deepEqual([r.calls[0].name, r.calls[0].input, r.stop, r.usage], ["read_file", {}, "tool_use", { input: 9, output: 3 }]);
   assert.deepEqual(r.history.at(-1), { role: "assistant", content: "Looking", thinking: "hm", tool_calls: [{ function: { name: "read_file", arguments: {} } }] });
 });
+
+test("a second step doesn't load the model again when the real count fits", async () => {
+  const f = await fake({ q: { size: 5e9, most: 40960 } });
+  const history = user("hi");
+  const say = (n) => [{ message: { content: "ok" } }, { done: true, done_reason: "stop", prompt_eval_count: n, eval_count: 2 }];
+  f.replies.push(say(2200), say(2300), say(9000), say(9100));
+  const step = () => f.step("q", { history, system: "s".repeat(11000) });
+  await step();
+  history.push({ role: "user", content: "x".repeat(3000) });
+  await step();
+  assert.deepEqual(f.chats.map((c) => c.options.num_ctx), [8192, 8192]);
+  history.push({ role: "user", content: "x".repeat(20000) });
+  await step();
+  assert.equal(f.chats.at(-1).options.num_ctx, 16384);
+});
