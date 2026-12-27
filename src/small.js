@@ -211,6 +211,7 @@ const from = (text) => /^(?:file:\/\/(?:\/(?=[a-z]:))?)?(.+\.[cm]?js):\d+/im.exe
 export function tip(call, out, read) {
   const text = String(out.output);
   const cmd = call.input?.command || "";
+  if (call.name === "computer" && text.split("\n").slice(-3).some((l) => /\bpython: command not found/.test(l))) return "\n\n[mun] Python is called python3 here.";
   if (call.name !== "run_command" || !/exit code (?!0\b)\d+/.test(text.slice(0, 200))) return "";
   const say = (s) => `\n\n[mun] ${s}`;
   if (/SyntaxError/.test(text) && /python3?(?:\.exe)?\s+-c/.test(cmd) && /;\s*(?:for|with|if|def|while|try|class)\b/.test(cmd)) return say("python -c can't have for, with, if or def after a ; so this can't work on one line. Save the script to a file with write_file and run that file.");

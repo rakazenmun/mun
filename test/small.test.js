@@ -452,3 +452,9 @@ test("a small model that writes the same file over and over is told it's saved",
   assert.doesNotMatch(JSON.stringify(sent[1].messages), /once more/);
   assert.match(last(), /It is saved, so don't write it once more/);
 });
+
+test("a python that isn't there on the screen gets the same tip as in a command", () => {
+  const on = (output) => tip({ name: "computer", input: { action: "type" } }, { output });
+  assert.match(on("The terminal shows:\nroot@box:~# python --version\nbash: python: command not found\nroot@box:~#"), /called python3 here/);
+  assert.equal(on("bash: python: command not found\nroot@box:~# python3 --version\nPython 3.13\nroot@box:~#"), "");
+});
