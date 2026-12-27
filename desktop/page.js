@@ -4,10 +4,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { log } from "../src/log.js";
+import { closeWindows, windowFor as here } from "./view.js";
 
 const REST = 60000;
-const LATE = Number(process.env.MUN_PAGES_MS) || 30000;
+const LATE = Number(process.env.MUN_PAGES_MS) || 8000;
 let host = null;
+let slow = false;
 let n = 0;
 
 function start() {
@@ -44,6 +46,7 @@ const ask = (h, m) => new Promise((done, fail) => {
 });
 
 export function closePages() {
+  closeWindows();
   if (!host) return;
   const { child, dir } = host;
   host = null;
@@ -54,6 +57,7 @@ export function closePages() {
 }
 
 export async function windowFor(to) {
+  if (slow) return here(to);
   const h = (host ||= start());
   const id = ++n;
   const list = [];
@@ -65,14 +69,21 @@ export async function windowFor(to) {
     tell({ act: "close" });
     if (!h.ears.size) h.rest = setTimeout(() => h.child.kill(), REST);
   };
-  const late = setTimeout(() => h.child.kill("SIGKILL"), LATE);
+  let timer;
+  const late = new Promise((done) => (timer = setTimeout(done, LATE, true)));
   try {
-    await ask(h, { act: "open", id, to });
+    slow = !!(await Promise.race([ask(h, { act: "open", id, to }), late]));
   } catch (err) {
     close();
     throw err;
   } finally {
-    clearTimeout(late);
+    clearTimeout(timer);
+  }
+  if (slow) {
+    close();
+    if (!h.ears.size) h.child.kill("SIGKILL");
+    log("error", "The browser that runs pages was too slow to start, so mun runs them itself");
+    return here(to);
   }
   return {
     send: (method, params) => ask(h, { act: "send", id, method, params }),

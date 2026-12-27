@@ -63,8 +63,8 @@ async function send(name, ...turns) {
 
 const html = (body) => `<!doctype html><html><head><meta charset="utf-8"><title>Shop</title></head><body>${body}</body></html>`;
 
-async function begin() {
-  const env = { ...process.env };
+async function begin(more) {
+  const env = { ...process.env, ...more };
   delete env.NODE_TEST_CONTEXT;
   app = await launch({
     env: { ...env, MUN_HOME: fs.mkdtempSync(path.join(top, ".mun-")), MUN_CHROME_BIN: "", MUN_PAGE_MS: "6000", MUN_ANTHROPIC_URL: mock.url, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" },
@@ -200,5 +200,14 @@ test("Quit ends the app while a page is open", async () => {
   await make("Eve", { "index.html": html("<button>Mine</button><script>onbeforeunload = (e) => e.preventDefault(); setInterval(() => 0, 10);</script>") });
   await send("Eve", view({ page: "index.html", do: ["click Mine"] }));
   await wait("Eve", 1);
+  await quits(({ app }) => app.quit());
+});
+
+test("a page still opens when a computer is too busy to start its own process", async () => {
+  await begin({ MUN_PAGES_MS: "1" });
+  await make("Fay", { "index.html": html("<button>Mine</button>") });
+  await send("Fay", view({ page: "index.html" }));
+  assert.match((await wait("Fay", 1))[0], /\[1\] button Mine/);
+  assert.equal(await app.evaluate(() => process._getActiveHandles().filter((h) => h.spawnfile === process.execPath && h.exitCode === null && !h.killed).length), 0);
   await quits(({ app }) => app.quit());
 });

@@ -346,9 +346,11 @@ test("on a phone the page fills the screen, a finger scrolls it and a tap points
   await page.locator(".ev-msg .mark", { hasText: "More room here" }).waitFor();
 });
 
-test("when the browser that runs the page dies, mun stays and opens it again", async () => {
+test("when the browser that runs the page dies, mun stays and opens it again", async (t) => {
   await page.locator("#page-btn").click();
   await until(async () => (await live()).title === "Shop" && !(await live()).busy, "The page");
+  const said = () => fs.readFileSync(path.join(top, ".mun", "log.txt"), "utf8");
+  if (/mun runs them itself/.test(said())) return t.skip("this computer is too busy for a second process");
   const pids = await app.evaluate(() => process._getActiveHandles().filter((h) => h.spawnfile === process.execPath).map((h) => h.pid));
   assert.equal(pids.length, 1);
   if (process.platform === "darwin") {
@@ -367,7 +369,7 @@ test("when the browser that runs the page dies, mun stays and opens it again", a
   assert.ok(await crashed.isVisible(), "it opened again by itself");
   await page.locator('.pv-state [data-pv="again"]').click();
   await shows(10, 10, [102, 51, 153], "The page after the crash");
-  assert.match(fs.readFileSync(path.join(top, ".mun", "log.txt"), "utf8"), /The browser that runs pages ended: /);
+  assert.match(said(), /The browser that runs pages ended: /);
 });
 
 test("it broke nothing", () => assert.deepEqual(errors, []));

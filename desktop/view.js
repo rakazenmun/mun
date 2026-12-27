@@ -1,14 +1,11 @@
-import { app, BrowserWindow, session } from "electron";
+import { BrowserWindow, session } from "electron";
 
-const lines = new Map();
+const open = new Set();
 const fixes = "window.prompt = (text = '', value = '') => (alert(text), String(value)); window.close = () => {}";
 
-app.dock?.hide();
-app.on("window-all-closed", () => {});
-app.on("before-quit", () => app.exit());
-process.on("disconnect", () => app.exit());
+export const closeWindows = () => [...open].forEach((w) => w.destroy());
 
-async function windowFor({ port, id, scale }) {
+export async function windowFor({ port, id, scale }) {
   const ses = session.fromPartition(`page-${id}`);
   await ses.clearStorageData();
   await ses.clearCache();
@@ -26,6 +23,7 @@ async function windowFor({ port, id, scale }) {
     height: 800,
     webPreferences: { offscreen: scale ? { deviceScaleFactor: scale } : true, session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false, additionalArguments: ["--blink-settings=dnsPrefetchingEnabled=false"] },
   });
+  open.add(win);
   const wc = win.webContents;
   const ears = [];
   const tell = (method, params) => ears.forEach((fn) => fn(method, params));
@@ -46,6 +44,7 @@ async function windowFor({ port, id, scale }) {
   };
   ses.on("will-download", download);
   win.on("closed", () => {
+    open.delete(win);
     ses.off("will-download", download);
     tell("mun.gone", {});
   });
@@ -68,27 +67,3 @@ async function windowFor({ port, id, scale }) {
 }
 
 const still = () => new Promise((done) => setTimeout(done, 80));
-const say = (m) => process.connected && process.send(m);
-
-const acts = {
-  async open({ id, to }) {
-    const line = await windowFor(to);
-    line.on((method, params) => say({ id, method, params }));
-    lines.set(id, line);
-  },
-  send: ({ id, method, params }) => lines.get(id).send(method, params),
-  size: ({ id, w, h }) => lines.get(id)?.size(w, h),
-  close({ id }) {
-    lines.get(id)?.close();
-    lines.delete(id);
-  },
-};
-
-process.on("message", async ({ n, act, ...m }) => {
-  try {
-    await app.whenReady();
-    say({ n, out: await acts[act](m) });
-  } catch (err) {
-    say({ n, err: err.message });
-  }
-});
