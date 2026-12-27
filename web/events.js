@@ -3,7 +3,7 @@ import * as lines from "./lines.js";
 import { testNote, goalNote, goalEvent } from "./goal.js";
 import { agentById, app, short } from "./state.js";
 import { absent, more, why } from "./why.js";
-import { md, nick, esc, tint, bubble, filesOf, left } from "./text.js";
+import { aria, md, nick, esc, tint, bubble, filesOf, left } from "./text.js";
 import { setting, boxBar } from "./box.js";
 import { when } from "./left.js";
 import { offerHtml } from "./pages/rules.js";
@@ -60,7 +60,7 @@ export function eventHtml(e, me = agentById(app.live?.id)?.name || "") {
     const mine = e.dir !== "out" && e.from === "user";
     const by = e.dir === "out" ? me : e.from;
     const to = e.dir === "out" ? e.to : e.to === "everyone" ? "everyone" : me;
-    return `<div class="ev-msg ${mine ? "mine" : e.dir === "out" ? "self" : ""}" data-n="${e.n}"><div class="who" role="heading" aria-level="2">${mine && e.debate ? "Debate" : mine ? `You${to === "everyone" ? " to everyone" : ""}${e.msg && !e.marks ? ` <button class="link edit" data-act="edit-msg" data-n="${e.n}" data-text="${esc(e.text)}">Edit</button>` : ""}${e.msg ? goBack(e) : ""}` : `<b class="${tint(by)}">${esc(nick(by))}</b> to ${esc(nick(to))}${e.msg || e.dir === "out" ? goBack(e) : ""}`}</div>${e.marks ? lines.marksHtml(e.marks) : e.text ? bubble(e.text, `${e.agentId}:${e.n}`) : ""}${filesOf(e.files)}${e.test ? goalNote(e.test) : ""}</div>`;
+    return `<div class="ev-msg ${mine ? "mine" : e.dir === "out" ? "self" : ""}" data-n="${e.n}"><div class="who" role="heading" aria-level="2" ${aria(mine ? (e.debate ? "Debate" : "You") : `${nick(by)} to ${nick(to)}`)}>${mine && e.debate ? "Debate" : mine ? `You${to === "everyone" ? " to everyone" : ""}${e.msg && !e.marks ? ` <button class="link edit" data-act="edit-msg" data-n="${e.n}" data-text="${esc(e.text)}">Edit</button>` : ""}${e.msg ? goBack(e) : ""}` : `<b class="${tint(by)}">${esc(nick(by))}</b> to ${esc(nick(to))}${e.msg || e.dir === "out" ? goBack(e) : ""}`}</div>${e.marks ? lines.marksHtml(e.marks) : e.text ? bubble(e.text, `${e.agentId}:${e.n}`) : ""}${filesOf(e.files)}${e.test ? goalNote(e.test) : ""}</div>`;
   }
   if (e.type === "goal") return goalEvent(e);
   if (e.type === "error") {

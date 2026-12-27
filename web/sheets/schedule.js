@@ -18,7 +18,6 @@ function when(s) {
 }
 
 export function schedulesHtml(list) {
-  if (!list.length) return `<div class="muted">Nothing scheduled. Add a message the agent gets on a timer, like a daily check.</div>`;
   return list.map((s) => `<div class="rule"><div><div class="kind">${esc(when(s))}</div><div class="what">${esc(s.text)}</div></div><button class="link" data-act="drop-schedule" data-id="${s.id}" ${aria(`Remove ${s.text}`)}>Remove</button></div>`).join("");
 }
 
@@ -37,7 +36,6 @@ export function scheduleSheet() {
 
 // triggers
 export function triggersHtml(list) {
-  if (!list.length) return `<div class="muted">Nothing set. A push or a new issue on GitHub, GitLab or Gitea, or a webhook from any app, can start this agent.</div>`;
   return list.map((t) => {
     if (t.source === "web") {
       const url = `${app.hooks}/hook/${t.id}`;

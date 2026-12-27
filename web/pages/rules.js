@@ -62,7 +62,6 @@ export async function loadRules() {
 }
 
 export function rulesHtml(rules, id = app.live?.id) {
-  if (!rules.length) return `<div class="muted">Nothing yet. "Allow always" answers show up here.</div>`;
   const kinds = { path: "Path", web: "Site", command: "Command", open: "Open links", helper: "Helpers", text: "Tool in text" };
   return rules.map((r, i) => `<div class="rule"><div class="what"><div class="kind">${kinds[r.kind] || "Tool"}${r.act ? ` · ${r.act}` : ""}${r.repo ? ` · in ${r.repo}` : ""}</div><button class="mono val" data-act="expand" aria-expanded="false" title="${esc(short(r.target))}">${esc(short(r.target))}</button></div><button class="link" data-act="drop-rule" data-id="${id}" data-i="${i}" ${aria(`Remove ${short(r.target)}`)}>Remove</button></div>`).join("");
 }
@@ -207,7 +206,7 @@ export function showSkills({ off, list }) {
   if (!box) return;
   box.hidden = !off.length && !list.length;
   const [top, more] = [list.slice(0, 6), list.slice(6)];
-  box.innerHTML = `<h3 aria-level="2">Skills<a class="link" href="#/rules" aria-label="See All skills">See All</a></h3>${off.map((g) => `<div class="rule"><div class="what">${g.own ? "Yours" : "This project's"} are off</div>${skillSwitch({ ...g, off: true })}</div>`).join("")}${top.map((f) => skillRow(f)).join("")}${more.length ? `<details><summary>${more.length} more</summary>${more.map((f) => skillRow(f)).join("")}</details>` : ""}`;
+  box.innerHTML = `<h3 aria-level="2" aria-label="Skills">Skills<a class="link" href="#/rules" aria-label="See All skills">See All</a></h3>${off.map((g) => `<div class="rule"><div class="what">${g.own ? "Yours" : "This project's"} are off</div>${skillSwitch({ ...g, off: true })}</div>`).join("")}${top.map((f) => skillRow(f)).join("")}${more.length ? `<details><summary>${more.length} more</summary>${more.map((f) => skillRow(f)).join("")}</details>` : ""}`;
 }
 
 export const loadSkills = (id) => api("GET", `/api/agents/${id}/skills`).then((s) => app.live?.id === id && showSkills(s));
