@@ -410,3 +410,8 @@ test("a readme written over with only the new part says what was lost", async ()
   assert.match(sent[2].messages.at(-1).content, /gone now:\n# backup\nCopies a folder to another place\.\n## Install/);
   assert.doesNotMatch(sent[3].messages.at(-1).content, /gone now/);
 });
+
+test("showing what a file says isn't taken for code that belongs in one", async () => {
+  const r = await job("what's in shop.txt?", { "shop.txt": "milk\nrice\n" }, [use("read_file", { path: "shop.txt" }), say("It says:\n```\n* milk\n* rice\n```")]);
+  assert.deepEqual([r.sent.length, r.said.length], [2, 1]);
+});

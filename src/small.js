@@ -253,7 +253,13 @@ function kept(help, files, read) {
   return at.length ? `${old} is still in ${at.slice(0, 8).join(", ")}. If the user wants it changed everywhere, do it in one call: edit_file with ${JSON.stringify({ path: "*", old, new: next })}` : "";
 }
 
-export function more(help, text, { wrong, there, read, sent, plan, files }) {
+function shows(text, files) {
+  const had = files.filter(Boolean).join("\n");
+  const lines = [...text.matchAll(/```[^\n]*\n([\s\S]*?)(?:```|$)/g)].flatMap((m) => m[1].split("\n")).map((l) => l.replace(/^\s*(?:[*-]|\d+[.:])\s+/, "").trim()).filter(Boolean);
+  return !!had && lines.length > 0 && lines.every((l) => had.includes(l));
+}
+
+export function more(help, text, { wrong, there, read, sent, plan, race, files }) {
   const t = help.turn;
   if (t.told.size >= MOST) return "";
   const orders = !/\?/.test(help.ask) && help.ask.match(names);
@@ -281,7 +287,7 @@ export function more(help, text, { wrong, there, read, sent, plan, files }) {
     const out = say("failed", `The last command failed: ${t.failed}\nThe job isn't done until it works. Writing a fix in your answer changes no file, so call edit_file or write_file and then run the command again.`);
     if (out) return out;
   }
-  if (!t.wrote.size && /```[^\n]*\n[^\n]+\n[^\n]/.test(text) && (t.looked || help.ask.match(names))) {
+  if (!t.wrote.size && /```[^\n]*\n[^\n]+\n[^\n]/.test(text) && !shows(text, (help.ask.match(names) || []).map(read)) && (t.looked || help.ask.match(names))) {
     const out = say("text", "The code in your answer isn't in any file. If the user asked for a file to be made or changed, do that now with write_file or edit_file. If they only asked a question, send your answer again.", orders);
     if (out) return out;
   }
