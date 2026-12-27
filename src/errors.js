@@ -70,6 +70,19 @@ export const disk = stuck;
 const spent = /spend_limit|openrouter_key_limit|usage_limit_exceeded|reached your (specified )?(workspace )?API usage limits|spending cap/i;
 const barred = /misalignment_policy|bio_policy|cyber_policy|content_policy|invalid_prompt|\brefusal\b/;
 
+function loads(text, model, ours) {
+  const [, want, has] = /requires more system memory \((.+?)\) than is available \((.+?)\)/i.exec(text) || [];
+  if (want) return [`${model} needs ${want.replace("GiB", "GB")} of memory and ${has.replace("GiB", "GB")} is free.`, "Close other programs and send the message again, or pick a smaller model."];
+  if (/more system memory|out of memory|unable to allocate|failed to allocate|insufficient memory/i.test(text)) return [`${model} needs more memory than this computer has free.`, "Close other programs and send the message again, or pick a smaller model."];
+  if (/newer version of ollama|unknown model architecture|unsupported model architecture/i.test(text)) return [`${model} needs a newer Ollama.`, ours ? "Update mun, or pick another model." : "Update Ollama, then send the message again."];
+  if (/unable to load model|error loading model|failed to load model/i.test(text)) return [`Ollama couldn't load ${model}.`, "Its download may be broken. Download it again, or pick another model."];
+  if (/server busy|maximum pending requests/i.test(text)) return ["Ollama is busy with other requests.", "Send the message again in a moment."];
+  if (/does not support (chat|generate)/i.test(text)) return [`${model} can't chat.`, "Pick another model."];
+  if (/timed out waiting for .*(runner|server)/i.test(text)) return [`Ollama took too long to load ${model}.`, "Close other programs and send the message again, or pick a smaller model."];
+  if (/(runner|server) .*(terminated|unexpectedly stopped)|while running the model/i.test(text)) return [`Ollama stopped while it ran ${model}.`, "It may have run out of memory. Close other programs and send the message again, or pick a smaller model."];
+  return null;
+}
+
 const clouds = ["anthropic", "openai", "gemini", "chatgpt", "openrouter"];
 const nowhere = /\b(ECONNRESET|EPIPE|ENETDOWN|ENETUNREACH|EHOSTDOWN|EHOSTUNREACH|EADDRNOTAVAIL|ETIMEDOUT|UND_ERR_CONNECT_TIMEOUT)\b/;
 const codes = (err) => [err?.code, err?.cause?.code, err?.cause?.cause?.code].join(" ");
@@ -104,6 +117,10 @@ export function explain(err, key, model) {
     return out(`${model} declined this message.${why ? ` ${why}` : ""}`.slice(0, 400), "It can say no again while this stays in the chat. Clear the chat from the agent's ··· menu, or pick another model.");
   }
   if (disk(err)) return out(disk(err));
+  if (key.provider === "ollama") {
+    const own = loads(text, model, key.local);
+    if (own) return out(...own);
+  }
   const away = () => ({ ...lost(`Couldn't reach ${who}.`, "Check your internet connection, then send the message again."), away: true });
   if (clouds.includes(key.provider) && nowhere.test(codes(err)) && !/\bterminated\b/i.test(said(err))) return away();
   if (/UND_ERR_BODY_TIMEOUT/.test(codes(err))) return lost(`${who} took too long to answer, so mun stopped waiting.`, "Send the message again, or pick a smaller model.");

@@ -8,6 +8,7 @@ import path from "node:path";
 const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-loc-")));
 Object.assign(process.env, { MUN_HOME: home, MUN_OLLAMA_HOST: "http://127.0.0.1:9" });
 const { ollama, setCap, textCalls, untag, flat, need, room } = await import("../src/providers/ollama.js");
+const { explain } = await import("../src/errors.js");
 
 const tools = [{ name: "read_file", description: "Read", params: { type: "object", properties: { path: {}, from: {} }, required: ["path"] } }];
 const names = new Set(["read_file", "write_file"]);
@@ -207,6 +208,16 @@ test("a reply that repeats itself without end is cut to one", async () => {
   assert.equal((await f.step("q")).loop, false);
 });
 
+test("a tool call an older Ollama can't read is asked for again, not an error", async () => {
+  const f = await fake({ q: { size: 1e9, most: 8192 } });
+  const error = `error parsing tool call: raw='{"path": "a' err=unexpected end of JSON input`;
+  f.replies.push([{ message: { content: "" } }, { error }], { status: 500, body: { error } });
+  for (const _ of [1, 2]) {
+    const r = await f.step("q");
+    assert.deepEqual([r.lost, r.calls], [true, []]);
+  }
+});
+
 test("a tool call that never ends is stopped, and a long one with real lines isn't", async () => {
   const f = await fake({ q: { size: 1e9, most: 8192 } });
   const call = (text) => [...Buffer.from(text)].reduce((all, x, i) => (i % 9 ? all.at(-1).push(x) : all.push([x]), all), []).map((bytes) => ({ message: { content: "" }, logprobs: [{ token: "", bytes }] }));
@@ -216,4 +227,19 @@ test("a tool call that never ends is stopped, and a long one with real lines isn
   const text = Array.from({ length: 400 }, (_, i) => `row ${i}`).join(", ");
   f.replies.push([...call(`<tool_call>\n{"name": "read_file", "arguments": {"path": "${text}"}}\n</tool_call>`), { message: { content: "", tool_calls: [{ function: { name: "read_file", arguments: { path: text } } }] } }, { done: true, done_reason: "stop" }]);
   assert.equal((await f.step("q")).calls[0].input.path, text);
+});
+
+test("Ollama's own errors say what to do", () => {
+  const say = (status, error, local) => {
+    const e = explain(Object.assign(new Error(`${status} ${JSON.stringify({ error })}`), { status }), { provider: "ollama", local }, "q:8b");
+    return `${e.line} ${e.fix}`;
+  };
+  assert.equal(say(500, "model requires more system memory (5.6 GiB) than is available (3.2 GiB)"), "q:8b needs 5.6 GB of memory and 3.2 GB is free. Close other programs and send the message again, or pick a smaller model.");
+  assert.match(say(500, "llama runner process has terminated: exit status 2"), /^Ollama stopped while it ran q:8b\./);
+  assert.match(say(500, "error loading model: unknown model architecture: 'x'"), /needs a newer Ollama\. Update Ollama/);
+  assert.match(say(412, "The model you are pulling requires a newer version of Ollama.", true), /Update mun/);
+  assert.match(say(500, "unable to load model: /blobs/sha256-1"), /couldn't load q:8b/);
+  assert.match(say(503, "server busy, please try again. maximum pending requests exceeded"), /busy with other requests/);
+  assert.match(say(400, '"embed" does not support chat'), /can't chat/);
+  assert.match(say(500, "something else"), /had a server error/);
 });
