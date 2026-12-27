@@ -17,7 +17,7 @@ export const greeted = (help, name) => greeting.test(help.ask.replaceAll("@", ""
 
 export const kit = () => ({ seen: new Set(), ran: "", ask: "", turn: blank() });
 
-const blank = () => ({ wrote: new Map(), missed: new Map(), steps: new Map(), failed: "", left: null, tripped: false, looked: false, counted: false, told: new Set(), idles: 0, touched: "", away: "", noted: false });
+const blank = () => ({ wrote: new Map(), missed: new Map(), steps: new Map(), failed: "", left: null, tripped: false, looked: false, counted: false, told: new Set(), idles: 0, touched: "", away: "", noted: false, last: "", again: 0 });
 
 export function begin(help, ask) {
   help.ask = String(ask || "");
@@ -170,6 +170,9 @@ export function saw(help, call, out, denied) {
   const t = help.turn;
   if (denied) return void (t.quiet = true);
   if (["remember", "add_task"].includes(call.name)) t.noted = true;
+  const file = call.name === "write_file" ? call.input?.path : "";
+  t.again = file && file === t.last ? t.again + 1 : 0;
+  t.last = file;
   // it needed a push for every file it read, so pushes only count while nothing gets done
   for (const k of t.told) if (k.startsWith("idle")) t.told.delete(k);
   const input = call.input || {};
@@ -191,6 +194,7 @@ export function saw(help, call, out, denied) {
 
 export function hint(help, call, out) {
   const t = help.turn;
+  if (t.again && !/error|\[mun\]/i.test(out.output)) return `\n\n[mun] You wrote ${call.input.path} again right after the last time. It is saved, so don't write it once more. If it does what the user asked, answer them now.`;
   if (call.name !== "read_file" || t.counted || t.told.has("sums") || !data.test(call.input?.path || "") || !sums.test(help.ask) || String(out.output).split("\n").length < 5) return "";
   t.told.add("sums");
   return "\n\n[mun] Do sorting, counting and math with run_command, like a short script, and have it write the file or print the answer. Your own count is often wrong.";

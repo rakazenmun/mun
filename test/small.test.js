@@ -445,3 +445,10 @@ test("a message written as a send_message call in words goes out as the message"
   assert.deepEqual((await job("hi", {}, [say("Send_message with to set to 'user' and text 'Hi! I'm here to help.'")])).said, ["Hi! I'm here to help."]);
   assert.deepEqual((await job("how do I talk to you?", {}, [say("I answer with send_message.")])).said, ["I answer with send_message."]);
 });
+
+test("a small model that writes the same file over and over is told it's saved", async () => {
+  const put = (content) => use("write_file", { path: "cat.txt", content });
+  const { sent, last } = await job("write a story in cat.txt", {}, [put("A cat sat.\n"), put("A cat ran.\n"), say("The story is in cat.txt.")]);
+  assert.doesNotMatch(JSON.stringify(sent[1].messages), /once more/);
+  assert.match(last(), /It is saved, so don't write it once more/);
+});
