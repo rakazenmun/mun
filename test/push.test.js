@@ -153,11 +153,12 @@ test("nothing rings while someone is in mun, and a wait they left does", async (
   await p.ask("POST", "/api/push", p.body);
   await ask("POST", "/api/here");
   wants(ada);
-  await wait(400);
-  await ask("POST", "/api/here");
-  await wait(400);
+  for (let i = 0; i < 8; i++) {
+    await wait(100);
+    await ask("POST", "/api/here");
+  }
   assert.equal(posts.length, 0);
-  await wait(500);
+  await wait(900);
   assert.deepEqual(titles(p), ["Ada needs your OK"]);
   await fresh();
   await ask("POST", "/api/here");
