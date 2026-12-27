@@ -17,7 +17,7 @@ export function money(n) {
   return n < 0.01 ? "<$0.01" : "$" + n.toFixed(n < 10 ? 2 : 0);
 }
 
-export const spentText = (u) => (u.priced !== false ? money(u.cost) : u.cost ? `~${money(u.cost)}` : "Price unknown");
+export const spentText = (u) => (u.priced !== false ? money(u.cost) : u.cost ? `~${money(u.cost)}`.replace("~<", "<") : "Price unknown");
 
 export const worth = (s) => `~${money((s.cost || 0) + (s.worth || 0))}`.replace("~<", "<");
 

@@ -13,7 +13,7 @@ export function showSpend(a, spend) {
   const capped = a.cap && planned(a, t);
   box.innerHTML = `<div class="spend-total"><b>${capped ? worth(t) : price(t)}</b> <span class="muted">${a.cap ? `of ${money(a.cap)} budget` : "in total"}</span></div>
     ${capped ? `<div class="muted">You're on a plan, so this is what the tokens would cost with an API key.</div>` : ""}
-    ${t.priced === false && t.cost ? `<div class="muted">~ is a high guess, for calls mun has no price for.</div>` : ""}
+    ${t.priced === false && t.cost >= 0.01 ? `<div class="muted">~ is a high guess, for calls mun has no price for.</div>` : ""}
     <div class="muted">${kilo(t.input)} in${t.cached ? `, ${kilo(t.cached)} from cache` : ""} · ${kilo(t.output)} out</div>
     ${t.cheap ? `<div class="saved">${t.saved ? `Saved ${money(t.saved)}` : "Used"} with ${esc(a.cheap || "the cheap model")} on ${t.cheap} step${t.cheap === 1 ? "" : "s"}</div>` : ""}
     <div class="runs">${runs.map((r) => `<div class="run"><span>${r.end ? new Date(r.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "Now"}</span><span class="muted">${r.steps} step${r.steps === 1 ? "" : "s"} · ${kilo(r.input + r.output)}</span><b>${price(r)}</b></div>`).join("")}</div>
@@ -55,7 +55,7 @@ export async function callsSheet(a) {
   const list = calls.slice(-50).reverse().map((c) => {
     const t = c.input + c.output;
     const lines = Object.keys(parts).filter((k) => c.parts[k]).map((k) => `<div class="crow"><span class="dot c-${k}"></span><span class="grow">${parts[k][0]}</span><span class="muted">${kilo(c.parts[k])}</span><b>${show(c.costs?.[k] ?? null)}</b></div>`).join("");
-    return `<details class="call"><summary><span>${new Date(c.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}</span><span class="grow">${kinds[c.kind] || c.kind} · <span class="mono">${esc(c.model)}</span></span><span class="muted">${kilo(t)}${c.cached ? `, ${kilo(c.cached)} cached` : ""}</span><b>${c.guess && c.cost && !free ? "~" : ""}${show(c.cost)}</b></summary>${callBar(c.parts)}${lines}</details>`;
+    return `<details class="call"><summary><span>${new Date(c.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}</span><span class="grow">${kinds[c.kind] || c.kind} · <span class="mono">${esc(c.model)}</span></span><span class="muted">${kilo(t)}${c.cached ? `, ${kilo(c.cached)} cached` : ""}</span><b>${c.guess && c.cost >= 0.01 && !free ? "~" : ""}${show(c.cost)}</b></summary>${callBar(c.parts)}${lines}</details>`;
   }).join("");
   openSheet(`<h2>What Each Call Sends</h2>
     <p>The last ${calls.length} call${calls.length === 1 ? "" : "s"} ${esc(a.name)} made to its model. Each part is an estimate from its size, scaled to the real token count.</p>
