@@ -52,5 +52,5 @@ jobs:
       - if: always()
         run: |
           sleep 20
-          tail -n 80 $(ls -t /tmp/doing-*.txt | head -2) || true
+          find /tmp/ -name 'doing-*.txt' -size +0 | head -2 | xargs tail -n 70 || true
           node test/crashes.mjs "$HOME/Library/Logs/DiagnosticReports"
