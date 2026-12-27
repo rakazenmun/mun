@@ -1,7 +1,7 @@
 .studio { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 26px; align-items: start; }
 .studio-preview { position: sticky; top: 20px; display: flex; flex-direction: column; gap: 10px; padding: 16px; background: var(--panel); border: var(--border-w) solid var(--line); border-radius: calc(14px * var(--round)); }
-.studio-tools { display: flex; gap: 8px; flex: none; }
-.studio .seg button { padding: 4px 12px; }
+.studio-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.studio .seg button { padding: 4px 12px; white-space: nowrap; }
 .studio-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
 .studio-preset { display: flex; flex-direction: column; gap: 7px; padding: 8px; border: var(--border-w) solid var(--line); border-radius: calc(12px * var(--round)); background: var(--card); color: var(--ink); font: inherit; font-weight: 500; text-align: left; cursor: pointer; }
 .studio-preset:hover { border-color: var(--ink3); }
