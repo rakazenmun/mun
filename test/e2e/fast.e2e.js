@@ -98,7 +98,8 @@ test("keys go to an agent, its changes and back, and the message box", async () 
   await press(`${mod}+Shift+D`);
   await page.waitForFunction(() => /\/branch$/.test(location.hash));
   await press(`${mod}+Shift+D`);
-  await title("readme");
+  // its branch page has the same name on top
+  await page.locator(".composer textarea").waitFor();
   await page.evaluate(() => document.activeElement.blur());
   await press(`${mod}+l`);
   assert.equal(await page.evaluate(() => document.activeElement.matches(".composer textarea")), true);
