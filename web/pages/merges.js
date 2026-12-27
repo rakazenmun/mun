@@ -1,5 +1,6 @@
 import { app, api, here, inHere } from "../state.js";
 import { esc, many } from "../text.js";
+import { up } from "../places.js";
 import { mergeById, mergeOn } from "./merge.js";
 
 export const lineNow = () => app.lines.find(inHere);
@@ -7,7 +8,7 @@ const words = { waits: "Waits", on: "Merging and testing…", done: "Merged", st
 const dots = { on: "working", done: "", stuck: "waiting" };
 export const canLine = () => here("agents").filter((a) => a.git || a.repos?.some((r) => r.git)).length > 1;
 
-export const mergesPage = () => `<div class="page"><div class="head"><div><h1>Merge Branches</h1><div class="sub">One after another, with your test run before each one goes in.</div></div></div><div id="merges"></div></div>`;
+export const mergesPage = () => `<div class="page"><div class="head"><div>${up("agents", "Agents")}<h1>Merge Branches</h1><div class="sub">One after another, with your test run before each one goes in.</div></div></div><div id="merges"></div></div>`;
 
 function pickHtml(list) {
   if (!list.length) return `<div class="empty"><h2>Nothing to merge</h2><div>Agents with new commits on their own branch show up here.</div></div>`;

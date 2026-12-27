@@ -4,6 +4,7 @@ import { app, api, agentById, raceNow, short, here, reposOf, editor } from "../s
 import { aria, esc, many, $, controls } from "../text.js";
 import { toast, sheet, main } from "../draw.js";
 import { closeSheet } from "../sheet.js";
+import { up } from "../places.js";
 import { gitButtons } from "../sheets/pr.js";
 
 function how(f) {
@@ -93,10 +94,10 @@ export function changesPage(id) {
   const a = agentById(id);
   if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
   return `<div class="page">
-    <div class="head"><div><h1>${esc(a.name)} Changes</h1><div class="sub">File changes ${esc(a.name)} made, newest first</div></div>
-    <div class="tools"><span class="ctl" data-ctl="${a.id}">${controls(a)}</span>${a.repos ? `<button class="btn" data-act="undo-job">Undo Last Job…</button>` : ""}<a class="btn" href="#/agent/${a.id}">Back</a></div></div>
-    <div class="banner plain"><div><b>Undo</b> puts back one change, one file or one part of a file. <b>Roll Back to Here</b> undoes that change and everything after it. ${esc(a.name)} has to be stopped first.
-    <ul class="muted"><li><b>Covered:</b> files ${esc(a.name)} writes or deletes, anywhere, and files its commands change inside its ${a.repos ? "folders" : "folder"}.${a.repos ? ` <b>Undo Last Job</b> puts back all it changed since your last message, in every folder.` : ""}</li><li><b>Not covered:</b> what a command changes outside the folder (installs, other folders, settings), messages, web requests, node_modules, .git, caches, files over 10 MB, and what comes after the first 20,000 files.</li><li>A file that changed again since, by you or another agent, is left alone.</li><li>Undoing one file or one part can be undone again. Undoing a whole change can't. mun keeps the last 1,000.</li><li>To take the chat back too, use <b>Go Back</b> on a message.</li></ul></div></div>
+    <div class="head"><div>${up(`agent/${a.id}`, a.name)}<h1>${esc(a.name)} Changes</h1><div class="sub">File changes ${esc(a.name)} made, newest first</div></div>
+    <div class="tools"><span class="ctl" data-ctl="${a.id}">${controls(a)}</span>${a.repos ? `<button class="btn" data-act="undo-job">Undo Last Job…</button>` : ""}</div></div>
+    <details class="banner plain how-undo"><summary>How undo works</summary><div><b>Undo</b> puts back one change, one file or one part of a file. <b>Roll Back to Here</b> undoes that change and everything after it. ${esc(a.name)} has to be stopped first.
+    <ul class="muted"><li><b>Covered:</b> files ${esc(a.name)} writes or deletes, anywhere, and files its commands change inside its ${a.repos ? "folders" : "folder"}.${a.repos ? ` <b>Undo Last Job</b> puts back all it changed since your last message, in every folder.` : ""}</li><li><b>Not covered:</b> what a command changes outside the folder (installs, other folders, settings), messages, web requests, node_modules, .git, caches, files over 10 MB, and what comes after the first 20,000 files.</li><li>A file that changed again since, by you or another agent, is left alone.</li><li>Undoing one file or one part can be undone again. Undoing a whole change can't. mun keeps the last 1,000.</li><li>To take the chat back too, use <b>Go Back</b> on a message.</li></ul></div></details>
     <mun-notes class="notes full" data-agent="${a.id}" data-tip></mun-notes>
     <div class="changes full" id="changes"><div class="muted">Loading…</div></div>
     <mun-notes class="notes-bar" data-agent="${a.id}" data-bar></mun-notes>
@@ -139,8 +140,8 @@ export function branchPage(id) {
   const { git } = reposOf(a).find((r) => !at || r.name === at) || {};
   if (!git) return `<div class="page"><div class="empty"><h2>That branch is gone</h2></div></div>`;
   return `<div class="page">
-    <div class="head"><div><h1>${esc(a.name)} Branch</h1><div class="sub" id="branch-line">Everything on <span class="mono">${esc(git.branch)}</span> that isn't on <span class="mono">${esc(git.base)}</span>${at ? ` in ${at}` : ""}</div></div>
-    <div class="tools"><span class="git-do" id="branch-do" data-repo="${at}"></span><a class="btn" href="#/agent/${a.id}">Back</a></div></div>
+    <div class="head"><div>${up(`agent/${a.id}`, a.name)}<h1>${esc(a.name)} Branch</h1><div class="sub" id="branch-line">Everything on <span class="mono">${esc(git.branch)}</span> that isn't on <span class="mono">${esc(git.base)}</span>${at ? ` in ${at}` : ""}</div></div>
+    <div class="tools"><span class="git-do" id="branch-do" data-repo="${at}"></span></div></div>
     <mun-notes class="notes full" data-agent="${a.id}" data-tip></mun-notes>
     <div class="changes full" id="branch"><div class="muted">Loading…</div></div>
     <mun-notes class="notes-bar" data-agent="${a.id}" data-bar></mun-notes>

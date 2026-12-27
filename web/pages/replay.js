@@ -1,14 +1,15 @@
 import { agentById, api, app } from "../state.js";
 import { esc, $, nick } from "../text.js";
 import { main, say } from "../draw.js";
+import { up } from "../places.js";
 import { eventHtml } from "../events.js";
 
 export function replayPage(id) {
   const a = agentById(id);
   if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
   return `<div class="page">
-    <div class="head sticky replay-head"><div><h1>${esc(a.name)} Replay</h1><div class="sub">Step through a run in order, with its thinking and each tool call.</div></div>
-    <div class="tools"><select id="run" class="pick" aria-label="Run"></select><button class="btn" data-act="share-run" data-id="${a.id}">Share</button><button class="btn" data-act="gif-run" data-id="${a.id}">GIF</button><a class="btn" href="#/agent/${a.id}">Done</a></div>
+    <div class="head sticky replay-head"><div>${up(`agent/${a.id}`, a.name)}<h1>${esc(a.name)} Replay</h1><div class="sub">Step through a run in order, with its thinking and each tool call.</div></div>
+    <div class="tools"><select id="run" class="pick" aria-label="Run"></select><button class="btn" data-act="share-run" data-id="${a.id}">Share</button><button class="btn" data-act="gif-run" data-id="${a.id}">GIF</button></div>
     <div class="player" hidden><button class="btn small" data-act="step" data-by="-1">Back</button><button class="btn small blue" data-act="play">Play</button><button class="btn small" data-act="step" data-by="1">Next</button><input type="range" id="step" min="0" value="0" aria-label="Step"><span class="muted" id="step-line"></span></div></div>
     <div class="feed replay" id="replay"><div class="muted">Loading…</div></div>
   </div>`;

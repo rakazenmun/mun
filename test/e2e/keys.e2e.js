@@ -104,10 +104,11 @@ test("no page or sheet fails the accessibility checker", async () => {
     await go(`#/${p}`);
     bad.push(...(await audit(p)));
   }
-  const sheets = [["agents", "add-agent"], ["agents", "import-team"], ["agents", "issue"], ["projects", "add-project"], ["tasks", "add-task"], ["rules", "add-rule"], ["keys", "add-key"], ["settings", "bridge"], ["settings", "plug-add"], ["settings", "add-mcp"], [`agent/${ada}`, "add-schedule"], [`agent/${ada}`, "add-hook"], [`agent/${ada}`, "add-trigger"], [`agent/${ada}`, "edit-agent"], [`agent/${ada}`, "calls"]];
-  for (const [p, act] of sheets) {
+  const sheets = [["agents", "add-agent"], ["agents", "import-team", "more-agents"], ["agents", "issue"], ["projects", "add-project"], ["tasks", "add-task"], ["rules", "add-rule"], ["keys", "add-key"], ["settings/devices", "bridge"], ["plugins", "plug-add"], ["settings/mcp", "add-mcp"], [`agent/${ada}`, "add-schedule"], [`agent/${ada}`, "add-hook"], [`agent/${ada}`, "add-trigger"], [`agent/${ada}`, "edit-agent"], [`agent/${ada}`, "calls"]];
+  for (const [p, act, menu] of sheets) {
     await go(`#/${p}`);
-    await page.locator(`main [data-act="${act}"]`).first().click();
+    if (menu) await page.locator(`main [data-act="${menu}"]`).click();
+    await page.locator(`${menu ? "#menu" : "main"} [data-act="${act}"]`).first().click();
     await page.locator("#sheet .sheet").waitFor();
     bad.push(...(await audit(act)));
     await page.keyboard.press("Escape");
@@ -129,7 +130,8 @@ test("a shared team shows in red what it can do without asking", async () => {
   };
   const pick = async (t) => {
     await go("#/agents");
-    await page.locator('main [data-act="import-team"]').first().click();
+    await page.locator('main [data-act="import-team"], main [data-act="more-agents"]').first().click();
+    if (await page.locator("#menu").isVisible()) await page.locator('#menu [data-act="import-team"]').click();
     await page.locator('#sheet input[type="file"]').setInputFiles({ name: "mail.mun", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(t)) });
     await page.locator('#sheet form[data-form="team"]').waitFor();
   };
@@ -339,7 +341,7 @@ test("a repaint keeps the keyboard where it was", async () => {
 test("opening a page moves the keyboard to it", async () => {
   await page.locator('[data-nav="settings"]').focus();
   await page.keyboard.press("Enter");
-  await page.locator("main h1", { hasText: "Settings" }).waitFor();
+  await page.locator("main h1", { hasText: "General" }).waitFor();
   assert.equal((await on()).tag, "h1");
   assert.equal(await page.title(), "Settings · mun");
   await go(`#/agent/${ada}`);

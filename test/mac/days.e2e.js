@@ -572,7 +572,7 @@ test("7.1 to 7.4 an npx MCP server with a path that has spaces", async () => {
   const docs = path.join(work, "mcp docs");
   fs.mkdirSync(docs, { recursive: true });
   fs.writeFileSync(path.join(docs, "note.txt"), "from mcp");
-  await go("#/settings");
+  await go("#/settings/mcp");
   await page.locator('[data-act="add-mcp"]').click();
   let form = page.locator('#sheet form[data-form="mcp"]');
   await form.locator('input[name="name"]').fill("files");
@@ -791,7 +791,7 @@ test("9.10 after a check GitHub can't find that repo shows on the trigger", asyn
 });
 
 test("10.1 to 10.3 and 10.10 Telegram pairs, routes a phone message and disconnects", async () => {
-  await go("#/settings");
+  await go("#/settings/devices");
   await page.locator('[data-act="bridge"][data-kind="telegram"]').click();
   await page.locator('#sheet form[data-form="bridge"] input[name="token"]').fill("123:abc");
   await page.locator('#sheet form[data-form="bridge"] button.blue').click();
@@ -810,13 +810,13 @@ test("10.1 to 10.3 and 10.10 Telegram pairs, routes a phone message and disconne
 });
 
 test("11.1 to 11.5 and 11.7 plugins from folders with spaces, the clock tool, chat log, midnight, off and on", async () => {
-  await go("#/settings");
+  await go("#/plugins");
   const plugs = page.locator("#plugins");
   await plugs.locator(".row", { hasText: "Theme Studio" }).locator("input[data-plug]").isChecked().then((on) => assert.ok(on));
   const where = path.join(work, "my plugins");
   fs.cpSync(path.join(root, "examples", "plugins"), where, { recursive: true });
   for (const [dir, name, can] of [["clock", "Clock", /tools/i], ["chat-log", "Chat Log", /page|files/i], ["midnight", "Midnight", /theme|look/i]]) {
-    await page.locator('#plugins').locator("xpath=..").locator('[data-act="plug-add"]').click();
+    await page.locator('main [data-act="plug-add"]').click();
     await page.locator('#sheet form[data-form="plug-look"] input[name="from"]').fill(path.join(where, dir));
     await page.locator('#sheet form[data-form="plug-look"] button.blue').click();
     await page.locator("#sheet h2", { hasText: `Add ${name}?` }).waitFor();
@@ -836,7 +836,7 @@ test("11.1 to 11.5 and 11.7 plugins from folders with spaces, the clock tool, ch
   const card = page.locator("main details.ev-tool", { hasText: "current_time" }).last();
   await card.locator("summary").click();
   assert.match(await card.innerText(), /\d{4}-\d\d-\d\dT/);
-  await page.locator('a[data-plug-nav]', { hasText: /Chat Log/ }).click();
+  await page.locator(".side nav a", { hasText: /Chat Log/ }).click();
   await page.locator("main", { hasText: "what time is it?" }).waitFor();
   await go("#/settings");
   const night = await page.locator("select[data-theme] option", { hasText: "Midnight" }).getAttribute("value");
@@ -844,6 +844,7 @@ test("11.1 to 11.5 and 11.7 plugins from folders with spaces, the clock tool, ch
   await until(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor !== "rgb(255, 255, 255)"));
   await snap("11.5-midnight");
   await page.locator("select[data-theme]").selectOption("");
+  await go("#/plugins");
   const clock = plugs.locator(".row", { hasText: "Clock" });
   await clock.locator("input[data-plug]").uncheck();
   await until(async () => !(await api("GET", "/api/plugins")).plugins.find((p) => p.id === "clock").on);

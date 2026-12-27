@@ -1,11 +1,13 @@
 import { app, api } from "../state.js";
 import { tint, esc, nick } from "../text.js";
-import { routerName } from "./settings.js";
+import { routerForm } from "./settings.js";
+import { pin, up } from "../places.js";
 
 export function routerPage() {
   return `<div class="page">
-    <div class="head"><div><h1>Router</h1><div class="sub">${routerName()}</div></div><div class="tools"><a class="btn" href="#/settings">Change</a></div></div>
-    <div class="routes" id="routes"><div class="muted">Loading…</div></div>
+    <div class="head"><div>${up("settings", "Settings")}<h1>Router</h1><div class="sub">When a message goes to everyone, it picks who answers.</div></div>${pin("router")}</div>
+    <section class="group">${routerForm()}</section>
+    <section class="group"><div class="group-head"><h2>Log</h2></div><div class="routes" id="routes"><div class="muted">Loading…</div></div></section>
   </div>`;
 }
 

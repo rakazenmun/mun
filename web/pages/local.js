@@ -2,6 +2,8 @@ import { app, api, here } from "../state.js";
 import { esc, aria, gbs, $ } from "../text.js";
 import { main } from "../draw.js";
 import { reportBtn } from "../box.js";
+import { capHtml } from "./settings.js";
+import { pin, up } from "../places.js";
 import { granite, setup } from "../demo.js";
 
 const ready = (k, tag, name) => `<span class="muted">Downloaded</span><button class="btn small" data-act="add-agent" data-key="${k.id}" data-model="${esc(tag)}" ${aria(`New Agent on ${name}`)}>New Agent</button>`;
@@ -73,9 +75,10 @@ export function runtimeHtml() {
 
 export function localPage() {
   return `<div class="page">
-    <div class="head"><div><h1>Local Models</h1><div class="sub">Free models that run on this computer. Pick Local as the key when you make an agent.</div></div></div>
+    <div class="head"><div>${up("settings", "Settings")}<h1>Local Models</h1><div class="sub">Free models that run on this computer. Pick Local as the key when you make an agent.</div></div>${pin("local")}</div>
     <section class="group"><div class="list" id="runtime">${runtimeHtml()}</div>
     <div class="list models" data-models="local"><div class="row muted">Loading models…</div></div></section>
+    ${capHtml()}
   </div>`;
 }
 

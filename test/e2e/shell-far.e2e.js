@@ -94,7 +94,7 @@ test("a browser that signed in with a link has none until you turn it on", async
   await phone.waitForTimeout(300);
   assert.equal(await phone.locator("mun-term").count(), 0);
   await phone.close();
-  await page.evaluate(() => (location.hash = "#/settings"));
+  await page.evaluate(() => (location.hash = "#/settings/devices"));
   await page.locator("[data-farshell]").check();
   await until(async () => (await call("GET", "/api/state")).settings.farShell, "The setting");
   const next = await newWindow(await code());

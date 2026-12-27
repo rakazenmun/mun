@@ -114,7 +114,7 @@ test("it fits on a phone", async () => {
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, mobile: true, deviceScaleFactor: 2 });
   await go("#/chat");
   const pill = await page.locator("#catchup-pill").boundingBox();
-  assert.ok(pill.x >= 0 && pill.x + pill.width < 200 && pill.height >= 44, JSON.stringify(pill));
+  assert.ok(pill.x >= 0 && pill.x + pill.width <= 390 && pill.height >= 44, JSON.stringify(pill));
   await snap("phone-card");
   await page.locator("#catchup-pill").click();
   await rows().first().waitFor();

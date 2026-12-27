@@ -3,6 +3,7 @@ import { app, api, agentById, here } from "../state.js";
 import { esc, many, aria, span, $, md } from "../text.js";
 import { main, render, drawSoon } from "../draw.js";
 import { openSheet } from "../sheet.js";
+import { up } from "../places.js";
 import { linesHtml } from "../lines.js";
 import { eventHtml, steps } from "../events.js";
 import { testWords } from "./race.js";
@@ -32,7 +33,7 @@ function line(m) {
 }
 
 function tools(m) {
-  if (m.status === "landing" || !isOpen(m)) return `<a class="btn" href="#/agent/${m.agentId}">Back</a>`;
+  if (m.status === "landing" || !isOpen(m)) return "";
   if (mergeOn(m)) return `<button class="btn" data-act="mg-stop">Stop</button>`;
   return `<button class="btn" data-act="mg-drop">Drop It</button><button class="btn blue" data-act="mg-keep" ${m.left ? "disabled" : ""}>${esc(ends[m.how](m))}</button>`;
 }
@@ -148,7 +149,7 @@ export function mergePage(id) {
   const m = mergeById(id);
   if (!m) return `<div class="page"><div class="empty"><h2>That merge is gone</h2></div></div>`;
   return `<div class="page wide mg">
-    <div class="head sticky"><div><h1>${esc(m.from)} and ${esc(m.name)}</h1><div class="sub" id="mg-line">${line(m)}</div></div><div class="tools" id="mg-tools">${tools(m)}</div></div>
+    <div class="head sticky"><div>${up(`agent/${m.agentId}`, m.name)}<h1>${esc(m.from)} and ${esc(m.name)}</h1><div class="sub" id="mg-line">${line(m)}</div></div><div class="tools" id="mg-tools">${tools(m)}</div></div>
     <div id="mg-busy">${mergeOn(m) ? `<div class="meter busy"><span style="width:30%"></span></div>` : ""}</div>
     <div id="mg-note">${note(m)}</div>
     <div class="lane-test" id="mg-test">${testHtml(m)}</div>

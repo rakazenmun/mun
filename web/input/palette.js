@@ -14,7 +14,9 @@ import { issueSheet } from "../sheets/issue.js";
 import { importSheet, exportTeam } from "../sheets/team.js";
 import { keySheet } from "../sheets/key.js";
 import { plugAddSheet } from "../pages/plugins.js";
+import { canLine } from "../pages/merges.js";
 import { goNext, keyHint, waiting } from "../needs.js";
+import { places } from "../places.js";
 import { closeMenu } from "./menu.js";
 import { actions, hint, keysSheet } from "./keys.js";
 
@@ -45,21 +47,24 @@ function palItems() {
   out.push({ label: "Fix an Issue", hint: "Action", run: issueSheet });
   out.push({ label: "Add API Key", hint: "Action", run: () => keySheet() });
   out.push({ label: "New Project", hint: "Action", run: () => projectSheet() });
+  if (canLine()) out.push({ label: "Merge Branches", hint: "Page", run: () => (location.hash = "#/merges") });
   out.push({ label: "Import Team", hint: "Action", run: () => importSheet() });
   if (here("agents").length) out.push({ label: "Export Team", hint: "Action", run: exportTeam });
   out.push({ label: "Import Old Chats", hint: "Action", more: "claude code codex cursor history", run: oldSheet });
   out.push({ label: "Old Chats", hint: "Page", run: () => (location.hash = "#/old") });
-  document.querySelectorAll("[data-nav]").forEach((a) => out.push({ label: a.textContent.trim(), hint: "Page", run: () => (location.hash = a.getAttribute("href")) }));
+  document.querySelectorAll(".side [data-nav]:not([data-pinned])").forEach((a) => out.push({ label: a.childNodes[1].data, hint: "Page", run: () => (location.hash = a.getAttribute("href")) }));
+  for (const p of places()) out.push({ label: p.title, ...(p.id === "settings/mcp" && { more: "import claude code codex cursor" }), hint: p.home === "settings" ? "Settings" : "Page", run: () => (location.hash = `#/${p.id}`) });
   out.push({ label: "Keyboard Shortcuts", hint: hint("keys"), more: "keys help", run: keysSheet });
-  for (const h of ["Router", "Alerts", "Editor", "Sandbox", "Phone", "Plugins", "MCP Servers", "Memory cap"]) out.push({ label: `${h} Settings`, hint: "Settings", ...(h === "MCP Servers" && { more: "import claude code codex cursor" }), run: () => openSettings(h) });
+  for (const [h, at] of [["Alerts", "general"], ["Editor", "general"], ["Terminal", "general"], ["Walls", "walls"], ["Boxes", "walls"], ["Phone", "devices"], ["Other computers", "devices"]]) out.push({ label: `${h} Settings`, hint: "Settings", run: () => openPart(`settings/${at}`, h) });
+  out.push({ label: "Memory Cap", hint: "Settings", run: () => openPart("local", "Memory cap") });
   out.push({ label: "Add Plugin", hint: "Action", run: plugAddSheet });
   out.push({ label: "Report a Problem", hint: "Action", report: true, run: () => {} });
   for (const c of plug.commands) out.push({ label: c.title, hint: c.hint || c.name, run: c.run });
   return out;
 }
 
-function openSettings(h) {
-  location.hash = "#/settings";
+function openPart(at, h) {
+  location.hash = `#/${at}`;
   setTimeout(() => {
     const el = [...main.querySelectorAll(".group-head h2")].find((x) => x.textContent.trim().startsWith(h));
     if (!el) return;

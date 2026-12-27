@@ -2,12 +2,15 @@ import { shelfHtml, accessHtml, needsHtml } from "../shelf.js";
 import { app, api } from "../state.js";
 import { esc, aria } from "../text.js";
 import { sheet, toast } from "../draw.js";
+import { pin, up } from "../places.js";
 import { openSheet } from "../sheet.js";
 
 export function shelfPage() {
   return `<div class="page">
-    <div class="head"><div><h1>Plugins</h1><div class="sub">You see what each one can do before you add it.</div></div>
-    <div class="tools"><button class="btn" data-act="plug-add">Add Your Own</button></div></div>
+    <div class="head"><div>${up("settings", "Settings")}<h1>Plugins</h1><div class="sub">You see what each one can do before you add it.</div></div>
+    <div class="tools"><button class="btn" data-act="plug-add">Add Your Own</button></div>${pin("plugins")}</div>
+    ${app.plugins.length ? `<section class="group"><div class="group-head"><h2>Installed</h2></div><div class="list" id="plugins">${pluginsHtml()}</div></section>` : ""}
+    <div class="group-head"><h2>More Plugins</h2></div>
     <div id="shelf"><div class="muted">Loading…</div></div>
   </div>`;
 }
@@ -47,7 +50,7 @@ const wanted = { files: "open files outside its own folder", network: "use the i
 export function pluginsHtml() {
   if (!app.plugins.length) return `<div class="row muted">No plugins yet.</div>`;
   return app.plugins.map((p) => `<div class="row plug"><span class="grow"><b>${esc(p.name)}</b> <span class="muted">${esc(p.version)}${p.author ? ` · ${esc(p.author)}` : ""}</span>${p.description ? `<br><span class="small">${esc(p.description)}</span>` : ""}
-    ${accessHtml(p, esc)}${p.wants.map((w) => `<span class="wants small">It tried to ${wanted[w]}, which it doesn't list. <button class="link" data-act="plug-allow" data-id="${p.id}" data-what="${w}" ${aria(`Allow ${p.name} to ${wanted[w]}`)}>Allow</button></span>`).join("")}${p.error ? `<span class="danger small">${esc(p.error)}</span>` : ""}</span>
+    ${accessHtml(p, esc)}${p.wants.map((w) => `<span class="wants small">It tried to ${wanted[w]}, which it doesn't list. <button class="link" data-act="plug-allow" data-id="${p.id}" data-what="${w}" ${aria(`Allow ${p.name} to ${wanted[w]}`)}>Allow</button></span>`).join("")}${p.on && p.themes.length ? `<div class="small muted">Pick it in <a class="link" href="#/settings/general">General</a>, under Appearance.</div>` : ""}${p.error ? `<span class="danger small">${esc(p.error)}</span>` : ""}</span>
     ${p.settings.length ? `<button class="btn small" data-act="plug-set" data-id="${p.id}" ${aria(`Settings for ${p.name}`)}>Settings</button>` : ""}${p.log.length ? `<button class="btn small" data-act="plug-log" data-id="${p.id}" ${aria(`Log for ${p.name}`)}>Log</button>` : ""}<label class="check"><input type="checkbox" data-plug="${p.id}" ${aria(`${p.name} on`)} ${p.on ? "checked" : ""}>On</label><button class="btn small" data-act="plug-drop" data-id="${p.id}" ${aria(`Remove ${p.name}`)}>Remove</button></div>`).join("");
 }
 

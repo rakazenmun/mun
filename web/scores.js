@@ -90,4 +90,10 @@ export function scoresHtml(s, h) {
     <section class="group score-how"><div class="group-head"><h2>How mun counts</h2></div><dl>${rules(s.few).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl></section>`;
 }
 
+export function lineHtml(s, h) {
+  if (!s.rows.length) return "No jobs yet";
+  const best = s.rows.find((r) => r.key === s.best);
+  return best ? `<span class="mono">${h.esc(best.model)}</span> is doing best on your jobs` : s.top.length ? "No clear best yet" : "Too early to pick one";
+}
+
 const skipped = (s) => (s.mixed ? `<div class="muted score-skip">Left out: ${many(s.mixed, "job")} where the agent switched models partway.</div>` : "");

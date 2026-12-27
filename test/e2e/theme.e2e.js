@@ -181,7 +181,7 @@ test("a theme file from Theme Studio still changes mun but not the ask", async (
 
 const sheets = {
   plugin: async () => {
-    await go("#/settings");
+    await go("#/plugins");
     await page.locator('[data-act="plug-add"]').click();
     await page.locator('#sheet [name="from"]').fill(path.join(home, "evil"));
     await page.evaluate((text) => (document.querySelector("#bad").textContent = text), worn);
@@ -190,7 +190,8 @@ const sheets = {
   },
   team: async () => {
     await go("#/agents");
-    await page.locator('[data-act="import-team"]').first().click();
+    await page.locator('main [data-act="import-team"], main [data-act="more-agents"]').first().click();
+    if (await page.locator("#menu").isVisible()) await page.locator('#menu [data-act="import-team"]').click();
     await page.evaluate((text) => (document.querySelector("#bad").textContent = text), worn);
     await page.locator('#sheet input[type="file"]').setInputFiles(path.join(root, "teams", "4-local.mun"));
     await page.waitForFunction(() => document.querySelector("#sheet #team-add"));

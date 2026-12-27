@@ -18,7 +18,7 @@ import { loadGit } from "./sheets/pr.js";
 import { paintSetup } from "./sheets/ready.js";
 import { showSpend } from "./sheets/spend.js";
 import { oldNews } from "./pages/old.js";
-import { offersHere, paintCmp, paintTo, paintBusy, cmpHtml, chatHtml, showChat } from "./pages/chat.js";
+import { offersHere, paintCmp, paintTo, paintBusy, paintGoing, cmpHtml, chatHtml, showChat } from "./pages/chat.js";
 import { paintGoal, paintNow, feedLive, refreshFiles, notesHtml, loadLive } from "./pages/agent.js";
 import { logHtml } from "./pages/log.js";
 import { debateLive, debateNow, paintDebate, paintUp } from "./pages/debate.js";
@@ -35,6 +35,7 @@ import { paintShelf } from "./pages/plugins.js";
 import { mcpHtml, bridgeHtml, devicesHtml } from "./pages/settings.js";
 import { routeHtml } from "./pages/router.js";
 import { paintBoxLog } from "./pages/boxlog.js";
+import { isSettings } from "./places.js";
 import { side, paintSaves } from "./side.js";
 import { hear } from "./sound.js";
 import { dashSoon } from "./render.js";
@@ -91,7 +92,8 @@ export function onEvent(p) {
       app.providers = s.providers;
       await loadPlugins();
       paintShelf();
-      if (["settings", "dashboard"].includes(app.view) || /^(p\/|agent\/\w+$)/.test(app.view || "")) render();
+      if (app.view === "dashboard" || (isSettings(app.view) && !["rules", "router", "local", "keys"].includes(app.view)) || /^(p\/|agent\/\w+$)/.test(app.view || "")) render();
+      else side();
     });
   }
   if (p.op === "rules") {
@@ -118,6 +120,7 @@ export function onEvent(p) {
       if (p.race.status === "open" && ran === "running" && l.test?.how) say(`${l.name}'s test: ${testWords[l.test.state]}`);
     });
     paintRace(old);
+    paintGoing();
     dashSoon();
     return side();
   }
@@ -138,7 +141,7 @@ export function onEvent(p) {
     if (app.view === "merges") loadMerges().catch(() => {});
     return;
   }
-  if (p.op === "scores") return app.view === "scores" && loadScores().catch(() => {});
+  if (p.op === "scores") return ["scores", "dashboard"].includes(app.view) && loadScores().catch(() => {});
   if (p.op === "agent" && p.agent.fix) return;
   if (p.op === "agent" && p.agent.race) {
     const r = app.races.find((r) => r.id === p.agent.race);
@@ -430,6 +433,7 @@ export function onEvent(p) {
     const d = debateNow();
     const turn = d?.id === p.debate.id && d.turn !== p.debate.turn;
     app.debates = app.debates.filter((x) => x.id !== p.debate.id).concat(p.debate);
+    paintGoing();
     if (app.view !== "debate" || !inHere(p.debate)) return;
     if (turn || !d || d.status !== p.debate.status) app.dlive = {};
     if (!d || d.status !== p.debate.status) return render();

@@ -37,7 +37,7 @@ test.afterEach(async (t) => {
 test.after(() => it?.close());
 
 test("5.1 turning boxes on ends in Ready or a plain error, never a hang", { timeout: 40 * 60000 }, async () => {
-  await it.go("#/settings");
+  await it.go("#/settings/walls");
   const form = page.locator('form[data-form="box"]');
   await form.locator('input[name="boxes"]').setChecked(true);
   await form.locator("button").click();
@@ -151,7 +151,7 @@ test("5.2 an agent works until a test passes in its box", { timeout: 15 * 60000 
 
 test("5.3 with internet off a box can't reach the web", { timeout: 10 * 60000 }, async (t) => {
   if (box.status !== "ready") return t.skip("boxes didn't start on this runner");
-  await it.go("#/settings");
+  await it.go("#/settings/walls");
   await page.locator("input[data-boxnet]").setChecked(false);
   await until(async () => (await state()).settings.boxNet === false);
   mock.queue.cgBy.Bo = [call("run_command", { command: "curl -sI --max-time 10 https://example.com; echo code $?", reason: "check the web" }), say("user", "Checked.")];
@@ -161,7 +161,7 @@ test("5.3 with internet off a box can't reach the web", { timeout: 10 * 60000 },
   const out = String(mock.seen.filter((s) => s.url === "/cg/responses").at(-1).body.input.map((x) => x.output).filter(Boolean).at(-1));
   assert.match(out, /^\[box\]/);
   assert.doesNotMatch(out, /HTTP\/\S+ 200/);
-  await it.go("#/settings");
+  await it.go("#/settings/walls");
   await page.locator("input[data-boxnet]").setChecked(true);
   await until(async () => (await state()).settings.boxNet !== false);
 });

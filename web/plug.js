@@ -1,8 +1,11 @@
 import { api, app, agentById } from "./state.js";
-import { esc, md } from "./text.js";
+import { $, esc, md } from "./text.js";
 import { toast, main } from "./draw.js";
 
-const puzzle = `<path d="M8 3.5a1.5 1.5 0 0 1 3 0V5h3.5v3.5H16a1.5 1.5 0 0 1 0 3h-1.5V15H11v-1.5a1.5 1.5 0 0 0-3 0V15H4.5v-3.5H6a1.5 1.5 0 0 0 0-3H4.5V5H8z"/>`;
+let extras;
+export const dress = (f) => (extras = f);
+
+export const puzzle = `<path d="M8 3.5a1.5 1.5 0 0 1 3 0V5h3.5v3.5H16a1.5 1.5 0 0 1 0 3h-1.5V15H11v-1.5a1.5 1.5 0 0 0-3 0V15H4.5v-3.5H6a1.5 1.5 0 0 0 0-3H4.5V5H8z"/>`;
 export const plug = { mods: new Map(), stops: new Map(), pages: [], panels: [], commands: [], sections: [], hears: [] };
 
 function plugApi(p) {
@@ -69,9 +72,6 @@ export async function loadPlugins() {
     }
   }
   theme();
-  const nav = document.querySelector(".side nav");
-  nav.querySelectorAll("[data-plug-nav]").forEach((a) => a.remove());
-  for (const pg of plug.pages) nav.insertAdjacentHTML("beforeend", `<a href="#/p/${pg.plugin}/${esc(pg.id)}" data-nav="p/${pg.plugin}/${esc(pg.id)}" data-plug-nav><svg viewBox="0 0 20 20">${pg.icon || puzzle}</svg>${esc(pg.title)}</a>`);
 }
 
 export function theme() {
@@ -94,7 +94,13 @@ export function plugPage(hash) {
   const pg = plug.pages.find((x) => x.plugin === pid && x.id === id);
   if (!pg) return (main.innerHTML = `<div class="page"><div class="empty"><h2>This page is gone</h2><p>Its plugin may be off. Turn it on in Settings.</p></div></div>`);
   main.innerHTML = `<div class="page plug-page"></div>`;
-  draw(main.firstElementChild, pg.render);
+  const box = main.firstElementChild;
+  draw(box, pg.render);
+  const head = $(".head", box);
+  if (!head) return;
+  const { up, pin } = extras(`p/${pid}/${id}`);
+  head.firstElementChild.insertAdjacentHTML("afterbegin", up);
+  head.insertAdjacentHTML("beforeend", pin);
 }
 
 export function paintPanels(hash) {

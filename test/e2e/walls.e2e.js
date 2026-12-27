@@ -80,7 +80,7 @@ test.after(async () => {
 });
 
 test("Settings says if commands are walled in and turns it off and on", async () => {
-  await go("#/settings");
+  await go("#/settings/walls");
   const row = page.locator("#wall");
   if (process.env.CI) assert.ok(up, await row.textContent());
   assert.match(await row.textContent(), up ? /^On\./ : /aren't walled in/);

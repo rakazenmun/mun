@@ -140,7 +140,7 @@ test("a denied tool call tells the user it didn't run", async () => {
 });
 
 test("settings save and stay after a reload", async () => {
-  await go("#/settings");
+  await go("#/local");
   const form = page.locator('form[data-form="cap"]');
   await form.locator('input[name="cap"]').fill("12");
   await form.locator("button").click();
@@ -148,7 +148,7 @@ test("settings save and stay after a reload", async () => {
   await snap("4-settings");
   await page.reload();
   await page.waitForLoadState("domcontentloaded");
-  await go("#/settings");
+  await go("#/local");
   assert.equal(await page.locator('form[data-form="cap"] input[name="cap"]').inputValue(), "12");
 });
 

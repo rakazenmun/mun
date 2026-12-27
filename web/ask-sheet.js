@@ -25,7 +25,7 @@ function warnings(r, many) {
     r.kind === "server" && !many && `Allow Always keeps it for ${esc(r.server)}, whichever agent uses it. You can change it in Settings.`,
     r.kind === "web" && r.command && !r.rule && !many && `Allow Always lets ${esc(r.agent)} go there with any command.`,
     r.kind === "command" && !r.rule && !r.like && !r.test && r.act !== "setup" && !many && `Allow Always covers this exact command, for ${esc(r.agent)} only.`,
-    r.kind === "command" && r.walled && !many && !r.rule && !app.settings.wallFree && app.wall.system !== "win32" && "Don't want these asks? You can turn them off under Walls in Settings.",
+    r.kind === "command" && r.walled && !many && !r.rule && !app.settings.wallFree && app.wall.system !== "win32" && "Don't want these asks? You can turn them off under Sandbox in Settings.",
   ].filter(Boolean).map((t) => `<div class="muted">${t}</div>`).join("");
 }
 

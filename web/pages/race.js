@@ -3,6 +3,7 @@ import * as lines from "../lines.js";
 import { here, short, app, agentById, raceNow, api, reposOf } from "../state.js";
 import { esc, pill, isFree, planned, spentText, span, kilo, many, aria, bubble, filesOf, tint, $, md } from "../text.js";
 import { main, render, drawSoon } from "../draw.js";
+import { pin, up } from "../places.js";
 import { readyHtml } from "../sheets/ready.js";
 import { eventHtml, catchUp, liveOutput, steps } from "../events.js";
 
@@ -157,12 +158,12 @@ function raceTools(r) {
 export function racePage() {
   const r = raceNow();
   if (!r || app.newRace) return `<div class="page">
-    <div class="head"><div><h1>Race</h1><div class="sub">A few agents do the same job, each in its own copy of a folder. You keep the best one.</div></div>${r ? `<div class="tools"><button class="btn" data-act="race-back">Back</button></div>` : ""}</div>
+    <div class="head"><div>${up("chat", "Chat")}<h1>Race</h1><div class="sub">A few agents do the same job, each in its own copy of a folder. You keep the best one.</div></div>${r ? `<div class="tools"><button class="btn" data-act="race-back">Last Race</button></div>` : ""}${pin("race")}</div>
     ${raceForm()}
   </div>`;
   return `<div class="page wide">
-    <div class="head sticky"><div><h1 class="question">${esc(r.job.split("\n")[0].slice(0, 200))}</h1><div class="sub"><span id="race-line">${raceLine(r)}</span><span id="race-sum">${raceSum(r)}</span></div></div>
-    <div class="tools" id="race-tools">${raceTools(r)}</div></div>
+    <div class="head sticky"><div>${up("chat", "Chat")}<h1 class="question">${esc(r.job.split("\n")[0].slice(0, 200))}</h1><div class="sub"><span id="race-line">${raceLine(r)}</span><span id="race-sum">${raceSum(r)}</span></div></div>
+    <div class="tools" id="race-tools">${raceTools(r)}</div>${pin("race")}</div>
     ${r.status === "copying" ? `<div class="meter busy"><span style="width:30%"></span></div>` : `<div class="lanes">${r.lanes.map((l, i) => laneHtml(r, l, i)).join("")}</div>`}
   </div>`;
 }

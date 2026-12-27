@@ -14,7 +14,7 @@ import { flip, undoFile } from "../pages/changes.js";
 import { triggerSheet, hookSheet, scheduleSheet } from "../sheets/schedule.js";
 import { spotOf, loadGit, siteOf, prSheet, fileRow, checkPr, prSign, fixSheet, comingSheet } from "../sheets/pr.js";
 import { callsSheet } from "../sheets/spend.js";
-import { showOlder } from "../pages/chat.js";
+import { showOlder, startFrom } from "../pages/chat.js";
 import { clearOld, dropOld, goSheet, moreOld, morePicks, oldPart, oldSheet } from "../pages/old.js";
 import { untilRow, peekFile, openDoc } from "../pages/agent.js";
 import { stopPlay, showStep, sayStep } from "../pages/replay.js";
@@ -33,9 +33,10 @@ import { accountFields, accountSheet, appSheet, keyFields, keySheet } from "../s
 import { plugAddSheet, getPlugin, addedToast, plugSetSheet } from "../pages/plugins.js";
 import { mcpSheet, mcpAccessSheet, signIn, bridgeSheet, linkSheet } from "../pages/settings.js";
 import { boxLogText } from "../pages/boxlog.js";
-import { closeMenu, menu, actions } from "./menu.js";
+import { closeMenu, menu, actions, moreAgents } from "./menu.js";
 import { runPalette, closePalette, openPalette } from "./palette.js";
-import { calm } from "../side.js";
+import { calm, side } from "../side.js";
+import { pin } from "../places.js";
 import { refresh } from "../live.js";
 import { sample } from "../sound.js";
 import { flipPage } from "../page.js";
@@ -205,6 +206,10 @@ document.addEventListener("click", async (ev) => {
       const box = el.getBoundingClientRect();
       actions(id, box.right - 180, box.bottom + 4);
     }
+    else if (act === "more-agents") {
+      const box = el.getBoundingClientRect();
+      moreAgents(box.right - 180, box.bottom + 4);
+    }
     else if (act === "edit-msg") openSheet(`<h2>Edit Message</h2><p>${esc(agentById(app.live.id).name)} goes back to this message and runs again from there. Files it changed since then stay as they are. <button class="link" data-act="go-back" data-n="${el.dataset.n}">Go back with the files too</button></p>
       <form data-form="rewind"><input type="hidden" name="n" value="${el.dataset.n}"><textarea name="text" rows="5" aria-label="Message">${esc(el.dataset.text)}</textarea><div class="err" role="alert" hidden></div>
       <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Save and Rerun</button></div></form>`);
@@ -233,6 +238,12 @@ document.addEventListener("click", async (ev) => {
       if (!(await window.mun.show(app.live.id, el.dataset.path || ""))) toast("That file is gone.");
     }
     else if (act === "sound") await sample();
+    else if (act === "pin") {
+      Object.assign(app.settings, await api("PATCH", "/api/settings", { pin: id, on: el.getAttribute("aria-pressed") !== "true" }));
+      el.outerHTML = pin(id);
+      $(`[data-act="pin"]`, main).focus();
+      side();
+    } else if (act === "start-race" || act === "start-debate") startFrom(act.slice(6));
     else if (act === "edit-file") await api("POST", `/api/agents/${app.live.id}/open`, { path: el.dataset.edit });
     else if (act === "page") flipPage(id);
     else if (act === "shell") flipTerm(id);

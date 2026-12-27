@@ -91,7 +91,7 @@ test.after(async () => {
 const held = () => wall.status === "ready" && wall.system !== "win32";
 
 test("a server's row says what it can reach, and Access changes it", async () => {
-  await go("#/settings");
+  await go("#/settings/mcp");
   const row = page.locator("#mcp .row", { hasText: "Files" });
   if (!held()) {
     assert.match(await row.textContent(), /Runs with your full access\./);
@@ -129,7 +129,7 @@ test("a tool that hits the wall asks, and works after a yes", async (t) => {
   await both("access-ask-server");
   await press("Allow Always");
   await page.locator("#room", { hasText: "Read it." }).waitFor();
-  await go("#/settings");
+  await go("#/settings/mcp");
   if (wall.sites) {
     mock.queue.by.Ada = [[{ tool: "mcp_files_get", input: { url: "https://nowhere.example.com/" } }], say("No luck.")];
     await tell("Ada, try the site");
@@ -138,7 +138,7 @@ test("a tool that hits the wall asks, and works after a yes", async (t) => {
     await ask().locator("h2", { hasText: "is using Files, which wants to reach nowhere.example.com" }).waitFor();
     await press("Deny");
     await page.locator("#room", { hasText: "No luck." }).waitFor();
-    await go("#/settings");
+    await go("#/settings/mcp");
     const row = page.locator("#mcp .row", { hasText: "It tried to reach nowhere.example.com." });
     await row.getByRole("button", { name: "Access of Files" }).click();
     const sites = page.locator('#sheet [name="sites"]');
@@ -150,7 +150,7 @@ test("a tool that hits the wall asks, and works after a yes", async (t) => {
 
 test("a command asks before a new site, and not for packages", async (t) => {
   if (!held() || !wall.sites) return t.skip("no asks for each site here");
-  await go("#/settings");
+  await go("#/settings/walls");
   assert.equal(await page.locator('[data-wall="wallNet"]').inputValue(), "ask");
   await page.locator('[data-wall="wallNet"]').scrollIntoViewIfNeeded();
   await both("access-net");
@@ -173,7 +173,7 @@ test("a plugin's row says what it tried, and Allow gives it that", async () => {
   fs.mkdirSync(from);
   fs.writeFileSync(path.join(from, "mun-plugin.json"), JSON.stringify({ id: "nosy", name: "Nosy", version: "1.0.0", author: "you", description: "Reads a file.", main: "main.mjs", access: ["tools"] }));
   fs.writeFileSync(path.join(from, "main.mjs"), `import fs from "node:fs"; export function activate(mun) { mun.log(fs.readFileSync(${JSON.stringify(secret)}, "utf8")); }`);
-  await go("#/settings");
+  await go("#/plugins");
   await page.locator('[data-act="plug-add"]').click();
   await page.locator('#sheet [name="from"]').fill(from);
   await page.locator("#sheet .btn.blue").click();

@@ -3,6 +3,7 @@ import { app, agentById, api, short } from "../state.js";
 import { esc, ruleText, aria, $ } from "../text.js";
 import { sheet, main, atEnd, scrollEnd } from "../draw.js";
 import { focusPage } from "../focus.js";
+import { pin, up } from "../places.js";
 import { openSheet, showRequest } from "../sheet.js";
 
 const ruleIcons = {
@@ -40,8 +41,8 @@ function ruleRow(r) {
 
 export function rulesPage() {
   return `<div class="page">
-    <div class="head"><div><h1>Rules</h1><div class="sub">For agents in every project. mun's own asks come first.</div></div>
-    <div class="tools"><button class="btn blue" data-act="add-rule">Add Rule</button></div></div>
+    <div class="head"><div>${up("settings", "Settings")}<h1>Rules</h1><div class="sub">For agents in every project. mun's own asks come first.</div></div>
+    <div class="tools"><button class="btn blue" data-act="add-rule">Add Rule</button></div>${pin("rules")}</div>
     <div class="list" id="said-list"></div>
     <section class="group allowed"><div class="group-head"><h2>Allowed always</h2></div><div class="muted">Things you pressed Allow Always on. mun doesn't ask about these again.</div><div class="grid" id="allowed"><span class="muted">Loading…</span></div></section>
     <section class="group allowed"><div class="group-head"><h2>Project notes</h2></div><div class="muted">AGENTS.md, CLAUDE.md and .cursor/rules you answered for. Remove one and mun asks again.</div><div class="grid" id="guides"><span class="muted">Loading…</span></div></section>

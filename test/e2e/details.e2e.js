@@ -109,7 +109,7 @@ test("models from the key picked last are the ones listed", async () => {
   assert.deepEqual(await list.evaluateAll((all) => all.map((o) => o.value)), ["mun-test"]);
   assert.equal(await page.locator('form[data-form="agent"] input[name="model"]').inputValue(), "mun-test");
   await page.keyboard.press("Escape");
-  await go("#/settings");
+  await go("#/router");
   const router = page.locator('form[data-form="router"]');
   await router.locator('select[name="keyId"]').selectOption("local");
   await router.locator('select[name="keyId"]').selectOption("test");

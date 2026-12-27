@@ -1,13 +1,14 @@
 import { agentById, api, app } from "../state.js";
 import { esc, nick, found } from "../text.js";
+import { up } from "../places.js";
 import { verb } from "../events.js";
 
 export function logPage(id) {
   const a = agentById(id);
   if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
   return `<div class="page">
-    <div class="head"><div><h1>${esc(a.name)} Log</h1><div class="sub mono" id="log-file">Everything ${esc(a.name)} did</div></div>
-    <div class="tools"><input class="search" type="search" data-search="log" placeholder="Search" aria-label="Search"><a class="btn" href="#/agent/${a.id}">Back</a></div></div>
+    <div class="head"><div>${up(`agent/${a.id}`, a.name)}<h1>${esc(a.name)} Log</h1><div class="sub mono" id="log-file">Everything ${esc(a.name)} did</div></div>
+    <div class="tools"><input class="search" type="search" data-search="log" placeholder="Search" aria-label="Search"></div></div>
     <div class="log" id="log"><div class="muted">Loading…</div></div>
   </div>`;
 }

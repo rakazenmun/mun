@@ -32,14 +32,14 @@ function card(e, p, h) {
     <div class="meta"><span>by ${h.esc(e.author)}</span> · <a href="${h.esc(e.link)}" target="_blank" rel="noopener">${h.esc(e.repo.slice("https://github.com/".length))}</a></div>
     <div class="about">${h.esc(e.about)}</div>
     ${accessHtml(sort(e), h.esc)}
-    ${notes[state] ? `<div class="meta">${notes[state](p, h.esc)}</div>` : ""}${p?.on && p.themes.length ? `<div class="meta">Pick it in Settings, under Appearance.</div>` : ""}${p?.error ? `<div class="danger small">${h.esc(p.error)}</div>` : ""}
+    ${notes[state] ? `<div class="meta">${notes[state](p, h.esc)}</div>` : ""}${p?.error ? `<div class="danger small">${h.esc(p.error)}</div>` : ""}
   </div>`;
 }
 
 export function shelfHtml(shelf, plugins, h) {
-  const cards = shelf.plugins.map((e) => card(e, plugins.find((p) => p.id === e.id), h)).join("");
+  const cards = shelf.plugins.filter((e) => !["ours", "same"].includes(shelfState(e, plugins.find((p) => p.id === e.id)))).map((e) => card(e, plugins.find((p) => p.id === e.id), h)).join("");
   return `${shelf.old ? `<div class="hint shelf-old">Couldn't get the newest list, so new plugins and updates may be missing.</div>` : ""}
-    ${cards ? `<div class="grid shelf">${cards}</div>` : `<div class="empty"><h2>No plugins yet</h2></div>`}`;
+    ${cards ? `<div class="grid shelf">${cards}</div>` : `<div class="empty"><h2>You have them all</h2></div>`}`;
 }
 
 export function needsHtml(look, esc) {

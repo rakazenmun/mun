@@ -4,6 +4,7 @@ import { app, api, agentById, names, reposOf, short } from "../state.js";
 import { $, ago, bubble, esc, long, many } from "../text.js";
 import { main, sheet, toast } from "../draw.js";
 import { closeSheet, openSheet } from "../sheet.js";
+import { up } from "../places.js";
 
 const SOME = 100;
 const PART = 300;
@@ -26,7 +27,7 @@ export function point(el) {
 // list
 export function oldPage() {
   return `<div class="page">
-    <div class="head"><div><h1>Old Chats</h1><div class="sub">From Claude Code and Codex. They stay on this computer, and agents only get one when you send it.</div></div>
+    <div class="head"><div>${up("chat", "Chat")}<h1>Old Chats</h1><div class="sub">From Claude Code and Codex. They stay on this computer, and agents only get one when you send it.</div></div>
     <div class="tools"><button class="btn" data-act="find">Search All</button><button class="btn blue" data-act="old-look">Import</button></div></div>
     <div class="muted" id="old-busy" role="status"></div>
     <div id="old-list"><div class="muted">Loading…</div></div>
@@ -75,8 +76,8 @@ export function oldNews(p) {
 // one chat
 export function oldChatPage() {
   return `<div class="page">
-    <div class="head sticky"><div><h1 class="question" id="old-title">Old chat</h1><div class="sub" id="old-sub"></div></div>
-    <div class="tools"><button class="btn blue" data-act="old-go">Go On With an Agent</button><button class="btn" data-act="old-drop">Delete</button><a class="btn" href="#/old">Back</a></div></div>
+    <div class="head sticky"><div>${up("old", "Old Chats")}<h1 class="question" id="old-title">Old chat</h1><div class="sub" id="old-sub"></div></div>
+    <div class="tools"><button class="btn blue" data-act="old-go">Go On With an Agent</button><button class="btn" data-act="old-drop">Delete</button></div></div>
     <div class="room old" id="old-room"><div class="muted">Loading…</div></div>
   </div>`;
 }

@@ -272,7 +272,7 @@ test("the copies in a race show side by side, and pointing at one tells only tha
   fs.mkdirSync(shared);
   fs.writeFileSync(path.join(shared, "index.html"), html());
   await call("POST", "/api/races", { job: "Make it nicer", ids: [ada.id, bo.id], folder: shared, project: "main" });
-  await page.locator('[data-nav="race"]').click();
+  await page.evaluate(() => (location.hash = "#/race"));
   await page.locator('[data-act="race-pages"]').click();
   const both = page.locator(".lane mun-page");
   await until(() => page.evaluate(() => {

@@ -42,7 +42,7 @@ test.after(async () => {
 test("the app opens a window on the mun that already runs in the background", async () => {
   assert.match(await page.locator("#version").textContent(), / on /);
   assert.equal(await page.evaluate(() => window.mun.far), true);
-  await page.evaluate(() => (location.hash = "#/settings"));
+  await page.evaluate(() => (location.hash = "#/settings/devices"));
   await page.locator("#devices .row").waitFor();
   assert.match(await page.locator("#devices").innerText(), /on the mun app This browser/);
 });

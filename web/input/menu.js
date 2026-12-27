@@ -1,6 +1,7 @@
 import { agentById, app } from "../state.js";
 import { $ } from "../text.js";
 import { hold, giveBack } from "../focus.js";
+import { canLine } from "../pages/merges.js";
 import { agentSheet } from "../sheets/agent.js";
 
 let menuFrom = null;
@@ -36,6 +37,12 @@ export function menu(id, x, y) {
   const a = agentById(id);
   const box = document.getElementById("menu");
   box.innerHTML = `<a href="#/agent/${id}">Open</a><button data-act="edit-agent" data-id="${id}">Edit…</button><button data-act="save-tpl" data-id="${id}">Save as Template…</button>${app.projects.length > 1 ? `<button data-act="move-agent" data-id="${id}">Move to Project…</button>` : ""}<a href="#/agent/${id}/log">Log</a>${a.paused ? `<button data-act="resume" data-id="${id}">Resume</button>` : a.status === "working" || a.status === "waiting" ? `<button data-act="pause" data-id="${id}">Pause</button>` : ""}<hr><button class="red" data-act="del-agent" data-id="${id}">Delete</button>`;
+  placeMenu(box, x, y);
+}
+
+export function moreAgents(x, y) {
+  const box = document.getElementById("menu");
+  box.innerHTML = `${canLine() ? `<a href="#/merges">Merge Branches</a>` : ""}<button data-act="import-team">Import Team…</button><button data-act="export-team">Export Team</button>`;
   placeMenu(box, x, y);
 }
 

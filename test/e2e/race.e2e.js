@@ -69,7 +69,7 @@ test.after(async () => {
 test("a race starts from the Race page and shows each agent side by side", async () => {
   mock.queue.by.Ada = [[{ thinking: "The year is two digits and comes last. I'll use the ISO order." }, { tool: "write_file", input: { path: "report.py", content: ada } }], [{ tool: "send_message", input: { to: "user", text: "Fixed the format in `report.py`. Dates now look like 2026-12-23." } }]];
   mock.queue.by.Bo = [[{ thinking: "I should be able to run this file to check it." }, { tool: "run_command", input: { command: "python3 report.py", reason: "Check the date it prints" } }], [{ tool: "write_file", input: { path: "report.py", content: bo } }], [{ tool: "send_message", input: { to: "user", text: "Fixed the format, and `report.py` prints the date when you run it." } }]];
-  await page.locator('[data-nav="race"]').click();
+  await page.evaluate(() => (location.hash = "#/race"));
   const form = page.locator('form[data-form="race"]');
   await form.locator('[name="job"]').fill("Fix the date bug in report.py");
   assert.equal(await form.locator('[name="ids"]:checked').count(), 2);

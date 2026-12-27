@@ -1,9 +1,10 @@
 import { app, api } from "../state.js";
 import { esc } from "../text.js";
+import { up } from "../places.js";
 
 export function boxLogPage() {
   return `<div class="page">
-    <div class="head"><div><h1>Box Log</h1><div class="sub">Setup steps, box commands and their output, and every try to connect a screen.</div></div><div class="tools"><button class="btn" data-act="copy-boxlog">Copy All</button></div></div>
+    <div class="head"><div>${up("settings/walls", "Sandbox")}<h1>Box Log</h1><div class="sub">Setup steps, box commands and their output, and every try to connect a screen.</div></div><div class="tools"><button class="btn" data-act="copy-boxlog">Copy All</button></div></div>
     <div class="routes" id="boxlog"><div class="muted">Loading…</div></div>
   </div>`;
 }

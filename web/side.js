@@ -1,6 +1,7 @@
 import { listen } from "./report.js";
 import { app, projectName, here, api } from "./state.js";
 import { esc, left, dotOf, wordOf } from "./text.js";
+import { homeOf, pinned, places, svg } from "./places.js";
 import { sheet } from "./draw.js";
 import { openSheet, closeSheet } from "./sheet.js";
 import { offersHere } from "./pages/chat.js";
@@ -18,14 +19,27 @@ function count(id, n, what) {
   document.getElementById(id).innerHTML = n ? `<span class="sr">, </span>${n}<span class="sr"> ${what}</span>` : "";
 }
 
+function paintPins() {
+  const last = document.querySelector('.side [data-nav="settings"]');
+  const html = places().filter(pinned).map((p) => `<a href="#/${esc(p.id)}" data-nav="${esc(p.id)}" data-pinned>${svg(p.icon)}${esc(p.title)}</a>`).join("");
+  if (last.parentElement.dataset.pins === html) return;
+  last.parentElement.dataset.pins = html;
+  document.querySelectorAll("[data-pinned]").forEach((a) => a.remove());
+  last.insertAdjacentHTML("beforebegin", html);
+}
+
 export function side() {
   document.getElementById("version").textContent = app.version ? `mun ${app.version}${app.device ? ` on ${app.host}` : ""}` : "";
   document.getElementById("sudden").hidden = !app.sudden;
   paintSaves();
   const hash = location.hash;
-  for (const a of document.querySelectorAll("[data-nav]")) {
+  paintPins();
+  const at = hash.slice(2) || "agents";
+  const links = [...document.querySelectorAll("[data-nav]")];
+  const own = links.find((a) => a.dataset.nav === at || at.startsWith(`${a.dataset.nav}/`) && a.dataset.nav !== "settings")?.dataset.nav || homeOf(at) || at.split("/")[0];
+  for (const a of links) {
     const was = a.classList.contains("on");
-    a.classList.toggle("on", hash.startsWith("#/" + a.dataset.nav) || (hash.startsWith("#/old") && a.dataset.nav === "chat") || (!hash && a.dataset.nav === "agents"));
+    a.classList.toggle("on", a.dataset.nav === own);
     current(a, a.classList.contains("on"));
     if (!was && a.classList.contains("on")) a.scrollIntoView({ block: "nearest", inline: "center" });
   }
@@ -33,7 +47,7 @@ export function side() {
   const box = document.getElementById("side-agents");
   const list = here("agents");
   box.innerHTML = list.length
-    ? list.map((a) => `<a href="#/agent/${a.id}" data-agent="${a.id}" ${hash.split("/")[2] === a.id ? `class="on" aria-current="page"` : ""}><span>${esc(a.name)}</span>${a.status === "limit" && a.until ? `<span class="wait">${left(a.until)}</span>` : ""}<span class="dot ${dotOf(a)}" title="${wordOf(a)}"></span><span class="sr">${wordOf(a)}</span></a>`).join("")
+    ? list.map((a) => `<a href="#/agent/${a.id}" data-agent="${a.id}" ${hash.split("/")[2] === a.id ? `class="on" aria-current="page"` : ""}><span>${esc(a.name)}</span>${a.status === "limit" && a.until ? `<span class="wait">${left(a.until)}</span>` : ""}<span class="dot ${dotOf(a)}" title="${wordOf(a)}" aria-hidden="true"></span><span class="sr">${wordOf(a)}</span></a>`).join("")
     : `<div class="none">None yet</div>`;
   const chat = here("chat").length;
   app.seen[app.project] ??= chat;

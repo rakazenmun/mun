@@ -32,6 +32,7 @@ async function snap(name) {
 
 const go = (hash) => page.evaluate((h) => (location.hash = h), hash);
 const card = (name) => page.locator(".shelf-card").filter({ has: page.locator("h2", { hasText: new RegExp(`^${name}$`) }) });
+const mine = (name) => page.locator("#plugins .row", { hasText: name });
 const git = (...args) => execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8" }).trim();
 const entry = (commit, more) => ({ id: "note", name: "Note", author: "Ann", about: "Keeps notes for your agents.", access: ["code", "tools"], repo, folder: "note", commit, ...more });
 
@@ -89,10 +90,10 @@ test.after(async () => {
 test("the page lists what comes with mun when there's no internet, and Midnight adds with a press", async () => {
   await page.locator("h1").first().waitFor();
   assert.equal(hits, 0);
-  await page.locator('.side [data-nav="plugins"]').click();
+  await go("#/plugins");
   await page.locator(".shelf-old").waitFor();
-  assert.deepEqual(await page.locator(".shelf-card h2").allInnerTexts(), real.map((p) => p.name));
-  assert.match(await card("Theme Studio").innerText(), /Came with mun/);
+  assert.deepEqual(await page.locator(".shelf-card h2").allInnerTexts(), real.map((p) => p.name).filter((n) => n !== "Theme Studio"));
+  await mine("Theme Studio").waitFor();
   assert.match(await card("Chat Log").innerText(), /Read and write files on your computer/);
   await snap("offline");
   await card("Midnight").getByRole("button", { name: "Add Midnight" }).click();
@@ -101,15 +102,12 @@ test("the page lists what comes with mun when there's no internet, and Midnight 
   assert.match(await sheet.innerText(), /Change how mun looks/);
   assert.equal(await card("Midnight").locator("[data-plug]").count(), 0);
   await sheet.locator('[data-act="plug-install"]').click();
-  await card("Midnight").locator("[data-plug]").waitFor();
-  await go("#/settings");
-  await page.locator('#plugins').locator("xpath=..").locator('a[href="#/plugins"]').scrollIntoViewIfNeeded();
-  await snap("settings");
-  await page.locator('#plugins').locator("xpath=..").locator('a[href="#/plugins"]').click();
-  await card("Midnight").waitFor();
-  assert.equal(await card("Midnight").locator("[data-plug]").isChecked(), true);
-  assert.equal(await card("Midnight").locator("button").count(), 0);
-  assert.match(await card("Midnight").innerText(), /Pick it in Settings, under Appearance/);
+  await mine("Midnight").locator("[data-plug]").waitFor();
+  assert.equal(await card("Midnight").count(), 0);
+  assert.equal(await mine("Midnight").locator("[data-plug]").isChecked(), true);
+  await snap("installed");
+  await mine("Midnight").locator("a", { hasText: "General" }).click();
+  await page.locator("select[data-theme] option", { hasText: "Midnight" }).waitFor({ state: "attached" });
 });
 
 test("a plugin from another repo adds, updates and shows when it wants more", async () => {
@@ -117,7 +115,7 @@ test("a plugin from another repo adds, updates and shows when it wants more", as
   await show([...real, entry(one)]);
   await card("Note").getByRole("button", { name: "Add Note" }).click();
   await page.locator('#sheet [data-act="plug-install"]').click();
-  await card("Note").locator("[data-plug]").waitFor();
+  await mine("Note").locator("[data-plug]").waitFor();
   await show([...real, entry(save("2"))]);
   await card("Note").getByText("There's an update.").waitFor();
   await snap("update");
@@ -138,7 +136,8 @@ test("a plugin from another repo adds, updates and shows when it wants more", as
 });
 
 test("turning one off and on works from the page", async () => {
-  const on = card("Midnight").locator("[data-plug]");
+  await go("#/plugins");
+  const on = mine("Midnight").locator("[data-plug]");
   await on.uncheck();
   await until(page, async () => {
     const s = await (await fetch("/api/state", { headers: { "x-mun-token": document.querySelector('meta[name="mun-token"]').content } })).json();

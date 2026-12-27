@@ -54,7 +54,7 @@ test.after(async () => {
 });
 
 test("the import sheet lists servers by app with nothing ticked", async () => {
-  await page.evaluate(() => (location.hash = "#/settings"));
+  await page.evaluate(() => (location.hash = "#/settings/mcp"));
   await page.click('[data-act="bring-mcp"]');
   await page.waitForSelector("#sheet .bring");
   assert.deepEqual(await page.$$eval("#sheet h3", (all) => all.map((h) => h.firstChild.textContent.trim())), ["Claude Desktop", "Claude Code", "Cursor", "VS Code", "Codex"]);

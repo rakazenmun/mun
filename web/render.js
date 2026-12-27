@@ -5,7 +5,7 @@ import { focusPage } from "./focus.js";
 import { label } from "./sheet.js";
 import { paintDemo } from "./demo.js";
 import { rulesPage, loadRules } from "./pages/rules.js";
-import { plugPage, paintPanels } from "./plug.js";
+import { plugPage, paintPanels, dress } from "./plug.js";
 import { projectsPage } from "./pages/projects.js";
 import { tasksPage } from "./pages/tasks.js";
 import { changesPage, loadChanges, branchPage, loadBranch } from "./pages/changes.js";
@@ -26,15 +26,35 @@ import { shelfPage, loadShelf } from "./pages/plugins.js";
 import { settingsPage, routerModels, loadMemory } from "./pages/settings.js";
 import { routerPage, loadRoutes } from "./pages/router.js";
 import { dashPage, paintDash, countBoxes, reading } from "./pages/dashboard.js";
+import { isSettings, pin, settingsNav, up } from "./places.js";
 import { boxLogPage, loadBoxLog } from "./pages/boxlog.js";
 import { rest } from "./screen.js";
 import { side } from "./side.js";
 import { asking } from "./ask.js";
 import { showRequest } from "./sheet.js";
+import { fill, waits } from "./kept.js";
 import { askLeft, paintPlans } from "./plans.js";
+
+// words typed in a message box were gone after a look at another page
+const drafts = new Map();
+let at = "";
+
+function keepDraft() {
+  const form = $(".composer form", main);
+  if (!form || waits(app.view)) return;
+  form.text.value || app.tray.length ? drafts.set(at, { text: form.text.value, files: app.tray }) : drafts.delete(at);
+}
+
+function giveDraft(hash) {
+  at = `${app.project} ${hash}`;
+  const form = $(".composer form", main);
+  const kept = form && drafts.get(at);
+  if (kept && !waits(hash)) fill(form, kept);
+}
 
 function render() {
   const hash = location.hash.slice(2) || "agents";
+  keepDraft();
   stopPlay();
   reading();
   const moved = app.view && app.view !== hash;
@@ -96,6 +116,7 @@ function render() {
     main.innerHTML = dashPage();
     paintDash();
     countBoxes();
+    loadScores().catch(() => {});
   } else if (hash === "tasks") main.innerHTML = tasksPage();
   else if (hash === "rules") {
     main.innerHTML = rulesPage();
@@ -113,12 +134,11 @@ function render() {
   } else if (hash === "local") {
     main.innerHTML = localPage();
     loadOllama("local");
-  } else if (hash === "settings") {
-    main.innerHTML = settingsPage();
-    routerModels(app.settings.router?.keyId);
     loadMemory().catch((e) => toast(e.message));
-  } else if (hash === "router") {
+  } else if (hash.startsWith("settings")) main.innerHTML = settingsPage(hash);
+  else if (hash === "router") {
     main.innerHTML = routerPage();
+    routerModels(app.settings.router?.keyId);
     loadRoutes().catch((e) => toast(e.message));
   } else if (hash.startsWith("p/")) plugPage(hash);
   else if (hash === "boxlog") {
@@ -129,8 +149,19 @@ function render() {
     main.innerHTML = agentsPage();
     graniteBanner().catch(() => {});
   }
+  if (isSettings(hash)) {
+    const box = document.createElement("div");
+    box.className = `prefs ${hash === "settings" ? "top" : ""}`;
+    box.innerHTML = settingsNav(hash);
+    box.append(...main.children);
+    main.append(box);
+  }
   paintPanels(hash);
   paintPlans();
+  giveDraft(hash);
+  const start = $('form:is([data-form="race"] , [data-form="debate"]) textarea', main);
+  if (start && app.start) start.value = app.start;
+  app.start = "";
   if (/^(dashboard|keys|chat|race|merge\/\w+|agent\/\w+)$/.test(hash)) askLeft();
   side();
   if (hash === "debate" || hash === "race") label(main);
@@ -151,4 +182,5 @@ function rerender() {
 
 export const dashSoon = () => app.view === "dashboard" && drawSoon("dash", paintDash);
 
+dress((id) => ({ up: up("settings", "Settings"), pin: pin(id) }));
 later({ render, rerender });

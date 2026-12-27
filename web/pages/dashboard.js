@@ -6,6 +6,7 @@ import { shown, screenState, paintScreen } from "../screen.js";
 import { offersHere, chatHtml } from "./chat.js";
 import { raceWaits } from "./race.js";
 import { mergesHere, waits } from "./merge.js";
+import { scoreLine } from "./scores.js";
 import { limitsHtml } from "../plans.js";
 import { away, paintAway, read, told } from "../away.js";
 import { asksYou } from "../catchup.js";
@@ -20,6 +21,7 @@ export function dashPage() {
     <section class="group"><div class="group-head"><h2>Agents</h2></div><div class="list" id="dash-agents"></div></section>
     <section class="group" id="dash-screens-box"><div class="group-head"><h2>Screens</h2></div><div class="grid" id="dash-screens"></div></section>
     <section class="group"><div class="group-head"><h2>Chat</h2><a class="link" href="#/chat">Open Chat</a></div><div class="room dash-chat" id="dash-chat"></div></section>
+    <section class="group"><div class="group-head"><h2>Scores</h2></div><div class="list"><a class="row" href="#/scores"><span class="grow" id="dash-scores">${scoreLine(app.scores)}</span><span class="chev" aria-hidden="true">›</span></a></div></section>
     <div id="plug-panels"></div>
   </div>`;
 }
@@ -73,7 +75,7 @@ function needs() {
   const older = Math.max(0, wrote.length - WROTE);
   if (older) out.push(`<a class="row" href="#/chat"><span class="grow muted">${older.toLocaleString("en-US")} older message${older === 1 ? "" : "s"}</span><span class="chev" aria-hidden="true">›</span></a>`);
   for (const m of wrote.slice(older)) out.push(`<a class="row" href="#/chat"><span class="grow"><b>${esc(m.from)}</b> wrote to you: ${esc(plain(m.text).slice(0, 140))}</span><span class="chev" aria-hidden="true">›</span></a>`);
-  if (app.wall.on && app.wall.status === "error") out.push(`<a class="row" href="#/settings"><span class="grow"><b>Walls</b> ${esc(app.wall.why)}</span><span class="chev" aria-hidden="true">›</span></a>`);
+  if (app.wall.on && app.wall.status === "error") out.push(`<a class="row" href="#/settings/walls"><span class="grow"><b>Walls</b> ${esc(app.wall.why)}</span><span class="chev" aria-hidden="true">›</span></a>`);
   if (app.settings.boxes && b.status === "error") out.push(`<a class="row" href="#/boxlog"><span class="grow"><b>Boxes</b> ${esc(b.error)}</span><span class="chev" aria-hidden="true">›</span></a>`);
   return out.length ? `<section class="group"><div class="group-head"><h2>Needs You<span class="count">${out.length + Math.max(0, older - 1)}</span></h2></div><div class="list needs">${out.join("")}</div></section>` : away() ? "" : `<div class="banner calm"><span>Nothing needs you right now.</span></div>`;
 }

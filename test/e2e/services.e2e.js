@@ -92,7 +92,7 @@ test("all three can be added, and models come from the service or get typed", as
 });
 
 test("the router takes a typed model when the service has no list", async () => {
-  await go("#/settings");
+  await go("#/router");
   await page.selectOption('form[data-form="router"] [name="keyId"]', { label: "Mine · Custom" });
   await page.waitForSelector('form[data-form="router"] [name="typed"]', { state: "visible" });
   await page.fill('form[data-form="router"] [name="typed"]', "some-model");

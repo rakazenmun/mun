@@ -207,7 +207,8 @@ test("several branches go in one after another with the test between them", asyn
     git(a.folder, "commit", "-qm", `Add ${name.toLowerCase()}.js`);
   }
   await go("#/agents");
-  await page.locator('a[href="#/merges"]').click();
+  await page.locator('main [data-act="more-agents"]').click();
+  await page.locator("#menu").getByText("Merge Branches").click();
   const form = page.locator('form[data-form="merges"]');
   await form.waitFor();
   assert.deepEqual(await form.locator('[name="at"]').evaluateAll((l) => l.map((x) => x.checked)), [false, true, true]);

@@ -38,7 +38,7 @@ function findHeld({ el, key, at, before, act, nth }) {
 }
 
 export function focusTop() {
-  const h = $("h1", main) || main;
+  const h = [...main.querySelectorAll("h1")].find((x) => x.getClientRects().length) || main;
   h.tabIndex = -1;
   h.focus({ preventScroll: true });
 }

@@ -378,10 +378,9 @@ test("an issue and a race take them too", async () => {
 // alerts, editor and walls
 test("alerts, the editor and the wall in Settings", async () => {
   await go("#/settings");
-  for (const [name, shot] of [["Alerts", "m80-alerts"], ["Walls", "m81-walls"]]) {
-    await main("h2", { hasText: name }).first().evaluate((el) => el.scrollIntoView());
-    await look(shot);
-  }
+  await look("m80-alerts");
+  await go("#/settings/walls");
+  await look("m81-walls");
   await go("#/dashboard");
   await look("m82-dashboard");
   await go(`#/agent/${id}/changes`);
@@ -477,7 +476,7 @@ test("other agent apps", async () => {
 
 // other computers
 test("other computers and phones", async () => {
-  await go("#/settings");
+  await go("#/settings/devices");
   await main('[name="at"]').fill("https://zoes-computer-at-home.tail1234.ts.net");
   await press("Save address");
   await main(".row", { hasText: "mun itself stays on this computer" }).waitFor();
@@ -530,7 +529,7 @@ test("alerts on a phone", async () => {
       await main("#code").fill(ticket);
       await main(".btn.blue").click();
     }
-    await main("h1").first().waitFor();
+    await main("h1:visible").first().waitFor();
     await go("#/settings");
     const row = main(".row", { hasText: name === "android" ? "even when mun is closed" : "Add to Home Screen" });
     await row.waitFor();

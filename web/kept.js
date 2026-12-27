@@ -25,7 +25,7 @@ export function markText(view, what) {
 
 const composer = () => $(".composer form", main);
 
-function fill(form, { text, files, until }) {
+export function fill(form, { text, files, until }) {
   if (until) {
     untilRow(true, true);
     if (until.spot) form.elements.repo.value = until.spot;

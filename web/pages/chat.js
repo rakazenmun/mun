@@ -2,12 +2,14 @@ import * as lines from "../lines.js";
 import { nextHtml } from "../free.js";
 import { noMessages } from "../demo.js";
 import { goalNote } from "../goal.js";
-import { app, api, here, PAGE, agentById } from "../state.js";
+import { app, api, here, PAGE, agentById, raceNow } from "../state.js";
 import { found, esc, doing, $, ago, tint, nick, bubble, filesOf, long } from "../text.js";
 import { atEnd, scrollEnd, main, render, toast } from "../draw.js";
 import { clip } from "../composer.js";
+import { svg } from "../places.js";
 import { offerHtml } from "./rules.js";
 import { point } from "./old.js";
+import { raceOn } from "./race.js";
 import { failLine, nowLine, put, slow, slowLine, time } from "../now.js";
 
 export function showChat() {
@@ -21,12 +23,13 @@ export function chatPage() {
   const head = here("agents").find((a) => a.lead);
   app.seen[app.project] = chat.length;
   return `<div class="page">
-    <div class="head"><div><h1>Chat</h1><div class="sub">${head ? `The router picks who answers messages to everyone. ${esc(head.name)}, the lead, answers when it's unclear whose part it is.` : "Every message between agents, and yours."}</div></div>
+    <div class="head"><div><h1>Chat</h1><div class="sub">${head ? `The router picks who answers. When it isn't sure, ${esc(head.name)} does.` : "Every message between agents, and yours."}</div></div>
     <div class="tools"><input class="search" type="search" data-search="chat" placeholder="Search" aria-label="Search"><button class="btn" data-act="find">Search All</button><a class="btn" href="#/old">Old Chats</a></div></div>
     <div id="demo"></div>
     <div class="room" id="room">${chat.length ? chatRows(chat) : noMessages()}</div>
+    <div class="going" id="going">${goingHtml()}</div>
     <div class="busy" id="busy" hidden></div>
-    <div class="composer"><form data-form="post"><div class="fits" id="fits" hidden></div><div class="tray"></div><label class="to"><span>Everyone</span><svg viewBox="0 0 10 6"><path d="M1 1l4 4 4-4"/></svg><select name="to" aria-label="To">${toHtml()}</select></label>${clip}<textarea rows="1" placeholder="Message" aria-label="Message" aria-autocomplete="list" name="text"></textarea><button class="send" title="Send" aria-label="Send">↑</button></form></div>
+    <div class="composer"><form data-form="post"><div class="fits" id="fits" hidden></div><div class="tray"></div><label class="to"><span>Everyone</span><svg viewBox="0 0 10 6"><path d="M1 1l4 4 4-4"/></svg><select name="to" aria-label="To">${toHtml()}</select></label>${clip}<textarea rows="1" placeholder="Message" aria-label="Message" aria-autocomplete="list" name="text"></textarea><span class="ways-in" ${here("agents").length > 1 ? "" : "hidden"}><button type="button" data-act="start-race" title="Agents do the same job, you keep the best">${svg("race")}Race</button><button type="button" data-act="start-debate" title="Two agents argue a question">${svg("debate")}Debate</button></span><button class="send" title="Send" aria-label="Send">↑</button></form></div>
   </div>`;
 }
 
@@ -48,6 +51,36 @@ function busyHtml() {
   const [next] = app.routing.values();
   if (next) return `<span class="dot working"></span><span>${next.gets ? `This goes out when ${esc(next.gets)} is downloaded.` : `Picking who answers${time(next.at)}`}${next.near && !next.gets ? `<br><span class="hint">${slowLine}</span>` : ""}</span>`;
   return "";
+}
+
+// races and debates
+function goingHtml() {
+  const row = (hash, what, text, line) => `<a class="row" href="#/${hash}"><span class="grow one"><b>${what}</b> ${esc(text)}</span><span class="muted">${line}</span><span class="chev" aria-hidden="true">›</span></a>`;
+  const r = raceNow();
+  const d = here("debates").at(-1);
+  const rows = [];
+  if (["open", "copying", "keeping"].includes(r?.status)) rows.push(row("race", "Race", r.job.split("\n")[0], r.status === "open" && !raceOn(r) ? "Pick the copy to keep" : `${r.lanes.filter((l) => l.state === "done").length} of ${r.lanes.length} done`));
+  if (d?.status === "running") rows.push(row("debate", "Debate", d.question, `Round ${Math.floor(d.turn / 2) + 1} of ${d.rounds}`));
+  return rows.length ? `<div class="list">${rows.join("")}</div>` : "";
+}
+
+export function paintGoing() {
+  const box = document.getElementById("going");
+  if (!box) return;
+  const stick = atEnd();
+  if (put(box, goingHtml())) scrollEnd(stick);
+}
+
+export function startFrom(what) {
+  const box = $(".composer textarea", main);
+  const text = box.value.trim();
+  const busy = what === "race" ? ["open", "copying", "keeping"].includes(raceNow()?.status) : here("debates").at(-1)?.status === "running";
+  if (text && !busy) {
+    box.value = "";
+    app[what === "race" ? "newRace" : "newDebate"] = true;
+    app.start = text;
+  }
+  location.hash = `#/${what}`;
 }
 
 export function paintBusy() {
@@ -120,6 +153,7 @@ export function paintTo() {
   const to = $('form[data-form="post"] select[name="to"]', main);
   if (!to) return;
   const was = to.value;
+  $(".ways-in", main).hidden = here("agents").length < 2;
   to.innerHTML = toHtml();
   to.value = [...to.options].some((o) => o.value === was) ? was : "everyone";
   if (to.value !== was) to.dispatchEvent(new Event("change", { bubbles: true }));

@@ -74,7 +74,8 @@ test.after(async () => {
 });
 
 test("a finished job shows up while the page is open and an undo changes it", async () => {
-  await page.locator('[data-nav="scores"]').click();
+  await go("#/dashboard");
+  await page.locator('main a[href="#/scores"]').click();
   await page.locator("#scores", { hasText: "No jobs yet" }).waitFor();
   const { id } = await api("POST", "/api/keys", { provider: "anthropic", label: "mine", secret: "sk-ant-test-scores-112233" });
   const ada = await api("POST", "/api/agents", { keyId: id, name: "Ada", model: "claude-sonnet-5-5" });

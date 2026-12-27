@@ -71,7 +71,16 @@ async function open() {
   await it.page.locator("#version", { hasText: "mun" }).waitFor();
 }
 
-const nav = (name) => it.page.locator(`.side [data-nav="${name}"]`).click();
+const inside = ["keys", "local", "router", "rules", "plugins", "settings/walls", "settings/devices", "settings/mcp"];
+const nav = async (name) => {
+  if (inside.includes(name)) await it.page.locator('.side [data-nav="settings"]').click();
+  if (["race", "debate"].includes(name)) {
+    await it.page.locator('.side [data-nav="chat"]').click();
+    if (!(await it.page.locator(".ways-in").isVisible())) return it.page.evaluate((h) => (location.hash = h), `#/${name}`);
+  }
+  if (name === "scores") await it.page.locator('.side [data-nav="dashboard"]').click();
+  await it.page.locator(inside.includes(name) ? `.set-nav a[href="#/${name}"]` : ["race", "debate"].includes(name) ? `[data-act="start-${name}"]` : name === "scores" ? 'main a[href="#/scores"]' : `.side [data-nav="${name}"]`).click();
+};
 const press = (name, root = it.page.locator("#main")) => root.getByRole("button", { name, exact: true }).first().click();
 
 async function visit(name) {
@@ -488,7 +497,7 @@ test("servers from other apps come in, and an agent uses one", async () => {
   const roam = process.platform === "darwin" ? path.join(user, "Library", "Application Support") : win ? env.APPDATA : env.XDG_CONFIG_HOME;
   const echo = fileURLToPath(new URL("../files/echo-mcp.js", import.meta.url));
   put(roam, { "Claude/claude_desktop_config.json": JSON.stringify({ mcpServers: { "company-wide-knowledge-base-search": { command: "node", args: [echo], env: { END: "!" } } } }) });
-  await nav("settings");
+  await nav("settings/mcp");
   await it.page.locator('[data-act="bring-mcp"]').click();
   await sheet().locator('[name="pick"]').first().check();
   await look("60-import");
@@ -527,10 +536,10 @@ test("the rest of the pages with a full app", async () => {
   await look("70-task-sheet");
   await sheet().locator(".btn.blue").click();
   await sheet().waitFor({ state: "hidden" });
-  for (const p of ["projects", "dashboard", "chat", "debate", "tasks", "rules", "local", "router", "settings"]) {
+  for (const p of ["projects", "dashboard", "chat", "debate", "tasks", "rules", "local", "router", "settings", "settings/walls", "settings/devices", "settings/mcp", "plugins"]) {
     await nav(p);
     await wait(300);
-    await look(`71-full-${p}`);
+    await look(`71-full-${p.replace("/", "-")}`);
   }
   await visit(ada);
   await it.page.locator('[data-act="edit-agent"]').first().click();
@@ -573,7 +582,8 @@ test("the sheets and pages you open less often", async () => {
   await peek("76-gif", () => act("gif-run").click());
   await nav("agents");
   await peek("77-team", async () => {
-    await act("import-team").click();
+    await act("more-agents").click();
+    await it.page.locator('#menu [data-act="import-team"]').click();
     await sheet().locator('input[type="file"]').setInputFiles(fileURLToPath(new URL("../../teams/2-dev.mun", import.meta.url)));
     await sheet().locator("#team-add").waitFor();
   });
@@ -581,9 +591,11 @@ test("the sheets and pages you open less often", async () => {
   await peek("77-project", () => act("rename-project").click());
   await nav("keys");
   await peek("78-account", () => act("add-account").click());
-  await nav("settings");
+  await nav("settings/mcp");
   await peek("78-server", () => act("add-mcp").click());
+  await nav("settings/devices");
   await peek("78-phone", () => act("bridge").click());
+  await nav("plugins");
   await peek("78-plugin", () => act("plug-set").click());
   await peek("79-find", () => it.page.keyboard.press("ControlOrMeta+k"));
   await it.page.route(/\/api\/box\/log/, (r) => r.fulfill({ json: { log: [{ at: Date.now(), kind: "box", text: `${ada} ran npm install --save-dev @company/very-long-package-name-that-never-ends in /home/mun/work/quarterly-report`, out: "added 212 packages in 9s" }, { at: Date.now(), kind: "error", text: "Boxes: couldn't reach the download" }] } }));

@@ -1,5 +1,6 @@
 import { app, names } from "../state.js";
-import { kilo, isFree, planned, spentText, esc, aria, spentLine, words } from "../text.js";
+import { pin, up } from "../places.js";
+import { kilo, isFree, planned, spentText, esc, aria, spentLine, dotOf, wordOf } from "../text.js";
 
 export function usageLine(k) {
   const tokens = `${kilo(k.usage.input + k.usage.output)} tokens`;
@@ -14,7 +15,7 @@ function keyGroup(k) {
     <div class="tools"><span class="muted" data-usage="${k.id}">${usageLine(k)}</span>${k.provider === "chatgpt" ? `<button class="btn small" data-act="chatgpt" data-key="${k.id}" ${aria(`Sign In Again to ${k.label}`)}>Sign In Again</button>` : ""}<button class="btn small" data-act="add-agent" data-key="${k.id}" ${aria(`Add Agent on ${k.label}`)}>Add Agent</button><button class="btn small red" data-act="del-key" data-key="${k.id}" ${aria(`Remove ${k.label}`)}>Remove</button></div></div>
     ${k.provider === "chatgpt" && !k.plan ? `<div class="hint danger">This sign-in didn't share plan usage, so its agents can't run. Sign in again and allow it. Plan usage works with ChatGPT Plus and Pro.</div>` : ""}
     <div data-left="${k.id}"></div>
-    <div class="list">${mine.length ? mine.map((a) => `<a class="row" href="#/agent/${a.id}"><span class="dot ${a.status}"></span><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span></span><span class="muted">${spentLine(a)}</span><span class="muted">${words[a.status]}</span><span class="chev" aria-hidden="true">›</span></a>`).join("") : `<div class="row muted">No agents on this key yet.</div>`}</div>
+    <div class="list">${mine.length ? mine.map((a) => `<a class="row" href="#/agent/${a.id}"><span class="dot ${dotOf(a)}"></span><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span></span><span class="muted">${spentLine(a)}</span><span class="muted">${wordOf(a)}</span><span class="chev" aria-hidden="true">›</span></a>`).join("") : `<div class="row muted">No agents on this key yet.</div>`}</div>
     ${k.provider === "ollama" ? `<div class="list models" data-models="${k.id}"><div class="row muted">Loading models…</div></div>` : ""}</section>`;
 }
 
@@ -54,8 +55,8 @@ function appsGroup() {
 export function keysPage() {
   const mine = app.keys.filter((k) => !k.local && !k.app);
   return `<div class="page">
-    <div class="head"><div><h1>API Keys</h1><div class="sub">Keys are saved only on this computer. Each key can run many agents.</div></div>
-    <div class="tools"><button class="btn" data-act="chatgpt">Sign in with ChatGPT</button><button class="btn blue" data-act="add-key">Add API Key</button></div></div>
+    <div class="head"><div>${up("settings", "Settings")}<h1>API Keys</h1><div class="sub">Keys are saved only on this computer. Each key can run many agents.</div></div>
+    <div class="tools"><button class="btn" data-act="chatgpt">Sign in with ChatGPT</button><button class="btn blue" data-act="add-key">Add API Key</button></div>${pin("keys")}</div>
     ${mine.length ? mine.map(keyGroup).join("") : `<div class="empty"><h2>No keys yet</h2><div>Add an API key, or sign in with ChatGPT to use your Plus or Pro plan. LM Studio and other services that work like OpenAI go here too. Free models that run on this computer are in Local Models.</div><button class="btn blue" data-act="add-key">Add API Key</button></div>`}
     ${appsGroup()}
   </div>`;

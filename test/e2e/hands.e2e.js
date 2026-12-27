@@ -206,7 +206,7 @@ test("a saved template makes the same agent again", async () => {
 
 test("schedules, triggers and notes save from their forms, and Remove takes them off", async () => {
   await go(`#/agent/${ids.Ada}`);
-  await page.locator("#schedules .muted").waitFor();
+  await page.locator("#schedules:empty").waitFor({ state: "attached" });
   const plan = async (repeat, more) => {
     await page.click('[data-act="add-schedule"]');
     await page.fill('#sheet [name="text"]', `Check ${repeat}`);
@@ -316,11 +316,11 @@ test("what needs you is on the dashboard with its reason, and boxes say how far 
   const needs = await page.$$eval("#dash-needs .row", (all) => all.map((r) => r.querySelector(".grow").textContent));
   assert.ok(["Ada stopped with an error: No <b>credit</b> left", "Cy is over its budget", "Cy is waiting for you to hand its screen back", "Cy has a screen error: No screen", "Boxes The box engine didn't start"].every((x) => needs.includes(x)), needs.join("\n"));
   assert.deepEqual(await page.$$eval("#dash-screens .screen-state .danger", (all) => all.map((x) => x.textContent)), ["The box engine didn't start", "The box engine didn't start"]);
-  await see("#/settings", (s) => {
+  await see("#/settings/walls", (s) => {
     s.settings.boxes = true;
     s.box = { ...s.box, status: "downloading", pct: 42 };
   });
-  const box = page.locator(".group", { has: page.locator("h2", { hasText: "Sandbox" }) });
+  const box = page.locator(".group", { has: page.locator("h2", { hasText: "Boxes" }) });
   assert.match(await box.textContent(), /Downloading Lima 42%…/);
   assert.equal(await box.locator(".meter span").evaluate((el) => el.style.width), "42%");
   await page.route("**/api/keys/local/models", (r) => r.fulfill({ json: { models: ["mine:1b"] } }));

@@ -36,7 +36,7 @@ test.after(async () => {
   fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
 });
 
-const go = (name) => page.locator(`.side [data-nav="${name}"]`).click();
+const go = (name) => page.evaluate((h) => (location.hash = h), `#/${name}`);
 const size = async (w, h) => {
   await app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setSize(w, h), [w, h]);
   await page.waitForFunction((w) => Math.abs(innerWidth - w) < 40, w);

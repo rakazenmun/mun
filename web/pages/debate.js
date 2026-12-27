@@ -2,6 +2,7 @@ import { here, agentById, app, api } from "../state.js";
 import { esc, ago, bubble, tint, $, md } from "../text.js";
 import { main, render, scrollEnd, drawSoon, atEnd } from "../draw.js";
 import { eventHtml, steps, catchUp } from "../events.js";
+import { pin, up } from "../places.js";
 import { nowLine, put, slow, slowLine } from "../now.js";
 
 export const debateNow = () => here("debates").at(-1);
@@ -45,13 +46,13 @@ function debateSide(d, i) {
 export function debatePage() {
   const d = debateNow();
   if (!d || app.newDebate) return `<div class="page">
-    <div class="head"><div><h1>Debate</h1><div class="sub">Two agents argue a question in turns. You watch both sides think.</div></div>${d ? `<div class="tools"><button class="btn" data-act="debate-back">Back</button></div>` : ""}</div>
+    <div class="head"><div>${up("chat", "Chat")}<h1>Debate</h1><div class="sub">Two agents argue a question in turns. You watch both sides think.</div></div>${d ? `<div class="tools"><button class="btn" data-act="debate-back">Last Debate</button></div>` : ""}${pin("debate")}</div>
     ${debateForm()}
   </div>`;
   const run = d.status === "running";
   return `<div class="page wide">
-    <div class="head sticky"><div><h1 class="question">${esc(d.question)}</h1><div class="sub">${d.sides.map((s, i) => `<b class="${tint(sideName(d, i))}">${esc(sideName(d, i))}</b> ${esc(s.side)}`).join(" vs ")} · ${d.rounds} ${d.rounds === 1 ? "round" : "rounds"}</div></div>
-    <div class="tools">${run ? `<button class="btn" data-act="debate-stop" data-id="${d.id}">Stop</button>` : `<button class="btn" data-act="debate-share" data-id="${d.id}">Share</button><button class="btn blue" data-act="debate-new">New Debate</button>`}</div></div>
+    <div class="head sticky"><div>${up("chat", "Chat")}<h1 class="question">${esc(d.question)}</h1><div class="sub">${d.sides.map((s, i) => `<b class="${tint(sideName(d, i))}">${esc(sideName(d, i))}</b> ${esc(s.side)}`).join(" vs ")} · ${d.rounds} ${d.rounds === 1 ? "round" : "rounds"}</div></div>
+    <div class="tools">${run ? `<button class="btn" data-act="debate-stop" data-id="${d.id}">Stop</button>` : `<button class="btn" data-act="debate-share" data-id="${d.id}">Share</button><button class="btn blue" data-act="debate-new">New Debate</button>`}</div>${pin("debate")}</div>
     <div class="arena">
       <section class="think-col"><h3 aria-level="2">${esc(sideName(d, 0))}</h3><div id="side-0">${debateSide(d, 0)}</div></section>
       <section class="talk" id="talk">${debateTalk(d)}</section>

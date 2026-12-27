@@ -243,7 +243,7 @@ test("12.4 with boxes off a command asks, then runs in cmd, and PowerShell works
 });
 
 test("12.5 turning boxes on sets them up or says plainly what to do", { skip: again ? "second start" : process.env.MUN_DAY12_BOXES !== "1" && "set MUN_DAY12_BOXES=1 to try boxes", timeout: 600000 }, async () => {
-  await go("#/settings");
+  await go("#/settings/walls");
   const form = page.locator('form[data-form="box"]');
   await form.locator('input[name="boxes"]').setChecked(true);
   await form.locator("button").click();
@@ -407,7 +407,7 @@ test("12.10 Ctrl+K opens the palette", { skip: again && "second start" }, async 
 });
 
 test("12.11 Telegram pairs, and a phone message reaches Ada and her answer comes back", { skip: again && "second start" }, async () => {
-  await go("#/settings");
+  await go("#/settings/devices");
   await page.locator('[data-act="bridge"][data-kind="telegram"]').click();
   const form = page.locator('#sheet form[data-form="bridge"]');
   await form.locator('input[name="token"]').fill("123:abc");
