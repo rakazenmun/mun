@@ -5,7 +5,7 @@ import { pushHtml } from "../push.js";
 import { qrSvg } from "../qr.js";
 import { main } from "../draw.js";
 import { openSheet } from "../sheet.js";
-import { boxHtml, namesHtml, wallHtml } from "../box.js";
+import { boxHtml, wallHtml } from "../box.js";
 import { first } from "../sheets/agent.js";
 import { changerText } from "../bring.js";
 import { keyHint } from "../needs.js";
@@ -39,8 +39,7 @@ export function settingsPage() {
       <div class="list"><label class="row check"><span class="grow">Wall in commands${app.wall.system === "win32" ? "" : " and MCP servers"} that run on this computer<span class="muted"> · They can only change files in ${app.wall.system === "win32" ? "your agents' folders" : "the agent's folder"}, and can't read ${app.wall.system === "win32" ? "your keys or browser data" : "the rest of your home folder"}. mun asks when one needs more.</span></span><input type="checkbox" data-wall="walls" ${app.wall.on ? "checked" : ""}></label>
       ${app.wall.system === "win32" ? "" : `<label class="row check"><span class="grow">Don't ask before commands the wall holds<span class="muted"> · Rules that say ask first or never still count, and mun asks when a command needs something outside.${app.wall.net === "any" ? " They can use any site unless you change that here." : ""}</span></span><input type="checkbox" data-wall="wallFree" ${app.settings.wallFree ? "checked" : ""}></label>`}
       ${app.wall.holdsNet ? `<div class="row"><span class="grow">Internet for these commands<span class="muted"> · ${netText[app.wall.net]}</span></span><select data-wall="wallNet" aria-label="Internet for these commands">${[["ask", "Ask for each site"], ["any", "Any site"], ["off", "Off"]].filter(([v]) => v !== "ask" || app.wall.sites).map(([v, t]) => `<option value="${v}" ${v === app.wall.net ? "selected" : ""}>${t}</option>`).join("")}</select></div>` : ""}
-      <div class="row" id="wall">${wallHtml()}</div>
-      <div id="wall-names">${namesHtml()}</div></div></section>
+      <div class="row" id="wall">${wallHtml()}</div></div></section>
     <section class="group"><div class="group-head"><h2>Sandbox</h2></div>
       <div class="list"><form class="row" data-form="box"><span class="grow">Run agent commands in a Linux box that holds only their folder</span><label class="check"><input type="checkbox" name="boxes" aria-label="On, run commands in a Linux box" ${app.settings.boxes ? "checked" : ""}>On</label><input name="boxMemory" type="number" min="0.25" max="16" step="0.25" value="${app.settings.boxMemory || 1}" class="num" aria-label="Memory for each box, GB"><span>GB each</span><button class="btn small" aria-label="Save sandbox">Save</button></form>
       <label class="row check"><span class="grow">Internet in boxes<span class="muted"> · Nothing leaves the box without your OK. Turn this on to give that OK for every box.</span></span><input type="checkbox" data-boxnet ${app.settings.boxNet === false ? "" : "checked"}></label>
@@ -125,7 +124,7 @@ function canText(a) {
   const of = (act) => a.can.filter((x) => (x.act === "write") === act).map((x) => x.name);
   const files = [of(true).length && `Can change ${list(of(true))}.`, of(false).length && `Can read ${list(of(false))}.`].filter(Boolean).join(" ");
   if (a.how === "docker") return `Runs in its own Docker container. ${files}`;
-  return `${files || "Can't see your files."}${a.names ? " It can open others if it knows their exact path." : ""} ${{ any: "Can go to any site.", some: `Can only go to sites with packages and git${a.sites.length ? `, and ${list(a.sites)}` : ""}.`, off: "Has no internet." }[a.net]}`;
+  return `${files || "Can't see your files."} ${{ any: "Can go to any site.", some: `Can only go to sites with packages and git${a.sites.length ? `, and ${list(a.sites)}` : ""}.`, off: "Has no internet." }[a.net]}`;
 }
 
 const accessHtml = (s) => (s.access ? `<br><span class="small ${s.access.how === "full" && s.access.why !== "none" ? "warnish" : "muted"}">${esc(canText(s.access))}${s.access.tried ? ` It tried to reach ${esc(list(s.access.tried))}.` : ""}</span>` : "");

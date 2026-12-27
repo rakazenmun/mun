@@ -8,7 +8,9 @@ import { mockServer } from "./mock.js";
 
 const win = process.platform === "win32";
 const top = fs.realpathSync.native(fs.mkdtempSync(path.join(os.homedir(), ".mun-asks-walls-")));
-const secret = path.join(top, "taxes.txt");
+const vault = win ? path.join(os.homedir(), ".aws", `mun-asks-${process.pid}`) : top;
+fs.mkdirSync(vault, { recursive: true });
+const secret = path.join(vault, "taxes.txt");
 fs.writeFileSync(secret, "hidden-word\n");
 const script = (f) => fs.existsSync(f) && fs.readFileSync(f).subarray(0, 2).toString() === "#!";
 process.env.PATH = process.env.PATH.split(path.delimiter).filter((d) => !script(path.join(d, "git"))).join(path.delimiter);
@@ -61,6 +63,7 @@ test.after(async () => {
   server.close();
   mock.server.close();
   await clear(top);
+  await clear(vault);
 });
 
 test("the wall holds the changed command, and asks about that one", on, async () => {
@@ -158,7 +161,7 @@ test("a file swapped for a link after the check stays unread, and nothing asks t
 });
 
 test("git settings planted after the check can't run code outside the wall", on, async () => {
-  const mark = path.join(top, "ran.txt");
+  const mark = path.join(vault, "ran.txt");
   const was = fs.readFileSync(file(".git/config"), "utf8");
   const run = win ? `cmd /c echo x > ${mark.replaceAll("\\", "/")}` : `touch ${mark}; cat`;
   await reads("git diff", () => {

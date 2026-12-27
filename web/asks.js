@@ -27,7 +27,6 @@ export function askLine(r) {
   if (r.kind === "guide") return `wants to follow ${r.target}`;
   if (["mcp", "plugin"].includes(r.kind)) return `wants to use ${r.target}`;
   if (r.kind === "server") return `is using ${r.server}, which ${{ reach: `wants to reach ${r.target}`, internet: "wants to use the internet", "no walls": "needs to run without the wall", write: "wants to change this" }[r.act] || "wants to read this"}`;
-  if (r.kind === "names") return `wants to run ${r.target}, which the wall stops`;
   if (r.kind === "text") return `wrote a ${r.target} call in its text`;
   if (r.kind === "helper") return `wants to make a helper called ${r.detail}`;
   if (r.kind === "rule") return `wants to ${r.detail}`;
@@ -40,12 +39,11 @@ export function askLine(r) {
 export function wallNotes(r) {
   if (r.kind === "web" && r.command) return ["The command waits while you decide."];
   if (r.kind === "server") return [r.act === "no walls" ? `If you allow this, ${r.server} runs with your full access.` : `If you allow this, ${r.server} starts again and the tool runs once more.`];
-  if (r.kind === "names") return [`${r.target} looks up the full path of its files, and the wall doesn't let it.`, "If you allow this, it runs again, and it can open a file in your home folder or another agent's folder if it knows the exact path. Your keys and browser data stay closed."];
   if (r.command) return ["The wall stopped the command here. If you allow this, it runs again."];
   if (r.kind !== "command") return [];
   if (r.act === "internet") return ["If you allow this, it runs again with internet."];
   const box = r.act === "box not ready" && "Its box is still setting up, so this runs on this computer, not in the box.";
-  const reach = r.walled ? `${r.walled.wide ? "Its folder is your home folder, so it can change most files there, but not read your keys or browser data." : `It can only change files in its folder${r.walled.many ? "s" : ""}, and it can't read the rest of your home folder.`}${r.walled.repo ? ` It can read the repo ${r.walled.many ? "each" : "its"} folder is in.` : ""} ${{ any: "It can use the internet.", ask: "mun asks before it goes to a new site.", off: "It has no internet." }[r.walled.net]}` : r.act === "no walls" ? "The wall stopped it. If you allow this, it runs again with your access, so it can reach outside the folder." : r.test ? "" : "It runs with your access, so it can reach outside the folder.";
+  const reach = r.walled ? `${r.walled.wide ? "Its folder is your home folder, so it can change most files there, but not read your keys or browser data." : `It can only change files in ${r.walled.home ? "your agents' folders" : `its folder${r.walled.many ? "s" : ""}`}, and it can't read ${r.walled.home ? "your keys or browser data" : "the rest of your home folder"}.`}${r.walled.repo ? ` It can read the repo ${r.walled.many ? "each" : "its"} folder is in.` : ""} ${{ any: "It can use the internet.", ask: "mun asks before it goes to a new site.", off: "It has no internet." }[r.walled.net]}` : r.act === "no walls" ? "The wall stopped it. If you allow this, it runs again with your access, so it can reach outside the folder." : r.test ? "" : "It runs with your access, so it can reach outside the folder.";
   const read = r.act === "setup" && r.detail;
   const again = r.again === "wall" ? "You always allow this behind the wall, but the wall is off now, so mun asks again." : r.again && "You always allow this, but what it runs in package.json changed since then, so mun asks again.";
   return [box, reach, read, again].filter(Boolean);

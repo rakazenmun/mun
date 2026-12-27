@@ -950,7 +950,6 @@ async function walled(agent, { command, reason, saw, most }, ctx, sweep) {
       if (res !== "allow") return `${out}\n[mun] ${line} ${res === "deny" ? "The user said no, so leave it alone." : res}`;
       if (stop.kind === "loose") return (said = await run(command, folder, ctx.signal, false, agent.id));
       if (stop.kind === "net") net = true;
-      else if (stop.kind === wall.NAMES) more.push(stop);
       else {
         tidy.push(wall.prepare(stop));
         more.push({ kind: "path", target: stop.target, act: stop.act, dir: stop.dir });
@@ -1337,8 +1336,7 @@ export async function runTool(agent, name, input, ctx) {
     const head = inBox ? "[box]" : `[host${early ? ", the box is still setting up" : ""}]`;
     const changed = command === input.command ? "" : `[The user changed your command, so this ran instead: ${command}]\n`;
     const slow = output.startsWith("stopped after") && most < MOST * 60000 ? `\n[mun] If it needs longer, run it again with minutes set, up to ${MOST}.` : "";
-    const netOff = output.startsWith("stopped after") && wall.up(agent) && wall.net() === "off" ? `\n[mun] internet is off for this agent so a command that goes online stalls instead of failing. the user can turn it on in settings under walls.` : "";
-    return { output: `${head}\n${changed}${output}${slow}${netOff}`, label, note: output.split("\n")[0], files: !quick, wide: files.wide };
+    return { output: `${head}\n${changed}${output}${slow}`, label, note: output.split("\n")[0], files: !quick, wide: files.wide };
   }
 
   if (name === "open_url") {

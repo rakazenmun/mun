@@ -3,7 +3,7 @@ import * as store from "./store.js";
 import { send, clean } from "./bus.js";
 import { runs } from "./checks.js";
 import { roots, inRepo } from "./roots.js";
-import { up, facts, asks, allowNames, LOOSE } from "./wall/wall.js";
+import { up, facts, asks, LOOSE } from "./wall/wall.js";
 import { gone } from "./shown.js";
 import { hit } from "./rules.js";
 import * as kinds from "./kinds.js";
@@ -71,7 +71,7 @@ asks({
   ask: async (agent, target, detail, command, rule) => (await ask(agent, { kind: "web", target, detail, command, rule })).choice !== "deny",
 });
 
-export const keeps = { names: (req, agent) => allowNames(agent, req.target) };
+export const keeps = {};
 
 export function answer(id, choice, note, edited, person = false, wide = false) {
   const item = pending.get(id);
@@ -82,7 +82,7 @@ export function answer(id, choice, note, edited, person = false, wide = false) {
   pending.delete(id);
   const target = command ?? req.target;
   const like = choice === "always" && wide && req.like && kinds.kindOf(target);
-  if (choice === "always" && keeps[req.kind]) keeps[req.kind](req, item.agent);
+  if (choice === "always" && keeps[req.kind]) keeps[req.kind](req);
   else if (like) kinds.add(item.agent, like);
   else if (choice === "always") store.addRule(item.keep, { kind: req.kind, target, ...(req.act && { act: req.act }), ...(item.extra && { repo: item.extra }), runs: command ? runs(item.agent.folder, command) : item.runs, ...(req.walled && { walled: true }), ...(person && req.kind === "command" && { saw: true }), at: Date.now() });
   const why = choice === "deny" ? clean(note).replace(/\s+/g, " ").trim().slice(0, 500) : "";

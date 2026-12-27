@@ -318,7 +318,6 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["POST", /^\/api\/box\/look$/, async () => (await box.remeasure(), {})],
     ["GET", /^\/api\/box\/log$/, () => ({ log: box.history() })],
     ["POST", /^\/api\/wall$/, async () => (await wall.ready(true), wall.info())],
-    ["POST", /^\/api\/wall\/names$/, (b) => (wall.dropNames(String(b.at)), wall.info())],
     ["POST", /^\/api\/box$/, () => {
       box.ready().catch(() => {});
       return box.info();
