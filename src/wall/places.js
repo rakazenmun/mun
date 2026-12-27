@@ -131,13 +131,22 @@ export function login(command) {
   return { files: uniq(files), env };
 }
 
-const areasOf = (more = () => []) => listAgents().flatMap((a) => [...spaces(a), ...more(a)]).map((f) => real(f) || f);
+// a policy looks these up for every folder on PATH
+let held;
+function once(key, make) {
+  if (!held) return make();
+  if (!held.has(key)) held.set(key, make());
+  return held.get(key);
+}
+
+const none = () => [];
+const areasOf = (more = none) => once(more, () => listAgents().flatMap((a) => [...spaces(a), ...more(a)]).map((f) => real(f) || f));
 const given = (a) => rulesFor(a.id).filter((r) => r.kind === "path" && r.act === "write").map((r) => r.target);
 
 // an agent can swap a folder of its own for a link, like the .venv/bin on your PATH
 function ours(p) {
   const areas = areasOf().filter((a) => !within(a, user));
-  for (let at = p; path.dirname(at) !== at; at = path.dirname(at)) if (areas.includes(real(at))) return true;
+  for (let at = p; path.dirname(at) !== at; at = path.dirname(at)) if (areas.includes(once(at, () => real(at)))) return true;
   return !!planted(p);
 }
 
@@ -168,7 +177,16 @@ function gitLocks(r, folder) {
   return [path.join(r.git, "config"), hooks].filter((p) => stat(p) && !stat(p).isSymbolicLink());
 }
 
-export function policy(agent, folder, { rules = [], shut = [], list, net = true } = {}) {
+export function policy(...args) {
+  held = new Map();
+  try {
+    return rows(...args);
+  } finally {
+    held = null;
+  }
+}
+
+function rows(agent, folder, { rules = [], shut = [], list, net = true } = {}) {
   const all = [...new Set([folder, ...(spaces(agent).includes(folder) ? spaces(agent) : [])])];
   for (const f of all) if (planted(f)) throw new Error(`${f} is a link now, so mun didn't run this. Pick the folder again in the agent's Edit sheet.`);
   const folders = uniq(all.map(real));
@@ -192,7 +210,7 @@ export function policy(agent, folder, { rules = [], shut = [], list, net = true 
   const keep = (p) => stat(p) && !folders.some((f) => within(p, f)) && (win || !paths.some((x) => within(p, x.target) || within(x.target, p)));
   const deny = uniq([...at(secret).filter(keep), ...(win ? browsers().filter(keep) : []), mun, ...shut.filter((p) => stat(p)), ...(agent.off || []).map(real)]).filter((p) => !folders.includes(p) && (p === mun || !folders.some((f) => within(p, f)) || shut.includes(p)));
   const lock = uniq([...repos.flatMap((r) => gitLocks(r, r.folder)), ...(wide ? at(startup).filter(keep) : [])]).filter((p) => !write.some((w) => within(w, p) && !folders.includes(w) && !gits.includes(w)));
-  return { id: agent.id, folder, folders, tmp: real(tmp), cache: real(cache), write, read: reads, deny, lock, homes: win ? [] : homes(), others: win ? listAgents().flatMap((a) => [...spaces(a), cacheOf(a.id), tmpOf(a.id)]).map(real).filter(Boolean) : [], never: shut, given: uniq(paths.map((x) => real(x.target))), mun, net, gits };
+  return { id: agent.id, list, folder, folders, tmp: real(tmp), cache: real(cache), write, read: reads, deny, lock, homes: homes(), others: win ? listAgents().flatMap((a) => [...spaces(a).filter((d) => !planted(d)), ...[cacheOf(a.id), tmpOf(a.id)].filter((d) => !stat(d)?.isSymbolicLink())]).map(real).filter(Boolean) : [], never: shut, given: uniq(paths.map((x) => real(x.target))), mun, net, gits };
 }
 
 export function reach(p, full) {
