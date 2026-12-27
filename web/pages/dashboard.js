@@ -7,7 +7,7 @@ import { offersHere, chatHtml } from "./chat.js";
 import { raceWaits } from "./race.js";
 import { mergesHere, waits } from "./merge.js";
 import { limitsHtml } from "../plans.js";
-import { paintAway, read, told } from "../away.js";
+import { away, paintAway, read, told } from "../away.js";
 import { asksYou } from "../catchup.js";
 
 export function dashPage() {
@@ -75,7 +75,7 @@ function needs() {
   for (const m of wrote.slice(older)) out.push(`<a class="row" href="#/chat"><span class="grow"><b>${esc(m.from)}</b> wrote to you: ${esc(plain(m.text).slice(0, 140))}</span><span class="chev" aria-hidden="true">›</span></a>`);
   if (app.wall.on && app.wall.status === "error") out.push(`<a class="row" href="#/settings"><span class="grow"><b>Walls</b> ${esc(app.wall.why)}</span><span class="chev" aria-hidden="true">›</span></a>`);
   if (app.settings.boxes && b.status === "error") out.push(`<a class="row" href="#/boxlog"><span class="grow"><b>Boxes</b> ${esc(b.error)}</span><span class="chev" aria-hidden="true">›</span></a>`);
-  return out.length ? `<section class="group"><div class="group-head"><h2>Needs You<span class="count">${out.length + Math.max(0, older - 1)}</span></h2></div><div class="list needs">${out.join("")}</div></section>` : `<div class="banner calm"><span>Nothing needs you right now.</span></div>`;
+  return out.length ? `<section class="group"><div class="group-head"><h2>Needs You<span class="count">${out.length + Math.max(0, older - 1)}</span></h2></div><div class="list needs">${out.join("")}</div></section>` : away() ? "" : `<div class="banner calm"><span>Nothing needs you right now.</span></div>`;
 }
 
 const ramOf = (a) => app.box.boxes?.find((x) => x.name.startsWith(`mun-${a.id}-`))?.size;
@@ -91,7 +91,7 @@ function dashStats() {
     tile(`${list.filter((a) => ["working", "testing", "checking"].includes(doing(a))).length} of ${list.length}`, "Agents working"),
     tile(list.filter((a) => ["idle", "paused"].includes(doing(a)) || a.paused).length, "Idle or paused"),
     tile(total(all), `Spent · ${kilo(tokens)} tokens`),
-    app.settings.boxes ? tile(gbs(b.used || 0), `RAM in ${b.boxes?.length || 0} box${b.boxes?.length === 1 ? "" : "es"}${b.vm ? ` · Linux VM ${gbs(b.vm)}` : ""}`) : tile("Off", "Boxes"),
+    app.settings.boxes ? tile(gbs(b.used || 0), `RAM in ${b.boxes?.length || 0} box${b.boxes?.length === 1 ? "" : "es"}${b.vm ? ` · Linux VM ${gbs(b.vm)}` : ""}`) : "",
   ].join("");
 }
 
@@ -125,6 +125,6 @@ export function paintDash() {
   $("#dash-agents", main).innerHTML = list.length ? list.map(dashAgent).join("") : `<div class="row muted">No agents yet.</div>`;
   dashScreens();
   $("#dash-limits", main).innerHTML = limitsHtml();
-  const chat = here("chat").slice(-8);
+  const chat = here("chat").slice(-4);
   $("#dash-chat", main).innerHTML = chat.length ? chat.map((m) => chatHtml(m)).join("") : `<div class="muted">No messages yet.</div>`;
 }
