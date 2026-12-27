@@ -156,7 +156,7 @@ test("a very busy night on another computer's mun stays short", async () => {
   assert.equal(await rows().count(), 24);
   await rows().filter({ hasText: "Ines" }).locator(".open").click();
   await page.waitForFunction(() => document.getElementById("side-project").textContent === "Website");
-  assert.match(await page.locator("main h1").innerText(), /^Ines/);
+  await page.locator("main h1", { hasText: /^Ines/ }).waitFor();
 });
 
 test("nothing broke on the page", () => assert.deepEqual(errors, []));
