@@ -83,11 +83,11 @@ jobs:
           MUN_COMMAND_LIMIT: 200000
         timeout-minutes: 35
       - if: matrix.part == 'tests'
-        run: node test/run.mjs "test/*.test.js"
-        timeout-minutes: 25
+        run: node test/run.mjs --test-shard=${{ matrix.os == 'windows-latest' && '1' || matrix.os == 'windows-2022' && '2' || '3' }}/3 "test/*.test.js"
+        timeout-minutes: 30
       - if: ${{ always() && matrix.part == 'tests' }}
-        run: node test/run.mjs --test-concurrency=1 "test/e2e/*.e2e.js"
-        timeout-minutes: 25
+        run: node test/run.mjs --test-concurrency=1 --test-shard=${{ matrix.os == 'windows-latest' && '1' || matrix.os == 'windows-2022' && '2' || '3' }}/3 "test/e2e/*.e2e.js"
+        timeout-minutes: 30
       - if: matrix.part == 'user'
         run: |
           $word = ConvertTo-SecureString ([guid]::NewGuid().ToString() + "aA1") -AsPlainText -Force
