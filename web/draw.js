@@ -35,12 +35,20 @@ function endTop() {
 
 export const atEnd = () => Math.abs(endTop() - main.scrollTop) < 240;
 
+// a chat that only just scrolled moved away from the button the keyboard was on
+function spare() {
+  const el = document.activeElement;
+  if (!main.contains(el) || el === main || el.closest(".composer, .head.sticky") || !el.matches("a, button, summary, input, select") || !el.matches(":focus-visible")) return Infinity;
+  const top = $(".head.sticky", main)?.getBoundingClientRect().bottom || main.getBoundingClientRect().top;
+  return Math.max(0, el.getBoundingClientRect().top - top - 8);
+}
+
 export let jumped = 0;
 
 export function scrollEnd(force) {
   if (!force && !atEnd()) return;
   const was = main.scrollTop;
-  main.scrollTop = endTop();
+  main.scrollTop = Math.min(endTop(), was + spare());
   if (main.scrollTop !== was) jumped = Date.now();
   low = true;
 }
