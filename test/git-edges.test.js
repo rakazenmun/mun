@@ -39,6 +39,15 @@ const until = async (check) => {
 
 test.after(() => fs.rmSync(top, { recursive: true, force: true }));
 
+test("a branch with the name of a folder still shows what it changed", async () => {
+  const dir = repo();
+  sh(dir, "checkout", "-q", "-b", "docs");
+  put(dir, "docs/b.txt", "two\n");
+  sh(dir, "add", "-A");
+  sh(dir, "commit", "-qm", "second");
+  assert.deepEqual(await git.touched({ repo: dir, base: "main", branch: "docs" }), ["docs/b.txt"]);
+});
+
 test("an agent's branch counts what isn't saved on it yet", async () => {
   const a = await agent("Count", repo());
   assert.equal(await git.loose(a), 0);

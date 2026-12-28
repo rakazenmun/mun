@@ -339,7 +339,7 @@ export async function touched({ repo, base, branch, up }) {
   if (!touches.has(key)) {
     if (touches.size > 200) touches.clear();
     const start = await git(repo, "merge-base", branch, base, ...(up ? [up] : []));
-    touches.set(key, (await git(repo, "diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", start, branch)).split("\0").filter(Boolean));
+    touches.set(key, (await git(repo, "diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", start, branch, "--")).split("\0").filter(Boolean));
   }
   return touches.get(key);
 }
