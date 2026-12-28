@@ -80,7 +80,7 @@ function saving(file, fn) {
 }
 
 // without flush a power cut can leave the new name on an empty file
-function lay(file, text, mode, sure) {
+export function lay(file, text, mode, sure) {
   try {
     fs.writeFileSync(file, text, { mode, flush: sure });
   } catch (err) {
@@ -99,6 +99,19 @@ function room() {
   owed = Math.max(0, owed - (now - seen) / 20);
   seen = now;
   return owed < 200;
+}
+
+export function paced(fn) {
+  const flush = room();
+  const from = performance.now();
+  const done = () => flush && (owed += performance.now() - from);
+  let out;
+  try {
+    out = fn(flush);
+  } finally {
+    if (!out?.then) done();
+  }
+  return out?.then ? out.finally(done) : out;
 }
 
 // a power cut goes back to the last flushed one

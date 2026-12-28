@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import { agentDir, mine, move, newId, read, home } from "./store.js";
 import { gitty } from "./copies.js";
 import { inside } from "./into.js";
+import { lay, paced } from "./files.js";
 
 export const MANY = 20000;
 export const BIG = 10e6;
@@ -54,7 +55,7 @@ export async function tries(fn) {
 }
 
 export function solid(file, data) {
-  fs.writeFileSync(`${file}.tmp`, data, { mode: 0o600, flush: true });
+  paced((flush) => lay(`${file}.tmp`, data, 0o600, flush));
   move(`${file}.tmp`, file);
 }
 
@@ -67,7 +68,8 @@ export async function flush(files) {
       await f?.close();
     }
   };
-  await Promise.all(Array.from({ length: 16 }, one));
+  const all = Promise.all(Array.from({ length: 16 }, one));
+  await paced((wait) => wait && Promise.race([all, nap(1000)]));
 }
 
 // index
@@ -78,9 +80,9 @@ function base(id) {
   if (known.has(id)) return known.get(id);
   fs.mkdirSync(spot(id), { recursive: true });
   const got = read(path.join(spot(id), "base.json"), null);
-  const b = { bin: "", files: new Map(), spots: new Map(), size: 0, left: [], more: [], dirty: false, wet: false, fresh: true };
+  const b = { bin: "", files: new Map(), spots: new Map(), size: 0, left: [], more: [], mark: "", dirty: false, wet: false, fresh: true };
   if (got?.bin && fs.existsSync(path.join(spot(id), got.bin))) {
-    Object.assign(b, { bin: got.bin, left: got.left, more: got.more || [], fresh: false, size: fs.statSync(path.join(spot(id), got.bin)).size });
+    Object.assign(b, { bin: got.bin, left: got.left, more: got.more || [], mark: got.mark, fresh: false, size: fs.statSync(path.join(spot(id), got.bin)).size });
     for (const [full, sha, at, sig] of got.files) b.files.set(full, { sha, at, sig });
     for (const [sha, from, size] of got.spots) b.spots.set(sha, [from, size]);
   }
@@ -92,9 +94,9 @@ function base(id) {
 async function keep(id, b) {
   if (!b.dirty) return;
   if (b.wet) await flush([path.join(spot(id), b.bin)]);
-  Object.assign(b, { wet: false, dirty: false });
+  Object.assign(b, { wet: false, dirty: false, mark: newId() });
   try {
-    solid(path.join(spot(id), "base.json"), JSON.stringify({ bin: b.bin, left: b.left, more: b.more, files: [...b.files].map(([full, f]) => [full, f.sha, f.at, f.sig]), spots: [...b.spots].map(([sha, s]) => [sha, ...s]) }));
+    solid(path.join(spot(id), "base.json"), JSON.stringify({ bin: b.bin, mark: b.mark, left: b.left, more: b.more, files: [...b.files].map(([full, f]) => [full, f.sha, f.at, f.sig]), spots: [...b.spots].map(([sha, s]) => [sha, ...s]) }));
   } catch {
     b.dirty = true;
   }
@@ -108,8 +110,8 @@ export function drop(id) {
 export const leftOf = (id) => base(id).left;
 
 export function kept(id) {
-  const { files, left, more, fresh } = base(id);
-  return { files: new Map([...more.map((full) => [full, "big"]), ...[...files].map(([full, f]) => [full, f.sha])]), over: left.some((l) => l.why === "many"), fresh };
+  const { files, left, more, fresh, mark } = base(id);
+  return { files: new Map([...more.map((full) => [full, "big"]), ...[...files].map(([full, f]) => [full, f.sha])]), over: left.some((l) => l.why === "many"), fresh, mark };
 }
 
 async function put(id, b, parts) {

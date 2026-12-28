@@ -35,7 +35,7 @@ export function list(id) {
 
 function save(id, changes) {
   const file = path.join(where(id), "changes.json");
-  const waits = put(file, JSON.stringify(changes), { sure: true });
+  const waits = put(file, JSON.stringify(changes), { sure: "step" });
   lists.set(id, waits ? { all: changes, late: true } : { stat: fs.statSync(file, { throwIfNoEntry: false }), all: changes });
 }
 
@@ -187,7 +187,7 @@ export const track = (agent, tool, label, full, show) => trackAll(agent, tool, l
 export function trackAll(agent, tool, label, spots) {
   late(agent);
   const was = spots.map(({ full, show }) => ({ full, show, before: first(agent.id, full, show), stat: peek(full) }));
-  note(half(agent.id), { tool, label, files: was.map(({ full, show, before, stat }) => ({ path: full, show, before, mode: stat?.mode })) });
+  note(half(agent.id), { at: Date.now(), tool, label, files: was.map(({ full, show, before, stat }) => ({ path: full, show, before, mode: stat?.mode })) });
   return () => {
     const files = was.map(({ full, show, before, stat }) => {
       const after = saved(agent.id, full);
@@ -248,7 +248,7 @@ export async function watch(agent) {
   const from = Date.now();
   const old = await shoot(agent, all);
   await settle(id);
-  note(half(id), {});
+  note(half(id), { base: kept(id).mark });
   return async (label) => {
     const now = await shoot(agent, all);
     const files = [];
@@ -296,12 +296,15 @@ export async function catchUp(agent) {
   const all = roots(agent);
   const from = fs.statSync(half(id)).mtimeMs;
   const one = read(half(id), {});
+  // a power cut can bring back the note of an edit that already has its row
+  if (one.files && list(id).some((c) => c.at >= one.at && c.files.some((f) => one.files.some((x) => x.path === f.path)))) return fs.rmSync(half(id), { force: true });
   if (one.files) {
     const files = one.files.map(({ mode, ...f }) => ({ ...f, after: saved(id, f.path), ...(mode && { mode }) }));
     add(id, { tool: one.tool, label: one.label, loose: true, files: files.filter((f) => f.before !== f.after) });
     return fs.rmSync(half(id), { force: true });
   }
-  const old = kept(id);
+  const had = kept(id);
+  const old = one.base === had.mark ? had : { files: new Map(), fresh: true };
   const now = await shoot(agent, all);
   const files = [];
   for (const [i, r] of all.entries()) {

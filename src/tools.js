@@ -8,6 +8,8 @@ import { track, trackAll, watch } from "./undo.js";
 import * as box from "./box.js";
 import * as docs from "./docs.js";
 import { within, under, mine, home, addUpload, load, save } from "./store.js";
+import { paced } from "./files.js";
+import { flush } from "./scan.js";
 import { keeper, teller } from "./output.js";
 import { gitty } from "./copies.js";
 import { swept } from "./git.js";
@@ -296,7 +298,7 @@ export function grab(spot, most) {
 function lay(fd, data) {
   for (let at = 0; at < data.length; ) at += fs.writeSync(fd, data, at, data.length - at, at);
   fs.ftruncateSync(fd, data.length);
-  fs.fsyncSync(fd);
+  return paced((flush) => flush && (fs.fsyncSync(fd), true));
 }
 
 // emptying a file before the new text was safe left it empty when the disk was full
@@ -304,14 +306,14 @@ function put(spot, data) {
   fs.mkdirSync(path.dirname(spot.full), { recursive: true });
   still(spot);
   data = Buffer.from(data);
-  into(spot, (p) => {
+  const firm = into(spot, (p) => {
     const old = fs.existsSync(p);
     const fd = fs.openSync(p, O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK, 0o666);
     try {
       if (!fs.fstatSync(fd).isFile()) throw new Error(`${spot.show} isn't a file.`);
       const was = old && fs.readFileSync(fd);
       try {
-        lay(fd, data);
+        return lay(fd, data);
       } catch (err) {
         if (old) lay(fd, was);
         else fs.unlinkSync(p);
@@ -321,6 +323,7 @@ function put(spot, data) {
       fs.closeSync(fd);
     }
   });
+  if (!firm && !win) flush([spot.full]);
 }
 
 // encodings

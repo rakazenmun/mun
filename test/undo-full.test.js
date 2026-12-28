@@ -177,3 +177,59 @@ test("a disk that fills up while files go back leaves every file whole", async (
     assert.equal(read(a, "a"), "old a");
   }
 });
+
+test("a slow disk doesn't hold up every edit and command", async () => {
+  const a = make("slow");
+  const wait = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  const { writeFileSync, fsyncSync } = fs;
+  let n = 0;
+  fs.writeFileSync = (p, data, how) => (how?.flush && (n++, wait(100)), writeFileSync(p, data, how));
+  fs.fsyncSync = (fd) => (n++, wait(100), fsyncSync(fd));
+  try {
+    put(a, "a.txt", "0");
+    const full = at(a, "a.txt");
+    for (let i = 1; i <= 15; i++) {
+      const done = undo.track(a, "write_file", "a.txt", full, "a.txt");
+      writeFileSync(full, String(i));
+      done();
+    }
+    for (let i = 16; i <= 20; i++) await step(a, "change", () => writeFileSync(full, String(i)));
+  } finally {
+    Object.assign(fs, { writeFileSync, fsyncSync });
+  }
+  assert.ok(n < 12, `${n} flushes`);
+  assert.equal(undo.list(a.id).length, 20);
+  assert.equal(undo.undo(a.id, undo.list(a.id)[0].id, true).done, 20);
+  assert.equal(read(a, "a.txt"), "0");
+});
+
+test("a note a power cut brought back doesn't add an edit twice", async () => {
+  const a = make("twice");
+  put(a, "a.txt", "old");
+  const done = undo.track(a, "write_file", "a.txt", at(a, "a.txt"), "a.txt");
+  const note = fs.readFileSync(path.join(undoDir(a), "open.json"));
+  put(a, "a.txt", "new");
+  done();
+  put(a, "a.txt", "mine");
+  fs.writeFileSync(path.join(undoDir(a), "open.json"), note);
+  await undo.catchUp(a);
+  assert.equal(undo.list(a.id).length, 1);
+  assert.equal(fs.existsSync(path.join(undoDir(a), "open.json")), false);
+});
+
+test("copies from before the last ones aren't taken for how a file was", async () => {
+  const a = make("stale");
+  put(a, "a.txt", "one");
+  const code = (text, more) => `const undo=await import(${JSON.stringify(new URL("../src/undo.js", import.meta.url).href)});const fs=await import("node:fs");const done=await undo.watch(${JSON.stringify(a)});fs.writeFileSync(${JSON.stringify(at(a, "a.txt"))},${JSON.stringify(text)});${more}process.exit(0)`;
+  const script = path.join(top, "stale.mjs");
+  const go = (text, more = "") => (fs.writeFileSync(script, code(text, more)), assert.equal(spawnSync(process.execPath, [script], { env: process.env }).status, 0));
+  go("two", 'await done("x");');
+  const base = path.join(undoDir(a), "base.json");
+  const old = fs.readFileSync(base);
+  put(a, "a.txt", "mine");
+  go("three");
+  fs.writeFileSync(base, old);
+  await undo.catchUp(a);
+  const [f] = last(a).files;
+  assert.deepEqual([f.before, f.lost], ["big", true]);
+});
