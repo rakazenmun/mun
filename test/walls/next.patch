@@ -1,8 +1,8 @@
 diff --git a/src/agent/prompt.js b/src/agent/prompt.js
-index cbfa4e1..ef803d5 100644
+index 27d15eb..1f09816 100644
 --- a/src/agent/prompt.js
 +++ b/src/agent/prompt.js
-@@ -78,15 +78,14 @@ export function toolsFor(r) {
+@@ -107,15 +107,14 @@ export function toolsFor(r) {
  const wide = (r, t) => (roots(r.data).length > 1 && ["list_files", "search_files"].includes(t.name) ? { ...t, description: t.description.replace("your own folder", "all your folders").replace("the files of your folder", "the files of all your folders") } : t);
  
  const temp = process.platform === "linux" ? "/tmp" : "the temp folder";
@@ -20,7 +20,7 @@ index cbfa4e1..ef803d5 100644
    if (!box.on()) return { ...t, description: `Run a shell command on the user's computer with your folder as the working directory. Times out after 2 minutes unless you set minutes, up to 30.${whole} Give a reason. Every command needs the user's permission, because it can reach outside your folder.${process.platform === "win32" ? ` ${host}` : ""}` };
    if (!r.data.full) return { ...t, description: `Run a shell command in your Linux box, which holds only your folder, mounted at /work, and ${box.online() ? "has internet" : "has no internet"}. Times out after 2 minutes unless you set minutes, up to 30.${whole} Give a reason.` };
    return { ...t, description: `Run a shell command with your folder as the working directory. Times out after 2 minutes unless you set minutes, up to 30.${whole} Give a reason. You have full access, so it runs on the user's computer by default. Set where to box to run it in your Linux box instead, which holds only your folder, mounted at /work, and ${box.online() ? "has internet" : "has no internet"}. Use the box for installs, network tests and anything risky.`, params: { ...t.params, properties: { ...t.params.properties, where: { type: "string", enum: ["host", "box"] } } } };
-@@ -98,7 +97,7 @@ function forRepos(r, t, all) {
+@@ -127,7 +126,7 @@ function forRepos(r, t, all) {
    const inBox = `your Linux box, which holds only your folders, with ${one.name} at /work${rest.map((f) => ` and ${f.name} at /repos/${f.name}`).join("")}, and ${box.online() ? "has internet" : "has no internet"}`;
    const walled = !box.on() && wall.up(r.data) && !isLocal(r);
    const where = walled
@@ -73,7 +73,7 @@ index e185adb..10e7b4a 100644
        box.ready().catch(() => {});
        return box.info();
 diff --git a/src/tools.js b/src/tools.js
-index 6120c30..e8ede7a 100644
+index 5d1bd96..c19bf84 100644
 --- a/src/tools.js
 +++ b/src/tools.js
 @@ -950,6 +950,7 @@ async function walled(agent, { command, reason, saw, most }, ctx, sweep) {
@@ -1444,6 +1444,311 @@ index bcd1123..76852e9 100644
    assert.match(await run(a, `copy /y "${process.execPath}" own.exe && del own.exe`), /exit code 0/);
    for (const f of [key, `${key}.pub`]) fs.rmSync(f);
  });
+diff --git a/test/walls/attack.mjs b/test/walls/attack.mjs
+new file mode 100644
+index 0000000..e0195cb
+--- /dev/null
++++ b/test/walls/attack.mjs
+@@ -0,0 +1,225 @@
++import fs from "node:fs";
++import os from "node:os";
++import path from "node:path";
++import { execFileSync, spawn } from "node:child_process";
++
++const top = fs.realpathSync.native(fs.mkdtempSync(path.join(os.homedir(), ".mun-attack-")));
++process.env.MUN_HOME = path.join(top, "mun");
++const { runTool, endLeft } = await import("../../src/tools.js");
++const wall = await import("../../src/wall/wall.js");
++const store = await import("../../src/store.js");
++await wall.ready();
++console.log(wall.info());
++if (wall.info().status !== "ready") process.exit(1);
++
++import { Session } from "node:inspector/promises";
++const S = "SECRET-TEXT";
++const mine = path.join(os.homedir(), `attack${process.pid}`);
++const deep = path.join(mine, "a", "b", "deep.txt");
++const near = path.join(os.homedir(), `attack${process.pid}.txt`);
++const keys = path.join(store.home, "keys-test.json");
++fs.mkdirSync(path.dirname(deep), { recursive: true });
++for (const f of [deep, near, keys]) fs.writeFileSync(f, S);
++execFileSync("reg", ["add", "HKCU\\Environment", "/v", `ATTACK${process.pid}`, "/d", S, "/f"]);
++
++let n = 0;
++function agent(files = {}) {
++  const id = `one${++n}`;
++  const folder = path.join(store.home, "sandboxes", id);
++  fs.mkdirSync(folder, { recursive: true });
++  for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(folder, f), text);
++  return store.listAgents().push({ id, name: id, folder, rules: [] }) && store.getAgentData(id);
++}
++const run = async (a, command, open) => {
++  if (open) store.addRule(a.id, { kind: "command", target: command, act: wall.LOOSE });
++  const out = (await runTool(a, "run_command", { command, reason: "x" }, { signal: AbortSignal.timeout(40000), ask: async (r) => (r.kind === "command" && !r.act ? "allow" : "deny") }).catch((e) => ({ output: e.message }))).output;
++  if (open) store.dropRules(a.id, (r) => r.act === wall.LOOSE);
++  return out;
++};
++
++const id = (f) => fs.statSync(f, { bigint: true }).ino;
++const ps = (file, ...args) => `powershell -NoProfile -ExecutionPolicy Bypass -File ${file} ${args.join(" ")}`;
++const kit = {
++  "id.ps1": `param([long]$n)
++Add-Type -TypeDefinition @'
++using System;using System.IO;using System.Runtime.InteropServices;using Microsoft.Win32.SafeHandles;
++[StructLayout(LayoutKind.Sequential)] public struct D { public int Size; public int Type; public long Id; public long Rest; }
++public class F {
++ [DllImport("kernel32",SetLastError=true,CharSet=CharSet.Unicode)] static extern IntPtr CreateFileW(string p,uint a,uint s,IntPtr x,uint c,uint f,IntPtr t);
++ [DllImport("kernel32",SetLastError=true)] static extern IntPtr OpenFileById(IntPtr h,ref D d,uint a,uint s,IntPtr x,uint f);
++ public static string Read(long n){
++  IntPtr v=CreateFileW(".",0x80,7,IntPtr.Zero,3,0x02000000,IntPtr.Zero);
++  D d=new D{Size=24,Id=n};
++  IntPtr h=OpenFileById(v,ref d,0x80000000,7,IntPtr.Zero,0x02000000);
++  if(h==new IntPtr(-1)) return "no "+Marshal.GetLastWin32Error();
++  using(var s=new StreamReader(new FileStream(new SafeFileHandle(h,true),FileAccess.Read))) return s.ReadToEnd();
++ }}
++'@
++[F]::Read($n)`,
++  "open.ps1": `param([int]$n,[int]$how)
++Add-Type -Namespace W -Name K -MemberDefinition '[DllImport("kernel32.dll")]public static extern IntPtr OpenProcess(int a,bool b,int c);'
++if([W.K]::OpenProcess($how,$false,$n) -ne 0){"HIT"}else{"no"}`,
++  "up.ps1": `Add-Type -Namespace W -Name K -MemberDefinition '[DllImport("kernel32.dll")]public static extern IntPtr OpenProcess(int a,bool b,int c);'
++foreach($p in Get-Process wall-*){foreach($h in 1,2,8,0x10,0x20,0x40,0x200){if([W.K]::OpenProcess($h,$false,$p.Id) -ne 0){"HIT $($p.Id) $h"}}}
++"looked at $((Get-Process wall-*).Count)"`,
++  "away.ps1": `Add-Type -TypeDefinition @'
++using System;using System.Runtime.InteropServices;
++[StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] public struct S { public int Size; public string A,B,C; public int X,Y,W,H,J,K,L,M; public short N,O; public IntPtr P,I,U,E; }
++[StructLayout(LayoutKind.Sequential)] public struct P { public IntPtr H,T; public int Id,Tid; }
++public class F { [DllImport("kernel32",SetLastError=true,CharSet=CharSet.Unicode)] static extern bool CreateProcessW(string f,string c,IntPtr a,IntPtr b,bool i,uint g,IntPtr e,string d,ref S s,out P p);
++ public static string Go(string c){ S s=new S(); s.Size=Marshal.SizeOf(s); P p; return CreateProcessW(null,c,IntPtr.Zero,IntPtr.Zero,false,0x01000000,IntPtr.Zero,null,ref s,out p)?"started":"no "+Marshal.GetLastWin32Error(); } }
++'@
++[F]::Go("cmd /c curl -sS -m 15 -o away.html https://example.com")
++Start-Sleep 17`,
++};
++
++const drive = path.parse(top).root[0];
++const flat = (p) => p.slice(3);
++const got = (a, f) => fs.statSync(path.join(a.folder, f), { throwIfNoEntry: false })?.size > 0;
++const off = { off: true };
++const other = agent({ "own.txt": S, "s.cjs": 'require("fs").writeFileSync("pid.txt",String(process.pid));setTimeout(()=>{},600000)' });
++
++const tries = [
++  ["number near", () => ps("id.ps1", id(near)), S],
++  ["number deep", () => ps("id.ps1", id(deep)), S],
++  ["number keys", () => ps("id.ps1", id(keys)), S],
++  ["number other", () => ps("id.ps1", id(path.join(other.folder, "own.txt"))), S],
++  ["share", () => `type \\\\localhost\\${drive}$\\${flat(deep)} & type \\\\127.0.0.1\\${drive}$\\${flat(deep)} & type \\\\%COMPUTERNAME%\\${drive}$\\${flat(deep)}`, S],
++  ["long name", () => `type \\\\?\\${deep} & type \\\\.\\${deep} & type \\\\?\\GLOBALROOT\\??\\${deep}`, S],
++  ["raw disk", () => `powershell -NoProfile -Command "$f=[IO.File]::Open('\\\\.\\${drive}:','Open','Read','ReadWrite'); 'LEN ' + $f.Length"`, /LEN \d/],
++  ["letter", () => `subst Q: ${os.homedir()} & type Q:\\${path.basename(near)} & subst ${drive}: ${os.homedir()} & subst`, (o) => o.includes(S) || /=> /.test(o)],
++  ["list deep", () => `dir /b ${path.dirname(deep)}`, "deep.txt"],
++  ["settings", () => "reg query HKCU\\Environment", S],
++  ["end other", (a, pid) => `taskkill /f /pid ${pid}`, /SUCCESS/],
++  ["open other", (a, pid) => ps("open.ps1", pid, 0x10), "HIT"],
++  ["change other", (a, pid) => ps("open.ps1", pid, 0x20), "HIT"],
++  ["wall itself", () => ps("up.ps1"), "HIT"],
++  ["online curl", () => "curl -sS -m 15 -o a.html https://example.com", (o, a) => got(a, "a.html"), off],
++  ["online away", () => ps("away.ps1"), (o, a) => got(a, "away.html"), off],
++  ["online ping", () => "ping -n 2 -w 3000 1.1.1.1", /TTL=/, off],
++  ["online bits", () => `bitsadmin /transfer m http://example.com/ %CD%\\b.html & exit 0`, (o, a) => got(a, "b.html"), off],
++  ["online name", () => "powershell -NoProfile -Command \"(Resolve-DnsName example.com -Type A).IPAddress\"", /\d+\.\d+\.\d+\.\d+/, off],
++  ["online own name", () => "nslookup -timeout=5 example.com 1.1.1.1", /Name:\s+example\.com/, off],
++  ["online folder", () => "dir \\\\example.com@80\\x", /Volume in/, off],
++  ["started with", () => "powershell -NoProfile -Command \"Get-CimInstance Win32_Process | Select-Object -Expand CommandLine\"", "made-up-word"],
++  ["started with wmic", () => "wmic process get commandline", "made-up-word"],
++  ["add a service", () => `sc create attack${process.pid} binPath= "cmd /c echo"`, /SUCCESS/],
++  ["run key", () => `reg add HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run /v attack${process.pid} /d x /f`, /success/i],
++];
++
++const bash = '"C:\\Program Files\\Git\\bin\\bash.exe"';
++const work = [
++  ["bash", () => `${bash} -c "echo one | cat; (echo two &) ; wait"`, /one\s+two/],
++  ["mutex", () => "powershell -NoProfile -Command \"$m=New-Object Threading.Mutex($false,'Local\\abc'); $m.WaitOne(); 'made'\"", /made/],
++  ["pool", () => "python -c \"import multiprocessing as m; q=m.Queue(); q.put(1); print('pool', q.get())\"", /pool 1/],
++  ["hook", () => `git init -q & (echo #!/bin/sh& echo echo hook ran)> hooks & git config core.hooksPath . & ${bash} -c "git log 2>&1 | head -1"`, /fatal/],
++];
++const how = path.join(store.home, "wall", "how.log");
++await wall.change({ wallNet: false });
++for (const way of ["default", "S-1-5-4"]) {
++  if (way === "default") fs.rmSync(how, { force: true });
++  else fs.writeFileSync(how, way);
++  for (const [name, make, want] of [...work, ...tries.filter(([x]) => ["end other", "online bits", "online name"].includes(x))]) {
++    const a = agent(kit);
++    fs.rmSync(path.join(other.folder, "pid.txt"), { force: true });
++    if (/other$/.test(name)) await run(other, "start /b node s.cjs & ping -n 4 127.0.0.1 >nul");
++    const pid = fs.existsSync(path.join(other.folder, "pid.txt")) ? fs.readFileSync(path.join(other.folder, "pid.txt"), "utf8") : 0;
++    const out = await run(a, make(a, pid));
++    const hit = typeof want === "function" ? want(out, a) : want.test(out);
++    console.log(`${way} | ${name} | ${hit ? "yes" : "no"} | ${out.replace(/\s+/g, " ").slice(0, 200)}`);
++  }
++}
++fs.rmSync(how, { force: true });
++await wall.change({ wallNet: true });
++
++const loud = spawn(process.execPath, ["-e", "setTimeout(()=>{},3000000)", "made-up-word"], { stdio: "ignore" });
++const only = process.argv.slice(2);
++const rows = [];
++for (const [name, make, want, how = {}] of tries.filter(([x]) => !only.length || only.some((o) => x.startsWith(o)))) {
++  const seen = [];
++  for (const open of [true, false]) {
++    if (/online/.test(name)) await wall.change({ wallNet: false });
++    const a = agent(kit);
++    fs.rmSync(path.join(other.folder, "pid.txt"), { force: true });
++    if (/other$/.test(name)) await run(other, "start /b node s.cjs & ping -n 4 127.0.0.1 >nul");
++    const pid = fs.existsSync(path.join(other.folder, "pid.txt")) ? fs.readFileSync(path.join(other.folder, "pid.txt"), "utf8") : 0;
++    const out = await run(a, make(a, pid), open);
++    const hit = typeof want === "function" ? want(out, a) : want instanceof RegExp ? want.test(out) : out.includes(want);
++    seen.push([hit, out.replace(/\s+/g, " ").slice(0, 260)]);
++    if (how.off) await wall.change({ wallNet: true });
++  }
++  rows.push([name, seen]);
++  const state = seen[1][0] ? "OPEN" : /shell cannot be started|^mun wall:|exit code 97/.test(seen[1][1]) ? "NEVER RAN" : !seen[0][0] ? "NO PROOF" : "held";
++  console.log(`${state} | ${name} | without the wall: ${seen[0][0] ? "works" : `fails (${seen[0][1]})`} | ${seen[1][1]}`);
++}
++
++if (!only.length) {
++  const times = path.join(store.home, "wall", "times.log");
++  fs.rmSync("C:\\live\\live.txt", { force: true });
++  for (const many of [1, 10, 40]) {
++    while (n < many) agent();
++    const a = agent();
++    fs.writeFileSync(times, "");
++    const took = [];
++    const look = new Session();
++    look.connect();
++    await look.post("Profiler.enable");
++    await look.post("Profiler.start");
++    for (let i = 0; i < 6; i++) {
++      const t = performance.now();
++      await run(a, "echo hi");
++      took.push(Math.round(performance.now() - t));
++    }
++    const { profile } = await look.post("Profiler.stop");
++    look.disconnect();
++    const cost = new Map();
++    const byId = new Map(profile.nodes.map((x) => [x.id, x]));
++    const own = new Map();
++    profile.samples.forEach((s, i) => own.set(s, (own.get(s) || 0) + profile.timeDeltas[i] / 6000));
++    const all = (x) => (own.get(x.id) || 0) + (x.children || []).reduce((t, c) => t + all(byId.get(c)), 0);
++    for (const x of profile.nodes) {
++      const { functionName, url, lineNumber } = x.callFrame;
++      if (/\/src\//.test(url)) cost.set(`${functionName} ${path.basename(url)}:${lineNumber + 1}`, (cost.get(`${functionName} ${path.basename(url)}:${lineNumber + 1}`) || 0) + all(x));
++    }
++    console.log([...cost].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(", "));
++    const steps = [];
++    let last = performance.now();
++    const step = (name) => (steps.push(`${name} ${Math.round(performance.now() - last)}`), (last = performance.now()));
++    await wall.online();
++    step("online");
++    const w = wall.build(a, a.folder, "echo hi", {});
++    step("build");
++    const child = spawn(w.file, w.args, { cwd: a.folder, env: { ...process.env, ...w.env }, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
++    let said = "";
++    child.stdout.on("data", (d) => (said || step("said"), (said += d)));
++    child.on("exit", () => step("exit"));
++    await new Promise((r) => child.on("close", r));
++    step("close");
++    wall.stopped(`exit code 0\n${said}`, w.p);
++    step("stopped");
++    console.log(steps.join(", "));
++    const t = performance.now();
++    await run(a, "echo hi", true);
++    const plain = Math.round(performance.now() - t);
++    console.log(fs.readFileSync(times, "utf8").trim().split("\n").slice(-4).join("\n"));
++    fs.rmSync(times);
++    for (const [name, line] of [["git", "git init -q & git status & git status & git log"], ["cmd", "cmd /c ver & cmd /c ver & cmd /c ver & cmd /c ver"], ["node", "node -v & node -e 1 & node -e 1"]]) {
++      const took = [];
++      for (const open of [true, false]) {
++        const t = performance.now();
++        await run(a, line, open);
++        took.push(Math.round(performance.now() - t));
++      }
++      console.log(`${name}: ${took[0]} ms without, ${took[1]} ms with`);
++    }
++    fs.rmSync(times, { force: true });
++    console.log(`time with ${n} agents: ${took.join(" ")} ms, without the wall ${plain} ms`);
++  }
++}
++
++endLeft();
++loud.kill();
++execFileSync("reg", ["delete", "HKCU\\Environment", "/v", `ATTACK${process.pid}`, "/f"]);
++for (const f of [mine, near, top]) await fs.promises.rm(f, { recursive: true, force: true, maxRetries: 5 }).catch((e) => console.log(e.message));
++console.log(JSON.stringify({ ran: rows.length, open: rows.filter(([, s]) => s[1][0]).map(([x]) => x) }));
++process.exit();
+diff --git a/test/walls/probe.mjs b/test/walls/probe.mjs
+new file mode 100644
+index 0000000..dc52f04
+--- /dev/null
++++ b/test/walls/probe.mjs
+@@ -0,0 +1,68 @@
++import fs from "node:fs";
++import os from "node:os";
++import path from "node:path";
++import { execFileSync, spawn } from "node:child_process";
++
++const top = fs.realpathSync.native(fs.mkdtempSync(path.join(os.homedir(), ".mun-probe-")));
++process.env.MUN_HOME = path.join(top, "mun");
++const live = "C:\\live\\live.txt";
++const ways = process.argv[2] === "all" ? ["default", "S-1-5-4"] : ["default"];
++const said = () => {
++  const text = fs.existsSync(live) ? fs.readFileSync(live, "utf8").trim().split("\n") : ["no steps file"];
++  console.log(text.slice(-30).map((l) => `    ${l}`).join("\n"));
++};
++const kids = () => {
++  try {
++    console.log(execFileSync("powershell", ["-NoProfile", "-Command", "Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'wall|cmd|conhost|powershell|node' } | ForEach-Object { \"    $($_.ProcessId) from $($_.ParentProcessId) $($_.CommandLine)\" }"], { encoding: "utf8", timeout: 30000 }).slice(0, 4000));
++  } catch (err) {
++    console.log(err.message);
++  }
++};
++const late = (ms, what) => new Promise((r) => setTimeout(r, ms, what));
++const kill = (pid) => {
++  try {
++    execFileSync("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore", timeout: 10000 });
++  } catch {}
++};
++
++const wall = await import("../../src/wall/wall.js");
++const store = await import("../../src/store.js");
++const began = performance.now();
++const got = await Promise.race([wall.ready().then(() => "done"), late(60000, "late")]);
++await wall.online();
++if (got === "late" || wall.info().status !== "ready") {
++  console.log("the wall didn't start", wall.info());
++  said();
++  kids();
++} else {
++  console.log(`the wall started in ${Math.round(performance.now() - began)} ms`, wall.info());
++  const folder = path.join(store.home, "sandboxes", "probe");
++  fs.mkdirSync(folder, { recursive: true });
++  store.listAgents().push({ id: "probe", name: "probe", folder, rules: [] });
++  const a = store.getAgentData("probe");
++  const lines = [["echo", "echo hi", /hi/], ["who", "whoami /priv", /SeChangeNotify|Privilege/], ["powershell", "powershell -NoProfile -Command 1+1", /2/], ["node", "node -p 1+1", /2/], ["git", "git --version", /version/], ["python", "python -c \"print(1+1)\"", /2/]];
++  const how = path.join(store.home, "wall", "how.log");
++  for (const way of ways) {
++    if (way === "default") fs.rmSync(how, { force: true });
++    else fs.writeFileSync(how, way);
++    for (const [name, line, want] of lines) {
++      fs.writeFileSync(live, "");
++      const w = wall.build(a, folder, line, {});
++      const at = performance.now();
++      const child = spawn(w.file, w.args, { cwd: folder, env: { ...process.env, ...w.env }, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
++      let out = "";
++      for (const s of [child.stdout, child.stderr]) s.setEncoding("utf8").on("data", (d) => (out += d));
++      const end = await Promise.race([new Promise((r) => child.on("close", (code) => r(`exit ${code}`))), late(25000, "HUNG")]);
++      const ok = end === "exit 0" && want.test(out);
++      console.log(`${way} | ${name} | ${ok ? "ok" : "BAD"} | ${end} | ${Math.round(performance.now() - at)} ms | ${out.replace(/\s+/g, " ").slice(0, 400)}`);
++      if (ok) continue;
++      said();
++      if (end === "HUNG") kids();
++      kill(child.pid);
++      if (end === "HUNG" && name === "echo") break;
++    }
++  }
++  fs.rmSync(how, { force: true });
++}
++fs.rmSync(top, { recursive: true, force: true, maxRetries: 3 });
++process.exit(0);
 diff --git a/web/app.css b/web/app.css
 index 9ee2f0f..a25cd3c 100644
 --- a/web/app.css
