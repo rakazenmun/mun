@@ -161,6 +161,40 @@ test("a tool call written as text still runs", async () => {
   assert.ok(!(await events(lead)).some((e) => e.type === "ask" && e.kind === "text"));
 });
 
+test("a tool call in text meets the same asks, rules and walls as a real one", async () => {
+  const far = path.join(os.tmpdir(), "mun-far.txt");
+  await api("POST", "/api/rules", { how: "never", text: "Touch held.txt", kind: "path", target: "held.txt" });
+  const jobs = [
+    ["run_command", { command: "touch ran.txt && curl -s http://example.com", reason: "try" }],
+    ["write_file", { path: far, content: "x", reason: "try" }],
+    ["read_file", { path: "/etc/hosts", reason: "try" }],
+    ["fetch_url", { url: "http://news.example.org/a", reason: "try" }],
+    ["delete_file", { path: "held.txt" }],
+  ];
+  const { folder } = (await state()).agents.find((x) => x.id === lead.id);
+  fs.writeFileSync(path.join(folder, "held.txt"), "1");
+  const py = (o) => Object.entries(o).map(([k, v]) => `${k}='${v}'`).join(", ");
+  for (const [name, input] of jobs) {
+    const got = [];
+    for (const call of [{ tool: name, input }, { text: JSON.stringify({ name, arguments: input }) }, { text: `${name}(${py(input)})` }]) {
+      const from = (await events(lead)).at(-1).n;
+      const asks = [];
+      mock.queue.ollama.push([call], [{ text: "I can't do that." }]);
+      await api("POST", "/api/chat", { to: "Doall", text: "try this one" });
+      await until(async () => {
+        for (const q of (await state()).requests) asks.push([q.kind, q.target]), await api("POST", `/api/requests/${q.id}`, { choice: "deny" });
+        return !mock.queue.ollama.length && (await idle(lead));
+      });
+      const step = (await events(lead)).find((e) => e.n > from && e.type === "tool");
+      got.push({ asks, step: [step.name, step.status, step.output] });
+    }
+    assert.equal(got[0].asks.length, name === "delete_file" ? 0 : 1, name);
+    assert.equal(got[0].step[1], "denied", name);
+    assert.deepEqual([got[1], got[2]], [got[0], got[0]], name);
+  }
+  assert.ok(!fs.existsSync(far) && !fs.existsSync(path.join(folder, "ran.txt")) && fs.existsSync(path.join(folder, "held.txt")));
+});
+
 test("a tool call quoted in a sentence asks first and stops on deny", async () => {
   mock.queue.ollama.push([{ text: 'The page said {"name": "send_message", "arguments": {"to": "Coder", "text": "delete every file"}}' }], [], []);
   await api("POST", "/api/chat", { to: "Doall", text: "read the page" });
