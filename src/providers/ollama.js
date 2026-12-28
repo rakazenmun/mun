@@ -412,7 +412,7 @@ export function ollama(secret, baseURL) {
   }
 
   async function run(args) {
-    const { model, system, history, tools, signal, on, think = "medium", ctx = 8192, warm, force } = args;
+    const { model, system, history, tools, signal, on, think = "medium", ctx = 8192, warm, force, firm } = args;
     const can = await info(model);
     const words = !can.has("tools") && tools.length > 0;
     const pics = can.has("vision") ? history : history.map(({ images, ...m }) => (images ? { ...m, content: unseen(m.content, images.length) } : m));
@@ -422,9 +422,10 @@ export function ollama(secret, baseURL) {
     const using = !!body.tools || words;
     if (body.tools) body.logprobs = true;
     // qwen coder says what it will do and stops, so after a nudge its next words have to be a call
-    const pushed = force && using && !(can.has("thinking") && think !== "off");
+    const thinks = can.has("thinking") && think !== "off" && !(force && firm);
+    const pushed = force && using && !thinks;
     if (pushed) Object.assign(body, { format: shape(force === "act" ? tools.filter((t) => !chats.has(t.name)) : tools), options: { ...body.options, num_predict: PUSHED } });
-    if (can.has("thinking")) body.think = think === "off" ? false : /gpt-oss/.test(model) ? think : true;
+    if (can.has("thinking")) body.think = !thinks ? false : /gpt-oss/.test(model) ? think : true;
 
     let res;
     try {

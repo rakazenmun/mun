@@ -471,3 +471,10 @@ test("a small model that keeps running into the same wall tells you so", async (
   const again = await job("what is in gone.png?", {}, [...Array(3).fill(use("read_file", { path: "gone.png" })), say("I can't open gone.png.")]);
   assert.deepEqual([again.said, again.left], [["I can't open gone.png."], 0]);
 });
+
+test("a thinking model that only talks about its tools has to use one the second time", async () => {
+  const talk = say('Done.\n```bash\necho "milk" > shop.txt\necho "eggs" >> shop.txt\n```');
+  const { said, sent, file } = await job("make shop.txt with milk and eggs", {}, [talk, say('```bash\nwrite_file shop.txt "milk"\nls\n```'), say('{"name": "write_file", "arguments": {"path": "shop.txt", "content": "milk\\neggs\\n"}}'), say("Made shop.txt.")]);
+  assert.deepEqual(sent.map((b) => [b.think, !!b.format]), [[true, false], [true, false], [false, true], [true, false]]);
+  assert.deepEqual([said, file("shop.txt")], [["Made shop.txt."], "milk\neggs\n"]);
+});
