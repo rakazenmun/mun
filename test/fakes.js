@@ -56,7 +56,7 @@ export async function fakeClouds() {
     const names = [...text.matchAll(/^- (.+?)(?: \(lead\))?: /gm)].map((m) => m[1]);
     const newest = text.split("Newest message, from ")[1]?.split("\n\nAn agent steps in")[0] || "";
     const pick = state.router ? state.router(names, newest) : names.filter((n) => newest.includes(n));
-    const go = pick.length || state.router ? pick : names.slice(0, 1);
+    const go = pick.length || state.router ? pick : names.slice(-1);
     return JSON.stringify(Object.fromEntries(names.map((n) => [n, { reason: go.includes(n) ? `${n} should handle it.` : "Not its part.", step_in: go.includes(n) }])));
   };
 

@@ -66,5 +66,7 @@ test("the router takes Qwen Small, and Granite when that's the one already here"
   };
   assert.equal(await routed(["qwen3:8b", "granite4:3b", "qwen3.5:4b"]), "qwen3.5:4b");
   assert.equal(await routed(["qwen3:8b", "granite4:3b"]), "granite4:3b");
+  const sent = mock.seen.filter((x) => x.url === "/api/chat" && x.body.format).at(-1).body;
+  assert.deepEqual(Object.keys(sent.format.properties), ["Bo", "Ada"], "the lead comes last");
   assert.equal(await routed(["qwen3:8b"]), "qwen3:8b");
 });

@@ -108,7 +108,7 @@ test("the router reads a bare list, uses a schema and falls back when it can't r
   await api("POST", "/api/chat", { to: "everyone", text: "fix the bug" });
   await until(async () => (await state()).chat.some((m) => m.text === "coder again") && (await idle(coder)) && (await idle(lead)));
   const ask = mock.seen.find((s) => s.url === "/api/chat" && !s.body.stream && JSON.stringify(s.body.messages).includes("everyone:\\nfix the bug")).body;
-  assert.deepEqual(ask.format.required, ["Doall", "Coder"]);
+  assert.deepEqual(ask.format.required, ["Coder", "Doall"]);
   const fixed = (await api("GET", "/api/router")).log.find((e) => e.text === "fix the bug").decisions;
   assert.deepEqual(fixed.map((d) => d.yes), [false, true]);
 
