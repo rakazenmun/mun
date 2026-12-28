@@ -232,6 +232,18 @@ test("a tool call an older Ollama can't read is asked for again, not an error", 
   }
 });
 
+test("a model that can't show its tokens still gets its tools", async () => {
+  const f = await fake({ q: { size: 1e9, most: 8192 }, r: { size: 1e9, most: 8192 } });
+  const error = "logprobs is not supported with tools + stream";
+  f.replies.push({ status: 400, body: { error } }, undefined, undefined, [{ error }]);
+  await f.step("q");
+  await f.step("q");
+  assert.deepEqual(f.chats.map((c) => [c.logprobs, c.tools?.length]), [[true, 1], [undefined, undefined], [undefined, undefined]]);
+  assert.match(f.chats[1].messages[0].content, /You can use these tools/);
+  assert.equal((await f.step("r")).history.at(-1).content, "ok");
+  assert.deepEqual(f.chats.slice(3).map((c) => c.logprobs), [true, undefined]);
+});
+
 test("a tool call that never ends is stopped, and a long one with real lines isn't", async () => {
   const f = await fake({ q: { size: 1e9, most: 8192 } });
   const call = (text) => [...Buffer.from(text)].reduce((all, x, i) => (i % 9 ? all.at(-1).push(x) : all.push([x]), all), []).map((bytes) => ({ message: { content: "" }, logprobs: [{ token: "", bytes }] }));

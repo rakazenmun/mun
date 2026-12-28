@@ -432,6 +432,10 @@ export function ollama(secret, baseURL) {
     } catch (err) {
       // older ollama has no capabilities list
       const miss = /does not support (tools|thinking)/i.exec(err.message);
+      if (body.logprobs && /logprobs/i.test(err.message)) {
+        can.delete("tools");
+        return run(args);
+      }
       if (/error parsing tool call/i.test(err.message)) return { calls: [], stop: "end_turn", reply: "", notools: false, lost: true, full: false, usage: { input: 0, output: 0 } };
       if (err.status !== 400 || !miss) throw err;
       can.delete(miss[1].toLowerCase());
@@ -462,6 +466,10 @@ export function ollama(secret, baseURL) {
     for await (const line of read()) {
       if (!line) continue;
       const d = JSON.parse(line);
+      if (body.logprobs && /logprobs/i.test(d.error)) {
+        can.delete("tools");
+        return run(args);
+      }
       if (d.error && /error parsing tool call/i.test(d.error)) {
         broke = d.error;
         break;
