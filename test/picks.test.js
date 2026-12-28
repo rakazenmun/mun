@@ -11,7 +11,7 @@ process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
 const mock = await mockServer();
 const mine = { name: "Qwen", tag: "qwen3:14b", size: 9e9, note: "General work" };
 const kept = { name: "Granite", tag: "granite4:7b", size: 4e9, note: "Mine" };
-fs.writeFileSync(path.join(home, "settings.json"), JSON.stringify({ models: [mine, { name: "Granite", tag: "granite4:3b", size: 2.1e9, note: "" }, { name: "Gemma 3", tag: "gemma3:4b", size: 3.3e9, note: "" }] }));
+fs.writeFileSync(path.join(home, "settings.json"), JSON.stringify({ models: [mine, { name: "Granite", tag: "granite4:3b", size: 2.1e9, note: "" }, { name: "Gemma 3", tag: "gemma3:4b", size: 3.3e9, note: "" }, { name: "DeepSeek R1", tag: "deepseek-r1:8b", size: 5.2e9, note: "" }] }));
 const store = await import("../src/store.js");
 const picks = await import("../src/picks.js");
 let server;
@@ -22,11 +22,11 @@ test.after(() => {
   fs.rmSync(home, { recursive: true, force: true });
 });
 
-test("a saved model list loses Granite and Gemma, gets Qwen Small and keeps changed tags", () => {
+test("a saved model list loses Granite, Gemma and DeepSeek, gets Qwen Small and keeps changed tags", () => {
   picks.boot();
   const names = () => picks.list().map((m) => m.name);
   assert.deepEqual(picks.list()[0], mine);
-  assert.ok(!names().includes("Granite") && !names().includes("Gemma 3"));
+  assert.deepEqual(names().filter((n) => ["Granite", "Gemma 3", "DeepSeek R1"].includes(n)), []);
   assert.equal(names().filter((n) => n === "Qwen Small").length, 1);
   assert.equal(picks.small(), "qwen3.5:4b");
   const once = names();
@@ -44,7 +44,7 @@ test("with no saved list it's the one mun comes with", () => {
   delete store.settings().models;
   picks.boot();
   assert.equal(store.settings().models, undefined);
-  assert.ok(picks.list().length > 3);
+  assert.equal(picks.list().length, 4);
 });
 
 test("the router takes Qwen Small, and Granite when that's the one already here", async () => {
