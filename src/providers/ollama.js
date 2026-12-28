@@ -522,13 +522,13 @@ export function ollama(secret, baseURL) {
     const all = Buffer.concat(raw).toString("utf8");
     const lost = body.tools && !calls.length && (!!broke || (all.includes("<tool_call>") && !msg.content.includes("<tool_call>")));
     if (lost && broke !== "stuck") {
-      calls.push(...mend(all.slice(all.indexOf("<tool_call>")), tools));
+      calls.push(...mend(all.slice(all.indexOf("<tool_call>")), tools).map((c) => ({ ...c, text: true })));
       if (calls.length) on("break");
     }
     if (using && !calls.length) {
       const got = textCalls(msg.content, tags);
       if (got) {
-        calls.push(...got.calls.map((c) => (pushed ? c : { ...c, text: true })));
+        calls.push(...got.calls.map((c) => ({ ...c, text: true })));
         msg.content = untag(got.rest, tags);
         if (held && msg.content) {
           on("break");

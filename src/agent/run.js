@@ -8,6 +8,7 @@ import { hasLong, pack, runTool, tools, trees, written } from "../tools.js";
 import * as rules from "../rules.js";
 import { provider } from "../providers/index.js";
 import { picks, textCalls } from "../providers/ollama.js";
+import { mend } from "../providers/mend.js";
 import * as plugins from "../plugins.js";
 import { pulling } from "../pull.js";
 import { explain, disk } from "../errors.js";
@@ -52,10 +53,20 @@ const closing = (r, calls) => {
 
 const known = new WeakMap();
 const plain = (m) => [m.content, ...(Array.isArray(m.content) ? m.content.map((b) => b.text) : [])].filter((t) => typeof t === "string").join("\n");
-const copied = (history, names) => history.some((m) => {
+const own = new Set(tools.map((t) => t.name));
+const alike = (a, b) => a.name === b.name && Object.keys({ ...a.input, ...b.input }).every((k) => k === "reason" || JSON.stringify(a.input[k]) === JSON.stringify(b.input[k]));
+
+function inside(text, names) {
+  const all = { has: (n) => own.has(n) || names.has(n) };
+  const calls = [...(textCalls(text, all)?.calls || []), ...(text.includes("<tool_call>") ? mend(text.slice(text.indexOf("<tool_call>")), tools) : [])];
+  return { calls, any: calls.length > 0 || [...text.matchAll(/["']name["']\s*:\s*["']([\w-]+)["']/g)].some((x) => all.has(x[1])) };
+}
+
+const copied = (history, names, call) => history.some((m) => {
   if (m.role === "assistant") return false;
-  if (!known.has(m)) known.set(m, !!textCalls(plain(m), names));
-  return known.get(m);
+  if (!known.has(m)) known.set(m, inside(plain(m), names));
+  const k = known.get(m);
+  return call.text ? k.any : k.calls.some((c) => alike(c, { ...call, input: call.input || {} }));
 });
 
 const MAX_STEPS = 40;
@@ -490,7 +501,7 @@ async function wake(r) {
             continue;
           }
           ctx.rule = "";
-          if (call.text && (call.quoted || copied(r.history, offered))) {
+          if ((call.text && call.quoted) || ((call.text || isLocal(r)) && copied(r.history, offered, call))) {
             ctx.tool = null;
             if ((await ctx.ask({ kind: "text", target: call.name, detail: JSON.stringify(call.input) })) !== "allow") {
               const no = `The user denied ${call.name}.`;
@@ -498,6 +509,7 @@ async function wake(r) {
               addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || call.input?.to || "", status: "denied", output: text, why: ctx.why });
               log(r, { kind: "tool", tool: call.name, target: "", status: "denied", output: text });
               results.push({ id: call.id, name: call.name, output: denied(no, ctx.why), isError: true });
+              if (help) aid.saw(help, call, {}, true);
               continue;
             }
           }
