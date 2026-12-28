@@ -11,6 +11,7 @@ import { within, under, mine, home, addUpload, load, save } from "./store.js";
 import { keeper, teller } from "./output.js";
 import { gitty } from "./copies.js";
 import { swept } from "./git.js";
+import * as gits from "./wall/repos.js";
 import { cacheOf, caches, rust } from "./caches.js";
 import * as wall from "./wall/wall.js";
 import { whole, bytes as all } from "./providers/most.js";
@@ -933,6 +934,8 @@ async function walled(agent, { command, reason, saw, most }, ctx, sweep) {
   let net;
   let said = "";
   let who;
+  const spots = wall.folders(agent);
+  spots.forEach((f) => gits.begin(f));
   try {
     for (let tries = 0; ; tries++) {
       const w = wall.build(agent, folder, command, { more, net, saw, list: paths.get(agent.id) });
@@ -959,6 +962,7 @@ async function walled(agent, { command, reason, saw, most }, ctx, sweep) {
     }
   } finally {
     if (who) who.left ? wall.again(who) : wall.done(who);
+    spots.forEach((f) => gits.end(f, holding(agent.id)));
     for (const fn of tidy) fn(said);
   }
 }
@@ -1128,7 +1132,7 @@ export async function runTool(agent, name, input, ctx) {
   const repos = roots(agent);
   const every = repos.length > 1 && !String(input.path || "").trim();
   // a command in a box can reach every folder of its agent
-  const sweepAll = () => repos.map((r) => swept(r.folder)).find(Boolean) || "";
+  const sweepAll = () => [...new Set(repos.map((r) => swept(r.folder)))].join("");
 
   if (name === "list_files" && every) {
     const lists = repos.map((r) => {

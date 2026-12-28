@@ -108,3 +108,49 @@ test("git settings it plants can't run when your prompt asks git for the branch"
   run.type(a.id, t.id, "git status; git add bad.sh; git status; git status\r");
   await until(() => fs.existsSync(ran), () => `The same from your own hand, in ${s.text}`);
 });
+
+test("nor in a repo it made itself", walls, async () => {
+  let n = 0;
+  const status = async (plant) => {
+    const folder = path.join(top, `own-${++n}`);
+    fs.mkdirSync(folder);
+    const a = store.getAgentData(agents.create({ keyId: "test", name: `Di ${n}`, model: "test", folder }).id);
+    const ran = path.join(folder, "ran.txt");
+    const { output } = await command(a, `printf '#!/bin/sh\\necho ran > ${ran}\\n' > bad.sh; chmod +x bad.sh; git init -q; git config user.name Di; echo x > a.txt; git add a.txt; ${plant}`);
+    const t = await run.open(a.id);
+    const s = { text: "" };
+    run.watch(a.id, t.id, { send: (x) => (s.text += x.past ?? x.out ?? ""), end: () => {} });
+    run.type(a.id, t.id, "echo y > a.txt; git status; git add a.txt; echo fin''ished\r");
+    await until(() => /finished/.test(s.text), "git status");
+    assert.ok(!fs.existsSync(ran), `${plant}\n${output}\n${s.text}`);
+    return { a, folder, output };
+  };
+  const { a, folder, output } = await status("git config core.fsmonitor ./bad.sh");
+  assert.match(output, /mun took core\.fsmonitor out of this new git repo/);
+  assert.equal(execFileSync("git", ["-C", folder, "config", "user.name"]).toString(), "Di\n");
+  await command(a, "git config core.fsmonitor ./bad.sh");
+  assert.doesNotMatch(fs.readFileSync(path.join(folder, ".git/config"), "utf8"), /fsmonitor/);
+  for (const plant of [
+    "git config filter.x.clean ./bad.sh; echo 'a.txt filter=x' > .gitattributes",
+    "git config core.hooksPath .; cp bad.sh post-index-change",
+    "cp bad.sh .git/hooks/post-index-change",
+    "printf '[core]\\n\\tfsmonitor = ./bad.sh\\n' > more; git config include.path ../more",
+    "mv .git/hooks more; cp bad.sh more/post-index-change; ln -s ../more .git/hooks",
+    "mv .git/config more; git config --file more core.fsmonitor ./bad.sh; ln -s ../more .git/config",
+  ]) await status(plant);
+});
+
+test("settings and hooks of your own in a new repo stay", walls, async () => {
+  const folder = path.join(top, "yours");
+  fs.mkdirSync(folder);
+  const a = store.getAgentData(agents.create({ keyId: "test", name: "Ed", model: "test", folder }).id);
+  await command(a, "echo hi");
+  execFileSync("git", ["-C", folder, "init", "-q"]);
+  execFileSync("git", ["-C", folder, "config", "core.hooksPath", ".husky"]);
+  const hook = path.join(folder, ".git/hooks/pre-commit");
+  fs.mkdirSync(path.dirname(hook), { recursive: true });
+  fs.writeFileSync(hook, "");
+  for (const line of ["echo hi", "git status"]) assert.doesNotMatch((await command(a, line)).output, /mun took/);
+  assert.ok(fs.existsSync(hook));
+  assert.equal(execFileSync("git", ["-C", folder, "config", "core.hooksPath"]).toString(), ".husky\n");
+});

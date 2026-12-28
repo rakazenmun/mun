@@ -32,7 +32,7 @@ export function thin(file, lines) {
 }
 
 // these change with every step and mun can do without them
-const busy = ["usage.json", "commands.json", "box-jobs.json", "left.json"];
+const busy = ["usage.json", "commands.json", "box-jobs.json", "left.json", "remotes.json"];
 const quick = busy.slice(1);
 
 export function load(name, fallback) {

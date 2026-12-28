@@ -11,6 +11,7 @@ import * as env from "./env.js";
 import { mark } from "./undo.js";
 import { harmless as keys } from "./reads/keys.js";
 import { holding } from "./tools.js";
+import { clean } from "./wall/repos.js";
 
 const run = promisify(execFile);
 
@@ -572,9 +573,10 @@ export function lookout(folder, found) {
 }
 
 export function swept(folder) {
-  if (!sweep(folder) && !caught.has(folder)) return "";
+  const cut = clean(folder);
+  if (!sweep(folder) && !caught.has(folder)) return cut;
   caught.delete(folder);
-  return "\n[mun] mun removed .git/commondir, because a repo in your folder doesn't need it.";
+  return cut + "\n[mun] mun removed .git/commondir, because a repo in your folder doesn't need it.";
 }
 
 // a full copy with no way back, because a worktree or a remote would let a racing agent change your real repo

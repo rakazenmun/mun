@@ -7,6 +7,7 @@ import { log } from "../log.js";
 import { caches, cacheOf, rust } from "../caches.js";
 import { policy, reach, real, user, tmpOf, repo, spaces, login } from "./places.js";
 import * as sites from "./sites.js";
+import * as repos from "./repos.js";
 import * as shared from "./room.js";
 import * as linux from "./linux.js";
 import * as darwin from "./mac.js";
@@ -145,18 +146,6 @@ export const asks = (fns) => Object.assign(site, fns);
 const trust = ["NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "PIP_CERT", "GIT_SSL_CAINFO"];
 const wayFile = (name) => linux.own(name, fs.readFileSync(new URL(`./${name}`, import.meta.url)), 0o644);
 
-// an agent can make a repo with any remote, so only the ones that were there before its first command count
-const theirs = store.load("remotes.json", {});
-function remotes(folder) {
-  const { git, file } = repo(folder);
-  const now = git && !file && store.within(folder, git) ? sites.remotes(git) : [];
-  if (!theirs[folder]) {
-    theirs[folder] = now;
-    store.save("remotes.json", theirs);
-  }
-  return now.filter((h) => theirs[folder].includes(h));
-}
-
 function byPlace(p, key, who) {
   p.net = false;
   p.sites = sites.doors();
@@ -184,10 +173,12 @@ const forAgent = (agent, command, saw = false) => ({ agent, command, saw, has: (
 
 const anyNet = (agent, command) => store.rulesFor(agent.as || agent.id).some((r) => r.kind === "command" && r.target === command && r.act === NET && (r.repo || "") === (agent.extra || ""));
 
+export const folders = (agent) => spaces(agent).map(real).filter(Boolean);
+
 export function build(agent, folder, command, { more = [], net: open, saw, list = process.env.PATH } = {}) {
   const how = open === undefined ? (anyNet(agent, command) ? "any" : net()) : open ? (open === "ask" ? net() : "any") : "off";
   const p = policy(agent, folder, { rules: [...store.rulesFor(agent.as || agent.id), ...opened(agent), ...more], shut: closed(agent, folder), list, net: how === "any" });
-  const git = spaces(agent).map(real).filter(Boolean).flatMap(remotes);
+  const git = folders(agent).flatMap(repos.hosts);
   const x = how === "ask" && byPlace(p, `${agent.id} ${folder} ${command}`, { ...forAgent(agent, command, saw), git });
   p.once = more.map((m) => real(m.target));
   const w = kinds[system].wrap(bin, p, system !== "win32" && more.some((m) => m.dir) ? `mkdir() { command mkdir -p "$@"; }\n${command}` : command);
@@ -245,7 +236,9 @@ export function program(id, own, needs, { argv, cwd, net, sites: ok = [], list }
   const p = policy({ id, folder: own, more: needs.folders.map((folder) => ({ folder })) }, own, { rules: [...needs.files, ...needs.read.map((target) => ({ target, act: "read" }))].map((r) => ({ ...r, kind: "path" })), list, net: net === "any" });
   if (cwd) p.folder = cwd;
   p.ways = needs.ways.filter(([at]) => p.homes.some((h) => store.within(h, at)) && ![...p.read, ...p.write].some((d) => store.within(d, at)));
-  const git = needs.folders.map(real).filter(Boolean).flatMap(remotes);
+  const open = needs.folders.map(real).filter(Boolean);
+  for (const f of open) repos.begin(f, true);
+  const git = open.flatMap(repos.hosts);
   const x = net === "some" && byPlace(p, id, { git, has: (key) => ok.includes(key), no: new Map() });
   const w = inside(p, argv);
   return { ...w, ...(x && { who: x.who }), env: { ...x?.env, ...w.env }, p: { ...p, command: "", was: [] } };
