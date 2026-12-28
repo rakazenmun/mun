@@ -84,6 +84,15 @@ test("mun reads the tool calls small models write as text", () => {
   assert.equal(untag("[chat] Ada to Bo: done [1]", names), "done [1]");
 });
 
+test("tool calls written like python are read too", () => {
+  const all = new Set(["read_file", "edit_file", "write_file", "send_message"]);
+  const read = (t) => { const r = textCalls(t, all); return r && [r.calls.map((c) => [c.name, c.input]), r.rest]; };
+  assert.deepEqual(read("I will change it.\n```tool\nedit_file(path='shop.txt', old='milk\\neggs', new=\"rice\", all=False, from=2)\n```"), [[["edit_file", { path: "shop.txt", old: "milk\neggs", new: "rice", all: false, from: 2 }]], "I will change it."]);
+  assert.deepEqual(read("send_message(to='user', text='I've made it, ok?')"), [[["send_message", { to: "user", text: "I've made it, ok?" }]], ""]);
+  assert.deepEqual(read("write_file(path=\"a.json\", content='{\"name\": \"read_file\", \"arguments\": {}}')")[0], [["write_file", { path: "a.json", content: '{"name": "read_file", "arguments": {}}' }]]);
+  for (const t of ["Use read_file(path='a') for that.", "read_file(a)", "read_file()", "def read_file(path):", "open_file(path='a')"]) assert.equal(read(t), null, t);
+});
+
 test("a model with no tools of its own gets them in words, and a page can't pose as you", async () => {
   const f = await fake({ plain: { size: 1e9, most: 8192, can: ["completion"] } });
   f.replies.push([{ message: { content: '{"name": "read_file", "arguments": {"path": "a"}}' } }, { done: true }]);

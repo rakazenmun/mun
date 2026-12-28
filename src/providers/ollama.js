@@ -151,10 +151,36 @@ export function untag(text, names) {
   }
 }
 
+const plain = { True: true, False: false, None: null, true: true, false: false, null: null };
+const bare = (s) => s.replace(/\\(n|t|r|"|'|\\)/g, (m, c) => ({ n: "\n", t: "\t", r: "\r" })[c] || c);
+
+function pythons(s, names) {
+  const out = [];
+  let n = 0;
+  for (const m of s.matchAll(/^[ \t]*([A-Za-z_]\w*)\(/gm)) {
+    if (names.has(m[1]) && ++n > 50) break;
+    if (!names.has(m[1]) || (out.length && m.index < out.at(-1).end)) continue;
+    const arg = /\s*([A-Za-z_]\w*)\s*=\s*(?:("""|'''|"|')([\s\S]*?)\2(?=\s*(?:,\s*[A-Za-z_]\w*\s*=|,?\s*\)\s*(?:$|\n|`)))|(-?\d+(?:\.\d+)?|True|False|None|true|false|null)(?=\s*[,)]))\s*,?/y;
+    const input = {};
+    let at = (arg.lastIndex = m.index + m[0].length);
+    for (let a; (a = arg.exec(s)); at = arg.lastIndex) input[a[1]] = a[4] === undefined ? bare(a[3]) : a[4] in plain ? plain[a[4]] : Number(a[4]);
+    const end = /\s*\)/y;
+    end.lastIndex = at;
+    if (end.test(s) && Object.keys(input).length) out.push({ at: m.index, end: end.lastIndex, name: m[1], input });
+  }
+  return out;
+}
+
 export function textCalls(text, names) {
   const found = [];
   let rest = String(text);
-  for (const b of blocks(rest).reverse()) {
+  const py = pythons(rest, names);
+  for (const b of [...blocks(rest).filter((b) => !py.some((p) => b.at < p.end && b.end > p.at)), ...py].sort((a, b) => b.at - a.at)) {
+    if (b.name) {
+      found.unshift({ id: "call_" + crypto.randomBytes(4).toString("hex"), name: b.name, input: b.input });
+      rest = rest.slice(0, b.at) + rest.slice(b.end);
+      continue;
+    }
     // some write the tool name first, like write_file: {"path": ...}
     const before = rest.slice(0, b.at).match(/([A-Za-z_]\w*)\s*[:(]?\s*$/);
     const quoted = (at) => /[^\s`]/.test(rest.slice(rest.lastIndexOf("\n", at - 1) + 1, at).replace(/<tool_call>|\[TOOL_REQUEST\]|```\w*/g, "")) && { quoted: true };
@@ -181,7 +207,7 @@ export function textCalls(text, names) {
     rest = rest.slice(0, b.at) + rest.slice(b.end);
   }
   if (!found.length) return null;
-  rest = rest.replace(/<\/?tool_call>|\[(END_)?TOOL_REQUEST\]/g, "").replace(/```\w*\s*```/g, "").trim();
+  rest = rest.replace(/<\/?tool_call>|\[(END_)?TOOL_REQUEST\]/g, "").replace(/```\w*\s*```/g, "").replace(/```\w*\s*$/, "").trim();
   return { calls: found, rest };
 }
 
