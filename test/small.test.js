@@ -466,6 +466,8 @@ test("a small model that keeps running into the same wall tells you so", async (
   assert.deepEqual([said, left], [["I couldn't delete it, a rule stops me."], 0]);
   assert.deepEqual(sent.at(-1).tools.map((t) => t.function.name), ["send_message"]);
   assert.match(sent.at(-1).messages.at(-1).content, /^\[mun\] That won't work, so stop trying\./);
+  const calm = await job("delete wall.txt", { "wall.txt": "1" }, [drop, say("One of your rules stops me. Let me know if you'd like to proceed.")]);
+  assert.deepEqual([calm.said.length, calm.sent.length], [1, 2]);
   const again = await job("what is in gone.png?", {}, [...Array(3).fill(use("read_file", { path: "gone.png" })), say("I can't open gone.png.")]);
   assert.deepEqual([again.said, again.left], [["I can't open gone.png."], 0]);
 });

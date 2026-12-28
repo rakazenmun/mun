@@ -18,7 +18,7 @@ export const greeted = (help, name) => greeting.test(help.ask.replaceAll("@", ""
 
 export const kit = () => ({ seen: new Set(), ran: "", ask: "", turn: blank() });
 
-const blank = () => ({ wrote: new Map(), missed: new Map(), steps: new Map(), failed: "", left: null, tripped: false, looked: false, counted: false, told: new Set(), idles: 0, touched: "", away: "", noted: false, last: "", again: 0 });
+const blank = () => ({ wrote: new Map(), missed: new Map(), steps: new Map(), failed: "", left: null, tripped: false, looked: false, counted: false, told: new Set(), idles: 0, touched: "", away: "", noted: false, last: "", again: 0, held: false });
 
 export function begin(help, ask) {
   help.ask = String(ask || "");
@@ -169,6 +169,7 @@ export function byHand(help, show) {
 // steps
 export function saw(help, call, out, denied) {
   const t = help.turn;
+  t.held = !!denied;
   if (denied) return void (t.quiet = true);
   if (["remember", "add_task"].includes(call.name)) t.noted = true;
   const file = call.name === "write_file" ? call.input?.path : "";
@@ -314,7 +315,7 @@ export function more(help, text, { wrong, there, read, sent, plan, race, files }
   }
   // some say what they'll do next and stop there
   const idle = !t.did && !t.quiet;
-  const plans = later.test((t.did ? text.trim().split(/\n+/).at(-1).slice(-300) : text).replace(/[^.?!\n]*\b(?:anything|something) (?:else|different)\b[^.?!\n]*/gi, "").replace(/let me know(?! if you(?:'d| would) like me to)/gi, ""));
+  const plans = !t.held && later.test((t.did ? text.trim().split(/\n+/).at(-1).slice(-300) : text).replace(/[^.?!\n]*\b(?:anything|something) (?:else|different)\b[^.?!\n]*/gi, "").replace(/let me know(?! if you(?:'d| would) like me to)/gi, ""));
   const odd = t.did && !bad && [...new Set(help.ask.match(names) || [])].find((f) => /\.json$/i.test(f) && unread(read(f)));
   if (odd) {
     const out = say("json", `${odd} isn't valid JSON: ${unread(read(odd))}\nFix it so a program can read it, then answer.`);

@@ -486,6 +486,7 @@ async function wake(r) {
           const rule = rules.hit(r.data, call);
           if (rule?.how === "never") {
             results.push(stopped(r, call, rule));
+            if (help) aid.saw(help, call, {}, true);
             continue;
           }
           ctx.rule = "";
