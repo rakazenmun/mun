@@ -458,3 +458,14 @@ test("a python that isn't there on the screen gets the same tip as in a command"
   assert.match(on("The terminal shows:\nroot@box:~# python --version\nbash: python: command not found\nroot@box:~#"), /called python3 here/);
   assert.equal(on("bash: python: command not found\nroot@box:~# python3 --version\nPython 3.13\nroot@box:~#"), "");
 });
+
+test("a small model that keeps running into the same wall tells you so", async () => {
+  await api("POST", "/api/rules", { how: "never", text: "Touch wall.txt", kind: "path", target: "wall.txt" });
+  const drop = use("delete_file", { path: "wall.txt" });
+  const { said, sent, left } = await job("delete wall.txt", { "wall.txt": "1" }, [drop, use("list_files", {}), drop, drop, use("send_message", { to: "user", text: "I couldn't delete it, a rule stops me." })]);
+  assert.deepEqual([said, left], [["I couldn't delete it, a rule stops me."], 0]);
+  assert.deepEqual(sent.at(-1).tools.map((t) => t.function.name), ["send_message"]);
+  assert.match(sent.at(-1).messages.at(-1).content, /^\[mun\] That won't work, so stop trying\./);
+  const again = await job("what is in gone.png?", {}, [...Array(3).fill(use("read_file", { path: "gone.png" })), say("I can't open gone.png.")]);
+  assert.deepEqual([again.said, again.left], [["I can't open gone.png."], 0]);
+});

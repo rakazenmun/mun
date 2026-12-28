@@ -306,6 +306,7 @@ async function wake(r) {
       let before = "";
       let warm = false;
       let force = false;
+      let last = false;
       let i = 0;
       for (; i < MAX_STEPS; i++) {
         await wait();
@@ -337,7 +338,7 @@ async function wake(r) {
           const main = cheap && r.data.model;
           doing("model", { model, near });
           try {
-            const step = (signal, on) => api.step({ agent: r.data, model, system: systemPrompt(r), history: r.history, tools: toolsFor(r), signal, on, warm, force, think: cheap && r.data.think !== "off" ? "low" : r.data.think || "medium", cacheKey: cheap ? `${r.data.id}-cheap` : r.data.id });
+            const step = (signal, on) => api.step({ agent: r.data, model, system: systemPrompt(r), history: r.history, tools: last ? toolsFor(r).filter((t) => t.name === "send_message") : toolsFor(r), signal, on, warm, force, think: cheap && r.data.think !== "off" ? "low" : r.data.think || "medium", cacheKey: cheap ? `${r.data.id}-cheap` : r.data.id });
             const res = await (isLocal(r) || api.loops ? step(signal, on) : sleepless(signal, (signal, beat) => step(signal, (...a) => (beat(), on(...a)))));
             on("break");
             count(key, model, res.usage, r, main, "step", sent, out + JSON.stringify(res.calls || []).length);
@@ -434,7 +435,7 @@ async function wake(r) {
           continue;
         }
         if (!res.calls.length) {
-          const todo = said?.text.trim() && !told && !res.reply && lacks(start + said.text);
+          const todo = said?.text.trim() && !told && !res.reply && !last && lacks(start + said.text);
           if (todo) {
             api.addUser(r.history, env.hide(todo));
             start = "";
@@ -503,7 +504,7 @@ async function wake(r) {
             if (help && typeof call.input?.text === "string") call.input.text = aid.unfold(call.input.text);
             try {
               const to = String(call.input?.to ?? "").trim() || r.back;
-              const todo = who(to, pid(r)) === "user" && String(call.input?.text ?? "").trim() && lacks(call.input.text, true);
+              const todo = who(to, pid(r)) === "user" && String(call.input?.text ?? "").trim() && !last && lacks(call.input.text, true);
               if (todo) {
                 results.push({ id: call.id, name: call.name, output: `Not sent yet. ${todo.replace("[mun] ", "")}` });
                 continue;
@@ -611,6 +612,15 @@ async function wake(r) {
         if (misses > 1) {
           addEvent(r, { type: "error", text: `${r.data.name} failed to send a message twice in a row, so it stopped. Try again or pick a stronger model.` });
           break;
+        }
+        if (help && !last && !told && r.owe?.to === "user" && same >= (failed ? 3 : MAX_SAME)) {
+          api.addUser(r.history, "[mun] That won't work, so stop trying. Tell the user now in one or two sentences what you couldn't do and why.");
+          last = true;
+          force = "any";
+          same = 0;
+          help.turn.steps.clear();
+          saveHistory(r);
+          continue;
         }
         if ((r.tested || help) && same >= MAX_SAME) {
           addEvent(r, { type: "note", text: `${r.data.name} did the same thing ${MAX_SAME} times in a row, so its turn ended.` });
