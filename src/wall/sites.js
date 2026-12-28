@@ -57,8 +57,9 @@ export function pass(key, who) {
   return x;
 }
 
-export function forget(test) {
-  for (const [key, x] of byKey) if (test(key)) byKey.delete(key), all.delete(x.token);
+export function drop(who) {
+  all.delete(who.token);
+  for (const [key, x] of byKey) if (x === who) byKey.delete(key);
 }
 
 const MOST = 3;

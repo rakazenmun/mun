@@ -116,6 +116,12 @@ test("a remote the agent added itself doesn't open a site", on, async (t) => {
   assert.deepEqual((await go(D)).asked, ["h1.example.com"]);
 });
 
+test("a later command can't use the way in that an earlier one got", on, async () => {
+  fs.writeFileSync(path.join(folder, "later.sh"), "export http_proxy=$(cat way.txt); D=i1.example.com; curl -s http://$D/");
+  assert.match((await go("echo $HTTPS_PROXY > way.txt; curl -s http://i1.example.com/")).output, /hello/);
+  assert.doesNotMatch((await go("sh later.sh")).output, /hello/);
+});
+
 test("many quick calls to a server on this computer all get through", on, async (t) => {
   const near = http.createServer((q, r) => r.end("hi")).listen(0, "127.0.0.1");
   await new Promise((r) => near.once("listening", r));

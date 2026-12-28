@@ -178,6 +178,7 @@ const forGradle = (dir, java) => {
   fs.writeFileSync(file, `# mun\n${java.split(" ").map((x) => x.replace(/^-D/, "systemProp.")).join("\n")}\n`);
 };
 
+export const done = (who) => sites.drop(who);
 export const again = (who) => Object.assign(who, forAgent(who.agent, who.command, who.saw));
 const forAgent = (agent, command, saw = false) => ({ agent, command, saw, has: (key) => site.has?.(agent, key), says: (key) => site.says?.(agent, key), ask: (key, url, rule) => site.ask?.(agent, key, url, command, rule?.text) });
 
@@ -187,7 +188,7 @@ export function build(agent, folder, command, { more = [], net: open, saw, list 
   const how = open === undefined ? (anyNet(agent, command) ? "any" : net()) : open ? (open === "ask" ? net() : "any") : "off";
   const p = policy(agent, folder, { rules: [...store.rulesFor(agent.as || agent.id), ...opened(agent), ...more], shut: closed(agent, folder), list, net: how === "any" });
   const git = spaces(agent).map(real).filter(Boolean).flatMap(remotes);
-  const x = how === "ask" && byPlace(p, `${agent.id} ${command}`, { ...forAgent(agent, command, saw), git });
+  const x = how === "ask" && byPlace(p, `${agent.id} ${folder} ${command}`, { ...forAgent(agent, command, saw), git });
   p.once = more.map((m) => real(m.target));
   const w = kinds[system].wrap(bin, p, system !== "win32" && more.some((m) => m.dir) ? `mkdir() { command mkdir -p "$@"; }\n${command}` : command);
   const env = { ...dirs(p.cache), ...w.env };

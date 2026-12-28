@@ -906,6 +906,7 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w =
       if (look) lookFor(Object.assign(jobs.get(child.pid), { left: true, shell }));
       else if (!id) kill();
       const left = id && held && !signal.aborted && !late;
+      if (w?.who) w.who.left = left;
       if (child.pid && !look) note(child, left && (win || alive(child.pid)) && { left: true, boot, id, at: jobs.get(child.pid)?.at, shell });
       const how = signal.aborted ? "stopped" : late ? `stopped after ${Math.round(most / 1000)} seconds` : `exit code ${code}`;
       done(`${how}\n${out.text()}${left ? "\n[mun] The command ended, but something it started is still running." : ""}`);
@@ -916,6 +917,7 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w =
     child.on("close", (code) => {
       end(code, false);
       if (jobs.get(child.pid)?.left && !alive(child.pid)) note(child, false);
+      if (w?.who?.left && !alive(child.pid)) wall.done(w.who);
     });
   });
 }
@@ -956,7 +958,7 @@ async function walled(agent, { command, reason, saw, most }, ctx, sweep) {
       }
     }
   } finally {
-    if (who) wall.again(who);
+    if (who) who.left ? wall.again(who) : wall.done(who);
     for (const fn of tidy) fn(said);
   }
 }

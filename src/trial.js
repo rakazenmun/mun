@@ -35,6 +35,7 @@ async function onHost(agent, command, signal, go, to, saw, held) {
   const w = wall.up(agent) && !allowed(agent, "command", command, wall.LOOSE) ? wall.build(agent, to, command, { saw }) : null;
   if (held && !w && !wall.up(agent)) throw new Error("The wall went off just now, so mun didn't run it.");
   const said = await run(command, to, signal, agent.full, "", LONGEST, agent.id, w);
+  if (w?.who) wall.done(w.who);
   const block = w && wall.stopped(said, w.p);
   return block && !said.startsWith("exit code 0\n") ? `${said}\n[mun] ${wall.told(block)}` : said;
 }
