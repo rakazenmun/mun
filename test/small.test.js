@@ -478,3 +478,14 @@ test("a thinking model that only talks about its tools has to use one the second
   assert.deepEqual(sent.map((b) => [b.think, !!b.format]), [[true, false], [true, false], [false, true], [true, false]]);
   assert.deepEqual([said, file("shop.txt")], [["Made shop.txt."], "milk\neggs\n"]);
 });
+
+test("being asked to read a file and tell about it isn't an order to change one", async () => {
+  const { said, sent } = await job("read bread.txt and tell me its main point in one short line", { "bread.txt": "Sourdough needs time.\n" }, [use("read_file", { path: "bread.txt" }), say("Sourdough needs time.")]);
+  assert.deepEqual([said, sent.length], [["Sourdough needs time."], 2]);
+  const word = await job("my code word is PINEAPPLE. just say ok", {}, [use("remember", { note: "PINEAPPLE" }), say("ok")]);
+  assert.deepEqual([word.said, word.sent.length], [["ok"], 2]);
+  const list = await job("Find every TODO in this folder and list them in todos.md", { "a.js": "// TODO: paint\n" }, [use("read_file", { path: "a.js" }), say("a.js has a TODO about paint."), use("write_file", { path: "todos.md", content: "a.js: paint\n" }), say("Listed.")]);
+  assert.equal(list.file("todos.md"), "a.js: paint\n");
+  const sort = await job("read a.txt and sort it", { "a.txt": "b\na\n" }, [use("read_file", { path: "a.txt" }), say("It is sorted."), use("write_file", { path: "a.txt", content: "a\nb\n" }), say("Sorted.")]);
+  assert.equal(sort.file("a.txt"), "a\nb\n");
+});

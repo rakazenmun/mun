@@ -8,6 +8,8 @@ const later = /\b(?:I(?:['’]?m| am) (?:now |currently )?(?!done|missing|having
 const names = /(?<![\w/@.:-])(?:[\w-]+\/)*[\w-]+\.(?:[cm]?[jt]sx?|py|sh|rb|php|html?|css|json|csv|tsv|txt|md|ya?ml|toml|ini|sql|xml|svg)\b(?!\.\w)/gi;
 const saves = /(?<!\b(?:do|did|can't|don't) you |\bI )\b(?:remember|keep in mind|make a note|note down)\s+(?:that|this|my|the|to|I|we|it|for)\b|\bdon['’]?t forget\s+(?:that|my|I|we)\b/i;
 const opens = /^[^\n]{0,30}\b(?:open|show|start|launch|turn on)\b[^\n]{0,20}\b(?:screen|desktop)\b[^\n]{0,25}$/i;
+const tells = /\b(?:read|tell|show|explain|summar\w+|describe|say|find|look|check|list|count|compare|review)\b/i;
+const acts = /\b(?:make|create|write|add|change|replace|edit|fix|update|rename|move|copy|delete|remove|sort|convert|build|put|save|run|test|format|translate|clean|tidy|split|merge|turn|set|rewrite|insert|append|start|install|do|use|implement|refactor|extract|generate|draft|finish|solve|correct|handle|drop|swap|reverse|increase|decrease|bump|upgrade|log|print|export|import|combine)\b/i;
 const SHOWN = 12000;
 const MOST = 5;
 
@@ -280,7 +282,8 @@ function shows(text, files) {
 export function more(help, text, { wrong, there, read, sent, plan, race, files }) {
   const t = help.turn;
   if (t.told.size >= MOST || (chatter.test(help.ask) && !t.wrote.size)) return "";
-  const orders = !/\?/.test(help.ask) && help.ask.match(names);
+  const only = t.looked && tells.test(help.ask) && !acts.test(help.ask) && (help.ask.match(names) || []).every(there);
+  const orders = !only && !/\?/.test(help.ask) && help.ask.match(names);
   const say = (kind, words, act = false) => {
     if (t.told.has(kind)) return "";
     t.told.add(kind);

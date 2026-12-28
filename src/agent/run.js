@@ -602,7 +602,7 @@ async function wake(r) {
             Object.assign(tool, { status: tool.status === "denied" ? "denied" : "failed", output: no ? because(text, tool.why) : text });
             results.push({ id: call.id, name: call.name, output: no ? denied(text, tool.why) : text, isError: true });
             if (help && no) aid.saw(help, call, {}, no);
-            if (help) help.turn.tripped = true;
+            if (help && !["remember", "forget"].includes(call.name)) help.turn.tripped = true;
             if (!no && !signal.aborted) r.fail = { name: call.name, label: String(tool.label).slice(0, 200), why: plainly(call.name, text) };
           }
           updateEvent(r, tool);
