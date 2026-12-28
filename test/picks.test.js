@@ -19,7 +19,6 @@ let server;
 test.after(() => {
   server?.close();
   mock.server.close();
-  fs.rmSync(home, { recursive: true, force: true });
 });
 
 test("a saved model list loses Granite, Gemma and DeepSeek, gets Qwen Small and keeps changed tags", () => {
