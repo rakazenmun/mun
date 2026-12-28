@@ -1,8 +1,8 @@
 diff --git a/src/agent/prompt.js b/src/agent/prompt.js
-index cbfa4e1..fd48155 100644
+index cbfa4e1..ef803d5 100644
 --- a/src/agent/prompt.js
 +++ b/src/agent/prompt.js
-@@ -78,8 +78,7 @@ export function toolsFor(r) {
+@@ -78,15 +78,14 @@ export function toolsFor(r) {
  const wide = (r, t) => (roots(r.data).length > 1 && ["list_files", "search_files"].includes(t.name) ? { ...t, description: t.description.replace("your own folder", "all your folders").replace("the files of your folder", "the files of all your folders") } : t);
  
  const temp = process.platform === "linux" ? "/tmp" : "the temp folder";
@@ -12,6 +12,14 @@ index cbfa4e1..fd48155 100644
  
  function command(r, t) {
    const all = roots(r.data);
+   if (all.length > 1) return forRepos(r, t, all);
+   // a failed test read as passed once its output went through tail
+   const whole = isLocal(r) ? "" : " Long output is cut to its start and end for you, so don't pipe it into head or tail, which hides failures and the exit code.";
+-  if (!box.on() && wall.up(r.data) && !isLocal(r)) return { ...t, description: `Run a shell command on the user's computer with your folder as the working directory. Times out after 2 minutes unless you set minutes, up to 30.${whole} Give a reason. Every command needs the user's permission. It can change only your folder and ${temp}, can't read ${unread}${offline()}. When it needs more, just run it: mun asks the user for that part and runs it again.${process.platform === "win32" ? ` ${host}` : ""}` };
++  if (!box.on() && wall.up(r.data) && !isLocal(r)) return { ...t, description: `Run a shell command on the user's computer with your folder as the working directory. Times out after 2 minutes unless you set minutes, up to 30.${whole} Give a reason. Every command needs the user's permission. It can change only your folder and ${temp}, can't read the rest of the user's home folder${offline()}. When it needs more, just run it: mun asks the user for that part and runs it again.${process.platform === "win32" ? ` ${host}` : ""}` };
+   if (!box.on()) return { ...t, description: `Run a shell command on the user's computer with your folder as the working directory. Times out after 2 minutes unless you set minutes, up to 30.${whole} Give a reason. Every command needs the user's permission, because it can reach outside your folder.${process.platform === "win32" ? ` ${host}` : ""}` };
+   if (!r.data.full) return { ...t, description: `Run a shell command in your Linux box, which holds only your folder, mounted at /work, and ${box.online() ? "has internet" : "has no internet"}. Times out after 2 minutes unless you set minutes, up to 30.${whole} Give a reason.` };
+   return { ...t, description: `Run a shell command with your folder as the working directory. Times out after 2 minutes unless you set minutes, up to 30.${whole} Give a reason. You have full access, so it runs on the user's computer by default. Set where to box to run it in your Linux box instead, which holds only your folder, mounted at /work, and ${box.online() ? "has internet" : "has no internet"}. Use the box for installs, network tests and anything risky.`, params: { ...t.params, properties: { ...t.params.properties, where: { type: "string", enum: ["host", "box"] } } } };
 @@ -98,7 +97,7 @@ function forRepos(r, t, all) {
    const inBox = `your Linux box, which holds only your folders, with ${one.name} at /work${rest.map((f) => ` and ${f.name} at /repos/${f.name}`).join("")}, and ${box.online() ? "has internet" : "has no internet"}`;
    const walled = !box.on() && wall.up(r.data) && !isLocal(r);
@@ -172,7 +180,7 @@ index c6fe977..6e88048 100644
      id,
      ready: () => wall.ready(),
 diff --git a/src/server.js b/src/server.js
-index 78a6fa5..78ec4d6 100644
+index e185adb..10e7b4a 100644
 --- a/src/server.js
 +++ b/src/server.js
 @@ -318,6 +318,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
@@ -1036,7 +1044,7 @@ index 584d6e9..59aff6e 100644
  }
  
 diff --git a/src/wall/windows.js b/src/wall/windows.js
-index bed6fb2..4bb6c17 100644
+index bed6fb2..7799ba3 100644
 --- a/src/wall/windows.js
 +++ b/src/wall/windows.js
 @@ -3,9 +3,11 @@ import path from "node:path";
@@ -1051,7 +1059,7 @@ index bed6fb2..4bb6c17 100644
  
  const run = promisify(execFile);
  const source = fileURLToPath(new URL("./wall.cs", import.meta.url));
-@@ -42,12 +44,23 @@ export async function find() {
+@@ -42,12 +44,25 @@ export async function find() {
  
  const live = new Set();
  
@@ -1060,11 +1068,13 @@ index bed6fb2..4bb6c17 100644
 +
 +export const spot = path.join(home, "open");
 +export const quote = (f) => (/\s/.test(f) ? JSON.stringify(f) : f);
++// node realpaths a --require path to its long form before opening it so a short 8.3 home like RUNNER~1 slips past the free rule
++const full = (f) => { try { return fs.realpathSync.native(f); } catch { return f; } };
 +export function copy(name, text = fs.readFileSync(new URL(`./${name}`, import.meta.url))) {
 +  const to = path.join(spot, name);
 +  fs.mkdirSync(spot, { recursive: true });
 +  if (!fs.existsSync(to) || !fs.readFileSync(to).equals(text)) store.write(to, text);
-+  return to;
++  return full(to);
 +}
 +
 +function inside(dir, skip) {
@@ -1077,7 +1087,7 @@ index bed6fb2..4bb6c17 100644
      else rows.push(`shut ${full}`);
    }
    return rows;
-@@ -60,31 +73,63 @@ function gone(id, now) {
+@@ -60,31 +75,65 @@ function gone(id, now) {
    return old.filter((r) => !now.includes(r)).map((r) => r.slice(r.indexOf(" ") + 1));
  }
  
@@ -1107,6 +1117,8 @@ index bed6fb2..4bb6c17 100644
 +}
 +
  export function wrap(bin, p, command) {
++  fs.mkdirSync(spot, { recursive: true });
++  const openDir = full(spot);
    const mine = p.write.filter((d) => !p.write.some((w) => w !== d && within(w, d)));
    for (const d of mine) if (!p.given.includes(d)) live.add(d);
    const deny = p.deny.filter((d) => d !== p.mun);
@@ -1140,7 +1152,7 @@ index bed6fb2..4bb6c17 100644
      `cwd ${p.folder}`, `exes ${path.join(home, "wall", `exes-${p.id}.txt`)}`, ...ends.map((r) => `end ${r}`), ...gone(p.id, own).map((d) => `${back(d)} ${d}`),
 -    ...mine.map((d) => `write ${d}`), ...deny.filter((d) => !halfOpen(d)).map((d) => `keep ${d}`), ...around(p.mun, open), ...own,
 -    ...p.folders.map((d) => `tree ${d}`),
-+    ...[...have, ...theirs.filter(holds), p.mun, spot].map((d) => `free ${d}`), ...mine.map((d) => `write ${d}`), ...deny.filter((d) => !halfOpen(d)).map((d) => `keep ${d}`), ...inside(p.mun, open), ...own,
++    ...[...have, ...theirs.filter(holds), p.mun, openDir].map((d) => `free ${d}`), ...mine.map((d) => `write ${d}`), ...deny.filter((d) => !halfOpen(d)).map((d) => `keep ${d}`), ...inside(p.mun, open), ...own,
 +    ...ways(spots, user).map((d) => `way ${d}`), ...have.filter((d) => mine.includes(d) || within(user, d)).map((d) => `own ${d}`), ...theirs.filter((d) => !holds(d)).map((d) => `rest ${d}`), ...theirs.filter(holds).flatMap((d) => around(d, have)).map((d) => `bar ${d}`),
 +    ...hives.map((k) => `hide ${k}`), ...(p.net ? [] : ["offline yes"]), ...(p.names ? ["names yes"] : []), ...(command.exact ? ["stay yes"] : []), ...p.folders.map((d) => `tree ${d}`),
    ];
@@ -1148,7 +1160,7 @@ index bed6fb2..4bb6c17 100644
    const shell = path.join(root, "System32", "cmd.exe");
    lines.push(`run ${Buffer.from(command.exact || `"${shell}" /d /s /c "${command}"`).toString("base64")}`);
    const dir = path.join(home, "wall");
-@@ -92,5 +137,5 @@ export function wrap(bin, p, command) {
+@@ -92,5 +141,5 @@ export function wrap(bin, p, command) {
    const file = path.join(dir, `run-${crypto.randomBytes(6).toString("hex")}.txt`);
    fs.writeFileSync(file, lines.join("\n"));
    setTimeout(() => fs.rm(file, { force: true }, () => {}), 60000).unref();

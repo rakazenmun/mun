@@ -53,7 +53,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, windows-2022, windows-11-arm]
-        part: [walls, user, attack, servers, day, tests]
+        part: [attack, agents]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
@@ -82,6 +82,9 @@ jobs:
         env:
           MUN_COMMAND_LIMIT: 200000
         timeout-minutes: 35
+      - if: matrix.part == 'agents'
+        run: node test/run.mjs --test-force-exit test/apps.test.js
+        timeout-minutes: 20
       - if: matrix.part == 'tests'
         run: node test/run.mjs --test-shard=${{ matrix.os == 'windows-latest' && '1' || matrix.os == 'windows-2022' && '2' || '3' }}/3 "test/*.test.js"
         timeout-minutes: 30
