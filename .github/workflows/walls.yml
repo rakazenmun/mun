@@ -83,15 +83,10 @@ jobs:
           MUN_COMMAND_LIMIT: 200000
         timeout-minutes: 35
       - if: matrix.part == 'tests'
-        run: node test/run.mjs --test-force-exit test/apps.test.js test/apps-wall.test.js
-        timeout-minutes: 20
+        run: node test/run.mjs --test-shard=${{ matrix.os == 'windows-latest' && '1' || matrix.os == 'windows-2022' && '2' || '3' }}/3 "test/*.test.js"
+        timeout-minutes: 30
       - if: ${{ always() && matrix.part == 'tests' }}
-        shell: pwsh
-        run: |
-          $e2e = Get-ChildItem test/e2e -Filter *.e2e.js | Where-Object { -not (Select-String -Path $_.FullName -Pattern 'mcp|plugin' -Quiet) } | ForEach-Object { "test/e2e/$($_.Name)" }
-          $n = [math]::Ceiling($e2e.Count/3); $i = @{ 'windows-latest'=0; 'windows-2022'=1; 'windows-11-arm'=2 }['${{ matrix.os }}']
-          $mine = $e2e[($i*$n)..([math]::Min(($i+1)*$n,$e2e.Count)-1)]
-          node test/run.mjs --test-concurrency=1 @mine
+        run: node test/run.mjs --test-concurrency=1 --test-shard=${{ matrix.os == 'windows-latest' && '1' || matrix.os == 'windows-2022' && '2' || '3' }}/3 "test/e2e/*.e2e.js"
         timeout-minutes: 30
       - if: matrix.part == 'user'
         run: |
