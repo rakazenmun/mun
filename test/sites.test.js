@@ -33,6 +33,8 @@ const on = { skip: !wall.perSite() && (wall.info().why || "can't ask per site he
 
 const agent = { id: "sites1", name: "Ada", folder, rules: [] };
 store.listAgents().push(agent);
+execFileSync("git", ["init", "-q", folder]);
+execFileSync("git", ["-C", folder, "remote", "add", "origin", "https://git.mine.example/me/app.git"]);
 const q = JSON.stringify(process.execPath);
 fs.writeFileSync(path.join(folder, "get.cjs"), `(async () => { for (const u of process.argv.slice(2)) console.log(u.slice(0, 2), await fetch("http://" + u).then((r) => r.text(), (e) => "no " + (e.cause?.code || e.message))); })()`);
 
@@ -67,8 +69,6 @@ test("a new site asks once for a command, and a no is final", on, async () => {
 });
 
 test("packages, addresses in the command and the repo's own remotes don't ask", on, async () => {
-  execFileSync("git", ["init", "-q", folder]);
-  execFileSync("git", ["-C", folder, "remote", "add", "origin", "https://git.mine.example/me/app.git"]);
   const { asked, output } = await go(`${q} get.cjs registry.npmjs.org/a git.mine.example/b && curl -s http://c1.example.com/`);
   assert.deepEqual(asked, []);
   assert.match(output, /re hello\ngi hello\nhello/);
@@ -102,6 +102,18 @@ test("an address in a command only counts when you saw the command", on, async (
   who.ask = (key) => (asked.push(key), false);
   await run(command, folder, new AbortController().signal, false, agent.id, 9000, agent.id, { ...w, who });
   assert.deepEqual(asked, ["g1.example.com"]);
+});
+
+test("a remote the agent added itself doesn't open a site", on, async (t) => {
+  const own = path.join(top, "empty");
+  fs.mkdirSync(own);
+  fs.writeFileSync(path.join(own, "make.sh"), "git init -q .\ngit remote add x https://h1.example.com/a\n");
+  agent.folder = own;
+  t.after(() => (agent.folder = folder));
+  const D = "D=h1.example.com; curl -s http://$D/";
+  assert.match((await go("sh make.sh")).output, /exit code 0/);
+  assert.match(execFileSync("git", ["-C", own, "remote", "-v"]).toString(), /h1\.example/);
+  assert.deepEqual((await go(D)).asked, ["h1.example.com"]);
 });
 
 test("many quick calls to a server on this computer all get through", on, async (t) => {

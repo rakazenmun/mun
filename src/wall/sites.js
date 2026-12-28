@@ -38,10 +38,7 @@ function own() {
   return yours.hosts;
 }
 
-const remotes = (git) => {
-  const all = text(path.join(git, "config"));
-  return [...hostsIn(all.split("\n").filter((l) => /^\s*(url|pushurl)\s*=/.test(l)).join("\n"))];
-};
+export const remotes = (git) => hostsIn(text(path.join(git, "config")).split("\n").filter((l) => /^\s*(url|pushurl)\s*=/.test(l)).join("\n"));
 
 const clear = (key) => key.replace(/:(443|80|22)$/, "");
 export const free = (key) => packages.has(key) || own().has(key);
@@ -78,7 +75,7 @@ const no = (who, key) => {
 async function may(who, key, url) {
   const rule = who.says?.(key);
   if (rule?.how === "never") return no(who, key);
-  if (!rule && (free(key) || who.once.has(key) || who.git?.some((g) => remotes(g).includes(key)) || named(who, key) || who.has?.(key))) return true;
+  if (!rule && (free(key) || who.once.has(key) || who.git?.includes(key) || named(who, key) || who.has?.(key))) return true;
   if (!who.ask) return no(who, key);
   if (who.no.has(key) || who.no.size >= MOST) return no(who, key);
   if (!who.waits.has(key)) {
