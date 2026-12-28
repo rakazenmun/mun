@@ -62,11 +62,20 @@ function inside(text, names) {
   return { calls, any: calls.length > 0 || [...text.matchAll(/["']name["']\s*:\s*["']([\w-]+)["']/g)].some((x) => all.has(x[1])) };
 }
 
+// ollama turns the ways qwen coder, glm and gpt-oss write a call into a real one, so mun looks for its words instead
+const changing = new Set(["run_command", "write_file", "delete_file", "move_file"]);
+function spelled(text, { name, input }) {
+  if (!changing.has(name) || !text.includes(name)) return false;
+  const said = Object.entries(input).flatMap(([k, v]) => (k !== "reason" && typeof v === "string" && v.trim() ? [v.trim()] : []));
+  return said.length > 0 && said.every((v) => text.includes(v) || text.includes(JSON.stringify(v).slice(1, -1)));
+}
+
 const copied = (history, names, call) => history.some((m) => {
   if (m.role === "assistant") return false;
   if (!known.has(m)) known.set(m, inside(plain(m), names));
   const k = known.get(m);
-  return call.text ? k.any : k.calls.some((c) => alike(c, { ...call, input: call.input || {} }));
+  const mine = { ...call, input: call.input || {} };
+  return call.text ? k.any || spelled(plain(m), mine) : k.calls.some((c) => alike(c, mine)) || spelled(plain(m), mine);
 });
 
 const MAX_STEPS = 40;
