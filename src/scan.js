@@ -65,7 +65,7 @@ export async function flush(files) {
     while (todo.length) {
       const f = await fs.promises.open(todo.pop(), "r+").catch(() => null);
       await f?.sync().catch(() => {});
-      await f?.close();
+      await f?.close().catch(() => {});
     }
   };
   const all = Promise.all(Array.from({ length: 16 }, one));

@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-undo-full-")));
 process.env.MUN_HOME = path.join(top, ".mun");
 const undo = await import("../src/undo.js");
+const { flush } = await import("../src/scan.js");
 
 const make = (id) => ({ id, folder: fs.mkdtempSync(path.join(top, "f-")) });
 const at = (a, p) => path.join(a.folder, p);
@@ -232,4 +233,14 @@ test("copies from before the last ones aren't taken for how a file was", async (
   await undo.catchUp(a);
   const [f] = last(a).files;
   assert.deepEqual([f.before, f.lost], ["big", true]);
+});
+
+test("a disk that fails while a copy is closed doesn't stop mun", async () => {
+  const { open } = fs.promises;
+  fs.promises.open = async () => ({ sync: async () => {}, close: async () => { throw Object.assign(new Error("EIO: i/o error"), { code: "EIO" }); } });
+  try {
+    await flush(["x"]);
+  } finally {
+    fs.promises.open = open;
+  }
 });
