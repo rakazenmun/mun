@@ -111,9 +111,9 @@ document.addEventListener("click", async (ev) => {
       toast("Finish signing in to ChatGPT in your browser.");
     }
     else if (act === "local-start") await api("POST", "/api/local");
-    else if (act === "skip-granite") {
-      Object.assign(app.settings, await api("PATCH", "/api/settings", { skipGranite: true }));
-      document.getElementById("granite").innerHTML = "";
+    else if (act === "skip-small") {
+      Object.assign(app.settings, await api("PATCH", "/api/settings", { skipSmall: true }));
+      document.getElementById("small").innerHTML = "";
     }
     else if (act === "older") showOlder();
     else if (act === "find") openPalette(el.parentElement.querySelector(".search")?.value.trim());

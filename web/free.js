@@ -1,7 +1,7 @@
 import { app, api, agentById } from "./state.js";
 import { esc, gbs, $ } from "./text.js";
 import { openSheet } from "./sheet.js";
-import { granite, setup, barHtml } from "./demo.js";
+import { small, setup, barHtml } from "./demo.js";
 import { looksKey } from "./secret.js";
 
 const bills = { anthropic: "https://platform.claude.com/settings/billing", openai: "https://platform.openai.com/settings/organization/billing/overview", openrouter: "https://openrouter.ai/settings/credits" };
@@ -31,12 +31,11 @@ export async function moveTo(id, keyId, model) {
 
 export async function toFree(id) {
   const { models } = await api("GET", "/api/keys/local/models");
-  const got = ["Granite", "Qwen", "Qwen Coder"].map((n) => app.settings.models.find((m) => m.name === n)?.tag).find((t) => t && has(models, t));
+  const got = ["Qwen Small", "Qwen", "Qwen Coder"].map((n) => app.settings.models.find((m) => m.name === n)?.tag).find((t) => t && has(models, t));
   if (got) return moveTo(id, "local", got);
-  const tag = granite()?.tag;
-  if (!tag) return (location.hash = "#/local");
+  const { name: model, tag } = small();
   const name = agentById(id).name;
-  openSheet(`<h2>Use a Free Model</h2><p>Granite runs on this computer, so it needs no key and costs nothing. It downloads about ${weighs(tag)} first, then ${esc(name)} does what you asked.</p>
+  openSheet(`<h2>Use a Free Model</h2><p>${esc(model)} runs on this computer, so it needs no key and costs nothing. It downloads about ${weighs(tag)} first, then ${esc(name)} does what you asked.</p>
   <form data-form="free"><input type="hidden" name="id" value="${id}"><input type="hidden" name="model" value="${esc(tag)}">
     <div class="hint">It's a small model, so give it small jobs.</div>
     <div class="err" role="alert" hidden></div>

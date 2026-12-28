@@ -1,21 +1,21 @@
 import { app, here, api } from "./state.js";
 import { gbs, esc, $ } from "./text.js";
 
-export const granite = () => app.settings.models.find((m) => m.name === "Granite");
+export const small = () => app.settings.models.find((m) => m.name === "Qwen Small");
 export const setup = () => (app.local.installed || app.local.status === "outside" ? 0 : app.local.size);
 
 let got = false;
 let looked = "";
 
-const offer = () => `No key? Try two agents on a free model that runs on this computer.${got ? ` You already have ${granite().name}.` : granite() ? ` It downloads about ${gbs(granite().size + setup())} first.` : ""}`;
+const offer = () => `No key? Try two agents on a free model that runs on this computer.${got ? ` You already have ${small().name}.` : ` It downloads about ${gbs(small().size + setup())} first.`}`;
 
 // someone with their own ollama was told to download a model they had
 function look() {
   const { status } = app.local;
-  if (status === looked || !["outside", "running"].includes(status) || !granite()) return;
+  if (status === looked || !["outside", "running"].includes(status)) return;
   looked = status;
   api("GET", "/api/keys/local/models").then(({ models }) => {
-    got = models.includes(granite().tag);
+    got = models.includes(small().tag);
     const box = document.getElementById("offer");
     if (box) box.textContent = offer();
   }).catch(() => (looked = ""));

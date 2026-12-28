@@ -51,9 +51,9 @@ test.after(async () => {
   fs.rmSync(home, { recursive: true, force: true });
 });
 
-test("12.8 Download Granite in Local Models gets Ollama and the model", { timeout: 2400000 }, async () => {
+test("12.8 Download Qwen Small in Local Models gets Ollama and the model", { timeout: 2400000 }, async () => {
   await page.evaluate(() => (location.hash = "#/local"));
-  const row = page.locator(".row.model", { hasText: "Granite" });
+  const row = page.locator(".row.model", { hasText: "Qwen Small" });
   await row.locator('[data-act="pull"]').click();
   let last = "";
   const end = Date.now() + 2300000;
@@ -74,17 +74,17 @@ test("12.8 Download Granite in Local Models gets Ollama and the model", { timeou
   await snap("downloaded");
 });
 
-test("12.8 an agent on Granite answers", { timeout: 900000 }, async () => {
+test("12.8 an agent on Qwen Small answers", { timeout: 900000 }, async () => {
   await page.evaluate(() => (location.hash = "#/agents"));
   await page.locator('.head [data-act="add-agent"]').click();
   const form = page.locator('#sheet form[data-form="agent"]');
   await form.locator('select[name="keyId"]').selectOption({ label: "Local · Ollama" });
-  await form.locator('input[name="name"]').fill("Gran");
-  await form.locator('input[name="model"]').fill("granite4:3b");
+  await form.locator('input[name="name"]').fill("Small");
+  await form.locator('input[name="model"]').fill("qwen3.5:4b");
   await form.locator("button.blue").click();
   await page.locator("#sheet").waitFor({ state: "hidden" });
-  await page.locator(".side-agents", { hasText: "Gran" }).click();
-  await page.locator("main h1", { hasText: "Gran" }).waitFor();
+  await page.locator(".side-agents", { hasText: "Small" }).click();
+  await page.locator("main h1", { hasText: "Small" }).waitFor();
   await page.locator(".composer textarea").fill("Say hello in five words.");
   await page.locator(".composer .send").click();
   const reply = page.locator("main .ev-msg.self, main .ev-text").first();

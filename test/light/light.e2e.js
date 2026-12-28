@@ -28,7 +28,7 @@ const most = {
 
 fs.mkdirSync(home);
 const put = (file, data) => fs.writeFileSync(path.join(home, file), JSON.stringify(data));
-put("settings.json", { skipGranite: true });
+put("settings.json", { skipSmall: true });
 put("keys.json", [{ id: "k1", provider: "anthropic", label: "one", secret: "sk-ant-light-key-1", added: 1 }]);
 put("agents.json", ["Ada", "Bo", "Cy", "Di"].map((name, i) => {
   fs.mkdirSync(path.join(top, name));

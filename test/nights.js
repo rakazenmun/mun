@@ -40,7 +40,7 @@ export function night(home, { agents, hours = 8, projects = [], keys = [{ id: "k
   put(path.join(home, "projects.json"), [{ id: "main", name: "Main", added: 0 }, ...projects]);
   put(path.join(home, "usage.json"), { k: { input: 9e5, cached: 0, output: 4e4, cost, requests: 80 } });
   put(path.join(home, "chat.json"), said.sort((a, b) => a.at - b.at));
-  put(path.join(home, "settings.json"), { skipGranite: true });
+  put(path.join(home, "settings.json"), { skipSmall: true });
   put(path.join(home, "catchup.json"), { mark: { from, use: { k: { cost: 0, tokens: 0 } }, who: {} } });
   return { ids: Object.fromEntries(list.map((a) => [a.name, a.id])), from, to };
 }

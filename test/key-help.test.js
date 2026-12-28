@@ -107,12 +107,12 @@ test("an agent on a key with no credit moves to another key and does the same me
 test("a message waits for the model that's still downloading", async () => {
   const key = await api("POST", "/api/keys", { provider: "ollama", label: "Box", url: mock.url });
   mock.queue.pullWait = true;
-  await api("POST", `/api/keys/${key.id}/pull`, { model: "granite4:3b" });
-  await api("POST", `/api/keys/${key.id}/pull`, { model: "granite4:3b" });
-  const a = await api("POST", "/api/agents", { keyId: key.id, name: "Gran", model: "granite4:3b" });
+  await api("POST", `/api/keys/${key.id}/pull`, { model: "qwen3.5:4b" });
+  await api("POST", `/api/keys/${key.id}/pull`, { model: "qwen3.5:4b" });
+  const a = await api("POST", "/api/agents", { keyId: key.id, name: "Small", model: "qwen3.5:4b" });
   mock.queue.ollama.push([{ text: "Ready now." }]);
-  await api("POST", "/api/chat", { to: "Gran", text: "hello" });
-  await until(async () => (await api("GET", `/api/agents/${a.id}`)).events.some((e) => e.text === "Gran starts when Granite is downloaded."));
+  await api("POST", "/api/chat", { to: "Small", text: "hello" });
+  await until(async () => (await api("GET", `/api/agents/${a.id}`)).events.some((e) => e.text === "Small starts when Qwen Small is downloaded."));
   assert.equal(mock.seen.filter((x) => x.url === "/api/chat").length, 0);
   await until(() => mock.queue.release);
   assert.equal(mock.seen.filter((x) => x.url === "/api/pull").length, 1);

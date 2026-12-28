@@ -4,7 +4,7 @@ import { main } from "../draw.js";
 import { reportBtn } from "../box.js";
 import { capHtml } from "./settings.js";
 import { pin, up } from "../places.js";
-import { granite, setup } from "../demo.js";
+import { small, setup } from "../demo.js";
 
 const ready = (k, tag, name) => `<span class="muted">Downloaded</span><button class="btn small" data-act="add-agent" data-key="${k.id}" data-model="${esc(tag)}" ${aria(`New Agent on ${name}`)}>New Agent</button>`;
 
@@ -82,13 +82,13 @@ export function localPage() {
   </div>`;
 }
 
-export async function graniteBanner() {
-  const g = granite();
+export async function smallBanner() {
+  const m = small();
   if (app.local.installed && !["running", "outside"].includes(app.local.status)) return;
-  if (!g || here("agents").length < 2 || app.settings.skipGranite || app.settings.router?.keyId || app.pulls[`local ${g.tag}`]) return;
+  if (here("agents").length < 2 || app.settings.skipSmall || app.settings.skipGranite || app.settings.router?.keyId || app.pulls[`local ${m.tag}`]) return;
   const { models } = await api("GET", "/api/keys/local/models");
-  const box = document.getElementById("granite");
-  if (!box || models.includes(g.tag)) return;
-  box.innerHTML = `<div class="banner"><span>Download Granite (about ${gbs(g.size + setup())}${setup() ? " with Ollama" : ""}) so mun can pick which agents step in when you write to everyone.</span>
-    <span class="tools"><button class="btn small" data-act="skip-granite">Not Now</button><button class="btn blue small" data-act="pull" data-key="local" data-model="${esc(g.tag)}" data-go="local">Download</button></span></div>`;
+  const box = document.getElementById("small");
+  if (!box || [m.tag, "granite4:3b"].some((t) => models.includes(t))) return;
+  box.innerHTML = `<div class="banner"><span>Download ${esc(m.name)} (about ${gbs(m.size + setup())}${setup() ? " with Ollama" : ""}) so mun can pick which agents step in when you write to everyone.</span>
+    <span class="tools"><button class="btn small" data-act="skip-small">Not Now</button><button class="btn blue small" data-act="pull" data-key="local" data-model="${esc(m.tag)}" data-go="local">Download</button></span></div>`;
 }

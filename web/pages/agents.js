@@ -14,7 +14,7 @@ export function agentsPage() {
   return `<div class="page">
     <div class="head"><div><h1>Agents</h1><div class="sub">${list.length} agent${list.length === 1 ? "" : "s"} in ${esc(projectName())}</div></div>
     <div class="tools">${allControls(list)}<button class="btn" data-act="issue">Fix an Issue</button>${list.length ? `<button class="btn" data-act="more-agents" aria-haspopup="menu">More <span class="caret" aria-hidden="true">▾</span></button>` : `<button class="btn" data-act="import-team">Import Team</button>`}<button class="btn blue" data-act="add-agent">New Agent</button></div></div>
-    <div id="granite"></div>
+    <div id="small"></div>
     ${req ? `<div class="banner"><span><b>${esc(req.agent)}</b> ${esc(askLine(req))}</span><button class="btn blue small" data-act="review" ${aria(`Review ${req.agent}'s request`)}>Review</button></div>` : ""}
     ${list.length
       ? `<div class="grid">${list.map((a) => `<div class="card go" data-agent="${a.id}">

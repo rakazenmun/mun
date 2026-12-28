@@ -4,7 +4,7 @@ import * as store from "./store.js";
 import * as team from "./team.js";
 import * as local from "./local.js";
 import { provider } from "./providers/index.js";
-import { picks } from "./providers/ollama.js";
+import { small } from "./picks.js";
 import { pull } from "./pull.js";
 import { where } from "./clis.js";
 import { send } from "./bus.js";
@@ -22,8 +22,6 @@ function set(demo) {
   store.setSettings({ demo });
   send({ op: "demo", demo });
 }
-
-const small = () => (store.settings().models || picks).find((m) => m.name === "Granite")?.tag || "granite4:3b";
 
 async function get() {
   const { model } = info();

@@ -4,7 +4,7 @@ import * as store from "../store.js";
 import { send, clean } from "../bus.js";
 import { provider } from "../providers/index.js";
 import { explain } from "../errors.js";
-import { picks } from "../providers/ollama.js";
+import { called, small, old } from "../picks.js";
 import { calls as talksTo } from "../../web/md.js";
 import { oopsModel } from "../log.js";
 import { words } from "../hide.js";
@@ -54,7 +54,7 @@ export function route(msg, list) {
   const got = local && pulling(keyId, model);
   if (got) {
     note((all) => [...new Set([...all, msg.id])]);
-    tell((store.settings().models || picks).find((m) => m.tag === model)?.name || model);
+    tell(called(model));
     // the line moves on meanwhile, so another project isn't stuck behind a download
     return got.catch(() => {}).then(() => next(msg, list.filter((r) => members(msg.project).includes(r)), tell));
   }
@@ -83,10 +83,12 @@ async function routerFor(p) {
   const set = store.settings().router;
   const key = set?.keyId && store.getKey(set.keyId);
   if (key) return { key, model: set.model };
-  const tag = (store.settings().models || picks).find((m) => m.name === "Granite")?.tag;
+  // Granite did this until 0.3.0, so a computer that has only that keeps its free router
   for (const k of store.listKeys().filter((k) => k.provider === "ollama")) {
     const key = store.getKey(k.id);
-    if ((await provider(key).models().catch(() => [])).includes(tag)) return { key, model: tag };
+    const have = await provider(key).models().catch(() => []);
+    const model = [small(), old].find((t) => have.includes(t));
+    if (model) return { key, model };
   }
   const head = lead(p);
   return { key: store.getKey(head.data.keyId), model: head.data.model };

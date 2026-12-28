@@ -30,7 +30,7 @@ esac
 exit 0
 `, { mode: 0o755 });
 const put = (file, data) => fs.writeFileSync(path.join(home, file), JSON.stringify(data));
-put("settings.json", { boxes: true, skipGranite: true });
+put("settings.json", { boxes: true, skipSmall: true });
 put("keys.json", [{ id: "k1", provider: "anthropic", label: "one", secret: "sk-ant-light-key-1", added: 1 }]);
 put("agents.json", [{ id: "sky1", keyId: "k1", name: "Sky", model: "claude-test", role: "", folder: path.join(top, "sky"), full: false, screen: true, think: "medium", cap: 0, mcp: [], project: "main", lead: true, added: 1 }]);
 

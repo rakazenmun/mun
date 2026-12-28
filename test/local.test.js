@@ -95,8 +95,8 @@ test("local models download and run ollama with no setup", { skip: process.platf
   assert.deepEqual((await api("GET", "/api/keys/local/models")).body.models, []);
   assert.equal((await api("DELETE", "/api/keys/local")).status, 400);
 
-  await api("POST", "/api/keys/local/pull", { model: "granite4:3b" });
-  await until(async () => (await api("GET", "/api/keys/local/models")).body.models.includes("granite4:3b"), 20000);
+  await api("POST", "/api/keys/local/pull", { model: "qwen3.5:4b" });
+  await until(async () => (await api("GET", "/api/keys/local/models")).body.models.includes("qwen3.5:4b"), 20000);
   const local = (await api("GET", "/api/state")).body.local;
   assert.equal(local.status, "running");
   assert.equal(local.installed, true);
@@ -118,7 +118,7 @@ test("local models download and run ollama with no setup", { skip: process.platf
   mock.queue.check = () => '{"agents":[{"name":"Coder","step_in":false,"reason":"no"},{"name":"Writer","step_in":false,"reason":"no"}]}';
   await api("POST", "/api/chat", { to: "everyone", text: "anyone there?" });
   const route = await until(async () => (await api("GET", "/api/router")).body.log.at(-1));
-  assert.equal(route.model, "granite4:3b");
+  assert.equal(route.model, "qwen3.5:4b");
 });
 
 test("a download a crash left whole unpacks without fetching it again", { skip: process.platform === "win32" }, async () => {

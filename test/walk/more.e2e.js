@@ -327,7 +327,7 @@ const ready = () => sheet().locator(".ready");
 
 test("a branch name, files to copy and a setup command", async () => {
   await go("#/agents");
-  await main(".banner", { hasText: "Download Granite" }).waitFor();
+  await main(".banner", { hasText: "Download Qwen Small" }).waitFor();
   await look("m69-agents");
   await press("New Agent");
   await sheet().locator('[name="keyId"]').selectOption(mine);

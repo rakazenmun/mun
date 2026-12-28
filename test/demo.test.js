@@ -30,8 +30,8 @@ async function until(fn, ms = 10000) {
   }
 }
 
-const pulls = () => mock.seen.filter((x) => x.url === "/api/pull" && x.body.model === "granite4:3b").length;
-const drop = () => (mock.queue.tags = mock.queue.tags.filter((t) => t !== "granite4:3b"));
+const pulls = () => mock.seen.filter((x) => x.url === "/api/pull" && x.body.model === "qwen3.5:4b").length;
+const drop = () => (mock.queue.tags = mock.queue.tags.filter((t) => t !== "qwen3.5:4b"));
 
 test.after(() => {
   server.close();
@@ -46,12 +46,12 @@ test("with no key the demo team starts on the local model and downloads it", asy
 
   const made = await api("POST", "/api/demo");
   assert.equal(made.project, "main");
-  assert.deepEqual(made.agents.map((a) => [a.name, a.keyId, a.model, a.lead]), [["Helper", "local", "granite4:3b", true], ["Coder", "local", "granite4:3b", false]]);
-  assert.deepEqual(made.demo, { project: "main", model: "granite4:3b", status: "downloading" });
+  assert.deepEqual(made.agents.map((a) => [a.name, a.keyId, a.model, a.lead]), [["Helper", "local", "qwen3.5:4b", true], ["Coder", "local", "qwen3.5:4b", false]]);
+  assert.deepEqual(made.demo, { project: "main", model: "qwen3.5:4b", status: "downloading" });
 
   await until(async () => (await api("GET", "/api/state")).demo === null);
   assert.equal(pulls(), 1);
-  assert.ok((await api("GET", "/api/keys/local/models")).models.includes("granite4:3b"));
+  assert.ok((await api("GET", "/api/keys/local/models")).models.includes("qwen3.5:4b"));
 });
 
 test("a second demo goes in its own project and skips a model it already has", async () => {
@@ -72,7 +72,7 @@ test("a failed download says why and tries again", async () => {
   mock.queue.pullFail = null;
   assert.equal((await api("POST", "/api/demo/retry")).demo.status, "downloading");
   await until(async () => (await api("GET", "/api/state")).demo === null);
-  assert.ok(mock.queue.tags.includes("granite4:3b"));
+  assert.ok(mock.queue.tags.includes("qwen3.5:4b"));
 });
 
 test("a message sent while the model downloads is answered when it's there", async () => {
@@ -110,12 +110,12 @@ test("a message that waited for a download goes out after a restart", async () =
 test("a restart picks up a demo download and forgets one whose project is gone", async () => {
   drop();
   const had = pulls();
-  store.setSettings({ demo: { project: "main", model: "granite4:3b", status: "downloading" } });
+  store.setSettings({ demo: { project: "main", model: "qwen3.5:4b", status: "downloading" } });
   demo.boot();
   await until(() => demo.info() === null);
   assert.equal(pulls(), had + 1);
 
-  store.setSettings({ demo: { project: "gone", model: "granite4:3b", status: "downloading" } });
+  store.setSettings({ demo: { project: "gone", model: "qwen3.5:4b", status: "downloading" } });
   demo.boot();
   assert.equal(demo.info(), null);
   assert.equal(pulls(), had + 1);

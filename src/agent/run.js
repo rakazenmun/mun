@@ -7,7 +7,8 @@ import { send, clean } from "../bus.js";
 import { hasLong, pack, runTool, tools, trees, written } from "../tools.js";
 import * as rules from "../rules.js";
 import { provider } from "../providers/index.js";
-import { picks, textCalls } from "../providers/ollama.js";
+import { textCalls } from "../providers/ollama.js";
+import { called } from "../picks.js";
 import { mend } from "../providers/mend.js";
 import * as plugins from "../plugins.js";
 import { pulling } from "../pull.js";
@@ -311,7 +312,7 @@ async function wake(r) {
       r.again = false;
       const got = key.provider === "ollama" && pulling(key.id, r.data.model);
       if (got) {
-        addEvent(r, { type: "note", text: `${r.data.name} starts when ${(store.settings().models || picks).find((m) => m.tag === r.data.model)?.name || r.data.model} is downloaded.` });
+        addEvent(r, { type: "note", text: `${r.data.name} starts when ${called(r.data.model)} is downloaded.` });
         await Promise.race([got, new Promise((ok, no) => signal.addEventListener("abort", () => no(new Error("Stopped.")), { once: true }))]);
       }
       let told = false;

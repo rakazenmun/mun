@@ -68,7 +68,7 @@ test("with no key one button starts a demo team on a local model", async () => {
   assert.match(await page.locator('form[data-form="post"] textarea').inputValue(), /^Coder, /);
   await page.locator('form[data-form="post"] textarea').fill("what can you do?");
   await page.locator('form[data-form="post"] textarea').press("Enter");
-  await page.locator("#busy", { hasText: "This goes out when Granite is downloaded." }).waitFor();
+  await page.locator("#busy", { hasText: "This goes out when Qwen Small is downloaded." }).waitFor();
   assert.equal(await page.locator("#room .msg").count(), 1);
   assert.match(await page.locator(".side-agents").innerText(), /Helper[\s\S]*Coder/);
   await snap("demo-2-downloading");

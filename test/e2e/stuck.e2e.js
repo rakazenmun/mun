@@ -81,8 +81,8 @@ test("a refused key on the first page says so right under the key box", async ()
 
 test("New Agent with no key is ready to get a free model", async () => {
   await page.locator('.head [data-act="add-agent"]').click();
-  await sheet().locator("#model-need", { hasText: "Granite isn't downloaded yet. Create Agent downloads it first, about 2.1 GB." }).waitFor();
-  assert.equal(await sheet().locator('[name="model"]').inputValue(), "granite4:3b");
+  await sheet().locator("#model-need", { hasText: "Qwen Small isn't downloaded yet. Create Agent downloads it first, about 3.3 GB." }).waitFor();
+  assert.equal(await sheet().locator('[name="model"]').inputValue(), "qwen3.5:4b");
   await snap("2-new-agent");
   await audit("new agent");
   await sheet().locator('[data-act="see-models"]').click();
@@ -137,7 +137,7 @@ test("Use a Free Model downloads it and does the same message", async () => {
   mock.queue.ollama.push([{ text: "Here is your website." }]);
   await sheet().locator("button.blue").click();
   await page.locator("#getting .demo-wait", { hasText: "Jo starts when it's done." }).waitFor();
-  assert.match(await page.locator(".head .sub").innerText(), /granite4:3b/);
+  assert.match(await page.locator(".head .sub").innerText(), /qwen3.5:4b/);
   assert.equal(await page.locator("#getting .meter").evaluate((x) => x.getBoundingClientRect().height), 6);
   await snap("7-getting");
   await audit("getting a model");
@@ -172,7 +172,7 @@ test("New Agent picks the key just added, and its error goes when the key change
   assert.match(await sheet().locator('[name="keyId"] option:checked').innerText(), /^Work/);
   await sheet().locator(".err", { hasText: "Couldn't load models" }).waitFor();
   await sheet().locator('[name="keyId"]').selectOption("local");
-  await page.waitForFunction(() => document.querySelector('#sheet [name="model"]').value === "granite4:3b");
+  await page.waitForFunction(() => document.querySelector('#sheet [name="model"]').value === "qwen3.5:4b");
   assert.equal(await sheet().locator(".err").isVisible(), false);
   assert.equal(await sheet().locator("#model-need").isVisible(), false);
   await page.keyboard.press("Escape");
@@ -182,14 +182,14 @@ test("Local Models shows a press at once and says what's next", async () => {
   mock.queue.release = null;
   await go("#/local");
   const row = (name) => page.locator(".row.model", { hasText: name }).first();
-  await row("Gemma 3").locator('[data-act="pull"]').click();
-  await row("Gemma 3").locator(".pulling").waitFor();
+  await row("Qwen Coder").locator('[data-act="pull"]').click();
+  await row("Qwen Coder").locator(".pulling").waitFor();
   await snap("9-local");
   await audit("local models");
   while (!mock.queue.release) await page.waitForTimeout(50);
   mock.queue.release();
-  await row("Gemma 3").locator('[data-act="add-agent"]').click();
-  assert.equal(await sheet().locator('[name="model"]').inputValue(), "gemma3:4b");
+  await row("Qwen Coder").locator('[data-act="add-agent"]').click();
+  assert.equal(await sheet().locator('[name="model"]').inputValue(), "qwen2.5-coder:7b");
   assert.equal(await sheet().locator('[name="keyId"]').inputValue(), "local");
   await sheet().locator('[name="name"]').fill("Pix");
   await sheet().locator("button.blue").click();

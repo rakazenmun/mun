@@ -74,7 +74,8 @@ import * as chatgpt from "./chatgpt.js";
 import { trees, sweep, glance } from "./tools.js";
 import { roots } from "./roots.js";
 import { provider, providers, extraNames, chats, best } from "./providers/index.js";
-import { picks, setCap } from "./providers/ollama.js";
+import { setCap } from "./providers/ollama.js";
+import * as picks from "./picks.js";
 import { address } from "./providers/chat.js";
 import { guard, user } from "./who.js";
 import { viewer, within } from "./viewer.js";
@@ -170,6 +171,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
   if (!quiet) opened(`mun ${version} on ${process.platform} ${process.arch}`, !!process.versions.electron);
   store.hide("door", [token]);
   saves.boot();
+  picks.boot();
   sweep();
   git.mend((text) => router.warn("main", text)).catch((err) => oops("Merge", err));
   prep.boot();
@@ -244,7 +246,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       templates: store.listTemplates(),
       teams: team.builtin(),
       editors: viewer().device ? [] : editor.list(),
-      settings: { models: picks, cap: 10, ...store.settings() },
+      settings: { models: picks.list(), cap: 10, ...store.settings() },
       memory: os.totalmem(),
       local: local.info(),
       demo: demo.info(),
@@ -408,7 +410,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
         return store.setSettings({ at: next?.origin || "" });
       }
       if (b.theme !== undefined) return store.setSettings({ theme: String(b.theme || "") });
-      if (b.skipGranite !== undefined) return store.setSettings({ skipGranite: b.skipGranite === true });
+      if (b.skipSmall !== undefined) return store.setSettings({ skipSmall: b.skipSmall === true });
       if (b.cap !== undefined) {
         const cap = Number(b.cap);
         if (!(cap >= 1 && cap <= 1024)) throw new Error("Give the cap in GB, like 10.");

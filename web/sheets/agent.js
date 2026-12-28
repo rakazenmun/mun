@@ -5,7 +5,7 @@ import { openSheet, showErr } from "../sheet.js";
 import { loadScores, paintScore } from "../pages/scores.js";
 import { appLine, signIn, source } from "../pages/keys.js";
 import { readyHtml, paintReady, readyWords } from "./ready.js";
-import { granite } from "../demo.js";
+import { small } from "../demo.js";
 import { called, has, weighs } from "../free.js";
 
 const starters = { anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], openai: [], gemini: [], ollama: [], chatgpt: [], openrouter: [], lmstudio: [], custom: [] };
@@ -146,7 +146,7 @@ export async function loadModels(keyId) {
     const { models, best } = await api("GET", `/api/keys/${keyId}/models`);
     if (stale()) return;
     if (best && !input.value) input.value = best;
-    if (key.local && !input.value) input.value = ["Granite", "Qwen", "Qwen Coder"].map((n) => app.settings.models.find((m) => m.name === n)?.tag).find((t) => t && has(models, t)) || granite()?.tag || "";
+    if (key.local && !input.value) input.value = ["Qwen Small", "Qwen", "Qwen Coder"].map((n) => app.settings.models.find((m) => m.name === n)?.tag).find((t) => t && has(models, t)) || small().tag;
     if (key.provider === "ollama") listed = { keyId, models };
     list.innerHTML = models.map((m) => `<option value="${esc(m)}">`).join("");
     input.placeholder = models.length ? "Pick or type a model" : "Type a model name";

@@ -7,6 +7,7 @@ import { main } from "../draw.js";
 import { openSheet } from "../sheet.js";
 import { boxHtml, wallHtml } from "../box.js";
 import { first } from "../sheets/agent.js";
+import { small } from "../demo.js";
 import { changerText } from "../bring.js";
 import { keyHint } from "../needs.js";
 import { themeHtml } from "./plugins.js";
@@ -82,7 +83,7 @@ export function capHtml() {
 
 export function routerForm() {
   return `<div class="list"><form class="row" data-form="router"><span class="grow">Model that decides who steps in</span><select name="keyId" aria-label="Router API key"><option value="">Automatic</option>${app.keys.map((k) => `<option value="${k.id}" ${k.id === app.settings.router?.keyId ? "selected" : ""}>${keyName(k)}</option>`).join("")}</select><select name="model" aria-label="Router model" hidden></select><input name="typed" aria-label="Router model" placeholder="Type a model name" autocomplete="off" hidden><button class="btn small" aria-label="Save router">Save</button></form>
-      <div class="row muted" id="router-note">Automatic uses Granite once it's downloaded in Local Models, otherwise the lead's own model.</div></div>`;
+      <div class="row muted" id="router-note">Automatic uses Qwen Small once it's downloaded in Local Models, otherwise the lead's own model.</div></div>`;
 }
 
 const viewedFar = () => !!app.at && location.origin === app.at;
@@ -117,7 +118,7 @@ export async function routerModels(keyId) {
     return;
   }
   if (r?.keyId === keyId && r.model && !list.includes(r.model)) list.unshift(r.model);
-  const want = r?.keyId === keyId ? r.model : list.find((m) => m.includes("granite")) || list[0];
+  const want = r?.keyId === keyId ? r.model : list.find((m) => m === small().tag) || list[0];
   pick.innerHTML = list.length ? list.map((m) => `<option ${m === want ? "selected" : ""}>${esc(m)}</option>`).join("") : `<option value="">No models yet</option>`;
 }
 

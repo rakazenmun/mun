@@ -20,7 +20,7 @@ import { mergesPage, loadMerges } from "./pages/merges.js";
 import { mergePage, loadMerge } from "./pages/merge.js";
 import { scoresPage, loadScores } from "./pages/scores.js";
 import { keysPage } from "./pages/keys.js";
-import { loadOllama, localPage, graniteBanner } from "./pages/local.js";
+import { loadOllama, localPage, smallBanner } from "./pages/local.js";
 import { agentsPage } from "./pages/agents.js";
 import { shelfPage, loadShelf } from "./pages/plugins.js";
 import { settingsPage, routerModels, loadMemory } from "./pages/settings.js";
@@ -147,7 +147,7 @@ function render() {
   }
   else {
     main.innerHTML = agentsPage();
-    graniteBanner().catch(() => {});
+    smallBanner().catch(() => {});
   }
   if (isSettings(hash)) {
     const box = document.createElement("div");
