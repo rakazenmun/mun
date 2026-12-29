@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// one real agent fixes each bug in bench/bugs.js, or bench/real.js with --set real, bench/edits.js with --set edits and bench/breaks.js with --set breaks, and every request it sends is counted
+// one real agent fixes each bug in bench/bugs.js, or bench/real.js with --set real, bench/past.js with --set past, bench/edits.js with --set edits and bench/breaks.js with --set breaks, and every request it sends is counted
 // node bench/fixes.js --model qwen3:4b-instruct --out fixes-out [--url http://localhost:11434] [--bugs a,b] [--runs 1] [--app ../other-mun]
 // --tries 5 lets mun run the test after each turn and send failures back
 // --own talks to ollama the way mun does for local models, without it the model stands in for a paid one
 // --allow has mun run the test without asking, so the agent sees how it fails at the start
+// --part tried or --part kept takes one half of a set that has two
 // --most 2000 caps one answer, since a small model can talk to itself for half an hour
 // --first 2 starts at run 2, and each run has its own seed
 import fs from "node:fs";
@@ -21,7 +22,8 @@ const app = path.resolve(args.app || path.join(path.dirname(fileURLToPath(import
 const limit = (Number(args.minutes) || 20) * 60e3;
 const only = args.bugs ? new Set(args.bugs.split(",")) : null;
 fs.mkdirSync(out, { recursive: true });
-const { bugs } = await import(`./${args.set || "bugs"}.js`);
+const set = await import(`./${args.set || "bugs"}.js`);
+const bugs = args.part ? set[args.part] : set.bugs;
 
 let sent = [];
 let seed = 1;
@@ -47,7 +49,7 @@ const proxy = http.createServer(async (req, res) => {
   const call = body?.stream && { body: structuredClone(body), at: Date.now() };
   if (call) {
     sent.push(call);
-    Object.assign(args.own ? body.options : body, { temperature: Number(args.temperature) || 0, seed });
+    Object.assign(args.own ? body.options : body, { ...((!args.own || args.temperature) && { temperature: Number(args.temperature) || 0 }), seed });
     if (args.most) args.own ? (body.options.num_predict = Number(args.most)) : (body.max_tokens = Number(args.most));
   }
   let text = "";

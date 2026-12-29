@@ -22,7 +22,11 @@ export const bugs = [
   { id: "helper-job", fix: "e18a2a3", test: ["plan"], ask: "When an agent makes a helper without a job, the helper gets \"undefined\" as its first message. It should be refused with an error that says what's missing." },
   { id: "local-model", fix: "ac88c1c", test: ["app"], ask: "When a built-in local model isn't downloaded yet, the error tells people to run ollama pull. It should point them to Local Models instead." },
   { id: "plugin-twin", fix: "1e6995e", test: ["plugins"], ask: "When I add a plugin with the same id as one I have but from somewhere else, nothing tells me it comes from another place. The check before the install should give the old source." },
-].map((b) => ({ ...b, command: `node --test ${b.test.map((t) => `test/${t}.test.js`).join(" ")}`, setup: (folder) => setup(b, folder), check: (folder) => tests(b, folder) }));
+].map((b) => ready(b));
+
+export function ready(b) {
+  return { ...b, command: `node --test ${b.test.map((t) => `test/${t}.test.js`).join(" ")}`, setup: (folder) => setup(b, folder), check: (folder) => tests(b, folder) };
+}
 
 function unpack(at, folder, list = []) {
   execFileSync("tar", ["-x", "-C", folder], { input: git(["archive", "--format=tar", at, ...list]) });
