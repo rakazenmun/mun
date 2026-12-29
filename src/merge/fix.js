@@ -40,6 +40,7 @@ const root = path.join(fs.realpathSync(store.home), "merges");
 const all = store.load("merges.json", []);
 const files = new Map();
 const going = new Map();
+const turns = new Map();
 const busy = ["making", "fixing", "testing", "landing"];
 const some = (l) => `${l.slice(0, 3).map(named).join(", ")}${l.length > 3 ? ` and ${l.length - 3} more` : ""}`;
 
@@ -186,7 +187,7 @@ export async function begin(id, { spot = "", how = "merge", by, test } = {}) {
     await end(r, "dropped", clean(err.message));
     throw err;
   }
-  work(r, stop).catch((err) => rest(r, clean(err.message)));
+  work(r, stop).catch((err) => stop.signal.aborted || rest(r, clean(err.message)));
   return view(r);
 }
 
@@ -213,14 +214,24 @@ async function meet(r, at) {
   save(r);
 }
 
+// two at once took each other's git lock, or copied over each other's files
+function inTurn(r, job) {
+  const mine = (turns.get(r.id) || Promise.resolve()).then(job, job);
+  turns.set(r.id, mine);
+  return mine;
+}
+
 // copy
-async function make(r) {
-  if (r.lane) return;
+async function make(r, signal) {
+  if (r.lane || signal.aborted) return;
   const at = owner(r);
   const dir = dirOf(r);
   const spot = spotOf(r);
   const none = await desk.empty(dir);
-  await copy(at.folder, spot);
+  await clear(spot);
+  await clear(path.join(dir, "start"));
+  await copy(at.folder, spot, { stop: () => signal.aborted });
+  if (signal.aborted) return;
   r.git = !!(await git.fork(at.folder, spot, at).catch(() => false));
   if (r.git) await git.index(spot);
   r.laid = r.mine;
@@ -325,8 +336,9 @@ async function check(r, stop, asked) {
   for (let n = 0; ; n++) {
     if (!r.lane) r.step = "copy";
     save(r);
-    await make(r);
-    await lay(r);
+    await inTurn(r, () => make(r, signal));
+    if (signal.aborted) return;
+    await inTurn(r, () => lay(r));
     if (signal.aborted) return;
     const bad = await wrong(r);
     let text = bad;
@@ -587,7 +599,7 @@ export function leave(id, { file, off }) {
 const timers = new Map();
 
 async function after(r) {
-  await retree(r);
+  await inTurn(r, () => retree(r));
   save(r);
   clearTimeout(timers.get(r.id));
   if (settled(r) && r.command && (!r.test || free(r))) timers.set(r.id, setTimeout(() => r.status === "open" && r.tree !== r.test?.tree && run(r.id).catch(() => {}), 1200).unref());
@@ -617,10 +629,11 @@ export async function run(id, { command } = {}) {
   (async () => {
     Object.assign(r, { status: "testing", step: r.lane ? "" : "copy", why: "" });
     save(r);
-    await make(r);
-    await lay(r);
+    await inTurn(r, () => make(r, stop.signal));
+    if (stop.signal.aborted) return;
+    await inTurn(r, () => lay(r));
     await test(r, stop.signal, command !== undefined);
-  })().then(() => !stop.signal.aborted && rest(r), (err) => rest(r, clean(err.message)));
+  })().then(() => !stop.signal.aborted && rest(r), (err) => !stop.signal.aborted && rest(r, clean(err.message)));
   return view(r);
 }
 
@@ -638,7 +651,7 @@ export function again(id, { by } = {}) {
     r.lane = "";
   }
   const stop = start(r);
-  work(r, stop, { again: true }).catch((err) => rest(r, clean(err.message)));
+  work(r, stop, { again: true }).catch((err) => stop.signal.aborted || rest(r, clean(err.message)));
   return view(r);
 }
 
@@ -673,7 +686,7 @@ export async function land(r) {
   Object.assign(r, { status: "landing", why: "" });
   save(r);
   try {
-    await retree(r);
+    await inTurn(r, () => retree(r));
     const bad = await leaks(r);
     if (bad.length) throw new Error(`${some(bad)} would have a value from one of your hidden files in it, so nothing was merged.`);
     r.sha = await desk.commit(dirOf(r), r.tree, [r.mine, r.theirs], `Merge ${r.from} into ${r.branch}`, { name: `${r.name} (mun)`, email: "agent@mun.local" });
@@ -719,6 +732,8 @@ async function end(r, status, why = "") {
   going.delete(r.id);
   clearTimeout(timers.get(r.id));
   Object.assign(r, { status, why, step: "", end: Date.now() });
+  await turns.get(r.id)?.catch(() => {});
+  turns.delete(r.id);
   const lane = r.lane && agents.get(r.lane);
   if (lane) {
     await agents.stop(r.lane);

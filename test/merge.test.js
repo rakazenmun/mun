@@ -16,6 +16,7 @@ const { start } = await import("../src/server.js");
 const fix = await import("../src/merge/fix.js");
 const env = await import("../src/env.js");
 const agents = await import("../src/agent.js");
+const store = await import("../src/store.js");
 const { addEvent } = await import("../src/agent/runners.js");
 const server = await start({ port: 0 });
 
@@ -643,4 +644,37 @@ test("two functions added in one spot both keep their end", async () => {
   assert.equal(m.left, 0);
   assert.equal((await post(m.id, "keep")).merged, true);
   assert.equal(read(s.repo, "a.js"), `start();\n${f("me")}${f("ada")}\nend();\n`);
+});
+
+test("picks made one right after the other all count", async () => {
+  const lines = { 1: "a", 3: "b", 5: "c", 7: "d", 9: "e" };
+  const side = (who) => ({ "a.txt": doc(Object.fromEntries(Object.entries(lines).map(([k, v]) => [k, `${who} ${v}`]))) });
+  const many = Object.fromEntries(Array.from({ length: 1500 }, (_, i) => [`more/${i}.txt`, `${i}\n`]));
+  const s = await setup({ "a.txt": doc(), ...many }, side("ada"), side("me"));
+  mock.queue.anthropic = [said(...Array.from({ length: 5 }, () => ({ take: "unsure" })))];
+  const { merge: m, files } = await calm((await s.begin()).id);
+  assert.equal(files[0].clashes.length, 5);
+  const got = await Promise.allSettled([...files[0].clashes, ...files[0].clashes, ...files[0].clashes, ...files[0].clashes].map((c) => fix.pick(m.id, { file: "a.txt", n: c.n, pick: c.n % 2 ? "mine" : "theirs" })));
+  assert.deepEqual(got.map((x) => x.reason?.message), got.map(() => undefined));
+  assert.equal((await keep(m.id)).merged, true);
+  assert.equal(read(s.repo, "a.txt"), doc({ 1: "ada a", 3: "me b", 5: "ada c", 7: "me d", 9: "ada e" }));
+});
+
+test("stopping while the copy is made and starting again makes one copy", async () => {
+  const many = Object.fromEntries(Array.from({ length: 1500 }, (_, i) => [`more/${i}.txt`, `${i}\n`]));
+  const s = await setup({ "a.txt": doc(), ...many }, { "a.txt": doc({ 3: "ada 3" }) }, { "a.txt": doc({ 3: "me 3" }) });
+  mock.queue.anthropic = [said({ take: "A then B" })];
+  const m = await s.begin();
+  await until(() => fix.get(m.id).step === "copy");
+  const old = await fix.stop(m.id);
+  assert.deepEqual([old.status, old.why, old.lane], ["open", "You stopped it.", undefined]);
+  await post(m.id, "test", { command: "node -e 0" });
+  const seen = [];
+  await until(() => (seen.push(fix.get(m.id).why), fix.get(m.id).status === "open"));
+  await new Promise((r) => setTimeout(r, 1000));
+  assert.deepEqual([...new Set(seen)], [""]);
+  const now = fix.get(m.id);
+  assert.deepEqual([now.status, now.why, now.test?.state], ["open", "", "pass"]);
+  assert.equal(store.listAgents().filter((a) => a.fix === m.id).length, 1);
+  await post(m.id, "drop");
 });
