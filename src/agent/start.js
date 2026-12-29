@@ -68,7 +68,14 @@ function heard(r, m) {
   if (r.marks.some((x) => x.msgs?.some((o) => o.id === m.id))) return true;
   const last = r.marks.at(-1);
   if (last?.msgs?.some((o) => o.text === m.text)) return false;
-  return JSON.stringify(r.history.slice(last?.at || 0)).includes(JSON.stringify(indent(`: ${m.text}`)).slice(1, -1));
+  // the whole line, or "ok" was found in any answer that had it and the message was gone
+  const past = JSON.stringify(r.history.slice(last?.at || 0));
+  const line = JSON.stringify(indent(`: ${m.text}`)).slice(1, -1);
+  for (let at = past.indexOf(line); at >= 0; at = past.indexOf(line, at + 1)) {
+    const end = at + line.length;
+    if (/(?:"|\\n)\[chat\] [^"\\]*$/.test(past.slice(Math.max(0, at - 300), at)) && /^(?:"|\\n(?! ))/.test(past.slice(end, end + 3))) return true;
+  }
+  return false;
 }
 
 function recover(r) {
