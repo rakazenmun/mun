@@ -4,6 +4,7 @@ import { draft, lost, reload } from "./key.js";
 import { $, span, since, esc } from "./text.js";
 import { calm, main, render } from "./draw.js";
 import { look, putLook, giveLeft, settle } from "./kept.js";
+import { keep as keepDraft, meet as meetDrafts } from "./drafts.js";
 import { tick } from "./now.js";
 import { showRequest } from "./sheet.js";
 import { fit } from "./composer.js";
@@ -130,14 +131,16 @@ async function boot() {
     throw err;
   });
   if (app.version && s.version !== app.version) return reload();
-  Object.assign(app, s);
+  Object.assign(app, s, { drafts: meetDrafts(s.drafts) });
   for (const { id } of app.projects) app.seen[id] ??= app.chat.filter((m) => (m.project || "main") === id).length;
   app.routing = new Map(s.waiting.filter((p) => p.project === app.project).map((p) => [p.id, p]));
   lines.forget();
   Object.assign(names, s.names);
   await loadPlugins();
   const was = app.view && look();
-  if (!location.hash && away()) history.replaceState(null, "", "#/dashboard");
+  const gone = /^#\/agent\/(\w+)/.exec(location.hash)?.[1];
+  if (!app.view && window.mun?.back && gone && !app.agents.some((a) => a.id === gone)) history.replaceState(null, "", "#/agents");
+  if (!app.view && (!location.hash || window.mun?.back) && away()) history.replaceState(null, "", "#/dashboard");
   render();
   if (was) putLook(was);
   giveLeft();
@@ -161,6 +164,7 @@ setInterval(() => {
     el.textContent = ms > 0 ? span(ms) : "now";
   }
   tick();
+  keepDraft();
   for (const el of document.querySelectorAll("[data-at]")) {
     const text = since(Number(el.dataset.at));
     if (el.textContent !== text) el.textContent = text;

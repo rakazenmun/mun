@@ -32,26 +32,10 @@ import { rest } from "./screen.js";
 import { side } from "./side.js";
 import { asking } from "./ask.js";
 import { showRequest } from "./sheet.js";
-import { fill, look, putFields, waits } from "./kept.js";
+import { look, putFields } from "./kept.js";
+import { keep as keepDraft, give as giveDraft } from "./drafts.js";
 import { linkIn } from "./files.js";
 import { askLeft, paintPlans } from "./plans.js";
-
-// words typed in a message box were gone after a look at another page
-const drafts = new Map();
-let at = "";
-
-function keepDraft() {
-  const form = $(".composer form", main);
-  if (!form || waits(app.view)) return;
-  form.text.value || app.tray.length ? drafts.set(at, { text: form.text.value, files: app.tray }) : drafts.delete(at);
-}
-
-function giveDraft(hash) {
-  at = `${app.project} ${hash}`;
-  const form = $(".composer form", main);
-  const kept = form && drafts.get(at);
-  if (kept && !waits(hash)) fill(form, kept);
-}
 
 function render() {
   const hash = location.hash.slice(2) || "agents";

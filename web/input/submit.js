@@ -16,6 +16,7 @@ import { signIn, mcpHtml } from "../pages/settings.js";
 import { refresh } from "../live.js";
 import { readyOf } from "../sheets/ready.js";
 import { mark, unmark, markText, putBack, arrived, waits, settle } from "../kept.js";
+import { keep as keepDraft } from "../drafts.js";
 import { goBack } from "../sheets/back.js";
 import { looksKey } from "../secret.js";
 import { lacks, fetchModel, moveTo } from "../free.js";
@@ -338,6 +339,7 @@ document.addEventListener("submit", async (ev) => {
       app.tray = [];
       $(".tray", form).innerHTML = "";
       const { id } = app.live || {};
+      keepDraft();
       if (until) await tell(`/api/agents/${id}/goal`, { text, files, ...until });
       else await tell("/api/chat", { to: to === "all" ? "everyone" : to, all: to === "all", text, files, project: kind === "say" ? agentById(id).project : app.project }, SOON);
       arrived(sent);

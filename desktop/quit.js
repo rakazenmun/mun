@@ -26,6 +26,8 @@ async function ask(win, names) {
 
 async function end(win, go) {
   out = true;
+  // the box saves what you type a moment later
+  await Promise.race([win()?.webContents.executeJavaScript("window.saveDraft?.()").catch(() => {}), new Promise((done) => setTimeout(done, 1000))]);
   win()?.hide();
   await work?.leave();
   go();

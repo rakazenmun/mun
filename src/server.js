@@ -62,6 +62,7 @@ import * as saves from "./saves.js";
 import * as push from "./push.js";
 import * as once from "./once.js";
 import { busy, leave, cancel, quitting } from "./leave.js";
+import * as drafts from "./drafts.js";
 import * as catchup from "./catchup.js";
 import * as comments from "./comments.js";
 import * as issue from "./issue.js";
@@ -260,6 +261,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       catchup: catchup.view(),
       saves: saves.view(),
       quitting: quitting(),
+      drafts: drafts.all(),
       clis: clis.list(),
       left: left.view(),
       box: box.info(),
@@ -755,7 +757,11 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["POST", /^\/api\/agents\/(\w+)\/back\/look$/, (b, id) => back.look(id, b)],
     ["POST", /^\/api\/agents\/(\w+)\/back\/lines$/, (b, id) => back.lines(id, b)],
     ["POST", /^\/api\/agents\/(\w+)\/back$/, (b, id) => back.go(id, b)],
-    ["POST", /^\/api\/agents\/(\w+)\/goal$/, (b, id) => goal.start(id, { ...b, files: (b.files || []).map((f) => store.getUpload(f)).filter(Boolean), typed: true, once: viewer().once })],
+    ["POST", /^\/api\/agents\/(\w+)\/goal$/, async (b, id) => {
+      const g = await goal.start(id, { ...b, files: (b.files || []).map((f) => store.getUpload(f)).filter(Boolean), typed: true, once: viewer().once });
+      drafts.sent(String(b.text || "").trim());
+      return g;
+    }],
     ["POST", /^\/api\/agents\/(\w+)\/goal\/again$/, (b, id) => goal.again(id)],
     ["POST", /^\/api\/agents\/(\w+)\/retry$/, (b, id) => ({ again: agents.retry(id) })],
     ["POST", /^\/api\/agents\/(\w+)\/pause$/, (b, id) => (agents.pause(id), {})],
@@ -780,11 +786,13 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["GET", /^\/api\/old\/(\w+)\/(\d+)$/, (b, id, from) => old.view(id, from)],
     ["DELETE", /^\/api\/old\/(\w+)$/, (b, id) => (old.remove(id), {})],
     ["POST", /^\/api\/old\/(\w+)\/go$/, (b, id) => old.goOn(id, b)],
+    ["PUT", /^\/api\/drafts$/, (b) => (drafts.keep(b), {})],
     ["POST", /^\/api\/chat$/, (b) => {
       const files = (b.files || []).map((id) => store.getUpload(id)).filter(Boolean);
       if (!String(b.text || "").trim() && !files.length) throw new Error("Write a message first.");
       const msg = agents.post({ from: "user", to: b.to || "everyone", text: String(b.text || "").trim(), hop: 0, files, typed: true, all: !!b.all, once: viewer().once, project: store.getProject(b.project) ? b.project : store.current() });
       if (!msg) throw new Error("No agent has that name.");
+      drafts.sent(msg.text);
       return msg;
     }],
     ["POST", /^\/api\/chat\/(\w+)$/, async (b, id) => (await editSaid(id, b.text), {})],
@@ -959,7 +967,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       const route = routes.find(([m, re]) => m === req.method && re.test(url.pathname));
       if (!route) return json(res, 404, { error: "Not found." });
       try {
-        const b = ["POST", "PATCH", "DELETE"].includes(req.method) ? await body(req, url.pathname === "/api/uploads" ? 3e7 : 2e6) : {};
+        const b = ["POST", "PUT", "PATCH", "DELETE"].includes(req.method) ? await body(req, url.pathname === "/api/uploads" ? 3e7 : 2e6) : {};
         const from = { origin, far: away, tab: req.headers["x-mun-tab"], project: req.headers["x-mun-project"], pass: passOf(device?.id), device: device?.id, once: once.read(req.headers["x-mun-once"]) };
         const out = await within(from, () => once.once(from.once, `${req.method} ${url.pathname}`, () => route[2](b, ...url.pathname.match(route[1]).slice(1))));
         return json(res, 200, out ?? {});
