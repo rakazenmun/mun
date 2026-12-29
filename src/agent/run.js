@@ -4,7 +4,7 @@ import * as broker from "../broker.js";
 import { roots, inRepo } from "../roots.js";
 import * as asks from "../asks.js";
 import { send, clean } from "../bus.js";
-import { hasLong, pack, runTool, tools, trees, written } from "../tools.js";
+import { hasLong, pack, runTool, stay, tools, trees, written } from "../tools.js";
 import * as rules from "../rules.js";
 import { provider } from "../providers/index.js";
 import { textCalls } from "../providers/ollama.js";
@@ -154,6 +154,7 @@ async function wake(r) {
   r.abort = new AbortController();
   const signal = r.abort.signal;
   const wait = async () => {
+    await stay();
     await halt(r);
     if (signal.aborted) throw new Error("Stopped.");
   };
@@ -582,6 +583,7 @@ async function wake(r) {
           try {
             if (rule) await first(r, call, rule, ctx);
             const out = call.name.startsWith("mcp_") ? await mcpTool(r, call, ctx) : plugins.has(call.name) ? await plugins.call(r.data, call, ctx) : call.name === "make_agent" ? await helperTool(r, call.input, ctx) : call.name === "show_plan" ? await planTool(r, call.input, tool) : call.name.endsWith("_tasks") || call.name.endsWith("_task") ? taskTool(r, call.name, call.input) : call.name === "use_skill" ? await skillTool(r, call.input, signal, api.loops) : ["remember", "forget"].includes(call.name) ? memoryTool(r, call.name, call.input) : await runTool(r.data, call.name, call.input, ctx);
+            await stay();
             r.worked = true;
             r.fail = null;
             if (!quietly.has(call.name)) since = true;
@@ -598,6 +600,7 @@ async function wake(r) {
             if (out.follow) loaded.push(out.follow);
             if (out.files) send({ op: "files", agentId: r.data.id });
           } catch (err) {
+            await stay();
             const text = signal.aborted ? "Stopped by the user." : clean(env.hide(err.message));
             const no = tool.status === "denied" && !signal.aborted;
             Object.assign(tool, { status: tool.status === "denied" ? "denied" : "failed", output: no ? because(text, tool.why) : text });

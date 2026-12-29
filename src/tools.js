@@ -822,7 +822,12 @@ export async function endLeft(id) {
   keepJobs();
 }
 
+// the app lives on for a moment after this, and an agent whose command just ended went on and started another one
+let bye = false;
+export const stay = () => bye && new Promise(() => {});
+
 process.on("exit", () => {
+  bye = true;
   const left = [...jobs.values()];
   for (const j of left) {
     if (win && j.left) endNow(j);
@@ -854,6 +859,7 @@ const own = ["HOME", "USER", "TMPDIR", "SSH_AUTH_SOCK", "http_proxy", "https_pro
 const likeYours = () => Object.fromEntries(own.filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
 
 export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w = null, show = null) {
+  if (bye) return stay();
   if (signal.aborted) return Promise.resolve("stopped\n");
   return new Promise((done) => {
     const user = full === "user";
@@ -899,7 +905,7 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w =
     signal.addEventListener("abort", kill, { once: true });
     child.on("error", (e) => add(`\n${e.message}`));
     const end = (code, held) => {
-      if (over) return;
+      if (over || bye) return;
       over = true;
       clearTimeout(timer);
       live.end();

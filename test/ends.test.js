@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { mockServer } from "./mock.js";
 
 const top = fs.realpathSync.native(fs.mkdtempSync(path.join(os.homedir(), ".mun-ends-")));
 process.env.MUN_HOME = path.join(top, "mun");
@@ -51,6 +52,39 @@ for (const [name, code] of Object.entries(jobs)) test(`a program that used ${nam
   clearTimeout(slow);
   assert.match(said, /done[\s\S]*over/);
   assert.equal(exit, 0, said);
+});
+
+test("an agent doesn't go on when mun closes while its command runs", async () => {
+  const mock = await mockServer();
+  const home = path.join(top, "closing");
+  const ran = path.join(folder, "went-on.txt");
+  fs.mkdirSync(home);
+  fs.writeFileSync(path.join(home, "keys.json"), JSON.stringify([{ id: "k1", provider: "ollama", label: "Ollama", secret: "", url: mock.url, added: 1 }]));
+  fs.writeFileSync(path.join(home, "agents.json"), JSON.stringify([{ id: "a1", keyId: "k1", name: "Dee", model: "qwen3:8b", role: "", folder, full: true, added: 1 }]));
+  const command = (text) => [{ tool: "run_command", input: { command: text, reason: "x" } }];
+  mock.queue.ollama.push(command(process.platform === "win32" ? "ping -n 60 127.0.0.1" : "sleep 60"), command(`echo on > "${ran}"`));
+  // electron lets the program live on for a while after "exit"
+  const file = path.join(top, "closing.mjs");
+  fs.writeFileSync(file, `const { start } = await import(${src("server.js")});
+const agents = await import(${src("agent.js")});
+const server = await start({ port: 0, quiet: true });
+await fetch("http://localhost:" + server.address().port + "/api/chat", { method: "POST", headers: { "x-mun-token": server.token, "content-type": "application/json" }, body: JSON.stringify({ to: "Dee", text: "go" }) });
+while (!agents.get("a1").events.some((e) => e.type === "tool" && e.status === "running")) await new Promise((r) => setTimeout(r, 20));
+await new Promise((r) => setTimeout(r, 1000));
+process.emit("exit", 0);
+await new Promise((r) => setTimeout(r, 4000));
+console.log(agents.get("a1").events.find((e) => e.type === "tool").status);
+process.kill(process.pid, "SIGKILL");`);
+  const env = { ...process.env, MUN_HOME: home, MUN_OLLAMA_HOST: "http://127.0.0.1:9" };
+  delete env.NODE_TEST_CONTEXT;
+  const child = spawn(process.execPath, [file], { env, stdio: ["ignore", "pipe", "pipe"] });
+  let said = "";
+  for (const s of [child.stdout, child.stderr]) s.setEncoding("utf8").on("data", (d) => (said += d));
+  await new Promise((done) => child.on("close", done));
+  mock.server.close();
+  assert.equal(said.trim(), "running");
+  assert.equal(mock.seen.filter((x) => x.url === "/api/chat").length, 1);
+  assert.ok(!fs.existsSync(ran));
 });
 
 test("a command stopped before it starts never runs", async () => {
