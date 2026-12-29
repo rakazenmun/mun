@@ -4,7 +4,14 @@ import { oops } from "../log.js";
 import * as keys from "./keys.js";
 import * as run from "./run.js";
 
-const at = (name) => fileURLToPath(import.meta.resolve(name));
+// null when the files aren't there, like after a git pull with no npm install
+function file(name) {
+  try {
+    return fs.readFileSync(fileURLToPath(import.meta.resolve(name)));
+  } catch {
+    return null;
+  }
+}
 const libs = { "xterm.js": "@xterm/xterm/lib/xterm.mjs", "xterm.css": "@xterm/xterm/css/xterm.css", "fit.js": "@xterm/addon-fit/lib/addon-fit.mjs", "links.js": "@xterm/addon-web-links/lib/addon-web-links.mjs" };
 
 const say = (res, code, data) => {
@@ -47,8 +54,10 @@ const acts = [
 export async function serve(req, res, url, body) {
   const lib = libs[url.pathname.slice("/shell/".length)];
   if (lib && req.method === "GET") {
+    const data = file(lib);
+    if (!data) return say(res, 404, { error: "This part of mun is missing." });
     res.writeHead(200, { "content-type": lib.endsWith("css") ? "text/css" : "text/javascript", "cache-control": "no-store" });
-    return res.end(fs.readFileSync(at(lib)));
+    return res.end(data);
   }
   const key = req.headers["x-mun-shell"];
   if (!keys.fits(key)) return say(res, 401, { error: "Open the terminal again." });

@@ -79,11 +79,18 @@ function look() {
   return { vars, isDark: Number(y) < 0.18, size: 12.5 * (Number(vars["--text"]) || 1) };
 }
 
+const LATE = 10000;
+
 class Term extends HTMLElement {
   connectedCallback() {
     const id = this.dataset.agent;
     this.innerHTML = `<iframe ${aria("Terminal")} title="Terminal" src="${inApp ? from : ""}/shell/index.html?from=${encodeURIComponent(location.origin)}"></iframe>`;
     this.frame = this.firstChild;
+    this.late = setTimeout(() => this.stuck(id), LATE);
+    this.frame.onload = () => {
+      clearTimeout(this.late);
+      this.late = setTimeout(() => this.up || this.stuck(id), 1000);
+    };
     this.hear = (ev) => ev.source === this.frame.contentWindow && ev.origin === from && this.heard(id, ev.data);
     addEventListener("message", this.hear);
     const bars = { "--head": $(".head.sticky", main), "--saves": document.getElementById("saves") };
@@ -100,12 +107,18 @@ class Term extends HTMLElement {
   }
 
   disconnectedCallback() {
+    clearTimeout(this.late);
     removeEventListener("message", this.hear);
     this.top.disconnect();
     this.links.disconnect();
     this.asks.disconnect();
     this.dark.removeEventListener("change", this.paint);
     document.head.removeEventListener("load", this.paint, true);
+  }
+
+  stuck(id) {
+    this.insertAdjacentHTML("beforeend", `<div class="empty" role="alert"><h2>The terminal didn't open</h2><div>If you start mun with npm start, run npm install in its folder and start it again.</div><button type="button" class="btn">Close</button></div>`);
+    this.lastChild.lastChild.onclick = () => hideTerm(id);
   }
 
   tell(x) {
@@ -123,6 +136,9 @@ class Term extends HTMLElement {
 
   async heard(id, x) {
     if (x.op === "ready") {
+      this.up = true;
+      clearTimeout(this.late);
+      $(".empty", this)?.remove();
       const focus = "focus" in this.dataset;
       if (focus) this.frame.focus();
       this.tell({ op: "open", agent: id, at: kept(id).at, look: look(), focus, ...(await this.key()) });

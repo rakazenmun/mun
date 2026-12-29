@@ -14,6 +14,7 @@ let pty = null;
 
 const load = () => (pty ||= import("node-pty").then((m) => (atExit(), m)).catch((err) => {
   pty = null;
+  if (err.code === "ERR_MODULE_NOT_FOUND") throw new Error("A part of the terminal is missing. Run npm install in mun's folder, then start mun again.");
   throw new Error(`Terminals don't work on this computer. ${err.message.split("\n")[0]}`);
 }));
 
