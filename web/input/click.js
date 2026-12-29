@@ -346,9 +346,10 @@ document.addEventListener("click", async (ev) => {
     }
     else if (act === "mg-keep") {
       el.disabled = true;
+      const from = location.hash;
       const m = await api("POST", `/api/merges/${mergeId()}/keep`).finally(() => (el.disabled = false));
       toast(m.why || (m.merged ? `Merged into ${m.base}` : `${m.branch} is updated`));
-      location.hash = `#/agent/${m.agentId}`;
+      if (location.hash === from) location.hash = `#/agent/${m.agentId}`;
     }
     else if (act === "mg-pick") await api("POST", `/api/merges/${mergeId()}/pick`, { file: el.dataset.file, n: el.dataset.n, pick: el.dataset.pick });
     else if (act === "mg-leave") await api("POST", `/api/merges/${mergeId()}/leave`, { file: el.dataset.file, off: !!el.dataset.off });

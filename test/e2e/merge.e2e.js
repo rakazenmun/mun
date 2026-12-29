@@ -161,8 +161,14 @@ test("a page that can't load its files says so and tries again when you ask", as
 
 test("nothing is merged until you say so, and then all of it is", async () => {
   assert.equal(git(work, "log", "-1", "--format=%s"), "Skip gifts in the total");
+  const own = "**/api/merges/*/keep";
+  await page.route(own, async (r) => (await new Promise((done) => setTimeout(done, 1000)), r.continue()));
   await press(page.locator('[data-act="mg-keep"]'));
-  await page.waitForURL(/#\/agent\//);
+  await go("#/chat");
+  await page.locator(".toast", { hasText: "Merged into main" }).waitFor();
+  assert.equal(await page.evaluate(() => location.hash), "#/chat", "it stays where you went");
+  await page.unroute(own);
+  await go(`#/agent/${ada.id}`);
   await page.locator(".git", { hasText: "nothing new since main" }).waitFor();
   const now = fs.readFileSync(path.join(work, "price.js"), "utf8");
   assert.match(now, /version = "2\.1\.0"/);
