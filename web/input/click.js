@@ -39,6 +39,7 @@ import { mcpSheet, mcpAccessSheet, signIn, bridgeSheet, linkSheet } from "../pag
 import { boxLogText } from "../pages/boxlog.js";
 import { closeMenu, menu, actions, moreAgents } from "./menu.js";
 import { runPalette, closePalette, openPalette, openFiles } from "./palette.js";
+import { keysSheet } from "./keys.js";
 import { calm, side } from "../side.js";
 import { pin } from "../places.js";
 import { refresh } from "../live.js";
@@ -504,6 +505,8 @@ document.addEventListener("click", async (ev) => {
       mcpAccessSheet(app.mcp.find((s) => s.id === el.dataset.id));
     } else if (act === "add-notes") {
       notesSheet(el.dataset.name);
+    } else if (act === "keys") {
+      keysSheet();
     } else if (act === "bring-mcp") {
       openSheet(bringHtml((await api("POST", "/api/mcp/look")).apps));
     } else if (act === "drop-mcp") {

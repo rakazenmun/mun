@@ -160,6 +160,10 @@ document.addEventListener("change", async (ev) => {
     return Object.assign(app, { shell: (await api("GET", "/api/state")).shell });
   }
   if (ev.target.matches("[data-words]")) return void Object.assign(app.settings, await api("PATCH", "/api/settings", { words: ev.target.checked }));
+  if (ev.target.matches("[data-keys]")) {
+    Object.assign(app.settings, await api("PATCH", "/api/settings", { keys: ev.target.value }));
+    return;
+  }
   if (ev.target.matches("[data-mcp-all]")) {
     const id = ev.target.dataset.mcpAll;
     const on = ev.target.checked;

@@ -12,6 +12,7 @@ import { changerText } from "../bring.js";
 import { keyHint } from "../needs.js";
 import { themeHtml } from "./plugins.js";
 import { pin, up } from "../places.js";
+import { appKeys } from "../input/keys.js";
 
 const netText = { ask: "Sites with packages and git don't ask.", any: "They can go to every site without asking.", off: "mun asks before a command goes online." };
 const sounds = [["tune", "Each agent's own tune"], ["name", "Say its name"], ["off", "Off"]];
@@ -36,6 +37,8 @@ function general() {
       <div class="list"><div class="row"><span class="grow">Open agents' files in</span>${app.editors.length ? `<select data-editor aria-label="Editor for agents' files">${app.editors.map((e) => `<option value="${e.id}" ${e.name === editor() ? "selected" : ""}>${esc(e.name)}</option>`).join("")}</select>` : `<span class="muted">No editor found on this computer</span>`}</div></div></section>`}
     <section class="group"><div class="group-head"><h2>Commits</h2></div>
       <div class="list">${tick("Write titles and text with a model", "For merges and pull requests, once for each change, with the cheapest model of the agent's own key. Off, mun fills in a plain title.", "data-words", app.settings.words !== false)}</div></section>
+    <section class="group"><div class="group-head"><h2>Shortcuts</h2><div class="tools"><button class="btn small" data-act="keys">See Them</button></div></div>
+      <div class="list"><div class="row"><span class="grow">Also use the shortcuts you know from<span class="muted"> · mun's own keep working</span></span><select data-keys aria-label="Shortcuts from another app"><option value="">Nowhere</option>${Object.entries(appKeys).map(([v, t]) => `<option value="${v}" ${v === app.settings.keys ? "selected" : ""}>${t}</option>`).join("")}</select></div></div></section>
     ${commandHtml()}
     ${themeHtml()}
     <div id="plug-sections"></div>

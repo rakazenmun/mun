@@ -14,7 +14,7 @@ import { putAway } from "../pages/archive.js";
 import { canTerm, pressTerm } from "../terminal.js";
 
 const mac = /^Mac/.test(navigator.platform);
-const say = (keys) => keys.map((k) => (mac ? { Mod: "⌘", Shift: "⇧" }[k] || k : { Mod: "Ctrl" }[k] || k)).join(mac ? "" : "+");
+const say = (keys) => keys.map((k) => (mac ? { Mod: "⌘", Shift: "⇧", Ctrl: "⌃" }[k] || k : { Mod: "Ctrl" }[k] || k)).join(mac ? "" : "+");
 const near = 2000;
 let pressed = 0;
 
@@ -53,11 +53,60 @@ const all = [
   { keys: ["Esc"], text: "Answer an ask later", plain: true },
   { id: "keys", keys: ["Mod", "/"], text: "This list", run: () => keysSheet() },
 ];
+
+// from other apps
+const go = (hash) => () => (location.hash = hash);
+const write = () => (box() ? box().focus() : agentSheet());
+const busyHere = () => ["working", "waiting"].includes(agentHere()?.status);
+
+function step(by) {
+  const list = here("agents");
+  const at = list.indexOf(agentHere());
+  if (list.length) location.hash = `#/agent/${list[at < 0 ? (by > 0 ? 0 : list.length - 1) : (at + by + list.length) % list.length].id}`;
+}
+
+const search = { keys: ["Mod", "P"], code: "KeyP", text: "Search", run: () => openPalette() };
+const settings = { keys: ["Mod", ","], code: "Comma", text: "Settings", run: go("#/settings") };
+const familiar = {
+  cursor: [
+    { keys: ["Mod", "L"], code: "KeyL", text: "Message box, or a new agent", run: write },
+    { keys: ["Mod", "I"], code: "KeyI", text: "Message box, or a new agent", run: write },
+    { keys: ["Mod", "Shift", "⌫"], code: "Backspace", text: "Stop the agent", run: () => api("POST", `/api/agents/${agentHere().id}/stop`), when: busyHere },
+    { keys: ["Mod", "T"], code: "KeyT", text: "New agent", run: () => agentSheet() },
+    // on a Mac this key goes back a page
+    ...(mac ? [] : [
+      { keys: ["Mod", "["], code: "BracketLeft", text: "Previous agent", run: () => step(-1) },
+      { keys: ["Mod", "]"], code: "BracketRight", text: "Next agent", run: () => step(1) },
+    ]),
+    { keys: ["Mod", "E"], code: "KeyE", text: "All agents", run: go("#/agents") },
+    search,
+    settings,
+    { ...settings, keys: ["Mod", "Shift", "J"], code: "KeyJ" },
+  ],
+  vscode: [{ keys: mac ? ["Ctrl", "Mod", "I"] : ["Mod", "Alt", "I"], code: "KeyI", text: "Message box, or a new agent", run: write }, search, settings],
+};
+export const appKeys = { cursor: "Cursor", vscode: "VS Code" };
+const mods = (keys) => ["Ctrl", "Alt", "Shift", "Meta"].filter((m) => keys.includes(m) || (keys.includes("Mod") && m === (mac ? "Meta" : "Ctrl"))).join();
+const held = (ev) => ["Ctrl", "Alt", "Shift", "Meta"].filter((m) => ev[`${m.toLowerCase()}Key`]).join();
+export function familiarText(id) {
+  const all = new Map();
+  for (const k of familiar[id] || []) all.set(k.text, [...(all.get(k.text) || []), say(k.keys)]);
+  return [...all].map(([text, keys]) => ({ text, keys }));
+}
+
+function fromApp(ev) {
+  if (!sheet.hidden || asking() || ev.target.matches?.(".screen.held") || ev.getModifierState?.("AltGraph")) return false;
+  const k = (familiar[app.settings.keys] || []).find((x) => x.code === ev.code && mods(x.keys) === held(ev));
+  if (!k || (k.when && !k.when())) return false;
+  if (!ev.repeat) Promise.resolve(k.run()).catch((err) => toast(err.message));
+  return true;
+}
+
 const shown = (k) => (["shell", "term"].includes(k.id) ? k.keys.join("+") : k.plain ? k.keys.join(" ") : `${say(k.keys)}${k.to ? ` to ${k.to}` : ""}`);
 export const hint = (id) => shown(all.find((k) => k.id === id));
 
 export function keysSheet() {
-  openSheet(`<h2>Keyboard Shortcuts</h2><dl class="keys">${all.map((k) => `<dt>${esc(k.text)}</dt><dd><kbd>${esc(shown(k))}</kbd></dd>`).join("")}</dl><div class="actions"><button class="btn" data-act="close">Close</button></div>`);
+  openSheet(`<h2>Keyboard Shortcuts</h2><dl class="keys">${all.map((k) => `<dt>${esc(k.text)}</dt><dd><kbd>${esc(shown(k))}</kbd></dd>`).join("")}</dl>${appKeys[app.settings.keys] ? `<h3>From ${appKeys[app.settings.keys]}</h3><dl class="keys">${familiarText(app.settings.keys).map((k) => `<dt>${esc(k.text)}</dt><dd>${k.keys.map((x) => `<kbd>${esc(x)}</kbd>`).join(" ")}</dd>`).join("")}</dl>` : ""}<div class="actions"><button class="btn" data-act="close">Close</button></div>`);
 }
 
 function shortcut(ev) {
@@ -131,7 +180,7 @@ function recall(ev) {
 }
 
 export function keyPress(ev) {
-  if (!shortcut(ev) && !recall(ev)) return false;
+  if (!shortcut(ev) && !fromApp(ev) && !recall(ev)) return false;
   ev.preventDefault();
   return true;
 }

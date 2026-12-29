@@ -418,6 +418,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       if (b.words !== undefined) return store.setSettings({ words: b.words === true });
       if (b.merge !== undefined) return store.setSettings({ merge: b.merge === "all" ? "all" : "one" });
       if (b.editor !== undefined) return store.setSettings({ editor: String(b.editor || "") });
+      if (b.keys !== undefined) return store.setSettings({ keys: ["cursor", "vscode"].includes(b.keys) ? b.keys : "" });
       if (b.askReads !== undefined) return store.setSettings({ askReads: b.askReads === true });
       if (b.boxNet !== undefined) return store.setSettings({ boxNet: b.boxNet === true });
       if (b.wallFree !== undefined) return store.setSettings({ wallFree: b.wallFree === true });
