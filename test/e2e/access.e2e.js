@@ -110,12 +110,12 @@ test("a server's row says what it can reach, and Access changes it", async () =>
   await sheet.getByRole("button", { name: "Save" }).click();
   await page.locator("#mcp .row", { hasText: "Has no internet." }).waitFor();
   assert.match(await row.textContent(), /Can change .*kit\. Can read .*taxes\.txt\. Has no internet\./);
-  await page.waitForFunction(() => /7 tools/.test(document.querySelector("#mcp").textContent));
+  await page.waitForFunction(() => /9 tools/.test(document.querySelector("#mcp").textContent));
   await row.getByRole("button", { name: "Access of Files" }).click();
   await sheet.locator(`[name="keep"][value="${secret}"]`).uncheck();
   await sheet.locator('[name="net"]').selectOption(wall.sites ? "some" : "any");
   await sheet.getByRole("button", { name: "Save" }).click();
-  await page.waitForFunction(() => /7 tools/.test(document.querySelector("#mcp").textContent) && !/taxes/.test(document.querySelector("#mcp").textContent));
+  await page.waitForFunction(() => /9 tools/.test(document.querySelector("#mcp").textContent) && !/taxes/.test(document.querySelector("#mcp").textContent));
 });
 
 test("a tool that hits the wall asks, and works after a yes", async (t) => {
