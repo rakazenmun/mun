@@ -198,6 +198,13 @@ test("a small model that talks and talks in a job with a test is told to try a c
   assert.equal(chat.said[0], long);
 });
 
+test("a small model that only reads in a job with a test is told to try something", async () => {
+  const items = { "a.js": "exports.n = 1;\n", "check.js": 'process.exit(require("./a.js").n === 2 ? 0 : 1);\n', ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`f${i}.js`, `// ${i}\n`])) };
+  const { file, sent } = await job("Make it 2", items, [...Array.from({ length: 8 }, (_, i) => use("read_file", { path: `f${i}.js` })), use("edit_file", { path: "a.js", old: "1", new: "2" }), say("Done.")], { command: "node check.js" });
+  assert.equal(file("a.js"), "exports.n = 2;\n");
+  assert.deepEqual(sent.map((s) => /changed nothing yet/.test(JSON.stringify(s.messages.at(-1)))), [false, false, false, false, false, false, false, true, false, false]);
+});
+
 test("a slash means the agent's own folder when nothing else is there", async () => {
   const { sent } = await job("Look in notes", { "a.txt": "hi\n" }, [use("list_files", { path: "/" }), use("read_file", { path: "/a.txt" }), use("list_files", { path: os.homedir() }), say("Can't I?")], { choice: "deny" });
   const got = sent.at(-1).messages.filter((m) => m.role === "tool").map((m) => m.content);

@@ -234,6 +234,7 @@ async function peek(g) {
   const got = await trial(at, g.command, inside, to, stop.signal, () => {}, broker.saw(at, g.command), walled(r, g)).catch(() => null);
   clearTimeout(timer);
   if (got && !stop.signal.aborted) g.took = Date.now() - from;
+  r.quick = g.took < FAST;
   if (stop.signal.aborted || !r.running || g.state !== "work" || !["pass", "fail"].includes(got?.state)) return;
   const text = read(got.out);
   const passed = got.state === "pass";

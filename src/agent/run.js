@@ -679,6 +679,8 @@ async function wake(r) {
         warm = !!help && same > 1;
         if (warm) results.at(-1).output += "\n\nYou already did this and got the same answer. Do something else.";
         if (r.tested && same === 3) results.at(-1).output += "\n\nYou did this 3 times and got the same answer. Do something else, or say what's stopping you and finish your turn.";
+        // a small model read for twelve steps and never tried anything
+        if (help && r.tested && r.quick && !help.turn.wrote.size && i >= 6 && i % 4 === 2) results.at(-1).output += `\n\n[mun] You looked at ${i + 1} things and changed nothing yet. A wrong try costs nothing: mun runs the test right after each change and shows you what it did. So make the change that seems most likely now.`;
         let size = 0;
         for (const x of results) if ((size += String(x.output).length) > MOST_AT_ONCE) x.output = trim(x.output);
         if (r.events === feed) api.addResults(r.history, results);
