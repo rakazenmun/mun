@@ -178,6 +178,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
   const fixed = !!at;
   const token = crypto.randomBytes(24).toString("hex");
   const passOf = (id = "") => crypto.createHash("sha256").update(`files ${token} ${id}`).digest("hex");
+  if (!quiet) install.fresh();
   if (!quiet) opened(`mun ${version} on ${process.platform} ${process.arch}`, !!process.versions.electron);
   store.hide("door", [token]);
   saves.boot();
@@ -616,8 +617,8 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       if (!err.clash) throw err;
       return fix.begin(id, { spot: b.spot, how: "get" });
     })],
-    ["POST", /^\/api\/term\/command$/, () => ({ command: install.add() })],
-    ["DELETE", /^\/api\/term\/command$/, () => ({ command: install.remove() })],
+    ["POST", /^\/api\/term\/command$/, async () => ({ command: await install.add() })],
+    ["DELETE", /^\/api\/term\/command$/, async () => ({ command: await install.remove() })],
     ["GET", /^\/api\/term\/models$/, () => term.models()],
     ["POST", /^\/api\/term\/undo$/, (b) => term.undoLast(b.folder)],
     ["POST", /^\/api\/term\/(\w+)\/stop$/, (b, id) => term.stop(id)],

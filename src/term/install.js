@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const here = fileURLToPath(new URL("../..", import.meta.url)).replace(/[\\/]$/, "");
@@ -33,14 +34,23 @@ function owns(file, to) {
 
 const setup = (o = {}) => ({ root: here, system: process.platform, env: process.env, ...o });
 
+const listed = (at) => String(at.env.PATH || at.env.Path || "").split(path.delimiter).filter(Boolean);
+
+function source(at) {
+  const files = listed(at).map((d) => path.join(d, at.system === "win32" ? "mun.cmd" : "mun"));
+  return { on: files.some((f) => owns(f, path.join(at.root, "bin", "mun.js"))), own: false, code: true };
+}
+
 export function view(o) {
   const at = setup(o);
   const to = launcher(at);
-  if (!to || !dirs[at.system]) return null;
+  if (!dirs[at.system]) return null;
+  if (!to) return source(at);
   const name = at.system === "win32" ? "mun.cmd" : "mun";
-  const all = [...String(at.env.PATH || at.env.Path || "").split(path.delimiter), ...dirs[at.system](at.env)].filter(Boolean);
+  const all = [...listed(at), ...dirs[at.system](at.env)];
   const file = all.map((d) => path.join(d, name)).find((f) => owns(f, to));
-  return { on: !!file, own: !!file && dirs[at.system](at.env).some((d) => same(d, path.dirname(file))) && !fs.lstatSync(file).isSymbolicLink() };
+  const dir = file && path.dirname(file);
+  return { on: !!file, own: !!file && dirs[at.system](at.env).some((d) => same(d, dir)) && !fs.lstatSync(file).isSymbolicLink(), ...(file && at.system === "linux" && !listed(at).some((l) => same(l, dir)) && { hidden: dir }) };
 }
 
 function open(dir) {
@@ -52,29 +62,85 @@ function open(dir) {
   }
 }
 
-export function add(o) {
+const ours = (file) => /app\.asar|mun\.app|resources\\bin\\mun\.cmd|\.AppImage/i.test(fs.readFileSync(file, "latin1").slice(0, 5000));
+
+function clear(file, to) {
+  if (fs.existsSync(file) && !owns(file, to) && !ours(file)) throw new Error(`There's already another program called mun at ${file}.`);
+}
+
+function put(file, words) {
+  fs.rmSync(file, { force: true });
+  fs.writeFileSync(file, words, { mode: 0o755 });
+}
+
+// only root can write in a new mac's /usr/local/bin, so macOS asks for the password itself
+const quote = (s) => `'${s.replaceAll("'", "'\\''")}'`;
+const script = (s) => `"${s.replace(/[\\"]/g, "\\$&")}"`;
+
+function asRoot(command, why) {
+  return new Promise((done, fail) => {
+    let said = "";
+    const child = spawn("/usr/bin/osascript", ["-"], { stdio: ["pipe", "ignore", "pipe"] }).on("error", fail);
+    child.stderr.setEncoding("utf8").on("data", (d) => (said += d));
+    child.stdin.on("error", () => {});
+    child.stdin.end(`do shell script ${script(command)} with prompt ${script(why)} with administrator privileges\n`);
+    child.on("close", (code) => (code ? fail(new Error(/-128/.test(said) ? "You cancelled, so nothing changed." : `macOS didn't let mun do that. ${said.trim().split("\n").at(-1)}`)) : done()));
+  });
+}
+
+const HIGH = "/usr/local/bin/mun";
+const byHand = (to) => `mun can't write to /usr/local/bin. Paste this in a terminal instead: sudo mkdir -p /usr/local/bin && sudo ln -sf '${to}' /usr/local/bin/mun`;
+
+export async function add(o) {
   const at = setup(o);
   const to = launcher(at);
   if (!to) throw new Error("This copy of mun has no terminal command to add. Run npm link in its folder.");
   if (/\/AppTranslocation\/|^\/Volumes\//.test(to)) throw new Error("Move mun to your Applications folder first, then open it from there.");
   const name = at.system === "win32" ? "mun.cmd" : "mun";
-  const listed = String(at.env.PATH || at.env.Path || "").split(path.delimiter);
-  const good = dirs[at.system](at.env).filter((d) => listed.some((l) => same(l, d)));
-  const dir = good.find(open);
-  if (!dir) throw new Error(at.system === "win32" ? `mun can't write to your apps folder. Add ${path.dirname(to)} to your PATH instead.` : `mun can't write to /usr/local/bin. Paste this in a terminal instead: sudo mkdir -p /usr/local/bin && sudo ln -sf '${to}' /usr/local/bin/mun`);
+  const good = dirs[at.system](at.env).filter((d) => listed(at).some((l) => same(l, d)));
+  let dir = good.find(open);
+  if (!dir && at.system === "darwin" && (at.window ?? !!process.versions.electron)) {
+    clear(HIGH, to);
+    await (at.admin || asRoot)(`mkdir -p /usr/local/bin && rm -f ${HIGH} && printf %s ${quote(text(to, at.system))} > ${HIGH} && chmod 755 ${HIGH}`, "mun wants to add its terminal command.");
+    return view(o);
+  }
+  if (!dir && at.system === "linux") {
+    const [mine] = dirs.linux();
+    try {
+      fs.mkdirSync(mine, { recursive: true });
+    } catch {}
+    if (open(mine)) dir = mine;
+  }
+  if (!dir) throw new Error(at.system === "win32" ? `mun can't write to your apps folder. Add ${path.dirname(to)} to your PATH instead.` : byHand(to));
   const file = path.join(dir, name);
-  if (fs.existsSync(file) && !owns(file, to) && !/app\.asar|mun\.app|resources\\bin\\mun\.cmd|\.AppImage/i.test(fs.readFileSync(file, "latin1").slice(0, 5000))) throw new Error(`There's already another program called mun at ${file}.`);
-  fs.rmSync(file, { force: true });
-  fs.writeFileSync(file, text(to, at.system), { mode: 0o755 });
+  clear(file, to);
+  put(file, text(to, at.system));
   return view(o);
 }
 
-export function remove(o) {
+// an updated AppImage has another name, and the command still pointed at the old one
+export function fresh(o) {
+  const at = setup(o);
+  const to = launcher(at);
+  if (!to || !dirs[at.system]) return;
+  for (const d of dirs[at.system](at.env)) {
+    const file = path.join(d, at.system === "win32" ? "mun.cmd" : "mun");
+    try {
+      if (!fs.lstatSync(file).isFile() || !ours(file)) continue;
+      const old = (at.system === "win32" ? /^@"(.+)" %\*/ : /^exec '(.+)' "\$@"$/m).exec(fs.readFileSync(file, "utf8"))?.[1].replaceAll("'\\''", "'");
+      if (old && old !== to && !fs.existsSync(old)) put(file, text(to, at.system));
+    } catch {}
+  }
+}
+
+export async function remove(o) {
   const at = setup(o);
   const to = launcher(at);
   for (const d of dirs[at.system](at.env)) {
     const file = path.join(d, at.system === "win32" ? "mun.cmd" : "mun");
-    if (owns(file, to) && !fs.lstatSync(file).isSymbolicLink()) fs.rmSync(file);
+    if (!owns(file, to) || fs.lstatSync(file).isSymbolicLink()) continue;
+    if (at.system === "darwin" && !open(d)) await (at.admin || asRoot)(`rm -f ${quote(file)}`, "mun wants to remove its terminal command.");
+    else fs.rmSync(file);
   }
   return view(o);
 }
@@ -87,7 +153,6 @@ export function keep(o) {
   const to = launcher(at);
   const app = process.versions.electron ? "ELECTRON_RUN_AS_NODE=1" : "";
   const bin = path.join(at.root, "bin", "mun.js");
-  const quote = (s) => `'${s.replaceAll("'", "'\\''")}'`;
   const code = at.system === "win32" ? `@echo off\r\n${app && `set ${app}\r\n`}"${process.execPath}" "${bin}" %*\r\n` : `#!/bin/sh\n${app && `${app} `}exec ${quote(process.execPath)} ${quote(bin)} "$@"\n`;
   const file = own(at);
   const want = to ? text(to, at.system) : code;

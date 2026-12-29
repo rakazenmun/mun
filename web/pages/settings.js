@@ -93,9 +93,12 @@ const viewedFar = () => !!app.at && location.origin === app.at;
 function commandHtml() {
   const c = app.command;
   if (!c) return "";
+  if (c.code) return `<section class="group"><div class="group-head"><h2>Terminal</h2></div>
+      <div class="list"><div class="row"><span class="grow">Use your agents from any terminal with <span class="mono">mun</span>${c.on ? `. See what it does with <span class="mono">mun help</span>` : `. This copy runs from its code, so run <span class="mono">npm link</span> in its folder to get it`}.</span>${c.on ? `<span class="muted">On</span>` : ""}</div></div></section>`;
   const button = !c.on ? `<button class="btn small" data-act="command" data-on="1" aria-label="Turn on the terminal command">Turn On</button>` : c.own ? `<button class="btn small" data-act="command" aria-label="Turn off the terminal command">Turn Off</button>` : `<span class="muted">On</span>`;
   return `<section class="group"><div class="group-head"><h2>Terminal</h2></div>
-      <div class="list"><div class="row"><span class="grow">Give agents jobs from your terminal, like <span class="mono">mun run "fix the failing test"</span></span>${button}</div>
+      <div class="list"><div class="row"><span class="grow">Start, answer and merge your agents from any terminal with <span class="mono">mun</span>${c.on ? `. See what it does with <span class="mono">mun help</span>.` : ""}</span>${button}</div>
+      ${c.hidden ? `<div class="row"><span class="grow">If your terminal can't find it, sign out and in again, or add this line to your shell's settings:<br><span class="mono">export PATH="$HOME/.local/bin:$PATH"</span></span></div>` : ""}
       ${c.error ? `<div class="row danger">${esc(c.error)}</div>` : ""}</div></section>`;
 }
 

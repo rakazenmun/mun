@@ -58,6 +58,7 @@ function palItems() {
   for (const p of places()) out.push({ label: p.title, ...(p.id === "settings/mcp" && { more: "import claude code codex cursor" }), hint: p.home === "settings" ? "Settings" : "Page", run: () => (location.hash = `#/${p.id}`) });
   out.push({ label: "Keyboard Shortcuts", hint: hint("keys"), more: "keys help", run: keysSheet });
   for (const [h, at] of [["Alerts", "general"], ["Editor", "general"], ["Terminal", "general"], ["Walls", "walls"], ["Boxes", "walls"], ["Phone", "devices"], ["Other computers", "devices"]]) out.push({ label: `${h} Settings`, hint: "Settings", run: () => openPart(`settings/${at}`, h) });
+  if (app.command) out.push({ label: "Use mun in Your Terminal", hint: "Settings", more: "command line cli shell install path", run: () => openPart("settings/general", "Terminal") });
   out.push({ label: "Memory Cap", hint: "Settings", run: () => openPart("local", "Memory cap") });
   out.push({ label: "Add Plugin", hint: "Action", run: plugAddSheet });
   out.push({ label: "Report a Problem", hint: "Action", report: true, run: () => {} });
