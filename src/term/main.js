@@ -1,4 +1,4 @@
-import { closed } from "../log.js";
+import { leave } from "../log.js";
 import { read } from "./args.js";
 import { boot } from "./boot.js";
 import { connect } from "./connect.js";
@@ -78,7 +78,6 @@ export async function main(argv, version) {
   } catch (err) {
     console.error(safe(err.message));
     if (argv.includes("--json")) console.log(json({ type: "end", state: "refused", why: err.message }));
-    closed(0);
-    process.exit(err.usage ? 2 : 1);
+    leave(err.usage ? 2 : 1);
   }
 }

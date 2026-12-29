@@ -80,7 +80,8 @@ test("a mun that lost its folder to another one stops saving and says so", async
   const home = folder({ "settings.json": { theme: "candy" } });
   const one = await start(home, { MUN_BEAT_MS: "50" });
   await one.api("/api/state");
-  fs.writeFileSync(path.join(home, "running.json"), JSON.stringify({ pid: 1, at: 1, host: "studio-mac", port: 4747 }));
+  fs.writeFileSync(path.join(home, "next.json"), JSON.stringify({ pid: 1, at: 1, host: "studio-mac", port: 4747 }));
+  fs.renameSync(path.join(home, "next.json"), path.join(home, "running.json"));
   const { saves } = await until(async () => {
     const s = await one.api("/api/state");
     return s.saves.stuck && s;

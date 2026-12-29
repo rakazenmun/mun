@@ -2,7 +2,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { closed, holder, opened } from "../log.js";
+import { holder, leave as go, opened } from "../log.js";
 
 const home = path.resolve(process.env.MUN_HOME || path.join(os.homedir(), ".mun"));
 const turn = path.join(home, "opening");
@@ -112,6 +112,5 @@ export async function leave(door, code, say) {
 }
 
 export function quit(door, code) {
-  if (door?.busy) closed(0);
-  process.exit(code);
+  door?.busy ? go(code) : process.exit(code);
 }

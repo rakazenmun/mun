@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { bare, unsaid } from "./hide.js";
 import { facts, names } from "./errors.js";
 import { print, same } from "./procs.js";
-import { lose } from "./files.js";
+import { lose, move } from "./files.js";
 
 const here = new URL("..", import.meta.url);
 const root = fileURLToPath(here);
@@ -123,10 +123,17 @@ export function holder() {
 
 let me = null;
 
+// half written it looked like no mun was open, and a second one opened next to this one
 function save(x) {
+  const tmp = `${mark}.${process.pid}`;
   try {
-    fs.writeFileSync(mark, JSON.stringify(x), { mode: 0o600 });
-  } catch {}
+    fs.writeFileSync(tmp, JSON.stringify(x), { mode: 0o600 });
+    move(tmp, mark);
+  } catch {
+    try {
+      fs.rmSync(tmp, { force: true });
+    } catch {}
+  }
 }
 
 export function door(x) {
@@ -179,6 +186,13 @@ export function closed(code) {
     log("end", "mun closed");
     fs.rmSync(mark);
   } catch {}
+}
+
+// what's saved on the way out has to be done before the next mun may open
+export function leave(code) {
+  process.off("exit", closed);
+  process.on("exit", () => closed(0));
+  process.exit(code);
 }
 
 export const sudden = () => crashed;
