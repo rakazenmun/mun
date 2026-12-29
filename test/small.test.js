@@ -23,16 +23,17 @@ const local = await api("POST", "/api/keys", { provider: "ollama", label: "local
 const paid = await api("POST", "/api/keys", { provider: "anthropic", label: "paid", secret: "sk-ant-example-key" });
 let n = 0;
 
-async function job(ask, items, steps, { key = local, choice = "once", model = "qwen3:8b", think } = {}) {
+async function job(ask, items, steps, { key = local, choice = "once", model = "qwen3:8b", think, command } = {}) {
   const name = `Ada${++n}`;
   const folder = path.join(top, name);
   fs.mkdirSync(folder);
   for (const [f, text] of Object.entries(items)) fs.writeFileSync(path.join(folder, f), text);
-  const a = await api("POST", "/api/agents", { keyId: key.id, name, model: key === local ? model : "claude-test", folder, think });
+  const a = await api("POST", "/api/agents", { keyId: key.id, name, model: key === local ? model : "claude-test", folder, think, ...(command && { full: true }) });
   if (key === local) mock.queue.ollama = steps;
   else mock.queue.anthropic = steps;
   const from = mock.seen.length;
-  await api("POST", "/api/chat", { to: name, text: ask });
+  if (command) await api("POST", `/api/agents/${a.id}/goal`, { text: ask, command });
+  else await api("POST", "/api/chat", { to: name, text: ask });
   const end = Date.now() + 20000;
   for (let calm = 0; calm < 3; ) {
     if (Date.now() > end) throw new Error("timed out");
@@ -184,6 +185,17 @@ test("a call qwen writes in tags still runs when a tag closes wrong", async () =
   assert.equal(file("a.js"), code);
   assert.match(JSON.stringify(sent[1].messages.at(-1)), /tool call was broken.*close each tag/);
   assert.deepEqual(said, ["Done."]);
+});
+
+test("a small model that talks and talks in a job with a test is told to try a change", async () => {
+  const long = Array.from({ length: 400 }, (_, i) => `Wait, line ${i} may be it.`).join(" ");
+  const items = { "a.js": "exports.n = 1;\n", "check.js": 'process.exit(require("./a.js").n === 2 ? 0 : 1);\n' };
+  const { file, said, sent } = await job("Make it 2", items, [[{ text: long }], use("edit_file", { path: "a.js", old: "1", new: "2" }), say("Done.")], { command: "node check.js" });
+  assert.equal(file("a.js"), "exports.n = 2;\n");
+  assert.match(JSON.stringify(sent[1].messages.at(-1)), /wrote a lot and did nothing yet/);
+  assert.deepEqual(said, ["Done."]);
+  const chat = await job("Tell me all of it", {}, [[{ text: long }]]);
+  assert.equal(chat.said[0], long);
 });
 
 test("a slash means the agent's own folder when nothing else is there", async () => {

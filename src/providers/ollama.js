@@ -245,6 +245,8 @@ const PUSHED = 4000;
 const garbled = /error parsing tool call|invalid character .+ (?:after|looking for|in) |unexpected end of JSON|XML syntax error|expected element type|failed to parse/i;
 // granite 4.2 takes tools or a fixed shape and never both
 const fixed = /response_format|json_schema/i;
+// a small model argued with itself for 15 minutes in a fix and never changed a line
+const TALK = 3000;
 const chats = new Set(["send_message", "remember", "forget", "offer_rule", "make_agent", "add_task", "update_task", "list_tasks"]);
 const LONG = 24576;
 const THINK = { low: 4000, medium: 20000 };
@@ -464,6 +466,7 @@ export function ollama(secret, baseURL) {
     let last = null;
     const raw = [];
     let broke = "";
+    let talk = false;
     const grow = meter();
     const [round, again, spun] = [circles("thinking"), circles("text"), circles("call")];
     const most = !words && can.has("thinking") && think !== "off" ? THINK[think] || Infinity : Infinity;
@@ -520,6 +523,10 @@ export function ollama(secret, baseURL) {
       }
       if (m.content) told.add(m.content);
       if (m.content && again(m.content)) told.loop = told.done = true;
+      if (args.long && using && !calls.length && told.text.length > TALK && !/<tool_call>|<function=|"name"\s*:/.test(told.text)) {
+        talk = true;
+        break;
+      }
       for (const c of m.tool_calls || []) {
         on("break");
         last = null;
@@ -528,7 +535,7 @@ export function ollama(secret, baseURL) {
       if (d.done) usage = d;
       if (told.done || d.done) break;
     }
-    if ((last || calls.length) && !usage.done && !told.done && !broke) throw Object.assign(new Error("Ollama's reply ended early"), { code: "dropped" });
+    if ((last || calls.length) && !usage.done && !told.done && !broke && !talk) throw Object.assign(new Error("Ollama's reply ended early"), { code: "dropped" });
     msg.content = told.loop ? once(told.text) : told.text;
     const { held, shown } = told;
     if (held === null && using && shown < msg.content.length) {
@@ -570,6 +577,7 @@ export function ollama(secret, baseURL) {
       loop: !!told.loop,
       lost: lost && !calls.length && (all.includes("<function=") ? "tags" : true),
       stuck: broke === "stuck",
+      talk,
       full: usage.done_reason === "length" && !calls.length && !msg.content.trim(),
       usage: { input: usage.prompt_eval_count || 0, output: usage.eval_count || 0 },
       took: ((usage.prompt_eval_duration || 0) + (usage.eval_duration || 0)) / 1e6,

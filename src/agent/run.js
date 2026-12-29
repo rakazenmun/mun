@@ -484,6 +484,12 @@ async function wake(r) {
           api.addUser(r.history, res.lost === "tags" ? "[mun] Your tool call was broken, so nothing happened. Send it again and close each tag in the order you opened them." : "[mun] Your tool call was broken, so nothing happened. Send it again as valid JSON, with line breaks written as \\n and quotes as \\\".");
           continue;
         }
+        if (res.talk && !res.calls.length && broken < 3) {
+          broken++;
+          api.addUser(r.history, "[mun] You wrote a lot and did nothing yet, so mun stopped you there. Don't work it all out in words. Make the smallest change that could fix it now, and mun runs the test and shows you what it did.");
+          force = "act";
+          continue;
+        }
         if (!res.calls.length) {
           const todo = said?.text.trim() && !told && !res.reply && !last && lacks(start + said.text);
           if (todo) {

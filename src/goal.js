@@ -211,9 +211,11 @@ function quoted(at, text, inside, had) {
 
 async function places(g, r, at, text) {
   if (!agents.isLocal(r)) return "";
+  // a small model took 15 minutes to write a whole file again for a change of two lines
+  const small = "\n\nChange a file that's there with edit_file and only the lines that need it. Writing the whole file again takes much longer.";
   const job = r.events.find((e) => e.type === "msg" && e.msg === g.msg)?.text || "";
   const list = (await likely(at.folder, job, text, g.had.map((x) => x.split(":")[0]), rules.shut(at))).map((x) => `${showOf({ name: at.spot }, x.show)}:${x.from}-${x.to}: ${x.head.slice(0, 80)}`);
-  return list.length ? `\n\nPlaces in the code that share the most words with the job and its test. The cause is often in one of them, so read those lines first:\n\n${quote(list.join("\n"))}` : "";
+  return list.length ? `\n\nPlaces in the code that share the most words with the job and its test. The cause is often in one of them, so read those lines first:\n\n${quote(list.join("\n"))}${small}` : small;
 }
 
 // agents spent their first steps guessing at a failure the test could show them
