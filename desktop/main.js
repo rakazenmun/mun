@@ -1,5 +1,8 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, powerMonitor, screen, shell } from "electron";
+import fs from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { put } from "../src/files.js";
 import { closed, log, oops, crash, holder } from "../src/log.js";
 import { updates } from "./update.js";
 import { fixPath } from "./path.js";
@@ -21,12 +24,28 @@ let full = Promise.resolve();
 if (!app.requestSingleInstanceLock()) app.exit();
 register();
 
-const path = fixPath();
+const paths = fixPath();
 
 app.setName("mun");
 if (process.platform === "linux") app.commandLine.appendSwitch("enable-speech-dispatcher");
 
+const file = path.join(app.getPath("userData"), "place.json");
+
+function place() {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8")).hash;
+  } catch {
+    return "";
+  }
+}
+
+function stay(link) {
+  const { hash } = new URL(link);
+  if (hash.startsWith("#/")) put(file, JSON.stringify({ hash }));
+}
+
 function open(hash = "") {
+  const back = !hash && !door && place();
   const { width, height } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workAreaSize;
   // linux adds its title bar on top of this height
   const bar = process.platform === "linux" ? 40 : 0;
@@ -39,7 +58,7 @@ function open(hash = "") {
     icon,
     show: false,
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#1c1c1e" : "#ffffff",
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: fileURLToPath(new URL("preload.cjs", import.meta.url)), additionalArguments: [...(door ? ["--mun-far"] : []), ...(shells ? ["--mun-shell"] : [])] },
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: fileURLToPath(new URL("preload.cjs", import.meta.url)), additionalArguments: [...(door ? ["--mun-far"] : []), ...(shells ? ["--mun-shell"] : []), ...(back ? ["--mun-back"] : [])] },
   });
   win.once("ready-to-show", () => win.show());
   watchCrash(win);
@@ -63,7 +82,9 @@ function open(hash = "") {
     if (!link.startsWith(url)) ev.preventDefault();
   });
 
-  win.loadURL(url + key + hash);
+  win.webContents.on("did-navigate-in-page", (ev, link, top) => top && stay(link));
+
+  win.loadURL(url + key + (hash || back || ""));
   if (door) key = "";
 }
 
@@ -186,7 +207,7 @@ app.whenReady().then(async () => {
     const { use } = await import("../src/page/view.js");
     use(windowFor);
     watch(await import("../src/leave.js"));
-    await path;
+    await paths;
     const server = await start({ port: 0 });
     url = `http://127.0.0.1:${server.address().port}/`;
     key = `?k=${server.token}`;
