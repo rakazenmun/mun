@@ -1,5 +1,6 @@
 import { leave } from "../log.js";
 import { fits, read, wrong } from "./args.js";
+import { complete, completion } from "./complete.js";
 import { commands, help } from "./help.js";
 import { json, safe } from "./text.js";
 
@@ -7,12 +8,14 @@ const mine = { agents: "agents", start: "start", follow: "follow", say: "say", a
 
 export async function main(argv, version) {
   try {
+    if (argv[0] === "complete") return await complete(argv.slice(1));
     const { command, words, opts } = read(argv);
     if (opts.version || command === "version") return console.log(`mun ${version}`);
     const about = command === "help" ? words[0] : opts.help && command;
     if (about && !commands[about]) throw wrong(`mun has no command called ${about}. Run mun help to see them all.`);
     if (opts.help || command === "help") return console.log(about ? commands[about].text : help);
     if (commands[command]) fits(command, opts, commands[command].takes);
+    if (command === "completion") return completion(words);
     if (command === "undo" && !words.length) return await (await import("./run.js")).undo(version);
     if (command === "stop" && !words.length) return await (await import("./stay.js")).stop(opts);
     if (mine[command]) return await (await import("./agents.js"))[mine[command]](words, opts, version);

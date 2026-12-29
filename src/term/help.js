@@ -206,6 +206,17 @@ Run mun here with no window:
                            Serve or your own https server`),
   },
   link: { takes: [], text: "Get a new link to sign in a browser:\n\n  mun link" },
+  completion: {
+    takes: [],
+    text: page(`
+Let Tab finish mun's commands and your agents' names. Add the line for your
+shell to its settings file:
+
+  bash          eval "$(mun completion bash)"
+  zsh           eval "$(mun completion zsh)"
+  fish          mun completion fish | source
+  PowerShell    mun completion powershell | Out-String | Invoke-Expression`),
+  },
 };
 
 export const help = page(`
@@ -232,6 +243,7 @@ Other commands:
   mun models         list the models you can use
   mun undo           put back the files the last mun run here changed
   mun news           what your agents did since you were last here
+  mun completion     let Tab finish commands and names
 
 mun on another computer:
 

@@ -338,3 +338,32 @@ test("nothing an agent is called or changes can draw on your terminal", tty, asy
   }
   await close();
 });
+
+test("Tab finishes commands, names and answers, and a name never runs", async () => {
+  const env = fresh();
+  const at = repo("tab");
+  const run = from(at, env);
+  const { api, close } = await app(env);
+  queue(command("echo ok"));
+  await run("start", "-n", "Ada", "go");
+  const ask = await waits(run);
+  const bad = path.join(top, "ran");
+  const { keys } = await api("GET", "/api/state");
+  for (const name of [`$(touch ${bad})`, "`id`", "two words", "-rf"]) await api("POST", "/api/agents", { name, keyId: keys[0].id, model: "claude-test" });
+  const words = async (...w) => (await run("complete", ...w)).out.split("\n").filter(Boolean);
+  assert.deepEqual(await words("fo"), ["follow"]);
+  assert.deepEqual(await words("say", ""), ["Ada"]);
+  assert.deepEqual(await words("answer", ""), ["Ada", ask.id]);
+  assert.deepEqual(await words("answer", ask.id, "a"), ["allow", "always"]);
+  assert.ok((await words("start", "--t")).includes("--test"));
+  assert.deepEqual(await words("follow", "ada", ""), []);
+  const has = (bin) => process.platform !== "win32" && ["/bin", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"].some((d) => fs.existsSync(path.join(d, bin)));
+  const own = folder(top, "own-bin");
+  if (process.platform !== "win32") fs.writeFileSync(path.join(own, "mun"), `#!/bin/sh\nexec '${process.execPath}' '${path.resolve("bin/mun.js")}' "$@"\n`, { mode: 0o755 });
+  const shell = (bin, args) => execFileSync(bin, args, { cwd: at.cwd, encoding: "utf8", env: { ...process.env, ...env, PATH: `${own}:${process.env.PATH}`, HOME: own } });
+  if (has("bash")) assert.equal(shell("bash", ["-c", 'eval "$(mun completion bash)"; COMP_WORDS=(mun say ""); COMP_CWORD=2; _mun; printf "%s\\n" "${COMPREPLY[@]}"']), "Ada\n");
+  if (has("fish")) assert.equal(shell("fish", ["-c", "mun completion fish | source; complete -C 'mun say '"]).trim(), "Ada");
+  if (has("zsh")) assert.equal(shell("zsh", ["-fc", 'compdef() { :; }; functions[compdef]=":"; eval "$(mun completion zsh)"; compadd() { print -l -- "${(@P)@[-1]}"; }; words=(mun say ""); CURRENT=3; _mun']).trim(), "Ada");
+  assert.ok(!fs.existsSync(bad));
+  await close();
+});
