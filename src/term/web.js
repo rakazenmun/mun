@@ -1,4 +1,4 @@
-import { closed, holder, lines, oops, tell } from "../log.js";
+import { closed, holder, leave as go, lines, oops, tell } from "../log.js";
 import { machine, recent } from "../machine.js";
 import { claim, wait } from "./door.js";
 import { keep } from "./install.js";
@@ -56,7 +56,7 @@ export async function web(version, { stay = false, at = null } = {}) {
   });
   for (const s of ["SIGINT", "SIGTERM"]) {
     process.removeAllListeners(s);
-    process.once(s, () => leave().finally(() => process.exit(0)));
+    process.once(s, () => leave().finally(() => go(0)));
   }
   keep();
   if (stay) return server;
