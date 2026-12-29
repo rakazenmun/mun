@@ -58,6 +58,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # github's downloads answer 502 now and then
+      - run: for i in 1 2 3 4; do npx install-electron --no && exit 0; sleep $((i * 10)); done; exit 1
+        shell: bash
       - if: runner.os == 'Linux'
         run: xvfb-run -a -s "-screen 0 1440x900x24" npm run test:app -- --test-shard=${{ matrix.part }}/${{ matrix.of }}
       - if: runner.os != 'Linux'
