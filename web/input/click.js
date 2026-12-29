@@ -38,7 +38,7 @@ import { plugAddSheet, getPlugin, addedToast, plugSetSheet } from "../pages/plug
 import { mcpSheet, mcpAccessSheet, signIn, bridgeSheet, linkSheet } from "../pages/settings.js";
 import { boxLogText } from "../pages/boxlog.js";
 import { closeMenu, menu, actions, moreAgents } from "./menu.js";
-import { runPalette, closePalette, openPalette } from "./palette.js";
+import { runPalette, closePalette, openPalette, openFiles } from "./palette.js";
 import { calm, side } from "../side.js";
 import { pin } from "../places.js";
 import { refresh } from "../live.js";

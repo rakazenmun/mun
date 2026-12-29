@@ -10,12 +10,13 @@ import { closeFind, finding } from "../find.js";
 import { ment, showMention, pickMention, hideMention, fit } from "../composer.js";
 import { untilRow } from "../pages/agent.js";
 import { stopPlay, showStep, sayStep } from "../pages/replay.js";
-import { keyPress, stopKey } from "./keys.js";
+import { backKey, keyPress, leaveKey, stopKey } from "./keys.js";
 import { closePalette, pal, typePalette, movePalette, runPalette } from "./palette.js";
 
 document.addEventListener("keydown", (ev) => {
+  const was = sheet.hidden;
   if (ev.repeat && ev.key === "Enter" && ev.target.matches("button, a, summary")) return ev.preventDefault();
-  if (palKey(ev) || nextKey(ev) || keyPress(ev)) return;
+  if (palKey(ev) || nextKey(ev) || keyPress(ev) || backKey(ev)) return;
   // with words in the box this only brings you to the ask, so a message sent this way can't allow it
   if (asking() && (ev.ctrlKey || ev.metaKey) && ev.key === "Enter") {
     ev.preventDefault();
@@ -83,12 +84,19 @@ document.addEventListener("keydown", (ev) => {
     leaveFull().catch(() => {});
   }
   if (ev.key === "Escape" && sheet.hidden && finding()) return closeFind();
+  if (was && leaveKey(ev)) return;
   if (stopKey(ev)) return;
   if (app.replay && app.view?.endsWith("/replay") && sheet.hidden && ["ArrowLeft", "ArrowRight"].includes(ev.key) && !ev.target.matches("input, select, textarea")) {
     stopPlay();
     showStep(app.replay.step + (ev.key === "ArrowRight" ? 1 : -1));
     sayStep();
   }
+});
+
+document.addEventListener("mouseup", (ev) => {
+  if (ev.button !== 3 || !window.mun) return;
+  ev.preventDefault();
+  if (sheet.hidden && !asking()) history.back();
 });
 
 document.addEventListener("input", (ev) => {

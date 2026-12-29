@@ -8,7 +8,7 @@ import { mergeSheet } from "../sheets/merge.js";
 import { prSheet } from "../sheets/pr.js";
 import { fit } from "../composer.js";
 import { openFind } from "../find.js";
-import { openPalette } from "./palette.js";
+import { openFiles, openPalette } from "./palette.js";
 import { near as local } from "./menu.js";
 import { putAway } from "../pages/archive.js";
 import { canTerm, pressTerm } from "../terminal.js";
@@ -38,6 +38,9 @@ const all = [
   { id: "archive", keys: ["Mod", "Shift", "E"], text: "Archive the agent", run: () => putAway(agentHere().id), when: agentHere },
   { id: "shell", keys: ["Ctrl", "`"], text: "Terminal", run: () => pressTerm(agentHere().id), when: () => canTerm() && agentHere() },
   { id: "term", keys: ["Ctrl", "Shift", "`"], text: "Open its folder in your own terminal app", run: () => terminal(agentHere()), when: () => local() && agentHere() },
+  { id: "file", keys: ["Mod", "P"], text: "Find a file of the agent", run: () => openFiles(), when: agentHere },
+  { keys: ["Esc"], text: "Leave the changes, back to the agent", plain: true },
+  { keys: mac ? ["Mod", "["] : ["Alt", "←"], text: "Go back" },
   { keys: ["Mod", "K"], text: "Search chats, agents and actions" },
   { id: "find", keys: ["Mod", "F"], text: "Find on this page", run: openFind, when: () => window.mun },
   { keys: ["Mod", "J"], text: "Next agent waiting on you" },
@@ -76,6 +79,20 @@ function shortcut(ev) {
 }
 
 later({ shortcut });
+
+export function backKey(ev) {
+  const back = mac ? ev.metaKey && !ev.ctrlKey && !ev.altKey && ev.key === "[" : ev.altKey && !ev.ctrlKey && !ev.metaKey && ev.key === "ArrowLeft";
+  if (!back || ev.shiftKey || ev.repeat || !sheet.hidden || asking()) return false;
+  ev.preventDefault();
+  history.back();
+  return true;
+}
+
+export function leaveKey(ev) {
+  if (ev.key !== "Escape" || ev.repeat || !sheet.hidden || asking() || !/^agent\/\w+\/(branch|changes)(\/|$)/.test(app.view || "") || ev.target.matches?.("input:not([type=checkbox]), textarea, select")) return false;
+  location.hash = `#/agent/${app.view.split("/")[1]}`;
+  return true;
+}
 
 // the first press only says so, because Esc also closes things
 export function stopKey(ev) {
@@ -127,6 +144,7 @@ export function actions() {
       out.push({ label: `Open a Pull Request${at}`, hint: "Action", run: () => prSheet(a.id, r.name) });
     }
     out.push({ label: `Archive ${a.name}`, hint: hint("archive"), run: () => putAway(a.id) });
+    out.push({ label: `Find a File of ${a.name}`, hint: hint("file"), more: "open quick", run: () => openFiles() });
     if (canTerm()) out.push({ label: `${a.name}'s Terminal`, hint: hint("shell"), more: "shell console run", run: () => pressTerm(a.id) });
     if (local()) out.push({ label: `Open ${a.name}'s Folder in Your Terminal App`, hint: hint("term"), more: "shell console", run: () => terminal(a) });
     if (["working", "waiting"].includes(a.status)) out.push({ label: `Stop ${a.name}`, hint: "Esc Esc", run: () => api("POST", `/api/agents/${a.id}/stop`) });

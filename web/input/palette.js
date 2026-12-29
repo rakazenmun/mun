@@ -1,6 +1,7 @@
 import { asking, closeAsk } from "../ask.js";
 import { app, api, here, names, short } from "../state.js";
 import { $, ago, esc, nick, plain } from "../text.js";
+import { odd } from "../asks.js";
 import { main, sheet, say, toast, later } from "../draw.js";
 import { keep } from "../focus.js";
 import { closeSheet } from "../sheet.js";
@@ -18,9 +19,10 @@ import { canLine } from "../pages/merges.js";
 import { goNext, keyHint, waiting } from "../needs.js";
 import { places } from "../places.js";
 import { closeMenu } from "./menu.js";
-import { actions, hint, keysSheet } from "./keys.js";
+import { actions, agentHere, hint, keysSheet } from "./keys.js";
+import { changedHere, goFile } from "../pages/review.js";
 
-export const pal = { items: [], at: 0, hits: [], n: 0 };
+export const pal = { items: [], at: 0, hits: [], n: 0, files: "" };
 
 function palItems() {
   const out = actions();
@@ -77,19 +79,40 @@ function openPart(at, h) {
   }, 50);
 }
 
-export function openPalette(q = "") {
+// files
+const fileItem = (id, file, changed) => ({ file, label: file, hint: changed ? "Changed" : "File", run: () => goFile(id, file) });
+
+export function openFiles() {
+  const a = agentHere();
+  if (!a) return;
+  openPalette("", a.id);
+}
+
+async function findFiles(id, q) {
+  const changed = new Set(changedHere());
+  const { files } = await api("POST", `/api/agents/${id}/find`, { q }).catch(() => ({ files: [] }));
+  return files.map((f) => fileItem(id, f, changed.has(f))).sort((a, b) => (b.hint === "Changed") - (a.hint === "Changed"));
+}
+
+export function openPalette(q = "", files = "") {
   if (asking()) closeAsk();
-  pal.items = palItems();
+  pal.files = files;
+  pal.items = files ? changedHere().map((f) => fileItem(files, f, true)) : palItems();
   Object.assign(pal, { at: 0, hits: [], more: false, busy: false });
   const on = document.activeElement;
   if (on !== document.body && !sheet.contains(on)) keep(on);
   sheet.innerHTML = `<div class="pal" role="dialog" aria-modal="true" aria-label="Search"><input id="pal-q" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list" aria-label="Search chats, agents, projects, pages and actions" placeholder="Search chats, agents, projects, pages and actions" autocomplete="off" spellcheck="false"><div class="pal-list" id="pal-list" role="listbox" aria-label="Results"></div><div class="pal-end muted" id="pal-end" hidden></div></div>`;
+  if (files) {
+    const name = `Find a file of ${app.agents.find((a) => a.id === files).name}`;
+    $("#pal-q", sheet).placeholder = name;
+    $("#pal-q", sheet).setAttribute("aria-label", name);
+  }
   sheet.hidden = false;
   sheet.dataset.pal = "1";
   const box = $("#pal-q", sheet);
   box.value = q;
   box.focus();
-  q ? typePalette() : drawPalette();
+  q || files ? typePalette() : drawPalette();
 }
 
 const wait = () => new Promise((r) => setTimeout(r, 120));
@@ -97,16 +120,18 @@ const wait = () => new Promise((r) => setTimeout(r, 120));
 export async function typePalette() {
   const mine = ++pal.n;
   const q = $("#pal-q", sheet).value.trim();
-  const go = q.length > 1 || /[^\x00-\x7f]/.test(q);
+  const { files } = pal;
+  const go = !!files || q.length > 1 || /[^\x00-\x7f]/.test(q);
   Object.assign(pal, { at: 0, busy: go, ...(!go && { hits: [], more: false }) });
   drawPalette();
   if (!go) return;
   await wait();
   if (mine !== pal.n || !sheet.dataset.pal) return;
-  const got = await api("POST", "/api/search", { q }).catch(() => ({ hits: [] }));
+  const here = files || agentHere()?.id;
+  const [got, found] = await Promise.all([files ? { hits: [] } : api("POST", "/api/search", { q }).catch(() => ({ hits: [] })), here && (files || q.length > 2) ? findFiles(here, q) : []]);
   if (mine !== pal.n || !sheet.dataset.pal) return;
   const on = pal.at && palFound()[pal.at];
-  Object.assign(pal, { busy: false, more: got.more, hits: got.hits.map((hit) => ({ hit, run: () => openHit(hit) })) });
+  Object.assign(pal, { busy: false, more: got.more, hits: [...found.slice(0, files ? 50 : 5), ...got.hits.map((hit) => ({ hit, run: () => openHit(hit) }))] });
   if (on) pal.at = Math.max(0, palFound().indexOf(on));
   drawPalette();
 }
@@ -143,6 +168,11 @@ export function closePalette() {
 
 function palFound() {
   const q = ($("#pal-q", sheet)?.value || "").toLowerCase().trim();
+  if (pal.files) {
+    const mine = pal.items.filter((it) => it.label.toLowerCase().includes(q));
+    const has = new Set(mine.map((it) => it.file));
+    return [...mine, ...pal.hits.filter((it) => !has.has(it.file))];
+  }
   if (!q) return pal.items;
   const found = pal.items
     .map((it) => {
@@ -165,7 +195,7 @@ export function drawPalette() {
   const list = palFound();
   pal.at = Math.max(0, Math.min(pal.at, list.length - 1));
   $("#pal-list", sheet).innerHTML = list.length
-    ? list.map((it, i) => `<button class="pal-row ${it.hit ? "found" : ""} ${i === pal.at ? "on" : ""}" role="option" id="pal-${i}" aria-selected="${i === pal.at}" tabindex="-1" data-pal="${i}"${it.report ? " data-report" : ""}>${it.hit ? hitHtml(it.hit) : `<span>${esc(it.label)}</span><span class="muted">${esc(it.hint)}</span>`}</button>`).join("")
+    ? list.map((it, i) => `<button class="pal-row ${it.hit ? "found" : ""} ${i === pal.at ? "on" : ""}" role="option" id="pal-${i}" aria-selected="${i === pal.at}" tabindex="-1" data-pal="${i}"${it.report ? " data-report" : ""}>${it.hit ? hitHtml(it.hit) : `<span${it.file ? ` class="mono pal-file"` : ""}>${it.file ? odd(it.label) : esc(it.label)}</span><span class="muted">${esc(it.hint)}</span>`}</button>`).join("")
     : `<div class="pal-none muted">${pal.busy ? "Searching…" : "Nothing matches"}</div>`;
   const end = $("#pal-end", sheet);
   end.hidden = !pal.more;
