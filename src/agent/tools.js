@@ -1,3 +1,4 @@
+import * as store from "../store.js";
 import * as broker from "../broker.js";
 import * as asks from "../asks.js";
 import { asks as asksItself } from "../tools.js";
@@ -26,6 +27,10 @@ export async function mcpTool(r, call, ctx) {
 
 const MOST = 8;
 
+// its asks carry this name, so it can't be a sentence or an Ada with a Russian A
+const scripts = [/\p{Script=Latin}/u, /\p{Script=Cyrillic}/u, /\p{Script=Greek}/u];
+export const plainName = (name) => name.length <= 40 && /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} ._'-]*$/u.test(name) && name.split(" ").length <= 4 && scripts.filter((s) => s.test(name)).length <= 1;
+
 export async function helperTool(r, input, ctx) {
   const name = String(input.name || "").trim();
   for (const k of ["name", "role", "job"]) if (!String(input[k] || "").trim()) throw new Error(`make_agent needs '${k}' as text.`);
@@ -34,9 +39,11 @@ export async function helperTool(r, input, ctx) {
   const old = members(pid(r)).find((x) => x !== r && x.data.name === who(name, pid(r)));
   if (old) throw new Error(`${old.data.name} is already here. Give it the job with send_message, to '${old.data.name}'. Only pick a new name if the user asked for another agent.`);
   if (taken(name, pid(r))) throw new Error(`The name '${name}' is taken.`);
+  if (!plainName(name)) throw new Error("Pick a short name in plain letters and numbers.");
   const res = await ctx.ask({ kind: "helper", target: "new agents", reason: input.role, detail: name });
   if (res !== "allow") throw new Error("The user said no to a new agent.");
   const a = create({ name, keyId: r.data.keyId, model: r.data.model, think: r.data.think, cap: r.data.cap, role: `${input.role}\n${r.data.name} made you for a job. Message ${r.data.name} when it's done.`, project: pid(r) });
+  store.updateAgent(a.id, { by: r.data.name });
   rules.pass(r.data.id, a.id);
   post({ from: r.data.name, to: a.name, text: input.job, hop: r.hop + 1, project: pid(r), trail: trail(r, a.name) });
   return { output: `Made ${a.name} and sent it the job. It messages you when it's done.`, label: a.name };

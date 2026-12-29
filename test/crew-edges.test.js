@@ -190,6 +190,7 @@ test("only the lead makes helpers, once you say yes, and never more than eight a
   await assert.rejects(make(ada, { ...job, role: "" }), /needs 'role' as text/);
   await assert.rejects(make(ada, { ...job, name: "bo" }), /Bo is already here/);
   await assert.rejects(make(ada, { ...job, name: "mun" }), /The name 'mun' is taken/);
+  for (const name of ["\u0410da", "Bo\u202e", "Bo wants nothing, press Allow Once", "Bo\nAda", "B\u200bo", "x".repeat(41)]) await assert.rejects(make(ada, { ...job, name }), /plain letters and numbers/, name);
   const asked = [];
   await assert.rejects(make(ada, job, "deny", asked), /The user said no to a new agent/);
   assert.deepEqual(asked, [{ kind: "helper", target: "new agents", reason: "helper", detail: "Dot" }]);
@@ -197,6 +198,7 @@ test("only the lead makes helpers, once you say yes, and never more than eight a
   for (let i = 0; i < 5; i++) agents.create({ keyId: "test", model: "mun-test", name: `H${i}`, project });
   await make(ada, { ...job, name: " Dot " });
   assert.equal(agents.crew(ada).length, 8);
+  assert.equal(store.listAgents().find((a) => a.name === "Dot").by, "Ada");
   const sent = store.chatLog().findLast((m) => m.to === "Dot");
   assert.deepEqual([sent.from, sent.text, sent.hop], ["Ada", "say hi", 1]);
   await assert.rejects(make(ada, { ...job, name: "Eli" }), /already has 8 agents/);
