@@ -10,6 +10,7 @@ import { scan, compare, comparePacks, pack } from "./checks.js";
 import { gist, alike } from "./output.js";
 import { pointed } from "./frames.js";
 import { likely } from "./likely.js";
+import { copied } from "./copied.js";
 import * as rules from "./rules.js";
 import { trial } from "./trial.js";
 import { clear } from "./copies.js";
@@ -55,7 +56,7 @@ const testOf = (g) => (g.repo ? `${g.command} in ${g.repo}` : g.command);
 const isOn = (g) => !!g && open.includes(g.state);
 
 function view(g) {
-  const { base, deps, mark, last, seen, first, took, mid, had, start, looked, ...rest } = g;
+  const { base, deps, mark, last, seen, first, took, mid, had, copied: told, start, looked, ...rest } = g;
   return rest;
 }
 
@@ -240,7 +241,7 @@ async function peek(g) {
 }
 
 // an agent had the right fix, doubted it, and took it back before anything told it so
-agents.onChanged(async (r, signal) => {
+agents.onChanged(async (r, signal, edits) => {
   const g = goals[r.data.id];
   if (g?.state !== "work" || !(g.took < FAST)) return "";
   const at = placeOf(g);
@@ -253,7 +254,11 @@ agents.onChanged(async (r, signal) => {
   const passed = got.state === "pass";
   agents.addEvent(r, { type: "tool", name: "test", label: g.repo ? `${g.repo}: ${g.command}` : g.command, status: passed ? "done" : "failed", note: passed ? "passed" : "failed", early: true, mid: true, output: text.trim() || "It printed nothing.", end: Date.now() });
   if (passed && !g.first) return "";
-  if (passed) return `[test] mun ran \`${g.command}\` with this change and it passes. If nothing else is left to do, end your turn now with your answer.`;
+  if (passed) {
+    const same = !g.copied && copied(at.folder, edits, (g.had || []).map((x) => x.split(":")[0]));
+    if (same) g.copied = true;
+    return `[test] mun ran \`${g.command}\` with this change and it passes. ${same ? `But your change has "${same}" written into it, and that's a value from the test. The code should work it out, so it's right for other values too. Fix that, or if it really is the same every time, end your turn with your answer.` : "If nothing else is left to do, end your turn now with your answer."}`;
+  }
   const print = same(got.how, text);
   const again = print === (g.mid ?? g.last ?? g.first);
   g.mid = print;

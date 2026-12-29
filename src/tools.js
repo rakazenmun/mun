@@ -662,7 +662,7 @@ const LITTLE = 12000;
 
 export function part(text, from, to, cap = LIMIT) {
   const asked = from > 0 || to > 0;
-  if (!asked && text.length <= WHOLE) return text;
+  if (!asked && text.length <= Math.min(WHOLE, cap)) return text;
   const lines = text.split("\n");
   const parts = asked ? "" : outline(lines, cap === LITTLE ? 60 : 120);
   if (parts) return `[${lines.length} lines, too long to show whole. This is where its parts start, so read the lines you need with from and to.]\n${parts}`;

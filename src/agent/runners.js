@@ -137,4 +137,4 @@ export const onWake = (fn) => (start = fn);
 export const wake = (r) => start(r);
 let changed = async () => "";
 export const onChanged = (fn) => (changed = fn);
-export const afterChange = (r, signal) => changed(r, signal);
+export const afterChange = (r, signal, edits) => changed(r, signal, edits);

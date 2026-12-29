@@ -659,7 +659,7 @@ async function wake(r) {
           r.last = `${call.name.replace("_", " ")} ${tool.label}`.trim();
         }
         for (const tool of await slips.tell(r.data, edits, results, ctx.shut)) updateEvent(r, tool);
-        const now = r.tested && edits.length && !signal.aborted && (await afterChange(r, signal));
+        const now = r.tested && edits.length && !signal.aborted && (await afterChange(r, signal, edits));
         if (now) results.findLast((x) => x.id === edits.at(-1).id).output += `\n\n${now}`;
         if (now && help) aid.tested(help, now.includes("and it passes"));
         hush();
