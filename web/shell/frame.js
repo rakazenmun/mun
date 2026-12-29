@@ -46,7 +46,7 @@ for (const final of "@ABCDEFGILMPSTXZ`abde") term.parser.registerCsiHandler({ fi
 // server
 async function call(method, url, data) {
   const res = await fetch(`/shell/run/${agent}${url}`, { method, headers: { "x-mun-shell": key, "content-type": "application/json" }, body: data && JSON.stringify(data) }).catch(() => {
-    throw new Error("Couldn't reach mun. Try again when it's connected.");
+    throw Object.assign(new Error("Couldn't reach mun. Try again when it's connected."), { retry: true });
   });
   const out = await res.json().catch(() => ({}));
   if (res.status === 401 && !own) {
@@ -70,10 +70,17 @@ async function send() {
   while (queue && now?.id === id) {
     const text = queue.slice(0, 200000);
     queue = queue.slice(text.length);
-    await call("POST", `/${id}/type`, { text }).catch((err) => err.gone || ended(err.message));
+    await call("POST", `/${id}/type`, { text }).catch((err) => err.gone || (err.retry ? cut() : ended(err.message)));
   }
   sending = false;
   if (queue) send();
+}
+
+// one lost key press ended the terminal, and its only button closed what ran in it
+function cut() {
+  queue = "";
+  empty("Not connected. Trying again.");
+  follow();
 }
 
 function type(text) {
@@ -96,6 +103,7 @@ const write = (text) => new Promise((done) => term.write(text, done));
 async function heard(x) {
   if (x.past !== undefined) {
     seen = { view: x.view, n: 0, told: 0 };
+    empty();
     term.reset();
     if (!x.fresh) term.resize(x.cols, x.rows);
     quiet = !x.fresh;

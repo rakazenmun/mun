@@ -86,6 +86,23 @@ test("the browser version on this computer does too, and sees the same one", asy
   await until(async () => /frombrowser/.test(await screen(page)), "The same text in the app");
 });
 
+test("losing the connection for a moment doesn't end what runs in it", async () => {
+  await browser.keyboard.type("KEPT=stillhere");
+  await browser.keyboard.press("Enter");
+  await until(async () => /KEPT=stillhere/.test(await screen(browser)), "What was typed");
+  const off = "**/shell/run/**";
+  const box = browser.locator("mun-term iframe").contentFrame().locator("#empty");
+  await browser.route(off, (r) => r.abort());
+  await browser.keyboard.type("x");
+  await box.getByText("Not connected. Trying again.").waitFor();
+  assert.equal(await box.getByRole("button").count(), 0);
+  await browser.unroute(off);
+  await box.waitFor({ state: "hidden" });
+  await browser.keyboard.type("echo $KEPT''now");
+  await browser.keyboard.press("Enter");
+  await until(async () => /stillherenow/.test(await screen(browser)), "The same shell");
+});
+
 test("a browser that signed in with a link has none until you turn it on", async () => {
   const code = async () => `${link.origin}/#in=${(await call("POST", "/api/devices/code", {})).code}`;
   const phone = await newWindow(await code());
