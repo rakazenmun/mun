@@ -227,6 +227,7 @@ test("schedules, triggers and notes save from their forms, and Remove takes them
     assert.equal(await page.isVisible('#sheet [name="time"]'), false);
     await page.fill('#sheet [name="at"]', "2031-05-06T07:08");
   });
+  await page.locator("#schedules .rule").nth(4).waitFor();
   const list = async (id) => (await page.$$eval(`${id} .rule`, (all) => all.map((r) => [...r.querySelectorAll(".kind, .what")].map((x) => x.textContent.trim()).slice(0, 2).join(" | ")))).map((x) => x.replace(/\u202f/g, " "));
   const all = await list("#schedules");
   const pm = /(2:05 PM|14:05)/;
