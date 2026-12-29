@@ -118,7 +118,10 @@ async function settle(id) {
 }
 
 const from = Number(args.first) || 1;
+const file = path.join(out, "results.jsonl");
+const had = fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
 for (let n = from; n < from + (Number(args.runs) || 1); n++) for (const bug of bugs.filter((b) => !only || only.has(b.id))) {
+  if (had.some((r) => r.bug === bug.id && r.model === args.model && r.run === n)) continue;
   const folder = path.join(home, "work", bug.id);
   bug.setup(folder);
   sent = [];
@@ -139,7 +142,7 @@ for (let n = from; n < from + (Number(args.runs) || 1); n++) for (const bug of b
   await api("DELETE", `/api/agents/${agent.id}`);
   const calls = sent.filter((c) => c.input);
   const row = { bug: bug.id, model: args.model, run: n, fixed, status, asks, secs: Math.round((Date.now() - at) / 1000), steps: calls.length, ...bill(calls), said, ...(goal && { goal: { state: goal.state, why: goal.why, tries: goal.try, files: goal.files } }) };
-  fs.appendFileSync(path.join(out, "results.jsonl"), JSON.stringify(row) + "\n");
+  fs.appendFileSync(file, JSON.stringify(row) + "\n");
   fs.writeFileSync(path.join(out, `${bug.id}-${args.model.replace(/\W/g, "_")}-${n}.json`), JSON.stringify({ row, events, change, sent }));
   console.log(`${bug.id} ${fixed ? "fixed" : "NOT FIXED"} ${status} ${row.secs}s steps ${row.steps} in ${row.input} out ${row.output} $${row.cost.toFixed(4)} ${JSON.stringify(row.parts)}${goal ? ` ${goal.state} after ${goal.try} ${goal.why}` : ""}`);
 }

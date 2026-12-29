@@ -242,7 +242,7 @@ const BRIEF = 1500;
 const COOL = 0.2;
 const PUSHED = 4000;
 // broken calls from ministral come back as a bare json error, and from lfm as an xml one
-const garbled = /error parsing tool call|invalid character .+ (?:after|looking for|in) |unexpected end of JSON|XML syntax error/i;
+const garbled = /error parsing tool call|invalid character .+ (?:after|looking for|in) |unexpected end of JSON|XML syntax error|expected element type|failed to parse/i;
 // granite 4.2 takes tools or a fixed shape and never both
 const fixed = /response_format|json_schema/i;
 const chats = new Set(["send_message", "remember", "forget", "offer_rule", "make_agent", "add_task", "update_task", "list_tasks"]);
@@ -437,7 +437,7 @@ export function ollama(secret, baseURL) {
         can.loose = true;
         return run(args);
       }
-      if (garbled.test(err.message)) return { calls: [], stop: "end_turn", reply: "", notools: false, lost: true, full: false, usage: { input: 0, output: 0 } };
+      if (garbled.test(err.message)) return { calls: [], stop: "end_turn", reply: "", notools: false, lost: /xml|element/i.test(err.message) ? "tags" : true, full: false, usage: { input: 0, output: 0 } };
       if (err.status !== 400 || !miss) throw err;
       can.delete(miss[1].toLowerCase());
       return run(args);
@@ -475,7 +475,7 @@ export function ollama(secret, baseURL) {
         can.loose = true;
         return run(args);
       }
-      if (d.error && garbled.test(d.error)) {
+      if (d.error && (garbled.test(d.error) || (using && /<tool_call>|<function=/.test(Buffer.concat(raw).toString("latin1"))))) {
         broke = d.error;
         break;
       }
@@ -524,9 +524,10 @@ export function ollama(secret, baseURL) {
     const tags = new Set(tools.map((t) => t.name));
     // ollama drops a tool call whose json is broken without a word, and the file in it was often right
     const all = Buffer.concat(raw).toString("utf8");
-    const lost = body.tools && !calls.length && (!!broke || (all.includes("<tool_call>") && !msg.content.includes("<tool_call>")));
+    const from = all.search(/<tool_call>|<function=/);
+    const lost = body.tools && !calls.length && (!!broke || (from >= 0 && !/<tool_call>|<function=/.test(msg.content)));
     if (lost && broke !== "stuck") {
-      calls.push(...mend(all.slice(all.indexOf("<tool_call>")), tools).map((c) => ({ ...c, text: true })));
+      calls.push(...mend(all.slice(from), tools).map((c) => ({ ...c, text: true })));
       if (calls.length) on("break");
     }
     if (using && !calls.length) {
@@ -552,7 +553,7 @@ export function ollama(secret, baseURL) {
       reply: using ? "" : msg.content.trim(),
       notools: !using,
       loop: !!told.loop,
-      lost: lost && !calls.length,
+      lost: lost && !calls.length && (all.includes("<function=") ? "tags" : true),
       stuck: broke === "stuck",
       full: usage.done_reason === "length" && !calls.length && !msg.content.trim(),
       usage: { input: usage.prompt_eval_count || 0, output: usage.eval_count || 0 },

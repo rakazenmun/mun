@@ -170,6 +170,29 @@ test("a picture written as text is turned down", async () => {
   assert.match(JSON.stringify(sent[2].messages.at(-1)), /only the words ideas\.txt/);
 });
 
+test("a call qwen writes in tags still runs when a tag closes wrong", async () => {
+  const code = 'if (a < b) {\n  html = "<b>x</b>";\n}\n';
+  const tag = (k, v) => `<parameter=${k}>\n${v}\n</parameter>\n`;
+  const raw = `<tool_call>\n<function=write_file>\n${tag("path", "a.js")}${tag("content", code)}</parameter>\n</function>\n</tool_call>`;
+  const read = (text) => mend(text, tools).map((c) => [c.name, c.input]);
+  assert.deepEqual(read(raw), [["write_file", { path: "a.js", content: code }]]);
+  assert.deepEqual(read(`<function=edit_file>\n${tag("path", "a.js")}<parameter=old>\n  one\n<parameter=new>\n  two\n</parameter>\n${tag("all", "True")}`), [["edit_file", { path: "a.js", old: "  one\n", new: "  two", all: true }]]);
+  assert.deepEqual(read(`<function=no_such>\n${tag("path", "a")}</function>`), []);
+  assert.deepEqual(read(`<function=write_file>\n${tag("path", "a")}</function>`), []);
+  const half = "<tool_call>\n<function=write_file>\n<parameter=path>\na.js\n</parameter>\n</parameter>";
+  const { file, said, sent } = await job("Write a.js", {}, [[{ text: "Now I write it." }, { raw: half }], [{ raw: half }], [{ raw }], use("run_command", { command: "node --check a.js", reason: "try" }), say("Done.")]);
+  assert.equal(file("a.js"), code);
+  assert.match(JSON.stringify(sent[1].messages.at(-1)), /tool call was broken.*close each tag/);
+  assert.deepEqual(said, ["Done."]);
+});
+
+test("a slash means the agent's own folder when nothing else is there", async () => {
+  const { sent } = await job("Look in notes", { "a.txt": "hi\n" }, [use("list_files", { path: "/" }), use("read_file", { path: "/a.txt" }), use("list_files", { path: os.homedir() }), say("Can't I?")], { choice: "deny" });
+  const got = sent.at(-1).messages.filter((m) => m.role === "tool").map((m) => m.content);
+  assert.deepEqual(got.slice(0, 2), ["a.txt", "hi\n"]);
+  assert.match(got[2], /denied/);
+});
+
 test("a tool call ollama dropped for its broken json still runs", async () => {
   const text = '# Backup\n\nIt keeps "five" copies.\n```sh\nbackup {"zip": true}\n```\n';
   const raw = `<tool_call>\n{"name": "write_file", "arguments": {"path": "README.md", "content": "${text}", "reason": "flags"}}\n</tool_call>`;

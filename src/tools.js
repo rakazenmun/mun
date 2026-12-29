@@ -707,6 +707,20 @@ function finder(query) {
   return [(line) => line.indexOf(low), loose];
 }
 
+// an agent looked for two words that never share a line and learned nothing from it
+const pieces = (query) => {
+  const all = [...new Set(query.toLowerCase().split(/[^\w$-]+/).filter((w) => w.length > 2))];
+  return all.length > 1 ? all.slice(0, 8) : [];
+};
+
+function apart(query, words) {
+  const some = [...words].filter(([, at]) => at.length);
+  if (!some.length) return "This looks for plain text, so try a shorter piece of it.";
+  const all = some.map(([, at]) => at).reduce((a, b) => a.filter((f) => b.includes(f)));
+  const both = some.length > 1 && all.length ? ` ${some.length === words.size ? "All of them are" : `${some.map(([w]) => w).join(" and ")} are both`} in ${all.slice(0, 8).join(", ")}${all.length > 8 ? ` and ${all.length - 8} more` : ""}.` : "";
+  return `On their own: ${[...words].map(([w, at]) => `${w} is in ${at.length || "no"} file${at.length === 1 ? "" : "s"}${at.length && at.length < 6 && !both ? ` (${at.join(", ")})` : ""}`).join(", ")}.${both}`;
+}
+
 async function search(spots, query, { signal, shut }) {
   const mine = real(home);
   let inner;
@@ -739,6 +753,7 @@ async function search(spots, query, { signal, shut }) {
   }
   const tests = finder(query);
   const hits = tests.map(() => []);
+  const words = new Map(pieces(query).map((w) => [w, []]));
   const end = Date.now() + 20000;
   let early = false;
   const wide = [];
@@ -761,6 +776,10 @@ async function search(spots, query, { signal, shut }) {
     }
     if (!utf16 && data.subarray(0, 8000).includes(0)) continue;
     const lines = textOf(f, data).split("\n");
+    if (words.size && !hits.some((h) => h.length)) {
+      const low = lines.join("\n").toLowerCase();
+      for (const [w, at] of words) if (low.includes(w)) at.push(f.show);
+    }
     tests.forEach((fits, k) => {
       if (k && hits[0].length) return;
       const got = [];
@@ -788,7 +807,7 @@ async function search(spots, query, { signal, shut }) {
   }
   const shown = FOUND - left;
   const head = [wide.length && `[Files over 2 MB aren't searched: ${wide.slice(0, 5).join(", ")}${wide.length > 5 ? ` and ${wide.length - 5} more` : ""}.]`, kept && "[The user's rules keep you out of some files, so this left them out.]", shown < all && `[${all} lines match and this shows ${shown}${alone ? ", where it stands on its own" : ""}. Search for something longer${one ? "" : " or give a path"}.]`, early && "[The search stopped early because it took too long. Give a path.]"].filter(Boolean);
-  if (!out.length) out.push("No line has that. This looks for plain text, so try a shorter piece of it.");
+  if (!out.length) out.push(`No line has that. ${apart(query, words)}`);
   return { all, text: [...head, ...out].join("\n") };
 }
 

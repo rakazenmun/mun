@@ -43,6 +43,15 @@ export function unfold(text, file = "") {
   return text.replace(strings, "").includes("\\n") ? open(text) : text;
 }
 
+// qwen small means its own folder with / and its own src with /src
+export function rooted(call, real, mine) {
+  const p = call.input?.path;
+  if (typeof p !== "string" || !/^[\\/](?![\\/])/.test(p.trim())) return;
+  const bare = p.trim().replace(/^[\\/]+/, "");
+  const [top] = bare.split(/[\\/]/);
+  if (top && !real(`/${top}`) && mine(top)) call.input.path = bare;
+}
+
 const worn = (l) => l.replace(/\\(?=["'`])/g, "").replace(/["'`]/g, '"').replace(/[\s;]+/g, "");
 const deep = (l) => /^[ \t]*/.exec(l)[0];
 

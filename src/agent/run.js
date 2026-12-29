@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import * as store from "../store.js";
 import * as broker from "../broker.js";
@@ -311,6 +312,8 @@ async function wake(r) {
     }
     const news = setup.news(r);
     if (news) api.addUser(r.history, news);
+    if (r.first) await Promise.race([r.first, new Promise((go) => signal.addEventListener("abort", go, { once: true }))]);
+    r.first = null;
     run: while ((r.again || due(r)) && !signal.aborted) {
       if (due(r)) {
         boss.forget(r);
@@ -338,6 +341,7 @@ async function wake(r) {
       let failed = false;
       let nudged = false;
       let blank = false;
+      let broken = 0;
       let longer = 0;
       let start = "";
       let misses = 0;
@@ -474,6 +478,12 @@ async function wake(r) {
           api.addUser(r.history, "[mun] Your reply hit the length limit and was cut off. Go on from where it stopped. If the job isn't done, make the next tool call now and keep the words short.");
           continue;
         }
+        // its words before a broken call went out as the answer, and a second broken one ended the job
+        if (res.lost && !res.stuck && !res.calls.length && !told && broken < 3) {
+          broken++;
+          api.addUser(r.history, res.lost === "tags" ? "[mun] Your tool call was broken, so nothing happened. Send it again and close each tag in the order you opened them." : "[mun] Your tool call was broken, so nothing happened. Send it again as valid JSON, with line breaks written as \\n and quotes as \\\".");
+          continue;
+        }
         if (!res.calls.length) {
           const todo = said?.text.trim() && !told && !res.reply && !last && lacks(start + said.text);
           if (todo) {
@@ -498,7 +508,7 @@ async function wake(r) {
           } else if (!said?.text.trim() && !told && !res.reply && !r.debating) {
             if (!blank && !nudged) {
               blank = true;
-              api.addUser(r.history, res.stuck ? "[mun] Your last turn repeated itself without an end, so mun stopped it and nothing happened. Make one short tool call, or answer in a few lines." : res.lost ? "[mun] Your tool call was broken, so nothing happened. Send it again as valid JSON, with line breaks written as \\n and quotes as \\\"." : "[mun] You ended your turn with no reply and no tool call. Answer now with send_message, or use a tool.");
+              api.addUser(r.history, res.stuck ? "[mun] Your last turn repeated itself without an end, so mun stopped it and nothing happened. Make one short tool call, or answer in a few lines." : "[mun] You ended your turn with no reply and no tool call. Answer now with send_message, or use a tool.");
               continue;
             }
             const why = res.full ? " Its thinking filled the whole context window." : "";
@@ -509,6 +519,8 @@ async function wake(r) {
         }
         start = "";
         force = false;
+        blank = false;
+        broken = 0;
         waiting = res.calls;
         results = [];
         const shots = [];
@@ -522,6 +534,11 @@ async function wake(r) {
             addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || "", status: "failed", output: text });
             results.push({ id: call.id, name: call.name, output: text, isError: true });
             continue;
+          }
+          // before the rules look at it, so a file they shut stays shut
+          if (help) {
+            aid.home(help, call);
+            aid.rooted(call, (p) => fs.existsSync(p) || roots(r.data).length > 1, (p) => fs.existsSync(path.join(r.data.folder, p)));
           }
           const rule = rules.hit(r.data, call);
           if (rule?.how === "never") {
@@ -588,7 +605,6 @@ async function wake(r) {
             results.push({ id: call.id, name: call.name, output: "The user only said hello or thanks, so there is nothing to do. Answer with one short line and no tool." });
             continue;
           }
-          if (help) aid.home(help, call);
           const blocked = await plugins.check(r.data, call);
           if (blocked) {
             addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || "", status: "denied", output: blocked });

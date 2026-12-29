@@ -169,3 +169,12 @@ test("an edit that misses in a huge file answers quickly", async () => {
   await assert.rejects(run("edit_file", { path: "huge.txt", old: `ab\ncd${"\nzz".repeat(3000)}`, new: "x" }), /Read those lines again/);
   assert.ok(Date.now() - at < 5000, `${Date.now() - at} ms`);
 });
+
+test("a search that finds nothing says where its words are", async () => {
+  fs.mkdirSync(path.join(folder, "apart"), { recursive: true });
+  put("apart/a.js", "const zebra = 1;\n\nzulu();\n");
+  put("apart/b.js", "zebra();\n");
+  assert.equal(await run("search_files", { query: "zebra zulu", path: "apart" }), "No line has that. On their own: zebra is in 2 files, zulu is in 1 file. All of them are in apart/a.js.");
+  assert.equal(await run("search_files", { query: "zebra.*zoo", path: "apart" }), "No line has that. On their own: zebra is in 2 files (apart/a.js, apart/b.js), zoo is in no files.");
+  assert.match(await run("search_files", { query: "zoo zap", path: "apart" }), /try a shorter piece/);
+});

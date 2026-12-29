@@ -36,13 +36,24 @@ function tests(b, folder) {
   unpack(b.fix, folder, git(["show", "--name-only", "--format=", b.fix, "--", "test"]).toString().trim().split("\n"));
 }
 
+// a link to them would point out of the folder, and mun's walls close that
+function modules(from, to) {
+  fs.mkdirSync(to);
+  for (const it of fs.readdirSync(from, { withFileTypes: true })) {
+    const [a, b] = [path.join(from, it.name), path.join(to, it.name)];
+    if (it.isDirectory()) modules(a, b);
+    else if (it.isSymbolicLink()) fs.symlinkSync(fs.readlinkSync(a), b);
+    else fs.linkSync(a, b);
+  }
+}
+
 // the fix can't be in reach, so the folder gets a new git history with one commit
 function setup(b, folder) {
   fs.rmSync(folder, { recursive: true, force: true });
   fs.mkdirSync(folder, { recursive: true });
   unpack(`${b.fix}^`, folder);
   tests(b, folder);
-  fs.symlinkSync(process.env.BENCH_MODULES || path.join(repo, "node_modules"), path.join(folder, "node_modules"), "junction");
+  modules(process.env.BENCH_MODULES || path.join(repo, "node_modules"), path.join(folder, "node_modules"));
   const own = { cwd: folder, stdio: "ignore" };
   execFileSync("git", ["init", "-q"], own);
   execFileSync("git", ["add", "-A"], own);

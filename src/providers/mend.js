@@ -47,7 +47,35 @@ export function fields(text, keys) {
   return Object.keys(out).length ? out : null;
 }
 
+const typed = (v, p) => {
+  if (!p || p.type === "string") return v;
+  try {
+    return JSON.parse(v.trim());
+  } catch {
+    return p.type === "boolean" ? v.trim().toLowerCase() === "true" : v;
+  }
+};
+
+// qwen writes calls as tags, and ollama throws the whole answer out when one closes in the wrong order
+function tags(text, tools) {
+  const out = [];
+  for (const [, name, body] of text.matchAll(/<function=["']?([\w-]+)["']?\s*>([\s\S]*?)(?=<function=|<\/tool_call>|$)/g)) {
+    const tool = tools.find((t) => t.name === name);
+    if (!tool) continue;
+    const props = tool.params?.properties || {};
+    const spots = [...body.matchAll(/<parameter=["']?([\w-]+)["']?\s*>/g)].filter((m) => m[1] in props);
+    const input = {};
+    spots.forEach((m, i) => {
+      const part = body.slice(m.index + m[0].length, spots[i + 1]?.index).replace(/\r?\n?(?:<\/(?:parameter|function)>\s*)+$/, "");
+      input[m[1]] = typed(part.replace(/^\r?\n/, ""), props[m[1]]);
+    });
+    if ((tool.params?.required || []).every((k) => k === "reason" || input[k] !== undefined)) out.push({ id: "call_" + crypto.randomBytes(4).toString("hex"), name, input });
+  }
+  return out;
+}
+
 export function mend(text, tools) {
+  if (/<function=/.test(text)) return tags(String(text), tools);
   const out = [];
   const parts = String(text).split(/<\/?tool_call>/).filter((p) => p.includes("{"));
   for (const p of parts) {

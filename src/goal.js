@@ -29,6 +29,8 @@ const TRIES = 5;
 const MOST = 30;
 const SAME = 3;
 const EARLY = Number(process.env.MUN_TEST_EARLY ?? 60000);
+// a quick test is over before a model gets through its first step, so that step can start from how it fails
+const HOLD = Number(process.env.MUN_TEST_HOLD ?? 15000);
 const MINE = "You stopped it.";
 const root = path.join(fs.realpathSync(store.home), "tests");
 const goals = store.load("goals.json", {});
@@ -95,10 +97,14 @@ export async function start(id, { text, files = [], command, tries, typed, spot,
   let found = await scan(at.folder, set.command);
   if (early && !agents.settingUp(id)) found = await scan(at.folder, set.command);
   const g = begin(r, { ...set, repo: at.spot }, found.checks, found.packs, found.mark);
+  const quick = EARLY && !agents.settingUp(id) && !r.running && free(r, g);
+  let seen = () => {};
+  if (quick) r.first = Promise.race([new Promise((go) => (seen = go)), new Promise((go) => setTimeout(go, HOLD).unref())]);
   g.msg = agents.post({ from: "user", to: r.data.name, text: job, files, typed, once, project: r.data.project || "main", test: { command: g.command, note: `${intro(g)}${free(r, g) ? "" : " Run it yourself first to see how it fails."}` } }).id;
   g.from = r.seq;
   save(g);
-  if (!agents.settingUp(id)) peek(g);
+  if (!agents.settingUp(id)) peek(g).finally(seen);
+  else seen();
   return view(g);
 }
 

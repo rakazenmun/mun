@@ -8,7 +8,7 @@ import { mockServer } from "./mock.js";
 const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-early-")));
 const home = path.join(top, ".mun");
 const mock = await mockServer();
-Object.assign(process.env, { MUN_HOME: home, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_ANTHROPIC_URL: mock.url, MUN_TEST_EARLY: "4000" });
+Object.assign(process.env, { MUN_HOME: home, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_ANTHROPIC_URL: mock.url, MUN_TEST_EARLY: "4000", MUN_TEST_HOLD: "1000" });
 const { start } = await import("../src/server.js");
 const server = await start({ port: 0 });
 
@@ -58,13 +58,21 @@ test("the agent sees how the test fails while it starts", async () => {
   await go(a);
   assert.equal((await over(a.id)).try, 2);
   const calls = sent("Ada");
-  assert.doesNotMatch(calls[0], /failed with/);
-  assert.match(calls[1], /`node check\.js` failed with exit code 1 on the folder as it was before you started\. [\s\S]*> Error: wanted 42/);
-  assert.match(calls[1], /The lines it points at:[^>]*> check\.js[^>]*> 1: const got/);
+  assert.match(calls[0], /`node check\.js` failed with exit code 1 on the folder as it was before you started\. [\s\S]*> Error: wanted 42/);
+  assert.match(calls[0], /The lines it points at:[^>]*> check\.js[^>]*> 1: const got/);
   assert.match(calls[3], /That was try 1 of 5\. It's the same failure as before/);
   assert.deepEqual((await events(a.id)).filter((e) => e.name === "test").map((e) => [e.early, e.try, e.status]), [[true, undefined, "failed"], [undefined, 1, "failed"], [undefined, 2, "done"]]);
   assert.ok(!("first" in (await over(a.id))));
   assert.deepEqual(fs.readdirSync(path.join(home, "tests")), []);
+});
+
+test("a slow test doesn't hold the agent up", async () => {
+  const a = await agent("Sol", { "check.js": `setTimeout(() => process.exit(1), 1500);` });
+  mock.queue.by.Sol = [look, say("ok"), say("ok"), say("ok")];
+  await go(a);
+  await over(a.id);
+  assert.doesNotMatch(sent("Sol")[0], /failed with/);
+  assert.match(sent("Sol")[1], /failed with exit code 1 on the folder/);
 });
 
 test("a test that already passes says so", async () => {
@@ -72,7 +80,7 @@ test("a test that already passes says so", async () => {
   mock.queue.by.Bo = [look, say("ok")];
   await go(a);
   await over(a.id);
-  assert.match(sent("Bo")[1], /`node check\.js` passes on the folder as it was before you started/);
+  assert.match(sent("Bo")[0], /`node check\.js` passes on the folder as it was before you started/);
 });
 
 test("the lines it points at never show a key you saved in mun", async () => {
