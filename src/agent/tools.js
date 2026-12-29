@@ -12,7 +12,7 @@ import { create } from "./edit.js";
 import { watch } from "../undo.js";
 
 export async function mcpTool(r, call, ctx) {
-  const t = mcp.toolsFor(r.data.mcp).find((t) => t.name === call.name);
+  const t = mcp.toolsFor(r.data).find((t) => t.name === call.name);
   if (!t) throw new Error(`${call.name} isn't available. Its MCP server may be off.`);
   const res = await ctx.ask({ kind: "mcp", target: `${t.mcp.server} · ${t.mcp.tool}`, reason: "", detail: JSON.stringify(call.input) });
   if (res !== "allow") throw new Error(`The user denied ${t.mcp.tool}.`);

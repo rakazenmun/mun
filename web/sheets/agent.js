@@ -9,6 +9,12 @@ import { small } from "../demo.js";
 import { called, has, weighs } from "../free.js";
 
 const starters = { anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], openai: [], gemini: [], ollama: [], chatgpt: [], openrouter: [], lmstudio: [], custom: [] };
+export function serversOf(form) {
+  const all = [...form.querySelectorAll('input[name="mcp"]')];
+  const ids = (fits) => all.filter(fits).map((i) => i.value);
+  return { mcp: ids((i) => i.checked && (!("all" in i.dataset) || "own" in i.dataset)), mcpOff: ids((i) => "all" in i.dataset && !i.checked) };
+}
+
 export const first = (key) => (key.app ? ["default"] : starters[key.provider] || []);
 
 let lost = null;
@@ -60,7 +66,7 @@ export function agentSheet(keyId, edit, tpl) {
     <div class="hint">The router sends the lead messages to everyone only when it's unclear whose part they are, so the lead doesn't spend tokens on every message.</div>
     <label class="check"><input type="checkbox" name="screen" ${from?.screen ? "checked" : ""}>Screen</label>
     <div class="hint">Gives it a Linux desktop in its box that you can watch and take over. ${app.settings.boxes ? "" : "Turn on boxes in Settings first. "}It works best with a model that reads images, like Claude, GPT or Gemini. Other models only get the window names and the terminal's text. Each screenshot it reads costs about 900 tokens, so screen work costs more than files and commands. With Full access on, its commands run on this computer, but its screen still stays in its box.</div>
-    ${app.mcp.length ? `<label>MCP servers</label><div class="checks">${app.mcp.map((s) => `<label class="check"><input type="checkbox" name="mcp" value="${s.id}" ${from?.mcp?.includes(s.id) ? "checked" : ""}>${esc(s.name)}</label>`).join("")}</div>` : ""}
+    ${app.mcp.length ? `<label>MCP servers</label><div class="checks">${app.mcp.map((s) => `<label class="check"><input type="checkbox" name="mcp" value="${s.id}" ${s.all ? "data-all" : ""} ${from?.mcp?.includes(s.id) ? "data-own" : ""} ${from?.mcp?.includes(s.id) || (s.all && !from?.mcpOff?.includes(s.id)) ? "checked" : ""}>${esc(s.name)}</label>`).join("")}</div>${app.mcp.some((s) => s.all) ? `<div class="hint">Ones you turned on for every agent are ticked. Untick one to leave it out here.</div>` : ""}` : ""}
     <label class="check"><input type="checkbox" name="plan" ${from?.plan ? "checked" : ""}>Plan first</label>
     <div class="hint">Before it changes anything, it shows you its plan and waits for your OK.</div>
     <label>Checked by</label><div class="check-by"><select name="checkKey" aria-label="Key for the check"><option value="">Nobody</option>${app.keys.map((k) => `<option value="${k.id}" ${k.id === check?.keyId ? "selected" : ""}>${keyName(k)}</option>`).join("")}</select><input name="checkModel" list="check-models" aria-label="Model for the check" autocomplete="off" value="${esc(check?.model || "")}" placeholder="Pick or type a model"><datalist id="check-models"></datalist><span>Up to<input name="checkRounds" type="number" aria-label="Rounds" min="1" max="5" value="${esc(check?.rounds || 2)}">rounds</span></div>
@@ -105,7 +111,7 @@ export function paintExtra() {
   on.push(...readyWords(form));
   if (f.lead.checked !== f.lead.defaultChecked) on.push(f.lead.checked ? "Lead" : "Not the lead");
   if (f.screen.checked) on.push("Screen");
-  if ($('input[name="mcp"]:checked', sheet)) on.push("MCP servers");
+  if ([...sheet.querySelectorAll('input[name="mcp"]')].some((i) => i.checked !== ("all" in i.dataset))) on.push("MCP servers");
   if (f.plan.checked) on.push("Plan first");
   if (f.checkKey.value) on.push("Checked");
   box.innerHTML = [...on.map(esc), ...(f.full.checked ? [`<b class="red">Full access</b>`] : [])].join(", ");

@@ -9,6 +9,7 @@ import { sure } from "../pages/rules.js";
 import { mergeNow } from "../sheets/merge.js";
 import { fixRead } from "../sheets/pr.js";
 import { untilRow } from "../pages/agent.js";
+import { serversOf } from "../sheets/agent.js";
 import { issueLook } from "../sheets/issue.js";
 import { teamNeeds } from "../sheets/team.js";
 import { plugReviewSheet } from "../pages/plugins.js";
@@ -43,7 +44,7 @@ document.addEventListener("submit", async (ev) => {
   if (form.elements.full) data.full = form.elements.full.checked;
   if (form.elements.screen) data.screen = form.elements.screen.checked;
   if (form.elements.plan) data.plan = form.elements.plan.checked;
-  if (form.dataset.form === "agent" || form.dataset.form === "edit") data.mcp = [...form.querySelectorAll('input[name="mcp"]:checked')].map((i) => i.value);
+  if (form.dataset.form === "agent" || form.dataset.form === "edit") Object.assign(data, serversOf(form));
   if (form.elements.lead) data.lead = form.elements.lead.checked;
   if (form.elements.checkKey) data.check = data.checkKey ? { keyId: data.checkKey, model: data.checkModel, rounds: data.checkRounds } : null;
   // a slow save closed whatever the user had opened since

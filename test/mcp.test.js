@@ -251,7 +251,7 @@ test("a list of tools that never ends still connects", async () => {
 
 test("tools whose names get cut or cleaned to the same thing stay apart", async () => {
   const { id } = mcp.list().find((s) => s.name === "Pages");
-  const tools = mcp.toolsFor([id]);
+  const tools = mcp.toolsFor({ mcp: [id] });
   assert.equal(new Set(tools.map((t) => t.name)).size, 5);
   assert.ok(tools.every((t) => /^[\w-]{1,64}$/.test(t.name)));
   assert.deepEqual(tools.map((t) => t.mcp.tool).slice(0, 2), ["get.item", "get_item"]);

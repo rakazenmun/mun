@@ -341,7 +341,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["POST", /^\/api\/mcp\/look$/, () => ({ apps: mcp.lookAround() })],
     ["POST", /^\/api\/mcp\/bring$/, (b) => ({ servers: mcp.bring(b.picks) })],
     ["DELETE", /^\/api\/mcp\/(\w+)$/, (b, id) => ({ servers: mcp.remove(id) })],
-    ["PATCH", /^\/api\/mcp\/(\w+)$/, async (b, id) => ({ servers: await mcp.change(id, b) })],
+    ["PATCH", /^\/api\/mcp\/(\w+)$/, async (b, id) => ({ servers: b.all === undefined ? await mcp.change(id, b) : mcp.forAll(id, b.all) })],
     ["POST", /^\/api\/mcp\/(\w+)\/retry$/, async (b, id) => ({ servers: await mcp.retry(id) })],
     ["POST", /^\/api\/box\/cancel$/, () => (box.cancel(), box.info())],
     ["POST", /^\/api\/box\/look$/, async () => (await box.remeasure(), {})],

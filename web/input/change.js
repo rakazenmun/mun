@@ -160,6 +160,13 @@ document.addEventListener("change", async (ev) => {
     return Object.assign(app, { shell: (await api("GET", "/api/state")).shell });
   }
   if (ev.target.matches("[data-words]")) return void Object.assign(app.settings, await api("PATCH", "/api/settings", { words: ev.target.checked }));
+  if (ev.target.matches("[data-mcp-all]")) {
+    const id = ev.target.dataset.mcpAll;
+    const on = ev.target.checked;
+    app.mcp = (await api("PATCH", `/api/mcp/${id}`, { all: on })).servers;
+    const { name } = app.mcp.find((s) => s.id === id);
+    return toast(on ? `Every agent has ${name} from its next step` : `Only agents with ${name} ticked have it now`);
+  }
   if (ev.target.matches("[data-askreads]")) {
     Object.assign(app.settings, await api("PATCH", "/api/settings", { askReads: ev.target.checked }));
     return toast(app.settings.askReads ? "mun asks before every command" : "Commands that only read run without asking");

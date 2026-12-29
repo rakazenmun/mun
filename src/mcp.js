@@ -65,9 +65,12 @@ export function list() {
   return servers.map((s) => {
     const l = live.get(s.id) || {};
     const { text } = shown(s);
-    return { id: s.id, name: s.name, ...(s.url ? { url: text } : { command: text }), cwd: s.cwd, env: Object.keys(s.env || {}), headers: Object.keys(s.headers || {}), access: accessOf(s, l), changers: changers(s), status: l.status || "off", error: l.error || "", signin: l.signin || "", tools: (l.tools || []).map((t) => t.name) };
+    return { id: s.id, name: s.name, ...(s.url ? { url: text } : { command: text }), cwd: s.cwd, env: Object.keys(s.env || {}), headers: Object.keys(s.headers || {}), all: !!s.all, weight: weigh(l.tools), access: accessOf(s, l), changers: changers(s), status: l.status || "off", error: l.error || "", signin: l.signin || "", tools: (l.tools || []).map((t) => t.name) };
   });
 }
+
+// what its tools add to each message an agent sends, in tokens
+const weigh = (tools = []) => Math.round(tools.reduce((n, t) => n + JSON.stringify([t.name, t.description, t.inputSchema]).length, 0) / 4);
 
 function accessOf(s, l) {
   const a = walls.facts(s, parts(s), foundOf(s), loans.get(s.id));
@@ -421,6 +424,14 @@ const hostOf = (text) => {
   return place(url).key;
 };
 
+export function forAll(id, on) {
+  const s = byId(id);
+  s.all = on === true || undefined;
+  store.save("mcp.json", servers);
+  changed();
+  return list();
+}
+
 export async function change(id, { off, net, sites, keep, add, act, site }) {
   const s = byId(id);
   const w = { ...s.wall, old: undefined, why: undefined };
@@ -460,10 +471,12 @@ function short(name, taken) {
   return out;
 }
 
-export function toolsFor(ids = []) {
+const gets = ({ mcp = [], mcpOff = [] }, s) => mcp.includes(s.id) || (!!s.all && !mcpOff.includes(s.id));
+
+export function toolsFor(agent) {
   const out = [];
   const taken = new Set();
-  for (const s of servers.filter((s) => ids.includes(s.id))) {
+  for (const s of servers.filter((s) => gets(agent, s))) {
     for (const t of live.get(s.id)?.tools || []) {
       out.push({ name: short(`mcp_${slug(s.name)}_${t.name}`, taken), description: `${t.description || t.name} (from the ${s.name} MCP server)`, params: { type: "object", properties: {}, ...t.inputSchema }, mcp: { id: s.id, server: s.name, tool: t.name } });
     }

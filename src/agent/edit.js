@@ -59,8 +59,8 @@ export function create(input) {
 }
 
 export function racer(id, race, folder, off, ready, more) {
-  const { keyId, name, model, cheap, role, full, think, plan, mcp } = runners.get(id).data;
-  const a = store.addAgent({ keyId, name, model, cheap, role, full, think, plan, mcp, folder, project: `race-${store.newId()}` });
+  const { keyId, name, model, cheap, role, full, think, plan, mcp, mcpOff } = runners.get(id).data;
+  const a = store.addAgent({ keyId, name, model, cheap, role, full, think, plan, mcp, mcpOff, folder, project: `race-${store.newId()}` });
   const r = make(Object.assign(a, { as: id, race, off, ...(ready && { ready }), ...more }));
   store.updateAgent(a.id, {});
   return r;
@@ -87,6 +87,7 @@ export function edit(id, patch) {
   if (typeof patch.screen === "boolean") clean.screen = patch.screen;
   if (typeof patch.plan === "boolean") clean.plan = patch.plan;
   if (Array.isArray(patch.mcp)) clean.mcp = patch.mcp.map(String);
+  if (Array.isArray(patch.mcpOff)) clean.mcpOff = patch.mcpOff.map(String);
   if (levels.includes(patch.think)) clean.think = patch.think;
   if (typeof patch.lead === "boolean" && !clean.project) clean.lead = patch.lead;
   if (patch.check !== undefined) clean.check = checker(patch.check);

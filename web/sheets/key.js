@@ -2,7 +2,7 @@ import { app, names } from "../state.js";
 import { $ } from "../text.js";
 import { sheet } from "../draw.js";
 import { openSheet } from "../sheet.js";
-import { agentSheet } from "./agent.js";
+import { agentSheet, serversOf } from "./agent.js";
 import { issueForm } from "./issue.js";
 import { teamSheet } from "./team.js";
 
@@ -18,7 +18,7 @@ export function backTo() {
   }
   for (const k of ["full", "screen", "plan", "lead"]) was[k] = form.elements[k].checked;
   was.extra = $(".extra", form).open;
-  was.mcp = [...form.querySelectorAll('input[name="mcp"]:checked')].map((i) => i.value);
+  Object.assign(was, serversOf(form));
   return (keyId) => agentSheet(null, null, keyId ? { ...was, keyId, model: "", cheap: "" } : was);
 }
 
