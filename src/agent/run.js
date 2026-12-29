@@ -722,9 +722,8 @@ async function wake(r) {
     store.drop(path.join(r.dir, "working"));
     r.run.end = Date.now();
     if (!r.run.steps) r.spend.runs.pop();
-    keep(r, "spend.json", r.spend, { sure: "end" });
-    for (const name of ["events.jsonl", "history.json"]) store.firm(path.join(r.dir, name));
-    store.firm(path.join(payer(r).dir, "spend.json"));
+    keep(r, "spend.json", r.spend, { sure: true });
+    store.firm(path.join(r.dir, "events.jsonl"));
     send({ op: "spend", agentId: r.data.id, spend: r.spend });
     if (moved && !signal.aborted) wake(r);
     if (signal.aborted) due(r) && !r.leaving ? wake(r) : setStatus(r, r.paused ? "paused" : "idle");

@@ -46,16 +46,14 @@ export function persist(r, ev) {
 }
 
 export function saveHistory(r) {
-  // what it just read is about to leave the inbox, so this one can't wait
-  const sure = r.running && !r.took ? "step" : "end";
-  r.took = false;
-  const lost = [keep(r, "history.json", r.history, { sure }), keep(r, "marks.json", slim(r.marks)), keep(r, "told.json", r.told)].find(Boolean);
+  const lost = [keep(r, "history.json", r.history, { sure: true }), keep(r, "marks.json", slim(r.marks)), keep(r, "told.json", r.told)].find(Boolean);
   if (lost) throw lost;
   saveInbox(r);
 }
 
-export function saveInbox(r) {
-  if (r.inbox.length) keep(r, "inbox.json", r.inbox, { sure: true });
+// what comes in is flushed before the rest, and what went after it
+export function saveInbox(r, came) {
+  if (r.inbox.length) keep(r, "inbox.json", r.inbox, { sure: true, turn: came ? 0 : 2 });
   else store.drop(path.join(r.dir, "inbox.json"));
 }
 

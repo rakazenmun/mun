@@ -200,25 +200,34 @@ test("an agent that runs out of steps on a failed tool says so", async () => {
   assert.match(agents.get(a).events.at(-1).text, /Paused after 40 steps/);
 });
 
-test("on a slow disk a message is still in the agent's memory for good before it leaves the inbox", async () => {
+test("on a slow disk a message is still in the agent's memory for good before it leaves the inbox", { skip: process.platform === "win32" }, async () => {
   const { id, ids: [a] } = await team("Tia");
-  const { writeFileSync, rmSync } = fs;
+  const { rmSync } = fs;
+  const { open } = fs.promises;
   const dir = path.join("agents", a);
   let flushed = "";
   let left = "";
-  fs.writeFileSync = (p, data, how) => {
-    if (how?.flush) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 70);
-    if (how?.flush && String(p).endsWith(path.join(dir, "history.json.tmp"))) flushed = data;
-    return writeFileSync(p, data, how);
+  fs.promises.open = async (p, how) => {
+    const fd = await open(p, how);
+    const sync = fd.sync.bind(fd);
+    fd.sync = async () => {
+      const text = String(p).includes(path.join(dir, "history.json")) ? fs.readFileSync(p, "utf8") : "";
+      await new Promise((r) => setTimeout(r, 70));
+      await sync();
+      flushed = text || flushed;
+    };
+    return fd;
   };
   fs.rmSync = (p, how) => {
-    if (String(p).endsWith(path.join(dir, "inbox.json"))) left = flushed;
+    if (String(p).endsWith(path.join(dir, "inbox.json")) && !String(p).includes("good")) left ||= flushed || "nothing";
     return rmSync(p, how);
   };
   try {
     mock.queue.by.Tia = [...Array(8).fill([{ tool: "list_files", input: {} }]), say("One done.")];
     await post(id, "Tia", "job one");
     await calm(a);
+    await (await import("../src/files.js")).landed();
+    assert.match(left, /job one/);
     mock.queue.by.Tia = [say("Two done.")];
     left = "";
     await post(id, "Tia", "job two");
@@ -226,7 +235,8 @@ test("on a slow disk a message is still in the agent's memory for good before it
     assert.match(left, /job two/);
     await calm(a);
   } finally {
-    Object.assign(fs, { writeFileSync, rmSync });
+    fs.rmSync = rmSync;
+    fs.promises.open = open;
   }
 });
 

@@ -68,7 +68,8 @@ for (const [tool, input, was] of [
     mock.queue.ollama.length = 0;
     mock.queue.ollama.push([{ tool: "list_files", input: {} }], ...(was ? [[{ tool: "read_file", input: { path: "a.txt" } }]] : []), [{ tool, input }], [{ text: "" }]);
     const one = await open(home, { CUT: file, CUT_WAS: was }, true);
-    await one.api("POST", "/api/chat", { to: "Doall", text: "go" });
+    // killed before it could answer
+    await one.api("POST", "/api/chat", { to: "Doall", text: "go" }).catch(() => {});
     await Promise.race([one.gone, new Promise((r) => setTimeout(r, 8000, "")).then(() => one.end()).then(() => assert.fail("nothing changed"))]);
     assert.notEqual(fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "", was);
     const two = await open(home);

@@ -49,7 +49,7 @@ export function deliver(r, msg, quiet = false) {
     r.waits = 0;
   }
   r.inbox.push({ ...msg, files, ...(quiet && { late: true }) });
-  saveInbox(r);
+  saveInbox(r, true);
   addEvent(r, { type: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text, files, msg: msg.id, ...(msg.debate && { debate: msg.debate }), ...(msg.marks && { marks: msg.marks }), ...(msg.test && { test: msg.test.command }) });
   log(r, { kind: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text });
   for (const f of files) log(r, { kind: "file", text: `${f.name} (${size(f.size)}) from ${msg.from === "user" ? "you" : msg.from}`, output: f.path ? `Saved at ${path.join(r.data.folder, f.path)}` : "Shown to the model as an image." });
@@ -118,7 +118,6 @@ function inboxText(r, ran) {
   r.said = r.inbox.some((m) => m.marks) ? "" : r.inbox.filter((m) => m.typed).map((m) => m.text).join("\n");
   r.hop = Math.max(...r.inbox.map((m) => m.hop), 0);
   r.inbox = [];
-  r.took = true;
   setStatus(r, r.status);
   if (now !== r.roster) {
     r.roster = now;

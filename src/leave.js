@@ -3,6 +3,7 @@ import * as fix from "./merge/fix.js";
 import * as goal from "./goal.js";
 import * as race from "./race.js";
 import { bus, send } from "./bus.js";
+import { landed } from "./store.js";
 
 const on = ["working", "waiting", "limit"];
 
@@ -14,6 +15,7 @@ export async function leave() {
   const ids = [...agents.runners.keys()];
   for (const id of ids) goal.shelve(id, "mun closed before it was done.");
   await Promise.all(ids.map((id) => agents.cut(id, "mun closed")));
+  await landed(10000);
 }
 
 // quit when they're done

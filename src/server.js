@@ -138,10 +138,12 @@ function raw(req, max = 5e6) {
   });
 }
 
-function json(res, code, data) {
+function reply(res, code, text) {
   res.writeHead(code, { "content-type": "application/json", "cache-control": "no-store" });
-  res.end(JSON.stringify(data));
+  res.end(text);
 }
+
+const json = (res, code, data) => reply(res, code, JSON.stringify(data));
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
@@ -982,8 +984,12 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       try {
         const b = ["POST", "PUT", "PATCH", "DELETE"].includes(req.method) ? await body(req, url.pathname === "/api/uploads" ? 3e7 : 2e6) : {};
         const from = { origin, far: away, tab: req.headers["x-mun-tab"], project: req.headers["x-mun-project"], pass: passOf(device?.id), device: device?.id, once: once.read(req.headers["x-mun-once"]) };
+        const was = store.saved();
         const out = await within(from, () => once.once(from.once, `${req.method} ${url.pathname}`, () => route[2](b, ...url.pathname.match(route[1]).slice(1))));
-        return json(res, 200, out ?? {});
+        // as it was when it was asked, not after the wait for the disk
+        const said = JSON.stringify(out ?? {});
+        if (req.method !== "GET") await store.landed(1500, was);
+        return reply(res, 200, said);
       } catch (err) {
         refused(`${req.method} ${route[1].source.replace(/\\|[\^$]/g, "").replace(/\([^)]*\)/g, "*")}`, err);
         return json(res, 400, { error: clean(disk(err) || err.message) });

@@ -122,7 +122,7 @@ test("a crash between the two chat files doesn't double or lose a message", () =
 
 test("the small chat file stays small", () => {
   const dir = fresh();
-  const ids = mun(dir, 'for (let i = 0; i < 950; i++) say(`m${i}`, i + 1);', kill);
+  const ids = mun(dir, 'for (let i = 0; i < 950; i++) {\n  say(`m${i}`, i + 1);\n  await store.landed();\n}', kill);
   assert.equal(ids.length, 950);
   assert.ok(fs.readFileSync(path.join(dir, "chat-new.jsonl"), "utf8").trim().split("\n").length <= 200);
   assert.deepEqual(mun(dir, ""), ids);

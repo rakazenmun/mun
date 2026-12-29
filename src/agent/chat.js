@@ -33,7 +33,7 @@ export function nudge(id, text, by = "test") {
   const r = runners.get(id);
   r.waits = 0;
   r.inbox.push({ id: store.newId(), from: "mun", to: r.data.name, text, hop: 0, at: Date.now(), room: false, project: pid(r), answer: ["user"], by });
-  saveInbox(r);
+  saveInbox(r, true);
   wake(r);
 }
 

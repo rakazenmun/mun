@@ -111,24 +111,126 @@ test("something saved while the disk was full and then deleted stays deleted", a
   assert.deepEqual(files.read(file, []), []);
 });
 
-test("a new chat message is on the disk right away, and its file can be replaced at once", () => {
+// what a power cut would find, on a disk where each flush takes a while
+function disk(ms) {
+  const { open } = fs.promises;
   const { openSync, fsyncSync, closeSync } = fs;
-  const open = new Map();
-  const synced = [];
-  fs.openSync = (p, ...rest) => {
-    const fd = openSync(p, ...rest);
-    open.set(fd, path.basename(String(p)));
+  const names = new Map();
+  const order = [];
+  const nameOf = (p) => path.relative(home, String(p)).replaceAll("\\", "/");
+  fs.promises.open = async (p, how) => {
+    const fd = await open(p, how);
+    const sync = fd.sync.bind(fd);
+    fd.sync = async () => {
+      await new Promise((r) => setTimeout(r, ms));
+      await sync();
+      order.push(nameOf(p));
+    };
     return fd;
   };
-  fs.fsyncSync = (fd) => (synced.push(open.get(fd)), fsyncSync(fd));
-  fs.closeSync = (fd) => (open.delete(fd), closeSync(fd));
+  fs.openSync = (p, ...rest) => {
+    const fd = openSync(p, ...rest);
+    names.set(fd, nameOf(p));
+    return fd;
+  };
+  fs.fsyncSync = (fd) => (order.push(names.get(fd)), fsyncSync(fd));
+  fs.closeSync = (fd) => (names.delete(fd), closeSync(fd));
+  return { order, names, back: () => (Object.assign(fs, { openSync, fsyncSync, closeSync }), (fs.promises.open = open)) };
+}
+
+test("a new chat message is flushed before anyone hears it was saved, and its file can be replaced at once", async () => {
+  const d = disk(20);
   try {
     store.pushChat({ id: "now", from: "user", to: "everyone", text: "hi", at: Date.now(), project: "main" });
-    assert.ok(synced.includes("chat-new.jsonl"));
-    assert.ok(![...open.values()].includes("chat-new.jsonl"));
+    await files.landed();
+    assert.ok(d.order.includes("chat-new.jsonl"));
+    assert.ok(![...d.names.values()].includes("chat-new.jsonl"));
   } finally {
-    Object.assign(fs, { openSync, fsyncSync, closeSync });
+    d.back();
   }
+});
+
+test("a slow disk doesn't hold up the app, and what's not flushed yet has the last flushed one behind it", { skip: process.platform === "win32" }, async () => {
+  const file = at("agents/behind/history.json");
+  const copy = at("good/agents/behind/history.json");
+  const inbox = at("agents/behind/inbox.json");
+  files.folder(path.dirname(file));
+  files.put(inbox, '["read"]', { sure: true });
+  files.put(file, "[0]", { sure: true });
+  await files.landed();
+  assert.ok(!fs.existsSync(copy));
+  const d = disk(150);
+  try {
+    const from = performance.now();
+    files.put(file, "[1]", { sure: true });
+    files.drop(inbox);
+    assert.ok(performance.now() - from < 100);
+    assert.equal(real.readFileSync(file, "utf8"), "[1]");
+    assert.equal(real.readFileSync(copy, "utf8"), "[0]");
+    // the message is only gone once the chat it went into is safe
+    assert.deepEqual([files.text(inbox), fs.existsSync(inbox)], [null, true]);
+    await new Promise((r) => setTimeout(r, 40));
+    files.put(file, "[2]", { sure: true });
+    await until(() => real.readFileSync(copy, "utf8") === "[1]");
+    await files.landed();
+    assert.deepEqual([fs.existsSync(copy), fs.existsSync(`${copy}.next`), fs.existsSync(inbox)], [false, false, false]);
+    files.drop(inbox);
+    files.put(inbox, '["new"]', { sure: true });
+    await files.landed();
+    assert.equal(files.text(inbox), '["new"]');
+  } finally {
+    d.back();
+  }
+});
+
+test("a file a power cut left empty before its first flush counts as never written", { skip: process.platform === "win32" }, async () => {
+  const file = at("agents/behind/first.json");
+  files.put(file, "[1]", { sure: true });
+  real.writeFileSync(file, "\0\0\0");
+  assert.deepEqual(files.read(file, ["none"]), ["none"]);
+  assert.deepEqual(saves.view().hurt, []);
+  await files.landed();
+  assert.ok(!fs.existsSync(file));
+});
+
+test("a file you add is flushed too", { skip: process.platform === "win32" }, async () => {
+  const d = disk(5);
+  try {
+    const { id } = store.addUpload({ name: "a.txt", type: "text/plain", data: Buffer.from("hi").toString("base64") });
+    await files.landed();
+    assert.ok(d.order.some((p) => p.includes(id)));
+    assert.equal(fs.readFileSync(store.getUpload(id).file, "utf8"), "hi");
+  } finally {
+    d.back();
+  }
+});
+
+test("lines added after a delete that still waits are kept", { skip: process.platform === "win32" }, async () => {
+  const file = at("agents/behind/rows.jsonl");
+  files.add(file, "old\n");
+  files.put(at("agents/behind/a.json"), "[1]", { sure: true });
+  files.drop(file);
+  files.add(file, "new\n");
+  await files.landed();
+  assert.equal(real.readFileSync(file, "utf8"), "new\n");
+});
+
+test("a disk that fails while flushing is said, and the save goes in later", { skip: process.platform === "win32" }, async () => {
+  const file = set("flush");
+  const { open } = fs.promises;
+  fs.promises.open = async (p, how) => {
+    const fd = await open(p, how);
+    fd.sync = async () => {
+      fs.promises.open = open;
+      throw Object.assign(new Error("EIO: fsync"), { code: "EIO" });
+    };
+    return fd;
+  };
+  files.put(file, "[7]", { sure: true });
+  await until(() => /has an error/.test(saves.view().stuck || ""));
+  await until(() => !saves.view().stuck);
+  await files.landed();
+  assert.equal(fs.readFileSync(file, "utf8"), "[7]");
 });
 
 // flushes that take 60 ms each, like a slow disk
@@ -156,7 +258,7 @@ test("a slow disk holds up only a few of an agent's saves, and a power cut goes 
   files.heal();
 });
 
-test("after the last save of a job no older copy is left", () => {
+test("after the last save of a job no older copy is left", async () => {
   const file = at("agents/done/history.json");
   const copy = at("good/agents/done/history.json");
   files.folder(path.dirname(file));
@@ -164,9 +266,11 @@ test("after the last save of a job no older copy is left", () => {
   for (let i = 0; i < 9; i++) files.put(file, `[${i}]`, { sure: "step" });
   assert.ok(fs.existsSync(copy));
   files.firm(file);
+  await files.landed();
   assert.equal(fs.existsSync(copy), false);
   for (let i = 0; i < 9; i++) files.put(file, `[${i}]`, { sure: "step" });
-  files.put(file, "[]", { sure: "end" });
+  files.put(file, "[]", { sure: true });
+  await files.landed();
   assert.equal(fs.existsSync(copy), false);
   assert.equal(fs.readFileSync(file, "utf8"), "[]");
 });
@@ -209,6 +313,7 @@ test("a folder that disappears is said, and mun doesn't start over in an empty o
 for (const [how, bad] of [["cut in half", (s) => s.slice(0, s.length >> 1)], ["empty", () => ""], ["full of zeros", (s) => "\0".repeat(s.length)], ["not what mun wrote", () => '{"a":1}']]) {
   test(`a file with your keys that's ${how} comes back from mun's copy`, async () => {
     const id = store.addKey({ provider: "openai", secret: `made-up-${how.replaceAll(" ", "-")}` });
+    await files.landed();
     fs.writeFileSync(at("keys.json"), bad(text("keys.json")));
     const again = await import(`../src/store.js?${encodeURIComponent(how)}`);
     assert.ok(again.getKey(id));

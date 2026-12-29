@@ -91,7 +91,7 @@ function recover(r) {
   }
   const mark = path.join(r.dir, "working");
   const { name } = r.data;
-  if (!fs.existsSync(mark) && cut.every((e) => e.try || e.setup)) {
+  if (store.text(mark) === null && cut.every((e) => e.try || e.setup)) {
     if (r.until) shelve(r, `mun closed while ${name} was waiting for its limit.`);
     else if (!r.cut && r.status === "idle" && due(r)) shelve(r, `mun closed while ${name} was about to start.`);
     return;

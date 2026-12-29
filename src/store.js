@@ -3,11 +3,12 @@ import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
 import "./procs.js";
-import { folder, home, move, put, drop, add, firm, unspare, read, write, kept, text, wasHurt, short } from "./files.js";
+import { after, folder, home, move, put, drop, add, firm, unspare, read, write, kept, text, wasHurt, short } from "./files.js";
 import { runs } from "./checks.js";
 import { viewer } from "./viewer.js";
 import { apps, put as putApp } from "./providers/apps/list.js";
 
+export { landed, saved, text } from "./files.js";
 export { folder, home, move, put, drop, add, firm, unspare, read, write, wasHurt };
 const boxes = path.join(home, "sandboxes");
 
@@ -88,6 +89,7 @@ export const newId = () => crypto.randomBytes(6).toString("hex");
 const news = path.join(home, "chat-new.jsonl");
 let added = 0;
 
+const projects = load("projects.json", [{ id: "main", name: "Main", added: 0 }]);
 const state = {
   keys: load("keys.json", []),
   agents: load("agents.json", []),
@@ -100,7 +102,7 @@ const state = {
   tasks: load("tasks.json", []),
   templates: load("templates.json", []),
   settings: load("settings.json", {}),
-  projects: load("projects.json", [{ id: "main", name: "Main", added: 0 }]),
+  projects,
 };
 
 export const inProject = (x, id) => (x.project || "main") === id;
@@ -445,7 +447,8 @@ function loadChat() {
   const had = new Set(list.map((m) => m.id));
   const all = rows(text(news) || "");
   const cut = new Set(all.flatMap((m) => m.cut || []));
-  const more = all.filter((m) => m.id && !had.has(m.id));
+  // a project deleted right before a crash can still have some in there
+  const more = all.filter((m) => m.id && !had.has(m.id) && projects.some((p) => p.id === (m.project || "main")));
   added = more.length + cut.size;
   return added ? [...list, ...more].filter((m) => !cut.has(m.id)).sort((a, b) => a.at - b.at) : list;
 }
@@ -455,8 +458,9 @@ function fold() {
   resting = null;
   // a delete works on a full disk, and then the new messages were in neither file
   if (save("chat.json", state.chat)) return;
-  drop(news);
   added = 0;
+  // what came in since is only in the journal, so then the next one takes it out
+  after("chat", () => added || drop(news));
 }
 
 const REST = Number(process.env.MUN_FOLD_MS) || 30000;

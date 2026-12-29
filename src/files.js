@@ -5,6 +5,7 @@ import path from "node:path";
 export const home = path.resolve(process.env.MUN_HOME || path.join(os.homedir(), ".mun"));
 const boxes = path.join(home, "sandboxes");
 const good = path.join(home, "good");
+const win = process.platform === "win32";
 
 export const short = (p) => (p.startsWith(os.homedir() + path.sep) ? path.join("~", path.relative(os.homedir(), p)) : p);
 const place = short(home);
@@ -101,10 +102,19 @@ function room() {
   return owed < 200;
 }
 
+// what the last flush took says what the next one would cost
+let cost = 0;
+const quick = () => room() && cost < 200;
+
+function spent(from) {
+  cost = performance.now() - from;
+  owed += cost;
+}
+
 export function paced(fn) {
-  const flush = room();
+  const flush = quick();
   const from = performance.now();
-  const done = () => flush && (owed += performance.now() - from);
+  const done = () => flush && spent(from);
   let out;
   try {
     out = fn(flush);
@@ -114,15 +124,15 @@ export function paced(fn) {
   return out?.then ? out.finally(done) : out;
 }
 
-// a power cut goes back to the last flushed one
-function link(file) {
+// the last flushed one stays until the new one is flushed too, and an empty copy means there was none
+function hold(file) {
   if (loose.get(file)) return true;
-  if (!loose.has(file)) return false;
   const to = spareOf(file);
   try {
     fs.mkdirSync(path.dirname(to), { recursive: true, mode: 0o700 });
     fs.rmSync(to, { force: true });
-    fs.linkSync(file, to);
+    if (fs.existsSync(file)) fs.linkSync(file, to);
+    else fs.writeFileSync(to, "", { mode: 0o600 });
     return true;
   } catch {
     return false;
@@ -134,10 +144,12 @@ function solid(file) {
   loose.set(file, false);
 }
 
-export function write(file, text, mode = 0o600, sure = false) {
+function set(file, text, mode, sure) {
   const tmp = file + ".tmp";
+  let behind = false;
   saving(file, () => {
-    const flush = sure === "step" ? room() || !link(file) : !!sure;
+    behind = !!sure && !closing && !((win || sure === "step") && quick()) && hold(file);
+    const flush = !!sure && !behind;
     const from = performance.now();
     try {
       lay(tmp, text, mode, flush);
@@ -148,10 +160,191 @@ export function write(file, text, mode = 0o600, sure = false) {
       } catch {}
       throw err;
     }
-    if (sure === "step" && flush) owed += performance.now() - from;
-    if (sure === "step" || sure === "end") flush ? solid(file) : loose.set(file, true);
+    if (flush) spent(from);
+    going.delete(file);
+    if (behind) loose.set(file, true);
+    else if (sure) solid(file);
   });
   late.delete(file);
+  if (behind) return true;
+  line.delete(file);
+  for (const job of round) if (job.key === file) job.old = true;
+  return false;
+}
+
+// flushes behind the app. A message only leaves the inbox once the chat it went into is safe,
+// so each round takes everything as it is now: what came in (0), the rest (1), what went (2)
+const line = new Map();
+let round = [];
+let count = 0;
+let running = null;
+let doing = false;
+let closing = false;
+let waits = [];
+
+const calm = () => closing || doing || (!round.length && !line.size);
+const nap = (ms) => new Promise((done) => setTimeout(done, ms).unref());
+
+function queue(key, job) {
+  count++;
+  job.turn = Math.max(job.turn ?? 1, line.get(key)?.turn === 2 ? 2 : 0);
+  line.delete(key);
+  line.set(key, job);
+  running ||= run();
+}
+
+async function run() {
+  await null;
+  while (line.size && !taken) {
+    if (late.size) {
+      await nap(200);
+      continue;
+    }
+    const to = count;
+    round = [...line].map(([key, job]) => ({ key, ...job }));
+    line.clear();
+    for (const job of round) if (job.whole) job.next = shot(job.key);
+    for (const turn of [0, 1, 2]) {
+      const mine = round.filter((job) => job.turn === turn);
+      const some = async () => {
+        while (mine.length && !late.size) await land(mine.shift());
+      };
+      // more at once left no room for anything else that reads or writes
+      await Promise.all(win ? [some()] : [some(), some(), some()]);
+    }
+    // what a failed one left waits for it
+    for (const job of round) if (!line.has(job.key)) line.set(job.key, job);
+    round = [];
+    if (late.size) continue;
+    const told = waits.filter((w) => w.to <= to);
+    waits = waits.filter((w) => w.to > to);
+    for (const w of told) w.done();
+  }
+  running = null;
+}
+
+function shot(file) {
+  const next = `${spareOf(file)}.next`;
+  try {
+    fs.rmSync(next, { force: true });
+    fs.linkSync(file, next);
+    return next;
+  } catch {
+    return "";
+  }
+}
+
+function act(job) {
+  doing = true;
+  try {
+    job.go();
+  } finally {
+    doing = false;
+  }
+}
+
+function press(file) {
+  const fd = fs.openSync(file, "r+");
+  try {
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+// Windows can't replace a file that's still open, so there each flush is on the main thread and rare
+async function pressed(file) {
+  while (!room()) await nap(100);
+  const from = performance.now();
+  try {
+    if (fs.existsSync(file)) press(file);
+  } finally {
+    spent(from);
+  }
+}
+
+async function firmed(file) {
+  if (win) return pressed(file);
+  const fd = await fs.promises.open(file, "r+").catch(() => null);
+  if (!fd) return;
+  const from = performance.now();
+  try {
+    await fd.sync();
+    cost = performance.now() - from;
+  } catch (err) {
+    if (!["EINVAL", "ENOSYS", "ENOTSUP"].includes(err.code)) throw err;
+  } finally {
+    await fd.close();
+  }
+}
+
+async function land(job) {
+  const { key, next } = job;
+  try {
+    if (!job.go) await firmed(next || key);
+    else if (!closing) act(job);
+  } catch (err) {
+    return failed(job, err);
+  }
+  if (closing) return;
+  round = round.filter((x) => x !== job);
+  if (job.go) return;
+  // it was saved again meanwhile, and this one is safer to go back to than the one before it
+  if (line.has(key)) return void (next && fs.existsSync(next) && move(next, spareOf(key)));
+  if (next) fs.rmSync(next, { force: true });
+  if (!job.old) safe(job);
+}
+
+function safe({ key, whole, keep, text }) {
+  if (!whole && !loose.has(key)) return;
+  if (!fs.existsSync(key)) return;
+  if (keep) {
+    loose.set(key, false);
+    spare(key, text);
+  } else solid(key);
+}
+
+function failed(job, err) {
+  round = round.filter((x) => x !== job);
+  if (!job.whole || line.has(job.key) || late.has(job.key)) return;
+  try {
+    err.saving = job.key;
+    wait(job.key, { text: job.text, mode: job.mode, sure: true, keep: job.keep, turn: job.turn }, err);
+  } catch {}
+}
+
+// runs once what was saved before it is safe
+export function after(key, go) {
+  if (calm()) return go();
+  queue(key, { go, turn: 2 });
+}
+
+export const saved = () => count;
+
+export function landed(ms = 10000, since = 0) {
+  if (count === since || late.size || (!round.length && !line.size)) return Promise.resolve();
+  return new Promise((done) => {
+    const timer = setTimeout(done, ms);
+    waits.push({ to: count, done: () => (clearTimeout(timer), done()) });
+  });
+}
+
+// no time left to do it behind
+function finish() {
+  const all = [...round, ...[...line].map(([key, job]) => ({ key, ...job }))].sort((a, b) => a.turn - b.turn);
+  round = [];
+  line.clear();
+  if (taken) return;
+  for (const job of all) {
+    if (job.go) {
+      job.go();
+      continue;
+    }
+    try {
+      press(job.key);
+      safe(job);
+    } catch {}
+  }
 }
 
 // saves that wait
@@ -188,10 +381,9 @@ function again() {
   for (const [file, job] of [...late]) {
     try {
       if (job.gone) saving(file, () => fs.rmSync(file, { force: true }));
-      else if (job.text !== undefined) write(file, job.text, job.mode, job.sure);
+      else if (job.text !== undefined) store(file, job.text, job);
       else append(file, job.more);
       late.delete(file);
-      if (job.keep) spare(file, job.text);
     } catch (err) {
       how = kindOf(err) || how;
       if (!kindOf(err)) late.delete(file);
@@ -210,20 +402,40 @@ export function settle() {
   return !late.size || taken;
 }
 
-process.on("exit", () => settle() || console.error(`mun closed before it could save everything. ${words[kind][1]}`));
+process.on("exit", () => {
+  closing = true;
+  finish();
+  settle() || console.error(`mun closed before it could save everything. ${words[kind][1]}`);
+});
 
-export function put(file, text, { mode = 0o600, sure = false, keep = false } = {}) {
+export const write = (file, text, mode = 0o600, sure = false) => store(file, text, { mode, sure });
+
+function store(file, text, { mode, sure, keep, turn }) {
+  if (set(file, text, mode, sure)) queue(file, { whole: true, text, mode, keep, turn });
+  else if (keep) spare(file, text);
+}
+
+export function put(file, text, { mode = 0o600, sure = false, keep = false, turn = 1 } = {}) {
   try {
-    write(file, text, mode, sure);
+    store(file, text, { mode, sure, keep, turn });
   } catch (err) {
-    return wait(file, { text, mode, sure, keep }, err);
+    return wait(file, { text, mode, sure, keep, turn }, err);
   }
-  if (keep) spare(file, text);
   return null;
 }
 
+const going = new Set();
+
 export function drop(file) {
   late.delete(file);
+  if (calm()) return cut(file);
+  going.add(file);
+  line.delete(file);
+  after(file, () => going.delete(file) && cut(file));
+}
+
+function cut(file) {
+  if (loose.has(file)) unspare(file);
   try {
     saving(file, () => fs.rmSync(file, { force: true }));
   } catch (err) {
@@ -265,6 +477,10 @@ function append(file, text) {
 
 export function add(file, text) {
   const job = late.get(file);
+  if (going.delete(file)) {
+    line.delete(file);
+    cut(file);
+  }
   if (job?.gone) late.delete(file);
   else if (job?.text !== undefined) return void (job.text += text);
   else if (job) return void (job.more += text);
@@ -277,15 +493,12 @@ export function add(file, text) {
 
 // added lines sat in memory for up to half a minute, and a power cut took them
 export function firm(file) {
-  if (loose.get(file) === false) return;
+  if (loose.get(file) === false || line.get(file)?.whole || (!line.has(file) && round.some((job) => job.key === file && job.whole))) return;
+  if (!closing && !(win && quick())) return queue(file, {});
+  const from = performance.now();
   try {
-    // not in the background, Windows can't replace a file that's still open
-    const fd = fs.openSync(file, "r+");
-    try {
-      fs.fsyncSync(fd);
-    } finally {
-      fs.closeSync(fd);
-    }
+    press(file);
+    spent(from);
     if (loose.has(file)) solid(file);
   } catch {}
 }
@@ -324,7 +537,7 @@ function open(file) {
 
 export const text = (file) => {
   const job = late.get(file);
-  if (job?.gone) return null;
+  if (job?.gone || going.has(file)) return null;
   if (job?.text !== undefined) return job.text;
   const own = open(file);
   return job ? (own || "") + job.more : own;
@@ -353,6 +566,11 @@ export function read(file, fallback) {
   try {
     return parse(data, fallback);
   } catch {
+    // never flushed, so the power went before anyone was told it was saved
+    if (!data.replace(/\0/g, "").trim() && bare(spareOf(file), null) === "") {
+      drop(file);
+      return fallback;
+    }
     const old = second(file, fallback);
     const aside = data.replace(/\0/g, "").trim() ? `${file}.broken-${Date.now()}` : "";
     try {
@@ -367,11 +585,11 @@ export function read(file, fallback) {
   }
 }
 
-const bare = (file) => {
+const bare = (file, none = "") => {
   try {
     return fs.readFileSync(file, "utf8");
   } catch {
-    return "";
+    return none;
   }
 };
 

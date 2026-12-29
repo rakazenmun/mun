@@ -126,6 +126,7 @@ test("messages a crash left out of the main file come back once and in order", a
   const again = await reopen();
   assert.deepEqual(again.chatLog().map((m) => m.id), ["a", "b", "c", "d"]);
   assert.deepEqual(JSON.parse(file("chat.json")).map((m) => m.id), ["a", "b", "c", "d"]);
+  await store.landed();
   assert.ok(!fs.existsSync(path.join(home, "chat-new.jsonl")));
 });
 
