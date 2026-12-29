@@ -146,7 +146,7 @@ test("the key opens the other project where an agent waits", async () => {
   await page.locator("#ask").waitFor();
   await page.keyboard.press("ControlOrMeta+j");
   await page.waitForURL(new RegExp(`#/agent/${dee}$`));
-  assert.equal(await page.locator("#side-project").innerText(), "Second");
+  await page.locator("#side-project", { hasText: "Second" }).waitFor();
   await ask().locator('[data-c="deny"]').click();
   await page.locator("#ask").waitFor({ state: "detached" });
 });
