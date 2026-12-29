@@ -59,15 +59,18 @@ addEventListener("resize", () => low && $(".composer", main) && scrollEnd(true))
 // a redraw between the press and the release took the button away, and the click was lost
 let held = null;
 let free = () => {};
+let soon = 0;
 export const calm = () => held;
 
-addEventListener("pointerdown", () => {
-  free();
-  held = new Promise((done) => (free = () => ((held = null), done())));
-  setTimeout(free, 1000);
-}, true);
-for (const k of ["pointerup", "pointercancel"]) addEventListener(k, () => setTimeout(free, 50), true);
-addEventListener("click", () => setTimeout(free), true);
+function hold(ms) {
+  held ||= new Promise((done) => (free = () => ((held = null), done())));
+  clearTimeout(soon);
+  soon = setTimeout(() => free(), ms);
+}
+
+addEventListener("pointerdown", () => hold(1000), true);
+for (const k of ["pointerup", "pointercancel"]) addEventListener(k, () => held && hold(50), true);
+addEventListener("click", () => held && hold(0), true);
 
 // redraw
 const due = new Map();

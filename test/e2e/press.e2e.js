@@ -50,6 +50,21 @@ test("a press still counts when an agent's news comes in the middle of it", asyn
   await page.locator(".head h1", { hasText: "Bo" }).waitFor();
 });
 
+test("a second press right after the first one counts too", async () => {
+  await go("#/agents");
+  await page.locator(".side-agents a", { hasText: "Bo" }).waitFor();
+  await page.evaluate(() => {
+    window.press = (kind) => document.body.dispatchEvent(new PointerEvent(kind, { bubbles: true }));
+    window.link = [...document.querySelectorAll(".side-agents a")].find((a) => a.textContent.includes("Bo"));
+    window.press("pointerdown");
+  });
+  await role();
+  await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(async () => (window.press("pointerdown"), await new Promise((r) => setTimeout(r, 200)), window.link.isConnected)), true);
+  await page.evaluate(() => window.press("pointerup"));
+  await page.waitForFunction(() => !window.link.isConnected);
+});
+
 test("news still comes in while the mouse stays down", async () => {
   await go("#/agents");
   await page.locator(".head h1", { hasText: "Agents" }).waitFor();
