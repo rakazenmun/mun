@@ -92,6 +92,7 @@ import * as shells from "./shell/keys.js";
 import { csp } from "./shell/csp.js";
 import { serve as serveShell } from "./shell/serve.js";
 import { begin } from "./agent/begin.js";
+import * as crew from "./term/crew.js";
 import { looksKey } from "../web/secret.js";
 
 // node gives an address 250 ms to connect, so a busy mun or a slow network lost a call that was on its way
@@ -197,6 +198,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
   wall.ready();
   pr.boot();
   term.boot(quiet);
+  crew.boot(quiet);
   shells.boot();
   if (!quiet) for (const x of [debate, local, demo, bridge, push, router]) x.boot();
   const ready = plugins.boot().catch(() => {});
@@ -619,6 +621,13 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["GET", /^\/api\/term\/models$/, () => term.models()],
     ["POST", /^\/api\/term\/undo$/, (b) => term.undoLast(b.folder)],
     ["POST", /^\/api\/term\/(\w+)\/stop$/, (b, id) => term.stop(id)],
+    ["GET", /^\/api\/term\/agents$/, () => crew.list()],
+    ["POST", /^\/api\/term\/start$/, (b) => crew.start(b)],
+    ["POST", /^\/api\/term\/say$/, (b) => crew.say(b)],
+    ["POST", /^\/api\/term\/diff$/, (b) => crew.changes(b)],
+    ["POST", /^\/api\/term\/back$/, (b) => crew.back(b)],
+    ["POST", /^\/api\/term\/look$/, (b) => crew.look(b)],
+    ["POST", /^\/api\/term\/halt$/, (b) => crew.halt(b)],
     ["POST", /^\/api\/issues$/, (b) => issue.look(b.link)],
     ["POST", /^\/api\/issues\/start$/, async (b) => (await prep.keep(b.ready), issue.start({ ...b, ready: undefined, project: store.getProject(b.project) ? b.project : store.current() }))],
     ["POST", /^\/api\/issues\/signin$/, (b) => issue.signIn(b)],
@@ -817,7 +826,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["DELETE", /^\/api\/plugins\/([\w-]+)$/, async (b, id) => (await plugins.remove(id), { plugins: plugins.list() })],
     ["POST", /^\/api\/requests\/(\w+)$/, (b, id) => {
       if (!["once", "always", "deny", "off"].includes(b.choice)) throw new Error("Bad choice.");
-      if (!broker.answer(id, b.choice, b.why, b.command, true, b.wide === true)) throw new Error("That request already ended.");
+      if (!broker.answer(id, b.choice, b.why, b.command, b.script !== true, b.wide === true)) throw new Error("That request already ended.");
       return {};
     }],
   ];
@@ -970,6 +979,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     if (url.pathname.startsWith("/api/")) {
       if (!signed) return json(res, 401, { error: "Sign in again." });
       if (url.pathname === "/api/term" && req.method === "POST") return term.serve(res, await body(req).catch(() => ({})));
+      if (url.pathname === "/api/term/follow" && req.method === "POST") return crew.follow(res, await body(req).catch(() => ({})));
       const route = routes.find(([m, re]) => m === req.method && re.test(url.pathname));
       if (!route) return json(res, 404, { error: "Not found." });
       try {

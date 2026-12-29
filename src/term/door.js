@@ -39,7 +39,9 @@ const names = { ANTHROPIC_API_KEY: ["anthropic", "Anthropic"], OPENAI_API_KEY: [
 async function own(version) {
   const store = await import("../store.js");
   const { start } = await import("../server.js");
-  const { busy } = await import("./serve.js");
+  const jobs = await import("./serve.js");
+  const crew = await import("./crew.js");
+  const busy = () => jobs.busy() || crew.busy();
   for (const [name, [provider, label]] of Object.entries(names)) {
     const secret = process.env[name]?.trim();
     if (secret) store.lend({ id: `env${provider}`, provider, label: `${label} from ${name}`, secret });
@@ -55,6 +57,7 @@ export async function reach(version) {
   for (;;) {
     const x = holder();
     if (!x) return reach(version);
+    if (x.away) throw new Error(`mun is open on ${x.away} with this same folder. Close it there first.`);
     if (x.port) return { port: x.port, token: x.token };
     if (Date.now() - x.at > 30000) throw new Error("The mun that's open is too old to take jobs from a terminal. Update it, or close it and try again.");
     await wait(200);
@@ -90,8 +93,8 @@ export async function call(door, method, url, body) {
   return out;
 }
 
-export async function follow(door, body, on) {
-  const res = await send(door, "POST", "/api/term", body);
+export async function follow(door, body, on, url = "/api/term") {
+  const res = await send(door, "POST", url, body);
   if (res.statusCode !== 200) throw new Error("The mun that's open is too old for this. Update it, or close it and try again.");
   let end = null;
   try {

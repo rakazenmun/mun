@@ -12,6 +12,8 @@ const tail = (text, n) => {
   return [...(lines.length > n ? ["..."] : []), ...lines.slice(-n)].join("\n");
 };
 
+const nameOf = (name) => (/^[\w.-]+$/.test(name) ? name : `"${name}"`);
+
 export function drawer(s, { keyboard, answer } = {}) {
   const ask = keyboard && asker(s, keyboard, answer);
   const held = [];
@@ -65,10 +67,16 @@ export function drawer(s, { keyboard, answer } = {}) {
   const show = {
     start(x) {
       s.head(`${x.agent} works in ${x.folder} with ${x.model} (${x.key})`, s.bold);
+      if (x.branch) s.head(`Its branch is ${x.branch}.`);
       if (x.issue) s.head(`${x.issue.called}: ${x.issue.title}, by ${x.issue.by}${x.issue.closed ? " (closed)" : ""}`);
       last = "start";
     },
     line,
+    said(x) {
+      gap("said");
+      s.block(x.text, x.from === "user" ? "> " : `${x.from} > `, s.bold);
+      for (const f of x.files || []) s.block(`File: ${f}`, lead);
+    },
     text: (x) => (gap("text"), s.block(x.text, lead)),
     thinking: () => {},
     message(x) {
@@ -110,6 +118,7 @@ export function drawer(s, { keyboard, answer } = {}) {
       s.bottom("");
       if (x.state === "refused") return;
       s.print();
+      if (x.state === "waiting") return s.head(x.why, s.yellow);
       const how = { done: s.green("Done"), stopped: s.yellow("Stopped"), failed: s.red("Didn't finish"), "test failed": s.red("Done, but the test didn't pass"), "check failed": s.red("Done, but the check isn't happy") }[x.state];
       s.print(s.t`${how} after ${span(x.ms)}. ${money(x.spent)}.`);
       if (x.why && x.state !== "stopped") s.head(x.why, s.red);
@@ -122,7 +131,9 @@ export function drawer(s, { keyboard, answer } = {}) {
       if (n > 30) s.print(`  and ${n - 30} more`);
       if (n && !x.test && x.hint) s.head(`No test ran. Next time add --test "${x.hint}" and it keeps going until that passes.`, s.dim);
       if (x.denied && !ask) s.print(s.yellow(`${x.denied} ask${x.denied === 1 ? " was" : "s were"} denied because nobody was there to answer.`));
-      if (x.git) s.head(`The work is on the branch ${x.git.branch}. To add it to ${x.git.base}, run git merge ${x.git.branch}`);
+      if (x.agent && n) s.head(x.git ? `To see it, run mun diff ${nameOf(x.agent)}. To add it to ${x.git.base}, run mun merge ${nameOf(x.agent)}.` : `To put the files back, run mun undo ${nameOf(x.agent)}.`, s.dim);
+      else if (x.agent) return;
+      else if (x.git) s.head(`The work is on the branch ${x.git.branch}. To add it to ${x.git.base}, run git merge ${x.git.branch}`);
       else if (n) s.print(s.dim("To put the files back, run mun undo."));
     },
   };

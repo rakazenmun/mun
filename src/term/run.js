@@ -5,9 +5,9 @@ import { screen } from "./screen.js";
 import { costLine, filesLine, headline, rowsOf, some, span, when } from "../../web/catchup.js";
 import { json, safe } from "./text.js";
 
-const codes = { done: 0, failed: 1, refused: 1, "test failed": 3, "check failed": 3, stopped: 130 };
+export const codes = { done: 0, failed: 1, refused: 1, "test failed": 3, "check failed": 3, waiting: 4, stopped: 130 };
 
-async function piped() {
+export async function piped() {
   let text = "";
   for await (const d of process.stdin.setEncoding("utf8")) text += d;
   return text;

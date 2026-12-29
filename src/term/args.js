@@ -15,6 +15,18 @@ const flags = {
   at: ["", "text"],
   boot: ["", "text"],
   now: ["", "on"],
+  name: ["n", "text"],
+  project: ["p", "text"],
+  repo: ["", "text"],
+  follow: ["f", "on"],
+  last: ["", "on"],
+  files: ["", "on"],
+  title: ["", "text"],
+  text: ["", "text"],
+  all: ["", "on"],
+  yes: ["y", "on"],
+  undo: ["", "on"],
+  change: ["", "text"],
   json: ["", "on"],
   help: ["h", "on"],
   version: ["v", "on"],
@@ -22,7 +34,7 @@ const flags = {
 
 export const kinds = ["read", "write", "commands", "web", "notes", "all"];
 
-const wrong = (text) => Object.assign(new Error(text), { usage: true });
+export const wrong = (text) => Object.assign(new Error(text), { usage: true });
 
 function set(opts, name, kind, value) {
   if (kind === "on") return (opts[name] = true);
@@ -58,3 +70,12 @@ export function read(argv) {
   if (opts.allow) opts.allow = opts.allow.flatMap((x) => x.split(","));
   return { command: words.shift() || "", words, opts };
 }
+
+const always = ["help", "version", "json"];
+
+export function fits(command, opts, takes) {
+  const odd = Object.keys(opts).find((k) => ![...always, ...takes].includes(k));
+  if (odd) throw wrong(`mun ${command} doesn't take --${odd}. Run mun help ${command} to see what it takes.`);
+}
+
+export const flagNames = (takes) => [...takes, "json", "help"].map((k) => `--${k}`);

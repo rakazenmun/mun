@@ -70,4 +70,21 @@ export function look(text, cols = 80) {
   return rows.map((r) => Array.from(r, (c) => c || " ").join("").trimEnd());
 }
 
+const bases = new Set();
+export const closeApps = () => bases.forEach((c) => c.kill("SIGKILL"));
+process.on("exit", closeApps);
+
+export async function openApp(env) {
+  const child = spawn(process.execPath, [bin], { env: { ...process.env, ...env, ANTHROPIC_API_KEY: "", PORT: "0", MUN_NO_OPEN: "1", MUN_OLLAMA_HOST: "http://127.0.0.1:9" } });
+  bases.add(child);
+  let out = "";
+  for (const s of [child.stdout, child.stderr]) s.on("data", (d) => (out += d));
+  let got;
+  for (const end = Date.now() + 30000; !(got = /(http:\S+?)\/\?k=(\w+)/.exec(out)); await new Promise((r) => setTimeout(r, 25))) if (Date.now() > end) throw new Error(`mun didn't open: ${out}`);
+  const [, base, token] = got;
+  const api = async (method, url, data) => (await fetch(base + url, { method, headers: { "x-mun-token": token, "content-type": "application/json" }, body: data ? JSON.stringify(data) : undefined })).json();
+  const close = () => new Promise((done) => (child.on("close", done), child.kill(process.platform === "win32" ? "SIGKILL" : "SIGTERM"), bases.delete(child)));
+  return { child, api, token, base, close };
+}
+
 export const records = (job) => job.out.split("\n").filter(Boolean).map((l) => JSON.parse(l));

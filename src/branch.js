@@ -11,7 +11,7 @@ import { inRepo } from "./roots.js";
 const run = promisify(execFile);
 const looks = new Map();
 
-export async function look(id, name) {
+async function open(id, name) {
   const data = agents.get(id)?.data;
   const agent = data && inRepo(data, name);
   if (!agent?.git) throw new Error("This agent doesn't use a git branch.");
@@ -19,10 +19,19 @@ export async function look(id, name) {
   const dir = (await run("git", ["-C", repo, "rev-parse", "--path-format=absolute", "--git-common-dir"])).stdout.trim();
   const sha = await git(dir, ["rev-parse", "--verify", `refs/heads/${branch}`]);
   const start = await git(dir, ["merge-base", sha, `refs/heads/${base}`, ...(up ? [up] : [])]);
-  const files = await changes(dir, start, sha);
-  const p = { id: store.newId(), repo: agent.spot, dir, sha, start, files };
+  return { id: store.newId(), repo: agent.spot, dir, sha, start, files: await changes(dir, start, sha), agent, base, branch };
+}
+
+export async function look(id, name) {
+  const { agent, base, branch, ...p } = await open(id, name);
   looks.set(id, p);
-  return { id: p.id, repo: agent.spot, base, branch, files, loose: await loose(agent) };
+  return { id: p.id, repo: p.repo, base, branch, files: p.files, loose: await loose(agent) };
+}
+
+export async function patch(id, name) {
+  const { dir, sha, start, files, agent, base, branch } = await open(id, name);
+  const text = await git(dir, ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--binary", start, sha], { raw: true });
+  return { repo: agent.spot || "", base, branch, files, bytes: text.toString("latin1"), loose: await loose(agent) };
 }
 
 export async function lines(id, look, n, near) {
