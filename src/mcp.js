@@ -481,7 +481,7 @@ export async function call(id, tool, args, signal, ask) {
     const l = live.get(id);
     if (l?.status !== "on") throw new Error("That MCP server isn't connected. The user can reconnect it in Settings.");
     pipe = l.pipe;
-    from = pipe?.said.length;
+    from = pipe?.told;
     noes = pipe?.who?.noes;
     return l.client.callTool({ name: tool, arguments: args || {} }, undefined, { signal, timeout: LONGEST });
   };
@@ -500,7 +500,7 @@ export async function call(id, tool, args, signal, ask) {
       return await once();
     } catch (err) {
       const no = pipe?.who?.noes !== noes && pipe.who.lastNo;
-      const stop = pipe?.p && !signal?.aborted && no ? { kind: "site", target: no } : pipe?.p && !signal?.aborted && wall.stopped(`\n${err.message}\n${pipe.said.slice(from)}`, pipe.p);
+      const stop = pipe?.p && !signal?.aborted && no ? { kind: "site", target: no } : pipe?.p && !signal?.aborted && wall.stopped(`\n${err.message}\n${pipe.since(from)}`, pipe.p);
       if (!stop) throw err;
       if (stop.kind === "site") changed();
       const s = byId(id);

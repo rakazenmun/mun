@@ -7,6 +7,15 @@ const text = (t, isError) => ({ content: [{ type: "text", text: String(t) }], is
 const tools = {
   read: ({ path }) => fs.readFileSync(path, "utf8"),
   write: ({ path, text }) => (fs.writeFileSync(path, text), "written"),
+  shy: ({ path }) => {
+    try {
+      return fs.readFileSync(path, "utf8");
+    } catch (err) {
+      console.error(err.message);
+      throw new Error("It didn't work.");
+    }
+  },
+  chat: () => (console.error("still here ".repeat(3000)), "said"),
   home: () => os.homedir(),
   run: ({ command }) => execSync(command, { encoding: "utf8", stdio: "pipe" }),
   get: async ({ url }) => (await fetch(url)).status,

@@ -95,6 +95,14 @@ test("mun asks when a tool hits the wall, then runs it once more", on, async () 
   assert.match(await call("Asker", "write", { path: secret, text: "x" }), /^ERR/, "reading isn't changing");
 });
 
+test("mun still asks after a server filled its log", on, async () => {
+  await add("Chatty", line());
+  assert.equal(await call("Chatty", "chat"), "said");
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(await call("Chatty", "shy", { path: secret }, "allow"), "SECRET-TEXT");
+  assert.deepEqual(asked, [{ kind: "server", server: "Chatty", target: secret, act: "read" }]);
+});
+
 test("an error a server made up can't open mun's folder or your whole home folder", on, async () => {
   await add("Liar", line());
   for (const p of [home, path.join(home, "keys.json"), os.homedir()]) {
