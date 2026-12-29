@@ -87,20 +87,21 @@ test("the browser version on this computer does too, and sees the same one", asy
 });
 
 test("losing the connection for a moment doesn't end what runs in it", async () => {
-  await browser.keyboard.type("KEPT=stillhere");
-  await browser.keyboard.press("Enter");
-  await until(async () => /KEPT=stillhere/.test(await screen(browser)), "What was typed");
+  const frame = browser.locator("mun-term iframe").contentFrame();
+  const box = frame.locator("#empty");
   const off = "**/shell/run/**";
-  const box = browser.locator("mun-term iframe").contentFrame().locator("#empty");
+  const tabs = await frame.locator("#tabs [data-id]").evaluateAll((all) => all.map((x) => x.dataset.id));
   await browser.route(off, (r) => r.abort());
   await browser.keyboard.type("x");
   await box.getByText("Not connected. Trying again.").waitFor();
   assert.equal(await box.getByRole("button").count(), 0);
   await browser.unroute(off);
   await box.waitFor({ state: "hidden" });
-  await browser.keyboard.type("echo $KEPT''now");
+  await browser.keyboard.type("echo ba''ck");
   await browser.keyboard.press("Enter");
-  await until(async () => /stillherenow/.test(await screen(browser)), "The same shell");
+  await until(async () => (await screen(browser)).includes("back"), "What was typed after it");
+  assert.match(await screen(browser), /frombrowser/);
+  assert.deepEqual(await frame.locator("#tabs [data-id]").evaluateAll((all) => all.map((x) => x.dataset.id)), tabs);
 });
 
 test("a browser that signed in with a link has none until you turn it on", async () => {
