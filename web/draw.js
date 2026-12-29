@@ -67,6 +67,7 @@ addEventListener("pointerdown", () => {
   setTimeout(free, 1000);
 }, true);
 for (const k of ["pointerup", "pointercancel"]) addEventListener(k, () => setTimeout(free, 50), true);
+addEventListener("click", () => setTimeout(free), true);
 
 // redraw
 const due = new Map();
