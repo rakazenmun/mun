@@ -618,8 +618,9 @@ async function wake(r) {
           }
           updateEvent(r, tool);
           log(r, { kind: "tool", tool: call.name, target: tool.label, status: tool.status, output: tool.output || "" });
-          if (roots(r.data).some((x) => x.git) && tool.status === "done" && saves.has(call.name)) {
-            const kept = await snap(r, `${saves.get(call.name)} ${tool.label}`);
+          const wide = tool.wide || call.name === "computer";
+          if (roots(r.data).some((x) => x.git) && tool.status !== "denied" && (wide || saves.has(call.name))) {
+            const kept = await snap(r, `${saves.get(call.name) || "run:"} ${tool.label || call.name}`, wide && tool.at);
             if (kept) results.at(-1).output += `\n\n${kept}`;
           }
           r.last = `${call.name.replace("_", " ")} ${tool.label}`.trim();

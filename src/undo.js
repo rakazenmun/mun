@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { after, agentDir, ahead, behind, drop, firm, folder, newId, put, read, move, within } from "./store.js";
+import { after, agentDir, ahead, behind, drop, firm, folder, home, newId, put, read, move, within } from "./store.js";
 import { send } from "./bus.js";
 import { oops } from "./log.js";
 import { disk } from "./errors.js";
@@ -22,8 +22,9 @@ function where(id) {
 
 const lists = new Map();
 
+// only looking never makes the folder, or a deleted agent's comes back
 export function list(id) {
-  const file = path.join(where(id), "changes.json");
+  const file = path.join(home, "agents", id, "undo", "changes.json");
   const stat = fs.statSync(file, { throwIfNoEntry: false });
   const old = lists.get(id);
   if (old?.late) return old.all;

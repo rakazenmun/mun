@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import crypto from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { home, listAgents, newId, put as keep, read, under, wasHurt, write } from "./store.js";
@@ -8,7 +9,7 @@ import { send } from "./bus.js";
 import { clear, ignores, junkIn, gitty } from "./copies.js";
 import { eachRepo } from "./roots.js";
 import * as env from "./env.js";
-import { mark } from "./undo.js";
+import { mark, list as changes, held } from "./undo.js";
 import { harmless as keys } from "./reads/keys.js";
 import { holding } from "./tools.js";
 import { clean } from "./wall/repos.js";
@@ -135,13 +136,15 @@ const yes = (dir, ...args) => git(dir, ...args).then(() => true, () => false);
 export const has = (repo, branch) => yes(repo, "rev-parse", "--verify", "-q", `refs/heads/${branch}`);
 export const holds = (repo, branch, sha) => yes(repo, "merge-base", "--is-ancestor", sha, `refs/heads/${branch}`);
 
-async function feed(dir, args, text, env) {
+export async function feed(dir, args, text, env) {
   const more = await tame(dir);
   const got = run("git", ["-C", dir, ...more, ...args], { maxBuffer: 50e6, ...(env && { env: { ...process.env, ...env } }) });
   got.child.stdin.on("error", () => {});
   got.child.stdin.end(text);
   return (await got).stdout;
 }
+
+export const blob = async (repo, sha) => (await run("git", ["-C", repo, "cat-file", "blob", sha], { encoding: "buffer", maxBuffer: 50e6 })).stdout;
 
 const revs = async (repo, args, list) => (await feed(repo, ["rev-list", "--ignore-missing", "--stdin", ...args], list.join("\n") + "\n")).split("\n").filter(Boolean);
 
@@ -222,9 +225,9 @@ async function leave(dir) {
   return [...safe(), "-c", `core.excludesFile=${file}`];
 }
 
-async function save(agent, message) {
-  const changed = await git(agent.folder, ...safe(), "diff", "--cached", "--quiet").then(() => false, () => true);
-  if (changed) await git(agent.folder, ...safe(), "-c", `user.name=${agent.name} (mun)`, "-c", "user.email=agent@mun.local", "commit", "-q", "--no-verify", "-m", message);
+async function save(agent, message, dirty) {
+  const changed = dirty ?? await git(agent.folder, ...safe(), "diff", "--cached", "--quiet").then(() => false, () => true);
+  if (changed) await git(agent.folder, ...safe(), "-c", `user.name=${agent.name} (mun)`, "-c", "user.email=agent@mun.local", "commit", "-q", "--no-verify", "--no-gpg-sign", "-m", message);
   return changed;
 }
 
@@ -300,9 +303,88 @@ async function stage(agent) {
   }
 }
 
-export const commit = (agent, message) => sure(agent, () => put(agent, message));
+const fold = (p) => (process.platform === "linux" ? p : p.normalize().toLowerCase());
+const blobSha = (data, kind) => crypto.createHash(kind).update(`blob ${data.length}\0`).update(data).digest("hex");
+const rows = (text) => new Map(text.split("\0").filter(Boolean).map((l) => [l.slice(l.indexOf("\t") + 1), l.slice(0, l.indexOf("\t")).split(" ")]));
 
-async function put(agent, message) {
+const upTo = new Map();
+
+// what mun saw the agent change since the last commit, and when its commands ran
+function did({ id, folder }, head, { files = [], from }) {
+  const seen = new Map(files.map((f) => [fold(f), {}]));
+  const spans = from ? [[from, Infinity]] : [];
+  const last = upTo.get(folder);
+  // git's time has no milliseconds, so after a restart a change from that second can be in the commit already
+  const since = last ?? head;
+  for (const c of changes(id)) {
+    if (last ? c.at <= since && !(c.undone > since) : c.at < since && !(c.undone >= since)) continue;
+    for (const f of c.files) if (!seen.has(fold(f.path))) seen.set(fold(f.path), c.undone || (!last && c.at < since + 1000) ? {} : { before: f.before });
+    if (c.tool === "run_command") spans.push([c.from || c.at, c.at]);
+  }
+  return { seen, spans };
+}
+
+// what you changed yourself in its folder goes in under your name, before the agent's part
+async function byHand(agent, step) {
+  const { folder } = agent;
+  const [raw, half, last] = await Promise.all([
+    git(folder, ...safe(), "diff", "--cached", "--raw", "--no-abbrev", "--no-renames", "--ignore-submodules=dirty", "-z"),
+    git(folder, "rev-parse", "--path-format=absolute", "--git-path", "MERGE_HEAD"),
+    git(folder, "log", "-1", "--no-show-signature", "--format=%H %ct"),
+  ]);
+  const got = raw.split("\0").filter(Boolean);
+  const all = Array.from({ length: got.length / 2 }, (_, i) => {
+    const [mode, , sha, , how] = got[i * 2].slice(1).split(" ");
+    return { how, mode, sha, path: got[i * 2 + 1] };
+  });
+  if (!all.length) return { news: false };
+  if (fs.existsSync(half)) return {};
+  const [head, at] = last.split(" ");
+  const { seen, spans } = did(agent, Number(at) * 1000, step);
+  const mine = [];
+  const mixed = [];
+  for (const f of all) {
+    const full = path.join(folder, f.path);
+    const known = seen.get(fold(full));
+    if (known) {
+      if (f.how !== "D" && known.before?.length === 64) mixed.push({ ...f, was: known.before, full });
+      continue;
+    }
+    const stat = fs.lstatSync(full, { throwIfNoEntry: false });
+    if (stat ? spans.some(([a, b]) => stat.mtimeMs >= a - 1000 && stat.mtimeMs <= b + 1000) : step.from) continue;
+    if (f.how === "A" && holding(agent.id)) continue;
+    mine.push(f);
+  }
+  const put = [];
+  for (const f of mixed) {
+    const [mode, sha] = f.how === "A" ? ["100644"] : [f.mode, f.sha];
+    const data = held(agent.id, f.was, f.full);
+    if (!data || env.has(data) || !["100644", "100755"].includes(mode) || blobSha(data, head.length > 40 ? "sha256" : "sha1") === sha) continue;
+    const now = (await feed(folder, [...safe(), "hash-object", "-w", "--stdin", `--path=${f.path}`], data)).trim();
+    if (now !== sha) put.push([f.path, `${mode} ${now} 0`]);
+  }
+  if (!mine.length && !put.length) return { news: true };
+  const index = rows(mine.length ? await git(folder, { env: { GIT_LITERAL_PATHSPECS: "1" } }, "ls-files", "-s", "-z") : "");
+  for (const f of mine) put.push([f.path, index.has(f.path) ? index.get(f.path).join(" ") : `0 ${"0".repeat(head.length)}`]);
+  const side = { GIT_INDEX_FILE: path.join(home, `index-${newId()}`) };
+  try {
+    await git(folder, { env: side }, "read-tree", "HEAD");
+    await feed(folder, ["update-index", "-z", "--index-info"], put.map(([f, x]) => `${x}\t${f}\0`).join(""), side);
+    const tree = await git(folder, { env: side }, "write-tree");
+    const [, name = "mun", email = "agent@mun.local"] = /^(.*) <(.*)> \d+ \S+$/.exec(await git(folder, "var", "GIT_AUTHOR_IDENT").catch(() => "")) || [];
+    const names = put.map(([f]) => f);
+    const who = { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: "mun", GIT_COMMITTER_EMAIL: "agent@mun.local" };
+    const now = await git(folder, { env: who }, "commit-tree", tree, "-p", head, "-m", `edit ${some(names)} by hand`);
+    await git(folder, "update-ref", "-m", "by hand", "HEAD", now, head);
+  } finally {
+    fs.rmSync(side.GIT_INDEX_FILE, { force: true });
+  }
+  return { yours: true };
+}
+
+export const commit = (agent, message, step) => sure(agent, () => put(agent, message, step));
+
+async function put(agent, message, step = {}) {
   const { folder } = agent;
   await genuine(agent);
   if ((await halfway(folder)).length) return false;
@@ -311,11 +393,15 @@ async function put(agent, message) {
   const left = await leaks(folder);
   if (left.length) await feed(folder, ["--literal-pathspecs", ...safe(), "reset", "-q", "--pathspec-from-file=-", "--pathspec-file-nul"], left.join("\0"));
   kept.set(folder, left);
-  return save(agent, message);
+  const now = changes(agent.id).at(-1)?.at;
+  const { yours = false, news: dirty } = await byHand(agent, step);
+  const news = await save(agent, message, dirty);
+  if (now) upTo.set(folder, now);
+  return news || yours;
 }
 
 export async function undone(files, how = "undo") {
-  for (const a of listAgents().flatMap(eachRepo)) if (a.git && files.some((f) => under(a.folder, f.path)) && (await commit(a, how).catch(() => false))) send({ op: "git", agentId: a.id });
+  for (const a of listAgents().flatMap(eachRepo)) if (a.git && files.some((f) => under(a.folder, f.path)) && (await commit(a, how, { files: files.map((f) => f.path) }).catch(() => false))) send({ op: "git", agentId: a.id });
 }
 
 export async function loose(agent) {

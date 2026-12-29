@@ -22,12 +22,12 @@ export const saves = new Map([["write_file", "write"], ["edit_file", "edit"], ["
 // the history of a repo doesn't need its own name
 const own = ({ spot }, message) => (spot ? message.replace(new RegExp(`^(\\S+ )${spot.replaceAll(".", "\\.")}: ?`), "$1") : message);
 
-export async function snap(r, message) {
+export async function snap(r, message, from) {
   let news = false;
   const all = eachRepo(r.data).filter((a) => a.git);
   let why = "";
   for (const a of all) {
-    const done = await git.commit(a, own(a, message)).catch((err) => void (why = `mun couldn't save ${r.data.name}'s changes on ${a.git.branch}. ${err.message}`));
+    const done = await git.commit(a, own(a, message), { from }).catch((err) => void (why = `mun couldn't save ${r.data.name}'s changes on ${a.git.branch}. ${err.message}`));
     if (done) news = true;
   }
   if (why && why !== r.unsaved) addEvent(r, { type: "note", text: `${why} It tries again after the next change.` });
