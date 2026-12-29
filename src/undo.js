@@ -8,6 +8,7 @@ import { diff } from "./diff.js";
 import { into, inside, Moved } from "./into.js";
 import { undone } from "./seen.js";
 import { roots, showOf } from "./roots.js";
+import { sides } from "./paint.js";
 import { shoot, settle, copyTo, kept, tries, flush, solid, hash, unload, BIG } from "./scan.js";
 
 export { BIG };
@@ -414,7 +415,7 @@ export function text(a, b, near) {
   if (a.includes(0) || b.includes(0)) return { note: "This isn't a text file." };
   const out = diff(a.toString("utf8"), b.toString("utf8"), near);
   if (!out) return { note: "This file is too big to compare line by line." };
-  return { lines: out };
+  return { lines: out, [sides]: [a, b] };
 }
 
 export const isLink = (sha) => !!sha?.startsWith("link:");

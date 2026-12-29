@@ -35,6 +35,7 @@
     "@xterm/xterm": "6.0.0",
     "cross-spawn": "^7.1.2",
     "electron-updater": "^6.8.11",
+    "highlight.js": "11.13.0",
     "js-yaml": "^4.3.3",
     "openai": "^7.72.0",
     "unpdf": "^3.1.0"
@@ -68,6 +69,8 @@
       "!node_modules/**/*.{map,ts,mts,cts,tsbuildinfo}",
       "!node_modules/{openai,@anthropic-ai/sdk,@xterm/*}/src/**",
       "!node_modules/@xterm/*/lib/*.js",
+      "!node_modules/highlight.js/{es,scss,styles}/**",
+      "!node_modules/highlight.js/lib/**/*.js.js",
       "!node_modules/node-pty/{src,scripts,third_party,build,deps}/**",
       "!node_modules/node-pty/prebuilds/!(${platform}-${arch})/**",
       "!node_modules/node-pty/**/*.pdb",

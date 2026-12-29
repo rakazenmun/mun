@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import * as store from "./store.js";
 import * as agents from "./agent.js";
+import { hold } from "./paint.js";
 import * as undo from "./undo.js";
 import * as git from "./git.js";
 import * as plugins from "./plugins.js";
@@ -177,7 +178,7 @@ export function lines(id, q) {
   if ([before, after].some(undo.isLink)) return { note: "This is a link." };
   if (after === "big") return { note: "This file is over 10 MB, so mun doesn't show its lines." };
   const [a, b] = [after, before].map((s) => undo.held(id, sha(s) ? s : null, file));
-  return a === null || b === null ? { note: "mun didn't keep a copy of this version." } : undo.text(Buffer.from(a), Buffer.from(b));
+  return a === null || b === null ? { note: "mun didn't keep a copy of this version." } : hold(file, undo.text(Buffer.from(a), Buffer.from(b)));
 }
 
 const many = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;

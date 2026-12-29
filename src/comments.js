@@ -7,6 +7,7 @@ import * as debate from "./debate.js";
 import { bus, clean, send as tell } from "./bus.js";
 import { named, bare, quote } from "./trigger.js";
 import { shown as nameOf } from "./roots.js";
+import { hold } from "./paint.js";
 
 export const MOST = 200;
 const KEEP = 100;
@@ -126,7 +127,7 @@ export function change(id, cid, n) {
 }
 
 export function shown(id, file, key, out) {
-  return out.lines && agents.get(id) ? { ...out, agentId: id, path: file, key, seats: seats(id, file, key, out.lines) } : out;
+  return out.lines && agents.get(id) ? { ...hold(file, out), agentId: id, path: file, key, seats: seats(id, file, key, out.lines) } : out;
 }
 
 function seats(id, file, key, rows) {
