@@ -16,6 +16,8 @@ const ALL = 48000;
 const BYTES = MOST * 4;
 const OLD = 4;
 const names = ["AGENTS.md", "CLAUDE.md"];
+const mine = ["AGENTS.local.md", "CLAUDE.local.md"];
+export const YOURS = "yours";
 const tools = ["list_files", "read_file", "search_files", "write_file", "edit_file", "delete_file", "move_file"];
 const writes = ["write_file", "edit_file", "delete_file", "move_file"];
 const state = store.load("guide.json", []);
@@ -56,8 +58,8 @@ export function cut(text, most = MOST) {
 
 export const hides = (raw) => !!raw.replace(usual, "").match(unseen);
 
-function read(base, dir, show, shut) {
-  for (const name of names) {
+function read(base, dir, show, shut, list = names) {
+  for (const name of list) {
     let data;
     let full;
     try {
@@ -77,40 +79,82 @@ function read(base, dir, show, shut) {
   }
 }
 
+// rules kept as a folder of files or as one file, and what each is called when it's asked about
 const CURSOR = ".cursor/rules";
+const folders = [CURSOR, ".windsurf/rules", ".devin/rules"];
+const singles = [[".cursorrules", CURSOR], [".windsurfrules", ".windsurf/rules"]];
+const COPILOT = ".github/copilot-instructions.md";
 
-function cursor(base, _, show, shut, far) {
-  const dir = resolve(base, CURSOR);
-  if (!dir.inside || shut?.(dir.full) || !fs.statSync(dir.full, { throwIfNoEntry: false })?.isDirectory()) return;
-  const always = [];
-  const rest = [];
-  let raw = "";
-  let long = false;
-  for (const name of fs.readdirSync(dir.full).filter((f) => f.endsWith(".mdc") && tidy(f) === f).sort().slice(0, 50)) {
-    let data;
-    try {
-      const spot = resolve(base, `${CURSOR}/${name}`);
-      if (!spot.inside || spot.git || shut?.(spot.full)) continue;
-      data = grab(spot, BYTES + 1);
-    } catch {
-      continue;
-    }
-    if (data.includes(0)) continue;
-    const one = clean(data.toString("utf8", 0, BYTES)).replace(/\r\n/g, "\n");
-    const [, head = "", body = one] = one.match(/^---\n([^]*?)\n---(?:\n([^]*))?$/) || [];
-    const get = (k) => head.match(new RegExp(`^${k}:[ \\t]*(.+)$`, "m"))?.[1].trim().replace(/^(["'])(.*)\1$/, "$2") || "";
-    raw += one;
-    long ||= data.length > BYTES;
-    if (get("alwaysApply") === "true" || !head) always.push(`# ${name}\n\n${body.trim()}`);
-    else if (!far && (get("globs") || get("description"))) rest.push(`- ${CURSOR}/${name}: ${[get("globs"), get("description")].filter(Boolean).join(", ")}`);
-  }
-  const all = tidy([...always, rest.length ? `Read these first when they fit what you do:\n${rest.join("\n")}` : ""].filter(Boolean).join("\n\n"));
-  if (!all) return;
-  const text = cut(all);
-  return { path: show ? `${show}/${CURSOR}` : CURSOR, dir: show, full: dir.full, text, more: long || text !== all, hid: hides(raw), sha: crypto.createHash("sha256").update(text).digest("hex") };
+function within(dir, end, rel = "", deep = 3) {
+  return fs.readdirSync(path.join(dir, rel), { withFileTypes: true }).filter((it) => tidy(it.name) === it.name).flatMap((it) => {
+    const at = path.posix.join(rel, it.name);
+    if (it.isDirectory()) return deep ? within(dir, end, at, deep - 1) : [];
+    return it.name.endsWith(end) ? [at] : [];
+  });
 }
 
-const dirOf = (p) => (p.endsWith(CURSOR) ? p.slice(0, -CURSOR.length - 1) : path.posix.dirname(p).replace(/^\.$/, ""));
+function rulesIn(base, at) {
+  const dir = resolve(base, at);
+  if (!dir.inside || !fs.statSync(dir.full, { throwIfNoEntry: false })?.isDirectory()) return { full: dir.full, files: [] };
+  return { full: dir.full, files: within(dir.full, at === CURSOR ? ".mdc" : ".md").sort().slice(0, 50) };
+}
+
+export function parts(raw) {
+  const [, head = "", body = raw] = raw.match(/^---\n([^]*?)\n---(?:\n([^]*))?$/) || [];
+  const get = (k) => head.match(new RegExp(`^${k}:[ \\t]*(.+)$`, "m"))?.[1].trim().replace(/^(["'])(.*)\1$/, "$2") || "";
+  const how = get("trigger");
+  const when = [get("globs"), get("applyTo").replace(/^\*\*(\/\*)?$/, ""), get("description")].filter(Boolean).join(", ");
+  return { body: body.trim(), when, always: how ? how === "always_on" : get("alwaysApply") === "true" || !head };
+}
+
+// far is the person's own folder, for the files git doesn't have
+function ruled(at, far) {
+  return (base, _, show, shut) => {
+    const here = rulesIn(base, at);
+    const away = far ? rulesIn(far, at) : { files: [] };
+    const always = [];
+    const rest = [];
+    const left = [];
+    const out = [];
+    let raw = "";
+    let long = false;
+    const all = [...here.files.map((name) => [base, name]), ...away.files.filter((f) => !here.files.includes(f)).map((name) => [far, name, true])];
+    for (const [from, name, own] of all.sort((a, b) => (a[1] < b[1] ? -1 : 1))) {
+      let data;
+      try {
+        const spot = resolve(from, `${at}/${name}`);
+        if (!spot.inside || spot.git || shut?.(spot.full)) continue;
+        data = grab(spot, BYTES + 1);
+      } catch {
+        continue;
+      }
+      if (data.includes(0)) continue;
+      const one = clean(data.toString("utf8", 0, BYTES)).replace(/\r\n/g, "\n");
+      const { body, when, always: on } = parts(one);
+      if (!on && !when) {
+        left.push(name);
+        continue;
+      }
+      raw += one;
+      long ||= data.length > BYTES;
+      if (own) out.push(name);
+      if (on) always.push(`# ${name}\n\n${body}`);
+      else if (own) always.push(`# ${name}, only for this: ${when}\n\n${body}`);
+      else rest.push(`- ${at}/${name}: ${when}`);
+    }
+    const full = (here.files.length ? here : away).full;
+    if (shut?.(full)) return;
+    const text = tidy([...always, rest.length ? `Read these first when they fit what you do:\n${rest.join("\n")}` : ""].filter(Boolean).join("\n\n"));
+    if (!text) return;
+    const got = cut(text);
+    return { path: show ? `${show}/${at}` : at, dir: show, full, text: got, more: long || got !== text, hid: hides(raw), sha: crypto.createHash("sha256").update(got).digest("hex"), ...(out.length && { far: out }), ...(left.length && { left }) };
+  };
+}
+
+const dirOf = (p) => {
+  const at = [...folders, COPILOT].find((f) => p === f || p.endsWith(`/${f}`));
+  return at ? p.slice(0, -at.length - 1) : path.posix.dirname(p).replace(/^\.$/, "");
+};
 
 const pre = (a) => (a.spot ? `${a.spot}:` : "");
 
@@ -128,7 +172,7 @@ function look(a, told, near) {
   const all = eachRepo(a);
   const found = [];
   for (const v of all) {
-    const mine = (keys) => keys.map(split).filter(([name]) => name === (v.spot || "")).map(([, p]) => p);
+    const inThis = (keys) => keys.map(split).filter(([name]) => name === (v.spot || "")).map(([, p]) => p);
     const { at, root, sub } = place(v);
     const shut = rules.shut(v);
     const list = [];
@@ -140,12 +184,20 @@ function look(a, told, near) {
     };
     if (sub && !near) for (const dir of ["", ...steps(sub).slice(0, -1)]) add(root, dir, dir);
     if (!near) {
-      if (sub) add(root, "", "", cursor);
-      add(v.folder, "", sub, cursor);
       // most people keep these out of git, so the agent's own copy doesn't have them
-      if (v.git && !list.length) add(v.git.repo, "", sub, (...x) => cursor(...x, true));
+      const far = v.git?.repo || (a.race && at !== store.native(root) && at) || "";
+      const own = (n) => n && { ...n, far: [path.posix.basename(n.path)] };
+      const one = (base, dir, show, name) => add(base, dir, show, (b, d, sh, no) => read(b, d, sh, no, [name]) || (base === v.folder && far ? own(read(far, d, sh, no, [name])) : undefined));
+      for (const [base, show] of [...(sub ? [[root, ""]] : []), [v.folder, sub]]) {
+        const both = [base, base === v.folder && far].filter(Boolean);
+        for (const at of folders) add(base, "", show, ruled(at, both[1]));
+        for (const [name, at] of singles) if (!both.some((b) => rulesIn(b, at).files.length)) one(base, "", show, name);
+        if (!both.some((b) => read(b, "", show, shut))) one(base, ".github", path.posix.join(show, ".github"), "copilot-instructions.md");
+      }
+      if (far && !read(v.folder, "", sub, shut)) add(far, "", sub, (...x) => own(read(...x)));
+      for (const name of mine) one(v.folder, "", sub, name);
     }
-    for (const dir of near ? mine(near) : ["", ...mine(told.dirs)]) add(v.folder, dir, [sub, dir].filter(Boolean).join("/"));
+    for (const dir of near ? inThis(near) : ["", ...inThis(told.dirs)]) add(v.folder, dir, [sub, dir].filter(Boolean).join("/"));
     found.push({ at, name: v.spot, list });
   }
   return found;
@@ -235,7 +287,7 @@ export function wrote(full, since) {
 
 async function put(a, at, n, done) {
   const was = project(at)?.files.findLast((f) => f.path === n.path && f.ok);
-  const guide = { at, ...(n.repo && { file: n.path }), more: n.more, hid: n.hid, changed: !!was, by: wrote(n.full, was?.at || 0), lines: (was && diff(was.text, n.text, MOST)) || null };
+  const guide = { at, ...(n.repo && { file: n.path }), ...(n.far && { far: n.far.slice(0, 20) }), ...(n.left && { left: n.left.slice(0, 20) }), more: n.more, hid: n.hid, changed: !!was, by: wrote(n.full, was?.at || 0), lines: (was && diff(was.text, n.text, MOST)) || null };
   const req = { kind: "guide", target: n.key, detail: n.text, guide };
   const { choice, dropped } = await broker.ask(a, req);
   done(req, choice, dropped);

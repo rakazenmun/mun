@@ -67,7 +67,9 @@ test("Cursor's rules that aren't in git still reach an agent on its own branch",
   const gil = await add("Gil", "", { repo: dir });
   script("Gil", done);
   await say("Gil", "write a page");
-  assert.equal((await ask()).detail, "# style.mdc\n\nNo semicolons.");
+  const r = await ask();
+  assert.equal(r.detail, "# style.mdc\n\nNo semicolons.\n\n# x.mdc, only for this: *.js\n\nx");
+  assert.deepEqual(r.guide.far, ["style.mdc", "x.mdc"]);
   await answer("once");
   await idle(gil);
   assert.match(sent("Gil"), /> No semicolons/);
@@ -272,4 +274,42 @@ test("a deleted file stops counting, and an old chat file without notes still op
   await run(quin);
   assert.match(sent("Quin"), /Stop following AGENTS\.md/);
   assert.equal((await api("GET", `/api/agents/${quin.id}`)).guide.files.length, 0);
+});
+
+test("rules outside git come along when the repo has notes of its own, in one ask with the ones in git", async () => {
+  const dir = folder({ "AGENTS.md": "Use tabs.", ".cursor/rules/a.mdc": "---\nalwaysApply: true\n---\nIn git.\n" }, true);
+  put(dir, { ".cursor/rules/deep/b.mdc": "---\nalwaysApply: true\n---\nOnly here.\n", ".cursor/rules/c.mdc": "---\nalwaysApply: false\n---\nOn a mention.\n", "CLAUDE.local.md": "My own port is 4000." });
+  const rae = await add("Rae", "", { repo: dir });
+  script("Rae", done);
+  await say("Rae");
+  const first = await ask();
+  assert.deepEqual([first.target, first.detail, first.guide.far, first.guide.left], [".cursor/rules", "# a.mdc\n\nIn git.\n\n# deep/b.mdc\n\nOnly here.", ["deep/b.mdc"], ["c.mdc"]]);
+  const { guideNotes } = await import("../web/asks.js");
+  assert.deepEqual(guideNotes(first), ["deep/b.mdc isn't in git, so mun reads it from your own folder.", "Not in here: c.mdc. Cursor only uses it when you mention it."]);
+  await answer("once");
+  const own = await until(() => broker.list().find((x) => x.target === "CLAUDE.local.md"));
+  assert.deepEqual(own.guide.far, ["CLAUDE.local.md"]);
+  await answer("once", own.id);
+  const last = await until(() => broker.list().find((x) => x.target === "AGENTS.md"));
+  assert.equal(last.guide.far, undefined);
+  await answer("once", last.id);
+  await idle(rae);
+  for (const t of ["Only here", "My own port", "Use tabs"]) assert.match(sent("Rae"), new RegExp(t));
+  assert.equal(fs.existsSync(path.join(agents.get(rae.id).data.folder, "CLAUDE.local.md")), false);
+});
+
+test("Windsurf's and Copilot's rules are read too, and an older single file only without the new folder", async () => {
+  const dir = folder({ ".windsurf/rules/x.md": "---\ntrigger: always_on\n---\nWind.", ".windsurf/rules/y.md": "---\ntrigger: manual\n---\nNo.", ".windsurfrules": "Old wind.", ".cursorrules": "Old cursor.", ".github/copilot-instructions.md": "Pilot." });
+  const sky = await add("Sky", dir);
+  script("Sky", done);
+  await say("Sky");
+  const seen = [];
+  for (let n = 0; n < 3; n++) {
+    const r = await until(() => broker.list().find((x) => !seen.some(([t]) => t === x.target)));
+    seen.push([r.target, r.detail]);
+    await answer("once", r.id);
+  }
+  await idle(sky);
+  assert.deepEqual(seen, [[".windsurf/rules", "# x.md\n\nWind."], [".cursorrules", "Old cursor."], [".github/copilot-instructions.md", "Pilot."]]);
+  assert.doesNotMatch(sent("Sky"), /Old wind|> No\./);
 });

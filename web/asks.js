@@ -9,7 +9,7 @@ export const isOdd = (s) => s.search(hidden) >= 0;
 export const odd = (s) => swap(esc(s), (c) => `<span class="odd" title="Hidden character">U+${c.toUpperCase().padStart(4, "0")}</span>`);
 const signs = { add: ["+", "New"], edit: ["~", "Changed"], gone: ["−", "Deleted"], "+": ["+", "Added"], "-": ["-", "Removed"] };
 export const sign = (how) => `<span class="sign">${signs[how] ? `<span aria-hidden="true">${signs[how][0]}</span><span class="sr"> ${signs[how][1]} </span>` : how}</span>`;
-export const unhide = (r) => ({ ...r, target: seen(r.target), detail: seen(r.detail), reason: seen(r.reason), ...(r.command && { command: seen(r.command) }), ...(r.guide && { guide: { ...r.guide, at: seen(r.guide.at), ...(r.guide.name && { name: seen(r.guide.name) }), ...(r.guide.files && { files: r.guide.files.map(seen) }) } }) });
+export const unhide = (r) => ({ ...r, target: seen(r.target), detail: seen(r.detail), reason: seen(r.reason), ...(r.command && { command: seen(r.command) }), ...(r.guide && { guide: { ...r.guide, at: seen(r.guide.at), ...(r.guide.name && { name: seen(r.guide.name) }), ...Object.fromEntries(["files", "far", "left"].filter((k) => r.guide[k]).map((k) => [k, r.guide[k].map(seen)])) } }) });
 
 // the others ask about a command that already ran or that you picked
 export const canEdit = (r) => r.kind === "command" && !r.test && (!r.act || r.act === "box not ready");
@@ -49,9 +49,13 @@ export function wallNotes(r) {
   return [box, reach, read, again].filter(Boolean);
 }
 
+const some = (all) => (all.length > 4 ? `${all.slice(0, 3).join(", ")} and ${all.length - 3} more` : all.length > 1 ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all[0]);
+
 export const guideNotes = ({ guide: g }) => [
   g.changed && (g.by ? `${g.by} changed it since you allowed it.` : "It changed since you allowed it."),
   !g.changed && g.by && (g.skill === "about" ? `${g.by} wrote or changed one of these.` : `${g.by} wrote this file.`),
+  g.far?.length > 0 && `${some(g.far)} ${g.far.length > 1 ? "aren't" : "isn't"} in git, so mun reads ${g.far.length > 1 ? "them" : "it"} from your own folder.`,
+  g.left?.length > 0 && `Not in here: ${some(g.left)}. Cursor only uses ${g.left.length > 1 ? "them" : "it"} when you mention ${g.left.length > 1 ? "them" : "it"}.`,
   g.more && "The file is longer than this. Agents only get the part you see.",
   g.hid && "It had hidden characters, so mun took them out.",
   g.tools && "It lists tools to use without asking. mun ignores that and asks as usual.",
