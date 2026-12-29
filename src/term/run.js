@@ -97,7 +97,7 @@ export async function models(version) {
     if (k.why) s.print(`  ${k.why}`);
   }
   if (!some.length) s.print("No models yet. Add a key in the app, set ANTHROPIC_API_KEY, OPENAI_API_KEY or GEMINI_API_KEY, or start Ollama with a model in it.");
-  return leave(door, 0, () => {});
+  return leave(door, 0);
 }
 
 export async function undo(version) {
@@ -107,7 +107,7 @@ export async function undo(version) {
   if (files.length) s.print(`Put back ${files.length} file${files.length === 1 ? "" : "s"}.`);
   for (const f of files) s.print(`  ${f}`);
   for (const f of skipped) s.print(`Couldn't put back ${f}.`);
-  return leave(door, skipped.length ? 1 : 0, () => {});
+  return leave(door, skipped.length ? 1 : 0);
 }
 
 const MOST = 12;
@@ -118,7 +118,7 @@ export async function news(version, o) {
   const { live, ...catchup } = await call(door, "POST", "/api/news");
   const { rows, busy, helped, files } = rowsOf(catchup, live);
   const cost = rows.length ? costLine(catchup.cost) : "";
-  const leaves = () => leave(door, 0, () => {});
+  const leaves = () => leave(door, 0);
   if (o.json) {
     s.print({ raw: json({ from: catchup.from, to: catchup.to, cost: catchup.cost, busy, helped, rows: rows.map(({ name, project, group, text, more, files, extra, at }) => ({ agent: name, project, group, text, more, files, extra, at })) }) });
     return leaves();

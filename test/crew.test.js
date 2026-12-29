@@ -311,6 +311,14 @@ test("with mun closed the agent works in your terminal, and other terminals join
   assert.equal(fs.readFileSync(path.join(at.cwd, "a.txt"), "utf8"), "one\n2\n");
 });
 
+test("with mun closed, commands in several terminals at once all get their answer", async () => {
+  const run = from(repo("many"), fresh());
+  for (let n = 0; n < 4; n++) {
+    const got = await Promise.all([["agents"], ["asks"], ["follow", "nobody"], ["agents", "--json"], ["news"], ["models"]].map((a) => run(...a)));
+    assert.deepEqual(got.map((r) => r.code), [0, 0, 1, 0, 0, 0], got.map((r) => r.all).join("\n"));
+  }
+});
+
 test("Ctrl+C with mun closed stops the agent", tty, async () => {
   const env = fresh();
   const at = repo("cut");

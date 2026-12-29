@@ -980,6 +980,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     if (url.pathname.startsWith("/api/")) {
       if (!signed) return json(res, 401, { error: "Sign in again." });
       if (url.pathname === "/api/term" && req.method === "POST") return term.serve(res, await body(req).catch(() => ({})));
+      if (url.pathname === "/api/term/hold" && req.method === "POST") return crew.hold(res);
       if (url.pathname === "/api/term/follow" && req.method === "POST") return crew.follow(res, await body(req).catch(() => ({})));
       const route = routes.find(([m, re]) => m === req.method && re.test(url.pathname));
       if (!route) return json(res, 404, { error: "Not found." });

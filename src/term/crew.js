@@ -30,6 +30,16 @@ const active = (r) => r.running || ["working", "waiting", ...(quiet ? [] : ["lim
 
 export const busy = () => agents.all().some((a) => ["working", "waiting"].includes(a.status) || goal.checking(a.id));
 
+const holds = new Set();
+export const held = () => holds.size > 0;
+
+export function hold(res) {
+  holds.add(res);
+  res.on("close", () => holds.delete(res)).on("error", () => {});
+  res.writeHead(200, { "cache-control": "no-store" });
+  res.write("\n");
+}
+
 // find
 const near = (a, folder) => !!folder && roots(a).flatMap((x) => [x.git?.repo, x.folder]).some((f) => f && fs.existsSync(f) && store.under(f, folder));
 const projectOf = (a) => store.getProject(a.project || "main")?.name || "";

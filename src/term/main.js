@@ -35,6 +35,7 @@ export async function main(argv, version) {
   } catch (err) {
     console.error(safe(err.message));
     if (argv.includes("--json")) console.log(json({ type: "end", state: "refused", why: err.message }));
+    await (await import("./door.js")).others();
     leave(err.usage ? 2 : 1);
   }
 }

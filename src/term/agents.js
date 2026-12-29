@@ -27,7 +27,7 @@ function hands(o) {
 
 const done = async (door, code = 0) => {
   await new Promise((go) => out.write("", go));
-  return leave(door, code, () => {});
+  return leave(door, code);
 };
 
 const one = (words, use) => {

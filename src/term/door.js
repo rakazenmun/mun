@@ -36,30 +36,34 @@ export const claim = (app = false) => alone(() => !holder() && (opened("", app),
 
 const names = { ANTHROPIC_API_KEY: ["anthropic", "Anthropic"], OPENAI_API_KEY: ["openai", "OpenAI"], GEMINI_API_KEY: ["gemini", "Gemini"], OPENROUTER_API_KEY: ["openrouter", "OpenRouter"] };
 
+let mine = null;
+
 async function own(version) {
   const store = await import("../store.js");
   const { start } = await import("../server.js");
   const jobs = await import("./serve.js");
   const crew = await import("./crew.js");
-  const busy = () => jobs.busy() || crew.busy();
+  const work = () => jobs.busy() || crew.busy();
+  const busy = () => work() || crew.held();
   for (const [name, [provider, label]] of Object.entries(names)) {
     const secret = process.env[name]?.trim();
     if (secret) store.lend({ id: `env${provider}`, provider, label: `${label} from ${name}`, secret });
   }
   for (const s of ["SIGINT", "SIGTERM"]) process.removeAllListeners(s);
   const server = await start({ port: 0, quiet: true });
-  return { port: server.address().port, token: server.token, busy, version };
+  return (mine = { port: server.address().port, token: server.token, busy, work, held: crew.held, version });
 }
 
 export async function reach(version) {
-  const mine = await alone(() => !holder() && (opened(`mun ${version} in a terminal, on ${process.platform} ${process.arch}`, false, true), true));
-  if (mine) return own(version);
-  for (;;) {
+  const first = await alone(() => !holder() && (opened(`mun ${version} in a terminal, on ${process.platform} ${process.arch}`, false, true), true));
+  if (first) return own(version);
+  for (const from = Date.now(); ; ) {
     const x = holder();
     if (!x) return reach(version);
     if (x.away) throw new Error(`mun is open on ${x.away} with this same folder. Close it there first.`);
-    if (x.port) return { port: x.port, token: x.token };
-    if (Date.now() - x.at > 30000) throw new Error("The mun that's open is too old to take jobs from a terminal. Update it, or close it and try again.");
+    if (x.port && (await hold(x))) return { port: x.port, token: x.token };
+    if (x.port && Date.now() - from > 10000) throw new Error("mun is open but doesn't answer. Close it and try again.");
+    if (!x.port && Date.now() - x.at > 30000) throw new Error("The mun that's open is too old to take jobs from a terminal. Update it, or close it and try again.");
     await wait(200);
   }
 }
@@ -71,6 +75,12 @@ function send(door, method, url, body) {
     req.end(body ? JSON.stringify(body) : undefined);
   });
 }
+
+// a mun in another terminal ends with its own job, and one that ended under this call lost what it asked for
+const hold = (door) => send(door, "POST", "/api/term/hold").then((res) => {
+  res.on("error", () => {}).resume();
+  return true;
+}, () => false);
 
 async function* lines(res) {
   res.setEncoding("utf8");
@@ -108,9 +118,19 @@ export async function follow(door, body, on, url = "/api/term") {
   return end;
 }
 
+async function empty(busy, now, say = (t) => console.error(t)) {
+  const from = Date.now();
+  for (let told = false; busy(); await wait(50)) {
+    if (told || (!now?.() && Date.now() - from < 1000)) continue;
+    told = true;
+    say("Another terminal's job runs inside this one, so it stays open until that's done. Ctrl+C stops both.");
+  }
+}
+
+export const others = () => mine && empty(mine.held);
+
 export async function leave(door, code, say) {
-  if (door?.busy?.()) say("Another terminal's job runs inside this one, so it stays open until that's done. Ctrl+C stops both.");
-  while (door?.busy?.()) await wait(200);
+  if (door?.busy) await empty(door.busy, door.work, say);
   quit(door, code);
 }
 
