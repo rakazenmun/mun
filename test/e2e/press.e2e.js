@@ -65,6 +65,19 @@ test("a second press right after the first one counts too", async () => {
   await page.waitForFunction(() => !window.link.isConnected);
 });
 
+test("a project you make is the one you're in, also when you press again right away", async () => {
+  await go("#/projects");
+  await page.locator('[data-act="add-project"]').first().click();
+  await page.locator('#sheet [name="name"]').fill("Shop");
+  await page.evaluate(() => {
+    document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    document.querySelector('form[data-form="project"]').requestSubmit();
+  });
+  await page.locator(".head .sub", { hasText: "0 agents in Shop" }).waitFor();
+  await page.waitForTimeout(1200);
+  assert.equal(await page.locator(".head .sub", { hasText: "0 agents in Shop" }).count(), 1);
+});
+
 test("news still comes in while the mouse stays down", async () => {
   await go("#/agents");
   await page.locator(".head h1", { hasText: "Agents" }).waitFor();

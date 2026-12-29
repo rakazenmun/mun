@@ -67,8 +67,10 @@ async function connect(on) {
       const all = (left + text.decode(value, { stream: true })).split("\n");
       left = all.pop();
       for (const l of all.filter((l) => l.startsWith("data: "))) {
-        await calm();
-        hear(JSON.parse(l.slice(6)), on);
+        const p = JSON.parse(l.slice(6));
+        // a project you just made has to be open before the next request goes out
+        if (p.op !== "projects") await calm();
+        hear(p, on);
         await turn();
       }
     }
