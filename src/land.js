@@ -110,7 +110,7 @@ export async function land(agent, { how = "all", title = "", text = "", skip = [
     if (files.length) throw new Error(`${branch} conflicts with ${base}, so nothing was merged. Press Fix Conflicts, and ${agent.name} sorts it out on a copy first.`);
     const all = (await desk.git(dir, ["write-tree"])).trim();
     const tree = await swap(dir, was, skip);
-    if (tree === (await git.git(repo, "rev-parse", `${was}^{tree}`))) throw new Error(`There's nothing left to merge. ${base} has all of it already.`);
+    if (tree === (await git.git(repo, "rev-parse", `${was}^{tree}`))) throw new Error(skip.length ? `Nothing you ticked changes ${base}.` : `There's nothing left to merge. ${base} has all of it already.`);
     await fetch(repo, dir, tree, was);
     const now = await write(repo, tree, was, title, text);
     await git.forward(agent, now, loose);

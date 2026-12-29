@@ -82,7 +82,7 @@ test("a file you leave out stays with the agent", async () => {
   assert.deepEqual([g.ahead, g.commits[0].text], [1, "keep shop.db, b.txt"]);
   const again = await s.look();
   assert.deepEqual(again.files.map((f) => f.path), ["b.txt", "shop.db"]);
-  assert.match((await s.merge({ how: "one", title: "Nothing", skip: ["b.txt", "shop.db"], sha: again.sha })).error, /nothing left to merge/);
+  assert.match((await s.merge({ how: "one", title: "Nothing", skip: ["b.txt", "shop.db"], sha: again.sha })).error, /^Nothing you ticked changes main\.$/);
 });
 
 test("a branch whose change is in main already says so before you type a title", async () => {
