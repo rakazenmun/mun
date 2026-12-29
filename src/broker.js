@@ -28,7 +28,7 @@ const open = (agent, rule) => !!rule.walled && !up(agent);
 const stale = (agent, rule) => open(agent, rule) || (!!rule.runs && rule.runs !== runs(agent.folder, rule.target));
 
 export function allowed(agent, kind, target, act) {
-  return store.rulesFor(agent.as || agent.id).some((r) => covered(agent, r, kind, target, act));
+  return store.rulesFor(agent.as || agent.id).some((r) => covered(agent, r, kind, target, act)) || (kind === "web" && kinds.hasSite(agent, target));
 }
 
 // the wall on windows holds less, and no wall means no skipped ask
@@ -59,7 +59,7 @@ export function ask(agent, { kind, target, act, repo, reason, detail, test, git,
   const again = old ? (open(agent, old) ? "wall" : true) : kin && (!up(agent) ? "wall" : kinds.changed(agent, target));
   const walled = kind === "command" && act !== LOOSE && !rule && up(agent) && facts(agent);
   const like = walled && !act && holds(agent) && kinds.kindOf(target);
-  const req = { id: store.newId(), agentId: agent.id, ...(agent.race && { race: agent.race }), ...(agent.fix && { fix: agent.fix }), ...(repo && { repo }), ...(test && { test }), ...(git && { git }), ...(rule && { rule }), ...(guide && { guide }), ...(again && { again }), ...(walled && { walled }), ...(like && { like, where: kinds.where(agent) }), ...(agent.by && { by: agent.by }), ...(missing(kind, target, act) && { missing: true }), ...(whole && size(target) !== undefined && { over: size(target) }), ...(command && { command }), ...(server && { server }), agent: agent.name, kind, target, act, reason: reason || "", detail: detail || "", at: Date.now() };
+  const req = { id: store.newId(), agentId: agent.id, ...(agent.race && { race: agent.race }), ...(agent.fix && { fix: agent.fix }), ...(repo && { repo }), ...(test && { test }), ...(git && { git }), ...(rule && { rule }), ...(guide && { guide }), ...(again && { again }), ...(walled && { walled }), ...(like && { like, where: kinds.where(agent) }), ...(kind === "web" && !rule && kinds.where(agent) && { where: kinds.where(agent) }), ...(agent.by && { by: agent.by }), ...(missing(kind, target, act) && { missing: true }), ...(whole && size(target) !== undefined && { over: size(target) }), ...(command && { command }), ...(server && { server }), agent: agent.name, kind, target, act, reason: reason || "", detail: detail || "", at: Date.now() };
   return new Promise((resolve) => {
     pending.set(req.id, { req, resolve, agent, keep: agent.as || agent.id, extra: repo && agent.extra, runs: kind === "command" ? runs(agent.folder, target) : undefined });
     send({ op: "request", request: req });
@@ -84,6 +84,7 @@ export function answer(id, choice, note, edited, person = false, wide = false) {
   const like = choice === "always" && wide && req.like && kinds.kindOf(target);
   if (choice === "always" && keeps[req.kind]) keeps[req.kind](req);
   else if (like) kinds.add(item.agent, like);
+  else if (choice === "always" && wide && person && req.kind === "web" && req.where) kinds.addSite(item.agent, target);
   else if (choice === "always") store.addRule(item.keep, { kind: req.kind, target, ...(req.act && { act: req.act }), ...(item.extra && { repo: item.extra }), runs: command ? runs(item.agent.folder, command) : item.runs, ...(req.walled && { walled: true }), ...(person && req.kind === "command" && { saw: true }), at: Date.now() });
   const why = choice === "deny" ? clean(note).replace(/\s+/g, " ").trim().slice(0, 500) : "";
   send({ op: "answered", id, choice, ...(why && { why }), ...(command && { command }) });

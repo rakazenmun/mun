@@ -97,12 +97,26 @@ let kept = store.load("kinds.json", []);
 const placeOf = (agent) => fs.realpathSync(agent.git?.repo || agent.folder);
 export const where = (agent) => (agent.git ? path.basename(placeOf(agent)) : "");
 
-export const all = () => kept.map(({ id, name, at }) => ({ id, name, at }));
+export const all = () => kept.map(({ id, name, at, site }) => ({ id, name, at, ...(site && { site }) }));
 
 export function add(agent, name) {
   const at = placeOf(agent);
-  kept = kept.filter((k) => k.name !== name || k.at !== at).concat({ id: store.newId(), name, at, runs: runs(agent.folder, name), when: Date.now() });
+  kept = kept.filter((k) => k.site || k.name !== name || k.at !== at).concat({ id: store.newId(), name, at, runs: runs(agent.folder, name), when: Date.now() });
   save();
+}
+
+// a site every agent in the same repo may reach
+export function addSite(agent, name) {
+  const at = placeOf(agent);
+  if (!agent.git || hasSite(agent, name)) return;
+  kept = kept.concat({ id: store.newId(), name, at, site: true, when: Date.now() });
+  save();
+}
+
+export function hasSite(agent, name) {
+  if (!agent.git || !kept.some((k) => k.site && k.name === name)) return false;
+  const at = placeOf(agent);
+  return kept.some((k) => k.site && k.name === name && k.at === at);
 }
 
 export function remove(id) {
@@ -118,7 +132,7 @@ function save() {
 function find(agent, command) {
   const name = kept.length && kindOf(command);
   const at = name && placeOf(agent);
-  return at && kept.find((k) => k.name === name && k.at === at);
+  return at && kept.find((k) => !k.site && k.name === name && k.at === at);
 }
 
 const same = (agent, k) => !k.runs || k.runs === runs(agent.folder, k.name);

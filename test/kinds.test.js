@@ -184,3 +184,36 @@ test("no wall means no skipped ask", on, async () => {
   await assert.rejects(runTool(agent, "run_command", { command: "echo a > z.txt", reason: "try" }, ctx), /The wall went off just now/).finally(() => wall.change({ walls: true }));
   assert.equal(fs.existsSync(path.join(ada.folder, "z.txt")), false);
 });
+
+test("a site allowed for every agent counts in that repo only, and only a person can say so", async () => {
+  const other = path.join(top, "other");
+  fs.mkdirSync(other);
+  execFileSync("git", ["-C", other, "init", "-q"]);
+  fs.writeFileSync(path.join(other, "a"), "1");
+  execFileSync("git", ["-C", other, "add", "a"]);
+  execFileSync("git", ["-C", other, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]);
+  const [far, loose] = [await add("Cy", { repo: other }), await add("Loose", { repo: undefined })];
+  const data = (a) => store.getAgentData(a.id);
+  const site = "docs.example.com";
+  const can = () => [ada, bo, far, loose].map((a) => broker.allowed(data(a), "web", site));
+  const ask = (a, person, more) => {
+    const got = broker.ask(data(a), { kind: "web", target: site, detail: `https://${site}/`, ...more });
+    const r = asks().at(-1);
+    broker.answer(r.id, more ? "once" : "always", "", undefined, person, true);
+    return got.then(() => r);
+  };
+  assert.equal((await ask(loose, true)).where, undefined);
+  assert.deepEqual(can(), [false, false, false, true]);
+  assert.equal((await ask(ada, true, { rule: "ask first" })).where, undefined);
+  await ask(ada, false);
+  assert.deepEqual(can(), [true, false, false, true]);
+  assert.equal((await ask(ada, true)).where, "shop");
+  assert.deepEqual(can(), [true, true, false, true]);
+  assert.equal(broker.allowed(data(bo), "web", "x.docs.example.com"), false);
+  assert.equal(broker.allowed(data(bo), "command", site), false);
+  const { kinds } = await api("GET", "/api/rules");
+  const kept = kinds.find((k) => k.site);
+  assert.deepEqual([kept.name, kept.at], [site, repo]);
+  await api("DELETE", `/api/kinds/${kept.id}`);
+  assert.deepEqual(can(), [true, false, false, true]);
+});
