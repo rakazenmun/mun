@@ -20,6 +20,7 @@ import { pause, resume } from "./pause.js";
 import { halt } from "./setup.js";
 import { forgetOld } from "./back.js";
 import { forget } from "../env.js";
+import * as undo from "../undo.js";
 import { looksKey } from "../../web/secret.js";
 import { closeAll as closeShells } from "../shell/run.js";
 
@@ -100,6 +101,7 @@ export function edit(id, patch) {
 }
 
 export function wipe(r) {
+  undo.gone(r.data.id);
   sweep(r.dir);
   store.unspare(r.dir);
 }

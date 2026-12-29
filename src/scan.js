@@ -107,6 +107,8 @@ export function drop(id) {
   for (const f of fs.existsSync(spot(id)) ? fs.readdirSync(spot(id)) : []) if (f.startsWith("base")) fs.rmSync(path.join(spot(id), f), { force: true });
 }
 
+export const unload = (id) => known.delete(id);
+
 export const leftOf = (id) => base(id).left;
 
 export function kept(id) {

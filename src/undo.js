@@ -8,7 +8,7 @@ import { diff } from "./diff.js";
 import { into, inside, Moved } from "./into.js";
 import { undone } from "./seen.js";
 import { roots, showOf } from "./roots.js";
-import { shoot, settle, copyTo, kept, tries, flush, solid, hash, BIG } from "./scan.js";
+import { shoot, settle, copyTo, kept, tries, flush, solid, hash, unload, BIG } from "./scan.js";
 
 export { BIG };
 export const KEEP = 1000;
@@ -284,6 +284,15 @@ export async function watch(agent) {
 
 // crash
 const early = new Map();
+
+// every race left its lists of all files in memory until mun closed
+export function gone(id) {
+  const dir = agentDir(id);
+  for (const f of sound) if (within(dir, f)) sound.delete(f);
+  lists.delete(id);
+  early.delete(id);
+  unload(id);
+}
 
 export function late(agent) {
   if (!early.has(agent.id)) early.set(agent.id, catchUp(agent).catch((err) => oops("Catch up", err)));
