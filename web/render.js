@@ -26,6 +26,7 @@ import { agentsPage } from "./pages/agents.js";
 import { archivePage, loadShelved, loadShelvedOne, shelvedPage } from "./pages/archive.js";
 import { shelfPage, loadShelf } from "./pages/plugins.js";
 import { settingsPage, routerModels, loadMemory } from "./pages/settings.js";
+import { loadImport } from "./pages/import.js";
 import { routerPage, loadRoutes } from "./pages/router.js";
 import { dashPage, paintDash, countBoxes, reading } from "./pages/dashboard.js";
 import { isSettings, pin, settingsNav, up } from "./places.js";
@@ -128,7 +129,10 @@ function render() {
     main.innerHTML = localPage();
     loadOllama("local");
     loadMemory().catch((e) => toast(e.message));
-  } else if (hash.startsWith("settings")) main.innerHTML = settingsPage(hash);
+  } else if (hash.startsWith("settings")) {
+    main.innerHTML = settingsPage(hash);
+    if (/^settings\/import/.test(hash)) loadImport(hash).catch((e) => toast(e.message));
+  }
   else if (hash === "router") {
     main.innerHTML = routerPage();
     routerModels(app.settings.router?.keyId);

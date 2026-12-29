@@ -12,6 +12,7 @@ const icon = {
   devices: `<rect x="2.5" y="4" width="10.5" height="8" rx="1.6"/><path d="M5 15h5"/><rect x="12" y="7.5" width="5.5" height="9" rx="1.4"/>`,
   mcp: `<rect x="3" y="3.5" width="14" height="5.5" rx="1.6"/><rect x="3" y="11" width="14" height="5.5" rx="1.6"/><path d="M6 6.3h.1M6 13.8h.1"/>`,
   plugins: puzzle,
+  import: `<path d="M10 3v9M6.5 8.5L10 12l3.5-3.5"/><path d="M3.5 12.5v2A1.5 1.5 0 0 0 5 16h10a1.5 1.5 0 0 0 1.5-1.5v-2"/>`,
   debate: `<path d="M2.5 4.5A1.5 1.5 0 0 1 4 3h6a1.5 1.5 0 0 1 1.5 1.5V8A1.5 1.5 0 0 1 10 9.5H6l-3 2.5V9.2A1.5 1.5 0 0 1 2.5 8z"/><path d="M17.5 12A1.5 1.5 0 0 0 16 10.5h-6A1.5 1.5 0 0 0 8.5 12v2.5A1.5 1.5 0 0 0 10 16h4l3 2.5v-2.8a1.5 1.5 0 0 0 .5-1.2z"/>`,
   race: `<path d="M4.5 17.5v-15"/><path d="M4.5 3.5c4-2 7 2 11 0v7.5c-4 2-7-2-11 0"/>`,
   scores: `<path d="M4 16.5v-5M10 16.5v-13M16 16.5V8"/>`,
@@ -23,7 +24,7 @@ const inSettings = [
   [["settings/general", "General", icon.general]],
   [["keys", "API Keys", icon.keys], ["local", "Local Models", icon.local], ["router", "Router", icon.router]],
   [["rules", "Rules", icon.rules], ["settings/walls", "Sandbox", icon.walls]],
-  [["settings/devices", "Other Devices", icon.devices], ["settings/mcp", "MCP Servers", icon.mcp], ["plugins", "Plugins", icon.plugins]],
+  [["settings/devices", "Other Devices", icon.devices], ["settings/mcp", "MCP Servers", icon.mcp], ["plugins", "Plugins", icon.plugins], ["settings/import", "Import", icon.import]],
 ];
 const others = [["race", "Race", icon.race, "chat"], ["debate", "Debate", icon.debate, "chat"], ["scores", "Scores", icon.scores, "dashboard"]];
 
@@ -31,7 +32,7 @@ const ours = () => plug.pages.map((pg) => [`p/${pg.plugin}/${pg.id}`, pg.title, 
 const groups = () => [...inSettings.slice(0, -1), [...inSettings.at(-1), ...ours()]];
 
 export const places = () => [...others, ...groups().flat().map((x) => [...x, "settings"])].map(([id, title, icon, home]) => ({ id, title, icon, home }));
-const placeOf = (hash) => places().find((p) => p.id === (hash === "settings" ? "settings/general" : hash));
+const placeOf = (hash) => places().find((p) => p.id === (hash === "settings" ? "settings/general" : hash?.replace(/^(settings\/\w+)\/.*/, "$1")));
 
 // a page from a plugin you added yourself shows in the sidebar until you take it out
 const built = (id) => app.plugins.find((p) => p.id === id.split("/")[1])?.from === "built in";

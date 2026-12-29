@@ -54,6 +54,7 @@ function palItems() {
   out.push({ label: "Import Team", hint: "Action", run: () => importSheet() });
   if (here("agents").length) out.push({ label: "Export Team", hint: "Action", run: exportTeam });
   out.push({ label: "Import Old Chats", hint: "Action", more: "claude code codex cursor history", run: oldSheet });
+  for (const [id, name] of [["cursor", "Cursor"], ["claudecode", "Claude Code"], ["codex", "Codex"], ["windsurf", "Windsurf"], ["vscode", "VS Code"]]) out.push({ label: `Import From ${name}`, hint: "Action", more: "chats rules servers shortcuts", run: () => (location.hash = `#/settings/import/${id}`) });
   out.push({ label: "Old Chats", hint: "Page", run: () => (location.hash = "#/old") });
   document.querySelectorAll(".side [data-nav]:not([data-pinned])").forEach((a) => out.push({ label: a.childNodes[1].data, hint: "Page", run: () => (location.hash = a.getAttribute("href")) }));
   for (const p of places()) out.push({ label: p.title, ...(p.id === "settings/mcp" && { more: "import claude code codex cursor" }), hint: p.home === "settings" ? "Settings" : "Page", run: () => (location.hash = `#/${p.id}`) });

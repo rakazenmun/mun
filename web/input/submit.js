@@ -1,5 +1,6 @@
 import { picksOf, broughtText } from "../bring.js";
 import { bringOld, goOn } from "../pages/old.js";
+import { bringAll } from "../pages/import.js";
 import { api, app, agentById } from "../state.js";
 import { $, day } from "../text.js";
 import { render, toast } from "../draw.js";
@@ -218,6 +219,8 @@ document.addEventListener("submit", async (ev) => {
       toast(broughtText(picks));
       const box = document.getElementById("mcp");
       if (box) box.innerHTML = mcpHtml();
+    } else if (kind === "switch") {
+      await bringAll(form);
     } else if (kind === "notes") {
       await api("POST", "/api/guide", { name: data.name, text: data.text });
       shut();

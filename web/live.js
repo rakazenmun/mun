@@ -100,7 +100,7 @@ export function onEvent(p) {
       app.providers = s.providers;
       await loadPlugins();
       paintShelf();
-      if (app.view === "dashboard" || (isSettings(app.view) && !["rules", "router", "local", "keys"].includes(app.view)) || /^(p\/|agent\/\w+$)/.test(app.view || "")) render();
+      if (app.view === "dashboard" || (isSettings(app.view) && !/^settings\/import/.test(app.view) && !["rules", "router", "local", "keys"].includes(app.view)) || /^(p\/|agent\/\w+$)/.test(app.view || "")) render();
       else side();
     });
   }

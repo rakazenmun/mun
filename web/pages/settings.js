@@ -12,6 +12,7 @@ import { changerText } from "../bring.js";
 import { keyHint } from "../needs.js";
 import { themeHtml } from "./plugins.js";
 import { pin, up } from "../places.js";
+import { importPage } from "./import.js";
 import { appKeys } from "../input/keys.js";
 
 const netText = { ask: "Sites with packages and git don't ask.", any: "They can go to every site without asking.", off: "mun asks before a command goes online." };
@@ -77,7 +78,7 @@ const servers = () => page("settings/mcp", "MCP Servers", "They give agents more
       <div class="row muted">A command runs on this computer, outside the box${windows() ? "" : " but behind the wall"}. Turn a server on for every agent here, or for one in its Edit sheet. Each tool asks before its first use.</div></div>`);
 
 const pages = { settings: general, "settings/general": general, "settings/walls": walls, "settings/devices": devices, "settings/mcp": servers };
-export const settingsPage = (hash) => (pages[hash] || general)();
+export const settingsPage = (hash) => (/^settings\/import/.test(hash) ? importPage(hash) : (pages[hash] || general)());
 
 export function capHtml() {
   return `<section class="group cap"><div class="group-head"><h2>Memory cap</h2></div>

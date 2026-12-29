@@ -1,6 +1,7 @@
 import { ownHint } from "../sheets/tracker.js";
 import { pickRow } from "../bring.js";
 import { filterPicks, pickOld } from "../pages/old.js";
+import { pickImport } from "../pages/import.js";
 import { app, api, PAGE, editor } from "../state.js";
 import { $ } from "../text.js";
 import { toast, sheet, main, say } from "../draw.js";
@@ -41,6 +42,7 @@ document.addEventListener("focusout", async (ev) => {
 document.addEventListener("change", (ev) => {
   if (ev.target.matches(".to select")) ev.target.previousElementSibling.previousElementSibling.textContent = ev.target.selectedOptions[0].text;
   if (ev.target.name === "pick" && ev.target.form?.dataset.form === "bring") return pickRow(ev.target);
+  if (ev.target.form?.dataset.form === "switch") return pickImport(ev.target);
   if (ev.target.form?.dataset.form === "old-bring" && ev.target.type === "checkbox") return pickOld(ev.target);
   if (ev.target.name === "into") {
     const { title, text } = Object.fromEntries(new FormData(ev.target.form));

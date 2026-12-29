@@ -5,6 +5,7 @@ import { $, ago, bubble, esc, long, many } from "../text.js";
 import { main, sheet, toast } from "../draw.js";
 import { closeSheet, openSheet } from "../sheet.js";
 import { up } from "../places.js";
+import { importNews } from "./import.js";
 
 const SOME = 100;
 const PART = 300;
@@ -68,8 +69,9 @@ export function oldNews(p) {
   if (p.ended) {
     paintBusy(null);
     toast([p.added && `Imported ${many(p.added, "chat")}.`, p.bad && `Couldn't read ${many(p.bad, "chat")}.`, p.why].filter(Boolean).join(" "));
-  } else if (p.total) return paintBusy(p);
+  } else if (p.total) return /^settings\/import/.test(app.view) ? importNews(p) : paintBusy(p);
   if (app.view === "old") loadOldList().catch(() => {});
+  if (/^settings\/import/.test(app.view)) importNews(p);
 }
 
 // one chat

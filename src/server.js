@@ -41,6 +41,7 @@ import * as guide from "./guide.js";
 import * as skills from "./skills.js";
 import * as local from "./local.js";
 import * as old from "./old.js";
+import * as imports from "./import.js";
 import { sweep as unlook } from "./old/copy.js";
 import { search } from "./find.js";
 import * as box from "./box.js";
@@ -811,6 +812,9 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       return meta;
     }],
     ["POST", /^\/api\/search$/, (b) => search(b.q)],
+    ["GET", /^\/api\/import$/, () => ({ apps: imports.apps() })],
+    ["POST", /^\/api\/import\/look$/, (b) => imports.look(b.app)],
+    ["POST", /^\/api\/import\/bring$/, (b) => imports.bring(b)],
     ["GET", /^\/api\/old$/, () => old.list()],
     ["DELETE", /^\/api\/old$/, () => (old.clear(), {})],
     ["POST", /^\/api\/old\/look$/, () => old.look()],
