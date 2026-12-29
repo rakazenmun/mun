@@ -11,24 +11,21 @@ import * as guide from "../guide.js";
 import * as skills from "../skills.js";
 import * as issue from "../issue.js";
 import * as local from "../local.js";
-import * as rules from "../rules.js";
 import * as undo from "../undo.js";
 import * as catchup from "../catchup.js";
-import { junkIn } from "../copies.js";
-import { bus, clean, send, tellProjects } from "../bus.js";
+import { clean, tellProjects } from "../bus.js";
 import { explain, names } from "../errors.js";
-import { veil } from "../shown.js";
-import { free, planned } from "../prices.js";
 import { paths } from "../tools.js";
 import { roots } from "../roots.js";
 import { best, provider } from "../providers/index.js";
 import * as left from "../left.js";
+import { crew, over, result } from "./end.js";
+import { feed, show, wash } from "./feed.js";
 import { line, rowsOf, warning, when } from "../../web/left.js";
 import { LOOSE, NET } from "../wall/wall.js";
 
 const ROLE = "A general helper. Works in its own folder and asks before going outside it.";
 const NOBODY = "Nobody is there to answer, and this wasn't allowed when the job started.";
-const testing = ["work", "wait", "ask", "line", "running", "check"];
 const live = new Map();
 let quiet = false;
 
@@ -43,8 +40,6 @@ export function boot(own) {
   }
   for (const a of store.listAgents()) if (a.term && !a.term.end) store.updateAgent(a.id, { term: { ...a.term, end: Date.now() } });
 }
-
-const wash = (x, fn) => (typeof x === "string" ? fn(x) : Array.isArray(x) ? x.map((v) => wash(v, fn)) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, wash(v, fn)])) : x);
 
 // models
 const usable = () => store.listKeys().filter((k) => !k.app || agents.all().some((a) => a.keyId === k.id));
@@ -72,7 +67,7 @@ function keyFor(name) {
   return key;
 }
 
-async function pick({ key, model }, old) {
+export async function pick({ key, model }, old) {
   const has = (a) => a && store.getKey(a.keyId) && { keyId: a.keyId, model: a.model };
   if (!key && !model) {
     const used = (a) => agents.get(a.id).spend.runs.at(-1)?.at || a.added;
@@ -100,7 +95,7 @@ async function pick({ key, model }, old) {
 }
 
 // folder
-function spot(folder) {
+export function spot(folder) {
   if (!path.isAbsolute(String(folder))) throw new Error("mun needs the full path of the folder.");
   const full = fs.realpathSync(folder);
   if ([store.home, os.homedir()].some((d) => store.under(full, d)) || path.dirname(full) === full) throw new Error(`An agent can use everything in the folder it works in, and ${full} is too much. Go to a project folder first.`);
@@ -129,144 +124,6 @@ function granted({ allow, commands, test }, r) {
   if (r.kind === "server" && ["reach", "internet"].includes(r.act)) return all || allow.includes("web");
   if (r.kind === "guide") return all || allow.includes("notes");
   return all || allow.includes(r.kind);
-}
-
-// feed
-const sentence = /^[\s\S]{60,}?[.!?:](?=\s)/;
-
-function feed(job, out) {
-  const { project } = job;
-  const own = (id) => agents.get(id)?.data.project === project;
-  const name = (id) => agents.get(id).data.name;
-  const open = new Map();
-  const told = new Set();
-  const at = (e) => `${e.agentId} ${e.n}`;
-  const say = (x, fn = (s) => veil(clean(s))) => out(wash(x, fn));
-
-  const flow = (e, text, end) => {
-    const s = open.get(at(e)) || { left: "", key: false };
-    const put = (text, end) => {
-      const was = s.key;
-      s.key = /-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(text) || (was && !/-----END/.test(text));
-      if (!was) say({ type: "line", kind: e.type, agent: name(e.agentId), text, end });
-    };
-    s.left += text;
-    open.set(at(e), s);
-    told.add(at(e));
-    for (;;) {
-      const end = s.left.indexOf("\n");
-      const cut = end >= 0 ? end : sentence.exec(s.left)?.[0].length;
-      if (cut === undefined) break;
-      put(s.left.slice(0, cut), end >= 0);
-      s.left = s.left.slice(cut + (end >= 0 ? 1 : 0));
-    }
-    if (!end) return;
-    if (s.left) put(s.left, true);
-    open.delete(at(e));
-  };
-
-  const event = (e) => {
-    const agent = name(e.agentId);
-    if (e.type === "text" || e.type === "thinking") {
-      if (!e.end) return;
-      if (job.lines && open.has(at(e))) flow(e, "", true);
-      if (job.lines || !e.text.trim()) return;
-      told.add(at(e));
-      return say({ type: e.type, agent, text: e.text });
-    }
-    if (e.type === "msg") {
-      if (e.dir !== "out") return;
-      job.said = e.text;
-      return say({ type: "message", agent, to: e.to, text: e.text, ...(told.has(at(e)) && { again: true }), ...(e.files && { files: e.files.map((f) => f.name) }) });
-    }
-    if (e.type === "tool") {
-      const now = `${at(e)} ${e.status}`;
-      if (job.tools.has(now) || e.status === "waiting" || (e.status === "denied" && e.output === undefined)) return;
-      job.tools.add(now);
-      const { name, label, status, note = "", output = "", try: n, most, early } = e;
-      return say({ type: "tool", agent, id: e.n, name, label, status, ...(status !== "running" && { note, output }), ...(n && { try: n, most }), ...(early && { early }) });
-    }
-    if (e.type === "rule") return say({ type: "note", agent, text: `Offered a rule: ${rules.view().offers.find((o) => o.id === e.offer)?.text}. You can add it in the app.` });
-    if (e.type === "error") job.bad = [e.text, e.fix].filter(Boolean).join(" ");
-    if (e.type === "note" || e.type === "error") say({ type: e.type, agent, text: [e.text, e.fix].filter(Boolean).join(" ") });
-  };
-
-  const ask = (r) => {
-    job.asks.set(r.id, r);
-    const ok = granted(job, r);
-    if (!ok && job.watch) return say({ type: "ask", ...r }, clean);
-    say({ type: "ask", ...r, alone: true }, clean);
-    if (r.guide) job.guides.push([r.guide, r.guide.file || r.target]);
-    setImmediate(() => broker.answer(r.id, ok ? "once" : "deny", ok ? "" : NOBODY));
-  };
-
-  const hear = (p) => {
-    if (p.op === "event" && own(p.event.agentId)) event(p.event);
-    if (p.op === "delta" && own(p.agentId) && job.lines) flow(agents.get(p.agentId).events.find((e) => e.n === p.n), p.text);
-    if (p.op === "request" && own(p.request.agentId)) ask(p.request);
-    if (p.op === "answered" && job.asks.has(p.id)) {
-      const r = job.asks.get(p.id);
-      job.asks.delete(p.id);
-      if (p.choice === "deny" && !job.stopped) job.denied++;
-      say({ type: "answer", id: p.id, choice: p.choice, why: p.why || "", ...(p.command && { command: p.command }) });
-      if (r.guide && p.choice === "off") job.guides = job.guides.filter(([, f]) => f !== (r.guide.file || r.target));
-    }
-    if (p.op === "agent" && p.agent.project === project) say({ type: "status", agent: p.agent.name, status: p.agent.status, ...(p.agent.until && { until: p.agent.until }) });
-    if (p.op === "goal" && p.goal.agentId === job.id) say({ type: "status", agent: name(job.id), status: p.goal.state === "check" ? "checking" : testing.slice(2).includes(p.goal.state) ? "testing" : agents.get(job.id).status });
-    job.look();
-  };
-  bus.on("out", hear);
-  return () => bus.off("out", hear);
-}
-
-// end
-const crew = (job) => agents.all().filter((a) => a.project === job.project).map((a) => agents.get(a.id));
-const test = (job) => goal.all().find((g) => g.agentId === job.id && g.id !== job.was);
-
-function over(job) {
-  const all = crew(job);
-  if (!all.length) return true;
-  const g = test(job);
-  if (g && testing.includes(g.state) && !job.stopped) return false;
-  if (!job.watch && all.some((r) => r.status === "limit")) return all.every((r) => !r.running);
-  return all.every((r) => !r.running && !r.inbox.length && !["working", "waiting", "limit", "paused"].includes(r.status));
-}
-
-function bill(job) {
-  const runs = crew(job).flatMap((r) => r.spend.runs.filter((x) => x.at >= job.at).map((x) => ({ ...x, key: store.getKey(r.data.keyId) })));
-  const sum = (k) => runs.reduce((n, x) => n + (x[k] || 0), 0);
-  const cost = sum("cost");
-  const key = store.getKey(crew(job)[0]?.data.keyId);
-  const pay = cost || runs.some((x) => x.priced === false) ? "paid" : planned(key?.provider) ? "plan" : key?.free || free(key?.provider) ? "free" : "paid";
-  return { dollars: cost, known: runs.every((x) => x.priced !== false), pay, input: sum("input"), output: sum("output") };
-}
-
-function result(job) {
-  const r = agents.get(job.id);
-  const g = test(job);
-  const all = crew(job);
-  const stuck = all.find((x) => x.status === "budget" || x.status === "limit" || x.status === "error");
-  const last = r?.events.findLast((e) => ["msg", "error", "tool", "note", "goal"].includes(e.type));
-  const cut = /^Paused after \d+ steps/.exec(last?.text)?.[0];
-  const trouble = { budget: "It ran out of budget.", limit: job.bad, error: job.bad }[stuck?.status] || (last?.type === "error" && job.bad);
-  const why = job.stopped ? "It was stopped." : last?.cut ? last.text : !r ? "The agent was removed." : trouble || (cut ? `${cut}. Run mun run -c "go on" to keep it going.` : "");
-  const state = job.stopped ? "stopped" : why ? "failed" : g && g.state !== "pass" ? (g.ok ? "check failed" : "test failed") : "done";
-  const files = all.flatMap((x) => undo.since(x.data.id, job.at).map((f) => ({ ...f, ...(x !== r && { agent: x.data.name }) }))).filter((f) => !junkIn(f.path));
-  const { git } = r?.data || {};
-  return {
-    type: "end",
-    state,
-    why: why || (/^(test|check) failed$/.test(state) ? g.why : ""),
-    said: job.said || "",
-    files,
-    test: g?.command ? { command: g.command, passed: g.ok || g.state === "pass", tries: g.try, why: g.ok ? "" : g.why, edits: goal.edits(g) } : null,
-    check: g?.checker ? { model: g.checker, passed: g.state === "pass", rounds: g.round, problems: g.problems } : null,
-    hint: r && !g?.command ? goal.hint(job.id) : "",
-    spent: bill(job),
-    denied: job.denied,
-    ms: Date.now() - job.at,
-    ...(git && { git: { repo: git.repo, base: git.base, branch: git.branch, folder: r.data.folder } }),
-  };
 }
 
 export function stop(id) {
@@ -348,6 +205,15 @@ function inRepo(from) {
 export async function serve(res, b) {
   const write = (x) => res.write(`${JSON.stringify(x)}\n`);
   const job = { key: store.newId(), at: Date.now(), watch: b.watch === true, lines: b.lines === true, allow: listOf(b.allow), commands: listOf(b.commands), test: String(b.test || "").trim(), tools: new Set(), asks: new Map(), guides: [], denied: 0, out: write, look: () => {} };
+  job.own = (id) => !!job.project && agents.get(id)?.data.project === job.project;
+  job.alone = (r) => {
+    const ok = granted(job, r);
+    if (!ok && job.watch) return null;
+    return () => {
+      if (r.guide) job.guides.push([r.guide, r.guide.file || r.target]);
+      setImmediate(() => broker.answer(r.id, ok ? "once" : "deny", ok ? "" : NOBODY));
+    };
+  };
   live.set(job.key, job);
   if (job.watch) catchup.here();
   res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
@@ -361,7 +227,7 @@ export async function serve(res, b) {
     if (job.stopped) stop(job.key);
     job.look();
     await done;
-    write(wash(result(job), (s) => veil(clean(s))));
+    write(show(result(job)));
   } catch (err) {
     write({ type: "end", state: "refused", why: clean(err.message) });
     if (job.fresh && job.project && !crew(job).length) agents.dropProject(job.project);
