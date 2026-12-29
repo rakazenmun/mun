@@ -174,7 +174,12 @@ test("a search that finds nothing says where its words are", async () => {
   fs.mkdirSync(path.join(folder, "apart"), { recursive: true });
   put("apart/a.js", "const zebra = 1;\n\nzulu();\n");
   put("apart/b.js", "zebra();\n");
+  fs.writeFileSync(path.join(folder, "apart", "c.js"), "export async function giraffe(a, b) {\n");
+  assert.match(await run("search_files", { query: "export function giraffe", path: "apart" }), /1: export async function giraffe/);
+  assert.match(await run("search_files", { query: "function giraffe export", path: "apart" }), /^No line has that/);
+  fs.rmSync(path.join(folder, "apart", "c.js"));
   assert.equal(await run("search_files", { query: "zebra zulu", path: "apart" }), "No line has that. On their own: zebra is in 2 files, zulu is in 1 file. All of them are in apart/a.js.");
   assert.equal(await run("search_files", { query: "zebra.*zoo", path: "apart" }), "No line has that. On their own: zebra is in 2 files (apart/a.js, apart/b.js), zoo is in no files.");
   assert.match(await run("search_files", { query: "zoo zap", path: "apart" }), /try a shorter piece/);
+  assert.equal(await run("search_files", { query: "zulu", path: "apart/b.js" }), "Nothing in apart/b.js has that, but these do:\napart/a.js\n3: zulu();");
 });

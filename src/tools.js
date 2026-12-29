@@ -737,12 +737,15 @@ function finder(query) {
     }
     return -1;
   };
-  return [(line) => line.indexOf(low), loose];
+  // "export function compare" found nothing in a file with "export async function compare"
+  const words = low.split(/[^\w$]+/).filter(Boolean);
+  const order = words.length > 1 && words.length < 9 && !low.includes("|") && new RegExp(words.map((w) => `(?<![\\w$])${w.replaceAll("$", "\\$")}(?![\\w$])`).join(".*"));
+  return [(line) => line.indexOf(low), loose, (line) => (order && line.length < 500 ? line.search(order) : -1)];
 }
 
 // an agent looked for two words that never share a line and learned nothing from it
 const pieces = (query) => {
-  const all = [...new Set(query.toLowerCase().split(/[^\w$-]+/).filter((w) => w.length > 2))];
+  const all = [...new Set(query.toLowerCase().split(/[^\w$-]+/).filter((w) => w.length > 2 && !small.common.has(w)))];
   return all.length > 1 ? all.slice(0, 8) : [];
 };
 
@@ -814,7 +817,7 @@ async function search(spots, query, { signal, shut, help }) {
       for (const [w, at] of words) if (low.includes(w)) at.push(f.show);
     }
     tests.forEach((fits, k) => {
-      if (k && hits[0].length) return;
+      if (hits.slice(0, k).some((h) => h.length)) return;
       const got = [];
       lines.forEach((l, i) => {
         const at = fits(l.toLowerCase());
@@ -1311,7 +1314,11 @@ export async function runTool(agent, name, input, ctx) {
     if (input.query.length > 1000) throw new Error("Keep the query under 1,000 characters.");
     const spots = every ? repos.map((r) => seek(agent, `${r.name}:`)) : [seek(agent, input.path)];
     if (!spots.every((s) => s.inside)) throw new Error("search_files only looks in your own folder. Use run_command to search anywhere else.");
-    const { all: n, text } = await search(spots, input.query.trim(), ctx);
+    let { all: n, text } = await search(spots, input.query.trim(), ctx);
+    if (!n && !every && spots[0].rel !== ".") {
+      const more = await search([seek(agent, spots[0].root?.name ? `${spots[0].root.name}:` : ".")], input.query.trim(), ctx);
+      if (more.all) text = `Nothing in ${spots[0].show} has that, but these do:\n${more.text}`;
+    }
     return { output: text, label: input.query, note: `${n} line${n === 1 ? "" : "s"}` };
   }
 

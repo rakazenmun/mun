@@ -81,6 +81,8 @@ export function overlap(text, old, now) {
   return pre || post ? { old: text.slice(from, to), now: fresh.slice(pre, fresh.length - post).join("\n") } : { old, now };
 }
 
+export const common = new Set("the and was were are not for with that this from but has have had you your its it's into when then than can will all any".split(" "));
+
 const numbered = (s) => s.split("\n").every((l) => /^\s*\d+:(?: |$)/.test(l));
 const bared = (s) => s.split("\n").map((l) => l.replace(/^\s*\d+:(?: |$)/, "")).join("\n");
 // it copied the line numbers of a search along with the lines
