@@ -321,10 +321,10 @@ let seen = new Map();
 const sorted = (x) => Object.entries(x || {}).sort(([a], [b]) => (a < b ? -1 : 1));
 const mark = (s) => crypto.createHash("sha256").update(JSON.stringify([s.url || parts(s), s.cwd || "", sorted(s.env), sorted(s.headers)])).digest("hex");
 
-export function lookAround() {
+export function lookAround(only) {
   const twins = new Map();
   seen = new Map();
-  return setups.all().map((app) => ({
+  return setups.all(undefined, only).map((app) => ({
     ...app,
     found: app.found.flatMap((s) => {
       const at = mark(s);
@@ -336,7 +336,7 @@ export function lookAround() {
       const id = store.newId();
       const had = servers.find((x) => x.from === at || mark(x) === at);
       seen.set(id, { ...s, app: app.name, at });
-      const row = { id, name: s.name, text: shown(s).text, web: !!s.url, env: Object.keys(s.env), headers: Object.keys(s.headers), asks: s.asks.map((name) => ({ name, may: s.may.includes(name), secret: s.secret.includes(name) })), cwd: s.cwd || "", changers: changers(s), off: !!s.off, left: s.left, had: had?.name || "", also: [], app: app.name };
+      const row = { id, name: s.name, text: shown(s).text, web: !!s.url, env: Object.keys(s.env), headers: Object.keys(s.headers), asks: s.asks.map((name) => ({ name, may: s.may.includes(name), secret: s.secret.includes(name) })), cwd: (!s.home && s.cwd) || "", changers: changers(s), off: !!s.off, keys: s.keys, project: s.project || "", left: s.left, had: had?.name || "", also: [], app: app.name };
       twins.set(at, row);
       return [row];
     }),
@@ -354,17 +354,19 @@ function free(name, app, taken) {
 
 export function bring(picks) {
   const taken = new Set(servers.map((s) => slug(s.name)));
-  const fresh = (Array.isArray(picks) ? picks : []).map(({ id, keys = {} }) => {
+  const fresh = (Array.isArray(picks) ? picks : []).map(({ id, keys = {}, copy = [], all }) => {
     const s = seen.get(id);
     if (!s) throw new Error("This list is old. Close it and press Import again.");
     const given = Object.fromEntries(s.asks.map((k) => [k, String(keys[k] ?? "").trim()]));
     for (const k of s.asks) if (!given[k] && !s.may.includes(k)) throw new Error(`Type ${k} for ${s.name}, or untick it.`);
-    const put = (x) => Object.fromEntries(Object.entries(x).filter(([, v]) => !holesIn(v).some((k) => !given[k])).map(([k, v]) => [k, fill(v, given)]));
+    const no = new Set(s.keys.map((k) => k.id).filter((k) => !copy.includes(k)));
+    if (no.has("line")) throw new Error(`Tick ${s.keys[0].name} for ${s.name}, or untick ${s.name}.`);
+    const put = (x, kind) => Object.fromEntries(Object.entries(x).filter(([k, v]) => !no.has(`${kind} ${k}`) && !holesIn(v).some((k) => !given[k])).map(([k, v]) => [k, fill(v, given)]));
     const name = free(s.name, s.app, taken);
     taken.add(slug(name));
     const line = s.parts?.map((p) => fill(p, given));
     const flat = line?.map(quote).join(" ");
-    const out = { id: store.newId(), name, from: s.at, wall: {}, env: put(s.env), headers: put(s.headers), ...(s.url ? { url: fill(s.url, given) } : JSON.stringify(words(flat)) === JSON.stringify(line) ? { command: flat } : { command: flat, parts: line }), ...(s.cwd && { cwd: fill(s.cwd, given) }) };
+    const out = { id: store.newId(), name, from: s.at, wall: {}, env: put(s.env, "env"), headers: put(s.headers, "header"), ...(all === true && { all: true }), ...(s.url ? { url: fill(s.url, given) } : JSON.stringify(words(flat)) === JSON.stringify(line) ? { command: flat } : { command: flat, parts: line }), ...(s.cwd && { cwd: fill(s.cwd, given) }) };
     const typed = s.secret.map((k) => given[k]).filter(Boolean);
     if (typed.length) out.typed = typed;
     if (out.url && !(URL.canParse(out.url) && /^https?:$/.test(new URL(out.url).protocol))) throw new Error(`The address of ${s.name} isn't a web address.`);

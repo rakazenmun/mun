@@ -72,14 +72,16 @@ test("the import sheet lists servers by app with nothing ticked", async () => {
 
 test("picking a server asks for the keys it needs, then adds only that one", async () => {
   await row("github").locator("input").check();
-  assert.equal(await page.locator("#sheet .asks:visible input").getAttribute("type"), "password");
+  assert.equal(await page.locator("#sheet .pick-more:visible [data-key]").getAttribute("type"), "password");
   await page.click("#sheet .btn.blue");
   await page.waitForSelector("#sheet .err:visible");
   assert.match(await page.innerText("#sheet .err"), /Type github-token for github/);
   await row("github").locator("input").uncheck();
-  assert.equal(await page.locator("#sheet .asks:visible").count(), 0);
+  assert.equal(await page.locator("#sheet .pick-more:visible").count(), 0);
   await row("echo").locator("input").check();
-  await page.locator("#sheet .asks:visible input").fill("?!");
+  await page.locator("#sheet .pick-more:visible [data-key]").fill("?!");
+  assert.equal(await page.locator('#sheet .pick-more:visible [name="copy"]:checked').count(), 0);
+  await page.locator('#sheet .pick-more:visible [name="copy"]').check();
   assert.equal(await page.innerText("#sheet .btn.blue"), "Add 1 Server");
   await page.evaluate(axe);
   for (const colorScheme of ["light", "dark"]) {

@@ -2,7 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parse } from "./toml.js";
-import { fill, hole, holesIn, hidden, isKey, loads, look, tidy, words } from "./shown.js";
+import { fill, hole, holesIn, hidden, isKey, loads, look, random, tidy, veil, words } from "./shown.js";
+import { projects, roam as roamOf } from "./old/homes.js";
 
 const FAT = 20e6;
 const LONG = 3000;
@@ -19,7 +20,7 @@ const inside = (dir) => {
 
 export function spots({ platform = process.platform, env = process.env, home = os.homedir() } = {}) {
   const p = platform === "win32" ? path.win32 : path.posix;
-  const roam = platform === "win32" ? env.APPDATA || p.join(home, "AppData", "Roaming") : platform === "darwin" ? p.join(home, "Library", "Application Support") : env.XDG_CONFIG_HOME || p.join(home, ".config");
+  const roam = roamOf({ platform, env, home });
   const packs = platform === "win32" ? p.join(env.LOCALAPPDATA || p.join(home, "AppData", "Local"), "Packages") : "";
   const store = packs ? inside(packs).filter((d) => /^Claude_\w+$/.test(d)).map((d) => p.join(packs, d, "LocalCache", "Roaming", "Claude", "claude_desktop_config.json")) : [];
   const code = p.join(roam, "Code", "User");
@@ -27,10 +28,14 @@ export function spots({ platform = process.platform, env = process.env, home = o
     { id: "claude", name: "Claude Desktop", files: [p.join(roam, "Claude", "claude_desktop_config.json"), ...store] },
     { id: "claudecode", name: "Claude Code", files: [p.join(env.CLAUDE_CONFIG_DIR || home, ".claude.json")] },
     { id: "cursor", name: "Cursor", files: [p.join(home, ".cursor", "mcp.json")] },
+    { id: "windsurf", name: "Windsurf", files: [p.join(home, ".codeium", "windsurf", "mcp_config.json"), p.join(platform === "win32" ? roam : env.XDG_CONFIG_HOME || p.join(home, ".config"), "devin", "mcp_config.json")] },
     { id: "vscode", name: "VS Code", files: [p.join(code, "mcp.json"), ...inside(p.join(code, "profiles")).map((d) => p.join(code, "profiles", d, "mcp.json")), p.join(env.COPILOT_HOME || p.join(home, ".copilot"), "mcp-config.json")] },
     { id: "codex", name: "Codex", files: [p.join(env.CODEX_HOME || p.join(home, ".codex"), "config.toml")] },
   ];
 }
+
+const local = { claudecode: [".mcp.json"], cursor: [".cursor", "mcp.json"], vscode: [".vscode", "mcp.json"] };
+const inProjects = (app, where) => (local[app.id] ? projects(app.id, where).map((folder) => ({ folder, file: path.join(folder, ...local[app.id]) })) : []);
 
 // reading
 function load(file) {
@@ -69,7 +74,7 @@ const pairs = (x) => (isMap(x) ? Object.entries(x) : []);
 const web = /^(http|streamable-?http)$/i;
 const run = /^(stdio|local)$/i;
 const used = {
-  all: ["type", "command", "args", "env", "url", "headers", "cwd", "disabled", "enabled", "description", "name", "version", "gallery", "dev"],
+  all: ["type", "command", "args", "env", "url", "serverUrl", "headers", "cwd", "disabled", "enabled", "description", "name", "version", "gallery", "dev"],
   codex: ["env_vars", "bearer_token_env_var", "http_headers", "env_http_headers"],
 };
 
@@ -89,6 +94,8 @@ function filler(app, inputs, folder) {
       if (!id) return skip(`It uses ${tidy(all, 40)}, which only ${app.name} can fill in.`);
       if (!kind && id === "CLAUDE_PROJECT_DIR" && folder) return folder;
       if (kind !== "input" && id in mine) return mine[id];
+      if (!kind && folder && ["workspaceFolder", "workspaceRoot"].includes(id)) return folder;
+      if (!kind && folder && id === "workspaceFolderBasename") return path.basename(folder);
       if (other !== undefined) return other;
       if (kind === "input" && !inputs.has(id)) skip(`It asks for ${tidy(id, 40)}, but the file doesn't say what that is.`);
       if (!kind && !/^[A-Za-z_]\w*$/.test(id) || /^workspace/i.test(id)) skip(`It needs a project open in ${app.name}.`);
@@ -100,8 +107,18 @@ function filler(app, inputs, folder) {
 
 const text = (v) => (["string", "number", "boolean"].includes(typeof v) ? String(v) : skip("Part of it isn't text."));
 
+// each one is copied only when the person ticks it
+const keyIn = (k, v) => !!v && !holesIn(v).length && (isKey(k) || veil(v) !== v || (random(v) && !/[\s/\\]/.test(v)) || (v.includes("://") && look({ url: v }).keys.length > 0));
+
+function keysOf(s) {
+  const of = (kind, map) => Object.entries(map).filter(([k, v]) => keyIn(k, v)).map(([name]) => ({ id: `${kind} ${name}`, name }));
+  const line = look({ url: s.url, parts: s.parts }).keys.length > 0;
+  return [...(line ? [{ id: "line", name: s.url ? "the key in its address" : "the key in its command", whole: true }] : []), ...of("env", s.env), ...of("header", s.headers)];
+}
+
 function entry(app, raw, { inputs, folder }) {
   if (!isMap(raw)) skip("Part of it isn't text.");
+  if (typeof raw.serverUrl === "string" && !raw.url) raw = { ...raw, url: raw.serverUrl };
   const put = filler(app, inputs, folder);
   const kind = typeof raw.type === "string" ? raw.type : raw.url && !raw.command ? "http" : "stdio";
   if (/^sse$/i.test(kind)) skip("It uses SSE, an older kind of connection mun doesn't have.");
@@ -144,6 +161,7 @@ function entry(app, raw, { inputs, folder }) {
   if (starts.some((v) => hidden(fill(v, {})))) skip("It has hidden letters.");
   if ([s.url, s.cwd, ...(s.parts || []), ...starts, ...Object.keys(s.env), ...Object.keys(s.headers)].join(" ").length > LONG) skip("It's too long to show in full.");
   if (look(s).unsure) skip("mun can't tell its key from the program it runs. Add it by hand.");
+  s.keys = keysOf(s);
   if (raw.disabled === true || raw.enabled === false) s.off = true;
   s.left = Object.keys(raw).filter((k) => !used.all.includes(k) && !(app.id === "codex" && used.codex.includes(k))).filter((k) => k !== "tools" || String(raw.tools) !== "*").map((k) => tidy(k, 40)).slice(0, 8);
   return s;
@@ -159,7 +177,7 @@ function groups(app, data) {
   return [{ list: data.mcpServers }];
 }
 
-export function read(app, file) {
+export function read(app, file, home = "") {
   const out = { file, found: [], skipped: [], more: 0 };
   let data;
   try {
@@ -173,7 +191,7 @@ export function read(app, file) {
     return { ...out, bad: err.line ? `Its setup file has a mistake on line ${err.line}.` : "Its setup file has a mistake in it." };
   }
   const inputs = new Map((Array.isArray(data.inputs) ? data.inputs : []).filter((i) => typeof i?.id === "string").map((i) => [i.id, i.password === true]));
-  for (const { list, folder, off } of groups(app, data)) for (const [name, raw] of pairs(list)) {
+  for (const { list, folder = home, off } of groups(app, data)) for (const [name, raw] of pairs(list)) {
     if (out.found.length + out.skipped.length >= MOST) {
       out.more++;
       continue;
@@ -181,7 +199,8 @@ export function read(app, file) {
     const s = { name: tidy(name) || "No name" };
     try {
       if (folder && hidden(folder)) skip("It has hidden letters.");
-      Object.assign(s, entry(app, raw, { inputs, folder }));
+      const got = entry(app, raw, { inputs, folder });
+      Object.assign(s, got, home && { project: brief(home), home: got.cwd === home });
       if (Array.isArray(off) && off.includes(name)) s.off = true;
       out.found.push(s);
     } catch (err) {
@@ -197,9 +216,12 @@ const brief = (file) => {
   return tidy(file.startsWith(home + path.sep) ? `~${file.slice(home.length)}` : file, 200);
 };
 
-export function all(where) {
-  return spots(where).map((app) => {
-    const seen = app.files.map((file) => read(app, file)).filter(Boolean);
+export function all(where, only) {
+  return spots(where).filter((app) => !only || app.id === only).map((app) => {
+    const seen = [...app.files.map((file) => ({ file })), ...inProjects(app, where)].map(({ file, folder }) => {
+      const s = read(app, file, folder);
+      return s?.bad && folder ? { ...s, bad: s.bad.replace(/^Its setup(?: file)?/, brief(s.file)) } : s;
+    }).filter(Boolean);
     return { id: app.id, name: app.name, files: seen.map((s) => brief(s.file)), bad: seen.map((s) => s.bad).filter(Boolean), found: seen.flatMap((s) => s.found), skipped: seen.flatMap((s) => s.skipped), more: seen.reduce((n, s) => n + s.more, 0) };
   });
 }

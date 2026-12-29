@@ -215,7 +215,7 @@ document.addEventListener("submit", async (ev) => {
       const picks = picksOf(form);
       app.mcp = (await api("POST", "/api/mcp/bring", { picks })).servers;
       shut();
-      toast(broughtText(picks.length));
+      toast(broughtText(picks));
       const box = document.getElementById("mcp");
       if (box) box.innerHTML = mcpHtml();
     } else if (kind === "old-bring") {

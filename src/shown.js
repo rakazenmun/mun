@@ -32,7 +32,7 @@ export function veil(text) {
 }
 
 // addresses
-const random = (s) => s.length >= 20 && /\d/.test(s) && /[a-z]/i.test(s) && !/\.\w{2,5}$/.test(s);
+export const random = (s) => s.length >= 20 && /\d/.test(s) && /[a-z]/i.test(s) && !/\.\w{2,5}$/.test(s);
 
 function address(url, hit) {
   const [, head, user, host, rest] = /^([a-z][\w+.-]*:\/\/|)(?:([^/?#]*)@)?([^/?#]*)([\s\S]*)$/i.exec(url);

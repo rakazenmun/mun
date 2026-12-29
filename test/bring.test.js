@@ -77,6 +77,7 @@ test("each app's file is where its docs say on Mac, Windows and Linux", () => {
     claude: ["/Users/bo/Library/Application Support/Claude/claude_desktop_config.json"],
     claudecode: ["/Users/bo/.claude.json"],
     cursor: ["/Users/bo/.cursor/mcp.json"],
+    windsurf: ["/Users/bo/.codeium/windsurf/mcp_config.json", "/Users/bo/.config/devin/mcp_config.json"],
     vscode: ["/Users/bo/Library/Application Support/Code/User/mcp.json", "/Users/bo/.copilot/mcp-config.json"],
     codex: ["/Users/bo/.codex/config.toml"],
   });
@@ -84,6 +85,7 @@ test("each app's file is where its docs say on Mac, Windows and Linux", () => {
     claude: ["D:\\Roam\\Claude\\claude_desktop_config.json"],
     claudecode: ["C:\\Users\\bo\\.claude.json"],
     cursor: ["C:\\Users\\bo\\.cursor\\mcp.json"],
+    windsurf: ["C:\\Users\\bo\\.codeium\\windsurf\\mcp_config.json", "D:\\Roam\\devin\\mcp_config.json"],
     vscode: ["D:\\Roam\\Code\\User\\mcp.json", "C:\\Users\\bo\\.copilot\\mcp-config.json"],
     codex: ["C:\\Users\\bo\\.codex\\config.toml"],
   });
@@ -220,7 +222,9 @@ test("keys never reach the screen, the log, a report, a team file or a chat", { 
     "no-such-three --password [PASS_WORD]",
     `no-such-four --config '{"apiKey": [key hidden], "n": 1}' '{\\"token\\":[key hidden]}' --header "Authorization: \${AUTH}"`,
   ]);
-  await bring(...found.map((s) => ({ id: s.id, keys: { PASS_WORD: keys.typed } })));
+  assert.deepEqual(found.map((s) => s.keys.map((k) => k.id)), [["line", "env MY_SECRET", "env DATABASE_URL"], ["line"], [], ["line"]]);
+  assert.equal((await bring({ id: found[0].id })).error, "Tick the key in its command for one, or untick one.");
+  await bring(...found.map((s) => ({ id: s.id, keys: { PASS_WORD: keys.typed }, copy: s.keys.map((k) => k.id) })));
   await until(async () => (await api("GET", "/api/state")).mcp.every((s) => s.status === "error"));
   await api("POST", "/api/mcp/bring", { picks: [{ id: keys.env }] });
   const views = { look: JSON.stringify(l), state: JSON.stringify(await api("GET", "/api/state")), report: report("1.0.0"), log: fs.readFileSync(path.join(home, ".mun", "log.txt"), "utf8"), team: JSON.stringify(team.pack("main")) };
