@@ -90,21 +90,20 @@ test("a message sent while the model downloads is answered when it's there", asy
   await until(async () => (await api("GET", "/api/state")).chat.some((m) => m.from === "Helper" && m.project === made.project));
 });
 
-test("a message that waited for a download goes out after a restart", async () => {
+test("a message no one was picked for before mun closed starts nothing by itself, and says so", async () => {
   const p = (await api("POST", "/api/demo")).project;
   await until(async () => (await api("GET", "/api/state")).demo === null);
   const msg = { id: "waited1", from: "user", to: "everyone", text: "say bye", hop: 0, at: Date.now(), room: true, project: p };
   store.pushChat(msg);
   fs.writeFileSync(path.join(home, "waits.json"), '["waited1","gone"]');
-  mock.queue.check = () => '{"Helper":{"reason":"its job","step_in":true},"Coder":{"reason":"not code","step_in":false}}';
-  mock.queue.ollama.push([{ text: "Bye there" }]);
+  const calls = mock.seen.length;
   const router = await import("../src/agent/router.js");
   for (const a of (await api("GET", "/api/state")).agents.filter((a) => a.project === p)) router.hear((await import("../src/agent.js")).get(a.id), msg);
   router.boot();
-  assert.deepEqual((await api("GET", "/api/state")).waiting.map((w) => w.id), ["waited1"]);
-  await until(async () => (await api("GET", "/api/state")).chat.some((m) => m.text === "Bye there"));
+  assert.equal((await api("GET", "/api/state")).chat.at(-1).text, 'mun closed before anyone got "say bye". Send it again.');
   assert.equal(fs.readFileSync(path.join(home, "waits.json"), "utf8"), "[]");
   assert.deepEqual((await api("GET", "/api/state")).waiting, []);
+  assert.equal(mock.seen.length, calls);
 });
 
 test("a restart picks up a demo download and forgets one whose project is gone", async () => {

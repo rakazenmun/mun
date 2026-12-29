@@ -17,7 +17,7 @@ function save(l) {
 
 export async function ready(project) {
   const out = [];
-  for (const a of store.listAgents().filter((a) => !a.race && (a.project || "main") === project)) {
+  for (const a of store.live().filter((a) => !a.race && (a.project || "main") === project)) {
     for (const x of eachRepo(a).filter((x) => x.git)) {
       const g = await git.info(x).catch(() => null);
       if (!g?.ahead) continue;

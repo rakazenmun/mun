@@ -14,7 +14,7 @@ const lost = ["error", "budget"];
 // an ask covers the page, so nothing else can come up before those are answered
 export function waiting() {
   if (app.requests.length) return app.requests.map((r) => ({ ask: r.id, project: home(agentById(r.agentId) || mergeById(r.fix) || app.races.find((x) => x.id === r.race)), to: r.fix ? `#/merge/${r.fix}` : r.race ? "#/race" : `#/agent/${r.agentId}` }));
-  const out = app.agents.filter((a) => lost.includes(a.status) || a.held).map((a) => ({ project: home(a), to: `#/agent/${a.id}` }));
+  const out = app.agents.filter((a) => lost.includes(a.status) || a.cut || a.held).map((a) => ({ project: home(a), to: `#/agent/${a.id}` }));
   for (const r of app.races) if (r.status === "open" && !raceOn(r)) out.push({ project: home(r), to: "#/race" });
   for (const m of app.merges) if (m.status === "open") out.push({ project: home(m), to: `#/merge/${m.id}` });
   for (const { id } of app.projects) {

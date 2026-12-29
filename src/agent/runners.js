@@ -63,7 +63,8 @@ export function saveInbox(r) {
 const reply = ["owe", "back", "asker", "ask", "room", "hop", "worked", "debating"];
 
 function saveRest(r) {
-  const rest = ["paused", "limit", "budget"].includes(r.status) ? JSON.stringify({ status: r.status, until: r.until || 0, again: !!(r.again || r.running), reply: Object.fromEntries(reply.map((k) => [k, r[k]])) }) : "";
+  const how = ["paused", "limit", "budget"].includes(r.status) ? r.status : r.cut && "cut";
+  const rest = how ? JSON.stringify({ status: how, until: r.until || 0, again: !!(r.again || r.running), reply: Object.fromEntries(reply.map((k) => [k, r[k]])) }) : "";
   if (rest === (r.rest || "")) return;
   r.rest = rest;
   const file = path.join(r.dir, "rest.json");
@@ -74,7 +75,7 @@ function saveRest(r) {
 // news
 export function summary(r) {
   const key = store.getKey(r.data.keyId);
-  return { ...r.data, ...(r.data.more?.length && { repos: roots(r.data) }), lead: lead(pid(r)) === r, paused: !!r.paused, provider: key?.provider, keyLabel: key?.label, free: !!key?.free, status: r.status, line: !!r.line, held: box.holding(r.data.id), last: r.last, since: r.since || 0, ended: ended(r), now: r.now || null, fail: r.fail || null, queued: r.inbox.length, until: r.until || 0, spent: r.spend.total };
+  return { ...r.data, ...(r.data.more?.length && { repos: roots(r.data) }), lead: lead(pid(r)) === r, paused: !!r.paused, provider: key?.provider, keyLabel: key?.label, free: !!key?.free, status: r.status, line: !!r.line, cut: !!r.cut, held: box.holding(r.data.id), last: r.last, since: r.since || 0, ended: ended(r), now: r.now || null, fail: r.fail || null, queued: r.inbox.length, until: r.until || 0, spent: r.spend.total };
 }
 
 export function sendAll() {

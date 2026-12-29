@@ -21,6 +21,7 @@ export function pause(id) {
   const r = runners.get(id);
   if (r.paused) return;
   r.paused = true;
+  if (r.cut) Object.assign(r, { cut: false, again: true });
   addEvent(r, { type: "note", text: r.running ? "Pausing. It stops at its next step." : "Paused." });
   log(r, { kind: "note", text: "Paused by the user." });
   setStatus(r, "paused");
@@ -28,7 +29,8 @@ export function pause(id) {
 
 export function resume(id) {
   const r = runners.get(id);
-  if (!r.paused) return;
+  if (!r.paused && !r.cut) return;
+  if (r.cut) Object.assign(r, { again: true, waits: 0 });
   r.paused = false;
   addEvent(r, { type: "note", text: "Resumed." });
   log(r, { kind: "note", text: "Resumed by the user." });

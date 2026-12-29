@@ -70,7 +70,7 @@ export function eventHtml(e, me = agentById(app.live?.id)?.name || "") {
     const wait = e.until > Date.now() ? `<div class="fix">Waiting ${left(e.until)}${e.until - Date.now() > 36e5 ? `, until ${when(e.until)}` : ""}, then it tries again.${e.fix ? ` ${esc(e.fix)}` : ""}</div>` : e.fix ? `<div class="fix md">${md(e.fix)}</div>` : "";
     return `<div class="ev-error" data-n="${e.n}"><b>${esc(e.text)}</b>${wait}${e.raw ? `<details><summary>Details</summary><pre>${esc(e.raw)}</pre></details>` : ""}${e.until > Date.now() ? "" : `<button class="btn small retry" data-act="retry">Retry</button>${e.odd ? ` <button class="btn small retry" data-report>Report a Problem</button>` : ""}${nextHtml(e.way, e.agentId)}`}</div>`;
   }
-  return `<div class="ev-note" data-n="${e.n}">${esc(e.text)}${e.stopped ? `<span class="go"> Send a message to go on, or <button class="link retry" data-act="retry">try again</button>.</span>` : ""}${e.back ? ` <button class="link" data-act="undo-back" data-back="${e.back}">Undo</button>` : ""}</div>`;
+  return `<div class="ev-note" data-n="${e.n}">${esc(e.text)}${e.stopped ? `<span class="go"> Send a message to go on, or <button class="link retry" data-act="retry">try again</button>.</span>` : e.cut ? `<span class="go"> Send a message to go on, or <button class="link retry" data-act="retry">resume</button>.</span>` : ""}${e.back ? ` <button class="link" data-act="undo-back" data-back="${e.back}">Undo</button>` : ""}</div>`;
 }
 
 export let missed = null;

@@ -301,6 +301,10 @@ export function listAgents() {
   return state.agents;
 }
 
+// the ones in the archive still own their folders, so only what runs agents leaves them out
+export const live = () => state.agents.filter((a) => !a.archived);
+export const shelf = () => state.agents.filter((a) => a.archived);
+
 export function getAgentData(id) {
   return state.agents.find((a) => a.id === id);
 }

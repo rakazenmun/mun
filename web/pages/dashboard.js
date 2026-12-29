@@ -64,6 +64,7 @@ function needs() {
     const go = (text) => out.push(`<a class="row" href="#/agent/${a.id}"><span class="grow"><b>${esc(a.name)}</b> ${esc(text)}</span><span class="chev" aria-hidden="true">›</span></a>`);
     if (a.status === "error" && !said.agent(a)) go(a.last ? `stopped with an error: ${a.last}` : "stopped with an error");
     if (a.status === "budget" && !said.agent(a)) go("is over its budget");
+    if (a.cut && !said.agent(a)) go("was working when mun closed");
     if (a.held) go("is waiting for you to hand its screen back");
     const s = b.screens?.[a.id];
     if (a.screen && s?.stage === "error") go(`has a screen error: ${s.error}`);

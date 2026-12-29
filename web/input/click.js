@@ -297,6 +297,7 @@ document.addEventListener("click", async (ev) => {
     else if (act === "catchup-go") await open(el.dataset.to, el.dataset.project);
     else if (act === "catchup-close") await closeAway();
     else if (act === "catchup-all") showAll();
+    else if (act === "stay-open") await api("DELETE", "/api/quit");
     else if (act === "saves-seen") await api("DELETE", "/api/saves");
     else if (act === "review") showRequest(true);
     else if (["stop", "pause", "resume"].includes(act)) await api("POST", `/api/agents/${id}/${act}`);

@@ -44,18 +44,16 @@ const size = async (w, h) => {
 };
 const spot = (el) => el.evaluate((x) => x.getBoundingClientRect().toJSON());
 
-test("an agent mun closed on needs you, with Retry under the words", async () => {
+test("an agent mun closed on needs you, and goes on when you press Resume", async () => {
   await go("dashboard");
-  await page.locator(".needs a.row", { hasText: "Ada stopped with an error: mun closed" }).click();
-  const box = page.locator("#feed > .ev-error");
-  const words = await spot(box.locator("b"));
-  const retry = await spot(box.locator(".retry"));
-  assert.ok(retry.top >= words.bottom, JSON.stringify({ words, retry }));
-  assert.equal(Math.round(retry.left), Math.round(words.left));
+  await page.locator(".needs a.row", { hasText: "Ada was working when mun closed" }).click();
+  await page.locator("#feed > .ev-note:last-child", { hasText: "mun closed while Ada was working." }).waitFor();
+  assert.equal(await page.locator("#feed .ev-error").count(), 0);
   mock.queue.by.Ada = [[{ text: "Tidied." }]];
-  await box.locator(".retry").click();
+  await page.locator(".head [data-act=resume]").click();
   await page.locator(".bubble", { hasText: "Tidied." }).waitFor();
   await page.locator("#live-pill .pill.idle").waitFor();
+  await page.locator("#feed .go").waitFor({ state: "hidden" });
 });
 
 test("a chat stays at its end when the window gets smaller", async () => {

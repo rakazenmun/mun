@@ -37,6 +37,7 @@ import { systemPrompt, toolsFor } from "./prompt.js";
 import { cold, shorten, pays, tidy, small, bulk, lighten, MOST_AT_ONCE, trim, prune, mine } from "./trim.js";
 import { compact, LONG, KEEP } from "./compact.js";
 import { halt } from "./pause.js";
+import { rest, leaving } from "./cut.js";
 import { wipe, stop } from "./edit.js";
 import { saves, snap } from "./branch.js";
 import * as setup from "./setup.js";
@@ -115,9 +116,13 @@ function nap(r, ms, signal) {
   });
 }
 
+const CLOSED = "mun closed before this finished.";
+
 async function wake(r) {
   if (r.running) return r.nudge?.();
+  if (r.leaving) return;
   if (r.paused) return setStatus(r, "paused");
+  r.cut = false;
   const key = store.getKey(r.data.keyId);
   if (!key) {
     addEvent(r, { type: "error", text: "This agent's API key was removed. Pick another key for it." });
@@ -153,6 +158,7 @@ async function wake(r) {
   const feed = r.events;
   r.abort = new AbortController();
   const signal = r.abort.signal;
+  const shut = () => signal.aborted && leaving();
   const wait = async () => {
     await stay();
     await halt(r);
@@ -590,6 +596,7 @@ async function wake(r) {
             const no = tool.status === "denied";
             Object.assign(tool, { status: no ? "denied" : "done", label: out.label ?? tool.label, note: out.note || "", ...(out.change && { change: out.change }), ...((out.wide || call.name === "make_agent" || call.name.startsWith("mcp_") || plugins.has(call.name)) && { wide: true }), output: no ? because(clean(out.output), tool.why) : clean(env.hide(out.output)) });
             results.push({ id: call.id, name: call.name, output: no ? denied(out.output, tool.why) : out.output });
+            if (shut() && call.name === "run_command") for (const x of [tool, results.at(-1)]) x.output += CLOSED;
             if (help) {
               aid.saw(help, call, out, no);
               results.at(-1).output += aid.hint(help, call, out) + aid.tip(call, out, (f) => (ctx.shut?.(f) ? "" : written(r.data, f)));
@@ -601,7 +608,7 @@ async function wake(r) {
             if (out.files) send({ op: "files", agentId: r.data.id });
           } catch (err) {
             await stay();
-            const text = signal.aborted ? "Stopped by the user." : clean(env.hide(err.message));
+            const text = shut() ? CLOSED : signal.aborted ? "Stopped by the user." : clean(env.hide(err.message));
             const no = tool.status === "denied" && !signal.aborted;
             Object.assign(tool, { status: tool.status === "denied" ? "denied" : "failed", output: no ? because(text, tool.why) : text });
             results.push({ id: call.id, name: call.name, output: no ? denied(text, tool.why) : text, isError: true });
@@ -682,7 +689,8 @@ async function wake(r) {
     hush();
     if (waiting.length) api.addResults(r.history, [...results, ...waiting.filter((c) => !got.has(c.id)).map((c) => ({ id: c.id, name: c.name, output: "Stopped before this ran.", isError: true }))]);
     safe(() => saveHistory(r));
-    if (signal.aborted) {
+    if (r.why) rest(r, r.why);
+    else if (signal.aborted) {
       addEvent(r, { type: "note", text: "Stopped.", stopped: true });
       setStatus(r, "idle");
     } else {
@@ -708,6 +716,7 @@ async function wake(r) {
     r.running = false;
     r.abort = null;
     r.fail = null;
+    r.why = "";
     setNow(r, null);
     if (gone(r)) return wipe(r);
     store.drop(path.join(r.dir, "working"));
@@ -718,7 +727,7 @@ async function wake(r) {
     store.firm(path.join(payer(r).dir, "spend.json"));
     send({ op: "spend", agentId: r.data.id, spend: r.spend });
     if (moved && !signal.aborted) wake(r);
-    if (signal.aborted) due(r) ? wake(r) : setStatus(r, r.paused ? "paused" : "idle");
+    if (signal.aborted) due(r) && !r.leaving ? wake(r) : setStatus(r, r.paused ? "paused" : "idle");
   }
 }
 
@@ -732,7 +741,7 @@ export function retry(id) {
   r.waits = 0;
   r.again = true;
   // the old error stayed last with its button, so it read as still broken
-  if (!r.paused && !r.data.race) addEvent(r, { type: "note", text: "Trying again." });
+  if (!r.paused && !r.data.race) addEvent(r, { type: "note", text: r.cut ? "Resumed." : "Trying again." });
   wake(r);
   return true;
 }

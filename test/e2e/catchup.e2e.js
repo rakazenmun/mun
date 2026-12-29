@@ -98,7 +98,7 @@ test("a press on a row goes there, and the card in the side menu comes back", as
   await page.locator("#catchup-pill").waitFor();
   assert.match(await text("#catchup-pill"), /^While you were away\s+Zed needs you, 4 agents aren't done, Rex finished, and Uma wrote back\.$/);
   const dots = await page.locator("#side-agents a").evaluateAll((l) => l.map((a) => [a.firstChild.textContent, a.querySelector(".dot").title]));
-  assert.deepEqual(Object.fromEntries(dots), { Kit: "Not done", Lou: "Over budget", Sam: "Error", Ivy: "Not done", Zed: "Asked you", Rex: "Done", Uma: "No changes", Ned: "New" });
+  assert.deepEqual(Object.fromEntries(dots), { Kit: "Not done", Lou: "Over budget", Sam: "Stopped", Ivy: "Not done", Zed: "Asked you", Rex: "Done", Uma: "No changes", Ned: "New" });
   await snap("card");
   await audit("the card in the side menu");
   await page.locator("#catchup-pill").click();

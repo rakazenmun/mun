@@ -459,9 +459,9 @@ test("a quit in the middle of a job picks it up again when mun opens", async () 
   mock.queue.by[ada] = [say("Picked it up again.")];
   await open();
   await nav("dashboard");
-  await it.page.locator(".needs a.row", { hasText: `${ada} stopped with an error: mun closed` }).click();
+  await it.page.locator(".needs a.row", { hasText: `${ada} was working when mun closed` }).click();
   await look("81-reopened-agent");
-  await press("Retry");
+  await it.page.locator('.head [data-act="resume"]').click();
   await it.page.locator(".bubble", { hasText: "Picked it up again." }).waitFor();
 });
 

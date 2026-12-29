@@ -154,11 +154,11 @@ bus.on("out", (p) => {
   const d = list.find((x) => x.status === "running" && speaker(x).id === p.agent.id);
   if (!d || !["idle", "error"].includes(p.agent.status)) return;
   const cut = agents.get(p.agent.id)?.events.at(-1)?.text === "Stopped.";
-  if (p.agent.status === "idle" && !cut && !d.nudged) {
+  if (p.agent.status === "idle" && !cut && !p.agent.cut && !d.nudged) {
     d.nudged = true;
     const t = d.turn;
     return setTimeout(() => d.status === "running" && d.turn === t && agents.get(p.agent.id) && ask(d, true), 0);
   }
-  finish(d, "stopped", p.agent.status === "error" ? `${p.agent.name} hit an error.` : cut ? `You stopped ${p.agent.name}.` : `${p.agent.name} didn't answer.`);
+  finish(d, "stopped", p.agent.cut ? "mun closed during the debate." : p.agent.status === "error" ? `${p.agent.name} hit an error.` : cut ? `You stopped ${p.agent.name}.` : `${p.agent.name} didn't answer.`);
   save(d);
 });

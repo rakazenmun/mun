@@ -89,11 +89,10 @@ test("a crash mid reply leaves a note and the next message still works", async (
   assert.match(fs.readFileSync(path.join(home, "agents", "a1", "history.json"), "utf8"), /first ask/);
   await open();
   const a = await agent();
-  assert.equal(a.agent.status, "error");
-  assert.equal(a.agent.last, "mun closed");
+  assert.deepEqual([a.agent.status, a.agent.cut, a.agent.ended], ["idle", true, "stopped"]);
   const ins = a.events.filter((e) => e.type === "msg" && e.dir === "in");
   assert.deepEqual(ins.map((e) => e.text), ["first ask"]);
-  assert.ok(a.events.some((e) => e.type === "error" && /closed while/.test(e.text)), JSON.stringify(a.events));
+  assert.ok(a.events.some((e) => e.cut && /closed while/.test(e.text)), JSON.stringify(a.events));
   mock.queue.ollama.push([{ tool: "send_message", input: { to: "user", text: "all good" } }], [{ text: "" }]);
   await api("POST", "/api/chat", { to: "Doall", text: "second ask" });
   const done = await until(async () => {
@@ -119,7 +118,7 @@ test("a crash mid command kills the command when mun opens again", async () => {
   await new Promise((r) => setTimeout(r, 500));
   assert.ok(!fs.existsSync(mark));
   const a = await agent();
-  assert.equal(a.agent.status, "error");
+  assert.equal(a.agent.cut, true);
   const cut = a.events.findLast((e) => e.type === "tool");
   assert.equal(cut.status, "failed");
   assert.match(cut.output, /closed before this finished/);
@@ -152,11 +151,11 @@ test("a crash while an ask is open drops the ask and marks the tool cut", async 
   const state = await api("GET", "/api/state");
   assert.deepEqual(state.requests, []);
   const a = await agent();
-  assert.equal(a.agent.status, "error");
+  assert.equal(a.agent.cut, true);
   const cut = a.events.findLast((e) => e.type === "tool");
   assert.equal(cut.name, "write_file");
   assert.equal(cut.status, "failed");
-  assert.ok(a.events.at(-1).type === "error" && /closed while/.test(a.events.at(-1).text));
+  assert.ok(a.events.at(-1).type === "note" && /closed while/.test(a.events.at(-1).text));
   assert.ok(!fs.existsSync(outside));
   await api("PATCH", "/api/agents/a1", { full: true });
 });
@@ -180,7 +179,7 @@ test("a message queued while the agent worked comes back after a crash", async (
   assert.equal((await agent()).agent.queued, 0);
 });
 
-test("a paused job and a job waiting for a limit go on after mun closes", async () => {
+test("a paused job and a job that waited for a limit go on after mun closes, but only when you say so", async () => {
   mock.queue.ollama.push([{ tool: "run_command", input: { command: "sleep 0.5", reason: "wait" } }]);
   await api("POST", "/api/chat", { to: "Doall", text: "pause me" });
   await until(async () => (await agent()).events.some((e) => e.type === "tool" && e.label === "sleep 0.5"));
@@ -195,8 +194,12 @@ test("a paused job and a job waiting for a limit go on after mun closes", async 
   await crash();
   fs.writeFileSync(path.join(home, "agents", "a1", "rest.json"), JSON.stringify({ status: "limit", until: Date.now() + 1500, again: true }));
   await open();
-  assert.equal((await agent()).agent.status, "limit");
+  const calls = () => mock.seen.filter((x) => x.url === "/api/chat").length;
+  const before = calls();
   mock.queue.ollama.push([{ tool: "send_message", input: { to: "user", text: "after the limit" } }]);
+  await new Promise((r) => setTimeout(r, 2500));
+  assert.deepEqual([(await agent()).agent.status, (await agent()).agent.cut, calls()], ["idle", true, before]);
+  await api("POST", "/api/agents/a1/retry");
   await until(async () => (await agent()).events.some((e) => e.text === "after the limit"));
 });
 

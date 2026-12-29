@@ -78,7 +78,7 @@ function settle(r, id, text, kept) {
   addEvent(r, { type: "note", text, back: id });
   if (kept.length) r.told.kept = kept;
   else delete r.told.kept;
-  Object.assign(r, { roster: null, memo: null, help: null, sumAt: 0, again: false, planned: false, owe: undefined, ask: null, room: false, fail: null, kept: undefined, waits: 0 });
+  Object.assign(r, { roster: null, memo: null, help: null, sumAt: 0, again: false, cut: false, planned: false, owe: undefined, ask: null, room: false, fail: null, kept: undefined, waits: 0 });
   saveHistory(r);
   saveInbox(r);
   log(r, { kind: "note", text });

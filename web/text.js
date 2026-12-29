@@ -84,13 +84,14 @@ export function controls(a, small) {
   const busy = ["working", "waiting", "paused", "testing", "checking"].includes(now) || a.paused;
   const cls = small ? "btn small" : "btn";
   if (a.status === "limit") return `<button class="${cls}" data-act="stop" data-id="${a.id}" ${aria(`Stop Waiting ${a.name}`)}>Stop Waiting</button>`;
+  if (a.cut && !busy) return `<button class="${cls}" data-act="resume" data-id="${a.id}" ${aria(`Resume ${a.name}`)}>Resume</button>`;
   if (!busy) return "";
   return `${a.status === "idle" && !a.paused ? "" : a.paused ? `<button class="${cls}" data-act="resume" data-id="${a.id}" ${aria(`Resume ${a.name}`)}>Resume</button>` : `<button class="${cls}" data-act="pause" data-id="${a.id}" ${aria(`Pause ${a.name}`)}>Pause</button>`}<button class="${cls}" data-act="stop" data-id="${a.id}" ${aria(`Stop ${a.name}`)}>Stop</button>`;
 }
 
 export function allControls(list) {
   const busy = list.filter((a) => ["working", "waiting", "paused", "limit", "testing", "checking"].includes(doing(a)) || a.paused);
-  if (!busy.length) return "";
+  if (!busy.length) return list.some((a) => a.cut) ? `<button class="btn" data-act="all" data-do="resume">Resume All</button>` : "";
   const paused = busy.every((a) => a.paused);
   return `<button class="btn" data-act="all" data-do="${paused ? "resume" : "pause"}">${paused ? "Resume All" : "Pause All"}</button><button class="btn" data-act="all" data-do="stop">Stop All</button>`;
 }

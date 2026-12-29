@@ -14,6 +14,7 @@ import { lead, log, addEvent, wake, members } from "./runners.js";
 import { over, turn, count } from "./spend.js";
 import { held, hold } from "./limits.js";
 import { deliver } from "./inbox.js";
+import { leaving } from "./cut.js";
 import { pulling } from "../pull.js";
 
 export const MAX_TALK = 12;
@@ -58,8 +59,8 @@ export function route(msg, list) {
   const local = store.getKey(keyId)?.provider === "ollama";
   const tell = (gets) => show({ op: "routing", project: msg.project, id: msg.id, on: true, at: Date.now(), near: local, gets });
   const got = local && pulling(keyId, model);
+  if (msg.from === "user") note((all) => [...new Set([...all, msg.id])]);
   if (got) {
-    note((all) => [...new Set([...all, msg.id])]);
     tell(called(model));
     // the line moves on meanwhile, so another project isn't stuck behind a download
     return got.catch(() => {}).then(() => next(msg, list.filter((r) => members(msg.project).includes(r)), tell));
@@ -67,7 +68,7 @@ export function route(msg, list) {
   next(msg, list, tell);
 }
 
-// a message that waited for a download was lost when mun closed before it was done
+// a message nobody was picked for yet was lost when mun closed
 const file = path.join(store.home, "waits.json");
 const waits = () => store.read(file, []);
 const note = (change) => store.put(file, JSON.stringify(change(waits())));
@@ -76,13 +77,16 @@ export function boot() {
   const all = waits();
   if (!all.length) return;
   note(() => []);
-  for (const msg of store.chatLog().filter((m) => all.includes(m.id))) route(msg, members(msg.project));
+  for (const msg of store.chatLog().filter((m) => all.includes(m.id))) warn(msg.project || "main", `mun closed before anyone got "${msg.text.length > 60 ? `${msg.text.slice(0, 60)}…` : msg.text}". Send it again.`);
 }
 
 function next(msg, list, tell) {
-  if (waits().includes(msg.id)) note((all) => all.filter((id) => id !== msg.id));
   tell();
-  routing = routing.then(() => list.length && decide(msg, list)).catch(() => {}).then(() => show({ op: "routing", project: msg.project, id: msg.id, on: false }));
+  routing = routing.then(async () => {
+    if (leaving()) return;
+    if (list.length) await decide(msg, list);
+    if (waits().includes(msg.id)) note((all) => all.filter((id) => id !== msg.id));
+  }).catch(() => {}).then(() => show({ op: "routing", project: msg.project, id: msg.id, on: false }));
 }
 
 async function routerFor(p) {

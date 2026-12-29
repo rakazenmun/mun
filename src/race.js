@@ -216,6 +216,7 @@ function settle(r, l, a) {
   l.steps = agents.get(l.id).spend.runs.reduce((n, x) => n + x.steps, 0);
   if (a.status === "error") Object.assign(l, { state: "error", why: last?.text || "" });
   else if (a.status === "budget") Object.assign(l, { state: "budget", why: last?.text || "" });
+  else if (a.cut) Object.assign(l, { state: "cut", why: last?.text || "" });
   else if (last?.text === "Stopped.") Object.assign(l, { state: "stopped", why: "" });
   else if (last?.type === "note" && /^Paused after/.test(last.text)) Object.assign(l, { state: "stopped", why: last.text.split(". ")[0] + "." });
   else Object.assign(l, { state: "done", why: "" });
@@ -560,7 +561,7 @@ export function boot() {
     for (const l of r.lanes) {
       if (testing.includes(l.test?.state)) l.test = { state: "stopped" };
       if (!["running", "ready"].includes(l.state)) continue;
-      const last = agents.get(l.id)?.events.findLast((e) => e.type !== "error");
+      const last = agents.get(l.id)?.events.findLast((e) => e.type !== "error" && !e.cut);
       if (l.since) l.ms += Math.max(0, (last?.end || last?.at || l.since) - l.since);
       Object.assign(l, { since: 0, state: "cut", why: `mun closed while ${l.name} was working.` });
       soon(r, l);

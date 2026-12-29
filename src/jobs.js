@@ -85,9 +85,9 @@ function status(a) {
   const on = a.status === "working" && !a.line;
   const j = a.status === "working" ? begin(a) : opened(a.id);
   if (!j) return;
-  j.last = a.status;
+  j.last = a.cut ? "error" : a.status;
   if (on !== !!j.since) clock(j, on);
-  if (a.status !== "idle") return;
+  if (a.status !== "idle" || a.cut) return;
   close(j, j.halted || j.long ? "stopped" : "done");
   tell();
 }
@@ -225,7 +225,7 @@ function old(r) {
   for (const x of r.spend.runs) {
     const mine = list.filter((c) => c.at >= x.at && c.at <= x.end);
     if (!mine.length || x.model !== a.model || (x.cheap && !a.cheap)) continue;
-    const cut = r.events.some((e) => e.at >= x.at && e.at <= x.end && (e.type === "error" || (e.type === "note" && /^(Stopped|Paused after)/.test(e.text))));
+    const cut = r.events.some((e) => e.at >= x.at && e.at <= x.end && (e.type === "error" || (e.type === "note" && (e.cut || /^(Stopped|Paused after)/.test(e.text)))));
     jobs.push({ id: store.newId(), agent: a.id, at: x.at, end: x.end, state: cut ? "stopped" : "done", changed: true, undone: mine.some((c) => c.undone), by: [add(blank(key, a.model, a.cheap), x, payFor(key, { ...x, guess: !x.priced }))] });
   }
 }

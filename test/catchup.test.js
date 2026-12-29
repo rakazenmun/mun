@@ -78,7 +78,7 @@ test("a job is only done when nothing after its answer says it isn't", () => {
 
 test("the notes and errors this reads are still the ones mun writes", () => {
   const src = ["agent/run.js", "agent/spend.js", "agent/start.js", "agent/limits.js", "agent/pause.js", "goal.js"].map((f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8")).join("\n");
-  for (const text of ["`Paused after ${MAX_STEPS} steps.", "did the same thing ${MAX_SAME} times in a row", "finished without a reply.${why}", "`Stopped: ${why}", '"Stopped."', '"Trying again."', '"Resumed."', "The limit has reset", "`mun closed while ${r.data.name}", '"You stopped it."', "is waiting for your OK on its plan."]) assert.ok(src.includes(text), text);
+  for (const text of ["`Paused after ${MAX_STEPS} steps.", "did the same thing ${MAX_SAME} times in a row", "finished without a reply.${why}", "`Stopped: ${why}", '"Stopped."', '"Trying again."', '"Resumed."', "The limit has reset", "`mun closed while ${name}", '"You stopped it."', "is waiting for your OK on its plan."]) assert.ok(src.includes(text), text);
 });
 
 test("work handed to another agent goes on until the answer comes back", () => {

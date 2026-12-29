@@ -41,24 +41,24 @@ test("a thought a crash cut off doesn't look like it's still going", () => {
   assert.deepEqual(events.map((e) => [e.end, e.cut]), [[7, undefined], [8, true], [undefined, undefined]]);
 });
 
-test("a paused or waiting agent is still paused or waiting after mun opens again", () => {
+test("a paused agent is still paused after mun opens again, and one that waited for its limit waits for you", () => {
   const paused = saved("P1", { "rest.json": { status: "paused", until: 0, again: true, reply: { owe: "user", hop: 3 } } });
   assert.deepEqual([paused.status, paused.paused, paused.again, paused.until, paused.owe, paused.hop], ["paused", true, true, 0, "user", 3]);
   const until = Date.now() + 5e6;
   const limit = saved("P2", { "rest.json": { status: "limit", until, again: true, reply: {} } });
-  assert.deepEqual([limit.status, limit.paused, limit.until], ["limit", false, until]);
+  assert.deepEqual([limit.status, limit.cut, limit.until, limit.events.at(-1).text], ["idle", true, 0, "mun closed while P2 was waiting for its limit."]);
   const budget = saved("P3", { "rest.json": { status: "budget", until, again: true, reply: {} } });
   assert.deepEqual([budget.status, budget.until], ["budget", 0]);
 });
 
-test("work a crash cut off says so once, with Retry", () => {
+test("work a crash cut off says so once and can go on", () => {
   const tool = { n: 1, at: 1, type: "tool", name: "run_command", label: "make", status: "running" };
   const r = saved("C1", { "events.jsonl": [tool], working: "" });
-  assert.deepEqual([r.status, r.last], ["error", "mun closed"]);
+  assert.deepEqual([r.status, r.cut], ["idle", true]);
   assert.deepEqual([r.events[0].status, r.events[0].output], ["failed", "mun closed before this finished."]);
-  assert.match(r.events[1].text, /^mun closed while C1 was working\. Press Retry/);
+  assert.match(r.events[1].text, /^mun closed while C1 was working\.$/);
   const again = make(r.data);
-  assert.deepEqual([again.status, again.events.length, again.events[0].status], ["idle", 2, "failed"]);
+  assert.deepEqual([again.status, again.cut, again.events.length, again.events[0].status], ["idle", true, 2, "failed"]);
   const held = saved("C2", { working: "", "rest.json": { status: "paused", again: false, reply: {} } });
   assert.deepEqual([held.status, held.again, held.events.length], ["paused", true, 0]);
 });

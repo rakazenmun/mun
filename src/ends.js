@@ -23,12 +23,13 @@ function hear(j, e) {
   if (e.type === "error") return Object.assign(j, e.until ? {} : { how: "error", line: [e.text, e.fix].filter(Boolean).join(" ") });
   if (e.type === "tool" && !["test", "check", "setup"].includes(e.name)) j.bad = e.name === "run_command" && (e.status === "failed" || /^exit code (?!0$)/.test(e.note)) ? e.label : "";
   if (e.wide || (e.type === "tool" && e.status === "done" && !files.includes(e.name))) j.wide = true;
+  if (e.cut && e.type === "note") return Object.assign(j, { how: "shut", line: e.text });
   const [, how] = (e.type === "note" && ends.find(([re]) => re.test(e.text))) || [];
   if (how !== undefined) Object.assign(j, { how, line: how ? e.text : "" });
 }
 
 // mun only says this when it opens again, hours later
-const shut = (e) => e.type === "error" && e.text.startsWith("mun closed while ");
+const shut = (e) => ["error", "note"].includes(e.type) && e.text.startsWith("mun closed while ");
 
 export const users = ["user", "everyone"];
 const passed = (j) => j.how === "said" && ![...users, j.by].includes(j.to);
@@ -53,7 +54,7 @@ export function jobsOf(list) {
   return out.map(done);
 }
 
-export const bad = ["error", "budget", "fail", "long", "loop", "silent"];
+export const bad = ["error", "shut", "budget", "fail", "long", "loop", "silent"];
 
 // a word to another agent since doesn't change how your own job went
 export const main = (list) => {
@@ -64,7 +65,7 @@ export const main = (list) => {
 // a reply that says it fixed something is checked against the files mun saw change
 export const empty = (id, j) => j.how === "said" && !j.wide && claims(j.said) && !undo.wrote(id, j.at);
 
-const ways = { pass: "passed", bent: "check", error: "undone", budget: "undone", stopped: "stopped", fail: "undone", silent: "undone", long: "undone", loop: "undone", passed: "said" };
+const ways = { pass: "passed", bent: "check", error: "undone", budget: "undone", stopped: "stopped", shut: "stopped", fail: "undone", silent: "undone", long: "undone", loop: "undone", passed: "said" };
 
 function read(r) {
   const j = main(jobsOf(r.events));

@@ -428,7 +428,7 @@ async function repair(r, text, n, signal) {
   if (n) agents.nudge(r.lane, text);
   else agents.tell(r.lane, job(r, text), { typed: true });
   const end = await quietly(r.lane, signal);
-  if (signal.aborted) return false;
+  if (signal.aborted || agents.get(r.lane)?.cut) return false;
   await endLeft(r.lane);
   await collect(r);
   const last = agents.get(r.lane)?.events.findLast((e) => e.type === "msg" && e.dir === "out");

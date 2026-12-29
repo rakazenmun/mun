@@ -149,7 +149,7 @@ function hear(p) {
     if (before !== status && bad[status] && !race) later(id, name, bad[status], `#/agent/${id}`);
   }
   if (p.op === "chat" && p.msg.to === "user" && p.msg.from !== "user" && !p.msg.quiet) {
-    const a = store.listAgents().find((a) => a.name === p.msg.from && (a.project || "main") === (p.msg.project || "main")) || store.getAgentData(p.msg.about);
+    const a = store.live().find((a) => a.name === p.msg.from && (a.project || "main") === (p.msg.project || "main")) || store.getAgentData(p.msg.about);
     if (a) later(a.id, a.name, "wrote to you", `#/agent/${a.id}`);
   }
 }

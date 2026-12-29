@@ -55,7 +55,7 @@ function view(g) {
   return rest;
 }
 
-export const all = () => Object.values(goals).map(view);
+export const all = () => Object.values(goals).filter((g) => agents.get(g.agentId)).map(view);
 
 function save(g) {
   store.save("goals.json", goals);
@@ -449,6 +449,13 @@ function hold(g, why) {
   save(g);
 }
 
+export function shelve(id, why) {
+  const g = goals[id];
+  if (!isOn(g) || g.state === "hold") return;
+  halt(g);
+  hold(g, why);
+}
+
 // follow
 const busy = (r) => r.running || (agents.due(r) && !["error", "budget"].includes(r.status)) || goals[r.data.id]?.state === "check";
 
@@ -497,7 +504,7 @@ bus.on("out", (p) => {
   const r = agents.get(id);
   if (!isOn(g) && r && checker(r) && !arguing(id)) {
     if (status === "working") watch(r);
-    if (status === "idle" && since.has(id) && !r.inbox.length) done(r, since.get(id));
+    if (status === "idle" && since.has(id) && !p.agent.cut && !r.inbox.length) done(r, since.get(id));
   }
   if (!isOn(g)) return;
   if (["working", "limit"].includes(status) && g.state !== "work") {
@@ -518,8 +525,8 @@ export function boot() {
   if (fs.existsSync(root)) for (const d of fs.readdirSync(root)) clear(path.join(root, d));
   for (const [id, g] of Object.entries(goals)) {
     const r = agents.get(id);
-    if (!r) delete goals[id];
-    else if (isOn(g) && g.state !== "hold" && !["paused", "limit", "budget"].includes(r.status)) Object.assign(g, { state: "hold", why: "mun closed before it was done.", since: 0 });
+    if (!store.getAgentData(id)) delete goals[id];
+    else if (r && isOn(g) && g.state !== "hold" && !["paused", "limit", "budget"].includes(r.status)) Object.assign(g, { state: "hold", why: "mun closed before it was done.", since: 0 });
     if (r) r.tested = isOn(g);
   }
   store.save("goals.json", goals);

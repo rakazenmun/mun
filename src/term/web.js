@@ -46,6 +46,7 @@ export async function web(version, { stay = false, at = null } = {}) {
 
   const { home } = await import("../store.js").catch(broken);
   const { start } = await import("../server.js").catch(broken);
+  const { leave } = await import("../leave.js").catch(broken);
   const server = await Promise.resolve({ port, at }).then(start).catch((err) => {
     if (err.code !== "EADDRINUSE") return broken(err);
     if (stay && !at && !process.env.PORT) return start({ port: 0 });
@@ -53,6 +54,10 @@ export async function web(version, { stay = false, at = null } = {}) {
     console.error(`Port ${port} is taken, so mun may already be running. Close it, or set PORT to another number, like ${port + 1}.`);
     process.exit(1);
   });
+  for (const s of ["SIGINT", "SIGTERM"]) {
+    process.removeAllListeners(s);
+    process.once(s, () => leave().finally(() => process.exit(0)));
+  }
   keep();
   if (stay) return server;
   const url = `http://localhost:${server.address().port}/?k=${server.token}`;

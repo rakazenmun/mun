@@ -18,7 +18,7 @@ export function reader(provider, fn) {
   readers.set(provider, fn);
 }
 
-const running = (id) => store.listAgents().filter((a) => a.keyId === id);
+const running = (id) => store.live().filter((a) => a.keyId === id);
 
 function usual(id) {
   const key = store.getKey(id);
@@ -114,7 +114,7 @@ export function fresh(key) {
 export const now = (key) => (readers.has(key.provider) && due(key.id) <= 0 ? read(key.id) : reading.get(key.id));
 
 export function look() {
-  for (const id of new Set(store.listAgents().map((a) => a.keyId))) {
+  for (const id of new Set(store.live().map((a) => a.keyId))) {
     const key = store.getKey(id);
     if (key) fresh(key);
   }

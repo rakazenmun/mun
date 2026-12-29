@@ -2,9 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import * as store from "../store.js";
 import { LINES, events, full } from "./disk.js";
-import { runners, persist, addEvent } from "./runners.js";
+import { runners, persist, addEvent, due } from "./runners.js";
+import { rest as shelve } from "./cut.js";
 import { blank } from "./spend.js";
-import { hold } from "./limits.js";
 import { mine } from "./trim.js";
 import { indent } from "../output.js";
 
@@ -15,7 +15,7 @@ function did(e) {
   return e.type === "msg" ? `message to ${e.to === "user" ? "you" : e.to}` : `${e.name.replace("_", " ")} ${e.label || ""}`.trim();
 }
 
-export function make(data) {
+export function load(data) {
   const dir = store.agentDir(data.id);
   for (const name of ["events.jsonl", "log.jsonl"]) store.thin(path.join(dir, name), LINES);
   const all = events(path.join(dir, "events.jsonl"), 800);
@@ -42,11 +42,16 @@ export function make(data) {
     flying: new Set(),
     wrote: {},
   };
-  runners.set(data.id, r);
   const rest = store.read(path.join(dir, "rest.json"), null);
-  if (rest) Object.assign(r, { status: rest.status, paused: rest.status === "paused", again: rest.again, until: rest.status === "limit" ? rest.until : 0, rest: JSON.stringify(rest), ...rest.reply });
+  if (rest) Object.assign(r, { status: rest.status === "cut" ? "idle" : rest.status, cut: rest.status === "cut", paused: rest.status === "paused", again: rest.again, until: rest.status === "limit" ? rest.until : 0, rest: JSON.stringify(rest), ...rest.reply });
   if (store.wasHurt(path.join(dir, "history.json"))) again(r, all);
   r.inbox = r.inbox.filter((m) => !heard(r, m));
+  return r;
+}
+
+export function make(data) {
+  const r = load(data);
+  runners.set(data.id, r);
   recover(r);
   return r;
 }
@@ -85,19 +90,17 @@ function recover(r) {
     persist(r, e);
   }
   const mark = path.join(r.dir, "working");
-  if (!fs.existsSync(mark) && cut.every((e) => e.try || e.setup)) return;
-  store.drop(mark);
+  const { name } = r.data;
+  if (!fs.existsSync(mark) && cut.every((e) => e.try || e.setup)) {
+    if (r.until) shelve(r, `mun closed while ${name} was waiting for its limit.`);
+    else if (!r.cut && r.status === "idle" && due(r)) shelve(r, `mun closed while ${name} was about to start.`);
+    return;
+  }
   // killed after the last answer was saved, so there was nothing to pick up and Retry did nothing
-  if (!cut.length && !r.inbox.length && r.history.length && mine(r.history.at(-1))) return;
-  if (r.paused) return (r.again = true);
-  Object.assign(r, { status: "error", last: "mun closed" });
-  addEvent(r, { type: "error", text: `mun closed while ${r.data.name} was working. Press Retry to pick up where it stopped.` });
+  if (cut.length || r.inbox.length || !r.history.length || !mine(r.history.at(-1))) shelve(r, `mun closed while ${name} was working.`);
+  store.drop(mark);
 }
 
-export function boot(quiet) {
-  for (const a of store.listAgents()) {
-    const r = make(a);
-    const key = !quiet && r.until && store.getKey(a.keyId);
-    if (key) hold(key, a.model, Math.max(r.until, Date.now() + 3000));
-  }
+export function boot() {
+  for (const a of store.live()) make(a);
 }

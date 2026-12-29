@@ -158,6 +158,7 @@ export function stop(id) {
   r.paused = false;
   caught(r);
   r.again = false;
+  r.cut = false;
   r.until = 0;
   r.abort?.abort();
   land();
@@ -183,7 +184,7 @@ export function dropProject(id) {
 export function every(p, act) {
   for (const r of spenders(p)) {
     if (act === "pause" && (r.running || r.inbox.length || r.again)) pause(r.data.id);
-    if (act === "resume" && r.paused) resume(r.data.id);
+    if (act === "resume" && (r.paused || r.cut)) resume(r.data.id);
     if (act === "stop") stop(r.data.id);
   }
 }

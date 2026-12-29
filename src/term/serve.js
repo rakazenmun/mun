@@ -249,7 +249,7 @@ function result(job) {
   const last = r?.events.findLast((e) => ["msg", "error", "tool", "note", "goal"].includes(e.type));
   const cut = /^Paused after \d+ steps/.exec(last?.text)?.[0];
   const trouble = { budget: "It ran out of budget.", limit: job.bad, error: job.bad }[stuck?.status] || (last?.type === "error" && job.bad);
-  const why = job.stopped ? "It was stopped." : !r ? "The agent was removed." : trouble || (cut ? `${cut}. Run mun run -c "go on" to keep it going.` : "");
+  const why = job.stopped ? "It was stopped." : last?.cut ? last.text : !r ? "The agent was removed." : trouble || (cut ? `${cut}. Run mun run -c "go on" to keep it going.` : "");
   const state = job.stopped ? "stopped" : why ? "failed" : g && g.state !== "pass" ? (g.ok ? "check failed" : "test failed") : "done";
   const files = all.flatMap((x) => undo.since(x.data.id, job.at).map((f) => ({ ...f, ...(x !== r && { agent: x.data.name }) }))).filter((f) => !junkIn(f.path));
   const { git } = r?.data || {};

@@ -29,7 +29,7 @@ const cut = (text) => clean(text).replace(/\s+/g, " ").trim().slice(0, LONG);
 // what it cost
 const meter = () => ({
   use: Object.fromEntries(store.listKeys().map(({ id, usage: u }) => [id, { cost: u.cost, tokens: u.input + u.output }])),
-  who: Object.fromEntries(store.listAgents().map(({ id }) => [id, agents.get(id).spend.total.cost])),
+  who: Object.fromEntries(store.live().map(({ id }) => [id, agents.get(id).spend.total.cost])),
 });
 
 function bill({ use, who }) {
@@ -61,6 +61,7 @@ function stateOf(r, g, ask) {
   if (ask) return "ask";
   if (["error", "budget", "limit"].includes(r.status)) return r.status;
   if (r.paused) return "paused";
+  if (r.cut) return "shut";
   if (g?.state === "hold" && g.why.endsWith("waiting for your OK on its plan.")) return "plan";
   return r.running || r.inbox.length || testing.includes(g?.state) ? "busy" : "";
 }
@@ -114,7 +115,7 @@ bus.on("out", (p) => {
 
 function story(start, to) {
   const { from } = start;
-  const rows = store.listAgents().filter((a) => !a.race).map((a) => agentRow(agents.get(a.id), from, to)).filter(Boolean);
+  const rows = store.live().filter((a) => !a.race).map((a) => agentRow(agents.get(a.id), from, to)).filter(Boolean);
   const more = [
     ...race.all().filter((r) => r.status === "open" && !racing(r)).flatMap((r) => heard(from, "race", r.id).map(({ at }) => ({ id: r.id, how: "race", project: r.project, job: cut(r.job), at }))),
     ...debate.all().filter((d) => d.status !== "running" && d.end > from && d.end <= to).map((d) => ({ id: d.id, how: "debate", project: d.project, job: cut(d.question), at: d.end, line: cut(d.why || "") })),

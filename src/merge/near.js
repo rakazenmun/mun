@@ -9,7 +9,7 @@ import { eachRepo } from "../roots.js";
 const told = new Set(store.load("near.json", []));
 const timers = new Map();
 
-const branches = () => store.listAgents().filter((a) => !a.race).flatMap((a) => eachRepo(a).filter((x) => x.git).map((x) => ({ id: a.id, name: a.name, project: a.project, spot: x.spot || "", ...x.git })));
+const branches = () => store.live().filter((a) => !a.race).flatMap((a) => eachRepo(a).filter((x) => x.git).map((x) => ({ id: a.id, name: a.name, project: a.project, spot: x.spot || "", ...x.git })));
 
 // two branches that change the same lines, before one of them is merged
 export async function near(id, spot = "") {

@@ -31,6 +31,7 @@ const words = {
   race: (r) => ["is over, so pick the copy to keep", title(r.job)],
   pr: (r) => (/^It was \w+$/.test(r.line) ? [`has a ${r.what} that was ${r.line.slice(7)}`] : [`has news on its ${r.what}`, stop(r.line)]),
   error: (r) => [`stopped on ${title(r.job)}`, /^mun closed while/.test(r.line) ? "mun closed while it was working." : stop(r.line || "It hit an error")],
+  shut: (r) => [`stopped on ${title(r.job)}`, stop(r.line.replace(`while ${r.name} was`, "while it was"))],
   budget: (r) => [`stopped on ${title(r.job)}`, (r.line || "It's over its budget.").replace(/^Stopped: /, "")],
   limit: (r) => ["is waiting for its limit to reset", r.until ? `It goes on with ${title(r.job)} at ${when(r.until)}.` : ""],
   fail: (r) => [`isn't done with ${title(r.job)}`, r.line],
@@ -42,7 +43,7 @@ const words = {
   said: (r) => [`wrote back about ${title(r.job)}`, [said(r.said), r.bad ? `Its last command failed: ${cut(r.bad, 60)}` : r.empty ? "No files changed." : r.files.length ? "No test ran on it." : ""].filter(Boolean).join(" ")],
 };
 
-const groups = { needs: ["ask", "asks", "plan", "bent", "race"], stuck: ["error", "budget", "limit", "fail", "long", "loop", "silent"], done: ["pass", "debate"], wrote: ["said"] };
+const groups = { needs: ["ask", "asks", "plan", "bent", "race"], stuck: ["shut", "error", "budget", "limit", "fail", "long", "loop", "silent"], done: ["pass", "debate"], wrote: ["said"] };
 const order = Object.keys(groups);
 const good = ["pass", "said", "passed"];
 

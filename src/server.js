@@ -61,6 +61,7 @@ import * as prep from "./ready.js";
 import * as saves from "./saves.js";
 import * as push from "./push.js";
 import * as once from "./once.js";
+import { busy, leave, cancel, quitting } from "./leave.js";
 import * as catchup from "./catchup.js";
 import * as comments from "./comments.js";
 import * as issue from "./issue.js";
@@ -178,12 +179,12 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
   sweep();
   git.mend((text) => router.warn("main", text)).catch((err) => oops("Merge", err));
   prep.boot();
-  agents.boot(quiet);
+  agents.boot();
   agents.bootSetup();
   race.boot();
   fix.boot();
   land.boot();
-  jobs.boot(store.listAgents().map((a) => agents.get(a.id)), race.all());
+  jobs.boot(store.live().map((a) => agents.get(a.id)), race.all());
   goal.boot();
   back.boot();
   box.boot();
@@ -258,6 +259,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       sudden: sudden(),
       catchup: catchup.view(),
       saves: saves.view(),
+      quitting: quitting(),
       clis: clis.list(),
       left: left.view(),
       box: box.info(),
@@ -283,6 +285,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["POST", /^\/api\/folders$/, (b) => ({ folders: hints(b.at) })],
     ["POST", /^\/api\/oops$/, ({ name, message, stack }) => (oops("Page", { name, message, stack }), {})],
     ["DELETE", /^\/api\/oops$/, () => (forget(), {})],
+    ["DELETE", /^\/api\/quit$/, () => (cancel(), {})],
     ["DELETE", /^\/api\/saves$/, () => (saves.calm(), {})],
     ["GET", /^\/api\/rules$/, () => ({ ...rules.view(), kinds: kinds.all(), guide: guide.view(), skills: skills.view(), allowed: Object.fromEntries(agents.all().map((a) => [a.id, store.rulesFor(a.id)])) })],
     ["POST", /^\/api\/rules$/, (b) => rules.add(b)],
@@ -482,7 +485,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["DELETE", /^\/api\/keys\/(\w+)$/, async (b, id) => {
       const added = clis.apps[id]?.other;
       if (id === "local" || id === "test" || (clis.apps[id] && !added)) throw new Error("This one is built in.");
-      if (store.listAgents().some((a) => a.keyId === id)) throw new Error(added ? "Remove or move its agents first." : `Remove or move this ${clis.list()[id] ? "account" : "key"}'s agents first.`);
+      if (store.live().some((a) => a.keyId === id)) throw new Error(added ? "Remove or move its agents first." : `Remove or move this ${clis.list()[id] ? "account" : "key"}'s agents first.`);
       if (added) {
         closeOn(id);
         store.removeApp(id);
@@ -864,8 +867,9 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     if (url.pathname === "/api/quit" && req.method === "POST") {
       if (!root) return json(res, 401, { error: "Sign in again." });
       const b = await body(req).catch(() => ({}));
-      const busy = [...(race.busy() ? ["The race"] : []), ...(fix.working() ? ["A merge"] : []), ...agents.all().filter((a) => ["working", "waiting"].includes(a.status) || goal.checking(a.id)).map((a) => a.name)];
-      if (busy.length && !b.now) return json(res, 200, { busy });
+      const names = busy();
+      if (names.length && !b.now) return json(res, 200, { busy: names });
+      await leave();
       res.on("finish", () => process.exit());
       return json(res, 200, {});
     }

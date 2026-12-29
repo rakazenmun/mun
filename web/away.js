@@ -43,7 +43,7 @@ export function told() {
   const names = new Set(rows.map((r) => `${r.project} ${r.name}`));
   return {
     ask: (q) => rows.some((r) => r.ask === q.id),
-    agent: (a) => rows.some((r) => r.id === a.id && ["error", "budget"].includes(r.how)),
+    agent: (a) => rows.some((r) => r.id === a.id && ["error", "budget", "shut"].includes(r.how)),
     race: rows.some((r) => r.how === "race" && r.project === app.project),
     msg: (m) => m.at > app.catchup?.from && m.at <= app.catchup.to && (has.has(m.about || m.agentId) || names.has(`${m.project || "main"} ${m.from}`) || (m.from === "mun" && rows.some((r) => r.project === (m.project || "main") && (m.text.startsWith(`${r.name}: `) || m.text.startsWith(`${r.name} `))))),
   };
