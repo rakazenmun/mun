@@ -2,13 +2,14 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import readline from "node:readline";
+import { read } from "./read.mjs";
 
 // a stand-in for claude that follows its documented stream-json output and calls mun's real mcp server
 
 const args = process.argv.slice(2);
 const dir = process.env.FAKE_APPS;
 const log = (m) => fs.appendFileSync(`${dir}/claude.log`, JSON.stringify(m) + "\n");
-const raw = () => JSON.parse(fs.readFileSync(`${dir}/claude.json`, "utf8"));
+const raw = () => read(`${dir}/claude.json`);
 const home = path.basename(process.env.CLAUDE_CONFIG_DIR || "");
 const plan = () => ({ ...raw(), ...raw().homes?.[home] });
 const flag = (n) => args[args.indexOf(n) + 1];

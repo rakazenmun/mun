@@ -2,12 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import readline from "node:readline";
+import { read } from "./read.mjs";
 
 // a stand-in for codex app-server that follows the protocol codex 0.180 generates
 
 const dir = process.env.FAKE_APPS;
 const log = (m) => fs.appendFileSync(`${dir}/codex.log`, JSON.stringify(m) + "\n");
-const raw = () => JSON.parse(fs.readFileSync(`${dir}/codex.json`, "utf8"));
+const raw = () => read(`${dir}/codex.json`);
 const home = path.basename(process.env.CODEX_HOME || "");
 const plan = () => ({ ...raw(), ...raw().homes?.[home] });
 let held = "";

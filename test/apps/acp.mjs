@@ -1,13 +1,14 @@
 import fs from "node:fs";
 import crypto from "node:crypto";
 import readline from "node:readline";
+import { read } from "./read.mjs";
 
 // a stand-in for copilot 1.0.129 and opencode 1.19.6 that answers like they did when their real output was recorded
 
 const [app, ...args] = process.argv.slice(2);
 const dir = process.env.FAKE_APPS;
 const log = (m) => fs.appendFileSync(`${dir}/${app}.log`, JSON.stringify(m) + "\n");
-const plan = () => JSON.parse(fs.readFileSync(`${dir}/${app}.json`, "utf8"));
+const plan = () => read(`${dir}/${app}.json`);
 const flag = (n) => args.find((a) => a.startsWith(`${n}=`))?.slice(n.length + 1) ?? args[args.indexOf(n) + 1];
 const cop = app === "copilot";
 const put = (m) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n");

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import crypto from "node:crypto";
 import readline from "node:readline";
+import { read } from "./read.mjs";
 import { pathToFileURL } from "node:url";
 
 // a stand-in for pi 1.12 in rpc mode that loads mun's real extension
@@ -8,7 +9,7 @@ import { pathToFileURL } from "node:url";
 const args = process.argv.slice(3);
 const dir = process.env.FAKE_APPS;
 const log = (m) => fs.appendFileSync(`${dir}/pi.log`, JSON.stringify(m) + "\n");
-const plan = () => JSON.parse(fs.readFileSync(`${dir}/pi.json`, "utf8"));
+const plan = () => read(`${dir}/pi.json`);
 const flag = (n) => (args.includes(n) ? args[args.indexOf(n) + 1] : "");
 const put = (m) => process.stdout.write(JSON.stringify(m) + "\n");
 const next = () => {
