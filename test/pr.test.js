@@ -49,6 +49,7 @@ async function setup({ url, more, work = true, sign = true } = {}) {
   gh.add(name, more);
   const repo = tmp("mun-pr-repo-");
   sh(repo, "init", "-q", "-b", "main");
+  for (const [k, v] of [["user.name", "Me"], ["user.email", "me@x"]]) sh(repo, "config", k, v);
   fs.writeFileSync(path.join(repo, "a.txt"), "one\n");
   sh(repo, "add", "-A");
   sh(repo, "commit", "-qm", "first");
@@ -57,13 +58,23 @@ async function setup({ url, more, work = true, sign = true } = {}) {
   const bot = `Bot ${n}`;
   const agent = await api("POST", "/api/agents", { keyId: key.id, name: bot, model: "claude-test", repo });
   const s = { name, repo, agent, bot, look: (b = {}) => api("POST", `/api/agents/${agent.id}/pr`, b), old: (p, kind, n) => api("GET", `/api/agents/${agent.id}/pr/${p.id}/${kind}/${n}`), send: (b) => api("POST", `/api/agents/${agent.id}/pr/send`, b), ref: (r) => sh(gh.dir(name), "for-each-ref", "--format=%(objectname)", r) };
-  s.go = async (...steps) => {
+  s.go = (...steps) => s.ask("go", ...steps);
+  s.ask = async (text, ...steps) => {
     mock.queue.by[bot] = steps;
-    await api("POST", "/api/chat", { to: bot, text: "go" });
+    await api("POST", "/api/chat", { to: bot, text });
     await until(async () => !mock.queue.by[bot].length && (await api("GET", `/api/agents/${agent.id}`)).agent.status === "idle");
   };
   if (work) await s.go([{ tool: "write_file", input: { path: "b.txt", content: "new\n" } }], [{ tool: "edit_file", input: { path: "a.txt", old: "one", new: "two" } }], [{ tool: "send_message", input: { to: "user", text: "Changed a and added b." } }]);
   return s;
+}
+
+// a merge in the branch has to stay a merge, so these commits go out as they are
+function tangle(s) {
+  fs.writeFileSync(path.join(s.repo, "c.txt"), "c");
+  sh(s.repo, "add", "-A");
+  sh(s.repo, "commit", "-qm", "more on main");
+  sh(s.repo, "push", "-q", gh.dir(s.name), "main");
+  sh(s.agent.folder, "merge", "-q", "--no-edit", "main");
 }
 
 const signIn = () => api("POST", "/api/github", { token: gh.token });
@@ -89,30 +100,30 @@ test("looking sends nothing, and the pull request is what you saw", async () => 
   const s = await setup();
   const before = gh.sent().length;
   const p = await s.look();
-  assert.deepEqual([p.to, p.base, p.branch, p.login, p.count, p.total, p.yours, p.loose, p.open], [s.name, "main", `mun/bot-${n}`, "me", 2, 2, 0, 0, false]);
-  assert.deepEqual(p.commits.map((c) => [c.text, c.by]), [["edit a.txt", `${s.bot} (mun)`], ["write b.txt", `${s.bot} (mun)`]]);
-  assert.deepEqual(p.files, [{ path: "a.txt", how: "edit", plus: 1, minus: 1 }, { path: "b.txt", how: "add", plus: 1, minus: 0 }]);
+  assert.deepEqual([p.to, p.base, p.branch, p.login, p.count, p.total, p.yours, p.loose, p.open], [s.name, "main", `mun/bot-${n}`, "me", 1, 2, 0, 0, false]);
+  assert.deepEqual(p.commits.map((c) => [c.text, c.by]), [["Change a.txt and b.txt", "Me"]]);
+  assert.deepEqual(p.files, [{ path: "a.txt", how: "edit", plus: 1, minus: 1, on: true, why: "", pick: true }, { path: "b.txt", how: "add", plus: 1, minus: 0, on: true, why: "", pick: true }]);
   assert.deepEqual([p.title, p.text], ["Change a.txt and b.txt", "Changed a and added b."]);
   assert.deepEqual((await api("GET", `/api/agents/${s.agent.id}/pr/${p.id}/0`)).lines.map((l) => l.t + l.text), ["-one", "+two"]);
   assert.equal(gh.sent().length, before);
   assert.equal(JSON.stringify(mock.seen).includes(gh.token), false);
   assert.equal(s.ref(`refs/heads/${p.branch}`), "");
-  const saw = sh(s.repo, "rev-parse", p.branch);
-
-  await s.go([{ tool: "write_file", input: { path: "late.txt", content: "x" } }], [{ text: "ok" }]);
   assert.match((await s.send({ id: p.id, title: " " })).error, /title/);
   const out = await s.send({ id: p.id, title: "Swap one for two", text: "By hand", repo: "evil/repo", to: "evil/repo", base: "other" });
   assert.deepEqual(out, { number: gh.pulls.length, repo: s.name, url: `https://github.com/${s.name}/pull/${gh.pulls.length}` });
-  assert.equal(s.ref(`refs/heads/${p.branch}`), saw);
+  assert.equal(s.ref(`refs/heads/${p.branch}`), sh(s.repo, "rev-parse", p.branch));
   const made = gh.pulls.at(-1);
   assert.deepEqual([made.title, made.body, made.repo, made.base.ref, made.head], ["Swap one for two", "By hand", s.name, "main", `me:${p.branch}`]);
   assert.equal(sh(s.repo, "branch", "-r"), "");
   assert.deepEqual((await api("GET", `/api/agents/${s.agent.id}/git`)).pr, out);
   assert.match((await s.send({ id: p.id, title: "Again" })).error, /lost track/);
 
+  await s.go([{ tool: "write_file", input: { path: "late.txt", content: "x" } }], [{ text: "ok" }]);
   const more = await s.look();
   assert.deepEqual([more.pr.number, more.pr.title, more.count, more.files.map((f) => f.path)], [out.number, "Swap one for two", 1, ["late.txt"]]);
-  assert.equal((await s.send({ id: more.id })).number, out.number);
+  assert.match((await s.send({ id: more.id })).error, /title/);
+  assert.equal((await s.send({ id: more.id, title: "Add late.txt" })).number, out.number);
+  assert.equal(sh(s.repo, "log", "-1", "--format=%an|%s|%b", s.ref(`refs/heads/${p.branch}`)), "Me|Add late.txt|");
   assert.equal(gh.pulls.length, out.number);
   assert.equal(s.ref(`refs/heads/${p.branch}`), sh(s.repo, "rev-parse", p.branch));
   assert.equal((await s.look()).count, 0);
@@ -120,10 +131,9 @@ test("looking sends nothing, and the pull request is what you saw", async () => 
 
 test("it goes as one commit of yours when you pick that, and the next ones follow", async () => {
   const s = await setup();
-  for (const [k, v] of [["user.name", "Me"], ["user.email", "me@x"]]) sh(s.repo, "config", k, v);
   const was = sh(s.repo, "rev-parse", `mun/bot-${n}`);
   const p = await s.look({ one: true });
-  assert.deepEqual([p.count, p.all, p.one, p.commits.map((c) => c.by), p.files.map((f) => f.path)], [1, 2, true, ["Me"], ["a.txt", "b.txt"]]);
+  assert.deepEqual([p.count, p.mode, p.commits.map((c) => c.by), p.files.map((f) => f.path)], [1, "one", ["Me"], ["a.txt", "b.txt"]]);
   assert.equal(sh(s.repo, "rev-parse", p.branch), was);
   await s.send({ id: p.id, title: "Swap one for two", text: "By hand" });
   const there = s.ref(`refs/heads/${p.branch}`);
@@ -131,18 +141,68 @@ test("it goes as one commit of yours when you pick that, and the next ones follo
   assert.deepEqual([sh(s.repo, "rev-parse", p.branch), sh(s.agent.folder, "status", "--porcelain")], [there, ""]);
   await s.go([{ tool: "write_file", input: { path: "late.txt", content: "x" } }], [{ text: "ok" }]);
   const more = await s.look({ one: true });
-  assert.deepEqual([more.count, more.all, more.one], [1, 0, false]);
-  await s.send({ id: more.id });
+  assert.deepEqual([more.count, more.mode, more.commits.map((c) => c.by)], [1, "one", ["Me"]]);
+  await s.send({ id: more.id, title: more.title });
   assert.equal(s.ref(`refs/heads/${p.branch}`), sh(s.repo, "rev-parse", p.branch));
+});
+
+test("a file without a tick stays here, and no commit that goes out has it", async () => {
+  const s = await setup();
+  fs.writeFileSync(path.join(s.agent.folder, "run.log"), "x");
+  const p = await s.look({ one: true });
+  assert.deepEqual([p.off, p.files.map((f) => [f.path, f.on])], [["run.log"], [["a.txt", true], ["b.txt", true], ["run.log", false]]]);
+  await s.send({ id: p.id, title: "Swap one for two", text: "", skip: ["run.log", "b.txt"] });
+  const there = s.ref(`refs/heads/${p.branch}`);
+  assert.deepEqual([sh(s.repo, "log", "--format=%s", there), sh(s.repo, "ls-tree", "-r", "--name-only", there)], ["Swap one for two\nfirst", "a.txt"]);
+  assert.deepEqual(["b.txt", "run.log"].map((f) => fs.existsSync(path.join(s.agent.folder, f))), [true, true]);
+  const more = await s.look({ one: true });
+  assert.deepEqual([more.pr.number, more.off], [gh.pulls.at(-1).number, ["b.txt", "run.log"]]);
+  await s.send({ id: more.id, title: "Add b.txt", skip: ["run.log"] });
+  assert.equal(sh(s.repo, "log", "--format=%s", s.ref(`refs/heads/${p.branch}`)), "Add b.txt\nSwap one for two\nfirst");
+});
+
+test("it can go as one commit for each thing you asked", async () => {
+  const s = await setup({ work: false });
+  await s.ask("Add a file with colors", [{ tool: "write_file", input: { path: "colors.txt", content: "red\n" } }], [{ text: "ok" }]);
+  await new Promise((r) => setTimeout(r, 1100));
+  await s.ask("Change one to two in a.txt", [{ tool: "edit_file", input: { path: "a.txt", old: "one", new: "two" } }], [{ text: "ok" }]);
+  const p = await s.look({ one: false });
+  assert.deepEqual([p.mode, p.count, p.jobs.map((g) => g.title)], ["jobs", 2, ["Add a file with colors", "Change one to two in a.txt"]]);
+  await s.send({ id: p.id, title: "Colors and numbers", text: "", titles: ["Add colors", "Count to two"] });
+  assert.equal(sh(s.repo, "log", "--format=%an|%cn|%s", s.ref(`refs/heads/${p.branch}`)), "Me|Me|Count to two\nMe|Me|Add colors\nMe|Me|first");
+  assert.equal(gh.pulls.at(-1).title, "Colors and numbers");
+});
+
+test("what the agent told you stays when a model has only a title", async () => {
+  const s = await setup();
+  const was = mock.queue.check;
+  mock.queue.check = () => JSON.stringify({ title: "Swap one for two", text: "" });
+  const p = await s.look({ one: true });
+  const w = await api("POST", `/api/agents/${s.agent.id}/git/words`, { for: "pr" });
+  mock.queue.check = was;
+  assert.deepEqual([p.wait, w.title, w.text, (await s.look({ one: true })).text], [true, "Swap one for two", "Changed a and added b.", "Changed a and added b."]);
+});
+
+test("a repo's own form for pull requests is filled in", async () => {
+  const s = await setup();
+  fs.mkdirSync(path.join(s.repo, ".github"));
+  fs.writeFileSync(path.join(s.repo, ".github", "pull_request_template.md"), "## What\n\n<!-- say what changed -->\n\n## Checklist\n- [ ] I ran the tests\n");
+  sh(s.repo, "add", "-A");
+  sh(s.repo, "commit", "-qm", "form");
+  sh(s.repo, "push", "-q", gh.dir(s.name), "main");
+  const p = await s.look({ one: true });
+  assert.equal(p.text, "## What\n\nChanged a and added b.\n\n## Checklist\n- [ ] I ran the tests");
+  await s.send({ id: p.id, title: "Swap", text: p.text });
+  assert.equal(gh.pulls.at(-1).body, p.text);
+  assert.equal(sh(s.repo, "log", "-1", "--format=%b", s.ref(`refs/heads/${p.branch}`)), "");
 });
 
 test("a branch with one edit goes in your name with your title too", async () => {
   const s = await setup();
-  for (const [k, v] of [["user.name", "Me"], ["user.email", "me@x"]]) sh(s.repo, "config", k, v);
   sh(s.agent.folder, "reset", "-q", "--soft", "main");
   sh(s.agent.folder, "-c", "user.name=Bot (mun)", "-c", "user.email=agent@mun.local", "commit", "-qm", "edit a.txt");
   const p = await s.look({ one: false });
-  assert.deepEqual([p.count, p.all, p.one, p.commits.map((c) => c.by)], [1, 0, true, ["Me"]]);
+  assert.deepEqual([p.count, p.mode, p.commits.map((c) => c.by)], [1, "one", ["Me"]]);
   await s.send({ id: p.id, title: "Swap one for two", text: "" });
   assert.equal(sh(s.repo, "log", "-1", "--format=%an|%s", s.ref(`refs/heads/${p.branch}`)), "Me|Swap one for two");
 });
@@ -156,8 +216,11 @@ test("the text it starts with is about the work, not an answer to your line comm
 test("a file that was added and deleted again is still named, because its commit goes too", async () => {
   const s = await setup({ work: false });
   await s.go([{ tool: "write_file", input: { path: ".env", content: "SECRET=1\n" } }], [{ tool: "write_file", input: { path: "b.txt", content: "new\n" } }], [{ tool: "delete_file", input: { path: ".env" } }], [{ text: "ok" }]);
-  const p = await s.look();
-  assert.deepEqual([p.count, p.files.map((f) => f.path), p.past, p.older], [3, ["b.txt"], [".env"], []]);
+  const one = await s.look();
+  assert.deepEqual([one.count, one.files.map((f) => f.path), one.past], [1, ["b.txt"], []]);
+  tangle(s);
+  const p = await s.look({ one: false });
+  assert.deepEqual([p.count, p.mode, p.files.map((f) => f.path), p.past, p.older], [4, "", ["b.txt"], [".env"], []]);
   assert.deepEqual((await s.old(p, "past", 0)).lines.map((l) => [l.t, l.text]), [["+", "SECRET=1"]]);
 });
 
@@ -165,7 +228,9 @@ test("lines that were taken out again are shown, because their commits go too", 
   const s = await setup({ work: false });
   await s.go([{ tool: "write_file", input: { path: "conf.js", content: "one\nkey = 'hunter2'\n" } }], [{ tool: "write_file", input: { path: "b.txt", content: "new\n" } }], [{ tool: "write_file", input: { path: "pic.bin", content: "\0a" } }], [{ text: "ok" }]);
   await s.go([{ tool: "write_file", input: { path: "conf.js", content: "one\ntwo\n" } }], [{ tool: "write_file", input: { path: "pic.bin", content: "\0b" } }], [{ text: "ok" }]);
-  const p = await s.look();
+  assert.deepEqual((await s.look()).older, []);
+  tangle(s);
+  const p = await s.look({ one: false });
   assert.deepEqual([p.past, p.older], [[], ["conf.js", "pic.bin"]]);
   assert.deepEqual((await s.old(p, "older", 0)).lines.map((l) => [l.t, l.text]), [["+", "key = 'hunter2'"]]);
   assert.match((await s.old(p, "older", 1)).note, /isn't a text file/);
@@ -174,13 +239,11 @@ test("lines that were taken out again are shown, because their commits go too", 
 
 test("merging main into the branch doesn't list main's files as the agent's", async () => {
   const s = await setup();
-  fs.writeFileSync(path.join(s.repo, "c.txt"), "c");
-  sh(s.repo, "add", "-A");
-  sh(s.repo, "commit", "-qm", "more on main");
-  sh(s.repo, "push", "-q", gh.dir(s.name), "main");
-  sh(s.agent.folder, "merge", "-q", "--no-edit", "main");
-  const p = await s.look();
-  assert.deepEqual([p.files.map((f) => f.path), p.past, p.older], [["a.txt", "b.txt"], [], []]);
+  tangle(s);
+  for (const one of [true, false]) {
+    const p = await s.look({ one });
+    assert.deepEqual([p.count, p.files.map((f) => f.path), p.past, p.older], [one ? 1 : 3, ["a.txt", "b.txt"], [], []]);
+  }
 });
 
 test("files that GitHub runs are named, even past the 200 it lists", async () => {
@@ -205,7 +268,8 @@ test("your own commits that aren't on GitHub yet are counted out loud", async ()
   const agent = await api("POST", "/api/agents", { keyId: key.id, name: "Late Bot", model: "claude-test", repo: s.repo });
   fs.writeFileSync(path.join(agent.folder, "loose.txt"), "x");
   const p = await api("POST", `/api/agents/${agent.id}/pr`, {});
-  assert.deepEqual([p.count, p.yours, p.loose, p.files.map((f) => f.path)], [1, 1, 1, ["private.txt"]]);
+  assert.deepEqual([p.count, p.yours, p.loose, p.files.map((f) => f.path)], [2, 1, 0, ["loose.txt", "private.txt"]]);
+  assert.deepEqual(p.files.map((f) => !!f.pick), [true, false]);
 });
 
 test("commits GitHub got since your last pull don't show up as the agent's", async () => {
@@ -217,7 +281,7 @@ test("commits GitHub got since your last pull don't show up as the agent's", asy
   sh(other, "commit", "-qm", "someone else");
   sh(other, "push", "-q", "origin", "main");
   const p = await s.look();
-  assert.deepEqual([p.count, p.files.map((f) => f.path)], [2, ["a.txt", "b.txt"]]);
+  assert.deepEqual([p.count, p.files.map((f) => f.path)], [1, ["a.txt", "b.txt"]]);
 });
 
 test("git settings and hooks in the repo can't move the push or see the token", async () => {
@@ -268,7 +332,7 @@ test("a fork opens in your fork unless you pick the original", async () => {
   assert.deepEqual([p.to, p.places], [s.name, [s.name, "them/app"]]);
   assert.equal((await s.look({ into: "evil/app" })).to, s.name);
   const up = await s.look({ into: "them/app" });
-  assert.deepEqual([up.to, up.open, up.count], ["them/app", true, 2]);
+  assert.deepEqual([up.to, up.open, up.count], ["them/app", true, 1]);
   assert.match((await s.send({ id: p.id, title: "x" })).error, /lost track/);
   await s.send({ id: up.id, title: "x" });
   assert.deepEqual([gh.pulls.at(-1).repo, gh.pulls.at(-1).head], ["them/app", `me:${up.branch}`]);

@@ -1293,8 +1293,15 @@ div.cf:hover .mono { text-decoration: none; }
 .mg-said { font-size: calc(13px * var(--text)); }
 @media (max-width: 700px) { .mg-sides { grid-template-columns: minmax(0, 1fr); } }
 .land .lane-files { max-height: 220px; overflow: auto; }
-.land .grow { display: flex; gap: 8px; }
-.land.whole .land-one { display: none; }
+.land .grow { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.land:not(.one) .land-one, .land:not(.jobs) .land-jobs, .land.all :is(.land-by, .land-ticks), .land-by:empty { display: none; }
+.land-job { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.land-job input { flex: 1; min-width: 0; }
+.land-job .muted, .land-why { flex: none; font-size: calc(12px * var(--text)); }
+.cf-row .cf:has(.land-why) .mono { flex: 0 1 auto; }
+.cf-row .land-why { margin-right: auto; }
+.land-jobs label:empty { display: none; }
+.cf-row > input { width: auto; flex: none; margin: 0; accent-color: var(--blue); }
 .land .seg { margin-bottom: 12px; }
 .ask .btn[data-key]::after { content: attr(data-key) / ""; margin-left: 7px; font-size: calc(11px * var(--text)); opacity: 0.6; }
 @media (pointer: coarse) { .ask .btn[data-key]::after { content: none; } }

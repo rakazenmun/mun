@@ -400,6 +400,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       if (b.alerts !== undefined) return store.setSettings({ alerts: b.alerts === true });
       if (b.pin !== undefined) return store.setSettings({ pins: { ...store.settings().pins, [String(b.pin).slice(0, 200)]: b.on === true } });
       if (b.sound !== undefined) return store.setSettings({ sound: ["tune", "name", "off"].includes(b.sound) ? b.sound : "tune" });
+      if (b.words !== undefined) return store.setSettings({ words: b.words === true });
       if (b.merge !== undefined) return store.setSettings({ merge: b.merge === "all" ? "all" : "one" });
       if (b.editor !== undefined) return store.setSettings({ editor: String(b.editor || "") });
       if (b.askReads !== undefined) return store.setSettings({ askReads: b.askReads === true });
@@ -565,6 +566,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       if ((await fix.state(id, b.spot, true)).landed) throw new Error(`There's nothing left to merge. ${p.base} has all of it already.`);
       return p;
     }],
+    ["POST", /^\/api\/agents\/(\w+)\/git\/words$/, (b, id) => agents.wordsFor(id, b.spot, b.for)],
     ["POST", /^\/api\/agents\/(\w+)\/git\/unmerge$/, (b, id) => agents.unmerge(id, b.spot)],
     ["POST", /^\/api\/agents\/(\w+)\/git\/fix$/, (b, id) => fix.begin(id, b)],
     ["GET", /^\/api\/merges\/(\w+)$/, (b, id) => fix.show(id)],
@@ -581,7 +583,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["POST", /^\/api\/projects\/(\w+)\/branches$/, (b, id) => line.begin({ ...b, project: id })],
     ["POST", /^\/api\/projects\/(\w+)\/branches\/more$/, (b, id) => line.more(id)],
     ["POST", /^\/api\/projects\/(\w+)\/branches\/stop$/, (b, id) => line.stop(id)],
-    ["POST", /^\/api\/agents\/(\w+)\/pr$/, (b, id) => agents.lookPr(id, b.into, b.spot, b)],
+    ["POST", /^\/api\/agents\/(\w+)\/pr$/, (b, id) => agents.lookPr(id, b.into, b.spot, b.one === undefined ? {} : { all: b.one !== true })],
     ["POST", /^\/api\/agents\/(\w+)\/switch$/, async (b, id) => {
       const key = store.getKey(b.keyId);
       if (!key) throw new Error("Pick an API key.");

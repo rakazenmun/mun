@@ -15,6 +15,7 @@ let mock;
 let app;
 let page;
 let ada;
+let answer = () => {};
 
 async function snap(name) {
   if (!shots) return;
@@ -46,9 +47,9 @@ test.before(async () => {
   mock.queue.anthropic = [
     [{ tool: "edit_file", input: { path: "price.js", old: "items.length", new: "items.reduce((n, i) => n + i.price, 0)" } }],
     [{ tool: "write_file", input: { path: "price.test.js", content: "// test\n" } }],
-    [{ tool: "write_file", input: { path: "scratch.txt", content: "notes to self\n" } }],
     [{ text: "The total adds up the prices now." }],
   ];
+  mock.queue.check = () => new Promise((done) => (answer = done));
   await page.reload();
   await page.waitForLoadState("domcontentloaded");
   await page.evaluate((h) => (location.hash = h), `#/agent/${ada.id}`);
@@ -56,6 +57,12 @@ test.before(async () => {
   await say.fill("Could you fix the total so it adds up the prices? It counts items.");
   await say.press("Enter");
   await page.getByText("The total adds up the prices now.").first().waitFor();
+  // git keeps whole seconds, and that's how mun tells which commit belongs to which message
+  await new Promise((r) => setTimeout(r, 1100));
+  mock.queue.anthropic = [[{ tool: "write_file", input: { path: "scratch.txt", content: "notes to self\n" } }], [{ tool: "run_command", input: { command: "node -e \"require('fs').writeFileSync('shop.db', Buffer.from([0, 1, 2]))\"", reason: "try it" } }], [{ text: "I wrote some notes." }]];
+  await say.fill("Keep some notes about the prices too");
+  await say.press("Enter");
+  await page.getByText("I wrote some notes.").first().waitFor();
 });
 
 test.afterEach(async (t) => {
@@ -70,47 +77,68 @@ test.after(async () => {
 const sheet = () => page.locator("#sheet .sheet");
 const box = () => page.locator(".git");
 
-test("merging asks once, as one commit with a title from what you asked", async () => {
-  await box().getByText("3 commits ahead of main").waitFor();
+const row = (name) => sheet().locator("label.fix", { hasText: name });
+const titles = () => sheet().locator('input[name="titles"]').evaluateAll((all) => all.map((i) => i.value));
+
+test("the title is there at once, and better words take its place until you type", async () => {
+  await box().getByText("4 commits ahead of main").waitFor();
   await box().locator('[data-act="merge"]').click();
-  await sheet().getByText("Merge into main").waitFor();
-  assert.equal(await sheet().locator('input[name="title"]').inputValue(), "fix: the total so it adds up the prices");
+  const title = sheet().locator('input[name="title"]');
+  await title.waitFor();
+  assert.equal(await title.inputValue(), "fix: the total so it adds up the prices");
   assert.equal(await page.evaluate(() => document.activeElement.name), "title");
-  assert.equal(git(work, "rev-list", "--count", "main"), "1");
+  await sheet().getByText("Writing the title from the change").waitFor();
+  assert.deepEqual([await row("shop.db").locator("input").isChecked(), await row("price.js").locator("input").isChecked()], [false, true]);
+  await row("it's a database").waitFor();
   await snap("land-1-sheet");
-  await sheet().locator(".seg button", { hasText: "All 3 Commits" }).click();
-  assert.equal(await sheet().locator('input[name="title"]').isVisible(), false);
-  assert.equal(await sheet().locator('input[name="in"]').first().isDisabled(), true);
-  await snap("land-2-all");
-  await sheet().locator(".seg button", { hasText: "One Commit" }).click();
-  await sheet().locator("label", { hasText: "scratch.txt" }).locator("input").uncheck();
+  assert.equal(git(work, "rev-list", "--count", "main"), "1");
+  await sheet().locator('[name="text"]').fill("My own words.");
+  answer(JSON.stringify({ title: "fix: add up prices, not items", text: "The total counted items.", titles: ["fix: add up prices, not items", "docs: keep notes about the prices"] }));
+  await sheet().getByText("claude-test wrote this from the change").waitFor();
+  assert.deepEqual([await title.inputValue(), await sheet().locator('[name="text"]').inputValue()], ["fix: add up prices, not items", "My own words."]);
+  await snap("land-2-words");
+});
+
+test("merging puts one commit of yours on main and leaves out what has no tick", async () => {
+  await row("scratch.txt").locator("input").uncheck();
   await sheet().locator('input[name="title"]').fill("fix: add up the prices");
   await sheet().locator('input[name="title"]').press("Enter");
   await sheet().waitFor({ state: "detached" });
-  assert.equal(git(work, "log", "--format=%an %s"), "Me fix: add up the prices\nMe feat: first prices");
+  assert.equal(git(work, "log", "--format=%an %s%n%b"), "Me fix: add up the prices\nMy own words.\n\nMe feat: first prices");
   assert.deepEqual(fs.readdirSync(work).sort(), [".git", "price.js", "price.test.js"]);
-  await box().getByText("1 commit ahead of main").waitFor();
+  await box().getByText("You left scratch.txt and shop.db out, so only this branch has them.").waitFor();
   assert.ok(fs.existsSync(path.join(ada.folder, "scratch.txt")));
+  await snap("land-3-merged");
 });
 
-test("undo puts main and the branch back", async () => {
+test("undo puts main and the branch back, and your ticks stay", async () => {
   await box().getByText(/Merged into main as/).waitFor();
-  await snap("land-3-merged");
   await box().locator('[data-act="unmerge"]').click();
-  await box().getByText("3 commits ahead of main").waitFor();
+  await box().getByText("4 commits ahead of main").waitFor();
   assert.equal(git(work, "rev-list", "--count", "main"), "1");
   assert.deepEqual(fs.readdirSync(work).sort(), [".git", "price.js"]);
+  await box().locator('[data-act="merge"]').click();
+  await row("you left it out before").first().waitFor();
+  assert.equal(await row("scratch.txt").locator("input").isChecked(), false);
+  answer("no words");
 });
 
-test("the choice between one commit and all of them sticks", async () => {
-  await box().locator('[data-act="merge"]').click();
-  await sheet().locator(".seg button", { hasText: "All 3 Commits" }).click();
+test("it can be one commit for each thing you asked, with a title you can change", async () => {
+  await row("scratch.txt").locator("input").check();
+  await sheet().locator(".seg button", { hasText: "2 Commits" }).click();
+  assert.equal(await sheet().locator('input[name="title"]').isVisible(), false);
+  assert.deepEqual(await titles(), ["fix: the total so it adds up the prices", "chore: keep some notes about the prices too"]);
+  await snap("land-4-steps");
   await sheet().getByRole("button", { name: "Cancel" }).click();
   await box().locator('[data-act="merge"]').click();
-  assert.equal(await sheet().locator(".seg button.on").innerText(), "All 3 Commits");
+  assert.equal(await sheet().locator(".seg button.on").innerText(), "2 Commits");
+  answer("no words");
+  await row("scratch.txt").locator("input").check();
+  await sheet().locator('input[name="titles"]').nth(1).fill("docs: notes about the prices");
   await sheet().getByRole("button", { name: "Merge", exact: true }).click();
   await sheet().waitFor({ state: "detached" });
-  assert.equal(git(work, "rev-list", "--count", "main"), "5");
+  assert.equal(git(work, "log", "--format=%an %s"), "Me docs: notes about the prices\nMe fix: the total so it adds up the prices\nMe feat: first prices");
+  assert.equal(git(work, "show", "--format=", "--name-only", "main~1"), "price.js\nprice.test.js");
   assert.deepEqual(errors, []);
 });
 

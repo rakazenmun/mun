@@ -265,7 +265,7 @@ test("a secret issue's title stays out of a public merge request", async () => {
   const a = await api("POST", "/api/issues/start", { id: p.id, folder: r.dir, keyId: key.id, model: "claude-test" });
   await until(async () => !mock.queue.by["Issue 7"].length && (await api("GET", `/api/agents/${a.id}`)).agent.status === "idle");
   const l = await api("POST", `/api/agents/${a.id}/pr`, {});
-  assert.deepEqual([l.open, l.title, l.text], [true, "Fix #7", `ok\n\nCloses ${r.name}#7`]);
+  assert.deepEqual([l.open, l.title, l.text], [true, "Fix #7", `Closes ${r.name}#7`]);
 });
 
 test("a public GitLab issue opens without a token, and says the comments are missing", async () => {

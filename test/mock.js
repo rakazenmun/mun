@@ -150,9 +150,7 @@ export function mockServer() {
         return setTimeout(() => res.end(JSON.stringify({ data: [{ id: "claude-test", type: "model", display_name: "t", created_at: "2026-01-01T00:00:00Z" }], has_more: false, first_id: "claude-test", last_id: "claude-test" })), queue.wait || 0);
       }
       if (req.url.startsWith("/v1/messages") && !body.stream) {
-        res.writeHead(200, { "content-type": "application/json" });
-        const text = queue.check(body);
-        return res.end(JSON.stringify({ id: "msg_c", type: "message", role: "assistant", model: body.model, content: [{ type: "text", text }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 50, output_tokens: 1 } }));
+        return void Promise.resolve(queue.check(body)).then((text) => json(200, { id: "msg_c", type: "message", role: "assistant", model: body.model, content: [{ type: "text", text }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 50, output_tokens: 1 } }));
       }
       if (req.url.startsWith("/v1/messages")) {
         const mine = Object.keys(queue.by).find((k) => JSON.stringify(body.system).includes(`You are ${k},`) && queue.by[k].length);

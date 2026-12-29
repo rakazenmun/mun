@@ -91,21 +91,26 @@ test("the first press asks for a GitHub token", async () => {
   await sheet.locator('[data-act="pr-send"]').waitFor();
 });
 
-test("it goes as one commit unless you want all of them", async () => {
-  await sheet.getByText("Put the year first in the report's dates Me").waitFor();
+test("it goes as one commit, with a tick on each file", async () => {
   await snap("pr-3-one");
+  assert.equal(await sheet.locator(".seg").count(), 0);
+  assert.equal(await sheet.locator(".commit").count(), 0);
+  const boxes = sheet.locator("[data-pr-in]");
+  assert.deepEqual(await boxes.evaluateAll((all) => all.map((b) => b.checked)), [true, true]);
   await sheet.locator('[name="title"]').fill("Mine");
-  await sheet.getByRole("button", { name: "All 2 Commits" }).click();
-  await sheet.getByText("write report.py").waitFor();
+  for (const n of [0, 1]) await boxes.nth(n).uncheck();
+  await sheet.locator('[data-act="pr-send"]').click();
+  await sheet.locator(".err", { hasText: "Tick at least one file." }).waitFor();
+  await boxes.nth(1).check();
   assert.equal(await sheet.locator('[name="title"]').inputValue(), "Mine");
   await sheet.getByRole("button", { name: "Cancel" }).click();
   await press("Open Pull Request");
-  await sheet.getByText("write report.py").waitFor();
+  await sheet.locator('[name="title"]').waitFor();
 });
 
 test("the sheet shows what goes out, and Enter or Cancel sends nothing", async () => {
   const text = await sheet.innerText();
-  for (const t of [/me\/report/, /Public/, /mun\/ada into main/, /2 commits/, /write report\.py/, /2 files changed/, /test_report\.py/]) assert.match(text, t);
+  for (const t of [/me\/report/, /Public/, /mun\/ada into main/, /2 files changed/, /test_report\.py/]) assert.match(text, t);
   assert.equal(text.includes(gh.token), false);
   assert.equal(await sheet.locator('[name="title"]').inputValue(), "Put the year first in the report's dates");
   assert.match(await sheet.locator('[name="text"]').inputValue(), /I added a test for it/);
@@ -163,7 +168,7 @@ test("an open pull request gets new commits instead of a second one", async () =
   mock.queue.by.Ada = [[{ tool: "write_file", input: { path: "notes.md", content: "# Dates\n" } }], [{ text: "Added notes." }]];
   await page.locator('.composer [name="text"]').fill("Write it down");
   await page.locator(".composer .send").click();
-  await page.locator("#git", { hasText: "3 commits ahead" }).waitFor();
+  await page.locator("#git", { hasText: "2 commits ahead" }).waitFor();
   await page.locator(".ev-text, .bubble", { hasText: "Added notes." }).waitFor();
   await page.waitForFunction(() => !/Working|Thinking/i.test(document.querySelector("#live-pill").textContent));
   await press("Add to Pull Request");
@@ -188,6 +193,12 @@ test("a long list opens in full, and so do lines that were taken out again", asy
   for (let i = 0; i < 210; i++) fs.writeFileSync(path.join(folder, `f${String(i).padStart(3, "0")}.txt`), "x");
   await turn([["conf.md", "key: hunter2\n"]]);
   await turn([["conf.md", "key: from the keychain\n"]]);
+  await press("Add to Pull Request");
+  await sheet.locator('[data-act="pr-send"]').waitFor();
+  assert.equal(await sheet.locator('[data-act="pr-old"]').count(), 0);
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+  // with a merge in it the branch goes as it is, older lines too
+  for (const args of [["checkout", "-qb", "side"], ["commit", "-q", "--allow-empty", "-m", "side"], ["checkout", "-q", "mun/ada"], ["merge", "-q", "--no-ff", "-m", "bring side in", "side"], ["branch", "-qd", "side"]]) git(folder, ...args);
   await press("Add to Pull Request");
   await sheet.locator('[data-act="pr-old"]', { hasText: "conf.md" }).click();
   await sheet.locator(".diff .add", { hasText: "hunter2" }).waitFor();

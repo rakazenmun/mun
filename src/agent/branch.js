@@ -5,6 +5,8 @@ import { send } from "../bus.js";
 import * as git from "../git.js";
 import * as pr from "../pr.js";
 import * as land from "../land.js";
+import * as words from "../words.js";
+import * as split from "../split.js";
 import * as jobs from "../jobs.js";
 import { shown } from "../sources/list.js";
 import * as ready from "../ready.js";
@@ -149,12 +151,38 @@ function branchOf(id, repo) {
 export async function gitInfo(id, repo) {
   const a = branchOf(id, repo);
   const { last } = a.git;
-  const [out, back] = await Promise.all([git.info(a), land.undoable(a)]);
-  return { ...out, last: last && { sha: last.sha.slice(0, 7), at: last.at, back }, issue: out.issue && shown(out.issue) };
+  const [out, back, tip] = await Promise.all([git.info(a), land.undoable(a), git.tip(a.git.repo, a.git.branch)]);
+  const left = a.git.rest?.sha === tip ? a.git.rest.out : [];
+  return { ...out, left, last: last && { sha: last.sha.slice(0, 7), at: last.at, back }, issue: out.issue && shown(out.issue) };
 }
 
 // what you asked for since the last merge says best what the branch is for
-const askOf = (r, a) => r.events.find((e) => e.type === "msg" && e.dir === "in" && e.from === "user" && e.at > (a.git.last?.at || 0) && e.text?.trim().length > 11)?.text;
+const asksOf = (r, a) => r.events.filter((e) => e.type === "msg" && e.dir === "in" && e.from === "user" && e.at > (a.git.last?.at || 0) && e.text?.trim().length > 11).map(({ at, text }) => ({ at, text }));
+
+// what the open window shows, so the words for it are written from the same change
+const looks = new Map();
+const keep = (id, spot, got) => looks.set(`${id}/${spot || ""}`, got).get(`${id}/${spot || ""}`);
+const seen = (id, spot, sha) => {
+  const got = looks.get(`${id}/${spot || ""}`);
+  return got && (!sha || got.change.sha === sha) ? got : null;
+};
+
+// the title and text for a window, with a title for each step when there are several
+function wordsIn(r, { change, plain }, spot) {
+  const got = words.ready(r, change, spot);
+  const { title, text, titles } = got || plain;
+  const body = change.wordy || change.jobs?.length > 1 ? text : "";
+  return { title, text: body, full: text, raw: !change.jobs, jobs: change.jobs?.length > 1 ? change.jobs.map((g, i) => ({ title: titles[i], files: g.files.length, hand: !!g.hand })) : null, ...(got && { by: got.by, cost: got.cost, tokens: got.tokens }), wait: !got && words.wanted(r, change) };
+}
+
+export async function wordsFor(id, spot, kind) {
+  const r = runners.get(id);
+  const got = seen(id, spot);
+  if (!r || !got) throw new Error("Close this and open it again.");
+  if (!(await words.write(r, got.change, got.plain, spot || ""))) return { wait: false };
+  const { full, ...said } = wordsIn(r, got, spot);
+  return { ...said, ...(kind === "pr" && { text: pr.fitted(id, full) }), wait: false };
+}
 
 function resting(id) {
   const r = runners.get(id);
@@ -162,20 +190,34 @@ function resting(id) {
   return r;
 }
 
-export function lookMerge(id, repo) {
+export async function lookMerge(id, repo) {
   const r = resting(id);
   const a = branchOf(id, repo);
-  return land.look(a, askOf(r, a));
+  const { count, kept, ...got } = await land.look(a, asksOf(r, a));
+  keep(id, repo, got);
+  const { full, ...said } = wordsIn(r, got, repo);
+  return { sha: got.change.sha, base: a.git.base, branch: a.git.branch, count, kept, files: got.change.files.map(split.shown), ...said };
 }
 
 export async function merge(id, { spot, ...how }) {
   resting(id);
   const a = branchOf(id, spot);
-  const out = await land.land(a, how);
+  const out = await land.land(a, how, seen(id, spot, how.sha || (await git.tip(a.git.repo, a.git.branch)))?.change);
   jobs.sent(a);
   send({ op: "git", agentId: id });
   send({ op: "files", agentId: id });
   return out;
+}
+
+// a merge nobody looks at first, like the ones in a line
+export async function mergeAsIs(id, spot) {
+  const p = await lookMerge(id, spot);
+  const skip = p.files.filter((f) => !f.on).map((f) => f.path);
+  // every conflict went main's way
+  if (skip.length === p.files.length) return;
+  const w = { ...p, ...(await wordsFor(id, spot)) };
+  const all = store.settings().merge === "all";
+  return merge(id, { spot, how: !all || p.count === 1 ? "one" : w.jobs ? "jobs" : p.raw ? "all" : "one", title: w.title || `Merge ${p.branch}`, text: w.text, titles: w.jobs?.map((g) => g.title), skip, sha: p.sha });
 }
 
 export async function unmerge(id, repo) {
@@ -186,11 +228,17 @@ export async function unmerge(id, repo) {
   return out;
 }
 
-export async function lookPr(id, into, repo, { one } = {}) {
+export async function lookPr(id, into, repo, { all } = {}) {
   const r = quiet(id);
   const a = branchOf(id, repo);
   await git.tidy(a).catch(() => {});
-  const p = await pr.look(a, into || a.git.pr?.repo || a.git.issue?.repo, r.events.findLast((e) => e.type === "msg" && e.dir === "out" && e.to === "user" && !/^\s*1\. (Fixed|Not changed)\b/im.test(e.text))?.text, { one, ask: askOf(r, a) });
+  await git.commit(a, "last changes").catch(() => {});
+  const p = await pr.look(a, into || a.git.pr?.repo || a.git.issue?.repo, {
+    all: all ?? store.settings().merge === "all",
+    said: r.events.findLast((e) => e.type === "msg" && e.dir === "out" && e.to === "user" && !/^\s*1\. (Fixed|Not changed)\b/im.test(e.text))?.text,
+    asks: asksOf(r, a),
+    say: (got) => wordsIn(r, keep(id, repo, got), repo),
+  });
   if (p.pr) keepPr(id, { number: p.pr.number, repo: p.to, ...(p.site && { host: p.site.url }), url: p.pr.url }, repo);
   return p;
 }

@@ -34,6 +34,8 @@ function general() {
       <div class="list"><label class="row check"><span class="grow">Tell me when an agent needs my OK, messages me, hits an error or reaches its budget, while this page is in the background</span><input type="checkbox" data-notify ${on() ? "checked" : ""}></label></div></section>` : ""}
     ${app.device ? "" : `<section class="group"><div class="group-head"><h2>Editor</h2></div>
       <div class="list"><div class="row"><span class="grow">Open agents' files in</span>${app.editors.length ? `<select data-editor aria-label="Editor for agents' files">${app.editors.map((e) => `<option value="${e.id}" ${e.name === editor() ? "selected" : ""}>${esc(e.name)}</option>`).join("")}</select>` : `<span class="muted">No editor found on this computer</span>`}</div></div></section>`}
+    <section class="group"><div class="group-head"><h2>Commits</h2></div>
+      <div class="list">${tick("Write titles and text with a model", "For merges and pull requests, once for each change, with the cheapest model of the agent's own key. Off, mun fills in a plain title.", "data-words", app.settings.words !== false)}</div></section>
     ${commandHtml()}
     ${themeHtml()}
     <div id="plug-sections"></div>

@@ -667,14 +667,6 @@ export async function stop(id) {
 }
 
 // landing
-async function asOne(r) {
-  if (store.settings().merge === "all") return agents.merge(r.agentId, { spot: r.spot });
-  const { title, sha, files } = await agents.lookMerge(r.agentId, r.spot);
-  // every conflict went main's way
-  if (!files.length) return;
-  return agents.merge(r.agentId, { spot: r.spot, how: "one", title: title || `Merge ${r.branch}`, sha, skip: files.filter((f) => f.stray).map((f) => f.path) });
-}
-
 export async function land(r) {
   const at = owner(r);
   quiet(r.agentId);
@@ -699,7 +691,7 @@ export async function land(r) {
   }
   let why = "";
   if (r.how === "merge") {
-    r.merged = await asOne(r).then(() => true, (err) => ((why = `The conflicts are fixed on ${r.branch}, but it isn't merged yet. ${err.message}`), false));
+    r.merged = await agents.mergeAsIs(r.agentId, r.spot).then(() => true, (err) => ((why = `The conflicts are fixed on ${r.branch}, but it isn't merged yet. ${err.message}`), false));
   }
   await end(r, "done", why);
   send({ op: "git", agentId: r.agentId });

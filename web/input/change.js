@@ -101,6 +101,11 @@ document.addEventListener("change", async (ev) => {
     await api("PATCH", `/api/plugins/${ev.target.dataset.plug}`, { on: ev.target.checked }).catch((err) => toast(err.message));
     return;
   }
+  if (ev.target.matches("[data-pr-in]")) {
+    const file = ev.target.dataset.prIn;
+    app.pr.off = ev.target.checked ? app.pr.off.filter((f) => f !== file) : [...app.pr.off, file];
+    return;
+  }
   if (ev.target.matches("[data-mg-by]")) {
     if (ev.target.value) await api("POST", `/api/merges/${app.view.split("/")[1]}/again`, { by: ev.target.value }).catch((err) => toast(err.message));
     return;
@@ -154,6 +159,7 @@ document.addEventListener("change", async (ev) => {
     Object.assign(app.settings, await api("PATCH", "/api/settings", { farShell: ev.target.checked }));
     return Object.assign(app, { shell: (await api("GET", "/api/state")).shell });
   }
+  if (ev.target.matches("[data-words]")) return void Object.assign(app.settings, await api("PATCH", "/api/settings", { words: ev.target.checked }));
   if (ev.target.matches("[data-askreads]")) {
     Object.assign(app.settings, await api("PATCH", "/api/settings", { askReads: ev.target.checked }));
     return toast(app.settings.askReads ? "mun asks before every command" : "Commands that only read run without asking");

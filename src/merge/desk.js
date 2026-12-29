@@ -46,6 +46,12 @@ export async function quick(dir, repo, mine, theirs) {
   }
 }
 
+// what a merge of both would look like, or nothing when it clashes
+export const meld = (dir, mine, theirs) => git(dir, [`--attr-source=${mine}`, "merge-tree", "--write-tree", "--no-messages", mine, theirs]).then((out) => out.trim(), (err) => {
+  if (err.code === 1) return "";
+  throw err;
+});
+
 export async function open(dir, repo, mine) {
   fs.mkdirSync(path.join(dir, "files"), { recursive: true });
   const at = await mirror(repo, path.join(dir, "git"));

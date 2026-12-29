@@ -7,11 +7,14 @@ import * as undo from "./undo.js";
 import { clean } from "./bus.js";
 import * as env from "./env.js";
 import { clear } from "./copies.js";
-import { safe, loose, join, mirror, jump, tip } from "./git.js";
-import { stray, write, titleFor, subjects } from "./land.js";
+import { safe, loose, join, mirror, tip } from "./git.js";
+import { gather, goOn } from "./land.js";
+import * as split from "./split.js";
+import { saidOf } from "./words.js";
+import { setGit } from "./roots.js";
 import * as hosts from "./hosts/list.js";
 import * as github from "./hosts/github.js";
-import { of, titled } from "./sources/list.js";
+import { of } from "./sources/list.js";
 
 export { hub, signed, signIn } from "./hosts/github.js";
 
@@ -150,21 +153,38 @@ async function carries(dir, sha, from) {
   return false;
 }
 
-function titleOf(commits, files) {
-  if (commits.length === 1) return commits[0].text;
-  const name = path.posix.basename(files[0]?.path || "");
-  if (files.length < 2) return `Change ${name}`;
-  return files.length === 2 ? `Change ${name} and ${path.posix.basename(files[1].path)}` : `Change ${name} and ${many(files.length - 1, "more file")}`;
+const forms = /^(?:\.github\/|docs\/|\.gitea\/)?pull_request_template\.(?:md|txt)$|^\.gitlab\/merge_request_templates\/default\.md$/i;
+
+// the repo's own form, with what changed under its first heading
+export function fillForm(form, text) {
+  const lines = form.replace(/\r/g, "").trim().split("\n");
+  const at = lines.findIndex((l) => /^#{1,6} |^\*\*.+\*\*:?$/.test(l)) + 1;
+  let end = at;
+  while (end < lines.length && !lines[end].trim()) end++;
+  if (/^<!--/.test(lines[end] || "")) {
+    while (end < lines.length && !lines[end].includes("-->")) end++;
+    end++;
+  }
+  return [...lines.slice(0, at), ...(at && !lines[at]?.trim() ? [""] : []), text, "", ...lines.slice(end).join("\n").replace(/^\n+/, "").split("\n")].join("\n").trim();
 }
 
-// your own commits on the base aren't the agent's, so the one commit starts after them
-async function squash({ repo, base }, sha, title, text) {
-  const on = (await run("git", ["-C", repo, "merge-base", `refs/heads/${base}`, sha])).stdout.trim();
-  const tree = (await run("git", ["-C", repo, "rev-parse", `${sha}^{tree}`])).stdout.trim();
-  return write(repo, tree, on, title, text);
+async function formIn(repo, base) {
+  const ask = (...args) => run("git", ["-C", repo, ...args]).then((r) => r.stdout, () => "");
+  const name = list(await ask("ls-tree", "-r", "--name-only", "-z", `refs/heads/${base}`, "--", ".github", "docs", ".gitea", ".gitlab", "pull_request_template.md", "PULL_REQUEST_TEMPLATE.md")).find((n) => forms.test(n));
+  return name ? (await ask("cat-file", "blob", `refs/heads/${base}:${name}`)).slice(0, 8000) : "";
 }
 
-export async function look(agent, into, said = "", { one, ask } = {}) {
+// the commits that go out, in your name. what was undone, and what you leave out, isn't in them
+async function build(p, { title, text, titles, skip }) {
+  const { repo, from, mode, jobs, real } = p;
+  const tree = (sha) => run("git", ["-C", repo, "rev-parse", `${sha}^{tree}`]).then((r) => r.stdout.trim());
+  const all = mode === "jobs" ? split.steps(jobs, titles) : [{ title, text, tree: await tree(real) }];
+  const steps = [];
+  for (const g of all) steps.push({ ...g, tree: await split.without(repo, g.tree, from, skip) });
+  return split.chain(repo, from, steps);
+}
+
+export async function look(agent, into, { all, said = "", asks = [], say }) {
   const { repo, base, branch, issue } = agent.git;
   const { server, name: at, away } = await origin(repo);
   if (!server) return { signin: true, repo: away, ...hosts.unknown(away) };
@@ -196,15 +216,19 @@ export async function look(agent, into, said = "", { one, ask } = {}) {
   const pr = await host.openFor(who, to, own, branch, base);
 
   const from = pr && there ? "refs/there" : "refs/base";
-  const own1 = !pr && !there && (await run("git", ["-C", repo, "rev-list", "--count", `refs/heads/${base}..${real}`]).then((r) => Number(r.stdout), () => 0));
-  const all = own1 > 1 ? own1 : 0;
-  const lone = own1 === 1 && (await git(dir, ["log", "-1", "--format=%ae", sha])) === "agent@mun.local";
-  const names = (all || lone) && (await changes(dir, await git(dir, ["merge-base", "refs/base", sha]), sha)).map((f) => f.path);
   const here = { name: to.name, open: to.open, host: server.url };
-  const head = names && titleFor({ ask, issue, to: here, files: names, subjects: await subjects(repo, `refs/heads/${base}`) });
+  const got = await gather(agent, asks, { to: here, ...(pr && there && { from: await git(dir, ["rev-parse", "refs/there"]) }) });
+  const { jobs, files: own1 } = got.change;
+  const words = say(got);
+  const off = own1.filter((f) => !f.on).map((f) => f.path);
+  // a branch that's already there can only grow, and a merge in it has to stay a merge
+  const fixed = (there && !pr) || (there && !jobs) || (all && !jobs) || !own1.length;
+  const mode = fixed ? "" : all && words.jobs ? "jobs" : "one";
+  const lone = jobs?.length === 1 && jobs[0].title && !off.length;
+  const plan = { repo, from: got.change.from, mode, jobs, real };
   let nobody = "";
-  if ((all && one) || lone) {
-    sha = await squash(agent.git, real, head || titleOf([], names.map((path) => ({ path })))).catch((err) => {
+  if (mode && !lone && off.length < own1.length) {
+    sha = await build(plan, { title: words.title, titles: words.jobs?.map((g) => g.title), skip: off }).catch((err) => {
       if (!err.nobody) throw err;
       return (nobody = err.message), real;
     });
@@ -214,17 +238,23 @@ export async function look(agent, into, said = "", { one, ask } = {}) {
   if (!count && !pr) throw new Error(`${to.name} already has everything on ${branch}.`);
   const commits = await commitsIn(dir, sha, from);
   const start = await git(dir, ["merge-base", from, sha]);
-  const files = await changes(dir, start, sha);
+  const known = new Map(own1.map((f) => [f.path, f]));
+  const files = (await changes(dir, start, real)).map((f) => ({ ...f, on: known.get(f.path)?.on ?? true, ...(mode && !nobody && known.has(f.path) && { sha: known.get(f.path).sha, why: known.get(f.path).why, pick: true }) }));
+  const sent = files.filter((f) => f.on || !f.pick);
   if (await carries(dir, sha, from)) throw new Error(`A commit on ${branch} has a value from your .env or another hidden file in it, so mun won't send it to ${name}. Take it out of the commits first.`);
-  const { touched, past, older } = await inside(dir, sha, from, files);
-  const runs = [...new Set([...files.map((f) => f.path), ...touched])].filter((f) => host.ci.test(f));
+  const { touched, past, older } = await inside(dir, sha, from, sent);
+  const runs = [...new Set([...sent.map((f) => f.path), ...touched])].filter((f) => host.ci.test(f));
   const mine = await run("git", ["-C", repo, "rev-parse", "--verify", `refs/heads/${base}`]).then((r) => r.stdout.trim(), () => from);
   const yours = count - Number(await git(dir, ["rev-list", "--count", sha, "--not", from, mine]));
 
   const id = store.newId();
-  looks.set(agent.id, { id, spot: agent.spot, who, dir, sha, start, from, files, past, older, branch, base, own, to, pr: pr?.number, ...(sha !== real && { real, git: agent.git }) });
+  const form = pr ? "" : await formIn(repo, base);
+  const more = issue ? of(issue.source).closes(issue, here) : "";
+  const fit = (text) => [form ? fillForm(form, text) : text, more].filter(Boolean).join("\n\n");
+  const full = (text) => fit((host.tame || String)(text || saidOf(said)));
+  looks.set(agent.id, { id, spot: agent.spot, who, dir, sha: real, start, from, files, past, older, branch, base, own, to, pr: pr?.number, git: agent.git, plan: nobody ? { ...plan, mode: "" } : plan, lone, form: !!form, body: got.change.wordy, fit: full });
   return {
-    id, count, all, one: sha !== real, nobody, commits, files: files.slice(0, 200), total: files.length, strays: files.filter(stray).map((f) => f.path), past, older, runs, yours, branch,
+    id, count, mode: nobody ? "" : mode, jobs: words.jobs, by: words.by, cost: words.cost, wait: words.wait, nobody, commits, files: files.slice(0, 200).map(({ sha, ...f }) => f), total: files.length, off: files.filter((f) => f.pick && !f.on).map((f) => f.path), past, older, runs, yours, branch,
     loose: await loose(agent),
     base: pr?.base || base,
     to: to.name,
@@ -233,8 +263,8 @@ export async function look(agent, into, said = "", { one, ask } = {}) {
     login: me,
     saved: who.saved,
     pr: pr && { number: pr.number, title: pr.title, url: host.link(server, to.name, pr.number) },
-    title: clean((issue && titled(issue, here)) || head || titleFor({ ask, files: files.map((f) => f.path) }) || titleOf(commits, files)).slice(0, 200),
-    text: [(host.tame || String)(clean(said).trim()), issue && of(issue.source).closes(issue, here)].filter(Boolean).join("\n\n"),
+    title: words.title.slice(0, 200),
+    text: full(words.full),
     ...hosts.site(server),
   };
 }
@@ -288,26 +318,38 @@ export async function both(p, f, near) {
   }
 }
 
-export async function send(agent, { id, title, text }) {
+export async function send(agent, { id, title, text, titles = [], skip = [] }) {
   const p = looks.get(agent.id);
   if (p?.id !== id || !p.own || p.spot !== agent.spot) throw new Error(lost);
   title = clean(title).trim();
-  if (!p.pr && !title) throw new Error("Give it a title.");
-  if (p.real && (await tip(p.git.repo, p.branch)) !== p.real) throw new Error(`${p.branch} changed since you looked. Close this and open it again.`);
+  text = clean(text).trim();
+  const { real, repo, mode, jobs } = p.plan;
+  if (!title && (!p.pr || (mode === "one" && !p.lone && !p.done))) throw new Error("Give it a title.");
+  if (!p.done && (await tip(repo, p.branch)) !== real) throw new Error(`${p.branch} changed since you looked. Close this and open it again.`);
+  const can = new Set(p.files.filter((f) => f.pick).map((f) => f.path));
+  skip = skip.filter((f) => can.has(f));
   looks.delete(agent.id);
   const { server } = p.who;
   try {
-    if (p.real) p.sha = await squash(p.git, p.real, title, clean(text).trim());
-    await git(p.dir, ["push", "-q", "--no-follow-tags", "--no-signed", "--recurse-submodules=no", `${place(server)}/${p.own.name}.git`, `${p.sha}:refs/heads/${p.branch}`], { who: p.who });
-    if (p.real) await jump(agent, p.real, p.sha).then(() => (p.real = ""));
-    const number = p.pr || (await create(p, title, clean(text).trim()));
+    if (!p.done) {
+      let now = real;
+      if (mode && (skip.length || !p.lone)) now = await build(p.plan, { title: title || jobs[0].title, text: p.form || !p.body ? "" : text, titles: titles.map((t) => clean(t)), skip });
+      if (now !== real && (await carries(p.dir, now, p.from))) throw new Error(`A commit on ${p.branch} has a value from your .env or another hidden file in it, so mun won't send it to ${server.name}. Leave that file out first.`);
+      await git(p.dir, ["push", "-q", "--no-follow-tags", "--no-signed", "--recurse-submodules=no", `${place(server)}/${p.own.name}.git`, `${now}:refs/heads/${p.branch}`], { who: p.who });
+      p.done = now;
+      const left = now === real ? real : await goOn(agent, real, now, skip);
+      if (mode) setGit(agent, agent.extra, { ...agent.git, ticks: { ...agent.git.ticks, ...split.ticksOf(p.files.filter((f) => f.pick), skip) }, rest: { sha: left, out: skip } });
+    }
+    const number = p.pr || (await create(p, title, text));
     clear(p.dir);
-    return { number, repo: p.to.name, ...(server.kind !== "github" && { host: server.url }), url: hosts.host(server).link(server, p.to.name, number), sha: p.sha };
+    return { number, repo: p.to.name, ...(server.kind !== "github" && { host: server.url }), url: hosts.host(server).link(server, p.to.name, number), sha: p.done };
   } catch (err) {
     looks.set(agent.id, p);
     throw err;
   }
 }
+
+export const fitted = (agentId, text) => looks.get(agentId)?.fit?.(text) ?? text;
 
 function create({ who, to, own, branch, base }, title, body) {
   const { name } = who.server;

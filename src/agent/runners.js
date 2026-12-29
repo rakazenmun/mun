@@ -75,7 +75,7 @@ function saveRest(r) {
 // news
 export function summary(r) {
   const key = store.getKey(r.data.keyId);
-  return { ...r.data, ...(r.data.more?.length && { repos: roots(r.data) }), lead: lead(pid(r)) === r, paused: !!r.paused, provider: key?.provider, keyLabel: key?.label, free: !!key?.free, status: r.status, line: !!r.line, cut: !!r.cut, held: box.holding(r.data.id), last: r.last, since: r.since || 0, ended: ended(r), now: r.now || null, fail: r.fail || null, queued: r.inbox.length, until: r.until || 0, spent: r.spend.total };
+  return { ...r.data, words: undefined, ...(r.data.more?.length && { repos: roots(r.data) }), lead: lead(pid(r)) === r, paused: !!r.paused, provider: key?.provider, keyLabel: key?.label, free: !!key?.free, status: r.status, line: !!r.line, cut: !!r.cut, held: box.holding(r.data.id), last: r.last, since: r.since || 0, ended: ended(r), now: r.now || null, fail: r.fail || null, queued: r.inbox.length, until: r.until || 0, spent: r.spend.total };
 }
 
 export function sendAll() {

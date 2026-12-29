@@ -12,7 +12,7 @@ process.env.MUN_HOME = path.join(top, ".mun");
 process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
 process.env.MUN_ANTHROPIC_URL = mock.url;
 const { start } = await import("../src/server.js");
-const { titleFor } = await import("../src/land.js");
+const { titleFor } = await import("../src/words.js");
 const server = await start({ port: 0 });
 
 async function api(method, url, data) {
@@ -82,7 +82,7 @@ test("a file you leave out stays with the agent", async () => {
   assert.deepEqual([g.ahead, g.commits[0].text], [1, "keep shop.db, b.txt"]);
   const again = await s.look();
   assert.deepEqual(again.files.map((f) => f.path), ["b.txt", "shop.db"]);
-  assert.match((await s.merge({ how: "one", title: "Nothing", skip: ["b.txt", "shop.db"], sha: again.sha })).error, /^Nothing you ticked changes main\.$/);
+  assert.match((await s.merge({ how: "one", title: "Nothing", skip: ["b.txt", "shop.db"], sha: again.sha })).error, /Tick at least one file/);
 });
 
 test("a branch whose change is in main already says so before you type a title", async () => {
@@ -94,7 +94,7 @@ test("a branch whose change is in main already says so before you type a title",
 
 test("a database or a key that a command left is marked, a picture isn't", async () => {
   const s = await setup([{ "a.txt": "ONE\ntwo\nthree\n", "shop.db": "SQLite\0\x01", "logo.png": "\x89PNG\0" }]);
-  assert.deepEqual((await s.look()).files.map((f) => [f.path, f.stray]), [["a.txt", false], ["logo.png", false], ["shop.db", true]]);
+  assert.deepEqual((await s.look()).files.map((f) => [f.path, f.on, f.why]), [["a.txt", true, ""], ["logo.png", true, ""], ["shop.db", false, "it's a database"]]);
 });
 
 test("a merge can be undone until main moves on or is pushed", async () => {
@@ -178,5 +178,6 @@ test("the title comes from what you asked, in the style of your repo", () => {
   assert.equal(t("Add JSON output", { subjects }), "feat: add JSON output");
   assert.equal(t("Explain the flags", { subjects, files: ["README.md"] }), "docs: explain the flags");
   assert.equal(t("fix: keep the port", { subjects }), "fix: keep the port");
-  assert.equal(t(""), "");
+  assert.equal(t(""), "Change a.js");
+  assert.equal(t("Put the year first in the dates"), "Put the year first in the dates");
 });

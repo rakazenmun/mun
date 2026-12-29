@@ -13,7 +13,7 @@ import { projectSheet } from "../pages/projects.js";
 import { taskSheet } from "../pages/tasks.js";
 import { flip, undoFile } from "../pages/changes.js";
 import { triggerSheet, hookSheet, scheduleSheet } from "../sheets/schedule.js";
-import { spotOf, loadGit, siteOf, prSheet, fileRow, checkPr, prSign, fixSheet, comingSheet } from "../sheets/pr.js";
+import { spotOf, loadGit, siteOf, prSheet, pickRow, checkPr, prSign, fixSheet, comingSheet } from "../sheets/pr.js";
 import { callsSheet } from "../sheets/spend.js";
 import { saidIn, showOlder, startFrom } from "../pages/chat.js";
 import { clearOld, dropOld, goSheet, moreOld, morePicks, oldPart, oldSheet } from "../pages/old.js";
@@ -23,6 +23,7 @@ import { shareSheet, gifSheet } from "../sheets/share.js";
 import { bringBack, deleteSheet, freeNow, freeSheet, putAway } from "../pages/archive.js";
 import { raceOn, laneFiles, flipRace } from "../pages/race.js";
 import { howShown, keepHow, mergeSheet } from "../sheets/merge.js";
+import { titlesIn } from "../sheets/words.js";
 import { mergeById, editSheet, loadMerge } from "../pages/merge.js";
 import { loadOllama, paintModels } from "../pages/local.js";
 import { moveTo, toFree } from "../free.js";
@@ -70,8 +71,9 @@ document.addEventListener("click", async (ev) => {
     if (seg.closest("form")?.dataset.form === "merge") howShown(seg.closest("form"));
     if (seg.dataset.v !== undefined && ["merge", "pr"].includes(seg.closest("form")?.dataset.form)) await keepHow(seg.dataset.v);
     if (seg.closest("form")?.dataset.form === "pr") {
-      const { title, text } = Object.fromEntries(new FormData(seg.closest("form")));
-      await prSheet(app.pr.agent, app.pr.spot, app.pr.to, { title, text });
+      const { title, text } = seg.closest("form").elements;
+      const typed = Object.fromEntries([title, text].filter((i) => i && i.value !== i.defaultValue).map((i) => [i.name, i.value]));
+      await prSheet(app.pr.agent, app.pr.spot, app.pr.to, typed);
     }
     return;
   }
@@ -436,7 +438,7 @@ document.addEventListener("click", async (ev) => {
     } else if (act === "pr-files") {
       const had = app.pr.files.length;
       app.pr.files = (await api("GET", `/api/agents/${app.pr.agent}/pr/${app.pr.id}/files`)).files;
-      el.insertAdjacentHTML("beforebegin", app.pr.files.slice(had).map((f, i) => fileRow(f, had + i)).join(""));
+      el.insertAdjacentHTML("beforebegin", app.pr.files.slice(had).map((f, i) => pickRow(f, had + i)).join(""));
       $(`[data-act="pr-diff"][data-n="${had}"]`, sheet).focus();
       el.remove();
     } else if (act === "pr-out") {
@@ -466,9 +468,10 @@ document.addEventListener("click", async (ev) => {
     } else if (act === "pr-send") {
       const form = el.closest("form");
       const { title, text } = Object.fromEntries(new FormData(form));
+      const { off: skip } = app.pr;
       el.disabled = true;
       $(".err", form).hidden = true;
-      const out = await api("POST", `/api/agents/${app.pr.agent}/pr/send`, { id: app.pr.id, spot: app.pr.spot, title, text }).catch((err) => showErr(err.message, form)).finally(() => (el.disabled = false));
+      const out = await api("POST", `/api/agents/${app.pr.agent}/pr/send`, { id: app.pr.id, spot: app.pr.spot, title, text, titles: titlesIn(form), skip }).catch((err) => showErr(err.message, form)).finally(() => (el.disabled = false));
       if (!out) return;
       if (form.isConnected) closeSheet();
       const { pull, mark } = siteOf(app.pr);

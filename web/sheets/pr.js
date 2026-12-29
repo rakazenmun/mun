@@ -1,9 +1,10 @@
 import { odd, sign } from "../asks.js";
 import { api, app, agentById, reposOf } from "../state.js";
-import { many, esc, $ } from "../text.js";
+import { aria, many, esc, $ } from "../text.js";
 import { sheet } from "../draw.js";
 import { openSheet } from "../sheet.js";
-import { asOne, oneOrAll } from "./merge.js";
+import { asOne } from "./merge.js";
+import { better, byHtml, oneOrMany, stepsHtml, whyHtml } from "./words.js";
 import { hostSign } from "./host.js";
 import { setupHtml } from "./ready.js";
 
@@ -49,7 +50,7 @@ function nowHtml(g) {
   ${now.talk.length ? dotted(said ? "waiting" : "", said ? many(said, "new comment") : `${many(now.talk.length, "comment")}, none new`) : ""}
   ${now.clash ? dotted("error", `It conflicts with ${esc(now.base)}`) : ""}
   ${now.behind ? `<div>${esc(name)} has commits on <span class="mono">${esc(branch)}</span> that aren't here.</div>` : ""}
-  ${now.ahead ? `<div class="muted">${many(now.ahead, "new commit")} here, not on ${esc(name)} yet.</div>` : ""}
+  ${now.ahead && !g.left.length ? `<div class="muted">${many(now.ahead, "new commit")} here, not on ${esc(name)} yet.</div>` : ""}
   ${now.blind ? `<div class="muted">This token can't read every check.${where !== "github" ? "" : ` Set Actions and Commit statuses to read in <a class="link" href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noreferrer">GitHub's settings</a>.`}</div>` : ""}` : ""}
   ${now.error ? `<div class="red">${esc(now.error)}</div>` : now.signin ? `<div class="muted">Sign in to ${esc(name)} to see its checks and comments.</div>` : ""}
   <div class="git-do">${now.signin ? `<button class="btn small" data-act="pr-signin">Sign In</button>` : ""}${live && now.behind ? `<button class="btn small" data-act="pr-coming">Get Commits</button>` : ""}${live && toFix(now).length ? `<button class="btn small ${left ? "blue" : ""}" data-act="pr-fix">Fix Problems</button>` : ""}${live && now.clash && !g.fix ? `<button class="btn small" data-act="mg-fix" data-how="pr">Fix Conflicts</button>` : ""}<button class="btn small" data-act="pr-check">Check Again</button></div></div>`;
@@ -71,6 +72,7 @@ async function loadOne(id, spot) {
   app.git = { ...app.git, [name]: g };
   const lines = g.commits.map((c) => `<div class="commit"><span class="mono muted">${esc(c.sha)}</span> ${esc(c.text)}</div>`).join("");
   box.innerHTML = `<div><span class="mono">${esc(g.branch)}</span> · ${g.landed ? `everything here is in ${esc(g.base)} already` : g.ahead ? `${g.ahead} commit${g.ahead === 1 ? "" : "s"} ahead of ${esc(g.base)}` : `nothing new since ${esc(g.base)}`}</div>
+  ${g.left.length ? `<div class="muted">You left ${listed(g.left.slice(0, 3))}${g.left.length > 3 ? ` and ${g.left.length - 3} more` : ""} out, so only this branch has ${g.left.length === 1 ? "it" : "them"}.</div>` : ""}
   ${g.behind ? `<div class="muted">${esc(g.base)} has ${g.behind} newer commit${g.behind === 1 ? "" : "s"}.</div>` : ""}
   ${g.last?.back ? `<div class="muted">Merged into ${esc(g.base)} as <span class="mono">${esc(g.last.sha)}</span> · <button class="link" data-act="unmerge">Undo Merge</button></div>` : ""}
   ${lines ? `<div class="commits">${lines}</div>` : ""}
@@ -154,6 +156,9 @@ export async function prSheet(id, spot, into, typed) {
   if (!go) return;
   go.disabled = true;
   setTimeout(() => (go.disabled = false), 500);
+  const form = $("form", sheet);
+  for (const k of Object.keys(typed || {})) if (form.elements[k]) form.elements[k].dataset.typed = "1";
+  await better(form, id, app.pr, "pr");
 }
 
 export function prSign(p, next) {
@@ -169,8 +174,9 @@ export function prSign(p, next) {
 }
 
 const inSpot = (spot, file) => (spot ? `${spot}:${file}` : file);
-export const fileRow = (f, n) => `<button type="button" class="cf ${f.how}" data-act="pr-diff" data-n="${n}" data-file="${esc(inSpot(app.pr.spot, f.path))}" aria-expanded="false">${sign(f.how)}<span class="mono">${odd(inSpot(app.pr.spot, f.path))}</span><span class="muted nums">${f.plus ? `<span class="plus">+${f.plus}</span>` : ""}${f.minus ? ` <span class="minus">−${f.minus}</span>` : ""}</span></button>`;
-const fileRows = (p) => `<div class="lane-files">${p.files.map(fileRow).join("")}${p.total > p.files.length ? `<button type="button" class="link" data-act="pr-files">Show All ${p.total}</button>` : ""}</div>`;
+export const fileRow = (f, n) => `<button type="button" class="cf ${f.how}" data-act="pr-diff" data-n="${n}" data-file="${esc(inSpot(app.pr.spot, f.path))}" aria-expanded="false">${sign(f.how)}<span class="mono">${odd(inSpot(app.pr.spot, f.path))}</span>${whyHtml(f)}<span class="muted nums">${f.plus ? `<span class="plus">+${f.plus}</span>` : ""}${f.minus ? ` <span class="minus">−${f.minus}</span>` : ""}</span></button>`;
+export const pickRow = (f, n) => (f.pick ? `<div class="cf-row"><input type="checkbox" data-pr-in="${esc(f.path)}" ${aria(`Send ${f.path}`)} ${app.pr.off.includes(f.path) ? "" : "checked"}>${fileRow(f, n)}</div>` : fileRow(f, n));
+const fileRows = (p) => `<div class="lane-files">${p.files.map(p.off ? pickRow : fileRow).join("")}${p.total > p.files.length ? `<button type="button" class="link" data-act="pr-files">Show All ${p.total}</button>` : ""}</div>`;
 const oldRows = (list, kind) => `<div class="lane-files">${list.map((f, n) => `<button type="button" class="cf ${kind === "past" ? "gone" : "edit"}" data-act="pr-old" data-kind="${kind}" data-n="${n}" aria-expanded="false">${sign(kind === "past" ? "gone" : "edit")}<span class="mono">${odd(inSpot(app.pr.spot, f))}</span></button>`).join("")}</div>`;
 const commitRows = (p) => `<div class="commits">${p.commits.map((c) => `<div class="commit"><span class="mono muted">${esc(c.id)}</span> ${odd(c.text)} <span class="muted">${odd(c.by)}</span></div>`).join("")}${p.count > p.commits.length ? `<div class="muted">and ${p.count - p.commits.length} more</div>` : ""}</div>`;
 
@@ -185,14 +191,17 @@ function prHtml(p) {
   <form data-form="pr" class="pr">
     <dl><dt>Repo</dt><dd>${to}${p.site ? ` <span class="muted">on ${esc(new URL(p.site.url).host)}</span>` : ""}${p.open ? ` <span class="muted">${p.site ? "· " : ""}Public, so anyone can see this</span>` : ""}</dd><dt>Branch</dt><dd><span class="mono">${esc(p.branch)}</span>${p.to === p.places[0] ? "" : ` in ${esc(p.places[0])}`} into <span class="mono">${esc(p.base)}</span></dd><dt>As</dt><dd>${esc(p.login)}${p.saved ? ` <button type="button" class="link" data-act="pr-out">Forget Token</button>` : ` <span class="muted">from gh on this computer</span>`}</dd>${p.pr ? `<dt>Title</dt><dd>${esc(p.pr.title)}</dd>` : ""}</dl>
     ${p.pr ? "" : `<label>Title</label><input name="title" maxlength="256" autocomplete="off" value="${esc(p.title)}">
-    <label>Text</label><textarea name="text" rows="5" maxlength="60000" placeholder="What changed and why">${esc(p.text)}</textarea>`}
-    ${p.all ? `<label>Commits</label>${oneOrAll(p.one, p.all)}` : ""}${p.nobody ? `<div class="hint">${esc(p.nobody)}</div>` : ""}
-    ${same ? "" : `<h4 aria-level="3">${many(p.count, "commit")}</h4>${commitRows(p)}
+    <label>Text</label><textarea name="text" rows="5" maxlength="60000" placeholder="What changed and why">${esc(p.text)}</textarea>${same ? "" : byHtml(p)}`}
+    ${same ? "" : `${p.mode && p.jobs ? `<label>Commits</label>${oneOrMany(p.mode === "one", p.jobs.length)}` : ""}
+    ${p.pr && p.mode === "one" ? `<label>Commit</label><input name="title" maxlength="200" autocomplete="off" value="${esc(p.title)}">` : ""}
+    ${p.mode === "jobs" ? stepsHtml(p.jobs) : ""}
+    ${p.pr ? byHtml(p) : ""}${p.nobody ? `<div class="hint">${esc(p.nobody)}</div>` : ""}
+    ${p.mode && p.count === (p.mode === "jobs" ? p.jobs.length : 1) ? "" : `<h4 aria-level="3">${many(p.count, "commit")}</h4>${commitRows(p)}`}
     ${p.yours ? `<div class="warn">${p.yours === 1 ? "1 of these is" : `${p.yours} of these are`} from your own ${esc(p.base)} and not on ${at} yet. ${p.yours === 1 ? "It goes" : "They go"} too.</div>` : ""}
     <h4 aria-level="3">${many(p.total, "file")} changed</h4>${fileRows(p)}
+    ${p.off.length ? `<div class="hint">Files without a tick stay on ${esc(who)}'s branch.</div>` : ""}
     ${p.past.length ? `<div class="warn">Not in the end result, but still in the commits, so ${at} gets ${p.past.length === 1 ? "it" : "them"} too:</div>${oldRows(p.past, "past")}` : ""}
     ${p.older.length ? `<div class="hint">${at} also gets older lines of ${p.older.length === 1 ? "this file" : "these files"}, because they're still in the commits:</div>${oldRows(p.older, "older")}` : ""}
-    ${p.strays?.length ? `<div class="warn">A command left ${p.strays.length === 1 ? "this file" : "these files"} on the branch: ${p.strays.slice(0, 5).map((f) => `<span class="mono">${odd(inSpot(app.pr.spot, f))}</span>`).join(", ")}. Tell ${esc(who)} to delete what doesn't belong there.</div>` : ""}
     ${p.runs.length ? `<div class="warn">${at} can run ${p.runs.length === 1 ? "this file" : "these files"} as soon as ${p.runs.length === 1 ? "it's" : "they're"} sent, with the repo's secrets. Read ${p.runs.length === 1 ? "it" : "them"} first: ${p.runs.map((f) => `<span class="mono">${odd(inSpot(app.pr.spot, f))}</span>`).join(", ")}</div>` : ""}
     ${p.loose ? `<div class="warn">${many(p.loose, "changed file")} in ${esc(who)}'s folder ${p.loose === 1 ? "isn't" : "aren't"} committed yet, so ${p.loose === 1 ? "it stays" : "they stay"} here.</div>` : ""}`}
     <mun-notes class="notes" data-agent="${p.agent}"></mun-notes>

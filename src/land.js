@@ -6,113 +6,72 @@ import * as desk from "./merge/desk.js";
 import { clear } from "./copies.js";
 import { clean } from "./bus.js";
 import { setGit } from "./roots.js";
-import { titled } from "./sources/list.js";
+import * as split from "./split.js";
+import * as words from "./words.js";
 
 const root = path.join(store.home, "lands");
-const LONG = 72;
-const kinds = [["fix", /^(?:fix|repair|correct|stop|prevent|handle)\b/i], ["feat", /^(?:add|implement|support|create|build|let|allow|make)\b/i], ["docs", /^(?:document|describe|explain)\b/i], ["test", /^(?:test|cover)\b/i], ["refactor", /^(?:refactor|rename|clean|move|split|simplify|extract)\b/i]];
-const styled = /^(?:feat|fix|docs|chore|test|refactor|perf|build|ci|style|revert)(?:\([^)]*\))?!?: /;
-const inDocs = /(?:^|\/)docs?\/|\.(?:md|rst|txt|adoc)$/i;
-const inTests = /(?:^|\/)(?:tests?|spec|__tests__)\/|(?:^|\/)test_[^/]*$|[._-](?:test|spec)\.[^/]+$|Tests?\.[^/]+$/;
-const opening = /^(?:(?:hi|hey|hello|ok|okay|please|so|now)\b[,!. ]*)?(?:(?:can|could|would) (?:you|we)(?: please)?|i(?:'d| would)? (?:want|like|need)(?: you)? to|please|let'?s|go and)\s+/i;
 
 export function boot() {
   if (fs.existsSync(root)) for (const d of fs.readdirSync(root)) clear(path.join(root, d));
 }
 
-// title
-function short(ask) {
-  const first = clean(ask).replace(/^\s*\/\S+\s+/, "").trim().replace(/^(?:@\S+\.\w+[,:]?\s+)+/, "").replace(/(^|\s)@(?=\S+\.\w)/g, "$1").split(/\n|(?<=[^.\s]{2}[.!?])\s/)[0].replace(opening, "").replace(/[.!?:\s]+$/, "");
-  if (first.length <= LONG) return first;
-  const cut = first.slice(0, LONG + 1);
-  return cut.slice(0, cut.lastIndexOf(" ") > 20 ? cut.lastIndexOf(" ") : LONG).replace(/[,;:\s]+$/, "");
-}
-
-export function titleFor({ ask = "", issue, files, subjects = [], to = { open: true } }) {
-  const plain = (issue && titled(issue, to)) || short(ask);
-  const text = plain && plain[0].toUpperCase() + plain.slice(1);
-  if (styled.test(plain)) return plain;
-  if (!text || subjects.filter((s) => styled.test(s)).length * 2 <= subjects.length) return text;
-  const every = (what) => files.length && files.every((f) => what.test(f));
-  const kind = every(inTests) ? "test" : every(inDocs) ? "docs" : kinds.find(([, says]) => says.test(text))?.[0] || "chore";
-  const rest = kind === "fix" ? text.replace(/^fix (?=\S+ \S)/i, "") : text;
-  return `${kind}: ${/^[A-Z][a-z]/.test(rest) ? rest[0].toLowerCase() + rest.slice(1) : rest}`;
-}
-
-export const subjects = async (repo, on) => (await git.git(repo, "log", "--no-show-signature", "--no-merges", "--format=%s", "-n", "15", on)).split("\n").filter(Boolean);
-
 // look
-const media = /\.(?:png|jpe?g|gif|webp|avif|ico|icns|bmp|woff2?|ttf|otf|mp[34]|webm|wav|ogg|pdf)$/i;
-
-// a database or a key a test run left behind
-export const stray = (f) => f.how === "add" && f.binary && !media.test(f.path);
-
-const paths = (text) => text.split("\0").filter(Boolean);
-
-async function changed(repo, a, b) {
-  const span = ["diff", "--no-renames", "--no-ext-diff", "--no-textconv", "-z", a, b];
-  const [how, nums] = await Promise.all([git.git(repo, ...span, "--name-status"), git.git(repo, ...span, "--numstat")]);
-  const count = new Map(paths(nums).map((l) => l.split("\t")).map(([plus, minus, ...name]) => [name.join("\t"), { plus: Number(plus) || 0, minus: Number(minus) || 0, ...(plus === "-" && { binary: true }) }]));
-  const all = paths(how);
-  return Array.from({ length: all.length / 2 }, (_, i) => ({ path: all[i * 2 + 1], how: { A: "add", D: "gone" }[all[i * 2]] || "edit", ...count.get(all[i * 2 + 1]) }));
+export async function gather(agent, asks, { from, to } = {}) {
+  const { repo, base, issue } = agent.git;
+  const on = `refs/heads/${base}`;
+  const [seen, wordy, got] = await Promise.all([words.subjects(repo, on), words.wordy(repo, on), split.look(agent, { from, asks })]);
+  const change = { ...got, issue, subjects: seen, wordy };
+  return { change, plain: words.plainly({ ...change, to }) };
 }
 
-export async function look(agent, ask) {
-  const { repo, base, branch, issue } = agent.git;
+export async function look(agent, asks) {
+  const { repo, base, branch } = agent.git;
   await git.mergeable(agent);
   await git.commit(agent, "last changes");
   await git.whole(agent);
   const { ahead } = await git.info(agent);
   if (!ahead) throw new Error(`${base} already has everything on ${branch}.`);
-  const [sha, on] = await Promise.all([git.tip(repo, branch), git.tip(repo, base)]);
-  const files = await changed(repo, await git.git(repo, "merge-base", on, sha), sha);
-  const one = ahead === 1 && (await git.git(repo, "log", "-1", "--format=%ae%x09%s", sha)).split("\t");
-  const own = one && one[0] !== "agent@mun.local" && one.slice(1).join("\t");
-  return { sha, base, branch, count: ahead, files: files.map((f) => ({ ...f, stray: stray(f) })), title: own || titleFor({ ask, issue, files: files.map((f) => f.path), subjects: await subjects(repo, on) }), kept: git.keptOut(agent.folder) };
-}
-
-// one commit
-const nobody = /auto-detect|empty ident|no (name|email) was given/i;
-
-export async function write(repo, tree, on, title, text) {
-  const signed = (await git.git(repo, "config", "--type=bool", "commit.gpgsign").catch(() => "")) === "true";
-  try {
-    return await git.git(repo, "commit-tree", ...(signed ? ["-S"] : []), tree, "-p", on, "-m", title, ...(text ? ["-m", text] : []));
-  } catch (err) {
-    if (nobody.test(err.text)) throw Object.assign(new Error(`Git doesn't know your name and email in ${repo}, so it can't make a commit. Run git config user.name "Your Name" and git config user.email you@example.com there, then try again.`), { nobody: true });
-    throw signed ? new Error(`Git couldn't sign the commit: ${err.message}`) : err;
-  }
+  return { ...(await gather(agent, asks)), count: ahead, kept: git.keptOut(agent.folder) };
 }
 
 const some = (l) => `${l.slice(0, 3).join(", ")}${l.length > 3 ? ` and ${l.length - 3} more` : ""}`;
 
-export async function land(agent, { how = "all", title = "", text = "", skip = [], sha }) {
+export async function land(agent, { how = "all", title = "", text = "", titles = [], skip = [], sha }, { jobs, files = [] } = {}) {
   const { repo, base, branch, pr } = agent.git;
   if (sha && (await git.tip(repo, branch)) !== sha) throw new Error(`${branch} changed since you looked. Close this and open it again.`);
   const [was, tip] = [await git.tip(repo, base), await git.tip(repo, branch)];
   const done = async (left) => {
-    setGit(agent, agent.extra, { ...agent.git, last: { sha: await git.tip(repo, base), was, tip, left, at: Date.now() } });
+    const more = how === "all" ? {} : { ticks: { ...agent.git.ticks, ...split.ticksOf(files, skip) }, rest: { sha: left, out: skip } };
+    setGit(agent, agent.extra, { ...agent.git, ...more, last: { sha: await git.tip(repo, base), was, tip, left, at: Date.now() } });
     return git.info(agent);
   };
-  if (how !== "one") {
+  if (how === "all") {
     await git.merge(agent);
     return done(await git.tip(repo, branch));
   }
   title = clean(title).trim();
   text = clean(text).trim();
-  if (!title) throw new Error("Give the commit a title.");
+  if (how === "jobs" && (!jobs?.length || jobs.length !== titles.length)) throw new Error(`${branch} changed since you looked. Close this and open it again.`);
+  if (how === "one" && !title) throw new Error("Give the commit a title.");
+  const parts = how === "jobs" ? split.steps(jobs, titles.map((t) => clean(t))) : [{ title, text }];
   const loose = await git.mergeable(agent);
   await git.whole(agent);
   const dir = path.join(root, store.newId());
   try {
     await desk.open(dir, repo, was);
-    const { files } = await desk.meet(dir, was, tip);
-    if (files.length) throw new Error(`${branch} conflicts with ${base}, so nothing was merged. Press Fix Conflicts, and ${agent.name} sorts it out on a copy first.`);
+    const clash = (await desk.meet(dir, was, tip)).files;
+    if (clash.length) throw new Error(`${branch} conflicts with ${base}, so nothing was merged. Press Fix Conflicts, and ${agent.name} sorts it out on a copy first.`);
     const all = (await desk.git(dir, ["write-tree"])).trim();
-    const tree = await swap(dir, was, skip);
-    if (tree === (await git.git(repo, "rev-parse", `${was}^{tree}`))) throw new Error(skip.length ? `Nothing you ticked changes ${base}.` : `There's nothing left to merge. ${base} has all of it already.`);
-    await fetch(repo, dir, tree, was);
-    const now = await write(repo, tree, was, title, text);
+    const steps = [];
+    // a step that only fits once the next one is there goes in with it
+    for (const [i, g] of parts.entries()) {
+      const tree = i === parts.length - 1 ? all : await desk.meld(dir, was, g.sha);
+      if (tree) steps.push({ ...g, tree: await swap(dir, tree, was, skip) });
+    }
+    const end = steps.at(-1).tree;
+    if (end === (await git.git(repo, "rev-parse", `${was}^{tree}`))) throw new Error(files.length && files.every((f) => skip.includes(f.path)) ? split.NONE : skip.length ? `Nothing you ticked changes ${base}.` : `There's nothing left to merge. ${base} has all of it already.`);
+    await fetch(repo, dir, steps, was);
+    const now = await split.chain(repo, was, steps);
     await git.forward(agent, now, loose);
     let left = tip;
     if (!pr) left = await follow(agent, dir, now, skip.length ? all : "", skip, tip).catch(() => tip);
@@ -122,13 +81,15 @@ export async function land(agent, { how = "all", title = "", text = "", skip = [
   }
 }
 
-async function swap(dir, from, skip) {
+async function swap(dir, tree, from, skip) {
+  if (!skip.length) return tree;
+  await desk.git(dir, ["read-tree", tree]);
   return desk.put(dir, new Map(await Promise.all(skip.map(async (f) => [f, await desk.entry(dir, from, f)]))));
 }
 
 // the new files are only in the copy until your repo gets a commit that has them
-async function fetch(repo, dir, tree, on) {
-  await desk.commit(dir, tree, [on], "mun", { name: "mun", email: "agent@mun.local" });
+async function fetch(repo, dir, steps, on) {
+  for (const s of steps) on = await desk.commit(dir, s.tree, [on], "mun", { name: "mun", email: "agent@mun.local" });
   await git.git(repo, "fetch", "-q", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", path.join(dir, "git"), "refs/there");
 }
 
@@ -140,6 +101,19 @@ async function follow(agent, dir, now, all, skip, tip) {
     await git.git(agent.git.repo, "fetch", "-q", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", path.join(dir, "git"), "refs/there");
   }
   await git.jump(agent, tip, to);
+  return to;
+}
+
+// the same for a pull request, where nothing from the base came in between
+export async function goOn(agent, real, now, skip) {
+  const { repo } = agent.git;
+  let to = now;
+  if (skip.length) {
+    const tree = await split.without(repo, await git.git(repo, "rev-parse", `${now}^{tree}`), real, skip);
+    const env = Object.fromEntries(["AUTHOR", "COMMITTER"].flatMap((k) => [[`GIT_${k}_NAME`, `${agent.name} (mun)`], [`GIT_${k}_EMAIL`, "agent@mun.local"]]));
+    to = await git.git(repo, { env }, "commit-tree", tree, "-p", now, "-m", `keep ${some(skip)}`);
+  }
+  await git.jump(agent, real, to);
   return to;
 }
 
