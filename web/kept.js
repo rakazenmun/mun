@@ -95,6 +95,15 @@ export function look() {
   };
 }
 
+export const putFields = (fields) => {
+  for (const [name, k, v] of fields) {
+    const el = $(name, main);
+    if (!el) continue;
+    el[k] = v;
+    if (el.dataset.search) el.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+};
+
 export function putLook(was) {
   if (was.view !== app.view) return;
   const form = composer();
@@ -105,12 +114,7 @@ export function putLook(was) {
       form.to.dispatchEvent(new Event("change", { bubbles: true }));
     }
   }
-  for (const [name, k, v] of was.fields) {
-    const el = $(name, main);
-    if (!el) continue;
-    el[k] = v;
-    if (el.dataset.search) el.dispatchEvent(new Event("input", { bubbles: true }));
-  }
+  putFields(was.fields);
   if (was.end) return;
   main.scrollTop = was.top;
   app.place = was;

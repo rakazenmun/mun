@@ -2,7 +2,7 @@ import * as lines from "./lines.js";
 import { headers, api, app, names } from "./state.js";
 import { draft, lost, reload } from "./key.js";
 import { $, span, since, esc } from "./text.js";
-import { main, render } from "./draw.js";
+import { calm, main, render } from "./draw.js";
 import { look, putLook, giveLeft, settle } from "./kept.js";
 import { tick } from "./now.js";
 import { showRequest } from "./sheet.js";
@@ -67,6 +67,7 @@ async function connect(on) {
       const all = (left + text.decode(value, { stream: true })).split("\n");
       left = all.pop();
       for (const l of all.filter((l) => l.startsWith("data: "))) {
+        await calm();
         hear(JSON.parse(l.slice(6)), on);
         await turn();
       }

@@ -56,6 +56,18 @@ export function scrollEnd(force) {
 main.addEventListener("scroll", () => (low = atEnd()));
 addEventListener("resize", () => low && $(".composer", main) && scrollEnd(true));
 
+// a redraw between the press and the release took the button away, and the click was lost
+let held = null;
+let free = () => {};
+export const calm = () => held;
+
+addEventListener("pointerdown", () => {
+  free();
+  held = new Promise((done) => (free = () => ((held = null), done())));
+  setTimeout(free, 1000);
+}, true);
+for (const k of ["pointerup", "pointercancel"]) addEventListener(k, () => setTimeout(free, 50), true);
+
 // redraw
 const due = new Map();
 let drawing = 0;
@@ -64,7 +76,8 @@ let took = 0;
 // every new word drew the whole thought again, and a long one froze the window for seconds
 export function drawSoon(key, draw) {
   due.set(key, draw);
-  drawing ||= setTimeout(() => {
+  drawing ||= setTimeout(async () => {
+    await held;
     const start = performance.now();
     drawing = 0;
     for (const [k, f] of [...due]) {

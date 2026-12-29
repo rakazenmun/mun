@@ -32,7 +32,7 @@ import { rest } from "./screen.js";
 import { side } from "./side.js";
 import { asking } from "./ask.js";
 import { showRequest } from "./sheet.js";
-import { fill, waits } from "./kept.js";
+import { fill, look, putFields, waits } from "./kept.js";
 import { askLeft, paintPlans } from "./plans.js";
 
 // words typed in a message box were gone after a look at another page
@@ -176,8 +176,14 @@ function render() {
 
 function rerender() {
   if (app.view === "dashboard") dashSoon(), side();
-  else if (!/^(agent\/|merge\/|p\/|old)/.test(app.view || "") && !["chat", "debate", "race", "merges", "rules", "scores", "plugins"].includes(app.view)) render();
+  else if ((!isSettings(app.view) || app.view === "keys") && !/^(agent\/|merge\/|p\/|old)/.test(app.view || "") && !["chat", "debate", "race", "merges", "scores"].includes(app.view)) again();
   else side();
+}
+
+function again() {
+  const { fields } = look();
+  render();
+  putFields(fields);
 }
 
 export const dashSoon = () => app.view === "dashboard" && drawSoon("dash", paintDash);
