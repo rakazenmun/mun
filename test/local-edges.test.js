@@ -279,3 +279,15 @@ test("Ollama's own errors say what to do", () => {
   assert.match(say(400, '"embed" does not support chat'), /can't chat/);
   assert.match(say(500, "something else"), /had a server error/);
 });
+
+test("a job with a test starts with the biggest window that fits, and a chat that grows goes straight to it", async () => {
+  const info = { "a.attention.head_count_kv": 4, "a.attention.key_length": 128, "a.block_count": 10 };
+  const f = await fake({ m: { size: 1e9, most: 65536, info }, n: { size: 1e9, most: 65536, info }, huge: { size: 9e9, most: 65536, info }, some: { size: 7e9, most: 65536, info: { ...info, "a.block_count": 60, "a.full_attention_interval": 4 } } });
+  setCap(9.8);
+  await f.step("m", { long: true });
+  await f.step("n");
+  await f.step("n", { history: user("x".repeat(20000)) });
+  await f.step("huge", { long: true });
+  await f.step("some", { long: true });
+  assert.deepEqual(f.chats.map((c) => c.options.num_ctx), [32768, 8192, 32768, 8192, 32768]);
+});

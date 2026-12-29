@@ -342,11 +342,24 @@ export function ollama(secret, baseURL) {
   }
 
   // never shrink a model's window so it isn't reloaded back and forth
-  function size(model, chars, most) {
+  async function size(model, chars, can, long) {
     const id = `${base} ${model}`;
-    const n = Math.max(room(chars, most), ctxs.get(id) || 0);
+    const n = Math.max(await wide(model, room(chars, can.most), can, long), ctxs.get(id) || 0);
     ctxs.set(id, n);
     return n;
+  }
+
+  // every bigger window makes ollama read the whole chat again, which took 4 minutes in the middle of a fix
+  async function wide(model, want, can, long) {
+    const id = `${base} ${model}`;
+    const had = ctxs.get(id);
+    const most = Math.min(steps.at(-1), can.most);
+    if (want >= most || !can.kv || !(long || (had && want > had))) return want;
+    if (!sizes.has(base + model)) await models();
+    const file = sizes.get(base + model);
+    if (!file) return want;
+    const others = (await loaded().catch(() => [])).filter((m) => m.name !== model && m.name !== gates.get(base)?.loaded).reduce((t, m) => t + m.size, 0);
+    return others + process.memoryUsage().rss + box.used() + need(file, most, can.kv) <= cap ? most : want;
   }
 
   async function info(model) {
@@ -358,7 +371,9 @@ export function ollama(secret, baseURL) {
       const arch = mi["general.architecture"];
       const kvHeads = [mi[`${arch}.attention.head_count_kv`]].flat();
       const keyLen = mi[`${arch}.attention.key_length`] || mi[`${arch}.embedding_length`] / [mi[`${arch}.attention.head_count`]].flat()[0];
-      const kv = kvHeads.reduce((t, n) => t + (n || 0), 0) * (kvHeads.length > 1 ? 1 : mi[`${arch}.block_count`] || 0) * keyLen * 4;
+      // qwen 3.5 keeps a memory of the chat in one layer out of four
+      const some = mi[`${arch}.full_attention_interval`] || 1;
+      const kv = (kvHeads.reduce((t, n) => t + (n || 0), 0) * (kvHeads.length > 1 ? 1 : mi[`${arch}.block_count`] || 0) * keyLen * 4) / some;
       can.stop = [...String(data.parameters || "").matchAll(/^stop\s+"(.*)"\s*$/gm)].map((m) => m[1]);
       can.heat = /^temperature\s/m.test(String(data.parameters || ""));
       can.most = mi[`${arch}.context_length`] || 32768;
@@ -373,7 +388,7 @@ export function ollama(secret, baseURL) {
     const chars = args.system.length + JSON.stringify(args.history, (k, v) => (k === "images" ? v.map(() => PIC) : v)).length + JSON.stringify(args.tools).length;
     const was = counts.get(args.history);
     const tokens = was && chars >= was.chars ? was.tokens + (chars - was.chars) / 3 : chars / 3;
-    let want = size(args.model, tokens * 3, can.most);
+    let want = await size(args.model, tokens * 3, can, args.long);
     let last = 0;
     for (;;) {
       const { leave, ctx } = await enter(args.model, want, args.signal, args.on);
@@ -592,7 +607,7 @@ export function ollama(secret, baseURL) {
 
   async function ask({ model, system, text, max = 16, schema, signal }) {
     const can = await info(model);
-    let ctx = size(model, system.length + text.length + JSON.stringify(schema || "").length + max * 3, can.most);
+    let ctx = await size(model, system.length + text.length + JSON.stringify(schema || "").length + max * 3, can);
     const g = gates.get(base);
     if (!(await loaded()).some((m) => m.name === model)) ctx = await fits(model, ctx, g?.busy && g.loaded ? [g.loaded] : []);
     const body = { model, messages: [{ role: "system", content: system }, { role: "user", content: text }], stream: false, keep_alive: -1, options: { num_ctx: ctx, num_predict: max } };

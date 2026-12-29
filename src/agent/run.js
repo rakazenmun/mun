@@ -381,7 +381,7 @@ async function wake(r) {
           const main = cheap && r.data.model;
           doing("model", { model, near });
           try {
-            const step = (signal, on) => api.step({ agent: r.data, model, system: systemPrompt(r), history: r.history, tools: last ? toolsFor(r).filter((t) => t.name === "send_message") : toolsFor(r), signal, on, warm, force, firm: help?.turn.told.size > 1, think: cheap && r.data.think !== "off" ? "low" : good.level(r.data, r.work), cacheKey: cheap ? `${r.data.id}-cheap` : r.data.id });
+            const step = (signal, on) => api.step({ agent: r.data, model, system: systemPrompt(r), history: r.history, tools: last ? toolsFor(r).filter((t) => t.name === "send_message") : toolsFor(r), signal, on, warm, force, long: !!r.tested, firm: help?.turn.told.size > 1, think: cheap && r.data.think !== "off" ? "low" : good.level(r.data, r.work), cacheKey: cheap ? `${r.data.id}-cheap` : r.data.id });
             const res = await (isLocal(r) || api.loops ? step(signal, on) : sleepless(signal, (signal, beat) => step(signal, (...a) => (beat(), on(...a)))));
             on("break");
             count(key, model, res.usage, r, main, "step", sent, out + JSON.stringify(res.calls || []).length);
