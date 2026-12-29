@@ -29,7 +29,7 @@ const api = (method, url, data) => page.evaluate(async ([method, url, data]) => 
 }, [method, url, data]);
 const git = (dir, ...args) => execFileSync("git", ["-C", dir, "-c", "user.name=Me", "-c", "user.email=me@x", "-c", "core.autocrlf=false", ...args], { encoding: "utf8" }).trim();
 const go = (h) => page.evaluate((h) => (location.hash = h), h);
-const file = (name) => page.locator(`#branch .cf[data-file="${name}"] + mun-lines`);
+const file = (name) => page.locator(`#branch .rv[data-k="${name}"] mun-lines`);
 const spot = () => page.evaluate(() => document.activeElement.closest(".ln")?.innerText.replace(/\s+/g, " ") || document.activeElement.outerHTML.slice(0, 120));
 const until = async (check) => {
   for (let i = 0; i < 300; i++) {

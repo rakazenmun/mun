@@ -12,6 +12,7 @@ import { rulePart, ruleSheet, fresh, takeOffer, rulesHtml, loadRules } from "../
 import { projectSheet } from "../pages/projects.js";
 import { taskSheet } from "../pages/tasks.js";
 import { flip, undoFile } from "../pages/changes.js";
+import { reviewAct } from "../pages/review.js";
 import { triggerSheet, hookSheet, scheduleSheet } from "../sheets/schedule.js";
 import { spotOf, loadGit, siteOf, prSheet, pickRow, checkPr, prSign, fixSheet, comingSheet } from "../sheets/pr.js";
 import { callsSheet } from "../sheets/spend.js";
@@ -175,7 +176,9 @@ document.addEventListener("click", async (ev) => {
       app.demo = (await api("POST", "/api/demo/retry")).demo;
       paintDemo();
     }
-    else if (["diff", "race-diff", "pr-diff", "pr-old", "branch-diff"].includes(act)) await flip(el);
+    else if (["diff", "race-diff", "pr-diff", "pr-old", "branch-diff", "mine-diff"].includes(act)) await flip(el);
+    else if (["diff-view", "rv-kind", "rv-menu", "rv-edit", "put-back"].includes(act)) await reviewAct(act, el);
+    else if (act === "find-file") openFiles();
     else if (act === "undo-job") {
       const owner = app.view.split("/")[1];
       const { job } = await api("GET", `/api/agents/${owner}/job`);
@@ -255,7 +258,7 @@ document.addEventListener("click", async (ev) => {
       }
       side();
     } else if (act === "start-race" || act === "start-debate") startFrom(act.slice(6));
-    else if (act === "edit-file") await api("POST", `/api/agents/${app.live.id}/open`, { path: el.dataset.edit });
+    else if (act === "edit-file") await api("POST", `/api/agents/${id || app.live.id}/open`, { path: el.dataset.edit });
     else if (act === "page") flipPage(id);
     else if (act === "shell") flipTerm(id);
     else if (act === "peek-file") await peekFile(el.dataset.of || app.live.id, el.dataset.path);

@@ -1,11 +1,11 @@
 import { odd, sign } from "../asks.js";
 import * as lines from "../lines.js";
-import { app, api, agentById, raceNow, short, here, reposOf, editor } from "../state.js";
+import { app, api, agentById, raceNow, short, here, editor } from "../state.js";
 import { aria, esc, many, $, controls } from "../text.js";
 import { toast, sheet, main } from "../draw.js";
 import { closeSheet } from "../sheet.js";
+import { openDiff, partDone } from "./review.js";
 import { up } from "../places.js";
-import { gitButtons } from "../sheets/pr.js";
 
 function how(f) {
   if (f.before === null) return "add";
@@ -34,27 +34,34 @@ function changeHtml(c, full) {
 const NEAR = [3, 25, 1e6];
 const wide = new Map();
 const nearOf = (k) => wide.get(k) || NEAR[0];
-const grows = (k) => /^(branch|pr)\//.test(k);
+const grows = (k) => /^(branch|pr|mine)\//.test(k);
 
-async function getLines(k, url) {
+export const showAll = (k) => wide.set(k, NEAR.at(-1));
+
+export async function getLines(k, url) {
   if (!grows(k)) return lines.linesHtml(k, await api("GET", url));
   return lines.linesHtml(k, await api("GET", `${url}/${nearOf(k)}`), nearOf(k));
 }
 
 async function moreLines(box, gap) {
   const { k } = box.dataset;
-  const next = gap.nextElementSibling || gap.previousElementSibling;
+  const beside = (way) => {
+    let el = gap[way];
+    while (el && !el.matches(".ln, .pair")) el = el[way];
+    return el && (el.matches(".pair") ? $("[data-i]", el) : el);
+  };
+  const next = beside("nextElementSibling") || beside("previousElementSibling");
   const row = box.v.lines[next.dataset.i];
+  const head = box.previousElementSibling;
   const y = next.getBoundingClientRect().top - box.getBoundingClientRect().top;
   wide.set(k, NEAR.find((n) => n > nearOf(k)));
-  const html = await getLines(k, linesAt(box.previousElementSibling)[1]);
+  const html = await getLines(k, linesAt($(".cf", head) || head)[1]);
   app.diffs.set(k, html);
-  const head = box.previousElementSibling;
   box.outerHTML = html;
   head.nextElementSibling.grew(row, y);
 }
 
-const spotOf = (el) => el.closest(".cf-row") || el;
+export const spotOf = (el) => el.closest(".cf-row") || el;
 
 export async function flip(el, most = Infinity) {
   // a press while the newest change loads by itself still opens it, however long it is
@@ -86,7 +93,7 @@ export async function stepLines(el) {
   }
   if (el.querySelector(".diff")) return;
   const out = await api("GET", `/api/agents/${el.dataset.agent}/changes/${el.dataset.change}/0`).catch((err) => ({ note: err.message }));
-  if (el.open && el.isConnected && !el.querySelector(".diff")) $("summary", el).insertAdjacentHTML("afterend", lines.linesHtml(k, { note: out.note, lines: out.lines }));
+  if (el.open && el.isConnected && !el.querySelector(".diff")) $("summary", el).insertAdjacentHTML("afterend", lines.linesHtml(k, { note: out.note, lines: out.lines, paint: out.paint }));
 }
 
 // page
@@ -95,7 +102,7 @@ export function changesPage(id) {
   if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
   return `<div class="page">
     <div class="head"><div>${up(`agent/${a.id}`, a.name)}<h1>${esc(a.name)} Changes</h1><div class="sub">File changes ${esc(a.name)} made, newest first</div></div>
-    <div class="tools"><span class="ctl" data-ctl="${a.id}">${controls(a)}</span>${a.repos ? `<button class="btn" data-act="undo-job">Undo Last Job…</button>` : ""}</div></div>
+    <div class="tools"><span class="ctl" data-ctl="${a.id}">${controls(a)}</span>${a.repos ? `<button class="btn" data-act="undo-job">Undo Last Job…</button>` : ""}${lines.viewHtml()}</div></div>
     <details class="banner plain how-undo"><summary>How undo works</summary><div><b>Undo</b> puts back one change, one file or one part of a file. <b>Roll Back to Here</b> undoes that change and everything after it. ${esc(a.name)} has to be stopped first.
     <ul class="muted"><li><b>Covered:</b> files ${esc(a.name)} writes or deletes, anywhere, and files its commands change inside its ${a.repos ? "folders" : "folder"}.${a.repos ? ` <b>Undo Last Job</b> puts back all it changed since your last message, in every folder.` : ""}</li><li><b>Not covered:</b> what a command changes outside the folder (installs, other folders, settings), messages, web requests, node_modules, .git, caches, files over 10 MB, and what comes after the first 20,000 files.</li><li>A file that changed again since, by you or another agent, is left alone.</li><li>Undoing one file or one part can be undone again. Undoing a whole change can't. mun keeps the last 1,000.</li><li>To take the chat back too, use <b>Go Back</b> on a message.</li></ul></div></details>
     <mun-notes class="notes full" data-agent="${a.id}" data-tip></mun-notes>
@@ -131,55 +138,13 @@ function paintChanges(box, list) {
   });
 }
 
-// branch
-const branchAt = () => app.view.split("/")[3] || "";
-
-export function branchPage(id) {
-  const a = agentById(id);
-  const at = branchAt();
-  const { git } = reposOf(a).find((r) => !at || r.name === at) || {};
-  if (!git) return `<div class="page"><div class="empty"><h2>That branch is gone</h2></div></div>`;
-  return `<div class="page">
-    <div class="head"><div>${up(`agent/${a.id}`, a.name)}<h1>${esc(a.name)} Branch</h1><div class="sub" id="branch-line">Everything on <span class="mono">${esc(git.branch)}</span> that isn't on <span class="mono">${esc(git.base)}</span>${at ? ` in ${at}` : ""}</div></div>
-    <div class="tools"><span class="git-do" id="branch-do" data-repo="${at}"></span></div></div>
-    <mun-notes class="notes full" data-agent="${a.id}" data-tip></mun-notes>
-    <div class="changes full" id="branch"><div class="muted">Loading…</div></div>
-    <mun-notes class="notes-bar" data-agent="${a.id}" data-bar></mun-notes>
-  </div>`;
-}
-
-const nums = (f) => `<span class="muted nums">${f.plus ? `<span class="plus">+${f.plus}</span>` : ""}${f.minus ? ` <span class="minus">−${f.minus}</span>` : ""}</span>`;
-
-export async function loadBranch(id) {
-  const box = document.getElementById("branch");
-  const at = branchAt();
-  const p = await api("GET", `/api/agents/${id}/branch${at ? `/${at}` : ""}`);
-  if (!box.isConnected) return;
-  const first = !box.querySelector(".cf");
-  app.branch = p;
-  const html = await Promise.all(p.files.map(async (f, n) => {
-    const file = at ? `${at}:${f.path}` : f.path;
-    const k = `branch/${id}/${file}`;
-    const open = first ? n < 10 && f.plus + f.minus < 1000 : app.diffs.has(k);
-    app.diffs.delete(k);
-    if (open) app.diffs.set(k, await getLines(k, `/api/agents/${id}/branch/${p.id}/${n}`));
-    return `<button class="cf ${f.how}" data-act="branch-diff" data-n="${n}" data-file="${esc(file)}" aria-expanded="${open}">${sign(f.how)}<span class="mono">${odd(file)}</span>${nums(f)}</button>${app.diffs.get(k) ?? ""}`;
-  }));
-  if (!box.isConnected || app.branch !== p) return;
-  box.innerHTML = `${html.join("") || `<div class="muted">Nothing new since ${esc(p.base)}.</div>`}${p.loose ? `<div class="muted">${many(p.loose, "changed file")} in the folder ${p.loose === 1 ? "isn't" : "aren't"} committed yet, so ${p.loose === 1 ? "it isn't" : "they aren't"} here.</div>` : ""}`;
-  await arrive();
-  const g = await api("GET", `/api/agents/${id}/git${at ? `/${at}` : ""}`);
-  if (!box.isConnected) return;
-  app.git = { ...app.git, [at]: g };
-  document.getElementById("branch-do").innerHTML = g.ahead ? gitButtons(g, "btn") : "";
-}
-
 // comments
-function linesAt({ dataset: d }) {
+export function linesAt({ dataset: d }) {
   const owner = app.view.split("/")[1];
   if (d.act === "race-diff") return [d.k, `/api/races/${raceNow().id}/diff/${d.lane}/${d.n}`];
   if (d.act === "pr-diff") return [`pr/${app.pr.agent}/${d.file}`, `/api/agents/${app.pr.agent}/pr/${app.pr.id}/${d.n}`];
   if (d.act === "pr-old") return [`${d.kind}/${app.pr.agent}/${d.n}`, `/api/agents/${app.pr.agent}/pr/${app.pr.id}/${d.kind}/${d.n}`];
+  if (d.act === "mine-diff") return [`mine/${owner}/${d.k}`, `/api/agents/${owner}/branch/${app.branch.id}/${d.n}`];
   if (d.act === "branch-diff") return [`branch/${owner}/${d.file}`, `/api/agents/${owner}/branch/${app.branch.id}/${d.n}`];
   return [`${d.id}/${d.n}`, `/api/agents/${owner}/changes/${d.id}/${d.n}`];
 }
@@ -193,6 +158,7 @@ async function showLine(root, c) {
   const el = lineUp(root, c);
   if (!el) return toast("That change is gone.");
   if (el.getAttribute("aria-expanded") !== "true") await flip(el);
+  await openDiff(el);
   const box = spotOf(el).nextElementSibling;
   box.show ? box.show(c.id, c.at) : box.scrollIntoView({ block: "center" });
 }
@@ -211,6 +177,7 @@ export async function undoFile(id, change, file, part) {
 lines.setup({
   api,
   cut: (id, [change, n], part) => undoFile(id, change, n, part),
+  part: partDone,
   more: moreLines,
   toast,
   short,
@@ -228,7 +195,7 @@ lines.setup({
   },
 });
 
-async function arrive() {
+export async function arrive() {
   const c = app.goto;
   app.goto = null;
   if (c) await showLine(main, c);
