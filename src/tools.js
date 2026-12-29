@@ -941,6 +941,8 @@ async function walled(agent, { command, reason, saw, most }, ctx, sweep) {
   spots.forEach((f) => gits.begin(f));
   try {
     for (let tries = 0; ; tries++) {
+      // the way out closes when nothing uses it, like while you're away from an ask
+      if (tries) await wall.online();
       const w = wall.build(agent, folder, command, { more, net, saw, list: paths.get(agent.id) });
       who = w.who;
       if (who) Object.assign(who, { ...(!tries && { once: new Set() }), late: false, no: new Map(), ask: (key, url, rule) => site(ctx, agent, key, url, rule, reason, command) });

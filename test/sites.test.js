@@ -25,6 +25,7 @@ for (const k of ["NO_PROXY", "no_proxy"]) delete process.env[k];
 
 const { run, runTool, endLeft } = await import("../src/tools.js");
 const wall = await import("../src/wall/wall.js");
+const room = await import("../src/wall/room.js");
 const store = await import("../src/store.js");
 await import("../src/broker.js");
 await import("../src/rules.js");
@@ -89,6 +90,25 @@ test("one that gives up while you read runs again after your yes", on, async () 
   const { asked, output } = await go(`D=f1.example.com; curl -s -m 1 http://$D/`, "allow", 1800);
   assert.deepEqual(asked, ["f1.example.com"]);
   assert.match(output, /exit code 0\n[\s\S]*hello/);
+});
+
+test("an answer that takes longer than the way out stays open still counts", { skip: on.skip || (process.platform !== "linux" && "only linux closes it") }, async () => {
+  const secret = path.join(top, "note.txt");
+  fs.writeFileSync(secret, "a note");
+  let asks = 0;
+  const ctx = { signal: new AbortController().signal };
+  ctx.ask = async (r) => {
+    ctx.saw = r.kind === "command" && !r.act;
+    if (ctx.saw) return "allow";
+    asks++;
+    const { child } = room.now();
+    child.kill("SIGKILL");
+    await new Promise((done) => child.once("exit", done));
+    return "allow";
+  };
+  const { output } = await runTool(agent, "run_command", { command: `cat ${JSON.stringify(secret)}`, reason: "x" }, ctx);
+  assert.equal(asks, 1);
+  assert.match(output, /exit code 0\n[\s\S]*a note/);
 });
 
 test("an address in a command only counts when you saw the command", on, async () => {
