@@ -45,6 +45,7 @@ import { notify } from "./notify.js";
 import { look, putLook } from "./kept.js";
 import { pagesSoon } from "./page.js";
 import { onCatchup } from "./away.js";
+import { onArchived, paintArchive } from "./pages/archive.js";
 
 const LOGS = 3000;
 
@@ -313,7 +314,18 @@ export function onEvent(p) {
     app.goals = app.goals.filter((g) => g.agentId !== p.goal.agentId).concat(p.goal);
     return paintGoal(p.goal);
   }
+  if (p.op === "archived") {
+    onArchived(p);
+    paintTo();
+    paintBusy();
+    if (p.agent && app.view.split("/")[1] === p.agentId && app.view.startsWith("agent/")) return (location.hash = "#/agents");
+    if (!p.agent && app.view === `archived/${p.agentId}`) return (location.hash = `#/agent/${p.agentId}`);
+    return rerender();
+  }
   if (p.op === "removed") {
+    app.archived = app.archived.filter((a) => a.id !== p.agentId);
+    if (app.view === `archived/${p.agentId}`) return (location.hash = "#/archived");
+    if (app.view === "archived") paintArchive();
     app.agents = app.agents.filter((a) => a.id !== p.agentId);
     app.goals = app.goals.filter((g) => g.agentId !== p.agentId);
     paintTo();

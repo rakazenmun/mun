@@ -150,7 +150,7 @@ test("right click on an agent opens its menu, and it can move or go", async () =
   await row.click({ button: "right" });
   assert.equal(await page.evaluate(() => document.activeElement.textContent), "Open");
   await page.keyboard.press("End");
-  assert.equal(await page.evaluate(() => document.activeElement.textContent), "Delete");
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), "Delete…");
   await page.keyboard.press("Escape");
   assert.equal(await page.isHidden("#menu"), true);
   await row.dblclick();
@@ -163,8 +163,8 @@ test("right click on an agent opens its menu, and it can move or go", async () =
   await page.locator("main h1", { hasText: "Bo" }).waitFor();
   await go("#/agents");
   await page.locator(`main [data-agent="${ids.Bo}"]`).first().click({ button: "right" });
-  page.once("dialog", (d) => d.accept());
   await page.click('#menu [data-act="del-agent"]');
+  await page.click('#sheet [data-act="del-now"]');
   await page.locator(`main [data-agent="${ids.Bo}"]`).first().waitFor({ state: "detached" });
   await find("ada");
   await page.keyboard.press("Enter");

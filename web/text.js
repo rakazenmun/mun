@@ -65,6 +65,7 @@ export function since(at) {
 
 export const day = (at) => new Date(at).toLocaleDateString("sv");
 
+export const date = (at) => new Date(at).toLocaleDateString([], { month: "short", day: "numeric", ...(new Date(at).getFullYear() !== new Date().getFullYear() && { year: "numeric" }) });
 export const clock = (at) => new Date(at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 export const ago = (at) => `<span data-at="${at}" title="${esc(clock(at))}">${since(at)}</span>`;
 

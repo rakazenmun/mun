@@ -31,6 +31,8 @@ function palItems() {
       location.hash = `#/agent/${a.id}`;
     } });
   }
+  for (const a of app.archived) out.push({ label: a.name, hint: "Archived", run: () => (location.hash = `#/archived/${a.id}`) });
+  if (app.archived.length) out.push({ label: "Archive", hint: "Page", run: () => (location.hash = "#/archived") });
   for (const p of app.projects) if (p.id !== app.project) out.push({ label: `Switch to ${p.name}`, hint: "Project", run: async () => {
     await api("PATCH", `/api/projects/${p.id}`, { current: true });
     location.hash = "#/agents";

@@ -11,7 +11,7 @@ let at = -1;
 let timer = 0;
 let back = null;
 
-const chat = () => $("#feed, #room", main);
+const chat = () => $("#feed, #room, #shelved", main);
 const root = () => chat() || main;
 const block = (el) => el.closest("p, li, pre, td, th, h1, h2, h3, h4, h5, h6, blockquote, summary, .who, .bubble, .row, .doc, div");
 

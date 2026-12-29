@@ -11,15 +11,23 @@ export function say(text, now) {
   setTimeout(() => line.remove(), 8000);
 }
 
-export function toast(text) {
+export function toast(text, act) {
   const t = document.getElementById("toast");
   say(text);
   t.textContent = text;
+  if (act) {
+    const b = document.createElement("button");
+    Object.assign(b, { className: "link", textContent: act.text, onclick: () => {
+      t.hidden = true;
+      Promise.resolve(act.run()).catch((err) => toast(err.message));
+    } });
+    t.append(" ", b);
+  }
   const box = $(".composer", main);
   t.style.bottom = box ? box.offsetHeight + "px" : "";
   t.hidden = false;
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => (t.hidden = true), Math.max(2600, text.length * 60));
+  toast.timer = setTimeout(() => (t.hidden = true), act ? 8000 : Math.max(2600, text.length * 60));
 }
 
 // scroll

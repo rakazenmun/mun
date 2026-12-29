@@ -10,6 +10,7 @@ import { fit } from "../composer.js";
 import { openFind } from "../find.js";
 import { openPalette } from "./palette.js";
 import { near as local } from "./menu.js";
+import { putAway } from "../pages/archive.js";
 import { canTerm, pressTerm } from "../terminal.js";
 
 const mac = /^Mac/.test(navigator.platform);
@@ -34,6 +35,7 @@ const all = [
   { id: "write", keys: ["Mod", "L"], text: "Go to the message box", run: () => box()?.focus(), when: () => box() },
   { id: "changes", keys: ["Mod", "Shift", "D"], text: "See changes, and back", run: () => changes(agentHere()), when: agentHere },
   { id: "merge", keys: ["Mod", "Shift", "M"], text: "Merge", run: () => mergeSheet(agentHere().id, branches(agentHere())[0].name), when: () => branches(agentHere()).length },
+  { id: "archive", keys: ["Mod", "Shift", "E"], text: "Archive the agent", run: () => putAway(agentHere().id), when: agentHere },
   { id: "shell", keys: ["Ctrl", "`"], text: "Terminal", run: () => pressTerm(agentHere().id), when: () => canTerm() && agentHere() },
   { id: "term", keys: ["Ctrl", "Shift", "`"], text: "Open its folder in your own terminal app", run: () => terminal(agentHere()), when: () => local() && agentHere() },
   { keys: ["Mod", "K"], text: "Search chats, agents and actions" },
@@ -124,6 +126,7 @@ export function actions() {
       out.push({ label: `Merge ${a.name}'s Branch${at}`, hint: r.name ? "Action" : hint("merge"), run: () => mergeSheet(a.id, r.name) });
       out.push({ label: `Open a Pull Request${at}`, hint: "Action", run: () => prSheet(a.id, r.name) });
     }
+    out.push({ label: `Archive ${a.name}`, hint: hint("archive"), run: () => putAway(a.id) });
     if (canTerm()) out.push({ label: `${a.name}'s Terminal`, hint: hint("shell"), more: "shell console run", run: () => pressTerm(a.id) });
     if (local()) out.push({ label: `Open ${a.name}'s Folder in Your Terminal App`, hint: hint("term"), more: "shell console", run: () => terminal(a) });
     if (["working", "waiting"].includes(a.status)) out.push({ label: `Stop ${a.name}`, hint: "Esc Esc", run: () => api("POST", `/api/agents/${a.id}/stop`) });

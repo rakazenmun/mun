@@ -20,6 +20,7 @@ import { clearOld, dropOld, goSheet, moreOld, morePicks, oldPart, oldSheet } fro
 import { untilRow, peekFile } from "../pages/agent.js";
 import { stopPlay, showStep, sayStep } from "../pages/replay.js";
 import { shareSheet, gifSheet } from "../sheets/share.js";
+import { bringBack, deleteSheet, freeNow, freeSheet, putAway } from "../pages/archive.js";
 import { raceOn, laneFiles, flipRace } from "../pages/race.js";
 import { howShown, keepHow, mergeSheet } from "../sheets/merge.js";
 import { mergeById, editSheet, loadMerge } from "../pages/merge.js";
@@ -93,7 +94,7 @@ document.addEventListener("click", async (ev) => {
       location.hash = "#/agents";
     } else if (act === "rename-project") projectSheet(app.projects.find((p) => p.id === el.dataset.project));
     else if (act === "del-project") {
-      const n = app.agents.filter((a) => (a.project || "main") === el.dataset.project).length;
+      const n = [...app.agents, ...app.archived].filter((a) => (a.project || "main") === el.dataset.project).length;
       if (confirm(`Delete this project${n ? ` and its ${n} agent${n === 1 ? "" : "s"}` : ""}? Its chat and tasks go too. Agent folders stay on disk.`)) await api("DELETE", `/api/projects/${el.dataset.project}`);
     }
     else if (act === "move-task") await api("PATCH", `/api/tasks/${el.dataset.task}`, { status: el.dataset.to });
@@ -395,7 +396,20 @@ document.addEventListener("click", async (ev) => {
     else if (act === "clear") {
       if (confirm("Clear this agent's history and live view? Its folder stays.")) await api("POST", `/api/agents/${id}/clear`);
     } else if (act === "del-agent") {
-      if (confirm("Delete this agent? Its folder stays on disk.")) await api("DELETE", `/api/agents/${id}`);
+      await deleteSheet(id);
+    } else if (act === "del-now") {
+      await api("DELETE", `/api/agents/${id}`);
+      closeSheet();
+    } else if (act === "archive") {
+      if (!sheet.hidden) closeSheet();
+      await putAway(id);
+    } else if (act === "unarchive") {
+      el.disabled = true;
+      await bringBack(id).finally(() => (el.disabled = false));
+    } else if (act === "free-agent") await freeSheet(id);
+    else if (act === "free-now") {
+      el.disabled = true;
+      await freeNow(id).finally(() => (el.disabled = false));
     } else if (act === "del-key") {
       if (confirm(app.clis[el.dataset.key] ? "Remove this account from mun? Its folder and sign-in stay on this computer." : "Remove this key from mun?")) {
         await api("DELETE", `/api/keys/${el.dataset.key}`);

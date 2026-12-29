@@ -29,14 +29,14 @@ export function closeMenu() {
 
 export function actions(id, x, y) {
   const box = document.getElementById("menu");
-  box.innerHTML = `<button data-act="edit-agent" data-id="${id}">Edit…</button>${near() ? `<button data-act="terminal" data-id="${id}">Open in Terminal</button>` : ""}<button data-act="save-tpl" data-id="${id}">Save as Template…</button><button data-act="export" data-id="${id}">Export Chat</button><button data-act="share-run" data-id="${id}">Share Run…</button><button data-act="gif-run" data-id="${id}">Save as GIF…</button><button data-act="clear" data-id="${id}">Clear</button><hr><button class="red" data-act="del-agent" data-id="${id}">Delete</button>`;
+  box.innerHTML = `<button data-act="edit-agent" data-id="${id}">Edit…</button>${near() ? `<button data-act="terminal" data-id="${id}">Open in Terminal</button>` : ""}<button data-act="save-tpl" data-id="${id}">Save as Template…</button><button data-act="export" data-id="${id}">Export Chat</button><button data-act="share-run" data-id="${id}">Share Run…</button><button data-act="gif-run" data-id="${id}">Save as GIF…</button><button data-act="clear" data-id="${id}">Clear</button><hr><button data-act="archive" data-id="${id}">Archive</button><button class="red" data-act="del-agent" data-id="${id}">Delete…</button>`;
   placeMenu(box, x, y);
 }
 
 export function menu(id, x, y) {
   const a = agentById(id);
   const box = document.getElementById("menu");
-  box.innerHTML = `<a href="#/agent/${id}">Open</a><button data-act="edit-agent" data-id="${id}">Edit…</button><button data-act="save-tpl" data-id="${id}">Save as Template…</button>${app.projects.length > 1 ? `<button data-act="move-agent" data-id="${id}">Move to Project…</button>` : ""}<a href="#/agent/${id}/log">Log</a>${a.paused ? `<button data-act="resume" data-id="${id}">Resume</button>` : a.status === "working" || a.status === "waiting" ? `<button data-act="pause" data-id="${id}">Pause</button>` : ""}<hr><button class="red" data-act="del-agent" data-id="${id}">Delete</button>`;
+  box.innerHTML = `<a href="#/agent/${id}">Open</a><button data-act="edit-agent" data-id="${id}">Edit…</button><button data-act="save-tpl" data-id="${id}">Save as Template…</button>${app.projects.length > 1 ? `<button data-act="move-agent" data-id="${id}">Move to Project…</button>` : ""}<a href="#/agent/${id}/log">Log</a>${a.paused ? `<button data-act="resume" data-id="${id}">Resume</button>` : a.status === "working" || a.status === "waiting" ? `<button data-act="pause" data-id="${id}">Pause</button>` : ""}<hr><button data-act="archive" data-id="${id}">Archive</button><button class="red" data-act="del-agent" data-id="${id}">Delete…</button>`;
   placeMenu(box, x, y);
 }
 

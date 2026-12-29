@@ -40,6 +40,7 @@ export const isSettings = (hash) => hash === "settings" || placeOf(hash)?.home =
 
 export function homeOf(hash) {
   if (/^old(\/|$)/.test(hash)) return "chat";
+  if (/^archived(\/|$)/.test(hash)) return "agents";
   if (/^merges?(\/|$)/.test(hash)) return "agents";
   if (hash === "boxlog") return "settings";
   return placeOf(hash)?.home;

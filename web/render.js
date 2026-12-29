@@ -22,6 +22,7 @@ import { scoresPage, loadScores } from "./pages/scores.js";
 import { keysPage } from "./pages/keys.js";
 import { loadOllama, localPage, smallBanner } from "./pages/local.js";
 import { agentsPage } from "./pages/agents.js";
+import { archivePage, loadShelved, loadShelvedOne, shelvedPage } from "./pages/archive.js";
 import { shelfPage, loadShelf } from "./pages/plugins.js";
 import { settingsPage, routerModels, loadMemory } from "./pages/settings.js";
 import { routerPage, loadRoutes } from "./pages/router.js";
@@ -85,6 +86,12 @@ function render() {
     const [, id, n] = hash.split("/");
     main.innerHTML = oldChatPage();
     loadOld(id, Number(n)).catch((e) => toast(e.message));
+  } else if (hash === "archived") {
+    main.innerHTML = archivePage();
+    loadShelved().catch((e) => toast(e.message));
+  } else if (hash.startsWith("archived/")) {
+    main.innerHTML = shelvedPage(hash.slice(9));
+    loadShelvedOne(hash.slice(9)).catch((e) => toast(e.message));
   } else if (hash === "race") {
     main.innerHTML = racePage();
     loadRace().catch((e) => toast(e.message));
@@ -162,7 +169,7 @@ function render() {
 
 function rerender() {
   if (app.view === "dashboard") dashSoon(), side();
-  else if ((!isSettings(app.view) || app.view === "keys") && !/^(agent\/|merge\/|p\/|old)/.test(app.view || "") && !["chat", "debate", "race", "merges", "scores"].includes(app.view)) again();
+  else if ((!isSettings(app.view) || app.view === "keys") && !/^(agent\/|archived|merge\/|p\/|old)/.test(app.view || "") && !["chat", "debate", "race", "merges", "scores"].includes(app.view)) again();
   else side();
 }
 
