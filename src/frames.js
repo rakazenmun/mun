@@ -32,9 +32,11 @@ function code(spot, n) {
   if (fs.lstatSync(spot.full).size > 2e6) return "";
   const lines = clean(grab(spot).toString("utf8")).split("\n");
   if (!lines[n - 1]?.trim()) return "";
-  const all = whole(lines, n);
+  // what a test sets up at the top of its file was the clue, and the agent found it after nine steps
+  const one = whole(lines, n);
+  const all = one && lines.length <= TEST && lines.join("\n").length < LONG ? [1, lines.at(-1) ? lines.length : lines.length - 1] : one;
   const [from, to] = all || [Math.max(1, n - 2), Math.min(lines.length, n + 1)];
-  return { from, to, test: !!all, text: lines.slice(from - 1, to).map((l, i) => `${from + i}: ${l.slice(0, 200)}`).join("\n") };
+  return { from, to, test: !!all, text: lines.slice(from - 1, to).map((l, i) => `${from + i}: ${l.slice(0, all ? 500 : 200)}`).join("\n") };
 }
 
 // the lines a failure points at, so the agent doesn't spend a step on each

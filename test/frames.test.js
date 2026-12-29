@@ -61,14 +61,19 @@ test("a folder that holds mun's own files never shows lines from them", () => {
 test("a failed check brings its whole test and where the code it calls is", () => {
   put("src/sum.js", "import x from 'x';\n\nexport function sum(a, b) {\n  return a - b;\n}\n\nexport const half = (n) => n / 2;\n");
   put("src/all.cjs", "exports.go = () => 1;\n");
-  put("test/sum.test.js", 'import { sum as add } from "../src/sum.js";\nimport * as all from "../src/sum.js";\nconst { go } = require("../src/all.cjs");\nimport { one } from "./help.js";\nconst check = (a) => a;\ntest("adds", () => {\n  const n = add(1, 2);\n\n  one();\n  go();\n  check(all.half(4), all.none());\n  assert.equal(n, 3);\n});\n\ntest("other", () => {\n  sum();\n});\n');
+  put("test/sum.test.js", 'import { sum as add } from "../src/sum.js";\nimport * as all from "../src/sum.js";\nconst { go } = require("../src/all.cjs");\nimport { one } from "./help.js";\nconst check = (a) => a;\ntest("adds", () => {\n  const n = add(1, 2);\n\n  one();\n  go();\n  check(all.half(4), all.none());\n  assert.equal(n, 3);\n});\n\ntest("other", () => {\n  sum();\n});\n' + "// more\n".repeat(50));
   const text = pointed(folder, `at ${abs("test/sum.test.js")}:12:3\nat ${abs("test/sum.test.js")}:7:3`).split("\n");
   assert.deepEqual([text[0], text[1], text[8]], ["test/sum.test.js", '6: test("adds", () => {', "13: });"]);
   assert.deepEqual(text.slice(9), ["Where the test's calls are made:", "src/sum.js:3: export function sum(a, b) {", "src/all.cjs:1: exports.go = () => 1;", "test/sum.test.js:5: const check = (a) => a;", "src/sum.js:7: export const half = (n) => n / 2;"]);
   assert.doesNotMatch(pointed(folder, `at ${abs("test/sum.test.js")}:12:3`, (f) => f === "src/sum.js"), /src\/sum/);
   put("shop/cart.py", "class Cart:\n    pass\n\ndef total(items):\n    return 0\n");
-  put("tests/test_cart.py", "from shop.cart import Cart, total\n\ndef test_total():\n    c = Cart()\n    assert total([1]) == 1\n\ndef test_b():\n    pass\n");
+  put("tests/test_cart.py", "from shop.cart import Cart, total\n\ndef test_total():\n    c = Cart()\n    assert total([1]) == 1\n\ndef test_b():\n    pass\n" + "# more\n".repeat(60));
   assert.equal(pointed(folder, 'tests/test_cart.py:5: AssertionError'), "tests/test_cart.py\n3: def test_total():\n4:     c = Cart()\n5:     assert total([1]) == 1\nWhere the test's calls are made:\nshop/cart.py:1: class Cart:\nshop/cart.py:4: def total(items):");
+});
+
+test("a short test file comes whole, with what it sets up at its top", () => {
+  put("test/few.test.js", 'const start = [1, 2];\ntest("few", () => {\n  assert(start);\n});\n');
+  assert.equal(pointed(folder, "test/few.test.js:3"), 'test/few.test.js\n1: const start = [1, 2];\n2: test("few", () => {\n3:   assert(start);\n4: });');
 });
 
 test("a very long test shows only the lines near the failure", () => {
