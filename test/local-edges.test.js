@@ -263,7 +263,7 @@ test("Ollama's own errors say what to do", () => {
   assert.equal(say(500, "model requires more system memory (5.6 GiB) than is available (3.2 GiB)"), "q:8b needs 5.6 GB of memory and 3.2 GB is free. Close other programs and send the message again, or pick a smaller model.");
   assert.match(say(500, "llama runner process has terminated: exit status 2"), /^Ollama stopped while it ran q:8b\./);
   assert.match(say(500, "error loading model: unknown model architecture: 'x'"), /needs a newer Ollama\. Update Ollama/);
-  assert.match(say(412, "The model you are pulling requires a newer version of Ollama.", true), /Update mun/);
+  assert.match(say(412, "The model you are pulling requires a newer version of Ollama.", true), /Update Ollama, .* Or pick another model\.$/);
   assert.match(say(500, "unable to load model: /blobs/sha256-1"), /couldn't load q:8b/);
   assert.match(say(503, "server busy, please try again. maximum pending requests exceeded"), /busy with other requests/);
   assert.match(say(400, '"embed" does not support chat'), /can't chat/);

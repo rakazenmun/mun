@@ -70,11 +70,11 @@ export const disk = stuck;
 const spent = /spend_limit|openrouter_key_limit|usage_limit_exceeded|reached your (specified )?(workspace )?API usage limits|spending cap/i;
 const barred = /misalignment_policy|bio_policy|cyber_policy|content_policy|invalid_prompt|\brefusal\b/;
 
-function loads(text, model, ours) {
+function loads(text, model) {
   const [, want, has] = /requires more system memory \((.+?)\) than is available \((.+?)\)/i.exec(text) || [];
   if (want) return [`${model} needs ${want.replace("GiB", "GB")} of memory and ${has.replace("GiB", "GB")} is free.`, "Close other programs and send the message again, or pick a smaller model."];
   if (/more system memory|out of memory|unable to allocate|failed to allocate|insufficient memory/i.test(text)) return [`${model} needs more memory than this computer has free.`, "Close other programs and send the message again, or pick a smaller model."];
-  if (/newer version of ollama|unknown model architecture|unsupported model architecture/i.test(text)) return [`${model} needs a newer Ollama.`, ours ? "Update mun, or pick another model." : "Update Ollama, then send the message again."];
+  if (/newer version of ollama|unknown model architecture|unsupported model architecture/i.test(text)) return [`${model} needs a newer Ollama.`, "Update Ollama, then send the message again. Or pick another model."];
   if (/unable to load model|error loading model|failed to load model/i.test(text)) return [`Ollama couldn't load ${model}.`, "Its download may be broken. Download it again, or pick another model."];
   if (/server busy|maximum pending requests/i.test(text)) return ["Ollama is busy with other requests.", "Send the message again in a moment."];
   if (/does not support (chat|generate)/i.test(text)) return [`${model} can't chat.`, "Pick another model."];
@@ -118,7 +118,7 @@ export function explain(err, key, model) {
   }
   if (disk(err)) return out(disk(err));
   if (key.provider === "ollama") {
-    const own = loads(text, model, key.local);
+    const own = loads(text, model);
     if (own) return out(...own);
   }
   const away = () => ({ ...lost(`Couldn't reach ${who}.`, "Check your internet connection, then send the message again."), away: true });
