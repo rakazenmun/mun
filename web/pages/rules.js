@@ -42,10 +42,11 @@ function ruleRow(r) {
 export function rulesPage() {
   return `<div class="page">
     <div class="head"><div>${up("settings", "Settings")}<h1>Rules</h1><div class="sub">For agents in every project. mun's own asks come first.</div></div>
-    <div class="tools"><button class="btn blue" data-act="add-rule">Add Rule</button></div>${pin("rules")}</div>
+    <div class="tools"><button class="btn" data-act="add-notes">Add Notes</button><button class="btn blue" data-act="add-rule">Add Rule</button></div>${pin("rules")}</div>
     <div class="list" id="said-list"></div>
     <section class="group allowed"><div class="group-head"><h2>Allowed always</h2></div><div class="muted">Things you pressed Allow Always on. mun doesn't ask about these again.</div><div class="grid" id="allowed"><span class="muted">Loading…</span></div></section>
-    <section class="group allowed"><div class="group-head"><h2>Project notes</h2></div><div class="muted">AGENTS.md, CLAUDE.md and .cursor/rules you answered for. Remove one and mun asks again.</div><div class="grid" id="guides"><span class="muted">Loading…</span></div></section>
+    <section class="group allowed"><div class="group-head"><h2>Notes for every agent</h2></div><div class="muted">How you like things done, in every project. They can't get an agent past an ask or a rule.</div><div class="grid" id="yours"><span class="muted">Loading…</span></div></section>
+    <section class="group allowed"><div class="group-head"><h2>Project notes</h2></div><div class="muted">AGENTS.md, CLAUDE.md and rules from Cursor, Windsurf and Copilot you answered for. Remove one and mun asks again.</div><div class="grid" id="guides"><span class="muted">Loading…</span></div></section>
     <section class="group allowed"><div class="group-head"><h2>Skills and commands</h2></div><div class="muted">Files you answered for. Remove one and mun asks again.</div><div class="grid" id="skill-list"><span class="muted">Loading…</span></div></section>
   </div>`;
 }
@@ -55,7 +56,10 @@ export async function loadRules() {
   app.rules = rules;
   if (app.view !== "rules") return;
   document.getElementById("said-list").innerHTML = rules.length ? rules.map(ruleRow).join("") : `<div class="row muted">No rules yet. Tell an agent something like "never touch the main branch", or add one here.</div>`;
-  document.getElementById("guides").innerHTML = guide.length ? guide.map((g) => `<div class="card"><div class="top"><b class="mono path">${esc(short(g.at))}</b>${guideSwitch(g)}</div>${guideRows(g, true)}</div>`).join("") : `<span class="muted">Nothing yet.</span>`;
+  const [mine] = guide.filter((g) => g.yours);
+  document.getElementById("yours").innerHTML = mine ? yoursHtml(mine) : `<span class="muted">Nothing yet.</span>`;
+  const others = guide.filter((g) => !g.yours);
+  document.getElementById("guides").innerHTML = others.length ? others.map((g) => `<div class="card"><div class="top"><b class="mono path">${esc(short(g.at))}</b>${guideSwitch(g)}</div>${guideRows(g, true)}</div>`).join("") : `<span class="muted">Nothing yet.</span>`;
   document.getElementById("skill-list").innerHTML = skills.length ? skills.map((g) => `<div class="card"><div class="top"><b class="mono path">${g.own ? "Yours" : esc(short(g.at))}</b>${skillSwitch(g)}</div>${g.off ? `<div class="muted">Off. Agents don't get these, and / doesn't show them.</div>` : g.files.map((f) => skillRow(f, g.at)).join("")}</div>`).join("") : `<span class="muted">Nothing yet.</span>`;
   const list = app.agents.filter((a) => a.full || allowed[a.id]?.length);
   const shared = [...new Set(kinds.map((k) => k.at))].map((at) => `<div class="card"><div class="top"><b class="mono path">${esc(short(at))}</b><span class="muted">Every agent</span></div>${kinds.filter((k) => k.at === at).map((k) => `<div class="rule"><div class="what"><div class="kind">${k.site ? "Site" : "Behind the wall"}</div><div class="mono">${esc(k.name)}</div></div><button class="link" data-act="drop-kind" data-id="${k.id}" ${aria(`Remove ${k.name}`)}>Remove</button></div>`).join("")}</div>`).join("");
@@ -179,20 +183,32 @@ export function sure(name, r) {
 // notes
 const guideWords = { yes: "Agents follow it", no: "Not used", new: "Asks you first" };
 
-function guideRows({ at, off, files }, drop) {
-  if (off) return `<div class="muted">Off. Agents don't get this project's notes.</div>`;
-  if (!files.length) return `<div class="muted">No AGENTS.md, CLAUDE.md or .cursor/rules here yet.</div>`;
-  return files.map((f) => `<div class="rule"><div class="what"><div class="kind">${guideWords[f.state]}</div><button class="mono val" data-act="expand" aria-expanded="false" title="${esc(f.path)}">${esc(f.path)}</button></div>${drop ? `<button class="link" data-act="guide-drop" data-dir="${esc(at)}" data-path="${esc(f.path)}" ${aria(`Remove ${f.path}`)}>Remove</button>` : ""}</div>`).join("");
+const yoursHtml = (g) => `<div class="card"><div class="top"><b>Yours</b>${guideSwitch(g)}</div>${g.off ? `<div class="muted">Off. Agents don't get these.</div>` : g.files.map((f) => `<div class="rule"><details class="what"><summary>${esc(f.path)}${f.from ? ` <span class="muted">from ${esc(f.from)}</span>` : ""}</summary><pre class="rule-full" tabindex="0">${esc(f.text)}</pre></details><button class="link" data-act="guide-drop" data-dir="${esc(g.at)}" data-path="${esc(f.path)}" ${aria(`Remove ${f.path}`)}>Remove</button></div>`).join("")}</div>`;
+
+export function notesSheet(name = "") {
+  openSheet(`<h2>Add Notes for Every Agent</h2><p>Agents in every project follow these.</p>
+  <form data-form="notes">
+    <label>Name</label><input name="name" maxlength="80" autocomplete="off" value="${esc(name)}" placeholder="How I like code">
+    <label>Notes</label><textarea name="text" rows="8" placeholder="Use tabs. Write a test for each fix. Answer in short sentences."></textarea>
+    <div class="err" role="alert" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Add Notes</button></div>
+  </form>`);
 }
 
-const guideSwitch = (g) => `<button class="link" data-act="guide-turn" data-dir="${esc(g.at)}" data-off="${g.off ? "" : 1}" aria-label="Turn ${g.off ? "On" : "Off"} project notes">Turn ${g.off ? "On" : "Off"}</button>`;
+function guideRows({ at, off, files, yours }, drop) {
+  if (off) return `<div class="muted">Off. Agents don't get this project's notes.</div>`;
+  if (!files.length) return `<div class="muted">No AGENTS.md, CLAUDE.md or other rules here yet.</div>`;
+  return files.map((f) => `<div class="rule"><div class="what"><div class="kind">${yours ? "In every project" : guideWords[f.state]}${!yours && f.far ? " · Not in git" : ""}</div><button class="mono val" data-act="expand" aria-expanded="false" title="${esc(f.path)}">${esc(f.path)}</button></div>${drop ? `<button class="link" data-act="guide-drop" data-dir="${esc(at)}" data-path="${esc(f.path)}" ${aria(`Remove ${f.path}`)}>Remove</button>` : ""}</div>`).join("");
+}
+
+const guideSwitch = (g) => `<button class="link" data-act="guide-turn" data-dir="${esc(g.at)}" data-off="${g.off ? "" : 1}" aria-label="Turn ${g.off ? "On" : "Off"} ${g.yours ? "your notes" : "project notes"}">Turn ${g.off ? "On" : "Off"}</button>`;
 
 export function showGuide(g) {
   const box = document.getElementById("guide");
   if (!box) return;
   const all = [g, ...(g.more || [])].filter((x) => x.off || x.files.length);
   box.hidden = !all.length;
-  box.innerHTML = all.map((x) => `<h3 aria-level="2">Project notes${x.name ? ` in ${x.name}` : ""}${guideSwitch(x)}</h3>${guideRows(x)}`).join("");
+  box.innerHTML = all.map((x) => `<h3 aria-level="2">${x.yours ? `Your notes<a class="link" href="#/rules">See Them</a>` : `Project notes${x.name ? ` in ${x.name}` : ""}${guideSwitch(x)}`}</h3>${guideRows(x)}`).join("");
 }
 
 export const loadGuide = (id) => api("GET", `/api/agents/${id}/guide`).then((g) => app.live?.id === id && showGuide(g));

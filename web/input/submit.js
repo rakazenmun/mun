@@ -218,6 +218,10 @@ document.addEventListener("submit", async (ev) => {
       toast(broughtText(picks));
       const box = document.getElementById("mcp");
       if (box) box.innerHTML = mcpHtml();
+    } else if (kind === "notes") {
+      await api("POST", "/api/guide", { name: data.name, text: data.text });
+      shut();
+      toast("Every agent gets these from its next message.");
     } else if (kind === "old-bring") {
       await bringOld();
       shut();

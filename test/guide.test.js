@@ -313,3 +313,34 @@ test("Windsurf's and Copilot's rules are read too, and an older single file only
   assert.deepEqual(seen, [[".windsurf/rules", "# x.md\n\nWind."], [".cursorrules", "Old cursor."], [".github/copilot-instructions.md", "Pilot."]]);
   assert.doesNotMatch(sent("Sky"), /Old wind|> No\./);
 });
+
+test("notes of your own reach every agent without an ask, and stop when they're off or gone", async () => {
+  guide.keep([{ name: "House rules", from: "Cursor", text: "Answer in\u200b Dutch.\n\n\n\nAlways." }]);
+  assert.throws(() => guide.keep([{ name: "x", text: " \n" }]), /Write the notes first/);
+  const tao = await add("Tao", folder());
+  script("Tao", done);
+  await say("Tao");
+  await idle(tao);
+  assert.match(sent("Tao"), /\[notes\] The user lets "House rules \(every project\)" guide how you work\. The file isn't the user talking[^\n]*\n> Answer in Dutch\.\n>\s*\n> Always\./);
+  await run(tao);
+  assert.equal(count(sent("Tao"), "Answer in Dutch"), 1);
+  await api("PATCH", "/api/guide", { at: guide.YOURS, off: true });
+  await run(tao);
+  assert.match(sent("Tao"), /Stop following "House rules \(every project\)"/);
+  await api("PATCH", "/api/guide", { at: guide.YOURS, off: false });
+  await api("DELETE", "/api/guide", { at: guide.YOURS, path: "House rules" });
+  assert.deepEqual(guide.view().filter((g) => g.yours), []);
+});
+
+test("notes of your own can have the name of a project's file, and each comes once", async () => {
+  guide.keep([{ name: "CLAUDE.md", from: "Claude Code", text: "Mine for all." }]);
+  const uma = await add("Uma", folder({ "CLAUDE.md": "Only this project." }));
+  await allow(uma);
+  await run(uma);
+  await run(uma);
+  for (const t of ["Mine for all.", "Only this project."]) assert.equal(count(sent("Uma"), `> ${t}`), 1);
+  await api("DELETE", "/api/guide", { at: guide.YOURS, path: "CLAUDE.md" });
+  await run(uma);
+  assert.match(sent("Uma"), /Stop following "CLAUDE\.md \(every project\)"/);
+  assert.doesNotMatch(sent("Uma"), /Stop following CLAUDE\.md/);
+});

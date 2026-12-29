@@ -335,6 +335,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     }],
     ["PATCH", /^\/api\/skills$/, (b) => (skills.turn(b.at, b.off === true), {})],
     ["DELETE", /^\/api\/skills$/, (b) => (skills.forget(b.at, [b.path]), {})],
+    ["POST", /^\/api\/guide$/, (b) => (guide.keep([{ name: b.name, text: b.text }]), {})],
     ["PATCH", /^\/api\/guide$/, (b) => (guide.turn(b.at, b.off === true), {})],
     ["DELETE", /^\/api\/guide$/, (b) => (guide.forget(b.at, b.path), {})],
     ["POST", /^\/api\/mcp$/, async (b) => ({ servers: await mcp.add(b) })],

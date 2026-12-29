@@ -8,7 +8,7 @@ import { closeSheet, openSheet, copy, showRequest, showErr } from "../sheet.js";
 import { leaveFull } from "../screen.js";
 import { tray, fit } from "../composer.js";
 import { paintDemo } from "../demo.js";
-import { rulePart, ruleSheet, fresh, takeOffer, rulesHtml, loadRules } from "../pages/rules.js";
+import { notesSheet, rulePart, ruleSheet, fresh, takeOffer, rulesHtml, loadRules } from "../pages/rules.js";
 import { projectSheet } from "../pages/projects.js";
 import { taskSheet } from "../pages/tasks.js";
 import { flip, undoFile } from "../pages/changes.js";
@@ -502,6 +502,8 @@ document.addEventListener("click", async (ev) => {
       mcpSheet();
     } else if (act === "mcp-access") {
       mcpAccessSheet(app.mcp.find((s) => s.id === el.dataset.id));
+    } else if (act === "add-notes") {
+      notesSheet(el.dataset.name);
     } else if (act === "bring-mcp") {
       openSheet(bringHtml((await api("POST", "/api/mcp/look")).apps));
     } else if (act === "drop-mcp") {
