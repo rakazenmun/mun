@@ -13,11 +13,16 @@ exports.default = async function (ctx) {
 here="$(dirname "$(readlink -f "$0")")"
 first="$1"
 if [ "$1" = --no-sandbox ]; then first="$2"; fi
+cli=
 case "$first" in
-  run|models|undo|news|web|connect|serve|link|stop|reach|help|version|--help|--version|-h|-v)
-    if [ "$1" = --no-sandbox ]; then shift; fi
-    ELECTRON_RUN_AS_NODE=1 exec "$here/${name}.bin" "$here/resources/app.asar/bin/mun.js" "$@" ;;
+  --help|--version|-h|-v) cli=1 ;;
+  ""|*[!a-z]*) ;;
+  *) cli=1 ;;
 esac
+if [ -n "$cli" ]; then
+  if [ "$1" = --no-sandbox ]; then shift; fi
+  ELECTRON_RUN_AS_NODE=1 exec "$here/${name}.bin" "$here/resources/app.asar/bin/mun.js" "$@"
+fi
 if [ -z "$DISPLAY" ] && [ -n "$WAYLAND_DISPLAY" ]; then set -- --ozone-platform=wayland "$@"; fi
 if [ "$(id -u)" = 0 ]; then set -- --no-sandbox "$@"; fi
 exec "$here/${name}.bin" "$@"

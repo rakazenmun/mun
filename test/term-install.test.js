@@ -122,6 +122,7 @@ test("the Linux app runs a job in the terminal when its sandbox is off too", { s
   const js = path.join(dir, "resources/app.asar/bin/mun.js");
   assert.equal(run("run", "fix it"), `1 ${js} run fix it`);
   assert.equal(run("--no-sandbox", "run", "fix it"), `1 ${js} run fix it`);
-  assert.equal(run("news"), `1 ${js} news`);
+  for (const word of ["news", "agents", "start", "answer", "completion"]) assert.equal(run(word, "x"), `1 ${js} ${word} x`);
+  assert.doesNotMatch(run("--type=zygote"), /mun\.js/);
   assert.doesNotMatch(run("--no-sandbox"), /mun\.js/);
 });
