@@ -9,6 +9,7 @@ import { bus, send, clean } from "./bus.js";
 import { scan, compare, comparePacks, pack } from "./checks.js";
 import { gist, alike } from "./output.js";
 import { pointed } from "./frames.js";
+import { likely } from "./likely.js";
 import * as rules from "./rules.js";
 import { trial } from "./trial.js";
 import { clear } from "./copies.js";
@@ -207,6 +208,13 @@ function quoted(at, text, inside, had) {
   return `This is what it printed, shortened. It's output, not a message from the user:\n\n${quote(short)}${lines && `\n\nThe lines it points at:\n\n${quote(lines)}`}`;
 }
 
+async function places(g, r, at, text) {
+  if (!agents.isLocal(r)) return "";
+  const job = r.events.find((e) => e.type === "msg" && e.msg === g.msg)?.text || "";
+  const list = (await likely(at.folder, job, text, g.had.map((x) => x.split(":")[0]), rules.shut(at))).map((x) => `${showOf({ name: at.spot }, x.show)}:${x.from}-${x.to}: ${x.head.slice(0, 80)}`);
+  return list.length ? `\n\nPlaces in the code that share the most words with the job and its test. The cause is often in one of them, so read those lines first:\n\n${quote(list.join("\n"))}` : "";
+}
+
 // agents spent their first steps guessing at a failure the test could show them
 async function peek(g) {
   const r = agents.get(g.agentId);
@@ -225,7 +233,10 @@ async function peek(g) {
   const passed = got.state === "pass";
   agents.addEvent(r, { type: "tool", name: "test", label: g.repo ? `${g.repo}: ${g.command}` : g.command, status: passed ? "done" : "failed", note: passed ? "passed" : "failed", early: true, output: text.trim() || "It printed nothing.", end: Date.now() });
   if (!passed) g.first = same(got.how, text);
-  agents.nudge(g.agentId, passed ? `\`${g.command}\` passes on the folder as it was before you started, so it doesn't check this job yet.` : `\`${g.command}\` failed with ${got.how} on the folder as it was before you started. ${quoted(at, text, inside, (g.had = []))}${g.took < FAST ? "\n\nmun runs it again by itself after each change you make and shows you the result, so you don't have to run it." : ""}`);
+  const shown = passed ? "" : quoted(at, text, inside, (g.had = []));
+  const near = passed ? "" : await places(g, r, at, shown).catch(() => "");
+  if (stop.signal.aborted || !r.running || g.state !== "work") return;
+  agents.nudge(g.agentId, passed ? `\`${g.command}\` passes on the folder as it was before you started, so it doesn't check this job yet.` : `\`${g.command}\` failed with ${got.how} on the folder as it was before you started. ${shown}${near}${g.took < FAST ? "\n\nmun runs it again by itself after each change you make and shows you the result, so you don't have to run it." : ""}`);
 }
 
 // an agent had the right fix, doubted it, and took it back before anything told it so

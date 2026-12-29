@@ -1,4 +1,4 @@
-export { get, runners, crew, summary, all, addEvent, updateEvent, log, wake, due, onChanged } from "./agent/runners.js";
+export { get, runners, crew, summary, all, addEvent, updateEvent, log, wake, due, onChanged, isLocal } from "./agent/runners.js";
 export { projectSpent, unblock } from "./agent/spend.js";
 export { boot, load } from "./agent/start.js";
 export { calls, runs, withAsks, lastJob, readLog, exportChat } from "./agent/past.js";

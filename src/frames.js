@@ -70,7 +70,7 @@ export function pointed(folder, text, shut, name = (p) => p, had = []) {
 const CALLS = 6;
 const calls = /(?<![\w$.'"`#])([A-Za-z_$][\w$]*)(?:\.([A-Za-z_$][\w$]*))?(?=\s*\()/g;
 const brings = [/\bimport\s+([^;'"]+?)\s+from\s+["'](\.[^"']+)["']/g, /\b(?:const|let|var)\s+([^=;]+?)\s*=\s*(?:await\s+import|require)\(\s*["'](\.[^"']+)["']/g];
-const isTest = (p) => /(^|\/)(?:tests?|__tests__|spec|e2e)\/|[._-](?:test|spec)\.\w+$|(^|\/)test_[^/]*$/i.test(p);
+export const isTest = (p) => /(^|\/)(?:tests?|__tests__|spec|e2e)\/|[._-](?:test|spec)\.\w+$|(^|\/)test_[^/]*$/i.test(p);
 
 const makes = (names) => {
   const any = names.map((n) => n.replace(/\$/g, "\\$")).join("|");
@@ -85,7 +85,7 @@ function open(top, show) {
 }
 
 // each name the test file takes from another file, and that file
-function imports(top, show, text) {
+export function imports(top, show, text) {
   const out = new Map();
   const near = (p) => ["", ".js", ".ts", ".mjs", ".cjs", ".tsx", ".jsx", "/index.js", "/index.ts"].map((x) => path.posix.join(path.posix.dirname(show), p) + x).find((x) => fs.lstatSync(path.join(top, x), { throwIfNoEntry: false })?.isFile());
   for (const re of brings) for (const [, names, from] of text.matchAll(re)) {

@@ -641,16 +641,16 @@ function inside(lines, a) {
   return [...new Set([top, near])].map((i) => `${i + 1}: ${lines[i].trim().slice(0, 120)}`).join(", ");
 }
 
-const made = /^(?:export\s+)?(?:const|let|var)\s+[\w$]+\s*=\s*(?:async\s*)?(?:\([^)]*\)\s*=>|[\w$]+\s*=>|function\b)/;
+export const made = /^(?:export\s+)?(?:const|let|var)\s+[\w$]+\s*=\s*(?:async\s*)?(?:\([^)]*\)\s*=>|[\w$]+\s*=>|function\b)/;
 const cases = /^(?:test|it|describe)(?:\.\w+)?\(/;
-const heads = /^(?:(?:export|default|declare|public|private|protected|internal|static|final|abstract|sealed|async|pub(?:\([^)]*\))?|unsafe|extern|inline|override|get|set)\s+)*(?:function|def|func|fn|fun|class|struct|impl|interface|trait|enum|module|sub)\b/;
+export const heads = /^(?:(?:export|default|declare|public|private|protected|internal|static|final|abstract|sealed|async|pub(?:\([^)]*\))?|unsafe|extern|inline|override|get|set)\s+)*(?:function|def|func|fn|fun|class|struct|impl|interface|trait|enum|module|sub)\b/;
 
 // the start of a long file told the agent little, and it read on bit by bit to find its way
-function outline(lines) {
+function outline(lines, wide = 120) {
   const all = lines.flatMap((l, i) => {
     const t = l.trim();
     if (!t || flow.test(t) || !(heads.test(t) || starts.test(t) || (t === l.trimEnd() && (made.test(t) || cases.test(t))))) return [];
-    return [{ deep: l.length - l.trimStart().length, text: `${i + 1}: ${l.slice(0, 120).trimEnd()}` }];
+    return [{ deep: l.length - l.trimStart().length, text: `${i + 1}: ${l.slice(0, wide).trimEnd()}` }];
   });
   const size = (list) => list.reduce((n, x) => n + x.text.length + 1, 0);
   const top = size(all) > START ? all.filter((x) => !x.deep) : all;
@@ -664,7 +664,7 @@ export function part(text, from, to, cap = LIMIT) {
   const asked = from > 0 || to > 0;
   if (!asked && text.length <= WHOLE) return text;
   const lines = text.split("\n");
-  const parts = asked ? "" : outline(lines);
+  const parts = asked ? "" : outline(lines, cap === LITTLE ? 60 : 120);
   if (parts) return `[${lines.length} lines, too long to show whole. This is where its parts start, so read the lines you need with from and to.]\n${parts}`;
   const a = Math.max(1, Math.floor(from) || 1);
   if (a > lines.length) throw new Error(`from is past the end. The file has ${lines.length} lines.`);
@@ -833,7 +833,8 @@ async function search(spots, query, { signal, shut, help }) {
   const exact = all > FOUND ? list.map((f) => ({ ...f, got: f.got.filter(([, l]) => word.test(l)) })).filter((f) => f.got.length) : [];
   const alone = exact.length && count(exact) < all;
   if (alone) list = exact;
-  let left = FOUND;
+  const most = help ? FOUND / 2 : FOUND;
+  let left = most;
   // a small model read hundreds of lines around the one it found
   if (help && count(list) <= NEAR) {
     for (const f of list) f.near = [...new Set(f.got.flatMap(([n]) => Array.from({ length: 11 }, (_, i) => n - 5 + i)))].filter((n) => n > 0 && n <= f.lines.length).map((n) => `${n}: ${f.lines[n - 1].slice(0, 200)}`);
@@ -841,7 +842,7 @@ async function search(spots, query, { signal, shut, help }) {
   const out = [];
   for (const f of list) {
     if (left <= 0) break;
-    const some = f.got.slice(0, Math.min(one ? FOUND : EACH, left));
+    const some = f.got.slice(0, Math.min(one ? most : EACH, left));
     left -= some.length;
     if (f.near) {
       out.push(`${f.show}\n${f.near.join("\n")}`);
@@ -849,7 +850,7 @@ async function search(spots, query, { signal, shut, help }) {
     }
     out.push(`${f.show}\n${some.map(([n, l]) => `${n}: ${l}`).join("\n")}${f.got.length > some.length ? `\n(${f.got.length - some.length} more in this file)` : ""}`);
   }
-  const shown = FOUND - left;
+  const shown = most - left;
   const head = [wide.length && `[Files over 2 MB aren't searched: ${wide.slice(0, 5).join(", ")}${wide.length > 5 ? ` and ${wide.length - 5} more` : ""}.]`, kept && "[The user's rules keep you out of some files, so this left them out.]", shown < all && `[${all} lines match and this shows ${shown}${alone ? ", where it stands on its own" : ""}. Search for something longer${one ? "" : " or give a path"}.]`, early && "[The search stopped early because it took too long. Give a path.]"].filter(Boolean);
   if (!out.length) out.push(`No line has that. ${apart(query, words)}`);
   return { all, text: [...head, ...out].join("\n") };
