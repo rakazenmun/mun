@@ -213,8 +213,18 @@ let busy = null;
 
 export const tick = (fire) => (busy ||= look(fire).finally(() => (busy = null)));
 
+const away = (t) => store.getAgentData(t.agentId)?.archived;
+
+// it starts from what's there now, not from all that came in since
+export function wake(id) {
+  for (const t of store.listTriggers().filter((t) => t.agentId === id && t.how === "poll")) {
+    delete tags[t.id];
+    note(t, { seenSha: undefined, seenIssue: undefined });
+  }
+}
+
 async function look(fire) {
-  for (const t of store.listTriggers().filter((t) => t.how === "poll" && !(rests.get(t.id) > Date.now()))) {
+  for (const t of store.listTriggers().filter((t) => t.how === "poll" && !away(t) && !(rests.get(t.id) > Date.now()))) {
     await poll(t, fire).catch((err) => {
       rests.set(t.id, err.until);
       if (t.error !== err.message) note(t, { error: err.message });
@@ -249,6 +259,7 @@ function heard(t, headers, raw, fire) {
 export function hook(id, headers, raw, fire, key = "") {
   const t = store.listTriggers().find((x) => x.id === id && (x.how === "hook" || x.source === "web"));
   if (!t) return 404;
+  if (away(t)) return 410;
   if (t.source === "web") {
     const given = String(headers["x-mun-secret"] || String(headers.authorization || "").replace(/^Bearer\s+/i, "") || key);
     if (!same(given, t.secret)) return 401;

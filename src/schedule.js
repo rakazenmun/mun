@@ -49,8 +49,19 @@ export function remove(id, sid) {
 
 const moved = (s, now) => s.next > now && s.repeat !== "once" && next(s, now) !== s.next && !(Math.abs(next(s, now) - s.last) < 300000);
 
+const away = (s) => store.getAgentData(s.agentId)?.archived;
+
+// nothing that came up while it was in the archive runs all at once when it's back
+export function wake(id, now = Date.now()) {
+  const mine = forAgent(id);
+  const missed = mine.filter((s) => s.repeat === "once" && s.at <= now);
+  for (const s of mine) s.next = next(s, now);
+  if (mine.length) store.saveSchedules(store.listSchedules().filter((s) => s.next));
+  return missed.map((s) => `The run set for ${new Date(s.at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })} came up while it was archived, so it didn't run.`);
+}
+
 export function tick(run, now = Date.now()) {
-  const all = store.listSchedules();
+  const all = store.listSchedules().filter((s) => !away(s));
   const due = all.filter((s) => s.next && s.next <= now);
   const off = all.filter((s) => moved(s, now));
   if (!due.length && !off.length) return;

@@ -5,7 +5,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { home, listAgents, newId, put as keep, read, under, wasHurt, write } from "./store.js";
 import { send } from "./bus.js";
-import { ignores, junkIn, gitty } from "./copies.js";
+import { clear, ignores, junkIn, gitty } from "./copies.js";
 import { eachRepo } from "./roots.js";
 import * as env from "./env.js";
 import { mark } from "./undo.js";
@@ -388,10 +388,14 @@ export async function marks(repo, from, sha) {
   return out;
 }
 
-export async function whole(agent) {
-  const { repo, base, branch } = agent.git;
+export async function calm(agent) {
   const open = await genuine(agent).then(() => halfway(agent.folder), () => []);
   if (open.length) throw new Error(`${agent.name} is in the middle of a merge, and ${some(open)} still ${open.length > 1 ? "have" : "has"} conflicts. Ask ${agent.name} to finish it or to run git merge --abort.`);
+}
+
+export async function whole(agent) {
+  const { repo, base, branch } = agent.git;
+  await calm(agent);
   const bad = await marks(repo, `refs/heads/${base}`, `refs/heads/${branch}`);
   if (bad.length) throw new Error(`${some(bad)} on ${branch} still ${bad.length > 1 ? "have" : "has"} conflict marks like <<<<<<< in ${bad.length > 1 ? "them" : "it"}. Ask ${agent.name} to finish ${bad.length > 1 ? "them" : "it"} first.`);
 }
@@ -611,9 +615,37 @@ export function drop(agent, left) {
   return end;
 }
 
+// archive
+const ours = (dir) => under(path.join(home, "worktrees"), dir);
+
+export async function unsaved(agent) {
+  if (!fs.existsSync(agent.folder)) return [];
+  const list = async (...args) => (await git(agent.folder, ...(await leave(agent.folder)), "ls-files", "-z", "--others", "--directory", "--no-empty-directory", ...args)).split("\0").filter(Boolean);
+  return [...(await list("--exclude-standard")), ...(await list("--ignored", "--exclude-standard"))];
+}
+
+export async function unseat({ folder, git: { repo } }) {
+  if (!ours(folder)) return;
+  await git(repo, "worktree", "remove", "--force", folder).catch(() => {});
+  await clear(folder);
+}
+
+export async function seat({ name, folder, git: { repo, base, branch } }) {
+  if (!fs.existsSync(repo)) throw new Error(`${repo} is gone, and ${name}'s branch was in there. Put the repo back first.`);
+  if (fs.existsSync(path.join(folder, ".git"))) return "";
+  await git(repo, "worktree", "prune");
+  if (await has(repo, branch)) {
+    if ((await trees(repo)).includes(`branch refs/heads/${branch}`)) throw new Error(`${branch} is open in another folder. Switch that one to another branch first.`);
+    await git(repo, "worktree", "add", folder, branch);
+    return "";
+  }
+  await git(repo, "worktree", "add", "--no-track", "-b", branch, folder, `refs/heads/${base}`);
+  return `${branch} was gone from the repo, so ${name} starts again from ${base}.`;
+}
+
 async function away(agent, left) {
   await left;
-  if (!(await commit(agent, "last changes").then(() => true, () => false))) return;
+  if (fs.existsSync(agent.folder) && !(await commit(agent, "last changes").then(() => true, () => false))) return;
   const { repo, base, branch } = agent.git;
   await git(repo, "worktree", "remove", "--force", agent.folder).catch(() => {});
   // you named the others yourself, and one left over from a crash has no base to compare with

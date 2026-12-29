@@ -63,6 +63,7 @@ import * as push from "./push.js";
 import * as once from "./once.js";
 import { busy, leave, cancel, quitting } from "./leave.js";
 import * as drafts from "./drafts.js";
+import * as archive from "./archive.js";
 import * as catchup from "./catchup.js";
 import * as comments from "./comments.js";
 import * as issue from "./issue.js";
@@ -181,6 +182,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
   git.mend((text) => router.warn("main", text)).catch((err) => oops("Merge", err));
   prep.boot();
   agents.boot();
+  archive.boot();
   agents.bootSetup();
   race.boot();
   fix.boot();
@@ -240,6 +242,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       keys: store.listKeys(),
       home: os.homedir(),
       agents: agents.all(),
+      archived: archive.list(),
       chat: store.chatLog(),
       waiting: router.waiting(),
       projects: store.listProjects(),
@@ -639,6 +642,16 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["POST", /^\/api\/teams$/, (b) => (b.check ? team.read(b.team) : team.unpack(b.team, b))],
     ["GET", /^\/api\/projects\/(\w+)\/team$/, (b, id) => team.pack(id)],
     ["DELETE", /^\/api\/templates\/(\w+)$/, (b, id) => (store.removeTemplate(id), {})],
+    ["GET", /^\/api\/archived$/, () => archive.weights()],
+    ["GET", /^\/api\/archived\/(\w+)$/, (b, id) => {
+      const x = archive.read(id);
+      if (!x) throw new Error("That agent isn't in the archive.");
+      return x;
+    }],
+    ["GET", /^\/api\/agents\/(\w+)\/loss$/, (b, id) => archive.look(id)],
+    ["POST", /^\/api\/agents\/(\w+)\/archive$/, (b, id) => archive.archive(id)],
+    ["POST", /^\/api\/agents\/(\w+)\/unarchive$/, (b, id) => archive.back(id)],
+    ["POST", /^\/api\/agents\/(\w+)\/free$/, (b, id) => archive.free(id)],
     ["GET", /^\/api\/agents\/(\w+)$/, (b, id) => {
       const r = agents.get(id);
       if (!r) throw new Error("No such agent.");
@@ -751,7 +764,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       if (!agents.get(id)) throw new Error("No such agent.");
       return agents.readLog(id);
     }],
-    ["DELETE", /^\/api\/agents\/(\w+)$/, (b, id) => (agents.remove(id), {})],
+    ["DELETE", /^\/api\/agents\/(\w+)$/, (b, id) => (agents.remove(id), archive.forget(id), {})],
     ["POST", /^\/api\/agents\/(\w+)\/stop$/, (b, id) => (agents.stop(id), {})],
     ["POST", /^\/api\/agents\/(\w+)\/rewind$/, (b, id) => goal.rewind(id, Number(b.n), b.text)],
     ["POST", /^\/api\/agents\/(\w+)\/back\/look$/, (b, id) => back.look(id, b)],

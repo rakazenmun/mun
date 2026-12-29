@@ -11,9 +11,9 @@ import * as git from "../git.js";
 import { clear as sweep } from "../copies.js";
 import { close as closePage } from "../page/view.js";
 import { eachRepo, clash } from "../roots.js";
-import { sendAll, summary, runners, pid, members, wake, saveHistory, log, saveInbox, setStatus, spenders } from "./runners.js";
+import { addEvent, sendAll, summary, runners, pid, members, wake, saveHistory, log, saveInbox, setStatus, spenders } from "./runners.js";
 import { unblock, blank, add, land } from "./spend.js";
-import { make, untold } from "./start.js";
+import { load, make, untold } from "./start.js";
 import { caught, talk } from "./router.js";
 import { taken, who } from "./chat.js";
 import { pause, resume } from "./pause.js";
@@ -116,12 +116,41 @@ function passOn(r) {
   tellProjects();
 }
 
-export function remove(id) {
+// what it spent counts for its project while it's away
+export async function shelve(id) {
   const r = runners.get(id);
-  const left = stop(id);
+  closePage(id);
+  closeShells(id);
+  await endLeft(id);
+  passOn(r);
+  runners.delete(id);
+  store.updateAgent(id, { archived: Date.now(), passed: { ...r.spend.total } });
+  sendAll();
+}
+
+export function unshelve(id, said) {
+  const { name, project = "main", lead, passed } = store.getAgentData(id);
+  let to = name;
+  for (let n = 2; taken(to, project); n++) to = `${name} ${n}`;
+  const p = passed && store.getProject(project);
+  if (p?.past) store.setProject(p.id, { past: Object.fromEntries(Object.entries(p.past).map(([k, v]) => [k, typeof v === "number" ? Math.max(0, v - (passed[k] || 0)) : v])) });
+  store.updateAgent(id, { archived: undefined, freed: undefined, passed: undefined, name: to, lead: lead && !members(project).some((x) => x.data.lead) });
+  store.last(id);
+  const r = make(store.getAgentData(id));
+  if (to !== name) said = [...said, `There's another ${name} now, so this one is ${to}.`];
+  for (const text of said) addEvent(r, { type: "note", text });
+  tellProjects();
+  sendAll();
+  return r;
+}
+
+export function remove(id) {
+  const data = store.getAgentData(id);
+  const r = runners.get(id) || (data?.archived && load(data));
+  const left = Promise.resolve(stop(id));
   for (const a of r ? eachRepo(r.data) : []) if (a.git) git.drop(a, left).then(() => forget(a.folder));
   box.remove(id).catch(() => {});
-  if (r && !r.data.race) passOn(r);
+  if (r && !r.data.race && !r.data.archived) passOn(r);
   closePage(id);
   closeShells(id);
   runners.delete(id);
@@ -175,7 +204,7 @@ export function stop(id) {
 // projects
 export function dropProject(id) {
   if (store.listProjects().length < 2) throw new Error("Keep at least one project.");
-  for (const r of members(id)) remove(r.data.id);
+  for (const a of [...members(id).map((r) => r.data), ...store.shelf().filter((a) => store.inProject(a, id))]) remove(a.id);
   store.removeProject(id);
   delete talk[id];
   if (store.settings().project === id) store.setSettings({ project: store.listProjects()[0].id });

@@ -468,6 +468,15 @@ export async function reach(agent, port) {
   return pipe;
 }
 
+// what it installed in there stays
+export async function rest(id) {
+  eyesOff(id);
+  if (state.status !== "ready") return;
+  const now = await sh(["ps", "--filter", `label=mun.agent=${id}`, "--format", "{{.Names}}"]);
+  for (const n of now.out.split("\n").map((s) => s.trim()).filter(Boolean)) await sh(["stop", "-t", "2", n]);
+  measure();
+}
+
 export async function remove(id) {
   eyesOff(id);
   const { [id]: gone, ...rest } = state.screens;

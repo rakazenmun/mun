@@ -342,6 +342,12 @@ export function updateAgent(id, patch) {
   return a;
 }
 
+// the first one leads when no one else does, so it can't be another one after a restart
+export function last(id) {
+  state.agents = [...state.agents.filter((a) => a.id !== id), getAgentData(id)];
+  save("agents.json", state.agents);
+}
+
 export function removeAgent(id) {
   state.agents = state.agents.filter((a) => a.id !== id);
   delete state.rules[id];
