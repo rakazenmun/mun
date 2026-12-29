@@ -91,6 +91,7 @@ import * as live from "./page/live.js";
 import * as shells from "./shell/keys.js";
 import { csp } from "./shell/csp.js";
 import { serve as serveShell } from "./shell/serve.js";
+import { begin } from "./agent/begin.js";
 import { looksKey } from "../web/secret.js";
 
 // node gives an address 250 ms to connect, so a busy mun or a slow network lost a call that was on its way
@@ -539,19 +540,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       for (let n = 2; taken.has(name.toLowerCase()); n++) name = `Ada ${n}`;
       return agents.create({ keyId, name, model, role: "A general helper. Works in its own folder and asks before going outside it." });
     }],
-    ["POST", /^\/api\/agents$/, async (b) => {
-      let a = agents.create(b);
-      try {
-        await prep.keep(b.ready);
-        if (b.repo?.trim()) a = await agents.useGit(a.id, b.repo, { branch: b.branch, later: true });
-        for (const f of Array.isArray(b.more) ? b.more : []) if (String(f).trim()) a = await agents.addFolder(a.id, f, { branch: b.branch, later: true });
-        agents.setUp(agents.get(a.id));
-        return a;
-      } catch (err) {
-        agents.remove(a.id);
-        throw err;
-      }
-    }],
+    ["POST", /^\/api\/agents$/, (b) => begin(b)],
     ["POST", /^\/api\/ready$/, (b) => prep.look(b)],
     ["POST", /^\/api\/agents\/(\w+)\/setup$/, (b, id) => (agents.setUpAgain(id, b.folder, b.loose), {})],
     ["POST", /^\/api\/agents\/(\w+)\/folders$/, async (b, id) => (await prep.keep(b.ready), agents.addFolder(id, b.folder, { branch: b.branch }))],
