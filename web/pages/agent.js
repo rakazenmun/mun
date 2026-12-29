@@ -106,7 +106,7 @@ function filesHtml(files, fresh = new Set()) {
 const linkFiles = () => linkIn(document.getElementById("feed"), app.live.id);
 
 export async function peekFile(id, file) {
-  const f = fileOf({ of: id, path: file });
+  const f = fileOf({ of: id, path: agentById(id).repos ? file.replace(/^([\w.-]{2,}):\/?/, "$1:/") : file });
   if (/\.html?$/i.test(f.name) && app.live?.ready) return showPage(id, file.replace(/^([\w.-]+):\//, "$1:"));
   if (window.mun?.show && /\.html?$/i.test(f.name)) return (await window.mun.show(id, file)) || toast("That file is gone.");
   return openFile(f);

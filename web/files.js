@@ -1,8 +1,10 @@
-import { app, api, agentById, reposOf, short } from "./state.js";
+import { app, api, agentById, editor, reposOf, short } from "./state.js";
 import { esc, fileUrl, isPic, pic, src, getButton, $ } from "./text.js";
 import { odd } from "./asks.js";
 import { sheet, toast } from "./draw.js";
 import { closeSheet, openSheet } from "./sheet.js";
+import { inkIn } from "./lines.js";
+import { near as local } from "./input/menu.js";
 
 const END = 200000;
 const away = "Couldn't reach mun. Try again when it's connected.";
@@ -39,9 +41,10 @@ async function words(f) {
 }
 
 const text = async (box, f) => {
-  const { text, more } = await words(f);
+  const { text, more, paint } = await words(f);
   if (text === null) return false;
   box.innerHTML = `<pre class="peek whole" tabindex="0">${text ? odd(text) : `<span class="muted">Empty</span>`}</pre>${more ? `<div class="hint">This is the start of it. The file is longer.</div>` : ""}`;
+  inkIn($(".peek", box), text, paint);
   return true;
 };
 
@@ -70,7 +73,7 @@ export async function openFile(f) {
   if (!(await there(f))) return;
   const a = f.path && agentById(f.of);
   const where = a ? `<p class="mono">${reposOf(a)[1] ? "" : `${odd(short(a.folder))}/`}${odd(f.path)}</p>` : "";
-  openSheet(`<h2>${odd(f.name)}</h2>${where}<div class="look" aria-busy="true"></div><div class="actions">${a && window.mun?.show ? `<button class="btn" data-act="show" data-id="${a.id}" data-path="${esc(f.path)}">Show in Folder</button>` : ""}${getButton(f, "Download")}<button class="btn blue" data-act="close">Done</button></div>`);
+  openSheet(`<h2>${odd(f.name)}</h2>${where}<div class="look" aria-busy="true"></div><div class="actions">${a && window.mun?.show ? `<button class="btn" data-act="show" data-id="${a.id}" data-path="${esc(f.path)}">Show in Folder</button>` : ""}${a && editor() && local() ? `<button class="btn" data-act="edit-file" data-id="${a.id}" data-edit="${esc(f.path.replace(/^([\w.-]{2,}):\//, "$1:"))}">Open in ${esc(editor())}</button>` : ""}${getButton(f, "Download")}<button class="btn blue" data-act="close">Done</button></div>`);
   const box = $(".look", sheet);
   const ok = await viewers.find((v) => v.fits(f)).show(box, f).catch(() => false);
   if (!ok) {

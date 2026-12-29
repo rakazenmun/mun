@@ -187,12 +187,21 @@ mun-page { position: fixed; inset: calc(var(--top, 0px) + var(--saves, 0px)) 0 v
 .until-line input[name="command"] { flex: 1 1 180px; }
 .until-line input[name="tries"] { width: 72px; }
 
-.diff { max-height: none; }
-.diff > div { white-space: pre-wrap; min-width: 0; }
+.diff, .rv .diff { max-height: none; }
+.diff > div, .piece > div { white-space: pre-wrap; min-width: 0; }
 .diff .txt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .diff .no { width: 34px; touch-action: none; }
 .cf { min-height: 40px; align-items: center; width: 100%; overflow-wrap: anywhere; }
 .change .what { white-space: normal; overflow-wrap: anywhere; }
+.rv-view, .rv-open { display: none; }
+.rv-bar .seg button { min-height: 40px; }
+.rv-top { flex-wrap: wrap; gap: 2px 12px; }
+.rv-top .cf { flex: 1 1 auto; width: auto; }
+.rv-side { margin-left: auto; }
+.rv-menu { min-width: 44px; min-height: 40px; }
+.rv-seen { min-height: 40px; }
+.diff .gap { align-items: center; }
+.diff :is(.gap, .cut-bar) .link { min-height: 36px; margin-block: 0; padding-block: 0; }
 .changes.full { padding: 6px 14px; }
 .change .tools { gap: 10px; }
 .note-acts { gap: 20px; flex-wrap: wrap; }

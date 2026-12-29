@@ -98,7 +98,7 @@ export async function backLines(el) {
     const { id, q } = app.back;
     const out = await api("POST", `/api/agents/${id}/back/lines`, { ...q, key: el.dataset.key });
     if (!el.isConnected || $(".diff", row)) return;
-    row.insertAdjacentHTML("beforeend", lines.linesHtml(k, { note: out.note, lines: out.lines }));
+    row.insertAdjacentHTML("beforeend", lines.linesHtml(k, { note: out.note, lines: out.lines, paint: out.paint }));
   }
   el.setAttribute("aria-expanded", !open);
   el.textContent = open ? "Show" : "Hide";
