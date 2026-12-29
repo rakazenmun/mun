@@ -25,6 +25,8 @@ const { trial } = await import("../src/trial.js");
 
 test("a boxed command sees only its folder and has internet only while the switch is on", { skip }, async () => {
   store.setSettings({ boxes: true, boxMemory: 0.25 });
+  // mun asks instead when docker needs more than 4 seconds to answer
+  await box.ready();
   const folder = fs.mkdtempSync(path.join(home, "work-"));
   fs.writeFileSync(path.join(folder, "note.txt"), "hello");
   const agent = { id: "boxtest1", name: "Tess", folder };
