@@ -165,7 +165,7 @@ async function fill(it) {
   return ada.id;
 }
 
-const fickle = new Set(["version", "log", "at", "error", "models", "memory", "last", "home"]);
+const fickle = new Set(["version", "log", "at", "since", "error", "models", "memory", "last", "home"]);
 
 async function look(it) {
   const s = await it.api("GET", "/api/state");
