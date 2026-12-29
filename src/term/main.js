@@ -1,3 +1,4 @@
+import path from "node:path";
 import { leave } from "../log.js";
 import { fits, read, wrong } from "./args.js";
 import { complete, completion } from "./complete.js";
@@ -6,8 +7,12 @@ import { json, safe } from "./text.js";
 
 const mine = { agents: "agents", start: "start", follow: "follow", say: "say", asks: "asks", answer: "answer", diff: "diff", merge: "merge", undo: "back", stop: "halt" };
 
+// the wall is what keeps an agent out, this only stops one that runs without it from trying
+const inside = () => !!process.env.MUN_INSIDE && path.resolve(process.env.MUN_HOME || process.env.MUN_INSIDE) === path.resolve(process.env.MUN_INSIDE);
+
 export async function main(argv, version) {
   try {
+    if (inside()) throw new Error("The mun command is for the person who runs mun, not for its agents.");
     if (argv[0] === "complete") return await complete(argv.slice(1));
     const { command, words, opts } = read(argv);
     if (opts.version || command === "version") return console.log(`mun ${version}`);

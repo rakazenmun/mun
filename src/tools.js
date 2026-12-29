@@ -894,6 +894,7 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w =
     if (win) env.NoDefaultCurrentDirectoryInExePath = "1";
     if (command.env) env = { ...command.env };
     if (w) Object.assign(env, w.env);
+    env.MUN_INSIDE = home;
     const open = (w?.open || []).map((f) => fs.openSync(f, "r"));
     const child = w
       ? spawn(w.file, w.args, { cwd, env, detached: !win, windowsHide: true, stdio: ["ignore", "pipe", "pipe", w.keeps ? "pipe" : "ignore", ...open] })
