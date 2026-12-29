@@ -1382,8 +1382,8 @@ div.cf:hover .mono { text-decoration: none; }
 #ask-tab.on { color: var(--orange-ink); }
 .ask-where { color: var(--ink2); }
 .ask .sheet { width: min(540px, 92vw); }
-.keys { display: grid; grid-template-columns: 1fr auto; gap: 9px 16px; margin: 12px 0 4px; font-size: calc(13px * var(--text)); }
-.keys dt { color: var(--ink); }
+.keys, .sheet .keys { display: grid; grid-template-columns: 1fr auto; gap: 9px 16px; margin: 12px 0 4px; font-size: calc(13px * var(--text)); }
+.keys dt, .sheet .keys dt { color: var(--ink); }
 .keys dd { margin: 0; text-align: right; }
 .keys kbd { font: inherit; font-size: calc(12px * var(--text)); color: var(--ink2); background: var(--fill); border-radius: calc(5px * var(--round)); padding: 2px 7px; }
 .file-dir { margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; font-size: calc(12px * var(--text)); }
