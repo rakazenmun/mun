@@ -52,7 +52,7 @@ test.before(async () => {
     for (const name of ["Ada", "Bo", "Cy"]) await post("/api/agents", { keyId: id, name, model: "claude-test" });
   });
   await page.reload();
-  await page.waitForLoadState("domcontentloaded");
+  await page.locator("#side-agents [data-agent]").first().waitFor();
 });
 
 test.afterEach(async (t) => {
