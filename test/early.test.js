@@ -80,6 +80,15 @@ test("a change that fails another way shows how, without the test it saw before"
   assert.match(calls[2], /and it passes/);
 });
 
+test("a change that breaks another test is told which ones it fixed and which it broke", async () => {
+  const items = { "a.js": "exports.n = 1;\nexports.m = 1;\n", "check.js": 'const a = require("./a.js");\nlet bad = 0;\nconst say = (n, name, ok) => (console.log(`${ok ? "" : "not "}ok ${n} - ${name}`), (bad += !ok));\nsay(1, "one", a.n === 2);\nsay(2, "two", a.m === 1);\nsay(3, "three", a.n === 2 && a.m === 3);\nprocess.exit(bad ? 1 : 0);\n' };
+  const a = await agent("Vic", items);
+  mock.queue.by.Vic = [write("a.js", "exports.n = 2;\nexports.m = 2;\n"), say("ok")];
+  await api("POST", `/api/agents/${a.id}/goal`, { text: "Fix it", command: "node check.js", tries: 1 });
+  await over(a.id);
+  assert.match(sent("Vic")[1], /failed with exit code 1\. Fixed: \\"one\\"\. Still failing: \\"three\\"\. Your change broke: \\"two\\"\./);
+});
+
 test("a test that passed from the start says nothing after a change", async () => {
   const a = await agent("Uma", { "check.js": "" });
   mock.queue.by.Uma = [write("a.txt", "1"), say("ok")];

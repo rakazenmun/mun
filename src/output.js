@@ -101,6 +101,10 @@ function lean(text) {
 // what an agent needs to see from a failed test
 export const gist = (text) => shrink(lean(plain(text)), 3000);
 
+const down = /^\s*not ok \d+ - (.+?)(?: # .*)?$|^FAILED (\S+)|^\s*[✖✗✘✕×] (.+?)(?: \(?[\d.]+ ?m?s\)?)?$|^\s*--- FAIL: (\S+)|^test (\S+) \.\.\. FAILED$/gm;
+
+export const failing = (text) => [...new Set([...plain(text).matchAll(down)].map((m) => m.slice(1).find(Boolean).trim().slice(0, 120)))];
+
 // the same failure reads the same with other times, line numbers and temp folders
 export function alike(text) {
   return gist(text)

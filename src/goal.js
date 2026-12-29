@@ -7,7 +7,7 @@ import * as box from "./box.js";
 import * as broker from "./broker.js";
 import { bus, send, clean } from "./bus.js";
 import { scan, compare, comparePacks, pack } from "./checks.js";
-import { gist, alike } from "./output.js";
+import { gist, alike, failing } from "./output.js";
 import { pointed } from "./frames.js";
 import { likely } from "./likely.js";
 import { copied } from "./copied.js";
@@ -56,7 +56,7 @@ const testOf = (g) => (g.repo ? `${g.command} in ${g.repo}` : g.command);
 const isOn = (g) => !!g && open.includes(g.state);
 
 function view(g) {
-  const { base, deps, mark, last, seen, first, took, mid, had, copied: told, start, looked, ...rest } = g;
+  const { base, deps, mark, last, seen, first, took, mid, had, fails, copied: told, start, looked, ...rest } = g;
   return rest;
 }
 
@@ -238,7 +238,7 @@ async function peek(g) {
   const text = read(got.out);
   const passed = got.state === "pass";
   agents.addEvent(r, { type: "tool", name: "test", label: g.repo ? `${g.repo}: ${g.command}` : g.command, status: passed ? "done" : "failed", note: passed ? "passed" : "failed", early: true, output: text.trim() || "It printed nothing.", end: Date.now() });
-  if (!passed) g.first = same(got.how, text);
+  if (!passed) Object.assign(g, { first: same(got.how, text), fails: failing(text) });
   const shown = passed ? "" : quoted(at, text, inside, (g.had = []));
   const near = passed ? "" : await places(g, r, at, shown).catch(() => "");
   if (stop.signal.aborted || !r.running || g.state !== "work") return;
@@ -267,7 +267,13 @@ agents.onChanged(async (r, signal, edits) => {
   const print = same(got.how, text);
   const again = print === (g.mid ?? g.last ?? g.first);
   g.mid = print;
-  return again ? `[test] mun ran \`${g.command}\` with this change and it still fails the same way.` : `[test] mun ran \`${g.command}\` with this change and it failed with ${got.how}. ${quoted(at, text, inside, (g.had ||= []))}`;
+  const names = failing(text);
+  const was = g.fails || [];
+  g.fails = names;
+  const list = (l) => l.slice(0, 5).map((x) => `"${x.replaceAll('"', "'")}"`).join(", ") + (l.length > 5 ? ` and ${l.length - 5} more` : "");
+  // an agent broke a second test, fixed that one, and took it for the one it was after
+  const news = [["Fixed", was.filter((x) => !names.includes(x))], ["Still failing", names.filter((x) => was.includes(x))], ["Your change broke", names.filter((x) => !was.includes(x))]].filter(([, l]) => l.length).map(([what, l]) => ` ${what}: ${list(l)}.`).join("");
+  return again ? `[test] mun ran \`${g.command}\` with this change and it still fails the same way.` : `[test] mun ran \`${g.command}\` with this change and it failed with ${got.how}.${was.length ? clean(news) : ""} ${quoted(at, text, inside, (g.had ||= []))}`;
 });
 
 const same = (how, text) => `${how}\n${alike(text)}`;
@@ -331,7 +337,7 @@ async function check(g) {
   const print = same(got.how, text);
   const still = print === g.last && now.mark === g.mark;
   g.seen[print] = (g.seen[print] || 0) + 1;
-  Object.assign(g, { last: print, mid: undefined, had: undefined, mark: now.mark });
+  Object.assign(g, { last: print, mid: undefined, had: undefined, fails: failing(text), mark: now.mark });
   if (n >= g.most) return finish(g, `It still fails after ${many(n, "try", "tries")}.`);
   if (still) return finish(g, "It failed the same way again and no files had changed.");
   if (g.seen[print] >= SAME) return finish(g, `It failed the same way ${SAME} times.`);
