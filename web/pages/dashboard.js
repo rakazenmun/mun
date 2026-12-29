@@ -1,4 +1,4 @@
-import { askLine } from "../asks.js";
+import { askLine, unhide } from "../asks.js";
 import { projectName, here, app, agentById, api, reposOf } from "../state.js";
 import { esc, lastOf, aria, plain, doing, total, kilo, gbs, spentLine, statusPill, dotOf, $ } from "../text.js";
 import { main } from "../draw.js";
@@ -59,7 +59,7 @@ const WROTE = 50;
 function needs() {
   const b = app.box;
   const said = told();
-  const out = app.requests.filter((r) => !said.ask(r)).map((r) => `<div class="row"><span class="grow"><b>${esc(r.agent)}</b> ${esc(askLine(r))}</span><button class="btn blue small" data-act="review" ${aria(`Review ${r.agent}'s request`)}>Review</button></div>`);
+  const out = app.requests.filter((r) => !said.ask(r)).map((r) => `<div class="row"><span class="grow"><b>${esc(r.agent)}</b> ${esc(askLine(unhide(r)))}</span><button class="btn blue small" data-act="review" data-id="${r.id}" ${aria(`Review ${r.agent}'s request`)}>Review</button></div>`);
   for (const a of here("agents")) {
     const go = (text) => out.push(`<a class="row" href="#/agent/${a.id}"><span class="grow"><b>${esc(a.name)}</b> ${esc(text)}</span><span class="chev" aria-hidden="true">›</span></a>`);
     if (a.status === "error" && !said.agent(a)) go(a.last ? `stopped with an error: ${a.last}` : "stopped with an error");

@@ -1,10 +1,9 @@
-import { asking, closeAsk } from "../ask.js";
 import { app, api, here, names, short } from "../state.js";
 import { $, ago, esc, nick, plain } from "../text.js";
 import { odd } from "../asks.js";
 import { main, sheet, say, toast, later } from "../draw.js";
 import { keep } from "../focus.js";
-import { closeSheet } from "../sheet.js";
+import { closeSheet, leaveAsk } from "../sheet.js";
 import { ruleSheet } from "../pages/rules.js";
 import { plug } from "../plug.js";
 import { projectSheet } from "../pages/projects.js";
@@ -95,7 +94,7 @@ async function findFiles(id, q) {
 }
 
 export function openPalette(q = "", files = "") {
-  if (asking()) closeAsk();
+  leaveAsk();
   pal.files = files;
   pal.items = files ? changedHere().map((f) => fileItem(files, f, true)) : palItems();
   Object.assign(pal, { at: 0, hits: [], more: false, busy: false });

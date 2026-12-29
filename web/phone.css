@@ -17,7 +17,9 @@ input:not([type="checkbox"], [type="radio"]), select, textarea { font-size: 16px
 .side nav #task-count { background: var(--ink2); color: var(--bg); }
 .side nav #need-count { background: var(--orange); color: #1d1d1f; }
 .side .brand, .side .side-label, .side .side-agents, .side .foot { display: none; }
-.req-pill, .sudden, .catchup-pill { order: 1; flex: 1 1 40%; min-height: 44px; margin: 3px 4px 4px; text-align: center; white-space: nowrap; }
+.asks, .sudden, .catchup-pill { order: 1; flex: 1 1 40%; min-height: 44px; margin: 3px 4px 4px; text-align: center; white-space: nowrap; }
+.asks { position: static; }
+.asks .req-pill { flex: 1; text-align: center; }
 .catchup-pill { align-content: center; }
 .catchup-pill span { display: none; }
 .sudden { flex-basis: 100%; align-items: center; padding: 2px 2px 2px 12px; grid-template-columns: minmax(0, 1fr) auto auto; text-align: left; white-space: normal; }
@@ -257,5 +259,5 @@ mun-page { position: fixed; inset: calc(var(--top, 0px) + var(--saves, 0px)) 0 v
 @media (min-width: 701px) {
   .side { flex-wrap: nowrap; }
   .side nav { flex: 1 1 auto; }
-  .req-pill, .sudden, .catchup-pill { flex: none; }
+  .asks, .sudden, .catchup-pill { flex: none; }
 }

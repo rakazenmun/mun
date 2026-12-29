@@ -1,8 +1,8 @@
-import { asking, closeAsk } from "../ask.js";
+import { asking } from "../ask.js";
 import { api, app, agentById, here, inHere, reposOf } from "../state.js";
 import { esc, $ } from "../text.js";
 import { later, main, sheet, toast } from "../draw.js";
-import { openSheet } from "../sheet.js";
+import { leaveAsk, openSheet } from "../sheet.js";
 import { agentSheet } from "../sheets/agent.js";
 import { mergeSheet } from "../sheets/merge.js";
 import { prSheet } from "../sheets/pr.js";
@@ -50,6 +50,7 @@ const all = [
   { keys: ["Mod", "⏎"], text: "Allow once, on an ask" },
   { keys: ["Mod", "Shift", "⏎"], text: "Allow always, on an ask" },
   { keys: ["Mod", "⌫"], text: "Deny, on an ask" },
+  { keys: ["Esc"], text: "Answer an ask later", plain: true },
   { id: "keys", keys: ["Mod", "/"], text: "This list", run: () => keysSheet() },
 ];
 const shown = (k) => (["shell", "term"].includes(k.id) ? k.keys.join("+") : k.plain ? k.keys.join(" ") : `${say(k.keys)}${k.to ? ` to ${k.to}` : ""}`);
@@ -68,14 +69,14 @@ function shortcut(ev) {
   if (!sent && !ev.shiftKey && /^Digit[1-9]$/.test(ev.code)) {
     const a = here("agents")[ev.code.at(-1) - 1];
     if (!a) return false;
-    if (asking()) closeAsk();
+    leaveAsk();
     location.hash = `#/agent/${a.id}`;
     return true;
   }
   const k = term ? all.find((x) => x.id === term) : all.find((x) => x.run && !["shell", "term"].includes(x.id) && x.keys.at(-1).toLowerCase() === ev.key.toLowerCase() && x.keys.includes("Shift") === ev.shiftKey);
   if (!k || (k.when && !k.when()) || (sent && k.id !== "new")) return false;
   if (ev.repeat) return true;
-  if (asking()) closeAsk();
+  leaveAsk();
   Promise.resolve(k.run()).catch((err) => toast(err.message));
   return true;
 }

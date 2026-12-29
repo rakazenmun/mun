@@ -44,7 +44,7 @@ function busyHtml() {
   const and = (all) => (all.length > 2 ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all.join(" and "));
   const is = (all) => `${and(all)} ${all.length === 1 ? "is" : "are"}`;
   const [work, wait] = [names("working"), names("waiting")];
-  if (wait.length) return `<span class="dot waiting"></span><span>${is(wait)} waiting for your OK.</span>`;
+  if (wait.length) return `<span class="dot waiting"></span><span>${is(wait)} waiting for your OK.</span>${at("waiting").length === 1 && app.requests.some((r) => r.agentId === at("waiting")[0].id) ? `<button class="btn small blue" data-act="review" data-id="${at("waiting")[0].id}">Answer</button>` : ""}`;
   if (work.length) {
     const on = at("working");
     const rows = on.flatMap((a) => [nowLine(a), on.length === 1 && slow(a) && slowLine, failLine(a)].filter(Boolean).map((x) => `<br><span class="hint">${on.length > 1 ? `<b>${esc(a.name)}</b> ` : ""}${x}</span>`));

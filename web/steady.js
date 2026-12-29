@@ -7,7 +7,7 @@ const spots = new Map();
 let shown = 0;
 
 // an ask answers only to a press on a button that has been in the same place for a while
-export function steady(doc, sheet, row) {
+export function steady(doc, sheet, row, calmFor = REST) {
   const { defaultView: win } = doc;
   let spot = "";
   let since = Infinity;
@@ -24,7 +24,7 @@ export function steady(doc, sheet, row) {
     if (at !== spot || now - last > 400 || doc.readyState !== "complete") since = now;
     spot = at;
     last = now;
-    return now - since >= REST;
+    return now - since >= calmFor;
   };
   let on = null;
   const shut = (yes) => {
@@ -42,6 +42,7 @@ export function steady(doc, sheet, row) {
     if (!row.isConnected) return;
     const open = calm() && !row.dataset.sent;
     if (row.inert === open) shut(!open);
+    if (open) calmFor = REST;
   }, 50);
   win.addEventListener("pagehide", () => {
     win.clearInterval(timer);

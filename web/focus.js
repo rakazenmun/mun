@@ -59,6 +59,11 @@ export function giveBack(was) {
   }
 }
 
+const writes = "textarea, input:not([type=checkbox], [type=radio], [type=range], [type=file])";
+
+// the field you were in when something came up over the page
+export const wasIn = () => back?.el.isConnected && back.el.matches(writes) && main.contains(back.el) && back.el;
+
 export function handBack() {
   if (!sheet.hidden) return $(".sheet, #pal-q", sheet).focus();
   if (back) giveBack(back);

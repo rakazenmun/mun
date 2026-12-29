@@ -84,7 +84,7 @@ test.after(async () => {
 });
 
 test("each agent plays its own tune when it starts waiting", async () => {
-  await make("Ada", { plan: true });
+  await go(`#/agent/${await make("Ada", { plan: true })}`);
   await make("Bo", { plan: true });
   plan("Ada");
   await call("POST", "/api/chat", { to: "Ada", text: "go" });
@@ -98,7 +98,6 @@ test("each agent plays its own tune when it starts waiting", async () => {
 });
 
 test("the key goes from one ask to the next, also from inside the ask", async () => {
-  await go("#/agents");
   assert.match(await ask().locator("h2").innerText(), /^Ada /);
   await page.keyboard.press("ControlOrMeta+j");
   await until(async () => /^Bo /.test(await ask().locator("h2").innerText()));
@@ -143,7 +142,8 @@ test("the key opens the other project where an agent waits", async () => {
   assert.equal(await page.locator("#toast").innerText(), "Nothing needs you right now.");
   plan("Dee");
   await call("POST", "/api/chat", { to: "Dee", text: "go", project: id });
-  await page.locator("#ask").waitFor();
+  await page.locator("#ask-rows button", { hasText: "Deein project Second" }).waitFor();
+  assert.equal(await page.locator("#ask").count(), 0);
   await page.keyboard.press("ControlOrMeta+j");
   await page.waitForURL(new RegExp(`#/agent/${dee}$`));
   await page.locator("#side-project", { hasText: "Second" }).waitFor();
@@ -177,11 +177,11 @@ test("off is off", async () => {
   const eve = await make("Eve", { plan: true });
   plan("Eve");
   await call("POST", "/api/chat", { to: "Eve", text: "go" });
-  await page.locator("#ask").waitFor();
+  await page.locator("#asks").waitFor();
   await page.waitForTimeout(300);
   assert.deepEqual(await heard(), []);
   await call("POST", `/api/agents/${eve}/stop`);
-  await page.locator("#ask").waitFor({ state: "detached" });
+  await page.locator("#asks").waitFor({ state: "hidden" });
 });
 
 test("the system's own alert sound stays off while mun plays one", async () => {
@@ -199,7 +199,7 @@ test("the system's own alert sound stays off while mun plays one", async () => {
   await call("POST", "/api/chat", { to: "Fay", text: "go" });
   assert.deepEqual(await until(() => app.evaluate(() => globalThis.notes.find(([t]) => t.startsWith("Fay")))), ["Fay needs your OK", true]);
   await call("POST", `/api/agents/${fay}/stop`);
-  await page.locator("#ask").waitFor({ state: "detached" });
+  await page.locator("#asks").waitFor({ state: "hidden" });
 });
 
 test("a file and a change open in the editor at the line", { skip: win }, async () => {

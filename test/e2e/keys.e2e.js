@@ -367,6 +367,8 @@ test("an ask doesn't take keys from someone typing, and Enter never allows it", 
   await page.waitForTimeout(300);
   assert.equal((await api("GET", "/api/state")).requests.length, 1);
   await page.keyboard.press("Tab");
+  assert.equal((await on()).act, "ask-later");
+  await page.keyboard.press("Tab");
   assert.equal((await on()).act, "ask-change");
   await page.keyboard.press("Tab");
   assert.equal((await on()).id, "ask-why");
@@ -384,9 +386,9 @@ test("an ask doesn't take keys from someone typing, and Enter never allows it", 
 
 test("keys pressed as an ask opens can't allow it, and a held Enter answers one", async () => {
   const left = async () => (await api("GET", "/api/state")).requests.length;
-  await go("#/agents");
-  await page.locator('[data-act="add-agent"]').focus();
-  await api("POST", "/api/agents", { keyId: "test", name: "Cy", model: "mun-test" });
+  const cy = await api("POST", "/api/agents", { keyId: "test", name: "Cy", model: "mun-test" });
+  await go(`#/agent/${cy.id}`);
+  await page.locator('main [data-act="actions"]').focus();
   await api("POST", "/api/chat", { to: "Cy", text: "run a command", project: "main" });
   await page.locator("#ask").waitFor();
   await page.evaluate(() => {
@@ -395,7 +397,7 @@ test("keys pressed as an ask opens can't allow it, and a held Enter answers one"
     const moves = setInterval(() => (style.marginTop = `${(n = (n + 3) % 30)}px`), 20);
     window.wake = () => clearInterval(moves);
   });
-  for (let i = 0; i < 4; i++) await page.keyboard.press("Tab");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await page.evaluate(() => window.wake());
   await api("POST", "/api/chat", { to: "Ada", text: "run a command", project: "main" });
@@ -409,7 +411,8 @@ test("keys pressed as an ask opens can't allow it, and a held Enter answers one"
   }
   await page.keyboard.up("Enter");
   assert.equal(await left(), 1);
-  await page.frameLocator("#ask").locator("h2", { hasText: "Ada" }).waitFor();
+  assert.equal(await page.locator("#ask").count(), 0);
+  await page.locator("#ask-rows button", { hasText: "Ada" }).click();
   await page.frameLocator("#ask").locator('[data-c="deny"]').click();
   await page.locator("#ask").waitFor({ state: "detached" });
 });
@@ -436,9 +439,9 @@ test("a reason typed in an ask goes to the agent, and Enter there denies", async
 });
 
 test("an ask behind an open sheet is read out, waits, and then keeps the keyboard", async () => {
-  await go("#/tasks");
-  await page.locator('[data-act="add-task"]').click();
-  await page.locator('#sheet input[name="title"]').fill("Half typed");
+  await go(`#/agent/${ada}`);
+  await page.locator('[data-act="add-schedule"]').click();
+  await page.locator('#sheet [name="text"]').fill("Half typed");
   await api("POST", "/api/chat", { to: "Ada", text: "run a command", project: "main" });
   await page.locator("#say-now", { hasText: "Ada wants to run a command" }).waitFor({ state: "attached" });
   assert.equal(await page.locator("#ask").count(), 0);
@@ -454,7 +457,7 @@ test("an ask behind an open sheet is read out, waits, and then keeps the keyboar
   await page.frameLocator("#ask").locator('[data-c="deny"]').focus();
   await page.keyboard.press("Enter");
   await page.locator("#ask").waitFor({ state: "detached" });
-  assert.equal((await on()).act, "add-task");
+  assert.equal((await on()).act, "add-schedule");
 });
 
 test("an ask passes the accessibility checker in light and dark", async () => {

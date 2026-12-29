@@ -4,8 +4,8 @@ import { unhide, askLine, canEdit, guideNotes } from "./asks.js";
 import { app, api, agentById } from "./state.js";
 import { $, esc, md } from "./text.js";
 import { main, sheet, toast, say, palKey, nextKey, shortcut, rerender } from "./draw.js";
-import { keep, inText, handBack } from "./focus.js";
-import { small } from "./phone.js";
+import { keep, inText, handBack, wasIn } from "./focus.js";
+import { askOf, mayShow, onScreen, putOff, takeUp } from "./aside.js";
 
 let ids = 0;
 
@@ -69,7 +69,12 @@ export async function copy(el, text = el.dataset.text ?? el.nextElementSibling.t
 }
 
 // asks
-const waiting = () => app.requests.filter((r) => r.kind !== "plan" && !r.guide);
+const waiting = () => app.requests.filter((r) => r.kind !== "plan");
+
+// what a project brings along: its notes and its skills
+let set = "";
+const setOf = (id) => app.requests.filter((r) => r.agentId === id && r.guide && !r.guide.own);
+const inAll = () => (set ? setOf(set) : waiting());
 
 function countAll() {
   const el = askDoc().querySelector('[data-act="ask-all"]');
@@ -78,31 +83,71 @@ function countAll() {
   el.textContent = `See all ${waiting().length} waiting`;
 }
 
-// put off with Esc, or from an agent you aren't looking at. a phone has no sidebar to show it in
-const off = new Set();
+// you opened these yourself, so they show over any page
+let going = false;
+let mine = "";
+let whose = "";
+let said = 0;
+let alone = false;
 
-function elsewhere(r) {
-  const id = /^agent\/(\w+)/.exec(app.view || "")?.[1];
-  return !small.matches && !!id && id !== r.agentId && !!agentById(id) && !!agentById(r.agentId);
+export function leaveAsk() {
+  going = false;
+  mine = "";
+  if (asking()) closeAsk();
 }
 
-export function showRequest(all) {
-  if (all) off.clear();
+export function later() {
+  const id = asking();
+  for (const r of id === "all" ? inAll() : [askOf(id)]) if (r) putOff(r.agentId);
+  leaveAsk();
+  showRequest();
+  asking() || handBack();
+}
+
+const head = (text) => `<div class="ask-top"><span id="ask-tab" data-typing="You're still typing. Press Tab to answer.">${text}</span><button class="link" data-act="ask-all" hidden></button><button class="link" data-act="ask-later" data-key="Esc">Later</button></div>`;
+
+// which: an ask or an agent to open, or true to go through all of them
+export function showRequest(which) {
   const was = asking();
   if (was === "sure") return;
-  if (was === "all" ? !syncAll(waiting()) : was && !app.requests.some((r) => r.id === was)) closeAsk();
+  const pick = which === true ? null : askOf(which);
+  if (which && pick !== undefined) {
+    going = !pick;
+    takeUp(pick?.agentId);
+    mine = pick?.id || "";
+    whose = pick?.agentId;
+    if (was && was !== mine && !(going && ["all", app.requests[0]?.id].includes(was))) closeAsk();
+  }
+  going &&= app.requests.length > 0;
+  mine &&= (app.requests.find((r) => r.id === mine) || app.requests.find((r) => r.agentId === whose))?.id || "";
+  alone &&= app.requests.some((r) => r.guide);
+  const now = asking() && askOf(asking());
+  if (was === "all" && asking() ? !syncAll(inAll()) || (set && !going && !mine && !onScreen(askOf(set))) : asking() && (now?.id !== asking() || !(going || mine === asking() || mayShow(now)))) closeAsk();
+  if (was && !asking()) said = Date.now();
   if (asking() === "all") return;
-  const next = all ? app.requests[0] : app.requests.find((x) => !off.has(x.id) && !elsewhere(x));
+  if (asking() && !(now.guide && !now.guide.own && !alone && setOf(now.agentId).length > 1)) return countAll();
+  const next = going ? app.requests[0] : app.requests.find((r) => r.id === mine) || app.requests.find(mayShow);
   const r = next && unhide(next);
-  if (asking()) return countAll();
   if (!r || !sheet.hidden) return was && handBack();
   const on = document.activeElement;
   if (on !== document.body) keep(on);
+  if (asking()) closeAsk();
+  const all = r.guide && !r.guide.own && !alone ? setOf(r.agentId) : [];
+  if (all.length > 1) {
+    set = r.agentId;
+    const name = (n) => `${r.agent} wants to use ${n === 1 ? "something" : `${n} things`} from this project`;
+    if (inText()) say(`${name(all.length)}. Press Tab to answer.`, true);
+    const done = () => {
+      alone = asking() !== "all";
+      showRequest();
+    };
+    return openAll(all, { done, later, keys: askKey, name, take: !inText(), calm: calm() });
+  }
   if (inText()) say(`${r.agent} ${askLine(r)}. Press Tab to answer.`, true);
   if (r.kind === "plan") {
-    openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} has a plan</h2><p>It waits until you say go ahead.</p><div class="plan md">${md(r.detail)}</div>
+    open(r, `${head("It waits until you say go ahead.")}<h2 id="ask-title">${esc(r.agent)} has a plan</h2><div class="plan md">${md(r.detail)}</div>
     ${whyField("If not yet, say what to change")}
-    <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny" data-key="${keys.deny}">Not Yet</button><button class="btn blue" data-act="answer" data-c="once" data-key="${keys.once}">Go Ahead</button></div>`, { click: pickAsk, keydown: askKey }, !inText());
+    <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny" data-key="${keys.deny}">Not Yet</button><button class="btn blue" data-act="answer" data-c="once" data-key="${keys.once}">Go Ahead</button></div>`);
     return;
   }
   if (r.guide) {
@@ -111,18 +156,27 @@ export function showRequest(all) {
     const top = skill === "about" ? "Agents get these names and descriptions to know what they can use. mun shows you a skill's whole text before the first agent uses it." : `${from} Read it first.`;
     const end = skill === "about" ? "If you don't, you can still type / and a name to use one yourself." : skill ? `If you allow it, ${own ? "every agent" : "every agent in this project"} can use it. It can't give them access or skip an ask. mun asks again when the file changes.` : "If you allow it, every agent in this project gets this text and works by it. It can't give them access or skip an ask. mun asks again when the file changes.";
     const text = r.guide.lines ? r.guide.lines.map((l) => `<div class="${{ "+": "add", "-": "del" }[l.t] || ""}">${esc(l.text) || "&nbsp;"}</div>`).join("") : esc(r.detail);
-    openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} ${esc(askLine(r))}</h2><p>${top}</p>
+    open(r, `${head(paused)}<h2 id="ask-title">${esc(r.agent)} ${esc(askLine(r))}</h2><p>${top}</p>
     <dl>${own ? "" : `<dt>Project</dt><dd class="mono">${esc(r.guide.at)}</dd>`}${["text", "file"].includes(skill) ? `<dt>File</dt><dd class="mono">${esc(r.target)}</dd>` : ""}</dl>
     ${guideNotes(r).map((l) => `<div class="warn">${esc(l)}</div>`).join("")}
     <div class="guide mono" tabindex="0" role="region" aria-label="${esc(r.target)}">${text}</div>
     <div class="muted">${end}</div>
-    <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="off">${own ? "Turn Off" : "Turn Off Here"}</button><button class="btn" data-act="answer" data-c="deny" data-key="${keys.deny}">Don't Use</button><button class="btn blue" data-act="answer" data-c="once" data-key="${keys.once}">Allow</button></div>`, { click: pickAsk, keydown: askKey }, !inText());
+    <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="off">${own ? "Turn Off" : "Turn Off Here"}</button><button class="btn" data-act="answer" data-c="deny" data-key="${keys.deny}">Don't Use</button><button class="btn blue" data-act="answer" data-c="once" data-key="${keys.once}">Allow</button></div>`);
     return;
   }
-  openAsk(r.id, `<h2 id="ask-title">${esc(r.agent)} ${esc(askLine(r))}</h2><p>${r.test ? `Your test runs the code ${esc(r.agent)} just wrote.` : `<span id="ask-tab" data-typing="You're still typing. Press Tab to answer.">It's paused until you answer. Press Esc to do that later.</span>`} <button class="link" data-act="ask-all" hidden></button></p>
+  open(r, `${head(paused)}<h2 id="ask-title">${esc(r.agent)} ${esc(askLine(r))}</h2>${r.test ? `<p>Your test runs the code ${esc(r.agent)} just wrote.</p>` : ""}
   ${factsHtml(r, canEdit(r))}
   ${r.test ? "" : whyField("If you deny, say why")}
-  <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny" data-key="${keys.deny}">Deny</button>${r.rule || r.act === "setup" ? "" : `<button class="btn" data-act="answer" data-c="always" data-key="${keys.always}">Allow Always</button>`}<button class="btn blue" data-act="answer" data-c="once" data-key="${keys.once}">${r.act === "setup" ? "Allow" : "Allow Once"}</button></div>`, { click: pickAsk, keydown: askKey }, !inText());
+  <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny" data-key="${keys.deny}">Deny</button>${r.rule || r.act === "setup" ? "" : `<button class="btn" data-act="answer" data-c="always" data-key="${keys.always}">Allow Always</button>`}<button class="btn blue" data-act="answer" data-c="once" data-key="${keys.once}">${r.act === "setup" ? "Allow" : "Allow Once"}</button></div>`);
+}
+
+const paused = "It's paused until you answer.";
+
+// two in a row look the same, and the second one can be read past
+const calm = () => (Date.now() - said < 1500 ? 1000 : undefined);
+
+function open(r, html) {
+  openAsk(r.id, html, { click: pickAsk, keydown: askKey }, !inText(), calm());
   countAll();
 }
 
@@ -134,11 +188,10 @@ function askKey(ev) {
   if (shortcut(ev)) return ev.preventDefault();
   const doc = ev.target.ownerDocument;
   const field = ev.target.matches("input, textarea, select");
-  if (ev.key === "Escape" && !field && !ev.repeat) {
-    off.add(asking());
-    closeAsk();
-    showRequest();
-    return asking() || handBack();
+  if (ev.key === "Escape") {
+    ev.preventDefault();
+    if (ev.repeat || ev.isComposing) return;
+    return ev.target.matches("textarea, #ask-why") && ev.target.value !== ev.target.defaultValue ? $(".sheet", doc).focus() : later();
   }
   if ((mac ? ev.metaKey : ev.ctrlKey) && !ev.altKey && (ev.key === "Enter" || (ev.key === "Backspace" && !field))) {
     ev.preventDefault();
@@ -146,7 +199,7 @@ function askKey(ev) {
     if (el && !ev.repeat && !el.parentElement.inert) el.click();
     return;
   }
-  const box = $(".composer textarea", main);
+  const box = onScreen(askOf(asking() === "all" ? set : asking())) && (wasIn() || $(".composer textarea", main));
   if (box && !field && !ev.target.matches("button, [tabindex='0']") && ev.key.length === 1 && ev.key !== " " && !ev.ctrlKey && !ev.metaKey && !ev.isComposing) {
     ev.preventDefault();
     return toPage(box, ev.key);
@@ -158,11 +211,13 @@ function askKey(ev) {
 async function pickAsk(ev) {
   const el = ev.target.closest("[data-act]");
   const act = el?.dataset.act;
+  if (act === "ask-later" || (ev.target.matches(".veil") && !$(".actions", ev.target).inert)) return later();
   if (act === "copy") return copy(el);
   if (act === "ask-change") return editAsk(el);
   if (act === "ask-all") {
     closeAsk();
-    return openAll(waiting(), () => showRequest(true));
+    set = "";
+    return openAll(waiting(), { done: () => showRequest(true), later, keys: askKey, take: true });
   }
   if (act !== "answer") return;
   const row = el.parentElement;
@@ -181,6 +236,7 @@ async function pickAsk(ev) {
   }
   if (err) toast(err.message);
   app.requests = app.requests.filter((r) => r.id !== id);
+  said = Date.now();
   showRequest();
   rerender();
 }

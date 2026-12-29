@@ -1,4 +1,4 @@
-import { askLine } from "./asks.js";
+import { askLine, unhide } from "./asks.js";
 import * as lines from "./lines.js";
 import { app, api, names, agentById, raceNow, inHere, cloud, here, tab, reposOf } from "./state.js";
 import { $, words, statusPill, controls, spentLine, found, plain } from "./text.js";
@@ -47,6 +47,7 @@ import { look, putLook } from "./kept.js";
 import { pagesSoon } from "./page.js";
 import { onCatchup } from "./away.js";
 import { onArchived, paintArchive } from "./pages/archive.js";
+import { touch } from "./phone.js";
 
 const LOGS = 3000;
 
@@ -480,13 +481,17 @@ export function onEvent(p) {
   if (p.op === "request") {
     if (app.requests.some((r) => r.id === p.request.id)) return;
     app.requests.push(p.request);
+    side();
     showRequest();
-    if (!asking()) sheet.hidden ? toast(`${p.request.agent} ${askLine(p.request)}. ${keyHint} to answer.`) : say(`${p.request.agent} ${askLine(p.request)}`, true);
+    const line = `${p.request.agent} ${askLine(unhide(p.request))}`;
+    if (asking() !== p.request.id) sheet.hidden && !asking() ? toast(touch.matches ? line : `${line}. ${keyHint} to answer.`) : say(line, true);
+    paintNow();
     return rerender();
   }
   if (p.op === "answered") {
     app.requests = app.requests.filter((r) => r.id !== p.id);
     showRequest();
+    paintNow();
     if (app.live) api("GET", `/api/agents/${app.live.id}/files`).then((d) => {
       const box = document.getElementById("rules");
       if (app.live && box) box.innerHTML = rulesHtml(d.rules);

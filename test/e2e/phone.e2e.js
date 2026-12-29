@@ -62,10 +62,11 @@ async function until(fn) {
 const sheet = () => page.frameLocator("#ask");
 const button = (c) => sheet().locator(`[data-c="${c}"]`);
 const pending = async (id) => (await state()).requests.some((r) => r.id === id);
-async function wants(name, command = "echo hi") {
+async function wants(name, command = "echo hi", stay) {
   mock.queue.by[name] = [[{ tool: "run_command", input: { command, reason: "x" } }], say("Fine.")];
   await call("POST", "/api/chat", { to: name, text: "go" });
   const r = await until(async () => (await state()).requests.find((r) => r.agent === name));
+  if (!stay) await go(`#/agent/${r.agentId}`);
   await page.locator("#ask").waitFor();
   return r.id;
 }
@@ -197,9 +198,10 @@ test("taps that land as an ask opens don't answer it", async () => {
   await wants("Bo");
   await wait(700);
   spot = await middle("once");
+  await snap("ask-bo");
   await deny();
   for (const ms of [0, 150, 300, 420]) {
-    const id = await wants("Bo");
+    const id = await wants("Bo", undefined, true);
     await wait(ms);
     await tap(spot);
     await wait(150);
@@ -211,7 +213,12 @@ test("taps that land as an ask opens don't answer it", async () => {
 test("a second tap doesn't allow the ask that slides in", async () => {
   const first = await wants("Bo");
   const next = await wants("Ada");
-  await wait(900);
+  await sheet().locator('[data-act="ask-later"]').click();
+  await go("#/dashboard");
+  await snap("waiting");
+  await page.locator("#req-pill").click();
+  await sheet().locator("h2", { hasText: "Bo wants" }).waitFor();
+  await sheet().locator(".actions:not([inert])").waitFor();
   await tap(spot);
   await wait(80);
   await tap(spot);
@@ -265,8 +272,9 @@ test("an ask answered somewhere else doesn't pull another one under the finger",
 });
 
 test("a finger that was already down, or buttons that just moved, don't answer", async () => {
+  await go(`#/agent/${(await state()).agents.find((a) => a.name === "Bo").id}`);
   await touch("touchStart", ...spot);
-  let id = await wants("Bo");
+  let id = await wants("Bo", undefined, true);
   await wait(900);
   await touch("touchEnd");
   await wait(200);
@@ -285,7 +293,7 @@ test("a finger that was already down, or buttons that just moved, don't answer",
 
 test("an answer that can't get out says so on the ask", async () => {
   const id = await wants("Bo");
-  await wait(900);
+  await sheet().locator(".actions:not([inert])").waitFor();
   await page.route("**/api/requests/*", (r) => r.abort());
   await tap(spot);
   await sheet().locator(".err", { hasText: "Couldn't reach mun" }).waitFor();

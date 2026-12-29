@@ -121,7 +121,23 @@ code, .mono { font-family: var(--mono); font-size: calc(12.5px * var(--text)); }
 .catchup-pill { display: grid; gap: 2px; margin-bottom: 12px; background: color-mix(in srgb, var(--blue) 10%, var(--card)); border-radius: calc(9px * var(--round)); padding: 9px 12px; font-size: calc(12.5px * var(--text)); }
 .catchup-pill:hover { background: color-mix(in srgb, var(--blue) 16%, var(--card)); }
 .catchup-pill b { font-weight: 600; }
-.req-pill { margin-top: 10px; border: 0; background: var(--orange); color: #1d1d1f; border-radius: calc(9px * var(--round)); padding: 9px 12px; font-weight: 600; text-align: left; cursor: pointer; }
+.asks { position: sticky; bottom: 0; flex: none; display: flex; flex-direction: column; max-height: min(40vh, 243px); margin-top: 10px; background: color-mix(in srgb, var(--orange) 14%, var(--card)); border-radius: calc(9px * var(--round)); overflow: hidden; }
+.asks[hidden] { display: none; }
+.side:has(> .asks:not([hidden])) { scroll-padding-bottom: calc(min(40vh, 243px) + 10px); }
+.req-pill { flex: none; border: 0; background: var(--orange); color: #1d1d1f; padding: 9px 12px; font-weight: 600; text-align: left; cursor: pointer; }
+.ask-rows { overflow-y: auto; scrollbar-width: thin; }
+.ask-rows button { display: grid; gap: 1px; width: 100%; border: 0; background: none; padding: 8px 12px; text-align: left; font-size: calc(12.5px * var(--text)); line-height: 1.35; cursor: pointer; }
+.ask-rows button + button { border-top: var(--border-w) solid color-mix(in srgb, var(--orange) 24%, transparent); }
+.ask-rows button:hover { background: color-mix(in srgb, var(--orange) 12%, transparent); }
+.asks :focus-visible { outline-offset: -2px; }
+.ask-rows .who { display: flex; align-items: baseline; gap: 5px; }
+.ask-rows b { flex: 0 1 auto; max-width: 75%; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask-rows .muted, .ask-rows .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask-rows .time { flex: none; margin-left: auto; font-weight: 400; font-size: calc(11px * var(--text)); color: var(--ink2); }
+.ask-rows .line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.ask-rows em { font-style: normal; color: var(--ink2); }
+.ask-rows .muted { flex: 1 1 0; font-size: calc(11.5px * var(--text)); }
+.ask-rows .mono { font-size: calc(11.5px * var(--text)); }
 
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink3); flex: none; }
 .dot.working, .dot.testing, .dot.checking { background: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 25%, transparent); }
@@ -698,7 +714,8 @@ a.row:hover { background: var(--fill); }
   .side nav { flex: none; flex-direction: row; }
   .side nav a { flex: none; white-space: nowrap; }
   .side .brand, .side .side-label, .side .side-agents, .side .foot { display: none; }
-  .req-pill, .sudden, .catchup-pill { margin: 0 0 0 10px; white-space: nowrap; }
+  .asks, .sudden, .catchup-pill { margin: 0 0 0 10px; white-space: nowrap; }
+  .ask-rows { display: none; }
   main { height: auto; }
   .composer { left: 0; }
   form.row { flex-wrap: wrap; }
@@ -1350,7 +1367,14 @@ div.cf:hover .mono { text-decoration: none; }
 .ask .btn[data-key]::after { content: attr(data-key) / ""; margin-left: 7px; font-size: calc(11px * var(--text)); opacity: 0.6; }
 @media (pointer: coarse) { .ask .btn[data-key]::after { content: none; } }
 .ask .muted > .check { margin: 0; font-weight: 400; }
+.ask .actions { transition: opacity calc(0.12s * var(--speed)); }
+.ask .actions[inert] { opacity: 0.5; }
+.ask-top { display: flex; align-items: baseline; gap: 12px; margin: -4px 0 10px; font-size: calc(12.5px * var(--text)); color: var(--ink2); }
+.ask-top [data-act="ask-later"] { margin-left: auto; flex: none; }
+.ask-top [data-key]::after { content: attr(data-key) / ""; margin-left: 6px; font-size: calc(11px * var(--text)); color: var(--ink2); }
+@media (pointer: coarse) { .ask-top [data-key]::after { content: none; } }
 #ask-tab.on { color: var(--orange-ink); }
+.ask-where { color: var(--ink2); }
 .ask .sheet { width: min(540px, 92vw); }
 .keys { display: grid; grid-template-columns: 1fr auto; gap: 9px 16px; margin: 12px 0 4px; font-size: calc(13px * var(--text)); }
 .keys dt { color: var(--ink); }

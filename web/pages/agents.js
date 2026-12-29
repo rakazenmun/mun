@@ -1,4 +1,3 @@
-import { askLine } from "../asks.js";
 import { app, here, projectName, names, cloud, short } from "../state.js";
 import { esc, lastOf, allControls, aria, statusPill, spentLine, controls, keyName, keyLinks } from "../text.js";
 import { demoOffer } from "../demo.js";
@@ -10,13 +9,11 @@ const stuck = (list) => list.some((a) => a.status === "error") && !list.some((a)
 const teams = () => (app.teams.length ? `<div class="grid teams">${app.teams.map((t) => `<button class="card team" data-act="team" data-id="${esc(t.id)}"><div class="top"><b>${esc(t.name)}</b><span class="muted">${t.agents.length} agents</span></div><div class="meta">${esc(t.about)}</div><div class="last">${t.agents.map((a) => esc(a.name)).join(", ")}</div></button>`).join("")}</div>` : "");
 
 export function agentsPage() {
-  const req = app.requests[0];
   const list = here("agents");
   return `<div class="page">
     <div class="head"><div><h1>Agents</h1><div class="sub">${list.length} agent${list.length === 1 ? "" : "s"} in ${esc(projectName())}</div></div>
     <div class="tools">${allControls(list)}<button class="btn" data-act="issue">Fix an Issue</button>${list.length ? `<button class="btn" data-act="more-agents" aria-haspopup="menu">More <span class="caret" aria-hidden="true">▾</span></button>` : `<button class="btn" data-act="import-team">Import Team</button>`}<button class="btn blue" data-act="add-agent">New Agent</button></div></div>
     <div id="small"></div>
-    ${req ? `<div class="banner"><span><b>${esc(req.agent)}</b> ${esc(askLine(req))}</span><button class="btn blue small" data-act="review" ${aria(`Review ${req.agent}'s request`)}>Review</button></div>` : ""}
     ${list.length
       ? `<div class="grid">${list.map((a) => `<div class="card go" data-agent="${a.id}">
           <div class="top"><b role="heading" aria-level="2"><a class="open" href="#/agent/${a.id}">${esc(a.name)}</a></b><span class="right">${statusPill(a)}<button class="more" data-act="menu" data-id="${a.id}" title="More" aria-haspopup="menu" ${aria(`More for ${a.name}`)}>···</button></span></div>

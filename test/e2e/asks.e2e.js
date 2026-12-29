@@ -36,6 +36,9 @@ async function until(check) {
 }
 
 async function open(...who) {
+  const { id } = (await api("GET", "/api/state")).agents.find((a) => a.name === who[0]);
+  await page.evaluate((id) => (location.hash = `#/agent/${id}`), id);
+  await page.waitForTimeout(200);
   for (const n of who) {
     await until(async () => (await api("GET", "/api/state")).agents.find((a) => a.name === n).status === "idle");
     const had = (await waiting()).length;

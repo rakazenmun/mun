@@ -10,6 +10,8 @@ import { mergesHere } from "./pages/merge.js";
 import { unanswered } from "./pages/dashboard.js";
 import { closePalette } from "./input/palette.js";
 import { awayPill } from "./away.js";
+import { rowsHtml } from "./aside.js";
+import { tick } from "./now.js";
 
 matchMedia("(orientation: portrait)").addEventListener("change", () => document.querySelector(".side nav .on")?.scrollIntoView({ block: "nearest", inline: "center" }));
 
@@ -58,9 +60,22 @@ export function side() {
   const need = app.requests.length + here("agents").filter((a) => a.cut || ["error", "budget"].includes(a.status)).length + unanswered().length + (raceWaits() ? 1 : 0) + mergesHere().length + offersHere().filter((o) => o.state === "open").length;
   count("need-count", hash.startsWith("#/dashboard") ? 0 : need, "waiting on you");
   awayPill();
-  const pillBtn = document.getElementById("req-pill");
-  pillBtn.hidden = !app.requests.length;
-  pillBtn.textContent = `${app.requests.length} request${app.requests.length === 1 ? "" : "s"} waiting`;
+  paintAsks();
+}
+
+let drawn = "";
+
+function paintAsks() {
+  const box = document.getElementById("ask-rows");
+  document.getElementById("asks").hidden = !app.requests.length;
+  document.getElementById("req-pill").textContent = `${app.requests.length} request${app.requests.length === 1 ? "" : "s"} waiting`;
+  const html = rowsHtml();
+  if (html === drawn) return;
+  drawn = html;
+  const on = box.contains(document.activeElement) && document.activeElement.dataset.id;
+  box.innerHTML = html;
+  tick(box);
+  if (on) (box.querySelector(`[data-id="${on}"]`) || document.getElementById("req-pill")).focus({ preventScroll: true });
 }
 
 export function paintSaves() {

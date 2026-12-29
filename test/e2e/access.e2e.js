@@ -122,8 +122,10 @@ test("a tool that hits the wall asks, and works after a yes", async (t) => {
   if (!held()) return t.skip("no wall for servers here");
   mock.queue.by.Ada = [[{ tool: "mcp_files_read", input: { path: secret } }], say("Read it.")];
   await tell("Ada, read my taxes");
+  await page.locator("#req-pill").click();
   await page.locator("#ask").waitFor();
   await press("Allow Once");
+  await page.locator("#req-pill").click();
   await ask().locator("h2", { hasText: "is using Files, which wants to read this" }).waitFor();
   assert.match(await ask().locator(".sheet").textContent(), /Path.*taxes\.txt[\s\S]*Allow Always keeps it for Files/);
   await both("access-ask-server");
@@ -133,8 +135,10 @@ test("a tool that hits the wall asks, and works after a yes", async (t) => {
   if (wall.sites) {
     mock.queue.by.Ada = [[{ tool: "mcp_files_get", input: { url: "https://nowhere.example.com/" } }], say("No luck.")];
     await tell("Ada, try the site");
+    await page.locator("#req-pill").click();
     await page.locator("#ask").waitFor();
     await press("Allow Once");
+    await page.locator("#req-pill").click();
     await ask().locator("h2", { hasText: "is using Files, which wants to reach nowhere.example.com" }).waitFor();
     await press("Deny");
     await page.locator("#room", { hasText: "No luck." }).waitFor();
@@ -156,9 +160,11 @@ test("a command asks before a new site, and not for packages", async (t) => {
   await both("access-net");
   mock.queue.by.Ada = [[{ tool: "run_command", input: { command: "H=nowhere.example; curl -sS https://$H.com/", reason: "The job needs it." } }], say("It said no.")];
   await tell("Ada, look at that site");
+  await page.locator("#req-pill").click();
   await page.locator("#ask").waitFor();
   assert.match(await ask().locator(".sheet").textContent(), /mun asks before it goes to a new site\./);
   await press("Allow Once");
+  await page.locator("#req-pill").click();
   await ask().locator("h2", { hasText: "wants to reach nowhere.example.com" }).waitFor();
   assert.match(await ask().locator(".sheet").textContent(), /The command waits while you decide\.[\s\S]*Allow Always lets Ada go there with any command\./);
   await both("access-ask-site");

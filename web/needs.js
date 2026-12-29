@@ -1,4 +1,4 @@
-import { asking, closeAsk, focusAsk } from "./ask.js";
+import { asking, focusAsk } from "./ask.js";
 import { app, api, agentById } from "./state.js";
 import { $ } from "./text.js";
 import { sheet, toast, later } from "./draw.js";
@@ -11,7 +11,7 @@ export const keyHint = /^Mac/.test(navigator.platform) ? "⌘J" : "Ctrl+J";
 const home = (x) => x?.project || "main";
 const lost = ["error", "budget"];
 
-// an ask covers the page, so nothing else can come up before those are answered
+// asks first, because an agent stands still until you answer
 export function waiting() {
   if (app.requests.length) return app.requests.map((r) => ({ ask: r.id, project: home(agentById(r.agentId) || mergeById(r.fix) || app.races.find((x) => x.id === r.race)), to: r.fix ? `#/merge/${r.fix}` : r.race ? "#/race" : `#/agent/${r.agentId}` }));
   const out = app.agents.filter((a) => lost.includes(a.status) || a.cut || a.held).map((a) => ({ project: home(a), to: `#/agent/${a.id}` }));
@@ -40,9 +40,7 @@ export async function goNext() {
   if (!x.ask) return;
   const r = app.requests.find((r) => r.id === x.ask);
   if (!r) return;
-  if (open && open !== r.id) closeAsk();
-  app.requests = [r, ...app.requests.filter((o) => o !== r)];
-  showRequest(true);
+  showRequest(r.id);
   if (asking()) focusAsk();
 }
 

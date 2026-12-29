@@ -168,6 +168,7 @@ test("no key: the demo team downloads and answers", async () => {
   await it.page.locator("#demo .demo-wait").waitFor({ state: "detached" });
   await it.page.locator("#room .ideas button", { hasText: "Coder" }).click();
   await it.page.locator('form[data-form="post"] .send').click();
+  await it.page.locator("#ask-rows button", { hasText: "Coder" }).click();
   await answer("deny", "wants to run a command");
   await it.page.locator("#room .msg", { hasText: "Here's hello.py." }).waitFor();
   await it.page.locator("#busy").waitFor({ state: "hidden" });

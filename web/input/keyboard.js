@@ -3,7 +3,7 @@ import { app } from "../state.js";
 import { $ } from "../text.js";
 import { main, palKey, nextKey, sheet } from "../draw.js";
 import { typing, tab } from "../focus.js";
-import { closeSheet } from "../sheet.js";
+import { closeSheet, later } from "../sheet.js";
 import { leaveFull } from "../screen.js";
 import { touch } from "../phone.js";
 import { closeFind, finding } from "../find.js";
@@ -20,7 +20,12 @@ document.addEventListener("keydown", (ev) => {
   // with words in the box this only brings you to the ask, so a message sent this way can't allow it
   if (asking() && (ev.ctrlKey || ev.metaKey) && ev.key === "Enter") {
     ev.preventDefault();
-    return ev.target.value?.trim() || ev.repeat ? focusAsk() : pressAsk(ev.shiftKey ? "always" : "once");
+    if (ev.repeat) return;
+    return ev.target.value?.trim() ? focusAsk(`Press it again to ${ev.shiftKey ? "always allow this" : "allow this"}.`) : pressAsk(ev.shiftKey ? "always" : "once");
+  }
+  if (ev.key === "Escape" && asking() && asking() !== "sure") {
+    ev.preventDefault();
+    return ev.repeat || ev.isComposing || later();
   }
   if (!sheet.hidden && !sheet.dataset.pal && (ev.ctrlKey || ev.metaKey) && ev.key === "Enter" && !ev.isComposing && ev.target.closest?.("form")) {
     ev.preventDefault();

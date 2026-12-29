@@ -87,7 +87,7 @@ export function paintNow() {
   if (!box || !a) return;
   const line = nowLine(a);
   const stick = atEnd();
-  if (put(box, line ? `<span class="dot ${doing(a)}"></span><span>${line}${slow(a) ? `<br><span class="hint">${slowLine}</span>` : ""}</span>` : "")) scrollEnd(stick);
+  if (put(box, line ? `<span class="dot ${doing(a)}"></span><span>${line}${slow(a) ? `<br><span class="hint">${slowLine}</span>` : ""}</span>${app.requests.some((r) => r.agentId === a.id) ? `<button class="btn small blue" data-act="review" data-id="${a.id}">Answer</button>` : ""}` : "")) scrollEnd(stick);
 }
 
 // boxes

@@ -82,7 +82,7 @@ test("a race starts from the Race page and shows each agent side by side", async
   await form.locator(".btn.blue").click();
   const ask = page.frameLocator("#ask").locator(".sheet");
   await ask.locator("h2", { hasText: "Bo wants to run a command" }).waitFor();
-  assert.match(await ask.innerText(), /Bo, in the race/);
+  assert.match(await ask.innerText(), /Bo in the race/);
   await ask.locator('[data-c="deny"]').click();
   await lane(0).locator('[data-act="race-keep"]').waitFor();
   await lane(1).locator('[data-act="race-keep"]').waitFor();
@@ -241,6 +241,7 @@ test("an agent has to ask before it changes git's own files", async () => {
     const headers = { "x-mun-token": document.querySelector('meta[name="mun-token"]').content, "content-type": "application/json" };
     await fetch("/api/chat", { method: "POST", headers, body: JSON.stringify({ to: "Cy", text: "go" }) });
   });
+  await page.locator("#ask-rows button", { hasText: "Cy" }).click();
   const ask = page.frameLocator("#ask").locator(".sheet");
   await ask.locator("h2", { hasText: "Cy wants to change git's own files" }).waitFor();
   assert.match(await ask.innerText(), /Git can run code from these files the next time you use it in this folder\./);
@@ -283,6 +284,7 @@ test("an ask shows line breaks and characters you can't see", async () => {
     const headers = { "x-mun-token": document.querySelector('meta[name="mun-token"]').content, "content-type": "application/json" };
     await fetch("/api/chat", { method: "POST", headers, body: JSON.stringify({ to: "Cy", text: "go", project: "main" }) });
   });
+  await page.locator("#ask-rows button", { hasText: "Cy" }).click();
   const ask = page.frameLocator("#ask").locator(".sheet");
   await ask.locator("h2", { hasText: "Cy wants to run a command" }).waitFor();
   const text = await ask.locator("dl").innerText();

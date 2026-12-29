@@ -32,7 +32,6 @@ import { isSettings, pin, settingsNav, up } from "./places.js";
 import { boxLogPage, loadBoxLog } from "./pages/boxlog.js";
 import { rest } from "./screen.js";
 import { side } from "./side.js";
-import { asking } from "./ask.js";
 import { showRequest } from "./sheet.js";
 import { look, putFields } from "./kept.js";
 import { keep as keepDraft, give as giveDraft } from "./drafts.js";
@@ -162,7 +161,7 @@ function render() {
   const h = $("h1", main);
   document.title = h ? `${($("[data-agent]", h) || h).textContent} · mun` : "mun";
   if (moved && sheet.hidden) focusPage();
-  if (moved && !asking()) showRequest();
+  if (moved) showRequest();
   const to = app.jump;
   app.jump = null;
   if (to && hash === "chat") jump(to);

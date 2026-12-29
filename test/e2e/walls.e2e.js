@@ -97,10 +97,12 @@ test("the ask says what a command can reach, and a stopped one asks for the file
   await go("#/chat");
   await page.locator(".composer textarea").fill("Ada, look at my taxes");
   await page.locator(".composer .send").click();
+  await page.locator("#ask-rows button", { hasText: "Ada" }).click();
   await page.locator("#ask").waitFor();
   assert.match(await sheet().locator(".sheet").textContent(), win ? /can only change files in your agents' folders, and it can't read your keys or browser data/ : /can only change files in its folder, and it can't read the rest of your home folder/);
   await both("walls-ask");
   await press("Allow Once");
+  await page.locator("#ask-rows button", { hasText: "wants to let a command read this" }).click();
   await sheet().locator("h2", { hasText: "wants to let a command read this" }).waitFor();
   assert.match(await sheet().locator(".sheet").textContent(), /taxes\.txt[\s\S]*The wall stopped the command here/);
   await both("walls-more");
@@ -123,10 +125,12 @@ test("the list says which command already ran, and an answer there runs nothing 
   };
   await api("POST", "/api/chat", { to: "Bo", text: "go", project: "main" });
   await waiting(1);
+  await page.locator("#ask-rows button", { hasText: "Bo" }).click();
   const text = `echo ran>> times.txt && ${win ? "type" : "cat"} "${secret}"`;
   await sheet().locator('[data-act="ask-change"]').click();
   await sheet().getByRole("textbox", { name: "Command" }).fill(text);
   await press("Allow Once");
+  await page.locator("#ask-rows button", { hasText: "wants to let a command read this" }).click();
   await sheet().locator("h2", { hasText: "wants to let a command read this" }).waitFor();
   assert.equal(await sheet().locator('[data-act="ask-change"]').count(), 0);
   await api("POST", "/api/chat", { to: "Ada", text: "go", project: "main" });

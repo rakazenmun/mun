@@ -30,7 +30,7 @@ function faults() {
     const [t, right, b, l] = ["Top", "Right", "Bottom", "Left"].map((k) => parseFloat(s[`padding${k}`]));
     return { left: r.left + l, top: r.top + t, right: r.right - right, bottom: r.bottom - b };
   };
-  const pressed = [...root.querySelectorAll("button, a.btn, input:not([type=hidden]), select, textarea")].filter((el) => seen(el) && css(el).opacity !== "0" && !bar(el) && !el.closest(".sr, .skip, .composer, .head.sticky, .notes-bar, .money")).map((el) => [el, cut(el, face(el))]);
+  const pressed = [...root.querySelectorAll("button, a.btn, input:not([type=hidden]), select, textarea")].filter((el) => seen(el) && css(el).opacity !== "0" && !bar(el) && !el.closest(".sr, .skip, .composer, .head.sticky, .notes-bar, .asks, .money")).map((el) => [el, cut(el, face(el))]);
   const texts = [];
   const walk = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) {
@@ -47,8 +47,8 @@ function faults() {
     for (const r of range.getClientRects()) {
       if (r.width < 1) continue;
       const v = cut(el, r);
-      if (v.right - v.left > 2 && v.bottom - v.top > 2 && !bar(el) && !el.closest(".composer, .head.sticky, .notes-bar, #toast, #cut")) texts.push([v, el, node]);
-      if (!bar(el) && !el.closest(".composer, .head.sticky, .notes-bar, #toast, #cut")) for (const [b, q] of pressed) if (Math.min(v.right, q.right) - Math.max(v.left, q.left) > 2 && Math.min(v.bottom, q.bottom) - Math.max(v.top, q.top) > 2 && !b.contains(el) && !el.contains(b)) tell(`on top of "${b.textContent.trim().slice(0, 20)}"`, el);
+      if (v.right - v.left > 2 && v.bottom - v.top > 2 && !bar(el) && !el.closest(".composer, .head.sticky, .notes-bar, .asks, #toast, #cut")) texts.push([v, el, node]);
+      if (!bar(el) && !el.closest(".composer, .head.sticky, .notes-bar, .asks, #toast, #cut")) for (const [b, q] of pressed) if (Math.min(v.right, q.right) - Math.max(v.left, q.left) > 2 && Math.min(v.bottom, q.bottom) - Math.max(v.top, q.top) > 2 && !b.contains(el) && !el.contains(b)) tell(`on top of "${b.textContent.trim().slice(0, 20)}"`, el);
       if (css(el).display !== "inline" && css(el).overflowX === "visible" && r.right > el.getBoundingClientRect().right + (css(el).whiteSpace === "pre-wrap" ? parseFloat(css(el).fontSize) : 1)) tell("squeezed", el);
       for (let p = el; p && p !== doc.documentElement; p = p.parentElement) {
         const s = css(p);
@@ -93,7 +93,7 @@ function faults() {
     }
     if (!shown) continue;
     const top = doc.elementFromPoint(x, y);
-    if (top && !el.contains(top) && !top.contains(el) && !top.closest("label")?.contains(el) && !bar(top) && !top.closest(".composer, .head.sticky, .notes-bar, #toast, #cut")) tell(`under ${top.localName}.${top.className}`, el);
+    if (top && !el.contains(top) && !top.contains(el) && !top.closest("label")?.contains(el) && !bar(top) && !top.closest(".composer, .head.sticky, .notes-bar, .asks, #toast, #cut")) tell(`under ${top.localName}.${top.className}`, el);
   }
   return [...out];
 }

@@ -48,7 +48,7 @@ watch(window);
 const fit = () => open && pin(open.frame, { top: `${room.top}px`, height: `calc(100% - ${room.top + room.low}px)` });
 addEventListener("resize", fit);
 
-export function openAsk(id, html, hear, take) {
+export function openAsk(id, html, hear, take, calm) {
   const frame = document.createElement("iframe");
   const scheme = getComputedStyle(root).colorScheme;
   open = { id, frame };
@@ -66,7 +66,7 @@ export function openAsk(id, html, hear, take) {
   watch(frame.contentWindow);
   frame.contentWindow.onload = () => (doc.body.style.opacity = "");
   track(doc);
-  open.rest = steady(doc, doc.querySelector(".sheet"), doc.querySelector(".actions"));
+  open.rest = steady(doc, doc.querySelector(".sheet"), doc.querySelector(".actions"), calm);
   for (const k in hear) doc.addEventListener(k, hear[k]);
   frame.showPopover();
   fit();
@@ -75,12 +75,18 @@ export function openAsk(id, html, hear, take) {
 
 // says how to get here while you're still typing. a line more would move the buttons
 const late = (on) => {
-  const el = open.frame.contentDocument.getElementById("ask-tab");
+  const el = askDoc().getElementById("ask-tab");
   if (!el) return;
   el.dataset.rest ??= el.textContent;
-  el.textContent = on ? el.dataset.typing : el.dataset.rest;
-  el.classList.toggle("on", on);
+  told(on ? el.dataset.typing : el.dataset.rest, on);
 };
+
+function told(text, on = true) {
+  const el = askDoc().getElementById("ask-tab");
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle("on", on);
+}
 
 // what you type while an ask comes up is for the message box
 export function toPage(box, text) {
@@ -90,9 +96,10 @@ export function toPage(box, text) {
   late(true);
 }
 
-export function focusAsk() {
+export function focusAsk(again) {
   document.body.inert = true;
   late(false);
+  if (again) told(again);
   open.frame.focus();
   open.frame.contentDocument.querySelector(".sheet").focus();
 }

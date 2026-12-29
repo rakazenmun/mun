@@ -475,7 +475,7 @@ test("3.7 a task for Everyone goes to one agent", async () => {
 test("3.8 and 3.11 Pause All, Resume All and Stop All, and the Dashboard shows the ask", async () => {
   mock.queue.by.Coder = [tool("run_command", { command: "echo **bold** # head", reason: "a `check`" }), said("Stopped or not.")];
   await post("Coder", "run the check");
-  await page.frameLocator("#ask").locator("h2", { hasText: "Coder wants to run a command" }).waitFor();
+  await page.locator("#ask-rows button", { hasText: "Coder" }).waitFor();
   await go("#/dashboard");
   const need = page.locator("#dash-needs");
   await need.locator(".row", { hasText: "Coder" }).waitFor();
@@ -502,6 +502,7 @@ test("3.9 the lead makes a helper after Allow Once", async () => {
   mock.queue.by.Planner = [tool("make_agent", { name: "Tester", role: "Runs tests.", job: "Check hello.py runs." }), said("Made Tester.")];
   mock.queue.by.Tester = [said("Tester on it.")];
   await post("Planner", "make a helper to test things");
+  await page.locator("#ask-rows button", { hasText: "Planner" }).click();
   await answer("once", "wants to make a helper called");
   await page.locator(".side-agents", { hasText: "Tester" }).waitFor();
   await page.locator("#room .msg", { hasText: "Made Tester." }).waitFor();
