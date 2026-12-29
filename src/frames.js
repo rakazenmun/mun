@@ -115,13 +115,13 @@ function where(top, tests, shut, name) {
     } catch {}
     const from = imports(top, t.show, text);
     for (const [, a, b] of t.text.matchAll(calls)) {
-      const x = from.get(a);
+      const x = from.get(a) || (!b && { file: t.show, name: a, own: true });
       const want = x?.all ? b : x?.name;
       if (!want || out.has(`${x.file} ${want}`) || shut?.(x.file)) continue;
       try {
         const fits = makes([want]);
         const lines = open(top, x.file).split("\n");
-        const n = lines.findIndex((l) => fits.test(l));
+        const n = lines.findIndex((l, i) => fits.test(l) && (!x.own || (!/^\s/.test(l) && (i < t.from - 1 || i >= t.to))));
         if (n >= 0) out.set(`${x.file} ${want}`, `${name(x.file)}:${n + 1}: ${lines[n].trim().slice(0, 140)}`);
       } catch {}
     }
