@@ -410,6 +410,18 @@ export async function loose(agent) {
   return out ? out.split("\n").length : 0;
 }
 
+export async function mine(agent) {
+  await genuine(agent);
+  const out = await git(agent.folder, ...(await leave(agent.folder)), "status", "--porcelain", "-z", "-uall", "--no-renames", "--ignore-submodules=dirty", ...(await own(agent)));
+  const kept = new Set(keptOut(agent.folder));
+  return out.split("\0").filter(Boolean).map((l) => /^\s*(\S+)\s([^]+)$/.exec(l)).map(([, how, file]) => ({ path: file, how: how.includes("D") ? "gone" : /[?A]/.test(how) ? "add" : "edit" })).filter((f) => !kept.has(f.path));
+}
+
+export async function ignored({ folder }, files) {
+  if (!files.length) return new Set();
+  return new Set((await feed(folder, [...(await leave(folder)), "check-ignore", "-z", "--stdin"], files.join("\0")).catch(() => "")).split("\0").filter(Boolean));
+}
+
 export async function info(agent) {
   const { repo, base, branch, pr, issue, up } = agent.git;
   const own = [`${base}..${branch}`, ...(up ? [`^${up}`] : [])];

@@ -383,7 +383,7 @@ export function lines(id, changeId, n) {
   return { ...out, path: f.path, ...(cuts.length > 1 && !partsOf(id, changeId, n).includes(null) && { cuts, cut: partsOf(id, changeId, n), of: [changeId, n] }) };
 }
 
-function joined(id, at, end = Infinity) {
+export function joined(id, at, end = Infinity) {
   const found = new Map();
   for (const f of list(id).filter((c) => c.at >= at && c.at <= end && !c.undone).flatMap((c) => c.files)) {
     const old = found.get(f.path);
@@ -578,11 +578,13 @@ const flip = ({ stat, ...f }) => ({ path: f.path, show: f.show, before: f.after 
 
 const partsOf = (id, cid, n) => list(id).filter((c) => c.tool === "part" && !c.undone && c.of[0] === cid && c.of[1] === n).map((c) => c.of[2]);
 
-const runs = (rows) => rows.flatMap((l, i) => ("+-".includes(l.t) && !"+-".includes(rows[i - 1]?.t ?? "gap") ? [i] : []));
+export const runs = (rows) => rows.flatMap((l, i) => ("+-".includes(l.t) && !"+-".includes(rows[i - 1]?.t ?? "gap") ? [i] : []));
 
 const split = (text) => (text === "" ? [] : text.replace(/\n$/, "").split("\n"));
 
 function without(rows, i, was, now, show) {
+  const wide = !/(^|[^\r])\n/.test(now) && now.includes("\r\n") && !was.includes("\r\n");
+  if (wide) return without(rows, i, was, now.replaceAll("\r\n", "\n"), show).replaceAll("\n", "\r\n");
   let end = i;
   while ("+-".includes(rows[end]?.t ?? "gap")) end++;
   const run = rows.slice(i, end);
@@ -607,32 +609,47 @@ export function undoPart(id, changeId, n, i) {
   if ([f.before, f.after].includes("dir")) throw new Error("Undo the whole change to put a folder back.");
   if (f.before === "big") throw new Error(`mun has no copy of how ${f.show} was${f.lost ? "" : ", because it was too big"}.`);
   const of = [changeId, n, i ?? null];
-  const label = f.show;
-  const done = (file) => {
-    add(id, { tool: "part", of, label, files: [file] });
-    send({ op: "files", agentId: id });
-    return [file];
-  };
-  if (i === undefined) {
-    const turn = flip({ ...f, stat: peek(f.path) });
-    if (f.after?.length === 64) look(f.path, id);
-    if (undoOne(id, { files: [f] }).length) throw new Error(`mun's copy of ${f.show} is damaged, so mun left the file alone.`);
-    undone(id, [f]);
-    return done(turn);
-  }
+  if (i === undefined) return putBack(id, f, of).files;
   const [a, b] = [f.before, f.after].map((s) => blob(id, s, f.path)?.toString("utf8"));
   const rows = a === undefined || b === undefined ? null : diff(a, b);
   if (!rows || !runs(rows).includes(i)) throw new Error("That part is gone.");
+  return takeOut(id, f, rows, i, b, of).files;
+}
+
+function noted(id, of, label, files) {
+  const change = add(id, { tool: "part", of, label, files });
+  send({ op: "files", agentId: id });
+  return { id: change, files };
+}
+
+export function takeOut(id, f, rows, i, was, of) {
   if (!straight(f.path)) throw no(f, "is behind a link now");
   const before = look(f.path, id);
   if (before?.length !== 64) throw new Error(`${f.show} changed since then, so mun left it alone.`);
   const now = blob(id, before, f.path);
   const text = now.toString("utf8");
   if (!Buffer.from(text).equals(now)) throw new Error(`${f.show} isn't a text file. Undo the whole file.`);
-  const next = without(rows, i, b, text, f.show);
+  const next = without(rows, i, was, text, f.show);
   const { mode } = peek(f.path);
   place(f, write(next, mode));
-  return done({ path: f.path, show: f.show, before, after: saved(id, f.path), mode });
+  return noted(id, of, f.show, [{ path: f.path, show: f.show, before, after: saved(id, f.path), mode }]);
+}
+
+export function stash(id, data) {
+  const sha = hash(data);
+  if (!has(id, sha)) {
+    solid(blobOf(id, sha), data);
+    sound.add(blobOf(id, sha));
+  }
+  return sha;
+}
+
+export function putBack(id, f, of = ["branch", 0, null]) {
+  const turn = flip({ ...f, stat: peek(f.path) });
+  if (f.after?.length === 64) look(f.path, id);
+  if (undoOne(id, { files: [f] }).length) throw new Error(`mun's copy of ${f.show} is damaged, so mun left the file alone.`);
+  undone(id, [f]);
+  return noted(id, of, f.show, [turn]);
 }
 
 // back

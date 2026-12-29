@@ -155,12 +155,15 @@ function seats(id, file, key, rows) {
 // comments
 export function view(id) {
   const seen = new Map();
-  const changes = list(id).some((c) => c.sent) ? undo.list(id).filter((c) => !c.undone && c.tool !== "part") : [];
+  const all = list(id).some((c) => c.sent) ? undo.list(id) : [];
+  const changes = all.filter((c) => !c.undone && c.tool !== "part");
+  const cuts = all.filter((c) => !c.undone === (c.tool === "part"));
   return list(id).map(({ rows, ...c }) => {
     const now = place({ ...c, rows }, seen);
     const fix = c.sent && changes.findLast((x) => x.at >= c.sent && x.files.some((f) => f.path === c.path));
+    const undid = c.sent && cuts.some((x) => x.at >= c.sent && x.files.some((f) => f.path === c.path));
     const on = rows.filter((r) => r.on);
-    return { ...c, now, line: span({ rows }), ...(now.state === "moved" && { to: span({ rows }, now.by) }), code: `${on[0].text.trim().slice(0, WIDE)}${on.length > 1 ? " …" : ""}`, ...(fix && { fix: { id: fix.id, n: fix.files.findIndex((f) => f.path === c.path) } }) };
+    return { ...c, now, line: span({ rows }), ...(now.state === "moved" && { to: span({ rows }, now.by) }), code: `${on[0].text.trim().slice(0, WIDE)}${on.length > 1 ? " …" : ""}`, ...(undid && { undid }), ...(fix && { fix: { id: fix.id, n: fix.files.findIndex((f) => f.path === c.path) } }) };
   });
 }
 

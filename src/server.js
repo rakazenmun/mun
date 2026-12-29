@@ -56,6 +56,7 @@ import { words } from "./shown.js";
 import * as pr from "./pr.js";
 import * as hosts from "./hosts/list.js";
 import * as branch from "./branch.js";
+import * as paint from "./paint.js";
 import * as devices from "./devices.js";
 import * as prep from "./ready.js";
 import * as saves from "./saves.js";
@@ -138,6 +139,13 @@ function raw(req, max = 5e6) {
     });
     req.on("end", () => done(Buffer.concat(parts)));
   });
+}
+
+function resting(id) {
+  const r = agents.get(id);
+  if (!r) throw new Error("No such agent.");
+  if (["working", "waiting", "limit", "paused"].includes(r.status) || r.paused || goal.checking(id)) throw new Error(`Stop ${r.data.name} first. Undo only runs while it isn't working.`);
+  return r;
 }
 
 function reply(res, code, text) {
@@ -590,8 +598,14 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       return {};
     }],
     ["GET", /^\/api\/agents\/(\w+)\/pr\/(\w+)\/(\d+)(?:\/(\d+))?$/, async (b, id, look, n, near) => branch.shown(id, await pr.lines(id, look, Number(n), near && Number(near)))],
-    ["GET", /^\/api\/agents\/(\w+)\/branch(?:\/([\w.-]+))?$/, (b, id, repo) => branch.look(id, repo)],
-    ["GET", /^\/api\/agents\/(\w+)\/branch\/(\w+)\/(\d+)(?:\/(\d+))?$/, async (b, id, look, n, near) => branch.shown(id, await branch.lines(id, look, Number(n), near && Number(near)))],
+    ["GET", /^\/api\/agents\/(\w+)\/(branch|last)(?:\/([\w.-]+))?$/, (b, id, kind, repo) => branch.look(id, repo, kind)],
+    ["GET", /^\/api\/agents\/(\w+)\/branch\/(\w+)\/(\d+)(?:\/(\d+))?$/, (b, id, look, n, near) => branch.lines(id, look, Number(n), near && Number(near))],
+    ["POST", /^\/api\/agents\/(\w+)\/branch\/(\w+)\/(\d+)\/viewed$/, (b, id, look, n) => branch.view(id, look, Number(n), b)],
+    ["POST", /^\/api\/agents\/(\w+)\/branch\/(\w+)\/(\d+)\/undo$/, async (b, id, look, n) => {
+      await undo.late(resting(id).data);
+      return branch.cut(id, look, Number(n), b.part);
+    }],
+    ["GET", /^\/api\/paint\/(\w+)\/(\d+)\/(\d+)$/, (b, id, from, to) => paint.rows(id, Number(from), Number(to))],
     ["POST", /^\/api\/shell$/, () => shells.make()],
     ["GET", /^\/api\/agents\/(\w+)\/page$/, (b, id) => live.look(id)],
     ["POST", /^\/api\/agents\/(\w+)\/page$/, (b, id) => live.go(id, b)],
@@ -668,7 +682,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["POST", /^\/api\/agents\/(\w+)\/peek$/, (b, id) => {
       const r = agents.get(id);
       if (!r) throw new Error("No such agent.");
-      return glance(r.data, String(b.path || ""));
+      return paint.whole(String(b.path || ""), glance(r.data, String(b.path || "")));
     }],
     ["POST", /^\/api\/agents\/(\w+)\/named$/, (b, id) => {
       const r = agents.get(id);
@@ -707,9 +721,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       return terminal.open(id);
     }],
     ["POST", /^\/api\/agents\/(\w+)\/undo$/, async (b, id) => {
-      const r = agents.get(id);
-      if (!r) throw new Error("No such agent.");
-      if (["working", "waiting", "limit", "paused"].includes(r.status) || r.paused || goal.checking(id)) throw new Error(`Stop ${r.data.name} first. Undo only runs while it isn't working.`);
+      const r = resting(id);
       await undo.late(r.data);
       const at = Date.now();
       const parts = [];
