@@ -53,7 +53,7 @@ test("a Claude Code chat comes in as what was said and what ran", async () => {
   }));
   const { chats, apps } = await old.look();
   assert.deepEqual([chats.length, chats[0].title, chats[0].folder, chats[0].had], [1, "My title", "/work/shop", ""]);
-  assert.deepEqual(apps.map((a) => [a.id, a.found]), [["claudecode", 1], ["codex", 0]]);
+  assert.deepEqual(apps.map((a) => [a.id, a.found]), [["claudecode", 1], ["codex", 0], ["cursor", 0], ["vscode", 0]]);
   assert.deepEqual(await bringAll(), { op: "old", ended: true, added: 1, bad: 0, why: "" });
   const [c] = old.list().chats;
   assert.equal(c.title, "My title");

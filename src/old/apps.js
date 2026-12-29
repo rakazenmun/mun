@@ -5,16 +5,16 @@ const LONG = 100000;
 const OUT = 1000;
 const MOST = 20000;
 
-const str = (x) => (typeof x === "string" ? x : "");
+export const str = (x) => (typeof x === "string" ? x : "");
 const when = (x) => Date.parse(str(x)) || 0;
-const isMap = (x) => !!x && typeof x === "object" && !Array.isArray(x);
-const list = (x) => (typeof x === "string" ? [{ type: "text", text: x }] : Array.isArray(x) ? x.filter(isMap) : []);
+export const isMap = (x) => !!x && typeof x === "object" && !Array.isArray(x);
+export const list = (x) => (typeof x === "string" ? [{ type: "text", text: x }] : Array.isArray(x) ? x.filter(isMap) : []);
 const cut = (s, n) => (s.length > n ? `${s.slice(0, n)}…` : s);
 const own = /^\s*\[(?:chat|agents|mun|test|debate)\] /;
 const told = /^\s*\[(?:notes|skills)\] /;
 const ours = (t) => own.test(t) || (told.test(t) && t.split("\n").some((l) => own.test(l)));
 
-class Chat {
+export class Chat {
   constructor(clean = cleaner()) {
     this.wash = (text) => veil(clean(text));
     this.rows = [];
@@ -56,7 +56,7 @@ class Chat {
   }
 }
 
-const keys = ["command", "cmd", "file_path", "path", "notebook_path", "pattern", "query", "url", "description", "prompt", "skill", "input"];
+const keys = ["command", "cmd", "file_path", "filePath", "target_file", "targetFile", "relativeWorkspacePath", "relative_workspace_path", "path", "notebook_path", "globPattern", "glob_pattern", "pattern", "searchTerm", "search_term", "query", "url", "target_directory", "targetDirectory", "description", "explanation", "prompt", "skill", "input"];
 
 function labelOf(input) {
   if (typeof input === "string") {

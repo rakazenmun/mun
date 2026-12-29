@@ -9,6 +9,7 @@ export const app = { rows: PAGE, providers: [], keys: [], agents: [], teams: [],
 export const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", chatgpt: "ChatGPT", openrouter: "OpenRouter", lmstudio: "LM Studio", custom: "Custom", test: "Test" };
 
 // lookups
+export const appName = (id) => names[id] || { cursor: "Cursor", vscode: "VS Code" }[id] || id;
 export const agentById = (id) => app.agents.find((a) => a.id === id);
 export const goalOf = (id) => app.goals.find((g) => g.agentId === id);
 export const inHere = (x) => (x.project || "main") === app.project;

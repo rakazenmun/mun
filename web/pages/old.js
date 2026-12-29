@@ -1,6 +1,6 @@
 import { md } from "../md.js";
 import { odd } from "../asks.js";
-import { app, api, agentById, names, reposOf, short } from "../state.js";
+import { app, api, agentById, appName as apps, reposOf, short } from "../state.js";
 import { $, ago, bubble, esc, long, many } from "../text.js";
 import { main, sheet, toast } from "../draw.js";
 import { closeSheet, openSheet } from "../sheet.js";
@@ -10,7 +10,6 @@ const SOME = 100;
 const PART = 300;
 const BEFORE = 60;
 
-const apps = (id) => names[id] || id;
 const date = (at) => (at ? new Date(at).toLocaleDateString() : "");
 const lookOf = { app: null, rows: SOME, q: "", picked: new Set() };
 
@@ -27,7 +26,7 @@ export function point(el) {
 // list
 export function oldPage() {
   return `<div class="page">
-    <div class="head"><div>${up("chat", "Chat")}<h1>Old Chats</h1><div class="sub">From Claude Code and Codex. They stay on this computer, and agents only get one when you send it.</div></div>
+    <div class="head"><div>${up("chat", "Chat")}<h1>Old Chats</h1><div class="sub">From Claude Code, Codex, Cursor and VS Code. They stay on this computer, and agents only get one when you send it.</div></div>
     <div class="tools"><button class="btn" data-act="find">Search All</button><button class="btn blue" data-act="old-look">Import</button></div></div>
     <div class="muted" id="old-busy" role="status"></div>
     <div id="old-list"><div class="muted">Loading…</div></div>
@@ -175,12 +174,13 @@ export async function oldSheet() {
   if (!box.isConnected) return;
   Object.assign(lookOf, { chats: got.chats, rows: SOME, q: "", picked: new Set() });
   const odd = got.apps.reduce((n, a) => n + a.odd, 0);
+  const left = got.apps.flatMap((a) => a.left.map(({ n, why }) => (n ? `${a.name} has ${many(n, "chat")} mun can't read: ${why}.` : why)));
   const some = got.chats.some((c) => c.had !== "same");
   openSheet(`<h2>Import Old Chats</h2><p>${some ? "Pick the ones you want. mun copies them and doesn't change the originals." : "There's nothing new to import."}</p>
   <form data-form="old-bring" class="bring">
     <div class="hint">${got.apps.map((a) => `${esc(a.name)}: ${a.found ? many(a.found, "chat").replace(/^\d+/, (n) => Number(n).toLocaleString("en-US")) : "none found"}`).join(" · ")}</div>
     ${got.chats.length ? `<input type="search" id="old-q" placeholder="Filter by name or folder" aria-label="Filter by name or folder" autocomplete="off"><label class="fix all"><input type="checkbox" name="all" ${some ? "" : "disabled"}><span class="grow" id="old-all"></span></label><div id="old-picks"></div>` : ""}
-    <div class="hint">${some ? "mun hides the keys it spots, but an old chat can still have private things in it. " : ""}${odd ? `mun couldn't read ${many(odd, "file")}.` : ""}</div>
+    <div class="hint">${some ? "mun hides the keys it spots, but an old chat can still have private things in it. " : ""}${odd ? `mun couldn't read ${many(odd, "file")}.` : ""}</div>${left.map((l) => `<div class="hint">${esc(l)}</div>`).join("")}
     <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">${some ? "Cancel" : "Close"}</button>${some ? `<button class="btn blue">Import</button>` : ""}</div>
   </form>`);

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import * as store from "../store.js";
+import { drop as forget } from "./copy.js";
 
 const dir = path.join(store.home, "old");
 const at = (name) => path.join(dir, name);
@@ -44,7 +45,10 @@ export function flush() {
 }
 
 const later = () => (dirty ||= setTimeout(flush, 1000));
-process.on("exit", flush);
+process.on("exit", () => {
+  forget();
+  flush();
+});
 
 // words
 const flat = (text) => text.normalize("NFC").toLowerCase().replace(/\s+/g, " ");

@@ -41,6 +41,7 @@ import * as guide from "./guide.js";
 import * as skills from "./skills.js";
 import * as local from "./local.js";
 import * as old from "./old.js";
+import { sweep as unlook } from "./old/copy.js";
 import { search } from "./find.js";
 import * as box from "./box.js";
 import * as wall from "./wall/wall.js";
@@ -192,6 +193,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
   saves.boot();
   picks.boot();
   sweep();
+  unlook();
   git.mend((text) => router.warn("main", text)).catch((err) => oops("Merge", err));
   prep.boot();
   agents.boot();

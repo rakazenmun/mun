@@ -1,4 +1,4 @@
-import { app, api, here, names, short } from "../state.js";
+import { app, api, appName, here, short } from "../state.js";
 import { $, ago, esc, nick, plain } from "../text.js";
 import { odd } from "../asks.js";
 import { main, sheet, say, toast, later } from "../draw.js";
@@ -148,7 +148,7 @@ function lit(text) {
 const said = { user: "You", tool: "Tool call", note: "Summary" };
 
 function hitHtml(h) {
-  const who = h.kind === "chat" ? [`${nick(h.from)} to ${nick(h.to)}`, app.projects.find((p) => p.id === h.project)?.name] : [h.from && (said[h.from] || names[h.app]), h.from !== "" && h.title, names[h.app], short(h.folder)];
+  const who = h.kind === "chat" ? [`${nick(h.from)} to ${nick(h.to)}`, app.projects.find((p) => p.id === h.project)?.name] : [h.from && (said[h.from] || appName(h.app)), h.from !== "" && h.title, appName(h.app), short(h.folder)];
   return `<span class="hit-text">${lit(h.text)}</span><span class="muted">${[...new Set(who.filter(Boolean))].map(esc).join(" · ")} · ${ago(h.at)}</span>`;
 }
 
