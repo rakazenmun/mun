@@ -15,6 +15,7 @@ import { plugReviewSheet } from "../pages/plugins.js";
 import { signIn, mcpHtml } from "../pages/settings.js";
 import { refresh } from "../live.js";
 import { readyOf } from "../sheets/ready.js";
+import { tryAgain } from "../sheets/agent.js";
 import { mark, unmark, markText, putBack, arrived, waits, settle } from "../kept.js";
 import { keep as keepDraft } from "../drafts.js";
 import { goBack } from "../sheets/back.js";
@@ -23,6 +24,11 @@ import { lacks, fetchModel, moveTo } from "../free.js";
 
 const SOON = 20000;
 const sending = new WeakSet();
+
+function starting(form, on) {
+  form.querySelector(".btn.blue").disabled = form.elements.task.readOnly = on;
+  form.toggleAttribute("data-sent", on);
+}
 
 document.addEventListener("submit", async (ev) => {
   ev.preventDefault();
@@ -156,15 +162,18 @@ document.addEventListener("submit", async (ev) => {
       location.hash = "#/agents";
       render();
     } else if (kind === "agent") {
-      const go = form.querySelector(".btn.blue");
-      go.disabled = true;
+      starting(form, true);
       const need = await lacks(data.keyId, data.model);
-      const a = await make("/api/agents", { ...data, more: data.more.split("\n"), ready: readyOf(form) }).finally(() => (go.disabled = false));
+      const a = await make("/api/agents", { ...data, more: data.more.split("\n"), ready: readyOf(form) });
       if (need) await fetchModel(data.keyId, data.model);
       app.fresh = null;
       await refresh();
-      shut();
-      location.hash = `#/agent/${a.id}`;
+      // you went on to something else while it started
+      if (!form.isConnected) toast(`${a.name} started`), render();
+      else {
+        shut();
+        location.hash = `#/agent/${a.id}`;
+      }
       if (data.task?.trim()) await api("POST", "/api/chat", { to: a.name, text: data.task.trim(), project: a.project || "main" }).catch((err) => toast(err.message));
     } else if (kind === "folder") {
       const go = form.querySelector(".btn.blue");
@@ -351,8 +360,10 @@ document.addEventListener("submit", async (ev) => {
       putBack(sent, back);
       setTimeout(() => settle().catch(() => {}), 1500);
     }
+    if (kind === "agent" && !form.isConnected) return tryAgain({ ...data, extra: false }, err.message);
     showErr(err.message, form);
   } finally {
     sending.delete(form);
+    if (kind === "agent") starting(form, false);
   }
 });

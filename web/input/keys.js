@@ -62,8 +62,10 @@ export function keysSheet() {
 function shortcut(ev) {
   const term = ev.ctrlKey && ev.code === "Backquote" && !ev.metaKey && (ev.shiftKey ? "term" : "shell");
   if ((!term && !(mac ? ev.metaKey && !ev.ctrlKey : ev.ctrlKey && !ev.metaKey)) || ev.altKey) return false;
-  if (!sheet.hidden || asking() === "sure") return false;
-  if (!ev.shiftKey && /^Digit[1-9]$/.test(ev.code)) {
+  // the last one can still be starting, and the next task went into its chat
+  const sent = !sheet.hidden && !!$("form[data-sent]", sheet);
+  if ((!sheet.hidden && !sent) || asking() === "sure") return false;
+  if (!sent && !ev.shiftKey && /^Digit[1-9]$/.test(ev.code)) {
     const a = here("agents")[ev.code.at(-1) - 1];
     if (!a) return false;
     if (asking()) closeAsk();
@@ -71,7 +73,7 @@ function shortcut(ev) {
     return true;
   }
   const k = term ? all.find((x) => x.id === term) : all.find((x) => x.run && !["shell", "term"].includes(x.id) && x.keys.at(-1).toLowerCase() === ev.key.toLowerCase() && x.keys.includes("Shift") === ev.shiftKey);
-  if (!k || (k.when && !k.when())) return false;
+  if (!k || (k.when && !k.when()) || (sent && k.id !== "new")) return false;
   if (ev.repeat) return true;
   if (asking()) closeAsk();
   Promise.resolve(k.run()).catch((err) => toast(err.message));

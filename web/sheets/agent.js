@@ -1,6 +1,6 @@
 import { here, app, api, goodKey, short } from "../state.js";
 import { esc, keyName, keyLinks, thinks, $ } from "../text.js";
-import { sheet } from "../draw.js";
+import { sheet, toast } from "../draw.js";
 import { openSheet, showErr } from "../sheet.js";
 import { loadScores, paintScore } from "../pages/scores.js";
 import { appLine, signIn, source } from "../pages/keys.js";
@@ -11,7 +11,17 @@ import { called, has, weighs } from "../free.js";
 const starters = { anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], openai: [], gemini: [], ollama: [], chatgpt: [], openrouter: [], lmstudio: [], custom: [] };
 export const first = (key) => (key.app ? ["default"] : starters[key.provider] || []);
 
+let lost = null;
+
+export function tryAgain(data, why) {
+  lost = data;
+  if (!sheet.hidden) return toast(`That agent didn't start: ${why} Your task is back the next time you open New Agent.`);
+  agentSheet();
+  showErr(why, $("form", sheet));
+}
+
 export function agentSheet(keyId, edit, tpl) {
+  if (!edit && !tpl && lost) [tpl, lost] = [lost, null];
   const from = tpl || edit;
   const key = app.keys.find((k) => k.id === (from?.keyId || keyId)) || goodKey();
   const check = from?.check || (from?.checkKey ? { keyId: from.checkKey, model: from.checkModel, rounds: from.checkRounds } : null);
