@@ -134,9 +134,9 @@ function later(id, name, what, hash) {
 
 function hear(p) {
   if (p.op === "request") {
-    const { id, agentId, agent, race } = p.request;
+    const { id, agentId, agent, race, fix } = p.request;
     const who = agentOf(agentId);
-    const w = waiting.get(who) || { id: who, name: agent, hash: race ? "#/race" : `#/agent/${agentId}`, at: Date.now(), asks: new Set() };
+    const w = waiting.get(who) || { id: who, name: agent, hash: fix ? `#/merge/${fix}` : race ? "#/race" : `#/agent/${agentId}`, at: Date.now(), asks: new Set() };
     w.asks.add(id);
     waiting.set(who, w);
     soon();
