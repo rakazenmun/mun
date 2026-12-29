@@ -657,7 +657,10 @@ function outline(lines) {
   return top.length >= 8 && size(top) <= START ? top.map((x) => x.text).join("\n") : "";
 }
 
-export function part(text, from, to) {
+// one read of 700 lines filled half the memory of a small model and took it 4 minutes
+const LITTLE = 12000;
+
+export function part(text, from, to, cap = LIMIT) {
   const asked = from > 0 || to > 0;
   if (!asked && text.length <= WHOLE) return text;
   const lines = text.split("\n");
@@ -666,7 +669,7 @@ export function part(text, from, to) {
   const a = Math.max(1, Math.floor(from) || 1);
   if (a > lines.length) throw new Error(`from is past the end. The file has ${lines.length} lines.`);
   const b = Math.min(lines.length, Math.max(a, Math.floor(to) || lines.length));
-  const most = asked ? LIMIT : START;
+  const most = asked ? cap : START;
   let end = a;
   let size = lines[a - 1].length;
   while (end < b && size + lines[end].length < most) size += lines[end++].length + 1;
@@ -697,7 +700,7 @@ export function hasLong(folder) {
 
 function isLong(file) {
   const size = fs.lstatSync(file, { throwIfNoEntry: false })?.size || 0;
-  if (size <= LIMIT || size > 2e6 || docs.isDoc(file)) return false;
+  if (size <= WHOLE || size > 2e6 || docs.isDoc(file)) return false;
   let fd;
   try {
     fd = fs.openSync(file, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
@@ -713,6 +716,7 @@ function isLong(file) {
 // search
 const FOUND = 60;
 const EACH = 15;
+const NEAR = 4;
 const noise = /(^package-lock\.json|^yarn\.lock|^pnpm-lock\.yaml|\.min\.(js|css)|\.map)$/;
 
 // a pattern from a model could hang mun so this only looks for pieces of text in order
@@ -750,7 +754,7 @@ function apart(query, words) {
   return `On their own: ${[...words].map(([w, at]) => `${w} is in ${at.length || "no"} file${at.length === 1 ? "" : "s"}${at.length && at.length < 6 && !both ? ` (${at.join(", ")})` : ""}`).join(", ")}.${both}`;
 }
 
-async function search(spots, query, { signal, shut }) {
+async function search(spots, query, { signal, shut, help }) {
   const mine = real(home);
   let inner;
   const files = [];
@@ -816,7 +820,7 @@ async function search(spots, query, { signal, shut }) {
         const at = fits(l.toLowerCase());
         if (at >= 0) got.push([i + 1, l.length > 200 ? l.slice(Math.max(0, at - 60), Math.max(0, at - 60) + 200) + "…" : l.trim()]);
       });
-      if (got.length) hits[k].push({ show: f.show, got });
+      if (got.length) hits[k].push({ show: f.show, got, ...(help && { lines }) });
     });
   }
   const count = (l) => l.reduce((n, f) => n + f.got.length, 0);
@@ -827,11 +831,19 @@ async function search(spots, query, { signal, shut }) {
   const alone = exact.length && count(exact) < all;
   if (alone) list = exact;
   let left = FOUND;
+  // a small model read hundreds of lines around the one it found
+  if (help && count(list) <= NEAR) {
+    for (const f of list) f.near = [...new Set(f.got.flatMap(([n]) => Array.from({ length: 11 }, (_, i) => n - 5 + i)))].filter((n) => n > 0 && n <= f.lines.length).map((n) => `${n}: ${f.lines[n - 1].slice(0, 200)}`);
+  }
   const out = [];
   for (const f of list) {
     if (left <= 0) break;
     const some = f.got.slice(0, Math.min(one ? FOUND : EACH, left));
     left -= some.length;
+    if (f.near) {
+      out.push(`${f.show}\n${f.near.join("\n")}`);
+      continue;
+    }
     out.push(`${f.show}\n${some.map(([n, l]) => `${n}: ${l}`).join("\n")}${f.got.length > some.length ? `\n(${f.got.length - some.length} more in this file)` : ""}`);
   }
   const shown = FOUND - left;
@@ -1291,7 +1303,7 @@ export async function runTool(agent, name, input, ctx) {
     const text = docs.isDoc(spot.full) ? await docs.text(spot.full, data) : textOf(spot, data);
     seen.saw(agent, spot.full, data);
     ctx.help?.seen.add(spot.full);
-    return { output: ctx.local ? cut(text) : part(text, Number(input.from), Number(input.to)), label: spot.show };
+    return { output: ctx.local ? cut(text) : part(text, Number(input.from), Number(input.to), ctx.help ? LITTLE : LIMIT), label: spot.show };
   }
 
   if (name === "search_files") {
@@ -1360,6 +1372,7 @@ export async function runTool(agent, name, input, ctx) {
     if (!input.old && (text || !ctx.help)) throw new Error(ctx.help && spot.inside ? small.again(ctx.help, spot, text, "old is empty, so nothing changed.") : "old is empty. Copy the exact text to replace from the file.");
     if ((full ?? input.old + input.new).includes(gone) && env.has(text)) throw new Error(`${spot.show} has the real value where you see [key hidden]. Pick old from a part without it, and leave it out of new.`);
     const crlf = text.includes("\r\n") && !/(?<!\r)\n/.test(text);
+    if (ctx.help) input = { ...input, ...small.unnumber(text, input.old, input.new) };
     if (ctx.help && !text.includes(input.old)) input = { ...input, old: small.unfold(input.old) };
     if (ctx.help) input = { ...input, new: small.unfold(input.new, spot.show) };
     const like = ctx.help && !text.includes(input.old) && small.loose(text.replace(/\r\n/g, "\n"), input.old, input.new);

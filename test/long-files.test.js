@@ -44,13 +44,18 @@ test.after(() => {
 });
 
 test("a local model can search and read on in a folder with a file too long to read whole", async () => {
-  const [first, , last] = await job("Ada", { "a.js": long }, [{ tool: "search_files", input: { query: "function last" } }], [{ tool: "read_file", input: { path: "a.js", from: 7000 } }]);
+  const all = await job("Ada", { "a.js": long }, [{ tool: "search_files", input: { query: "function last" } }], [{ tool: "read_file", input: { path: "a.js", from: 7000 } }], [{ tool: "read_file", input: { path: "a.js", from: 100, to: 6000 } }], [{ tool: "edit_file", input: { path: "a.js", old: "7001: function last() {}", new: "7001: function first() {}" } }], [{ tool: "send_message", input: { to: "user", text: "done" } }]);
+  const [first, last] = [all[0], all.at(-1)];
   const names = first.tools.map((t) => t.function.name);
   assert.ok(names.includes("search_files"));
   assert.ok(first.tools.find((t) => t.function.name === "read_file").function.parameters.properties.from);
   const got = last.messages.filter((m) => m.role === "tool").map((m) => m.content);
-  assert.equal(got[0], "a.js\n7001: function last() {}");
+  assert.equal(got[0], "a.js\n6996: let a = 1;\n6997: let a = 1;\n6998: let a = 1;\n6999: let a = 1;\n7000: let a = 1;\n7001: function last() {}\n7002: ");
   assert.equal(got[1], "[lines 7000 to 7002 of 7002]\nlet a = 1;\nfunction last() {}\n");
+  assert.match(got[2], /^\[lines 100 to 1\d{3} of 7002\. Find the rest/);
+  assert.ok(got[2].length < 12500);
+  assert.match(got[3], /^Changed 1 place in a\.js, line 7001/);
+  assert.doesNotMatch(got[3], /7001: function/);
 });
 
 test("a local model in a folder of short files keeps the tools it had", async () => {

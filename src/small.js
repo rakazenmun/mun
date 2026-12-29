@@ -81,6 +81,11 @@ export function overlap(text, old, now) {
   return pre || post ? { old: text.slice(from, to), now: fresh.slice(pre, fresh.length - post).join("\n") } : { old, now };
 }
 
+const numbered = (s) => s.split("\n").every((l) => /^\s*\d+:(?: |$)/.test(l));
+const bared = (s) => s.split("\n").map((l) => l.replace(/^\s*\d+:(?: |$)/, "")).join("\n");
+// it copied the line numbers of a search along with the lines
+export const unnumber = (text, old, now) => (!text.includes(old) && numbered(old) ? { old: bared(old), new: numbered(now) ? bared(now) : now } : {});
+
 // small models get the quotes or the spaces wrong and then send the same edit until their steps run out
 export function loose(text, old, now) {
   const lines = text.split("\n");
