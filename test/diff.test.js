@@ -37,3 +37,13 @@ test("each change keeps both versions so its lines can be shown", async () => {
   assert.match(undo.lines("d1", undo.list("d1")[2].id, 0).note, /isn't a text file/);
   assert.throws(() => undo.lines("d1", "nope", 0), /That change is gone/);
 });
+
+test("a very long file with edits far apart still compares", () => {
+  const a = Array.from({ length: 60000 }, (_, i) => `line ${i}`);
+  const b = [...a];
+  for (const i of [5, 15000, 30000, 59990]) b[i] = `new ${i}`;
+  b.splice(40000, 0, "one more", "and more");
+  const out = diff(a.join("\n"), b.join("\n"));
+  assert.deepEqual(out.filter((l) => l.t === "+").map((l) => [l.text, l.b]), [["new 5", 6], ["new 15000", 15001], ["new 30000", 30001], ["one more", 40001], ["and more", 40002], ["new 59990", 59993]]);
+  assert.equal(out.filter((l) => l.t === "-").length, 4);
+});
