@@ -158,11 +158,11 @@ test("a race asks once for all its copies and lands without a new ask", async ()
   script("Hal", use("write_file", { path: "a.js", content: "2" }), done);
   script("Ivy", done);
   const { id } = await api("POST", "/api/races", { job: "x", ids: [hal.id, ivy.id], folder: app });
-  for (const target of ["AGENTS.md", "app/AGENTS.md"]) {
+  for (const [target, left] of [["AGENTS.md", 2], ["app/AGENTS.md", 1]]) {
     const r = await ask();
     assert.deepEqual([r.target, r.guide.at], [target, dir]);
     await until(() => agents.crew(agents.get(r.agentId)).length);
-    assert.equal(broker.list().length, 1);
+    assert.equal(broker.list().length, left);
     await answer("once", r.id);
     await until(() => broker.list()[0]?.id !== r.id);
   }

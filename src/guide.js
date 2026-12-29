@@ -248,14 +248,20 @@ export async function ready(a, told, near, { signal, wait, done }) {
   const list = look(a, told, near).flatMap((x) => x.list);
   const out = [];
   let size = near ? Object.values(told.files).reduce((n, x) => n + x.size, 0) : 0;
+  const raise = (n) => {
+    const id = JSON.stringify([n.at, n.path, n.sha]);
+    if (!open.has(id)) open.set(id, put(a, n.at, n, done).finally(() => open.delete(id)));
+    return open.get(id);
+  };
+  // all at once, so they come as one question and not one after the other
+  let full = size;
+  for (const n of list) if (full + n.text.length <= ALL && (full += n.text.length) && !signal.aborted && !verdict(n.at, n)) raise(n);
   for (const n of list) {
     const { at } = n;
     if (size + n.text.length > ALL) continue;
-    const id = JSON.stringify([at, n.path, n.sha]);
     while (!signal.aborted && !verdict(at, n)) {
       wait();
-      if (!open.has(id)) open.set(id, put(a, at, n, done).finally(() => open.delete(id)));
-      await Promise.race([open.get(id), gone(signal)]);
+      await Promise.race([raise(n), gone(signal)]);
     }
     if (verdict(at, n) !== "yes") continue;
     out.push(n);

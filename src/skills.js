@@ -295,10 +295,14 @@ export function menu(a, told) {
 }
 
 // asks
-async function once(a, id, make, { signal, wait, done }, part) {
-  wait();
-  if (!open.has(id)) open.set(id, put(a, make(), done, part).finally(() => open.delete(id)));
-  await Promise.race([open.get(id), gone(signal)]);
+function raise(a, id, make, { done }) {
+  if (!open.has(id)) open.set(id, put(a, make(), done).finally(() => open.delete(id)));
+  return open.get(id);
+}
+
+async function once(a, id, make, how) {
+  how.wait();
+  await Promise.race([raise(a, id, make, how), gone(how.signal)]);
 }
 
 async function put(a, { req, list }, done) {
@@ -329,14 +333,27 @@ function askText(s, part, text, hash, more, extra) {
   };
 }
 
+const offered = (a, told) => look(a, told).filter((s) => !s.manual && s.about);
+const unasked = (all, at) => all.filter((s) => s.at === at && !verdict(at, s.path, "about", s.mark));
+const idOf = (at, news) => JSON.stringify([at, news.map((s) => [s.path, s.mark])]);
+
+// asks about them while the project's notes still wait for an answer, so both come as one question
+export function askEarly(a, told, how) {
+  const all = offered(a, told);
+  for (const at of new Set(all.map((s) => s.at))) {
+    const news = unasked(all, at);
+    if (news.length) raise(a, idOf(at, news), () => askList(at, news), how);
+  }
+}
+
 // a command you just typed shouldn't wait behind asks about all the others
 export async function ready(a, told, how, later) {
-  const all = look(a, told).filter((s) => !s.manual && s.about);
+  const all = offered(a, told);
   for (const at of new Set(all.map((s) => s.at))) {
     while (!later && !how.signal.aborted) {
-      const news = all.filter((s) => s.at === at && !verdict(at, s.path, "about", s.mark));
+      const news = unasked(all, at);
       if (!news.length) break;
-      await once(a, JSON.stringify([at, news.map((s) => [s.path, s.mark])]), () => askList(at, news), how);
+      await once(a, idOf(at, news), () => askList(at, news), how);
     }
   }
   return all.filter((s) => verdict(s.at, s.path, "about", s.mark) === "yes" && verdict(s.at, s.path, "text", s.sha) !== "no");

@@ -18,8 +18,12 @@ async function held(r, signal, fn) {
 
 const marks = (list) => Object.fromEntries(list.map((s) => [s.key, s.mark]));
 
+const typing = (r) => r.inbox.some((m) => command(r, m));
+
+export const early = (r, signal) => typing(r) || skills.askEarly(r.data, r.told, how(r, signal));
+
 export function listed(r, signal) {
-  const later = r.inbox.some((m) => command(r, m));
+  const later = typing(r);
   return held(r, signal, (h) => skills.ready(r.data, r.told, h, later));
 }
 

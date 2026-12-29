@@ -14,7 +14,7 @@ import { into } from "../into.js";
 import { saveInbox, addEvent, log, MAX_HOP, wake, setStatus, lead, pid, members, isLocal } from "./runners.js";
 import { OLD } from "./trim.js";
 import { guided, follow } from "./guide.js";
-import { listed, nudge, tell, typedIn } from "./skills.js";
+import { early, listed, nudge, tell, typedIn } from "./skills.js";
 
 function size(n) {
   return n < 1e3 ? `${n} B` : n < 1e6 ? `${Math.round(n / 1e3)} KB` : `${(n / 1e6).toFixed(1)} MB`;
@@ -127,7 +127,10 @@ function inboxText(r, ran) {
 }
 
 export async function take(r, api, signal) {
-  const list = r.inbox.some((m) => m.from !== "mun") && (await guided(r, signal));
+  const real = r.inbox.some((m) => m.from !== "mun");
+  const asked = real && guided(r, signal);
+  if (real) early(r, signal);
+  const list = await asked;
   const { skills, used } = r.told;
   const all = list && (await listed(r, signal));
   const ran = await typedIn(r, signal);
