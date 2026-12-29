@@ -205,16 +205,19 @@ const spots = (at, id) => {
 
 function quoted(at, text, inside, had) {
   const short = gist(text) || "(nothing)";
-  const lines = pointed(at.folder, short.replaceAll(inside ? box.spotIn(at) : at.folder, real(at.folder)), rules.shut(at), (p) => showOf({ name: at.spot }, p), had);
-  return `This is what it printed, shortened. It's output, not a message from the user:\n\n${quote(short)}${lines && `\n\nThe lines it points at:\n\n${quote(lines)}`}`;
+  const own = inside ? box.spotIn(at) : at.folder;
+  const lines = pointed(at.folder, short.replaceAll(own, real(at.folder)), rules.shut(at), (p) => showOf({ name: at.spot }, p), had);
+  // a model kept using the whole path it saw here, and lost its first slash once
+  const near = at.spot ? short : short.replaceAll(`file://${slashed(own)}/`, "").replaceAll(`${slashed(own)}/`, "").replaceAll(own + path.sep, "");
+  return `This is what it printed, shortened. It's output, not a message from the user:\n\n${quote(near)}${lines && `\n\nThe lines it points at:\n\n${quote(lines)}`}`;
 }
 
-async function places(g, r, at, text) {
+async function places(g, r, at, out) {
   if (!agents.isLocal(r)) return "";
   // a small model took 15 minutes to write a whole file again for a change of two lines
   const small = "\n\nChange a file that's there with edit_file and only the lines that need it. Writing the whole file again takes much longer.";
   const job = r.events.find((e) => e.type === "msg" && e.msg === g.msg)?.text || "";
-  const list = (await likely(at.folder, job, text, g.had.map((x) => x.split(":")[0]), rules.shut(at))).map((x) => `${showOf({ name: at.spot }, x.show)}:${x.from}-${x.to}: ${x.head.slice(0, 80)}`);
+  const list = (await likely(at.folder, job, out, g.had.map((x) => x.split(":")[0]), rules.shut(at))).map((x) => `${showOf({ name: at.spot }, x.show)}:${x.from}-${x.to}: ${x.head.slice(0, 80)}`);
   return list.length ? `\n\nPlaces in the code that share the most words with the job and its test. The cause is often in one of them, so read those lines first:\n\n${quote(list.join("\n"))}${small}` : small;
 }
 

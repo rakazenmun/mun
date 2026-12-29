@@ -57,3 +57,38 @@ test("test files are found by name, folder, config and the command itself", asyn
   assert.notEqual(next.mark, mark);
   assert.deepEqual(compare(checks, next.checks), []);
 });
+
+test("node's own report of a failed check comes once and without its small print", () => {
+  const out = `TAP version 13
+ok 1 - fine
+not ok 2 - adds
+  ---
+  duration_ms: 1.5
+  type: 'test'
+  location: '/tmp/x/a.test.js:3:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 3
+    - 4
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 4
+  actual: 3
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/x/a.test.js:4:10)
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 1
+# fail 1
+# cancelled 0
+`;
+  assert.equal(gist(out), ["not ok 2 - adds", "  ---", "  error: |-", "    Expected values to be strictly equal:", "    + actual - expected", "    + 3", "    - 4", "  stack: |-", "    TestContext.<anonymous> (file:///tmp/x/a.test.js:4:10)", "  ...", "# tests 2", "# pass 1", "# fail 1"].join("\n"));
+  assert.match(gist(out.replace(/ {4}\+ actual[\s\S]*?- 4\n/, "").replace("'AssertionError'", "'TypeError'")), /name: 'TypeError'\n {2}expected: 4\n {2}actual: 3/);
+});

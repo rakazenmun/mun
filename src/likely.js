@@ -4,12 +4,13 @@ import { real, grab, folded, heads, made } from "./tools.js";
 import { isTest, imports } from "./frames.js";
 
 const CODE = /\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|kts|swift|cs|php|c|cc|cpp|h|hpp|m|mm|scala|lua|ex|exs|dart|vue|svelte|luau)$/i;
+const side = /(?:^|\/)(?:bench|benchmarks?|examples?|docs?|scripts?|fixtures)\//;
 const FILES = 3000;
 const BYTES = 1e7;
 const BIG = 120;
 const STEP = 60;
 const PLACES = 6;
-const dull = new Set("the and for that this with from not are was has have when its into out can but you your new const let return await async function export import true false null assert equal deepequal strictequal test expect get set length name undefined then after before how what still also self def none class public static void string".split(" "));
+const dull = new Set("the and for that this with from not are was has have when its into out can but you your new const let return await async function export import true false null assert equal deepequal strictequal test expect get set length name undefined then after before how what still also self def none class public static void string error expected actual values strictly deep testcontext anonymous file tests pass fail stack input match".split(" "));
 
 const stem = (w) => (w.length > 4 ? w.replace(/(?:ing|ed|es|s|e)$/, "") : w);
 
@@ -99,6 +100,7 @@ export async function likely(folder, job, test, tests = [], shut) {
     x.score = 0;
     for (const [w, n] of x.has) x.score += (want.get(w) * Math.log(1 + (all.length - seen.get(w) + 0.5) / (seen.get(w) + 0.5)) * n * 2.2) / (n + 1.2 * (0.7 + (0.3 * x.size) / mean));
     if (near.has(x.show)) x.score *= 1.4;
+    if (side.test(x.show)) x.score /= 2;
   }
   return all.filter((x) => x.score > 0).sort((a, b) => b.score - a.score).slice(0, PLACES);
 }

@@ -87,8 +87,19 @@ export function madeUp(text) {
   return -1;
 }
 
+// node says the same values twice for a failed check, once as a comparison and once in full
+function lean(text) {
+  return text
+    .replace(/^( +)---\n[\s\S]*?\n\1\.\.\.$/gm, (all, pad) => {
+      const parts = all.split(new RegExp(`\\n(?=${pad}\\S)`));
+      const both = /actual - expected|^ +[+-] /m.test(parts.find((x) => /^ +error:/.test(x)) || "");
+      return parts.filter((x) => !/^ +(?:duration_ms|type|failureType|location|operator)\b|^ +(?:code: 'ERR_(?:ASSERTION|TEST_FAILURE)'|name: 'AssertionError')\s*$/.test(x) && !(both && /^ +(?:expected|actual):/.test(x))).join("\n");
+    })
+    .replace(/^# (?:suites|cancelled|skipped|todo) 0$|^# duration_ms .*$|^TAP version \d+$|^1\.\.\d+$/gm, "");
+}
+
 // what an agent needs to see from a failed test
-export const gist = (text) => shrink(text, 3000);
+export const gist = (text) => shrink(lean(plain(text)), 3000);
 
 // the same failure reads the same with other times, line numbers and temp folders
 export function alike(text) {
