@@ -192,7 +192,7 @@ test("a folder with thousands of files lists the first thousand and counts the r
   const wide = path.join(folder, "wide");
   fs.mkdirSync(wide);
   for (let i = 0; i < 1203; i++) fs.writeFileSync(path.join(wide, `n${String(i).padStart(4, "0")}`), "");
-  const list = (await go("list_files", { path: "wide" })).output.split("\n");
+  const list = (await go("list_files", { path: "wide" })).output.split(/, |\n/);
   assert.equal(list.length, 1001);
   assert.deepEqual(list.slice(-2), ["n0999", "(203 more)"]);
 });

@@ -555,6 +555,35 @@ function walk(dir, base, depth, out, fold, ours = mine(dir), most = 400) {
   if (more > 0) out.push(`${base ? `${base}/` : ""}(${more.toLocaleString("en-US")} more)`);
 }
 
+// a repo of 600 files took 5,000 tokens to list, most of them the same folder names over and over
+const PLAIN = 60;
+const ROOM = 7000;
+
+function shelve(out) {
+  if (out.length <= PLAIN) return out.join("\n");
+  const last = out.filter((l) => l.startsWith("("));
+  const list = out.filter((l) => !l.startsWith("("));
+  const has = new Set(list.map((l) => l.slice(0, l.replace(/\/( \(folded\))?$/, "").lastIndexOf("/") + 1)));
+  const dirs = new Map([["", []]]);
+  for (const l of list) {
+    if (has.has(l)) continue;
+    const at = l.replace(/\/( \(folded\))?$/, "").lastIndexOf("/") + 1;
+    dirs.set(l.slice(0, at), [...(dirs.get(l.slice(0, at)) || []), l.slice(at)]);
+  }
+  const line = ([dir, files]) => (dir ? `${dir}: ${files.join(", ")}` : files.join(", "));
+  const rows = [...dirs].filter(([, files]) => files.length).map((d) => [d[0], line(d), d[1].length]);
+  let size = rows.reduce((n, r) => n + r[1].length, 0);
+  for (const r of rows.filter((r) => r[0]).sort((a, b) => b[1].length - a[1].length)) {
+    if (size <= ROOM || r[2] < 20) break;
+    size -= r[1].length;
+    r[1] = `${r[0]}: ${r[2]} files, list ${r[0].slice(0, -1)} to see them`;
+  }
+  let left = ROOM * 2;
+  const some = rows.findIndex((r) => (left -= r[1].length + 1) < 0);
+  const more = some > 0 && !last.length ? [`(${rows[some][0]} and more aren't listed here. Give a path to list one folder.)`] : last;
+  return [...rows.slice(0, some > 0 ? some : rows.length).map((r) => r[1]), ...more].join("\n");
+}
+
 export function tree(folder) {
   const out = [];
   walk(real(folder), "", 4, out);
@@ -1237,9 +1266,9 @@ export async function runTool(agent, name, input, ctx) {
   if (name === "list_files" && every) {
     const lists = repos.map((r) => {
       const out = [];
-      walk(real(r.folder), "", 3, out, !ctx.local, undefined, Math.round(400 / repos.length));
+      walk(real(r.folder), "", 3, out, !ctx.local, undefined, Math.round(3000 / repos.length));
       if (out.cut) out.push(`(${r.name}:${out.cut}/ and more aren't listed here. Give a path to list one folder.)`);
-      return `${r.name}:\n${out.join("\n") || "(empty)"}`;
+      return `${r.name}:\n${shelve(out) || "(empty)"}`;
     });
     return { output: lists.join("\n\n"), label: repos.map((r) => r.name).join(", ") };
   }
@@ -1249,9 +1278,9 @@ export async function runTool(agent, name, input, ctx) {
     if (!kept(agent, spot)) await gate(ctx, spot, input.reason, "list", "list this folder");
     still(spot);
     const out = [];
-    walk(spot.full, "", 3, out, !ctx.local);
+    walk(spot.full, "", 3, out, !ctx.local, undefined, 3000);
     if (out.cut) out.push(`(${out.cut}/ and more aren't listed here. Give a path to list one folder.)`);
-    return { output: out.length ? out.join("\n") : "(empty)", label: spot.show };
+    return { output: shelve(out) || "(empty)", label: spot.show };
   }
 
   if (name === "read_file") {

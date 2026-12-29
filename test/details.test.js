@@ -79,10 +79,16 @@ test("undo gives a deleted script back its right to run", { skip: win }, async (
   for (const p of ["a.sh", "b.sh"]) assert.equal(fs.statSync(s.at(p)).mode & 0o777, 0o755, p);
 });
 
-test("list_files says when there is more than it shows", async () => {
-  const s = setup(Object.fromEntries(Array.from({ length: 9 }, (_, d) => Array.from({ length: 60 }, (_, f) => [`d${d}/f${f}.txt`, ""])).flat()));
-  assert.match(await s.run("list_files", {}), /d6\/f0\.txt[\s\S]*\n\(d7\/ and more aren't listed here\. Give a path to list one folder\.\)$/);
-  assert.doesNotMatch(await s.run("list_files", { path: "d8" }), /aren't listed/);
+test("list_files keeps a big folder short and says what it left out", async () => {
+  const many = (dirs, files) => Object.fromEntries(Array.from({ length: dirs }, (_, d) => Array.from({ length: files }, (_, f) => [`d${d}/f${f}.txt`, ""])).flat());
+  const s = setup({ ...many(9, 200), "a.txt": "", "d1/sub/b.txt": "" });
+  const out = await s.run("list_files", {});
+  assert.match(out, /^a\.txt\nd0\/: 200 files, list d0 to see them\n/);
+  assert.match(out, /\nd1\/sub\/: b\.txt\n/);
+  assert.ok(out.length < 8000, out.length);
+  assert.match(await s.run("list_files", { path: "d8" }), /^f0\.txt, f1\.txt, /);
+  assert.match(await setup(many(1500, 1)).run("list_files", {}), /^d0\/: f0\.txt\n[\s\S]*\n\(d\d+\/ and more aren't listed here\. Give a path to list one folder\.\)$/);
+  assert.equal(await setup(many(3, 5)).run("list_files", {}), Object.keys(many(3, 5)).map((f, i) => (i % 5 ? f : `${path.dirname(f)}/\n${f}`)).join("\n"));
 });
 
 test("search_files says which big files it left out", async () => {
