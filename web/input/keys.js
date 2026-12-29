@@ -1,5 +1,5 @@
 import { asking, closeAsk } from "../ask.js";
-import { api, app, agentById, here, reposOf } from "../state.js";
+import { api, app, agentById, here, inHere, reposOf } from "../state.js";
 import { esc, $ } from "../text.js";
 import { later, main, sheet, toast } from "../draw.js";
 import { openSheet } from "../sheet.js";
@@ -97,7 +97,8 @@ function recall(ev) {
   const el = ev.target;
   if (!["ArrowUp", "ArrowDown"].includes(ev.key) || ev.shiftKey || ev.altKey || ev.ctrlKey || ev.metaKey || ev.isComposing) return false;
   if (!el.matches('[data-form="say"] textarea') || (el.value && el.value !== past.text)) return false;
-  const said = [...new Set(app.live.events.filter((e) => e.type === "msg" && e.dir === "in" && e.from === "user" && e.text).map((e) => e.text).reverse())];
+  const a = agentHere();
+  const said = [...new Set(app.chat.filter((m) => m.typed && m.text && m.at >= a.added && (m.to === a.name || m.to === "everyone") && inHere(m)).map((m) => m.text).reverse())];
   const at = (el.value ? past.at : -1) + (ev.key === "ArrowUp" ? 1 : -1);
   if (at < -1 || at >= said.length || (!el.value && ev.key === "ArrowDown")) return false;
   Object.assign(past, { at, text: said[at] || "" });
