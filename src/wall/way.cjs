@@ -30,7 +30,7 @@ class Way extends Duplex {
       if (!/^HTTP\/1\.\d 200/.test(got.toString("latin1", 0, 14))) return this.destroy(this.no(host));
       this.connecting = false;
       if (got.length > end + 4) this.push(got.subarray(end + 4));
-      s.on("data", (x) => this.push(x) || s.pause());
+      s.on("data", (x) => (this.clock?.refresh(), this.push(x) || s.pause()));
       s.on("end", () => this.push(null));
       this.emit("connect");
       this.emit("ready");
@@ -48,6 +48,7 @@ class Way extends Duplex {
   }
 
   _write(d, enc, done) {
+    this.clock?.refresh();
     if (this.connecting) this.go = () => this.way.write(d, enc, done);
     else if (this.way.writable) this.way.write(d, enc, done);
     else done();
