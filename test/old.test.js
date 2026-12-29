@@ -30,7 +30,7 @@ async function bringAll() {
 
 const reset = () => {
   old.clear();
-  for (const d of [".claude", ".codex"]) fs.rmSync(path.join(home, d), { recursive: true, force: true });
+  for (const d of [".claude", ".codex"]) fs.rmSync(path.join(home, d), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 };
 const texts = (id) => old.view(id, 0).rows.map((r) => [r.r, r.t]);
 

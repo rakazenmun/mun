@@ -49,7 +49,7 @@ async function bringAll() {
 
 async function reset() {
   await call("DELETE", "/api/old");
-  for (const d of [".claude", ".codex"]) fs.rmSync(path.join(home, d), { recursive: true, force: true });
+  for (const d of [".claude", ".codex"]) fs.rmSync(path.join(home, d), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
 async function until(check, ms = 8000) {
