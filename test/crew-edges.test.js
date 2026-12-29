@@ -228,16 +228,16 @@ test("an agent whose saved chat was damaged gets back what the page still has", 
   assert.match(history[0].content, /- user to you: the logo is blue/);
 });
 
-test("mun killed right after the last answer was saved doesn't ask for a Retry that does nothing", () => {
+test("mun killed right after the last answer was saved doesn't ask for a Resume that does nothing", () => {
   const { list: [ada] } = crew("Ada");
   ada.history = [{ role: "user", content: "[chat] user to you: hi" }, { role: "assistant", content: "Hello." }];
   saveHistory(ada);
   store.drop(path.join(ada.dir, "rest.json"));
   fs.writeFileSync(path.join(ada.dir, "working"), "");
-  assert.equal(reopen(ada.data).status, "idle");
+  assert.ok(!reopen(ada.data).cut);
   assert.ok(!fs.existsSync(path.join(ada.dir, "working")));
   ada.history.push({ role: "user", content: "[chat] user to you: and now?" });
   saveHistory(ada);
   fs.writeFileSync(path.join(ada.dir, "working"), "");
-  assert.equal(reopen(ada.data).status, "error");
+  assert.equal(reopen(ada.data).cut, true);
 });

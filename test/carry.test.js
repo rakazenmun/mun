@@ -58,6 +58,8 @@ test("a plain answer after a limit reaches the user when mun was reopened in bet
   await post(id, "Ann", "2+2?");
   await until(() => agents.get(a).status === "limit");
   agents.boot();
+  assert.equal(agents.get(a).cut, true);
+  await api("POST", `/api/agents/${a}/resume`);
   await until(async () => (await chat(id)).includes("Ann>user: Four."));
 });
 
