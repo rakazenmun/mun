@@ -38,7 +38,8 @@ function code(spot, n) {
 }
 
 // the lines a failure points at, so the agent doesn't spend a step on each
-export function pointed(folder, text, shut, name = (p) => p) {
+// had keeps which tests it saw whole, so they come once
+export function pointed(folder, text, shut, name = (p) => p, had = []) {
   const top = real(folder);
   const found = new Map();
   const parts = [];
@@ -53,13 +54,14 @@ export function pointed(folder, text, shut, name = (p) => p) {
         const spot = resolve(top, file);
         const got = spot.inside && spot.full === file && !parts.some((x) => x.test && x.show === show && x.from <= n && x.to >= n) && code(spot, Number(n));
         found.set(id, true);
-        if (got) parts.push({ ...got, show });
+        if (got && !had.includes(`${show}:${got.from}`)) parts.push({ ...got, show });
       } catch {}
     }
   }
   const few = parts.length > MOST ? [...parts.slice(0, MOST - 1), parts.at(-1)] : parts;
   let left = LONG;
   const out = few.filter((x, i) => (left -= x.text.length) >= 0 || !i).map((x) => `${name(x.show)}\n${x.text}`);
+  for (const x of few) if (x.test) had.push(`${x.show}:${x.from}`);
   const made = where(top, few.filter((x) => x.test), shut, name);
   return [...out, made && `Where the test's calls are made:\n${made}`].filter(Boolean).join("\n");
 }

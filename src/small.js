@@ -211,6 +211,13 @@ export function saw(help, call, out, denied) {
   if (/\b(?:test|run|build|make|start)\b/.test(input.command) || [...t.wrote.keys()].some((f) => code.test(f) && input.command.includes(path.basename(f)))) for (const w of t.wrote.values()) w.ran = true;
 }
 
+// mun ran the test for it
+export function tested(help, passed) {
+  for (const w of help.turn.wrote.values()) w.ran = true;
+  help.turn.failed = "";
+  help.turn.passed = passed;
+}
+
 export function hint(help, call, out) {
   const t = help.turn;
   if (t.again && !/error|\[mun\]/i.test(out.output)) return `\n\n[mun] You wrote ${call.input.path} again right after the last time. It is saved, so don't write it once more. If it does what the user asked, answer them now.`;

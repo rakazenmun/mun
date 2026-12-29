@@ -61,9 +61,31 @@ test("the agent sees how the test fails while it starts", async () => {
   assert.match(calls[0], /`node check\.js` failed with exit code 1 on the folder as it was before you started\. [\s\S]*> Error: wanted 42/);
   assert.match(calls[0], /The lines it points at:[^>]*> check\.js[^>]*> 1: const got/);
   assert.match(calls[3], /That was try 1 of 5\. It's the same failure as before/);
-  assert.deepEqual((await events(a.id)).filter((e) => e.name === "test").map((e) => [e.early, e.try, e.status]), [[true, undefined, "failed"], [undefined, 1, "failed"], [undefined, 2, "done"]]);
+  assert.deepEqual((await events(a.id)).filter((e) => e.name === "test").map((e) => [e.mid ? "change" : e.early ? "start" : e.try, e.status]), [["start", "failed"], ["change", "failed"], [1, "failed"], ["change", "done"], [2, "done"]]);
+  assert.match(calls[2], /with this change and it still fails the same way/);
+  assert.match(calls[4], /with this change and it passes\. If nothing else is left/);
   assert.ok(!("first" in (await over(a.id))));
   assert.deepEqual(fs.readdirSync(path.join(home, "tests")), []);
+});
+
+test("a change that fails another way shows how, without the test it saw before", async () => {
+  const a = await agent("Tim", { "a.js": "exports.n = () => 1;\n", "a.test.js": 'const test = (name, run) => run();\nconst assert = require("node:assert");\nconst { n } = require("./a.js");\n\ntest("n", () => {\n  assert.equal(n(), 3);\n});\n' });
+  mock.queue.by.Tim = [write("a.js", "exports.n = () => 2;\n"), write("a.js", "exports.n = () => 3;\n"), say("ok")];
+  await go(a, "node a.test.js");
+  await over(a.id);
+  const calls = sent("Tim");
+  assert.match(calls[0], /5: test\(.*Where the test's calls are made:.*a\.js:1: exports\.n = \(\) => 1;.*mun runs it again by itself/);
+  assert.equal(calls[1].split("5: test(").length, 2);
+  assert.match(calls[1], /with this change and it failed with exit code 1.*2 == 3/);
+  assert.match(calls[2], /and it passes/);
+});
+
+test("a test that passed from the start says nothing after a change", async () => {
+  const a = await agent("Uma", { "check.js": "" });
+  mock.queue.by.Uma = [write("a.txt", "1"), say("ok")];
+  await go(a);
+  await over(a.id);
+  assert.doesNotMatch(sent("Uma")[1], /with this change/);
 });
 
 test("a slow test doesn't hold the agent up", async () => {
@@ -91,15 +113,6 @@ test("the lines it points at never show a key you saved in mun", async () => {
   const all = sent("Kay").join("");
   assert.match(all, /const key = .{0,8}\[key hidden\]/);
   assert.doesNotMatch(all, /test-early-112233/);
-});
-
-test("a slow test doesn't hold the agent up", async () => {
-  const a = await agent("Cy", { "check.js": "if (!require('fs').existsSync('a.txt')) setTimeout(() => {}, 20000);\n" });
-  mock.queue.by.Cy = [write("a.txt", "x"), say("ok")];
-  await go(a);
-  assert.equal((await over(a.id)).state, "pass");
-  assert.equal((await events(a.id)).filter((e) => e.name === "test").length, 1);
-  assert.equal(sent("Cy").length, 2);
 });
 
 test("it never runs a command you didn't allow", async () => {

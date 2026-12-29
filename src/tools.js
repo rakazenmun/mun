@@ -580,7 +580,7 @@ function shelve(out) {
   }
   let left = ROOM * 2;
   const some = rows.findIndex((r) => (left -= r[1].length + 1) < 0);
-  const more = some > 0 && !last.length ? [`(${rows[some][0]} and more aren't listed here. Give a path to list one folder.)`] : last;
+  const more = some > 0 ? [`(${rows[some][0]} and more aren't listed here. Give a path to list one folder.)`] : last;
   return [...rows.slice(0, some > 0 ? some : rows.length).map((r) => r[1]), ...more].join("\n");
 }
 

@@ -31,6 +31,7 @@ const SAME = 3;
 const EARLY = Number(process.env.MUN_TEST_EARLY ?? 60000);
 // a quick test is over before a model gets through its first step, so that step can start from how it fails
 const HOLD = Number(process.env.MUN_TEST_HOLD ?? 15000);
+const FAST = 20000;
 const MINE = "You stopped it.";
 const root = path.join(fs.realpathSync(store.home), "tests");
 const goals = store.load("goals.json", {});
@@ -53,7 +54,7 @@ const testOf = (g) => (g.repo ? `${g.command} in ${g.repo}` : g.command);
 const isOn = (g) => !!g && open.includes(g.state);
 
 function view(g) {
-  const { base, deps, mark, last, seen, first, start, looked, ...rest } = g;
+  const { base, deps, mark, last, seen, first, took, mid, had, start, looked, ...rest } = g;
   return rest;
 }
 
@@ -200,9 +201,9 @@ const spots = (at, id) => {
   return { inside, to, read: (out) => home(clean(out), inside ? "/tmp/mun-test" : to, inside ? box.spotIn(at) : at.folder) };
 };
 
-function quoted(at, text, inside) {
+function quoted(at, text, inside, had) {
   const short = gist(text) || "(nothing)";
-  const lines = pointed(at.folder, short.replaceAll(inside ? box.spotIn(at) : at.folder, real(at.folder)), rules.shut(at), (p) => showOf({ name: at.spot }, p));
+  const lines = pointed(at.folder, short.replaceAll(inside ? box.spotIn(at) : at.folder, real(at.folder)), rules.shut(at), (p) => showOf({ name: at.spot }, p), had);
   return `This is what it printed, shortened. It's output, not a message from the user:\n\n${quote(short)}${lines && `\n\nThe lines it points at:\n\n${quote(lines)}`}`;
 }
 
@@ -215,15 +216,38 @@ async function peek(g) {
   const stop = new AbortController();
   peeks.set(g.agentId, stop);
   const timer = setTimeout(() => stop.abort(), EARLY);
+  const from = Date.now();
   const got = await trial(at, g.command, inside, to, stop.signal, () => {}, broker.saw(at, g.command), walled(r, g)).catch(() => null);
   clearTimeout(timer);
+  if (got && !stop.signal.aborted) g.took = Date.now() - from;
   if (stop.signal.aborted || !r.running || g.state !== "work" || !["pass", "fail"].includes(got?.state)) return;
   const text = read(got.out);
   const passed = got.state === "pass";
   agents.addEvent(r, { type: "tool", name: "test", label: g.repo ? `${g.repo}: ${g.command}` : g.command, status: passed ? "done" : "failed", note: passed ? "passed" : "failed", early: true, output: text.trim() || "It printed nothing.", end: Date.now() });
   if (!passed) g.first = same(got.how, text);
-  agents.nudge(g.agentId, passed ? `\`${g.command}\` passes on the folder as it was before you started, so it doesn't check this job yet.` : `\`${g.command}\` failed with ${got.how} on the folder as it was before you started. ${quoted(at, text, inside)}`);
+  agents.nudge(g.agentId, passed ? `\`${g.command}\` passes on the folder as it was before you started, so it doesn't check this job yet.` : `\`${g.command}\` failed with ${got.how} on the folder as it was before you started. ${quoted(at, text, inside, (g.had = []))}${g.took < FAST ? "\n\nmun runs it again by itself after each change you make and shows you the result, so you don't have to run it." : ""}`);
 }
+
+// an agent had the right fix, doubted it, and took it back before anything told it so
+agents.onChanged(async (r, signal) => {
+  const g = goals[r.data.id];
+  if (g?.state !== "work" || !(g.took < FAST)) return "";
+  const at = placeOf(g);
+  const { inside, to, read } = spots(at, `${g.id}-now`);
+  if (!free(r, g)) return "";
+  const stop = AbortSignal.any([signal, AbortSignal.timeout(FAST * 2)]);
+  const got = await trial(at, g.command, inside, to, stop, () => {}, broker.saw(at, g.command), walled(r, g)).catch(() => null);
+  if (stop.aborted || goals[r.data.id] !== g || g.state !== "work" || !["pass", "fail"].includes(got?.state)) return "";
+  const text = read(got.out);
+  const passed = got.state === "pass";
+  agents.addEvent(r, { type: "tool", name: "test", label: g.repo ? `${g.repo}: ${g.command}` : g.command, status: passed ? "done" : "failed", note: passed ? "passed" : "failed", early: true, mid: true, output: text.trim() || "It printed nothing.", end: Date.now() });
+  if (passed && !g.first) return "";
+  if (passed) return `[test] mun ran \`${g.command}\` with this change and it passes. If nothing else is left to do, end your turn now with your answer.`;
+  const print = same(got.how, text);
+  const again = print === (g.mid ?? g.last ?? g.first);
+  g.mid = print;
+  return again ? `[test] mun ran \`${g.command}\` with this change and it still fails the same way.` : `[test] mun ran \`${g.command}\` with this change and it failed with ${got.how}. ${quoted(at, text, inside, (g.had ||= []))}`;
+});
 
 const same = (how, text) => `${how}\n${alike(text)}`;
 
@@ -286,7 +310,7 @@ async function check(g) {
   const print = same(got.how, text);
   const still = print === g.last && now.mark === g.mark;
   g.seen[print] = (g.seen[print] || 0) + 1;
-  Object.assign(g, { last: print, mark: now.mark });
+  Object.assign(g, { last: print, mid: undefined, had: undefined, mark: now.mark });
   if (n >= g.most) return finish(g, `It still fails after ${many(n, "try", "tries")}.`);
   if (still) return finish(g, "It failed the same way again and no files had changed.");
   if (g.seen[print] >= SAME) return finish(g, `It failed the same way ${SAME} times.`);

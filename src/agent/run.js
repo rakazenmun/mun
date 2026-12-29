@@ -24,7 +24,7 @@ import { madeUp, untold } from "../output.js";
 import * as slips from "../slips.js";
 import * as aid from "../small.js";
 import { safe, keep, past } from "./disk.js";
-import { setStatus, goOn, addEvent, payer, saveHistory, isLocal, updateEvent, log, pid, members, due, gone, runners, saveInbox, onWake, setNow } from "./runners.js";
+import { setStatus, goOn, addEvent, payer, saveHistory, isLocal, updateEvent, log, pid, members, due, gone, runners, saveInbox, onWake, setNow, afterChange } from "./runners.js";
 import { why as plainly } from "../../web/why.js";
 import { over, block, blank, sizes, helper, count, bill, turn } from "./spend.js";
 import { held, hold } from "./limits.js";
@@ -659,6 +659,9 @@ async function wake(r) {
           r.last = `${call.name.replace("_", " ")} ${tool.label}`.trim();
         }
         for (const tool of await slips.tell(r.data, edits, results, ctx.shut)) updateEvent(r, tool);
+        const now = r.tested && edits.length && !signal.aborted && (await afterChange(r, signal));
+        if (now) results.findLast((x) => x.id === edits.at(-1).id).output += `\n\n${now}`;
+        if (now && help) aid.tested(help, now.includes("and it passes"));
         hush();
         waiting = [];
         failed = results.some((x) => x.isError);

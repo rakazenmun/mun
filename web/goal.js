@@ -13,7 +13,7 @@ export const goalLine = ({ command = "", tries = 5, repo, repos = [] } = {}, nee
 
 // feed
 const how = { running: "running", waiting: "waiting on you", stopped: "stopped" };
-export const testNote = (e) => `${e.note || how[e.status] || e.status} · ${e.early ? "at the start" : e.name === "check" ? `round ${e.try} of ${e.most}` : `try ${e.try} of ${e.most}`}`;
+export const testNote = (e) => `${e.note || how[e.status] || e.status} · ${e.mid ? "after a change" : e.early ? "at the start" : e.name === "check" ? `round ${e.try} of ${e.most}` : `try ${e.try} of ${e.most}`}`;
 
 function filesHtml(files = [], packs = []) {
   const [old, fresh, bent, more] = [files, packs].flatMap((l) => [l.filter((f) => f.how !== "add"), l.filter((f) => f.how === "add")]);

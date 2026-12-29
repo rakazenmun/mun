@@ -94,8 +94,10 @@ test("the message box takes a test command and the agent works until it passes",
   assert.equal(await page.locator("#goal .goal-state").textContent(), "Passed on try 2 of 4");
   assert.equal(await page.locator("#live-pill").textContent(), "Done");
   assert.match(await page.locator(".ev-msg.mine .goal-note").textContent(), /Until npm test passes/);
-  await page.locator('.ev-tool.failed[data-test] summary').click();
-  assert.match(await page.locator('.ev-tool.failed[data-test] pre').textContent(), /nothing adds up to 0/);
+  await page.locator('.ev-tool.failed[data-test] .r', { hasText: "failed · after a change" }).waitFor();
+  const first = page.locator('.ev-tool.failed[data-test]', { hasText: "try 1 of 4" });
+  await first.locator("summary").click();
+  assert.match(await first.locator("pre").textContent(), /nothing adds up to 0/);
   await snap("goal-2-passed");
   await page.emulateMedia({ colorScheme: "dark" });
   await snap("goal-2-passed-dark");
