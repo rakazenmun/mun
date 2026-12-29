@@ -31,6 +31,7 @@ export async function near(id, spot = "") {
 const seen = async (id, spot, g) => ({ ...(await fix.state(id, spot, g.ahead && g.behind)), near: g.ahead ? await near(id, spot) : [] });
 
 const late = new Map();
+let turn = 0;
 
 // a big repo with many branches takes a while, and the page gets the rest when it's there
 export async function clashes(id, spot = "", g) {
@@ -41,7 +42,9 @@ export async function clashes(id, spot = "", g) {
   const all = seen(id, spot, g).catch(() => ({}));
   const got = await Promise.race([all, new Promise((done) => setTimeout(done, 1000))]);
   if (got) return got;
-  all.then((x) => (late.set(key, x), send({ op: "clash", agentId: id })));
+  // an answer from before another agent's commit said nothing clashed
+  const from = turn;
+  all.then((x) => (from === turn && late.set(key, x), send({ op: "clash", agentId: id })));
   return { checking: true };
 }
 
@@ -63,6 +66,8 @@ async function look(id) {
 
 bus.on("out", (p) => {
   if (p.op !== "git" || !p.agentId) return;
+  turn++;
+  late.clear();
   clearTimeout(timers.get(p.agentId));
   timers.set(p.agentId, setTimeout(() => (timers.delete(p.agentId), look(p.agentId).catch(() => {})), 1500).unref());
 });

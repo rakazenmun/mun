@@ -545,6 +545,21 @@ test("two agents on the same lines are named early, once", async () => {
   assert.deepEqual(await said(), [`${bo.name} and ${s.a.name} are changing the same lines in a.txt. The one you merge second will have conflicts to fix.`]);
 });
 
+test("a slow look for the same lines isn't shown after another agent changed them", async (t) => {
+  const s = await setup({ "a.txt": doc(), "b.txt": doc() }, { "a.txt": doc({ 3: "ada" }) }, { "b.txt": doc({ 1: "me" }) });
+  const bo = await api("POST", "/api/agents", { keyId: key.id, name: `Bo ${++n}`, model: "claude-test", repo: s.repo });
+  const real = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms, ...more) => real(fn, ms === 1000 ? 0 : ms, ...more);
+  t.after(() => (globalThis.setTimeout = real));
+  assert.equal((await api("GET", `/api/agents/${s.id}/git`)).checking, true);
+  await new Promise((done) => real(done, 1000));
+  mock.queue.by[bo.name] = [[{ tool: "write_file", input: { path: "a.txt", content: doc({ 3: "bo" }) } }], [{ text: "ok" }]];
+  await api("POST", "/api/chat", { to: bo.name, text: "go" });
+  await until(async () => !mock.queue.by[bo.name].length && (await api("GET", `/api/agents/${bo.id}`)).agent.status === "idle");
+  await until(async () => (await box(bo.id)).near.length);
+  assert.deepEqual((await box(s.id)).near.map((x) => x.name), [bo.name]);
+});
+
 test("several branches go in one after another, and it stops at the one that breaks the test", async () => {
   const s = await setup(code, { "ada.txt": "ada\n" }, { "me.txt": "me\n" });
   const project = (await api("POST", "/api/projects", { name: "Line" })).id;
