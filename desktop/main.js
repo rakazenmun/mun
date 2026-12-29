@@ -5,7 +5,7 @@ import { updates } from "./update.js";
 import { fixPath } from "./path.js";
 import { broken } from "./broken.js";
 import { closePages, windowFor } from "./page.js";
-import { settle, trouble } from "../src/files.js";
+import { bye, gone, rush, watch } from "./quit.js";
 import { call, claim } from "../src/term/door.js";
 import { register, serve } from "./shell.js";
 import { rightClick } from "./menu.js";
@@ -43,6 +43,11 @@ function open(hash = "") {
   });
   win.once("ready-to-show", () => win.show());
   watchCrash(win);
+  win.on("close", (ev) => {
+    if (process.platform === "darwin" || gone()) return;
+    ev.preventDefault();
+    leave();
+  });
   win.on("closed", () => {
     win = null;
     if (process.platform !== "darwin") closePages();
@@ -72,6 +77,7 @@ function watchCrash(w) {
     at = Date.now();
   });
   w.on("unresponsive", () => log("error", "The window froze"));
+  w.on("query-session-end", rush);
   w.on("session-end", () => closed(0));
 }
 
@@ -107,18 +113,15 @@ app.on("activate", () => {
   if (!win && url) open();
 });
 
-let sure = false;
-
-function mayQuit() {
-  if (settle()) return true;
-  sure ||= dialog.showMessageBoxSync({ type: "warning", buttons: ["Keep Open", "Quit Anyway"], defaultId: 0, cancelId: 0, message: "mun couldn't save everything yet", detail: `${trouble().text} If you quit now, what isn't saved is lost.` }) === 1;
-  return sure;
+async function leave(go) {
+  await bye(() => win, go);
+  if (!gone() && !win) open();
 }
 
 app.on("before-quit", (ev) => {
-  if (mayQuit()) return closePages();
+  if (gone()) return closePages();
   ev.preventDefault();
-  if (!win) open();
+  leave();
 });
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
@@ -151,7 +154,10 @@ app.whenReady().then(async () => {
     console.error(err);
     oops("Unhandled", err);
   });
-  powerMonitor.on("shutdown", () => closed(0));
+  powerMonitor.on("shutdown", () => {
+    rush();
+    closed(0);
+  });
   let other = null;
   for (let i = 0; !(await claim(true)); i++) {
     other = holder();
@@ -167,7 +173,7 @@ app.whenReady().then(async () => {
     if (shells) serve(url, () => holder()?.shell);
     key = `#in=${(await call(door, "POST", "/api/devices/code", { name: "the mun app" })).code}`;
     open();
-    return updates(() => win, mayQuit);
+    return updates(() => win, leave);
   }
   if (other) {
     dialog.showErrorBox(...(other.away ? [`mun is open on ${other.away}`, "It uses this same folder. Close it there first."] : other.term ? ["A mun job is running in a terminal", "Open mun again when it's done."] : ["mun is already open", "Close the other one first."]));
@@ -179,6 +185,7 @@ app.whenReady().then(async () => {
     const { awake } = await import("./awake.js");
     const { use } = await import("../src/page/view.js");
     use(windowFor);
+    watch(await import("../src/leave.js"));
     await path;
     const server = await start({ port: 0 });
     url = `http://127.0.0.1:${server.address().port}/`;
@@ -188,7 +195,7 @@ app.whenReady().then(async () => {
     open();
     awake();
     alerts({ focused: () => !!win?.isFocused(), up: () => !!win, open: show });
-    updates(() => win, mayQuit);
+    updates(() => win, leave);
   } catch (err) {
     console.error(err);
     oops("Start", err);

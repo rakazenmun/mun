@@ -69,6 +69,10 @@ export function onEvent(p) {
   notify(p);
   hear(p);
   if (p.op === "toast") return toast(p.text);
+  if (p.op === "quitting") {
+    app.quitting = p.on;
+    return paintSaves();
+  }
   if (p.op === "saves") {
     if (app.saves.stuck && !p.saves.stuck) toast("Everything is saved again");
     app.saves = p.saves;

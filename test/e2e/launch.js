@@ -55,7 +55,7 @@ export function watched(app, home) {
 
 export async function launch({ env, args: mine = args, ...more }) {
   const bare = exe && process.platform === "darwin" && finder(env);
-  return watched(await _electron.launch({ cwd, args: [...mine, own(env)], ...(exe && { executablePath: exe }), env: { ...env, ...homed(env), ...bare }, timeout: 60000, ...more }), env.MUN_HOME);
+  return watched(await _electron.launch({ cwd, args: [...mine, own(env)], ...(exe && { executablePath: exe }), env: { MUN_TEST_QUIT: "stop", ...env, ...homed(env), ...bare }, timeout: 60000, ...more }), env.MUN_HOME);
 }
 
 const state = async () => {

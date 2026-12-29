@@ -57,7 +57,7 @@ function put(from, to) {
   fs.rmSync(from, { force: true });
 }
 
-function auto(win, mayQuit) {
+function auto(win, leave) {
   const { autoUpdater } = updater;
   if (process.env.APPIMAGE) swap(autoUpdater, process.env.APPIMAGE, (detail) => dialog.showErrorBox("mun couldn't update", detail));
   autoUpdater.autoInstallOnAppQuit = true;
@@ -65,15 +65,15 @@ function auto(win, mayQuit) {
     if (info.version === told) return;
     told = info.version;
     const { response } = await ask(win, { type: "info", buttons: ["Restart Now", "Later"], defaultId: 0, message: `mun ${info.version} is ready`, detail: "Restart mun to finish updating, or it updates the next time you quit." });
-    if (response === 0 && mayQuit()) autoUpdater.quitAndInstall();
+    if (response === 0) leave(() => autoUpdater.quitAndInstall());
   });
   autoUpdater.on("error", () => {});
   return () => autoUpdater.checkForUpdates().catch(() => {});
 }
 
-export function updates(win, mayQuit) {
+export function updates(win, leave) {
   if (!app.isPackaged) return;
-  const check = process.platform === "darwin" ? () => mac(win) : auto(win, mayQuit);
+  const check = process.platform === "darwin" ? () => mac(win) : auto(win, leave);
   setTimeout(check, 10000);
   setInterval(check, EVERY).unref();
 }

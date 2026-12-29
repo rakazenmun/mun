@@ -35,7 +35,7 @@ export async function open(tag, env = {}) {
   const app = watched(await _electron.launch({
     cwd: root,
     args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : []), own({ MUN_HOME: home })],
-    env: { ...process.env, MUN_HOME: home, MUN_CHATGPT_AUTH: mock.url, MUN_CHATGPT_URL: mock.url + "/cg", MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9", ...env },
+    env: { ...process.env, MUN_TEST_QUIT: "stop", MUN_HOME: home, MUN_CHATGPT_AUTH: mock.url, MUN_CHATGPT_URL: mock.url + "/cg", MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9", ...env },
     timeout: 60000,
   }), home);
   const page = await app.firstWindow();

@@ -94,7 +94,7 @@ let ready = true;
 
 test("Windows and Linux restart into an update only when you say so, and being offline is fine", () => on("win32", async () => {
   Object.assign(el, { boxes: [], press: 1 });
-  updates(() => null, () => ready);
+  updates(() => null, (go) => ready && go());
   mock.timers.tick(10000);
   mock.timers.tick(6 * 3600e3);
   assert.equal(up.asked, 2);

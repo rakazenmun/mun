@@ -96,6 +96,7 @@ async function launch() {
     env: {
       ...process.env,
       MUN_HOME: home,
+      MUN_TEST_QUIT: "stop",
       MUN_ANTHROPIC_URL: mock.url,
       MUN_OLLAMA_HOST: "http://127.0.0.1:9",
       MUN_RELEASES_URL: "http://127.0.0.1:9",

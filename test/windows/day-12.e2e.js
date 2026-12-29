@@ -115,7 +115,7 @@ test.before(async () => {
   const exe = process.env.MUN_APP;
   app = watched(await _electron.launch({
     ...(exe ? { executablePath: exe, args: [own({ MUN_HOME: home })] } : { cwd: root, args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : []), own({ MUN_HOME: home })] }),
-    env: { ...process.env, MUN_HOME: home, MUN_CHATGPT_AUTH: mock.url, MUN_CHATGPT_URL: mock.url + "/cg", MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9", MUN_TELEGRAM_API: `http://127.0.0.1:${tg.address().port}/tg`, MUN_BRIDGE_WAIT: "0" },
+    env: { ...process.env, MUN_TEST_QUIT: "stop", MUN_HOME: home, MUN_CHATGPT_AUTH: mock.url, MUN_CHATGPT_URL: mock.url + "/cg", MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9", MUN_TELEGRAM_API: `http://127.0.0.1:${tg.address().port}/tg`, MUN_BRIDGE_WAIT: "0" },
     timeout: 60000,
   }), home);
   page = await app.firstWindow();

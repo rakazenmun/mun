@@ -55,7 +55,7 @@ export function side() {
   count("chat-count", unread > 0 && !hash.startsWith("#/chat") ? unread : 0, "new");
   const open = here("tasks").filter((t) => t.status !== "done").length;
   count("task-count", open, "open");
-  const need = app.requests.length + here("agents").filter((a) => ["error", "budget"].includes(a.status)).length + unanswered().length + (raceWaits() ? 1 : 0) + mergesHere().length + offersHere().filter((o) => o.state === "open").length;
+  const need = app.requests.length + here("agents").filter((a) => a.cut || ["error", "budget"].includes(a.status)).length + unanswered().length + (raceWaits() ? 1 : 0) + mergesHere().length + offersHere().filter((o) => o.state === "open").length;
   count("need-count", hash.startsWith("#/dashboard") ? 0 : need, "waiting on you");
   awayPill();
   const pillBtn = document.getElementById("req-pill");
@@ -66,7 +66,7 @@ export function side() {
 export function paintSaves() {
   const { stuck, hurt } = app.saves;
   const box = document.getElementById("saves");
-  const html = [stuck, ...hurt].filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join("") + (hurt.length ? `<button class="x" data-act="saves-seen" title="Close" aria-label="Close">×</button>` : "");
+  const html = [stuck, ...hurt].filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join("") + (app.quitting ? `<span>mun quits when everyone is done. <button class="link" data-act="stay-open">Keep it open</button></span>` : "") + (hurt.length ? `<button class="x" data-act="saves-seen" title="Close" aria-label="Close">×</button>` : "");
   if (box.innerHTML !== html) box.innerHTML = html;
   box.hidden = !html;
 }
