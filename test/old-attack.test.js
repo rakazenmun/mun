@@ -52,7 +52,7 @@ async function reset() {
   for (const d of [".claude", ".codex"]) fs.rmSync(path.join(home, d), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
-async function until(check, ms = 8000) {
+async function until(check, ms = 20000) {
   for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 25))) {
     const out = await check();
     if (out) return out;

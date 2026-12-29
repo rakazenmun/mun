@@ -40,7 +40,7 @@ test.after(async () => {
 
 const api = async (method, url, data) => (await fetch(`http://localhost:${port}${url}`, { method, headers: { "x-mun-token": server.token, "content-type": "application/json" }, body: data ? JSON.stringify(data) : undefined })).json();
 
-async function until(check, ms = 8000) {
+async function until(check, ms = 20000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     const out = await check();

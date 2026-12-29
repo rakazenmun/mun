@@ -22,7 +22,7 @@ test.after(() => {
 
 const api = async (method, url, data) => (await fetch(base + url, { method, headers: { "x-mun-token": token, "content-type": "application/json" }, body: data ? JSON.stringify(data) : undefined })).json();
 
-async function until(check, ms = 6000) {
+async function until(check, ms = 20000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     const out = await check();

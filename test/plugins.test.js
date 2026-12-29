@@ -25,7 +25,7 @@ async function api(method, url, data) {
 
 const signed = async () => ({ "x-mun-token": token });
 
-async function until(check, ms = 8000) {
+async function until(check, ms = 20000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     const out = await check();

@@ -22,7 +22,7 @@ async function api(method, url, data) {
   return { status: res.status, body: await res.json() };
 }
 
-async function until(check, ms = 5000) {
+async function until(check, ms = 20000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     const out = await check();

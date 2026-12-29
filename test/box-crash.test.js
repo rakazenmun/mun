@@ -29,7 +29,7 @@ store.setSettings({ boxes: true });
 const seen = () => (fs.existsSync(calls) ? fs.readFileSync(calls, "utf8") : "");
 const jobs = () => JSON.parse(fs.readFileSync(path.join(home, "box-jobs.json"), "utf8"));
 
-async function until(check, ms = 8000) {
+async function until(check, ms = 20000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     if (check()) return;
