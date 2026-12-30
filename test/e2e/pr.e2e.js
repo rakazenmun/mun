@@ -213,6 +213,18 @@ test("a long list opens in full, and so do lines that were taken out again", asy
   await page.keyboard.press("Enter");
   await sheet.locator(".diff .add").nth(1).waitFor();
   await sheet.getByRole("button", { name: "Cancel" }).click();
+  // closed before the rest of the files came
+  await page.route("**/pr/*/files", async (r) => {
+    await new Promise((done) => setTimeout(done, 500));
+    await r.continue();
+  });
+  await press("Add to Pull Request");
+  const came = page.waitForResponse("**/pr/*/files");
+  await sheet.getByRole("button", { name: "Show All 211" }).click();
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await came;
+  await page.waitForTimeout(100);
+  assert.doesNotMatch(await page.innerText("#toast"), /null/);
 });
 
 test("the page threw no errors", () => {

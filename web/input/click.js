@@ -438,9 +438,11 @@ document.addEventListener("click", async (ev) => {
     } else if (act === "pr") {
       await prSheet(agentNow(), spotOf(el));
     } else if (act === "pr-files") {
-      const had = app.pr.files.length;
-      app.pr.files = (await api("GET", `/api/agents/${app.pr.agent}/pr/${app.pr.id}/files`)).files;
-      el.insertAdjacentHTML("beforebegin", app.pr.files.slice(had).map((f, i) => pickRow(f, had + i)).join(""));
+      const p = app.pr;
+      const had = p.files.length;
+      p.files = (await api("GET", `/api/agents/${p.agent}/pr/${p.id}/files`)).files;
+      if (!el.isConnected) return;
+      el.insertAdjacentHTML("beforebegin", p.files.slice(had).map((f, i) => pickRow(f, had + i)).join(""));
       $(`[data-act="pr-diff"][data-n="${had}"]`, sheet).focus();
       el.remove();
     } else if (act === "pr-out") {
