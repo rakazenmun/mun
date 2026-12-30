@@ -221,7 +221,7 @@ function flip(list, n) {
   list.forEach((img, k) => img.classList.toggle("on", k === i));
 }
 
-const deck = document.querySelector(".fresh");
+const deck = document.querySelector(".nw");
 const cards = [...deck.querySelectorAll(".nw-card")].map((el) => ({ el, video: el.querySelector("video"), stop: el.querySelector(".nw-stop"), held: calm.matches }));
 const small = matchMedia("(max-width: 900px)");
 let lead = -1;

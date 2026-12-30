@@ -1032,9 +1032,9 @@ footer {
   .th-win { width: min(86vw, (100vh - 345px) * 1.6); }
 }
 
-.fresh { height: 680vh; --tone: 10, 132, 255; }
-.fresh .stick { text-align: center; }
-.fresh .eyebrow { position: relative; margin: 0; padding-top: calc(52px + 3.6vh); color: rgb(var(--tone)); transition: color .8s; }
+.nw { height: 680vh; --tone: 10, 132, 255; }
+.nw .stick { text-align: center; }
+.nw .eyebrow { position: relative; margin: 0; padding-top: calc(52px + 3.6vh); color: rgb(var(--tone)); transition: color .8s; }
 .nw-glow { position: absolute; left: 50%; top: 64%; width: 120vmax; height: 90vmax; translate: -50% -50%; background: radial-gradient(closest-side, rgba(var(--tone), .3), rgba(var(--tone), .08) 55%, transparent 76%); pointer-events: none; }
 .nw-stack { position: relative; height: calc(100vh - 52px - 3.6vh - 22px); perspective: 1800px; }
 .nw-card { position: absolute; inset: 0; --e: 1; --x: 0; visibility: hidden; }
@@ -1054,8 +1054,8 @@ footer {
 .nw-note { position: absolute; left: 20px; right: 20px; bottom: 16px; color: #8e8e93; font-size: 14px; }
 
 @media (max-width: 900px) {
-  .fresh { height: 560vh; }
-  .fresh .eyebrow { padding-top: 68px; font-size: 14px; }
+  .nw { height: 560vh; }
+  .nw .eyebrow { padding-top: 68px; font-size: 14px; }
   .nw-stack { height: calc(100vh - 90px); }
   .nw-copy { height: 156px; gap: 8px; padding: 0 20px; }
   .nw-copy h2 { font-size: clamp(28px, 8vw, 38px); }
@@ -1065,9 +1065,9 @@ footer {
   .nw-note { font-size: 12px; bottom: 12px; }
 }
 @media (max-height: 600px) {
-  .fresh { height: auto; }
-  .fresh .stick { padding: 84px 0; }
-  .fresh .eyebrow { padding: 0; }
+  .nw { height: auto; }
+  .nw .stick { padding: 84px 0; }
+  .nw .eyebrow { padding: 0; }
   .nw-stack { height: auto; display: grid; gap: 64px; }
   .nw-card, .nw-copy, .nw-win { position: relative; inset: auto; top: auto; }
   .nw-card { --e: 1 !important; --x: 0 !important; visibility: visible; }
