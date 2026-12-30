@@ -588,6 +588,7 @@ async function wake(r) {
           const tool = addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || "", status: "running" });
           ctx.tool = tool;
           doing("tool", { name: call.name, label: String(tool.label).slice(0, 200) });
+          if (help) aid.home(help, call);
           try {
             if (rule) await first(r, call, rule, ctx);
             const out = boss.has(r, call.name) ? await boss.call(r, call, ctx) : call.name.startsWith("mcp_") ? await mcpTool(r, call, ctx) : plugins.has(call.name) ? await plugins.call(r.data, call, ctx) : call.name === "make_agent" ? await helperTool(r, call.input, ctx) : call.name === "show_plan" ? await planTool(r, call.input, tool) : call.name.endsWith("_tasks") || call.name.endsWith("_task") ? taskTool(r, call.name, call.input) : call.name === "use_skill" ? await skillTool(r, call.input, signal, api.loops) : ["remember", "forget"].includes(call.name) ? memoryTool(r, call.name, call.input) : await runTool(r.data, call.name, call.input, ctx);

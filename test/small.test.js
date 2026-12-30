@@ -23,12 +23,12 @@ const local = await api("POST", "/api/keys", { provider: "ollama", label: "local
 const paid = await api("POST", "/api/keys", { provider: "anthropic", label: "paid", secret: "sk-ant-example-key" });
 let n = 0;
 
-async function job(ask, items, steps, { key = local, choice = "once", model = "qwen3:8b" } = {}) {
+async function job(ask, items, steps, { key = local, choice = "once", model = "qwen3:8b", think } = {}) {
   const name = `Ada${++n}`;
   const folder = path.join(top, name);
   fs.mkdirSync(folder);
   for (const [f, text] of Object.entries(items)) fs.writeFileSync(path.join(folder, f), text);
-  const a = await api("POST", "/api/agents", { keyId: key.id, name, model: key === local ? model : "claude-test", folder });
+  const a = await api("POST", "/api/agents", { keyId: key.id, name, model: key === local ? model : "claude-test", folder, think });
   if (key === local) mock.queue.ollama = steps;
   else mock.queue.anthropic = steps;
   const from = mock.seen.length;
@@ -418,6 +418,22 @@ test("a small model that says it remembered something without saving it is asked
   assert.deepEqual((await job("do you remember my dog?", {}, [say("No, tell me.")])).said, ["No, tell me."]);
 });
 
+test("a small model that lists / gets its own folder, unless you asked about the whole disk", async () => {
+  const look = use("list_files", { path: "/" });
+  const mine = await job("which files do I have here?", { "a.txt": "x" }, [look, say("There's a.txt.")]);
+  assert.match(mine.last(), /a\.txt/);
+  const disk = await job("what is in the root of my disk?", { "a.txt": "x" }, [look, say("I can't see it.")], { choice: "deny" });
+  assert.match(disk.last(), /denied access/);
+});
+
+test("an offer after an answered question isn't a job it left", async () => {
+  const look = use("list_files", { path: "." });
+  const which = await job("which files are in this folder?", {}, [look, say("There's a.txt and b.txt. Let me know if you'd like me to read any of them.")]);
+  assert.equal(which.sent.length, 2);
+  const fix = await job("fix a.txt", {}, [look, say("Let me know if you'd like me to fix it."), use("write_file", { path: "a.txt", content: "hi" }), say("Fixed a.txt.")]);
+  assert.equal(fix.sent.length, 4);
+});
+
 test("a hello is only a hello, and mun's own tags stay out of the answer", async () => {
   const hi = await job("hi", {}, [say("Hello! Would you like me to make a file for you? [mun]")]);
   assert.deepEqual([hi.said, hi.sent.length], [["Hello! Would you like me to make a file for you?"], 1]);
@@ -474,7 +490,7 @@ test("a small model that keeps running into the same wall tells you so", async (
 
 test("a thinking model that only talks about its tools has to use one the second time", async () => {
   const talk = say('Done.\n```bash\necho "milk" > shop.txt\necho "eggs" >> shop.txt\n```');
-  const { said, sent, file } = await job("make shop.txt with milk and eggs", {}, [talk, say('```bash\nwrite_file shop.txt "milk"\nls\n```'), say('{"name": "write_file", "arguments": {"path": "shop.txt", "content": "milk\\neggs\\n"}}'), say("Made shop.txt.")]);
+  const { said, sent, file } = await job("make shop.txt with milk and eggs", {}, [talk, say('```bash\nwrite_file shop.txt "milk"\nls\n```'), say('{"name": "write_file", "arguments": {"path": "shop.txt", "content": "milk\\neggs\\n"}}'), say("Made shop.txt.")], { think: "medium" });
   assert.deepEqual(sent.map((b) => [b.think, !!b.format]), [[true, false], [true, false], [false, true], [true, false]]);
   assert.deepEqual([said, file("shop.txt")], [["Made shop.txt."], "milk\neggs\n"]);
 });

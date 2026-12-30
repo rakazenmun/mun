@@ -170,6 +170,11 @@ export function byHand(help, show) {
 }
 
 // steps
+// qwen 3 asks for / when it means its own folder, got a no and gave up on the job
+export function home(help, call) {
+  if (["list_files", "search_files"].includes(call.name) && /^[/\\]$/.test(call.input?.path?.trim?.()) && !/(?:^|\s)\/(?:\s|$)|\broot\b|whole (?:computer|disk|drive)/i.test(help.ask)) call.input.path = ".";
+}
+
 export function saw(help, call, out, denied) {
   const t = help.turn;
   t.held = !!denied;
