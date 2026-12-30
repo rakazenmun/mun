@@ -139,7 +139,7 @@ h3 { font-size: 21px; font-weight: 600; letter-spacing: -.02em; }
 .hero .moon { top: 36vh; transform: translateY(calc(var(--p) * -30vh)) scale(calc(1 + var(--p) * .6)); opacity: calc(1 - var(--p) * .8); }
 .hero-copy {
   position: absolute;
-  top: 22vh;
+  top: 19vh;
   left: 0; right: 0;
   text-align: center;
   padding: 0 24px;
@@ -147,7 +147,7 @@ h3 { font-size: 21px; font-weight: 600; letter-spacing: -.02em; }
   opacity: calc(1 - var(--p) * 2.4);
   filter: blur(calc(var(--p) * 18px));
 }
-.hero h1 { font-size: clamp(54px, 9.5vw, 132px); }
+.hero h1 { font-size: clamp(54px, min(9.5vw, 14.5vh), 132px); }
 .lede { max-width: 620px; margin: 26px auto 0; font-size: clamp(18px, 1.8vw, 22px); color: #a1a1a6; line-height: 1.45; }
 .hero-copy > * { animation: rise 1.4s var(--ease) both; }
 .hero-copy h1 { animation-delay: .1s; }
