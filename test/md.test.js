@@ -81,7 +81,42 @@ test("a link around code keeps its text", () => {
 test("code inside a list keeps its lines", () => {
   const out = md("1. do this\n   ```js\n   if (a) {\n     b();\n   }\n   ```\n2. next");
   assert.match(out, /<pre><code>.*if.*\n  .*b.*\n}<\/code><\/pre>/s);
-  assert.match(out, /<ol start="2"><li>next<\/li><\/ol>$/);
+  assert.match(out, /^<ol><li>do this<div class="code">.*<\/div><\/li><li>next<\/li><\/ol>$/s);
+});
+
+test("a list inside a list stays inside it", () => {
+  assert.equal(md("- a\n- b\n  - c\n    1. d\n    2. e\n  - f\n- g"), "<ul><li>a</li><li>b<ul><li>c<ol><li>d</li><li>e</li></ol></li><li>f</li></ul></li><li>g</li></ul>");
+  assert.equal(md("1. **A**\n\n   - x\n   - y\n\n2. **B**\n\nend"), "<ol><li><b>A</b><ul><li>x</li><li>y</li></ul></li><li><b>B</b></li></ol><p>end</p>");
+  assert.equal(md("1. a\n  - b\n2. c"), "<ol><li>a<ul><li>b</li></ul></li><li>c</li></ol>");
+  assert.equal(md("- a\n\n  more\n- b\n---\nend"), "<ul><li>a<p>more</p></li><li>b</li></ul><hr><p>end</p>");
+  assert.equal(md("- a\n\t- b"), "<ul><li>a<ul><li>b</li></ul></li></ul>");
+  assert.equal(md("- a\n1. b"), "<ul><li>a</li></ul><ol><li>b</li></ol>");
+  assert.equal(md("5. a\n6. b"), `<ol start="5"><li>a</li><li>b</li></ol>`);
+  assert.equal(md("- a\ngoes on\n- b"), "<ul><li>a goes on</li><li>b</li></ul>");
+});
+
+test("checkboxes show as boxes", () => {
+  const out = md("- [ ] sweep\n- [x] bake\n- [link](https://a.b)");
+  assert.match(out, /^<ul><li class="todo"><span class="tick" role="img" aria-label="Not done"><\/span>sweep<\/li><li class="todo"><span class="tick on" role="img" aria-label="Done"><\/span>bake<\/li><li><a /);
+});
+
+test("pictures and links to files are left to the page, and other addresses stay words", () => {
+  const seen = [];
+  const own = { pic: (alt, to) => (seen.push(["pic", alt, to]), "P"), link: (html, to) => (seen.push(["link", html, to]), "L") };
+  assert.equal(md("![A chart](out/chart.png) ![](https://a.b/c?d=1) [the *site*](site.zip) [m](<my file.pdf>)", [], own), "<p>P P L L</p>");
+  assert.deepEqual(seen, [["pic", "A chart", "out/chart.png"], ["pic", "", "https://a.b/c?d=1"], ["link", "the *site*", "site.zip"], ["link", "m", "my file.pdf"]]);
+  for (const t of ["![x](javascript:alert(1).png)", "![x](data:text/html,a.png)", "[x](javascript:a.zip)", "list[i](n)"]) assert.equal(md(t, [], own), `<p>${t}</p>`);
+  assert.equal(md("`![x](a.png)`", [], own), "<p><code>![x](a.png)</code></p>");
+  assert.equal(md("![<b>](a.png) [<i>](b.zip)"), "<p><i>&lt;b&gt;</i> &lt;i&gt;</p>");
+});
+
+test("long and odd text is still quick to draw", () => {
+  const deep = Array.from({ length: 300 }, (_, i) => `${"  ".repeat(i)}- x`).join("\n");
+  for (const t of [deep, "- ".repeat(5000), "- a\n\n".repeat(20000), "![".repeat(20000), "[a](".repeat(20000), `![a](${"(a)".repeat(3000)}`, `![a](${"a ".repeat(20000)}`]) {
+    const start = performance.now();
+    md(t, ["Ada"], { pic: () => "", link: () => "" });
+    assert.ok(performance.now() - start < 2000, t.slice(0, 20));
+  }
 });
 
 test("a name with letters like é or Đ is heard and tagged", () => {
