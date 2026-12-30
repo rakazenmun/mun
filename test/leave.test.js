@@ -60,7 +60,7 @@ const calls = () => mock.seen.filter((x) => x.url === "/api/chat").length;
 test.after(async () => {
   if (mun) await quit();
   mock.server.close();
-  for (const d of [home, folder]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  for (const d of [home, folder]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
 });
 
 test("quitting in the middle of a command stops it, and it goes on only when you say so", async () => {

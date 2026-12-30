@@ -26,7 +26,7 @@ fs.readFileSync = (p, ...more) => {
   return real(p, ...more);
 };`);
 
-test.after(() => fs.rmSync(top, { recursive: true, force: true }));
+test.after(() => fs.rmSync(top, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 }));
 
 for (const name of Object.keys(saved)) {
   test(`mun says it can't open ${path.basename(name)} and leaves it alone`, () => {

@@ -44,7 +44,7 @@ function open(home, env = {}, cutting) {
 test.after(() => {
   for (const c of going) c.kill("SIGKILL");
   mock.server.close();
-  fs.rmSync(top, { recursive: true, force: true, maxRetries: 5 });
+  fs.rmSync(top, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
 });
 
 let n = 0;

@@ -47,7 +47,7 @@ const end = (x) => new Promise((done) => (x.child.on("exit", done), x.child.kill
 
 test.after(async () => {
   await Promise.all(going.filter((c) => c.exitCode === null && !c.signalCode).map((child) => end({ child })));
-  fs.rmSync(top, { recursive: true, force: true, maxRetries: 5 });
+  fs.rmSync(top, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
 });
 
 test("two muns started in the same moment don't both open the folder", async () => {
