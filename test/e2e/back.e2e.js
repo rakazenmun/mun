@@ -96,6 +96,7 @@ test("going back brings the files and the message back, and keeps my notes", asy
   await page.locator(".back .btn.blue").click();
   await page.locator('[data-act="undo-back"]').waitFor();
   await mine("second").waitFor({ state: "detached" });
+  await page.waitForFunction(() => document.querySelector(".composer textarea").value);
   assert.equal(await page.locator(".composer textarea").inputValue(), "second");
   assert.deepEqual(fs.readdirSync(at("src")).sort(), ["app.js", "done.js"]);
   assert.equal(fs.readFileSync(at("README.md"), "utf8"), "# Changed\nmy notes\n");

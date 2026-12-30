@@ -87,10 +87,12 @@ test("stop all and pause all reach every agent in the project", async () => {
   const p = (await api("POST", "/api/projects", { name: "Busy" })).body;
   const ids = [];
   for (const name of ["One", "Two"]) ids.push((await api("POST", "/api/agents", { name, keyId: "test", model: "mun-test" })).body.id);
-  await api("POST", "/api/chat", { to: "One", text: "list your folder" });
-  await api("POST", "/api/chat", { to: "Two", text: "list your folder" });
+  const both = async (ok) => (await api("GET", "/api/state")).body.agents.filter((a) => ids.includes(a.id)).every(ok);
+  const told = ["One", "Two"].map((to) => api("POST", "/api/chat", { to, text: "list your folder" }));
+  await until(() => both((a) => a.status !== "idle"));
   await api("POST", `/api/projects/${p.id}/pause`);
-  await until(async () => (await api("GET", "/api/state")).body.agents.filter((a) => ids.includes(a.id)).every((a) => a.paused));
+  await until(() => both((a) => a.paused));
   await api("POST", `/api/projects/${p.id}/stop`);
-  await until(async () => (await api("GET", "/api/state")).body.agents.filter((a) => ids.includes(a.id)).every((a) => !a.paused && a.status === "idle"));
+  await until(() => both((a) => !a.paused && a.status === "idle"));
+  await Promise.all(told);
 });

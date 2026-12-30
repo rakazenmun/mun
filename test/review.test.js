@@ -195,7 +195,7 @@ test("a change nobody could read never passes, and turning the check off ends it
   await post(a);
   assert.equal((await when(a.id, "pass", "stop")).why, "Nobody checked it. The change is too long or isn't text: big.js.");
 
-  mock.queue.by.Fay = [write("sum.js", "a - b"), say("ok"), Object.assign(say("1. Fixed: ok"), { pace: 100 })];
+  mock.queue.by.Fay = [write("sum.js", "a - b"), say("ok"), Object.assign(say("1. Fixed: ok"), { pace: 400 })];
   mock.queue.anthropic = [found({ file: "sum.js", line: "a - b", why: "It subtracts." })];
   await post(a);
   await until(async () => (await goalOf(a.id)).round === 1);

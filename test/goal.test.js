@@ -374,7 +374,7 @@ test("editing the job runs it again with the same test", async () => {
   const ev = (await events(a.id)).find((e) => e.from === "user");
   mock.queue.by.Pam = [write("answer.txt", "42"), say("ok")];
   await api("POST", `/api/agents/${a.id}/rewind`, { n: ev.n, text: "Fix it well" });
-  await when(a.id, "work", "line", "running");
+  await until(() => texts(sent("Pam").at(-1)).join("\n").includes("Fix it well"));
   await when(a.id, "pass");
   assert.equal((await tries(a.id)).length, 1);
   assert.match(texts(sent("Pam").at(-2)).join("\n"), /Fix it well\n\[test\] When you finish/);
