@@ -41,7 +41,7 @@ test("a server started with & doesn't hang the agent, keeps running, and ends wi
   assert.match(res.output, /still running/);
   const pid = Number(/pid (\d+)/.exec(res.output)[1]);
   assert.ok(alive(pid));
-  endLeft("c1");
+  await endLeft("c1");
   await until(() => !alive(pid));
 });
 
