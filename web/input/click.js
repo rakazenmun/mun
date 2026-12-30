@@ -401,7 +401,7 @@ document.addEventListener("click", async (ev) => {
       await deleteSheet(id);
     } else if (act === "del-now") {
       await api("DELETE", `/api/agents/${id}`);
-      closeSheet();
+      if (el.isConnected) closeSheet();
     } else if (act === "archive") {
       if (!sheet.hidden) closeSheet();
       await putAway(id);

@@ -164,9 +164,19 @@ test("right click on an agent opens its menu, and it can move or go", async () =
   await go("#/agents");
   await page.locator(`main [data-agent="${ids.Bo}"]`).first().click({ button: "right" });
   await page.click('#menu [data-act="del-agent"]');
+  // a slow disk answers after the agent is gone from the page
+  await page.route(`**/api/agents/${ids.Bo}`, async (r) => {
+    const response = await r.fetch();
+    await new Promise((done) => setTimeout(done, 1000));
+    await r.fulfill({ response });
+  });
+  const gone = page.waitForResponse(`**/api/agents/${ids.Bo}`);
   await page.click('#sheet [data-act="del-now"]');
   await page.locator(`main [data-agent="${ids.Bo}"]`).first().waitFor({ state: "detached" });
   await find("ada");
+  await gone;
+  await page.waitForTimeout(100);
+  assert.equal(await page.inputValue("#pal-q"), "ada");
   await page.keyboard.press("Enter");
   await page.locator("main h1", { hasText: "Ada" }).waitFor();
 });
