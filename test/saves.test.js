@@ -183,6 +183,20 @@ test("a slow disk doesn't hold up the app, and what's not flushed yet has the la
   }
 });
 
+test("a message that comes in while a slow disk has a lot to save goes first", async () => {
+  const d = disk(80);
+  try {
+    for (let i = 0; i < 12; i++) files.put(at(`agents/behind/many${i}.json`), "[1]", { sure: true });
+    await new Promise((r) => setTimeout(r, 40));
+    files.put(at("agents/behind/inbox.json"), '["hi"]', { sure: true, turn: 0 });
+    await files.landed();
+    const mine = d.order.findIndex((p) => p.includes("behind/inbox.json"));
+    assert.ok(mine >= 0 && mine < 9, d.order.join(" "));
+  } finally {
+    d.back();
+  }
+});
+
 test("an old flush that ends late doesn't take the place of a newer safe copy", async () => {
   const file = at("agents/behind/steps.json");
   const copy = at("good/agents/behind/steps.json");

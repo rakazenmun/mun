@@ -468,7 +468,7 @@ let resting = null;
 
 function jot(row) {
   add(news, `\n${JSON.stringify(row)}`);
-  firm(news);
+  firm(news, 0);
   added++;
   if (added > 200) return fold();
   // a mun from before 0.2.4 doesn't read the journal, so it doesn't stay in there for long

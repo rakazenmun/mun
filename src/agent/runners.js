@@ -42,11 +42,13 @@ export function persist(r, ev) {
   const keep = { ...ev };
   if (keep.output && keep.output.length > 4000) keep.output = keep.output.slice(0, 4000) + "…";
   append(r, "events.jsonl", keep);
-  if (ev.type === "msg" && ev.from === "user") store.firm(path.join(r.dir, "events.jsonl"));
+  if (ev.type === "msg" && ev.from === "user") store.firm(path.join(r.dir, "events.jsonl"), 0);
 }
 
 export function saveHistory(r) {
-  const lost = [keep(r, "history.json", r.history, { sure: true }), keep(r, "marks.json", slim(r.marks)), keep(r, "told.json", r.told)].find(Boolean);
+  // until it's safe, a message it took in is only safe in the inbox
+  const turn = store.behind(path.join(r.dir, "inbox.json")) ? 0 : 1;
+  const lost = [keep(r, "history.json", r.history, { sure: true, turn }), keep(r, "marks.json", slim(r.marks)), keep(r, "told.json", r.told)].find(Boolean);
   if (lost) throw lost;
   saveInbox(r);
 }

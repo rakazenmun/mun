@@ -206,21 +206,31 @@ async function run() {
     for (const job of round) if (!job.go) job.next = shot(job.key);
     for (const turn of [0, 1, 2]) {
       const mine = round.filter((job) => job.turn === turn);
-      const some = async () => {
-        while (mine.length && !late.size) await land(mine.shift());
+      const some = async (first) => {
+        while (mine.length && !late.size) await land((first && fresh()) || mine.shift());
       };
       // more at once left no room for anything else that reads or writes
-      await Promise.all([some(), some(), some()]);
+      await Promise.all([some(true), some(true), some()]);
     }
     // what a failed one left waits for it
     for (const job of round) if (!line.has(job.key)) line.set(job.key, job);
     round = [];
     if (late.size) continue;
-    const told = waits.filter((w) => w.to <= to);
-    waits = waits.filter((w) => w.to > to);
+    const told = waits.filter((w) => w.to <= to || !line.size);
+    waits = waits.filter((w) => !told.includes(w));
     for (const w of told) w.done();
   }
   running = null;
+}
+
+// a message that came in during a long round doesn't wait for the next one
+function fresh() {
+  const [key, job] = [...line].find(([key, job]) => !job.turn && !round.some((x) => x.key === key)) || [];
+  if (!job) return;
+  line.delete(key);
+  const one = { key, ...job, next: shot(key) };
+  round.push(one);
+  return one;
 }
 
 // Windows can't replace a file that's open, so only a second name of it gets opened
@@ -497,9 +507,9 @@ export function add(file, text) {
 }
 
 // added lines sat in memory for up to half a minute, and a power cut took them
-export function firm(file) {
+export function firm(file, turn) {
   if (loose.get(file) === false || line.get(file)?.whole || (!line.has(file) && round.some((job) => job.key === file && job.whole))) return;
-  if (!closing) return queue(file, {});
+  if (!closing) return queue(file, { turn });
   try {
     press(file);
     if (loose.has(file)) solid(file);
