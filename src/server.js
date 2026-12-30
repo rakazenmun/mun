@@ -73,6 +73,7 @@ import { explain, disk } from "./errors.js";
 import * as chatgpt from "./chatgpt.js";
 import { trees, sweep, glance } from "./tools.js";
 import * as files from "./give.js";
+import * as pdf from "./pdf.js";
 import { roots } from "./roots.js";
 import { provider, providers, extraNames, chats, best } from "./providers/index.js";
 import { setCap } from "./providers/ollama.js";
@@ -840,6 +841,8 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
 
     if (/^\/shell\/(run\/|[\w.]+$)/.test(url.pathname) && !(req.method === "GET" && fs.existsSync(path.join(web, url.pathname)))) return serveShell(req, res, url, body);
 
+    if (pdf.isLib(url.pathname) && req.method === "GET") return pdf.serve(res, url.pathname);
+
     if (url.pathname === "/api/events") {
       if (!signed) return json(res, 401, { error: "Sign in again." });
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
@@ -965,6 +968,8 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     if (!full.startsWith(web) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) return json(res, 404, { error: "Not found." });
     const head = { "content-type": types[path.extname(full)] || "application/octet-stream", "cache-control": "no-store" };
     if (file === "index.html") head["content-security-policy"] = "script-src 'self' 'unsafe-eval'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+    if (file === "pdf/index.html") head["content-security-policy"] = pdf.csp(origin);
+    if (file === "pdf/view.js") head["access-control-allow-origin"] = "*";
     if (file === "shell/index.html") head["content-security-policy"] = csp("'self'");
     res.writeHead(200, head);
     res.end(fs.readFileSync(full));
