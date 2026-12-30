@@ -153,7 +153,7 @@ test("archiving an agent in the middle of work asks first, and it waits for Resu
   page.once("dialog", (d) => d.accept());
   await page.keyboard.press("ControlOrMeta+Shift+E");
   await page.waitForURL(/#\/agents$/);
-  await page.locator("#toast button").click();
+  await page.locator("#toast", { hasText: "Bo is in the archive" }).locator("button").click();
   await page.locator("#feed", { hasText: "Archived while Bo was working" }).waitFor();
   mock.queue.by.Bo = [[{ text: "All sorted." }]];
   await page.locator('.head [data-act="resume"]').click();
