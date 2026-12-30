@@ -249,8 +249,10 @@ document.addEventListener("click", async (ev) => {
     else if (act === "sound") await sample();
     else if (act === "pin") {
       Object.assign(app.settings, await api("PATCH", "/api/settings", { pin: id, on: el.getAttribute("aria-pressed") !== "true" }));
-      el.outerHTML = pin(id);
-      $(`[data-act="pin"]`, main).focus();
+      if (el.isConnected) {
+        el.outerHTML = pin(id);
+        $(`[data-act="pin"]`, main).focus();
+      }
       side();
     } else if (act === "start-race" || act === "start-debate") startFrom(act.slice(6));
     else if (act === "edit-file") await api("POST", `/api/agents/${app.live.id}/open`, { path: el.dataset.edit });

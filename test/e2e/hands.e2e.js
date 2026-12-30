@@ -144,6 +144,21 @@ test("the search box finds and runs things from the keyboard", async () => {
   await page.locator("main h1", { hasText: "Ada" }).waitFor();
 });
 
+test("leaving a page before its pin is saved shows no error", async () => {
+  await go("#/scores");
+  await page.route("**/api/settings", async (r) => {
+    await new Promise((done) => setTimeout(done, 500));
+    await r.continue();
+  });
+  const saved = page.waitForResponse("**/api/settings");
+  await page.click('main [data-act="pin"]');
+  await go("#/agents");
+  await saved;
+  await page.waitForTimeout(100);
+  assert.doesNotMatch(await page.innerText("#toast"), /null/);
+  await page.unroute("**/api/settings");
+});
+
 test("right click on an agent opens its menu, and it can move or go", async () => {
   await go("#/agents");
   const row = page.locator(`main [data-agent="${ids.Bo}"]`).first();
