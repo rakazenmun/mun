@@ -23,6 +23,14 @@ test("titles follow the commits that are there already", () => {
   assert.equal(title("make it work", []), "Change a.js");
 });
 
+test("steps are listed only when each says what it was for", () => {
+  const files = [edit("a.js", { on: true }), edit("b.js", { on: true })];
+  const text = (...asks) => words.plainly({ files, subjects: [], jobs: asks.map((ask, i) => ({ ask, files: [files[i % 2].path] })) }).text;
+  assert.equal(text("Add a total", "Fix the date"), "- Add a total\n- Fix the date");
+  assert.equal(text("Fix the date", "Fix the date", "Add a total"), "- Fix the date\n- Add a total");
+  assert.equal(text("Add a total", "it's still wrong"), "");
+});
+
 test("a title without a request says what the files say", () => {
   assert.equal(words.about([add("a.js"), add("b.js")]), "Add a.js and b.js");
   assert.equal(words.about([{ path: "a.js", how: "gone" }]), "Remove a.js");

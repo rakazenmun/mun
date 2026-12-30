@@ -110,7 +110,9 @@ export function plainly({ issue, jobs, files, subjects: seen, to }) {
   const first = (jobs || []).find((g) => !g.hand && short(g.ask || "")) || {};
   const on = files.filter((f) => f.on !== false);
   const title = titleFor({ ask: first.ask, issue, files: on.length ? on : files, subjects: seen, to });
-  return { title, text: each.length > 1 ? jobs.map((g) => `- ${call(g)}`).join("\n") : "", titles: each };
+  // a list of file names says less than what the agent told you
+  const clear = each.length > 1 && jobs.every((g) => g.title || g.hand || short(g.ask || ""));
+  return { title, text: clear ? [...new Set(jobs.map((g) => `- ${call(g)}`))].join("\n") : "", titles: each };
 }
 
 // what the agent told you, for a pull request that has no words yet
