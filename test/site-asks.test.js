@@ -1,0 +1,192 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { mockServer } from "./mock.js";
+import { PASSWORD, shop } from "./fake-site.js";
+
+const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-site-asks-")));
+const mock = await mockServer();
+Object.assign(process.env, { MUN_HOME: path.join(top, ".mun"), MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_ANTHROPIC_URL: mock.url, MUN_SITE_IDLE_MS: "600", MUN_SITE_SIGNED_MS: "1500" });
+process.env.MUN_PAGE_MS ||= "4000";
+
+const { start } = await import("../src/server.js");
+const agents = await import("../src/agent.js");
+const broker = await import("../src/broker.js");
+const rules = await import("../src/rules.js");
+const share = await import("../src/share.js");
+const site = await import("../src/site/site.js");
+const { acts, query, reads, strict } = await import("../src/site/acts.js");
+const { HIDDEN, Typed } = await import("../src/site/secret.js");
+const { handle } = await import("../src/bridge.js");
+const { find } = await import("../src/page/chrome.js");
+const { theirs } = await import("../web/asks.js");
+const { runTool, asks } = await import("../src/tools.js");
+
+const skip = !find() && "no Chrome here";
+const server = await start({ port: 0 });
+const web = await shop();
+const at = `http://localhost:${server.address().port}`;
+
+async function api(method, url, data, token = server.token) {
+  const res = await fetch(at + url, { method, headers: { ...(token && { "x-mun-token": token }), "content-type": "application/json" }, body: data ? JSON.stringify(data) : undefined });
+  return { status: res.status, ...(await res.json().catch(() => ({}))) };
+}
+
+async function until(fn, what = "It") {
+  for (const end = Date.now() + 10000; Date.now() < end; await new Promise((r) => setTimeout(r, 15))) {
+    const got = await fn();
+    if (got) return got;
+  }
+  throw new Error(`${what} never came.`);
+}
+
+test.after(() => {
+  site.shutAll();
+  web.close();
+  for (const s of [server, mock.server]) {
+    s.closeAllConnections();
+    s.close();
+  }
+  fs.rmSync(top, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+});
+
+const { id: keyId } = await api("POST", "/api/keys", { provider: "anthropic", secret: "made-up-key-for-site" });
+let n = 0;
+const make = async (more) => agents.get((await api("POST", "/api/agents", { keyId, name: `Ada${++n}`, model: "claude-test", ...more })).id);
+const queue = (r, ...list) => (mock.queue.by[r.data.name] = [...list.map((input) => [{ tool: "use_site", input }]), [{ tool: "send_message", input: { to: "user", text: "All done" } }]]);
+const tell = (r, text) => api("POST", "/api/chat", { to: r.data.name, text });
+const ask = (kind) => until(() => broker.list().find((r) => r.kind === kind), `The ${kind} ask`);
+const done = (r) => until(() => r.events.some((e) => e.type === "msg" && e.dir === "out"), "The answer");
+const sent = (r) => mock.seen.filter((s) => JSON.stringify(s.body || "").includes(`You are ${r.data.name},`));
+const tools = (r) => sent(r).at(-1).body.tools.map((t) => t.name);
+
+test("what was typed is found however a page writes it", () => {
+  const t = new Typed();
+  t.add("1", PASSWORD);
+  t.add("2", "481516");
+  for (const s of [PASSWORD, PASSWORD.toUpperCase(), `x${PASSWORD}y`, encodeURIComponent(PASSWORD), PASSWORD.replace(" ", "+"), Buffer.from(PASSWORD).toString("base64"), PASSWORD.replace(/ /g, "\u200b"), "code 481 516", "4 8 1 5 1 6", "481-516"]) {
+    assert.ok(t.has(s), s);
+    assert.equal(t.clean(`before\n> a ${s}\nafter`), `before\n> ${HIDDEN}\nafter`, s);
+  }
+  assert.equal(t.clean([..."481516"].map((c) => `> ${c}`).join("\n")).includes("4"), false);
+  assert.equal(t.clean(["> top", ...[...PASSWORD].map((c) => `> ${c}`), "> end"].join("\n")), ["> top", ...[...PASSWORD].map(() => `> ${HIDDEN}`), "> end"].join("\n"));
+  for (const s of ["", "correct horse", "48151", "nothing here", "481,517"]) assert.equal(t.clean(s), s);
+  assert.ok(!JSON.stringify([Object.values(t), t]).includes("481516"));
+  t.add("1", "");
+  assert.equal(t.has(PASSWORD), false);
+  t.clear();
+  assert.equal(t.size, 0);
+  const long = "lorem ipsum dolor ".repeat(20000);
+  t.add("3", "not in here at all");
+  const from = Date.now();
+  assert.equal(t.clean(long), long);
+  assert.ok(Date.now() - from < 3000);
+});
+
+test("addresses and names that do something are told from ones that only show", () => {
+  for (const u of ["/list/7/delete", "/unsubscribe?u=1", "/x?action=delete&id=2", "/logout", "/sign-out", "/cart/add?id=4", "/friends/accept/88123", "/order/55/cancel", "/api/deletePost?id=1", "/vote?id=3&how=up", "/account/verify?t=abc"]) assert.ok(acts(`https://a.example${u}`), u);
+  for (const u of ["/", "/search?q=how+to+delete+a+file", "/blog/how-to-cancel-a-flight", "/posts", "/post/123", "/account", "/item/77", "/checkout", "/docs/remove-duplicates-from-a-list", "/news/2027/01/05/buy-and-hold", "/a?sort=new&page=2"]) assert.ok(!acts(`https://a.example${u}`), u);
+  for (const s of ["Send", "Place order", "Buy now", "Delete", "Yes", "OK", "Continue", "Sign out", "", "送信", "Post comment"]) assert.ok(strict(s), s);
+  for (const s of ["Search", "Read more", "Home", "Prices", "Load more…"]) assert.ok(!strict(s), s);
+  for (const s of ["Search", "Load more comments", "2", "Next page", "Sort by price"]) assert.ok(reads(s), s);
+  for (const s of ["Next", "Continue", "Pay", "Show my card"]) assert.ok(!reads(s), s);
+  assert.ok(query('{"query":"query A { a }"}') && query('[{"query":"{ a }"}]'));
+  for (const s of ["", "a=1", "{}", "[]", '{"query":"mutation A { a }"}', '{"query":"query A { a } mutation B { b }"}', '[{"query":"{ a }"},{"query":"mutation { b }"}]']) assert.ok(!query(s), s);
+});
+
+test("the tool costs nothing until a site comes up", { skip }, async () => {
+  const r = await make();
+  queue(r);
+  await tell(r, "Fix the typo in notes.txt");
+  await done(r);
+  assert.ok(!tools(r).includes("use_site"));
+  const y = await make();
+  queue(y);
+  await tell(y, `Look at http://${web.at} for me`);
+  await done(y);
+  assert.ok(tools(y).includes("use_site"));
+});
+
+test("an agent with full access still asks before it sends, and only you can answer", { skip }, async () => {
+  const r = await make({ full: true });
+  queue(r, { page: web.at, do: ["type Address 5 Elm", "click Place order"], reason: "Order it" });
+  await tell(r, `Order from http://${web.at}`);
+  const req = await ask("press");
+  assert.equal(req.act, 'press "Place order"');
+  assert.equal(req.target, web.at);
+  assert.ok(theirs(req));
+  assert.deepEqual(web.sent(), []);
+  assert.equal(broker.answer(req.id, "always"), false);
+  assert.equal(handle("always", req.id, "telegram"), "This takes allow or deny.");
+  assert.ok(broker.list().some((x) => x.id === req.id));
+  broker.answer(req.id, "deny", "Too much");
+  await done(r);
+  assert.deepEqual(web.sent(), []);
+  const e = r.events.find((e) => e.name === "use_site");
+  assert.equal(e.status, "done");
+  assert.match(e.output, /This step didn't work: click Place order\. The user said no to this, so nothing was sent\. Their reason: Too much/);
+});
+
+test("a rule of yours holds for the browser too", { skip }, async () => {
+  const r = await make({ full: true });
+  rules.add({ how: "never", text: "Never go to the shop", kind: "site", target: web.at, agent: "" });
+  web.hits.length = 0;
+  queue(r, { page: web.at });
+  await tell(r, `Open http://${web.at}`);
+  await done(r);
+  for (const x of rules.view().rules) rules.remove(x.id);
+  assert.deepEqual(web.hits, []);
+  assert.match(r.events.find((e) => e.name === "use_site").output, /rule/i);
+});
+
+test("a sign-in: only the person can hand it back, and a shared run leaves the page out", { skip }, async () => {
+  const r = await make();
+  queue(r, { page: `${web.at}/login`, do: ["sign in"], reason: "See your orders" }, { do: ["all"] });
+  await tell(r, `Check my orders on http://${web.at}`);
+  broker.answer((await ask("web")).id, "once");
+  const req = await ask("signin");
+  assert.equal(req.target, web.at);
+  assert.match(req.detail, /haven't signed in here with mun before/);
+  assert.equal(broker.answer(req.id, "always"), false);
+  broker.answer(req.id, "once");
+  await until(() => site.view(r.data.id)?.yours);
+  await until(() => r.status === "waiting" || r.data.status === "waiting" || agents.summary(r).status === "waiting", "Waiting");
+  const url = `/api/agents/${r.data.id}/site`;
+  for (const [method, end] of [["POST", "/control"], ["POST", "/input"], ["POST", "/go"], ["GET", ""], ["GET", "/live"], ["DELETE", ""]]) assert.ok((await api(method, url + end, method === "POST" ? { on: false } : undefined, "")).status > 400, end);
+  assert.ok(site.view(r.data.id).yours);
+  await api("POST", `${url}/go`, { page: `${web.at}/account` });
+  await api("POST", `${url}/control`, { on: false });
+  await done(r);
+  const [one] = r.events.filter((e) => e.name === "use_site");
+  assert.equal(one.mine, true);
+  assert.match(one.output, /handed it back/);
+  const { html } = share.page(r.data, r.events, { output: true });
+  assert.ok(html.includes("browse") && !html.includes("handed it back"));
+  assert.equal((await api("GET", url)).site.signed[0], web.at);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(process.env.MUN_HOME, "signins.json"), "utf8")), [web.at]);
+  await until(() => !site.get(r.data.id), "The end of the sign-in");
+  assert.equal((await api("GET", url)).site, null);
+});
+
+test("an idle browser closes, and so does one whose agent is gone or was stopped mid-way", { skip }, async () => {
+  const r = await make();
+  const ctx = { signal: new AbortController().signal, ask: async () => "allow" };
+  await runTool(r.data, "use_site", { page: web.at }, ctx);
+  assert.ok(site.get(r.data.id));
+  await until(() => !site.get(r.data.id), "The close");
+  await runTool(r.data, "use_site", { page: web.at }, ctx);
+  await api("DELETE", `/api/agents/${r.data.id}`);
+  await until(() => !site.get(r.data.id), "The close");
+  const y = await make();
+  const end = new AbortController();
+  const p = runTool(y.data, "use_site", { page: web.at, do: ["wait 5"] }, { signal: end.signal, ask: async () => "allow" });
+  setTimeout(() => end.abort(), 400);
+  await assert.rejects(p, /Stopped/);
+});
+
+test("small things around the tool", () => {
+  assert.equal(asks({}, "use_site", { page: "example.com" }), true);
+  assert.equal(asks({}, "use_site", {}), false);
+});

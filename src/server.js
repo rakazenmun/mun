@@ -96,6 +96,7 @@ import { hints } from "./folders.js";
 import { mine } from "./page/gate.js";
 import * as doc from "./page/doc.js";
 import * as live from "./page/live.js";
+import * as sites from "./site/show.js";
 import * as shells from "./shell/keys.js";
 import { csp } from "./shell/csp.js";
 import { serve as serveShell } from "./shell/serve.js";
@@ -649,6 +650,15 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["POST", /^\/api\/agents\/(\w+)\/page\/copy$/, (b, id) => live.copied(id)],
     ["POST", /^\/api\/agents\/(\w+)\/page\/note$/, (b, id) => live.note(id, b)],
     ["POST", /^\/api\/agents\/(\w+)\/page\/allow$/, (b, id) => live.letIn(id, b)],
+    ["GET", /^\/api\/agents\/(\w+)\/site$/, (b, id) => sites.look(id)],
+    ["DELETE", /^\/api\/agents\/(\w+)\/site$/, (b, id) => sites.forget(id)],
+    ["POST", /^\/api\/agents\/(\w+)\/site\/input$/, (b, id) => sites.input(id, b)],
+    ["POST", /^\/api\/agents\/(\w+)\/site\/control$/, (b, id) => sites.control(id, b)],
+    ["POST", /^\/api\/agents\/(\w+)\/site\/size$/, (b, id) => sites.size(id, b)],
+    ["POST", /^\/api\/agents\/(\w+)\/site\/go$/, (b, id) => sites.go(id, b)],
+    ["POST", /^\/api\/agents\/(\w+)\/site\/reload$/, (b, id) => sites.reload(id)],
+    ["POST", /^\/api\/agents\/(\w+)\/site\/copy$/, (b, id) => sites.copied(id)],
+    ["POST", /^\/api\/agents\/(\w+)\/site\/reply$/, (b, id) => sites.reply(id, b)],
     ["GET", /^\/api\/agents\/(\w+)\/comments$/, (b, id) => ({ comments: comments.view(id) })],
     ["POST", /^\/api\/agents\/(\w+)\/comments$/, (b, id) => comments.add(id, b)],
     ["POST", /^\/api\/agents\/(\w+)\/comments\/send$/, (b, id) => comments.send(id)],
@@ -982,12 +992,12 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       return box.watchScreen(a, res).catch((err) => (res.headersSent ? res.end() : json(res, 503, { error: err.message })));
     }
 
-    const pg = url.pathname.match(/^\/api\/agents\/(\w+)\/page\/live$/);
+    const pg = url.pathname.match(/^\/api\/agents\/(\w+)\/(page|site)\/live$/);
     if (pg && req.method === "GET") {
       if (!signed) return json(res, 401, { error: "Sign in again." });
       if (device) res.on("close", devices.watch(device.id, () => res.destroy()));
       try {
-        return live.watch(pg[1], res, String(url.searchParams.get("v") || "").slice(0, 40));
+        return (pg[2] === "site" ? sites : live).watch(pg[1], res, String(url.searchParams.get("v") || "").slice(0, 40));
       } catch (err) {
         return json(res, 404, { error: err.message });
       }

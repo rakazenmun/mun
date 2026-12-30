@@ -47,6 +47,7 @@ import * as boss from "./boss.js";
 import { pace, lighter, fitter } from "./pace.js";
 import * as env from "../env.js";
 import { sleepless } from "../wake.js";
+import { theirs } from "../../web/asks.js";
 import { stopped, because, denied, ruleTool, looks, first, mcpTool, helperTool, planTool, taskTool, quietly } from "./tools.js";
 
 // nothing these answer changes what an agent does after its message went out
@@ -227,7 +228,7 @@ async function wake(r) {
       ctx.saw = false;
       ctx.held = false;
       if (rule) req = { ...req, rule };
-      else if (r.data.full) {
+      else if (r.data.full && !theirs(req)) {
         log(r, { ...entry, answer: "allowed, full access" });
         return "allow";
       }
@@ -601,7 +602,7 @@ async function wake(r) {
             results.push(ruleTool(r, call));
             continue;
           }
-          if (r.data.plan && !r.planned && !looks.has(call.name) && !(call.name === "view_page" && !call.input?.do?.length)) {
+          if (r.data.plan && !r.planned && !looks.has(call.name) && !(["view_page", "use_site"].includes(call.name) && !call.input?.do?.length)) {
             const text = "Show your plan with show_plan and wait for the user's OK before you change anything.";
             addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || "", status: "denied", output: text });
             results.push({ id: call.id, name: call.name, output: text, isError: true });
@@ -622,7 +623,7 @@ async function wake(r) {
           const does = r.work === "coding" ? "coding" : good.kindOfCall(call);
           good.check(key, r.data.model, does);
           if (does === "coding") r.work = does;
-          const tool = addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || "", status: "running" });
+          const tool = addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || String(call.input?.page || ""), status: "running" });
           ctx.tool = tool;
           doing("tool", { name: call.name, label: String(tool.label).slice(0, 200) });
           try {
@@ -633,7 +634,7 @@ async function wake(r) {
             r.fail = null;
             if (!quietly.has(call.name)) since = true;
             const no = tool.status === "denied";
-            Object.assign(tool, { status: no ? "denied" : "done", label: out.label ?? tool.label, note: out.note || "", ...(out.change && { change: out.change }), ...((out.wide || call.name === "make_agent" || call.name.startsWith("mcp_") || plugins.has(call.name)) && { wide: true }), output: no ? because(clean(out.output), tool.why) : clean(env.hide(out.output)) });
+            Object.assign(tool, { status: no ? "denied" : "done", label: out.label ?? tool.label, note: out.note || "", ...(out.change && { change: out.change }), ...(out.mine && { mine: true }), ...((out.wide || call.name === "make_agent" || call.name.startsWith("mcp_") || plugins.has(call.name)) && { wide: true }), output: no ? because(clean(out.output), tool.why) : clean(env.hide(out.output)) });
             results.push({ id: call.id, name: call.name, output: no ? denied(out.output, tool.why) : out.output });
             if (shut() && call.name === "run_command") for (const x of [tool, results.at(-1)]) x.output += CLOSED;
             if (help) {

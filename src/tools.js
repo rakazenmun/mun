@@ -24,6 +24,8 @@ import { roots, inRepo, showOf, join } from "./roots.js";
 import * as small from "./small.js";
 import { viewPage } from "./page/tool.js";
 import { view, asksFor, ready } from "./page/view.js";
+import { useSite } from "./site/tool.js";
+import { use } from "./site/site.js";
 import { allowed } from "./broker.js";
 import * as reads from "./reads.js";
 import * as seen from "./seen.js";
@@ -95,6 +97,7 @@ export const tools = [
     params: { type: "object", properties: { urls: { type: "array", items: { type: "string" } }, reason: { type: "string" } }, required: ["urls", "reason"] },
   },
   viewPage,
+  useSite,
   {
     name: "send_message",
     description: "Post in the agent chat. 'to' is 'user' for the person using mun, another agent's name, or 'everyone'. Leave 'to' out to answer whoever wrote to you. This is the only way to reach other agents. files lists paths of files in your folder to send with it, up to 10. Each one is copied into the receiver's attachments folder and the message says where.",
@@ -166,6 +169,10 @@ export const unsighted = {
   view_page: {
     description: viewPage.description.replace(/ picture adds [^.]*\./, ""),
     params: { ...viewPage.params, properties: Object.fromEntries(Object.entries(viewPage.params.properties).filter(([k]) => k !== "picture")) },
+  },
+  use_site: {
+    description: useSite.description.replace(/ picture adds [^.]*\./, ""),
+    params: { ...useSite.params, properties: Object.fromEntries(Object.entries(useSite.params.properties).filter(([k]) => k !== "picture")) },
   },
 };
 
@@ -1109,6 +1116,7 @@ export function asks(agent, name, input) {
     return (!spot.inside && !temp(agent, spot)) || spot.git;
   }
   if (name === "view_page") return asksFor(agent, input.page);
+  if (name === "use_site") return !!input.page;
   return ["fetch_url", "open_url", "web_search"].includes(name) || name.startsWith("mcp_");
 }
 
@@ -1560,6 +1568,8 @@ export async function runTool(agent, name, input, ctx) {
   }
 
   if (name === "view_page") return view(agent, input, ctx);
+
+  if (name === "use_site") return use(agent, input, ctx);
 
   if (name === "send_message") {
     const sent = ctx.message(input.to, input.text, input.files);

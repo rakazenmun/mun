@@ -10,7 +10,7 @@ import { keyish, homes, quoted, rest, stop } from "./hide.js";
 
 const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "web");
 const repo = "https://github.com/rakazenmun/mun";
-const verbs = { list_files: "list", read_file: "read", search_files: "search", write_file: "write", edit_file: "edit", delete_file: "delete", move_file: "move", run_command: "run", fetch_url: "fetch", web_search: "search", use_skill: "use", make_agent: "make", open_url: "open", view_page: "view", send_message: "message", remember: "remember", forget: "forget", show_plan: "plan" };
+const verbs = { list_files: "list", read_file: "read", search_files: "search", write_file: "write", edit_file: "edit", delete_file: "delete", move_file: "move", run_command: "run", fetch_url: "fetch", web_search: "search", use_skill: "use", make_agent: "make", open_url: "open", view_page: "view", use_site: "browse", send_message: "message", remember: "remember", forget: "forget", show_plan: "plan" };
 const files = ["list_files", "read_file", "write_file", "edit_file", "delete_file", "move_file"];
 const results = { running: "running", waiting: "waiting", done: "done", failed: "failed", denied: "denied" };
 
@@ -95,7 +95,7 @@ export function cleaner(folders, events = []) {
 }
 
 function askOf(e, hide, opts) {
-  return { ...e, target: hide(e.target), reason: hide(e.reason), detail: hide(e.detail), why: opts.output ? hide(e.why) : "", ...(e.was && { was: hide(e.was) }) };
+  return { ...e, ...(e.act && { act: hide(e.act) }), target: hide(e.target), reason: hide(e.reason), detail: hide(e.detail), why: opts.output ? hide(e.why) : "", ...(e.was && { was: hide(e.was) }) };
 }
 
 function thought(e) {
@@ -112,7 +112,7 @@ function item(e, me, hide, opts) {
   if (e.type === "ask") return askHtml(askOf(e, hide, opts), me);
   if (e.type === "tool") {
     const r = (e.status === "done" || e.name === "check") && e.note ? hide(e.note) : results[e.status] || e.status;
-    const out = opts.output && e.output ? `<pre>${esc(hide(e.output))}</pre>` : "";
+    const out = opts.output && e.output && !e.mine ? `<pre>${esc(hide(e.output))}</pre>` : "";
     return `<details class="ev-tool ${esc(e.status)}"><summary><span class="k">${esc(verbs[e.name] || e.name)}</span><span class="what mono">${esc(hide(e.label))}</span><span class="r">${esc(r)}</span></summary>${out}</details>`;
   }
   if (e.type === "msg") {
@@ -215,7 +215,7 @@ export function reel(agent, events, opts = {}) {
       items.push({ k: "ask", by: agent.name, ...p, plan: plain(plan) });
     } else if (e.type === "tool") {
       const r = (e.status === "done" || e.name === "check") && e.note ? hide(e.note) : results[e.status] || e.status;
-      items.push({ k: "tool", verb: verbs[e.name] || e.name, label: hide(e.label), status: e.status, result: r, out: opts.output && e.output ? hide(e.output) : "" });
+      items.push({ k: "tool", verb: verbs[e.name] || e.name, label: hide(e.label), status: e.status, result: r, out: opts.output && e.output && !e.mine ? hide(e.output) : "" });
     } else if (e.type === "msg") {
       const mine = e.dir !== "out" && e.from === "user";
       if (mine) items.push({ k: "me", text: plain(hide(said(e))), files: names(e) });

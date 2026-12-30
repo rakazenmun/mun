@@ -9,6 +9,7 @@ import * as mcp from "../mcp.js";
 import { note } from "../ready.js";
 import { apps } from "../clis.js";
 import { forPages } from "../page/offer.js";
+import { forSites } from "../site/tool.js";
 import { isLocal, members, pid, lead } from "./runners.js";
 import { hasBoard } from "./tasks.js";
 import { memo } from "./memory.js";
@@ -100,6 +101,7 @@ export function toolsFor(r) {
     .filter((t) => fits(r, t))
     .filter((t) => chats(r, t.name))
     .filter((t) => t.name !== "view_page" || forPages(r))
+    .filter((t) => t.name !== "use_site" || forSites(r))
     .filter((t) => t.name !== "show_plan" || r.data.plan)
     .filter((t) => t.name !== "use_skill" || hasSkills(r))
     .filter((t) => (r.data.race ? !shared.has(t.name) : t.name !== "make_agent" || lead(pid(r)) === r))

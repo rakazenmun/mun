@@ -233,6 +233,7 @@ function uses(a, name, input) {
   if (name === "open_url") return { hosts: [].concat(input.urls || []).map(hostOf) };
   if (name === "web_search") return { hosts: [hostOf(SEARCH)] };
   if (name === "view_page") return isUrl(input.page) ? { hosts: [hostOf(link(input.page))] } : { files: [String(input.page ?? "").replace(/[?#].*$/, "") || "."] };
+  if (name === "use_site") return { hosts: input.page ? [hostOf(/:\/\//.test(input.page) ? input.page : `https://${input.page}`)] : [] };
   if (own.has(name)) return {};
   return { text: strings(input) };
 }
