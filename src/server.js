@@ -98,6 +98,7 @@ import { csp } from "./shell/csp.js";
 import { serve as serveShell } from "./shell/serve.js";
 import { begin } from "./agent/begin.js";
 import * as crew from "./term/crew.js";
+import * as boss from "./boss/desk.js";
 import { looksKey } from "../web/secret.js";
 
 // node gives an address 250 ms to connect, so a busy mun or a slow network lost a call that was on its way
@@ -207,6 +208,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
   land.boot();
   jobs.boot(store.live().map((a) => agents.get(a.id)), race.all());
   goal.boot();
+  boss.boot();
   back.boot();
   box.boot();
   wall.ready();
@@ -262,6 +264,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       home: os.homedir(),
       agents: agents.all(),
       archived: archive.list(),
+      boss: boss.view(),
       chat: store.chatLog(),
       waiting: router.waiting(),
       projects: store.listProjects(),
@@ -520,7 +523,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["DELETE", /^\/api\/keys\/(\w+)$/, async (b, id) => {
       const added = clis.apps[id]?.other;
       if (id === "local" || id === "test" || (clis.apps[id] && !added)) throw new Error("This one is built in.");
-      if (store.live().some((a) => a.keyId === id)) throw new Error(added ? "Remove or move its agents first." : `Remove or move this ${clis.list()[id] ? "account" : "key"}'s agents first.`);
+      if (store.live().some((a) => a.keyId === id && !a.boss)) throw new Error(added ? "Remove or move its agents first." : `Remove or move this ${clis.list()[id] ? "account" : "key"}'s agents first.`);
       if (added) {
         closeOn(id);
         store.removeApp(id);
@@ -845,6 +848,18 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       return msg;
     }],
     ["POST", /^\/api\/chat\/(\w+)$/, async (b, id) => (await editSaid(id, b.text), {})],
+    ["POST", /^\/api\/boss$/, async (b) => {
+      const files = (b.files || []).map((id) => store.getUpload(id)).filter(Boolean);
+      const text = String(b.text || "").trim();
+      if (!text && !files.length) throw new Error("Write a message first.");
+      const msg = await boss.say({ text, files, once: viewer().once });
+      drafts.sent(text);
+      return msg;
+    }],
+    ["POST", /^\/api\/boss\/open$/, async () => (await boss.ready(), boss.view())],
+    ["POST", /^\/api\/boss\/clear$/, () => (boss.clear(), {})],
+    ["POST", /^\/api\/boss\/jobs\/(\w+)\/now$/, (b, id) => boss.now(id)],
+    ["DELETE", /^\/api\/boss\/jobs\/(\w+)$/, (b, id) => (boss.drop(id), {})],
     ["GET", /^\/api\/plugins$/, () => ({ plugins: plugins.list() })],
     ["POST", /^\/api\/plugins\/inspect$/, (b) => plugins.inspect(b.from)],
     ["POST", /^\/api\/plugins\/install$/, (b) => plugins.install(b.stage)],

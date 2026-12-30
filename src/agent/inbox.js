@@ -14,6 +14,7 @@ import { into } from "../into.js";
 import { saveInbox, addEvent, log, MAX_HOP, wake, setStatus, lead, pid, members, isLocal } from "./runners.js";
 import { OLD } from "./trim.js";
 import { guided, follow } from "./guide.js";
+import * as boss from "./boss.js";
 import { early, listed, nudge, tell, typedIn } from "./skills.js";
 
 function size(n) {
@@ -50,7 +51,7 @@ export function deliver(r, msg, quiet = false) {
   }
   r.inbox.push({ ...msg, files, ...(quiet && { late: true }) });
   saveInbox(r, true);
-  addEvent(r, { type: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text, files, msg: msg.id, ...(msg.debate && { debate: msg.debate }), ...(msg.marks && { marks: msg.marks }), ...(msg.test && { test: msg.test.command }) });
+  addEvent(r, { type: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text, files, msg: msg.id, ...(msg.via && { via: msg.via }), ...(msg.debate && { debate: msg.debate }), ...(msg.marks && { marks: msg.marks }), ...(msg.test && { test: msg.test.command }) });
   log(r, { kind: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text });
   for (const f of files) log(r, { kind: "file", text: `${f.name} (${size(f.size)}) from ${msg.from === "user" ? "you" : msg.from}`, output: f.path ? `Saved at ${path.join(r.data.folder, f.path)}` : "Shown to the model as an image." });
   if (files.length) send({ op: "files", agentId: r.data.id });
@@ -97,13 +98,13 @@ function opened(r, f) {
 }
 
 function inboxText(r, ran) {
-  const now = roster(r);
+  const now = boss.isBoss(r) ? boss.news(r) : roster(r);
   r.room ||= r.inbox.some((m) => m.room);
   const { provider } = store.getKey(r.data.keyId) || {};
   const local = ["ollama", "test", ...chats].includes(provider) || (!!apps[provider] && !apps[provider].pdf);
   // a file that's gone from the disk stopped the agent on every try after that
   for (const f of r.inbox.flatMap((m) => m.files || [])) if (!f.path && !store.getUpload(f.id)) f.gone = true;
-  const lines = r.inbox.map((m) => m.from === "mun" ? `[${m.by || "test"}] ${indent(m.text)}` : [`[chat] ${m.from === "user" ? "user" : m.from} to ${m.all || m.to === r.data.name ? "you" : m.to}: ${m.text}`, ...(m.files || []).map((f) => `[attached] ${f.name} (${size(f.size)}) ${f.gone ? "isn't on this computer anymore, so ask for it again" : f.path ? `saved at ${f.path}${f.type === "application/pdf" && !local ? ", also shown to you" : docs.isDoc(f.name) ? ", read_file gives its text" : ""}` : "image, shown to you"}`), ...(m.test ? [`[test] ${m.test.note}`] : [])].map((l) => indent(l)).concat(ran.get(m.id) || []).concat(m.from === "user" ? [] : (m.files || []).filter((f) => f.path).flatMap((f) => opened(r, f))).join("\n"));
+  const lines = r.inbox.map((m) => m.from === "mun" ? `[${m.by || "test"}] ${indent(m.text)}` : [`[chat] ${m.from === "user" ? (m.via ? "user, through their boss chat," : "user") : m.from} to ${m.all || m.to === r.data.name ? "you" : m.to}: ${m.text}`, ...(m.files || []).map((f) => `[attached] ${f.name} (${size(f.size)}) ${f.gone ? "isn't on this computer anymore, so ask for it again" : f.path ? `saved at ${f.path}${f.type === "application/pdf" && !local ? ", also shown to you" : docs.isDoc(f.name) ? ", read_file gives its text" : ""}` : "image, shown to you"}`), ...(m.test ? [`[test] ${m.test.note}`] : [])].map((l) => indent(l)).concat(ran.get(m.id) || []).concat(m.from === "user" ? [] : (m.files || []).filter((f) => f.path).flatMap((f) => opened(r, f))).join("\n"));
   const images = r.inbox.flatMap((m) => m.files || []).filter((f) => (f.image || (f.type === "application/pdf" && !local)) && store.getUpload(f.id)).map((f) => ({ type: f.type, name: f.name, data: fs.readFileSync(store.getUpload(f.id).file).toString("base64") }));
   const last = r.inbox.at(-1);
   const end = last.from === "mun" ? { ...last, from: "user" } : last;
@@ -119,7 +120,7 @@ function inboxText(r, ran) {
   r.hop = Math.max(...r.inbox.map((m) => m.hop), 0);
   r.inbox = [];
   setStatus(r, r.status);
-  if (now !== r.roster) {
+  if (now && now !== r.roster) {
     r.roster = now;
     lines.unshift(now);
   }

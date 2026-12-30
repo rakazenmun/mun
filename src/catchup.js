@@ -115,7 +115,7 @@ bus.on("out", (p) => {
 
 function story(start, to) {
   const { from } = start;
-  const rows = store.live().filter((a) => !a.race).map((a) => agentRow(agents.get(a.id), from, to)).filter(Boolean);
+  const rows = store.live().filter((a) => !a.race && !a.boss).map((a) => agentRow(agents.get(a.id), from, to)).filter(Boolean);
   const more = [
     ...race.all().filter((r) => r.status === "open" && !racing(r)).flatMap((r) => heard(from, "race", r.id).map(({ at }) => ({ id: r.id, how: "race", project: r.project, job: cut(r.job), at }))),
     ...debate.all().filter((d) => d.status !== "running" && d.end > from && d.end <= to).map((d) => ({ id: d.id, how: "debate", project: d.project, job: cut(d.question), at: d.end, line: cut(d.why || "") })),

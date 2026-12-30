@@ -83,7 +83,7 @@ export function sendAll() {
 }
 
 export function all() {
-  return [...runners.values()].filter((r) => !r.data.race).map(summary);
+  return [...runners.values()].filter((r) => !r.data.race && !r.data.boss).map(summary);
 }
 
 export function setStatus(r, status) {

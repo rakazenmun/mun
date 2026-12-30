@@ -45,7 +45,7 @@ export async function fakeClouds() {
   const state = { seen, scripts, router: null, oaKey: "sk-fake-openai", gKey: "fake-gemini-key", OPENAI, GEMINI };
 
   const turn = (system, body) => {
-    const name = /You are ([^,]+), an AI agent/.exec(system || "")?.[1];
+    const name = /You are ([^,]+), (?:an AI agent|where the user)/.exec(system || "")?.[1];
     const list = name && scripts[name];
     let next = list?.length ? list.shift() : [{ text: "Done." }];
     if (typeof next === "function") next = next(body);

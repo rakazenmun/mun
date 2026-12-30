@@ -13,6 +13,7 @@ import { hasBoard } from "./tasks.js";
 import { memo } from "./memory.js";
 import { roots } from "../roots.js";
 import { hasSkills } from "./skills.js";
+import * as boss from "./boss.js";
 
 function places(a, local) {
   const all = roots(a);
@@ -26,6 +27,7 @@ function places(a, local) {
 
 export function systemPrompt(r) {
   const a = r.data;
+  if (a.boss) return boss.prompt(a);
   const many = roots(a).length > 1;
   const branches = roots(a).filter((f) => f.git);
   const app = apps[store.getKey(a.keyId)?.provider]?.name;
@@ -90,6 +92,7 @@ function fits(r, t) {
 }
 
 export function toolsFor(r) {
+  if (r.data.boss) return boss.tools;
   const names = r.data.race ? ["user"] : ["user", "everyone", ...members(pid(r)).filter((x) => x !== r).map((x) => x.data.name)];
   return fit(tools, isLocal(r), r.long)
     .filter((t) => t.name !== "computer" || (r.data.screen && box.on()))

@@ -46,7 +46,7 @@ async function alone(id, fn) {
 
 export async function archive(id) {
   const r = agents.get(id);
-  if (!r || r.data.race) throw new Error("No such agent.");
+  if (!r || r.data.race || r.data.boss) throw new Error("No such agent.");
   const { name } = r.data;
   if (going.has(id)) throw new Error(`mun is still busy with ${name}. Try again in a moment.`);
   if (race.all().some((x) => ["copying", "open", "keeping"].includes(x.status) && x.lanes.some((l) => l.as === id))) throw new Error(`${name} is in a race. Finish or drop the race first.`);

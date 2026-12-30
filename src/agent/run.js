@@ -41,6 +41,7 @@ import { rest, leaving } from "./cut.js";
 import { wipe, stop } from "./edit.js";
 import { saves, snap } from "./branch.js";
 import * as setup from "./setup.js";
+import * as boss from "./boss.js";
 import * as env from "../env.js";
 import { sleepless } from "../wake.js";
 import { stopped, because, denied, ruleTool, looks, first, mcpTool, helperTool, planTool, taskTool, quietly } from "./tools.js";
@@ -197,7 +198,7 @@ async function wake(r) {
   };
 
   if (isLocal(r)) r.help ||= aid.kit();
-  const help = isLocal(r) && !api.loops ? r.help : null;
+  const help = isLocal(r) && !api.loops && !r.data.boss ? r.help : null;
   const lacks = (text, sent) => (help && r.owe?.to === "user" && !r.debating ? aid.more(help, text, { sent, plan: r.data.plan, race: r.data.race, read: (f) => (rules.shut(r.data)?.(f) ? "" : written(r.data, f)), wrong: (full) => slips.wrong(r.data, full), there: (f) => trees(r.data).some((x) => x === f || x.endsWith(`/${f}`)), files: () => trees(r.data) }) : "");
 
   const ctx = {
@@ -309,6 +310,7 @@ async function wake(r) {
     if (news) api.addUser(r.history, news);
     run: while ((r.again || due(r)) && !signal.aborted) {
       if (due(r)) {
+        boss.forget(r);
         if (cold(r, key)) r.memo = null;
         if (key.provider === "ollama") shorten(r.history, r.marks.at(-1)?.at || 0);
         else if (cold(r, key) || pays(r.history, key, r.data.model)) shorten(r.history, r.history.length);
@@ -356,7 +358,7 @@ async function wake(r) {
         if (r.sees === false) blindNote(r);
         if (i > 0 && !api.loops) tidy(r.history, key.provider === "ollama" || ((await api.room?.(r.data.model)) || Infinity) < 60000 ? small : bulk);
         if (!api.loops) lighten(r.history);
-        await compact(r, api, key, LONG, KEEP, signal).catch(() => false);
+        if (boss.mayCut(r)) await compact(r, api, key, LONG, KEEP, signal).catch(() => false);
         await plugins.settle(r.data);
         const sent = { system: systemPrompt(r).length, tools: JSON.stringify(toolsFor(r)).length, ...sizes(r.history) };
         let easy = !!helper(r, key) && i > 0 && !failed;
@@ -588,7 +590,7 @@ async function wake(r) {
           doing("tool", { name: call.name, label: String(tool.label).slice(0, 200) });
           try {
             if (rule) await first(r, call, rule, ctx);
-            const out = call.name.startsWith("mcp_") ? await mcpTool(r, call, ctx) : plugins.has(call.name) ? await plugins.call(r.data, call, ctx) : call.name === "make_agent" ? await helperTool(r, call.input, ctx) : call.name === "show_plan" ? await planTool(r, call.input, tool) : call.name.endsWith("_tasks") || call.name.endsWith("_task") ? taskTool(r, call.name, call.input) : call.name === "use_skill" ? await skillTool(r, call.input, signal, api.loops) : ["remember", "forget"].includes(call.name) ? memoryTool(r, call.name, call.input) : await runTool(r.data, call.name, call.input, ctx);
+            const out = boss.has(r, call.name) ? await boss.call(r, call, ctx) : call.name.startsWith("mcp_") ? await mcpTool(r, call, ctx) : plugins.has(call.name) ? await plugins.call(r.data, call, ctx) : call.name === "make_agent" ? await helperTool(r, call.input, ctx) : call.name === "show_plan" ? await planTool(r, call.input, tool) : call.name.endsWith("_tasks") || call.name.endsWith("_task") ? taskTool(r, call.name, call.input) : call.name === "use_skill" ? await skillTool(r, call.input, signal, api.loops) : ["remember", "forget"].includes(call.name) ? memoryTool(r, call.name, call.input) : await runTool(r.data, call.name, call.input, ctx);
             await stay();
             r.worked = true;
             r.fail = null;
@@ -664,14 +666,15 @@ async function wake(r) {
           api.addUser(r.history, `[screen] The screenshot from your last action. mun put it here, not the user.${help?.ask ? ` The user asked: ${JSON.stringify(help.ask.slice(0, 500))}. Go on with that.` : ""}`, shots.slice(-1));
           prune(r.history);
         }
-        if (!api.loops && !due(r) && told && closing(r, res.calls) && results.every((x) => !x.isError)) break;
+        const more = boss.more(r, res.calls, due(r));
+        if (!api.loops && !due(r) && ((told && closing(r, res.calls)) || (boss.closes(r, res.calls) && !more)) && results.every((x) => !x.isError)) break;
         if (due(r)) {
           // a message near the last step was read and then never answered
           if (r.inbox.some((m) => m.from === "user")) i = -1;
           await take(r, api, signal);
           told = false;
         } else {
-          const notes = await nearby(r, res.calls.filter((c, n) => !results[n].isError), signal);
+          const notes = more || await nearby(r, res.calls.filter((c, n) => !results[n].isError), signal);
           if (notes) api.addUser(r.history, notes);
         }
         saveHistory(r);
