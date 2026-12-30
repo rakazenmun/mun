@@ -139,8 +139,8 @@ async function sure(s, act, { method, url }) {
   const { at = {}, what } = act;
   const to = url && URL.canParse(url) ? spot(url).key : "";
   const from = hostOf(s) || to;
-  const facts = [...(at.fields || []), !at.fields?.length && (at.said || at.row), act.said && `The page asks: ${act.said}`, method && to && !alike(to, from) && `It goes to ${to}`, method && !/^(GET|POST)$/.test(method) && `It's a ${method} request`].filter(Boolean).map((f) => s.typed.clean(shown.veil(f)));
-  const yes = await soft(s, { kind: "press", target: from, act: s.typed.clean(what), detail: facts.join("\n"), reason: s.why || "" });
+  const facts = [...(at.fields || []), !at.fields?.length && (at.said || at.row), act.said && `The page asks: ${act.said}`, method && to && !alike(to, from) && `It goes to ${to}`, method && !/^(GET|POST)$/.test(method) && `It's a ${method} request`, again && `You said no to this before: ${again}`].filter(Boolean).map((f) => s.typed.clean(shown.veil(f)));
+  const yes = await soft(s, { kind: "press", target: from, act: s.typed.clean(what), detail: facts.join("\n"), reason: s.why || "", ...(s.signed.size && { mine: true }) });
   if (!yes) act.why = s.ctx?.why || "";
   return yes;
 }
