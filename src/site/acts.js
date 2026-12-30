@@ -29,6 +29,12 @@ export function acts(url) {
 }
 
 export const strict = (name) => !name || strong.test(name) || /[^\x00-\x7f]/.test(name.replace(/[…•·×→←“”‘’–—©®™]/g, ""));
+const sure = "delete|remove|erase|unsubscribe|cancel|confirm|approve|accept|decline|reject|buy|pay|purchase|order|donate|bid|book|transfer|withdraw|send|publish|post|submit|vote|upvote|downvote|like|follow|unfollow|block|report|redeem|claim|subscribe|check ?out|log ?out|sign ?out";
+const press = new RegExp(`^\\W*(yes,? |i |place |complete )?(${sure})\\b`, "i");
+const bare = new RegExp(`^\\W*(yes,? |i |place |complete )?(${sure})( (it|this|now|all|me|my|the|an?|here|order|item|post|comment|message|account|subscription|booking|purchase|payment|request|invite|changes))*\\W*$`, "i");
+
+// a name that says it does something, so even a plain load after it is worth an ask
+export const hard = (name, at) => (at.tag === "a" ? bare.test(name) : press.test(name) && name.split(/\s+/).length < 6 && !(at.get && /^\W*submit/i.test(name)));
 export const reads = (name) => reading.test(name.trim()) && !/^(next|continue)$/i.test(name.trim());
 
 // asks for data that only look like sends
@@ -46,6 +52,14 @@ export function shape({ method, url, postData = "" }) {
   const u = URL.canParse(url) ? new URL(url) : { host: "", pathname: url, searchParams: [] };
   const loose = (s) => String(s).replace(/[0-9a-f-]{12,}|\d+/gi, "#");
   return crypto.createHash("sha256").update([method, u.host, loose(u.pathname), [...u.searchParams].map(([k, v]) => `${k}=${loose(v)}`).join("&"), loose(postData.slice(0, 20000))].join("\n")).digest("base64");
+}
+
+// the same thing again with other words in it
+export function kindOf({ method, url, postData = "" }) {
+  const u = URL.canParse(url) ? new URL(url) : { host: "", pathname: url };
+  if (method === "GET") return `GET ${url.replace(/\d{9,}/g, "#")}`;
+  const [, op = ""] = /["&]?\b(?:operationName|method|action|op|type|event|cmd)\b"?\s*[:=]\s*"?([\w./:-]{1,60})/.exec(postData) || [];
+  return `${method} ${u.host}${u.pathname.replace(/[0-9a-f-]{12,}|\d+/gi, "#")} ${op}`;
 }
 
 // runs in the page

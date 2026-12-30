@@ -1,7 +1,9 @@
+import crypto from "node:crypto";
 import { spot } from "../page/gate.js";
 import { hands, Tab } from "../page/tab.js";
-import { about, acts, query, reads, shape, strict } from "./acts.js";
+import { about, acts, hard, kindOf, query, reads, shape, strict } from "./acts.js";
 import { track } from "./secret.js";
+import { beat, hold } from "./wire.js";
 
 // a worker of the site can send things later where mun can't see them
 const alone = "try { Object.defineProperty(ServiceWorkerContainer.prototype, 'register', { value: () => Promise.reject(new Error('off')) }); delete window.SharedWorker; } catch {}";
@@ -23,7 +25,7 @@ export const kin = (a, b) => a === b || main(a) === main(b);
 export class Site extends Tab {
   constructor(line, opts) {
     super(line, opts);
-    Object.assign(this, { sure: opts.sure, typed: opts.typed, signed: opts.signed, moved: opts.moved, kids: new Map(), wires: new Set(), known: new Set(), refused: new Map(), asks: new Map(), act: null });
+    Object.assign(this, { sure: opts.sure, typed: opts.typed, signed: opts.signed, moved: opts.moved, kids: new Map(), wires: new Set(), known: new Set(), refused: new Map(), noes: new Set(), asks: new Map(), tag: `m${crypto.randomBytes(12).toString("hex")}`, passed: 0, leaky: false, act: null });
     line.on((method, p, kid) => kid && this.child(method, p, kid));
   }
 
@@ -42,13 +44,15 @@ export class Site extends Tab {
     await send("Page.addScriptToEvaluateOnNewDocument", { source: `(${track})()`, worldName: "mun" });
     await send("Page.addScriptToEvaluateOnNewDocument", { source: alone });
     await send("Page.addScriptToEvaluateOnNewDocument", { source: opened });
+    await send("Runtime.addBinding", { name: this.tag });
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: `(${hold})("${this.tag}")` });
     if (kid) await send("Page.addScriptToEvaluateOnNewDocument", { source: hands });
   }
 
   got(method, p, kid) {
     if (kid) return;
     if (method === "Fetch.requestPaused") return this.door(p);
-    if (method === "Runtime.bindingCalled") return this.heard(p);
+    if (method === "Runtime.bindingCalled") return p.name === this.tag ? this.speak(p) : this.heard(p);
     if (method === "Target.attachedToTarget") return this.adopt(p);
     if (method === "Target.detachedFromTarget") return this.kids.delete(p.sessionId);
     if (method === "Page.fileChooserOpened") return this.once("The page asked for a file. mun doesn't upload files to sites.");
@@ -78,6 +82,11 @@ export class Site extends Tab {
     if (method === "Network.webSocketCreated") this.wires.add(`${kid} ${p.requestId}`);
     if (method === "Network.webSocketClosed") this.wires.delete(`${kid} ${p.requestId}`);
     if (method === "Page.frameNavigated" && !p.frame.parentId && !kid) this.wires.clear();
+    // something went out that mun wasn't asked about
+    if (method === "Network.webSocketFrameSent" && [1, 2].includes(p.response.opcode) && --this.passed < 0) {
+      this.passed = 0;
+      this.leaky = true;
+    }
   }
 
   // frames of other sites and workers
@@ -88,6 +97,11 @@ export class Site extends Tab {
     if (type === "iframe") {
       await Promise.all([send("Page.enable"), send("Runtime.enable"), send("Fetch.enable", every), this.guard(kid).catch(() => {}), send("Page.setInterceptFileChooserDialog", { enabled: true })]);
     }
+    if (/worker/.test(type)) {
+      await send("Runtime.enable");
+      await send("Runtime.addBinding", { name: this.tag });
+      await send("Runtime.evaluate", { expression: `(${hold})("${this.tag}")` });
+    }
     await Promise.all([send("Network.enable"), send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: true, flatten: true })]);
     send("Runtime.runIfWaitingForDebugger");
   }
@@ -95,7 +109,7 @@ export class Site extends Tab {
   child(method, p, kid) {
     if (method === "Fetch.requestPaused") return this.door(p, kid);
     if (method === "Fetch.authRequired") return this.auth(p, kid);
-    if (method === "Runtime.bindingCalled") return this.heard(p, true);
+    if (method === "Runtime.bindingCalled") return p.name === this.tag ? this.speak(p, kid) : this.heard(p, true);
     if (method === "Target.attachedToTarget") return this.adopt(p);
     if (method === "Target.detachedFromTarget") {
       this.kids.delete(p.sessionId);
@@ -115,6 +129,38 @@ export class Site extends Tab {
     this.typed(id, v, odd);
   }
 
+  // a message the page wants to send over a line it keeps open
+  async speak({ payload, executionContextId: contextId }, kid) {
+    const { n, url, body, raw } = JSON.parse(payload);
+    const request = { method: "POST", url, postData: body, raw };
+    this.hold++;
+    const act = this.act;
+    const late = !act || act.no || act.load || act.reads || act.link;
+    const yes = this.yours || !this.says(request) || (!(late && this.again(request)) && (await this.agreed({ request }).catch(() => false)));
+    this.hold--;
+    if (yes) this.passed++;
+    this.line.send("Runtime.evaluate", { contextId, expression: `dispatchEvent(new CustomEvent("${this.tag}", { detail: [${n}, ${yes}] }))` }, kid).catch(() => {});
+  }
+
+  says(request) {
+    const { act } = this;
+    const key = shape(request);
+    if (act?.free) return false;
+    if (this.again(request)) return true;
+    if (!act || act.load) {
+      this.known.add(key);
+      return false;
+    }
+    if (beat(request.postData) || (this.known.has(key) && !(act.strict && request.raw))) return false;
+    return act.no || act.strict || !(act.reads || act.link);
+  }
+
+  // what you said no to, in other words
+  again(request) {
+    if (plain.includes(request.method)) return this.noes.has(kindOf(request));
+    return this.refused.has(shape(request)) || (this.noes.has(kindOf(request)) && !this.known.has(shape(request)) && !query(request.postData));
+  }
+
   // requests
   async door(p, kid) {
     const { requestId, request, frameId, resourceType } = p;
@@ -132,9 +178,8 @@ export class Site extends Tab {
     if (p.resourceType === "Document" && !(await this.allow(p.request.url, top))) return false;
     if (this.yours || !this.sends(p)) return true;
     const { act } = this;
-    const key = shape(p.request);
     // a page that tries again after a no
-    if (this.refused.has(key) && (!act || act.no || act.load || act.reads || act.link)) {
+    if (this.again(p.request) && (!act || act.no || act.load || act.reads || act.link)) {
       this.once("The page tried again to send what the user said no to, and mun stopped it.");
       return false;
     }
@@ -153,9 +198,13 @@ export class Site extends Tab {
   sends({ request, resourceType, redirectedRequestId }) {
     const { act } = this;
     const { method, url } = request;
-    if (this.foreign(request) || (!act?.free && this.refused.has(shape(request)))) return true;
+    if (this.foreign(request) || (!act?.free && this.again(request))) return true;
     if (act?.free) return false;
-    if (plain.includes(method)) return !!act && !act.load && !redirectedRequestId && (act.strict || ["Document", "XHR", "Fetch"].includes(resourceType)) && acts(url);
+    if (plain.includes(method)) {
+      if (!act || act.load || redirectedRequestId) return false;
+      const main = ["Document", "XHR", "Fetch"].includes(resourceType);
+      return (act.strict || main) && (acts(url) || (main && !!act.hard));
+    }
     if (!act || act.load) {
       if (resourceType === "Document") return true;
       this.known.add(shape(request));
@@ -177,16 +226,24 @@ export class Site extends Tab {
       }
       act.far ||= {};
       const yes = await (act.far[far] ??= this.sure(act, request)).catch(() => false);
-      if (!yes) this.refused.set(key, act.what);
+      if (!yes) this.refuse(request, act.what);
       return yes;
     }
     if (act.no) return false;
-    act.asked ??= this.sure(act, { ...request, again: this.refused.get(key) });
+    act.asked ??= this.sure(act, { ...request, again: this.refused.get(key) || (key && this.noes.has(kindOf(request)) && act.what) });
     const yes = await act.asked.catch(() => false);
-    if (key && !yes) this.refused.set(key, act.what);
-    else this.refused.delete(key);
+    if (key && !yes) this.refuse(request, act.what);
+    else if (key) {
+      this.refused.delete(key);
+      this.noes.delete(kindOf(request));
+    }
     act[yes ? "free" : "no"] = true;
     return yes;
+  }
+
+  refuse(request, what) {
+    if (!plain.includes(request.method)) this.refused.set(shape(request), what);
+    this.noes.add(kindOf(request));
   }
 
   async dialog({ type, message, defaultPrompt }) {
@@ -207,7 +264,7 @@ export class Site extends Tab {
     this.hold++;
     const { act } = this;
     if (act) Object.assign(act, { strict: true, said });
-    const yes = !act || act.free || !this.wires.size || (await this.agreed({ request: { url: this.url } }));
+    const yes = !act || act.free || !(this.leaky && this.wires.size) || (await this.agreed({ request: { url: this.url } }));
     this.hold--;
     this.once(`The page asked "${said}" and mun pressed ${yes ? "OK" : "Cancel"}.`);
     end(yes);
@@ -215,8 +272,8 @@ export class Site extends Tab {
 
   // steps
   async ready(what, at, more = {}) {
-    this.act = { what, at, strict: strict(at.name), reads: at.tab || reads(at.name || "") || (at.get && at.search), link: at.goes && !strict(at.name), ...more };
-    if (this.act.strict && this.wires.size && !(await this.agreed({ request: { url: this.url } }))) throw new Error(`${NO} to this.`);
+    this.act = { what, at, strict: strict(at.name), hard: !at.search && hard(at.name || "", at), reads: at.tab || reads(at.name || "") || (at.get && at.search), link: at.goes && !strict(at.name), ...more };
+    if (this.act.strict && this.leaky && this.wires.size && !(await this.agreed({ request: { url: this.url } }))) throw new Error(`${NO} to this.`);
   }
 
   async spot(own) {
@@ -268,7 +325,7 @@ export class Site extends Tab {
     const reading = moves || (at.search && (at.get || last !== "enter")) || (enter && at.tab);
     const newline = last === "enter" && at.edit && name === last;
     await this.ready(`press ${name}${at.name && !at.empty ? ` in "${at.name}"` : ""}`, at, { strict: !reading && !newline && (at.box ? enter && !at.search : enter ? strict(at.name) : /^(delete|backspace)$/.test(last)), reads: reading, ...(!enter && { link: false }) });
-    if (newline && this.wires.size && !(await this.agreed({ request: { url: this.url } }))) throw new Error(`${NO} to this.`);
+    if (newline && this.leaky && this.wires.size && !(await this.agreed({ request: { url: this.url } }))) throw new Error(`${NO} to this.`);
     return super.key(name);
   }
 
