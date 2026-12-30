@@ -310,8 +310,11 @@ async function land(job) {
   if (job.go) return;
   // it was saved again meanwhile, and this one is safer to go back to than the one before it
   const newer = line.has(key);
-  if (newer && job.whole && !job.old && next && fs.existsSync(next)) move(next, spareOf(key));
-  else if (next) fs.rmSync(next, { force: true });
+  // on a full disk the older copy stays, and the newest text is next in line anyway
+  try {
+    if (newer && job.whole && !job.old && next && fs.existsSync(next)) move(next, spareOf(key));
+    else if (next) fs.rmSync(next, { force: true });
+  } catch {}
   if (newer) return;
   if (!job.old) safe(job);
 }

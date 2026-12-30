@@ -109,6 +109,30 @@ test("on a slow disk the note of a command stays until its row is safe, and does
   }
 });
 
+test("a disk that's full for a moment doesn't stop the saves behind the app", async () => {
+  const { files, back } = await slow();
+  const file = path.join(process.env.MUN_HOME, "full.json");
+  const gone = path.join(process.env.MUN_HOME, "gone.json");
+  try {
+    files.put(file, "[1]", { sure: true });
+    await new Promise((r) => setTimeout(r, 100));
+    files.put(file, "[2]", { sure: true });
+    // the flushed one can't take the place of the copy before it
+    broken = (to) => to.includes(`${path.sep}good${path.sep}`);
+    await new Promise((r) => setTimeout(r, 400));
+    broken = () => false;
+    real.writeFileSync(gone, "x");
+    files.put(file, "[3]", { sure: true });
+    files.drop(gone);
+    const from = Date.now();
+    await files.landed();
+    assert.ok(Date.now() - from < 5000);
+    assert.deepEqual([files.read(file, []), fs.existsSync(gone), files.behind(file)], [[3], false, false]);
+  } finally {
+    back();
+  }
+});
+
 test("one failed write anywhere in a command's copies still leaves an undo", async () => {
   for (let k = 1, hit = true; hit; k++) {
     const a = make(`once${k}`);
