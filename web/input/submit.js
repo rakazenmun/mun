@@ -33,7 +33,7 @@ document.addEventListener("submit", async (ev) => {
   const data = Object.fromEntries(new FormData(form));
   const kind = form.dataset.form;
   if (sending.has(form)) return;
-  if (!["say", "post", "debate-say"].includes(kind)) sending.add(form);
+  if (!["say", "post", "debate-say", "note"].includes(kind)) sending.add(form);
   if (form.elements.full) data.full = form.elements.full.checked;
   if (form.elements.screen) data.screen = form.elements.screen.checked;
   if (form.elements.plan) data.plan = form.elements.plan.checked;

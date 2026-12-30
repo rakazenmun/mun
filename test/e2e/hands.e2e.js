@@ -257,20 +257,26 @@ test("schedules, triggers and notes save from their forms, and Remove takes them
     await page.press('.note-add [name="note"]', "Enter");
     await page.locator("#notes .what", { hasText: note }).waitFor();
   }
-  let answer;
-  const slow = (route) => route.request().method() === "POST" ? route.fetch().then((response) => (answer = () => route.fulfill({ response }))) : route.continue();
+  const answers = [];
+  const slow = (route) => route.request().method() === "POST" ? route.fetch().then((response) => answers.push(() => route.fulfill({ response }))) : route.continue();
   await page.route("**/memory", slow);
   await page.fill('.note-add [name="note"]', "Be short");
   await page.press('.note-add [name="note"]', "Enter");
   await page.locator("#notes .what", { hasText: "Be short" }).waitFor();
+  // the next one goes too while the first is still being saved
+  await page.fill('.note-add [name="note"]', "Be kind");
+  await page.press('.note-add [name="note"]', "Enter");
+  await page.locator("#notes .what", { hasText: "Be kind" }).waitFor();
   await page.fill('.note-add [name="note"]', "half a no");
-  while (!answer) await page.waitForTimeout(20);
-  await Promise.all([page.waitForResponse("**/memory"), answer()]);
+  while (answers.length < 2) await page.waitForTimeout(20);
+  for (const answer of answers) await Promise.all([page.waitForResponse("**/memory"), answer()]);
   await page.waitForTimeout(200);
   assert.equal(await page.inputValue('.note-add [name="note"]'), "half a no");
   await page.unroute("**/memory", slow);
-  await page.click('[aria-label="Remove Be short"]');
-  await page.locator("#notes .what", { hasText: "Be short" }).waitFor({ state: "detached" });
+  for (const note of ["Be short", "Be kind"]) {
+    await page.click(`[aria-label="Remove ${note}"]`);
+    await page.locator("#notes .what", { hasText: note }).waitFor({ state: "detached" });
+  }
   await page.click('[aria-label="Remove Use tabs"]');
   await page.locator("#notes .what", { hasText: "Use tabs" }).waitFor({ state: "detached" });
   assert.deepEqual(await page.$$eval("#notes .what", (l) => l.map((x) => x.textContent)), ["Ship <b>Friday</b>"]);
