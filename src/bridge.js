@@ -37,6 +37,7 @@ export function view() {
 
 // words
 const unseen = "That ask got cut off here, so you can only allow it in mun.";
+const inside = "You're signed in on that site, so you can only allow that one in mun.";
 const words = { once: "Allowed once", always: "Allowed always", deny: "Denied" };
 const guided = { once: "Allowed", deny: "Not used", off: "Turned off" };
 const said = (req, choice) => (req?.kind === "plan" ? (choice === "deny" ? "Not yet" : "Go ahead") : (req?.guide ? guided : words)[choice]);
@@ -54,16 +55,16 @@ function askText(req) {
     helper: `wants to make a helper called ${r.detail}`,
     boss: `${askLine(r)}${r.detail ? `:\n${r.detail}` : ""}`,
     git: `wants to change git's own files:\n${r.target}\nGit can run code from these the next time you use it in this folder.`,
-    press: `${askLine(r)}${r.detail ? `:\n${r.detail}` : ""}`,
+    press: r.mine ? `${askLine(r)}. You're signed in there, so what it sends only shows in mun.` : `${askLine(r)}${r.detail ? `:\n${r.detail}` : ""}`,
     signin: `${askLine(r)}. ${r.detail ? `\n${r.detail}\n` : ""}You sign in inside mun, so open it after you allow this. Never send a password here.`,
     open: `wants to open in your browser:\n${r.detail}`,
   }[r.git ? "git" : r.kind] || (r.command ? `${askLine(r)}:\n${r.target}\n\n${wallNotes(r)[0]}\nCommand: ${r.command}` : "") || `wants to ${r.detail || "use"} outside its folder:\n${r.target}`;
-  return `${r.agent} ${what}${r.reason ? `\n\nReason: ${r.reason}` : ""}${r.rule ? `\n\nYour rule: ask first. ${r.rule}` : ""}\n\nReply to this message with allow${r.rule || each(r) ? "" : ", always"} or deny. You can say why after deny.`;
+  return `${r.agent} ${what}${r.reason ? `\n\nReason: ${r.reason}` : ""}${r.rule ? `\n\nYour rule: ask first. ${r.rule}` : ""}\n\n${r.mine ? "Open mun to allow it, or reply to this message with deny." : `Reply to this message with allow${r.rule || each(r) ? "" : ", always"} or deny.`} You can say why after deny.`;
 }
 
 const room = { telegram: 4000, discord: 1990 };
 const more = "This got cut off. Open mun to see all of it.";
-const partial = (r, kind) => r.kind !== "plan" && clean(askText(r)).length > room[kind];
+const partial = (r, kind) => r.kind !== "plan" && (r.mine || clean(askText(r)).length > room[kind]);
 
 function fit(text, max, last) {
   const t = clean(text);
@@ -115,7 +116,7 @@ export function handle(text, ref, kind) {
     const req = broker.list().find((r) => r.id === ref);
     if (!req) return "That ask already ended.";
     if (req.kind === "plan" && choice === "always") return "Plans take go ahead or not yet.";
-    if (choice !== "deny" && partial(req, kind)) return unseen;
+    if (choice !== "deny" && partial(req, kind)) return req.mine ? inside : unseen;
     if ((req.guide || each(req)) && choice === "always") return "This takes allow or deny.";
     if (req.rule && choice === "always") return "Your rule says to ask each time, so this takes allow or deny.";
     broker.answer(req.id, choice, why, undefined, true);
@@ -186,7 +187,7 @@ const telegram = {
       if (String(q.from.id) !== c.owner) return tg(c, "answerCallbackQuery", { callback_query_id: q.id });
       const [id, choice] = String(q.data).split(":");
       const req = broker.list().find((r) => r.id === id);
-      if (req && choice !== "deny" && partial(req, "telegram")) return tg(c, "answerCallbackQuery", { callback_query_id: q.id, text: unseen });
+      if (req && choice !== "deny" && partial(req, "telegram")) return tg(c, "answerCallbackQuery", { callback_query_id: q.id, text: req.mine ? inside : unseen });
       const ok = !(req?.kind === "plan" && choice === "always") && broker.answer(id, choice, "", undefined, true);
       return tg(c, "answerCallbackQuery", { callback_query_id: q.id, text: ok ? said(req, choice) : "That ask already ended." });
     }
