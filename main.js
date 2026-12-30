@@ -232,7 +232,7 @@ function film() {
     if (video.dataset.on === m) continue;
     video.dataset.on = m;
     video.poster = m + ".webp";
-    video.src = m + ".mp4";
+    video.src = m + ".mp4?v=2";
   }
 }
 
