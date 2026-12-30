@@ -320,6 +320,7 @@ export function after(key, go) {
 }
 
 export const saved = () => count;
+export const behind = (file) => line.has(file) || round.some((job) => job.key === file);
 
 export function landed(ms = 10000, since = 0) {
   if (count === since || late.size || (!round.length && !line.size)) return Promise.resolve();

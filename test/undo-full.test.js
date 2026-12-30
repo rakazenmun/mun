@@ -38,6 +38,37 @@ async function step(a, label, change) {
 
 test.afterEach(() => (broken = () => false));
 
+test("on a slow disk the note of a command stays until its row is safe, and doesn't make a second one", { skip: process.platform === "win32" }, async () => {
+  const files = await import("../src/files.js");
+  const { open } = fs.promises;
+  fs.promises.open = async (...args) => {
+    const fd = await open(...args);
+    const sync = fd.sync.bind(fd);
+    fd.sync = async () => {
+      await new Promise((r) => setTimeout(r, 250));
+      await sync();
+    };
+    return fd;
+  };
+  try {
+    files.put(path.join(process.env.MUN_HOME, "slow.json"), "[1]", { sure: true });
+    await files.landed();
+    const a = make("behind");
+    const open = path.join(undoDir(a), "open.json");
+    await step(a, "make", () => put(a, "made.txt", "made"));
+    assert.ok(fs.existsSync(open));
+    const left = real.readFileSync(open);
+    await files.landed();
+    assert.ok(!fs.existsSync(open));
+    real.writeFileSync(open, left);
+    await undo.catchUp(a);
+    assert.equal(undo.list(a.id).length, 1);
+    assert.ok(!fs.existsSync(open));
+  } finally {
+    fs.promises.open = open;
+  }
+});
+
 test("one failed write anywhere in a command's copies still leaves an undo", async () => {
   for (let k = 1, hit = true; hit; k++) {
     const a = make(`once${k}`);

@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { agentDir, folder, newId, put, read, move, within } from "./store.js";
+import { after, agentDir, behind, firm, folder, newId, put, read, move, within } from "./store.js";
 import { send } from "./bus.js";
 import { oops } from "./log.js";
 import { disk } from "./errors.js";
@@ -124,7 +124,7 @@ function stamp(all, files) {
 
 function note(file, data) {
   try {
-    solid(file, JSON.stringify(data));
+    if (!solid(file, JSON.stringify(data))) firm(file);
   } catch (err) {
     if (!err.code) throw err;
   }
@@ -172,6 +172,19 @@ function clean(id, all) {
 }
 
 const half = (id) => path.join(where(id), "open.json");
+const notes = new Map();
+
+function begin(id, data) {
+  notes.set(id, data);
+  note(half(id), data);
+}
+
+// on a slow disk the row was still on its way when the note went, and a power cut then took both
+function done(id) {
+  const mine = notes.get(id);
+  const go = () => notes.get(id) === mine && fs.rmSync(half(id), { force: true });
+  behind(path.join(where(id), "changes.json")) ? after(`note ${id}`, go) : go();
+}
 
 const modeOf = (stat, after) => ((stat?.isFile() && after?.length !== 64) || (stat?.isDirectory() && after !== "dir") ? { mode: stat.mode } : {});
 const turned = (a, b) => !!a && !!b && ((a.isFile() && b.isFile()) || (a.isDirectory() && b.isDirectory())) && ((a.mode ^ b.mode) & 0o777) !== 0;
@@ -187,14 +200,14 @@ export const track = (agent, tool, label, full, show) => trackAll(agent, tool, l
 export function trackAll(agent, tool, label, spots) {
   late(agent);
   const was = spots.map(({ full, show }) => ({ full, show, before: first(agent.id, full, show), stat: peek(full) }));
-  note(half(agent.id), { at: Date.now(), tool, label, files: was.map(({ full, show, before, stat }) => ({ path: full, show, before, mode: stat?.mode })) });
+  begin(agent.id, { at: Date.now(), tool, label, files: was.map(({ full, show, before, stat }) => ({ path: full, show, before, mode: stat?.mode })) });
   return () => {
     const files = was.map(({ full, show, before, stat }) => {
       const after = saved(agent.id, full);
       return { path: full, show, before, after, ...modeOf(stat, after) };
     });
     const id = add(agent.id, { tool, label, files: files.filter((f) => f.before !== f.after) });
-    fs.rmSync(half(agent.id), { force: true });
+    done(agent.id);
     return id;
   };
 }
@@ -248,7 +261,7 @@ export async function watch(agent) {
   const from = Date.now();
   const old = await shoot(agent, all);
   await settle(id);
-  note(half(id), { base: kept(id).mark });
+  begin(id, { base: kept(id).mark, from });
   return async (label) => {
     const now = await shoot(agent, all);
     const files = [];
@@ -277,7 +290,7 @@ export async function watch(agent) {
     }
     add(id, { tool: "run_command", label, from, files, over: old.over || now.over, ...(grown.length && { big: grown.map((f) => f.show) }) });
     await settle(id);
-    fs.rmSync(half(id), { force: true });
+    done(id);
     return Object.assign(files, { wide: old.over || now.over });
   };
 }
@@ -291,6 +304,7 @@ export function gone(id) {
   for (const f of sound) if (within(dir, f)) sound.delete(f);
   lists.delete(id);
   early.delete(id);
+  notes.delete(id);
   unload(id);
 }
 
@@ -307,10 +321,11 @@ export async function catchUp(agent) {
   const one = read(half(id), {});
   // a power cut can bring back the note of an edit that already has its row
   if (one.files && list(id).some((c) => c.at >= one.at && c.files.some((f) => one.files.some((x) => x.path === f.path)))) return fs.rmSync(half(id), { force: true });
+  if (one.from && list(id).some((c) => c.from === one.from)) return fs.rmSync(half(id), { force: true });
   if (one.files) {
     const files = one.files.map(({ mode, ...f }) => ({ ...f, after: saved(id, f.path), ...(mode && { mode }) }));
     add(id, { tool: one.tool, label: one.label, loose: true, files: files.filter((f) => f.before !== f.after) });
-    return fs.rmSync(half(id), { force: true });
+    return done(id);
   }
   const had = kept(id);
   const old = one.base === had.mark ? had : { files: new Map(), fresh: true };
@@ -329,7 +344,7 @@ export async function catchUp(agent) {
   await copies(id, files);
   add(id, { tool: "run_command", label: "a command mun closed on", loose: true, from, files });
   await settle(id);
-  fs.rmSync(half(id), { force: true });
+  done(id);
 }
 
 function blob(id, sha, full) {

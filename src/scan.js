@@ -55,8 +55,10 @@ export async function tries(fn) {
 }
 
 export function solid(file, data) {
-  paced((flush) => lay(`${file}.tmp`, data, 0o600, flush));
+  let flushed = false;
+  paced((flush) => lay(`${file}.tmp`, data, 0o600, (flushed = flush)));
   move(`${file}.tmp`, file);
+  return flushed;
 }
 
 export async function flush(files) {

@@ -8,7 +8,7 @@ import { runs } from "./checks.js";
 import { viewer } from "./viewer.js";
 import { apps, put as putApp } from "./providers/apps/list.js";
 
-export { landed, saved, text } from "./files.js";
+export { after, behind, landed, saved, text } from "./files.js";
 export { folder, home, move, put, drop, add, firm, unspare, read, write, wasHurt };
 const boxes = path.join(home, "sandboxes");
 
