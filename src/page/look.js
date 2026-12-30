@@ -36,6 +36,8 @@ export function look() {
   const kinds = { button: "button", submit: "button", reset: "button", image: "button", checkbox: "checkbox", radio: "radio", range: "slider", file: "file picker" };
   const roles = ["button", "link", "checkbox", "tab", "menuitem", "switch", "option", "radio", "combobox", "textbox"];
 
+  const held = (el) => (!me.hid?.(el) ? null : (el.isContentEditable ? el.textContent : el.value) ? " (filled in, only the user can see it)" : " (only the user can fill this in)");
+
   const state = (el) => [
     (el.checked || el.getAttribute("aria-checked") === "true") && "on",
     (el.getAttribute("aria-selected") === "true" || el.getAttribute("aria-pressed") === "true") && "picked",
@@ -49,9 +51,11 @@ export function look() {
     if (tag === "input") {
       const kind = kinds[el.type] || (el.type === "text" ? "text box" : `${el.type} box`);
       if (kind === "button") return `button ${flat(el.value || el.alt) || label(el) || el.type}`;
+      if (held(el)) return `${kind} ${label(el) || "(no name)"}${held(el)}`;
       const value = ["checkbox", "radio", "file"].includes(el.type) || !el.value ? "" : ` = "${el.type === "password" ? "•".repeat(el.value.length) : cut(flat(el.value))}"`;
       return `${kind} ${label(el) || "(no name)"}${value}`;
     }
+    if ((tag === "textarea" || el.isContentEditable) && held(el)) return `text box ${label(el) || "(no name)"}${held(el)}`;
     if (tag === "textarea") return `text box ${label(el) || "(no name)"}${el.value ? ` = "${cut(flat(el.value), 200)}"` : ""}`;
     if (tag === "select") return `choice ${label(el) || "(no name)"} = "${flat(el.selectedOptions[0]?.label)}" of ${cut([...el.options].map((o) => flat(o.label)).join(" / "), 160)}`;
     if (tag === "summary") return `button ${words(el)}, ${el.parentElement.open ? "open" : "closed"}`;
@@ -203,7 +207,7 @@ export function find(want) {
     if (!el || !el.isConnected) return { no: `There's no [${want}] on the page now.` };
   } else {
     const w = flat(want);
-    const all = [...me.els].filter(([, e]) => seen(e)).map(([n, e]) => [n, e, [e.innerText, e.value, e.placeholder, e.title, e.name, e.id, e.getAttribute("aria-label"), ...[...(e.labels || [])].map((l) => l.innerText)].map(flat)]);
+    const all = [...me.els].filter(([, e]) => seen(e)).map(([n, e]) => [n, e, [e.innerText, me.hid?.(e) ? "" : e.value, e.placeholder, e.title, e.name, e.id, e.getAttribute("aria-label"), ...[...(e.labels || [])].map((l) => l.innerText)].map(flat)]);
     const hits = [all.filter(([, , t]) => t.includes(w)), all.filter(([, , t]) => t.some((x) => x.includes(w)))].find((l) => l.length) || [];
     if (hits.length > 1) return { no: `"${want}" fits ${hits.slice(0, 6).map(([n]) => `[${n}]`).join(", ")}. Give the number.` };
     el = hits[0]?.[1];

@@ -53,7 +53,7 @@ const chatter = /^\[(vite|HMR|Fast Refresh)\]|React DevTools/;
 export class Tab {
   constructor(line, { allow, short, sent }) {
     Object.assign(this, { line, allow, short, sent, busy: new Map(), errors: [], logs: [], failed: [], said: [], scripts: new Map(), hold: 0, x: 0, y: 0 });
-    line.on((method, p) => this.got(method, p));
+    line.on((method, p, kid) => kid || this.got(method, p));
   }
 
   async start(pass) {

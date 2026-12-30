@@ -56,7 +56,7 @@ process.on("exit", () => {
   }
 });
 
-export async function chrome({ port, scale }) {
+export async function chrome({ port, scale, kids }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mun-page-"));
   const root = process.getuid?.() === 0 ? ["--no-sandbox"] : [];
   const child = spawn(find(), [...flags, ...root, ...(scale > 1 ? [`--force-device-scale-factor=${scale}`] : []), `--proxy-server=http://127.0.0.1:${port}`, `--user-data-dir=${dir}`, "about:blank"], { windowsHide: true, stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
@@ -66,7 +66,7 @@ export async function chrome({ port, scale }) {
   let n = 0;
   let session;
   let buf = "";
-  const tell = (method, params) => ears.forEach((fn) => fn(method, params));
+  const tell = (method, params, kid) => ears.forEach((fn) => fn(method, params, kid));
 
   const raw = (method, params = {}, sessionId) => new Promise((done, fail) => {
     waiting.set(++n, { done, fail });
@@ -80,6 +80,7 @@ export async function chrome({ port, scale }) {
       const m = JSON.parse(p);
       if (!m.id) {
         if (m.sessionId === session) tell(m.method, m.params);
+        else if (kids && m.sessionId) tell(m.method, m.params, m.sessionId);
         if (m.method === "Browser.downloadWillBegin") tell("mun.download", { url: m.params.url });
         continue;
       }
@@ -101,11 +102,13 @@ export async function chrome({ port, scale }) {
   child.on("exit", () => gone("The browser closed."));
 
   const { targetInfos } = await raw("Target.getTargets");
-  const { targetId } = targetInfos.find((t) => t.type === "page") || (await raw("Target.createTarget", { url: "about:blank" }));
+  // an off the record context keeps cookies out of the profile folder
+  const apart = kids && (await raw("Target.createBrowserContext", { disposeOnDetach: true }));
+  const { targetId } = (!apart && targetInfos.find((t) => t.type === "page")) || (await raw("Target.createTarget", { url: "about:blank", ...apart }));
   ({ sessionId: session } = await raw("Target.attachToTarget", { targetId, flatten: true }));
-  await raw("Browser.setDownloadBehavior", { behavior: "deny", eventsEnabled: true });
+  await raw("Browser.setDownloadBehavior", { behavior: "deny", eventsEnabled: true, ...apart });
   return {
-    send: (method, params) => raw(method, params, session),
+    send: (method, params, kid) => raw(method, params, kid || session),
     on: (fn) => ears.push(fn),
     close: () => child.kill("SIGKILL"),
   };

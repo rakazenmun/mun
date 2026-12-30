@@ -10,7 +10,7 @@ const near = new net.BlockList();
 for (const [ip, bits] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["224.0.0.0", 4], ["240.0.0.0", 4]]) near.addSubnet(ip, bits, "ipv4");
 for (const [ip, bits] of [["::", 127], ["64:ff9b::", 96], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8]]) near.addSubnet(ip, bits, "ipv6");
 
-const isNear = (ip) => near.check(ip, net.isIPv6(ip) ? "ipv6" : "ipv4");
+export const isNear = (ip) => near.check(ip, net.isIPv6(ip) ? "ipv6" : "ipv4");
 const plain = (name) => name.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
 const self = /^(127\.|0\.0\.0\.0$|::1?$|::ffff:(127\.|7f|0\.0\.0\.0|0:0$))/;
 const isSelf = (name) => name === "localhost" || name.endsWith(".localhost") || (net.isIP(name) > 0 && self.test(name));
@@ -46,7 +46,7 @@ function dial(to) {
 
 const why = { NEAR: "it points at this computer or your network", ENOTFOUND: "there's no site with that name", ECONNREFUSED: "nothing answers there", ETIMEDOUT: "it took too long to answer" };
 
-export async function gate({ ok, serve, box }) {
+export async function gate({ ok, serve, box, dial = reach }) {
   const pass = crypto.randomBytes(18).toString("hex");
   const known = `Basic ${Buffer.from(`mun:${pass}`).toString("base64")}`;
   const stopped = new Map();
@@ -65,7 +65,7 @@ export async function gate({ ok, serve, box }) {
     else if (!ok(at.key)) stopped.set(at.key, stopped.get(at.key) || url);
     else {
       try {
-        return keep(await reach(at, box));
+        return keep(await dial(at, box));
       } catch (err) {
         failed.set(at.key, why[err.code] || err.message);
       }

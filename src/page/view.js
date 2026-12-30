@@ -78,7 +78,7 @@ export const boxed = (agent) => box.on() && !agent.full && ["ready", "building"]
 // asks
 export const asksFor = (agent, page) => isUrl(page) && !(boxed(agent) && spot(link(page)).own);
 
-const ruled = (agent, url) => rules.hit(agent, { name: "fetch_url", input: { url } });
+export const ruled = (agent, url) => rules.hit(agent, { name: "fetch_url", input: { url } });
 export const barred = (agent, key) => ruled(agent, `http://${key}`)?.how === "never";
 
 async function may(p, key, url, ctx, reason) {
@@ -174,7 +174,7 @@ async function load(p, to) {
 }
 
 // words
-function changes(old, now) {
+export function changes(old, now) {
   if (old.join("\n") === now.join("\n")) return "Nothing on the page changed.";
   const all = diff(old.join("\n"), now.join("\n"), 0) || [];
   const hunk = (i, step) => {
@@ -188,7 +188,7 @@ function changes(old, now) {
   return `What changed on the page:\n${quote(list.map((d) => `${d.t} ${d.text}`).join("\n"))}`;
 }
 
-function text(p, lines) {
+export function text(p, lines) {
   let end = p.from;
   let size = 0;
   while (end < lines.length && (end === p.from || size + lines[end].length < TEXT)) size += lines[end++].length + 1;

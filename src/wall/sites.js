@@ -127,7 +127,7 @@ function tunnel(up, name, port) {
   });
 }
 
-const dial = (at) => {
+export const dial = (at) => {
   const up = !at.own && !net.isIP(at.name) && upstream(at.name);
   return up ? tunnel(up, at.name, at.port) : reach(at);
 };

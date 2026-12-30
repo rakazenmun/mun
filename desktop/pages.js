@@ -13,10 +13,10 @@ const say = (m) => process.connected && process.send(m);
 const acts = {
   async open({ id, to }) {
     const line = await windowFor(to);
-    line.on((method, params) => say({ id, method, params }));
+    line.on((method, params, kid) => say({ id, method, params, kid }));
     lines.set(id, line);
   },
-  send: ({ id, method, params }) => lines.get(id).send(method, params),
+  send: ({ id, method, params, kid }) => lines.get(id).send(method, params, kid),
   size: ({ id, w, h }) => lines.get(id)?.size(w, h),
   close({ id }) {
     lines.get(id)?.close();

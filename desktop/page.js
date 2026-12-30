@@ -17,8 +17,8 @@ function start() {
   const args = [...(app.isPackaged ? [] : [app.getAppPath()]), `--user-data-dir=${dir}`, "--use-mock-keychain", "--password-store=basic", ...(app.commandLine.hasSwitch("no-sandbox") ? ["--no-sandbox"] : [])];
   const child = spawn(process.execPath, args, { env: { ...process.env, MUN_PAGES: "1" }, stdio: ["ignore", "ignore", "ignore", "ipc"], windowsHide: true });
   const h = { child, dir, waiting: new Map(), ears: new Map() };
-  child.on("message", ({ n, id, out, err, method, params }) => {
-    if (method) return h.ears.get(id)?.forEach((fn) => fn(method, params));
+  child.on("message", ({ n, id, out, err, method, params, kid }) => {
+    if (method) return h.ears.get(id)?.forEach((fn) => fn(method, params, kid));
     const w = h.waiting.get(n);
     h.waiting.delete(n);
     if (err) w?.fail(new Error(err));
@@ -86,7 +86,7 @@ export async function windowFor(to) {
     return here(to);
   }
   return {
-    send: (method, params) => ask(h, { act: "send", id, method, params }),
+    send: (method, params, kid) => ask(h, { act: "send", id, method, params, kid }),
     on: (fn) => list.push(fn),
     size: (w, h) => tell({ act: "size", w, h }),
     close,
