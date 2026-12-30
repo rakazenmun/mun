@@ -100,9 +100,12 @@ export async function still(p, ms = 250) {
 
 const buttons = ["left", "middle", "right"];
 
-export function act(p, e) {
+export async function act(p, e) {
   const { tab } = p;
-  const at = { x: num(e.x, 0, p.w, 0), y: num(e.y, 0, p.h, 0) };
+  // a wide page on a phone is drawn smaller than it is
+  if (p.mobile && (e.k === "down" || (e.k === "touch" && e.t === "start"))) p.zoom = await tab.run("() => visualViewport.scale");
+  const zoom = (p.mobile && p.zoom) || 1;
+  const at = { x: num(e.x, 0, p.w, 0) / zoom, y: num(e.y, 0, p.h, 0) / zoom };
   const modifiers = num(e.mods, 0, 15, 0);
   if (e.k === "move") return tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...at, modifiers, buttons: num(e.held, 0, 7, 0), ...(e.held & 1 && { button: "left" }) });
   if (e.k === "down" || e.k === "up") return tab.send("Input.dispatchMouseEvent", { type: e.k === "down" ? "mousePressed" : "mouseReleased", ...at, modifiers, button: buttons[e.button] || "left", clickCount: num(e.n, 1, 3, 1) });
