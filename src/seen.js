@@ -81,8 +81,8 @@ const once = (fn) => {
 
 export const edited = (agent, full, before, after) => own(agent.id, keyOf(full), hash(before), hash(after), lasts);
 
-export function job(agent) {
-  const me = { id: agent.id, folders: roots(agent).map((r) => r.folder), from: Date.now(), to: Infinity };
+export function job(agent, from = Date.now()) {
+  const me = { id: agent.id, folders: roots(agent).map((r) => r.folder), from, to: Infinity };
   jobs.add(me);
   return (files = []) => {
     me.to = Date.now();

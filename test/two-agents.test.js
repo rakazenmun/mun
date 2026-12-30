@@ -117,6 +117,17 @@ test("what an agent's own command changed is its own, but not what others did un
   assert.match(await write("ada", "g.txt", "x"), /you haven't read that version/);
 });
 
+test("what another agent writes while a slow disk holds up a command isn't the command's", async () => {
+  put("h.txt", "a");
+  await read("ada", "h.txt");
+  const from = Date.now();
+  await read("bo", "h.txt");
+  await write("bo", "h.txt", "bo");
+  const { before, after } = undo.list("bo").at(-1).files[0];
+  seen.job(store.getAgentData("ada"), from)([{ path: path.join(work, "h.txt"), before, after }]);
+  assert.match(await write("ada", "h.txt", "x"), /^Bo changed h\.txt/);
+});
+
 test("it holds after mun restarts, and a cleared chat starts over", async () => {
   put("r.txt", "1");
   await read("cy", "r.txt");

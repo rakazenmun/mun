@@ -1357,8 +1357,10 @@ export async function runTool(agent, name, input, ctx) {
     }
     const inBox = boxed && !early && !quick;
     const most = longest(input.minutes);
+    // a slow disk can hold the first look, and what another agent writes meanwhile isn't this command's
+    const from = Date.now();
     const done = quick ? () => [] : await watch(agent);
-    const over = quick ? () => {} : seen.job(agent);
+    const over = quick ? () => {} : seen.job(agent, from);
     const label = repo ? `${repo}: ${command}` : command;
     let output;
     let files;
