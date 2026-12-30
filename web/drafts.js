@@ -9,7 +9,7 @@ let timer = null;
 const saved = new Map();
 const late = new Map();
 
-const keyOf = (hash) => (hash.startsWith("agent/") ? hash : `${app.project} ${hash}`);
+const keyOf = (hash) => (hash.startsWith("agent/") ? hash : hash === "boss" ? "main boss" : `${app.project} ${hash}`);
 
 function now(form) {
   const { command, tries, repo } = form.elements;

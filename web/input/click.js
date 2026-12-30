@@ -19,6 +19,7 @@ import { callsSheet } from "../sheets/spend.js";
 import { saidIn, showOlder, startFrom } from "../pages/chat.js";
 import { clearOld, dropOld, goSheet, moreOld, morePicks, oldPart, oldSheet } from "../pages/old.js";
 import { untilRow, peekFile } from "../pages/agent.js";
+import { bossAct } from "../pages/boss.js";
 import { stopPlay, showStep, sayStep } from "../pages/replay.js";
 import { shareSheet, gifSheet } from "../sheets/share.js";
 import { bringBack, deleteSheet, freeNow, freeSheet, putAway } from "../pages/archive.js";
@@ -269,6 +270,7 @@ document.addEventListener("click", async (ev) => {
       fit(box);
       box.focus();
     }
+    else if (act.startsWith("boss-")) await bossAct(act, el);
     else if (act === "until") untilRow(document.getElementById("until").hidden);
     else if (act === "goal-again") await api("POST", `/api/agents/${id}/goal/again`);
     else if (act === "copy") await copy(el);

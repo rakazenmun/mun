@@ -30,10 +30,11 @@ export function dashPage() {
 const reads = JSON.parse(localStorage.getItem("mun-read") || "{}");
 
 export function reading() {
+  if (app.view === "boss") for (const j of app.boss?.jobs || []) if (j.agentId) reads[j.agentId] = Date.now();
   const id = app.view === "chat" ? `chat ${app.project}` : /^agent\/\w+$/.test(app.view || "") && app.view.split("/")[1];
-  if (!id) return;
-  reads[id] = Date.now();
-  localStorage.setItem("mun-read", JSON.stringify(reads));
+  if (id) reads[id] = Date.now();
+  if (id || app.view === "boss")
+    localStorage.setItem("mun-read", JSON.stringify(reads));
 }
 
 function settled(m) {

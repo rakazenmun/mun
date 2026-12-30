@@ -55,10 +55,11 @@ export const ment = { list: [], at: 0, start: 0, box: null };
 
 export function showMention(box, keep) {
   const one = box.selectionStart === box.selectionEnd;
-  const cmd = one && commandAt(box.value, box.selectionStart);
+  const all = box.form.dataset.form === "boss";
+  const cmd = one && !all && commandAt(box.value, box.selectionStart);
   if (cmd) return showCommands(box, cmd, keep);
   const hit = one && mentionAt(box.value, box.selectionStart);
-  const list = hit ? mentionList(here("agents").map((a) => a.name), hit.query) : [];
+  const list = hit ? mentionList([...new Set((all ? app.agents : here("agents")).map((a) => a.name))], hit.query) : [];
   const file = one && box.form.dataset.form === "say" && fileAt(box.value, box.selectionStart);
   if (file) return showFiles(box, file, list, keep);
   if (!list.length) return hideMention(box.form);

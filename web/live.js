@@ -20,6 +20,7 @@ import { paintSetup } from "./sheets/ready.js";
 import { showSpend } from "./sheets/spend.js";
 import { oldNews } from "./pages/old.js";
 import { offersHere, paintCmp, paintTo, paintBusy, paintGoing, cmpHtml, chatHtml, showChat } from "./pages/chat.js";
+import { bossAgent, bossJobs, loadBoss, paintBoss } from "./pages/boss.js";
 import { paintGoal, paintNow, feedLive, refreshFiles, notesHtml, loadLive } from "./pages/agent.js";
 import { logHtml } from "./pages/log.js";
 import { debateLive, debateNow, paintDebate, paintUp } from "./pages/debate.js";
@@ -152,6 +153,8 @@ export function onEvent(p) {
   }
   if (p.op === "scores") return ["scores", "dashboard"].includes(app.view) && loadScores().catch(() => {});
   if (p.op === "agent" && p.agent.fix) return;
+  if (p.op === "agent" && p.agent.boss) return bossAgent(p.agent);
+  if (p.op === "boss-jobs") return bossJobs(p);
   if (p.op === "agent" && p.agent.race) {
     const r = app.races.find((r) => r.id === p.agent.race);
     const i = r?.status === "open" ? r.lanes.findIndex((l) => l.id === p.agent.id) : -1;
@@ -196,6 +199,7 @@ export function onEvent(p) {
     paintCmp();
     paintBusy();
     paintNow();
+    paintBoss();
     paintGetting();
     return rerender();
   }
@@ -243,7 +247,7 @@ export function onEvent(p) {
     a.spent = p.spend.total;
     const el = $(`[data-spent="${a.id}"]`, main);
     if (el) el.textContent = spentLine(a);
-    if (app.view === "agent/" + a.id) showSpend(a, p.spend);
+    if (app.view === "agent/" + a.id || (a.boss && app.view === "boss")) showSpend(a, p.spend);
     return dashSoon();
   }
   if (p.op === "demo") {
@@ -321,6 +325,7 @@ export function onEvent(p) {
   if (p.op === "archived") {
     onArchived(p);
     paintTo();
+    paintBoss();
     paintBusy();
     if (p.agent && app.view.split("/")[1] === p.agentId && app.view.startsWith("agent/")) return (location.hash = "#/agents");
     if (!p.agent && app.view === `archived/${p.agentId}`) return (location.hash = `#/agent/${p.agentId}`);
@@ -331,6 +336,7 @@ export function onEvent(p) {
     if (app.view === `archived/${p.agentId}`) return (location.hash = "#/archived");
     if (app.view === "archived") paintArchive();
     app.agents = app.agents.filter((a) => a.id !== p.agentId);
+    paintBoss();
     app.goals = app.goals.filter((g) => g.agentId !== p.agentId);
     paintTo();
     paintBusy();
@@ -416,7 +422,7 @@ export function onEvent(p) {
     return;
   }
   if (p.op === "cleared") {
-    if (app.live?.id === p.agentId) loadLive(p.agentId);
+    if (app.live?.id === p.agentId) app.view === "boss" ? loadBoss() : loadLive(p.agentId);
     return;
   }
   if (p.op === "task" || p.op === "task-removed") {

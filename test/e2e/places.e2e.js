@@ -11,7 +11,7 @@ const axe = fs.readFileSync(createRequire(import.meta.url).resolve("axe-core/axe
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-places-"));
 const shots = process.env.MUN_E2E_SHOTS;
 const mod = process.platform === "darwin" ? "Meta" : "Control";
-const six = ["Chat", "Dashboard", "Agents", "Tasks", "Projects", "Settings"];
+const pages = ["Chat", "Boss", "Dashboard", "Agents", "Tasks", "Projects", "Settings"];
 const moved = [
   ["keys", "API Keys", "Settings"],
   ["local", "Local Models", "Settings"],
@@ -78,9 +78,9 @@ test.after(async () => {
   fs.rmSync(home, { recursive: true, force: true });
 });
 
-test("the sidebar has six pages and the old addresses of the rest still work", async () => {
+test("the sidebar has seven pages and the old addresses of the rest still work", async () => {
   await size(1240, 820);
-  assert.deepEqual(await nav(), six);
+  assert.deepEqual(await nav(), pages);
   for (const [at, title, under] of moved) {
     await go(`#/${at}`);
     await page.locator("main h1:visible", { hasText: title }).first().waitFor();
@@ -109,14 +109,14 @@ test("a page you keep stays in the sidebar until you take it out", async () => {
   const pin = page.getByRole("button", { name: "Keep Race in the sidebar" });
   await pin.click();
   await page.locator('.side a[href="#/race"]').waitFor();
-  assert.deepEqual(await nav(), [...six.slice(0, 5), "Race", "Settings"]);
+  assert.deepEqual(await nav(), [...pages.slice(0, 6), "Race", "Settings"]);
   assert.match(await lit(), /^Race/);
   await snap("pinned");
   await page.reload();
   await page.locator('.side a[href="#/race"]').waitFor();
   await pin.click();
   await page.locator('.side a[href="#/race"]').waitFor({ state: "detached" });
-  assert.deepEqual(await nav(), six);
+  assert.deepEqual(await nav(), pages);
 });
 
 test("what you typed goes into the race or the debate you start", async () => {
@@ -177,7 +177,7 @@ test("a small window shows the parts of Settings as a list with a way back", asy
   await page.locator(".set-nav h1").waitFor();
 });
 
-test("all six pages fit at the top on a phone", async () => {
+test("all seven pages fit at the top on a phone", async () => {
   await size(390, 760);
   await go("#/chat");
   await page.waitForTimeout(300);

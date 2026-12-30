@@ -151,7 +151,7 @@ export function leaveKey(ev) {
 // the first press only says so, because Esc also closes things
 export function stopKey(ev) {
   if (ev.key !== "Escape" || ev.repeat || !sheet.hidden || asking() || ev.target.closest?.("#until, .screen, .panel")) return false;
-  const a = app.view === `agent/${app.live?.id}` && agentById(app.live.id);
+  const a = [`agent/${app.live?.id}`, "boss"].includes(app.view) && agentById(app.live?.id);
   if (!a || !["working", "waiting"].includes(a.status)) return false;
   if (Date.now() - pressed > near) {
     pressed = Date.now();
@@ -169,9 +169,11 @@ const past = { at: 0, text: "" };
 function recall(ev) {
   const el = ev.target;
   if (!["ArrowUp", "ArrowDown"].includes(ev.key) || ev.shiftKey || ev.altKey || ev.ctrlKey || ev.metaKey || ev.isComposing) return false;
-  if (!el.matches('[data-form="say"] textarea') || (el.value && el.value !== past.text)) return false;
+  const boss = el.matches('[data-form="boss"] textarea');
+  if ((!boss && !el.matches('[data-form="say"] textarea')) || (el.value && el.value !== past.text)) return false;
   const a = agentHere();
-  const said = [...new Set(app.chat.filter((m) => m.typed && m.text && m.at >= a.added && (m.to === a.name || m.to === "everyone") && inHere(m)).map((m) => m.text).reverse())];
+  const mine = boss ? app.live.events.filter((e) => e.type === "msg" && e.dir === "in" && e.from === "user" && e.text) : app.chat.filter((m) => m.typed && m.text && m.at >= a.added && (m.to === a.name || m.to === "everyone") && inHere(m));
+  const said = [...new Set(mine.map((m) => m.text).reverse())];
   const at = (el.value ? past.at : -1) + (ev.key === "ArrowUp" ? 1 : -1);
   if (at < -1 || at >= said.length || (!el.value && ev.key === "ArrowDown")) return false;
   Object.assign(past, { at, text: said[at] || "" });

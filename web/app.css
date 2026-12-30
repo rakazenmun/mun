@@ -415,6 +415,27 @@ mun-term .empty { position: absolute; inset: 0; display: flex; flex-direction: c
 .ev-goal b { font-weight: 600; }
 .ev-goal .ctl { margin-top: 8px; }
 .ev-goal .ctl:empty, #feed > .ev-goal:not(:last-child) .again { display: none; }
+.ev-job, .ev-crew { background: var(--card); border: var(--border-w) solid var(--line); border-radius: calc(12px * var(--round)); padding: 10px 14px; overflow-wrap: anywhere; line-height: 1.45; }
+.ev-job .line, .ev-crew .line { display: flex; align-items: baseline; gap: 10px; }
+.ev-job .line .dot { align-self: center; }
+.ev-job b, .ev-crew b { font-weight: 600; }
+.ev-job .grow, .ev-crew .grow { flex: 1; min-width: 0; }
+.ev-job .line > .muted { flex: none; max-width: 60%; text-align: right; }
+.ev-job .what { margin-top: 3px; color: var(--ink2); font-size: calc(13px * var(--text)); white-space: pre-wrap; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.ev-job .ctl, .ev-crew .ctl { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; }
+.ev-crew { border-left: 3px solid var(--green); border-radius: calc(10px * var(--round)); }
+.ev-crew.end-asks { border-left-color: var(--orange); }
+.ev-crew.end-stuck { border-left-color: var(--red); }
+.ev-crew.end-stopped, .ev-crew.end-gone { border-left-color: var(--ink3); }
+.ev-crew .sub { color: var(--ink2); font-size: calc(12.5px * var(--text)); margin-top: 2px; }
+.ev-crew .md { margin-top: 6px; }
+.ev-crew summary { margin-top: 6px; color: var(--ink2); font-size: calc(12.5px * var(--text)); cursor: pointer; }
+.crew-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: calc(13px * var(--text)); color: inherit; text-decoration: none; }
+.crew-row + .crew-row { border-top: var(--border-w) solid var(--line); }
+.crew-row .grow { flex: 1; min-width: 0; }
+.crew-row .one { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crew-row .muted { flex: 0 1 auto; max-width: 60%; text-align: right; }
+a.crew-row:hover .grow { text-decoration: underline; }
 .goal-files { margin-top: 6px; font-size: calc(12.5px * var(--text)); }
 .goal-files .cf { cursor: default; padding: 2px 0; }
 .goal-files .warn, .lane-test .warn { color: var(--orange-ink); }

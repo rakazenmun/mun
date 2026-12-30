@@ -8,6 +8,7 @@ import { setting, boxBar } from "./box.js";
 import { when } from "./left.js";
 import { offerHtml } from "./pages/rules.js";
 import { nextHtml } from "./free.js";
+import { endCard, jobCard } from "./pages/boss.js";
 
 // a quick command would only flash open and shut
 export function liveOutput(box, p) {
@@ -37,10 +38,10 @@ export const wasOpen = (el) => el.open && (!("auto" in el.dataset) || "mine" in 
 
 export const steps = ["thinking", "text", "tool"];
 export const verb = (name) => verbs[name] || (/^mcp_/.test(name) ? "tool" : name);
-const verbs = { list_files: "list", read_file: "read", search_files: "search", write_file: "write", edit_file: "edit", delete_file: "delete", move_file: "move", run_command: "run", fetch_url: "fetch", web_search: "search", use_skill: "use", make_agent: "make", open_url: "open", view_page: "view", send_message: "message", remember: "remember", forget: "forget", show_plan: "plan" };
+const verbs = { list_files: "list", read_file: "read", search_files: "search", write_file: "write", edit_file: "edit", delete_file: "delete", move_file: "move", run_command: "run", fetch_url: "fetch", web_search: "search", use_skill: "use", make_agent: "make", start_agent: "start", tell_agent: "tell", stop_agent: "stop", read_agent: "read", wake_me: "wait", open_url: "open", view_page: "view", send_message: "message", remember: "remember", forget: "forget", show_plan: "plan" };
 const copyButton = `<button class="link edit" data-act="copy-msg">Copy</button>`;
 const idOf = (name) => here("agents").find((a) => a.name === name)?.id || "";
-const goBack = (e) => (agentById(e.agentId)?.race ? "" : ` <button class="link edit back" data-act="go-back" data-n="${e.n}">Go Back</button>`);
+const goBack = (e) => (agentById(e.agentId)?.race || agentById(e.agentId)?.boss ? "" : ` <button class="link edit back" data-act="go-back" data-n="${e.n}">Go Back</button>`);
 const results = { running: "running", waiting: "waiting on you", done: "done", failed: "failed", denied: "denied" };
 
 export function eventHtml(e, me = agentById(app.live?.id)?.name || "") {
@@ -51,7 +52,9 @@ export function eventHtml(e, me = agentById(app.live?.id)?.name || "") {
   if (e.type === "text") return `<div class="ev-text" data-n="${e.n}"><div class="body md">${md(e.text)}</div><div class="who">${ago(e.at)} ${copyButton}</div></div>`;
   if (e.type === "ask") return askHtml(e, nick(me));
   if (e.type === "rule") return offerHtml(app.offers.find((o) => o.id === e.offer));
+  if (e.type === "crew") return endCard(e);
   if (e.type === "tool") {
+    if (e.crew && e.status !== "failed" && e.status !== "denied") return jobCard(e);
     const r = e.try || e.early ? testNote(e) : e.status === "done" && e.note ? absent(e.output) || e.note : (e.status === "failed" && why(e.name, e.output) && `failed, ${why(e.name, e.output)}`) || results[e.status] || e.status;
     const tell = e.status === "failed" ? more(e, short) : "";
     const shows = e.change && e.status === "done" ? ` data-change="${e.change}" data-agent="${e.agentId}"` : "";
@@ -63,7 +66,7 @@ export function eventHtml(e, me = agentById(app.live?.id)?.name || "") {
     const by = e.dir === "out" ? me : e.from;
     const to = e.dir === "out" ? e.to : e.to === "everyone" ? "everyone" : me;
     const when = ` · ${ago(e.at)}${e.text && !e.marks ? ` ${copyButton}` : ""}`;
-    return `<div class="ev-msg ${mine ? "mine" : e.dir === "out" ? "self" : ""}" data-n="${e.n}"${e.dir !== "out" && !mine ? ` data-of="${idOf(e.from)}"` : ""}><div class="who" role="heading" aria-level="2" ${aria(mine ? (e.debate ? "Debate" : "You") : `${nick(by)} to ${nick(to)}`)}>${mine && e.debate ? `Debate${when}` : mine ? `You${to === "everyone" ? " to everyone" : ""}${when}${e.msg && !e.marks ? ` <button class="link edit" data-act="edit-msg" data-n="${e.n}" data-text="${esc(e.text)}">Edit</button>` : ""}${e.msg ? goBack(e) : ""}` : `<b class="${tint(by)}">${esc(nick(by))}</b> to ${esc(nick(to))}${when}${e.msg || e.dir === "out" ? goBack(e) : ""}`}</div>${e.marks ? lines.marksHtml(e.marks) : e.text ? bubble(e.text, `${e.agentId}:${e.n}`) : ""}${filesOf(e.files)}${e.test ? goalNote(e.test) : ""}</div>`;
+    return `<div class="ev-msg ${mine ? "mine" : e.dir === "out" ? "self" : ""}" data-n="${e.n}"${e.dir !== "out" && !mine ? ` data-of="${idOf(e.from)}"` : ""}><div class="who" role="heading" aria-level="2" ${aria(mine ? (e.debate ? "Debate" : "You") : `${nick(by)} to ${nick(to)}`)}>${mine && e.debate ? `Debate${when}` : mine ? `You${to === "everyone" ? " to everyone" : ""}${e.via ? ", through the boss" : ""}${when}${e.msg && !e.marks && !agentById(e.agentId)?.boss ? ` <button class="link edit" data-act="edit-msg" data-n="${e.n}" data-text="${esc(e.text)}">Edit</button>` : ""}${e.msg ? goBack(e) : ""}` : `<b class="${tint(by)}">${esc(nick(by))}</b> to ${esc(nick(to))}${when}${e.msg || e.dir === "out" ? goBack(e) : ""}`}</div>${e.marks ? lines.marksHtml(e.marks) : e.text ? bubble(e.text, `${e.agentId}:${e.n}`) : ""}${filesOf(e.files)}${e.test ? goalNote(e.test) : ""}</div>`;
   }
   if (e.type === "goal") return goalEvent(e);
   if (e.type === "error") {

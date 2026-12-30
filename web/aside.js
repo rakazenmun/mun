@@ -12,7 +12,7 @@ export function onScreen(r) {
   if (!r) return false;
   const [page, id] = (app.view || "").split("/");
   if (r.fix) return page === "merge" && id === r.fix;
-  return r.race ? page === "race" : page === "agent" && id === r.agentId;
+  return r.race ? page === "race" : page === "boss" ? !!agentById(r.agentId)?.boss : page === "agent" && id === r.agentId;
 }
 
 // a theme can hide the list, and then an ask has to come up by itself
@@ -41,6 +41,7 @@ const what = (r) => (["command", "path", "guide"].includes(r.kind) && !r.guide?.
 
 export function whereOf(r, brief) {
   const a = agentById(r.agentId);
+  if (a?.boss) return "";
   const from = a && a.project && a.project !== app.project ? app.projects.find((p) => p.id === a.project)?.name : "";
   const repo = a?.repos?.find((x) => x.name === r.repo) || a;
   const place = repo?.git ? `${last(repo.git.repo)}${repo.git.branch && !brief ? `, branch ${repo.git.branch}` : ""}` : repo?.folder && !loose.test(repo.folder) ? short(repo.folder) : "";

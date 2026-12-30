@@ -11,6 +11,7 @@ import { mergeNow } from "../sheets/merge.js";
 import { fixRead } from "../sheets/pr.js";
 import { untilRow } from "../pages/agent.js";
 import { serversOf } from "../sheets/agent.js";
+import { bossNow } from "../pages/boss.js";
 import { issueLook } from "../sheets/issue.js";
 import { teamNeeds } from "../sheets/team.js";
 import { plugReviewSheet } from "../pages/plugins.js";
@@ -41,7 +42,7 @@ document.addEventListener("submit", async (ev) => {
   const data = Object.fromEntries(new FormData(form));
   const kind = form.dataset.form;
   if (sending.has(form)) return;
-  if (!["say", "post", "debate-say", "note"].includes(kind)) sending.add(form);
+  if (!["say", "post", "boss", "debate-say", "note"].includes(kind)) sending.add(form);
   if (form.elements.full) data.full = form.elements.full.checked;
   if (form.elements.screen) data.screen = form.elements.screen.checked;
   if (form.elements.plan) data.plan = form.elements.plan.checked;
@@ -340,9 +341,12 @@ document.addEventListener("submit", async (ev) => {
       fit(form.querySelector("textarea"));
       await tell("/api/chat", { to: "everyone", text, project: app.project }, SOON);
       arrived(sent);
-    } else if (kind === "say" || kind === "post") {
+    } else if (kind === "boss-set") {
+      await api("PATCH", `/api/agents/${bossNow().id}`, data);
+      shut();
+    } else if (["say", "post", "boss"].includes(kind)) {
       if (!data.text.trim() && !app.tray.length) return;
-      const to = kind === "say" ? agentById(app.live.id).name : data.to;
+      const to = kind === "post" ? data.to : agentById(app.live.id).name;
       if (app.tray.some((t) => t.kind === "file" && !t.id)) return toast("Wait for the files to finish adding.");
       const text = [data.text.trim(), ...app.tray.filter((t) => t.kind === "paste").map((t) => t.text)].filter(Boolean).join("\n\n");
       const files = app.tray.filter((t) => t.id).map((t) => t.id);
@@ -358,6 +362,7 @@ document.addEventListener("submit", async (ev) => {
       const { id } = app.live || {};
       keepDraft();
       if (until) await tell(`/api/agents/${id}/goal`, { text, files, ...until });
+      else if (kind === "boss") await tell("/api/boss", { text, files }, SOON);
       else await tell("/api/chat", { to: to === "all" ? "everyone" : to, all: to === "all", text, files, project: kind === "say" ? agentById(id).project : app.project }, SOON);
       arrived(sent);
     }

@@ -10,7 +10,7 @@ export const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini
 
 // lookups
 export const appName = (id) => names[id] || { cursor: "Cursor", vscode: "VS Code" }[id] || id;
-export const agentById = (id) => app.agents.find((a) => a.id === id);
+export const agentById = (id) => app.agents.find((a) => a.id === id) || (id && app.boss?.agent?.id === id ? app.boss.agent : undefined);
 export const goalOf = (id) => app.goals.find((g) => g.agentId === id);
 export const inHere = (x) => (x.project || "main") === app.project;
 export const reposOf = (a) => a?.repos || [{ name: "", folder: a?.folder, git: a?.git }];

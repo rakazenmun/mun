@@ -13,6 +13,7 @@ import { branchPage, loadBranch } from "./pages/review.js";
 import { chatPage, jump, paintBusy } from "./pages/chat.js";
 import { loadOld, loadOldList, oldChatPage, oldPage } from "./pages/old.js";
 import { livePage, loadLive } from "./pages/agent.js";
+import { bossPage, loadBoss } from "./pages/boss.js";
 import { logPage, loadLog } from "./pages/log.js";
 import { stopPlay, replayPage, loadReplay } from "./pages/replay.js";
 import { debatePage, loadDebate } from "./pages/debate.js";
@@ -74,6 +75,9 @@ function render() {
     main.innerHTML = livePage(id);
     rest();
     if (agentById(id)) loadLive(id).catch((e) => toast(e.message));
+  } else if (hash === "boss") {
+    main.innerHTML = bossPage();
+    loadBoss().catch((e) => toast(e.message));
   } else if (hash === "chat") {
     main.innerHTML = chatPage();
     linkIn(document.getElementById("room"));
@@ -173,7 +177,7 @@ function render() {
 
 function rerender() {
   if (app.view === "dashboard") dashSoon(), side();
-  else if ((!isSettings(app.view) || app.view === "keys") && !/^(agent\/|archived|merge\/|p\/|old)/.test(app.view || "") && !["chat", "debate", "race", "merges", "scores"].includes(app.view)) again();
+  else if ((!isSettings(app.view) || app.view === "keys") && !/^(agent\/|archived|merge\/|p\/|old)/.test(app.view || "") && !["boss", "chat", "debate", "race", "merges", "scores"].includes(app.view)) again();
   else side();
 }
 

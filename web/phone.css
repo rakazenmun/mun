@@ -5,7 +5,7 @@ input:not([type="checkbox"], [type="radio"]), select, textarea { font-size: 16px
 .shell { position: fixed; top: var(--top, 0px); bottom: var(--low, 0px); left: 0; right: 0; height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 .side { flex-direction: row; align-items: center; gap: 0; padding: 3px 4px; border-right: 0; border-bottom: var(--border-w) solid var(--line); flex-wrap: wrap; }
 .side nav { flex: 1 1 100%; min-width: 0; flex-direction: row; gap: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
-.side nav a { position: relative; flex: 1 0 auto; flex-direction: column; justify-content: center; gap: 2px; min-width: 48px; min-height: 48px; padding: 3px 2px; font-size: calc(10.5px * var(--text)); white-space: nowrap; }
+.side nav a { position: relative; flex: 1 0 auto; flex-direction: column; justify-content: center; gap: 2px; min-width: 44px; min-height: 48px; padding: 3px 1px; font-size: calc(10px * var(--text)); white-space: nowrap; }
 .side nav a:hover { background: none; }
 .side nav a.on { background: none; color: var(--blue-ink); }
 .side nav a.on svg { color: var(--blue-ink); }
