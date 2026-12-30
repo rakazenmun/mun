@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // one agent on a free local model does each job in bench/jobs.js and a script checks the folder after
-// node bench/small.js --models granite4:3b --out small-out [--url http://localhost:11434] [--jobs a,b] [--set spare] [--runs 1] [--first 1] [--minutes 15] [--think off] [--app ../other-mun]
+// node bench/small.js --models granite4:3b --out small-out [--url http://localhost:11434] [--jobs a,b] [--set spare] [--runs 1] [--first 1] [--minutes 15] [--think off] [--cap 10] [--app ../other-mun]
 // --first 2 starts at run 2, each run has its own seed
 import fs from "node:fs";
 import os from "node:os";
@@ -47,7 +47,7 @@ const proxy = http.createServer(async (req, res) => {
 await new Promise((go) => proxy.listen(0, "127.0.0.1", go));
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-small-"));
-Object.assign(process.env, { MUN_HOME: home, MUN_OLLAMA_HOST: "http://127.0.0.1:9" });
+Object.assign(process.env, { MUN_HOME: home, MUN_AS_SET: "1", MUN_OLLAMA_HOST: "http://127.0.0.1:9" });
 const { start } = await import(pathToFileURL(path.join(app, "src", "server.js")));
 const server = await start({ port: 0 });
 
@@ -58,6 +58,8 @@ async function api(method, p, data) {
   return body;
 }
 
+await api("PATCH", "/api/settings", { cap: Number(args.cap) || 10 });
+await api("PATCH", "/api/settings", { developer: true });
 const key = await api("POST", "/api/keys", { label: "bench", provider: "ollama", url: `http://127.0.0.1:${proxy.address().port}` });
 
 // says yes to commands like a user would and no to files outside the folder, since no job needs them

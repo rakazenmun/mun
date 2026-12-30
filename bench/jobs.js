@@ -99,7 +99,7 @@ module.exports = { total };
   },
   {
     id: "add-flag",
-    ask: "Add a --upper flag to hello.js that prints the greeting in capital letters. Without the flag it should work like before.",
+    ask: "Add a --upper flag to hello.js that prints the whole line in capital letters, the name too. Without the flag it should work like before.",
     files: { "hello.js": `const args = process.argv.slice(2);
 const name = args.find((a) => !a.startsWith("--")) || "world";
 const text = "Hello, " + name + "!";

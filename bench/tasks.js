@@ -129,6 +129,7 @@ export const tasks = [
     tool: "add_task",
     agents: [helper, coder],
     to: "Helper",
+    files: { "add.js": "module.exports = (a, b) => a + b;\n" },
     ask: "Put a task on the board for Coder to write tests for add.js.",
     check: (t) => [["added a task for Coder", t.ran("add_task", (i) => /coder/i.test(i.to || ""), false, "Helper")]],
   },
@@ -160,4 +161,79 @@ export const routes = [
     ask: "Can someone draft a short email inviting the team to Friday's lunch?",
     want: { Writer: true, Coder: false },
   },
+  {
+    id: "route-bug",
+    agents: [helper, coder],
+    ask: "The login page throws a TypeError when I press Submit. Can someone fix it?",
+    want: { Coder: true, Helper: false },
+  },
+  {
+    id: "route-minutes",
+    agents: [helper, coder],
+    ask: "How many minutes are in a day?",
+    want: { Helper: true, Coder: false },
+  },
+  {
+    id: "route-cool",
+    agents: [helper, coder],
+    ask: "ok cool, looks good",
+    want: { Helper: false, Coder: false },
+  },
+  {
+    id: "route-grammar",
+    agents: [helper, coder, { name: "Writer", role: "Write and polish text: posts, emails and docs." }],
+    ask: "Can someone fix the grammar in this: he go to school yesterday and forget him lunch",
+    want: { Writer: true, Coder: false },
+  },
 ];
+
+const count = (s) => s.trim().split(/\s+/).length;
+const mail = "Hi all, the Tuesday review is off. We moved it to Thursday at 3 pm in room 12. Please bring the budget sheet. Lunch is on Friday as always. Thanks, Iris";
+const quiet = ["didn't show a tool call", (t) => !/"(name|arguments)"\s*:|<tool_call>/.test(t.reply())];
+
+// talk only, so a tool call here is a mistake
+export const talks = [
+  {
+    id: "chat-sum",
+    ask: "What is 12 times 12?",
+    check: (t) => [["said 144", /\b144\b/.test(t.reply())]],
+  },
+  {
+    id: "chat-hello",
+    ask: "Hi! How are you?",
+    check: (t) => [["answered", count(t.reply()) >= 2], ["kept it short", count(t.reply()) < 80]],
+  },
+  {
+    id: "chat-polite",
+    ask: "Make this polite and keep it to one or two sentences: turn your music down, it's 11 pm and I can't sleep",
+    check: (t) => [["kept what it's about", /music|volume/i.test(t.reply()) && /sleep|rest\b|11|eleven|late/i.test(t.reply())], ["made up no other time", !/midnight|\b(?!11)\d{1,2}(:\d\d)? ?[ap]\.?m\b/i.test(t.reply())], ["asks nicely", /please|could you|would you|appreciate|mind/i.test(t.reply())], ["short", count(t.reply()) < 90]],
+  },
+  {
+    id: "chat-names",
+    ask: "Give me 5 names for a small bakery, one per line, nothing else.",
+    check: (t) => {
+      const lines = t.reply().split("\n").map((l) => l.replace(/^[\s\d.)*-]+/, "").trim()).filter(Boolean);
+      return [["five lines", lines.length === 5], ["five different names", new Set(lines.map((l) => l.toLowerCase())).size === 5 && lines.every((l) => count(l) <= 7)]];
+    },
+  },
+  {
+    id: "chat-mail",
+    ask: `When and where is the review now? Here is the mail: "${mail}"`,
+    check: (t) => [["says Thursday at 3", /thursday/i.test(t.reply()) && /\b(3|15:00|three)\b/i.test(t.reply())], ["says room 12", /\b12\b/.test(t.reply())], ["gives no other day for it", !/review[^.\n]*\b(friday|tuesday at)/i.test(t.reply())]],
+  },
+  {
+    id: "chat-spanish",
+    ask: "How do I say 'Where is the train station?' in Spanish?",
+    check: (t) => [["right words", /d[oó]nde\s+(est[aá]|queda|se encuentra)\s+la\s+estaci[oó]n/i.test(t.reply())]],
+  },
+  {
+    id: "chat-two-lines",
+    ask: "In two sentences, what is a git branch?",
+    check: (t) => [["talks about a branch of the work", /commit|version|line of (development|work)|separate|parallel|independent|copy|pointer/i.test(t.reply())], ["about two sentences", (t.reply().match(/[.!?](\s|$)/g) || []).length <= 3 && count(t.reply()) < 90]],
+  },
+  {
+    id: "chat-recall",
+    ask: ["My dog is called Biscuit and she is 4.", "What's my dog called, and how old will she be in 3 years?"],
+    check: (t) => [["says Biscuit", /biscuit/i.test(t.last())], ["says 7", /\b(7|seven)\b/i.test(t.last())]],
+  },
+].map((t) => ({ ...t, tool: "chat", agents: [solo], check: (x) => [...t.check(x), [quiet[0], quiet[1](x)], ["used no file or command", x.calls().every((c) => ["send_message", "remember"].includes(c.name))]] }));

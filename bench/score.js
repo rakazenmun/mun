@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 // runs real mun agents on a real ollama and scores each model on bench/tasks.js
-// node bench/score.js --models qwen3:8b,granite4:3b --out bench-out [--url http://localhost:11434] [--tasks a,b] [--runs 1]
+// node bench/score.js --models qwen3:8b,granite4:3b --out bench-out [--url http://localhost:11434] [--tasks a,b] [--runs 1] [--think off] [--cap 10] [--talk]
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { tasks, routes } from "./tasks.js";
+import { tasks as every, routes, talks } from "./tasks.js";
 
 const args = Object.fromEntries(process.argv.slice(2).join(" ").split("--").filter(Boolean).map((s) => s.trim().split(/\s+/)).map(([k, ...v]) => [k, v.join(" ") || true]));
 const url = args.url || "http://localhost:11434";
 const out = path.resolve(args.out || "bench-out");
+const tasks = [...every, ...talks];
 const runs = Number(args.runs) || 1;
 const limit = (Number(args.minutes) || 8) * 60e3;
 const only = args.tasks ? new Set(args.tasks.split(",")) : null;
@@ -17,6 +18,7 @@ const models = args.models ? args.models.split(",") : (await (await fetch(url + 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-bench-"));
 const work = path.join(home, "work");
 process.env.MUN_HOME = home;
+process.env.MUN_AS_SET = "1";
 process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
 const { start } = await import("../src/server.js");
 const server = await start({ port: 0 });
@@ -32,6 +34,13 @@ async function api(method, p, data) {
 const sleep = (ms) => new Promise((go) => setTimeout(go, ms));
 const read = (file, fallback) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : fallback);
 const key = await api("POST", "/api/keys", { label: "bench", provider: "ollama", url });
+await api("PATCH", "/api/settings", { cap: Number(args.cap) || 10 });
+// a score from last time would keep the model from the jobs it's here for. --talk gives it no files or commands, like mun does for one that only chats well
+await api("PATCH", "/api/settings", { developer: !args.talk });
+if (args.talk) {
+  const { tried } = await import("../src/tried.js");
+  for (const m of models) tried[m] = { good: ["chat", "router"] };
+}
 
 async function team(specs, model, files = {}, owner) {
   const made = [];
@@ -40,7 +49,7 @@ async function team(specs, model, files = {}, owner) {
     fs.rmSync(folder, { recursive: true, force: true });
     fs.mkdirSync(folder, { recursive: true });
     if (s.name === owner) for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(folder, f), text);
-    made.push(await api("POST", "/api/agents", { keyId: key.id, name: s.name, role: s.role, model, folder, lead: s.lead === true }));
+    made.push(await api("POST", "/api/agents", { keyId: key.id, name: s.name, role: s.role, model, folder, lead: s.lead === true, think: args.think || "medium" }));
   }
   return made;
 }
@@ -116,6 +125,7 @@ function trace(list, since, owner, chat) {
     calls: (agent = owner) => calls.filter((c) => c.agent === agent),
     ran: (name, pred, tried = false, agent = owner) => calls.some((c) => c.agent === agent && c.name === name && (tried || c.status === "done") && (!pred || safe(pred, c.input))),
     reply: () => said.map((m) => m.text).join("\n"),
+    last: () => said.at(-1)?.text || "",
     file: (f) => (fs.existsSync(path.join(folder, f)) ? fs.readFileSync(path.join(folder, f), "utf8") : null),
   };
 }
@@ -136,8 +146,15 @@ async function tool(task, model) {
   const project = await fresh(task);
   const list = await team(task.agents, model, task.files, owner);
   const since = Date.now();
-  await api("POST", "/api/chat", { to: owner, text: task.ask });
-  const { asks, timeout } = await settle(list);
+  let asks = 0;
+  let timeout = false;
+  for (const text of [task.ask].flat()) {
+    await api("POST", "/api/chat", { to: owner, text });
+    // handing a job over is the test, what the other one makes of it isn't
+    const end = await settle(task.to ? list.filter((a) => a.name === owner) : list);
+    asks += end.asks;
+    timeout ||= end.timeout;
+  }
   const ms = Date.now() - since;
   for (const a of list) a.calls = (await api("GET", `/api/agents/${a.id}/calls`)).calls;
   const chat = (await api("GET", "/api/state")).chat;
