@@ -62,7 +62,7 @@ async function until(fn, what = "It") {
 }
 
 const paper = () => page.frameLocator("mun-page mun-doc iframe");
-const shot = (name) => shots && page.screenshot({ path: path.join(shots, `docs-${name}.png`) });
+const shot = async (name) => shots && (await page.waitForTimeout(500), await page.screenshot({ path: path.join(shots, `docs-${name}.png`) }));
 const idle = () => until(async () => (await call("GET", `/api/agents/${ada.id}`)).agent.status === "idle" && !mock.queue.by.Ada?.length, "The end");
 
 async function does(steps, text) {
