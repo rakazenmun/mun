@@ -196,7 +196,9 @@ test("a PDF opens inside mun, with nothing of mun in reach", async () => {
     assert.equal(await frame.locator("#pages").evaluate((el) => el.scrollWidth - el.clientWidth), 0);
     const was = await frame.locator(".page").first().evaluate((el) => el.offsetWidth);
     await frame.getByRole("button", { name: "Bigger" }).click();
-    assert.ok((await frame.locator(".page").first().evaluate((el) => el.offsetWidth)) > was);
+    const width = () => frame.locator(".page").first().evaluate((el) => el.offsetWidth);
+    for (const end = Date.now() + 10000; (await width()) <= was && Date.now() < end; ) await p.waitForTimeout(50);
+    assert.ok((await width()) > was);
     await snap(p, p === page ? "pdf" : "pdf-browser");
     await close(p);
   }
