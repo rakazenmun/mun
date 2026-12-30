@@ -86,6 +86,9 @@ import { roots } from "./roots.js";
 import { provider, providers, extraNames, chats, best } from "./providers/index.js";
 import { setCap } from "./providers/ollama.js";
 import * as picks from "./picks.js";
+import * as advice from "./advice.js";
+import * as good from "./good.js";
+import { computer } from "./computer.js";
 import { address } from "./providers/chat.js";
 import { guard, user } from "./who.js";
 import { viewer, within } from "./viewer.js";
@@ -218,7 +221,10 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
   shells.boot();
   if (!quiet) for (const x of [debate, local, demo, bridge, push, router]) x.boot();
   const ready = plugins.boot().catch(() => {});
-  setCap(store.settings().cap || 10);
+  // asking for the graphics card can take a few seconds
+  let room = store.settings().cap || 10;
+  setCap(room);
+  computer().then((c) => setCap((room = advice.capOf(c) / 1e9)));
   const told = (err) => send({ op: "toast", text: clean(disk(err) || `A scheduled run or trigger couldn't start. ${err.message}`) });
   let set = false;
   const due = () => {
@@ -276,7 +282,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       templates: store.listTemplates(),
       teams: team.builtin(),
       editors: viewer().device ? [] : editor.list(),
-      settings: { models: picks.list(), cap: 10, ...store.settings() },
+      settings: { models: picks.list(), cap: room, ...store.settings() },
       memory: os.totalmem(),
       local: local.info(),
       voice: voice.info(),
@@ -359,6 +365,10 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       box.ready().catch(() => {});
       return box.info();
     }],
+    ["GET", /^\/api\/keys\/(\w+)\/advice$/, (b, id) => {
+      if (store.getKey(id)?.provider !== "ollama") throw new Error("Only Ollama has local models.");
+      return advice.view(id);
+    }],
     ["POST", /^\/api\/keys\/(\w+)\/pull$/, (b, id) => {
       const key = store.getKey(id);
       if (key?.provider !== "ollama") throw new Error("Only Ollama can download models.");
@@ -413,7 +423,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       for (const k of store.listKeys().filter((k) => k.provider === "ollama")) list.push(...((await provider(store.getKey(k.id)).memory().catch(() => null))?.models || []));
       await box.remeasure();
       const b = box.info();
-      return { mun: process.memoryUsage().rss, models: list, vm: b.vm, boxes: b.boxes, cap: (store.settings().cap || 10) * 1e9 };
+      return { mun: process.memoryUsage().rss, models: list, vm: b.vm, boxes: b.boxes, cap: (store.settings().cap || room) * 1e9 };
     }],
     ["PATCH", /^\/api\/settings$/, async (b) => {
       if (b.at !== undefined && viewer().far) throw new Error("You're using mun through this address. Change it on the computer mun runs on or over SSH.");
@@ -454,6 +464,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
         return store.setSettings({ at: next?.origin || "" });
       }
       if (b.theme !== undefined) return store.setSettings({ theme: String(b.theme || "") });
+      if (b.developer !== undefined) return store.setSettings({ developer: b.developer === true });
       if (b.skipSmall !== undefined) return store.setSettings({ skipSmall: b.skipSmall === true });
       if (b.cap !== undefined) {
         const cap = Number(b.cap);
@@ -462,6 +473,8 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
         for (const k of store.listKeys().filter((k) => k.provider === "ollama")) await provider(store.getKey(k.id)).trim().catch(() => {});
         return store.setSettings({ cap });
       }
+      const no = b.router?.keyId && good.why(store.getKey(b.router.keyId), String(b.router.model).trim(), "router");
+      if (no) throw new Error(no);
       if (looksKey(b.router?.model)) throw new Error("That's an API key, not a model. Add it with Add API Key, then pick a model.");
       return store.setSettings({ router: b.router?.keyId ? { keyId: b.router.keyId, model: b.router.model.trim() } : null });
     }],
@@ -611,7 +624,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       });
       const model = b.model || best(list) || list.sort()[0];
       if (!model) throw new Error("This key has no models mun can use.");
-      agents.edit(id, { keyId: key.id, model, cheap: "" });
+      agents.edit(id, { keyId: key.id, model, cheap: "", ...(key.provider === "ollama" && good.score(model) && { think: good.score(model).think }) });
       agents.retry(id);
       return {};
     }],

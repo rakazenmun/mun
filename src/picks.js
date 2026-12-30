@@ -12,8 +12,11 @@ const gone = { Granite: "granite4:3b", "Gemma 3": "gemma3:4b", "DeepSeek R1": "d
 
 export const list = () => store.settings().models || picks;
 export const small = () => (list().find((m) => m.name === "Qwen Small") || picks.find((m) => m.name === "Qwen Small")).tag;
-export const called = (tag) => list().find((m) => m.tag === tag)?.name || tag;
+export const called = (tag) => list().find((m) => m.tag === tag)?.name || Object.keys(gone).find((n) => gone[n] === tag) || tag;
 export const old = gone.Granite;
+export const left = (tag) => Object.values(gone).includes(tag);
+// left off the list, Developer Mode still shows them
+export const off = () => Object.entries(gone).filter(([, tag]) => !list().some((m) => m.tag === tag)).map(([name, tag]) => ({ name, tag }));
 
 // a changed tag saves the whole list, so an old save still has the models mun dropped
 export function boot() {

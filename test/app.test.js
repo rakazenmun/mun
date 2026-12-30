@@ -468,7 +468,7 @@ test("ollama runs local models with tools, plain chat and downloads", async () =
   const state = (await api("GET", "/api/state")).body;
   const k = state.keys.find((x) => x.id === key.id);
   assert.equal(k.label, "Ollama");
-  assert.equal(state.settings.models.length, 4);
+  assert.equal(state.settings.models.length, 5);
   assert.deepEqual((await api("GET", `/api/keys/${key.id}/models`)).body.models, ["qwen3:8b", "tiny:1b"]);
 
   const coder = (await api("POST", "/api/agents", { keyId: key.id, name: "Local", model: "qwen3:8b" })).body;

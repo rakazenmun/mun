@@ -1,6 +1,11 @@
 import http from "node:http";
 import crypto from "node:crypto";
 import { told } from "./fakes.js";
+import { tried } from "../src/tried.js";
+
+// these only borrow a model's name, so what the real one got wrong must not hold them back
+export const real = { ...tried };
+for (const k of Object.keys(tried)) delete tried[k];
 
 const pair = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
 const jwk = { ...pair.publicKey.export({ format: "jwk" }), kid: "k1", alg: "RS256", use: "sig" };

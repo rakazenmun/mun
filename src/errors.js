@@ -72,14 +72,14 @@ const barred = /misalignment_policy|bio_policy|cyber_policy|content_policy|inval
 
 function loads(text, model) {
   const [, want, has] = /requires more system memory \((.+?)\) than is available \((.+?)\)/i.exec(text) || [];
-  if (want) return [`${model} needs ${want.replace("GiB", "GB")} of memory and ${has.replace("GiB", "GB")} is free.`, "Close other programs and send the message again, or pick a smaller model."];
-  if (/more system memory|out of memory|unable to allocate|failed to allocate|insufficient memory/i.test(text)) return [`${model} needs more memory than this computer has free.`, "Close other programs and send the message again, or pick a smaller model."];
+  if (want) return [`${model} needs ${want.replace("GiB", "GB")} of memory and ${has.replace("GiB", "GB")} is free.`, "Close other programs and send the message again, or pick a smaller model.", true];
+  if (/more system memory|out of memory|unable to allocate|failed to allocate|insufficient memory/i.test(text)) return [`${model} needs more memory than this computer has free.`, "Close other programs and send the message again, or pick a smaller model.", true];
   if (/newer version of ollama|unknown model architecture|unsupported model architecture/i.test(text)) return [`${model} needs a newer Ollama.`, "Update Ollama, then send the message again. Or pick another model."];
   if (/unable to load model|error loading model|failed to load model/i.test(text)) return [`Ollama couldn't load ${model}.`, "Its download may be broken. Download it again, or pick another model."];
   if (/server busy|maximum pending requests/i.test(text)) return ["Ollama is busy with other requests.", "Send the message again in a moment."];
   if (/does not support (chat|generate)/i.test(text)) return [`${model} can't chat.`, "Pick another model."];
-  if (/timed out waiting for .*(runner|server)/i.test(text)) return [`Ollama took too long to load ${model}.`, "Close other programs and send the message again, or pick a smaller model."];
-  if (/(runner|server) .*(terminated|unexpectedly stopped)|while running the model/i.test(text)) return [`Ollama stopped while it ran ${model}.`, "It may have run out of memory. Close other programs and send the message again, or pick a smaller model."];
+  if (/timed out waiting for .*(runner|server)/i.test(text)) return [`Ollama took too long to load ${model}.`, "Close other programs and send the message again, or pick a smaller model.", true];
+  if (/(runner|server) .*(terminated|unexpectedly stopped)|while running the model/i.test(text)) return [`Ollama stopped while it ran ${model}.`, "It may have run out of memory. Close other programs and send the message again, or pick a smaller model.", true];
   return null;
 }
 
@@ -109,7 +109,7 @@ export function explain(err, key, model) {
   if (key.provider === "chatgpt" && status === 401) return out(plan.subscription_sharing_invalid_user[0], plan.subscription_sharing_invalid_user[1]);
   if (key.provider === "chatgpt" && /subscription_sharing|chatpass/.test(String(err.code))) return out(`ChatGPT plan usage refused this request (${err.code}).`, e.param || err.param ? `It doesn't support \`${e.param || err.param}\`.` : "");
 
-  if (err.code === "timeout") return out(`${model} sent nothing for ${err.minutes} minutes, so mun stopped waiting.`, `${who} is running but busy or slow. Send the message again, or pick a smaller model.`);
+  if (err.code === "timeout") return { ...out(`${model} sent nothing for ${err.minutes} minutes, so mun stopped waiting.`, `${who} is running but busy or slow. Send the message again, or pick a smaller model.`), ...(key.provider === "ollama" && { heavy: true }) };
   if (err.code === "endless") return out(`${model}'s reply didn't end, so mun stopped it.`, "Send the message again, or pick another model.");
   const flags = Array.isArray(e.metadata?.reasons) && e.metadata.reasons.length;
   if (err.code === "declined" || flags || barred.test(`${err.code} ${kind}`)) {
@@ -119,13 +119,14 @@ export function explain(err, key, model) {
   if (disk(err)) return out(disk(err));
   if (key.provider === "ollama") {
     const own = loads(text, model);
-    if (own) return out(...own);
+    if (own) return { ...out(own[0], own[1]), ...(own[2] && { heavy: true }) };
+    if (err.heavy) return { ...out(text), heavy: true };
   }
   const away = () => ({ ...lost(`Couldn't reach ${who}.`, "Check your internet connection, then send the message again."), away: true });
   if (clouds.includes(key.provider) && nowhere.test(codes(err)) && !/\bterminated\b/i.test(said(err))) return away();
   if (/UND_ERR_BODY_TIMEOUT/.test(codes(err))) return lost(`${who} took too long to answer, so mun stopped waiting.`, "Send the message again, or pick a smaller model.");
   if (/UND_ERR_HEADERS_TIMEOUT/.test(codes(err)) || err.name === "APIConnectionTimeoutError" || /^Request timed out/i.test(err.message)) return out(`${who} took too long to answer, so mun stopped waiting.`, "Send the message again, or pick a smaller model.");
-  if (err.code === "dropped") return out(`${who} stopped partway through ${model}'s reply.`, "It may have run out of memory. Close other programs and send the message again, or pick a smaller model.");
+  if (err.code === "dropped") return { ...out(`${who} stopped partway through ${model}'s reply.`, "It may have run out of memory. Close other programs and send the message again, or pick a smaller model."), ...(key.provider === "ollama" && { heavy: true }) };
   if (!status && (/\bterminated\b|other side closed/i.test(said(err)) || /UND_ERR_SOCKET/.test(codes(err)))) return lost(`${who} stopped partway through ${model}'s reply.`, "The connection dropped. Send the message again.");
   const stray = err instanceof TypeError && !err.cause && /[\\/](?:src[\\/]providers|node_modules)[\\/]/.test(err.stack);
   if (!status && (stray || /without sending any chunks|stream ended early|Incomplete JSON|Unexpected token|is not valid JSON|Unexpected end of JSON/i.test(err.message))) return odd((/ended early|any chunks|Incomplete JSON|end of JSON/i.test(err.message) ? lost : out)(`${who} sent a reply mun couldn't read.`, "Send the message again. If it keeps happening, the provider may be having problems."));

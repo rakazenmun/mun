@@ -317,7 +317,7 @@ export function ollama(secret, baseURL) {
     const same = fit.filter(([id]) => id.split(":")[0] === model.split(":")[0]);
     const best = (same.length ? same : fit).sort((a, b) => b[1] - a[1])[0];
     const with_ = now.length ? ` with ${now.map((m) => m.name).join(" and ")} loaded` : "";
-    throw new Error(`${model} needs about ${gb(want)}, ${gb(used + want - cap)} more than fits under your ${gb(cap)} memory cap${with_}. ${best ? `Try ${best[0]}, or raise the cap in Settings.` : "Pick a smaller size of it, or raise the cap in Settings."}`);
+    throw Object.assign(new Error(`${model} needs about ${gb(want)}, ${gb(used + want - cap)} more than fits under your ${gb(cap)} memory cap${with_}. ${best ? `Try ${best[0]}, or raise the cap in Settings.` : "Pick a smaller size of it, or raise the cap in Settings."}`), { heavy: true });
   }
 
   // ollama runs one chat at a time and sends no headers to the ones it holds back so a long wait there hit the 5 minute fetch limit and read as ollama being down
@@ -428,6 +428,7 @@ export function ollama(secret, baseURL) {
     } catch (err) {
       // older ollama has no capabilities list
       const miss = /does not support (tools|thinking)/i.exec(err.message);
+      // granite 4.2 calls tools fine and only can't show its tokens with them
       if (body.logprobs && /logprobs/i.test(err.message)) {
         can.mute = true;
         return run(args);
@@ -555,6 +556,7 @@ export function ollama(secret, baseURL) {
       stuck: broke === "stuck",
       full: usage.done_reason === "length" && !calls.length && !msg.content.trim(),
       usage: { input: usage.prompt_eval_count || 0, output: usage.eval_count || 0 },
+      took: ((usage.prompt_eval_duration || 0) + (usage.eval_duration || 0)) / 1e6,
     };
   }
 
@@ -638,6 +640,16 @@ export function ollama(secret, baseURL) {
     return (d.models || []).map((m) => m.name);
   }
 
+  async function stock() {
+    const d = JSON.parse(await whole(await call("/api/tags")));
+    return (d.models || []).map((m) => ({ tag: m.name, size: m.size || 0 }));
+  }
+
+  async function facts(model) {
+    const can = await info(model);
+    return { tools: can.has("tools"), sees: can.has("vision"), kv: can.kv };
+  }
+
   async function memory() {
     const list = await loaded();
     return { models: list, ollama: list.reduce((t, m) => t + m.size, 0) };
@@ -654,5 +666,5 @@ export function ollama(secret, baseURL) {
     }
   }
 
-  return { step, ask, brief, sees, room: window, addUser, addResults, addReply, own, models, pull, memory, trim };
+  return { step, ask, brief, sees, room: window, addUser, addResults, addReply, own, models, stock, facts, pull, memory, trim };
 }

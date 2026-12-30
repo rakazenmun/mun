@@ -9,6 +9,7 @@ import * as rules from "../rules.js";
 import { provider } from "../providers/index.js";
 import { textCalls } from "../providers/ollama.js";
 import { called } from "../picks.js";
+import * as good from "../good.js";
 import { mend } from "../providers/mend.js";
 import * as plugins from "../plugins.js";
 import { pulling } from "../pull.js";
@@ -42,6 +43,7 @@ import { wipe, stop } from "./edit.js";
 import { saves, snap } from "./branch.js";
 import * as setup from "./setup.js";
 import * as boss from "./boss.js";
+import { pace, lighter, fitter } from "./pace.js";
 import * as env from "../env.js";
 import { sleepless } from "../wake.js";
 import { stopped, because, denied, ruleTool, looks, first, mcpTool, helperTool, planTool, taskTool, quietly } from "./tools.js";
@@ -199,7 +201,8 @@ async function wake(r) {
 
   if (isLocal(r)) r.help ||= aid.kit();
   const help = isLocal(r) && !api.loops && !r.data.boss ? r.help : null;
-  const lacks = (text, sent) => (help && r.owe?.to === "user" && !r.debating ? aid.more(help, text, { sent, plan: r.data.plan, race: r.data.race, read: (f) => (rules.shut(r.data)?.(f) ? "" : written(r.data, f)), wrong: (full) => slips.wrong(r.data, full), there: (f) => trees(r.data).some((x) => x === f || x.endsWith(`/${f}`)), files: () => trees(r.data) }) : "");
+  // one that only chats has no tool to call, and its answer got lost when mun asked for one
+  const lacks = (text, sent) => (help && !good.talks(r.data) && r.owe?.to === "user" && !r.debating ? aid.more(help, text, { sent, plan: r.data.plan, race: r.data.race, read: (f) => (rules.shut(r.data)?.(f) ? "" : written(r.data, f)), wrong: (full) => slips.wrong(r.data, full), there: (f) => trees(r.data).some((x) => x === f || x.endsWith(`/${f}`)), files: () => trees(r.data) }) : "");
 
   const ctx = {
     signal,
@@ -314,11 +317,17 @@ async function wake(r) {
         if (cold(r, key)) r.memo = null;
         if (key.provider === "ollama") shorten(r.history, r.marks.at(-1)?.at || 0);
         else if (cold(r, key) || pays(r.history, key, r.data.model)) shorten(r.history, r.history.length);
+        // without this a chat model took up the coding job mun had kept from it at your next hello
+        if (r.held) api.addReply?.(r.history, "mun didn't give me that job, because I get that kind wrong too often.", []);
+        r.held = false;
         await take(r, api, signal);
         saveHistory(r);
         if (help) aid.begin(help, r.asked);
       }
       r.again = false;
+      const work = r.events.findLast((e) => e.type === "msg" && e.dir !== "out");
+      r.work = good.goesOn(r.data.model, r.work, good.kindOf(work?.text));
+      if (!r.tested) good.check(key, r.data.model, r.work);
       const got = key.provider === "ollama" && pulling(key.id, r.data.model);
       if (got) {
         addEvent(r, { type: "note", text: `${r.data.name} starts when ${called(r.data.model)} is downloaded.` });
@@ -368,7 +377,7 @@ async function wake(r) {
           const main = cheap && r.data.model;
           doing("model", { model, near });
           try {
-            const step = (signal, on) => api.step({ agent: r.data, model, system: systemPrompt(r), history: r.history, tools: last ? toolsFor(r).filter((t) => t.name === "send_message") : toolsFor(r), signal, on, warm, force, firm: help?.turn.told.size > 1, think: cheap && r.data.think !== "off" ? "low" : r.data.think || "medium", cacheKey: cheap ? `${r.data.id}-cheap` : r.data.id });
+            const step = (signal, on) => api.step({ agent: r.data, model, system: systemPrompt(r), history: r.history, tools: last ? toolsFor(r).filter((t) => t.name === "send_message") : toolsFor(r), signal, on, warm, force, firm: help?.turn.told.size > 1, think: cheap && r.data.think !== "off" ? "low" : good.level(r.data, r.work), cacheKey: cheap ? `${r.data.id}-cheap` : r.data.id });
             const res = await (isLocal(r) || api.loops ? step(signal, on) : sleepless(signal, (signal, beat) => step(signal, (...a) => (beat(), on(...a)))));
             on("break");
             count(key, model, res.usage, r, main, "step", sent, out + JSON.stringify(res.calls || []).length);
@@ -430,6 +439,7 @@ async function wake(r) {
         }
         drops = away = 0;
         r.waits = 0;
+        if (key.provider === "ollama") await pace(r, key, res.took);
         if (res.notools && r.warned !== r.data.model) {
           r.warned = r.data.model;
           addEvent(r, { type: "note", text: `${r.data.model} can't use tools, so it can only chat. Its replies go to whoever wrote to it. Pick a model with tool support to let it work with files and commands.` });
@@ -578,6 +588,7 @@ async function wake(r) {
             results.push({ id: call.id, name: call.name, output: "The user only said hello or thanks, so there is nothing to do. Answer with one short line and no tool." });
             continue;
           }
+          if (help) aid.home(help, call);
           const blocked = await plugins.check(r.data, call);
           if (blocked) {
             addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || "", status: "denied", output: blocked });
@@ -585,10 +596,13 @@ async function wake(r) {
             results.push({ id: call.id, name: call.name, output: blocked, isError: true });
             continue;
           }
+          // a coding job reads files and runs commands on its way
+          const does = r.work === "coding" ? "coding" : good.kindOfCall(call);
+          good.check(key, r.data.model, does);
+          if (does === "coding") r.work = does;
           const tool = addEvent(r, { type: "tool", name: call.name, label: call.input?.path || call.input?.command || call.input?.url || "", status: "running" });
           ctx.tool = tool;
           doing("tool", { name: call.name, label: String(tool.label).slice(0, 200) });
-          if (help) aid.home(help, call);
           try {
             if (rule) await first(r, call, rule, ctx);
             const out = boss.has(r, call.name) ? await boss.call(r, call, ctx) : call.name.startsWith("mcp_") ? await mcpTool(r, call, ctx) : plugins.has(call.name) ? await plugins.call(r.data, call, ctx) : call.name === "make_agent" ? await helperTool(r, call.input, ctx) : call.name === "show_plan" ? await planTool(r, call.input, tool) : call.name.endsWith("_tasks") || call.name.endsWith("_task") ? taskTool(r, call.name, call.input) : call.name === "use_skill" ? await skillTool(r, call.input, signal, api.loops) : ["remember", "forget"].includes(call.name) ? memoryTool(r, call.name, call.input) : await runTool(r.data, call.name, call.input, ctx);
@@ -700,16 +714,19 @@ async function wake(r) {
       setStatus(r, "idle");
     } else {
       const why = explain(err, key, r.data.model);
+      if (err.kind) r.held = true;
+      const swap = err.kind ? await fitter(r, key, err.kind) : why.heavy ? await lighter(r, key) : {};
+      if (err.kind) why.raw = "";
       if (key.provider === "openrouter" && [402, 403].includes(err.status)) why.fix = (await left.ends(key)) || why.fix;
       if (why.lost && drops) why.fix = `mun tried ${drops} more times. ${why.fix}`;
       if (why.until && ++r.waits > MAX_WAITS) {
         why.until = 0;
         why.fix = `It waited for the limit ${MAX_WAITS} times and it's still there, so it stopped. Press Retry or send a message to try again.`;
       }
-      addEvent(r, { type: "error", text: clean(why.line), fix: clean(why.fix), until: why.until, raw: clean(why.raw), ...(why.odd && { odd: true }), ...(why.way && { way: why.way }) });
+      addEvent(r, { type: "error", text: clean(why.line), fix: clean(why.fix), until: why.until, raw: clean(why.raw), ...(why.odd && { odd: true }), ...(why.way && { way: why.way }), ...swap });
       if (!why.until) oopsModel(err, key, r.data.model, words(systemPrompt(r), r.history, r.events.filter((e) => e.type !== "error"), toolsFor(r).map((t) => t.name).filter((n) => !tools.some((t) => t.name === n))));
       log(r, { kind: "error", text: clean(why.line), output: clean(why.raw) });
-      if (r.asker === "user" && !why.until && !r.data.race) warn(pid(r), `${r.data.name} stopped. ${clean(why.line)}${why.fix ? ` ${clean(why.fix)}` : ""}`, why.way && { way: why.way, agentId: r.data.id });
+      if (r.asker === "user" && !why.until && !r.data.race) warn(pid(r), `${r.data.name} stopped. ${clean(why.line)}${why.fix ? ` ${clean(why.fix)}` : ""}`, (why.way || swap.swap) && { way: why.way, agentId: r.data.id, ...swap });
       if (why.until) {
         hold(key, r.data.model, why.until);
         r.until = why.until;

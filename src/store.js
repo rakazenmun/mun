@@ -1,3 +1,4 @@
+import { tried } from "./tried.js";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -331,7 +332,7 @@ export function addAgent({ keyId, name, model, cheap, role, folder, full, think,
     let n = 2;
     while (fs.existsSync(folder)) folder = path.join(box, `${base}-${n++}`);
   }
-  const agent = { id, keyId, name: name.trim(), model, cheap: String(cheap || "").trim(), role: role || "", folder: place(folder), full: full === true, think: ["off", "low", "medium", "high"].includes(think) ? think : "medium", cap: Number(cap) > 0 ? Number(cap) : 0, screen: screen === true, plan: plan === true, mcp: Array.isArray(mcp) ? mcp.map(String) : [], ...(Array.isArray(mcpOff) && mcpOff.length && { mcpOff: mcpOff.map(String) }), project, added: Date.now() };
+  const agent = { id, keyId, name: name.trim(), model, cheap: String(cheap || "").trim(), role: role || "", folder: place(folder), full: full === true, think: ["off", "low", "medium", "high"].includes(think) ? think : tried[model]?.think || "medium", cap: Number(cap) > 0 ? Number(cap) : 0, screen: screen === true, plan: plan === true, mcp: Array.isArray(mcp) ? mcp.map(String) : [], ...(Array.isArray(mcpOff) && mcpOff.length && { mcpOff: mcpOff.map(String) }), project, added: Date.now() };
   state.agents.push(agent);
   save("agents.json", state.agents);
   return agent;

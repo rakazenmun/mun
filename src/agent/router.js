@@ -5,6 +5,7 @@ import { send, clean } from "../bus.js";
 import { provider } from "../providers/index.js";
 import { explain } from "../errors.js";
 import { called, small, old } from "../picks.js";
+import * as good from "../good.js";
 import { calls as talksTo } from "../../web/md.js";
 import { oopsModel } from "../log.js";
 import { words } from "../hide.js";
@@ -44,6 +45,7 @@ export function caught(r) {
   return r.heard.splice(0);
 }
 
+const told = new Set();
 const moving = new Map();
 export const waiting = () => [...moving.values()];
 
@@ -97,7 +99,7 @@ async function routerFor(p) {
   for (const k of store.listKeys().filter((k) => k.provider === "ollama")) {
     const key = store.getKey(k.id);
     const have = await provider(key).models().catch(() => []);
-    const model = [small(), old].find((t) => have.includes(t));
+    const model = [small(), old].find((t) => have.includes(t) && (good.free() || good.can(t, "router")));
     if (model) return { key, model };
   }
   const head = lead(p);
@@ -141,12 +143,28 @@ async function decide(msg, list) {
     for (const r of list) log(r, { kind: "skip", text: `Router: stays quiet. ${why}` });
     if (msg.from === "user") warn(msg.project, `No one answered. ${why}${fix ? ` ${fix}` : ""}`);
   };
+  // with no one to ask who steps in, the lead does
+  const straight = (why, only, none) => {
+    const head = lead(msg.project);
+    if (!list.includes(head) || msg.to !== "everyone") return quiet(none);
+    entry.error = why;
+    for (const r of list) entry.decisions.push({ name: r.data.name, yes: r === head, reason: r === head ? why : only });
+    join(head, why);
+    claim(msg, head);
+  };
   try {
     if (talk[msg.project] > MAX_TALK) return quiet("The agents have talked a lot since your last message, so everyone waits for you.");
     const { key, model } = await routerFor(msg.project);
     Object.assign(entry, { model, provider: key.provider, key: key.label });
     if (held(key, model)) return quiet(`${key.label} is waiting for its limit to reset, so no one stepped in.`);
     const head = lead(msg.project);
+    // a model that routes wrong too often sends your message to the wrong agent, so the lead takes it
+    const no = good.why(key, model, "router");
+    if (no) {
+      if (!told.has(model)) warn(msg.project, `${no} ${head.data.name}, the lead, answers for now.`, { way: "developer" });
+      told.add(model);
+      return straight(`The lead steps in. ${no}`, no, no);
+    }
     if (over(head)) return quiet("The budget is used up, so no one stepped in.");
     const chat = store.chatLog().filter((m) => m.room && m.id !== msg.id && store.inProject(m, msg.project)).slice(-20).map((m) => `${m.from} to ${m.to}: ${indent(m.text.length > 400 ? m.text.slice(0, 400) + "…" : m.text)}`).join("\n");
     const system = "You route messages in mun, where several AI agents share a group chat with the user. For each agent listed, decide whether the newest message needs that agent to act right now.";
@@ -173,16 +191,7 @@ async function decide(msg, list) {
     const got = parse(res.text);
     if (!got) {
       entry.raw = clean(res.text).slice(0, 2000);
-      const go = list.filter((r) => r === head && msg.to === "everyone");
-      if (!go.length) return quiet("The router's answer wasn't readable, so no one stepped in.");
-      const why = "The router's answer wasn't readable, so the lead steps in.";
-      entry.error = why;
-      for (const r of list) {
-        entry.decisions.push({ name: r.data.name, yes: go.includes(r), reason: go.includes(r) ? why : "The router's answer wasn't readable." });
-        if (go.includes(r)) join(r, why);
-      }
-      if (go.length === 1) claim(msg, go[0]);
-      return;
+      return straight("The router's answer wasn't readable, so the lead steps in.", "The router's answer wasn't readable.", "The router's answer wasn't readable, so no one stepped in.");
     }
     for (const r of list) {
       const d = got.find((x) => String(x.name).toLowerCase() === r.data.name.toLowerCase());

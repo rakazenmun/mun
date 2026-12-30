@@ -43,10 +43,10 @@ test("with no saved list it's the one mun comes with", () => {
   delete store.settings().models;
   picks.boot();
   assert.equal(store.settings().models, undefined);
-  assert.equal(picks.list().length, 4);
+  assert.equal(picks.list().length, 5);
 });
 
-test("the router takes Qwen Small, and Granite when that's the one already here", async () => {
+test("the router takes Qwen Small, and Granite only in Developer Mode", async () => {
   const { start } = await import("../src/server.js");
   server = await start({ port: 0 });
   const api = async (method, url, data) => (await fetch(`http://localhost:${server.address().port}${url}`, { method, headers: { "x-mun-token": server.token, "content-type": "application/json" }, body: data ? JSON.stringify(data) : undefined })).json();
@@ -64,6 +64,8 @@ test("the router takes Qwen Small, and Granite when that's the one already here"
     }
   };
   assert.equal(await routed(["qwen3:8b", "granite4:3b", "qwen3.5:4b"]), "qwen3.5:4b");
+  assert.equal(await routed(["qwen3:8b", "granite4:3b"]), "qwen3:8b");
+  await api("PATCH", "/api/settings", { developer: true });
   assert.equal(await routed(["qwen3:8b", "granite4:3b"]), "granite4:3b");
   const sent = mock.seen.filter((x) => x.url === "/api/chat" && x.body.format).at(-1).body;
   assert.deepEqual(Object.keys(sent.format.properties), ["Bo", "Ada"], "the lead comes last");

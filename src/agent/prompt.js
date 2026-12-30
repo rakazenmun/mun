@@ -1,3 +1,4 @@
+import * as good from "../good.js";
 import * as store from "../store.js";
 import { fit, tools, unsighted, host, withDocs } from "../tools.js";
 import * as rules from "../rules.js";
@@ -97,6 +98,7 @@ export function toolsFor(r) {
   return fit(tools, isLocal(r), r.long)
     .filter((t) => t.name !== "computer" || (r.data.screen && box.on()))
     .filter((t) => fits(r, t))
+    .filter((t) => chats(r, t.name))
     .filter((t) => t.name !== "view_page" || forPages(r))
     .filter((t) => t.name !== "show_plan" || r.data.plan)
     .filter((t) => t.name !== "use_skill" || hasSkills(r))
@@ -106,8 +108,11 @@ export function toolsFor(r) {
     .map((t) => (r.sees === false && unsighted[t.name] ? { ...t, ...unsighted[t.name] } : t))
     .map((t) => (t.name === "run_command" ? command(r, t) : wide(r, t)))
     .map((t) => (!isLocal(r) || wanted(r, "docs") ? withDocs(t, isLocal(r)) : t))
-    .concat(mcp.toolsFor(r.data), plugins.tools(r.data));
+    .concat(good.talks(r.data) ? [] : [...mcp.toolsFor(r.data), ...plugins.tools(r.data)]);
 }
+
+// a small model that only chats well saved your bakery names in a file because it could
+const chats = (r, name) => !good.talks(r.data) || ["send_message", "remember", "forget", "offer_rule"].includes(name);
 
 const wide = (r, t) => (roots(r.data).length > 1 && ["list_files", "search_files"].includes(t.name) ? { ...t, description: t.description.replace("your own folder", "all your folders").replace("the files of your folder", "the files of all your folders") } : t);
 
