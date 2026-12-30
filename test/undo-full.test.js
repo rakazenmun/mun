@@ -38,24 +38,63 @@ async function step(a, label, change) {
 
 test.afterEach(() => (broken = () => false));
 
-test("on a slow disk the note of a command stays until its row is safe, and doesn't make a second one", { skip: process.platform === "win32" }, async () => {
+async function slow() {
   const files = await import("../src/files.js");
   const { open } = fs.promises;
+  const flushed = [];
   fs.promises.open = async (...args) => {
     const fd = await open(...args);
     const sync = fd.sync.bind(fd);
     fd.sync = async () => {
       await new Promise((r) => setTimeout(r, 250));
       await sync();
+      flushed.push(args[0]);
     };
     return fd;
   };
+  files.put(path.join(process.env.MUN_HOME, "slow.json"), "[1]", { sure: true });
+  await files.landed();
+  return { files, flushed, back: () => (fs.promises.open = open) };
+}
+
+test("on a slow disk the note of an edit keeps the rows that aren't safe yet", async () => {
+  const { files, back } = await slow();
   try {
-    files.put(path.join(process.env.MUN_HOME, "slow.json"), "[1]", { sure: true });
+    const a = make("chain");
+    const rows = path.join(undoDir(a), "changes.json");
+    let had;
+    // the note waits behind this one
+    files.put(path.join(process.env.MUN_HOME, "first.json"), "[1]", { sure: true, turn: 0 });
+    await step(a, "make", () => {
+      had = real.readFileSync(path.join(undoDir(a), "open.json"), "utf8");
+      put(a, "cmd.txt", "made");
+    });
+    assert.ok(files.behind(rows));
+    const done = undo.track(a, "write_file", "a.txt", at(a, "a.txt"), "a.txt");
+    put(a, "a.txt", "new");
+    const left = real.readFileSync(path.join(undoDir(a), "open.json"));
+    assert.equal(real.readFileSync(path.join(process.env.MUN_HOME, "good", "agents", a.id, "undo", "open.json"), "utf8"), had);
+    done();
     await files.landed();
+    // what the power cut leaves
+    real.rmSync(rows);
+    real.writeFileSync(path.join(undoDir(a), "open.json"), left);
+    await undo.catchUp(a);
+    assert.deepEqual(undo.list(a.id).map((c) => c.files.map((f) => f.show)), [["cmd.txt"], ["a.txt"]]);
+  } finally {
+    back();
+  }
+});
+
+test("on a slow disk the note of a command stays until its row is safe, and doesn't make a second one", async () => {
+  const { files, back, flushed } = await slow();
+  try {
     const a = make("behind");
     const open = path.join(undoDir(a), "open.json");
-    await step(a, "make", () => put(a, "made.txt", "made"));
+    await step(a, "make", () => {
+      assert.ok(flushed.includes(open));
+      put(a, "made.txt", "made");
+    });
     assert.ok(fs.existsSync(open));
     const left = real.readFileSync(open);
     await files.landed();
@@ -63,9 +102,10 @@ test("on a slow disk the note of a command stays until its row is safe, and does
     real.writeFileSync(open, left);
     await undo.catchUp(a);
     assert.equal(undo.list(a.id).length, 1);
+    await files.landed();
     assert.ok(!fs.existsSync(open));
   } finally {
-    fs.promises.open = open;
+    back();
   }
 });
 
@@ -243,6 +283,7 @@ test("a note a power cut brought back doesn't add an edit twice", async () => {
   put(a, "a.txt", "new");
   done();
   put(a, "a.txt", "mine");
+  await (await import("../src/files.js")).landed();
   fs.writeFileSync(path.join(undoDir(a), "open.json"), note);
   await undo.catchUp(a);
   assert.equal(undo.list(a.id).length, 1);

@@ -269,6 +269,17 @@ async function firmed(file) {
   }
 }
 
+// for one that can't wait its turn
+export async function ahead(file, ms) {
+  const at = () => line.get(file) || round.find((job) => job.key === file);
+  const was = at()?.text;
+  const ok = await Promise.race([firmed(file).then(() => true, () => false), nap(ms)]);
+  const job = at();
+  if (!ok || !job || job.text !== was) return;
+  job.old = true;
+  solid(file);
+}
+
 async function land(job) {
   const { key, next } = job;
   try {

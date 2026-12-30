@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { after, agentDir, behind, firm, folder, newId, put, read, move, within } from "./store.js";
+import { after, agentDir, ahead, behind, drop, firm, folder, newId, put, read, move, within } from "./store.js";
 import { send } from "./bus.js";
 import { oops } from "./log.js";
 import { disk } from "./errors.js";
@@ -141,6 +141,10 @@ function add(id, change) {
   const cut = [...all.splice(0, Math.max(0, all.length - KEEP)), ...clean(id, all)];
   if (cut.length) note(lost(id), { at: cut.at(-1).at });
   save(id, all);
+  if (behind(path.join(where(id), "changes.json"))) {
+    risky.set(id, [...(risky.get(id) || []), one]);
+    after(`row ${one.id}`, () => risky.set(id, (risky.get(id) || []).filter((c) => c !== one)));
+  }
   send({ op: "changes", agentId: id });
   return one.id;
 }
@@ -172,19 +176,19 @@ function clean(id, all) {
 }
 
 const half = (id) => path.join(where(id), "open.json");
-const notes = new Map();
+const risky = new Map();
 
+// on a slow disk the next edit's note took the place of this one while the row was still on its way
 function begin(id, data) {
-  notes.set(id, data);
-  note(half(id), data);
+  try {
+    put(half(id), JSON.stringify({ ...data, rows: risky.get(id) }), { sure: "step" });
+  } catch (err) {
+    if (!err.code) throw err;
+  }
 }
 
-// on a slow disk the row was still on its way when the note went, and a power cut then took both
-function done(id) {
-  const mine = notes.get(id);
-  const go = () => notes.get(id) === mine && fs.rmSync(half(id), { force: true });
-  behind(path.join(where(id), "changes.json")) ? after(`note ${id}`, go) : go();
-}
+// waits for the row to be safe
+const done = (id) => drop(half(id));
 
 const modeOf = (stat, after) => ((stat?.isFile() && after?.length !== 64) || (stat?.isDirectory() && after !== "dir") ? { mode: stat.mode } : {});
 const turned = (a, b) => !!a && !!b && ((a.isFile() && b.isFile()) || (a.isDirectory() && b.isDirectory())) && ((a.mode ^ b.mode) & 0o777) !== 0;
@@ -262,6 +266,8 @@ export async function watch(agent) {
   const old = await shoot(agent, all);
   await settle(id);
   begin(id, { base: kept(id).mark, from });
+  // the command can be done before a slow disk has the note of it
+  if (behind(half(id))) await ahead(half(id), 5000);
   return async (label) => {
     const now = await shoot(agent, all);
     const files = [];
@@ -304,7 +310,7 @@ export function gone(id) {
   for (const f of sound) if (within(dir, f)) sound.delete(f);
   lists.delete(id);
   early.delete(id);
-  notes.delete(id);
+  risky.delete(id);
   unload(id);
 }
 
@@ -319,9 +325,11 @@ export async function catchUp(agent) {
   const all = roots(agent);
   const from = fs.statSync(half(id)).mtimeMs;
   const one = read(half(id), {});
+  const rows = (one.rows || []).filter((r) => !list(id).some((c) => c.id === r.id));
+  if (rows.length) save(id, [...list(id), ...rows]);
   // a power cut can bring back the note of an edit that already has its row
-  if (one.files && list(id).some((c) => c.at >= one.at && c.files.some((f) => one.files.some((x) => x.path === f.path)))) return fs.rmSync(half(id), { force: true });
-  if (one.from && list(id).some((c) => c.from === one.from)) return fs.rmSync(half(id), { force: true });
+  if (one.files && list(id).some((c) => c.at >= one.at && c.files.some((f) => one.files.some((x) => x.path === f.path)))) return done(id);
+  if (one.from && list(id).some((c) => c.from === one.from)) return done(id);
   if (one.files) {
     const files = one.files.map(({ mode, ...f }) => ({ ...f, after: saved(id, f.path), ...(mode && { mode }) }));
     add(id, { tool: one.tool, label: one.label, loose: true, files: files.filter((f) => f.before !== f.after) });
