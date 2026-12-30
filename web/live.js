@@ -38,6 +38,7 @@ import { paintBoxLog } from "./pages/boxlog.js";
 import { isSettings } from "./places.js";
 import { side, paintSaves } from "./side.js";
 import { hear } from "./sound.js";
+import { linkIn, newFiles } from "./files.js";
 import { dashSoon } from "./render.js";
 import { paintPlans } from "./plans.js";
 import { notify } from "./notify.js";
@@ -343,6 +344,7 @@ export function onEvent(p) {
     return;
   }
   if (p.op === "files") {
+    newFiles(p.agentId);
     if (app.live?.id === p.agentId) refreshFiles(p.agentId);
     return;
   }
@@ -416,12 +418,14 @@ export function onEvent(p) {
     const stick = app.view === "chat" && (atEnd() || p.msg.from === "user");
     if (app.view === "chat" && grid) {
       grid.outerHTML = cmpHtml(app.chat.find((x) => x.id === p.msg.re));
+      linkIn(document.getElementById("room"));
       scrollEnd(stick);
     } else if (app.view === "chat" && inHere(p.msg) && found([p.msg.from, p.msg.to, p.msg.text], app.find)) {
       const room = document.getElementById("room");
       const chat = here("chat").length;
       if (room.querySelector(".empty")) room.innerHTML = "";
       room.insertAdjacentHTML("beforeend", chatHtml(p.msg));
+      linkIn(room);
       if (stick && room.children.length > app.rows + 100) showChat();
       app.seen[app.project] = chat;
       scrollEnd(stick);

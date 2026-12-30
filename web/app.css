@@ -349,9 +349,15 @@ mun-term .empty { position: absolute; inset: 0; display: flex; flex-direction: c
 .ev-msg .who b:not([class*="c"]) { color: var(--ink); }
 .ev-msg.self .bubble { background: color-mix(in srgb, var(--blue) 14%, var(--fill)); }
 .ev-msg .who, .msg .who { font-size: calc(12px * var(--text)); color: var(--ink2); margin: 0 4px 3px; }
-.ev-msg .edit { font-size: calc(12px * var(--text)); margin-left: 4px; opacity: 0; }
-.ev-msg:hover .edit, .ev-msg .edit:focus-visible { opacity: 1; }
-@media (hover: none) { .ev-msg .edit { opacity: 1; } }
+.who .edit { font-size: calc(12px * var(--text)); margin-left: 4px; opacity: 0; }
+:is(.ev-msg, .msg, .col, .ev-text):hover .edit, .who .edit:focus-visible { opacity: 1; }
+@media (hover: none) { .who .edit { opacity: 1; } }
+.ev-text { position: relative; }
+.ev-text .who { font-size: calc(12px * var(--text)); color: var(--ink2); }
+@media (hover: hover) {
+  .ev-text .who { position: absolute; top: -2px; right: 0; padding: 2px 0 2px 10px; background: var(--bg); opacity: 0; }
+  .ev-text:is(:hover, :focus-within) .who { opacity: 1; }
+}
 #feed > .ev-msg.self:not(:has(~ .ev-msg:not(.self))) .back { display: none; }
 .back blockquote, .sheet blockquote { margin: 0 0 14px; padding: 8px 12px; background: var(--fill); border-radius: calc(10px * var(--round)); overflow-wrap: anywhere; }
 .sheet:has(.back) { width: min(620px, 94vw); }
@@ -418,6 +424,7 @@ mun-term .empty { position: absolute; inset: 0; display: flex; flex-direction: c
 .files { max-height: 340px; overflow: auto; font: calc(12.5px * var(--text))/1.7 var(--mono); }
 .files div { display: flex; gap: 10px; white-space: nowrap; }
 .files div > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.files .link + .link { margin-left: 0 !important; }
 .files .link { flex: none; margin-left: auto; padding-right: 2px; font: calc(12px * var(--text)) var(--font); }
 @media (hover: hover) {
   .files .link { opacity: 0; }
@@ -813,7 +820,37 @@ pre.peek { max-height: 60vh; overflow: auto; white-space: pre-wrap; font-size: c
 .mine .atts { justify-content: flex-end; }
 .shot { border: 0; background: none; padding: 0; border-radius: calc(12px * var(--round)); }
 .atts .pic { max-width: 220px; max-height: 160px; border-radius: calc(12px * var(--round)); cursor: zoom-in; display: block; }
-.atts .doc { border: 0; color: inherit; font-family: inherit; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; background: var(--fill); border-radius: calc(9px * var(--round)); padding: 6px 10px; font-size: calc(12.5px * var(--text)); }
+.atts .doc { border: 0; background: none; color: inherit; font-family: inherit; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; padding: 6px 4px 6px 10px; font-size: calc(12.5px * var(--text)); overflow-wrap: anywhere; text-align: left; }
+.att { position: relative; display: inline-flex; align-items: stretch; max-width: 100%; background: var(--fill); border-radius: calc(9px * var(--round)); }
+.att.pic-of { background: none; min-width: 40px; min-height: 40px; }
+.get { flex: none; display: inline-grid; place-items: center; width: 30px; border: 0; border-radius: calc(9px * var(--round)); background: none; color: var(--ink2); cursor: pointer; }
+.get:hover { color: var(--ink); background: var(--fill); }
+.get svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.pic-of .get { position: absolute; top: 6px; right: 6px; height: 28px; background: var(--card); color: var(--ink); box-shadow: 0 0 0 var(--border-w) var(--line), 0 1px 4px rgba(0, 0, 0, 0.2); }
+@media (hover: hover) {
+  .pic-of .get { opacity: 0; transition: opacity calc(0.15s * var(--speed)); }
+  .pic-of:hover .get, .pic-of .get:focus-visible { opacity: 1; }
+}
+.md .pic-of { margin: 4px 0; vertical-align: top; }
+.md .pic { max-width: min(100%, 420px); max-height: 320px; border-radius: calc(12px * var(--round)); display: block; }
+.md .shot .pic { cursor: zoom-in; }
+.far-pic { max-width: 100%; border: var(--border-w) dashed var(--ink3); border-radius: calc(10px * var(--round)); background: none; padding: 8px 12px; color: var(--ink2); font-size: calc(12.5px * var(--text)); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.far-pic b { color: var(--ink); font-weight: 600; margin-right: 6px; }
+.far-pic:hover { background: var(--fill); }
+.mine .bubble .far-pic, .mine .bubble .far-pic b { color: inherit; border-color: currentColor; }
+.to-file.file-link { color: var(--blue-ink); }
+.mine .bubble .to-file.file-link { color: inherit; text-decoration: underline; }
+.md li > :is(ul, ol), .md li > .code { margin: 6px 0 0; }
+.md li.todo { list-style: none; position: relative; }
+.tick { position: absolute; left: -21px; top: 0.22em; width: 14px; height: 14px; border: 1.5px solid var(--ink3); border-radius: 4px; }
+.tick.on { border-color: var(--blue); background: var(--blue); }
+.tick.on::after { content: ""; position: absolute; left: 3.2px; top: 0.4px; width: 3px; height: 6.5px; border: solid var(--on-blue); border-width: 0 1.6px 1.6px 0; transform: rotate(42deg); }
+.mine .bubble .tick { border-color: currentColor; }
+.look { margin-top: 10px; }
+.look[aria-busy] { min-height: 60px; }
+.look iframe.pdf { display: block; width: 100%; height: calc(90vh - 190px); min-height: 240px; border: var(--border-w) solid var(--line); border-radius: calc(10px * var(--round)); }
+.sheet:has(.look .full) { width: fit-content; min-width: min(440px, 92vw); max-width: 94vw; }
+.sheet:has(.pdf) { width: min(900px, 94vw); }
 img.full { max-width: 100%; max-height: 70vh; border-radius: calc(10px * var(--round)); display: block; margin: 0 auto; }
 .saved, .ready { margin-top: 28px; }
 .saved .row b { font-weight: 600; }

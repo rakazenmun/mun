@@ -1,9 +1,9 @@
 import { odd } from "../asks.js";
 import { goalButton, goalBox, goalLine } from "../goal.js";
 import { agentById, names, app, goalOf, short, api, reposOf, editor } from "../state.js";
-import { esc, statusPill, doing, controls, aria, thinks, span, $, md, src } from "../text.js";
+import { esc, statusPill, doing, controls, aria, thinks, span, $, md } from "../text.js";
 import { scrollEnd, main, rerender, atEnd, drawSoon, toast } from "../draw.js";
-import { openSheet } from "../sheet.js";
+import { fileOf, linkIn, newFiles, openFile } from "../files.js";
 import { screenCtl, shown, screenState, screenNote } from "../screen.js";
 import { clip } from "../composer.js";
 import { saidHtml, rulesHtml, showGuide, showSkills } from "./rules.js";
@@ -55,7 +55,7 @@ export function livePage(id) {
 export async function loadLive(id) {
   const [data, late] = await catchUp(api("GET", `/api/agents/${id}`));
   if (app.view !== "agent/" + id) return;
-  app.live = { id, events: data.events, files: data.files, rules: data.rules, command: data.command, commands: data.commands, prev: new Set(data.files), raw: new Map() };
+  app.live = { id, events: data.events, files: data.files, rules: data.rules, command: data.command, commands: data.commands, prev: new Set(data.files), raw: new Map(), said: new Map(data.events.map((e) => [e.n, e.text])) };
   const feed = document.getElementById("feed");
   feed.innerHTML = data.events.length ? data.events.map((e) => eventHtml(e, data.agent.name)).join("") : `<div id="hint"><div class="ev-note">Send a message below to give ${esc(data.agent.name)} its first task, or start from one of these.</div><div class="ideas">${(data.agent.git ? repoIdeas : ideas).map((t) => `<button class="btn" data-act="idea">${esc(t)}</button>`).join("")}</div></div>`;
   document.getElementById("files").innerHTML = filesHtml(data.files);
@@ -99,39 +99,17 @@ function filesHtml(files, fresh = new Set()) {
     const depth = f.replace(/\/$/, "").split("/").length - 1;
     const name = f.replace(/:?\/$/, "").split("/").pop() + (f.endsWith("/") && !f.endsWith(":/") ? "/" : "");
     const file = !f.endsWith("/") && !/^\([\d,]+ more\)$/.test(name);
-    return `<div style="padding-left:${depth * 14}px" class="${fresh.has(f) ? "fresh" : ""}">${file ? `<button class="file" data-act="peek-file" data-path="${esc(f)}" title="Open ${esc(name)}">${odd(name)}</button>` : `<span>${odd(name)}</span>`}${file && editor() ? `<button class="link" data-act="edit-file" data-edit="${esc(f)}" ${aria(`Open ${name} in ${editor()}`)}>Open</button>` : ""}</div>`;
+    return `<div style="padding-left:${depth * 14}px" class="${fresh.has(f) ? "fresh" : ""}">${file ? `<button class="file" data-act="peek-file" data-path="${esc(f)}" title="Open ${esc(name)}">${odd(name)}</button>` : `<span>${odd(name)}</span>`}${file ? `<button class="link" data-act="download" data-get="${esc(f)}" ${aria(`Download ${name}`)}>Download</button>` : ""}${file && editor() ? `<button class="link" data-act="edit-file" data-edit="${esc(f)}" ${aria(`Open ${name} in ${editor()}`)}>Open</button>` : ""}</div>`;
   }).join("");
 }
 
-// the file names in what it wrote open the file too
-function linkFiles() {
-  const own = app.live.files.filter((f) => !f.endsWith("/"));
-  for (const el of document.querySelectorAll("#feed :not(pre) > code")) {
-    const name = el.textContent.trim().replace(/^\.\//, "");
-    const hits = own.filter((f) => f === name || f.endsWith(`/${name}`));
-    if (hits.length !== 1 || el.closest("button, a, summary")) continue;
-    Object.assign(el, { className: "file-link", tabIndex: 0, title: `Open ${name}` });
-    el.setAttribute("role", "button");
-    el.dataset.act = "peek-file";
-    el.dataset.path = hits[0];
-  }
-}
+const linkFiles = () => linkIn(document.getElementById("feed"), app.live.id);
 
 export async function peekFile(id, file) {
-  const name = file.split("/").pop();
-  if (/\.html?$/i.test(name) && app.live?.ready) return showPage(id, file.replace(/^([\w.-]+):\//, "$1:"));
-  const show = () => window.mun.show(id, file).then((ok) => ok || toast("That file is gone."));
-  if (window.mun?.show && /\.(html?|svg)$/i.test(name)) return show();
-  const { text, more } = await api("POST", `/api/agents/${id}/peek`, { path: file });
-  if (text === null) return window.mun?.show ? show() : toast(`${name} isn't text, so mun can't show it.`);
-  openSheet(`<h2>${odd(name)}</h2><p class="mono">${agentById(id).repos ? "" : `${odd(short(agentById(id).folder))}/`}${odd(file)}</p><pre class="peek whole" tabindex="0">${text ? odd(text) : `<span class="muted">Empty</span>`}</pre>${more ? `<div class="hint">This is the start of it. The file is longer.</div>` : ""}<div class="actions">${window.mun?.show ? `<button class="btn" data-act="show" data-path="${esc(file)}">Show in Folder</button>` : ""}<button class="btn blue" data-act="close">Done</button></div>`);
-}
-
-export async function openDoc(id, name) {
-  const text = await fetch(src(id)).then((r) => (r.ok ? r.text() : null));
-  if (text === null) return toast("That file is gone.");
-  if (text.includes("\0") || text.includes("\ufffd")) return toast(`${name} isn't text, so mun can't show it.`);
-  openSheet(`<h2>${odd(name)}</h2><pre class="peek whole" tabindex="0">${text ? odd(text.slice(0, 200000)) : `<span class="muted">Empty</span>`}</pre>${text.length > 200000 ? `<div class="hint">This is the start of it. The file is longer.</div>` : ""}<div class="actions"><button class="btn blue" data-act="close">Done</button></div>`);
+  const f = fileOf({ of: id, path: file });
+  if (/\.html?$/i.test(f.name) && app.live?.ready) return showPage(id, file.replace(/^([\w.-]+):\//, "$1:"));
+  if (window.mun?.show && /\.html?$/i.test(f.name)) return (await window.mun.show(id, file)) || toast("That file is gone.");
+  return openFile(f);
 }
 
 export async function refreshFiles(id) {
@@ -139,6 +117,7 @@ export async function refreshFiles(id) {
   if (!app.live || app.live.id !== id) return;
   const fresh = new Set(data.files.filter((f) => !app.live.prev.has(f)));
   app.live.files = data.files;
+  newFiles(id);
   document.getElementById("files").innerHTML = filesHtml(data.files, fresh);
   linkFiles();
 }
@@ -191,7 +170,9 @@ function drawText(n) {
   const el = text !== undefined && $(`#feed > .ev-think[data-n="${n}"], #feed > .ev-text[data-n="${n}"]`, main);
   if (!el || el.open === false) return;
   const stick = atEnd();
+  const had = [...el.querySelectorAll(".pic-of")];
   (el.querySelector(".body") || el).innerHTML = md(text);
+  if (had.length || el.querySelector("[data-to]")) linkIn(el, app.live.id, had);
   scrollEnd(stick);
 }
 
@@ -204,6 +185,7 @@ export function feedLive(p) {
     const old = [...main.querySelectorAll(`#feed > [data-n="${p.event.n}"]`)].at(-1);
     const stick = atEnd() || (!old && p.event.type === "msg" && p.event.from === "user" && p.event.dir !== "out");
     app.live.raw.delete(p.event.n);
+    app.live.said.set(p.event.n, p.event.text);
     if (old) {
       const open = wasOpen(old) || !!p.event.why;
       old.insertAdjacentHTML("afterend", html);

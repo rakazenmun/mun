@@ -1,6 +1,7 @@
 import { bringHtml } from "../bring.js";
 import { app, api, agentById, raceNow, reposOf } from "../state.js";
-import { $, src, esc, day, many } from "../text.js";
+import { $, esc, day, farPic, many } from "../text.js";
+import { download, fileOf, openFile } from "../files.js";
 import { sheet, toast, main, render } from "../draw.js";
 import { focusTop } from "../focus.js";
 import { closeSheet, openSheet, copy, showRequest, showErr } from "../sheet.js";
@@ -14,9 +15,9 @@ import { flip, undoFile } from "../pages/changes.js";
 import { triggerSheet, hookSheet, scheduleSheet } from "../sheets/schedule.js";
 import { spotOf, loadGit, siteOf, prSheet, fileRow, checkPr, prSign, fixSheet, comingSheet } from "../sheets/pr.js";
 import { callsSheet } from "../sheets/spend.js";
-import { showOlder, startFrom } from "../pages/chat.js";
+import { saidIn, showOlder, startFrom } from "../pages/chat.js";
 import { clearOld, dropOld, goSheet, moreOld, morePicks, oldPart, oldSheet } from "../pages/old.js";
-import { untilRow, peekFile, openDoc } from "../pages/agent.js";
+import { untilRow, peekFile } from "../pages/agent.js";
 import { stopPlay, showStep, sayStep } from "../pages/replay.js";
 import { shareSheet, gifSheet } from "../sheets/share.js";
 import { raceOn, laneFiles, flipRace } from "../pages/race.js";
@@ -132,8 +133,12 @@ document.addEventListener("click", async (ev) => {
       el.textContent = app.open.has(k) ? "Show less" : "Show more";
       el.setAttribute("aria-expanded", app.open.has(k));
     } else if (act === "attach") el.nextElementSibling.click();
-    else if (act === "view") openSheet(`<img class="full" src="${src(el.dataset.id)}" alt="${esc(el.dataset.name)}"><div class="actions"><button class="btn blue" data-act="close">Done</button></div>`, { name: el.dataset.name });
-    else if (act === "open-doc") await openDoc(el.dataset.id, el.dataset.name);
+    else if (act === "view" || act === "open-doc") await openFile(fileOf(el.dataset));
+    else if (act === "download") await download(fileOf(el.dataset));
+    else if (act === "far-pic") {
+      app.open.add(`pic ${el.dataset.url}`);
+      el.outerHTML = farPic(el.dataset.url, el.dataset.alt);
+    }
     else if (act === "peek") openSheet(`<h2>Pasted text</h2><pre class="peek">${esc(app.tray[el.dataset.i].text)}</pre><div class="actions"><button class="btn blue" data-act="close">Done</button></div>`);
     else if (act === "unpaste") {
       app.tray.splice(el.dataset.i, 1);
@@ -236,7 +241,7 @@ document.addEventListener("click", async (ev) => {
     else if (act === "ready-use") useSetup(el);
     else if (act === "setup-again") await api("POST", `/api/agents/${id}/setup`, { folder: el.dataset.folder, loose: !!el.dataset.loose });
     else if (act === "show") {
-      if (!(await window.mun.show(app.live.id, el.dataset.path || ""))) toast("That file is gone.");
+      if (!(await window.mun.show(id, el.dataset.path || ""))) toast("That file is gone.");
     }
     else if (act === "sound") await sample();
     else if (act === "pin") {
@@ -248,7 +253,7 @@ document.addEventListener("click", async (ev) => {
     else if (act === "edit-file") await api("POST", `/api/agents/${app.live.id}/open`, { path: el.dataset.edit });
     else if (act === "page") flipPage(id);
     else if (act === "shell") flipTerm(id);
-    else if (act === "peek-file") await peekFile(app.live.id, el.dataset.path);
+    else if (act === "peek-file") await peekFile(el.dataset.of || app.live.id, el.dataset.path);
     else if (act === "idea") {
       const box = $(".composer textarea", main);
       box.value = el.textContent;
@@ -258,6 +263,11 @@ document.addEventListener("click", async (ev) => {
     else if (act === "until") untilRow(document.getElementById("until").hidden);
     else if (act === "goal-again") await api("POST", `/api/agents/${id}/goal/again`);
     else if (act === "copy") await copy(el);
+    else if (act === "copy-msg") {
+      const n = Number(app.live && el.closest("[data-n]")?.dataset.n);
+      const lane = !n && el.closest(".ev-text, .ev-msg");
+      await copy(el, n ? app.live.raw.get(n) ?? app.live.said.get(n) : lane ? $(".body, .bubble", lane).innerText : saidIn(el));
+    }
     else if (act === "find-here") openFind();
     else if (act === "screen") await api("POST", `/api/agents/${app.view.split("/")[1]}/screen/control`, { on: el.dataset.on === "1" });
     else if (act === "full") {

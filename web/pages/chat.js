@@ -10,12 +10,14 @@ import { svg } from "../places.js";
 import { offerHtml } from "./rules.js";
 import { point } from "./old.js";
 import { raceOn } from "./race.js";
+import { linkIn } from "../files.js";
 import { failLine, nowLine, put, slow, slowLine, time } from "../now.js";
 
 export function showChat() {
   const q = app.find;
   const list = here("chat").filter((m) => found([m.from, m.to, m.text, (m.files || []).map((f) => f.name)], q));
   document.getElementById("room").innerHTML = list.length ? chatRows(list) : q ? `<div class="empty"><h2>Nothing matches</h2></div>` : noMessages();
+  linkIn(document.getElementById("room"));
 }
 
 export function chatPage() {
@@ -130,10 +132,13 @@ export function jump(id) {
   point($(spot, main));
 }
 
+const idOf = (name) => here("agents").find((a) => a.name === name)?.id || "";
+const copyButton = `<button class="link edit" data-act="copy-msg">Copy</button>`;
+
 export function chatHtml(m, list = here("chat")) {
-  if (m.from === "mun") return `<div data-m="${m.id}" class="msg sys ${m.passed ? "pass" : m.quiet ? "quiet" : ""}"><div class="who" role="heading" aria-level="2"><b>mun</b> · ${ago(m.at)}</div><div class="bubble">${esc(m.text)}${m.way && agentById(m.agentId)?.status !== "idle" ? `<div class="ways">${nextHtml(m.way, m.agentId)}</div>` : ""}</div></div>`;
+  if (m.from === "mun") return `<div data-m="${m.id}" class="msg sys ${m.passed ? "pass" : m.quiet ? "quiet" : ""}"><div class="who" role="heading" aria-level="2"><b>mun</b> · ${ago(m.at)} ${copyButton}</div><div class="bubble">${esc(m.text)}${m.way && agentById(m.agentId)?.status !== "idle" ? `<div class="ways">${nextHtml(m.way, m.agentId)}</div>` : ""}</div></div>`;
   const mine = m.from === "user";
-  return `<div data-m="${m.id}" class="msg ${mine ? "mine" : ""}"><div class="who" role="heading" aria-level="2"><b class="${tint(m.from)}">${esc(nick(m.from))}</b> to ${m.all ? "each agent" : esc(nick(m.to))} · ${ago(m.at)}</div>${m.marks ? lines.marksHtml(m.marks) : m.text ? bubble(m.text, m.id) : ""}${filesOf(m.files)}${m.test ? goalNote(m.test.command) : ""}</div>${m.all ? cmpHtml(m, list) : ""}`;
+  return `<div data-m="${m.id}" data-of="${idOf(mine ? m.to : m.from)}" class="msg ${mine ? "mine" : ""}"><div class="who" role="heading" aria-level="2"><b class="${tint(m.from)}">${esc(nick(m.from))}</b> to ${m.all ? "each agent" : esc(nick(m.to))} · ${ago(m.at)}${m.text && !m.marks ? ` ${copyButton}` : ""}</div>${m.marks ? lines.marksHtml(m.marks) : m.text ? bubble(m.text, m.id) : ""}${filesOf(m.files)}${m.test ? goalNote(m.test.command) : ""}</div>${m.all ? cmpHtml(m, list) : ""}`;
 }
 
 export function cmpHtml(m, list = here("chat")) {
@@ -142,7 +147,7 @@ export function cmpHtml(m, list = here("chat")) {
     const a = here("agents").find((x) => x.name === name);
     const mine = got.filter((x) => x.from === name);
     const body = mine.length ? mine.map((x) => `${x.text ? bubble(x.text, x.id) : ""}${filesOf(x.files)}`).join("") : `<div class="muted">${a?.status === "working" ? "Working…" : "No answer yet"}</div>`;
-    return `<section class="col" data-col="${esc(name)}"><div class="who" role="heading" aria-level="2"><b class="${tint(name)}">${esc(name)}</b>${a ? ` · ${esc(a.model)}` : ""}</div>${body}</section>`;
+    return `<section class="col" data-col="${esc(name)}" data-of="${a?.id || ""}"><div class="who" role="heading" aria-level="2"><b class="${tint(name)}">${esc(name)}</b>${a ? ` · ${esc(a.model)}` : ""}${mine.some((x) => x.text) ? ` ${copyButton}` : ""}</div>${body}</section>`;
   });
   return `<div class="cmp" data-cmp="${m.id}">${cols.join("")}</div>`;
 }
@@ -166,4 +171,10 @@ export function paintCmp() {
     const m = app.chat.find((x) => x.id === el.dataset.cmp);
     if (m) el.outerHTML = cmpHtml(m);
   }
+}
+
+export function saidIn(el) {
+  const col = el.closest(".col");
+  if (!col) return app.chat.find((m) => m.id === el.closest("[data-m]").dataset.m)?.text || "";
+  return app.chat.filter((m) => m.re === col.parentElement.dataset.cmp && m.from === col.dataset.col && m.text).map((m) => m.text).join("\n\n");
 }

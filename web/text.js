@@ -65,7 +65,8 @@ export function since(at) {
 
 export const day = (at) => new Date(at).toLocaleDateString("sv");
 
-export const ago = (at) => `<span data-at="${at}">${since(at)}</span>`;
+export const clock = (at) => new Date(at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+export const ago = (at) => `<span data-at="${at}" title="${esc(clock(at))}">${since(at)}</span>`;
 
 // agents
 export const words = { idle: "Idle", working: "Working", waiting: "Waiting on you", paused: "Paused", error: "Error", limit: "Waiting", budget: "Over budget", testing: "Testing", checking: "Being checked" };
@@ -107,7 +108,17 @@ export const keyName = (k) => (k.app || k.label === names[k.provider] ? esc(k.la
 export const keyLinks = () => `<button type="button" class="link" data-act="add-key">Add API Key</button>${app.keys.some((k) => k.provider === "chatgpt") ? "" : ` · <button type="button" class="link" data-act="chatgpt">Sign in with ChatGPT</button>`}`;
 
 // messages
-export const md = (text) => mark(text, here("agents").map((a) => a.name));
+const host = (url) => (URL.canParse(url) ? new URL(url).host : "");
+const own = {
+  link: (html, to) => `<span class="to-file" data-to="${esc(to)}">${html}</span>`,
+  pic: (alt, to) => {
+    if (!/^https?:/i.test(to)) return `<span class="pic-in" data-to="${esc(to)}">${esc(alt || to)}</span>`;
+    if (!host(to)) return esc(alt || to);
+    return app.open.has(`pic ${to}`) ? farPic(to, alt) : `<button class="far-pic" data-act="far-pic" data-url="${esc(to)}" data-alt="${esc(alt)}" title="${esc(to)}">${alt ? `<b>${esc(alt)}</b> ` : ""}Show picture from ${esc(host(to))}</button>`;
+  },
+};
+export const farPic = (url, alt) => `<img class="pic" src="${esc(url)}" alt="${esc(alt)}" title="${esc(url)}" referrerpolicy="no-referrer">`;
+export const md = (text) => mark(text, here("agents").map((a) => a.name), own);
 export const long = (t) => String(t).split("\n").length > 12 || String(t).length > 1400;
 
 export function bubble(text, k, draw = md) {
@@ -116,11 +127,18 @@ export function bubble(text, k, draw = md) {
   return `<div class="bubble md long ${open ? "open" : ""}">${draw(text)}</div><button class="link more" data-act="more" data-k="${esc(k)}" aria-expanded="${open}">${open ? "Show less" : "Show more"}</button>`;
 }
 
+// files
 export const src = (id) => `/api/uploads/${id}?files=${app.pass}`;
+export const fileUrl = (of, path) => `/api/agents/${of}/file?path=${encodeURIComponent(path)}&files=${app.pass}`;
+export const isPic = (f) => f.image || /\.(png|jpe?g|gif|webp|avif|bmp|ico|svg)$/i.test(f.name);
+const spot = (f) => (f.path && f.of ? `data-of="${f.of}" data-path="${esc(f.path)}"` : `data-id="${f.id}"`) + ` data-name="${esc(f.name)}"`;
+const arrow = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M4.5 7L8 10.5 11.5 7M3 13.5h10"/></svg>`;
+export const getButton = (f, text) => `<button type="button" class="${text ? "btn" : "get"}" data-act="download" ${spot(f)} ${text ? "" : `title="Download" ${aria(`Download ${f.name}`)}`}>${text || arrow}</button>`;
+export const pic = (f, alt = f.name) => `<span class="att pic-of" ${f.path && f.of ? `data-path="${esc(f.path)}"` : ""}><button class="shot" data-act="view" ${spot(f)} title="${esc(f.name)}"><img class="pic" src="${esc(f.path && f.of ? fileUrl(f.of, f.path) : src(f.id))}" alt="${esc(alt)}"></button>${getButton(f)}</span>`;
 
 export function filesOf(list = []) {
   if (!list.length) return "";
-  return `<div class="atts">${list.map((f) => (f.image ? `<button class="shot" data-act="view" data-id="${f.id}" data-name="${esc(f.name)}"><img class="pic" src="${src(f.id)}" alt="${esc(f.name)}"></button>` : `<button class="doc" data-act="open-doc" data-id="${f.id}" data-name="${esc(f.name)}" title="Open ${esc(f.name)}">${esc(f.name)} <span class="muted">${bytes(f.size)}</span></button>`)).join("")}</div>`;
+  return `<div class="atts">${list.map(({ id, name, size, image }) => (image ? pic({ id, name }) : `<span class="att"><button class="doc" data-act="open-doc" data-id="${id}" data-name="${esc(name)}" title="Open ${esc(name)}">${esc(name)} <span class="muted">${bytes(size)}</span></button>${getButton({ id, name })}</span>`)).join("")}</div>`;
 }
 
 export const ruleText = (t) => esc(t).replace(/`([^`]+)`/g, `<span class="mono">$1</span>`);

@@ -60,9 +60,9 @@ export function showErr(text, form) {
   e.scrollIntoView({ block: "nearest" });
 }
 
-export async function copy(el) {
+export async function copy(el, text = el.dataset.text ?? el.nextElementSibling.textContent) {
   const was = el.textContent;
-  await el.ownerDocument.defaultView.navigator.clipboard.writeText(el.dataset.text ?? el.nextElementSibling.textContent);
+  await el.ownerDocument.defaultView.navigator.clipboard.writeText(text);
   el.textContent = "Copied";
   say("Copied");
   setTimeout(() => (el.textContent = was), 1200);

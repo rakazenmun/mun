@@ -33,6 +33,7 @@ import { side } from "./side.js";
 import { asking } from "./ask.js";
 import { showRequest } from "./sheet.js";
 import { fill, look, putFields, waits } from "./kept.js";
+import { linkIn } from "./files.js";
 import { askLeft, paintPlans } from "./plans.js";
 
 // words typed in a message box were gone after a look at another page
@@ -89,6 +90,7 @@ function render() {
     if (agentById(id)) loadLive(id).catch((e) => toast(e.message));
   } else if (hash === "chat") {
     main.innerHTML = chatPage();
+    linkIn(document.getElementById("room"));
     paintDemo();
     paintBusy();
     scrollEnd(true);
