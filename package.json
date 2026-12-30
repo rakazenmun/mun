@@ -94,6 +94,9 @@
           "to": "bin/mun"
         }
       ],
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "To type a message by talking. What you say stays on this computer."
+      },
       "identity": "-",
       "hardenedRuntime": false
     },

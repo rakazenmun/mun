@@ -12,6 +12,7 @@ import { bye, gone, rush, watch } from "./quit.js";
 import { call, claim } from "../src/term/door.js";
 import { register, serve } from "./shell.js";
 import { rightClick } from "./menu.js";
+import { letHear } from "./hear.js";
 
 const icon = nativeImage.createFromPath(fileURLToPath(new URL("icon.png", import.meta.url)));
 let url;
@@ -171,6 +172,7 @@ ipcMain.handle("show", async (ev, id, file) => {
 
 app.whenReady().then(async () => {
   if (process.platform === "darwin") app.dock.setIcon(icon);
+  letHear(() => win);
   process.on("unhandledRejection", (err) => {
     console.error(err);
     oops("Unhandled", err);
