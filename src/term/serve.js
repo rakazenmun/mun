@@ -22,6 +22,7 @@ import { best, provider } from "../providers/index.js";
 import * as left from "../left.js";
 import { crew, over, result } from "./end.js";
 import { feed, show, wash } from "./feed.js";
+import { theirs } from "../../web/asks.js";
 import { line, rowsOf, warning, when } from "../../web/left.js";
 import { LOOSE, NET } from "../wall/wall.js";
 
@@ -118,7 +119,7 @@ function group(name) {
 // asks
 function granted({ allow, commands, test }, r) {
   const all = allow.includes("all");
-  if (r.rule || (r.kind === "path" && store.under(store.home, r.target) && !roots(agents.get(r.agentId).data).some((x) => store.under(x.folder, r.target)))) return false;
+  if (r.rule || theirs(r) || (r.kind === "path" && store.under(store.home, r.target) && !roots(agents.get(r.agentId).data).some((x) => store.under(x.folder, r.target)))) return false;
   if (r.kind === "command" && r.act === LOOSE) return all;
   if (r.kind === "command" && r.act === NET) return all || allow.includes("web");
   if (r.kind === "command") return all || allow.includes("commands") || [test, ...commands].includes(r.target);

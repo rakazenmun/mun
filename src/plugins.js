@@ -14,6 +14,7 @@ import { more } from "./sources/list.js";
 import { drop } from "./sources/added.js";
 import { tools as core } from "./tools.js";
 import { tidy } from "./shown.js";
+import { theirs } from "../web/asks.js";
 import { watch } from "./undo.js";
 import * as wall from "./wall/wall.js";
 import { holds, launch, loose, maker } from "./plugin-room.js";
@@ -282,7 +283,7 @@ function makeApi(p) {
 }
 
 // asks that come from a rule or a project's notes are for the user alone
-const yours = (id) => broker.list().some((r) => r.id === id && (r.rule || r.guide));
+const yours = (id) => broker.list().some((r) => r.id === id && (r.rule || r.guide || theirs(r)));
 
 function owner(name) {
   for (const p of live.values()) if (p.tools.has(name)) return p;

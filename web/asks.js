@@ -14,8 +14,14 @@ export const unhide = (r) => ({ ...r, target: seen(r.target), detail: seen(r.det
 // the others ask about a command that already ran or that you picked
 export const canEdit = (r) => r.kind === "command" && !r.test && (!r.act || r.act === "box not ready");
 
+// a sign-in and anything sent on a site are for the person alone, each time
+export const theirs = (r) => ["press", "signin"].includes(r.kind);
+export const each = (r) => theirs(r) || r.kind === "boss";
+
 export function askLine(r) {
   if (r.kind === "web") return `wants to reach ${r.target}`;
+  if (r.kind === "signin") return `needs you on ${r.target}`;
+  if (r.kind === "press") return `wants to ${r.act} on ${r.target}`;
   const at = r.repo ? ` in ${r.repo}` : "";
   if (r.test) return r.repo ? `has a copy of ${r.repo} ready to test` : "has a copy ready to test";
   if (r.act === "setup") return "wants to run your setup command again, because the repo changed what it does";
@@ -38,6 +44,7 @@ export function askLine(r) {
 }
 
 export function wallNotes(r) {
+  if (theirs(r)) return [];
   if (r.kind === "web" && r.command) return ["The command waits while you decide."];
   if (r.kind === "server") return [r.act === "no walls" ? `If you allow this, ${r.server} runs with your full access.` : `If you allow this, ${r.server} starts again and the tool runs once more.`];
   if (r.command) return ["The wall stopped the command here. If you allow this, it runs again."];

@@ -1,4 +1,4 @@
-import { askLine, canEdit, guideNotes, isOdd, unhide, wallNotes } from "../../web/asks.js";
+import { askLine, canEdit, each, guideNotes, isOdd, unhide, wallNotes } from "../../web/asks.js";
 import { cut, spaced, width } from "./text.js";
 
 const SOON = 500;
@@ -19,6 +19,8 @@ function facts(r) {
     command: r.target,
     path: r.target,
     rule: r.target,
+    press: r.detail || r.target,
+    signin: [r.target, r.detail].filter(Boolean).join("\n"),
     plan: r.detail,
     helper: r.reason,
     guide: r.guide?.lines ? r.guide.lines.map((l) => (l.t === "gap" ? "..." : `${l.t} ${l.text}`)).join("\n") : r.detail,
@@ -41,8 +43,9 @@ export function keysOf(r) {
   if (r.kind === "plan") return { y: ["once", "go ahead"], n: ["deny", "not yet"] };
   if (r.guide) return { y: ["once", "allow"], n: ["deny", "don't use"], o: ["off", r.guide.own ? "turn off" : "turn off here"] };
   if (r.act === "setup") return { y: ["once", "allow"], n: ["deny", "deny"] };
+  if (r.kind === "signin") return { y: ["once", "sign in"], n: ["deny", "not now"] };
   const edit = canEdit(r) && !isOdd(r.target) && !r.target.includes("\n");
-  return { y: ["once", "allow once"], ...(!r.rule && r.kind !== "boss" && { a: ["always", "allow always"] }), ...(edit && { e: ["edit", "change it"] }), n: ["deny", "deny"] };
+  return { y: ["once", "allow once"], ...(!r.rule && !each(r) && { a: ["always", "allow always"] }), ...(edit && { e: ["edit", "change it"] }), n: ["deny", "deny"] };
 }
 
 export function showAsk(s, raw) {

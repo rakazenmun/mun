@@ -5,7 +5,7 @@ import { bytes, esc, ruleText } from "./text.js";
 import { say, toast } from "./draw.js";
 import { whereOf } from "./aside.js";
 
-const names = { web: "Website", server: "Server", command: "Command", path: "Path", open: "Sites", helper: "Covers", mcp: "Tool", text: "Tool" };
+const names = { web: "Website", press: "Website", signin: "Website", server: "Server", command: "Command", path: "Path", open: "Sites", helper: "Covers", mcp: "Tool", text: "Tool" };
 const mono = (text) => `<dd class="mono">${esc(text)}</dd>`;
 
 export const whyField = (label) => `<label for="ask-why">${label}</label><input id="ask-why" maxlength="500" autocomplete="off" placeholder="Optional">`;
@@ -14,6 +14,7 @@ function warnings(r, many) {
   return wallNotes(r).map((t) => `<div class="${r.walled && !r.again ? "muted" : "warn"}">${esc(t)}</div>`).join("") + [
     r.test && r.detail && esc(r.detail),
     r.kind === "text" && "Local models can copy a tool call from a page or file they read. Check that you expected this one.",
+    r.kind === "signin" && r.detail && esc(r.detail).replaceAll("\n", "<br>"),
     r.missing && `There's no ${r.act === "list" ? "folder" : "file"} at this path, so allowing it won't help. Deny it and say where it is.`,
     r.over !== undefined && `There's already a file here, ${bytes(r.over)}. This replaces everything in it.`,
     r.git && "Git can run code from these files the next time you use it in this folder.",
@@ -21,6 +22,8 @@ function warnings(r, many) {
     r.test && !many && !r.race && "mun asks before each try.",
     r.like && !many && `<label class="check"><input type="checkbox" id="ask-wide" checked><span>Allow Always covers every <span class="mono">${esc(r.like)}</span> in ${r.where ? `${esc(r.where)}, for all agents` : "its folder"}</span></label>`,
     r.test && !r.like && !many && `Allow Always also lets ${esc(r.agent)} run this command itself without asking.`,
+    r.kind === "signin" && `You do it in ${esc(r.agent)}'s browser, and ${esc(r.agent)} can't see it while you type. After that ${esc(r.agent)} can read everything the account shows. mun still asks before it sends, buys, posts or deletes something.`,
+    r.kind === "press" && "mun asks this each time.",
     r.kind === "helper" && `The helper uses the same API key and model, so it spends from the same account.${many ? "" : ` Allow Always lets ${esc(r.agent)} make more without asking.`}`,
     r.kind === "path" && !r.rule && !r.missing && !many && `Allow Always covers ${{ list: "looking through this folder, not opening its files", read: "reading this file", delete: "this path and everything inside it" }[r.act] || "changing this file"}, for ${esc(r.agent)} only.`,
     r.kind === "server" && !many && `Allow Always keeps it for ${esc(r.server)}, whichever agent uses it. You can change it in Settings.`,
@@ -33,7 +36,7 @@ function warnings(r, many) {
 
 export function factsHtml(r, change, many) {
   const link = change ? ` <button class="link" data-act="ask-change">Change</button>` : "";
-  return `<dl><dt>${r.kind === "server" && r.target !== r.server ? (r.act === "reach" ? "Website" : "Path") : r.kind === "boss" ? { start: "New agent", tell: "To", stop: "Stop", wait: "From" }[r.act] : names[r.kind] || "What"}</dt><dd class="mono">${esc(r.target)}${link}</dd>${r.kind === "web" && r.detail && r.detail !== `https://${r.target}` ? `<dt>URL</dt>${mono(r.detail)}` : ""}${["mcp", "text"].includes(r.kind) ? `<dt>Input</dt>${mono(r.detail)}` : ""}${r.kind === "boss" && r.detail ? `<dt>${{ start: "Job", tell: "Message" }[r.act] || "For"}</dt>${mono(r.detail)}` : ""}${r.kind === "open" ? `<dt>Links</dt><dd class="mono">${r.detail.split("\n").map(esc).join("<br>")}</dd>` : ""}${r.test || r.act === "setup" || r.kind === "server" ? "" : `<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd>`}${r.rule ? `<dt>Your rule</dt><dd>Ask first: ${ruleText(r.rule)}</dd>` : ""}${r.command ? `<dt>Command</dt>${mono(r.command)}` : ""}${many ? "" : `<dt>Agent</dt><dd><bdi>${esc(r.agent)}</bdi>${r.by ? `, a helper ${esc(r.by)} made` : ""}${whereOf(r) ? ` <span class="ask-where">in ${esc(whereOf(r))}</span>` : ""}</dd>`}</dl>
+  return `<dl><dt>${r.kind === "server" && r.target !== r.server ? (r.act === "reach" ? "Website" : "Path") : r.kind === "boss" ? { start: "New agent", tell: "To", stop: "Stop", wait: "From" }[r.act] : names[r.kind] || "What"}</dt><dd class="mono">${esc(r.target)}${link}</dd>${r.kind === "web" && r.detail && r.detail !== `https://${r.target}` ? `<dt>URL</dt>${mono(r.detail)}` : ""}${["mcp", "text"].includes(r.kind) ? `<dt>Input</dt>${mono(r.detail)}` : ""}${r.kind === "press" && r.detail ? `<dt>What it sends</dt><dd class="mono lines">${esc(r.detail)}</dd>` : ""}${r.kind === "boss" && r.detail ? `<dt>${{ start: "Job", tell: "Message" }[r.act] || "For"}</dt>${mono(r.detail)}` : ""}${r.kind === "open" ? `<dt>Links</dt><dd class="mono">${r.detail.split("\n").map(esc).join("<br>")}</dd>` : ""}${r.test || r.act === "setup" || r.kind === "server" ? "" : `<dt>Reason</dt><dd>${esc(r.reason || "No reason given")}</dd>`}${r.rule ? `<dt>Your rule</dt><dd>Ask first: ${ruleText(r.rule)}</dd>` : ""}${r.command ? `<dt>Command</dt>${mono(r.command)}` : ""}${many ? "" : `<dt>Agent</dt><dd><bdi>${esc(r.agent)}</bdi>${r.by ? `, a helper ${esc(r.by)} made` : ""}${whereOf(r) ? ` <span class="ask-where">in ${esc(whereOf(r))}</span>` : ""}</dd>`}</dl>
   ${warnings(r, many)}`;
 }
 

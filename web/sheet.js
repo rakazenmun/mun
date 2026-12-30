@@ -1,6 +1,6 @@
 import { bare, askDoc, asking, closeAsk, openAsk, toPage } from "./ask.js";
 import { editAsk, factsHtml, openAll, syncAll, whyField } from "./ask-sheet.js";
-import { unhide, askLine, canEdit, guideNotes } from "./asks.js";
+import { unhide, askLine, canEdit, each, guideNotes, theirs } from "./asks.js";
 import { app, api, agentById } from "./state.js";
 import { $, esc, md } from "./text.js";
 import { main, sheet, toast, say, palKey, nextKey, shortcut, rerender } from "./draw.js";
@@ -166,8 +166,8 @@ export function showRequest(which) {
   }
   open(r, `${head(paused)}<h2 id="ask-title">${esc(r.agent)} ${esc(askLine(r))}</h2>${r.test ? `<p>Your test runs the code ${esc(r.agent)} just wrote.</p>` : ""}
   ${factsHtml(r, canEdit(r))}
-  ${r.test ? "" : whyField("If you deny, say why")}
-  <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny" data-key="${keys.deny}">Deny</button>${r.rule || r.act === "setup" || r.kind === "boss" ? "" : `<button class="btn" data-act="answer" data-c="always" data-key="${keys.always}">Allow Always</button>`}<button class="btn blue" data-act="answer" data-c="once" data-key="${keys.once}">${r.act === "setup" ? "Allow" : "Allow Once"}</button></div>`);
+  ${r.test ? "" : whyField(r.kind === "signin" ? "If not now, say why" : "If you deny, say why")}
+  <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny" data-key="${keys.deny}">${r.kind === "signin" ? "Not Now" : "Deny"}</button>${r.rule || r.act === "setup" || each(r) ? "" : `<button class="btn" data-act="answer" data-c="always" data-key="${keys.always}">Allow Always</button>`}<button class="btn blue" data-act="answer" data-c="once" data-key="${keys.once}">${r.kind === "signin" ? "Take Control" : r.act === "setup" || theirs(r) ? "Allow" : "Allow Once"}</button></div>`);
 }
 
 const paused = "It's paused until you answer.";
@@ -228,6 +228,7 @@ async function pickAsk(ev) {
   row.dataset.sent = "1";
   row.inert = true;
   $(".err", doc)?.remove();
+  app.answered = el.dataset.c === "once" && app.requests.find((r) => r.id === id && r.kind === "signin")?.agentId;
   const err = await api("POST", `/api/requests/${id}`, { choice: el.dataset.c, why: doc.getElementById("ask-why")?.value, command, wide: !!doc.getElementById("ask-wide")?.checked }, { wait: 20000 }).then(() => null, (e) => e);
   if (err && !/already ended/.test(err.message)) {
     delete row.dataset.sent;
