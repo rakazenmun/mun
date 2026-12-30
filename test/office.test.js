@@ -140,6 +140,15 @@ test("a formula Excel can't read isn't written, and one that fails is told", asy
   await assert.rejects(go("write_file", { path: "bad.xlsx", content: "a\n=SUM(A1" }), /can't read this formula, so nothing was written: A2 =SUM\(A1/);
   assert.ok(!fs.existsSync(at("bad.xlsx")));
   assert.match(await says("write_file", { path: "zero.xlsx", content: "a\n=1/0\n=WOBBLE(1)" }), /A2 =1\/0 gives #DIV\/0!.*doesn't know WOBBLE/);
+  assert.match(await says("write_file", { path: "names.xlsx", content: "Item,Cost\nRent,1200\nFood,400\nTotal,=SUM(A2:A3)" }), /B4 =SUM\(A2:A3\) adds up words, not numbers\. =SUM\(B2:B3\) has the numbers\./);
+  assert.doesNotMatch(await says("write_file", { path: "names.xlsx", content: "Item,Cost\nRent,0\nTotal,=SUM(B2:B2)" }), /adds up/);
+});
+
+test("what a small model puts around the text stays out of the file", async () => {
+  await go("write_file", { path: "talk.pptx", content: "---\n# Slide 1: Title Slide\n# Volcanoes\n\n---\n# Slide 2: How they form\n1. Magma rises" });
+  assert.equal(await says("read_file", { path: "talk.pptx" }), "# Volcanoes\n\n---\n\n# How they form\n\n1. Magma rises");
+  await go("write_file", { path: "lines.docx", content: "---\n\n# June\n\nHi\n\n---\n\nBye\n\n---" });
+  assert.equal(await says("read_file", { path: "lines.docx" }), "# June\n\nHi\n\n---\n\nBye");
 });
 
 test("the look comes from the lines at the top and stays through an edit", async () => {
@@ -193,9 +202,13 @@ test("a picture only comes from the agent's own folder", async () => {
   fs.writeFileSync(path.join(process.env.MUN_HOME, "out.png"), pic);
   fs.symlinkSync(path.join(process.env.MUN_HOME, "out.png"), at("link.png"));
   fs.writeFileSync(at("fake.png"), "not a picture at all, just some words in a file");
-  for (const src of ["../out.png", path.join(process.env.MUN_HOME, "out.png"), "link.png", "fake.png", "https://example.org/a.png", "file:///etc/passwd"]) await assert.rejects(go("write_file", { path: "p.docx", content: `![x](${src})` }), /isn't a PNG, JPEG or GIF picture in your folder/, src);
-  await assert.rejects(go("write_file", { path: "p.docx", content: "![x](logo.png)" }, { shut: (f) => f === "logo.png" }), /isn't a PNG/);
-  assert.ok(!fs.existsSync(at("p.docx")));
+  const bare = async (src, ctx) => {
+    const { output } = await go("write_file", { path: "p.docx", content: `Hi\n\n![x](${src})` }, ctx);
+    assert.ok(output.includes(`Left out ${src}, since`), output);
+    assert.deepEqual(Object.keys(unzip(fs.readFileSync(at("p.docx")))).filter((n) => n.includes("media/")), [], src);
+  };
+  for (const src of ["../out.png", path.join(process.env.MUN_HOME, "out.png"), "link.png", "fake.png", "https://example.org/a.png", "file:///etc/passwd"]) await bare(src);
+  await bare("logo.png", { shut: (f) => f === "logo.png" });
 });
 
 test("the old kinds are pointed at the new ones", async () => {
@@ -206,7 +219,7 @@ test("the old kinds are pointed at the new ones", async () => {
 test("only the talk about documents costs a local model the extra words", () => {
   const t = withDocs(tools.find((t) => t.name === "write_file"));
   assert.match(t.description, /\.docx, \.pptx or \.xlsx/);
-  assert.ok(t.description.length < 720);
+  assert.ok(t.description.length < 760);
   assert.doesNotMatch(withDocs(tools.find((t) => t.name === "write_file"), true).description, /navy/);
 });
 

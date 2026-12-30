@@ -3,6 +3,7 @@ import { unzip } from "./zip.js";
 import { esc, kid } from "./xml.js";
 import { blocks, join, mark, plain } from "./text.js";
 import { look } from "./pics.js";
+import { column } from "./sums.js";
 import { ours, COLOR, FONT } from "./parts.js";
 import * as word from "./word.js";
 import * as sheet from "./sheet.js";
@@ -65,6 +66,16 @@ export const made = (data) => {
 const inside = (parts) => (src) => (/^(word|ppt)\/media\/[\w.-]+$/.test(src) && parts[src] ? parts[src].bytes() : null);
 export const media = (data) => inside(unzip(data));
 
+// a small model put =SUM(A2:A5) under the names and told the user the right total anyway
+function ofWords(s, f) {
+  const m = /^SUM\(([A-Z]+)(\d+):\1(\d+)\)$/i.exec(f.replace(/[$\s]/g, ""));
+  const cells = m ? s.rows.slice(m[2] - 1, m[3]).map((r) => r[column(m[1])]?.v) : [];
+  if (cells.some((v) => typeof v === "number")) return false;
+  return cells.some((v) => typeof v === "string" && v) || null;
+}
+
+const edges = (list) => list.slice(list.findIndex((b) => b.t !== "hr"), list.findLastIndex((b) => b.t !== "hr") + 1);
+
 // load gets a picture by the name the text gives it
 export function make(file, given, load = () => null) {
   const kind = kindOf(file);
@@ -73,31 +84,40 @@ export function make(file, given, load = () => null) {
   if (kind === "Excel") {
     const sheets = sheet.fromText(rest);
     const { wrong, odd } = sheet.finish(sheets);
-    const sums = sheets.flatMap((s) => s.rows.flatMap((r, i) => r.flatMap((c, k) => (c.f !== undefined && !c.err && !c.none ? [{ at: `${sheets.length > 1 ? `${s.name}!` : ""}${sheet.at(i, k)}`, c }] : []))));
+    const sums = sheets.flatMap((s) => s.rows.flatMap((r, i) => r.flatMap((c, k) => (c.f !== undefined && !c.err && !c.none ? [{ s, at: `${sheets.length > 1 ? `${s.name}!` : ""}${sheet.at(i, k)}`, c }] : []))));
     const notes = [];
     if (sums.length) notes.push(`Its formulas give ${[...sums.slice(0, 3), ...sums.slice(3).slice(-5)].map(({ at, c }) => `${at} = ${sheet.show(c.v, c.fmt)}`).join(", ")}.`);
     if (wrong.length) notes.push(`These come out as errors, so fix them: ${wrong.slice(0, 8).map((w) => `${w.at} =${w.f} gives ${w.code}`).join(", ")}.`);
+    for (const { s, at, c } of sums.filter(({ s, c }) => c.v === 0 && ofWords(s, c.f)).slice(0, 5)) {
+      const own = c.f.replace(/[A-Z]+(?=\$?\d)/gi, /[A-Z]+(?=\d+$)/.exec(at)[0]);
+      notes.push(`${at} =${c.f} adds up words, not numbers.${ofWords(s, own) === false ? ` =${own} has the numbers.` : ""}`);
+    }
     if (odd.length) notes.push(`mun doesn't know ${odd.slice(0, 5).join(", ")}, so check that Excel does.`);
     const count = sheets.map((s) => `${s.name}, ${s.rows.length} row${s.rows.length === 1 ? "" : "s"}`).join("; ");
     return { data: sheet.write(sheets, set), about: sheets.length > 1 ? `${sheets.length} sheets: ${count}` : `${sheets[0].rows.length} row${sheets[0].rows.length === 1 ? "" : "s"}`, notes };
   }
-  const list = kind === "Word" ? blocks(rest) : slide.fromText(rest);
+  const list = kind === "Word" ? edges(blocks(rest)) : slide.fromText(rest);
   const every = kind === "Word" ? list : list.flatMap((s) => s.blocks);
   if (!list.length) throw new Error(`There's nothing to put in ${path.basename(file)}. Write its text as markdown.`);
   const pics = {};
+  const lost = new Set();
   for (const b of every.filter((b) => b.t === "img")) {
     if (pics[b.src]) continue;
     const data = load(b.src);
     if (data?.length > PIC) throw new Error(`${b.src} is over 15 MB. Make it smaller first.`);
-    if (!data || !look(data)) throw new Error(`${b.src} isn't a PNG, JPEG or GIF picture in your folder, so nothing was written. Leave it out or make it first.`);
-    pics[b.src] = data;
+    if (data && look(data)) pics[b.src] = data;
+    else lost.add(b.src);
   }
+  // models make up picture names, and turning the file down made them write it all again
+  const kept = (all) => all.filter((b) => b.t !== "img" || pics[b.src]);
+  const notes = lost.size ? [`Left out ${[...lost].slice(0, 5).join(", ")}, since there's no such PNG, JPEG or GIF picture in your folder.`] : [];
   if (kind === "Word") {
     const words = every.reduce((n, b) => n + (b.rows ? b.rows.flat().map(plain).join(" ") : plain(b.runs || [])).split(/\s+/).filter(Boolean).length, 0);
-    return { data: word.write(list, { ...set, pics }), about: `${words} word${words === 1 ? "" : "s"}`, notes: [] };
+    return { data: word.write(kept(list), { ...set, pics }), about: `${words} word${words === 1 ? "" : "s"}`, notes };
   }
-  const { data, said } = slide.write(list, { ...set, pics });
-  return { data, about: `${list.length} slide${list.length === 1 ? "" : "s"}`, notes: said.length ? [`${said.slice(0, 6).join(", ").replace(/^s/, "S")}. Cut some or split the slide.`] : [] };
+  const { data, said } = slide.write(list.map((s) => ({ ...s, blocks: kept(s.blocks) })), { ...set, pics });
+  if (said.length) notes.push(`${said.slice(0, 6).join(", ").replace(/^s/, "S")}. Cut some or split the slide.`);
+  return { data, about: `${list.length} slide${list.length === 1 ? "" : "s"}`, notes };
 }
 
 // a file from Word or Excel keeps all it has and only the words that changed go in

@@ -15,6 +15,7 @@ const MONO = "Courier New";
 
 // text
 const number = /^\s*slide\s*\d+\s*(?:[:.–—-]\s*|$)/i;
+const label = /^\s*(?:slide\s*\d+\s*[:.–—-]?\s*)?title(?: slide)?\s*$/i;
 const notes = /^\s*(?:[*_]{0,2})(?:speaker )?notes?(?:[*_]{0,2}):(?:[*_]{0,2})\s*/i;
 
 export function fromText(text) {
@@ -28,6 +29,7 @@ export function fromText(text) {
     else at.blocks.push(b);
   }
   return out.map((s, i) => {
+    if (!i && s.blocks.filter((b) => b.t === "h").length > 1) s.blocks = s.blocks.filter((b) => b.t !== "h" || !label.test(plain(b.runs)));
     const h = s.blocks.findIndex((b) => b.t === "h");
     if (h === 0 || (h > 0 && s.blocks.slice(0, h).every((b) => b.t === "p" && number.test(plain(b.runs))))) {
       s.title = s.blocks[h].runs;
@@ -181,10 +183,10 @@ export function write(slides, { color = COLOR, font = FONT, dark = false, pics =
   const text = (b, link, on = {}) => {
     const paras = b.paras.map((p, i) => {
       const size = b.size * (p.size || 1);
-      const pad = 0.32 * (p.n + 1);
+      const pad = 0.32 * (p.n + 1) + (p.num ? 0.16 : 0);
       const bullet = p.li ? `<a:buClr>${fill(tone).replace(/<\/?a:solidFill>/g, "")}</a:buClr>${p.num ? `<a:buFont typeface="+mj-lt"/><a:buAutoNum type="arabicPeriod"${p.num > 1 && !b.paras[i - 1]?.num ? ` startAt="${p.num}"` : ""}/>` : `<a:buFont typeface="Arial"/><a:buChar char="${p.n % 2 ? "–" : "•"}"/>`}` : "<a:buNone/>";
       const gap = i && !p.tight ? `<a:spcBef><a:spcPts val="${Math.round(gapOf(p, b.size) * 100)}"/></a:spcBef>` : "<a:spcBef><a:spcPts val=\"0\"/></a:spcBef>";
-      return `<a:p><a:pPr marL="${p.li ? emu(pad) : 0}" indent="${p.li ? -emu(0.3) : 0}"${p.li && p.n ? ` lvl="${p.n}"` : ""}>${gap}${bullet}</a:pPr>${words(p.runs, size, { ...on, bold: p.bold || on.bold, color: p.bold && !on.bold ? tone : on.color }, link)}</a:p>`;
+      return `<a:p><a:pPr marL="${p.li ? emu(pad) : 0}" indent="${p.li ? -emu(p.num ? 0.46 : 0.3) : 0}"${p.li && p.n ? ` lvl="${p.n}"` : ""}>${gap}${bullet}</a:pPr>${words(p.runs, size, { ...on, bold: p.bold || on.bold, color: p.bold && !on.bold ? tone : on.color }, link)}</a:p>`;
     });
     return `<p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="${b.mid ? "ctr" : b.ph === "ctrTitle" || b.ph === "title" ? "b" : "t"}"><a:normAutofit/></a:bodyPr><a:lstStyle/>${paras.join("") || "<a:p/>"}</p:txBody>`;
   };
