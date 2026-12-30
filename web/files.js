@@ -5,6 +5,7 @@ import { sheet, toast } from "./draw.js";
 import { closeSheet, openSheet } from "./sheet.js";
 import { inkIn } from "./lines.js";
 import { near as local } from "./input/menu.js";
+import { isDoc, spotOf } from "./doc.js";
 
 const END = 200000;
 const away = "Couldn't reach mun. Try again when it's connected.";
@@ -65,7 +66,14 @@ const pdf = async (box, f) => {
   return said;
 };
 
-const viewers = [{ fits: isPic, show: picture }, { fits: (f) => /\.pdf$/i.test(f.name), show: pdf }, { fits: () => true, show: text }];
+const doc = async (box, f) => {
+  const got = await (f.id ? api("GET", `/api/uploads/${f.id}/doc`) : api("POST", `/api/agents/${f.of}/doc`, { page: spotOf(f.path) }));
+  box.innerHTML = '<mun-doc class="big"></mun-doc>';
+  await $("mun-doc", box).show(got, f.name);
+  return true;
+};
+
+const viewers = [{ fits: isPic, show: picture }, { fits: (f) => /\.pdf$/i.test(f.name), show: pdf }, { fits: (f) => isDoc(f.name), show: doc }, { fits: () => true, show: text }];
 
 export const addViewer = (v) => viewers.unshift(v);
 

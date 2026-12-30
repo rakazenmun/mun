@@ -91,6 +91,7 @@ import { guard, user } from "./who.js";
 import { viewer, within } from "./viewer.js";
 import { hints } from "./folders.js";
 import { mine } from "./page/gate.js";
+import * as doc from "./page/doc.js";
 import * as live from "./page/live.js";
 import * as shells from "./shell/keys.js";
 import { csp } from "./shell/csp.js";
@@ -623,6 +624,9 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["POST", /^\/api\/shell$/, () => shells.make()],
     ["GET", /^\/api\/agents\/(\w+)\/page$/, (b, id) => live.look(id)],
     ["POST", /^\/api\/agents\/(\w+)\/page$/, (b, id) => live.go(id, b)],
+    ["POST", /^\/api\/agents\/(\w+)\/doc$/, (b, id) => doc.open(id, b)],
+    ["POST", /^\/api\/agents\/(\w+)\/doc\/note$/, (b, id) => doc.note(id, b)],
+    ["GET", /^\/api\/uploads\/(\w+)\/doc$/, (b, id) => doc.sent(id)],
     ["DELETE", /^\/api\/agents\/(\w+)\/page$/, (b, id) => (live.shut(id), {})],
     ["POST", /^\/api\/agents\/(\w+)\/page\/input$/, (b, id) => live.input(id, b)],
     ["POST", /^\/api\/agents\/(\w+)\/page\/point$/, (b, id) => live.point(id, b)],

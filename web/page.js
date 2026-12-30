@@ -4,6 +4,7 @@ import { esc, aria } from "./text.js";
 import { say, toast } from "./draw.js";
 import { openMenu } from "./input/menu.js";
 import { touch } from "./phone.js";
+import { isDoc } from "./doc.js";
 
 const PHONE = 390;
 const WIDE = 1280;
@@ -99,20 +100,21 @@ class Page extends HTMLElement {
       <div class="seg pv-size" role="group" aria-label="Page size">${Object.keys(sizes).map((k) => `<button type="button" data-pv="size" data-size="${k}" title="${sizes[k]}" ${aria(sizes[k])}>${icon(icons[k])}</button>`).join("")}</div>
       <button type="button" class="pv-btn pv-point" data-pv="point" aria-pressed="false" title="Click a part of the page and say what should change">${icon(icons.point)}<span>Point</span></button>${btn("close", "Close page")}</div>
       <div class="pv-tell" role="status" hidden></div>
-      <div class="pv-stage"><canvas aria-hidden="true" width="1" height="1"></canvas><textarea class="pv-keys" aria-label="The page, as a picture. Typing goes into it." autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea><div class="pv-box" hidden><span></span></div><div class="pv-state"></div></div>`;
+      <div class="pv-stage"><canvas aria-hidden="true" width="1" height="1"></canvas><textarea class="pv-keys" aria-label="The page, as a picture. Typing goes into it." autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea><mun-doc hidden></mun-doc><div class="pv-box" hidden><span></span></div><div class="pv-state"></div></div>`;
     const find = (s) => this.querySelector(s);
-    Object.assign(this, { stage: find(".pv-stage"), canvas: find("canvas"), keys: find(".pv-keys"), box: find(".pv-box"), over: find(".pv-state"), told: find(".pv-tell"), form: find(".pv-go"), list: find('[data-pv="more"]') });
+    Object.assign(this, { stage: find(".pv-stage"), canvas: find("canvas"), keys: find(".pv-keys"), box: find(".pv-box"), paper: find("mun-doc"), over: find(".pv-state"), told: find(".pv-tell"), form: find(".pv-go"), list: find('[data-pv="more"]') });
     this.ink = this.canvas.getContext("2d");
     this.addEventListener("click", (ev) => this.click(ev));
     this.form.addEventListener("submit", (ev) => (ev.preventDefault(), this.go(this.form.address.value)));
     this.form.address.addEventListener("focus", (ev) => ev.target.select());
     this.hands();
+    this.hold();
     this.see = new ResizeObserver(() => this.fit());
     this.see.observe(this.stage);
     const bars = { "--head": document.querySelector("#main .head.sticky"), "--saves": document.getElementById("saves") };
     this.top = new ResizeObserver(() => Object.entries(bars).forEach(([k, el]) => this.style.setProperty(k, `${el.offsetHeight}px`)));
     Object.values(bars).forEach((el) => this.top.observe(el));
-    this.eye = () => (document.hidden ? (this.away = setTimeout(() => this.stop(), 15000)) : (clearTimeout(this.away), this.line || this.start()));
+    this.eye = () => (document.hidden ? (this.away = setTimeout(() => this.stop(), 15000)) : (clearTimeout(this.away), this.line || this.doc || this.start()));
     document.addEventListener("visibilitychange", this.eye);
     this.paint();
     this.begin();
@@ -156,6 +158,7 @@ class Page extends HTMLElement {
     this.pages = pages;
     if (!this.page) return this.first();
     this.list.hidden = pages.length < 2;
+    if (this.doc) return this.load();
     const now = pages.find((p) => p.page === this.page);
     if (pages[0] && this.asks && (!now?.needs || pages[0].kind === "server")) this.go(pages[0].page);
   }
@@ -173,6 +176,7 @@ class Page extends HTMLElement {
 
   fit() {
     if (!this.stage.clientWidth) return;
+    if (this.doc) return this.at && this.drawBox({ ...this.shown, rect: this.paper.rect(this.at) });
     const m = this.measure();
     Object.assign(this.canvas.style, { width: `${m.w * this.scale}px`, height: `${m.h * this.scale}px` });
     this.drawBox();
@@ -184,13 +188,70 @@ class Page extends HTMLElement {
     page = String(page || "").trim();
     if (!page) return;
     const needs = !sure && this.pages.find((p) => p.page === page)?.needs;
-    Object.assign(this, { page, asks: needs, state: {}, error: "", fresh: true });
+    const doc = isDoc(page);
+    Object.assign(this, { page, asks: needs, state: {}, error: "", fresh: true, doc, stamp: "" });
+    this.classList.toggle("doc", doc);
+    this.paper.hidden = !doc;
     this.form.address.value = page;
     this.keep({ page });
     this.unpick();
     this.paint();
+    if (doc) return this.stop(), this.load();
     if (needs) return this.stop();
     return this.send(back ? undefined : true);
+  }
+
+  // documents
+  async load() {
+    const { page } = this;
+    try {
+      const got = await api("POST", `/api/agents/${this.who}/doc`, { page, stamp: this.stamp });
+      if (this.gone || this.page !== page) return;
+      this.error = "";
+      if (!got.html) return;
+      this.stamp = got.stamp;
+      if (!this.wrote) this.unpick();
+      await this.paper.show(got, page);
+      this.fresh = false;
+      this.drawn = true;
+      if (this.at) this.at = null, this.box.hidden = true;
+    } catch (err) {
+      if (this.page !== page) return;
+      Object.assign(this, { error: err.message, stamp: "" });
+    }
+    this.paint();
+  }
+
+  hold() {
+    const { paper } = this;
+    const on = (k, fn) => paper.addEventListener(k, (ev) => this.on && fn(ev.detail));
+    on("doc-pointermove", (el) => this.at || this.mark(el));
+    on("doc-pointerleave", () => this.at || this.drawBox(null));
+    on("doc-click", (el) => el && this.choose(el));
+    on("doc-scroll", () => (this.at ? this.fit() : this.drawBox(null)));
+  }
+
+  mark(el, loud) {
+    this.near = el;
+    this.drawBox(el && { rect: this.paper.rect(el), what: el.dataset.at });
+    if (loud && el) say(`${el.dataset.at}. ${el.textContent.trim().slice(0, 100)}`);
+  }
+
+  choose(el) {
+    if (this.sending) return;
+    this.at = el;
+    this.mark(el);
+    this.write(true);
+  }
+
+  walk(ev) {
+    const list = this.paper.parts;
+    const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[ev.key] * (ev.shiftKey ? 5 : 1);
+    const at = list.indexOf(this.near);
+    if (ev.key === "Enter") return at >= 0 && this.choose(this.near);
+    const next = list[at < 0 ? 0 : Math.max(0, Math.min(list.length - 1, at + by))];
+    next?.scrollIntoView({ block: "nearest" });
+    this.mark(next, true);
   }
 
   async send(again) {
@@ -209,7 +270,7 @@ class Page extends HTMLElement {
   // stream
   async start() {
     this.stop();
-    if (!this.page || this.asks) return;
+    if (!this.page || this.asks || this.doc) return;
     const line = (this.line = new AbortController());
     try {
       const res = await fetch(`${this.url}/live?v=${this.v}`, { headers: headers(), signal: line.signal });
@@ -339,7 +400,8 @@ class Page extends HTMLElement {
       if (act === "close") {
         hidePage(this.who);
         document.getElementById("page-btn")?.focus();
-      } else if (act === "again") this.state.problem || this.error || !this.line ? this.go(this.page, true) : this.push({ k: "reload" });
+      } else if (act === "again" && this.doc) this.go(this.page);
+      else if (act === "again") this.state.problem || this.error || !this.line ? this.go(this.page, true) : this.push({ k: "reload" });
       else if (act === "sure") this.go(this.page, true);
       else if (act === "back") this.push({ k: "back" });
       else if (act === "size") for (const p of this.race ? document.querySelectorAll("mun-page") : [this]) p.resize(el.dataset.size);
@@ -376,6 +438,7 @@ class Page extends HTMLElement {
 
   // hands
   push(e) {
+    if (this.doc) return;
     const last = this.queue.at(-1);
     if (last && last.k === e.k && e.k === "move" && last.held === e.held) Object.assign(last, e);
     else if (last && e.k === "wheel" && last.k === "wheel") Object.assign(last, { ...e, dx: last.dx + e.dx, dy: last.dy + e.dy });
@@ -507,6 +570,7 @@ class Page extends HTMLElement {
     b.setAttribute("aria-pressed", on);
     b.classList.toggle("on", on);
     this.stage.style.cursor = "";
+    if (this.doc) this.paper.frame.contentDocument.documentElement.style.cursor = on ? "crosshair" : "";
     this.unpick();
     if (!on) return;
     say("Click what should change. Arrow keys move the spot and Enter picks it.");
@@ -523,6 +587,7 @@ class Page extends HTMLElement {
       this.pointing(false);
       return this.querySelector('[data-pv="point"]').focus();
     }
+    if (this.doc) return this.walk(ev);
     const at = this.near || { x: Math.round(this.w / 2), y: Math.round(this.h / 2) };
     if (ev.key === "Enter") return this.pick(false, at);
     this.hover({ x: Math.min(this.w - 1, Math.max(0, at.x + by[0])), y: Math.min(this.h - 1, Math.max(0, at.y + by[1])) }, true);
@@ -547,8 +612,8 @@ class Page extends HTMLElement {
     this.box.hidden = !what || !this.on;
     if (this.box.hidden) return;
     const { x, y, w, h } = what.rect;
-    const k = this.scale;
-    const [left, top] = [this.canvas.offsetLeft + x * k, this.canvas.offsetTop + y * k];
+    const k = this.doc ? 1 : this.scale;
+    const [left, top] = this.doc ? [x, y] : [this.canvas.offsetLeft + x * k, this.canvas.offsetTop + y * k];
     Object.assign(this.box.style, { left: `${left}px`, top: `${top}px`, width: `${w * k}px`, height: `${h * k}px` });
     this.box.classList.toggle("low", top < 24);
     this.box.style.setProperty("--cut", `${Math.max(0, -top)}px`);
@@ -578,6 +643,10 @@ class Page extends HTMLElement {
     this.picked = got.at.id;
     this.drawBox(got.at);
     this.shot = this.crop(got.at.rect);
+    this.write(got.at.top);
+  }
+
+  write(top) {
     if (!this.ask) {
       this.stage.insertAdjacentHTML("beforeend", `<form class="pv-ask note write"><textarea rows="2" maxlength="4000" placeholder="What should change here?" aria-label="What should change here?"></textarea><div class="note-acts"><button type="button" class="link" data-pv="wider">Pick What's Around It</button><button class="btn small blue">Send</button></div></form>`);
       this.ask = this.querySelector(".pv-ask");
@@ -599,7 +668,7 @@ class Page extends HTMLElement {
         this.ask.requestSubmit();
       });
     }
-    this.ask.querySelector('[data-pv="wider"]').hidden = got.at.top;
+    this.ask.querySelector('[data-pv="wider"]').hidden = top;
     this.place();
     this.ask.querySelector("textarea").focus({ preventScroll: true });
   }
@@ -636,7 +705,8 @@ class Page extends HTMLElement {
     const send = this.ask.querySelector(".blue");
     send.disabled = true;
     try {
-      await api("POST", `${this.url}/note`, { text, pick: this.picked, picture: this.shot });
+      if (this.doc) await api("POST", `/api/agents/${this.who}/doc/note`, { page: this.page, text, at: this.at?.dataset.at || this.shown?.what, said: this.at?.textContent });
+      else await api("POST", `${this.url}/note`, { text, pick: this.picked, picture: this.shot });
       this.unpick();
       toast(`Sent to ${this.name}`);
       if (!touch.matches) this.keys.focus({ preventScroll: true });

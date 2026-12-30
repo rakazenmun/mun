@@ -18,6 +18,7 @@ import { paintPlans } from "../plans.js";
 import { nowLine, put, slow, slowLine } from "../now.js";
 import { paintGetting } from "../free.js";
 import { findPages, isOpen, showPage } from "../page.js";
+import { isDoc, spotOf } from "../doc.js";
 import { canTerm, termOpen, showTerm } from "../terminal.js";
 
 const repoIdeas = ["Tell me how this repo is laid out and where to start", "Run the tests and fix what fails", "Find a bug, show me where it is and fix it"];
@@ -108,7 +109,7 @@ const linkFiles = () => linkIn(document.getElementById("feed"), app.live.id);
 
 export async function peekFile(id, file) {
   const f = fileOf({ of: id, path: agentById(id).repos ? file.replace(/^([\w.-]{2,}):\/?/, "$1:/") : file });
-  if (/\.html?$/i.test(f.name) && app.live?.ready) return showPage(id, file.replace(/^([\w.-]+):\//, "$1:"));
+  if ((/\.html?$/i.test(f.name) && app.live?.ready) || (isDoc(f.name) && app.live?.id === id)) return showPage(id, spotOf(file));
   if (window.mun?.show && /\.html?$/i.test(f.name)) return (await window.mun.show(id, file)) || toast("That file is gone.");
   return openFile(f);
 }

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import * as box from "../box.js";
+import * as docs from "../docs.js";
 import * as rules from "../rules.js";
 import { folded, real } from "../tools.js";
 import { eachRepo, showOf } from "../roots.js";
@@ -50,6 +51,7 @@ const needs = (full) => {
 
 function found(agent) {
   const out = [];
+  const files = [];
   for (const repo of eachRepo(agent)) {
     const top = real(repo.folder);
     const shut = rules.shut(repo);
@@ -65,16 +67,21 @@ function found(agent) {
         const rel = path.join(dir, it.name);
         if (it.name.startsWith(".") || shut?.(rel)) continue;
         if (it.isDirectory() && !folded(it.name)) dirs.push([rel, depth + 1]);
+        else if (it.isFile() && docs.kindOf(it.name) && !it.name.startsWith("~$")) files.push({ page: showOf({ name: repo.spot }, rel.split(path.sep).join("/")), kind: "doc", at: fs.statSync(path.join(top, rel), { throwIfNoEntry: false })?.mtimeMs || 0 });
         else if (it.isFile() && /\.html?$/i.test(it.name)) out.push({ page: showOf({ name: repo.spot }, rel.split(path.sep).join("/")), kind: "file", depth, first: /^index\.html?$/i.test(it.name), full: path.join(top, rel) });
       }
     }
   }
-  return out.sort((a, b) => b.first - a.first || a.depth - b.depth || (a.page < b.page ? -1 : 1)).slice(0, MOST).map(({ page, kind, full }) => ({ page, kind, ...(needs(full) && { needs: true }) }));
+  const made = files.sort((a, b) => b.at - a.at).slice(0, MOST);
+  return [made, out.sort((a, b) => b.first - a.first || a.depth - b.depth || (a.page < b.page ? -1 : 1)).slice(0, MOST).map(({ page, kind, full }) => ({ page, kind, full, ...(needs(full) && { needs: true }) }))];
 }
 
 export async function pages({ data, events }) {
   const list = [...heard(events)].filter(([port, url]) => (boxed(data) || !mine.has(port)) && !barred(data, spot(url).key));
   const on = await Promise.all(list.map(([port]) => up(data, port)));
-  const files = found(data);
-  return [...list.filter((x, i) => on[i]).map(([, url]) => ({ page: url, kind: "server" })), ...files.filter((f) => !f.needs), ...files.filter((f) => f.needs)];
+  const [made, files] = found(data);
+  const last = (f) => fs.statSync(f.full, { throwIfNoEntry: false })?.mtimeMs || 0;
+  const fresh = made.length > 0 && files.every((f) => last(f) < made[0].at);
+  const rest = [...files.filter((f) => !f.needs), ...files.filter((f) => f.needs)].map(({ full, ...f }) => f);
+  return [...list.filter((x, i) => on[i]).map(([, url]) => ({ page: url, kind: "server" })), ...(fresh ? [...made, ...rest] : [...rest, ...made])];
 }
