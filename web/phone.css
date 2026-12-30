@@ -166,6 +166,8 @@ mun-page { position: fixed; inset: calc(var(--top, 0px) + var(--saves, 0px)) 0 v
 .ways-in button { height: 44px; padding: 0 7px; }
 .composer .clip, .composer .send { flex: none; width: 44px; height: 44px; }
 .composer .send { font-size: calc(20px * var(--text)); }
+.find { right: 8px; left: 8px; width: auto; }
+.find button { width: 40px; height: 40px; }
 .composer textarea { flex: 1 1 80px; padding: 12px 4px; line-height: 20px; max-height: min(140px, 30dvh); }
 .composer textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .composer form[data-form="post"]:has(textarea:is(:focus, :not(:placeholder-shown))) textarea { order: -1; flex-basis: 100%; padding-left: 12px; }

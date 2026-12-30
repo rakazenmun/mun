@@ -209,6 +209,19 @@ main { overflow-y: auto; height: 100vh; }
 .split.has-page > .panel { display: none; }
 .page:has(.split.has-page) { padding-bottom: 16px; }
 .page:has(.split.has-page) > .composer { right: auto; width: calc((100vw - var(--side-w) - 72px * var(--space) - 26px) * 0.4 + 36px * var(--space) + 10px); padding-right: 10px; }
+.btn.look-for { padding: 6px 10px; }
+.look-for svg, .find svg { display: block; width: 16px; height: 16px; margin: 0 auto; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.find { position: fixed; right: 28px; z-index: 8; display: flex; align-items: center; gap: 2px; width: min(360px, calc(100vw - 24px)); padding: 5px; background: var(--card); border: var(--border-w) solid var(--line); border-radius: calc(12px * var(--round)); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.16); }
+.find input { flex: 1; border: 0; background: none; outline: none; padding: 5px 8px; appearance: none; }
+.find input::-webkit-search-cancel-button { display: none; }
+.find:has(input:focus-visible) { border-color: var(--focus); }
+.find-n { flex: none; padding: 0 6px; color: var(--ink2); font-size: calc(12px * var(--text)); font-variant-numeric: tabular-nums; }
+.find button { flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: calc(7px * var(--round)); background: none; color: var(--ink2); cursor: pointer; }
+.find button:hover:not(:disabled) { background: var(--fill); color: var(--ink); }
+.find button:disabled { opacity: 0.4; cursor: default; }
+.find-x { font-size: calc(17px * var(--text)); line-height: 1; }
+::highlight(find) { background-color: #ffe48a; color: #1d1d1f; }
+::highlight(find-on) { background-color: #ff9f0a; color: #1d1d1f; }
 #page-btn.on { background: color-mix(in srgb, var(--blue) 14%, transparent); color: var(--blue-ink); }
 #page-btn:not([hidden]) { animation: pop calc(0.25s * var(--speed)) ease; }
 mun-page { position: sticky; top: calc(var(--head, 98px) + 14px); height: calc(100vh - var(--head, 98px) - var(--saves, 0px) - 32px); display: flex; flex-direction: column; background: var(--card); border: var(--border-w) solid var(--line); border-radius: calc(14px * var(--round)); box-shadow: var(--shadow); overflow: hidden; animation: page-in calc(0.22s * var(--speed)) cubic-bezier(0.2, 0.8, 0.2, 1); }

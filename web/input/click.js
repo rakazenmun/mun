@@ -42,6 +42,7 @@ import { sample } from "../sound.js";
 import { flipPage } from "../page.js";
 import { closeAway, showAll } from "../away.js";
 import { open } from "../notify.js";
+import { openFind } from "../find.js";
 import { flipTerm } from "../terminal.js";
 
 const agentNow = () => app.live?.id || app.view.split("/")[1];
@@ -257,6 +258,7 @@ document.addEventListener("click", async (ev) => {
     else if (act === "until") untilRow(document.getElementById("until").hidden);
     else if (act === "goal-again") await api("POST", `/api/agents/${id}/goal/again`);
     else if (act === "copy") await copy(el);
+    else if (act === "find-here") openFind();
     else if (act === "screen") await api("POST", `/api/agents/${app.view.split("/")[1]}/screen/control`, { on: el.dataset.on === "1" });
     else if (act === "full") {
       const el = $(".screen[data-id]", main);

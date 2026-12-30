@@ -6,6 +6,7 @@ import { typing, tab } from "../focus.js";
 import { closeSheet } from "../sheet.js";
 import { leaveFull } from "../screen.js";
 import { touch } from "../phone.js";
+import { closeFind, finding } from "../find.js";
 import { ment, showMention, pickMention, hideMention, fit } from "../composer.js";
 import { untilRow } from "../pages/agent.js";
 import { stopPlay, showStep, sayStep } from "../pages/replay.js";
@@ -81,6 +82,7 @@ document.addEventListener("keydown", (ev) => {
     ev.preventDefault();
     leaveFull().catch(() => {});
   }
+  if (ev.key === "Escape" && sheet.hidden && finding()) return closeFind();
   if (stopKey(ev)) return;
   if (app.replay && app.view?.endsWith("/replay") && sheet.hidden && ["ArrowLeft", "ArrowRight"].includes(ev.key) && !ev.target.matches("input, select, textarea")) {
     stopPlay();

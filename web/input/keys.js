@@ -7,6 +7,7 @@ import { agentSheet } from "../sheets/agent.js";
 import { mergeSheet } from "../sheets/merge.js";
 import { prSheet } from "../sheets/pr.js";
 import { fit } from "../composer.js";
+import { openFind } from "../find.js";
 import { openPalette } from "./palette.js";
 import { near as local } from "./menu.js";
 import { canTerm, pressTerm } from "../terminal.js";
@@ -36,6 +37,7 @@ const all = [
   { id: "shell", keys: ["Ctrl", "`"], text: "Terminal", run: () => pressTerm(agentHere().id), when: () => canTerm() && agentHere() },
   { id: "term", keys: ["Ctrl", "Shift", "`"], text: "Open its folder in your own terminal app", run: () => terminal(agentHere()), when: () => local() && agentHere() },
   { keys: ["Mod", "K"], text: "Search chats, agents and actions" },
+  { id: "find", keys: ["Mod", "F"], text: "Find on this page", run: openFind, when: () => window.mun },
   { keys: ["Mod", "J"], text: "Next agent waiting on you" },
   { id: "all", keys: ["Mod", "Shift", "P"], text: "All actions", run: () => openPalette() },
   { keys: ["↑"], text: "Your last message, in an empty box" },
