@@ -32,3 +32,13 @@
 .db-frames picture:last-child img { visibility: visible; }
 .sh-stage { height: auto; display: grid; justify-items: center; gap: 40px; }
 .sh-stage figure { position: static; transform: none; }
+
+.fresh { height: auto; }
+.fresh .stick { padding-bottom: 14vh; }
+.nw-stack { height: auto; display: grid; gap: 80px; }
+.nw-card, .nw-copy, .nw-win { position: relative; inset: auto; top: auto; }
+.nw-card { visibility: visible; }
+.nw-copy { height: auto; padding-bottom: 20px; }
+.nw-win video { display: none; }
+.nw-win { --w: min(88vw, 900px); margin: 0 auto; }
+.nw-note { position: relative; bottom: auto; margin-top: 32px; }

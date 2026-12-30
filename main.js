@@ -2,6 +2,8 @@ const scenes = [...document.querySelectorAll("[data-scene]")];
 const vh = () => window.innerHeight;
 const clamp = (v) => Math.min(1, Math.max(0, v));
 
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+
 const words = document.querySelector(".reveal-words");
 words.innerHTML = words.textContent.trim().split(/\s+/).map((w) => `<span class="w">${w}</span>`).join(" ");
 const wordEls = [...words.querySelectorAll(".w")];
@@ -219,6 +221,80 @@ function flip(list, n) {
   list.forEach((img, k) => img.classList.toggle("on", k === i));
 }
 
+const deck = document.querySelector(".fresh");
+const cards = [...deck.querySelectorAll(".nw-card")].map((el) => ({ el, video: el.querySelector("video"), stop: el.querySelector(".nw-stop"), held: calm.matches }));
+const small = matchMedia("(max-width: 900px)");
+let lead = -1;
+
+function film() {
+  for (const { video } of cards) {
+    const m = video.dataset.clip + (small.matches ? "-m" : "");
+    if (video.dataset.on === m) continue;
+    video.dataset.on = m;
+    video.poster = m + ".webp";
+    video.src = m + ".mp4";
+  }
+}
+
+function mark(c) {
+  c.stop.classList.toggle("off", c.held);
+  c.stop.setAttribute("aria-label", c.held ? "Play the clip" : "Pause the clip");
+}
+
+for (const c of cards) {
+  c.stop.hidden = false;
+  mark(c);
+  c.stop.addEventListener("click", () => {
+    c.held = !c.held;
+    mark(c);
+    if (c.held) c.video.pause();
+    else c.video.play().catch(() => {});
+  });
+}
+small.addEventListener("change", () => cards[0].video.dataset.on && film());
+
+const flat = new IntersectionObserver((list) => {
+  if (deck.pin) return;
+  for (const e of list) {
+    const c = cards.find((x) => x.video === e.target);
+    if (!e.isIntersecting) c.video.pause();
+    else if (!c.held) c.video.play().catch(() => {});
+  }
+}, { threshold: .4 });
+
+const reel = new IntersectionObserver(([e]) => {
+  if (!e.isIntersecting) return;
+  reel.disconnect();
+  film();
+  cards[0].video.preload = "auto";
+  for (const c of cards) flat.observe(c.video);
+}, { rootMargin: "120% 0px" });
+reel.observe(deck);
+
+function deal(p) {
+  const n = cards.length;
+  const at = clamp((p - .03) / .94) * (n - .25);
+  cards.forEach(({ el }, i) => {
+    const e = i ? clamp((at - i + .45) / .45) : 1;
+    const x = i < n - 1 ? clamp((at - i - .55) / .45) : 0;
+    el.style.setProperty("--e", (1 - (1 - e) ** 3).toFixed(4));
+    el.style.setProperty("--x", x.toFixed(4));
+    el.classList.toggle("near", e > 0 && x < 1);
+  });
+  const now = p > 0 && p < 1 ? Math.min(n - 1, Math.floor(at + .2)) : -1;
+  if (now === lead) return;
+  lead = now;
+  if (now >= 0) deck.style.setProperty("--tone", cards[now].el.dataset.tone);
+  if (!deck.pin) return;
+  if (now >= 0 && cards[now + 1]) cards[now + 1].video.preload = "auto";
+  cards.forEach((c, i) => {
+    if (i !== now) return c.video.pause();
+    if (c.held) return;
+    c.video.currentTime = 0;
+    c.video.play().catch(() => {});
+  });
+}
+
 function frame() {
   const ps = new Map(scenes.map((el) => [el, progress(el)]));
   for (const [el, p] of ps) {
@@ -230,6 +306,8 @@ function frame() {
 
   const lit = Math.round(ps.get(words.closest("[data-scene]")) * 1.25 * wordEls.length);
   wordEls.forEach((w, i) => w.classList.toggle("on", i < lit));
+
+  deal(ps.get(deck));
 
   type(thinkWords, Math.round(span(ps.get(thinkEl), thinkEl) * thinkWords.length));
 
