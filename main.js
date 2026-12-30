@@ -66,7 +66,7 @@ for (const step of runEl.querySelectorAll(".step")) {
   const who = step.querySelector(".who");
   if (who) plan.push({ el: who, at: units, kind: "who" });
   const typed = step.matches(".type") ? step : step.querySelector(".type");
-  if (typed) for (const w of split(typed, [])) plan.push({ el: w, at: units++, kind: "w" });
+  if (typed) for (const w of split(typed, [])) plan.push({ el: w, at: units, kind: "w" }), (units += .6);
   else { plan.push({ el: step, at: units, kind: "tool" }); units += 5; }
 }
 
@@ -104,7 +104,7 @@ function pins() {
 }
 
 function span(p, el) {
-  return el.pin ? clamp((p - .08) / .8) : clamp((p - .12) / .4);
+  return el.pin ? clamp((p + .08) / .92) : clamp((p - .12) / .4);
 }
 
 const gal = document.querySelector(".hgal");
