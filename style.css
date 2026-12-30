@@ -309,6 +309,7 @@ h3 { font-size: 21px; font-weight: 600; letter-spacing: -.02em; }
   transform-origin: 0 0;
 }
 .tile:hover img { transform: scale(1.04); }
+.tile .whole { flex: none; width: calc(100% - 60px); height: auto; margin: auto 30px 0; border-radius: 12px 12px 0 0; border-right: 1px solid rgba(255, 255, 255, .08); transform-origin: 50% 0; }
 
 .models { padding: 14vh 0 10vh; text-align: center; }
 .marquee {
