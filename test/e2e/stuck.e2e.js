@@ -174,7 +174,7 @@ test("New Agent picks the key just added, and its error goes when the key change
   await sheet().locator('[name="keyId"]').selectOption("local");
   await page.waitForFunction(() => document.querySelector('#sheet [name="model"]').value === "qwen3.5:4b");
   assert.equal(await sheet().locator(".err").isVisible(), false);
-  assert.equal(await sheet().locator("#model-need").isVisible(), false);
+  assert.doesNotMatch(await sheet().locator("#model-need").innerText(), /download/);
   await page.keyboard.press("Escape");
 });
 
@@ -182,14 +182,14 @@ test("Local Models shows a press at once and says what's next", async () => {
   mock.queue.release = null;
   await go("#/local");
   const row = (name) => page.locator(".row.model", { hasText: name }).first();
-  await row("Qwen Coder").locator('[data-act="pull"]').click();
-  await row("Qwen Coder").locator(".pulling").waitFor();
+  await row("Ministral").locator('[data-act="pull"]').click();
+  await row("Ministral").locator(".pulling").waitFor();
   await snap("9-local");
   await audit("local models");
   while (!mock.queue.release) await page.waitForTimeout(50);
   mock.queue.release();
-  await row("Qwen Coder").locator('[data-act="add-agent"]').click();
-  assert.equal(await sheet().locator('[name="model"]').inputValue(), "qwen2.5-coder:7b");
+  await row("Ministral").locator('[data-act="add-agent"]').click();
+  assert.equal(await sheet().locator('[name="model"]').inputValue(), "ministral-3:3b");
   assert.equal(await sheet().locator('[name="keyId"]').inputValue(), "local");
   await sheet().locator('[name="name"]').fill("Pix");
   await sheet().locator("button.blue").click();

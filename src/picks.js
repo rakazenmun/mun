@@ -1,13 +1,14 @@
 import * as store from "./store.js";
 
 const picks = [
-  { name: "Qwen Coder", tag: "qwen2.5-coder:7b", size: 4.7e9, note: "Writes code" },
   { name: "Qwen", tag: "qwen3:8b", size: 5.2e9, note: "General work" },
   { name: "Qwen Abliterated", tag: "huihui_ai/qwen3-abliterated:8b", size: 5.2e9, note: "Qwen with its refusals removed" },
   { name: "Qwen Small", tag: "qwen3.5:4b", size: 3.3e9, note: "Reads images. Runs the router" },
+  { name: "Granite 4.2", tag: "granite4.2:3b", size: 2.2e9, note: "Small coder" },
+  { name: "Ministral", tag: "ministral-3:3b", size: 3e9, note: "Quick chat" },
 ];
 
-const gone = { Granite: "granite4:3b", "Gemma 3": "gemma3:4b", "DeepSeek R1": "deepseek-r1:8b" };
+const gone = { Granite: "granite4:3b", "Gemma 3": "gemma3:4b", "DeepSeek R1": "deepseek-r1:8b", "Qwen Coder": "qwen2.5-coder:7b" };
 
 export const list = () => store.settings().models || picks;
 export const small = () => (list().find((m) => m.name === "Qwen Small") || picks.find((m) => m.name === "Qwen Small")).tag;

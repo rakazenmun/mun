@@ -31,7 +31,7 @@ export async function moveTo(id, keyId, model) {
 
 export async function toFree(id) {
   const { models } = await api("GET", "/api/keys/local/models");
-  const got = ["Qwen Small", "Qwen", "Qwen Coder"].map((n) => app.settings.models.find((m) => m.name === n)?.tag).find((t) => t && has(models, t));
+  const got = ["Qwen Small", "Qwen"].map((n) => app.settings.models.find((m) => m.name === n)?.tag).find((t) => t && has(models, t));
   if (got) return moveTo(id, "local", got);
   const { name: model, tag } = small();
   const name = agentById(id).name;
