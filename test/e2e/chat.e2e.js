@@ -107,3 +107,16 @@ test("odd text in a message shows and the window keeps going", async () => {
   await page.locator("#room > .msg p", { hasText: "Windows lines." }).waitFor();
   assert.deepEqual(errors, []);
 });
+
+test("what you typed in Chat stays with its project", async () => {
+  const box = page.locator(".composer textarea");
+  await box.fill("only for this one");
+  const move = (method, url, data) => page.evaluate(async (a) => (await import("./state.js")).api(...a), [method, url, data]);
+  await move("POST", "/api/projects", { name: "Other" });
+  await page.locator(".side", { hasText: "Other" }).waitFor();
+  await page.waitForTimeout(500);
+  assert.equal(await box.inputValue(), "");
+  await move("PATCH", "/api/projects/main", { current: true });
+  await page.waitForFunction(() => document.querySelector(".composer textarea").value === "only for this one");
+  await box.fill("");
+});

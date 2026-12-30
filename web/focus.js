@@ -1,3 +1,4 @@
+import { app } from "./state.js";
 import { $ } from "./text.js";
 import { main, sheet } from "./draw.js";
 import { touch } from "./phone.js";
@@ -9,6 +10,7 @@ let tabbed = false;
 
 const talk = "#feed, #room, .composer";
 const has = ["id", "name", "href", "type"];
+const place = () => `${app.project} ${app.view}`;
 const stops = "a[href], button, input, select, textarea, summary, [tabindex='0']";
 const keyOf = (el) => el.localName + [...el.attributes].filter((a) => has.includes(a.name) || a.name.startsWith("data-")).map((a) => `[${a.name}="${CSS.escape(a.value)}"]`).join("");
 
@@ -18,7 +20,7 @@ export function hold(el) {
   const all = [...main.querySelectorAll(stops)];
   const spot = el.closest(talk) ? -1 : all.indexOf(el);
   const act = `:is(a, button)[data-act="${el.dataset.act}"]`;
-  return { el, key, at: [...document.querySelectorAll(key)].indexOf(el), before: all.slice(0, Math.max(0, spot)), act, nth: [...main.querySelectorAll(act)].indexOf(el) };
+  return { el, key, place: place(), at: [...document.querySelectorAll(key)].indexOf(el), before: all.slice(0, Math.max(0, spot)), act, nth: [...main.querySelectorAll(act)].indexOf(el) };
 }
 
 export const keep = (el) => (back = hold(el));
@@ -53,7 +55,8 @@ export function giveBack(was) {
   if (!el?.getClientRects().length) return focusPage();
   el.focus({ preventScroll: true });
   if (document.activeElement !== el) return focusTop();
-  if (el !== was.el && keyOf(el) === keyOf(was.el) && el.matches("textarea, input") && was.el.value !== el.value) {
+  // Chat in another project has the same box
+  if (el !== was.el && was.place === place() && keyOf(el) === keyOf(was.el) && el.matches("textarea, input") && was.el.value !== el.value) {
     el.value = was.el.value;
     if (was.el.selectionStart !== null) el.setSelectionRange(was.el.selectionStart, was.el.selectionEnd);
   }
