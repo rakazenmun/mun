@@ -135,7 +135,7 @@ async function allow(s, url, top) {
 }
 
 // a press that sends something
-async function sure(s, act, { method, url }) {
+async function sure(s, act, { method, url, again }) {
   const { at = {}, what } = act;
   const to = url && URL.canParse(url) ? spot(url).key : "";
   const from = hostOf(s) || to;

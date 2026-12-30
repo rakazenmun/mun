@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 
-const strong = /\b(send|submit|post|publish|share|reply|comment|tweet|buy|pay|purchase|order|check ?out|subscribe|unsubscribe|donate|bid|book|reserve|transfer|withdraw|deposit|delete|remove|discard|erase|clear|cancel|close (account|issue|pull)|deactivate|disable|revoke|reset|block|ban|report|confirm|accept|agree|approve|authori[sz]e|allow|grant|sign|apply|save|update|change|create|add|invite|merge|deploy|follow|unfollow|like|vote|rate|review|join|leave|register|log ?out|sign ?out|done|ok|okay|yes|next|continue|finish|complete|proceed|start|enable|activate|upload|import|move|archive|assign|enviar|publicar|comprar|pagar|eliminar|borrar|envoyer|acheter|payer|supprimer|senden|kaufen|bezahlen|löschen)\b/i;
+const strong = /\b(send|submit|post|publish|share|reply|comment|tweet|buy|pay|purchase|order|check ?out|subscribe|unsubscribe|donate|bid|book|reserve|transfer|withdraw|deposit|delete|remove|discard|erase|clear|cancel|close (account|issue|pull)|deactivate|disable|revoke|reset|block|ban|report|confirm|accept|agree|approve|authori[sz]e|allow|grant|sign|apply|save|update|change|create|add|invite|merge|deploy|follow|unfollow|like|vote|rate|review|join|leave|register|log ?out|sign ?out|destroy|trash|claim|redeem|retweet|repost|refund|renew|upgrade|downgrade|sell|trade|terminate|suspend|restore|mark|star|pin|done|ok|okay|yes|next|continue|finish|complete|proceed|start|enable|activate|upload|import|move|archive|assign|enviar|publicar|comprar|pagar|eliminar|borrar|envoyer|acheter|payer|supprimer|senden|kaufen|bezahlen|löschen)\b/i;
 const reading = /^(search|find|go|filter|filters|sort|sort by.*|(show|see|view|load|read) (more|all|less|older|newer|details|results|comments|replies).*|more|less|older|newer|(next|previous) (page|month|week|day|photo|image|slide)|prev(ious)?|page \d+|\d{1,4}|expand( all)?|collapse( all)?|details|menu|open menu|close menu|refresh|play|pause|mute|unmute|zoom (in|out)|today|day|week|month|year|list|grid|map)$/i;
 const words = "delete|remove|destroy|erase|unsubscribe|cancel|confirm|approve|accept|decline|reject|logout|signout|purchase|buy|pay|checkout|transfer|withdraw|send|publish|post|vote|like|follow|unfollow|activate|deactivate|disable|enable|revoke|reset|verify|authorize|authorise|merge|join|leave|rsvp|optout|optin|subscribe|clear|empty|add|create|update|save|submit|close|archive";
 const act = new RegExp(`^(${words})$`, "i");
@@ -97,7 +97,8 @@ export function about(x, y, own) {
     search: it.type === "search" || role === "searchbox" || role === "combobox" || !!it.closest('[role="search"],search') || /\b(search|find|filter)\b/i.test(`${named(it)} ${it.name || ""} ${it.id || ""}`),
     get,
     href: it.localName === "a" ? it.href : "",
-    tab: /^(tab|menuitem|treeitem)$/.test(role) || it.localName === "summary" || it.hasAttribute("aria-haspopup") || it.hasAttribute("aria-expanded"),
+    goes: it.localName === "a" && /^https?:/.test(it.href) && it.href.replace(/#.*$/, "") !== location.href.replace(/#.*$/, ""),
+    tab: /^(tab|treeitem)$/.test(role) || it.localName === "summary" || it.hasAttribute("aria-haspopup") || it.hasAttribute("aria-expanded"),
     empty: it === document.body || it === document.documentElement,
     fields,
     row: cut(flat((it.closest('li,tr,article,[role="row"],[role="listitem"]') || (it.parentElement !== document.body && it.parentElement))?.innerText || ""), 200),

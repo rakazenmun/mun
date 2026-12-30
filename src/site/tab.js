@@ -1,3 +1,4 @@
+import { spot } from "../page/gate.js";
 import { hands, Tab } from "../page/tab.js";
 import { about, acts, query, reads, shape, strict } from "./acts.js";
 import { track } from "./secret.js";
@@ -10,10 +11,19 @@ const plain = ["GET", "HEAD", "OPTIONS"];
 const every = { handleAuthRequests: true, patterns: [{ urlPattern: "*" }] };
 const NO = "The user said no";
 
+// many people's sites live under one of these
+const homes = /\.(github\.io|gitlab\.io|vercel\.app|netlify\.app|pages\.dev|workers\.dev|herokuapp\.com|web\.app|firebaseapp\.com|blogspot\.com|myshopify\.com|onrender\.com|fly\.dev|amazonaws\.com|azurewebsites\.net)(:\d+)?$/;
+const main = (key) => {
+  const bits = key.replace(/:\d+$/, "").split(".");
+  if (bits.length < 3 || /^[\d.]+$|:/.test(key.replace(/:\d+$/, ""))) return key;
+  return bits.slice((bits.at(-1).length === 2 && bits.at(-2).length < 4) || homes.test(key) ? -3 : -2).join(".");
+};
+export const kin = (a, b) => a === b || main(a) === main(b);
+
 export class Site extends Tab {
   constructor(line, opts) {
     super(line, opts);
-    Object.assign(this, { sure: opts.sure, typed: opts.typed, moved: opts.moved, kids: new Map(), wires: new Set(), known: new Set(), asks: new Map(), act: null });
+    Object.assign(this, { sure: opts.sure, typed: opts.typed, signed: opts.signed, moved: opts.moved, kids: new Map(), wires: new Set(), known: new Set(), refused: new Map(), asks: new Map(), act: null });
     line.on((method, p, kid) => kid && this.child(method, p, kid));
   }
 
@@ -120,29 +130,61 @@ export class Site extends Tab {
 
   async may(p, top) {
     if (p.resourceType === "Document" && !(await this.allow(p.request.url, top))) return false;
-    return this.yours || !this.sends(p) || this.agreed(p);
+    if (this.yours || !this.sends(p)) return true;
+    const { act } = this;
+    const key = shape(p.request);
+    // a page that tries again after a no
+    if (this.refused.has(key) && (!act || act.no || act.load || act.reads || act.link)) {
+      this.once("The page tried again to send what the user said no to, and mun stopped it.");
+      return false;
+    }
+    return this.agreed(p, this.foreign(p.request) && spot(p.request.url).key);
+  }
+
+  // a page of one site that sends to another one where the user is signed in
+  foreign({ method, url, headers = {} }) {
+    if (plain.includes(method) && !acts(url)) return false;
+    const { key } = spot(url);
+    if (![...this.signed()].some((k) => kin(k, key))) return false;
+    const from = Object.entries(headers).find(([k, v]) => /^(origin|referer)$/i.test(k) && URL.canParse(v))?.[1] || this.url;
+    return !kin(spot(from).key, key);
   }
 
   sends({ request, resourceType, redirectedRequestId }) {
     const { act } = this;
     const { method, url } = request;
+    if (this.foreign(request) || (!act?.free && this.refused.has(shape(request)))) return true;
     if (act?.free) return false;
-    if (plain.includes(method)) return !!act && !act.load && !redirectedRequestId && ["Document", "XHR", "Fetch"].includes(resourceType) && acts(url);
+    if (plain.includes(method)) return !!act && !act.load && !redirectedRequestId && (act.strict || ["Document", "XHR", "Fetch"].includes(resourceType)) && acts(url);
     if (!act || act.load) {
       if (resourceType === "Document") return true;
       this.known.add(shape(request));
       return false;
     }
     if (act.strict) return true;
-    if (resourceType === "Ping" || this.known.has(shape(request)) || query(request.postData)) return false;
-    return !(act.reads && method === "POST");
+    const seen = !(request.hasPostData && request.postData === undefined);
+    if (resourceType === "Ping" || (seen && this.known.has(shape(request))) || query(request.postData)) return false;
+    return method !== "POST" || !(act.reads || (act.link && resourceType !== "Document"));
   }
 
-  async agreed({ request, resourceType }) {
+  async agreed({ request, resourceType }, far) {
     const act = (this.act ||= { what: resourceType === "Document" ? "send a form" : "send something", load: true });
+    const key = request.method && shape(request);
+    if (far) {
+      if (resourceType !== "Document") {
+        this.once(`The page tried to send something to ${far}, where the user is signed in, and mun stopped it.`);
+        return false;
+      }
+      act.far ||= {};
+      const yes = await (act.far[far] ??= this.sure(act, request)).catch(() => false);
+      if (!yes) this.refused.set(key, act.what);
+      return yes;
+    }
     if (act.no) return false;
-    act.asked ??= this.sure(act, request);
+    act.asked ??= this.sure(act, { ...request, again: this.refused.get(key) });
     const yes = await act.asked.catch(() => false);
+    if (key && !yes) this.refused.set(key, act.what);
+    else this.refused.delete(key);
     act[yes ? "free" : "no"] = true;
     return yes;
   }
@@ -173,7 +215,7 @@ export class Site extends Tab {
 
   // steps
   async ready(what, at, more = {}) {
-    this.act = { what, at, strict: strict(at.name), reads: at.tab || reads(at.name || "") || (!!at.href && !strict(at.name)) || (at.get && at.search), ...more };
+    this.act = { what, at, strict: strict(at.name), reads: at.tab || reads(at.name || "") || (at.get && at.search), link: at.goes && !strict(at.name), ...more };
     if (this.act.strict && this.wires.size && !(await this.agreed({ request: { url: this.url } }))) throw new Error(`${NO} to this.`);
   }
 
@@ -225,14 +267,14 @@ export class Site extends Tab {
     const enter = last === "enter" || (last === "space" && !at.box);
     const reading = moves || (at.search && (at.get || last !== "enter")) || (enter && at.tab);
     const newline = last === "enter" && at.edit && name === last;
-    await this.ready(`press ${name}${at.name && !at.empty ? ` in "${at.name}"` : ""}`, at, { strict: !reading && !newline && (at.box ? enter && !at.search : enter ? strict(at.name) : /^(delete|backspace)$/.test(last)), reads: reading });
+    await this.ready(`press ${name}${at.name && !at.empty ? ` in "${at.name}"` : ""}`, at, { strict: !reading && !newline && (at.box ? enter && !at.search : enter ? strict(at.name) : /^(delete|backspace)$/.test(last)), reads: reading, ...(!enter && { link: false }) });
     if (newline && this.wires.size && !(await this.agreed({ request: { url: this.url } }))) throw new Error(`${NO} to this.`);
     return super.key(name);
   }
 
   async step(text) {
     const verb = String(text).trim().toLowerCase();
-    if (/^(scroll|hover|back)\b/.test(verb)) this.act = { what: verb, strict: false, reads: true };
+    if (/^(scroll|hover|back)\b/.test(verb)) this.act = { what: verb, strict: false, link: true };
     if (/^reload\b/.test(verb)) this.act = { what: "load the page again", load: true };
     await super.step(text);
     const { act } = this;
