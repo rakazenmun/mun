@@ -92,6 +92,8 @@ export async function gate({ ok, serve, box, dial = reach }) {
       got.pipe(res);
     });
     out.on("error", no);
+    // it comes paused when it went through a proxy
+    out.on("socket", (s) => s.resume());
     res.on("close", () => socket.destroy());
     req.pipe(out);
   });
