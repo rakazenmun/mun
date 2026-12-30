@@ -53,7 +53,7 @@ async function signIn(job) {
 test.after(async () => {
   for (const j of jobs) await j.end();
   await mun("stop", "--now");
-  fs.rmSync(top, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
+  await fs.promises.rm(top, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
 });
 
 test("a computer without mun says so", opts, async () => {

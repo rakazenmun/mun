@@ -27,7 +27,7 @@ test.after(async () => {
   const over = new Promise((done) => mun.on("exit", done));
   mun.kill();
   await over;
-  fs.rmSync(top, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
+  await fs.promises.rm(top, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
 });
 
 const get = (url, o = {}) => fetch(mun.base + url, { signal: AbortSignal.timeout(5000), ...o, headers: { "x-mun-token": mun.token, "content-type": "application/json", ...o.headers } });

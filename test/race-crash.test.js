@@ -69,7 +69,7 @@ const read = (f) => fs.readFileSync(path.join(dir, f), "utf8");
 test.after(async () => {
   if (mun) await crash();
   mock.server.close();
-  fs.rmSync(top, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
+  await fs.promises.rm(top, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
 });
 
 test("a crash mid race keeps every copy and Try Again picks the job up", async () => {

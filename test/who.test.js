@@ -75,6 +75,6 @@ test("another user of the computer gets nothing, even with the link", { skip: pr
     const gone = child.exitCode ?? new Promise((done) => child.on("exit", done));
     child.kill();
     await gone;
-    fs.rmSync(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
+    await fs.promises.rm(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
   }
 });

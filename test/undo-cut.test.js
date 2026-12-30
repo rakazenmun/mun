@@ -41,10 +41,10 @@ function open(home, env = {}, cutting) {
   });
 }
 
-test.after(() => {
+test.after(async () => {
   for (const c of going) c.kill("SIGKILL");
   mock.server.close();
-  fs.rmSync(top, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
+  await fs.promises.rm(top, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
 });
 
 let n = 0;
