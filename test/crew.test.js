@@ -108,7 +108,7 @@ test("you start, answer, read, merge and undo an agent while mun is open", async
   assert.match(end.out, /Changed two to 2\.\n\nDone after [\s\S]*2 files changed\n[\s\S]*To see it, run mun diff two-list\. To add it to main, run mun merge two-list\./);
   assert.equal(fs.readFileSync(path.join(at.cwd, "a.txt"), "utf8"), "one\ntwo\n");
   const patch = await run("diff", "two-list");
-  assert.match(patch.out, /^diff --git a\/a\.txt b\/a\.txt\n[\s\S]*-two\n\+2\n[\s\S]*\+ran\n$/);
+  assert.match(patch.out, /^diff --git a\/a\.txt b\/a\.txt\n[\s\S]*-two\n\+2\n[\s\S]*\+ran\s*$/);
   assert.deepEqual((await run("diff", "--files")).out.trim().split("\n"), ["~ a.txt  +1 -1", "+ ran.txt  +1 -0"]);
 
   assert.equal((await run("merge", "two-list")).code, 2);

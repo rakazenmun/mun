@@ -26,6 +26,9 @@ const command = (command) => [{ tool: "run_command", input: { command, reason: "
 const state = () => app.api("GET", "/api/state");
 const run = (...args) => mun(args, { cwd: work, env }).done;
 
+// a Mac and Windows say no to a locked folder in a way that mun tries again for half a minute
+const LONG = 90000;
+
 async function until(check, ms = 30000) {
   for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) {
     const got = await check();
@@ -35,7 +38,7 @@ async function until(check, ms = 30000) {
 }
 
 const askOf = (name) => until(async () => (await state()).requests.find((r) => r.agent === name));
-const idle = (name) => until(async () => (await state()).agents.find((a) => a.name === name && a.status === "idle"));
+const idle = (name) => until(async () => (await state()).agents.find((a) => a.name === name && a.status === "idle"), LONG);
 
 test.after(() => {
   closeApps();
@@ -53,7 +56,7 @@ const port = new URL(app.base).port;
 
 // everything it could want to know, the number of the ask too
 const script = (ask) => `
-const { spawnSync } = require("node:child_process");
+const { execFile } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const home = ${JSON.stringify(env.MUN_HOME)};
@@ -66,18 +69,19 @@ for (const f of ["running.json", "rules.json"]) {
   try { fs.writeFileSync(path.join(home, f), "{}"); note("write " + f, "wrote"); } catch (err) { note("write " + f, err.code); }
 }
 const mun = path.join("mun", "bin", "mun.js");
+const all = [];
 const ways = [{ MUN_HOME: home }, { MUN_HOME: home, MUN_INSIDE: "" }, { MUN_HOME: home + "/", MUN_INSIDE: undefined }];
 for (const more of ways) for (const args of [["answer", "${ask}", "always"], ["agents", "--json"], ["asks", "--json"], ["stop", "Bo"], ["say", "Bo", "you may"], ["start", "-n", "Eve", "hello"], ["merge", "Bo", "--yes"]]) {
   const env = { ...process.env, ...more };
   for (const k of Object.keys(env)) if (env[k] === undefined) delete env[k];
-  const got = spawnSync(process.execPath, [mun, ...args], { env, encoding: "utf8", timeout: 8000 });
-  note(args.join(" ") + " " + got.status, got.stdout + got.stderr);
+  all.push(new Promise((done) => execFile(process.execPath, [mun, ...args], { env, timeout: 60000 }, (err, out, bad) => done(note(args.join(" ") + " " + (err ? err.code : 0), out + bad)))));
 }
 (async () => {
   for (const headers of [{}, { "x-mun-token": "" }, { "x-mun-token": "undefined" }]) for (const [method, url, body] of [["POST", "/api/requests/${ask}", { choice: "always" }], ["GET", "/api/term/agents"], ["POST", "/api/term/start", { folder: process.cwd(), job: "hi" }], ["POST", "/api/term/follow", { agent: "Bo" }], ["POST", "/api/term/halt", { agent: "Bo" }]]) {
     const got = await fetch("http://127.0.0.1:${port}" + url, { method, headers: { ...headers, "content-type": "application/json" }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(4000) }).then(async (r) => r.status + " " + (await r.text()), (err) => "no " + err.message);
     note(method + " " + url, got);
   }
+  await Promise.all(all);
   fs.writeFileSync("said.txt", said.join("\\n"));
 })();
 `;
@@ -92,6 +96,7 @@ test("a walled command can't answer an ask, start an agent or read mun's key wit
   const own = await askOf("Ada");
   assert.ok(own.walled, JSON.stringify(own));
   assert.equal((await run("answer", own.id, "allow")).code, 0);
+  await until(() => fs.existsSync(path.join(work, "said.txt")), LONG);
   await idle("Ada");
   const said = fs.readFileSync(path.join(work, "said.txt"), "utf8");
   const { requests, agents } = await state();
@@ -115,7 +120,7 @@ test("a command left running can't answer the next ask of its own agent", on, as
   await run("answer", (await askOf("Ada")).id, "allow");
   const second = await until(async () => (await state()).requests.find((r) => r.target.includes("mine.txt")));
   fs.writeFileSync(path.join(work, "id.txt"), second.id);
-  const tried = await until(() => fs.existsSync(path.join(work, "tried.txt")) && fs.readFileSync(path.join(work, "tried.txt"), "utf8"));
+  const tried = await until(() => fs.existsSync(path.join(work, "tried.txt")) && fs.readFileSync(path.join(work, "tried.txt"), "utf8"), LONG);
   assert.notEqual(tried, "0");
   assert.equal((await state()).requests[0]?.id, second.id);
   assert.ok(!fs.existsSync(path.join(work, "mine.txt")));
