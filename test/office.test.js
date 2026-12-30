@@ -144,6 +144,13 @@ test("a formula Excel can't read isn't written, and one that fails is told", asy
   assert.doesNotMatch(await says("write_file", { path: "names.xlsx", content: "Item,Cost\nRent,0\nTotal,=SUM(B2:B2)" }), /adds up/);
 });
 
+test("formulas that miss their row or their = are told, with the letter of each column", async () => {
+  const rows = (...f) => `Item,Count,Price,Total\n${f.map((x, i) => `Mug,${i + 1},8,${x}`).join("\n")}`;
+  assert.match(await says("write_file", { path: "low.xlsx", content: rows("=B4*C4", "=B5*C5", "=B6*C6") }), /D2 uses row 4, not its own row 2, and so do the ones under it\. It needs =B2\*C2\. Row 1 is A Item, B Count, C Price, D Total\./);
+  assert.match(await says("write_file", { path: "low.xlsx", content: rows("B2*C2", "B3*C3", "B4*C4") }), /D2 B2\*C2 is only words\. A formula starts with =\./);
+  assert.doesNotMatch(await says("write_file", { path: "low.xlsx", content: rows("=B2*C2", "=B3*C3+D2", "=B4*C4+D3") }), /own row|only words|Row 1/);
+});
+
 test("what a small model puts around the text stays out of the file", async () => {
   await go("write_file", { path: "talk.pptx", content: "---\n# Slide 1: Title Slide\n# Volcanoes\n\n---\n# Slide 2: How they form\n1. Magma rises" });
   assert.equal(await says("read_file", { path: "talk.pptx" }), "# Volcanoes\n\n---\n\n# How they form\n\n1. Magma rises");

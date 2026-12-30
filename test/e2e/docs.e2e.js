@@ -168,6 +168,7 @@ test("a document you send opens from the chat, and it all fits a phone in the da
   await idle();
   await page.locator("#feed .doc", { hasText: "plan.docx" }).click();
   await page.frameLocator(".sheet mun-doc iframe").getByText("Plant the beans.").waitFor();
+  await page.locator('.sheet [data-act="download"]').waitFor();
   await shot("sent");
   await page.keyboard.press("Escape");
   await page.locator(".sheet mun-doc").waitFor({ state: "detached" });

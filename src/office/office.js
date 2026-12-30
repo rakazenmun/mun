@@ -3,7 +3,7 @@ import { unzip } from "./zip.js";
 import { esc, kid } from "./xml.js";
 import { blocks, join, mark, plain } from "./text.js";
 import { look } from "./pics.js";
-import { column } from "./sums.js";
+import { column, letters } from "./sums.js";
 import { ours, COLOR, FONT } from "./parts.js";
 import * as word from "./word.js";
 import * as sheet from "./sheet.js";
@@ -74,6 +74,19 @@ function ofWords(s, f) {
   return cells.some((v) => typeof v === "string" && v) || null;
 }
 
+// a column where every formula looks a few rows too low, as if the names on top weren't a row
+function below(s) {
+  const out = [];
+  for (let k = 0; k < Math.max(0, ...s.rows.map((r) => r.length)); k++) {
+    const list = s.rows.flatMap((r, i) => (r[k]?.f !== undefined && !/[:!"]/.test(r[k].f) ? [{ i, f: r[k].f, rows: [...r[k].f.matchAll(/(?<![A-Z$\d])[A-Z]{1,3}(\d+)(?![\d(])/gi)].map((m) => m[1] - 1 - i) }] : []));
+    const by = list[0]?.rows[0];
+    if (list.length < 3 || !(by > 0) || !list.every((x) => x.rows.length && x.rows.every((n) => n === by))) continue;
+    const { i, f } = list[0];
+    out.push({ at: sheet.at(i, k), row: i + 1, uses: i + 1 + by, own: f.replace(/([A-Z]{1,3})\d+/gi, `$1${i + 1}`) });
+  }
+  return out;
+}
+
 const edges = (list) => list.slice(list.findIndex((b) => b.t !== "hr"), list.findLastIndex((b) => b.t !== "hr") + 1);
 
 // load gets a picture by the name the text gives it
@@ -92,6 +105,11 @@ export function make(file, given, load = () => null) {
       const own = c.f.replace(/[A-Z]+(?=\$?\d)/gi, /[A-Z]+(?=\d+$)/.exec(at)[0]);
       notes.push(`${at} =${c.f} adds up words, not numbers.${ofWords(s, own) === false ? ` =${own} has the numbers.` : ""}`);
     }
+    const low = sheets.flatMap(below);
+    for (const b of low.slice(0, 3)) notes.push(`${b.at} uses row ${b.uses}, not its own row ${b.row}, and so do the ones under it. It needs =${b.own}.`);
+    const bare = sheets.flatMap((s) => s.rows.flatMap((r, i) => r.flatMap((c, k) => (typeof c?.v === "string" && c.f === undefined && /^[A-Z]{1,2}\d+(?:[*+/][A-Z]{1,2}\d+)+$/.test(c.v) ? [`${sheet.at(i, k)} ${c.v}`] : []))));
+    if (bare.length) notes.push(`${bare[0]} is only words. A formula starts with =.`);
+    if (wrong.length || low.length || bare.length) notes.push(...sheets.slice(0, 3).filter((s) => s.rows[0]?.length < 27).map((s) => `Row 1${sheets.length > 1 ? ` of ${s.name}` : ""} is ${s.rows[0].map((c, k) => `${letters(k)} ${sheet.show(c?.v ?? "", c?.fmt)}`).join(", ").slice(0, 300)}.`));
     if (odd.length) notes.push(`mun doesn't know ${odd.slice(0, 5).join(", ")}, so check that Excel does.`);
     const count = sheets.map((s) => `${s.name}, ${s.rows.length} row${s.rows.length === 1 ? "" : "s"}`).join("; ");
     return { data: sheet.write(sheets, set), about: sheets.length > 1 ? `${sheets.length} sheets: ${count}` : `${sheets[0].rows.length} row${sheets[0].rows.length === 1 ? "" : "s"}`, notes };
