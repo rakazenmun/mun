@@ -178,8 +178,12 @@ mun-page { position: fixed; inset: calc(var(--top, 0px) + var(--saves, 0px)) 0 v
 .who .edit { margin: -11px 0 -11px 2px; padding: 11px 4px; }
 .composer textarea { flex: 1 1 80px; padding: 12px 4px; line-height: 20px; max-height: min(140px, 30dvh); }
 .composer textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.composer form[data-form="post"]:has(textarea:is(:focus, :not(:placeholder-shown))) textarea { order: -1; flex-basis: 100%; padding-left: 12px; }
-.composer form[data-form="post"]:has(textarea:is(:focus, :not(:placeholder-shown))) .send { margin-left: auto; }
+.composer form:is([data-form="post"], [data-form="say"]):has(textarea:is(:focus, :not(:placeholder-shown))) textarea { order: -1; flex-basis: 100%; padding-left: 12px; }
+.composer form:is([data-form="post"], [data-form="say"]):has(textarea:is(:focus, :not(:placeholder-shown))) :is(.mic, .ways-in + .send, textarea + .send) { margin-left: auto; }
+.composer form:is([data-form="post"], [data-form="say"]):has(textarea:is(:focus, :not(:placeholder-shown))) .mic + .send { margin-left: 0; }
+.composer .until { order: -2; }
+.composer .voice { order: -3; padding: 2px 2px 6px 12px; }
+.voice .btn { min-height: 44px; }
 .mention { width: 100%; max-height: min(232px, 34dvh); }
 .mention-row { min-height: 44px; }
 .tray .x { min-width: 40px; min-height: 40px; font-size: 20px; }
@@ -260,4 +264,7 @@ mun-page { position: fixed; inset: calc(var(--top, 0px) + var(--saves, 0px)) 0 v
   .side { flex-wrap: nowrap; }
   .side nav { flex: 1 1 auto; }
   .asks, .sudden, .catchup-pill { flex: none; }
+}
+@media (max-width: 430px) {
+  .composer:has(.mic) .ways-in button { width: 44px; padding: 0; justify-content: center; font-size: 0; }
 }

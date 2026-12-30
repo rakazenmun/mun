@@ -12,6 +12,7 @@ import { openFiles, openPalette } from "./palette.js";
 import { near as local } from "./menu.js";
 import { putAway } from "../pages/archive.js";
 import { canTerm, pressTerm } from "../terminal.js";
+import { canTalk, talk } from "../voice.js";
 
 const mac = /^Mac/.test(navigator.platform);
 const say = (keys) => keys.map((k) => (mac ? { Mod: "⌘", Shift: "⇧", Ctrl: "⌃" }[k] || k : { Mod: "Ctrl" }[k] || k)).join(mac ? "" : "+");
@@ -33,6 +34,7 @@ const all = [
   { id: "new", keys: ["Mod", "N"], text: "New agent", run: () => agentSheet() },
   { id: "jump", keys: ["Mod", "1"], to: "9", text: "Go to agent 1 to 9" },
   { id: "write", keys: ["Mod", "L"], text: "Go to the message box", run: () => box()?.focus(), when: () => box() },
+  { id: "voice", keys: ["Mod", "Shift", "L"], text: "Type by voice, and stop", run: () => talk(), when: () => canTalk() },
   { id: "changes", keys: ["Mod", "Shift", "D"], text: "See changes, and back", run: () => changes(agentHere()), when: agentHere },
   { id: "merge", keys: ["Mod", "Shift", "M"], text: "Merge", run: () => mergeSheet(agentHere().id, branches(agentHere())[0].name), when: () => branches(agentHere()).length },
   { id: "archive", keys: ["Mod", "Shift", "E"], text: "Archive the agent", run: () => putAway(agentHere().id), when: agentHere },

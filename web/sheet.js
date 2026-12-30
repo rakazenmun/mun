@@ -4,7 +4,7 @@ import { unhide, askLine, canEdit, guideNotes } from "./asks.js";
 import { app, api, agentById } from "./state.js";
 import { $, esc, md } from "./text.js";
 import { main, sheet, toast, say, palKey, nextKey, shortcut, rerender } from "./draw.js";
-import { keep, inText, handBack, wasIn } from "./focus.js";
+import { keep, inText, writing, handBack, wasIn } from "./focus.js";
 import { askOf, mayShow, onScreen, putOff, takeUp } from "./aside.js";
 
 let ids = 0;
@@ -136,14 +136,14 @@ export function showRequest(which) {
   if (all.length > 1) {
     set = r.agentId;
     const name = (n) => `${r.agent} wants to use ${n === 1 ? "something" : `${n} things`} from this project`;
-    if (inText()) say(`${name(all.length)}. Press Tab to answer.`, true);
+    if (writing()) say(`${name(all.length)}. Press Tab to answer.`, true);
     const done = () => {
       alone = asking() !== "all";
       showRequest();
     };
-    return openAll(all, { done, later, keys: askKey, name, take: !inText(), calm: calm() });
+    return openAll(all, { done, later, keys: askKey, name, take: !writing(), calm: calm() });
   }
-  if (inText()) say(`${r.agent} ${askLine(r)}. Press Tab to answer.`, true);
+  if (writing()) say(`${r.agent} ${askLine(r)}. Press Tab to answer.`, true);
   if (r.kind === "plan") {
     open(r, `${head("It waits until you say go ahead.")}<h2 id="ask-title">${esc(r.agent)} has a plan</h2><div class="plan md">${md(r.detail)}</div>
     ${whyField("If not yet, say what to change")}
@@ -176,7 +176,7 @@ const paused = "It's paused until you answer.";
 const calm = () => (Date.now() - said < 1500 ? 1000 : undefined);
 
 function open(r, html) {
-  openAsk(r.id, html, { click: pickAsk, keydown: askKey }, !inText(), calm());
+  openAsk(r.id, html, { click: pickAsk, keydown: askKey }, !writing(), calm());
   countAll();
 }
 

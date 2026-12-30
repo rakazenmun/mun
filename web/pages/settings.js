@@ -3,6 +3,7 @@ import { esc, keyName, gbs, $, aria, ago } from "../text.js";
 import { can, on } from "../notify.js";
 import { pushHtml } from "../push.js";
 import { qrSvg } from "../qr.js";
+import { voiceHtml } from "../voice.js";
 import { main } from "../draw.js";
 import { openSheet } from "../sheet.js";
 import { boxHtml, wallHtml } from "../box.js";
@@ -34,6 +35,7 @@ function general() {
       <div class="row muted keyed">Press ${keyHint} to go to the next agent waiting on you.</div></div></section>
     ${can() ? `<section class="group"><div class="group-head"><h2>Alerts in this browser</h2></div>
       <div class="list"><label class="row check"><span class="grow">Tell me when an agent needs my OK, messages me, hits an error or reaches its budget, while this page is in the background</span><input type="checkbox" data-notify ${on() ? "checked" : ""}></label></div></section>` : ""}
+    ${voiceHtml()}
     ${app.device ? "" : `<section class="group"><div class="group-head"><h2>Editor</h2></div>
       <div class="list"><div class="row"><span class="grow">Open agents' files in</span>${app.editors.length ? `<select data-editor aria-label="Editor for agents' files">${app.editors.map((e) => `<option value="${e.id}" ${e.name === editor() ? "selected" : ""}>${esc(e.name)}</option>`).join("")}</select>` : `<span class="muted">No editor found on this computer</span>`}</div></div></section>`}
     <section class="group"><div class="group-head"><h2>Commits</h2></div>

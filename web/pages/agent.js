@@ -6,6 +6,7 @@ import { newest, scrollEnd, main, rerender, atEnd, drawSoon, toast } from "../dr
 import { fileOf, linkIn, newFiles, openFile } from "../files.js";
 import { screenCtl, shown, screenState, screenNote } from "../screen.js";
 import { clip } from "../composer.js";
+import { mic } from "../voice.js";
 import { saidHtml, rulesHtml, showGuide, showSkills } from "./rules.js";
 import { catchUp, eventHtml, wasOpen } from "../events.js";
 import { loadChanges, stepLines } from "./changes.js";
@@ -48,7 +49,7 @@ export function livePage(id) {
         <div id="plug-panels"></div>
       </div>
     </div>
-    <div class="composer">${newest}<div id="getting"></div><form data-form="say"><div class="fits" id="fits" hidden></div><div class="tray"></div><fieldset class="until" id="until" disabled hidden></fieldset>${clip}${goalButton}<textarea rows="1" placeholder="Message ${esc(a.name)}" ${aria(`Message ${a.name}`)} aria-autocomplete="list" name="text"></textarea><button class="send" title="Send" aria-label="Send">↑</button></form></div>
+    <div class="composer">${newest}<div id="getting"></div><form data-form="say"><div class="fits" id="fits" hidden></div><div class="tray"></div><fieldset class="until" id="until" disabled hidden></fieldset>${clip}${goalButton}<textarea rows="1" placeholder="Message ${esc(a.name)}" ${aria(`Message ${a.name}`)} aria-autocomplete="list" name="text"></textarea>${mic()}<button class="send" title="Send" aria-label="Send">↑</button></form></div>
   </div>`;
 }
 

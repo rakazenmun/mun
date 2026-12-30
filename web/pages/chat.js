@@ -6,6 +6,7 @@ import { app, api, here, PAGE, agentById, raceNow } from "../state.js";
 import { found, esc, doing, $, ago, tint, nick, bubble, filesOf, long } from "../text.js";
 import { atEnd, newest, scrollEnd, main, render, toast } from "../draw.js";
 import { clip } from "../composer.js";
+import { mic } from "../voice.js";
 import { svg } from "../places.js";
 import { offerHtml } from "./rules.js";
 import { point } from "./old.js";
@@ -31,7 +32,7 @@ export function chatPage() {
     <div class="room" id="room">${chat.length ? chatRows(chat) : noMessages()}</div>
     <div class="going" id="going">${goingHtml()}</div>
     <div class="busy" id="busy" hidden></div>
-    <div class="composer">${newest}<form data-form="post"><div class="fits" id="fits" hidden></div><div class="tray"></div><label class="to"><span>Everyone</span><svg viewBox="0 0 10 6"><path d="M1 1l4 4 4-4"/></svg><select name="to" aria-label="To">${toHtml()}</select></label>${clip}<textarea rows="1" placeholder="Message" aria-label="Message" aria-autocomplete="list" name="text"></textarea><span class="ways-in" ${here("agents").length > 1 ? "" : "hidden"}><button type="button" data-act="start-race" title="Agents do the same job, you keep the best">${svg("race")}Race</button><button type="button" data-act="start-debate" title="Two agents argue a question">${svg("debate")}Debate</button></span><button class="send" title="Send" aria-label="Send">↑</button></form></div>
+    <div class="composer">${newest}<form data-form="post"><div class="fits" id="fits" hidden></div><div class="tray"></div><label class="to"><span>Everyone</span><svg viewBox="0 0 10 6"><path d="M1 1l4 4 4-4"/></svg><select name="to" aria-label="To">${toHtml()}</select></label>${clip}<textarea rows="1" placeholder="Message" aria-label="Message" aria-autocomplete="list" name="text"></textarea><span class="ways-in" ${here("agents").length > 1 ? "" : "hidden"}><button type="button" data-act="start-race" title="Agents do the same job, you keep the best">${svg("race")}Race</button><button type="button" data-act="start-debate" title="Two agents argue a question">${svg("debate")}Debate</button></span>${mic()}<button class="send" title="Send" aria-label="Send">↑</button></form></div>
   </div>`;
 }
 

@@ -1,4 +1,4 @@
-import { app, headers } from "./state.js";
+import { app, agentById, headers } from "./state.js";
 import { $ } from "./text.js";
 import { main } from "./draw.js";
 import { fill, waits } from "./kept.js";
@@ -52,6 +52,20 @@ export function give(hash) {
   if (waits(hash)) return;
   fill(form, { files: [], ...draft, files: [...(draft.files || [])] });
   if (form.to && draft.to && [...form.to.options].some((o) => o.value === draft.to)) form.to.value = draft.to;
+}
+
+export const spot = () => at;
+
+// words you said before you left the page. what you typed there since stays
+export function add(key, was, text, to) {
+  const form = key === at && $(".composer form", main);
+  const now = (form ? form.text.value : app.drafts[key]?.text) || "";
+  const i = now.lastIndexOf(was);
+  if (i < 0 || (key.startsWith("agent/") && !agentById(key.slice(6)))) return;
+  const whole = now.slice(0, i) + text + now.slice(i + was.length);
+  if (!form) return put(key, (app.drafts[key] = { ...(to && { to }), ...app.drafts[key], text: whole }));
+  form.text.value = whole;
+  form.text.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
 // what didn't reach mun while it was away is still newer than what mun has

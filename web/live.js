@@ -40,6 +40,7 @@ import { isSettings } from "./places.js";
 import { side, paintSaves } from "./side.js";
 import { hear } from "./sound.js";
 import { linkIn, newFiles } from "./files.js";
+import { onVoice } from "./voice.js";
 import { dashSoon } from "./render.js";
 import { paintPlans } from "./plans.js";
 import { notify } from "./notify.js";
@@ -281,6 +282,7 @@ export function onEvent(p) {
     if (p.box.status === "ready") retryScreen();
     return;
   }
+  if (p.op === "voice") return onVoice(p.voice);
   if (p.op === "local") {
     const was = app.local.status;
     app.local = p.local;
