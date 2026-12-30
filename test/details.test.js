@@ -163,7 +163,7 @@ test("an Excel sheet keeps empty cells and empty texts in place", async () => {
   end.writeUInt16LE(2, 10);
   end.writeUInt32LE(at, 16);
   const lines = (await docs.text("a.xlsx", Buffer.concat([...zip, ...dir, end]))).split("\n");
-  assert.deepEqual(lines, ["Sheet 1", "Name\t\tPhone ✆", "", `1${"\t".repeat(27)}28`]);
+  assert.deepEqual(lines, ["# Sheet 1", "Name,,Phone ✆", "", `1${",".repeat(27)}28`]);
 });
 
 test("limits are waited out for as long as the company says", (t) => {

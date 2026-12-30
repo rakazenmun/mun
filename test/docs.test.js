@@ -40,9 +40,9 @@ test.after(() => {
 
 test("documents come back as text", async () => {
   assert.equal(await docs.text(path.join(files, "a.pdf")), "Page 1\nHello from a PDF page one\n\nPage 2\nSecond page text");
-  assert.equal(await docs.text(path.join(files, "a.docx")), "Title\nHello docx & friends.\nSecond para.");
-  assert.equal(await docs.text(path.join(files, "a.xlsx")), "Sheet 1\na\tb\n1\thello\n2\tworld");
-  assert.match(await docs.text(path.join(files, "a.pptx")), /^Slide 1\nTitle\nHello docx/);
+  assert.equal(await docs.text(path.join(files, "a.docx")), "# Title\n\nHello docx & friends.\n\nSecond para.");
+  assert.equal(await docs.text(path.join(files, "a.xlsx")), "# a\na,b\n1,hello\n2,world");
+  assert.match(await docs.text(path.join(files, "a.pptx")), /^# Title\n\nHello docx/);
 });
 
 test("a small file that unpacks to something huge isn't read", async () => {
