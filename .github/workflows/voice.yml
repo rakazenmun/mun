@@ -1,0 +1,58 @@
+name: voice
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/voice/**"
+      - "web/voice.js"
+      - "web/ear.js"
+      - "test/voice/**"
+      - ".github/workflows/voice.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: voice-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  real:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest, windows-11-arm]
+        built: [""]
+        include:
+          - { os: macos-latest, built: "dist/mac-arm64/mun.app/Contents/MacOS/mun" }
+          - { os: windows-latest, built: "dist/win-unpacked/mun.exe" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      MUN_E2E_SHOTS: ${{ github.workspace }}/e2e-shots
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - if: matrix.built
+        run: npm run app
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - if: matrix.built
+        shell: bash
+        run: node -p "'MUN_APP=' + require('path').resolve('${{ matrix.built }}')" >> "$GITHUB_ENV"
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a node test/run.mjs test/voice/real.e2e.js
+      - if: runner.os != 'Linux'
+        run: node test/run.mjs test/voice/real.e2e.js
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: voice-${{ matrix.os }}-${{ matrix.built && 'built' || 'code' }}
+          path: e2e-shots
+          if-no-files-found: ignore
