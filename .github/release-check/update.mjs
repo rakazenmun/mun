@@ -221,7 +221,7 @@ const closed = (it) => new Promise((r) => it.app.process().once("exit", r));
 // Run
 let it;
 try {
-  it = await open(exe, { MUN_RELEASES_URL: released ? "https://api.github.com/repos/rakazenmun/mun/releases/latest" : `${feed}/latest` });
+  it = await open(exe, { MUN_RELEASES_URL: released ? "" : `${feed}/latest` });
   await it.app.evaluate(({ app, dialog }, { feed, pick, mac, released }) => {
     globalThis.asked = [];
     dialog.showMessageBox = (...args) => {
@@ -249,6 +249,10 @@ try {
   await it.api("POST", "/api/chat", { to: "Dee", text: "Take a while.", project: "main" });
   await until(async () => (await it.api("GET", `/api/agents/${dee}`)).events.some((e) => e.type === "tool" && e.status === "running"), 20000);
 
+  if (mac && released) {
+    const { rate } = await (await fetch("https://api.github.com/rate_limit")).json();
+    console.log(`GitHub answers this address ${rate.remaining} more times this hour`);
+  }
   const asked = await until(() => it.app.evaluate(() => globalThis.asked[0]), 120000);
   console.log(`asked: ${asked.message} / ${asked.detail}`);
   let next = exe;
