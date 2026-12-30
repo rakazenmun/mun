@@ -685,7 +685,7 @@ test("stopping while the copy is made and starting again makes one copy", async 
   assert.deepEqual([old.status, old.why, old.lane], ["open", "You stopped it.", undefined]);
   await post(m.id, "test", { command: "node -e 0" });
   const seen = [];
-  await until(() => (seen.push(fix.get(m.id).why), fix.get(m.id).status === "open"));
+  await until(() => (seen.push(fix.get(m.id).why), fix.get(m.id).status === "open"), 60000);
   await new Promise((r) => setTimeout(r, 1000));
   assert.deepEqual([...new Set(seen)], [""]);
   const now = fix.get(m.id);

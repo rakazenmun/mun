@@ -282,7 +282,8 @@ test("it asks GitHub little, stops at the limit, and lets a finished one go", as
   const s = await setup();
   const mine = (from) => gh.hits.slice(from).filter((h) => h.url.includes(`/repos/${s.name}/`) || h.url === "/api/graphql");
   gh.checks[s.tip()] = [run(311, "app", null)];
-  await s.look();
+  // mun's own look can have started before the check was there
+  await until(async () => (await s.look()).checks.length);
   let from = gh.hits.length;
   await s.pr("/check");
   await tick();
