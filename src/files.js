@@ -282,7 +282,7 @@ async function land(job) {
   if (job.go) return;
   // it was saved again meanwhile, and this one is safer to go back to than the one before it
   const newer = line.has(key);
-  if (newer && job.whole && next && fs.existsSync(next)) move(next, spareOf(key));
+  if (newer && job.whole && !job.old && next && fs.existsSync(next)) move(next, spareOf(key));
   else if (next) fs.rmSync(next, { force: true });
   if (newer) return;
   if (!job.old) safe(job);

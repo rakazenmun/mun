@@ -183,6 +183,31 @@ test("a slow disk doesn't hold up the app, and what's not flushed yet has the la
   }
 });
 
+test("an old flush that ends late doesn't take the place of a newer safe copy", async () => {
+  const file = at("agents/behind/steps.json");
+  const copy = at("good/agents/behind/steps.json");
+  files.put(file, "[0]", { sure: true });
+  await files.landed();
+  const d = disk(100);
+  try {
+    files.put(file, "[1]", { sure: true });
+    await new Promise((r) => setTimeout(r, 40));
+    files.put(file, "[2]", { sure: "step" });
+    assert.ok(!fs.existsSync(copy));
+    files.put(file, "[3]", { sure: true });
+    const had = new Set();
+    let ended = false;
+    files.landed().then(() => (ended = true));
+    await until(() => {
+      if (fs.existsSync(copy)) had.add(real.readFileSync(copy, "utf8"));
+      return ended;
+    });
+    assert.deepEqual([...had], ["[2]"]);
+  } finally {
+    d.back();
+  }
+});
+
 test("a file a power cut left empty before its first flush counts as never written", async () => {
   const file = at("agents/behind/first.json");
   files.put(file, "[1]", { sure: true });
