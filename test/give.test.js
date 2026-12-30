@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const user = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-give-")));
+const user = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mun-give-")));
 process.env.HOME = process.env.USERPROFILE = user;
 process.env.MUN_HOME = path.join(user, ".mun");
 const store = await import("../src/store.js");

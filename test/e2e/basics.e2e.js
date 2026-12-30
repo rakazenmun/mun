@@ -214,7 +214,7 @@ test("a broken PDF says so and still downloads", async () => {
 });
 
 test("messages show their time and copy whole", async () => {
-  const read = () => app.evaluate(({ clipboard }) => clipboard.readText());
+  const read = async () => (await app.evaluate(({ clipboard }) => clipboard.readText())).replaceAll("\r\n", "\n");
   for (const hash of ["#/chat", `#/agent/${ada.id}`]) {
     await go(page, hash);
     const msg = page.locator("#room > .msg, #feed > .ev-msg").last();
@@ -239,8 +239,10 @@ test("right click offers what fits what's under it", async () => {
   await page.locator(".composer textarea").fill("hello there");
   await page.locator(".composer textarea").click({ button: "right" });
   assert.deepEqual((await labels()).slice(-4).map((l) => l.replace(/&/g, "")), ["Cut", "Copy", "Paste", "Select All"]);
+  await page.evaluate(() => getSelection().selectAllChildren(document.getElementById("room")));
   await page.locator("#room .atts img").first().click({ button: "right" });
   assert.deepEqual(await labels(), ["Copy Picture", "Save Picture…"]);
+  await page.evaluate(() => getSelection().removeAllRanges());
   const got = await gets(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes("#/chat"))).then(async () => {
     await app.evaluate(() => (globalThis.keep = true));
     await page.locator("#room .atts img").first().click({ button: "right" });
