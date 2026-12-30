@@ -92,6 +92,7 @@ let here = 0;
 let timer = null;
 
 const agentOf = (id) => store.getAgentData(id)?.as || id;
+const pageOf = (id) => (store.getAgentData(id)?.boss ? "#/boss" : `#/agent/${id}`);
 const bad = { error: "hit an error", budget: "reached its budget" };
 
 export function seen() {
@@ -136,7 +137,7 @@ function hear(p) {
   if (p.op === "request") {
     const { id, agentId, agent, race, fix } = p.request;
     const who = agentOf(agentId);
-    const w = waiting.get(who) || { id: who, name: agent, hash: fix ? `#/merge/${fix}` : race ? "#/race" : `#/agent/${agentId}`, at: Date.now(), asks: new Set() };
+    const w = waiting.get(who) || { id: who, name: agent, hash: fix ? `#/merge/${fix}` : race ? "#/race" : pageOf(agentId), at: Date.now(), asks: new Set() };
     w.asks.add(id);
     waiting.set(who, w);
     soon();
@@ -146,11 +147,11 @@ function hear(p) {
     const { id, name, status, race } = p.agent;
     const before = was.get(id);
     was.set(id, status);
-    if (before !== status && bad[status] && !race) later(id, name, bad[status], `#/agent/${id}`);
+    if (before !== status && bad[status] && !race) later(id, name, bad[status], pageOf(id));
   }
   if (p.op === "chat" && p.msg.to === "user" && p.msg.from !== "user" && !p.msg.quiet) {
     const a = store.live().find((a) => a.name === p.msg.from && (a.project || "main") === (p.msg.project || "main")) || store.getAgentData(p.msg.about);
-    if (a) later(a.id, a.name, "wrote to you", `#/agent/${a.id}`);
+    if (a) later(a.id, a.name, "wrote to you", pageOf(a.id));
   }
 }
 

@@ -13,7 +13,7 @@ const lost = ["error", "budget"];
 
 // asks first, because an agent stands still until you answer
 export function waiting() {
-  if (app.requests.length) return app.requests.map((r) => ({ ask: r.id, project: home(agentById(r.agentId) || mergeById(r.fix) || app.races.find((x) => x.id === r.race)), to: r.fix ? `#/merge/${r.fix}` : r.race ? "#/race" : `#/agent/${r.agentId}` }));
+  if (app.requests.length) return app.requests.map((r) => ({ ask: r.id, project: home(agentById(r.agentId) || mergeById(r.fix) || app.races.find((x) => x.id === r.race)), to: r.fix ? `#/merge/${r.fix}` : r.race ? "#/race" : agentById(r.agentId)?.boss ? "#/boss" : `#/agent/${r.agentId}` }));
   const out = app.agents.filter((a) => lost.includes(a.status) || a.cut || a.held).map((a) => ({ project: home(a), to: `#/agent/${a.id}` }));
   for (const r of app.races) if (r.status === "open" && !raceOn(r)) out.push({ project: home(r), to: "#/race" });
   for (const m of app.merges) if (m.status === "open") out.push({ project: home(m), to: `#/merge/${m.id}` });
@@ -33,9 +33,9 @@ export async function goNext() {
   if (!sheet.hidden) closeSheet();
   const open = asking();
   if (open === "sure") return;
-  const at = all.findIndex((x) => (x.ask ? x.ask === open : x.project === app.project && x.to === location.hash));
+  const at = all.findIndex((x) => (x.ask ? x.ask === open : [app.project, "boss"].includes(x.project) && x.to === location.hash));
   const x = all[(at + 1) % all.length];
-  if (x.project !== app.project) await api("PATCH", `/api/projects/${x.project}`, { current: true });
+  if (x.project !== app.project && x.project !== "boss") await api("PATCH", `/api/projects/${x.project}`, { current: true });
   location.hash = x.to;
   if (!x.ask) return;
   const r = app.requests.find((r) => r.id === x.ask);

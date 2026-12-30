@@ -236,6 +236,18 @@ test("a boss with no agents or lists around it stays out of everything else", as
   assert.equal(desk.get().data.project, "boss");
 });
 
+test("alerts about the boss open its own page", async () => {
+  const { alerts } = await import("../web/alerts.js");
+  const seen = [];
+  const hear = alerts({ say: (title, body, hash) => seen.push(hash), projectOf: (id) => (id === "b" ? "boss" : "main") });
+  hear({ op: "request", request: { id: "1", agentId: "b", agent: "Boss", kind: "boss", act: "stop", target: "Ada" } });
+  hear({ op: "chat", msg: { from: "Boss", to: "user", text: "Hi.", project: "boss" } });
+  hear({ op: "agent", agent: { id: "b", name: "Boss", status: "error", project: "boss" } });
+  hear({ op: "chat", msg: { from: "Ada", to: "user", text: "Hi.", project: "main" } });
+  hear({ op: "agent", agent: { id: "a", name: "Ada", status: "error", project: "main" } });
+  assert.deepEqual(seen, ["#/boss", "#/boss", "#/boss", "#/chat", "#/agent/a"]);
+});
+
 test("clear empties the chat and the list, and the agents stay", async () => {
   const n = agents.all().length;
   await api("POST", "/api/boss/clear");
