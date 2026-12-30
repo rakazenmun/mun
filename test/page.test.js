@@ -220,6 +220,17 @@ test("odd steps say what's wrong and stop there", { skip }, async () => {
   assert.match(await said("click Cover", "click Under"), /It can't be clicked, div#o is on top of it\./);
 });
 
+test("no key an agent presses gets at your clipboard", async () => {
+  const { Tab } = await import("../src/page/tab.js");
+  const sent = [];
+  const tab = new Tab({ on() {}, send: async (method, p) => (sent.push(p), {}) }, {});
+  for (const k of ["ctrl+v", "Ctrl+V", "cmd+v", "ctrl+shift+v", "ctrl + v", "ctrl+c", "cmd+x", "shift+Delete"]) await assert.rejects(tab.key(k), /the clipboard is the user's/, k);
+  assert.deepEqual(sent, []);
+  // the codes of - and . are the ones of Insert and Delete
+  for (const k of ["shift+-", "ctrl+-", "shift+.", "v", "shift+v", "ctrl+a", "Delete"]) await tab.key(k);
+  assert.deepEqual(sent.filter((p) => p.type !== "keyUp").map((p) => p.windowsVirtualKeyCode), [0, 0, 0, 86, 86, 65, 46]);
+});
+
 test("what looks wrong comes back without a picture, and a picture only when asked for", { skip }, async () => {
   const { look } = make({ "a.html": page(`<h1>Hi</h1><p style="color:#fff">Nobody sees this</p><div class="wide" style="width:3000px">Wide</div>`) });
   const out = await look({ page: "a.html" });

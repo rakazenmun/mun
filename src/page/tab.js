@@ -36,6 +36,18 @@ function said(args) {
   return [text, ...rest.map(show)].join(" ");
 }
 
+// what's on the clipboard is the user's, so a page can't change it
+const hands = `{
+  const { apply } = Reflect;
+  const low = String.prototype.toLowerCase;
+  const run = Document.prototype.execCommand;
+  Document.prototype.execCommand = function execCommand(name, ui, value) {
+    const what = "" + name;
+    const is = apply(low, what, []);
+    return is === "copy" || is === "cut" ? false : apply(run, this, [what, ui, value]);
+  };
+}`;
+
 const chatter = /^\[(vite|HMR|Fast Refresh)\]|React DevTools/;
 
 export class Tab {
@@ -47,6 +59,7 @@ export class Tab {
   async start(pass) {
     Object.assign(this, { pass, new: true });
     for (const d of ["Page", "Runtime", "Network", "Log", "Debugger"]) await this.send(`${d}.enable`);
+    await this.send("Page.addScriptToEvaluateOnNewDocument", { source: hands });
     await this.send("Debugger.setBreakpointsActive", { active: false });
     await this.send("Fetch.enable", { handleAuthRequests: true, patterns: [{ resourceType: "Document" }] });
     await this.send("Emulation.setFocusEmulationEnabled", { enabled: true });
@@ -273,7 +286,8 @@ export class Tab {
     const modifiers = bits.reduce((n, b) => n | (holds[b.toLowerCase()] || 0), 0);
     const known = keys[last.toLowerCase().replace(/^arrow/, "")];
     if (!known && [...last].length > 1) throw new Error(`There's no key called ${last}. Use names like Enter, Tab, Escape, Down or a.`);
-    const [key, code, text] = known || [last, last.toUpperCase().charCodeAt(0), last];
+    if (modifiers & 6 ? /^[cvx]$/i.test(last) : modifiers & 8 && last.toLowerCase() === "delete") throw new Error("Copy and paste are off, because the clipboard is the user's. Type the text with a step like type 2 some text.");
+    const [key, code, text] = known || [last, /^[a-z\d]$/i.test(last) ? last.toUpperCase().charCodeAt(0) : 0, last];
     const data = { key, code: known && key !== " " ? key : key === " " ? "Space" : /[a-z]/i.test(key) ? `Key${key.toUpperCase()}` : "", windowsVirtualKeyCode: code, modifiers };
     const types = text && !(modifiers & 7);
     await this.send("Input.dispatchKeyEvent", { type: types ? "keyDown" : "rawKeyDown", ...data, ...(types && { text }) });
