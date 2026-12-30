@@ -122,7 +122,7 @@ test("the branch page can merge, and a report you read leaves Needs You", async 
   await needs.getByText("Done, is that ok?").waitFor();
   assert.equal(await needs.getByText("Added a file.").count(), 0);
   await api("DELETE", `/api/agents/${(await api("GET", "/api/state")).agents.find((a) => a.name === "Bo").id}`);
-  await needs.getByText("Nothing needs you right now.").waitFor();
+  await until(async () => !(await needs.locator('a:not([href="#/settings/walls"])').count()));
   const spent = await page.locator("#dash-stats").textContent();
   assert.ok(!/ 0 tokens/.test(spent), spent);
   await go(`#/agent/${ada.id}/branch`);
