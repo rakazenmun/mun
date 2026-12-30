@@ -175,8 +175,10 @@ const forLong = ["list_files", "read_file"];
 export const fit = (list, local, long) => list.filter((t) => (local ? long || t.name !== "search_files" : t.name !== "move_file")).map((t) => ((local && !(long && forLong.includes(t.name))) || !short[t.name] ? t : { ...t, ...short[t.name] }));
 
 // a small model picks other tools once this is in, so it only hears it when the talk is about documents
-const makes = " A path that ends in .docx, .pptx or .xlsx makes a real Word, PowerPoint or Excel file. Write markdown for Word and PowerPoint, with --- between slides and ![name](chart.png) for a picture, and CSV for Excel, with # Name above each sheet and formulas like =SUM(B2:B5). To set the look, start with lines like color: navy, font: Georgia or dark: yes between two --- lines. edit_file changes these files too, with old taken from read_file.";
-export const withDocs = (t) => (t.name === "write_file" ? { ...t, description: t.description.replace("a text file.", "a file.") + makes } : t);
+const makes = " A path that ends in .docx, .pptx or .xlsx makes a real Word, PowerPoint or Excel file. Write markdown for Word and PowerPoint, with --- between slides and ![name](chart.png) for a picture, and CSV for Excel, with # Name above each sheet and formulas like =SUM(B2:B5). edit_file changes these files too, with old taken from read_file.";
+// asked for a plain letter, a small model copied these lines into it as they stand
+const looks = " Only when the user wants another look, start with lines like color: navy, font: Georgia or dark: yes between two --- lines.";
+export const withDocs = (t, local) => (t.name === "write_file" ? { ...t, description: t.description.replace("a text file.", "a file.") + makes + (local ? "" : looks) } : t);
 
 const needed = Object.fromEntries(tools.map((t) => [t.name, (t.params.required || []).filter((k) => t.params.properties[k].type === "string")]));
 

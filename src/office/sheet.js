@@ -153,6 +153,7 @@ const cellOf = (text) => {
   let bold;
   const m = /^\s*\*\*([^*]+)\*\*\s*$/.exec(s);
   if (m) [s, bold] = [m[1], true];
+  s = s.replace(/^\s*`([^`]+)`\s*$/, "$1");
   const f = /^\s*=([\s\S]+?)\s*$/.exec(s)?.[1].replace(/\s+→[\s\S]*$/, "");
   return { ...(f ? { f } : typed(s)), ...(bold && { bold }) };
 };
@@ -179,6 +180,7 @@ export function fromText(text) {
       start(h[1].replace(/^sheet\s*\d*\s*[:–-]\s*/i, "").replace(/[*`]/g, ""));
       continue;
     }
+    if (/^\s*(?:---+|\*\*\*+)\s*$/.test(l)) continue;
     const at = sheets.at(-1) || (l.trim() && start("Sheet1"));
     if (!at || (!l.trim() && !at.rows.length)) continue;
     if (/^\s*\|/.test(l) && isTable(all, i)) {

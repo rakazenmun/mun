@@ -17,10 +17,11 @@ const PIC = 1.5e7;
 // how it looks, in a few lines at the top
 const shades = { red: "DC2626", orange: "EA580C", yellow: "CA8A04", gold: "B45309", green: "15803D", teal: "0F766E", blue: COLOR, navy: "1E3A8A", purple: "7C3AED", pink: "DB2777", brown: "92400E", gray: "4B5563", grey: "4B5563", black: "1F2328" };
 
+// a small model leaves out one of the lines around them, or both
 function lookOf(text) {
-  const m = /^\s*---[ \t]*\n((?:[ \t]*[a-z]+[ \t]*:[^\n]*\n)+)[ \t]*---[ \t]*(?:\n|$)/i.exec(text);
-  const set = m && Object.fromEntries(m[1].trim().split("\n").map((l) => [l.split(":")[0].trim().toLowerCase(), l.slice(l.indexOf(":") + 1).trim().replace(/^["']|["']$/g, "")]));
-  if (!set || !["color", "font", "dark", "title", "theme"].some((k) => k in set)) return { rest: text, set: {} };
+  const m = /^\s*(?:---[ \t]*\n)?((?:[ \t]*(?:color|colour|font|dark|theme|title)[ \t]*:[^\n]*\n)+)(?:[ \t]*---[ \t]*(?:\n|$)|[ \t]*\n|$|(?=#))/i.exec(text);
+  const set = m && Object.fromEntries(m[1].trim().split("\n").map((l) => [l.split(":")[0].trim().toLowerCase().replace("colour", "color"), l.slice(l.indexOf(":") + 1).trim().replace(/^["']|["']$/g, "")]));
+  if (!set || !["color", "font", "dark", "theme"].some((k) => k in set)) return { rest: text, set: {} };
   const out = {};
   const c = (set.color || "").replace("#", "").toLowerCase();
   if (/^[\da-f]{6}$/.test(c)) out.color = c.toUpperCase();

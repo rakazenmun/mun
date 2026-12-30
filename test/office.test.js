@@ -145,6 +145,10 @@ test("a formula Excel can't read isn't written, and one that fails is told", asy
 test("the look comes from the lines at the top and stays through an edit", async () => {
   await go("write_file", { path: "look.pptx", content: "---\ncolor: green\nfont: Georgia\ndark: yes\n---\n# Hi\n\n---\n\n# Two\n\n- x" });
   await go("edit_file", { path: "look.pptx", old: "- x", new: "- y" });
+  await go("write_file", { path: "loose.docx", content: "color: navy\nfont: Georgia\n\nDear Ana,\n\nTitle: none" });
+  assert.equal(await says("read_file", { path: "loose.docx" }), "---\ncolor: 1e3a8a\nfont: Georgia\n---\n\nDear Ana,\n\nTitle: none");
+  await go("write_file", { path: "loose.xlsx", content: "color: navy\n---\n# Plan\n\n| What | Cost |\n|---|---|\n| Rent | 1200 |\n| **Total** | `=SUM(B2:B2)` |\n---\n" });
+  assert.match(await says("read_file", { path: "loose.xlsx" }), /# Plan\nWhat,Cost\nRent,1200\nTotal,=SUM\(B2:B2\) → 1200$/);
   assert.equal(await says("read_file", { path: "look.pptx" }), "---\ncolor: 15803d\nfont: Georgia\ndark: yes\n---\n\n# Hi\n\n---\n\n# Two\n\n- y");
 });
 
@@ -202,7 +206,8 @@ test("the old kinds are pointed at the new ones", async () => {
 test("only the talk about documents costs a local model the extra words", () => {
   const t = withDocs(tools.find((t) => t.name === "write_file"));
   assert.match(t.description, /\.docx, \.pptx or \.xlsx/);
-  assert.ok(t.description.length < 700);
+  assert.ok(t.description.length < 720);
+  assert.doesNotMatch(withDocs(tools.find((t) => t.name === "write_file"), true).description, /navy/);
 });
 
 test("an attacking file is turned away fast and mun stays up", async () => {
