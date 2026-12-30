@@ -97,7 +97,7 @@ jobs:
           - { os: ubuntu-latest, kind: appimage, do: fresh }
     name: ${{ matrix.do }} ${{ matrix.os }} ${{ matrix.kind }} ${{ matrix.choice }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 110
     env:
       FROM: ${{ inputs.from }}
       TO: ${{ inputs.to }}

@@ -221,6 +221,13 @@ const closed = (it) => new Promise((r) => it.app.process().once("exit", r));
 // Run
 let it;
 try {
+  // GitHub's shared Macs can be out of the 60 answers an hour an address gets
+  while (mac && released) {
+    const { rate } = await (await fetch("https://api.github.com/rate_limit")).json();
+    console.log(`GitHub answers this address ${rate.remaining} more times this hour`);
+    if (rate.remaining > 4) break;
+    await new Promise((done) => setTimeout(done, Math.max(5000, rate.reset * 1000 - Date.now() + 5000)));
+  }
   it = await open(exe, { MUN_RELEASES_URL: released ? "" : `${feed}/latest` });
   await it.app.evaluate(({ app, dialog }, { feed, pick, mac, released }) => {
     globalThis.asked = [];
@@ -249,10 +256,6 @@ try {
   await it.api("POST", "/api/chat", { to: "Dee", text: "Take a while.", project: "main" });
   await until(async () => (await it.api("GET", `/api/agents/${dee}`)).events.some((e) => e.type === "tool" && e.status === "running"), 20000);
 
-  if (mac && released) {
-    const { rate } = await (await fetch("https://api.github.com/rate_limit")).json();
-    console.log(`GitHub answers this address ${rate.remaining} more times this hour`);
-  }
   const asked = await until(() => it.app.evaluate(() => globalThis.asked[0]), 120000);
   console.log(`asked: ${asked.message} / ${asked.detail}`);
   let next = exe;
