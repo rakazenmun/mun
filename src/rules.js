@@ -106,6 +106,15 @@ export function pass(from, to) {
   save();
 }
 
+// an agent started for you doesn't get around what you told the others in the same folder never to touch
+export function walls(from, to) {
+  const all = state.rules.filter((x) => from.includes(x.agentId) && x.how === "never" && x.kind);
+  let n = 0;
+  for (const r of all) if (!has(to, r)) n += state.rules.push({ ...r, id: store.newId(), agentId: to }) && 1;
+  if (n) save();
+  return n;
+}
+
 // offers
 export function offer(agentId, { how, rule, kind, target }, said) {
   // a command or site that skips an ask has to be in the user's own message
