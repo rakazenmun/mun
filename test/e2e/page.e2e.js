@@ -174,11 +174,11 @@ test("a page's own window picks no certificate for a site", async () => {
 
 test("your clipboard stays yours, whatever an agent presses or its page does", async () => {
   const buttons = { Copy: "document.execCommand('copy')", Cut: "document.execCommand('Cut')", Paste: "document.execCommand('paste')", Read: "navigator.clipboard.readText().then((s) => (t.value = s))", Write: "navigator.clipboard.writeText('from the page')" };
-  await make("Eve", { "index.html": html(`<textarea id="t" aria-label="Notes">from the page</textarea>${Object.entries(buttons).map(([k, v]) => `<button onclick="t.select(); ${v}">${k}</button>`).join("")}`) });
+  await make("Gus", { "index.html": html(`<textarea id="t" aria-label="Notes">from the page</textarea>${Object.entries(buttons).map(([k, v]) => `<button onclick="t.select(); ${v}">${k}</button>`).join("")}`) });
   await app.evaluate(({ clipboard }) => clipboard.writeText("what you copied"));
   const steps = [...["ctrl+v", "cmd+v", "ctrl+shift+v", "shift+-", "ctrl+c", "cmd+x", "ctrl+-", "shift+Delete", "shift+."].map((k) => ["click Notes", "press ctrl+a", `press ${k}`]), ...Object.keys(buttons).map((b) => [`click ${b}`])];
-  await send("Eve", ...steps.map((list) => view({ page: "index.html", do: list })));
-  const out = await wait("Eve", steps.length);
+  await send("Gus", ...steps.map((list) => view({ page: "index.html", do: list })));
+  const out = await wait("Gus", steps.length);
   assert.equal(await app.evaluate(({ clipboard }) => clipboard.readText()), "what you copied");
   assert.deepEqual(out.filter((s) => s.includes("what you copied")), []);
   assert.equal(out.filter((s) => s.includes("the clipboard is the user's")).length, 6);
