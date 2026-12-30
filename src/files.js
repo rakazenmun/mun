@@ -291,7 +291,14 @@ export async function ahead(file, ms) {
 }
 
 async function land(job) {
-  const { key, next } = job;
+  const { key } = job;
+  let { next } = job;
+  // a virus scanner on windows holds a new file for a moment
+  for (let n = 1; win && !next && !job.go && n < 6 && fs.existsSync(key); n++) {
+    await nap(n * 20);
+    next = shot(key);
+  }
+  if (closing) return;
   try {
     if (!job.go) await (next || !win ? firmed(next || key) : press(key));
     else if (!closing) act(job);

@@ -171,8 +171,15 @@ test("a slow disk doesn't hold up the app, and what's not flushed yet has the la
     assert.deepEqual([files.text(inbox), fs.existsSync(inbox)], [null, true]);
     await new Promise((r) => setTimeout(r, 40));
     files.put(file, "[2]", { sure: true });
-    await until(() => real.readFileSync(copy, "utf8") === "[1]");
-    await files.landed();
+    const had = new Set();
+    let ended = false;
+    files.landed().then(() => (ended = true));
+    await until(() => {
+      if (fs.existsSync(copy)) had.add(real.readFileSync(copy, "utf8"));
+      return ended;
+    });
+    assert.ok(had.has("[1]") || process.platform === "win32", [...had].join());
+    assert.ok([...had].every((x) => ["[0]", "[1]"].includes(x)), [...had].join());
     assert.deepEqual([fs.existsSync(copy), fs.existsSync(`${copy}.next`), fs.existsSync(inbox)], [false, false, false]);
     files.drop(inbox);
     files.put(inbox, '["new"]', { sure: true });
