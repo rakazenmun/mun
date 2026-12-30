@@ -929,7 +929,7 @@ index aa2d572..a68ff60 100644
  }
  
 diff --git a/src/wall/windows.js b/src/wall/windows.js
-index bed6fb2..a45671b 100644
+index bed6fb2..7891587 100644
 --- a/src/wall/windows.js
 +++ b/src/wall/windows.js
 @@ -3,9 +3,11 @@ import path from "node:path";
@@ -944,14 +944,17 @@ index bed6fb2..a45671b 100644
  
  const run = promisify(execFile);
  const source = fileURLToPath(new URL("./wall.cs", import.meta.url));
-@@ -42,12 +44,25 @@ export async function find() {
+@@ -42,12 +44,28 @@ export async function find() {
  
  const live = new Set();
  
 -function around(dir, skip) {
 +const hives = ["Software\\SimonTatham", "Software\\Martin Prikryl", "Software\\OpenSSH\\Agent"];
 +
-+export const spot = path.join(home, "open");
++const own = path.join(home, "open");
++// only a walled mun trusts an inherited helper dir so an agent command can't point an unwalled mun at a folder of its own
++export const helperDir = (env = process.env) => (env.MUN_WALLED === "1" && env.MUN_HELPERS ? env.MUN_HELPERS : own);
++export const spot = helperDir();
 +export const quote = (f) => (/\s/.test(f) ? JSON.stringify(f) : f);
 +// node realpaths a --require path to its long form before opening it so a short 8.3 home like RUNNER~1 slips past the free rule
 +const full = (f) => { try { return fs.realpathSync.native(f); } catch { return f; } };
@@ -972,7 +975,7 @@ index bed6fb2..a45671b 100644
      else rows.push(`shut ${full}`);
    }
    return rows;
-@@ -60,31 +75,63 @@ function gone(id, now) {
+@@ -60,31 +78,63 @@ function gone(id, now) {
    return old.filter((r) => !now.includes(r)).map((r) => r.slice(r.indexOf(" ") + 1));
  }
  
@@ -1043,12 +1046,12 @@ index bed6fb2..a45671b 100644
    const shell = path.join(root, "System32", "cmd.exe");
    lines.push(`run ${Buffer.from(command.exact || `"${shell}" /d /s /c "${command}"`).toString("base64")}`);
    const dir = path.join(home, "wall");
-@@ -92,5 +139,5 @@ export function wrap(bin, p, command) {
+@@ -92,5 +142,5 @@ export function wrap(bin, p, command) {
    const file = path.join(dir, `run-${crypto.randomBytes(6).toString("hex")}.txt`);
    fs.writeFileSync(file, lines.join("\n"));
    setTimeout(() => fs.rm(file, { force: true }, () => {}), 60000).unref();
 -  return { file: bin, args: [file], shell: `${file}.pid`, env: { TEMP: p.tmp, TMP: p.tmp, TMPDIR: p.tmp } };
-+  return { file: bin, args: [file], shell: `${file}.pid`, env: { TEMP: p.tmp, TMP: p.tmp, TMPDIR: p.tmp, ...(!p.names && { NODE_OPTIONS: `--require=${quote(copy("names.cjs"))}` }) } };
++  return { file: bin, args: [file], shell: `${file}.pid`, env: { TEMP: p.tmp, TMP: p.tmp, TMPDIR: p.tmp, MUN_WALLED: "1", MUN_HELPERS: spot, ...(!p.names && { NODE_OPTIONS: `--require=${quote(copy("names.cjs"))}` }) } };
  }
 diff --git a/test/asks-walls.test.js b/test/asks-walls.test.js
 index 2e0822e..b8113f1 100644
@@ -1132,7 +1135,7 @@ index 54eca1b..e52093f 100644
    await press("Allow Once");
    await sheet().locator("h2", { hasText: "wants to let a command read this" }).waitFor();
 diff --git a/test/walls.test.js b/test/walls.test.js
-index bcd1123..76852e9 100644
+index bcd1123..6308ca9 100644
 --- a/test/walls.test.js
 +++ b/test/walls.test.js
 @@ -25,10 +25,7 @@ const rc = path.join(top, "rc.txt");
@@ -1448,6 +1451,20 @@ index bcd1123..76852e9 100644
    assert.match(await run(a, `copy /y "${process.execPath}" own.exe && del own.exe`), /exit code 0/);
    for (const f of [key, `${key}.pub`]) fs.rmSync(f);
  });
+@@ -771,3 +864,13 @@ test("logins a package manager keeps in odd places are closed, and only its own
+   for (const f of at(...files.slice(0, 4))) assert.ok(deny.includes(f), f);
+   fs.rmSync(fake, { recursive: true, force: true });
+ });
++
++test("an unwalled mun ignores an inherited helper dir and only a walled one trusts it", async () => {
++  const { helperDir } = await import("../src/wall/windows.js");
++  const own = path.join(store.home, "open");
++  assert.equal(helperDir({}), own);
++  assert.equal(helperDir({ MUN_HELPERS: path.join(top, "evil", "open") }), own);
++  assert.equal(helperDir({ MUN_WALLED: "1" }), own);
++  const parent = path.join(top, "parent", "open");
++  assert.equal(helperDir({ MUN_WALLED: "1", MUN_HELPERS: parent }), parent);
++});
 diff --git a/test/walls/attack.mjs b/test/walls/attack.mjs
 new file mode 100644
 index 0000000..e0195cb
