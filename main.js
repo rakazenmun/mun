@@ -342,7 +342,7 @@ document.querySelectorAll(".kpal, .themes, .replay, .debate").forEach((el) => ne
 const dl = document.querySelector(".dl");
 const ua = navigator.userAgent;
 const phone = /Android|iPhone|iPad/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1);
-if (/Mac/.test(ua) && !phone) document.querySelector(".dl-size").textContent = "2.3 GB";
+if (/Mac/.test(ua) && !phone) document.querySelector(".dl-size").textContent = "3.5 GB";
 
 async function links() {
   const res = await fetch("https://api.github.com/repos/rakazenmun/mun/releases/latest");
