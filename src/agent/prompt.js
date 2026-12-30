@@ -1,5 +1,5 @@
 import * as store from "../store.js";
-import { fit, tools, unsighted, host } from "../tools.js";
+import { fit, tools, unsighted, host, withDocs } from "../tools.js";
 import * as rules from "../rules.js";
 import * as plugins from "../plugins.js";
 import * as box from "../box.js";
@@ -65,6 +65,7 @@ const shared = new Set(["make_agent", "list_tasks", "add_task", "update_task", "
 
 const asks = {
   make_agent: /\b(?:agents?|helpers?|teams?|teammates?|assistants?|delegate|hire)\b/i,
+  docs: /\b(?:word|docx?|excel|xlsx?|spread ?sheets?|sheets?|slides?|slide ?show|decks?|power ?point|pptx?|presentations?|documents?|letter|report|resume|cv|invoice|budget|essay)\b/i,
   add_task: /\b(?:tasks?|board|to-?dos?)\b/i,
 };
 const heard = new WeakMap();
@@ -99,6 +100,7 @@ export function toolsFor(r) {
     .filter((t) => (r.data.race ? !shared.has(t.name) : t.name !== "make_agent" || lead(pid(r)) === r))
     .filter((t) => !["list_tasks", "update_task"].includes(t.name) || onBoard(r))
     .map((t) => (t.name === "send_message" ? { ...t, params: { ...t.params, properties: { ...t.params.properties, to: { type: "string", enum: names } } } } : t))
+    .map((t) => (!isLocal(r) || wanted(r, "docs") ? withDocs(t) : t))
     .map((t) => (r.sees === false && unsighted[t.name] ? { ...t, ...unsighted[t.name] } : t))
     .map((t) => (t.name === "run_command" ? command(r, t) : wide(r, t)))
     .concat(mcp.toolsFor(r.data), plugins.tools(r.data));

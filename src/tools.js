@@ -174,6 +174,10 @@ const forLong = ["list_files", "read_file"];
 
 export const fit = (list, local, long) => list.filter((t) => (local ? long || t.name !== "search_files" : t.name !== "move_file")).map((t) => ((local && !(long && forLong.includes(t.name))) || !short[t.name] ? t : { ...t, ...short[t.name] }));
 
+// a small model picks other tools once this is in, so it only hears it when the talk is about documents
+const makes = " A path that ends in .docx, .pptx or .xlsx makes a real Word, PowerPoint or Excel file. Write markdown for Word and PowerPoint, with --- between slides and ![name](chart.png) for a picture, and CSV for Excel, with # Name above each sheet and formulas like =SUM(B2:B5). To set the look, start with lines like color: navy, font: Georgia or dark: yes between two --- lines. edit_file changes these files too, with old taken from read_file.";
+export const withDocs = (t) => (t.name === "write_file" ? { ...t, description: t.description.replace("a text file.", "a file.") + makes } : t);
+
 const needed = Object.fromEntries(tools.map((t) => [t.name, (t.params.required || []).filter((k) => t.params.properties[k].type === "string")]));
 
 export function real(p) {
@@ -450,6 +454,27 @@ export function written(a, file) {
 function before(spot) {
   try {
     return fs.lstatSync(spot.full).size < 1e6 ? open(grab(spot)).text : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// a picture for a document comes from the agent's own folder and nowhere else
+const picture = (agent, spot, ctx) => (src) => {
+  for (const p of [path.join(path.dirname(spot.full), src), src]) {
+    try {
+      const at = seek(agent, p);
+      if (at.inside && !at.git && !ctx.shut?.(at.show) && !env.brought(at.full) && fs.lstatSync(at.full).size < MOVED / 10) return grab(at);
+    } catch {}
+  }
+  return null;
+};
+
+const isZip = (data) => data[0] === 0x50 && data[1] === 0x4b;
+
+async function readDoc(spot) {
+  try {
+    return await docs.text(spot.full, grab(spot));
   } catch {
     return undefined;
   }
@@ -1154,6 +1179,26 @@ function onScreen({ front, open, terms }) {
   ].filter(Boolean).join("\n");
 }
 
+async function editDoc(agent, input, ctx, spot, data) {
+  const kind = docs.kindOf(spot.full);
+  const clean = (s) => (ctx.help ? small.unfold(s) : s).replace(/\r\n?/g, "\n");
+  const [old, now] = [clean(input.old), clean(input.new)];
+  if (!old) throw new Error("old is empty. Copy the exact text to replace from what read_file gives for this file.");
+  if (old === now) throw new Error("old and new are the same, so nothing changed.");
+  const got = await docs.change(spot.full, data, old, now, input.all, picture(agent, spot, ctx));
+  if (now.includes(gone) && env.has(got.was)) throw new Error(`${spot.show} has the real value where you see [key hidden]. Pick old from a part without it, and leave it out of new.`);
+  if (!got.hits) throw new Error(ctx.help && (await docs.made(data)) ? small.again(ctx.help, spot, got.was, `Couldn't find old in ${spot.show}.`, near(got.was, old, true), now) : `Couldn't find old in ${spot.show}. ${near(got.was, old, spot.inside)}`);
+  if (!got.data) throw new Error(`old appears ${got.hits} times in ${spot.show}. Add nearby text so it appears once, or set all to true.`);
+  if (!data.equals(grab(spot))) throw new Error(`${spot.show} changed while mun was editing it, so nothing was written. Read it again first.`);
+  ctx.help?.seen.add(spot.full);
+  const done = track(agent, "edit_file", spot.show, spot.full, spot.show);
+  put(spot, got.data);
+  seen.edited(agent, spot.full, data, got.data);
+  const change = done();
+  const places = `${got.hits} place${got.hits === 1 ? "" : "s"}`;
+  return { output: [`Changed ${places} in ${spot.show}, ${kind === "Excel" ? "an" : "a"} ${kind} file.`, ...got.notes].join(" "), label: spot.show, note: `edit · ${places}`, files: true, change };
+}
+
 export async function runTool(agent, name, input, ctx) {
   if (!needed[name]) throw new Error(`There is no tool called ${name}.`);
   if (!input || typeof input !== "object") throw new Error("The tool input was not valid JSON.");
@@ -1206,27 +1251,37 @@ export async function runTool(agent, name, input, ctx) {
 
   if (name === "write_file") {
     const spot = seek(agent, input.path);
-    if (small.packed.test(spot.full)) throw new Error(ctx.help ? small.fake(spot.show, "") : `write_file only writes text, so ${path.basename(spot.full)} would come out broken. To copy or rename a file, use run_command.`);
+    const kind = docs.kindOf(spot.full);
+    const next = docs.newer(spot.full);
+    if (next) throw new Error(`mun makes ${next} files, so name it ${path.basename(spot.full).replace(/\.\w+$/, next)}.`);
+    if (!kind && small.packed.test(spot.full)) throw new Error(ctx.help ? small.fake(spot.show, "") : `write_file only writes text, so ${path.basename(spot.full)} would come out broken. To copy or rename a file, use run_command.`);
     if (!temp(agent, spot)) await gate(ctx, spot, input.reason, "write", "write this file", true);
     const had = fs.existsSync(spot.full);
     if (had && fs.statSync(spot.full).isDirectory()) throw new Error("That path is a folder. Add the file's name to the end of it.");
     // asked to rename a photo, a model wrote one line of text over it
-    if (had && !input.content.includes("\0") && binary(grab(spot))) throw new Error(`${spot.show} isn't text, and writing would replace all of it. To copy or rename a file, use run_command.`);
+    const old = had && kind && isZip(grab(spot)) ? grab(spot) : null;
+    if (old && !(await docs.made(old))) throw new Error(`${spot.show} wasn't made in mun, or something else changed it since, and writing would lose how it looks. Change its words with edit_file, or write to a new name.`);
+    if (had && !old && !input.content.includes("\0") && binary(grab(spot))) throw new Error(`${spot.show} isn't text, and writing would replace all of it. To copy or rename a file, use run_command.`);
     unbroken(spot, input.content);
     const clash = had && seen.clash(agent, spot.full, spot.show, grab(spot));
     if (clash) throw new Error(clash);
-    const was = had ? before(spot) : null;
+    const was = had ? (kind ? await readDoc(spot) : before(spot)) : null;
+    if (kind && input.content.includes(gone) && env.has(was || "")) throw new Error(`Some values in ${spot.show} are hidden from you, so writing [key hidden] would lose them. Use edit_file on just the lines you want to change.`);
     if (ctx.help) {
-      const stop = small.fake(spot.show, input.content) || small.byHand(ctx.help, spot.show) || small.blind(ctx.help, spot, was);
+      const stop = (!kind && small.fake(spot.show, input.content)) || small.byHand(ctx.help, spot.show) || small.blind(ctx.help, spot, was);
       if (stop) throw new Error(stop);
       input = { ...input, content: small.unfold(input.content, spot.show) };
       if (was?.trim() && was.trim() === input.content.trim()) throw new Error(`${spot.show} already says exactly this, so nothing changed.`);
       ctx.help.seen.add(spot.full);
     }
+    const doc = kind && (await docs.make(spot.full, input.content, picture(agent, spot, ctx), old));
+    if (old && !old.equals(grab(spot))) throw new Error(`${spot.show} changed while mun was writing it, so nothing was written. Read it again first.`);
+    const data = doc ? doc.data : input.content;
     const done = track(agent, "write_file", spot.show, spot.full, spot.show);
-    put(spot, input.content);
-    seen.saw(agent, spot.full, input.content);
+    put(spot, data);
+    seen.saw(agent, spot.full, data);
     const change = done();
+    if (doc) return { output: [`${had ? "Replaced" : "Created"} ${spot.show}, ${kind === "Excel" ? "an" : "a"} ${kind} file (${doc.about}).`, ...doc.notes].join(" "), label: spot.show, note: `${had ? "edit" : "new"} · ${doc.about.split(":")[0]}`, files: true, change };
     const n = input.content.split("\n").length - (input.content.endsWith("\n") ? 1 : 0);
     const lines = `${n} line${n === 1 ? "" : "s"}`;
     return { output: `${had ? "Replaced" : "Created"} ${spot.show} (${lines}).${ctx.help && was ? small.dropped(spot.show, was, input.content) : ""}`, label: spot.show, note: `${had ? "edit" : "new"} · ${lines}`, files: true, change, edit: { full: spot.full, show: spot.show, rel: spot.rel, repo: spot.root, was, now: input.content } };
@@ -1239,6 +1294,7 @@ export async function runTool(agent, name, input, ctx) {
     if (!temp(agent, spot)) await gate(ctx, spot, input.reason, "write", "edit this file");
     if (ctx.help && spot.inside) lost(agent, spot);
     const data = grab(spot);
+    if (docs.kindOf(spot.full) && isZip(data)) return editDoc(agent, input, ctx, spot, data);
     const { text, back } = open(data);
     if (!back) throw new Error(`Some of ${spot.show} isn't text, and edit_file would break that part. Change it with a command instead.`);
     const full = ctx.help && !input.old && spot.inside ? small.whole(spot.show, text, small.unfold(input.new, spot.show)) : null;
