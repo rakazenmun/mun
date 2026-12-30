@@ -185,6 +185,43 @@ test("a document you send opens from the chat, and it all fits a phone in the da
   await app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setSize(w, h), size);
 });
 
+test("a made document downloads as it is, and opens in the file window from the team chat", async () => {
+  await app.evaluate(({ session }, dir) => {
+    globalThis.downs = [];
+    session.defaultSession.on("will-download", (ev, item) => {
+      const row = { name: item.getFilename(), at: `${dir}/${globalThis.downs.length}.down` };
+      globalThis.downs.push(row);
+      item.setSavePath(row.at);
+      item.once("done", (e, state) => (row.state = state));
+    });
+  }, top);
+  const gets = async (press) => {
+    const n = await app.evaluate(() => globalThis.downs.length);
+    await press();
+    const got = await until(() => app.evaluate((_, n) => globalThis.downs[n]?.state && globalThis.downs[n], n), "The download");
+    return [got.name, got.state, fs.readFileSync(got.at).equals(fs.readFileSync(path.join(folder, got.name)))];
+  };
+  assert.deepEqual(await gets(() => page.locator('#files [data-get="budget.xlsx"]').first().evaluate((el) => el.click())), ["budget.xlsx", "completed", true]);
+  mock.queue.by.Ada = [[{ tool: "send_message", input: { to: "user", text: "The slides, and `budget.xlsx` for the money.", files: ["volcanoes.pptx"] } }]];
+  await call("POST", "/api/chat", { to: "Ada", text: "Send me the slides" });
+  await idle();
+  await page.evaluate(() => (location.hash = "#/chat"));
+  const inside = page.frameLocator(".sheet mun-doc iframe");
+  await page.locator("#room .doc", { hasText: "volcanoes.pptx" }).last().click();
+  await inside.locator(".slide").nth(2).waitFor();
+  assert.deepEqual(await gets(() => page.locator('.sheet [data-act="download"]').click()), ["volcanoes.pptx", "completed", true]);
+  await page.keyboard.press("Escape");
+  await page.locator(".sheet mun-doc").waitFor({ state: "detached" });
+  await page.locator("#room .file-link", { hasText: "budget.xlsx" }).last().click();
+  await inside.getByText("$1,600").waitFor();
+  await shot("window");
+  assert.deepEqual(await gets(() => page.locator('.sheet [data-act="download"]').click()), ["budget.xlsx", "completed", true]);
+  await page.keyboard.press("Escape");
+  await page.locator(".sheet mun-doc").waitFor({ state: "detached" });
+  await page.locator(`#side-agents [data-agent="${ada.id}"]`).click();
+  await page.locator("mun-page").waitFor();
+});
+
 test("a document from outside can't run anything, load anything or reach mun", async () => {
   const url = `http://127.0.0.1:${trap.address().port}`;
   const evil = `<img src=x onerror="parent.document.title='got'"><script>parent.document.title="got"</script></style></article><iframe src="${url}/a"></iframe><meta http-equiv="refresh" content="0;url=${url}/b"><link rel=stylesheet href="${url}/c">`;
