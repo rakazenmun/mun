@@ -217,7 +217,7 @@ export async function take(id, on, { said = "" } = {}) {
     const key = hostOf(s);
     for (const k of [s.wrote, s.asks && said !== "no" && key].filter(Boolean)) {
       s.signed.add(k);
-      remember(k);
+      if (said !== "no") remember(k);
     }
     s.lines = null;
     await resize(s, WIDE).catch(() => {});
@@ -266,7 +266,7 @@ async function handOver(s, reason) {
   if (!key) throw new Error("Open the site's sign-in page first.");
   const { ctx } = s;
   const fresh = !knows(key);
-  const res = await ctx.ask({ kind: "signin", target: key, reason: reason || s.why, detail: [new URL(s.tab.url).protocol !== "https:" && !spot(s.tab.url).own && "This page isn't secure, so others on the network could read what you type.", /(^|\.)xn--/.test(key) && "This address has letters that can look like other ones.", fresh && "You haven't signed in here with mun before, so check the name."].filter(Boolean).join("\n") });
+  const res = await ctx.ask({ kind: "signin", target: key, reason: reason || s.why, detail: [spot(s.tab.url).own && "This page runs on this computer, so an agent may have made it and could read what you type.", new URL(s.tab.url).protocol !== "https:" && !spot(s.tab.url).own && "This page isn't secure, so others on the network could read what you type.", /(^|\.)xn--/.test(key) && "This address has letters that can look like other ones.", fresh && "You haven't signed in here with mun before, so check the name."].filter(Boolean).join("\n") });
   if (res !== "allow") {
     if (ctx.tool?.status === "denied") Object.assign(ctx.tool, { status: "running", why: "" });
     return `The user doesn't want to do that now${ctx.why ? `. Their reason: ${ctx.why}` : ""}. Go on without it, or tell them what you can't do.`;
