@@ -21,7 +21,7 @@ const serve = () => new Promise((done, fail) => {
   back.stderr.on("data", (d) => fail(new Error(String(d))));
 });
 
-const ended = (child) => (child.exitCode === null ? new Promise((done) => child.on("exit", done)) : null);
+const ended = (child) => (child.exitCode === null && child.signalCode === null ? new Promise((done) => child.on("exit", done)) : null);
 const heading = (name) => page.getByRole("heading", { name, exact: true, level: 1 }).waitFor();
 
 test.before(async () => {

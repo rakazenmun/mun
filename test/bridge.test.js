@@ -74,9 +74,13 @@ const tgId = (text) => calls.findLast((c) => c.id && c.url.endsWith("sendMessage
 
 const builder = agents.create({ name: "Builder", keyId: "test", model: "mun-test" });
 
-test.after(() => {
-  server.close();
-  fake.close();
+test.after(async () => {
+  // a test that failed left its bot on, and that kept this file going until the runner gave up
+  for (const app of ["telegram", "discord"]) await api("DELETE", `/api/bridge/${app}`);
+  for (const s of [server, fake]) {
+    s.close();
+    s.closeAllConnections();
+  }
 });
 
 test("telegram pairs by code, routes messages and answers asks", async () => {
