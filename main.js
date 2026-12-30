@@ -124,9 +124,9 @@ function size() {
 const tls = [...document.querySelectorAll("[data-tl]")];
 const palItems = [];
 for (const n of ["Atlas", "Forge", "Iris", "Scout"]) palItems.push([n, "Ember launch"]);
-for (const n of ["Add Agent", "Add API Key", "New Project", "Import Team", "Export Team"]) palItems.push([n, "Action"]);
-for (const n of ["Projects", "Dashboard", "Agents", "Chat", "Debate", "Tasks", "API Keys", "Local Models", "Router", "Settings", "Theme Studio"]) palItems.push([n, "Page"]);
-for (const n of ["Router", "Alerts", "Sandbox", "Phone", "Plugins", "MCP Servers", "Memory cap"]) palItems.push([n + " Settings", "Settings"]);
+for (const n of ["New Agent", "Add API Key", "New Project", "Import Team", "Export Team"]) palItems.push([n, "Action"]);
+for (const n of ["Chat", "Dashboard", "Agents", "Tasks", "Projects", "Settings", "Race", "Debate", "Scores"]) palItems.push([n, "Page"]);
+for (const n of ["API Keys", "Local Models", "Router", "Rules", "Sandbox", "Other Devices", "MCP Servers", "Plugins", "Theme Studio", "Alerts Settings", "Walls Settings", "Boxes Settings", "Phone Settings", "Memory Cap"]) palItems.push([n, "Settings"]);
 palItems.push(["Add Plugin", "Action"], ["Theme: mun", "Theme Studio"]);
 for (const n of ["Pastel", "Neon", "OLED", "Paper", "Terminal", "Arctic", "Sunset", "Candy", "High Contrast"]) palItems.push(["Theme: " + n, "Theme Studio"]);
 
@@ -168,7 +168,7 @@ function palRender(q, p) {
   if (key === q.last) return;
   q.last = key;
   q.m.classList.toggle("empty", !typed);
-  q.m.innerHTML = (typed || "Search agents, projects, pages and actions") + (go ? "" : '<i class="car"></i>');
+  q.m.innerHTML = (typed || "Search chats, agents, projects, pages and actions") + (go ? "" : '<i class="car"></i>');
   if (!typed) q.m.insertBefore(q.m.lastChild, q.m.firstChild);
   q.list.innerHTML = found(typed).slice(0, 7).map((it, i) => `<div class="k-row${i ? "" : " sel"}${!i && go ? " go" : ""}">${it[0]}<span>${it[1]}</span></div>`).join("");
 }

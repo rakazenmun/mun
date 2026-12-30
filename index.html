@@ -368,7 +368,7 @@
             <div class="list">
               <div class="row" data-at=".42"><span class="grow"><b>playwright</b> <span class="mono muted">npx @playwright/mcp@latest</span><br><span class="small muted"><span class="dot" data-off=".52"></span><span class="dot on" data-at=".52"></span><span data-off=".52">Connecting…</span></span></span><button class="btn">Reconnect</button><button class="btn">Remove</button></div>
               <div class="row muted" data-at="0" data-off=".42">No servers yet.</div>
-              <div class="row muted">MCP servers give agents more tools, like GitHub, a database or a browser. A command runs on this computer, outside the box.</div>
+              <div class="row muted">A command runs on this computer, outside the box but behind the wall. Turn a server on for an agent in its Edit sheet. Each tool asks before its first use.</div>
             </div>
           </div>
           <div class="ev-tool" data-at=".82"><span class="k">mcp_playwright_browser_navigate</span><span class="what">playwright · browser_navigate</span><span class="r">done</span></div>
@@ -385,7 +385,7 @@
           <div class="dim" data-at=".56" data-off=".8"></div>
           <div class="sheet ask" data-at=".56" data-off=".8">
             <h3>Iris wants to use playwright · browser_navigate</h3>
-            <p>It's paused until you answer.</p>
+            <p>It's paused until you answer. Press Esc to do that later.</p>
             <dl><dt>Tool</dt><dd class="mono">playwright · browser_navigate</dd><dt>Input</dt><dd class="mono">{"url":"file:///home/dev/.mun/sandboxes/forge/site/index.html"}</dd><dt>Agent</dt><dd>Iris</dd></dl>
             <div class="acts"><button class="btn">Deny</button><button class="btn">Allow Always</button><button class="btn blue" data-press=".74">Allow Once</button></div>
           </div>
@@ -408,7 +408,7 @@
         <div class="win-body cols">
           <nav class="side">
             <b>mun</b>
-            <span>Projects</span><span>Dashboard</span><span>Agents</span><span>Chat</span><span>Debate</span><span>Tasks</span><span>API Keys</span><span>Local Models</span><span>Router</span><span class="on">Settings</span><span>Theme Studio</span>
+            <span>Chat</span><span>Dashboard</span><span>Agents</span><span>Tasks</span><span>Projects</span><span class="on">Settings</span>
             <span class="new" data-at=".62">Chat Log</span>
           </nav>
           <div class="pane">
@@ -425,7 +425,7 @@
               <p>Version 1.0.0 · by mun<br>Saves every chat message to a markdown file per day, and adds a page to read them.</p>
               <label>It can</label>
               <div class="can"><div data-at=".14">Read your agents, projects and chats</div><div data-at=".19">Read and write files on your computer</div><div data-at=".24">Add pages, panels, commands and settings to mun</div></div>
-              <div class="hint">Plugins run on this computer with full access, like any app you install. Only add ones you trust.</div>
+              <div class="hint">Its window code can do anything you can do in mun. Only add ones you trust.</div>
               <div class="acts"><button class="btn">Cancel</button><button class="btn blue" data-press=".36">Add Plugin</button></div>
             </div>
           </div>
@@ -453,7 +453,6 @@
             </div>
             <div class="panel">
               <div class="box"><h5>Schedules<button class="link" data-press=".05">Add</button></h5>
-                <div class="muted" data-off=".46">Nothing scheduled. Add a message the agent gets on a timer, like a daily check.</div>
                 <div class="rule glow" data-at=".46"><div class="kind">Weekdays at 9:00 AM</div><div class="what">Check the build and tell me if anything broke</div></div>
               </div>
             </div>
@@ -486,7 +485,7 @@
         <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
         <div class="win-body agent">
           <div class="a-head"><b>Forge</b> <span class="sub mono">claude-sonnet-5-5</span><span class="acts-btn" data-press=".44">Actions ▾</span></div>
-          <div class="menu" data-at=".44" data-off=".52"><span>Edit…</span><span>Save as Template…</span><span>Export Chat</span><span class="hi" data-press=".48">Clear</span></div>
+          <div class="menu" data-at=".44" data-off=".52"><span>Edit…</span><span>Open in Terminal</span><span>Save as Template…</span><span>Export Chat</span><span class="hi" data-press=".48">Clear</span></div>
           <div class="a-split">
             <div class="feed">
               <div class="gone" data-off=".52">
@@ -501,7 +500,7 @@
               <div class="box mem"><h5>Memory</h5>
                 <div class="muted" data-off=".26">Nothing yet. Notes stay when you clear the chat.</div>
                 <div class="rule glow" data-at=".26"><div class="what">This repo uses tabs, not spaces.</div><button class="link">Remove</button></div>
-                <div class="note-add"><span>Add a note</span><button class="btn">Add</button></div>
+                <div class="note-add"><span>Add a note it keeps</span><button class="btn">Add</button></div>
               </div>
             </div>
           </div>
