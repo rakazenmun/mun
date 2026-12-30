@@ -462,7 +462,7 @@ test("the phone says what really runs when you changed the command in the app", 
   await api("POST", "/api/bridge/discord", { token: "GOOD", owner: "111111111111111111" });
   const wait = broker.ask(builder, { kind: "command", target: "echo first", reason: "try" });
   await until(() => sent("/dc", "echo first"));
-  const { id } = broker.list().at(-1);
+  const { id } = broker.list().find((r) => r.target === "echo first");
   await api("POST", `/api/requests/${id}`, { choice: "once", command: "echo second" });
   assert.equal((await wait).command, "echo second");
   await until(() => calls.some((c) => c.method === "PATCH" && c.body.content?.includes("Allowed once. You changed it, so this runs instead:\necho second")));
