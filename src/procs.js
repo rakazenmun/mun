@@ -62,11 +62,13 @@ export function print(pid) {
 }
 
 // mun notes the time after the start and a busy computer can take seconds in between, while a reused pid always started later
-export function same(pid, at, was) {
+export function check(pid, at, was) {
   if (was) return print(pid) === was;
   const off = startedAt(pid) - at;
-  return off > -30000 && off <= 3000;
+  return Number.isNaN(off) ? null : off > -30000 && off <= 3000;
 }
+
+export const same = (...x) => check(...x) === true;
 
 // with git's tools first in PATH plain tar is git's own, and it takes C: for another computer
 export function tarOn(platform, root, exists) {

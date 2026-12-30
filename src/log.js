@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { bare, unsaid } from "./hide.js";
 import { facts, names } from "./errors.js";
-import { print, same } from "./procs.js";
+import { check, print } from "./procs.js";
 import { lose, move } from "./files.js";
 
 const here = new URL("..", import.meta.url);
@@ -106,7 +106,8 @@ function alive({ pid, at, print: was }) {
   }
   const who = `${pid} ${at}`;
   if (sure.was !== who || Date.now() - sure.at > 60000) {
-    if (!same(pid, at, was)) return false;
+    // powershell can take longer than mun waits for it, and then a second mun opened next to this one
+    if (!(check(pid, at, was) ?? Date.now() - beatAt() < BEAT * 3)) return false;
     sure = { was: who, at: Date.now() };
   }
   return true;
