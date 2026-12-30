@@ -37,6 +37,15 @@ export function nudge(id, text, by = "test") {
   wake(r);
 }
 
+export function unsaid(id, names, project) {
+  const all = store.chatLog().filter((m) => (m.project || "main") === project);
+  const from = all.findIndex((m) => m.id === id);
+  if (from < 0) return;
+  const ids = all.slice(from).filter((m) => m.id === id || m.re === id || names.includes(m.from) || (m.from === "user" && names.includes(m.to))).map((m) => m.id);
+  store.cutChat(ids);
+  send({ op: "unsaid", ids });
+}
+
 // a command with no name in it needs no router
 function runs(text, p) {
   const ask = skills.typed(text);

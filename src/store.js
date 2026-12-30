@@ -433,9 +433,11 @@ export function chatLog() {
 function loadChat() {
   const list = load("chat.json", []);
   const had = new Set(list.map((m) => m.id));
-  const more = rows(text(news) || "").filter((m) => m.id && !had.has(m.id));
-  added = more.length;
-  return more.length ? [...list, ...more].sort((a, b) => a.at - b.at) : list;
+  const all = rows(text(news) || "");
+  const cut = new Set(all.flatMap((m) => m.cut || []));
+  const more = all.filter((m) => m.id && !had.has(m.id));
+  added = more.length + cut.size;
+  return added ? [...list, ...more].filter((m) => !cut.has(m.id)).sort((a, b) => a.at - b.at) : list;
 }
 
 function fold() {
@@ -450,6 +452,15 @@ function fold() {
 const REST = Number(process.env.MUN_FOLD_MS) || 30000;
 let resting = null;
 
+function jot(row) {
+  add(news, `\n${JSON.stringify(row)}`);
+  firm(news);
+  added++;
+  if (added > 200) return fold();
+  // a mun from before 0.2.4 doesn't read the journal, so it doesn't stay in there for long
+  resting ??= setTimeout(fold, REST).unref();
+}
+
 export function pushChat(msg) {
   state.chat.push(msg);
   const mine = state.chat.filter((m) => inProject(m, msg.project));
@@ -457,12 +468,12 @@ export function pushChat(msg) {
     const old = new Set(mine.slice(0, mine.length - 2000));
     state.chat = state.chat.filter((m) => !old.has(m));
   }
-  if (added >= 200) return fold();
-  add(news, `\n${JSON.stringify(msg)}`);
-  firm(news);
-  added++;
-  // a mun from before 0.2.4 doesn't read the journal, so it doesn't stay in there for long
-  resting ??= setTimeout(fold, REST).unref();
+  jot(msg);
+}
+
+export function cutChat(ids) {
+  state.chat = state.chat.filter((m) => !ids.includes(m.id));
+  jot({ cut: ids });
 }
 
 function flush() {

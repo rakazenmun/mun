@@ -273,6 +273,13 @@ document.addEventListener("click", async (ev) => {
       scrollEnd(true);
       focusPage();
     }
+    else if (act === "edit-said") {
+      const m = app.chat.find((x) => x.id === el.dataset.m);
+      const who = m.to === "everyone" ? "Everyone who got this" : m.to;
+      openSheet(`<h2>Edit Message</h2><p>${esc(who)} goes back to this message and starts again from there. What came after it goes away, here too. Files that changed since then stay as they are.</p>
+      <form data-form="said"><input type="hidden" name="id" value="${m.id}"><textarea name="text" rows="5" aria-label="Message">${esc(m.text)}</textarea><div class="err" role="alert" hidden></div>
+      <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Save and Rerun</button></div></form>`);
+    }
     else if (act === "screen") await api("POST", `/api/agents/${app.view.split("/")[1]}/screen/control`, { on: el.dataset.on === "1" });
     else if (act === "full") {
       const el = $(".screen[data-id]", main);

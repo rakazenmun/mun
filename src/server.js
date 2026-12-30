@@ -46,6 +46,7 @@ import * as box from "./box.js";
 import * as wall from "./wall/wall.js";
 import * as demo from "./demo.js";
 import * as router from "./agent/router.js";
+import { editSaid } from "./agent/said.js";
 import * as clis from "./clis.js";
 import { names as appNames } from "./providers/apps/list.js";
 import { unplug } from "./providers/apps/plug.js";
@@ -783,6 +784,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       if (!msg) throw new Error("No agent has that name.");
       return msg;
     }],
+    ["POST", /^\/api\/chat\/(\w+)$/, async (b, id) => (await editSaid(id, b.text), {})],
     ["GET", /^\/api\/plugins$/, () => ({ plugins: plugins.list() })],
     ["POST", /^\/api\/plugins\/inspect$/, (b) => plugins.inspect(b.from)],
     ["POST", /^\/api\/plugins\/install$/, (b) => plugins.install(b.stage)],

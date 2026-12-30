@@ -433,6 +433,16 @@ export function onEvent(p) {
     dashSoon();
     return side();
   }
+  if (p.op === "unsaid") {
+    const gone = new Set(p.ids);
+    const id = app.chat.find((m) => gone.has(m.id))?.project || "main";
+    const mine = app.chat.filter((m) => (m.project || "main") === id);
+    app.seen[id] -= mine.slice(0, app.seen[id]).filter((m) => gone.has(m.id)).length;
+    app.chat = app.chat.filter((m) => !gone.has(m.id));
+    if (app.view === "chat") for (const el of document.querySelectorAll("#room > [data-m], #room > [data-cmp]")) if (gone.has(el.dataset.m || el.dataset.cmp)) el.remove();
+    dashSoon();
+    return side();
+  }
   if (p.op === "debate") {
     const d = debateNow();
     const turn = d?.id === p.debate.id && d.turn !== p.debate.turn;

@@ -31,7 +31,7 @@ import { nearby } from "./guide.js";
 import { skillTool } from "./skills.js";
 import { trail, take, deliver } from "./inbox.js";
 import { warn } from "./router.js";
-import { who, post } from "./chat.js";
+import { who, post, unsaid } from "./chat.js";
 import { memoryTool } from "./memory.js";
 import { systemPrompt, toolsFor } from "./prompt.js";
 import { cold, shorten, pays, tidy, small, bulk, lighten, MOST_AT_ONCE, trim, prune, mine } from "./trim.js";
@@ -737,16 +737,26 @@ export function retry(id) {
   return true;
 }
 
-export async function rewind(id, n, text) {
+const oldNews = "That message is too old to edit. Older messages were summarized.";
+
+function place(r, ev) {
+  const mark = r.marks.find((x) => x.msgs.some((m) => m.id === ev.msg));
+  const read = r.marks.at(-1)?.msgs.at(-1).id;
+  const old = (mark?.msgs || r.inbox).find((m) => m.id === ev.msg);
+  if (!mark && !old && !r.events.some((e) => e.msg === read && e.n < ev.n)) throw new Error(oldNews);
+  return { mark, old };
+}
+
+export function spotOf(r, msg) {
+  const ev = r.events.find((e) => e.type === "msg" && e.dir === "in" && e.msg === msg);
+  return ev && !place(r, ev).old?.late ? ev.n : 0;
+}
+
+export async function unsay(id, n) {
   const r = runners.get(id);
   const ev = r.events.find((e) => e.n === n);
   if (!ev?.msg || ev.from !== "user") throw new Error("That message can't be edited.");
-  const mark = r.marks.find((x) => x.msgs.some((m) => m.id === ev.msg));
-  const read = r.marks.at(-1)?.msgs.at(-1).id;
-  const unread = !mark && (r.inbox.some((m) => m.id === ev.msg) || r.events.some((e) => e.msg === read && e.n < n));
-  if (!mark && !unread) throw new Error("That message is too old to edit. Older messages were summarized.");
-  if (!String(text || "").trim()) throw new Error("Write a message first.");
-  const old = (mark?.msgs || r.inbox).find((m) => m.id === ev.msg);
+  const { mark, old } = place(r, ev);
   const rest = mark ? mark.msgs.slice(0, mark.msgs.indexOf(old)) : r.inbox.filter((m) => m !== old);
   stop(id);
   while (r.running) await new Promise((done) => setTimeout(done, 20));
@@ -765,6 +775,14 @@ export async function rewind(id, n, text) {
   send({ op: "cleared", agentId: id });
   r.inbox = rest;
   saveInbox(r);
+  return { ev, old };
+}
+
+export async function rewind(id, n, text) {
+  const r = runners.get(id);
+  if (!String(text || "").trim()) throw new Error("Write a message first.");
+  const { ev, old } = await unsay(id, n);
+  if (ev.to === r.data.name) unsaid(ev.msg, [ev.to], pid(r));
   const msg = { id: store.newId(), from: "user", to: ev.to, text: String(text).trim(), hop: 0, at: Date.now(), room: ev.to === "everyone", typed: old?.typed, ...(old?.test && { test: old.test }), project: pid(r), files: ev.files || [] };
   store.pushChat(msg);
   send({ op: "chat", msg });

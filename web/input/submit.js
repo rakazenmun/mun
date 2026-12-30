@@ -266,6 +266,12 @@ document.addEventListener("submit", async (ev) => {
     } else if (kind === "rewind") {
       await make(`/api/agents/${app.live.id}/rewind`, { n: Number(data.n), text: data.text });
       shut();
+    } else if (kind === "said") {
+      const go = form.querySelector(".btn.blue");
+      go.disabled = true;
+      $(".err", form).hidden = true;
+      await make(`/api/chat/${data.id}`, { text: data.text }).finally(() => (go.disabled = false));
+      shut();
     } else if (kind === "back") {
       await goBack(form);
     } else if (kind === "tpl") {

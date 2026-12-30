@@ -32,6 +32,12 @@ export function hear(r, msg) {
   keep(r, "heard.json", r.heard);
 }
 
+export function unhear(r, id) {
+  if (!r.heard.some((m) => m.id === id)) return;
+  r.heard = r.heard.filter((m) => m.id !== id);
+  keep(r, "heard.json", r.heard);
+}
+
 export function caught(r) {
   if (r.heard.length) store.drop(path.join(r.dir, "heard.json"));
   return r.heard.splice(0);
