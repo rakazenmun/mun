@@ -297,7 +297,7 @@ function deal(p) {
 
 function edge(el) {
   const r = el.getBoundingClientRect();
-  const off = clamp(Math.max(r.top, innerHeight - r.bottom) / innerHeight * 5).toFixed(2);
+  const off = clamp(Math.max(r.top * 25, (innerHeight - r.bottom) * 14 + innerHeight) / innerHeight).toFixed(2);
   if (el.off !== off) el.style.setProperty("--off", (el.off = off));
 }
 

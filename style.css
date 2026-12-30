@@ -231,7 +231,8 @@ h3 { font-size: 21px; font-weight: 600; letter-spacing: -.02em; }
 .split .copy p:not(.eyebrow) { color: var(--dim); font-size: 21px; margin-top: 24px; max-width: 460px; line-height: 1.45; }
 .split.dash { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); }
 
-.walls { height: 300vh; }
+.walls { position: relative; height: 300vh; }
+.spot { position: absolute; top: 100vh; }
 .walls .stick {
   display: grid;
   align-content: center;
@@ -992,6 +993,7 @@ footer {
 
 @media (max-height: 600px) {
   .hero, .words, .room, .boxroom, .think2, .cards2, .debate, .walls, .themes, .replay, .sharing, .plan2, .feat { height: auto; }
+  .spot { top: 0; }
   .stick, .room .stick, .think2 .stick, .cards2 .stick, .plan2 .stick { position: relative; height: auto; }
   .words .stick, .room .stick, .think2 .stick, .cards2 .stick, .debate .stick, .walls .stick, .themes .stick, .replay .stick, .sharing .stick, .plan2 .stick, .feat .stick { padding-top: 84px; padding-bottom: 84px; }
   .hero-copy { position: relative; top: auto; padding-top: 104px; transform: none; opacity: 1; filter: none; }
