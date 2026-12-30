@@ -46,6 +46,7 @@ import { pin } from "../places.js";
 import { refresh } from "../live.js";
 import { sample } from "../sound.js";
 import { flipPage } from "../page.js";
+import { flipSite } from "../site.js";
 import { closeAway, showAll } from "../away.js";
 import { open } from "../notify.js";
 import { openFind } from "../find.js";
@@ -264,6 +265,7 @@ document.addEventListener("click", async (ev) => {
     } else if (act === "start-race" || act === "start-debate") startFrom(act.slice(6));
     else if (act === "edit-file") await api("POST", `/api/agents/${id || app.live.id}/open`, { path: el.dataset.edit });
     else if (act === "page") flipPage(id);
+    else if (act === "site") flipSite(id);
     else if (act === "shell") flipTerm(id);
     else if (act === "peek-file") await peekFile(el.dataset.of || app.live.id, el.dataset.path);
     else if (act === "idea") {

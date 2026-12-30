@@ -19,6 +19,7 @@ import { nowLine, put, slow, slowLine } from "../now.js";
 import { paintGetting } from "../free.js";
 import { findPages, isOpen, showPage } from "../page.js";
 import { isDoc, spotOf } from "../doc.js";
+import { findSite } from "../site.js";
 import { canTerm, termOpen, showTerm } from "../terminal.js";
 
 const repoIdeas = ["Tell me how this repo is laid out and where to start", "Run the tests and fix what fails", "Find a bug, show me where it is and fix it"];
@@ -29,7 +30,7 @@ export function livePage(id) {
   if (!a) return `<div class="page"><div class="empty"><h2>That agent is gone</h2></div></div>`;
   return `<div class="page">
     <div class="head sticky"><div><h1><span data-agent="${a.id}" title="Double-click to edit">${esc(a.name)}</span> <span id="live-pill">${statusPill(a)}</span>${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</h1><div class="sub mono" id="live-model">${esc(a.model)} · ${esc(app.clis[a.keyId] ? a.keyLabel : names[a.provider] || "")}</div></div>
-    <div class="tools"><span class="ctl" data-ctl="${a.id}">${controls(a)}</span><button class="btn look-for" data-act="find-here" title="Search this chat" aria-label="Search this chat"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg></button><button class="btn" id="page-btn" data-act="page" aria-pressed="false" title="See the page it makes" hidden>Page</button>${canTerm() ? `<button class="btn" id="term-btn" data-act="shell" aria-pressed="false" title="Open a terminal in its folder (Ctrl+\`)">Terminal</button>` : ""}<a class="btn" href="#/agent/${a.id}/log">Log</a><a class="btn" href="#/agent/${a.id}/replay">Replay</a><button class="btn" data-act="actions" aria-haspopup="menu">Actions <span class="caret" aria-hidden="true">▾</span></button></div></div>
+    <div class="tools"><span class="ctl" data-ctl="${a.id}">${controls(a)}</span><button class="btn look-for" data-act="find-here" title="Search this chat" aria-label="Search this chat"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg></button><button class="btn" id="page-btn" data-act="page" aria-pressed="false" title="See the page it makes" hidden>Page</button><button class="btn" id="site-btn" data-act="site" aria-pressed="false" title="See the site it uses" hidden>Browser</button>${canTerm() ? `<button class="btn" id="term-btn" data-act="shell" aria-pressed="false" title="Open a terminal in its folder (Ctrl+\`)">Terminal</button>` : ""}<a class="btn" href="#/agent/${a.id}/log">Log</a><a class="btn" href="#/agent/${a.id}/replay">Replay</a><button class="btn" data-act="actions" aria-haspopup="menu">Actions <span class="caret" aria-hidden="true">▾</span></button></div></div>
     <div class="split ${a.screen && app.settings.boxes ? "has-screen" : ""}">
       <div class="col-feed"><div class="feed" id="feed"><div class="ev-note">Loading…</div></div><div class="busy" id="now" hidden></div></div>
       <div class="panel">
@@ -80,6 +81,7 @@ export async function loadLive(id) {
   loadChanges(id);
   if (isOpen(id)) showPage(id);
   findPages(id).catch(() => {});
+  findSite(id).catch(() => {});
   if (canTerm() && termOpen(id)) showTerm(id);
 }
 

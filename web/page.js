@@ -9,8 +9,8 @@ import { isDoc } from "./doc.js";
 const PHONE = 390;
 const WIDE = 1280;
 const PAD = 60;
-const icon = (d) => `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${d}"/></svg>`;
-const icons = {
+export const icon = (d) => `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${d}"/></svg>`;
+export const icons = {
   back: "M12.5 4.5L7 10l5.5 5.5",
   again: "M15.5 10a5.5 5.5 0 1 1-1.7-4M15.8 3.4v3.2h-3.2",
   close: "M5.5 5.5l9 9M14.5 5.5l-9 9",
@@ -20,9 +20,10 @@ const icons = {
   phone: "M7 3.5h6v13H7zM9.2 14.5h1.6",
   wide: "M3 4.5h14v8.5H3zM7.5 16h5M10 13v3",
   send: "M10 15.5V5M5.5 9.5L10 5l4.5 4.5",
+  lock: "M6 9h8v6.5H6zM7.5 9V7a2.5 2.5 0 0 1 5 0v2",
 };
 const sizes = { fit: "Fit", phone: "Phone", wide: "Desktop" };
-const btn = (act, text, more = "") => `<button type="button" class="pv-btn" data-pv="${act}" title="${text}" ${aria(text)} ${more}>${icon(icons[act])}</button>`;
+export const btn = (act, text, more = "") => `<button type="button" class="pv-btn" data-pv="${act}" title="${text}" ${aria(text)} ${more}>${icon(icons[act])}</button>`;
 
 const small = matchMedia("(max-width: 900px)");
 
@@ -45,6 +46,7 @@ export function showPage(id, page) {
   keep(id, { open: true, ...(page && { page }) });
   const old = view();
   if (old) return page && old.go(page);
+  document.querySelector("mun-site")?.remove();
   split().insertAdjacentHTML("beforeend", `<mun-page data-agent="${id}"></mun-page>`);
   split().classList.add("has-page");
   mark();
@@ -54,6 +56,7 @@ export function hidePage(id) {
   keep(id, { open: false });
   api("DELETE", `/api/agents/${id}/page`).catch(() => {});
   view()?.remove();
+  document.querySelector("mun-site")?.remove();
   split().classList.remove("has-page");
   mark();
 }
@@ -89,18 +92,15 @@ export function pagesSoon(id) {
 }
 
 // view
-class Page extends HTMLElement {
+export class Page extends HTMLElement {
   connectedCallback() {
     this.who = this.dataset.agent;
     this.v = Math.random().toString(36).slice(2);
-    this.url = `/api/agents/${this.who}/page`;
+    this.url = `/api/agents/${this.who}/${this.localName.slice(4)}`;
     Object.assign(this, { queue: [], ack: 0, scale: 1, w: 0, h: 0, held: 0, state: {}, at: null, pages: [], race: this.dataset.name, size: this.dataset.name ? "wide" : kept(this.who).size || "fit", hushed: new Set() });
-    this.innerHTML = `<div class="pv-bar">${btn("back", "Back")}${btn("again", "Reload")}
-      <form class="pv-go"><input name="address" aria-label="Page address" placeholder="Page or address" spellcheck="false" autocapitalize="off" autocomplete="off">${btn("more", "Pages", `aria-haspopup="menu" hidden`)}</form>
-      <div class="seg pv-size" role="group" aria-label="Page size">${Object.keys(sizes).map((k) => `<button type="button" data-pv="size" data-size="${k}" title="${sizes[k]}" ${aria(sizes[k])}>${icon(icons[k])}</button>`).join("")}</div>
-      <button type="button" class="pv-btn pv-point" data-pv="point" aria-pressed="false" title="Click a part of the page and say what should change">${icon(icons.point)}<span>Point</span></button>${btn("close", "Close page")}</div>
+    this.innerHTML = `<div class="pv-bar">${this.bar()}</div>
       <div class="pv-tell" role="status" hidden></div>
-      <div class="pv-stage"><canvas aria-hidden="true" width="1" height="1"></canvas><textarea class="pv-keys" aria-label="The page, as a picture. Typing goes into it." autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea><mun-doc hidden></mun-doc><div class="pv-box" hidden><span></span></div><div class="pv-state"></div></div>`;
+      <div class="pv-stage"><canvas aria-hidden="true" width="1" height="1"></canvas>${this.typing()}<mun-doc hidden></mun-doc><div class="pv-box" hidden><span></span></div><div class="pv-state"></div></div>`;
     const find = (s) => this.querySelector(s);
     Object.assign(this, { stage: find(".pv-stage"), canvas: find("canvas"), keys: find(".pv-keys"), box: find(".pv-box"), paper: find("mun-doc"), over: find(".pv-state"), told: find(".pv-tell"), form: find(".pv-go"), list: find('[data-pv="more"]') });
     this.ink = this.canvas.getContext("2d");
@@ -118,6 +118,17 @@ class Page extends HTMLElement {
     document.addEventListener("visibilitychange", this.eye);
     this.paint();
     this.begin();
+  }
+
+  bar() {
+    return `${btn("back", "Back")}${btn("again", "Reload")}
+      <form class="pv-go"><input name="address" aria-label="Page address" placeholder="Page or address" spellcheck="false" autocapitalize="off" autocomplete="off">${btn("more", "Pages", `aria-haspopup="menu" hidden`)}</form>
+      <div class="seg pv-size" role="group" aria-label="Page size">${Object.keys(sizes).map((k) => `<button type="button" data-pv="size" data-size="${k}" title="${sizes[k]}" ${aria(sizes[k])}>${icon(icons[k])}</button>`).join("")}</div>
+      <button type="button" class="pv-btn pv-point" data-pv="point" aria-pressed="false" title="Click a part of the page and say what should change">${icon(icons.point)}<span>Point</span></button>${btn("close", "Close page")}`;
+  }
+
+  typing() {
+    return `<textarea class="pv-keys" aria-label="The page, as a picture. Typing goes into it." autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>`;
   }
 
   disconnectedCallback() {

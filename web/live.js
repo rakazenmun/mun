@@ -47,6 +47,7 @@ import { paintPlans } from "./plans.js";
 import { notify } from "./notify.js";
 import { look, putLook } from "./kept.js";
 import { pagesSoon } from "./page.js";
+import { onSite } from "./site.js";
 import { onCatchup } from "./away.js";
 import { onArchived, paintArchive } from "./pages/archive.js";
 import { touch } from "./phone.js";
@@ -94,6 +95,7 @@ export function onEvent(p) {
     dashSoon();
     return side();
   }
+  if (p.op === "site") return onSite(p);
   if (p.op === "old") return oldNews(p);
   if (p.op === "plugins") {
     app.plugins = p.plugins;

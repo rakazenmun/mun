@@ -38,7 +38,7 @@ export const wasOpen = (el) => el.open && (!("auto" in el.dataset) || "mine" in 
 
 export const steps = ["thinking", "text", "tool"];
 export const verb = (name) => verbs[name] || (/^mcp_/.test(name) ? "tool" : name);
-const verbs = { list_files: "list", read_file: "read", search_files: "search", write_file: "write", edit_file: "edit", delete_file: "delete", move_file: "move", run_command: "run", fetch_url: "fetch", web_search: "search", use_skill: "use", make_agent: "make", start_agent: "start", tell_agent: "tell", stop_agent: "stop", read_agent: "read", wake_me: "wait", open_url: "open", view_page: "view", send_message: "message", remember: "remember", forget: "forget", show_plan: "plan" };
+const verbs = { list_files: "list", read_file: "read", search_files: "search", write_file: "write", edit_file: "edit", delete_file: "delete", move_file: "move", run_command: "run", fetch_url: "fetch", web_search: "search", use_skill: "use", make_agent: "make", start_agent: "start", tell_agent: "tell", stop_agent: "stop", read_agent: "read", wake_me: "wait", open_url: "open", view_page: "view", use_site: "browse", send_message: "message", remember: "remember", forget: "forget", show_plan: "plan" };
 const copyButton = `<button class="link edit" data-act="copy-msg">Copy</button>`;
 const idOf = (name) => here("agents").find((a) => a.name === name)?.id || "";
 const goBack = (e) => (agentById(e.agentId)?.race || agentById(e.agentId)?.boss ? "" : ` <button class="link edit back" data-act="go-back" data-n="${e.n}">Go Back</button>`);
