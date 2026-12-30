@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import * as docs from "./docs.js";
 import * as store from "./store.js";
 import * as agents from "./agent.js";
 import * as undo from "./undo.js";
@@ -121,8 +122,19 @@ function span(c, by = 0) {
   return `${now.length ? "" : "old "}line${a === b ? "" : "s"} ${a === b ? a : `${a} to ${b}`}`;
 }
 
-export function change(id, cid, n) {
-  const { path: file, ...out } = undo.lines(id, cid, n);
+// a document shows the words that changed in it
+async function docWords(file, both) {
+  try {
+    const [a, b] = await Promise.all(both.map((d) => (d?.length ? docs.text(file, d) : "")));
+    return a === b ? { note: "The words are the same. Only how it looks changed." } : undo.text(Buffer.from(a), Buffer.from(b));
+  } catch (err) {
+    return { note: err.message };
+  }
+}
+
+export async function change(id, cid, n) {
+  const { path: file, both, ...out } = undo.lines(id, cid, n);
+  if (both) return docWords(file, both);
   return shown(id, file, `change/${cid}/${n}`, out);
 }
 

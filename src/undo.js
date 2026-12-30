@@ -5,6 +5,7 @@ import { send } from "./bus.js";
 import { oops } from "./log.js";
 import { disk } from "./errors.js";
 import { diff } from "./diff.js";
+import { kindOf } from "./docs.js";
 import { into, inside, Moved } from "./into.js";
 import { undone } from "./seen.js";
 import { roots, showOf } from "./roots.js";
@@ -378,6 +379,7 @@ export function lines(id, changeId, n) {
   const a = blob(id, f.before, f.path);
   const b = blob(id, f.after, f.path);
   if (a === null || b === null) return { note: "mun didn't keep a copy of this version. Changes made from now on show their lines." };
+  if (kindOf(f.path)) return { note: "This isn't a text file.", both: [f.before && a, f.after && b], path: f.path };
   const out = text(a, b);
   const cuts = out.lines && !c.undone && f.before && f.after ? runs(out.lines) : [];
   return { ...out, path: f.path, ...(cuts.length > 1 && !partsOf(id, changeId, n).includes(null) && { cuts, cut: partsOf(id, changeId, n), of: [changeId, n] }) };
