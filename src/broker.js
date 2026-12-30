@@ -76,7 +76,7 @@ export const keeps = {};
 export function answer(id, choice, note, edited, person = false, wide = false) {
   const item = pending.get(id);
   if (!item || !["once", "deny", item.req.guide ? "off" : "always"].includes(choice)) return false;
-  if (choice === "always" && item.req.rule) return false;
+  if (choice === "always" && (item.req.rule || item.req.kind === "boss")) return false;
   const { req, resolve } = item;
   const command = choice === "deny" ? undefined : change(item, edited);
   pending.delete(id);

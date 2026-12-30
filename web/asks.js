@@ -28,6 +28,7 @@ export function askLine(r) {
   if (["mcp", "plugin"].includes(r.kind)) return `wants to use ${r.target}`;
   if (r.kind === "server") return `is using ${r.server}, which ${{ reach: `wants to reach ${r.target}`, internet: "wants to use the internet", "no walls": "needs to run without the wall", write: "wants to change this" }[r.act] || "wants to read this"}`;
   if (r.kind === "text") return `wrote a ${r.target} call in its text`;
+  if (r.kind === "boss") return { start: `wants to start ${r.target}`, tell: `wants to tell ${r.target} something`, stop: `wants to stop ${r.target}`, wait: `wants the answers of ${r.target}` }[r.act];
   if (r.kind === "helper") return `wants to make a helper called ${r.detail}`;
   if (r.kind === "rule") return `wants to ${r.detail}`;
   if (r.kind === "open") return `wants to open ${r.detail?.split("\n").length === 1 ? "a link" : "links"} in your browser`;
@@ -76,6 +77,7 @@ export function askParts(e) {
     line: askLine(e),
     what: ["path", "command", "open", "rule"].includes(e.kind) || (e.kind === "server" && ["read", "write"].includes(e.act)) ? e.target : "",
     plan: e.kind === "plan" ? e.detail : "",
+    ...(e.kind === "boss" && { what: e.detail || "" }),
     more: [e.was && `You changed it from: ${e.was}`, e.reason && `Reason: ${e.reason}`, e.why && `${e.kind === "plan" ? "Change" : "Denied because"}: ${e.why}`].filter(Boolean),
     answer: e.answer[0].toUpperCase() + e.answer.slice(1),
     no: ["denied", "not yet", "stopped", "not used", "turned off"].includes(e.answer),

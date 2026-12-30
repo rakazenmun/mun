@@ -167,7 +167,7 @@ export function showRequest(which) {
   open(r, `${head(paused)}<h2 id="ask-title">${esc(r.agent)} ${esc(askLine(r))}</h2>${r.test ? `<p>Your test runs the code ${esc(r.agent)} just wrote.</p>` : ""}
   ${factsHtml(r, canEdit(r))}
   ${r.test ? "" : whyField("If you deny, say why")}
-  <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny" data-key="${keys.deny}">Deny</button>${r.rule || r.act === "setup" ? "" : `<button class="btn" data-act="answer" data-c="always" data-key="${keys.always}">Allow Always</button>`}<button class="btn blue" data-act="answer" data-c="once" data-key="${keys.once}">${r.act === "setup" ? "Allow" : "Allow Once"}</button></div>`);
+  <div class="actions" data-req="${r.id}"><button class="btn" data-act="answer" data-c="deny" data-key="${keys.deny}">Deny</button>${r.rule || r.act === "setup" || r.kind === "boss" ? "" : `<button class="btn" data-act="answer" data-c="always" data-key="${keys.always}">Allow Always</button>`}<button class="btn blue" data-act="answer" data-c="once" data-key="${keys.once}">${r.act === "setup" ? "Allow" : "Allow Once"}</button></div>`);
 }
 
 const paused = "It's paused until you answer.";

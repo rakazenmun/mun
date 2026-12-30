@@ -52,10 +52,11 @@ function askText(req) {
     text: `wrote a ${r.target} call in its text:\n${r.detail}`,
     rule: `wants to ${r.detail}:\n${r.target}`,
     helper: `wants to make a helper called ${r.detail}`,
+    boss: `${askLine(r)}${r.detail ? `:\n${r.detail}` : ""}`,
     git: `wants to change git's own files:\n${r.target}\nGit can run code from these the next time you use it in this folder.`,
     open: `wants to open in your browser:\n${r.detail}`,
   }[r.git ? "git" : r.kind] || (r.command ? `${askLine(r)}:\n${r.target}\n\n${wallNotes(r)[0]}\nCommand: ${r.command}` : "") || `wants to ${r.detail || "use"} outside its folder:\n${r.target}`;
-  return `${r.agent} ${what}${r.reason ? `\n\nReason: ${r.reason}` : ""}${r.rule ? `\n\nYour rule: ask first. ${r.rule}` : ""}\n\nReply to this message with allow${r.rule ? "" : ", always"} or deny. You can say why after deny.`;
+  return `${r.agent} ${what}${r.reason ? `\n\nReason: ${r.reason}` : ""}${r.rule ? `\n\nYour rule: ask first. ${r.rule}` : ""}\n\nReply to this message with allow${r.rule || r.kind === "boss" ? "" : ", always"} or deny. You can say why after deny.`;
 }
 
 const room = { telegram: 4000, discord: 1990 };
@@ -114,6 +115,7 @@ export function handle(text, ref, kind) {
     if (req.kind === "plan" && choice === "always") return "Plans take go ahead or not yet.";
     if (choice !== "deny" && partial(req, kind)) return unseen;
     if (req.guide && choice === "always") return "This takes allow or deny.";
+    if (req.kind === "boss" && choice === "always") return "This takes allow or deny.";
     if (req.rule && choice === "always") return "Your rule says to ask each time, so this takes allow or deny.";
     broker.answer(req.id, choice, why, undefined, true);
     return `${said(req, choice)}: ${req.agent}.${why ? " It got your reason." : ""}`;
@@ -215,7 +217,7 @@ const telegram = {
   },
   async say(c, text, req) {
     const body = { chat_id: c.chat, text: req ? asked(req, "telegram") : fit(text, room.telegram, more) };
-    if (req) body.reply_markup = { inline_keyboard: [partial(req, "telegram") ? [{ text: "Deny", callback_data: `${req.id}:deny` }] : req.kind === "plan" ? [{ text: "Go Ahead", callback_data: `${req.id}:once` }, { text: "Not Yet", callback_data: `${req.id}:deny` }] : [{ text: "Allow Once", callback_data: `${req.id}:once` }, ...(req.rule || req.guide ? [] : [{ text: "Always", callback_data: `${req.id}:always` }]), { text: "Deny", callback_data: `${req.id}:deny` }]] };
+    if (req) body.reply_markup = { inline_keyboard: [partial(req, "telegram") ? [{ text: "Deny", callback_data: `${req.id}:deny` }] : req.kind === "plan" ? [{ text: "Go Ahead", callback_data: `${req.id}:once` }, { text: "Not Yet", callback_data: `${req.id}:deny` }] : [{ text: "Allow Once", callback_data: `${req.id}:once` }, ...(req.rule || req.guide || req.kind === "boss" ? [] : [{ text: "Always", callback_data: `${req.id}:always` }]), { text: "Deny", callback_data: `${req.id}:deny` }]] };
     const sent = await tg(c, "sendMessage", body);
     return sent.message_id;
   },

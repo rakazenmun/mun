@@ -42,7 +42,7 @@ export function keysOf(r) {
   if (r.guide) return { y: ["once", "allow"], n: ["deny", "don't use"], o: ["off", r.guide.own ? "turn off" : "turn off here"] };
   if (r.act === "setup") return { y: ["once", "allow"], n: ["deny", "deny"] };
   const edit = canEdit(r) && !isOdd(r.target) && !r.target.includes("\n");
-  return { y: ["once", "allow once"], ...(!r.rule && { a: ["always", "allow always"] }), ...(edit && { e: ["edit", "change it"] }), n: ["deny", "deny"] };
+  return { y: ["once", "allow once"], ...(!r.rule && r.kind !== "boss" && { a: ["always", "allow always"] }), ...(edit && { e: ["edit", "change it"] }), n: ["deny", "deny"] };
 }
 
 export function showAsk(s, raw) {
