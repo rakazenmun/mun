@@ -346,7 +346,7 @@ test("the chat leaves the journal after a while, so an older mun can read it aft
 test("a folder that disappears is said, and mun doesn't start over in an empty one", async () => {
   const away = `${home}-away`;
   files.put(at("keys.json"), "[1]");
-  fs.renameSync(home, away);
+  files.move(home, away);
   fs.mkdirSync(home);
   files.put(at("keys.json"), "[2]");
   assert.match(saves.view().stuck, /is gone\. If it's on a drive, plug that in again/);
@@ -355,7 +355,7 @@ test("a folder that disappears is said, and mun doesn't start over in an empty o
   fs.rmdirSync(home);
   store.agentDir("a1");
   assert.ok(!fs.existsSync(home));
-  fs.renameSync(away, home);
+  files.move(away, home);
   await until(() => !files.trouble());
   assert.equal(text("keys.json"), "[2]");
 });
