@@ -10,12 +10,21 @@ import path from "node:path";
 const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.homedir(), ".mun-added-")));
 const steps = [];
 const asked = [];
+const find = { tool: "tool_search", input: { query: "select:mcp__mun__mun_write_file,mcp__mun__mun_run_command" } };
+function answer(url, body, last) {
+  if (!body.tools?.length) return { text: "{}" };
+  if (url.includes("chat/completions") && (body.tools.length < 5 || last.includes("Reply with ONLY the suggestion"))) return { text: "" };
+  if (last.includes("Not found: mcp__mun__")) return find;
+  return steps.shift() || { text: "end" };
+}
 const model = http.createServer((req, res) => {
   const parts = [];
-  req.on("data", (d) => parts.push(d)).on("end", () => {
+  req.on("data", (d) => parts.push(d)).on("end", async () => {
     const body = parts.length ? JSON.parse(Buffer.concat(parts)) : {};
-    const s = body.tools?.length ? steps.shift() || { text: "end" } : { text: "{}" };
-    asked.push(`${req.url.split("?")[0]} with ${body.tools?.length || 0} tools, last heard ${JSON.stringify((body.messages || body.contents || []).at(-1))?.slice(-200)}, got ${JSON.stringify(s)}`);
+    const last = JSON.stringify((body.messages || body.contents || []).at(-1)) || "";
+    const s = answer(req.url, body, last);
+    if (s === find) await new Promise((r) => setTimeout(r, 300));
+    asked.push(`${req.url.split("?")[0]} with ${body.tools?.length || 0} tools, last heard ${last.slice(-200)}, got ${JSON.stringify(s)}`);
     const sse = (list) => res.writeHead(200, { "content-type": "text/event-stream" }).end(list.map((x) => `data: ${typeof x === "string" ? x : JSON.stringify(x)}\n\n`).join(""));
     if (req.url.includes("chat/completions")) {
       const delta = s.tool ? { tool_calls: [{ index: 0, id: `c${Math.random()}`, type: "function", function: { name: s.tool, arguments: JSON.stringify(s.input) } }] } : { content: s.text };
@@ -73,7 +82,7 @@ for (const [name, bin, args, tool] of [["Gemini CLI", "gemini", "--acp", "mcp_mu
     assert.equal(clis[id].walled, rooms());
     const a = await api("POST", "/api/agents", { keyId: id, name: bin, model: "default" });
     const last = async () => (await api("GET", "/api/state")).chat.findLast((m) => m.from === bin)?.text;
-    const search = bin === "qwen" ? [{ tool: "tool_search", input: { query: `select:${tool}write_file,${tool}run_command` } }] : [];
+    const search = bin === "qwen" ? [find] : [];
     steps.push(...search, { tool: `${tool}write_file`, input: { path: "a.txt", content: "hi\n" } }, { tool: `${tool}run_command`, input: { command: "echo hey", reason: "Try it." } }, { text: "Made it." });
     await api("POST", "/api/chat", { to: bin, text: "make a.txt" });
     const r = await until(async () => (await api("GET", "/api/state")).requests[0]);
