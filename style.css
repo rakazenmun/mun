@@ -92,6 +92,7 @@ h3 { font-size: 21px; font-weight: 600; letter-spacing: -.02em; }
 
 [data-scene] { --p: 0; }
 .stick { position: sticky; top: 0; height: 100vh; overflow: hidden; }
+.stick::after { content: ""; position: absolute; inset: 0; z-index: 9; opacity: var(--off, 0); background: linear-gradient(#000, transparent 18%, transparent 82%, #000); pointer-events: none; }
 
 .window {
   border-radius: 14px;

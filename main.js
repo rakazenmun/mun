@@ -295,9 +295,16 @@ function deal(p) {
   });
 }
 
+function edge(el) {
+  const r = el.getBoundingClientRect();
+  const off = clamp(Math.max(r.top, innerHeight - r.bottom) / innerHeight * 5).toFixed(2);
+  if (el.off !== off) el.style.setProperty("--off", (el.off = off));
+}
+
 function frame() {
   const ps = new Map(scenes.map((el) => [el, progress(el)]));
   for (const [el, p] of ps) {
+    if (el.pin) edge(el);
     if (el.at === p) continue;
     el.at = p;
     el.style.setProperty("--p", p.toFixed(4));
