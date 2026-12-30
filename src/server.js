@@ -61,6 +61,7 @@ import * as branch from "./branch.js";
 import * as paint from "./paint.js";
 import * as devices from "./devices.js";
 import * as prep from "./ready.js";
+import * as voice from "./voice/voice.js";
 import * as saves from "./saves.js";
 import * as push from "./push.js";
 import * as once from "./once.js";
@@ -274,6 +275,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       settings: { models: picks.list(), cap: 10, ...store.settings() },
       memory: os.totalmem(),
       local: local.info(),
+      voice: voice.info(),
       demo: demo.info(),
       shell: { why: shells.why(viewer().device) },
       python: demo.python(),
@@ -394,6 +396,13 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       local.ready({ install: true }).catch(() => {});
       return {};
     }],
+    ["POST", /^\/api\/voice\/get$/, () => ({ voice: voice.start() })],
+    ["DELETE", /^\/api\/voice\/get$/, async () => ({ voice: await voice.cancel() })],
+    ["DELETE", /^\/api\/voice$/, async () => ({ voice: await voice.remove() })],
+    ["POST", /^\/api\/voice$/, (b) => voice.open({ rate: Number(b.rate), names: agents.all().map((a) => a.name) }, viewer().device)],
+    ["POST", /^\/api\/voice\/(\w+)\/hear$/, (b, id) => voice.hear(id, b, viewer().device)],
+    ["POST", /^\/api\/voice\/(\w+)\/end$/, (b, id) => voice.end(id, viewer().device)],
+    ["DELETE", /^\/api\/voice\/(\w+)$/, (b, id) => voice.drop(id, viewer().device)],
     ["GET", /^\/api\/router$/, () => ({ log: store.listRoutes() })],
     ["GET", /^\/api\/memory$/, async () => {
       const list = [];
@@ -1005,7 +1014,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       const route = routes.find(([m, re]) => m === req.method && re.test(url.pathname));
       if (!route) return json(res, 404, { error: "Not found." });
       try {
-        const b = ["POST", "PUT", "PATCH", "DELETE"].includes(req.method) ? await body(req, url.pathname === "/api/uploads" ? 3e7 : 2e6) : {};
+        const b = /^\/api\/voice\/\w+\/hear$/.test(url.pathname) ? await raw(req) : ["POST", "PUT", "PATCH", "DELETE"].includes(req.method) ? await body(req, url.pathname === "/api/uploads" ? 3e7 : 2e6) : {};
         const from = { origin, far: away, tab: req.headers["x-mun-tab"], project: req.headers["x-mun-project"], pass: passOf(device?.id), device: device?.id, once: once.read(req.headers["x-mun-once"]) };
         const was = store.saved();
         const out = await within(from, () => once.once(from.once, `${req.method} ${url.pathname}`, () => route[2](b, ...url.pathname.match(route[1]).slice(1))));
