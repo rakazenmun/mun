@@ -44,6 +44,8 @@ function general() {
       <div class="list"><div class="row"><span class="grow">Also use the shortcuts you know from<span class="muted"> · mun's own keep working</span></span><select data-keys aria-label="Shortcuts from another app"><option value="">Nowhere</option>${Object.entries(appKeys).map(([v, t]) => `<option value="${v}" ${v === app.settings.keys ? "selected" : ""}>${t}</option>`).join("")}</select></div></div></section>
     ${commandHtml()}
     ${themeHtml()}
+    <section class="group" id="developer"><div class="group-head"><h2>Developer</h2></div>
+      <div class="list">${tick("Developer Mode", "Use local models for jobs they failed in our tests.", "data-developer", app.settings.developer)}</div></section>
     <div id="plug-sections"></div>
   </div>`;
 }
@@ -52,6 +54,14 @@ function general() {
 function tick(text, more, name, on) {
   const id = `about-${name.replace(/\W+/g, "-")}`;
   return `<label class="row check"><span class="grow">${text}<span class="muted" id="${id}"> · ${more}</span></span><input type="checkbox" ${name} ${aria(text)} aria-describedby="${id}" ${on ? "checked" : ""}></label>`;
+}
+
+export function developerSheet() {
+  openSheet(`<h2>Turn on Developer Mode?</h2><p>These models got jobs wrong when we tested them. They can break your code, or say they're done when they aren't. Check what they change.</p>
+  <form data-form="developer">
+    <div class="err" role="alert" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Turn On</button></div>
+  </form>`);
 }
 
 const windows = () => app.wall.system === "win32";

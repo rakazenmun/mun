@@ -8,32 +8,49 @@ import { small, setup } from "../demo.js";
 
 const ready = (k, tag, name) => `<span class="muted">Downloaded</span><button class="btn small" data-act="add-agent" data-key="${k.id}" data-model="${esc(tag)}" ${aria(`New Agent on ${name}`)}>New Agent</button>`;
 
-// free memory reads far too low on a mac, so this goes by what the computer has in all
-function tooBig(m, k) {
-  const cap = app.settings.cap * 1e9;
-  if (m.size * 1.25 > cap) return `Too big for your ${app.settings.cap} GB memory cap`;
-  return k.local && m.size * 1.25 > app.memory * 0.75 ? `Likely too big for this computer's ${Math.round(app.memory / 2 ** 30)} GB of memory` : "";
+const jobs = { chat: "chat", coding: "coding", tools: "files", router: "routing" };
+const and = (list) => (list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list.at(-1)}` : list[0]);
+export const named = (kinds) => and(Object.keys(jobs).filter((k) => kinds.includes(k)).map((k) => jobs[k]));
+const day = (at) => new Date(`${at}T12:00`).toLocaleDateString([], { month: "short", day: "numeric" });
+
+function pace(m, best) {
+  const n = m.times;
+  if (!n) return "";
+  return n >= 1.8 ? `About ${Math.round(n)} times as fast as ${best.name}.` : n >= 1.2 ? `Faster than ${best.name}.` : n <= 0.55 ? `About ${Math.round(1 / n)} times slower than ${best.name}.` : n <= 0.8 ? `Slower than ${best.name}.` : "";
 }
 
-function modelsHtml(k, have) {
-  const row = (m, i) => {
+function aboutHtml(m, best) {
+  const weight = [m.size && `${gbs(m.size)} on disk`, m.mem && `about ${gbs(m.mem)} of memory`].filter(Boolean).join(", ");
+  const test = m.tried ? `Got ${Math.round(m.rate * 100)}% right in tests on ${day(m.at)} with mun ${m.mun}` : m.off ? "" : "Not tried";
+  const does = !m.tried ? "" : m.good.length ? `Good at ${named(m.good)}. ${m.bad.length ? `Gets ${named(m.bad)} wrong too often.` : ""}` : "Got every kind of job wrong too often.";
+  const extra = [m.sees && "Reads pictures.", pace(m, best)].filter(Boolean).join(" ");
+  const bad = [m.trouble, m.tools === false && "It wasn't made to use tools, so expect mistakes with files and commands."].filter(Boolean);
+  return `${does || extra ? `<div class="does">${esc([does, extra].filter(Boolean).join(" "))}</div>` : ""}<div class="muted">${esc([weight, test].filter(Boolean).join(" · "))}</div>${bad.map((t) => `<div class="bad">${esc(t)}</div>`).join("")}`;
+}
+
+function modelsHtml(k, view) {
+  const { models, suggest } = view;
+  const best = models.find((m) => m.tag === suggest[0]);
+  const row = (m) => {
     const p = app.pulls[`${k.id} ${m.tag}`];
-    const got = have.includes(m.tag);
+    const i = app.settings.models.findIndex((x) => x.tag === m.tag);
     let end = `<button class="btn small" data-act="pull" data-key="${k.id}" data-model="${esc(m.tag)}" ${aria(`Download ${m.name}`)}>Download</button>`;
-    if (got) end = ready(k, m.tag, m.name);
+    if (m.got) end = ready(k, m.tag, m.name);
     else if (p && !p.finished) {
       const big = p.total > 1e6;
       const checking = !big && (p.total || /verif|writ|remov/.test(p.status || ""));
       end = `<span class="pulling"><span class="meter small" title="${esc(p.status)}"><span style="width:${big ? Math.round((p.done / p.total) * 100) : checking ? 100 : 0}%"></span></span><span class="muted">${big ? `${gbs(p.done)} of ${gbs(p.total)}` : checking ? "Checking the download…" : k.local && ["off", "downloading", "unpacking", "starting"].includes(app.local.status) ? "Next, after Ollama" : "Waiting…"}</span></span>`;
     }
     else if (p?.error) end = `<span class="bad" title="${esc(p.error)}">Failed<span class="sr">. ${esc(p.error)}</span></span>${end}`;
-    return `<div class="row model"><div class="grow"><b>${esc(m.name)}</b> <span class="muted">${esc(m.note)}</span>
-      <div><input class="tag mono" data-tag="${i}" value="${esc(m.tag)}" ${aria(`${m.name} model tag`)} spellcheck="false"><span class="muted">about ${gbs(m.size)}</span>${tooBig(m, k) ? `<span class="bad">${tooBig(m, k)}</span>` : ""}</div></div>${end}</div>`;
+    const tag = i < 0 ? (m.name === m.tag ? "" : `<span class="mono muted">${esc(m.tag)}</span>`) : `<input class="tag mono" data-tag="${i}" value="${esc(m.tag)}" ${aria(`${m.name} model tag`)} spellcheck="false">`;
+    return `<div class="row model"><div class="grow"><b class="${m.name === m.tag ? "mono" : ""}">${esc(m.name)}</b> ${tag}${aboutHtml(m, best)}</div>${end}</div>`;
   };
-  const tags = app.settings.models.map((m) => m.tag);
-  const other = have.filter((t) => !tags.includes(t));
-  return `<div class="sub-head">Models</div>${app.settings.models.map(row).join("")}
-    ${other.length ? `<div class="sub-head">Other models</div>${other.map((t) => `<div class="row"><span class="grow mono">${esc(t)}</span>${ready(k, t, t)}</div>`).join("")}` : ""}`;
+  const group = (title, list) => (list.length ? `<div class="sub-head">${title}</div>${list.map(row).join("")}` : "");
+  const top = suggest.map((t) => models.find((m) => m.tag === t));
+  const listed = models.filter((m) => !m.off && app.settings.models.some((x) => x.tag === m.tag) && !top.includes(m));
+  const own = models.filter((m) => !m.off && !top.includes(m) && !listed.includes(m));
+  const off = models.filter((m) => m.off && (m.got || view.developer));
+  return `${group("Best for this computer", top)}${group(top.length ? "More models" : "Models", listed)}${group("Other models", own)}${group("Failed our tests", off)}`;
 }
 
 const last = {};
@@ -41,19 +58,26 @@ const last = {};
 // a press shows at once, the list can take a while when Ollama is still on its way
 export function paintModels(id) {
   const box = $(`[data-models="${id}"]`, main);
-  if (box) box.innerHTML = modelsHtml(app.keys.find((k) => k.id === id), last[id] || []);
+  if (box && last[id]) box.innerHTML = modelsHtml(app.keys.find((k) => k.id === id), last[id]);
+  else if (box) loadOllama(id);
 }
 
 export async function loadOllama(id) {
   const box = $(`[data-models="${id}"]`, main);
   if (!box) return;
   try {
-    const { models } = await api("GET", `/api/keys/${id}/models`);
-    last[id] = models;
-    box.innerHTML = modelsHtml(app.keys.find((k) => k.id === id), models);
+    last[id] = await api("GET", `/api/keys/${id}/advice`);
+    paintModels(id);
+    const mine = document.getElementById("computer");
+    if (mine && id === "local") mine.textContent = computerText(last[id].computer);
   } catch (err) {
     box.innerHTML = `<div class="row"><span class="grow">${esc(err.message)}</span></div>`;
   }
+}
+
+function computerText(c) {
+  const card = c.card ? `${c.card.name} with ${Math.round(c.card.memory / 2 ** 30)} GB` : c.shared ? c.chip : `${c.chip ? `${c.chip}, ` : ""}no graphics card that helps`;
+  return `This computer: ${Math.round(c.memory / 2 ** 30)} GB of memory, ${card}, ${Math.round(c.disk / 1e9)} GB of disk free.`;
 }
 
 export function runtimeHtml() {
@@ -76,7 +100,7 @@ export function runtimeHtml() {
 export function localPage() {
   return `<div class="page">
     <div class="head"><div>${up("settings", "Settings")}<h1>Local Models</h1><div class="sub">Free models that run on this computer. Pick Local as the key when you make an agent.</div></div>${pin("local")}</div>
-    <section class="group"><div class="list" id="runtime">${runtimeHtml()}</div>
+    <section class="group"><div class="list"><div class="row muted" id="computer">Looking at this computer…</div><div id="runtime">${runtimeHtml()}</div></div>
     <div class="list models" data-models="local"><div class="row muted">Loading models…</div></div></section>
     ${capHtml()}
   </div>`;

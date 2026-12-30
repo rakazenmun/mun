@@ -44,7 +44,11 @@ export async function toFree(id) {
 }
 
 // what to press after an error about the key or a missing model
+// a lighter model that does the same kind of job, for when this one is too much for the computer
+export const swapHtml = (swap, id) => (swap && agentById(id)?.model !== swap.model ? ` <button class="btn small retry" data-act="swap-model" data-id="${id}" data-model="${esc(swap.model)}">Use ${esc(swap.name)}${swap.size ? ` (${esc(swap.size)} download)` : ""}</button>` : "");
+
 export function nextHtml(way, id) {
+  if (way === "developer") return app.settings.developer ? "" : ` <button class="btn small retry" data-act="to-developer">Open Settings</button>`;
   const a = agentById(id);
   if (!way || !a) return "";
   const btn = (act, text) => ` <button class="btn small retry" data-act="${act}" data-id="${id}">${esc(text)}</button>`;

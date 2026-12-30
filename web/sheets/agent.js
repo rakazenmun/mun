@@ -6,6 +6,7 @@ import { loadScores, paintScore } from "../pages/scores.js";
 import { appLine, signIn, source } from "../pages/keys.js";
 import { readyHtml, paintReady, readyWords } from "./ready.js";
 import { small } from "../demo.js";
+import { named } from "../pages/local.js";
 import { called, has, weighs } from "../free.js";
 
 const starters = { anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], openai: [], gemini: [], ollama: [], chatgpt: [], openrouter: [], lmstudio: [], custom: [] };
@@ -141,11 +142,20 @@ function paintNeed() {
   if (!box) return;
   const f = box.closest("form").elements;
   const tag = f.model.value.trim();
-  const need = listed.keyId === f.keyId.value && tag && !has(listed.models, tag);
-  box.hidden = !need;
+  const mine = listed.keyId === f.keyId.value;
+  const need = mine && tag && !has(listed.models, tag);
+  const about = mine && listed.about?.find((m) => m.tag === tag);
+  // these models were tested without thinking, with it a step can take minutes on a laptop
+  if (about?.think && !f.id && !f.think.dataset.own) f.think.value = about.think;
+  const held = about?.bad?.length && !app.settings.developer ? `${about.good.length ? `Good at ${named(about.good)}. ` : ""}mun won't use it for ${named(about.bad)}. ` : "";
+  const deep = f.think.value === "off" && Object.keys(about?.thinks || {});
+  const note = `${about?.trouble ? `${about.trouble} ` : ""}${held}${deep?.length ? `It still thinks on ${named(deep)} jobs, because it gets them wrong without. ` : ""}`;
+  box.hidden = !need && !note;
+  if (box.hidden) return;
+  box.textContent = note;
   if (!need) return;
   const size = listed.keyId === "local" && weighs(tag);
-  box.innerHTML = `${esc(called(tag))} isn't downloaded yet. ${f.id ? "Save" : "Create Agent"} downloads it first${size ? `, about ${size}` : ""}. <button type="button" class="link" data-act="see-models">See all free models</button>`;
+  box.innerHTML += `${esc(called(tag))} isn't downloaded yet. ${f.id ? "Save" : "Create Agent"} downloads it first${size ? `, about ${size}` : ""}. <button type="button" class="link" data-act="see-models">See all free models</button>`;
 }
 
 export async function loadModels(keyId) {
@@ -162,8 +172,10 @@ export async function loadModels(keyId) {
     const { models, best } = await api("GET", `/api/keys/${keyId}/models`);
     if (stale()) return;
     if (best && !input.value) input.value = best;
-    if (key.local && !input.value) input.value = ["Qwen Small", "Qwen", "Qwen Coder"].map((n) => app.settings.models.find((m) => m.name === n)?.tag).find((t) => t && has(models, t)) || small().tag;
-    if (key.provider === "ollama") listed = { keyId, models };
+    const view = key.provider === "ollama" ? await api("GET", `/api/keys/${keyId}/advice`).catch(() => ({ models: [], suggest: [] })) : null;
+    if (stale()) return;
+    if (key.local && !input.value) input.value = view.suggest.find((t) => has(models, t)) || view.suggest[0] || small().tag;
+    if (view) listed = { keyId, models, about: view.models };
     list.innerHTML = models.map((m) => `<option value="${esc(m)}">`).join("");
     input.placeholder = models.length ? "Pick or type a model" : "Type a model name";
     paintNeed();
@@ -191,7 +203,10 @@ export async function checkModels() {
 }
 
 document.addEventListener("input", paintExtra);
-document.addEventListener("input", paintNeed);
+document.addEventListener("input", (ev) => {
+  if (ev.target.name === "think") ev.target.dataset.own = "1";
+  paintNeed();
+});
 
 // the browser can't point at a wrong value in a closed part, so Create did nothing
 document.addEventListener("invalid", (ev) => {

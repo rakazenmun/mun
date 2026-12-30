@@ -38,14 +38,14 @@ async function audit(where) {
 }
 
 test.before(async () => {
-  mock.queue.tags = ["granite4:3b"];
-  mock.queue.caps["granite4:3b"] = ["completion", "tools"];
+  mock.queue.tags = ["mistral:7b"];
+  mock.queue.caps["mistral:7b"] = ["completion", "tools"];
   app = await launch({ env: { ...process.env, MUN_HOME: home, MUN_OLLAMA_HOST: mock.url, MUN_RELEASES_URL: "http://127.0.0.1:9" } });
   page = await app.firstWindow();
   page.setDefaultTimeout(15000);
   page.on("pageerror", (e) => errors.push(e.message));
   await page.locator("form.quick").waitFor();
-  id = (await api("POST", "/api/agents", { name: "Rosa", keyId: "local", model: "granite4:3b" })).id;
+  id = (await api("POST", "/api/agents", { name: "Rosa", keyId: "local", model: "mistral:7b" })).id;
   await page.evaluate((id) => (location.hash = `#/agent/${id}`), id);
   await page.locator("#hint").waitFor();
 });
@@ -63,7 +63,7 @@ test.after(async () => {
 test("a quiet model shows what it's waiting for and a clock that goes on", async () => {
   mock.queue.ollama.push([{ hold: true }]);
   await say("Make me a list");
-  await now("Waiting for granite4:3b to load and answer").waitFor();
+  await now("Waiting for mistral:7b to load and answer").waitFor();
   await now("Free models run on this computer, so the first words can take a few minutes.").waitFor();
   const clock = page.locator("#now .time");
   const first = parseInt(await clock.innerText());
@@ -76,14 +76,14 @@ test("a quiet model shows what it's waiting for and a clock that goes on", async
 test("the clock goes on from where it was after a reload", async () => {
   const before = parseInt(await page.locator("#now .time").innerText());
   await page.reload();
-  await now("Waiting for granite4:3b to load and answer").waitFor();
+  await now("Waiting for mistral:7b to load and answer").waitFor();
   assert.ok(parseInt(await page.locator("#now .time").innerText()) >= before);
 });
 
 test("the chat says it too", async () => {
   await page.evaluate(() => (location.hash = "#/chat"));
   await page.locator("#busy", { hasText: "Rosa is working. Click the name to watch." }).waitFor();
-  assert.match(await page.locator("#busy").innerText(), /Waiting for granite4:3b to load and answer · \d+s/);
+  assert.match(await page.locator("#busy").innerText(), /Waiting for mistral:7b to load and answer · \d+s/);
   await page.evaluate(() => (window.link = document.querySelector("#busy a")));
   await page.waitForTimeout(2200);
   assert.equal(await page.evaluate(() => window.link === document.querySelector("#busy a")), true, "the clock doesn't draw the line again");
@@ -98,12 +98,12 @@ test("Stop says how to go on, and try again does", async () => {
   await note.getByText("Send a message to go on, or").waitFor();
   assert.equal(await page.locator("#now").isVisible(), false);
   await snap("3-stopped");
-  mock.queue.ps = [{ name: "granite4:3b", size: 2e9 }];
+  mock.queue.ps = [{ name: "mistral:7b", size: 2e9 }];
   mock.queue.ollama.push([{ hold: true }]);
   await note.getByRole("button", { name: "try again" }).click();
   await page.locator("#feed > .ev-note:last-child", { hasText: "Trying again." }).waitFor();
   assert.equal(await note.locator(".go").isVisible(), false);
-  await now("Waiting for granite4:3b to answer").waitFor();
+  await now("Waiting for mistral:7b to answer").waitFor();
   await page.locator('.head [data-act="stop"]').click();
   await note.nth(1).locator(".go").waitFor();
 });
@@ -118,7 +118,7 @@ test("Retry answers the press and the old error keeps no button", async () => {
   await err.locator('[data-act="retry"]').click();
   await page.locator("#feed > .ev-note:last-child", { hasText: "Trying again." }).waitFor();
   assert.equal(await err.locator('[data-act="retry"]').isVisible(), false);
-  await now("Waiting for granite4:3b to answer").waitFor();
+  await now("Waiting for mistral:7b to answer").waitFor();
   await snap("4-retry");
   await page.locator('.head [data-act="stop"]').click();
   await page.locator("#feed > .ev-note:last-child .go").waitFor();

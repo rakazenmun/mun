@@ -62,13 +62,14 @@ function palItems() {
   for (const [h, at] of [["Alerts", "general"], ["Editor", "general"], ["Terminal", "general"], ["Walls", "walls"], ["Boxes", "walls"], ["Phone", "devices"], ["Other computers", "devices"]]) out.push({ label: `${h} Settings`, hint: "Settings", run: () => openPart(`settings/${at}`, h) });
   if (app.command) out.push({ label: "Use mun in Your Terminal", hint: "Settings", more: "command line cli shell install path", run: () => openPart("settings/general", "Terminal") });
   out.push({ label: "Memory Cap", hint: "Settings", run: () => openPart("local", "Memory cap") });
+  out.push({ label: "Developer Mode", hint: "Settings", run: () => openPart("settings/general", "Developer") });
   out.push({ label: "Add Plugin", hint: "Action", run: plugAddSheet });
   out.push({ label: "Report a Problem", hint: "Action", report: true, run: () => {} });
   for (const c of plug.commands) out.push({ label: c.title, hint: c.hint || c.name, run: c.run });
   return out;
 }
 
-function openPart(at, h) {
+export function openPart(at, h) {
   location.hash = `#/${at}`;
   setTimeout(() => {
     const el = [...main.querySelectorAll(".group-head h2")].find((x) => x.textContent.trim().startsWith(h));

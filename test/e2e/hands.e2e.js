@@ -19,7 +19,8 @@ async function snap(name) {
 }
 
 const go = (hash) => page.evaluate((h) => (location.hash = h), hash);
-const post = (url, data) => page.evaluate(async ([url, data]) => (await fetch(url, { method: "POST", headers: { "x-mun-token": document.querySelector('meta[name="mun-token"]').content, "content-type": "application/json" }, body: JSON.stringify(data) })).json(), [url, data]);
+const send = (method) => (url, data) => page.evaluate(async ([method, url, data]) => (await fetch(url, { method, headers: { "x-mun-token": document.querySelector('meta[name="mun-token"]').content, "content-type": "application/json" }, body: JSON.stringify(data) })).json(), [method, url, data]);
+const [post, patch] = [send("POST"), send("PATCH")];
 const mod = process.platform === "darwin" ? "Meta" : "Control";
 const chips = () => page.$$eval(".composer .tray > span", (all) => all.map((x) => x.querySelector("img")?.alt || x.textContent.trim()));
 
@@ -355,19 +356,27 @@ test("what needs you is on the dashboard with its reason, and boxes say how far 
   const box = page.locator(".group", { has: page.locator("h2", { hasText: "Boxes" }) });
   assert.match(await box.textContent(), /Downloading Lima 42%…/);
   assert.equal(await box.locator(".meter span").evaluate((el) => el.style.width), "42%");
-  await page.route("**/api/keys/local/models", (r) => r.fulfill({ json: { models: ["mine:1b"] } }));
+  await page.route("**/api/keys/local/advice", async (r) => {
+    const all = await (await r.fetch()).json();
+    await r.fulfill({ json: { ...all, models: [...all.models, { tag: "mine:1b", name: "mine:1b", got: true }] } });
+  });
+  let a, b;
+  let cap = 0;
+  set = (s) => (cap = s.settings.cap);
+  await page.reload();
+  await page.waitForSelector("main h1");
+  await patch("/api/settings", { cap: 1 });
   await see("#/local", (s) => {
-    const [a, b] = s.settings.models;
-    s.settings.cap = 1;
+    [a, b] = s.settings.models;
     s.pulls = { [`local ${a.tag}`]: { status: "pulling", total: 4e9, done: 1e9 }, [`local ${b.tag}`]: { finished: true, error: "The disk is full" } };
   });
-  const row = page.locator(".row.model");
-  await row.first().waitFor();
-  assert.match(await row.nth(0).textContent(), /1(\.0)? GB of 4(\.0)? GB/);
-  assert.match(await row.nth(0).textContent(), /Too big for your 1 GB memory cap/);
-  assert.match(await row.nth(1).textContent(), /Failed\. The disk is full.*Download/);
+  const row = (m) => page.locator(".row.model", { has: page.locator(`input.tag[value="${m.tag}"]`) }).first();
+  await row(a).waitFor();
+  assert.match(await row(a).textContent(), /1(\.0)? GB of 4(\.0)? GB/);
+  assert.match(await row(a).textContent(), /more than your 1 GB memory cap/);
+  assert.match(await row(b).textContent(), /Failed\. The disk is full.*Download/);
   assert.match(await page.textContent('[data-models="local"]'), /Other models.*mine:1b/s);
-  const tag = row.nth(0).locator("input.tag");
+  const tag = row(a).locator("input.tag");
   const was = await tag.inputValue();
   await tag.fill(" ");
   await tag.blur();
@@ -376,8 +385,9 @@ test("what needs you is on the dashboard with its reason, and boxes say how far 
   const saved = page.waitForResponse("**/api/settings");
   await tag.blur();
   assert.equal((await (await saved).json()).models[0].tag, "mine:1b");
+  await patch("/api/settings", { cap });
   await page.unroute("**/api/state");
-  await page.unroute("**/api/keys/local/models");
+  await page.unroute("**/api/keys/local/advice");
 });
 
 test("the router and box logs show what happened, newest first, as plain text", async () => {

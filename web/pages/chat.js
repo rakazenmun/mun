@@ -1,5 +1,5 @@
 import * as lines from "../lines.js";
-import { nextHtml } from "../free.js";
+import { nextHtml, swapHtml } from "../free.js";
 import { noMessages } from "../demo.js";
 import { goalNote } from "../goal.js";
 import { app, api, here, PAGE, agentById, raceNow } from "../state.js";
@@ -137,7 +137,7 @@ const idOf = (name) => here("agents").find((a) => a.name === name)?.id || "";
 const copyButton = `<button class="link edit" data-act="copy-msg">Copy</button>`;
 
 export function chatHtml(m, list = here("chat")) {
-  if (m.from === "mun") return `<div data-m="${m.id}" class="msg sys ${m.passed ? "pass" : m.quiet ? "quiet" : ""}"><div class="who" role="heading" aria-level="2"><b>mun</b> · ${ago(m.at)} ${copyButton}</div><div class="bubble">${esc(m.text)}${m.way && agentById(m.agentId)?.status !== "idle" ? `<div class="ways">${nextHtml(m.way, m.agentId)}</div>` : ""}</div></div>`;
+  if (m.from === "mun") return `<div data-m="${m.id}" class="msg sys ${m.passed ? "pass" : m.quiet ? "quiet" : ""}"><div class="who" role="heading" aria-level="2"><b>mun</b> · ${ago(m.at)} ${copyButton}</div><div class="bubble">${esc(m.text)}${(m.way || m.swap) && agentById(m.agentId)?.status !== "idle" ? `<div class="ways">${nextHtml(m.way, m.agentId)}${swapHtml(m.swap, m.agentId)}</div>` : ""}</div></div>`;
   const mine = m.from === "user";
   const edits = m.typed && !m.marks && !m.debate ? `<button class="link edit" data-act="edit-said" data-m="${m.id}">Edit</button>` : "";
   return `<div data-m="${m.id}" data-of="${idOf(mine ? m.to : m.from)}" class="msg ${mine ? "mine" : ""}"><div class="who" role="heading" aria-level="2"><b class="${tint(m.from)}">${esc(nick(m.from))}</b> to ${m.all ? "each agent" : esc(nick(m.to))} · ${ago(m.at)}${m.text && !m.marks ? ` ${copyButton}` : ""}${mine ? edits : ""}</div>${m.marks ? lines.marksHtml(m.marks) : m.text ? bubble(m.text, m.id) : ""}${filesOf(m.files)}${m.test ? goalNote(m.test.command) : ""}</div>${m.all ? cmpHtml(m, list) : ""}`;

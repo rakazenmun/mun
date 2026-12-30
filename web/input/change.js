@@ -20,7 +20,7 @@ import { loadOllama } from "../pages/local.js";
 import { agentSheet, appNote, checkModels, loadModels } from "../sheets/agent.js";
 import { teamModel, showNeeds, teamSheet } from "../sheets/team.js";
 import { paintReady } from "../sheets/ready.js";
-import { routerModels } from "../pages/settings.js";
+import { routerModels, developerSheet } from "../pages/settings.js";
 import { on, turn } from "../notify.js";
 
 document.addEventListener("focusout", async (ev) => {
@@ -176,6 +176,15 @@ document.addEventListener("change", async (ev) => {
   if (ev.target.matches("[data-askreads]")) {
     Object.assign(app.settings, await api("PATCH", "/api/settings", { askReads: ev.target.checked }));
     return toast(app.settings.askReads ? "mun asks before every command" : "Commands that only read run without asking");
+  }
+  if (ev.target.matches("[data-developer]")) {
+    if (ev.target.checked) {
+      // it stays off until you say yes in the sheet
+      ev.target.checked = false;
+      return developerSheet();
+    }
+    Object.assign(app.settings, await api("PATCH", "/api/settings", { developer: false }));
+    return;
   }
   if (ev.target.matches("[data-boxnet]")) {
     Object.assign(app.settings, await api("PATCH", "/api/settings", { boxNet: ev.target.checked }));

@@ -39,7 +39,7 @@ import { plugAddSheet, getPlugin, addedToast, plugSetSheet } from "../pages/plug
 import { mcpSheet, mcpAccessSheet, signIn, bridgeSheet, linkSheet } from "../pages/settings.js";
 import { boxLogText } from "../pages/boxlog.js";
 import { closeMenu, menu, actions, moreAgents } from "./menu.js";
-import { runPalette, closePalette, openPalette, openFiles } from "./palette.js";
+import { runPalette, closePalette, openPalette, openFiles, openPart } from "./palette.js";
 import { keysSheet } from "./keys.js";
 import { calm, side } from "../side.js";
 import { pin } from "../places.js";
@@ -108,6 +108,8 @@ document.addEventListener("click", async (ev) => {
     else if (act === "add-account") accountSheet();
     else if (act === "free") await toFree(id);
     else if (act === "get-model") await moveTo(id, agentById(id).keyId, agentById(id).model);
+    else if (act === "to-developer") openPart("settings/general", "Developer");
+    else if (act === "swap-model") await moveTo(id, agentById(id).keyId, el.dataset.model);
     else if (act === "see-models") {
       closeSheet();
       location.hash = "#/local";

@@ -318,6 +318,10 @@ document.addEventListener("submit", async (ev) => {
       if (need) await fetchModel(data.keyId, data.model);
       shut();
       render();
+    } else if (kind === "developer") {
+      Object.assign(app.settings, await api("PATCH", "/api/settings", { developer: true }));
+      shut();
+      render();
     } else if (kind === "free") {
       await moveTo(data.id, "local", data.model);
       shut();
