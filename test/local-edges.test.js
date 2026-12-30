@@ -225,8 +225,8 @@ test("a reply that repeats itself without end is cut to one", async () => {
 test("a tool call an older Ollama can't read is asked for again, not an error", async () => {
   const f = await fake({ q: { size: 1e9, most: 8192 } });
   const error = `error parsing tool call: raw='{"path": "a' err=unexpected end of JSON input`;
-  f.replies.push([{ message: { content: "" } }, { error }], { status: 500, body: { error } });
-  for (const _ of [1, 2]) {
+  f.replies.push([{ message: { content: "" } }, { error }], { status: 500, body: { error } }, [{ message: { content: "" } }, { error: "invalid character 'e' after object key:value pair" }], [{ error: "XML syntax error on line 151: unexpected EOF" }]);
+  for (const _ of [1, 2, 3, 4]) {
     const r = await f.step("q");
     assert.deepEqual([r.lost, r.calls], [true, []]);
   }
@@ -238,10 +238,20 @@ test("a model that can't show its tokens still gets its tools", async () => {
   f.replies.push({ status: 400, body: { error } }, undefined, undefined, [{ error }]);
   await f.step("q");
   await f.step("q");
-  assert.deepEqual(f.chats.map((c) => [c.logprobs, c.tools?.length]), [[true, 1], [undefined, undefined], [undefined, undefined]]);
-  assert.match(f.chats[1].messages[0].content, /You can use these tools/);
+  assert.deepEqual(f.chats.map((c) => [c.logprobs, c.tools?.length]), [[true, 1], [undefined, 1], [undefined, 1]]);
+  assert.doesNotMatch(f.chats[1].messages[0].content, /You can use these tools/);
   assert.equal((await f.step("r")).history.at(-1).content, "ok");
   assert.deepEqual(f.chats.slice(3).map((c) => c.logprobs), [true, undefined]);
+});
+
+test("a model that can't take tools and a fixed shape together is asked without the shape", async () => {
+  const f = await fake({ q: { size: 1e9, most: 8192 }, r: { size: 1e9, most: 8192 } });
+  const error = "Cannot use response_format or json_schema with tools.";
+  f.replies.push({ status: 400, body: { error } }, undefined, undefined, [{ error }]);
+  await f.step("q", { force: true });
+  await f.step("q", { force: true });
+  await f.step("r", { force: true });
+  assert.deepEqual(f.chats.map((c) => [!!c.format, c.tools?.length]), [[true, 1], [false, 1], [false, 1], [true, 1], [false, 1]]);
 });
 
 test("a tool call that never ends is stopped, and a long one with real lines isn't", async () => {

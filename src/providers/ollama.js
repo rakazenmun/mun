@@ -241,6 +241,10 @@ const BRIEF = 1500;
 // ollama falls back to 0.8, which makes a small model slip in code and file names
 const COOL = 0.2;
 const PUSHED = 4000;
+// broken calls from ministral come back as a bare json error, and from lfm as an xml one
+const garbled = /error parsing tool call|invalid character .+ (?:after|looking for|in) |unexpected end of JSON|XML syntax error/i;
+// granite 4.2 takes tools or a fixed shape and never both
+const fixed = /response_format|json_schema/i;
 const chats = new Set(["send_message", "remember", "forget", "offer_rule", "make_agent", "add_task", "update_task", "list_tasks"]);
 const LONG = 24576;
 const THINK = { low: 4000, medium: 20000 };
@@ -411,10 +415,10 @@ export function ollama(secret, baseURL) {
     const body = { model, messages: [{ role: "system", content: words ? `${system}\n\n${spell(tools)}` : system }, ...seen], stream: true, shift: false, options: { num_ctx: ctx, stop: can.stop || [], ...(warm ? { temperature: 1 } : !can.heat && { temperature: COOL }), ...(args.max && { num_predict: args.max, repeat_penalty: 1.2 }) } };
     if (can.has("tools")) body.tools = tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.params } }));
     const using = !!body.tools || words;
-    if (body.tools) body.logprobs = true;
+    if (body.tools && !can.mute) body.logprobs = true;
     // qwen coder says what it will do and stops, so after a nudge its next words have to be a call
     const thinks = can.has("thinking") && think !== "off" && !(force && firm);
-    const pushed = force && using && !thinks;
+    const pushed = force && using && !thinks && !can.loose;
     if (pushed) Object.assign(body, { format: shape(force === "act" ? tools.filter((t) => !chats.has(t.name)) : tools), options: { ...body.options, num_predict: PUSHED } });
     if (can.has("thinking")) body.think = !thinks ? false : /gpt-oss/.test(model) ? think : true;
 
@@ -425,10 +429,14 @@ export function ollama(secret, baseURL) {
       // older ollama has no capabilities list
       const miss = /does not support (tools|thinking)/i.exec(err.message);
       if (body.logprobs && /logprobs/i.test(err.message)) {
-        can.delete("tools");
+        can.mute = true;
         return run(args);
       }
-      if (/error parsing tool call/i.test(err.message)) return { calls: [], stop: "end_turn", reply: "", notools: false, lost: true, full: false, usage: { input: 0, output: 0 } };
+      if (body.format && fixed.test(err.message)) {
+        can.loose = true;
+        return run(args);
+      }
+      if (garbled.test(err.message)) return { calls: [], stop: "end_turn", reply: "", notools: false, lost: true, full: false, usage: { input: 0, output: 0 } };
       if (err.status !== 400 || !miss) throw err;
       can.delete(miss[1].toLowerCase());
       return run(args);
@@ -459,10 +467,14 @@ export function ollama(secret, baseURL) {
       if (!line) continue;
       const d = JSON.parse(line);
       if (body.logprobs && /logprobs/i.test(d.error)) {
-        can.delete("tools");
+        can.mute = true;
         return run(args);
       }
-      if (d.error && /error parsing tool call/i.test(d.error)) {
+      if (body.format && fixed.test(d.error)) {
+        can.loose = true;
+        return run(args);
+      }
+      if (d.error && garbled.test(d.error)) {
         broke = d.error;
         break;
       }
