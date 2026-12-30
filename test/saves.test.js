@@ -285,9 +285,13 @@ function slow() {
   return list;
 }
 
-test("a slow disk holds up only a few of an agent's saves, and a power cut goes back to the last flushed one", () => {
+test("a slow disk holds up only a few of an agent's saves, and a power cut goes back to the last flushed one", async () => {
   const file = at("agents/slow/history.json");
   files.folder(path.dirname(file));
+  // the slow disks of the tests before this one still count
+  files.put(at("agents/slow/first.json"), "[1]", { sure: true });
+  await files.landed();
+  for (let i = 0; i < 100 && !files.paced((flush) => flush); i++) await new Promise((r) => setTimeout(r, 100));
   const flushed = slow();
   for (let i = 0; i < 40; i++) files.put(file, `[${i}]`, { sure: "step" });
   assert.ok(flushed.length && flushed.length < 8, `${flushed.length} flushes`);
