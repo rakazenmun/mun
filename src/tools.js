@@ -178,7 +178,11 @@ export const fit = (list, local, long) => list.filter((t) => (local ? long || t.
 const makes = " A path that ends in .docx, .pptx or .xlsx makes a real Word, PowerPoint or Excel file, so write its text straight there with no .md file first: markdown for Word and PowerPoint, with --- between slides, and CSV for Excel, with # and the sheet's name above each sheet and formulas like =SUM(B2:B5). edit_file changes these files too, with old taken from read_file.";
 // asked for a plain letter, a small model copied these lines into it as they stand
 const looks = " ![name](chart.png) puts in a picture from your folder. Only when the user wants another look, start with lines like color: navy, font: Georgia or dark: yes between two --- lines.";
-export const withDocs = (t, local) => (t.name === "write_file" ? { ...t, description: t.description.replace("a text file.", "a file.") + makes + (local ? "" : looks) } : t);
+export const withDocs = (t, local) => {
+  // it wrote a CSV with Python and named it .xlsx
+  if (local && t.name === "run_command") return { ...t, description: `${t.description} Don't use it to make Word, Excel or PowerPoint files, write_file makes them.` };
+  return t.name === "write_file" ? { ...t, description: t.description.replace("a text file.", "a file.") + makes + (local ? "" : looks) } : t;
+};
 
 const needed = Object.fromEntries(tools.map((t) => [t.name, (t.params.required || []).filter((k) => t.params.properties[k].type === "string")]));
 

@@ -100,9 +100,9 @@ export function toolsFor(r) {
     .filter((t) => (r.data.race ? !shared.has(t.name) : t.name !== "make_agent" || lead(pid(r)) === r))
     .filter((t) => !["list_tasks", "update_task"].includes(t.name) || onBoard(r))
     .map((t) => (t.name === "send_message" ? { ...t, params: { ...t.params, properties: { ...t.params.properties, to: { type: "string", enum: names } } } } : t))
-    .map((t) => (!isLocal(r) || wanted(r, "docs") ? withDocs(t, isLocal(r)) : t))
     .map((t) => (r.sees === false && unsighted[t.name] ? { ...t, ...unsighted[t.name] } : t))
     .map((t) => (t.name === "run_command" ? command(r, t) : wide(r, t)))
+    .map((t) => (!isLocal(r) || wanted(r, "docs") ? withDocs(t, isLocal(r)) : t))
     .concat(mcp.toolsFor(r.data), plugins.tools(r.data));
 }
 

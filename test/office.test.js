@@ -221,6 +221,8 @@ test("only the talk about documents costs a local model the extra words", () => 
   assert.match(t.description, /\.docx, \.pptx or \.xlsx/);
   assert.ok(t.description.length < 760);
   assert.doesNotMatch(withDocs(tools.find((t) => t.name === "write_file"), true).description, /navy/);
+  assert.match(withDocs(tools.find((t) => t.name === "run_command"), true).description, /write_file makes them/);
+  assert.equal(withDocs(tools.find((t) => t.name === "run_command")).description, tools.find((t) => t.name === "run_command").description);
 });
 
 test("an attacking file is turned away fast and mun stays up", async () => {
