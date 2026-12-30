@@ -112,7 +112,8 @@ async function mayGo(s, url, why) {
   if (s.no.has(key) || s.asked >= ASKS || !s.ctx) return false;
   s.asked++;
   if (rule) s.ctx.rule = rule.text;
-  const yes = await soft(s, { kind: "web", target: key, reason: why, detail: show(url) });
+  if (s.typed.has(key)) return false;
+  const yes = await soft(s, { kind: "web", target: key, reason: why, detail: s.typed.clean(show(url)) });
   if (yes) s.ok.add(key);
   else s.no.set(key, `the user said no${s.ctx?.why ? `. Their reason: ${s.ctx.why}` : ""}`);
   return yes;
@@ -172,7 +173,9 @@ async function start(agent, ctx) {
     s.tab = new Site(got, {
       allow: (url, top) => allow(s, url, top),
       sure: (act, request) => sure(s, act, request),
-      typed: (id, v) => {
+      signed: () => s.signed,
+      typed: (id, v, odd) => {
+        if (odd && !(s.yours && s.asks)) return;
         s.typed.add(id, v);
         if (s.yours) s.wrote = hostOf(s);
       },
@@ -413,7 +416,7 @@ async function picture(s) {
   const { tab } = s;
   const risky = async () => {
     const { hid, text, values } = await tab.run(showing);
-    return hid || tab.told || s.typed.has(text) || s.typed.has(values);
+    return hid || tab.told || s.typed.has(text) || s.typed.has(values) || s.typed.has((await tab.look()).lines.join("\n"));
   };
   if (s.yours || (await risky())) return null;
   const { image } = await tab.picture();

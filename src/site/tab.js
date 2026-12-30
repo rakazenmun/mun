@@ -1,9 +1,11 @@
-import { Tab } from "../page/tab.js";
+import { hands, Tab } from "../page/tab.js";
 import { about, acts, query, reads, shape, strict } from "./acts.js";
 import { track } from "./secret.js";
 
 // a worker of the site can send things later where mun can't see them
 const alone = "try { Object.defineProperty(ServiceWorkerContainer.prototype, 'register', { value: () => Promise.reject(new Error('off')) }); delete window.SharedWorker; } catch {}";
+// a closed part of a page would hide its password box from mun too
+const opened = "{ const { apply } = Reflect; const run = Element.prototype.attachShadow; Element.prototype.attachShadow = function attachShadow(o) { return apply(run, this, [{ ...o, mode: 'open' }]); }; }";
 const plain = ["GET", "HEAD", "OPTIONS"];
 const every = { handleAuthRequests: true, patterns: [{ urlPattern: "*" }] };
 const NO = "The user said no";
@@ -29,6 +31,8 @@ export class Site extends Tab {
     await send("Runtime.addBinding", { name: "munTell", executionContextName: "mun" });
     await send("Page.addScriptToEvaluateOnNewDocument", { source: `(${track})()`, worldName: "mun" });
     await send("Page.addScriptToEvaluateOnNewDocument", { source: alone });
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: opened });
+    if (kid) await send("Page.addScriptToEvaluateOnNewDocument", { source: hands });
   }
 
   got(method, p, kid) {
@@ -96,9 +100,9 @@ export class Site extends Tab {
 
   heard({ name, payload }, far) {
     if (name !== "munTell") return;
-    const { id, v } = JSON.parse(payload);
-    if (far) this.told = true;
-    this.typed(id, v);
+    const { id, v, odd, far: inner } = JSON.parse(payload);
+    if (far || inner) this.told = true;
+    this.typed(id, v, odd);
   }
 
   // requests

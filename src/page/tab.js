@@ -37,7 +37,7 @@ function said(args) {
 }
 
 // what's on the clipboard is the user's, so a page can't change it
-const hands = `{
+export const hands = `{
   const { apply } = Reflect;
   const low = String.prototype.toLowerCase;
   const run = Document.prototype.execCommand;
