@@ -23,7 +23,7 @@ export function rightClick(wc, url) {
     if (isEditable) {
       line();
       rows.push({ role: "undo", enabled: can.canUndo }, { role: "redo", enabled: can.canRedo }, { type: "separator" }, { role: "cut", enabled: can.canCut }, { role: "copy", enabled: can.canCopy }, { role: "paste", enabled: can.canPaste }, { role: "selectAll", enabled: can.canSelectAll });
-    } else if (selectionText.trim()) {
+    } else if (selectionText.trim() && mediaType !== "image") {
       line();
       rows.push({ role: "copy" });
     }
