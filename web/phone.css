@@ -168,6 +168,7 @@ mun-page { position: fixed; inset: calc(var(--top, 0px) + var(--saves, 0px)) 0 v
 .composer .send { font-size: calc(20px * var(--text)); }
 .find { right: 8px; left: 8px; width: auto; }
 .find button { width: 40px; height: 40px; }
+.newest { width: 44px; height: 44px; margin-left: -22px; }
 .get { width: 44px; min-height: 44px; }
 .pic-of .get { height: 44px; }
 .att.pic-of { min-width: 56px; min-height: 56px; }

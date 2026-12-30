@@ -43,18 +43,30 @@ function spare() {
   return Math.max(0, el.getBoundingClientRect().top - top - 8);
 }
 
+export const newest = `<button type="button" class="newest" data-act="newest" title="Jump to newest" aria-label="Jump to newest" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3.5 8.5L8 13l4.5-4.5"/></svg></button>`;
+
+function paintNewest() {
+  const b = $(".newest", main);
+  if (b) b.hidden = atEnd();
+}
+
 export let jumped = 0;
 
 export function scrollEnd(force) {
-  if (!force && !atEnd()) return;
+  if (!force && !atEnd()) return paintNewest();
   const was = main.scrollTop;
   main.scrollTop = Math.min(endTop(), was + spare());
   if (main.scrollTop !== was) jumped = Date.now();
   low = true;
+  paintNewest();
 }
 
-main.addEventListener("scroll", () => (low = atEnd()));
-addEventListener("resize", () => low && $(".composer", main) && scrollEnd(true));
+main.addEventListener("scroll", () => {
+  low = atEnd();
+  paintNewest();
+});
+main.addEventListener("load", (ev) => low && ev.target.closest("#feed, #room") && scrollEnd(true), true);
+addEventListener("resize", () => (low && $(".composer", main) ? scrollEnd(true) : paintNewest()));
 
 // a redraw between the press and the release took the button away, and the click was lost
 let held = null;

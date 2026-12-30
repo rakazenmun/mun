@@ -2,8 +2,8 @@ import { bringHtml } from "../bring.js";
 import { app, api, agentById, raceNow, reposOf } from "../state.js";
 import { $, esc, day, farPic, many } from "../text.js";
 import { download, fileOf, openFile } from "../files.js";
-import { sheet, toast, main, render } from "../draw.js";
-import { focusTop } from "../focus.js";
+import { scrollEnd, sheet, toast, main, render } from "../draw.js";
+import { focusPage, focusTop } from "../focus.js";
 import { closeSheet, openSheet, copy, showRequest, showErr } from "../sheet.js";
 import { leaveFull } from "../screen.js";
 import { tray, fit } from "../composer.js";
@@ -269,6 +269,10 @@ document.addEventListener("click", async (ev) => {
       await copy(el, n ? app.live.raw.get(n) ?? app.live.said.get(n) : lane ? $(".body, .bubble", lane).innerText : saidIn(el));
     }
     else if (act === "find-here") openFind();
+    else if (act === "newest") {
+      scrollEnd(true);
+      focusPage();
+    }
     else if (act === "screen") await api("POST", `/api/agents/${app.view.split("/")[1]}/screen/control`, { on: el.dataset.on === "1" });
     else if (act === "full") {
       const el = $(".screen[data-id]", main);

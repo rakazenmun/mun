@@ -2,7 +2,7 @@ import { odd } from "../asks.js";
 import { goalButton, goalBox, goalLine } from "../goal.js";
 import { agentById, names, app, goalOf, short, api, reposOf, editor } from "../state.js";
 import { esc, statusPill, doing, controls, aria, thinks, span, $, md } from "../text.js";
-import { scrollEnd, main, rerender, atEnd, drawSoon, toast } from "../draw.js";
+import { newest, scrollEnd, main, rerender, atEnd, drawSoon, toast } from "../draw.js";
 import { fileOf, linkIn, newFiles, openFile } from "../files.js";
 import { screenCtl, shown, screenState, screenNote } from "../screen.js";
 import { clip } from "../composer.js";
@@ -48,7 +48,7 @@ export function livePage(id) {
         <div id="plug-panels"></div>
       </div>
     </div>
-    <div class="composer"><div id="getting"></div><form data-form="say"><div class="fits" id="fits" hidden></div><div class="tray"></div><fieldset class="until" id="until" disabled hidden></fieldset>${clip}${goalButton}<textarea rows="1" placeholder="Message ${esc(a.name)}" ${aria(`Message ${a.name}`)} aria-autocomplete="list" name="text"></textarea><button class="send" title="Send" aria-label="Send">↑</button></form></div>
+    <div class="composer">${newest}<div id="getting"></div><form data-form="say"><div class="fits" id="fits" hidden></div><div class="tray"></div><fieldset class="until" id="until" disabled hidden></fieldset>${clip}${goalButton}<textarea rows="1" placeholder="Message ${esc(a.name)}" ${aria(`Message ${a.name}`)} aria-autocomplete="list" name="text"></textarea><button class="send" title="Send" aria-label="Send">↑</button></form></div>
   </div>`;
 }
 

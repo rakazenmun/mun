@@ -81,7 +81,7 @@ new MutationObserver(() => {
 function uncover(el) {
   const head = $(".head.sticky", main);
   const foot = $(".composer, .notes-bar:not(:empty)", main);
-  main.style.scrollPadding = `${head && getComputedStyle(head).position === "sticky" ? head.offsetHeight : 0}px 0 ${foot ? foot.offsetHeight + 16 : 0}px`;
+  main.style.scrollPadding = `${head && getComputedStyle(head).position === "sticky" ? head.offsetHeight : 0}px 0 ${foot ? foot.offsetHeight + ($(".newest", main) ? 50 : 16) : 0}px`;
   el.closest(".bubble.long:not(.open)")?.nextElementSibling.click();
   el.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
