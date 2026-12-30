@@ -234,6 +234,11 @@ test("only the talk about documents costs a local model the extra words", () => 
   assert.equal(withDocs(tools.find((t) => t.name === "run_command")).description, tools.find((t) => t.name === "run_command").description);
 });
 
+test("plain text with the name of a sheet says so", async () => {
+  fs.writeFileSync(at("fake.xlsx"), "a,b\n1,2\n");
+  await assert.rejects(go("read_file", { path: "fake.xlsx" }), /fake\.xlsx has plain text in it, so Excel can't open it\. Make it again with write_file\./);
+});
+
 test("an attacking file is turned away fast and mun stays up", async () => {
   const doc = (xml) => zip({ "word/document.xml": xml });
   const slow = [`<a>${"<!--".repeat(2e6)}`, `${"<a>".repeat(5e5)}`, `<a ${"b".repeat(3e6)}>`, `<a ${'b="'.repeat(1e6)}>`, "<a", "", "<!DOCTYPE a [<!ENTITY b 'c'>]><a>&b;</a>"];
