@@ -147,6 +147,8 @@ test("a formula Excel can't read isn't written, and one that fails is told", asy
 test("what a small model puts around the text stays out of the file", async () => {
   await go("write_file", { path: "talk.pptx", content: "---\n# Slide 1: Title Slide\n# Volcanoes\n\n---\n# Slide 2: How they form\n1. Magma rises" });
   assert.equal(await says("read_file", { path: "talk.pptx" }), "# Volcanoes\n\n---\n\n# How they form\n\n1. Magma rises");
+  await go("write_file", { path: "talk.pptx", content: "---\n# Volcanoes\n## Slide 1: Title - What are they?\nOpenings in the crust" });
+  assert.equal(await says("read_file", { path: "talk.pptx" }), "# Volcanoes\n\nWhat are they?\n\nOpenings in the crust");
   await go("write_file", { path: "lines.docx", content: "---\n\n# June\n\nHi\n\n---\n\nBye\n\n---" });
   assert.equal(await says("read_file", { path: "lines.docx" }), "# June\n\nHi\n\n---\n\nBye");
 });

@@ -14,7 +14,11 @@ const BODY = { x: M, y: 1.95, w: ROOM, h: 4.75 };
 const MONO = "Courier New";
 
 // text
-const number = /^\s*slide\s*\d+\s*(?:[:.–—-]\s*|$)/i;
+const number = /^\s*slide\s*\d+\s*(?:[:.–—-]\s*|$)(?:title(?: slide)?\s*[:–—-]\s*)?/i;
+const clean = (runs) => {
+  const m = number.exec(plain(runs));
+  return m && plain(runs).length > m[0].length && runs[0].s.length >= m[0].length ? [{ ...runs[0], s: runs[0].s.slice(m[0].length) }, ...runs.slice(1)].filter((r) => r.s) : runs;
+};
 const label = /^\s*(?:slide\s*\d+\s*[:.–—-]?\s*)?title(?: slide)?\s*$/i;
 const notes = /^\s*(?:[*_]{0,2})(?:speaker )?notes?(?:[*_]{0,2}):(?:[*_]{0,2})\s*/i;
 
@@ -32,11 +36,10 @@ export function fromText(text) {
     if (!i && s.blocks.filter((b) => b.t === "h").length > 1) s.blocks = s.blocks.filter((b) => b.t !== "h" || !label.test(plain(b.runs)));
     const h = s.blocks.findIndex((b) => b.t === "h");
     if (h === 0 || (h > 0 && s.blocks.slice(0, h).every((b) => b.t === "p" && number.test(plain(b.runs))))) {
-      s.title = s.blocks[h].runs;
+      s.title = clean(s.blocks[h].runs);
       s.blocks.splice(0, h + 1);
-      const m = number.exec(plain(s.title));
-      if (m && plain(s.title).length > m[0].length && s.title[0].s.length >= m[0].length) s.title = [{ ...s.title[0], s: s.title[0].s.slice(m[0].length) }, ...s.title.slice(1)].filter((r) => r.s);
     }
+    for (const b of s.blocks) if (b.t === "h") b.runs = clean(b.runs);
     const n = s.blocks.findIndex((b) => ["p", "quote"].includes(b.t) && notes.test(plain(b.runs)));
     if (n >= 0) s.notes = s.blocks.splice(n).map((b) => (b.runs ? `${b.t === "li" ? "- " : ""}${plain(b.runs)}` : b.text || "")).join("\n").replace(notes, "").trim();
     const { blocks: l } = s;
