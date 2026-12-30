@@ -13,7 +13,8 @@ export function track() {
   const last = new WeakMap();
   const falls = new WeakSet();
   const loose = new WeakMap();
-  const typed = new Set();
+  let own = new WeakSet();
+  const forms = new WeakSet();
   const auto = /\b(current-password|new-password|one-time-code|cc-(number|csc|exp|exp-month|exp-year))\b/;
   const named = /pass ?-?_?(word|code|phrase)|\bpwd\b|one.?time.?(code|pass)|\botp|\b(2|m)fa\b|totp|two.?factor|verif\w*.{0,12}code|(security|auth\w*|login|sign.?in|access|recovery|backup|sms|e?mail).?code|\bcv[vc]2?\b|card.?(number|no\b)|cardnum|\bssn\b|social.?security|\biban\b|(account|routing).?number|(api|secret|private|recovery).?key|(\d|six|four|eight).?digit|confirm\w* code|(secret|security) (answer|question)|(seed|recovery|backup) (phrase|words)|mnemonic|(access|personal|auth\w*|secret|api).?token|code (de |di )?(vérification|verificación|sécurité|seguridad)|código|sicherheitscode|bestätigungscode|验证码|驗證碼|認証コード|인증 ?(코드|번호)|contraseña|mot de passe|passwort|kennwort|senha|пароль|密码|密碼|パスワード|비밀번호|mật khẩu/i;
   const pin = /^\W*((enter|your|new|confirm|repeat|card|current) )*pin( ?(code|number|no))?\W*$/i;
@@ -26,15 +27,32 @@ export function track() {
     return named.test(all.join(" ")) || all.some((x) => pin.test(x) || code.test(x));
   };
   const value = (el) => String((el.isContentEditable ? el.textContent : el.value) || "");
-  const same = (v) => v.length > 3 && [...typed].some((t) => t === v || (t.length > 5 && v.includes(t)) || (v.length > 5 && t.startsWith(v)));
+  const form = (el) => {
+    let up = el.form || el.closest('form,dialog,[role="dialog"]');
+    for (let i = 0, at = el.parentElement; !up && at && at !== document.body && i < 4; i++, at = at.parentElement) if (at.querySelectorAll("input").length > 1) up = at;
+    return up || el.parentElement;
+  };
+  // a box beside your password that has something in it the agent didn't put there
+  const beside = (el) => !!value(el) && !own.has(el) && forms.has(form(el));
   const plain = /^(button|submit|reset|image|checkbox|radio|range|color|file|hidden)$/;
 
   me.hid = (el) => {
     if (!el || el.nodeType !== 1 || !text(el) || plain.test(el.type)) return false;
+    // each frame keeps its own list
+    const there = el.ownerDocument.defaultView?.mun;
+    if (there?.hid && there !== me) return there.hid(el);
     if (boxes.has(el)) return true;
-    if (el.type !== "password" && !auto.test(el.autocomplete || "") && !secret(el) && !single(el) && !same(value(el))) return false;
+    if (el.type !== "password" && !auto.test(el.autocomplete || "") && !secret(el) && !single(el)) return beside(el);
     boxes.add(el);
     return true;
+  };
+  me.yours = () => {
+    own = new WeakSet();
+  };
+  me.own = (el) => {
+    const there = el?.ownerDocument?.defaultView?.mun;
+    if (there?.own && there !== me) return there.own(el);
+    if (el) own.add(el);
   };
 
   let n = 0;
@@ -48,11 +66,10 @@ export function track() {
     // what was there before you rubbed it out counts too
     const less = old.startsWith(v);
     if (!at.has(all[0]) || !(v.startsWith(old) || less) || (less && !falls.has(all[0]))) at.set(all[0], ++n);
-    else typed.delete(old);
     if (less) falls.add(all[0]);
     else falls.delete(all[0]);
     last.set(all[0], v);
-    typed.add(v);
+    forms.add(form(el));
     globalThis.munTell?.(JSON.stringify({ id: `${me.page} ${at.get(all[0])}`, v, far: globalThis !== top }));
   }
 
@@ -76,6 +93,17 @@ export function track() {
   }).observe(document, { subtree: true, attributes: true, attributeFilter: ["type"], attributeOldValue: true });
 }
 
+// the agent wrote this one itself
+export const claim = () => {
+  let el = document.activeElement;
+  for (;;) {
+    const next = el?.shadowRoot?.activeElement || (/^i?frame$/.test(el?.localName) && el.contentDocument?.activeElement);
+    if (!next) break;
+    el = next;
+  }
+  globalThis.mun?.own?.(el);
+};
+
 // a picture shows what the text leaves out
 export const showing = () => {
   const seen = (el) => el.isConnected && el.getClientRects().length > 0;
@@ -87,7 +115,7 @@ export const showing = () => {
     }
   };
   walk(document);
-  return { hid: all.length > 0, text: (document.body?.innerText || "").slice(0, 400000), values: [...document.querySelectorAll("input, textarea")].map((el) => el.value).join("\n").slice(0, 100000) };
+  return { hid: all.length > 0, text: (document.body?.innerText || "").slice(0, 400000), values: [...document.querySelectorAll("input, textarea")].filter((el) => !globalThis.mun?.hid?.(el)).map((el) => el.value).join("\n").slice(0, 100000) };
 };
 
 const flat = (s) => s.normalize("NFKC").toLowerCase();
@@ -97,6 +125,9 @@ const forms = (v) => {
   const html = v.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   return [v, url, url.replaceAll("%20", "+"), html, JSON.stringify(v).slice(1, -1), Buffer.from(v).toString("base64").replace(/=+$/, "")];
 };
+
+// a short code or a plain word is on too many pages, so looking for it would only show an agent when it guessed right
+const long = (v) => v.length > 7 && !(/^[\d\W_]+$/.test(v) && v.replace(/\D/g, "").length < 12) && !(/^\p{L}+$/u.test(v) && v.length < 12);
 
 // only a mark of what was typed is kept, made with a key that lives in memory
 export class Typed {
@@ -118,16 +149,16 @@ export class Typed {
     return n;
   }
 
-  add(id, v) {
+  add(id, v, site = "") {
     const marks = new Map();
     for (const s of forms(v).flatMap((f) => [flat(f), tight(f)])) if (s.length >= LEAST) marks.set(this.#mac(s), { size: s.length, roll: this.#roll(s) });
-    if (marks.size) this.#list.set(id, marks);
+    if (marks.size) this.#list.set(id, { marks, site, long: long(v) });
     else this.#list.delete(id);
   }
 
-  #within(s) {
+  #within(s, list) {
     const sizes = new Map();
-    for (const marks of this.#list.values()) for (const [mac, { size, roll }] of marks) if (size <= s.length) (sizes.get(size) || sizes.set(size, []).get(size)).push({ mac, roll });
+    for (const { marks } of list) for (const [mac, { size, roll }] of marks) if (size <= s.length) (sizes.get(size) || sizes.set(size, []).get(size)).push({ mac, roll });
     for (const [size, marks] of sizes) {
       let top = 1;
       for (let i = 1; i < size; i++) top = (top * this.#base) % MOD;
@@ -141,16 +172,30 @@ export class Typed {
     return false;
   }
 
-  has(text) {
-    const s = String(text ?? "");
-    return this.#list.size > 0 && s.length >= LEAST && (this.#within(flat(s)) || this.#within(tight(s)));
+  has(text, list = [...this.#list.values()]) {
+    const s = String(text ?? "").replace(/^> /gm, "");
+    return list.length > 0 && s.length >= LEAST && (this.#within(flat(s), list) || this.#within(tight(s), list));
+  }
+
+  // on the site you typed it, and only if nobody could guess it
+  on(text, near) {
+    return this.has(text, [...this.#list.values()].filter((x) => x.long && near(x.site)));
+  }
+
+  // you looked and said the agent may see it
+  pass(text) {
+    for (const x of this.#list.values()) if (x.long && this.has(text, [x])) x.long = false;
+  }
+
+  sites() {
+    return [...this.#list.values()].map((x) => x.site);
   }
 
   clean(text) {
     const s = String(text ?? "");
-    const among = (list) => this.has(list.map((l) => l.replace(/^> /, "")).join("\n"));
+    const among = (list) => this.has(list.join("\n"));
     let lines = s.split("\n");
-    if (!this.has(s) && !among(lines)) return s;
+    if (!this.has(s)) return s;
     const hide = (l) => `${/^> /.test(l) ? "> " : ""}${HIDDEN}`;
     lines = lines.map((l) => (this.has(l) ? hide(l) : l));
     // a code can be spread over a few lines

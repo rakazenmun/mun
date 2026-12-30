@@ -1,3 +1,4 @@
+import dns from "node:dns";
 import net from "node:net";
 import * as broker from "../broker.js";
 import * as store from "../store.js";
@@ -10,10 +11,12 @@ import { within, SLOW } from "../page/tab.js";
 import { barred, begin, changes, cut, onClose, ready, ruled, text } from "../page/view.js";
 import { dial } from "../wall/sites.js";
 import { acts } from "./acts.js";
+import { local, made, named } from "./made.js";
 import { showing, Typed } from "./secret.js";
-import { Site } from "./tab.js";
+import { kin, Site } from "./tab.js";
 
 const ASKS = 6;
+const HITS = 3;
 const REST = Number(process.env.MUN_SITE_IDLE_MS) || 600000;
 const SIGNED = Number(process.env.MUN_SITE_SIGNED_MS) || 2 * 3600000;
 const WIDE = { w: 1280, h: 800, dpr: 1, touch: false, mobile: false };
@@ -28,7 +31,14 @@ const tell = (s, method, p) => ears.forEach((fn) => fn(s, method, p));
 const bare = (key) => key.replace(/^www\./, "");
 const alike = (a, b) => a === b || (bare(a) === bare(b) && !/^[\d.:[\]]+$/.test(a));
 const owned = (s, key) => [...s.ok].some((k) => alike(k, key)) || [key, `www.${key}`, bare(key)].some((k) => broker.allowed(s.agent, "web", k));
-const close = (at) => at.own || (net.isIP(at.name) > 0 && isNear(at.name));
+const close = (at) => net.isIP(at.name) > 0 && isNear(at.name);
+
+// a name can point back at this computer
+async function reach(at) {
+  const list = net.isIP(at.name) ? [] : await dns.promises.lookup(at.name, { all: true }).catch(() => []);
+  if (list.some((a) => isNear(a.address))) throw Object.assign(new Error("near"), { code: "NEAR" });
+  return dial(at);
+}
 export const hostOf = (s) => (s.tab?.url && /^https?:/.test(s.tab.url) && !s.tab.lost ? spot(s.tab.url).key : "");
 export const show = (url) => cut(line(shown.look({ url: String(url) }).text), 300);
 
@@ -42,6 +52,7 @@ export function place(page) {
   const at = spot(u.href);
   if (at.folder) throw new Error("Open pages in your folder with view_page.");
   if (at.own && mine.has(at.port)) throw new Error("That address is mun itself, which agents can't open.");
+  if (local(at)) throw new Error("That page is on this computer. Open it with view_page.");
   return { url: u.href, key: at.key, at };
 }
 
@@ -53,6 +64,12 @@ function remember(key) {
   if (!key || all.has(key)) return;
   store.save("signins.json", [...all, key].slice(-500));
 }
+
+// a page an agent could have put up isn't a place to type a password
+export const blind = (s, key) => !!key && (made(key) === "never" || (made(key) === "ask" && !(s.picked.has(key) || knows(key) || named(s.agent.id, key))));
+const watched = (s, key) => !!key && s.typed.sites().some((k) => kin(k, key));
+const leaks = (s, text) => s.typed.on(text, (k) => kin(k, hostOf(s)));
+const short = (s, url) => (s.typed.size ? spot(url).key : show(url));
 
 export function view(id) {
   const s = open.get(id);
@@ -112,7 +129,7 @@ async function mayGo(s, url, why) {
   if (s.no.has(key) || s.asked >= ASKS || !s.ctx) return false;
   s.asked++;
   if (rule) s.ctx.rule = rule.text;
-  if (s.typed.has(key)) return false;
+  if (watched(s, hostOf(s)) && s.typed.has(key)) return false;
   const yes = await soft(s, { kind: "web", target: key, reason: why, detail: s.typed.clean(show(url)) });
   if (yes) s.ok.add(key);
   else s.no.set(key, `the user said no${s.ctx?.why ? `. Their reason: ${s.ctx.why}` : ""}`);
@@ -122,7 +139,10 @@ async function mayGo(s, url, why) {
 async function allow(s, url, top) {
   if (!/^https?:/.test(url)) return /^(about|data|blob):/.test(url);
   const at = spot(url);
-  if (at.folder || (at.own && mine.has(at.port))) return false;
+  if (at.folder || local(at)) {
+    if (top) s.tab.once(`mun kept the page from going to ${at.key}, which is on this computer.`);
+    return false;
+  }
   if (!top) return true;
   if (s.yours) {
     const yes = !barred(s.agent, at.key) && (!close(at) || owned(s, at.key));
@@ -130,7 +150,7 @@ async function allow(s, url, top) {
     return yes;
   }
   if (await mayGo(s, url, `${hostOf(s) || "The page"} goes there.`)) return true;
-  s.tab.once(`The page tried to go to ${show(url)}, and ${s.no.get(at.key) || "the user hasn't allowed that"}.`);
+  s.tab.once(`The page tried to go to ${short(s, url)}, and ${s.no.get(at.key) || "the user hasn't allowed that"}.`);
   return false;
 }
 
@@ -139,7 +159,7 @@ async function sure(s, act, { method, url, again }) {
   const { at = {}, what } = act;
   const to = url && URL.canParse(url) ? spot(url).key : "";
   const from = hostOf(s) || to;
-  const facts = [...(at.fields || []), !at.fields?.length && (at.said || at.row), act.said && `The page asks: ${act.said}`, method && to && !alike(to, from) && `It goes to ${to}`, method && !/^(GET|POST)$/.test(method) && `It's a ${method} request`, again && `You said no to this before: ${again}`].filter(Boolean).map((f) => s.typed.clean(shown.veil(f)));
+  const facts = [...(at.fields || []), !at.fields?.length && (at.said || at.row), act.said && `The page asks: ${act.said}`, method && to && !alike(to, from) && `It goes to ${to}`, method && !/^(GET|POST)$/.test(method) && `It's a ${method} request`, method === "GET" && `It opens ${show(url)}`, again && `You said no to this before: ${again}`].filter(Boolean).map((f) => s.typed.clean(shown.veil(f)));
   const yes = await soft(s, { kind: "press", target: from, act: s.typed.clean(what), detail: facts.join("\n"), reason: s.why || "", ...(s.signed.size && { mine: true }) });
   if (!yes) act.why = s.ctx?.why || "";
   return yes;
@@ -153,14 +173,14 @@ function popup(s, url) {
 }
 
 async function start(agent, ctx) {
-  const s = { agent, ctx, ok: new Set(), no: new Map(), signed: new Set(), views: new Map(), typed: new Typed(), asked: 0, from: 0, full: agent.full };
+  const s = { agent, ctx, ok: new Set(), no: new Map(), signed: new Set(), picked: new Set(), hits: 0, views: new Map(), typed: new Typed(), asked: 0, from: 0, full: agent.full };
   s.gate = await gate({
     ok(key) {
       const at = spot(`http://${key}`);
-      return !barred(s.agent, key) && (!close(at) || owned(s, key));
+      return !local(at) && !barred(s.agent, key) && (!close(at) || owned(s, key));
     },
     serve: (url, res) => res.writeHead(404).end(),
-    dial,
+    dial: reach,
   });
   open.set(agent.id, s);
   try {
@@ -175,17 +195,23 @@ async function start(agent, ctx) {
       sure: (act, request) => sure(s, act, request),
       signed: () => s.signed,
       typed: (id, v, odd) => {
-        if (odd && !(s.yours && s.asks)) return;
-        s.typed.add(id, v);
-        if (s.yours) s.wrote = hostOf(s);
+        if (!s.yours || (odd && !s.asks)) return;
+        s.typed.add(id, v, hostOf(s));
+        s.wrote = hostOf(s);
       },
       moved: () => tell(s),
-      short: show,
+      short: (url) => short(s, url),
       sent: () => {},
     });
     got.on((method, p, kid) => {
       if (method === "mun.popup" || method === "Page.windowOpen") popup(s, p.url);
       if (method === "mun.gone") s.gone = true;
+      if (method === "Page.frameNavigated" && !p.frame.parentId) {
+        const key = /^https?:/.test(p.frame.url) ? spot(p.frame.url).key : "";
+        s.trail = watched(s, s.seat) && !watched(s, key) ? p.frame.url : "";
+        s.seat = key;
+        s.shows = false;
+      }
       if (!kid) tell(s, method, p);
     });
     await s.tab.start(s.gate.pass);
@@ -198,7 +224,7 @@ async function start(agent, ctx) {
 }
 
 // your turn
-export async function take(id, on, { said = "" } = {}) {
+export async function take(id, on, { said = "", anyway = false } = {}) {
   const s = open.get(id);
   if (!s) throw new Error("The browser is closed. The agent opens it again when it needs it.");
   if (on === !!s.yours) return s;
@@ -208,9 +234,20 @@ export async function take(id, on, { said = "" } = {}) {
     s.wrote = "";
     s.tab.act = null;
     if (!s.live) await s.tab.wake().catch(() => {});
+    await s.tab.run(`() => globalThis.mun?.yours?.()`).catch(() => {});
   } else {
     s.tab.box?.end(false);
     s.tab.box = null;
+    const text = s.typed.size && !s.gone && !s.tab.gone && !s.tab.lost ? await everything(s) : "";
+    if (anyway) {
+      s.typed.pass(text);
+      s.hits = 0;
+    } else if (s.typed.has(text)) {
+      s.shows = true;
+      tell(s);
+      return s;
+    }
+    s.shows = false;
     s.yours = s.tab.yours = false;
     s.tab.act = null;
     s.tab.fresh();
@@ -228,6 +265,37 @@ export async function take(id, on, { said = "" } = {}) {
   news(s);
   rest(s);
   return s;
+}
+
+// all a page shows, but not what's in your own boxes
+async function everything(s) {
+  const seen = await s.tab.look();
+  const { text, values } = await s.tab.run(showing);
+  return [words(s, seen), text, values].join("\n");
+}
+
+const words = (s, seen) => [s.tab.url, seen.title, ...seen.lines, ...seen.notes, ...s.tab.said].join("\n");
+
+// the page shows what you typed, so you decide before the agent sees it
+async function cover(s) {
+  const { ctx } = s;
+  const key = hostOf(s);
+  if (++s.hits > HITS) {
+    shut(s.agent.id);
+    throw new Error("mun closed the browser and ended the sign-in, because the page kept showing something only the user can see. Tell them.");
+  }
+  const res = await ctx.ask({ kind: "signin", target: key, reason: s.why, shows: true, detail: "The page shows something you typed in private." });
+  if (res === "allow") {
+    s.shows = true;
+    const wait = turn(s);
+    await take(s.agent.id, true);
+    s.shows = true;
+    tell(s);
+    s.cut = true;
+    if (await wait) return;
+  }
+  if (ctx.tool?.status === "denied") Object.assign(ctx.tool, { status: "running", why: "" });
+  throw Object.assign(new Error("The user kept this page to themselves. Give page to go somewhere else."), { kept: true });
 }
 
 function turn(s) {
@@ -257,7 +325,9 @@ async function read(s) {
     }
     await here(s);
     const seen = await s.tab.look();
-    if (!s.yours) return seen;
+    if (s.yours) continue;
+    if (!leaks(s, words(s, seen))) return { ...seen, said: [...s.tab.said] };
+    await cover(s);
   }
 }
 
@@ -265,8 +335,10 @@ async function handOver(s, reason) {
   const key = hostOf(s);
   if (!key) throw new Error("Open the site's sign-in page first.");
   const { ctx } = s;
+  if (blind(s, key)) return `mun doesn't let the user sign in on ${key}, because an agent could have put that page up. ${made(key) === "ask" ? "If they have an account there, they can write that address in the chat themselves. " : ""}Go on without it, or tell them what you can't do.`;
   const fresh = !knows(key);
-  const res = await ctx.ask({ kind: "signin", target: key, reason: reason || s.why, detail: [spot(s.tab.url).own && "This page runs on this computer, so an agent may have made it and could read what you type.", new URL(s.tab.url).protocol !== "https:" && !spot(s.tab.url).own && "This page isn't secure, so others on the network could read what you type.", /(^|\.)xn--/.test(key) && "This address has letters that can look like other ones.", fresh && "You haven't signed in here with mun before, so check the name."].filter(Boolean).join("\n") });
+  const given = s.picked.has(key) || named(s.agent.id, key);
+  const res = await ctx.ask({ kind: "signin", target: key, reason: reason || s.why, detail: [new URL(s.tab.url).protocol !== "https:" && "This page isn't secure, so others on the network could read what you type.", /(^|\.)xn--/.test(key) && "This address has letters that can look like other ones.", fresh && `You haven't signed in here with mun before${given ? "" : `, and ${s.agent.name} picked this address, not you`}. Check the name.`].filter(Boolean).join("\n") });
   if (res !== "allow") {
     if (ctx.tool?.status === "denied") Object.assign(ctx.tool, { status: "running", why: "" });
     return `The user doesn't want to do that now${ctx.why ? `. Their reason: ${ctx.why}` : ""}. Go on without it, or tell them what you can't do.`;
@@ -287,7 +359,7 @@ export async function use(agent, input, ctx) {
     return await Promise.race([go(agent, input, ctx), stopped]);
   } catch (err) {
     const s = open.get(agent.id);
-    if (s) err.message = s.typed.clean(shown.veil(err.message));
+    if (s) err.message = leaks(s, err.message) ? "That didn't work on this page." : shown.veil(err.message);
     throw err;
   } finally {
     ctx.signal.removeEventListener("abort", halt);
@@ -356,8 +428,8 @@ async function go(agent, input, ctx) {
         done.push(x.trim());
         await read(s);
       } catch (err) {
-        if (err.froze || tab.gone || ctx.signal.aborted) throw err;
-        parts.push(`This step didn't work: ${line(cut(x, 200))}. ${line(cut(err.message, 600))}${steps.length > done.length + 1 ? " The steps after it weren't done." : ""}`);
+        if (err.froze || err.kept || s.shut || tab.gone || ctx.signal.aborted) throw err;
+        parts.push(`This step didn't work: ${line(cut(x, 200))}. ${leaks(s, err.message) ? "The page didn't let it." : line(cut(err.message, 600))}${steps.length > done.length + 1 ? " The steps after it weren't done." : ""}`);
         s.stop = true;
         break;
       }
@@ -366,6 +438,7 @@ async function go(agent, input, ctx) {
     if (s.cut) parts.push("The user took control of the browser and has handed it back, so check where it is before you go on.");
     return await finish(s, parts, { input, ctx, done, old: s.cut ? null : old, page, more: extra(/^more$/i), all: extra(/^all$/i) });
   } catch (err) {
+    if (s.shut) throw err;
     if (err.froze || tab.gone) shut(agent.id);
     throw tab.gone && !err.froze ? new Error("The page crashed. Open it again.") : err;
   } finally {
@@ -394,13 +467,13 @@ async function finish(s, parts, { input, ctx, done = [], old, page, more, all, l
   const seen = await read(s);
   if (more) s.from = s.end;
   else if (!old || all || done.length || page) s.from = 0;
-  const head = `${show(tab.url)}${seen.title ? `, titled "${cut(line(seen.title), 100)}"` : ""}`;
+  const head = `${show(s.trail === tab.url ? tab.url.replace(/[?#].*$/, "") : tab.url)}${seen.title ? `, titled "${cut(line(seen.title), 100)}"` : ""}`;
   const here = tab.url?.replace(/#.*$/, "");
   if (here !== s.where) old = null;
   s.where = here;
   const less = old && !more && !all && changes(old, seen.lines);
   const tops = seen.notes.filter((n) => / is on top of /.test(n)).slice(0, 3);
-  parts = [head, done.length && `Done: ${done.map(line).join(", ")}`, ...parts, tab.lost ? "That page didn't open. Give page again to go on." : !seen.lines.length ? "The page is empty." : less || text(s, seen.lines), ...tops, ...tab.said.map(line)].filter(Boolean);
+  parts = [head, done.length && `Done: ${done.map(line).join(", ")}`, ...parts, tab.lost ? "That page didn't open. Give page again to go on." : !seen.lines.length ? "The page is empty." : less || text(s, seen.lines), ...tops, ...seen.said.map(line)].filter(Boolean);
   s.lines = seen.lines;
   let image;
   if ((input.picture === true || input.picture === "true") && ctx.sees === false) parts.push("You can't see pictures, so go by the words above.");
@@ -408,15 +481,17 @@ async function finish(s, parts, { input, ctx, done = [], old, page, more, all, l
     image = await picture(s);
     parts.push(image ? "The picture follows, at 80% of its size. To click a spot in it, use its place on the 1280x800 page, like click 640,400." : "No picture, because the page shows something only the user can see.");
   }
-  const out = s.typed.clean(shown.veil(parts.join("\n")));
-  return { output: out, label: cut(s.typed.clean(shown.veil([label || show(input.page || hostOf(s)), ...done].join(" · "))), 200), note: s.stop ? "a step failed" : hostOf(s), ...(s.signed.size && { mine: true }), ...(image && { image }) };
+  return { output: shown.veil(parts.join("\n")), label: cut(shown.veil([label || show(input.page || hostOf(s)), ...done].join(" · ")), 200), note: s.stop ? "a step failed" : hostOf(s), ...(s.signed.size && { mine: true }), ...(image && { image }) };
 }
 
 async function picture(s) {
   const { tab } = s;
   const risky = async () => {
     const { hid, text, values } = await tab.run(showing);
-    return hid || tab.told || s.typed.has(text) || s.typed.has(values) || s.typed.has((await tab.look()).lines.join("\n"));
+    if (hid || tab.told || (await tab.sealed())) return true;
+    if (!leaks(s, `${text}\n${values}`)) return false;
+    await cover(s);
+    return true;
   };
   if (s.yours || (await risky())) return null;
   const { image } = await tab.picture();

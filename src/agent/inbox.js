@@ -51,7 +51,7 @@ export function deliver(r, msg, quiet = false) {
   }
   r.inbox.push({ ...msg, files, ...(quiet && { late: true }) });
   saveInbox(r, true);
-  addEvent(r, { type: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text, files, msg: msg.id, ...(msg.via && { via: msg.via }), ...(msg.debate && { debate: msg.debate }), ...(msg.marks && { marks: msg.marks }), ...(msg.test && { test: msg.test.command }) });
+  addEvent(r, { type: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text, files, msg: msg.id, ...(msg.typed && { typed: true }), ...(msg.via && { via: msg.via }), ...(msg.debate && { debate: msg.debate }), ...(msg.marks && { marks: msg.marks }), ...(msg.test && { test: msg.test.command }) });
   log(r, { kind: "msg", dir: "in", from: msg.from, to: msg.to, text: msg.text });
   for (const f of files) log(r, { kind: "file", text: `${f.name} (${size(f.size)}) from ${msg.from === "user" ? "you" : msg.from}`, output: f.path ? `Saved at ${path.join(r.data.folder, f.path)}` : "Shown to the model as an image." });
   if (files.length) send({ op: "files", agentId: r.data.id });

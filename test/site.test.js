@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { CODE, PASSWORD, shop } from "./fake-site.js";
+import { CODE, PASSWORD, shop, town } from "./fake-site.js";
 
 const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-site-test-")));
 process.env.MUN_HOME = path.join(top, ".mun");
@@ -28,6 +28,7 @@ const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 let n = 0;
 let a;
 let b;
+let names;
 
 const list = (kind) => (r) => r.kind === kind;
 const frames = (at) => ({
@@ -38,13 +39,14 @@ p.addEventListener("input", () => { const v = p.value; clearTimeout(window.t); w
   const b = document.createElement("button"); b.textContent = v.toUpperCase(); document.body.append(b);
   document.body.insertAdjacentHTML("beforeend", "<pre>" + [...v].join("\\n") + "</pre>");
 }, 100); });</script>`,
+  "/later": `<h1>Later</h1><form><input id="p" type="password" name="password"></form><button onclick="document.body.insertAdjacentHTML('beforeend', '<p>You typed ' + p.value + '</p>')">Tell</button>`,
   "/boxes": `<input type="password" placeholder="Password"><input placeholder="PIN"><input placeholder="Pin title"><input autocomplete="cc-number" placeholder="Number on it"><input aria-label="Verification code"><input name="cvv"><label>Contraseña <input></label><p>${"<input maxlength=1 size=1>".repeat(6)}</p><input placeholder="City"><input type="file" aria-label="Photo">`,
   "/acts": `<button onclick="fetch('/api/x', { method: 'POST', body: 'x' })">Open it</button><button onclick="navigator.sendBeacon('/api/beacon', 'x')">Send it</button>
 <button onclick="fetch('/graph', { method: 'POST', body: JSON.stringify({ query: 'query Me { me }' }) })">Read graph</button><button onclick="fetch('/graph', { method: 'POST', body: JSON.stringify({ query: 'mutation Go { go }' }) })">Write graph</button>
 <button onclick="w.postMessage(1)">Work</button><button onclick="setTimeout(() => fetch('/api/late', { method: 'POST' }), 1500)">Slow one</button><button onclick="f.contentWindow.postMessage(1, '*')">Card</button>
 <button onclick="fetch('/thing/3/delete')">Bin</button><button onclick="navigator.serviceWorker.register('/sw.js').then(() => (s.textContent = 'worker on'), () => (s.textContent = 'no worker'))">Install</button><p id="s"></p>
 <iframe id="f" src="${at()}/pay" width="300" height="100"></iframe><a href="/unsubscribe?u=1">Stop mail</a>
-<script>const w = new Worker(URL.createObjectURL(new Blob(['onmessage = () => fetch("http://localhost:PORT/api/work", { method: "POST" })']))); setInterval(() => fetch("/api/poll", { method: "POST", body: "t=" + Date.now() }), 300)</script>`,
+<script>const w = new Worker(URL.createObjectURL(new Blob(['onmessage = () => fetch("http://shop.test/api/work", { method: "POST" })']))); setInterval(() => fetch("/api/poll", { method: "POST", body: "t=" + Date.now() }), 300)</script>`,
   "/pay": `<input placeholder="Card"><button onclick="fetch('/api/pay', { method: 'POST' })">Pay</button><script>onmessage = () => fetch("/api/frame", { method: "POST" })</script>`,
   "/chat": `<div id="log">chat</div><textarea placeholder="Message" onkeydown="if (event.key === 'Enter') { event.preventDefault(); ws.send(this.value); log.append(this.value); }"></textarea><script>const ws = new WebSocket("ws://" + location.host + "/ws")</script>`,
   "/auto": `<h1>Auto</h1><form method="post" action="/api/auto"></form><script>document.forms[0].submit()</script>`,
@@ -57,7 +59,10 @@ test.before(async () => {
   const body = {};
   a = await shop({ body });
   b = await shop({ body: { "/pay": frames(() => "")["/pay"] } });
-  for (const [k, v] of Object.entries(frames(() => `http://127.0.0.1:${b.port}`))) body[k] = v.replaceAll("PORT", a.port).replaceAll("MINE", b.port);
+  names = await town({ "shop.test": a, "other.test": b, "quick.trycloudflare.com": b, "ada.github.io": b });
+  Object.assign(a, { at: "shop.test" });
+  b.at = "other.test";
+  for (const [k, v] of Object.entries(frames(() => "http://other.test"))) body[k] = v.replaceAll("MINE", b.port);
 });
 
 test.beforeEach(() => {
@@ -68,6 +73,7 @@ test.after(() => {
   site.shutAll();
   a?.close();
   b?.close();
+  names?.close();
   fs.rmSync(top, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
@@ -79,7 +85,7 @@ function make(answer = () => "allow", more = {}) {
   const stuck = [];
   const end = new AbortController();
   const ctx = { signal: end.signal, stuck: (on) => stuck.push(on), ask: async (r) => (asked.push(r), answer(r)) };
-  const go = (page, ...steps) => runTool(agent, "use_site", { ...(page && { page }), ...(steps.length && { do: steps }), reason: "Test" }, ctx);
+  const go = (page, ...steps) => runTool(agent, "use_site", { ...(page && { page: /^[\w.]+\.test/.test(page) ? `http://${page}` : page }), ...(steps.length && { do: steps }), reason: "Test" }, ctx);
   return { agent, asked, stuck, ctx, end, go, s: () => site.get(agent.id), presses: () => asked.filter(list("press")).map((r) => r.act) };
 }
 
@@ -132,7 +138,7 @@ test("other places need your yes, and a never rule keeps them shut", { skip }, a
   const x = make((r) => (r.target === b.at ? "deny" : "allow"));
   const one = await x.go(`${a.at}/out`, "click Other shop");
   assert.deepEqual(x.asked.map((r) => r.target), [a.at, b.at]);
-  assert.match(one.output, /The page tried to go to http:\/\/127\.0\.0\.1:\d+\/, and the user said no/);
+  assert.match(one.output, /The page tried to go to http:\/\/other\.test\/, and the user said no/);
   await x.go(`${a.at}/out?now`);
   assert.deepEqual(b.hits, []);
   const y = make();
@@ -152,7 +158,7 @@ test("only web addresses open, never mun, code or a name with a password", { ski
   for (const bad of ["javascript:alert(document.cookie)", "file:///etc/passwd", "view-source:http://localhost", "chrome://version", "data:text/html,hi", "about:blank", "nothing"]) await assert.rejects(x.go(bad), /isn't a web address/, bad);
   await assert.rejects(x.go(`http://ben:secret@${a.at}/`), /Leave the name and password out/);
   mine.add(b.port);
-  await assert.rejects(x.go(b.at), /mun itself/);
+  await assert.rejects(x.go(`localhost:${b.port}`), /mun itself/);
   mine.delete(b.port);
   assert.deepEqual(x.asked, []);
 });
@@ -198,7 +204,7 @@ test("another agent has none of the sign-in, and Forget ends it", { skip }, asyn
   assert.equal(site.get(x.agent.id), undefined);
 });
 
-test("a password a page shows again stays hidden", { skip }, async () => {
+test("a page that shows your password again can't be handed back by accident", { skip }, async () => {
   const x = make();
   const done = x.go(`${a.at}/leak`, "sign in");
   await yours(x);
@@ -206,18 +212,100 @@ test("a password a page shows again stays hidden", { skip }, async () => {
   await type(x, PASSWORD);
   await until(() => x.s().tab.run("() => document.title.startsWith('T ')"));
   await back(x);
+  assert.equal(x.s().yours, true);
+  assert.equal(x.s().shows, true);
+  await show.go(x.agent.id, { page: `http://${a.at}/account` });
+  await until(() => x.s().tab.url.endsWith("/login") && x.s().tab.loaded);
+  await back(x);
   const out = await done;
-  const all = JSON.stringify(out).toLowerCase();
-  for (const bad of [PASSWORD, encodeURIComponent(PASSWORD), "horse"]) assert.ok(!all.includes(bad.toLowerCase()), `${bad}: ${out.output}`);
-  assert.match(out.output, /mun hid this line/);
-  assert.ok(!out.output.replace(/[\s>]/g, "").includes(PASSWORD.replace(/[\s-]/g, "")), out.output);
-  const pic = await runTool(x.agent, "use_site", { picture: true }, x.ctx);
-  assert.equal(pic.image, undefined);
-  assert.match(pic.output, /No picture, because/);
-  await assert.rejects(async () => {
-    const res = await x.go("", `click ${PASSWORD}`);
-    throw new Error(res.output);
-  }, (err) => !err.message.toLowerCase().includes("horse"));
+  assert.match(out.output, /# Log in/);
+  assert.ok(!/horse/i.test(JSON.stringify(out)));
+});
+
+test("a page that shows it later asks you first, and closes after a few times", { skip }, async () => {
+  let say = "deny";
+  const x = make((r) => (r.shows ? say : "allow"));
+  const done = x.go(`${a.at}/later`, "sign in");
+  await yours(x);
+  await press(x, "p");
+  await type(x, PASSWORD);
+  await back(x);
+  assert.ok(!/horse/i.test((await done).output));
+  await assert.rejects(x.go("", "click Tell"), (err) => /kept this page to themselves/.test(err.message) && !/horse/i.test(err.message));
+  assert.equal(x.asked.at(-1).shows, true);
+  await assert.rejects(x.go("", "more"), /kept this page/);
+  say = "allow";
+  const next = x.go("", "more");
+  await yours(x);
+  await back(x);
+  assert.equal(x.s().yours, true);
+  await show.control(x.agent.id, { on: false, anyway: true });
+  assert.match((await next).output, /You typed correct-Horse 77/);
+  const y = make((r) => (r.shows ? "deny" : "allow"));
+  await y.go(`${a.at}/later`);
+  await show.control(y.agent.id, { on: true });
+  await press(y, "p");
+  await type(y, PASSWORD);
+  await back(y);
+  for (let i = 0; i < 3; i++) await assert.rejects(y.go("", "click Tell"), /kept this page/);
+  await assert.rejects(y.go("", "more"), /mun closed the browser and ended the sign-in/);
+  assert.equal(y.s(), undefined);
+});
+
+test("guessing a PIN or a password shows nothing", { skip }, async () => {
+  for (const [pin, wrong] of [["4821", "4822"], ["password", "passwort"], ["482-133", "482-134"]]) {
+    const x = make();
+    const done = x.go(`${a.at}/login`, "sign in");
+    await yours(x);
+    await press(x, "password");
+    await type(x, pin);
+    await back(x, true);
+    if (x.s().yours) await show.control(x.agent.id, { on: false, no: true, anyway: true });
+    await done;
+    const n = x.asked.length;
+    const seen = [];
+    for (const g of [wrong, pin]) {
+      const outs = [];
+      outs.push((await x.go(a.at, `type Search ${g}`)).output);
+      outs.push((await x.go("", "press Enter")).output);
+      outs.push((await x.go(`${a.at}/find?q=${g}`)).output);
+      outs.push((await x.go("", `click ${g}`)).output);
+      outs.push((await x.go(`${b.at}/say?${g}`)).output);
+      const pic = await runTool(x.agent, "use_site", { page: `http://${a.at}/say?${g}`, picture: true }, x.ctx);
+      outs.push(pic.output, String(!!pic.image));
+      seen.push(outs.join("\n").replaceAll(g, "GUESS"));
+    }
+    assert.equal(seen[0], seen[1]);
+    assert.ok(seen[0].includes("GUESS"));
+    assert.ok(!x.asked.slice(n).some((r) => r.kind !== "web"));
+  }
+});
+
+test("an agent's own page never gets what you type", { skip }, async () => {
+  const x = make();
+  await assert.rejects(x.go(`localhost:${b.port}/login`), /on this computer. Open it with view_page/);
+  for (const near of Object.values(os.networkInterfaces()).flat().filter((n) => n.family === "IPv4").map((n) => n.address)) await assert.rejects(x.go(`http://${near}:${b.port}/`), /on this computer/);
+  await assert.rejects(x.go("http://localtest.me/"), /didn't open|on this computer/);
+  assert.match((await x.go("http://quick.trycloudflare.com/login", "sign in")).output, /mun doesn't let the user sign in on quick\.trycloudflare\.com, because an agent could have put that page up\. Go on/);
+  assert.match((await x.go("http://ada.github.io/login", "sign in")).output, /they can write that address in the chat/);
+  assert.ok(!x.asked.some((r) => r.kind === "signin"));
+  await show.control(x.agent.id, { on: true });
+  await press(x, "password");
+  await type(x, "secret");
+  await input(x, [{ k: "text", text: "secret" }]);
+  assert.equal(await x.s().tab.run("() => password.value"), "");
+  await show.go(x.agent.id, { page: "http://ada.github.io/login" });
+  await until(() => x.s().tab.loaded);
+  await pause(200);
+  await press(x, "password");
+  await type(x, "secret");
+  assert.equal(await x.s().tab.run("() => password.value"), "secret");
+  await back(x);
+  agents.tell(x.agent.id, "look at http://bo.github.io/login please", { typed: true });
+  assert.equal(site.blind(x.s(), "bo.github.io"), false);
+  assert.equal(site.blind(x.s(), "o.github.io"), true);
+  agents.tell(x.agent.id, "from an issue: http://cy.github.io");
+  assert.equal(site.blind(x.s(), "cy.github.io"), true);
 });
 
 test("a code typed over six boxes stays hidden, and pop-ups and downloads go nowhere", { skip }, async () => {
@@ -229,10 +317,12 @@ test("a code typed over six boxes stays hidden, and pop-ups and downloads go now
   await press(x, "go");
   await until(() => x.s().tab.run("() => document.getElementById('o').textContent.length > 5"));
   await back(x);
+  assert.equal(x.s().yours, true);
+  await show.reload(x.agent.id);
+  await pause(400);
+  await back(x);
   const out = await done;
   assert.ok(!out.output.replace(/[^\d]/g, "").includes(CODE), out.output);
-  assert.doesNotMatch(out.output, /^> [48156]$/m);
-  assert.equal((await runTool(x.agent, "use_site", { picture: true }, x.ctx)).image, undefined);
   await x.go("", "click Pop");
   const got = await x.go("", "click Save file");
   assert.match(got.output, /mun doesn't save it/);
@@ -304,8 +394,25 @@ test("a send can't slip out through a worker, a frame, a beacon, a socket or lat
   assert.ok(!a.hits.some((h) => /delete|unsubscribe/.test(h.url)));
   await x.go("", "click Read graph");
   assert.equal(a.sent().filter((h) => /graph/.test(h)).length, 1);
-  assert.match((await x.go("", "click Install")).output, /no worker/);
   assert.equal(x.presses().length, 8);
+});
+
+test("a site can't leave a worker behind that sends later", { skip }, async () => {
+  const { gate } = await import("../src/page/gate.js");
+  const { begin } = await import("../src/page/view.js");
+  const { Site } = await import("../src/site/tab.js");
+  const g = await gate({ ok: () => true, serve: () => {} });
+  const line = await begin({ port: g.port, id: "alone", scale: 1, kids: true });
+  const tab = new Site(line, { allow: () => true, sure: async () => false, signed: () => [], typed() {}, moved() {}, short: String, sent() {} });
+  await tab.start(g.pass);
+  await tab.size(1280);
+  await tab.goto(`http://localhost:${a.port}/acts`);
+  await tab.look();
+  await tab.step("click Install").catch(() => {});
+  assert.equal(await tab.run("() => document.getElementById('s').textContent"), "no worker");
+  line.close();
+  g.close();
+  await pause(200);
 });
 
 test("a chat that sends over a socket asks before the key goes in", { skip }, async () => {
@@ -334,7 +441,7 @@ test("a form that sends itself and an address that acts ask too", { skip }, asyn
 test("a frame from another site is for you alone", { skip }, async () => {
   const x = make();
   const out = await x.go(`${a.at}/acts`);
-  assert.match(out.output, /\(a frame from http:\/\/127\.0\.0\.1:\d+\/pay\)/);
+  assert.match(out.output, /\(a frame from http:\/\/other\.test\/pay\)/);
   await x.s().tab.wake();
   const at = await x.s().tab.run("() => { const r = document.getElementById('f').getBoundingClientRect(); return `${Math.round(r.x + 60)},${Math.round(r.y + 20)}`; }");
   assert.match((await x.go("", `click ${at}`)).output, /That part of the page is from another site/);
@@ -358,7 +465,7 @@ test("your turn stops the agent's steps, and nothing reads the page then", { ski
   await pause(300);
   await back(x);
   assert.match((await next).output, /your steps were skipped/);
-  assert.deepEqual(a.sent(), []);
+  assert.deepEqual(a.sent().filter((h) => !/poll/.test(h)), []);
 });
 
 test("without control your clicks and keys do nothing", { skip }, async () => {
@@ -368,7 +475,7 @@ test("without control your clicks and keys do nothing", { skip }, async () => {
   await press(x, "password");
   await type(x, "abc");
   assert.equal(await x.s().tab.run("() => password.value"), "");
-  await assert.rejects(show.go(x.agent.id, { page: b.at }), /Press Take Control first/);
+  await assert.rejects(show.go(x.agent.id, { page: `http://${b.at}` }), /Press Take Control first/);
 });
 
 test("a page that jumps to another site while you type gets nothing until you click", { skip }, async () => {
@@ -377,7 +484,7 @@ test("a page that jumps to another site while you type gets nothing until you cl
   x.s().ok.add(b.at);
   await show.control(x.agent.id, { on: true });
   await x.s().tab.run("() => (location.href = document.querySelector('a').href + 'login')");
-  await until(() => x.s().tab.url.includes(`${b.port}/login`) && x.s().tab.loaded, "The other site");
+  await until(() => x.s().tab.url.includes("other.test/login") && x.s().tab.loaded, "The other site");
   await pause(100);
   await type(x, "secret");
   assert.equal(await x.s().tab.run("() => password.value"), "");
@@ -387,7 +494,7 @@ test("a page that jumps to another site while you type gets nothing until you cl
   x.s().ok.delete(b.at);
   await back(x);
   x.ctx.ask = async (r) => (x.asked.push(r), "deny");
-  await assert.rejects(x.go("", "more"), /The browser is at localhost:\d+ now, and the user said no/);
+  await assert.rejects(x.go("", "more"), /The browser is at other\.test now, and the user said no/);
 });
 
 test("a finger lands where it should on a wide page drawn small", { skip }, async () => {

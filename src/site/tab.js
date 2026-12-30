@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { spot } from "../page/gate.js";
 import { hands, Tab } from "../page/tab.js";
 import { about, acts, hard, kindOf, query, reads, shape, strict } from "./acts.js";
-import { track } from "./secret.js";
+import { claim, track } from "./secret.js";
 import { beat, hold } from "./wire.js";
 
 // a worker of the site can send things later where mun can't see them
@@ -304,6 +304,7 @@ export class Site extends Tab {
     this.busyTyping = true;
     try {
       await super.type(want, text);
+      await this.run(claim);
     } finally {
       this.busyTyping = false;
     }
@@ -327,6 +328,13 @@ export class Site extends Tab {
     await this.ready(`press ${name}${at.name && !at.empty ? ` in "${at.name}"` : ""}`, at, { strict: !reading && !newline && (at.box ? enter && !at.search : enter ? strict(at.name) : /^(delete|backspace)$/.test(last)), reads: reading, ...(!enter && { link: false }) });
     if (newline && this.leaky && this.wires.size && !(await this.agreed({ request: { url: this.url } }))) throw new Error(`${NO} to this.`);
     return super.key(name);
+  }
+
+  // a part of the page mun can't look into
+  async sealed() {
+    const { root } = await this.send("DOM.getDocument", { depth: -1, pierce: true });
+    const walk = (at, shut) => (shut && /^(input|textarea)$/.test(at.localName)) || [...(at.children || []), ...(at.contentDocument ? [at.contentDocument] : [])].some((x) => walk(x, shut)) || (at.shadowRoots || []).some((x) => x.shadowRootType !== "user-agent" && walk(x, shut || x.shadowRootType === "closed"));
+    return walk(root, false);
   }
 
   async step(text) {

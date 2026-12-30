@@ -4,7 +4,8 @@ import { act, alone, cast, frame, pack, resize, seat, seen, sized, still } from 
 import { spot } from "../page/gate.js";
 import { boxes, feel, picked } from "../page/spot.js";
 import { cut, ready } from "../page/view.js";
-import { get, hostOf, knows, onNews, place, rest, shut, take, view } from "./site.js";
+import { blind, get, hostOf, knows, onNews, place, rest, shut, take, view } from "./site.js";
+import { made, named } from "./made.js";
 
 function live(id) {
   const s = get(id);
@@ -29,6 +30,9 @@ function state(s) {
     safe: !!at && (at.own || tab.url.startsWith("https:")),
     odd: /(^|\.)xn--/.test(key),
     fresh: !!key && !knows(key),
+    given: !!key && (s.picked.has(key) || named(s.agent.id, key)),
+    blind: blind(s, key) && made(key),
+    shows: !!s.shows,
     title: cut(bare(s.title || ""), 100),
     yours: !!s.yours,
     asks: s.asks || "",
@@ -117,7 +121,7 @@ export async function input(id, b) {
   let list = (Array.isArray(b.events) ? b.events : []).slice(0, 400);
   if (!list.length || !s.yours || s.gone || s.tab.box) return {};
   if (list.some((e) => ["down", "touch"].includes(e.k))) s.jumped = false;
-  if (s.jumped) list = list.filter((e) => !keys.includes(e.k));
+  if (s.jumped || blind(s, hostOf(s))) list = list.filter((e) => !keys.includes(e.k));
   if (!list.length) return { held: true };
   try {
     await alone(s, async () => {
@@ -139,7 +143,7 @@ export async function copied(id) {
 
 export async function control(id, b) {
   if (!agents.get(id)) throw new Error("That agent is gone.");
-  const s = await take(id, b.on === true, { said: b.no ? "no" : "" });
+  const s = await take(id, b.on === true, { said: b.no ? "no" : "", anyway: b.anyway === true });
   if (b.on === true && b.w) await alone(s, () => resize(s, sized(b)));
   tell(s);
   return {};
@@ -153,7 +157,8 @@ export async function size(id, b) {
 
 export async function go(id, b) {
   const s = mine(id);
-  const { url } = place(b.page);
+  const { url, key } = place(b.page);
+  s.picked.add(key);
   s.jumped = false;
   s.was = "";
   const { errorText } = await s.tab.send("Page.navigate", { url });

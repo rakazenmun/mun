@@ -6,7 +6,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { launch } from "./launch.js";
 import { mockServer } from "../mock.js";
-import { CODE, PASSWORD, shop } from "../fake-site.js";
+import { CODE, PASSWORD, shop, town } from "../fake-site.js";
 
 const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-site-")));
 const home = path.join(top, ".mun");
@@ -16,6 +16,7 @@ const axe = fs.readFileSync(createRequire(import.meta.url).resolve("axe-core/axe
 const errors = [];
 let mock;
 let site;
+let names;
 let app;
 let page;
 let ada;
@@ -55,6 +56,8 @@ async function audit() {
 
 test.before(async () => {
   site = await shop();
+  names = await town({ "shop.test": site, "ada.github.io": site });
+  site.at = "shop.test";
   mock = await mockServer();
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
@@ -74,15 +77,16 @@ test.after(async () => {
   await app?.close();
   mock?.server?.close();
   site?.close();
+  names?.close();
   fs.rmSync(top, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
 test("you sign in yourself, hand it back, and nothing the agent gets has your password", async () => {
   mock.queue.anthropic = [
-    ...steps({ page: site.at, reason: "Find your order" }, { page: `${site.at}/account`, do: ["sign in"], reason: "Your orders are behind a sign-in" }, { do: ["all"], picture: true }),
+    ...steps({ page: `http://${site.at}`, reason: "Find your order" }, { page: `http://${site.at}/account`, do: ["sign in"], reason: "Your orders are behind a sign-in" }, { do: ["all"], picture: true }),
     [{ text: "Order 12 comes on Friday." }],
   ];
-  await page.locator(".composer textarea").fill(`When does my order from ${site.at} come? Use the website.`);
+  await page.locator(".composer textarea").fill(`When does my order from http://${site.at} come? Use the website.`);
   await page.keyboard.press("Enter");
   await ask().getByText(`wants to reach ${site.at}`).first().waitFor();
   await page.waitForTimeout(600);
@@ -126,7 +130,7 @@ test("you sign in yourself, hand it back, and nothing the agent gets has your pa
 });
 
 test("a press that sends something asks, and Forget Sign-In ends it", async () => {
-  mock.queue.anthropic = [...steps({ page: site.at, do: ["type Address 12 Main St", "type Note Leave it at the door", "click Place order"], reason: "Order the socks" }), [{ text: "Not ordered." }]];
+  mock.queue.anthropic = [...steps({ page: `http://${site.at}`, do: ["type Address 12 Main St", "type Note Leave it at the door", "click Place order"], reason: "Order the socks" }), [{ text: "Not ordered." }]];
   await page.locator(".composer textarea").fill("Order them");
   await page.keyboard.press("Enter");
   await ask().getByText('press "Place order"').first().waitFor();
@@ -140,7 +144,7 @@ test("a press that sends something asks, and Forget Sign-In ends it", async () =
   await page.locator('[data-pv="forget"]').click();
   await until(() => page.evaluate(() => !document.querySelector("mun-site")), "The end");
   assert.equal(await page.locator("#site-btn").isVisible(), false);
-  mock.queue.anthropic = [...steps({ page: `${site.at}/account` }), [{ text: "It wants a sign-in again." }]];
+  mock.queue.anthropic = [...steps({ page: `http://${site.at}/account` }), [{ text: "It wants a sign-in again." }]];
   await page.locator(".composer textarea").fill("Check again");
   await page.keyboard.press("Enter");
   await page.locator("#feed").getByText("It wants a sign-in again.").waitFor();

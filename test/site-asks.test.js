@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { mockServer } from "./mock.js";
-import { PASSWORD, shop } from "./fake-site.js";
+import { PASSWORD, shop, town } from "./fake-site.js";
 
 const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-site-asks-")));
 const mock = await mockServer();
@@ -27,6 +27,7 @@ const { runTool, asks } = await import("../src/tools.js");
 const skip = !find() && "no Chrome here";
 const server = await start({ port: 0 });
 const web = await shop();
+const names = await town({ "shop.test": web });
 const at = `http://localhost:${server.address().port}`;
 
 async function api(method, url, data, token = server.token) {
@@ -45,6 +46,7 @@ async function until(fn, what = "It") {
 test.after(() => {
   site.shutAll();
   web.close();
+  names.close();
   for (const s of [server, mock.server]) {
     s.closeAllConnections();
     s.close();
@@ -111,7 +113,7 @@ test("the tool costs nothing until a site comes up", { skip }, async () => {
 
 test("an agent with full access still asks before it sends, and only you can answer", { skip }, async () => {
   const r = await make({ full: true });
-  queue(r, { page: web.at, do: ["type Address 5 Elm", "click Place order"], reason: "Order it" });
+  queue(r, { page: `http://${web.at}`, do: ["type Address 5 Elm", "click Place order"], reason: "Order it" });
   await tell(r, `Order from http://${web.at}`);
   const req = await ask("press");
   assert.equal(req.act, 'press "Place order"');
@@ -133,7 +135,7 @@ test("a rule of yours holds for the browser too", { skip }, async () => {
   const r = await make({ full: true });
   rules.add({ how: "never", text: "Never go to the shop", kind: "site", target: web.at, agent: "" });
   web.hits.length = 0;
-  queue(r, { page: web.at });
+  queue(r, { page: `http://${web.at}` });
   await tell(r, `Open http://${web.at}`);
   await done(r);
   for (const x of rules.view().rules) rules.remove(x.id);
@@ -143,7 +145,7 @@ test("a rule of yours holds for the browser too", { skip }, async () => {
 
 test("a sign-in: only the person can hand it back, and a shared run leaves the page out", { skip }, async () => {
   const r = await make();
-  queue(r, { page: `${web.at}/login`, do: ["sign in"], reason: "See your orders" }, { do: ["all"] });
+  queue(r, { page: `http://${web.at}/login`, do: ["sign in"], reason: "See your orders" }, { do: ["all"] });
   await tell(r, `Check my orders on http://${web.at}`);
   broker.answer((await ask("web")).id, "once");
   const req = await ask("signin");
@@ -156,7 +158,7 @@ test("a sign-in: only the person can hand it back, and a shared run leaves the p
   const url = `/api/agents/${r.data.id}/site`;
   for (const [method, end] of [["POST", "/control"], ["POST", "/input"], ["POST", "/go"], ["GET", ""], ["GET", "/live"], ["DELETE", ""]]) assert.ok((await api(method, url + end, method === "POST" ? { on: false } : undefined, "")).status > 400, end);
   assert.ok(site.view(r.data.id).yours);
-  await api("POST", `${url}/go`, { page: `${web.at}/account` });
+  await api("POST", `${url}/go`, { page: `http://${web.at}/account` });
   await api("POST", `${url}/control`, { on: false });
   await done(r);
   const [one] = r.events.filter((e) => e.name === "use_site");
@@ -173,15 +175,15 @@ test("a sign-in: only the person can hand it back, and a shared run leaves the p
 test("an idle browser closes, and so does one whose agent is gone or was stopped mid-way", { skip }, async () => {
   const r = await make();
   const ctx = { signal: new AbortController().signal, ask: async () => "allow" };
-  await runTool(r.data, "use_site", { page: web.at }, ctx);
+  await runTool(r.data, "use_site", { page: `http://${web.at}` }, ctx);
   assert.ok(site.get(r.data.id));
   await until(() => !site.get(r.data.id), "The close");
-  await runTool(r.data, "use_site", { page: web.at }, ctx);
+  await runTool(r.data, "use_site", { page: `http://${web.at}` }, ctx);
   await api("DELETE", `/api/agents/${r.data.id}`);
   await until(() => !site.get(r.data.id), "The close");
   const y = await make();
   const end = new AbortController();
-  const p = runTool(y.data, "use_site", { page: web.at, do: ["wait 5"] }, { signal: end.signal, ask: async () => "allow" });
+  const p = runTool(y.data, "use_site", { page: `http://${web.at}`, do: ["wait 5"] }, { signal: end.signal, ask: async () => "allow" });
   setTimeout(() => end.abort(), 400);
   await assert.rejects(p, /Stopped/);
 });

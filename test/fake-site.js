@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import http from "node:http";
+import net from "node:net";
 
 export const PASSWORD = "correct-Horse 77";
 export const CODE = "481516";
@@ -40,7 +41,7 @@ export async function shop({ body = {} } = {}) {
       if (url.pathname === "/code") return html("Code", `<h1>Enter the code we sent you</h1><form method="post"><input name="code" id="code" autocomplete="one-time-code" autofocus><button>Go on</button></form>`);
       if (url.pathname === "/account") return who ? html("Account", `<h1>Hello Ben</h1><p>Order 12 comes on Friday</p><p>Balance 40</p><a href="/logout">Log out</a>`) : to("/login");
       if (url.pathname.startsWith("/api/")) return res.end("{}");
-      html("Done", `<h1>${url.pathname}</h1>`);
+      html("Done", `<h1>${url.pathname}</h1><p>${[...url.searchParams].flat().join(" ").replace(/[<&]/g, "")}</p>`);
     });
   });
   server.on("upgrade", (req, s) => {
@@ -63,6 +64,35 @@ export async function shop({ body = {} } = {}) {
       for (const s of wires) s.destroy();
       server.close();
       server.closeAllConnections();
+    },
+  };
+}
+
+// gives made-up names to shops on this computer, the way a company proxy would
+export async function town(names) {
+  const open = new Set();
+  const server = http.createServer((req, res) => res.writeHead(502).end());
+  server.on("connect", (req, client, head) => {
+    const shop = names[req.url.replace(/:\d+$/, "")];
+    if (!shop) return client.end("HTTP/1.1 502 No\r\ncontent-length: 0\r\n\r\n");
+    const to = net.connect(shop.port, "127.0.0.1", () => {
+      client.write("HTTP/1.1 200 OK\r\n\r\n");
+      to.write(head);
+      client.pipe(to).pipe(client);
+    });
+    for (const s of [client, to]) {
+      open.add(s);
+      s.on("error", () => {}).on("close", () => (open.delete(s), client.destroy(), to.destroy()));
+    }
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  for (const [name, shop] of Object.entries(names)) shop.at = name;
+  process.env.HTTPS_PROXY = `http://127.0.0.1:${server.address().port}`;
+  return {
+    url: `http://127.0.0.1:${server.address().port}`,
+    close() {
+      server.close();
+      for (const s of open) s.destroy();
     },
   };
 }

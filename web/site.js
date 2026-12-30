@@ -172,14 +172,16 @@ class Site extends Page {
     const site = `<b>${odd(s.host || "")}</b>`;
     const parts = [];
     if (s.box) parts.push(`<span>The page says: ${odd(s.box.text)}</span>${s.box.type === "alert" ? "" : `<button type="button" class="btn small" data-pv="no">Cancel</button>`}<button type="button" class="btn small blue" data-pv="ok">OK</button>`);
+    else if (s.yours && s.shows) parts.push(`<span class="danger">This page shows something you typed in private. Go to another page before you hand it back, or let ${who} see it.</span><button type="button" class="btn small" data-pv="anyway">Let ${who} See It</button>`);
+    else if (s.yours && s.blind) parts.push(`<span class="danger">Typing is off here, because an agent could have made this page.${s.blind === "ask" ? " If you have an account here, type its address above yourself." : ""}</span>${s.asks ? `<button type="button" class="btn small" data-pv="skip">Not Now</button>` : ""}`);
     else if (s.yours && s.held) parts.push(`<span class="danger">The page went to ${site}. Check the name, then click in the page to go on.</span>`);
     else if (s.yours) {
-      const warn = [!s.safe && s.host && "This page isn't secure, so others on your network could read what you type.", s.odd && "The address has letters that can look like other ones.", s.fresh && "You haven't signed in here with mun before, so check the name."].filter(Boolean).join(" ");
+      const warn = [!s.safe && s.host && "This page isn't secure, so others on your network could read what you type.", s.odd && "The address has letters that can look like other ones.", s.fresh && `You haven't signed in here with mun before${s.given ? "" : `, and ${who} picked this address, not you`}. Check the name.`].filter(Boolean).join(" ");
       parts.push(`<span>${s.asks ? `Do what ${site} asks, then press Hand Back.` : "You have control."} ${who} can't see this page until then.${warn ? ` <span class="danger">${warn}</span>` : ""}</span>${s.asks ? `<button type="button" class="btn small" data-pv="skip">Not Now</button>` : ""}`);
     } else if (s.said && !this.hushed.has(s.said)) parts.push(`<span>${odd(s.said)}</span><button type="button" class="pv-x" data-pv="hush" data-what="${esc(s.said)}" title="Hide" aria-label="Hide">×</button>`);
     else if (s.signed?.length) parts.push(`<span>${who} can use your sign-in on ${s.signed.map((h) => `<b>${odd(h)}</b>`).join(", ")}</span><button type="button" class="btn small" data-pv="forget">Forget Sign-In</button>`);
     const html = parts.join("");
-    this.told.classList.toggle("calm", !s.box && !s.held && !(s.yours && (s.fresh || !s.safe || s.odd)));
+    this.told.classList.toggle("calm", !s.box && !s.held && !s.shows && !(s.yours && (s.fresh || !s.safe || s.odd)));
     if (this.told.dataset.html === html) return;
     this.told.dataset.html = html;
     this.told.innerHTML = html;
@@ -198,10 +200,10 @@ class Site extends Page {
       else if (act === "again") await api("POST", `${this.url}/reload`);
       else if (act === "hush") this.hushed.add(el.dataset.what), this.tell();
       else if (act === "ok" || act === "no") await api("POST", `${this.url}/reply`, { ok: act === "ok" });
-      else if (act === "take" || act === "skip") {
+      else if (["take", "skip", "anyway"].includes(act)) {
         const on = act === "take" && !this.mine;
         el.disabled = true;
-        await api("POST", `${this.url}/control`, { on, no: act === "skip" });
+        await api("POST", `${this.url}/control`, { on, no: act === "skip", anyway: act === "anyway" });
         el.disabled = false;
         if (on && !touch.matches) this.keys.focus({ preventScroll: true });
       } else if (act === "forget") {

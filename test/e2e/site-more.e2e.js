@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { launch } from "./launch.js";
 import { mockServer } from "../mock.js";
-import { shop } from "../fake-site.js";
+import { shop, town } from "../fake-site.js";
 
 const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-site-more-")));
 const home = path.join(top, ".mun");
@@ -14,6 +14,7 @@ const LATE = Number(process.env.MUN_E2E_LATE) || 20000;
 const errors = [];
 let mock;
 let site;
+let names;
 let app;
 let page;
 let cdp;
@@ -48,7 +49,9 @@ const send = (text, ...list) => {
 const over = (text) => page.locator("#feed").getByText(`Done with ${text}`).waitFor();
 
 test.before(async () => {
-  site = await shop({ body: { "/alert": "<h1>Alert</h1><script>setTimeout(() => (document.body.append(confirm('Leave the shop?') ? 'said yes' : 'said no')), 300)</script>", "/tall": `<h1>Tall</h1>${"<p>line</p>".repeat(100)}` } });
+  site = await shop({ body: { "/alert": "<h1>Alert</h1><script>setTimeout(() => (document.body.append(confirm('Leave the shop?') ? 'said yes' : 'said no')), 300)</script>", "/tells": `<h1>Tells</h1><input type="password" id="p" autofocus><p id="o"></p><script>p.oninput = () => (o.textContent = "You typed " + p.value)</script>`, "/tall": `<h1>Tall</h1>${"<p>line</p>".repeat(100)}` } });
+  names = await town({ "shop.test": site, "ada.github.io": site });
+  site.at = "shop.test";
   mock = await mockServer();
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
@@ -68,12 +71,13 @@ test.after(async () => {
   await app?.close();
   mock?.server?.close();
   site?.close();
+  names?.close();
   fs.rmSync(top, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
 test("you take control, look around and answer the page, with the keyboard alone, in the dark", async () => {
   await page.emulateMedia({ colorScheme: "dark" });
-  await send("a look", { page: site.at, reason: "Look" });
+  await send("a look", { page: `http://${site.at}`, reason: "Look" });
   await ask().getByText(`wants to reach ${site.at}`).first().waitFor();
   await answer("always");
   await over("a look");
@@ -89,7 +93,7 @@ test("you take control, look around and answer the page, with the keyboard alone
   await page.keyboard.press("Shift+Tab");
   assert.equal(await page.evaluate(() => document.activeElement.name), "address");
   await page.keyboard.press("Control+a");
-  await page.keyboard.type(`${site.at}/alert`);
+  await page.keyboard.type(`http://${site.at}/alert`);
   await page.keyboard.press("Enter");
   await until(async () => /The page says: Leave the shop\?/.test(await told()), "The question");
   await snap("dark-question");
@@ -111,7 +115,7 @@ test("you close the browser, a sign-in opens it again, and Not Now lets the agen
   assert.ok(await page.locator("#site-btn").isVisible());
   assert.ok(await page.evaluate(() => document.activeElement.id === "site-btn"));
   await page.evaluate(() => (location.hash = "#/chat"));
-  await send("a sign-in", { page: `${site.at}/login`, do: ["sign in"], reason: "Your orders" });
+  await send("a sign-in", { page: `http://${site.at}/login`, do: ["sign in"], reason: "Your orders" });
   await page.locator('#ask, #ask-rows button').first().waitFor();
   if (await page.locator("#ask-rows button").count()) await page.locator("#ask-rows button", { hasText: "Ada" }).first().click();
   await ask().getByText(`Ada needs you on ${site.at}`).waitFor();
@@ -126,12 +130,48 @@ test("you close the browser, a sign-in opens it again, and Not Now lets the agen
   assert.deepEqual((await state()).signed, []);
 });
 
+test("a page that shows your password, and one an agent could have made, stay yours", async () => {
+  await send("a secret", { page: `http://${site.at}/tells`, do: ["sign in"], reason: "Your orders" });
+  await ask().getByText(`Ada needs you on ${site.at}`).waitFor();
+  await answer("once");
+  await until(async () => (await state()).yours, "Control");
+  await page.waitForTimeout(500);
+  await page.locator("mun-site .pv-keys").focus();
+  await page.keyboard.type("made-Up 1234");
+  await page.waitForTimeout(400);
+  await page.locator(".ps-take").click();
+  await until(async () => /This page shows something you typed in private/.test(await told()), "The warning");
+  await snap("shows");
+  assert.ok((await state()).yours);
+  await page.locator('mun-site [data-pv="anyway"]').click();
+  await over("a secret");
+  await page.locator(".ps-take").click();
+  await until(async () => (await state()).yours, "Control");
+  await page.locator('[name="address"]').click();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.type(`http://${site.at}/bye?to=ada`);
+  await page.keyboard.press("Enter");
+  await until(async () => (await state()).page.includes("/bye"), "The next page");
+  await page.locator(".ps-take").click();
+  await until(async () => !(await state()).yours);
+  await send("a github page", { page: "http://ada.github.io/login", reason: "Look" });
+  await ask().getByText("wants to reach ada.github.io").first().waitFor();
+  await answer("once");
+  await over("a github page");
+  await page.locator(".ps-take").click();
+  await until(async () => /Typing is off here/.test(await told()), "The note");
+  await snap("typing-off");
+  await page.keyboard.type("secret");
+  await page.locator(".ps-take").click();
+  await until(async () => !(await state()).yours);
+});
+
 test("on a phone you sign in with your finger", async () => {
   await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, mobile: true, deviceScaleFactor: 1 });
   await page.reload();
   await page.waitForFunction(() => innerWidth === 390 && document.querySelector(".composer textarea"));
-  await send("the phone", { page: `${site.at}/login`, do: ["sign in"], reason: "Your orders" });
+  await send("the phone", { page: `http://${site.at}/login`, do: ["sign in"], reason: "Your orders" });
   await ask().getByText(`Ada needs you on ${site.at}`).waitFor();
   await snap("phone-ask");
   await answer("once");
