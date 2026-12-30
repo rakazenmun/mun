@@ -8,6 +8,7 @@ on:
       - "build/**"
       - "src/term/**"
       - "test/term*"
+      - "test/crew*"
       - "test/term/**"
       - "test/in-terminal.py"
       - "test/windows/console.ps1"
@@ -37,7 +38,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: git config --global user.name ci && git config --global user.email ci@localhost
-      - run: node test/run.mjs --test-concurrency=2 test/term.test.js test/term-ask.test.js test/term-issue.test.js test/term-install.test.js
+      - run: node test/run.mjs --test-concurrency=2 test/term.test.js test/term-ask.test.js test/term-issue.test.js test/term-install.test.js test/crew.test.js test/crew-attack.test.js
       - run: npx electron-builder --dir
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
