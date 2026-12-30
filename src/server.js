@@ -72,6 +72,7 @@ import { bus, clean, send, tellProjects } from "./bus.js";
 import { explain, disk } from "./errors.js";
 import * as chatgpt from "./chatgpt.js";
 import { trees, sweep, glance } from "./tools.js";
+import * as files from "./give.js";
 import { roots } from "./roots.js";
 import { provider, providers, extraNames, chats, best } from "./providers/index.js";
 import { setCap } from "./providers/ollama.js";
@@ -646,6 +647,11 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       if (!r) throw new Error("No such agent.");
       return glance(r.data, String(b.path || ""));
     }],
+    ["POST", /^\/api\/agents\/(\w+)\/named$/, (b, id) => {
+      const r = agents.get(id);
+      if (!r) throw new Error("No such agent.");
+      return { files: files.find(r.data, Array.isArray(b.names) ? b.names : []) };
+    }],
     ["GET", /^\/api\/agents\/(\w+)\/calls$/, (b, id) => {
       if (!agents.get(id)) throw new Error("No such agent.");
       return { calls: agents.calls(id) };
@@ -860,12 +866,15 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     }
 
     const up = url.pathname.match(/^\/api\/uploads\/(\w+)$/);
-    if (up && req.method === "GET") {
+    const its = url.pathname.match(/^\/api\/agents\/(\w+)\/file$/);
+    if ((up || its) && ["GET", "HEAD"].includes(req.method)) {
       if (!seen) return json(res, 401, { error: "Sign in again." });
-      const f = store.getUpload(up[1]);
-      if (!f) return json(res, 404, { error: "Not found." });
-      res.writeHead(200, { "content-type": f.image ? f.type : "application/octet-stream", "cache-control": "no-store", "content-security-policy": "default-src 'none'", "x-content-type-options": "nosniff" });
-      return fs.createReadStream(f.file).pipe(res);
+      let file = null;
+      try {
+        file = up ? files.upload(store.getUpload(up[1])) : files.own(store.getAgentData(its[1]), url.searchParams.get("path") || "");
+      } catch {}
+      if (!file) return json(res, 404, { error: "Not found." });
+      return files.give(req, res, file, url.searchParams.has("save"));
     }
 
     const scr = url.pathname.match(/^\/api\/agents\/(\w+)\/screen$/);

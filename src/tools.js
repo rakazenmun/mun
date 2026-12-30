@@ -295,6 +295,17 @@ export function grab(spot, most) {
   });
 }
 
+export function doorTo(spot) {
+  still(spot);
+  return into(spot, (p) => {
+    const fd = fs.openSync(p, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+    const stat = fs.fstatSync(fd);
+    if (stat.isFile()) return { fd, size: stat.size };
+    fs.closeSync(fd);
+    throw new Error(`${spot.show} isn't a file.`);
+  });
+}
+
 function lay(fd, data) {
   for (let at = 0; at < data.length; ) at += fs.writeSync(fd, data, at, data.length - at, at);
   fs.ftruncateSync(fd, data.length);
@@ -521,11 +532,18 @@ export function tree(folder) {
 
 export const trees = (a) => (roots(a).length < 2 ? tree(a.folder) : roots(a).flatMap((r) => [`${r.name}:/`, ...tree(r.folder).map((f) => `${r.name}:/${f}`)]));
 
+export function spotFor(a, p) {
+  const all = roots(a);
+  const at = all.find((r) => r.name && p.startsWith(`${r.name}:`)) || all.find((r) => path.isAbsolute(p) && resolve(r.folder, p).inside) || all[0];
+  const spot = resolve(at.folder, at.name && p.startsWith(`${at.name}:`) ? p.slice(at.name.length + 1).replace(/^\//, "") : p);
+  if (!spot.inside) throw new Error("That file is outside the folder.");
+  const rel = spot.show.split(path.sep).join("/");
+  return { ...spot, path: at.name ? `${at.name}:/${rel}` : rel };
+}
+
 // the first part of a file for the person to read, null when it isn't text
 export function glance(a, p, most = 200000) {
-  const at = roots(a).find((r) => r.name && p.startsWith(`${r.name}:/`)) || roots(a)[0];
-  const spot = resolve(at.folder, at.name ? p.slice(at.name.length + 2) : p);
-  if (!spot.inside) throw new Error("That file is outside the folder.");
+  const spot = spotFor(a, p);
   const size = fs.lstatSync(spot.full, { throwIfNoEntry: false })?.size;
   if (size === undefined) throw new Error("That file is gone.");
   const { text } = open(grab(spot, most));
