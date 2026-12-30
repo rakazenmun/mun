@@ -8,6 +8,7 @@ import { closePages, windowFor } from "./page.js";
 import { settle, trouble } from "../src/files.js";
 import { call, claim } from "../src/term/door.js";
 import { register, serve } from "./shell.js";
+import { rightClick } from "./menu.js";
 
 const icon = nativeImage.createFromPath(fileURLToPath(new URL("icon.png", import.meta.url)));
 let url;
@@ -52,6 +53,7 @@ function open(hash = "") {
     if (/^https?:\/\//.test(link) && !link.startsWith(url)) shell.openExternal(link);
     return { action: "deny" };
   });
+  rightClick(win.webContents, url);
   win.webContents.on("will-navigate", (ev, link) => {
     if (!link.startsWith(url)) ev.preventDefault();
   });
