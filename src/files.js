@@ -148,7 +148,7 @@ function set(file, text, mode, sure) {
   const tmp = file + ".tmp";
   let behind = false;
   saving(file, () => {
-    behind = !!sure && !closing && !((win || sure === "step") && quick()) && hold(file);
+    behind = !!sure && !closing && !(sure === "step" && quick()) && hold(file);
     const flush = !!sure && !behind;
     const from = performance.now();
     try {
@@ -203,14 +203,14 @@ async function run() {
     const to = count;
     round = [...line].map(([key, job]) => ({ key, ...job }));
     line.clear();
-    for (const job of round) if (job.whole) job.next = shot(job.key);
+    for (const job of round) if (!job.go) job.next = shot(job.key);
     for (const turn of [0, 1, 2]) {
       const mine = round.filter((job) => job.turn === turn);
       const some = async () => {
         while (mine.length && !late.size) await land(mine.shift());
       };
       // more at once left no room for anything else that reads or writes
-      await Promise.all(win ? [some()] : [some(), some(), some()]);
+      await Promise.all([some(), some(), some()]);
     }
     // what a failed one left waits for it
     for (const job of round) if (!line.has(job.key)) line.set(job.key, job);
@@ -223,9 +223,12 @@ async function run() {
   running = null;
 }
 
+// Windows can't replace a file that's open, so only a second name of it gets opened
 function shot(file) {
   const next = `${spareOf(file)}.next`;
+  if (!fs.existsSync(file)) return "";
   try {
+    fs.mkdirSync(path.dirname(next), { recursive: true, mode: 0o700 });
     fs.rmSync(next, { force: true });
     fs.linkSync(file, next);
     return next;
@@ -252,19 +255,7 @@ function press(file) {
   }
 }
 
-// Windows can't replace a file that's still open, so there each flush is on the main thread and rare
-async function pressed(file) {
-  while (!room()) await nap(100);
-  const from = performance.now();
-  try {
-    if (fs.existsSync(file)) press(file);
-  } finally {
-    spent(from);
-  }
-}
-
 async function firmed(file) {
-  if (win) return pressed(file);
   const fd = await fs.promises.open(file, "r+").catch(() => null);
   if (!fd) return;
   const from = performance.now();
@@ -281,7 +272,7 @@ async function firmed(file) {
 async function land(job) {
   const { key, next } = job;
   try {
-    if (!job.go) await firmed(next || key);
+    if (!job.go) await (next || !win ? firmed(next || key) : press(key));
     else if (!closing) act(job);
   } catch (err) {
     return failed(job, err);
@@ -290,8 +281,10 @@ async function land(job) {
   round = round.filter((x) => x !== job);
   if (job.go) return;
   // it was saved again meanwhile, and this one is safer to go back to than the one before it
-  if (line.has(key)) return void (next && fs.existsSync(next) && move(next, spareOf(key)));
-  if (next) fs.rmSync(next, { force: true });
+  const newer = line.has(key);
+  if (newer && job.whole && next && fs.existsSync(next)) move(next, spareOf(key));
+  else if (next) fs.rmSync(next, { force: true });
+  if (newer) return;
   if (!job.old) safe(job);
 }
 
@@ -495,11 +488,9 @@ export function add(file, text) {
 // added lines sat in memory for up to half a minute, and a power cut took them
 export function firm(file) {
   if (loose.get(file) === false || line.get(file)?.whole || (!line.has(file) && round.some((job) => job.key === file && job.whole))) return;
-  if (!closing && !(win && quick())) return queue(file, {});
-  const from = performance.now();
+  if (!closing) return queue(file, {});
   try {
     press(file);
-    spent(from);
     if (loose.has(file)) solid(file);
   } catch {}
 }

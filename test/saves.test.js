@@ -143,14 +143,14 @@ test("a new chat message is flushed before anyone hears it was saved, and its fi
   try {
     store.pushChat({ id: "now", from: "user", to: "everyone", text: "hi", at: Date.now(), project: "main" });
     await files.landed();
-    assert.ok(d.order.includes("chat-new.jsonl"));
+    assert.ok(d.order.some((p) => p.includes("chat-new.jsonl")));
     assert.ok(![...d.names.values()].includes("chat-new.jsonl"));
   } finally {
     d.back();
   }
 });
 
-test("a slow disk doesn't hold up the app, and what's not flushed yet has the last flushed one behind it", { skip: process.platform === "win32" }, async () => {
+test("a slow disk doesn't hold up the app, and what's not flushed yet has the last flushed one behind it", async () => {
   const file = at("agents/behind/history.json");
   const copy = at("good/agents/behind/history.json");
   const inbox = at("agents/behind/inbox.json");
@@ -183,7 +183,7 @@ test("a slow disk doesn't hold up the app, and what's not flushed yet has the la
   }
 });
 
-test("a file a power cut left empty before its first flush counts as never written", { skip: process.platform === "win32" }, async () => {
+test("a file a power cut left empty before its first flush counts as never written", async () => {
   const file = at("agents/behind/first.json");
   files.put(file, "[1]", { sure: true });
   real.writeFileSync(file, "\0\0\0");
@@ -193,7 +193,7 @@ test("a file a power cut left empty before its first flush counts as never writt
   assert.ok(!fs.existsSync(file));
 });
 
-test("a file you add is flushed too", { skip: process.platform === "win32" }, async () => {
+test("a file you add is flushed too", async () => {
   const d = disk(5);
   try {
     const { id } = store.addUpload({ name: "a.txt", type: "text/plain", data: Buffer.from("hi").toString("base64") });
@@ -205,7 +205,7 @@ test("a file you add is flushed too", { skip: process.platform === "win32" }, as
   }
 });
 
-test("lines added after a delete that still waits are kept", { skip: process.platform === "win32" }, async () => {
+test("lines added after a delete that still waits are kept", async () => {
   const file = at("agents/behind/rows.jsonl");
   files.add(file, "old\n");
   files.put(at("agents/behind/a.json"), "[1]", { sure: true });
@@ -215,7 +215,7 @@ test("lines added after a delete that still waits are kept", { skip: process.pla
   assert.equal(real.readFileSync(file, "utf8"), "new\n");
 });
 
-test("a disk that fails while flushing is said, and the save goes in later", { skip: process.platform === "win32" }, async () => {
+test("a disk that fails while flushing is said, and the save goes in later", async () => {
   const file = set("flush");
   const { open } = fs.promises;
   fs.promises.open = async (p, how) => {

@@ -200,7 +200,7 @@ test("an agent that runs out of steps on a failed tool says so", async () => {
   assert.match(agents.get(a).events.at(-1).text, /Paused after 40 steps/);
 });
 
-test("on a slow disk a message is still in the agent's memory for good before it leaves the inbox", { skip: process.platform === "win32" }, async () => {
+test("on a slow disk a message is still in the agent's memory for good before it leaves the inbox", async () => {
   const { id, ids: [a] } = await team("Tia");
   const { rmSync } = fs;
   const { open } = fs.promises;
