@@ -1076,7 +1076,7 @@ mun-lines { display: block; container-type: inline-size; }
 .screen:fullscreen { display: flex; align-items: center; justify-content: center; border-radius: 0; margin: 0; }
 .screen:fullscreen img { width: min(100vw, 160vh); }
 .screen:fullscreen .screen-bar { display: flex; gap: 6px; position: absolute; top: 12px; right: 12px; }
-.screen-bar .btn:not(.blue) { background: #ffffff2e; color: #fff; }
+.screen-bar .btn:not(.blue) { background: #000000b3; color: #fff; box-shadow: 0 0 0 1px #ffffff59; }
 .catchup .group-head { margin-bottom: 4px; }
 .catchup .group-head h2 { flex: 0 1 auto; }
 .catchup .x { margin-left: auto; border: 0; background: none; padding: 0 6px; color: var(--ink2); font-size: calc(18px * var(--text)); line-height: 1; cursor: pointer; }
