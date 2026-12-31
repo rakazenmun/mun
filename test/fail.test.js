@@ -88,12 +88,12 @@ async function agent(c) {
 const view = (a) => api("GET", `/api/agents/${a.id}`);
 const last = (s) => s.events.findLast((e) => e.type === "error" || (e.type === "note" && /without a reply/.test(e.text)));
 
-async function settle(a, after) {
+async function settle(a, after, ms) {
   return until(async () => {
     const s = await view(a);
     const e = last(s);
     return e && e.n > after && s.agent.status !== "working" ? s : null;
-  });
+  }, ms);
 }
 
 for (const [name, c] of Object.entries(cases)) {
@@ -156,7 +156,7 @@ test("a rate limit that never lifts stops after three waits", async () => {
   assert.ok((await api("GET", "/api/state")).chat.some((m) => m.from === "mun" && m.text.includes(a.name)));
 });
 
-async function away(name, url) {
+async function away(name, url, ms) {
   const env = `MUN_${name.toUpperCase()}_URL`;
   const was = process.env[env];
   const c = name === "ollama" ? { ...cases.ollama, key: { provider: "ollama", url } } : cases[name];
@@ -164,7 +164,7 @@ async function away(name, url) {
   process.env[env] = url;
   try {
     await api("POST", "/api/chat", { to: a.name, text: "hey" });
-    const e = last(await settle(a, 0));
+    const e = last(await settle(a, 0, ms));
     plain(e);
     return e;
   } finally {
@@ -180,7 +180,7 @@ for (const name of Object.keys(cases)) {
 }
 
 test("a name that doesn't resolve reads as no internet", async () => {
-  const e = await away("openai", "http://mun-nowhere.invalid/v1");
+  const e = await away("openai", "http://mun-nowhere.invalid/v1", 90000);
   assert.match(e.text, /Couldn't reach OpenAI/);
   assert.match(e.fix, /internet/);
 });

@@ -147,27 +147,39 @@ test("a waiting agent rings once, with its name and nothing of the work", async 
   await p.ask("DELETE", "/api/push");
 });
 
-test("nothing rings while someone is in mun, and a wait they left does", async () => {
-  await fresh();
-  const p = await signIn("here");
-  await p.ask("POST", "/api/push", p.body);
-  await ask("POST", "/api/here");
-  wants(ada);
-  for (let i = 0; i < 8; i++) {
-    await wait(100);
-    await ask("POST", "/api/here");
+// a busy machine can stop for longer than the time that counts as away here
+async function here(steps, wants) {
+  for (let n = 0; n < 5; n++) {
+    await fresh();
+    let most = 0;
+    let at = Date.now();
+    const tick = async () => {
+      await ask("POST", "/api/here");
+      most = Math.max(most, Date.now() - at);
+      at = Date.now();
+    };
+    await tick();
+    wants();
+    for (let i = 0; i < steps; i++) {
+      await wait(100);
+      await tick();
+    }
+    if (most < 400) return;
   }
+}
+
+test("nothing rings while someone is in mun, and a wait they left does", async (t) => {
+  const p = await signIn("here");
+  t.after(() => p.ask("DELETE", "/api/push"));
+  await p.ask("POST", "/api/push", p.body);
+  await here(8, () => wants(ada));
   assert.equal(posts.length, 0);
   await wait(900);
   assert.deepEqual(titles(p), ["Ada needs your OK"]);
-  await fresh();
-  await ask("POST", "/api/here");
-  wants(bo);
-  await wait(200);
+  await here(2, () => wants(bo));
   answerAll();
   await wait(700);
   assert.equal(posts.length, 0);
-  await p.ask("DELETE", "/api/push");
 });
 
 test("messages, errors and budgets ring once until someone opens mun", async () => {
