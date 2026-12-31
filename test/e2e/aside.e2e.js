@@ -362,6 +362,7 @@ test("a project's notes and skills come as one question", async () => {
   await ask().locator("#ask-unread:not([hidden])").waitFor();
   assert.equal((await state()).requests.length, 3);
   await ask().locator(".ask-list").evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await until(async () => (await ask().locator(".ask-one:not([data-read])").count()) === 0);
   await ask().locator(".ask-one", { hasText: ".cursor/rules" }).locator("input").uncheck();
   await page.waitForTimeout(100);
   await ask().locator('[data-c="once"]', { hasText: /^Allow 2$/ }).click();
