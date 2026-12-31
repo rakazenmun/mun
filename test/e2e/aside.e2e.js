@@ -268,10 +268,10 @@ test("tasks typed one after the other each go to their own agent", async () => {
     await page.keyboard.press("Enter");
   }
   await until(async () => (await state()).agents.length === 6);
-  await page.unroute("**/api/agents");
   const names = (await state()).agents.slice(3).map((a) => a.name);
   await until(async () => (await Promise.all(names.map(told))).every((l) => l.length));
   await page.waitForTimeout(600);
+  await page.unroute("**/api/agents");
   assert.deepEqual((await Promise.all(names.map(told))).flat().sort(), [...tasks].sort());
   assert.deepEqual((await Promise.all(names.map(told))).map((l) => l.length), [1, 1, 1]);
   await page.locator("#sheet").waitFor({ state: "hidden" });
