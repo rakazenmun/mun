@@ -23,8 +23,6 @@ export function toast(text, act) {
     } });
     t.append(" ", b);
   }
-  const box = $(".composer", main);
-  t.style.bottom = box ? box.offsetHeight + "px" : "";
   t.hidden = false;
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => (t.hidden = true), act ? 8000 : Math.max(2600, text.length * 60));

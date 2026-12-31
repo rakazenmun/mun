@@ -8,6 +8,16 @@ let menuFrom = null;
 
 export const near = () => window.mun && !window.mun.far;
 
+function keepIn(box, x, y) {
+  box.style.left = Math.max(8, Math.min(x, innerWidth - box.offsetWidth - 8)) + "px";
+  box.style.top = Math.max(8, Math.min(y, innerHeight - box.offsetHeight - 8)) + "px";
+}
+
+addEventListener("resize", () => {
+  const box = document.getElementById("menu");
+  if (!box.hidden) keepIn(box, box.offsetLeft, box.offsetTop);
+});
+
 function placeMenu(box, x, y) {
   menuFrom = hold(document.activeElement);
   menuFrom.el.setAttribute("aria-expanded", true);
@@ -16,8 +26,7 @@ function placeMenu(box, x, y) {
     el.tabIndex = -1;
   }
   box.hidden = false;
-  box.style.left = Math.min(x, innerWidth - box.offsetWidth - 8) + "px";
-  box.style.top = Math.min(y, innerHeight - box.offsetHeight - 8) + "px";
+  keepIn(box, x, y);
   $("a, button", box).focus();
 }
 

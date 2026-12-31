@@ -39,6 +39,7 @@ import { look, putFields } from "./kept.js";
 import { keep as keepDraft, give as giveDraft } from "./drafts.js";
 import { linkIn } from "./files.js";
 import { askLeft, paintPlans } from "./plans.js";
+import { measure } from "./bars.js";
 
 function render() {
   const hash = location.hash.slice(2) || "agents";
@@ -157,6 +158,7 @@ function render() {
     box.append(...main.children);
     main.append(box);
   }
+  measure();
   paintPanels(hash);
   paintPlans();
   giveDraft(hash);

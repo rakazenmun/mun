@@ -1,5 +1,4 @@
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: manipulation; overscroll-behavior: none; }
-body { overflow: hidden; }
 input:not([type="checkbox"], [type="radio"]), select, textarea { font-size: 16px !important; }
 
 .shell { position: fixed; top: var(--top, 0px); bottom: var(--low, 0px); left: 0; right: 0; height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
