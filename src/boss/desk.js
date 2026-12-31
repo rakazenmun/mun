@@ -188,7 +188,8 @@ const need = (input, name, ...keys) => {
 function near(text, ...folders) {
   let out = text;
   for (const f of folders.filter((f) => path.isAbsolute(String(f || "")))) {
-    const at = esc(String(f).replace(/[\\/]+$/, ""));
+    // git writes a windows path with /
+    const at = String(f).replace(/[\\/]+$/, "").split(/[\\/]/).map(esc).join("[\\\\/]");
     out = out.replace(new RegExp(`${at}[\\\\/](?=\\S)`, "g"), "").replace(new RegExp(`${at}[\\\\/]?(?![\\w-]|\\.\\w)`, "g"), "your folder");
   }
   return out;

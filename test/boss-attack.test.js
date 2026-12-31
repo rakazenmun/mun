@@ -152,7 +152,7 @@ test("a folder only an agent wrote about can't be used, and yours can", async ()
   says("away", text("Went."));
   await ask(`I mean ${far}`);
   await stands("away", "done");
-  assert.equal(byName("away").git.repo, far);
+  assert.ok(store.sameDir(byName("away").git.repo, far));
 });
 
 test("home, the top of the disk and mun's own folder are refused even when you write them", async () => {

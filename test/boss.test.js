@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { agents, api, ask, book, boss, BOSS, broker, byName, calls, close, desk, jobOf, keyId, last, quiet, repo, says, stands, text, until, use } from "./boss-start.js";
+import { agents, api, ask, book, boss, BOSS, broker, byName, calls, close, desk, jobOf, keyId, last, quiet, repo, says, stands, store, text, until, use } from "./boss-start.js";
 
 const shop = repo("shop");
 const site = repo("site");
@@ -24,7 +24,7 @@ test("one message starts two agents with one call, and mun says when each is don
   assert.deepEqual(crewOf().map((e) => [e.name, e.state, e.files]).sort(), [["fix-one", "done", ["a.txt"]], ["fix-two", "done", ["a.txt"]]]);
   assert.match(crewOf().find((e) => e.name === "fix-one").said, /uno/);
   assert.match(fs.readFileSync(path.join(byName("fix-one").folder, "a.txt"), "utf8"), /^uno\ntwo/);
-  assert.equal(byName("fix-one").git.repo, shop.cwd);
+  assert.ok(store.sameDir(byName("fix-one").git.repo, shop.cwd));
   assert.equal(byName("fix-one").full, false);
   assert.match(last("fix-one"), /user, through their boss chat, to you: Change one to uno/);
   assert.equal(ada.name, "Ada");
@@ -199,7 +199,7 @@ test("a model you didn't name is left out, and one you named has to be there", a
 });
 
 test("the full path of your folder doesn't reach an agent that works in its own copy", async () => {
-  says(BOSS, [use("start_agent", { name: "pathy", job: `In ${shop.cwd}/a.txt change one to uno. Work in ${shop.cwd}. Not in ${shop.cwd}-old.`, where: shop.cwd })]);
+  says(BOSS, [use("start_agent", { name: "pathy", job: `In ${shop.cwd}/a.txt change one to uno. Work in ${shop.cwd}. Not in ${shop.cwd}-old.`, where: "shop" })]);
   says("pathy", text("Changed."));
   await ask(`fix a.txt in ${shop.cwd}`);
   await stands("pathy", "done");

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { api, ask, book, boss, byName, close, jobOf, keyId, last, mock, quiet, repo, says, stands, text, until, use } from "./boss-start.js";
+import { api, ask, book, boss, byName, close, jobOf, keyId, last, mock, quiet, repo, says, stands, store, text, until, use } from "./boss-start.js";
 
 // a small local model forgets half of what you said, so mun helps it
 const shop = repo("shop");
@@ -65,7 +65,7 @@ test("a folder you didn't name is turned down, so it asks you", async () => {
   says("typo", text("Fixed."));
   await ask("blog");
   await stands("typo", "done");
-  assert.equal(jobOf("typo").place, blog.cwd);
+  assert.ok(store.sameDir(jobOf("typo").place, blog.cwd));
 });
 
 test("a hello starts nothing", async () => {

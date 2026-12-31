@@ -4,7 +4,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { mockServer } from "./mock.js";
 
-export const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-boss-")));
+export const top = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mun-boss-")));
 export const mock = await mockServer();
 Object.assign(process.env, { MUN_HOME: path.join(top, "home", ".mun"), MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_ANTHROPIC_URL: mock.url });
 const { start } = await import("../src/server.js");

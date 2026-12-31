@@ -158,6 +158,7 @@ test("the mun command turns away the agents it starts too", async () => {
   await stands("sneaky", "done");
   const got = agents.get(byName("sneaky").id).events.filter((e) => e.type === "tool" && e.name === "run_command");
   assert.equal(got.length, 2);
-  for (const e of got) assert.match(JSON.stringify(e), /not for its agents/);
+  // with walls it can't even read the command
+  for (const e of got) assert.match(JSON.stringify(e), /not for its agents|wall stopped this command from reading/);
   assert.equal(byName("Eve"), undefined);
 });
