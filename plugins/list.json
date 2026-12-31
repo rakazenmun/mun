@@ -8,7 +8,7 @@
       "access": ["code", "page", "ui", "theme"],
       "repo": "https://github.com/rakazenmun/mun",
       "folder": "plugins/theme-studio",
-      "commit": "b3f0fedf9f83b4e4254a9f848607b7d182cab2cb"
+      "commit": "f51afc82952835c09091df64d8f241a4fa965d33"
     },
     {
       "id": "chat-log",
@@ -58,7 +58,7 @@
       "access": ["page", "read", "ui"],
       "repo": "https://github.com/rakazenmun/mun",
       "folder": "examples/plugins/bug-fights",
-      "commit": "8b2cdac022cfe9957369aa349c1fa8c0f4eb9723"
+      "commit": "33f50eb213778c02afe57be6702f57d59a25efa1"
     },
     {
       "id": "anime-mode",
