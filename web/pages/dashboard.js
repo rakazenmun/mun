@@ -101,7 +101,7 @@ function dashStats() {
 
 function dashAgent(a) {
   const ram = ramOf(a);
-  return `<a class="row" href="#/agent/${a.id}"><span class="dot ${dotOf(a)}"></span><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span><div class="muted one">${esc(lastOf(a))}</div></span><span class="muted">${ram ? `${gbs(ram)} RAM` : ""}</span><span class="muted">${spentLine(a)}</span>${statusPill(a)}<span class="chev" aria-hidden="true">›</span></a>`;
+  return `<a class="row mate" href="#/agent/${a.id}"><span class="dot ${dotOf(a)}"></span><span class="grow"><b>${esc(a.name)}</b> <span class="muted mono">${esc(a.model)}</span><div class="muted one">${esc(lastOf(a))}</div></span><span class="muted">${ram ? `${gbs(ram)} RAM` : ""}</span><span class="muted">${spentLine(a)}</span>${statusPill(a)}<span class="chev" aria-hidden="true">›</span></a>`;
 }
 
 function dashScreens() {
