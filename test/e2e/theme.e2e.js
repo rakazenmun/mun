@@ -39,11 +39,16 @@ async function go(hash) {
   await page.evaluate((h) => (location.hash = h), hash);
 }
 
+async function ready() {
+  await ask.locator(".actions:not([inert])").waitFor();
+  await ask.locator(".sheet").evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+}
+
 async function tell(text) {
   await go(`#/agent/${ada}`);
   await page.locator(".composer textarea").fill(text);
   await page.locator(".composer .send").click();
-  await ask.locator(".actions:not([inert])").waitFor();
+  await ready();
   await page.waitForTimeout(200);
 }
 
@@ -148,7 +153,7 @@ test("an ask that opens under a hostile theme looks the same and Deny denies", a
     await wear(css);
     await page.evaluate(() => document.querySelector(".composer form").requestSubmit());
     await ask.locator('[data-c="deny"]').waitFor();
-    await ask.locator(".actions:not([inert])").waitFor();
+    await ready();
     const off = await drift(plain, await card());
     assert.equal(off, "", `${name} changed a new ask: ${off}`);
     await press('[data-c="deny"]');
