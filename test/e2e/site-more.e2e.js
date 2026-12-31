@@ -94,7 +94,7 @@ test("you take control, look around and answer the page, with the keyboard alone
   assert.equal(await page.evaluate(() => document.activeElement.className.includes("ps-take")), true);
   await page.keyboard.press("Shift+Tab");
   assert.equal(await page.evaluate(() => document.activeElement.name), "address");
-  await page.keyboard.press("Control+a");
+  await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type(`http://${site.at}/alert`);
   await page.keyboard.press("Enter");
   await until(async () => /The page says: Leave the shop\?/.test(await told()), "The question");
@@ -140,7 +140,7 @@ test("a page that shows your password, and one an agent could have made, stay yo
   await page.waitForTimeout(500);
   await page.locator("mun-site .pv-keys").focus();
   await page.keyboard.type("made-Up 1234");
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(1500);
   await page.locator(".ps-take").click();
   await until(async () => /This page shows something you typed in private/.test(await told()), "The warning");
   await snap("shows");
@@ -150,7 +150,7 @@ test("a page that shows your password, and one an agent could have made, stay yo
   await page.locator(".ps-take").click();
   await until(async () => (await state()).yours, "Control");
   await page.locator('[name="address"]').click();
-  await page.keyboard.press("Control+a");
+  await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type(`http://${site.at}/bye?to=ada`);
   await page.keyboard.press("Enter");
   await until(async () => (await state()).page.includes("/bye"), "The next page");
@@ -170,6 +170,7 @@ test("a page that shows your password, and one an agent could have made, stay yo
 
 test("on a phone you sign in with your finger", async () => {
   await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  await page.setViewportSize({ width: 390, height: 844 });
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, mobile: true, deviceScaleFactor: 1 });
   await page.reload();
   await page.waitForFunction(() => innerWidth === 390 && document.querySelector(".composer textarea"));

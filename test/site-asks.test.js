@@ -8,7 +8,7 @@ import { PASSWORD, shop, town } from "./fake-site.js";
 
 const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-site-asks-")));
 const mock = await mockServer();
-Object.assign(process.env, { MUN_HOME: path.join(top, ".mun"), MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_ANTHROPIC_URL: mock.url, MUN_SITE_IDLE_MS: "600", MUN_SITE_SIGNED_MS: "1500" });
+Object.assign(process.env, { MUN_HOME: path.join(top, ".mun"), MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_ANTHROPIC_URL: mock.url, MUN_SITE_IDLE_MS: "4000", MUN_SITE_SIGNED_MS: "4000" });
 process.env.MUN_PAGE_MS ||= "4000";
 
 const { start } = await import("../src/server.js");

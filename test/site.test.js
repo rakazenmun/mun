@@ -195,8 +195,8 @@ test("you sign in, and the agent, its log and its pictures get none of it", { sk
     try {
       text = fs.readFileSync(f, "latin1");
     } catch (err) {
-      // windows locks what chrome has open
-      if (err.code !== "EBUSY") throw err;
+      // windows locks what chrome has open, and chrome drops its journals
+      if (!["EBUSY", "ENOENT"].includes(err.code)) throw err;
     }
     for (const bad of [PASSWORD, CODE, sid]) assert.ok(!text.includes(bad), `${bad} in ${f}`);
   }
