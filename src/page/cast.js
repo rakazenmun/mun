@@ -34,7 +34,12 @@ export function hold(p, on) {
   if (!on) for (const v of p.views.values()) push(p, v);
 }
 
-const film = (p) => p.tab.send("Page.startScreencast", { format: "jpeg", quality: 88, everyNthFrame: 1, maxWidth: 5200, maxHeight: 4800 });
+// a new size and someone opening the page can both want it on, and chrome refuses a second start
+async function film(p, on) {
+  if (!!p.films === on) return;
+  p.films = on;
+  await p.tab.send(...(on ? ["Page.startScreencast", { format: "jpeg", quality: 88, everyNthFrame: 1, maxWidth: 5200, maxHeight: 4800 }] : ["Page.stopScreencast"]));
+}
 
 // chrome's drawing can crash on a computer with no graphics card when the size changes while it films
 export async function resize(p, size) {
@@ -45,13 +50,13 @@ export async function resize(p, size) {
   Object.assign(p, size);
   Object.assign(p.tab, { width: w, height: h });
   const { on } = p;
-  if (on) await p.tab.send("Page.stopScreencast");
+  if (on) await film(p, false);
   p.tab.line.size?.(w, h);
   await p.tab.send("Emulation.setScrollbarsHidden", { hidden: true });
   await p.tab.send("Emulation.setTouchEmulationEnabled", { enabled: touch, ...(touch && { maxTouchPoints: 5 }) });
   await p.tab.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: dpr, mobile });
   await drawn(p);
-  if (on && p.on) await film(p);
+  if (on && p.on) await film(p, true);
   if (p.on) still(p, 60);
   return true;
 }
@@ -79,10 +84,10 @@ export const drawn = async (p) => (await within(3000, p.tab.line.send("Runtime.e
 export async function cast(p, on) {
   if (p.on === on) return;
   p.on = on;
-  if (!on) return p.tab.send("Page.stopScreencast");
+  if (!on) return film(p, false);
   await drawn(p);
   if (!p.on) return;
-  await film(p);
+  await film(p, true);
   still(p);
 }
 
