@@ -69,11 +69,13 @@ test.beforeEach(() => {
   a.hits.length = b.hits.length = a.said.length = 0;
 });
 
-test.after(() => {
+test.after(async () => {
   site.shutAll();
   a?.close();
   b?.close();
   names?.close();
+  // chrome is still writing for a moment after it was told to go
+  for (let i = 0; i < 50 && fs.readdirSync(process.env.TMPDIR).some((d) => d.startsWith("mun-page-")); i++) await pause(200);
   fs.rmSync(top, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
