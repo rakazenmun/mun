@@ -53,7 +53,7 @@ function open(hash = "") {
   win = new BrowserWindow({
     width: Math.min(1240, width),
     height: Math.min(820, height - bar),
-    minWidth: 700,
+    minWidth: 480,
     minHeight: 440,
     title: "mun",
     icon,
