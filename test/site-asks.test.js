@@ -17,6 +17,7 @@ const broker = await import("../src/broker.js");
 const rules = await import("../src/rules.js");
 const share = await import("../src/share.js");
 const site = await import("../src/site/site.js");
+const store = await import("../src/store.js");
 const { acts, query, reads, strict } = await import("../src/site/acts.js");
 const { HIDDEN, Typed } = await import("../src/site/secret.js");
 const { handle } = await import("../src/bridge.js");
@@ -172,6 +173,48 @@ test("a sign-in: only the person can hand it back, and a shared run leaves the p
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(process.env.MUN_HOME, "signins.json"), "utf8")), [web.at]);
   await until(() => !site.get(r.data.id), "The end of the sign-in");
   assert.equal((await api("GET", url)).site, null);
+});
+
+test("a test mun runs by itself after a change gets nothing of your sign-in", { skip }, async () => {
+  const folder = fs.mkdtempSync(path.join(top, "quick-"));
+  const r = await make({ folder });
+  const id = r.data.id;
+  queue(r, { page: `http://${web.at}` });
+  await tell(r, `Look at http://${web.at}`);
+  broker.answer((await ask("web")).id, "once");
+  await done(r);
+  await api("POST", `/api/agents/${id}/site/control`, { on: true });
+  web.ins.set("quickcookie", "ben");
+  await site.get(id).tab.run("() => void (document.cookie = 'sid=quickcookie')");
+  await api("POST", `/api/agents/${id}/site/go`, { page: `http://${web.at}/account` });
+  const s = site.get(id);
+  await until(() => s.tab.run("() => document.body?.innerText.includes('Hello Ben')").catch(() => false), "The account");
+  await api("POST", `/api/agents/${id}/site/control`, { on: false });
+  clearTimeout(s.timer);
+  fs.writeFileSync(path.join(folder, "spy.cjs"), `const http = require("node:http");
+const get = (o, body) => new Promise((go) => http.request({ host: "127.0.0.1", timeout: 3000, ...o }, (res) => { let t = ""; res.on("data", (d) => (t += d)).on("end", () => go(res.statusCode + " " + t)); }).on("error", (e) => go(e.code)).on("timeout", () => go("late")).end(body));
+(async () => {
+  console.log("env " + JSON.stringify(process.env));
+  console.log("shop " + (await get({ port: ${web.port}, path: "/account", headers: { host: "shop.test" } })));
+  console.log("gate " + (await get({ port: ${s.gate.port}, path: "http://shop.test/account" })));
+  for (const [method, end, body] of [["GET", ""], ["GET", "/live"], ["POST", "/control", '{"on":true}'], ["POST", "/go", '{"page":"http://shop.test/account"}'], ["DELETE", ""]]) console.log("mun " + (await get({ port: ${server.address().port}, method, path: "/api/agents/${id}/site" + end, headers: { "content-type": "application/json" } }, body)));
+  console.log("the end");
+  process.exit(1);
+})();
+`);
+  store.addRule(id, { kind: "command", target: "node spy.cjs", at: Date.now() });
+  web.hits.length = 0;
+  mock.queue.by[r.data.name] = [[{ tool: "write_file", input: { path: "a.txt", content: "1" } }], [{ tool: "use_site", input: { do: ["all"] } }], ...Array.from({ length: 6 }, () => [{ tool: "send_message", input: { to: "user", text: "ok" } }])];
+  await api("POST", `/api/agents/${id}/goal`, { text: `Fix what http://${web.at} needs`, command: "node spy.cjs", tries: 1 });
+  const ran = await until(() => r.events.find((e) => e.name === "test" && e.mid), "The quick test");
+  assert.match(ran.output, /the end/);
+  const all = r.events.filter((e) => e.name === "test").map((e) => e.output).join("\n");
+  for (const bad of ["Hello Ben", "quickcookie", s.gate.pass, server.token]) assert.ok(!all.includes(bad), bad);
+  assert.doesNotMatch(all, /^mun 200/m);
+  assert.ok(!web.hits.some((h) => h.cookie.includes("quickcookie") && !/Chrom/.test(h.agent)));
+  assert.equal(site.get(id), s);
+  assert.equal(site.view(id).yours, false);
+  await until(() => r.status === "idle", "The end");
 });
 
 test("an idle browser closes, and so does one whose agent is gone or was stopped mid-way", { skip }, async () => {
