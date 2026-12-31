@@ -182,11 +182,13 @@ test("the count goes through all of them, each one only after a while", async ()
   await page.locator("#req-pill").click();
   await live();
   assert.equal(await title(), "Bo wants to run a command");
+  const from = Date.now();
   await page.keyboard.press("ControlOrMeta+Enter");
   await until(async () => (await title()).startsWith("Cy"));
-  for (let i = 0; i < 4; i++) {
-    await page.waitForTimeout(150);
+  // its buttons rest for a second, and a busy computer can take longer than that for four presses
+  for (let i = 0; i < 4 && Date.now() - from < 700; i++) {
     await page.keyboard.press("ControlOrMeta+Enter");
+    await page.waitForTimeout(120);
   }
   assert.deepEqual((await state()).requests.map((r) => r.agent), ["Cy"]);
   await live();
