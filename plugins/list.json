@@ -39,6 +39,16 @@
       "repo": "https://github.com/rakazenmun/mun",
       "folder": "examples/plugins/midnight",
       "commit": "23b4d81a8a4cf6f62906bd07a834cfab2085ce9b"
+    },
+    {
+      "id": "cozy-room",
+      "name": "Cozy Room",
+      "author": "mun",
+      "about": "A room where you watch your agents talk, think, work and nap.",
+      "access": ["page", "read", "ui"],
+      "repo": "https://github.com/rakazenmun/mun",
+      "folder": "examples/plugins/cozy-room",
+      "commit": "dde4dfc5f1d71732c67c2b8ce9400e4cd0a99b83"
     }
   ]
 }

@@ -77,7 +77,7 @@ test("mun asks for the list only when the page opens, and has its own without in
   const { body } = await api("GET", "/api/shelf");
   assert.equal(hits, 1);
   assert.equal(body.old, true);
-  assert.deepEqual(body.plugins.map((p) => p.id), ["theme-studio", "chat-log", "clock", "midnight"]);
+  assert.deepEqual(body.plugins.map((p) => p.id), ["theme-studio", "chat-log", "clock", "midnight", "cozy-room"]);
   assert.deepEqual(body.plugins[3].access, [{ id: "theme", label: "Change how mun looks" }]);
 });
 
