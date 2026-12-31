@@ -1,4 +1,4 @@
-.studio { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 26px; align-items: start; }
+.studio { display: grid; grid-template-columns: minmax(380px, 1fr) minmax(220px, 320px); gap: 26px; align-items: start; }
 .studio-preview { position: sticky; top: 20px; display: flex; flex-direction: column; gap: 10px; padding: 16px; background: var(--panel); border: var(--border-w) solid var(--line); border-radius: calc(14px * var(--round)); }
 .studio-tools { display: flex; flex-wrap: wrap; gap: 8px; }
 .studio .seg button { padding: 4px 12px; white-space: nowrap; }
@@ -22,7 +22,7 @@
 .studio-dots { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: calc(12px * var(--text)); color: var(--ink2); }
 .studio-dots .dot { margin-left: 6px; }
 .studio-dots .dot:first-child { margin-left: 0; }
-@media (max-width: 980px) {
-  .studio { grid-template-columns: 1fr; }
+@media (max-width: 980px), (min-width: 1081px) and (max-width: 1150px) {
+  .studio { grid-template-columns: minmax(0, 1fr); }
   .studio-preview { position: static; }
 }
