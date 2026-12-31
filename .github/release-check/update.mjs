@@ -232,6 +232,7 @@ try {
   await it.app.evaluate(({ app, dialog }, { feed, pick, mac, released }) => {
     globalThis.asked = [];
     dialog.showMessageBox = (...args) => {
+      if (/still working$/.test(args.at(-1).message)) return Promise.resolve({ response: args.at(-1).buttons.indexOf("Stop and Quit") });
       globalThis.asked.push(args.at(-1));
       return new Promise((r) => (globalThis.answer = () => r({ response: pick })));
     };
