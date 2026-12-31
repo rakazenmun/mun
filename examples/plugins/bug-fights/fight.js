@@ -565,9 +565,17 @@ export class Camp {
     this.place = drawPlace(w, H, 77, day);
   }
 
+  most() {
+    return 2 + 2 * Math.max(0, Math.floor((this.w / 2 - 56) / 40));
+  }
+
+  each(n) {
+    return Math.min(46, (this.w / 2 - 56) / Math.max(1, Math.ceil(n / 2) - 1));
+  }
+
   spots(n) {
     const { w } = this;
-    const each = Math.min(46, (w - 60) / Math.max(n, 1));
+    const each = this.each(n);
     return Array.from({ length: n }, (_, i) => {
       const left = i % 2 === 0;
       return { x: Math.round(w / 2 + (left ? -1 : 1) * (34 + Math.floor(i / 2) * each)), flip: !left };

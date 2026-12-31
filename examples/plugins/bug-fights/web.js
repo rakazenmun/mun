@@ -189,7 +189,7 @@ export default function (mun) {
 
     function names() {
       const idle = here().filter((a) => !fights.has(a.id));
-      const most = Math.max(2, Math.floor((camp.w || 180) / 40));
+      const most = camp.w ? camp.most() : 4;
       const few = idle.slice(0, most);
       const all = saved();
       camp.who = few.map((a) => lookOf(a.id));
@@ -203,6 +203,7 @@ export default function (mun) {
         const s = camp.w ? camp.spots(few.length)[i] : { x: 0 };
         b.type = "button";
         b.style.left = `${s.x * camp.zoom}px`;
+        if (camp.w && few.length > 2) b.style.maxWidth = `${(camp.each(few.length) - 2) * camp.zoom}px`;
         b.textContent = a.name;
         const n = all[a.id];
         b.setAttribute("aria-label", `${a.name}${n ? ` ${n} squashed` : ""}, resting`);

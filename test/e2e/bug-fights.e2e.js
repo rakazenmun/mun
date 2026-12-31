@@ -116,6 +116,22 @@ test("a click opens the chat and nothing keeps listening", async () => {
   assert.equal(await hears(), 0);
 });
 
+test("the names under a full camp stay apart and inside it", async () => {
+  await open();
+  const made = [];
+  for (const name of ["Release notes", "Quarterlyreportswriter", "checkout-rewrite", "Database migrations", "Docs", "Translations", "Payments"]) made.push((await api("POST", "/api/agents", { keyId: "test", name, model: "test", role: "" })).id);
+  for (const width of [640, 735, 960, 1280]) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.waitForTimeout(600);
+    const [camp, names] = await page.locator(".bf-camp").first().evaluate((el) => [el.getBoundingClientRect().toJSON(), [...el.querySelectorAll("button")].map((b) => b.getBoundingClientRect().toJSON())]);
+    names.sort((a, b) => a.left - b.left);
+    assert.ok(names.length > 2, `${width}: ${names.length} names`);
+    assert.ok(names[0].left >= camp.left && names.at(-1).right <= camp.right, `${width}: ${JSON.stringify([camp, names[0], names.at(-1)])}`);
+    names.slice(1).forEach((b, i) => assert.ok(b.left >= names[i].right - 1, `${width}: ${JSON.stringify([names[i], b])}`));
+  }
+  for (const id of made) await api("DELETE", `/api/agents/${id}`);
+});
+
 test("less motion means still pictures", async () => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open();
