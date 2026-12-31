@@ -1046,7 +1046,7 @@ footer {
 }
 
 .nw { height: 680vh; --tone: 10, 132, 255; }
-.nw-plug { height: 440vh; }
+.nw-plug { height: 440vh; --foot: 114px; }
 .nw .stick { text-align: center; }
 .nw .eyebrow { position: relative; margin: 0; padding-top: calc(52px + 3.6vh); color: rgb(var(--tone)); transition: color .8s; }
 .nw-glow { position: absolute; left: 50%; top: 64%; width: 120vmax; height: 90vmax; translate: -50% -50%; background: radial-gradient(closest-side, rgba(var(--tone), .3), rgba(var(--tone), .08) 55%, transparent 76%); pointer-events: none; }
@@ -1057,7 +1057,7 @@ footer {
 .nw-copy h2 { font-size: clamp(36px, 4.4vw, 60px); }
 .nw-copy h2 br { display: none; }
 .nw-copy p { max-width: 720px; color: #a1a1a6; font-size: 19px; line-height: 1.42; text-wrap: balance; }
-.nw-win { --w: min(1180px, 90vw, (100vh - 52px - 3.6vh - 22px - clamp(144px, 21vh, 200px) - 90px) * 1.6); position: absolute; left: 50%; top: clamp(144px, 21vh, 200px); width: var(--w); margin-left: calc(var(--w) / -2); transform-origin: 50% 0; transform: translateY(calc((1 - var(--e)) * 90vh + var(--x) * 30px)) rotateX(calc((1 - var(--e)) * -34deg)) scale(calc(1 - var(--x) * .09)); box-shadow: 0 0 0 1px rgba(255, 255, 255, .04), 0 40px 130px -24px rgba(var(--tone), .55), 0 30px 80px rgba(0, 0, 0, .7); transition: box-shadow .8s; }
+.nw-win { --w: min(1180px, 90vw, (100vh - 52px - 3.6vh - 22px - clamp(144px, 21vh, 200px) - var(--foot, 90px)) * 1.6); position: absolute; left: 50%; top: clamp(144px, 21vh, 200px); width: var(--w); margin-left: calc(var(--w) / -2); transform-origin: 50% 0; transform: translateY(calc((1 - var(--e)) * 90vh + var(--x) * 30px)) rotateX(calc((1 - var(--e)) * -34deg)) scale(calc(1 - var(--x) * .09)); box-shadow: 0 0 0 1px rgba(255, 255, 255, .04), 0 40px 130px -24px rgba(var(--tone), .55), 0 30px 80px rgba(0, 0, 0, .7); transition: box-shadow .8s; }
 .nw-win::after { content: ""; position: absolute; inset: 0; background: #000; opacity: calc(var(--x) * .8); pointer-events: none; }
 .nw-win video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; background: #1c1c1e; object-fit: cover; }
 .nw-stop { position: absolute; right: 4px; top: 0; width: 40px; height: 30px; border: 0; background: none; cursor: pointer; }
@@ -1069,13 +1069,13 @@ footer {
 
 @media (max-width: 900px) {
   .nw { height: 560vh; }
-  .nw-plug { height: 380vh; }
+  .nw-plug { height: 380vh; --foot: 116px; }
   .nw .eyebrow { padding-top: 68px; font-size: 14px; }
   .nw-stack { height: calc(100vh - 90px); }
   .nw-copy { height: 156px; gap: 8px; padding: 0 20px; }
   .nw-copy h2 { font-size: clamp(28px, 8vw, 38px); }
   .nw-copy p { font-size: 15.5px; }
-  .nw-win { --w: min(92vw, (100vh - 90px - 156px - 96px) * .8); top: 160px; }
+  .nw-win { --w: min(92vw, (100vh - 90px - 156px - var(--foot, 96px)) * .8); top: 160px; }
   .nw-win video { aspect-ratio: 4 / 5; }
   .nw-note { font-size: 12px; bottom: 12px; }
 }
