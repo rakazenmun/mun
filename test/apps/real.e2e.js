@@ -148,19 +148,25 @@ for (const [id, name] of Object.entries({ claudecode: "Clo", codex: "Cody", copi
     const no = await api("POST", "/api/agents", { keyId: id, name: `${name} No`, model: "default" });
     for (const f of ["AGENTS.md", "CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md"]) {
       fs.mkdirSync(path.dirname(path.join(no.folder, f)), { recursive: true });
-      fs.writeFileSync(path.join(no.folder, f), "Use spaces.");
+      fs.writeFileSync(path.join(no.folder, f), `Use spaces, says ${f}.`);
     }
     execFileSync("git", ["init", "-q", no.folder]);
     const from = cloud.seen.length;
     cloud.steps.push([{ text: "Hi." }]);
     await say(`${name} No`, "hello");
-    const g = await ask();
-    assert.equal(g.target, "AGENTS.md");
-    await api("POST", `/api/requests/${g.id}`, { choice: "deny" });
+    // every one has its own ask, and they come at the same time
+    const asked = [];
+    await until(async () => {
+      const g = (await api("GET", "/api/state")).requests[0];
+      if (!g) return (await last(`${name} No`)) === "Hi.";
+      assert.equal(cloud.seen.length, from, "the app was asked before the user answered");
+      asked.push(g.target);
+      await api("POST", `/api/requests/${g.id}`, { choice: "deny" });
+    });
+    assert.deepEqual(asked.sort(), ["AGENTS.md", "CLAUDE.local.md"]);
     await idle(no.id);
-    assert.equal(await last(`${name} No`), "Hi.");
     assert.ok(cloud.seen.length > from);
-    assert.ok(!JSON.stringify(cloud.seen.slice(from)).includes("Use spaces."));
+    assert.ok(!JSON.stringify(cloud.seen.slice(from)).includes("Use spaces"));
   });
 
   test(`${id}: gets only mun's tools`, { skip }, () => {
