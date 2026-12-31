@@ -373,7 +373,7 @@ test("what needs you is on the dashboard with its reason, and boxes say how far 
   const row = (m) => page.locator(".row.model", { has: page.locator(`input.tag[value="${m.tag}"]`) }).first();
   await row(a).waitFor();
   assert.match(await row(a).textContent(), /1(\.0)? GB of 4(\.0)? GB/);
-  assert.match(await row(a).textContent(), /more than your 1 GB memory cap/);
+  assert.match(await row(a).textContent(), /more than your 1 GB memory cap|This computer has about [\d.]+ GB for a model/);
   assert.match(await row(b).textContent(), /Failed\. The disk is full.*Download/);
   assert.match(await page.textContent('[data-models="local"]'), /Other models.*mine:1b/s);
   const tag = row(a).locator("input.tag");

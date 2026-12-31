@@ -34,7 +34,7 @@ test.after(() => it?.close());
 
 test(`4.3 Local Models gets Ollama and ${model}`, { timeout: 40 * 60000 }, async () => {
   await it.go("#/local");
-  const row = page.locator('[data-models="local"] .row.model', { hasText: "General work" });
+  const row = page.locator('[data-models="local"] .row.model', { has: page.locator("b", { hasText: /^Qwen$/ }) });
   await row.waitFor();
   const tag = row.locator("input.tag");
   await tag.fill(model);

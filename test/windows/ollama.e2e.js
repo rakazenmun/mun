@@ -53,7 +53,7 @@ test.after(async () => {
 
 test("12.8 Download Qwen Small in Local Models gets Ollama and the model", { timeout: 2400000 }, async () => {
   await page.evaluate(() => (location.hash = "#/local"));
-  const row = page.locator(".row.model", { hasText: "Qwen Small" });
+  const row = page.locator(".row.model", { has: page.locator("b", { hasText: /^Qwen Small$/ }) });
   await row.locator('[data-act="pull"]').click();
   let last = "";
   const end = Date.now() + 2300000;
