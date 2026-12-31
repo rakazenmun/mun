@@ -30,7 +30,8 @@ const flags = [
   "--disable-default-apps",
   "--disable-breakpad",
   "--disable-client-side-phishing-detection",
-  "--disable-features=Translate,OptimizationHints,MediaRouter,AutofillServerCommunication,Prerender2",
+  // chrome stops an http page with a warning of its own that nobody here can see, and mun says it's not secure
+  "--disable-features=Translate,OptimizationHints,MediaRouter,AutofillServerCommunication,Prerender2,HttpsUpgrades,HttpsFirstModeIncognito,HttpsFirstBalancedMode,HttpsFirstBalancedModeAutoEnable,HttpsFirstModeV2ForEngagedSites,HttpsFirstModeV2ForTypicallySecureUsers",
   "--disable-backgrounding-occluded-windows",
   "--disable-renderer-backgrounding",
   "--block-new-web-contents",
@@ -58,6 +59,8 @@ process.on("exit", () => {
 
 export async function chrome({ port, scale, kids }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mun-page-"));
+  fs.mkdirSync(path.join(dir, "Default"));
+  fs.writeFileSync(path.join(dir, "Default", "Preferences"), JSON.stringify({ https_only_mode_enabled: false, https_first_balanced_mode_enabled: false, https_first_mode_incognito: false }));
   const root = process.getuid?.() === 0 ? ["--no-sandbox"] : [];
   const child = spawn(find(), [...flags, ...root, ...(scale > 1 ? [`--force-device-scale-factor=${scale}`] : []), `--proxy-server=http://127.0.0.1:${port}`, `--user-data-dir=${dir}`, "about:blank"], { windowsHide: true, stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
   running.set(child, dir);
