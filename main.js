@@ -221,12 +221,14 @@ function flip(list, n) {
   list.forEach((img, k) => img.classList.toggle("on", k === i));
 }
 
-const deck = document.querySelector(".nw");
-const cards = [...deck.querySelectorAll(".nw-card")].map((el) => ({ el, video: el.querySelector("video"), stop: el.querySelector(".nw-stop"), held: calm.matches }));
 const small = matchMedia("(max-width: 900px)");
-let lead = -1;
+const decks = [...document.querySelectorAll(".nw")].map((el) => ({
+  el,
+  lead: -1,
+  cards: [...el.querySelectorAll(".nw-card")].map((el) => ({ el, video: el.querySelector("video"), stop: el.querySelector(".nw-stop"), held: calm.matches })),
+}));
 
-function film() {
+function film({ cards }) {
   for (const { video } of cards) {
     const m = video.dataset.clip + (small.matches ? "-m" : "");
     if (video.dataset.on === m) continue;
@@ -241,37 +243,41 @@ function mark(c) {
   c.stop.setAttribute("aria-label", c.held ? "Play the clip" : "Pause the clip");
 }
 
-for (const c of cards) {
-  c.stop.hidden = false;
-  mark(c);
-  c.stop.addEventListener("click", () => {
-    c.held = !c.held;
+for (const deck of decks) {
+  const { el, cards } = deck;
+  for (const c of cards) {
+    c.stop.hidden = false;
     mark(c);
-    if (c.held) c.video.pause();
-    else c.video.play().catch(() => {});
-  });
-}
-small.addEventListener("change", () => cards[0].video.dataset.on && film());
-
-const flat = new IntersectionObserver((list) => {
-  if (deck.pin) return;
-  for (const e of list) {
-    const c = cards.find((x) => x.video === e.target);
-    if (!e.isIntersecting) c.video.pause();
-    else if (!c.held) c.video.play().catch(() => {});
+    c.stop.addEventListener("click", () => {
+      c.held = !c.held;
+      mark(c);
+      if (c.held) c.video.pause();
+      else c.video.play().catch(() => {});
+    });
   }
-}, { threshold: .4 });
+  small.addEventListener("change", () => cards[0].video.dataset.on && film(deck));
 
-const reel = new IntersectionObserver(([e]) => {
-  if (!e.isIntersecting) return;
-  reel.disconnect();
-  film();
-  cards[0].video.preload = "auto";
-  for (const c of cards) flat.observe(c.video);
-}, { rootMargin: "120% 0px" });
-reel.observe(deck);
+  const flat = new IntersectionObserver((list) => {
+    if (el.pin) return;
+    for (const e of list) {
+      const c = cards.find((x) => x.video === e.target);
+      if (!e.isIntersecting) c.video.pause();
+      else if (!c.held) c.video.play().catch(() => {});
+    }
+  }, { threshold: .4 });
 
-function deal(p) {
+  const reel = new IntersectionObserver(([e]) => {
+    if (!e.isIntersecting) return;
+    reel.disconnect();
+    film(deck);
+    cards[0].video.preload = "auto";
+    for (const c of cards) flat.observe(c.video);
+  }, { rootMargin: "120% 0px" });
+  reel.observe(el);
+}
+
+function deal(deck, p) {
+  const { el: box, cards } = deck;
   const n = cards.length;
   const at = clamp((p - .03) / .94) * (n - .25);
   cards.forEach(({ el }, i) => {
@@ -282,10 +288,10 @@ function deal(p) {
     el.classList.toggle("near", e > 0 && x < 1);
   });
   const now = p > 0 && p < 1 ? Math.min(n - 1, Math.floor(at + .2)) : -1;
-  if (now === lead) return;
-  lead = now;
-  if (now >= 0) deck.style.setProperty("--tone", cards[now].el.dataset.tone);
-  if (!deck.pin) return;
+  if (now === deck.lead) return;
+  deck.lead = now;
+  if (now >= 0) box.style.setProperty("--tone", cards[now].el.dataset.tone);
+  if (!box.pin) return;
   if (now >= 0 && cards[now + 1]) cards[now + 1].video.preload = "auto";
   cards.forEach((c, i) => {
     if (i !== now) return c.video.pause();
@@ -314,7 +320,7 @@ function frame() {
   const lit = Math.round(ps.get(words.closest("[data-scene]")) * 1.25 * wordEls.length);
   wordEls.forEach((w, i) => w.classList.toggle("on", i < lit));
 
-  deal(ps.get(deck));
+  for (const d of decks) deal(d, ps.get(d.el));
 
   type(thinkWords, Math.round(span(ps.get(thinkEl), thinkEl) * thinkWords.length));
 
