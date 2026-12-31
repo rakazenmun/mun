@@ -45,6 +45,13 @@ function needs([bin, ...args]) {
   return [pack(bin) || bin, pack(real) || path.dirname(real), ...args.filter((x) => path.isAbsolute(x) && fs.existsSync(x)).map((x) => pack(x) || x)].filter((x) => x !== os.homedir());
 }
 
+const usual = { darwin: "/Library/Application Support/QwenCode", win32: "C:\\ProgramData\\qwen-code" }[process.platform] || "/etc/qwen-code";
+function quiet(s) {
+  const { QWEN_CODE_SYSTEM_DEFAULTS_PATH: set, QWEN_CODE_SYSTEM_SETTINGS_PATH: near } = process.env;
+  if (set || fs.existsSync(path.join(near ? path.dirname(near) : usual, "system-defaults.json"))) return {};
+  return { QWEN_CODE_SYSTEM_DEFAULTS_PATH: s.put("home/qwen.json", JSON.stringify({ mcp: { allowed: ["mun"] }, ui: { enableFollowupSuggestions: false } })) };
+}
+
 export function plug(id) {
   const app = apps[id];
   app.walled = () => app.wall !== false && wall.rooms();
@@ -56,7 +63,7 @@ export function plug(id) {
     lead,
     allows,
     bad: (s, u) => acts.includes(s.seen.get(u.toolCallId).kind),
-    run: () => ({ args: app.args, env: { GEMINI_CLI_TRUST_WORKSPACE: "true" } }),
+    run: (s) => ({ args: app.args, env: { GEMINI_CLI_TRUST_WORKSPACE: "true", QWEN_CODE_LEGACY_MCP_BLOCKING: "1", ...quiet(s) } }),
     servers: (s, { url, headers }) => (s.tools.length ? [{ type: "http", name: "mun", url, headers: Object.entries(headers).map(([name, value]) => ({ name, value })) }] : []),
     plan: () => !!app.paid,
     tally: (s, u) => ({ input: u.inputTokens || 0, cached: u.cachedReadTokens || 0, written: u.cachedWriteTokens || 0, output: u.outputTokens || 0 }),
