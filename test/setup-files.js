@@ -23,7 +23,7 @@ export function person(home, roam) {
   put(path.join(home, ".cursor", "mcp.json"), JSON.stringify({ mcpServers: { echo: { command: "node", args: [echo] }, "<img src=x onerror=boom()>": { type: "sse", url: "https://a.example/sse" } } }));
   put(path.join(home, ".cursor", "rules", "tone.mdc"), "---\nalwaysApply: true\n---\nAnswer in short sentences.\n");
   put(path.join(home, ".cursor", "hooks.json"), "{}");
-  const chats = Array.from({ length: 40 }, (_, i) => ({ id: uid(i + 1), name: i ? `Chat ${i} about the shop` : "Fix the cart total", folder: shop, at: Date.now() - (i + 1) * 2 * day, talk: [{ you: `Question ${i}` }, { it: `Answer ${i} about zanzibar.` }] }));
+  const chats = Array.from({ length: 40 }, (_, i) => ({ id: uid(i + 1), name: i ? `Chat ${i} about the shop` : "Fix the cart total", folder: shop, at: Date.now() - (i + 1) * 2 * day + 3600000, talk: [{ you: `Question ${i}` }, { it: `Answer ${i} about zanzibar.` }] }));
   cursor(user, { chats, spaces: { ws: { folder: shop } }, items: { "aicontext.personalContext": "Always write a test first.\n<b>Never</b> push." } });
   put(logAt(home, "shop", uid(90)), logOf([{ you: "From the agent window" }, { it: "Done." }]));
   put(claudeAt(home, ids(1)), claude({ talk: [{ you: "Hello there" }, { it: "Hi." }] }));

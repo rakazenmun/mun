@@ -7,7 +7,7 @@ import crypto from "node:crypto";
 import { put } from "./old-files.js";
 import { addChat, cursor, logAt, logOf, mainDb, uid } from "./cursor-files.js";
 
-const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-old-cursor-")));
+const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mun-old-cursor-")));
 Object.assign(process.env, { HOME: home, USERPROFILE: home, APPDATA: path.join(home, "AppData", "Roaming"), XDG_CONFIG_HOME: path.join(home, ".config"), MUN_HOME: path.join(home, ".mun"), MUN_TEST_MODEL: "1", MUN_OLLAMA_HOST: "http://127.0.0.1:9" });
 for (const k of ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "CURSOR_CONFIG_DIR"]) delete process.env[k];
 const old = await import("../src/old.js");
