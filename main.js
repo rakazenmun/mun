@@ -231,6 +231,7 @@ function mark(c) {
 
 for (const deck of decks) {
   const { el, cards } = deck;
+  el.style.setProperty("--tone", cards[0].el.dataset.tone);
   for (const c of cards) {
     c.stop.hidden = false;
     mark(c);

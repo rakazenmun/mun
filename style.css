@@ -969,7 +969,7 @@ footer {
   .th-win { width: min(86vw, (100vh - 345px) * 1.6); }
 }
 
-.nw { height: 680vh; --tone: 10, 132, 255; }
+.nw { height: 680vh; --tone: 10, 132, 255; scroll-margin-top: -4px; }
 .nw-plug, .nw-3 { height: 440vh; }
 .nw-4 { height: 560vh; }
 .nw-plug { --foot: 114px; }
