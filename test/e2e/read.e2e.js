@@ -90,6 +90,8 @@ test("code has colors, one column or side by side, light and dark", async () => 
   await file("long.js").locator(".ln.add .t-com", { hasText: "// big" }).waitFor();
   await file("new.py").locator(".t-key", { hasText: "def" }).waitFor();
   await clean();
+  // a small screen starts with a window too narrow for two columns
+  await size(1300, 900);
   await page.getByRole("button", { name: "Side by Side" }).click();
   const pair = file("long.js").locator(".pair", { hasText: "twenty" });
   await pair.waitFor();
