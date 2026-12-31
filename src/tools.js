@@ -3,7 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import { isUtf8 } from "node:buffer";
 import { spawn, execFileSync } from "node:child_process";
-import { groupsUnder, kids, kidsNow, print, same, thisBoot } from "./procs.js";
+import { groupsUnder, kids, kidsNow, living, print, same, thisBoot } from "./procs.js";
 import { track, trackAll, watch } from "./undo.js";
 import * as box from "./box.js";
 import * as docs from "./docs.js";
@@ -1045,8 +1045,10 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w =
     // a server started with & kept the output open so the agent hung on it, and Stop couldn't end that either
     child.on("exit", (code) => setTimeout(end, 1000, code, true));
     child.stdio[3]?.once("data", (code) => setTimeout(end, 1000, parseInt(code), true));
-    child.on("close", (code) => {
-      end(code, false);
+    child.on("close", async (code) => {
+      // a server started with its output sent to a file closes this too, and Stop has to know about it
+      const more = !win && alive(child.pid) && (await new Promise((r) => setTimeout(r, 200)), living(child.pid));
+      end(code, more);
       if (jobs.get(child.pid)?.left && !alive(child.pid)) note(child, false);
       if (w?.who?.left && !alive(child.pid)) wall.done(w.who);
     });

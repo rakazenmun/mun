@@ -45,6 +45,16 @@ test("a server started with & doesn't hang the agent, keeps running, and ends wi
   await until(() => !alive(pid));
 });
 
+test("one that sends its output to a file ends with the agent too", unix, async () => {
+  const res = await run("node s.cjs > s.log 2>&1 &");
+  assert.match(res.output, /still running/);
+  await until(() => /pid \d+/.test(fs.readFileSync(path.join(agent.folder, "s.log"), "utf8")));
+  const pid = Number(/pid (\d+)/.exec(fs.readFileSync(path.join(agent.folder, "s.log"), "utf8"))[1]);
+  await endLeft("c1");
+  await until(() => !alive(pid));
+  assert.doesNotMatch((await run("true > t.log 2>&1 &")).output, /still running/);
+});
+
 test("what a command started ends when mun opens again after it was killed", async () => {
   const file = path.join(agent.folder, "pid");
   fs.writeFileSync(path.join(agent.folder, "hold.cjs"), `require("fs").writeFileSync(${JSON.stringify(file)}, String(process.pid)); setTimeout(() => {}, 60000);`);

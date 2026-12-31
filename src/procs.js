@@ -45,6 +45,15 @@ export function groupsUnder(pid) {
   }
 }
 
+// in a container nothing clears away the dead ones, and they still count as a group
+export function living(group) {
+  try {
+    return execFileSync("ps", ["-Ao", "pgid=,stat="], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] }).split("\n").map((l) => l.trim().split(/\s+/)).some(([g, how]) => Number(g) === group && !/^Z/.test(how));
+  } catch {
+    return false;
+  }
+}
+
 const file = (p) => {
   try {
     return fs.readFileSync(p, "utf8").trim();
