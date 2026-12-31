@@ -256,6 +256,15 @@ test("the places to press Copy next to a webhook don't lie over each other in a 
   assert.deepEqual(over, []);
 });
 
+test("the two buttons of a server stay next to each other", async () => {
+  const made = await api("POST", "/api/mcp", { name: "echo", where: `"${process.execPath}" "${path.resolve("test/files/echo-mcp.js")}"` });
+  assert.ok(made.servers, JSON.stringify(made));
+  await go("settings/mcp");
+  await size(735, 811);
+  const [a, b] = await page.locator("#mcp .row > .btn").evaluateAll((all) => all.map((el) => el.getBoundingClientRect().toJSON()));
+  assert.ok(Math.abs(a.top - b.top) < 3 && b.left > a.right, JSON.stringify({ a, b }));
+});
+
 test("what a plugin adds to the window can't make the whole window scroll", async () => {
   await size(1280, 620);
   await page.evaluate(() => document.body.append(Object.assign(document.createElement("div"), { id: "tall", style: "height: 900px" })));

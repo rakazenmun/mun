@@ -1481,6 +1481,7 @@ div.cf:hover .mono { text-decoration: none; }
   .stats { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
   .row:not(.check, .go, .mate, .plug) { flex-wrap: wrap; }
   .row:not(.check, .go, .mate, .plug) > .grow { flex: 1 1 calc(240px * var(--text)); }
+  .row:not(.check, .go, .mate, .plug):has(> .btn ~ .btn) > .grow { flex-basis: 100%; }
 }
 @media (max-width: 1000px) {
   .composer form:has(.ways-in:not([hidden])) > :is(.to, .clip, .ways-in, .mic, .send) { order: 1; }
