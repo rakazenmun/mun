@@ -195,6 +195,13 @@ export class Tab {
     });
   }
 
+  // history.back() in the page can run twice, because run tries again when the page goes away under it
+  async turn(by) {
+    const { currentIndex, entries } = await this.send("Page.getNavigationHistory");
+    const to = entries[currentIndex + by];
+    if (to) await this.send("Page.navigateToHistoryEntry", { entryId: to.id });
+  }
+
   async where() {
     const at = new Promise((done) => (this.stuck = done));
     this.quiet("Debugger.pause");
@@ -351,7 +358,7 @@ export class Tab {
         await this.mouse("mouseWheel", { deltaX: 0, deltaY: by });
       }
     } else if (word === "wait") await sleep(Math.min(10, Number.parseFloat(bare) || 1) * 1000);
-    else if (word === "back") await this.run("() => history.back()");
+    else if (word === "back") await this.turn(-1);
     else if (word === "reload") {
       this.loaded = false;
       await this.send("Page.reload");

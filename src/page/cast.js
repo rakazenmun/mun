@@ -113,7 +113,7 @@ export async function act(p, e) {
   if (e.k === "touch") return tab.send("Input.dispatchTouchEvent", { type: { start: "touchStart", move: "touchMove", end: "touchEnd" }[e.t] || "touchCancel", touchPoints: ["start", "move"].includes(e.t) ? [at] : [] });
   if (e.k === "text") return tab.send("Input.insertText", { text: String(e.text || "").slice(0, 100000) });
   if (e.k === "key") return press(tab, e, modifiers);
-  if (e.k === "back" || e.k === "forward") return tab.run(`() => history.${e.k}()`);
+  if (e.k === "back" || e.k === "forward") return tab.turn(e.k === "back" ? -1 : 1);
 }
 
 const edit = { a: "selectAll", z: "undo", y: "redo" };
