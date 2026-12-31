@@ -1,0 +1,10 @@
+{
+  "id": "cozy-room",
+  "name": "Cozy Room",
+  "version": "1.0.0",
+  "description": "A room where you watch your agents talk, think, work and nap.",
+  "author": "mun",
+  "access": ["read", "ui"],
+  "web": "web.js",
+  "style": "style.css"
+}
