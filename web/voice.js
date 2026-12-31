@@ -136,7 +136,11 @@ async function open(v) {
   v.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   if (now !== v) return quiet(v);
   // firefox can't listen at another speed than the microphone's own
-  await hook(v, 16000).catch(() => (v.ctx?.close(), hook(v)));
+  await hook(v, 16000).catch((err) => {
+    if (now !== v) throw err;
+    v.ctx?.close().catch(() => {});
+    return hook(v);
+  });
   if (now !== v) return quiet(v);
   v.stream.getTracks().forEach((t) => (t.onended = () => done("The microphone stopped.")));
   v.since = v.heard = Date.now();

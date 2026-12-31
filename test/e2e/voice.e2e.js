@@ -297,6 +297,31 @@ test("words are still there after mun closes in the middle of a recording", asyn
   assert.equal(await box().inputValue(), "Bo only");
 });
 
+test("Cancel while the microphone is still starting leaves nothing open", async () => {
+  await go("agent/a1");
+  await page.evaluate(() => {
+    const [Real, add] = [AudioContext, AudioWorklet.prototype.addModule];
+    window.made = [];
+    window.AudioContext = class extends Real {
+      constructor(o) {
+        super(o);
+        window.made.push(this);
+      }
+    };
+    AudioWorklet.prototype.addModule = async () => {
+      while (window.made.at(-1).state !== "closed") await new Promise((r) => setTimeout(r, 20));
+      throw new Error("too late");
+    };
+    window.back = () => Object.assign(window, { AudioContext: Real }) && (AudioWorklet.prototype.addModule = add);
+  });
+  await mic().click();
+  await page.waitForFunction(() => window.made.length);
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.waitForTimeout(200);
+  assert.deepEqual(await page.evaluate(() => (window.back(), window.made.map((c) => c.state))), ["closed"]);
+  assert.deepEqual(errors, []);
+});
+
 test("Settings shows the disk space and removes the model", async () => {
   await go("settings/general");
   const row = page.locator("#voice .row");
