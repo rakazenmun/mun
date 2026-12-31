@@ -148,7 +148,9 @@ test("Cursor's shortcuts work next to mun's own, and can be turned off", async (
   await audit("#sheet", "keys");
   await page.keyboard.press("Escape");
   await go("#/settings/general");
+  const kept = page.waitForResponse((r) => r.request().method() === "PATCH");
   await page.selectOption("[data-keys]", "");
+  await kept;
   await until(page, async () => (await (await fetch("/api/state", { headers: { "x-mun-token": document.querySelector('meta[name="mun-token"]').content } })).json()).settings.keys === "");
   await page.locator("h1").click();
   await page.keyboard.press(`${mod}+e`);
