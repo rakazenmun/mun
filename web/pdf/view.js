@@ -27,9 +27,9 @@ async function words(page, view, at) {
 }
 
 async function draw(p) {
-  if (p.drawn === size) return;
-  p.drawn = size;
   const { page, el } = p;
+  if (p.drawn === el.clientWidth) return;
+  p.drawn = el.clientWidth;
   const view = page.getViewport({ scale: el.clientWidth / page.getViewport({ scale: 1 }).width });
   const sharp = Math.min(devicePixelRatio || 1, 4096 / Math.max(view.width, view.height));
   const canvas = Object.assign(document.createElement("canvas"), { width: Math.floor(view.width * sharp), height: Math.floor(view.height * sharp) });
@@ -100,6 +100,7 @@ async function open(data) {
 document.getElementById("less").onclick = () => zoom(-1);
 document.getElementById("more").onclick = () => zoom(1);
 box.addEventListener("scroll", where, { passive: true });
+new ResizeObserver(again).observe(box);
 let wide = innerWidth;
 addEventListener("resize", () => {
   if (innerWidth === wide) return;

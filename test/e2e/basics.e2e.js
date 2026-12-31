@@ -200,6 +200,10 @@ test("a PDF opens inside mun, with nothing of mun in reach", async () => {
     const width = () => frame.locator(".page").first().evaluate((el) => el.offsetWidth);
     for (const end = Date.now() + 10000; (await width()) <= was && Date.now() < end; ) await p.waitForTimeout(50);
     assert.ok((await width()) > was);
+    await p.locator("#sheet iframe.pdf").evaluate((el) => (el.style.width = "300px"));
+    for (const end = Date.now() + 10000; (await width()) > 400 && Date.now() < end; ) await p.waitForTimeout(50);
+    assert.ok((await width()) <= 400);
+    await p.locator("#sheet iframe.pdf").evaluate((el) => (el.style.width = ""));
     await snap(p, p === page ? "pdf" : "pdf-browser");
     await close(p);
   }
