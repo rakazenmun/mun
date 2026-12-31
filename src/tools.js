@@ -1326,7 +1326,7 @@ export async function runTool(agent, name, input, ctx) {
     let { all: n, text } = await search(spots, input.query.trim(), ctx);
     if (!n && !every && spots[0].rel !== ".") {
       const more = await search([seek(agent, spots[0].root?.name ? `${spots[0].root.name}:` : ".")], input.query.trim(), ctx);
-      if (more.all) text = `Nothing in ${spots[0].show} has that, but these do:\n${more.text}`;
+      if (more.all) text = `Nothing in ${spots[0].show.replaceAll(path.sep, "/")} has that, but these do:\n${more.text}`;
     }
     return { output: text, label: input.query, note: `${n} line${n === 1 ? "" : "s"}` };
   }
