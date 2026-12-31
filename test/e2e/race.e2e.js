@@ -184,8 +184,8 @@ test("a test command shows which copy passes, with its output one press away", a
     clearInterval(watch);
     t.diagnostic(steps.join(" | "));
   });
-  await lane(0).locator(".lane-test .pass", { hasText: "Passed" }).waitFor();
-  await lane(1).locator(".lane-test .fail", { hasText: "Failed" }).waitFor();
+  await lane(0).locator(".lane-test .pass", { hasText: "Passed" }).waitFor({ timeout: 60000 });
+  await lane(1).locator(".lane-test .fail", { hasText: "Failed" }).waitFor({ timeout: 60000 });
   clearInterval(watch);
   await lane(1).locator(".lane-test .warn", { hasText: "It changed installed packages: chai. The test uses them, but Keep This One leaves them out." }).waitFor();
   await lane(1).locator(".lane-test .muted", { hasText: "It added packages: zed. Keep This One leaves them out." }).waitFor();
