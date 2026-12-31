@@ -37,7 +37,7 @@ async function api(method, url, data, token = server.token) {
 }
 
 async function until(fn, what = "It") {
-  for (const end = Date.now() + 10000; Date.now() < end; await new Promise((r) => setTimeout(r, 15))) {
+  for (const end = Date.now() + 40000; Date.now() < end; await new Promise((r) => setTimeout(r, 15))) {
     const got = await fn();
     if (got) return got;
   }

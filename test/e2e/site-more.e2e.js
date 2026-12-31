@@ -58,7 +58,8 @@ test.before(async () => {
   app = await launch({ env: { ...env, MUN_HOME: home, MUN_CHROME_BIN: "", MUN_ANTHROPIC_URL: mock.url, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" } });
   page = await app.firstWindow();
   page.setDefaultTimeout(LATE);
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1280, 860));
+  // a small screen starts with a window too narrow for two columns
+  await page.setViewportSize({ width: 1240, height: 790 });
   page.on("pageerror", (e) => errors.push(e.stack));
   await page.waitForLoadState("domcontentloaded");
   cdp = await page.context().newCDPSession(page);

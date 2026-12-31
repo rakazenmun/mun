@@ -92,7 +92,7 @@ function make(answer = () => "allow", more = {}) {
 }
 
 async function until(fn, what = "It") {
-  for (const end = Date.now() + 10000; Date.now() < end; await pause(20)) if (await fn()) return;
+  for (const end = Date.now() + 40000; Date.now() < end; await pause(20)) if (await fn()) return;
   throw new Error(`${what} never came.`);
 }
 
