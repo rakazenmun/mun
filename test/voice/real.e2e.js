@@ -21,7 +21,7 @@ test.after(async () => {
 });
 
 test("the real model downloads, hears a request and lets go of its memory on Remove", { timeout: 15 * 60000 }, async () => {
-  app = await launch({ args: [...args, "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${wav}`], env: { ...process.env, MUN_HOME: home, MUN_ANTHROPIC_URL: "http://127.0.0.1:9", MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" } });
+  app = await launch({ args: [...args, ...(process.platform === "darwin" ? ["--no-sandbox"] : []), "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${wav}`], env: { ...process.env, MUN_HOME: home, MUN_ANTHROPIC_URL: "http://127.0.0.1:9", MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" } });
   const page = await app.firstWindow();
   page.setDefaultTimeout(20000);
   await page.locator("#version", { hasText: "mun" }).waitFor();
