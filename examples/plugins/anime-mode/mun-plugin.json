@@ -1,0 +1,10 @@
+{
+  "id": "anime-mode",
+  "name": "Anime Mode",
+  "version": "1.0.0",
+  "description": "Agents get an aura, edits get speed lines, and a passing test gets a finisher.",
+  "author": "mun",
+  "access": ["read", "ui"],
+  "web": "web.js",
+  "style": "style.css"
+}

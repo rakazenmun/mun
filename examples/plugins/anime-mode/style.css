@@ -1,0 +1,71 @@
+.anime { position: fixed; inset: 0; z-index: 40; overflow: hidden; pointer-events: none; color: light-dark(rgb(1 1 1), rgb(2 2 2)); view-transition-name: anime; }
+html.anime-jolt { overflow: clip; }
+.anime-under { position: fixed; inset: 0; z-index: 6; width: 100%; height: 100%; pointer-events: none; }
+.anime canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.anime b, .anime em, .anime span { font-family: var(--font); font-style: normal; letter-spacing: -0.03em; }
+
+.anime-hits { position: absolute; right: 44px; bottom: 118px; display: grid; grid-template-columns: auto auto; justify-content: end; align-items: end; column-gap: 10px; transform: skewX(-12deg) rotate(-3deg); color: #fff; animation: anime-slam 0.22s cubic-bezier(0.2, 1.4, 0.4, 1), anime-out 0.3s 2.1s both; }
+.anime-hits b { font-size: 92px; line-height: 0.82; font-weight: 900; }
+.anime-hits span { font-size: 34px; line-height: 1; font-weight: 900; }
+.anime-hits em { grid-column: 1 / -1; justify-self: end; margin-top: 10px; padding: 4px 14px; background: hsl(var(--h) 90% 46%); font-size: 15px; font-weight: 800; letter-spacing: 0; color: #fff; }
+.anime-hits :is(b, span) { -webkit-text-stroke: 9px #120a1c; paint-order: stroke fill; filter: drop-shadow(4px 5px 0 hsl(var(--h) 95% 55%)); }
+
+.anime-miss { position: absolute; left: 0; right: 0; top: 40%; text-align: center; transform: skewX(-12deg) rotate(-3deg); animation: anime-out 0.3s 1.4s both; }
+.anime-miss b, .anime-stamp b { display: inline-flex; font-weight: 900; color: #fff; -webkit-text-stroke: 14px #120a1c; paint-order: stroke fill; }
+.anime-miss b { font-size: clamp(40px, 9vw, 116px); line-height: 1; filter: drop-shadow(6px 7px 0 #ff2d4a); }
+.anime i { font-style: normal; }
+.anime-miss i { animation: anime-drop 0.5s calc(0.55s + var(--i) * 0.03s) cubic-bezier(0.6, 0, 1, 0.6) both; }
+
+.anime-dim { position: absolute; inset: 0; background: rgb(8 3 22 / 0.78); animation: anime-in 0.1s both; }
+.anime-look { --tall: min(40vh, 38vw); }
+.anime-band { position: absolute; left: -4%; right: -4%; top: calc(47vh - var(--tall) / 2); height: var(--tall); overflow: hidden; clip-path: polygon(0 16%, 100% 0, 100% 84%, 0 100%); animation: anime-band 0.24s cubic-bezier(0.1, 0.9, 0.2, 1) both, anime-shut 0.12s 0.92s ease-in forwards; }
+.anime-face { position: absolute; inset: -4%; animation: anime-near 1.1s linear both; }
+.anime-face svg { display: block; width: 100%; height: 100%; }
+.anime-wind { position: absolute; inset: 0; background: repeating-linear-gradient(178deg, transparent 0 26px, rgb(255 255 255 / 0.5) 26px 28px, transparent 28px 61px, hsl(var(--h) 100% 62% / 0.5) 61px 66px, transparent 66px 97px); mask-image: linear-gradient(90deg, #000, transparent 26% 74%, #000); animation: anime-wind 0.28s linear infinite; }
+.anime-look b { position: absolute; left: 6%; top: calc(45.5vh + var(--tall) / 2); font-size: clamp(44px, 9vw, 132px); line-height: 0.8; font-weight: 900; color: #fff; -webkit-text-stroke: 14px #120a1c; paint-order: stroke fill; filter: drop-shadow(6px 7px 0 hsl(var(--h) 95% 52%)); transform: skewX(-12deg) rotate(-2deg); animation: anime-name 0.4s 0.12s cubic-bezier(0.1, 0.9, 0.2, 1) both, anime-out 0.1s 0.92s forwards; white-space: nowrap; }
+.anime-glint { position: absolute; left: 73%; top: 48%; width: 0; height: 0; animation: anime-glint 0.34s 0.46s ease-out both; }
+.anime-glint::before, .anime-glint::after { content: ""; position: absolute; left: -190px; top: -5px; width: 380px; height: 10px; background: #fff; clip-path: polygon(0 50%, 50% 0, 100% 50%, 50% 100%); }
+.anime-glint::after { transform: rotate(90deg) scaleX(0.6); }
+
+.anime-slash { position: absolute; inset: 0; background: #fff; clip-path: polygon(0 62%, 40% 51%, 100% 38%, 60% 49%); transform-origin: 0 62%; animation: anime-slash 0.09s ease-out both, anime-out 0.14s 0.17s forwards; }
+
+.anime-stamp { position: absolute; left: 0; right: 0; top: 50%; display: flex; flex-direction: column; align-items: center; gap: 20px; transform: translateY(-58%) skewX(-12deg) rotate(-3deg); animation: anime-out 0.3s 1.95s both; }
+.anime-stamp b { font-size: clamp(46px, 11.4vw, 176px); line-height: 0.86; filter: drop-shadow(8px 9px 0 hsl(var(--h) 95% 54%)); }
+.anime-stamp i { animation: anime-slam 0.2s calc(var(--i) * 0.022s) cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+.anime-stamp span { padding: 6px 22px; background: hsl(var(--h) 90% 42%); color: #fff; font-size: clamp(15px, 1.8vw, 24px); font-weight: 800; letter-spacing: 0; animation: anime-name 0.3s 0.3s cubic-bezier(0.1, 0.9, 0.2, 1) both; }
+.anime-stamp.small { left: auto; right: 40px; top: auto; bottom: 120px; align-items: end; gap: 10px; transform: skewX(-12deg) rotate(-3deg); }
+.anime-stamp.small b { font-size: 44px; -webkit-text-stroke-width: 9px; filter: drop-shadow(3px 4px 0 hsl(var(--h) 95% 54%)); }
+.anime-stamp.small span { font-size: 14px; padding: 4px 14px; }
+
+.anime-cut::view-transition { background: linear-gradient(var(--anime-a), #06030f 38%, hsl(var(--anime-h) 100% 46%) 49%, #fff 50%, hsl(var(--anime-h) 100% 46%) 51%, #06030f 62%); }
+.anime-cut::view-transition-group(root), .anime-cut::view-transition-group(anime), .anime-cut::view-transition-new(anime) { animation: none; }
+.anime-cut::view-transition-old(anime) { display: none; }
+.anime-cut::view-transition-image-pair(root) { isolation: auto; }
+.anime-cut::view-transition-old(root), .anime-cut::view-transition-new(root) { mix-blend-mode: normal; opacity: 1; animation: 0.62s both; }
+.anime-cut::view-transition-old(root) { clip-path: polygon(0 0, 100% 0, 100% 38%, 0 62%); animation-name: anime-top; }
+.anime-cut::view-transition-new(root) { clip-path: polygon(0 62%, 100% 38%, 100% 100%, 0 100%); animation-name: anime-low; }
+
+@keyframes anime-top { 0%, 8% { transform: none; } 24% { transform: translate(5%, -4.6%); } 80% { transform: translate(6.4%, -6%); animation-timing-function: cubic-bezier(0.7, 0, 1, 0.4); } 100% { transform: none; } }
+@keyframes anime-low { 0%, 8% { transform: none; } 24% { transform: translate(-5%, 4.6%); } 80% { transform: translate(-6.4%, 6%); animation-timing-function: cubic-bezier(0.7, 0, 1, 0.4); } 100% { transform: none; } }
+@keyframes anime-slam { from { opacity: 0; transform: scale(2.6); } }
+@keyframes anime-drop { to { transform: translateY(70px) rotate(calc((var(--i) - 5) * 7deg)); opacity: 0; } }
+@keyframes anime-in { from { opacity: 0; } }
+@keyframes anime-out { to { opacity: 0; } }
+@keyframes anime-band { from { transform: translateX(100%); } }
+@keyframes anime-shut { to { transform: scaleY(0); } }
+@keyframes anime-near { from { transform: scale(1.12) translateX(2%); } to { transform: scale(1) translateX(-1%); } }
+@keyframes anime-wind { to { background-position: 0 -97px; } }
+@keyframes anime-name { from { translate: -60vw 0; } }
+@keyframes anime-glint { 0% { transform: scale(0) rotate(-40deg); } 45% { transform: scale(1) rotate(0); } 100% { transform: scale(0) rotate(30deg); } }
+@keyframes anime-slash { from { transform: scaleX(0); } }
+
+@media (max-width: 700px) {
+  .anime-hits { right: 18px; bottom: 100px; }
+  .anime-hits b { font-size: 58px; }
+  .anime-hits span { font-size: 22px; }
+  .anime-stamp.small { right: 18px; bottom: 100px; }
+  .anime-stamp.small b { font-size: 32px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .anime div, .anime div * { animation: none !important; }
+}
