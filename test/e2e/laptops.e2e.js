@@ -71,7 +71,7 @@ async function fill() {
   ada = (await add("Ada", { repo: shop, full: true, role: "Writes and tests the checkout of the online shop." })).id;
   far = (await add(long)).id;
   for (const n of ["checkout-rewrite", "database-migrations-2027", "Bo", "docs"]) await add(n);
-  mock.queue.by.Ada = [[{ tool: "write_file", input: { path: "price.js", content: Array.from({ length: 60 }, (_, i) => `export const priceOfTheThingWithALongName${i} = (items, rates) => items.reduce((sum, item) => sum + item.price * item.count, 0) * (1 + rates.ca);\n`).join("") } }], [{ tool: "write_file", input: { path: "src/components/checkout/AddressFormWithValidationAndAutocomplete.jsx", content: "export default () => null;\n" } }], [{ text: "The total adds up the prices now." }]];
+  mock.queue.by.Ada = [[{ tool: "write_file", input: { path: "price.js", content: Array.from({ length: 60 }, (_, i) => `export const priceOfTheThingWithALongName${i} = (items, rates) => items.reduce((sum, item) => sum + item.price * item.count, 0) * (1 + rates.ca);\n`).join("") } }], [{ tool: "write_file", input: { path: "src/components/checkout/AddressFormWithValidationAndAutocomplete.jsx", content: "export default () => null;\n" } }, { tool: "write_file", input: { path: "todo.html", content: "<h1>Todo</h1>" } }], [{ text: "The total adds up the prices now." }]];
   await api("POST", "/api/chat", { to: "Ada", text: "The cart total counts items instead of adding up prices. Can you fix it?" });
   await idle();
   for (const [title, to] of [["Write the parser for the new order format", "Ada"], ["Check the build on Windows", long]]) await api("POST", "/api/tasks", { title, to });
@@ -167,6 +167,21 @@ test("half a screen leaves room to write in the chat, and Send stays in its row"
   await go(`agent/${far}`);
   await size(735, 811);
   assert.ok(await page.locator(".composer textarea").evaluate((el) => el.scrollHeight <= el.clientHeight), "the long name takes two lines in the message box");
+});
+
+test("next to an agent's page there's room for its address and for your message", async () => {
+  await go(`agent/${ada}`);
+  await size(960, 980);
+  await page.locator("#page-btn").click();
+  await page.locator("mun-page .pv-go input").waitFor();
+  const [address, chat, form, view] = [await spot("mun-page .pv-go"), await spot(".col-feed"), await spot(".composer form"), await spot("mun-page")];
+  assert.ok(address.width > 150, `${address.width} for the address`);
+  assert.ok(form.width >= chat.width - 1 && form.right < view.left, JSON.stringify({ chat, form, view }));
+  await size(1097, 517);
+  await page.waitForTimeout(300);
+  const low = await spot("mun-page");
+  assert.ok(low.height > 460, `${low.height} tall in a low window`);
+  await page.locator("#page-btn").click();
 });
 
 test("an open menu comes along when the window gets smaller", async () => {
