@@ -94,7 +94,14 @@ export function kindOf(command) {
 
 // kept
 let kept = store.load("kinds.json", []);
-const placeOf = (agent) => fs.realpathSync(agent.git?.repo || agent.folder);
+const placeOf = (agent) => {
+  const at = agent.git?.repo || agent.folder;
+  try {
+    return fs.realpathSync(at);
+  } catch {
+    return at;
+  }
+};
 export const where = (agent) => (agent.git ? path.basename(placeOf(agent)) : "");
 
 export const all = () => kept.map(({ id, name, at, site }) => ({ id, name, at, ...(site && { site }) }));

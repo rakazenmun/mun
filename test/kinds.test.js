@@ -211,6 +211,8 @@ test("a site allowed for every agent counts in that repo only, and only a person
   assert.deepEqual(can(), [true, true, false, true]);
   assert.equal(broker.allowed(data(bo), "web", "x.docs.example.com"), false);
   assert.equal(broker.allowed(data(bo), "command", site), false);
+  // a repo on a drive that was taken out
+  assert.equal(broker.allowed({ ...data(far), git: { repo: path.join(top, "gone") } }, "web", site), false);
   const { kinds } = await api("GET", "/api/rules");
   const kept = kinds.find((k) => k.site);
   assert.deepEqual([kept.name, kept.at], [site, repo]);
