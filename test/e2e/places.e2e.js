@@ -184,6 +184,18 @@ test("all seven pages fit at the top on a phone", async () => {
   const wide = await page.evaluate(() => [...document.querySelectorAll(".side nav a[data-nav]")].filter((a) => a.getBoundingClientRect().left < 0 || a.getBoundingClientRect().right > innerWidth + 1).map((a) => a.textContent.trim()));
   assert.deepEqual(wide, []);
   await snap("phone");
+  // a plugin's page makes it eight, and a small phone has 360 px
+  await size(360, 740);
+  const over = await page.evaluate(() => {
+    const nav = document.querySelector(".side nav");
+    const more = [...nav.querySelectorAll("a[data-nav]")].at(-1).cloneNode(true);
+    more.lastChild.textContent = "Chat Log";
+    nav.append(more);
+    const by = nav.scrollWidth - nav.clientWidth;
+    more.remove();
+    return by;
+  });
+  assert.ok(over <= 1, `${over} px too wide`);
 });
 
 test("an answer doesn't scroll away from the button the keyboard is on", async () => {
