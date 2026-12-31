@@ -514,80 +514,6 @@
   </div>
 </section>
 
-<section class="feat f-sched" data-scene data-tl>
-  <div class="stick">
-    <div class="f-copy">
-      <p class="eyebrow">Schedules</p>
-      <h2>Work that starts <br>on its own.</h2>
-      <p>Give an agent a message on a timer, like a daily check. Every day, every weekday, every week, every hour or once. A run it missed happens when mun opens.</p>
-    </div>
-    <div class="f-stage" data-nosnippet>
-      <div class="win" inert>
-        <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
-        <div class="win-body agent">
-          <div class="a-head"><b>Forge</b> <span class="pill"><span class="dot" data-off=".7"></span><span class="dot working" data-at=".7"></span><span data-off=".7">Idle</span><span class="go" data-at=".7">Working</span></span><span class="sub mono">claude-sonnet-5-5</span></div>
-          <div class="a-split">
-            <div class="feed">
-              <div class="ev-msg mine" data-at=".66"><div class="who">You</div><div class="bubble">(Scheduled) Check the build and tell me if anything broke</div></div>
-            </div>
-            <div class="panel">
-              <div class="box"><h5>Schedules<button class="link" data-press=".05">Add</button></h5>
-                <div class="rule glow" data-at=".46"><div class="kind">Weekdays at 9:00 AM</div><div class="what">Check the build and tell me if anything broke</div></div>
-              </div>
-            </div>
-          </div>
-          <div class="dim" data-at=".08" data-off=".44"></div>
-          <div class="sheet" data-at=".08" data-off=".44">
-            <h3>Schedule a Message</h3>
-            <p>Forge gets this message on a timer and starts work. mun has to be open at that time. A run it missed happens when mun opens.</p>
-            <label>Message</label><div class="in tall" data-chars=".12:.28">Check the build and tell me if anything broke</div>
-            <label>Repeat</label><div class="in sel"><span data-off=".32">Every day</span><span class="swap" data-at=".32">Every weekday</span></div>
-            <label>Time</label><div class="in">09:00 AM</div>
-            <div class="acts"><button class="btn">Cancel</button><button class="btn blue" data-press=".4">Add Schedule</button></div>
-          </div>
-        </div>
-      </div>
-      <p class="f-cap"><span data-off=".48">Pick a message and a time.</span><span data-at=".48" data-off=".62">Monday, <b class="clk">8:59 AM</b></span><span data-at=".62"><b class="clk tick">9:00 AM.</b> Forge starts on its own.</span></p>
-    </div>
-  </div>
-</section>
-
-<section class="feat f-mem" data-scene data-tl>
-  <div class="stick">
-    <div class="f-copy">
-      <p class="eyebrow">Memory</p>
-      <h2>It remembers <br>what matters.</h2>
-      <p>Agents keep short notes, like what you prefer and where things are. Notes stay when you clear the chat, and you can add or remove them yourself.</p>
-    </div>
-    <div class="f-stage" data-nosnippet>
-      <div class="win" inert>
-        <div class="bar"><i></i><i></i><i></i><span>mun</span></div>
-        <div class="win-body agent">
-          <div class="a-head"><b>Forge</b> <span class="sub mono">claude-sonnet-5-5</span><span class="acts-btn" data-press=".44">Actions ▾</span></div>
-          <div class="menu" data-at=".44" data-off=".52"><span>Edit…</span><span>Open in Terminal</span><span>Save as Template…</span><span>Export Chat</span><span class="hi" data-press=".48">Clear</span></div>
-          <div class="a-split">
-            <div class="feed">
-              <div class="gone" data-off=".52">
-                <div class="ev-msg mine" data-at=".04"><div class="who">You</div><div class="bubble">Use tabs, not spaces, in this repo. Remember that.</div></div>
-                <div class="ev-tool" data-at=".18"><span class="k">remember</span><span class="what">This repo uses tabs, not spaces.</span><span class="r">done</span></div>
-                <p class="ev-text" data-type=".22:.32">Saved. I'll use tabs here from now on.</p>
-              </div>
-              <div class="ev-msg mine" data-at=".66"><div class="who">You</div><div class="bubble">Add a footer to the page.</div></div>
-              <div class="ev-think" data-at=".72"><span class="sum">Thinking</span><p data-type=".74:.9">My notes say this repo uses tabs, so I'll indent the footer with tabs.</p></div>
-            </div>
-            <div class="panel">
-              <div class="box mem"><h5>Memory</h5>
-                <div class="rule glow" data-at=".26"><div class="what">This repo uses tabs, not spaces.</div><button class="link">Remove</button></div>
-                <div class="note-add"><span>Add a note it keeps</span><button class="btn">Add</button></div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
 <section class="hgal" id="plug" data-scene>
   <div class="stick">
     <div class="hg-head">
@@ -598,7 +524,7 @@
       <article class="hcard"><div class="hc-img"><img loading="lazy" decoding="async" src="img/k-phone.webp" width="437" height="293" alt="Connect Telegram: paste the token from BotFather"></div><h3>From your phone</h3><p>Message your agents on Telegram or Discord and answer their asks there. Only your own account can use the bot.</p></article>
       <article class="hcard"><div class="hc-img"><img loading="lazy" decoding="async" src="img/k-trigger.webp?v=2" width="278" height="153" alt="Triggers: a push to ember-coffee/site starts the agent"></div><h3>GitHub triggers</h3><p>A push or a new issue on a GitHub repo can start an agent.</p></article>
       <article class="hcard"><div class="hc-img"><img loading="lazy" decoding="async" src="img/k-teams.webp" width="830" height="164" alt="Ready-made teams: Dev Team, Research Team, Local Team"></div><h3>Ready-made teams</h3><p>Start a project with a team that is set up already, or share yours as a .mun file.</p></article>
-      <article class="hcard"><div class="hc-img"><img loading="lazy" decoding="async" src="img/k-diff.webp" width="590" height="312" alt="A change opened to show the lines it touched"></div><h3>Every line it touched</h3><p>Open any change to see the lines it touched, side by side with the ones it replaced.</p></article>
+      <article class="hcard"><div class="hc-img"><img loading="lazy" decoding="async" src="img/k-import.webp" width="590" height="312" alt="The import page with Cursor, Claude Code, Codex and more"></div><h3>Bring your setup</h3><p>Import chats, rules, MCP servers and shortcuts from Cursor, Claude Code, Codex, Windsurf or VS Code. You tick what comes over.</p></article>
     </div>
   </div>
 </section>
@@ -606,15 +532,18 @@
 <section class="also">
   <h2 class="fade">Also in the box.</h2>
   <div class="also-grid">
-    <div class="fade"><b>A branch per agent</b><span>Point an agent at a git repo. It works on its own branch, mun/name, and commits after each change. You merge from its side panel.</span></div>
+    <div class="fade"><b>A branch per agent</b><span>Point an agent at a git repo. It works on its own branch, and a merge goes in as one commit with a title. Logs and files with keys are left out.</span></div>
     <div class="fade"><b>A cheap model for easy steps</b><span>Set a second, cheaper model for simple steps and see how much it saved.</span></div>
     <div class="fade"><b>Web search</b><span>Agents search the web and read the pages they find.</span></div>
-    <div class="fade"><b>Files in the chat</b><span>Attach images, PDFs, Word, PowerPoint and Excel files.</span></div>
+    <div class="fade"><b>Word, Excel and PowerPoint</b><span>Agents make real Office files and can change the words in yours. You see them next to the chat. Attach images and PDFs too.</span></div>
     <div class="fade"><b>Long chats keep going</b><span>Older turns are summarized when a chat gets long.</span></div>
     <div class="fade"><b>Edit and retry</b><span>Edit a message and rerun it, or retry a step that failed.</span></div>
     <div class="fade"><b>Webhooks</b><span>Give an agent a URL and a secret. When a script or another app posts to it, the agent starts.</span></div>
-    <div class="fade"><b>Files between agents</b><span>An agent can attach files from its folder to a message for another agent.</span></div>
+    <div class="fade"><b>Type by voice</b><span>English only, and your voice stays on your computer. It downloads 494 MB the first time.</span></div>
     <div class="fade"><b>What each call sends</b><span>Shows where the tokens go on every model call, like the tool list or old chat.</span></div>
+    <div class="fade"><b>Schedules</b><span>Give an agent a message on a timer, like a daily check. mun has to be open for it to run.</span></div>
+    <div class="fade"><b>Memory</b><span>Agents keep short notes, like what you prefer. You can add or remove them yourself.</span></div>
+    <div class="fade"><b>Quit in the middle</b><span>mun asks before it closes on a working agent. Open it again and press Resume.</span></div>
   </div>
 </section>
 
@@ -622,7 +551,7 @@
   <div class="copy fade">
     <p class="eyebrow">Dashboard</p>
     <h2>See who<br>needs you.</h2>
-    <p>Requests waiting on you sit at the top. Under them: who is working, what it costs, memory per box, live screens and the latest chat.</p>
+    <p>Requests waiting on you sit at the top. Under them: who is working, what it costs, memory per box, live screens and the latest chat. When you come back, it shows who finished and who got stuck.</p>
   </div>
   <div class="tilt">
     <figure class="window wide">
