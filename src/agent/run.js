@@ -326,7 +326,7 @@ async function wake(r) {
       }
       r.again = false;
       const work = r.events.findLast((e) => e.type === "msg" && e.dir !== "out");
-      r.work = good.goesOn(r.data.model, r.work, good.kindOf(work?.text));
+      r.work = good.goesOn(r.data.model, r.work, good.jobOf(r, work?.text));
       if (!r.tested) good.check(key, r.data.model, r.work);
       const got = key.provider === "ollama" && pulling(key.id, r.data.model);
       if (got) {

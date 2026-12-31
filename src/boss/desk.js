@@ -3,6 +3,7 @@ import * as store from "../store.js";
 import * as agents from "../agent.js";
 import * as broker from "../broker.js";
 import * as goal from "../goal.js";
+import * as good from "../good.js";
 import * as rules from "../rules.js";
 import * as undo from "../undo.js";
 import * as env from "../env.js";
@@ -271,7 +272,7 @@ const calls = {
     if (on() >= MOST) throw new Error(`${MOST} agents are at work for the user already. Wait until one is done, or ask the user which one to stop.`);
     const from = waits(input);
     const at = place(r, input.where || from.map((x) => x.place).find(Boolean), !!from.length);
-    const pick = await model(r, input.model, at);
+    const pick = await model(r, input.model, at, good.kindOf(input.job));
     const name = line(input.name).trim().slice(0, 40);
     if (heard(r.history)) await sure(r, "start", `${name}${at.name ? ` in ${at.name}` : ""}`, String(input.job).trim(), ctx);
     const repo = at.folder && (await repoOf(at.folder).catch(() => ""));
@@ -447,7 +448,7 @@ export async function say({ text, files = [], once }) {
     return agents.post({ from: "user", to: to.r.data.name, text: to.text, files, typed: true, once, project: to.r.data.project || "main" });
   }
   if (!store.getKey(r.data.keyId)) {
-    const { keyId, model: name } = await model(r, "", {});
+    const { keyId, model: name } = await model(r, "", {}, "tools");
     agents.edit(r.data.id, { keyId, model: name });
   }
   return agents.post({ from: "user", to: r.data.name, text, files, typed: true, once, project: r.data.project });
@@ -457,7 +458,7 @@ let making = null;
 export const ready = () => (get() ? get() : (making ||= hire().finally(() => (making = null))));
 
 async function hire() {
-  const { keyId, model: name } = await model({ data: {} }, "", {});
+  const { keyId, model: name } = await model({ data: {} }, "", {}, "tools");
   const a = store.addAgent({ keyId, model: name, name: "Boss", folder: path.join(store.home, "boss"), think: "low", project: "boss" });
   store.updateAgent(a.id, { boss: true });
   const r = make(a);

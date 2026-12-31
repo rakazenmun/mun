@@ -166,3 +166,30 @@ test("Clear empties the chat and leaves the agents", async () => {
   assert.match(await page.locator("#crew").innerText(), /None yet/);
   assert.equal((await api("GET", "/api/state")).agents.length, 3);
 });
+
+test("a boss whose model can't use its tools says so, and another one is a press away on the same page", async () => {
+  mock.queue.tags = ["granite4.2:3b", "qwen3.5:4b"];
+  const key = await api("POST", "/api/keys", { provider: "ollama", label: "Box", url: mock.url });
+  const { agent } = (await api("GET", "/api/state")).boss;
+  await api("PATCH", "/api/settings", { developer: true });
+  await api("PATCH", `/api/agents/${agent.id}`, { keyId: key.id, model: "granite4.2:3b" });
+  await api("PATCH", "/api/settings", { developer: false });
+  await page.reload();
+  await page.waitForFunction(() => /granite/.test(document.getElementById("live-model")?.textContent));
+  await page.locator('[data-act="boss-set"]').click();
+  await page.locator('[data-form="boss-set"] .blue').click();
+  await page.waitForFunction(() => /wrong too often/.test(document.querySelector('[data-form="boss-set"] .err')?.textContent));
+  await shot("9-turned-down");
+  await page.locator('[data-form="boss-set"] [data-act="close"]').click();
+  await tell("how is it going?");
+  const err = page.locator("#feed .ev-error").last();
+  await err.waitFor();
+  assert.match(await err.innerText(), /^Granite 4\.2 gets files and commands wrong too often, so mun won't use it here\.\s+Pick another model, or turn on Developer Mode in Settings\./);
+  await shot("10-held");
+  mock.queue.ollama = [text("All done.")];
+  await err.getByRole("button", { name: "Use Qwen Small" }).click();
+  await page.locator("#feed", { hasText: "All done." }).waitFor();
+  assert.equal(await page.evaluate(() => location.hash), "#/boss");
+  assert.match(await page.locator("#live-model").textContent(), /qwen3\.5:4b/);
+  assert.deepEqual(errors, []);
+});

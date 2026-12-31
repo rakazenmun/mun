@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import * as good from "../good.js";
 import * as store from "../store.js";
 import * as agents from "../agent.js";
 import { short } from "../files.js";
@@ -89,13 +90,17 @@ export const placeLine = () => {
 // models
 const last = (a) => agents.get(a.id).spend.runs.at(-1)?.at || a.added;
 
-export async function model(r, name, at) {
+const fails = (a, kind) => !!good.why(store.getKey(a.keyId), a.model, kind);
+
+export async function model(r, name, at, kind) {
   const near = at.folder && agents.all().filter((a) => roots(a).some((x) => store.sameDir(x.git?.repo || x.folder, at.folder)));
   const has = (list) => (list || []).filter((a) => store.getKey(a.keyId)).toSorted((a, b) => last(b) - last(a))[0];
-  const twin = has(near) || has(agents.all()) || r.data;
+  const like = has(near) || has(agents.all()) || r.data;
+  // only another model on this computer steps in, since one with a key would cost money you didn't ask for
+  const twin = (fails(like, kind) && has([...agents.all(), r.data].filter((a) => store.getKey(a.keyId)?.provider === "ollama" && !fails(a, kind)))) || like;
   // a model you never named could cost more than yours, so it's left out
   const want = low(name).split(/[\s:/-]+/).some((w) => w.length > 2 && said(r, w)) ? low(name) : "";
-  if (!want) return twin.keyId ? { keyId: twin.keyId, model: twin.model, ...(twin !== r.data && { think: twin.think }) } : pick({}, null);
+  if (!want) return twin.keyId ? { keyId: twin.keyId, model: twin.model, ...(twin !== r.data && { think: twin.think }) } : pick({ kind }, null);
   try {
     return await pick({ model: String(name).trim() }, twin);
   } catch {}

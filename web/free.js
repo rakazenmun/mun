@@ -26,7 +26,7 @@ export async function fetchModel(keyId, model) {
 export async function moveTo(id, keyId, model) {
   if (model && (await lacks(keyId, model))) await fetchModel(keyId, model);
   await api("POST", `/api/agents/${id}/switch`, { keyId, model });
-  location.hash = `#/agent/${id}`;
+  location.hash = agentById(id)?.boss ? "#/boss" : `#/agent/${id}`;
 }
 
 export async function toFree(id) {

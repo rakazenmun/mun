@@ -7,6 +7,7 @@ import { checker } from "../agent/edit.js";
 import * as broker from "../broker.js";
 import * as git from "../git.js";
 import * as goal from "../goal.js";
+import * as good from "../good.js";
 import * as guide from "../guide.js";
 import * as skills from "../skills.js";
 import * as issue from "../issue.js";
@@ -67,7 +68,7 @@ function keyFor(name) {
   return key;
 }
 
-export async function pick({ key, model }, old) {
+export async function pick({ key, model, kind }, old) {
   const has = (a) => a && store.getKey(a.keyId) && { keyId: a.keyId, model: a.model };
   if (!key && !model) {
     const used = (a) => agents.get(a.id).spend.runs.at(-1)?.at || a.added;
@@ -88,7 +89,8 @@ export async function pick({ key, model }, old) {
       if (key) throw new Error(k.local ? err.message : clean(explain(err, store.getKey(k.id)).line));
       return [];
     });
-    const pick = best(all) || (k.local ? all.find((m) => (store.settings().models || []).some((x) => x.tag === m)) : "") || all[0];
+    const listed = all.filter((m) => (store.settings().models || []).some((x) => x.tag === m));
+    const pick = best(all) || (k.local ? listed.find((m) => !kind || !good.why(store.getKey(k.id), m, kind)) || listed[0] : "") || all[0];
     if (pick) return { keyId: k.id, model: pick };
   }
   throw new Error("mun has no model to use yet. Add a key in the app, set ANTHROPIC_API_KEY, OPENAI_API_KEY or GEMINI_API_KEY, or start Ollama with a model in it.");

@@ -11,11 +11,14 @@ const files = /[\w-]\.(?:csv|tsv|log|txt|md|json|jsonl|ya?ml|toml|ini|cfg|conf|x
 const doing = /\b(?:run|install|download|search the web|look (?:it )?up|web search|google|fetch|open https?|command|terminal|shell|remember (?:that|this|my)|make a note|task for|on the board|put a task|git (?:status|log|commit|push|pull|diff|clone)|installed on|this computer|your screen)\b|https?:\/\//i;
 
 export function kindOf(ask) {
-  const text = String(ask || "").replace(/https?:\/\/\S+/g, (u) => ` ${u.split("/").slice(0, 3).join("/")} `);
+  const text = String(ask || "").replace(/^ *>.*$/gm, "").replace(/https?:\/\/\S+/g, (u) => ` ${u.split("/").slice(0, 3).join("/")} `);
   if ((code.test(text) || program.test(text)) && change.test(text)) return "coding";
   if (files.test(text) || doing.test(text)) return "tools";
   return "chat";
 }
+
+// the boss only hands work out with its tools, whatever the work is
+export const jobOf = (r, ask) => (r.data.boss ? "tools" : kindOf(ask));
 
 // "make it faster" after a coding job is still that job, and a model that only codes was kept from it
 export const goesOn = (model, before, kind) => (kind === "chat" && before === "coding" && !can(model, "chat") && can(model, "coding") ? "coding" : kind);

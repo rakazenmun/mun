@@ -8,7 +8,7 @@ import { addEvent, log } from "./runners.js";
 const SLOW = 90e3;
 const seen = new Map();
 
-const jobOf = (r) => good.kindOf(r.events.findLast((e) => e.type === "msg" && e.dir !== "out")?.text);
+const jobOf = (r) => good.jobOf(r, r.events.findLast((e) => e.type === "msg" && e.dir !== "out")?.text);
 const gb = (n) => `${(n / 1e9).toFixed(1)} GB`;
 
 // one that's here already goes first, nobody wants to wait for a download

@@ -732,6 +732,8 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       return { runs: agents.runs(id) };
     }],
     ["PATCH", /^\/api\/agents\/(\w+)$/, async (b, id) => {
+      const no = b.model && agents.get(id)?.data.boss && good.why(store.getKey(b.keyId || agents.get(id).data.keyId), String(b.model).trim(), "tools");
+      if (no) throw new Error(no);
       const a = agents.edit(id, b);
       return b.repo?.trim() && !a.git ? prep.keep(b.ready).then(() => agents.useGit(id, b.repo, { branch: b.branch })) : a;
     }],
