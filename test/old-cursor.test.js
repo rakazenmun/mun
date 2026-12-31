@@ -92,7 +92,8 @@ test("chats from every age of Cursor come in once", async () => {
 
 test("a log finds its folder by name when Cursor saved no other", async () => {
   cursor(user, { spaces: { abc: { folder: api } } });
-  put(logAt(home, api.replace(/^[/\\]/, "").replace(/[/\\: ]+/g, "-"), uid(6)), logOf([{ you: "hi" }, { it: "hello" }]));
+  // cursor writes a drive's letter small
+  put(logAt(home, api.replace(/^[/\\]/, "").replace(/^[A-Z](?=:)/, (d) => d.toLowerCase()).replace(/[/\\: ]+/g, "-"), uid(6)), logOf([{ you: "hi" }, { it: "hello" }]));
   assert.deepEqual((await old.look()).chats.map((c) => [c.title, c.folder]), [["hi", api]]);
 });
 
