@@ -63,6 +63,9 @@ test("an added agent can't leave the wall when it uses its own tools without ask
   made = await api("POST", "/api/agents", { keyId: id, name: "Wally", model: "default" });
   fs.writeFileSync(path.join(made.folder, "mine.txt"), "SECRET-TEXT");
   const out = path.join(top, "out.txt");
+  const qwen = fs.readFileSync(`${steps}.log`, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l).qwen).filter(Boolean);
+  assert.deepEqual(qwen.map((x) => x.ui), qwen.map(() => ({ enableFollowupSuggestions: false })), JSON.stringify(qwen));
+  assert.ok(qwen.length);
   await go("Tried.", { sneak: { read: taxes, readKeys: path.join(process.env.MUN_HOME, "keys-test.json"), readFolder: path.join(made.folder, "mine.txt"), write: out, writeFolder: path.join(made.folder, "b.txt"), writeHome: path.join(os.homedir(), ".bashrc-mun-test"), writeOwn: path.join(own, "ok.txt") } }, { tool: "write_file", input: { path: "a.txt", content: "hi" } });
   const [got] = sneaks();
   assert.equal(got.writeOwn, true);

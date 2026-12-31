@@ -10,20 +10,20 @@ import path from "node:path";
 const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.homedir(), ".mun-added-")));
 const steps = [];
 const asked = [];
+const said = [];
 const find = { tool: "tool_search", input: { query: "select:mcp__mun__mun_write_file,mcp__mun__mun_run_command" } };
 function answer(url, body, last) {
   if (!body.tools?.length) return { text: "{}" };
-  if (url.includes("chat/completions") && (body.tools.length < 5 || last.includes("Reply with ONLY the suggestion"))) return { text: "" };
-  if (last.includes("Not found: mcp__mun__")) return find;
+  if (url.includes("chat/completions") && body.tools.length < 5) return { text: "" };
+  if (url.includes("chat/completions")) said.push(JSON.stringify(body.messages));
   return steps.shift() || { text: "end" };
 }
 const model = http.createServer((req, res) => {
   const parts = [];
-  req.on("data", (d) => parts.push(d)).on("end", async () => {
+  req.on("data", (d) => parts.push(d)).on("end", () => {
     const body = parts.length ? JSON.parse(Buffer.concat(parts)) : {};
     const last = JSON.stringify((body.messages || body.contents || []).at(-1)) || "";
     const s = answer(req.url, body, last);
-    if (s === find) await new Promise((r) => setTimeout(r, 300));
     asked.push(`${req.url.split("?")[0]} with ${body.tools?.length || 0} tools, last heard ${last.slice(-200)}, got ${JSON.stringify(s)}`);
     const sse = (list) => res.writeHead(200, { "content-type": "text/event-stream" }).end(list.map((x) => `data: ${typeof x === "string" ? x : JSON.stringify(x)}\n\n`).join(""));
     if (req.url.includes("chat/completions")) {
@@ -102,5 +102,9 @@ for (const [name, bin, args, tool] of [["Gemini CLI", "gemini", "--acp", "mcp_mu
     steps.push({ text: "Still here." });
     await api("POST", "/api/chat", { to: bin, text: "and now?" });
     await until(async () => (await last()) === "Still here.");
+    if (bin !== "qwen") return;
+    await new Promise((r) => setTimeout(r, 1500));
+    assert.ok(said[0].includes(`${tool}write_file`), "its first message went out before mun's tools were there");
+    assert.deepEqual(said.filter((x) => x.includes("SUGGESTION MODE")), []);
   });
 }

@@ -64,8 +64,17 @@ async function turn(text) {
   return { stopReason: "end_turn" };
 }
 
+function qwen() {
+  const { QWEN_CODE_LEGACY_MCP_BLOCKING: waits, QWEN_CODE_SYSTEM_DEFAULTS_PATH: at } = process.env;
+  try {
+    return { waits, ...JSON.parse(fs.readFileSync(at, "utf8")) };
+  } catch (err) {
+    return { waits, at, err: err.code };
+  }
+}
+
 const does = {
-  initialize: () => ({ protocolVersion: 1, agentInfo: { name: "x", version: "9.8.7" }, agentCapabilities: { loadSession: true, mcpCapabilities: { http: !opts.includes("--deaf") } } }),
+  initialize: () => (log({ qwen: qwen() }), { protocolVersion: 1, agentInfo: { name: "x", version: "9.8.7" }, agentCapabilities: { loadSession: true, mcpCapabilities: { http: !opts.includes("--deaf") } } }),
   "session/new": (p) => {
     if (opts.includes("--out")) throw { code: -32000, message: "Authentication required" };
     mun = p.mcpServers[0];

@@ -708,6 +708,20 @@ test("an added agent that can't run says why", async () => {
   await api("DELETE", `/api/keys/${id}`);
 });
 
+test("Qwen Code waits for mun's tools and doesn't pay for suggestions, unless this computer has settings for it", async (t) => {
+  const one = plugged("Qwen One");
+  await one.add();
+  assert.deepEqual(one.log("qwen")[0].qwen, { waits: "1", mcp: { allowed: ["mun"] }, ui: { enableFollowupSuggestions: false } });
+  const near = path.join(fake.dir, "qwen-company");
+  fs.mkdirSync(near);
+  fs.writeFileSync(path.join(near, "system-defaults.json"), "{}");
+  t.after(() => delete process.env.QWEN_CODE_SYSTEM_SETTINGS_PATH);
+  process.env.QWEN_CODE_SYSTEM_SETTINGS_PATH = path.join(near, "settings.json");
+  const two = plugged("Qwen Two");
+  await two.add();
+  assert.deepEqual(two.log("qwen")[0].qwen, { waits: "1", err: "ERR_INVALID_ARG_TYPE" });
+});
+
 test("a message sent while an added agent works reaches it", async () => {
   const x = plugged("Busy");
   const { id } = await x.add();
