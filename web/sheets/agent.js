@@ -171,10 +171,12 @@ export async function loadModels(keyId) {
   try {
     const { models, best } = await api("GET", `/api/keys/${keyId}/models`);
     if (stale()) return;
-    if (best && !input.value) input.value = best;
+    // a slow answer landed in the middle of a pasted key once
+    const free = () => !input.value && document.activeElement !== input;
+    if (best && free()) input.value = best;
     const view = key.provider === "ollama" ? await api("GET", `/api/keys/${keyId}/advice`).catch(() => ({ models: [], suggest: [] })) : null;
     if (stale()) return;
-    if (key.local && !input.value) input.value = view.suggest.find((t) => has(models, t)) || view.suggest[0] || small().tag;
+    if (key.local && free()) input.value = view.suggest.find((t) => has(models, t)) || view.suggest[0] || small().tag;
     if (view) listed = { keyId, models, about: view.models };
     list.innerHTML = models.map((m) => `<option value="${esc(m)}">`).join("");
     input.placeholder = models.length ? "Pick or type a model" : "Type a model name";
