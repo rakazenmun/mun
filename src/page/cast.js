@@ -34,6 +34,9 @@ export function hold(p, on) {
   if (!on) for (const v of p.views.values()) push(p, v);
 }
 
+const film = (p) => p.tab.send("Page.startScreencast", { format: "jpeg", quality: 88, everyNthFrame: 1, maxWidth: 5200, maxHeight: 4800 });
+
+// chrome's drawing can crash on a computer with no graphics card when the size changes while it films
 export async function resize(p, size) {
   const { w, h, dpr, touch, mobile } = size;
   if (p.set === JSON.stringify(size)) return false;
@@ -41,11 +44,14 @@ export async function resize(p, size) {
   p.turn = null;
   Object.assign(p, size);
   Object.assign(p.tab, { width: w, height: h });
+  const { on } = p;
+  if (on) await p.tab.send("Page.stopScreencast");
   p.tab.line.size?.(w, h);
   await p.tab.send("Emulation.setScrollbarsHidden", { hidden: true });
   await p.tab.send("Emulation.setTouchEmulationEnabled", { enabled: touch, ...(touch && { maxTouchPoints: 5 }) });
   await p.tab.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: dpr, mobile });
   await drawn(p);
+  if (on && p.on) await film(p);
   if (p.on) still(p, 60);
   return true;
 }
@@ -76,7 +82,7 @@ export async function cast(p, on) {
   if (!on) return p.tab.send("Page.stopScreencast");
   await drawn(p);
   if (!p.on) return;
-  await p.tab.send("Page.startScreencast", { format: "jpeg", quality: 88, everyNthFrame: 1, maxWidth: 5200, maxHeight: 4800 });
+  await film(p);
   still(p);
 }
 
