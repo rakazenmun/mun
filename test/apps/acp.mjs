@@ -106,7 +106,7 @@ const does = {
     const s = { id: crypto.randomUUID(), queue: [], ...none() };
     sessions.set(s.id, s);
     save(s);
-    log({ opened: s.id, args, cwd: process.cwd(), given: p.cwd, config, system: cop ? fs.readFileSync("AGENTS.md", "utf8") : config.agent.mun.prompt, env: { mun: process.env.MUN_HOME, all: process.env.COPILOT_ALLOW_ALL, project: process.env.OPENCODE_DISABLE_PROJECT_CONFIG, password: process.env.OPENCODE_SERVER_PASSWORD } });
+    log({ opened: s.id, args, cwd: process.cwd(), given: p.cwd, config, system: cop ? fs.readFileSync("AGENTS.md", "utf8") : config.agent.mun.prompt, env: { mun: process.env.MUN_HOME, inside: process.env.MUN_INSIDE, all: process.env.COPILOT_ALLOW_ALL, project: process.env.OPENCODE_DISABLE_PROJECT_CONFIG, password: process.env.OPENCODE_SERVER_PASSWORD } });
     return { sessionId: s.id, configOptions: options() };
   },
   again: (p) => {

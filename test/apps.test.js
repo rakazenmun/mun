@@ -393,6 +393,7 @@ test("copilot and opencode get mun's tools only, and the person's own servers st
     assert.deepEqual(fake.log(app).find((x) => x.answer).answer, { outcome: { outcome: "selected", optionId: "no" } });
     assert.ok(!s.cwd.startsWith(fs.realpathSync(a.folder)));
     assert.equal(s.env.mun, undefined);
+    assert.equal(s.env.inside, home);
     assert.match(s.system, new RegExp(`through ${{ copilot: "GitHub Copilot", opencode: "OpenCode" }[app]}`));
     if (app === "copilot") {
       const only = s.args.find((x) => x.startsWith("--available-tools=")).split("=")[1].split(",");
