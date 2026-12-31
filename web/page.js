@@ -211,7 +211,7 @@ class Page extends HTMLElement {
       if (!got.html) return;
       this.stamp = got.stamp;
       if (!this.wrote) this.unpick();
-      await this.paper.show(got, page);
+      if (!(await this.paper.show(got, page))) return;
       this.fresh = false;
       this.drawn = true;
       if (this.at) this.at = null, this.box.hidden = true;

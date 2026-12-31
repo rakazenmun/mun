@@ -255,6 +255,19 @@ test("a document from outside can't run anything, load anything or reach mun", a
   assert.deepEqual(hits, []);
 });
 
+test("a document that changes while it opens doesn't leave the first one waiting", async () => {
+  const said = await page.evaluate(async () => {
+    const doc = document.createElement("mun-doc");
+    document.body.append(doc);
+    const got = (n) => ({ kind: "Word", html: `<article class="paper"><p>${n}</p></article>` });
+    const all = await Promise.race([Promise.all([doc.show(got(1), "a.docx"), doc.show(got(2), "a.docx")]), new Promise((done) => setTimeout(done, 5000, "stuck"))]);
+    const text = doc.frame.contentDocument.body.textContent;
+    doc.remove();
+    return [all, text];
+  });
+  assert.deepEqual(said, [[false, true], "2"]);
+});
+
 test("nothing broke along the way", () => {
   assert.deepEqual(errors, []);
 });

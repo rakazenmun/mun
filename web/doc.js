@@ -41,8 +41,9 @@ figcaption { display: flex; gap: 12px; padding: 6px 2px 0; color: var(--soft); f
 @media print { figure { break-inside: avoid; } }`;
 
 class Doc extends HTMLElement {
-  // got is what the server drew: {kind, html, tabs, more}
+  // got is what the server drew: {kind, html, tabs, more}. says false when a newer one took its place before it was there
   show(got, name) {
+    this.late?.(false);
     const old = this.frame?.contentDocument;
     const same = this.name === name;
     const [top, left] = same && old ? [old.documentElement.scrollTop, old.documentElement.scrollLeft] : [0, 0];
@@ -60,6 +61,7 @@ class Doc extends HTMLElement {
     this.frame = frame;
     this.onclick = (ev) => ev.target.dataset.tab && this.turn(Number(ev.target.dataset.tab));
     return new Promise((done) => {
+      this.late = done;
       frame.onload = () => {
         const page = frame.contentDocument;
         this.turn(this.tab);
@@ -68,7 +70,7 @@ class Doc extends HTMLElement {
         for (const k of ["keydown", "keyup"]) page.addEventListener(k, (ev) => this.dispatchEvent(new KeyboardEvent(k, ev)) || ev.preventDefault());
         for (const k of ["pointermove", "pointerleave", "click"]) page.addEventListener(k, (ev) => this.dispatchEvent(new CustomEvent(`doc-${k}`, { detail: this.partAt(ev.target) })));
         page.addEventListener("scroll", () => this.dispatchEvent(new CustomEvent("doc-scroll")));
-        done();
+        done(true);
       };
     });
   }
