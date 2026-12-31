@@ -1,0 +1,10 @@
+{
+  "id": "bug-fights",
+  "name": "Bug Fights",
+  "version": "1.0.0",
+  "description": "Every job is a bug with a health bar, and your agents fight it.",
+  "author": "mun",
+  "access": ["read", "ui"],
+  "web": "web.js",
+  "style": "style.css"
+}
