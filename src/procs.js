@@ -19,7 +19,7 @@ const asks = (pid) => ["powershell.exe", ["-NoProfile", "-Command", `([wmisearch
 const within = (out, from, to) => out.trim().split(/\r?\n/).map((l) => l.split(" ")).filter(([, at]) => Date.parse(at) >= from && Date.parse(at) <= to).map(([id]) => Number(id));
 
 // powershell can take seconds to start and mun has to keep answering meanwhile
-export const kids = (pid, from, to) => new Promise((done) => execFile(...asks(pid), { windowsHide: true, timeout: 10000 }, (err, out) => done(err ? [] : within(out, from, to))));
+export const kids = (pid, from, to) => new Promise((done) => execFile(...asks(pid), { windowsHide: true, timeout: 60000 }, (err, out) => done(err ? [] : within(out, from, to))));
 
 export function kidsNow(pid, from, to) {
   if (!win) return [];

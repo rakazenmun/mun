@@ -19,7 +19,7 @@ const alive = (pid) => {
 test.before(() => {
   fs.mkdirSync(bin);
   tool("cmd", 'shift\nexec sh -c "$1"');
-  tool("powershell.exe", 'sleep 2\necho "$(cat "$MUN_KID") $(node -p "new Date().toISOString()")"');
+  tool("powershell.exe", 'at=$(node -p "new Date().toISOString()")\nsleep "${MUN_SLOW:-2}"\necho "$(cat "$MUN_KID") $at"');
   tool("taskkill", 'kill -9 "$2"');
   fs.writeFileSync(path.join(dir, "win.mjs"), `Object.defineProperty(process, "platform", { value: "win32" });\nprocess.env.comspec = ${JSON.stringify(path.join(bin, "cmd"))};\n`);
 });
@@ -65,6 +65,11 @@ test("mun keeps answering while Windows looks for what a test left running", fak
 test("mun keeps answering while Windows looks for what a stopped agent left running", fake, async () => {
   const { stood, pid } = mun('await go("a"); await endLeft("a");');
   assert.ok(stood < 1000, `it stood still for ${Math.round(stood)} ms`);
+  assert.ok(await ended(pid));
+});
+
+test("what a stopped agent left running ends too when Windows needs longer than 10 seconds to find it", fake, async () => {
+  const { pid } = mun('process.env.MUN_SLOW = "11"; await go("a"); await endLeft("a");');
   assert.ok(await ended(pid));
 });
 
