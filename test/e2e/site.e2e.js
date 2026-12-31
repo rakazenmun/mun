@@ -104,8 +104,7 @@ test("you sign in yourself, hand it back, and nothing the agent gets has your pa
   await page.waitForTimeout(800);
   await snap("your-turn");
   await audit();
-  const box = await page.evaluate(() => [document.querySelector("mun-site").w, document.querySelector("mun-site").h]);
-  assert.ok(box[0] < 1280);
+  await until(() => page.evaluate(() => document.querySelector("mun-site").w < 1280), "The page at your size");
   await press(100, 205);
   await page.keyboard.type(PASSWORD);
   await page.waitForTimeout(300);
