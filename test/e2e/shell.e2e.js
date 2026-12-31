@@ -130,6 +130,20 @@ test("what you ran is still there when you come back, and it goes on while you'r
   assert.equal(await screen(), last);
 });
 
+test("Terminal pressed before the page has loaded still opens this agent's", async () => {
+  await toggle();
+  await closed();
+  await visit(bo);
+  const slow = `**/api/agents/${ada.id}`;
+  await page.route(slow, async (r) => (await new Promise((done) => setTimeout(done, 1500)), r.continue()));
+  await page.evaluate((id) => (location.hash = `#/agent/${id}`), ada.id);
+  await page.locator(`#main .head [data-ctl="${ada.id}"]`).waitFor({ state: "attached" });
+  await page.locator("#term-btn").click();
+  assert.equal(await page.locator("mun-term").getAttribute("data-agent"), ada.id);
+  await shows(/tick 6\b/);
+  await page.unrouteAll({ behavior: "wait" });
+});
+
 test("full screen programs, colors and arrow keys work", async () => {
   program("full.cjs", `process.stdin.setRawMode(true); let last = ""; const draw = () => process.stdout.write("\\x1b[2J\\x1b[H\\x1b[31mred\\x1b[0m \\x1b[1;32mgreen\\x1b[0m size " + process.stdout.columns + "x" + process.stdout.rows + " key " + last + " end");
 process.stdout.write("\\x1b[?1049h"); draw(); process.stdout.on("resize", draw); process.stdin.on("data", (d) => { if (String(d) === "q") { process.stdout.write("\\x1b[?1049l"); process.exit(); } last = JSON.stringify(String(d)).replace(/\\\\u001b/g, "ESC"); draw(); });`);

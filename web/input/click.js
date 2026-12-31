@@ -266,7 +266,7 @@ document.addEventListener("click", async (ev) => {
     else if (act === "edit-file") await api("POST", `/api/agents/${id || app.live.id}/open`, { path: el.dataset.edit });
     else if (act === "page") flipPage(id);
     else if (act === "site") flipSite(id);
-    else if (act === "shell") flipTerm(id);
+    else if (act === "shell") flipTerm(app.view.split("/")[1]);
     else if (act === "peek-file") await peekFile(el.dataset.of || app.live.id, el.dataset.path);
     else if (act === "idea") {
       const box = $(".composer textarea", main);
