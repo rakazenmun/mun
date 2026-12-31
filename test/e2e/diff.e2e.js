@@ -111,6 +111,33 @@ test("the keys keep working in a diff while other agents ask and this one commit
   await file("long.js").locator(".note", { hasText: "Why this one?" }).waitFor();
 });
 
+test("an older list that comes in late doesn't hide a comment you just saved", async () => {
+  let free;
+  const held = new Promise((r) => (free = r));
+  let asked = false;
+  await page.route("**/comments", async (route) => {
+    if (route.request().method() !== "GET" || asked) return route.continue();
+    asked = true;
+    const response = await route.fetch();
+    await held;
+    await route.fulfill({ response });
+  });
+  await page.evaluate(async (id) => (await import("/lines.js")).stale(id), ada.id);
+  await until(() => asked);
+  await file("long.js").locator(".ln", { hasText: "const n80 = " }).focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("And this one?");
+  await page.keyboard.press("Control+Enter");
+  const note = file("long.js").locator(".note:not(.write)", { hasText: "And this one?" });
+  await note.waitFor();
+  const late = page.waitForResponse((r) => r.url().endsWith("/comments") && r.request().method() === "GET");
+  free();
+  await late;
+  await page.waitForTimeout(300);
+  assert.equal(await note.count(), 1);
+  await page.unroute("**/comments");
+});
+
 test("the branch page can merge, and a report you read leaves Needs You", async () => {
   await go("#/dashboard");
   const needs = page.locator("#dash-needs");

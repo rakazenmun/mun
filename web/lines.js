@@ -38,7 +38,10 @@ export const writing = (k) => !!views.get(k)?.write?.text.trim();
 const asked = new Map();
 
 function load(id) {
-  if (!asked.has(id)) asked.set(id, on.api("GET", `/api/agents/${id}/comments`).then(({ comments }) => hear({ agentId: id, comments })).finally(() => asked.delete(id)));
+  const was = notes.get(id);
+  // a list asked for before you saved a comment came in after it, and hid it
+  const got = ({ comments }) => (notes.has(id) && notes.get(id) !== was ? stale(id) : hear({ agentId: id, comments }));
+  if (!asked.has(id)) asked.set(id, on.api("GET", `/api/agents/${id}/comments`).then(got).finally(() => asked.delete(id)));
   return asked.get(id);
 }
 
