@@ -59,20 +59,6 @@ function split(root, out) {
 const thinkEl = document.querySelector(".think2");
 const thinkWords = split(thinkEl.querySelector(".type"), []);
 
-const runEl = document.querySelector(".cards2");
-const plan = [];
-let units = 0;
-for (const step of runEl.querySelectorAll(".step")) {
-  const who = step.querySelector(".who");
-  if (who) plan.push({ el: who, at: units, kind: "who" });
-  const typed = step.matches(".type") ? step : step.querySelector(".type");
-  if (typed) for (const w of split(typed, [])) plan.push({ el: w, at: units, kind: "w" }), (units += .6);
-  else { plan.push({ el: step, at: units, kind: "tool" }); units += 5; }
-}
-
-const runWords = plan.filter((i) => i.kind === "w").map((i) => i.el);
-const runAt = plan.filter((i) => i.kind === "w").map((i) => i.at);
-
 function type(list, n) {
   if (list.shown === n) return;
   list.shown = n;
@@ -86,7 +72,7 @@ function type(list, n) {
   if (tip && n < list.length) tip.classList.add("tip");
 }
 
-const boxes = [thinkEl.querySelector(".ui"), runEl.querySelector(".ui")];
+const boxes = [thinkEl.querySelector(".ui")];
 function fit() {
   for (const b of boxes) {
     b.style.minHeight = "";
@@ -233,8 +219,8 @@ function film({ cards }) {
     const m = video.dataset.clip + (small.matches ? "-m" : "");
     if (video.dataset.on === m) continue;
     video.dataset.on = m;
-    video.poster = m + ".webp";
-    video.src = m + ".mp4?v=2";
+    video.poster = m + ".webp?v=3";
+    video.src = m + ".mp4?v=3";
   }
 }
 
@@ -323,20 +309,6 @@ function frame() {
   for (const d of decks) deal(d, ps.get(d.el));
 
   type(thinkWords, Math.round(span(ps.get(thinkEl), thinkEl) * thinkWords.length));
-
-  const at = span(ps.get(runEl), runEl) * units;
-  let fresh = null;
-  for (const item of plan) {
-    if (item.kind === "w") continue;
-    const on = at > item.at;
-    item.el.classList.toggle("on", on);
-    if (item.kind === "tool") {
-      item.el.classList.remove("fresh");
-      if (on && at < item.at + 5) fresh = item.el;
-    }
-  }
-  if (fresh) fresh.classList.add("fresh");
-  type(runWords, runAt.filter((n) => at > n).length);
 
   for (const room of rooms) {
     const n = room.sets[0].length;

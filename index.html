@@ -204,34 +204,48 @@
   </div>
 </section>
 
-<section class="cards2" data-scene>
+<section class="nw nw-4" id="new" data-scene>
   <div class="stick">
-    <div class="c2-copy">
-      <p class="eyebrow">Every step on the record</p>
-      <h2>Each move<br>is a card.</h2>
-      <p>File writes, commands and task updates show up in order with their result.</p>
-    </div>
-    <div class="c2-shot ui" role="img" data-nosnippet aria-label="Atlas posts the plan to Forge, then Forge writes the page and its tool cards show up one by one">
-      <div class="ui-run">
-        <div class="step"><p class="who"><b class="c3">Atlas</b> to Forge</p>
-          <div class="bubble type"><p>Plan's on the board. Three tasks, one owner each:</p><ul><li><b class="chip c1">Forge</b> builds the page in <code>site/</code>: hero, three plans, no JavaScript.</li><li><b class="chip c5">Iris</b> opens it in a real browser on its screen and checks it at 1280px.</li><li><b class="chip c4">Scout</b> finds a font stack that needs nothing from the web.</li></ul><p>I'll come back with one summary once <b class="chip c5">Iris</b> signs off.</p></div>
+    <div class="nw-glow"></div>
+    <p class="eyebrow">New in 0.5</p>
+    <div class="nw-stack">
+      <article class="nw-card" data-tone="48, 209, 88">
+        <div class="nw-copy"><h2>Read it before <br>you merge.</h2><p>Everything the agent changed, on one page. Accept a part, undo a part, or leave a note on a line.</p></div>
+        <div class="nw-win window">
+          <div class="bar"><i></i><i></i><i></i><span>mun</span><button class="nw-stop" type="button" aria-label="Pause the clip" hidden></button></div>
+          <video muted loop playsinline preload="none" width="1440" height="900" data-clip="img/v-review" aria-label="The review page: a comment on a line, two parts accepted, and the comment sent to Ada"></video><noscript><img loading="lazy" src="img/v-review.webp" width="1440" height="900" alt="The review page: a comment on a line, two parts accepted, and the comment sent to Ada"></noscript>
         </div>
-        <p class="step line type">Starting on the page. Writing <code>site/index.html</code> and <code>site/styles.css</code>.</p>
-        <div class="step tool"><span class="k">update_task</span><span class="what">#c10807 Build the Ember landing page</span><span class="r">doing</span></div>
-        <div class="step tool"><span class="k">write</span><span class="what">site/index.html</span><span class="r">new · 29 lines</span></div>
-        <div class="step tool"><span class="k">write</span><span class="what">site/styles.css</span><span class="r">new · 22 lines</span></div>
-        <p class="step line type">Both files are written. I'll count lines in my box to make sure nothing got cut off.</p>
-        <div class="step tool"><span class="k">run</span><span class="what">wc -l site/* &amp;&amp; ls -la site</span><span class="r">exit code 0</span></div>
-        <div class="step tool"><span class="k">update_task</span><span class="what">#c10807 Build the Ember landing page</span><span class="r">done</span></div>
-      </div>
+      </article>
+      <article class="nw-card" data-tone="255, 138, 60">
+        <div class="nw-copy"><h2>Agents can use <br>websites.</h2><p>You sign in, and the agent doesn't see your password. mun asks before it sends or buys something, but it can miss one.</p></div>
+        <div class="nw-win window">
+          <div class="bar"><i></i><i></i><i></i><span>mun</span><button class="nw-stop" type="button" aria-label="Pause the clip" hidden></button></div>
+          <video muted loop playsinline preload="none" width="1440" height="900" data-clip="img/v-site" aria-label="Ada opens a coffee shop, you sign in, and mun asks before Ada presses Place order"></video><noscript><img loading="lazy" src="img/v-site.webp" width="1440" height="900" alt="Ada opens a coffee shop, you sign in, and mun asks before Ada presses Place order"></noscript>
+        </div>
+      </article>
+      <article class="nw-card" data-tone="10, 132, 255">
+        <div class="nw-copy"><h2>Stay in your <br>terminal.</h2><p>Start an agent, answer it, read the diff and merge, all with the mun command.</p></div>
+        <div class="nw-win window">
+          <div class="bar"><i></i><i></i><i></i><span>Terminal</span><button class="nw-stop" type="button" aria-label="Pause the clip" hidden></button></div>
+          <video muted loop playsinline preload="none" width="1440" height="900" data-clip="img/v-term" aria-label="A terminal: mun start, mun follow, mun diff and mun merge"></video><noscript><img loading="lazy" src="img/v-term.webp" width="1440" height="900" alt="A terminal: mun start, mun follow, mun diff and mun merge"></noscript>
+        </div>
+      </article>
+      <article class="nw-card" data-tone="191, 90, 242">
+        <div class="nw-copy"><h2>One chat to <br>start them all.</h2><p>Tell Boss what you want done. It starts the agents and says when each one is finished.</p></div>
+        <div class="nw-win window">
+          <div class="bar"><i></i><i></i><i></i><span>mun</span><button class="nw-stop" type="button" aria-label="Pause the clip" hidden></button></div>
+          <video muted loop playsinline preload="none" width="1440" height="900" data-clip="img/v-boss" aria-label="The Boss chat: one message starts two agents, and a card says when each is done"></video><noscript><img loading="lazy" src="img/v-boss.webp" width="1440" height="900" alt="The Boss chat: one message starts two agents, and a card says when each is done"></noscript>
+        </div>
+      </article>
     </div>
+    <p class="nw-note">Recorded in mun 0.5.0 on Qwen 3.5 4B, a free model that runs on your computer. The coffee shop is made up. The waiting is sped up.</p>
   </div>
 </section>
 
-<section class="nw" id="new" data-scene>
+<section class="nw nw-3" data-scene>
   <div class="stick">
     <div class="nw-glow"></div>
-    <p class="eyebrow">New in 0.3</p>
+    <p class="eyebrow">While they work</p>
     <div class="nw-stack">
       <article class="nw-card" data-tone="10, 132, 255">
         <div class="nw-copy"><h2>Click it and say <br>what's wrong.</h2><p>The page your agent makes shows next to the chat. Click a part, type what should change, and the agent gets its place in the code.</p></div>
@@ -244,28 +258,14 @@
         <div class="nw-copy"><h2>Go back.</h2><p>Press Go Back on a message to take back the chat and the files the agent changed since then. You can undo that too.</p></div>
         <div class="nw-win window">
           <div class="bar"><i></i><i></i><i></i><span>mun</span><button class="nw-stop" type="button" aria-label="Pause the clip" hidden></button></div>
-          <video muted loop playsinline preload="none" width="1440" height="900" data-clip="img/n-back" aria-label="Go Back on a message: the page turns dark again and the message is gone from the chat"></video><noscript><img loading="lazy" src="img/n-back.webp" width="1440" height="900" alt="Go Back on a message: the page turns dark again and the message is gone from the chat"></noscript>
-        </div>
-      </article>
-      <article class="nw-card" data-tone="48, 209, 88">
-        <div class="nw-copy"><h2>Your terminal, <br>next to the chat.</h2><p>It opens in the agent's folder. Select the part that failed and add it to your message.</p></div>
-        <div class="nw-win window">
-          <div class="bar"><i></i><i></i><i></i><span>mun</span><button class="nw-stop" type="button" aria-label="Pause the clip" hidden></button></div>
-          <video muted loop playsinline preload="none" width="1440" height="900" data-clip="img/n-term" aria-label="A failing test in the terminal, added to a message. The agent fixes it and the test passes"></video><noscript><img loading="lazy" src="img/n-term.webp" width="1440" height="900" alt="A failing test in the terminal, added to a message. The agent fixes it and the test passes"></noscript>
+          <video muted loop playsinline preload="none" width="1440" height="900" data-clip="img/n-back" aria-label="Go Back on a message: the page turns dark again and the message is gone from the chat"></video><noscript><img loading="lazy" src="img/n-back.webp?v=2" width="1440" height="900" alt="Go Back on a message: the page turns dark again and the message is gone from the chat"></noscript>
         </div>
       </article>
       <article class="nw-card" data-tone="191, 90, 242">
         <div class="nw-copy"><h2>Merge conflicts.</h2><p>mun fixes them on a copy, runs your test and waits for your OK. If it isn't sure about one, it asks you.</p></div>
         <div class="nw-win window">
           <div class="bar"><i></i><i></i><i></i><span>mun</span><button class="nw-stop" type="button" aria-label="Pause the clip" hidden></button></div>
-          <video muted loop playsinline preload="none" width="1440" height="900" data-clip="img/n-merge" aria-label="A merge page with two conflicts: one is fixed, one is left to you, the test passes and it merges into main"></video><noscript><img loading="lazy" src="img/n-merge.webp" width="1440" height="900" alt="A merge page with two conflicts: one is fixed, one is left to you, the test passes and it merges into main"></noscript>
-        </div>
-      </article>
-      <article class="nw-card" data-tone="100, 210, 255">
-        <div class="nw-copy"><h2>What happened <br>while you were away.</h2><p>The dashboard shows who finished, who got stuck, who needs you and what it cost.</p></div>
-        <div class="nw-win window">
-          <div class="bar"><i></i><i></i><i></i><span>mun</span><button class="nw-stop" type="button" aria-label="Pause the clip" hidden></button></div>
-          <video muted loop playsinline preload="none" width="1440" height="900" data-clip="img/n-away" aria-label="The dashboard after a break: Kit needs an answer, Rex finished and Mia wrote back"></video><noscript><img loading="lazy" src="img/n-away.webp" width="1440" height="900" alt="The dashboard after a break: Kit needs an answer, Rex finished and Mia wrote back"></noscript>
+          <video muted loop playsinline preload="none" width="1440" height="900" data-clip="img/n-merge" aria-label="A merge page with two conflicts: one is fixed, one is left to you, the test passes and it merges into main"></video><noscript><img loading="lazy" src="img/n-merge.webp?v=2" width="1440" height="900" alt="A merge page with two conflicts: one is fixed, one is left to you, the test passes and it merges into main"></noscript>
         </div>
       </article>
     </div>
