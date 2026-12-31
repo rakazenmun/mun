@@ -181,7 +181,7 @@ test("a program in the agent's own temp folder or cache never stands in for the 
     fs.copyFileSync(process.execPath, path.join(dir, win ? "git.exe" : "git"));
     paths.set(ada.id, `${dir}${path.delimiter}${process.env.PATH}`);
     assert.deepEqual((await reads("git diff")).asked.map((r) => !!r.reads), [false]);
-    fs.rmSync(dir, { recursive: true });
+    fs.rmSync(dir, { recursive: true, maxRetries: 10, retryDelay: 300 });
   }
   bins ? paths.set(ada.id, bins) : paths.delete(ada.id);
 });
