@@ -89,6 +89,33 @@ test("an agent's live screen rests in a hidden window and comes back", { skip },
   await page.locator(".screen.on img[src]").waitFor();
 });
 
+test("the buttons over a fullscreen page can be read on white and on black", { skip }, async () => {
+  const screen = page.locator(".screen[data-id]");
+  await page.locator(".screen-tools .screen-ctl button", { hasText: "Hand Back" }).click();
+  await page.locator('.screen-tools [data-act="full"]').click();
+  await page.locator('.screen-bar [data-act="unfull"]').waitFor();
+  assert.ok(await screen.evaluate((el) => el.matches(":fullscreen")));
+  const seen = await screen.locator(".screen-bar button").evaluateAll((all) => all.map((el) => {
+    const nums = (c) => c.match(/[\d.]+/g).map(Number);
+    const light = (c) => c.map((x) => (x / 255 <= 0.04045 ? x / 255 / 12.92 : ((x / 255 + 0.055) / 1.055) ** 2.4)).reduce((n, x, i) => n + x * [0.2126, 0.7152, 0.0722][i], 0);
+    const { color, backgroundColor } = getComputedStyle(el);
+    const [r, g, b, a = 1] = nums(backgroundColor);
+    const ink = light(nums(color).slice(0, 3));
+    return [el.textContent, ...[255, 0].map((under) => {
+      const back = light([r, g, b].map((x) => x * a + under * (1 - a)));
+      return (Math.max(ink, back) + 0.05) / (Math.min(ink, back) + 0.05);
+    })];
+  }));
+  assert.deepEqual(seen.map(([name]) => name), ["Take Control", "Exit Fullscreen"]);
+  for (const [name, ...on] of seen) assert.ok(Math.min(...on) >= 4.5, `${name}: ${on.map((x) => x.toFixed(1)).join(" on white, ")} on black`);
+  if (process.env.MUN_E2E_SHOTS) for (const c of ["white", "black"]) {
+    await screen.evaluate((el, c) => ((el.style.background = c), (el.querySelector("img").style.visibility = "hidden")), c);
+    await page.screenshot({ path: path.join(process.env.MUN_E2E_SHOTS, `full-${c}.png`), clip: { x: 1000, y: 0, width: 440, height: 80 } });
+  }
+  await page.locator('.screen-bar [data-act="unfull"]').click();
+  await page.waitForFunction(() => !document.fullscreenElement);
+});
+
 test("the dashboard counts boxes while it's in view and stops when it's hidden", { skip }, async () => {
   const asked = [];
   page.on("request", (r) => r.url().endsWith("/api/box/look") && asked.push(r.url()));
