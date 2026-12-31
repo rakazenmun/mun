@@ -30,7 +30,7 @@ const flags = [
   "--disable-default-apps",
   "--disable-breakpad",
   "--disable-client-side-phishing-detection",
-  "--disable-features=Translate,OptimizationHints,MediaRouter,AutofillServerCommunication",
+  "--disable-features=Translate,OptimizationHints,MediaRouter,AutofillServerCommunication,Prerender2",
   "--disable-backgrounding-occluded-windows",
   "--disable-renderer-backgrounding",
   "--block-new-web-contents",
@@ -65,6 +65,7 @@ export async function chrome({ port, scale, kids }) {
   const ears = [];
   let n = 0;
   let session;
+  let own = [];
   let buf = "";
   const tell = (method, params, kid) => ears.forEach((fn) => fn(method, params, kid));
 
@@ -73,12 +74,18 @@ export async function chrome({ port, scale, kids }) {
     child.stdio[3].write(`${JSON.stringify({ id: n, method, params, ...(sessionId && { sessionId }) })}\0`);
   });
   child.stdio[3].on("error", () => {});
+  // a window the page opens would load on its own, with nobody asking. it shares the page's thread, so it can't just be left waiting
+  const drop = ({ sessionId, targetInfo: { targetId } }) => {
+    for (const [method, params] of [["Fetch.enable", { patterns: [{ urlPattern: "*" }] }], ["Emulation.setScriptExecutionDisabled", { value: true }], ["Runtime.runIfWaitingForDebugger"]]) raw(method, params, sessionId).catch(() => {});
+    raw("Target.closeTarget", { targetId }).catch(() => {});
+  };
   child.stdio[4].setEncoding("utf8").on("data", (d) => {
     const parts = (buf + d).split("\0");
     buf = parts.pop();
     for (const p of parts) {
       const m = JSON.parse(p);
       if (!m.id) {
+        if (!m.sessionId && m.method === "Target.attachedToTarget" && !own.includes(m.params.targetInfo.targetId)) drop(m.params);
         if (m.sessionId === session) tell(m.method, m.params);
         else if (kids && m.sessionId) tell(m.method, m.params, m.sessionId);
         if (m.method === "Browser.downloadWillBegin") tell("mun.download", { url: m.params.url });
@@ -105,7 +112,9 @@ export async function chrome({ port, scale, kids }) {
   // an off the record context keeps cookies out of the profile folder
   const apart = kids && (await raw("Target.createBrowserContext", { disposeOnDetach: true }));
   const { targetId } = (!apart && targetInfos.find((t) => t.type === "page")) || (await raw("Target.createTarget", { url: "about:blank", ...apart }));
+  own = [targetId, ...targetInfos.map((t) => t.targetId)];
   ({ sessionId: session } = await raw("Target.attachToTarget", { targetId, flatten: true }));
+  await raw("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: "page" }] });
   await raw("Browser.setDownloadBehavior", { behavior: "deny", eventsEnabled: true, ...apart });
   return {
     send: (method, params, kid) => raw(method, params, kid || session),

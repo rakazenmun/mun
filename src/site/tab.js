@@ -94,7 +94,7 @@ export class Site extends Tab {
     this.kids.set(kid, { type, url });
     const send = (method, params) => this.line.send(method, params, kid).catch(() => {});
     if (type === "service_worker") return;
-    if (type === "iframe") {
+    if (["iframe", "page"].includes(type)) {
       await Promise.all([send("Page.enable"), send("Runtime.enable"), send("Fetch.enable", every), this.guard(kid).catch(() => {}), send("Page.setInterceptFileChooserDialog", { enabled: true })]);
     }
     if (/worker/.test(type)) {

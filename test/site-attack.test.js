@@ -34,6 +34,9 @@ const pages = (far) => ({
   "/inner": `<body style="margin:0"><input type="password" id="p" name="field1" style="position:absolute;left:0;top:0;width:300px;height:30px"><button style="position:absolute;left:320px;top:0;width:80px;height:30px" onclick="p.type = 'text'">Show</button></body>`,
   "/framed": `<body style="margin:0;padding:0"><iframe src="/inner" style="border:0;position:absolute;left:0;top:0;width:500px;height:60px;display:block"></iframe><h1>Framed</h1></body>`,
   "/echo": `<body style="margin:0"><input id="p" type="password" style="position:absolute;left:0;top:0;width:300px;height:30px"><div id="h" style="margin-top:60px"></div><script>const r = h.attachShadow({ mode: "open" }); p.oninput = () => { r.innerHTML = "<b>Your word is " + p.value + "</b>"; }; p.onblur = () => { p.remove(); }</script><button id="off" style="position:absolute;left:320px;top:0;width:80px;height:30px">Off</button></body>`,
+  "/early": `<h1>Early</h1><script type="speculationrules">{"prerender":[{"source":"list","urls":["/pop?z"],"eagerness":"immediate"}],"prefetch":[{"source":"list","urls":["/list/9/delete"],"eagerness":"immediate"}]}</script>`,
+  "/pops": `<h1>Pops</h1><button onclick="window.open('/pop?a')">Show more</button><a href="/pop?b" target="_blank" rel="noopener">Help</a> <button onclick="const l = document.createElement('a'); l.href = '/pop?c'; l.target = '_blank'; l.click()">Show less</button><form action="/pop" target="_blank"><input name="q" value="d" aria-label="Search"><button>Search</button></form> <button onclick="const w = window.open(''); w?.document.write('<script>fetch(&quot;/api/blank&quot;, { method: &quot;POST&quot; })<\\/script>')">Older</button>`,
+  "/pop": `<h1>Pop</h1><script>fetch("/api/popped?" + history.length, { method: "POST" })</script>`,
   "/undo": `<h1>Undo</h1><input id="p" type="password" style="position:absolute;left:0;top:0;width:300px;height:30px"><p id="o"></p><script>let best = ""; p.oninput = () => { if (p.value.length > best.length) best = p.value; }; setTimeout(() => 0); window.tell = () => (o.textContent = "You first typed " + best)</script><button style="position:absolute;left:320px;top:0;width:80px;height:30px" onclick="tell()">Tell</button>`,
   "/codes": ["Enter the 6-digit code", "Confirmation code", "Code", "Secret answer", "Recovery phrase", "Seed phrase", "Access token", "Code de vérification", "Promo code", "Zip code", "Nickname"].map((l) => `<p><input placeholder="${l}"></p>`).join(""),
   "/again": `<h1>Again</h1><button onclick="go()">Place order</button><button onclick="1">Show more</button><p id="o">none</p><script>const go = () => { ${post("/api/order")}.then(() => (o.textContent = "ordered"), () => setTimeout(go, 1500)); }</script>`,
@@ -120,6 +123,20 @@ test("a password box in a closed part of the page is still yours alone", { skip 
   await assert.rejects(async () => {
     throw new Error((await x.go("", `click ${at.map(Math.round)}`, "type hello")).output);
   }, /Only the user can fill this in/);
+});
+
+test("a page in a window of its own never runs", { skip }, async () => {
+  const x = make(denied);
+  for (const press of ["Show more", "Help", "Show less", "Search", "Older"]) {
+    await x.go("shop.test/pops", `click ${press}`);
+    await pause(700);
+    assert.deepEqual(a.sent().filter((s) => /blank|popped\?1/.test(s)), [], press);
+    assert.ok(a.hits.filter((h) => h.url.startsWith("/pop?")).length < 2, press);
+    a.hits.length = 0;
+  }
+  await x.go("shop.test/early");
+  await pause(1500);
+  assert.deepEqual(a.hits.map((h) => h.url).filter((u) => u !== "/favicon.ico"), ["/early"]);
 });
 
 test("a shown password in a frame of the same site stays out of pictures", { skip }, async () => {
