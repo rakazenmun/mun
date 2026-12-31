@@ -125,7 +125,10 @@ class Notes extends HTMLElement {
   }
 
   disconnectedCallback() {
-    if (this.inside) spots.set(this.where, { ...this.spotOf(this.inside), at: Date.now() });
+    this.here = false;
+    if (!this.inside) return;
+    spots.set(this.where, { ...this.spotOf(this.inside), at: Date.now() });
+    [...document.querySelectorAll(this.localName)].find((x) => x.here && x.where === this.where)?.comeBack();
   }
 
   spotOf(el) {
@@ -137,10 +140,12 @@ class Notes extends HTMLElement {
     const box = note === null ? null : this.querySelector(note ? `[data-note="${note}"], [data-edit="${note}"]` : ".write:not([data-edit])");
     const el = row !== undefined ? this.querySelector(`.ln[data-i="${row}"]`) : (typed && box?.querySelector("textarea")) || (act && (box || this).querySelector(`[data-note-act="${act}"]`)) || box;
     el?.focus({ preventScroll: true });
+    this.inside = el;
     if (typed && el?.matches("textarea")) el.setSelectionRange(...typed);
   }
 
   comeBack() {
+    this.here = true;
     const was = spots.get(this.where);
     spots.delete(this.where);
     if (was && Date.now() - was.at < 1000 && document.activeElement === document.body) this.giveBack(was);

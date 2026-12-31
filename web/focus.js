@@ -56,8 +56,8 @@ export function giveBack(was) {
   el.focus({ preventScroll: true });
   if (document.activeElement !== el) return focusTop();
   // Chat in another project has the same box
-  if (el !== was.el && was.place === place() && keyOf(el) === keyOf(was.el) && el.matches("textarea, input") && was.el.value !== el.value) {
-    el.value = was.el.value;
+  if (el !== was.el && was.place === place() && keyOf(el) === keyOf(was.el) && el.matches("textarea, input")) {
+    if (was.el.value !== el.value) el.value = was.el.value;
     if (was.el.selectionStart !== null) el.setSelectionRange(was.el.selectionStart, was.el.selectionEnd);
   }
 }
