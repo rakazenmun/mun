@@ -301,7 +301,7 @@ async function cover(s) {
 function turn(s) {
   const { ctx } = s;
   ctx.stuck?.(true);
-  return new Promise((done, fail) => {
+  const wait = new Promise((done, fail) => {
     const halt = () => end(() => fail(new Error("Stopped.")));
     const end = (fn) => {
       ctx.signal.removeEventListener("abort", halt);
@@ -314,6 +314,9 @@ function turn(s) {
     s.done = (yes) => end(() => (s.shut ? fail(new Error("The user closed the browser.")) : done(yes)));
     ctx.signal.addEventListener("abort", halt);
   });
+  // Stop can come while control is still changing hands, before anyone waits for this
+  wait.catch(() => {});
+  return wait;
 }
 
 // the user can take control in the middle of a call
