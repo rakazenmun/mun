@@ -26,7 +26,7 @@ export function goodKey() {
   const fits = (k) => !app.agents.some((a) => a.keyId === k.id) || app.agents.some((a) => a.keyId === k.id && tried(a));
   return by(app.fresh) || by(here("agents").findLast(tried)?.keyId) || cloud().find(fits) || app.keys[0];
 }
-export const short = (p) => (app.home && String(p).startsWith(app.home) ? "~" + String(p).slice(app.home.length) : p);
+export const short = (p) => (app.home && String(p).startsWith(app.home) && /^([\\/]|$)/.test(String(p).slice(app.home.length)) ? "~" + String(p).slice(app.home.length) : p);
 
 // server
 export const headers = () => ({ "x-mun-token": token, "x-mun-tab": tab, "content-type": "application/json", ...(app.settings && { "x-mun-project": app.project }) });
