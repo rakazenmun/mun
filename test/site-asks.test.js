@@ -121,6 +121,8 @@ test("an agent with full access still asks before it sends, and only you can ans
   assert.ok(theirs(req));
   assert.deepEqual(web.sent(), []);
   assert.equal(broker.answer(req.id, "always"), false);
+  assert.equal(broker.answer(req.id, "once"), false);
+  assert.match((await api("POST", `/api/requests/${req.id}`, { choice: "once", script: true })).error, /A script can't allow this one/);
   assert.equal(handle("always", req.id, "telegram"), "This takes allow or deny.");
   assert.ok(broker.list().some((x) => x.id === req.id));
   broker.answer(req.id, "deny", "Too much");
@@ -152,7 +154,7 @@ test("a sign-in: only the person can hand it back, and a shared run leaves the p
   assert.equal(req.target, web.at);
   assert.match(req.detail, /haven't signed in here with mun before/);
   assert.equal(broker.answer(req.id, "always"), false);
-  broker.answer(req.id, "once");
+  broker.answer(req.id, "once", undefined, undefined, true);
   await until(() => site.view(r.data.id)?.yours);
   await until(() => r.status === "waiting" || r.data.status === "waiting" || agents.summary(r).status === "waiting", "Waiting");
   const url = `/api/agents/${r.data.id}/site`;

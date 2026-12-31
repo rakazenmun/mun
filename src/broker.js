@@ -7,7 +7,7 @@ import { up, facts, asks, LOOSE } from "./wall/wall.js";
 import { gone } from "./shown.js";
 import { hit } from "./rules.js";
 import * as kinds from "./kinds.js";
-import { canEdit, each, isOdd } from "../web/asks.js";
+import { canEdit, each, isOdd, theirs } from "../web/asks.js";
 
 const pending = new Map();
 
@@ -77,6 +77,7 @@ export function answer(id, choice, note, edited, person = false, wide = false) {
   const item = pending.get(id);
   if (!item || !["once", "deny", item.req.guide ? "off" : "always"].includes(choice)) return false;
   if (choice === "always" && (item.req.rule || each(item.req))) return false;
+  if (choice !== "deny" && theirs(item.req) && !person) return false;
   const { req, resolve } = item;
   const command = choice === "deny" ? undefined : change(item, edited);
   pending.delete(id);

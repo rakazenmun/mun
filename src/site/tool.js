@@ -11,7 +11,7 @@ const seen = new WeakMap();
 
 // a tool nobody needs still costs tokens on every call
 export function forSites(r) {
-  if (r.data.race || r.debating || !ready()) return false;
+  if (r.data.race || r.data.fix || r.debating || !ready()) return false;
   const s = seen.get(r) || { at: 0 };
   seen.set(r, s);
   s.on ||= said.test(r.data.role || "") || r.events.some((e) => e.n > s.at && ((e.type === "msg" && e.dir === "in" && said.test(e.text)) || (e.type === "tool" && ["fetch_url", "web_search", "use_site"].includes(e.name))));

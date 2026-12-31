@@ -28,6 +28,7 @@ test("the terminal says what an ask can reach before you answer", () => {
   assert.equal(shown({ kind: "helper", detail: "Bo", reason: "Fix the CSS" }), "? Ada wants to make a helper called Bo\n  | Fix the CSS\n  The helper uses the same key and model.");
   assert.match(shown({ rule: "Touch main", reason: "It's done" }), /Reason: It's done\n[\s\S]*Your rule: Touch main/);
   assert.equal(shown({ kind: "web", target: "a.com", detail: "https://a.com/x?q=1" }), "? Ada wants to reach a.com\n  | https://a.com/x?q=1");
+  assert.equal(shown({ kind: "press", target: "a.com", act: "press \"Buy\"", mine: true, detail: "" }), "? Ada wants to press \"Buy\" on a.com\n  | a.com\n  You're signed in there, so what it sends only shows in mun. Open mun to allow it.");
 });
 
 test("a job with nobody there names the flag that would have allowed it", () => {
@@ -40,6 +41,7 @@ test("a job with nobody there names the flag that would have allowed it", () => 
   assert.equal(flag({ kind: "path", act: "write", git: true }), "all");
   assert.equal(flag({ kind: "mcp" }), "all");
   assert.equal(noFlag(ask({ test: true })), "Denied.");
+  for (const kind of ["press", "signin"]) assert.equal(noFlag(ask({ kind })), "Denied. Only you can allow this, in mun.");
   assert.equal(noFlag(ask({ rule: "x" })), "Denied. One of your rules says to ask you first.");
 });
 
@@ -91,6 +93,13 @@ test("a long reason shows the end you're typing", () => {
   x.keys("n", "a".repeat(100), "the end");
   assert.equal(x.s.low.at(-1), `Why not? Press Enter to skip. ${"a".repeat(23)}the end`);
   x.end();
+});
+
+test("an ask about your account takes only a no here", () => {
+  const x = open({ kind: "press", target: "a.com", act: "press \"Buy\"", mine: true });
+  x.keys("y", "a", "n", "\r");
+  x.end();
+  assert.deepEqual(x.got.map(([, how]) => how), ["deny"]);
 });
 
 test("a rule's ask can't be allowed for good, and a plan asks what to change", () => {

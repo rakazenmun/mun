@@ -6,6 +6,9 @@ import { testing } from "./end.js";
 
 export const wash = (x, fn) => (typeof x === "string" ? fn(x) : Array.isArray(x) ? x.map((v) => wash(v, fn)) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, wash(v, fn)])) : x);
 
+// a terminal's text can end up in another program, so your account stays in mun
+export const hush = (r) => (r.mine ? { ...r, detail: "" } : r);
+
 const sentence = /^[\s\S]{60,}?[.!?:](?=\s)/;
 
 export const show = (x) => wash(x, (s) => veil(clean(s)));
@@ -59,8 +62,8 @@ export function feed(job, out) {
       const now = `${at(e)} ${e.status}`;
       if (job.tools.has(now) || e.status === "waiting" || (e.status === "denied" && e.output === undefined)) return;
       job.tools.add(now);
-      const { name, label, status, note = "", output = "", try: n, most, early } = e;
-      return say({ type: "tool", agent, id: e.n, name, label, status, ...(status !== "running" && { note, output }), ...(n && { try: n, most }), ...(early && { early }) });
+      const { name, label, status, note = "", output = "", mine, try: n, most, early } = e;
+      return say({ type: "tool", agent, id: e.n, name, label, status, ...(status !== "running" && { note, output: mine ? "" : output }), ...(n && { try: n, most }), ...(early && { early }) });
     }
     if (e.type === "rule") return say({ type: "note", agent, text: `Offered a rule: ${rules.view().offers.find((o) => o.id === e.offer)?.text}. You can add it in the app.` });
     if (e.type === "error") job.bad = [e.text, e.fix].filter(Boolean).join(" ");
@@ -70,7 +73,7 @@ export function feed(job, out) {
   const ask = (r) => {
     job.asks.set(r.id, r);
     const alone = job.alone(r);
-    say({ type: "ask", ...r, ...(alone && { alone: true }) }, clean);
+    say({ type: "ask", ...hush(r), ...(alone && { alone: true }) }, clean);
     alone?.();
   };
 

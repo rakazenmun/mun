@@ -104,6 +104,7 @@ import { begin } from "./agent/begin.js";
 import * as crew from "./term/crew.js";
 import * as boss from "./boss/desk.js";
 import { looksKey } from "../web/secret.js";
+import { theirs } from "../web/asks.js";
 
 // node gives an address 250 ms to connect, so a busy mun or a slow network lost a call that was on its way
 net.setDefaultAutoSelectFamilyAttemptTimeout(3000);
@@ -900,6 +901,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["DELETE", /^\/api\/plugins\/([\w-]+)$/, async (b, id) => (await plugins.remove(id), { plugins: plugins.list() })],
     ["POST", /^\/api\/requests\/(\w+)$/, (b, id) => {
       if (!["once", "always", "deny", "off"].includes(b.choice)) throw new Error("Bad choice.");
+      if (b.script === true && b.choice !== "deny" && broker.list().some((r) => r.id === id && theirs(r))) throw new Error("A script can't allow this one. Open mun to answer it.");
       if (!broker.answer(id, b.choice, b.why, b.command, b.script !== true, b.wide === true)) throw new Error("That request already ended.");
       return {};
     }],

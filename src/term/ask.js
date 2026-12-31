@@ -1,4 +1,4 @@
-import { askLine, canEdit, each, guideNotes, isOdd, unhide, wallNotes } from "../../web/asks.js";
+import { askLine, canEdit, each, guideNotes, isOdd, theirs, unhide, wallNotes } from "../../web/asks.js";
 import { cut, spaced, width } from "./text.js";
 
 const SOON = 500;
@@ -34,6 +34,7 @@ const notes = (r) => [
   r.test && r.detail,
   r.rule && `Your rule: ${r.rule}`,
   r.kind === "text" && "Local models can copy a tool call from a page or file they read. Check that you expected this one.",
+  r.mine && "You're signed in there, so what it sends only shows in mun. Open mun to allow it.",
   r.git && "Git can run code from these files the next time you use it in this folder.",
   r.kind === "helper" && "The helper uses the same key and model.",
   ...(r.guide ? guideNotes(r) : []),
@@ -43,6 +44,7 @@ export function keysOf(r) {
   if (r.kind === "plan") return { y: ["once", "go ahead"], n: ["deny", "not yet"] };
   if (r.guide) return { y: ["once", "allow"], n: ["deny", "don't use"], o: ["off", r.guide.own ? "turn off" : "turn off here"] };
   if (r.act === "setup") return { y: ["once", "allow"], n: ["deny", "deny"] };
+  if (r.mine) return { n: ["deny", "deny"] };
   if (r.kind === "signin") return { y: ["once", "sign in"], n: ["deny", "not now"] };
   const edit = canEdit(r) && !isOdd(r.target) && !r.target.includes("\n");
   return { y: ["once", "allow once"], ...(!r.rule && !each(r) && { a: ["always", "allow always"] }), ...(edit && { e: ["edit", "change it"] }), n: ["deny", "deny"] };
@@ -60,6 +62,7 @@ export function showAsk(s, raw) {
 
 export function noFlag(r) {
   if (r.rule) return "Denied. One of your rules says to ask you first.";
+  if (theirs(r)) return "Denied. Only you can allow this, in mun.";
   const flag = flagOf(r);
   return flag ? `Denied. Add --allow ${flag} to allow this.` : "Denied.";
 }

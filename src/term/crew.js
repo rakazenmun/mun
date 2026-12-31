@@ -17,7 +17,7 @@ import { clean } from "../bus.js";
 import { asksYou } from "../../web/catchup.js";
 import { plain } from "../../web/plain.js";
 import { result, testing } from "./end.js";
-import { feed, show, wash } from "./feed.js";
+import { feed, hush, show, wash } from "./feed.js";
 import { pick, spot } from "./serve.js";
 
 let quiet = false;
@@ -100,7 +100,7 @@ export function list() {
       folders: roots(a).map((x) => ({ folder: x.git?.repo || x.folder, ...(x.git && { base: x.git.base, branch: x.git.branch }) })),
     };
   });
-  return { agents: show(rows), asks: wash(asks, clean), projects: store.listProjects().length };
+  return { agents: show(rows), asks: wash(asks.map(hush), clean), projects: store.listProjects().length };
 }
 
 // start
