@@ -49,6 +49,26 @@
       "repo": "https://github.com/rakazenmun/mun",
       "folder": "examples/plugins/cozy-room",
       "commit": "dde4dfc5f1d71732c67c2b8ce9400e4cd0a99b83"
+    },
+    {
+      "id": "bug-fights",
+      "name": "Bug Fights",
+      "author": "mun",
+      "about": "Every job is a bug with a health bar, and your agents fight it.",
+      "access": ["page", "read", "ui"],
+      "repo": "https://github.com/rakazenmun/mun",
+      "folder": "examples/plugins/bug-fights",
+      "commit": "8b2cdac022cfe9957369aa349c1fa8c0f4eb9723"
+    },
+    {
+      "id": "anime-mode",
+      "name": "Anime Mode",
+      "author": "mun",
+      "about": "Agents get an aura, edits get speed lines, and a passing test gets a finisher.",
+      "access": ["page", "read", "ui"],
+      "repo": "https://github.com/rakazenmun/mun",
+      "folder": "examples/plugins/anime-mode",
+      "commit": "a008c5e619e187ecfda3c361f344481942b339ac"
     }
   ]
 }
