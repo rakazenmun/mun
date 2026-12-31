@@ -58,6 +58,7 @@ test.before(async () => {
   app = await launch({ env: { ...env, MUN_HOME: home, MUN_CHROME_BIN: "", MUN_ANTHROPIC_URL: mock.url, MUN_OLLAMA_HOST: "http://127.0.0.1:9", MUN_RELEASES_URL: "http://127.0.0.1:9" } });
   page = await app.firstWindow();
   page.setDefaultTimeout(LATE);
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1280, 860));
   page.on("pageerror", (e) => errors.push(e.stack));
   await page.waitForLoadState("domcontentloaded");
   cdp = await page.context().newCDPSession(page);
@@ -178,6 +179,7 @@ test("on a phone you sign in with your finger", async () => {
   await page.locator("mun-site").waitFor();
   await until(async () => (await state()).yours, "Control");
   await until(() => page.evaluate(() => !!document.querySelector("mun-site")?.drawn && document.querySelector("mun-site").w < 500), "A phone's page");
+  await until(() => page.evaluate(() => document.querySelector("mun-site").state.boxes?.length > 0), "The boxes");
   await page.waitForTimeout(500);
   await snap("phone-turn");
   assert.equal(await page.locator("mun-site .pv-keys").getAttribute("type"), "password");

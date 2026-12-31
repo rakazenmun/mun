@@ -188,7 +188,16 @@ test("you sign in, and the agent, its log and its pictures get none of it", { sk
   const files = fs.readdirSync(top, { recursive: true }).map((f) => path.join(top, f)).filter((f) => fs.lstatSync(f, { throwIfNoEntry: false })?.isFile());
   assert.ok(files.length > 5);
   const sid = [...a.ins.keys()].at(-1);
-  for (const f of files) for (const bad of [PASSWORD, CODE, sid]) assert.ok(!fs.readFileSync(f, "latin1").includes(bad), `${bad} in ${f}`);
+  for (const f of files) {
+    let text = "";
+    try {
+      text = fs.readFileSync(f, "latin1");
+    } catch (err) {
+      // windows locks what chrome has open
+      if (err.code !== "EBUSY") throw err;
+    }
+    for (const bad of [PASSWORD, CODE, sid]) assert.ok(!text.includes(bad), `${bad} in ${f}`);
+  }
 });
 
 test("another agent has none of the sign-in, and Forget ends it", { skip }, async () => {
