@@ -973,6 +973,7 @@ footer {
 .nw-plug, .nw-3 { height: 440vh; }
 .nw-4 { height: 560vh; }
 .nw-plug { --foot: 114px; }
+.nw-4 { --foot: 62px; }
 .nw .stick { text-align: center; }
 .nw .eyebrow { position: relative; margin: 0; padding-top: calc(52px + 3.6vh); color: rgb(var(--tone)); transition: color .8s; }
 .nw-glow { position: absolute; left: 50%; top: 64%; width: 120vmax; height: 90vmax; translate: -50% -50%; background: radial-gradient(closest-side, rgba(var(--tone), .3), rgba(var(--tone), .08) 55%, transparent 76%); pointer-events: none; }
