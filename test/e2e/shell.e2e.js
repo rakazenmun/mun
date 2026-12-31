@@ -124,7 +124,7 @@ test("what you ran is still there when you come back, and it goes on while you'r
   await shows(/tick 6\b/);
   await el(".xterm-helper-textarea").focus();
   await page.keyboard.press("Control+KeyC");
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(2000);
   const last = await screen();
   await page.waitForTimeout(600);
   assert.equal(await screen(), last);

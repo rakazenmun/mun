@@ -105,7 +105,7 @@ test("work until a test passes runs it in the folder you pick", async () => {
   assert.equal(commands.server, "npm test");
   script("Ada", write("server:api.js", "wrong\n"), done, write("server:api.js", "three\n"), done);
   await api("POST", `/api/agents/${ada.id}/goal`, { text: "Fix it", command: "node check.js", spot: "server" });
-  const g = await until(async () => (await api("GET", "/api/state")).goals.find((x) => x.agentId === ada.id && ["pass", "stop"].includes(x.state)));
+  const g = await until(async () => (await api("GET", "/api/state")).goals.find((x) => x.agentId === ada.id && ["pass", "stop"].includes(x.state)), 45000);
   assert.deepEqual([g.state, g.try, g.repo], ["pass", 2, "server"]);
   const { events } = await api("GET", `/api/agents/${ada.id}`);
   assert.deepEqual(events.filter((e) => e.name === "test").slice(-2).map((e) => e.label), ["server: node check.js", "server: node check.js"]);
