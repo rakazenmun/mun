@@ -960,7 +960,7 @@ img.full { max-width: 100%; max-height: 70vh; border-radius: calc(10px * var(--r
 .diff > div, .piece > div { display: flex; white-space: pre; min-width: max-content; }
 .diff > .piece { display: block; }
 .diff.two > .piece { min-width: 0; }
-.piece > .cut-bar { max-width: 100cqw; }
+.piece > .cut-bar { max-width: var(--wide, 100cqw); }
 .diff .no { width: 38px; flex: none; text-align: right; padding-right: 8px; color: var(--ink2); user-select: none; }
 .diff .sign { position: relative; width: 14px; flex: none; color: var(--ink2); user-select: none; }
 .diff .txt { padding-right: 12px; }
@@ -1012,8 +1012,8 @@ mun-lines { display: block; container-type: inline-size; }
 .diff.two .gap { min-width: 0; padding-left: 52px; }
 .pal-row .pal-file { font-size: calc(12.5px * var(--text)); }
 .note { display: grid; gap: 5px; background: var(--card); border: var(--border-w) solid var(--line); border-radius: calc(10px * var(--round)); padding: 10px 12px; font: calc(13px * var(--text))/1.45 var(--font); white-space: normal; }
-.diff .note { position: sticky; left: 10px; width: min(100cqw - 20px, 620px); margin: 6px 10px; box-shadow: var(--shadow); }
-.diff.two .note { width: calc(50cqw - 24px); }
+.diff .note { position: sticky; left: 10px; width: min(var(--wide, 100cqw) - 20px, 620px); margin: 6px 10px; box-shadow: var(--shadow); }
+.diff.two .note { width: calc(var(--wide, 100cqw) / 2 - 24px); }
 .diff.two .note.right { left: auto; margin-left: calc(50% + 10px); }
 .diff .t-key { color: light-dark(color-mix(in srgb, var(--t-key) 88%, var(--ink)), color-mix(in srgb, var(--t-key) 66%, var(--ink))); }
 .diff .t-str { color: light-dark(color-mix(in srgb, var(--t-str) 98%, var(--ink)), color-mix(in srgb, var(--t-str) 66%, var(--ink))); }

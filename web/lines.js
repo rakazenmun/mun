@@ -440,6 +440,8 @@ class Lines extends Notes {
 
   fit(wide = this.clientWidth) {
     const { v } = this;
+    // cqw counts the scrollbar in, and Undo was under it
+    if (wide) this.style.setProperty("--wide", `${wide}px`);
     if (!this.close || !v.units || !wide || v.two === (splits() && canSplit(wide))) return;
     this.swap(() => this.draw(wide));
   }
