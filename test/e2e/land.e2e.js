@@ -156,5 +156,10 @@ test("the page for conflicts opens after a merge in the same window", async () =
   await page.locator('[data-act="mg-fix"]').first().click({ timeout: 30000 });
   await page.locator("#mg-files .mg-clash").first().waitFor({ timeout: 30000 });
   await snap("land-4-conflict");
+  const was = await page.evaluate(() => [innerWidth, innerHeight]);
+  await page.setViewportSize({ width: 735, height: 811 });
+  const wide = await page.locator("#mg-files .mg-sides .diff").first().evaluate((el) => el.clientWidth);
+  assert.ok(wide > 300, `${wide} to read each version in`);
+  await page.setViewportSize({ width: was[0], height: was[1] });
   assert.deepEqual(errors, []);
 });
