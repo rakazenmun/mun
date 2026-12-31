@@ -276,7 +276,7 @@ test("removing a plugin deletes it and its data", async () => {
 
 test("the example plugins install and work", async () => {
   const ex = path.resolve("examples/plugins");
-  for (const name of ["clock", "chat-log", "midnight"]) {
+  for (const name of ["clock", "chat-log", "midnight", "cozy-room"]) {
     const look = await api("POST", "/api/plugins/inspect", { from: path.join(ex, name) });
     assert.equal(look.status, 200, look.body.error);
     const done = await api("POST", "/api/plugins/install", { stage: look.body.stage });
