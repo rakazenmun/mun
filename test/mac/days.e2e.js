@@ -284,7 +284,7 @@ test("2.6 an image, a PDF, a Word file and an Excel file go to the agent", async
   assert.match(all, /"type":"image"/);
   assert.match(all, /Hello from a PDF page one|"type":"document"/);
   assert.match(all, /Hello docx & friends/);
-  assert.match(all, /2\\tworld/);
+  assert.match(all, /2,world/);
   const dir = path.join(await folder(ada), "attachments");
   for (const f of ["a.pdf", "a.docx", "a.xlsx"]) assert.ok(fs.existsSync(path.join(dir, f)), f);
 });
