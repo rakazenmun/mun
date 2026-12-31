@@ -214,6 +214,19 @@ test("the boxes at the side start under a title that takes two rows", async () =
   assert.ok(panel.top >= head.bottom && panel.bottom <= form.top, JSON.stringify({ head, panel, form }));
 });
 
+test("an agent's live screen leaves room for its chat", async () => {
+  await go(`agent/${ada}`);
+  const seen = [];
+  for (const [w, h, least] of [[735, 811, 380], [960, 980, 290], [1280, 620, 400]]) {
+    await size(w, h);
+    await page.locator(".split").evaluate((el) => el.classList.add("has-screen"));
+    const over = await page.locator("#main").evaluate((el) => el.scrollWidth - el.clientWidth);
+    seen.push([w, Math.min((await spot(".col-feed")).width, least), over > 1, least]);
+  }
+  await page.locator(".split").evaluate((el) => el.classList.remove("has-screen"));
+  assert.deepEqual(seen, seen.map(([w, , , least]) => [w, least, false, least]));
+});
+
 test("Undo in a long diff isn't under the scrollbar", async () => {
   await go(`agent/${ada}/branch`);
   await size(1280, 620);

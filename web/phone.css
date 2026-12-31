@@ -127,7 +127,7 @@ mun-site.mine .ps-host { max-width: 60%; }
 .box h3 { min-height: 24px; }
 .box .rule .link { padding: 12px 10px; margin: -8px -10px; }
 .box .rule .kind { line-height: 30px; }
-.box .rule .kind .link { padding: 7px 4px; margin: -7px -4px; }
+.box .rule :is(.kind, span) > .link { padding: 7px 4px; margin: -7px -4px; }
 .rule button.val { min-height: 32px; }
 .files, .commits { max-height: none; }
 .files .file { min-height: 36px; }
