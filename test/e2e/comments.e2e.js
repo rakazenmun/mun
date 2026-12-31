@@ -287,6 +287,55 @@ test("a race copy takes comments and goes back to work on them", async () => {
   await check();
 });
 
+test("the cursor stays in the comment you type when another copy finishes", async () => {
+  let finish;
+  const { agents } = await page.evaluate(async () => (await fetch("/api/state", { headers: { "x-mun-token": document.querySelector('meta[name="mun-token"]').content } })).json());
+  mock.queue.by.Bo = [[{ tool: "write_file", input: { path: "days.py", content: "week = 7\nyear = 365\n" } }], [{ text: "Bo's done." }]];
+  mock.queue.by.Cy = [Object.assign([{ text: "Cy's done." }], { when: new Promise((done) => (finish = done)) })];
+  const race = await post("/api/races", { ids: ["Bo", "Cy"].map((n) => agents.find((a) => a.name === n).id), job: "Count the days", folder: work });
+  await go("#/chat");
+  await page.reload();
+  await go("#/race");
+  const lane = page.locator('.lane[data-lane="0"]');
+  await lane.locator('[data-act="race-keep"]').waitFor();
+  await lane.locator(".cf .plus").waitFor();
+  await lane.locator(".cf").click();
+  await lane.locator(".ln", { hasText: "year = 365" }).locator(".txt").click();
+  const box = lane.locator(".note.write textarea");
+  await page.keyboard.type("Year leap");
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowLeft");
+  const first = await box.elementHandle();
+  finish();
+  await page.waitForFunction((el) => !el.isConnected, first);
+  await page.keyboard.type("not ");
+  assert.equal(await box.inputValue(), "Year not leap");
+  const again = () => lane.locator(".lane-end").evaluate((el) => (el.innerHTML = el.innerHTML));
+  await again();
+  await page.keyboard.type("a ");
+  await again();
+  await page.keyboard.type("big ");
+  assert.equal(await box.inputValue(), "Year not a big leap");
+  await page.keyboard.press("Escape");
+  await box.waitFor({ state: "detached" });
+  await post(`/api/races/${race.id}/drop`, {});
+});
+
+test("the cursor stays in the message box when the page draws it again", async () => {
+  await go("#/chat");
+  const box = main(".composer textarea");
+  await box.click();
+  await page.keyboard.type("fix dates");
+  for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowLeft");
+  await box.evaluate((el) => {
+    const now = el.cloneNode();
+    now.value = el.value;
+    el.replaceWith(now);
+  });
+  await page.keyboard.type("the ");
+  assert.equal(await box.inputValue(), "fix the dates");
+  await box.fill("");
+});
+
 test("a very long change opens fast and stays quick to move around in", async () => {
   const big = Array.from({ length: 60000 }, (_, i) => `row_${i} = make(${i}, "a value for this row")`).join("\n") + "\n";
   mock.queue.by.Bo = [[{ tool: "write_file", input: { path: "big.py", content: big } }], [{ text: "ok" }]];

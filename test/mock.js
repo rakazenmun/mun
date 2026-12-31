@@ -173,6 +173,7 @@ export function mockServer() {
           res.writeHead(400, { "content-type": "application/json" });
           return res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: next.fail } }));
         }
+        if (next.when) return void next.when.then(() => sse(res, anthropicEvents(next)));
         if (!next.pace) return sse(res, anthropicEvents(next));
         res.writeHead(200, { "content-type": "text/event-stream" });
         const list = anthropicEvents(next);
