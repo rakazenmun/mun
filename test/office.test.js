@@ -224,6 +224,32 @@ test("formulas from real sheets give what Excel gives", () => {
   assert.deepEqual(Object.fromEntries(s.rows[3].map((c) => [c.f, c.v ?? c.err])), want);
 });
 
+test("a sum over a changed range is right, and Excel is told to take it", async () => {
+  const rows = [["a", 3, "x"], ["bb", 10, "y"], ["a", -4, "x"]].map((r) => r.map((v) => ({ v })));
+  const want = {
+    "SUM(IF(B1:B3>2,1,0))": 2, "SUM(ABS(B1:B3))": 17, 'MAX(IF(A1:A3="a",B1:B3))': 3, "SUM(B1:B3/2)": 4.5, 'INDEX(C1:C3,MATCH(1,(A1:A3="bb")*(B1:B3=10),0))': "y", "SUM(IFERROR(A1:A3*1,1))": 3,
+    "SUMPRODUCT(LEN(A1:A3))": 4, "SUMPRODUCT(1/COUNTIF(A1:A3,A1:A3))": 2, 'SUM(COUNTIF(A1:A3,{"a","bb"}))': 3, "SUM(LARGE(B1:B3,{1,2}))": 13, 'SUMIF(A1:A3,"a",B1)': -1, "0.1+0.2=0.3": true, "RANK(99,B1:B3)": "#N/A",
+  };
+  const s = { name: "S", rows: [...rows, Object.keys(want).map((f) => ({ f }))] };
+  work([s]);
+  assert.deepEqual(Object.fromEntries(s.rows[3].map((c) => [c.f, c.v ?? c.err])), want);
+  const { asArray } = await import("../src/office/sums.js");
+  assert.deepEqual(Object.keys(want).map(asArray), [true, true, true, true, true, true, ...Array(7).fill(false)]);
+  await go("write_file", { path: "marks.xlsx", content: "Cost\n3\n10\n=SUM(IF(A2:A3>2,1,0))\n=SUM(A2:A3)" });
+  const xml = unzip(fs.readFileSync(at("marks.xlsx")))["xl/worksheets/sheet1.xml"]();
+  assert.match(xml, /<f t="array" ref="A4">SUM\(IF/);
+  assert.match(xml, /<f>SUM\(A2:A3\)<\/f>/);
+});
+
+test("counting every line of a long list against all others doesn't hold mun up", () => {
+  const s = { name: "S", rows: Array.from({ length: 20000 }, (_, i) => [{ v: `n${i}` }]) };
+  s.rows[0][1] = { f: "SUMPRODUCT(1/COUNTIF(A1:A20000,A1:A20000))" };
+  const from = Date.now();
+  work([s]);
+  assert.ok(Date.now() - from < 3000);
+  assert.equal(s.rows[0][1].none, true);
+});
+
 test("newer functions get the mark Excel looks for, and lose it again", async () => {
   const { fromFile, toFile } = await import("../src/office/sums.js");
   const f = 'DAYS(B1,A1)+RANK.EQ(A1,A:A)+SUM(A1)&"XOR("';

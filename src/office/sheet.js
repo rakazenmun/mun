@@ -1,6 +1,6 @@
 import { parse, attr, kid, kids, all, has, esc } from "./xml.js";
 import { cells as columns, isTable, table } from "./text.js";
-import { work, refs, toFile, fromFile, letters, column, nameOf, serial, dateOf } from "./sums.js";
+import { work, asArray, refs, toFile, fromFile, letters, column, nameOf, serial, dateOf } from "./sums.js";
 import { top, NS, rels, pack, links, theme, pale, deep, COLOR, FONT } from "./parts.js";
 
 const S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -306,7 +306,7 @@ export function write(sheets, { color = COLOR, font = FONT } = {}) {
         const long = typeof c.v === "string" && (c.v.includes("\n") || c.v.length > 54) && !titles.includes(i);
         const st = titles.includes(i) ? style(2, 0, 0) : i === head ? style(3, 2, 1, "", `vertical="center"${right[k] ? ' horizontal="right"' : ""}${long ? ' wrapText="1"' : ""}`) : totals.includes(i) ? style(1, 0, 2, c.fmt) : style(c.bold ? 1 : 0, 0, 0, c.fmt, long ? 'vertical="top" wrapText="1"' : isDate(c.fmt) ? 'horizontal="left"' : "");
         const a = `<c r="${at}"${st ? ` s="${st}"` : ""}`;
-        const f = c.f === undefined ? "" : `<f>${esc(toFile(c.f))}</f>`;
+        const f = c.f === undefined ? "" : fXml(c.f, at);
         if (c.err) return `${a} t="e">${f}<v>${c.err === "#LOOP!" ? "#REF!" : c.err}</v></c>`;
         if (typeof c.v === "string") return f ? `${a} t="str">${f}<v>${esc(c.v)}</v></c>` : `${a} t="inlineStr"><is><t xml:space="preserve">${esc(c.v.slice(0, 32767))}</t></is></c>`;
         if (typeof c.v === "boolean") return `${a} t="b">${f}<v>${c.v ? 1 : 0}</v></c>`;
@@ -445,9 +445,11 @@ export function patch(s, row, before, after, why) {
   return out;
 }
 
+const fXml = (f, at) => `<f${asArray(f) ? ` t="array" ref="${at}"` : ""}>${esc(toFile(f))}</f>`;
+
 function cellXml(r, c, cell, el) {
   const head = `<c r="${nameOf(r, c)}"${el && attr(el, "s") ? ` s="${esc(attr(el, "s"))}"` : ""}`;
-  const f = cell.f === undefined ? "" : `<f>${esc(toFile(cell.f))}</f>`;
+  const f = cell.f === undefined ? "" : fXml(cell.f, nameOf(r, c));
   if (f) return typeof cell.v === "string" ? `${head} t="str">${f}<v>${esc(cell.v)}</v></c>` : typeof cell.v === "boolean" ? `${head} t="b">${f}<v>${cell.v ? 1 : 0}</v></c>` : `${head}>${f}${typeof cell.v === "number" ? `<v>${cell.v}</v>` : ""}</c>`;
   if (cell.v === null || cell.v === undefined) return `${head}/>`;
   if (typeof cell.v === "string") return `${head} t="inlineStr"><is><t xml:space="preserve">${esc(cell.v)}</t></is></c>`;

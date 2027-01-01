@@ -138,6 +138,8 @@ function compare(a, b) {
   if (b === null) b = typeof a === "string" ? "" : typeof a === "boolean" ? false : 0;
   if (rank(a) !== rank(b)) return rank(a) - rank(b);
   if (typeof a === "string") [a, b] = [a.toLowerCase(), b.toLowerCase()];
+  // Excel looks at 15 digits, so 0.1+0.2 is 0.3
+  if (isNum(a) && a !== b && a.toPrecision(15) === b.toPrecision(15)) return 0;
   return a < b ? -1 : a > b ? 1 : 0;
 }
 const ops = { "=": (n) => n === 0, "<>": (n) => n !== 0, "<": (n) => n < 0, ">": (n) => n > 0, "<=": (n) => n <= 0, ">=": (n) => n >= 0 };
@@ -230,7 +232,7 @@ const calls = {
   },
   LARGE: (a, n) => sorted([a]).at(-num(n)) ?? fail("#NUM!"),
   SMALL: (a, n) => sorted([a])[num(n) - 1] ?? fail("#NUM!"),
-  RANK: (n, list, up) => 1 + nums([list]).filter((v) => (up && num(up) ? v < num(n) : v > num(n))).length,
+  RANK: (n, list, up) => (nums([list]).includes(num(n)) ? 1 + nums([list]).filter((v) => (up && num(up) ? v < num(n) : v > num(n))).length : fail("#N/A")),
   COUNT: (...a) => flat(a).filter(isNum).length,
   COUNTA: (...a) => flat(a).filter((v) => v !== null).length,
   COUNTBLANK: (a) => flat([a]).filter((v) => v === null || v === "").length,
@@ -378,6 +380,36 @@ const tried = (fn) => {
 // these leave out an empty cell or a word, also when the cell is named on its own
 const loose = new Set(["SUM", "PRODUCT", "AVERAGE", "MEDIAN", "MIN", "MAX", "STDEV", "STDEV.S", "STDEV.P", "VAR"]);
 
+// these take one value, so over a range they give a whole range back
+const single = new Set("ABS INT TRUNC ROUND ROUNDUP ROUNDDOWN CEILING FLOOR MOD SQRT POWER EXP LN LOG LOG10 SIN COS TAN NOT ISBLANK ISNUMBER ISTEXT ISERROR LEN LEFT RIGHT MID UPPER LOWER PROPER TRIM VALUE SUBSTITUTE FIND SEARCH EXACT REPT DATE YEAR MONTH DAY WEEKDAY DAYS EDATE EOMONTH".split(" "));
+// and these take one in some places
+const alone = (name, i) => ({ COUNTIF: i === 1, SUMIF: i === 1, AVERAGEIF: i === 1, LARGE: i === 1, SMALL: i === 1, RANK: !i, MATCH: !i, XLOOKUP: !i, VLOOKUP: i === 0 || i === 2, HLOOKUP: i === 0 || i === 2, COUNTIFS: i % 2 === 1, SUMIFS: i > 0 && i % 2 === 0, AVERAGEIFS: i > 0 && i % 2 === 0, MAXIFS: i > 0 && i % 2 === 0, MINIFS: i > 0 && i % 2 === 0 })[name] || false;
+const many = (v) => Array.isArray(v) && (v.length > 1 || v[0].length > 1);
+
+function over(args, fn) {
+  const all = args.filter(many);
+  if (!all.length) return fn(...args.map((v) => (Array.isArray(v) ? first(v) : v)));
+  const [rows, cols] = [Math.max(...all.map((v) => v.length)), Math.max(...all.map((v) => v[0].length))];
+  const at = (v, y, x) => (Array.isArray(v) ? v[v.length === 1 ? 0 : y]?.[v[0].length === 1 ? 0 : x] ?? null : v);
+  return Array.from({ length: rows }, (_, y) => Array.from({ length: cols }, (_, x) => tried(() => fn(...args.map((v) => at(v, y, x))))));
+}
+
+// Excel only takes a sum over a changed range, like SUM((A1:A9>2)*B1:B9), when the file marks it
+const iffy = /^(IF|IFERROR|IFNA)$/;
+function wide(n) {
+  if (n.t === "ref") return n.v.includes(":");
+  if (n.t === "call") return n.args.some((a, i) => (single.has(n.v) || iffy.test(n.v) || alone(n.v, i)) && wide(a));
+  return [n.a, n.b].some((x) => x && wide(x));
+}
+function marked(n, inside, free) {
+  if (!n || ["ref", "list"].includes(n.t)) return false;
+  const call = n.t === "call";
+  if (inside && wide(n) && (!free || (call && iffy.test(n.v)))) return true;
+  const takes = call && !single.has(n.v) && !iffy.test(n.v);
+  return [n.a, n.b, ...(n.args || [])].some((x, i) => marked(x, inside || takes, takes ? n.v === "SUMPRODUCT" || (free && alone(n.v, i - 2)) : free));
+}
+export const asArray = (f) => tried(() => marked(tree(cut(f)))) === true;
+
 // sheets is [{name, rows: [[{v, f}]]}] and each formula cell gets its v, or an err
 export function work(sheets) {
   const by = new Map(sheets.map((s) => [s.name.toLowerCase(), s]));
@@ -421,10 +453,9 @@ export function work(sheets) {
     if (n.t === "list") return n.rows.map((r) => r.map((x) => first(run(x, sheet))));
     if (n.t === "sign") {
       const a = run(n.a, sheet);
-      if (n.v === "+") return a;
-      return Array.isArray(a) ? a.map((r) => r.map((v) => (v instanceof Err ? v : tried(() => -num(v))))) : -num(a);
+      return n.v === "+" ? a : over([a], (v) => -num(v));
     }
-    if (n.t === "part") return num(run(n.a, sheet)) / 100;
+    if (n.t === "part") return over([run(n.a, sheet)], (v) => num(v) / 100);
     if (n.t === "do") {
       const each = (a, b) => {
         if (n.v === "&") return str(a) + str(b);
@@ -436,13 +467,7 @@ export function work(sheets) {
         if (n.v === "^") return x ** y;
         return y ? x / y : fail("#DIV/0!");
       };
-      const [a, b] = [run(n.a, sheet), run(n.b, sheet)];
-      if (!Array.isArray(a) && !Array.isArray(b)) return each(a, b);
-      const big = Array.isArray(a) ? a : b;
-      return big.map((r, y) => r.map((_, x) => {
-        const at = (v) => (Array.isArray(v) ? v[v.length === 1 ? 0 : y]?.[v[0].length === 1 ? 0 : x] ?? null : v);
-        return tried(() => each(at(a), at(b)));
-      }));
+      return over([run(n.a, sheet), run(n.b, sheet)], each);
     }
     if (n.t === "name") return /^(TRUE|FALSE)$/.test(n.v) ? n.v === "TRUE" : fail("#NAME?");
     const { v: name, args } = n;
@@ -450,13 +475,17 @@ export function work(sheets) {
     const safe = (i, only) => {
       try {
         const v = at(i);
-        return first(v) instanceof Err ? { err: first(v) } : { v };
+        return !many(v) && first(v) instanceof Err ? { err: first(v) } : { v };
       } catch (err) {
         if (!(err instanceof Err) || (only && err.code !== only)) throw err;
         return { err };
       }
     };
-    if (name === "IF") return yes(at(0)) ? at(1) : args.length > 2 ? at(2) : false;
+    if (name === "IF") {
+      const is = at(0);
+      if (many(is)) return over([is, tried(() => at(1)), args.length > 2 ? tried(() => at(2)) : false], (v, a, b) => (yes(v) ? a : b));
+      return yes(is) ? at(1) : args.length > 2 ? at(2) : false;
+    }
     if (name === "IFS") {
       for (let i = 0; i < args.length; i += 2) if (yes(at(i))) return at(i + 1);
       fail("#N/A");
@@ -469,15 +498,33 @@ export function work(sheets) {
     }
     if (name === "IFERROR" || name === "IFNA") {
       const got = safe(0, name === "IFNA" && "#N/A");
+      if (many(got.v)) return over([got.v, tried(() => at(1))], (v, other) => (v instanceof Err && (name === "IFERROR" || v.code === "#N/A") ? other : v));
       return got.err ? at(1) : got.v;
     }
-    if (name === "ISERROR") return !!safe(0).err;
+    if (name === "ISERROR") {
+      const got = safe(0);
+      return many(got.v) ? over([got.v], (v) => v instanceof Err) : !!got.err;
+    }
     const fn = Object.hasOwn(calls, name) && calls[name];
     if (!fn) {
       odd.add(name);
       fail("#MUN?");
     }
-    return fn(...args.map((a, i) => (loose.has(name) && a.t === "ref" && !a.v.includes(":") ? [[at(i)]] : at(i))));
+    if (single.has(name)) return over(args.map((_, i) => at(i)), fn);
+    const each = (...all) => {
+      const some = all.map((_, i) => i).filter((i) => alone(name, i));
+      if (!some.some((i) => many(all[i]))) return fn(...all);
+      const size = (v) => (Array.isArray(v) ? v.length * v[0].length : 1);
+      if ((steps += Math.max(...some.map((i) => size(all[i]))) * Math.max(...all.map(size))) > MOST * 20) fail("#BUSY!");
+      return over(some.map((i) => all[i]), (...v) => fn(...all.map((x, i) => (some.includes(i) ? v[some.indexOf(i)] : x))));
+    };
+    // the range to add up only needs its first cell
+    if (/^(SUMIF|AVERAGEIF)$/.test(name) && args[2]?.t === "ref") {
+      const [from, to] = [at(0), args[2]];
+      const [y, x] = spot(to.v.split(":")[0].replace(/^([A-Z]+)$/, (c) => `${c}1`));
+      if (many(from)) return each(from, at(1), run({ ...to, v: `${nameOf(y, x)}:${nameOf(y + from.length - 1, x + from[0].length - 1)}` }, sheet));
+    }
+    return each(...args.map((a, i) => (loose.has(name) && a.t === "ref" && !a.v.includes(":") ? [[at(i)]] : at(i))));
   };
 
   // a long chain of cells that each need the one above ran out of stack
