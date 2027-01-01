@@ -158,6 +158,22 @@ test("half an emoji or a reply of only line breaks never reaches a company", asy
   calm();
 });
 
+test("a message to everyone waits out a moment without wifi", async () => {
+  const p = await api("POST", "/api/projects", { name: "Wifi" });
+  const r = await make("Hal", { project: p.id });
+  await make("Ivy", { project: p.id });
+  const was = mock.queue.check;
+  let n = 0;
+  mock.queue.fail.anthropic = () => (n++ < 2 ? { status: 503 } : null);
+  mock.queue.check = () => JSON.stringify({ Hal: { reason: "his part", step_in: true }, Ivy: { reason: "no", step_in: false } });
+  mock.queue.by.Hal = [say("on it")];
+  await api("POST", "/api/chat", { to: "everyone", text: "who can fix this", project: p.id });
+  await until(() => last(r)?.text === "on it");
+  assert.equal(store.chatLog().some((m) => m.project === p.id && m.from === "mun"), false);
+  mock.queue.check = was;
+  calm();
+});
+
 test("a bad picture and too many of them can leave a chat with any company", async () => {
   const { unpicture, sound } = await import("../src/agent/mend.js");
   const { refused } = await import("../src/providers/blind.js");

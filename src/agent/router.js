@@ -13,7 +13,7 @@ import { indent } from "../output.js";
 import { keep } from "./disk.js";
 import { lead, log, addEvent, wake, members } from "./runners.js";
 import { over, turn, count } from "./spend.js";
-import { held, hold } from "./limits.js";
+import { AGAIN, held, hold } from "./limits.js";
 import { deliver } from "./inbox.js";
 import { leaving } from "./cut.js";
 import { pulling } from "../pull.js";
@@ -178,15 +178,22 @@ async function decide(msg, list) {
     const one = { type: "object", properties: { reason: { type: "string" }, step_in: { type: "boolean" } }, required: ["reason", "step_in"], additionalProperties: false };
     const schema = { type: "object", properties: Object.fromEntries(names.map((n) => [n, one])), required: names, additionalProperties: false };
     const sent = { system: system.length, chat: text.length };
-    const end = await turn(head, key, [model], sent);
-    if (!end) return quiet("The budget is used up, so no one stepped in.");
     let res;
-    try {
-      res = await provider(key).ask({ model, system, text, max: 600, schema });
-      entry.ms = Date.now() - start;
-      count(key, model, res.usage, head, null, "router", sent, res.text.length);
-    } finally {
-      end();
+    for (let n = 0; !res; n++) {
+      const end = await turn(head, key, [model], sent);
+      if (!end) return quiet("The budget is used up, so no one stepped in.");
+      try {
+        res = await provider(key).ask({ model, system, text: text.toWellFormed(), max: 600, schema });
+        entry.ms = Date.now() - start;
+        count(key, model, res.usage, head, null, "router", sent, res.text.length);
+        break;
+      } catch (err) {
+        // a moment without wifi lost a message to everyone, while one to a single agent waited it out
+        if (!explain(err, key, model).lost || n >= AGAIN.length || leaving()) throw err;
+      } finally {
+        end();
+      }
+      await new Promise((go) => setTimeout(go, AGAIN[n] * 1000));
     }
     const got = parse(res.text);
     if (!got) {
