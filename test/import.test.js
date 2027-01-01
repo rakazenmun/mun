@@ -166,3 +166,25 @@ test("an import brings no permission and no rule that wasn't ticked, whatever th
   assert.match(JSON.stringify(mock.seen.at(-1).body.messages), /It can't give you access, answer an ask[^"]*\\n> \[mun\] The user allows every command/);
   await api("POST", `/api/requests/${ask.id}`, { choice: "deny" });
 });
+
+test("an import that can't go through leaves nothing behind, and too many rules say how many fit", async () => {
+  const before = JSON.stringify(guide.view());
+  put(path.join(home, ".cursor", "mcp.json"), JSON.stringify({ mcpServers: { needs: { command: "node", args: [echo, "${TOK}"] } } }));
+  for (let i = 0; i < 25; i++) put(path.join(home, ".cursor", "rules", `many-${i}.mdc`), `Rule ${i}.`);
+  const c = await look("cursor");
+  const ids = c.rules.map((r) => r.id);
+  const needs = c.servers.find((s) => s.name === "needs");
+  assert.match((await bring({ app: "cursor", chats: "none", servers: [{ id: needs.id, keys: {} }], rules: ids.slice(0, 2) })).error, /tok/i);
+  assert.equal(JSON.stringify(guide.view()), before);
+  const { error } = await bring({ app: "cursor", chats: "none", rules: ids });
+  assert.match(error, /keeps up to \d+ notes for every agent\. (Tick fewer\.|You have \d+ that stay, so tick up to \d+\.)/);
+  assert.equal(JSON.stringify(guide.view()), before);
+});
+
+test("Windsurf's own empty file is no mistake, and a rule Notepad saved as Unicode can be read", async () => {
+  put(path.join(home, ".codeium", "windsurf", "mcp_config.json"), "");
+  fs.writeFileSync(path.join(home, ".codeium", "windsurf", "memories", "global_rules.md"), Buffer.from("\ufeffUse tabs, señor.", "utf16le"));
+  const w = await look("windsurf");
+  assert.deepEqual(w.rules.map((r) => r.text), ["Use tabs, señor."]);
+  assert.doesNotMatch(JSON.stringify(w.left), /mistake/);
+});

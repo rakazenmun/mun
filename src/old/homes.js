@@ -13,7 +13,10 @@ export function textOf(file, most = 1e6) {
   try {
     fd = fs.openSync(file, O_RDONLY | O_NONBLOCK);
     const s = fs.fstatSync(fd);
-    return s.isFile() && s.size <= most ? fs.readFileSync(fd, "utf8") : "";
+    if (!s.isFile() || s.size > most) return "";
+    const data = fs.readFileSync(fd);
+    // notepad on windows could save it this way
+    return data[0] === 0xff && data[1] === 0xfe ? data.toString("utf16le") : data.toString();
   } catch {
     return "";
   } finally {

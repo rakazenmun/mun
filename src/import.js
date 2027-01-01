@@ -109,8 +109,10 @@ export function bring({ app: id, chats, servers = [], rules = [], keys }) {
   const notes = held.rules.filter((r) => rules.includes(r.id));
   const ids = { all: held.all, month: held.month }[chats] || [];
   if (!ids.length && !servers.length && !notes.length && keys !== true) throw new Error("Pick something first.");
-  if (notes.length) guide.keep(notes.map((r) => ({ name: freeName(r.name, app.name), from: app.name, text: r.text })));
+  const own = notes.map((r) => ({ name: freeName(r.name, app.name), from: app.name, text: r.text }));
+  if (own.length) guide.keep(own, true);
   if (servers.length) mcp.bring(servers);
+  if (own.length) guide.keep(own);
   if (keys === true && app.keys) store.setSettings({ keys: app.keys });
   const came = [
     ids.length && { what: "chats", n: ids.length },

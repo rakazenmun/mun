@@ -182,7 +182,10 @@ export function read(app, file, home = "") {
   let data;
   try {
     out.file = fs.realpathSync(file);
-    data = (app.id === "codex" ? parse : json)(load(file));
+    const text = load(file);
+    // windsurf makes the file before there's anything to put in it
+    if (app.id === "windsurf" && !text.trim()) return null;
+    data = (app.id === "codex" ? parse : json)(text);
     if (!isMap(data)) throw new Error("Bad JSON");
   } catch (err) {
     if (["ENOENT", "ENOTDIR"].includes(err.code)) return null;

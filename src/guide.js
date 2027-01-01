@@ -273,7 +273,8 @@ const yours = () => project(YOURS)?.files || [];
 // a project can have a CLAUDE.md of its own too
 const keyFor = (f) => `${f.path} (every project)`;
 
-export function keep(list) {
+// only looks whether they fit when it's a try
+export function keep(list, only) {
   const all = list.map(({ name, from, text }) => {
     const whole = tidy(clean(String(text ?? "").slice(0, BYTES)));
     if (!whole) throw new Error("Write the notes first.");
@@ -282,7 +283,8 @@ export function keep(list) {
   });
   const p = make(YOURS);
   const files = [...p.files.filter((f) => !all.some((n) => n.path === f.path)), ...all];
-  if (files.length > MANY) throw new Error(`mun keeps up to ${MANY} notes for every agent. Remove one first.`);
+  if (files.length > MANY) throw new Error(`mun keeps up to ${MANY} notes for every agent. ${only ? (files.length > all.length ? `You have ${files.length - all.length} that stay, so tick up to ${Math.max(0, MANY + all.length - files.length)}.` : "Tick fewer.") : "Remove one first."}`);
+  if (only) return;
   p.files = files;
   save();
 }
