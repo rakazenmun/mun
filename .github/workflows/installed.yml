@@ -35,7 +35,7 @@ jobs:
       MUN_E2E_SHOTS: ${{ github.workspace }}/e2e-shots
       TAG: ${{ inputs.tag }}
       PACK: ${{ matrix.os == 'macos-latest' && '--mac dmg --arm64' || matrix.os == 'windows-latest' && '--win nsis --x64' || '--linux deb --x64' }}
-      FILE: ${{ matrix.os == 'macos-latest' && 'mun-*-mac-arm64.dmg' || matrix.os == 'windows-latest' && 'mun-*-win-x64.exe' || 'mun-*-linux-*.deb' }}
+      FILE: ${{ matrix.os == 'macos-latest' && 'mun-*-mac-arm64.dmg' || matrix.os == 'windows-latest' && 'mun-*-win-x64.exe' || 'mun-*-linux-amd64.deb' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
