@@ -1,5 +1,6 @@
 import { declined } from "./most.js";
 import { refused } from "./blind.js";
+import { patient } from "./patient.js";
 
 let OpenAI;
 const load = async () => (OpenAI ||= (await import("openai")).default);
@@ -24,12 +25,12 @@ export function openai(secret, baseURL, plan, heard = () => {}) {
   const reach = async (...a) => {
     const res = await fetch(...a);
     heard(res.headers);
-    return res;
+    return patient(res);
   };
   let made;
   async function connect() {
     await load();
-    return plan ? new OpenAI({ apiKey: await plan.token(), baseURL: base }) : (made ||= new OpenAI({ apiKey: secret || "none", baseURL: base, fetch: reach }));
+    return plan ? new OpenAI({ apiKey: await plan.token(), baseURL: base, fetch: reach }) : (made ||= new OpenAI({ apiKey: secret || "none", baseURL: base, fetch: reach }));
   }
 
   async function step(args) {

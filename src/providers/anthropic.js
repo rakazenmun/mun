@@ -1,5 +1,6 @@
 import { declined } from "./most.js";
 import { refused } from "./blind.js";
+import { patient } from "./patient.js";
 
 let Anthropic;
 const load = async () => (Anthropic ||= (await import("@anthropic-ai/sdk")).default);
@@ -30,7 +31,7 @@ export function anthropic(secret, baseURL, heard = () => {}) {
   const reach = async (...a) => {
     const res = await fetch(...a);
     heard(res.headers);
-    return res;
+    return patient(res);
   };
   let made;
   const connect = async () => (made ||= new (await load())({ apiKey: secret, baseURL: baseURL || "https://api.anthropic.com", fetch: reach }));

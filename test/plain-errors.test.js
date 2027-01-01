@@ -50,6 +50,12 @@ test("another service's wrong address isn't a missing model", () => {
   assert.match(say(fail(400, { error: { message: "foo is not a valid model ID" } }), "openrouter"), /^OpenRouter has no model called m-1\./);
 });
 
+test("a hotel's sign-in page doesn't send OpenRouter people to fix an address", () => {
+  const page = Object.assign(fail(200, "200 OK"), { web: true });
+  assert.match(say(page, "openrouter"), /^OpenRouter sent back a web page, .* Your network may want you to sign in first\./);
+  assert.match(say(page, "custom", { url: "https://api.example.com" }), /Check its address\. It usually ends in \/v1/);
+});
+
 test("LM Studio's own errors say what to do there", () => {
   assert.match(say(fail(404, { error: { message: "No models loaded. Please load a model in the developer page." , code: "model_not_found" } }), "lmstudio"), /^LM Studio has no model loaded\. Load m-1 in LM Studio/);
   for (const text of ["Model unloaded.", "The model has crashed without additional information. (Exit code: 1)", 'Failed to load model "x". Error: insufficient system resources.']) assert.match(say(fail(400, { error: text }), "lmstudio"), /^LM Studio couldn't run m-1\. Load it again/, text);

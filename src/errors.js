@@ -159,7 +159,7 @@ export function explain(err, key, model) {
     if (key.provider === "ollama") return out(`Ollama isn't running at ${key.url || "http://localhost:11434"}.`, "Open the Ollama app or run `ollama serve`, then send the message again.");
     return away();
   }
-  if (err.web && status < 500 && status !== 401 && status !== 403) return out(`${who} sent back a web page, not a model's answer.`, "Check its address. It usually ends in /v1.");
+  if (err.web && status < 500 && status !== 401 && status !== 403) return out(`${who} sent back a web page, not a model's answer.`, key.provider === "openrouter" ? "Your network may want you to sign in first. Open any website in your browser, then send the message again." : "Check its address. It usually ends in /v1.");
   if (key.provider === "openrouter" && status === 402 && e.metadata?.limit_source === "openrouter_in_flight_budget") return out(`${who} is waiting for your other requests to finish.`, "", Date.now() + delay(err, details, key.provider));
   if (clouds.includes(key.provider) && status >= 400 && status < 500 && /<!doctype|<html/i.test(text)) return out(`${who} sent back a web page, not a model's answer.`, "A VPN, a firewall or your network can be in the way.");
   // openrouter sends 403 for its own rules and key limits too, and its text says which
@@ -178,7 +178,7 @@ export function explain(err, key, model) {
   if (status === 401 || status === 403 || /authentication|permission_denied|API_KEY_INVALID|invalid.api.key|incorrect api key|organization has been disabled/i.test(`${kind} ${text}`)) {
     return { ...out(`${who} didn't accept this API key.`, "Check the key on the API Keys page, or add a new one."), way: "key" };
   }
-  if (status === 413 || /prompt is too long|context.length|context.size|context window|input token count|maximum context|too many tokens/i.test(`${kind} ${text}`)) {
+  if (status === 413 || (status !== 429 && /prompt is too long|context.length|context.size|context window|input token count|maximum context|too many tokens/i.test(`${kind} ${text}`))) {
     if (key.provider === "lmstudio") return out(`This chat is too long for ${model}.`, "Load the model in LM Studio with a longer context, or clear the chat from the agent's ··· menu.");
     if (key.provider === "custom") return out(`This chat is too long for ${model}.`, "If the server is yours, start it with a longer context. Or clear the chat from the agent's ··· menu.");
     return out(`This chat is too long for ${model}.`, "Clear the chat from the agent's ··· menu, or pick a model with a bigger context window.");
