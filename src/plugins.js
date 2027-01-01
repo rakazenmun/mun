@@ -52,10 +52,17 @@ const shipped = fileURLToPath(new URL("../plugins/", import.meta.url));
 store.folder(dir);
 await clear(path.join(dir, ".stage"));
 
+// npm ends with where its log is and that there's a newer npm, the reason stands first
+function why(text) {
+  const all = text.trim().split("\n");
+  const npm = all.filter((l) => /^npm (error|ERR!) /.test(l) && !/complete log/.test(l)).map((l) => l.replace(/^npm (error|ERR!) /, ""));
+  return npm.length ? npm.slice(0, 3).join(" ") : all.slice(-3).join(" ");
+}
+
 // only npm needs a shell on windows and its args are fixed
 function run(cmd, args, cwd, env) {
   return new Promise((done, fail) => {
-    execFile(cmd, args, { cwd, env: { ...process.env, ...env }, timeout: 300000, shell: cmd === "npm" && process.platform === "win32" }, (err, out, errs) => (err ? fail(new Error(err.code === "ENOENT" ? `${cmd} isn't installed.` : String(errs || err.message).trim().split("\n").slice(-3).join(" "))) : done(out)));
+    execFile(cmd, args, { cwd, env: { ...process.env, ...env }, timeout: 300000, shell: cmd === "npm" && process.platform === "win32" }, (err, out, errs) => (err ? fail(new Error(err.code === "ENOENT" ? `${cmd} isn't installed.` : why(String(errs || err.message)))) : done(out)));
   });
 }
 
@@ -506,27 +513,32 @@ export function cancel(token) {
   stages.delete(token);
 }
 
+// before the old version goes, so one whose packages can't be had leaves it working
+async function packages({ stage, m, commit }) {
+  const pkg = path.join(stage, "package.json");
+  if (!m.main || !fs.existsSync(pkg) || fs.existsSync(path.join(stage, "node_modules"))) return;
+  const deps = JSON.parse(fs.readFileSync(pkg, "utf8")).dependencies || {};
+  if (Object.keys(deps).length) await run("npm", [commit ? "ci" : "install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], stage);
+}
+
 export async function install(token) {
   const s = stages.get(token);
   if (!s) throw new Error("That install timed out. Add the plugin again.");
   stages.delete(token);
+  await packages(s).catch(async (err) => {
+    await clear(path.join(s.stage, "node_modules"));
+    stages.set(token, s);
+    throw new Error(`Couldn't install its packages: ${err.message}`);
+  });
   const target = path.join(dir, s.m.id);
   const old = installed().find((x) => x.m.id === s.m.id)?.m;
   await deactivate(s.m.id);
   await clear(target);
-  fs.renameSync(s.stage, target);
+  store.move(s.stage, target);
   const was = conf[s.m.id] || {};
   if (was.from !== s.from) was.settings = Object.fromEntries((old?.settings || []).filter((x) => x.type !== "secret" && x.key in (was.settings || {})).map((x) => [x.key, was.settings[x.key]]));
   const on = !(old && s.commit) || !!was.on;
   conf[s.m.id] = { ...was, from: s.from, commit: s.commit, ...(was.from !== s.from && { more: [] }) };
-  store.save("plugins.json", conf);
-  const pkg = path.join(target, "package.json");
-  if (s.m.main && fs.existsSync(pkg) && !fs.existsSync(path.join(target, "node_modules"))) {
-    const deps = JSON.parse(fs.readFileSync(pkg, "utf8")).dependencies || {};
-    if (Object.keys(deps).length) await run("npm", [s.commit ? "ci" : "install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], target).catch((err) => {
-      throw new Error(`Couldn't install its packages: ${err.message}`);
-    });
-  }
   conf[s.m.id].on = on;
   store.save("plugins.json", conf);
   if (on) await activate(s.m.id);

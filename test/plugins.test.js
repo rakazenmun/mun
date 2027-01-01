@@ -262,6 +262,8 @@ test("a plugin from another source doesn't get the saved secrets, even when its 
   await fill(make());
   const failed = await put(make({ main: "index.js" }, { "index.js": "", "package.json": { dependencies: { nope: "file:./missing.tgz" } } }));
   assert.match(failed.body.error, /Couldn't install its packages/);
+  assert.deepEqual(saved(), { name: "Ben", token: "swap-secret-1" }, "the one it was saved for is still there");
+  await put(make());
   assert.deepEqual(saved(), { name: "Ben" });
   await api("DELETE", "/api/plugins/swap");
 });
