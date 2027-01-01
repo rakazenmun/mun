@@ -53,7 +53,7 @@ main { grid-row: 2; height: auto; overflow-x: hidden; overscroll-behavior: conta
 
 .btn { min-height: 44px; padding: 8px 16px; }
 .btn.small { min-height: 40px; padding: 6px 14px; }
-a.btn { display: inline-flex; align-items: center; justify-content: center; }
+a.btn, .empty a.btn { display: inline-flex; align-items: center; justify-content: center; }
 .btn[hidden] { display: none; }
 .seg button { min-height: 40px; }
 .link { padding: 11px 8px; margin: -11px -8px; }

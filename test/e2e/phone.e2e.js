@@ -19,6 +19,7 @@ let page;
 let cdp;
 let ada;
 let spot;
+let high;
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const go = async (hash) => {
@@ -106,6 +107,12 @@ test.before(async () => {
   cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   await size(390, 844);
+  high = await page.locator(".empty a.btn").evaluate((a) => {
+    const text = document.createRange();
+    text.selectNodeContents(a);
+    const [b, t] = [a, text].map((x) => x.getBoundingClientRect());
+    return (t.top + t.bottom - b.top - b.bottom) / 2;
+  });
   ada = (await call("POST", "/api/agents", { keyId: "k1", name: "Ada", model: "claude-test" })).id;
   await call("POST", "/api/agents", { keyId: "k1", name: "Quarterlyreportswriterforthefinanceteam", model: "claude-test" });
   await call("POST", "/api/agents", { keyId: "k1", name: "Bo", model: "claude-test" });
@@ -124,6 +131,8 @@ test.after(async () => {
   mock.server.close();
   fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
 });
+
+test("the words sit in the middle of a button that's a link", () => assert.ok(Math.abs(high) < 2, `${high} px off`));
 
 test("no page scrolls sideways, and buttons are big enough for a finger", async () => {
   const pages = ["agents", `agent/${ada}`, `agent/${ada}/changes`, `agent/${ada}/log`, `agent/${ada}/replay`, "chat", "dashboard", "tasks", "rules", "projects", "keys", "local", "router", "plugins", "settings", "debate", "race", "scores"];
