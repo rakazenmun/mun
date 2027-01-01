@@ -158,6 +158,23 @@ test("half an emoji or a reply of only line breaks never reaches a company", asy
   calm();
 });
 
+test("Keep Going goes on with a job that was cut short, also when the test already passes", async () => {
+  const r = await make("Fi");
+  fs.writeFileSync(path.join(r.data.folder, "ok.js"), "");
+  let go;
+  mock.queue.by.Fi = [Object.assign(say("too late"), { when: new Promise((done) => (go = done)) }), [{ tool: "write_file", input: { path: "new.txt", content: "the job" } }], say("done")];
+  await api("POST", `/api/agents/${r.data.id}/goal`, { text: "write new.txt", command: "node ok.js", tries: 3 });
+  await until(() => sent("Fi").length === 1);
+  agents.stop(r.data.id);
+  await until(() => !r.running);
+  go();
+  const goal = async () => (await api("GET", "/api/state")).goals.find((g) => g.agentId === r.data.id);
+  assert.equal((await goal()).state, "stop");
+  await api("POST", `/api/agents/${r.data.id}/goal/again`);
+  await until(async () => (await goal()).state === "pass");
+  assert.equal(fs.readFileSync(path.join(r.data.folder, "new.txt"), "utf8"), "the job");
+});
+
 test("a message to everyone waits out a moment without wifi", async () => {
   const p = await api("POST", "/api/projects", { name: "Wifi" });
   const r = await make("Hal", { project: p.id });

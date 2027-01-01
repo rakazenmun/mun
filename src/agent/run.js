@@ -800,6 +800,8 @@ async function wake(r) {
 }
 
 // again
+export const half = (r) => r.cut || r.status === "error" || due(r) || !!r.events.findLast((e) => e.type === "note" || e.type === "msg")?.stopped;
+
 export function retry(id) {
   const r = runners.get(id);
   const last = r.history.at(-1);

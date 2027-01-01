@@ -140,8 +140,14 @@ export function again(id) {
   if (!g || !(g.state === "stop" || g.state === "hold")) throw new Error("There's nothing to go on with.");
   if (agents.get(id).running) throw new Error(`${nameOf(g)} is working on something else. Wait until it's done.`);
   placeOf(g);
-  Object.assign(g, { try: 0, seen: {}, last: null, why: "", end: 0, n: 0, round: 0, problems: [], looked: 0, ok: false, from: agents.get(id).seq });
-  next(g);
+  const r = agents.get(id);
+  Object.assign(g, { try: 0, seen: {}, last: null, why: "", end: 0, n: 0, round: 0, problems: [], looked: 0, ok: false, from: r.seq });
+  // a job mun's end or an error cut short was called done when the test passed without it
+  if (!agents.half(r)) return void next(g);
+  g.state = "work";
+  save(g);
+  if (r.paused || r.cut) agents.resume(id);
+  else agents.retry(id);
 }
 
 // a first guess at the command, for the form
