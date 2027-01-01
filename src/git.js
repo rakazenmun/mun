@@ -13,6 +13,7 @@ import { mark, list as changes, held } from "./undo.js";
 import { harmless as keys } from "./reads/keys.js";
 import { holding } from "./tools.js";
 import { clean } from "./wall/repos.js";
+import { lstat } from "./look.js";
 
 const run = promisify(execFile);
 
@@ -182,9 +183,52 @@ export function find(repo) {
 }
 
 export async function current(repo) {
-  const base = await git(repo, "rev-parse", "--abbrev-ref", "HEAD");
-  if (base === "HEAD") throw new Error("The repo has no branch checked out, or no commits yet. Make a first commit, then try again.");
-  return base;
+  if (!(await yes(repo, "rev-parse", "--verify", "-q", "HEAD"))) throw new Error("This repo has no commits yet, and a branch needs one to start from. Make a first commit, then try again.");
+  return head(repo);
+}
+
+const steps = [["MERGE_HEAD", "merge"], ["CHERRY_PICK_HEAD", "cherry-pick"], ["REVERT_HEAD", "revert"], ["rebase-merge", "rebase"], ["rebase-apply", "rebase"]];
+
+// a merge here ran git merge --abort on the one you were in the middle of
+async function rested(repo) {
+  const dot = await git(repo, "rev-parse", "--absolute-git-dir");
+  const [, what] = steps.find(([f]) => fs.existsSync(path.join(dot, f))) || [];
+  if (what) throw new Error(`Your repo is in the middle of a ${what}. Finish it or run git ${what} --abort, then try again.`);
+}
+
+async function head(repo, want) {
+  const now = await git(repo, "rev-parse", "--abbrev-ref", "HEAD");
+  if (want || now === "HEAD") await rested(repo);
+  if (now === "HEAD") throw new Error(`Your repo has no branch checked out. Switch it to ${want || "one"} first, then try again.`);
+  if (want && now !== want) throw new Error(`Your repo is on ${now}, not ${want}. Switch it back to ${want} first.`);
+  return now;
+}
+
+// what's gone, before git says it in its own words
+export async function lacks({ repo, base, branch }) {
+  if (!fs.existsSync(repo)) return `${repo} is gone or has a new name, and ${branch} is in there. Put it back, then try again.`;
+  for (const b of [branch, base]) if (!(await has(repo, b))) return `There's no ${b} branch in ${repo} anymore. If it has a new name, give it the old one back, then try again.`;
+  if (!(await yes(repo, "merge-base", branch, base))) return `${branch} and ${base} have no commit in common anymore, so mun can't compare or merge them. That happens when the first commit was written again, like with git commit --amend.`;
+  return "";
+}
+
+export async function told({ git: at }, fn) {
+  try {
+    return await fn();
+  } catch (err) {
+    const gone = at && (await lacks(at).catch(() => ""));
+    throw gone ? new Error(gone) : err;
+  }
+}
+
+// two merges at once in one repo left main's new file deleted in the folder
+const waits = new Map();
+export function inLine(repo, fn) {
+  const mine = (waits.get(repo) || Promise.resolve()).then(fn, fn);
+  waits.set(repo, mine);
+  const done = () => waits.get(repo) === mine && waits.delete(repo);
+  mine.then(done, done);
+  return mine;
 }
 
 async function trees(top) {
@@ -505,15 +549,12 @@ export async function jump(agent, from, to) {
   await git(agent.folder, ...safe(), "reset", "-q", "--keep", to);
 }
 
-async function onBase({ git: { repo, base } }) {
-  const now = await git(repo, "rev-parse", "--abbrev-ref", "HEAD");
-  if (now !== base) throw new Error(`Your repo is on ${now}, not ${base}. Switch it back to ${base} first.`);
-}
-
 export async function rewind(agent, to) {
   const { repo, base } = agent.git;
-  await onBase(agent);
+  await head(repo, base);
   const loose = (await git(repo, ...safe(), "diff", "--name-only", "--no-renames", "-z", "HEAD")).split("\0").filter(Boolean);
+  const yours = await covered(repo, to);
+  if (yours.length) throw new Error(`${some(yours)} in ${repo} ${yours.length > 1 ? "aren't" : "isn't"} saved in git, and ${yours.length > 1 ? "they'd" : "it'd"} be lost, so ${base} stays as it is. Move ${yours.length > 1 ? "them" : "it"} first.`);
   await noted(agent, { to, loose }, () => git(repo, ...safe(), "reset", "-q", "--keep", to)).catch((err) => {
     if (err.lock) throw err;
     throw new Error(`Files from this merge have changes in ${repo} that aren't committed, so ${base} stays as it is. Commit or stash them first.`);
@@ -522,19 +563,54 @@ export async function rewind(agent, to) {
 
 export async function forward(agent, to, loose) {
   const { repo, base } = agent.git;
+  const same = (l) => `${some(l)} in your repo ${l.length > 1 ? "aren't" : "isn't"} saved in git, and the merge has ${l.length > 1 ? "files" : "a file"} with the same name, so nothing was merged. Commit or move yours first.`;
+  const mine = await covered(repo, to);
+  if (mine.length) throw new Error(same(mine));
   await noted(agent, { to, loose }, () => git(repo, { env: { LC_ALL: "C" } }, "merge", "-q", "--ff-only", to)).catch((err) => {
     if (err.lock) throw err;
     const yours = inWay(err);
-    throw new Error(yours.length ? `${some(yours)} in your repo ${yours.length > 1 ? "aren't" : "isn't"} saved in git, and the merge has ${yours.length > 1 ? "files" : "a file"} with the same name, so nothing was merged. Commit or move yours first.` : `Git couldn't add the commit to ${base}, so nothing was merged: ${err.message}`);
+    if (/Not possible to fast-forward/.test(err.text)) throw new Error(`${base} got a new commit while mun was merging, so nothing was merged. Try again.`);
+    throw new Error(yours.length ? same(yours) : `Git couldn't add the commit to ${base}, so nothing was merged: ${err.message}`);
   });
 }
 
-const inWay = (err) => (/overwritten by merge/.test(err.text) ? [...err.text.matchAll(/^\t(.+)$/gm)].map((m) => m[1]) : []);
+const inWay = (err) => (/overwritten by merge|would lose untracked files/.test(err.text) ? [...err.text.matchAll(/^\t(.+)$/gm)].map((m) => m[1]) : []);
+
+// git writes over a file it ignores and says nothing
+async function covered(repo, to, only) {
+  const added = (await git(repo, "diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--diff-filter=A", "HEAD", to)).split("\0").filter((f) => f && (!only || only.has(f)));
+  const near = new Set();
+  for (const f of added) {
+    const parts = f.split("/");
+    for (let n = 1; n <= parts.length; n++) {
+      const at = parts.slice(0, n).join("/");
+      const stat = lstat(path.join(repo, at));
+      if (!stat) break;
+      if (stat.isDirectory() && n < parts.length) continue;
+      near.add(at);
+      break;
+    }
+  }
+  if (!near.size) return [];
+  const tracked = (await git(repo, "ls-files", "-z")).split("\0").map(fold);
+  const files = new Set(tracked);
+  const out = [];
+  for (const f of near) {
+    if (lstat(path.join(repo, f)).isDirectory()) {
+      if (await git(repo, "--literal-pathspecs", "ls-files", "--others", "-z", "--", f)) out.push(f);
+    } else if (!files.has(fold(f)) && !(await twins(repo, f, to))) out.push(f);
+  }
+  return out;
+}
+
+const twins = async (repo, f, to) => {
+  const [mine, theirs] = await Promise.all([git(repo, ...safe(), "hash-object", "--", f), git(repo, "rev-parse", "-q", "--verify", `${to}:${f}`)].map((x) => x.catch(() => "")));
+  return !!mine && mine === theirs;
+};
 
 // your own loose changes can stay when the branch doesn't touch those files
 export async function mergeable({ git: { repo, base, branch, up } }) {
-  const now = await git(repo, "rev-parse", "--abbrev-ref", "HEAD");
-  if (now !== base) throw new Error(`Your repo is on ${now}, not ${base}. Switch it back to ${base} first.`);
+  await head(repo, base);
   const loose = (await git(repo, "status", "--porcelain=v2", "-z", "--no-renames", "--ignore-submodules=dirty", "--untracked-files=no")).split("\0").filter(Boolean);
   if (!loose.length) return [];
   if (loose.some((l) => !l.startsWith("1 ."))) throw new Error(`${base} has changes that aren't committed. Commit or stash them first.`);
@@ -552,20 +628,30 @@ export async function merge(agent) {
   });
   const loose = await mergeable(agent);
   await whole(agent);
+  const inYours = (l) => `${some(l)} in your repo ${l.length > 1 ? "aren't" : "isn't"} saved in git, and ${branch} has ${l.length > 1 ? "files" : "a file"} with the same name, so nothing was merged. Commit or move yours first.`;
+  const from = branch;
+  const mine = await covered(repo, from, new Set(await touched(agent.git)));
+  if (mine.length) throw new Error(inYours(mine));
   try {
-    await noted(agent, { loose }, () => git(repo, { env: { LC_ALL: "C" } }, "merge", "--no-ff", "-m", `Merge ${branch}`, branch));
+    await noted(agent, { loose }, () => git(repo, { env: { LC_ALL: "C" } }, "merge", "--no-ff", "-m", `Merge ${branch}`, from));
   } catch (err) {
     if (err.lock) throw err;
-    const clash = await git(repo, "diff", "--name-only", "--diff-filter=U").catch(() => "");
-    await git(repo, "merge", "--abort").catch(() => {});
+    const own = await halfOf(repo, from);
+    const clash = own && (await git(repo, "diff", "--name-only", "--diff-filter=U").catch(() => ""));
+    if (own) await git(repo, "merge", "--abort").catch(() => {});
     if (/auto-detect|empty ident|no (name|email) was given/i.test(err.message)) throw new Error(`Git doesn't know your name and email in ${repo}, so nothing was merged. Run git config user.name "Your Name" and git config user.email you@example.com there, then try again.`);
     const yours = inWay(err);
-    if (yours.length) throw new Error(`${some(yours)} in your repo ${yours.length > 1 ? "aren't" : "isn't"} saved in git, and ${branch} has ${yours.length > 1 ? "files" : "a file"} with the same name, so nothing was merged. Commit or move yours first.`);
+    if (yours.length) throw new Error(inYours(yours));
     if (!clash) throw new Error(`Git couldn't merge ${branch} into ${base}, so nothing was merged: ${err.message}`);
     throw new Error(`${branch} conflicts with ${base}, so nothing was merged. Press Fix Conflicts, and ${agent.name} sorts it out on a copy first.`);
   }
   return info(agent);
 }
+
+const halfOf = async (repo, to) => {
+  const [a, b] = await Promise.all(["MERGE_HEAD", `${to}^{commit}`].map((x) => git(repo, "rev-parse", "-q", "--verify", x).catch(() => "")));
+  return !!a && a === b;
+};
 
 // merges mun closed in the middle of
 const halves = path.join(home, "merging.json");
@@ -595,7 +681,7 @@ async function back({ repo, head, branch, to = `refs/heads/${branch}`, loose = [
   for (let n = 0; bornAt(lock) > opened && n < OLD / 200; n++) await pause(200);
   fs.rmSync(lock, { force: true });
   if ((await git(repo, "rev-parse", "HEAD")) !== head) return "";
-  if (fs.existsSync(path.join(dot, "MERGE_HEAD"))) return git(repo, "merge", "--abort");
+  if (fs.existsSync(path.join(dot, "MERGE_HEAD"))) return (await halfOf(repo, to)) ? git(repo, "merge", "--abort") : "";
   const changed = (await git(repo, ...safe(), "diff", "--name-only", "--no-renames", "-z", "HEAD")).split("\0").filter((f) => f && !loose.includes(f));
   for (const f of changed) {
     const now = fs.existsSync(path.join(repo, f)) ? await git(repo, "hash-object", "--", f) : "";

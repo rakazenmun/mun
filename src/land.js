@@ -24,7 +24,9 @@ export async function gather(agent, asks, { from, to } = {}) {
   return { change, plain: words.plainly({ ...change, to }) };
 }
 
-export async function look(agent, asks) {
+export const look = (agent, asks) => git.told(agent, () => seen(agent, asks));
+
+async function seen(agent, asks) {
   const { repo, base, branch } = agent.git;
   await git.mergeable(agent);
   await git.commit(agent, "last changes");
@@ -36,7 +38,9 @@ export async function look(agent, asks) {
 
 const some = (l) => `${l.slice(0, 3).join(", ")}${l.length > 3 ? ` and ${l.length - 3} more` : ""}`;
 
-export async function land(agent, { how = "all", title = "", text = "", titles = [], skip = [], sha }, { jobs, files = [] } = {}) {
+export const land = (agent, ...how) => git.inLine(agent.git.repo, () => git.told(agent, () => put(agent, ...how)));
+
+async function put(agent, { how = "all", title = "", text = "", titles = [], skip = [], sha }, { jobs, files = [] } = {}) {
   const { repo, base, branch, pr } = agent.git;
   if (sha && (await git.tip(repo, branch)) !== sha) throw new Error(`${branch} changed since you looked. Close this and open it again.`);
   const [was, tip] = [await git.tip(repo, base), await git.tip(repo, branch)];
@@ -123,8 +127,11 @@ export async function undoable({ git: { repo, base, last } }) {
   return !(await git.git(repo, "branch", "-r", "--contains", last.sha));
 }
 
-export async function back(agent) {
+export const back = (agent) => git.inLine(agent.git.repo, () => git.told(agent, () => unland(agent)));
+
+async function unland(agent) {
   const { repo, base, branch, last } = agent.git;
+  if (!last) throw new Error(`There's no merge of ${branch} left to undo.`);
   if (!(await undoable(agent))) throw new Error(`${base} has moved on or was pushed since this merge, so mun can't undo it. Use git revert instead.`);
   await git.rewind(agent, last.was);
   if ((await git.tip(repo, branch)) === last.left && last.left !== last.tip) await git.jump(agent, last.left, last.tip);
