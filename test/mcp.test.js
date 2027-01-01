@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -118,6 +119,30 @@ test("a URL server that restarted gets a fresh session and the call goes through
   assert.equal(await mcp.call(id, "ping", {}), "pong");
   await api("DELETE", `/api/mcp/${id}`);
   web.server.close();
+});
+
+test("an address that isn't a server says so in a few words", async () => {
+  const page = `<!DOCTYPE html><title>Not here</title>${"<p>x</p>".repeat(900)}`;
+  const site = http.createServer((req, res) => {
+    const code = Number(req.url.slice(1));
+    res.writeHead(code, { "content-type": "text/html" }).end(page);
+  });
+  await new Promise((done) => site.listen(0, "127.0.0.1", done));
+  const host = `127.0.0.1:${site.address().port}`;
+  const says = async (where) => {
+    const { servers } = await api("POST", "/api/mcp", { name: "Wrong", where });
+    const s = servers.find((s) => s.name === "Wrong");
+    await api("DELETE", `/api/mcp/${s.id}`);
+    return s.error;
+  };
+  try {
+    for (const code of [404, 500]) assert.equal(await says(`http://${host}/${code}`), `${host} answered ${code}. Check the address.`);
+    assert.equal(await says(`http://${host}/200`), `${host} sent back something mun couldn't read. Check the address.`);
+  } finally {
+    site.close();
+    site.closeAllConnections();
+  }
+  assert.equal(await says(`http://${host}/404`), `Couldn't reach ${host}. Check the address and your internet, then try again.`);
 });
 
 test("a URL server gets the headers you give it", async () => {

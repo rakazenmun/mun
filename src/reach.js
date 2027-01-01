@@ -26,7 +26,7 @@ export function address(input) {
 
 const noCert = /CERT|SIGNATURE|ISSUER|ERR_TLS/;
 
-function why(err, host) {
+export function why(err, host) {
   if (err.name === "TimeoutError" || err.name === "AbortError") return `${host} took too long to answer. Try again.`;
   if (noCert.test(err.code)) return `mun can't tell if ${host} is the real one, because this computer doesn't trust its certificate. Nothing was sent.`;
   return `Couldn't reach ${host}. Check the address and your internet, then try again.`;

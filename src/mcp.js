@@ -17,6 +17,7 @@ import { viewer } from "./viewer.js";
 import * as wall from "./wall/wall.js";
 import * as walls from "./mcp-wall.js";
 import { Pipe } from "./pipe.js";
+import { why } from "./reach.js";
 
 export { words };
 
@@ -285,6 +286,11 @@ function plain(err, s) {
   if (err.code === "ENOENT" || (err.code === kit.ErrorCode.ConnectionClosed && !s.url && !foundOf(s))) return clean(`Couldn't find ${parts(s)[0]}. Check that it's installed and on your PATH.`);
   if (err.code === kit.ErrorCode.RequestTimeout) return `${s.name} took too long to start. Press Reconnect to try again.`;
   if (err.code === kit.ErrorCode.ConnectionClosed) return `${s.name} stopped before it was ready. Check the command and its settings, then press Reconnect.`;
+  const host = s.url && new URL(s.url).host;
+  if (host && err.message === "fetch failed") return why({ name: err.cause?.name, code: err.cause?.code }, host);
+  // a page that isn't a server came up whole, all its HTML in one row
+  if (host && err.code >= 300 && err.code < 600) return `${host} answered ${err.code}. Check the address.`;
+  if (host && /Unexpected content type/.test(err.message)) return `${host} sent back something mun couldn't read. Check the address.`;
   return clean(String(err.message).replace(/^MCP error -?\d+: /, ""));
 }
 
