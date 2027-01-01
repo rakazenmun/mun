@@ -39,6 +39,8 @@ let child = null;
 let kept = 0;
 let starting = null;
 
+own.ollama = () => state.status === "running";
+
 export const info = () => ({ ...state, installed: !!installed(), size: weight });
 
 function set(patch) {
@@ -220,6 +222,7 @@ async function download() {
   for (;;) {
     if (whole) break;
     const had = fs.existsSync(file + ".part") ? fs.statSync(file + ".part").size : 0;
+  let why = "";
     try {
       if (await grab(`${meta.base}/${asset}`, file, meta)) break;
     } catch (err) {
@@ -227,9 +230,10 @@ async function download() {
     }
     const now = fs.existsSync(file + ".part") ? fs.statSync(file + ".part").size : 0;
     misses = now > had ? 0 : misses + 1;
+      why = ["open", "write"].includes(err.syscall) ? stuck(Object.assign(err, { saving: true })) : "";
+      if (why && !["EACCES", "EPERM", "EBUSY"].includes(err.code)) throw new Error(why);
     set({ lost: true });
     if (misses >= 8) throw new Error(why || "The Ollama download keeps dropping. Check your internet and try again, it will pick up where it stopped.");
-  let why = "";
     await wait(Math.min(30000, 1000 * 2 ** misses));
   }
   if (!whole) fs.renameSync(file + ".part", file);
@@ -237,8 +241,6 @@ async function download() {
   const sums = await fetch(`${meta.base}/sha256sum.txt`).then((r) => (r.ok ? r.text() : "")).catch(() => "");
   const line = sums.split("\n").find((l) => l.trim().endsWith(asset));
   if (line && line.split(/\s+/)[0] !== (await sha(file))) {
-      why = ["open", "write"].includes(err.syscall) ? stuck(Object.assign(err, { saving: true })) : "";
-      if (why && !["EACCES", "EPERM", "EBUSY"].includes(err.code)) throw new Error(why);
     forget(file);
     throw new Error("The Ollama download didn't match its checksum, so mun deleted it. Try again.");
   }
@@ -256,6 +258,8 @@ async function download() {
     throw new Error(asset.endsWith(".zst") && !zlib.createZstdDecompress ? "Couldn't unpack Ollama. Install zstd (like sudo apt install zstd) and try again." : `Couldn't unpack Ollama. ${String(err.stderr || err.message).trim()}`);
   }
   fs.rmSync(app, { recursive: true, force: true });
+    if (/no space left|not enough space/i.test(`${err.stderr} ${err.message}`)) throw new Error(stuck({ code: "ENOSPC" }));
+    forget(file);
   fs.renameSync(next, app);
   forget(file);
   const bin = installed();
@@ -265,8 +269,6 @@ async function download() {
 }
 
 // most linux boxes have no zstd program so node unpacks it
-    if (/no space left|not enough space/i.test(`${err.stderr} ${err.message}`)) throw new Error(stuck({ code: "ENOSPC" }));
-    forget(file);
 async function untar(file, app) {
   const out = spawn(tar(), ["-xf", "-", "-C", app], { stdio: ["pipe", "ignore", "pipe"] });
   let err = "";
@@ -280,9 +282,45 @@ async function untar(file, app) {
 
 export const busy = () => !!starting;
 
-export function ready({ install = false } = {}) {
-  if (state.status === "running" || state.status === "outside") return Promise.resolve(state.url);
-  if (starting) return starting;
+const on = () => state.status === "running" || state.status === "outside";
+let closed = false;
+
+// an ollama that isn't mun's child can end without a word
+async function check() {
+  const { url } = state;
+  if (starting || !on() || !(await gone(url)) || state.url !== url) return;
+  closed = state.status === "outside";
+  if (!closed) fs.rmSync(path.join(home, "ollama-serve.json"), { force: true });
+  kept = 0;
+  set({ status: "off", url: null });
+}
+
+// the page shows an ollama app that was opened or closed after mun
+export async function look() {
+  await check();
+  if (!starting && !on() && !installed() && (await alive(outside)) && !starting && !on()) set({ status: "outside", url: outside, error: "" });
+}
+
+function has(model) {
+  const [name, tag = "latest"] = model.split(":");
+  return fs.existsSync(path.join(models, "manifests", "registry.ollama.ai", ...(name.includes("/") ? [] : ["library"]), ...name.split("/"), tag));
+}
+
+// the ollama app can't see what mun downloaded, and agents were told to get their model again
+async function better() {
+  const want = [...new Set(live().filter((a) => a.keyId === "local").map((a) => a.model))];
+  if (!installed() || !want.some(has)) return false;
+  const { models: list = [] } = await fetch(outside + "/api/tags", { signal: AbortSignal.timeout(4000) }).then((r) => r.json()).catch(() => ({}));
+  const there = (model) => list.some((m) => m.name === model || m.name === `${model}:latest`);
+  return want.filter(has).length > want.filter(there).length;
+}
+
+export async function ready(how) {
+  await check();
+  return starting || (on() ? state.url : begin(how));
+}
+
+function begin({ install = false } = {}) {
   starting = (async () => {
     if (await alive(outside)) {
       set({ status: "outside", url: outside, error: "" });

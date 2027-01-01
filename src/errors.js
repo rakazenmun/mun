@@ -1,5 +1,6 @@
 import { length, rate } from "./rates.js";
-import { stuck } from "./files.js";
+import path from "node:path";
+import { home, short, stuck } from "./files.js";
 import { names as apps } from "./providers/apps/list.js";
 
 export const names = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ollama: "Ollama", chatgpt: "ChatGPT", openrouter: "OpenRouter", lmstudio: "LM Studio", ...apps };
@@ -67,6 +68,9 @@ function per(id = "") {
 
 export const disk = stuck;
 
+// local.js says here when the ollama that runs is the one mun downloaded, which nobody can update by hand
+export const own = { ollama: () => false };
+
 const spent = /spend_limit|openrouter_key_limit|usage_limit_exceeded|reached your (specified )?(workspace )?API usage limits|spending cap/i;
 const barred = /misalignment_policy|bio_policy|cyber_policy|content_policy|invalid_prompt|\brefusal\b/;
 
@@ -89,6 +93,7 @@ const codes = (err) => [err?.code, err?.cause?.code, err?.cause?.cause?.code].jo
 const said = (err) => [err?.message, err?.cause?.message, err?.cause?.cause?.message].join(" ");
 
 export function explain(err, key, model) {
+  if (/newer version of ollama|unknown model architecture|unsupported model architecture/i.test(text) && own.ollama()) return [`${model} needs a newer Ollama than the one mun downloaded.`, `Quit mun, delete ${short(path.join(home, "ollama"))}, open mun again and download ${model}. mun then gets the newest Ollama. Your models stay.`];
   const who = names[key.provider] || ((key.app || key.provider === "custom") && key.label) || key.provider;
   const info = parse(err);
   const e = info?.error && typeof info.error === "object" ? info.error : info || {};
