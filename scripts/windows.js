@@ -84,6 +84,7 @@ writeFileSync(join(dir, `${id}.locale.en-US.yaml`), yaml("defaultLocale", {
   Publisher: pkg.author,
   PublisherUrl: "https://github.com/rakazenmun",
   PublisherSupportUrl: `https://github.com/${repo}/issues`,
+  PrivacyUrl: `https://github.com/${repo}/blob/main/PRIVACY.md`,
   Author: pkg.author,
   PackageName: pkg.build.productName,
   PackageUrl: `https://github.com/${repo}`,
