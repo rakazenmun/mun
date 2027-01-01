@@ -70,6 +70,10 @@ test("an expired Google key and a server that's out of memory say so", () => {
   assert.match(say(fail(405, "Method Not Allowed"), "custom", { url: "http://127.0.0.1:8000" }), /^Mine has nothing at http:\/\/127/);
 });
 
+test("a server that's slow to list its models is called slow", () => {
+  assert.match(say(new DOMException("The operation was aborted due to timeout", "TimeoutError"), "custom"), /^Mine took too long to answer, so mun stopped waiting\./);
+});
+
 test("LM Studio's own errors say what to do there", () => {
   assert.match(say(fail(404, { error: { message: "No models loaded. Please load a model in the developer page." , code: "model_not_found" } }), "lmstudio"), /^LM Studio has no model loaded\. Load m-1 in LM Studio/);
   for (const text of ["Model unloaded.", "The model has crashed without additional information. (Exit code: 1)", 'Failed to load model "x". Error: insufficient system resources.']) assert.match(say(fail(400, { error: text }), "lmstudio"), /^LM Studio couldn't run m-1\. Load it again/, text);

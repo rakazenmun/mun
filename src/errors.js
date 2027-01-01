@@ -148,7 +148,7 @@ export function explain(err, key, model) {
   const away = () => ({ ...lost(`Couldn't reach ${who}.`, "Check your internet connection, then send the message again."), away: true });
   if (clouds.includes(key.provider) && nowhere.test(codes(err)) && !/\bterminated\b/i.test(said(err))) return away();
   if (/UND_ERR_BODY_TIMEOUT/.test(codes(err))) return lost(`${who} took too long to answer, so mun stopped waiting.`, "Send the message again, or pick a smaller model.");
-  if (/UND_ERR_HEADERS_TIMEOUT/.test(codes(err)) || err.name === "APIConnectionTimeoutError" || /^Request timed out/i.test(err.message)) return out(`${who} took too long to answer, so mun stopped waiting.`, "Send the message again, or pick a smaller model.");
+  if (/UND_ERR_HEADERS_TIMEOUT/.test(codes(err)) || ["APIConnectionTimeoutError", "TimeoutError"].includes(err.name) || /^Request timed out/i.test(err.message)) return out(`${who} took too long to answer, so mun stopped waiting.`, "Send the message again, or pick a smaller model.");
   if (err.code === "dropped") return { ...out(`${who} stopped partway through ${model}'s reply.`, "It may have run out of memory. Close other programs and send the message again, or pick a smaller model."), ...(key.provider === "ollama" && { heavy: true }) };
   if (!status && (/\bterminated\b|other side closed/i.test(said(err)) || /UND_ERR_SOCKET/.test(codes(err)))) return lost(`${who} stopped partway through ${model}'s reply.`, "The connection dropped. Send the message again.");
   const stray = err instanceof TypeError && !err.cause && /[\\/](?:src[\\/]providers|node_modules)[\\/]/.test(err.stack);
