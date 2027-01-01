@@ -90,9 +90,15 @@ async function launch(bin) {
   const p = await port();
   const url = `http://127.0.0.1:${p}`;
   fs.mkdirSync(models, { recursive: true });
-  child = spawn(bin, ["serve"], { env: { ...process.env, OLLAMA_HOST: `127.0.0.1:${p}`, OLLAMA_MODELS: models }, stdio: "ignore", windowsHide: true });
+  let no = null;
+  // windows throws some of these here and not in the error event
+  try {
+    child = spawn(bin, ["serve"], { env: { ...process.env, OLLAMA_HOST: `127.0.0.1:${p}`, OLLAMA_MODELS: models }, stdio: "ignore", windowsHide: true });
+  } catch (err) {
+    throw barred(err);
+  }
   if (child.pid) saveJson("ollama-serve.json", { pid: child.pid, port: p, at: Date.now(), print: print(child.pid) });
-  child.on("exit", () => {
+  const end = () => {
     fs.rmSync(path.join(home, "ollama-serve.json"), { force: true });
     child = null;
     if (state.status === "running" && state.url === url) set({ status: "off", url: null });
@@ -110,6 +116,12 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // github latest redirects to a tag so pin it or a new release mid download mixes two files
 async function pin(asset) {
+  };
+  child.on("exit", end);
+  // with nobody listening this ended mun, and again each time it opened
+  child.on("error", (err) => {
+    no = err;
+    end();
   try {
     const res = await fetch(`${release}/${asset}`, { method: "HEAD", redirect: "manual" });
     const to = res.headers.get("location") || "";
@@ -117,9 +129,12 @@ async function pin(asset) {
     if (m) return m[1];
   } catch {}
   return release;
+  if (no) throw barred(no);
 }
 
 async function grab(url, file, meta) {
+const barred = (err) => new Error(`This computer didn't let Ollama run (${err.code}). Allow it in your antivirus, or install the Ollama app from ollama.com. Then try again.`);
+
   const part = file + ".part";
   let done = fs.existsSync(part) ? fs.statSync(part).size : 0;
   const stop = new AbortController();
