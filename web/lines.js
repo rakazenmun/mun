@@ -338,7 +338,8 @@ function partHtml(v, p) {
   let end = p.at;
   while (kinds[v.lines[end + 1]?.t]) end++;
   const nums = v.lines.slice(p.at, end + 1).map((l) => l.b ?? l.a);
-  const [from, to] = [Math.min(...nums), Math.max(...nums)];
+  // Math.min(...nums) throws on a part with 130,000 lines
+  const [from, to] = nums.reduce(([a, b], n) => [Math.min(a, n), Math.max(b, n)], [nums[0], nums[0]]);
   const where = from === to ? `line ${from}` : `lines ${from} to ${to}`;
   const yours = v.lines.slice(p.at, end + 1).filter((l) => l.t === "+").map((l) => !!l.you);
   const you = yours.includes(true) ? `<span class="you">${yours.includes(false) ? "Partly your edit" : "Your edit"}</span>` : "";

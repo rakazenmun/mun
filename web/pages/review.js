@@ -232,7 +232,8 @@ export async function reviewAct(act, el) {
     return reload();
   }
   if (act === "put-back") {
-    await api("POST", `/api/agents/${owner()}/undo`, { change: el.dataset.id });
+    el.disabled = true;
+    await api("POST", `/api/agents/${owner()}/undo`, { change: el.dataset.id }).finally(() => (el.disabled = false));
     return reload();
   }
   const head = $(".cf", el.closest(".rv"));

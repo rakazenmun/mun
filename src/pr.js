@@ -119,7 +119,7 @@ async function commitsIn(dir, to, from) {
 export async function changes(dir, from, sha) {
   const span = ["--no-renames", "--no-ext-diff", "--no-textconv", "-z", from, sha];
   const kinds = list(await git(dir, ["diff", "--name-status", ...span]));
-  const nums = new Map(list(await git(dir, ["diff", "--numstat", ...span])).map((l) => l.split("\t")).map(([plus, minus, name]) => [name, { plus: Number(plus) || 0, minus: Number(minus) || 0, ...(plus === "-" && { binary: true }) }]));
+  const nums = new Map(list(await git(dir, ["diff", "--numstat", ...span])).map((l) => l.split("\t")).map(([plus, minus, ...name]) => [name.join("\t"), { plus: Number(plus) || 0, minus: Number(minus) || 0, ...(plus === "-" && { binary: true }) }]));
   const out = [];
   for (let i = 0; i < kinds.length; i += 2) out.push({ path: kinds[i + 1], how: { A: "add", D: "gone" }[kinds[i]] || "edit", ...nums.get(kinds[i + 1]) });
   return out;

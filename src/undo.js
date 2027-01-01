@@ -553,6 +553,10 @@ export function land(id, race, label, items) {
   const all = list(id);
   const mine = all.find((c) => c.id === change.id);
   mine.files = mine.files.filter((f) => f.before !== "dir" || !fs.existsSync(f.path));
+  for (const f of mine.files.filter((f) => f.mode && f.after?.length === 64)) {
+    const { mode } = peek(f.path);
+    if ((mode ^ f.mode) & 0o777) f.now = mode;
+  }
   stamp(all, mine.files);
   save(id, all);
   send({ op: "changes", agentId: id });

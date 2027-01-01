@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { execFile } from "node:child_process";
@@ -8,7 +9,7 @@ import * as comments from "./comments.js";
 import * as undo from "./undo.js";
 import * as viewed from "./viewed.js";
 import { git, changes } from "./pr.js";
-import { commit, ignored, loose, mine, undone } from "./git.js";
+import { asSaved, commit, filter, ignored, loose, mine, told, undone, unpacked } from "./git.js";
 import { hold } from "./paint.js";
 import { tooled } from "./review.js";
 import { inRepo, rootOf } from "./roots.js";
@@ -87,7 +88,7 @@ async function last(agent) {
   const skip = await ignored(agent, all.map((x) => x.path));
   const files = [];
   for (const { f, path: file } of all.filter((x) => !skip.has(x.path))) {
-    const one = { path: file, how: !f.before ? "add" : !f.after ? "gone" : "edit", before: f.before, after: f.after, mode: f.mode, mark: `${f.before} ${f.after}` };
+    const one = { path: file, how: !f.before ? "add" : !f.after ? "gone" : "edit", before: f.before, after: f.after, mode: f.mode, now: f.now, mark: `${f.before} ${f.after}` };
     const { lines } = compare(sidesOf(agent.id, one, f.path), 0);
     files.push({ ...one, plus: 0, minus: 0, ...(lines && { plus: lines.filter((l) => l.t === "+").length, minus: lines.filter((l) => l.t === "-").length }) });
     await new Promise((go) => setImmediate(go));
@@ -125,10 +126,21 @@ async function sides(p, f) {
   return Promise.all([blob(f.a), blob(f.b)]).then(([a, b]) => ({ a, b }), () => ({ note: "This file is too big to show here." }));
 }
 
-const compare = ({ a, b, note }, near) => (note ? { note } : undo.text(a, b, near));
+const pointer = (data) => data.subarray(0, 42).toString("latin1").startsWith("version https://git-lfs.github.com/spec/v1");
 
-export async function look(id, name, kind = "branch") {
+function compare({ a, b, note }, near) {
+  if (note) return { note };
+  if (pointer(a) || pointer(b)) return { note: "Git LFS keeps this file, so its lines aren't here." };
+  if (a.length && b.length && !a.equals(b) && lf(a).equals(lf(b))) return { note: "Only its line ends changed." };
+  return undo.text(a, b, near);
+}
+
+export const look = (id, name, kind) => {
   const agent = repoOf(id, name);
+  return told(agent, () => list(id, agent, kind));
+};
+
+async function list(id, agent, kind = "branch") {
   const { base, branch } = agent.git;
   await undo.late(agent);
   const all = await whole(agent);
@@ -214,6 +226,19 @@ export async function view(id, look, n, { part, on }) {
 }
 
 // undo
+const isFile = (mode) => /^100/.test(mode);
+
+function above(folder, file) {
+  const parts = file.split("/").slice(0, -1);
+  for (let n = 1; n <= parts.length; n++) {
+    const at = parts.slice(0, n).join("/");
+    const stat = fs.lstatSync(path.join(folder, at), { throwIfNoEntry: false });
+    if (!stat) return "";
+    if (!stat.isDirectory()) return at;
+  }
+  return "";
+}
+
 const same = (a, b) => a.equals(b) || lf(a).equals(lf(b));
 
 export async function cut(id, look, n, part) {
@@ -221,26 +246,43 @@ export async function cut(id, look, n, part) {
   if (f.mine) throw new Error("That's your own edit, so mun leaves it alone.");
   const spot = { path: path.join(p.folder, f.path), show: keyOf(p.spot, f.path) };
   const both = await sides(p, f);
-  if (part !== undefined) {
-    const { lines } = compare(both);
-    const at = partsOf(lines || []).find((x) => x.key === part)?.at;
-    if (at === undefined) throw new Error("That part is gone.");
+  const { lines = [] } = part === undefined ? {} : compare(both);
+  const at = partsOf(lines).find((x) => x.key === part)?.at;
+  if (part !== undefined && at === undefined) throw new Error("That part is gone.");
+  // a new file with its only part undone stayed on the branch as an empty one
+  if (part !== undefined && (f.how === "edit" || lines.some((l) => !/[+-]/.test(l.t)))) {
     await commit(repoOf(id, p.spot || undefined), "last changes").catch(() => {});
     return done(undo.takeOut(id, spot, lines, at, both.b.toString("utf8"), ["branch", 0, at]));
   }
   if (f.now === "160000" || f.was === "160000") throw new Error("That's a repo of its own, so mun leaves it alone.");
-  const now = undo.look(spot.path, id);
+  let now = undo.look(spot.path, id);
   const moved = new Error(`${spot.show} has edits that aren't in this list, so mun left it alone.`);
   if (p.kind === "last") {
     if (now !== f.after) throw moved;
-    return done(undo.putBack(id, { ...spot, before: f.before, after: now, mode: f.mode }));
+    return done(undo.putBack(id, { ...spot, before: f.before, after: now, mode: f.mode, now: f.now }));
+  }
+  const up = above(p.folder, f.path);
+  if (up) throw new Error(`${up} is a file now, so there's no room for ${spot.show}. Undo ${up} first.`);
+  if (f.how === "gone" && now === "dir") {
+    if (fs.readdirSync(spot.path).length) throw new Error(`${spot.show} is a folder now. Undo what's in it first.`);
+    fs.rmdirSync(spot.path);
+    now = null;
   }
   const [a, b] = both.note ? await Promise.all([f.a, f.b].map((sha) => (zero.test(sha) ? none : git(p.dir, ["cat-file", "blob", sha], { raw: true }).catch(() => null)))) : [both.a, both.b];
+  const mode = (f.how === "gone" || f.was !== f.now) && { mode: f.was === "100755" ? 0o755 : 0o644, ...(f.how === "edit" && isFile(f.was) && isFile(f.now) && process.platform !== "win32" && { now: undo.peek(spot.path)?.mode }) };
+  const kept = isFile(f.how === "gone" ? f.was : f.now) && (await filter(p.folder, f.path));
   const held = now && (undo.isLink(now) ? Buffer.from(now.slice(5)) : undo.held(id, now, spot.path));
-  if (f.how === "gone" ? now : !now || (b && held ? !same(b, Buffer.from(held)) : now !== "big")) throw moved;
+  // a big file you changed since was taken for the one in the list, and with LFS git only has a pointer
+  const as = async () => (now === "big" || kept ? (await asSaved(p.folder, f.path)) === f.b : b && held && same(b, Buffer.from(held)));
+  if (f.how === "gone" ? now : !now || now === "dir" || !(await as())) throw moved;
+  if (kept && f.how !== "add" && isFile(f.was)) {
+    const old = await unpacked(p.folder, f.path, f.a).catch(() => null);
+    if (!old || (pointer(old) && !pointer(Buffer.from(held || "")))) throw new Error(`How ${spot.show} was isn't on this computer, so mun left it alone. Run git ${kept === "lfs" ? "lfs fetch --all" : "fetch"} in your repo first.`);
+    return done(undo.putBack(id, { ...spot, before: undo.stash(id, old), after: now, ...mode }));
+  }
   if (f.how !== "add" && !a) throw new Error(`${spot.show} is too big for mun to put back.`);
-  const old = f.how === "add" ? null : f.was === "120000" ? `link:${a}` : undo.stash(id, held && held.includes("\r\n") && !a.includes("\r\n") && !a.includes(0) ? Buffer.from(a.toString("latin1").replaceAll("\n", "\r\n"), "latin1") : a);
-  return done(undo.putBack(id, { ...spot, before: old, after: now, ...((f.how === "gone" || f.was !== f.now) && { mode: f.was === "100755" ? 0o755 : 0o644 }) }));
+  const old = f.how === "add" ? null : f.was === "120000" ? `link:${a}` : undo.stash(id, held && held.includes("\r\n") && !b?.includes("\r\n") && !a.includes("\r\n") && !a.includes(0) ? Buffer.from(a.toString("latin1").replaceAll("\n", "\r\n"), "latin1") : a);
+  return done(undo.putBack(id, { ...spot, before: old, after: now, ...mode }));
 }
 
 async function done({ id, files }) {

@@ -491,6 +491,24 @@ export async function mine(agent) {
   return out.split("\0").filter(Boolean).map((l) => /^\s*(\S+)\s([^]+)$/.exec(l)).map(([, how, file]) => ({ path: file, how: how.includes("D") ? "gone" : /[?A]/.test(how) ? "add" : "edit" })).filter((f) => !kept.has(f.path));
 }
 
+// git turns some files into something else when it saves them, and LFS only keeps a pointer there
+export const filter = async (dir, file) => /: filter: (.+)$/.exec(await git(dir, ...safe(), "check-attr", "filter", "--", file))[1].replace(/^(?:unspecified|unset|set)$/, "");
+export const asSaved = (dir, file) => git(dir, ...safe(), "hash-object", `--path=${file}`, "--", file).catch(() => "");
+
+// cat-file --filters hands the kept form back with some versions of git, so git writes the file out instead
+export async function unpacked(dir, file, sha) {
+  const at = path.join(home, `index-${newId()}`);
+  const env = { GIT_INDEX_FILE: at };
+  const to = `${at}-files`;
+  try {
+    await git(dir, { env }, "update-index", "--add", "--cacheinfo", `100644,${sha},${file}`);
+    await git(dir, { env }, ...safe(), "checkout-index", `--prefix=${to.replaceAll("\\", "/")}/`, "--", file);
+    return fs.readFileSync(path.join(to, file));
+  } finally {
+    for (const f of [at, to]) fs.rmSync(f, { recursive: true, force: true });
+  }
+}
+
 export async function ignored({ folder }, files) {
   if (!files.length) return new Set();
   return new Set((await feed(folder, [...(await leave(folder)), "check-ignore", "-z", "--stdin"], files.join("\0")).catch(() => "")).split("\0").filter(Boolean));
