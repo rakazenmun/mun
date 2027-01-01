@@ -181,6 +181,13 @@ const titles = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", ope
 const kindOf = (secret) => (secret.startsWith("sk-ant-") ? "anthropic" : secret.startsWith("AIza") ? "gemini" : secret.startsWith("sk-or-") ? "openrouter" : secret.startsWith("sk-") ? "openai" : "");
 const unsure = "mun can't tell which company this key is from. Add it in API Keys and pick the company there.";
 
+// copied from a note or a page a key comes with a line break, curly quotes or the word before it
+const tidy = (text) => String(text || "").replace(/[\r\n\u200b\ufeff]+/g, "").trim().replace(/^bearer\s+/i, "").replace(/^["'“”‘’`]+|["'“”‘’`]+$/g, "");
+const odd = (secret) => {
+  const [c] = /[^\x20-\x7e]/.exec(secret) || [];
+  if (c) throw new Error(`There's a ${c} in that key, and keys don't have those. Copy the key again.`);
+};
+
 // a company that's down or a key that can't list models still gets added, only a clear no stops it
 async function vet(key) {
   if (!titles[key.provider]) return;
@@ -297,6 +304,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       settings: { models: picks.list(), cap: room, ...store.settings() },
       memory: os.totalmem(),
       local: local.info(),
+      pulls: pulls(),
       voice: voice.info(),
       demo: demo.info(),
       shell: { why: shells.why(viewer().device) },
@@ -304,7 +312,6 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       sudden: sudden(),
       catchup: catchup.view(),
       saves: saves.view(),
-      pulls: pulls(),
       quitting: quitting(),
       drafts: drafts.all(),
       clis: part(clis.list, {}),
@@ -520,11 +527,13 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["PATCH", /^\/api\/tasks\/(\w+)$/, (b, id) => agents.changeTask(id, b)],
     ["DELETE", /^\/api\/tasks\/(\w+)$/, (b, id) => (agents.dropTask(id), {})],
     ["POST", /^\/api\/keys$/, async (b) => {
-      const secret = String(b.secret || "").trim().replace(/^["']|["']$/g, "");
+      const secret = tidy(b.secret);
+      odd(secret);
+      b = { ...b, secret };
       if (b.guess) {
         const old = store.listKeys().find((k) => store.getKey(k.id)?.secret === secret);
         if (old) return { id: old.id };
-        b = { ...b, secret, provider: kindOf(secret) };
+        b = { ...b, provider: kindOf(secret) };
         if (!b.provider) throw new Error(unsure);
       }
       if (!providers.includes(b.provider) || b.provider === "test" || clis.apps[b.provider]) throw new Error("Pick a provider.");
@@ -577,7 +586,8 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       return { models: list.sort(), best: best(list) || (list.length === 1 ? list[0] : "") };
     }],
     ["POST", /^\/api\/try$/, async (b) => {
-      const secret = String(b.secret || "").trim();
+      const secret = tidy(b.secret);
+      odd(secret);
       const kind = kindOf(secret);
       if (!b.keyId && !kind) throw new Error(unsure);
       const keyId = b.keyId || store.addKey({ provider: kind, label: titles[kind], secret });
