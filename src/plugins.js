@@ -68,7 +68,8 @@ function inside(base, file) {
 function read(folder) {
   let m;
   try {
-    m = JSON.parse(fs.readFileSync(path.join(folder, "mun-plugin.json"), "utf8"));
+    m = JSON.parse(fs.readFileSync(path.join(folder, "mun-plugin.json"), "utf8").replace(/^\ufeff/, ""));
+    if (!m || typeof m !== "object") throw new Error("it has to start with {");
   } catch (err) {
     throw new Error(fs.existsSync(path.join(folder, "mun-plugin.json")) ? `mun-plugin.json isn't valid JSON: ${err.message}` : "There's no mun-plugin.json in that folder.");
   }
@@ -442,22 +443,31 @@ async function pull({ repo, folder, commit }, stage) {
   }
 }
 
+// what people paste: a path from Copy as Path in quotes, or a link without its https
+const pasted = (from) => from.replace(/^(["'])(.+)\1$/, "$2").trim().replace(/^(www\.)?(?=(github|gitlab)\.com\/)/i, "https://");
+
+const inRepo = (from) => /^(https:\/\/github\.com\/[\w-]+\/[\w.-]+)\/tree\/(\w[\w.-]*)\/(\w[\w./-]*?)\/?$/.exec(from);
+
 async function fetchTo(stage, from, listed) {
   if (listed?.near) return lay(listed.near, stage);
   if (listed) return pull(listed, stage);
+  const [, repo, commit, folder] = inRepo(from) || [];
+  if (repo && !folder.split("/").includes("..")) return pull({ repo, commit, folder }, stage);
   if (/^(https?:\/\/|git@|ssh:\/\/|file:\/\/)/.test(from) || from.endsWith(".git")) {
     if (from.startsWith("-") || /\s/.test(from)) throw new Error("That doesn't look like a git URL.");
-    return run("git", [...ways, "clone", "--depth", "1", "--", from, stage]).catch((err) => {
+    return run("git", [...ways, "clone", "-q", "--depth", "1", "--", from, stage]).catch((err) => {
+      if (/could not read Username|repository not found/i.test(err.message)) throw new Error("There's no repo at that link, or it's private.");
       throw new Error(`Couldn't clone it: ${err.message}`);
     });
   }
   const src = path.resolve(from.replace(/^~(?=$|[\\/])/, os.homedir()));
   if (!fs.existsSync(src) || !fs.statSync(src).isDirectory()) throw new Error(`There's no folder at ${src}.`);
+  read(src);
   fs.cpSync(src, stage, { recursive: true, filter: (f) => path.basename(f) !== ".git" });
 }
 
 export async function inspect(from, listed) {
-  from = String(from || "").trim();
+  from = listed ? from : pasted(String(from || "").trim());
   if (!from) throw new Error("Give a folder or a git URL.");
   if (/^(http|git):\/\//i.test(from)) throw new Error("Use the https link. A plain http one can be changed on its way to you.");
   const stage = path.join(dir, ".stage", store.newId());

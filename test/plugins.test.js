@@ -266,6 +266,53 @@ test("a plugin from another source doesn't get the saved secrets, even when its 
   await api("DELETE", "/api/plugins/swap");
 });
 
+test("an update whose packages can't be had leaves the old version working, and says why", async () => {
+  const make = (version, more = {}) => plugin({ "mun-plugin.json": { id: "packed", name: "Packed", version, main: "index.js", access: ["commands"] }, "index.js": `export default (mun) => mun.routes.add("GET", "/v", () => ({ v: "${version}" }));`, ...more });
+  const look = async (from) => (await api("POST", "/api/plugins/inspect", { from })).body.stage;
+  await api("POST", "/api/plugins/install", { stage: await look(make("1")) });
+  const stage = await look(make("2", { "package.json": { dependencies: { nope: "file:./missing.tgz" } } }));
+  for (const time of ["once", "and again"]) {
+    const { body } = await api("POST", "/api/plugins/install", { stage });
+    assert.match(body.error, /^Couldn't install its packages: .*missing\.tgz/, time);
+    assert.doesNotMatch(body.error, /complete log|notice/, time);
+  }
+  assert.deepEqual((await api("GET", "/api/p/packed/v")).body, { v: "1" });
+  const { plugins } = (await api("GET", "/api/state")).body;
+  assert.deepEqual(plugins.filter((p) => p.id === "packed").map((p) => [p.version, p.on, p.error]), [["1", true, ""]]);
+  await api("DELETE", "/api/plugins/packed");
+});
+
+test("what people paste works: a path in quotes, a file from Notepad, a link to a folder on GitHub", async () => {
+  const look = async (from) => (await api("POST", "/api/plugins/inspect", { from })).body;
+  const noted = plugin({ "mun-plugin.json": `\ufeff${JSON.stringify({ id: "noted", name: "Noted", access: [] })}` });
+  for (const from of [noted, `"${noted}"`, ` '${noted}' `]) assert.equal((await look(from)).plugin?.id, "noted", from);
+  assert.match((await look(plugin({ "mun-plugin.json": "null" }))).error, /isn't valid JSON/);
+
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "mun-src-"));
+  fs.mkdirSync(path.join(repo, "tools", "deep"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "mun-plugin.json"), JSON.stringify({ id: "whole", name: "Whole", access: [] }));
+  fs.writeFileSync(path.join(repo, "tools", "deep", "mun-plugin.json"), JSON.stringify({ id: "deep", name: "Deep", access: [] }));
+  const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: repo, stdio: "ignore" });
+  git("init", "-q", "-b", "main");
+  git("add", ".");
+  git("commit", "-qm", "one");
+  Object.assign(process.env, { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: `url.file://${repo.replaceAll("\\", "/").replace(/^(?=\w:)/, "/")}.insteadOf`, GIT_CONFIG_VALUE_0: "https://github.com/you/kit" });
+  try {
+    for (const [from, id] of [["github.com/you/kit", "whole"], ["https://github.com/you/kit", "whole"], ["https://github.com/you/kit/tree/main/tools/deep", "deep"], ["github.com/you/kit/tree/main/tools/deep/", "deep"]]) {
+      const { plugin: p, error } = await look(from);
+      assert.equal(p?.id, id, `${from} ${error}`);
+    }
+    assert.match((await look("https://github.com/you/kit/tree/main/../deep")).error, /Couldn't/);
+  } finally {
+    for (const k of ["COUNT", "KEY_0", "VALUE_0"]) delete process.env[`GIT_CONFIG_${k}`];
+  }
+});
+
+// it was copied whole first, and a folder of videos or your home took the disk with it
+test("a folder that isn't a plugin is turned away before it's copied", async () => {
+  assert.match((await api("POST", "/api/plugins/inspect", { from: home })).body.error, /no mun-plugin\.json/);
+});
+
 test("removing a plugin deletes it and its data", async () => {
   assert.ok(fs.existsSync(path.join(home, "plugin-data", "kit")));
   await api("DELETE", "/api/plugins/kit");
