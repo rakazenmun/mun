@@ -256,6 +256,8 @@ function heard(t, headers, raw, fire) {
   return 200;
 }
 
+export const has = (id) => store.listTriggers().some((t) => t.id === id);
+
 export function hook(id, headers, raw, fire, key = "") {
   const t = store.listTriggers().find((x) => x.id === id && (x.how === "hook" || x.source === "web"));
   if (!t) return 404;

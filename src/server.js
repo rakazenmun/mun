@@ -938,7 +938,8 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
   const server = http.createServer(async (req, res) => {
     const hk = req.url.match(/^\/hook\/(\w+)(?:\?key=(\w+))?$/);
     if (hk && req.method === "POST") {
-      const data = await raw(req, 1e6);
+      // GitHub sends up to 25 MB for a big push
+      const data = await raw(req, trigger.has(hk[1]) ? 26e6 : 1e6);
       try {
         const code = trigger.hook(hk[1], req.headers, data, fire, hk[2]);
         return json(res, code, code === 200 ? { ok: true } : { error: code === 404 ? "No trigger here." : "Wrong secret or signature." });

@@ -360,3 +360,14 @@ test("names that look the same are the same name", async () => {
   await make("Zo\u00eb");
   for (const name of ["Zoe\u0308", "Z\u200bo\u00eb", "Zo\u00eb\u202e", "Zo\u00eb\u200d", "Z\u00ado\u00eb"]) assert.match((await api("POST", "/api/agents", { keyId: key.id, name, model: "claude-test" })).error, /taken/, name);
 });
+
+test("a webhook as big as GitHub's biggest push starts the agent", async () => {
+  const r = await make("Hook");
+  const { triggers } = await api("POST", `/api/agents/${r.data.id}/triggers`, { source: "web", text: "look" });
+  mock.queue.by.Hook = [say("ok")];
+  const post = (id, secret) => fetch(`${base}/hook/${id}`, { method: "POST", headers: { "x-mun-secret": secret }, body: JSON.stringify({ note: "a".repeat(3e6) }) }).then((x) => x.status, () => "cut");
+  assert.equal(await post(triggers[0].id, triggers[0].secret), 200);
+  assert.equal(await post("nobody", "x"), "cut");
+  await rest(r);
+  assert.equal(last(r).text, "ok");
+});
