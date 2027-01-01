@@ -221,3 +221,10 @@ test("it can tell how mun was installed", () => {
     assert.equal(installed("/tmp/.mount/resources/app.asar/", { APPIMAGE: "/x" }), "AppImage");
   }
 });
+
+test("a user the computer has no name for, like in a container, can report too", (t) => {
+  t.mock.method(os, "userInfo", () => {
+    throw new Error("ENOENT: no such file or directory, uv_os_get_passwd");
+  });
+  assert.match(clean("the box stopped"), /the box stopped/);
+});

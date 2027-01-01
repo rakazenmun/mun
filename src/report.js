@@ -12,6 +12,7 @@ import { names } from "./errors.js";
 import { roots } from "./roots.js";
 import { apps } from "./clis.js";
 import { machine, most, recent } from "./machine.js";
+import { user } from "./who.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -35,7 +36,7 @@ function people() {
   const labels = keys.map((k) => k.label).filter((l) => !["Local", "Test", ...Object.values(names)].includes(l));
   const hosts = [...keys.map((k) => host(k.url)), ...mcp.map((s) => host(s.url))].filter((h) => h && !known.test(h));
   const plugins = Object.entries(store.load("plugins.json", {})).filter(([, p]) => p.from !== "built in").map(([id]) => id);
-  return [...own, ...labels, ...hosts, ...plugins, ...mcp.map((s) => s.name), ...bots.flatMap((b) => [b.owner, b.bot]), os.userInfo().username, os.hostname()].filter((n) => String(n || "").length > 1).map(String).sort((a, b) => b.length - a.length);
+  return [...own, ...labels, ...hosts, ...plugins, ...mcp.map((s) => s.name), ...bots.flatMap((b) => [b.owner, b.bot]), user(), os.hostname()].filter((n) => String(n || "").length > 1).map(String).sort((a, b) => b.length - a.length);
 }
 
 function homePath(m) {
