@@ -141,6 +141,7 @@ function list(lines, i, names, own, deep) {
     i++;
   }
   const tag = kind(first);
+  const dir = /^[^\p{L}]*[\u0590-\u08ff]/u.test(items[0].text) ? ` dir="rtl"` : "";
   const start = tag === "ol" ? parseInt(first[2], 10) : 1;
   const html = items.map(({ text, rest }) => {
     const box = text.match(/^\[([ xX])\]\s+(.*)$/);
@@ -148,7 +149,7 @@ function list(lines, i, names, own, deep) {
     const more = rest.some((l) => l.trim()) ? blocks(rest.map((l) => l.replace(/\t/g, "    ").slice(cut)).join("\n"), names, own, deep + 1) : "";
     return `<li${box ? ` class="todo"` : ""}>${box ? ticks[box[1].toLowerCase()] : ""}${inline(box ? box[2] : text, names, own)}${more}</li>`;
   });
-  return [`<${tag}${start !== 1 ? ` start="${start}"` : ""}>${html.join("")}</${tag}>`, i];
+  return [`<${tag}${dir}${start !== 1 ? ` start="${start}"` : ""}>${html.join("")}</${tag}>`, i];
 }
 
 const sep = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;

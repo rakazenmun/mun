@@ -241,6 +241,11 @@ test("older steps of a long job can be read", async () => {
   assert.deepEqual([one.events.at(-1).n, one.more, two.events[0].text, two.more], [all.events[0].n - 1, true, "step 0", false]);
 });
 
+test("a list in Arabic has its dots on the right", () => {
+  assert.match(md("- بند أول\n- بند ثان"), /^<ul dir="rtl">/);
+  assert.match(md("- one بند"), /^<ul>/);
+});
+
 test("a schedule that comes up again while its agent rests isn't piled up", async () => {
   const r = await make("Kim");
   agents.pause(r.data.id);
