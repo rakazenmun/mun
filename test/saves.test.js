@@ -346,6 +346,8 @@ test("the chat leaves the journal after a while, so an older mun can read it aft
 test("a folder that disappears is said, and mun doesn't start over in an empty one", async () => {
   const away = `${home}-away`;
   files.put(at("keys.json"), "[1]");
+  // windows won't move a folder while a file in it is still being flushed
+  await files.landed();
   files.move(home, away);
   fs.mkdirSync(home);
   files.put(at("keys.json"), "[2]");
