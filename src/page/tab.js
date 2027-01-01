@@ -57,7 +57,7 @@ export class Tab {
   }
 
   async start(pass) {
-    Object.assign(this, { pass, new: true });
+    Object.assign(this, { pass, new: true, cold: true });
     for (const d of ["Page", "Runtime", "Network", "Log", "Debugger"]) await this.send(`${d}.enable`);
     await this.send("Page.addScriptToEvaluateOnNewDocument", { source: hands });
     await this.send("Debugger.setBreakpointsActive", { active: false });
@@ -69,13 +69,15 @@ export class Tab {
 
   async send(method, params) {
     if (this.gone) throw new Error("The page crashed.");
-    const out = await within(this.new || method === "Page.navigate" ? SLOW : LONG, this.line.send(method, params), () => this.hold);
+    // a chrome that just started can need long for its first page on a slow computer
+    const most = this.cold ? LONG * 3 : LONG;
+    const out = await within(this.new || method === "Page.navigate" ? SLOW : most, this.line.send(method, params), () => this.hold);
     if (out !== within) return out;
     if (this.new) throw new Error(`Nothing came back in ${SLOW / 1000} seconds.`);
     const spot = await this.where();
     const page = [...this.busy.values()].find((r) => r.page && r.frame === this.frame)?.url || this.slow;
-    if (!spot && page) throw Object.assign(new Error(`${this.short(page)} didn't answer in ${Math.round(LONG / 1000)} seconds.`), { froze: true });
-    throw Object.assign(new Error(`The page froze. Its code has been busy for ${Math.round(LONG / 1000)} seconds${spot ? ` in ${spot}` : ""}, so look for a loop that never ends.`), { froze: true });
+    if (!spot && page) throw Object.assign(new Error(`${this.short(page)} didn't answer in ${Math.round(most / 1000)} seconds.`), { froze: true });
+    throw Object.assign(new Error(`The page froze. Its code has been busy for ${Math.round(most / 1000)} seconds${spot ? ` in ${spot}` : ""}, so look for a loop that never ends.`), { froze: true });
   }
 
   // events
@@ -183,6 +185,7 @@ export class Tab {
       this.world ??= (await this.send("Page.createIsolatedWorld", { frameId: this.frame, worldName: "mun" })).executionContextId;
       const { result, exceptionDetails: bad } = await this.send("Runtime.evaluate", { contextId: this.world, expression: `(${fn})(...${JSON.stringify(args)})`, returnByValue: true });
       if (bad) throw new Error(bad.exception?.description || bad.text);
+      if (/^http/.test(this.url)) this.cold = false;
       return result.value;
     };
     return go().catch(async (err) => {
