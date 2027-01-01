@@ -26,3 +26,17 @@ test("the free model on the first page says so before 5 GB when this computer is
   await offer.waitFor();
   assert.match(await offer.innerText(), /It downloads about [\d.]+ GB first\. It needs about 4\.2 GB of memory\. This computer has about 2\.8 GB/);
 });
+
+test("the command ollama.com copies works as a model", async () => {
+  await page.evaluate(() => (location.hash = "#/agents"));
+  await page.locator('[data-act="add-agent"]').first().click();
+  const key = page.locator('select[name="keyId"]');
+  await key.selectOption("local");
+  const box = page.locator('input[name="model"]');
+  await page.waitForFunction(() => document.querySelector('input[name="model"]').placeholder !== "Loading models…");
+  for (const said of ["ollama run mistral:7b", "https://ollama.com/library/mistral:7b"]) {
+    await box.fill(said);
+    assert.equal(await box.inputValue(), "mistral:7b");
+  }
+  await page.locator("#model-need", { hasText: "mistral:7b isn't downloaded yet" }).waitFor();
+});

@@ -141,6 +141,9 @@ function paintNeed() {
   const box = $("#model-need", sheet);
   if (!box) return;
   const f = box.closest("form").elements;
+  // ollama.com copies the whole command
+  const copied = /^\s*(?:ollama\s+(?:run|pull)\s+|https?:\/\/ollama\.com\/(?:library\/)?)(\S+)/i.exec(f.model.value);
+  if (copied) f.model.value = copied[1];
   const tag = f.model.value.trim();
   const mine = listed.keyId === f.keyId.value;
   const need = mine && tag && !has(listed.models, tag);
