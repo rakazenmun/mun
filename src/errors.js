@@ -168,7 +168,7 @@ export function explain(err, key, model) {
     const back = /regain access on (\d{4}-\d\d-\d\d)/.exec(text)?.[1];
     return { ...out(`${who} says this key reached its spend limit.`, `Raise the limit on the provider's site, or use another key.${back ? ` It opens again on ${back}.` : ""}`), way: "credit" };
   }
-  if (clouds.includes(key.provider) && [400, 403].includes(status) && /location is not supported|not (?:available|supported) in your (?:country|region)|unsupported_country|country, region,? or territory/i.test(`${kind} ${text}`)) return out(`${who} doesn't work from where you are.`, "If you use a VPN, turn it off and send the message again. Or pick another provider's model or a local one.");
+  if (clouds.includes(key.provider) && [400, 403].includes(status) && !/free tier|billing/i.test(text) && /location is not supported|not (?:available|supported) in your (?:country|region)|unsupported_country|country, region,? or territory/i.test(`${kind} ${text}`)) return out(`${who} doesn't work from where you are.`, "If you use a VPN, turn it off and send the message again. Or pick another provider's model or a local one.");
   if (/FAILED_PRECONDITION/.test(kind)) return out(text.split("\n")[0].slice(0, 300), "Set up billing on the provider's site, or use another key.");
   if (clouds.includes(key.provider) && ((status === 403 && (/SERVICE_DISABLED/.test(kind) || !/not valid|leaked|revoked|disabled/i.test(text))) || (status === 401 && /missing scopes|insufficient permissions/i.test(text)))) {
     return { ...out(`${who} won't let this key do that. ${text.split("\n")[0].slice(0, 300)}`, "Check what the key may do on the provider's site, or use another key."), way: "key" };

@@ -142,7 +142,7 @@ test("openai's errors say what to do", async () => {
   }
   assert.equal((await say(429, { message: "Your balance is used up.", type: "billing", code: "credit_balance_exhausted" })).line, "OpenAI says this key is out of credit.");
   assert.ok((await say(429, { message: "Slow down.", type: "rate_limit_error", code: "slow_down" })).until > Date.now());
-  assert.match((await say(403, { message: "Country, region, or territory not supported", type: "request_forbidden", code: "unsupported_country_region_territory" })).line, /won't let this key do that\. Country, region, or territory not supported/);
+  assert.match((await say(403, { message: "Country, region, or territory not supported", type: "request_forbidden", code: "unsupported_country_region_territory" })).line, /doesn't work from where you are/);
   assert.match((await say(403, { message: "This conversation was stopped.", type: "invalid_request_error", code: "misalignment_policy_violation" })).line, /declined this message/);
   assert.match((await say(401, { message: "You have insufficient permissions for this operation. Missing scopes: api.responses.write.", type: "invalid_request_error", code: null })).line, /Missing scopes/);
   assert.equal((await say(401, { message: "Incorrect API key provided: sk-1***.", type: "invalid_request_error", code: "invalid_api_key" })).line, "OpenAI didn't accept this API key.");
