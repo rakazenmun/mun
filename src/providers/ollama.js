@@ -3,7 +3,7 @@ import * as box from "../box.js";
 import { circles, once, lines, meter, whole } from "./most.js";
 import { mend } from "./mend.js";
 import { untold } from "../output.js";
-import { unseen } from "./blind.js";
+import { refused, unseen } from "./blind.js";
 
 const caps = new Map();
 const ctxs = new Map();
@@ -457,6 +457,7 @@ export function ollama(secret, baseURL) {
         return run(args);
       }
       if (garbled.test(err.message)) return { calls: [], stop: "end_turn", reply: "", notools: false, lost: /xml|element/i.test(err.message) ? "tags" : true, full: false, usage: { input: 0, output: 0 } };
+      if (pics.some((m) => m.images) && refused(err, history)) return run(args);
       if (err.status !== 400 || !miss) throw err;
       can.delete(miss[1].toLowerCase());
       return run(args);

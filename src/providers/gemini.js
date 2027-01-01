@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { declined } from "./most.js";
+import { refused } from "./blind.js";
 
 const noThoughts = new Set();
 
@@ -63,6 +64,7 @@ export function gemini(secret, baseURL) {
         noThoughts.add(model);
         return step(args);
       }
+      if (err.status === 400 && !parts.length && refused(err, history)) return step(args);
       if (!whole) throw err;
     }
 

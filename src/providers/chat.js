@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { isIP } from "node:net";
 import { flat, spell, teller, textCalls, untag } from "./ollama.js";
 import { circles, declined, endless, lines, meter, once, whole } from "./most.js";
-import { unseen } from "./blind.js";
+import { refused, unseen } from "./blind.js";
 import { rates } from "../prices.js";
 
 const homes = { openrouter: "https://openrouter.ai/api/v1", lmstudio: "http://localhost:1234/v1" };
@@ -352,7 +352,7 @@ export function chat(kind, secret, url) {
         // with little credit left openrouter refuses unless the reply is capped to what the credit covers
         const left = err.status === 402 && Number(/can only afford (\d+)/.exec(err.message)?.[1]);
         if (left > 500 && limit !== left - 100) limit = left - 100;
-        else if (!learn(q, err, body)) throw err;
+        else if (!([400, 413, 422].includes(err.status) && refused(err, history)) && !learn(q, err, body)) throw err;
       }
     }
   }
