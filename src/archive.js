@@ -54,8 +54,9 @@ export async function archive(id) {
   if (fix.list().some((m) => m.agentId === id && !["done", "dropped"].includes(m.status))) throw new Error(`${name} has a merge that isn't finished. Finish or drop it first.`);
   return alone(id, async () => {
     goal.shelve(id, "Archived before it was done.");
+    r.shelving = true;
     if (!(await agents.cut(id, "Archived"))) {
-      r.leaving = false;
+      r.leaving = r.shelving = false;
       throw new Error(`${name} hasn't stopped yet. Try again in a moment.`);
     }
     for (const x of repos(r.data)) await git.commit(x, "last changes").catch(() => {});

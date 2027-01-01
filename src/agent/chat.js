@@ -9,7 +9,8 @@ export function who(name, p) {
   const n = String(name || "").trim().toLowerCase();
   if (["user", "you", "human"].includes(n)) return "user";
   if (["everyone", "all", "@everyone"].includes(n)) return "everyone";
-  const hit = members(p).find((x) => x.data.name.toLowerCase() === n);
+  // one on its way to the archive kept a message nobody answered, also not after it came back
+  const hit = members(p).find((x) => !x.shelving && x.data.name.toLowerCase() === n);
   return hit ? hit.data.name : null;
 }
 
@@ -84,7 +85,7 @@ export function post({ from, to, text, hop = 0, room = false, files = [], projec
   store.pushChat(msg);
   send({ op: "chat", msg });
   if (target === "everyone" && from === "user") {
-    const all = members(project);
+    const all = members(project).filter((r) => !r.shelving);
     const called = all.length === 1 || each ? all : named(msg.text, all);
     if (!called.length && typed) called.push(...runs(msg.text, project));
     for (const r of called) {

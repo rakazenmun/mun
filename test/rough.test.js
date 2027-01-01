@@ -340,3 +340,18 @@ test("a file with Windows line ends keeps them when an agent writes it again", a
   await rest(r);
   assert.equal(fs.readFileSync(at, "utf8"), "a\nc\n");
 });
+
+test("a message sent while an agent goes into the archive isn't taken", async () => {
+  const r = await make("Arc");
+  mock.queue.by.Arc = [[{ tool: "run_command", input: { command: `"${process.execPath}" -e "setTimeout(() => {}, 30000)"`, reason: "x" } }]];
+  await api("POST", "/api/chat", { to: "Arc", text: "start" });
+  await until(() => r.events.at(-1)?.type === "tool" && r.events.at(-1).status === "running");
+  const going = api("POST", `/api/agents/${r.data.id}/archive`);
+  await until(() => r.leaving);
+  assert.equal((await api("POST", "/api/chat", { to: "Arc", text: "during" })).error, "No agent has that name.");
+  await api("POST", "/api/chat", { to: "everyone", all: true, text: "all of you" });
+  assert.ok((await going).archived);
+  assert.ok(!r.events.some((e) => ["during", "all of you"].includes(e.text)));
+  assert.ok(!store.chatLog().some((m) => m.text === "during"));
+  await until(() => agents.all().every((x) => !x.running));
+});
