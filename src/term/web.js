@@ -3,8 +3,13 @@ import { machine, recent } from "../machine.js";
 import { claim, wait } from "./door.js";
 import { keep } from "./install.js";
 import { open } from "../open.js";
+import { need, short } from "../parts.js";
 
 export async function web(version, { stay = false, at = null } = {}) {
+  if (short()) {
+    console.error(need);
+    process.exit(1);
+  }
   const port = Number(process.env.PORT || 4747);
 
   const broken = (err) => {

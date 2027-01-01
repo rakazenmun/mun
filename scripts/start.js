@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
+import { need, short } from "../src/parts.js";
 
 const linux = process.platform === "linux";
 const { DISPLAY, WAYLAND_DISPLAY } = process.env;
@@ -10,6 +11,7 @@ function stop(text) {
 }
 
 if (big < 20 || big === 21 || (big === 20 && small < 19) || (big === 22 && small < 12)) stop(`mun needs Node 22.12 or newer and this is ${process.versions.node}. Get it at https://nodejs.org, then run npm install again.`);
+if (short()) stop(need);
 if (linux && !DISPLAY && !WAYLAND_DISPLAY) stop("There's no desktop here to open mun on. Run npm run web to use it in a browser.");
 
 const args = ["."];
@@ -28,7 +30,7 @@ function missing() {
   return `mun's window needs some system libraries first.${tool ? ` Run sudo ${libs[tool]}, then npm start.` : ""} Or run npm run web to use mun in a browser.`;
 }
 
-const { default: electron } = await import("electron");
+const { default: electron } = await import("electron").catch((err) => stop(err.code === "ERR_MODULE_NOT_FOUND" ? need : err.message));
 const child = spawn(electron, [...args, ...process.argv.slice(2)], { stdio: "inherit" });
 child.on("exit", (code, sig) => {
   if (linux && code === 127) stop(missing());

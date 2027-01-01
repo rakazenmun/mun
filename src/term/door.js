@@ -3,6 +3,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { holder, leave as go, opened } from "../log.js";
+import { need, short } from "../parts.js";
 
 const home = path.resolve(process.env.MUN_HOME || path.join(os.homedir(), ".mun"));
 const turn = path.join(home, "opening");
@@ -39,6 +40,7 @@ const names = { ANTHROPIC_API_KEY: ["anthropic", "Anthropic"], OPENAI_API_KEY: [
 let mine = null;
 
 async function own(version) {
+  if (short()) throw new Error(need);
   const store = await import("../store.js");
   const { start } = await import("../server.js");
   const jobs = await import("./serve.js");
