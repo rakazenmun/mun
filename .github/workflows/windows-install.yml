@@ -58,6 +58,14 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Update winget
+        shell: pwsh
+        run: |
+          # the image's winget is older than the 1.28 schema and warns on its header
+          Install-PackageProvider -Name NuGet -Force | Out-Null
+          Install-Module Microsoft.WinGet.Client -Force -Repository PSGallery | Out-Null
+          Repair-WinGetPackageManager -Latest -Force
+          winget --version
       - name: Validate the manifests
         shell: pwsh
         run: |
