@@ -38,8 +38,7 @@ const swap = (file, old, now) => [{ tool: "edit_file", input: { path: file, old,
 const nums = (n, more = {}) => Array.from({ length: n }, (_, i) => more[i + 1] ?? `line ${i + 1}`).join("\n") + "\n";
 let n = 0;
 
-function repo(files) {
-  const dir = path.join(home, `r${n}`, "shop");
+function repo(files, dir = path.join(home, `r${n}`, "shop")) {
   fs.mkdirSync(dir, { recursive: true });
   git(dir, "init", "-q", "-b", "main");
   for (const [k, v] of [["user.name", "Me"], ["user.email", "me@x"], ["core.autocrlf", "false"]]) git(dir, "config", k, v);
@@ -241,9 +240,8 @@ test("odd file names come through, and an old list says so", async () => {
 });
 
 test("a second repo has its own branch, last job, undo and viewed marks", async () => {
-  n += 100;
-  const api2 = path.join(home, "api");
-  fs.cpSync(repo({ "a.txt": "api\n" }), api2, { recursive: true });
+  // a copy of a repo right after its commit failed once on a mac
+  const api2 = repo({ "a.txt": "api\n" }, path.join(home, "api"));
   const a = await make({ "a.txt": "a\n" }, api2);
   const { folder } = a.r.data.more[0];
   await a.ask("both", swap("a.txt", "a\n", "b\n"), swap(path.join(folder, "a.txt"), "api\n", "server\n"));
