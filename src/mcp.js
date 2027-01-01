@@ -6,6 +6,7 @@ import * as store from "./store.js";
 import * as setups from "./setups.js";
 import { fill, holesIn, look, quote, scheme, secretish, words } from "./shown.js";
 import { where as whereIs, place as ownPlace } from "./clis.js";
+import { isFile } from "./look.js";
 import { real } from "./tools.js";
 import { here } from "./into.js";
 import { roots } from "./roots.js";
@@ -143,7 +144,7 @@ const fetches = (line) => line.slice(0, 4).some((p) => isNpx(p) || /(^|[\\/])(uv
 function changers(s) {
   if (s.url) return [];
   const line = parts(s);
-  const files = line.map((p) => path.resolve(s.cwd || store.home, p)).filter((p) => fs.existsSync(p) && fs.statSync(p).isFile());
+  const files = line.map((p) => path.resolve(s.cwd || store.home, p)).filter(isFile);
   return [...new Set([...(s.cwd && !fetches(line) ? [s.cwd] : []), ...files].flatMap(mayWrite))];
 }
 

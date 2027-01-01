@@ -5,6 +5,7 @@ import { Chat, isMap, list, str } from "./apps.js";
 import { borrow, sizeText } from "./copy.js";
 import { cursorHome, inside, isDir, isFile, json, pathOf, userDir, workspaces } from "./homes.js";
 import * as logs from "./files.js";
+import { stat } from "../look.js";
 
 const KV = "cursorDiskKV";
 const ITEMS = "ItemTable";
@@ -181,7 +182,7 @@ function transcripts(where) {
     const dir = path.join(root, p.name, "agent-transcripts");
     const found = inside(dir).flatMap((it) => (it.name.endsWith(".jsonl") ? [[it.name.slice(0, -6), path.join(dir, it.name)]] : it.isFile() ? [] : [[it.name, path.join(dir, it.name, `${it.name}.jsonl`)]]));
     for (const [id, file] of found) {
-      const s = fs.statSync(file, { throwIfNoEntry: false });
+      const s = stat(file);
       if (s?.isFile() && s.size && !(out.get(id)?.size >= s.size)) out.set(id, { kind: "log", id, file, project: p.name, size: s.size, at: s.mtimeMs, mark: `${s.size} ${Math.round(s.mtimeMs)}` });
     }
   }
@@ -211,7 +212,7 @@ export async function source(app, where) {
       hintsFrom(got.get(ITEMS, "composer.composerHeaders"), "", known, hints);
       for (const w of spaces) {
         const small = path.join(w.at, "state.vscdb");
-        const s = fs.statSync(small, { throwIfNoEntry: false });
+        const s = stat(small);
         if (!s?.isFile() || !s.size || s.size > FAT) continue;
         let one;
         try {

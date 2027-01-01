@@ -16,6 +16,7 @@ import { tools as core } from "./tools.js";
 import { tidy } from "./shown.js";
 import { theirs } from "../web/asks.js";
 import { watch } from "./undo.js";
+import { isDir } from "./look.js";
 import * as wall from "./wall/wall.js";
 import { holds, launch, loose, maker } from "./plugin-room.js";
 
@@ -98,7 +99,7 @@ function installed() {
   for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
     if (name.startsWith(".")) continue;
     const folder = path.join(dir, name);
-    if (!fs.statSync(folder).isDirectory()) continue;
+    if (!isDir(folder)) continue;
     try {
       out.push({ folder, m: read(folder) });
     } catch (err) {

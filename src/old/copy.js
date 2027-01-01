@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import * as store from "../store.js";
+import { stat } from "../look.js";
 
 const dir = path.join(store.home, "looking");
 const SPARE = 5e8;
@@ -17,7 +18,7 @@ export const sizeText = (n) => (n < 1e9 ? `${Math.max(1, Math.round(n / 1e6))} M
 
 // copy
 function stamp(file) {
-  const s = fs.statSync(file, { throwIfNoEntry: false });
+  const s = stat(file);
   return s ? `${s.ino} ${s.size} ${s.mtimeMs}` : "";
 }
 

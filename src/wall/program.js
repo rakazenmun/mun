@@ -1,16 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { home, listAgents, within } from "../store.js";
+import { lstat, stat } from "../look.js";
 import { homes, real, secrets, spaces, user } from "./places.js";
 
 const base = (p) => String(p).split(/[\\/]/).at(-1).replace(/\.(exe|cmd|bat|ps1)$/i, "");
-const stat = (p) => {
-  try {
-    return fs.statSync(p, { throwIfNoEntry: false });
-  } catch {
-    return undefined;
-  }
-};
 const uniq = (list) => [...new Set(list.filter(Boolean))];
 
 // known servers
@@ -80,7 +74,7 @@ function links(p) {
   let at = "/";
   while (rest.length && out.length < 20) {
     const next = path.join(at, rest.shift());
-    if (!fs.lstatSync(next, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    if (!lstat(next)?.isSymbolicLink()) {
       at = next;
       continue;
     }

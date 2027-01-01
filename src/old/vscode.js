@@ -4,6 +4,7 @@ import { Chat, isMap, list, str } from "./apps.js";
 import { inside, isDir, userDir, workspaces } from "./homes.js";
 import { lines } from "./files.js";
 import { time } from "./cursor.js";
+import { stat } from "../look.js";
 
 const FAT = 1e8;
 const barred = new Set(["__proto__", "constructor", "prototype"]);
@@ -90,7 +91,7 @@ export async function source(app, where) {
     const all = inside(dir).map((it) => it.name).filter((n) => /\.jsonl?$/.test(n));
     return all.filter((n) => !n.endsWith(".json") || !all.includes(`${n}l`)).flatMap((n) => {
       const file = path.join(dir, n);
-      const s = fs.statSync(file, { throwIfNoEntry: false });
+      const s = stat(file);
       return s?.isFile() && s.size ? [{ file, folder, at: s.mtimeMs, mark: `${s.size} ${Math.round(s.mtimeMs)}` }] : [];
     });
   });

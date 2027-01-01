@@ -3,6 +3,7 @@ import path from "node:path";
 import * as store from "./store.js";
 import { keyish } from "./hide.js";
 import { isKey, gone } from "./shown.js";
+import { stat } from "./look.js";
 
 const BIG = 1e6;
 const files = new Map();
@@ -85,9 +86,9 @@ function learn(text, file) {
 function look() {
   let fresh = false;
   for (const [full, old] of files) {
-    const stat = fs.statSync(full, { throwIfNoEntry: false });
-    if (!stat?.isFile() || stat.size > BIG || (stat.mtimeMs === old.at && stat.size === old.size)) continue;
-    files.set(full, { at: stat.mtimeMs, size: stat.size });
+    const now = stat(full);
+    if (!now?.isFile() || now.size > BIG || (now.mtimeMs === old.at && now.size === old.size)) continue;
+    files.set(full, { at: now.mtimeMs, size: now.size });
     try {
       learn(fs.readFileSync(full, "utf8"), full);
       fresh = true;

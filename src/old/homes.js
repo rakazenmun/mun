@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { isDir, isFile } from "../look.js";
 import { fileURLToPath } from "node:url";
 
 const MOST = 300;
@@ -37,8 +38,7 @@ export const inside = (dir) => {
   }
 };
 
-export const isDir = (p) => !!fs.statSync(p, { throwIfNoEntry: false })?.isDirectory();
-export const isFile = (p) => !!fs.statSync(p, { throwIfNoEntry: false })?.isFile();
+export { isDir, isFile };
 
 export function roam({ platform = process.platform, env = process.env, home = os.homedir() } = {}) {
   const p = platform === "win32" ? path.win32 : path.posix;
