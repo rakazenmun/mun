@@ -146,15 +146,26 @@ test("a bug in the page is logged with its place", async () => {
   await leave(() => page.keyboard.press("Escape"));
 });
 
-test("a crashed window comes back and offers a report", async () => {
+test("a crashed window comes back and offers a report, and one that crashes again asks first", async () => {
   assert.equal(await page.locator("#sudden").isHidden(), true);
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer());
-  for (let i = 0; ; i++) {
-    const back = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.executeJavaScript('document.querySelector("#sudden")?.hidden === false')).catch(() => false);
-    if (back) break;
-    assert.ok(i < 100, "the window never came back");
-    await new Promise((r) => setTimeout(r, 100));
-  }
+  const crash = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer());
+  const back = async () => {
+    for (let i = 0; ; i++) {
+      if (await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.executeJavaScript('document.querySelector("#sudden")?.hidden === false')).catch(() => false)) break;
+      assert.ok(i < 100, "the window never came back");
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  };
+  await app.evaluate(({ dialog }) => {
+    global.said = [];
+    dialog.showMessageBox = async (w, o) => (global.said.push(o.message), { response: 0 });
+  });
+  await crash();
+  await back();
+  assert.deepEqual(await app.evaluate(() => global.said), []);
+  await crash();
+  await back();
+  assert.deepEqual(await app.evaluate(() => global.said), ["mun's window crashed again"]);
   await app.close();
   assert.match(fs.readFileSync(path.join(home, "log.txt"), "utf8"), /error Window crash: \w+/);
 });

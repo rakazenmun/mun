@@ -92,12 +92,15 @@ function open(hash = "") {
 
 function watchCrash(w) {
   let at = 0;
-  w.webContents.on("render-process-gone", (ev, { reason, exitCode }) => {
+  w.webContents.on("render-process-gone", async (ev, { reason, exitCode }) => {
     if (reason === "clean-exit") return;
     log("error", `Window crash: ${reason}, code ${exitCode}`);
     crash();
-    if (Date.now() - at > 60000) w.loadURL(url + key);
+    // one that crashes as it opens would go round and round, and without a word it stayed white
+    const again = Date.now() - at < 60000;
     at = Date.now();
+    if (again && (await dialog.showMessageBox(w, { type: "warning", buttons: ["Open It Again", "Quit"], defaultId: 0, cancelId: 0, message: "mun's window crashed again", detail: "Your chats and files are safe. If it goes on, turn off the plugins you added." })).response) return leave();
+    if (!w.isDestroyed()) w.loadURL(url + key);
   });
   w.on("unresponsive", () => log("error", "The window froze"));
   w.on("query-session-end", rush);
