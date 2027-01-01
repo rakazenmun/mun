@@ -277,6 +277,7 @@ export async function setup(agent, repo, from, name, keep) {
 }
 
 export async function genuine(agent) {
+  if (!fs.existsSync(agent.folder)) throw new Error(`${agent.name}'s folder is gone, but ${agent.git.branch} still has its work. Send ${agent.name} a message, and mun makes the folder again.`);
   const dot = path.join(agent.folder, ".git");
   const stat = fs.lstatSync(dot, { throwIfNoEntry: false });
   const to = stat?.isFile() && /^gitdir: (.+)$/m.exec(fs.readFileSync(dot, "utf8"))?.[1].trim();

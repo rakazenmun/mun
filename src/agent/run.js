@@ -42,7 +42,7 @@ import { halt } from "./pause.js";
 import { sound, squeeze, unpicture } from "./mend.js";
 import { rest, leaving } from "./cut.js";
 import { wipe, stop } from "./edit.js";
-import { saves, snap } from "./branch.js";
+import { rebuild, saves, snap } from "./branch.js";
 import * as setup from "./setup.js";
 import * as boss from "./boss.js";
 import { pace, lighter, fitter } from "./pace.js";
@@ -314,6 +314,7 @@ async function wake(r) {
       await setup.wait(r, signal);
       await wait();
     }
+    await rebuild(r);
     const news = setup.news(r);
     if (news) api.addUser(r.history, news);
     if (r.first) await Promise.race([r.first, new Promise((go) => signal.addEventListener("abort", go, { once: true }))]);

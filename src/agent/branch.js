@@ -54,6 +54,15 @@ async function fill(r, place, later) {
   if (!later) setTimeout(() => start(r));
 }
 
+// a cleanup took the folder, and the next job went on in an empty one
+export async function rebuild(r) {
+  for (const a of eachRepo(r.data).filter((a) => a.git && !fs.existsSync(a.folder))) {
+    const text = await git.seat(a).then((news) => news || `${a.folder} was gone, so mun made it again from ${a.git.branch}.`, (err) => err.message);
+    if (fs.existsSync(a.folder)) await ready.bring(a);
+    addEvent(r, { type: "note", text });
+  }
+}
+
 function oldBranch(r, g) {
   if (g.old) addEvent(r, { type: "note", text: `${g.branch} was in the repo already, so ${r.data.name} carries on from its ${g.old} commit${g.old === 1 ? "" : "s"}.` });
 }
