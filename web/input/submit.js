@@ -4,7 +4,7 @@ import { bringAll } from "../pages/import.js";
 import { api, app, agentById } from "../state.js";
 import { $, day } from "../text.js";
 import { render, toast } from "../draw.js";
-import { closeSheet, showErr } from "../sheet.js";
+import { agentOf, closeSheet, showErr } from "../sheet.js";
 import { fit, tray } from "../composer.js";
 import { sure } from "../pages/rules.js";
 import { mergeNow } from "../sheets/merge.js";
@@ -93,7 +93,7 @@ document.addEventListener("submit", async (ev) => {
       const go = form.querySelector(".btn.blue");
       go.disabled = true;
       $(".err", form).hidden = true;
-      await fixRead(app.live.id, form.dataset.repo, new FormData(form).getAll("ids")).finally(() => (go.disabled = false));
+      await fixRead(agentOf(form), form.dataset.repo, new FormData(form).getAll("ids")).finally(() => (go.disabled = false));
     } else if (kind === "pr-go") {
       await api("POST", `/api/agents/${app.fix.agent}/pr/fix`, { id: app.fix.id });
       shut();
@@ -246,15 +246,15 @@ document.addEventListener("submit", async (ev) => {
       shut();
       render();
     } else if (kind === "hook") {
-      await make(`/api/agents/${app.live.id}/triggers`, { source: "web", text: data.text });
+      await make(`/api/agents/${agentOf(form)}/triggers`, { source: "web", text: data.text });
       shut();
     } else if (kind === "trigger") {
       data.on = [...form.querySelectorAll('input[name="on"]:checked')].map((i) => i.value);
-      await make(`/api/agents/${app.live.id}/triggers`, data);
+      await make(`/api/agents/${agentOf(form)}/triggers`, data);
       shut();
     } else if (kind === "schedule") {
       if (data.at) data.at = new Date(data.at).toISOString();
-      await make(`/api/agents/${app.live.id}/schedules`, data);
+      await make(`/api/agents/${agentOf(form)}/schedules`, data);
       shut();
     } else if (kind === "share") {
       const { name, html, at } = app.share.out;
@@ -279,11 +279,11 @@ document.addEventListener("submit", async (ev) => {
       await make("/api/rules", { ...data, open });
       shut();
     } else if (kind === "note") {
-      await make(`/api/agents/${app.live.id}/memory`, { note: data.note });
+      await make(`/api/agents/${agentOf(form)}/memory`, { note: data.note });
       // the next note can be half typed by the time this one is saved
       if (form.elements.note.value === data.note) form.reset();
     } else if (kind === "rewind") {
-      await make(`/api/agents/${app.live.id}/rewind`, { n: Number(data.n), text: data.text });
+      await make(`/api/agents/${agentOf(form)}/rewind`, { n: Number(data.n), text: data.text });
       shut();
     } else if (kind === "said") {
       const go = form.querySelector(".btn.blue");
@@ -350,20 +350,20 @@ document.addEventListener("submit", async (ev) => {
       shut();
     } else if (["say", "post", "boss"].includes(kind)) {
       if (!data.text.trim() && !app.tray.length) return;
-      const to = kind === "post" ? data.to : agentById(app.live.id).name;
+      const to = kind === "post" ? data.to : agentById(agentOf(form))?.name;
       if (app.tray.some((t) => t.kind === "file" && !t.id)) return toast("Wait for the files to finish adding.");
       const text = [data.text.trim(), ...app.tray.filter((t) => t.kind === "paste").map((t) => t.text)].filter(Boolean).join("\n\n");
       const files = app.tray.filter((t) => t.id).map((t) => t.id);
       const until = kind === "say" && data.command && { command: data.command, tries: data.tries, spot: data.repo };
       back = { text: data.text, files: app.tray, until };
-      if (until && data.repo) app.live.commands[data.repo] = data.command.trim();
-      else if (until) app.live.command = data.command.trim();
+      if (until && data.repo && app.live) app.live.commands[data.repo] = data.command.trim();
+      else if (until && app.live) app.live.command = data.command.trim();
       if (until) untilRow(false);
       form.querySelector("textarea").value = "";
       fit(form.querySelector("textarea"));
       app.tray = [];
       $(".tray", form).innerHTML = "";
-      const { id } = app.live || {};
+      const id = agentOf(form);
       keepDraft();
       if (until) await tell(`/api/agents/${id}/goal`, { text, files, ...until });
       else if (kind === "boss") await tell("/api/boss", { text, files }, SOON);

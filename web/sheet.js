@@ -9,6 +9,9 @@ import { askOf, mayShow, onScreen, putOff, takeUp } from "./aside.js";
 
 let ids = 0;
 
+// a click on another agent's notification changes the page under an open sheet, and what you edited went to that agent
+export const agentOf = (el) => (el && sheet.contains(el) && sheet.dataset.of) || app.live?.id || /^agent\/(\w+)/.exec(app.view)?.[1];
+
 export function label(root) {
   for (const l of root.querySelectorAll("label")) {
     const next = l.nextElementSibling;
@@ -33,6 +36,7 @@ export function openSheet(html, { name, plain } = {}) {
   const on = document.activeElement;
   if (on !== document.body && !sheet.contains(on)) keep(on);
   sheet.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" tabindex="-1">${html}</div>`;
+  sheet.dataset.of = agentOf() || "";
   sheet.hidden = false;
   const box = $(".sheet", sheet);
   const h = $("h2", box);

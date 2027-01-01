@@ -4,7 +4,7 @@ import { $, esc, day, farPic, many } from "../text.js";
 import { download, fileOf, openFile } from "../files.js";
 import { scrollEnd, sheet, toast, main, render } from "../draw.js";
 import { focusPage, focusTop } from "../focus.js";
-import { closeSheet, openSheet, copy, showRequest, showErr } from "../sheet.js";
+import { agentOf, closeSheet, openSheet, copy, showRequest, showErr } from "../sheet.js";
 import { leaveFull } from "../screen.js";
 import { tray, fit } from "../composer.js";
 import { paintDemo } from "../demo.js";
@@ -228,10 +228,10 @@ document.addEventListener("click", async (ev) => {
       const box = el.getBoundingClientRect();
       moreAgents(box.right - 180, box.bottom + 4);
     }
-    else if (act === "edit-msg") openSheet(`<h2>Edit Message</h2><p>${esc(agentById(app.live.id).name)} goes back to this message and runs again from there. Files it changed since then stay as they are. <button class="link" data-act="go-back" data-n="${el.dataset.n}">Go back with the files too</button></p>
+    else if (act === "edit-msg") openSheet(`<h2>Edit Message</h2><p>${esc(agentById(agentOf()).name)} goes back to this message and runs again from there. Files it changed since then stay as they are. <button class="link" data-act="go-back" data-n="${el.dataset.n}">Go back with the files too</button></p>
       <form data-form="rewind"><input type="hidden" name="n" value="${el.dataset.n}"><textarea name="text" rows="5" aria-label="Message">${esc(el.dataset.text)}</textarea><div class="err" role="alert" hidden></div>
       <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Save and Rerun</button></div></form>`);
-    else if (act === "go-back") await backSheet(app.live.id, { n: Number(el.dataset.n) });
+    else if (act === "go-back") await backSheet(agentOf(el), { n: Number(el.dataset.n) });
     else if (act === "undo-back") await undoBack(app.live.id, el.dataset.back);
     else if (act === "back-lines") await backLines(el);
     else if (act === "retry") {

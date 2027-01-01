@@ -1,6 +1,6 @@
 import { agentById, app } from "../state.js";
 import { esc, aria, ago } from "../text.js";
-import { openSheet } from "../sheet.js";
+import { agentOf, openSheet } from "../sheet.js";
 
 const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -22,7 +22,7 @@ export function schedulesHtml(list) {
 }
 
 export function scheduleSheet() {
-  openSheet(`<h2>Schedule a Message</h2><p>${esc(agentById(app.live.id).name)} gets this message on a timer and starts work. mun has to be open at that time. A run it missed happens when mun opens.</p>
+  openSheet(`<h2>Schedule a Message</h2><p>${esc(agentById(agentOf()).name)} gets this message on a timer and starts work. mun has to be open at that time. A run it missed happens when mun opens.</p>
   <form data-form="schedule">
     <label>Message</label><textarea name="text" rows="3" placeholder="Check the build and tell me if anything broke" required></textarea>
     <label>Repeat</label><select name="repeat"><option value="day">Every day</option><option value="weekday">Every weekday</option><option value="week">Every week</option><option value="hour">Every hour</option><option value="once">Once</option></select>
@@ -51,7 +51,7 @@ export function triggersHtml(list) {
 }
 
 export function triggerSheet() {
-  openSheet(`<h2>Start From a Repo</h2><p>${esc(agentById(app.live.id).name)} gets this message, with the commits or the issue added, and starts work.</p>
+  openSheet(`<h2>Start From a Repo</h2><p>${esc(agentById(agentOf()).name)} gets this message, with the commits or the issue added, and starts work.</p>
   <form data-form="trigger">
     <label>Repo</label><input name="repo" placeholder="owner/name" required autocomplete="off" spellcheck="false"><div class="hint">owner/name is on GitHub. For GitLab, Gitea or Forgejo, paste the repo's address.</div>
     <label>When</label><div class="checks"><label class="check"><input type="checkbox" name="on" value="push" checked> Someone pushes</label><label class="check"><input type="checkbox" name="on" value="issue"> Someone opens an issue</label></div>
@@ -66,7 +66,7 @@ export function triggerSheet() {
 }
 
 export function hookSheet() {
-  openSheet(`<h2>Start From Any App</h2><p>mun gives ${esc(agentById(app.live.id).name)} a URL and a secret. When an app sends a POST to the URL, ${esc(agentById(app.live.id).name)} gets this message with what the app sent added, and starts work.</p>
+  openSheet(`<h2>Start From Any App</h2><p>mun gives ${esc(agentById(agentOf()).name)} a URL and a secret. When an app sends a POST to the URL, ${esc(agentById(agentOf()).name)} gets this message with what the app sent added, and starts work.</p>
   <form data-form="hook">
     <label>Message</label><textarea name="text" rows="3" placeholder="A new order came in. Check it and add it to orders.csv" required></textarea>
     <div class="hint">The app sends the secret in an x-mun-secret header, as a Bearer token, or as ?key= at the end of the URL. Apps on this computer can use the URL as it is. Apps on the internet need a tunnel like ngrok or Cloudflare Tunnel pointed at mun.</div>
