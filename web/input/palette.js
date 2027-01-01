@@ -178,13 +178,16 @@ function palFound() {
   const found = pal.items
     .map((it) => {
       const t = `${it.label} ${it.hint} ${it.more || ""}`.toLowerCase();
+      if (t.includes(q)) return { it, score: t.startsWith(q) ? 0 : 1 };
+      // letters picked out of the hint too made "cost" find every import
+      const name = it.label.toLowerCase();
       let i = 0;
       for (const c of q) {
-        i = t.indexOf(c, i);
+        i = name.indexOf(c, i);
         if (i < 0) return null;
         i++;
       }
-      return { it, score: t.startsWith(q) ? 0 : t.includes(q) ? 1 : 2 };
+      return { it, score: 2 };
     })
     .filter(Boolean)
     .sort((a, b) => a.score - b.score);

@@ -198,6 +198,9 @@ test("the palette knows the agent you're on", async () => {
   assert.match(await page.locator(".pal-row.on").innerText(), /New Agent/);
   await page.locator("#pal-q").fill("codex");
   await page.locator(".pal-row", { hasText: "MCP Servers" }).waitFor();
+  await page.locator("#pal-q").fill("cost");
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator(".pal-row", { hasText: "Import" }).count(), 0);
   await press("Escape");
   assert.deepEqual(errors, []);
 });
