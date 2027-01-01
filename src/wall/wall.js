@@ -103,7 +103,9 @@ async function look() {
 const canAsk = () => system === "darwin" || (system === "linux" && !!(enter = which("nsenter")));
 
 export async function ready(again) {
-  if (on() && (again || looking || state.status === "unknown")) await (looking ||= look().catch((err) => fail("leaks", err.message)).finally(() => (looking = null)));
+  // an antivirus can take the wall's program away while mun is open
+  const gone = state.status === "ready" && !fs.existsSync(bin);
+  if (on() && (again || gone || looking || state.status === "unknown")) await (looking ||= look().catch((err) => fail("start", err.message)).finally(() => (looking = null)));
 }
 
 let tried = false;
