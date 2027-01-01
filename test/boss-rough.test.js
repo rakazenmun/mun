@@ -52,3 +52,20 @@ test("a job you take back while its folder is being made starts no agent", async
   await stands("holds", "done");
   assert.equal(byName("never"), undefined);
 });
+
+test("a folder you named goes into the job, also when the boss forgets it", async () => {
+  const other = repo("other");
+  for (const input of [{}, { where: "" }]) {
+    const name = `in-other-${Object.keys(input).length}`;
+    says(BOSS, [use("start_agent", { name, job: "Fix it.", ...input })], [use("start_agent", { name, job: "Fix it.", where: other.cwd })]);
+    says(name, text("Fixed."));
+    await ask(`fix the typos in ${other.cwd}.`);
+    const j = await stands(name, "done");
+    assert.match(boss().events.findLast((e) => e.status === "failed").output, /The user named .*other\. Give that as where/);
+    assert.ok(store.sameDir(j.place, other.cwd));
+  }
+  says(BOSS, [use("start_agent", { name: "nowhere", job: "Fix it." })], text("Which folder?"));
+  await ask("fix the typos in /no/such/place");
+  await quiet();
+  assert.match(boss().events.findLast((e) => e.status === "failed").output, /Say where it should work/);
+});

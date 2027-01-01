@@ -61,24 +61,31 @@ const yours = (r, re) => r.events.some((e) => e.type === "msg" && e.dir === "in"
 const wrote = (r, text) => yours(r, new RegExp(`(?<![\\w./\\\\~-])${esc(text)}[\\\\/]?(?![\\w/\\\\~-]|\\.\\w)`));
 const said = (r, name) => yours(r, new RegExp(`(?<!\\w)${esc(name)}(?!\\w)`, "i"));
 
+// the folders your message names in full
+const full = (p) => p.replace(/^~(?=$|[\\/])/, os.homedir());
+const inAsk = (r) => [...String(r.asked || "").matchAll(/"([^"\n]+)"|'([^'\n]+)'|`([^`\n]+)`|(\S+)/g)].map((m) => full(m[1] || m[2] || m[3] || m[4].replace(/[.,:;!?)]+$/, ""))).filter((p) => path.isAbsolute(p) && path.dirname(p) !== p && fs.statSync(p, { throwIfNoEntry: false })?.isDirectory());
+
 export function place(r, where, follows) {
   const all = places();
   const want = String(where ?? "").trim().replace(/(?<=.)[\\/]+$/, "");
   const names = all.slice(0, 12).map((p) => p.name);
+  // without where it got an empty folder, or the one another agent works in
+  const own = want ? [] : inAsk(r);
+  if (own.length && !(all.length === 1 && own.some((p) => store.under(all[0].folder, p)))) throw new Error(`The user named ${both(own)}. Give ${own.length > 1 ? "the right one" : "that"} as where, or new for an empty folder.`);
   if (!want && all.length === 1) return all[0];
   // a small model takes a new folder for work on something you already have
   if (low(want) === "new" && all.length && isLocal(r) && /\b(?:fix|change|update|rename|refactor|remove|improve)\b/i.test(r.asked || "") && !/\b(?:new|empty)\b/i.test(r.asked)) throw new Error(`The user didn't say where. Ask them in one short line: ${both(names)}?`);
   if (low(want) === "new" || (!want && !all.length)) return {};
   if (!want) throw new Error(`Say where it should work: ${both([...names, "new"])}. If the user didn't say, ask them.`);
-  const full = want.replace(/^~(?=$|[\\/])/, os.homedir());
-  const hit = all.find((p) => low(p.name) === low(want)) || (path.isAbsolute(full) && all.find((p) => store.sameDir(p.folder, full)));
+  const at = full(want);
+  const hit = all.find((p) => low(p.name) === low(want)) || (path.isAbsolute(at) && all.find((p) => store.sameDir(p.folder, at)));
   // a small model picks any folder when you named none
   if (hit && !follows && all.length > 1 && isLocal(r) && ![hit.name, ...agents.all().filter((a) => roots(a).some((x) => store.sameDir(x.git?.repo || x.folder, hit.folder))).map((a) => a.name)].some((n) => said(r, n))) throw new Error(`The user didn't say where. Ask them in one short line: ${both(names)}, or a new folder?`);
   if (hit) return hit;
   // a folder nobody works in yet only counts when you wrote it yourself
-  if (!path.isAbsolute(full) || !wrote(r, want)) throw new Error(`mun doesn't know the folder ${want.slice(0, 80)}. ${names.length ? `It knows ${both(names)}. ` : ""}Ask the user for its full path.`);
-  if (!fs.existsSync(full)) throw new Error(`There's no folder at ${want}. Ask the user where it is.`);
-  return { name: nameFor(full), folder: spot(full) };
+  if (!path.isAbsolute(at) || !wrote(r, want)) throw new Error(`mun doesn't know the folder ${want.slice(0, 80)}. ${names.length ? `It knows ${both(names)}. ` : ""}Ask the user for its full path.`);
+  if (!fs.existsSync(at)) throw new Error(`There's no folder at ${want}. Ask the user where it is.`);
+  return { name: nameFor(at), folder: spot(at) };
 }
 
 export const placeLine = () => {
