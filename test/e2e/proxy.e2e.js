@@ -25,6 +25,6 @@ test("mun goes out through the system's proxy", async (t) => {
   await page.evaluate(() => (location.hash = "#/agents"));
   await page.getByLabel("API key").fill("sk-ant-api03-made-up");
   await page.getByRole("button", { name: "Start", exact: true }).click();
-  await page.getByText("This key didn't work").waitFor();
+  await page.getByText("Couldn't reach Anthropic").waitFor();
   assert.ok(seen.includes("api.office.test:443"), `asked the proxy for ${seen.join(", ") || "nothing"}`);
 });

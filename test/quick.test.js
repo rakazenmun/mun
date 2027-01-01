@@ -53,6 +53,13 @@ test("a pasted key makes one agent ready to chat", async () => {
   assert.equal(b.keyId, key.id);
 });
 
+test("being offline isn't blamed on the key you paste", async () => {
+  process.env.MUN_ANTHROPIC_URL = "http://127.0.0.1:9";
+  const { body } = await api("POST", "/api/try", { secret: "sk-ant-example-key-3" });
+  process.env.MUN_ANTHROPIC_URL = mock.url;
+  assert.equal(body.error, "Couldn't reach Anthropic. Check your internet connection, then try again.");
+});
+
 test("commands don't wait for a box that is still setting up", async () => {
   const store = await import("../src/store.js");
   const box = await import("../src/box.js");

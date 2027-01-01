@@ -601,6 +601,8 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       const list = await provider(key).models().catch((err) => {
         if (!b.keyId) store.removeKey(keyId);
         const why = explain(err, key);
+        // offline isn't the key's fault
+        if (why.lost) throw new Error(`${why.line} ${why.fix.replace(/send the message again/i, (t) => (t[0] === "S" ? "Try again" : "try again"))}`.trim());
         throw new Error(`This key didn't work. ${why.line}${why.way === "key" ? " Copy the whole key again, or make a new one on their site." : ""}`);
       });
       const model = best(list) || list.sort()[0];
