@@ -128,6 +128,7 @@ test("the terminal shows its last row, and the tab you're on", async () => {
   const frame = page.locator("mun-term iframe").contentFrame();
   await frame.locator(".xterm-rows").waitFor();
   const size = await page.evaluate(() => [innerWidth, innerHeight]);
+  assert.equal(await page.evaluate(() => document.querySelector("main").scrollHeight - document.querySelector("main").clientHeight), 0, "the page behind it scrolls");
   for (const more of [0, 5, 11]) {
     await page.setViewportSize({ width: size[0], height: size[1] + more });
     await until(() => frame.locator("#term").evaluate((el) => el.querySelector(".xterm-screen").getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom), `The last row at ${more}`);

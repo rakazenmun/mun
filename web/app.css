@@ -311,11 +311,11 @@ mun-site.mine canvas { cursor: auto; }
 .page:has(.split.has-term) { padding-bottom: 16px; }
 .page:has(.split.has-term) > .composer { right: auto; width: calc(max(280px, (100vw - var(--side-w) - 72px * var(--space) - 26px) * 0.4) + 36px * var(--space) + 10px); padding-right: 10px; }
 #term-btn.on { background: color-mix(in srgb, var(--blue) 14%, transparent); color: var(--blue-ink); }
-mun-term { --tall: calc(100vh - var(--head, 98px) - var(--saves, 0px) - 32px); position: sticky; top: calc(var(--head, 98px) + 14px); height: var(--tall); background: var(--card); border: var(--border-w) solid var(--line); border-radius: calc(14px * var(--round)); box-shadow: var(--shadow); overflow: hidden; animation: page-in calc(0.22s * var(--speed)) cubic-bezier(0.2, 0.8, 0.2, 1); }
+mun-term { --tall: calc(100vh - var(--head, 98px) - var(--saves, 0px) - 34px); position: sticky; top: calc(var(--head, 98px) + 14px); height: var(--tall); background: var(--card); border: var(--border-w) solid var(--line); border-radius: calc(14px * var(--round)); box-shadow: var(--shadow); overflow: hidden; animation: page-in calc(0.22s * var(--speed)) cubic-bezier(0.2, 0.8, 0.2, 1); }
 mun-term iframe { display: block; width: 100%; height: 100%; border: 0; }
 mun-term .empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; background: var(--card); }
-.split.has-term.has-page > :is(mun-page, mun-site) { height: calc((100vh - var(--head, 98px) - var(--saves, 0px) - 42px) * 0.55); }
-.split.has-term.has-page > mun-term { height: calc((100vh - var(--head, 98px) - var(--saves, 0px) - 42px) * 0.45); margin-top: calc((100vh - var(--head, 98px) - var(--saves, 0px) - 42px) * 0.55 + 10px); top: calc(var(--head, 98px) + 24px + (100vh - var(--head, 98px) - var(--saves, 0px) - 42px) * 0.55); }
+.split.has-term.has-page > :is(mun-page, mun-site) { height: calc((100vh - var(--head, 98px) - var(--saves, 0px) - 44px) * 0.55); }
+.split.has-term.has-page > mun-term { height: calc((100vh - var(--head, 98px) - var(--saves, 0px) - 44px) * 0.45); margin-top: calc((100vh - var(--head, 98px) - var(--saves, 0px) - 44px) * 0.55 + 10px); top: calc(var(--head, 98px) + 24px + (100vh - var(--head, 98px) - var(--saves, 0px) - 44px) * 0.55); }
 .feed { display: flex; flex-direction: column; gap: 10px; padding-bottom: 110px; }
 .ev-think summary { list-style: none; cursor: pointer; color: var(--ink2); font-size: calc(13px * var(--text)); display: inline-flex; align-items: center; gap: 6px; user-select: none; }
 .ev-think summary::-webkit-details-marker { display: none; }
