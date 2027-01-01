@@ -112,6 +112,16 @@ test("files that are still coming in stay with their message when you look at an
   const tray = await page.locator(".composer .tray").innerText();
   for (let i = 0; i < 3; i++) assert.equal(tray.split(`big ${i}.txt`).length, 2, tray);
   for (let i = 0; i < 3; i++) await page.locator('.composer [data-act="unpaste"]').first().click();
+  await page.evaluate(() => {
+    const input = document.querySelector(".composer input[type=file]");
+    const d = new DataTransfer();
+    for (let i = 0; i < 80; i++) d.items.add(new File(["x"], `small ${i}.txt`, { type: "text/plain" }));
+    input.files = d.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await page.locator(".composer .tray", { hasText: "small 79.txt" }).waitFor();
+  assert.ok((await page.locator(".composer .tray").evaluate((el) => el.offsetHeight)) < 200);
+  await page.evaluate(() => [...document.querySelectorAll('.composer [data-act="unpaste"]')].forEach(() => document.querySelector('.composer [data-act="unpaste"]').click()));
 });
 
 test("a paste too long to send says so and stays by the box", async () => {
