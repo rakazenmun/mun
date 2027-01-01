@@ -111,3 +111,16 @@ test("one that ended while mun was closing shows how it ended when mun opens", a
   const s = await until((s) => job(s, "third").state === "done" && s);
   assert.equal(job(s, "third").said, "Third is done.");
 });
+
+test("one mun never got to start says so when mun opens again", async () => {
+  await kill();
+  const file = path.join(top, ".mun", "boss.json");
+  const book = JSON.parse(fs.readFileSync(file, "utf8"));
+  const { agentId, ...rest } = book.jobs[0];
+  book.jobs.push({ ...rest, id: "aaaabbbbcccc", name: "halfway", state: "on", end: 0, after: [] });
+  fs.writeFileSync(file, JSON.stringify(book));
+  await open();
+  const s = await until((s) => job(s, "halfway")?.state !== "on" && s);
+  assert.equal(job(s, "halfway").state, "stuck");
+  assert.match(job(s, "halfway").line, /closed before it could start/);
+});

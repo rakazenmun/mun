@@ -60,15 +60,20 @@ function outcome(r, j) {
 }
 
 function look(id) {
-  const j = jobOf(id);
-  if (!j || j.state === "later" || j.going) return;
+  // one that waits for another agent says nothing about the job this one is on
+  const all = book.jobs.filter((j) => j.agentId === id && open.includes(j.state) && j.state !== "later" && !j.going);
+  const j = all.at(-1);
+  if (!j) return;
   const r = agents.get(id);
-  if (!r) return shelved(id) ? shelve(j) : end(j, { state: "gone" });
+  const on = all.filter((x) => x !== j && x.state === "on");
+  if (!r) return [...on, j].forEach((x) => (shelved(id) ? shelve(x) : end(x, { state: "gone" })));
   if (active(r)) {
     if (j.state === "on") return;
     Object.assign(j, { state: "on", end: 0, shut: false });
     return save(j);
   }
+  // sent two things, it ends them together, and one card says it
+  for (const x of on) save(Object.assign(x, outcome(r, x), { end: Date.now() }));
   if (j.state === "on") end(j, outcome(r, j));
 }
 
@@ -142,7 +147,17 @@ async function go(j, hold) {
   try {
     const notes = from.filter((x) => x.said).map((x) => quoted(`${x.name} came before you. What it last wrote`, x.said, EACH).replace("[answer] ", ""));
     const text = [j.own ? `${j.own}\n\nIn other words: ${j.text}` : j.text, ...notes].join("\n\n");
-    if (!j.agentId) await launch(j, from);
+    const fresh = !j.agentId;
+    if (fresh) await launch(j, from);
+    // taken back while its folder was being made
+    if (j.state === "dropped") {
+      delete j.going;
+      if (!fresh) return;
+      const { agentId } = j;
+      delete j.agentId;
+      save(j);
+      return void agents.remove(agentId);
+    }
     const r = agents.get(j.agentId);
     if (!r) throw new Error(`${j.name} is ${shelved(j.agentId) ? "in the archive" : "gone"}.`);
     Object.assign(j, { state: "on", at: Date.now() });
@@ -479,6 +494,9 @@ export const view = () => ({ agent: get() ? agents.summary(get()) : null, jobs: 
 export function boot() {
   onBoss({ call, news, waitFor, release });
   bus.on("out", hear);
-  for (const j of book.jobs.filter((j) => j.agentId && open.includes(j.state))) look(j.agentId);
+  for (const j of book.jobs.filter((j) => open.includes(j.state))) {
+    if (j.agentId) look(j.agentId);
+    else if (j.state === "on") end(j, { state: "stuck", line: "mun closed before it could start." });
+  }
   next();
 }
