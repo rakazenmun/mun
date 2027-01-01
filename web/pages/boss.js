@@ -28,7 +28,7 @@ function stand(j) {
     return ["later", left.length && !never ? `Starts when ${both(left)} ${left.length > 1 ? "are" : "is"} done` : "Waits for you"];
   }
   if (j.state === "on") return a ? [dotOf(a), wordOf(a)] : ["idle", "Starting"];
-  return { done: ["idle end-passed", "Done"], asks: ["waiting", "Has a question for you"], stuck: ["error", "Didn't finish"], stopped: ["idle end-stopped", "Stopped"], dropped: ["idle", "Taken back"], gone: ["idle", "Deleted"], archived: ["idle", "In the archive"] }[j.state];
+  return { done: ["idle end-passed", "Done"], asks: ["waiting", "Has a question for you"], stuck: ["error", "Didn't finish"], stopped: ["idle end-stopped", "Stopped"], dropped: ["idle", "Taken back"], gone: ["idle", "Deleted"], archived: ["idle", "In the archive"] }[j.state] || ["idle", ""];
 }
 
 const open = (id, name, text = "Open") => (agentById(id) ? `<a class="btn small" href="#/agent/${id}" ${aria(`${text} ${name}`)}>${text}</a>` : "");
@@ -41,7 +41,8 @@ function cardIn(j) {
 }
 
 export function jobCard(e) {
-  const j = jobById(e.crew) || { id: e.crew, name: e.label, state: "gone", after: [] };
+  // mun keeps the newest jobs, so an old card knows only the name
+  const j = jobById(e.crew) || { id: e.crew, name: e.label, state: "", after: [] };
   return `<div class="ev-job" data-n="${e.n}" data-job="${j.id}">${cardIn(j)}</div>`;
 }
 
@@ -187,7 +188,8 @@ export async function bossAct(act, el) {
   if (act === "boss-set") return bossSheet();
   if (act === "boss-now") return api("POST", `/api/boss/jobs/${job}/now`);
   if (act === "boss-drop") return api("DELETE", `/api/boss/jobs/${job}`);
-  if (act === "boss-clear") return confirm("Clear this chat? Your agents stay, and the ones at work go on.") && api("POST", "/api/boss/clear");
+  const later = (app.boss?.jobs || []).filter((j) => j.state === "later").map((j) => j.name);
+  if (act === "boss-clear") return confirm(`Clear this chat? Your agents stay, and the ones at work go on.${later.length ? ` ${both(later)} ${later.length > 1 ? "haven't" : "hasn't"} started yet and won't start anymore.` : ""}`) && api("POST", "/api/boss/clear");
   if (act === "boss-merge") return mergeSheet(id);
   const box = $(".composer textarea", main);
   box.value = `@${name} ${box.value}`;

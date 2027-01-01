@@ -159,9 +159,20 @@ test("Settings, dark and a phone's width look right, and nothing sticks out", as
   assert.deepEqual(errors, []);
 });
 
-test("Clear empties the chat and leaves the agents", async () => {
-  page.once("dialog", (d) => d.accept());
+test("a card from long ago doesn't say its agent is deleted", async () => {
+  const html = await page.evaluate(async () => (await import("/pages/boss.js")).jobCard({ crew: "aaaabbbbcccc", label: "long-ago", n: 1 }));
+  assert.match(html, /long-ago/);
+  assert.doesNotMatch(html, /Deleted/);
+});
+
+test("Clear empties the chat and leaves the agents, and names the ones that won't start", async () => {
+  says("the boss chat", [use("tell_agent", { agent: "cart-total", text: "Look again." }), use("start_agent", { name: "late-one", job: "Write it up.", where: "shop", after: ["cart-total"] })]);
+  says("cart-total", [use("run_command", { command: "node --test", reason: "To see" })], text("All good."));
+  await tell("have cart-total look again, and then have someone write it up");
+  await page.locator("#crew", { hasText: "late-one" }).waitFor();
+  const asked = new Promise((done) => page.once("dialog", (d) => (done(d.message()), d.accept())));
   await page.locator('[data-act="boss-clear"]').click();
+  assert.equal(await asked, "Clear this chat? Your agents stay, and the ones at work go on. late-one hasn't started yet and won't start anymore.");
   await page.locator("#hint").waitFor();
   assert.match(await page.locator("#crew").innerText(), /None yet/);
   assert.equal((await api("GET", "/api/state")).agents.length, 3);
