@@ -142,7 +142,7 @@ test("New Agent shows six fields, and More options keeps what was set", async ()
   assert.equal(await sheet.locator('[name="folder"]').inputValue(), "~/work");
   assert.equal(await sheet.locator('[name="full"]').isChecked(), true);
 
-  await sheet.locator('[name="cap"]').fill("0.3");
+  await sheet.locator('[name="cap"]').fill("-1");
   await sheet.locator(".extra summary").click();
   await sheet.locator('[name="name"]').fill("Pip");
   await sheet.locator("button.blue").click();
