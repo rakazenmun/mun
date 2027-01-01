@@ -10,7 +10,16 @@ const mine = { agents: "agents", start: "start", follow: "follow", say: "say", a
 // the wall is what keeps an agent out, this only stops one that runs without it from trying
 const inside = () => !!process.env.MUN_INSIDE && path.resolve(process.env.MUN_HOME || process.env.MUN_INSIDE) === path.resolve(process.env.MUN_INSIDE);
 
+// mun agents | head closes the pipe after a few lines, and that's no error
+function ends(err) {
+  if (["EPIPE", "EOF"].includes(err.code)) return;
+  console.error(`Couldn't write this out: ${err.message}`);
+  leave(1);
+}
+
 export async function main(argv, version) {
+  process.stdout.on("error", ends);
+  process.stderr.on("error", () => {});
   try {
     if (inside()) throw new Error("The mun command is for the person who runs mun, not for its agents.");
     if (argv[0] === "complete") return await complete(argv.slice(1));
@@ -33,6 +42,7 @@ export async function main(argv, version) {
     if (command === "reach") return await (await import("./reach.js")).reach(words, version);
     throw wrong(command ? `mun has no command called ${command}. To give an agent a job, use mun run "${argv.join(" ")}".` : "Say which command, or run mun help to see them all.");
   } catch (err) {
+    if (err.syscall === "uv_cwd") err.message = "The folder you're in is gone. Go to another one and try again.";
     console.error(safe(err.message));
     if (argv.includes("--json")) console.log(json({ type: "end", state: "refused", why: err.message }));
     await (await import("./door.js")).others();

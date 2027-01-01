@@ -68,16 +68,20 @@ export async function reach(version) {
   }
 }
 
-function send(door, method, url, body) {
+function send(door, method, url, body, ms = 0) {
   return new Promise((done, fail) => {
     const req = http.request({ host: "127.0.0.1", port: door.port, method, path: url, agent, headers: { host: `localhost:${door.port}`, "x-mun-token": door.token, "content-type": "application/json" } }, done);
     req.on("error", fail);
+    if (ms) {
+      const late = setTimeout(() => req.destroy(new Error("No answer.")), ms);
+      req.on("response", () => clearTimeout(late)).on("close", () => clearTimeout(late));
+    }
     req.end(body ? JSON.stringify(body) : undefined);
   });
 }
 
 // a mun in another terminal ends with its own job, and one that ended under this call lost what it asked for
-const hold = (door) => send(door, "POST", "/api/term/hold").then((res) => {
+const hold = (door) => send(door, "POST", "/api/term/hold", undefined, 5000).then((res) => {
   res.on("error", () => {}).resume();
   return true;
 }, () => false);

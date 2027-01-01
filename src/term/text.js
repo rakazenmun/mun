@@ -58,7 +58,7 @@ export const inert = (s) => s.replace(/^(\s*):(?=:)/, "$1: ").replace(/#(?=#\w*\
 export const json = (x) => JSON.stringify(x).replace(/#(?=#\w*\[)/g, "\\u0023").replace(/[\x7f-\x9f\xad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\u{e0000}-\u{e0fff}]/gu, (c) => [...Array(c.length).keys()].map((i) => `\\u${c.charCodeAt(i).toString(16).padStart(4, "0")}`).join(""));
 
 export function money(b) {
-  const spent = `${b.known ? "" : "~"}${b.dollars < 0.01 ? "<$0.01" : `$${b.dollars.toFixed(2)}`}`;
+  const spent = `${b.dollars < 0.01 ? "<$0.01" : `${b.known ? "" : "~"}$${b.dollars.toFixed(2)}`}`;
   const all = b.input + b.output;
   const tokens = all >= 1e6 ? `${(all / 1e6).toFixed(1)}M` : all >= 1e3 ? `${Math.round(all / 1e3)}k` : String(all);
   return `${{ free: "Free", plan: "In your plan" }[b.pay] || (b.dollars ? spent : b.known ? "$0" : "Price unknown")}, ${tokens} tokens`;

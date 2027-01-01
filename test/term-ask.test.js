@@ -190,6 +190,32 @@ test("Ctrl+C stops the job and its command", tty, async () => {
   assert.equal((await mun(["run", "hi"], { cwd, env }).done).code, 0);
 });
 
+test("Ctrl+C on an ask doesn't say that someone else answered", tty, async () => {
+  const env = fresh();
+  queue(command(slow));
+  const job = mun(["run", "go"], { cwd: folder(top, "stops"), env, rows: 24 });
+  await job.sees(/y once|once/);
+  job.key("\x03");
+  const { code } = await job.done;
+  assert.equal(code, 130);
+  const text = look(job.out).join("\n");
+  assert.match(text, /Stopping\. Press Ctrl\+C again/);
+  assert.doesNotMatch(text, /somewhere else/);
+});
+
+test("a mun that's stuck is told after a while", { skip: process.platform === "win32" && "nothing to freeze it with" }, async () => {
+  const env = fresh();
+  const { child } = await app(env);
+  child.kill("SIGSTOP");
+  const job = mun(["agents"], { cwd: top, env });
+  const late = setTimeout(() => job.child.kill("SIGKILL"), 40000);
+  const { code, err } = await job.done;
+  clearTimeout(late);
+  child.kill("SIGCONT");
+  assert.equal(code, 1);
+  assert.match(err, /mun is open but doesn't answer/);
+});
+
 test("with the app open the job runs there and either side can answer", tty, async () => {
   const env = fresh();
   const { api, token, child } = await app(env);

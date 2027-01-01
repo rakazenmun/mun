@@ -2,10 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { read } from "../src/term/args.js";
 import { drawer } from "../src/term/draw.js";
 import { screen } from "../src/term/screen.js";
-import { cut, json, safe, spaced, width, wrap } from "../src/term/text.js";
+import { cut, json, money, safe, spaced, width, wrap } from "../src/term/text.js";
 import { folder, look, mun, place, records, wipe } from "./term-run.js";
 import { fakeApps } from "./apps/setup.js";
 import { mockServer } from "./mock.js";
@@ -450,4 +451,32 @@ test("mun models says what's left of a plan and mun run warns when it's nearly g
   fake.set("claude", [], limits(30));
   const { out } = await mun(["models"], { cwd, env }).done;
   assert.match(out, /Claude Code\n {2}5-hour limit: 70% left, resets .+\n {2}Read .+\n {2}default\n/);
+});
+
+test("a pipe that closes early is no error, and a folder that's gone is told", async () => {
+  const env = fresh();
+  for (const args of [["help"], ["agents"]]) {
+    const job = mun(args, { cwd: folder(top, "pipe"), env });
+    job.child.stdout.destroy();
+    const { code, err } = await job.done;
+    assert.deepEqual([code, err], [0, ""], args[0]);
+  }
+  if (process.platform === "win32") return;
+  const gone = folder(top, "gone");
+  const bin = path.join(import.meta.dirname, "..", "bin", "mun.js");
+  const { status, stderr } = spawnSync("sh", ["-c", 'rmdir "$PWD"; "$0" "$1" run hi', process.execPath, bin], { cwd: gone, env: { ...process.env, ...env }, encoding: "utf8" });
+  assert.deepEqual([status, stderr], [1, "The folder you're in is gone. Go to another one and try again.\n"]);
+});
+
+test("a full disk behind > says so in one line", { skip: process.platform !== "linux" && "only Linux has a file that's always full" }, () => {
+  const bin = path.join(import.meta.dirname, "..", "bin", "mun.js");
+  const { status, stderr } = spawnSync("sh", ["-c", '"$0" "$1" help > /dev/full', process.execPath, bin], { env: { ...process.env, ...fresh() }, encoding: "utf8" });
+  assert.equal(status, 1);
+  assert.match(stderr, /^Couldn't write this out: .*\n$/);
+});
+
+test("a price under a cent has one sign in front", () => {
+  const spent = { pay: "paid", input: 10, output: 10 };
+  assert.equal(money({ ...spent, dollars: 0.001, known: false }), "<$0.01, 20 tokens");
+  assert.equal(money({ ...spent, dollars: 0.5, known: false }), "~$0.50, 20 tokens");
 });

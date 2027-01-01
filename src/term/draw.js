@@ -158,6 +158,11 @@ export function drawer(s, { keyboard, answer } = {}) {
     say(text) {
       s.print(s.yellow(text));
     },
+    stop() {
+      ask?.close();
+      asks.clear();
+      s.print(s.yellow("Stopping. Press Ctrl+C again to quit right away."));
+    },
     end: () => (clearInterval(timer), s.close()),
   };
 }

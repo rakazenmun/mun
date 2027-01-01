@@ -79,7 +79,7 @@ async function watching(door, body, o, begin) {
   const watch = !!keys;
   const s = paper(o);
   const answer = (r, choice, why, command) => call(door, "POST", `/api/requests/${r.id}`, { choice, why, command }).then(() => "", (err) => err.message);
-  const ui = o.json ? { on: (x) => !["line", "status", "beat"].includes(x.type) && print(x), say: () => {}, end: () => {} } : drawer(s, { keyboard: keys, answer });
+  const ui = o.json ? { on: (x) => !["line", "status", "beat"].includes(x.type) && print(x), say: () => {}, stop: () => {}, end: () => {} } : drawer(s, { keyboard: keys, answer });
   let name = "";
   let id = "";
   let stops = 0;
@@ -91,7 +91,7 @@ async function watching(door, body, o, begin) {
       return quit(door, 130);
     }
     if (stops > 1 || !id) return quit(door, 130);
-    ui.say("Stopping. Press Ctrl+C again to quit right away.");
+    ui.stop();
     call(door, "POST", "/api/term/halt", { agent: id }).catch(() => {});
   };
   keys?.on((key) => key === "\x03" && stop());
