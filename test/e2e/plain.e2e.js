@@ -31,6 +31,8 @@ test.before(async () => {
   if (win) storeApp(path.join(apps, "python.exe"), path.join(apps, "python3.exe"));
   // a loop can't be looked at either
   else for (const n of ["python3", "python"]) fs.symlinkSync(n, path.join(apps, n));
+  const has = (n) => ["/usr/bin", "/bin"].map((d) => path.join(d, n)).find((f) => fs.existsSync(f));
+  if (!win) for (const n of ["sh", "bash", "readlink", "dirname", "basename", "id", "uname", "env", "cat", "ls", "ps", "sed", "grep"].filter(has)) fs.symlinkSync(has(n), path.join(apps, n));
   const sys = process.env.SystemRoot;
   const PATH = (win ? [path.join(sys, "System32"), sys, path.join(sys, "System32", "Wbem"), path.join(sys, "System32", "WindowsPowerShell", "v1.0"), apps] : [apps]).join(path.delimiter);
   mock = await mockServer();
