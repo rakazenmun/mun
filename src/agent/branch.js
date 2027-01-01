@@ -160,9 +160,9 @@ function branchOf(id, repo) {
 export async function gitInfo(id, repo) {
   const a = branchOf(id, repo);
   const { last } = a.git;
-  const [out, back, tip] = await Promise.all([git.info(a), land.undoable(a), git.tip(a.git.repo, a.git.branch)]);
+  const [out, back, tip, apart] = await git.told(a, () => Promise.all([git.info(a), land.undoable(a), git.tip(a.git.repo, a.git.branch), git.apart(a)]));
   const left = a.git.rest?.sha === tip ? a.git.rest.out : [];
-  return { ...out, left, last: last && { sha: last.sha.slice(0, 7), at: last.at, back }, issue: out.issue && shown(out.issue) };
+  return { ...out, left, apart, last: last && { sha: last.sha.slice(0, 7), at: last.at, back }, issue: out.issue && shown(out.issue) };
 }
 
 // what you asked for since the last merge says best what the branch is for

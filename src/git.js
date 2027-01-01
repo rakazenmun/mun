@@ -41,8 +41,8 @@ const plain = /^(?:lfs\.repositoryformatversion|lfs\..+\.(?:locksverify|access)|
 
 const partial = /^(?:remote\..+\.(?:promisor|partialclonefilter)|extensions\.partialclone)$/;
 
-async function tame(dir) {
-  if (!theirs(dir)) return [];
+async function tame(dir, always) {
+  if (!always && !theirs(dir)) return [];
   const { stdout } = await run("git", ["-C", dir, ...safe(), "config", "--list", "--no-includes", "--show-scope", "-z"], { maxBuffer: 5e6 });
   const flags = safe();
   const parts = stdout.split("\0");
@@ -53,7 +53,7 @@ async function tame(dir) {
     if (filter) flags.push("-c", `${key}=${filter[1] === "required" ? "false" : ""}`);
     // git fetches what such a clone left out by itself, from an address the agent picked
     else if (partial.test(key)) flags.push("-c", "protocol.allow=never", "-c", "protocol.file.allow=never");
-    else if (!keys.test(key) && !plain.test(key)) throw new Odd(`mun won't use the git repo in ${dir}: its settings have ${key.slice(0, 60)}, and that can run a program on your computer.`);
+    else if (!keys.test(key) && !plain.test(key) && !(always && key === "core.worktree")) throw new Odd(`mun won't use the git repo in ${dir}: its settings have ${key.slice(0, 60)}, and that can run a program on your computer.`);
   }
   return flags;
 }
@@ -832,10 +832,32 @@ export function drop(agent, left) {
 // archive
 const ours = (dir) => under(path.join(home, "worktrees"), dir);
 
+async function inner(folder) {
+  const links = (await git(folder, ...safe(), "ls-files", "-z", "--stage")).split("\0").filter((l) => l.startsWith("160000 ")).map((l) => l.slice(l.indexOf("\t") + 1));
+  const known = links.length ? await git(folder, ...safe(), "config", "-z", "--file", ".gitmodules", "--get-regexp", "\\.path$").then((t) => t.split("\0").map((l) => l.slice(l.indexOf("\n") + 1)), () => []) : [];
+  return { own: links.filter((f) => !known.includes(f)), subs: links.filter((f) => known.includes(f)) };
+}
+
+// what an agent writes in a submodule is on no branch of yours
+export async function apart({ folder }, subs) {
+  const out = [];
+  if (!fs.existsSync(path.join(folder, ".gitmodules"))) return out;
+  for (const sub of subs || (await inner(folder)).subs) {
+    const at = path.join(folder, sub);
+    if (!lstat(at)?.isDirectory()) continue;
+    // its settings are the agent's to write, wherever its .git points
+    const changed = async () => (await git(at, ...(await tame(at, true)), "status", "--porcelain", "-z", "-uall", "--no-renames", "--ignore-submodules=all")).split("\0").filter(Boolean).map((l) => l.trimStart().replace(/^\S+\s+/, ""));
+    const names = fs.existsSync(path.join(at, ".git")) ? await changed().catch(() => []) : fs.readdirSync(at);
+    for (const f of names) out.push(`${sub}/${f}`);
+  }
+  return out;
+}
+
 export async function unsaved(agent) {
   if (!fs.existsSync(agent.folder)) return [];
   const list = async (...args) => (await git(agent.folder, ...(await leave(agent.folder)), "ls-files", "-z", "--others", "--directory", "--no-empty-directory", ...args)).split("\0").filter(Boolean);
-  return [...(await list("--exclude-standard")), ...(await list("--ignored", "--exclude-standard"))];
+  const { own, subs } = await inner(agent.folder);
+  return [...own.filter((f) => fs.existsSync(path.join(agent.folder, f, ".git"))).map((f) => `${f}/`), ...(await apart(agent, subs)), ...(await list("--exclude-standard")), ...(await list("--ignored", "--exclude-standard"))];
 }
 
 export async function unseat({ folder, git: { repo } }) {

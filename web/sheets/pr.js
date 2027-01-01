@@ -36,6 +36,7 @@ function checksLine(now) {
 
 const dotted = (kind, text) => `<div class="pr-line"><span class="dot ${kind}"></span>${text}</div>`;
 const listed = (names) => esc(new Intl.ListFormat("en").format(names));
+const first = (names) => listed(names.length > 3 ? [...names.slice(0, 3), `${names.length - 3} more`] : names);
 
 function nowHtml(g) {
   const { pr, now, branch } = g;
@@ -72,7 +73,8 @@ async function loadOne(id, spot) {
   app.git = { ...app.git, [name]: g };
   const lines = g.commits.map((c) => `<div class="commit"><span class="mono muted">${esc(c.sha)}</span> ${esc(c.text)}</div>`).join("");
   box.innerHTML = `<div><span class="mono">${esc(g.branch)}</span> · ${g.landed ? `everything here is in ${esc(g.base)} already` : g.ahead ? `${g.ahead} commit${g.ahead === 1 ? "" : "s"} ahead of ${esc(g.base)}` : `nothing new since ${esc(g.base)}`}</div>
-  ${g.left.length ? `<div class="muted">You left ${listed(g.left.slice(0, 3))}${g.left.length > 3 ? ` and ${g.left.length - 3} more` : ""} out, so only this branch has ${g.left.length === 1 ? "it" : "them"}.</div>` : ""}
+  ${g.left.length ? `<div class="muted">You left ${first(g.left)} out, so only this branch has ${g.left.length === 1 ? "it" : "them"}.</div>` : ""}
+  ${g.apart?.length ? `<div class="muted">${first(g.apart)} ${g.apart.length === 1 ? "is" : "are"} in a submodule, so ${g.apart.length === 1 ? "it isn't" : "they aren't"} on this branch.</div>` : ""}
   ${g.behind ? `<div class="muted">${esc(g.base)} has ${g.behind} newer commit${g.behind === 1 ? "" : "s"}.</div>` : ""}
   ${g.last?.back ? `<div class="muted">Merged into ${esc(g.base)} as <span class="mono">${esc(g.last.sha)}</span> · <button class="link" data-act="unmerge">Undo Merge</button></div>` : ""}
   ${lines ? `<div class="commits">${lines}</div>` : ""}

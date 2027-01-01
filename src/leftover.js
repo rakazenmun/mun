@@ -76,6 +76,7 @@ export function named(file, said) {
 export function why(f, { tree, all = [f], own = new Set(), said = "" }) {
   const { path: file, how } = f;
   if (how === "gone") return "";
+  if (how === "add" && f.mode === "160000" && !all.some((x) => x.path === ".gitmodules" && x.how !== "gone")) return "it's a repo of its own, so only a link to it would go in";
   if (f.keyed) return "it has what looks like a key or password";
   if (how === "add" && keys.test(file)) return "it can hold a private key";
   if (how === "add" && env.likely(file) && (f.binary || !certs.test(file))) return "it can hold passwords";
