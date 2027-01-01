@@ -10,7 +10,7 @@ import { isKey } from "./shown.js";
 
 const host = fs.readFileSync(new URL("./plugin-host.mjs", import.meta.url));
 const app = process.versions.electron ? path.dirname(process.platform === "darwin" ? path.dirname(process.execPath) : process.execPath) : process.execPath;
-const LONG = 60000;
+export const LONG = Number(process.env.MUN_PLUGIN_MS) || 60000;
 const shell = /^\[[\d/:.]+:ERROR:electron\/shell\/.*\n?/gm;
 const MOST = 64e6;
 const denied = { FileSystemRead: "files", FileSystemWrite: "files", ChildProcess: "commands", WorkerThreads: "", Net: "network" };

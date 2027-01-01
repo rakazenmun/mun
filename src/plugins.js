@@ -18,7 +18,7 @@ import { theirs } from "../web/asks.js";
 import { watch } from "./undo.js";
 import { isDir } from "./look.js";
 import * as wall from "./wall/wall.js";
-import { holds, launch, loose, maker } from "./plugin-room.js";
+import { holds, launch, LONG, loose, maker } from "./plugin-room.js";
 
 export const access = {
   read: "Read your agents, projects and chats",
@@ -41,6 +41,7 @@ export const needs = {
   ...access,
 };
 
+export const WAIT = 5000;
 const kinds = ["text", "secret", "number", "switch", "select"];
 const dir = path.join(store.home, "plugins");
 const data = path.join(store.home, "plugin-data");
@@ -337,11 +338,37 @@ async function within(p) {
   });
 }
 
+// one that throws later, in a timer or a socket, took mun down with it each time mun opened
+function caught(err) {
+  const stack = String(err?.stack);
+  const from = [...live.values()].filter((p) => p.here && conf[p.m.id]?.from !== "built in");
+  const p = from.find((p) => [pathToFileURL(p.dir + path.sep).href, p.dir + path.sep].some((d) => stack.includes(d)));
+  // a socket's own error names no file at all
+  if (p || (from.length && !/^\s+at .*(app\.asar|[\\/](src|desktop)[\\/])/m.test(stack))) {
+    for (const x of p ? [p] : from.length > 1 ? [] : from) {
+      x.error ||= clean(err?.message || String(err));
+      note(x, "Error:", err);
+    }
+    return changed();
+  }
+  process.off("uncaughtException", caught);
+  if (process.emit("uncaughtException", err)) return;
+  console.error(err);
+  process.exit(1);
+}
+
+const soon = (going, ms, late) => {
+  let timer;
+  return Promise.race([going, new Promise((done, fail) => (timer = setTimeout(() => (late ? fail(new Error(late)) : done()), ms)))]).finally(() => clearTimeout(timer));
+};
+
 async function here(p) {
+  p.here = true;
+  if (!process.listeners("uncaughtException").includes(caught)) process.on("uncaughtException", caught);
   const mod = await import(pathToFileURL(path.join(p.dir, p.m.main)).href + "?v=" + Date.now());
   const start = mod.activate || mod.default;
   if (typeof start === "function") {
-    const out = await start(makeApi(p));
+    const out = await soon(start(makeApi(p)), LONG, "It took too long to start.");
     if (typeof out === "function") p.stops.push(out);
   }
   if (typeof mod.deactivate === "function") p.stops.push(mod.deactivate);
@@ -420,7 +447,8 @@ function seed() {
 export async function boot() {
   seed();
   hide();
-  for (const { m } of installed()) if (conf[m.id]?.on) await activate(m.id);
+  // one that waits for something kept mun's window shut
+  for (const { m } of installed()) if (conf[m.id]?.on) await soon(activate(m.id).then(changed), WAIT);
   changed();
 }
 

@@ -6,7 +6,7 @@ let extras;
 export const dress = (f) => (extras = f);
 
 export const puzzle = `<path d="M8 3.5a1.5 1.5 0 0 1 3 0V5h3.5v3.5H16a1.5 1.5 0 0 1 0 3h-1.5V15H11v-1.5a1.5 1.5 0 0 0-3 0V15H4.5v-3.5H6a1.5 1.5 0 0 0 0-3H4.5V5H8z"/>`;
-export const plug = { mods: new Map(), stops: new Map(), pages: [], panels: [], commands: [], sections: [], hears: [] };
+export const plug = { mods: new Map(), bad: new Map(), stops: new Map(), pages: [], panels: [], commands: [], sections: [], hears: [] };
 
 function plugApi(p) {
   const add = (list) => (o) => {
@@ -49,10 +49,19 @@ function unload(id) {
   for (const list of [plug.pages, plug.panels, plug.commands, plug.sections, plug.hears]) for (let i = list.length - 1; i >= 0; i--) if (list[i].plugin === id) list.splice(i, 1);
   css(`plug-${id}`, null);
   plug.mods.delete(id);
+  plug.bad.delete(id);
   try {
     plug.stops.get(id)?.();
   } catch {}
   plug.stops.delete(id);
+}
+
+async function begin(p) {
+  const mod = await import(`/look/${app.pass}/${p.id}/${p.web}?v=${p.at}`);
+  const stop = await (mod.default || mod.activate)?.(plugApi(p));
+  if (plug.mods.get(p.id) !== p.at) return typeof stop === "function" && stop();
+  plug.bad.delete(p.id);
+  if (typeof stop === "function") plug.stops.set(p.id, stop);
 }
 
 export async function loadPlugins() {
@@ -64,10 +73,10 @@ export async function loadPlugins() {
     if (p.style) css(`plug-${p.id}`, `/look/${app.pass}/${p.id}/${p.style}?v=${p.at}`);
     if (!p.web) continue;
     try {
-      const mod = await import(`/look/${app.pass}/${p.id}/${p.web}?v=${p.at}`);
-      const stop = await (mod.default || mod.activate)?.(plugApi(p));
-      if (typeof stop === "function") plug.stops.set(p.id, stop);
+      // the page waits for this one, so one that never ends kept the window empty
+      await Promise.race([begin(p), new Promise((done, fail) => setTimeout(() => fail(new Error("It's still starting.")), 5000))]);
     } catch (err) {
+      plug.bad.set(p.id, err.message);
       toast(`${p.name}: ${err.message}`);
     }
   }

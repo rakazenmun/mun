@@ -244,6 +244,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
   shells.boot();
   if (!quiet) for (const x of [debate, local, demo, bridge, push, router]) x.boot();
   const ready = plugins.boot().catch(() => {});
+  const open = Promise.race([ready, new Promise((r) => setTimeout(r, plugins.WAIT).unref())]);
   // asking for the graphics card can take a few seconds
   let room = store.settings().cap || 10;
   setCap(room);
@@ -1142,6 +1143,6 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     door({ port: server.address().port, token, ...(!process.versions.electron && { shell: shells.forApp() }), version: pkg.version, out: at?.origin });
     guard(server);
     const want = at || (!quiet && store.settings().at ? far.read(store.settings().at) : null);
-    (want ? ready.then(() => face(want)).catch(told) : ready).then(() => done(server));
+    (want ? open.then(() => face(want)).catch(told) : open).then(() => done(server));
   }));
 }
