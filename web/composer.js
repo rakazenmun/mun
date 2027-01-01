@@ -2,6 +2,7 @@ import { fileAt, putFile, mentionAt, mentionList, commandAt, commandList, shade,
 import { app, api, here } from "./state.js";
 import { aria, esc, src, bytes, $ } from "./text.js";
 import { toast, main, say } from "./draw.js";
+import { addFile, spot } from "./drafts.js";
 
 export const clip = `<button type="button" class="clip" data-act="attach" title="Attach files" aria-label="Attach files"><svg viewBox="0 0 20 20"><path d="M15.5 9.5l-5.8 5.8a3.6 3.6 0 0 1-5.1-5.1l6.4-6.4a2.4 2.4 0 0 1 3.4 3.4l-6.2 6.2a1.2 1.2 0 0 1-1.7-1.7l5.6-5.6"/></svg></button><input type="file" multiple hidden>`;
 const x = (i, name) => `<button type="button" class="x" data-act="unpaste" data-i="${i}" title="Remove" ${aria(`Remove ${name}`)}>×</button>`;
@@ -17,8 +18,8 @@ export function tray() {
 
 export async function attach(form, files) {
   const list = app.tray;
+  const at = spot();
   for (const f of files) {
-    if (list !== app.tray) return;
     const limit = ["image/png", "image/jpeg", "image/gif", "image/webp"].includes(f.type) ? 5e6 : 20e6;
     if (f.size > limit) {
       toast(`${f.name} is ${bytes(f.size)}. ${limit === 5e6 ? "Images can be up to 5 MB." : "Files can be up to 20 MB."}`);
@@ -40,7 +41,12 @@ export async function attach(form, files) {
       if (app.tray.includes(t)) app.tray.splice(app.tray.indexOf(t), 1);
       toast(err.message);
     }
-    if (list === app.tray) $(".composer .tray", main).innerHTML = tray();
+    // you can look at another agent while a big file is still coming in
+    if (list !== app.tray && t.id) {
+      if (at !== spot()) addFile(at, t);
+      else if (!app.tray.some((x) => x.id === t.id)) app.tray.push(t);
+    }
+    if (at === spot()) $(".composer .tray", main).innerHTML = tray();
   }
 }
 

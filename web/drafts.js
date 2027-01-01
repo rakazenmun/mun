@@ -68,6 +68,13 @@ export function add(key, was, text, to) {
   form.text.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+export function addFile(key, file) {
+  const old = app.drafts[key] || { text: "" };
+  if (key.startsWith("agent/") && !agentById(key.slice(6))) return;
+  app.drafts[key] = { ...old, files: [...(old.files || []), file] };
+  return put(key, app.drafts[key]);
+}
+
 // what didn't reach mun while it was away is still newer than what mun has
 export function meet(drafts) {
   const mine = Object.fromEntries(late);
