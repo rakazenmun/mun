@@ -26,7 +26,7 @@ import * as mcp from "./mcp.js";
 import * as team from "./team.js";
 import * as share from "./share.js";
 import { page as reportPage } from "./report.js";
-import { oops, refused, opened, door, sudden, forget } from "./log.js";
+import { oops, refused, opened, door, sudden, forget, log } from "./log.js";
 import * as debate from "./debate.js";
 import * as race from "./race.js";
 import * as fix from "./merge/fix.js";
@@ -165,6 +165,16 @@ function reply(res, code, text) {
 
 const json = (res, code, data) => reply(res, code, JSON.stringify(data));
 
+// one thing mun couldn't look up used to cost you the whole page
+function part(get, other) {
+  try {
+    return get();
+  } catch (err) {
+    log("error", `The page opened without one part. ${err.message}`);
+    return other;
+  }
+}
+
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 const titles = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", openrouter: "OpenRouter" };
@@ -277,26 +287,26 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       waiting: router.waiting(),
       projects: store.listProjects(),
       bridge: bridge.view(),
-      command: install.view(),
+      command: part(install.view, null),
       project: store.current(),
       requests: broker.list(),
       tasks: store.listTasks(),
       templates: store.listTemplates(),
       teams: team.builtin(),
-      editors: viewer().device ? [] : editor.list(),
+      editors: viewer().device ? [] : part(editor.list, []),
       settings: { models: picks.list(), cap: room, ...store.settings() },
       memory: os.totalmem(),
       local: local.info(),
       voice: voice.info(),
       demo: demo.info(),
       shell: { why: shells.why(viewer().device) },
-      python: demo.python(),
+      python: part(demo.python, ""),
       sudden: sudden(),
       catchup: catchup.view(),
       saves: saves.view(),
       quitting: quitting(),
       drafts: drafts.all(),
-      clis: clis.list(),
+      clis: part(clis.list, {}),
       left: left.view(),
       box: box.info(),
       wall: wall.info(),
