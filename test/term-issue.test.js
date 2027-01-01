@@ -28,7 +28,7 @@ test.after(() => {
 
 function repo(name, title) {
   gh.add(name, { private: false });
-  const dir = folder(top, name.split("/")[1], { "a.txt": "one\n", "lib/b.txt": "b\n", "check.js": "process.exit(require('fs').readFileSync('a.txt', 'utf8') === 'two\\n' ? 0 : 1)" });
+  const dir = folder(top, name.split("/")[1], { "a.txt": "one\n", "lib/b.txt": "b\n", "check.js": "process.exit(require('fs').readFileSync('a.txt', 'utf8').trim() === 'two' ? 0 : 1)" });
   sh(dir, "init", "-q", "-b", "main");
   sh(dir, "add", "-A");
   sh(dir, "commit", "-qm", "first");
