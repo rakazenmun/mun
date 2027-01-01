@@ -80,6 +80,9 @@ jobs:
           echo "MUN_APP=/opt/mun/mun" >> "$GITHUB_ENV"
       - name: Go through it like a new person
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1440x900x24"' || '' }} npm run test:walk
+      - name: Open it on a computer with no python, git, node or gh
+        if: ${{ !cancelled() && env.MUN_APP }}
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1440x900x24"' || '' }} node test/run.mjs test/e2e/plain.e2e.js
       - name: Every click test
         if: ${{ !cancelled() && inputs.all && env.MUN_APP }}
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1440x900x24"' || '' }} npm run test:app -- --test-timeout=300000
