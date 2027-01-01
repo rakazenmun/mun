@@ -22,6 +22,7 @@ import { teamModel, showNeeds, teamSheet } from "../sheets/team.js";
 import { paintReady } from "../sheets/ready.js";
 import { routerModels, developerSheet } from "../pages/settings.js";
 import { on, turn } from "../notify.js";
+import { retitle } from "../sheets/words.js";
 
 document.addEventListener("focusout", async (ev) => {
   const el = ev.target;
@@ -106,7 +107,7 @@ document.addEventListener("change", async (ev) => {
   if (ev.target.matches("[data-pr-in]")) {
     const file = ev.target.dataset.prIn;
     app.pr.off = ev.target.checked ? app.pr.off.filter((f) => f !== file) : [...app.pr.off, file];
-    return;
+    return retitle(ev.target.form, app.pr.agent, app.pr, app.pr.off);
   }
   if (ev.target.matches("[data-mg-by]")) {
     if (ev.target.value) await api("POST", `/api/merges/${app.view.split("/")[1]}/again`, { by: ev.target.value }).catch((err) => toast(err.message));

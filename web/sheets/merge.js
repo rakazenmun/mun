@@ -3,7 +3,7 @@ import { api, app, agentById, goalOf } from "../state.js";
 import { many, esc, $ } from "../text.js";
 import { sheet, toast } from "../draw.js";
 import { openSheet, closeSheet, showErr } from "../sheet.js";
-import { better, byHtml, oneOrMany, stepsHtml, titlesIn, whyHtml } from "./words.js";
+import { better, byHtml, retitle, oneOrMany, stepsHtml, titlesIn, whyHtml } from "./words.js";
 
 export const asOne = () => app.settings.merge !== "all";
 export const keepHow = async (how) => Object.assign(app.settings, await api("PATCH", "/api/settings", { merge: how === "one" ? "one" : "all" }));
@@ -44,6 +44,7 @@ export async function mergeSheet(id, spot = "") {
   const title = form.elements[how === "jobs" ? "titles" : "title"];
   (title[0] || title).focus();
   (title[0] || title).select();
+  form.addEventListener("change", (ev) => ev.target.name === "in" && retitle(form, id, { ...p, spot }, unticked(form, p.files)));
   await better(form, id, { ...p, spot });
 }
 
@@ -53,11 +54,15 @@ export function howShown(form) {
   form.querySelectorAll('input[name="in"]').forEach((i) => (i.disabled = value === "all"));
 }
 
+function unticked(form, files) {
+  const on = new Set([...form.querySelectorAll('input[name="in"]:checked')].map((i) => i.value));
+  return files.map((f) => f.path).filter((f) => !on.has(f));
+}
+
 export async function mergeNow(form) {
   const { agent, spot, sha, files } = app.landing;
   const { how, title, text } = Object.fromEntries(new FormData(form));
-  const on = [...form.querySelectorAll('input[name="in"]:checked')].map((i) => i.value);
-  const skip = how !== "all" ? files.map((f) => f.path).filter((f) => !on.includes(f)) : [];
+  const skip = how !== "all" ? unticked(form, files) : [];
   const go = $(".btn.blue", form);
   $(".err", form).hidden = true;
   go.disabled = true;

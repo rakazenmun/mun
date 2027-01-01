@@ -24,9 +24,19 @@ export async function better(form, id, p, kind) {
   if (!form.isConnected) return;
   $(".land-by", form).innerHTML = byText(got);
   if (!got.by) return;
+  form.dataset.by = got.by;
   put(form.elements.title, got.title);
   put(form.elements.text, got.text);
   form.querySelectorAll('input[name="titles"]').forEach((el, i) => put(el, got.jobs?.[i]?.title));
+}
+
+// the plain title counts files, so it has to follow the ticks
+export async function retitle(form, id, { spot, by }, skip) {
+  const { title } = form.elements;
+  if (!title || by || form.dataset.by || title.value !== title.defaultValue) return;
+  const turn = (form.turn = {});
+  const got = await api("POST", `/api/agents/${id}/git/words`, { spot, skip }).catch(() => ({}));
+  if (form.turn === turn) put(title, got.title);
 }
 
 export const whyHtml = (f) => (f.why ? `<span class="muted land-why">${esc(f.why)}</span>` : "");

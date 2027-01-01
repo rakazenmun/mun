@@ -624,7 +624,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       if ((await fix.state(id, b.spot, true)).landed) throw new Error(`There's nothing left to merge. ${p.base} has all of it already.`);
       return p;
     }],
-    ["POST", /^\/api\/agents\/(\w+)\/git\/words$/, (b, id) => agents.wordsFor(id, b.spot, b.for)],
+    ["POST", /^\/api\/agents\/(\w+)\/git\/words$/, (b, id) => agents.wordsFor(id, b.spot, b.for, b.skip)],
     ["POST", /^\/api\/agents\/(\w+)\/git\/unmerge$/, (b, id) => agents.unmerge(id, b.spot)],
     ["POST", /^\/api\/agents\/(\w+)\/git\/fix$/, (b, id) => fix.begin(id, b)],
     ["GET", /^\/api\/merges\/(\w+)$/, (b, id) => fix.show(id)],

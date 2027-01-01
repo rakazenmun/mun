@@ -184,10 +184,12 @@ function wordsIn(r, { change, plain }, spot) {
   return { title, text: body, full: text, raw: !change.jobs, jobs: change.jobs?.length > 1 ? change.jobs.map((g, i) => ({ title: titles[i], files: g.files.length, hand: !!g.hand })) : null, ...(got && { by: got.by, cost: got.cost, tokens: got.tokens }), wait: !got && words.wanted(r, change) };
 }
 
-export async function wordsFor(id, spot, kind) {
+export async function wordsFor(id, spot, kind, skip) {
   const r = runners.get(id);
   const got = seen(id, spot);
   if (!r || !got) throw new Error("Close this and open it again.");
+  // the title counted files you had taken the tick from
+  if (Array.isArray(skip)) return { title: words.plainly({ ...got.change, files: got.change.files.map((f) => ({ ...f, on: !skip.includes(f.path) })) }).title };
   if (!(await words.write(r, got.change, got.plain, spot || ""))) return { wait: false };
   const { full, ...said } = wordsIn(r, got, spot);
   return { ...said, ...(kind === "pr" && { text: pr.fitted(id, full) }), wait: false };
