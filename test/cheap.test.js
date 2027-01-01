@@ -72,6 +72,22 @@ test("a cheap model that fails hands the step back to the main model", async () 
   assert.equal(d.spend.total.cheap, 0);
 });
 
+test("a cheap model at its limit is used again once that resets", async () => {
+  const key = (await api("GET", "/api/state")).body.keys.find((k) => k.label === "k");
+  const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Limo", model: "claude-sonnet-5-5", cheap: "claude-haiku-4-5" })).body;
+  const write = (n) => [{ tool: "write_file", input: { path: `${n}.txt`, content: n } }];
+  mock.queue.by.Limo = [write("a"), { limit: 6 }, write("b"), write("c"), [{ text: "Done." }]];
+  await api("POST", "/api/chat", { to: "Limo", text: "go" });
+  const d = await finished(a.id);
+  assert.deepEqual(models("Limo"), ["claude-sonnet-5-5", "claude-haiku-4-5", "claude-sonnet-5-5", "claude-sonnet-5-5", "claude-sonnet-5-5"]);
+  assert.ok(d.events.some((e) => e.type === "note" && /^The cheap model claude-haiku-4-5 hit its limit, so Limo uses claude-sonnet-5-5 until it resets\.$/.test(e.text)));
+  await new Promise((r) => setTimeout(r, 6100));
+  mock.queue.by.Limo = [write("d"), [{ text: "Done." }]];
+  await api("POST", "/api/chat", { to: "Limo", text: "more" });
+  await until(() => models("Limo").length === 7);
+  assert.equal(models("Limo").at(-1), "claude-haiku-4-5");
+});
+
 test("the switch is off unless a cheap model is set", async () => {
   const key = (await api("GET", "/api/state")).body.keys.find((k) => k.label === "k");
   const a = (await api("POST", "/api/agents", { keyId: key.id, name: "Plain", model: "claude-sonnet-5-5" })).body;

@@ -375,7 +375,7 @@ async function wake(r) {
         if (boss.mayCut(r)) await compact(r, api, key, LONG, KEEP, signal).catch(() => false);
         await plugins.settle(r.data);
         const sent = { system: systemPrompt(r).length, tools: JSON.stringify(toolsFor(r)).length, ...sizes(r.history) };
-        let easy = !!helper(r, key) && i > 0 && !failed;
+        let easy = !!helper(r, key) && i > 0 && !failed && !held(key, r.data.cheap);
         const ask = async (cheap) => {
           heard = null;
           const model = cheap ? r.data.cheap : r.data.model;
@@ -411,8 +411,10 @@ async function wake(r) {
           if (!lost && (!easy || why.lost || signal.aborted)) throw err;
           if (!lost) {
             on("break");
-            r.cheapOff = r.data.cheap;
-            addEvent(r, { type: "note", text: `The cheap model ${r.data.cheap} failed, so ${r.data.name} uses ${r.data.model} for every step until you change it. ${clean(explain(err, key, r.data.cheap).line)}` });
+            // a limit ends, and without the cheap model every step after it cost the full price
+            if (why.until) hold(key, r.data.cheap, why.until);
+            else r.cheapOff = r.data.cheap;
+            addEvent(r, { type: "note", text: why.until ? `The cheap model ${r.data.cheap} hit its limit, so ${r.data.name} uses ${r.data.model} until it resets.` : `The cheap model ${r.data.cheap} failed, so ${r.data.name} uses ${r.data.model} for every step until you change it. ${clean(explain(err, key, r.data.cheap).line)}` });
             easy = false;
             res = await ask(false);
           }
