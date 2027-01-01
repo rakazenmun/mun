@@ -46,7 +46,6 @@ export function reach(base, { headers = {}, own } = {}) {
         method: method || (body === undefined ? "GET" : "POST"),
         headers: { accept: "application/json", "user-agent": "mun", ...headers, ...more, ...(body !== undefined && { "content-type": "application/json", "content-length": Buffer.byteLength(body) }) },
         ca: own ? trusted() : undefined,
-        agent: false,
         signal: AbortSignal.timeout(30000),
       });
       req.on("error", fail);

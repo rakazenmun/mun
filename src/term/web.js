@@ -4,6 +4,7 @@ import { claim, wait } from "./door.js";
 import { keep } from "./install.js";
 import { open } from "../open.js";
 import { need, short } from "../parts.js";
+import { through, trust } from "../proxy.js";
 
 export async function web(version, { stay = false, at = null } = {}) {
   if (short()) {
@@ -49,6 +50,8 @@ export async function web(version, { stay = false, at = null } = {}) {
     process.exit(1);
   }
 
+  trust();
+  through();
   const { home } = await import("../store.js").catch(broken);
   const { start } = await import("../server.js").catch(broken);
   const { leave } = await import("../leave.js").catch(broken);

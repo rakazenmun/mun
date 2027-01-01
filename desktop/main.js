@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, powerMonitor, screen, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, powerMonitor, screen, session, shell } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,6 +13,7 @@ import { call, claim } from "../src/term/door.js";
 import { register, serve } from "./shell.js";
 import { rightClick } from "./menu.js";
 import { letHear } from "./hear.js";
+import { proxyOf, through, trust } from "../src/proxy.js";
 
 const icon = nativeImage.createFromPath(fileURLToPath(new URL("icon.png", import.meta.url)));
 let url;
@@ -173,6 +174,12 @@ ipcMain.handle("show", async (ev, id, file) => {
 app.whenReady().then(async () => {
   if (process.platform === "darwin") app.dock.setIcon(icon);
   letHear(() => win);
+  trust();
+  // a laptop leaves the office with mun open
+  const way = () => session.defaultSession.resolveProxy("https://api.openai.com").then((said) => through(proxyOf(said))).catch(() => {});
+  way();
+  setInterval(way, 60000);
+  powerMonitor.on("resume", way);
   process.on("unhandledRejection", (err) => {
     console.error(err);
     oops("Unhandled", err);
