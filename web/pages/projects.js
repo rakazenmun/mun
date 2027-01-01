@@ -24,7 +24,7 @@ export function projectSheet(p) {
   openSheet(`<h2>${p ? "Edit Project" : "New Project"}</h2><p>${p ? "" : "Agents you add here only talk to each other, and their chat and tasks stay here."}</p>
   <form data-form="project">${p ? `<input type="hidden" name="id" value="${p.id}">` : ""}
     <label>Name</label><input name="name" autocomplete="off" value="${esc(p?.name || "")}" placeholder="Website">
-    <label>Budget</label><div class="money"><span>$</span><input name="cap" type="number" min="0" step="1" value="${p?.cap || ""}" placeholder="No cap"></div>
+    <label>Budget</label><div class="money"><span>$</span><input name="cap" type="number" min="0" step="any" value="${p?.cap || ""}" placeholder="No cap"></div>
     <div class="hint">Every agent here stops when the project has spent this much in total, and you get a warning at 80%. For agents on a plan, mun counts what the tokens would cost with an API key.</div>
     <div class="err" role="alert" hidden></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">${p ? "Save" : "Make Project"}</button></div>

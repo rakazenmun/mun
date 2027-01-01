@@ -56,7 +56,7 @@ export function agentSheet(keyId, edit, tpl) {
     <div class="hint">Less thinking costs less and answers faster. A model that can't turn thinking off uses its lowest level.</div>
     <div id="cheap"><label>Cheap model for easy steps</label><input name="cheap" list="models" autocomplete="off" value="${esc(from?.cheap || "")}" placeholder="Off">
     <div class="hint">When set, the main model reads each new message and fixes failed steps, and this model does the follow-up steps in between with low thinking. It has to be on the same key, like a Haiku next to an Opus, or a small local model next to a big one.</div></div>
-    <label>Budget</label><div class="money"><span>$</span><input name="cap" type="number" min="0" step="0.5" value="${from?.cap || ""}" placeholder="No cap"></div>
+    <label>Budget</label><div class="money"><span>$</span><input name="cap" type="number" min="0" step="any" value="${from?.cap || ""}" placeholder="No cap"></div>
     <div class="hint">It stops when it has spent this much in total, and warns you at 80%. Free and local models cost $0. On a plan, mun counts what the tokens would cost with an API key.</div>
     <label>Folder</label><div class="pick"><input name="folder" autocomplete="off" value="${esc(from?.folder || "")}" placeholder="New folder in ~/.mun/sandboxes">${window.mun ? `<button type="button" class="btn" data-act="pick-folder">Choose…</button>` : ""}</div>
     <div class="hint">${edit ? "Moving it doesn't copy files over." : "Leave empty and mun makes one. The agent works freely inside it. A git repo above is used instead."}</div>

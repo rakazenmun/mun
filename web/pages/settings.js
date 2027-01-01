@@ -96,7 +96,7 @@ export function capHtml() {
   return `<section class="group cap"><div class="group-head"><h2>Memory cap</h2></div>
       <div class="list"><form class="row" data-form="cap"><span class="grow">Ollama models, boxes and mun together stay under</span><input name="cap" type="number" min="1" max="1024" step="1" value="${app.settings.cap}" class="num" aria-label="Memory cap, GB"><span>GB</span><button class="btn small" aria-label="Save memory cap">Save</button></form>
       <div class="row" id="memory"><span class="muted">Checking…</span></div>
-      <div class="row muted">This computer has ${gbs(app.memory)} of memory. mun runs one big Ollama model at a time and won't load one that goes over the cap.</div></div></section>`;
+      <div class="row muted">This computer has ${Math.round(app.memory / 2 ** 30)} GB of memory. mun runs one big Ollama model at a time and won't load one that goes over the cap.</div></div></section>`;
 }
 
 export function routerForm() {
