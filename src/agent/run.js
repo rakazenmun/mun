@@ -281,6 +281,7 @@ async function wake(r) {
     stuck: (on) => (on ? setStatus(r, "waiting") : goOn(r)),
     message: (name, text, list) => {
       let to = String(name ?? "").trim() || r.back;
+      if (typeof (text ?? "") === "object") throw new Error("send_message needs 'text' as text.");
       if (!String(text ?? "").trim()) throw new Error("send_message needs some text.");
       if (!who(to, pid(r))) throw new Error(`No one is called '${to}'. Use 'user', 'everyone' or one of: ${members(pid(r)).map((x) => x.data.name).join(", ")}.`);
       if (who(to, pid(r)) === r.data.name) throw new Error(`You can't send a message to yourself. Use 'user', 'everyone' or another agent${members(pid(r)).length > 1 ? `: ${members(pid(r)).filter((x) => x !== r).map((x) => x.data.name).join(", ")}` : ""}.`);

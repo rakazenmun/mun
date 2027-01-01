@@ -371,3 +371,11 @@ test("a webhook as big as GitHub's biggest push starts the agent", async () => {
   await rest(r);
   assert.equal(last(r).text, "ok");
 });
+
+test("a message that isn't text is turned down instead of sent as [object Object]", async () => {
+  const r = await make("Obj");
+  mock.queue.by.Obj = [[{ tool: "send_message", input: { to: "user", text: { a: 1 } } }], say("sorry")];
+  await tell(r, "go");
+  assert.ok(!r.events.some((e) => e.text?.includes("[object")));
+  assert.match(JSON.stringify(sent("Obj").at(-1).messages), /send_message needs 'text' as text/);
+});
