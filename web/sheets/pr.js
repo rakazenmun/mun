@@ -82,8 +82,8 @@ async function loadOne(id, spot) {
   <div class="git-setup" data-folder="${esc(spot.folder)}">${setupHtml(agentById(id), spot.folder)}</div>
   ${g.pr ? nowHtml(g) : ""}
   ${g.checking ? `<div class="muted">Looking for conflicts…</div>` : ""}
-  ${g.clash?.length ? `<div class="pr-line"><span class="dot error"></span>${g.clash[0] === "?" ? `It conflicts with ${esc(g.base)}` : `It conflicts with ${esc(g.base)} in ${listed(g.clash.slice(0, 3))}${g.clash.length > 3 ? ` and ${g.clash.length - 3} more` : ""}`}</div>` : ""}
-  ${(g.near || []).map((n) => `<div class="pr-line"><span class="dot waiting"></span>${esc(n.name)} is changing the same lines in ${listed(n.files.slice(0, 3))}</div>`).join("")}
+  ${g.clash?.length ? `<div class="pr-line"><span class="dot error"></span>${g.clash[0] === "?" ? `It conflicts with ${esc(g.base)}` : `It conflicts with ${esc(g.base)} in ${first(g.clash)}`}</div>` : ""}
+  ${(g.near || []).map((n) => `<div class="pr-line"><span class="dot waiting"></span>${esc(n.name)} is changing the same lines in ${first(n.files)}</div>`).join("")}
   ${g.ahead ? `<div class="git-do"><a class="btn small" href="#/agent/${id}/branch${at}">See Changes</a>${gitButtons(g)}${g.behind && !g.fix && !g.clash?.length ? `<button class="btn small" data-act="mg-fix" data-how="update">Update from ${esc(g.base)}</button>` : ""}</div>` : g.behind ? `<div class="git-do"><button class="btn small" data-act="mg-fix" data-how="update">Update from ${esc(g.base)}</button></div>` : ""}`;
 }
 

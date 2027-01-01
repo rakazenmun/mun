@@ -12,7 +12,7 @@ const run = promisify(execFile);
 const BIG = 1e6;
 const plain = ["100644", "100755"];
 const me = { name: "mun", email: "agent@mun.local" };
-const setup = ["-c", "core.sparseCheckout=true", "-c", "core.sparseCheckoutCone=false", "-c", "core.autocrlf=false", "-c", "core.eol=lf", "-c", "merge.conflictStyle=diff3", "-c", "merge.directoryRenames=conflict", "-c", "rerere.enabled=false", "-c", "gc.auto=0", "-c", "maintenance.auto=false"];
+const setup = ["-c", "core.sparseCheckout=true", "-c", "core.sparseCheckoutCone=false", "-c", "core.autocrlf=false", "-c", "core.eol=lf", "-c", "merge.conflictStyle=diff3", "-c", "merge.directoryRenames=conflict", "-c", "rerere.enabled=false", "-c", "gc.auto=0", "-c", "maintenance.auto=false", "-c", "color.ui=false", "-c", "log.showSignature=false"];
 
 export async function git(dir, args, { text, raw, who = me } = {}) {
   const env = { ...process.env, LC_ALL: "C", GIT_TERMINAL_PROMPT: "0", GIT_LFS_SKIP_SMUDGE: "1", GIT_AUTHOR_NAME: who.name, GIT_AUTHOR_EMAIL: who.email, GIT_COMMITTER_NAME: who.name, GIT_COMMITTER_EMAIL: who.email };
@@ -32,6 +32,10 @@ const list = (text) => text.split("\0").filter(Boolean);
 export const blob = (dir, sha) => git(dir, ["cat-file", "blob", sha], { raw: true });
 const line = async (dir, ...args) => (await git(dir, args)).trim();
 
+// git puts the commit or HEAD after the name of a file that's a folder on the other side
+const aside = /~(?:HEAD|[0-9a-f]{40,64}|refs_heads_.*)(?:_\d+)?$/;
+const plainly = (f) => f.replace(aside, "");
+
 // only says which files clash, without an index or a folder, so a repo with thousands of files takes a moment too
 export async function quick(dir, repo, mine, theirs) {
   fs.mkdirSync(path.join(dir, "files"), { recursive: true });
@@ -42,7 +46,7 @@ export async function quick(dir, repo, mine, theirs) {
     return { start, tree: list(out)[0].trim(), files: [] };
   } catch (err) {
     if (err.code !== 1) throw err;
-    return { start, files: list(err.out).slice(1) };
+    return { start, files: [...new Set(list(err.out).slice(1).map(plainly))] };
   }
 }
 
@@ -158,6 +162,8 @@ export async function meet(dir, mine, theirs) {
     all.delete(file);
   }
   files.push(...(await moved(dir, all, { start, mine, theirs })));
+  const split = [...all.keys()].find((f) => aside.test(f));
+  if (split) throw Object.assign(new Error(`${plainly(split)} is a file on one side and a folder on the other, and mun can't put those together. Merge it yourself in a terminal.`), { stuck: true });
   if (all.size) throw Object.assign(new Error(`mun can't sort out how ${[...all.keys()].slice(0, 3).join(", ")} moved on each side. Merge it yourself in a terminal.`), { stuck: true });
   return { start, files: files.sort((a, b) => (a.path < b.path ? -1 : 1)) };
 }
@@ -168,6 +174,8 @@ export async function landed(dir, start, mine, theirs, tree) {
   const opts = ["--no-ext-diff", "--no-textconv", "--full-index", "--binary"];
   const id = async (text) => (await git(dir, ["patch-id", "--stable"], { text })).split(" ")[0];
   const own = await id(await git(dir, ["diff", ...opts, start, mine]));
+  // only permissions changed, or git's colors were in it, and then any commit looked like the same change
+  if (!own) return false;
   const all = await git(dir, ["log", "-p", "--no-merges", "-n", "200", "--format=commit %H", ...opts, `${start}..${theirs}`]);
   return (await git(dir, ["patch-id", "--stable"], { text: all })).split("\n").some((l) => l.split(" ")[0] === own);
 }

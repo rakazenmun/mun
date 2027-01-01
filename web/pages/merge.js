@@ -62,9 +62,11 @@ function testHtml(m) {
 }
 
 // conflicts
-const code = (rows) => `<div class="diff mono">${rows.map((r) => `<div class="ln ${{ "+": "add", "-": "del" }[r.t] || (r.dim ? "dim" : "")}"><span class="sign">${r.t === "+" ? "+" : r.t === "-" ? "−" : ""}</span><span class="txt">${odd(r.text) || " "}</span></div>`).join("")}</div>`;
+const code = (rows, win) => `<div class="diff mono">${rows.map((r) => `<div class="ln ${{ "+": "add", "-": "del" }[r.t] || (r.dim ? "dim" : "")}"><span class="sign">${r.t === "+" ? "+" : r.t === "-" ? "−" : ""}</span><span class="txt">${odd(win ? r.text.replace(/\r$/, "") : r.text) || " "}</span></div>`).join("")}</div>`;
+// every line of a file from Windows had a code for its line end behind it
+const fromWin = (c) => ([c.start, c.mine, c.theirs].join("").match(/\r?\n/g) || [""]).every((end) => end[0] === "\r");
 const plain = (text, dim) => (text ? text.replace(/\n$/, "").split("\n").map((t) => ({ t: " ", text: t, dim })) : []);
-const sideHtml = (rows, text) => (text ? code(rows) : rows?.length ? code(rows) : `<div class="diff muted">Nothing here</div>`);
+const sideHtml = (rows, text, win) => (text || rows?.length ? code(rows, win) : `<div class="diff muted">Nothing here</div>`);
 
 const hows = (m, c) => ({ mine: `Kept ${m.name}'s`, theirs: `Kept ${m.from}'s`, both: "Kept both", swap: "Kept both", start: "Went back to the old lines", mix: "Fitted together", none: "Took it all out" })[c.facts?.how] || "";
 
@@ -98,10 +100,11 @@ function picks(m, c, f) {
 
 function clashHtml(m, f, c) {
   const at = `${f.path}, line ${c.line}`;
+  const win = fromWin(c);
   return `<section class="mg-clash ${c.now === null || c.doubt ? "open" : ""}" aria-label="${esc(at)}">
     <div class="top"><span class="muted">Line ${c.line}</span>${pillOf(m, c)}</div>
-    <div class="mg-sides"><div><h4 aria-level="4">${esc(m.from)}</h4>${sideHtml(c.sides.theirs, c.theirs)}</div><div><h4 aria-level="4">${esc(m.name)}</h4>${sideHtml(c.sides.mine, c.mine)}</div></div>
-    ${c.now === null ? "" : `<h4 aria-level="4">After the merge</h4>${code([...c.before.map((t) => ({ t: " ", text: t, dim: true })), ...plain(c.now), ...c.after.map((t) => ({ t: " ", text: t, dim: true }))])}`}
+    <div class="mg-sides"><div><h4 aria-level="4">${esc(m.from)}</h4>${sideHtml(c.sides.theirs, c.theirs, win)}</div><div><h4 aria-level="4">${esc(m.name)}</h4>${sideHtml(c.sides.mine, c.mine, win)}</div></div>
+    ${c.now === null ? "" : `<h4 aria-level="4">After the merge</h4>${code([...c.before.map((t) => ({ t: " ", text: t, dim: true })), ...plain(c.now), ...c.after.map((t) => ({ t: " ", text: t, dim: true }))], win)}`}
     ${c.why && !c.yours ? `<div class="mg-why"><b>${esc(c.by || m.name)}</b> ${esc(c.why)}</div>` : ""}
     ${c.now === null ? "" : factsHtml(m, c)}
     ${m.status === "open" ? picks(m, c, f) : ""}

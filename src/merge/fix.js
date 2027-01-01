@@ -672,12 +672,13 @@ export async function land(r) {
   quiet(r.agentId);
   if (!settled(r)) throw new Error("Pick what to keep for every conflict first.");
   if (r.left) throw new Error("Look at the conflicts marked Check this first.");
-  if ((await git.tip(r.repo, r.branch)) !== r.mine) throw new Error(`${r.name} changed ${r.branch} after this merge started, so nothing was merged. Drop this one and start again.`);
-  if (r.how === "merge") await git.mergeable(at);
+  // a second press on Merge got past the checks while the first one was still on its way
   const was = r.status;
   Object.assign(r, { status: "landing", why: "" });
   save(r);
   try {
+    if ((await git.tip(r.repo, r.branch)) !== r.mine) throw new Error(`${r.name} changed ${r.branch} after this merge started, so nothing was merged. Drop this one and start again.`);
+    if (r.how === "merge") await git.mergeable(at);
     await inTurn(r, () => retree(r));
     const bad = await leaks(r);
     if (bad.length) throw new Error(`${some(bad)} would have a value from one of your hidden files in it, so nothing was merged.`);
