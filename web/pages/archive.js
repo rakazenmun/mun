@@ -104,6 +104,8 @@ async function ask(title, id, html) {
   if (!box.isConnected) return;
   if (loss.error) return void ($("p", box).textContent = loss.error);
   openSheet(html(loss));
+  // Enter keeps what's only there
+  if (loss.lost.length) $('[data-act="close"]', document.getElementById("sheet")).focus();
 }
 
 export const deleteSheet = (id) => {
@@ -116,8 +118,22 @@ export const deleteSheet = (id) => {
 export const freeSheet = (id) => {
   const a = byId(id);
   return ask(`Free ${gbs(sizes[id].free)}?`, id, (loss) => `<h2>Free ${gbs(loss.size.free)}?</h2><p>This removes ${esc(a.name)}'s folder. Its chat and ${loss.repos.map((r) => `<span class="mono">${esc(r.branch)}</span>`).join(", ") || "memory"} stay, and mun makes the folder again when you bring ${esc(a.name)} back.</p>${left(loss)}
-    <div class="actions"><button class="btn" data-act="close">Cancel</button><button class="btn blue" data-act="free-now" data-id="${id}">Remove Folder</button></div>`);
+    <div class="actions"><button class="btn" data-act="close">Cancel</button><button class="btn ${loss.lost.length ? "red" : "blue"}" data-act="free-now" data-id="${id}">Remove Folder</button></div>`);
 };
+
+export async function dropFolder(id, at, sure) {
+  const { name } = agentById(id);
+  const stays = at.git ? `The branch ${at.git.branch} stays in your repo.` : "The folder stays as it is.";
+  const loss = at.git && !sure ? await api("GET", `/api/agents/${id}/loss/${at.name}`) : { lost: [] };
+  if (loss.lost.length) {
+    openSheet(`<h2>Remove ${esc(at.name)} from ${esc(name)}?</h2><p>${esc(stays)}</p>${left(loss)}
+    <div class="actions"><button class="btn" data-act="close">Cancel</button><button class="btn red" data-act="drop-now" data-repo="${esc(at.name)}" data-id="${id}">Remove</button></div>`);
+    return void $('[data-act="close"]', document.getElementById("sheet")).focus();
+  }
+  if (!sure && !confirm(`Remove ${at.name} from ${name}? ${stays}`)) return;
+  await api("DELETE", `/api/agents/${id}/folders/${at.name}`);
+  return true;
+}
 
 export async function freeNow(id) {
   const a = await api("POST", `/api/agents/${id}/free`);

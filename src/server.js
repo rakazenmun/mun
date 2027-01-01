@@ -735,7 +735,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       if (!x) throw new Error("That agent isn't in the archive.");
       return x;
     }],
-    ["GET", /^\/api\/agents\/(\w+)\/loss$/, (b, id) => archive.look(id)],
+    ["GET", /^\/api\/agents\/(\w+)\/loss(?:\/([\w.-]+))?$/, (b, id, spot) => archive.look(id, spot)],
     ["POST", /^\/api\/agents\/(\w+)\/archive$/, (b, id) => archive.archive(id)],
     ["POST", /^\/api\/agents\/(\w+)\/unarchive$/, (b, id) => archive.back(id)],
     ["POST", /^\/api\/agents\/(\w+)\/free$/, (b, id) => archive.free(id)],

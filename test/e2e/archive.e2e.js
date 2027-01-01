@@ -117,10 +117,20 @@ test("freeing space says what goes with the folder, and the branch is still ther
 });
 
 test("Delete says which commits aren't merged, and offers the archive", async () => {
+  const { folder } = (await api("GET", "/api/state")).agents.find((x) => x.id === id);
+  fs.writeFileSync(path.join(folder, "orders.db"), "1");
   await page.getByRole("button", { name: "Actions" }).click();
   await page.getByRole("menuitem", { name: "Delete…" }).click();
   const sheet = page.locator(".sheet");
   await sheet.locator(".warn", { hasText: "1 commit on ada/cart isn't in main yet." }).waitFor();
+  await sheet.locator(".warn", { hasText: "orders.db isn't in git, so it goes too." }).waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), "Cancel");
+  await page.keyboard.press("Enter");
+  await sheet.waitFor({ state: "detached" });
+  assert.ok((await api("GET", "/api/state")).agents.some((x) => x.id === id));
+  await page.getByRole("button", { name: "Actions" }).click();
+  await page.getByRole("menuitem", { name: "Delete…" }).click();
+  await sheet.locator(".warn").first().waitFor();
   await snap("delete-light");
   await look("dark");
   await snap("delete-dark");

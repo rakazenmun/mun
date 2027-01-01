@@ -22,7 +22,7 @@ import { untilRow, olderFeed, peekFile } from "../pages/agent.js";
 import { bossAct } from "../pages/boss.js";
 import { stopPlay, showStep, sayStep } from "../pages/replay.js";
 import { shareSheet, gifSheet } from "../sheets/share.js";
-import { bringBack, deleteSheet, freeNow, freeSheet, putAway } from "../pages/archive.js";
+import { bringBack, deleteSheet, dropFolder, freeNow, freeSheet, putAway } from "../pages/archive.js";
 import { raceOn, laneFiles, flipRace } from "../pages/race.js";
 import { howShown, keepHow, mergeSheet } from "../sheets/merge.js";
 import { titlesIn } from "../sheets/words.js";
@@ -207,10 +207,10 @@ document.addEventListener("click", async (ev) => {
       <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn blue">Save</button></div></form>`);
     else if (act === "edit-agent") agentSheet(null, agentById(id));
     else if (act === "add-folder") folderSheet(agentById(id));
-    else if (act === "drop-folder") {
+    else if (act === "drop-folder" || act === "drop-now") {
       const at = reposOf(agentById(id)).find((x) => x.name === el.dataset.repo);
-      if (!confirm(`Remove ${at.name} from ${agentById(id).name}? ${at.git ? `The branch ${at.git.branch} stays in your repo.` : "The folder stays as it is."}`)) return;
-      await api("DELETE", `/api/agents/${id}/folders/${at.name}`);
+      if (!(await dropFolder(id, at, act === "drop-now"))) return;
+      if (act === "drop-now") closeSheet();
       await refresh();
       render();
     }

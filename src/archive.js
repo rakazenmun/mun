@@ -132,7 +132,7 @@ async function loose(x, a) {
   return (await git.unsaved(x)).filter((p) => !kept(p)).map((p) => (x.spot ? `${x.spot}:${p}` : p));
 }
 
-export async function look(id) {
+export async function look(id, spot) {
   const a = store.getAgentData(id);
   if (!a || a.race) throw new Error("No such agent.");
   const out = [];
@@ -142,7 +142,7 @@ export async function look(id) {
     const same = info?.ahead && (await fix.meets(repo, branch, base).catch(() => ({}))).landed;
     out.push({ name: x.spot || "", repo, base, branch, ahead: same ? 0 : info?.ahead || 0, gone: !info });
   }
-  const lost = a.freed ? [] : (await Promise.all(repos(a).map((x) => loose(x, a).catch(() => [])))).flat();
+  const lost = a.freed ? [] : (await Promise.all(repos(a).filter((x) => !spot || x.spot === spot).map((x) => loose(x, a).catch(() => [])))).flat();
   return { repos: out, lost: lost.slice(0, 8), more: Math.max(0, lost.length - 8), folder: repos(a).some((x) => x.folder === a.folder) ? "" : a.folder, size: await size(id) };
 }
 

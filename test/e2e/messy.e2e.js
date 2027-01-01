@@ -142,3 +142,30 @@ test("the terminal shows its last row, and the tab you're on", async () => {
     return at.left >= box.left - 1 && at.right <= box.right + 1;
   }), "The tab");
 });
+
+test("taking a folder from an agent names what would be lost, and Enter keeps it", async () => {
+  const a = await make("Two", { "a.js": "a\n" }, { "a.js": "b\n" });
+  const other = path.join(top, "other");
+  fs.mkdirSync(other);
+  git(other, "init", "-q", "-b", "main");
+  for (const [k, v] of [["user.name", "Me"], ["user.email", "me@x"]]) git(other, "config", k, v);
+  put(other, { ".gitignore": "*.db\n" }, "first");
+  const got = await api("POST", `/api/agents/${a.id}/folders`, { folder: other });
+  const { name, folder } = got.more[0];
+  fs.writeFileSync(path.join(folder, "orders.db"), "1\n");
+  await page.reload();
+  await page.waitForLoadState("domcontentloaded");
+  await go(`#/agent/${a.id}`);
+  const row = page.locator(`[data-act="drop-folder"][data-repo="${name}"]`);
+  const sheet = page.locator("#sheet .sheet");
+  await row.click();
+  await sheet.locator(".warn", { hasText: "orders.db isn't in git, so it goes too." }).waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), "Cancel");
+  await page.keyboard.press("Enter");
+  await sheet.waitFor({ state: "detached" });
+  assert.ok(fs.existsSync(path.join(folder, "orders.db")));
+  await row.click();
+  await sheet.getByRole("button", { name: "Remove", exact: true }).click();
+  await row.waitFor({ state: "detached" });
+  await until(() => !fs.existsSync(folder), "The end of the folder");
+});
