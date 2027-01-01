@@ -1368,6 +1368,9 @@ export async function runTool(agent, name, input, ctx) {
     }
     const doc = kind && (await docs.make(spot.full, input.content, picture(agent, spot, ctx), old));
     if (old && !old.equals(grab(spot))) throw new Error(`${spot.show} changed while mun was writing it, so nothing was written. Read it again first.`);
+    // plain line ends turned every line of a Windows file into a change
+    const crlf = !doc && !!was?.includes("\r\n") && !/(?<!\r)\n/.test(was) && /(?<!\r)\n/.test(input.content);
+    if (crlf) input = { ...input, content: input.content.replace(/\r?\n/g, "\r\n") };
     const data = doc ? doc.data : input.content;
     const done = track(agent, "write_file", spot.show, spot.full, spot.show);
     put(spot, data);
@@ -1376,7 +1379,7 @@ export async function runTool(agent, name, input, ctx) {
     if (doc) return { output: [`${had ? "Replaced" : "Created"} ${spot.show}, ${kind === "Excel" ? "an" : "a"} ${kind} file (${doc.about}).`, ...doc.notes, ...held(spot)].join(" "), label: spot.show, note: `${had ? "edit" : "new"} · ${doc.about.split(":")[0]}`, files: true, change };
     const n = input.content.split("\n").length - (input.content.endsWith("\n") ? 1 : 0);
     const lines = `${n} line${n === 1 ? "" : "s"}`;
-    return { output: `${had ? "Replaced" : "Created"} ${spot.show} (${lines}).${ctx.help && was ? small.dropped(spot.show, was, input.content) : ""}`, label: spot.show, note: `${had ? "edit" : "new"} · ${lines}`, files: true, change, edit: { full: spot.full, show: spot.show, rel: spot.rel, repo: spot.root, was, now: input.content } };
+    return { output: `${had ? "Replaced" : "Created"} ${spot.show} (${lines}).${crlf ? " It keeps its Windows line ends." : ""}${ctx.help && was ? small.dropped(spot.show, was, input.content) : ""}`, label: spot.show, note: `${had ? "edit" : "new"} · ${lines}`, files: true, change, edit: { full: spot.full, show: spot.show, rel: spot.rel, repo: spot.root, was, now: input.content } };
   }
 
   if (name === "edit_file" && ctx.help && wide(agent, input.path)) return everywhere(agent, input, ctx);

@@ -323,3 +323,20 @@ test("a message nobody could read says so, and isn't kept as sent", async () => 
   assert.equal(early.error, "This project has no agents yet. Add one, then send this again.");
   assert.ok(!store.chatLog().some((m) => m.text === "hello?"));
 });
+
+test("a file with Windows line ends keeps them when an agent writes it again", async () => {
+  const r = await make("Win");
+  const at = path.join(r.data.folder, "a.txt");
+  fs.writeFileSync(at, "one\r\ntwo\r\nthree\r\n");
+  const write = (content) => [{ tool: "write_file", input: { path: "a.txt", content } }];
+  mock.queue.by.Win = [[{ tool: "read_file", input: { path: "a.txt" } }], write("one\n2\nthree\n"), say("ok")];
+  await api("POST", "/api/chat", { to: "Win", text: "go" });
+  await rest(r);
+  assert.equal(fs.readFileSync(at, "utf8"), "one\r\n2\r\nthree\r\n");
+  assert.match(r.events.findLast((e) => e.name === "write_file").output, /It keeps its Windows line ends/);
+  fs.writeFileSync(at, "a\r\nb\n");
+  mock.queue.by.Win = [[{ tool: "read_file", input: { path: "a.txt" } }], write("a\nc\n"), say("ok")];
+  await api("POST", "/api/chat", { to: "Win", text: "go" });
+  await rest(r);
+  assert.equal(fs.readFileSync(at, "utf8"), "a\nc\n");
+});
