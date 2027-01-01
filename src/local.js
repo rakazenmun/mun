@@ -57,6 +57,9 @@ async function alive(url) {
   }
 }
 
+// a busy ollama can be slow to answer, one that's gone says no at once. windows takes two seconds for that no
+const gone = (url) => fetch(url + "/api/version", { signal: AbortSignal.timeout(4000) }).then((r) => void r.body?.cancel(), (err) => err.cause?.code === "ECONNREFUSED");
+
 function find(from) {
   const name = process.platform === "win32" ? "ollama.exe" : "ollama";
   if (!fs.existsSync(from)) return null;
@@ -113,6 +116,12 @@ async function launch(bin) {
     fs.rmSync(path.join(home, "ollama-serve.json"), { force: true });
     child = null;
     if (state.status === "running" && state.url === url) set({ status: "off", url: null });
+  };
+  child.on("exit", end);
+  // with nobody listening this ended mun, and again each time it opened
+  child.on("error", (err) => {
+    no = err;
+    end();
   });
   for (let i = 0; i < 120; i++) {
     if (await alive(url)) return set({ status: "running", url, error: "" });
@@ -120,19 +129,16 @@ async function launch(bin) {
     await new Promise((r) => setTimeout(r, 250));
   }
   stop();
+  if (no) throw barred(no);
   throw new Error("Local models couldn't start. Try again, or restart mun.");
 }
+
+const barred = (err) => new Error(`This computer didn't let Ollama run (${err.code}). Allow it in your antivirus, or install the Ollama app from ollama.com. Then try again.`);
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // github latest redirects to a tag so pin it or a new release mid download mixes two files
 async function pin(asset) {
-  };
-  child.on("exit", end);
-  // with nobody listening this ended mun, and again each time it opened
-  child.on("error", (err) => {
-    no = err;
-    end();
   try {
     const res = await fetch(`${release}/${asset}`, { method: "HEAD", redirect: "manual" });
     const to = res.headers.get("location") || "";
@@ -140,12 +146,9 @@ async function pin(asset) {
     if (m) return m[1];
   } catch {}
   return release;
-  if (no) throw barred(no);
 }
 
 async function grab(url, file, meta) {
-const barred = (err) => new Error(`This computer didn't let Ollama run (${err.code}). Allow it in your antivirus, or install the Ollama app from ollama.com. Then try again.`);
-
   const part = file + ".part";
   let done = fs.existsSync(part) ? fs.statSync(part).size : 0;
   const stop = new AbortController();
@@ -219,19 +222,19 @@ async function download() {
   if (!whole && (!meta.base || !fs.existsSync(file + ".part"))) meta = { base: await pin(asset) };
   set({ status: "downloading", done: fs.existsSync(file + ".part") ? fs.statSync(file + ".part").size : 0, total: meta.total || 0, error: "", lost: false });
   let misses = 0;
+  let why = "";
   for (;;) {
     if (whole) break;
     const had = fs.existsSync(file + ".part") ? fs.statSync(file + ".part").size : 0;
-  let why = "";
     try {
       if (await grab(`${meta.base}/${asset}`, file, meta)) break;
     } catch (err) {
       if (err.fatal) throw err;
+      why = ["open", "write"].includes(err.syscall) ? stuck(Object.assign(err, { saving: true })) : "";
+      if (why && !["EACCES", "EPERM", "EBUSY"].includes(err.code)) throw new Error(why);
     }
     const now = fs.existsSync(file + ".part") ? fs.statSync(file + ".part").size : 0;
     misses = now > had ? 0 : misses + 1;
-      why = ["open", "write"].includes(err.syscall) ? stuck(Object.assign(err, { saving: true })) : "";
-      if (why && !["EACCES", "EPERM", "EBUSY"].includes(err.code)) throw new Error(why);
     set({ lost: true });
     if (misses >= 8) throw new Error(why || "The Ollama download keeps dropping. Check your internet and try again, it will pick up where it stopped.");
     await wait(Math.min(30000, 1000 * 2 ** misses));
@@ -255,11 +258,11 @@ async function download() {
     else execFileSync(tar(), ["-xf", file, "-C", next], { stdio: "pipe" });
   } catch (err) {
     fs.rmSync(next, { recursive: true, force: true });
+    if (/no space left|not enough space/i.test(`${err.stderr} ${err.message}`)) throw new Error(stuck({ code: "ENOSPC" }));
+    forget(file);
     throw new Error(asset.endsWith(".zst") && !zlib.createZstdDecompress ? "Couldn't unpack Ollama. Install zstd (like sudo apt install zstd) and try again." : `Couldn't unpack Ollama. ${String(err.stderr || err.message).trim()}`);
   }
   fs.rmSync(app, { recursive: true, force: true });
-    if (/no space left|not enough space/i.test(`${err.stderr} ${err.message}`)) throw new Error(stuck({ code: "ENOSPC" }));
-    forget(file);
   fs.renameSync(next, app);
   forget(file);
   const bin = installed();
@@ -322,11 +325,12 @@ export async function ready(how) {
 
 function begin({ install = false } = {}) {
   starting = (async () => {
-    if (await alive(outside)) {
+    if ((await alive(outside)) && !(await better())) {
       set({ status: "outside", url: outside, error: "" });
       return outside;
     }
     let bin = installed();
+    if (!bin && !install && closed) throw Object.assign(new Error(`Ollama isn't running at ${outside}.`), { app: true, fix: "Open the Ollama app or run `ollama serve`, then send the message again." });
     if (!bin && !install) throw Object.assign(new Error("Local models aren't set up yet. Open Local Models and download one."), { app: true, way: "local" });
     if (!bin) bin = await download();
     set({ status: "starting" });

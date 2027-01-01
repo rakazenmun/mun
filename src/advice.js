@@ -2,7 +2,7 @@ import * as store from "./store.js";
 import * as picks from "./picks.js";
 import * as good from "./good.js";
 import { computer } from "./computer.js";
-import { info as local } from "./local.js";
+import { info as local, look } from "./local.js";
 import { provider } from "./providers/index.js";
 import { need } from "./providers/ollama.js";
 
@@ -21,7 +21,7 @@ export function trouble(m, c, cap, got) {
   if (m.mem > c.spare) return `Needs about ${gb(m.mem)} of memory. This computer has about ${gb(c.spare)} for a model with your other programs open.`;
   if (m.mem > most) return `Needs about ${gb(m.mem)} of memory, more than your ${cap / 1e9} GB memory cap.`;
   const room = m.size + (local().installed || local().status === "outside" ? 0 : local().size) + SLACK;
-  if (!got && c.disk && room > c.disk) return `Needs ${gb(m.size)} of disk, and ${gb(c.disk)} is free.`;
+  if (!got && c.disk && room > c.disk) return `Needs about ${gb(room)} of free disk for the download, and ${gb(c.disk)} is free.`;
   return "";
 }
 
@@ -46,6 +46,7 @@ export async function view(keyId = "local") {
   const c = await computer();
   const cap = capOf(c);
   const p = provider(key);
+  if (key.local) await look();
   const have = !key.local || local().url ? await p.stock().catch(() => []) : [];
   const at = (tag) => have.find((h) => good.plain(h.tag) === good.plain(tag));
   const full = async (m, off) => {
