@@ -202,7 +202,8 @@ export async function lookMerge(id, repo) {
 export async function merge(id, { spot, ...how }) {
   resting(id);
   const a = branchOf(id, spot);
-  const out = await land.land(a, how, seen(id, spot, how.sha || (await git.tip(a.git.repo, a.git.branch)))?.change);
+  const sha = how.sha || (await git.told(a, () => git.tip(a.git.repo, a.git.branch)));
+  const out = await land.land(a, how, seen(id, spot, sha)?.change);
   jobs.sent(a);
   send({ op: "git", agentId: id });
   send({ op: "files", agentId: id });
@@ -233,12 +234,12 @@ export async function lookPr(id, into, repo, { all } = {}) {
   const a = branchOf(id, repo);
   await git.tidy(a).catch(() => {});
   await git.commit(a, "last changes").catch(() => {});
-  const p = await pr.look(a, into || a.git.pr?.repo || a.git.issue?.repo, {
+  const p = await git.told(a, () => pr.look(a, into || a.git.pr?.repo || a.git.issue?.repo, {
     all: all ?? store.settings().merge === "all",
     said: r.events.findLast((e) => e.type === "msg" && e.dir === "out" && e.to === "user" && !/^\s*1\. (Fixed|Not changed)\b/im.test(e.text))?.text,
     asks: asksOf(r, a),
     say: (got) => wordsIn(r, keep(id, repo, got), repo),
-  });
+  }));
   if (p.pr) keepPr(id, { number: p.pr.number, repo: p.to, ...(p.site && { host: p.site.url }), url: p.pr.url }, repo);
   return p;
 }

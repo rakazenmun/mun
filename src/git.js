@@ -60,14 +60,27 @@ async function tame(dir) {
 
 class Odd extends Error {}
 
+const mac = process.platform === "darwin";
+export const noGit = mac ? "Git isn't on this Mac yet, and mun needs it here. Run xcode-select --install in Terminal, then try again." : "Git isn't on this computer yet, and mun needs it here. Get it at git-scm.com, then close mun and open it again.";
+
+// without git the person was told to run git init. a mac has a git that only says to install one
+const missing = (err) => err.code === "ENOENT" || (mac && /^xcode-select: |^xcrun: error: invalid active developer path/m.test(err.stderr || ""));
+
+// git's last line is often only a hint, like how to put -- in a command
+function why(text) {
+  const lines = text.split("\n");
+  return lines.find((l) => l.startsWith("fatal: ")) || lines.at(-1);
+}
+
 export async function git(dir, ...args) {
   const env = args[0]?.env && { ...process.env, ...args.shift().env };
   const more = await tame(dir);
   try {
     return (await run("git", ["-C", dir, ...more, ...args], { maxBuffer: 10e6, ...(env && { env }) })).stdout.trim();
   } catch (err) {
+    if (missing(err)) throw new Odd(noGit);
     const text = (err.stderr || err.message).trim();
-    throw Object.assign(new Error(text.split("\n").pop()), { text });
+    throw Object.assign(new Error(why(text)), { text });
   }
 }
 
