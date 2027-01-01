@@ -1,0 +1,196 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { mockServer } from "./mock.js";
+
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-rough-"));
+const mock = await mockServer();
+process.env.MUN_HOME = home;
+process.env.MUN_OLLAMA_HOST = "http://127.0.0.1:9";
+process.env.MUN_ANTHROPIC_URL = mock.url;
+const { start } = await import("../src/server.js");
+const agents = await import("../src/agent.js");
+const store = await import("../src/store.js");
+const { md } = await import("../web/md.js");
+const server = await start({ port: 0 });
+const base = `http://localhost:${server.address().port}`;
+
+async function api(method, url, data) {
+  const res = await fetch(base + url, { method, headers: { "x-mun-token": server.token, "content-type": "application/json" }, body: data ? JSON.stringify(data) : undefined });
+  return res.json();
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function until(check, ms = 20000) {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(10)) {
+    const out = await check();
+    if (out) return out;
+  }
+  throw new Error("timed out");
+}
+
+test.after(() => {
+  server.close();
+  mock.server.close();
+});
+
+const key = await api("POST", "/api/keys", { provider: "anthropic", label: "one", secret: "sk-ant-first-key-1" });
+const make = async (name, more) => agents.get((await api("POST", "/api/agents", { keyId: key.id, name, model: "claude-test", full: true, ...more })).id);
+const say = (text) => [{ text }];
+const rest = (r) => until(() => !r.running && !r.inbox.length && !["working", "waiting"].includes(r.status));
+const sent = (name) => mock.seen.filter((s) => s.url.startsWith("/v1/messages") && JSON.stringify(s.body.system).includes(`You are ${name},`)).map((s) => s.body);
+const last = (r) => r.events.findLast((e) => ["msg", "error"].includes(e.type));
+const upload = (name, type, data) => api("POST", "/api/uploads", { name, type, data: Buffer.from(data).toString("base64") });
+const png = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.alloc(20)]);
+
+async function tell(r, text, files) {
+  const m = await api("POST", "/api/chat", { to: r.data.name, text, files });
+  assert.ok(!m.error, m.error);
+  await rest(r);
+}
+
+// a company's own no, for every request that still has the thing in it
+const refuse = (test, message) => (mock.queue.fail.anthropic = (body) => (test(JSON.stringify(body.messages)) ? { status: 400, message } : null));
+const calm = () => delete mock.queue.fail.anthropic;
+const pics = (s) => s.split('"type":"image"').length - 1;
+
+test("a picture a company can't read is taken out once, and nothing is asked twice", async () => {
+  const r = await make("Ada");
+  mock.queue.by.Ada = [say("hi"), say("It was too tall."), say("still here")];
+  await tell(r, "hello");
+  const tried = [];
+  refuse((s) => (tried.push(pics(s)), pics(s)), "messages.2.content.0.image.source.base64.data: At least one of the image dimensions exceed max allowed size: 8000 pixels");
+  const f = await upload("tall.png", "image/png", png);
+  await tell(r, "what's this?", [f.id]);
+  assert.equal(last(r).text, "It was too tall.");
+  await tell(r, "never mind");
+  assert.equal(last(r).text, "still here");
+  assert.deepEqual(tried, [1, 0, 0]);
+  assert.equal(r.events.some((e) => e.type === "error"), false);
+  const body = JSON.stringify(sent("Ada").at(-1).messages);
+  assert.match(body, /what's this\?/);
+  assert.equal(body.split("picture was here").length, 2);
+  calm();
+});
+
+test("a picture refused in words mun doesn't know leaves the chat too", async () => {
+  const r = await make("Al");
+  mock.queue.by.Al = [say("still here")];
+  const tried = [];
+  refuse((s) => (tried.push(pics(s)), pics(s)), "messages.0.content.0.image: this one is odd");
+  const f = await upload("odd.png", "image/png", png);
+  await tell(r, "what's this?", [f.id]);
+  assert.equal(last(r).text, "Anthropic couldn't read the picture or PDF in this chat, so mun took it out.");
+  assert.match(last(r).fix, /It said: .*this one is odd\. You can go on/);
+  await tell(r, "never mind");
+  assert.equal(last(r).text, "still here");
+  assert.deepEqual(tried, [1, 0]);
+  assert.equal(JSON.stringify(sent("Al").at(-1).messages).split("picture or PDF was here").length, 2);
+  calm();
+});
+
+test("the 21st big screenshot takes old ones out and still gets its answer", async () => {
+  const r = await make("Bo");
+  let no = 0;
+  refuse((s) => pics(s) > 20 && ++no, "messages.9.content.0.image.source.base64.data: At least one of the image dimensions exceed max allowed size for many-image requests: 2000 pixels");
+  mock.queue.by.Bo = Array.from({ length: 21 }, (_, i) => say(`seen ${i}`));
+  const f = await upload("s.png", "image/png", png);
+  for (let i = 0; i < 21; i++) await tell(r, `shot ${i}`, [f.id]);
+  assert.equal(last(r).text, "seen 20");
+  assert.equal(no, 1);
+  assert.equal(r.events.some((e) => e.type === "error"), false);
+  assert.equal(pics(JSON.stringify(sent("Bo").at(-1).messages)), 10);
+  calm();
+});
+
+test("a paste too long for the model goes in a file and gets an answer", async () => {
+  const r = await make("Cy");
+  refuse((s) => s.length > 200000, "prompt is too long: 250000 tokens > 200000 maximum");
+  mock.queue.by.Cy = [say("hi"), say("found it"), say("yes")];
+  await tell(r, "hello");
+  const long = `${"a line of the log\n".repeat(20000)}the end`;
+  await tell(r, long);
+  assert.equal(last(r).text, "found it");
+  const at = path.join(r.data.folder, "attachments", "long message.txt");
+  assert.match(fs.readFileSync(at, "utf8"), /a line of the log\n[\s\S]*the end$/);
+  const body = JSON.stringify(sent("Cy").at(-1).messages);
+  assert.match(body, /All of it is in attachments\/long message\.txt/);
+  assert.match(body, /the end/);
+  await tell(r, "and now?");
+  assert.equal(last(r).text, "yes");
+  calm();
+});
+
+test("a long chat that fills the model sooner than mun counts gets summed up and goes on", async () => {
+  const r = await make("Di");
+  refuse((s) => s.length > 60000, "prompt is too long: 250000 tokens > 200000 maximum");
+  const was = mock.queue.check;
+  mock.queue.check = () => "They talked about 山.";
+  mock.queue.by.Di = Array.from({ length: 14 }, (_, i) => say(`答${i}`));
+  for (let i = 0; i < 14; i++) await tell(r, `${i} ${"山".repeat(5000)}`);
+  assert.equal(last(r).text, "答13");
+  assert.ok(r.events.some((e) => e.text?.startsWith("Summarized older messages")));
+  assert.match(JSON.stringify(sent("Di").at(-1).messages), /They talked about 山/);
+  mock.queue.check = was;
+  calm();
+});
+
+test("half an emoji or a reply of only line breaks never reaches a company", async () => {
+  const r = await make("Ed");
+  const half = (s) => /\\ud[89ab]..(?!\\ud[c-f])/i.test(s);
+  refuse((s) => half(s) || /"text":"\\n\\n"/.test(s), "The request body is not valid JSON: no low surrogate in string");
+  fs.writeFileSync(path.join(r.data.folder, "e.txt"), `a${"😀".repeat(40000)}`);
+  mock.queue.by.Ed = [[{ text: "\n\n" }, { tool: "read_file", input: { path: "e.txt" } }], say("read it"), say("next"), say("third")];
+  await tell(r, "read e.txt");
+  assert.equal(last(r).text, "read it");
+  assert.equal(r.events.some((e) => e.type === "text" && !e.text.trim()), false);
+  await tell(r, "b");
+  await tell(r, "c");
+  assert.equal(last(r).text, "third");
+  await api("POST", `/api/agents/${r.data.id}/memory`, { note: `x${"😀".repeat(300)}` });
+  r.memo = null;
+  mock.queue.by.Ed = [say("fourth")];
+  await tell(r, "d");
+  assert.ok(sent("Ed").at(-1).system[0].text.isWellFormed());
+  calm();
+});
+
+test("a bad picture and too many of them can leave a chat with any company", async () => {
+  const { unpicture, sound } = await import("../src/agent/mend.js");
+  const { refused } = await import("../src/providers/blind.js");
+  const { provider } = await import("../src/providers/index.js");
+  for (const id of ["openai", "gemini", "ollama", "openrouter", "anthropic"]) {
+    const api = provider({ id: `k-${id}`, provider: id, label: id, secret: "made-up" });
+    const pic = { name: "a.png", type: "image/png", data: "QUJD" };
+    const r = { data: {}, history: [] };
+    api.addUser(r.history, "old", [pic]);
+    api.addReply(r.history, "ok", [{ id: "c1", name: "list_files", input: {} }]);
+    api.addResults(r.history, [{ id: "c1", name: "list_files", output: "a\ud83d" }]);
+    api.addUser(r.history, "new", [pic]);
+    const count = () => JSON.stringify(r.history).split("QUJD").length - 1;
+    const odd = { message: "image: this one is odd" };
+    assert.equal(refused({ status: 400, ...odd }, r.history), false, id);
+    assert.equal(unpicture(r, { status: 401, ...odd }, { provider: id }), null, id);
+    assert.match(unpicture(r, { status: 400, ...odd }, { provider: id }).line, /couldn't read the picture or PDF in this chat/, id);
+    assert.equal(count(), 1, `${id}: only the new one goes first`);
+    sound(r.history);
+    assert.ok(JSON.stringify(r.history).includes("a\ufffd"), id);
+    for (let i = 0; i < 12; i++) api.addUser(r.history, `p${i}`, [pic]), api.addReply(r.history, "ok", []);
+    api.addUser(r.history, "last", [pic]);
+    assert.ok(refused({ status: 400, message: "image dimensions exceed max allowed size for many-image requests: 2000 pixels" }, r.history), id);
+    assert.equal(count(), 10, id);
+    assert.ok(r.history.every(api.own), id);
+    const big = { ...pic, data: "QUJD".repeat(15e5) };
+    for (let i = 0; i < 4; i++) api.addUser(r.history, `b${i}`, [big]), api.addReply(r.history, "ok", []);
+    assert.ok(refused({ status: 413, message: "Request exceeds the maximum size" }, r.history), id);
+    assert.equal(count(), 3e6, `${id}: the newest that fit stay`);
+    assert.equal(refused({ status: 413, message: "Request exceeds the maximum size" }, r.history), false, id);
+  }
+  for (const message of ["You uploaded an unsupported image. Please make sure your image is valid.", "The image was specified using the image/png media type, but the image appears to be a image/jpeg image"]) {
+    const history = [{ role: "user", content: [{ type: "input_image", image_url: "x" }] }];
+    assert.ok(refused({ status: 400, message }, history), message);
+  }
+});

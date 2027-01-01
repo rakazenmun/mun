@@ -21,7 +21,7 @@ function size(n) {
   return n < 1e3 ? `${n} B` : n < 1e6 ? `${Math.round(n / 1e3)} KB` : `${(n / 1e6).toFixed(1)} MB`;
 }
 
-function save(r, msg) {
+export function save(r, msg) {
   return (msg.files || []).map((f) => {
     if (f.path || (f.image && msg.from === "user")) return f;
     if (!store.getUpload(f.id)) return { ...f, gone: true };

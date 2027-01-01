@@ -68,7 +68,7 @@ export function openai(secret, baseURL, plan, heard = () => {}) {
         for (const m of old) m.lost = true;
         return step(args);
       }
-      if (err instanceof OpenAI.BadRequestError && refused(err, history)) return step(args);
+      if ((err instanceof OpenAI.BadRequestError || err.status === 413) && refused(err, history)) return step(args);
       if (body.reasoning?.effort && badEffort(err)) {
         // gpt-6.2 rejects none and gpt-6.1 sol rejects minimal too so the step down is kept for the next step
         const next = { none: "minimal", minimal: "low" }[effort];

@@ -75,7 +75,7 @@ export function anthropic(secret, baseURL, heard = () => {}) {
         dropThinking(history);
         return step(args, true);
       }
-      if (err instanceof Anthropic.BadRequestError && refused(err, history, body.messages)) return step(args, retried);
+      if ((err instanceof Anthropic.BadRequestError || err.status === 413) && refused(err, history, body.messages)) return step(args, retried);
       if (learn(err, body)) return step(args, retried);
       if (err instanceof Anthropic.APIConnectionTimeoutError) err.cause ??= last;
       throw err;

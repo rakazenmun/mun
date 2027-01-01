@@ -1,5 +1,7 @@
 import { runners, addEvent, wake } from "./runners.js";
 
+export const AGAIN = (process.env.MUN_RETRY_SECONDS || "5,20,60").split(",").map(Number);
+
 const LOOK = Number(process.env.MUN_LOOK_MS) || 30000;
 const holds = new Map();
 

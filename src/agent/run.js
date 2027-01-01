@@ -27,7 +27,7 @@ import { safe, keep, past } from "./disk.js";
 import { setStatus, goOn, addEvent, payer, saveHistory, isLocal, updateEvent, log, pid, members, due, gone, runners, saveInbox, onWake, setNow, afterChange } from "./runners.js";
 import { why as plainly } from "../../web/why.js";
 import { over, block, blank, sizes, helper, count, bill, turn } from "./spend.js";
-import { held, hold } from "./limits.js";
+import { AGAIN, held, hold } from "./limits.js";
 import * as left from "../left.js";
 import { nearby } from "./guide.js";
 import { skillTool } from "./skills.js";
@@ -39,6 +39,7 @@ import { systemPrompt, toolsFor } from "./prompt.js";
 import { cold, shorten, pays, tidy, small, bulk, lighten, MOST_AT_ONCE, trim, prune, mine } from "./trim.js";
 import { compact, LONG, KEEP } from "./compact.js";
 import { halt } from "./pause.js";
+import { sound, squeeze, unpicture } from "./mend.js";
 import { rest, leaving } from "./cut.js";
 import { wipe, stop } from "./edit.js";
 import { saves, snap } from "./branch.js";
@@ -89,7 +90,6 @@ const MAX_STEPS = 40;
 const LIVE = 6000;
 const MAX_WAITS = 3;
 const MAX_SAME = 5;
-const AGAIN = (process.env.MUN_RETRY_SECONDS || "5,20,60").split(",").map(Number);
 const OFFLINE = Number(process.env.MUN_OFFLINE_SECONDS || 60) * 1000;
 const NIGHT = Number(process.env.MUN_OFFLINE_HOURS || 12) * 36e5;
 
@@ -193,7 +193,8 @@ async function wake(r) {
       open = null;
       if (kind === "break") return;
     }
-    if (!text) return;
+    // a reply that starts with two line breaks left an empty row with its own Copy button
+    if (!text || (!open && !text.trim())) return;
     if (kind !== "thinking") out += text.length;
     if (!open) open = addEvent(r, { type: kind, text: "" }, true);
     if (kind === "text") said = open;
@@ -306,6 +307,7 @@ async function wake(r) {
   let moved = false;
   let drops = 0;
   let away = 0;
+  let squeezed = 0;
   try {
     if (setup.settingUp(r.data.id)) {
       await setup.wait(r, signal);
@@ -374,6 +376,7 @@ async function wake(r) {
         if (!api.loops) lighten(r.history);
         if (boss.mayCut(r)) await compact(r, api, key, LONG, KEEP, signal).catch(() => false);
         await plugins.settle(r.data);
+        sound(r.history);
         const sent = { system: systemPrompt(r).length, tools: JSON.stringify(toolsFor(r)).length, ...sizes(r.history) };
         let easy = !!helper(r, key) && i > 0 && !failed && !held(key, r.data.cheap);
         const ask = async (cheap) => {
@@ -382,7 +385,7 @@ async function wake(r) {
           const main = cheap && r.data.model;
           doing("model", { model, near });
           try {
-            const step = (signal, on) => api.step({ agent: r.data, model, system: systemPrompt(r), history: r.history, tools: last ? toolsFor(r).filter((t) => t.name === "send_message") : toolsFor(r), signal, on, warm, force, long: !!r.tested, firm: help?.turn.told.size > 1, think: cheap && r.data.think !== "off" ? "low" : good.level(r.data, r.work), cacheKey: cheap ? `${r.data.id}-cheap` : r.data.id });
+            const step = (signal, on) => api.step({ agent: r.data, model, system: sound(systemPrompt(r)), history: r.history, tools: last ? toolsFor(r).filter((t) => t.name === "send_message") : toolsFor(r), signal, on, warm, force, long: !!r.tested, firm: help?.turn.told.size > 1, think: cheap && r.data.think !== "off" ? "low" : good.level(r.data, r.work), cacheKey: cheap ? `${r.data.id}-cheap` : r.data.id });
             const res = await (isLocal(r) || api.loops ? step(signal, on) : sleepless(signal, (signal, beat) => step(signal, (...a) => (beat(), on(...a)))));
             on("break");
             count(key, model, res.usage, r, main, "step", sent, out + JSON.stringify(res.calls || []).length);
@@ -400,16 +403,18 @@ async function wake(r) {
         }
         let res;
         let lost = false;
+        let big = null;
         try {
           res = await ask(easy);
         } catch (err) {
           const why = explain(err, key, r.data.model);
           // Claude Code and Codex run tools before their answer is over so asking them again could run one twice
           if (away && !why.away) drops = away = 0;
+          big = !api.loops && !easy && !signal.aborted && squeezed < 3 && why.line.startsWith("This chat is too long for") && err;
           const night = why.away && Date.now() - (away || Date.now()) < NIGHT;
           lost = why.lost && !signal.aborted && !api.loops && (drops < AGAIN.length || night) && why;
-          if (!lost && (!easy || why.lost || signal.aborted)) throw err;
-          if (!lost) {
+          if (!big && !lost && (!easy || why.lost || signal.aborted)) throw err;
+          if (!big && !lost) {
             on("break");
             // a limit ends, and without the cheap model every step after it cost the full price
             if (why.until) hold(key, r.data.cheap, why.until);
@@ -420,6 +425,13 @@ async function wake(r) {
           }
         } finally {
           end();
+        }
+        if (big) {
+          on("break");
+          squeezed++;
+          if (!(await squeeze(r, api, key, signal))) throw big;
+          i--;
+          continue;
         }
         if (lost) {
           if (open) open.cut = true;
@@ -444,7 +456,7 @@ async function wake(r) {
           i--;
           continue;
         }
-        drops = away = 0;
+        drops = away = squeezed = 0;
         r.waits = 0;
         if (key.provider === "ollama") await pace(r, key, res.took);
         if (res.notools && r.warned !== r.data.model) {
@@ -745,6 +757,11 @@ async function wake(r) {
     } else {
       const why = explain(err, key, r.data.model);
       if (err.kind) r.held = true;
+      const out = api.loops ? null : unpicture(r, err, key);
+      if (out) {
+        Object.assign(why, out, { odd: false });
+        safe(() => saveHistory(r));
+      }
       const swap = err.kind ? await fitter(r, key, err.kind) : why.heavy ? await lighter(r, key) : {};
       if (err.kind) why.raw = "";
       if (key.provider === "openrouter" && [402, 403].includes(err.status)) why.fix = (await left.ends(key)) || why.fix;

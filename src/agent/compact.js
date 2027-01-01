@@ -35,7 +35,7 @@ export async function compact(r, api, key, long = LONG, keep = KEEP, signal) {
   if (!cut || gone < all / 4) return false;
   let old = h.slice(0, cut).map((m) => JSON.stringify(m, skip)).join("\n");
   // the start holds the last summary so the end alone made it forget everything before that
-  if (old.length > long) old = `${old.slice(0, long / 4)}\n[...]\n${old.slice(-long * 0.75)}`;
+  if (old.length > long) old = `${old.slice(0, long / 4)}\n[...]\n${old.slice(-long * 0.75)}`.toWellFormed();
   const sent = { system: 455, chat: old.length };
   const end = await turn(r, key, [r.data.model], sent);
   if (!end) return false;

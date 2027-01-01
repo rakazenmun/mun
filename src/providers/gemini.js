@@ -64,7 +64,7 @@ export function gemini(secret, baseURL) {
         noThoughts.add(model);
         return step(args);
       }
-      if (err.status === 400 && !parts.length && refused(err, history)) return step(args);
+      if ([400, 413].includes(err.status) && !parts.length && refused(err, history)) return step(args);
       if (!whole) throw err;
     }
 
