@@ -59,8 +59,8 @@ const bin = path.join(home, "ollama", "app", "bin", "ollama");
 
 test.after(() => {
   local.stop();
-  app.closeAllConnections();
-  app.close();
+  app?.closeAllConnections();
+  app?.close();
   release.closeAllConnections();
   release.close();
   fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
@@ -106,6 +106,7 @@ test("an Ollama this computer won't run is an error and doesn't end mun", { skip
 });
 
 test("an Ollama left from before that dies is started again", { skip }, async () => {
+  fs.mkdirSync(path.dirname(bin), { recursive: true });
   fs.writeFileSync(bin, server, { mode: 0o755 });
   const at = await spare();
   const old = spawn(process.execPath, ["-e", server.split("\n").slice(1).join("\n")], { env: { ...process.env, OLLAMA_HOST: `127.0.0.1:${at}` }, stdio: "ignore" });
