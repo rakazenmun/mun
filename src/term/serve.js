@@ -94,7 +94,7 @@ export async function pick({ key, model, kind }, old) {
     const pick = best(all) || (k.local ? listed.find((m) => !kind || !good.why(store.getKey(k.id), m, kind)) || listed[0] : "") || all[0];
     if (pick) return { keyId: k.id, model: pick };
   }
-  throw new Error("mun has no model to use yet. Add a key in the app, set ANTHROPIC_API_KEY, OPENAI_API_KEY or GEMINI_API_KEY, or start Ollama with a model in it.");
+  throw Object.assign(new Error("mun has no model to use yet. Add a key in the app, set ANTHROPIC_API_KEY, OPENAI_API_KEY or GEMINI_API_KEY, or start Ollama with a model in it."), { none: true });
 }
 
 // folder

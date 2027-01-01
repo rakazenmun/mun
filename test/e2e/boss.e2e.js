@@ -54,8 +54,24 @@ test.after(async () => {
   fs.rmSync(top, { recursive: true, force: true, maxRetries: 5 });
 });
 
+test("with no key and no model it says what to do here, and opens once there is a key", async () => {
+  await page.locator('.side [data-nav="boss"]').click();
+  await page.locator("#boss-none h2").waitFor();
+  assert.match(await page.locator("#boss-none").innerText(), /Add an API key, or open Agents and press Try Without a Key/);
+  await shot("0-none");
+  await page.locator("#boss-none a", { hasText: "Open Agents" }).click();
+  await page.locator('[data-act="demo"]').waitFor();
+  await page.locator('.side [data-nav="boss"]').click();
+  await page.locator("#boss-none h2").waitFor();
+  await page.locator("#boss-none [data-act='add-key']").click();
+  await page.locator('[data-seg="provider"] [data-v="anthropic"]').click();
+  await page.locator('[data-form="key"] [name="secret"]').fill("sk-ant-first-key-1");
+  await page.locator('[data-form="key"] .btn.blue').click();
+  await page.locator('.composer [data-form="boss"] textarea').waitFor();
+});
+
 test("the page opens from the sidebar and is ready to write in", async () => {
-  const key = await api("POST", "/api/keys", { provider: "anthropic", secret: "sk-ant-first-key-1" });
+  const key = (await api("GET", "/api/state")).keys.find((k) => k.provider === "anthropic");
   await api("POST", "/api/agents", { keyId: key.id, name: "Ada", model: "claude-test", repo: shop });
   await page.reload();
   await page.locator('.side [data-nav="boss"]').click();

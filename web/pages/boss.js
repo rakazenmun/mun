@@ -97,7 +97,7 @@ export async function loadBoss() {
       app.boss = await api("POST", "/api/boss/open");
     } catch (err) {
       const box = document.getElementById("boss-none");
-      if (box) box.innerHTML = `<h2>It needs a model first</h2><div>${esc(err.message)}</div><button class="btn blue" data-act="add-key">Add API Key</button>`;
+      if (box) box.innerHTML = `<h2>It needs a model first</h2><div>${esc(err.message)}</div><button class="btn blue" data-act="add-key">Add API Key</button><a class="btn" href="#/agents">Open Agents</a>`;
       return;
     }
     if (app.view !== "boss") return;

@@ -473,7 +473,9 @@ let making = null;
 export const ready = () => (get() ? get() : (making ||= hire().finally(() => (making = null))));
 
 async function hire() {
-  const { keyId, model: name } = await model({ data: {} }, "", {}, "tools");
+  const { keyId, model: name } = await model({ data: {} }, "", {}, "tools").catch((err) => {
+    throw err.none ? new Error("Add an API key, or open Agents and press Try Without a Key. That one is free and runs on this computer.") : err;
+  });
   const a = store.addAgent({ keyId, model: name, name: "Boss", folder: path.join(store.home, "boss"), think: "low", project: "boss" });
   store.updateAgent(a.id, { boss: true });
   const r = make(a);
