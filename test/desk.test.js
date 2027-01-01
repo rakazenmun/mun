@@ -1,3 +1,5 @@
+import v8 from "node:v8";
+import vm from "node:vm";
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
@@ -193,6 +195,16 @@ test("a notification says who needs you and opens the right place", () => {
   race("done");
   assert.equal(el.shown.length, n + 2);
   assert.equal(last()[0], "The race is done");
+});
+
+test("one you press much later still opens its place", async () => {
+  v8.setFlagsFromString("--expose-gc");
+  const gc = vm.runInNewContext("gc");
+  send({ op: "budget", text: "Ada has used $9 of $10." });
+  const one = new WeakRef(el.shown.pop());
+  await settle();
+  gc();
+  assert.equal(one.deref()?.body, "Ada has used $9 of $10.");
 });
 
 test("the computer stays awake while an agent works and may sleep once all are done", async () => {
