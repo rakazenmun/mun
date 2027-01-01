@@ -178,11 +178,11 @@ function part(get, other) {
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 const titles = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", openrouter: "OpenRouter" };
-const kindOf = (secret) => (secret.startsWith("sk-ant-") ? "anthropic" : secret.startsWith("AIza") ? "gemini" : secret.startsWith("sk-or-") ? "openrouter" : secret.startsWith("sk-") ? "openai" : "");
+const kindOf = (secret) => (secret.startsWith("sk-ant-") ? "anthropic" : /^(?:AIza|AQ\.)/.test(secret) ? "gemini" : secret.startsWith("sk-or-") ? "openrouter" : secret.startsWith("sk-") ? "openai" : "");
 const unsure = "mun can't tell which company this key is from. Add it in API Keys and pick the company there.";
 
-// copied from a note or a page a key comes with a line break, curly quotes or the word before it
-const tidy = (text) => String(text || "").replace(/[\r\n\u200b\ufeff]+/g, "").trim().replace(/^bearer\s+/i, "").replace(/^["'“”‘’`]+|["'“”‘’`]+$/g, "");
+// copied from a note, a page or a .env file a key comes with a line break, curly quotes or the words before it
+const tidy = (text) => String(text || "").replace(/[\r\n\u200b\ufeff]+/g, "").trim().replace(/^(?:export\s+|set\s+|\$env:)?[A-Z][A-Z0-9_]*\s*=\s*(?=["'“‘]?[\w.-]{8})/, "").replace(/^bearer\s+/i, "").replace(/^["'“”‘’`]+|["'“”‘’`]+$/g, "");
 const odd = (secret) => {
   const [c] = /[^\x20-\x7e]/.exec(secret) || [];
   if (c) throw new Error(`There's a ${c} in that key, and keys don't have those. Copy the key again.`);

@@ -25,6 +25,7 @@ process.env.MUN_OPENAI_URL = `http://127.0.0.1:${gate.address().port}/v1`;
 const { start } = await import("../src/server.js");
 const { looksKey } = await import("../web/secret.js");
 const store = await import("../src/store.js");
+const { bare } = await import("../src/hide.js");
 const server = await start({ port: 0 });
 
 async function api(method, url, data) {
@@ -75,12 +76,25 @@ test("a key with no company named is added once and found again", async () => {
 
 test("a key copied with quotes, a line break or Bearer works, and one with a letter no key has is asked for again", async () => {
   const had = new Set((await api("GET", "/api/state")).keys.map((k) => k.id));
-  for (const secret of ["“sk-ant-good-1123456789”", "sk-ant-good-\n2123456789", "Bearer sk-ant-good-3123456789", "‘sk-ant-good-4123456789’\r\n"]) {
+  for (const secret of ["“sk-ant-good-1123456789”", "sk-ant-good-\n2123456789", "Bearer sk-ant-good-3123456789", "‘sk-ant-good-4123456789’\r\n", "ANTHROPIC_API_KEY=sk-ant-good-5123456789", 'export ANTHROPIC_API_KEY="sk-ant-good-6123456789"\n', '$env:ANTHROPIC_API_KEY = "sk-ant-good-7123456789"']) {
     const { id } = await api("POST", "/api/keys", { provider: "anthropic", label: "pasted", secret, check: true });
     assert.match(store.getKey(id).secret, /^sk-ant-good-\d{10}$/, secret);
   }
   assert.match((await api("POST", "/api/keys", { provider: "anthropic", secret: "sk-ant-g–od-0123456789", check: true })).error, /^There's a – in that key/);
   for (const k of (await api("GET", "/api/state")).keys) if (!had.has(k.id)) await api("DELETE", `/api/keys/${k.id}`);
+});
+
+test("Google's newer keys are known as Google's, hidden, and never a model", async () => {
+  const secret = `AQ.${"x".repeat(40)}`;
+  const { id } = await api("POST", "/api/keys", { secret: `GEMINI_API_KEY='${secret}'`, guess: true });
+  const key = store.getKey(id);
+  await api("DELETE", `/api/keys/${id}`);
+  assert.deepEqual([key.provider, key.secret], ["gemini", secret]);
+  assert.equal(bare(`used ${secret} here`), "used [key hidden] here");
+  assert.ok(looksKey(secret));
+  const own = (await api("POST", "/api/keys", { provider: "anthropic", secret: "ABCDEFGHIJKLMNOP==" })).id;
+  assert.equal(store.getKey(own).secret, "ABCDEFGHIJKLMNOP==");
+  await api("DELETE", `/api/keys/${own}`);
 });
 
 test("a key never becomes a model or a name", async () => {
