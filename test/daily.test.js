@@ -83,6 +83,16 @@ test("a task you hand on tells its new agent, and an agent only moves it along",
   assert.ok(!(await state()).tasks.some((x) => x.id === t.id));
 });
 
+test("two notes dropped in one go are the two it named, and a note isn't saved twice", async () => {
+  const cy = await make("Cy");
+  for (const note of ["likes tabs", "lives in Oslo", "uses Vim", "has a cat"]) await api("POST", `/api/agents/${cy.id}/memory`, { note });
+  await go("Cy", [{ tool: "forget", input: { n: 1 } }, { tool: "forget", input: { n: 3 } }], use("remember", { note: "has a cat" }), use("remember", { note: "has a dog" }), use("forget", { n: 1 }), done);
+  assert.deepEqual((await api("GET", `/api/agents/${cy.id}`)).notes, ["lives in Oslo", "has a cat", "has a dog"]);
+  await go("Cy", use("forget", { n: 5 }), done);
+  assert.deepEqual((await api("GET", `/api/agents/${cy.id}`)).notes, ["lives in Oslo", "has a cat"]);
+  await api("DELETE", `/api/agents/${cy.id}`);
+});
+
 test("a note an agent forgets is the one it named", async () => {
   for (const note of ["likes tabs", "lives in Oslo", "uses Vim"]) await api("POST", `/api/agents/${ada.id}/memory`, { note });
   const [one, two] = (await go("Ada", use("forget", { n: 2 }), use("forget", { n: 9 }), done)).slice(-2);

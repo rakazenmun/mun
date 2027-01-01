@@ -173,9 +173,9 @@ test("a note an agent drops is the one it named", () => {
   const { list: [ada] } = crew("Ada");
   const id = ada.data.id;
   for (const note of ["note one", "note two", "note three"]) assert.equal(memoryTool(ada, "remember", { note }).label, note);
-  assert.deepEqual(memoryTool(ada, "forget", { n: "2" }), { output: "Removed note 2. The others moved up.", label: "note two" });
+  assert.deepEqual(memoryTool(ada, "forget", { n: "2" }), { output: "Removed note 2. The others keep their numbers.", label: "note two" });
   assert.deepEqual(agents.notes(ada), ["note one", "note three"]);
-  assert.throws(() => memoryTool(ada, "forget", { n: 3 }), /There is no note 3\. You have 2/);
+  assert.throws(() => memoryTool(ada, "forget", { n: 2 }), /There is no note 2\. You have 2/);
   assert.throws(() => memoryTool(ada, "remember", { note: " " }), /Write the note first/);
   assert.equal(agents.remember(id, "y".repeat(600)).at(-1).length, 500);
   agents.clear(id);

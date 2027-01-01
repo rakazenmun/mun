@@ -30,19 +30,33 @@ export function forget(id, n, own) {
   return setNotes(r, list, own);
 }
 
+// numbers stay as the agent last read them, two forgets in one go took the wrong second note
+const seen = (r) => (r.seen ??= [...notes(r)]);
+
 export function memoryTool(r, name, input) {
+  const list = seen(r);
   if (name === "remember") {
-    if (/^[\x21-\x7e]+$/.test(String(input.note || "").trim())) throw new Error("One word won't make sense later, so nothing was saved. Write the note as a whole sentence, like: The user's cat is called Milo.");
-    const list = remember(r.data.id, input.note, true);
-    return { output: `Saved as note ${list.length}.`, label: list.at(-1) };
+    const note = String(input.note || "").trim().slice(0, 500);
+    if (/^[\x21-\x7e]+$/.test(note)) throw new Error("One word won't make sense later, so nothing was saved. Write the note as a whole sentence, like: The user's cat is called Milo.");
+    if (note && notes(r).includes(note) && list.includes(note)) return { output: `You already have this as note ${list.indexOf(note) + 1}.`, label: note };
+    remember(r.data.id, note, true);
+    return { output: `Saved as note ${list.push(note)}.`, label: note };
   }
-  const gone = notes(r)[Number(input.n) - 1];
-  forget(r.data.id, Number(input.n), true);
-  return { output: `Removed note ${input.n}. The others moved up.`, label: gone };
+  const n = Number(input.n);
+  const gone = list[n - 1];
+  const at = gone ? notes(r).indexOf(gone) : -1;
+  if (at < 0) throw new Error(`There is no note ${input.n}. You have ${notes(r).length}.`);
+  forget(r.data.id, at + 1, true);
+  list[n - 1] = null;
+  return { output: `Removed note ${n}. The others keep their numbers.`, label: gone };
 }
 
 // a note saved mid job changed the system prompt and every call after it paid for the whole chat again
-export const memo = (r) => (r.memo ??= notesText(r) || "");
+export function memo(r) {
+  if (r.memo) return r.memo;
+  r.seen = [...notes(r)];
+  return (r.memo = notesText(r) || "");
+}
 
 function notesText(r) {
   const list = notes(payer(r));
