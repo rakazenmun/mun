@@ -102,14 +102,30 @@ async function again() {
   trying = false;
 }
 
-const now = () => app.settings && !line && again();
+// a browser has 6 lines to one address for all its tabs together, and the sixth tab of mun hung every one of them
+const tabs = window.mun ? null : navigator.locks;
+let keeps = !tabs;
+let hid = 0;
+const rests = () => !keeps && document.hidden;
+const now = () => app.settings && !line && !rests() && again();
+// one tab stays on in the background, for its alerts
+tabs?.request("mun-line", () => ((keeps = true), now(), new Promise(() => {}))).catch(() => {});
 addEventListener("online", now);
 addEventListener("pageshow", now);
 
-// a laptop that slept can keep a dead line open for minutes
-setInterval(() => line && Date.now() - line.at > QUIET && line.close(), 5000);
+function rest() {
+  const old = line;
+  line = null;
+  old.close();
+}
 
-let hid = 0;
+setInterval(() => {
+  if (!line) return;
+  // a laptop that slept can keep a dead line open for minutes
+  if (Date.now() - line.at > QUIET) line.close();
+  else if (rests() && Date.now() - hid > 5000) rest();
+}, 5000);
+
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return (hid = Date.now());
   now();
