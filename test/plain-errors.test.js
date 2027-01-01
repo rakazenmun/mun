@@ -56,6 +56,20 @@ test("a hotel's sign-in page doesn't send OpenRouter people to fix an address", 
   assert.match(say(page, "custom", { url: "https://api.example.com" }), /Check its address\. It usually ends in \/v1/);
 });
 
+test("a country that's shut out isn't told to fix its key or pay", () => {
+  const where = { gemini: [400, "User location is not supported for the API use.", "FAILED_PRECONDITION"], openai: [403, "Country, region, or territory not supported", "unsupported_country_region_territory"], anthropic: [403, "Claude is not available in your region."] };
+  for (const [who, [status, message, code]] of Object.entries(where)) {
+    const text = say(fail(status, { error: { message, status: code, code } }), who);
+    assert.match(text, /doesn't work from where you are\. If you use a VPN/, text);
+  }
+});
+
+test("an expired Google key and a server that's out of memory say so", () => {
+  assert.match(say(fail(400, { error: { message: "API key expired. Please renew the API key.", status: "INVALID_ARGUMENT" } }), "gemini"), /^Gemini didn't accept this API key\./);
+  assert.match(say(fail(500, { error: { message: "CUDA out of memory." } }), "custom", { url: "http://127.0.0.1:8000/v1" }), /^Mine ran out of memory for m-1\./);
+  assert.match(say(fail(405, "Method Not Allowed"), "custom", { url: "http://127.0.0.1:8000" }), /^Mine has nothing at http:\/\/127/);
+});
+
 test("LM Studio's own errors say what to do there", () => {
   assert.match(say(fail(404, { error: { message: "No models loaded. Please load a model in the developer page." , code: "model_not_found" } }), "lmstudio"), /^LM Studio has no model loaded\. Load m-1 in LM Studio/);
   for (const text of ["Model unloaded.", "The model has crashed without additional information. (Exit code: 1)", 'Failed to load model "x". Error: insufficient system resources.']) assert.match(say(fail(400, { error: text }), "lmstudio"), /^LM Studio couldn't run m-1\. Load it again/, text);

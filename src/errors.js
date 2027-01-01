@@ -168,6 +168,7 @@ export function explain(err, key, model) {
     const back = /regain access on (\d{4}-\d\d-\d\d)/.exec(text)?.[1];
     return { ...out(`${who} says this key reached its spend limit.`, `Raise the limit on the provider's site, or use another key.${back ? ` It opens again on ${back}.` : ""}`), way: "credit" };
   }
+  if (clouds.includes(key.provider) && [400, 403].includes(status) && /location is not supported|not (?:available|supported) in your (?:country|region)|unsupported_country|country, region,? or territory/i.test(`${kind} ${text}`)) return out(`${who} doesn't work from where you are.`, "If you use a VPN, turn it off and send the message again. Or pick another provider's model or a local one.");
   if (/FAILED_PRECONDITION/.test(kind)) return out(text.split("\n")[0].slice(0, 300), "Set up billing on the provider's site, or use another key.");
   if (clouds.includes(key.provider) && ((status === 403 && (/SERVICE_DISABLED/.test(kind) || !/not valid|leaked|revoked|disabled/i.test(text))) || (status === 401 && /missing scopes|insufficient permissions/i.test(text)))) {
     return { ...out(`${who} won't let this key do that. ${text.split("\n")[0].slice(0, 300)}`, "Check what the key may do on the provider's site, or use another key."), way: "key" };
@@ -175,7 +176,7 @@ export function explain(err, key, model) {
   if (key.provider === "ollama" && status === 401 && (info?.signin_url || text === "unauthorized")) return out(`${model} runs on Ollama's servers, and Ollama isn't signed in.`, "Run `ollama signin` in a terminal, then send the message again. Or pick a model that runs on your computer.");
   if (key.provider === "ollama" && status === 403 && /\bcloud\b/i.test(text)) return out(text.split("\n")[0].slice(0, 300), "Turn cloud models on in Ollama's settings, or pick a model that runs on your computer.");
   if (["lmstudio", "custom"].includes(key.provider) && (status === 401 || status === 403)) return out(key.secret ? `${who} didn't accept this API key.` : `${who} needs an API key.`, "Add it again with the right key on the API Keys page, then move the agent to it.");
-  if (status === 401 || status === 403 || /authentication|permission_denied|API_KEY_INVALID|invalid.api.key|incorrect api key|organization has been disabled/i.test(`${kind} ${text}`)) {
+  if (status === 401 || status === 403 || /authentication|permission_denied|API_KEY_INVALID|api key expired|invalid.api.key|incorrect api key|organization has been disabled/i.test(`${kind} ${text}`)) {
     return { ...out(`${who} didn't accept this API key.`, "Check the key on the API Keys page, or add a new one."), way: "key" };
   }
   if (status === 413 || (status !== 429 && /prompt is too long|context.length|context.size|context window|input token count|maximum context|too many tokens/i.test(`${kind} ${text}`))) {
@@ -184,8 +185,9 @@ export function explain(err, key, model) {
     return out(`This chat is too long for ${model}.`, "Clear the chat from the agent's ··· menu, or pick a model with a bigger context window.");
   }
   if (key.provider === "lmstudio" && /no models? loaded/i.test(text)) return out("LM Studio has no model loaded.", `Load ${model} in LM Studio, then send the message again.`);
+  if (["lmstudio", "custom"].includes(key.provider) && /out of memory/i.test(text)) return out(`${who} ran out of memory for ${model}.`, "Close other programs on that computer, or pick a smaller model.");
   if (key.provider === "lmstudio" && /failed to load model|model unloaded|model has crashed/i.test(text)) return out(`LM Studio couldn't run ${model}.`, "Load it again in LM Studio, or pick a smaller model.");
-  if (["lmstudio", "custom"].includes(key.provider) && status === 404 && (!model || !/\bmodel\b/i.test(text))) return out(`${who} has nothing at ${key.url || "its address"}.`, "Add it again on the API Keys page with the right address. It usually ends in /v1.");
+  if (["lmstudio", "custom"].includes(key.provider) && [404, 405].includes(status) && (!model || !/\bmodel\b/i.test(text))) return out(`${who} has nothing at ${key.url || "its address"}.`, "Add it again on the API Keys page with the right address. It usually ends in /v1.");
   if (status !== 404 && (/model_not_found|not a valid model/i.test(`${kind} ${text}`) || /\bmodels?\b.*(does not exist|not found)/i.test(text))) {
     if (key.provider === "ollama") return out(`Ollama doesn't have ${model}.`, `Run \`ollama pull ${model}\`, or pick another model.`);
     return out(`${who} has no model called ${model}.`, "Edit the agent and pick another model.");
