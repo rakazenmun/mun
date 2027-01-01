@@ -6,16 +6,20 @@ export const setup = () => (app.local.installed || app.local.status === "outside
 
 let got = false;
 let looked = "";
+let heavy = "";
 
-const offer = () => `No key? Try two agents on a free model that runs on this computer.${got ? ` You already have ${small().name}.` : ` It downloads about ${gbs(small().size + setup())} first.`}`;
+const offer = () => `No key? Try two agents on a free model that runs on this computer.${got ? ` You already have ${small().name}.` : ` It downloads about ${gbs(small().size + setup())} first.${heavy ? ` It ${heavy[0].toLowerCase()}${heavy.slice(1)}` : ""}`}`;
 
 // someone with their own ollama was told to download a model they had
+// and someone with too little memory only heard it after 5 GB
 function look() {
   const { status } = app.local;
-  if (status === looked || !["outside", "running"].includes(status)) return;
+  if (status === looked || !["off", "outside", "running"].includes(status)) return;
   looked = status;
-  api("GET", "/api/keys/local/models").then(({ models }) => {
-    got = models.includes(small().tag);
+  api("GET", "/api/keys/local/advice").then(({ models }) => {
+    const m = models.find((m) => m.tag === small().tag);
+    got = !!m?.got;
+    heavy = m?.trouble || "";
     const box = document.getElementById("offer");
     if (box) box.textContent = offer();
   }).catch(() => (looked = ""));
@@ -51,11 +55,11 @@ export function barHtml(model, after, keyId = "local") {
     line = `Downloading ${pick?.name || model}…`;
     [done, total] = [p.done, p.total];
   }
+  if (!setting && p?.lost) line = "Can't reach the download. Trying again…";
   const bar = `<div class="meter ${total ? "" : "busy"}"><span style="width:${total ? Math.round((done / total) * 100) : 30}%"></span></div>`;
   const next = setting && !l.lost && pick ? ` Then ${pick.name}, ${gbs(pick.size)}.` : "";
   return `${bar}<span class="muted">${esc(line)}${total ? ` ${gbs(done)} of ${gbs(total)}.` : ""}${esc(next)} ${esc(after)}</span>`;
 }
-  if (!setting && p?.lost) line = "Can't reach the download. Trying again…";
 
 function demoHtml() {
   const d = app.demo;
