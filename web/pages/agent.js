@@ -81,7 +81,7 @@ export async function loadLive(id) {
   loadChanges(id);
   if (isOpen(id)) showPage(id);
   findPages(id).catch(() => {});
-  findSite(id).catch(() => {});
+  findSite(id).then(paintNow, () => {});
   if (canTerm() && termOpen(id)) showTerm(id);
 }
 

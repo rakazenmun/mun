@@ -95,7 +95,7 @@ export function onEvent(p) {
     dashSoon();
     return side();
   }
-  if (p.op === "site") return onSite(p);
+  if (p.op === "site") return onSite(p), paintNow();
   if (p.op === "old") return oldNews(p);
   if (p.op === "plugins") {
     app.plugins = p.plugins;

@@ -102,6 +102,7 @@ test("you sign in yourself, hand it back, and nothing the agent gets has your pa
   await until(async () => (await state()).yours, "Control");
   await until(async () => (await state()).host === site.at, "The site");
   await page.waitForTimeout(800);
+  assert.match(await page.locator("#now").innerText(), /^Waiting for you to hand back the browser/);
   await snap("your-turn");
   await audit();
   await until(() => page.evaluate(() => document.querySelector("mun-site").w < 1280), "The page at your size");

@@ -1,4 +1,4 @@
-import { goalOf, names, short } from "./state.js";
+import { app, goalOf, names, short } from "./state.js";
 import { esc, doing, left, span } from "./text.js";
 import { odd } from "./asks.js";
 import { verb } from "./events.js";
@@ -28,6 +28,7 @@ const lines = {
 export function nowLine(a) {
   const s = doing(a);
   if (s === "testing") return `Running the test${time(goalOf(a.id)?.since)}`;
+  if (s === "waiting" && app.live?.id === a.id && app.live.site?.yours && !app.requests.some((r) => r.agentId === a.id)) return `Waiting for you to hand back the browser${time(a.since)}`;
   if (s === "waiting") return `Waiting for your answer${time(a.since)}`;
   const n = a.now;
   if (s !== "working" || !lines[n?.kind]) return "";
