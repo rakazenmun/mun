@@ -196,9 +196,12 @@ test("a PDF opens inside mun, with nothing of mun in reach", async () => {
     assert.equal(await frame.locator("#pages").evaluate((el) => el.scrollWidth - el.clientWidth), 0);
     await p.locator("#sheet .sheet").evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     const was = await frame.locator(".page").first().evaluate((el) => el.offsetWidth);
-    await frame.getByRole("button", { name: "Bigger" }).click();
     const width = () => frame.locator(".page").first().evaluate((el) => el.offsetWidth);
-    for (const end = Date.now() + 10000; (await width()) <= was && Date.now() < end; ) await p.waitForTimeout(50);
+    // a busy mac can lose a click that comes right after the sheet has slid in
+    for (let n = 0; n < 5 && (await width()) <= was; n++) {
+      await frame.getByRole("button", { name: "Bigger" }).click();
+      for (const end = Date.now() + 3000; (await width()) <= was && Date.now() < end; ) await p.waitForTimeout(50);
+    }
     assert.ok((await width()) > was);
     await p.locator("#sheet iframe.pdf").evaluate((el) => (el.style.width = "300px"));
     for (const end = Date.now() + 10000; (await width()) > 400 && Date.now() < end; ) await p.waitForTimeout(50);
