@@ -14,7 +14,14 @@ import { log } from "./log.js";
 
 const dir = path.join(home, "ollama");
 const models = path.join(home, "models");
-const outside = process.env.MUN_OLLAMA_HOST || "http://127.0.0.1:11434";
+
+// people who moved their ollama to another port told it so with this
+export function moved(text) {
+  const [, host = "", port] = /^(?:http:\/\/)?(127\.0\.0\.1|localhost|0\.0\.0\.0|\[::1?\])?:(\d+)\/?$/i.exec(String(text || "").trim()) || [];
+  return port ? `http://${host === "[::1]" ? host : "127.0.0.1"}:${port}` : "";
+}
+
+const outside = process.env.MUN_OLLAMA_HOST || moved(process.env.OLLAMA_HOST) || "http://127.0.0.1:11434";
 const release = process.env.MUN_OLLAMA_RELEASE || "https://github.com/ollama/ollama/releases/latest/download";
 
 const arm = process.arch === "arm64" || /^ARM/i.test(process.env.PROCESSOR_IDENTIFIER || "");
