@@ -1,0 +1,86 @@
+name: try
+
+# one test or command on other computers, with a change that isn't on main yet
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: What to run, like node test/run.mjs test/e2e/plain.e2e.js
+        required: true
+      patch:
+        description: A change to put on first, from git diff --binary | gzip -9 | base64 -w0
+        required: false
+      os:
+        description: Which computers, as a list
+        default: '["windows-latest", "macos-latest"]'
+      installed:
+        description: Build the app and install it first. MUN_APP says where it is.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.os) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      MUN_E2E_SHOTS: ${{ github.workspace }}/e2e-shots
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - if: inputs.patch != ''
+        run: printf %s "$PATCH" | base64 -d | gzip -d > "$RUNNER_TEMP/change.diff" && git apply --ignore-whitespace --whitespace=nowarn "$RUNNER_TEMP/change.diff" && git status --short
+        env:
+          PATCH: ${{ inputs.patch }}
+      - run: npm ci
+      - run: git config --global user.name ci && git config --global user.email ci@localhost
+      - run: for i in 1 2 3 4; do npx install-electron --no && exit 0; sleep $((i * 10)); done; exit 1
+      - if: inputs.installed
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: |
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Windows-*) npx electron-builder --win nsis --x64 --publish never ;;
+            macOS-ARM64) npx electron-builder --mac dmg --arm64 --publish never ;;
+            macOS-X64) npx electron-builder --mac dmg --x64 --publish never ;;
+            Linux-ARM64) npx electron-builder --linux deb --arm64 --publish never ;;
+            *) npx electron-builder --linux deb --x64 --publish never ;;
+          esac
+      - if: inputs.installed && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process (Get-ChildItem dist\*-win-x64.exe).FullName -ArgumentList "/S", "/currentuser" -Wait
+          $app = Join-Path $env:LOCALAPPDATA "Programs\mun\mun.exe"
+          if (!(Test-Path $app)) { throw "no mun.exe at $app" }
+          "MUN_APP=$app" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - if: inputs.installed && runner.os == 'macOS'
+        run: |
+          mnt=$(hdiutil attach dist/*.dmg -nobrowse -readonly | awk -F'\t' '/\/Volumes\//{print $NF}')
+          ditto "$mnt/mun.app" /Applications/mun.app
+          hdiutil detach "$mnt"
+          echo "MUN_APP=/Applications/mun.app/Contents/MacOS/mun" >> "$GITHUB_ENV"
+      - if: inputs.installed && runner.os == 'Linux'
+        run: sudo apt-get install -y ./dist/*.deb && echo "MUN_APP=/opt/mun/mun" >> "$GITHUB_ENV"
+      - name: Run it
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1440x900x24" bash -c "$RUN"; else bash -c "$RUN"; fi
+        env:
+          RUN: ${{ inputs.run }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: try-${{ matrix.os }}
+          path: e2e-shots
+          if-no-files-found: ignore
