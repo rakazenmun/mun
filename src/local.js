@@ -5,7 +5,9 @@ import crypto from "node:crypto";
 import zlib from "node:zlib";
 import { pipeline } from "node:stream/promises";
 import { spawn, execFileSync } from "node:child_process";
-import { home, load as loadJson, save as saveJson, write } from "./store.js";
+import { home, live, load as loadJson, save as saveJson, write } from "./store.js";
+import { stuck } from "./files.js";
+import { own } from "./errors.js";
 import { print, same, tar } from "./procs.js";
 import { send } from "./bus.js";
 import { log } from "./log.js";
@@ -219,7 +221,8 @@ async function download() {
     const now = fs.existsSync(file + ".part") ? fs.statSync(file + ".part").size : 0;
     misses = now > had ? 0 : misses + 1;
     set({ lost: true });
-    if (misses >= 8) throw new Error("The Ollama download keeps dropping. Check your internet and try again, it will pick up where it stopped.");
+    if (misses >= 8) throw new Error(why || "The Ollama download keeps dropping. Check your internet and try again, it will pick up where it stopped.");
+  let why = "";
     await wait(Math.min(30000, 1000 * 2 ** misses));
   }
   if (!whole) fs.renameSync(file + ".part", file);
@@ -227,6 +230,8 @@ async function download() {
   const sums = await fetch(`${meta.base}/sha256sum.txt`).then((r) => (r.ok ? r.text() : "")).catch(() => "");
   const line = sums.split("\n").find((l) => l.trim().endsWith(asset));
   if (line && line.split(/\s+/)[0] !== (await sha(file))) {
+      why = ["open", "write"].includes(err.syscall) ? stuck(Object.assign(err, { saving: true })) : "";
+      if (why && !["EACCES", "EPERM", "EBUSY"].includes(err.code)) throw new Error(why);
     forget(file);
     throw new Error("The Ollama download didn't match its checksum, so mun deleted it. Try again.");
   }
@@ -240,7 +245,6 @@ async function download() {
     if (asset.endsWith(".zst") && zlib.createZstdDecompress) await untar(file, next);
     else execFileSync(tar(), ["-xf", file, "-C", next], { stdio: "pipe" });
   } catch (err) {
-    forget(file);
     fs.rmSync(next, { recursive: true, force: true });
     throw new Error(asset.endsWith(".zst") && !zlib.createZstdDecompress ? "Couldn't unpack Ollama. Install zstd (like sudo apt install zstd) and try again." : `Couldn't unpack Ollama. ${String(err.stderr || err.message).trim()}`);
   }
@@ -254,6 +258,8 @@ async function download() {
 }
 
 // most linux boxes have no zstd program so node unpacks it
+    if (/no space left|not enough space/i.test(`${err.stderr} ${err.message}`)) throw new Error(stuck({ code: "ENOSPC" }));
+    forget(file);
 async function untar(file, app) {
   const out = spawn(tar(), ["-xf", "-", "-C", app], { stdio: ["pipe", "ignore", "pipe"] });
   let err = "";
