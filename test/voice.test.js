@@ -10,7 +10,7 @@ import { partsFor } from "../src/voice/parts.js";
 
 const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mun-voice-")));
 const fake = await fakeVoice(home);
-Object.assign(process.env, { MUN_HOME: home, MUN_VOICE_PARTS: fake.file, MUN_VOICE_REST: "400" });
+Object.assign(process.env, { MUN_HOME: home, MUN_VOICE_PARTS: fake.file, MUN_VOICE_REST: "400", MUN_VOICE_LOST: "900" });
 const { start } = await import("../src/server.js");
 const voice = await import("../src/voice/voice.js");
 const server = await start({ port: 0, quiet: true });
@@ -130,6 +130,16 @@ test("an engine that breaks says so once, and the next try works", async () => {
   assert.equal((await call("POST", `/api/voice/${b.id}/end`)).text, "Fix the login page.");
 });
 
+test("the last words come, however long a slow computer needs for them", async () => {
+  const slow = path.join(at, "engine-1", "slow");
+  const { id } = await call("POST", "/api/voice", { rate: 16000 });
+  fs.writeFileSync(slow, "");
+  await call("POST", `/api/voice/${id}/hear`, tone(1));
+  const said = await call("POST", `/api/voice/${id}/end`);
+  fs.rmSync(slow);
+  assert.deepEqual([said.text, said.error], ["Fix the login page.", undefined]);
+});
+
 test("a rate no microphone has is refused", async () => {
   for (const rate of [0, 1e9, "x", null]) assert.match((await call("POST", "/api/voice", { rate })).error, /can't use this microphone/);
 });
@@ -151,7 +161,13 @@ test("one with no pause is cut where it's quietest", () => {
   const at = cut(...talk([20, 0.3], [0.4, 0.05], [4, 0.3]));
   assert.ok(at > 20000 && at < 20400, String(at));
   const flat = cut(...talk([30, 0.3]));
-  assert.ok(flat > 15000 && flat < 30000, String(flat));
+  assert.ok(flat > 14000 && flat < 24000, String(flat));
+});
+
+test("a computer that fell behind still gets short parts", () => {
+  let [x, rate] = talk([90, 0.3], [1.2, 0], [60, 0.3]);
+  for (let at; (at = cut(x, rate)); x = x.slice(at)) assert.ok(at <= 24000, String(at));
+  assert.ok(x.length < 24000);
 });
 
 test("an agent's name can't break the list of words it listens for", () => {

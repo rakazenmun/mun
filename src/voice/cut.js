@@ -1,9 +1,10 @@
 const FRAME = 0.02;
 
 // a long talk is written part by part. a part ends in the middle of a pause, or at its quietest spot once it gets too long
+// it only looks at the next part, since a slow computer can be minutes behind and the model breaks on a part that long
 export function cut(x, rate, { min = 6, pause = 0.8, most = 24 } = {}) {
   const step = Math.round(rate * FRAME);
-  const n = Math.floor(x.length / step);
+  const n = Math.min(Math.floor(x.length / step), Math.round(most / FRAME));
   if (n * FRAME < min) return 0;
   const loud = new Float32Array(n);
   for (let i = 0; i < n; i++) {

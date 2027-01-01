@@ -14,7 +14,7 @@ import { partsFor } from "./parts.js";
 const home = path.join(root, "voice");
 const parts = process.env.MUN_VOICE_PARTS ? JSON.parse(fs.readFileSync(process.env.MUN_VOICE_PARTS, "utf8")) : partsFor();
 const REST = Number(process.env.MUN_VOICE_REST) || 120000;
-const LOST = 30000;
+const LOST = Number(process.env.MUN_VOICE_LOST) || 30000;
 const MOST = 15 * 60;
 const script = fileURLToPath(new URL("ear.mjs", import.meta.url));
 
@@ -151,6 +151,8 @@ export function hear(id, pcm, by) {
 
 export async function end(id, by) {
   const t = mine(id, by);
+  // a slow computer can need longer than that for what's left
+  clearTimeout(t.lost);
   ear.send({ id, end: true });
   const said = await t.over;
   finish(t);
