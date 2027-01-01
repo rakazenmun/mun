@@ -207,6 +207,7 @@ export function find(want) {
     if (!el || !el.isConnected) return { no: `There's no [${want}] on the page now.` };
   } else {
     const w = flat(want);
+    if (!w) return { no: "Say which one, by its number or its name." };
     const all = [...me.els].filter(([, e]) => seen(e)).map(([n, e]) => [n, e, [e.innerText, me.hid?.(e) ? "" : e.value, e.placeholder, e.title, e.name, e.id, e.getAttribute("aria-label"), ...[...(e.labels || [])].map((l) => l.innerText)].map(flat)]);
     const hits = [all.filter(([, , t]) => t.includes(w)), all.filter(([, , t]) => t.some((x) => x.includes(w)))].find((l) => l.length) || [];
     if (hits.length > 1) return { no: `"${want}" fits ${hits.slice(0, 6).map(([n]) => `[${n}]`).join(", ")}. Give the number.` };
@@ -257,7 +258,9 @@ export function put(value) {
 
 export function boxes() {
   const me = globalThis.mun;
-  const names = [...me.els].filter(([, e]) => e.isConnected && (/^(input|textarea|select)$/.test(e.localName) || e.isContentEditable)).flatMap(([n, e]) => [e.getAttribute("aria-label"), e.placeholder, e.name, e.id, ...[...(e.labels || [])].map((l) => l.innerText)].filter(Boolean).map((s) => [s.trim().toLowerCase(), n]));
+  // the text of a label around a list has everything you can pick in it
+  const text = (l, e) => [...l.childNodes].filter((n) => n !== e && !n.contains(e)).map((n) => n.textContent).join(" ").replace(/\s+/g, " ");
+  const names = [...me.els].filter(([, e]) => e.isConnected && (/^(input|textarea|select)$/.test(e.localName) || e.isContentEditable)).flatMap(([n, e]) => [e.getAttribute("aria-label"), e.placeholder, e.name, e.id, ...[...(e.labels || [])].map((l) => text(l, e))].filter(Boolean).map((s) => [s.trim().toLowerCase(), n]));
   const at = document.activeElement;
   return { names, on: !!at && at !== document.body };
 }

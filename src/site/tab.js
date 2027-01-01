@@ -57,6 +57,7 @@ export class Site extends Tab {
     if (method === "Target.detachedFromTarget") return this.kids.delete(p.sessionId);
     if (method === "Page.fileChooserOpened") return this.once("The page asked for a file. mun doesn't upload files to sites.");
     if (method === "Page.javascriptDialogOpening" && p.type !== "beforeunload") return this.dialog(p);
+    if (method === "Network.responseReceived" && p.type === "Document" && p.frameId === this.frame) this.status = p.response.status;
     this.wire(method, p);
     if (method === "Page.frameNavigated" && !p.frame.parentId) {
       if (this.act) this.act.load = true;

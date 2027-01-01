@@ -188,7 +188,11 @@ export function changes(old, now) {
   return `What changed on the page:\n${quote(list.map((d) => `${d.t} ${d.text}`).join("\n"))}`;
 }
 
-export function text(p, lines) {
+// a page with everything in one paragraph showed its start and never the rest
+const parts = (l) => (l.length > 1000 ? l.match(/.{1,1000}(?= |$)|.{1,1000}/gs).map((s) => s.trim()) : [l]);
+
+export function text(p, all) {
+  const lines = all.flatMap(parts);
   let end = p.from;
   let size = 0;
   while (end < lines.length && (end === p.from || size + lines[end].length < TEXT)) size += lines[end++].length + 1;

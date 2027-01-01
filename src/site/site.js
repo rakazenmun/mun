@@ -415,9 +415,14 @@ async function go(agent, input, ctx) {
       s.no.clear();
       s.gate.failed.clear();
       s.from = 0;
-      const bad = await tab.goto(to.url);
-      const why = s.gate.failed.get(to.key);
-      if (why || bad) throw new Error(`${to.key} didn't open${why ? `, ${why}.` : tab.said.length ? `. ${tab.said.map(line).join(" ")}` : `: ${bad.replace(/^net::/, "")}.`}`);
+      tab.status = 0;
+      const bad = (await tab.goto(to.url))?.replace(/^net::/, "");
+      const why = s.gate.failed.get(to.key)?.replace(/\.$/, "");
+      const left = bad === "ERR_ABORTED" && !why;
+      // word of a download comes a moment after the page gave up
+      for (let i = 0; i < 80 && left && !tab.said.length && tab.status !== 204; i++) await new Promise((done) => setTimeout(done, 25));
+      const how = left ? (tab.status === 200 ? "It's a file to download, not a page." : "The site sent no page back.") : bad === "ERR_HTTP_RESPONSE_CODE_FAILURE" && tab.status ? `The site answered with error ${tab.status} and an empty page.` : "";
+      if (why || bad) throw new Error(`${to.key} didn't open${why ? `, ${why}.` : tab.said.length ? `. ${tab.said.map(line).join(" ")}` : how ? `. ${how}` : `: ${bad}.`}`);
     }
     await read(s);
     for (const x of steps) {
@@ -475,8 +480,9 @@ async function finish(s, parts, { input, ctx, done = [], old, page, more, all, l
   if (here !== s.where) old = null;
   s.where = here;
   const less = old && !more && !all && changes(old, seen.lines);
+  const gone = !seen.lines.length && s.gate.failed.get(hostOf(s))?.replace(/\.$/, "");
   const tops = seen.notes.filter((n) => / is on top of /.test(n)).slice(0, 3);
-  parts = [head, done.length && `Done: ${done.map(line).join(", ")}`, ...parts, tab.lost ? "That page didn't open. Give page again to go on." : !seen.lines.length ? "The page is empty." : less || text(s, seen.lines), ...tops, ...seen.said.map(line)].filter(Boolean);
+  parts = [!tab.lost && head, done.length && `Done: ${done.map(line).join(", ")}`, ...parts, tab.lost || gone ? `That page didn't open${gone ? `, ${gone}` : tab.lost && tab.status >= 400 ? `, the site answered with error ${tab.status}` : ""}. Give page to go on, or use the step back.` : !seen.lines.length ? `The page is empty${tab.status >= 400 ? `, and the site answered with error ${tab.status}` : ""}.` : less || text(s, seen.lines), ...tops, ...seen.said.map(line)].filter(Boolean);
   s.lines = seen.lines;
   let image;
   if ((input.picture === true || input.picture === "true") && ctx.sees === false) parts.push("You can't see pictures, so go by the words above.");
@@ -484,7 +490,7 @@ async function finish(s, parts, { input, ctx, done = [], old, page, more, all, l
     image = await picture(s);
     parts.push(image ? "The picture follows, at 80% of its size. To click a spot in it, use its place on the 1280x800 page, like click 640,400." : "No picture, because the page shows something only the user can see.");
   }
-  return { output: shown.veil(parts.join("\n")), label: cut(shown.veil([label || show(input.page || hostOf(s)), ...done].join(" · ")), 200), note: s.stop ? "a step failed" : hostOf(s), ...(s.signed.size && { mine: true }), ...(image && { image }) };
+  return { output: shown.veil(parts.join("\n")), label: cut(shown.veil([label || (input.page || hostOf(s)) && show(input.page || hostOf(s)), ...done].filter(Boolean).join(" · ")), 200), note: s.stop ? "a step failed" : hostOf(s), ...(s.signed.size && { mine: true }), ...(image && { image }) };
 }
 
 async function picture(s) {
