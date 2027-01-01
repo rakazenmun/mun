@@ -13,7 +13,8 @@ export function refused(err, history, sent) {
   const named = sent?.[m]?.content?.[n];
   const it = (b) => (kind.is(named) ? b === named : kind.is(b));
   const parts = (x) => [x.content, x.parts].find(Array.isArray) || [];
-  const at = history.findLast((x) => (kind.name === "picture" && x.images?.length) || parts(x).some(it));
+  // too many of them, so the oldest goes and not the one just sent
+  const at = history[kind.name === "picture" && /too many|maximum of \d+/i.test(why) ? "find" : "findLast"]((x) => (kind.name === "picture" && x.images?.length) || parts(x).some(it));
   if (!at) return false;
   const text = `[mun] A ${kind.name} was here, and the service turned it down, so you can't see it. It said: ${JSON.stringify(why.replace(/^\d+ |messages\.[\w.]+: /g, "").slice(0, 300))}. If the user asks about the ${kind.name}, tell them why it didn't work.`;
   if (at.images?.length) {

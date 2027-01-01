@@ -47,6 +47,7 @@ const { openai } = await import("../src/providers/openai.js");
 const { gemini } = await import("../src/providers/gemini.js");
 const { chat } = await import("../src/providers/chat.js");
 const { ollama } = await import("../src/providers/ollama.js");
+const { refused } = await import("../src/providers/blind.js");
 const makers = { anthropic: anthropic("k", `${url}/anthropic`), openai: openai("k", `${url}/openai`), gemini: gemini("k", `${url}/gemini`), custom: chat("custom", "", `${url}/custom`), ollama: ollama("", `${url}/ollama`) };
 
 test.after(() => {
@@ -100,4 +101,13 @@ test("an older picture Claude turns down goes, and the newer one stays", async (
   await makers.anthropic.step({ model: "m", system: "s", history, tools: [], on() {} });
   const s = JSON.stringify(history);
   assert.ok(!s.includes(bad) && s.includes(good), s);
+});
+
+test("with too many pictures the oldest goes, not the one just sent", () => {
+  const history = [];
+  makers.openai.addUser(history, "first", pic(good));
+  makers.openai.addUser(history, "second", pic(bad));
+  assert.ok(refused(new Error("400 Too many images in request. A maximum of 100 images is allowed."), history));
+  const s = JSON.stringify(history);
+  assert.ok(s.includes(bad) && !s.includes(good), s);
 });
