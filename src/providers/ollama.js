@@ -652,9 +652,10 @@ export function ollama(secret, baseURL) {
           on(d);
         });
       } catch (err) {
-        if (!dropped(err)) throw err;
+        if (!dropped(err)) throw Object.assign(err, { pulling: true });
         misses = sum() > had ? 0 : misses + 1;
-        if (misses >= 8) throw err;
+        if (misses >= 8) throw Object.assign(err, { pulling: true, away: true });
+        on({ status: "lost" });
         await new Promise((r) => setTimeout(r, Math.min(30000, 1000 * 2 ** misses)));
       }
     }

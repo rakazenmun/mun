@@ -55,6 +55,7 @@ export function barHtml(model, after, keyId = "local") {
   const next = setting && !l.lost && pick ? ` Then ${pick.name}, ${gbs(pick.size)}.` : "";
   return `${bar}<span class="muted">${esc(line)}${total ? ` ${gbs(done)} of ${gbs(total)}.` : ""}${esc(next)} ${esc(after)}</span>`;
 }
+  if (!setting && p?.lost) line = "Can't reach the download. Trying again…";
 
 function demoHtml() {
   const d = app.demo;

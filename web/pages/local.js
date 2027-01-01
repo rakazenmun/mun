@@ -38,12 +38,14 @@ function modelsHtml(k, view) {
     if (m.got) end = ready(k, m.tag, m.name);
     else if (p && !p.finished) {
       const big = p.total > 1e6;
+      const lost = p.lost || (k.local && app.local.status === "downloading" && app.local.lost);
       const checking = !big && (p.total || /verif|writ|remov/.test(p.status || ""));
-      end = `<span class="pulling"><span class="meter small" title="${esc(p.status)}"><span style="width:${big ? Math.round((p.done / p.total) * 100) : checking ? 100 : 0}%"></span></span><span class="muted">${big ? `${gbs(p.done)} of ${gbs(p.total)}` : checking ? "Checking the download…" : k.local && ["off", "downloading", "unpacking", "starting"].includes(app.local.status) ? "Next, after Ollama" : "Waiting…"}</span></span>`;
+      end = `<span class="pulling"><span class="meter small" title="${esc(p.status)}"><span style="width:${big ? Math.round((p.done / p.total) * 100) : checking ? 100 : 0}%"></span></span><span class="muted">${lost ? "Can't reach the download. Trying again…" : big ? `${gbs(p.done)} of ${gbs(p.total)}` : checking ? "Checking the download…" : k.local && ["off", "downloading", "unpacking", "starting"].includes(app.local.status) ? "Next, after Ollama" : "Waiting…"}</span></span>`;
     }
-    else if (p?.error) end = `<span class="bad" title="${esc(p.error)}">Failed<span class="sr">. ${esc(p.error)}</span></span>${end}`;
+    else if (p?.error) end = `<span class="bad">Failed</span>${end}`;
+    const why = !m.got && p?.error && p.error !== app.local.error ? `<div class="bad">${esc(p.error)}</div>` : "";
     const tag = i < 0 ? (m.name === m.tag ? "" : `<span class="mono muted">${esc(m.tag)}</span>`) : `<input class="tag mono" data-tag="${i}" value="${esc(m.tag)}" ${aria(`${m.name} model tag`)} spellcheck="false">`;
-    return `<div class="row model"><div class="grow"><b class="${m.name === m.tag ? "mono" : ""}">${esc(m.name)}</b> ${tag}${aboutHtml(m, best)}</div>${end}</div>`;
+    return `<div class="row model"><div class="grow"><b class="${m.name === m.tag ? "mono" : ""}">${esc(m.name)}</b> ${tag}${aboutHtml(m, best)}${why}</div>${end}</div>`;
   };
   const group = (title, list) => (list.length ? `<div class="sub-head">${title}</div>${list.map(row).join("")}` : "");
   const top = suggest.map((t) => models.find((m) => m.tag === t));

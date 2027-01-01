@@ -263,7 +263,8 @@ export function onEvent(p) {
     if (p.keyId === "local" && p.model === app.demo?.model) paintDemo();
     paintGetting();
     if (p.error) toast(p.error);
-    if (app.view === "keys" || app.view === "local") loadOllama(p.keyId);
+    // every bit of progress asked for the whole list again
+    if (app.view === "keys" || app.view === "local") p.finished ? loadOllama(p.keyId) : paintModels(p.keyId);
     return;
   }
   if (p.op === "boxlog") {

@@ -75,7 +75,7 @@ import * as follow from "./follow.js";
 import * as term from "./term/serve.js";
 import * as far from "./far.js";
 import * as install from "./term/install.js";
-import { pull } from "./pull.js";
+import { pull, pulls } from "./pull.js";
 import { bus, clean, send, tellProjects } from "./bus.js";
 import { explain, disk } from "./errors.js";
 import * as chatgpt from "./chatgpt.js";
@@ -304,6 +304,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
       sudden: sudden(),
       catchup: catchup.view(),
       saves: saves.view(),
+      pulls: pulls(),
       quitting: quitting(),
       drafts: drafts.all(),
       clis: part(clis.list, {}),

@@ -18,7 +18,7 @@ let app;
 let page;
 
 test.before(async () => {
-  app = await launch({ env: { ...process.env, MUN_HOME: home, MUN_OLLAMA_HOST: mock.url, MUN_RELEASES_URL: "http://127.0.0.1:9", MUN_COMPUTER: JSON.stringify({ memory: 16 * 2 ** 30, chip: "Apple M3", shared: true, card: null, disk: 120e9 }) } });
+  app = await launch({ env: { ...process.env, MUN_HOME: home, MUN_OLLAMA_HOST: mock.url, MUN_RELEASES_URL: "http://127.0.0.1:9", MUN_PULL_QUIET_MS: "400", MUN_COMPUTER: JSON.stringify({ memory: 16 * 2 ** 30, chip: "Apple M3", shared: true, card: null, disk: 120e9 }) } });
   page = await app.firstWindow();
   page.setDefaultTimeout(15000);
   page.on("pageerror", (e) => errors.push(e.message));
@@ -104,6 +104,41 @@ test("a new agent on a held back model says what it's kept from", async () => {
   await page.locator('#sheet [name="think"]').selectOption("high");
   await page.locator('#sheet [name="role"]').fill("x");
   assert.equal(await page.locator('#sheet [name="think"]').inputValue(), "high");
+  await page.keyboard.press("Escape");
+});
+
+test("a download that fails says why on its row, and one that stands still says that", async () => {
+  await go("#/local");
+  mock.queue.pullFail = "write /blobs/sha256-aa-partial: no space left on device";
+  await row("ministral-3:3b").locator('[data-act="pull"]').click();
+  await row("ministral-3:3b").locator(".bad", { hasText: "Your disk is full, so ministral-3:3b couldn't download. Free up some space, then try again." }).waitFor();
+  mock.queue.pullFail = "";
+  mock.queue.pullWait = true;
+  await row("ministral-3:3b").locator('[data-act="pull"]').click();
+  await row("ministral-3:3b").locator(".pulling", { hasText: "Can't reach the download. Trying again…" }).waitFor();
+  const asked = mock.seen.length;
+  await page.waitForTimeout(300);
+  assert.ok(mock.seen.length - asked < 5, "a download doesn't ask for the whole list again and again");
+  await page.reload();
+  await page.evaluate(axe);
+  await row("ministral-3:3b").locator(".pulling").waitFor();
+  await audit("downloads");
+  mock.queue.release();
+  await row("ministral-3:3b").locator("text=Downloaded").waitFor();
+  mock.queue.pullWait = false;
+});
+
+test("a budget can be any amount, and the calls for commit text have a name", async () => {
+  await page.evaluate(async () => (location.hash = `#/agent/${(await (await import("/state.js")).api("GET", "/api/state")).agents[0].id}`));
+  await page.locator('[data-act="edit-agent"]').first().click();
+  const cap = page.locator('#sheet [name="cap"]');
+  await cap.fill("0.2");
+  assert.equal(await cap.evaluate((el) => el.validity.valid), true);
+  await page.keyboard.press("Escape");
+  await page.locator("#sheet h2").waitFor({ state: "hidden" });
+  await page.route("**/calls", (r) => r.fulfill({ json: { calls: [{ at: Date.now(), kind: "words", model: "m", input: 10, output: 2, cost: 0, parts: { chat: 10, reply: 2 }, costs: {} }] } }));
+  await page.evaluate(async () => (await import("/sheets/spend.js")).callsSheet((await import("/state.js")).app.agents[0]));
+  await page.locator("#sheet .call", { hasText: "Commit text" }).waitFor();
   await page.keyboard.press("Escape");
 });
 

@@ -74,6 +74,21 @@ export const own = { ollama: () => false };
 const spent = /spend_limit|openrouter_key_limit|usage_limit_exceeded|reached your (specified )?(workspace )?API usage limits|spending cap/i;
 const barred = /misalignment_policy|bio_policy|cyber_policy|content_policy|invalid_prompt|\brefusal\b/;
 
+// a download, where the advice about a message doesn't fit
+function getting(text, model, away) {
+  if (/no space left|not enough space/i.test(text)) return [`Your disk is full, so ${model} couldn't download.`, "Free up some space, then try again. It goes on from where it stopped."];
+  if (/manifest: file does not exist|invalid model name/i.test(text)) return [`Ollama has no model called ${model}.`, "Check its name on ollama.com."];
+  if (/manifest: (?:429|5\d\d)/.test(text)) return [`Ollama's site can't send ${model} right now.`, "Try again in a few minutes."];
+  if (/digest mismatch/i.test(text)) return [`The download of ${model} was broken.`, "Download it again."];
+  if (/permission denied|access is denied/i.test(text)) return [`Ollama isn't allowed to save ${model} in its models folder.`, "Check who owns that folder, then try again."];
+  if (unsafe.test(text)) return [`Couldn't make a safe connection to download ${model}.`, network];
+  if (away || /dial tcp|no such host|timeout|connection re(?:set|fused)|unexpected EOF/i.test(text)) return [`Couldn't reach the download of ${model}.`, "Check your internet, then try again. It goes on from where it stopped."];
+  return null;
+}
+
+const unsafe = /x509|failed to verify certificate|self.signed certificate|unable to (?:verify|get) .*certificate|certificate has expired|ERR_TLS_|SELF_SIGNED_CERT|CERT_HAS_EXPIRED|UNABLE_TO_/i;
+const network = "A firewall, an antivirus or a hotel's sign-in page can be in the way. Try another network.";
+
 function loads(text, model) {
   const [, want, has] = /requires more system memory \((.+?)\) than is available \((.+?)\)/i.exec(text) || [];
   if (want) return [`${model} needs ${want.replace("GiB", "GB")} of memory and ${has.replace("GiB", "GB")} is free.`, "Close other programs and send the message again, or pick a smaller model.", true];
@@ -122,6 +137,8 @@ export function explain(err, key, model) {
     return out(`${model} declined this message.${why ? ` ${why}` : ""}`.slice(0, 400), "It can say no again while this stays in the chat. Clear the chat from the agent's ··· menu, or pick another model.");
   }
   if (disk(err)) return out(disk(err));
+  const got = err.pulling && getting(text, model, err.away);
+  if (got) return out(...got);
   if (key.provider === "ollama") {
     const own = loads(text, model);
     if (own) return { ...out(own[0], own[1]), ...(own[2] && { heavy: true }) };
