@@ -46,3 +46,9 @@ test("npm install leaves the lock file as it is", () => {
   const own = JSON.parse(fs.readFileSync(path.join(root, "package-lock.json"), "utf8")).packages[""];
   for (const k of ["dependencies", "devDependencies", "optionalDependencies"]) assert.deepEqual(own[k], pkg[k], k);
 });
+
+// ldd on the app against what a bare Ubuntu gets, the builder's own list leaves these two out
+test("the deb brings the libraries the window needs", () => {
+  const { depends } = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).build.deb;
+  for (const lib of ["libgtk-3-0", "libnss3", "libgbm1", "libasound2"]) assert.ok(depends.some((d) => d.split(" | ").includes(lib)), lib);
+});
