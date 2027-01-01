@@ -109,6 +109,17 @@ test("slides an agent makes show next to the chat", async () => {
   await shot("slides");
 });
 
+test("a page beside the chat is no taller than the window", async () => {
+  const [needs, has] = await page.evaluate(() => {
+    const [main, feed] = ["main", "feed"].map((id) => document.getElementById(id));
+    feed.hidden = true;
+    const out = [main.scrollHeight, main.clientHeight];
+    feed.hidden = false;
+    return out;
+  });
+  assert.ok(needs <= has, `${needs} in ${has}`);
+});
+
 test("a change shows at once, and undo takes it back", async () => {
   await does([["edit_file", { path: "volcanoes.pptx", old: "A short tour", new: "For class 7B" }]], "Say it's for class 7B");
   await paper().getByText("For class 7B").waitFor();

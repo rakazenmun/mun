@@ -240,7 +240,7 @@ main { overflow-y: auto; height: 100vh; }
 ::highlight(find-on) { background-color: #ff9f0a; color: #1d1d1f; }
 :is(#page-btn, #site-btn).on { background: color-mix(in srgb, var(--blue) 14%, transparent); color: var(--blue-ink); }
 :is(#page-btn, #site-btn):not([hidden]) { animation: pop calc(0.25s * var(--speed)) ease; }
-:is(mun-page, mun-site) { position: sticky; top: calc(var(--head, 98px) + 14px); height: calc(100vh - var(--head, 98px) - var(--saves, 0px) - 32px); display: flex; flex-direction: column; background: var(--card); border: var(--border-w) solid var(--line); border-radius: calc(14px * var(--round)); box-shadow: var(--shadow); overflow: hidden; animation: page-in calc(0.22s * var(--speed)) cubic-bezier(0.2, 0.8, 0.2, 1); }
+:is(mun-page, mun-site) { position: sticky; top: calc(var(--head, 98px) + 14px); height: calc(100vh - var(--head, 98px) - var(--saves, 0px) - 34px); display: flex; flex-direction: column; background: var(--card); border: var(--border-w) solid var(--line); border-radius: calc(14px * var(--round)); box-shadow: var(--shadow); overflow: hidden; animation: page-in calc(0.22s * var(--speed)) cubic-bezier(0.2, 0.8, 0.2, 1); }
 @keyframes page-in { from { opacity: 0; transform: translateX(24px); } }
 .pv-bar { flex: none; display: flex; align-items: center; gap: 4px; padding: 7px 8px; border-bottom: var(--border-w) solid var(--line); background: var(--panel); }
 .pv-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 28px; height: 28px; padding: 0 5px; border: 0; border-radius: calc(7px * var(--round)); background: none; color: var(--ink2); font-weight: 500; cursor: pointer; }
