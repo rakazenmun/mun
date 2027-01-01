@@ -210,6 +210,20 @@ test("a message to everyone waits out a moment without wifi", async () => {
   calm();
 });
 
+test("a schedule that comes up again while its agent rests isn't piled up", async () => {
+  const r = await make("Kim");
+  agents.pause(r.data.id);
+  for (let i = 0; i < 5; i++) agents.timed(r, "check the build");
+  agents.timed(r, "something else");
+  assert.deepEqual(r.inbox.map((m) => m.text), ["(Scheduled) check the build", "(Scheduled) something else"]);
+  mock.queue.by.Kim = [say("checked"), say("checked again")];
+  agents.resume(r.data.id);
+  await rest(r);
+  agents.timed(r, "check the build");
+  await rest(r);
+  assert.equal(last(r).text, "checked again");
+});
+
 test("a bad picture and too many of them can leave a chat with any company", async () => {
   const { unpicture, sound } = await import("../src/agent/mend.js");
   const { refused } = await import("../src/providers/blind.js");

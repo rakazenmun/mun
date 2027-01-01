@@ -3,7 +3,7 @@ export { projectSpent, unblock } from "./agent/spend.js";
 export { boot, load } from "./agent/start.js";
 export { calls, runs, withAsks, lastJob, readLog, exportChat } from "./agent/past.js";
 export { warn } from "./agent/router.js";
-export { onPost, tell, nudge, post } from "./agent/chat.js";
+export { onPost, tell, timed, nudge, post } from "./agent/chat.js";
 export { addTask, changeTask, dropTask } from "./agent/tasks.js";
 export { notes, remember, forget } from "./agent/memory.js";
 export { systemPrompt } from "./agent/prompt.js";

@@ -46,6 +46,12 @@ export function unsaid(id, names, project) {
   send({ op: "unsaid", ids });
 }
 
+// an hourly run on an agent that was paused for a weekend came 48 times at once
+export function timed(r, said) {
+  const text = `(Scheduled) ${said}`;
+  if (!r.inbox.some((m) => m.from === "user" && m.text === text)) post({ from: "user", to: r.data.name, text, project: pid(r) });
+}
+
 // a command with no name in it needs no router
 function runs(text, p) {
   const ask = skills.typed(text);

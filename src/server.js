@@ -251,7 +251,7 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     try {
       schedule.tick((s) => {
         const r = agents.get(s.agentId);
-        if (r) agents.post({ from: "user", to: r.data.name, text: `(Scheduled) ${s.text}`, project: r.data.project || "main" });
+        if (r) agents.timed(r, s.text);
       });
     } catch (err) {
       told(err);
