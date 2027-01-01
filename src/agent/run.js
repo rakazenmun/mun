@@ -125,7 +125,7 @@ const CLOSED = "mun closed before this finished.";
 
 async function wake(r) {
   if (r.running) return r.nudge?.();
-  if (r.leaving) return;
+  if (r.leaving || r.hushed) return;
   if (r.paused) return setStatus(r, "paused");
   r.cut = false;
   const key = store.getKey(r.data.keyId);
@@ -834,29 +834,46 @@ export function spotOf(r, msg) {
   return ev && !place(r, ev).old?.late ? ev.n : 0;
 }
 
+// what comes in while it stops isn't part of what you take back, and it used to go with it
+export async function hush(r) {
+  if (r.hushed) throw new Error(`${r.data.name} is already going back.`);
+  r.hushed = true;
+  stop(r.data.id);
+  while (r.running) await new Promise((done) => setTimeout(done, 20));
+  return r.inbox;
+}
+
+export function unhush(r, go) {
+  r.hushed = false;
+  if (go) setImmediate(() => due(r) && !r.running && wake(r));
+}
+
 export async function unsay(id, n) {
   const r = runners.get(id);
   const ev = r.events.find((e) => e.n === n);
   if (!ev?.msg || ev.from !== "user") throw new Error("That message can't be edited.");
   const { mark, old } = place(r, ev);
   const rest = mark ? mark.msgs.slice(0, mark.msgs.indexOf(old)) : r.inbox.filter((m) => m !== old);
-  stop(id);
-  while (r.running) await new Promise((done) => setTimeout(done, 20));
-  if (mark) {
-    r.history.splice(mark.at);
-    if (mark.last) r.history[mark.at - 1] = mark.last;
-    Object.assign(r.told, { files: mark.told || {}, skills: mark.skills || {}, used: mark.used });
-    r.marks = r.marks.slice(0, r.marks.indexOf(mark));
-    r.roster = null;
+  const came = await hush(r);
+  try {
+    if (mark) {
+      r.history.splice(mark.at);
+      if (mark.last) r.history[mark.at - 1] = mark.last;
+      Object.assign(r.told, { files: mark.told || {}, skills: mark.skills || {}, used: mark.used });
+      r.marks = r.marks.slice(0, r.marks.indexOf(mark));
+      r.roster = null;
+    }
+    const stays = (e) => (mark ? e.n < n || came.some((m) => m.id === e.msg) : e.n !== n);
+    r.events = r.events.filter(stays);
+    store.write(path.join(r.dir, "events.jsonl"), past(r).filter(stays).map((e) => JSON.stringify(e) + "\n").join(""));
+    saveHistory(r);
+    log(r, { kind: "note", text: "You edited a message, so the chat went back to it." });
+    send({ op: "cleared", agentId: id });
+    r.inbox = [...rest, ...came];
+    saveInbox(r);
+  } finally {
+    unhush(r, r.inbox.length);
   }
-  const stays = (e) => (mark ? e.n < n : e.n !== n);
-  r.events = r.events.filter(stays);
-  store.write(path.join(r.dir, "events.jsonl"), past(r).filter(stays).map((e) => JSON.stringify(e) + "\n").join(""));
-  saveHistory(r);
-  log(r, { kind: "note", text: "You edited a message, so the chat went back to it." });
-  send({ op: "cleared", agentId: id });
-  r.inbox = rest;
-  saveInbox(r);
   return { ev, old };
 }
 

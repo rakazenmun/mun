@@ -187,11 +187,13 @@ export async function go(id, q) {
   const r = who(id);
   if (busy.has(id)) throw new Error(`${r.data.name} is already going back.`);
   busy.add(id);
+  let turning = false;
+  let late;
   try {
     aim(r, q);
     await undo.late(r.data);
-    await agents.stop(id);
-    while (r.running) await new Promise((done) => setTimeout(done, 20));
+    await agents.hush(r);
+    turning = true;
     const p = make(r, q);
     const [take, leave] = [new Set(q.take || []), new Set(q.leave || [])];
     if (p.rows.some((x) => !x.dir && !x.on && !take.has(x.key) && !leave.has(x.key))) return { again: show(r, q, p, true) };
@@ -205,10 +207,11 @@ export async function go(id, q) {
     kept = [...kept, ...files.filter((x) => skipped.includes(x.show)).map((x) => x.show)];
     const went = files.filter((x) => !skipped.includes(x.show)).length;
     const text = `${q.undo ? "You undid going back." : "You went back to here."}${went ? ` ${many(went, "file")} went back too.` : ""}${kept.length ? ` ${many(kept.length, "file")} stayed as ${kept.length === 1 ? "it was" : "they were"}.` : ""}`;
-    chat(c, text, kept);
+    late = chat(c, text, kept);
     await git.undone(goes.map((x) => x.file), q.undo ? "undo going back" : "go back");
     return { done: true, files: went, kept: kept.length, text: !q.undo && p.ev.from === "user" && p.ev.n === Number(q.n) ? p.ev.text : "", attached: (!q.undo && p.ev.n === Number(q.n) && p.ev.files) || [] };
   } finally {
+    if (turning) agents.unhush(r, late ?? r.inbox.length);
     busy.delete(id);
   }
 }

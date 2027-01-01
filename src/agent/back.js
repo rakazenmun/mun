@@ -66,6 +66,12 @@ export function find(r, n) {
   return { ev, at, file: hit.file, stays, gone: list.filter((e) => !stays(e)) };
 }
 
+// new ones that came in while it stopped
+const came = (r) => {
+  const ids = new Set(r.inbox.map((m) => m.id));
+  return { msgs: r.inbox, has: (e) => ids.has(e.msg) };
+};
+
 function trim(r, { history, marks, told, msg }) {
   const mark = marks.find((m) => m.msgs.some((x) => x.id === msg));
   history = history.slice(0, mark.at);
@@ -94,22 +100,28 @@ export async function pack(r, id) {
 export async function cut(r, n) {
   const at = find(r, n);
   const old = at.file && (await take(r, at.file));
-  const left = past(r).filter(at.stays);
   return (id, text, kept) => {
+    const late = came(r);
+    const left = past(r).filter((e) => at.stays(e) || late.has(e));
     trim(r, { ...(old ? { ...old, marks: full(old.marks) } : r), msg: at.ev.msg });
+    r.inbox.push(...late.msgs);
     store.write(path.join(r.dir, "events.jsonl"), left.map((e) => JSON.stringify(e) + "\n").join(""));
     r.events = left.slice(-400);
     settle(r, id, text, kept);
+    return late.msgs.length;
   };
 }
 
 export async function bring(r, from) {
   const was = await take(r, from);
   return (id, text, kept) => {
-    Object.assign(r, { history: was.history, marks: full(was.marks), told: was.told, inbox: [] });
-    store.write(path.join(r.dir, "events.jsonl"), was.events);
+    const late = came(r);
+    const fresh = past(r).filter(late.has);
+    Object.assign(r, { history: was.history, marks: full(was.marks), told: was.told });
+    store.write(path.join(r.dir, "events.jsonl"), was.events + fresh.map((e) => JSON.stringify(e) + "\n").join(""));
     r.events = events(path.join(r.dir, "events.jsonl"), 400);
     settle(r, id, text, kept);
+    return late.msgs.length;
   };
 }
 

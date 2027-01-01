@@ -246,3 +246,25 @@ test("a bad picture and too many of them can leave a chat with any company", asy
     assert.ok(refused({ status: 400, message }, history), message);
   }
 });
+
+test("a message that comes in while an agent goes back isn't lost, and only one edit wins", async () => {
+  const r = await make("Lu");
+  const slow = [{ tool: "run_command", input: { command: `"${process.execPath}" -e "setTimeout(() => {}, 30000)"`, reason: "x" } }];
+  for (const how of ["rewind", "back"]) {
+    mock.queue.by.Lu = [slow];
+    await api("POST", "/api/chat", { to: "Lu", text: `start ${how}` });
+    await until(() => r.events.at(-1)?.type === "tool" && r.events.at(-1).status === "running");
+    mock.queue.by.Lu = [say("ok"), say("ok"), say("ok")];
+    const { n } = r.events.findLast((e) => e.text === `start ${how}`);
+    const going = [1, 2].map((i) => api("POST", `/api/agents/${r.data.id}/${how}`, { n, text: `edit ${i}` }).then((x) => x.error || "ok"));
+    await until(() => r.hushed);
+    await agents.tell(r.data.id, `between ${how}`);
+    assert.deepEqual((await Promise.all(going)).sort(), ["Lu is already going back.", "ok"], how);
+    await until(() => JSON.stringify(sent("Lu").at(-1)?.messages).includes(`between ${how}`));
+    await rest(r);
+    const all = r.events.filter((e) => e.type === "msg" && e.dir === "in").map((e) => e.text);
+    assert.ok(all.includes(`between ${how}`), all.join());
+    assert.ok(!all.includes(`start ${how}`), all.join());
+    assert.equal(all.filter((t) => t.startsWith("edit")).length, 1, all.join());
+  }
+});
