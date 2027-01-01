@@ -51,6 +51,8 @@ let conf = store.load("plugins.json", {});
 const shipped = fileURLToPath(new URL("../plugins/", import.meta.url));
 
 store.folder(dir);
+// without one, node looks for it all the way up and fails at the top of a network drive
+if (process.platform === "win32" && /^[\\/]{2}/.test(dir) && !fs.existsSync(path.join(dir, "package.json"))) store.write(path.join(dir, "package.json"), "{}");
 await clear(path.join(dir, ".stage"));
 
 // npm ends with where its log is and that there's a newer npm, the reason stands first
@@ -498,7 +500,8 @@ async function fetchTo(stage, from, listed) {
   const src = path.resolve(from.replace(/^~(?=$|[\\/])/, os.homedir()));
   if (!fs.existsSync(src) || !fs.statSync(src).isDirectory()) throw new Error(`There's no folder at ${src}.`);
   read(src);
-  fs.cpSync(src, stage, { recursive: true, filter: (f) => path.basename(f) !== ".git" });
+  // the sync one puts it in the wrong place on windows when the path has an accent
+  await fs.promises.cp(src, stage, { recursive: true, filter: (f) => path.basename(f) !== ".git" });
 }
 
 export async function inspect(from, listed) {

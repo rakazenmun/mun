@@ -289,6 +289,13 @@ test("what people paste works: a path in quotes, a file from Notepad, a link to 
   const noted = plugin({ "mun-plugin.json": `\ufeff${JSON.stringify({ id: "noted", name: "Noted", access: [] })}` });
   for (const from of [noted, `"${noted}"`, ` '${noted}' `]) assert.equal((await look(from)).plugin?.id, "noted", from);
   assert.match((await look(plugin({ "mun-plugin.json": "null" }))).error, /isn't valid JSON/);
+  const named = path.join(plugin({}), "Mein Plügin");
+  fs.mkdirSync(path.join(named, "süß"), { recursive: true });
+  fs.writeFileSync(path.join(named, "mun-plugin.json"), JSON.stringify({ id: "named", name: "Named", access: [] }));
+  fs.writeFileSync(path.join(named, "süß", "ä.txt"), "ä");
+  const put = await api("POST", "/api/plugins/install", { stage: (await look(named)).stage });
+  assert.equal(put.body.error, "");
+  assert.equal(fs.readFileSync(path.join(home, "plugins", "named", "süß", "ä.txt"), "utf8"), "ä");
 
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "mun-src-"));
   fs.mkdirSync(path.join(repo, "tools", "deep"), { recursive: true });
