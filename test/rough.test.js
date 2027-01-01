@@ -210,6 +210,16 @@ test("a message to everyone waits out a moment without wifi", async () => {
   calm();
 });
 
+test("an upload keeps its ending and gets the kind it really is", async () => {
+  const long = await upload(`${"a very long paper name ".repeat(9)}.docx`, "application/octet-stream", "x");
+  assert.equal(long.name.length, 120);
+  assert.match(long.name, /\.docx$/);
+  assert.equal((await upload("a.png", "image/png", Buffer.from("ffd8ffe000104a46494600", "hex"))).type, "image/jpeg");
+  const phone = await upload("a.jpg", "image/jpeg", Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from("ftypheic")]));
+  assert.deepEqual([phone.type, phone.image], ["image/heic", false]);
+  assert.equal((await upload("two\nlines.txt", "text/plain", "x")).name, "two lines.txt");
+});
+
 test("a schedule that comes up again while its agent rests isn't piled up", async () => {
   const r = await make("Kim");
   agents.pause(r.data.id);

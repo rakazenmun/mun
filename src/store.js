@@ -239,9 +239,25 @@ export function addUsage(keyId, add, count = true) {
 const uploads = folder(path.join(home, "uploads"));
 export const pics = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
+// a long name lost its end, and a Word file with no .docx couldn't be read
+function fitName(name) {
+  const ext = path.extname(name).slice(0, 20);
+  return name.length > 120 ? name.slice(0, 120 - ext.length).toWellFormed() + ext : name;
+}
+
+const starts = [["image/png", "89504e47"], ["image/jpeg", "ffd8ff"], ["image/gif", "474946"], ["image/webp", "52494646"]];
+
+// a picture saved under another kind's name is turned down, and an iPhone's own kind is too
+function really(bytes, type) {
+  if (!pics.includes(type)) return type;
+  if (bytes.subarray(4, 8).toString() === "ftyp") return "image/heic";
+  const head = bytes.subarray(0, 12).toString("hex");
+  return starts.find(([t, h]) => head.startsWith(h) && (t !== "image/webp" || bytes.subarray(8, 12).toString() === "WEBP"))?.[0] || type;
+}
+
 export function addUpload({ name, type, data }) {
   const bytes = Buffer.from(String(data || ""), "base64");
-  const file = { id: newId(), name: path.basename(String(name || "file")).slice(0, 120) || "file", type: String(type || "application/octet-stream"), size: bytes.length };
+  const file = { id: newId(), name: fitName(path.basename(String(name || "file")).replace(/\s+/g, " ")) || "file", type: really(bytes, String(type || "application/octet-stream")), size: bytes.length };
   file.image = pics.includes(file.type);
   if (!bytes.length) throw new Error(`${file.name} is empty.`);
   if (file.image && bytes.length > 5e6) throw new Error(`${file.name} is ${(bytes.length / 1e6).toFixed(1)} MB. Images can be up to 5 MB.`);
