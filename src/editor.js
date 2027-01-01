@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import * as store from "./store.js";
 import * as agents from "./agent.js";
 import * as undo from "./undo.js";
+import { isProgram } from "./look.js";
 import { rootOf, roots } from "./roots.js";
 
 const { platform } = process;
@@ -49,7 +50,6 @@ export const known = [
 ];
 
 // find
-const isFile = (p) => !!fs.statSync(p, { throwIfNoEntry: false })?.isFile();
 const names = (dir) => {
   try {
     return fs.readdirSync(dir);
@@ -81,7 +81,7 @@ function spots(e, d) {
 export function found(env = process.env) {
   const d = dirs(env);
   return known.flatMap((e) => {
-    const bin = spots(e, d).find((p) => isFile(p) && !planted(p));
+    const bin = spots(e, d).find((p) => isProgram(p) && !planted(p));
     return bin ? [{ ...e, bin }] : [];
   });
 }

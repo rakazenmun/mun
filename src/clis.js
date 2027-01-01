@@ -4,6 +4,7 @@ import path from "node:path";
 import spawn from "cross-spawn";
 import * as store from "./store.js";
 import { send } from "./bus.js";
+import { isProgram } from "./look.js";
 import { roots } from "./roots.js";
 import { apps } from "./providers/apps/list.js";
 
@@ -30,7 +31,7 @@ export function where(bin, from = process.env.PATH) {
   const ends = !win || /\.(exe|cmd|bat|com)$/i.test(bin) ? [""] : [".exe", ".cmd", ".bat", ".com"];
   for (const dir of spots(from)) for (const ext of ends) {
     const file = path.join(dir, bin + ext);
-    if (fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return file;
+    if (isProgram(file)) return file;
   }
   return "";
 }

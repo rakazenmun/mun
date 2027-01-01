@@ -4,10 +4,11 @@ import path from "node:path";
 import * as box from "../box.js";
 import { genuine, swept } from "../git.js";
 import { inRepo } from "../roots.js";
+import { isProgram } from "../look.js";
 
 const win = process.platform === "win32";
 const mute = /^(ELECTRON_|VSCODE_|CHROME_DESKTOP$|NoDefaultCurrentDirectoryInExePath$)/;
-const isFile = (p) => !!p && path.isAbsolute(p) && !!fs.statSync(p, { throwIfNoEntry: false })?.isFile();
+const isFile = (p) => !!p && path.isAbsolute(p) && isProgram(p);
 
 export const placeOf = (agent) => (box.on() && !agent.full ? "box" : "own");
 
