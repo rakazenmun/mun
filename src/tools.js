@@ -336,7 +336,13 @@ function put(spot, data) {
   data = Buffer.from(data);
   const firm = into(spot, (p) => {
     const old = fs.existsSync(p);
-    const fd = fs.openSync(p, O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK, 0o666);
+    let fd;
+    try {
+      fd = fs.openSync(p, O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK, 0o666);
+    } catch (err) {
+      if (err.code === "EBUSY") throw new Error(`${spot.show} is open in another program, so it can't be changed now. Ask the user to close it there, then try again.`);
+      throw err;
+    }
     try {
       if (!fs.fstatSync(fd).isFile()) throw new Error(`${spot.show} isn't a file.`);
       const was = old && fs.readFileSync(fd);
@@ -1259,6 +1265,8 @@ function onScreen({ front, open, terms }) {
   ].filter(Boolean).join("\n");
 }
 
+const held = (spot) => (docs.held(spot.full) ? [`${spot.show} looks open in another program, and there it doesn't have this change yet. Tell the user to close it there and open it again, since saving it there would undo this change.`] : []);
+
 async function editDoc(agent, input, ctx, spot, data) {
   const kind = docs.kindOf(spot.full);
   const clean = (s) => (ctx.help ? small.unfold(s) : s).replace(/\r\n?/g, "\n");
@@ -1276,7 +1284,7 @@ async function editDoc(agent, input, ctx, spot, data) {
   seen.edited(agent, spot.full, data, got.data);
   const change = done();
   const places = `${got.hits} place${got.hits === 1 ? "" : "s"}`;
-  return { output: [`Changed ${places} in ${spot.show}, ${kind === "Excel" ? "an" : "a"} ${kind} file.`, ...got.notes].join(" "), label: spot.show, note: `edit · ${places}`, files: true, change };
+  return { output: [`Changed ${places} in ${spot.show}, ${kind === "Excel" ? "an" : "a"} ${kind} file.`, ...got.notes, ...held(spot)].join(" "), label: spot.show, note: `edit · ${places}`, files: true, change };
 }
 
 export async function runTool(agent, name, input, ctx) {
@@ -1365,7 +1373,7 @@ export async function runTool(agent, name, input, ctx) {
     put(spot, data);
     seen.saw(agent, spot.full, data);
     const change = done();
-    if (doc) return { output: [`${had ? "Replaced" : "Created"} ${spot.show}, ${kind === "Excel" ? "an" : "a"} ${kind} file (${doc.about}).`, ...doc.notes].join(" "), label: spot.show, note: `${had ? "edit" : "new"} · ${doc.about.split(":")[0]}`, files: true, change };
+    if (doc) return { output: [`${had ? "Replaced" : "Created"} ${spot.show}, ${kind === "Excel" ? "an" : "a"} ${kind} file (${doc.about}).`, ...doc.notes, ...held(spot)].join(" "), label: spot.show, note: `${had ? "edit" : "new"} · ${doc.about.split(":")[0]}`, files: true, change };
     const n = input.content.split("\n").length - (input.content.endsWith("\n") ? 1 : 0);
     const lines = `${n} line${n === 1 ? "" : "s"}`;
     return { output: `${had ? "Replaced" : "Created"} ${spot.show} (${lines}).${ctx.help && was ? small.dropped(spot.show, was, input.content) : ""}`, label: spot.show, note: `${had ? "edit" : "new"} · ${lines}`, files: true, change, edit: { full: spot.full, show: spot.show, rel: spot.rel, repo: spot.root, was, now: input.content } };

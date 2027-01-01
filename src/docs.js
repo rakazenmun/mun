@@ -66,6 +66,12 @@ function shut(data) {
   if (locked(data)) throw new Error("This file has a password, so mun can't open it. Save a copy without one.");
 }
 
+// Word, Excel and LibreOffice leave a small file next to one they have open
+export function held(file) {
+  const [dir, name] = [path.dirname(file), path.basename(file)];
+  return [...[0, 1, 2].map((n) => `~$${name.slice(n)}`), `.~lock.${name}#`].some((f) => fs.existsSync(path.join(dir, f)));
+}
+
 const bytes = (d) => d && Buffer.from(d.buffer, d.byteOffset, d.length);
 
 export async function text(file, buf = fs.readFileSync(file)) {

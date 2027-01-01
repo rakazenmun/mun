@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { execFileSync, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { zip, unzip } from "../src/office/zip.js";
 import { parse } from "../src/office/xml.js";
 import { blocks, mark } from "../src/office/text.js";
@@ -265,6 +266,25 @@ test("new text in a Word file keeps its look, and a heading stays the only one",
   const xml = unzip(fs.readFileSync(at("plan.docx")))["word/document.xml"]();
   assert.equal(xml.match(/Heading1/g).length, 1);
   assert.match(xml, /<w:t[^>]*>uno<\/w:t>/);
+});
+
+test("a file that's open in another program is told", async () => {
+  await go("write_file", { path: "open.docx", content: "One.\n\nTwo." });
+  for (const mark of ["~$en.docx", "~$open.docx", ".~lock.open.docx#"]) {
+    fs.writeFileSync(at(mark), "");
+    assert.match(await says("write_file", { path: "open.docx", content: `One ${mark}.\n\nTwo.` }), /open\.docx looks open in another program, .* Tell the user/);
+    fs.rmSync(at(mark));
+  }
+  assert.doesNotMatch(await says("edit_file", { path: "open.docx", old: "Two", new: "Three" }), /looks open/);
+});
+
+test("Windows won't change a file that's open, and mun says why", { skip: process.platform !== "win32" && "only Windows locks it" }, async () => {
+  await go("write_file", { path: "kept.docx", content: "One." });
+  const ps = spawn("powershell.exe", ["-NoProfile", "-Command", `$f = [IO.File]::Open('${at("kept.docx")}', 'Open', 'ReadWrite', 'Read'); 'open'; Start-Sleep 60`]);
+  await once(ps.stdout, "data");
+  await assert.rejects(go("edit_file", { path: "kept.docx", old: "One", new: "Two" }), /kept\.docx is open in another program, so it can't be changed now/);
+  ps.kill();
+  await once(ps, "close");
 });
 
 test("a file with a password says so", async () => {
