@@ -88,6 +88,8 @@ export function anthropic(secret, baseURL, heard = () => {}) {
     if (msg.stop_reason === "refusal") throw declined(msg.stop_details?.explanation);
     history.push({ role: "assistant", content: msg.content });
     const calls = msg.content.filter((b) => b.type === "tool_use").map((b) => ({ id: b.id, name: b.name, input: b.input }));
+    // the library fills in a call that was cut, and the agent was told it forgot the text and wrote it all again
+    if (["max_tokens", "model_context_window_exceeded"].includes(msg.stop_reason) && msg.content.at(-1)?.type === "tool_use") calls.at(-1).input = null;
     const u = msg.usage || {};
     return {
       calls,

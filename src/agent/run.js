@@ -595,7 +595,7 @@ async function wake(r) {
             continue;
           }
           if (!offered.has(call.name) || !call.input) {
-            const text = offered.has(call.name) ? "The tool input was not valid JSON." : `There is no tool called ${call.name}.`;
+            const text = offered.has(call.name) ? (res.stop === "length" ? "Your answer hit its length limit in the middle of this call, so it didn't run. Do it in smaller parts: write the first part of a long file, then add the rest with more calls." : "The tool input was not valid JSON.") : `There is no tool called ${call.name}.`;
             addEvent(r, { type: "tool", name: call.name, label: "", status: "failed", output: text });
             results.push({ id: call.id, name: call.name, output: text, isError: true });
             continue;
