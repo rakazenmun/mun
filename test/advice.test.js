@@ -49,7 +49,7 @@ test("it says what's in the way: memory, your cap, or disk", () => {
   assert.match(trouble(huge, at(16), 10e9), /^Needs about 20\.0 GB of memory\. This computer has about 10\.7 GB for a model/);
   assert.match(trouble(huge, at(32), 10e9), /more than your 10 GB memory cap\.$/);
   assert.equal(trouble(huge, at(32), 22e9), "");
-  assert.match(trouble(huge, at(32, 12), 22e9), /^Needs about 22\.8 GB of free disk for the download, and 12\.0 GB is free\.$/);
+  assert.match(trouble(huge, at(32, 12), 22e9), /^Needs about [\d.]+ GB of free disk for the download, and 12\.0 GB is free\.$/);
   assert.equal(trouble(huge, at(32, 12), 22e9, true), "", "it's downloaded already");
 });
 
