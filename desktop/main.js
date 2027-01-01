@@ -29,6 +29,8 @@ register();
 const paths = fixPath();
 
 app.setName("mun");
+// the same one the installer puts on its shortcut, or alerts come from "electron.app.mun" and the taskbar shows mun twice
+if (process.platform === "win32" && app.isPackaged) app.setAppUserModelId("dev.mun.app");
 if (process.platform === "linux") app.commandLine.appendSwitch("enable-speech-dispatcher");
 
 const file = path.join(app.getPath("userData"), "place.json");
