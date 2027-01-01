@@ -265,6 +265,21 @@ test("a tool call that never ends is stopped, and a long one with real lines isn
   assert.equal((await f.step("q")).calls[0].input.path, text);
 });
 
+test("a file that fills the window isn't saved half, it's asked for again with more room", async () => {
+  const f = await fake({ q: { size: 1e9, most: 16384 } });
+  const part = (text) => ({ message: { content: "" }, logprobs: [{ token: text, bytes: [...Buffer.from(text)] }] });
+  const tools = [{ name: "write_file", description: "w", params: { type: "object", properties: { path: { type: "string" }, content: { type: "string" } }, required: ["path", "content"] } }];
+  const open = "<tool_call>\n<function=write_file>\n<parameter=path>\na.txt\n</parameter>\n<parameter=content>\nline 1\nline 2";
+  const full = { message: { content: "" }, done: true, done_reason: "length", prompt_eval_count: 5, eval_count: 5 };
+  f.replies.push([part(`${open} is mu`), full], [part(`${open}\n</parameter>\n</function>\n</tool_call>`), full]);
+  const r = await f.step("q", { tools });
+  assert.deepEqual(f.chats.map((c) => c.options.num_ctx), [8192, 16384]);
+  assert.deepEqual(r.calls.map((c) => c.input), [{ path: "a.txt", content: "line 1\nline 2" }]);
+  f.replies.push([part(`${open} is mu`), full], [part(`${open} is mu`), full]);
+  const cut = await f.step("q", { tools });
+  assert.deepEqual([cut.calls, cut.lost, cut.stop], [[], "tags", "length"]);
+});
+
 test("Ollama's own errors say what to do", () => {
   const say = (status, error, local) => {
     const e = explain(Object.assign(new Error(`${status} ${JSON.stringify({ error })}`), { status }), { provider: "ollama", local }, "q:8b");

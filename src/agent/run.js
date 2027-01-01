@@ -484,7 +484,7 @@ async function wake(r) {
         // its words before a broken call went out as the answer, and a second broken one ended the job
         if (res.lost && !res.stuck && !res.calls.length && !told && broken < 3) {
           broken++;
-          api.addUser(r.history, res.lost === "tags" ? "[mun] Your tool call was broken, so nothing happened. Send it again and close each tag in the order you opened them." : "[mun] Your tool call was broken, so nothing happened. Send it again as valid JSON, with line breaks written as \\n and quotes as \\\".");
+          api.addUser(r.history, res.stop === "length" ? "[mun] Your tool call hit the length limit before it was complete, so nothing happened. Send it again with less text, and add the rest with more calls." : res.lost === "tags" ? "[mun] Your tool call was broken, so nothing happened. Send it again and close each tag in the order you opened them." : "[mun] Your tool call was broken, so nothing happened. Send it again as valid JSON, with line breaks written as \\n and quotes as \\\".");
           continue;
         }
         if (res.talk && !res.calls.length && broken < 3) {

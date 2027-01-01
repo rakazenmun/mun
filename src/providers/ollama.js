@@ -551,7 +551,9 @@ export function ollama(secret, baseURL) {
     const all = Buffer.concat(raw).toString("utf8");
     const from = all.search(/<tool_call>|<function=/);
     const lost = body.tools && !calls.length && (!!broke || (from >= 0 && !/<tool_call>|<function=/.test(msg.content)));
-    if (lost && broke !== "stuck") {
+    // a file cut off at the end of the window was saved as if it was whole
+    const short = usage.done_reason === "length" && !/<\/(?:function|tool_call)>\s*$/.test(all);
+    if (lost && broke !== "stuck" && !short) {
       calls.push(...mend(all.slice(from), tools).map((c) => ({ ...c, text: true })));
       if (calls.length) on("break");
     }
