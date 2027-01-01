@@ -135,6 +135,7 @@ test("Use a Free Model downloads it and does the same message", async () => {
   await snap("6-free");
   await audit("free sheet");
   mock.queue.ollama.push([{ text: "Here is your website." }]);
+  const moved = page.waitForResponse((r) => r.url().endsWith("/switch"));
   await sheet().locator("button.blue").click();
   await page.locator("#getting .demo-wait", { hasText: "Jo starts when it's done." }).waitFor();
   assert.match(await page.locator(".head .sub").innerText(), /qwen3.5:4b/);
@@ -146,6 +147,8 @@ test("Use a Free Model downloads it and does the same message", async () => {
   await page.locator("#feed", { hasText: "Here is your website." }).waitFor();
   assert.equal(await page.locator("#getting .demo-wait").count(), 0);
   assert.equal(await page.locator("#feed .ev-msg.mine").count(), 1);
+  // the page goes to the agent once the switch is done
+  await moved;
   await go("#/agents");
   await cards().first().waitFor();
   assert.equal(await page.locator('[data-act="demo"]').count(), 0);
