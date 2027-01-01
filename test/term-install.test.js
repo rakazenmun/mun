@@ -108,6 +108,25 @@ test("Windows gets it next to the store apps", { skip: process.platform !== "win
   assert.deepEqual(await remove(o), { on: false, own: false });
 });
 
+test("the command works for a Windows user with an accent in the name", { skip: process.platform !== "win32" }, async () => {
+  const user = path.join(top, "Zoë 100%");
+  const local = path.join(user, "AppData", "Local");
+  const apps = path.join(local, "Microsoft", "WindowsApps");
+  const res = path.join(local, "Programs", "mun", "resources");
+  for (const d of [apps, path.join(res, "bin")]) fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(res, "bin", "mun.cmd"), "@echo it runs %*\r\n");
+  const env = { ...process.env, Path: apps, PATH: apps, LOCALAPPDATA: local, USERPROFILE: user };
+  const o = { root: path.join(res, "app.asar"), system: "win32", env };
+  const file = path.join(apps, "mun.cmd");
+  const says = () => execFileSync(process.env.COMSPEC, ["/d", "/c", "mun agents"], { cwd: top, encoding: "utf8", env: { ...env, PATH: `${apps};${process.env.SystemRoot}\\System32` } }).trim();
+  await add(o);
+  assert.equal(says(), "it runs agents");
+  // what 0.5.1 wrote
+  fs.writeFileSync(file, `@"${path.join(res, "bin", "mun.cmd")}" %*\r\n`);
+  fresh(o);
+  assert.equal(says(), "it runs agents");
+});
+
 test("mun won't point at a copy that goes away", async () => {
   const root = "/private/var/folders/x/AppTranslocation/1/d/mun.app/Contents/Resources/app.asar";
   await assert.rejects(add({ root, system: "darwin", env: { PATH: "/usr/local/bin" } }), /Applications folder/);

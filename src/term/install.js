@@ -21,12 +21,19 @@ const dirs = {
 };
 
 const same = (a, b) => a.replace(/[\\/]$/, "").toLowerCase() === b.replace(/[\\/]$/, "").toLowerCase();
-const text = (to, system) => (system === "win32" ? `@"${to}" %*\r\n` : `#!/bin/sh\nexec '${to.replaceAll("'", "'\\''")}' "$@"\n`);
+// cmd reads this file in its own old letters, so a path through C:\Users\Zoë led nowhere
+function short(file, { USERPROFILE: user }) {
+  const near = user && file.toLowerCase().startsWith(`${user.toLowerCase()}\\`);
+  return (near ? "%USERPROFILE%" : "") + file.slice(near ? user.length : 0).replaceAll("%", "%%");
+}
+const long = (file, { USERPROFILE: user }) => file.replace(/^%USERPROFILE%/i, () => user || "").replaceAll("%%", "%");
+
+const text = (to, { system, env }) => (system === "win32" ? `@"${short(to, env)}" %*\r\n` : `#!/bin/sh\nexec '${to.replaceAll("'", "'\\''")}' "$@"\n`);
 
 function owns(file, to) {
   try {
     const real = fs.realpathSync(file);
-    return real === fs.realpathSync(to) || (fs.statSync(real).size < 5000 && fs.readFileSync(real, "utf8").includes(to.replaceAll("'", "'\\''")));
+    return real === fs.realpathSync(to) || (fs.statSync(real).size < 5000 && [to.replaceAll("'", "'\\''"), short(to, process.env)].some((t) => fs.readFileSync(real, "utf8").includes(t)));
   } catch {
     return false;
   }
@@ -101,7 +108,7 @@ export async function add(o) {
   let dir = good.find(open);
   if (!dir && at.system === "darwin" && (at.window ?? !!process.versions.electron)) {
     clear(HIGH, to);
-    await (at.admin || asRoot)(`mkdir -p /usr/local/bin && rm -f ${HIGH} && printf %s ${quote(text(to, at.system))} > ${HIGH} && chmod 755 ${HIGH}`, "mun wants to add its terminal command.");
+    await (at.admin || asRoot)(`mkdir -p /usr/local/bin && rm -f ${HIGH} && printf %s ${quote(text(to, at))} > ${HIGH} && chmod 755 ${HIGH}`, "mun wants to add its terminal command.");
     return view(o);
   }
   if (!dir && at.system === "linux") {
@@ -114,7 +121,7 @@ export async function add(o) {
   if (!dir) throw new Error(at.system === "win32" ? `mun can't write to your apps folder. Add ${path.dirname(to)} to your PATH instead.` : byHand(to));
   const file = path.join(dir, name);
   clear(file, to);
-  put(file, text(to, at.system));
+  put(file, text(to, at));
   return view(o);
 }
 
@@ -127,8 +134,10 @@ export function fresh(o) {
     const file = path.join(d, at.system === "win32" ? "mun.cmd" : "mun");
     try {
       if (!fs.lstatSync(file).isFile() || !ours(file)) continue;
-      const old = (at.system === "win32" ? /^@"(.+)" %\*/ : /^exec '(.+)' "\$@"$/m).exec(fs.readFileSync(file, "utf8"))?.[1].replaceAll("'\\''", "'");
-      if (old && old !== to && !fs.existsSync(old)) put(file, text(to, at.system));
+      const now = fs.readFileSync(file, "utf8");
+      const old = (at.system === "win32" ? /^@"(.+)" %\*/ : /^exec '(.+)' "\$@"$/m).exec(now)?.[1];
+      const real = old && (at.system === "win32" ? long(old, at.env) : old.replaceAll("'\\''", "'"));
+      if (real && now !== text(to, at) && (real === to || !fs.existsSync(real))) put(file, text(to, at));
     } catch {}
   }
 }
@@ -153,9 +162,9 @@ export function keep(o) {
   const to = launcher(at);
   const app = process.versions.electron ? "ELECTRON_RUN_AS_NODE=1" : "";
   const bin = path.join(at.root, "bin", "mun.js");
-  const code = at.system === "win32" ? `@echo off\r\n${app && `set ${app}\r\n`}"${process.execPath}" "${bin}" %*\r\n` : `#!/bin/sh\n${app && `${app} `}exec ${quote(process.execPath)} ${quote(bin)} "$@"\n`;
+  const code = at.system === "win32" ? `@echo off\r\n${app && `set ${app}\r\n`}"${short(process.execPath, at.env)}" "${short(bin, at.env)}" %*\r\n` : `#!/bin/sh\n${app && `${app} `}exec ${quote(process.execPath)} ${quote(bin)} "$@"\n`;
   const file = own(at);
-  const want = to ? text(to, at.system) : code;
+  const want = to ? text(to, at) : code;
   try {
     if (fs.existsSync(file) && fs.readFileSync(file, "utf8") === want && (at.system === "win32" || fs.statSync(file).mode & 0o100)) return;
     const part = `${file}.${process.pid}`;
