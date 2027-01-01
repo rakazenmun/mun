@@ -27,7 +27,8 @@ function cut(text) {
     if (!text.slice(at).trim()) break;
     token.lastIndex = at;
     const m = token.exec(text);
-    if (!m) fail("#ERROR!");
+    // Excel reads Sales[Total], [1]Sheet1!A1, A1# and @A1, and mun only passes them on
+    if (!m) fail(/^\s*[[\]@:#]/.test(text.slice(at)) ? "#MUN?" : "#ERROR!");
     if (m[1] !== undefined) out.push({ t: "s", v: m[1].slice(1, -1).replace(/""/g, '"') });
     else if (m[2] !== undefined) out.push({ t: "n", v: Number(m[2]) });
     else if (m[4] !== undefined) out.push({ t: "ref", sheet: m[3]?.slice(0, -1).replace(/^'|'$/g, "").replace(/''/g, "'"), v: m[4].replaceAll("$", "").toUpperCase() });
@@ -100,13 +101,23 @@ const isNum = (v) => typeof v === "number";
 const first = (v) => (Array.isArray(v) ? v[0]?.[0] ?? null : v);
 const flat = (args) => args.flatMap((a) => (Array.isArray(a) ? a.flat() : [a]));
 
+// words that Excel takes for a number
+const iso = /^(\d{4})-(\d\d?)-(\d\d?)$/;
+function numberIn(s) {
+  const d = iso.exec(s.trim());
+  if (d) return serial(Date.UTC(d[1], d[2] - 1, d[3]));
+  const part = /%\s*$/.test(s);
+  const n = s.trim() ? Number(s.replace(/[$,\s]|%\s*$/g, "")) : NaN;
+  return part ? n / 100 : n;
+}
+
 function num(v) {
   v = first(v);
   if (v instanceof Err) throw v;
   if (isNum(v)) return v;
   if (v === null || v === "") return v === "" ? fail("#VALUE!") : 0;
   if (typeof v === "boolean") return v ? 1 : 0;
-  const n = Number(String(v).replace(/[$,\s]/g, ""));
+  const n = numberIn(String(v));
   return Number.isNaN(n) ? fail("#VALUE!") : n;
 }
 const str = (v) => {
@@ -150,7 +161,7 @@ function test(want) {
   const m = typeof want === "string" && /^(<>|<=|>=|=|<|>)?([\s\S]*)$/.exec(want);
   const op = (m && m[1]) || "=";
   let to = m ? m[2] : want;
-  if (m && to.trim() && !Number.isNaN(Number(to))) to = Number(to);
+  if (m && !Number.isNaN(numberIn(to))) to = numberIn(to);
   if (typeof to === "string" && ["=", "<>"].includes(op)) {
     const low = to.toLowerCase();
     return (v) => (op === "=") === (low === "" ? v === null || v === "" : typeof v === "string" && wild(v.toLowerCase(), low));
@@ -229,7 +240,10 @@ const calls = {
   SUMIFS: (s, ...p) => total(flat([s]).filter((v, i) => isNum(v) && pick(p)(i))),
   AVERAGEIF: (a, w, s = a) => mean(flat([s]).filter((v, i) => isNum(v) && pick([a, w])(i))),
   AVERAGEIFS: (s, ...p) => mean(flat([s]).filter((v, i) => isNum(v) && pick(p)(i))),
-  MAXIFS: (s, ...p) => Math.max(0, ...flat([s]).filter((v, i) => isNum(v) && pick(p)(i))),
+  MAXIFS: (s, ...p) => {
+    const l = flat([s]).filter((v, i) => isNum(v) && pick(p)(i));
+    return l.length ? Math.max(...l) : 0;
+  },
   MINIFS: (s, ...p) => {
     const l = flat([s]).filter((v, i) => isNum(v) && pick(p)(i));
     return l.length ? Math.min(...l) : 0;
@@ -278,9 +292,17 @@ const calls = {
   CONCAT: (...a) => flat(a).map(str).join(""),
   CONCATENATE: (...a) => a.map(str).join(""),
   TEXTJOIN: (by, skip, ...a) => flat(a).map(str).filter((s) => s || !yes(skip)).join(str(by)),
-  SUBSTITUTE: (a, old, next) => (str(old) ? str(a).replaceAll(str(old), () => str(next)) : str(a)),
+  SUBSTITUTE: (a, old, next, nth) => {
+    let n = 0;
+    return str(old) ? str(a).replaceAll(str(old), (m) => (nth === undefined || ++n === num(nth) ? str(next) : m)) : str(a);
+  },
   FIND: (a, b, from = 1) => str(b).indexOf(str(a), num(from) - 1) + 1 || fail("#VALUE!"),
-  SEARCH: (a, b, from = 1) => str(b).toLowerCase().indexOf(str(a).toLowerCase(), num(from) - 1) + 1 || fail("#VALUE!"),
+  SEARCH: (a, b, from = 1) => {
+    const [want, s] = [str(a).toLowerCase(), str(b).toLowerCase()];
+    if (!/[*?~]/.test(want)) return s.indexOf(want, num(from) - 1) + 1 || fail("#VALUE!");
+    for (let i = Math.max(0, num(from) - 1); i <= s.length; i++) if (wild(s.slice(i), `${want}*`)) return i + 1;
+    return fail("#VALUE!");
+  },
   EXACT: (a, b) => str(a) === str(b),
   REPT: (a, n) => (str(a).length * num(n) > 32767 ? fail("#VALUE!") : str(a).repeat(Math.max(0, num(n)))),
   TODAY: () => Math.floor(serial(now())),
@@ -289,7 +311,12 @@ const calls = {
   YEAR: (a) => day(a).getUTCFullYear(),
   MONTH: (a) => day(a).getUTCMonth() + 1,
   DAY: (a) => day(a).getUTCDate(),
-  WEEKDAY: (a, how = 1) => (num(how) === 2 ? ((day(a).getUTCDay() + 6) % 7) + 1 : day(a).getUTCDay() + 1),
+  WEEKDAY: (a, how = 1) => {
+    const [d, k] = [day(a).getUTCDay(), num(how)];
+    if (k === 3) return (d + 6) % 7;
+    const from = k === 2 ? 1 : k > 10 && k < 18 ? k - 10 : k === 1 ? 0 : fail("#NUM!");
+    return ((d - from + 7) % 7) + 1;
+  },
   DAYS: (a, b) => Math.floor(num(a)) - Math.floor(num(b)),
   EDATE: (a, n) => months(a, num(n)),
   EOMONTH: (a, n) => months(a, num(n), true),
@@ -320,10 +347,10 @@ const calls = {
     return r ? -(a * (1 + r) ** k + (p * ((1 + r) ** k - 1)) / r) : -(a + p * k);
   },
 };
-const newer = ["CONCAT", "TEXTJOIN", "IFS", "SWITCH", "XLOOKUP", "MAXIFS", "MINIFS", "STDEV.S", "STDEV.P", "XMATCH", "FILTER", "SORT", "UNIQUE", "SEQUENCE", "LET", "IFNA"];
+const newer = "ACOT ACOTH AGGREGATE ARABIC ARRAYTOTEXT BASE BETA.DIST BETA.INV BINOM.DIST BINOM.DIST.RANGE BINOM.INV BITAND BITLSHIFT BITOR BITRSHIFT BITXOR BYCOL BYROW CEILING.MATH CEILING.PRECISE CHISQ.DIST CHISQ.DIST.RT CHISQ.INV CHISQ.INV.RT CHISQ.TEST CHOOSECOLS CHOOSEROWS COMBINA CONCAT CONFIDENCE.NORM CONFIDENCE.T COT COTH COVARIANCE.P COVARIANCE.S CSC CSCH DAYS DECIMAL DROP ERF.PRECISE ERFC.PRECISE EXPAND EXPON.DIST F.DIST F.DIST.RT F.INV F.INV.RT F.TEST FILTER FLOOR.MATH FLOOR.PRECISE FORECAST.ETS FORECAST.LINEAR FORMULATEXT GAMMA GAMMA.DIST GAMMA.INV GAMMALN.PRECISE GAUSS HSTACK HYPGEOM.DIST IFNA IFS ISFORMULA ISOWEEKNUM LAMBDA LET LOGNORM.DIST LOGNORM.INV MAKEARRAY MAP MAXIFS MINIFS MODE.MULT MODE.SNGL MUNIT NEGBINOM.DIST NORM.DIST NORM.INV NORM.S.DIST NORM.S.INV NUMBERVALUE PDURATION PERCENTILE.EXC PERCENTILE.INC PERCENTRANK.EXC PERCENTRANK.INC PERMUTATIONA PHI POISSON.DIST QUARTILE.EXC QUARTILE.INC RANDARRAY RANK.AVG RANK.EQ REDUCE RRI SCAN SEC SECH SEQUENCE SHEET SHEETS SKEW.P SORT SORTBY STDEV.P STDEV.S SWITCH T.DIST T.DIST.2T T.DIST.RT T.INV T.INV.2T T.TEST TAKE TEXTAFTER TEXTBEFORE TEXTJOIN TEXTSPLIT TOCOL TOROW UNICHAR UNICODE UNIQUE VALUETOTEXT VAR.P VAR.S VSTACK WEIBULL.DIST WRAPCOLS WRAPROWS XLOOKUP XMATCH XOR Z.TEST".split(" ");
 const outside = (f, fn) => f.split(/("(?:[^"]|"")*"|'(?:[^']|'')*')/).map((s, i) => (i % 2 ? s : fn(s))).join("");
 // Excel shows #NAME? for these unless the file has them with this in front
-export const toFile = (f) => outside(f, (s) => s.replace(new RegExp(`(?<![\\w.])(${newer.join("|").replaceAll(".", "\\.")})(?=\\()`, "gi"), (n) => `_xlfn.${n.toUpperCase()}`));
+export const toFile = (f) => outside(f, (s) => s.replace(new RegExp(`(?<![\\w.])(${newer.join("|").replaceAll(".", "\\.")})(?=\\()`, "gi"), (n) => `_xlfn.${/^(filter|sort)$/i.test(n) ? "_xlws." : ""}${n.toUpperCase()}`));
 export const fromFile = (f) => outside(f, (s) => s.replace(/_xlfn\.(?:_xlws\.)?/gi, ""));
 
 export const refs = (f) => {
@@ -338,6 +365,18 @@ const spot = (s) => {
   const [, c, r] = /^([A-Z]+)(\d+)$/.exec(s);
   return [Number(r) - 1, column(c)];
 };
+
+const tried = (fn) => {
+  try {
+    return fn();
+  } catch (err) {
+    if (err instanceof Err) return err;
+    throw err;
+  }
+};
+
+// these leave out an empty cell or a word, also when the cell is named on its own
+const loose = new Set(["SUM", "PRODUCT", "AVERAGE", "MEDIAN", "MIN", "MAX", "STDEV", "STDEV.S", "STDEV.P", "VAR"]);
 
 // sheets is [{name, rows: [[{v, f}]]}] and each formula cell gets its v, or an err
 export function work(sheets) {
@@ -380,7 +419,11 @@ export function work(sheets) {
       return n.v.includes(":") ? range(at, n.v) : value(at, ...spot(n.v));
     }
     if (n.t === "list") return n.rows.map((r) => r.map((x) => first(run(x, sheet))));
-    if (n.t === "sign") return n.v === "-" ? -num(run(n.a, sheet)) : first(run(n.a, sheet));
+    if (n.t === "sign") {
+      const a = run(n.a, sheet);
+      if (n.v === "+") return a;
+      return Array.isArray(a) ? a.map((r) => r.map((v) => (v instanceof Err ? v : tried(() => -num(v))))) : -num(a);
+    }
     if (n.t === "part") return num(run(n.a, sheet)) / 100;
     if (n.t === "do") {
       const each = (a, b) => {
@@ -397,12 +440,8 @@ export function work(sheets) {
       if (!Array.isArray(a) && !Array.isArray(b)) return each(a, b);
       const big = Array.isArray(a) ? a : b;
       return big.map((r, y) => r.map((_, x) => {
-        try {
-          return each(...[a, b].map((v) => (Array.isArray(v) ? v[v.length === 1 ? 0 : y]?.[v[0].length === 1 ? 0 : x] ?? null : v)));
-        } catch (err) {
-          if (err instanceof Err) return err;
-          throw err;
-        }
+        const at = (v) => (Array.isArray(v) ? v[v.length === 1 ? 0 : y]?.[v[0].length === 1 ? 0 : x] ?? null : v);
+        return tried(() => each(at(a), at(b)));
       }));
     }
     if (n.t === "name") return /^(TRUE|FALSE)$/.test(n.v) ? n.v === "TRUE" : fail("#NAME?");
@@ -438,7 +477,7 @@ export function work(sheets) {
       odd.add(name);
       fail("#MUN?");
     }
-    return fn(...args.map((_, i) => at(i)));
+    return fn(...args.map((a, i) => (loose.has(name) && a.t === "ref" && !a.v.includes(":") ? [[at(i)]] : at(i))));
   };
 
   // a long chain of cells that each need the one above ran out of stack

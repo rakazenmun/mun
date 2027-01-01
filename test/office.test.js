@@ -207,6 +207,30 @@ test("a sheet from Excel takes a new cell and a new row, and its total follows",
   assert.match(parts["xl/workbook.xml"](), /fullCalcOnLoad="1"/);
 });
 
+test("formulas from real sheets give what Excel gives", () => {
+  const rows = [
+    [{ v: "a" }, { v: -4 }, { v: 46023 }, { v: "x" }],
+    [{ v: "b" }, null, { v: 46054 }, { v: "50%" }],
+    [{ v: "a" }, { v: -9 }, { v: 46082 }, { v: "a-b-c" }],
+  ];
+  const want = {
+    "AVERAGE(B1,B2,B3)": -6.5, "MIN(B1,B2)": -4, "SUM(B1,D1)": -4, "PRODUCT(B1,B2)": -4,
+    "SUMPRODUCT(--(B1:B3<-1))": 2, 'COUNTIF(C1:C3,">2026-01-31")': 2, 'SUMIF(C1:C3,">=2026-02-01",B1:B3)': -9, 'MAXIFS(B1:B3,A1:A3,"a")': -4,
+    'SUBSTITUTE(D3,"-","+",2)': "a-b+c", "WEEKDAY(C1,3)": 3, "WEEKDAY(C1,2)": 4, "WEEKDAY(C1)": 5, "VALUE(D2)": 0.5, 'SEARCH("b?c",D3)': 3,
+  };
+  const s = { name: "S", rows: [...rows, Object.keys(want).map((f) => ({ f }))] };
+  work([s]);
+  assert.deepEqual(Object.fromEntries(s.rows[3].map((c) => [c.f, c.v ?? c.err])), want);
+});
+
+test("newer functions get the mark Excel looks for, and lose it again", async () => {
+  const { fromFile, toFile } = await import("../src/office/sums.js");
+  const f = 'DAYS(B1,A1)+RANK.EQ(A1,A:A)+SUM(A1)&"XOR("';
+  assert.equal(toFile(f), '_xlfn.DAYS(B1,A1)+_xlfn.RANK.EQ(A1,A:A)+SUM(A1)&"XOR("');
+  assert.equal(fromFile(toFile(f)), f);
+  assert.equal(toFile("SORT(FILTER(A1:A9,A1:A9>1))"), "_xlfn._xlws.SORT(_xlfn._xlws.FILTER(A1:A9,A1:A9>1))");
+});
+
 test("a picture only comes from the agent's own folder", async () => {
   fs.writeFileSync(path.join(process.env.MUN_HOME, "out.png"), pic);
   fs.symlinkSync(path.join(process.env.MUN_HOME, "out.png"), at("link.png"));
