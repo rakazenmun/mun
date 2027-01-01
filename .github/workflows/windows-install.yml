@@ -62,8 +62,8 @@ jobs:
         shell: pwsh
         run: |
           # the image's winget is older than the 1.28 schema and warns on its header
-          Install-PackageProvider -Name NuGet -Force | Out-Null
-          Install-Module Microsoft.WinGet.Client -Force -Repository PSGallery | Out-Null
+          winget --version
+          Install-PSResource Microsoft.WinGet.Client -TrustRepository -Quiet
           Repair-WinGetPackageManager -Latest -Force
           winget --version
       - name: Validate the manifests
