@@ -3,6 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import { isUtf8 } from "node:buffer";
 import { spawn, execFileSync } from "node:child_process";
+import { reader } from "./oem.js";
 import { fromShare, groupsUnder, kids, kidsNow, living, print, same, thisBoot } from "./procs.js";
 import { track, trackAll, watch } from "./undo.js";
 import * as box from "./box.js";
@@ -1014,7 +1015,13 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w =
     const out = keeper();
     const live = teller(show, out);
     const add = (d) => (out.add(d), live.more());
-    for (const s of [child.stdout, child.stderr]) s.setEncoding("utf8").on("data", add);
+    for (const s of [child.stdout, child.stderr]) {
+      if (!win) s.setEncoding("utf8").on("data", add);
+      else {
+        const old = reader();
+        s.on("data", (d) => add(old.add(d))).on("end", () => add(old.end()));
+      }
+    }
     let late = false;
     let over = false;
     const ring = () => {
