@@ -32,7 +32,7 @@ export function livePage(id) {
     <div class="head sticky"><div><h1><span data-agent="${a.id}" title="Double-click to edit">${esc(a.name)}</span> <span id="live-pill">${statusPill(a)}</span>${a.lead ? `<span class="tag">Lead</span>` : ""}${a.full ? `<span class="tag danger">Full access</span>` : ""}</h1><div class="sub mono" id="live-model">${esc(a.model)} · ${esc(app.clis[a.keyId] ? a.keyLabel : names[a.provider] || "")}</div></div>
     <div class="tools"><span class="ctl" data-ctl="${a.id}">${controls(a)}</span><button class="btn look-for" data-act="find-here" title="Search this chat" aria-label="Search this chat"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg></button><button class="btn" id="page-btn" data-act="page" aria-pressed="false" title="See the page it makes" hidden>Page</button><button class="btn" id="site-btn" data-act="site" aria-pressed="false" title="See the site it uses" hidden>Browser</button>${canTerm() ? `<button class="btn" id="term-btn" data-act="shell" aria-pressed="false" title="Open a terminal in its folder (Ctrl+\`)">Terminal</button>` : ""}<a class="btn" href="#/agent/${a.id}/log">Log</a><a class="btn" href="#/agent/${a.id}/replay">Replay</a><button class="btn" data-act="actions" aria-haspopup="menu">Actions <span class="caret" aria-hidden="true">▾</span></button></div></div>
     <div class="split ${a.screen && app.settings.boxes ? "has-screen" : ""}">
-      <div class="col-feed"><div class="feed" id="feed"><div class="ev-note">Loading…</div></div><div class="busy" id="now" hidden></div></div>
+      <div class="col-feed"><button class="btn small older" data-act="older-feed" hidden>Show older messages</button><div class="feed" id="feed"><div class="ev-note">Loading…</div></div><div class="busy" id="now" hidden></div></div>
       <div class="panel">
         ${a.screen && app.settings.boxes ? `<div class="box"><h3 aria-level="2" aria-label="Screen">Screen<span class="screen-tools"><button class="btn small" data-act="full">Fullscreen</button><span class="screen-ctl">${screenCtl(a)}</span></span></h3><div class="screen ${a.held ? "held" : ""} ${shown(a) ? "on" : ""}" tabindex="0" role="group" ${aria(`${a.name}'s screen`)} data-id="${a.id}"><img alt="" src="/api/agents/${a.id}/screen?files=${app.pass}"><div class="screen-state">${screenState(a)}</div><span class="screen-live">Live</span><div class="screen-bar"><span class="screen-ctl">${screenCtl(a)}</span><button class="btn small" data-act="unfull">Exit Fullscreen</button></div></div><div class="muted" id="screen-note">${screenNote(a)}</div></div>` : ""}
         <div class="box" id="goal" ${goalPart(a.id) ? "" : "hidden"}>${goalPart(a.id)}</div>
@@ -72,6 +72,7 @@ export async function loadLive(id) {
   document.getElementById("triggers").innerHTML = triggersHtml(data.triggers);
   app.git = {};
   loadGit(id).then(() => checkPr(id));
+  $("[data-act='older-feed']", main).hidden = !data.older;
   late.forEach(feedLive);
   linkFiles();
   paintNow();
@@ -83,6 +84,21 @@ export async function loadLive(id) {
   findPages(id).catch(() => {});
   findSite(id).then(paintNow, () => {});
   if (canTerm() && termOpen(id)) showTerm(id);
+}
+
+export async function olderFeed() {
+  const { id } = app.live;
+  const feed = document.getElementById("feed");
+  const from = Number($("[data-n]", feed)?.dataset.n);
+  const { events, more } = await api("GET", `/api/agents/${id}/older/${from}`);
+  if (app.live?.id !== id || !feed.isConnected || Number($("[data-n]", feed)?.dataset.n) !== from) return;
+  const below = main.scrollHeight - main.scrollTop;
+  feed.insertAdjacentHTML("afterbegin", events.map((e) => eventHtml(e)).join(""));
+  app.live.events = [...events, ...app.live.events];
+  for (const e of events) app.live.said.set(e.n, e.text);
+  $("[data-act='older-feed']", main).hidden = !more;
+  linkFiles();
+  main.scrollTop = main.scrollHeight - below;
 }
 
 export function paintNow() {
@@ -135,7 +151,7 @@ const shows = (g) => g && (g.command || g.round || g.state === "check" || g.stat
 const goalPart = (id) => (shows(goalOf(id)) ? `<h3 aria-level="2">${goalOf(id).command ? "Test" : "Check"}</h3>${goalBox(goalOf(id), span)}` : "");
 
 function untilNow() {
-  const { id, command, commands } = app.live;
+  const { id, command, commands } = app.live || {};
   const g = goalOf(id);
   if (!commands) return { command, tries: g?.most };
   const repos = Object.keys(commands);
@@ -198,7 +214,10 @@ export function feedLive(p) {
     } else document.getElementById("feed").insertAdjacentHTML("beforeend", html);
     linkFiles();
     const feed = document.getElementById("feed");
-    if (stick && feed.children.length > ROWS + 100) while (feed.children.length > ROWS) feed.firstChild.remove();
+    if (stick && feed.children.length > ROWS + 100) {
+      while (feed.children.length > ROWS) feed.firstChild.remove();
+      $("[data-act='older-feed']", main).hidden = false;
+    }
     return scrollEnd(stick);
   }
   if (p.op === "delta") {

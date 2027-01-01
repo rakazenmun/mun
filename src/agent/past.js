@@ -62,3 +62,10 @@ export function exportChat(id) {
   }
   return { name: me, text: out.join("\n") + "\n" };
 }
+
+const PART = 300;
+
+export function older(id, n) {
+  const all = past(runners.get(id)).filter((e) => e.n < n);
+  return { events: all.slice(-PART), more: all.length > PART };
+}

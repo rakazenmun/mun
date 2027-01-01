@@ -220,6 +220,16 @@ test("an upload keeps its ending and gets the kind it really is", async () => {
   assert.equal((await upload("two\nlines.txt", "text/plain", "x")).name, "two lines.txt");
 });
 
+test("older steps of a long job can be read", async () => {
+  const r = await make("Jo");
+  for (let i = 0; i < 1000; i++) agents.addEvent(r, { type: "note", text: `step ${i}` });
+  const all = await api("GET", `/api/agents/${r.data.id}`);
+  assert.equal(all.older, true);
+  const one = await api("GET", `/api/agents/${r.data.id}/older/${all.events[0].n}`);
+  const two = await api("GET", `/api/agents/${r.data.id}/older/${one.events[0].n}`);
+  assert.deepEqual([one.events.at(-1).n, one.more, two.events[0].text, two.more], [all.events[0].n - 1, true, "step 0", false]);
+});
+
 test("a schedule that comes up again while its agent rests isn't piled up", async () => {
   const r = await make("Kim");
   agents.pause(r.data.id);

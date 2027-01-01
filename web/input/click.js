@@ -18,7 +18,7 @@ import { spotOf, loadGit, siteOf, prSheet, pickRow, checkPr, prSign, fixSheet, c
 import { callsSheet } from "../sheets/spend.js";
 import { saidIn, showOlder, startFrom } from "../pages/chat.js";
 import { clearOld, dropOld, goSheet, moreOld, morePicks, oldPart, oldSheet } from "../pages/old.js";
-import { untilRow, peekFile } from "../pages/agent.js";
+import { untilRow, olderFeed, peekFile } from "../pages/agent.js";
 import { bossAct } from "../pages/boss.js";
 import { stopPlay, showStep, sayStep } from "../pages/replay.js";
 import { shareSheet, gifSheet } from "../sheets/share.js";
@@ -127,6 +127,7 @@ document.addEventListener("click", async (ev) => {
       document.getElementById("small").innerHTML = "";
     }
     else if (act === "older") showOlder();
+    else if (act === "older-feed") await olderFeed();
     else if (act === "find") openPalette(el.parentElement.querySelector(".search")?.value.trim());
     else if (act === "old-look") await oldSheet();
     else if (act === "old-more") moreOld();

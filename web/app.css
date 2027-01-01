@@ -578,6 +578,7 @@ a.crew-row:hover .grow { text-decoration: underline; }
 
 .room { display: flex; flex-direction: column; gap: 12px; padding-bottom: 110px; }
 .room .older { align-self: center; }
+.col-feed > .older:not([hidden]) { display: block; margin: 0 auto 12px; }
 :is(.room, .feed):has(+ .busy:not([hidden])), .room:has(~ :is(.busy:not([hidden]), .going:not(:empty))) { padding-bottom: 0; }
 .going:not(:empty) { padding: 14px 0 110px; }
 .going:has(+ .busy:not([hidden])) { padding-bottom: 0; }

@@ -738,8 +738,9 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["GET", /^\/api\/agents\/(\w+)$/, (b, id) => {
       const r = agents.get(id);
       if (!r) throw new Error("No such agent.");
-      return { agent: agents.summary(r), events: r.events, files: trees(r.data), rules: store.rulesFor(id), spend: r.spend, notes: agents.notes(r), guide: guide.forAgent(r.data, r.told), skills: skills.forAgent(r.data, r.told), command: goal.hint(id), ...(r.data.more && { commands: Object.fromEntries(roots(r.data).map((f) => [f.name, goal.hint(id, f.name)])) }), schedules: schedule.forAgent(id), triggers: trigger.forAgent(id) };
+      return { agent: agents.summary(r), events: r.events, older: r.events.length >= 400 && agents.older(id, r.events[0].n).events.length > 0, files: trees(r.data), rules: store.rulesFor(id), spend: r.spend, notes: agents.notes(r), guide: guide.forAgent(r.data, r.told), skills: skills.forAgent(r.data, r.told), command: goal.hint(id), ...(r.data.more && { commands: Object.fromEntries(roots(r.data).map((f) => [f.name, goal.hint(id, f.name)])) }), schedules: schedule.forAgent(id), triggers: trigger.forAgent(id) };
     }],
+    ["GET", /^\/api\/agents\/(\w+)\/older\/(\d+)$/, (b, id, n) => agents.older(id, Number(n))],
     ["GET", /^\/api\/agents\/(\w+)\/files$/, (b, id) => {
       const r = agents.get(id);
       if (!r) throw new Error("No such agent.");

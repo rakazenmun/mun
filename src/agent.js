@@ -1,7 +1,7 @@
 export { get, runners, crew, summary, all, addEvent, updateEvent, log, wake, due, onChanged, isLocal } from "./agent/runners.js";
 export { projectSpent, unblock } from "./agent/spend.js";
 export { boot, load } from "./agent/start.js";
-export { calls, runs, withAsks, lastJob, readLog, exportChat } from "./agent/past.js";
+export { calls, runs, withAsks, lastJob, older, readLog, exportChat } from "./agent/past.js";
 export { warn } from "./agent/router.js";
 export { onPost, tell, timed, nudge, post } from "./agent/chat.js";
 export { addTask, changeTask, dropTask } from "./agent/tasks.js";
