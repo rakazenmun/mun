@@ -38,6 +38,7 @@ test.after(() => {
 });
 
 const key = await api("POST", "/api/keys", { provider: "anthropic", label: "one", secret: "sk-ant-first-key-1" });
+const early = await api("POST", "/api/chat", { to: "everyone", text: "hello?" });
 const make = async (name, more) => agents.get((await api("POST", "/api/agents", { keyId: key.id, name, model: "claude-test", full: true, ...more })).id);
 const say = (text) => [{ text }];
 const rest = (r) => until(() => !r.running && !r.inbox.length && !["working", "waiting"].includes(r.status));
@@ -210,6 +211,10 @@ test("a message to everyone waits out a moment without wifi", async () => {
   calm();
 });
 
+test("text over the limit says what to do", async () => {
+  assert.match((await api("POST", "/api/chat", { to: "Ada", text: "x".repeat(3e6) })).error, /too long for mun to take at once/);
+});
+
 test("an upload keeps its ending and gets the kind it really is", async () => {
   const long = await upload(`${"a very long paper name ".repeat(9)}.docx`, "application/octet-stream", "x");
   assert.equal(long.name.length, 120);
@@ -218,6 +223,12 @@ test("an upload keeps its ending and gets the kind it really is", async () => {
   const phone = await upload("a.jpg", "image/jpeg", Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from("ftypheic")]));
   assert.deepEqual([phone.type, phone.image], ["image/heic", false]);
   assert.equal((await upload("two\nlines.txt", "text/plain", "x")).name, "two lines.txt");
+});
+
+test("an agent that's gone or has far too long a name gets a plain answer", async () => {
+  for (const [method, url] of [["POST", "pause"], ["POST", "clear"], ["POST", "retry"], ["POST", "schedules"], ["GET", "export"]]) assert.equal((await api(method, `/api/agents/nope/${url}`, method === "POST" ? { text: "x", repeat: "day" } : undefined)).error, "No such agent.");
+  assert.equal(store.listSchedules().length, 0);
+  assert.equal((await api("POST", "/api/agents", { keyId: key.id, name: "x".repeat(300), model: "m" })).error, "Keep the name under 80 characters.");
 });
 
 test("older steps of a long job can be read", async () => {
@@ -301,4 +312,9 @@ test("a message that comes in while an agent goes back isn't lost, and only one 
     assert.ok(!all.includes(`start ${how}`), all.join());
     assert.equal(all.filter((t) => t.startsWith("edit")).length, 1, all.join());
   }
+});
+
+test("a message nobody could read says so, and isn't kept as sent", async () => {
+  assert.equal(early.error, "This project has no agents yet. Add one, then send this again.");
+  assert.ok(!store.chatLog().some((m) => m.text === "hello?"));
 });

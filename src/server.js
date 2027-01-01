@@ -124,11 +124,15 @@ const types = { ".html": "text/html", ".css": "text/css", ".js": "text/javascrip
 function body(req, max = 2e6) {
   return new Promise((done, fail) => {
     let data = "";
+    let size = 0;
     req.setEncoding("utf8").on("data", (c) => {
-      data += c;
-      if (data.length > max) req.destroy();
+      size += c.length;
+      if (size > max * 20) req.destroy();
+      data = size > max ? "" : data + c;
     });
     req.on("end", () => {
+      // cutting the line here made the page say it couldn't reach mun
+      if (size > max) return fail(new Error("That's too long for mun to take at once. Save it as a file and attach that."));
       try {
         done(data ? JSON.parse(data) : {});
       } catch {
@@ -890,7 +894,9 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
     ["POST", /^\/api\/chat$/, (b) => {
       const files = (b.files || []).map((id) => store.getUpload(id)).filter(Boolean);
       if (!String(b.text || "").trim() && !files.length) throw new Error("Write a message first.");
-      const msg = agents.post({ from: "user", to: b.to || "everyone", text: String(b.text || "").trim(), hop: 0, files, typed: true, all: !!b.all, once: viewer().once, project: store.getProject(b.project) ? b.project : store.current() });
+      const project = store.getProject(b.project) ? b.project : store.current();
+      if ((b.to || "everyone") === "everyone" && !agents.members(project).length) throw new Error("This project has no agents yet. Add one, then send this again.");
+      const msg = agents.post({ from: "user", to: b.to || "everyone", text: String(b.text || "").trim(), hop: 0, files, typed: true, all: !!b.all, once: viewer().once, project });
       if (!msg) throw new Error("No agent has that name.");
       drafts.sent(msg.text);
       return msg;
@@ -1085,6 +1091,9 @@ export function start({ port = 4747, quiet = false, at = null } = {}) {
         const b = /^\/api\/voice\/\w+\/hear$/.test(url.pathname) ? await raw(req) : ["POST", "PUT", "PATCH", "DELETE"].includes(req.method) ? await body(req, url.pathname === "/api/uploads" ? 3e7 : 2e6) : {};
         const from = { origin, far: away, tab: req.headers["x-mun-tab"], project: req.headers["x-mun-project"], pass: passOf(device?.id), device: device?.id, once: once.read(req.headers["x-mun-once"]) };
         const was = store.saved();
+        const [, of, rest = ""] = url.pathname.match(/^\/api\/agents\/(\w+)(\/.*)?$/) || [];
+        if (of && !store.getAgentData(of) && req.method !== "DELETE" && rest !== "/stop") throw new Error("No such agent.");
+        if (/^\/(pause|resume|clear|retry|rewind|memory|find|export|screen\/control)$/.test(rest) && !agents.get(of)) throw new Error("No such agent.");
         const out = await within(from, () => once.once(from.once, `${req.method} ${url.pathname}`, () => route[2](b, ...url.pathname.match(route[1]).slice(1))));
         // as it was when it was asked, not after the wait for the disk
         const said = JSON.stringify(out ?? {});

@@ -44,8 +44,9 @@ function noKeys({ name, model, cheap }) {
 
 export function create(input) {
   const project = store.getProject(input.project) ? input.project : store.current();
-  const name = String(input.name || "").trim() || (typeof input.task === "string" ? nameFor(input.task, (n) => taken(n, project)) : "");
+  const name = String(input.name || "").replace(/\s+/g, " ").trim() || (typeof input.task === "string" ? nameFor(input.task, (n) => taken(n, project)) : "");
   if (!name) throw new Error("Give the agent a name.");
+  if (name.length > 80) throw new Error("Keep the name under 80 characters.");
   noKeys({ ...input, name });
   if (taken(name, project)) throw new Error(`The name '${name}' is taken.`);
   if (!store.getKey(input.keyId)) throw new Error("Pick an API key.");

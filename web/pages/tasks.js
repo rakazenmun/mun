@@ -16,7 +16,7 @@ function taskHtml(t) {
 
 export function tasksPage() {
   return `<div class="page">
-    <div class="head"><div><h1>Tasks</h1><div class="sub">Give work to an agent or to everyone and watch it move.</div></div>
+    <div class="head"><div><h1>Tasks</h1><div class="sub">${here("agents").length ? "Give work to an agent or to everyone and watch it move." : "Add an agent first, then you can give it tasks."}</div></div>
     <div class="tools"><button class="btn blue" data-act="add-task" ${here("agents").length ? "" : "disabled"}>New Task</button></div></div>
     <div class="board">${Object.entries(cols).map(([k, name]) => {
       const list = here("tasks").filter((t) => t.status === k);
