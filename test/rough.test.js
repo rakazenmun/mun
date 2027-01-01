@@ -355,3 +355,8 @@ test("a message sent while an agent goes into the archive isn't taken", async ()
   assert.ok(!store.chatLog().some((m) => m.text === "during"));
   await until(() => agents.all().every((x) => !x.running));
 });
+
+test("names that look the same are the same name", async () => {
+  await make("Zo\u00eb");
+  for (const name of ["Zoe\u0308", "Z\u200bo\u00eb", "Zo\u00eb\u202e", "Zo\u00eb\u200d", "Z\u00ado\u00eb"]) assert.match((await api("POST", "/api/agents", { keyId: key.id, name, model: "claude-test" })).error, /taken/, name);
+});

@@ -36,6 +36,7 @@ export async function helperTool(r, input, ctx) {
   for (const k of ["name", "role", "job"]) if (!String(input[k] || "").trim()) throw new Error(`make_agent needs '${k}' as text.`);
   if (lead(pid(r)) !== r) throw new Error("Only the lead can make helper agents.");
   if (members(pid(r)).length >= MOST) throw new Error(`This project already has ${MOST} agents. Give the job to one of them with send_message.`);
+  if (/\p{Cf}/u.test(name)) throw new Error("Pick a short name in plain letters and numbers.");
   const old = members(pid(r)).find((x) => x !== r && x.data.name === who(name, pid(r)));
   if (old) throw new Error(`${old.data.name} is already here. Give it the job with send_message, to '${old.data.name}'. Only pick a new name if the user asked for another agent.`);
   if (taken(name, pid(r))) throw new Error(`The name '${name}' is taken.`);

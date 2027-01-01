@@ -15,7 +15,7 @@ import { addEvent, sendAll, summary, runners, pid, members, wake, saveHistory, l
 import { unblock, blank, add, land } from "./spend.js";
 import { load, make, untold } from "./start.js";
 import { caught, talk } from "./router.js";
-import { taken, who } from "./chat.js";
+import { plain, taken, who } from "./chat.js";
 import { pause, resume } from "./pause.js";
 import { halt } from "./setup.js";
 import { forgetOld } from "./back.js";
@@ -44,7 +44,7 @@ function noKeys({ name, model, cheap }) {
 
 export function create(input) {
   const project = store.getProject(input.project) ? input.project : store.current();
-  const name = String(input.name || "").replace(/\s+/g, " ").trim() || (typeof input.task === "string" ? nameFor(input.task, (n) => taken(n, project)) : "");
+  const name = plain(input.name) || (typeof input.task === "string" ? nameFor(input.task, (n) => taken(n, project)) : "");
   if (!name) throw new Error("Give the agent a name.");
   if (name.length > 80) throw new Error("Keep the name under 80 characters.");
   noKeys({ ...input, name });

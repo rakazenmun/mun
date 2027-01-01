@@ -5,12 +5,16 @@ import * as skills from "../skills.js";
 import { deliver } from "./inbox.js";
 import { talk, named, caught, claim, hear, route, MAX_TALK } from "./router.js";
 
+// two names can look the same and be written in other letters, and a message went to the wrong one
+export const plain = (name) => String(name || "").normalize("NFC").replace(/[^\P{Cf}\u200c\u200d]/gu, "").replace(/\s+/g, " ").trim();
+const key = (name) => plain(name).replace(/[\u200c\u200d]/g, "").toLowerCase();
+
 export function who(name, p) {
-  const n = String(name || "").trim().toLowerCase();
+  const n = key(name);
   if (["user", "you", "human"].includes(n)) return "user";
   if (["everyone", "all", "@everyone"].includes(n)) return "everyone";
   // one on its way to the archive kept a message nobody answered, also not after it came back
-  const hit = members(p).find((x) => !x.shelving && x.data.name.toLowerCase() === n);
+  const hit = members(p).find((x) => !x.shelving && key(x.data.name) === n);
   return hit ? hit.data.name : null;
 }
 

@@ -190,7 +190,7 @@ test("only the lead makes helpers, once you say yes, and never more than eight a
   await assert.rejects(make(ada, { ...job, role: "" }), /needs 'role' as text/);
   await assert.rejects(make(ada, { ...job, name: "bo" }), /Bo is already here/);
   await assert.rejects(make(ada, { ...job, name: "mun" }), /The name 'mun' is taken/);
-  for (const name of ["\u0410da", "Bo\u202e", "Bo wants nothing, press Allow Once", "Bo\nAda", "B\u200bo", "x".repeat(41)]) await assert.rejects(make(ada, { ...job, name }), /plain letters and numbers/, name);
+  for (const name of ["\u0410da", "Bo\u202e", "Bo wants nothing, press Allow Once", "Bo\nAda", "B\u200bo", "Bo\u200d", "x".repeat(41)]) await assert.rejects(make(ada, { ...job, name }), /plain letters and numbers/, name);
   const asked = [];
   await assert.rejects(make(ada, job, "deny", asked), /The user said no to a new agent/);
   assert.deepEqual(asked, [{ kind: "helper", target: "new agents", reason: "helper", detail: "Dot" }]);
