@@ -818,11 +818,14 @@ export function retry(id) {
 
 const oldNews = "That message is too old to edit. Older messages were summarized.";
 
+const shortened = (r) => /\[summary\] Older messages were cut|\[mun\] The saved copy of this chat was damaged/.test(JSON.stringify(r.history[0] || "").slice(0, 400));
+
 function place(r, ev) {
   const mark = r.marks.find((x) => x.msgs.some((m) => m.id === ev.msg));
   const read = r.marks.at(-1)?.msgs.at(-1).id;
   const old = (mark?.msgs || r.inbox).find((m) => m.id === ev.msg);
-  if (!mark && !old && !r.events.some((e) => e.msg === read && e.n < ev.n)) throw new Error(oldNews);
+  // one you stopped before it was read isn't old, it can just go out again
+  if (!mark && !old && shortened(r) && !r.events.some((e) => e.msg === read && e.n < ev.n)) throw new Error(oldNews);
   return { mark, old };
 }
 

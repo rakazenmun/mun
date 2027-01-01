@@ -175,6 +175,25 @@ test("Keep Going goes on with a job that was cut short, also when the test alrea
   assert.equal(fs.readFileSync(path.join(r.data.folder, "new.txt"), "utf8"), "the job");
 });
 
+test("a message you stopped before it was read can be edited", async () => {
+  const r = await make("Gus");
+  let go;
+  mock.queue.by.Gus = [Object.assign(say("late"), { when: new Promise((done) => (go = done)) }), say("got it")];
+  await api("POST", "/api/chat", { to: "Gus", text: "first" });
+  await until(() => sent("Gus").length === 1);
+  await api("POST", "/api/chat", { to: "Gus", text: "secnd" });
+  agents.stop(r.data.id);
+  await until(() => !r.running);
+  go();
+  mock.queue.by.Gus = [say("got it"), say("better")];
+  await tell(r, "third");
+  const ev = r.events.find((e) => e.text === "secnd");
+  assert.deepEqual(await api("POST", `/api/agents/${r.data.id}/rewind`, { n: ev.n, text: "second" }), {});
+  await rest(r);
+  assert.equal(last(r).text, "better");
+  assert.deepEqual(r.events.filter((e) => e.type === "msg" && e.dir === "in").map((e) => e.text), ["first", "third", "second"]);
+});
+
 test("a message to everyone waits out a moment without wifi", async () => {
   const p = await api("POST", "/api/projects", { name: "Wifi" });
   const r = await make("Hal", { project: p.id });
