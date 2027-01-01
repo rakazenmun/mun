@@ -3,7 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import { isUtf8 } from "node:buffer";
 import { spawn, execFileSync } from "node:child_process";
-import { groupsUnder, kids, kidsNow, living, print, same, thisBoot } from "./procs.js";
+import { fromShare, groupsUnder, kids, kidsNow, living, print, same, thisBoot } from "./procs.js";
 import { track, trackAll, watch } from "./undo.js";
 import * as box from "./box.js";
 import * as docs from "./docs.js";
@@ -1004,9 +1004,10 @@ export function run(command, cwd, signal, full, id, most = LONGEST, by = id, w =
     if (w) Object.assign(env, w.env);
     env.MUN_INSIDE = home;
     const open = (w?.open || []).map((f) => fs.openSync(f, "r"));
+    const moved = !w && !command.file && fromShare(command, cwd);
     const child = w
       ? spawn(w.file, w.args, { cwd, env, detached: !win, windowsHide: true, stdio: ["ignore", "pipe", "pipe", w.keeps ? "pipe" : "ignore", ...open] })
-      : spawn(command.file || command, command.args || [], { cwd: command.cwd || cwd, env, shell: !command.file, detached: !win, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+      : spawn(moved || command.file || command, command.args || [], { cwd: moved ? os.tmpdir() : command.cwd || cwd, env, shell: !command.file, detached: !win, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
     for (const fd of open) fs.closeSync(fd);
     if (child.pid) note(child, {});
     const kill = () => killAll(child.pid);

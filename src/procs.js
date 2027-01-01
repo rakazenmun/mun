@@ -79,6 +79,16 @@ export function check(pid, at, was) {
 
 export const same = (...x) => check(...x) === true;
 
+// cmd can't start in \\server\share or \\wsl$\Ubuntu. it goes to C:\Windows, runs the command there and calls that fine.
+// pushd gives the folder a letter until cmd ends, and a second cmd reads the command there, so %CD% is right too
+const onShare = (dir) => /^(\\\\|\/\/)([^\\/?.]|\?\\UNC\\)/i.test(dir);
+
+export function fromShare(command, dir, system = process.platform) {
+  if (system !== "win32" || !onShare(dir)) return null;
+  const shell = path.win32.join(process.env.SystemRoot || "C:\\Windows", "System32", "cmd.exe");
+  return `pushd "${dir.replace(/^\\\\\?\\UNC\\/i, "\\\\")}" || exit 1 & "${shell}" /d /s /c ^"${command.replace(/[()%!^"<>&|]/g, "^$&")}^"`;
+}
+
 // with git's tools first in PATH plain tar is git's own, and it takes C: for another computer
 export function tarOn(platform, root, exists) {
   const own = path.win32.join(root || "C:\\Windows", "System32", "tar.exe");

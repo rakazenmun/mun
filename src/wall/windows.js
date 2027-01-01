@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { home, within } from "../store.js";
 import * as store from "../store.js";
+import { fromShare } from "../procs.js";
 
 const run = promisify(execFile);
 const source = fileURLToPath(new URL("./wall.cs", import.meta.url));
@@ -80,13 +81,14 @@ export function wrap(bin, p, command) {
     ...mine.filter((d) => p.given.includes(d) && (shut(d) || p.once.includes(d))).map((d) => `${shut(d) ? "shut" : mine.some((w) => w !== d && within(w, d)) ? "write" : "raise"} ${d}`),
     ...[...opened, ...way].map((d) => `shut ${d}`),
   ];
+  const moved = !command.exact && fromShare(command, p.folder);
   const lines = [
-    `cwd ${p.folder}`, `exes ${path.join(home, "wall", `exes-${p.id}.txt`)}`, ...ends.map((r) => `end ${r}`), ...gone(p.id, own).map((d) => `${back(d)} ${d}`),
+    `cwd ${moved ? p.tmp : p.folder}`, `exes ${path.join(home, "wall", `exes-${p.id}.txt`)}`, ...ends.map((r) => `end ${r}`), ...gone(p.id, own).map((d) => `${back(d)} ${d}`),
     ...mine.map((d) => `write ${d}`), ...deny.filter((d) => !halfOpen(d)).map((d) => `keep ${d}`), ...around(p.mun, open), ...own,
     ...p.folders.map((d) => `tree ${d}`),
   ];
   const shell = path.join(root, "System32", "cmd.exe");
-  lines.push(`run ${Buffer.from(command.exact || `"${shell}" /d /s /c "${command}"`).toString("base64")}`);
+  lines.push(`run ${Buffer.from(command.exact || `"${shell}" /d /s /c "${moved || command}"`).toString("base64")}`);
   const dir = path.join(home, "wall");
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `run-${crypto.randomBytes(6).toString("hex")}.txt`);
