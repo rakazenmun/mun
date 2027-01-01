@@ -252,6 +252,14 @@ async function trees(top) {
   return (await list()).split("\n");
 }
 
+// a hook of the repo that fails after the checkout, like the one from LFS without git-lfs, left the folder there and no agent
+async function grow(repo, dir, ...how) {
+  const from = how.pop();
+  await git(repo, "worktree", "add", ...how, dir, from).catch(async (err) => {
+    if (/^(?:fatal|error): /m.test(err.text || "fatal: ") || !(await yes(dir, "diff", "--cached", "--quiet", "HEAD"))) throw err;
+  });
+}
+
 export async function setup(agent, repo, from, name, keep) {
   const top = await find(repo);
   const base = from || (await current(top));
@@ -260,8 +268,8 @@ export async function setup(agent, repo, from, name, keep) {
   const dir = path.join(home, "worktrees", agent.id);
   fs.mkdirSync(path.dirname(dir), { recursive: true });
   const old = (await has(top, branch)) && (await since(top, `refs/heads/${base}`, branch));
-  if (old !== false) await git(top, "worktree", "add", dir, branch);
-  else await git(top, "worktree", "add", "--no-track", "-b", branch, dir, `refs/heads/${base}`);
+  if (old !== false) await grow(top, dir, branch);
+  else await grow(top, dir, "--no-track", "-b", branch, `refs/heads/${base}`);
   return { repo: top, base, branch, dir: fs.realpathSync(dir), old: old || 0 };
 }
 
@@ -347,7 +355,11 @@ async function stage(agent) {
   try {
     if (fs.existsSync(index)) twin(index, mine);
     const inner = (await git(folder, { env }, ...safe(), "ls-files", "-s", "-z")).split("\0").filter((l) => l.startsWith("160000")).map((l) => l.slice(l.indexOf("\t") + 1));
-    await git(folder, { env }, ...(await leave(folder)), "add", "-A", ...(await own(agent)), ...inner.map((p) => `:(exclude,literal)${p}`));
+    const [at, what] = [await leave(folder), [...(await own(agent)), ...inner.map((p) => `:(exclude,literal)${p}`)]];
+    await git(folder, { env }, ...at, "add", "-A", ...what).catch((err) => {
+      if (!/sparse/i.test(err.text)) throw err;
+      return git(folder, { env }, ...at, "add", "-A", "--sparse", ...what);
+    });
     if (inner.length) await feed(folder, [...safe(), "update-index", "-z", "--add", "--remove", "--stdin"], inner.join("\0") + "\0", env);
     twin(mine, `${index}.lock`, fs.constants.COPYFILE_EXCL);
     try {
@@ -834,10 +846,10 @@ export async function seat({ name, folder, git: { repo, base, branch } }) {
   await git(repo, "worktree", "prune");
   if (await has(repo, branch)) {
     if ((await trees(repo)).includes(`branch refs/heads/${branch}`)) throw new Error(`${branch} is open in another folder. Switch that one to another branch first.`);
-    await git(repo, "worktree", "add", folder, branch);
+    await grow(repo, folder, branch);
     return "";
   }
-  await git(repo, "worktree", "add", "--no-track", "-b", branch, folder, `refs/heads/${base}`);
+  await grow(repo, folder, "--no-track", "-b", branch, `refs/heads/${base}`);
   return `${branch} was gone from the repo, so ${name} starts again from ${base}.`;
 }
 
