@@ -197,7 +197,8 @@ async function rested(repo) {
 }
 
 async function head(repo, want) {
-  const now = await git(repo, "rev-parse", "--abbrev-ref", "HEAD");
+  // rev-parse says heads/main when a tag is called main too
+  const now = (await git(repo, "symbolic-ref", "-q", "HEAD").catch(() => "HEAD")).replace(/^refs\/heads\//, "");
   if (want || now === "HEAD") await rested(repo);
   if (now === "HEAD") throw new Error(`Your repo has no branch checked out. Switch it to ${want || "one"} first, then try again.`);
   if (want && now !== want) throw new Error(`Your repo is on ${now}, not ${want}. Switch it back to ${want} first.`);
@@ -208,7 +209,7 @@ async function head(repo, want) {
 export async function lacks({ repo, base, branch }) {
   if (!fs.existsSync(repo)) return `${repo} is gone or has a new name, and ${branch} is in there. Put it back, then try again.`;
   for (const b of [branch, base]) if (!(await has(repo, b))) return `There's no ${b} branch in ${repo} anymore. If it has a new name, give it the old one back, then try again.`;
-  if (!(await yes(repo, "merge-base", branch, base))) return `${branch} and ${base} have no commit in common anymore, so mun can't compare or merge them. That happens when the first commit was written again, like with git commit --amend.`;
+  if (!(await yes(repo, "merge-base", `refs/heads/${branch}`, `refs/heads/${base}`))) return `${branch} and ${base} have no commit in common anymore, so mun can't compare or merge them. That happens when the first commit was written again, like with git commit --amend.`;
   return "";
 }
 
@@ -481,8 +482,8 @@ export async function touched({ repo, base, branch, up }) {
   const key = (await git(repo, "rev-parse", `refs/heads/${base}`, `refs/heads/${branch}`)).replace("\n", " ");
   if (!touches.has(key)) {
     if (touches.size > 200) touches.clear();
-    const start = await git(repo, "merge-base", branch, base, ...(up ? [up] : []));
-    touches.set(key, (await git(repo, "diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", start, branch, "--")).split("\0").filter(Boolean));
+    const start = await git(repo, "merge-base", `refs/heads/${branch}`, `refs/heads/${base}`, ...(up ? [up] : []));
+    touches.set(key, (await git(repo, "diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", start, `refs/heads/${branch}`, "--")).split("\0").filter(Boolean));
   }
   return touches.get(key);
 }
@@ -629,7 +630,7 @@ export async function merge(agent) {
   const loose = await mergeable(agent);
   await whole(agent);
   const inYours = (l) => `${some(l)} in your repo ${l.length > 1 ? "aren't" : "isn't"} saved in git, and ${branch} has ${l.length > 1 ? "files" : "a file"} with the same name, so nothing was merged. Commit or move yours first.`;
-  const from = branch;
+  const from = `refs/heads/${branch}`;
   const mine = await covered(repo, from, new Set(await touched(agent.git)));
   if (mine.length) throw new Error(inYours(mine));
   try {
