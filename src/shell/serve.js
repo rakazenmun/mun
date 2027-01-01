@@ -45,7 +45,7 @@ function live(req, res, id, tid, key) {
 const acts = [
   ["GET", /^\/shell\/run\/(\w+)$/, (b, id) => run.list(id)],
   ["POST", /^\/shell\/run\/(\w+)$/, (b, id) => run.open(id, b)],
-  ["POST", /^\/shell\/run\/(\w+)\/(\w+)\/type$/, (b, id, tid) => run.type(id, tid, b.text)],
+  ["POST", /^\/shell\/run\/(\w+)\/(\w+)\/type$/, (b, id, tid) => run.type(id, tid, b.text, b.view)],
   ["POST", /^\/shell\/run\/(\w+)\/(\w+)\/size$/, (b, id, tid) => run.resize(id, tid, b)],
   ["POST", /^\/shell\/run\/(\w+)\/(\w+)\/saw$/, (b, id, tid) => run.saw(id, tid, b)],
   ["DELETE", /^\/shell\/run\/(\w+)\/(\w+)$/, (b, id, tid) => run.close(id, tid)],

@@ -1,7 +1,7 @@
 import { Terminal } from "./xterm.js";
 import { FitAddon } from "./fit.js";
 import { WebLinksAddon } from "./links.js";
-import { clean, odd, together } from "./text.js";
+import { answer, clean, odd, together } from "./text.js";
 
 const mac = /^Mac/.test(navigator.platform);
 const win = /^Win/.test(navigator.platform);
@@ -21,6 +21,7 @@ let quiet = false;
 let queue = "";
 let sending = false;
 let sized = "";
+let taken = false;
 let seen = {};
 let waits = [];
 
@@ -66,11 +67,14 @@ const renew = () => (renewing ||= new Promise((done, fail) => {
 async function send() {
   if (sending || !now) return;
   sending = true;
+  // PowerShell prints an error when a key comes in together with a new size
+  if (taken) await fit(), await new Promise((done) => setTimeout(done, 80));
+  if (!now) return void (sending = false);
   const { id } = now;
   while (queue && now?.id === id) {
     const text = queue.slice(0, 200000);
     queue = queue.slice(text.length);
-    await call("POST", `/${id}/type`, { text }).catch((err) => err.gone || (err.retry ? cut() : ended(err.message)));
+    await call("POST", `/${id}/type`, { text, view: seen.view }).catch((err) => err.gone || (err.retry ? cut() : ended(err.message)));
   }
   sending = false;
   if (queue) send();
@@ -85,6 +89,7 @@ function cut() {
 
 function type(text) {
   if (quiet || !now || now.end) return;
+  if (taken && answer.test(text)) return;
   queue += text;
   send();
 }
@@ -93,9 +98,10 @@ function fit(redraw) {
   if (!el("term").clientWidth || !now) return;
   fitter.fit();
   const { cols, rows } = term;
-  if (!redraw && sized === `${now.id} ${cols} ${rows}`) return;
+  if (!redraw && !taken && sized === `${now.id} ${cols} ${rows}`) return;
+  taken = false;
   sized = `${now.id} ${cols} ${rows}`;
-  call("POST", `/${now.id}/size`, { cols, rows, redraw }).catch(() => {});
+  return call("POST", `/${now.id}/size`, { cols, rows, redraw }).catch(() => {});
 }
 
 const write = (text) => new Promise((done) => term.write(text, done));
@@ -111,6 +117,8 @@ async function heard(x) {
     quiet = false;
     fit(term.buffer.active.type === "alternate" && !x.fresh);
   }
+  // another window with this terminal open has its own size now
+  else if (x.cols) taken = x.cols !== term.cols || x.rows !== term.rows;
   if (x.out) {
     const s = seen;
     term.write(x.out, () => {
@@ -175,6 +183,7 @@ function tabs() {
     return tab;
   }));
   if (held) box.querySelector(`[data-id="${CSS.escape(held)}"]`)?.focus();
+  box.querySelector(".on")?.scrollIntoView({ inline: "nearest", block: "nearest" });
 }
 
 el("tabs").addEventListener("keydown", (ev) => {
@@ -443,6 +452,8 @@ addEventListener("message", ({ source, origin, data }) => {
     term.onData(type);
     term.onBinary(type);
     new ResizeObserver(() => fit()).observe(el("term"));
+    addEventListener("focusin", () => taken && fit());
+    addEventListener("focus", () => taken && fit());
     if (!own && !key) return empty(data.error || "Something went wrong.");
     begin(data.at).then(() => data.focus && term.focus());
   }

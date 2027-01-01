@@ -19,7 +19,7 @@ svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width:
 :focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .place { flex: none; padding: 5px 14px; border-bottom: 1px solid var(--line); color: var(--ink2); }
 .place.own { background: color-mix(in srgb, var(--orange) 10%, var(--card)); color: var(--ink); }
-.term { flex: 1; min-height: 0; padding: 8px 4px 6px 12px; }
+.term { flex: 1; min-height: 0; padding: 8px 4px 6px 12px; box-sizing: content-box; }
 .term .xterm { height: 100%; }
 .xterm-helper-textarea:focus-visible { outline: none; }
 .note { flex: none; padding: 10px 14px 12px; border-top: 1px solid var(--line); background: var(--panel); }

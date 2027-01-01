@@ -104,6 +104,29 @@ test("losing the connection for a moment doesn't end what runs in it", async () 
   assert.deepEqual(await frame.locator("#tabs [data-id]").evaluateAll((all) => all.map((x) => x.dataset.id)), tabs);
 });
 
+test("with two windows on one terminal it fits the one you type in, and a program gets one answer", async () => {
+  const folder = path.join(top, "shop");
+  fs.writeFileSync(path.join(folder, "size.cjs"), "console.log('si' + 'ze=' + process.stdout.rows + '.')");
+  fs.writeFileSync(path.join(folder, "ask.cjs"), "process.stdin.setRawMode(true); let got = ''; process.stdin.on('data', (d) => (got += d)); process.stdout.write('\\x1b[6n'); setTimeout(() => { console.log('\\r\\nans' + 'wers=' + got.split('R').length); process.exit(); }, 1500)");
+  const run = (file) => `${process.platform === "win32" ? "& " : ""}"${process.execPath}" ${file}`;
+  const enter = async (p, text) => {
+    await p.locator("mun-term iframe").contentFrame().locator(".xterm-helper-textarea").focus();
+    await p.keyboard.type(text);
+    await p.keyboard.press("Enter");
+  };
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.getContentSize()[1] !== 560 && w.webContents.getURL().includes("agent"))?.setContentSize(1200, 560));
+  await until(async () => (await rows(page).count()) !== (await rows(browser).count()), "Two sizes");
+  for (const p of [page, browser, page]) {
+    await enter(p, run("size.cjs"));
+    const high = await rows(p).count();
+    await until(async () => (await screen(p)).split("size=").at(-1).startsWith(`${high}.`), `Size ${high}`);
+  }
+  await enter(page, run("ask.cjs"));
+  await until(async () => /answers=\d/.test(await screen(page)), "The answers");
+  assert.match(await screen(page), /answers=2/, "one R makes two pieces");
+  assert.doesNotMatch(await screen(page), /PSConsoleReadLine/);
+});
+
 test("a browser that signed in with a link has none until you turn it on", async () => {
   const code = async () => `${link.origin}/#in=${(await call("POST", "/api/devices/code", {})).code}`;
   const phone = await newWindow(await code());

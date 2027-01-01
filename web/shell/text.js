@@ -1,6 +1,9 @@
 const bad = /[\0-\x08\x0b-\x1f\x7f-\x9f]/g;
 const hidden = /[\xad\u034f\u061c\u115f\u1160\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0\ufff0-\ufffb\u{e0000}-\u{e0fff}]/gu;
 
+// what a terminal says by itself when a program asks it something
+export const answer = /^(?:\x1b(?:\[[?>=]?[\d;]*\$?[cnRtyu]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|P[^\x1b]*(?:\x1b\\)?))+$/;
+
 export const clean = (text) => String(text ?? "").replace(/\r\n?/g, "\n").replace(bad, "").replace(/\n+$/, "");
 
 export function odd(text) {

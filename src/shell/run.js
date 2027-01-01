@@ -3,6 +3,7 @@ import * as store from "../store.js";
 import * as agents from "../agent.js";
 import { roots } from "../roots.js";
 import { placeOf, where } from "./where.js";
+import { answer } from "../../web/shell/text.js";
 
 const KEEP = 2e6;
 const FULL = 4e5;
@@ -165,9 +166,12 @@ export function saw(id, tid, { view, n }) {
 }
 
 // input
-export function type(id, tid, text) {
+export function type(id, tid, text, view) {
   const t = find(id, tid);
   if (t.over) return;
+  // every window with it open answers a program's question, and the second answer got typed into the shell
+  if (!answer.test(text)) t.front = view;
+  else if (view && ([...t.views].find((v) => v.id === t.front) || [...t.views][0])?.id !== view) return;
   t.typed = Date.now();
   t.child.write(String(text ?? ""));
 }
@@ -178,6 +182,7 @@ export function resize(id, tid, { cols, rows, redraw }) {
   Object.assign(t, { cols: size(cols, 2, 500, t.cols), rows: size(rows, 1, 300, t.rows) });
   if (redraw && t.rows > 1) t.child.resize(t.cols, t.rows - 1);
   t.child.resize(t.cols, t.rows);
+  tell(t, { cols: t.cols, rows: t.rows });
 }
 
 // close
