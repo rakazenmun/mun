@@ -9,6 +9,8 @@ process.env.MUN_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "mun-refused-"));
 const why = "image dimensions exceed max allowed size: 8000 pixels";
 const good = "aGVsbG8gZ29vZA==";
 const bad = "aGVsbG8gYmFk";
+const locked = "bG9ja2VkIHBkZg==";
+const pdfs = { anthropic: "The PDF specified is password protected.", openai: "The file could not be processed: the document is encrypted.", gemini: "The document has no pages." };
 const seen = [];
 const sse = (list) => list.map((e) => `${e.type ? `event: ${e.type}\n` : ""}data: ${JSON.stringify(e)}\n\n`).join("");
 const replies = {
@@ -30,6 +32,8 @@ const server = http.createServer((q, r) => {
     if (/\/api\/(ps|tags)$/.test(q.url)) return json(200, { models: [] });
     if (q.method === "GET") return json(200, { data: [] });
     seen.push(raw);
+    const all = raw.includes(locked) && pdfs[who];
+    if (all) return json(400, { type: "error", error: { type: "invalid_request_error", message: who === "anthropic" ? `messages.2.content.0.pdf.source.base64.data: ${all}` : all, code: 400 } });
     if (!raw.includes(bad)) return r.writeHead(200, { "content-type": who === "ollama" ? "application/x-ndjson" : "text/event-stream" }).end(replies[who]);
     const at = who === "anthropic" && JSON.parse(raw).messages.findIndex((m) => JSON.stringify(m).includes(bad));
     const message = who === "anthropic" ? `messages.${at}.content.0.image.source.base64.data: At least one of the ${why}` : who === "ollama" ? "Failed to load image or audio file" : `The ${why}`;
@@ -71,6 +75,21 @@ for (const [who, api] of Object.entries(makers)) test(`one picture ${who} turns 
   api.addUser(history, "third");
   await step();
   assert.equal(seen.length, before + 1, "and it isn't sent again");
+});
+
+for (const who of Object.keys(pdfs)) test(`a locked PDF ${who} turns down doesn't end the chat`, async () => {
+  const api = makers[who];
+  const history = [];
+  const step = () => api.step({ model: "m", system: "s", history, tools: [], on() {} });
+  api.addUser(history, "first", pic(good));
+  api.addReply(history, "nice", []);
+  api.addUser(history, "second", [{ type: "application/pdf", name: "bank.pdf", data: locked }]);
+  await step();
+  const s = JSON.stringify(history);
+  assert.ok(!s.includes(locked) && s.includes(good), s);
+  assert.match(s, /\[mun\] A PDF was here, and the service turned it down/);
+  assert.ok(s.includes(pdfs[who]) && s.includes("fine"));
+  assert.ok(history.every(api.own), s);
 });
 
 test("an older picture Claude turns down goes, and the newer one stays", async () => {
