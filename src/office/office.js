@@ -156,6 +156,8 @@ export function change(file, data, old, now, every) {
   const jobs = new Map();
   for (const i of hits) {
     const spot = spots.find((s) => i >= s.from && i + old.length <= s.to);
+    const slide = at.kind === "PowerPoint" && was.slice(was.lastIndexOf("\n\n---\n\n", i) + 1, i + old.length);
+    if (!spot && slide && /\n\nNotes: /.test(slide)) throw new Error(`mun can't change the notes of ${path.basename(file)}, since it wasn't made in mun. The words on the slides it can.`);
     if (!spot) throw new Error(`${why} Change one ${at.kind === "Excel" ? "row" : "paragraph or cell"} at a time, with old taken from inside it.`);
     jobs.set(spot, [...(jobs.get(spot) || []), i - spot.from]);
   }
@@ -186,7 +188,8 @@ export function change(file, data, old, now, every) {
 function words(node, xml, after, put, ns, why) {
   const el = node.el || node.runs?.el;
   if (!el || !node.runs) throw new Error(why);
-  const want = node.t === "cell" ? [{ runs: blocks(after.replace(/<br>/g, " "))[0]?.runs || [] }] : node.t === "code" ? [{ runs: [{ s: after }] }] : blocks(after);
+  const lines = (list) => list.map((r) => ({ ...r, s: r.s.replaceAll("\u2028", "\n") }));
+  const want = node.t === "cell" ? [{ runs: lines(blocks(after.replace(/ ?<br> ?/g, "\u2028"))[0]?.runs || []) }] : node.t === "code" ? [{ runs: [{ s: after }] }] : blocks(after);
   const [head, ...rest] = want.length ? want : [{ runs: [] }];
   if (!head.runs || rest.some((b) => !b.runs)) throw new Error(why);
   // the same pieces as before, so each one takes its own change and keeps its look
@@ -220,6 +223,15 @@ function words(node, xml, after, put, ns, why) {
   if (!rest.length) return;
   if (node.t === "cell") throw new Error(why);
   const cut = (k) => (k ? xml.slice(k.start, k.end) : "");
-  const like = [kid(el, "pPr"), kid(el, "r", "rPr")].map(cut);
-  put(el.end, el.end, rest.map((b) => `<${ns}:p>${like[0]}<${ns}:r>${like[1]}<${ns}:t${ns === "w" ? ' xml:space="preserve"' : ""}>${esc(plain(b.runs))}</${ns}:t></${ns}:r></${ns}:p>`).join(""));
+  // what comes after a heading isn't one
+  const plainly = (b) => node.t === "h" && b.t !== "h" && ns === "w";
+  const like = (b) => (plainly(b) ? ["", ""] : [kid(el, "pPr"), kid(el, "r", "rPr")].map(cut));
+  const on = (rpr, r) => {
+    if (!(r.b || r.i)) return rpr;
+    if (ns === "a") return /^<a:rPr/.test(rpr) ? rpr.replace(/ [bi]="[^"]*"/g, "").replace("<a:rPr", `<a:rPr${r.b ? ' b="1"' : ""}${r.i ? ' i="1"' : ""}`) : `<a:rPr${r.b ? ' b="1"' : ""}${r.i ? ' i="1"' : ""}/>`;
+    const more = `${r.b && !/<w:b[ /]/.test(rpr) ? "<w:b/>" : ""}${r.i && !/<w:i[ /]/.test(rpr) ? "<w:i/>" : ""}`;
+    const m = /^(<w:rPr[^>/]*>(?:<w:(?:rStyle|rFonts)\b[^>]*\/>)*)([\s\S]*)$/.exec(rpr);
+    return m ? m[1] + more + m[2] : `<w:rPr>${more}</w:rPr>`;
+  };
+  put(el.end, el.end, rest.map((b) => `<${ns}:p>${like(b)[0]}${b.runs.map((r) => `<${ns}:r>${on(like(b)[1], r)}<${ns}:t${ns === "w" ? ' xml:space="preserve"' : ""}>${esc(r.s)}</${ns}:t></${ns}:r>`).join("")}</${ns}:p>`).join(""));
 }

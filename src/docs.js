@@ -60,11 +60,18 @@ const ask = (how, job) => new Promise((go, no) => {
   next();
 });
 
+// Office puts a file with a password in a wrapper of its own
+const locked = (data) => data.toString("hex", 0, 8) === "d0cf11e0a1b11ae1" && data.includes(Buffer.from("EncryptedPackage", "utf16le"));
+function shut(data) {
+  if (locked(data)) throw new Error("This file has a password, so mun can't open it. Save a copy without one.");
+}
+
 const bytes = (d) => d && Buffer.from(d.buffer, d.byteOffset, d.length);
 
 export async function text(file, buf = fs.readFileSync(file)) {
   // agents save a CSV as .xlsx with a script and think it worked
   if (kindOf(file) && buf.length && !buf.includes(0) && buf.toString("latin1", 0, 2) !== "PK") throw new Error(`${path.basename(file)} has plain text in it, so ${kindOf(file)} can't open it. Make it again with write_file.`);
+  shut(buf);
   if (end(file) !== ".pdf") return ask("text", { file: path.basename(file), data: buf });
   if (!globalThis.Iterator) throw new Error("Reading a PDF needs Node 22 or newer. Update Node or use the mun app.");
   const { extractText } = await import("unpdf");
@@ -74,7 +81,10 @@ export async function text(file, buf = fs.readFileSync(file)) {
 }
 
 export const made = (data) => ask("made", { data });
-export const draw = (file, data) => ask("draw", { kind: kindOf(file), data });
+export async function draw(file, data) {
+  shut(data);
+  return ask("draw", { kind: kindOf(file), data });
+}
 
 // load gives a picture by the name the text has for it
 const shown = (text, load) => Object.fromEntries([...text.matchAll(/!\[[^\]\n]*\]\(\s*<?([^)>\n]+?)>?(?:\s+"[^"\n]*")?\s*\)/g)].slice(0, 200).map((m) => m[1].trim()).map((src) => [src, load(src)]).filter(([, d]) => d));

@@ -135,7 +135,8 @@ function known(parts) {
   const out = { styles: {}, nums: {} };
   for (const s of parts["word/styles.xml"] ? kids(kid(parse(parts["word/styles.xml"]()), "styles"), "style") : []) {
     const name = attr(kid(s, "name"), "val") || "";
-    const deep = Number(attr(kid(s, "pPr", "outlineLvl"), "val") ?? NaN);
+    // Google Docs leaves the level out, and Word goes by the name then
+    const deep = Number(attr(kid(s, "pPr", "outlineLvl"), "val") ?? /^heading ([1-9])$/i.exec(name)?.[1] - 1);
     out.styles[attr(s, "styleId")] = { name: name.toLowerCase(), on: attr(kid(s, "basedOn"), "val"), deep: Number.isNaN(deep) ? undefined : deep, num: kid(s, "pPr", "numPr"), look: look2(kid(s, "rPr")), side: attr(kid(s, "pPr", "jc"), "val") };
   }
   const num = parts["word/numbering.xml"] && kid(parse(parts["word/numbering.xml"]()), "numbering");

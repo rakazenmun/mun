@@ -231,6 +231,57 @@ test("newer functions get the mark Excel looks for, and lose it again", async ()
   assert.equal(toFile("SORT(FILTER(A1:A9,A1:A9>1))"), "_xlfn._xlws.SORT(_xlfn._xlws.FILTER(A1:A9,A1:A9>1))");
 });
 
+const X = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+const book = (cells, styles) => ({
+  "xl/workbook.xml": `<workbook xmlns="${X}" xmlns:r="r"><sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+  "xl/_rels/workbook.xml.rels": '<Relationships><Relationship Id="rId1" Type="x/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="x/styles" Target="styles.xml"/></Relationships>',
+  "xl/styles.xml": `<styleSheet xmlns="${X}"><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="22"/></cellXfs></styleSheet>`,
+  "xl/worksheets/sheet1.xml": `<worksheet xmlns="${X}"><sheetData>${cells}</sheetData></worksheet>`,
+});
+
+test("a formula with a table's name doesn't stop a change to another one", async () => {
+  put("table.xlsx", book('<row r="1"><c r="A1"><v>2</v></c><c r="B1"><f>SUM(Sales[Total])</f><v>7</v></c><c r="C1"><f>A1*2</f><v>4</v></c></row>'));
+  await go("edit_file", { path: "table.xlsx", old: "=A1*2 → 4", new: "=A1*3" });
+  assert.match(await says("read_file", { path: "table.xlsx" }), /=SUM\(Sales\[Total\]\)[^,]*,=A1\*3 → 6/);
+  await assert.rejects(go("edit_file", { path: "table.xlsx", old: "=A1*3 → 6", new: "=A1*(3" }), /nothing was written: C1 =A1\*\(3/);
+});
+
+test("a time, an error and far columns in a sheet from Excel are told", async () => {
+  put("odd.xlsx", book('<row r="1"><c r="A1" s="1"><v>46056.604166666664</v></c><c r="B1" t="e"><v>#N/A</v></c><c r="ALN1"><v>5</v></c></row>'));
+  const text = await says("read_file", { path: "odd.xlsx" });
+  assert.match(text, /^2026-02-03 14:30,"#N\/A"$/m);
+  assert.match(text, /\(2 more columns\)/);
+  await go("edit_file", { path: "odd.xlsx", old: '2026-02-03 14:30,"#N/A"', new: '2026-02-04 14:30,"#N/A"' });
+  const xml = unzip(fs.readFileSync(at("odd.xlsx")))["xl/worksheets/sheet1.xml"]();
+  assert.match(xml, /<c r="B1" t="e"><v>#N\/A<\/v><\/c><c r="ALN1"><v>5<\/v><\/c>/);
+});
+
+test("new text in a Word file keeps its look, and a heading stays the only one", async () => {
+  put("plan.docx", { "word/styles.xml": `<w:styles xmlns:w="${W}"><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/></w:style></w:styles>`, ...foreign('<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Plan</w:t></w:r></w:p><w:tbl><w:tr><w:tc><w:p><w:r><w:t>one</w:t></w:r><w:r><w:br/></w:r><w:r><w:t>two</w:t></w:r></w:p></w:tc></w:tr></w:tbl>') });
+  await go("edit_file", { path: "plan.docx", old: "Plan", new: "Plan\n\nWe go **now** and *fast*." });
+  await go("edit_file", { path: "plan.docx", old: "one", new: "uno" });
+  const text = await says("read_file", { path: "plan.docx" });
+  assert.match(text, /^# Plan\n\nWe go \*\*now\*\* and \*fast\*\.\n/);
+  const xml = unzip(fs.readFileSync(at("plan.docx")))["word/document.xml"]();
+  assert.equal(xml.match(/Heading1/g).length, 1);
+  assert.match(xml, /<w:t[^>]*>uno<\/w:t>/);
+});
+
+test("a file with a password says so", async () => {
+  fs.writeFileSync(at("locked.xlsx"), Buffer.concat([Buffer.from("d0cf11e0a1b11ae1", "hex"), Buffer.alloc(600), Buffer.from("EncryptedPackage", "utf16le"), Buffer.alloc(600)]));
+  await assert.rejects(go("read_file", { path: "locked.xlsx" }), /This file has a password, so mun can't open it/);
+});
+
+test("the notes of slides from elsewhere can't be changed, and mun says it's the notes", async () => {
+  await go("write_file", { path: "talk2.pptx", content: "# Plants\n\n- Water them\n\nNotes: Ask who has one." });
+  const files = Object.fromEntries(Object.entries(unzip(fs.readFileSync(at("talk2.pptx")))).map(([n, f]) => [n, f()]));
+  for (const n of ["docProps/app.xml", "docProps/core.xml"]) files[n] = files[n].toString().replaceAll(/mun/g, "other");
+  put("talk2.pptx", files);
+  await assert.rejects(go("edit_file", { path: "talk2.pptx", old: "Ask who", new: "Say who" }), /mun can't change the notes of talk2\.pptx/);
+  await go("edit_file", { path: "talk2.pptx", old: "Water them", new: "Feed them" });
+  assert.match(await says("read_file", { path: "talk2.pptx" }), /- Feed them[^]*Notes: Ask who has one\./);
+});
+
 test("a picture only comes from the agent's own folder", async () => {
   fs.writeFileSync(path.join(process.env.MUN_HOME, "out.png"), pic);
   fs.symlinkSync(path.join(process.env.MUN_HOME, "out.png"), at("link.png"));

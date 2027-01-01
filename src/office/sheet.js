@@ -202,6 +202,7 @@ const quoted = (s) => (/[",\n\t]|^\s|\s$|^#|^```|^\|/.test(s) ? `"${s.replace(/"
 
 function plainOf(c) {
   if (!c || c.v === "") return "";
+  if (c.err && c.f === undefined) return c.err;
   if (c.f !== undefined) {
     const v = c.err || (c.v === undefined || c.v === null ? "" : show(c.v, isDate(c.fmt) ? c.fmt : ""));
     return `=${c.f}${v === "" ? "" : ` → ${String(v).replace(/\s+/g, " ").slice(0, 60)}`}`;
@@ -209,7 +210,9 @@ function plainOf(c) {
   if (typeof c.v === "string") return typed(c.v).v === c.v && !/^=/.test(c.v) ? c.v : `'${c.v}`;
   const s = show(c.v, c.fmt);
   if (typeof c.v !== "number") return s;
-  return typed(s).v === c.v ? s : String(c.v);
+  const back = typed(s).v;
+  // Excel keeps a time to a tiny part of a second, so it never comes back the same
+  return back === c.v || (isDate(c.fmt) && Math.abs(back - c.v) < 1e-6) ? s : String(c.v);
 }
 
 export function toText(sheets, spots) {
@@ -224,6 +227,7 @@ export function toText(sheets, spots) {
       spots?.push({ from, to: out.length, sheet: n, row: i });
     });
     if (s.cut) out += `\n(${s.cut.toLocaleString("en-US")} more rows)`;
+    if (s.gone) out += `\n(${s.gone.toLocaleString("en-US")} more columns)`;
   });
   return out;
 }
@@ -363,6 +367,7 @@ export function read(parts, most = MOST) {
     const lines = kids(kid(data, "sheetData"), "row");
     const rows = [];
     const base = {};
+    let gone = 0;
     for (const row of lines) {
       const at = Math.max(rows.length, (Number(attr(row, "r")) || rows.length + 1) - 1);
       if (at >= most) break;
@@ -372,7 +377,10 @@ export function read(parts, most = MOST) {
       for (const c of kids(row, "c")) {
         const k = /^([A-Z]{1,3})\d+$/.exec(attr(c, "r") || "")?.[1];
         const col = k ? column(k) : out.length;
-        if (col >= 1000) continue;
+        if (col >= 1000) {
+          gone = Math.max(gone, col - 999);
+          continue;
+        }
         const type = attr(c, "t");
         const v = kid(c, "v")?.text;
         const cell = { el: c, look: xfs[attr(c, "s")] };
@@ -400,7 +408,7 @@ export function read(parts, most = MOST) {
     while (rows.length && !rows.at(-1).length) rows.pop();
     const cols = kids(kid(data, "cols"), "col").map((c) => ({ from: Number(attr(c, "min")) - 1, to: Number(attr(c, "max")) - 1, w: Number(attr(c, "width")) }));
     const merges = [...all(kid(data, "mergeCells"), "mergeCell")].map((m) => attr(m, "ref")).filter((r) => /^[A-Z]{1,3}\d+:[A-Z]{1,3}\d+$/.test(r || "")).slice(0, 2000);
-    return [{ name: title || "Sheet", rows, cols, merges, file: name, xml, last, hidden: ["hidden", "veryHidden"].includes(state), ...(last > most && lines.length > most && { cut: last - most }) }];
+    return [{ name: title || "Sheet", rows, cols, merges, file: name, xml, last, hidden: ["hidden", "veryHidden"].includes(state), ...(last > most && lines.length > most && { cut: last - most }), ...(gone && { gone }) }];
   });
   return { kind: "sheet", sheets };
 }
@@ -459,8 +467,8 @@ export function settle(sheets, edits) {
     rows[e.r][e.c] = { v: e.cell.v, f: e.cell.f };
   }
   const { wrong } = work(copy);
-  const bad = wrong.filter((w) => w.code === "#ERROR!");
-  if (bad.length && edits.some((e) => e.cell.f !== undefined)) throw new Error(`Excel can't read this formula, so nothing was written: ${bad[0].at} =${bad[0].f}. Formulas need the English names and commas, like =SUM(B2:B9).`);
+  const bad = wrong.filter((w) => w.code === "#ERROR!" && edits.some((e) => e.s.name === w.sheet && nameOf(e.r, e.c) === w.at));
+  if (bad.length) throw new Error(`Excel can't read this formula, so nothing was written: ${bad[0].at} =${bad[0].f}. Formulas need the English names and commas, like =SUM(B2:B9).`);
   const out = [];
   const put = (s, from, to, text) => out.push({ file: s.file, from, to, s: text });
   const news = new Map();
