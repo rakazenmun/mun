@@ -92,6 +92,15 @@ test.afterEach(async (t) => {
   if (!t.passed && last) console.log(`WHAT IT LOOKED LIKE as "${t.name}" failed, ${await look(last)}\n`);
 });
 
+// on a busy mac the first press in a frame that just came up can get lost
+export async function pressUntil(button, done) {
+  for (const end = Date.now() + 20000; Date.now() < end; ) {
+    await button.click({ timeout: 3000 }).catch(() => {});
+    for (const soon = Date.now() + 2000; Date.now() < soon; await new Promise((r) => setTimeout(r, 50))) if (await done()) return;
+  }
+  throw new Error("The press never landed.");
+}
+
 // waitForFunction takes the promise of an async check for a yes and never waits
 export async function until(page, check, arg) {
   for (const end = Date.now() + 20000; Date.now() < end; await page.waitForTimeout(50)) if (await page.evaluate(check, arg)) return;

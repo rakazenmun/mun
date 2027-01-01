@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { args, cwd, exe, launch, own } from "./launch.js";
+import { args, cwd, exe, launch, own, pressUntil } from "./launch.js";
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mun-e2e-report-"));
 const shots = process.env.MUN_E2E_SHOTS;
@@ -36,12 +36,7 @@ const frame = () => page.frameLocator(".report-frame");
 const foot = () => page.locator(".foot [data-report]");
 const shown = () => frame().locator("#doing:focus").waitFor();
 
-async function close() {
-  const btn = frame().locator("#close");
-  do await btn.hover();
-  while (!(await btn.evaluate((el) => el.matches(":hover"))));
-  await btn.click();
-}
+const close = () => pressUntil(frame().locator("#close"), () => page.locator("#sheet").isHidden());
 
 async function leave(by) {
   await by();

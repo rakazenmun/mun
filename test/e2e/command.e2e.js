@@ -43,7 +43,7 @@ test("a copy of the code says how to get it", { skip: !!exe }, async () => {
   await snap("code");
 });
 
-test("one press adds the command and one takes it away", { skip: !exe || process.platform !== "linux" }, async () => {
+test("one press adds the command and one takes it away", { skip: !exe || process.platform !== "linux" || (fs.existsSync("/usr/bin/mun") && "the deb puts it there itself") }, async () => {
   const file = path.join(top, ".local", "bin", "mun");
   assert.ok(!fs.existsSync(file));
   await snap("off");
