@@ -238,6 +238,8 @@ export const need = (size, ctx, kv) => (kv ? size + kv * ctx + 3e8 : size * (1 +
 // context sizes come in a few steps because ollama reloads the model when num_ctx changes
 const steps = [8192, 16384, 32768];
 const BRIEF = 1500;
+// without an end it stayed in the memory of someone's own ollama long after mun was closed
+const KEEP = "30m";
 // ollama falls back to 0.8, which makes a small model slip in code and file names
 const COOL = 0.2;
 const PUSHED = 4000;
@@ -618,7 +620,7 @@ export function ollama(secret, baseURL) {
     let ctx = await size(model, system.length + text.length + JSON.stringify(schema || "").length + max * 3, can);
     const g = gates.get(base);
     if (!(await loaded()).some((m) => m.name === model)) ctx = await fits(model, ctx, g?.busy && g.loaded ? [g.loaded] : []);
-    const body = { model, messages: [{ role: "system", content: system }, { role: "user", content: text }], stream: false, keep_alive: -1, options: { num_ctx: ctx, num_predict: max } };
+    const body = { model, messages: [{ role: "system", content: system }, { role: "user", content: text }], stream: false, keep_alive: KEEP, options: { num_ctx: ctx, num_predict: max } };
     if (can.has("thinking")) body.think = false;
     if (schema) body.format = schema;
     const d = JSON.parse(await whole(await call("/api/chat", body, signal)));

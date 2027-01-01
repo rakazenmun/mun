@@ -280,6 +280,12 @@ test("Ollama's own errors say what to do", () => {
   assert.match(say(500, "something else"), /had a server error/);
 });
 
+test("the router's model doesn't stay in someone's own Ollama for good", async () => {
+  const f = await fake({ m: { size: 1e9, most: 8192 } });
+  await f.ai.ask({ model: "m", system: "s", text: "who?" });
+  assert.match(String(f.chats[0].keep_alive), /^\d+m$/);
+});
+
 test("a job with a test starts with the biggest window that fits, and a chat that grows goes straight to it", async () => {
   const info = { "a.attention.head_count_kv": 4, "a.attention.key_length": 128, "a.block_count": 10 };
   const f = await fake({ m: { size: 1e9, most: 65536, info }, n: { size: 1e9, most: 65536, info }, huge: { size: 9e9, most: 65536, info }, some: { size: 7e9, most: 65536, info: { ...info, "a.block_count": 60, "a.full_attention_interval": 4 } } });
