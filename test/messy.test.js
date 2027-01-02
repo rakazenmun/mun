@@ -64,6 +64,7 @@ async function make(dir) {
   const look = () => api("GET", `${url}/branch`);
   return {
     url, folder, look, r, branch: r.data.git.branch,
+    clash: () => until(async () => ((g) => !g.checking && g)(await api("GET", `${url}/git`))),
     at: (f) => path.join(folder, f),
     read: (f) => fs.readFileSync(path.join(folder, f), "utf8"),
     ask: async (...steps) => {
@@ -351,10 +352,7 @@ test("a conflict is seen before you press Merge when git always prints in color"
   await a.ask(swap("a.txt", "line 2\n", "two\n"));
   fs.writeFileSync(path.join(dir, "a.txt"), nums(3).replace("line 2", "zwei"));
   git(dir, "commit", "-qam", "zwei");
-  const g = await until(async () => {
-    const got = await api("GET", `${a.url}/git`);
-    return !got.checking && got;
-  });
+  const g = await a.clash();
   assert.deepEqual([g.landed, g.clash], [undefined, ["a.txt"]]);
 });
 
@@ -415,7 +413,7 @@ test("a file that's a folder on the other side is named the way you know it", as
   fs.writeFileSync(path.join(dir, "docs"), "a file\n");
   git(dir, "add", "-A");
   git(dir, "commit", "-qm", "docs");
-  assert.deepEqual((await api("GET", `${a.url}/git`)).clash, ["docs"]);
+  assert.deepEqual((await a.clash()).clash, ["docs"]);
   assert.match((await api("POST", `${a.url}/git/fix`, { how: "merge" })).error, /^docs is a file on one side and a folder on the other/);
 });
 
