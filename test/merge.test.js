@@ -203,6 +203,26 @@ test("the git box says which files clash before you press anything", async () =>
   assert.deepEqual([read(s.a.folder, "a.txt"), read(s.repo, "a.txt")], [doc({ 1: "ada" }), doc({ 1: "me" })]);
 });
 
+test("a slow look from before Fix Conflicts doesn't hide the fix, or show one that's gone", async (t) => {
+  const s = await setup({ "a.txt": doc() }, { "a.txt": doc({ 1: "ada" }) }, { "a.txt": doc({ 1: "me" }) });
+  await api("POST", "/api/agents", { keyId: key.id, name: `Bo ${++n}`, model: "claude-test", repo: s.repo });
+  const real = globalThis.setTimeout;
+  t.after(() => (globalThis.setTimeout = real));
+  const slow = async () => {
+    globalThis.setTimeout = (fn, ms, ...more) => real(fn, ms === 1000 ? 0 : ms, ...more);
+    assert.equal((await api("GET", `/api/agents/${s.id}/git`)).checking, true);
+    globalThis.setTimeout = real;
+    await new Promise((done) => real(done, 1000));
+  };
+  await slow();
+  mock.queue.anthropic = [said({ take: "unsure" })];
+  const { merge: m } = await calm((await s.begin()).id);
+  assert.equal((await box(s.id)).fix?.id, m.id);
+  await slow();
+  await post(m.id, "drop");
+  assert.deepEqual([(await box(s.id)).fix, (await box(s.id)).clash], [undefined, ["a.txt"]]);
+});
+
 const code = {
   "package.json": '{ "name": "t", "type": "module", "scripts": { "test": "node check.js" } }\n',
   "price.js": "export const price = (n) => n * 2;\nexport const label = 'old';\n",

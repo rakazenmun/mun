@@ -38,7 +38,10 @@ export async function clashes(id, spot = "", g) {
   const key = `${id}/${spot}/${g.ahead}/${g.behind}/${g.commits[0]?.sha}`;
   const had = late.get(key);
   late.delete(key);
-  if (had) return had;
+  // the late answer can be from before you pressed Fix Conflicts, or from a fix that's gone
+  const on = fix.forAgent(id, spot);
+  if (had && on) return { fix: fix.view(on), near: had.near };
+  if (had && !had.fix) return had;
   const all = seen(id, spot, g).catch(() => ({}));
   const got = await Promise.race([all, new Promise((done) => setTimeout(done, 1000))]);
   if (got) return got;
