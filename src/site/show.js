@@ -161,6 +161,7 @@ export async function go(id, b) {
   s.picked.add(key);
   s.jumped = false;
   s.was = "";
+  s.tab.halt();
   const { errorText } = await s.tab.send("Page.navigate", { url });
   if (errorText && errorText !== "net::ERR_ABORTED") throw new Error(`${spot(url).key} didn't open.`);
   return {};
@@ -176,7 +177,9 @@ export function reply(id, b) {
 }
 
 export function reload(id) {
-  mine(id).tab.quiet("Page.reload");
+  const { tab } = mine(id);
+  tab.halt();
+  tab.quiet("Page.reload");
   return {};
 }
 

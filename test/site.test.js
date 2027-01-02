@@ -40,6 +40,7 @@ p.addEventListener("input", () => { const v = p.value; clearTimeout(window.t); w
   document.body.insertAdjacentHTML("beforeend", "<pre>" + [...v].join("\\n") + "</pre>");
 }, 100); });</script>`,
   "/later": `<h1>Later</h1><form><input id="p" type="password" name="password"></form><button onclick="document.body.insertAdjacentHTML('beforeend', '<p>You typed ' + p.value + '</p>')">Tell</button>`,
+  "/busy": `<h1>Busy</h1><input id="p" type="password"><button id="b" onclick="for (;;);">Spin</button><script>p.addEventListener("keydown", () => { for (const end = Date.now() + 9000; Date.now() < end;); }, { once: true })</script>`,
   "/boxes": `<input type="password" placeholder="Password"><input placeholder="PIN"><input placeholder="Pin title"><input autocomplete="cc-number" placeholder="Number on it"><input aria-label="Verification code"><input name="cvv"><label>Contraseña <input></label><p>${"<input maxlength=1 size=1>".repeat(6)}</p><input placeholder="City"><input type="file" aria-label="Photo">`,
   "/acts": `<button onclick="fetch('/api/x', { method: 'POST', body: 'x' })">Open it</button><button onclick="navigator.sendBeacon('/api/beacon', 'x')">Send it</button>
 <button onclick="fetch('/graph', { method: 'POST', body: JSON.stringify({ query: 'query Me { me }' }) })">Read graph</button><button onclick="fetch('/graph', { method: 'POST', body: JSON.stringify({ query: 'mutation Go { go }' }) })">Write graph</button>
@@ -231,6 +232,22 @@ test("a page that shows your password again can't be handed back by accident", {
   const out = await done;
   assert.match(out.output, /# Log in/);
   assert.ok(!/horse/i.test(JSON.stringify(out)));
+});
+
+test("a page that's busy while you type still gets all of it, and Reload ends a loop", { skip }, async () => {
+  const x = make();
+  const done = x.go(`${a.at}/busy`, "sign in");
+  await yours(x);
+  await press(x, "p");
+  await type(x, PASSWORD);
+  assert.equal(await x.s().tab.run("() => p.value"), PASSWORD);
+  press(x, "b");
+  await pause(1000);
+  await show.reload(x.agent.id);
+  await until(() => a.hits.filter((h) => h.url === "/busy").length > 1 && x.s().tab.loaded, "The page again");
+  await press(x, "p");
+  await show.control(x.agent.id, { on: false, no: true, anyway: true });
+  await done;
 });
 
 test("a page that shows it later asks you first, and closes after a few times", { skip }, async () => {

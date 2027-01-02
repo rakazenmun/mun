@@ -71,11 +71,24 @@ export class Tab {
     if (this.gone) throw new Error("The page crashed.");
     // a chrome that just started can need long for its first page on a slow computer
     const most = this.cold ? LONG * 3 : LONG;
-    const out = await within(this.new || method === "Page.navigate" ? SLOW : most, this.line.send(method, params), () => this.hold);
+    const work = this.line.send(method, params);
+    const asking = () => this.hold;
+    // half a password is worse than a late one
+    const patient = this.new || method === "Page.navigate" || (this.yours && method.startsWith("Input."));
+    let out = await within(patient ? SLOW : most, work, asking);
     if (out !== within) return out;
     if (this.new) throw new Error(`Nothing came back in ${SLOW / 1000} seconds.`);
-    const spot = await this.where();
+    let spot = await this.where();
     const page = [...this.busy.values()].find((r) => r.page && r.frame === this.frame)?.url || this.slow;
+    if (spot || !page) {
+      // chrome can be late on a slow computer, and only a loop has no answer after it went on
+      this.goOn();
+      out = await within(spot ? LONG / 2 : most, work, asking);
+      if (out !== within) return out;
+      spot = (await this.where()) || spot;
+    }
+    // you're in the page, and it would take no click or key again
+    if (this.yours) this.goOn();
     if (!spot && page) throw Object.assign(new Error(`${this.short(page)} didn't answer in ${Math.round(most / 1000)} seconds.`), { froze: true });
     throw Object.assign(new Error(`The page froze. Its code has been busy for ${Math.round(most / 1000)} seconds${spot ? ` in ${spot}` : ""}, so look for a loop that never ends.`), { froze: true });
   }
@@ -215,6 +228,21 @@ export class Tab {
 
   rest() {
     this.quiet("Debugger.pause");
+  }
+
+  goOn() {
+    if (this.asleep) return this.quiet("Debugger.resume");
+    // it can still stop later, at the first code that runs
+    this.quiet("Debugger.setSkipAllPauses", { skip: true });
+    this.quiet("Debugger.resume");
+    this.quiet("Runtime.evaluate", { expression: "0" });
+    this.quiet("Debugger.setSkipAllPauses", { skip: false });
+  }
+
+  // a loop that never ends keeps the next page out too
+  halt() {
+    this.quiet("Runtime.terminateExecution");
+    this.quiet("Runtime.evaluate", { expression: "0" });
   }
 
   async wake() {
